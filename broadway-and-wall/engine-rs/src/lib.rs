@@ -16,8 +16,6 @@ pub mod rng;
 pub mod state;
 #[cfg(feature = "typed-state")]
 pub mod month;
-#[cfg(feature = "typed-state")]
-pub mod actions;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -153,11 +151,12 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
-/// Phase 4: one of the player's actions (actions/mod.rs) on a state's JSON with its arguments (a JSON array):
-/// the state after it, "\u{1}", {err?, msg?}, "\u{1}", what else it returned; or "error: ..." (test/rs-action.mjs).
+/// Phase 4: one of the player's actions (month/actions/) with its arguments (a JSON array of the TypeScript
+/// action's arguments after the state) on a state's JSON: the state's JSON after it, \u{1}, `{ err?, msg? }`, \u{1},
+/// and the rest of what it returned (`null` where nothing); or "error: ..." (test/rs-action.mjs).
 #[wasm_bindgen]
 pub fn action_json(name: &str, args: &str, text: &str) -> String {
-    actions::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+    month::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

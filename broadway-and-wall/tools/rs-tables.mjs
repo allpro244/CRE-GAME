@@ -476,6 +476,7 @@ const TABLES = [
   ["MILL_RATE", E.MILL_RATE],
   ["APT_RESERVE", E.APT_RESERVE],
   ["ASK_STEP", E.ASK_STEP],
+  ["ASK_MIN_PCT", E.ASK_MIN_PCT],
   // OPS_SERVICE's operating-cost multiple, by service -1, 0, +1
   ["OPS_SERVICE_OPEX", E.OPS_SERVICE.map((o) => o.opex)],
   ["RENEW_STAB", E.CITYGOV_K.RENEW_STAB],

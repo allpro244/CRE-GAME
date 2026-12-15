@@ -231,7 +231,7 @@ pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<
         if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { continue; }
         if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
         if h.sale.is_some() { continue; }
-        if super::consent_for(s, Some(&h), super::Consent::Pledge).is_some() || h.groundRentOut.is_some() { continue; }
+        if super::debt::consent_for(s, Some(&h), super::debt::Consent::Pledge).is_some() || h.groundRentOut.is_some() { continue; }
         let value = credit::owned_holding_value(s, dv, p, snap, &h);
         let loan = h.loan.val().map_or(0.0, |l| l.balance.0);
         out.push((value, json!({ "bbl": h.bbl, "rec": rec, "h": h, "value": n(value), "loan": n(loan) })));

@@ -4,7 +4,60 @@ use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::JsNum;
 use crate::month::{credit, lots, streetmonth};
-use super::{num, Outcome};
+use super::Answer;
+
+/// What an action answers besides the state.
+#[derive(Default)]
+pub struct Outcome { pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value> }
+impl Outcome {
+    pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
+    pub fn ok() -> Outcome { Outcome::default() }
+}
+
+/// vehicles.ts ConsentAction.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Consent { Debt, Redevelop, Assemble, GroundLease, Pledge, Stake, Exchange }
+/// vehicles.ts JV_CONSENT / SYN_CONSENT
+pub const JV_CONSENT: &str = "Your partner has consent on that — buy them out first.";
+pub const SYN_CONSENT: &str = "Your investors bought this business plan — that needs their consent, and they will not give it.";
+/// vehicles.ts consentFor: can the sponsor take `action` on this deed alone? None when it can; the refusal when not.
+pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, action: Consent) -> Option<String> {
+    use crate::month::sale::Vehicle;
+    let h = h?;
+    let v = crate::month::sale::vehicle_of(s, h)?;
+    match v {
+        Vehicle::Jv(_) => if action == Consent::Exchange { None } else { Some(JV_CONSENT.into()) },
+        Vehicle::Syn(_) => if action == Consent::Debt { None } else { Some(SYN_CONSENT.into()) },
+        _ => {
+            if matches!(v, Vehicle::Co(_)) && action == Consent::Pledge { return Some("The fund owns part of it — its LPs' share is not collateral for your facility.".into()); }
+            match action {
+                Consent::Stake => Some("It is a fund deed — the fund's LPs are its partners.".into()),
+                Consent::GroundLease => Some("The fund's documents do not allow selling the land out from under a vehicle deed.".into()),
+                Consent::Exchange => Some("A fund deed's gain belongs to the vehicle — it cannot roll into your own 1031.".into()),
+                _ => None,
+            }
+        }
+    }
+}
+/// fund.ts advanceCapRefusal: the vehicle taken past what its LPA lets it owe its GP by this action.
+pub fn advance_cap_refusal(before: &GameState, after: &GameState) -> Option<String> {
+    use crate::month::tables as T;
+    let live = |g: &GameState| g.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
+    let f = live(after)?;
+    let was = live(before).map_or(0.0, |b| b.gpAdvance.map_or(0.0, |v| v.0));
+    let now = f.gpAdvance.map_or(0.0, |v| v.0);
+    let cap = crate::jsnum::round(T::FUND_BORROW_CAP * f.size.0);
+    if !(now > cap) || !(now > was) { return None; }
+    Some(format!("The fund cannot pay this: its GP advance would reach {} against the {} its LPA allows ({}% of commitments). Sell a fund building or call capital first.",
+        crate::month::demand::money(now), crate::month::demand::money(cap), crate::fmt::number_to_string(crate::jsnum::round(T::FUND_BORROW_CAP * 100.0))))
+}
+
+/// The argument at `i` of the action's JSON array.
+pub fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::Null) }
+/// A number argument as JavaScript reads it (`undefined`/`null` NaN).
+pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
+pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
+
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
@@ -18,8 +71,22 @@ fn done(r: Result<String, String>) -> Outcome {
     match r { Ok(msg) => Outcome { msg: Some(msg), ..Default::default() }, Err(e) => Outcome::err(e) }
 }
 
-/// The debt actions this module answers; None for a name it does not know.
-pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+/// The debt actions and the debt screens' read-only quotes (month close's dispatcher, actions::run): None for a name
+/// this module does not know. A state read in is a new state to the month's memos (the line's), and TypeScript
+/// returns the state it was handed on a refusal (`{ s, err }`, fund.ts withinAdvanceCap), so a refusal hands back
+/// the copy. Every answer has its three parts (action_json).
+pub fn run(name: &str, args: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
+    crate::month::credit::loc_memo_clear();
+    let before = s.clone();
+    let o = run_inner(name, s, args)?;
+    if o.err.is_some() { *s = before; }
+    // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
+    // belong to the state object that noted them: the copy does not carry them (a read-only quote returns no copy)
+    else if o.ret.is_none() { s.monthReserve = None; }
+    Some(Some(Answer { err: o.err, msg: o.msg, ret: o.ret }))
+}
+
+fn run_inner(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "drawLoc" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
@@ -27,25 +94,25 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             match credit::draw_loc(s, &mut dv, p, &mut snap, num(args, 0)) { Ok(()) => Outcome::ok(), Err(e) => Outcome::err(e) }
         }),
         "repayLoc" => repay_loc(s, num(args, 0)),
-        "payOffLoan" => pay_off_loan(s, &super::text(args, 0)),
-        "paydownLoan" => paydown_loan(s, &super::text(args, 0), num(args, 1)),
-        "refinance" => refinance(s, &super::text(args, 0), &super::text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) }),
+        "payOffLoan" => pay_off_loan(s, &text(args, 0)),
+        "paydownLoan" => paydown_loan(s, &text(args, 0), num(args, 1)),
+        "refinance" => refinance(s, &text(args, 0), &text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) }),
         "openFacility" => {
             let bbls: Vec<String> = args.first().and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
-            open_facility(s, &bbls, &super::text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) })
+            open_facility(s, &bbls, &text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) })
         }
-        "releaseFromFacility" => release_from_facility(s, &super::text(args, 0)),
-        "refinanceFacility" => refinance_facility(s, &super::text(args, 0), if args.get(1).is_none() { 1.0 } else { num(args, 1) }),
+        "releaseFromFacility" => release_from_facility(s, &text(args, 0)),
+        "refinanceFacility" => refinance_facility(s, &text(args, 0), if args.get(1).is_none() { 1.0 } else { num(args, 1) }),
         "repayFacility" => repay_facility(s, num(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)),
-        "serviceWorkout" => { let (b, on) = (super::text(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)); done(with_town(s, |s, _dv, p, snap| crate::month::playerworkout::service_workout(s, p, snap, &b, on))) }
-        "cureWorkout" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }
-        "requestForbearance" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::request_forbearance(s, dv, p, snap, &b))) }
-        "deedInLieu" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::deed_in_lieu(s, dv, p, snap, &b))) }
-        "buyNote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::buy_note(s, dv, p, snap, &b))) }
-        "modifyNote" => done(crate::month::paper::modify_note(s, &super::text(args, 0))),
-        "fileOnNote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::file_on_note(s, dv, p, snap, &b))) }
-        "sellNote" => { let b = super::text(args, 0); done(lots::with_parcels(|p| crate::month::paper::sell_note(s, p, &b))) }
-        "discountedPayoff" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::discounted_payoff(s, dv, p, snap, &b))) }
+        "serviceWorkout" => { let (b, on) = (text(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)); done(with_town(s, |s, _dv, p, snap| crate::month::playerworkout::service_workout(s, p, snap, &b, on))) }
+        "cureWorkout" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }
+        "requestForbearance" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::request_forbearance(s, dv, p, snap, &b))) }
+        "deedInLieu" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::deed_in_lieu(s, dv, p, snap, &b))) }
+        "buyNote" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::buy_note(s, dv, p, snap, &b))) }
+        "modifyNote" => done(crate::month::paper::modify_note(s, &text(args, 0))),
+        "fileOnNote" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::file_on_note(s, dv, p, snap, &b))) }
+        "sellNote" => { let b = text(args, 0); done(lots::with_parcels(|p| crate::month::paper::sell_note(s, p, &b))) }
+        "discountedPayoff" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::discounted_payoff(s, dv, p, snap, &b))) }
         // read only: the note's street bid (the note itself is the argument), and the senior's discounted payoff
         "noteBid" => {
             let n: Note = match args.first().cloned().map(serde_json::from_value) { Some(Ok(n)) => n, _ => return Some(Outcome::err("noteBid: a note")) };
@@ -54,16 +121,16 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             Outcome { ret: Some(serde_json::json!({ "px": px, "buyer": buyer })), ..Default::default() }
         }
         "payoffQuote" => {
-            let b = super::text(args, 0);
+            let b = text(args, 0);
             let q = with_town(s, |s, dv, p, snap| crate::month::paper::payoff_quote(s, dv, p, snap, &b));
             Outcome { ret: Some(q.map_or(serde_json::Value::Null, |q| serde_json::json!({ "px": q.px, "bal": q.bal, "open": q.open, "why": q.why }))), ..Default::default() }
         }
-        "fundPrivateAsk" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::fund_private_ask(s, dv, p, snap, &b))) }
-        "declinePrivateAsk" => done(crate::month::privatecredit::decline_private_ask(s, &super::text(args, 0))),
-        "acceptPrivateBorrowQuote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::accept_private_borrow_quote(s, dv, p, snap, &b))) }
-        "declinePrivateBorrowQuote" => done(crate::month::privatecredit::decline_private_borrow_quote(s, &super::text(args, 0))),
+        "fundPrivateAsk" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::fund_private_ask(s, dv, p, snap, &b))) }
+        "declinePrivateAsk" => done(crate::month::privatecredit::decline_private_ask(s, &text(args, 0))),
+        "acceptPrivateBorrowQuote" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::privatecredit::accept_private_borrow_quote(s, dv, p, snap, &b))) }
+        "declinePrivateBorrowQuote" => done(crate::month::privatecredit::decline_private_borrow_quote(s, &text(args, 0))),
         // read only: the refinance card and its advice line
-        "refiQuotes" => { let b = super::text(args, 0); let v = with_town(s, |s, dv, p, snap| super::quotes::refi_quotes(s, dv, p, snap, &b)); Outcome { ret: Some(v), ..Default::default() } }
+        "refiQuotes" => { let b = text(args, 0); let v = with_town(s, |s, dv, p, snap| super::quotes::refi_quotes(s, dv, p, snap, &b)); Outcome { ret: Some(v), ..Default::default() } }
         "deskAdvice" => {
             let qs: Vec<Value> = args.first().and_then(|v| v.as_array()).cloned().unwrap_or_default();
             let a = super::quotes::desk_advice(&qs, num(args, 1), args.get(2).and_then(|v| v.as_bool()).unwrap_or(false));
@@ -119,14 +186,14 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "creditBookRoom" => { let r = with_town(s, crate::month::paper::credit_book_room); ret(serde_json::json!(r)) }
         "privateSleeveCapacity" => { let r = with_town(s, crate::month::privatecredit::private_sleeve_capacity); ret(serde_json::json!(r)) }
         "workoutMood" => {
-            let (lender, bbl) = (super::text(args, 0), args.get(1).and_then(|v| v.as_str()).map(|x| x.to_string()));
+            let (lender, bbl) = (text(args, 0), args.get(1).and_then(|v| v.as_str()).map(|x| x.to_string()));
             let m = crate::month::playerworkout::workout_mood(s, &lender, bbl.as_deref());
             ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct }))
         }
         "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         // read only: a deed's debt readings, on its holding or a what-if one the screen passes (args: bbl, holding?)
         "dscr" | "ltv" | "lenderValue" | "equityCureNeed" | "covenantNoiYr" => {
-            let b = super::text(args, 0);
+            let b = text(args, 0);
             let h: Option<Holding> = match args.get(1).filter(|v| !v.is_null()) { Some(v) => serde_json::from_value(v.clone()).ok(), None => s.holdings.get(&b).cloned() };
             let v = with_town(s, |s, dv, p, snap| {
                 let (Some(h), Some(rec)) = (h, lots::resolve_rec(p, s, snap, &b)) else { return Value::Null };
@@ -140,10 +207,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             });
             ret(v)
         }
-        "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
-        "placeMezz" => place_mezz(s, &super::text(args, 0)),
+        "buyRateCap" => buy_rate_cap(s, &text(args, 0)),
+        "placeMezz" => place_mezz(s, &text(args, 0)),
         // read only: the quote the mezz panel shows
-        "mezzQuote" => { let b = super::text(args, 0); let q = with_town(s, |s, dv, p, snap| mezz_quote(s, dv, p, snap, &b)); Outcome { ret: Some(serde_json::to_value(q).unwrap()), ..Default::default() } }
+        "mezzQuote" => { let b = text(args, 0); let q = with_town(s, |s, dv, p, snap| mezz_quote(s, dv, p, snap, &b)); Outcome { ret: Some(serde_json::to_value(q).unwrap()), ..Default::default() } }
         _ => return None,
     })
 }
@@ -184,7 +251,7 @@ pub fn pay_off_loan(s: &mut GameState, bbl: &str) -> Outcome {
     let before = s.clone();
     let o = with_town(s, |s, dv, p, snap| pay_off_loan_uncapped(s, dv, p, snap, bbl));
     if o.err.is_none() {
-        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+        if let Some(why) = advance_cap_refusal(&before, s) { return Outcome::err(why); }
     }
     o
 }
@@ -192,7 +259,7 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let Some(h) = s.holdings.get(bbl).cloned() else { return Outcome::err("Nothing to pay off on that deed.") };
     let Some(loan) = h.loan.val().cloned() else { return Outcome::err("Nothing to pay off on that deed.") };
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Outcome::err("Unknown parcel.") };
-    if let Some(why) = super::consent_for(s, Some(&h), super::Consent::Debt) { return Outcome::err(why); }
+    if let Some(why) = consent_for(s, Some(&h), Consent::Debt) { return Outcome::err(why); }
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Pledged to your facility. Release it or repay the facility first."); }
     let month = s.month.0;
     let senior = pay_off_due(&loan, month, &s.econ);
@@ -241,14 +308,14 @@ pub fn paydown_loan(s: &mut GameState, bbl: &str, amount: f64) -> Outcome {
     let before = s.clone();
     let o = with_town(s, |s, dv, p, snap| paydown_loan_uncapped(s, dv, p, snap, bbl, amount));
     if o.err.is_none() {
-        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+        if let Some(why) = advance_cap_refusal(&before, s) { return Outcome::err(why); }
     }
     o
 }
 fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, amount: f64) -> Outcome {
     let Some(h0) = s.holdings.get(bbl).cloned() else { return Outcome::err("Nothing to pay down on that deed.") };
     let Some(loan0) = h0.loan.val().cloned() else { return Outcome::err("Nothing to pay down on that deed.") };
-    if let Some(why) = super::consent_for(s, Some(&h0), super::Consent::Debt) { return Outcome::err(why); }
+    if let Some(why) = consent_for(s, Some(&h0), Consent::Debt) { return Outcome::err(why); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Outcome::err("Unknown parcel.") };
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Pledged to your facility. Pay down the facility instead."); }
     let amt = round(amount);
@@ -341,14 +408,14 @@ pub fn place_mezz(s: &mut GameState, bbl: &str) -> Outcome {
     let before = s.clone();
     let o = with_town(s, |s, dv, p, snap| place_mezz_uncapped(s, dv, p, snap, bbl));
     if o.err.is_none() {
-        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+        if let Some(why) = advance_cap_refusal(&before, s) { return Outcome::err(why); }
     }
     o
 }
 fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Outcome {
     use crate::month::quote as qt;
     let h0 = s.holdings.get(bbl).cloned();
-    if let Some(why) = super::consent_for(s, h0.as_ref(), super::Consent::Debt) { return Outcome::err(why); }
+    if let Some(why) = consent_for(s, h0.as_ref(), Consent::Debt) { return Outcome::err(why); }
     let q = mezz_quote(s, dv, p, snap, bbl);
     if !q.available || q.principal < 250_000.0 { return Outcome::err(q.why.unwrap_or_else(|| "No mezz quote.".into())); }
     let rec = lots::resolve_rec(p, s, snap, bbl).expect("a deed the quote read");
@@ -412,7 +479,7 @@ pub fn refinance(s: &mut GameState, bbl: &str, product_id: &str, lev: f64) -> Ou
     let before = s.clone();
     let o = with_town(s, |s, dv, p, snap| refinance_uncapped(s, dv, p, snap, bbl, product_id, lev));
     if o.err.is_none() {
-        if let Some(why) = super::advance_cap_refusal(&before, s) { return Outcome::err(why); }
+        if let Some(why) = advance_cap_refusal(&before, s) { return Outcome::err(why); }
     }
     o
 }

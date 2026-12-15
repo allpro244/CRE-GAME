@@ -42,6 +42,10 @@ pub mod leasingmonth;
 pub mod monthclose;
 pub mod syndicate;
 pub mod reputation;
+pub mod fundraise;
+pub mod insolvency;
+pub mod raise;
+pub mod actions;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -934,9 +938,20 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "stampPnlMonth" => monthclose::stamp_pnl_month(s),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
         "closeDeedsMonth" => monthclose::close_deeds_month(s),
-        "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
-        "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
         "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
+        // its net worth is the month's mark (markMonth); nothing between the two moves it
+        "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
+        "maybeStampYearEndBalance" => lots::with_parcels(|p| monthclose::maybe_stamp_year_end_balance(s, p)),
+        "liquidityNotice" => lots::with_parcels(|p| monthclose::liquidity_notice(s, p)),
+        // not a step: the street's test for a fund raise (rivals.ts firmEntryPitch) and the network's room (syndicate.ts ffAvailable)
+        "entryPitchAll" => {
+            let e = fundraise::firm_entry_pitch(s);
+            return ret(&[e.leverage, e.product, e.thin, e.pitch, e.traded, e.firms, e.slots, if e.distress { 1.0 } else { 0.0 }, fundraise::ff_available(s)]);
+        }
+        "tickFundRaise" => fundraise::tick_fund_raise(s),
+        "insolvencyMonth" => lots::with_parcels(|p| insolvency::insolvency_month(s, p)),
+        "tickRaises" => lots::with_parcels(|p| raise::tick_raises(s, p)),
+        "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),
@@ -2970,6 +2985,21 @@ pub fn release_json() -> Result<String, String> {
     serde_json::to_string(&s).map_err(|e| format!("write: {e}"))
 }
 
+/// The player's action `name` (actions/) with its arguments (a JSON array, as after the state in TypeScript) on a
+/// state's JSON: the state after it, \u{1}, `{ err?, msg? }`, \u{1}, and the rest of what it returned (`null`
+/// where nothing; a read-only quote's answer). Always three parts (test/rs-action.mjs).
+pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
+    let a: Vec<serde_json::Value> = match serde_json::from_str::<serde_json::Value>(args).map_err(|e| format!("args: {e}"))? {
+        serde_json::Value::Array(a) => a, serde_json::Value::Null => Vec::new(), v => vec![v],
+    };
+    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let Some(ans) = actions::run(name, &a, &mut s) else { return Err(format!("no action {name} in Rust")) };
+    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    let x = ans.unwrap_or_default();
+    let said = actions::Answer { err: x.err.clone(), msg: x.msg.clone(), ret: None }.json();
+    let ret = x.ret.as_ref().map_or_else(|| "null".to_string(), |r| r.to_string());
+    Ok(format!("{out}\u{1}{said}\u{1}{ret}"))
+}
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };

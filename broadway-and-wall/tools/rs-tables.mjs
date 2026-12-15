@@ -524,6 +524,8 @@ const TABLES = [
   ["PART_WEAR", E.PART_WEAR],
   // value.ts GRADE_SHARE: a building's hard cost by part, the weights its one spec is read from (specOfGrades)
   ["GRADE_SHARE", E.GRADE_SHARE],
+  // value.ts: a renovation's hard cost a foot, by class (renovationCost)
+  ["RENO_COST_PSF", E.RENO_COST_PSF],
   ["PART_END", E.PART_END],
   ["PLANT_SAVING", E.PLANT_SAVING],
   ["BUYOUT_PREMIUM", E.BUYOUT_PREMIUM],

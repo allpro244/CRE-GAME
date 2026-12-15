@@ -574,6 +574,7 @@ pub const PART_WEIGHT: &'static [(&'static str, f64)] = &[("roof", 0.15), ("faca
 pub const PART_LIFE_Y: &'static [(&'static str, f64)] = &[("roof", 25.0), ("facade", 35.0), ("mech", 25.0), ("lobby", 15.0)];
 pub const PART_WEAR: &'static [(&'static str, f64)] = &[("roof", 0.9130434782608695), ("facade", 0.6521739130434782), ("mech", 0.9130434782608695), ("lobby", 1.5217391304347825)];
 pub const GRADE_SHARE: &'static [(&'static str, f64)] = &[("bones", 0.37), ("roof", 0.03), ("facade", 0.16), ("mech", 0.32), ("lobby", 0.12)];
+pub const RENO_COST_PSF: &'static [(&'static str, f64)] = &[("office", 210.0), ("retail", 150.0), ("multifamily", 165.0), ("industrial", 90.0)];
 pub const PART_END: f64 = 0.52;
 pub const PLANT_SAVING: f64 = 0.18;
 pub const BUYOUT_PREMIUM: f64 = 1.25;

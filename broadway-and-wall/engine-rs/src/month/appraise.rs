@@ -137,10 +137,16 @@ fn to_let_months(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 {
 /// termAndReversionParts(...).value
 #[allow(clippy::too_many_arguments)]
 fn term_and_reversion(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: Option<f64>, stabilised: f64, noi: f64, cap: f64, y_all: f64) -> f64 {
+    term_and_reversion_parts(e, rec, h, month, stabilised, noi, cap, y_all).value
+}
+/// value.ts termAndReversionParts: the value and the in-place gap split (the flats', the leases', the empty space's) with the years each is paid for.
+pub struct TermParts { pub value: f64, pub gap_f: f64, pub gap_c: f64, pub vac_n: f64, pub df: f64, pub dc: f64, pub dm: f64 }
+#[allow(clippy::too_many_arguments)]
+fn term_and_reversion_parts(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: Option<f64>, stabilised: f64, noi: f64, cap: f64, y_all: f64) -> TermParts {
     let r = y_all + dealview::underwritten_growth_pct(e) / 100.0;
     let gap_t = noi - cap * stabilised;
     let dm = dealview::gap_duration(r, T::GAP_CLOSE_YR);
-    let Some(month) = month else { return stabilised + gap_t * dm };
+    let Some(month) = month else { return TermParts { value: stabilised + gap_t * dm, gap_f: 0.0, gap_c: gap_t, vac_n: 0.0, df: 0.0, dc: dm, dm } };
     let terms = holding::roll_terms(rec, e, h, month);
     let (df, dl) = holding::roll_durations(&terms, r);
     let gap_f = terms.flat_gap;
@@ -152,7 +158,7 @@ fn term_and_reversion(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: Option<
     let vac_fee = if vac_n > 0.0 { value::let_gap_commission(rec, e, h.condition, h.cond_idx, vac_sf) } else { 0.0 };
     // ...and the leases in place against an ordinary roll (value.ts contractPremiumValue)
     let signed = value::contract_premium_value(e, rec.class.as_str(), &terms.leases, value::ordinary_roll_rent(rec, e, h.condition, h.cond_idx), r);
-    stabilised + gap_f * df + gap_c * dc - vac_n * vac_y - vac_fee + signed
+    TermParts { value: stabilised + gap_f * df + gap_c * dc - vac_n * vac_y - vac_fee + signed, gap_f, gap_c, vac_n, df, dc, dm }
 }
 
 /// leaseUpMark: a new building's as-is mark while it lets, and its weight.
@@ -198,12 +204,31 @@ fn synthetic_lease(sf: f64, rent_psf: f64, start: f64, end: f64) -> Tenant {
 
 /// holdingValue: the building's appraisal (holdingValueParts(...).value).
 pub fn holding_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> f64 {
+    holding_value_parts(lp, rec, e, h0, month).value
+}
+
+/// value.ts HoldingValueParts: the appraisal and the steps it is made of (the value bridge's lines).
+#[derive(Clone, Debug, serde::Serialize)]
+#[allow(non_snake_case)]
+pub struct ValueParts {
+    pub value: f64, pub building: bool, pub noi: f64, pub capIdx: f64, pub cap: f64, pub locPrem: f64, pub yAll: f64, pub stab: f64,
+    pub gapF: f64, pub gapC: f64, pub vacN: f64, pub Df: f64, pub Dc: f64, pub Dm: f64,
+    pub blended: f64, pub firstUp: f64, pub marked: f64, pub abate: f64, pub floor: f64, pub tAbPv: f64, pub groundPv: f64,
+}
+impl ValueParts {
+    fn dirt(value: f64) -> ValueParts {
+        ValueParts { value, building: false, noi: 0.0, capIdx: 0.0, cap: 0.0, locPrem: 0.0, yAll: 0.0, stab: 0.0, gapF: 0.0, gapC: 0.0, vacN: 0.0,
+            Df: 0.0, Dc: 0.0, Dm: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0 }
+    }
+}
+/// value.ts holdingValueParts: the building's appraisal, step by step.
+pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts {
     // appraisalView: the owner's ask is read at the market
     let mut hv = h0.clone();
     if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { hv.stance = Some(0.0); hv.stance_by = None; }
     let h = &hv;
-    if h.ground_leased { return lp.value(&bare_lot(rec)); }
-    if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return lp.value(rec); }
+    if h.ground_leased { return ValueParts::dirt(lp.value(&bare_lot(rec))); }
+    if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
     let cap = value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0;
     let reno = |m: f64| h.renovating_until.is_some_and(|r| m < r);
     let in_gut = month.is_some_and(reno);
@@ -213,24 +238,27 @@ pub fn holding_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, m
     let stab_noi = value::noi_yr(rec, e, h.condition, true, h.cond_idx);
     let y_all = cap + value::tax_rate(e) * value::tax_borne_share(rec);
     let stabilised = stab_noi / y_all;
-    let blended = term_and_reversion(e, rec, h, month, stabilised, contract_noi, cap, y_all);
+    let tr = term_and_reversion_parts(e, rec, h, month, stabilised, contract_noi, cap, y_all);
+    let blended = tr.value;
     let abate = month.map_or(0.0, |m| holding::remaining_abatement(h, m));
     let as_is = month.and_then(|m| lease_up_mark(lp, rec, e, h, m, cap, contract_noi, stab_noi));
     let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
     let floor = value::land_appraisal_floor(lp, rec, e, w, month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m)));
     let marked = match as_is { Some((mark, wt)) => blended + wt * max(0.0, mark - blended), None => blended };
     let working = h.program || month.is_some_and(reno);
-    let cure = if working { 0.0 } else {
-        let q = h.cond_idx.or_else(|| tab(T::COND_CENTRE, h.condition)).unwrap_or(0.65);
-        dealview::catch_up_capex_parts(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0), h.parts)
-    };
-    let freehold = max(floor, marked - abate - cure) + t_ab.map_or(0.0, |t| t.1);
-    match h.gro {
-        Some(g) => {
-            let ground_pv = leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0);
-            max(0.0, freehold - ground_pv)
-        }
-        None => freehold,
+    let q = h.cond_idx.or_else(|| tab(T::COND_CENTRE, h.condition)).unwrap_or(0.65);
+    let cure = if working { 0.0 } else { dealview::catch_up_capex_parts(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0), h.parts) };
+    let t_ab_pv = t_ab.map_or(0.0, |t| t.1);
+    let freehold = max(floor, marked - abate - cure) + t_ab_pv;
+    let ground_pv = h.gro.map_or(0.0, |g| leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0));
+    let cap_idx = value::blend(rec, &e.capRate);
+    ValueParts {
+        value: if h.gro.is_some() { max(0.0, freehold - ground_pv) } else { freehold },
+        building: true, noi: contract_noi, capIdx: (if truthy(cap_idx) { cap_idx } else { 6.0 }) / 100.0, cap,
+        locPrem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0 / 100.0,
+        yAll: y_all, stab: stabilised,
+        gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm,
+        blended, firstUp: marked, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv,
     }
 }
 

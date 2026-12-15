@@ -435,7 +435,9 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
 /// residualCoreOf (value.ts): the builder's best scheme (its psf) and the
 /// holder's option on the lot.
 pub struct Core { pub best_psf: Option<f64>, pub opt: Option<Opt> }
-pub struct Opt { pub psf: f64, pub exercise: bool, pub interim_psf: f64 }
+/// value.ts LandOption: the option's price after the queue, V - K, V, K and the trigger, the process, whether to build now, the use, the interim use.
+#[derive(Clone, Copy, Debug)]
+pub struct Opt { pub psf: f64, pub intrinsic_psf: f64, pub v: f64, pub k: f64, pub v_star: f64, pub beta: f64, pub sigma: f64, pub delta: f64, pub exercise: bool, pub use_: usize, pub interim_psf: f64 }
 
 thread_local! {
     /// For `land_explain` only: each scheme's lines, as the residual reads them.
@@ -475,7 +477,7 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
         let o = option_value(v, k, beta);
         if !(o.f > 0.0) { return; }
         let psf = o.f * queue_factor(m, u, o.f);
-        if opt.as_ref().is_none_or(|x| psf > x.psf) { opt = Some(Opt { psf, exercise: o.exercise, interim_psf }); }
+        if opt.as_ref().is_none_or(|x| psf > x.psf) { opt = Some(Opt { psf, intrinsic_psf: v - k, v, k, v_star: o.v_star, beta, sigma, delta, exercise: o.exercise, use_: u, interim_psf }); }
     };
     let take = |u: usize, pf: &ProForma, best: &mut Option<f64>, consider: &mut dyn FnMut(usize, f64, f64, f64, f64)| {
         let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
@@ -522,7 +524,12 @@ pub fn land_psf(r: &Rec, cx: &Ctx) -> f64 { land_read(r, cx).0 }
 /// 1 holder, 2 sales, 3 texture).
 pub fn land_read(r: &Rec, cx: &Ctx) -> (f64, u8) { let (psf, winner, _, _) = land_read_full(r, cx); (psf, winner) }
 /// readLand in full: (price, winner, LandRead.income, LandRead.texture), the last being the texture's seed (texture x 0.30), as LandRead carries it.
-pub fn land_read_full(r: &Rec, cx: &Ctx) -> (f64, u8, f64, f64) {
+pub fn land_read_full(r: &Rec, cx: &Ctx) -> (f64, u8, f64, f64) { let w = land_read_whole(r, cx); (w.psf, w.winner, w.income, w.texture) }
+
+/// value.ts LandRead, less the scheme (residual_scheme's): the price, the bids, the evidence and its weights, the winner and the option.
+pub struct LandRead { pub psf: f64, pub builder: f64, pub holder: f64, pub income: f64, pub texture: f64, pub sales: f64, pub sales_w: f64, pub seed_w: f64, pub winner: u8, pub opt: Option<Opt> }
+/// readLand: the price, a credibility-weighted blend of the residual, the district's sales and the town's texture.
+pub fn land_read_whole(r: &Rec, cx: &Ctx) -> LandRead {
     let m = cx.m;
     let mean = m.locIdxMean.unwrap_or(0.62);
     let level = max(0.35, 1.0 + 0.85 * (demand_idx(r.demand) - mean));
@@ -545,7 +552,7 @@ pub fn land_read_full(r: &Rec, cx: &Ctx) -> (f64, u8, f64, f64) {
     let mut winner = if ripe { 0u8 } else { 1u8 };
     let mut top = f64::NEG_INFINITY;
     for (k, v) in [(winner, LAND_CREDIBILITY * income), (2u8, w_sales * sales), (3u8, w_s * seed)] { if v > top { top = v; winner = k; } }
-    (psf, winner, income, seed)
+    LandRead { psf, builder, holder, income, texture: seed, sales, sales_w: w_sales, seed_w: w_s, winner, opt: core.opt }
 }
 
 /// Checks the market's arrays are as long as the land path indexes them.

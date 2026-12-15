@@ -270,16 +270,16 @@ pub fn option_beta(sigma: f64, r: f64, delta: f64, tau: f64) -> f64 {
     if den > 1e-12 { (2.0 * c) / den } else { f64::INFINITY }
 }
 
-pub struct OptionValue { pub f: f64, pub exercise: bool }
+pub struct OptionValue { pub f: f64, pub v_star: f64, pub exercise: bool }
 
 pub fn option_value(v: f64, k: f64, beta: f64) -> OptionValue {
     let finite = beta.is_finite() && beta < 1e6;
-    if !(k > 0.0) { return OptionValue { f: max(0.0, v), exercise: v > 0.0 }; }
-    if !finite { return OptionValue { f: max(0.0, v - k), exercise: v >= k }; }
+    if !(k > 0.0) { return OptionValue { f: max(0.0, v), v_star: 0.0, exercise: v > 0.0 }; }
+    if !finite { return OptionValue { f: max(0.0, v - k), v_star: k, exercise: v >= k }; }
     let v_star = (beta / (beta - 1.0)) * k;
-    if !(v > 0.0) { return OptionValue { f: 0.0, exercise: false }; }
-    if v >= v_star { return OptionValue { f: v - k, exercise: true }; }
-    OptionValue { f: pow_memo(v / v_star, beta) * (v_star - k), exercise: false }
+    if !(v > 0.0) { return OptionValue { f: 0.0, v_star, exercise: false }; }
+    if v >= v_star { return OptionValue { f: v - k, v_star, exercise: true }; }
+    OptionValue { f: pow_memo(v / v_star, beta) * (v_star - k), v_star, exercise: false }
 }
 
 /// residualFloorChoices with schemeFloorLadder: (floors, coverage) pairs.

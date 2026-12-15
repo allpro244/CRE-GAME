@@ -125,6 +125,15 @@ func _band(mb, mat, a: Vector2, b: Vector2, w: float, z: float) -> void:
 	mb.quad(mat, g3(a.x - n.x, a.y - n.y, z), g3(b.x - n.x, b.y - n.y, z), g3(b.x + n.x, b.y + n.y, z), g3(a.x + n.x, a.y + n.y, z), Vector3.UP)
 
 
+# A flat quad at height z facing up whichever way its corners run (a lane's offsets flip
+# with the side of the street, and a quad wound backwards is culled).
+func _quad_up(mb, mat, p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, z: float) -> void:
+	var area := (p1 - p0).cross(p2 - p0) + (p2 - p0).cross(p3 - p0)
+	if area < 0.0:
+		var tmp := p1; p1 = p3; p3 = tmp
+	mb.quad(mat, g3(p0.x, p0.y, z), g3(p1.x, p1.y, z), g3(p2.x, p2.y, z), g3(p3.x, p3.y, z), Vector3.UP)
+
+
 # Dashes along a polyline with the phase carried across vertices, so a curved street's
 # line is one rhythm, not a restart at every bend. off: sideways offset (left +).
 func _dashes(mb, mat, line: PackedVector2Array, w: float, z: float, dash: float, gap: float, off := 0.0) -> void:
@@ -348,6 +357,7 @@ func build_ground(world) -> void:
 	_markings(mb, M)
 	_lap("markings")
 	_wear(mb)
+	_lanes(mb, M)
 	_lap("wear")
 	_plan_trees()
 	_lap("plan_trees")
@@ -799,6 +809,103 @@ func _piers(mb, M: Dictionary) -> void:
 				mb.quad(M["fascia"], g3(p.x, p.y, DECK_Z), g3(q.x, q.y, DECK_Z), g3(q.x, q.y, DECK_Z - 0.45), g3(p.x, p.y, DECK_Z - 0.45), Vector3(n2.x, 0, -n2.y))
 
 
+# Lanes painted by the street's width, from the block faces (kerb, footway, half-street):
+# on the widest avenues a red bus lane beside the parking lane; on a third of the middling
+# streets a green bike lane with a white bicycle every 25 m; and the asphalt's history:
+# trench patches cut across the lanes for a utility, and a pothole now and then.
+func _lanes(mb, M: Dictionary) -> void:
+	var red := _ground_mat("asphalt_02", 5.0, Color(0.78, 0.2, 0.15), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
+	var green := _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
+	var trench := _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
+	var pot = W._flat(Color(0.03, 0.03, 0.03), 0.95)
+	for f in P.get("faces", []):
+		var pts := _line(f["p"])
+		var hw: Array = f["hw"]; var sw: Array = f["sw"]
+		for i in pts.size() - 1:
+			var a := pts[i]; var b := pts[i + 1]
+			var L := a.distance_to(b)
+			var swi := float(sw[i]) if i < sw.size() else 0.0
+			var hwi := float(hw[i]) if i < hw.size() else 0.0
+			if L < 12.0 or swi < 1.5:
+				continue
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var mid := (a + b) * 0.5
+			if not on_footway(mid + nrm * swi * 0.5):
+				nrm = -nrm
+				if not on_footway(mid + nrm * swi * 0.5):
+					continue
+			var road := hwi - swi
+			var kerb := a + nrm * swi
+			var s0 := 9.0 if _turn(pts, i, true) else 0.0
+			var s1 := L - (9.0 if _turn(pts, i + 1, false) else 0.0)
+			if s1 - s0 < 6.0:
+				continue
+			var lane := func(m, o0: float, o1: float, z: float) -> void:
+				var p0: Vector2 = kerb + t * s0 + nrm * o0; var p1: Vector2 = kerb + t * s1 + nrm * o0
+				var q0: Vector2 = kerb + t * s0 + nrm * o1; var q1: Vector2 = kerb + t * s1 + nrm * o1
+				_quad_up(mb, m, p0, p1, q1, q0, z)
+			var lk := _lane_kind(a, road)
+			if lk == "bus":
+				# a kerbside bus lane (no parking along it), a solid white line on its edge
+				lane.call(red, 0.3, 3.6, 0.043)
+				lane.call(M["white"], 3.6, 3.75, 0.061)
+			elif lk == "bike":
+				lane.call(green, 0.3, 2.0, 0.043)
+				lane.call(M["white"], 2.0, 2.12, 0.061)
+				var gs := s0 + 6.0
+				while gs < s1 - 3.0:
+					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, t)
+					gs += 25.0
+			# a trench patch across the lanes for a utility cut, and a pothole now and then
+			if road >= 4.0 and hsh(a.x, a.y, 27) < 0.12:
+				var ts := s0 + (s1 - s0) * hsh(b.x, b.y, 28)
+				var c0 := kerb + t * ts + nrm * 0.2; var c1 := kerb + t * (ts + 0.9) + nrm * 0.2
+				var c2 := kerb + t * (ts + 0.9) + nrm * road; var c3 := kerb + t * ts + nrm * road
+				_quad_up(mb, trench, c0, c1, c2, c3, 0.044)
+			if road >= 3.0 and hsh(a.x, a.y, 29) < 0.18:
+				var ps := s0 + (s1 - s0) * hsh(a.y, a.x, 30)
+				var pc := kerb + t * ps + nrm * (1.0 + road * 0.6 * hsh(b.y, b.x, 31))
+				var r := 0.25 + 0.2 * hsh(pc.x, pc.y, 32)
+				var prev := pc + Vector2(r, 0)
+				for k in 7:
+					var an := (k + 1) * TAU / 7.0
+					var rr := r * (0.7 + 0.5 * hsh(pc.x + k, pc.y, 33))
+					var nx := pc + Vector2(cos(an), sin(an)) * rr
+					mb.tri(pot, g3(pc.x, pc.y, 0.046), g3(prev.x, prev.y, 0.046), g3(nx.x, nx.y, 0.046), Vector3.UP)
+					prev = nx
+
+
+# Which lane a block face's kerb carries (both the ground and the parking read this): on the
+# widest streets half the faces have a kerbside bus lane, on middling ones a third a kerbside
+# bike lane; neither has parked cars along it.
+func _lane_kind(a: Vector2, road: float) -> String:
+	var h := hsh(a.x * 0.37, a.y * 0.37, 26)
+	if road >= 6.0 and h < 0.5:
+		return "bus"
+	if road >= 4.4 and h < 0.33:
+		return "bike"
+	return ""
+
+
+func _bike_glyph(mb, mat, c: Vector2, t: Vector2) -> void:
+	# a bicycle painted in the lane, 1.6 m long: two wheels, a frame, a rider's seat and bars
+	var n := Vector2(-t.y, t.x)
+	for wc in [c - t * 0.5, c + t * 0.5]:
+		var prev: Vector2 = wc + t * 0.32
+		for k in 12:
+			var an := (k + 1) * TAU / 12.0
+			var nx: Vector2 = wc + (t * cos(an) + n * sin(an)) * 0.32
+			_band(mb, mat, prev, nx, 0.06, 0.062)
+			prev = nx
+	_band(mb, mat, c - t * 0.5, c, 0.06, 0.062)
+	_band(mb, mat, c, c + t * 0.5, 0.06, 0.062)
+	_band(mb, mat, c - t * 0.15 + n * 0.3, c, 0.06, 0.062)
+	_band(mb, mat, c + t * 0.35 + n * 0.35, c + t * 0.5, 0.06, 0.062)
+	_band(mb, mat, c - t * 0.3 + n * 0.32, c, 0.06, 0.062)
+	_band(mb, mat, c + t * 0.25 + n * 0.38, c + t * 0.45 + n * 0.38, 0.06, 0.062)
+
+
 # The carriageway's wear, as the old map laid it: each running lane carries two darker,
 # polished wheel paths and an oily stripe down its middle. Lanes from the centre line's
 # carriageway width: a parking lane at each kerb where the street is wide enough, then
@@ -1204,7 +1311,8 @@ func _faces() -> void:
 				var bq := kerb + t * works + nrm * 2.75
 				_put("barrier", g3(bq.x, bq.y, 0.045), _yaw_of(t))
 			# parked cars: 6.3 m slots along the kerb lane, where the carriageway is wide enough
-			if road < 4.2:
+			# and the kerb is not a bus or bike lane
+			if road < 4.2 or _lane_kind(a, road) != "":
 				continue
 			var s := s0 + 0.5
 			while s + 6.0 <= s1:

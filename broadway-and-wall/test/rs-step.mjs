@@ -2308,7 +2308,9 @@ const ACTIONS = {
   setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
 };
-const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
+// as actions.ts adoptState: the month's noted reserves stay (GameState.monthReserve belongs to this state object, and a clone
+// does not carry it)
+const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) if (!(k in n) && k !== "monthReserve") delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
   const r = E[name](s, ...(ACTIONS[name].parcels ? [parcels] : []), ...args);
   if (r && typeof r === "object" && r.s && typeof r.s === "object" && "holdings" in r.s) {
@@ -7396,6 +7398,9 @@ const actPrep = (x) => {
     if (arand() < 0.2) { h.stanceBy = { office: 1 }; h.minLeaseSf = 2000; h.flatsFreeW = 2; h.flatsRenew = "ask"; h.flatsPricing = "office"; h.autoReplace = true; }
   }
   if (own.length && (x.lois ?? []).length && arand() < 0.5) { const b = pickOf(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
+  // ...and always one building on the market with an offer standing, so a decline has something to refuse
+  if (own.length) { const h = x.holdings[own[0]]; h.groundLeased = undefined; h.sale = { ask: 4e6, listedM: x.month - 2, mode: "marketed",
+    offer: { price: 3e6, expiresM: x.month + 1, ...(arand() < 0.6 ? { firmId: pickOf(x.rivals ?? [{ id: "r0" }]).id } : {}) } }; }
 };
 for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap

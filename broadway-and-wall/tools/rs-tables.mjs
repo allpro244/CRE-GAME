@@ -443,6 +443,14 @@ const TABLES = [
   ["FLOOR_DEFAULT", E.FLOOR_DEFAULT],
   ["COMMERCIAL_SUITE_MIN", E.COMMERCIAL_SUITE_MIN],
   ["DEFAULT_BUMP_PCT", E.DEFAULT_BUMP_PCT],
+  // lotsplit.ts / lotcode.ts: a recorded split's lots (splitRecords, recordSplit)
+  ["SPLIT_CORNER_K", E.CORNER_K],
+  ["SPLIT_DEMAND_GAMMA", E.DEMAND_GAMMA],
+  ["RELEASE_PREMIUM", E.RELEASE_PREMIUM],
+  // actions.ts tickBrokerCalls: the town learns your name; acquire.ts: how long an owner's number holds; beliefs.ts: an owner's room
+  ["FIRST_CALL_M", E.FIRST_CALL_M],
+  ["CLOSE_WINDOW_M", E.CLOSE_WINDOW_M],
+  ["OWNER_ROOM", E.OWNER_ROOM],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

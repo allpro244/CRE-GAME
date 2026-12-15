@@ -74,6 +74,7 @@ pub mod stress;
 pub mod deadfirm;
 pub mod assetmgmt;
 pub mod streetread;
+pub mod claimjob;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -99,6 +100,8 @@ pub const STEPS: &[&str] = &[];
 /// Runs one ported step on `s`: None if `name` is not ported, else what the
 /// step returns, as JSON (None for a step that returns nothing).
 pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
+    // a step with arguments: its name, \u{2}, then its arguments as JSON (test/rs-step.mjs ARGS)
+    if let Some((n, a)) = name.split_once('\u{2}') { return run_step_args(n, a, s); }
     let ret = |v: &dyn erased::Ser| Some(Some(v.json()));
     match name {
         "settleSupplyDeliveries" => return ret(&supply::settle_supply_deliveries(s)),
@@ -1780,6 +1783,37 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         _ => return None,
     }
     Some(None)
+}
+
+/// One claim a replay asks for (test/rs-step.mjs ARGS.claimJobAll): a site, its scheme and the firm that decided it.
+#[derive(serde::Deserialize)]
+#[allow(non_snake_case)]
+struct ClaimArg { bbl: String, r#use: String, sf: f64, floors: f64, deliverM: f64, near: bool, firm: String, deposit: f64, plan: serde_json::Value }
+
+/// The steps that take arguments, read from JSON.
+fn run_step_args(name: &str, args: &str, s: &mut GameState) -> Option<Option<String>> {
+    match name {
+        // rivals.ts claimJob on each site in turn, the job put on the city's list first as dev.ts developerLook does
+        "claimJobAll" => {
+            let claims: Vec<ClaimArg> = serde_json::from_str(args).ok()?;
+            let out = lots::with_parcels(|p| {
+                let mut memo = firmend::StreetMemo::new();
+                let mut out: Vec<serde_json::Value> = Vec::new();
+                for c in &claims {
+                    let plan = claimjob::plan_of_json(&c.plan);
+                    let job = serde_json::json!({ "bbl": c.bbl, "use": c.r#use, "sf": c.sf, "floors": c.floors, "startM": s.month.0, "deliverM": c.deliverM, "mix": c.plan["mix"] });
+                    s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(job).unwrap());
+                    let Some(i) = s.rivals.iter().position(|r| r.id == c.firm) else { out.push(serde_json::json!([null, false])); continue };
+                    let mut held = false;
+                    let got = claimjob::claim_job(s, p, &c.bbl, &c.r#use, c.sf, c.floors, c.deliverM, c.near, &plan, i, &mut held, c.deposit, &mut memo);
+                    out.push(serde_json::json!([got.map(|k| s.rivals[k].id.clone()), held]));
+                }
+                out
+            });
+            Some(Some(serde_json::to_string(&out).unwrap()))
+        }
+        _ => None,
+    }
 }
 
 /// A step's return value written as JSON (a trait object for `run_step`'s arms).

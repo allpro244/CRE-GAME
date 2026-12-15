@@ -362,6 +362,7 @@ pub const LOAN_POINTS: f64 = 0.01;
 pub const REIT_SAFE_HARBOUR_M: f64 = 24.0;
 pub const FUND_PREF: f64 = 0.08;
 pub const FUND_PROMOTE: f64 = 0.2;
+pub const PITCH_CONSERVATIVE: f64 = 0.75;
 pub const PSA_TAPE_M: f64 = 60.0;
 pub const PROGRAMS: &'static [(&'static str, f64, f64)] = &[("lobby", 14.0, 3.0), ("systems", 22.0, 6.0), ("facade", 30.0, 6.0)];
 pub const PROGRAM_LIFT: &'static [(&'static str, f64)] = &[("lobby", 0.08), ("systems", 0.17), ("facade", 0.21)];

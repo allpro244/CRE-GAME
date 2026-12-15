@@ -1651,6 +1651,24 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     without this year's pool, and formJv is not replayed yet. Both wait on those two functions.
   - 56 replays match on two seeds over six months.
 
+- **A firm takes the site and breaks ground** (rivals.ts `claimJob`, `poachForBuildToSuit`;
+  dev.ts `projectedDevIrr`, rivals.ts `dealPitch`, waterfall.ts `lpNetIrr`) is ported in
+  `month/claimjob.rs`, on item 5's `devplan::Plan` (there is no second DevPlan).
+  - The replay is `claimJobAll`. A step can now take arguments: test/rs-step.mjs `ARGS[step]` reads
+    them off the state, TypeScript gets the object, and Rust gets the JSON after the step's name and
+    a `\u0002` (mod.rs `run_step_args`). Here the arguments are sites (register deeds, tape lots,
+    firms' own lots), each with a scheme from TypeScript's `underwriteDevelopment` and a builder to
+    claim it. Some sites are next to the player; some have a deposit paid.
+  - The PREP gives firms money and empties the investors.
+  - 56 replays match on two seeds over six months. They reach claims from a register owner, from a
+    firm's book (firmSells) and from the tape, with and without the bank lending toward the site,
+    and starts no balance sheet carries.
+  - Not reached: a start held by the pool (no builder here takes partners: its sponsor share is 1),
+    and a build-to-suit poaching a tenant (the replay's player has no let building).
+  - A parity fix came with it: TypeScript's `tagLedger` dates a deed's `from` at its first "bought"
+    cheque, and `firmops::tag_ledger` had not.
+  - `cityjobs.rs` exposes `jv_fund`, `note_deployed` and `line_draw_for` as pub(super).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

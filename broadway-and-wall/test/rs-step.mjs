@@ -1208,6 +1208,23 @@ const ALL = {
   closeRecordMonth: (s) => { for (const r of s.rivals ?? []) if (r.failedM === undefined) E.closeRecordMonth(s, r); },
   // deeds changing hands (rivals.ts transferDeed: a sale at a price, a transfer with no price, a deal at no price;
   // firmSells to an outsider; streetLoans.ts ownerSells, a register deed's closing); what each sale netted
+  // rivals.ts claimJob on sites and schemes ARGS.claimJobAll picked, each job put on the city's list first (dev.ts developerLook)
+  claimJobAll: (s, args) => args.map((a) => {
+    (s.cityJobs ??= []).push({ bbl: a.bbl, use: a.use, sf: a.sf, floors: a.floors, startM: s.month, deliverM: a.deliverM, mix: a.plan.mix });
+    const r = s.rivals.find((f) => f.id === a.firm);
+    if (!r) return [null, false];
+    const held = { pool: false };
+    const owner = s.streetDeedHolder?.[a.bbl] !== undefined;
+    const why = process.env.RS_COVER ? (E.dealRoom(s, r, a.bbl) <= 0 ? "no room" : !E.boxBuilds(s, r, a.use) ? "box" : `dep ${(E.positionOf(s, parcels, r).deployable / 1e6).toFixed(0)}M eq ${(a.plan.costTotal / 1e6).toFixed(0)}M`) : "";
+    const got = E.claimJob(s, parcels, a.bbl, a.use, a.sf, a.floors, a.deliverM, a.near, a.plan, r, held, a.deposit);
+    // RS_COVER=1: the branches reached (claimed or not, the pool, a site from its owner, the bank lending toward the site)
+    if (process.env.RS_COVER) {
+      const job = s.cityJobs.find((j) => j.bbl === a.bbl);
+      const k = `claimJobAll: ${got ? "claimed" : held.pool ? "held by the pool" : `not carried ${why}`}${owner ? ", from its owner" : ", firm or tape"}${got && job?.debt > 0 ? ", bank lent toward the site" : ""}${got && job?.lender === undefined ? ", no bank" : ""}`;
+      cover[k] = (cover[k] ?? 0) + 1;
+    }
+    return [got?.id ?? null, held.pool];
+  }),
   deedTransfers: (s) => {
     const out = [];
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -1492,7 +1509,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll"]);
+const READERS = new Set(["commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -2642,6 +2659,15 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // claimJobAll: firms with the money to carry a job (so a lot another firm holds is bought, firmSells), and a
+  // town whose deal investors are all spoken for (so a start is held by the pool)
+  claimJobAll: (x) => {
+    for (const r of x.rivals ?? []) if (rand() < 0.5) r.cash = Math.max(r.cash, 0) * 5 + 2e7;
+    if (x.investorPool && rand() < 0.5) {
+      for (const k of Object.keys(x.investorPool.cap)) x.investorPool.used[k] = x.investorPool.cap[k];
+      for (const r of x.rivals ?? []) r.ffNet = { cap: 0 };
+    }
+  },
   deedTransfers: (x) => {
     PREP.sellerAll(x);
     for (const r of x.rivals ?? []) {
@@ -3808,6 +3834,37 @@ const FUZZ = Number(arg("--fuzz", 8));
  * price index scaled toward zero makes that ratio hundreds, and both engines then build a register of
  * millions and run out of memory. The ratio's inputs stay real; everything else the step reads is jittered.
  */
+/**
+ * A step's arguments, read off the state it runs on (TypeScript gets them as an object, Rust as JSON after the
+ * step's name and a \u0002). claimJobAll: sites the register's owners hold and lots on the tape, each with a scheme
+ * dev.ts underwriteDevelopment wrote and a builder to claim it, some next to the player, some with a deposit paid.
+ */
+const ARGS = {
+  claimJobAll: (x) => {
+    const firms = (x.rivals ?? []).filter((r) => r.failedM === undefined && E.mindOf(x, r).build !== "none");
+    if (!firms.length) return [];
+    const sites = [...Object.keys(x.streetDeedHolder ?? {}).slice(0, 30), ...x.listings.map((l) => l.bbl), ...(x.rivals ?? []).flatMap((r) => r.bbls)]
+      .filter((b, k, a) => a.indexOf(b) === k && !x.holdings[b])
+      .map((b) => E.resolveRec(parcels, x, b)).filter((rec) => rec && rec.lotArea > 2500 && (rec.class === "land" || !(rec.bldgArea > 0)));
+    const out = [];
+    const keys = ["landBasis", "costTotal", "ltc", "ltcMax", "commitment", "contingency", "ratePct", "equity", "pointsCost", "months", "exitYield", "stabNoi", "sf", "floors"];
+    for (let k = 0; k < sites.length && out.length < 8; k++) {
+      const rec = sites[(k * 7) % sites.length];
+      if (out.some((o) => o.bbl === rec.bbl)) continue;
+      const use = permittedUse(E, rec, x.econ, ["office", "multifamily", "retail", "industrial"]);
+      if (!use) continue;
+      const top = E.maxFloorsFor(rec, 0.6, use);
+      const floors = Math.max(1, Math.floor(top * [1, 0.5, 0.25][k % 3]));
+      let u;
+      try { u = E.underwriteDevelopment(x, parcels, rec.bbl, use, floors, 0.6); } catch { continue; }
+      const plan = u?.plan;
+      if (!plan || !keys.every((q) => Number.isFinite(plan[q]))) continue;
+      out.push({ bbl: rec.bbl, use, sf: plan.sf, floors: plan.floors, deliverM: x.month + plan.months, near: k % 3 === 0,
+        firm: firms[k % firms.length].id, deposit: k % 4 === 1 ? Math.round(plan.landBasis * 0.1) : 0, plan });
+    }
+    return JSON.parse(JSON.stringify(out));
+  },
+};
 const REAL = { tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
 let lcg = 0x2545f491;
 const rand = () => ((lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -3930,14 +3987,15 @@ for (const seed of SEEDS) {
       const ts = JSON.parse(text1, reviver);
       let ret;
       // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay
-      try { ret = ALL[step](ts); } catch (err) { threw[step] = (threw[step] ?? 0) + 1; if (!f) throw err; continue; }
+      const args = ARGS[step] ? ARGS[step](JSON.parse(text1, reviver)) : undefined;
+      try { ret = ALL[step](ts, args); } catch (err) { threw[step] = (threw[step] ?? 0) + 1; if (!f) throw err; continue; }
       const after = JSON.stringify(ts, replacer);
       const want = JSON.parse(after);
       // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
       if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
       // RS_COVER=1: which kinds of news the step wrote, to see the branches a replay reached
       if (process.env.RS_COVER) { const n0 = JSON.parse(text1).news?.[0]; for (const n of ts.news ?? []) { if (n0 && n.q === n0.q && n.text === n0.text) break; const k = `${step}: ${String(n.text).split(/ [·,]/)[0].slice(0, 40)}`; cover[k] = (cover[k] ?? 0) + 1; } }
-      const [got, gotRet] = rs.state_step(step, text1).split("\u0001");
+      const [got, gotRet] = rs.state_step(args === undefined ? step : `${step}\u0002${JSON.stringify(args)}`, text1).split("\u0001");
       if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} ${step}: ${got}`); process.exit(1); }
       const out = [];
       diff(want, JSON.parse(got), "$", out);

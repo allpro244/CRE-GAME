@@ -251,6 +251,8 @@ const TABLES = [
   ["REIT_SAFE_HARBOUR_M", E.REIT_SAFE_HARBOUR_M],
   ["FUND_PREF", E.FUND_PREF],
   ["FUND_PROMOTE", E.FUND_PROMOTE],
+  // investors.ts PITCH_MULT.conservative: how a firm pitches a deal (rivals.ts dealPitch)
+  ["PITCH_CONSERVATIVE", E.PITCH_MULT.conservative],
   ["PSA_TAPE_M", E.PSA_TAPE_M],
   // dev.ts PROGRAMS (id, $/sf, months) and the condition each lifts; leasing.ts TI_ASK is above
   ["PROGRAMS", E.PROGRAMS.map((p) => [p.id, p.costPsf, p.months])],

@@ -1289,6 +1289,14 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	var off := Geometry2D.offset_polygon(_ccw(lot), inset)
 	var ring: PackedVector2Array = off[0] if off.size() > 0 else lot
 	var h := float(it["h"])
+	# --- streets (step 3) dresses the lot's forecourt and courtyard: cleared while it is torn down
+	# or building, dressed again once the new building stands (safe without streets' methods)
+	if streets != null:
+		if bool(it.get("cons", false)) or h <= 0.0:
+			if streets.has_method("clear_lot"): streets.clear_lot(bbl)
+		elif streets.has_method("dress_lot"):
+			streets.dress_lot(bbl)
+	# --- end streets hook
 	if bool(it.get("cons", false)):
 		_job_site(mb, it, lot, ring, h)
 	else:

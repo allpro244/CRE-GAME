@@ -205,6 +205,8 @@ void fragment() {
 	} else if (r == 11) {
 		c = skin * vec3(0.9, 0.74, 0.72);
 		rough = 0.4;
+	} else if (r == 14) {
+		c = srgb(vec3(0.86, 0.84, 0.8)); rough = 0.15; sh = 0.6;
 	} else if (r == 13) {
 		// brows take the hair's colour, a little darker
 		float hc = hash(seed * 7.7);

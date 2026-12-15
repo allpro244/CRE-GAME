@@ -53,9 +53,13 @@ void fragment() {
 	float spokes = 7.0;
 	float wob = (h1(floor(vec2(ang * spokes, r * 3.0)) + 1.7) - 0.5) * 0.25 * r;
 	float a1 = fract(ang * spokes + wob);
+	// the card's twigs only where they are wider than a pixel or so: smaller, the alpha cut
+	// broke them into black specks; far off the crown is its modelled limbs and branches
+	float px = fwidth(ang * spokes);
 	float twig = 1.0 - smoothstep(0.0, 0.055 * (1.2 - r), min(a1, 1.0 - a1));
 	float a2 = fract(ang * spokes * 2.0 + 0.5 + wob * 1.7);
 	twig = max(twig, (1.0 - smoothstep(0.0, 0.038 * (1.1 - r), min(a2, 1.0 - a2))) * step(0.45, r));
+	twig *= 1.0 - smoothstep(0.03, 0.06, px);
 	twig *= step(r, 0.92) * step(0.08, r);
 	float leafa = best * keep;
 	ALPHA = max(leafa, twig * fall);
@@ -68,7 +72,7 @@ void fragment() {
 	col = mix(col, autumn * (0.8 + 0.3 * shade), turn);
 	// the lower, inner side of the crown is in its own shade
 	col *= mix(0.7, 1.05, clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
-	col = mix(col, vec3(0.06, 0.05, 0.04), step(leafa, 0.5) * fall);
+	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * fall);   // bare wood, grey-brown
 	ALBEDO = col;
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.3;

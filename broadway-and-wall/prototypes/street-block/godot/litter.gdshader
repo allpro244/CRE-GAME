@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 global uniform float city_season;
+global uniform float city_snow;
 varying vec3 tint;
 
 void vertex() {
@@ -14,7 +15,8 @@ void vertex() {
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void fragment() {
-	float amount = smoothstep(0.45, 0.7, city_season) * (1.0 - smoothstep(0.92, 1.0, city_season) * 0.5);
+	// under snow the leaves are buried
+	float amount = smoothstep(0.45, 0.7, city_season) * (1.0 - smoothstep(0.92, 1.0, city_season) * 0.5) * (1.0 - smoothstep(0.08, 0.4, city_snow));
 	if (amount < 0.01) discard;
 	float rad = length(UV - 0.5) * 2.0;
 	bool hit = false;

@@ -137,12 +137,10 @@ const ALL = {
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
   // dev.ts tickPrograms: capital programmes finishing on the player's deeds
   tickPrograms: (s) => E.tickPrograms(s, parcels),
-  // contractors.ts strikeExpectedTenders: the tender each job size is expected to draw, struck as the month closes
-  strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
-  // acquire.ts reconcileContracts: a contract on a listing withdrawn before closing is void, the deposit back
-  reconcileContracts: (s) => E.reconcileContracts(s, parcels),
   // rivals.ts orphanToTape: the receiver lists each stalled frame at the room's second-best number
   orphanToTape: (s) => E.orphanToTape(s, parcels),
+  // rivals.ts rescueOrphan: a builder takes a frame stalled six months on the list, at the ask or, after a year, its best bid
+  rescueOrphan: (s) => E.rescueOrphan(s, parcels),
   // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
   tickAutoReplace: (s) => E.tickAutoReplace(s, parcels),
   // dev.ts finishRenovation on each deed whose gut is done, as sim.ts tickMonth's holdings loop runs it
@@ -3997,25 +3995,6 @@ const PREP = {
   devSchemeAll: (x) => {
     if (rand() < 0.7) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
   },
-  // the contractors' books: bonding on or off, firms rich and broke, a workforce large and small, no book at all
-  strikeExpectedTenders: (x) => {
-    const B = x.econ.gcs;
-    if (!B || rand() < 0.1) { delete x.econ.gcs; return; }
-    if (rand() < 0.5) B.funded = true;
-    for (const f of B.firms) { if (rand() < 0.4) f.cash = rand() < 0.5 ? 1e5 * rand() : 5e7 * rand(); if (rand() < 0.1) f.failedM = x.month - 1; }
-    if (rand() < 0.5) x.econ.crewWorkforce = 2 + 60 * rand();
-  },
-  // talks and contracts on lots listed and withdrawn, agreed with a deposit or not, off the market
-  reconcileContracts: (x) => {
-    const listed = x.listings.map((l) => l.bbl), keys = Object.keys(parcels);
-    x.talks = {};
-    for (let i = 0; i < 8; i++) {
-      const bbl = i < 3 && listed[i] ? listed[i] : keys[Math.floor(rand() * keys.length)];
-      x.talks[bbl] = { bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 4, openedM: x.month - 2, note: "",
-        ...(rand() < 0.5 ? { agreed: true, deposit: Math.round(5e4 * rand()) } : {}), ...(rand() < 0.2 ? { offMarket: true } : {}) };
-    }
-    if (rand() < 0.15) delete x.talks;
-  },
   // stalled frames: some never listed, some listed two years ago and more (relisted), some listed this year (left);
   // some already on the tape or the player's; sponsors alive or not, stressed or not
   orphanToTape: (x) => {
@@ -4030,6 +4009,20 @@ const PREP = {
       if (rand() < 0.15) x.listings.push({ bbl: j.bbl, ask: 1e6, listedM: m, expiresM: m + 6 });
     }
     for (const r of x.rivals ?? []) if (rand() < 0.2) r.stressMs = 3;
+  },
+  // stalled frames on the receiver's list six months and more (some a year): asks low and high, some lapsed;
+  // builders with deep pockets or none; a frame on a deed somebody holds
+  rescueOrphan: (x) => {
+    const m = x.month;
+    for (const j of x.cityJobs ?? []) {
+      if (rand() < 0.7) j.orphaned = true;
+      j.listedM = m - (rand() < 0.5 ? 6 + Math.floor(rand() * 5) : 12 + Math.floor(rand() * 20));
+      j.cost = (j.cost ?? 5e6) * (0.5 + rand());
+      j.spent = (j.cost ?? 0) * rand() * 0.8;
+      if (rand() < 0.6) x.listings.push({ bbl: j.bbl, ask: Math.round([2e5, 2e6, 2e7][Math.floor(rand() * 3)] * (0.5 + rand())), listedM: j.listedM, expiresM: m + 6, distress: true,
+        ...(rand() < 0.2 ? { receiverFor: "Harbor Trust" } : {}) });
+    }
+    for (const r of x.rivals ?? []) { const u = rand(); if (u < 0.4) r.cash = 1e8 * (0.5 + rand()); else if (u < 0.6) r.cash = 1e5; }
   },
   // standing orders on most deeds, parts worn past due (some just new), the purse short or long, a partner's or the
   // fund's deed, a job already running

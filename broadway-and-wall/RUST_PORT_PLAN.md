@@ -1683,12 +1683,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   A mixed job is priced on the street's mixed stack (`MIXED_STACK`, the kernel's `Desk.mix`). 56 replays match:
   42 receiver sales and 38 relistings. `rescueOrphan` (it needs #1268's `transfer_deed`, `owner_sells`) and
   `reviewOwnSites` (its groundbreak needs #1268's deal partners, position and `claim_job`) follow #1268.
-- **The month's close: tenders and contracts** (steps `strikeExpectedTenders`, `reconcileContracts`; `tenders.rs`):
-  contractors.ts `strikeExpectedTenders` (each job size's expected lowest bid over the bonded contractors and the
-  out-of-town builder, the integral of the bids' survival, 140 steps; contractors.rs `backlogs`, `workforce`,
-  `crew_month_value` now `pub(super)`) and acquire.ts `reconcileContracts` (demand.rs `void_contract`, now
-  `pub(super)`). 56 replays each; both under `viaRs` in sim.ts, and rs-shadow and rs-drive (3 months, both seeds)
-  pass. `tickSplits` was ported earlier on main (splits.rs).
+- **A builder takes a stalled frame** (step `rescueOrphan`; orphans.rs `rescue_orphan`, `pub` for the firms' month):
+  rivals.ts `rescueOrphan`/`rescueOne`. Every frame six months on the receiver's list is offered to the builders.
+  It goes to the one whose own number (frameBid) is highest among those with a free place in their acquisition team
+  (room.rs `deal_room`) and the cash to close and carry the restart. The price is the ask when that bid meets it,
+  else the best bid once the frame has sat a year. A private owner is settled (transfer.rs `owner_sells`), the deed
+  moves (`transfer_deed`), the construction loan stays with the job and its desk reprices it, and the restart takes
+  half the original build, at least six months. 56 replays match (12 frames bought).
+  (strikeExpectedTenders and reconcileContracts were ported twice, in parallel; the month-close session's
+  contractors.rs/monthclose.rs versions are kept and my tenders.rs is removed.)
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

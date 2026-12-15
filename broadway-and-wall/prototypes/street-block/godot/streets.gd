@@ -296,8 +296,8 @@ func build_ground(world) -> void:
 		"coping": _ground_mat("cobblestone_large_01", 2.4, Color(0.7, 0.72, 0.76), 0.35, {"desat": 1.0}),
 		"deck": W._std("weathered_planks", 2.5, Color(0.9, 0.85, 0.8), 0.85),
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
-		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
-		"yellow": W._flat(Color(0.88, 0.68, 0.16), 0.55),
+		"white": _shader("res://paint.gdshader", {"paint": Color(0.9, 0.9, 0.87), "noise": _noise_tex(0.08, 61)}),
+		"yellow": _shader("res://paint.gdshader", {"paint": Color(0.88, 0.68, 0.16), "noise": _noise_tex(0.08, 61)}),
 		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3),
 		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
@@ -349,11 +349,7 @@ func build_ground(world) -> void:
 	_lap("ground_polys")
 	M["snowbank"] = _shader("res://snowbank.gdshader", {"noise": _noise_tex(0.08, 61)})
 	_kerbs(mb, M)
-	if _bank_mb != null:
-		var bmi := MeshInstance3D.new()
-		bmi.mesh = _bank_mb.commit()
-		bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(bmi)
+	set_process(true)     # the snowbanks are built the first time snow lies (_process)
 	_lap("kerbs")
 	_markings(mb, M)
 	_lap("markings")
@@ -463,26 +459,113 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 
 # Snowbanks: a mound along every kerb, ploughed up from the road, drawn by snowbank.gdshader
 # (risen and white with city_snow, flat and hidden without). One mesh, built with the kerbs.
-var _bank_mb = null
+var _banks: Array = []           # [gutter line, side]: where the plough leaves its banks
+var _bank_built := false
+var _atmo = null                 # atmosphere.gd (step 4): its _snow is what city_snow is set to
+var _atmo_looked := false
+var _snow_poll := 0.0
 
-func _snowbank(stone: PackedVector2Array, gut: PackedVector2Array, s: float) -> void:
-	if _bank_mb == null:
-		_bank_mb = W.get_script().MB.new()
-	var mat = _M.get("snowbank")
-	var run := 0.0
-	for i in gut.size() - 1:
-		var a := gut[i]; var b := gut[i + 1]
-		var L := a.distance_to(b)
-		if L < 0.2:
+func _snowbank(_stone: PackedVector2Array, gut: PackedVector2Array, s: float) -> void:
+	_banks.append([gut, s])
+
+
+func _process(dt: float) -> void:
+	_snow_poll -= dt
+	if _bank_built or _snow_poll > 0.0:
+		return
+	_snow_poll = 0.5
+	if not _atmo_looked:
+		_atmo_looked = true
+		_atmo = _find_atmo(get_tree().root)
+	if _atmo != null and float(_atmo.get("_snow")) >= 0.15:
+		_build_banks()
+
+
+func _find_atmo(n: Node):
+	if n.get_script() != null and n.get_script().resource_path.ends_with("atmosphere.gd"):
+		return n
+	for c in n.get_children():
+		var r = _find_atmo(c)
+		if r != null:
+			return r
+	return null
+
+
+# The ploughed snow along the kerbs, built the first time snow lies: a strip 1.3 m across
+# the gutter in five rows and a sample every 2.5 m along, so snowbank.gdshader can raise it
+# into a lumpy ridge 0.4-0.8 m high against the kerb, dirty grey on its road side.
+func _build_banks() -> void:
+	_bank_built = true
+	set_process(false)
+	var rows := [-1.0, -0.62, -0.28, 0.02, 0.3]       # metres from the gutter line, + toward the kerb
+	var vs := PackedVector3Array(); var uvs := PackedVector2Array(); var nrms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	# the crossings' kerb ramps are dug out: the banks break 2.2 m either side of each
+	var ramps := {}
+	for cell in xf.get("kerbramp", {}):
+		for it in xf["kerbramp"][cell]:
+			var o: Vector3 = it[0].origin
+			var k := Vector2i(floori(o.x / 10.0), floori(-o.z / 10.0))
+			if not ramps.has(k):
+				ramps[k] = []
+			ramps[k].append(Vector2(o.x, -o.z))
+	for bk in _banks:
+		var gut: PackedVector2Array = bk[0]; var side: float = bk[1]
+		var samples := []                            # [point, tangent, run]
+		var run := 0.0
+		for i in gut.size() - 1:
+			var a := gut[i]; var b := gut[i + 1]
+			var L := a.distance_to(b)
+			if L < 0.2:
+				continue
+			var t := (b - a) / L
+			var k := maxi(1, ceili(L / 2.5))
+			for j in k + (1 if i == gut.size() - 2 else 0):
+				samples.append([a + t * (L * j / k), t, run + L * j / k])
+			run += L
+		if samples.size() < 2:
 			continue
-		var t := (b - a) / L
-		var n := Vector2(-t.y, t.x) * s       # toward the kerb
-		# a low ridge across 1 m: in the gutter, up against the kerb (UV.y 0 road side, 1 kerb)
-		var p0 := a - n * 0.55; var p1 := b - n * 0.55
-		var q0 := a + n * 0.3; var q1 := b + n * 0.3
-		_bank_mb.quad(mat, g3(p0.x, p0.y, 0.05), g3(p1.x, p1.y, 0.05), g3(q1.x, q1.y, 0.05), g3(q0.x, q0.y, 0.05), Vector3.UP,
-			[Vector2(run, 0), Vector2(run + L, 0), Vector2(run + L, 1), Vector2(run, 1)])
-		run += L
+		var base := vs.size()
+		var dug := []
+		for sm in samples:
+			var p0: Vector2 = sm[0]
+			var near := false
+			for r in ramps.get(Vector2i(floori(p0.x / 10.0), floori(p0.y / 10.0)), []):
+				if (r as Vector2).distance_to(p0) < 2.2:
+					near = true
+			dug.append(near)
+		for sm in samples:
+			var t: Vector2 = sm[1]
+			var n := Vector2(-t.y, t.x) * side
+			for r in rows.size():
+				var p: Vector2 = sm[0] + n * rows[r]
+				vs.append(g3(p.x, p.y, 0.05))
+				uvs.append(Vector2(sm[2], (rows[r] - rows[0]) / (rows[-1] - rows[0])))
+				nrms.append(Vector3.UP)
+		var nr := rows.size()
+		for j in samples.size() - 1:
+			if dug[j] or dug[j + 1]:
+				continue
+			for r in nr - 1:
+				var i0 := base + j * nr + r; var i1 := i0 + nr
+				# wound to face up whichever side the kerb is on
+				if side > 0.0:
+					idx.append_array([i0, i1, i0 + 1, i1, i1 + 1, i0 + 1])
+				else:
+					idx.append_array([i0, i0 + 1, i1, i1, i0 + 1, i1 + 1])
+	if idx.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs; arr[Mesh.ARRAY_TEX_UV] = uvs; arr[Mesh.ARRAY_NORMAL] = nrms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, _M["snowbank"])
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.extra_cull_margin = 1.0
+	add_child(mi)
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of

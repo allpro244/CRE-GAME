@@ -191,16 +191,19 @@ void fragment() {
 	} else if (city_wet > 0.001) {
 		col *= 1.0 - 0.2 * city_wet;
 	}
-	// snow: lies on the lawns and the sand; the roads are ploughed to grey slush in the
-	// wheel paths, the footways shovelled thinner
+	// snow: lies on the lawns and the sand; the roads are ploughed, packed pale grey with the
+	// wheel tracks cut dark (wear.gdshader), the footways shovelled thinner
 	if (city_snow > 0.001) {
 		float drift = texture(noise, wp.xz / 6.0 + 0.53).r * 0.6 + n3 * 0.4;
 		float cover = smoothstep(1.0 - city_snow * 1.25, 1.15 - city_snow, drift);
 		if (road > 0.5) {
-			cover *= 0.55;
-			col = mix(col, vec3(0.5, 0.5, 0.52), cover * 0.6);
-			rough = mix(rough, 0.35, cover);
-			cover *= 0.4;
+			// ploughed but not cleared: packed snow, pale grey and patchy, lies over the
+			// whole carriageway (the wheel tracks are cut dark through it, wear.gdshader)
+			float pack = smoothstep(0.2, 0.7, city_snow) * (0.78 + 0.22 * smoothstep(0.3, 0.7, drift));
+			vec3 packed = vec3(0.76, 0.77, 0.8) * (0.9 + 0.14 * n3) - vec3(0.06) * smoothstep(0.55, 0.85, n1);
+			col = mix(col, packed, pack);
+			rough = mix(rough, 0.6, pack);
+			cover = 0.0;
 		} else if (footway > 0.5) {
 			cover = max(cover, smoothstep(0.1, 0.5, city_snow)) * 0.92;
 		} else if (gutter > 0.5) {

@@ -49,11 +49,14 @@ class Part:
             self.mats.append(m)
         return self.mats.index(m)
 
-    def box(self, m, c, s, rz=0.0):
-        """box centred at c=(x,y,z) of size s=(sx,sy,sz), turned rz about z"""
+    def box(self, m, c, s, rz=0.0, rx=0.0):
+        """box centred at c=(x,y,z) of size s=(sx,sy,sz), tipped rx about x, then turned rz about z"""
         r = bmesh.ops.create_cube(self.bm, size=1.0)
         vs = r["verts"]
         bmesh.ops.scale(self.bm, vec=s, verts=vs)
+        if rx:
+            from mathutils import Matrix
+            bmesh.ops.rotate(self.bm, verts=vs, cent=(0, 0, 0), matrix=Matrix.Rotation(rx, 3, "X"))
         if rz:
             from mathutils import Matrix
             bmesh.ops.rotate(self.bm, verts=vs, cent=(0, 0, 0), matrix=Matrix.Rotation(rz, 3, "Z"))
@@ -1052,37 +1055,114 @@ def foodcart():
     p.save("foodcart", recalc=False)
 
 
+def _magazine(p, cover, band, photo, c, rz=0.0, rx=0.0, w=0.21, h=0.28):
+    """a magazine standing on a rack: the cover a colour block, a masthead band across its
+    top and a photo block below it (no letters); c is its centre, tipped back rx, turned rz"""
+    from mathutils import Matrix, Vector
+    R = Matrix.Rotation(rz, 3, "Z") @ Matrix.Rotation(rx, 3, "X")
+    def at(dx, dz, dy=0.0):
+        v = R @ Vector((dx, dy, dz))
+        return (c[0] + v[0], c[1] + v[1], c[2] + v[2])
+    p.box(cover, c, (w, 0.012, h), rz, rx)
+    p.box(band, at(0, h * 0.36, -0.007), (w * 0.94, 0.004, h * 0.2), rz, rx)
+    p.box(photo, at(w * 0.05, -h * 0.08, -0.007), (w * 0.7, 0.004, h * 0.45), rz, rx)
+
+
 def newsstand():
+    """a New York newsstand: a 3 x 1.8 m green steel kiosk (the kerb at +y, the walk at -y)
+    under an overhanging roof with a fascia; a serving window with a counter, newspaper
+    stacks on it and the vendor behind; angled magazine racks below the counter and on the
+    two hinged side shutters folded open; a drinks cooler inside with its bottles"""
     reset()
     green = mat("standgreen", (0.03, 0.09, 0.05), 0.55, 0.4)
-    trim = mat("standtrim", (0.55, 0.5, 0.36), 0.4, 0.6)
-    inside = mat("standinside", (0.12, 0.1, 0.09), 0.9)
-    mags = [mat("mag%d" % i, c, 0.35) for i, c in enumerate(((0.85, 0.15, 0.1), (0.95, 0.85, 0.75), (0.15, 0.35, 0.7),
-                                                            (0.95, 0.7, 0.1), (0.2, 0.2, 0.22), (0.7, 0.85, 0.9)))]
+    trim = mat("standtrim", (0.6, 0.52, 0.3), 0.4, 0.6)
+    inside = mat("standinside", (0.1, 0.085, 0.075), 0.9)
+    steel = mat("standsteel", (0.45, 0.46, 0.47), 0.35, 0.8)
+    paper = mat("newsprint", (0.78, 0.77, 0.72), 0.9)
+    ink = mat("newsink", (0.22, 0.22, 0.23), 0.9)
+    skin = mat("vendorskin", (0.45, 0.3, 0.22), 0.7)
+    coat = mat("vendorcoat", (0.12, 0.14, 0.2), 0.8)
+    cap = mat("vendorcap", (0.5, 0.08, 0.06), 0.7)
+    glass = mat("coolerglass", (0.3, 0.38, 0.42), 0.05, 0.2)
+    white = mat("coolerwhite", (0.85, 0.86, 0.86), 0.4)
+    covers = [mat("mag%d" % i, c, 0.35) for i, c in enumerate(((0.8, 0.12, 0.08), (0.92, 0.88, 0.8), (0.12, 0.3, 0.65),
+                                                              (0.95, 0.72, 0.1), (0.12, 0.12, 0.13), (0.62, 0.8, 0.88),
+                                                              (0.85, 0.45, 0.55), (0.2, 0.5, 0.3)))]
+    bands = [mat("magband%d" % i, c, 0.35) for i, c in enumerate(((0.95, 0.95, 0.93), (0.75, 0.08, 0.06), (0.06, 0.06, 0.07)))]
+    photos = [mat("magphoto%d" % i, c, 0.4) for i, c in enumerate(((0.62, 0.48, 0.38), (0.35, 0.42, 0.5), (0.7, 0.62, 0.5), (0.25, 0.3, 0.22)))]
+    bottles = [mat("bottle%d" % i, c, 0.15, 0.0) for i, c in enumerate(((0.75, 0.1, 0.08), (0.15, 0.45, 0.2), (0.85, 0.6, 0.1), (0.2, 0.35, 0.75)))]
     p = Part()
-    L, D, H = 3.0, 1.8, 2.4
-    p.box(green, (0, D / 2 - 0.05, H / 2), (L, 0.1, H))              # the back, to the kerb
-    for x in (-L / 2 + 0.05, L / 2 - 0.05):
+    L, D, H = 3.0, 1.8, 2.45
+    W0, W1 = 0.95, 2.05                                             # the window, bottom and top
+    p.box(green, (0, D / 2 - 0.05, H / 2), (L, 0.1, H))              # back, to the kerb
+    for x in (-L / 2 + 0.05, L / 2 - 0.05):                          # ends
         p.box(green, (x, 0, H / 2), (0.1, D, H))
-    p.box(green, (0, -D / 2 + 0.05, 0.45), (L, 0.1, 0.9))           # the counter front
-    p.box(green, (0, -D / 2 + 0.05, 2.25), (L, 0.1, 0.3))           # the header
-    p.box(inside, (0, 0.1, 1.5), (L - 0.2, D - 0.4, 1.2))           # the dark inside
-    p.box(trim, (0, -D / 2 - 0.05, 0.92), (L + 0.1, 0.35, 0.05))    # the counter
-    p.box(green, (0, 0, H + 0.06), (L + 0.4, D + 0.4, 0.12))        # roof
-    p.box(trim, (0, 0, H + 0.14), (L + 0.44, D + 0.44, 0.04))
-    # the raised shutter, propped out over the counter
-    p.prism(green, [(-D / 2 - 0.05, 2.1), (-D / 2 - 0.75, 2.42), (-D / 2 - 0.75, 2.46), (-D / 2 - 0.05, 2.14)], -L / 2, L / 2)
-    # magazines: in rows on the counter, on the shelves inside and hung on both ends
-    k = 0
-    for i in range(10):
-        x = -L / 2 + 0.2 + i * 0.27
-        p.box(mags[k % 6], (x, -D / 2 - 0.05, 0.97), (0.22, 0.3, 0.04)); k += 1
-        for z in (1.25, 1.55, 1.85):
-            p.box(mags[(k * 7) % 6], (x, -D / 2 + 0.25, z), (0.22, 0.03, 0.28)); k += 1
+    p.box(green, (0, -D / 2 + 0.05, W0 / 2), (L, 0.1, W0))           # below the counter
+    p.box(green, (0, -D / 2 + 0.05, (W1 + H) / 2), (L, 0.1, H - W1)) # over the window
+    for x in (-L / 2 + 0.12, L / 2 - 0.12):                          # window jambs
+        p.box(green, (x, -D / 2 + 0.05, (W0 + W1) / 2), (0.24, 0.1, W1 - W0))
+    # the dim inside: linings on the back, ends and ceiling, a floor at counter height less a step
+    p.box(inside, (0, D / 2 - 0.11, (W0 + H) / 2), (L - 0.22, 0.02, H - W0))
+    for x in (-L / 2 + 0.11, L / 2 - 0.11):
+        p.box(inside, (x, 0, (W0 + H) / 2), (0.02, D - 0.22, H - W0))
+    p.box(inside, (0, 0, H - 0.06), (L - 0.22, D - 0.22, 0.02))
+    p.box(inside, (0, 0, 0.55), (L - 0.22, D - 0.22, 0.02))
+    p.box(trim, (0.9, 0.45, 2.25), (0.5, 0.06, 0.05))                # a strip light inside
+    # the roof: overhanging all round, a deep fascia with a trim line
+    p.box(green, (0, -0.05, H + 0.05), (L + 0.7, D + 0.8, 0.1))
+    p.box(green, (0, -D / 2 - 0.45, H - 0.08), (L + 0.7, 0.06, 0.3))
     for sx in (-1, 1):
-        for j in range(4):
-            for z in (0.7, 1.05, 1.4, 1.75):
-                p.box(mags[(j + int(z * 10)) % 6], (sx * (L / 2 + 0.02), -D / 2 + 0.3 + j * 0.36, z), (0.02, 0.26, 0.32))
+        p.box(green, (sx * (L / 2 + 0.35), -0.05, H - 0.08), (0.06, D + 0.8, 0.3))
+    p.box(trim, (0, -D / 2 - 0.485, H - 0.12), (L + 0.72, 0.02, 0.04))
+    p.box(green, (0, D / 2 + 0.35, H - 0.08), (L + 0.7, 0.06, 0.3))
+    # the counter, and newspapers stacked on it: folded piles, ink showing at the folds
+    p.box(trim, (0, -D / 2 - 0.12, W0 + 0.02), (L - 0.1, 0.42, 0.05))
+    for i, x in enumerate((-1.1, -0.75, -0.4, 0.45, 0.8, 1.12)):
+        hgt = 0.05 + 0.04 * ((i * 7) % 3)
+        p.box(paper, (x, -D / 2 - 0.16, W0 + 0.045 + hgt / 2), (0.3, 0.24, hgt))
+        p.box(ink, (x, -D / 2 - 0.16, W0 + 0.05 + hgt), (0.26, 0.2, 0.004))
+    # the vendor behind the counter
+    p.cyl(coat, (0.25, 0.1, 1.05), 0.17, 1.0, 12)                    # legs and coat
+    p.cyl(coat, (0.25, 0.1, 1.5), 0.22, 0.5, 12)
+    for sx in (-1, 1):                                               # arms, on the counter
+        _limb(p, coat, (0.25 + sx * 0.2, 0.08, 1.68), (0.25 + sx * 0.25, -0.5, 1.05), 0.06, 0.05)
+    p.cyl(coat, (0.25, 0.1, 1.78), 0.08, 0.08, 10)
+    p.cyl(skin, (0.25, 0.1, 1.92), 0.1, 0.22, 12)
+    p.cyl(cap, (0.25, 0.1, 2.05), 0.11, 0.06, 12)
+    p.box(cap, (0.25, -0.03, 2.03), (0.16, 0.12, 0.015))
+    # the drinks cooler inside, its glass front to the window, bottles on three shelves
+    cx, cy = -1.05, 0.35
+    p.box(white, (cx, cy + 0.08, 1.45), (0.62, 0.5, 1.0))
+    p.box(glass, (cx, cy - 0.18, 1.45), (0.56, 0.02, 0.9))
+    for k, z in enumerate((1.1, 1.38, 1.66)):
+        for j in range(5):
+            p.cyl(bottles[(j + k) % 4], (cx - 0.22 + j * 0.11, cy - 0.08, z + 0.1), 0.03, 0.2, 8, r2=0.022)
+    # angled racks under the counter: three rows of magazines leaning back on steel ledges
+    k = 0
+    for row, z in enumerate((0.22, 0.48, 0.74)):
+        p.box(steel, (0, -D / 2 - 0.09, z - 0.13), (L - 0.3, 0.12, 0.02))
+        n = 11
+        for i in range(n):
+            x = -L / 2 + 0.28 + i * (L - 0.56) / (n - 1)
+            fan = 0.06 * ((i + row) % 3 - 1)
+            _magazine(p, covers[(k * 5) % 8], bands[(k * 2) % 3], photos[k % 4], (x, -D / 2 - 0.08, z), fan, -0.26)
+            k += 1
+    # the hinged shutters, folded open each side of the window at 30 degrees off the front,
+    # their inner faces hung with magazines
+    for sx in (-1, 1):
+        hx = sx * (L / 2)
+        ang = -sx * math.radians(30)
+        sw = 1.1
+        cxs = hx + sx * math.cos(math.radians(30)) * sw / 2
+        cys = -D / 2 - math.sin(math.radians(30)) * sw / 2
+        p.box(green, (cxs, cys - 0.02, (W0 + W1) / 2 + 0.05), (sw, 0.04, W1 - W0 + 0.3), ang)
+        for i in range(4):
+            for j, z in enumerate((1.05, 1.38, 1.71)):
+                d = sx * (0.16 + i * 0.25)
+                mx = hx + math.cos(math.radians(30)) * d
+                my = -D / 2 - abs(math.sin(math.radians(30)) * d) - 0.05
+                _magazine(p, covers[(k * 3) % 8], bands[k % 3], photos[(k * 7) % 4], (mx, my, z), ang + 0.04 * ((i + j) % 3 - 1), -0.08)
+                k += 1
     p.save("newsstand")
 
 

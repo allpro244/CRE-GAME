@@ -74,6 +74,88 @@ const ACTIONS = {
       for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.5) { h.loan.dscrFail = rand() < 0.6; h.loan.breachMs = Math.floor(rand() * 4); h.loan.sweep = true; h.loan.cleanQs = 1; }
     },
   },
+  // debt.ts refinance: each deed onto every sheet (and an unknown id, which reads as the first), at full, half and
+  // no leverage; the payOffLoan states (JV, mezz, the facility, penalties), the player short of cash and line, a
+  // workout open, the standing marked (sheets shut), the same note again (the no-op refusal)
+  refinance: {
+    ts: (s, a) => E.refinance(s, parcels, ...a),
+    cases: (s) => {
+      const ids = ["harbor", "savings", "savings25", "pelican", "conduit", "harborFloat", "savingsFloat", "agencyArm", "agencyFixed", "ashford", "bowline", "cordage", "mezz", "land", "tideLand", "nope"];
+      const out = [];
+      for (const h of Object.values(s.holdings ?? {})) {
+        for (const id of ids) out.push([h.bbl, id]);
+        if (h.loan) { out.push([h.bbl, h.loan.product, 0.5]); out.push([h.bbl, h.loan.product, 1]); out.push([h.bbl, "harbor", 0.05]); }
+      }
+      out.push(["9999999999", "harbor"]);
+      return out;
+    },
+    prep: (x) => {
+      ACTIONS.payOffLoan.prep(x);
+      if (rand() < 0.3) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e9 }; }
+      for (const h of Object.values(x.holdings ?? {})) {
+        if (h.loan && rand() < 0.3) { h.loan.originM = x.month - Math.floor(rand() * 3); h.loan.maturityM = x.month + 120; }
+        if (rand() < 0.15) x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } };
+      }
+      if (rand() < 0.2) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }, { m: x.month - 1, kind: "seized", address: "2 Main St", amount: 1e6 }] };
+    },
+  },
+  // facility.ts openFacility: the deeds pledged in pairs and all together (one held, one not), onto every desk and
+  // one that writes no facility, at full, a tenth and no leverage; a facility already live (refinanced), the
+  // accelerating desk, mezz and workouts on the deeds, the player short of cash and line, the window shut
+  openFacility: {
+    ts: (s, a) => E.openFacility(s, parcels, ...a),
+    cases: (s) => {
+      const hs = Object.keys(s.holdings ?? {});
+      const pools = [hs, hs.slice(0, 2), hs.slice(1), [hs[0], "9999999999"]].filter((x) => x.length);
+      const ids = ["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm", "bowline", "cordage"];
+      const out = [];
+      for (const pool of pools) for (const id of ids) out.push([pool, id]);
+      if (hs.length) { out.push([hs, "harbor", 0.5]); out.push([hs, "savings", 0]); out.push([hs, "pelican", 0.01]); }
+      return out;
+    },
+    prep: (x) => {
+      ACTIONS.payOffLoan.prep(x);
+      const hs = Object.values(x.holdings ?? {});
+      if (rand() < 0.3) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e9 }; }
+      if (rand() < 0.25 && hs.length >= 2) x.facility = { bbls: [hs[0].bbl, hs[1].bbl], balance: 2e6 * rand(), drawn: 2e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true, ...(rand() < 0.4 ? { accelM: x.month - 1 } : {}) };
+      for (const h of hs) if (rand() < 0.15) x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } };
+      if (rand() < 0.2) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }, { m: x.month - 1, kind: "seized", address: "2 Main St", amount: 1e6 }] };
+    },
+  },
+  // a live facility on two or three of the deeds (the states the facility actions need): balance, breach, sweep,
+  // arrears, acceleration and a notice, a desk shut by the sponsor's record, the player short of cash and line
+  facilityState: (x) => {
+    const hs = Object.values(x.holdings ?? {});
+    if (hs.length < 2 || rand() < 0.1) return;
+    const bbls = hs.slice(0, rand() < 0.5 ? 2 : 3).map((h) => h.bbl);
+    for (const b of bbls) { x.holdings[b].loan = null; x.holdings[b].mezz = null; }
+    const u = rand();
+    x.facility = { bbls, balance: u < 0.1 ? 0 : 1e6 + 4e6 * rand(), drawn: 5e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month + (rand() < 0.5 ? 6 : 0), amortYears: 30, monthlyPmt: 25e3, minDSCR: 1.2 + rand(), maxLTV: 0.3 + 0.5 * rand(), recourse: true };
+    if (rand() < 0.4) { x.facility.breachedSince = x.month - 3; x.facility.sweep = true; }
+    if (rand() < 0.2) x.facility.arrearsMs = 1;
+    if (rand() < 0.2) x.facility.noticedM = x.month - 1;
+    if (rand() < 0.2) x.facility.accelM = x.month - 1;
+    if (rand() < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: rand() < 0.5 ? 1e9 : 0 }; }
+  },
+  // facility.ts releaseFromFacility: each deed (pledged or not) out of the pool
+  releaseFromFacility: {
+    ts: (s, a) => E.releaseFromFacility(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
+    prep: (x) => ACTIONS.facilityState(x),
+  },
+  // facility.ts refinanceFacility: the pool onto every facility desk (and one that writes none) at full, a tenth and
+  // no leverage
+  refinanceFacility: {
+    ts: (s, a) => E.refinanceFacility(s, parcels, ...a),
+    cases: () => [...["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm", "bowline", "cordage"].map((id) => [id]), ["harbor", 0.5], ["savings", 0], ["pelican", 0.01], ["harborFloat", 2]],
+    prep: (x) => { ACTIONS.facilityState(x); if (rand() < 0.2) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }, { m: x.month - 1, kind: "seized", address: "2 Main St", amount: 1e6 }] }; },
+  },
+  // facility.ts repayFacility: nothing, a little, half, all and more; from cash, or the line too
+  repayFacility: {
+    ts: (s, a) => E.repayFacility(s, a[0], parcels, a[1]),
+    cases: (s) => { const b = s.facility?.balance ?? 1e6; return [0, -5, NaN, 1e4, b / 2, b, b * 3].flatMap((v) => [[v, false], [v, true]]); },
+    prep: (x) => ACTIONS.facilityState(x),
+  },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {
@@ -176,7 +258,7 @@ function buyWithLoans(g) {
   return g;
 }
 
-const STEPS = (arg("--actions") ?? Object.keys(ACTIONS).join(",")).split(",");
+const STEPS = (arg("--actions") ?? Object.keys(ACTIONS).filter((k) => ACTIONS[k].ts).join(",")).split(",");
 let checked = 0, bad = 0;
 const moved = {}, refused = {}, why = {};
 for (const seed of SEEDS) {

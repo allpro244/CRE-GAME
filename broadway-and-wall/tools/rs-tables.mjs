@@ -451,6 +451,8 @@ const TABLES = [
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
   // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
   ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
+  // ...and whole, as the refinance and facility desks print it (debt.ts refinance, facility.ts facilityQuotes)
+  ["PRODUCT_FULL_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label]))],
   // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
   ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
   ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],

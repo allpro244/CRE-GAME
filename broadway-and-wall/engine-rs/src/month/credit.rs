@@ -282,7 +282,7 @@ fn draw(s: &mut GameState, amt: f64) {
 /// credit.ts fundCashNeed: cash first, then the line, and what is still short is unpaid. Returns what cleared.
 pub fn fund_cash_need(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, allow_loc: bool) -> f64 {
     let need = max(0.0, amount.ceil());
-    if !(need > 0.0) { return 0.0; }
+    if need <= 0.0 { return 0.0; }   // a NaN need runs on and pays NaN, as in TypeScript
     let cash0 = s.cash.0.floor();
     let short = max(0.0, need - cash0);
     let mut drawn = 0.0;
@@ -342,7 +342,7 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
 }
 
 /// sponsor.ts sponsorStanding(...).label
-fn standing_label(mark: f64) -> &'static str {
+pub fn standing_label(mark: f64) -> &'static str {
     if mark < 0.25 { "clean" } else if mark < 0.8 { "a mark on the record" } else if mark < 1.6 { "watch-listed" } else if mark < 3.0 { "shut out of institutional money" } else { "untouchable" }
 }
 /// credit.ts drawLoc: the player's draw on the line, refused past what is available (the clone it works on is a

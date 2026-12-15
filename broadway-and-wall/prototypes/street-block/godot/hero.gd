@@ -787,7 +787,9 @@ func _place_camera(delta: float, snap: bool) -> void:
 	var yaw: float = city.yaw
 	var pitch: float = clamp(city.walk_pitch, -1.25, 0.9)
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
-	var tgt := pos + Vector3(0, 1.55, 0) + right * 0.42
+	# look at the chest wherever the body points (sideways on a wall, tilted on a line)
+	var chest := global_transform * Vector3(0, 1.3, 0) if state in [WALL, SWING] else pos + Vector3(0, 1.55, 0)
+	var tgt := chest + Vector3(0, 0.25 if state in [WALL, SWING] else 0.0, 0) + right * 0.42
 	if not cam_ready or snap:
 		cam_target = tgt
 		cam_ready = true

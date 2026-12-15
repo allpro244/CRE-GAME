@@ -5,6 +5,8 @@
 //   2 tar and patched asphalt (the pre-war roof)
 //   3 a green roof (sedum in drifts of green, ochre and red)
 //   4 pavers on pedestals (a roof terrace)
+//   5 aluminium roof coating over old tar (the silver roofs of pre-war New York)
+//   6 black EPDM rubber, glued in wide sheets
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
 // average with distance so the overview does not crawl.
 shader_type spatial;
@@ -36,6 +38,7 @@ void fragment() {
 	float blot = fbm(p * 0.12);
 	vec3 c = tone;
 	float rough = 0.85;
+	METALLIC = 0.0;
 	if (kind == 0) {
 		float seam = abs(fract(p.x / 1.0 + 0.5 * step(0.5, fract(p.y / 9.0))) - 0.5);
 		c = tone * (1.0 - 0.06 * fine * smoothstep(0.47, 0.5, seam));
@@ -57,6 +60,15 @@ void fragment() {
 		sedum = mix(sedum, vec3(0.3, 0.12, 0.08), smoothstep(0.72, 0.85, fbm(p * 0.3 + 5.0)));
 		c = sedum * (0.8 + 0.4 * mix(0.5, hash(floor(p * 14.0)), fine));
 		rough = 0.95;
+	} else if (kind == 5) {
+		float brush = vnoise(vec2(p.x * 0.8, p.y * 6.0));
+		c = tone * (0.85 + 0.25 * mix(0.5, brush, fine)) * (1.0 - 0.3 * mid * smoothstep(0.6, 0.85, blot));
+		rough = 0.45;
+		METALLIC = 0.35;
+	} else if (kind == 6) {
+		float seam = abs(fract(p.y / 3.0 + 0.5 * step(0.5, fract(p.x / 15.0))) - 0.5);
+		c = tone * (1.0 + 0.5 * fine * smoothstep(0.485, 0.5, seam)) * (0.9 + 0.2 * blot);
+		rough = 0.7;
 	} else {
 		vec2 t = fract(p / 0.6);
 		float j = step(min(t.x, t.y), 0.03) * fine;
@@ -65,5 +77,4 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	METALLIC = 0.0;
 }

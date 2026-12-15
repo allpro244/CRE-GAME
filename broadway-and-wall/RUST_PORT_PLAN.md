@@ -2765,6 +2765,16 @@ phase 4 three weeks**, then phases 5 and 6 as planned. That is close to the
 first estimate (four to five months from phase 0), with the memos the one
 new item.
 
+- **The player's paper, a month** (step `tickNotes`; `engine-rs/src/month/notesmonth.rs`): notes.ts tickNotes over the
+  loans session's pieces (playernotes.rs serviceNotes and takeRivalNotes, paper.rs loanToOwnBids and
+  bringPaperToMarket) and expireOffers here: a lapsed offer the firm that values it most at the ask takes, a performing
+  loan as a bond (fundCheque, the borrower keeps the deed), a defaulted one loan-to-own (a third equity, the rest on its
+  line, the deed in 9-17 months drawn on the econ stream: notes.ts `rrange`, not draws.rs's leasing one). 48 replays
+  identical; shadowed and driven identical, plain and levered.
+  FINDING (TypeScript, not fixed here): expireOffers' loan-to-own branch is unreachable in the month. loanToOwnBids
+  runs first over the same offers, in the same order, with the same rule (bestPaperBuyer over paperBuyers at the ask),
+  so any defaulted offer a firm would take at expiry it has already taken; only a buyer whose money ran out on another
+  offer in between could differ. The replays reach the performing branch and loanToOwnBids, not that one.
 - **The tape's private windows** (step `tickEarlyLooks`; `engine-rs/src/month/earlylooks.rs`): broker.ts
   tickEarlyLooks, the first half of actions.ts tickListingAbsorption. sim.ts now calls its two halves in turn
   (tickEarlyLooks wrapped, then firmDeals.ts reviewTape, still TypeScript). A firm's quiet call lapses into an

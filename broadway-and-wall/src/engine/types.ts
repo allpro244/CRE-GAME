@@ -4949,6 +4949,15 @@ export interface GameState {
    * yet (BANKING_COMPETITION_PLAN.md step 2).
    */
   loanCompete?: Record<string, LoanCompete>;
+  /**
+   * WHAT EACH FIRM KEEPS BACK THIS MONTH (rivals.ts noteReserve, reserveOf):
+   * each living firm's reserve as tickRivals' firm loop noted it, by firm id,
+   * for the rest of month `m`. It lives on the state so that a step run on a
+   * copy of it (the Rust port) reads what the month noted. It has the
+   * lifetime of the memo it replaces (a WeakMap on the state object): a copy
+   * (cloneState, a loaded save) does not carry it and reads fresh.
+   */
+  monthReserve?: { m: number; by: Record<string, number> };
   /** What each competitor did, in order (firmLog.ts). Display only. */
   firmLog?: import("./firmLog").FirmLogEntry[];
   /** Book-weighted appetite of the live desks — the banking system in one number. */
@@ -6044,6 +6053,12 @@ export function cloneState<T>(s: T): T {
 /** cloneState without the money probe's lineage: a plain deep copy (structuredClone's result on plain data). */
 export function clonePlain<T>(s: T): T { return cloneStateRaw(s); }
 function cloneStateRaw<T>(s: T): T {
+  const c = cloneCopy(s);
+  // the month's noted reserves belong to the state object that noted them (GameState.monthReserve)
+  if (c && typeof c === "object" && "monthReserve" in (c as object)) delete (c as { monthReserve?: unknown }).monthReserve;
+  return c;
+}
+function cloneCopy<T>(s: T): T {
   if (typeof structuredClone === "function") {
     // The state is plain data — objects, arrays, primitives — and a plain
     // recursive copy of it is about twice as fast as structuredClone, which

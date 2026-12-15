@@ -1527,6 +1527,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     recap, `reviewSyndications`). 252 replays match; counters reached payouts, calls (with room and without),
     the asset-management fee, deals closing at a gain and a loss with and without an IRR, sourced and
     unsourced networks, and each of the four flags (and one already raised).
+  - The quarter's read of the record (step `updateReputation`, run as the month runs it on standing.ts
+    `recordMarks`; `engine-rs/src/month/reputation.rs`): `returnsToDate`, `recordMarks`, reputation.ts
+    `playerEvidence`, `scoreOf` (with misconduct), `floorBand`, `rankBand`, `rankStreet`, `reputationNow`,
+    `updateReputation`; the rivals' record is room.rs's `rival_evidence`. 126 replays match; counters reached
+    every kind of exit (own money and syndicated, at a gain and a loss, forced, misconduct, no money in),
+    held marks (and one inside the appraisal's noise), recaps sold over the buyout, funds wound up at a gain
+    and a loss, credit events inside an exit and not, deeds with their own ledger (pooled, too new, recourse,
+    a JV, old enough for an IRR), the firm's growth, and a band held, pending, rising and falling.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

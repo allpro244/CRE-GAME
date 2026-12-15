@@ -23,6 +23,7 @@ pub mod lots;
 pub mod leasingmonth;
 pub mod monthclose;
 pub mod syndicate;
+pub mod reputation;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -404,6 +405,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "yearEndTax" => lots::with_parcels(|p| monthclose::year_end_tax(s, p)),
         "settleSyndications" => lots::with_parcels(|p| syndicate::settle_syndications(s, p)),
         "reviewSyndications" => lots::with_parcels(|p| syndicate::review_syndications(s, p)),
+        "updateReputation" => lots::with_parcels(|p| reputation::quarter_reputation(s, p)),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

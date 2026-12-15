@@ -262,6 +262,8 @@ const ALL = {
   // the player's syndicates settled for the month (syndicate.ts settleSyndications), and their quarterly report
   settleSyndications: (s) => E.settleSyndications(s, parcels),
   reviewSyndications: (s) => E.reviewSyndications(s, parcels),
+  // the quarter's read of the player's record (standing.ts recordMarks, reputation.ts updateReputation)
+  updateReputation: (s) => E.updateReputation(s, E.recordMarks(s, parcels)),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2851,6 +2853,11 @@ const PREP = {
   // the quarterly report: late against the pitch (building and delivered), over budget, short of the pitched NOI,
   // nothing paid for a year, flags already raised
   reviewSyndications: (x) => prepSyndicates(x),
+  // a record of every kind: own-money exits (at a gain, a loss, forced), syndicated ones (an IRR beaten and missed,
+  // misconduct, a deal with no money in), recaps (one sold over its appraisal), wound-up funds, an allocation
+  // conflict, credit events (inside an exit and not), flags on live deals, deeds held with their own ledger (pooled,
+  // recourse, a JV, a fund deed) and without, a firm that grew, and a band held, pending, rising and falling
+  updateReputation: (x) => prepReputation(x),
   // off-market asks of every age (past the record's life, past the number's window, a refusal), asks of every size
   // (none, nothing, far under the deed and over it) on deeds and lots, and one on a lot that is gone
   expireApproaches: (x) => {
@@ -3586,6 +3593,63 @@ function prepSyndicates(x) {
   const v = rand();
   if (v < 0.4) delete x.ffNetwork; else x.ffNetwork = { cap: rand() * 1e7 };
   if (rand() < 0.3) x.month -= x.month % 3;
+}
+function prepReputation(x) {
+  const m = x.month, keys = Object.keys(parcels);
+  prepSyndicates(x);
+  x.exits = []; x.synClosed = [];
+  for (let i = 0; i < 12; i++) {
+    const bbl = keys[300 + i], soldM = m - Math.floor(rand() * 200), eqIn = 10 ** (5 + rand() * 3);
+    const e = { bbl, address: `${i} Main St`, boughtM: soldM - 30, soldM, price: eqIn * 3, basis: eqIn * 2, gain: eqIn, equityIn: eqIn, equityOut: eqIn * [0.3, 0.8, 0.95, 1.2, 2, 3][Math.floor(rand() * 6)] };
+    const u = rand();
+    if (u < 0.15) delete e.equityIn; else if (u < 0.85) e.irr = rand() < 0.2 ? null : rand() * 0.3 - 0.05;
+    if (rand() < 0.2) e.forced = true;
+    if (rand() < 0.3) e.planIrr = 0.12;
+    x.exits.push(e);
+    if (rand() < 0.5) {
+      const lpIn = rand() < 0.15 ? 0 : eqIn * 0.7;
+      const c = { bbl, address: e.address, investor: "Friends and family", formedM: soldM - 30, closedM: soldM + Math.floor(rand() * 5) - 2, lpIn, lpOut: lpIn * [0.5, 1.1, 2.2][Math.floor(rand() * 3)],
+        lpIrr: rand() < 0.2 ? null : rand() * 0.3 - 0.05, gpIn: eqIn * [0.05, 0.3][Math.floor(rand() * 2)], gpOut: eqIn * 0.4 };
+      if (rand() < 0.5) c.pitchIrr = 0.14;
+      if (rand() < 0.15) c.misconduct = true;
+      if (rand() < 0.15) c.recap = true;
+      x.synClosed.push(c);
+    }
+  }
+  x.recaps = [{ bbl: keys[301], m: x.exits[1].soldM - 5, value: x.exits[1].price * (rand() < 0.5 ? 0.5 : 2) }];
+  x.fundHistory = rand() < 0.5 ? [] : [{ raisedM: m - 150, closedM: m - 20, size: 5e7, called: 4e7, distributed: 4e7 * [0.6, 1.5][Math.floor(rand() * 2)], gpCommit: rand() < 0.5 ? 1e6 : 8e6 }];
+  if (rand() < 0.4) x.fundConflicts = [{ m: m - 10, bbl: keys[1], address: "x", fundShare: 0.2, entitled: 0.8, equity: 1e6 }];
+  x.sponsor.events = rand() < 0.5 ? [] : [{ m: x.exits[2].soldM, kind: "forced", address: x.exits[2].address, amount: 1e5 }, { m: m - 40, kind: "seized", address: "Nowhere", amount: 2e5 }];
+  for (const h of Object.values(x.holdings ?? {})) {
+    if (rand() < 0.6) h.boughtM = m - Math.floor(rand() * 60);
+    if (rand() < 0.5) h.costBasis *= 0.3 + rand() * 1.5;
+    if (!h.loan && rand() < 0.4) h.loan = { product: "x", principal: 3e6, balance: h.costBasis * 0.6, ratePct: 6, spread: 2, ioUntilM: 0, amortYears: 30, maturityM: m + 60, monthlyPmt: 2e4, minDSCR: 1.25, maxLTV: 0.75, sweep: false, cleanQs: 0, originM: h.boughtM };
+    const u = rand();
+    if (u < 0.6) {
+      (x.deedCf ??= {})[h.bbl] = { cf: [h.boughtM, -h.costBasis * 0.4, m - 6, h.costBasis * 0.05, ...(rand() < 0.5 ? [m, 1e5] : [])], from: rand() < 0.2 ? h.boughtM + 1 : h.boughtM, ...(rand() < 0.15 ? { pooled: 1 } : {}) };
+    } else if (x.deedCf) delete x.deedCf[h.bbl];
+    if (h.loan && rand() < 0.4) h.loan.recourse = true;
+    if (rand() < 0.2) h.jv = { partner: "P", share: 0.3, sinceM: m - 20, price: 1e6 };
+  }
+  // a deed held two years and more at 0.95x its cost: within an appraisal's noise
+  const hn = Object.values(x.holdings ?? {})[0];
+  if (hn && rand() < 0.4) { hn.boughtM = m - 40; hn.yrApprY = Math.floor(m / 12); hn.yrApprV = 4e6; hn.costBasis = 4e6 / 0.95; delete x.deedCf?.[hn.bbl]; delete hn.jv; }
+  // a clean record: every exit a gain, nothing against the firm, so its band can rise
+  if (rand() < 0.4) {
+    for (const e of x.exits) { e.equityOut = (e.equityIn ?? 1e6) * 2.6; delete e.forced; }
+    for (const c of x.synClosed) { delete c.misconduct; c.lpOut = c.lpIn * 2.2; c.lpIrr = 0.3; }
+    x.recaps = []; x.fundHistory = []; delete x.fundConflicts; x.sponsor.events = [];
+    for (const w of Object.values(x.syndications ?? {})) delete w.flags;
+  }
+  if (rand() < 0.5) x.nwHistory = [2.5e6, ...x.nwHistory.slice(1), 10 ** (6 + rand() * 3)];
+  const bands = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
+  const r = rand();
+  if (r < 0.25) delete x.reputation;
+  else {
+    x.reputation = { band: bands[Math.floor(rand() * (rand() < 0.5 ? 3 : 7))], score: 0, rank: 1, of: 2, m: m - 3 };
+    if (rand() < 0.5) { x.reputation.pending = bands[Math.floor(rand() * 7)]; x.reputation.pendingQ = Math.floor(rand() * 3); }
+    if (rand() < 0.5) x.reputation.held = [{ bbl: "x", eqIn: 1e6, mult: 1.5, years: 3 }];
+  }
 }
 function prepFund(x) {
   const m = x.month, ages = [12, 24, 36, 61, 96, 108, 120, 125, 144, 3, 6, 72];

@@ -50,6 +50,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         .or_else(|| super::leasehold::read(name, s, a))
         .or_else(|| super::recap::read(name, s, a))
         .or_else(|| super::filings::read(name, s, a))
-        .or_else(|| super::views::read(name, s, a))?;
+        .or_else(|| super::views::read(name, s, a))
+        .or_else(|| super::standing::read(name, s, a))?;
     Some(Outcome { ret: Some(v), ..Outcome::ok() })
 }

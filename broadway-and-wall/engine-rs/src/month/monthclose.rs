@@ -514,8 +514,10 @@ pub fn firm_capital_tier(s: &GameState) -> f64 {
     max(0.0, crate::jsnum::min(5.0, (score * 6.0 - 1e-9).floor()))
 }
 
-/// standing.ts streetStanding: (rank, of, medianRival, the name above) among the living firms by equity.
-fn street_standing(s: &GameState, town: &Town, nw: f64) -> (f64, f64, f64, Option<String>) {
+/// standing.ts streetStanding: your place on the street by equity among the living firms — the board sorted, your
+/// index on it and the living firms' median equity, the player excluded.
+pub(crate) struct Board { pub board: Vec<(String, f64, bool)>, pub i: usize, pub median: f64 }
+pub(crate) fn street_board(s: &GameState, town: &Town, nw: f64) -> Board {
     let me = s.firm.as_ref().map_or_else(|| "You".to_string(), |f| f.name.clone());
     let mut board: Vec<(String, f64, bool)> = vec![(me, nw, true)];
     for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
@@ -527,7 +529,12 @@ fn street_standing(s: &GameState, town: &Town, nw: f64) -> (f64, f64, f64, Optio
     let mut others: Vec<f64> = board.iter().filter(|x| !x.2).map(|x| x.1).collect();
     super::firmops::js_sort_by(&mut others, |a, b| a - b);
     let median = if others.is_empty() { 0.0 } else { others[(others.len() - 1) / 2] };
-    ((i + 1) as f64, board.len() as f64, median, if i > 0 { Some(board[i - 1].0.clone()) } else { None })
+    Board { board, i, median }
+}
+/// streetStanding as the year mark keeps it: (rank, of, medianRival, the name above).
+fn street_standing(s: &GameState, town: &Town, nw: f64) -> (f64, f64, f64, Option<String>) {
+    let b = street_board(s, town, nw);
+    ((b.i + 1) as f64, b.board.len() as f64, b.median, if b.i > 0 { Some(b.board[b.i - 1].0.clone()) } else { None })
 }
 
 /// standing.ts stampYearMark: the opening mark the first time, then each December's.

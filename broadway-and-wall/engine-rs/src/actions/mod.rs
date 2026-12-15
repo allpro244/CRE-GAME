@@ -27,6 +27,7 @@ pub mod leasehold;
 pub mod recap;
 pub mod reads;
 pub mod views;
+pub mod standing;
 
 /// What an action answers besides the state.
 #[derive(Default)]

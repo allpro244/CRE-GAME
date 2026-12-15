@@ -226,7 +226,7 @@ fn min_band(a: &'static str, b: &'static str) -> &'static str { if band_idx(a) <
 fn max_band(a: &'static str, b: &'static str) -> &'static str { if band_idx(a) >= band_idx(b) { a } else { b } }
 
 /// reputation.ts FirmStanding (what the month reads of it).
-struct Standing { id: String, score: f64, rank: f64, size_rank: f64, band: &'static str }
+struct Standing { id: String, name: String, score: f64, n: f64, rank: f64, size_rank: f64, band: &'static str, eq: f64 }
 /// reputation.ts reputationNow(s): (rank, of) — the player's place on the street today.
 pub(super) fn street_place(s: &GameState) -> (f64, f64) {
     let st = rank_street(s);
@@ -235,17 +235,17 @@ pub(super) fn street_place(s: &GameState) -> (f64, f64) {
 }
 /// reputation.ts rankStreet.
 fn rank_street(s: &GameState) -> Vec<Standing> {
-    struct Row { id: String, sc: Score, born: f64, fund: bool, inst: bool, eq: f64 }
+    struct Row { id: String, name: String, sc: Score, born: f64, fund: bool, inst: bool, eq: f64 }
     let mut rows: Vec<Row> = Vec::new();
     let fund_done = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(|f| f.called.0 > 0.0 && f.distributed.0 >= f.called.0);
     let you_eq = max(0.0, s.nwHistory.last().map_or(0.0, |v| v.0));
-    rows.push(Row { id: "you".into(), sc: score_of(&player_evidence(s), s.month.0), born: 0.0, fund: fund_done, inst: false, eq: you_eq });
+    rows.push(Row { id: "you".into(), name: "You".into(), sc: score_of(&player_evidence(s), s.month.0), born: 0.0, fund: fund_done, inst: false, eq: you_eq });
     for r in &s.rivals {
         if r.failedM.is_some() || r.retiredM.is_some() { continue; }
         let ev: Vec<Ev> = rival_evidence(s, r).into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, investor: e.investor, misconduct: false }).collect();
         let capital = match &r.mind { Some(m) => serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string(), None => super::mind::source_of(r) };
         let inst = T::get(T::CAPITAL_POOL, &capital) != Some("principal");
-        rows.push(Row { id: r.id.clone(), sc: score_of(&ev, s.month.0), born: r.bornM.0, fund: false, inst, eq: max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0) });
+        rows.push(Row { id: r.id.clone(), name: r.name.clone(), sc: score_of(&ev, s.month.0), born: r.bornM.0, fund: false, inst, eq: max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0) });
     }
     let fall = |d: f64| d != 0.0 && !d.is_nan();
     firmops::js_sort_by(&mut rows, |a, b| {
@@ -261,7 +261,7 @@ fn rank_street(s: &GameState) -> Vec<Standing> {
         let sc = Score { score: x.sc.score, n: x.sc.n, deals: x.sc.deals, inv: if x.inst && x.sc.inv == 0.0 { x.sc.deals } else { x.sc.inv }, misconduct: x.sc.misconduct };
         let sr = by_size.iter().position(|y| y.0 == x.id).map_or(of, |k| (k + 1) as f64);
         let rank = (i + 1) as f64;
-        Standing { id: x.id.clone(), score: round(x.sc.score * 10.0) / 10.0, rank, size_rank: sr,
+        Standing { id: x.id.clone(), name: x.name.clone(), score: round(x.sc.score * 10.0) / 10.0, n: x.sc.n, rank, size_rank: sr, eq: x.eq,
             band: min_band(max_band(rank_band(rank, of), rank_band(sr, of)), floor_band(&sc, x.fund)) }
     }).collect()
 }
@@ -317,4 +317,56 @@ pub fn update_reputation(s: &mut GameState, held: &[DeedReturn]) {
 pub fn quarter_reputation(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let marks = record_marks(s, p);
     update_reputation(s, &marks);
+}
+
+/// reputation.ts rankStreet, as the Investors page reads it: every living firm, scored and placed.
+pub(crate) fn rank_street_view(s: &GameState) -> serde_json::Value {
+    serde_json::Value::Array(rank_street(s).into_iter().map(|x| serde_json::json!({
+        "id": x.id, "name": x.name, "score": x.score, "n": x.n, "rank": x.rank, "sizeRank": x.size_rank, "eq": x.eq, "band": x.band,
+    })).collect())
+}
+
+/// reputation.ts nextBandNeeds: what the next band needs against the record today, as checklist rows; null at the top.
+pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
+    use crate::fmt::{number_to_string as n, to_fixed};
+    let cur = s.reputation.as_ref().map_or("Unknown", |r| r.band.as_str());
+    let i = band_idx(cur);
+    if i >= BANDS.len() as i32 - 1 { return serde_json::Value::Null; }
+    let next = BANDS[(i + 1) as usize];
+    let sc = score_of(&player_evidence(s), s.month.0);
+    let street = rank_street(s);
+    let me = street.iter().find(|x| x.id == "you");
+    let of = max(1.0, street.len() as f64);
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    let row = |label: &str, have: String, need: String, ok: bool| serde_json::json!({ "label": label, "have": have, "need": need, "ok": ok });
+    let f1 = |x: f64| to_fixed(x, 1);
+    if sc.misconduct { rows.push(row("Misconduct on the record", "live".into(), "faded (20 years)".into(), false)); }
+    // (score, n, deals, inv, fund) the floor of each band (floorBand)
+    let floor: Option<(f64, f64, f64, f64, bool)> = match next {
+        "Questioned" => Some((-40.0, 0.0, 0.0, 0.0, false)), "Unknown" => Some((-10.0, 0.0, 0.0, 0.0, false)), "Emerging" => Some((10.0, 0.0, 0.0, 0.0, false)),
+        "Proven" => Some((25.0, 3.0, 2.0, 0.0, false)), "Institutional" => Some((40.0, 8.0, 3.0, 1.0, false)), "Blue-chip" => Some((55.0, 12.0, 4.0, 0.0, true)),
+        _ => None,
+    };
+    if let Some((score, fnn, deals, inv, fund)) = floor {
+        rows.push(row("Track-record score", f1(sc.score), format!("{}+", n(score)), sc.score >= score));
+        if fnn != 0.0 { rows.push(row("Experience (deals weighted by size)", f1(sc.n), format!("{}+", n(fnn)), sc.n >= fnn)); }
+        if deals != 0.0 { rows.push(row("Good deals (sold, or held 2+ years at the mark)", n(sc.deals), format!("{}+", n(deals)), sc.deals >= deals)); }
+        if inv != 0.0 {
+            let long_own = sc.n >= 12.0 && sc.deals >= 6.0;
+            rows.push(row("\u{2026}one with outside investors, or 6+ deals and 12+ experience on your own",
+                format!("{} with investors \u{b7} {} deals, {}", n(sc.inv), n(sc.deals), f1(sc.n)), "1+ \u{b7} or 6+ and 12+".into(), sc.inv >= inv || long_own));
+        }
+        if fund {
+            let ok = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(|x| x.called.0 > 0.0 && x.distributed.0 >= x.called.0);
+            rows.push(row("A fund that returned its capital", if ok { "yes" } else { "no" }.into(), "yes".into(), ok));
+        }
+    }
+    if let Some(me) = me.filter(|_| band_idx(next) >= band_idx("Emerging")) {
+        let mut cut = 0.0;
+        let mut r = 1.0;
+        while r <= of { if band_idx(rank_band(r, of)) >= band_idx(next) { cut = r; } r += 1.0; }
+        let best = min(me.rank, me.size_rank);
+        rows.push(row("Rank on the street (record or size)", format!("#{} by record \u{b7} #{} by size", n(me.rank), n(me.size_rank)), format!("#{} or better on either", n(cut)), best <= cut));
+    }
+    serde_json::json!({ "next": next, "rows": rows })
 }

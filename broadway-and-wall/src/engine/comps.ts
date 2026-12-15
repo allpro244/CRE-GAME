@@ -77,9 +77,9 @@ export interface Comp {
   mv?: number; capAt?: number;
 }
 
-const MAX_COMPS = 240;
+export const MAX_COMPS = 240;
 /** The sales tape's window: this year's twelve months and last year's, for a year-on-year read. [D: two years is what a Y/Y change needs] */
-const SALES_TAPE_M = 24;
+export const SALES_TAPE_M = 24;
 
 /**
  * Record a closed sale. Called from every path where a deed moves — the

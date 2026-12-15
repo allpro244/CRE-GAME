@@ -452,6 +452,13 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		float jy = fract(c.m.y / (c.fh * (c.kind == K_PRECAST ? 1.0 : 0.5)));
 		float ph = hash(vec2(floor(c.m.x / pw), floor(c.m.y / (c.fh * 0.5))) + c.seed);
 		if (c.kind == K_CONTEMP && ph < 0.4) S.alb = mix(S.alb, c.accent * (0.9 + 0.2 * ph), 0.85);
+		if (c.kind == K_PRECAST && abs(px) < hw + 0.06 && py < c.y0 - 0.04 && py > 0.35) {
+			// a ribbed metal spandrel panel under the window, in the window's frame
+			S.alb = mix(c.accent, c.frame, 0.3) * (fract(c.m.x / 0.15) < 0.2 ? 0.75 : 1.0) * (abs(abs(px) - hw - 0.03) < 0.03 ? 0.6 : 1.0);
+			S.rough = 0.45; S.metal = 0.4; S.nm = vec3(0.5, 0.5, 1.0);
+			return S;
+		}
+		if (c.kind == K_PRECAST && abs(abs(px) - b * 0.5) < 0.07) { S.alb = c.frame * 0.9; S.metal = 0.3; S.nm = vec3(0.5, 0.5, 1.0); return S; }
 		// each panel cast on its own day: a little lighter or darker, a little warmer or cooler
 		vec3 pt = vec3(0.9 + 0.2 * ph, 0.9 + 0.2 * fract(ph * 7.3), 0.9 + 0.2 * fract(ph * 3.7));
 		S.alb *= (jx < 0.012 || jy < 0.012) ? vec3(0.5) : mix(vec3(0.97 + 0.06 * ph), pt, 0.5);
@@ -574,6 +581,11 @@ Surf storey(Ctx c, Surf S) {
 		float stripe = smoothstep(0.35, 0.85, vnoise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
 		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail;
 		return W;
+	}
+	// a balconette: wrought-iron bars across the lower window on some floors
+	if ((c.kind == K_STUCCO || c.kind == K_MODERNE || c.lint == L_HOOD) && c.fl >= 1.0 && hash(vec2(c.cell + c.seed * 3.0, c.fl)) < 0.35 && q.y < y0 + 0.95) {
+		float bx = fract(q.x / 0.12);
+		if (bx < 0.22 || q.y < y0 + 0.06 || abs(q.y - y0 - 0.92) < 0.03) return flat_surf(vec3(0.05), 0.5);
 	}
 	// ---- inside the opening: the reveal, then the glass at the back of it
 	float rev = c.FB.w;
@@ -708,6 +720,15 @@ void fragment() {
 	c.y0 = wcen - FA.z * c.fh * 0.5;
 	c.y1 = wcen + FA.z * c.fh * 0.5;
 	if (c.kind == K_MODERNE && (c.cell == 0.0 || c.cell == c.n - 1.0)) { c.hw = c.b * 0.5; c.px = (c.cell == 0.0 ? c.px + c.b * 0.25 : c.px - c.b * 0.25); }   // corner windows
+	// the elevation's hierarchy on masonry fronts: a wider centre bay, a piano nobile over the
+	// ground floor (taller windows, a pediment), a squat attic storey under the cornice
+	bool tiered = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_STUCCO || c.kind == K_CASTIRON;
+	float attic = floor((top - 1.05) / c.fh);
+	if (tiered && len > 12.0) {
+		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
+		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_PED; }
+		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
+	}
 
 	Surf R = S;
 	if (far < 1.0 || (m.y < c.fh && c.gk != 0)) R = detail(c, S);

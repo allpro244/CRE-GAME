@@ -532,6 +532,22 @@ const ALL = {
     }
     return out;
   },
+  // notes.ts noteFairPct, noteAskPct (both kinds, at the paper's desk) and noteBid for each note held and each offered,
+  // then payoffQuote on each of the player's deeds: what the notes screens read (actions/notes.rs)
+  noteQuotesAll: (s) => {
+    const out = [];
+    const papers = [...(s.notes ?? []), ...(s.noteOffers ?? []).map((o) => ({ ...o, originator: o.lender }))];
+    for (const n of papers) {
+      const rec = E.resolveRec(parcels, s, n.bbl);
+      if (!rec) { out.push(null); continue; }
+      const r = (s.rivals ?? []).find((x) => x.id === n.obligorId);
+      for (const perf of ["nonperforming", "performing"]) { out.push(E.noteFairPct(s, rec, r, n.face, perf)); out.push(E.noteAskPct(s, rec, r, n.face, perf, n.originator)); }
+      const bid = E.noteBid(s, parcels, n);
+      out.push([bid.px, bid.buyer === null ? -1 : s.rivals.findIndex((x) => x.name === bid.buyer)]);
+    }
+    for (const b of Object.keys(s.holdings)) out.push(E.payoffQuote(s, parcels, b));
+    return out;
+  },
   // notes.ts loanToOwnBids: the open defaulted offers bought by the hunter that values them most
   loanToOwnBids: (s) => E.loanToOwnBids(s, parcels),
   // notes.ts bringPaperToMarket: a receiver's or a pressed desk's loan put on the offer sheet
@@ -2261,6 +2277,7 @@ const ACTIONS = {
   declinePrivateAsk: {}, declinePrivateBorrowQuote: {},
   buyNote: { parcels: true }, sellNote: { parcels: true }, modifyNote: { parcels: true }, fileOnNote: { parcels: true },
   fundPrivateAsk: { parcels: true }, acceptPrivateBorrowQuote: { parcels: true },
+  discountedPayoff: { parcels: true },
 };
 const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
@@ -2283,7 +2300,7 @@ ALL.maybeSuccessorFunds = (s) => E.maybeSuccessorFunds(s, parcels);
 // rivals.ts maybeNewFirm: a first close accrues; a founder waiting to spin out takes the slot first
 ALL.maybeNewFirm = (s) => E.maybeNewFirm(s);
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["paperWorthAll", "firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll", "entryPitchAll"]);
+const READERS = new Set(["paperWorthAll", "noteQuotesAll", "firmEntryPitchAll", "firmMoveAll", "quietOfferAll", "refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll", "entryPitchAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -7115,6 +7132,7 @@ Object.assign(ARGS, {
   "act:sellNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
   "act:modifyNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
   "act:fileOnNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
+  "act:discountedPayoff": (x) => { const w = Object.keys(x.workouts ?? {}).filter((b) => x.holdings[b]); return [w.length && arand() < 0.8 ? pickOf(w) : actBbl(x)]; },
 });
 // states for them: buildings on the market (marketed or quiet, some with an offer from a firm or not), fees offered for
 // ground lease, a fee leased out (whose terms are the lessee's), letters on the desk
@@ -7136,9 +7154,9 @@ const actPrep = (x) => {
 };
 for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
 // THE PLAYER'S PAPER (actions/notes.rs): notes held (performing or not, restructured, filed, originated by the player
-// with the street's row in its name), notes offered (cheap and dear), firms' loan requests and private quotes on the
-// player's deeds (some carrying a loan), and firms given a debt-buying mandate with the money or without it (none
-// forms by itself in these years). Drawn from the actions' own sequence.
+// with the street's row in its name), notes offered (cheap and dear), firms' loan requests and private quotes, the
+// player's loans in a workout file (some bought by a firm), and firms given a debt-buying mandate with the money or
+// without it (none forms by itself in these years). Drawn from the actions' own sequence.
 const firmShortOf = (x) => x.firm?.short ?? "You";
 const lenderNames = (x) => [...(x.lenders ?? []).map((l) => l.name), "Alden Savings & Trust"];
 const rivalLots = (x) => (x.rivals ?? []).filter((r) => r.failedM === undefined).flatMap((r) => r.bbls.map((b) => [r, b]));
@@ -7187,6 +7205,23 @@ const loanOn = (x, b) => {
   if (arand() < 0.25) h.mezz = { ...h.loan, product: "cordage", principal: Math.round(bal * 0.2), balance: Math.round(bal * 0.2), ratePct: 11 };
   else if (arand() < 0.2) h.mezz = null;
 };
+const workoutsPrep = (x) => {
+  for (const b of Object.keys(x.holdings)) {
+    if (arand() < 0.3) continue;
+    loanOn(x, b);
+    const h = x.holdings[b];
+    if (arand() < 0.8) (x.workouts ??= {})[b] = { bbl: b, lender: "Alden Savings & Trust", startM: x.month - 2, stage: "notice", cause: pickOf(["arrears", "balloon", "covenant"]),
+      cure: 1e5, decideM: x.month + 1, asks: 0, missedMs: 1, ...(arand() < 0.15 ? { junior: true } : {}) };
+    if (arand() < 0.25 && (x.rivals ?? []).length) {
+      const r = pickOf(x.rivals);
+      h.loan.holder = r.name; h.loan.holderFirmId = r.id;
+      (x.firmHeldLoans ??= []).push({ bbl: b, firmId: r.id, paid: Math.round(h.loan.balance * pickOf([0.5, 0.9])), bal: h.loan.balance, m: x.month - 1 });
+    }
+  }
+  // desks under pressure (capital thin, the book not paying), so some will discount
+  for (const l of x.lenders ?? []) if (arand() < 0.4) { l.delinquent = pickOf([0.04, 0.12]); l.capital = Math.round(l.book * pickOf([0.02, 0.06])); }
+};
+PREP.noteQuotesAll = (x) => { notesPrep(x); offersPrep(x); workoutsPrep(x); };
 PREP["act:declinePrivateAsk"] = PREP["act:fundPrivateAsk"] = (x) => {
   const lots = rivalLots(x);
   if (!lots.length) return;
@@ -7226,6 +7261,7 @@ PREP["act:declinePrivateBorrowQuote"] = PREP["act:acceptPrivateBorrowQuote"] = (
 };
 PREP["act:buyNote"] = (x) => { if (arand() < 0.4) notesPrep(x); offersPrep(x); };
 PREP["act:sellNote"] = PREP["act:modifyNote"] = PREP["act:fileOnNote"] = notesPrep;
+PREP["act:discountedPayoff"] = workoutsPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };

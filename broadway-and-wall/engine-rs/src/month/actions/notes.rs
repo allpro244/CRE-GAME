@@ -1,15 +1,17 @@
 //! The player's paper: the notes it buys, sells, restructures and forecloses on (notes.ts `buyNote`, `sellNote`,
 //! `modifyNote`, `fileOnNote`), the loan requests firms bring it and the private quotes it is offered
-//! (privateCredit.ts `fundPrivateAsk`, `declinePrivateAsk`, `acceptPrivateBorrowQuote`, `declinePrivateBorrowQuote`).
+//! (privateCredit.ts `fundPrivateAsk`, `declinePrivateAsk`, `acceptPrivateBorrowQuote`, `declinePrivateBorrowQuote`),
+//! and its own defaulted loan bought out below par (notes.ts `discountedPayoff`, priced by `payoffQuote`).
 //!
 //! What the screens read beside them: `noteBid` (the street's bid for a note, the one rule every desk's paper is
-//! sold by: paper.rs `paper_buyers`, `best_paper_buyer`), here; `noteFairPct` and `noteAskPct` are paper.rs's.
+//! sold by: paper.rs `paper_buyers`, `best_paper_buyer`) and `payoffQuote`, both here; `noteFairPct` and
+//! `noteAskPct` are paper.rs's.
 //!
 //! credit.ts's line memo (`_locAvailCache`) is keyed by the state object in TypeScript: an action reads the line on
 //! the state it is handed, then on its clone, where the memo is empty. Each arm clears it where TypeScript clones.
 use serde_json::Value;
 use crate::fmt::{number_to_string, to_fixed};
-use crate::jsnum::{fixed, max, round};
+use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
 use super::super::demand::money;
@@ -18,7 +20,7 @@ use super::super::lots::{self, TownSnap};
 use super::super::maturities::Town;
 use super::super::privatecredit::{self as pc, firm_short};
 use super::super::streetmonth::DeskViews;
-use super::super::{credit, facility, fund, loc, nation, paper, playerloans, playernotes, rivaldebt, sale};
+use super::super::{bidround, credit, facility, firmops, fund, loc, nation, paper, playerexit, playerloans, playernotes, rivaldebt, sale};
 use super::{arg_str, Answer};
 
 /// notes.ts FILE_COST, FILE_MIN_M, FILE_MAX_M
@@ -33,6 +35,7 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * nation::draw(s, "econ") }
 fn note_ix(s: &GameState, id: &str) -> Option<usize> { s.notes.as_deref().unwrap_or(&[]).iter().position(|n| n.id == id) }
 fn rival_ix(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
+fn lender_by_name<'a>(s: &'a GameState, name: &str) -> Option<&'a Lender> { s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == name) }
 /// "N" + (nextNoteId = (nextNoteId ?? 1) + 1)
 fn next_note_id(s: &mut GameState) -> String {
     let id = s.nextNoteId.map_or(1.0, |v| v.0) + 1.0;
@@ -51,6 +54,44 @@ pub fn note_bid(s: &GameState, p: &JsMap<ParcelRecord>, n: &Note) -> (f64, Optio
     let pool = paper::paper_buyers(s, &town, px, performing, Some(&n.obligorId), Some(&rec));
     let buyer = paper::best_paper_buyer(s, &town, &rec, &n.bbl, &n.obligorId, n.face.0, performing, n.ratePct.0, n.maturityM.0, px, &pool);
     (px, buyer)
+}
+
+/// notes.ts payoffQuote: what the desk holding the player's defaulted loan would take to be rid of it.
+pub struct PayoffQuote { pub px: f64, pub bal: f64, pub why: String, pub open: bool }
+pub fn payoff_quote(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Option<PayoffQuote> {
+    let h = s.holdings.get(bbl)?.clone();
+    let loan = h.loan.val()?;
+    let w = s.workouts.as_ref().and_then(|w| w.get(bbl))?;
+    if w.junior == Some(true) { return None; }
+    let rec = lots::resolve_rec(p, s, snap, bbl)?;
+    let lender = playerloans::loan_lender(loan);
+    let pr = firmops::lender_pressure(lender_by_name(s, &lender));
+    let bal = round(loan.balance.0);
+    // a competitor that bought the loan takes a profit instead of the building
+    let held = s.firmHeldLoans.as_deref().unwrap_or(&[]).iter()
+        .find(|x| x.bbl == bbl && loan.holderFirmId.as_deref() == Some(x.firmId.as_str())).map(|x| x.paid.0);
+    if let Some(paid) = held {
+        let px = min(bal, round(paid * 1.35));
+        return Some(PayoffQuote { px, bal, open: true,
+            why: format!("{lender} paid {} for this loan to get the building. It will take {} instead — a third over what it paid — against {} owed.",
+                money(paid), money(px), money(bal)) });
+    }
+    let value = credit::owned_holding_value(s, dv, p, snap, &h);
+    let auction = { let town = Town::new(s, p); town.read(s, |lp, recs, lot_for| {
+        let lot = lot_for(&rec);
+        bidround::forced_sale_price(s, lp, recs, &rec, bbl, value, lot.as_ref())
+    }) };
+    let under = auction < bal;
+    let open = pr > 0.25 || under;
+    let px = round(min(bal, max(auction, bal * (0.98 - 0.26 * pr)) * (1.04 - 0.10 * pr)));
+    let why = if !open {
+        format!("{lender} has the capital to wait you out and the loan is inside the value. There is no discount here.")
+    } else {
+        format!("{lender} would get about {} at an auction and it would take them two years. They will take {} today against {} owed — {}",
+            money(round(auction)), money(px), money(bal),
+            if pr > 0.5 { "they need the capital more than they need your building." } else { "you are worth more to them as cash than as an asset." })
+    };
+    Some(PayoffQuote { px, bal, why, open })
 }
 
 /// The refusal with the state as it was handed (the arm has not written yet).
@@ -85,6 +126,7 @@ pub fn run(name: &str, a: &[Value], s: &mut GameState) -> Option<Option<Answer>>
         "sellNote" => lots::with_parcels(|p| sell_note(s, p, &id)),
         "fundPrivateAsk" => lots::with_parcels(|p| fund_private_ask(s, p, &id)),
         "acceptPrivateBorrowQuote" => lots::with_parcels(|p| accept_private_borrow_quote(s, p, &id)),
+        "discountedPayoff" => lots::with_parcels(|p| discounted_payoff(s, p, &id)),
         _ => return None,
     })
 }
@@ -335,4 +377,74 @@ fn accept_private_borrow_quote(s: &mut GameState, p: &JsMap<ParcelRecord>, id: &
         if penalty > 0.0 { format!("Prepayment {}. ", money(penalty)) } else { String::new() }, money(max(0.0, net_to_you - old_bal - penalty))));
     loc::sweep_loc_idle_cash(s, true);
     Some(Answer::msg(format!("Borrowed {} from {}.", money(principal), q.lenderName)))
+}
+
+/// notes.ts discountedPayoff(s, parcels, bbl): the defaulted loan bought out at the desk's quote (payoffQuote), from
+/// cash then the line; the discount is the desk's loss, a credit event on the player's record.
+fn discounted_payoff(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<Answer> {
+    credit::loc_memo_clear();
+    let mut snap = TownSnap::new(s, p);
+    let mut dv = DeskViews::new(p);
+    let q = payoff_quote(s, &mut dv, p, &mut snap, bbl);
+    let has_loan = s.holdings.get(bbl).is_some_and(|h| h.loan.val().is_some());
+    let has_file = s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some());
+    let Some(q) = q.filter(|_| has_loan && has_file) else { return no("No loan in default there.") };
+    if !q.open { return no(q.why); }
+    let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
+    if total < q.px {
+        return no(format!("Discounted payoff is {}; available {} ({} cash, {} on the line).", money(q.px), money(total), money(cash), money(line)));
+    }
+    let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return no("Unknown parcel.") };
+    credit::loc_memo_clear();   // the clone
+    let lender = playerloans::loan_lender(s.holdings.get(bbl).unwrap().loan.val().unwrap());
+    let discount = q.bal - q.px;
+    let paid = credit::fund_cash_need(s, &mut dv, p, &mut snap, q.px, true);
+    playerloans::log_principal(s, -paid, bbl);
+    if let Some(held) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl)) { held.payoff = Some(JsNum(q.px)); }
+    s.holdings.get_mut(bbl).unwrap().loan = Nullable::Null;
+    s.workouts.as_mut().unwrap().remove(bbl);
+    rivaldebt::charge_lender_loss(s, &lender, discount, Some(rivaldebt::Who {
+        borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls: LossClass::Income, how: Some("discounted payoff".into()), why: None }));
+    playerloans::bump_lender_rel(s, &lender, -18.0);
+    playerexit::mark_sponsor(s, SponsorEventKind::Dpo, &rec.address, discount);
+    news(s, NewsItemKind::Deal, format!("Discounted payoff · {} · {lender} took {}, {} below the balance. Expect tighter terms from lenders.",
+        rec.address, money(q.px), money(discount)));
+    Some(Answer::msg(format!("Paid off at {} cents.", to_fixed(100.0 * q.px / q.bal, 0))))
+}
+
+/// The notes screens' readers on one state (test/rs-step.mjs `noteQuotesAll`): for each note held and each note
+/// offered, noteFairPct and noteAskPct (both kinds, at the paper's own desk) and noteBid ([px, buyer's index or -1]);
+/// then payoffQuote on each of the player's deeds.
+pub fn note_quotes_all(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Value {
+    credit::loc_memo_clear();
+    let mut out: Vec<Value> = Vec::new();
+    let mut papers: Vec<Note> = s.notes.clone().unwrap_or_default();
+    for o in s.noteOffers.clone().unwrap_or_default() {
+        papers.push(Note { id: o.id, bbl: o.bbl, address: o.address, originator: o.lender, obligorId: o.obligorId, obligor: o.obligor, face: o.face,
+            ratePct: o.ratePct, maturityM: o.maturityM, perf: o.perf, boughtM: o.offeredM, basis: JsNum(0.0), collected: JsNum(0.0), mods: JsNum(0.0),
+            privateOriginated: None, arrears: None, filedM: None, saleM: None, toldM: None });
+    }
+    for n in &papers {
+        let town = Town::new(s, p);
+        let Some(rec) = town.rec(s, &n.bbl) else { out.push(Value::Null); continue };
+        let r = rival_ix(s, &n.obligorId).map(|i| &s.rivals[i]);
+        for perf in [false, true] {
+            out.push(serde_json::json!(paper::note_fair_pct(s, &rec, r, n.face.0, perf)));
+            out.push(serde_json::json!(paper::note_ask_pct(s, &rec, r, n.face.0, perf, &n.originator)));
+        }
+        let (px, b) = note_bid(s, p, n);
+        // the harness names the buyer as TypeScript does, by the first firm carrying its name
+        let bi = b.and_then(|i| s.rivals.iter().position(|x| x.name == s.rivals[i].name));
+        out.push(serde_json::json!([px, bi.map_or(-1.0, |i| i as f64)]));
+    }
+    let bbls: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
+    let mut snap = TownSnap::new(s, p);
+    let mut dv = DeskViews::new(p);
+    for b in bbls {
+        out.push(match payoff_quote(s, &mut dv, p, &mut snap, &b) {
+            None => Value::Null,
+            Some(q) => serde_json::json!({ "px": q.px, "bal": q.bal, "why": q.why, "open": q.open }),
+        });
+    }
+    Value::Array(out)
 }

@@ -3035,6 +3035,42 @@ build-to-suit, demolition, ops → dev/city; portfolios, take-private, notes,
 street books → corporate; funds, raises, JVs, recaps, leaseholds, tax appeals,
 zoning, the setters and the harness → month close.
 
+- **The player's paper, ported (2026-12-15; `engine-rs/src/month/actions/notes.rs`).** notes.ts buyNote,
+  sellNote, modifyNote, fileOnNote, discountedPayoff; privateCredit.ts fundPrivateAsk, declinePrivateAsk,
+  acceptPrivateBorrowQuote, declinePrivateBorrowQuote; and the reads the notes screens make: `note_bid` and
+  `payoff_quote` here, noteFairPct and noteAskPct already in paper.rs. Reused, not rewritten: paper.rs
+  (paper_buyers, best_paper_buyer, note_fair_pct, note_ask_pct, hold_paper, fund_cheque), credit.rs (spendable,
+  fund_and_book, fund_cash_need, fundable_now, cover_cash_shortfall, owned_holding_value), privatecredit.rs
+  (private_sleeve_capacity, rival_can_lend and deed_already_liens made public), playerloans.rs (loan_lender,
+  bump_lender_rel, log_principal), facility.rs prepay_penalty, loc.rs sweep_loc_idle_cash, bidround.rs
+  forced_sale_price, rivaldebt.rs (sync_debt, charge_lender_loss), playerexit.rs mark_sponsor, sale.rs
+  next_july_after, econ.rs month_label. Written: privatecredit.rs credit_book_room and private_obligor_face,
+  playernotes.rs release_private_street_record. Replayed as `act:<name>` (and the reader `noteQuotesAll`: fair
+  and ask both kinds, the bid, and payoffQuote on every deed) on 6 months x 2 seeds x 8 jitters, 126 replays
+  each, every one equal, each seen done and refused. Reached: every refusal message but four — acceptPrivate-
+  BorrowQuote's "pledged to your facility" (no facility forms in the replay's months), fundPrivateAsk's "The
+  parcel is gone." and discountedPayoff's "Unknown parcel." (both unreachable: the checks before them already
+  resolved the lot), and fundPrivateAsk's "under the cash reserve", reached only where net worth is NaN on a
+  jittered state (finding below). Done branches: modifyNote both ways (restructured, and "They could not fund
+  it", which writes the one modification), sellNote's gain and loss, discountedPayoff at a firm's 1.35x of what
+  it paid and at a desk's discount, acceptPrivateBorrowQuote over a senior with and without mezz and a
+  prepayment penalty.
+  - TRAP: credit.ts's line memo (`_locAvailCache`) is keyed by the state OBJECT. Each action reads the line on
+    the state it is handed, then spends on `clone(s)`, where the memo misses. Rust works in place, so each arm
+    clears the memo at the clone (`loc_memo_clear`), as well as at its start.
+  - TRAP: sellNote finds its buyer again BY NAME (`rivals.find(x => x.name === buyer)`): two firms of one name
+    would have the first pay for the second's bid. Rust does the same.
+  - FINDING (not changed): fundPrivateAsk's cash-reserve refusal cannot fire in a finite world. The sleeve it
+    checks first is floored at cash less the reserve, so any face that passes leaves the reserve whole. It
+    fires only when net worth is NaN (`face > NaN` is false and lets the ask through to the reserve test).
+  - HARNESS: rs-step's action draws (arand) were one shared sequence, so adding an action's PREP moved every
+    other action's states; adding these left act:delist never done in one of CI's four shards. Each act: replay
+    now starts its draws from FNV-1a of (step, seed, month, jitter): what a replay reaches no longer depends on
+    the shard or the --steps list (checked: shard 1's counts alone equal its counts in the full list). On CI's
+    config (--months 6 --seeds 550991 --fuzz 3) settings' act:declineSaleOffer is done only once in 28: thin.
+  - No module memos besides the line's met in these arms; rivalDebt.ts `loanBookTouched` (fundPrivateAsk,
+    releasePrivateStreetRecord) bumps an index revision outside the state, which Rust has no copy of.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

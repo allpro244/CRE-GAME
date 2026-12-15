@@ -2514,6 +2514,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // notes.ts noteFairPct, noteAskPct, noteBid and payoffQuote: what the notes screens read (actions/notes.rs)
+        "noteQuotesAll" => return lots::with_parcels(|p| Some(Some(actions::notes::note_quotes_all(s, p).to_string()))),
         // notes.ts loanToOwnBids: the open defaulted offers bought by the hunter that values them most
         "loanToOwnBids" => lots::with_parcels(|p| paper::loan_to_own_bids(s, p)),
         // notes.ts bringPaperToMarket: a receiver's or a pressed desk's loan put on the offer sheet

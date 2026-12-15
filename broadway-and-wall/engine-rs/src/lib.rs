@@ -151,8 +151,9 @@ pub fn state_step(name: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
-/// Phase 4: one of the player's actions (month/playeract.rs) with its arguments (JSON) on a state's JSON: the
-/// state's JSON after it (then \u{1} and its answer, where it gives one), or "error: ...".
+/// Phase 4: one of the player's actions (month/actions/) with its arguments (a JSON array of the TypeScript
+/// action's arguments after the state) on a state's JSON: the state's JSON after it, then for an action that answers
+/// \u{1} and `{ err?, msg? }`, then \u{1} and the rest of what it returned where there is more; or "error: ...".
 #[wasm_bindgen]
 pub fn action_json(name: &str, args: &str, text: &str) -> String {
     month::action_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))

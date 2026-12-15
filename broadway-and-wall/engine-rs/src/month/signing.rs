@@ -202,7 +202,7 @@ fn seeker_signed(s: &mut GameState, fid: f64) -> Option<Tenant> {
     firm
 }
 /// plates.ts placeOnStack
-fn place_on_stack(rec: &ParcelRecord, tenants: &mut [Tenant], t: &mut Tenant, stack: &lots::PlateStack) -> bool {
+pub(super) fn place_on_stack(rec: &ParcelRecord, tenants: &mut [Tenant], t: &mut Tenant, stack: &lots::PlateStack) -> bool {
     ld::assign_tenant_floors(rec, tenants);
     let n = stack.floors.max(0.0) as usize;
     let mut used = vec![0.0; n];

@@ -794,6 +794,7 @@ def swing(side):
     def f(t):
         # u: 0 at the ends (legs long), 1 at the bottom (legs tucked and driving)
         u = math.sin(math.pi * t)
+        tuck = smooth(max(0.0, min(1.0, (t - 0.62) / 0.33)))
         back = 1.0 - t      # early: legs trail behind; late: legs kick forward
         return P(**{
             "loc": (0, 0, 0),
@@ -801,8 +802,10 @@ def swing(side):
             "spine": [("x", lerp(8, -10, t)), ("z", 8 * sx)], "chest": [("x", lerp(6, -6, t))], "head": [("x", lerp(-18, 6, t))],
             f"upper_arm_{side}": [("y", 46), ("x", 168)], f"forearm_{side}": [("x", 10)], f"hand_{side}": [("x", -15)],
             f"upper_arm_{o}": [("y", ARM_DOWN - 75 + 20 * u), ("x", lerp(-10, 40, t))], f"forearm_{o}": [("x", 25 + 40 * u)],
-            "thigh_R": [("x", lerp(-25, 65, t) + 45 * u)], "thigh_L": [("x", lerp(-10, 45, t) + 55 * u)],
-            "shin_R": [("x", -15 - 95 * u)], "shin_L": [("x", -30 - 90 * u)],
+            # back of the arc: legs trail long; the bottom: they drive through, knees soft;
+            # the forward top: a tight tuck before the release
+            "thigh_R": [("x", lerp(-28, 18, t) + 80 * tuck + 12 * u)], "thigh_L": [("x", lerp(-14, 30, t) + 72 * tuck + 8 * u)],
+            "shin_R": [("x", -12 - 25 * u - 105 * tuck)], "shin_L": [("x", -35 - 20 * u - 100 * tuck)],
             "sym_foot": [("x", -25)],
         })
     return f

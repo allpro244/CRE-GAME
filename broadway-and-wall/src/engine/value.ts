@@ -2065,11 +2065,20 @@ let LAND_GATE: ResidualGate | null = null;
 export type LandMemoState = { memo: Map<string, LandMemoEntry>; mkt: unknown[] | null; ctx: LandCtx | null; gate: ResidualGate | null; schemes: Map<string, SchemeMemoEntry> };
 /** Install `next` (a fresh, empty memo when null) and return the one it replaces. */
 export function swapLandMemo(next: LandMemoState | null): LandMemoState {
+  LAND_GEN++;
   const prev: LandMemoState = { memo: LAND_MEMO, mkt: LAND_MKT, ctx: LAND_CTX, gate: LAND_GATE, schemes: SCHEME_MEMO };
   LAND_MEMO = next?.memo ?? new Map(); LAND_MKT = next?.mkt ?? null; LAND_CTX = next?.ctx ?? null; LAND_GATE = next?.gate ?? null;
   SCHEME_MEMO = next?.schemes ?? new Map();
   return prev;
 }
+/**
+ * THE LAND MEMO'S GENERATION: moved whenever the memo is cleared (the market or the gate moved) or swapped for
+ * another market's. A memo built on land reads elsewhere (propmarket.ts holdValueFor's bankMemo) keys on it, so it
+ * is cleared when they are, and never serves a number struck on a market that has since moved.
+ */
+let LAND_GEN = 0;
+/** The land memo synced to `econ`, and its generation (LAND_GEN). */
+export function landMemoGen(econ: Econ): number { syncLandMemos(econ); return LAND_GEN; }
 function syncLandMemos(econ: Econ): void {
   LAND_MKT_QUEUE_ONLY = false;
   const sameMarket = landMarketMatches(econ);
@@ -2091,6 +2100,7 @@ function syncLandMemos(econ: Econ): void {
       && (LAND_GATE.bandStamp === econ.bandStamp || sameData(LAND_GATE.bandStamp, econ.bandStamp));
     if (!queueOnly) SCHEME_MEMO.clear();
     LAND_MEMO.clear(); LAND_CTX = null; LAND_GATE = residualGate(econ);
+    LAND_GEN++;
   }
   if (LAND_CTX?.econ !== econ) LAND_CTX = { econ, uw: new Map(), quotes: [] };
 }

@@ -2036,6 +2036,11 @@ function* tickMonthSteps(
   // a save from before the 68 industries reopens its books on them (economy.ts)
   migrateEconomy(s);
   // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
+  // The month this is, as the month's own conditions read it (the quarter, the year's end): the turn below is
+  // `s.month++`, so this is `s.month` from there on. A local, because a month held in Rust (rsDrive) may turn in
+  // Rust and keep the state there for the rest of the month (no TypeScript stretch at the firms' turn): TypeScript's
+  // copy would still read the month before, and run the quarter's steps a month late.
+  const month = s.month + 1;
   viaRs("monthOpens", s, () => { s.month++; });
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
   monthMark(s, "rs");
@@ -2163,10 +2168,10 @@ function* tickMonthSteps(
   // into the queue and out of stock — same identity as city funding slips.
   viaRs("clawbackSlippedDeliveries", s, () => clawbackSlippedDeliveries(s));
   viaRs("tickConstructionLeasing", s, () => tickConstructionLeasing(s, parcels));
-  if (!s.stockVintage || s.month % 12 === 0) viaRs("stampStockVintage", s, () => stampStockVintage(s, parcels));
+  if (!s.stockVintage || month % 12 === 0) viaRs("stampStockVintage", s, () => stampStockVintage(s, parcels));
   // January (and the first month played): the year's appraisals and the assessment roll
-  if (!s.econ.assessRoll || s.month % 12 === 0) viaRs("annualAppraisals", s, () => annualAppraisals(s, parcels));
-  if (!s.econ.bandStamp || s.month % 12 === 0) viaRs("stampBands", s, () => stampBands(s, parcels));
+  if (!s.econ.assessRoll || month % 12 === 0) viaRs("annualAppraisals", s, () => annualAppraisals(s, parcels));
+  if (!s.econ.bandStamp || month % 12 === 0) viaRs("stampBands", s, () => stampBands(s, parcels));
   // A FORECLOSURE WAVE IS NEWS (2026-10-15). One handback is a line on the
   // tape; a quarter in which the desks take back a run of buildings is the
   // story of the year, and it was arriving as the same one-line items.
@@ -2206,7 +2211,7 @@ function* tickMonthSteps(
   viaRs("expireApproaches", s, () => expireApproaches(s, parcels));
 
   // January: the assessor and the taxman make their rounds
-  if (s.month % 12 === 0 && s.month > 0) viaRs("yearEndTax", s, () => yearEndTax(s, parcels));
+  if (month % 12 === 0 && month > 0) viaRs("yearEndTax", s, () => yearEndTax(s, parcels));
   // Appeal decisions follow the annual roll so a successful challenge is not
   // immediately partly undone by the same January reassessment.
   viaRs("tickTaxAppeals", s, () => tickTaxAppeals(s, parcels));
@@ -2235,7 +2240,7 @@ function* tickMonthSteps(
   viaRs("settleSyndications", s, () => settleSyndications(s, parcels));
   // The quarterly investor read (reputation.ts): the record, the street's
   // ranking, and the band the next raise is priced in.
-  if (s.month % 3 === 0) {
+  if (month % 3 === 0) {
     viaRs("reviewSyndications", s, () => reviewSyndications(s, parcels));
     viaRs("updateReputation", s, () => updateReputation(s, recordMarks(s, parcels)));
   }

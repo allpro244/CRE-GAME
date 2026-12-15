@@ -198,19 +198,28 @@ func _on_ground(p: Vector2) -> bool:
 
 func build_ground(world) -> void:
 	W = world
+	# the weather and season globals ground.gdshader reads: atmosphere.gd (step 4) owns and
+	# sets them; register any it has not, so the ground compiles without it
+	var have := RenderingServer.global_shader_parameter_get_list()
+	for gname in ["city_wet", "city_snow", "city_season"]:
+		if not have.has(StringName(gname)):
+			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.25 if gname == "city_season" else 0.0)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--season="):   # dev pictures: 0 spring .. 1 bare winter
+			RenderingServer.global_shader_parameter_set("city_season", float(a.split("=")[1]))
 	P = world.P
 	_index_sidewalks()
 	_index_ground()
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.99, 0.97), 0.25),
-		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3}),
+		"grass": _ground_mat("grass_ground", 3.5, Color(0.62, 0.86, 0.5), 0.4, {"dry": 0.3, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
-		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0}),
+		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0, "footway": 1.0}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.86, 0.85, 0.84), 0.25),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
@@ -224,6 +233,7 @@ func build_ground(world) -> void:
 		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3),
 		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
+		"edging": W._flat(Color(0.16, 0.15, 0.14), 0.5, 0.6),
 	}
 	# the water look is step 4's (water.gdshader + atmosphere.gd shore foam): one material set, driven by the atmosphere
 	water_mat = W._water_mat(0.0)
@@ -232,7 +242,9 @@ func build_ground(world) -> void:
 	var R := 4000.0
 	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
 	var mb = W.get_script().MB.new()
-	W._ground(mb, "shallows", shallow_mat, -0.45)
+	# the generator's "shallows" are not drawn as a raised sheet (its hard edge read as a step
+	# in the water): the water's own shore field shades the shelf, and the shore slopes in
+	# under the water (_shoreline), so the waterline follows the coast
 	W._ground(mb, "land", M["land"], 0.0)
 	W._ground(mb, "beach", M["sand"], 0.02)
 	W._ground(mb, "marsh", M["marsh"], 0.02)
@@ -256,12 +268,20 @@ func build_ground(world) -> void:
 	_plan_trees()
 	if not P["lines"].has("zebra"):
 		_crossings(mb, M)
+	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
+	# along both edges where people step off
+	var worn := _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.24, 0.14), "amount": 0.75, "rough": 0.9})
 	for line in P["lines"].get("parkpath", []):
 		var l := _line(line)
+		for j in l.size() - 1:
+			if l[j].distance_to(l[j + 1]) > 0.5:
+				_strip_uv(mb, worn, l[j], l[j + 1], 0.0, 4.6, KERB_H + 0.03)
 		_dashes(mb, M["path"], l, 2.4, KERB_H + 0.04, 1.0, 0.0)
+		for side: float in [-1.0, 1.0]:
+			_dashes(mb, M["edging"], l, 0.07, KERB_H + 0.055, 1.0, 0.0, side * 1.22)
 	_tree_pits(mb, M)
 	_piers(mb, M)
-	_shoreline(mb, M["sand"], M["kerb"])
+	_shoreline(mb, M["sand"], M["kerb"], _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2))
 	for m in [sea, mb]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m.commit()
@@ -415,8 +435,8 @@ func _crossings(mb, M: Dictionary) -> void:
 # The wash line: a 3.5 m band on the water outward from every coast edge (land, beach,
 # rock, marsh and seawall outer rings). Where an edge runs inland the band lies under
 # the ground beside it and never shows.
-func _shoreline(mb, sand_seam, coping) -> void:
-	var foam := _shader("res://foam.gdshader", {"foam_noise": _noise_tex(0.06, 31)})
+func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
+	var rock := _ground_mat("seaside_rock", 4.0, Color(0.7, 0.7, 0.68), 0.35)
 	var wet := _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2, {"wetband": 1.0})
 	var kinds := GROUND_KINDS
 	var on_ground := func(p: Vector2) -> bool: return _on_ground(p)
@@ -440,9 +460,14 @@ func _shoreline(mb, sand_seam, coping) -> void:
 					continue
 				var t := e.normalized() * 0.6
 				var a := p - t; var b := q + t
-				var F := 3.5
-				mb.quad(foam, g3(a.x, a.y, -0.43), g3(b.x, b.y, -0.43), g3(b.x + o.x * F, b.y + o.y * F, -0.43), g3(a.x + o.x * F, a.y + o.y * F, -0.43), Vector3.UP,
-					[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+				# the shore runs on down under the water: wet sand off a beach, rock and
+				# shingle off natural ground (a seawall has its own face)
+				if kind != "seawall" and kind != "pier":
+					var F := 4.5 if kind == "beach" else 3.5
+					var zt := 0.02 if kind == "beach" else 0.0
+					var sm = sand_wet if kind == "beach" else rock
+					var nrm3 := Vector3(o.x, F / 1.0, -o.y).normalized()
+					mb.quad(sm, g3(a.x, a.y, zt), g3(b.x, b.y, zt), g3(b.x + o.x * F, b.y + o.y * F, -1.2), g3(a.x + o.x * F, a.y + o.y * F, -1.2), nrm3)
 				if kind == "seawall":
 					# the coping: a band of dressed granite along the edge, a hair proud
 					var C := 0.8
@@ -573,7 +598,12 @@ func _plan_trees() -> void:
 				nrm = -nrm
 				if not on_footway(mid + nrm * swi * 0.5):
 					continue
-			var big := 1.4 if swi >= 3.0 else (1.12 if swi >= 2.5 else 0.85)
+			# one species a face: mostly planes, some honey locusts, a few pears on narrow footways
+			var sp_h := hsh(a.x, a.y, 77)
+			var sp := "tree_plane" if sp_h < 0.5 else ("tree_locust" if sp_h < 0.8 else "tree_pear")
+			if swi < 2.5 and sp == "tree_plane":
+				sp = "tree_pear"
+			var big := 1.15 if swi >= 3.0 else (1.0 if swi >= 2.5 else 0.85)
 			var sz0 := big * (0.78 + 0.32 * hsh(a.x, a.y, 61))
 			var step := 7.5 + 2.0 * hsh(a.x, a.y, 62)
 			var n := floori((L - 12.0) / step)
@@ -587,7 +617,7 @@ func _plan_trees() -> void:
 				var q := kerb + t * s - nrm * off
 				if not on_footway(q):
 					continue
-				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t])
+				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, sp])
 
 func _tree_pits(mb, M: Dictionary) -> void:
 	# a pit squared to the kerb: a granite edge 1.5 m, dark mulch inside, a low iron guard
@@ -632,28 +662,37 @@ func _yaw_of(dir: Vector2) -> float:
 
 const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.1, 0.15, 0.3), Color(0.5, 0.06, 0.05), Color(0.62, 0.58, 0.5), Color(0.15, 0.25, 0.18), Color(0.8, 0.8, 0.82), Color(0.08, 0.08, 0.1)]
-const CARS := ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_suv", "car_van"]
+# parked cars are the life step's car models (assets/life, blender/life_kit.py), drawn with its
+# car shader: one car kit for the moving and the parked
+const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
+const TREES := ["tree_plane", "tree_locust", "tree_pear"]
+const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
 
 func build_furniture(world) -> void:
 	W = world
 	var kit := {}
-	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter", "pile", "boat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack"]:
+	for k in ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter", "pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack"]:
 		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
+	kit["lamp"] = W._load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
+	for k in LIFE_CARS:
+		kit[k] = W._load_prop("res://life/%s.glb" % k)
 	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
 	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
 	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
-	kit["street_tree"] = W._load_prop("res://props/street_kit/street_tree.glb")
+	for sp in TREES:
+		kit[sp] = W._load_prop("res://props/street_kit/%s.glb" % sp)
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
-		_put("street_tree", g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 1.05 + 0.45 * hsh(q[0], q[1], 76))
+		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
+		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 1.0 + 0.35 * hsh(q[0], q[1], 76))
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
 		var lt := 0.85 + 0.3 * hsh(st[3].x * 91.0, st[3].y * 37.0, 65)
 		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)))
-		_put("street_tree", g3(q.x, q.y, KERB_H), st[2], tc, st[1])
+		_put(st[4], g3(q.x, q.y, KERB_H), st[2], tc, st[1])
 	kit["rail"] = _rail_section()
 	_faces()
 	_stations()
@@ -776,6 +815,7 @@ func _faces() -> void:
 					var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
 					var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
 					if hsh(kerb.x - s, kerb.y, 20) < 0.06:
+						kind = "car_taxi"
 						col = Color(0.95, 0.72, 0.08)       # a cab
 					var q := kerb + t * (mid_s + (h - 0.4) * 0.6) + nrm * 1.15
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
@@ -848,6 +888,27 @@ func _harbour() -> void:
 				var q := x + o * a + u * side * 3.2
 				_put("pile", g3(q.x, q.y, -0.1), hsh(q.x, q.y) * TAU)
 			a += 4.0
+		# cleats along both edges for the lines, lamps down one side, the rail across the
+		# head and along the first metres off the quay (the rest is kept clear for mooring)
+		a = 3.0
+		while a < len - 1.0:
+			for side: float in [-1.0, 1.0]:
+				var q := x + o * a + u * side * 3.3
+				_put("cleat", g3(q.x, q.y, DECK_Z), _yaw_of(o))
+			a += 6.0
+		a = 10.0
+		while a < len - 2.0:
+			var lq := x + o * a + u * 3.2
+			_put("lamp", g3(lq.x, lq.y, DECK_Z), _yaw_of(-u) + PI * 0.5)
+			a += 16.0
+		if not pr[4]:
+			var hq := x + o * (len - 0.1)
+			for k: float in [-1.6, 1.6]:
+				var rq := hq + u * k
+				_put("rail", g3(rq.x, rq.y, DECK_Z), _yaw_of(u))
+		for side: float in [-1.0, 1.0]:
+			var rq := x + o * 1.6 + u * side * 3.4
+			_put("rail", g3(rq.x, rq.y, DECK_Z), _yaw_of(o))
 		a = 7.0
 		var a_end := len - (16.0 if pr[4] else 4.0)
 		while a < a_end:
@@ -941,8 +1002,17 @@ func _commit(kit: Dictionary) -> void:
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.3
 	paint.metallic = 0.35
-	var foliage := _shader("res://foliage.gdshader", {})
-	var far := ["street_tree", "car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+	# each species: its bark texture, its leaf size and green
+	var tree_mats := {
+		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
+		"bark_brown": W._std("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
+	}
+	var car_mat := ShaderMaterial.new()
+	car_mat.shader = load("res://life_car.gdshader")
+	var far := ["tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
 	for kind in xf:
 		var parts: Array = kit.get(kind, [])
 		for cell in xf[kind]:
@@ -954,20 +1024,23 @@ func _commit(kit: Dictionary) -> void:
 				var mesh: Mesh = part[0]
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				var colored: bool = kind.begins_with("car_") or kind == "boat" or kind == "street_tree"
-				mm.use_colors = colored
+				var life_car: bool = kind in LIFE_CARS
+				var colored: bool = kind == "boat" or kind in TREES
+				mm.use_colors = colored or life_car
+				# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
+				mm.use_custom_data = life_car
 				if colored:
 					mesh = mesh.duplicate() as Mesh
 					for si in mesh.get_surface_count():
 						var sm := mesh.surface_get_material(si)
 						if sm and sm.resource_name == "paint":
 							mesh.surface_set_material(si, paint)
-				if kind == "street_tree":
+				if kind in TREES:
 					mesh = mesh.duplicate() as Mesh
 					for si in mesh.get_surface_count():
 						var sm := mesh.surface_get_material(si)
-						if sm and sm.resource_name == "leaves":
-							mesh.surface_set_material(si, foliage)
+						if sm and tree_mats.has(sm.resource_name):
+							mesh.surface_set_material(si, tree_mats[sm.resource_name])
 				if kind == "fountain":
 					mesh = mesh.duplicate() as Mesh
 					for si in mesh.get_surface_count():
@@ -981,8 +1054,14 @@ func _commit(kit: Dictionary) -> void:
 					mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c) * part[1])
 					if colored:
 						mm.set_instance_color(i, xs[i][1])
+					elif life_car:
+						mm.set_instance_color(i, Color.WHITE)
+						var pc: Color = xs[i][1]
+						mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, 0.0))
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
+				if life_car:
+					mmi.material_override = car_mat
 				mmi.position = c
 				if kind in far:
 					W.props.append(mmi)

@@ -52,12 +52,28 @@ export function startGodotBridge() {
   document.addEventListener("focusin", focusMsg);
   document.addEventListener("focusout", () => setTimeout(focusMsg, 0));
 
+  // HERO (walk mode, godot/hero.gd): while the hero is on the street, WASD/Space/Shift/
+  // Ctrl move it, so the game's own hotkeys (Space = play/pause, letters, digits) stand
+  // down — benched in the capture phase before the desks' window listeners see them.
+  // Typing in a field is untouched. Godot reports {t:"walk",on} when F2 toggles it.
+  let walkOn = false;
+  window.addEventListener("keydown", (e) => {
+    if (!walkOn || e.metaKey || e.ctrlKey || e.altKey) return;
+    const a = e.target as HTMLElement | null;
+    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
+    if (e.code === "Space" || /^Key[A-Z]$/.test(e.code) || /^Digit[0-9]$/.test(e.code)) {
+      e.preventDefault(); e.stopPropagation();
+    }
+  }, { capture: true });
+  // END HERO
+
   document.addEventListener("message", (ev) => {
-    let m: { t?: string; bbl?: string | null } = {};
+    let m: { t?: string; bbl?: string | null; on?: boolean } = {};
     try {
       const d = (ev as CustomEvent).detail;
       m = typeof d === "string" ? JSON.parse(d) : d;
     } catch { return; }
+    if (m.t === "walk") { walkOn = !!m.on; return; }   // HERO: see the hotkey bench above
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }

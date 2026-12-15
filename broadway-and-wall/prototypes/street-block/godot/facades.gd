@@ -26,7 +26,7 @@ enum { T_RED, T_BROWN, T_DARK, T_PLASTER, T_CONCRETE, T_CLEANBRICK, T_ASHLAR, T_
 # window's depth behind the face (m); px/py panes; shut the share of buildings with shutters;
 # para parapet height (m); corn the cornice profile world.gd builds; awn the share of shops with awnings.
 const BASE := {"k": K_BRICK, "tex": T_RED, "bay": 2.8, "ww": 0.44, "wh": 0.55, "wc": 0.52, "fh": 3.55, "px": 1.0, "py": 2.0,
-	"rev": 0.16, "shape": W_RECT, "lint": L_FLAT, "shut": 0.0, "glass": "33454f", "frame": "1d1f20", "rust": 0.0,
+	"rev": 0.24, "shape": W_RECT, "lint": L_FLAT, "shut": 0.0, "glass": "33454f", "frame": "1d1f20", "rust": 0.0,
 	"ts": 2.5, "rc": 1.0, "jit": 0.0, "acc": "3a3a38", "pier": 0.0, "pal": ["8e3b2a"], "trim": "d8cfbc",
 	"para": 0.9, "corn": "bracket", "awn": 0.5}
 
@@ -39,9 +39,9 @@ const FAMS := {
 	"buff": {"tex": T_CLEANBRICK, "pal": ["c9a878", "d2b48a", "bf9a6a", "d8c09a", "b8956a"], "trim": "8f4a32", "frame": "3a2e24"},
 	"buff#key": {"tex": T_CLEANBRICK, "pal": ["d2b48a", "c9a878", "d8c09a"], "trim": "efe6d2", "lint": L_KEY, "frame": "2a2a28"},
 	"brownstone": {"tex": T_PLASTER, "ts": 3.0, "pal": ["6b4a3a", "5e4030", "7a5644", "6a4a3c"], "trim": "5a3c2e", "frame": "e6dfcf",
-		"lint": L_HOOD, "shape": W_SEG, "bay": 3.0, "wh": 0.62, "rev": 0.22, "corn": "bracket"},
+		"lint": L_HOOD, "shape": W_SEG, "bay": 3.0, "wh": 0.62, "rev": 0.3, "corn": "bracket"},
 	"brownstone#ped": {"tex": T_PLASTER, "ts": 3.0, "pal": ["6b4a3a", "5e4030", "7a5644"], "trim": "4e3428", "frame": "e6dfcf",
-		"lint": L_PED, "bay": 3.0, "wh": 0.62, "rev": 0.22},
+		"lint": L_PED, "bay": 3.0, "wh": 0.62, "rev": 0.3},
 	"georgian": {"tex": T_CLEANBRICK, "pal": ["8e3b2a", "9a4a32", "a55a3c", "7a3326"], "trim": "f2eee4", "frame": "f2eee4",
 		"lint": L_KEY, "px": 2.0, "py": 3.0, "shut": 0.65, "acc": "1f3a2a", "corn": "stone", "para": 0.6, "awn": 0.2},
 	"georgian#black": {"tex": T_CLEANBRICK, "pal": ["8e3b2a", "9a4a32", "7a3326"], "trim": "f2eee4", "frame": "f2eee4",
@@ -64,15 +64,15 @@ const FAMS := {
 	"tudor": {"k": K_TUDOR, "tex": T_RED, "pal": ["8e3b2a", "7a3326", "9a5a42"], "trim": "d8cfbc", "lint": L_NONE,
 		"ww": 0.5, "wh": 0.42, "px": 3.0, "py": 2.0, "frame": "2a2420", "corn": "coping", "para": 0.4},
 	"whitebrick": {"tex": T_PAINTED, "pal": ["e6e2d8", "dcd8cc", "ece8e0", "d4d0c4", "c8c4b8"], "trim": "c8c4b8",
-		"lint": L_NONE, "ww": 0.56, "wh": 0.5, "px": 2.0, "py": 1.0, "frame": "8a8e90", "corn": "coping", "para": 0.6, "rev": 0.12},
+		"lint": L_NONE, "ww": 0.56, "wh": 0.5, "px": 2.0, "py": 1.0, "frame": "8a8e90", "corn": "coping", "para": 0.6, "rev": 0.2},
 	"moderne": {"k": K_MODERNE, "tex": T_STUCCO, "ts": 3.0, "pal": ["e8e2d4", "dcd4c0", "ece8dc", "d8dcd4", "e6d8c8"],
 		"trim": "d8d0c0", "acc": "2f4f6a", "lint": L_NONE, "ww": 0.62, "wh": 0.48, "px": 3.0, "py": 1.0, "frame": "3a3a38",
-		"corn": "coping", "para": 0.6, "rev": 0.1},
+		"corn": "coping", "para": 0.6, "rev": 0.16},
 	# ---- stone, deco, terra cotta: the first skyscrapers and the pre-war towers
 	"stone": {"k": K_STONE, "tex": T_COURSED, "ts": 4.0, "pal": ["cfc4ad", "d9cfba", "bdb6a6", "c8bda4", "a89c86"], "trim": "e6dccb",
-		"lint": L_KEY, "rust": 1.0, "px": 2.0, "py": 2.0, "frame": "1a1a1a", "corn": "stone", "para": 1.1, "awn": 0.2, "bay": 2.9},
+		"lint": L_KEY, "rust": 1.0, "px": 2.0, "py": 2.0, "frame": "1a1a1a", "corn": "stone", "para": 1.1, "awn": 0.2, "bay": 2.9, "rev": 0.32},
 	"stone#ped": {"k": K_STONE, "tex": T_COURSED, "ts": 4.0, "pal": ["d9cfba", "cfc4ad", "c4b89e"], "trim": "efe7d6",
-		"lint": L_PED, "rust": 1.0, "px": 2.0, "py": 2.0, "frame": "1a1a1a", "corn": "stone", "para": 1.1, "awn": 0.2, "bay": 2.9},
+		"lint": L_PED, "rust": 1.0, "px": 2.0, "py": 2.0, "frame": "1a1a1a", "corn": "stone", "para": 1.1, "awn": 0.2, "bay": 2.9, "rev": 0.32},
 	"newstone": {"k": K_CONTEMP, "tex": T_COURSED, "ts": 4.0, "pal": ["d9d0bc", "e3dccb", "cbc2ae"], "acc": "c4b9a2", "trim": "d0c8b4",
 		"lint": L_NONE, "ww": 0.56, "wh": 0.64, "px": 2.0, "py": 1.0, "frame": "3a3c3e", "corn": "cap", "para": 0.8, "bay": 3.2},
 	"terracotta": {"k": K_TERRA, "tex": T_PLASTER, "ts": 3.0, "pal": ["e3d6bd", "d9c9a8", "ece2cc", "cdbb9a"], "acc": "b9a27c", "trim": "f0e8d4",
@@ -92,15 +92,15 @@ const FAMS := {
 		"bay": 4.2, "ww": 0.8, "wh": 0.25, "wc": 0.72, "px": 4.0, "py": 1.0, "lint": L_NONE, "fh": 4.5, "corn": "coping", "para": 0.4, "awn": 0.0},
 	# ---- post-war and after
 	"modern": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["c9c0b0", "b8b0a0", "d4ccbc", "a8a094"], "trim": "d0ccc4",
-		"ww": 0.84, "wh": 0.5, "wc": 0.56, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "555b60", "corn": "coping", "para": 0.7, "rev": 0.1, "bay": 3.2},
+		"ww": 0.84, "wh": 0.5, "wc": 0.56, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "555b60", "corn": "coping", "para": 0.7, "rev": 0.2, "bay": 3.2},
 	"precast": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "pal": ["d6d2c8", "c8c4ba", "e0dcd2", "bdb6aa"], "trim": "d6d2c8",
-		"ww": 0.5, "wh": 0.5, "px": 2.0, "py": 1.0, "lint": L_NONE, "frame": "4a4e52", "corn": "coping", "para": 0.6, "rev": 0.14, "bay": 3.0},
+		"ww": 0.5, "wh": 0.5, "px": 2.0, "py": 1.0, "lint": L_NONE, "frame": "4a4e52", "corn": "coping", "para": 0.6, "rev": 0.24, "bay": 3.0},
 	"midcentury": {"k": K_MIDC, "tex": T_CONCRETE, "ts": 4.0, "pal": ["e0ddd4", "d4d0c6", "c8c4b8"], "acc": "3a6a8a", "trim": "d8d4cc",
-		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.08, "bay": 3.0},
+		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.14, "bay": 3.0},
 	"midcentury#green": {"k": K_MIDC, "tex": T_CONCRETE, "ts": 4.0, "pal": ["e0ddd4", "d4d0c6"], "acc": "4a7a5a", "trim": "d8d4cc",
-		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.08, "bay": 3.0},
+		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.14, "bay": 3.0},
 	"midcentury#gold": {"k": K_MIDC, "tex": T_CONCRETE, "ts": 4.0, "pal": ["e0ddd4", "d4d0c6"], "acc": "c89a3a", "trim": "d8d4cc",
-		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.08, "bay": 3.0},
+		"ww": 0.82, "wh": 0.46, "wc": 0.6, "px": 3.0, "py": 1.0, "lint": L_NONE, "frame": "a8acae", "corn": "cap", "para": 0.5, "rev": 0.14, "bay": 3.0},
 	"ribbon": {"k": K_RIBBON, "tex": T_CONCRETE, "pal": ["d9d7d0"], "acc": "d9d7d0", "wh": 0.5, "wc": 0.62, "frame": "6a6e70",
 		"glass": "2a3a44", "corn": "cap", "para": 0.6, "bay": 1.6, "awn": 0.0},
 	"grid": {"k": K_GRID, "tex": T_CONCRETE, "ts": 4.0, "pal": ["c8c4bc", "d4d0c6", "b8b4aa"], "ww": 0.86, "wh": 0.72, "wc": 0.6,
@@ -320,8 +320,8 @@ static func build_material() -> Dictionary:
 			# the lightest paints and stones held under ~0.68 sRGB luminance: whiter walls blow out in sun
 			var sc := Color.html(h)
 			var l := sc.get_luminance()
-			if l > 0.6:
-				sc = Color(sc.r * 0.6 / l, sc.g * 0.6 / l, sc.b * 0.6 / l)
+			if l > 0.56:
+				sc = Color(sc.r * 0.56 / l, sc.g * 0.56 / l, sc.b * 0.56 / l)
 			pal.append(sc.srgb_to_linear())
 		info[name] = {"pal": pal, "trim": lin(r["trim"]), "para": r["para"], "corn": r["corn"], "awn": r["awn"],
 			"curtain": r["k"] in [K_CURTAIN, K_FINS, K_DIAGRID], "bay": r["bay"], "kind": r["k"], "fh": r["fh"]}

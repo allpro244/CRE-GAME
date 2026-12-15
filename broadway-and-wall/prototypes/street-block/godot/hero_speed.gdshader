@@ -9,10 +9,10 @@ void fragment() {
 	vec2 p = (UV - 0.5) * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
 	float r = length(p);
 	float a = atan(p.y, p.x);
-	float k = floor(a * 70.0 / 6.2831853);
+	float k = floor(a * 140.0 / 6.2831853);
 	float t = floor(TIME * 18.0);
-	float on = step(0.72, hash(k + t * 13.7));
-	float thin = smoothstep(0.5, 0.0, abs(fract(a * 70.0 / 6.2831853) - 0.5) * 2.0 - 0.4);
-	float edge = smoothstep(0.32, 0.75, r);
-	COLOR = vec4(0.92, 0.97, 1.0, on * thin * edge * amount * 0.35);
+	float on = step(0.86, hash(k + t * 13.7));
+	float thin = 1.0 - smoothstep(0.0, 0.12, abs(fract(a * 140.0 / 6.2831853) - 0.5));
+	float edge = smoothstep(0.45, 0.85, r);
+	COLOR = vec4(0.92, 0.97, 1.0, on * thin * edge * amount * 0.16);
 }

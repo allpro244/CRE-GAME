@@ -616,6 +616,12 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **The land tape** (step `landSales`, `listings.rs`, the first piece of sim.ts `refreshListings`): each private
+  owner's vacant lot, at its review (`deedBasisMonth`), listed where the lot is ripe or a land fund would clear the
+  owner's reservation (`landFundBid`, `ownerAskPsf`). Wired in the month with `viaRs`; so is `noteStreetSubjectRents`
+  (2026-12-15). Found by the replay: sim.ts's `DEED_BASIS` memo was keyed without the lives' anchor
+  (`s.lifeAnchorM`), which the game never changes but a jittered replay does; the key now carries it.
+
 - **The register of deeds** (reader `holdersAll`, `owners.rs`): owners.ts
   `buildRegister`, `register` and `holderOf` (the tiers by size and by lot,
   the dirt pools without institutions, the power law inside a tier, the
@@ -1470,6 +1476,17 @@ the month much. So:
   `releaseCost` (refi.rs), debt.ts `stackPayoff` (facility.rs), workout.ts `couponFundable` (playerworkout.rs).
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
+- **The firm's balloons ahead of time** (step `maturityWindowAll`; `engine-rs/src/month/firmdebt.rs`): rivals.ts
+  `ltvAim` (`ltv_aim`; the ceiling is takeprivate.rs `ltv_ceiling`) and `maturityWindow`
+  (`maturity_window(s, town, i, &mut wound)`): a balloon inside REFI_LEAD_M a refinance at the mandate's ceiling
+  leaves short, past what the firm's money covers (position.rs `position_of`), listed on keep terms while a sale's
+  time is left (seller.rs `seller_terms_keeping`), on forced terms once it is not, or a listing of the firm's own
+  dropped to them in place; the deeds join `wound`. Every branch counted (keep and forced listings, a drop in
+  place, a keep over the mark, a listing too late to close, another seller's listing, a gap the money covers).
+- **The line's month-end draw and the folded lots' notes, in the month** (steps `coverCashShortfall`,
+  `retireFoldedLoans`; already ported in credit.rs and streetloans.rs): proved on their own and wrapped in viaRs
+  (sim.ts, every call in the month). Both of retireFoldedLoans' branches (a named owner closes, the record names
+  none) and the shortfall's news, partial and full draws are counted.
 
 - **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
   `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
@@ -1791,12 +1808,40 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   A mixed job is priced on the street's mixed stack (`MIXED_STACK`, the kernel's `Desk.mix`). 56 replays match:
   42 receiver sales and 38 relistings. `rescueOrphan` (it needs #1268's `transfer_deed`, `owner_sells`) and
   `reviewOwnSites` (its groundbreak needs #1268's deal partners, position and `claim_job`) follow #1268.
-- **The month's close: tenders and contracts** (steps `strikeExpectedTenders`, `reconcileContracts`; `tenders.rs`):
-  contractors.ts `strikeExpectedTenders` (each job size's expected lowest bid over the bonded contractors and the
-  out-of-town builder, the integral of the bids' survival, 140 steps; contractors.rs `backlogs`, `workforce`,
-  `crew_month_value` now `pub(super)`) and acquire.ts `reconcileContracts` (demand.rs `void_contract`, now
-  `pub(super)`). 56 replays each; both under `viaRs` in sim.ts, and rs-shadow and rs-drive (3 months, both seeds)
-  pass. `tickSplits` was ported earlier on main (splits.rs).
+- **A builder takes a stalled frame** (step `rescueOrphan`; orphans.rs `rescue_orphan`, `pub` for the firms' month):
+  rivals.ts `rescueOrphan`/`rescueOne`. Every frame six months on the receiver's list is offered to the builders.
+  It goes to the one whose own number (frameBid) is highest among those with a free place in their acquisition team
+  (room.rs `deal_room`) and the cash to close and carry the restart. The price is the ask when that bid meets it,
+  else the best bid once the frame has sat a year. A private owner is settled (transfer.rs `owner_sells`), the deed
+  moves (`transfer_deed`), the construction loan stays with the job and its desk reprices it, and the restart takes
+  half the original build, at least six months. 56 replays match (12 frames bought).
+  (strikeExpectedTenders and reconcileContracts were ported twice, in parallel; the month-close session's
+  contractors.rs/monthclose.rs versions are kept and my tenders.rs is removed.)
+- **A firm breaks ground** (step `breakGroundAll`; `engine-rs/src/month/groundbreak.rs` `break_ground`, `pub`):
+  rivals.ts `breakGround` with contractors.ts `signContract` (a firm's job) and dev.ts `noteRecordPlan`. The building
+  cleared (or the shell kept for a conversion); the deal's investors signed (investors.rs `form_jv`) and the first
+  40% of the equity drawn; the job on the city's list with its commitment, rate and desk; the contract signed at the
+  bid the plan was priced on; the delivery queued; a build-to-suit tenant poached (claimjob.rs). The plan now
+  carries that bid (devplan.rs `Plan.bid`, contractors.rs `tender_quote`, claimjob.rs `plan_of_json` reads it). The
+  replay starts the first building firms on the first free vacant lots and one teardown: 56 replays match, and
+  planAll still matches with the bid read.
+- **A mixed programme, a conversion, an owner's redevelopment** (devplan.rs `Ask.mix`/`Ask.shell`, `normalize_mix`,
+  `plan_reuse_at`; groundbreak.rs `owner_redevelopment` with dev.ts `replacementSearch`; step `ownerRedevAll`):
+  planDevelopment for "mixed" with a custom split (proforma.ts normalizeMix) and a standing shell; dev.ts
+  planReuseAt (the shell converted to flats or mixed, cut to what a conversion replaces, the shell's value carried);
+  and an owner weighing its building against every use and rung it builds, on its own hurdle (streetread.rs
+  `firm_hurdle`). planAll adds the mixed plans and conversions; ownerRedevAll's PREP shrinks old buildings so
+  replacements clear. 56 replays each match. (value.ts zoneUseBar and zonePermits hold nothing back here: the
+  town has no use districts, so planDevelopment's zoning test is not ported.)
+- **The owner's review of its own sites** (step `reviewOwnSitesAll`; `engine-rs/src/month/ownsites.rs` `review_own_sites`,
+  `pub` for tickRivals; with devTeam.ts `notePencil` and rivals.ts `poolHeld`): each due deed (annually, at once when the
+  land market's scheme for a lot changes or a building was just bought) weighs B (built at the firm's margin), W (held for
+  a builder, firmplans.rs `hold_value_for` on the firm's banker view), S (sold: the land round's top bid, or the
+  building's mark, net of costs and tax) and K (kept). It lists what a buyer nets more for, reworks buildings
+  (repositionWork, paid on the line), and starts what its team, its desk and its money allow (convert, tear down,
+  build), best surplus per dollar of its equity first; a scheme it cannot fund is listed when a buyer nets more than
+  the site without it. 56 replays match (every copy moves); in comparable states the branches all fire (6 sites
+  listed, 30 starts, 387 repositionings, 8 teardowns over 24 states).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

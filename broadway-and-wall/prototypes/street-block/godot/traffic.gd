@@ -290,6 +290,8 @@ func _green(node: int, e: int) -> bool:
 
 
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
+	# sized so its 320 cars run as close together as flow.gd's (a car every ~12 m of street)
+	radius = clampf(cam_h * 0.6 + 140.0, 160.0, 240.0)
 	centre = Vector2(focus_xz.x, -focus_xz.z)
 	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
 	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
@@ -297,8 +299,6 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 		c_edge.fill(-1)
 		for i in n:
 			_spawn(i)
-	# sized so its 320 cars run as close together as flow.gd's (a car every ~12 m of street)
-	radius = clampf(cam_h * 0.6 + 140.0, 160.0, 240.0)
 	var on := cam_h < 900.0
 	if on != active:
 		active = on

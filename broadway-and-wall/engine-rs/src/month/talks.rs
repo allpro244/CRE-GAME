@@ -14,7 +14,7 @@ use super::{fund, lots, negotiation, owners, tables as T};
 const CLOSE_WINDOW_M: f64 = 3.0;
 
 /// acquire.ts Cap.
-pub(super) fn cap(t: &str) -> String {
+pub(crate) fn cap(t: &str) -> String {
     let mut u = t.encode_utf16();
     match u.next() {
         None => String::new(),
@@ -23,7 +23,7 @@ pub(super) fn cap(t: &str) -> String {
 }
 
 /// acquire.ts fmtM: the unit follows the money.
-pub(super) fn fmt_m(n: f64) -> String {
+pub(crate) fn fmt_m(n: f64) -> String {
     let a = n.abs();
     if a >= 1e9 { return format!("${}B", to_fixed(n / 1e9, 2)); }
     if a >= 1e6 { return super::demand::money(n); }
@@ -61,7 +61,7 @@ fn pay_holder(s: &mut GameState, id: &str, amt: f64) {
 }
 
 /// acquire.ts forfeitDeposit: the deposit is the seller's liquidated damages (a dead-deal cost on the player's books).
-fn forfeit_deposit(s: &mut GameState, t: &Talks) {
+pub(crate) fn forfeit_deposit(s: &mut GameState, t: &Talks) {
     let dep = t.deposit.map_or(0.0, |v| v.0);
     if !(dep > 0.0) { return; }
     fund::log_books(s, "bought", -dep);
@@ -97,7 +97,7 @@ pub fn mirror_talk(s: &mut GameState, n: &Negotiation, kind: SellerKind, name: &
 }
 
 /// acquire.ts sellerParty: who is selling a listed deed, as a party.
-fn seller_party(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, li: &Listing) -> serde_json::Value {
+pub(crate) fn seller_party(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, li: &Listing) -> serde_json::Value {
     if let Some(id) = &li.sellerId { return json!({ "k": "firm", "id": id }); }
     if let Some(id) = &li.receiverFor { return json!({ "k": "lender", "id": id }); }
     let id = li.holder.clone().or_else(|| owners::holder_of(s, p, snap, &li.bbl).map(|h| h.id)).unwrap_or_else(|| "owner".into());
@@ -105,7 +105,7 @@ fn seller_party(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSna
 }
 
 /// acquire.ts ensureNegs: a talk from a save made before the protocol becomes a negotiation with the offers it records.
-fn ensure_negs(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
+pub(crate) fn ensure_negs(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
     let talks: Vec<Talks> = s.talks.as_ref().map_or_else(Vec::new, |t| t.0.iter().map(|(_, v)| v.clone()).collect());
     let month = s.month.0;
     for t in talks {

@@ -66,6 +66,8 @@ fn distribute(w: &mut Syndication, amount: f64) -> (f64, f64) {
     let lp_r = round(lp);
     (lp_r, amount - lp_r)
 }
+/// distribute(w, amount).gp
+pub fn distribute_gp(w: &mut Syndication, amount: f64) -> f64 { distribute(w, amount).1 }
 /// settlePeriod: the month's pending cash through the waterfall (a call when negative). Returns the sponsor's cash.
 pub fn settle_period(w: &mut Syndication, month: f64, held: bool) -> f64 {
     let p = w.pending.0;

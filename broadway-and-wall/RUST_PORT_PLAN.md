@@ -1535,6 +1535,12 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     held marks (and one inside the appraisal's noise), recaps sold over the buyout, funds wound up at a gain
     and a loss, credit events inside an exit and not, deeds with their own ledger (pooled, too new, recourse,
     a JV, old enough for an IRR), the firm's growth, and a band held, pending, rising and falling.
+  - The month's mark (step `markMonth`, lifted into sim.ts: value.ts `portfolioMark` with `collateralAsIs`,
+    fund.ts `gpInterestInFund` and waterfall.ts `sponsorPosition`), books.ts `stampPnlMonth`, and the quiet
+    desk and the century (step `quietDeskAndCentury`, lifted). 378 replays match; counters reached deeds in
+    the fund, co-owned, syndicated, a JV's and the firm's own, a fund's NAV positive and nothing, notes not
+    performing on a building and a lot (an obligor gone), stale and fresh letters, inbound asks, a
+    negotiation, and the century passed.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

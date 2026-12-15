@@ -250,3 +250,175 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }
 }
+
+/// value.ts collateralAsIs: a worn building's as-is value holding `occ` of its feet, never under its dirt.
+pub fn collateral_as_is(lp: &super::value::LandPx, rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
+    use super::value as V;
+    let cond = "worn";
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return V::asset_value(lp, rec, e, cond, None); }
+    let cap_y = V::cap_rate_for(rec, e, cond, None) / 100.0 + V::tax_rate(e) * V::tax_borne_share(rec);
+    let noi_nat = V::noi_yr(rec, e, cond, true, None);
+    let o = max(0.0, crate::jsnum::min(1.0, occ));
+    let mut gap = 0.0;
+    for u in lots::uses(rec) {
+        let sf = lots::use_rentable_sf(rec, &u);
+        let nat = super::rent::use_occupancy(rec, e, &u, true);
+        let short = max(0.0, nat - o);
+        gap += sf * short * super::rent::appr_rent_psf_yr(rec, e, cond, &u, None);
+    }
+    let income = noi_nat / cap_y - V::lease_up_loss_pv(rec, e, rec.class.as_str(), gap, None);
+    max(max(0.0, income), V::land_appraisal_floor(lp, rec, e, 0.0, 0.0))
+}
+
+/// value.ts portfolioMark: (net worth, gross asset value) in one walk of the book.
+pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) {
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let m = s.month.0;
+    let mut nw = s.cash.0;
+    let mut gav = 0.0;
+    nw -= s.facility.as_ref().map_or(0.0, |f| f.balance.0);
+    nw -= s.leasingPayables.as_deref().unwrap_or(&[]).iter().fold(0.0, |a, x| a + x.amount.0);
+    let live_fund: Option<PlayerFund> = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
+    let fund_deposits = |s: &GameState| -> f64 {
+        if live_fund.is_none() { return 0.0; }
+        let mut n = 0.0;
+        for (_, h) in &s.holdings.0 { if h.fundOwned == Some(true) { for t in &h.tenants { n += t.deposit.map_or(0.0, |d| d.0); } } }
+        n
+    };
+    let mut fund_nav = match &live_fund { Some(f) => f.cash.0 - fund_deposits(s), None => 0.0 };
+    let partner = |s: &GameState, h: &Holding| -> f64 {
+        if credit::fund_purse(s, Some(h)) || super::fund::co_share_on(s, h) > 0.0 || s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { 0.0 } else { h.jv.as_ref().map_or(0.0, |j| j.share.0) }
+    };
+    let cip_equity = |s: &GameState, bbl: &str| -> f64 {
+        match s.developments.get(bbl) { Some(d) => max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0), None => 0.0 }
+    };
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    for h in &hs {
+        let v = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
+        gav += v;
+        let eq = v - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
+        if credit::fund_purse(s, Some(h)) { fund_nav += eq; continue; }
+        let co = super::fund::co_share_on(s, h);
+        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); continue; }
+        if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
+            let mut t = deal.clone();
+            let eq_all = eq + cip_equity(s, &h.bbl);
+            nw += sponsor_position(&mut t, eq_all, m, true);
+            continue;
+        }
+        nw += eq * (1.0 - partner(s, h));
+    }
+    for (_, d) in &s.developments.0 {
+        let h = s.holdings.get(&d.bbl);
+        let share = if live_fund.is_none() { 0.0 } else if credit::fund_purse(s, h) { 1.0 } else { h.map_or(0.0, |h| super::fund::co_share_on(s, h)) };
+        if !(share > 0.0) { continue; }
+        fund_nav += share * max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0);
+    }
+    if let Some(f) = &live_fund { nw += super::fund::gp_interest_in_fund(f, fund_nav); }
+    for (_, deal) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]) {
+        if s.holdings.get(&deal.bbl).is_none() { let mut t = deal.clone(); nw += sponsor_position(&mut t, 0.0, m, false); }
+    }
+    nw += s.trustNote.as_ref().and_then(|t| t.val()).map_or(0.0, |t| t.balance.0);
+    for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; } }
+    for (_, t) in s.talks.as_ref().map_or(&[][..], |x| &x.0[..]) { if t.agreed == Some(true) { nw += t.deposit.map_or(0.0, |d| d.0); } }
+    nw += s.auction.as_ref().map_or(0.0, |a| a.deposit.0);
+    for (_, d) in &s.developments.0 {
+        let sunk = d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0;
+        let h = s.holdings.get(&d.bbl);
+        if !(live_fund.is_some() && credit::fund_purse(s, h)) && !s.syndications.as_ref().is_some_and(|x| x.get(&d.bbl).is_some()) {
+            nw += (1.0 - h.map_or(0.0, |h| super::fund::co_share_on(s, h))) * max(0.0, sunk - d.loanBalance.0);
+        }
+        gav += d.costTotal.0;
+    }
+    let notes = s.notes.clone().unwrap_or_default();
+    if !notes.is_empty() {
+        let town = Town::new(s, p);
+        for n in &notes {
+            if n.perf == NotePerf::Performing { nw += n.basis.0; continue; }
+            let Some(rec) = town.rec(s, &n.bbl) else { continue };
+            let occ = s.rivals.iter().find(|x| x.id == n.obligorId).and_then(|r| r.occ).map_or(0.5, |v| v.0);
+            let c = town.read(s, |lp, _, _| collateral_as_is(lp, &rec, &s.econ, occ));
+            nw += crate::jsnum::min(n.basis.0, round(c));
+        }
+    }
+    nw -= s.loc.balance.0;
+    for (_, h) in &s.holdings.0 {
+        if live_fund.is_some() && h.fundOwned == Some(true) { continue; }
+        for t in &h.tenants { nw -= t.deposit.map_or(0.0, |d| d.0); }
+    }
+    (nw, gav)
+}
+
+/// waterfall.ts sponsorPosition: what the sponsor would take of a deal wound up at `equity` (on a copy).
+fn sponsor_position(t: &mut Syndication, equity: f64, month: f64, held: bool) -> f64 {
+    let cash = super::syndicate::settle_period(t, month, held);
+    if !(equity > 0.0) { return cash + equity; }
+    cash + super::syndicate::distribute_gp(t, equity)
+}
+
+/// The month's mark (sim.ts markMonth): GAV for next month's overhead, the net worth on the record.
+pub fn mark_month(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
+    let (nw, gav) = portfolio_mark(s, p);
+    s.prevGav = Some(JsNum(round(gav)));
+    s.nwHistory.push(JsNum(round(nw)));
+    nw
+}
+
+/// sim.ts quietDeskAndCentury: months with nobody at the door, and the century marker.
+pub fn quiet_desk_and_century(s: &mut GameState) {
+    let m = s.month.0;
+    let at_door = s.lois.iter().filter(|l| m - l.arrivedM.map_or(m, |a| a.0) <= 1.0).count()
+        + s.holdings.0.iter().filter(|(_, h)| h.sale.as_ref().is_some_and(|x| x.offer.is_some() || x.bids.as_ref().is_some_and(|b| !b.is_empty()))).count()
+        + s.approaches.0.iter().filter(|(_, a)| a.inbound == Some(true) && !a.refused && a.ask.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())).count()
+        + s.talks.as_ref().map_or(0, |t| t.len());
+    s.quietMs = Some(JsNum(if at_door > 0 { 0.0 } else { or0(s.quietMs) + 1.0 }));
+    let century = s.milestones.get("century").map(|v| v.0);
+    if !century.is_some_and(|c| c != 0.0 && !c.is_nan()) && m >= 1200.0 {
+        s.milestones.set("century", s.month);
+        let lots = max(1.0, s.totalLots.0);
+        let built = round((100.0 * (s.builtAtStart.0 + s.built.len() as f64)) / lots);
+        let empty0 = round(100.0 * (1.0 - s.builtAtStart.0 / lots));
+        let n = crate::fmt::number_to_string;
+        let text = format!("\u{25c6} 100 years. Vacant lots then: {}%; built today: {}%; your buildings: {}.", n(empty0), n(built), s.holdings.len());
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
+    }
+}
+
+/// vehicles.ts taxShare: the share of a deed's taxable income the sponsor reports.
+fn tax_share(s: &GameState, h: &Holding) -> f64 {
+    let live = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true));
+    if credit::fund_purse(s, Some(h)) { return live.map_or(0.0, super::fund::gp_capital_share); }
+    if let (Some(fs), Some(f)) = (h.fundShare, live) { if fs.0 > 0.0 && fs.0 < 1.0 { return (1.0 - fs.0) + fs.0 * super::fund::gp_capital_share(f); } }
+    if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) { return 1.0 - super::syndicate::lp_cap_share(deal); }
+    match &h.jv { Some(j) => 1.0 - j.share.0, None => 1.0 }
+}
+/// books.ts outsideShare: the minority's share of a deed's income on the firm's statement.
+fn outside_share(s: &GameState, h: &Holding) -> f64 {
+    if s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { return 1.0 - tax_share(s, h); }
+    let co = super::fund::co_share_on(s, h);
+    if co > 0.0 { return co; }
+    // vehicles.ts partnerShare: a JV's share, when the deed is in no other vehicle
+    if credit::fund_purse(s, Some(h)) { return 0.0; }
+    h.jv.as_ref().map_or(0.0, |j| j.share.0)
+}
+
+/// books.ts stampPnlMonth: the month's accrued interest, the minority's share of it, and a twelfth of the depreciation.
+pub fn stamp_pnl_month(s: &mut GameState) {
+    let (mut int_exp, mut depr, mut jv_int) = (0.0, 0.0, 0.0);
+    for (_, h) in &s.holdings.0 {
+        if credit::fund_purse(s, Some(h)) { continue; }
+        let mut i = 0.0;
+        if let Some(l) = h.loan.val() { if l.balance.0 > 0.0 { i += (l.balance.0 * l.ratePct.0) / 100.0 / 12.0; } }
+        if let Some(z) = h.mezz.as_ref().and_then(|x| x.val()) { if z.balance.0 > 0.0 { i += (z.balance.0 * z.ratePct.0) / 100.0 / 12.0; } }
+        int_exp += i;
+        jv_int += i * outside_share(s, h);
+        if s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { jv_int += (or0(h.deprYr) / 12.0) * outside_share(s, h); }
+        depr += or0(h.deprYr) / 12.0;
+    }
+    if let Some(f) = &s.facility { if f.balance.0 > 0.0 { int_exp += (f.balance.0 * f.ratePct.0) / 100.0 / 12.0; } }
+    if s.loc.balance.0 > 0.0 { int_exp += (s.loc.balance.0 * super::pricing::loc_rate(s)) / 100.0 / 12.0; }
+    super::fund::pnl_add(s, "intExp", int_exp);
+    super::fund::pnl_add(s, "jv", -jv_int);
+    super::fund::pnl_add(s, "depr", depr);
+}

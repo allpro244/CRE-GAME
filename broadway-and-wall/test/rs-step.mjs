@@ -264,6 +264,11 @@ const ALL = {
   reviewSyndications: (s) => E.reviewSyndications(s, parcels),
   // the quarter's read of the player's record (standing.ts recordMarks, reputation.ts updateReputation)
   updateReputation: (s) => E.updateReputation(s, E.recordMarks(s, parcels)),
+  // the month's mark (sim.ts markMonth: value.ts portfolioMark), the month's accruals (books.ts stampPnlMonth), and the
+  // quiet desk and the century (sim.ts quietDeskAndCentury)
+  markMonth: (s) => E.markMonth(s, parcels),
+  stampPnlMonth: (s) => E.stampPnlMonth(s),
+  quietDeskAndCentury: (s) => E.quietDeskAndCentury(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2858,6 +2863,29 @@ const PREP = {
   // conflict, credit events (inside an exit and not), flags on live deals, deeds held with their own ledger (pooled,
   // recourse, a JV, a fund deed) and without, a firm that grew, and a band held, pending, rising and falling
   updateReputation: (x) => prepReputation(x),
+  // the book in every shape: a live fund (deposits on its deeds, jobs it builds), co-owned, syndicated and JV deeds,
+  // deals whose deed is gone, jobs in the ground, notes performing and not (an obligor gone), a receiver's claim, a
+  // signed contract's deposit, an auction deposit, a trust note, brokers owed, a facility and a drawn line
+  markMonth: (x) => prepMark(x),
+  stampPnlMonth: (x) => prepMark(x),
+  // somebody at the door (a fresh letter, an offer, a bid list, an inbound ask, a negotiation) or nobody, and the
+  // century passed and not
+  quietDeskAndCentury: (x) => {
+    const m = x.month;
+    if (rand() < 0.5) for (const l of x.lois) l.arrivedM = m - Math.floor(rand() * 4);
+    if (rand() < 0.5) x.lois = [];
+    if (rand() < 0.4) for (let i = 0; i < 3; i++) x.lois.push({ id: 99990 + i, bbl: Object.keys(parcels)[i], kind: "prelease", name: "P", sector: "finance", credit: 1, sf: 3000, rentPsf: 40, termM: 60,
+      tiPsf: 10, freeM: 2, net: false, expiresM: m + 2, ...(rand() < 0.7 ? { arrivedM: m - Math.floor(rand() * 4) } : {}) });
+    for (const h of Object.values(x.holdings ?? {})) { delete h.sale; }
+    if (rand() < 0.3) x.approaches = {};
+    else for (const a of Object.values(x.approaches)) { a.inbound = rand() < 0.3; if (rand() < 0.3) delete a.ask; }
+    if (rand() < 0.5) delete x.talks;
+    const keys = Object.keys(parcels);
+    if (rand() < 0.3) x.approaches[keys[5]] = { q: m, refused: rand() < 0.2, inbound: true, ...(rand() < 0.8 ? { ask: 1e6 } : {}) };
+    if (rand() < 0.2) x.talks = { [keys[9]]: { bbl: keys[9], sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x" } };
+    if (rand() < 0.5) x.quietMs = Math.floor(rand() * 40); else delete x.quietMs;
+    if (rand() < 0.4) { x.month = 1200 + Math.floor(rand() * 30); if (rand() < 0.5) x.milestones.century = 1201; else delete x.milestones.century; }
+  },
   // off-market asks of every age (past the record's life, past the number's window, a refusal), asks of every size
   // (none, nothing, far under the deed and over it) on deeds and lots, and one on a lot that is gone
   expireApproaches: (x) => {
@@ -3650,6 +3678,28 @@ function prepReputation(x) {
     if (rand() < 0.5) { x.reputation.pending = bands[Math.floor(rand() * 7)]; x.reputation.pendingQ = Math.floor(rand() * 3); }
     if (rand() < 0.5) x.reputation.held = [{ bbl: "x", eqIn: 1e6, mult: 1.5, years: 3 }];
   }
+}
+function prepMark(x) {
+  const m = x.month, keys = Object.keys(parcels);
+  if (rand() < 0.6) prepFund(x);
+  prepSyndicates(x);
+  for (const h of Object.values(x.holdings ?? {})) {
+    if (rand() < 0.2) h.jv = { partner: "P", share: 0.3, sinceM: m - 20, price: 1e6 };
+    if (rand() < 0.3 && h.tenants[0]) h.tenants[0].deposit = 5e4;
+    if (rand() < 0.3) h.mezz = { product: "mezz", principal: 2e6, balance: rand() < 0.2 ? 0 : 2e6, ratePct: 11, spread: 6, ioUntilM: 0, amortYears: 0, maturityM: m + 24, monthlyPmt: 0, minDSCR: 1, maxLTV: 0.9, sweep: false, cleanQs: 0, originM: 0 };
+    if (rand() < 0.4) h.deprYr = rand() * 4e5;
+  }
+  const rv = x.rivals ?? [];
+  x.notes = [];
+  for (let i = 0; i < 4; i++) x.notes.push({ id: `n${i}`, bbl: keys[400 + i * 3], address: "x", originator: "x", obligorId: i === 3 ? "gone" : rv[i % Math.max(1, rv.length)]?.id ?? "gone", obligor: "x", face: 5e6,
+    ratePct: 7, maturityM: m + 30, perf: rand() < 0.4 ? "performing" : "nonperforming", boughtM: m - 10, basis: 3e6 * (0.5 + rand()), collected: 0, mods: 0 });
+  if (rand() < 0.5) x.receivership = [{ from: "Bank", amount: 4e5, payM: m + 6, seizedM: m - 2 }, { from: "Bank", amount: 1e5, payM: m + 6 }];
+  if (rand() < 0.5) x.talks = { [keys[9]]: { bbl: keys[9], sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x", agreed: rand() < 0.7, ...(rand() < 0.7 ? { deposit: 3e4 } : {}) } };
+  if (rand() < 0.3) x.auction = { m, lots: [], deposit: 2e5 };
+  if (rand() < 0.4) x.leasingPayables = [{ bbl: keys[3], amount: 4e4, m: m - 1 }];
+  if (rand() < 0.3) x.facility = { bbls: [], balance: rand() < 0.2 ? 0 : 3e7, drawn: 3e7, ratePct: 6.5, lender: "x", productId: "x", originM: 0, maturityM: m + 60,
+    ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };
+  if (rand() < 0.4) x.loc.balance = rand() * 2e7;
 }
 function prepFund(x) {
   const m = x.month, ages = [12, 24, 36, 61, 96, 108, 120, 125, 144, 3, 6, 72];

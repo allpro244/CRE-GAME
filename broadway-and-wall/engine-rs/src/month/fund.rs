@@ -204,6 +204,15 @@ fn repay_advance(s: &mut GameState, amt: f64) {
     }
 }
 pub fn gp_capital_share(f: &PlayerFund) -> f64 { if !(f.called.0 > 0.0) { 0.0 } else { min(1.0, f.gpCommit.0 / f.called.0) } }
+/// fund.ts gpInterestInFund: what the co-invest and the promote would take of the vehicle wound up at `nav`.
+pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
+    if f.settled == Some(true) || !(nav > 0.0) { return 0.0; }
+    let adv = min(nav, max(0.0, or(f.gpAdvance, 0.0)));
+    let rest = nav - adv;
+    if !(rest > 0.0) { return adv; }
+    let w = waterfall(f, rest);
+    adv + w.promote + w.to_gp
+}
 struct Fall { pref: f64, capital: f64, split: f64, promote: f64, to_gp: f64, to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
 fn waterfall(f: &PlayerFund, amount: f64) -> Fall {

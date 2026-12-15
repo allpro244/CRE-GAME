@@ -1385,6 +1385,64 @@ export function yearEndTax(s: GameState, parcels: ParcelTable): void {
   }
 }
 
+/** The month's mark: GAV for next month's overhead, the net worth on the record (portfolioMark). */
+export function markMonth(s: GameState, parcels: ParcelTable): number {
+  const { nw, gav } = portfolioMark(s, parcels);
+  s.prevGav = Math.round(gav);
+  s.nwHistory.push(Math.round(nw));
+  return nw;
+}
+
+/** How long since anybody was at the door, and the century passed. */
+export function quietDeskAndCentury(s: GameState): void {
+  // THE QUIET DESK — how long since anybody was at the door.
+  //
+  // Measured over six fifty-year runs of competent play: 69.8% of months had
+  // NOTHING new arrive, the first decade ran at 87%, and the longest silence
+  // was 41 consecutive months. The cause is structural and it is one sentence:
+  // every inbound channel in this engine is gated on the SIZE of your book.
+  // LOIs need vacancy you own, offers need buildings you own, balloons need
+  // loans you took. A player with two buildings gets two buildings' worth of
+  // post, forever, and the front of the game is a solitaire played against a
+  // listings tape that never talks back.
+  //
+  // So one channel gets gated on the opposite — see tickBrokerCalls. This is
+  // what it reads. It counts a letter, an offer, a bid list, an off-market
+  // call and a live negotiation, and nothing else: a covenant breach is a
+  // condition of your own balance sheet, not a person with a file waiting for
+  // an answer, and a broker deciding whose afternoon is free does not consult
+  // your loan documents.
+  {
+    // A LETTER GOES STALE. The tour puts one to three letters on the desk at
+    // once and they sit there until they expire, so counting every standing
+    // letter made the desk read as busy for the whole time a single unanswered
+    // choice was open — and the floor below, which exists precisely to break a
+    // drought, switched itself off for the duration. Somebody at the door is
+    // somebody who arrived recently. After that they are furniture.
+    const atDoor = s.lois.filter((l) => s.month - (l.arrivedM ?? s.month) <= 1).length
+      + Object.values(s.holdings).filter((h) => h.sale?.offer || h.sale?.bids?.length).length
+      + Object.values(s.approaches).filter((a) => a.inbound && !a.refused && a.ask).length
+      + Object.keys(s.talks ?? {}).length;
+    s.quietMs = atDoor ? 0 : (s.quietMs ?? 0) + 1;
+  }
+
+  // The century is a marker you pass, not the end of the game. It used to set
+  // gameOver and stop the run cold.
+  if (!s.milestones.century && s.month >= CENTURY_MONTHS) {
+    s.milestones.century = s.month;
+    const built = Math.round((100 * (s.builtAtStart + Object.keys(s.built).length)) / Math.max(1, s.totalLots));
+    // WHAT IT WAS WHEN YOU GOT HERE, read off the town rather than asserted.
+    // This said "two-fifths empty lots" as a fixed phrase, which was true of
+    // one preset on a ladder that now runs from 69% empty to 14%. Same fault as
+    // the opening news item, one line apart in the same file.
+    const empty0 = Math.round(100 * (1 - s.builtAtStart / Math.max(1, s.totalLots)));
+    s.news.unshift({
+      q: s.month, kind: "event",
+      text: `◆ 100 years. Vacant lots then: ${empty0}%; built today: ${built}%; your buildings: ${Object.keys(s.holdings).length}.`,
+    });
+  }
+}
+
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
 function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
@@ -2046,9 +2104,7 @@ function* tickMonthSteps(
   // ranking, and the band the next raise is priced in.
   if (s.month % 3 === 0) { reviewSyndications(s, parcels); updateReputation(s, recordMarks(s, parcels)); }
   // the record book — one appraisal for NW history, milestones, and next month's overhead base
-  const { nw, gav } = portfolioMark(s, parcels);
-  s.prevGav = Math.round(gav);
-  s.nwHistory.push(Math.round(nw));
+  const nw = markMonth(s, parcels);
   // DECEMBER CLOSE. The live sheet is always "today"; this freezes the same
   // marks at year-end so Books can reopen last December without a second model.
   maybeStampYearEndBalance(s, parcels);
@@ -2057,52 +2113,7 @@ function* tickMonthSteps(
   // ...and where that left you on the street, kept for the year's review.
   stampYearMark(s, parcels, nw);
 
-  // THE QUIET DESK — how long since anybody was at the door.
-  //
-  // Measured over six fifty-year runs of competent play: 69.8% of months had
-  // NOTHING new arrive, the first decade ran at 87%, and the longest silence
-  // was 41 consecutive months. The cause is structural and it is one sentence:
-  // every inbound channel in this engine is gated on the SIZE of your book.
-  // LOIs need vacancy you own, offers need buildings you own, balloons need
-  // loans you took. A player with two buildings gets two buildings' worth of
-  // post, forever, and the front of the game is a solitaire played against a
-  // listings tape that never talks back.
-  //
-  // So one channel gets gated on the opposite — see tickBrokerCalls. This is
-  // what it reads. It counts a letter, an offer, a bid list, an off-market
-  // call and a live negotiation, and nothing else: a covenant breach is a
-  // condition of your own balance sheet, not a person with a file waiting for
-  // an answer, and a broker deciding whose afternoon is free does not consult
-  // your loan documents.
-  {
-    // A LETTER GOES STALE. The tour puts one to three letters on the desk at
-    // once and they sit there until they expire, so counting every standing
-    // letter made the desk read as busy for the whole time a single unanswered
-    // choice was open — and the floor below, which exists precisely to break a
-    // drought, switched itself off for the duration. Somebody at the door is
-    // somebody who arrived recently. After that they are furniture.
-    const atDoor = s.lois.filter((l) => s.month - (l.arrivedM ?? s.month) <= 1).length
-      + Object.values(s.holdings).filter((h) => h.sale?.offer || h.sale?.bids?.length).length
-      + Object.values(s.approaches).filter((a) => a.inbound && !a.refused && a.ask).length
-      + Object.keys(s.talks ?? {}).length;
-    s.quietMs = atDoor ? 0 : (s.quietMs ?? 0) + 1;
-  }
-
-  // The century is a marker you pass, not the end of the game. It used to set
-  // gameOver and stop the run cold.
-  if (!s.milestones.century && s.month >= CENTURY_MONTHS) {
-    s.milestones.century = s.month;
-    const built = Math.round((100 * (s.builtAtStart + Object.keys(s.built).length)) / Math.max(1, s.totalLots));
-    // WHAT IT WAS WHEN YOU GOT HERE, read off the town rather than asserted.
-    // This said "two-fifths empty lots" as a fixed phrase, which was true of
-    // one preset on a ladder that now runs from 69% empty to 14%. Same fault as
-    // the opening news item, one line apart in the same file.
-    const empty0 = Math.round(100 * (1 - s.builtAtStart / Math.max(1, s.totalLots)));
-    s.news.unshift({
-      q: s.month, kind: "event",
-      text: `◆ 100 years. Vacant lots then: ${empty0}%; built today: ${built}%; your buildings: ${Object.keys(s.holdings).length}.`,
-    });
-  }
+  quietDeskAndCentury(s);
 
   withConveyedMemo(s, () => refreshListings(s, parcels, bbls));
   // Any route that took a listing out from under a live contract this month

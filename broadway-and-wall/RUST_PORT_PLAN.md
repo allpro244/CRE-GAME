@@ -1713,6 +1713,23 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     cheque, and `firmops::tag_ledger` had not.
   - `cityjobs.rs` exposes `jv_fund`, `note_deployed` and `line_draw_for` as pub(super).
 
+- **Whether a firm can close** (rivals.ts `rivalCanClose`, `hasPlanAt`, `closingFinance`,
+  `closingFee`, `acquisitionLoan`, `closingCheque`, `rivalsWhoCanClose`) is ported in
+  `month/closing.rs`, all pub for the sales and corporate ports.
+  - The replay is the reader `canCloseAll`: ten deeds (the tape, the player's book, a spread of the
+    city) at three prices, against every living firm, some of them bound by a contract.
+  - 56 replays match.
+  - A parity fix came with it: TypeScript's `noiAfterTaxYr` on a lot is its `noiYr`, with no tax
+    taken off. `room::in_place_noi` called `dealview::noi_after_tax_yr`, which has no lot branch,
+    and so took tax off a lot's income.
+    - In a real game that turned a lot's 0 into a small negative, so a lot's loan was sized on land
+      desks either way. A jittered negative tax rate made it positive, and the loan went to the
+      income desks. That is how the replay found it.
+    - `dealview::noi_after_tax_yr` (another session's file) still has no lot branch. Its other
+      callers pass built deeds.
+  - The harness can now save a differing replay's input: `RS_FAILDUMP=<dir>` writes it for
+    `step-bench`.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

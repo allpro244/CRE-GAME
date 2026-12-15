@@ -1244,6 +1244,28 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // not a step: whether each living firm could close on a grid of deeds and prices (rivals.ts rivalCanClose, hasPlanAt, rivalsWhoCanClose)
+  canCloseAll: (s) => {
+    const out = [];
+    const keys = Object.keys(parcels);
+    const visit = [...new Set([...s.listings.map((l) => l.bbl), ...Object.keys(s.holdings), ...keys.filter((_, bi) => bi % 97 === 11)])];
+    let j = 0;
+    for (const b of visit.slice(0, 10)) {
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) continue;
+      const li = s.listings.find((l) => l.bbl === b);
+      const price = (li ? li.ask : 1e6 + rec.bldgArea * 150) * [1, 0.5, 2][j % 3];
+      s.rivals.forEach((r, i) => {
+        if (r.failedM !== undefined) return;
+        const can = E.rivalCanClose(s, parcels, r, rec, price, false, (i + j) % 5 === 0);
+        const plan = (i + j) % 4 === 1 ? (E.hasPlanAt(s, parcels, r, rec, price) ? 1 : 0) : -1;
+        out.push([can ? 1 : 0, plan]);
+      });
+      out.push(E.rivalsWhoCanClose(s, parcels, rec, price).map((r) => r.id));
+      j++;
+    }
+    return out;
+  },
   deedTransfers: (s) => {
     const out = [];
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -1528,7 +1550,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll"]);
+const READERS = new Set(["canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -4169,6 +4191,12 @@ for (const seed of SEEDS) {
         if (process.env.RS_COVER) for (const f of ["tradeDraw", "retailDraw", "zoneDist\":\"C6-4", "buildSpec"]) if (gotRet?.includes(f)) cover[`${step}: ${f}`] = (cover[`${step}: ${f}`] ?? 0) + 1;
       }
       if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month}${f ? ` fuzz ${f}` : ""} ${step}:\n        ${out.join("\n        ")}`); }
+      // RS_FAILDUMP=<dir>: a differing replay's input state, for engine-rs's step-bench
+      if (out.length && process.env.RS_FAILDUMP) {
+        const { mkdirSync, writeFileSync } = await import("node:fs");
+        mkdirSync(process.env.RS_FAILDUMP, { recursive: true });
+        writeFileSync(`${process.env.RS_FAILDUMP}/fail-${step}-${seed}-${g.month}-${f}.json`, text1);
+      }
     }
     }
   }

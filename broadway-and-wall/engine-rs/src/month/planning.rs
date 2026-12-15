@@ -133,7 +133,7 @@ fn fx(x: f64, d: u32) -> String { crate::fmt::to_fixed(x, d) }
 
 /// value.ts rawMarketAppraisal on a deed that is not the player's, times the appraisers' market check
 /// (marketAppraisal); the player's deed is its year's appraisal (ownedHoldingValueFromRec).
-fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_rec: &ParcelRecord, bbl: &str, grade: &'static str) -> f64 {
+pub(super) fn market_appraisal(s: &mut GameState, p: &JsMap<ParcelRecord>, lp_rec: &ParcelRecord, bbl: &str, grade: &'static str) -> f64 {
     if let Some(h) = s.holdings.get(bbl).cloned() {
         let mut dv = super::streetmonth::DeskViews::new(p);
         return super::credit::owned_holding_value_from_rec(s, &mut dv, lp_rec, &h);

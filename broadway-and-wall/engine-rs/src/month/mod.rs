@@ -77,6 +77,7 @@ pub mod deadfirm;
 pub mod assetmgmt;
 pub mod streetread;
 pub mod claimjob;
+pub mod closing;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -1616,6 +1617,34 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&out)
         }),
         // rivals.ts transferDeed, firmSells to an outsider, streetLoans.ts ownerSells (as test/rs-step.mjs runs them)
+        // not a step: whether each living firm could close on a grid of deeds and prices (rivals.ts rivalCanClose,
+        // hasPlanAt, rivalsWhoCanClose); test/rs-step.mjs asks the same
+        "canCloseAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            let keys: Vec<&str> = p.keys().collect();
+            let mut visit: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+            visit.extend(s.holdings.0.iter().map(|(k, _)| k.to_string()));
+            visit.extend(keys.iter().enumerate().filter(|(bi, _)| bi % 97 == 11).map(|(_, k)| k.to_string()));
+            let mut seen = std::collections::HashSet::new();
+            visit.retain(|b| seen.insert(b.clone()));
+            let mut j = 0usize;
+            for b in visit.iter().take(10) {
+                let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { continue };
+                let base = match s.listings.iter().find(|l| &l.bbl == b) { Some(l) => l.ask.0, None => 1e6 + rec.bldgArea.0 * 150.0 };
+                let price = base * [1.0, 0.5, 2.0][j % 3];
+                for i in 0..s.rivals.len() {
+                    if s.rivals[i].failedM.is_some() { continue; }
+                    let bound = (i + j) % 5 == 0;
+                    let can = closing::rival_can_close(s, p, i, &rec, price, bound);
+                    let plan = if (i + j) % 4 == 1 { let town = maturities::Town::new(s, p); closing::has_plan_at(s, &town, &s.rivals[i], &rec, price) as i32 } else { -1 };
+                    out.push(serde_json::json!([can as i32, plan]));
+                }
+                let who: Vec<String> = closing::rivals_who_can_close(s, p, &rec, price).into_iter().map(|i| s.rivals[i].id.clone()).collect();
+                out.push(serde_json::json!(who));
+                j += 1;
+            }
+            ret(&out)
+        }),
         "deedTransfers" => return lots::with_parcels(|p| {
             let mut memo = firmend::StreetMemo::new();
             let mut out: Vec<serde_json::Value> = Vec::new();

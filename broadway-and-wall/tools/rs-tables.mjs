@@ -251,7 +251,7 @@ const TABLES = [
   ...Object.entries(E.DEM).map(([k, v]) => [`DEM_${k}`, v]),
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
   // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
-  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ...["label", "basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
   ["GC_FEE", E.MIND_K.GC_FEE],
   // workout.ts: an extension's term and its terms by desk kind, healthy then stretched (fee, bump, paydown)
   ["EXTENSION_M", E.EXTENSION_M],
@@ -571,6 +571,19 @@ const TABLES = [
   ["OFFERS_PER_LOOK", E.OFFERS_PER_LOOK],
   // firmCapital.ts: a firm's tier by name (standing.ts yearReview)
   ["TIER_LABEL", E.TIER_LABEL],
+  // the screens' reads (actions/queries.rs, batch 4): a seller kind's words (acquire.ts sellerText: label, blurb, holds)
+  ["SELLER_TEXT", Object.fromEntries(["estate", "institution", "partnership", "developer", "local", "lender"].map((k) => { const t = E.sellerText(k); return [k, [t.label, t.blurb, t.holds]]; }))],
+  // goals.ts GOALS: id, label, detail, years
+  ["GOALS", E.GOALS.map((g) => [g.id, g.label, g.detail, g.years])],
+  // types.ts OPS_PLAN: key, label, mult, blurb
+  ["OPS_PLAN", E.OPS_PLAN.map((p) => [p.key, p.label, p.mult, p.blurb])],
+  // value.ts BUILD_TIERS' words: key, label, blurb
+  ["BUILD_TIER_TEXT", E.BUILD_TIERS.map((t) => [t.key, t.label, t.blurb])],
+  // dev.ts: the takeout's hedge (takeoutHedgeCost, takeoutHedgeRequired)
+  ["TAKEOUT_LOCK_FEE", E.TAKEOUT_LOCK_FEE],
+  ["TAKEOUT_HEDGE_LTC", E.TAKEOUT_HEDGE_LTC],
+  // mix.ts USE_WORD: a use as a broker names it (mixName, mixLabel)
+  ["USE_WORD", E.USE_WORD],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

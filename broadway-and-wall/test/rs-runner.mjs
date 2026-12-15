@@ -20,6 +20,7 @@ const E = await import("./.engine.mjs");
 const { loadCity, appWhere } = await import("./city.mjs");
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
+const HELD = process.argv.includes("--held");
 if (!TYPED) { console.error("rs-runner: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
 const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 const MONTHS = Number(arg("--months", 12));
@@ -93,7 +94,13 @@ for (const seed of SEEDS) {
       if (stop !== at) { bad++; console.error(`FAIL  seed ${seed} month ${m}: the table stops at ${TABLE[stop]?.[0] ?? "the month's end"}, the month at ${TABLE[at]?.[0] ?? "its end"}`); return; }
       // ...and the runner on the stretch's first state
       const t = performance.now();
-      const got = rs.month_run(st.text, JSON.stringify(st.ctx), st.from);
+      // --held: the runner on the state held in Rust (state_hold, month_run_held, state_held), the slot the interface's
+      // calls share (src/iface): the same month on the one copy, no second one
+      const got = HELD ? (() => {
+        const h = rs.state_hold(st.text); if (h) return h;
+        const r = rs.month_run_held(JSON.stringify(st.ctx), st.from); if (r.startsWith("error: ")) return r;
+        const o = JSON.parse(r); return JSON.stringify({ at: o.at, ctx: o.ctx, state: JSON.parse(rs.state_held()) });
+      })() : rs.month_run(st.text, JSON.stringify(st.ctx), st.from);
       rsMs += performance.now() - t;
       if (got.startsWith("error: ")) { bad++; console.error(`FAIL  seed ${seed} month ${m}: the runner from ${TABLE[st.from][0]}: ${got.slice(0, 300)}`); return; }
       const out = JSON.parse(got);

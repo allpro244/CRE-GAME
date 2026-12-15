@@ -1,15 +1,14 @@
 # Signs: the game's REAL tenant names over the shopfronts, the anchor office tenant's
-# name high on a tower, and FOR SALE banners on buildings on the market.
+# name high on a tower. No for-sale or for-lease banners, anywhere (owner, 2026-12-15).
 #
 # The page sends {t:"signs", items:[{bbl, names, shops}]} (src/godot/lifeItems.ts: the
-# player's rent rolls and the street rolls, shops first) and {t:"sale", bbls}. Each sign
+# player's rent rolls and the street rolls, shops first). Each sign
 # is placed once, on the frontage nearest a kerb. The boards are one MultiMesh for the
 # town; the lettering is a small pool of Label3Ds handed to the signs nearest the camera
 # whenever it moves on, so text costs the same however many tenants the town has.
 extends Node3D
 
 const POOL := 56
-const SALE_POOL := 10
 const TEXT_R := 170.0
 const SHOP_Y0 := 3.2
 const SHOP_Y1 := 3.9
@@ -20,13 +19,9 @@ var vols: Dictionary = {}           # bbl -> [{ring, base, top}]
 var curb_cells: Dictionary = {}     # Vector2i -> [[a, b]]
 var signs: Array = []               # {pos: Vector3, basis: Basis, w, h, text, ink, kind}
 var sign_cells: Dictionary = {}
-var sale: Array = []
 var boards: MultiMeshInstance3D
-var sale_boards: MultiMeshInstance3D
 var labels: Array = []
-var sale_labels: Array = []
 var last_items: Array = []
-var last_sale: Array = []
 var eye := Vector3(INF, 0, 0)
 var t_since := 0.0
 var dirty := true
@@ -57,11 +52,8 @@ func build(P: Dictionary) -> void:
 				curb_cells[key] = []
 			curb_cells[key].append([a, c])
 	boards = _board_mmi()
-	sale_boards = _board_mmi()
 	for i in POOL:
 		labels.append(_label(64))
-	for i in SALE_POOL:
-		sale_labels.append(_label(96))
 
 
 func _board_mmi() -> MultiMeshInstance3D:
@@ -208,35 +200,6 @@ func set_signs(items: Array) -> void:
 	dirty = true
 
 
-func set_sale(bbls: Array) -> void:
-	last_sale = bbls
-	sale = []
-	var xs := []
-	for bbl in bbls:
-		var vs: Array = vols.get(str(bbl), [])
-		if vs.is_empty():
-			continue
-		var tall = vs[0]
-		for v in vs:
-			if v["top"] > tall["top"]:
-				tall = v
-		var fr := _frontage(tall["ring"], 1)
-		if fr.is_empty():
-			continue
-		var p: Vector2 = fr[0][0]; var q: Vector2 = fr[0][1]; var nrm: Vector2 = fr[0][2]
-		var top: float = tall["top"]
-		var bh := clampf(top * 0.14, 1.6, 4.0)
-		var w := minf(p.distance_to(q) * 0.7, bh * 3.6)
-		var y := maxf(top - bh * 0.5 - 1.6, SHOP_Y1 + bh * 0.5 + 0.4)
-		var mid := (p + q) * 0.5 + nrm * 0.1
-		var bas := _basis_out(nrm)
-		var pos := g3(mid.x, mid.y, y)
-		xs.append([Transform3D(bas * Basis.from_scale(Vector3(w, bh, 0.06)), pos), Color(0.72, 0.06, 0.05)])
-		sale.append({"pos": pos + bas.z * 0.04, "basis": bas, "w": w * 0.82, "h": bh * 0.55, "text": "FOR SALE", "ink": Color(1, 1, 1)})
-	_fill(sale_boards, xs)
-	dirty = true
-
-
 static func _area(r: PackedVector2Array) -> float:
 	var a := 0.0
 	for i in r.size():
@@ -300,13 +263,13 @@ func update_view(cam_pos: Vector3, delta: float) -> void:
 			labels[j].visibility_range_end = TEXT_R * (3.0 if signs[near[j][1]].get("crown", false) else 1.0) + 40.0
 		else:
 			labels[j].visible = false
-	var ns := []
-	for i in sale.size():
-		ns.append([cam_pos.distance_squared_to(sale[i]["pos"]), i])
-	ns.sort_custom(func(a, b): return a[0] < b[0])
-	for j in SALE_POOL:
-		if j < ns.size() and ns[j][0] < 600.0 * 600.0:
-			_show(sale_labels[j], sale[ns[j][1]])
-			sale_labels[j].visibility_range_end = 640.0
-		else:
-			sale_labels[j].visible = false
+
+
+# where the shop doors are (payload frame): under each shop sign, for people.gd
+func door_points() -> Array:
+	var out := []
+	for sg in signs:
+		if not sg.get("crown", false):
+			var q: Vector3 = sg["pos"] - sg["basis"].z * 0.1
+			out.append(Vector2(q.x, -q.z))
+	return out

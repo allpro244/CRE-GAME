@@ -114,38 +114,66 @@ GREY = (0.5, 0.5, 0.52, 0.0)
 
 
 def wheels(p, xs, ys, r=0.33, w=0.24):
+    """Tyres with a silver rim and a dark hub, and a black arch over each."""
     for x in xs:
+        sx = 1 if x > 0 else -1
         for y in ys:
-            p.cyl((x, y, r), r, w, BLACK, axis="x", seg=10)
-            p.cyl((x + (0.01 if x > 0 else -0.01), y, r), r * 0.55, w + 0.02, GREY, axis="x", seg=8)
+            p.cyl((x, y, r), r, w, BLACK, axis="x", seg=16)
+            p.cyl((x + sx * 0.012, y, r), r * 0.62, w + 0.01, RIM, axis="x", seg=12)
+            p.cyl((x + sx * 0.02, y, r), r * 0.2, w + 0.02, GREY, axis="x", seg=8)
 
 
-def car(name, L=4.6, W=1.8, roof_tint=PAINT, sign=False, van=False):
+RIM = (0.62, 0.63, 0.65, 0.0)
+PLATE = (0.88, 0.88, 0.82, 0.0)
+AMBER = (0.95, 0.5, 0.05, 0.0)
+
+
+def car(name, L=4.6, W=1.8, roof_tint=PAINT, sign=False, van=False, tall=False):
+    """A car facing +y: body, bonnet and boot, a glasshouse with pillars, lamps, grille,
+    plates, mirrors, arches and wheels. Parts by vertex-colour alpha (see the top)."""
     p = Part()
-    h0 = 0.3
-    # body (lower), hood/boot, cabin with glass
-    p.box((0, 0, h0 + 0.35), (W, L, 0.7), PAINT)
+    h0 = 0.36 if tall else 0.28
+    bh = 0.62 if tall else 0.55
+    # body, the dark sill under it, black arches over the wheels
+    p.box((0, 0, h0 + bh / 2), (W, L, bh), PAINT)
+    p.box((0, 0, h0 + 0.02), (W * 1.005, L * 0.62, 0.1), BLACK)
+    for y in (L * 0.32, -L * 0.32):
+        p.box((0, y, h0 + 0.12), (W * 1.01, 0.86, 0.3), BLACK)
+    top = h0 + bh
     if van:
-        p.box((0, -0.35, h0 + 1.15), (W * 0.98, L * 0.8, 0.95), roof_tint)
-        p.box((0, L * 0.5 - 0.95, h0 + 1.05), (W * 0.9, 0.05, 0.6), GLASS, rot=Matrix.Rotation(-0.35, 3, "X"))
+        p.box((0, -0.35, top + 0.5), (W * 0.98, L * 0.78, 1.0), roof_tint)
+        p.box((0, L * 0.5 - 0.98, top + 0.38), (W * 0.9, 0.05, 0.62), GLASS, rot=Matrix.Rotation(-0.35, 3, "X"))
         for s in (-1, 1):
-            p.box((s * W * 0.495, L * 0.18, h0 + 1.15), (0.04, 0.9, 0.5), GLASS)
+            p.box((s * W * 0.492, L * 0.2, top + 0.45), (0.03, 0.85, 0.5), GLASS)
     else:
-        cab_L = L * 0.48
-        p.box((0, -0.1, h0 + 0.7 + 0.32), (W * 0.94, cab_L, 0.64), GLASS, taper=0.86)
-        p.box((0, -0.1, h0 + 0.7 + 0.66), (W * 0.8, cab_L * 0.78, 0.06), roof_tint)
-        # pillars over the glass
+        cab_L = L * (0.5 if tall else 0.46)
+        cy = -0.12
+        gh = 0.5 if tall else 0.44
+        # bonnet a touch lower than the waist at the front, the glasshouse tapering in
+        p.box((0, L * 0.34, top + 0.02), (W * 0.97, L * 0.3, 0.05), PAINT)
+        p.box((0, cy, top + gh / 2), (W * 0.92, cab_L, gh), GLASS, taper=0.84)
+        p.box((0, cy, top + gh + 0.025), (W * 0.78, cab_L * 0.72, 0.05), roof_tint)
+        f, b = cy + cab_L / 2, cy - cab_L / 2
         for s in (-1, 1):
-            p.box((s * W * 0.45, -0.1, h0 + 1.0), (0.06, 0.12, 0.6), PAINT)
+            # A pillar raked back, B pillar upright, C pillar raked forward
+            p.bar((s * W * 0.455, f, top), (s * W * 0.39, f - cab_L * 0.14, top + gh), 0.07, PAINT)
+            p.bar((s * W * 0.462, cy + cab_L * 0.02, top), (s * W * 0.39, cy + cab_L * 0.02, top + gh), 0.08, PAINT)
+            p.bar((s * W * 0.455, b, top), (s * W * 0.39, b + cab_L * 0.14, top + gh), 0.1, PAINT)
+            # a mirror at the foot of the A pillar
+            p.box((s * (W / 2 + 0.08), f - 0.05, top + 0.08), (0.14, 0.08, 0.1), PAINT)
     if sign:
-        p.box((0, -0.2, h0 + 1.5), (0.6, 0.22, 0.2), (1.0, 0.95, 0.75, 0.5))
-    # lamps, bumpers
+        p.box((0, -0.2, top + 0.62), (0.62, 0.22, 0.22), (1.0, 0.95, 0.75, 0.5))
+    # lamps, grille, bumpers, plates, indicators
     for s in (-1, 1):
-        p.box((s * W * 0.36, L / 2 + 0.01, h0 + 0.5), (0.36, 0.04, 0.14), HEAD)
-        p.box((s * W * 0.38, -L / 2 - 0.01, h0 + 0.52), (0.3, 0.04, 0.12), TAIL)
-    p.box((0, L / 2 + 0.03, h0 + 0.1), (W * 0.96, 0.1, 0.18), BLACK)
-    p.box((0, -L / 2 - 0.03, h0 + 0.1), (W * 0.96, 0.1, 0.18), BLACK)
-    wheels(p, (-W / 2 + 0.1, W / 2 - 0.1), (L * 0.32, -L * 0.32))
+        p.box((s * W * 0.35, L / 2 + 0.01, h0 + bh * 0.68), (0.36, 0.04, 0.13), HEAD)
+        p.box((s * W * 0.47, L / 2 - 0.02, h0 + bh * 0.68), (0.06, 0.06, 0.1), AMBER)
+        p.box((s * W * 0.37, -L / 2 - 0.01, h0 + bh * 0.72), (0.32, 0.04, 0.14), TAIL)
+    p.box((0, L / 2 + 0.012, h0 + bh * 0.55), (W * 0.42, 0.03, 0.16), BLACK)
+    p.box((0, L / 2 + 0.04, h0 + 0.1), (W * 0.98, 0.1, 0.2), BLACK)
+    p.box((0, -L / 2 - 0.04, h0 + 0.1), (W * 0.98, 0.1, 0.2), BLACK)
+    p.box((0, L / 2 + 0.095, h0 + 0.12), (0.5, 0.01, 0.11), PLATE)
+    p.box((0, -L / 2 - 0.095, h0 + 0.2), (0.5, 0.01, 0.11), PLATE)
+    wheels(p, (-W / 2 + 0.11, W / 2 - 0.11), (L * 0.32, -L * 0.32), r=0.34 if tall else 0.32)
     p.export(name)
 
 
@@ -205,26 +233,37 @@ def truck(name="car_truck", mixer=False):
     p.export(name)
 
 
-def person():
+def bike():
+    """A cyclist on a bicycle, facing +y. The rider wears the instance's paint (alpha 1);
+    the legs (UV.y 1, side UV.x) pedal round the crank in life_car/life_flow shaders."""
     p = Part()
-    SKIN = (1, 1, 1, 0.5)
-    TOP = (1, 1, 1, 1.0)
-    LEG = (1, 1, 1, 0.75)
-    DARK = (0.06, 0.05, 0.05, 0.0)
+    FR = (0.08, 0.08, 0.09, 0.0)
+    TY = (0.02, 0.02, 0.02, 0.0)
+    for y in (0.52, -0.52):
+        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=0.34, radius2=0.34, depth=0.04)
+        rot = Matrix.Rotation(math.pi / 2, 3, "Y")
+        for v in res["verts"]:
+            v.co = rot @ v.co + Vector((0, y, 0.34))
+        p._paint(list({f for v in res["verts"] for f in v.link_faces}), TY, (0, 0))
+    crank = Vector((0, 0.0, 0.3))
+    seat = Vector((0, -0.18, 0.88))
+    head = Vector((0, 0.42, 0.95))
+    for a, b in ((Vector((0, -0.52, 0.34)), crank), (crank, seat), (seat, Vector((0, -0.52, 0.34))),
+                 (seat, head), (crank, head), (head, Vector((0, 0.52, 0.34)))):
+        p.bar(a, b, 0.035, FR)
+    p.box((0, 0.42, 1.0), (0.52, 0.03, 0.03), FR)                         # bars
+    p.box((0, -0.18, 0.9), (0.12, 0.24, 0.05), FR)                        # saddle
+    RIDER = (1, 1, 1, 1.0)
+    SK = (0.75, 0.55, 0.42, 0.0)
+    # the rider leaning on the bars: hips on the saddle, torso forward, arms to the bars
+    p.box((0, -0.12, 1.25), (0.38, 0.22, 0.6), RIDER, rot=Matrix.Rotation(-0.55, 3, "X"))
+    p.box((0, 0.12, 1.62), (0.19, 0.21, 0.22), SK)
+    p.box((0, 0.1, 1.74), (0.22, 0.27, 0.1), (0.9, 0.9, 0.9, 0.0))       # helmet
     for s in (-1, 1):
-        # leg from the hip (0.9) to the shoe; UV (side, 1)
-        p.box((s * 0.1, 0, 0.5), (0.15, 0.17, 0.8), LEG, uv=(s, 1), taper=1.15)
-        p.box((s * 0.1, 0.04, 0.05), (0.13, 0.27, 0.1), DARK, uv=(s, 1))
-        # arm from the shoulder (1.42) down; UV (side, 2)
-        p.box((s * 0.27, 0, 1.13), (0.1, 0.12, 0.56), TOP, uv=(s, 2))
-        p.box((s * 0.27, 0, 0.8), (0.08, 0.09, 0.12), SKIN, uv=(s, 2))
-    p.box((0, 0, 1.17), (0.44, 0.24, 0.56), TOP, taper=0.9)          # torso
-    p.box((0, 0, 0.93), (0.36, 0.22, 0.1), LEG)                       # hips
-    p.box((0, 0, 1.49), (0.1, 0.1, 0.08), SKIN)                       # neck
-    p.box((0, 0.01, 1.62), (0.2, 0.22, 0.24), SKIN, taper=0.92)       # head
-    p.box((0, -0.02, 1.74), (0.21, 0.23, 0.07), DARK)                 # hair
-    p.export("person")
-
+        p.bar((s * 0.2, 0.02, 1.45), (s * 0.24, 0.42, 1.02), 0.08, RIDER)
+        # a leg from the hip to the pedal; pedalled in the shader about the crank (UV 1)
+        p.bar((s * 0.11, -0.16, 0.92), (s * 0.12, 0.0, 0.3), 0.12, (0.08, 0.09, 0.14, 0.0), uv=(s, 1))
+    p.export("car_bike")
 
 Y = (0.93, 0.68, 0.08, 1.0)      # crane yellow
 CW = (0.55, 0.55, 0.53, 1.0)     # ballast concrete
@@ -309,11 +348,11 @@ def crane():
 
 car("car_sedan")
 car("car_taxi", L=4.8, sign=True)
-car("car_suv", L=4.8, W=1.95, van=False)
+car("car_suv", L=4.8, W=1.95, tall=True)
 car("car_van", L=5.2, W=2.0, van=True)
 bus()
 truck()
 truck("car_mixer", mixer=True)
-person()
+bike()
 crane()
 print("LIFE done")

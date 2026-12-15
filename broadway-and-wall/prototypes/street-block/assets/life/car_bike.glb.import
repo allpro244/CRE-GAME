@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://8eggl7e1a6eh"
-path="res://.godot/imported/person.glb-9c5a8762e776b033fbe342372b183db7.scn"
+uid="uid://dkj7y2t3stl4c"
+path="res://.godot/imported/car_bike.glb-b63f6fcec34b1ece656c2d790491d7c0.scn"
 
 [deps]
 
-source_file="res://life/person.glb"
-dest_files=["res://.godot/imported/person.glb-9c5a8762e776b033fbe342372b183db7.scn"]
+source_file="res://life/car_bike.glb"
+dest_files=["res://.godot/imported/car_bike.glb-b63f6fcec34b1ece656c2d790491d7c0.scn"]
 
 [params]
 

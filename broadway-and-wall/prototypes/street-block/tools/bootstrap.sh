@@ -22,9 +22,11 @@ pk="mesa-vulkan-drivers libgl1 libxi6 libxkbcommon0 libsm6"
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q $pk >/dev/null 2>&1 || (apt-get update -q >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -q $pk >/dev/null 2>&1) || true
 ls /usr/share/vulkan/icd.d/lvp_icd*.json >/dev/null 2>&1 || echo "WARNING: no lavapipe: Godot will render with OpenGL, not Forward+" >&2
 sh "$HERE/tools/fetch-assets.sh"
+blender -b --python "$HERE/blender/street_kit.py" >/dev/null 2>&1   # assets/props/street_kit (step 3)
 (cd "$REPO" && pnpm install --frozen-lockfile >/dev/null 2>&1 || pnpm install >/dev/null)
 "$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"
 "$HERE/tools/payload.sh" 12345 classic city village "$HERE/assets/payload-classic.json"
 "$HERE/tools/payload.sh" 12345 natural city metropolis "$HERE/assets/payload-metro.json"
+mkdir -p "$HERE/assets/hero" && blender -b -P "$HERE/blender/hero_kit.py" -- "$HERE/assets/hero/hero.glb" >/dev/null 2>&1
 "$HERE/tools/shell-dev.sh" /tmp/godot-dev
 echo "ready: godot $(godot --version), $(blender --version | head -1); dev project /tmp/godot-dev; payloads in assets/"

@@ -12,6 +12,9 @@ owner asking.
 > or code kept "for later". Daylight only: morning to golden hour. Any night code
 > found is deleted, not disabled.
 
+> **NO FOR-SALE OR FOR-LEASE BANNERS (owner, 2026-12-15, permanent).** Nothing in the
+> city advertises a listing: no sale or lease banners, boards or labels.
+
 > **WHEN A STEP IS DONE (owner, 2026-12-15).** No step stops until it looks
 > phenomenal, and at the very least clearly better than the old three.js
 > renderer. The owner is spending the week on visuals. Steps do NOT screenshot

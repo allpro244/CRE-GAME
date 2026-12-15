@@ -25,7 +25,6 @@ var world: Node3D
 var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
 var sign_items: Array = []
-var sale_bbls: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var placed := false
@@ -128,9 +127,6 @@ func _on_ipc(msg: String) -> void:
 		"signs":
 			sign_items = m.get("items", [])
 			if life: life.set_signs(sign_items)
-		"sale":
-			sale_bbls = m.get("bbls", [])
-			if life: life.set_sale(sale_bbls)
 		"market":
 			market = m
 			if life: life.set_market(market)
@@ -341,7 +337,6 @@ func _attach_life(payload: Dictionary) -> void:
 	world.add_child(life)
 	life.build(payload)
 	life.set_signs(sign_items)
-	life.set_sale(sale_bbls)
 	if not market.is_empty(): life.set_market(market)
 	life.set_dyn(dyn_items)
 
@@ -400,6 +395,14 @@ func _one_shot(out: String) -> void:
 				apply_tier(int(kv[1]))
 			"--frames":
 				frames = int(kv[1])
+			"--eye":
+				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
+				var v := kv[1].split(",")
+				set_process(false)
+				for l in district_labels + near_labels + badges:
+					l.visible = false
+				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
+				sun.directional_shadow_max_distance = 400.0
 			"--walk":   # --walk=x,y,yaw_deg[,pitch_deg]: stand on the street there
 				var w := kv[1].split(",")
 				focus = Vector3(float(w[0]), 0, -float(w[1]))
@@ -407,20 +410,60 @@ func _one_shot(out: String) -> void:
 				set_walking(true)
 				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
 			"--dyn-file":
-				# a JSON array of dyn items (dynItems.ts), or {dyn, signs, sale} from tools/life.sh
+				# a JSON array of dyn items (dynItems.ts), or {dyn, signs} from tools/life.sh
 				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))
 				if j is Dictionary:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
 					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
-					_on_ipc(JSON.stringify({"t": "sale", "bbls": j.get("sale", [])}))
 					if j.has("market"):
 						var mk: Dictionary = j["market"]
 						mk["t"] = "market"
 						_on_ipc(JSON.stringify(mk))
 				elif j is Array:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
+			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
+				pass
+	_hero_shot()
 	for i in frames:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png(out)
-	print("SHOT saved ", out)
+	var img := get_viewport().get_texture().get_image()
+	if img:   # headless runs (--trace) have no picture
+		img.save_png(out)
+		print("SHOT saved ", out)
 	get_tree().quit()
+
+
+# Pictures of the hero in walk mode (after --walk=x,y,yaw_deg):
+#   --pose=<anim>,<seconds>         hold one frame of one animation
+#   --sim=<secs>,<key+key>[;<secs>,<keys>...]  run the controller with keys held (W A S D jump swing walk)
+#   --cam=<yaw_deg>,<pitch_deg>[,zoom]   where the camera looks from
+func _hero_shot() -> void:
+	if not hero or not hero.active:
+		return
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() < 2:
+			continue
+		var v := kv[1].split(",")
+		match kv[0]:
+			"--cam":   # f<deg>: from the hero's back, turned by deg (set after the run, below)
+				if v[0].begins_with("f"):
+					if v.size() > 2: hero.cam_zoom = float(v[2])
+					continue
+				yaw = deg_to_rad(float(v[0]))
+				walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
+				if v.size() > 2: hero.cam_zoom = float(v[2])
+			"--sim":   # segments: secs,keys;secs,keys...
+				for seg in kv[1].split(";"):
+					var sv := seg.split(",")
+					var keys: Array = Array(sv[1].split("+")) if sv.size() > 1 and sv[1] != "" else []
+					hero.simulate(float(sv[0]), keys, yaw)
+			"--pose":
+				hero.frozen = true
+				hero.pose(v[0], float(v[1]) if v.size() > 1 else 0.0)
+	hero.frozen = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cam=f"):   # after a run, look from behind wherever the hero went
+			var v := a.split("=")[1].split(",")
+			yaw = hero.facing + deg_to_rad(float(v[0].trim_prefix("f")))
+			walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch

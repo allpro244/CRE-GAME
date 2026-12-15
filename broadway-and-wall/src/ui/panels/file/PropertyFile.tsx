@@ -107,7 +107,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   if (!g || !h) return "";
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? ""].join("|");
+  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? "", h.flatsFreeW ?? "", h.flatsRenew ?? ""].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
@@ -866,7 +866,7 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
   );
 }
 
-function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
+export function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
   const fl = f.flats!;
   const perMo = fl.roll * fl.unitSf / 12, markMo = fl.mark * fl.unitSf / 12;
   const vs = fl.mark > 0 ? fl.roll / fl.mark - 1 : 0;
@@ -939,10 +939,63 @@ function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; b
           title="Ask what the guest cards say a flat lets for, as other landlords here do: it fills faster when the cards run under the market, and can hold out on a few rich leads."
           onClick={() => useStore.getState().flatsPricing(f.bbl, "office")}>Price from the cards</button>
       </div>
+      <FlatsTerms f={f} fl={fl} markMo={markMo} />
       <div className="pf-desks">
         <button type="button" className="btn btn-sm btn-buy" onClick={() => onBench("full", "ask")}>Set the ask</button>
       </div>
     </div>
+  );
+}
+
+/** The weeks free a block can post on a new lease (the owner's option set, 2026-12-14: 0-12 weeks). */
+const FREE_WEEK_STEPS = [0, 2, 4, 6, 8, 12];
+
+/**
+ * THE POSTED TERMS (FLATS_SEARCH_PLAN.md step 6). A household takes them or
+ * walks: there is no letter and no counter. Weeks free lower only a new
+ * lease's first year; the face is what renewals and the appraisal read.
+ */
+function FlatsTerms({ f, fl, markMo }: { f: FileRead; fl: NonNullable<FileRead["flats"]>; markMo: number }) {
+  const t = fl.terms;
+  const office = fl.pricing === "office" && t.own === null;
+  // with weeks of the owner's own the ask is the face; on the office's rule the ask is the first year's rent
+  const faceMo = t.own !== null ? markMo : markMo / (1 - t.freeW / 52);
+  const firstYrMo = faceMo * (1 - t.freeW / 52);
+  const set = (freeW: number | null) => useStore.getState().flatsTerms(f.bbl, { freeW });
+  return (
+    <>
+      <div className="pf-sub-h pf-flat-h">Posted terms</div>
+      <div className="pf-dim pf-tipline">Households take these or walk on: flats send no letters.</div>
+      <KV rows={[
+        ["Weeks free, new lease", t.freeW > 0 ? `${t.freeW} week${t.freeW === 1 ? "" : "s"}${office ? " · the leasing office's" : ""}` : "none",
+          { title: "Free rent at the start of a new year's lease. It lowers what the first year pays, not the face: renewals and the appraisal read the face." }],
+        t.freeW > 0 && ["First year pays", `${usd(firstYrMo)}/mo, on a face of ${usd(faceMo)}/mo`, { title: "A household weighs a flat by what its first year costs. At the first renewal it is offered the face, and may leave over the jump." }],
+        t.freedMo > 0 && ["Let off this month", usd(t.freedMo), { title: "Rent your households' free weeks let them off this month, off the flats' income." }],
+      ]} />
+      <div className="pf-flat-pricing" role="radiogroup" aria-label="Weeks free on a new lease">
+        {fl.pricing === "office" && (
+          <button type="button" role="radio" aria-checked={t.own === null} className={"btn btn-sm" + (t.own === null ? " pf-on" : "")}
+            title="The leasing office posts weeks free when its ask falls under the rents the sitting tenants pay, holding the face, as the street's landlords do."
+            onClick={() => set(null)}>Office</button>
+        )}
+        {FREE_WEEK_STEPS.map((w) => {
+          const on = t.own === w || (t.own === null && !office && w === 0);
+          return (
+            <button key={w} type="button" role="radio" aria-checked={on} className={"btn btn-sm" + (on ? " pf-on" : "")}
+              title={w === 0 ? "No free rent: the first year pays the face." : `${w} weeks free on each new lease: the first year pays ${Math.round(100 * (1 - w / 52))}% of the face.`}
+              onClick={() => set(w === 0 && fl.pricing !== "office" ? null : w)}>{w === 0 ? "None" : `${w} wk`}</button>
+          );
+        })}
+      </div>
+      <div className="pf-flat-pricing" role="radiogroup" aria-label="The renewal offered">
+        <button type="button" role="radio" aria-checked={t.renew === "turn"} className={"btn btn-sm" + (t.renew === "turn" ? " pf-on" : "")}
+          title="Offer a sitting tenant the face less what a turn would cost you (a month made ready and the months a flat waits): it stays more often."
+          onClick={() => useStore.getState().flatsTerms(f.bbl, { renew: "turn" })}>Renew under the ask</button>
+        <button type="button" role="radio" aria-checked={t.renew === "ask"} className={"btn btn-sm" + (t.renew === "ask" ? " pf-on" : "")}
+          title="Offer a sitting tenant the face itself: more rent from those who stay, more who leave."
+          onClick={() => useStore.getState().flatsTerms(f.bbl, { renew: "ask" })}>Renew at the ask</button>
+      </div>
+    </>
   );
 }
 

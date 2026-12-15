@@ -181,6 +181,25 @@ const TABLES = [
   ["PAYOUT_M", E.PAYOUT_M],
   ["DEBT_ADJ_M", E.DEBT_ADJ_M],
   ["TENDER_M", E.TENDER_M],
+  // the city's firms each month (economy.ts tickFirms): entry, exit, the named links' terms and switching, the off-map sector
+  ["ENTRY_YR", E.ENTRY_YR],
+  ["ENTRY_PER_LS", E.ENTRY_PER_LS],
+  ["EXIT_YR", E.EXIT_YR],
+  ["LINK_TERM_LO", E.LINK_TERM_LO],
+  ["LINK_TERM_SPAN", E.LINK_TERM_SPAN],
+  ["LINKS_PER_FIRM", E.LINKS_PER_FIRM],
+  ["OFF_Z_RHO", E.OFF_Z_RHO],
+  ["OFF_Z_SIG", E.OFF_Z_SIG],
+  ["SWITCH_P", E.SWITCH_P],
+  ["SWITCH_DISTRESS", E.SWITCH_DISTRESS],
+  ["NO_SEC", E.NO_SEC],
+  ["OFF_PER", E.OFF_PER],
+  ["NAT_TREND_SD", E.NAT_TREND_SD],
+  ["NAT_TREND_TAU_M", E.NAT_TREND_TAU_M],
+  ["NAT_LABOUR_FORCE_GROWTH", E.NAT_LABOUR_FORCE_GROWTH],
+  ["NAT_EMP_SHARE", E.INDUSTRY_IDS.map((id) => E.NAT_EMP_SHARE[id])],
+  ["INDUSTRY_SUBST_ELAST", E.INDUSTRY_IDS.map((id) => E.SUBST_ELAST[id])],
+  ["INDUSTRY_OUTSIDE", E.INDUSTRY_IDS.map((id) => (E.INDUSTRIES[id].where === "outside" ? 1 : 0))],
   ["LINK_SHARE", E.LINK_SHARE],
   ["CUSTOMER_CAP", E.CUSTOMER_CAP],
   ["RENT_SHARE", E.RENT_SHARE],
@@ -278,6 +297,8 @@ const TABLES = [
   ["FORECAST_H_M", E.FORECAST_H_M],
   ["GAP_CLOSE_YR", E.GAP_CLOSE_YR],
   ["GROUND_FMV_RESET_M", E.GROUND_FMV_RESET_M],
+  ["GROUND_TERM_MIN", E.GROUND_TERM_MIN],
+  ["GROUND_TOWER_TERM_MIN", E.GROUND_TOWER_TERM_MIN],
   // pricing.ts / lenders.ts: the desks' price law (deskPricing, liveSpread) and the line's coupon (credit.ts locRate)
   ["LENDER_KIND", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.kind]))],
   ["LENDER_CAPITAL_RATIO", Object.fromEntries(Object.entries(E.LENDERS_K.KIND).map(([k, v]) => [k, v.capitalRatio]))],
@@ -457,6 +478,13 @@ const TABLES = [
   ["FIRST_CALL_M", E.FIRST_CALL_M],
   ["CLOSE_WINDOW_M", E.CLOSE_WINDOW_M],
   ["OWNER_ROOM", E.OWNER_ROOM],
+  // actions.ts: a sale's costs and tax (saleTaxQuote, saleFeeRate); notes.ts: the legal of filing (shortSaleRelief)
+  ["SALE_FRICTION", E.SALE_FRICTION],
+  ["SALE_BROKERAGE", E.SALE_BROKERAGE],
+  ["CAP_GAINS_RATE", E.CAP_GAINS_RATE],
+  ["FILE_COST", E.FILE_COST],
+  // actions.ts: the 1031's window (openExchange)
+  ["EXCHANGE_WINDOW_M", E.EXCHANGE_WINDOW_M],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

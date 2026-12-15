@@ -130,14 +130,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: steps 1 of 3
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/3
-          - part: steps 2 of 3
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/3
-          - part: steps 3 of 3
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/3
+          - part: steps 1 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/4
+          - part: steps 2 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/4
+          - part: steps 3 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/4
+          - part: steps 4 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 3/4
           - part: the whole-town readers
             args: --months 2 --seeds 550991 --fuzz 2 --steps $READERS
+          # every ported step in Rust inside real months, on the state the step meets there (test/rs-shadow.mjs; ~2 min)
+          - part: the month itself
+            test: rs-shadow.mjs
+            args: --months 3 --seeds 550991,12007
+          # the month played with Rust's result in place of TypeScript's at every ported step, against the month
+          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load)
+          - part: the month driven by Rust
+            test: rs-drive.mjs
+            args: --months 3 --seeds 550991,12007
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll
@@ -171,4 +182,4 @@ jobs:
           pnpm engine
           (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
       - name: the month's steps in Rust, proved by replay (${{ matrix.part }})
-        run: (cd broadway-and-wall && node test/rs-step.mjs --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }})
+        run: (cd broadway-and-wall && node test/${{ matrix.test || 'rs-step.mjs' }} --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }})

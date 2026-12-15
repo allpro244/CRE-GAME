@@ -1265,10 +1265,10 @@ the month much. So:
   Not ported: the opening's register and a packed register (each stops with a named panic). TRAP: the
   TypeScript holds the columns from `ensureCap` to `compact`. A reallocation in that window would write
   to stale columns there, so the Rust stops instead.
-  FINDING (TypeScript, kept exactly, not fixed): `mainRoomFor` has a dangling `else`
+  FINDING (TypeScript; fixed in both 2026-12-14, FLATS_SEARCH_PLAN.md step 1): `mainRoomFor` had a dangling `else`
   (`if (a) for (...) if (ten === TEN_MAINLAND) held += wt; else held = mk.occ;`). The `else` binds to
   the inner `if`, so every row that is not a renter across the water resets the count to `mk.occ`.
-  A fix belongs in TypeScript first, in its own PR.
+  It counted the tally plus the renters after the last other row.
 
 - **The player's leasing desk, its readers** (reader `leaseDeskAll`; `engine-rs/src/month/leasedesk.rs`,
   and `offer_for_player`/`stay_odds` in `streetmonth.rs`). These are the pieces `tickLeasing` reads:
@@ -1362,6 +1362,49 @@ the month much. So:
   24 replays match at two months and every branch is reached (counters due, lapsed asks, move-outs,
   going dark and the major alert, both asks, bumps, remnant and grown expansions, leaving and refused
   renewals, renewal letters, tours read and offered, auto-leased tours).
+
+- **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
+  `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
+  roll; the quarter's land comps by district with the forced-sale read; the ground lots on offer, taken, running
+  out (reverting, bought out, cleared), defaulting, and their rent reviews, with the city's leases.
+  TRAP: `{ ...raw, ...standing }` keeps the parcel's own key wherever the standing building has none (its mix
+  above all), so the Rust merges the two as JSON objects rather than copying fields. TRAP: `START_YEAR` is 2000;
+  read it from `tables.rs`, never retype it. TRAP: `GROUND_TENANTS` is not exported, so its eight rows are
+  copied in `groundlease.rs`; change both together.
+
+- **The black swans** (step `tickBlackSwans` in `month/blackswans.rs`, and `forceSwan*` steps that start each kind
+  without waiting on the dice). The capital wave's phases, the panic and its lender loss, the old campus, the
+  embargo, the arrivals, the five national swans and their published hooks, and the anchor employers (chosen,
+  walking, breaking ground, reviewed, leaving). TRAP: `publishNatSwans` builds the sector maps with
+  `sec[k] = (sec[k] ?? 0) + d`, so their key order is the order the swans first touch each sector; the Rust keeps
+  an ordered list, not a map. TRAP: a "coming" anchor that does not walk falls through into the "here" block in
+  the same month (no `continue`). TRAP: the test towns have fewer than two growth poles, so anchors never fire
+  without the replay's `prepPoles`. TRAP: `ANCHOR_KIND` is not exported; its rows are copied in `blackswans.rs`.
+
+- **The firm's epithets** (step `tickFirm` in `month/firmrep.rs`): what the city says of the player firm
+  (firm.ts `claimsNow`), each claim keeping the month it first came true. TRAP: the class and the tenant industry
+  are read off `[...map.entries()].sort(...)[0]`, a stable sort, so a tie goes to the first inserted; the Rust
+  keeps ordered lists. TRAP: `new Map(epithets.map(...))` keeps the last of a repeated id. firm.ts joined
+  test/entry.mjs's module list so the replay can call it. 126 replays match at six months; every claim is
+  reached except "free and clear" (a book over $20M under 18% leverage, which the early replay months never hold).
+
+- **A sort that sees a NaN** (rivalDebt.ts `pickDesk`, `shopLoan`, `deskQuotes`, the line paydown and the
+  arrears order). TRAP: a jittered book can leave a desk's room or a coupon NaN, and `(a, b) => b.room - a.room`
+  is then not a consistent comparator: the order is whatever V8's TimSort makes of it. Rust's `sort_by` made
+  another, and a refinance went to Ashford instead of Alden (CI's rivalStress, once new steps moved the fuzz
+  stream onto that state). Those sorts now use `firmops::js_sort_by`, which runs V8's algorithm under 64
+  elements. Any port of a numeric `.sort` comparator should use it. TRAP within the trap: V8 reads a NaN
+  from the comparator as 0, a tie (`SortCompareUserFn`: `if (NumberIsNaN(v)) return 0`), not as a failed
+  `< 0`; js_sort_by does the same since a refinance went to First Harbor instead of Ashford (CI's rivalPayout,
+  three desks, one with a NaN room). rivals.ts `lineBankOf` (`x || y` on a NaN first key) uses it too.
+
+- **The city's firms** (economy.ts `tickFirms`, step `tickEconFirms`; `engine-rs/src/month/economy.rs`
+  `tick_firms`): firms gone from the street close their books, new ones get an industry, each industry's
+  heads and the off-map sample, oil, exports and the named links. TRAP: `x[i] += a + b - c` is
+  `x[i] + ((a + b) - c)` in JS, not `((x[i] + a) + b) - c`; the trend and lnNat updates were an ulp off until
+  grouped. TRAP: economy.ts's `Z_RHO`/`Z_SIG` (0.985, 0.033) are not tenantBooks.ts's (`Z_SIG` 0.075); they
+  are exported as `OFF_Z_RHO`/`OFF_Z_SIG`. Replayed 126 of 126 at 6 months, fuzz 8, with the opening, closures,
+  new firms, the first tender and lost customers all reached.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
@@ -1527,6 +1570,32 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   56 replays match. FINDING: this island's largest land lot is 34k sf, so a neighbourhood centre and anything
   bigger never fits, and the trade draw is never read in the replay (pad, strip and flex plans are; pad has no
   trade radius).
+- **A firm's own scheme on a lot** (reader `devSchemeAll`; citygrowth.rs `dev_scheme`): plans.ts `devScheme`. For each
+  use in the firm's box the zoning hosts, the residual's own best scheme for that use is priced on the firm's
+  numbers (firmplans.rs `scheme_at`, now `pub(super)`, visibility only; its upkeep from the row's own building),
+  and the best is its scheme. With the map, each vacant neighbour nobody holds is tried in bbl order and joins
+  while its marginal surplus is positive (devfeas.rs `redevelopment_basis` as the holder's price).
+  - The kernel's `UseScheme` now keeps its building (`built`); land prices are unchanged.
+  - **The lot adjacency is new state**: `state::ADJACENCY`, loaded once by lib.rs `adjacency_load` (the city's
+    `adjacency`, or null), as the parcel table is. The month's wiring must load it.
+  - 56 replays match on two seeds, each reading every living firm on every 23rd lot and, with the map, every 7th
+    vacant lot. The PREP triples rents on most copies, because no scheme assembles at today's rents (at three
+    times, 158 of 545 schemes take one to three neighbours).
+  FINDING (TypeScript, not changed here): TypeScript's land memo (value.ts LAND_MEMO / SCHEME_MEMO, gated by
+  `landMarketMatches`) carries reads from one state to another. After devScheme reads, planDevelopment got a
+  land basis about 0.7% off a fresh read of the very same state. After planAll's tiers, residualAll got scheme
+  prices up to a third off. Fresh TypeScript and Rust agree; `swapLandMemo(null)` before the read removes it. In a
+  game that is the same lot priced two ways by the order of the month's reads. rs-step now starts every reader's
+  TypeScript run on an empty land memo (as Rust starts every replay fresh). The memo's gate needs its own TS PR.
+- **The plan's spec** (devplan.rs `Ask.spec`; the kernel's `Ext.spec`, 0.5 when absent): planDevelopment and
+  underwriteDevelopment at any spec (value.ts BUILD_TIERS) and a wanted leverage, as firmDevReview prices a site's
+  tiers. The kernel already read spec everywhere TypeScript does (the cost multiplier, the opening condition, the
+  as-built record); only the value was fixed. planAll adds every tier on three lots; 56 replays match, with land
+  prices unchanged.
+- **A builder's canvass** (reader `canvassAll`; citygrowth.rs `canvass`): dev.ts `canvass`, the doors a firm knocks on
+  a month, by district in proportion to its deeds there plus one, each district walked from its cursor, the last
+  door's tie by a hash (the sort's `||` read as V8 does, firmops `js_sort_by`). The month's lot list is the table's
+  keys here; the wiring must pass sim.ts's list (a split's lot goes at its end). 56 replays match and move the cursors.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
@@ -1578,6 +1647,39 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: TS writes `stampApproach(...)`'s returned record. Rust `stamp_approach` stamps the record already in
   `s.approaches`, so the port writes the bare record first and then stamps it. A record that was there and not
   live is overwritten, then deleted if the call is not made, as in TS.
+- **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side
+  of the closing table, the first piece of the player's sale (acceptSaleOffer is next):
+  - actions.ts `saleProceedsToSeller`, `sellerCashAtClose`, `saleTaxQuote`, `saleFeeRate`, `quietFeeRate`,
+    `saleGains`, `sponsorsSaleTax`, `saleClosesIntoExchange`, `shortSaleRelief`;
+  - vehicles.ts `vehicleOf`, `partnerShare`, `taxShare`, `routeProceeds`, `consentFor` (its exchange rule),
+    `exchangeMinPrice`, `purseOf`;
+  - waterfall.ts `lpCapShare`, `distribute`, `settlePeriod`, `investorsTakeOfExit`;
+  - debt.ts `stackPayoff`; facility.ts `allocatedAmount`, `releaseCost`; types.ts `nextJulyAfter`.
+  The reader asks each of your deeds at three prices. The PREP adds fund and co-owned deeds, JV partners,
+  syndicates (one hurdle or three, money pending either way), kickers, prepayment, workouts (the lender takes a
+  short sale or refuses it), recourse, the facility, marketed and quiet sales, and a town with no firm to sell
+  to. Every branch is reached, counted only inside the replays (`globalThis.__R` around the TypeScript call,
+  in a throwaway copy of the harness). actions.ts now exports `SALE_FRICTION` for rs-tables (no behaviour
+  change).
+- **A deed leaving the book** (step `deedExitAll`; `engine-rs/src/month/deedexit.rs`). These are the helpers
+  every exit shares, all `pub(super)`: the player's sale, a receiver's sale and a fund's wind-down call them.
+  - types.ts `closeDeedLedger` (the ledger read into the exit record once trusted) and `poolDeedLedger`;
+  - leasing.ts `settleDeedPayablesAtExit` (the brokers paid at the table, or accrued to the closed deed through
+    `accrueToDeed`);
+  - value.ts `leaveDeedCond`;
+  - leasing.ts `depositsOn`.
+
+  The step runs these on each of your deeds in turn: every third deed's ledger pooled first, then the payables,
+  then the exit record. Every branch is reached.
+
+  The sale's own close is also in `sale.rs`, written and not yet proved: actions.ts `openExchange`,
+  `applyExchangeReplacement` and `exchangeTaxAtRisk`, credit.ts `monthlyDebtService` and `sweepLocIdleCash`,
+  streetLoans.ts `noteRegisterBuy`. acceptSaleOffer's replay will prove them; it waits for the firms session's
+  `rivalBuys` and `recordComp`.
+
+  TRAP: TS passes the holding as it stood before the sale's clone into `settleDeedPayablesAtExit`. The Rust
+  `partner_funds` reads the deed in the state. It is the same deed at that point in the close (it leaves the
+  book afterwards); a caller that removes the holding first must move this call before the removal.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
@@ -1803,6 +1905,44 @@ a week for the memos. In all: **phase 3 about seven to nine more weeks,
 phase 4 three weeks**, then phases 5 and 6 as planned. That is close to the
 first estimate (four to five months from phase 0), with the memos the one
 new item.
+
+### The month itself: every ported step shadowed in real months (2026-12-15)
+
+`test/rs-step.mjs` proves a step on the states a month ENDS on. Inside a month a step meets the state the steps
+before it left, which no end-of-month replay sees. `test/rs-shadow.mjs` runs real months with sim.ts's
+`monthStepHook` on: every call wrapped in `viaRs(name, s, …)` (the ported steps, named as in month/mod.rs) is
+copied as it meets the state, run in TypeScript on the game and in Rust on the copy, and the two must be the same.
+The game follows TypeScript, so a difference is reported at the step and month it arises. In the game the hook is
+off and each step runs as written. CI runs it as the replay job "the month itself" (3 months, two seeds, ~2 min).
+
+First run: 44 steps identical over 3 months on 550991 and 12007 (42 over 12 months before refreshDevelopmentFeasibility
+and refreshLandQueue landed). One gap, listed on every run (rs-shadow.mjs `GAPS`): tickStreetLoans's first month
+(readHolders' opening book needs lenders.rs's city loan book with classes; the loans session has it).
+
+To wire a new step: wrap its call in sim.ts with `viaRs("<its arm>", s, () => …)`. A step not wrapped is not proved in the month.
+This is also the seam the switch-on uses: `monthStepHook` replaced by one that runs Rust and keeps its state.
+
+### The month driven by Rust (2026-12-15)
+
+`test/rs-drive.mjs` plays N months in TypeScript alone, then plays them again with `monthStepHook` running every
+ported step in Rust and keeping Rust's result, and compares the whole state after every month. This is what the
+switch-on does. First result: 12 months on 550991 and 12007, identical. CI runs 3 months as the replay job "the
+month driven by Rust".
+
+What it found was the crossing, not Rust. Each one is a save and a load, and two of its losses moved the game. Both
+reproduce with `--roundtrip` (JSON only, no Rust):
+- TRAP: **side ledgers outside the state.** rivalLedger.ts's month opex (noteRivalOpex) is a module Map. tickStreetRolls'
+  arm returns each firm's {capex, leasing}, and the driver notes it back (`SIDE`). Any new step that writes a module
+  table must do the same.
+- TRAP: **Infinity.** JSON writes it as null. An approached owner's open-ended clock (negs[].T) came back null and the
+  talk expired. The driver runs the game's own load fix-up (acquire.ts migrateNegs).
+- TRAP: **object identity.** The month keeps views keyed on the objects they were built from (rivals.ts bookIndex by
+  firm, POSITION, plans.ts REUSE_MEMO), and WHEN a view is first built is part of the month. Replacing the state with
+  fresh objects rebuilt them on a later state: a firm's walk-away price moved (550991, month 8), and looks were filed
+  as passes (12007, month 6). The driver writes the result INTO the existing objects (`patchInto`), so every object
+  still there keeps its identity. Phase 2 must keep this: Rust holds the views for the month, or the month's memos stop
+  keying on identity.
+- Also seen, harmless so far: -0 (loanTape cmp.junior.marginSum) and undefined-valued keys come back as 0 and absent.
 
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 

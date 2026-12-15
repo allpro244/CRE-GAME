@@ -12,7 +12,7 @@ use super::{lots, rent, stamps, value};
 use super::tables as T;
 
 fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
-fn cond_grade(idx: f64) -> &'static str {
+pub(super) fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"
 }
@@ -42,6 +42,8 @@ pub struct HoldView<'a> {
     pub program: bool,
     /// the ground lease it pays, whole (leaseholdTerms)
     pub gro: Option<&'a crate::state::types::HoldingGroundRentOut>,
+    /// the flats card's free weeks let off: (the month, the rent) — value.ts resFree (FLATS_SEARCH_PLAN.md step 6)
+    pub res_free: Option<(f64, f64)>,
     /// its four parts (Holding.parts): roof, facade, mech, lobby
     pub parts: Option<[f64; 4]>,
 }
@@ -58,6 +60,7 @@ impl<'a> HoldView<'a> {
             ground_leased: h.groundLeased == Some(true),
             delivered_m: h.deliveredM.map(|v| v.0), program: h.program.is_some(), gro: h.groundRentOut.as_ref(),
             parts: h.parts.as_ref().map(|p| [p.roof.0, p.facade.0, p.mech.0, p.lobby.0]),
+            res_free: h.flats.as_ref().and_then(|f| f.frM.map(|m| (m.0, f.fr.map_or(0.0, |v| v.0)))),
         }
     }
 }
@@ -98,7 +101,7 @@ pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'
         service: Some(s.opsPolicy.as_ref().map_or(0.0, |o| o.service.0)), stance: Some(s.opsPolicy.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)),
         stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
         tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
-        delivered_m: None, program: false, gro: None, parts: None,
+        delivered_m: None, program: false, gro: None, parts: None, res_free: None,
     }
 }
 
@@ -175,7 +178,9 @@ pub fn operating_noi(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64) -> 
     let opex_at = |u: &str, svc: Option<f64>| managed_opex_psf(u, e, plant_save(rec, h), svc) * value::loc_opex_mult(rec, e, u);
     let res_sf = lots::use_rentable_sf(rec, "multifamily");
     let occ = if res_sf > 0.0 { h.occ.unwrap_or_else(|| value::occupancy(rec, e)) } else { 0.0 };
-    let res_egi = res_sf * occ * if res_sf > 0.0 { flats_roll_psf(rec, e, h) } else { 0.0 };
+    // the rent its households' free weeks let them off this month, a year's rate as the rest (value.ts resFree)
+    let res_free = match h.res_free { Some((m, fr)) if m == month => 12.0 * fr, _ => 0.0 };
+    let res_egi = res_sf * occ * if res_sf > 0.0 { flats_roll_psf(rec, e, h) } else { 0.0 } - res_free;
     let mut opex_bill = 0.0;
     for u in lots::uses(rec) { opex_bill += lots::use_rentable_sf(rec, &u) * opex_at(&u, h.service); }
     let tax_bill = gross_tax_yr(rec, h, e);

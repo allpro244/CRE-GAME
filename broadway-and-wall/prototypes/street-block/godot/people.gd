@@ -27,7 +27,12 @@ var p_custom: Array = []            # Color: shirt rgb, a = seed (+2 standing)
 # what each one is doing: WALK; SHOP (standing at a window); GROUP (one of 2-3 chatting,
 # placed round their group's first member: slots 10k..10k+2); CROSS (waiting at a corner
 # to cross); ENTER (turning into a shop door and going in); LEAVE (coming out of one)
-enum { WALK, SHOP, GROUP, CROSS, ENTER, LEAVE }
+enum { WALK, SHOP, GROUP, CROSS, ENTER, LEAVE, SIT, WAIT }
+# SIT: on one of the streets' benches (streets.gd), facing the street; WAIT: at a bus stop
+var seats: Array = []               # [path id, s, off, payload pos]: two places a bench
+var seat_owner := PackedInt32Array()
+var stops: Array = []               # [path id, s, off, payload pos]: bus shelters
+var p_seat := PackedInt32Array()    # the seat a sitter has, or -1
 var p_mode := PackedInt32Array()
 var p_t := PackedFloat32Array()     # seconds left in this mode (SHOP, CROSS, GROUP)
 var p_goal := PackedFloat32Array()  # a door's s on the path this walker is going into, or -1
@@ -75,6 +80,19 @@ func build(P: Dictionary) -> void:
 		if not cents.has(key):
 			cents[key] = []
 		cents[key].append([c, float(p.get("demand", 50)), str(p.get("cls", "")) in ["office", "mixed", "hotel"]])
+	# the roads' centre lines on a 50 m grid: a kerb's people walk on the side away from them
+	var roads := {}
+	for key2 in ["centerline0", "centerline1"]:
+		for l in P["lines"].get(key2, []):
+			for j in l.size() - 1:
+				var a2 := Vector2(l[j][0], l[j][1]); var b2 := Vector2(l[j + 1][0], l[j + 1][1])
+				var nseg := maxi(1, int(a2.distance_to(b2) / 20.0))
+				for u in nseg + 1:
+					var q2 := a2.lerp(b2, float(u) / nseg)
+					var k2 := Vector2i(floori(q2.x / 50.0), floori(q2.y / 50.0))
+					if not roads.has(k2):
+						roads[k2] = []
+					roads[k2].append([a2, b2])
 	for line in P["lines"].get("curb", []):
 		if line.size() < 2:
 			continue
@@ -106,6 +124,31 @@ func build(P: Dictionary) -> void:
 		if best != null:
 			side = 1.0 if (best[0] - m).dot(nrm) > 0.0 else -1.0
 			dem = clampf(best[1] / 100.0, 0.1, 1.0)
+		# the road decides when there is one near: the footway is the kerb's other side (the
+		# nearest lot can be across the street, beside a park or a square)
+		var vote := 0.0
+		for u in 5:
+			var fu := (float(u) + 0.5) / 5.0
+			var su := cum[cum.size() - 1] * fu
+			var gi := clampi(cum.bsearch(su) - 1, 0, pts.size() - 2)
+			var tu := (pts[gi + 1] - pts[gi]).normalized()
+			var nu := Vector2(-tu.y, tu.x)
+			var mu := pts[gi].lerp(pts[gi + 1], clampf((su - cum[gi]) / maxf(0.001, cum[gi + 1] - cum[gi]), 0.0, 1.0))
+			var kk := Vector2i(floori(mu.x / 50.0), floori(mu.y / 50.0))
+			var rd := INF; var rq := Vector2.ZERO
+			for dx in [-1, 0, 1]:
+				for dy in [-1, 0, 1]:
+					for sg in roads.get(kk + Vector2i(dx, dy), []):
+						var ab2: Vector2 = sg[1] - sg[0]
+						var tt := clampf((mu - sg[0]).dot(ab2) / maxf(1e-6, ab2.length_squared()), 0.0, 1.0)
+						var qq: Vector2 = sg[0] + ab2 * tt
+						var dd := mu.distance_squared_to(qq)
+						if dd < rd:
+							rd = dd; rq = qq
+			if rd < 40.0 * 40.0:
+				vote += -1.0 if (rq - mu).dot(nu) > 0.0 else 1.0
+		if vote != 0.0:
+			side = signf(vote)
 		var closed := pts[0].distance_to(pts[pts.size() - 1]) < 0.5
 		# corners: where the kerb turns (a junction's crossing): people wait there
 		var corners := PackedFloat32Array()
@@ -114,7 +157,7 @@ func build(P: Dictionary) -> void:
 			if d0.dot(d1) < 0.6:
 				corners.append(cum[v])
 		var id := paths.size()
-		paths.append([pts, cum, side, dem, closed, corners, [], best != null and best.size() > 2 and bool(best[2])])
+		paths.append([pts, cum, side, dem, closed, corners, [], best != null and best.size() > 2 and bool(best[2]), [], []])
 		for i in pts.size():
 			var key := Vector2i(floori(pts[i].x / CELL), floori(pts[i].y / CELL))
 			if not cells.has(key):
@@ -132,6 +175,8 @@ func build(P: Dictionary) -> void:
 		arr.resize(n)
 	p_custom.resize(n)
 	p_mode.resize(n)
+	p_seat.resize(n)
+	p_seat.fill(-1)
 	p_at.resize(n)
 	p_bucket.resize(n)
 	for i in n:
@@ -177,6 +222,9 @@ func _pick_path() -> int:
 
 func _spawn(i: int) -> void:
 	var slot := i % 10
+	if p_seat[i] >= 0:
+		seat_owner[p_seat[i]] = -1
+		p_seat[i] = -1
 	# group members are placed with their group's first member (slot 0)
 	if slot == 1 or slot == 2:
 		p_mode[i] = GROUP
@@ -210,6 +258,13 @@ func _spawn(i: int) -> void:
 		p_s[i] = corners[rng.randi() % corners.size()] + rng.randf_range(-2.5, 2.5)
 		p_off[i] = rng.randf_range(0.45, 1.0)
 		p_t[i] = rng.randf_range(4.0, 25.0)
+	elif slot == 5 and rng.randf() < 0.6 and _sit(i):
+		_dress(i, true)
+		_sitting(i)
+		return
+	elif slot == 6 and rng.randf() < 0.6 and _wait_at_stop(i):
+		_dress(i, true)
+		return
 	elif slot == 4 and not doors.is_empty():
 		var d: Array = doors[rng.randi() % doors.size()]
 		p_mode[i] = SHOP
@@ -232,6 +287,53 @@ func _spawn(i: int) -> void:
 	p_s[i] = clampf(p_s[i], 0.0, L)
 	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
 	_dress(i, p_mode[i] != WALK and p_mode[i] != ENTER and p_mode[i] != LEAVE)
+
+
+func _sit(i: int) -> bool:
+	var k := _place_near(seats, seat_owner)
+	if k < 0:
+		return false
+	var st: Array = seats[k]
+	seat_owner[k] = i
+	p_seat[i] = k
+	if st[0] >= 0:
+		p_path[i] = st[0]
+		p_s[i] = st[1]
+		p_off[i] = maxf(0.9, st[2] - 0.8)
+	p_mode[i] = SIT
+	p_t[i] = rng.randf_range(40.0, 180.0)
+	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
+	p_v[i] = rng.randf_range(1.0, 1.4)
+	p_goal[i] = -1.0
+	var cum: PackedFloat32Array = paths[p_path[i]][1]
+	p_s[i] = clampf(p_s[i], 0.0, cum[cum.size() - 1])
+	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	return true
+
+
+func _wait_at_stop(i: int) -> bool:
+	var k := _place_near(stops, PackedInt32Array())
+	if k < 0:
+		return false
+	var st: Array = stops[k]
+	p_path[i] = st[0]
+	p_s[i] = st[1] + rng.randf_range(-3.5, 3.5)
+	p_off[i] = maxf(0.4, st[2] + rng.randf_range(-0.9, 0.6))
+	p_mode[i] = WAIT
+	p_t[i] = rng.randf_range(20.0, 100.0)
+	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0
+	p_v[i] = rng.randf_range(1.1, 1.5)
+	p_goal[i] = -1.0
+	var cum: PackedFloat32Array = paths[st[0]][1]
+	p_s[i] = clampf(p_s[i], 0.0, cum[cum.size() - 1])
+	p_seg[i] = maxi(0, cum.bsearch(p_s[i]) - 1)
+	return true
+
+
+func _sitting(i: int) -> void:
+	var c: Color = p_custom[i]
+	c.a = fmod(c.a, 1.0) + 8.0
+	p_custom[i] = c
 
 
 func _pos_at(path: Array, s: float) -> Vector2:
@@ -286,6 +388,72 @@ func set_doors(pts: Array) -> void:
 			paths[best][6].append([bs, bd - 0.3])
 
 
+# the streets' benches and bus shelters (streets.gd xf: kind -> cell -> [[Transform3D, col]]),
+# each filed on the kerb path beside it: people sit on the benches (two to a bench, facing the
+# street) and wait at the stops
+func set_seats(xf: Dictionary) -> void:
+	seats = []
+	stops = []
+	for kind in ["bench", "shelter"]:
+		var cellsd: Dictionary = xf.get(kind, {})
+		for k in cellsd:
+			for it in cellsd[k]:
+				var tr: Transform3D = it[0]
+				var q := Vector2(tr.origin.x, -tr.origin.z)
+				# the bench's length (the kit's x) and the way it faces (+90 degrees: the street)
+				var yaw := atan2(-tr.basis.x.z, tr.basis.x.x)
+				var along := Vector2(cos(yaw), sin(yaw))
+				var facing := Vector2(cos(yaw + PI * 0.5), sin(yaw + PI * 0.5))
+				var near := _nearest_path(q)
+				if near.is_empty() or near[2] > 8.0:
+					near = [-1, 0.0, 0.0]          # in a park or square: no kerb to walk off along
+				if kind == "bench":
+					for ds in [-0.42, 0.42]:
+						seats.append([near[0], near[1] + ds, near[2], q + along * ds - facing * 0.1, facing])
+				elif near[0] >= 0:
+					stops.append([near[0], near[1], near[2], q, facing])
+	seat_owner.resize(seats.size())
+	seat_owner.fill(-1)
+	print("LIFE seats %d, stops %d (shelters %d)" % [seats.size(), stops.size(), xf.get("shelter", {}).size()])
+	if OS.get_environment("LIFE_SEATDBG") != "":
+		for st in seats.slice(0, 400, 2):
+			print("SEAT ", st[3], " path ", st[0])
+
+
+func _nearest_path(q: Vector2) -> Array:
+	var best := -1; var bd := 9.0; var bs := 0.0
+	var key := Vector2i(floori(q.x / CELL), floori(q.y / CELL))
+	# (a kerb's points can be a block apart: look two cells round)
+	var seen := {}
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for id in cells.get(key + Vector2i(dx, dy), []):
+				if seen.has(id):
+					continue
+				seen[id] = true
+				var pts2: PackedVector2Array = paths[id][0]
+				var cum: PackedFloat32Array = paths[id][1]
+				for g in pts2.size() - 1:
+					var a := pts2[g]; var ab := pts2[g + 1] - a
+					var t := clampf((q - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+					var d := q.distance_to(a + ab * t)
+					if d < bd:
+						bd = d; best = id; bs = cum[g] + ab.length() * t
+	return [] if best < 0 else [best, bs, bd]
+
+
+# a free place within the camera's circle from list (seats or stops), or -1
+func _place_near(list: Array, owners: PackedInt32Array) -> int:
+	if list.is_empty():
+		return -1
+	for attempt in 10:
+		var k := rng.randi() % list.size()
+		var q: Vector2 = list[k][3]
+		if q.distance_squared_to(centre) < radius * radius * 0.6 and (owners.is_empty() or owners[k] < 0):
+			return k
+	return -1
+
+
 func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# at walking height the pool gathers round the walker
 	radius = clampf(cam_h * 1.5 + 40.0, 45.0, 320.0)
@@ -338,6 +506,26 @@ func _step(delta: float) -> void:
 			# stand round the group's first member, facing in
 			_place_member(i, i - slot, slot)
 			continue
+		if mode == SIT:
+			# on the bench: its seat and the way it faces; then up and off along the kerb (a
+			# bench in a park: away out of the picture)
+			var st: Array = seats[p_seat[i]]
+			p_t[i] -= delta
+			if p_t[i] <= 0.0:
+				seat_owner[p_seat[i]] = -1
+				p_seat[i] = -1
+				if st[0] < 0:
+					respawns += 1
+					_spawn(i)
+					continue
+				p_mode[i] = WALK
+				p_goal[i] = -1.0
+				_standing(i, false)
+			else:
+				p_at[i] = st[3]
+				_write(i, st[3], st[4])
+				continue
+			mode = WALK
 		var path: Array = paths[p_path[i]]
 		var pts: PackedVector2Array = path[0]
 		var cum: PackedFloat32Array = path[1]
@@ -351,7 +539,7 @@ func _step(delta: float) -> void:
 				if p_goal[i] >= 0.0 and absf(s - p_goal[i]) < 0.35:
 					p_mode[i] = ENTER
 					s = p_goal[i]
-			SHOP, CROSS, GROUP:
+			SHOP, CROSS, GROUP, WAIT:
 				p_t[i] -= delta
 				if p_t[i] <= 0.0:
 					if mode == GROUP:
@@ -405,6 +593,7 @@ func _step(delta: float) -> void:
 			LEAVE: d = -nrm if p_off[i] > p_depth[i] + 0.8 else (t * p_dir[i] - nrm).normalized()
 			SHOP: d = nrm
 			CROSS: d = -nrm
+			WAIT: d = -nrm
 			GROUP: d = -t
 		p_at[i] = p
 		_write(i, p, d)

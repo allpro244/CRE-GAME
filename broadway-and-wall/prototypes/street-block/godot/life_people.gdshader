@@ -20,8 +20,8 @@ uniform int debug_style = -1;
 uniform int debug_coat = -1;
 uniform float debug_time = -1.0;   // line-ups: a fixed moment of the clips (strips of a walk)       // line-ups: everyone in this coat (80, 81, 82)
 uniform int skin_base = 0;
-uniform int clip_start[6];
-uniform int clip_len[6];
+uniform int clip_start[7];
+uniform int clip_len[7];
 
 varying flat vec3 top_col;
 varying flat float office;
@@ -47,7 +47,8 @@ void vertex() {
 	top_col = abs(INSTANCE_CUSTOM.rgb);
 	office = INSTANCE_CUSTOM.r < 0.0 ? 1.0 : 0.0;
 	float a = INSTANCE_CUSTOM.a;
-	bool talking = a >= 4.0;
+	bool sitting = a >= 8.0;               // people.gd SIT: on a bench
+	bool talking = a >= 4.0 && !sitting;
 	bool standing = a >= 2.0;
 	float ph = fract(a);
 	seed = ph;
@@ -61,7 +62,7 @@ void vertex() {
 	bool bag = hash(ph * 8.9) < (fem ? 0.4 : 0.18);
 	bool pack = !bag && hash(ph * 9.7) < 0.18;
 	bool umbrella = !standing && city_wet > 0.35 && hash(ph * 12.1) < 0.75;
-	bool phone = !umbrella && !talking && hash(ph * 13.3) < (standing ? 0.4 : 0.14);
+	bool phone = !umbrella && !talking && !sitting && hash(ph * 13.3) < (standing ? 0.4 : 0.14);
 	float part = UV.y;
 	bool hide = (part > 2.5 && part < 3.5 && !bag) || (part > 3.5 && part < 4.5 && !phone)
 		|| (part > 4.5 && part < 5.5 && !umbrella) || (part > 5.5 && part < 6.5 && !long_hair)
@@ -84,7 +85,7 @@ void vertex() {
 	// a scarf with about one coat in three
 	if (part > 82.5 && part < 83.5 && !(coat_on && hash(ph * 57.1) < 0.3)) hide = true;
 	// the clip and where in it: a walk cycle is two steps, ~1.44 m; the pace is people.gd's
-	int clip = standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0));
+	int clip = sitting ? 6 : (standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0)));
 	float pace = 1.1 + 0.45 * fract(ph * 7.0);
 	float rate = standing ? (talking ? 0.22 : 0.12) : pace / 1.44;
 	int n = clip_len[clip];

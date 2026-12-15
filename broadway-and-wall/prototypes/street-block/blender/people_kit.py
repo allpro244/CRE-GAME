@@ -1476,6 +1476,21 @@ def pose(rig, clip, t, fem):
             rot("upper_arm.L", x=0.15 + 0.1 * math.sin(2 * w + 1.5), z=-0.05)
             rot("forearm.L", x=0.6 + 0.2 * math.sin(3 * w + 1.0))
             rot("head", x=0.08 * math.sin(4 * w), z=0.12 * math.sin(w))
+    if clip == "sit":
+        # sitting on a bench: hips down onto a 0.46 m seat, thighs level, shins down, hands
+        # resting on the thighs; a slow breath and a look round
+        rot("pelvis", x=0.0)
+        pb["pelvis"].location = (0, -0.42 * (0.95 if fem else 1.0), 0)
+        for n, sx in (("R", 1), ("L", -1)):
+            rot("thigh." + n, x=1.5, z=sx * 0.06)
+            rot("shin." + n, x=-1.45 + 0.05 * sx * math.sin(w))
+            rot("foot." + n, x=0.1)
+            rot("upper_arm." + n, x=0.3, z=sx * 0.08)
+            rot("forearm." + n, x=0.85)
+            rot("hand." + n, x=0.2)
+        rot("spine", x=-0.06)
+        rot("chest", x=0.02 * math.sin(2 * w))
+        rot("head", x=0.05, z=0.25 * math.sin(w))
     if clip in ("walk_phone", "idle_phone"):
         # reading a phone: upper arm forward, forearm up, head down
         rot("upper_arm.R", x=0.45, z=0.25)
@@ -1489,7 +1504,7 @@ def pose(rig, clip, t, fem):
         rot("forearm.R", x=1.1, z=-0.2)
 
 
-CLIPS = [("walk", 24), ("walk_phone", 24), ("walk_umbrella", 24), ("idle", 48), ("talk", 48), ("idle_phone", 48)]
+CLIPS = [("walk", 24), ("walk_phone", 24), ("walk_umbrella", 24), ("idle", 48), ("talk", 48), ("idle_phone", 48), ("sit", 48)]
 
 # Blender (x, y, z) -> Godot (x, z, -y)
 C = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))

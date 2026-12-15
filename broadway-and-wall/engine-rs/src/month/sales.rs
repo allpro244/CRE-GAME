@@ -252,6 +252,8 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
         // the collector rings when its own number clears the mark (rivals.ts firmMaxPrice, as an outsider)
         let mx = super::dealview::as_outsider(|| {
             let view = super::firmdeals::default_view(s, p, rec, false);
+            // a building with no view of the deal (marked at nothing): planValues finds no plan, so no limit
+            if is_built(rec) && view.is_none() { return 0.0; }
             let town = Town::new(s, p);
             town.read(s, |lp, recs, lot_for| {
                 let lot = lot_for(rec);

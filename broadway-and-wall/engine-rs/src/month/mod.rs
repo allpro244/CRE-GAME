@@ -98,6 +98,7 @@ pub mod comps;
 pub mod buying;
 pub mod rivalsmonth;
 pub mod firmwinddown;
+pub mod assembly;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -1891,6 +1892,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling
         // for its heirs), each first given a package on the market (empty) so the one-package route declines, as it does
         // for a firm with one up; test/rs-step.mjs does the same
+        // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+        "tickRivalAssembly" => lots::with_parcels(|p| assembly::tick_rival_assembly(s, p)),
         "windDownAll" => return lots::with_parcels(|p| {
             let mut out: Vec<Vec<String>> = Vec::new();
             for i in 0..s.rivals.len() {

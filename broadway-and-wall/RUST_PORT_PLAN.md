@@ -2109,6 +2109,15 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     called-home and heirs' clocks. 56 replays match, with fund-life listings and their news.
   - `windDown` is now exported from rivals.ts (no other change).
 
+- **The street assembles** (rivals.ts `tickRivalAssembly`; types.ts `foldDeedLedger`) is ported in
+  `month/assembly.rs` and runs on state::ADJACENCY. A builder holding touching lots of dirt folds
+  them into one site where the site is worth at least 98% of the lots apart.
+  - The step `tickRivalAssembly`: the PREP moves the month to a quarter's first, and hands some
+    builders two or three free touching lots and the cash. 56 replays match, with assemblies in 28.
+  - TRAP: a declined fold restores `merged` as an empty table where there was none
+    (`{ ...(s.merged ?? {}) }`).
+  - recordDryPowder was already ported (monthclose.rs).
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

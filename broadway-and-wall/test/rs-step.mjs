@@ -1426,7 +1426,9 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
-  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
+  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+  tickRivalAssembly: (s) => E.tickRivalAssembly(s, parcels, adjacency),
+  // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
   // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
   // with one up
   windDownAll: (s) => {
@@ -3171,7 +3173,28 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
-  // windDownAll: investors calling their money home and heirs selling, on some firms, from a few months back
+  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  tickRivalAssembly: (x) => {
+    x.month = x.month - (x.month % 3) + 1;
+    const owned = new Set([...(x.rivals ?? []).flatMap((r) => r.bbls), ...Object.keys(x.holdings ?? {})]);
+    const keys = Object.keys(parcels);
+    let at = Math.floor(rand() * keys.length);
+    for (const r of x.rivals ?? []) {
+      if (r.failedM !== undefined || E.mindOf(x, r).build === "none" || rand() > 0.6) continue;
+      r.cash = Math.max(r.cash, 0) + 2e6;
+      // two (or three) free lots of dirt that touch
+      for (let k = 0; k < keys.length; k++) {
+        const b = keys[(at + k) % keys.length];
+        if (owned.has(b) || x.merged?.[b] || parcels[b].class !== "land" || x.cityLoans?.[b]) continue;
+        const ns = (adjacency?.[b] ?? []).filter((n) => !owned.has(n) && !x.merged?.[n] && parcels[n]?.class === "land" && !x.cityLoans?.[n]);
+        if (!ns.length) continue;
+        for (const n of [b, ...ns.slice(0, rand() < 0.5 ? 1 : 2)]) { r.bbls.push(n); owned.add(n); }
+        at = (at + k + 1) % keys.length;
+        break;
+      }
+    }
+  },
+  // windDownAll: investors calling their money home  // windDownAll: investors calling their money home and heirs selling, on some firms, from a few months back
   windDownAll: (x) => {
     for (const r of x.rivals ?? []) {
       const u = rand();

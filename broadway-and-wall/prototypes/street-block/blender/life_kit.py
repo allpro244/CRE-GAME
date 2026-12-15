@@ -233,67 +233,6 @@ def truck(name="car_truck", mixer=False):
     p.export(name)
 
 
-def person():
-    """A figure 1.75 m tall facing +y. Vertex-colour alpha says whose colour a part wears
-    (life_person.gdshader): 1 top, 0.75 bottoms, 0.5 skin, 0.25 hair, 0 its own rgb.
-    UV.x is the side (-1/+1); UV.y says what the part is, so the shader can animate or
-    hide it per person: 0 body, 1 leg, 2 arm, 3 shoulder bag, 4 phone, 5 umbrella,
-    6 long hair, 7 skirt, 8 backpack, 9 coat, 10 short hair."""
-    p = Part()
-    SKIN = (1, 1, 1, 0.5)
-    TOP = (1, 1, 1, 1.0)
-    LEG = (1, 1, 1, 0.75)
-    HAIR = (1, 1, 1, 0.25)
-    SHOE = (0.05, 0.045, 0.04, 0.0)
-    for s in (-1, 1):
-        # leg from the hip (0.92) to the ankle, a shoe; UV (side, 1)
-        p.box((s * 0.095, 0, 0.53), (0.14, 0.16, 0.78), LEG, uv=(s, 1), taper=1.18)
-        p.box((s * 0.095, 0.045, 0.05), (0.12, 0.27, 0.1), SHOE, uv=(s, 1))
-        # sleeve from the shoulder (1.42), the hand below it; UV (side, 2)
-        p.box((s * 0.265, 0, 1.15), (0.1, 0.12, 0.52), TOP, uv=(s, 2), taper=1.1)
-        p.box((s * 0.265, 0.005, 0.83), (0.075, 0.09, 0.13), SKIN, uv=(s, 2))
-    p.box((0, 0, 1.17), (0.42, 0.23, 0.55), TOP, taper=0.9)             # torso
-    p.box((0, 0, 1.43), (0.3, 0.2, 0.05), TOP)                           # shoulders
-    p.box((0, 0, 0.93), (0.35, 0.21, 0.12), LEG)                         # hips
-    p.box((0, 0, 1.49), (0.09, 0.09, 0.08), SKIN)                        # neck
-    p.box((0, 0.01, 1.62), (0.19, 0.21, 0.23), SKIN, taper=0.92)         # head
-    p.box((0, 0.12, 1.6), (0.035, 0.03, 0.05), SKIN)                     # nose
-    for s in (-1, 1):
-        p.box((s * 0.045, 0.116, 1.645), (0.03, 0.01, 0.018), (0.04, 0.03, 0.03, 0.0))   # eyes
-        p.box((s * 0.1, 0.0, 1.62), (0.02, 0.05, 0.06), SKIN)           # ears
-    p.box((0, 0.065, 1.555), (0.06, 0.01, 0.012), (0.35, 0.12, 0.1, 0.0))                # mouth
-    # hair: a short crop (10) or long hair to the shoulders (6); both share the cap
-    p.box((0, -0.01, 1.74), (0.205, 0.225, 0.06), HAIR)
-    p.box((0, -0.075, 1.66), (0.205, 0.08, 0.17), HAIR, uv=(0, 10))
-    p.box((0, -0.09, 1.55), (0.23, 0.09, 0.36), HAIR, uv=(0, 6), taper=0.9)
-    for s in (-1, 1):
-        p.box((s * 0.1, 0.0, 1.6), (0.03, 0.16, 0.24), HAIR, uv=(0, 6))
-    # a skirt over the thighs (7) and a coat to the knee (9)
-    p.box((0, 0, 0.72), (0.42, 0.28, 0.42), LEG, uv=(0, 7), taper=0.82)
-    p.box((0, 0, 0.95), (0.45, 0.27, 0.95), TOP, uv=(0, 9), taper=0.88)
-    # a shoulder bag on the left hip with its strap (3); a backpack (8)
-    BAG = (0.32, 0.2, 0.12, 0.0)
-    p.box((-0.27, 0.0, 0.93), (0.07, 0.26, 0.22), BAG, uv=(0, 3))
-    p.bar((-0.24, 0.0, 1.03), (0.16, 0.0, 1.43), 0.025, BAG, uv=(0, 3))
-    PACK = (0.1, 0.12, 0.14, 0.0)
-    p.box((0, -0.19, 1.17), (0.3, 0.14, 0.42), PACK, uv=(0, 8))
-    # a phone in the right hand, the arm raised to read it (4; the shader lifts the arm 0.9 rad)
-    th = 0.9
-    hy, hz = 0.58 * math.sin(th), 1.42 - 0.58 * math.cos(th)
-    p.box((0.25, hy + 0.04, hz + 0.08), (0.075, 0.012, 0.14), (0.02, 0.02, 0.025, 0.0), uv=(0, 4),
-          rot=Matrix.Rotation(-0.7, 3, "X"))
-    # an umbrella in the right hand (5; the arm raised 0.55 rad): pole, canopy, ribs
-    th = 0.55
-    hy, hz = 0.58 * math.sin(th), 1.42 - 0.58 * math.cos(th)
-    CAN = (0.03, 0.03, 0.04, 0.0)
-    p.bar((0.265, hy, hz - 0.05), (0.2, 0.12, 2.05), 0.02, (0.2, 0.2, 0.2, 0.0), uv=(0, 5))
-    res = bmesh.ops.create_cone(p.bm, cap_ends=False, segments=10, radius1=0.55, radius2=0.02, depth=0.28)
-    for v in res["verts"]:
-        v.co = v.co + Vector((0.2, 0.12, 2.0))
-    p._paint(list({f for v in res["verts"] for f in v.link_faces}), CAN, (0, 5))
-    p.export("person")
-
-
 def bike():
     """A cyclist on a bicycle, facing +y. The rider wears the instance's paint (alpha 1);
     the legs (UV.y 1, side UV.x) pedal round the crank in life_car/life_flow shaders."""
@@ -415,6 +354,5 @@ bus()
 truck()
 truck("car_mixer", mixer=True)
 bike()
-person()
 crane()
 print("LIFE done")

@@ -86,6 +86,7 @@ func _process(delta: float) -> void:
 	if prof:
 		prof_n += 1
 		if prof_n % 30 == 0:
+			print("LIFE_CROWD live %d, buckets %s, radius %d" % [people.live, str(people.cnt), people.radius])
 			print("LIFE_PROF traffic %d us, people %d us, life %d us a frame (cars %d, people %d, flow %d)" % [prof_us[0] / 30, prof_us[1] / 30, prof_us[2] / 30, traffic.n, people.live, flow.total])
 			prof_us = [0, 0, 0]
 	var t0 := Time.get_ticks_usec()
@@ -106,6 +107,7 @@ func _process(delta: float) -> void:
 		flow.set_hole(Vector2.ZERO, 0.0)
 	else:
 		flow.set_hole(traffic.centre, traffic.radius * 0.9 if traffic.active else 0.0)
+	people.eye = o
 	people.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.4), h)
 	signs.update_view(o, delta)
 	if prof:

@@ -1,11 +1,13 @@
-# People on the sidewalks: low-poly figures (blender/life_kit.py "person") walking the
-# kerb lines a metre or so in from the kerb, on the lots' side.
+# People on the pavements: smooth figures (blender/people_kit.py: two builds, three levels
+# of detail, skinned on the GPU by life_people.gdshader from baked bone matrices) walking
+# the kerb lines on the lots' side, chatting in groups, waiting at corners, looking in
+# windows, going in and out of the shops whose real tenants' signs hang over the doors.
 #
-# A pool near the camera, one MultiMesh, one buffer write a frame. How many are out
-# follows the demand of the streets round the camera (the game's own demand score,
-# per lot) and the market (life.set_market). The walk itself (legs and arms swinging)
-# is done in the vertex shader (life_person.gdshader) from a phase per figure, so a
-# figure costs one transform a frame. Work per frame scales with the pool, never the city.
+# A pool near the camera; each figure is written to its build's and distance's MultiMesh,
+# one transform a frame. How many are out follows the demand of the streets round the
+# camera (the game's own demand score, per lot) and the market (life.set_market). Which
+# clip each plays (walk, phone, umbrella in the rain, idle, talk) is decided in the shader
+# from its seed and state. Work per frame scales with the pool, never the city.
 extends Node3D
 
 const MAX_PEOPLE := 420
@@ -32,8 +34,13 @@ var p_goal := PackedFloat32Array()  # a door's s on the path this walker is goin
 var p_depth := PackedFloat32Array() # how far in from the kerb that door is
 var p_at := PackedVector2Array()    # where each one stood last frame (payload frame): groups gather round it
 
-var mmi: MultiMeshInstance3D
-var mat: ShaderMaterial
+# the crowd's figures (blender/people_kit.py): [build][lod] MultiMeshInstance3D, a buffer and
+# a count each; build 0 masc, 1 fem; lod 0 near (subdivided twice), 1 mid, 2 far
+var crowd: Array = []
+var bufs: Array = []
+var cnt: Array = []
+var eye := Vector3.ZERO             # the camera (life.gd), for each figure's level of detail
+const LOD_M := [22.0, 70.0]
 var buf := PackedFloat32Array()
 var centre := Vector2.ZERO
 var radius := 220.0
@@ -110,8 +117,7 @@ func build(P: Dictionary) -> void:
 				cells[key].append(id)
 	if paths.is_empty():
 		return
-	var mesh := _load_mesh("res://life/person.glb")
-	if mesh == null:
+	if not _load_crowd("res://life/people.bin"):
 		return
 	n = MAX_PEOPLE
 	for arr in [p_path, p_seg]:
@@ -121,23 +127,6 @@ func build(P: Dictionary) -> void:
 	p_custom.resize(n)
 	p_mode.resize(n)
 	p_at.resize(n)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	# an instance colour too (white): without one the GL compatibility renderer feeds the
-	# custom data in as COLOR and the vertex colours' part codes are lost
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = n
-	mmi = MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mat = ShaderMaterial.new()
-	mat.shader = load("res://life_person.gdshader")
-	mmi.material_override = mat
-	mmi.visibility_range_end = 450.0
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(mmi)
-	buf.resize(n * 20)
 	for i in n:
 		_spawn(i)
 
@@ -235,16 +224,18 @@ func _spawn(i: int) -> void:
 
 func _dress(i: int, standing: bool) -> void:
 	var c: Color = SHIRTS[rng.randi() % SHIRTS.size()]
-	var seed: float = fmod(float(i) * 0.6180339 + 0.137, 1.0) if p_custom[i] == null else fmod(float(p_custom[i].a), 1.0)
-	if p_custom[i] == null or rng.randf() < 0.5:
-		seed = rng.randf()
-	c.a = seed + (2.0 if standing else 0.0)
+	# a little variety round each shirt colour
+	c = c.lerp(Color(rng.randf(), rng.randf(), rng.randf()), 0.12)
+	var seed := rng.randf()
+	c.a = seed + (2.0 if standing else 0.0) + (2.0 if p_mode[i] == GROUP else 0.0)
 	p_custom[i] = c
+	# the pace the shader's walk cycle is timed to (life_people.gdshader: pace)
+	p_v[i] = 1.1 + 0.45 * fmod(seed * 7.0, 1.0)
 
 
 func _standing(i: int, yes: bool) -> void:
 	var c: Color = p_custom[i]
-	c.a = fmod(c.a, 1.0) + (2.0 if yes else 0.0)
+	c.a = fmod(c.a, 1.0) + (2.0 if yes else 0.0) + (2.0 if yes and p_mode[i] == GROUP else 0.0)
 	p_custom[i] = c
 
 
@@ -284,8 +275,7 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	var on := cam_h < 420.0
 	if on != active:
 		active = on
-		if mmi:
-			mmi.visible = on
+		visible = on
 	# how many are out: the busiest lots near the camera, and the market
 	var dem := _demand_near(centre)
 	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
@@ -316,6 +306,8 @@ func _step(delta: float) -> void:
 	var r2 := radius * radius
 	var respawns := 0
 	live = live - live % 10
+	for b in 2:
+		cnt[b] = [0, 0, 0]
 	for i in live:
 		var mode := p_mode[i]
 		var slot := i % 10
@@ -393,9 +385,13 @@ func _step(delta: float) -> void:
 			GROUP: d = -t
 		p_at[i] = p
 		_write(i, p, d)
-	mmi.multimesh.buffer = buf
-	mmi.multimesh.visible_instance_count = live
-	mmi.custom_aabb = AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))
+	var box := AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))
+	for b in 2:
+		for l in 3:
+			var mi: MultiMeshInstance3D = crowd[b][l]
+			mi.multimesh.buffer = bufs[b][l]
+			mi.multimesh.visible_instance_count = cnt[b][l]
+			mi.custom_aabb = box
 
 
 # a group member: on a little circle with the group's first member, facing its middle
@@ -419,14 +415,104 @@ func _place_member(i: int, lead: int, slot: int) -> void:
 
 
 func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
-	var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
 	if hidden:
-		basis = basis.scaled(Vector3.ZERO)
-	var k := i * 20
+		return
+	var c: Color = p_custom[i]
+	var seed := fmod(c.a, 1.0)
+	var b := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
+	var dist := eye.distance_to(Vector3(p.x, 1.0, -p.y))
+	var l := 0 if dist < LOD_M[0] else (1 if dist < LOD_M[1] else 2)
+	var buf: PackedFloat32Array = bufs[b][l]
+	var k: int = cnt[b][l] * 20
+	cnt[b][l] += 1
+	var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
 	buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
 	buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
 	buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
-	var c: Color = p_custom[i]
 	buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
 	buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
 
+
+# ------------------------------------------------------------------ the figures
+# assets/life/people.bin (blender/people_kit.py): meshes with their bones and weights, and
+# each build's clips as bone matrices. Six MultiMeshes: two builds x three levels of detail.
+func _load_crowd(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f.get_buffer(4).get_string_from_ascii() != "PPL1":
+		return false
+	var nbones := f.get_32()
+	var nclips := f.get_32()
+	var starts := PackedInt32Array(); var lens := PackedInt32Array()
+	var row := 0
+	for c in nclips:
+		f.get_buffer(f.get_32())
+		var fr := f.get_32()
+		starts.append(row); lens.append(fr)
+		row += fr
+	var meshes := {}
+	var anims := {}
+	var count := f.get_32()
+	for m in count:
+		var name := f.get_buffer(f.get_32()).get_string_from_ascii()
+		if name.begins_with("anim_"):
+			var rows := f.get_32(); var w := f.get_32()
+			var data := f.get_buffer(rows * w * 4)
+			var img := Image.create_from_data(w / 4, rows, false, Image.FORMAT_RGBAF, data)
+			anims[name.substr(5)] = ImageTexture.create_from_image(img)
+			continue
+		var nv := f.get_32(); var ni := f.get_32()
+		var fl := f.get_buffer(nv * 18 * 4).to_float32_array()
+		var idx := f.get_buffer(ni * 4).to_int32_array()
+		var pos := PackedVector3Array(); var nrm := PackedVector3Array()
+		var uv := PackedVector2Array(); var uv2 := PackedVector2Array()
+		var c0 := PackedFloat32Array(); var c1 := PackedFloat32Array()
+		pos.resize(nv); nrm.resize(nv); uv.resize(nv); uv2.resize(nv); c0.resize(nv * 4); c1.resize(nv * 4)
+		for v in nv:
+			var o := v * 18
+			pos[v] = Vector3(fl[o], fl[o + 1], fl[o + 2])
+			nrm[v] = Vector3(fl[o + 3], fl[o + 4], fl[o + 5])
+			uv[v] = Vector2(fl[o + 6], fl[o + 7])
+			uv2[v] = Vector2(fl[o + 8], fl[o + 9])
+			for q in 4:
+				c0[v * 4 + q] = fl[o + 10 + q]
+				c1[v * 4 + q] = fl[o + 14 + q]
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pos; arr[Mesh.ARRAY_NORMAL] = nrm
+		arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_TEX_UV2] = uv2
+		arr[Mesh.ARRAY_CUSTOM0] = c0; arr[Mesh.ARRAY_CUSTOM1] = c1
+		arr[Mesh.ARRAY_INDEX] = idx
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {},
+			(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+		meshes[name] = am
+	crowd = []; bufs = []; cnt = []
+	for b in 2:
+		var kind := "fem" if b == 1 else "masc"
+		var m := ShaderMaterial.new()
+		m.shader = load("res://life_people.gdshader")
+		m.set_shader_parameter("anim", anims[kind])
+		m.set_shader_parameter("fem", b == 1)
+		m.set_shader_parameter("clip_start", starts)
+		m.set_shader_parameter("clip_len", lens)
+		var row_mi := []; var row_buf := []
+		for l in 3:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.use_colors = true          # see traffic.gd: the GL renderer wants both
+			mm.mesh = meshes["%s%d" % [kind, 2 - l]]
+			mm.instance_count = MAX_PEOPLE
+			mm.visible_instance_count = 0
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			row_mi.append(mi)
+			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)
+			row_buf.append(bb)
+		crowd.append(row_mi); bufs.append(row_buf); cnt.append([0, 0, 0])
+	return true

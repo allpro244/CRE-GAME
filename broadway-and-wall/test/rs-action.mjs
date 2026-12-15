@@ -271,8 +271,28 @@ function QUERIES() {
     planWord: q((s, [p]) => E.planWord(p), () => Object.keys(E.MIND_WORDS.PLAN_WORD).map((p) => [p])),
     mandateLine: q(byFirm((s, r, i) => E.mandateLine(E.mindOf(s, r), i)), (s) => firmIds(s).flatMap((id) => [[id, s.econ.indexRate], [id, undefined], [id, 0.04999]]), { prep: prepFirms }),
     firmCapital: q((s) => E.firmCapital(s), () => [[]], { prep: prepStanding, copies: 6, tag: (r) => `tier ${r.tier}` }),
+    // standing.ts firmTier (month close's standing.rs has the rest of standing.ts)
+    firmTier: q((s) => E.firmTier(s), () => [[]], { prep: prepStanding, copies: 4, tag: (r) => `tier ${r.tier}` }),
     firmMilestonesHit: q((s) => E.firmMilestonesHit(s), () => [[]], { prep: prepStanding, copies: 3 }),
     nextFirmMilestone: q((s) => E.nextFirmMilestone(s), () => [[]], { prep: prepStanding, copies: 3, tag: (r) => (r ? "next" : "all hit") }),
+    // firmCard.ts: a firm's position with the parcel table and without (the card's two callers), its beliefs
+    // against the survey's, its card's lines, and its latest buy's plan
+    positionOf: q((s, [t, id]) => { const r = F(s, id); return r ? E.positionOf(s, t ? parcels : null, r) : null; }, (s) => firmIds(s).flatMap((id) => [[true, id], [false, id]]), { prep: prepFirms, tag: (r) => (r ? `${r.deadlines.length ? "deadlines" : "no deadlines"}${r.clock ? ", clock" : ""}${r.topDistrict ? ", district" : ""}` : "null") }),
+    beliefRows: q(byFirm((s, r) => E.beliefRows(s, r)), (s) => firmIds(s).map((id) => [id]),
+      { prep: (x) => { prepFirms(x); const v = rand(); if (v < 0.3) delete x.beliefs; else if (v < 0.6) for (const k of Object.keys(x.beliefs ?? {})) if (k !== "street" && rand() < 0.5) delete x.beliefs[k]; } }),
+    cardLines: q(byFirm((s, r) => E.cardLines(s, r)), (s) => firmIds(s).map((id) => [id]),
+      { prep: (x) => { prepFirms(x); for (const r of x.rivals ?? []) { if (rand() < 0.3) { r.fundSize = 2e8 * rand(); r.funds = 1 + Math.floor(rand() * 3); if (rand() < 0.5) r.fundDeployed = r.fundSize * rand(); if (rand() < 0.5) r.fundM = x.month - 20; } } } }),
+    // peers.ts: the town against its real peers, inside the record's years and past it (projected), on a world
+    // missing the nation's own series, and with a record too short to read ten years back
+    cityRankings: q((s, [n]) => E.cityRankings(s, n), () => [["Our Town"], [""]],
+      { prep: (x) => {
+        x.month = pick([0, 37, 150, 290, 410, 700, 1300]);
+        const e = x.econ;
+        for (const k of ["nat", "natWageIdx", "natCpi", "wage0", "priceLevel", "effRentIdx", "population", "unemployment"]) if (rand() < 0.25) delete e[k];
+        if (rand() < 0.3) e.history = e.history.slice(-5); else if (rand() < 0.3 && e.history.length) e.history = Array.from({ length: 130 }, (_, i) => ({ ...e.history[0], population: i === 0 && rand() < 0.5 ? 0 : 3e5 + 1e3 * i }));
+      }, copies: 4, tag: (r) => (r.rows.some((x) => x.projected) ? "projected" : "record") }),
+    latestPlan: q((s, [t, id]) => { const r = F(s, id); return r ? E.latestPlan(s, t ? parcels : null, r) : null; }, (s) => firmIds(s).flatMap((id) => [[true, id], [false, id]]),
+      { prep: (x) => { prepFirms(x); prepLog(x); for (const r of x.rivals ?? []) for (const b of r.bbls.slice(0, 2)) if (rand() < 0.6) (x.firmLog ??= []).push({ m: x.month, firmId: r.id, kind: "buy", text: "bought", bbl: b }); }, tag: (r) => (r ? `plan ${r.plan}` : "none") }),
   });
   return out;
 }

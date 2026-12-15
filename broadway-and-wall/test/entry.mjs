@@ -123,6 +123,8 @@ export const MODULES = [
   "setup",
   // firmCapital — institutional standing readout (ATTR_CONTRACT Phases 5–6).
   "firmCapital",
+  // firmCard — what the player sees of a firm (display only; actions/firmreads.rs replays it).
+  "firmCard",
   // storyline — headliners, story stages and what's coming (display only).
   "storyline",
   // books carries the balance-sheet stamp and month→year view helpers the

@@ -494,24 +494,30 @@ pub fn check_milestones(s: &mut GameState, nw: f64) {
 }
 
 /// firmCapital.ts firmCapital(...).tier: the firm's maturity, 0 to 5, off its lenders, clean exits, vehicle and book.
-pub fn firm_capital_tier(s: &GameState) -> f64 {
+pub fn firm_capital_tier(s: &GameState) -> f64 { firm_capital_read(s).tier }
+
+/// firmCapital.ts firmCapital's inputs and scores: the lender standing, clean exits, the vehicle, the book.
+pub struct FirmCapitalRead { pub lender: f64, pub exits: f64, pub live_fund: bool, pub fund_failed: bool, pub fund_realised: bool, pub nw: f64, pub holdings: f64, pub pillars: [f64; 4], pub score: f64, pub tier: f64 }
+pub fn firm_capital_read(s: &GameState) -> FirmCapitalRead {
     let vals: Vec<f64> = s.lenderRel.0.iter().map(|(_, v)| v.0).collect();
     let lender = if vals.is_empty() { 20.0 } else { vals.iter().fold(0.0, |a, b| a + b) / vals.len() as f64 };
     let exits = s.exits.iter().filter(|e| e.forced != Some(true) && e.gain.0 > 0.0).count() as f64;
     let fund = s.fund.as_ref().and_then(|f| f.val());
     let live_fund = fund.is_some_and(|f| f.settled != Some(true));
     let fund_realised = fund.is_some_and(|f| f.settled == Some(true) && f.failed != Some(true) && !f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()));
+    let fund_failed = s.fundFailedM.is_some();
     let nw = match s.nwHistory.last() { Some(v) => v.0, None => s.cash.0 };
     let holdings = s.holdings.len() as f64;
     let clamp01 = |x: f64| max(0.0, crate::jsnum::min(1.0, x));
     let pillars = [
         clamp01((lender - 20.0) / 80.0),
         clamp01(exits / 8.0),
-        if live_fund { 1.0 } else if s.fundFailedM.is_some() { 0.15 } else if fund_realised { 0.75 } else { 0.0 },
+        if live_fund { 1.0 } else if fund_failed { 0.15 } else if fund_realised { 0.75 } else { 0.0 },
         clamp01(0.55 * crate::jsnum::min(1.0, crate::fmath::log10(max(1.0, nw)) / 9.0) + 0.45 * crate::jsnum::min(1.0, holdings / 40.0)),
     ];
     let score = pillars.iter().fold(0.0, |a, p| a + p) / pillars.len() as f64;
-    max(0.0, crate::jsnum::min(5.0, (score * 6.0 - 1e-9).floor()))
+    let tier = max(0.0, crate::jsnum::min(5.0, (score * 6.0 - 1e-9).floor()));
+    FirmCapitalRead { lender, exits, live_fund, fund_failed, fund_realised, nw, holdings, pillars, score, tier }
 }
 
 /// standing.ts streetStanding: (rank, of, medianRival, the name above) among the living firms by equity.

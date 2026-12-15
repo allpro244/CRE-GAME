@@ -7,7 +7,7 @@
 //! null (the interface never asks it). A parcel record is passed as its bbl (`resolveRec`). Proved by
 //! test/rs-action.mjs (`read: true`).
 use serde_json::{json, Map, Value};
-use crate::jsnum::{max, min, round};
+use crate::jsnum::round;
 use crate::month::tables as T;
 use crate::month::{firmdeals, firmentry, flats, lots, mark, mind, value};
 use crate::state::types::*;
@@ -86,6 +86,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // ---- firmCapital.ts
         "firmCapital" => ans(firm_capital(s)),
+        // standing.ts firmTier: the tier and its name
+        "firmTier" => { let f = crate::month::monthclose::firm_capital_read(s); ans(json!({ "tier": n(f.tier), "label": tier_label(f.tier) })) }
         "firmMilestonesHit" => {
             let mut out: Vec<(String, &str, f64)> = Vec::new();
             for &(id, label) in T::MILESTONE_LABELS { if let Some(at) = s.milestones.get(id) { out.push((id.into(), label, at.0)); } }
@@ -95,8 +97,124 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         "nextFirmMilestone" => ans(T::MILESTONE_LABELS.iter().find(|(id, _)| s.milestones.get(id).is_none())
             .map_or(Value::Null, |(id, label)| json!({ "id": id, "label": label }))),
+        // ---- firmCard.ts (positionOf is rivals.ts's)
+        // (parcels, r): whether the interface hands the parcel table (true) or none (false), the firm's id
+        "positionOf" => {
+            let with_table = arg(args, 0).as_bool().unwrap_or(true);
+            let id = text(args, 1);
+            ans(firm(s, &id).map_or(Value::Null, |r| position_json(s, r, with_table)))
+        }
+        "beliefRows" => ans(firm(s, &a).map_or(Value::Null, |r| Value::Array(crate::month::appr::BUILT_CLASSES.iter().map(|k| {
+            let (b, st) = (belief(s, Some(&r.id), k), belief(s, None, k));
+            json!({ "k": k, "g": n(b.g.0), "gStreet": n(st.g.0), "vac": n(b.vac.0), "vacStreet": n(st.vac.0), "cap": n(b.cap.0), "capStreet": n(st.cap.0), "comps": n(b.nC.0) })
+        }).collect()))),
+        "cardLines" => ans(firm(s, &a).map_or(Value::Null, |r| card_lines(s, r))),
+        // (parcels, r): with the table, or none (null)
+        "latestPlan" => {
+            let with_table = arg(args, 0).as_bool().unwrap_or(true);
+            let id = text(args, 1);
+            let r = firm(s, &id).cloned();
+            ans(r.and_then(|r| if with_table { latest_plan(s, &r) } else { None }).unwrap_or(Value::Null))
+        }
+        // ---- peers.ts (townName)
+        "cityRankings" => ans(super::peers::city_rankings(s, &a)),
         _ => return None,
     })
+}
+
+/// beliefs.ts beliefOf, whole: the firm's belief of a class, else the street's, else the survey's.
+fn belief(s: &GameState, id: Option<&str>, k: &str) -> ClassBelief {
+    let b = s.beliefs.as_ref();
+    let got = b.and_then(|b| b.get(id.unwrap_or("street"))).and_then(|a| a.c.get(k))
+        .or_else(|| b.and_then(|b| b.get("street")).and_then(|a| a.c.get(k)));
+    match got { Some(c) => c.clone(), None => crate::month::beliefs::from_survey(s, k) }
+}
+
+/// rivals.ts positionOf's return, as JSON.stringify writes it.
+fn position_json(s: &GameState, r: &Rival, with_table: bool) -> Value {
+    use crate::month::{maturities::Town, position};
+    let p = if with_table { lots::with_parcels(|tb| { let town = Town::new(s, tb); position::position_of(s, Some(&town), r) }) } else { position::position_of(s, None, r) };
+    let mut maturing = json!({ "n": n(p.maturing_n), "balance": n(p.maturing_balance) });
+    if let Some(f) = p.maturing_first_m { maturing["firstM"] = n(f); }
+    let mut book = Map::new();
+    for (k, c) in &p.book { book.insert(k.clone(), n(*c)); }
+    let t = &p.team;
+    let mut o = json!({
+        "cash": n(p.cash), "line": n(p.line), "committed": n(p.committed), "uncalled": n(p.uncalled), "debt": n(p.debt),
+        "maturing": maturing, "teamRoom": n(p.team_room), "book": book,
+        "noi12": n(p.noi12), "uses12": n(p.uses12), "reserve": n(p.reserve), "deployable": n(p.deployable),
+        "lev": n(p.lev), "ltvTarget": n(p.ltv_target), "ltvMax": n(p.ltv_max),
+        "deadlines": json_of(&p.deadlines),
+        "team": json!({ "holdY": n(t.hold_y), "equityYr": n(t.equity_yr), "dealEquity": n(t.deal_equity), "sellsYr": n(t.sells_yr), "planned": n(t.planned), "acq": n(t.acq), "N": n(t.n), "slots": n(t.slots), "L": n(t.l), "am": n(t.am) }),
+        "staff": json_of(&p.staff),
+    });
+    if let Some((key, share)) = &p.top_district { o["topDistrict"] = json!({ "key": key, "share": n(*share) }); }
+    if let Some((inv, life)) = p.clock { o["clock"] = json!({ "investLeftM": n(inv), "lifeLeftM": n(life) }); }
+    o
+}
+
+/// firmCard.ts cardLines: the card's headline lines, in plain words.
+fn card_lines(s: &GameState, r: &Rival) -> Value {
+    use crate::fmt::{number_to_string as ns, to_fixed};
+    let m = mind::mind_of(s, r);
+    let closed = m.horizon.get("kind").and_then(Value::as_str) == Some("closed_end");
+    let end_y = || T::START_YEAR + (m.horizon.get("endM").and_then(Value::as_f64).unwrap_or(f64::NAN) / 12.0).floor();
+    let fund = if truthy(r.fundSize) {
+        let size = r.fundSize.unwrap().0;
+        let vintage = T::START_YEAR + (r.fundM.unwrap_or(r.bornM).0 / 12.0).floor();
+        let mut f = format!("Fund {}, ${}M, {} vintage", ns(r.funds.map_or(1.0, |v| v.0)), to_fixed(size / 1e6, 0), ns(vintage));
+        if closed { f += &format!(" · ends {}", ns(end_y())); }
+        if let Some(d) = r.fundDeployed { f += &format!(" · {}% invested", ns(round(100.0 * d.0 / size))); }
+        Some(f)
+    } else if closed { Some(format!("A closed-end vehicle ending {}", ns(end_y()))) } else { None };
+    let e = &m.edge;
+    let edge = [
+        if e.buildCost.0 < 1.0 { format!("its own crews (builds at {}% of a contractor's price)", ns(round(100.0 * e.buildCost.0))) } else { String::new() },
+        if e.leaseMonths.0 != 1.0 { format!("lets space in {}% of the market's time", ns(round(100.0 * e.leaseMonths.0))) } else { String::new() },
+        if e.leaseRent.0 != 1.0 { format!("signs {}% of the market's rent", ns(round(100.0 * e.leaseRent.0))) } else { String::new() },
+    ].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ");
+    let edge = if edge.is_empty() { "no edge on its record yet".to_string() } else { edge };
+    let plans = m.r#box.plans.iter().map(|p| T::get(T::PLAN_WORD, &word(p)).unwrap_or("")).collect::<Vec<_>>().join(", ");
+    let land = match word(&m.r#box.land).as_str() { "never" => "no land", "to_build" => "land only to build on", _ => "land to bank for the builders" };
+    let worn = if m.r#box.worn { "worn and obsolete buildings too" } else { "standard buildings and better, nothing worn" };
+    let build = match word(&m.build).as_str() { "to_sell" => "builds to sell", "to_hold" => "builds to hold", "own_use" => "builds for its own use", _ => "does not build" };
+    let o = &m.outlook;
+    let (g, c) = (o.optimism.0 * T::FORECAST_SD_G * 100.0, o.optimism.0 * T::FORECAST_SD_CAP * 100.0);
+    let sgn = |x: f64| format!("{}{}", if x >= 0.0 { "+" } else { "\u{2212}" }, to_fixed(x.abs(), 2));
+    let x = o.extrapolation.0;
+    let trend = if x > 1.0 / 3.0 { "follows the trend it has seen" } else if x < -1.0 / 3.0 { "leans against the trend, expecting it to revert" } else { "carries little of the recent trend forward" };
+    let mut out = json!({
+        "mandate": mandate_line(&m, Some(s.econ.indexRate.0)),
+        "edge": edge,
+        "plans": plans,
+        "box": format!("{land} · {worn} · {build}"),
+        "outlook": format!("reads rent growth {} points a year against the survey and exit caps {} points · {trend}", sgn(g), sgn(-c)),
+        "people": m.people.iter().map(|p| format!("{}, {} \u{2014} {}", p.name, p.role.to_lowercase(), p.from)).collect::<Vec<_>>(),
+    });
+    if let Some(f) = fund { out["fund"] = Value::String(f); }
+    out
+}
+
+/// firmCard.ts latestPlan: the plan the firm's own arithmetic picks today for the latest deed it bought and still
+/// holds (plans.ts bestPlan, with the view planValues makes when it is handed none). None when it holds no buy.
+fn latest_plan(s: &mut GameState, r: &Rival) -> Option<Value> {
+    use crate::month::{dealview, firmplans, planning};
+    let own: std::collections::HashSet<&str> = r.bbls.iter().map(String::as_str).collect();
+    let b = moves_of(s, &r.id, f64::INFINITY).into_iter().find(|x| word(&x.kind) == "buy" && x.bbl.as_deref().is_some_and(|b| own.contains(b)))?.bbl.clone().unwrap();
+    lots::with_parcels(|p| {
+        let rec = p.get(&b)?.clone();
+        let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+        let mark = if land { 0.0 } else { planning::market_appraisal(s, p, &rec, &rec.bbl, None) };
+        let s: &GameState = s;
+        let mk = crate::month::land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let view = if land { None } else { dealview::deal_view(s, &lp, &rec, &rec.bbl, mark, None, None, false, false, false, false) };
+        let lot = mk.as_ref().and_then(|m| firmplans::lot_of(s, &rec, m));
+        let best = if !land && view.is_none() { None } else {
+            firmplans::plan_values(s, r, &rec, view.as_ref(), &firmplans::PlanOpts::default(), false, lot.as_ref()).into_iter().next()
+        };
+        Some(best.map_or(Value::Null, |pv| json!({ "bbl": b, "address": rec.address.clone(), "plan": T::get(T::PLAN_WORD, pv.plan).unwrap_or("") })))
+    }).or(Some(Value::Null))
 }
 
 /// firmLog.ts movesOf: a firm's moves, newest first.
@@ -142,42 +260,29 @@ pub fn mandate_line(m: &FirmMind, index_rate: Option<f64>) -> String {
         crate::fmt::number_to_string(round(m.ltvTarget.0 * 100.0)), crate::fmt::number_to_string(round(m.ltvMax.0 * 100.0)))
 }
 
-/// firmCapital.ts firmCapital: the player's firm's standing, four pillars and a tier.
+/// firmCapital.ts firmCapital: the player's firm's standing, four pillars and a tier (the scores are the year
+/// mark's, monthclose::firm_capital_read).
 pub fn firm_capital(s: &GameState) -> Value {
-    let clamp = |x: f64| max(0.0, min(1.0, x));
-    let lender = if s.lenderRel.is_empty() { 20.0 } else {
-        let mut t = 0.0;
-        for (_, v) in &s.lenderRel.0 { t += v.0; }
-        t / s.lenderRel.len() as f64
-    };
-    let exits = s.exits.iter().filter(|e| !e.forced.unwrap_or(false) && e.gain.0 > 0.0).count() as f64;
-    let fund = s.fund.as_ref().and_then(|f| f.val());
-    let live_fund = fund.is_some_and(|f| !f.settled.unwrap_or(false));
-    let realised = fund.is_some_and(|f| f.settled.unwrap_or(false) && !f.failed.unwrap_or(false) && !truthy(f.inKind));
-    let nw = match s.nwHistory.last() { Some(v) => v.0, None => s.cash.0 };
-    let held = s.holdings.len() as f64;
-    let hit = T::MILESTONE_LABELS.iter().filter(|(id, _)| s.milestones.get(id).is_some()).count() as f64;
-    let failed = s.fundFailedM.is_some();
-    let pillars = [
-        ("lender", "Lender standing", clamp((lender - 20.0) / 80.0),
-            (if lender >= 70.0 { "Desks know your name — paper prices it" } else if lender >= 40.0 { "Ordinary banking relationships" } else { "Thin file with the lenders in town" }).to_string()),
-        ("exits", "Clean exits", clamp(exits / 8.0),
-            if exits == 0.0 { "No profitable voluntary exit on the record".into() } else { format!("{} clean exit{} — LPs and desks notice", crate::fmt::number_to_string(exits), if exits == 1.0 { "" } else { "s" }) }),
-        ("vehicle", "Vehicle", if live_fund { 1.0 } else if failed { 0.15 } else if realised { 0.75 } else { 0.0 },
-            (if live_fund { "Live fund — LP capital on a second account" } else if failed { "A prior vehicle failed — the street remembers" }
-             else if realised { "A fund raised and returned — a track record LPs can underwrite" } else { "No fund raised yet" }).to_string()),
-        ("book", "Book", clamp(0.55 * min(1.0, max(1.0, nw).log10() / 9.0) + 0.45 * min(1.0, held / 40.0)),
-            if nw >= 1e9 { "Billion-dollar book".into() } else if held >= 10.0 { format!("{} deeds · building the book", crate::fmt::number_to_string(held)) }
-            else if held == 0.0 { "No deeds yet".into() } else { "Still building the book".into() }),
+    let f = crate::month::monthclose::firm_capital_read(s);
+    let (lender, exits, held) = (f.lender, f.exits, f.holdings);
+    let details = [
+        (if lender >= 70.0 { "Desks know your name — paper prices it" } else if lender >= 40.0 { "Ordinary banking relationships" } else { "Thin file with the lenders in town" }).to_string(),
+        if exits == 0.0 { "No profitable voluntary exit on the record".into() } else { format!("{} clean exit{} — LPs and desks notice", crate::fmt::number_to_string(exits), if exits == 1.0 { "" } else { "s" }) },
+        (if f.live_fund { "Live fund — LP capital on a second account" } else if f.fund_failed { "A prior vehicle failed — the street remembers" }
+         else if f.fund_realised { "A fund raised and returned — a track record LPs can underwrite" } else { "No fund raised yet" }).to_string(),
+        if f.nw >= 1e9 { "Billion-dollar book".into() } else if held >= 10.0 { format!("{} deeds · building the book", crate::fmt::number_to_string(held)) }
+        else if held == 0.0 { "No deeds yet".into() } else { "Still building the book".into() },
     ];
-    let score = pillars.iter().fold(0.0, |a, p| a + p.2) / pillars.len() as f64;
-    let tier = max(0.0, min(5.0, (score * 6.0 - 1e-9).floor()));
+    let ids = [("lender", "Lender standing"), ("exits", "Clean exits"), ("vehicle", "Vehicle"), ("book", "Book")];
+    let hit = T::MILESTONE_LABELS.iter().filter(|(id, _)| s.milestones.get(id).is_some()).count() as f64;
     json!({
-        "tier": n(tier),
-        "label": T::TIER_LABEL.get(tier as usize).map_or(Value::Null, |l| Value::String((*l).into())),
-        "score": n(score),
-        "pillars": pillars.iter().map(|(id, label, sc, d)| json!({ "id": id, "label": label, "score": n(*sc), "detail": d })).collect::<Vec<_>>(),
+        "tier": n(f.tier),
+        "label": tier_label(f.tier),
+        "score": n(f.score),
+        "pillars": (0..4).map(|i| json!({ "id": ids[i].0, "label": ids[i].1, "score": n(f.pillars[i]), "detail": details[i] })).collect::<Vec<_>>(),
         "milestonesHit": n(hit),
         "milestonesTotal": n(T::MILESTONE_LABELS.len() as f64),
     })
 }
+/// TIER_LABEL[tier]: an index off the list reads undefined (absent, as JSON writes it: null here).
+fn tier_label(t: f64) -> Value { T::TIER_LABEL.iter().enumerate().find(|(i, _)| *i as f64 == t).map_or(Value::Null, |(_, l)| Value::String((*l).into())) }

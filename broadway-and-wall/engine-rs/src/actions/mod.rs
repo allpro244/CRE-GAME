@@ -18,6 +18,7 @@ pub mod debt;
 pub mod leasing;
 pub mod offmarket;
 pub mod firmreads;
+pub mod peers;
 pub mod queries;
 pub mod quotes;
 

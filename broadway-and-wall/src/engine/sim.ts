@@ -1605,7 +1605,8 @@ function* tickMonthSteps(
   viaRs("tickFirmHeldLoans", s, () => tickFirmHeldLoans(s));
   viaRs("tickPlanning", s, () => tickPlanning(s, parcels, bbls));
   // lot splits already filed in an older save finish here (lotsplit.ts); new ones are no longer filed
-  tickSplits(s, parcels, bbls);
+  // (a split writes the parcel table, which is outside the state: test/rs-drive.mjs carries Rust's splits into it)
+  viaRs("tickSplits", s, () => tickSplits(s, parcels, bbls));
   // The rare thing that dates a city (blackswans.ts) — before the builders
   // look, so a district that burned this month is dirt they can see.
   viaRs("tickBlackSwans", s, () => tickBlackSwans(s, parcels, bbls, adjacency));

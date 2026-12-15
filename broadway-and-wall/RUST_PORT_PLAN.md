@@ -2362,6 +2362,12 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   as passes (12007, month 6). The driver writes the result INTO the existing objects (`patchInto`), so every object
   still there keeps its identity. Phase 2 must keep this: Rust holds the views for the month, or the month's memos stop
   keying on identity.
+- TRAP: **the parcel table is outside the state.** A lot split (lotsplit.ts `tickSplits`, `splits.rs`) writes the
+  parcel table and the BBL list, which neither crossing carries. Rust's step writes Rust's own table (`parcels_load`'s);
+  in rs-drive the TypeScript table takes the same pieces from the state through the game's own load path (sim.ts
+  `restoreCuts`, the `SIDE` entry), and each run, and each seed in rs-shadow, plays on its own copy of the table
+  (a split played in one run used to stay in the table for the next). `--split` files a firm's two-lot split at the
+  opening, recorded in month 2; CI's month replays run with it (2026-12-15).
 - Also seen, harmless so far: -0 (loanTape cmp.junior.marginSum) and undefined-valued keys come back as 0 and absent.
 
 ### What the month still runs in TypeScript, and who ports it (2026-12-15)

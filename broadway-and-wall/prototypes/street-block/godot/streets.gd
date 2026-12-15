@@ -225,7 +225,7 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-const KIT_PARTS := ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
+const KIT_PARTS := ["bench", "signal", "namepost", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile"]
 
 
@@ -973,13 +973,31 @@ func _faces() -> void:
 			if c0 and hsh(a.x, a.y, 13) < 0.6:
 				var q := kerb + t * 3.0 - nrm * 0.55
 				_put("bin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU)
-			if c0 and road >= 5.5 and hsh(a.x, a.y, 14) < 0.7:
-				var q := kerb + t * 1.2 - nrm * 0.45
-				# the mast arm reaches out over the carriageway (the kit's +y)
+			# a signalled corner on the busier streets: the mast arm reaches out over the
+			# carriageway (the kit's +y) and the heads face the traffic coming up to the corner.
+			# The kit's +x lies along +t or -t by the face's winding: the lenses look along the
+			# kit's -x, so the signal stands at the end the traffic is driving toward.
+			var kx := Vector2(nrm.y, -nrm.x)
+			var sig_end_b := kx.dot(t) > 0.0
+			var sig_corner := c1 if sig_end_b else c0
+			var signalled := sig_corner and road >= 5.5
+			if signalled:
+				var q := (kerb + t * (L - 1.2) if sig_end_b else kerb + t * 1.2) - nrm * 0.45
 				_put("signal", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
-			if L > 30.0 and hsh(a.x, a.y, 15) < 0.4:
-				var q := kerb + t * (L * 0.3) - nrm * 0.35
+			# street-name blades on a post at the other corners, a stop sign on the minor streets
+			if c0 and not (signalled and not sig_end_b) and hsh(a.x, a.y, 16) < 0.7:
+				var q := kerb + t * 2.2 - nrm * 0.5
+				_put("namepost", g3(q.x, q.y, KERB_H), _yaw_of(t) - PI * 0.5)
+			if c1 and road < 5.5 and hsh(b.x, b.y, 17) < 0.6:
+				var q := kerb + t * (L - 2.0) - nrm * 0.4
 				_put("sign", g3(q.x, q.y, KERB_H), _yaw_of(-t) - PI * 0.5)
+			# parking rules mid-block, and a one-way sign now and then near a corner
+			if L > 30.0 and hsh(a.x, a.y, 15) < 0.45:
+				var q := kerb + t * (L * 0.3) - nrm * 0.35
+				_put("noparking", g3(q.x, q.y, KERB_H), _yaw_of(-t) - PI * 0.5)
+			if c0 and L > 25.0 and hsh(a.x, a.y, 18) < 0.18:
+				var q := kerb + t * 6.0 - nrm * 0.35
+				_put("oneway", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
 			# a kerb drain in the gutter just short of each corner
 			if road >= 3.0:
 				for ds: float in ([5.5] if c0 else []) + ([L - 5.5] if c1 else []):
@@ -1280,7 +1298,7 @@ var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
 var _paint: StandardMaterial3D
 var _car_mat: ShaderMaterial
-const FAR := ["tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+const FAR := ["namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
 
 
 func _commit(kit: Dictionary) -> void:
@@ -1296,6 +1314,11 @@ func _commit(kit: Dictionary) -> void:
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
 		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
+		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
+		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),
+		"lamp_green": _shader("res://signal_lamp.gdshader", {"which": 2}),
+		"ped_walk": _shader("res://signal_lamp.gdshader", {"which": 3}),
+		"ped_stop": _shader("res://signal_lamp.gdshader", {"which": 4}),
 	}
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
@@ -1387,6 +1410,18 @@ func _spill() -> Material:
 	if _sp == null:
 		_sp = _shader("res://spill.gdshader", {})
 	return _sp
+
+
+# The signals' cycle (signal_lamp.gdshader), for anything that wants to agree with the
+# lights (the life step's traffic): an approach heading (radians, payload frame or world,
+# any) -> 0 green, 1 amber, 2 red. 60 s from the engine clock; the group is the heading
+# folded to half a turn, so crossing streets are always in different groups.
+static func signal_state(heading: float, t := -1.0) -> int:
+	if t < 0.0:
+		t = Time.get_ticks_msec() / 1000.0
+	var g := 1.0 if fposmod(heading + PI * 0.25, PI) >= PI * 0.5 else 0.0
+	var ph := fposmod(t - g * 30.0, 60.0)
+	return 0 if ph < 24.0 else (1 if ph < 27.0 else 2)
 
 
 # ------------------------------------------------------------------ lots' yards

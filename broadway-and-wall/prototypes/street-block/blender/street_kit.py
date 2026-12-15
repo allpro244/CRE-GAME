@@ -143,26 +143,102 @@ def bench():
 
 
 def signal():
+    """A signalled corner: a pole with a mast arm out over the street (+y), two three-lamp
+    heads hanging from the arm facing the oncoming traffic (+x: the heads look along -x),
+    a pole-mounted head for the near lane, a pedestrian head facing across the side street
+    (-x), a push-button box, and street-name blades on top (blank green; life may letter
+    them). Lens materials (lamp_red/amber/green, ped_walk/ped_stop) are lit by
+    godot/signal_lamp.gdshader."""
     reset()
-    pole = mat("pole", (0.12, 0.14, 0.12), 0.5, 0.5)
-    box = mat("signal", (0.08, 0.08, 0.06), 0.5)
-    red = mat("red", (0.5, 0.02, 0.02), 0.2, emit=(0.9, 0.05, 0.02))
-    grn = mat("green", (0.02, 0.3, 0.15), 0.2, emit=(0.05, 0.9, 0.5))
-    blade = mat("blade", (0.05, 0.35, 0.18), 0.4)
+    pole = mat("pole", (0.03, 0.035, 0.03), 0.5, 0.5)
+    box = mat("signal", (0.02, 0.02, 0.015), 0.5)
+    hood = mat("hood", (0.02, 0.02, 0.02), 0.6)
+    blade = mat("blade", (0.02, 0.18, 0.08), 0.4)
+    btn = mat("button", (0.75, 0.6, 0.05), 0.4)
     p = Part()
-    p.cyl(pole, (0, 0, 0.3), 0.16, 0.6, 8)
-    p.cyl(pole, (0, 0, 3.4), 0.09, 6.8, 8)
-    # mast arm over the street (+y), with two heads hanging from it
-    p.cyl(pole, (0, 3.0, 6.3), 0.06, 6.0, 6, "Y")
-    for y in (2.6, 5.4):
-        p.box(box, (0, y, 5.75), (0.36, 0.3, 1.0))
-        p.box(red, (0, y + 0.16, 6.05), (0.2, 0.02, 0.2))
-        p.box(grn, (0, y + 0.16, 5.45), (0.2, 0.02, 0.2))
-    # a pedestrian head on the pole and a street-name blade
-    p.box(box, (0, 0.18, 2.8), (0.32, 0.25, 0.36))
-    p.box(blade, (0, 1.0, 6.65), (0.03, 1.4, 0.26))
-    p.box(blade, (0.7, 0, 6.95), (1.4, 0.03, 0.26))
+    p.cyl(pole, (0, 0, 0.25), 0.18, 0.5, 10)
+    p.cyl(pole, (0, 0, 3.5), 0.1, 7.0, 10, r2=0.08)
+    p.cyl(pole, (0, 3.2, 6.3), 0.07, 6.4, 8, "Y")
+    p.cyl(pole, (0, 1.1, 5.7), 0.03, 2.5, 6, "Y")          # the arm's brace
+    # heads face the traffic coming along the street toward the corner: along +x, looking -x
+    for y in (3.0, 5.6):
+        p.cyl(pole, (0, y, 6.05), 0.025, 0.5, 6)
+        signal_head_x(p, box, hood, 0.0, y, 5.25)
+    signal_head_x(p, box, hood, 0.15, 0.0, 3.2)
+    # the pedestrian head, facing across the side street (-y side of the pole: the footway)
+    ped_w = mat("ped_walk", (0.1, 0.1, 0.1), 0.2)
+    ped_s = mat("ped_stop", (0.1, 0.1, 0.1), 0.2)
+    p.box(box, (0.0, -0.22, 2.75), (0.36, 0.26, 0.6))
+    p.box(ped_s, (0.0, -0.36, 2.9), (0.24, 0.01, 0.22))
+    p.box(ped_w, (0.0, -0.36, 2.62), (0.24, 0.01, 0.22))
+    # the push button for the crossing
+    p.box(btn, (-0.13, 0.0, 1.1), (0.08, 0.14, 0.22))
+    # street-name blades, crossed
+    p.box(blade, (0, 0.7, 7.05), (0.03, 1.4, 0.26))
+    p.box(blade, (0.7, 0, 7.35), (1.4, 0.03, 0.26))
     p.save("signal")
+
+
+def signal_head_x(p, box, hood, x, y, z):
+    """a three-lamp head looking along -x"""
+    back = mat("backplate", (0.02, 0.02, 0.02), 0.6)
+    edge = mat("backedge", (0.8, 0.62, 0.05), 0.5)
+    p.box(edge, (x + 0.12, y, z), (0.015, 0.58, 1.18))
+    p.box(back, (x + 0.115, y, z), (0.02, 0.54, 1.14))
+    p.box(box, (x, y, z), (0.22, 0.34, 1.0))
+    for i, nm in enumerate(("lamp_red", "lamp_amber", "lamp_green")):
+        lz = z + 0.3 - i * 0.3
+        lens = mat(nm, (0.1, 0.1, 0.1), 0.2)
+        p.cyl(lens, (x - 0.115, y, lz), 0.11, 0.02, 12, "X")
+        p.box(hood, (x - 0.2, y, lz + 0.12), (0.16, 0.26, 0.02))
+        p.box(hood, (x - 0.2, y - 0.125, lz + 0.04), (0.16, 0.02, 0.16))
+        p.box(hood, (x - 0.2, y + 0.125, lz + 0.04), (0.16, 0.02, 0.16))
+
+
+def namepost():
+    """a corner post with two crossed street-name blades (blank green)"""
+    reset()
+    pole = mat("pole", (0.03, 0.035, 0.03), 0.5, 0.5)
+    blade = mat("blade", (0.02, 0.18, 0.08), 0.4)
+    p = Part()
+    p.cyl(pole, (0, 0, 1.6), 0.045, 3.2, 8)
+    p.box(blade, (0, 0.5, 3.0), (0.03, 1.0, 0.22))
+    p.box(blade, (0.5, 0, 3.26), (1.0, 0.03, 0.22))
+    p.cyl(pole, (0, 0, 3.4), 0.06, 0.06, 8)
+    p.save("namepost")
+
+
+def oneway():
+    """a ONE WAY sign: a black plate with a white arrow, facing +y, arrow along +x"""
+    reset()
+    pole = mat("pole", (0.4, 0.4, 0.38), 0.5, 0.6)
+    black = mat("signblack", (0.01, 0.01, 0.01), 0.4)
+    white = mat("signwhite", (0.85, 0.85, 0.83), 0.4)
+    p = Part()
+    p.cyl(pole, (0, 0, 1.4), 0.035, 2.8, 6)
+    p.box(black, (0, 0.04, 2.5), (0.92, 0.02, 0.3))
+    p.box(white, (-0.06, 0.052, 2.5), (0.6, 0.01, 0.08))
+    for k in range(5):
+        w = 0.24 - k * 0.05
+        p.box(white, (0.27 + k * 0.03, 0.052, 2.5), (0.03, 0.01, w))
+    p.save("oneway")
+
+
+def noparking():
+    """a NO PARKING sign: a white plate with a red ring and bar, facing +y"""
+    reset()
+    pole = mat("pole", (0.4, 0.4, 0.38), 0.5, 0.6)
+    white = mat("signwhite", (0.85, 0.85, 0.83), 0.4)
+    red = mat("signred", (0.6, 0.03, 0.02), 0.4)
+    black = mat("signblack", (0.01, 0.01, 0.01), 0.4)
+    p = Part()
+    p.cyl(pole, (0, 0, 1.3), 0.035, 2.6, 6)
+    p.box(white, (0, 0.04, 2.25), (0.45, 0.02, 0.6))
+    p.cyl(red, (0, 0.052, 2.32), 0.17, 0.01, 16, "Y")
+    p.cyl(white, (0, 0.058, 2.32), 0.13, 0.01, 16, "Y")
+    p.box(black, (0, 0.062, 2.32), (0.07, 0.01, 0.18))
+    p.box(red, (0, 0.066, 2.32), (0.3, 0.01, 0.04), 0.0)
+    p.save("noparking")
 
 
 def sign():
@@ -730,5 +806,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 0.8, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); namepost(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

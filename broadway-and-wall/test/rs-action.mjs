@@ -330,6 +330,46 @@ function purchasePrep(x) {
 }
 
 /**
+ * A BID ON A LISTING (engine-rs actions/buying.rs): buyListing(s, parcels, bbl, product, lev = 1, bid?) at the ask, under
+ * it, over it, at a seller's floor, or not a number; all cash or on a desk; on a listing, one gone, one the table does
+ * not know. BUY_PREP: a talk of yours already running on some listings (acquire.ts negotiate), offers made this month,
+ * holders who will not take your call, sellers' reads stamped or not, floors, the purse short or flush.
+ */
+function buyPrep(x) {
+  const m = x.month, li = x.listings ?? [];
+  const sv = JSON.parse(JSON.stringify(x), reviver);
+  // your talks on a few listings, opened as the interface opens them; the negotiation and its Talks come back
+  for (const l of li.slice(0, 6)) if (rand() < 0.35) { try { const r = E.negotiate(sv, parcels, l.bbl, Math.round(l.ask * (0.6 + 0.3 * rand()))); if (!r.err) Object.assign(sv, r.s); } catch { /* a talk it refuses */ } }
+  if (sv.negs) x.negs = JSON.parse(JSON.stringify(sv.negs));
+  if (sv.talks) x.talks = JSON.parse(JSON.stringify(sv.talks));
+  for (const l of li) {
+    if (rand() < 0.15) l.offeredM = m;
+    if (rand() < 0.3) l.reserve = Math.round(l.ask * (0.7 + 0.4 * rand()));
+    if (rand() < 0.2) l.read = Math.round(l.ask * (0.8 + 0.4 * rand())); else if (rand() < 0.2) delete l.read;
+    if (rand() < 0.1) l.expiresM = m;
+    // a holder who will not take your call
+    if (rand() < 0.15) { let h = null; try { h = E.holderOf(sv, parcels, l.bbl); } catch { /* none */ } if (h) (x.holderRel ??= {})[h.id] = { ...(x.holderRel?.[h.id] ?? {}), coldUntilM: m + 6 }; }
+  }
+  // a listing on a lot the table does not know (split since)
+  if (li.length && rand() < 0.4) { const { offeredM: _o, ...l0 } = li[0]; li.push({ ...l0, bbl: "0-split-since" }); }
+  const c = rand(); if (c < 0.2) x.cash = 2e5; else if (c < 0.4) x.cash = 2e8;
+}
+function buyCases(s) {
+  const li = s.listings ?? [];
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    const odd = li.find((x) => x.bbl === "0-split-since");
+    const l = odd && rand() < 0.3 ? odd : li.length && rand() < 0.9 ? pick(li) : { bbl: "9999999999", ask: 3e6 };
+    const product = rand() < 0.4 ? "cash" : pick(E.PRODUCTS).id;
+    const lev = pick([1, 1, 0.6]);
+    const u = rand();
+    const bid = u < 0.25 ? [] : u < 0.45 ? [Math.round(l.ask * (0.7 + 0.25 * rand()))] : u < 0.6 ? [l.ask * 1.1 + 0.4] : u < 0.7 ? [l.reserve ?? l.ask] : u < 0.8 ? [Math.round(l.ask * 0.4)] : u < 0.87 ? [0] : u < 0.94 ? [null] : [-5];
+    out.push([l.bbl, product, lev, ...bid]);
+  }
+  return out;
+}
+
+/**
  * Each action: how TypeScript calls it (`ts(s, args)` returns its result object), the argument lists to try on
  * a state (`cases(s)`), and a PREP for odd fuzz copies.
  */
@@ -657,6 +697,7 @@ const ACTIONS = {
     cases: (s) => Array.from({ length: 8 }, () => purchaseCase(s)),
     prep: purchasePrep,
   },
+  buyListing: { ts: (s, a) => E.buyListing(s, parcels, ...a), cases: buyCases, prep: buyPrep },
   // ---- THE LEASING DESK (engine-rs actions/leasing.rs): letters answered, tenants' asks, auto-lease and its caps,
   // spec suites, blend-and-extend, buyouts. A setter returns the state alone (no refusal to see: noWhy).
   // A pre-lease letter is not in Rust (priced as the building it will be): action_json answers no-action for it.

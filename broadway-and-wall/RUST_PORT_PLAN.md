@@ -3277,6 +3277,20 @@ answers "no action" for one and the caller runs TypeScript.
     - a negative deposit balance on paper (the quote's deposits are the same roll's);
     - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
       covers the rest, so the GP advance does not grow).
+- **A bid on a listing** (engine-rs `actions/buying.rs`, the sales session's; replayed by rs-action as `buyListing`):
+  actions.ts buyListing. The checks run in order: the listing, a holder who will not take your call (owners.ts
+  coldOnDeed), a real number, the equity against what you can fund (buy.rs `buy_quote`, credit.rs `fundable_now`),
+  and one offer a month. Then the seller answers on its own line, acquire.ts sellerNeeds (`seller_needs`: your talk on
+  the listing if one runs on, acquire.ts talkOn, else one opening now; its floor and the best standing offer a firm
+  has made, tapetalk.rs `standing_top`; its read, acquire.ts readOf). At or over what it needs and its floor, the
+  deed closes (purchase.rs `execute_purchase`); under it, the seller says what it would take, how many firms have
+  offers in, and the ask stands (`{ refused: true }`). rs-action's `buyPrep` opens your talks on some listings as
+  the interface does (acquire.ts negotiate), and sets offers made this month, floors, stamped reads, a last month, cold
+  holders, a listing the table does not know, and the purse short or flush. 2 seeds × 7 months × 4 copies: 448
+  replays identical (183 done, 265 refused); every outcome of the 12 `if`s of buyListing, sellerNeeds, talkOn and
+  coldOnDeed reached but one that cannot happen (a refused bid's listing is always still there to mark).
+  - TRAP: the purse and the quote read the state as handed; the seller's answer reads TypeScript's clone, so
+    `monthReserve` is cleared between them.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

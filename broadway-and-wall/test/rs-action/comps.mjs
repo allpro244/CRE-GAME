@@ -13,6 +13,5 @@ const CLS = ["office", "retail", "multifamily", "industrial", "land", "house"];
 export default {
   compStats: q((s, a) => E.compStats(s, ...a), () => CLS.flatMap((c) => [[c], [c, 12], [c, 120]])),
   salesYear: q((s, a) => E.salesYear(s, ...a), () => [[], ["office"], ["land"], ["retail"], ["multifamily"]]),
-  compFlows: q((s, a) => E.compFlows(s, ...a), () => [[], [12], [240]]),
   portfolioIndustries: q((s) => E.portfolioIndustries(s), () => [[]]),
 };

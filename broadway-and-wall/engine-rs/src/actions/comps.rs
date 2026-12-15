@@ -1,5 +1,5 @@
 //! What the interface reads off the street's record (comps.ts): a class's recent comparables (`compStats`), the
-//! year's sales on the tape (`salesYear`), who has been buying and selling (`compFlows`), and the industries your
+//! year's sales on the tape (`salesYear`) and the industries your
 //! rent comes from (`portfolioIndustries`). Read only: each answers a value and leaves the state as it was.
 use serde_json::{json, Value};
 use crate::state::types::*;
@@ -53,24 +53,6 @@ fn sales_year(s: &GameState, k: Option<&str>) -> Value {
     })
 }
 
-/// comps.ts compFlows: what each named player (you and the firms) bought and sold in the last `months`, busiest first.
-fn comp_flows(s: &GameState, months: f64) -> Value {
-    let mut named: Vec<String> = vec![s.firm.as_ref().map_or_else(|| "You".to_string(), |f| f.short.clone())];
-    for r in &s.rivals { if !named.contains(&r.name) { named.push(r.name.clone()); } }
-    let since = s.month.0 - months;
-    let mut by: Vec<(String, [f64; 4])> = Vec::new();
-    let at = |by: &mut Vec<(String, [f64; 4])>, k: &str| -> usize {
-        match by.iter().position(|e| e.0 == k) { Some(i) => i, None => { by.push((k.to_string(), [0.0; 4])); by.len() - 1 } }
-    };
-    for c in s.comps.as_deref().unwrap_or(&[]) {
-        if c.m.0 < since { continue; }
-        if named.contains(&c.buyer) { let i = at(&mut by, &c.buyer); by[i].1[0] += c.price.0; by[i].1[2] += 1.0; }
-        if named.contains(&c.seller) { let i = at(&mut by, &c.seller); by[i].1[1] += c.price.0; by[i].1[3] += 1.0; }
-    }
-    js_sort_by(&mut by, |a, b| (b.1[0] + b.1[1]) - (a.1[0] + a.1[1]));
-    Value::Array(by.into_iter().map(|(name, v)| json!({ "name": name, "bought": v[0], "sold": v[1], "boughtN": v[2], "soldN": v[3], "net": v[0] - v[1] })).collect())
-}
-
 /// comps.ts portfolioIndustries: your rent by the tenants' industries, each with its stress and momentum.
 fn portfolio_industries(s: &GameState) -> Value {
     let mut by: Vec<(String, f64, f64, f64)> = Vec::new();
@@ -106,7 +88,6 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "compStats" => ans(comp_stats(s, arg(a, 0).as_str().unwrap_or(""), months(a, 1))),
         // salesYear(s, k?): an absent or empty kind reads every building
         "salesYear" => ans(sales_year(s, arg(a, 0).as_str().filter(|k| !k.is_empty()))),
-        "compFlows" => ans(comp_flows(s, months(a, 0))),
         "portfolioIndustries" => ans(portfolio_industries(s)),
         _ => return None,
     })

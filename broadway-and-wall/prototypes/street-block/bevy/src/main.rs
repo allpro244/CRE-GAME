@@ -78,7 +78,7 @@ struct Walker {
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const EYE: f32 = 1.85;
 /// Frames to let TAA, the atmosphere and auto-everything settle before a shot.
-const SETTLE: u32 = 90;
+const SETTLE: u32 = 40;
 
 fn blender_to_bevy(p: [f32; 3]) -> Vec3 {
     Vec3::new(p[0], p[2], -p[1])
@@ -203,6 +203,9 @@ fn run_shots(
         }
     }
     run.frames += 1;
+    if run.frames % 5 == 0 {
+        println!("BEVY progress shot {} frame {} dt {:.0} ms", run.index, run.frames, time.delta_secs() * 1000.0);
+    }
     if run.frames > 10 {
         run.frame_ms.push(time.delta_secs() * 1000.0);
     }

@@ -252,6 +252,32 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step: the quiet listing's offer on each of your deeds on sale, from a room of the first five living
+        // firms (sales.rs quiet_offer; test/rs-step.mjs quietOfferAll)
+        "quietOfferAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let classes = firmdeals::tape_classes(s, p, &mut snap);
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).take(5).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            for b in &keys {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let h = s.holdings.get(b).unwrap();
+                let Some(sale) = h.sale.as_ref() else { continue };
+                let room: Vec<sales::StreetBid> = live.iter().enumerate().map(|(i, &ri)| {
+                    let walk = crate::jsnum::round(h.costBasis.0 * (0.7 + 0.15 * i as f64) / 1000.0) * 1000.0;
+                    sales::StreetBid { ri, bid: walk * 0.94, walk, w: 0.5, afford: walk * 1.1, plan: None }
+                }).collect();
+                let q = sales::quiet_offer(s, &lp, &classes, &rec, sale, &room);
+                nums.extend(match &q {
+                    None => [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0],
+                    Some(q) => [q.top.ri as f64, q.price, q.open, q.t0, q.rivals, q.cover.as_ref().map_or(-1.0, |c| c.ri as f64), q.cover.as_ref().map_or(0.0, |c| c.bid)],
+                });
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // not a step: the holdout on each of your deeds (sales.rs; test/rs-step.mjs holdoutAll)
         "holdoutAll" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

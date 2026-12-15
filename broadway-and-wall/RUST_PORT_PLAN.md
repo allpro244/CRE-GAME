@@ -1726,10 +1726,13 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `poolLeft`, `openSources`, `pitchAppeal` and `commitDealPartners`;
   - reputation.ts `rivalScaleMult`;
   - rivals.ts `dealPartners`, `formJv`, `firmNetworkCap` and `firmFfLeft`.
-  - Not ported: the savers (households.ts `investableSurplus`, `commitSavings`, through investors.ts
-    SAVERS). They sit in households.rs, another session's file. A year's pool struck on a town with a
-    register, and a local commitment to a deal, stop with a named panic. The reader skips states
-    without this year's pool, and formJv is not replayed yet. Both wait on those two functions.
+  - The savers are ported too: households.ts `investableSurplus` and `commitSavings` are in
+    households.rs (pub), and investors.ts `commitLocal` is in investors.rs.
+    - A year's pool on a town with a register reads its savers, and a deal's local money leaves
+      their accounts.
+    - The reader now strikes pools afresh (the PREP deletes the pool in some states), signs a deal's
+      investors on every fourth firm (rivals.ts `formJv`, now exported) and commits local money to a
+      fund.
   - 56 replays match on two seeds over six months.
 
 - **A firm takes the site and breaks ground** (rivals.ts `claimJob`, `poachForBuildToSuit`;

@@ -606,9 +606,7 @@ const ALL = {
   investorsAll: (s) => {
     const nums = [], words = [];
     nums.push(E.cityAttractiveness(s.econ), E.reAllocation(s.econ));
-    // a year's pool struck on a town with households reads the savers (households.ts investableSurplus), not
-    // ported yet: those states read no further
-    if (s.households && s.investorPool?.yr !== Math.floor(s.month / 12)) return [nums, words];
+    // the year's pool, struck on the town's savers once there is a register (households.ts investableSurplus)
     E.investorPool(s);
     for (const id of ["local", "family", "endowment", "pension"]) nums.push(E.poolLeft(s, id));
     (s.rivals ?? []).forEach((r, k) => {
@@ -623,6 +621,15 @@ const ALL = {
         for (const x of d.sources) { words.push(x.id); nums.push(x.left); }
       }
     });
+    // every 4th living firm signs a deal's investors on a deed (rivals.ts formJv: the pool drawn, local money out of
+    // the savers' accounts, households.ts commitSavings), then the town commits to a fund (investors.ts commitLocal)
+    (s.rivals ?? []).forEach((r, k) => {
+      if (r.failedM !== undefined || k % 4 !== 1) return;
+      const d = E.dealPartners(s, r, 3e7, 0.12);
+      E.formJv(s, r, r.bbls[0] ?? `jv-${k}`, k % 3 === 0 ? 1e6 : 0, d);
+      nums.push(d.lp);
+    });
+    nums.push(E.commitLocal(s, 5e6));
     return [nums, words];
   },
   // not a step: a named firm as a seller (rivals.ts gainsTaxOn, disposalNet, duressOffer, routeSaleNet,
@@ -2793,6 +2800,8 @@ const PREP = {
       for (const b of r.bbls) if (rand() < 0.1) (r.jvs ??= {})[b] = { lp: 1e6, gp: 1e5, m: x.month - 5, src: { ff: rand() * 5e6, local: 1e6 }, committed: 2e6 };
     }
     if (rand() < 0.5) x.econ.unemployment = 0.03 + rand() * 0.08;
+    // a year's pool struck afresh, on the town's savers (households.ts investableSurplus)
+    if (rand() < 0.4) delete x.investorPool;
   },
   // the money's jitter; empty offices short of their rent (no deeds, rows, line or jobs), with principals of
   // every age and tenure, records long enough to read a return on; high-water marks unset, low and high

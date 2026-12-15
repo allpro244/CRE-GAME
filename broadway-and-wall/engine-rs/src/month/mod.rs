@@ -852,10 +852,6 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "investorsAll" => {
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
             nums.extend([investors::city_attractiveness(&s.econ), investors::re_allocation(&s.econ)]);
-            // (a year's pool on a town with households reads the savers: not ported, so no further)
-            if s.households.is_some() && s.investorPool.as_ref().map(|p| p.yr.0) != Some((s.month.0 / 12.0).floor()) {
-                return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
-            }
             let p = investors::investor_pool(s).clone();
             for id in ["local", "family", "endowment", "pension"] { nums.push(investors::pool_left(&p, id)); }
             for k in 0..s.rivals.len() {
@@ -870,6 +866,14 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     for (id, left) in &d.sources { words.push(id.to_string()); nums.push(*left); }
                 }
             }
+            for k in 0..s.rivals.len() {
+                if s.rivals[k].failedM.is_some() || k % 4 != 1 { continue; }
+                let d = investors::deal_partners(s, k, 3e7, 0.12);
+                let bbl = s.rivals[k].bbls.first().cloned().unwrap_or_else(|| format!("jv-{k}"));
+                investors::form_jv(s, k, &bbl, if k % 3 == 0 { 1e6 } else { 0.0 }, &d);
+                nums.push(d.lp);
+            }
+            nums.push(investors::commit_local(s, 5e6));
             return ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words));
         }
         // not a step: a named firm as a seller (seller.rs) on every 3rd deed of each living firm's book, each way in

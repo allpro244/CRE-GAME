@@ -47,10 +47,18 @@ pub fn investor_pool(s: &mut GameState) -> &mut GameStateInvestorPool {
         let total = max(0.0, s.econ.population.map_or(0.0, |v| v.0) * EQUITY_PER_HEAD * dollar_level(&s.econ) * city_attractiveness(&s.econ)) * tilt;
         let mut cap = JsMap::new();
         for (id, share, _) in INVESTOR_TYPES { cap.set(id, JsNum(round(total * share))); }
-        if s.households.is_some() { panic!("not ported: households.ts investableSurplus (the savers' surplus, households.rs)"); }
+        // the town's savers over their goals, at this year's allocation (households.ts investableSurplus)
+        if let Some((dollars, _)) = super::households::investable_surplus(s) { cap.set("local", JsNum(round(dollars * re_allocation(&s.econ)))); }
         s.investorPool = Some(GameStateInvestorPool { yr: JsNum(yr), cap, used: JsMap::new(), rivals: JsNum(0.0), attract: JsNum(city_attractiveness(&s.econ)), jv: None, held: None, stock: None });
     }
     s.investorPool.as_mut().unwrap()
+}
+/// investors.ts commitLocal: local money committed to a fund leaves the savers' accounts; returns the households
+/// (weighted) that put money in.
+pub fn commit_local(s: &mut GameState, amount: f64) -> f64 {
+    if !(amount > 0.0) || s.households.is_none() { return 0.0; }
+    let alloc = re_allocation(&s.econ);
+    super::households::commit_savings(s, amount, alloc).1
 }
 /// investors.ts poolLeft (reads the pool as it stands; investorPool strikes it first in TypeScript).
 pub fn pool_left(p: &GameStateInvestorPool, id: &str) -> f64 { max(0.0, p.cap.get(id).map_or(0.0, |v| v.0) - p.used.get(id).map_or(0.0, |v| v.0)) }
@@ -99,7 +107,7 @@ pub fn commit_deal_partners(s: &mut GameState, sources: &[(&'static str, f64)], 
         let used = p.used.get(id).map_or(0.0, |x| x.0);
         p.used.set(id, JsNum(used + here));
         town += here;
-        if id == "local" && here > 0.0 && s.households.is_some() { panic!("not ported: households.ts commitSavings (the savers' commitment, households.rs)"); }
+        if id == "local" { commit_local(s, here); }
     }
     let p = investor_pool(s);
     p.rivals = JsNum(p.rivals.0 + town);

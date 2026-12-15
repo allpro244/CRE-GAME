@@ -734,7 +734,7 @@ export function poolHeld(s: GameState): void {
  * deed the firm already has partners in takes the new commitment into the
  * same deal, on the terms they signed. Mutates `s`.
  */
-function formJv(s: GameState, r: Rival, bbl: string, inKind: number, deal: JvDeal): void {
+export function formJv(s: GameState, r: Rival, bbl: string, inKind: number, deal: JvDeal): void {
   const open = r.jvs?.[bbl];
   // A deal signed before the commitment was recorded keeps its old terms.
   if (!(deal.lp > 0) || (open && open.committed === undefined)) return;

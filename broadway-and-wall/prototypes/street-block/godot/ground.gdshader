@@ -197,11 +197,15 @@ void fragment() {
 		// the lot's edges and follow the season: green, seeding yellow, then straw
 		float dirt = smoothstep(0.55, 0.75, texture(noise, wp.xz / 9.0 + 0.41).r);
 		col = mix(col, vec3(0.3, 0.25, 0.19), dirt * 0.6);
-		float w = smoothstep(0.4, 0.6, texture(noise, wp.xz / 3.2 + 0.3).r * 0.7 + n3 * 0.3);
+		float w = smoothstep(0.38, 0.68, texture(noise, wp.xz / 3.2 + 0.3).r * 0.65 + texture(noise, wp.xz / 0.9 + 0.6).r * 0.35);
 		float sz = city_season;
-		vec3 weed = mix(vec3(0.26, 0.33, 0.12), vec3(0.42, 0.4, 0.17), smoothstep(0.25, 0.5, sz));
-		weed = mix(weed, vec3(0.44, 0.38, 0.24), smoothstep(0.6, 0.95, sz));
-		col = mix(col, weed * (0.8 + 0.4 * n3), w * 0.9);
+		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
+		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
+		// tufts and blades inside a clump: never one flat colour
+		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));
+		float tuft = texture(noise, wp.xz / 0.3 + 0.17).r;
+		weed *= 0.7 + 0.45 * tuft + 0.25 * (blade - 0.5);
+		col = mix(col, weed, w * 0.92);
 		rough = 0.95;
 	}
 	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags

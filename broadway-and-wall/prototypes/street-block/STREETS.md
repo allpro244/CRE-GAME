@@ -23,6 +23,7 @@ town. `world.gd` hands the ground and the street furniture to **`godot/streets.g
 | Kerbside lanes: on the widest streets half the faces have a red bus lane at the kerb, on middling ones a third a green bike lane with a white bicycle every 25 m; no parking along either. Trench patches across the lanes, potholes now and then | `faces` (`hw` - `sw`) | `_lanes`, `_lane_kind` |
 | Sidewalk sheds: on some faces of four-floor-plus facades standing on (or within 2.8 m of) the building line, a run of 3.05 m bays from the facade to half a metre short of the kerb: pipe posts with knee braces, hunter-green parapet, pale soffit with a strip light a bay. No trees, lamps or small furniture under them | `faces`, building rings (`W.bidx`) | `_plan_sheds`, `_place_sheds`, `in_shed` |
 | Street vendors: hot-dog carts under blue and yellow umbrellas at avenue corners; green newsstands with magazines on the widest footways (no text) | `faces` (road ≥ 5 m, footway ≥ 3.2 / 3.8 m) | `_plan_vendors` |
+| Vacant lots (the game's empty `land` lots, 29% of the test town): gravel worn to dirt, weeds in clumps by the season, a chain-link fence along the street sides with a gate gap now and then, a self-seeded young tree or two; dressed only while nothing of the game's stands on the lot (`W.dyn`) | `parcels` (`cls` land), lot rings | `_yard`, `_vacant_ground`, `_vacant_items`, `chainlink.gdshader`, `ground.gdshader` (`weeds`) |
 
 Lots' yards: `dress_lot(bbl)` / `clear_lot(bbl)` (buildings' `_dyn_building` calls them;
 both idempotent, a footprint signature from `W.dyn` decides a redress). An apartment house
@@ -45,7 +46,7 @@ hash of the position (`hsh`), so the same city always looks the same.
 `blender/street_kit.py` writes `assets/props/street_kit/*.glb` (gitignored; `tools/bootstrap.sh`
 runs it): bench, signal, signpost,
 shelter, mooring bollard, fountain, subway entrance, steel post, pay station, planter, pile,
-launch, cleat, tree pit, tactile pad, ferry, ferry terminal, kerb drain, cone, barrier, bike rack, sidewalk shed (bay, end, cap), hot-dog cart, newsstand, and the
+launch, cleat, tree pit, tactile pad, ferry, ferry terminal, kerb drain, cone, barrier, bike rack, sidewalk shed (bay, end, cap), hot-dog cart, newsstand, chain-link fence panel, and the
 **grown trees** (`grown_tree`: a recursive branching generator; three species, mature and
 young, each with a LOD; leaf-cluster cards drawn by `godot/foliage.gdshader`; bark from CC0
 bark_platanus / bark_brown_02). Sapling Tree Gen is not bundled with Blender 5.3. Godot swaps a part's `paint` for the instance colour (launches), `water` for

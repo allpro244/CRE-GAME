@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -176,6 +176,31 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),
         "routeAttention" => route_attention(s, arg_str(a, 0)),
+        // situationCard(s, rec, bbl, h): the deed by its bbl, its holder as the register names it (the buying screens
+        // ask only for a holder that is not a lender)
+        "situationCard" => lots::with_parcels(|p| {
+            let bbl = arg_str(a, 0);
+            let mut snap = lots::TownSnap::new(s, p);
+            let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Value::Null };
+            let Some(h) = crate::month::owners::holder_of(s, p, &mut snap, bbl).filter(|h| h.kind.as_str() != "lender") else { return Value::Null };
+            let sale = crate::month::holdertax::last_sale(s, bbl);
+            let y = crate::month::holdertax::year_of_month(s.month.0);
+            let or0 = |x: f64| if x == 0.0 || x.is_nan() { 0.0 } else { x };
+            let in_service = match sale { Some((_, m)) => crate::month::holdertax::year_of_month(m), None => crate::jsnum::min(y, crate::jsnum::max(or0(h.since.0), or0(rec.yearBuilt.0))) };
+            let mut card = serde_json::Map::new();
+            card.insert("name".into(), json!(h.name)); card.insert("kind".into(), json!(h.kind.as_str()));
+            card.insert("status".into(), json!(crate::month::holderlife::tax_status_of(&h))); card.insert("since".into(), json!(h.since.0));
+            card.insert("lastSale".into(), match sale { Some((price, m)) => json!({ "price": price, "m": m }), None => Value::Null });
+            card.insert("yearsHeld".into(), json!(crate::jsnum::max(0.0, (y - in_service).floor())));
+            if let Some(exit) = s.holderExit.as_ref().and_then(|x| x.get(&h.id)).filter(|_| h.kind.as_str() == "estate") {
+                let e = exit.0;
+                card.insert("estate".into(), json!({ "filedM": e, "dueM": e + T::ESTATE_DUE_M, "extensionUpToM": e + T::ESTATE_DUE_M + T::ESTATE_EXTENSION_M }));
+            }
+            if let Some(li) = s.listings.iter().find(|l| l.bbl == bbl) {
+                card.insert("listing".into(), json!({ "listedM": li.listedM.0, "expiresM": li.expiresM.0, "monthsOn": s.month.0 - li.listedM.0 }));
+            }
+            Value::Object(card)
+        }),
         "holdersUnderPressure" => lots::with_parcels(|p| crate::month::holderlife::holders_under_pressure(s, p)),
         // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
         "streetReader" => {

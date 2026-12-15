@@ -514,7 +514,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			street.append(false); open.append(false); party.append(true); hid.append(true)
 			continue
 		var cv := 0.0 if slab else _cover(p, q, base)
-		party.append(cv > 0.0 and (top < 45.0 or cv > top * 0.6))
+		# a lot-line wall: blank where a neighbour stands against it, judged on the whole building's height
+		var htop: float = max(top, float(top_of_bbl.get(bbl, top)))
+		party.append(cv > 0.0 and (htop < 45.0 or cv > htop * 0.6))
 		var h_ := _hidden(p, q, base, top, bbl, vid)
 		hid.append(h_)
 		street.append(cv < top - 1.0 and not h_)
@@ -600,7 +602,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 
 # The roof: a flat roof's finish by age and kind (roofs.gdshader): tar and gravel on pre-war roofs,
 # gravel ballast and grey membrane after the war, white membrane, sedum and terrace pavers since 2000.
-const ROOF_TONES := {0: ["c9c9c4", "b4b6b6", "8a8c8e"], 1: ["8a8680", "9a948a", "75726c"], 2: ["3a3a3c", "4a4846", "2e2f31"], 3: ["ffffff"], 4: ["b0a890", "9c9a94", "c0b49c"]}
+const ROOF_TONES := {0: ["d8d6cf", "c9c9c4", "b7b9b8", "cfc7b5"], 1: ["8a8680", "9a948a", "7d7468", "a39a8a"], 2: ["3a3a3c", "4a4440", "35322f"],
+	3: ["ffffff"], 4: ["b0a890", "a89a86", "c0b49c", "9a8c7a"], 5: ["b8bcc0", "a8aeb4", "c4c6c6"], 6: ["262628", "2e2e30"]}
 
 func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950) -> void:
 	var r := fposmod(tint.a * 13.7, 1.0)
@@ -608,11 +611,11 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	if fam == "concrete":
 		kind = 1
 	elif year < 1946:
-		kind = 2 if r < 0.6 else 1
+		kind = 5 if r < 0.45 else (2 if r < 0.75 else 1)
 	elif year < 2000:
-		kind = 1 if r < 0.5 else 0
+		kind = 1 if r < 0.4 else (6 if r < 0.65 else 0)
 	else:
-		kind = 0 if r < 0.55 else (3 if r < 0.82 else 4)
+		kind = 0 if r < 0.45 else (3 if r < 0.7 else (4 if r < 0.85 else 6))
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
 	rc.a = kind / 255.0

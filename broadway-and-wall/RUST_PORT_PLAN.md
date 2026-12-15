@@ -2930,6 +2930,62 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
 
+#### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
+
+The month is sim.ts `tickMonthSteps`: about 90 steps in a fixed order, the conditions around some of them (a
+quarter, a January, a first month), two locals carried between steps (`drawnAtOpen`, `nw`), the bookkeeping
+between steps (the insolvency clocks, the liquidity notice), one yield point (the firms' turn), and the stretches
+still in TypeScript (`viaTs`, `monthMark`, #1318). The runner ports that glue. It does not port any step.
+
+What it is:
+- `month::runner`: one table, `MONTH`, the month in sim.ts order. Each entry is a step name, a kind and a
+  condition:
+  - kinds: a ported step (run_step's arm), a glue block ported here, or a TypeScript stretch, named as its viaTs
+    or its marks name it;
+  - conditions: always; `month % 3 == 0`; January after the first month; "no stockVintage, or January"; "no
+    assessRoll, or January"; "no bandStamp, or January"; cash below zero.
+- `tick_month(s, ctx, from) -> Stop`. It runs the table from `from`: each ported entry in place, checking its
+  condition, until it meets a TypeScript entry. It returns that entry's index and name, or the month's end.
+  `ctx` holds the locals (`drawnAtOpen`, `nw`) and the yield ("firms"). The caller runs the TypeScript stretch
+  and calls again with the next index. Wired into nothing in the game.
+- `month_ts_left()`: the table's TypeScript entries, in order. That is the list the sessions shrink, as
+  test/rs-gaps.mjs measures it from the TypeScript side. A port flips its entry from TypeScript to ported; the
+  table, sim.ts's viaRs and the runner change in the same PR.
+- The glue ported here, each as a named block proved on its own (rs-step, with a PREP):
+  - `monthOpens` (already a step);
+  - the insolvency clocks: underwaterMs/insolventMs, the three-month notice, the two-year end, insolventMs reset.
+    The seizure itself is the chief of staff's `insolvencyMonth`, a TypeScript entry until ported;
+  - the liquidity notice (vacant floors against cash and line, every sixth month);
+  - the quarterly reputation pair's condition, the January tax, and the first-month stamps.
+  - The month's opening fix-ups (freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy) and its close
+    (forgetMonthViews) are module memory and save migration. They stay TypeScript until phase 2 holds the state.
+
+The proof, `test/rs-month.mjs`:
+- It plays N months in TypeScript and records the state at every boundary between a ported stretch and a
+  TypeScript one (the hooks monthStepHook, monthMarkHook).
+- At each boundary it starts the runner from TypeScript's state there, with the same ctx, and checks that it
+  stops at the same next boundary with the same state.
+- Every ported stretch of the month is checked as one Rust call, conditions and order included. Seeds 550991
+  and 12007, 12 months (a January, quarters, an August), in CI's replay job once it is fast enough.
+- The reference is rs-drive with the state held (#1318). rs-month adds the runner's order and conditions; the
+  steps themselves are already proved.
+
+The order of PRs:
+1. this section;
+2. the table, `tick_month` and rs-month, with every inline block a TypeScript entry;
+3. the glue blocks one by one (the insolvency clocks, the liquidity notice), each flipping its entry;
+4. as each session lands a port, its entry flips in its own PR.
+
+When `month_ts_left()` is empty, the month is one Rust call (phase 2's crossing once a month).
+
+TRAP found while preparing this (2026-12-15): **module memory a later step reads**. rivals.ts RESERVE is each
+firm's reserve, noted at the opening of tickRivals' firm loop and read for the rest of the month (reserveOf). It
+lives outside the state, so a Rust step after it (tickLandSurvey's landMaxPrice, through fundablePlan) computes
+the reserve fresh. Seed 12007, month 10: firm r39 bid $0 in TypeScript and $82,504 in Rust on one lot, and the
+survey printed a different land level. TypeScript on a fresh copy of the state prints what Rust prints. Every
+memo the month keeps for later steps has to live in the state, or in Rust once the state does. memoCheck does
+not cover this one.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

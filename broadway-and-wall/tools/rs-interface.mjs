@@ -51,8 +51,16 @@ for (const f of walk(SRC)) {
 }
 
 // what Rust's action entry answers
-/** The names a file of action arms answers (`"name" =>`, and `"a" | "b" =>`). */
-const armsIn = (text) => [...text.matchAll(/^\s*((?:"\w+"\s*\|\s*)*"\w+")\s*=>/gm)].flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((q) => q[1]));
+/**
+ * The names a file of actions answers: match arms (`"name" =>`, `"a" | "b" =>`), and the dispatch written as
+ * comparisons on the action's name (`if name == "a"`, `if name != "a" && name != "b" { return None; }`,
+ * `matches!(name, "a" | "b")`).
+ */
+const armsIn = (text) => [
+  ...[...text.matchAll(/^\s*((?:"\w+"\s*\|\s*)*"\w+")\s*=>/gm)].flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((q) => q[1])),
+  ...[...text.matchAll(/\bname\s*[!=]=\s*"(\w+)"/g)].map((m) => m[1]),
+  ...[...text.matchAll(/matches!\(\s*name\s*,\s*((?:"\w+"\s*\|\s*)*"\w+")/g)].flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((q) => q[1])),
+];
 const arms = new Set();
 const actDir = join(APP, "engine-rs", "src", "actions");
 for (const n of readdirSync(actDir)) {
@@ -108,9 +116,9 @@ if (process.argv.includes("--open")) {
     }
   }
   // the same arm reached through a merge (a PR built on another's branch without being its descendant) is the same
-  // port: the commit that wrote `"name" =>` into the file is the same commit on both branches
+  // port: the commit that first wrote `"name"` into the file is the same commit on both branches
   const introOf = (h, n) => {
-    try { return git("log", "--format=%H", "--reverse", `-S"${n}" =>`, h.at, "--", `:(top)${h.fileOf.get(n)}`).split("\n")[0] || null; } catch { return null; }
+    try { return git("log", "--format=%H", "--reverse", `-S"${n}"`, h.at, "--", `:(top)${h.fileOf.get(n)}`).split("\n")[0] || null; } catch { return null; }
   };
   for (const [n, hs] of by) {
     if (hs.length < 2) continue;

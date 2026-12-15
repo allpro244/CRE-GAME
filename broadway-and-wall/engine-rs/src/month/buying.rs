@@ -135,16 +135,27 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     if candidates.is_empty() { return None; }
     let li_at = s.listings.iter().find(|l| l.bbl == bbl);
     let is_distress = li_at.is_some_and(|l| l.distress == Some(true));
+    let (li_cond, li_cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
     let going_in_noi = room::in_place_noi(s, rec, &bbl, price);
     let mut best = prefer;
     if prefer.is_none() {
-        if !s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl) { return None; }
-        panic!("not ported: rivals.ts frameBid (a stalled frame's buyer, on the desk's pro forma as if vacant)");
+        let Some(job) = s.cityJobs.as_deref().unwrap_or(&[]).iter().find(|j| j.bbl == bbl).cloned() else { return None };
+        let mut top = f64::NEG_INFINITY;
+        for &ci in &candidates {
+            let held = held_of(s, ci, None);
+            let fin = draw_for(s, ci, held, held > 0.0);
+            let deployable = { let town = Town::new(s, p); super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable };
+            if fin.equity + fin.closing > deployable { continue; }
+            // rivals.ts frameBid (dev/city's orphans.rs)
+            let surplus = match super::land::market_of(&s.econ) { Some(mk) => super::orphans::frame_bid(s, &s.rivals[ci], &job, rec, &mk), None => 0.0 } - price;
+            if !(surplus >= 0.0) { continue; }
+            if surplus > top || (surplus == top && best.is_some_and(|b| s.rivals[ci].id < s.rivals[b].id)) { top = surplus; best = Some(ci); }
+        }
     }
-    let bi = best.take().unwrap();
+    let Some(bi) = best.take() else { return None };
     let built = !is_land(rec);
     let uw_noi1 = if built {
-        let (cond, cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
+        let (cond, cond_idx) = (li_cond, li_cond_idx);
         let m = super::land::market_of(&s.econ);
         let lp = super::value::LandPx::new(&s.econ, m.as_ref());
         firmplans::underwritten_noi1(s, &lp, &s.rivals[bi], rec, &bbl, price, cond, cond_idx)

@@ -20,6 +20,8 @@ function creditState(x) {
   const banks = (x.lenders ?? []).filter((l) => l.kind === "bank");
   if (banks.length && rand() < 0.3) x.loc = { ...(x.loc ?? {}), lender: banks[Math.floor(rand() * banks.length)].name };
   if (banks.length > 1 && rand() < 0.2) banks[0].failedM = m - 2;
+  // every bank failed and the line pinned to none: no desk writes it
+  if (rand() < 0.15) { for (const l of banks) l.failedM = m - 3; if (x.loc) delete x.loc.lender; }
   for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.4) h.loan.ioUntilM = m + Math.floor(rand() * 24) - 6;
 }
 const held = (s) => Object.keys(s.holdings ?? {});

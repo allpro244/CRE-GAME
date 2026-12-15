@@ -54,3 +54,53 @@ pub fn mark_opening_books(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if trimmed { crate::month::rivaldebt::sync_debt(s, i); }
     }
 }
+
+/// sim.ts growOpeningHouseholds: the register's first two years before the game (the street's flats, the firms'
+/// books, the households' month), then the flats' rents and occupancy read off what they grew to.
+pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    const OPENING_FLAT_M: f64 = 24.0;
+    if s.econ.flatRolls.is_none() { return; }
+    let (m0, em0) = (s.month, s.econ.m);
+    let before = s.econ.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
+    let mut i = 0.0;
+    while i < OPENING_FLAT_M {
+        s.month = JsNum(m0.0 - OPENING_FLAT_M + i);
+        s.econ.m = Some(s.month);
+        crate::month::flats::tick_street_flats(s, p, None);
+        let month = s.month;
+        match s.economy.as_mut().and_then(|e| e.cur.as_mut()) {
+            None => crate::month::economy::tick_firms(s),
+            Some(cur) => cur.m = month,
+        }
+        crate::month::households::tick_household_register(s, p);
+        i += 1.0;
+    }
+    s.month = m0;
+    s.econ.m = em0;
+    s.econ.deals = None;
+    if let Some(r) = s.households.as_mut() {
+        r.flow = serde_json::from_str(r#"{"movedOut":0,"movedIn":0,"evictions":0,"foreclosures":0,"spend":0,"income":0}"#).expect("flows");
+    }
+    let e = &mut s.econ;
+    let face = e.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
+    let eff = e.effRentIdx.as_ref().and_then(|m| m.get("multifamily")).map_or(face, |v| v.0);
+    for m in [e.rentAnchor.as_mut(), e.rentExp.as_mut()].into_iter().flatten() { m.set("multifamily", JsNum(face)); }
+    for m in [e.effAnchor.as_mut(), e.inPlaceReal.as_mut()].into_iter().flatten() { m.set("multifamily", JsNum(eff)); }
+    if let Some(r) = s.households.as_mut() { r.rent0 = JsNum(eff); }
+    let e = &mut s.econ;
+    if let (Some(col0), Some(pl)) = (e.col0, e.priceLevel.filter(|v| v.0 != 0.0 && !v.0.is_nan())) {
+        if before > 0.0 {
+            let rb = T::get(T::RENT_BASE, "multifamily").unwrap();
+            e.col0 = Some(JsNum(crate::jsnum::fixed(col0.0 + 0.33 * (face - before) / (rb * pl.0), 4)));
+        }
+    }
+    let mut occ = e.flatRolls.as_ref().unwrap().0.iter().fold(0.0, |a, (_, f)| a + f.occ.0);
+    occ += e.playerNow.as_ref().and_then(|pn| pn.occ.get("multifamily")).map_or(0.0, |v| v.0);
+    let stock = e.stock.get("multifamily").map_or(0.0, |v| v.0);
+    if stock > 0.0 {
+        let o = crate::jsnum::min(stock, occ);
+        e.occupied.set("multifamily", JsNum(o));
+        e.cityVac.set("multifamily", JsNum(max(0.0, 1.0 - o / stock)));
+        if let Some(pool) = e.pool.as_mut() { pool.set("multifamily", JsNum(o)); }
+    }
+}

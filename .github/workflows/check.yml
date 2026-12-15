@@ -231,7 +231,7 @@ jobs:
             test: rs-action.mjs
             args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 3/4
           # a new game (engine-rs creation/): each of newGame's and firstListings' ported steps replayed in Rust on the
-          # state TypeScript handed it, every setup the start page sends, two city sizes (test/rs-newgame.mjs; ~3 min)
+          # state TypeScript handed it, every setup the start page sends, two city sizes (test/rs-newgame.mjs; ~6 min)
           - part: a new game
             test: rs-newgame.mjs
             args: --sizes hamlet,city --seeds 550991

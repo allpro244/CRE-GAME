@@ -103,6 +103,12 @@ fn hh_default(k: &str) -> Option<f64> {
     }
 }
 
+/// households.ts alloc: an empty register's columns at `cap` rows.
+pub fn household_arrays(cap: usize) -> crate::state::types::HouseholdArrays {
+    let parts: Vec<String> = HH_FIELDS.iter().filter(|f| f.0 != "__end")
+        .map(|(k, kind)| format!("{}:{{\"__ta\":\"{kind}\",\"b64\":\"{}\"}}", serde_json::Value::from(*k), b64_encode(&vec![0u8; cap * bytes_per(kind)]))).collect();
+    serde_json::from_str(&format!("{{{}}}", parts.join(","))).expect("household columns")
+}
 /// households.ts unpackHouseholds (and mendPeople): a saved register's packed columns read back at its capacity.
 pub fn unpack_households(s: &mut GameState) -> Result<(), String> {
     let Some(r) = s.households.as_mut() else { return Ok(()) };

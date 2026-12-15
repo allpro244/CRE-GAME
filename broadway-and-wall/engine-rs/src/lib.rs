@@ -21,6 +21,8 @@ pub mod month;
 pub mod actions;
 #[cfg(feature = "typed-state")]
 pub mod creation;
+#[cfg(feature = "typed-state")]
+pub mod attention;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -169,6 +171,14 @@ pub fn action_json(name: &str, args: &str, text: &str) -> String {
 #[wasm_bindgen]
 pub fn creation_json(name: &str, args: &str, text: &str) -> String {
     creation::creation_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// What needs the principal and what stops the clock (attention.rs): `attentionItems`, `stopRule` or `stopAt` on a
+/// state's JSON, with its arguments (a JSON array). The answer's JSON, or "error: ...".
+#[wasm_bindgen]
+pub fn attention_json(name: &str, args: &str, text: &str) -> String {
+    attention::attention_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

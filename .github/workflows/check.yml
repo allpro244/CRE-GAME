@@ -240,6 +240,12 @@ jobs:
           - part: a save read back
             test: rs-load.mjs
             args: --months 3 --seeds 550991
+            args: --sizes hamlet,city
+          # the stop rule as data (engine-rs attention.rs): a played game's docket, the rule's data at a run's start and
+          # what stops each month of it, by TypeScript and by Rust (test/rs-stop.mjs; ~1 min)
+          - part: the stop rule
+            test: rs-stop.mjs
+            args: --months 30 --seeds 550991
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

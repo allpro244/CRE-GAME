@@ -34,7 +34,6 @@ var p_at := PackedVector2Array()    # where each one stood last frame (payload f
 
 var mmi: MultiMeshInstance3D
 var mat: ShaderMaterial
-var wet := 0.0
 var buf := PackedFloat32Array()
 var centre := Vector2.ZERO
 var radius := 220.0
@@ -431,8 +430,3 @@ func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
 	buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
 	buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
 
-
-func set_wet(v: float) -> void:
-	if v != wet and mat:
-		wet = v
-		mat.set_shader_parameter("wet", v)

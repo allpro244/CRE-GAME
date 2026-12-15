@@ -4,12 +4,11 @@
 // what it is by UV.y: 0 body, 1 leg, 2 arm, 3 shoulder bag, 4 phone, 5 umbrella,
 // 6 long hair, 7 skirt, 8 backpack, 9 coat, 10 short hair.
 // INSTANCE_CUSTOM.rgb = the top's colour, .a = the seed (0..1) + 2 for someone standing.
-// wet: the weather's city_wet (atmosphere.gd), copied in by life.gd; in the rain most
-// people carry an umbrella.
+// city_wet: the weather (atmosphere.gd's global); in the rain most people carry an umbrella.
 shader_type spatial;
 render_mode cull_back;
 
-uniform float wet = 0.0;
+global uniform float city_wet;
 
 varying vec4 vc;
 varying vec3 top_col;
@@ -33,7 +32,7 @@ void vertex() {
 	bool coat = !skirt && hash(ph * 6.7) < 0.2;
 	bool bag = hash(ph * 8.9) < 0.28;
 	bool pack = !bag && hash(ph * 9.7) < 0.16;
-	bool umbrella = wet > 0.35 && hash(ph * 12.1) < 0.75;
+	bool umbrella = city_wet > 0.35 && hash(ph * 12.1) < 0.75;
 	bool phone = !umbrella && hash(ph * 13.3) < (standing ? 0.35 : 0.18);
 	bottoms = hash(ph * 11.3);
 	// glTF stores V flipped (1 - v): Blender's part code comes back as 1 - UV.y

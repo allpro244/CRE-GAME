@@ -87,8 +87,11 @@ const TERMS: Record<string, { def: string; primerHint?: string }> = {
   "debt yield": {
     def: "NOI ÷ loan amount. A lender's floor that ignores the rate: at 8% a lender is paid back from income alone in twelve and a half years.",
   },
-  "the street": {
-    def: "What deals in town are actually signing this month, as a share of asking rent — the effective/face index. Concessions widen it in a glut and close it in a squeeze.",
+  "asking rent": {
+    def: "The rent landlords quote for empty space — the market ask. Tenants bargain down from it, mostly with free months and fit-out money.",
+  },
+  "effective rent": {
+    def: "What leases actually sign at once free rent and fit-out are spread over the term. The market rent the game shows is this one: appraisals, buyers and lenders read it. In a glut the gap to the asking rent widens; in a squeeze it closes.",
   },
 };
 

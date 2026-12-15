@@ -616,6 +616,12 @@ the month much. So:
   buildings with reads fresh, old and about an older building, and on the
   player's deeds.
 
+- **The land tape** (step `landSales`, `listings.rs`, the first piece of sim.ts `refreshListings`): each private
+  owner's vacant lot, at its review (`deedBasisMonth`), listed where the lot is ripe or a land fund would clear the
+  owner's reservation (`landFundBid`, `ownerAskPsf`). Wired in the month with `viaRs`; so is `noteStreetSubjectRents`
+  (2026-12-15). Found by the replay: sim.ts's `DEED_BASIS` memo was keyed without the lives' anchor
+  (`s.lifeAnchorM`), which the game never changes but a jittered replay does; the key now carries it.
+
 - **The register of deeds** (reader `holdersAll`, `owners.rs`): owners.ts
   `buildRegister`, `register` and `holderOf` (the tiers by size and by lot,
   the dirt pools without institutions, the power law inside a tier, the

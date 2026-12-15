@@ -417,6 +417,10 @@ const TABLES = [
   ["CONSTRUCTION_LENDER", E.CONSTRUCTION_LENDER],
   // debt.ts PRODUCTS, a row each: id, lender, floating, termM, ioM, amortYears, maxLTV, minDSCR, debtYield,
   // minLoan (0 none), maxLoan (0 none), window, bridge, mezz, minCondition ("" none), classes ("," joined, "" any)
+  // composition.ts CBP_TIERS (popM, areas, apt, nonres) and rivals.ts FIRM_CEILING_MIN/MAX: the street's seats for firms
+  ["CBP_TIERS_ROWS", E.CBP_TIERS.map((t) => [t.popM, t.areas, t.apt, t.nonres])],
+  ["FIRM_CEILING_MIN", E.FIRM_CEILING_MIN],
+  ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
   // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance

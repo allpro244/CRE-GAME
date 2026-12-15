@@ -445,6 +445,20 @@ const ALL = {
       if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s)) delete s[key]; Object.assign(s, r.s); }
     }
   },
+  // the land tape (sim.ts landSales): each private owner's vacant lot at its review, listed where a builder or a land
+  // fund clears its reservation; the tape it meets is the one refreshListings has built so far
+  landSales: (s) => E.landSales(s, parcels, Object.keys(parcels), new Set(s.listings.map((l) => l.bbl))),
+  // the tape as it stands, re-read at the top of refreshListings (sim.ts repriceTape)
+  // the register's own life (sim.ts listHolderExit, the month's): deaths, divorces, retirements and estates
+  // (holderEvents.ts tickHolderLives), the sums holders owe paid, and an older save's pending exits
+  listHolderExit: (s) => E.listHolderExit(s, parcels),
+  repriceTape: (s) => E.repriceTape(s, parcels),
+  // the defaults' listings (sim.ts listDefaults): the lenders' REO and the owners in default, a known shop's first look
+  listDefaults: (s) => E.listDefaults(s, parcels),
+  // the owners' reviews (sim.ts listReviews, the month's): the maturity window, works delivered, the first reveal, reviews
+  listReviews: (s) => E.listReviews(s, parcels, Object.keys(parcels), false),
+  // the denominator effect's sales (sim.ts listRebalance)
+  listRebalance: (s) => E.listRebalance(s, parcels, Object.keys(parcels)),
   // the street's new leases as evidence on their buildings' own rent, read against the market sim.ts reads (its block)
   noteStreetSubjectRents: (s) => {
     const owned = new Set();
@@ -3727,6 +3741,128 @@ const PREP = {
       else if (r < 0.6 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
     }
   },
+  // lots on their review month (traded two to five years ago), traded a year ago, the city's, firms'; a belief over
+  // the market; land funds that bank and do not build, stressed, short of cash and flush
+  // every listing's door: a live job on its lot (some half-built), rolls with leases run out, unstamped (a firm's
+  // and an anonymous seller's), struck this month on a factor, months old, asks under the withdraw line and the floor,
+  // in distress, in talks, a holder re-reading its floor (its own and another's), a reserve over the ask, a desk's REO
+  // run out, lapsed, held by you, the city's
+  // firms' loans in workout past the cure period (some held by a note buyer, some short of it), owners' notes in
+  // default (some on a firm's deed or already listed), shops that know you (and the calls switched off)
+  // notes a year or less from their balloon (some already read this term, some in default or on a deed you hold),
+  // holders with cash, a year's CFADS and nothing; works done and not; the reveal not yet run; holders with an
+  // event this month (a death's review, a retirement's, a divorce's); deeds on their basis month's anniversary
+  listReviews: (x) => {
+    for (const sl of Object.values(x.streetLoans ?? {})) {
+      const r = rand();
+      if (r < 0.3) { sl.maturityM = x.month + 1 + Math.floor(rand() * 12); if (rand() < 0.8) delete sl.leadM; else sl.leadM = sl.originM; if (rand() < 0.3) sl.balance = Math.round(sl.balance * (1.2 + rand())); }
+      if (rand() < 0.05) sl.status = "default";
+      if (rand() < 0.2) (x.holderCash ??= {})[sl.holderId] = rand() < 0.5 ? 0 : Math.round(sl.balance * rand());
+    }
+    const keys = Object.keys(parcels), h0 = Object.values(x.holdings ?? {})[0];
+    for (let i = 0; i < 6; i++) {
+      const b = keys[Math.floor(rand() * keys.length)];
+      (x.deedWorks ??= {})[b] = { q: 0.5 + rand() * 0.4, doneM: x.month - (rand() < 0.6 ? 0 : -3), cost: 1e5, holderId: "s0" };
+    }
+    if (rand() < 0.3) { delete x.holdRevealM; if (rand() < 0.6) delete x.holderPrem; }
+    const reasons = ["retire", "divorce", undefined];
+    for (const [id, l] of Object.entries(x.holderLife ?? {})) if (rand() < 0.2) { l.reviewM = x.month; const w = reasons[Math.floor(rand() * 3)]; if (w) l.reviewWhy = w; else delete l.reviewWhy; }
+    for (const b of keys) {
+      const rec = parcels[b];
+      if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
+      const r = rand();
+      if (r < 0.3) (x.lastTradeM ??= {})[b] = x.month - 12 * (1 + Math.floor(rand() * 5));
+      else if (r < 0.35 && h0) x.holdings[b] ??= JSON.parse(JSON.stringify(h0));
+    }
+  },
+  // the fiscal year's close (and not), institutions' books read before (a market that fell, one that rose) and not,
+  // the register's appraisals on some deeds
+  listRebalance: (x) => {
+    if (rand() < 0.7) x.month = 12 * Math.floor(x.month / 12) + 6;
+    const keys = Object.keys(parcels);
+    for (let i = 0; i < 200; i++) { const b = keys[Math.floor(rand() * keys.length)]; if (rand() < 0.5) (x.streetDeedValue ??= {})[b] = Math.round(1e6 + rand() * 3e7); }
+    if (x.holderAlloc && rand() < 0.5) for (const a of Object.values(x.holderAlloc)) { a.eq *= 0.5 + rand(); a.other = Math.round(a.other * (0.2 + rand())); }
+    else if (rand() < 0.5) delete x.holderAlloc;
+  },
+  listDefaults: (x) => {
+    for (const cl of Object.values(x.cityLoans ?? {})) {
+      const r = rand();
+      if (r < 0.35) { cl.status = "workout"; cl.arrearsMs = 6 + Math.floor(rand() * 4); if (rand() < 0.15) cl.heldBy = "r0"; }
+      else if (r < 0.45) { cl.status = "workout"; cl.arrearsMs = Math.floor(rand() * 6); }
+    }
+    for (const sl of Object.values(x.streetLoans ?? {})) if (rand() < 0.08) sl.status = "default";
+    x.brokerRel = {};
+    for (const id of ["b0", "b1", "b2"]) if (rand() < 0.7) x.brokerRel[id] = { name: `Shop ${id}`, fees: Math.floor(rand() * 6), lastFeeM: x.month - Math.floor(rand() * 100), ignores: Math.floor(rand() * 2) };
+    if (rand() < 0.15) x.brokersOff = true;
+  },
+  // the month moved across two years of the register's founded lives; estates at their distribution (and their
+  // trusts'), bills and buyouts falling due with cash and without; an older save's pending exits; the record of who
+  // holds what read or not
+  listHolderExit: (x) => {
+    x.month += Math.floor(rand() * 24);
+    const held = Object.entries(x.streetDeedHolder ?? {});
+    const ids = [...new Set(held.map(([, id]) => id))];
+    for (const id of ids) {
+      const r = rand();
+      const st = ((x.holderLife ??= {})[id] ??= { gen: 0 });
+      if (r < 0.08) st.estate = { diedM: x.month - 12, lettersM: x.month - 9, taxDueM: x.month - 3, distM: x.month - Math.floor(rand() * 2), reason: rand() < 0.3 ? "trust" : "estate" };
+      else if (r < 0.2) { st.needs = [{ dueM: x.month - Math.floor(rand() * 3), usd: Math.round(1e5 + rand() * 5e6), ratePct: rand() < 0.5 ? 0 : 9, sinceM: x.month - 6, what: ["buyout", "estateTax", "commission"][Math.floor(rand() * 3)], to: "someone" }]; if (rand() < 0.6) (x.holderCash ??= {})[id] = Math.round(rand() * 4e6); }
+    }
+    // a later generation's people on the record (holderLife.ts livesOf reads them every time), one dying this month,
+    // in every legal form; the generation drawn wide so the register's index of deaths is new to it
+    const forms = ["family", "developer", "llc", "trust", "general_partnership", "settled"];
+    for (const id of ids) {
+      if (rand() >= 0.12) continue;
+      const st = ((x.holderLife ??= {})[id] ??= { gen: 0 });
+      const form = forms[Math.floor(rand() * forms.length)];
+      const role = (k) => form === "general_partnership" || form === "llc" ? "partner" : k === 0 ? "head" : "spouse";
+      const n = 1 + Math.floor(rand() * 3);
+      st.gen = 1000 + Math.floor(rand() * 1e6);
+      st.form = form; st.anchorM = x.month - 24;
+      st.people = Array.from({ length: n }, (_, k) => ({ role: role(k), sex: rand() < 0.5 ? "m" : "f", bornM: x.month - 700 - k * 30, diedM: k === 0 || rand() < 0.3 ? x.month : x.month + 120 }));
+      st.heirs = Array.from({ length: Math.floor(rand() * 3) }, (_, k) => ({ role: "child", sex: rand() < 0.5 ? "m" : "f", bornM: x.month - 400 - k * 20, diedM: x.month + 400 }));
+      delete st.applied; delete st.left; delete st.estate;
+    }
+    if (rand() < 0.4 && held.length) x.holderPend = [{ id: "s1", m: x.month - 1, bbls: held.slice(0, 3).map(([b]) => b), distress: rand() < 0.5, kind: rand() < 0.5 ? "estate" : "partnership" }];
+    if (rand() < 0.2) delete x.streetDeedHolder;
+  },
+  repriceTape: (x) => {
+    const L = x.listings ?? [], jobs = x.cityJobs ?? [], talk = Object.values(x.talks ?? {})[0], h0 = Object.values(x.holdings ?? {})[0];
+    L.forEach((l, i) => {
+      const r = rand();
+      if (r < 0.04 && jobs.length) { const j = JSON.parse(JSON.stringify(jobs[i % jobs.length])); j.bbl = l.bbl; if (rand() < 0.3) j.orphaned = true; jobs.push(j); if (rand() < 0.3 && L.find((m) => m.halfBuilt)) l.halfBuilt = JSON.parse(JSON.stringify(L.find((m) => m.halfBuilt).halfBuilt)); }
+      if (l.roll && rand() < 0.3) for (const t of l.roll) if (rand() < 0.4) t.endM = x.month - 1 - Math.floor(rand() * 3);
+      if (rand() < 0.25) { delete l.roll; delete l.occ; if (rand() < 0.4 && x.rivals?.length) l.sellerId = x.rivals[i % x.rivals.length].id; }
+      if (rand() < 0.15) { l.askFactor = 0.6 + rand() * 0.6; l.listedM = x.month; }
+      else if (rand() < 0.4) l.listedM = x.month - Math.floor(rand() * 10);
+      if (rand() < 0.3) l.ask = Math.round(l.ask * (0.3 + rand() * 0.8));
+      if (rand() < 0.15) l.distress = !l.distress;
+      if (rand() < 0.1 && talk) (x.talks ??= {})[l.bbl] = JSON.parse(JSON.stringify(talk));
+      if (rand() < 0.4) { const h = E.holderOf(x, parcels, l.bbl); if (h) l.holder = rand() < 0.8 ? h.id : "s0"; }
+      if (rand() < 0.2) l.reserve = Math.round(l.ask * (0.5 + rand()));
+      if (rand() < 0.1 && x.lenders?.length) { l.receiverFor = x.lenders[i % x.lenders.length].name; l.expiresM = x.month - Math.floor(rand() * 2); }
+      else if (rand() < 0.15) l.expiresM = x.month - Math.floor(rand() * 2);
+      if (rand() < 0.03 && h0) x.holdings[l.bbl] ??= JSON.parse(JSON.stringify(h0));
+      if (rand() < 0.03) (x.civicLand ??= {})[l.bbl] = { kind: "park", fromM: x.month };
+    });
+    if (x.cityJobs) x.cityJobs = jobs;
+  },
+  landSales: (x) => {
+    const lots = Object.keys(parcels).filter((b) => parcels[b]?.class === "land" && parcels[b].lotArea > 0);
+    for (const b of lots) {
+      const r = rand();
+      if (r < 0.5) (x.lastTradeM ??= {})[b] = x.month - 12 * (2 + Math.floor(rand() * 4));
+      else if (r < 0.6) (x.lastTradeM ??= {})[b] = x.month - 12;
+      else if (r < 0.63) (x.civicLand ??= {})[b] = { kind: "park", fromM: x.month };
+      else if (r < 0.66 && x.rivals?.length) x.rivals[Math.floor(rand() * x.rivals.length)].bbls.push(b);
+    }
+    if (rand() < 0.5) { x.econ.landMkt = 1 + rand(); x.econ.landBelief = 0.5 + rand(); }
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.4) { r.mind.box.land = "to_bank"; r.mind.build = "none"; }
+      if (rand() < 0.2) r.stressMs = rand() < 0.5 ? 0 : 3;
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? -1e6 : 5e8;
+    }
+  },
   noteStreetSubjectRents: (x) => {
     prepSubject(x);
     const rolls = x.econ.streetRolls ?? {}, uses = [undefined, "office", "retail", "industrial", "multifamily"];
@@ -3860,7 +3996,7 @@ const PREP = {
       perf: perfs[Math.floor(rand() * 2)], boughtM: m - 3, basis: 1e6 + rand() * 6e6, collected: 0, mods: 0 }));
     if (rand() < 0.3) x.trustNote = { balance: rand() * 2e6, monthly: 1e4, fromM: m - 2 };
     if (rand() < 0.3) x.receivership = [{ from: "First Harbor Bank", amount: 4e5, payM: m + 6, ...(rand() < 0.6 ? { seizedM: m - 1 } : {}) }];
-    if (rand() < 0.3) x.auction = { m, lots: [], deposit: rand() * 5e5 };
+    if (rand() < 0.3) rand();   // the auction deposit this drew for is gone (the auction was removed); the draw is kept
     if (rand() < 0.3) x.leasingPayables = [{ bbl: keys[0], amount: rand() * 2e5, m }];
     if (rand() < 0.3) rand(); // the auction deposit is gone (#1283); its draw kept for the stream
   },

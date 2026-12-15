@@ -99,6 +99,9 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod listings;
+pub mod holderevents;
+pub mod heirfirm;
 pub mod maturities;
 pub mod payout;
 pub mod stress;
@@ -2055,6 +2058,18 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
+        "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
+        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
+        // sim.ts listHolderExit (the month's): the register's lives (holderEvents.ts tickHolderLives) and pending exits
+        "listHolderExit" => lots::with_parcels(|p| listings::list_holder_exit(s, p)),
+        "repriceTape" => lots::with_parcels(|p| listings::reprice_tape(s, p)),
+        // sim.ts listDefaults: the lenders' and the defaulting owners' listings, after the tape is re-read
+        "listDefaults" => lots::with_parcels(|p| listings::list_defaults(s, p)),
+        // sim.ts listReviews (the month's): the maturity window's sales, works delivered, the first reveal, the owners' reviews
+        "listReviews" => lots::with_parcels(|p| listings::list_reviews(s, p)),
+        // sim.ts listRebalance: the denominator effect's sales (holderAlloc.ts rebalanceSales)
+        "listRebalance" => lots::with_parcels(|p| listings::list_rebalance(s, p)),
         "tickLenders" => lenders::tick_lenders(s),
         // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
         // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded

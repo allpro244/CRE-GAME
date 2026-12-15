@@ -13,7 +13,7 @@
 // show. Run several months and seeds; the gap count reaching 0 on every one is
 // phase 4's precondition, and the time share is what the port has left to win.
 //
-//   node test/rs-gaps.mjs [--months 3] [--seeds 550991,12007] [--list]
+//   node test/rs-gaps.mjs [--months 3] [--seeds 550991,12007] [--list] [--levered]
 import { assertFreshBundle } from "./fresh.mjs";
 import { createHash } from "node:crypto";
 
@@ -24,6 +24,8 @@ const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? proces
 const MONTHS = Number(arg("--months", 3));
 const SEEDS = arg("--seeds", "550991").split(",").map(Number);
 const LIST = process.argv.includes("--list");
+// --levered: the player opens with a few levered deeds (test/rs-player.mjs), so the holdings loop and the line run
+const lever = process.argv.includes("--levered") ? (await import("./rs-player.mjs")).leverPlayer : null;
 
 const replacer = (_k, v) => (ArrayBuffer.isView(v) && !(v instanceof DataView) ? Array.from(v) : v);
 const hash = (s) => createHash("md5").update(JSON.stringify(s, replacer)).digest("hex");
@@ -66,6 +68,7 @@ E.monthStepHook.on = (name, s, run) => {
 const order = [];
 for (const seed of SEEDS) {
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+  if (lever) g = lever(E, g, parcels);
   for (let m = 1; m <= MONTHS; m++) {
     lastHash = null; lastName = "(month opens)";
     const t0 = performance.now();

@@ -2160,8 +2160,9 @@ TypeScript time, and no idle stretches over 5 ms. By owner:
 - `stampPnlMonth → quietDeskAndCentury`: checkMilestones, stampYearMark (month close, #1288);
 - `quietDeskAndCentury → reconcileContracts`: refreshListings (listings);
 - `tickTaxAppeals → settleLeasingPayables`: tickLoc (loans, #1262).
-A player who owns and borrows opens more (the holdings loop, the line); run it again with the levered player once
-rs-player lands.
+With the levered player (`--levered`, test/rs-player.mjs from the loan-month branch) there are 13: the five more are
+the holdings loop around tickLoan (loan month's holdingsMonth), tickAuction (being removed), tickPrivateBorrow /
+tickNotes / maybeSellYourLoan (loans), and playerSpace (wrapped in #1292).
 
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 

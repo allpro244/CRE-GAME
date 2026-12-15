@@ -180,7 +180,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "streetReader" => {
             let r = crate::month::firmplans::street_reader(arg_str(a, 0), a.get(1).and_then(Value::as_str));
             let full = serde_json::to_value(&r).unwrap();
-            json!({ "id": full["id"], "name": full["name"], "mind": full["mind"], "quirks": full["quirks"] })
+            json!({ "id": full["id"], "name": full["name"], "mind": full["mind"], "quirks": full.get("quirks").filter(|q| !q.is_null()).cloned().unwrap_or(json!([])) })
         }
         // ownReadOf(s, streetReader("you", firm.short), rec, bbl, pRef, cond?, condIdx?): your read, as the property
         // file asks it — the deed by its bbl

@@ -1464,11 +1464,10 @@ the month much. So:
   (`openingNote`) spread across the live desks by `bookShareOf` less what each already holds of the town's named paper
   (`classed_loan_book`), best debt yield first, under each desk's one-borrower limit on the book it opens with. The
   new-game states seed over 5,000 notes on the replays, every one matching.
-- **A book bought on one cheque** (step `packageAll`; `engine-rs/src/month/package.rs`): rivals.ts
-  `packageFinance` (`package_finance(s, &Town, r, bbls, price) -> (debt, equity)`: the desks' sizing on the
-  package's own in-place income at the buyer's leverage) and rivalDebt.ts `financePackage`
-  (`finance_package(s, i, total, &[(bbl, v, noi, class, condition)])`: the debt spread by value, each piece
-  written by its desk), for portfoliosale.ts tickPortfolios.
+- **A book bought on one cheque** (step `packageAll`; `engine-rs/src/month/package.rs`): rivalDebt.ts
+  `financePackage` (`finance_package(s, i, total, &[(bbl, v, noi, class, condition)])`: the package's debt spread
+  by value, each piece written by its desk), for portfoliosale.ts tickPortfolios; its sizing (packageFinance) is
+  the listings port's portfolio.rs `package_finance`.
 - **The exit's small pieces, for the month's close** (step `exitPartsAll`; `engine-rs/src/month/playerexit.rs`):
   vehicles.ts `routeProceeds` (a fund deed, a co-owned one, a syndicate, a JV partner, none; a surplus and a
   shortfall), sponsor.ts `markSponsor` of every kind (with the lost-standing alert), and, already ported, facility.ts

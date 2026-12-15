@@ -1,25 +1,9 @@
-//! A whole book bought on one cheque (portfoliosale.ts, tickPortfolios): rivals.ts `packageFinance` (the debt a
-//! desk would write against the package's own in-place income at the buyer's leverage, and the equity) and
-//! rivalDebt.ts `financePackage` (that debt spread across the deeds by value, each piece written by the desk that
-//! will take it).
-use crate::jsnum::{max, min, round};
+//! A whole book bought on one cheque (portfoliosale.ts, tickPortfolios): rivalDebt.ts `financePackage` (the
+//! package's debt spread across the deeds by value, each piece written by the desk that will take it). Its debt
+//! is portfolio.rs `package_finance` (rivals.ts packageFinance, the listings port).
+use crate::jsnum::{max, round};
 use crate::state::types::*;
-use super::maturities::Town;
-use super::{dealview, rivaldebt, room};
-
-/// rivals.ts packageFinance(s, parcels, r, bbls, price): (debt, equity).
-pub fn package_finance(s: &GameState, town: &Town, r: &Rival, bbls: &[String], price: f64) -> (f64, f64) {
-    let mut noi = 0.0;
-    let each = price / max(1.0, bbls.len() as f64);
-    for b in bbls {
-        let Some(rec) = town.rec(s, b) else { continue };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
-        noi += max(0.0, room::in_place_noi(s, &rec, b, each));
-    }
-    // the desks size the squeeze themselves (acquisitionLoan)
-    let debt = min(price, dealview::street_refi_proceeds(s, price, noi, room::deal_ltv_cap(s, r), None, None).principal);
-    (debt, price - debt)
-}
+use super::rivaldebt;
 
 /// rivalDebt.ts financePackage(s, r, total, items): the firm at `i`; each item is (bbl, value, noi, class, condition).
 pub fn finance_package(s: &mut GameState, i: usize, total: f64, items: &[(&str, f64, f64, Option<&str>, Option<&str>)]) {

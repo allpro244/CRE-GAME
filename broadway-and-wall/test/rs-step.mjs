@@ -358,8 +358,8 @@ const ALL = {
   retireFoldedLoans: (s) => E.retireFoldedLoans(s, parcels),
   // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each one listed ahead of a balloon
   maturityWindowAll: (s) => (s.rivals ?? []).map((r) => { const aim = E.ltvAim(s, r); const own = new Set(); E.maturityWindow(s, parcels, r, own); return [aim, [...own]]; }),
-  // rivals.ts packageFinance (a book's debt at the buyer's leverage, on its own in-place income) and rivalDebt.ts
-  // financePackage (that debt written deed by deed): six firms each take another's first four deeds
+  // rivalDebt.ts financePackage (a book's debt written deed by deed): six firms each take another's first four deeds
+  // on 55% debt (its sizing, rivals.ts packageFinance, is portfolio.rs's)
   packageAll: (s) => {
     const out = [];
     const rv = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -367,8 +367,7 @@ const ALL = {
       const r = rv[k], from = rv[(k + 1) % rv.length];
       const bbls = from.bbls.slice(0, 4);
       const price = 4e6 * (k + 1) * Math.max(1, bbls.length);
-      const { debt, equity } = E.packageFinance(s, parcels, r, bbls, price);
-      out.push(debt, equity);
+      const debt = price * 0.55;
       const marks = bbls.map((b, j) => { const rec = E.resolveRec(parcels, s, b); return { bbl: b, v: price * (j + 1) / 10, noi: price * 0.05 / (j + 1), klass: rec?.class, condition: j % 2 ? "fair" : undefined }; });
       E.financePackage(s, r, k === 5 ? 0 : debt, marks);
     }

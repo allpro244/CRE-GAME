@@ -409,6 +409,9 @@ func _update() -> void:
 		_rain_kind(weather == "snow")
 		rain.emitting = weather in ["rain", "snow"] and tier >= 1
 		rain.visible = rain.emitting
+	if veil:
+		veil.visible = weather == "rain"
+		veil_mat.set_shader_parameter("amt", 1.0 if weather == "rain" else 0.0)
 	if probe and absf(hours - _probe_hours) > 0.25:
 		_refresh_probe()
 
@@ -757,7 +760,55 @@ func _snow_on_roofs() -> void:
 		rm.next_pass = m
 
 
+const VEIL_SHADER := """
+shader_type canvas_item;
+// Rain as the eye sees it: a veil of thin slanted streaks at three depths, scrolling down.
+uniform float amt = 0.0;
+uniform float slant = 0.12;
+float h(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
+	uv.x += uv.y * slant;
+	float a = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float fi = float(i);
+		float cols = 90.0 + fi * 70.0;            // farther layers: more, finer streaks
+		float x = uv.x * cols;
+		float c = floor(x);
+		float r = h(c + fi * 31.7);
+		if (r < 0.55) continue;
+		float fx = fract(x);
+		float w = 0.06 + 0.04 * (2.0 - fi) / 2.0;
+		float thin = smoothstep(0.5 - w, 0.5, fx) * smoothstep(0.5 + w, 0.5, fx);
+		float spd = 2.2 - fi * 0.5;
+		float y = fract(uv.y * (1.4 + fi * 0.6) - TIME * spd + r * 17.0);
+		float len = 0.12 - fi * 0.025;
+		float streak = smoothstep(0.0, 0.02, y) * smoothstep(len, len * 0.5, y);
+		a += thin * streak * (0.22 - fi * 0.05);
+	}
+	COLOR = vec4(0.82, 0.85, 0.9, clamp(a, 0.0, 0.5) * amt);
+}
+"""
+var veil: ColorRect
+var veil_mat: ShaderMaterial
+func _make_veil() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	add_child(layer)
+	veil = ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil_mat = ShaderMaterial.new()
+	veil_mat.shader = Shader.new()
+	veil_mat.shader.code = VEIL_SHADER
+	veil.material = veil_mat
+	veil.visible = false
+	layer.add_child(veil)
+
+
 func _make_rain() -> void:
+	if veil == null:
+		_make_veil()
 	if rain:
 		return
 	rain = GPUParticles3D.new()
@@ -809,6 +860,9 @@ func _rain_kind(snow: bool) -> void:
 		m.albedo_color = Color(0.96, 0.97, 1.0, 0.9)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		m.albedo_texture = _flake_tex()
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 0.3
+		m.distance_fade_max_distance = 1.5
 		rain.lifetime = 20.0
 		rain.amount = 60000
 		pm.initial_velocity_min = 0.6
@@ -822,12 +876,17 @@ func _rain_kind(snow: bool) -> void:
 		pm.turbulence_enabled = false
 		# fine, faint streaks (a raindrop smeared over 1/60 s), many of them: rain reads as a
 		# veil, never as a few bright rods
-		q.size = Vector2(0.012, 0.75)
-		m.albedo_color = Color(0.8, 0.84, 0.92, 0.22)
+		# short, faint streaks, three times as many: a grey veil, not needles
+		q.size = Vector2(0.01, 0.4)
+		m.albedo_color = Color(0.8, 0.84, 0.92, 0.12)
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 		m.albedo_texture = null
+		# drops right at the lens would be long bright needles: fade them out under 3 m
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 0.5
+		m.distance_fade_max_distance = 3.0
 		rain.lifetime = 2.0
-		rain.amount = 60000
+		rain.amount = 40000
 	# start full, not with the first drops still 25 m up
 	rain.preprocess = rain.lifetime
 	rain.restart()

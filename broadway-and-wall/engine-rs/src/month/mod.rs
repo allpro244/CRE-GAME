@@ -96,6 +96,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
         "tickDevelopments" => devmonth::tick_developments(s),
+        "tickPrograms" => devmonth::tick_programs(s),
         // dev.ts tickDevelopments, with every job due this month moved to the next (delivery is not ported yet), on both sides
         "tickDevelopmentsUndelivered" => {
             let m = s.month.0;

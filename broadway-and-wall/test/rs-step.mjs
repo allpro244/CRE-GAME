@@ -59,6 +59,8 @@ const ALL = {
   tickPlanning: (s) => E.tickPlanning(s, parcels, Object.keys(parcels)),
   // dev.ts tickDevelopments, deliveries included
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
+  // dev.ts tickPrograms: capital programmes finishing on the player's deeds
+  tickPrograms: (s) => E.tickPrograms(s, parcels),
   // dev.ts tickDevelopments, with every job due this month moved to the next, on both sides (the month's work alone)
   tickDevelopmentsUndelivered: (s) => {
     for (const d of Object.values(s.developments)) if (d.deliverM <= s.month) d.deliverM = s.month + 1;
@@ -2605,6 +2607,15 @@ const PREP = {
     if (rand() < 0.3) x.econ.creditIdx = 0.3 + rand() * 0.5;
     if (rand() < 0.2) delete x.econ.deskPx;
     if (rand() < 0.4) { x.creditRec = { loans: 4, defaults: 1 }; x.creditBook ??= { loans: 40, defaults: 2, termM: 2400, resolved: 1, ead: 1e6, loss: 3e5 }; }
+  },
+  // capital programmes on the player's deeds: due and not, each kind and one the table has not got, an index unset or high
+  tickPrograms: (x) => {
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) continue;
+      h.program = { id: ["lobby", "systems", "facade", "atrium"][Math.floor(rand() * 4)], untilM: x.month - (rand() < 0.8 ? 0 : -2) };
+      if (rand() < 0.3) delete h.condIdx; else if (rand() < 0.3) h.condIdx = 0.95;
+      if (rand() < 0.3) h.programsDone = { lobby: x.month - 200 };
+    }
   },
   // the player's jobs delivering: due this month, with a build-to-suit or anchors, as a product, pre-lets on letters
   // (signed, and some the building cannot take), a takeout fixed or capped, mezz carried, a lease-up reserve (some in a

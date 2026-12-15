@@ -489,3 +489,38 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     let alerts = s.alerts.as_mut().unwrap();
     if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
 }
+
+// ---------------------------------------------------------------- capital programmes
+
+/// dev.ts PROGRAMS (id, label) and PROGRAM_LIFT.
+const PROGRAMS: [(&str, &str, f64); 3] = [("lobby", "Lobby refresh", 0.08), ("systems", "Systems & HVAC", 0.17), ("facade", "Facade program", 0.21)];
+/// value.ts condGrade.
+fn cond_grade(idx: f64) -> &'static str {
+    for (g, lo) in T::COND_BANDS { if idx >= *lo { return g; } }
+    "obsolete"
+}
+/// dev.ts tickPrograms: a capital programme finished lifts the building toward its ceiling.
+pub fn tick_programs(s: &mut GameState) {
+    let month = s.month.0;
+    let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
+    for key in keys {
+        let h = s.holdings.get(&key).unwrap();
+        let Some(prog) = h.program.clone() else { continue };
+        if month < prog.untilM.0 { continue; }
+        let bbl = h.bbl.clone();
+        let rec = resolve(s, &bbl);
+        let h = s.holdings.get_mut(&key).unwrap();
+        h.programsDone.get_or_insert_with(JsMap::new).set(&prog.id, JsNum(month));
+        let p = PROGRAMS.iter().find(|x| x.0 == prog.id);
+        if let Some(rec) = &rec {
+            let lift = p.map_or(0.0, |x| x.2);
+            let idx = min(super::rent::cond_ceiling(rec, month), o(h.condIdx, 0.7) + lift);
+            h.condIdx = Some(JsNum(idx));
+            h.condition = Condition::from_js(cond_grade(idx)).unwrap();
+            h.lastCapM = Some(JsNum(month));
+        }
+        let grade = h.condition.as_str();
+        h.program = None;
+        if let (Some(rec), Some(p)) = (&rec, p) { news(s, "info", format!("{} complete · {} · condition now {grade}.", p.1, rec.address)); }
+    }
+}

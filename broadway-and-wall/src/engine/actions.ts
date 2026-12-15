@@ -6,7 +6,7 @@ import { settleReoSurplus } from "./auction";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exchange1031, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
-import { coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, madopt, mleg, rk } from "./types";
+import { adoptState, coShareOn, logBooks, moveDeposit, moveFundCash, vehiclePay, monthLabel, raiseAlert, SVC_START, START_YEAR, cloneState, closeDeedLedger, mergeDeedLedger, autoLeaseOnClose, nextJulyAfter, mleg, rk } from "./types";
 import { closeOdds, sellerOf, strikeDeal, approachLive, sellerNeeds, concessionRead } from "./acquire";
 import { creditBrokerFee, tickEarlyLooks } from "./broker";
 import { firmShort, describeFirm } from "./firm";
@@ -4216,16 +4216,7 @@ export function setSaleInstructions(
   return { s: next };
 }
 
-// Replace the working state in place with a successor produced by an action
-// (the monthly tick mutates `s`; the actions return a fresh clone). Same move
-// as the package close in portfoliosale.ts, plus dropping keys the action
-// deleted — `facility` and `exchange` can both go away on a close.
-function adoptState(s: GameState, n: GameState) {
-  // (the month's noted reserves stay: they belong to this state object, which a clone does not carry; GameState.monthReserve)
-  for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in n) && k !== "monthReserve") delete (s as Partial<GameState>)[k];
-  Object.assign(s, n);
-  madopt(s, n);
-}
+// (adoptState, types.ts: the working state replaced in place by an action's successor)
 
 /**
  * DID THE CLOSE NEED THE SPONSOR'S MONEY FOR A VEHICLE DEED? A vehicle that

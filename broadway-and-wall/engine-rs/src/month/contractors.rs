@@ -21,7 +21,7 @@ fn hash_normal(key: &str) -> f64 {
     (-2.0 * log(u1)).sqrt() * cos(2.0 * std::f64::consts::PI * u2)
 }
 fn hash01(key: &str) -> f64 { 0.5 + 0.5 * tanh(hash_normal(key)) }
-fn hard_share() -> f64 { 1.0 / ((1.0 + tb::SOFT_COST) * (1.0 + tb::CONTINGENCY)) }
+pub(super) fn hard_share() -> f64 { 1.0 / ((1.0 + tb::SOFT_COST) * (1.0 + tb::CONTINGENCY)) }
 
 /// siteSeason (value.ts): which control period of SITE_COST_TERM_M months, staggered by lot, `month` falls in.
 pub fn site_season(bbl: &str, month: f64) -> f64 {
@@ -52,7 +52,7 @@ fn set_gc(s: &mut GameState, j: J, id: f64, bid: f64) {
     }
 }
 /// `max(0, j.sf ?? 0) / GC_JOB_SF`
-fn load_of(sf: f64) -> f64 { max(0.0, sf) / tb::GC_JOB_SF }
+pub(super) fn load_of(sf: f64) -> f64 { max(0.0, sf) / tb::GC_JOB_SF }
 
 /// liveJobs (contractors.ts): every player's job, then every city job not orphaned and begun.
 fn live_jobs(s: &GameState) -> Vec<(J, Who)> {

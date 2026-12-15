@@ -212,13 +212,8 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
     for (lender, bbl, borrower) in reo {
         match by_lender.iter_mut().find(|x| x.0 == lender) { Some(g) => g.1.push(bbl), None => by_lender.push((lender, vec![bbl], borrower)) }
     }
-    for (lender, bbls, borrower) in by_lender { if bbls.len() >= 2 { open_reo_portfolio(s, p, &lender, &bbls, Some(&borrower)); } }
+    for (lender, bbls, borrower) in by_lender { if bbls.len() >= 2 { super::portfolios::open_reo_portfolio(s, p, &lender, &bbls, Some(&borrower), None); } }
     if sold > 1 { news(s, NewsItemKind::Info, format!("This summer's foreclosure sales are done: {sold} deed{} taken on credit bids.", if sold == 1 { "" } else { "s" })); }
-}
-
-/// portfoliosale.ts openReoPortfolio: the listings session's (claude/rust-port-portfolios, portfolios.rs).
-fn open_reo_portfolio(_s: &mut GameState, _p: &P, _lender: &str, _bbls: &[String], _borrower: Option<&str>) {
-    todo!("open_reo_portfolio — listings session (portfolios.rs)")
 }
 
 /// actions.ts transferGroundLeaseOffBook: the ground lease leaves with the fee, onto the city's book.

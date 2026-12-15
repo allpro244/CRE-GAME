@@ -2493,6 +2493,34 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut dv = streetmonth::DeskViews::new(p);
             privatecredit::tick_private_borrow(s, &mut dv, p, &mut snap);
         }),
+        // notes.ts paperWorth and bestPaperBuyer: each firm's worth for each of the first loans on the book, then the best
+        "paperWorthAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            let rows: Vec<crate::state::types::CityLoan> = s.cityLoans.as_ref().map_or(Vec::new(), |c| c.0.iter().map(|(_, x)| x.clone()).filter(|x| x.balance.0 > 0.0).take(12).collect());
+            let firms: Vec<usize> = (0..s.rivals.len().min(10)).collect();
+            let town = maturities::Town::new(s, p);
+            for x in &rows {
+                let Some(rec) = town.rec(s, &x.bbl) else { out.push(-1.0); continue };
+                let ob = s.rivals.iter().find(|r| r.id == x.obligorId);
+                for perf in [false, true] {
+                    for &i in &firms { out.push(paper::paper_worth(s, &town, &rec, &x.bbl, &s.rivals[i], ob, x.balance.0, perf, x.ratePct.0, x.maturityM.0)); }
+                    let pool: Vec<usize> = firms.iter().copied().filter(|&i| s.rivals[i].id != x.obligorId).collect();
+                    for k in [0.1, 0.5, 0.9] {
+                        let b = paper::best_paper_buyer(s, &town, &rec, &x.bbl, &x.obligorId, x.balance.0, perf, x.ratePct.0, x.maturityM.0, x.balance.0 * k, &pool);
+                        out.push(b.map_or(-1.0, |i| i as f64));
+                    }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // notes.ts loanToOwnBids: the open defaulted offers bought by the hunter that values them most
+        "loanToOwnBids" => lots::with_parcels(|p| paper::loan_to_own_bids(s, p)),
+        // notes.ts bringPaperToMarket: a receiver's or a pressed desk's loan put on the offer sheet
+        "bringPaperToMarket" => lots::with_parcels(|p| {
+            if s.noteOffers.is_none() { s.noteOffers = Some(Vec::new()); }
+            if s.notes.is_none() { s.notes = Some(Vec::new()); }
+            paper::bring_paper_to_market(s, p);
+        }),
         // notes.ts pCure and paperBuyers, then rivals.ts fundCheque on the first firms
         "paperAll" => return lots::with_parcels(|p| {
             let mut out: Vec<f64> = Vec::new();

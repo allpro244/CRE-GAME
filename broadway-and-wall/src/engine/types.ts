@@ -1117,7 +1117,7 @@ export interface BuildingDesign {
    * Absent = as the street turns its corners (most are square).
    */
   corner?: "square" | "chamfer" | "round" | "tower";
-  /** a landmark form for a tower (a key of src/map/real/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
+  /** a landmark form for a tower (a key of src/godot/signature/signature.ts SIGNATURE_FORMS); it replaces the massing and the crown */
   signature?: string;
   /**
    * LEGACY, READ BY NOTHING: a facade kit, its colour, street edge, top and

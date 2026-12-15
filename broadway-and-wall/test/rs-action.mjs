@@ -40,6 +40,8 @@ const MODULES = [
   "queries",
   "renovation",
   "settings",
+  "sitegeo",
+  "study",
 ];
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 

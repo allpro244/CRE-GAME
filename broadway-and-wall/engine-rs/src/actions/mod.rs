@@ -26,6 +26,8 @@ pub mod queries;
 pub mod quotes;
 pub mod renovation;
 pub mod settings;
+pub mod sitegeo;
+pub mod study;
 
 /// What an action answers besides the state.
 #[derive(Default)]
@@ -103,6 +105,8 @@ const RUNS: &[Run] = &[
     queries::run,
     renovation::run,
     settings::run,
+    sitegeo::run,
+    study::run,
 ];
 
 /// The action `name` on the state `text` with `args`.

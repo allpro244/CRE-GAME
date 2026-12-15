@@ -1866,6 +1866,42 @@ owner retires the HTML file, the WebAssembly build goes with it.
 | + data layout (phase 5) | more; measured per index |
 | desktop app, native, all cores (phase 6) | ~3–4x faster than today |
 
+### Building quality landed (PR 1258, 2026-12-15): what is ported, what is not
+
+`BUILDING_QUALITY_PLAN.md`, all five phases, is on main. A building's
+condition is now four parts (roof, facade, mechanicals, lobby; `Holding.parts`),
+each with its own life, wear and grade (`s.gradesOf`, value.ts `GRADE_SHARE`).
+Upkeep is Maintain or Defer (`OPS_PLAN` has two entries; Reposition is gone).
+A works job replaces one part, like for like or one grade up or down
+(`Holding.program.grade`).
+
+**Mirrored in Rust and replayed identical** (rs-step, 112 replays plus CI):
+- `engine-rs/src/month/parts.rs`: value.ts partWear, partMaintainedWear,
+  partUpkeepBack, roofLeaking, partsMean, syncParts and maintainedWear.
+  PART_LIFE_Y and PART_WEAR are tables.
+- tickLeasing's condition block (`leasingmonth.rs`): parts, Maintain/Defer,
+  and the leak.
+- tickDevelopments' delivery (`devmonth.rs`): each part opens at its grade,
+  and `gradesOf` is written.
+- tickPrograms (`devmonth.rs`): the part becomes new, at the job's grade.
+- assetManagement's firm book (`assetmgmt.rs`): maintained wear.
+- Grade reads: `lots.rs` spec_of_grades/gradesOf, `rent.rs` (the bones),
+  `holding.rs` plant_save, and `dealview.rs`/`firmplans.rs` (job price by
+  part grade, catch-up by part).
+
+**Still TypeScript only.** Whoever ports these must use the rules above,
+not the old ones:
+1. dev.ts `tickAutoReplace` (sim.ts runs it right after tickPrograms). On a
+   holding with `autoReplace`, it starts the part furthest past due through
+   programRefusal/beginProgram. Fund holdings are skipped.
+2. The gut renovation finishing inside sim.ts tickMonth (`renovatingUntilM`).
+   It lifts every grade in `gradesOf` (or `specOf`), sets condIdx to the
+   ceiling and sets all four parts to it.
+3. Player actions: dev.ts `startProgram(s, parcels, bbl, id, grade?)`, which
+   uses partGrades/withPartGrade and prices at the grade, and the studio's
+   Custom grades (`planDevelopment` custom.grades, proforma
+   `gradesCostMult`).
+
 ## Rules while the port runs
 
 - **A piece being ported is frozen in TypeScript for that PR's life**;

@@ -3576,7 +3576,6 @@ returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it
   rewrites the parcel table, not the state).
 
 #### value.ts's reads for the screens (firms, 2026-12-15)
-
 `engine-rs/src/actions/valuereads.rs` holds value.ts's reads, under the split with loan month (they took a
 holding's income, occupancy and asks, and buildTier):
 - **The building's quality:** buildingGrade, buildingScore, condScore100, scoreCard, condIdxOf, condWear,
@@ -3586,28 +3585,36 @@ holding's income, occupancy and asks, and buildTier):
   collateralAsIs, isVacantLandLoanCollateral, leasedFeeValue, netWorth, portfolioMark, ownedHoldingValue, propertyTaxYr;
 - **The value bridges:** valueBridge and marketValueBridge. appraise::holding_value_parts and
   credit::owned_value_parts are the one copy of the appraisal: holding_value and owned_value read their `.value`.
-
 buildingScore on a screen reads the deed's recorded condition (streetCondIdxAt on the whole state). The score
 context's unrecorded read is scoreCard's.
-
 **How they were checked.** Replayed in test/rs-action/valuereads.mjs on states that vary a holding's condition,
 the street's record of a deed, buildings delivered at each spec and age, the stock vintages and the tier context,
 ground leases (with rent and without), and the year's appraisals.
-
 **landRead, whole (its own PR).** `land::Opt` now carries the whole LandOption (V − K, V, K, the trigger V*, β, σ,
 δ, the use), and `land::land_read_whole` the whole LandRead. The scheme is `residual_scheme`'s (every use's bid
 and working, the as-built records), with its upkeep. The hot path keeps its shape: `residual_core` stores the
 option's other fields, which it already computed, and nothing else.
-
 **How landRead was checked.** It was replayed with every winner reached (builder, holder, sales, texture), ripe and
 waiting options, and lots with no scheme. rs-shadow (3 months × 550991 and 12007), rs-step (refreshLandQueue,
 tickLandComps, refreshDevelopmentFeasibility) and rs-runner all pass.
-
 **Runner timing for landRead** (12 months, 550991, interleaved): base 71.0 s and 67.0 s, with it 73.7 s and
 67.7 s. The means are 69.0 s and 70.7 s, within the run-to-run spread (the base alone moved 4 s).
-
 **Finding:** engine-rs has two collateral_as_is, in networth.rs and monthclose.rs (owners: month close and
 loans). The replay used networth.rs's.
+#### The cast (storyline.ts headliners, 2026-12-15)
+`engine-rs/src/actions/storyline.rs`: headliners (the roles nemesis, neighbour, high-flyer, circling and upstart, then
+the biggest books to `max`), with arcOf, whyLine, comingFor and plans.ts firmPlanLine (bestPlan with the view
+planValues makes when handed none, as firmreads.rs latest_plan builds it, on resolveRec's record). The firm itself
+(`r`) is the state's rival as it serializes. labelOf is queries.rs's and beatsBetween stories.rs's; storyline.ts has
+no other interface read. Its marketAppraisal is tape.rs market_appraisal_as on a deed not the player's, and
+planning.rs market_appraisal (which writes) on a copy where a firm's deed is the player's.
+Proof: test/rs-action/storyline.mjs (ties, your defaulted paper in a firm's hands and filed on, deeds and jobs on the
+player's block, credit booms and crunches, distress on the tape, stress, upstarts, uncalled money, called-home and
+heirs' sales, planned holds, balloons, half-assembled blocks). 270 prepped states identical (3 seeds × 6 months ×
+15), every role and every living firm's arc reached (crisis 134, strained 121, raising 135, deploying 268,
+overreaching 170), every coming line (filed on 20, holds your loan 77, the plan 1495, must sell 398, planned hold
+118, balloons 1212, assembly 50, tops out 172, LP money 94); rs-action 180 replays (2 seeds, 2 months, fuzz 3; max
+6, 5 and 2). Findings: none differ.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

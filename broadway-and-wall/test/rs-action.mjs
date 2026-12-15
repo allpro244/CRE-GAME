@@ -67,6 +67,7 @@ const MODULES = [
   "sitegeo",
   "standing",
   "stories",
+  "storyline",
   "street",
   "study",
   "takeprivate",

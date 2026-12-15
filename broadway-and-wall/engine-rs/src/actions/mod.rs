@@ -53,6 +53,7 @@ pub mod settings;
 pub mod sitegeo;
 pub mod standing;
 pub mod stories;
+pub mod storyline;
 pub mod street;
 pub mod study;
 pub mod takeprivate;
@@ -195,6 +196,7 @@ const RUNS: &[Run] = &[
     settings::run,
     sitegeo::run,
     stories::run,
+    storyline::run,
     street::run,
     study::run,
     takeprivate::run,

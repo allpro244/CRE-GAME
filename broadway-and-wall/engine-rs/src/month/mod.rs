@@ -21,6 +21,7 @@ pub mod lots;
 pub mod leasingmonth;
 pub mod apprmonth;
 pub mod groundlease;
+pub mod blackswans;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -1454,6 +1455,17 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLandComps" => lots::with_parcels(|p| apprmonth::tick_land_comps(s, p)),
         // actions.ts tickGroundLeases: the player's ground leases (test/rs-step.mjs tickGroundLeases)
         "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
+        // blackswans.ts tickBlackSwans: the shocks from outside the city (test/rs-step.mjs tickBlackSwans)
+        "tickBlackSwans" => lots::with_parcels(|p| blackswans::tick_black_swans(s, p)),
+        // blackswans.ts forceBlackSwan, one arm a kind: each start proved without waiting on the dice
+        "forceSwanEmbargo" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "embargo", None)),
+        "forceSwanArrivals" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "arrivals", None)),
+        "forceSwanWave" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "wave", None)),
+        "forceSwanPanic" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "panic", None)),
+        "forceSwanAnchor" => lots::with_parcels(|p| blackswans::force_black_swan(s, p, "anchor", None)),
+        "forceSwanNation" => lots::with_parcels(|p| {
+            for k in ["pandemic", "war", "foreign", "techboom", "tradewar"] { blackswans::force_black_swan(s, p, k, None); }
+        }),
         "tickLeaseholds" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             leasingmonth::tick_leaseholds(s, p, &mut snap);

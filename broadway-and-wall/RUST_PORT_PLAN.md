@@ -1372,6 +1372,15 @@ the month much. So:
   read it from `tables.rs`, never retype it. TRAP: `GROUND_TENANTS` is not exported, so its eight rows are
   copied in `groundlease.rs`; change both together.
 
+- **The black swans** (step `tickBlackSwans` in `month/blackswans.rs`, and `forceSwan*` steps that start each kind
+  without waiting on the dice). The capital wave's phases, the panic and its lender loss, the old campus, the
+  embargo, the arrivals, the five national swans and their published hooks, and the anchor employers (chosen,
+  walking, breaking ground, reviewed, leaving). TRAP: `publishNatSwans` builds the sector maps with
+  `sec[k] = (sec[k] ?? 0) + d`, so their key order is the order the swans first touch each sector; the Rust keeps
+  an ordered list, not a map. TRAP: a "coming" anchor that does not walk falls through into the "here" block in
+  the same month (no `continue`). TRAP: the test towns have fewer than two growth poles, so anchors never fire
+  without the replay's `prepPoles`. TRAP: `ANCHOR_KIND` is not exported; its rows are copied in `blackswans.rs`.
+
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its
   balloons, its squeeze and its reviews.

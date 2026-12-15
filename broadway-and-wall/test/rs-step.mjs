@@ -158,6 +158,13 @@ const ALL = {
   annualAppraisals: (s) => { E.annualAppraisals(s, parcels); },
   tickLandComps: (s) => { E.tickLandComps(s, parcels); },
   tickGroundLeases: (s) => { E.tickGroundLeases(s, parcels); },
+  tickBlackSwans: (s) => { E.tickBlackSwans(s, parcels, Object.keys(parcels), null); },
+  forceSwanEmbargo: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "embargo"); },
+  forceSwanArrivals: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "arrivals"); },
+  forceSwanWave: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "wave"); },
+  forceSwanPanic: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "panic"); },
+  forceSwanAnchor: (s) => { E.forceBlackSwan(s, parcels, Object.keys(parcels), null, "anchor"); },
+  forceSwanNation: (s) => { for (const k of ["pandemic", "war", "foreign", "techboom", "tradewar"]) E.forceBlackSwan(s, parcels, Object.keys(parcels), null, k); },
   // leasing.ts respondLOI on every live letter: accept, pass, or one of six counters (none, +3% with no free rent,
   // best and final at +10%, +15% and half the TI with the answer due, a longer term and a steeper bump, a cheaper
   // shorter lease with more free rent and the answer due); the whole state is compared
@@ -2146,6 +2153,53 @@ const PREP = {
     if (r < 0.3) x.cash = 1e3; else if (r < 0.5) x.cash = 1e9;
     if (rand() < 0.5) x.econ.creditIdx = 0.4;
   },
+  // every swan on the board at every age: the national five (a boom at the month it breaks or holds, ones running out),
+  // the capital wave in each phase at its turn, a panic easing and ending, the old campus, arrivals ending, anchors
+  // coming (walking or breaking ground), here (reviewed, staying or leaving) and leaving (pulling or gone); a city
+  // under a control board and a populist mayor; the opening year
+  tickBlackSwans: (x) => {
+    const keys = Object.keys(parcels), m = x.month;
+    prepPoles(x);
+    for (const k of ["pandemic", "war", "foreign", "techboom", "tradewar"]) {
+      if (rand() < 0.5) continue;
+      E.forceBlackSwan(x, parcels, keys, null, k);
+      const sw = x.econ.natSwans.at(-1);
+      sw.m0 = k === "techboom" && rand() < 0.4 ? m - sw.len : m - Math.floor(rand() * 200);
+    }
+    const r = rand();
+    if (r < 0.6) x.econ.capWave = { phase: ["in", "hold", "out", "fade"][Math.floor(rand() * 4)], leftM: rand() < 0.6 ? 1 : 5, len: 36, from: 0, to: -1.1, share: 0.05 };
+    if (rand() < 0.5) x.econ.panic = { leftM: rand() < 0.5 ? 0 : 3, force: rand() < 0.5 ? 0.045 : 0.6 };
+    if (rand() < 0.4) x.econ.campus = { pole: 0, leftM: rand() < 0.3 ? 0 : 6, pullM: 0.001, jump: 5, name: "Old Campus", ...(rand() < 0.2 ? { walkM: m - 1 } : {}) };
+    if (rand() < 0.5) x.econ.arrivals = { leftM: rand() < 0.4 ? 0 : 4, monthly: 0.002 };
+    if (rand() < 0.7) {
+      for (let i = 0; i < 3; i++) {
+        delete x.econ.anchors;
+        E.forceBlackSwan(x, parcels, keys, null, "anchor");
+        const got = (x.econ.anchors ?? []).at(-1);
+        if (!got) break;
+        const kept = [...(x.prepAnchors ?? []), got];
+        x.prepAnchors = kept;
+      }
+      const list = x.prepAnchors ?? [];
+      delete x.prepAnchors;
+      list.forEach((a, i) => {
+        a.id = i + 1;
+        a.state = ["coming", "here", "leaving"][i % 3];
+        if (rand() < 0.5) a.costAt -= 0.4; else a.costAt += 0.4;
+        a.breakM = m - (rand() < 0.8 ? 1 : -3);
+        if (a.state !== "coming") { a.reviewM = m - (rand() < 0.7 ? 1 : -5); a.leftM = rand() < 0.5 ? 0 : 3; }
+      });
+      if (list.length) x.econ.anchors = list;
+    }
+    if (x.econ.gov) {
+      const g = rand();
+      if (g < 0.2) x.econ.gov.control = { sinceM: m - 1, balancedYrs: 0 };
+      else if (g < 0.5) { x.econ.gov.mayor.platform = "populist"; for (const a of x.econ.anchors ?? []) a.platformAt = "growth"; }
+    }
+    if (rand() < 0.15) x.month = 6;
+  },
+  // a town with growth poles on real blocks, for an anchor to pick one
+  forceSwanAnchor: (x) => { prepPoles(x); },
   tickLeaseholds: (x) => {
     prepLots(x);
     const keys = Object.keys(parcels), m = x.month;
@@ -3331,6 +3385,12 @@ function prepMarket(x) {
   else if (r < 0.8 && e.gov?.policy) e.gov.policy.abate = { pct: rand() * 0.8, years: 1 + Math.floor(rand() * 15) };
   if (rand() < 0.3) for (const k of Object.keys(e.rentIdx ?? {})) e.rentIdx[k] *= 0.6 + rand() * 0.8;
   if (rand() < 0.2) e.costIdx *= 0.8 + rand() * 0.5;
+}
+// growth poles on real blocks (an anchor's campus is the biggest lot on its pole's block); some towns keep their own
+function prepPoles(x) {
+  if ((x.poles?.length ?? 0) >= 2 && rand() < 0.5) return;
+  const blocks = [...new Set(Object.values(parcels).map((r) => r.block))];
+  x.poles = [0, 1, 2].map(() => ({ cx: rand() * 400, cy: rand() * 400, r: 300, drift: 0, level: -4 + 10 * rand(), name: blocks[Math.floor(rand() * blocks.length)] }));
 }
 function prepLots(x) {
   const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];

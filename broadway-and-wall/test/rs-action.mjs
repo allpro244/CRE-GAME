@@ -820,7 +820,7 @@ const ACTIONS = {
   rivalEquity: { read: true, noWhy: true, ts: (s, [id]) => { const r = s.rivals.find((x) => x.id === id); return r ? E.rivalEquity(E.markRival(s, parcels, r), r) : null; }, prep: standingState,
     cases: (s) => s.rivals.filter((r) => r.failedM === undefined).slice(0, 4).map((r) => [r.id]) },
   streetStanding: { read: true, noWhy: true, ts: (s, a) => E.streetStanding(s, parcels, ...a), prep: standingState, cases: () => [[], [5e6], [-1e6]] },
-  positiveLeverage: { read: true, refused: (r) => r.count === 0, ts: (s) => E.positiveLeverage(s, parcels), prep: standingState, cases: () => [[]] },
+  positiveLeverage: { read: true, noWhy: true, ts: (s) => E.positiveLeverage(s, parcels), prep: standingState, cases: () => [[]] },
   syndicateView: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.syndicateView(s, parcels, b), prep: recapState, cases: (s) => [...Object.keys(s.syndications ?? {}), ...Object.keys(s.holdings ?? {}).slice(0, 1)].map((b) => [b]) },
 };
 

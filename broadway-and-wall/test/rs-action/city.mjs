@@ -15,7 +15,7 @@ function cityState(x) {
 /** cityState, and a register with no mainland market, or none at all (an old save). */
 function hhState(x) {
   cityState(x);
-  if (x.households && rand() < 0.2) delete x.households.mk;
+  if (x.households && rand() < 0.4) delete x.households.mk;
   else if (rand() < 0.12) delete x.households;
 }
 const civic = (s) => [...Object.keys(s.civicLand ?? {}).slice(0, 3), ...held(s).slice(0, 2), ...OTHER];

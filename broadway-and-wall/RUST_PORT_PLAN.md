@@ -3353,6 +3353,14 @@ the caller), but neither side holds it in the state: a crossing between two nami
 tenant's name could be drawn again. Not seen in a replay (rs-drive --held is clean for 12 months on both seeds).
 Left until one shows it; the fix then is the month's set in the state, or the month's departed names.
 
+- The firms' turn split (corporate, 2026-12-15): the stretch sim.ts held in TypeScript from the yield to the end of
+  the firms' window is now the yield alone (runner.rs `firmsYield`: the helpers seed TypeScript's land memo and write
+  nothing to the state), then `tickRivals` as a viaTs (firms' port flips it), then tickRivalAssembly,
+  tickRivalTakeovers, tickCorporate and tickOffTape held in Rust. The window (rivals.ts withFirmWindow, leasing.ts
+  withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
+  TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
+  held drive crosses 192 times a seed for 12 months, from 432.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy

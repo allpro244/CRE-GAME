@@ -29,6 +29,8 @@ const CASES = Number(arg("--cases", 0));
 const MODULES = [
   "assembly",
   "buy",
+  "buybox",
+  "comps",
   "debt",
   "groundlease",
   "leasing",

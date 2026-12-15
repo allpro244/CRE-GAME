@@ -295,6 +295,14 @@ const ACTIONS = {
   workoutMood: { read: true, refused: (r) => !r.willExtend, ts: (s, a) => E.workoutMood(s, ...a), cases: (s) => [...(s.lenders ?? []).map((l) => [l.name]), ...Object.values(s.workouts ?? {}).map((w) => [w.lender, w.bbl])], prep: (x) => { ACTIONS.workoutState(x); for (const l of x.lenders ?? []) if (rand() < 0.4) l.capital *= 0.1 + 0.5 * rand(); } },
   // read only: the deeds a pool could take (the facility states, files, sales, partners)
   pledgeable: { read: true, refused: (r) => !r.length, ts: (s) => E.pledgeable(s, parcels), cases: () => [[]], prep: (x) => { ACTIONS.payOffLoan.prep(x); if (rand() < 0.3) ACTIONS.workoutState(x); } },
+  // read only: a deed's debt readings, on its holding and on a what-if one with the loan halved
+  ...Object.fromEntries([["dscr", (s, r, h) => E.dscr(r, s, h)], ["ltv", (s, r, h) => E.ltv(r, s, h, parcels)], ["lenderValue", (s, r, h) => E.lenderValue(s, r, h, parcels)],
+    ["equityCureNeed", (s, r, h) => E.equityCureNeed(r, s, h, parcels)], ["covenantNoiYr", (s, r, h) => E.covenantNoiYr(s, r, h)]].map(([k, f]) => [k, {
+    read: true, oneSided: k === "lenderValue", refused: (r) => r === null || !(r > 0),
+    ts: (s, a) => { const r = E.resolveRec(parcels, s, a[0]); const h = a[1] ?? s.holdings[a[0]]; return r && h ? f(s, r, h) : null; },
+    cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [[h.bbl], ...(h.loan ? [[h.bbl, { ...h, loan: { ...h.loan, balance: h.loan.balance / 2, monthlyPmt: h.loan.monthlyPmt / 2 } }]] : [])]),
+    prep: (x) => ACTIONS.paydownLoan.prep(x),
+  }])),
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {

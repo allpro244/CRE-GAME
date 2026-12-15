@@ -78,6 +78,7 @@ pub mod appraise;
 pub mod mark;
 pub mod bidder;
 pub mod firmbills;
+pub mod firmdebt;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
@@ -125,6 +126,7 @@ pub mod tables;
 pub mod takeprivate;
 pub mod talks;
 pub mod firmentry;
+pub mod corporate;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -167,6 +169,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         "firmEntryPitchAll" => { let p = firmentry::firm_entry_pitch(s); return ret(&[p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, if p.distress { 1.0 } else { 0.0 }].map(crate::state::JsNum)); }
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
+        "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
@@ -2175,6 +2178,15 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
+        "coverCashShortfall" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            ret(&credit::cover_cash_shortfall(s, &mut dv, p, &mut snap))
+        }),
+        // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
+        "retireFoldedLoans" => lots::with_parcels(|p| { streetloans::retire_folded_loans(s, p); }),
         "tickLoc" => lots::with_parcels(|p| {
             credit::loc_memo_clear();
             let mut snap = lots::TownSnap::new(s, p);
@@ -2217,6 +2229,18 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             for (i, k) in [K::Forced, K::Deficiency, K::Seized, K::Dpo].into_iter().enumerate() { playerexit::mark_sponsor(s, k, &format!("{} Main St", i + 1), 1e6 * (i as f64 + 0.3)); }
             ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each listed
+        "maturityWindowAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<(f64, Vec<String>)> = Vec::new();
+            for i in 0..s.rivals.len() {
+                let aim = firmdebt::ltv_aim(s, &s.rivals[i]);
+                let town = maturities::Town::new(s, p);
+                let mut own: Vec<String> = Vec::new();
+                firmdebt::maturity_window(s, &town, i, &mut own);
+                out.push((aim, own));
+            }
+            ret(&out)
         }),
         // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
         "tickLedger" => lots::with_parcels(|p| {

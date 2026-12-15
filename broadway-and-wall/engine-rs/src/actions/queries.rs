@@ -366,11 +366,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "mixName" => or_null(with_rec(s, &b, |rec, _| Value::String(screens::mix_name(rec)))),
         // (mix): passed as its entries, [use, share] in its key order (a JSON object argument would arrive with its keys
         // sorted); `mix[k] ?? 0`: a null share reads 0
-        "dominantOf" => {
-            let mut m: JsMap<JsNum> = JsMap::new();
-            for e in arg(args, 0).as_array().into_iter().flatten() { if let Some(k) = e.get(0).and_then(Value::as_str) { m.set(k, JsNum(e.get(1).and_then(Value::as_f64).unwrap_or(0.0))); } }
-            ans(Value::String(crate::month::devmonth::dominant_of(&m).into()))
-        }
+        // dominantOf is answered by actions/dev.rs
         "capReadLine" => ans(screens::cap_read_line(&s.econ, &b).map_or(Value::Null, Value::String)),
         // rivals.ts (s), (s, rec)
         "marketAppetite" => ans(n(crate::month::firmdeals::market_appetite(s))),

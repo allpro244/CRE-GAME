@@ -118,7 +118,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ret(serde_json::json!({ "h": jn(h), "who": who, "vc": jn(vc) }))
         }
         // ---- proforma.ts: the desk's massing and programme reads (a record passed as its bbl)
-        "dominantOf" => ret(Value::String(dominant_of_ordered(&super::ordered_mix(0, &[]).unwrap_or_default()).into())),
+        "dominantOf" => ret(Value::String(dominant_of_arg().into())),
         "farMaxFor" => ret(rec_arg(s, args, 0).map_or(Value::Null, |r| jn(far_max_for(&r)))),
         "gradesCostMult" => ret(serde_json::from_value::<BuildGrades>(arg(args, 0).clone()).map_or(Value::Null, |g| jn(crate::month::devplan::grades_cost_mult(&g)))),
         "specCostMult" => ret(jn(crate::month::dealview::spec_cost_mult(num(args, 0)))),
@@ -992,10 +992,21 @@ fn rec_arg(s: &GameState, args: &[Value], i: usize) -> Option<ParcelRecord> {
 }
 /// A built class's place in the kernel's tables; None for any other use.
 fn class_ix(u: &str) -> Option<usize> { ["office", "retail", "multifamily", "industrial"].iter().position(|c| *c == u) }
-/// proforma.ts dominantOf: the first key holding the largest share ("office" for none).
-fn dominant_of_ordered(m: &JsMap<JsNum>) -> String {
+/// proforma.ts dominantOf: the first key holding the largest share ("office" for none); a missing or null share is 0
+/// (`mix[k] ?? 0`). The mix comes as an object in its written order, or as its entries (`[[use, share], ...]`).
+fn dominant_of_arg() -> String {
+    use super::Ordered;
+    let share = |v: &Ordered| match v { Ordered::Num(n) => *n, _ => 0.0 };
+    let pairs: Vec<(String, f64)> = match super::ordered_arg(0) {
+        Some(Ordered::Obj(m)) => m.0.iter().map(|(k, v)| (k.to_string(), share(v))).collect(),
+        Some(Ordered::Arr(a)) => a.iter().filter_map(|e| match e {
+            Ordered::Arr(kv) => match kv.first() { Some(Ordered::Text(k)) => Some((k.clone(), kv.get(1).map_or(0.0, share))), _ => None },
+            _ => None,
+        }).collect(),
+        _ => Vec::new(),
+    };
     let (mut best, mut bv): (Option<&str>, f64) = (None, f64::NEG_INFINITY);
-    for (k, v) in m.0.iter() { if best.is_none() || v.0 > bv { best = Some(k); bv = v.0; } }
+    for (k, v) in &pairs { if best.is_none() || *v > bv { best = Some(k); bv = *v; } }
     best.unwrap_or("office").to_string()
 }
 /// proforma.ts farMaxFor

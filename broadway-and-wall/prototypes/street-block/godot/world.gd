@@ -361,6 +361,8 @@ func _bidx_build() -> void:
 
 
 # How high the neighbours stand against wall p->q (CCW ring): 0 if any part of it looks onto open air.
+var cover_skip := ""   # a lot whose own volumes do not count as neighbours (an arcade's set-back wall)
+
 func _cover(p: Vector2, q: Vector2, base: float) -> float:
 	if bidx.is_empty():
 		_bidx_build()
@@ -372,7 +374,7 @@ func _cover(p: Vector2, q: Vector2, base: float) -> float:
 		var s: Vector2 = p + e * f + n2 * 1.2
 		var best := 0.0
 		for it in bidx.get(Vector2i(floori(s.x / 30.0), floori(s.y / 30.0)), []):
-			if it[1] > base + 2.0 or it[2] < base + 2.0 or it[2] <= best or dyn.has(it[3]):
+			if it[1] > base + 2.0 or it[2] < base + 2.0 or it[2] <= best or dyn.has(it[3]) or it[3] == cover_skip:
 				continue
 			if (it[4] as Rect2).has_point(s) and Geometry2D.is_point_in_polygon(s, it[0]):
 				best = it[2]
@@ -752,10 +754,19 @@ func _build_cell(key: String) -> void:
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
 		var cp := _crown_plan(b, fam)
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
-		if cp.is_empty():
-			_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(key2), false, false, roofed, gk, int(b["year"]), key2, int(b.get("_i", -1)))
-		else:
-			_volume(mb, b["r2"], float(b["base"]), cp["cut"], fam, _tint(key2), false, false, true, gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		var b0 := float(b["base"])
+		var ar := _arcade_plan(b, fam)
+		if not ar.is_empty():
+			# the colonnade: the ground floor set back behind columns, the tower carried over it
+			cover_skip = key2
+			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2)
+			cover_skip = ""
+			_arcade(mb, b["r2"], ar, _tint(key2), fam)
+			b0 = ar["h"] - 0.4
+			gk = G_NONE
+		var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)))
+		if not cp.is_empty():
 			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
@@ -795,6 +806,65 @@ func _build_buildings() -> void:
 	for key in vols_by_cell:
 		_build_cell(key)
 	bt["cells"] = (Time.get_ticks_usec() - t) / 1000
+
+
+# ARCADES. A freestanding post-war office or apartment tower often stands on columns: the ground
+# floor glazed and set back 3 m behind a colonnade, a covered walk round it (the plaza bonus of
+# the 1961 zoning). {} unless the lot qualifies; same answer every time it is asked.
+var arcade_cache := {}
+
+func _arcade_plan(b: Dictionary, fam: String) -> Dictionary:
+	var bbl := str(b["bbl"])
+	if float(b["base"]) > 0.5 or bbl == "" or landmark_bbls.has(bbl):
+		return {}
+	if arcade_cache.has(bbl):
+		return arcade_cache[bbl]
+	var out := {}
+	var si: Dictionary = style_info.get(fam, {})
+	var floors := int(b["floors"])
+	if not si.is_empty() and int(b["year"]) >= 1955 and floors >= 8 and str(b["cls"]) in ["office", "mixed", "multifamily", "hotel"] \
+			and si["kind"] in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_CURTAIN, FAC.K_FINS, FAC.K_RIBBON, FAC.K_MIDC] and _h(bbl + "arc") < 0.45:
+		var ring := _ccw(b["r2"])
+		var free := true
+		for i in ring.size():
+			var p := ring[i]
+			var q := ring[(i + 1) % ring.size()]
+			if p.distance_to(q) > 0.5 and _cover(p, q, 0.0) > 0.0:
+				free = false
+				break
+		if free:
+			var off := Geometry2D.offset_polygon(ring, -3.0)
+			if not off.is_empty() and _area(off[0]) > _area(ring) * 0.4:
+				var fh: float = si["fh"]
+				out = {"inset": _ccw(off[0]), "h": fh * (1.0 if floors < 20 else 2.0), "fh": fh}
+	arcade_cache[bbl] = out
+	return out
+
+
+func _arcade(mb: MB, ring: PackedVector2Array, ar: Dictionary, tint: Color, fam: String) -> void:
+	ring = _ccw(ring)
+	var h: float = ar["h"]
+	var col: Color = style_info[fam]["trim"] * (0.9 + 0.2 * tint.g)
+	var all := []
+	for v in ring: all.append(true)
+	# the ceiling of the walk and the beam along its front: a band 3 m deep, inward
+	_band(mb, ring, all, h - 0.4, h, -3.0, col * 0.8)
+	# columns along every edge, at about 6 m, one on each corner
+	var N := ring.size()
+	for i in N:
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < 1.0:
+			continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)
+		var k := maxi(1, roundi(L / 6.0))
+		for j in k:
+			var at := p + t * (L * float(j) / float(k)) - n * 0.45
+			if j == 0:
+				at += t * 0.45
+			_box(mb, band_mat, Vector3(at.x, 0.0, at.y), Vector2(0.7, 0.7), h - 0.4)
 
 
 # CROWNS. A tower's top as the old renderer drew it (RealCity crown kinds, by family): the deco
@@ -1131,7 +1201,7 @@ func _wall_kit(b: Dictionary) -> void:
 		var n := Vector2(t.y, -t.x)
 		var yaw := atan2(n.x, -n.y)
 		var at := p + t * dpos + n * 0.02
-		if (gk & 15) == G_LOBBY and top > 6.0:
+		if (gk & 15) == G_LOBBY and top > 6.0 and _arcade_plan(b, fam).is_empty():
 			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
 		elif (gk & 15) == G_DOOR and year < 1960 and cls != "industrial":
 			_add_prop("steps", g3(at.x, at.y, KERB_H - 0.05), yaw)

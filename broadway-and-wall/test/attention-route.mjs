@@ -18,7 +18,7 @@ const ok = (name, cond, detail = "") => {
   else console.log(`PASS  ${name}${detail ? " — " + detail : ""}`);
 };
 
-const routed = (route) => !!(route.page || route.auction);
+const routed = (route) => !!route.page;
 
 const seen = new Set();
 for (let si = 0; si < SEEDS; si++) {

@@ -15,3 +15,7 @@ out-shell
 assets/hero/*.glb
 assets/hero/*.import
 assets/payload-*.json
+
+# generated test data: payloads by tools/bootstrap.sh (payload.sh), the game's life by tools/life.sh
+assets/payload-*.json
+assets/life-*.json

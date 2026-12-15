@@ -13,6 +13,7 @@ ln -sfn "$(readlink -f "$HERE/assets/tex")" "$D/tex"
 ln -sfn "$(readlink -f "$HERE/assets/props")" "$D/props"
 [ -d "$HERE/assets/kit" ] && ln -sfn "$HERE/assets/kit" "$D/kit"
 [ -d "$HERE/assets/hero" ] && ln -sfn "$HERE/assets/hero" "$D/hero"
+[ -d "$HERE/assets/life" ] && ln -sfn "$HERE/assets/life" "$D/life"
 sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' "$G/project.godot" > "$D/project.godot"
 godot --headless --path "$D" --import >/dev/null 2>&1 || true
 echo "dev project ready: $D"

@@ -34,6 +34,7 @@ const MODULES = [
   "leasing",
   "lendersreads",
   "offmarket",
+  "portfolio",
   "queries",
   "settings",
 ];

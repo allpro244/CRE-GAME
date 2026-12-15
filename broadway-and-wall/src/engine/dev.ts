@@ -5,7 +5,7 @@
 // max, pay hard+soft cost per sf, fund with a 60% interest-only construction
 // loan, wait 4-6 quarters while the building rises on the map, then lease up
 // from empty. A modest random cost/schedule overrun keeps it honest.
-import { askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, PART_IDS, partSpec, specOfGrades, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, buildTier, gradesAt, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
+import { GRADE_KEYS, askPctOfStance, askStanceOfPct, swapLandMemo, type LandMemoState, classValuePsf, resolveRec, marketRentPsfYr, landValue, landRead, ownedHoldingValue, restrikeAppraisal, condGrade, condCeiling, openingCondIdx, opexPsf, plantSave, PART_END, PART_IDS, partSpec, specOfGrades, partNew, partsMean, partDueM, type PartId, developmentHurdle, DEV_MARGIN, HARD_COST_PSF, SOFT_COST, CONTINGENCY, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX, heightPremium, constructionTypeMult, mergedTouched, rentableSf, rentableFromSpec, useRentableSf, zonePermits, zoneUseBar, heightCapFloors, corniceDatum, townMaturity, BUILD_TIERS, buildTier, gradesAt, specWearMult, schemeFloorLadder, incomeValueAsIs, ownerAskPsf, siteCostMult, siteGroundMult, tradeAreaDemand } from "./value";
 import type { ParcelTable, ParcelRecord, BuildGrades } from "@/data/types";
 import { rentMultOf } from "./regime";
 import type { BtsCommitment, Builder, BuildingDesign, BuildingParts, BuiltClass, Contract, Holding, DevUse, Development, Econ, GameState, JobSaid, MerchantBook, Rival, UseMix } from "./types";
@@ -3894,6 +3894,44 @@ export function tickAutoReplace(s: GameState, parcels: ParcelTable) {
     }
     if (best && !programRefusal(s, parcels, bbl, h, rec, best)) beginProgram(s, parcels, bbl, rec, best, true);
   }
+}
+
+/**
+ * A GUT RENOVATION FINISHES (sim.ts tickMonth runs it on each deed whose
+ * `renovatingUntilM` has come, before the month's income): the grades lifted
+ * a step toward modern, the condition to the building's ceiling, all four
+ * parts with it. Mutates the holding and the state.
+ */
+export function finishRenovation(s: GameState, h: Holding, rec: ParcelRecord): void {
+  // Grade is a READING of condIdx. Writing the label alone lasted one
+  // month: tickLeasing recomputes h.condition = condGrade(h.condIdx) from
+  // the index nobody lifted, so a $210/sf gut bought one month of "good".
+  // One code path owns grade — lift the index to the building's ceiling.
+  //
+  // A gut moves the BONES toward (not to) modern. condCeiling reads
+  // yearBuilt and buildSpec only: floor-to-floor height and the core stay
+  // what they are (yearBuilt is left alone — a 1928 building never becomes
+  // a 2015 one), but a full re-clad and re-plant does lift the
+  // specification. The 0.4 step toward 0.75 is that lift. QUALITY_BALANCE_PLAN.md §1.
+  // The lifted spec is saved state (s.specOf, read by resolveRec), not a
+  // write to the static parcel table, which a reload rebuilds without it.
+  const spec0 = rec.buildSpec ?? 0.5;
+  const lift = (x: number) => x < 0.75 ? x + 0.4 * (0.75 - x) : x;
+  const spec = lift(spec0);
+  // built part by part (phase 5): every grade takes the same step
+  const g0 = s.gradesOf?.[h.bbl];
+  const grades = g0 ? { bones: lift(g0.bones), roof: lift(g0.roof), facade: lift(g0.facade), mech: lift(g0.mech), lobby: lift(g0.lobby) } : undefined;
+  if (grades) for (const k of GRADE_KEYS) grades[k] = +grades[k].toFixed(4);
+  if (grades) s.gradesOf![h.bbl] = grades;
+  else if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
+  const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: grades ? specOfGrades(grades) : spec, ...(grades ? { grades } : {}) };
+  h.condIdx = condCeiling(ceilingRec, s.month);
+  // a gut replaces all four parts (Holding.parts)
+  h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };
+  h.condition = condGrade(h.condIdx);
+  h.lastCapM = s.month;
+  delete h.renovatingUntilM;
+  s.news.unshift({ q: s.month, kind: "deal", text: `Renovation complete · ${rec.address}. Space back on the market at the new rent.` });
 }
 
 export function setStance(s: GameState, bbl: string, stance: number, use?: BuiltClass): GameState {

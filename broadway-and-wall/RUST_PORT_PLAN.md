@@ -3051,7 +3051,8 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   call go through the same entry: refiQuotes (the whole card, its words included) and deskAdvice, facilityQuotes
   and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads (spendable, locRate, locAvailable,
   locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics, facilityDrawTerms, creditBookRoom,
-  privateSleeveCapacity, workoutMood, pledgeable). Not reached by the replays yet: a fund's GP advance cap
+  privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv, lenderValue, equityCureNeed and
+  covenantNoiYr, on its holding or a what-if one the screen passes). Not reached by the replays yet: a fund's GP advance cap
   refusing, Cordage's mezz window shut, the credit book's limit on buyNote, a release price over what the player
   has.
 

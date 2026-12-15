@@ -691,7 +691,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			# the parapet's inner face, seen from the roof and from above
 			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
 	if slab:
-		_roof(mb, ring, top, tint, fam, year)
+		_roof(mb, ring, top, tint, fam, year, bbl, vid)
 		return
 	if para > 0.0:
 		var cap := _lin("cfcac0") if wc.get_luminance() < 0.35 else _lin("6c7074")   # the coping stands out from the wall
@@ -763,7 +763,68 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
 				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"], roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
-	_roof(mb, ring, top, tint, fam, year)
+	_roof(mb, ring, top, tint, fam, year, bbl, vid)
+
+
+# The rings of the same building's taller volumes standing on this roof (a setback's tower).
+func _uppers(ring: PackedVector2Array, top: float, bbl: String, vid: int) -> Array:
+	var out := []
+	if bbl == "" or vid < 0:
+		return out
+	if bidx.is_empty():
+		_bidx_build()
+	var c := _centroid(ring)
+	var seen := {}
+	for v in ring:
+		for it in bidx.get(Vector2i(floori(v.x / 30.0), floori(v.y / 30.0)), []) + bidx.get(Vector2i(floori(c.x / 30.0), floori(c.y / 30.0)), []):
+			if it[3] != bbl or it[5] == vid or seen.has(it[5]) or float(it[1]) < top - 0.6 or float(it[2]) <= top + 1.0:
+				continue
+			seen[it[5]] = true
+			out.append(it[0])
+	return out
+
+
+# Furniture on a paved roof deck or setback terrace, about half of them: planters along the
+# parapet, a table under an umbrella, a pergola over loungers -- kept off the tower that stands on
+# the terrace and 1.5 m in from the parapet. Placed while the city loads (the props are baked then).
+func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, uppers: Array) -> void:
+	if props_baked or bbl == "" or _h(bbl + "dress" + str(vid)) > 0.5:
+		return
+	ring = _ccw(ring)
+	var free := func(pt: Vector2, rad: float) -> bool:
+		for o in [Vector2.ZERO, Vector2(rad, 0), Vector2(-rad, 0), Vector2(0, rad), Vector2(0, -rad)]:
+			if not Geometry2D.is_point_in_polygon(pt + o, ring):
+				return false
+			for u in uppers:
+				if Geometry2D.is_point_in_polygon(pt + o, u):
+					return false
+		return true
+	var n_items := 0
+	prop_owner = bbl
+	for i in ring.size():
+		if n_items >= 5:
+			break
+		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
+		var L := p.distance_to(q)
+		if L < 4.0:
+			continue
+		var t := (q - p) / L
+		var inn := Vector2(-t.y, t.x)   # inward on a ccw ring
+		var hk := _h(bbl + "dk" + str(vid) + "," + str(i))
+		var yaw := atan2(t.y, t.x)   # the model's x along the parapet
+		if hk < 0.45:
+			var at := (p + q) * 0.5 + inn * 1.0
+			if free.call(at, 0.9):
+				_add_prop("deck_planter", g3(at.x, at.y, top), yaw); n_items += 1
+		elif hk < 0.75:
+			var at := (p + q) * 0.5 + inn * 2.6
+			if free.call(at, 1.7):
+				_add_prop("deck_umbrella", g3(at.x, at.y, top), hk * TAU); n_items += 1
+		elif L > 6.0:
+			var at := (p + q) * 0.5 + inn * 3.0
+			if free.call(at, 2.2):
+				_add_prop("deck_pergola", g3(at.x, at.y, top), yaw); n_items += 1
+	prop_owner = ""
 
 
 # The roof: a flat roof's finish by age and kind (roofs.gdshader): tar and gravel on pre-war roofs,
@@ -774,7 +835,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 const ROOF_TONES := {0: ["eceae4", "e2e2dc", "d6d8d6"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
 	3: ["ffffff"], 4: ["a8a090", "9c968c", "b4aa96"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["38393b", "404143"], 7: ["3e4246", "4a4e52", "34383c"]}
 
-func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950) -> void:
+func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950, bbl := "", vid := -1) -> void:
 	var r := fposmod(tint.a * 13.7, 1.0)
 	var kind := 1
 	var k_: int = style_info.get(fam, {}).get("kind", -1)
@@ -790,6 +851,13 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.78 else (3 if r < 0.795 else 4)))   # green roofs begin: rare (about 1 in 65)
 	else:
 		kind = 0 if r < 0.5 else (3 if r < 0.535 else (4 if r < 0.72 else (1 if r < 0.88 else 6)))   # NYC green roofs stay rare even new: about 1 in 30
+	# a setback terrace (the same building's tower stands on part of this roof) is paved for its
+	# tenants more often than not
+	var uppers := _uppers(ring, top, bbl, vid)
+	if not uppers.is_empty() and _h(bbl + "terr" + str(vid)) < 0.65:
+		kind = 4
+	if kind == 4:
+		_deck_dress(ring, top, bbl, vid, uppers)
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
 	rc.a = kind / 255.0
@@ -2172,7 +2240,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike"]:
+	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh
@@ -2193,7 +2261,10 @@ func _proc_props() -> void:
 		push_warning("rooftop kit missing: run blender/build_kit.py")
 
 
+var props_baked := false
+
 func _build_props() -> void:
+	props_baked = true
 	var tk := Time.get_ticks_usec()
 	_proc_props()
 	bt["kitload"] = (Time.get_ticks_usec() - tk) / 1000

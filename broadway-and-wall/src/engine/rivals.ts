@@ -1847,7 +1847,7 @@ function frameBid(s: GameState, r: Rival, j: NonNullable<GameState["cityJobs"]>[
   return Math.max(0, value / (1 + M) - toFinish - pf.leaseUpForgone);
 }
 
-function orphanToTape(s: GameState, parcels: ParcelTable) {
+export function orphanToTape(s: GameState, parcels: ParcelTable) {
   for (const j of s.cityJobs ?? []) {
     if (!j.orphaned) continue;
     // A frame that did not sell goes back on the tape, cheaper. Standing steel

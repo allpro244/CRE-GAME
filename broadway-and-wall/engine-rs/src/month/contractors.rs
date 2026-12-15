@@ -66,11 +66,11 @@ fn live_jobs(s: &GameState) -> Vec<(J, Who)> {
 }
 
 /// crewMonthValue (contractors.ts): what one crew bills in a month at direct cost.
-fn crew_month_value(s: &GameState) -> f64 {
+pub(super) fn crew_month_value(s: &GameState) -> f64 {
     let e = &s.econ;
     tb::GC_JOB_SF * get(tb::HARD_COST_PSF, "office").unwrap() * e.costInputIdx.map_or(e.costIdx.0, |v| v.0) / tb::JOB_MONTHS
 }
-fn workforce(s: &GameState) -> f64 { max(1.0, s.econ.crewWorkforce.map_or(10.0, |v| v.0)) }
+pub(super) fn workforce(s: &GameState) -> f64 { max(1.0, s.econ.crewWorkforce.map_or(10.0, |v| v.0)) }
 fn steady(s: &GameState) -> f64 { max(0.0, s.econ.crewSteady.map_or(0.0, |v| v.0) + s.econ.crewOwed.map_or(0.0, |v| v.0)) }
 
 /// book (contractors.ts): the contractors' book, opened with N_GC firms if there is none.
@@ -113,12 +113,12 @@ fn markup(share: f64, booked: f64, load: f64, cap: f64, key: &str) -> f64 {
     tb::OHP + tb::BID_SLOPE * (u - 1.0) + estimate_error(key)
 }
 /// The month's order books: a live contractor's id and its load, in the book's order (a JavaScript Map).
-type Books = Vec<(f64, f64)>;
-fn booked_of(b: &Books, id: f64) -> Option<f64> { b.iter().find(|(k, _)| *k == id).map(|(_, v)| *v) }
+pub(super) type Books = Vec<(f64, f64)>;
+pub(super) fn booked_of(b: &Books, id: f64) -> Option<f64> { b.iter().find(|(k, _)| *k == id).map(|(_, v)| *v) }
 fn book_set(b: &mut Books, id: f64, v: f64) { match b.iter_mut().find(|(k, _)| *k == id) { Some(x) => x.1 = v, None => b.push((id, v)) } }
 
 /// backlogs (contractors.ts): each live contractor's book this month, in crew-loads.
-fn backlogs(s: &GameState) -> Books {
+pub(super) fn backlogs(s: &GameState) -> Books {
     let st = steady(s);
     let b = s.econ.gcs.as_ref().unwrap();
     let mut m: Books = b.firms.iter().filter(|f| f.failedM.is_none()).map(|f| (f.id.0, f.share.0 * st)).collect();

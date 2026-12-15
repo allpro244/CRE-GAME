@@ -1675,6 +1675,19 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - planDevelopment's custom grades (devplan.rs `Ask.grades`, `grades_cost_mult`; the kernel's `Ext.spec_k`):
     the spec is the grades' cost-weighted mean and the hard cost is priced part by part. planAll adds a mixed and
     an equal set; 56 replays match. `Plan` now implements `Default`, so a new field does not break other files.
+- **The frame nobody owns** (step `orphanToTape`; `engine-rs/src/month/orphans.rs`, `pub` for the firms' month):
+  rivals.ts `orphanToTape` with `frameBid`. Each orphaned frame not listed in two years goes on the tape at
+  the room's second-best builder's number (the finished building as if vacant on the market's pro forma, at
+  the builder's own margin, less the cost to finish and the rent forgone while it lets), never under the dirt.
+  A mixed job is priced on the street's mixed stack (`MIXED_STACK`, the kernel's `Desk.mix`). 56 replays match:
+  42 receiver sales and 38 relistings. `rescueOrphan` (it needs #1268's `transfer_deed`, `owner_sells`) and
+  `reviewOwnSites` (its groundbreak needs #1268's deal partners, position and `claim_job`) follow #1268.
+- **The month's close: tenders and contracts** (steps `strikeExpectedTenders`, `reconcileContracts`; `tenders.rs`):
+  contractors.ts `strikeExpectedTenders` (each job size's expected lowest bid over the bonded contractors and the
+  out-of-town builder, the integral of the bids' survival, 140 steps; contractors.rs `backlogs`, `workforce`,
+  `crew_month_value` now `pub(super)`) and acquire.ts `reconcileContracts` (demand.rs `void_contract`, now
+  `pub(super)`). 56 replays each; both under `viaRs` in sim.ts, and rs-shadow and rs-drive (3 months, both seeds)
+  pass. `tickSplits` was ported earlier on main (splits.rs).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

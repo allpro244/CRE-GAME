@@ -64,19 +64,22 @@ fn mget(m: &Option<JsMap<JsNum>>, k: &str) -> Option<f64> { m.as_ref().and_then(
 fn idx(i: Option<f64>) -> Option<usize> { i.filter(|v| *v >= 0.0 && v.fract() == 0.0).map(|v| v as usize) }
 fn key(f: f64) -> u64 { (f + 0.0).to_bits() }
 
-// ------------------------------------------------------------------ the commissions, beside the state
-thread_local! { static OPEX: RefCell<Vec<(String, [f64; 2])>> = const { RefCell::new(Vec::new()) }; }
-/// noteRivalOpex: `which` 0 capex, 1 leasing
-pub fn note_rival_opex(id: &str, which: usize, amt: f64) {
+// ------------------------------------------------------------------ the commissions, on the state
+/// rivalLedger.ts noteRivalOpex (GameState.rivalOpex): `which` 0 capex, 1 leasing
+pub fn note_rival_opex(s: &mut GameState, id: &str, which: usize, amt: f64) {
     if !(amt > 0.0) { return; }
-    OPEX.with(|o| {
-        let mut o = o.borrow_mut();
-        match o.iter_mut().find(|x| x.0 == id) { Some(x) => x.1[which] += amt, None => { let mut v = [0.0, 0.0]; v[which] += amt; o.push((id.to_string(), v)); } }
-    });
+    let book = s.rivalOpex.get_or_insert_with(JsMap::new);
+    if book.get(id).is_none() { book.set(id, GameStateRivalOpexEntry { capex: JsNum(0.0), leasing: JsNum(0.0) }); }
+    let o = book.get_mut(id).unwrap();
+    if which == 0 { o.capex = JsNum(o.capex.0 + amt); } else { o.leasing = JsNum(o.leasing.0 + amt); }
 }
-/// takeRivalOpex: [capex, leasing]
-pub fn take_rival_opex(id: &str) -> [f64; 2] {
-    OPEX.with(|o| { let mut o = o.borrow_mut(); match o.iter().position(|x| x.0 == id) { Some(i) => o.remove(i).1, None => [0.0, 0.0] } })
+/// rivalLedger.ts takeRivalOpex: [capex, leasing]
+pub fn take_rival_opex(s: &mut GameState, id: &str) -> [f64; 2] {
+    let Some(o) = s.rivalOpex.as_ref().and_then(|b| b.get(id)).cloned() else { return [0.0, 0.0] };
+    let book = s.rivalOpex.as_mut().unwrap();
+    book.remove(id);
+    if book.0.is_empty() { s.rivalOpex = None; }
+    [o.capex.0, o.leasing.0]
 }
 
 // ------------------------------------------------------------------ small rules
@@ -669,7 +672,7 @@ fn renewed(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, t: &Tenant, g
         let free_m = t.freeUntilM.map_or(0.0, |f| max(0.0, f.0 - m));
         let term_m = max(0.0, t.endM.0 - m - free_m);
         let fee = round(t.rentPsf.0 * t.sf.0 * (term_m / 12.0) * RENEWAL_SELF_FEE);
-        if fee > 0.0 { s.rivals[lord].cash.0 -= fee; note_rival_opex(&s.rivals[lord].id.clone(), 1, fee); }
+        if fee > 0.0 { s.rivals[lord].cash.0 -= fee; let id = s.rivals[lord].id.clone(); note_rival_opex(s, &id, 1, fee); }
     }
 }
 
@@ -709,7 +712,7 @@ fn sign_at(s: &mut GameState, v: &mut View, firm: &Tenant, k: usize, pick: &Opt,
     let lord = v.owners.get(&pick.bbl).copied();
     if let Some(lord) = lord {
         let fee = round(face * pick.take * (term_m / 12.0) * if roll(s, ri).broker == Some(true) { EXCLUSIVE_FEE } else { TENANT_REP_FEE });
-        if fee > 0.0 { s.rivals[lord].cash.0 -= fee; note_rival_opex(&s.rivals[lord].id.clone(), 1, fee); }
+        if fee > 0.0 { s.rivals[lord].cash.0 -= fee; let id = s.rivals[lord].id.clone(); note_rival_opex(s, &id, 1, fee); }
         if mtl > 0.0 { note_let(s, lord, 0, tom / mtl); }
         let mk = pick.mkt * pick.ff;
         if mk > 0.0 { note_let(s, lord, 1, eff_signed / mk); }

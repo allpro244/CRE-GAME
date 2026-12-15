@@ -4958,6 +4958,16 @@ export interface GameState {
    * (cloneState, a loaded save) does not carry it and reads fresh.
    */
   monthReserve?: { m: number; by: Record<string, number> };
+  /**
+   * EACH FIRM'S BOOK-LEVEL SPEND NOT YET ALLOCATED to its deeds (rivalLedger.ts
+   * noteRivalOpex, takeRivalOpex), by firm id: the street's renewal
+   * commissions and its capital plan's bills, taken by its money block later
+   * in the month. It lives on the state so a step run on a copy of it (the
+   * Rust port) reads what the month noted. It has the lifetime of the module
+   * memory it replaces: it follows the state through clones, and a loaded
+   * save, which started with none, drops it.
+   */
+  rivalOpex?: Record<string, { capex: number; leasing: number }>;
   /** What each competitor did, in order (firmLog.ts). Display only. */
   firmLog?: import("./firmLog").FirmLogEntry[];
   /** Book-weighted appetite of the live desks — the banking system in one number. */

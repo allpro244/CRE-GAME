@@ -1,0 +1,15 @@
+// The selection as Godot draws it (lot_marks.gd): the whole assembled site in gold and the lots
+// touching it in teal, as MapView outlines them (siteDeeds; the store's adjacency).
+import { siteDeeds } from "@/engine/actions";
+import type { GameState } from "@/engine/types";
+
+export interface SelMessage { t: "sel"; bbl: string | null; site: string[]; nbrs: string[] }
+
+export function selMessage(game: GameState | null | undefined, adjacency: Record<string, string[]> | null | undefined, bbl: string | null | undefined): SelMessage {
+  if (!bbl) return { t: "sel", bbl: null, site: [], nbrs: [] };
+  const site = game ? siteDeeds(game, bbl) : [bbl];
+  const inSite = new Set(site);
+  const nbrs: string[] = [];
+  for (const d of site) for (const n of adjacency?.[d] ?? []) if (!inSite.has(n) && !nbrs.includes(n)) nbrs.push(n);
+  return { t: "sel", bbl, site, nbrs };
+}

@@ -2457,6 +2457,17 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
     "reach" knock lands on the same deed in both engines.
 
+- **Fix (room.rs)**: a firm's cheque on a deed of yours under offer read `owned_holding_value`, which stopped
+  the port where the deed's appraisal was from an earlier year (value.ts liveHoldingValue). It now reads
+  credit.rs `live_holding_value`, on a copy of the state, since room.rs reads `&GameState`. bidAll's PREP gives a
+  quarter of the deeds under offer last year's appraisal: 16 such deeds in its 56 replays, all matching.
+- **Fix (dealview.rs)**: `stab_view_for` had no lot branch. TRAP: `value::noi_yr` has none either, but TS
+  `noiYr` on a lot is `lotStatementYr(...).noi` (a car park less its carry). So a bridge desk (Cordage) sized a
+  firm's land loan on no stabilised view in Rust: a smaller loan, and no contest noted (`s.loanCompete`). Found by
+  tickOffTape's replay. `value::noi_yr` itself is unchanged (35 callers); any new caller on a lot must take the
+  lot branch itself.
+- tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
+
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
   so a sponsor in a band no type would back made a pool appear in Rust only. It was found when

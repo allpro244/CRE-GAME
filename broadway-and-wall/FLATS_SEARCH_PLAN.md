@@ -1178,6 +1178,59 @@ years in place. The likely fix is "roots" (the move-in month, staying
 worth more with time in the flat), which the plan named in step 4 and was
 never built. Waiting on the owner's call.
 
+### Step 7b: the turnover was a bug, not missing roots (2026-12-15)
+
+The owner said to add roots and bring turnover down. Measured first, the
+excess was not a missing tenure effect:
+- A per-path count of the renewal answers (seed 0, year 5) found that 40%
+  of them were renewal offers of $0.
+- A block whose guest cards showed no lead at its ask read a twelve-month
+  wait (`fm`, at its LEASE_M rail).
+- The renewal, the ask less a turn's cost over a year, then came to nothing.
+- An offer of 0 is the register's "not yet answered", so a household that
+  had chosen to stay was moved out at its lease end, as "moved for a flat it
+  liked better".
+- That was about a third of the island's moves.
+
+The landlords' asks have read the town's clock since step 5, because a few
+leads a month make a long wait out of a town that lets in days. The
+renewals still read the cards: the same quantity with two answers.
+
+Two changes, in TS and Rust:
+- `fm` is now the clock's wait at the block's own ask
+  (`streetRolls.ts` `clockWaitAt`), and the player's flats card reads the
+  same.
+- The renewal is the rent a month that pays as much as a turn does: a turn's
+  months dark, then a lease at the ask, so face × L / (L + turn). The old
+  form, face × (1 − turn/L), counted the dark months but not the lease the
+  turn buys.
+
+The same two towns as step 7 (procedural 0 and 1), 8 years, no player:
+
+| | before | after |
+|---|---|---|
+| turnover a year, years 2-8 (seed 0) | 37-73% | 40-48% |
+| turnover a year, years 2-8 (seed 1) | 39-70% | 35-48% |
+| flats vacancy, years 2-8 (seed 0) | 5.8-11.6% | 3.9-5.2% |
+| flats vacancy, years 2-8 (seed 1) | 5.9-10.1% | 4.2-6.7% |
+| rents / pay at year 8 (seed 0) | 1.19 / 1.56 | 1.40 / 1.55 |
+| rents / pay at year 8 (seed 1) | 1.16 / 1.43 | 1.29 / 1.49 |
+
+- The swing between 21% and 67% a year is gone.
+- Year 1 rents still dip 5-10% at the opening.
+
+**Roots were not added.** The notice share by years in the flat (seed 1, 8
+years, opening renters excluded) is 49% after one year, then 28, 25 and 22%,
+and 19% at four or more years. The hazard already falls steeply with tenure,
+through moving costs (`moveLogOf`) and each household's kept taste for the
+place it chose. A separate roots term would need its own sourced
+duration-dependence fact. Set against turnover, it would be a coefficient
+tuned to an output.
+
+Checks:
+- Rust households replays: 28/28 and 45/45.
+- Mechanism counts unchanged.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

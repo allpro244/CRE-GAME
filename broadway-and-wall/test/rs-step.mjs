@@ -67,6 +67,8 @@ const ALL = {
   tickBuildToSuit: (s) => E.tickBuildToSuit(s, parcels),
   // dev.ts refreshDevelopmentFeasibility (the table's keys as the lots it samples)
   refreshDevelopmentFeasibility: (s) => E.refreshDevelopmentFeasibility(s, parcels, Object.keys(parcels)),
+  // value.ts refreshLandQueue (the table's keys as the lots it samples)
+  refreshLandQueue: (s) => E.refreshLandQueue(s, parcels, Object.keys(parcels)),
   // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots (the first six vacant and four
   // built lots over 4,000 sf on the table), uses and heights, and a build-to-suit plan at two credits
   planAll: (s) => {
@@ -2985,6 +2987,15 @@ const PREP = {
     if (rand() < 0.3) delete x.econ.siteHurdle;
     if (rand() < 0.3) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 2.5; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 2.5; }
     else if (rand() < 0.2) x.econ.creditIdx = 0.1;
+  },
+  // the land queue with a year of history and more (some with no belief yet, no market level, a short record)
+  refreshLandQueue: (x) => {
+    const h = x.econ.history ?? [];
+    while (h.length && h.length < 14) h.push({ ...h[h.length - 1], q: (h[h.length - 1].q ?? 0) + 1 });
+    for (const p of h) if (rand() < 0.5) { p.abs = { office: 2e4 * rand(), retail: 5e3 * rand(), multifamily: 1e4, industrial: -3e3 }; p.comp = { office: 1e4, multifamily: 2e4 * rand() }; }
+    if (rand() < 0.3) delete x.econ.landBelief;
+    if (rand() < 0.2) delete x.econ.landMkt;
+    if (rand() < 0.2) x.econ.history = h.slice(0, 5);
   },
   // pre-lease letters on the player's frames: some the frame can take, some too big, one on a job that is gone
   commitPreleaseAll: (x) => {

@@ -111,6 +111,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
+        "refreshLandQueue" => devfeas::refresh_land_queue(s),
         // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots, uses and heights, with and
         // without a build-to-suit (devplan.rs); the lots are the first of each kind on the table (rs-step.mjs PLAN_LOTS)
         "planAll" => return lots::with_parcels(|p| {

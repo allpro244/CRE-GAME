@@ -1499,8 +1499,7 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   `Town` (land market, lots) is struck once at the start, as TypeScript's LAND_CTX holds it.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
-  - `refreshLandQueue` and `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs);
-    city growth also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
+  - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
 - **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
   only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
   read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,

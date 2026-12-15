@@ -33,11 +33,15 @@ func _initialize() -> void:
 	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.3, 0.3, 0.32)
 	ground.material_override = gm
 	root.add_child(ground)
+	RenderingServer.global_shader_parameter_add("city_snow", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, float(args.get("snow", "0")))
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://life_car.gdshader")
-	var models := ["car_sedan", "car_hatch", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus"]
-	var paints := [Color(0.5, 0.52, 0.55), Color(0.45, 0.05, 0.05), Color(0.04, 0.04, 0.05), Color(0.95, 0.72, 0.06), Color(0.9, 0.9, 0.88), Color(0.1, 0.25, 0.55), Color(0.1, 0.3, 0.62)]
-	var x := -9.0
+	var models: Array = ["car_sedan", "car_hatch", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus"]
+	var paints: Array = [Color(0.5, 0.52, 0.55), Color(0.45, 0.05, 0.05), Color(0.04, 0.04, 0.05), Color(0.95, 0.72, 0.06), Color(0.9, 0.9, 0.88), Color(0.1, 0.25, 0.55), Color(0.1, 0.3, 0.62)]
+	if args.has("only"):
+		models = [args["only"]]
+		paints = [Color(0.5, 0.52, 0.55) if not args.has("paint") else Color(args["paint"])]
+	var x := -9.0 if not args.has("only") else 0.0
 	var yaw := deg_to_rad(float(args.get("yaw", "35")))
 	for i in models.size():
 		var scene = load("res://life/%s.glb" % models[i])
@@ -53,7 +57,7 @@ func _initialize() -> void:
 		mm.use_colors = true
 		mm.mesh = mesh
 		mm.instance_count = 1
-		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0.15, -float(i % 2) * 3.0)))
+		mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0.0, -float(i % 2) * 3.0)))
 		mm.set_instance_color(0, Color(1, 1, 1, 1))
 		mm.set_instance_custom_data(0, Color(paints[i].r, paints[i].g, paints[i].b, 0.0))
 		var mi := MultiMeshInstance3D.new()
@@ -65,6 +69,10 @@ func _initialize() -> void:
 	cam.fov = 45
 	root.add_child(cam)
 	cam.look_at_from_position(Vector3(1.0, 3.2, 12.0), Vector3(1.0, 0.8, -1.0))
+	if args.has("cam"):
+		# --cam=x,y,z: the camera, looking at the car's middle (a parked car from 4 m, eye height)
+		var cv: PackedStringArray = args["cam"].split(",")
+		cam.look_at_from_position(Vector3(float(cv[0]), float(cv[1]), float(cv[2])), Vector3(0, 0.7, 0))
 	for f in 3:
 		await process_frame
 	get_root().get_texture().get_image().save_png(args.get("out", "cars.png"))

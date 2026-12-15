@@ -34,6 +34,8 @@ uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain
 uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[64];
+uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
+const float GHOST_W[24] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556);
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 
@@ -232,7 +234,7 @@ struct Ctx {
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ;
-	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac;
+	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac; bool party;
 };
 
 Surf flat_surf(vec3 alb, float rough) {
@@ -1227,6 +1229,98 @@ Surf storey(Ctx c, Surf S) {
 	return s;
 }
 
+// An exposed party wall (the side of a building whose neighbour is lower, or gone). The common
+// brick shows the history of what stood against it: the outline of a demolished neighbour's roof
+// (flat with a parapet, or a row house's gable) with the tar flashing that sealed it, the old
+// rooms' plaster and paint inside that outline, joist pockets at its floors, a flue's soot; and,
+// higher up on some, a painted advertisement faded nearly back into the brick (a ghost sign:
+// colour blocks and bands, nothing to read).
+Surf party_wall(Ctx c, Surf S) {
+	float x = c.m.x, y = c.m.y;
+	float h1 = hash(vec2(c.seed * 3.3, c.top));
+	float h2 = hash(vec2(c.seed * 5.7, c.len));
+	// the demolished neighbour
+	if (h1 < 0.5) {
+		// the old neighbour stood taller than what is there now: its outline is in the exposed brick,
+		// one to three storeys under this roof
+		float hn = c.top - c.fh * (1.0 + floor(hash(vec2(c.seed, 9.0)) * 3.0)) - 1.0;
+		bool gable = h1 < 0.2;
+		float u = x / max(c.len, 1.0);
+		float prof = gable ? hn + 2.2 * (1.0 - abs(2.0 * u - 1.0)) : hn + (abs(u - 0.5) < 0.48 ? 0.0 : 0.0);
+		if (y < prof + 0.08 && y > prof - 0.12) { S.alb = vec3(0.05, 0.05, 0.05) * (0.8 + 0.4 * vnoise(vec2(x * 3.0, y))); S.rough = 0.4; S.nm = vec3(0.5, 0.5, 1.0); return S; }   // tar flashing
+		if (y < prof - 0.12) {
+			// the rooms that were here: parged and plastered, patches of paint, the floors' lines
+			float pl = vnoise(vec2(x * 0.7, y * 0.5) + c.seed * 9.0);
+			vec3 room = mix(vec3(0.55, 0.53, 0.5), mix(vec3(0.6, 0.52, 0.42), vec3(0.42, 0.5, 0.5), step(0.5, hash(vec2(floor(x / 4.0), floor(y / c.fh))))), 0.35);
+			// a thin wash of the old rooms' plaster and paint over the brick, uneven but never in blobs
+			S.alb = mix(S.alb, mix(S.alb, room, 0.6) * (0.9 + 0.15 * pl), 0.3 + 0.25 * smoothstep(0.3, 0.8, pl));
+			float fy = mod(y, c.fh);
+			if (fy < 0.25 && abs(fract(x / 0.41) - 0.5) < 0.18) S.alb *= 0.45;   // joist pockets
+			if (abs(fy - 0.26) < 0.03) S.alb *= 0.8;
+			float fx = c.len * (0.3 + 0.4 * hash(vec2(c.seed, 4.0)));
+			if (abs(x - fx) < 0.3) S.alb *= 0.55 + 0.25 * vnoise(vec2(x * 4.0, y * 2.0));   // the flue's soot
+			S.nm = mix(S.nm, vec3(0.5, 0.5, 1.0), 0.6);
+		}
+	}
+	// the ghost sign: a trade's name painted on the brick a lifetime ago, in sign-writer's letters
+	// (tools/bake-ghost-words.py: two OFL faces, twelve period trades, baked into ghost_atlas)
+	if (h1 >= 0.5 && h2 < 0.45 && c.top > 11.0) {
+		float x0 = c.len * 0.1, x1 = c.len * 0.9;
+		float y1 = c.top - 1.4, y0 = max(c.top - 10.0, c.fh * 2.5);
+		if (x > x0 && x < x1 && y > y0 && y < y1) {
+			float u = (x - x0) / (x1 - x0), v = (y - y0) / (y1 - y0);
+			float gk = hash(vec2(c.seed, 21.0));
+			bool dark = gk < 0.7;   // cream letters on oxblood, deep green or black; else dark on cream
+			vec3 ground = gk < 0.25 ? vec3(0.17, 0.035, 0.03) : (gk < 0.5 ? vec3(0.03, 0.08, 0.05) : (gk < 0.7 ? vec3(0.03, 0.03, 0.03) : vec3(0.62, 0.56, 0.42)));
+			vec3 ink = dark ? vec3(0.78, 0.74, 0.62) : vec3(0.05, 0.04, 0.035);
+			float paint = 1.0;   // ground everywhere in the panel
+			vec3 col = ground;
+			float bw = 0.035 * (y1 - y0);
+			if (min(min(x - x0, x1 - x), min(y - y0, y1 - y)) < bw) col = ink;   // the border
+			// one to three lines: the big word on top, smaller under it
+			int face = hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 12;
+			int nl = 1 + int(floor(hash(vec2(c.seed, 41.0)) * 3.0));
+			float slot = 1.0 / float(nl);
+			for (int k = 0; k < 3; k++) {
+				if (k >= nl) break;
+				float lv0 = 1.0 - slot * float(k + 1), lv1 = 1.0 - slot * float(k);
+				if (v < lv0 || v > lv1) continue;
+				float sh = (k == 0 ? 0.8 : 0.62) * slot * (y1 - y0);       // letter height in metres
+				int word = int(floor(hash(vec2(c.seed * 7.0, float(k))) * 12.0));
+				int row = face + word;
+				float ww = GHOST_W[row] * 8.0 * sh;                      // the word's width: a row is 8 heights wide
+				float lw = (x1 - x0) * 0.86;
+				if (ww > lw) { sh *= lw / ww; ww = lw; }
+				float cx = (x0 + x1) * 0.5;
+				float cy = y0 + (y1 - y0) * (lv0 + lv1) * 0.5;
+				vec2 g = vec2((x - (cx - ww * 0.5)) / ww, (y - (cy - sh * 0.5)) / sh);
+				if (g.x > 0.0 && g.x < 1.0 && g.y > 0.0 && g.y < 1.0) {
+					vec2 auv = vec2(g.x * GHOST_W[row], (float(row) + 1.0 - g.y) / 24.0);
+					float m = texture(ghost_atlas, auv).r;
+					col = mix(col, ink, m);
+				}
+				// a painted rule between lines, an arrow under the last on some
+				if (k < nl - 1 && abs(v - lv0) < 0.012 && abs(u - 0.5) < 0.38) col = ink;
+				if (k == nl - 1 && nl > 1 && hash(vec2(c.seed, 51.0)) < 0.4) {
+					float ay = lv0 + slot * 0.12;
+					float ax = u - 0.2;
+					if ((abs(v - ay) < 0.01 && ax > 0.0 && ax < 0.5) || (ax > 0.47 && ax < 0.56 && abs(v - ay) < (0.56 - ax) * 0.5)) col = ink;
+				}
+			}
+			// weathering: the paint holds on the brick faces and is gone from the mortar; it flakes in
+			// patches; the lower part of the panel washes out
+			vec2 bc = vec2(x / 0.215 + 0.5 * mod(floor(y / 0.067), 2.0), y / 0.067);
+			vec2 bf = fract(bc);
+			bool mortar = bf.x < 0.05 || bf.y < 0.14;
+			float flake = smoothstep(0.3, 0.5, vnoise(vec2(x * 3.5, y * 3.5) + c.seed * 5.0) * 0.55 + vnoise(vec2(x * 16.0, y * 16.0)) * 0.45);
+			float keep = (mortar ? 0.15 : 1.0) * flake * smoothstep(0.0, 0.45, v) * (0.55 + 0.25 * vnoise(vec2(x * 0.4, y * 0.15)));
+			vec3 brick_tone = S.alb / max(lum(c.wall), 0.05);
+			S.alb = mix(S.alb, col * clamp(lum(brick_tone), 0.6, 1.2), clamp(keep, 0.0, 0.85));
+		}
+	}
+	return S;
+}
+
 Surf detail(Ctx c, Surf S) {
 	if (c.gk != G_NONE && c.m.y < c.fh && !(c.gk == G_LOADING && c.m.y > c.fh)) {
 		Surf G = ground_floor(c, S);
@@ -1237,6 +1331,7 @@ Surf detail(Ctx c, Surf S) {
 	// a frieze under the roof line of masonry fronts
 	bool masonry = c.kind <= K_STONE || c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_MILL || c.kind == K_STUCCO;
 	if (masonry && c.len > 1.6 && c.m.y > c.top - 1.05 && c.m.y < c.top - 0.75) { S.alb = c.tr * 0.92; S.nm = vec3(0.5, 0.5, 1.0); return S; }
+	if (c.party && c.len > 3.0 && masonry) return party_wall(c, S);
 	if (!c.body) return S;
 	if (c.kind == K_RIBBON || c.kind == K_METAL) {
 		// a continuous band of glass the wall's whole length
@@ -1350,6 +1445,7 @@ void fragment() {
 	c.fv = fract(m.y / c.fh);
 	c.py = c.fv * c.fh;
 	c.body = len > 1.6 && m.y < top - 1.0 && !party;
+	c.party = party;
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
@@ -1376,6 +1472,7 @@ void fragment() {
 
 	Surf R = S;
 	if (far < 1.0 || (m.y < c.fh && c.gk != 0)) R = detail(c, S);
+	else if (party && len > 3.0) R = party_wall(c, S);   // a ghost sign and a demolished neighbour's outline read from far off
 	if (far > 0.0 && c.body && !(m.y < c.fh && c.gk != 0)) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average

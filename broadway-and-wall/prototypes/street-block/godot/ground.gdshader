@@ -92,8 +92,8 @@ void fragment() {
 		vec2 o = vec2(hash(id + 1.3), hash(id + 2.9)) * (1.0 - sz);
 		vec2 e = min(f - o, o + sz - f);
 		float inside = step(0.0, min(e.x, e.y));
-		if (h < 0.1) { col = mix(col, col * 0.62, inside); rough = mix(rough, 0.7, inside); }
-		else if (h < 0.15) { col = mix(col, col * 1.15 + 0.02, inside); }
+		if (h < 0.1) { col = mix(col, col * 0.8, inside); rough = mix(rough, 0.7, inside); }
+		else if (h < 0.15) { col = mix(col, col * 1.07 + 0.01, inside); }
 		// sealed cracks: thin dark lines along noise iso-lines
 		float pn = texture(patch_tex, wp.xz / 36.0).r;
 		float crack = 1.0 - smoothstep(0.0, 0.006, abs(pn - 0.5));
@@ -158,18 +158,38 @@ void fragment() {
 		col = mix(col, mix(vec3(0.5, 0.25, 0.06), vec3(0.62, 0.45, 0.1), hash(lc + 1.3)), leaf * fall);
 	}
 	if (lawn > 0.5) {
-		// spring is fresh and yellow-green, summer deep, autumn tired and patchy, winter straw
+		// a park lawn is never one green: muted (no photo saturation), darker clover in
+		// drifts, dry tired spots, the mower's stripes, and close up the blades themselves.
+		// Spring fresh and yellow-green, summer deep then yellowing late, autumn tired and
+		// patchy, winter straw (city_season: 0 spring, 0.25 summer, 0.6 autumn, 1 winter)
 		float sz = city_season;
-		vec3 spring = col * vec3(1.0, 1.12, 0.78);
-		vec3 autumn = col * vec3(1.22, 1.0, 0.55);
+		float lum = dot(col, vec3(0.299, 0.587, 0.114));
+		col = mix(vec3(lum), col, 0.88);
+		float clover = smoothstep(0.58, 0.72, texture(noise, wp.xz / 7.0 + 0.77).r);
+		col = mix(col, col * vec3(0.78, 0.86, 0.8), clover * 0.8);
+		float tired = smoothstep(0.6, 0.78, texture(noise, wp.xz / 13.0 + 0.19).r);
+		col = mix(col, col * vec3(1.12, 1.05, 0.78), tired * 0.4);
+		// blades: a speckle of lighter and darker blades and a rough normal, faded out with
+		// distance before it can shimmer
+		float px = length(fwidth(wp.xz));
+		float near = 1.0 - smoothstep(0.012, 0.06, px);
+		float blade = hash(floor(wp.xz * vec2(55.0, 23.0)));
+		float tuft = texture(noise, wp.xz / 0.35 + 0.13).r;
+		col *= 1.0 + ((blade - 0.5) * 0.3 + (tuft - 0.5) * 0.35) * near;
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + (blade - 0.5) * 0.5, 0.5 + (hash(floor(wp.xz * vec2(23.0, 55.0))) - 0.5) * 0.5, 1.0), near * 0.6);
+		vec3 spring = col * vec3(1.0, 1.1, 0.8);
+		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
+		vec3 autumn = col * vec3(1.2, 1.0, 0.58);
 		vec3 winter = mix(col, vec3(0.42, 0.37, 0.24), 0.65);
 		// mown in stripes through the growing season, a shade lighter and darker by turns
 		float stripe = step(0.5, fract(dot(wp.xz, vec2(0.8, 0.6)) / 5.0));
-		col *= 1.0 + (stripe - 0.5) * 0.09 * (1.0 - smoothstep(0.55, 0.8, sz));
-		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.25, sz));
-		c2 = mix(c2, autumn, smoothstep(0.3, 0.6, sz) * (0.6 + 0.4 * n2));
+		col *= 1.0 + (stripe - 0.5) * 0.07 * (1.0 - smoothstep(0.55, 0.8, sz));
+		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.2, sz));
+		c2 = mix(c2, late, smoothstep(0.21, 0.36, sz));
+		c2 = mix(c2, autumn, smoothstep(0.42, 0.62, sz) * (0.6 + 0.4 * n2));
 		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));
 		col = c2;
+		rough = 0.95;
 	}
 	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags
 	if (city_wet > 0.001 && grass < 0.5 && lawn < 0.5 && sand < 0.5) {
@@ -191,16 +211,19 @@ void fragment() {
 	} else if (city_wet > 0.001) {
 		col *= 1.0 - 0.2 * city_wet;
 	}
-	// snow: lies on the lawns and the sand; the roads are ploughed to grey slush in the
-	// wheel paths, the footways shovelled thinner
+	// snow: lies on the lawns and the sand; the roads are ploughed, packed pale grey with the
+	// wheel tracks cut dark (wear.gdshader), the footways shovelled thinner
 	if (city_snow > 0.001) {
 		float drift = texture(noise, wp.xz / 6.0 + 0.53).r * 0.6 + n3 * 0.4;
 		float cover = smoothstep(1.0 - city_snow * 1.25, 1.15 - city_snow, drift);
 		if (road > 0.5) {
-			cover *= 0.55;
-			col = mix(col, vec3(0.5, 0.5, 0.52), cover * 0.6);
-			rough = mix(rough, 0.35, cover);
-			cover *= 0.4;
+			// ploughed but not cleared: packed snow, pale grey and patchy, lies over the
+			// whole carriageway (the wheel tracks are cut dark through it, wear.gdshader)
+			float pack = smoothstep(0.2, 0.7, city_snow) * (0.78 + 0.22 * smoothstep(0.3, 0.7, drift));
+			vec3 packed = vec3(0.76, 0.77, 0.8) * (0.9 + 0.14 * n3) - vec3(0.06) * smoothstep(0.55, 0.85, n1);
+			col = mix(col, packed, pack);
+			rough = mix(rough, 0.6, pack);
+			cover = 0.0;
 		} else if (footway > 0.5) {
 			cover = max(cover, smoothstep(0.1, 0.5, city_snow)) * 0.92;
 		} else if (gutter > 0.5) {

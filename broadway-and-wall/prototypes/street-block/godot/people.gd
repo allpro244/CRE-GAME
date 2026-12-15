@@ -445,9 +445,7 @@ func set_seats(xf: Dictionary) -> void:
 	seat_owner.resize(seats.size())
 	seat_owner.fill(-1)
 	print("LIFE seats %d, stops %d (shelters %d)" % [seats.size(), stops.size(), xf.get("shelter", {}).size()])
-	if OS.get_environment("LIFE_SEATDBG") != "":
-		for st in seats.slice(0, 400, 2):
-			print("SEAT ", st[3], " path ", st[0])
+
 
 
 func _nearest_path(q: Vector2) -> Array:
@@ -500,6 +498,11 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# how many are out: the busiest lots near the camera, and the market
 	var dem := _demand_near(centre)
 	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
+	# at street level the circle is small: no more than about one walker to every 10 m2 of it
+	# (a busy Manhattan footway's density at its peak, spread over street and pavement alike),
+	# or the whole pool packs round the walker like a crowd leaving a stadium
+	live = mini(live, maxi(60, int(0.1 * radius * radius)))
+	live = live - live % 10
 
 
 func _demand_near(p: Vector2) -> float:

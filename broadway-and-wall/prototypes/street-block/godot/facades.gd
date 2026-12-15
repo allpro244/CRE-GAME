@@ -366,4 +366,7 @@ static func build_material() -> Dictionary:
 		while cols[k].size() < 64:
 			cols[k].append(Vector4.ZERO)
 		m.set_shader_parameter("fam_" + k, cols[k])
+	# the ghost signs' painted words (tools/bake-ghost-words.py)
+	if ResourceLoader.exists("res://kit/ghost_words.png"):
+		m.set_shader_parameter("ghost_atlas", load("res://kit/ghost_words.png"))
 	return {"mat": m, "id": ids, "info": info}

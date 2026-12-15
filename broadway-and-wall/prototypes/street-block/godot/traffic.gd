@@ -78,6 +78,8 @@ var c_hash := PackedFloat32Array()
 var c_dwell := PackedFloat32Array() # a bus's seconds left at its stop
 var c_served := PackedInt32Array()  # the edge whose stop the bus has already made
 var c_next := PackedInt32Array()    # the street a car will turn into at the end of this one (-1: not chosen yet)
+var c_box := PackedInt32Array()     # the junction whose box a car is crossing (-1: none)
+var box_in := {}                    # junction -> {car: its light's group}: who is in the box
 const STREETS := preload("res://streets.gd")   # signal_state: the lamps' own phases
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
@@ -136,6 +138,8 @@ func build(P: Dictionary) -> void:
 	c_served.fill(-1)
 	c_next.resize(n)
 	c_next.fill(-1)
+	c_box.resize(n)
+	c_box.fill(-1)
 	var counts := []
 	counts.resize(MODELS.size()); counts.fill(0)
 	for i in n:
@@ -222,6 +226,12 @@ func _make_meshes() -> void:
 
 
 static func _load_mesh(path: String) -> Array:
+	# cars.bin first (life_meshes.gd: no resource loader), the glb if it is not there
+	var bm: Mesh = LifeMeshes.mesh(path.get_file().get_basename())
+	if bm != null:
+		return [bm]
+	if LifeMeshes._file != null:
+		return []                       # cars.bin is there and has no such model (no *_lo)
 	if not ResourceLoader.exists(path):
 		return []
 	var scene = load(path)
@@ -281,6 +291,7 @@ func _spawn(i: int) -> void:
 	c_dwell[i] = 0.0
 	c_served[i] = -1
 	c_next[i] = -1
+	_leave_box(i)
 	c_off[i] = Vector3.ZERO
 	c_yaw[i] = INF
 
@@ -301,6 +312,20 @@ func _place(i: int) -> Array:
 
 func _green(node: int, e: int) -> bool:
 	return _signal(node, e) == 0
+
+
+func _group(node: int, e: int) -> int:
+	var h := _heading_out(node, e)
+	return 1 if fposmod(h + PI * 0.25, PI) >= PI * 0.5 else 0
+
+
+func _leave_box(i: int) -> void:
+	var b := c_box[i]
+	if b >= 0 and box_in.has(b):
+		box_in[b].erase(i)
+		if box_in[b].is_empty():
+			box_in.erase(b)
+	c_box[i] = -1
 
 
 # the junction's light for traffic arriving along e: streets.gd's signal_state (0 green, 1 amber,
@@ -366,6 +391,8 @@ func _step(delta: float) -> void:
 	var respawns := 0
 	for i in n:
 		if c_hash[i] > density:
+			if c_box[i] >= 0:
+				_leave_box(i)
 			continue
 		var e := c_edge[i]
 		var L := e_len[e]
@@ -417,6 +444,14 @@ func _step(delta: float) -> void:
 				# red; amber unless too close to stop
 				if sig == 2 or (sig == 1 and to_stop > 6.0):
 					hold = true
+				# the box still holds someone crossing the other way (the end of their amber):
+				# wait till it is clear
+				if c_box[i] != end_node and box_in.has(end_node):
+					var gme := _group(end_node, e)
+					for o in box_in[end_node]:
+						if box_in[end_node][o] != gme:
+							hold = true
+							break
 		if hold and to_stop > -0.5:
 			target = minf(target, maxf(0.0, to_stop * 0.55))
 		# accelerate gently, brake hard
@@ -432,6 +467,12 @@ func _step(delta: float) -> void:
 			s = minf(s, maxf(c_s[i], L + exit_s - (len_i + exit_len) * 0.5 - 1.5))
 		if hold and c_s[i] <= L - STOP_BACK:
 			s = minf(s, L - STOP_BACK)
+		# over the line: in the box till it is well out on the next street
+		if c_box[i] < 0 and c_s[i] <= L - STOP_BACK and s > L - STOP_BACK and node_edges[end_node].size() >= 3:
+			c_box[i] = end_node
+			if not box_in.has(end_node):
+				box_in[end_node] = {}
+			box_in[end_node][i] = _group(end_node, e)
 		if s < c_s[i] + v * delta - 0.001:
 			c_v[i] = minf(c_v[i], (s - c_s[i]) / maxf(delta, 1e-4))
 		if s >= L:
@@ -443,6 +484,8 @@ func _step(delta: float) -> void:
 			c_off[i] += Vector3(dp.x, 0, -dp.y)
 		else:
 			c_s[i] = s
+		if c_box[i] >= 0 and c_box[i] != end_node and c_s[i] > STOP_BACK + MODEL_LEN[c_model[i]] * 0.5:
+			_leave_box(i)
 		if c_off[i] != Vector3.ZERO:
 			c_off[i] *= exp(-delta * 2.5)
 			if c_off[i].length_squared() < 0.0004:
@@ -521,7 +564,7 @@ func _write() -> void:
 		c_yaw[i] = yaw
 		# Godot: the model faces -z; heading hd in payload frame -> rotation about up
 		var basis := Basis(Vector3.UP, yaw - PI * 0.5)
-		var o := Vector3(p.x, 0.15, -p.y) + c_off[i]
+		var o := Vector3(p.x, 0.04, -p.y) + c_off[i]   # (the carriageway is 0.04 m up: streets.gd)
 		var m := c_model[i]
 		var near := r < NEAR_CARS or mmi_lo[m] == null
 		var b: PackedFloat32Array = bufs[m] if near else bufs_lo[m]
@@ -535,7 +578,8 @@ func _write() -> void:
 		# custom: paint colour, and whether it is braking (alpha)
 		b[k + 12] = 1.0; b[k + 13] = 1.0; b[k + 14] = 1.0; b[k + 15] = 1.0
 		b[k + 16] = col.r; b[k + 17] = col.g; b[k + 18] = col.b
-		b[k + 19] = 1.0 if c_v[i] < 2.0 else 0.0
+		# (0.5 and up: a moving car, its brake lamps lit at 1; streets' parked cars carry 0)
+		b[k + 19] = 1.0 if c_v[i] < 2.0 else 0.5
 	var box := AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))
 	for m in mmi.size():
 		if mmi[m] != null and bufs[m].size() > 0:

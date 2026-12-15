@@ -25,11 +25,14 @@ void fragment() {
 	float a = amount * smoothstep(0.0, 0.7, across) * (0.55 + 0.6 * n) * (0.8 + 0.4 * n2);
 	vec3 c = tone.rgb;
 	float r = rough;
-	// snow: the tyres cut grey-brown slush tracks down the lanes
-	float sl = smoothstep(0.1, 0.5, city_snow) * wheel;
-	c = mix(c, vec3(0.32, 0.3, 0.27), sl);
-	a = mix(a, smoothstep(0.0, 0.5, across) * (0.7 + 0.3 * n) * 0.85, sl);
-	r = mix(r, 0.25, sl);
+	// snow: the tyres cut dark wet tracks through the packed snow, grey slush at their edges;
+	// the oil stripe between them is under the snow
+	float sn = smoothstep(0.1, 0.5, city_snow);
+	float sl = sn * wheel;
+	c = mix(c, mix(vec3(0.33, 0.31, 0.28), vec3(0.09, 0.085, 0.08), smoothstep(0.35, 0.8, across)), sl);
+	a = mix(a, smoothstep(0.0, 0.45, across) * (0.8 + 0.2 * n) * 0.95, sl);
+	r = mix(r, 0.12, sl);
+	a *= 1.0 - sn * (1.0 - wheel);
 	// rain: the wheel paths shine
 	r = mix(r, 0.08, city_wet * 0.8);
 	ALBEDO = c;

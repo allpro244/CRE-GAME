@@ -119,8 +119,13 @@ class Part:
         self.bm.to_mesh(me)
         me.color_attributes.active_color_name = "Col"
         me.color_attributes.render_color_index = me.color_attributes.active_color_index
-        for p in me.polygons:
-            p.use_smooth = False
+        if not getattr(self, "smooth_body", False):
+            for p in me.polygons:
+                p.use_smooth = False
+        else:
+            # smooth across a panel, split at a crease (the shoulder, the deck's edge, the screens)
+            me.set_sharp_from_angle(angle=math.radians(32))
+        _to_bin(name, me)
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         mat = bpy.data.materials.get("life") or bpy.data.materials.new("life")
@@ -279,18 +284,13 @@ def truck(name="car_truck", mixer=False):
     cy = L / 2 - cab_L / 2
     # chassis rail and cab: paint, windscreen and side glass
     p.box((0, -0.3, 0.75), (W * 0.7, L - 0.6, 0.3), BLACK)
-    # the cab lofted like the cars: a tall rounded box, a raked screen, side windows
-    _loft_body(p, cab_L, W, 1.7, 2.85, 1.65, 2.8, (-1.05, -1.0, 0.6, 1.0), (), 0.5, True, y0=cy, z0=0.72, plan_n=8.0)
+    # the cab: a flat-sided box built like the cars (car_body.py), an upright screen raked a
+    # little, the door's window and a quarter window, a big grille and mirrors on arms
+    car3("cab", cab_L, W, 0.0, 0.5, 0.0, 1.55, 2.85, 1.5, 2.75, (-cab_L / 2 + 0.02, -cab_L / 2 + 0.03, cab_L / 2 - 0.35, cab_L / 2 - 0.05),
+         inset=0.03, tumble=0.03, sill=0.75, hatch=True, flat_roof=True, kind="cab", p=p, y0=cy, axles=(cab_L / 2 - 1.3 + 0.0,), rake_f=8.0, rake_r=0.0, corner=0.15)
     for s in (-1, 1):
-        p.box((s * (W / 2 + 0.16), L / 2 - 0.35, 2.05), (0.06, 0.16, 0.42), BLACK)   # mirrors
-        p.bar((s * (W / 2 - 0.02), L / 2 - 0.3, 1.75), (s * (W / 2 + 0.14), L / 2 - 0.35, 1.95), 0.025, BLACK)
-        p.box((s * W * 0.38, L / 2 + 0.01, 1.05), (0.32, 0.04, 0.16), HEAD)
         p.box((s * W * 0.4, -L / 2 - 0.01, 0.95), (0.22, 0.04, 0.22), TAIL)
-    p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)
-    # the cab's grille: bars across a dark opening, a badge
-    p.box((0, L / 2 + 0.012, 1.35), (W * 0.6, 0.02, 0.5), BLACK)
-    for k in range(5):
-        p.box((0, L / 2 + 0.025, 1.15 + k * 0.1), (W * 0.58, 0.015, 0.025), CHROME)
+    p.box((0, L / 2 + 0.04, 0.75), (W * 0.98, 0.12, 0.3), BLACK)               # the front bumper
     body_L = L - cab_L - 0.25
     by = -L / 2 + body_L / 2
     if mixer:
@@ -308,10 +308,13 @@ def truck(name="car_truck", mixer=False):
         BOX = (0.92, 0.92, 0.9, 0.0)
         p.box((0, by, 0.95 + 1.3), (W * 1.02, body_L, 2.6), BOX)
         # ribs along the sides, top and bottom rails
-        for k in range(9):
-            yy = by - body_L / 2 + 0.15 + k * (body_L - 0.3) / 8
+        # the sides' corrugation: a light rib and a shadowed valley every 0.2 m
+        nr = int((body_L - 0.3) / 0.2)
+        for k in range(nr + 1):
+            yy = by - body_L / 2 + 0.15 + k * (body_L - 0.3) / nr
             for s in (-1, 1):
-                p.box((s * W * 0.515, yy, 2.25), (0.03, 0.06, 2.55), (0.8, 0.8, 0.78, 0.0))
+                p.box((s * W * 0.513, yy, 2.25), (0.02, 0.05, 2.55), (0.84, 0.84, 0.82, 0.0))
+                p.box((s * W * 0.511, yy + 0.1, 2.25), (0.01, 0.03, 2.55), (0.62, 0.62, 0.61, 0.0))
         for zz in (0.97, 3.53):
             p.box((0, by, zz), (W * 1.05, body_L + 0.02, 0.08), (0.75, 0.75, 0.74, 0.0))
         # the livery: a broad stripe in the fleet colour down each side
@@ -328,8 +331,12 @@ def truck(name="car_truck", mixer=False):
             p.box((0, ry - 0.02, 1.1 + k * 0.165), (W * 0.9, 0.02, 0.02), (0.6, 0.6, 0.59, 0.0))
         p.box((0, ry - 0.04, 1.2), (0.4, 0.04, 0.05), CHROME)
         p.box((0, ry - 0.15, 0.75), (W * 0.6, 0.3, 0.06), BLACK)
-    wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (L / 2 - 1.3,), r=0.5, w=0.3)
-    wheels(p, (-W / 2 + 0.15, W / 2 - 0.15), (-L / 2 + 1.6, -L / 2 + (2.9 if mixer else 1.6)), r=0.5, w=0.3)
+    # mud flaps behind the rear wheels; steel wheels, twin tyres on the rear axle(s)
+    for s in (-1, 1):
+        p.box((s * (W / 2 - 0.2), -L / 2 + 1.6 - 0.62, 0.55), (0.5, 0.02, 0.55), BLACK)
+    wheels2(p, (-W / 2 + 0.17, W / 2 - 0.17), (L / 2 - 1.3,), 0.5, 0.28, steel=True)
+    rear = (-L / 2 + 1.6,) if not mixer else (-L / 2 + 1.6, -L / 2 + 2.9)
+    wheels2(p, (-W / 2 + 0.3, W / 2 - 0.3), rear, 0.5, 0.26, steel=True, dual=True)
     p.export(name)
 
 
@@ -447,11 +454,56 @@ def crane():
 
 
 exec(open(os.path.join(HERE, "car_loft.py")).read())
+exec(open(os.path.join(HERE, "car_body.py")).read())        # car_kit(): the hard-surface bodies
+BIN = {}
+
+
+def _to_bin(name, me):
+    """The vehicle as raw triangles for godot/life_meshes.gd (cars.bin): Godot's frame (y up, the
+    glTF exporter's), flat normals, the part colours, UV with V flipped as glTF has it."""
+    me.calc_loop_triangles()
+    col = me.color_attributes.get("Col")
+    uvl = me.uv_layers[0].data if me.uv_layers else None
+    out = []
+    cn = me.corner_normals if hasattr(me, "corner_normals") else None
+    for t in me.loop_triangles:
+        n0 = me.polygons[t.polygon_index].normal
+        # (Godot's front faces wind the other way round: as its glTF importer, 0, 2, 1)
+        tv = list(zip(t.vertices, t.loops))
+        for vi, li in (tv[0], tv[2], tv[1]):
+            n = cn[li].vector if cn is not None else n0
+            v = me.vertices[vi].co
+            c = col.data[li].color if col is not None and col.domain == "CORNER" else (col.data[vi].color if col is not None else (1, 1, 1, 1))
+            uv = uvl[li].uv if uvl else (0.0, 0.0)
+            out += [v.x, v.z, -v.y, n.x, n.z, -n.y, c[0], c[1], c[2], c[3], uv[0], 1.0 - uv[1]]
+    BIN[name] = out
+
+
+def _write_bin():
+    import struct
+    path = os.path.join(OUT, "cars.bin")
+    with open(path, "wb") as f:
+        f.write(b"CAR2")
+        f.write(struct.pack("<I", len(BIN)))
+        for name, arr in BIN.items():
+            nb = name.encode()
+            f.write(struct.pack("<I", len(nb)))
+            f.write(nb)
+            nv = len(arr) // 12
+            f.write(struct.pack("<I", nv))
+            # each attribute as Godot's own Variant encoding of a packed array (type id, count,
+            # floats), so godot/life_meshes.gd takes it in one bytes_to_var, no loop per vertex
+            for tid, a, b in ((36, 0, 3), (36, 3, 6), (37, 6, 10), (35, 10, 12)):
+                f.write(struct.pack("<II", tid, nv))
+                vals = [arr[i * 12 + k] for i in range(nv) for k in range(a, b)]
+                f.write(struct.pack("<%df" % len(vals), *vals))
+    print("LIFE wrote", path, len(BIN), "models")
+
+
 car_kit()
-bus2()
-bus2(lo=True)
 truck()
 truck("car_mixer", mixer=True)
 bike()
 crane()
+_write_bin()
 print("LIFE done")

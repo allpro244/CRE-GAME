@@ -8,7 +8,8 @@
 //   5 aluminium roof coating over old tar (the silver roofs of pre-war New York)
 //   6 black EPDM rubber, glued in wide sheets
 //   7 dark standing-seam metal (sheds and warehouses)
-// UV.y = 0 at the parapet to 1 inside it (edge grime); UV2 = the building's seed (drains)
+// UV.y = 0 at the parapet to 1 inside it (edge grime); UV2.x the building's seed (drains), UV2.y
+// the bearing of its longest edge / TAU (a green roof's beds run square to the parapets)
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
 // average with distance so the overview does not crawl.
 shader_type spatial;
@@ -62,19 +63,23 @@ void fragment() {
 	} else if (kind == 3) {
 		// a sedum roof covers part of the deck only: trays in beds between paver walkways (the service
 		// paths to the drains and the plant), a gravel border along the parapet for the fire code
-		float bed = smoothstep(0.3, 0.36, vnoise(p * 0.12 + 7.0));
-		vec2 cell = abs(fract(p / vec2(7.0, 5.5)) - 0.5) * vec2(7.0, 5.5);
-		float path = 1.0 - step(0.4, min(cell.x, cell.y));
-		bed *= (1.0 - path) * smoothstep(0.55, 0.9, UV.y);
+		float ca = cos(UV2.y * 6.2831853), sa = sin(UV2.y * 6.2831853);
+		vec2 pr = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);   // along and across the roof
+		// rectangular beds of trays, 6 m by 4 m, a 0.8 m paver path between them; one in five left
+		// out for the plant and the hatch
+		vec2 bc = pr / vec2(6.8, 4.8);
+		vec2 bf = abs(fract(bc) - 0.5) * vec2(6.8, 4.8);
+		float bed = step(bf.x, 3.0) * step(bf.y, 2.0) * step(0.2, hash(floor(bc) + UV2.x * 13.0));
+		bed *= smoothstep(0.55, 0.9, UV.y);
 		// (linear albedo, as the rest of this shader) sedum: mottled green, red-brown where it is stressed, grey-green, each tray a little different
 		float s1 = fbm(p * 0.9);
-		float tray = hash(floor(p / 0.6));
+		float tray = hash(floor(pr / 0.6));
 		vec3 sedum = mix(vec3(0.022, 0.045, 0.012), vec3(0.05, 0.068, 0.02), s1);
 		sedum = mix(sedum, vec3(0.075, 0.03, 0.02), smoothstep(0.62, 0.8, fbm(p * 0.45 + 5.0)));   // red-brown
 		sedum = mix(sedum, vec3(0.05, 0.06, 0.045), smoothstep(0.6, 0.78, fbm(p * 0.7 + 19.0)));  // grey-green
 		sedum *= 0.85 + 0.3 * mix(0.5, tray, fine) * (0.8 + 0.4 * hash(floor(p * 14.0)));
-		vec2 pv = fract(p / 0.6);
-		vec3 pavers = vec3(0.22, 0.21, 0.19) * (0.92 + 0.12 * hash(floor(p / 0.6) + 3.0)) * mix(1.0, (min(pv.x, pv.y) < 0.04 ? 0.6 : 1.0), fine);
+		vec2 pv = fract(pr / 0.6);
+		vec3 pavers = vec3(0.22, 0.21, 0.19) * (0.92 + 0.12 * hash(floor(pr / 0.6) + 3.0)) * mix(1.0, (min(pv.x, pv.y) < 0.04 ? 0.6 : 1.0), fine);
 		vec3 grav = vec3(0.17, 0.17, 0.16) * (0.85 + 0.3 * mix(0.5, hash(floor(p * 25.0)), fine));
 		vec3 deck = UV.y < 0.9 ? grav : pavers;
 		c = mix(deck, sedum, bed);
@@ -100,7 +105,7 @@ void fragment() {
 		rough = 0.8;
 	}
 	// every roof's own drains (a dark ring, a stain spreading round it), from its seed (UV2)
-	vec2 sd = UV2 * 97.0;
+	vec2 sd = vec2(UV2.x, fract(UV2.x * 7.31)) * 97.0;
 	if (kind != 3 && kind != 4) {
 		vec2 dg = (fract((p + sd * 13.0) / 11.0) - 0.5) * 11.0;
 		float dr = length(dg);

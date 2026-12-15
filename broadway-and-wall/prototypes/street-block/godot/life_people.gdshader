@@ -10,7 +10,8 @@ shader_type spatial;
 render_mode cull_back;
 
 global uniform float city_wet;
-global uniform float city_season;   // atmosphere.gd: 1 deep winter .. 0 high summer (coats from 0.6)
+global uniform float city_season;
+global uniform float city_snow;      // atmosphere.gd: a dusting on shoulders, hats of snow   // atmosphere.gd: 1 deep winter .. 0 high summer (coats from 0.6)
 uniform sampler2D anim : filter_nearest;
 // the outfit's, hair's and shoes' own textures (MakeHuman's CC0 system assets), one layer each
 uniform sampler2DArray cloth : source_color, filter_linear_mipmap, repeat_disable;
@@ -420,6 +421,13 @@ void fragment() {
 	}
 	if (near > 0.0 && h != 0.0) {
 		NORMAL = bump(NORMAL, h * 0.0012 * near, VERTEX, 1.0);
+	}
+	if (city_snow > 0.3 && r != 2) {
+		// falling snow settles a little on what faces the sky: shoulders, hair, the tops of bags
+		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+		float dust = smoothstep(0.55, 0.9, up) * 0.45 * smoothstep(0.3, 0.9, city_snow) * smoothstep(0.35, 0.65, vnoise(q * 60.0));
+		c = mix(c, vec3(0.88, 0.9, 0.93), dust);
+		rough = mix(rough, 0.9, dust);
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

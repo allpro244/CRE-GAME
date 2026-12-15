@@ -2,6 +2,11 @@
 // UV = (metres along the wall, metres above the street); UV2.x = the site's hash (0..1).
 // kind 0: hoarding -- painted plywood panels, a coloured band, a few posters.
 // kind 1: scaffold -- tubes and boards, with debris netting on the lower lifts (net_to, metres).
+// kind 2: the excavation, drawn on a lid over the lot that traces the hole under it: UV = metres
+//   from the pit's centre (along, across), UV2 = its half-size, COLOR = (depth / 20, hash, bearing /
+//   TAU of its long axis). Soldier piles and timber lagging round the sides, a waler, a ramp down
+//   one long side, the floor churned by tracks.
+// kind 3: metal deck on a steel frame (galvanised ribs every 0.3 m).
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -36,6 +41,51 @@ void fragment() {
 		if (m.y < 0.08) c *= 0.5;                                                             // grime at the foot
 		ALBEDO = c;
 		ROUGHNESS = 0.85;
+	} else if (kind == 2) {
+		float D = COLOR.r * 20.0;
+		vec2 hs = UV2;
+		float ang = COLOR.b * 6.2831853;
+		vec3 dw = -normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		vec3 d = vec3(dot(dw.xz, vec2(cos(ang), sin(ang))), dw.y, dot(dw.xz, vec2(-sin(ang), cos(ang))));
+		vec3 o = vec3(m.x, 0.0, m.y);
+		if (d.y > -0.001) d.y = -0.001;
+		float tx = ((d.x > 0.0 ? hs.x : -hs.x) - o.x) / d.x;
+		float tz = ((d.z > 0.0 ? hs.y : -hs.y) - o.z) / d.z;
+		float ty = -D / d.y;
+		float t = min(min(tx, tz), ty);
+		// the ramp: 4 m wide along the far long side, 1 in 6 down from the near end
+		float Lr = D * 6.0;
+		float tr = (-D * (o.x + hs.x) / Lr - o.y) / (d.y + D * d.x / Lr);
+		vec3 pr = o + d * tr;
+		bool ramp = tr > 0.0 && tr < t && pr.z > hs.y - 4.0 && pr.x < -hs.x + Lr;
+		vec3 c;
+		vec3 p3 = o + d * t;
+		if (ramp) {
+			p3 = pr; t = tr;
+			c = vec3(0.34, 0.3, 0.25) * (0.85 + 0.2 * hash(floor(pr.xz * 3.0)));
+			if (abs(fract(pr.z * 0.8) - 0.5) < 0.12) c *= 0.8;   // tracks down it
+		} else if (t == ty) {
+			c = vec3(0.32, 0.26, 0.2) * (0.8 + 0.25 * hash(floor(p3.xz * 1.3)));
+			if (abs(fract((p3.x + p3.z * 0.3) * 0.7) - 0.5) < 0.1) c *= 0.82;   // track marks
+			if (length(fract(p3.xz / 7.0) - 0.5) < 0.12) c = vec3(0.5, 0.5, 0.48);   // pile caps poured
+		} else {
+			// the shored sides: steel soldier piles every 2.4 m, timber lagging between, a waler
+			float along = t == tx ? p3.z : p3.x;
+			float pf = fract(along / 2.4);
+			c = vec3(0.42, 0.32, 0.2) * (0.85 + 0.2 * hash(vec2(floor(p3.y / 0.25), floor(along / 2.4))));
+			if (fract(p3.y / 0.25) < 0.08) c *= 0.6;                    // board joints
+			if (pf < 0.06) c = vec3(0.18, 0.17, 0.16);                   // the piles
+			if (abs(p3.y + D * 0.45) < 0.2) c = vec3(0.22, 0.2, 0.18);  // the waler
+			if (p3.y > -0.4) c = vec3(0.35, 0.28, 0.2);                 // the dug edge above the lagging
+		}
+		c *= mix(0.55, 1.0, smoothstep(-D, 0.0, p3.y));                 // darker down in the hole
+		ALBEDO = c;
+		ROUGHNESS = 0.95;
+	} else if (kind == 3) {
+		float rib = fract(m.x / 0.3);
+		ALBEDO = vec3(0.55, 0.56, 0.56) * (rib < 0.3 ? 0.8 : 1.0);
+		METALLIC = 0.6;
+		ROUGHNESS = 0.45;
 	} else {
 		// standards every 2.0 m, ledgers every 2.0 m lift, a board at each lift, a brace each bay
 		float su = fract(m.x / 2.0);

@@ -20,6 +20,7 @@ uniform vec3 eye = vec3(0.0);              // the camera (set by life.gd: the sh
 uniform vec3 hole = vec3(0.0, 0.0, 0.0);   // payload x, y, radius: traffic.gd's own cars
 
 #include "res://life_vehicle.gdshaderinc"
+global uniform float city_snow;
 varying vec4 vc;
 varying vec3 mp;
 varying vec3 mn;
@@ -80,13 +81,16 @@ void vertex() {
 	mn = NORMAL;
 	vec3 v = VERTEX * k;
 	// placed in the world; the node sits at its chunk's centre, so take that off again
-	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.15, -p.y) - MODEL_MATRIX[3].xyz;
+	VERTEX = rt * v.x + vec3(0.0, 1.0, 0.0) * v.y - fwd * v.z + vec3(p.x, 0.04, -p.y) - MODEL_MATRIX[3].xyz;
 	NORMAL = rt * NORMAL.x + vec3(0.0, 1.0, 0.0) * NORMAL.y - fwd * NORMAL.z;
 }
 
 void fragment() {
 	float rough; float metal; vec3 em; float coat; vec3 nudge;
 	vec3 base = vehicle(vc, paint, 0.0, mp, mn, paint.r * 7.0 + paint.g, rough, metal, em, coat, nudge);
+	float sn = snow_on(mp, mn, city_snow, false);
+	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
+	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	METALLIC = metal;

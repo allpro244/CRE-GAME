@@ -1,6 +1,8 @@
 assets/tex
 assets/props
 assets/block.glb
+assets/city.glb
+out-city
 bevy/target
 godot/.godot/
 godot/*.import
@@ -8,3 +10,4 @@ godot/*.jpg
 godot/*.png
 godot/*.jpg.import
 out
+assets/city.json

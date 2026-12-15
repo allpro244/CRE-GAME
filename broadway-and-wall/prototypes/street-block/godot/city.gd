@@ -1,0 +1,730 @@
+# Broadway & Wall — whole-city test, Godot side. Spec: ../CITY_TEST.md.
+#
+# The whole city from the game's generator (city.glb + city.json), with what the
+# game's map does every second: detail by distance, a map camera that goes from the
+# whole city down to the street, picking a building, colouring lots by a value,
+# labels that follow the camera, and a benchmark that flies the shared route.
+#
+#   godot --path . res://city.tscn                         explore it
+#   godot --path . res://city.tscn -- --bench              benchmark (low, medium, high) and quit
+#   godot --path . res://city.tscn -- --shots              screenshots of route keyframes 0, 2, 4 and quit
+#
+# Shared files are in Blender's frame (x east, y north, z up): (x, y, z) there is (x, z, -y) here.
+extends Node3D
+
+const CELL := 100.0          # props are grouped into MultiMeshes per 100 m cell
+const PROPS := ["tree", "lamp", "ac"]
+
+var C: Dictionary
+var V: Dictionary
+var tier := 2
+var cam: Camera3D
+var sun: DirectionalLight3D
+var env: Environment
+var hud: Label
+var card: Label
+var t_start := 0
+var load_ms := 0
+
+# detail by distance
+var his: Array = []
+var los: Array = []
+var prop_mm: Array = []
+
+# map camera
+var focus := Vector3.ZERO
+var dist := 1600.0
+var yaw := 0.7
+var pitch_off := 0.0
+var drag_l := false
+var drag_r := false
+var press_at := Vector2.ZERO
+var dragged := false
+
+# buildings for picking
+var B: Array = []            # {ring: PackedVector2Array (x, z), y0, y1, aabb, p: parcel dict or {}}
+var parcel_of: Dictionary = {}
+var hover_i := -1
+var hover_t := 0.0
+var sel_i := -1
+var sel_mi: MeshInstance3D
+var overlay_mi: MeshInstance3D
+var overlay_mode := 0
+const OVERLAYS := ["none", "land value ($/sf)", "demand"]
+
+# labels
+var district_labels: Array = []
+var near_labels: Array = []
+var badges: Array = []
+
+# timing (wall clock: Godot's delta is smoothed and understates long frames)
+var last_us := 0
+var real_ms := 0.0
+var frame_ms: Array = []
+var hud_t := 0.0
+
+# benchmark / shots
+var bench := false
+var quit_after := false
+var bench_seconds := 40.0
+var bench_tier := 0
+var bench_t := 0.0
+var bench_ms: Array = []
+var band_ms := {"above_150m": [], "15_to_150m": [], "below_15m": []}
+var bench_calls := 0.0
+var bench_tris := 0.0
+var bench_n := 0
+var results: Array = []
+var report := ""
+var shots := false
+var shot_k := 0
+var shot_frames := 0
+const SHOT_KEYS := [0, 2, 4]
+const SETTLE := 90
+
+
+static func g(p: Array) -> Vector3:
+	return Vector3(p[0], p[2] if p.size() > 2 else 0.0, -p[1])
+
+
+func _ready() -> void:
+	t_start = Time.get_ticks_msec()
+	C = JSON.parse_string(FileAccess.get_file_as_string("res://city.json"))
+	V = JSON.parse_string(FileAccess.get_file_as_string("res://city_view.json"))
+	bench_seconds = float(V["bench_seconds"])
+	for a in OS.get_cmdline_user_args():
+		if a == "--bench": bench = true; quit_after = true
+		elif a == "--shots": shots = true
+		elif a.begins_with("--bench-seconds="): bench_seconds = float(a.split("=")[1])
+
+	var scene: PackedScene = load("res://city.glb")
+	var city := scene.instantiate()
+	add_child(city)
+	_sort_nodes(city)
+	_build_pick_data()
+	_lights_and_sky()
+	_make_labels()
+
+	cam = Camera3D.new()
+	cam.keep_aspect = Camera3D.KEEP_WIDTH
+	cam.fov = 72.0
+	cam.near = 0.1
+	cam.far = 9000.0
+	add_child(cam)
+
+	sel_mi = MeshInstance3D.new()
+	add_child(sel_mi)
+	overlay_mi = MeshInstance3D.new()
+	add_child(overlay_mi)
+
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = Label.new()
+	hud.position = Vector2(12, 10)
+	for l in [hud]:
+		l.add_theme_font_size_override("font_size", 17)
+		l.add_theme_color_override("font_outline_color", Color.BLACK)
+		l.add_theme_constant_override("outline_size", 5)
+	layer.add_child(hud)
+	card = Label.new()
+	card.anchor_left = 1.0
+	card.anchor_right = 1.0
+	card.offset_left = -420
+	card.offset_right = -12
+	card.offset_top = 10
+	card.add_theme_font_size_override("font_size", 18)
+	card.add_theme_color_override("font_outline_color", Color.BLACK)
+	card.add_theme_constant_override("outline_size", 6)
+	layer.add_child(card)
+
+	var d: Array = V["downtown"]
+	focus = g([d[0], d[1], 0])
+	apply_tier(tier)
+	if bench:
+		start_bench()
+	elif shots:
+		apply_tier(2)
+		hud.visible = false
+
+
+# ------------------------------------------------------------------ scene set-up
+
+func _sort_nodes(root: Node) -> void:
+	# props: one MultiMesh per (mesh, 100 m cell), so the engine draws each kind in a
+	# cell with one call. (Godot does not batch separate MeshInstance3Ds on its own.)
+	var groups := {}
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var nm := String(n.name).to_lower()
+		var mi := n as MeshInstance3D
+		if nm.begins_with("hi_"):
+			his.append(mi)
+		elif nm.begins_with("lo_"):
+			los.append(mi)
+		else:
+			for k in PROPS:
+				if nm.begins_with(k):
+					var x: Transform3D = mi.global_transform
+					var key := "%s|%d|%d" % [mi.mesh.get_rid().get_id(), floori(x.origin.x / CELL), floori(x.origin.z / CELL)]
+					if not groups.has(key):
+						groups[key] = {"mesh": mi.mesh, "xs": []}
+					groups[key]["xs"].append(x)
+					mi.queue_free()
+					break
+	for key in groups:
+		var gr: Dictionary = groups[key]
+		var xs: Array = gr["xs"]
+		var c := Vector3.ZERO
+		for x in xs: c += x.origin
+		c /= xs.size()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = gr["mesh"]
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			var x: Transform3D = xs[i]
+			mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = c
+		add_child(mmi)
+		prop_mm.append(mmi)
+	print("CITY nodes: %d detailed blocks, %d cheap blocks, %d prop groups" % [his.size(), los.size(), prop_mm.size()])
+
+
+func _build_pick_data() -> void:
+	for p in C["parcels"]:
+		parcel_of[p["bbl"]] = p
+	for b in C["buildings"]:
+		var r := PackedVector2Array()
+		var lo := Vector3(INF, float(b["base"]), INF)
+		var hi := Vector3(-INF, float(b["height"]) + 0.15, -INF)
+		for q in b["ring"]:
+			var v := Vector2(q[0], -q[1])
+			r.append(v)
+			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
+			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
+		B.append({"ring": r, "y0": float(b["base"]), "y1": float(b["height"]) + 0.15,
+			"aabb": AABB(lo, hi - lo), "p": parcel_of.get(str(b["bbl"]), {}), "b": b})
+
+
+func _lights_and_sky() -> void:
+	var az := deg_to_rad(float(V["sun"]["azimuth_deg"]))
+	var el := deg_to_rad(float(V["sun"]["elevation_deg"]))
+	sun = DirectionalLight3D.new()
+	add_child(sun)
+	sun.look_at_from_position(g([sin(az) * cos(el), cos(az) * cos(el), sin(el)]), Vector3.ZERO, Vector3.UP)
+	sun.light_energy = 3.2
+	sun.light_color = Color(1.0, 0.96, 0.9)
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.0
+	env = Environment.new()
+	var sky := Sky.new()
+	sky.sky_material = PhysicalSkyMaterial.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.25
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_cascades = 6
+	env.sdfgi_min_cell_size = 0.25
+	env.glow_bloom = 0.05
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.72, 0.8, 0.9)
+	env.fog_depth_begin = 600.0
+	env.fog_depth_end = 5000.0
+	env.fog_density = 0.2
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+
+func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.position = at
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.fixed_size = true
+	l.pixel_size = 0.0009
+	l.font_size = size
+	l.outline_size = 10
+	l.modulate = col
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.no_depth_test = true
+	l.render_priority = 10
+	add_child(l)
+	return l
+
+
+func _make_labels() -> void:
+	for lb in C["labels"]:
+		var at := g([lb["at"][0], lb["at"][1], 12.0])
+		match lb["kind"]:
+			"district": district_labels.append(_label(lb["name"], at + Vector3(0, 60, 0), 40, Color(1, 1, 1)))
+			"water": near_labels.append(_label(lb["name"], at, 34, Color(0.75, 0.9, 1.0)))
+			"park": near_labels.append(_label(lb["name"], at, 30, Color(0.8, 1.0, 0.75)))
+			_: near_labels.append(_label(lb["name"], at, 30, Color(1.0, 0.85, 0.6)))
+	# badges over the 25 most valuable buildings
+	var ranked := B.filter(func(x): return x["p"].has("assessed"))
+	ranked.sort_custom(func(a, b): return float(a["p"]["assessed"]) > float(b["p"]["assessed"]))
+	var seen := {}
+	for x in ranked:
+		if seen.size() >= 25:
+			break
+		var bbl: String = x["p"]["bbl"]
+		if seen.has(bbl):
+			continue
+		seen[bbl] = true
+		var c := Vector2.ZERO
+		for v in x["ring"]: c += v
+		c /= x["ring"].size()
+		badges.append(_label("$%.1fM" % (float(x["p"]["assessed"]) / 1e6), Vector3(c.x, x["y1"] + 6.0, c.y), 28, Color(1.0, 0.92, 0.4)))
+
+
+# ------------------------------------------------------------------ quality tiers
+
+func apply_tier(t: int) -> void:
+	tier = t
+	var T: Dictionary = V["tiers"]
+	var hi_end := float(T["hi_end"][t])
+	var prop_end := float(T["prop_end"][t])
+	for mi in his:
+		mi.visibility_range_end = hi_end
+		mi.visibility_range_end_margin = 20.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	for mi in los:
+		mi.visibility_range_begin = hi_end
+		mi.visibility_range_begin_margin = 20.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	for mi in prop_mm:
+		mi.visibility_range_end = prop_end + CELL * 0.7   # measured to the cell's centre
+	var vp := get_viewport()
+	env.sdfgi_enabled = t == 2
+	env.ssil_enabled = t == 2
+	env.ssr_enabled = t == 2
+	env.ssao_enabled = t >= 1
+	env.glow_enabled = t >= 1
+	vp.use_taa = t >= 1
+	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
+	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
+	vp.scaling_3d_scale = [0.75, 1.0, 1.0][t]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][t], true)
+	frame_ms.clear()
+
+
+# ------------------------------------------------------------------ camera
+
+func _cam_height() -> float:
+	return cam.global_position.y
+
+
+func _place_map_camera() -> void:
+	# pitch follows the zoom: looking down on the city from far, level with the street up close
+	var s := smoothstep(log(4.0), log(700.0), log(dist))
+	var pitch: float = clamp(lerp(deg_to_rad(6.0), deg_to_rad(62.0), s) + pitch_off, deg_to_rad(2.0), deg_to_rad(88.0))
+	focus.y = lerp(float(V["camera"]["eye"]), 0.0, s)
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	cam.look_at_from_position(focus + dir * dist, focus, Vector3.UP)
+	# shadows reach as far as the view needs: a street up close, the city from above
+	sun.directional_shadow_max_distance = clamp(dist * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if bench or shots:
+		return
+	if e is InputEventMouseButton:
+		var mb := e as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			dist = max(float(V["camera"]["min_dist"]), dist * 0.87)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			dist = min(float(V["camera"]["max_dist"]), dist / 0.87)
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			drag_l = mb.pressed
+			if mb.pressed:
+				press_at = mb.position
+				dragged = false
+			elif not dragged:
+				_select(_pick(mb.position))
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			drag_r = mb.pressed
+	elif e is InputEventMouseMotion:
+		var mm := e as InputEventMouseMotion
+		if drag_l and (mm.position - press_at).length() > 4.0:
+			dragged = true
+		if drag_l and dragged:
+			var k := dist * 0.0016
+			var right := Vector3(cos(yaw), 0, -sin(yaw))
+			var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+			focus -= right * mm.relative.x * k
+			focus += fwd * mm.relative.y * k
+		if drag_r:
+			yaw -= mm.relative.x * 0.005
+			pitch_off = clamp(pitch_off + mm.relative.y * 0.004, -1.2, 1.2)
+	elif e is InputEventKey and e.pressed:
+		match e.keycode:
+			KEY_1: apply_tier(0)
+			KEY_2: apply_tier(1)
+			KEY_3: apply_tier(2)
+			KEY_V:
+				overlay_mode = (overlay_mode + 1) % OVERLAYS.size()
+				_build_overlay()
+			KEY_B: start_bench()
+			KEY_H: hud.visible = not hud.visible
+			KEY_F11:
+				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			KEY_ESCAPE:
+				if sel_i >= 0:
+					_select(-1)
+				else:
+					get_tree().quit()
+
+
+# ------------------------------------------------------------------ picking
+
+func _pick(at: Vector2) -> int:
+	var o := cam.project_ray_origin(at)
+	var d := cam.project_ray_normal(at)
+	var best := INF
+	var best_i := -1
+	for i in B.size():
+		var x: Dictionary = B[i]
+		var box: AABB = x["aabb"]
+		if box.intersects_ray(o, d) == null:
+			continue
+		var r: PackedVector2Array = x["ring"]
+		# roof
+		if abs(d.y) > 1e-6:
+			var t: float = (x["y1"] - o.y) / d.y
+			if t > 0 and t < best:
+				var p := o + d * t
+				if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), r):
+					best = t; best_i = i
+		# walls
+		var o2 := Vector2(o.x, o.z)
+		var d2 := Vector2(d.x, d.z)
+		for k in r.size():
+			var a: Vector2 = r[k]
+			var e: Vector2 = r[(k + 1) % r.size()] - a
+			var den := d2.cross(e)
+			if abs(den) < 1e-9:
+				continue
+			var t: float = (a - o2).cross(e) / den
+			var u: float = (a - o2).cross(d2) / den
+			if t > 0 and t < best and u >= 0 and u <= 1:
+				var y: float = o.y + d.y * t
+				if y >= x["y0"] and y <= x["y1"]:
+					best = t; best_i = i
+	return best_i
+
+
+func _bbl_parts(i: int) -> Array:
+	var bbl := str(B[i]["b"]["bbl"])
+	if bbl == "":
+		return [i]
+	var out := []
+	for j in B.size():
+		if str(B[j]["b"]["bbl"]) == bbl:
+			out.append(j)
+	return out
+
+
+func _prism_arrays(st: SurfaceTool, i: int, grow: float, col: Color) -> void:
+	var x: Dictionary = B[i]
+	var r: PackedVector2Array = x["ring"]
+	if Geometry2D.is_polygon_clockwise(r):
+		r = r.duplicate(); r.reverse()
+	if grow > 0:
+		var off := Geometry2D.offset_polygon(r, grow)
+		if off.size() > 0:
+			r = off[0]
+	var y0: float = x["y0"] - 0.05
+	var y1: float = x["y1"] + grow * 0.5
+	st.set_color(col)
+	for k in r.size():
+		var a: Vector2 = r[k]
+		var b: Vector2 = r[(k + 1) % r.size()]
+		var A0 := Vector3(a.x, y0, a.y); var B0 := Vector3(b.x, y0, b.y)
+		var A1 := Vector3(a.x, y1, a.y); var B1 := Vector3(b.x, y1, b.y)
+		st.add_vertex(A0); st.add_vertex(B0); st.add_vertex(B1)
+		st.add_vertex(A0); st.add_vertex(B1); st.add_vertex(A1)
+	var tri := Geometry2D.triangulate_polygon(r)
+	for k in range(0, tri.size(), 3):
+		for m in [0, 2, 1]:
+			var v: Vector2 = r[tri[k + m]]
+			st.add_vertex(Vector3(v.x, y1, v.y))
+
+
+func _flat_material(alpha: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1, 1, 1, alpha)
+	return m
+
+
+func _select(i: int) -> void:
+	sel_i = i
+	if i < 0:
+		sel_mi.mesh = null
+		card.text = ""
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in _bbl_parts(i):
+		_prism_arrays(st, j, 0.6, Color(1.0, 0.85, 0.2))
+	sel_mi.mesh = st.commit()
+	sel_mi.material_override = _flat_material(0.35)
+	card.text = _describe(i, true)
+
+
+func _describe(i: int, full: bool) -> String:
+	var p: Dictionary = B[i]["p"]
+	var b: Dictionary = B[i]["b"]
+	if p.is_empty():
+		return "civic building, %d m" % int(b["height"])
+	if not full:
+		return "%s  (%s)" % [p["address"], p["cls"]]
+	return "%s\n%s · %s\n%d floors · built %d · %d m tall\nland $%d / sf · demand %d\nassessed $%.2fM · lot %d sf" % [
+		p["address"], p["cls"], p["district"], int(b["floors"]), int(b["year"]), int(b["height"]),
+		int(p["landPsf"]), int(p["demand"]), float(p["assessed"]) / 1e6, int(p["lotArea"])]
+
+
+# ------------------------------------------------------------------ overlay
+
+func _ramp(u: float) -> Color:
+	var stops := [Color(0.16, 0.27, 0.62), Color(0.15, 0.62, 0.66), Color(0.55, 0.78, 0.3), Color(0.98, 0.8, 0.2), Color(0.86, 0.25, 0.15)]
+	u = clamp(u, 0.0, 0.9999) * (stops.size() - 1)
+	var i := int(u)
+	return stops[i].lerp(stops[i + 1], u - i)
+
+
+func _build_overlay() -> void:
+	if overlay_mode == 0:
+		overlay_mi.mesh = null
+		return
+	var key: String = ["", "landPsf", "demand"][overlay_mode]
+	var vals: Array = []
+	for p in C["parcels"]:
+		vals.append(float(p[key]))
+	vals.sort()
+	var rank := func(v: float) -> float: return float(vals.bsearch(v)) / max(1, vals.size() - 1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var built := {}
+	for i in B.size():
+		var p: Dictionary = B[i]["p"]
+		if p.is_empty():
+			continue
+		built[p["bbl"]] = true
+		_prism_arrays(st, i, 0.25, _ramp(rank.call(float(p[key]))))
+	for p in C["parcels"]:   # empty lots: the lot itself, just above the ground
+		if built.has(p["bbl"]):
+			continue
+		var r := PackedVector2Array()
+		for q in p["ring"]:
+			r.append(Vector2(q[0], -q[1]))
+		if Geometry2D.is_polygon_clockwise(r):
+			r.reverse()
+		var tri := Geometry2D.triangulate_polygon(r)
+		st.set_color(_ramp(rank.call(float(p[key]))))
+		for k in range(0, tri.size(), 3):
+			for m in [0, 2, 1]:
+				var v: Vector2 = r[tri[k + m]]
+				st.add_vertex(Vector3(v.x, 0.35, v.y))
+	overlay_mi.mesh = st.commit()
+	overlay_mi.material_override = _flat_material(0.55)
+
+
+# ------------------------------------------------------------------ frame
+
+func _process(delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	real_ms = (now - last_us) / 1000.0 if last_us > 0 else delta * 1000.0
+	last_us = now
+	if load_ms == 0:
+		load_ms = Time.get_ticks_msec() - t_start
+		print("CITY loaded in %d ms on %s" % [load_ms, RenderingServer.get_video_adapter_name()])
+	frame_ms.append(real_ms)
+	if frame_ms.size() > 600:
+		frame_ms.pop_front()
+
+	if bench:
+		_bench_step()
+	elif shots:
+		_shot_step()
+	else:
+		var v := Vector3.ZERO
+		var right := Vector3(cos(yaw), 0, -sin(yaw))
+		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+		if Input.is_key_pressed(KEY_W): v += fwd
+		if Input.is_key_pressed(KEY_S): v -= fwd
+		if Input.is_key_pressed(KEY_D): v += right
+		if Input.is_key_pressed(KEY_A): v -= right
+		if Input.is_key_pressed(KEY_Q): yaw += delta * 1.2
+		if Input.is_key_pressed(KEY_E): yaw -= delta * 1.2
+		focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+		_place_map_camera()
+		hover_t += delta
+		if hover_t > 0.1 and not drag_l and not drag_r:
+			hover_t = 0.0
+			hover_i = _pick(get_viewport().get_mouse_position())
+
+	var h := _cam_height()
+	var far: float = V["tiers"]["label_far"]
+	for l in district_labels:
+		l.visible = h > far
+	for l in near_labels:   # place names: the neighbourhood you are looking at, not the whole city at once
+		l.visible = h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
+	for l in badges:        # values: only near enough to read which building they belong to
+		l.visible = l.global_position.distance_to(cam.global_position) < 450.0
+
+	hud_t += delta
+	if hud_t > 0.25:
+		hud_t = 0.0
+		_update_hud()
+
+
+func _stats(ms: Array) -> Dictionary:
+	if ms.is_empty():
+		return {"avg_ms": 0.0, "fps": 0.0, "low1_fps": 0.0}
+	var s := ms.duplicate()
+	s.sort()
+	var tot := 0.0
+	for m in s: tot += m
+	var avg := tot / s.size()
+	var p99: float = s[max(0, int(s.size() * 0.99) - 1)]
+	return {"avg_ms": avg, "fps": 1000.0 / avg, "low1_fps": 1000.0 / p99, "frames": s.size()}
+
+
+func _update_hud() -> void:
+	var st := _stats(frame_ms)
+	var txt := "%s   quality %s   camera %d m up\n%.0f fps   %.1f ms   1%% low %.0f fps\ndraw calls %d   triangles %.1f M   video memory %.0f MB   loaded in %.1f s" % [
+		RenderingServer.get_video_adapter_name(), ["LOW", "MEDIUM", "HIGH"][tier], int(_cam_height()),
+		st["fps"], st["avg_ms"], st["low1_fps"],
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, load_ms / 1000.0]
+	txt += "\noverlay: %s\nwheel zoom · left-drag pan · right-drag orbit · WASD move · Q/E turn · click a building\nV overlay · 1/2/3 quality · B benchmark (about 2 min) · F11 full screen · H hide · Esc quit" % OVERLAYS[overlay_mode]
+	if hover_i >= 0 and not bench:
+		txt += "\n\n" + _describe(hover_i, false)
+	if bench:
+		txt = "BENCHMARK running: %s quality, %.0f of %.0f s   (hands off)\n" % [["LOW", "MEDIUM", "HIGH"][bench_tier], bench_t, bench_seconds] + txt
+	if report != "":
+		txt += "\n\n" + report
+	hud.text = txt
+
+
+# ------------------------------------------------------------------ route, benchmark, shots
+
+func _route_at(u: float) -> Array:
+	var R: Array = V["route"]
+	u = clamp(u, 0.0, 1.0)
+	var i := 0
+	while i < R.size() - 2 and u > float(R[i + 1]["t"]):
+		i += 1
+	var a: Dictionary = R[i]
+	var b: Dictionary = R[i + 1]
+	var f := smoothstep(float(a["t"]), float(b["t"]), u)
+	return [g(a["pos"]).lerp(g(b["pos"]), f), g(a["look"]).lerp(g(b["look"]), f)]
+
+
+func start_bench() -> void:
+	bench = true
+	report = ""
+	results.clear()
+	bench_tier = 0
+	_reset_bench_tier()
+	apply_tier(0)
+
+
+func _reset_bench_tier() -> void:
+	bench_t = 0.0
+	bench_ms.clear()
+	for k in band_ms: band_ms[k] = []
+	bench_calls = 0.0; bench_tris = 0.0; bench_n = 0
+
+
+func _bench_step() -> void:
+	bench_t += real_ms / 1000.0
+	var pl := _route_at(bench_t / bench_seconds)
+	cam.look_at_from_position(pl[0], pl[1], Vector3.UP)
+	var h: float = pl[0].y
+	sun.directional_shadow_max_distance = clamp(h * 4.0, 120.0, [600.0, 1500.0, 3000.0][bench_tier])
+	if bench_t > 1.0:   # the first second of each tier settles (shaders, GI)
+		bench_ms.append(real_ms)
+		band_ms["above_150m" if h > 150 else ("15_to_150m" if h > 15 else "below_15m")].append(real_ms)
+		bench_calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		bench_tris += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		bench_n += 1
+	if bench_t >= bench_seconds:
+		var st := _stats(bench_ms)
+		st["tier"] = V["tiers"]["name"][bench_tier]
+		for k in band_ms:
+			st["fps_" + k] = _stats(band_ms[k])["fps"]
+		st["draw_calls"] = bench_calls / max(1, bench_n)
+		st["triangles_m"] = bench_tris / max(1, bench_n) / 1e6
+		st["video_mem_mb"] = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+		results.append(st)
+		print("CITYPERF %-6s %7.1f fps avg %7.1f 1%% low | high %6.1f mid %6.1f street %6.1f | %5.0f calls %5.1f M tris" % [
+			st["tier"], st["fps"], st["low1_fps"], st["fps_above_150m"], st["fps_15_to_150m"], st["fps_below_15m"], st["draw_calls"], st["triangles_m"]])
+		bench_tier += 1
+		if bench_tier > 2:
+			_save_results()
+			bench = false
+			if quit_after:
+				get_tree().quit()
+			else:
+				apply_tier(2)
+			return
+		_reset_bench_tier()
+		apply_tier(bench_tier)
+
+
+func _save_results() -> void:
+	var gpu := RenderingServer.get_video_adapter_name()
+	var out := {"engine": "godot " + Engine.get_version_info()["string"], "gpu": gpu, "driver": RenderingServer.get_video_adapter_api_version(),
+		"cpu": OS.get_processor_name(), "resolution": str(get_viewport().get_visible_rect().size),
+		"load_ms": load_ms, "bench_seconds": bench_seconds, "results": results}
+	var safe := gpu.to_lower().replace(" ", "_").replace("(", "").replace(")", "").replace(",", "")
+	var name := "perf_city_godot_%s.json" % safe.substr(0, 40)
+	var dir := ProjectSettings.globalize_path("res://../shots") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join(name)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		path = OS.get_user_data_dir().path_join(name)
+		f = FileAccess.open(path, FileAccess.WRITE)
+	var text := JSON.stringify(out, "  ")
+	if f != null:
+		f.store_string(text)
+	DisplayServer.clipboard_set(text)
+	var lines := "BENCHMARK DONE (also copied to the clipboard; paste it to Claude)\n%s, %s, loaded in %.1f s" % [gpu, out["resolution"], load_ms / 1000.0]
+	for r in results:
+		lines += "\n%-6s %5.0f fps  1%% low %4.0f  | above 150 m %4.0f · 15-150 m %4.0f · street %4.0f" % [r["tier"], r["fps"], r["low1_fps"], r["fps_above_150m"], r["fps_15_to_150m"], r["fps_below_15m"]]
+	lines += "\nsaved to " + path
+	report = lines
+	print("CITYPERF saved to ", path)
+
+
+func _shot_step() -> void:
+	var R: Array = V["route"]
+	var kf: Dictionary = R[SHOT_KEYS[shot_k]]
+	cam.look_at_from_position(g(kf["pos"]), g(kf["look"]), Vector3.UP)
+	sun.directional_shadow_max_distance = clamp(g(kf["pos"]).y * 4.0, 120.0, 3000.0)
+	shot_frames += 1
+	if shot_frames == SETTLE:
+		var dir := ProjectSettings.globalize_path("res://../shots")
+		DirAccess.make_dir_recursive_absolute(dir)
+		var path := dir.path_join("city_godot_%d.png" % SHOT_KEYS[shot_k])
+		get_viewport().get_texture().get_image().save_png(path)
+		print("CITY shot ", path)
+		shot_frames = 0
+		shot_k += 1
+		if shot_k >= SHOT_KEYS.size():
+			get_tree().quit()

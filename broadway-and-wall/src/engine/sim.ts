@@ -2115,9 +2115,9 @@ function* tickMonthSteps(
   viaRs("tickFirm", s, () => tickFirm(s, parcels));
   // the firms' turn opens: helpers, if any, price the town's lots on this market (they seed TypeScript's land memo
   // and write nothing to the state)
-  monthMark(s, "ts");
+  // (it reads nothing of the state and writes none of it: a caller with helpers reads the state for them in
+  // viaTs, tickMonthWith; a month held in Rust has no TypeScript stretch here)
   yield "firms";
-  monthMark(s, "rs");
   // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow, leasing.ts
   // withConveyedMemo). Both are caches checked against a fresh read (types.ts memoCheck), so a step run in Rust,
   // which reads fresh, gives the same numbers: the window is TypeScript's speed, not a stretch of the month.
@@ -2302,7 +2302,11 @@ async function tickMonthWith(
   const steps = tickMonthSteps(s, parcels, bbls, adjacency);
   for (let r = steps.next(); !r.done; r = steps.next()) {
     if (r.value !== "firms") continue;
-    if (h && h.n > 0) await priceTownOnHelpers(s, parcels, bbls, h);
+    // THE HELPERS WARM TYPESCRIPT'S LAND MEMO, AND CHANGE NO NUMBER (test/helpers-determinism.mjs). A month held in
+    // Rust (rsDrive's mark hook) prices in Rust, which never reads that memo: it skips them, and the state stays held.
+    // Otherwise they read the state as the firms' turn opens (resolveRec and the market, synchronously, before the
+    // first await), inside viaTs, the stretch where TypeScript holds it.
+    if (h && h.n > 0 && !monthMarkHook.mark) await viaTs("firmsYield", s, () => priceTownOnHelpers(s, parcels, bbls, h));
   }
 }
 

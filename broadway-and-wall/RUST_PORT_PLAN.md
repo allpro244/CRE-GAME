@@ -3699,6 +3699,17 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
+- **The firms' turn without a TypeScript stretch** (sim.ts, runner.rs; the sales session's, 2026-12-15). The yield
+  as the firms' turn opens (`yield "firms"`) was bracketed by monthMark "ts"/"rs" so that helper threads could read
+  the state and warm TypeScript's land memo, which changes no number (test/helpers-determinism.mjs). A month held in
+  Rust prices in Rust and never reads that memo, so the marks go: the yield reads and writes nothing, a caller with
+  helpers reads the state for them inside viaTs("firmsYield") (tickMonthWith), and a month held in Rust (rsDrive's
+  mark hook) skips them and keeps the state held. runner.rs drops ts("firmsYield"): monthSetup is the month's one
+  TypeScript entry (creation's). rs-drive --held --split (550991, 12007 × 3) identical, one mark crossing a month (at
+  its end); rs-shadow, rs-runner and rs-gaps as before; helpers-determinism's one thread and three helpers still
+  give the same hashes. (Its "in place" run, `owned`, differs at months 2-3 on main too: a finding for its owner.)
+  Rust has no land memo of its own yet (landPsfNow's): a pure-performance one, keyed on the lot's kernel inputs and
+  the market, is the next speed item on that path.
 - No garbage collector: the ~10% of a month it takes today goes.
 
 ### Phase 6 — the desktop app runs the native engine

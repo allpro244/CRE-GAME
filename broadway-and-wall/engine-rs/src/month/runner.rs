@@ -69,8 +69,8 @@ pub const MONTH: &[Entry] = &[
     rs("tickLenders"),
     rs("tickPortfolio"),
     rs("tickFirm"),
-    // the firms' turn opens (the yield: helpers seed TypeScript's land memo, nothing in the state)
-    ts("firmsYield"),
+    // the firms' turn opens: no TypeScript stretch (sim.ts tickMonthSteps yields without a mark; helpers, where a
+    // month has them and is not held in Rust, read the state inside viaTs and seed TypeScript's land memo only)
     // the firms' window (rivals.ts withFirmWindow: TypeScript's caches, each checked against a fresh read)
     rs("tickRivals"),
     rs("tickRivalAssembly"),

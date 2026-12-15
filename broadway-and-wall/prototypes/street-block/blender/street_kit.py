@@ -350,24 +350,33 @@ def boat():
     p = Part()
     L, W = 8.0, 2.7
 
-    def plan(k, bow):
-        # stern square, sides straight to 55% then curving in to a fine bow
-        pts = [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2)]
-        for t in (0.1, 0.35, 0.6, 0.8, 0.93):
-            y = -L / 2 + L * (0.45 + 0.55 * t)
-            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
-            pts.append((w, y))
-        pts.append((0.0, L / 2 * bow))
-        for t in (0.93, 0.8, 0.6, 0.35, 0.1):
-            y = -L / 2 + L * (0.45 + 0.55 * t)
-            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
-            pts.append((-w, y))
-        return pts
-    p.slab(anti, plan(0.82, 0.92), -0.4, 0.0)
-    p.slab(paint, plan(0.94, 0.97), 0.0, 0.4)
-    p.slab(paint, plan(1.0, 1.0), 0.4, 0.8)
-    p.slab(trim, plan(1.02, 1.01), 0.62, 0.7)
-    p.slab(deck, plan(0.9, 0.93), 0.8, 0.82)
+    # the hull lofted through stacked rings: a V bottom (narrow keel), the bilge turning
+    # round to near-vertical topsides, the sheer rising toward the bow; the waterline
+    # divides antifouling below from paint above
+    def ring(k, z, sheer):
+        pts = []
+        n = 9
+        for i in range(n + 1):                      # starboard, stern to bow
+            t = i / n
+            y = -L / 2 + L * t
+            w = W / 2 * k * (1.0 if t < 0.55 else math.cos((t - 0.55) / 0.45 * math.pi / 2) ** 0.8)
+            pts.append((w, y, z + sheer * t * t))
+        port = [(-x, y, z) for (x, y, z) in reversed(pts[1:-1])]
+        return pts + port
+    levels = [(0.12, -0.4, 0.0, anti), (0.55, -0.25, 0.0, anti), (0.86, 0.0, 0.05, paint), (0.97, 0.35, 0.25, paint), (1.0, 0.8, 0.45, paint)]
+    rings = [[p.bm.verts.new(v) for v in ring(k, z, sh)] for (k, z, sh, m) in levels]
+    for j in range(len(rings) - 1):
+        kk = p.mi(levels[j + 1][3] if j > 0 else levels[0][3])
+        r0, r1 = rings[j], rings[j + 1]
+        for i in range(len(r0)):
+            i2 = (i + 1) % len(r0)
+            f = p.bm.faces.new([r0[i], r0[i2], r1[i2], r1[i]])
+            f.material_index = kk
+    kb = p.mi(anti)
+    f = p.bm.faces.new(list(reversed(rings[0])))
+    f.material_index = kb
+    p.slab(trim, [(x, y) for (x, y, z) in ring(1.02, 0, 0)][::1] if False else [(-W / 2 * 1.02, -L / 2), (W / 2 * 1.02, -L / 2), (W / 2 * 1.02, 0.4), (-W / 2 * 1.02, 0.4)], 0.62, 0.7)
+    p.slab(deck, [(-W / 2 * 0.92, -L / 2 + 0.1), (W / 2 * 0.92, -L / 2 + 0.1), (W / 2 * 0.92, 0.4), (0.0, L / 2 - 0.6), (-W / 2 * 0.92, 0.4)], 0.8, 0.82)
     # cabin forward of midships, a raked screen, a cockpit with seats behind
     p.slab(white, [(-0.95, -0.4), (0.95, -0.4), (0.8, 1.6), (-0.8, 1.6)], 0.82, 1.6)
     p.box(glass, (0, -0.42, 1.25), (1.7, 0.03, 0.5))

@@ -1039,7 +1039,7 @@ func _harbour() -> void:
 				_put("pile", g3(q.x, q.y, -0.1), hsh(q.x, q.y) * TAU)
 			a += 4.0
 		# cleats along both edges for the lines, lamps down one side, the rail across the
-		# head and along the first metres off the quay (the rest is kept clear for mooring)
+		# head (the sides are kept clear for mooring)
 		a = 3.0
 		while a < len - 1.0:
 			for side: float in [-1.0, 1.0]:
@@ -1056,9 +1056,6 @@ func _harbour() -> void:
 			for k: float in [-1.6, 1.6]:
 				var rq := hq + u * k
 				_put("rail", g3(rq.x, rq.y, DECK_Z), _yaw_of(u))
-		for side: float in [-1.0, 1.0]:
-			var rq := x + o * 1.6 + u * side * 3.4
-			_put("rail", g3(rq.x, rq.y, DECK_Z), _yaw_of(o))
 		a = 7.0
 		var a_end := len - (16.0 if pr[4] else 4.0)
 		while a < a_end:

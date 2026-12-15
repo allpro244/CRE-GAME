@@ -29,6 +29,7 @@ var sign_items: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var placed := false
+var placed_key := ""           # the town the camera was placed for (name|seed)
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
 var last_os := Vector2i.ZERO
@@ -139,6 +140,12 @@ func _on_ipc(msg: String) -> void:
 			ui_over = bool(m["over"])
 		"typing":
 			typing = bool(m["on"])
+		"phase":
+			# the game's own start flow: the status text goes once play starts
+			if str(m.get("phase", "")) == "playing":
+				status.text = ""
+		"clear":
+			_clear_city()
 		"ready":
 			status.text = ""
 			if OS.get_cmdline_user_args().has("--ipc-test"):
@@ -363,7 +370,10 @@ func _apply_city(payload: Dictionary) -> void:
 	_rebuild_pick()
 	_make_labels()
 	apply_tier(tier)
-	if not placed:
+	# a new town (not the same one grown): the camera starts over its most valuable building
+	var key := "%s|%s" % [payload.get("source", {}).get("name", ""), payload.get("source", {}).get("seed", "")]
+	if key != placed_key:
+		placed_key = key
 		placed = true
 		# start over the most valuable building in town
 		var best := {}
@@ -380,6 +390,28 @@ func _apply_city(payload: Dictionary) -> void:
 	if overlay_mode > 0:
 		_build_overlay()
 	_build_owned(owned_list)
+
+
+# back to the game's menu: the town goes (the next run sends its own, even the same one)
+func _clear_city() -> void:
+	if world:
+		world.queue_free()
+		world = null
+	life = null
+	for l in district_labels + near_labels + badges:
+		l.queue_free()
+	district_labels = []; near_labels = []; badges = []
+	B = []
+	by_bbl = {}
+	dyn_items = []; vacancy_items = []; sign_items = []; owned_list = []
+	market = {}
+	placed_key = ""
+	hover_i = -1
+	if walking: set_walking(false)
+	overlay_mi.mesh = null
+	_select(-1)
+	_build_owned([])
+	status.text = ""
 
 
 func _attach_life(payload: Dictionary) -> void:

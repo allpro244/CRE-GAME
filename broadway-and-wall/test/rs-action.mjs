@@ -43,6 +43,27 @@ const ACTIONS = {
     cases: (s) => { const av = E.locAvailable(s, parcels); return [[0], [-5e4], [NaN], [5e4], [Math.max(1, av * 0.5)], [av], [av + 1e5], [1e12]]; },
     prep: (x) => { const u = rand(); if (u < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else if (u < 0.5) x.loc.balance = (x.loc.balance ?? 0) + 5e6; if (rand() < 0.3) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e5 }] }; },
   },
+  // debt.ts payOffLoan: every deed, one not held; the player flush or not, a deed pledged to the facility, a JV
+  // partner, a mezz behind the senior, a penalty, a balance already zero, a fund deed near its advance cap
+  payOffLoan: {
+    ts: (s, a) => E.payOffLoan(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
+    prep: (x) => {
+      const hs = Object.values(x.holdings ?? {});
+      const u = rand();
+      if (u < 0.3) x.cash = 5e8; else if (u < 0.5) x.cash = 1e4;
+      hs.forEach((h, i) => {
+        if (!h.loan) return;
+        const v = rand();
+        if (v < 0.15) h.jv = { partner: "Partner LP", share: 0.3, sinceM: x.month - 6, price: 1e6 };
+        else if (v < 0.3) h.mezz = { ...h.loan, holder: "Cordage Debt Partners", balance: 3e5, principal: 3e5, recourse: false, monthlyPmt: 3000 };
+        else if (v < 0.4) h.loan.balance = 0;
+        if (rand() < 0.4) { h.loan.prepay = ["open", "stepdown", "yieldmaint"][Math.floor(rand() * 3)]; h.loan.prepayUntilM = x.month + 24; }
+        if (i === 0 && rand() < 0.2) x.facility = { bbls: [h.bbl], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+      });
+      if (rand() < 0.15 && hs[1]?.loan) { delete hs[1].loan; hs[1].loan = null; }
+    },
+  },
   repayLoc: {
     ts: (s, a) => E.repayLoc(s, ...a),
     cases: (s) => [[0], [-1], [NaN], [1e4], [(s.loc?.balance ?? 0) / 2], [s.loc?.balance ?? 0], [1e12]],
@@ -132,7 +153,7 @@ for (const seed of SEEDS) {
           checked++;
           if (err) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
           // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
-          { const k = `${name}: ${err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : "done"}`; why[k] = (why[k] ?? 0) + 1; }
+          { const k = `${name}: ${err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
           if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
         }
       }

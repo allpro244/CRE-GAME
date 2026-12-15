@@ -5,7 +5,7 @@ import { adjacency, bbls, E, held, OTHER, parcels, rand } from "./common.mjs";
 // THE OFF-MARKET STATES (actions.ts): owners asked, on deeds with a named holder and without — waiting for a bid
 // (fresh, on the third bid, a holder pricing on its own floor), with a number named (opened, in answer to a bid, already
 // countered), refused, run out; a holder who will not take your call
-function offPrep(x) {
+export function offPrep(x) {
   const m = x.month, ap = (x.approaches ??= {});
   const held = Object.keys(x.streetDeedHolder ?? {}).filter((b) => !x.holdings[b]).slice(0, 6);
   const bare = bbls.filter((b) => !x.holdings[b] && !(x.streetDeedHolder ?? {})[b] && parcels[b].bldgArea > 0).slice(40, 43);
@@ -20,7 +20,7 @@ function offPrep(x) {
   });
   if (rand() < 0.3) x.cash = 1000;
 }
-const offCases = (s) => [...new Set([...Object.keys(s.approaches ?? {}).slice(0, 10), ...OTHER])];
+export const offCases = (s) => [...new Set([...Object.keys(s.approaches ?? {}).slice(0, 10), ...OTHER])];
 
 export default {
   // actions.ts, off the market: a blind bid to an owner who asked for one (at, under and far under its floor, a third

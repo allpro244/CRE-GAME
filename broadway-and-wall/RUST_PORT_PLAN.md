@@ -3396,6 +3396,28 @@ answers "no action" for one and the caller runs TypeScript.
     - a negative deposit balance on paper (the quote's deposits are the same roll's);
     - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
       covers the rest, so the GP advance does not grow).
+- **A bid on a listing, and off the market** (engine-rs `actions/buying.rs`, the sales session's; replayed by rs-action
+  as `buyListing` and `buyOffMarket`). It reuses the listings session's buy.rs `talk_on`, `read_of`, `cold_on_deed`
+  and offmarket.rs `submit_blind_bid`, `shut_door_with_owner`, `cold_refusal`, and their rs-action states (`buyPrep`,
+  `offPrep`).
+  - actions.ts buyListing. The checks run in order: the listing, a holder who will not take your call, a real number,
+    the equity against what you can fund (buy.rs `buy_quote`, credit.rs `fundable_now`), and one offer a month. Then the
+    seller answers on its own line, acquire.ts sellerNeeds (`seller_needs`: your talk on the listing, its floor, the
+    best standing offer a firm has made, tapetalk.rs `standing_top`, and its read). At or over what it needs and its
+    floor, the deed closes (purchase.rs `execute_purchase`). Under it, the seller says what it would take and how many
+    firms have offers in, and the ask stands (`{ refused: true }`). `bidPrep` adds offers made this month, a listing
+    the table does not know, and the purse short or flush. 2 seeds × 7 months × 4 copies: 448 replays identical (166
+    done, 282 refused). Every outcome of the 12 `if`s of buyListing, sellerNeeds, talkOn and coldOnDeed is reached but
+    one that cannot happen (a refused bid's listing is always still there to mark).
+  - actions.ts buyOffMarket. The owner's ask is taken at or over it; a blind bid goes where it asked for one
+    (submitBlindBid). Your number is put to its floor (actions.ts ownerFloor): over it, the deed closes; within its room,
+    or to a holder who holds, the owner holds its ask; further under, the door shuts (shutDoorWithOwner). Its prep adds
+    lapsed asks and calls with neither an ask nor a floor. 2 seeds × 7 months × 4 copies: 948 replays identical (244
+    done, 704 refused); all 11 `if`s reached both ways.
+  - TRAP: the purse and the quote read the state as handed; the seller's answer reads TypeScript's clone, so
+    `monthReserve` is cleared between them.
+  - TRAP (as offmarket.rs says): where a holder hangs up, the approach in the state is the hang-up's copy, so
+    buyOffMarket's `delete na.ask` does not reach it; the news reads the door's own cold date.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

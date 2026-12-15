@@ -14,6 +14,7 @@ use serde_json::Value;
 
 pub mod attention;
 pub mod buy;
+pub mod buying;
 pub mod debt;
 pub mod debtreads;
 pub mod fund;
@@ -92,6 +93,7 @@ pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_o
 type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
     buy::run,
+    buying::run,
     debt::run,
     debtreads::run,
     fund::run,

@@ -28,6 +28,7 @@ const CASES = Number(arg("--cases", 0));
 // an action runs on its own seed, so the order moves nothing but which part of a --shard run takes it
 const MODULES = [
   "buy",
+  "buying",
   "debt",
   "debtreads",
   "fund",

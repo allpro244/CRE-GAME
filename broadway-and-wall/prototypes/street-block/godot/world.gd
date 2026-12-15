@@ -681,9 +681,9 @@ static func _unit_vacant(vac: float, seed: float, si: int) -> bool:
 
 
 # Is shop unit si (0-based, counted from the wall's first corner in the footprint's CCW order)
-# of building bbl empty? wall_len is the wall's length; the unit width is wall_len / unit_count.
-func is_unit_vacant(bbl: String, wall_len: float, si: int) -> bool:
-	if si < 0 or si >= unit_count(wall_len):
+# of building bbl empty? wall_len (optional) bounds si; the unit width is wall_len / unit_count.
+func is_unit_vacant(bbl: String, si: int, wall_len := -1.0) -> bool:
+	if si < 0 or (wall_len > 0.0 and si >= unit_count(wall_len)):
 		return false
 	var vac := roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0   # what the shader sees (4 bits)
 	return _unit_vacant(vac, _tint(bbl).a, si)

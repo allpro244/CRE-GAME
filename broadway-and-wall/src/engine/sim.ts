@@ -48,7 +48,7 @@ import { tickBeliefs } from "./beliefs";
 import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
-import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
+import { repositionWork, sellerReadOf } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, restrikeOpeningBooks, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, openingFirmReviews, reoTerm, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
@@ -2348,7 +2348,6 @@ function forgetMonthViews(s: GameState): void {
   forgetStreetViews(s);
   forgetLocCtx(s);
   forgetRivalViews(s);
-  forgetPlanViews(s);
 }
 
 /**

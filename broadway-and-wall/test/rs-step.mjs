@@ -61,6 +61,8 @@ const ALL = {
   tickDevelopments: (s) => E.tickDevelopments(s, parcels),
   // dev.ts tickPrograms: capital programmes finishing on the player's deeds
   tickPrograms: (s) => E.tickPrograms(s, parcels),
+  // dev.ts tickConstructionLeasing: letters on the player's frames and on the firms' (answered by the firm)
+  tickConstructionLeasing: (s) => E.tickConstructionLeasing(s, parcels),
   // dev.ts tickDevelopments, with every job due this month moved to the next, on both sides (the month's work alone)
   tickDevelopmentsUndelivered: (s) => {
     for (const d of Object.values(s.developments)) if (d.deliverM <= s.month) d.deliverM = s.month + 1;
@@ -2616,6 +2618,30 @@ const PREP = {
       if (rand() < 0.3) delete h.condIdx; else if (rand() < 0.3) h.condIdx = 0.95;
       if (rand() < 0.3) h.programsDone = { lobby: x.month - 200 };
     }
+  },
+  // frames a third built or more with interest built up (some a firm's worth, some not yet), on the player's deeds (auto-lease
+  // on and off, letters already pending, a build-to-suit, a ground lease) and the firms' (cash or none, a missing firm,
+  // flats alone, a mixed stack, sheds)
+  tickConstructionLeasing: (x) => {
+    const up = (j) => { j.startM = x.month - 10; j.deliverM = x.month + 2 + Math.floor(rand() * 8); j.preletAcc = [0, 3e3, 4e4, 3e5][Math.floor(rand() * 4)]; };
+    for (const d of Object.values(x.developments ?? {})) {
+      up(d);
+      if (rand() < 0.1) d.bts = { name: "X", sector: "finance", credit: 2, use: "office", sf: 5000, rentPsf: 40, termM: 120, tiPsf: 20, recovery: "base", signedM: 0 };
+      const h = x.holdings[d.bbl];
+      if (h && rand() < 0.4) h.autoLease = rand() < 0.5;
+      if (h && rand() < 0.1) h.groundLeased = true;
+      if (rand() < 0.3) x.lois.push({ id: 99999, bbl: d.bbl, kind: "prelease", name: "P", sector: "finance", credit: 1, sf: 3000, rentPsf: 40, termM: 60, tiPsf: 10, freeM: 2, net: false, expiresM: x.month + 2 });
+      if (rand() < 0.2) d.mix = { retail: 0.6, office: 0.4 };
+    }
+    for (const j of x.cityJobs ?? []) {
+      if (rand() < 0.3) continue;
+      up(j);
+      const firms = (x.rivals ?? []);
+      if (firms.length && rand() < 0.8) j.firmId = firms[Math.floor(rand() * firms.length)].id;
+      if (rand() < 0.2) { j.use = ["multifamily", "mixed", "industrial", "retail"][Math.floor(rand() * 4)]; delete j.mix; }
+    }
+    for (const r of x.rivals ?? []) if (rand() < 0.3) r.cash = -1e6;
+    if (rand() < 0.2) x.autoLeaseNew = true;
   },
   // the player's jobs delivering: due this month, with a build-to-suit or anchors, as a product, pre-lets on letters
   // (signed, and some the building cannot take), a takeout fixed or capped, mezz carried, a lease-up reserve (some in a

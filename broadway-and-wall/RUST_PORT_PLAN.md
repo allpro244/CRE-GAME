@@ -1458,6 +1458,19 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   some the building could not take, and reached every reserve case.
   Not ported: a pre-let with no letter (old saves; leasing.ts `genAnchorTenant`), a named panic.
   TRAP: products.ts `suiteSf` is not in tables.rs; devmonth.rs keeps the ten products' suites.
+- **Capital programmes finishing** (step `tickPrograms`; devmonth.rs): the lift toward the building's
+  ceiling, the grade, the news. 84 replays match; lobby, systems and facade programmes reached.
+- **Leasing a frame** (step `tickConstructionLeasing`; `engine-rs/src/month/devlease.rs`): leasing.ts
+  `asBuiltView`, `preleaseStep`, `writePreleaseLetter`, `preleaseOnAuto`, `deliveryRiskDiscount`,
+  `firmTakesPrelease` (the auto-lease desk's rule from autolease.rs at the firm's own line rate, its
+  counter and the tenant's answer), plates.ts `sizeMean` and `drawTenantSf` with the shed's whole bay
+  (draws.rs stops on it). 84 replays match; a scratch probe counted 58 letters firms took and 6 they
+  refused, and the replays wrote letters to the player's desk.
+  TRAP: autolease.rs reads the holding off the state by its lot; a firm's job has no holding there, so
+  `firm_takes_prelease` puts the as-built vessel on the state under the lot for the desk's reads and
+  takes it off again (a firm's job is never on a deed of the player's; asserted).
+  Still to do: the player's desk on a pre-lease letter (autolease.rs and respond.rs stop on one:
+  TS `autoLeaseDesk`'s pre-lease branch with `letterView`, and `respondLOI` with `commitPrelease`).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The development pro forma in full: `planDevelopment` (the DevPlan: noi and use lines, tax,
     the desk's quote, the land basis) and `underwriteDevelopment`. The land kernel's `pro_forma_desk`
@@ -1466,9 +1479,6 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
     rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
     and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
-  - `tickConstructionLeasing`: preleaseStep / writePreleaseLetter, and for a firm's job the
-    auto-lease desk's rule (`autoAccept`, `loiMarket`, `tenantCounterOutcome`), the player's leasing
-    month (the coordinating session).
   - `tickPrograms`, `tickBuildToSuit`: next; `tickBuildToSuit` needs the pro forma.
 - **Not ported, by decision: `tickSplits`** (lotsplit.ts). It finishes lot splits filed in old saves
   only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds

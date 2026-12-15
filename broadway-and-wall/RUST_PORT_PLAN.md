@@ -2227,16 +2227,64 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     performing on a building and a lot (an obligor gone), stale and fresh letters, inbound asks, a
     negotiation, and the century passed.
   - The deeds that left (step `closeDeedsMonth`, lifted: the news cap, actions.ts `transferGroundLeaseOffBook`,
-    an assembled site's lots, workout files, types.ts `sweepDeedLedgers`) and acquire.ts `reconcileContracts`
-    (`voidContract`). 252 replays match; counters reached leased fees gone and held (the city's leases opened
-    and not), lots left behind with deposits and without (in the fund and not), files with a loan, a mezz and
-    nothing, and contracts voided with earnest money and without, on a lot in the table and one gone.
-  - The month's expected tenders (step `strikeExpectedTenders`; contractors.rs, with `expectedLowest` on
-    negotiation.ts `normCdf` as mind.rs has it). 126 replays match; counters reached no book yet, an unfunded
-    book, and bonding that cuts some bidders and all of them.
+    an assembled site's lots, workout files, types.ts `sweepDeedLedgers`). 252 replays match; counters reached
+    leased fees gone and held (the city's leases opened and not), lots left behind with deposits and without
+    (in the fund and not), and files with a loan, a mezz and nothing.
+  - `reconcileContracts` and `strikeExpectedTenders` were ported twice, here and in tenders.rs (above); the
+    tenders.rs ports are kept and this session's copies removed, so each has one Rust port.
   - The month's dry powder (step `recordDryPowder`; rivals.ts `recordDryPowder` on room.rs `deployable`, the
     position a fresh month reads). 126 replays match; counters reached builders left out, firms with money to
     put out, and an empty street (0).
+  - The milestones (step `checkMilestones`; sim.ts `MILESTONES`, exported for the replay). The Rust arm reads
+    the month's net worth off `portfolioMark` (nothing between `markMonth` and the milestones moves the mark).
+    126 replays match; every one of the 22 rungs was passed in them, and a sandbox scored nothing.
+  - The year's mark (step `stampYearMark`; standing.ts `streetStanding` on mark.rs `mark_rival`, firmCapital.ts
+    `firmCapital`'s tier). The arm reads the month's net worth as `checkMilestones` does. 126 replays match;
+    counters reached the opening mark, Decembers at tiers 0 to 3 with a firm above and none, a year already
+    marked, and the record past 240.
+  - December's balance sheet (step `maybeStampYearEndBalance`; books.ts `captureBalanceSnapshot` on
+    `buildBalanceSheet`'s arithmetic, credit.rs `line_sizing` for the line's limit). 126 replays match;
+    counters reached every class (buildings, lots, leased fees; syndicated and co-owned), fund deeds and jobs,
+    notes not performing, this year's sheet replaced and the history trimmed at 120.
+  - The liquidity notice (step `liquidityNotice`, lifted from tickMonthSteps with the insolvency clock,
+    `insolvencyMonth`, whose port waits on the loans and sales sessions' exit helpers). 126 replays match;
+    counters reached each test (empty floors, money thin, the sixth month) and the notice in thousands. Not
+    reached: the notice in millions (a book with ~3M sf empty carries a line far over 35% of it).
+  - The player's fund raise (step `tickFundRaise`; `engine-rs/src/month/fundraise.rs`): fund.ts `tickFundRaise`,
+    `closeFundRaise`, `fundSizeNow`; rivals.ts `firmEntryPitch` (pub(super), for the corporate session too) and
+    `livingRivals`; syndicate.ts `ffAvailable`; reputation.ts `playerTerms`' band and `scaleMult`, on
+    investors.rs. `firmEntryPitch` and `ffAvailable` are also proved alone (reader `entryPitchAll`, 104
+    different answers). 126 replays match; counters reached a raise shelved, too young, behind a live fund,
+    off the road without a fund (with a last fund and without), without the co-invest in cash, closed full and
+    short (a first fund and a successor), and commitments from the network and each of the four pools.
+    FIXED on the way: investors.rs `open_sources` struck the year's investor pool even when the band opens no
+    investor type; TypeScript strikes it only through `poolLeft`, so a low band left no pool on the state.
+  - The insolvency clock (step `insolvencyMonth`; `engine-rs/src/month/insolvency.rs`), lifted verbatim from
+    tickMonthSteps: the months underwater, the seizure (the most valuable seizable deed, the firm's own before a
+    syndicate's: its liens and break fees, the facility's release, the forced sale at the courthouse or to the
+    deal's investors, the tax, recourse holes charged to the firm and the rest written off by the lenders, the
+    exit, the deed's deposits, ground lease and condition, the news), the receiver taking a job in the ground
+    (winddown.rs `receiver_takes_job`, its result now carrying what the news reads), and game over. With
+    rivals.ts `conveyForeclosed` (no other port existed): a firm that wins the auction or can close buys it
+    (buying.rs `rival_buys`, closing.rs `rivals_who_can_close` ordered by `firm_limit`), else the receiver lists
+    it (holderbooks.rs `reo_reserve`). 126 replays match; counters reached the clock at each month, two years
+    underwater, a sandbox, seizures of the firm's own and a syndicate's deed, credit bids and auctions won (a
+    firm buying), shortfalls on senior and mezz, recourse and not, the facility's release, tax on a gain, deeds
+    on file taken when nothing else was left, the receiver short and in surplus, and nothing left.
+    Not reached: the line or the fund still able to pay after the shortfall draw (it has just drawn them), and
+    a leased fee among the deeds seized (its transfer is `closeDeedsMonth`'s, proved there).
+    TRAP: a NaN reserve on the receiver's listing is a key TypeScript keeps (JSON null); build the listing's
+    numbers on the struct, not through `serde_json::json!`, which drops it.
+  - Deal-by-deal raises (step `tickRaises`; `engine-rs/src/month/raise.rs`): raise.ts `tickRaises`, `closeRaise`;
+    investors.ts `circleMonth`, `commitHazard`, `circleNoise`, `relationshipFactor`, `streetPercentile` (on
+    reputation.rs `street_place`). 126 replays match; counters reached raises dropped (a job in the ground, a lot
+    sold), filed and not for each use, commitments from the network and each pool, investors who lost with the
+    sponsor (0.3) and made money (1.5), and raises failing short of half their target.
+    STUBS (named `todo!`): a raise that reaches half its target breaks ground through dev.ts `startDevelopment`
+    (this session ports it next, in startdev.rs), and a custom mixed scheme's mix through proforma.ts
+    `normalizeMix` (dev/city's devplan.rs `normalize_mix`, #1294). The replays keep every raise short of half.
+  - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
+    both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side
   of the closing table, the first piece of the player's sale (acceptSaleOffer is next):
   - actions.ts `saleProceedsToSeller`, `sellerCashAtClose`, `saleTaxQuote`, `saleFeeRate`, `quietFeeRate`,
@@ -3057,6 +3105,16 @@ harness or the page installs it.
   TypeScript's writer hands a fresh object, and that a reader keeps the old object of as a record, must come back as
   a new object, or the reader compares the record with itself. A writer that starts replacing an econ field whole
   adds it to `REPLACED`.
+- **The page (phase 4, step 3): `?engine=rs` drives the month in Rust in the sim worker.** `pnpm engine:rs
+  --typed-web` builds the typed engine with wasm-bindgen's web glue into `public/engine-rs-typed/`. It is git-ignored
+  and never inlined: `vite.config.ts` sets `copyPublicDir: false`, so neither the playable nor the zip carries it.
+  The sim worker fetches it at run time (`src/engine-rs/typed.ts`) and installs `rsDrive` (held) for its town. It
+  releases the state before posting a month back, and says which engine ran the month (`__sim.engine()`: "month in
+  Rust (typed 13.7 MB)", or "month in TypeScript (no typed build)" when the file is not there).
+  **Size:** 13.71 MB of WebAssembly, 3.79 MB at gzip -9, fetched once; the page's own bundle is unchanged.
+  **Time** (`tools/month-probe.mjs`, headless Chromium on the dev server, the first city, 8 months): TypeScript
+  1.0-1.6 s a month (1.35 s over months 3-8), Rust-driven 4.9-6.0 s (5.65 s over months 3-8), about **4.2x**. As
+  in rs-drive, it is the crossings, not the Rust steps.
 - **The typed build's size against its speed** (2026-12-15, measured; the profile is unchanged). It stays at
   opt-level 2 with no wasm-opt. **Revisit once the month is one Rust call**: today a Rust-driven month's time is
   mostly the JSON crossings, so the Rust code's own speed decides little.
@@ -3109,7 +3167,19 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
   TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
   both done and refused. Debt first (2026-12-15): drawLoc, repayLoc, payOffLoan, paydownLoan, placeMezz,
-  mezzQuote. Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's mezz window shut.
+  mezzQuote; then buyRateCap, refinance, the facility (openFacility, refinanceFacility, repayFacility,
+  releaseFromFacility), the default files (serviceWorkout, cureWorkout, requestForbearance, deedInLieu), the note
+  desk (buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff) and the private desk (fundPrivateAsk,
+  declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote). The read-only quotes the debt screens
+  call go through the same entry (`actions/quotes.rs`, the arms in debt.rs): refiQuotes (the whole card, its words
+  included) and deskAdvice, facilityQuotes and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads
+  (spendable, locRate, locAvailable, locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics,
+  facilityDrawTerms, creditBookRoom, privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv,
+  lenderValue, equityCureNeed and covenantNoiYr, on its holding or a what-if one the screen passes). An action that
+  goes through drops the month's noted reserves (`monthReserve`), as types.ts cloneState does from its copy. CI
+  replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
+  refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
+  mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
@@ -3122,6 +3192,21 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
     carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
     the winner, the income and the seed only).
+  - leasing.ts, mix.ts, space.ts (7624 replays): walt 288, useVacantSf 576 (with and without the month, make-ready
+    floors tagged and not), minLettableSf 784, loiSigningCost 1152, loiSigningCash 576, bumpOf 672 (letters and
+    leases, a NaN bump), exclusiveFeeRate 1152, isCommercial 424, vacantSf 144, dominantUse 424, uses 424, useSf
+    784, availability 224. A letter is passed whole (the interface holds it): the state's own and one of each kind
+    written per deed, its fee read as the interface reads it.
+  - dev.ts, absorption.ts, pricing.ts, market.ts (2504 replays): replacementCost 424, currentAskPsfYr 288 (the
+    book's ask, none, a zero ask, months dark), bankRatePct 1736 (each bank's income product on its benchmark as the
+    banks' desk calls it, with and without the relationship discount, and the 0.05 floor), shortIndexOf 56 (stored,
+    off the policy rate, off the index).
+  - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs). On a stored null they
+    differ (economy.rs returns it, as TypeScript does; pricing.rs reads it as 0), but no stored null reaches Rust: the
+    typed state reads a JSON null in an optional number (`shortIndex: Option<JsNum>`) as absent, so the key comes back
+    missing and both take the next route (tried: a replay that stores a null shortIndex fails on the state itself,
+    `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
+    routes; a save never writes a null there.
 - **Your sale book** (engine-rs `actions/sell.rs`, the sales session's; 2026-12-15): listForSale,
   setSaleInstructions, repriceListing, setBroker, setBrokerAll, and the negotiation, counterSale, counterBid,
   bestAndFinal, acceptBid, with actions.ts firmAnswer as `sales::firm_answer` (the firm's walk-away today, its line
@@ -3138,6 +3223,63 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   over four runs (the 73 ifs of the nine actions and firmAnswer, both ways). A firm's final counter is reached
   through an assembler's offer, whose limit is its `asm`. Not reached: acceptBid's retrade at the signing (its
   walk-away under the bid while it can still close at the bid, so its purse caps the walk and its cheque clears).
+
+#### The interface's calls into the engine (inventory, 2026-12-15)
+
+The month is not the whole engine: the screens call `src/engine` directly.
+Counted on main at 7d8714c63 (`tools`-free script: every value a file outside
+`src/engine` imports from it; 228 files): **681 symbols from 85 modules.**
+"In Rust" below means engine-rs has a function of the same snake_case name: a
+proxy, checked by hand for the actions (a same-named Rust fn can be the firms'
+version of the rule, e.g. `deed_in_lieu` is rivals.ts's).
+
+| group | what | symbols | TS lines (own bodies) | same-named in Rust |
+|---|---|---|---|---|
+| (a) actions | what the store dispatches (src/state/store.ts): buy, sell, lease, finance, develop, raise, funds, notes, zoning | 115 | 4,905 | 9 fns (772 lines) |
+| (b) queries | values, quotes, statements, views the screens read | 436 fns | 6,950 | 187 (3,146 lines) |
+| (c) creation and load | newGame 170, firstListings 68, initEcon 317, normalizeParcels, migrateHolderIds 116, restoreCuts, save.ts | 17 fns | 839 | 0 |
+| (k) constants | labels, tables, setup options | 89 | — | — |
+
+**(a) The actions already ported whole** (the month's auto-play calls them):
+acceptSaleOffer (portfolios.rs/sales.rs), respondLOI (respond.rs), answerAsk
+(autolease.rs), drawLoc (credit.rs). The rest, ranked by the share of the
+engine functions each reaches (three calls deep) that Rust already has:
+75-90%: refinance, refinanceFacility, openFacility, counterSale, counterBid,
+requestForbearance, listPortfolio, acceptPortfolioBid, acceptPrivateBorrowQuote,
+the leasing setters (setAutoLease, setAutoCaps, setBuildingAutoCaps);
+60-75%: approachOwner, buyListing, buyOffMarket, deedInLieu (player's),
+contestLandmark, fileVariance, fileTaxAppeal, repayFacility, releaseFromFacility,
+the notes desk (buyNote, sellNote, fileOnNote, discountedPayoff), paydownLoan,
+payOffLoan, placeMezz, buyRateCap, offerTakePrivate, buyPortfolio, recapBuyout,
+leasehold (sellLandLeaseBack, buyLandBack), negotiate, acceptCounter,
+startDevelopment, startAdaptiveReuse, demolish, bestAndFinal, acceptBid;
+under 60%: assembleLots, counterOffMarket, closeDeal, raiseFund, callFundCapital,
+closeRaiseNow, jv (sellStake, buyOutPartner, fundTakesSiteShare),
+proposeBuildToSuit, startProgram, setOpsPolicy, applySplitFeatures;
+and ~25 setters and declines with no Rust callee at all (setBroker, delist,
+declineSaleOffer, setSaleInstructions, setStance, setOps, setFlats*, setMinLeaseSf*,
+setLeasingHold, cancelRaise, pullGroundOffer, delistPortfolio...), each a few
+lines of field writes. Store-dispatched reads (attentionItems 649 lines,
+portfolioMonthlyCF, yearReview, periodRecap, goalVerdict) belong with (b).
+
+**Order.** (1) The entry and its proof: `action_json(name, args, state)` in
+engine-rs, and an rs-step-style replay that runs the TS action and the Rust one
+on the same fuzzed states, comparing the state and the returned value (or the
+refusal). Prove it on the setters first: no rule to port, so a failure is the
+harness. (2) The actions whose pieces are in Rust, each its own small PR. (3)
+The large ones (buying, assembly, build-to-suit, portfolio sales), after their
+pieces. (4) (b) as reader arms, screen by screen; (c) last (newGame and
+firstListings are world generation; save.ts stays TypeScript in the browser).
+Nothing is wired into the interface until a group is whole.
+
+**Who.** Each action goes to the session that owns the pieces it reuses:
+selling, listing, brokers and offers → the player's sales session; buying,
+approaches, negotiation, assembly → listings/corporate; debt, facility, line,
+workouts, private credit → the loans sessions; leasing answers and setters →
+whoever owns leasing (respond.rs, autolease.rs); development, programmes,
+build-to-suit, demolition, ops → dev/city; portfolios, take-private, notes,
+street books → corporate; funds, raises, JVs, recaps, leaseholds, tax appeals,
+zoning, the setters and the harness → month close.
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

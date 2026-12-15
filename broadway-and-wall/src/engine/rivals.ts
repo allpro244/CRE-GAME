@@ -3239,7 +3239,7 @@ export function closesAt(s: GameState, bbl: string): number {
  * it are marked down for it exactly the way the player is.
  */
 export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival) {
-  if (!r.bbls.length) { r.occ = undefined; return; }
+  if (!r.bbls.length) { delete r.occ; return; }
   // WHAT THEIR BUILDINGS ACTUALLY HOLD (streetRolls.ts), against where the
   // market alone would put the same buildings. The book's occupancy was a
   // number walked toward the market with a random anchor loss at a fixed
@@ -3253,7 +3253,7 @@ export function tickAssetManagement(s: GameState, parcels: ParcelTable, r: Rival
     mkt += occupancy(rec, noRoll); act += occupancy(rec, s.econ); n++;
     bookSf += rec.bldgArea;
   }
-  if (!n) { r.occ = undefined; return; }
+  if (!n) { delete r.occ; return; }
   r.mktOcc = mkt / n;
   r.occ = act / n;
   // ITS LEASING DESK'S DRAW ON THE STREET'S TENANTS (streetRolls.ts reads

@@ -3,8 +3,8 @@
 //! receiver cuts every quarter and at last breaks the book up; and a firm that fails this month hands its whole book
 //! to the desk that financed most of it (rivals.ts `receiverDeskFor`, `openReoPortfolio`). With `grossOf`,
 //! rivals.ts `notePackage` and lenders.ts `settleReoSale`. Each is the TypeScript function of the same name, line
-//! for line. Two pieces are other sessions': actions.ts `acceptSaleOffer` (sales) and rivalDebt.ts `financePackage`
-//! (loans), named below until they land.
+//! for line. Two pieces are other sessions': actions.ts `acceptSaleOffer` (sales.rs) and rivalDebt.ts
+//! `financePackage` (package.rs).
 use crate::fmt::to_fixed;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{GameState, Listing, NewsItem, NewsItemKind, ParcelRecord, PortfolioListing};
@@ -22,15 +22,15 @@ fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * super::natio
 /// lenders.ts SELL_COSTS: broker and closing on a desk's REO sale.
 const SELL_COSTS: f64 = 0.03;
 
-/// rivalDebt.ts financePackage: the winner's debt on the book, deed by deed (loans session).
-fn finance_package(_s: &mut GameState, _w: usize, _debt: f64, _marks: &[(String, f64, f64, Option<&'static str>, Option<&'static str>)]) {
-    todo!("rivalDebt.ts financePackage — loans session")
+/// rivalDebt.ts financePackage: the winner's debt on the book, deed by deed (package.rs).
+fn finance_package(s: &mut GameState, w: usize, debt: f64, marks: &[(String, f64, f64, Option<&'static str>, Option<&'static str>)]) {
+    let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|(b, v, n, k, c)| (b.as_str(), *v, *n, *k, *c)).collect();
+    super::package::finance_package(s, w, debt, &items);
 }
 /// actions.ts acceptSaleOffer on a copy (sales.rs works in place and restores on Err): Ok(state after) or Err.
-fn accept_sale_offer(s: &GameState, _p: &P, _bbl: &str) -> Result<GameState, String> {
-    let _n = s.clone();
-    // sales.rs accept_sale_offer(&mut n, p, bbl).map(|_| n) once claude/rust-port-sales lands
-    todo!("sales.rs accept_sale_offer — sales session's tickSales PR")
+fn accept_sale_offer(s: &GameState, p: &P, bbl: &str) -> Result<GameState, String> {
+    let mut n = s.clone();
+    super::sales::accept_sale_offer(&mut n, p, bbl).map(|_| n)
 }
 
 /// portfoliosale.ts grossOf: the deeds' values at the street's grade, added up.
@@ -63,7 +63,7 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
     if to == "player" {
         s.cash = JsNum(s.cash.0 + amt);
         super::fund::log_books(s, "sold", amt);
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The sale of your foreclosed building at {bbl} cleared its debt: {} of surplus comes back to you.", money(amt)), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The sale of your foreclosed building at {bbl} cleared its debt: {} of surplus comes back to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {
@@ -206,6 +206,8 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                     pf.bbls.iter().fold(0.0, |a, b| a + lots::resolve_rec(p, s, &mut sn, b).map_or(1.0, |r| max(1.0, value::asset_value(&lp, &r, &s.econ, super::flats::grade_of(s, &r), None)))) };
                 let tot_v = if lp_tot != 0.0 && !lp_tot.is_nan() { lp_tot } else { 1.0 };
                 let mut work = s.clone();
+                // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+                work.monthReserve = None;
                 let own: Vec<String> = pf.bbls.iter().filter(|b| work.holdings.get(b).is_some()).cloned().collect();
                 if own.is_empty() { continue; }
                 let mut ok = true;

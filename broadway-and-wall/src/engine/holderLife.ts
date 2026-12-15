@@ -361,7 +361,11 @@ export function livesOf(s: GameState, h: Holder): HolderLives {
   }
   // the holder itself, not only its id: an id is a place in the register, and a register
   // rebuilt on a new cut of the parcel table (owners.ts baseRegister) can put another holder there
-  const key = `${s.seed}|${anchorM}|${h.id}|${gen}|${h.kind}|${h.since}|${h.name}`;
+  // A FIRM'S PEOPLE ARE IN THE KEY (2026-12-15): a firm's principals are its mind's people, and a retirement
+  // (firmMind.ts principalsLeave) or a hand-over (corporate.ts handOver) replaces them without moving the
+  // generation, so the memo answered with the people who had left, or not, by whether the entry was struck before.
+  const crew = firm ? `|${(firm.mind?.people ?? []).map((p) => p.born).join(",")}` : "";
+  const key = `${s.seed}|${anchorM}|${h.id}|${gen}|${h.kind}|${h.since}|${h.name}${crew}`;
   const got = LIVES.get(key);
   if (got) return got;
   const c: Ctx = { s, id: h.id, gen, anchorM };

@@ -252,7 +252,7 @@ pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
 }
 fn loan_pmt(l: &Nullable<crate::state::types::Loan>) -> f64 { match l { Nullable::Val(l) => nz(l.monthlyPmt.0), _ => 0.0 } }
 /// fundReserve: six months of the vehicle's debt service, never under the floor (none with no deeds).
-fn fund_reserve(s: &GameState) -> f64 {
+pub(crate) fn fund_reserve(s: &GameState) -> f64 {
     let (mut pmt, mut deeds) = (0.0, 0.0);
     for (_, h) in &s.holdings.0 {
         let share = if h.fundOwned == Some(true) { 1.0 } else { co_share_on(s, h) };
@@ -272,7 +272,7 @@ fn behind_m(f: &PlayerFund, deployed: f64, month: f64) -> f64 {
     let period = max(1.0, f.investEndM.0 - f.raisedM.0);
     elapsed - period * deployed / max(1.0, f.size.0)
 }
-fn lp_would_end_period(f: &PlayerFund, month: f64) -> bool {
+pub(crate) fn lp_would_end_period(f: &PlayerFund, month: f64) -> bool {
     if f.flows.is_none() || f.deployUnmeasured == Some(true) || f.settled == Some(true) || f.lpEndedM.is_some() { return false; }
     if month >= f.investEndM.0 { return false; }
     behind_m(f, deployed_of(f), month) >= T::FUND_LP_REVIEW_M

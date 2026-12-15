@@ -412,6 +412,60 @@ const ACTIONS = {
   callFundCapital: { ts: (s, a) => E.callFundCapital(s, ...a), cases: (s) => { const u = s.fund?.uncalled ?? 1e6; return [[0], [-5], [NaN], [1e5], [u / 2], [u], [1e12]]; }, prep: (x) => ACTIONS.fundState(x) },
   distributeFund: { ts: (s, a) => E.distributeFund(s, ...a), cases: (s) => { const c = s.fund?.cash ?? 1e6; return [[0], [-5], [NaN], [1e5], [c / 2], [c], [1e12]]; }, prep: (x) => ACTIONS.fundState(x) },
   fundSplitOf: { read: true, refused: (r) => !(r > 0), ts: (s) => E.fundSplitOf(s), cases: () => [[]], prep: (x) => ACTIONS.fundState(x) },
+  // read only: the docket (sim.ts attentionItems), on states that carry a little of everything it reads: files,
+  // the facility, notes and offers, the private desk, the fund, sales and offers, letters, rolls, balloons, sweeps,
+  // arrears, mezz, a buy box, broker files and first looks, talks, 1031s, the line over, cash short
+  attentionItems: {
+    read: true, kinds: true, refused: (r) => !r.length,
+    ts: (s) => E.attentionItems(s, parcels),
+    cases: () => [[]],
+    prep: (x) => {
+      for (const k of ["workoutState", "facilityState", "noteState", "privateState", "fundState"]) if (rand() < 0.5) ACTIONS[k](x);
+      const hs = Object.values(x.holdings ?? {});
+      for (const h of hs) {
+        const u = rand();
+        if (u < 0.2) h.sale = { ask: 3e6, listedM: x.month - 2, mode: "marketed", offer: { price: 2.5e6, expiresM: x.month + 1, ...(rand() < 0.5 ? { contract: true } : {}), ...(rand() < 0.3 ? { held: true } : {}) } };
+        else if (u < 0.3) h.sale = { ask: 3e6, listedM: x.month - 2, mode: "marketed", bids: [{ name: "Bidder A", price: 2.9e6, credibility: 0.9, note: "" }, { name: "Bidder B", price: 2.7e6, credibility: 0.8, note: "" }] };
+        if (h.loan && rand() < 0.4) { h.loan.maturityM = x.month + 1 + Math.floor(12 * rand()); }
+        if (h.loan && rand() < 0.25) { h.loan.sweep = true; h.loan.breachMs = Math.floor(4 * rand()); }
+        if (h.loan && rand() < 0.2) h.loan.arrearsMs = 1 + Math.floor(2 * rand());
+        if (h.loan && rand() < 0.15) h.loan.renewedM = x.month;
+        if (rand() < 0.2) h.deliveredM = x.month;
+        if (rand() < 0.2) { h.planCutM = x.month; if (rand() < 0.5) h.planCutSinceM = x.month - 3; }
+        if (rand() < 0.15) h.wentDark = { q: x.month, name: "Dark Co", sf: 12000, share: 0.3 };
+        if (rand() < 0.3) h.autoLease = rand() < 0.5;
+        for (const t of h.tenants ?? []) { const v = rand(); if (v < 0.15) t.endM = x.month + 1 + Math.floor(6 * rand()); else if (v < 0.25) { t.nonRenewM = x.month; t.endM = x.month + 6; } }
+      }
+      if (rand() < 0.3) x.buyBox = pick([{ uses: ["office"] }, { minCap: 6 }, { maxAsk: 5e6 }, { land: true }, { land: true, uses: ["retail"], minCap: 5 }]);
+      if (rand() < 0.3) x.brokerStops = pick(["never", "affordable"]);
+      if (rand() < 0.4) x.debtPolicy = { rollMaxJumpBp: pick([0, 25, 100]) };
+      for (const li of (x.listings ?? []).slice(0, 4)) { const v = rand(); if (v < 0.3) li.earlyUntilM = x.month + 1 + Math.floor(3 * rand()); else if (v < 0.5) { li.reason = "receiver"; li.listedM = x.month; li.mark = li.ask * 1.2; li.receiverFor = "First Harbor Bank"; } }
+      if (rand() < 0.4) x.watch = (x.listings ?? []).slice(0, 2).map((l) => l.bbl);
+      for (const [b, a] of Object.entries(x.approaches ?? {}).slice(0, 3)) if (rand() < 0.5) { a.inbound = true; a.ask = 2e6 + 4e6 * rand(); a.askM = x.month - 5; }
+      if (rand() < 0.3) x.exchanges = [{ deferredTax: 4e5, rolledGain: 2e6, minPrice: 5e6, deadlineM: x.month + 1, replaced: 1e6, what: "the sale of 1 Main St" }];
+      if (rand() < 0.2) x.locOverMs = 1;
+      const c = rand(); if (c < 0.15) { x.cash = -5e4; x.insolventMs = Math.floor(3 * rand()); } else if (c < 0.3) x.cash = 2e4;
+      if (rand() < 0.2) x.gameOver = { cause: "test" };
+      // the rarer rows: a bank seized with your money, bids on your portfolio, talks and contracts, a note gone dark,
+      // a street book, a board offering its company, mezz behind a senior, the facility near its balloon or renewed,
+      // the fund near the end of its investment period
+      if (rand() < 0.2) x.receivership = [{ from: "Bowline National Bank", amount: 3e6, payM: x.month + 6, seizedM: x.month - (rand() < 0.5 ? 0 : 1), lost: rand() < 0.5 ? 2e5 : undefined }];
+      const own = Object.keys(x.holdings ?? {});
+      if (rand() < 0.2 && own.length) x.portfolioSale = { bbls: own, ask: 2e7, listedM: x.month - 1, sumOfParts: 2.2e7, bids: [{ name: "Big Fund", price: 1.9e7, expiresM: x.month + 2 }] };
+      const lst = x.listings ?? [];
+      if (rand() < 0.4 && lst.length) { const t = {}; for (const li of lst.slice(0, 2)) t[li.bbl] = { bbl: li.bbl, sellerKind: "estate", sellerName: "Estate of X", yourPrice: li.ask * 0.9, theirPrice: li.ask, round: 1, maxRounds: 4, openedM: x.month - Math.floor(3 * rand()), note: "", ...(rand() < 0.4 ? { agreed: true, agreedPrice: li.ask * 0.95, closeByM: x.month + 2 } : {}), ...(rand() < 0.3 ? { final: true } : {}) }; x.talks = t; }
+      for (const n of x.notes ?? []) if (rand() < 0.4) { n.perf = "nonperforming"; delete n.filedM; n.toldM = x.month - 1; }
+      if (rand() < 0.3 && lst.length) x.portfolios = [{ id: "P1", bbls: lst.slice(0, 2).map((l) => l.bbl), ask: 8e6, gross: 1e7, listedM: x.month - 1, expiresM: x.month + 4, cuts: 0, reason: "receiver", ...(rand() < 0.5 ? { reo: true, sellerLender: "First Harbor Bank" } : {}) }];
+      if (rand() < 0.2 && (x.rivals ?? []).length) { const r = x.rivals[0]; x.takePrivate = { offer: { firmId: r.id, name: r.name, m: x.month - 1, expiresM: x.month + 2, ask: 4e7, why: "" } }; }
+      for (const h of hs) if (h.loan && rand() < 0.3) h.mezz = { ...h.loan, product: "mezz", holder: rand() < 0.5 ? "Cordage Debt Partners" : undefined, balance: 4e5, principal: 4e5, monthlyPmt: 4000, maturityM: x.month + 1 + Math.floor(12 * rand()), arrearsMs: rand() < 0.4 ? 1 : 0 };
+      if (x.facility && rand() < 0.5) x.facility.maturityM = x.month + 1 + Math.floor(12 * rand());
+      if (x.facility && rand() < 0.3) x.facility.renewedM = x.month;
+      if (x.fund && !x.fund.settled && rand() < 0.5) x.fund.investEndM = x.month + pick([12, 6, 3, 1]);
+      // broker files on the phone (some about to lapse), and a fund behind its pace before the LPs meet
+      for (const li of lst.slice(0, 3)) if (rand() < 0.5) { x.approaches = x.approaches ?? {}; x.approaches[li.bbl] = { q: x.month - 2, refused: rand() < 0.15, inbound: true, ask: li.ask, askM: x.month - pick([0, 1, 2, 3]) }; }
+      if (x.fund && !x.fund.settled && rand() < 0.5) { x.fund.raisedM = x.month - 10; x.fund.investEndM = x.month + 30; x.fund.flows = { call: 6e6, purchase: 0 }; delete x.fund.deployUnmeasured; delete x.fund.lpEndedM; }
+    },
+  },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {
@@ -572,6 +626,8 @@ for (const seed of SEEDS) {
           if (err || same) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
           // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached
           { const k = `${name}: ${same ? "unchanged" : err ? err.slice(0, 28) + (/ The bank cut| standing/.test(err) ? " +standing" : "") : `done${msg ? ` · ${msg.replace(/[\d$,.]+/g, "#").slice(0, 34)}` : ""}`}`; why[k] = (why[k] ?? 0) + 1; }
+          // a list of docket items: which kinds the replay reached (the key's first word)
+          if (A.kinds && Array.isArray(rest.read)) for (const it of rest.read) { const k = `${name}: kind ${String(it.key).split(":")[0]}${it.critical ? " (critical)" : it.soft ? " (soft)" : ""}`; why[k] = (why[k] ?? 0) + 1; }
           if (out.length) { bad++; console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args).slice(0, 80)}):\n        ${out.join("\n        ")}`); }
         }
       }

@@ -12,6 +12,7 @@
 use crate::state::types::GameState;
 use serde_json::Value;
 
+pub mod attention;
 pub mod debt;
 pub mod fund;
 pub mod queries;

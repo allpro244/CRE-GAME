@@ -3329,6 +3329,14 @@ answers "no action" for one and the caller runs TypeScript.
   over four runs (the 73 ifs of the nine actions and firmAnswer, both ways). A firm's final counter is reached
   through an assembler's offer, whose limit is its `asm`. Not reached: acceptBid's retrade at the signing (its
   walk-away under the bid while it can still close at the bid, so its purse caps the walk and its cheque clears).
+  - **acceptSaleOffer as the interface's call** (sell.rs, on sales.rs `accept_sale_offer`, the month's port): its
+    checks read the state as handed and the port settles the clone's reserves itself, so `sell::run` does not clear
+    them first for this one. Its prep adds lapsed offers, a package's close, a buyer gone from the street, a buyer
+    able to close (flush, a clear year, room on its team, a signed contract), a short sale (a non-recourse loan in
+    workout, priced about at the deed's worth), a facility with a balance left or not, a fund deed, a ground lease, a
+    workout, and a long exit list. 2 seeds × 7 months × 6 copies: 277 replays identical (38 done, 239 refused);
+    every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
+    loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

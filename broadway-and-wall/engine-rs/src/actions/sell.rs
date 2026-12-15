@@ -2,7 +2,8 @@
 //! listing (setSaleInstructions), the ask moved (repriceListing), the leasing exclusive on one building or the whole
 //! book (setBroker, setBrokerAll), and the negotiation: your counter to the offer on your desk (counterSale) or to
 //! one bidder (counterBid), the list called for its best and final (bestAndFinal), a bid taken (acceptBid). Each as
-//! the TypeScript action does it; test/rs-action.mjs replays them.
+//! the TypeScript action does it; and an offer taken (acceptSaleOffer, sales.rs accept_sale_offer). test/rs-action.mjs
+//! replays them.
 use serde_json::Value;
 use crate::jsnum::round;
 use crate::state::types::*;
@@ -368,6 +369,12 @@ fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
 /// The sale actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
     const NAMES: [&str; 9] = ["listForSale", "setSaleInstructions", "repriceListing", "setBroker", "setBrokerAll", "counterSale", "counterBid", "bestAndFinal", "acceptBid"];
+    // actions.ts acceptSaleOffer: its checks read the state as handed, and sales.rs accept_sale_offer settles the
+    // clone's reserves where TypeScript clones (a refusal is the state as it was)
+    if name == "acceptSaleOffer" {
+        let b = arg_str(a, 0).to_string();
+        return Some(match lots::with_parcels(|p| crate::month::sales::accept_sale_offer(s, p, &b)) { Ok(()) => Answer::ok(), Err(e) => Answer::err(e) });
+    }
     if !NAMES.contains(&name) { return None; }
     // each answers on a clone (actions.ts clone), which carries none of the month's noted reserves
     // (GameState.monthReserve; types.ts cloneStateRaw), and works on it; a refusal hands back the state it was

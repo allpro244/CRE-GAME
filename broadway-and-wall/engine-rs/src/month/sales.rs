@@ -395,7 +395,7 @@ fn street_buyer_of(s: &GameState, firm_id: Option<&str>, from: Option<&str>) -> 
 
 /// actions.ts acceptSaleOffer: the deed closes to the buyer behind the offer. On a refusal the state is as it
 /// was (TS returns the state it was given) and the error is the player's.
-pub(super) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Result<(), String> {
+pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Result<(), String> {
     let Some(h) = s.holdings.get(bbl).cloned() else { return Err("No live offer.".into()) };
     let Some(offer) = h.sale.as_ref().and_then(|x| x.offer.clone()) else { return Err("No live offer.".into()) };
     if s.month.0 > offer.expiresM.0 { return Err("That offer lapsed.".into()); }

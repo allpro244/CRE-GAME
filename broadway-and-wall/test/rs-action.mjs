@@ -458,6 +458,38 @@ function SALES() {
       return [...bids.flatMap((bd, i) => [1.001, 1.01, 1.03, 1.15, 1.4, 3, 1, null].map((k) => [b, i, k === null ? null : bd.price * k])), [b, 7, 2e6]];
     }), 10),
     bestAndFinal: a("bestAndFinal", (s) => [...withBids(s), held(s)[0] ?? "9999999999", "9999999999"].map((b) => [b])),
+    // an offer taken: from a firm flush or broke, with room to deal or not, signed, re-traded, lapsed, or none
+    acceptSaleOffer: { ts: (s, args) => E.acceptSaleOffer(s, parcels, ...args),
+      cases: (s) => some([...held(s).filter((b) => s.holdings[b].sale?.offer), held(s)[0] ?? "9999999999", "9999999999"].map((b) => [b]), 6, 3),
+      prep: (x) => {
+        salePrep(x);
+        const m = x.month, byId = Object.fromEntries((x.rivals ?? []).map((r) => [r.id, r]));
+        const hs = Object.values(x.holdings).filter((h) => h.sale?.offer);
+        hs.forEach((h, i) => {
+          const o = h.sale.offer, u = rand();
+          if (u < 0.15) o.expiresM = m - 1;
+          // a package's close (its buyer booked once for the book), or a buyer gone from the street
+          else if (u < 0.3) o.pkg = true;
+          else if (u < 0.4) { o.firmId = "gone"; o.from = "Nobody & Co."; }
+          // its buyer able to close: flush, a clear year, room on its team; bound by a signed contract or not
+          else if (o.firmId && byId[o.firmId] && rand() < 0.7) {
+            const r = byId[o.firmId]; r.cash = 1e9; r.deals = []; delete r.stressMs; delete r.failedM;
+            if (r.team) { r.team.N = Math.max(r.team.N, 24); r.team.slots = Math.max(r.team.slots, 8); }
+            if (rand() < 0.3) o.contract = true;
+          }
+          // a short sale: the price under a non-recourse loan already in workout, whose lender takes it over a foreclosure
+          if (h.loan && rand() < 0.3) {
+            // (at about what the deed is worth: under it, the lender's foreclosure recovers more than the sale pays)
+            o.price = Math.round(o.price * (1.2 + 0.4 * rand())); h.loan.balance = Math.round(o.price * 1.3); h.loan.recourse = false; delete h.mezz;
+            x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: m + 4, asks: 0, missedMs: 0 } };
+          }
+          if (i === 0 && rand() < 0.3) x.facility = { bbls: [h.bbl, ...(hs[1] ? [hs[1].bbl] : [])], balance: rand() < 0.5 ? 1e6 : 5e7, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+          if (i === 1 && rand() < 0.3) { h.fundOwned = true; x.fund = { raisedM: m - 20, size: 5e7, uncalled: 1e7, cash: 2e6, called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0, investEndM: m + 30, lifeEndM: m + 90, pref: 8, promote: 20, gpCommit: 0.02 }; }
+          if (i === 2 && rand() < 0.3) (x.groundLeases ??= {})[h.bbl] = { bbl: h.bbl, startM: m - 100, endM: m + 900, rentYr: 3e5, stepPct: 12, stepEveryM: 120, lastStepM: m - 20, tenant: "a grocery chain", use: "retail", sf: 2e4, floors: 2 };
+          if (rand() < 0.15) x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: m + 4, asks: 0, missedMs: 0 } };
+        });
+        if (rand() < 0.3) x.exits = Array.from({ length: 201 }, (_, i) => ({ bbl: `x${i}`, address: "Gone", boughtM: 0, soldM: 1, price: 1e6, basis: 1e6, gain: 0 }));
+      } },
     acceptBid: a("acceptBid", (s) => [...withBids(s), "9999999999"].flatMap((b) => {
       const bids = s.holdings[b]?.sale?.bids ?? [];
       return [...bids.map((_, i) => [b, i]), ...bids.slice(0, 1).map((bd) => [b, 3, bd.name]), [b, 0, "Nobody"], [b, 7]];

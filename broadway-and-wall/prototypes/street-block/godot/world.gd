@@ -607,7 +607,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		_roof(mb, ring, top, tint, fam, year)
 		return
 	if para > 0.0:
-		_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.1, bc)
+		var cap := _lin("cfcac0") if wc.get_luminance() < 0.35 else _lin("6c7074")   # the coping stands out from the wall
+		if si["kind"] in [FAC.K_PRECAST, FAC.K_CONTEMP, FAC.K_METAL, FAC.K_MIDC, FAC.K_RIBBON, FAC.K_GRID]:
+			cap = _lin("9aa0a4")   # aluminium flashing
+		_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.12, cap)
 	if is_roof:
 		var pc := _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
 		match si["corn"]:
@@ -671,27 +674,54 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 
 # The roof: a flat roof's finish by age and kind (roofs.gdshader): tar and gravel on pre-war roofs,
 # gravel ballast and grey membrane after the war, white membrane, sedum and terrace pavers since 2000.
-const ROOF_TONES := {0: ["d8d6cf", "c9c9c4", "b7b9b8", "cfc7b5"], 1: ["8a8680", "9a948a", "7d7468", "a39a8a"], 2: ["3a3a3c", "4a4440", "35322f"],
-	3: ["ffffff"], 4: ["b0a890", "a89a86", "c0b49c", "9a8c7a"], 5: ["b8bcc0", "a8aeb4", "c4c6c6"], 6: ["262628", "2e2e30"]}
+# Roof finishes by type and age (roofs.gdshader): 0 white TPO membrane, 1 grey gravel ballast,
+# 2 black tar with patched seams, 3 green roof, 4 terrace pavers, 5 aluminium-coated tar,
+# 6 black EPDM, 7 dark standing-seam metal (sheds). Tones kept apart so neighbours differ.
+const ROOF_TONES := {0: ["eceae4", "e2e2dc", "d6d8d6"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
+	3: ["ffffff"], 4: ["a8a090", "9c968c", "b4aa96"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["38393b", "404143"], 7: ["3e4246", "4a4e52", "34383c"]}
 
 func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950) -> void:
 	var r := fposmod(tint.a * 13.7, 1.0)
 	var kind := 1
+	var k_: int = style_info.get(fam, {}).get("kind", -1)
 	if fam == "concrete":
 		kind = 1
+	elif k_ == FAC.K_SHED or k_ == FAC.K_METAL:
+		kind = 7 if r < 0.7 else 0                       # sheds: standing seam, or white membrane on big boxes
 	elif year < 1946:
-		kind = 5 if r < 0.45 else (2 if r < 0.75 else 1)
-	elif year < 2000:
-		kind = 1 if r < 0.4 else (6 if r < 0.65 else 0)
+		kind = 5 if r < 0.35 else (2 if r < 0.65 else (1 if r < 0.85 else 6))
+	elif year < 1975:
+		kind = 1 if r < 0.4 else (6 if r < 0.62 else (2 if r < 0.76 else (0 if r < 0.92 else 4)))   # a few roof decks
+	elif year < 1990:
+		kind = 1 if r < 0.32 else (6 if r < 0.52 else (0 if r < 0.74 else (3 if r < 0.86 else 4)))   # green roofs begin
 	else:
-		kind = 0 if r < 0.45 else (3 if r < 0.7 else (4 if r < 0.85 else 6))
+		kind = 0 if r < 0.4 else (3 if r < 0.62 else (4 if r < 0.76 else (1 if r < 0.88 else 6)))
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
 	rc.a = kind / 255.0
-	var tri := Geometry2D.triangulate_polygon(ring)
+	var sd := Vector2(tint.r, tint.b)   # the building's own seed (UV2): drains line up per roof
+	# a 1.2 m strip along the parapet (UV.y 0 at the wall to 1 inside, where grime collects), the
+	# rest of the roof inside it
+	var inner := ring
+	var off := Geometry2D.offset_polygon(ring, -1.2)
+	if off.size() == 1 and _area(off[0]) > _area(ring) * 0.25:
+		inner = _ccw(off[0])
+		var N := ring.size()
+		for i in N:
+			var p := ring[i]
+			var q := ring[(i + 1) % N]
+			var L := p.distance_to(q)
+			if L < 0.05:
+				continue
+			var n := Vector2((q - p).y, -(q - p).x) / L
+			var pi_ := p - n * 1.2
+			var qi := q - n * 1.2
+			mb.quad(roofs_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(qi.x, qi.y, top), g3(pi_.x, pi_.y, top), Vector3.UP,
+				[Vector2(0, 0), Vector2(0, 0), Vector2(0, 1), Vector2(0, 1)], sd, rc)
+	var tri := Geometry2D.triangulate_polygon(inner)
 	for i in range(0, tri.size() - 2, 3):
-		var a := ring[tri[i]]; var b := ring[tri[i + 1]]; var c := ring[tri[i + 2]]
-		mb.tri(roofs_mat, g3(a.x, a.y, top), g3(b.x, b.y, top), g3(c.x, c.y, top), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, rc)
+		var a := inner[tri[i]]; var b := inner[tri[i + 1]]; var c := inner[tri[i + 2]]
+		mb.tri(roofs_mat, g3(a.x, a.y, top + 0.005), g3(b.x, b.y, top + 0.005), g3(c.x, c.y, top + 0.005), Vector3.UP, Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), sd, rc)
 
 
 var top_of_bbl: Dictionary = {}

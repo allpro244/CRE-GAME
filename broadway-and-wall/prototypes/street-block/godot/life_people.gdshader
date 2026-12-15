@@ -17,12 +17,15 @@ uniform sampler2DArray cloth : source_color, filter_linear_mipmap, repeat_disabl
 uniform bool fem = false;
 uniform bool debug_all_hair = false;
 uniform int debug_style = -1;
+uniform int debug_coat = -1;       // line-ups: everyone in this coat (80, 81, 82)
 uniform int skin_base = 0;
 uniform int clip_start[6];
 uniform int clip_len[6];
 
 varying flat vec3 top_col;
-varying flat float office;     // 1 on business blocks (people.gd stores it as a negative red)
+varying flat float office;
+varying flat float coat_k;     // which coat: 80 long overcoat, 81 quilted jacket, 82 pea coat
+varying flat float winter;     // 1 when coats are out (city_season >= 0.6): no bare legs     // 1 on business blocks (people.gd stores it as a negative red)
 varying flat float seed;
 varying flat float region;
 varying vec4 tuv;              // CUSTOM2: texture u, v, layer, 1 if textured
@@ -71,8 +74,14 @@ void vertex() {
 	if (part > 59.5 && part < 79.5 && int(part + 0.5) - 60 != shoe_style) hide = true;
 	// winter coats: about half the people, an overcoat or a padded jacket
 	bool coat_on = city_season >= 0.6 && hash(ph * 51.7) < 0.55;
-	int coat_kind = hash(ph * 53.9) < 0.55 ? 80 : 81;
-	if (part > 79.5 && (!coat_on || int(part + 0.5) != coat_kind)) hide = true;
+	float ck = hash(ph * 53.9);
+	int coat_kind = ck < 0.45 ? 80 : (ck < 0.72 ? 82 : 81);
+	if (debug_coat > 0) { coat_on = true; coat_kind = debug_coat; }
+	coat_k = float(coat_kind);
+	winter = city_season >= 0.6 ? 1.0 : 0.0;
+	if (part > 79.5 && part < 82.5 && (!coat_on || int(part + 0.5) != coat_kind)) hide = true;
+	// a scarf with about one coat in three
+	if (part > 82.5 && part < 83.5 && !(coat_on && hash(ph * 57.1) < 0.3)) hide = true;
 	// the clip and where in it: a walk cycle is two steps, ~1.44 m; the pace is people.gd's
 	int clip = standing ? (talking ? 4 : (phone ? 5 : 3)) : (umbrella ? 2 : (phone ? 1 : 0));
 	float pace = 1.1 + 0.45 * fract(ph * 7.0);
@@ -117,6 +126,15 @@ vec3 bump(vec3 n, float h, vec3 pos, float k) {
 	float det = dot(dpx, r1);
 	vec3 g = sign(det) * (dhx * r1 + dhy * r2);
 	return normalize(abs(det) * n - g);
+}
+
+// what covers the legs in winter: tights (black, charcoal, navy, brown) or trousers
+vec3 winter_legs(bool trousers, float sd) {
+	float k = hash(sd * 67.3);
+	if (trousers) {
+		return srgb(k < 0.4 ? vec3(0.06) : (k < 0.65 ? vec3(0.13, 0.13, 0.14) : (k < 0.85 ? vec3(0.09, 0.1, 0.18) : vec3(0.5, 0.43, 0.3))));
+	}
+	return srgb(k < 0.55 ? vec3(0.025) : (k < 0.75 ? vec3(0.08) : (k < 0.9 ? vec3(0.05, 0.05, 0.1) : vec3(0.12, 0.07, 0.05))));
 }
 
 void fragment() {
@@ -194,6 +212,15 @@ void fragment() {
 		h = vnoise(q * 900.0) * 0.15;
 		rough = 0.52; sh = 0.35;
 		BACKLIGHT = skin * 0.25;
+		if (winter > 0.5 && tuv.z < -1.5 && tuv.w > 3.5) {
+			// no bare legs in winter: opaque tights under a skirt; under shorts, the shorts
+			// are trousers (people_kit.py SHORTS: the build's skin carries w 2)
+			bool sh_build = mod(tuv.w, 4.0) > 1.5;
+			c = winter_legs(sh_build, seed);
+			rough = sh_build ? 0.85 : 0.5; sh = sh_build ? 0.3 : 0.45;
+			h = vnoise(q * 600.0) * 0.2;
+			BACKLIGHT = vec3(0.0);
+		}
 	} else if (r == 3) {
 		float hc = hash(seed * 7.7);
 		c = srgb(hc < 0.3 ? vec3(0.05, 0.04, 0.04) : (hc < 0.55 ? vec3(0.16, 0.1, 0.07) : (hc < 0.72 ? vec3(0.32, 0.21, 0.13)
@@ -243,14 +270,87 @@ void fragment() {
 		float hc = hash(seed * 7.7);
 		c = srgb(hc < 0.55 ? vec3(0.05, 0.04, 0.04) : (hc < 0.84 ? vec3(0.2, 0.13, 0.08) : vec3(0.35)));
 	}
-	if (r == 22 || r == 23) {
-		// coats: wool for the overcoat, quilted nylon for the jacket, in the coats' colours
+	if (r == 22) {
+		// tailored wool: the long overcoat in camel, charcoal, navy, black, grey or loden; the
+		// pea coat mostly navy. UV (people_kit.py tailored_coats): u round the body from the
+		// front (0..1), 2.. the sleeves, 3.. the collar, 4.. the lapels; v the height
+		float cc = hash(seed * 61.3);
+		bool pea = coat_k > 81.5;
+		vec3 coatc = pea ? srgb(cc < 0.6 ? vec3(0.07, 0.08, 0.15) : (cc < 0.8 ? vec3(0.06) : (cc < 0.9 ? vec3(0.16, 0.16, 0.17) : vec3(0.5, 0.4, 0.28))))
+			: srgb(cc < 0.26 ? vec3(0.62, 0.48, 0.32) : (cc < 0.48 ? vec3(0.14, 0.14, 0.15) : (cc < 0.66 ? vec3(0.08, 0.1, 0.19)
+			: (cc < 0.78 ? vec3(0.05) : (cc < 0.9 ? vec3(0.38, 0.38, 0.39) : vec3(0.22, 0.24, 0.17))))));
+		c = coatc * (0.93 + 0.1 * lo);
+		// the wool: a fine twill (diagonal ribs) over a soft fulled nap
+		float tw = sin((q.x * 0.7 + q.y + q.z * 0.7) * 2400.0);
+		h = 0.3 + 0.18 * tw + 0.35 * vnoise(q * 320.0);
+		rough = 0.9; sh = 0.25;
+		float u = tuv.x;
+		float yv = rest_y;
+		if (u < 1.0) {
+			float m = 1.1;                                   // metres round the body, about
+			float fr = (1.0 - u) * m;                        // from the right front's edge
+			// the right front laps over the left: its edge, and the stitching beside it
+			float edge = smoothstep(0.006, 0.0, fr) + 0.5 * smoothstep(0.0015, 0.0, abs(fr - 0.012));
+			c *= 1.0 - 0.3 * edge; h += edge;
+			// buttons: one row beside the edge (overcoat), two rows (pea coat, double-breasted)
+			float topb = pea ? 1.16 : 1.13;
+			float sp = pea ? 0.1 : 0.11;
+			int nb = pea ? 3 : 4;
+			for (int b = 0; b < 4; b++) {
+				if (b >= nb) break;
+				float by = topb - float(b) * sp;
+				float d1 = length(vec2(fr - (pea ? 0.075 : 0.025), yv - by));
+				float d2 = pea ? length(vec2(u * m - 0.075, yv - by)) : 1.0;
+				float d = min(d1, d2);
+				if (d < 0.012) {
+					float dome = 1.0 - d / 0.012;
+					c = srgb(vec3(0.09, 0.07, 0.06)) * (0.7 + 0.6 * dome);
+					h = 1.5 * dome; rough = 0.35; sh = 0.6;
+				}
+			}
+			// pocket flaps at the hips, each side
+			float pu = min(abs(u - 0.19), abs(u - 0.81)) * m;
+			if (pu < 0.085 && yv > 0.82 && yv < 0.875) {
+				float lip = smoothstep(0.004, 0.0, abs(yv - 0.822)) + smoothstep(0.003, 0.0, abs(pu - 0.083));
+				c *= 0.96 - 0.3 * lip; h += 0.4 + lip;
+			}
+			// the back vent of the long coat
+			if (!pea && yv < 0.74 && abs(u - 0.5) * m < 0.004) { c *= 0.6; h += 1.0; }
+			// side seams
+			if (abs(abs(u - 0.5) - 0.25) * m < 0.0015) { c *= 0.85; h += 0.4; }
+		} else if (u < 3.0) {
+			float t = u - 2.0;
+			// the set-in seam at the shoulder; the cuff, turned back at the wrist
+			if (t < 0.035) { c *= 0.82; h += 0.8; }
+			if (t > 0.86) { c *= 0.93; h += 0.25; if (abs(t - 0.87) < 0.006) { c *= 0.75; h += 0.8; } }
+		} else if (u < 4.0) {
+			// the collar: its fold and edge
+			float j = tuv.y;
+			if (abs(j - 2.0) < 0.25) { c *= 0.85; h += 0.6; }
+			if (j > 3.7) { c *= 0.85; }
+		} else {
+			// the lapels: the roll line at the edge, a stitched outer edge
+			float a = u - 4.0;
+			if (a < 0.06) { c *= 0.8; h += 0.8; }
+			if (abs(a - 0.85) < 0.03) { c *= 0.88; h += 0.5; }
+			c *= 1.03;
+		}
+	} else if (r == 23) {
+		// the quilted jacket: nylon in the coats' colours, baffles across it
 		float cc = hash(seed * 61.3);
 		vec3 coatc = srgb(cc < 0.22 ? vec3(0.13, 0.13, 0.14) : (cc < 0.4 ? vec3(0.12, 0.15, 0.25) : (cc < 0.56 ? vec3(0.6, 0.48, 0.32)
 			: (cc < 0.68 ? vec3(0.3, 0.32, 0.22) : (cc < 0.78 ? vec3(0.38, 0.1, 0.12) : (cc < 0.9 ? vec3(0.36, 0.36, 0.37) : vec3(0.05)))))));
 		c = coatc * (0.92 + 0.12 * lo);
-		if (r == 22) { h = vnoise(q * 260.0) * 0.6; rough = 0.92; sh = 0.25; }
-		else { float band = sin(q.y * 70.0); h = 0.7 * band * band; rough = 0.45; sh = 0.5; c *= 0.9 + 0.15 * band * band; }
+		float band = sin(q.y * 70.0); h = 0.7 * band * band; rough = 0.45; sh = 0.5; c *= 0.9 + 0.15 * band * band;
+	} else if (r == 24) {
+		// a knitted scarf: ribs along it, in winter colours
+		float sc = hash(seed * 63.7);
+		c = srgb(sc < 0.2 ? vec3(0.42, 0.08, 0.1) : (sc < 0.38 ? vec3(0.35, 0.35, 0.36) : (sc < 0.54 ? vec3(0.6, 0.47, 0.32)
+			: (sc < 0.7 ? vec3(0.1, 0.12, 0.25) : (sc < 0.84 ? vec3(0.82, 0.78, 0.7) : vec3(0.18, 0.3, 0.2))))));
+		float rib = sin((q.x + q.z) * 900.0);
+		h = 0.5 + 0.5 * rib * rib + 0.3 * vnoise(q * 500.0);
+		c *= 0.9 + 0.12 * rib * rib;
+		rough = 0.97; sh = 0.2;
 	} else if (r == 20) {
 		// a garment or shoes in their own texture, tinted a little per person
 		vec4 t = texture(cloth, vec3(tuv.x, 1.0 - tuv.y, tuv.z));
@@ -269,6 +369,12 @@ void fragment() {
 			// trousers: the outfits' bottoms are mostly jeans; most people wear other trousers,
 			// on business blocks three in four (charcoal, navy, grey, khaki), elsewhere about half
 			bool denim = t.b > t.r + 0.05 && t.b >= t.g;
+			if (winter > 0.5 && tuv.w > 1.5) {
+				// shorts in winter: drawn as the trousers the legs below them are
+				float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+				c = winter_legs(true, seed) * (0.85 + 0.4 * (lum - 0.42));
+				denim = false;
+			}
 			if (denim && hash(seed * 71.3) > (office > 0.5 ? 0.22 : 0.5)) {
 				float tc = hash(seed * 73.9);
 				vec3 tr = srgb(office > 0.5

@@ -235,6 +235,12 @@ pub fn plan_of_json(v: &serde_json::Value) -> Plan {
         points: n("points"), points_cost: n("pointsCost"), equity: n("equity"), equity_at_close: n("equityAtClose"), months: n("months"),
         yield_on_cost: n("yieldOnCost"), yield_on_cost_ex_land: n("yieldOnCostExLand"), exit_cap: n("exitCap"), required_yield: n("requiredYield"),
         hurdle_ratio: n("hurdleRatio"), spec: n("spec"), bts_share: n("btsShare"),
+        // a product scheme is not read by claimJob (the replay's schemes carry none)
+        product: None,
+        // nor the build's grades (the replay's schemes carry none)
+        grades: None,
+        // the tender the plan was struck on (breakGround signs the job's contractor at it)
+        bid: v.get("bid").and_then(|b| Some((b.get("gc")?.as_f64()?, b.get("name")?.as_str()?.to_string(), b.get("markup")?.as_f64()?))),
         upkeep: {
             let u = |k: &str| match v.get("upkeep").and_then(|x| x.get(k)) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 };
             super::firmplans::Upkeep { lease_share: u("leaseShare"), load: u("load"), loc_g: u("locG") }

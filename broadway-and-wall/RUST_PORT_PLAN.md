@@ -3311,6 +3311,24 @@ build-to-suit, demolition, ops → dev/city; portfolios, take-private, notes,
 street books → corporate; funds, raises, JVs, recaps, leaseholds, tax appeals,
 zoning, the setters and the harness → month close.
 
+#### (c) creation: a new game in Rust (creation, 2026-12-15)
+
+`engine-rs/src/creation/`, entry `creation_json(name, args, state)`: one of newGame's steps on a state, or one of
+its pure pieces (state "null"). sim.ts `newGameStepHook` names the steps (off in the game). Proof:
+`test/rs-newgame.mjs` replays each ported step on the state TypeScript handed it and compares the whole state;
+the matrix is seeds x city sizes (hamlet..giant) x every setup the start page sends (none, default, sandbox,
+inheritance, prefunds, a firm name, the clocks, the options off, rival capital, garbage), plus a game with no
+parcels. CI runs hamlet and city.
+
+Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
+restampOpeningHistory, the opening news (done); 2. initEcon; 3. initLenders + publishOpeningPrices (a new file,
+not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
+8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
+11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
+
+Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
+surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.
+
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 
 The month is sim.ts `tickMonthSteps`: about 90 steps in a fixed order, the conditions around some of them (a

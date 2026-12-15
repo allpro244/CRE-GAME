@@ -209,6 +209,11 @@ jobs:
           - part: the month's runner
             test: rs-runner.mjs
             args: --months 12 --seeds 550991
+          # a new game (engine-rs creation/): each of newGame's ported steps replayed in Rust on the state TypeScript
+          # handed it, every setup the start page sends, two city sizes (test/rs-newgame.mjs; ~1 min)
+          - part: a new game
+            test: rs-newgame.mjs
+            args: --sizes hamlet,city
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

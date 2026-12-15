@@ -140,6 +140,14 @@ export function hangUpOnCall(s: GameState, bbl: string): GameState {
 }
 
 /**
+ * EACH STEP OF A NEW GAME, NAMED (RUST_PORT_PLAN.md group (c), creation). In
+ * the game the hook is off and the step runs as written. test/rs-newgame.mjs
+ * turns it on to see the state before and after each step and replay the
+ * step in Rust (engine-rs creation/). The name is the step's in engine-rs.
+ */
+export const newGameStepHook: { on: null | ((name: string, s: GameState, run: () => void) => void) } = { on: null };
+
+/**
  * A NEW FIRM. `cash0` is the opening bankroll the player chose on the start
  * screen — see START_CASH_CHOICES. It defaults so every existing caller,
  * harness and probe keeps working unchanged.
@@ -217,6 +225,7 @@ export function newGame(
     insolventMs: 0,
     underwaterMs: 0,
   };
+  const step = (name: string, run: () => void) => { if (newGameStepHook.on) newGameStepHook.on(name, s, run); else run(); };
   // Before the economy, because initEcon reads the era and the credit
   // position off it, and initRivals reads the field.
   if (setup) s.setup = setup;
@@ -257,12 +266,18 @@ export function newGame(
   // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
   if (parcels) restrikeOpeningBooks(s, parcels);
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
-  restampOpeningHistory(s.econ);
+  step("restampOpeningHistory", () => restampOpeningHistory(s.econ));
   // The family's buildings, if any, after the rivals have taken theirs.
   if (parcels && setup?.inherit) {
     inheritPortfolio(s, parcels);
     s.nwHistory = [netWorth(s, parcels)];
   }
+  step("openingNews", () => openingNews(s, cash0, parcels));
+  return s;
+}
+
+/** newGame's two opening lines: the bankroll and the town, then what money costs. */
+export function openingNews(s: GameState, cash0: number, parcels?: ParcelTable): void {
   // THE FIRST SENTENCE OF THE CAMPAIGN, AND IT HAS TO BE TRUE OF THIS CAMPAIGN.
   // It used to be a fixed string: "You arrive with $6M... Half this town is
   // still empty lots." Both halves were wrong. The bankroll is a choice of
@@ -312,7 +327,6 @@ export function newGame(
     kind: "info",
     text: `Money opens at ${s.econ.indexRate.toFixed(2)}% with the credit window ${Math.round((s.econ.creditIdx ?? 1) * 100)}% open.`,
   });
-  return s;
 }
 
 // Rotating for-sale stock: mostly assets a $6–50M buyer can reach, with the

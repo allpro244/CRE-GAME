@@ -37,6 +37,7 @@ var p_at := PackedVector2Array()    # where each one stood last frame (payload f
 # the crowd's figures (blender/people_kit.py): [build][lod] MultiMeshInstance3D, a buffer and
 # a count each; build 0 masc, 1 fem; lod 0 near (subdivided twice), 1 mid, 2 far
 var crowd: Array = []
+var by_sex: Array = [[], []]        # bucket indices of each build
 var bufs: Array = []
 var cnt: Array = []
 var eye := Vector3.ZERO             # the camera (life.gd), for each figure's level of detail
@@ -318,7 +319,7 @@ func _step(delta: float) -> void:
 	var r2 := radius * radius
 	var respawns := 0
 	live = live - live % 10
-	for b in 2:
+	for b in cnt.size():
 		cnt[b] = [0, 0, 0]
 	for i in live:
 		var mode := p_mode[i]
@@ -398,7 +399,7 @@ func _step(delta: float) -> void:
 		p_at[i] = p
 		_write(i, p, d)
 	var box := AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))
-	for b in 2:
+	for b in crowd.size():
 		for l in 3:
 			var mi: MultiMeshInstance3D = crowd[b][l]
 			mi.multimesh.buffer = bufs[b][l]
@@ -431,7 +432,7 @@ func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
 		return
 	var c: Color = p_custom[i]
 	var seed := fmod(c.a, 1.0)
-	var b := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
+	var b := bucket_of(seed)
 	var dist := eye.distance_to(Vector3(p.x, 1.0, -p.y))
 	var l := 0 if dist < LOD_M[0] else (1 if dist < LOD_M[1] else 2)
 	var buf: PackedFloat32Array = bufs[b][l]
@@ -452,9 +453,10 @@ func _load_crowd(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
 	var f := FileAccess.open(path, FileAccess.READ)
-	if f.get_buffer(4).get_string_from_ascii() != "PPL1":
+	var magic := f.get_buffer(4).get_string_from_ascii()
+	if magic != "PPL2":
 		return false
-	var nbones := f.get_32()
+	var _nbones := f.get_32()
 	var nclips := f.get_32()
 	var starts := PackedInt32Array(); var lens := PackedInt32Array()
 	var row := 0
@@ -463,26 +465,51 @@ func _load_crowd(path: String) -> bool:
 		var fr := f.get_32()
 		starts.append(row); lens.append(fr)
 		row += fr
+	# the clothes', hair's and shoes' textures, one layer each (life/people_tex/<name>.png)
+	var layers: Array = []
+	for i in f.get_32():
+		layers.append(f.get_buffer(f.get_32()).get_string_from_ascii())
+	var imgs: Array[Image] = []
+	for nm in layers:
+		var img: Image = null
+		var tp := "res://life/people_tex/%s.png" % nm
+		if ResourceLoader.exists(tp):
+			var tx: Texture2D = load(tp)
+			img = tx.get_image() if tx else null
+		if img == null:
+			img = Image.create(8, 8, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0.5, 0.5, 0.5))
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		if img.get_width() != 1024:
+			img.resize(1024, 1024)
+		img.generate_mipmaps()
+		imgs.append(img)
+	var tex_array := Texture2DArray.new()
+	if not imgs.is_empty():
+		tex_array.create_from_images(imgs)
 	var meshes := {}
 	var anims := {}
+	var order: Array = []
 	var count := f.get_32()
 	for m in count:
 		var name := f.get_buffer(f.get_32()).get_string_from_ascii()
 		if name.begins_with("anim_"):
 			var rows := f.get_32(); var w := f.get_32()
 			var data := f.get_buffer(rows * w * 4)
-			var img := Image.create_from_data(w / 4, rows, false, Image.FORMAT_RGBAF, data)
-			anims[name.substr(5)] = ImageTexture.create_from_image(img)
+			var aimg := Image.create_from_data(w / 4, rows, false, Image.FORMAT_RGBAF, data)
+			anims[name.substr(5)] = ImageTexture.create_from_image(aimg)
 			continue
 		var nv := f.get_32(); var ni := f.get_32()
-		var fl := f.get_buffer(nv * 18 * 4).to_float32_array()
+		var fl := f.get_buffer(nv * 22 * 4).to_float32_array()
 		var idx := f.get_buffer(ni * 4).to_int32_array()
 		var pos := PackedVector3Array(); var nrm := PackedVector3Array()
 		var uv := PackedVector2Array(); var uv2 := PackedVector2Array()
-		var c0 := PackedFloat32Array(); var c1 := PackedFloat32Array()
-		pos.resize(nv); nrm.resize(nv); uv.resize(nv); uv2.resize(nv); c0.resize(nv * 4); c1.resize(nv * 4)
+		var c0 := PackedFloat32Array(); var c1 := PackedFloat32Array(); var c2 := PackedFloat32Array()
+		pos.resize(nv); nrm.resize(nv); uv.resize(nv); uv2.resize(nv); c0.resize(nv * 4); c1.resize(nv * 4); c2.resize(nv * 4)
 		for v in nv:
-			var o := v * 18
+			var o := v * 22
 			pos[v] = Vector3(fl[o], fl[o + 1], fl[o + 2])
 			nrm[v] = Vector3(fl[o + 3], fl[o + 4], fl[o + 5])
 			uv[v] = Vector2(fl[o + 6], fl[o + 7])
@@ -490,41 +517,68 @@ func _load_crowd(path: String) -> bool:
 			for q in 4:
 				c0[v * 4 + q] = fl[o + 10 + q]
 				c1[v * 4 + q] = fl[o + 14 + q]
+				c2[v * 4 + q] = fl[o + 18 + q]
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = pos; arr[Mesh.ARRAY_NORMAL] = nrm
 		arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_TEX_UV2] = uv2
-		arr[Mesh.ARRAY_CUSTOM0] = c0; arr[Mesh.ARRAY_CUSTOM1] = c1
+		arr[Mesh.ARRAY_CUSTOM0] = c0; arr[Mesh.ARRAY_CUSTOM1] = c1; arr[Mesh.ARRAY_CUSTOM2] = c2
 		arr[Mesh.ARRAY_INDEX] = idx
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {},
-			(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+			(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+			| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
 		meshes[name] = am
+		var key := name.substr(0, name.rfind("|"))
+		if not order.has(key):
+			order.append(key)
+	# one bucket per build and outfit ("masc|male_elegantsuit01"), three levels of detail each
 	crowd = []; bufs = []; cnt = []
-	for b in 2:
-		var kind := "fem" if b == 1 else "masc"
-		var m := ShaderMaterial.new()
-		m.shader = load("res://life_people.gdshader")
-		m.set_shader_parameter("anim", anims[kind])
-		m.set_shader_parameter("fem", b == 1)
-		m.set_shader_parameter("clip_start", starts)
-		m.set_shader_parameter("clip_len", lens)
+	by_sex = [[], []]
+	var mats := {}
+	for key in order:
+		var kind: String = key.split("|")[0]
+		var sex := 1 if kind == "fem" else 0
+		if not mats.has(kind):
+			var m := ShaderMaterial.new()
+			m.shader = load("res://life_people.gdshader")
+			m.set_shader_parameter("anim", anims[kind])
+			m.set_shader_parameter("fem", sex == 1)
+			m.set_shader_parameter("clip_start", starts)
+			m.set_shader_parameter("clip_len", lens)
+			m.set_shader_parameter("cloth", tex_array)
+			# the build's six skins (people_kit.py SKINS): their first layer
+			var sb := 0
+			for li in layers.size():
+				if str(layers[li]).begins_with("skin_" + kind + "_"):
+					sb = li
+					break
+			m.set_shader_parameter("skin_base", sb)
+			mats[kind] = m
 		var row_mi := []; var row_buf := []
 		for l in 3:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
 			mm.use_colors = true          # see traffic.gd: the GL renderer wants both
-			mm.mesh = meshes["%s%d" % [kind, 2 - l]]
+			mm.mesh = meshes["%s|%d" % [key, 2 - l]]
 			mm.instance_count = MAX_PEOPLE
 			mm.visible_instance_count = 0
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
-			mi.material_override = m
+			mi.material_override = mats[kind]
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			row_mi.append(mi)
 			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)
 			row_buf.append(bb)
+		by_sex[sex].append(crowd.size())
 		crowd.append(row_mi); bufs.append(row_buf); cnt.append([0, 0, 0])
-	return true
+	return not crowd.is_empty()
+
+
+# which bucket a person is drawn from: their build, then one of its outfits (by their seed)
+func bucket_of(seed: float) -> int:
+	var sex := 1 if fmod(seed * 13.0, 1.0) < 0.5 else 0
+	var l: Array = by_sex[sex] if not by_sex[sex].is_empty() else by_sex[1 - sex]
+	return l[int(fmod(seed * 29.0, 1.0) * l.size()) % l.size()]

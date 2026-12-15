@@ -3329,6 +3329,39 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       reader; appraise.rs holding_value returns the value alone; over 150 lines); ownerAt (OwnerView needs
       holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
       of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
+  - The screens' small reads (batch 4, month/screens.rs's batch-4 section and demand.rs block_report new, the rest
+    existing ports; 2026-12-15; 52605 replays in three runs, 2 seeds × 7 months × 4 copies):
+    - acquire.ts, actions.ts, firm.ts, firmMind.ts, storyline.ts, demand.ts, standing.ts, streetRolls.ts, comps.ts,
+      dev.ts, goals.ts, holderLife.ts, jobTrouble.ts (31821 replays): approachLastM 185 and approachLive 735
+      (brokercalls.rs; the approach on the bbl: a number named, refused, lapsed; true 51), lastMonthOf 672
+      (tapetalk.rs), sellerOf 4880 (tapetalk.rs seller_of_full, now with the register's holderId: a failed firm's
+      receiver, a stressed firm, a short sale, a receiver's listing, each kind held and anonymous), sellerText 336
+      (SELLER_TEXT now a generated table; seller_label reads it), siteDeeds 257 (one to four deeds), saleExchangeNote
+      1008 (null, the floor, every $1: a deed depreciated past its basis), counterFrom 392, groundLeaseQuote 11872
+      (groundlease.rs, its Quote now carries the land and the coupon: pad and tower terms on each review, null on
+      built and short ground), firmShort and firmName 56 each, capitalLabel 784 (CAPITAL_LABEL generated), mindOf
+      1948 (founded and stored minds), labelOf 1948, blockReport 1536 (a line funded in the walk, of each kind, a
+      sigma; balanced or not; null), ordinal 1120, lookingFor 224, salesYear 504 (a short tape, sf 0, distress, no
+      year before, salesTapeFrom), takeoutHedgeCost 840 and takeoutHedgeRequired 280, demolitionCost 760, goalDef
+      448, holdersUnderPressure 84 (each of the six reasons, none), jobTrouble 896 (each of the six labels, null;
+      jobTrouble.ts is now in test/entry.mjs's bundle).
+    - leasing.ts, mix.ts, proforma.ts, propmarket.ts, rivals.ts, sim.ts, types.ts, value.ts (19488 replays):
+      netEffectivePsf 2304, depositsHeld 56, blendExtendQuote 528 (actions/leasing.rs blend_extend_quote, now
+      blendExtend's own: a cut 67, a bargain 18, null), leasableUses 1316, notReadySf 1440, autoLeaseRule 288 (on a
+      copy: the general rule, the falling floor with and without caps), renewalIntent 96 (on a copy), unlettable-
+      RemainderSf 720, mixName 1316 (over shops 167, a split, one use), dominantOf 336, capReadLine 336 (stale, a
+      read, none), marketAppetite 84, gradeOf 4600, firmOverheadMonthly 84 (on a copy; with and without prevGav),
+      planSpec 168, liveDemand 2016, buildTier 784, proFormaNOIYr 2280 (value.rs pro_forma_noi_yr, now also
+      dealview.rs stab_view_for's), asIfOwned 448 (screens.rs as_if_owned_json), contractNoiYr 288.
+    - The harness fails when TypeScript is nudged (tried: counterFrom's tick +1, salesYear's median, jobTrouble's
+      overdue sentence: 62 of 192 replays differ). Findings: none differ. TRAP: an object argument reaches Rust as a
+      serde_json map, which (no preserve_order) sorts its keys, so a read whose answer turns on key order gets the
+      wrong order: dominantOf's mix is passed as its entries. TRAPs: proforma.ts dominantOf is ported twice
+      (devmonth.rs on a mix map, land/value.rs on the kernel's Mix); firmOverheadMonthly (monthclose.rs) writes
+      firmOverheadAnnual and PROJECTS_PER_PM as literals, not tables; flats.rs grade_of keeps its own private
+      owner_of. No TypeScript read of the batch writes its state (checked: the state's JSON after each call against
+      before, 3 months × 2 copies). Not reached: autoLeaseRule's floor at the ask (it always falls while space waits).
+    - Skipped: none of the batch.
 
 #### The leasing desk as actions (2026-12-15)
 

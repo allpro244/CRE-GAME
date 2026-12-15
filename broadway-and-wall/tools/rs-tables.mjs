@@ -593,6 +593,19 @@ const TABLES = [
   // firmMind.ts: a plan and a class in words (planWord, mandateLine)
   ["PLAN_WORD", E.MIND_WORDS.PLAN_WORD],
   ["CLASS_WORD", E.MIND_WORDS.CLASS_WORD],
+  // the screens' reads (actions/queries.rs, batch 4): a seller kind's words (acquire.ts sellerText: label, blurb, holds)
+  ["SELLER_TEXT", Object.fromEntries(["estate", "institution", "partnership", "developer", "local", "lender"].map((k) => { const t = E.sellerText(k); return [k, [t.label, t.blurb, t.holds]]; }))],
+  // goals.ts GOALS: id, label, detail, years
+  ["GOALS", E.GOALS.map((g) => [g.id, g.label, g.detail, g.years])],
+  // types.ts OPS_PLAN: key, label, mult, blurb
+  ["OPS_PLAN", E.OPS_PLAN.map((p) => [p.key, p.label, p.mult, p.blurb])],
+  // value.ts BUILD_TIERS' words: key, label, blurb
+  ["BUILD_TIER_TEXT", E.BUILD_TIERS.map((t) => [t.key, t.label, t.blurb])],
+  // dev.ts: the takeout's hedge (takeoutHedgeCost, takeoutHedgeRequired)
+  ["TAKEOUT_LOCK_FEE", E.TAKEOUT_LOCK_FEE],
+  ["TAKEOUT_HEDGE_LTC", E.TAKEOUT_HEDGE_LTC],
+  // mix.ts USE_WORD: a use as a broker names it (mixName, mixLabel)
+  ["USE_WORD", E.USE_WORD],
   // a new game (market.ts initEcon and its pieces: citySize, regionSize, densityPriceScales, openingTobinQ, the phase clock)
   ["CAP_BASE", E.CAP_BASE],
   ["PARTICIPATION", E.PARTICIPATION],

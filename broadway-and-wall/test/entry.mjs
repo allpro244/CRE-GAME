@@ -129,6 +129,8 @@ export const MODULES = [
   "firmCard",
   // storyline — headliners, story stages and what's coming (display only).
   "storyline",
+  // jobTrouble — what is wrong with a construction job, in words (display only; the Rust port's queries).
+  "jobTrouble",
   // books carries the balance-sheet stamp and month→year view helpers the
   // Books page uses for monthly income and last year's close.
   "books",

@@ -1,6 +1,7 @@
 // THE PLAYER'S ACTIONS IN RUST, the read-only queries the interface asks (engine-rs actions/queries.rs): this
 // module's entries in test/rs-action.mjs's ACTIONS, with their states' preps.
-import { ACTIONS, bbls, E, EARLIER, H, held, parcels, pick, rand, rec, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { ACTIONS, bbls, E, EARLIER, H, held, OTHER, parcels, pick, rand, rec, reviver, someBbls, USES, usesOf } from "./common.mjs";
+import { prepDesk } from "./leasing.mjs";
 
 const SAMPLE = bbls.filter((_, i) => i % 97 === 5);
 /** A holding's shapes the queries' branches turn on: free rent running, a leased fee, the flats' own rent, the market occupancy. */
@@ -199,6 +200,145 @@ function QUERIES() {
       const bs = [...s.listings.slice(0, 3).map((l) => [l.bbl, l.ask]), ...Object.values(s.holdings).slice(0, 1).map((h) => [h.bbl, h.costBasis]), ["9999999999", 1e6]];
       return bs.flatMap(([b, ask]) => ["cash", ...E.PRODUCTS.map((p) => p.id)].flatMap((id) => [[b, Math.round(ask), id, 1], [b, Math.round(ask * 1.33), id, 0.5], [b, Math.round(ask * 25), id]]));
     }, { prep: (x) => { prepHeld(x); if (rand() < 0.5) x.cash *= 0.1; }, tag: (r) => r.bind }),
+  });
+  // batch 4: the screens' small reads (acquire.ts, actions.ts, firm.ts, firmMind.ts, demand.ts, standing.ts,
+  // streetRolls.ts, comps.ts, dev.ts, goals.ts, holderLife.ts, jobTrouble.ts, leasing.ts, mix.ts, proforma.ts,
+  // propmarket.ts, rivals.ts, sim.ts, storyline.ts, types.ts, value.ts)
+  const KINDS = ["estate", "institution", "partnership", "developer", "local", "lender"];
+  const rivalIds = (s) => (s.rivals ?? []).map((r) => r.id);
+  const landBbls = (s) => [...new Set([...OTHER, ...held(s), ...SAMPLE.filter((b) => parcels[b].class === "land").slice(0, 4)])];
+  const blockOf = (b) => parcels[b]?.block;
+  /** Approaches on a few deeds: a number named (an ask, its month) or not, refused, old. */
+  function prepApproach(x) {
+    x.approaches ??= {};
+    for (const b of [...SAMPLE.slice(0, 6), ...x.listings.slice(0, 2).map((l) => l.bbl)]) {
+      const u = rand();
+      if (u < 0.2) continue;
+      x.approaches[b] = { q: x.month - Math.floor(rand() * 12), refused: rand() < 0.2, ...(rand() < 0.6 ? { ask: 1e6 + 5e6 * rand(), askM: x.month - Math.floor(rand() * 8) } : {}) };
+    }
+  }
+  /** Who sells: a failed firm, a stressed one, a short sale on a city loan, a receiver's listing, a holder's pin. */
+  function prepSeller(x) {
+    const rs = x.rivals ?? [];
+    for (const r of rs) { const v = rand(); if (v < 0.1) r.failedM = x.month - 2; else if (v < 0.25) r.stressMs = 3 + Math.floor(rand() * 6); }
+    for (const li of x.listings.slice(0, 6)) {
+      const v = rand();
+      if (v < 0.25) { li.distress = true; li.reason = "receiver"; } else if (v < 0.4) { li.distress = true; li.loanBasis = 1e6 * rand(); }
+      else if (v < 0.55 && li.sellerId && Object.keys(x.cityLoans ?? {}).length) { const r = rs.find((r) => r.id === li.sellerId); if (r) { x.cityLoans[li.bbl] = { ...Object.values(x.cityLoans)[0], bbl: li.bbl, obligorId: r.id, balance: (li.reserve ?? li.ask) * 1.5 }; li.reserve ??= li.ask * 0.9; } }
+    }
+  }
+  /** Construction jobs in each kind of trouble. */
+  function prepJobs(x) {
+    const rs = x.rivals ?? [];
+    for (const j of x.cityJobs ?? []) {
+      const v = rand();
+      if (v < 0.12) { j.orphaned = true; if (rand() < 0.5) j.listedM = x.month - 1; }
+      else if (v < 0.24) { j.repudiatedM = x.month - 2; if (rand() < 0.4) delete j.lender; }
+      else if (v < 0.36) { j.slipCash = 1e5 * rand(); if (rand() < 0.4) delete j.firmId; }
+      else if (v < 0.5 && j.firmId) { const r = rs.find((r) => r.id === j.firmId); if (r) { if (rand() < 0.3) r.failedM = x.month - 1; else r.stressMs = pick([1, 2, 5]); } }
+      else if (v < 0.62) { const q = (x.econ.deliveryQueue ?? []).find((p) => p.bbl === j.bbl); if (q) q.status = "stalled"; }
+      else if (v < 0.75) j.deliverM = x.month - Math.floor(rand() * 3);
+    }
+  }
+  /** The holders' dated pressures: balloons inside the year with a gap or in default, buyouts, dissolutions, retirements, divorces. */
+  function prepPressure(x) {
+    const loans = Object.values(x.streetLoans ?? {});
+    for (const l of loans) { const v = rand(); if (v < 0.05) { l.maturityM = x.month + 6; l.gap = 1e5 * rand(); } else if (v < 0.08) { l.maturityM = x.month + 3; l.status = "default"; } else if (v < 0.1) { l.maturityM = x.month + 30; l.gap = 1e5; } }
+    for (const st of Object.values(x.holderLife ?? {})) {
+      const v = rand();
+      if (v < 0.2) (st.needs ??= []).push({ dueM: x.month + 12, usd: 1e6, ratePct: 7, sinceM: x.month - 1, what: pick(["buyout", "commission"]), to: "heirs" });
+      else if (v < 0.35) st.dissolvedM = x.month - pick([2, 20]);
+      else if (v < 0.5) st.retiredM = x.month - pick([1, 14]);
+      else if (v < 0.65) st.divorce = { m: x.month - pick([3, 13]), how: pick(["buyout", "sale"]) };
+    }
+  }
+  const PLANS = [{ commitment: 2e7, months: 24, ltc: 0.65 }, { commitment: 5e6, months: 18, ltc: 0.6 }, { commitment: 0, months: 30, ltc: 0.8 }, { commitment: -1, months: 12, ltc: 0.6000000001 }, { commitment: 8.5e6, months: 0, ltc: 0.55 }];
+  Object.assign(out, {
+    // acquire.ts: the approach on a deed, its number's last month and whether it still stands
+    approachLastM: q((s, [b]) => E.approachLastM(s.approaches[b]), (s) => Object.keys(s.approaches ?? {}).map((b) => [b]), { prep: prepApproach }),
+    approachLive: q((s, [b, m]) => E.approachLive(s.approaches[b], m), (s) => [...Object.keys(s.approaches ?? {}), "9999999999"].flatMap((b) => [[b, s.month], [b, s.month + 4], [b, s.month + 9]]),
+      { prep: prepApproach, tag: (r) => String(r) }),
+    lastMonthOf: q((s, [b]) => E.lastMonthOf(s, s.listings.find((l) => l.bbl === b)), (s) => s.listings.slice(0, 12).map((l) => [l.bbl]),
+      { prep: (x) => { for (const l of x.listings) if (rand() < 0.4) l.expiresM = x.month - Math.floor(rand() * 3); } }),
+    sellerOf: q((s, [b]) => E.sellerOf(s, parcels, b), (s) => [...new Set([...s.listings.slice(0, 8).map((l) => l.bbl), ...firmBbls(s), ...sample.slice(0, 12), ...held(s), "9999999999"])].map((b) => [b]),
+      { prep: prepSeller, tag: (r) => `${r.kind}${r.holderId ? " held" : ""}` }),
+    sellerText: q((s, [k]) => E.sellerText(k), () => KINDS.map((k) => [k])),
+    // actions.ts: a site's deeds (merged children), the 1031's sentence, the opening counter, a ground lease's terms
+    siteDeeds: q((s, [b]) => E.siteDeeds(s, b), (s) => [...new Set([...held(s), ...Object.keys(s.merged ?? {}), ...Object.values(s.merged ?? {}), "9999999999"])].map((b) => [b]),
+      { prep: (x) => { const hs = held(x); if (hs.length) { x.merged ??= {}; for (const b of SAMPLE.slice(0, 1 + Math.floor(rand() * 4))) x.merged[b] = pick(hs); } }, tag: (r) => String(r.length) }),
+    saleExchangeNote: q((s, [b, p]) => E.saleExchangeNote(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])),
+      { prep: (x) => { prepSale(x); for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) h.deprTaken = h.costBasis * pick([0.3, 1.1]); }, tag: (r) => (r === null ? "null" : /defers nothing/.test(r) ? "floor" : "share") }),
+    counterFrom: q((s, [a, p]) => E.counterFrom(a, p), () => [[1e6, 9e5], [9e5, 1e6], [1e6, 1e6], [NaN, 5e5], [5e5, NaN], [0, 0], [123456.7, 123456.6]]),
+    groundLeaseQuote: q((s, [b, y, r]) => E.groundLeaseQuote(s, parcels, b, y, r), (s) => landBbls(s).flatMap((b) => [10, 30, 49, 50, 62.5, 75, 99].flatMap((y) => ["fixed", "cpi", "fmv", undefined].map((r) => [b, y, r]))),
+      { prep: (x) => { prepHeld(x); for (const b of OTHER) if (rand() < 0.3 && parcels[b].class === "land") x.built[b] = { class: "retail", bldgArea: 5000, floors: 1, yearBuilt: 2026 }; }, tag: (r) => (r ? `${r.padOnly ? "pad" : "tower"} ${r.review}` : "null") }),
+    // firm.ts, firmMind.ts, storyline.ts: the player's names, a kind of money's label, a firm's mind and its label
+    firmShort: q((s) => E.firmShort(s), () => [[]], { prep: (x) => { if (rand() < 0.5) delete x.firm; } }),
+    firmName: q((s) => E.firmName(s), () => [[]], { prep: (x) => { if (rand() < 0.5) delete x.firm; } }),
+    capitalLabel: q((s, [c]) => E.capitalLabel(c), () => Object.keys(E.MIND_K.CAPITAL).map((c) => [c])),
+    mindOf: q((s, [id]) => E.mindOf(s, s.rivals.find((r) => r.id === id)), (s) => rivalIds(s).map((id) => [id]),
+      { prep: (x) => { for (const r of x.rivals ?? []) if (rand() < 0.5) delete r.mind; }, tag: (r, [id]) => "mind" }),
+    labelOf: q((s, [id]) => E.labelOf(s, s.rivals.find((r) => r.id === id)), (s) => rivalIds(s).map((id) => [id]),
+      { prep: (x) => { for (const r of x.rivals ?? []) if (rand() < 0.5) delete r.mind; } }),
+    // demand.ts: a block's report, with a line funded inside its walk
+    blockReport: q((s, [k]) => E.blockReport(s, parcels, k), (s) => [...new Set([...someBbls(s), ...sample.slice(0, 10)].map(blockOf).filter(Boolean)), "nowhere"].map((k) => [k]),
+      { prep: (x) => {
+        const model = E.demandModel(parcels);
+        for (const b of sample.slice(0, 10)) {
+          const k = parcels[b].block, g = model.blocks.get(k), v = rand();
+          if (v < 0.3) (x.blockD ??= {})[k] = 30 * rand() - 15; else if (v < 0.5) { (x.blockA ??= {})[k] = 5 * rand(); x.blockD[k] = x.blockA[k] + 2; }
+          if (rand() < 0.4) (x.blockJ ??= {})[k] = 4 * rand() - 2;
+          if (g && rand() < 0.5) (x.lines ??= []).push({ id: `l${b}`, cx: g.cx + 200 * rand(), cy: g.cy - 150 * rand(), name: `Line ${b}`, annM: x.month - 3, openM: x.month + 20, pts: 4 + 4 * rand(), ...(rand() < 0.5 ? { kind: pick(["park", "bridge"]) } : {}), ...(rand() < 0.4 ? { sigma: 500 } : {}) });
+        }
+      }, copies: 2, tag: (r) => (r ? `${r.wants}${r.line ? " line" : ""}${r.balanced ? " balanced" : ""}` : "null") }),
+    ordinal: q((s, [n]) => E.ordinal(n), () => [1, 2, 3, 4, 10, 11, 12, 13, 14, 21, 22, 23, 101, 111, 112, 113, 0, 1.5, -1, -11].map((n) => [n])),
+    lookingFor: q((s, [u]) => E.lookingFor(s, u), () => USES.map((u) => [u])),
+    // comps.ts: the sales market's year, buildings or one class
+    salesYear: q((s, [k]) => E.salesYear(s, k), () => [[undefined], ...USES.map((k) => [k]), ["land"]],
+      { prep: (x) => { const t = x.salesTape ?? []; const v = rand(); if (v < 0.2) x.salesTape = t.slice(0, 2); else if (v < 0.5) for (const c of t) { if (rand() < 0.3) c.m -= 13; if (rand() < 0.1) c.sf = 0; if (rand() < 0.2) c.d = 1; } if (rand() < 0.5) x.salesTapeFrom = x.month - 5; }, copies: 2 }),
+    // dev.ts: the takeout's hedge, a teardown's cost
+    takeoutHedgeCost: q((s, [p, k]) => E.takeoutHedgeCost(p, k), () => PLANS.flatMap((p) => ["float", "cap", "fixed"].map((k) => [p, k]))),
+    takeoutHedgeRequired: q((s, [p]) => E.takeoutHedgeRequired(p), () => PLANS.map((p) => [p]), { tag: (r) => String(r) }),
+    demolitionCost: q((s, [b]) => E.demolitionCost(rec(s, b), s), (s) => [...new Set([...someBbls(s), ...sample.slice(0, 6)])].map((b) => [b])),
+    goalDef: q((s, [id]) => E.goalDef(id), () => [...GOALS.map((g) => [g]), ["nobody"]]),
+    // holderLife.ts: the holders under pressure, the biggest books first
+    holdersUnderPressure: q((s) => E.holdersUnderPressure(s, parcels), () => [[]], { prep: prepPressure, copies: 2, tag: (r) => (r.length ? [...new Set(r.flatMap((x) => x.why))].sort().join(",") : "none") }),
+    // jobTrouble.ts: each job on the city's list
+    jobTrouble: q((s, [i]) => E.jobTrouble(s, s.cityJobs[i]), (s) => (s.cityJobs ?? []).map((_, i) => [i]), { prep: prepJobs, copies: 3, tag: (r) => (r ? r.label : "null") }),
+    // leasing.ts
+    netEffectivePsf: q((s, [l, r, t, f, b]) => E.netEffectivePsf(l, r, t, f, b), (s) => letters(s).flatMap((l) => [[l, l.rentPsf, l.tiPsf], [l, l.rentPsf * 0.9, 0, 3, 2.5], [l, l.rentPsf, l.tiPsf * 1.2, undefined, 0], [{ ...l, openTiPsf: 40 }, l.rentPsf, 10]])),
+    depositsHeld: q((s) => E.depositsHeld(s), () => [[]], { prep: (x) => { for (const h of Object.values(x.holdings ?? {})) for (const t of h.tenants) { const v = rand(); if (v < 0.3) delete t.deposit; else if (v < 0.6) t.deposit = 1e5 * rand(); } } }),
+    blendExtendQuote: q((s, [b, i]) => E.blendExtendQuote(s, rec(s, b), H(s, b), i), (s) => held(s).flatMap((b) => [...H(s, b).tenants.slice(0, 6).map((_, i) => [b, i]), [b, -1], [b, 999], [b, 0.5]]),
+      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) for (const t of h.tenants ?? []) if (rand() < 0.6) { t.endM = x.month + 6 + Math.floor(rand() * 72); const v = rand(); if (v < 0.3) t.rentPsf *= 1.3; else if (v < 0.5) t.rentPsf *= 0.75; else if (v < 0.6) t.rentPsf *= 1.1; } }, tag: (r) => (r ? (r.newRent === r.current ? "bargain" : "cut") : "null") }),
+    leasableUses: q((s, [b]) => E.leasableUses(rec(s, b)), (s) => [...new Set([...someBbls(s), ...sample])].map((b) => [b]), { prep: prepMixes }),
+    notReadySf: q((s, [b, m, u]) => E.notReadySf(H(s, b), m, u), (s) => held(s).flatMap((b) => [s.month, s.month + 3].flatMap((m) => [undefined, ...USES].map((u) => [b, m, u]))),
+      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.7) h.makeReady = [...(h.makeReady ?? []), { sf: 2000 * rand(), readyM: x.month + 2, ...(rand() < 0.7 ? { use: USES[Math.floor(rand() * 4)] } : {}) }]; } }),
+    autoLeaseRule: q((s, [b, w]) => E.autoLeaseRule(s, H(s, b), w ? rec(s, b) : undefined), (s) => held(s).flatMap((b) => [[b, true], [b, false]]),
+      { prep: (x) => { prepDesk(x); for (const h of Object.values(x.holdings ?? {})) { const v = rand(); if (v < 0.3) h.autoCaps = { free: 2 * rand(), ti: 3 * rand(), mkt: rand() < 0.5, maxSf: pick([5000, 12345.6789, 1e6]) }; else if (v < 0.4) h.autoCaps = { mkt: false }; if (rand() < 0.3) h.darkMs = Math.floor(rand() * 24); } const u = rand(); if (u < 0.3) x.autoCaps = { free: 1, maxSf: 8000 }; else if (u < 0.6) { delete x.autoCaps; for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.7) delete h.autoCaps; } },
+        tag: (r) => (r.startsWith("Signs any") ? "general" : `${/down to/.test(r) ? "falls" : "ask"}${/; (free rent|fit-out|never|only)/.test(r) ? " caps" : ""}`) }),
+    renewalIntent: q((s, [b, i]) => E.renewalIntent(s, rec(s, b), H(s, b), H(s, b).tenants[i], parcels), (s) => held(s).flatMap((b) => H(s, b).tenants.slice(0, 5).map((_, i) => [b, i])),
+      { prep: (x) => { prepHeld(x); for (const h of Object.values(x.holdings ?? {})) { if (rand() < 0.4) h.svcIdx = rand(); if (rand() < 0.4) h.condIdx = 0.2 + 0.7 * rand(); for (const t of h.tenants) { if (rand() < 0.3) t.credit = pick([0, 1, 2]); if (rand() < 0.3) { t.staff = pick([0.5, 1, 1.5]); t.staffSign = 1; } } } },
+        refused: () => false, tag: (r) => `${r.why.length} why` }),
+    unlettableRemainderSf: q((s, [b, u]) => E.unlettableRemainderSf(rec(s, b), H(s, b), u), (s) => held(s).flatMap((b) => [undefined, ...USES].map((u) => [b, u])), { prep: prepSliver, tag: (r) => (r > 0 ? "remainder" : "none") }),
+    // mix.ts, proforma.ts, propmarket.ts
+    mixName: q((s, [b]) => E.mixName(rec(s, b)), (s) => [...new Set([...someBbls(s), ...sample])].map((b) => [b]), { prep: prepMixes, tag: (r) => (/over ground-floor/.test(r) ? "over shops" : / · /.test(r) ? "split" : "one") }),
+    // (mix): passed as its entries, in its key order (an object argument reaches Rust as a serde_json map, which sorts its keys)
+    dominantOf: q((s, [m]) => E.dominantOf(Object.fromEntries(m)), () => [{ office: 0.6, retail: 0.4 }, { retail: 0.5, office: 0.5 }, {}, { multifamily: null, industrial: 0 }, { industrial: -1 }, { retail: 0.15, office: 0.45, multifamily: 0.4 }].map((m) => [Object.entries(m)])),
+    capReadLine: q((s, [k]) => E.capReadLine(s.econ, k), () => USES.map((k) => [k]),
+      { prep: (x) => { const c = x.econ.capRead ?? {}; for (const k of Object.keys(c)) { const v = rand(); if (v < 0.2) delete c[k]; else if (v < 0.4) c[k].win = 0; else if (v < 0.6) { delete c[k].debt; delete c[k].bidAsk; } else if (v < 0.7) c[k].trades = 1; } }, copies: 2, tag: (r) => (r === null ? "null" : /stale/.test(r) ? "stale" : "read") }),
+    // rivals.ts, sim.ts
+    marketAppetite: q((s) => E.marketAppetite(s), () => [[]], { prep: (x) => { const v = rand(); if (v < 0.25) delete x.dryHist; else if (v < 0.4) x.dryHist = [0, 0, 0]; else if (v < 0.6) x.dryHist = [...(x.dryHist ?? []), 0.3]; }, copies: 2 }),
+    gradeOf: q((s, [b]) => E.gradeOf(s, rec(s, b)), (s) => [...new Set([...firmBbls(s), ...someBbls(s), ...sample.slice(0, 10)])].map((b) => [b]),
+      { prep: (x) => { for (const r of x.rivals ?? []) { if (rand() < 0.15) r.failedM = x.month - 1; if (rand() < 0.3) delete r.cond; if (rand() < 0.3) r.condIdx = pick([0.6, 0.8, 0.95]); } }, tag: (r) => r }),
+    firmOverheadMonthly: q((s) => E.firmOverheadMonthly(s, parcels), () => [[]], { prep: (x) => { if (rand() < 0.5) delete x.prevGav; }, copies: 2 }),
+    // types.ts, value.ts
+    planSpec: q((s, [v]) => E.planSpec(v), () => [[undefined], [0], [1]]),
+    liveDemand: q((s, [d, k]) => E.liveDemand(s, d, k), (s) => sample.slice(0, 12).flatMap((b) => [[parcels[b].demandScore, parcels[b].block], [99, parcels[b].block], [1, parcels[b].block]]),
+      { prep: (x) => { for (const b of sample.slice(0, 12)) { const k = parcels[b].block; const v = rand(); if (v < 0.3) (x.blockD ??= {})[k] = 30 * rand() - 15; else if (v < 0.5) { (x.blockA ??= {})[k] = 5 * rand(); x.blockD[k] = x.blockA[k]; } else if (v < 0.6) (x.blockA ??= {})[k] = 200; } } }),
+    buildTier: q((s, [v]) => E.buildTier(v), () => [undefined, 0, 0.15, 0.3, 0.325, 0.5, 0.62, 0.625, 0.75, 0.85, 0.95, 1, NaN, -0].map((v) => [v])),
+    proFormaNOIYr: q((s, [b, c, p]) => E.proFormaNOIYr(rec(s, b), s.econ, c, p), (s) => [...new Set([...someBbls(s), ...sample.slice(0, 6)])].flatMap((b) => [[b, "standard", 1e6], [b, H(s, b)?.condition ?? E.initialCondition(rec(s, b)), 2.5e7], [b, "worn", 0]])),
+    asIfOwned: q((s, [b, p]) => E.asIfOwned(s, b, p, E.disclosureFor(s, b), rec(s, b)), (s) => [...new Set([...disclosed(s), ...apBbls(s)])].filter((b) => E.disclosureFor(s, b)).flatMap((b) => [[b, 1e6], [b, 3.3e7]]),
+      { prep: (x) => { for (const l of x.listings) { const v = rand(); if (v < 0.2) delete l.cond; else if (v < 0.35) delete l.condIdx; } if (rand() < 0.3) (x.landmarks ??= {})[x.listings[0]?.bbl] = x.month; } }),
+    contractNoiYr: q((s, [b, m]) => E.contractNoiYr(rec(s, b), s.econ, H(s, b), m), (s) => held(s).flatMap((b) => [[b, s.month], [b, s.month + 12]])),
   });
   return out;
 }

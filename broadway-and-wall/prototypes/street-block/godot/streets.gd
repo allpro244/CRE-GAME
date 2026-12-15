@@ -848,11 +848,11 @@ func _lanes(mb, M: Dictionary) -> void:
 			var lk := _lane_kind(a, road)
 			if lk == "bus":
 				# a kerbside bus lane (no parking along it), a solid white line on its edge
-				lane.call(red, 0.3, 3.6, 0.043)
-				lane.call(M["white"], 3.6, 3.75, 0.061)
+				lane.call(red, 0.3, 3.6, 0.063)
+				lane.call(M["white"], 3.6, 3.75, 0.065)
 			elif lk == "bike":
-				lane.call(green, 0.3, 2.0, 0.043)
-				lane.call(M["white"], 2.0, 2.12, 0.061)
+				lane.call(green, 0.3, 2.0, 0.063)
+				lane.call(M["white"], 2.0, 2.12, 0.065)
 				var gs := s0 + 6.0
 				while gs < s1 - 3.0:
 					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, t)
@@ -896,14 +896,14 @@ func _bike_glyph(mb, mat, c: Vector2, t: Vector2) -> void:
 		for k in 12:
 			var an := (k + 1) * TAU / 12.0
 			var nx: Vector2 = wc + (t * cos(an) + n * sin(an)) * 0.32
-			_band(mb, mat, prev, nx, 0.06, 0.062)
+			_band(mb, mat, prev, nx, 0.06, 0.066)
 			prev = nx
-	_band(mb, mat, c - t * 0.5, c, 0.06, 0.062)
-	_band(mb, mat, c, c + t * 0.5, 0.06, 0.062)
-	_band(mb, mat, c - t * 0.15 + n * 0.3, c, 0.06, 0.062)
-	_band(mb, mat, c + t * 0.35 + n * 0.35, c + t * 0.5, 0.06, 0.062)
-	_band(mb, mat, c - t * 0.3 + n * 0.32, c, 0.06, 0.062)
-	_band(mb, mat, c + t * 0.25 + n * 0.38, c + t * 0.45 + n * 0.38, 0.06, 0.062)
+	_band(mb, mat, c - t * 0.5, c, 0.06, 0.066)
+	_band(mb, mat, c, c + t * 0.5, 0.06, 0.066)
+	_band(mb, mat, c - t * 0.15 + n * 0.3, c, 0.06, 0.066)
+	_band(mb, mat, c + t * 0.35 + n * 0.35, c + t * 0.5, 0.06, 0.066)
+	_band(mb, mat, c - t * 0.3 + n * 0.32, c, 0.06, 0.066)
+	_band(mb, mat, c + t * 0.25 + n * 0.38, c + t * 0.45 + n * 0.38, 0.06, 0.066)
 
 
 # The carriageway's wear, as the old map laid it: each running lane carries two darker,

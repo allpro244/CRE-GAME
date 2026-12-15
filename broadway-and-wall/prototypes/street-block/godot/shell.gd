@@ -360,10 +360,23 @@ func _one_shot(out: String) -> void:
 				if v.size() > 4: pitch_off = float(v[4])
 			"--night":
 				if world: world.set_night(float(kv[1]))
+				# a stand-in dusk for pictures until step 4's sky does it: the lit windows need the dark
+				var nv := float(kv[1])
+				sun.light_energy *= 1.0 - 0.97 * nv
+				env.background_energy_multiplier = 1.0 - 0.94 * nv
+				env.ambient_light_energy *= 1.0 - 0.85 * nv
 			"--tier":
 				apply_tier(int(kv[1]))
 			"--frames":
 				frames = int(kv[1])
+			"--eye":
+				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
+				var v := kv[1].split(",")
+				set_process(false)
+				for l in district_labels + near_labels + badges:
+					l.visible = false
+				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
+				sun.directional_shadow_max_distance = 400.0
 	for i in frames:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(out)

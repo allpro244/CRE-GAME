@@ -83,15 +83,6 @@ func _wall_mat(tex: String, opts: Dictionary) -> ShaderMaterial:
 
 
 func _make_materials() -> void:
-	wall_mats = {
-		"red": _wall_mat("red_brick_03", {"tex_m": 2.5}),
-		"brown": _wall_mat("brown_brick_02", {"tex_m": 2.5}),
-		"dark": _wall_mat("dark_brick_wall", {"tex_m": 2.5, "win_w": 0.6}),
-		"stone": _wall_mat("beige_wall_001", {"tex_m": 4.0, "bay": 2.8, "win_w": 0.46, "win_h": 0.6}),
-		"concrete": _wall_mat("concrete_wall_008", {"tex_m": 4.0, "bay": 3.0, "win_w": 0.7, "win_h": 0.5}),
-		"glass": _wall_mat("concrete_wall_008", {"curtain": 1.0}),
-		"teal": _wall_mat("concrete_wall_008", {"curtain": 1.0, "glass_col": Color(0.12, 0.2, 0.2)}),
-	}
 	trim_mat = _std("concrete_wall_008", 3.0, Color(0.9, 0.88, 0.84))
 	roof_mat = _std("concrete_floor_02", 4.0, Color(0.85, 0.84, 0.82))
 	site_mat = _flat(Color(0.62, 0.62, 0.6), 0.9)
@@ -107,8 +98,16 @@ class MB:
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
-			surf[mat] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray()}
+			surf[mat] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array()}
 		return surf[mat]
+
+	# a wall quad: also carries the building's family, ground floor, door, seed (c0) and trim, wear (c1)
+	func wquad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv: Array, uv2: Vector2, col: Color, c0: Color, c1: Color) -> void:
+		quad(mat, a, b, c, d, n, uv, uv2, col)
+		var s := _s(mat)
+		for i in 6:
+			s["c0"].append_array([c0.r, c0.g, c0.b, c0.a])
+			s["c1"].append_array([c1.r, c1.g, c1.b, c1.a])
 
 	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		var s := _s(mat)
@@ -139,7 +138,12 @@ class MB:
 			arr[Mesh.ARRAY_TEX_UV] = s["uv"]
 			arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
 			arr[Mesh.ARRAY_COLOR] = s["c"]
-			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var fmt := 0
+			if s["c0"].size() == s["v"].size() * 4:
+				arr[Mesh.ARRAY_CUSTOM0] = s["c0"]
+				arr[Mesh.ARRAY_CUSTOM1] = s["c1"]
+				fmt = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
 			m.surface_set_material(m.get_surface_count() - 1, mat)
 		return m
 
@@ -274,48 +278,19 @@ static func _h(s: String) -> float:
 	return float(abs(s.hash()) % 10000) / 10000.0
 
 
-# A style: a wall material (walls.gdshader with its uniforms), the palette a building's colour is
-# drawn from (sRGB hex), parapet height, cornice profile, the chance of shop awnings, the trim colour.
-# Styles follow the game's data: class, year built, floors and the district's tone (_family).
-const STYLES := {
-	"walkup_red": ["red_brick_03", {"tex_m": 2.5, "style": 0, "bay": 2.9, "win_w": 0.42, "win_h": 0.52, "trim_col": "c9c0ad"},
-		["8e3b2a", "9a4a32", "7a3326", "a55a3c", "6e3a2c", "b06a4a"], 0.9, "bracket", 0.6],
-	"walkup_brown": ["brown_brick_02", {"tex_m": 2.5, "style": 0, "bay": 2.9, "win_w": 0.42, "win_h": 0.52, "trim_col": "d2c8b3"},
-		["7b5440", "8a6a4f", "a08060", "5e4030", "b39773", "c2a57c"], 0.9, "bracket", 0.6],
-	"walkup_dark": ["dark_brick_wall", {"tex_m": 2.5, "style": 0, "bay": 2.8, "win_w": 0.46, "win_h": 0.54, "trim_col": "b7ad9a"},
-		["5a3a30", "4a3a35", "6b4a3c", "574d47", "6a4f45"], 0.9, "bracket", 0.5],
-	"postwar_brick": ["brown_brick_02", {"tex_m": 2.5, "style": 0, "bay": 3.1, "win_w": 0.5, "win_h": 0.45, "panes_x": 2.0, "panes_y": 1.0, "lintel": 0.0, "reveal": 0.1, "trim_col": "bdb6aa"},
-		["c9b79a", "b8a58a", "d8cfbf", "a8866a", "bfae96", "9c6e54"], 0.5, "coping", 0.3],
-	"loft": ["beige_wall_001", {"tex_m": 4.0, "style": 1, "bay": 3.6, "win_w": 0.7, "win_h": 0.66, "panes_x": 2.0, "panes_y": 2.0, "trim_col": "e0d6c0", "frame_col": "1d2420"},
-		["d8cdb5", "b9b5a8", "7f8a7c", "4c4f4b", "c8b89a", "9c8f7a"], 0.8, "loft", 0.5],
-	"warehouse": ["red_brick_03", {"tex_m": 2.5, "style": 1, "bay": 3.3, "win_w": 0.6, "win_h": 0.58, "panes_x": 3.0, "panes_y": 3.0, "trim_col": "b8ad98", "frame_col": "26332b"},
-		["8e3b2a", "7a3326", "8a6a4f", "6e3a2c", "9a5a40"], 1.0, "corbel", 0.15],
-	"stone": ["beige_wall_001", {"tex_m": 4.0, "style": 2, "bay": 2.8, "win_w": 0.44, "win_h": 0.58, "rustic": 1.0, "trim_col": "ddd3bf", "frame_col": "1a1a1a"},
-		["cfc4ad", "bdb6a6", "a89c86", "6e5547", "d9cfba", "9b9b96"], 1.1, "stone", 0.2],
-	"deco": ["beige_wall_001", {"tex_m": 4.0, "style": 3, "bay": 2.6, "win_w": 0.48, "win_h": 0.6, "panes_x": 2.0, "panes_y": 3.0, "trim_col": "e6dcc6", "frame_col": "2a2a28"},
-		["d2c3a0", "c4b08a", "b9a98d", "dcd2bd", "a8957a"], 1.3, "deco", 0.1],
-	"slab": ["concrete_wall_008", {"tex_m": 4.0, "style": 4, "bay": 3.0, "win_w": 0.86, "win_h": 0.5, "panes_x": 3.0, "panes_y": 1.0, "reveal": 0.08, "trim_col": "d6d3cc", "frame_col": "2a2c2e"},
-		["bdb9b0", "a9a7a1", "d3cfc6", "9c968c", "c4b9a5"], 0.7, "coping", 0.2],
-	"modern": ["brown_brick_02", {"tex_m": 2.5, "style": 4, "bay": 3.2, "win_w": 0.55, "win_h": 0.5, "panes_x": 2.0, "panes_y": 1.0, "reveal": 0.12, "trim_col": "c8c2b8", "frame_col": "303234"},
-		["a0614a", "8c5a48", "b88a6a", "9a8a7a", "7d6a5c"], 0.6, "coping", 0.35],
-	"shed": ["concrete_wall_008", {"tex_m": 4.0, "style": 6, "bay": 4.2, "win_w": 0.8, "trim_col": "9a9a96", "grime": 0.8},
-		["a8a49a", "8f9497", "b5ad9b", "7d8a8c", "c2bba9", "9a8f80"], 0.5, "coping", 0.0],
-	"glass": ["concrete_wall_008", {"curtain": 1.0, "style": 5, "glass_col": "22323f", "mullion": 1.5},
-		["8d9196"], 0.0, "cap", 0.0],
-	"teal": ["concrete_wall_008", {"curtain": 1.0, "style": 5, "glass_col": "1f3d3c", "mullion": 1.25},
-		["8d9196"], 0.0, "cap", 0.0],
-	"darkglass": ["concrete_wall_008", {"curtain": 1.0, "style": 5, "glass_col": "12171c", "mullion": 2.0},
-		["5d6166"], 0.0, "cap", 0.0],
-	"concrete": ["concrete_wall_008", {"tex_m": 4.0, "style": 4, "bay": 3.0, "win_w": 0.7, "win_h": 0.5, "recolor": 0.0},
-		["c8c8c8"], 0.0, "coping", 0.0],
-}
-const ALIAS := {"red": "walkup_red", "brown": "walkup_brown", "dark": "walkup_dark"}
-const ROOFS := ["3b3b3d", "7a756c", "a9aaa8", "57534d", "8c8a86"]
-const AWNINGS := ["2f5a3c", "7a1f24", "1f2f55", "222222", "b8862b", "a33a2a", "3d6b6b"]
-const CORNICE_PAINT := ["2f3a33", "3a302a", "8a8478", "c9c0ad", "4a4f55"]
+# Families: the pattern book is godot/facades.gd (the old renderer's familyFor, ported, and one
+# row of numbers per family for walls.gdshader). Every wall in the city uses ONE material.
+const FAC := preload("res://facades.gd")
+const ROOFS := ["3b3b3d", "7a756c", "a9aaa8", "57534d", "8c8a86", "c9c7c2", "4a4c4e"]
+const AWNINGS := ["2f5a3c", "7a1f24", "1f2f55", "222222", "b8862b", "a33a2a", "3d6b6b", "5a2f4a", "c8c0a8"]
+const CORNICE_PAINT := ["2f3a33", "3a302a", "8a8478", "c9c0ad", "4a4f55", "5a3a2a"]
 const ZUV := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+enum { G_NONE, G_SHOP, G_LOBBY, G_DOOR, G_LOADING }
 
-var style_info: Dictionary = {}     # style -> {pal, para, cornice, awning, trim, curtain, bay}
+var wall_mat: ShaderMaterial        # every wall: family, ground floor and door ride on the vertices
+var fam_id: Dictionary = {}         # family -> row in the shader's tables
+var style_info: Dictionary = {}     # family -> {pal, trim, para, corn, awn, curtain, bay, kind, fh}
+var roofs_mat: ShaderMaterial       # every flat roof: finish and tone by vertex (roofs.gdshader)
 var band_mat: StandardMaterial3D    # cornices, courses, coping: per-building colour by vertex
 var awning_mat: StandardMaterial3D
 var bidx: Dictionary = {}           # 30 m cell -> [[ring, base, top, bbl, bbox]] for party-wall tests
@@ -326,94 +301,89 @@ static func _lin(hex: String) -> Color:
 
 
 func _building_materials() -> void:
-	var shutter: Texture2D = load("res://tex/painted_metal_shutter_diff.jpg")
-	for name in STYLES:
-		var s: Array = STYLES[name]
-		var opts: Dictionary = s[1].duplicate()
-		for k in opts:
-			if opts[k] is String:
-				opts[k] = Color.html(opts[k])   # source_color uniforms take sRGB
-		var m := _wall_mat(s[0], opts)
-		m.set_shader_parameter("tex_shutter", shutter)
+	var t0 := Time.get_ticks_msec()
+	var B := FAC.build_material()
+	wall_mat = B["mat"]
+	fam_id = B["id"]
+	style_info = B["info"]
+	# landmarks.gd lofts skins with a wall material and no per-vertex family: one fixed copy a family
+	for name in fam_id:
+		var m: ShaderMaterial = wall_mat.duplicate()
+		m.set_shader_parameter("fam_fixed", fam_id[name])
 		wall_mats[name] = m
-		var pal: Array = []
-		for h in s[2]:
-			pal.append(_lin(h))
-		style_info[name] = {"pal": pal, "para": s[3], "cornice": s[4], "awning": s[5],
-			"trim": _lin(s[1].get("trim_col", "c8c2b8")), "curtain": s[1].get("curtain", 0.0) > 0.5, "bay": s[1].get("bay", 3.3)}
-	for a in ALIAS:
-		wall_mats[a] = wall_mats[ALIAS[a]]
-		style_info[a] = style_info[ALIAS[a]]
+	var alias := {"red": "brick", "brown": "brick#seg", "dark": "gothic", "teal": "greenglass"}
+	for a in alias:
+		wall_mats[a] = wall_mats[alias[a]]
+		style_info[a] = style_info[alias[a]]
 	band_mat = _std("concrete_wall_008", 3.0)
 	band_mat.vertex_color_use_as_albedo = true
-	roof_mat = _std("concrete_floor_02", 4.0)
-	roof_mat.vertex_color_use_as_albedo = true
+	roofs_mat = ShaderMaterial.new()
+	roofs_mat.shader = load("res://roofs.gdshader")
 	awning_mat = _flat(Color.WHITE, 0.85)
 	awning_mat.vertex_color_use_as_albedo = true
 	awning_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	print("WALLS %d families, materials in %d ms" % [fam_id.size(), Time.get_ticks_msec() - t0])
 
 
-func _family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String) -> String:
-	var r := _h(bbl)
+# The family a building wears: facades.gd family_for (the old renderer's decision) from its class,
+# year, height, district and neighbourhood. Decorative volumes (civic halls, sheds, lighthouses) by kind.
+func _family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String, h := -1.0) -> String:
 	if deco != "":
-		return "deco" if year >= 1925 and year < 1946 else "stone"
-	match cls:
-		"office":
-			if year >= 1965 and floors >= 10:
-				return "teal" if r < 0.2 else ("glass" if r < 0.55 else ("darkglass" if r < 0.75 else "slab"))
-			if year < 1905:
-				return "loft" if floors <= 8 else "stone"
-			if year < 1925:
-				return "stone"
-			if year < 1946:
-				return "deco" if floors >= 8 or r < 0.4 else "stone"
-			if year < 1965:
-				return "slab"
-			return "modern" if r < 0.5 else "slab"
-		"industrial":
-			if year < 1915:
-				return "loft" if r < 0.35 else "warehouse"
-			if year < 1946:
-				return "warehouse"
-			if floors >= 5:
-				return "slab"
-			return "shed"
-		"retail":
-			if year < 1910:
-				return "loft"
-			if year < 1946:
-				return ["walkup_red", "walkup_brown", "stone", "loft"][(tone + int(r * 4.0)) % 4]
-			if floors >= 4:
-				return "slab"
-			return "modern" if r < 0.6 else "shed"
-	# residential, hotel, mixed and the rest
-	if year < 1946:
-		if year >= 1925 and floors >= 9:
-			return "deco"
-		if floors >= 9:
-			return "stone" if r < 0.5 else "walkup_brown"
-		return ["walkup_red", "walkup_brown", "walkup_dark", "walkup_red", "stone"][(tone + int(r * 5.0)) % 5]
-	if year < 1975:
-		return "postwar_brick" if floors < 14 or r < 0.6 else "slab"
-	if floors >= 12:
-		return "glass" if r < 0.45 else ("slab" if r < 0.7 else "modern")
-	return "modern" if r < 0.6 else "postwar_brick"
+		match deco:
+			"shed": return "shed"
+			"light", "lightcap": return "whitebrick"
+			_: return "stone"
+	if h < 0.0:
+		h = floors * FLOOR_M
+	var nb := 0.5
+	if lot_ring.has(bbl):
+		var c := _centroid(lot_ring[bbl])
+		nb = _h("nb%d,%d" % [floori(c.x / 140.0), floori(c.y / 140.0)])
+	return FAC.family_for(cls, year if year > 1800 else 1950, h, _h(bbl), tone, nb)
 
 
-# Four per-building random numbers (r, g, b, a); _volume turns them into colours from the style's palette.
+# Four per-building random numbers (r, g, b, a); _volume turns them into colours from the family's palette.
 func _tint(bbl: String) -> Color:
 	return Color(_h(bbl + "t"), _h(bbl + "u"), _h(bbl + "v"), _h(bbl + "s"))
 
 
+# The ground floor a building gets on its door wall (low 4 bits) and its other street walls (high bits),
+# from its class, height and age: shopfronts on retail and mixed streets, a lobby under offices,
+# hotels and apartment towers, a front door on walk-ups and row houses, loading doors on industry.
+func _ground_kind(cls: String, floors: int, year: int, bbl: String) -> int:
+	var r := _h(bbl + "g")
+	match cls:
+		"retail":
+			return G_SHOP | (G_SHOP << 4)
+		"mixed":
+			return G_LOBBY | (G_SHOP << 4) if floors >= 7 else G_SHOP | (G_SHOP << 4)
+		"hotel":
+			return G_LOBBY | (G_SHOP << 4)
+		"office":
+			if floors >= 6 or year >= 1946:
+				return G_LOBBY | ((G_SHOP if year < 1965 and r < 0.6 else G_LOBBY) << 4)
+			return G_SHOP | (G_SHOP << 4)
+		"industrial":
+			return G_LOADING | (G_LOADING << 4) if r < 0.75 else G_DOOR | (G_LOADING << 4)
+	# apartments
+	if floors >= 7:
+		return G_LOBBY | ((G_SHOP if r < 0.45 else G_NONE) << 4)
+	if floors >= 3 and r < 0.38:
+		return G_SHOP | (G_SHOP << 4)
+	return G_DOOR | (G_NONE << 4)
+
+
 func _bidx_build() -> void:
-	for b in P["buildings"]:
+	for bi in P["buildings"].size():
+		var b: Dictionary = P["buildings"][bi]
+		b["_i"] = bi
 		var r: PackedVector2Array = b["r2"] if b.has("r2") else _ring2(b["ring"])
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
 		for v in r:
 			lo = Vector2(min(lo.x, v.x), min(lo.y, v.y))
 			hi = Vector2(max(hi.x, v.x), max(hi.y, v.y))
-		var e := [r, float(b["base"]), float(b["height"]), str(b["bbl"]), Rect2(lo, hi - lo).grow(0.01)]
+		var e := [r, float(b["base"]), float(b["height"]), str(b["bbl"]), Rect2(lo, hi - lo).grow(0.01), bi]
 		for cx in range(floori(lo.x / 30.0), floori(hi.x / 30.0) + 1):
 			for cy in range(floori(lo.y / 30.0), floori(hi.y / 30.0) + 1):
 				var k := Vector2i(cx, cy)
@@ -443,6 +413,34 @@ func _cover(p: Vector2, q: Vector2, base: float) -> float:
 		if cov <= 0.0:
 			return 0.0
 	return cov
+
+
+# Is wall p->q of volume vid drawn by another volume of the same lot? A tower on its podium comes as
+# two volumes whose walls share a plane; drawing both makes them fight for the same pixels. The wall
+# is left to the volume that stands taller over it (ties to the lower index).
+func _hidden(p: Vector2, q: Vector2, base: float, top: float, bbl: String, vid: int) -> bool:
+	if vid < 0 or bbl == "":
+		return false
+	if bidx.is_empty():
+		_bidx_build()
+	var e := q - p
+	var L := e.length()
+	var n2 := Vector2(e.y, -e.x) / L
+	for f in [0.25, 0.5, 0.75]:
+		var s_in: Vector2 = p + e * f - n2 * 0.15
+		var s_out: Vector2 = p + e * f + n2 * 0.15
+		var found := false
+		for it in bidx.get(Vector2i(floori(s_in.x / 30.0), floori(s_in.y / 30.0)), []):
+			if it[5] == vid or it[3] != bbl or it[1] > base + 0.05 or it[2] < top - 0.05:
+				continue
+			if it[2] < top + 0.05 and it[5] > vid:
+				continue
+			if Geometry2D.is_point_in_polygon(s_in, it[0]) and not Geometry2D.is_point_in_polygon(s_out, it[0]):
+				found = true
+				break
+		if not found:
+			return false
+	return true
 
 
 static func _miter(a: Vector2, b: Vector2) -> Vector2:
@@ -479,15 +477,15 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 
 
 # Shop awnings along one street wall: one per shopfront bay, or one long one.
-func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool) -> void:
+func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M) -> void:
 	var e := q - p
 	var L := e.length()
 	var t := e / L
 	var n := Vector2(e.y, -e.x) / L
 	var nb: float = max(1.0, floor(L / bay_m))
 	var b := L / nb
-	var yi := FLOOR_M * 0.86
-	var yo := FLOOR_M * 0.66
+	var yi := fh * 0.77
+	var yo := fh * 0.58
 	var dep := 1.25
 	var spans := []
 	if long:
@@ -509,94 +507,160 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 		mb.tri(awning_mat, g3(a1.x, a1.y, yi), g3(b1.x, b1.y, yo), g3(b1.x, b1.y, yo - 0.32), t3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col)
 
 
-# One volume: walls (the shader draws windows, surrounds and wear), then real depth where it
-# reads: parapet coping, a cornice on the street sides, a base course, awnings, the roof.
-func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool) -> void:
+# One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth
+# where it reads: parapet coping and its inner face, a cornice on the street sides, a base course,
+# awnings, the roof. gk: the ground floor on the door wall (low 4 bits) and the other street walls.
+func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1) -> void:
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
 	if not style_info.has(fam):
 		fam = "stone"
 	var si: Dictionary = style_info[fam]
-	var mat = wall_mats[fam]
+	var fid := float(fam_id.get(fam, fam_id.get(fam.split("#")[0], 0)))
 	var pal: Array = si["pal"]
 	var k := 0.9 + 0.2 * tint.g
 	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
 	wc = Color(wc.r * k, wc.g * k * (0.97 + 0.06 * tint.b), wc.b * k)
-	var seed := int(tint.a * 63.0) & 63
+	var tc: Color = si["trim"]
+	var bc := Color(tc.r * k, tc.g * k, tc.b * k)
+	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
+	if old:
+		wear = max(wear, 0.6)
+	var c1 := Color(bc.r, bc.g, bc.b, wear)
+	if gk < 0:
+		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
 	var slab := top - base < 1.0         # a job site's floor slab: no trim
 	var para: float = 0.0 if slab else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45))
 	var N := ring.size()
 	var street := []    # this wall looks onto the street (or a lower roof): cornices go here
-	var open := []      # nothing at all against it: awnings go here
+	var open := []      # nothing at all against it: shopfronts, doors and awnings go here
 	var all := []
+	var lens := []
+	var party := []
+	var hid := []
 	for i in N:
 		var p := ring[i]
 		var q := ring[(i + 1) % N]
-		var e := q - p
-		var L := e.length()
+		var L := p.distance_to(q)
+		lens.append(L)
 		all.append(true)
 		if L < 0.05:
-			street.append(false); open.append(false)
+			street.append(false); open.append(false); party.append(true); hid.append(true)
 			continue
 		var cv := 0.0 if slab else _cover(p, q, base)
-		var party := cv > 0.0 and (top < 45.0 or cv > top * 0.6)
-		street.append(cv < top - 1.0)
-		open.append(cv <= 0.0)
-		var flags := seed | (128 if shop and base < 0.5 else 0) | (64 if party else 0)
+		party.append(cv > 0.0 and (top < 45.0 or cv > top * 0.6))
+		var h_ := _hidden(p, q, base, top, bbl, vid)
+		hid.append(h_)
+		street.append(cv < top - 1.0 and not h_)
+		open.append(cv <= 0.0 and not h_)
+	# the door goes in the middle of the longest open wall (a row house's to one side)
+	var door_wall := -1
+	if base < 0.5:
+		var best := 3.5
+		for i in N:
+			if open[i] and lens[i] > best:
+				best = lens[i]; door_wall = i
+	for i in N:
+		var L: float = lens[i]
+		if L < 0.05 or hid[i]:
+			continue
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var e := q - p
+		var g := G_NONE
+		var door_at := -1.0
+		if base < 0.5 and open[i] and not slab:
+			g = (gk & 15) if i == door_wall else (gk >> 4)
+			if i == door_wall and (g == G_LOBBY or g == G_DOOR):
+				door_at = L * 0.5
+				if g == G_DOOR and L > 9.0:
+					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
+		var flags := (64 if party[i] else 0) | (32 if street[i] else 0)
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
-		mb.quad(mat, g3(p.x, p.y, base), g3(q.x, q.y, base), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
-			[Vector2(0, base), Vector2(L, base), Vector2(L, y1), Vector2(0, y1)], Vector2(L, top), col)
-	if not slab:
-		var tc: Color = si["trim"]
-		var bc := Color(tc.r * k, tc.g * k, tc.b * k)
-		if para > 0.0:
-			_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.1, bc)
-		if is_roof:
-			match si["cornice"]:
-				"bracket":
-					# a pressed-metal cornice, painted: frieze, deep corona, a cap
-					var pc := _lin(CORNICE_PAINT[int(tint.b * 5.0) % 5])
-					_band(mb, ring, street, top - 1.0, top - 0.55, 0.16, pc)
-					_band(mb, ring, street, top - 0.55, top - 0.08, 0.7, pc)
-					_band(mb, ring, street, top - 0.08, top + 0.1, 0.78, pc)
-				"loft":
-					var pc := _lin(CORNICE_PAINT[int(tint.b * 5.0) % 5])
-					_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc)
-					_band(mb, ring, street, top - 0.9, top - 0.1, 0.85, pc)
-				"stone":
-					_band(mb, ring, street, top - 1.1, top - 0.8, 0.1, bc)
-					_band(mb, ring, street, top - 0.8, top - 0.35, 0.45, bc)
-					_band(mb, ring, street, top - 0.35, top - 0.1, 0.6, bc)
-				"corbel":
-					_band(mb, ring, street, top - 0.7, top - 0.35, 0.12, wc)
-					_band(mb, ring, street, top - 0.35, top, 0.24, wc)
-				"deco":
-					# stepped crown: two set-back courses
-					_band(mb, ring, street, top - 0.6, top - 0.3, 0.18, bc)
-					_band(mb, ring, all, top + para * 0.5, top + para * 0.5 + 0.2, 0.1, bc)
-				"cap":
-					_band(mb, ring, all, top - 0.1, top + 0.45, 0.12, _lin("6a6e72"))
-		elif para > 0.0:
-			pass
-		# a base course over the ground floor on masonry styles
-		if base < 0.5 and top > FLOOR_M * 2.0 and fam in ["stone", "loft", "deco", "warehouse"]:
-			_band(mb, ring, open, FLOOR_M * 0.98, FLOOR_M * 0.98 + 0.4, 0.1, bc)
-		# shop awnings on the walls that face the street
-		if shop and base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awning"]:
-			var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
-			for i in N:
-				var p := ring[i]
-				var q := ring[(i + 1) % N]
-				if open[i] and p.distance_to(q) > 3.5:
-					_awnings(mb, p, q, float(si["bay"]), ac, fposmod(tint.g * 7.0, 1.0) < 0.3)
-	var rc := _lin(ROOFS[int(tint.a * 5.0) % 5])
+		mb.wquad(wall_mat, g3(p.x, p.y, base), g3(q.x, q.y, base), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
+			[Vector2(0, base), Vector2(L, base), Vector2(L, y1), Vector2(0, y1)], Vector2(L, top), col,
+			Color(fid, float(g), door_at, tint.a), c1)
+		if para > 0.25:
+			# the parapet's inner face, seen from the roof and from above
+			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
+	if slab:
+		_roof(mb, ring, top, tint, fam, year)
+		return
+	if para > 0.0:
+		_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.1, bc)
+	if is_roof:
+		var pc := _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
+		match si["corn"]:
+			"bracket":
+				# a pressed-metal cornice, painted: frieze, bed moulding, deep corona, a cap
+				_band(mb, ring, street, top - 1.0, top - 0.6, 0.12, pc)
+				_band(mb, ring, street, top - 0.6, top - 0.45, 0.3, pc)
+				_band(mb, ring, street, top - 0.45, top - 0.08, 0.7, pc)
+				_band(mb, ring, street, top - 0.08, top + 0.1, 0.8, pc * 0.9)
+			"loft":
+				_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc)
+				_band(mb, ring, street, top - 0.9, top - 0.75, 0.45, pc)
+				_band(mb, ring, street, top - 0.75, top - 0.1, 0.85, pc)
+			"stone":
+				_band(mb, ring, street, top - 1.1, top - 0.8, 0.1, bc)
+				_band(mb, ring, street, top - 0.8, top - 0.6, 0.25, bc * 0.95)
+				_band(mb, ring, street, top - 0.6, top - 0.3, 0.5, bc)
+				_band(mb, ring, street, top - 0.3, top - 0.1, 0.62, bc * 1.05)
+			"corbel":
+				_band(mb, ring, street, top - 0.9, top - 0.6, 0.08, wc)
+				_band(mb, ring, street, top - 0.6, top - 0.35, 0.16, wc)
+				_band(mb, ring, street, top - 0.35, top, 0.26, wc * 0.95)
+			"deco":
+				_band(mb, ring, street, top - 0.6, top - 0.3, 0.18, bc)
+				_band(mb, ring, all, top + para * 0.5, top + para * 0.5 + 0.2, 0.1, bc)
+			"tile":
+				_band(mb, ring, street, top - 0.25, top + 0.05, 0.45, _lin("a4502e") * (0.85 + 0.3 * tint.g))
+			"cap":
+				_band(mb, ring, all, top - 0.1, top + 0.45, 0.12, _lin("6a6e72") if si["curtain"] else bc * 0.9)
+	# a base course over the ground floor on masonry styles
+	if base < 0.5 and top > FLOOR_M * 2.0 and si["kind"] in [FAC.K_STONE, FAC.K_CASTIRON, FAC.K_DECO, FAC.K_TERRA, FAC.K_MILL, FAC.K_ROMAN]:
+		_band(mb, ring, open, si["fh"] * 0.98, si["fh"] * 0.98 + 0.4, 0.1, bc)
+	# shop awnings on the shopfront walls
+	if base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awn"]:
+		var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
+		for i in N:
+			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
+			if open[i] and g == G_SHOP and lens[i] > 3.5:
+				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"])
+	_roof(mb, ring, top, tint, fam, year)
+
+
+# The roof: a flat roof's finish by age and kind (roofs.gdshader): tar and gravel on pre-war roofs,
+# gravel ballast and grey membrane after the war, white membrane, sedum and terrace pavers since 2000.
+const ROOF_TONES := {0: ["c9c9c4", "b4b6b6", "8a8c8e"], 1: ["8a8680", "9a948a", "75726c"], 2: ["3a3a3c", "4a4846", "2e2f31"], 3: ["ffffff"], 4: ["b0a890", "9c9a94", "c0b49c"]}
+
+func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950) -> void:
+	var r := fposmod(tint.a * 13.7, 1.0)
+	var kind := 1
+	if fam == "concrete":
+		kind = 1
+	elif year < 1946:
+		kind = 2 if r < 0.6 else 1
+	elif year < 2000:
+		kind = 1 if r < 0.5 else 0
+	else:
+		kind = 0 if r < 0.55 else (3 if r < 0.82 else 4)
+	var tones: Array = ROOF_TONES[kind]
+	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
+	rc.a = kind / 255.0
 	var tri := Geometry2D.triangulate_polygon(ring)
 	for i in range(0, tri.size() - 2, 3):
 		var a := ring[tri[i]]; var b := ring[tri[i + 1]]; var c := ring[tri[i + 2]]
-		mb.tri(roof_mat, g3(a.x, a.y, top), g3(b.x, b.y, top), g3(c.x, c.y, top), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, rc)
+		mb.tri(roofs_mat, g3(a.x, a.y, top), g3(b.x, b.y, top), g3(c.x, c.y, top), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, rc)
+
+
+var top_of_bbl: Dictionary = {}
+
+func _top_of(b: Dictionary) -> float:
+	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))
 
 
 func _cell_key(v: Vector2) -> String:
@@ -627,9 +691,10 @@ func _build_cell(key: String) -> void:
 		var bbl := str(b["bbl"])
 		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
 			continue
-		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), bbl if bbl != "" else str(b["ring"][0]), str(b["deco"]))
-		var shop: bool = str(b["cls"]) in ["retail", "office", "mixed", "hotel"] or (str(b["cls"]) == "residential" and int(b["floors"]) <= 6 and _h(bbl + "s") < 0.5)
-		_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(bbl), shop, int(b["year"]) < 1940 and fam in ["red", "brown", "dark", "stone"], int(b["roof"]) == 1 or str(b["deco"]) != "")
+		var key2 := bbl if bbl != "" else str(b["ring"][0])
+		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
+		_volume(mb, b["r2"], float(b["base"]), float(b["height"]), fam, _tint(key2), false, false, int(b["roof"]) == 1 or str(b["deco"]) != "", gk, int(b["year"]), key2, int(b.get("_i", -1)))
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
 			_dyn_building(mb, dyn[bbl])
@@ -645,6 +710,8 @@ func _build_buildings() -> void:
 		lot_ring[str(p["bbl"])] = r
 		cell_of_bbl[str(p["bbl"])] = _cell_key(_centroid(r))
 	for b in P["buildings"]:
+		top_of_bbl[str(b["bbl"])] = max(float(top_of_bbl.get(str(b["bbl"]), 0.0)), float(b["height"]))
+	for b in P["buildings"]:
 		var r := _ring2(b["ring"])
 		b["r2"] = r
 		var key: String = cell_of_bbl.get(str(b["bbl"]), _cell_key(_centroid(r)))
@@ -653,6 +720,8 @@ func _build_buildings() -> void:
 		vols_by_cell[key].append(b)
 		if int(b["roof"]) == 1 and str(b["deco"]) == "" and not landmark_bbls.has(str(b["bbl"])):
 			_roof_kit(b, r)
+	if bidx.is_empty():
+		_bidx_build()
 	for key in vols_by_cell:
 		_build_cell(key)
 
@@ -666,7 +735,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var top := float(b["height"])
 	var floors := int(b["floors"])
 	var year := int(b["year"])
-	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "")
+	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
 	var ring := _ccw(r)
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -754,8 +823,9 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			_box(mb, crane_mat, Vector3(c.x, 0, c.y), Vector2(1.8, 1.8), mast)
 			_box(mb, crane_mat, Vector3(c.x + 14.0, mast, c.y), Vector2(40.0, 1.2), 1.4)
 	else:
-		var fam := _family(str(it["cls"]), int(it.get("year", 2000)), int(it.get("floors", 1)), 0, bbl, "")
-		_volume(mb, ring, 0.0, h, fam, _tint(bbl), str(it["cls"]) in ["retail", "office", "mixed"], int(it.get("year", 2000)) < 1940, true)
+		var year := int(it.get("year", 2000))
+		var fam := _family(str(it["cls"]), year, int(it.get("floors", 1)), 0, bbl, "", h)
+		_volume(mb, ring, 0.0, h, fam, _tint(bbl), false, false, true, _ground_kind(str(it["cls"]), int(it.get("floors", 1)), year, bbl), year, bbl)
 		if int(it.get("floors", 1)) >= 4:
 			var c := _centroid(ring)
 			if Geometry2D.is_point_in_polygon(c, ring):
@@ -944,5 +1014,7 @@ func set_dyn(items: Array) -> void:
 
 
 func set_night(v: float) -> void:
+	if wall_mat:
+		wall_mat.set_shader_parameter("night", v)
 	for k in wall_mats:
 		wall_mats[k].set_shader_parameter("night", v)

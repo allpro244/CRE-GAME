@@ -7,7 +7,9 @@ mkdir -p tex props
 api() { curl -sf "https://api.polyhaven.com/files/$1"; }
 pick() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 for a in red_brick_03 brown_brick_02 dark_brick_wall concrete_wall_008 beige_wall_001 \
-         concrete_pavement asphalt_02 concrete_floor_02 painted_metal_shutter; do
+         concrete_pavement asphalt_02 concrete_floor_02 painted_metal_shutter \
+         large_red_bricks large_sandstone_blocks granite_wall brown_planks_03 factory_wall \
+         plastered_wall painted_brick concrete_slab_wall; do
   j=$(api "$a")
   for p in Diffuse:diff nor_gl:nor arm:arm; do
     k=${p%%:*}; s=${p##*:}

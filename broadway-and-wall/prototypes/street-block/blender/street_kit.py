@@ -105,7 +105,7 @@ class Part:
         for f in fs:
             f.material_index = k
 
-    def save(self, name, recalc=True):
+    def save(self, name, recalc=True, smooth=()):
         me = bpy.data.meshes.new(name)
         if recalc:
             bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
@@ -113,7 +113,7 @@ class Part:
         for m in self.mats:
             me.materials.append(m)
         for p in me.polygons:
-            p.use_smooth = False
+            p.use_smooth = self.mats[p.material_index].name in smooth
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         bpy.ops.object.select_all(action="DESELECT")
@@ -431,11 +431,40 @@ def planter():
     conc = mat("planter", (0.66, 0.64, 0.6), 0.85)
     soil = mat("soil", (0.15, 0.11, 0.08), 1.0)
     leaf = mat("shrub", (0.17, 0.3, 0.12), 0.9)
+    leaf2 = mat("shrub2", (0.22, 0.36, 0.14), 0.9)
+    stem = mat("shrubstem", (0.25, 0.18, 0.12), 0.9)
+    mulch = mat("mulch", (0.3, 0.2, 0.12), 1.0)
     p = Part()
     p.box(conc, (0, 0, 0.3), (1.2, 1.2, 0.6))
     p.box(soil, (0, 0, 0.6), (1.05, 1.05, 0.02))
-    p.cyl(leaf, (0, 0, 0.95), 0.5, 0.7, 10, r2=0.3)
-    p.save("planter")
+    p.box(mulch, (0, 0, 0.615), (1.0, 1.0, 0.01))
+    for a in range(4):                                            # stems out of the mulch
+        x, y = 0.12 * math.cos(a * 1.57 + 0.4), 0.12 * math.sin(a * 1.57 + 0.4)
+        _limb(p, stem, (x, y, 0.61), (x * 2.2, y * 2.2, 0.85), 0.025, 0.015, 5)
+    # the clipped mass: overlapping rough clumps, two greens, smooth shaded
+    _shrub(p, (leaf, leaf2), (0, 0, 0.98), 0.48, 7, 21)
+    p.save("planter", smooth={"shrub", "shrub2"})
+
+
+def _shrub(p, mats, c, r, n, seed):
+    """a clipped shrub: n overlapping icospheres, each roughened by noise, around c"""
+    import random
+    rnd = random.Random(seed)
+    for i in range(n):
+        a = rnd.uniform(0, math.tau)
+        d = 0.0 if i == 0 else rnd.uniform(0.15, 0.5) * r
+        rr = r * (0.85 if i == 0 else rnd.uniform(0.45, 0.65))
+        cx, cy = c[0] + math.cos(a) * d, c[1] + math.sin(a) * d
+        cz = c[2] + (0.0 if i == 0 else rnd.uniform(-0.25, 0.15) * r)
+        res = bmesh.ops.create_icosphere(p.bm, subdivisions=3, radius=rr)
+        for v in res["verts"]:
+            nrm = v.co.normalized()
+            v.co = v.co * (1.0 + rnd.uniform(-0.09, 0.09))
+            v.co.z *= 0.85
+        bmesh.ops.translate(p.bm, vec=(cx, cy, cz), verts=res["verts"])
+        kk = p.mi(mats[i % len(mats)])
+        for f in {f for v in res["verts"] for f in v.link_faces}:
+            f.material_index = kk
 
 
 # ------------------------------------------------------------------ the harbour
@@ -1341,7 +1370,7 @@ def plazaplanter():
         kk = p.mi(shrub if i % 2 else shrub2)
         for f in {f for v in res["verts"] for f in v.link_faces}:
             f.material_index = kk
-    p.save("plazaplanter")
+    p.save("plazaplanter", smooth={"plazashrub", "plazashrub2"})
 
 
 def granitebench():

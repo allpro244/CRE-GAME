@@ -225,7 +225,7 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-const KIT_PARTS := ["bench", "signal", "namepost", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
+const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile"]
 
 
@@ -973,6 +973,10 @@ func _faces() -> void:
 			if c0 and hsh(a.x, a.y, 13) < 0.6:
 				var q := kerb + t * 3.0 - nrm * 0.55
 				_put("bin", g3(q.x, q.y, KERB_H), hsh(q.x, q.y) * TAU)
+			# newspaper boxes by the corner on a good footway, their windows to the walk
+			if c0 and swi >= 2.8 and hsh(a.x, a.y, 19) < 0.45:
+				var q := kerb + t * 5.0 - nrm * 0.6
+				_put("newsboxes", g3(q.x, q.y, KERB_H), _yaw_of(t) + PI)
 			# a signalled corner on the busier streets: the mast arm reaches out over the
 			# carriageway (the kit's +y) and the heads face the traffic coming up to the corner.
 			# The kit's +x lies along +t or -t by the face's winding: the lenses look along the

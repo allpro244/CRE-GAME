@@ -195,6 +195,28 @@ def signal_head_x(p, box, hood, x, y, z):
         p.box(hood, (x - 0.2, y + 0.125, lz + 0.04), (0.16, 0.02, 0.16))
 
 
+def newsboxes():
+    """a row of three newspaper and free-paper boxes on the footway (x along the kerb,
+    windows facing +y): coin boxes on legs in red, blue and yellow"""
+    reset()
+    leg = mat("boxleg", (0.03, 0.03, 0.03), 0.5, 0.5)
+    glass = mat("glass", (0.02, 0.03, 0.04), 0.08, 0.2)
+    paper = mat("newsprint", (0.6, 0.6, 0.57), 0.8)
+    p = Part()
+    for i, col in enumerate(((0.45, 0.03, 0.02), (0.03, 0.12, 0.4), (0.7, 0.5, 0.02))):
+        x = -0.55 + i * 0.55
+        body = mat("newsbox%d" % i, col, 0.45, 0.2)
+        for dx in (-0.18, 0.18):
+            for dy in (-0.15, 0.15):
+                p.box(leg, (x + dx, dy, 0.18), (0.03, 0.03, 0.36))
+        p.box(body, (x, 0, 0.78), (0.48, 0.42, 0.84))
+        p.box(body, (x, -0.02, 1.24), (0.5, 0.44, 0.06))
+        p.box(glass, (x, 0.215, 0.9), (0.36, 0.01, 0.36))
+        p.box(paper, (x, 0.205, 0.86), (0.3, 0.01, 0.26))
+        p.box(leg, (x + 0.15, 0.215, 1.12), (0.08, 0.01, 0.05))
+    p.save("newsboxes")
+
+
 def namepost():
     """a corner post with two crossed street-name blades (blank green)"""
     reset()
@@ -788,11 +810,11 @@ SPECIES = {
                   kid_from=0.35, shrink=0.62, rshrink=0.55, depth=3, wiggle=0.25, up=0.12,
                   cards=6, card=0.75, spread=0.5, lod_card=3.2, lod_keep=0.45, bark="bark_plane", leaves="leaves_plane"),
     # honey locust: a vase of limbs spreading wide and flat in layers; fine, airy leaflets
-    "locust": dict(trunk=2.4, r=0.15, limbs=5, angle0=55, limb=3.4, angle=[55, 60, 62], kids=[3, 3, 2],
+    "locust": dict(trunk=2.9, r=0.15, limbs=5, angle0=46, limb=3.4, angle=[50, 55, 58], kids=[3, 3, 2],
                    kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.3, up=0.05,
                    cards=4, card=0.65, spread=0.55, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_locust"),
     # callery pear: a leader and tight, upright limbs; a dense, narrow oval
-    "pear": dict(trunk=1.8, r=0.12, limbs=4, angle0=22, limb=2.6, angle=[28, 32, 35], kids=[3, 3, 3],
+    "pear": dict(trunk=2.4, r=0.12, limbs=4, angle0=22, limb=2.6, angle=[28, 32, 35], kids=[3, 3, 3],
                  kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.2, up=0.25, leader=True,
                  cards=5, card=0.55, spread=0.38, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_pear"),
 }
@@ -803,8 +825,8 @@ def street_trees():
         grown_tree("tree_" + spn, 7 + len(spn), sp)
         # a young tree of the same kind: smaller, thinner, a level less
         y = dict(sp)
-        y.update(trunk=sp["trunk"] * 0.8, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
+        y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

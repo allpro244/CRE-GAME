@@ -21,6 +21,7 @@ pub mod debt;
 pub mod groundlease;
 pub mod leasing;
 pub mod offmarket;
+pub mod opening;
 pub mod queries;
 pub mod quotes;
 pub mod renovation;
@@ -98,6 +99,7 @@ const RUNS: &[Run] = &[
     groundlease::run,
     leasing::run,
     offmarket::run,
+    opening::run,
     queries::run,
     renovation::run,
     settings::run,

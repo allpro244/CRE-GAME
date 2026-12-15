@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "engine-rs/src/month/tables.rs");
 const E = await import(join(ROOT, "test/.engine.mjs"));
+/** data/openingFirms.json's measured sizes (the entries that are objects), in its key order. */
+const OPENING_SIZES = Object.entries(JSON.parse(readFileSync(join(ROOT, "src/data/openingFirms.json"), "utf8"))).filter(([, z]) => typeof z === "object");
 
 /** The tables: a Rust name, and the value (read from the engine). */
 const TABLES = [
@@ -448,6 +450,15 @@ const TABLES = [
   // value.ts RENO_COST_PSF and RENO_MONTHS: a renovation's cost by class, and its months (actions.ts startRenovation)
   ["RENO_COST_PSF", E.RENO_COST_PSF],
   ["RENO_MONTHS", E.RENO_MONTHS],
+  // rivals.ts competitorOpeningTable's data (data/openingFirms.json, as the engine reads it): each measured size's
+  // fields — its firm count and share of the stock (OPENING_ROWS), its firms' equities ascending (OPENING_EQ_ROWS),
+  // its kinds of money in FIRM_KINDS order (OPENING_MIX_ROWS) — and setup.ts RIVAL_CAPITAL's multipliers
+  ["OPENING_ROWS", OPENING_SIZES.flatMap(([k, z]) => Object.entries(z.fields).map(([f, row]) => [k, f, row.firms, row.firmPctOfStock]))],
+  ["OPENING_EQ_ROWS", OPENING_SIZES.flatMap(([k, z]) => Object.entries(z.fields).flatMap(([f, row]) =>
+    E.FIRM_KINDS.filter((x) => row.kinds[x]).flatMap((x) => Array(row.kinds[x].seats).fill(row.kinds[x].equityM * 1e6)).sort((a, b) => a - b).map((v) => [k, f, v])))],
+  ["OPENING_MIX_ROWS", OPENING_SIZES.flatMap(([k, z]) => Object.entries(z.fields).flatMap(([f, row]) =>
+    E.FIRM_KINDS.filter((x) => row.kinds[x]).map((x) => [k, f, x, E.FIRM_KIND_LABEL[x], row.kinds[x].seats, row.kinds[x].pct])))],
+  ["RIVAL_CAPITAL_MULT", E.RIVAL_CAPITAL.map((x) => [x.id, x.mult])],
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
   // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance

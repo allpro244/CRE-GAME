@@ -36,6 +36,7 @@ const MODULES = [
   "groundlease",
   "leasing",
   "offmarket",
+  "opening",
   "queries",
   "renovation",
   "settings",

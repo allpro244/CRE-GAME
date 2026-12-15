@@ -1934,9 +1934,11 @@ type OpeningSize = { pop: number; cbp: number; builders0: number; fields: Record
  * A size the table does not name (a written-down city) reads the
  * measured size nearest it in area (cityscale sizeAreaScale, compared in logs).
  */
-export function competitorOpeningRange(citySize: string, field?: FieldChoice, capital?: RivalCapital): {
-  lo: number; hi: number; typical: number; firms: number; rankOf: (cash: number) => number;
+export function competitorOpeningTable(citySize: string, field?: FieldChoice, capital?: RivalCapital): {
+  lo: number; hi: number; typical: number; firms: number;
   mix: { kind: FirmKind; label: string; seats: number; pct: number }[]; firmShare: number;
+  /** each opening firm's typical stake (its equity and half its powder), ascending: what `openingRank` counts against */
+  rankBy: number[];
 } {
   const sizes = OPENING_FIRMS as unknown as Record<string, OpeningSize | string>;
   const keys = Object.keys(sizes).filter((k) => typeof sizes[k] === "object");
@@ -1956,10 +1958,23 @@ export function competitorOpeningRange(citySize: string, field?: FieldChoice, ca
     typical: round(mid(eq[Math.floor(eq.length / 2)])),
     firms: row.firms,
     firmShare: row.firmPctOfStock / 100,
-    rankOf: (cash) => eq.filter((v) => mid(v) > cash).length + 1,
+    rankBy: eq.map(mid),
     mix: kinds.map((k) => ({ kind: k, label: FIRM_KIND_LABEL[k], seats: row.kinds[k]!.seats, pct: row.kinds[k]!.pct }))
       .sort((a, b) => b.pct - a.pct),
   };
+}
+
+/** Where `cash` would rank among the opening firms (competitorOpeningTable's rankBy): one more than the firms over it. */
+export function openingRank(rankBy: number[], cash: number): number {
+  return rankBy.filter((v) => v > cash).length + 1;
+}
+/** competitorOpeningTable with `rankOf` (the setup screen's), read off the table's ranked stakes. */
+export function competitorOpeningRange(citySize: string, field?: FieldChoice, capital?: RivalCapital): {
+  lo: number; hi: number; typical: number; firms: number; rankOf: (cash: number) => number;
+  mix: { kind: FirmKind; label: string; seats: number; pct: number }[]; firmShare: number;
+} {
+  const { rankBy, ...t } = competitorOpeningTable(citySize, field, capital);
+  return { ...t, rankOf: (cash) => openingRank(rankBy, cash) };
 }
 
 /**

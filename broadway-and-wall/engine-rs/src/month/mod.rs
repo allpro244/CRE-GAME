@@ -60,6 +60,7 @@ pub mod subject;
 pub mod owners;
 pub mod dealview;
 pub mod holding;
+pub mod holdingsmonth;
 pub mod earlylooks;
 pub mod households;
 pub mod leasedesk;
@@ -2687,6 +2688,21 @@ fn run_step_args(name: &str, args: &str, s: &mut GameState) -> Option<Option<Str
                 out
             });
             Some(Some(serde_json::to_string(&out).unwrap()))
+        }
+        // sim.ts holdingsMonth and debtClaims: handed the line's memo as the month left it (and debtClaims what the
+        // line had drawn as the month opened); each returns the memo it leaves
+        "holdingsMonth" | "debtClaims" => {
+            let a: serde_json::Value = serde_json::from_str(args).ok()?;
+            let memo: Option<[f64; 4]> = serde_json::from_value(a["locMemo"].clone()).expect("locMemo");
+            credit::loc_memo_set(memo.map(|m| (m[0], m[1], m[2], m[3])));
+            lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                let mut dv = streetmonth::DeskViews::new(p);
+                if name == "holdingsMonth" { holdingsmonth::holdings_month(s, &mut dv, p, &mut snap); }
+                else { holdingsmonth::debt_claims(s, &mut dv, p, &mut snap, a["drawnAtOpen"].as_f64().unwrap_or(f64::NAN)); }
+            });
+            let left = credit::loc_memo_get().map(|m| [crate::state::JsNum(m.0), crate::state::JsNum(m.1), crate::state::JsNum(m.2), crate::state::JsNum(m.3)]);
+            Some(Some(serde_json::to_string(&left).unwrap()))
         }
         _ => None,
     }

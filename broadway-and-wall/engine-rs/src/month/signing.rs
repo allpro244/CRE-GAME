@@ -69,7 +69,9 @@ pub fn recast_payment(loan: &mut Loan, month: f64) -> f64 {
     loan.monthlyPmt.0
 }
 /// debt.ts drawLeaseUpReserve (to cash)
-pub fn draw_lease_up_reserve(s: &mut GameState, bbl: &str, want: f64) -> f64 {
+pub fn draw_lease_up_reserve(s: &mut GameState, bbl: &str, want: f64) -> f64 { draw_lease_up_reserve_to(s, bbl, want, true) }
+/// debt.ts drawLeaseUpReserve; `to_cash` false: the caller carries the dollars into the month's cash flow
+pub fn draw_lease_up_reserve_to(s: &mut GameState, bbl: &str, want: f64, to_cash: bool) -> f64 {
     let fund_deed = credit::fund_purse(s, s.holdings.get(bbl));
     let month = s.month.0;
     let Some(loan) = s.holdings.get_mut(bbl).and_then(|h| h.loan.val_mut()) else { return 0.0 };
@@ -82,7 +84,7 @@ pub fn draw_lease_up_reserve(s: &mut GameState, bbl: &str, want: f64) -> f64 {
     loan.balance = JsNum(loan.balance.0 + draw);
     loan.principal = JsNum(loan.principal.0 + draw);
     recast_payment(loan, month);
-    s.cash = JsNum(s.cash.0 + draw);
+    if to_cash { s.cash = JsNum(s.cash.0 + draw); }
     fund::log_books_deed(s, "borrowed", draw, bbl, false);
     draw
 }

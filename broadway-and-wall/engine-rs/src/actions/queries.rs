@@ -8,8 +8,8 @@
 //! that is not there answers null (the interface never asks it). Proved by test/rs-action.mjs (`read: true`).
 use serde_json::Value;
 use crate::state::types::*;
-use crate::state::JsMap;
-use crate::month::{holding, lots, rent, value};
+use crate::state::{JsMap, JsNum};
+use crate::month::{holding, leasereads, lots, rent, signing, value};
 use super::{arg, num, text, Outcome};
 
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
@@ -32,6 +32,8 @@ fn with_held<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &Holding
     let h = s.holdings.get(bbl)?;
     with_rec(s, bbl, |rec, _| f(rec, h))
 }
+/// A letter passed whole (the interface holds it); None for `undefined`.
+fn loi(args: &[Value], i: usize) -> Option<LOI> { let v = arg(args, i); if v.is_null() { None } else { serde_json::from_value(v.clone()).ok() } }
 fn or_null(v: Option<Value>) -> Outcome { ans(v.unwrap_or(Value::Null)) }
 
 /// The queries this module answers; None for a name it does not know.
@@ -77,6 +79,25 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "capRateFor" => { let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2)); or_null(with_rec(s, &b, |rec, _| n(value::cap_rate_for(rec, &s.econ, c, i)))) }
         "plateOf" => or_null(with_rec(s, &b, |rec, _| n(lots::plate_of(rec)))),
         "remainingAbatement" => { let m = num(args, 1); or_null(s.holdings.get(&b).map(|h| n(holding::remaining_abatement(&holding::HoldView::of(h), m)))) }
+        // ---- leasing.ts
+        "walt" => { let q = num(args, 1); or_null(s.holdings.get(&b).map(|h| n(crate::month::balloon::walt(h, q)))) }
+        "useVacantSf" => { let (u, m) = (text(args, 1), opt(args, 2)); or_null(with_held(s, &b, |rec, h| n(leasereads::use_vacant_sf(rec, h, &u, m)))) }
+        "minLettableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(crate::month::street::min_lettable_sf(rec, &u)))) }
+        // (loi, feeRate): the letter itself is the argument
+        "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),
+        "loiSigningCash" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cash(&l)))),
+        // (t): a letter or a lease, read for its bumpPct alone
+        "bumpOf" => ans(n(crate::month::leasedesk::bump_of(arg(args, 0).get("bumpPct").and_then(Value::as_f64).map(JsNum)))),
+        // (game.holdings[bbl], loi?)
+        "exclusiveFeeRate" => { let l = loi(args, 1); ans(signing::exclusive_fee_rate(s.holdings.get(&b), l.as_ref()).map_or(Value::Null, n)) }
+        "isCommercial" => or_null(with_rec(s, &b, |rec, _| Value::Bool(lots::is_commercial(rec)))),
+        "vacantSf" => or_null(with_held(s, &b, |rec, h| n(leasereads::vacant_sf(rec, h)))),
+        // ---- mix.ts, space.ts
+        "dominantUse" => or_null(with_rec(s, &b, |rec, _| Value::String(leasereads::dominant_use(rec)))),
+        "uses" => or_null(with_rec(s, &b, |rec, _| Value::from(lots::uses(rec)))),
+        "useSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(lots::use_sf(rec, &u)))) }
+        // (econ, k)
+        "availability" => ans(n(crate::month::econ::availability(&s.econ, &b))),
         _ => return None,
     })
 }

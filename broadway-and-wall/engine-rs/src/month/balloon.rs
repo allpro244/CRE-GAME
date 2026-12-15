@@ -37,7 +37,7 @@ fn concentration(h: &Holding) -> f64 {
     if total > 0.0 { top / total } else { 0.0 }
 }
 /// leasing.ts walt
-fn walt(h: &Holding, q: f64) -> f64 {
+pub(crate) fn walt(h: &Holding, q: f64) -> f64 {
     let tot = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
     if tot == 0.0 || tot.is_nan() { return 0.0; }
     h.tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot

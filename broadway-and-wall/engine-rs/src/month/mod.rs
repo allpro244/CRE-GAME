@@ -21,6 +21,8 @@ pub mod devlease;
 pub mod devplan;
 pub mod devfeas;
 pub mod citygrowth;
+pub mod orphans;
+pub mod tenders;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -44,6 +46,7 @@ pub mod forecasts;
 pub mod flats;
 pub mod pricing;
 pub mod fund;
+pub mod winddown;
 pub mod land;
 pub mod value;
 pub mod street;
@@ -290,6 +293,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickPrograms" => devmonth::tick_programs(s),
         "tickAutoReplace" => devmonth::tick_auto_replace(s),
         "finishRenovations" => devmonth::finish_renovations(s),
+        "orphanToTape" => orphans::orphan_to_tape(s),
+        "strikeExpectedTenders" => tenders::strike_expected_tenders(s),
+        "reconcileContracts" => tenders::reconcile_contracts(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
@@ -667,6 +673,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "windDownFund" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            winddown::wind_down_fund(s, &mut dv, p, &mut snap);
+            ret(&())
+        }),
         "closeExchanges" => monthclose::close_exchanges(s),
         "chargeFirmMonth" => lots::with_parcels(|p| monthclose::charge_firm_month(s, p)),
         "expireApproaches" => lots::with_parcels(|p| monthclose::expire_approaches(s, p)),

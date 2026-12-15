@@ -1675,6 +1675,19 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - planDevelopment's custom grades (devplan.rs `Ask.grades`, `grades_cost_mult`; the kernel's `Ext.spec_k`):
     the spec is the grades' cost-weighted mean and the hard cost is priced part by part. planAll adds a mixed and
     an equal set; 56 replays match. `Plan` now implements `Default`, so a new field does not break other files.
+- **The frame nobody owns** (step `orphanToTape`; `engine-rs/src/month/orphans.rs`, `pub` for the firms' month):
+  rivals.ts `orphanToTape` with `frameBid`. Each orphaned frame not listed in two years goes on the tape at
+  the room's second-best builder's number (the finished building as if vacant on the market's pro forma, at
+  the builder's own margin, less the cost to finish and the rent forgone while it lets), never under the dirt.
+  A mixed job is priced on the street's mixed stack (`MIXED_STACK`, the kernel's `Desk.mix`). 56 replays match:
+  42 receiver sales and 38 relistings. `rescueOrphan` (it needs #1268's `transfer_deed`, `owner_sells`) and
+  `reviewOwnSites` (its groundbreak needs #1268's deal partners, position and `claim_job`) follow #1268.
+- **The month's close: tenders and contracts** (steps `strikeExpectedTenders`, `reconcileContracts`; `tenders.rs`):
+  contractors.ts `strikeExpectedTenders` (each job size's expected lowest bid over the bonded contractors and the
+  out-of-town builder, the integral of the bids' survival, 140 steps; contractors.rs `backlogs`, `workforce`,
+  `crew_month_value` now `pub(super)`) and acquire.ts `reconcileContracts` (demand.rs `void_contract`, now
+  `pub(super)`). 56 replays each; both under `viaRs` in sim.ts, and rs-shadow and rs-drive (3 months, both seeds)
+  pass. `tickSplits` was ported earlier on main (splits.rs).
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
@@ -2116,6 +2129,26 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   still there keeps its identity. Phase 2 must keep this: Rust holds the views for the month, or the month's memos stop
   keying on identity.
 - Also seen, harmless so far: -0 (loanTape cmp.junior.marginSum) and undefined-valued keys come back as 0 and absent.
+
+### What the month still runs in TypeScript, and who ports it (2026-12-15)
+
+Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The
+rest, by owner (sizes are the function bodies in lines; each also needs what it calls):
+- loans: tickLoan (debt.ts, 448), tickLedger, tickPrivateCredit, tickFacility, tickWorkouts, tickLoc (#1262),
+  tickNotes, maybeSellYourLoan, tickPrivateBorrow (71), coverCashShortfall, retireFoldedLoans.
+- firms: tickRivals (rivals.ts, 376, the firm's month), tickRivalAssembly (72), recordDryPowder, rivalBuys.
+- sales: tickSales (actions.ts, 340), tickListingAbsorption, tickOffTape (firmDeals.ts, 80).
+- corporate: tickCorporate, tickTakePrivateApproach, tickTalks (#1267), tickRivalTakeovers (99), auction removal.
+- month close: tickRaises, settleSyndications, reviewSyndications, updateReputation, recordMarks, the month's stamps,
+  checkMilestones (#1272).
+- dev/city: tickCityGrowth (165), tickAutoReplace, tickSplits (32), strikeExpectedTenders, reconcileContracts.
+- listings and portfolios (new session): refreshListings (sim.ts, 410), tickPortfolio (182), tickPortfolios
+  (portfoliosale.ts, 307), tickBrokerSurvey, tickLandSurvey, noteStreetSubjectRents.
+- chief of staff: tickFundRaise, windDownFund (147), sweepDeedLedgers, distressTally, and the switch-on.
+When a step is ported, wrap its call in sim.ts with `viaRs` and run rs-shadow and rs-drive (3 months, two seeds).
+When every call goes through Rust, the month can cross once (phase 2), and that is where the speed comes from:
+today a Rust-driven month is slower (19.5 s of Rust steps against 2.8 s of TypeScript steps over 6 months), all of
+it the state's JSON crossing at every step.
 
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 

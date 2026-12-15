@@ -478,6 +478,8 @@ export interface LeaseReply {
 export interface Facility {
   /** Every deed the lender has a lien on. Sell one and the release price falls due. */
   bbls: string[];
+  /** The month the pool rolled onto new paper (facility.ts takeFacilityRoll): the docket's row for the renewal (sim.ts). */
+  renewedM?: number;
   balance: number;
   /** What was drawn at closing, kept so the page can show how far it has amortised. */
   drawn: number;
@@ -533,6 +535,8 @@ export interface CreditRecord {
 export interface Loan {
   /** Counted on the borrower's credit record as a default and not yet cured (debt.ts noteLoanDefault; step 9.08b). */
   dflt?: true;
+  /** The month a balloon rolled onto this note unasked (debt.ts tickLoan): the docket's row for the renewal (sim.ts). */
+  renewedM?: number;
   /** The appraisal the desk lent against at closing — "LTV then" on the bank statement. */
   origValue?: number;
   product: string;

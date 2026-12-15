@@ -1587,7 +1587,7 @@ function* tickMonthSteps(
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.
-  tickLedger(s, parcels);
+  viaRs("tickLedger", s, () => tickLedger(s, parcels));
   // The county's calendar: notices of sale on the street, the July docket,
   // and the August hammer. It reads the street the banks have just had, and
   // it must settle BEFORE the note desk services anything it just resolved.
@@ -1595,7 +1595,7 @@ function* tickMonthSteps(
   // Private credit asks spawn from the same stress the banks just revealed;
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.
-  tickPrivateCredit(s, parcels);
+  viaRs("tickPrivateCredit", s, () => tickPrivateCredit(s, parcels));
   tickPrivateBorrow(s, parcels);
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
@@ -1755,7 +1755,7 @@ function* tickMonthSteps(
   // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
   // itself as principal repaid (logPrincipal).
   {
-    const facCash = tickFacility(s, parcels);
+    const facCash = viaRs("tickFacility", s, () => tickFacility(s, parcels));
     if (facCash !== 0) logBooks(s, "debtSvc", facCash);
   }
 
@@ -1784,7 +1784,7 @@ function* tickMonthSteps(
       delete s.loc.payingNotes;
     }
   }
-  tickWorkouts(s, parcels);
+  viaRs("tickWorkouts", s, () => tickWorkouts(s, parcels));
 
   viaRs("chargeFirmMonth", s, () => chargeFirmMonth(s, parcels));
 
@@ -1804,7 +1804,7 @@ function* tickMonthSteps(
   // line still racked up twelve "insolvent" months, lost buildings to seizure,
   // and could end the run while credit remained. Real sponsors draw the
   // revolver before they are insolvent; the month has to do the same.
-  tickLoc(s, parcels);   // interest, sweeps, over-advance call, and the safety draw
+  viaRs("tickLoc", s, () => tickLoc(s, parcels));   // interest, sweeps, over-advance call, and the safety draw
   // Brokers owed a commission from a lease signed short are paid the first
   // month the account or the line can cover it.
   viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));

@@ -1,0 +1,422 @@
+//! The player's crossed facility, a month of it (facility.ts `tickFacility`): the pool swept of
+//! deeds that left, an old covenant acceleration withdrawn, the floating reprice, the payment
+//! (cash, then the line; only funded dollars amortise; arrears and their clock), the pool's
+//! covenant (`facilityMetrics`) and its cash cure, the sweep, and the maturity ladder: renewed
+//! by the desk that writes the whole balance (`facilityQuotes` with `poolQuality`,
+//! `renewalMarket`, `takeFacilityRoll`), retired from liquidity, or called and then accelerated.
+//! The receiver's grace months accrue at the default rate.
+//!
+//! Not ported: the receiver's sale itself (`accelerate` past its grace) needs propmarket.ts
+//! `foreclosureSale` and the deed-closing machinery; it stops with a named panic.
+use crate::fmath::pow;
+use crate::jsnum::{fixed, max, min, round};
+use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
+use super::credit as cr;
+use super::demand::money;
+use super::econ::month_label;
+use super::lots::{self, TownSnap};
+use super::playerloans::bump_lender_rel;
+use super::playerquote as pq;
+use super::pricing::{short_index_of, sponsor_standing};
+use super::quote::{self as qt, LossAt};
+use super::streetmonth::DeskViews;
+use super::tables as T;
+use super::rivaldebt;
+
+/// facility.ts FACILITY_CURE_M, FACILITY_MIN_ASSETS
+const FACILITY_CURE_M: f64 = 12.0;
+const FACILITY_MIN_ASSETS: usize = 2;
+const FACILITY_DESKS: [&str; 11] = ["harbor", "savings", "savings25", "pelican", "ashford", "bowline", "conduit", "harborFloat", "savingsFloat", "agencyArm", "agencyFixed"];
+/// debt.ts YM_FLOOR
+const YM_FLOOR: f64 = 0.01;
+
+fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
+    s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
+}
+fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
+fn fx(x: f64, d: u32) -> String { crate::fmt::to_fixed(x, d) }
+/// facility.ts dollars
+fn dollars(n: f64) -> String {
+    let a = n.abs();
+    if a >= 1e6 { return money(n); }
+    if a >= 1_000.0 { return format!("${}K", crate::fmt::number_to_string(round(n / 1e3))); }
+    format!("${}", crate::fmt::to_locale_string(round(n)))
+}
+fn fac(s: &mut GameState) -> &mut Facility { s.facility.as_mut().unwrap() }
+
+/// amortize.ts scheduledPayment (facility.ts facilityPmt)
+fn facility_pmt(principal: f64, rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
+    if io_m_left > 0.0 { (principal * rate_pct / 100.0 / 12.0).ceil() } else { round(qt::monthly_payment(principal, rate_pct, amort_years)) }
+}
+fn pmt_per_dollar(rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
+    if io_m_left > 0.0 { rate_pct / 100.0 / 12.0 } else { qt::monthly_payment(1.0, rate_pct, amort_years) }
+}
+fn facility_fees(draw: f64, points: f64) -> f64 { round(draw * 0.01) + round(draw * points) }
+
+/// debt.ts prepayPenalty
+pub fn prepay_penalty(loan: &Loan, balance: f64, month: f64, e: &Econ) -> f64 {
+    let p = loan.prepay.map_or("open", |p| p.as_str());
+    let left = max(0.0, or(loan.prepayUntilM, 0.0) - month);
+    if p == "open" || left <= 0.0 { return 0.0; }
+    if p == "stepdown" { return round(balance * min(0.05, 0.01 * (left / 12.0).ceil())); }
+    let reinvest = max(0.0, (if loan.floating == Some(true) { e.shortIndex.unwrap_or(e.indexRate).0 } else { e.indexRate.0 }) / 100.0);
+    let lost_mo = (balance * max(0.0, loan.ratePct.0 / 100.0 - reinvest)) / 12.0;
+    let r = reinvest / 12.0;
+    let annuity = if r > 0.0 { (1.0 - pow(1.0 + r, -left)) / r } else { left };
+    round(max(balance * YM_FLOOR, lost_mo * annuity))
+}
+/// debt.ts payOffDue: (balance, penalty)
+fn pay_off_due(loan: &Loan, month: f64, e: &Econ) -> (f64, f64) {
+    let balance = max(0.0, round(loan.balance.0));
+    if balance <= 0.0 { return (0.0, 0.0); }
+    (balance, prepay_penalty(loan, balance, month, e))
+}
+/// debt.ts stackPayoff: (balance, penalty)
+pub fn stack_payoff(h: &Holding, month: f64, e: &Econ) -> (f64, f64) {
+    let a = h.loan.val().map_or((0.0, 0.0), |l| pay_off_due(l, month, e));
+    let b = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0).map_or((0.0, 0.0), |m| pay_off_due(m, month, e));
+    (a.0 + b.0, a.1 + b.1)
+}
+
+/// facility.ts poolQuality: (score, value, noi)
+pub fn pool_quality(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbls: &[String]) -> (f64, f64, f64) {
+    let (mut value, mut noi) = (0.0, 0.0);
+    let mut by_bldg: Vec<f64> = Vec::new();
+    let mut by_class: Vec<(&'static str, f64)> = Vec::new();
+    for b in bbls {
+        let Some(h) = s.holdings.get(b).cloned() else { continue };
+        let Some(rec) = lots::resolve_rec(p, s, snap, b) else { continue };
+        let v = cr::owned_holding_value(s, dv, p, snap, &h);
+        if v <= 0.0 { continue; }
+        value += v;
+        noi += cr::owned_holding_noi_yr_from_rec(s, &rec, &h);
+        by_bldg.push(v);
+        let c = rec.class.as_str();
+        match by_class.iter_mut().find(|x| x.0 == c) { Some(x) => x.1 += v, None => by_class.push((c, v)) }
+    }
+    if value <= 0.0 { return (0.0, 0.0, 0.0); }
+    let hhi_v = by_bldg.iter().fold(0.0, |a, v| a + pow(v / value, 2.0));
+    let hhi_c = by_class.iter().fold(0.0, |a, x| a + pow(x.1 / value, 2.0));
+    (max(0.0, min(1.0, ((1.0 - hhi_v) + (1.0 - hhi_c)) / 2.0)), value, noi)
+}
+
+/// facility.ts FacilityQuote (what the month reads of it)
+#[derive(Clone)]
+pub struct FQuote { pub lender: &'static str, pub product_id: &'static str, pub rate_pct: f64, pub base: f64, pub floating: bool, pub spread: f64, pub recourse: bool,
+    pub min_dscr: f64, pub advance: f64, pub amort_years: f64, pub term_m: f64, pub io_m: f64, pub points: f64, pub net_to_you: f64, pub noi: f64, pub value: f64, pub available: bool }
+/// facility.ts facilityQuotes, sorted by what reaches the borrower
+pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbls: &[String]) -> Vec<FQuote> {
+    let (score, value, noi) = pool_quality(s, dv, p, snap, bbls);
+    let (mut payoff, mut penalties) = (0.0, 0.0);
+    for b in bbls {
+        let Some(h) = s.holdings.get(b) else { continue };
+        let (bal, pen) = stack_payoff(h, s.month.0, &s.econ);
+        payoff += bal;
+        penalties += pen;
+    }
+    if let Some(f) = &s.facility { payoff += f.balance.0; }
+    let st = sponsor_standing(s);
+    let classes: Vec<Option<&'static str>> = bbls.iter().map(|b| lots::resolve_rec(p, s, snap, b).map(|r| r.class.as_str())).collect();
+    let n = bbls.iter().filter(|b| s.holdings.get(b).is_some()).count();
+    let mut out = Vec::new();
+    for id in FACILITY_DESKS {
+        let Some(pr) = qt::product_by_id(id) else { continue };
+        let open = qt::window_open(s, &pr);
+        let single = pq::quote(s, &pr, value, noi, None, None, None, None, None);
+        let off_class = !pr.classes.is_empty() && classes.iter().any(|c| c.is_some_and(|c| !pr.classes.split(',').any(|x| x == c)));
+        let bench = if pr.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 };
+        let spread_cut = 0.35 * score;
+        let rate_pct = fixed(max(0.5, single.1 - spread_cut), 2);
+        let advance = min(0.85, pq::stated_ltv(s, &pr, None, None, LossAt::default(), 1.0) * (1.0 - st.advance_cut) + 0.06 * score);
+        let by_ltv = advance * value;
+        let ppd = pmt_per_dollar(rate_pct, pr.io_m, pr.amort_years);
+        let by_dscr = if noi > 0.0 { noi / 12.0 / (pr.min_dscr * ppd) } else { 0.0 };
+        let by_dy = if noi > 0.0 { noi / 0.085 } else { 0.0 };
+        let base = max(0.0, min(by_ltv, min(by_dscr, by_dy)).floor());
+        let points = T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0);
+        let fees = round(base * 0.01) + round(base * points);
+        let caller = s.facility.as_ref().is_some_and(|f| f.accelM.is_some() && f.lender == pr.lender);
+        let available = !(caller || n < FACILITY_MIN_ASSETS || off_class || !open);
+        out.push(FQuote { lender: pr.lender, product_id: pr.id, rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), recourse: pq::recourse(&pr),
+            min_dscr: pr.min_dscr, advance, amort_years: pr.amort_years, term_m: pr.term_m, io_m: pr.io_m, points, net_to_you: base - payoff - penalties - fees, noi, value, available });
+    }
+    out.sort_by(|a, b| b.net_to_you.partial_cmp(&a.net_to_you).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+/// facility.ts renewalMarket: (the cheapest desk that writes the whole balance, the most anybody advances)
+fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (Option<FQuote>, f64) {
+    let pool: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    if pool.len() < FACILITY_MIN_ASSETS { return (None, 0.0); }
+    let open: Vec<FQuote> = facility_quotes(s, dv, p, snap, &pool).into_iter().filter(|x| x.available).collect();
+    let base = if open.is_empty() { 0.0 } else { open.iter().fold(f64::NEG_INFINITY, |a, x| max(a, x.base)) };
+    let bal = s.facility.as_ref().unwrap().balance.0;
+    let mut best: Option<FQuote> = None;
+    for x in open.iter().filter(|x| x.base >= bal) { if best.as_ref().is_none_or(|a| x.rate_pct < a.rate_pct) { best = Some(x.clone()); } }
+    (best, base)
+}
+/// facility.ts takeFacilityRoll: (spent, cashOut, oldBal, oldRate)
+fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &FQuote, draw: f64) -> (f64, f64, f64, f64) {
+    let month = s.month.0;
+    let (old_bal, old_rate, old_lender) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.ratePct.0, f.lender.clone()) };
+    let fees = facility_fees(draw, q.points);
+    let net = draw - old_bal - fees;
+    let cash_out = max(0.0, net);
+    let spent = if net < 0.0 { cr::fund_cash_need(s, dv, p, snap, -net, true) } else { 0.0 };
+    if cash_out > 0.0 { s.cash = JsNum(s.cash.0 + cash_out); }
+    bump_lender_rel(s, &old_lender, 0.4);
+    bump_lender_rel(s, q.lender, 2.0);
+    let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), q.term_m);
+    s.creditRec = Some(r);
+    let held: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    let f = fac(s);
+    f.bbls = held;
+    f.balance = JsNum(draw);
+    f.drawn = JsNum(draw);
+    f.ratePct = JsNum(q.rate_pct);
+    f.floating = if q.floating { Some(true) } else { None };
+    f.spread = if q.floating { Some(JsNum(q.spread)) } else { None };
+    f.bench = if q.floating { Some(LoanBench::Short) } else { None };
+    f.lender = q.lender.to_string();
+    f.productId = q.product_id.to_string();
+    f.originM = JsNum(month);
+    f.maturityM = JsNum(month + q.term_m);
+    f.ioUntilM = JsNum(month + q.io_m);
+    f.amortYears = JsNum(q.amort_years);
+    f.monthlyPmt = JsNum(facility_pmt(draw, q.rate_pct, q.io_m, q.amort_years));
+    f.minDSCR = JsNum(q.min_dscr);
+    f.maxLTV = JsNum(q.advance);
+    f.recourse = q.recourse;
+    f.arrearsMs = Some(JsNum(0.0));
+    f.breachedSince = None;
+    f.sweep = None;
+    f.accelM = None;
+    f.noticedM = None;
+    f.renewedM = Some(JsNum(month));
+    (spent, cash_out, old_bal, old_rate)
+}
+
+/// facility.ts facilityMetrics: (value, noi, dscr, ltv)
+fn facility_metrics(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (f64, f64, Option<f64>, Option<f64>) {
+    let bbls = s.facility.as_ref().unwrap().bbls.clone();
+    let (mut value, mut noi) = (0.0, 0.0);
+    for b in &bbls {
+        let Some(h) = s.holdings.get(b).cloned() else { continue };
+        let Some(rec) = lots::resolve_rec(p, s, snap, b) else { continue };
+        value += cr::owned_holding_value(s, dv, p, snap, &h);
+        noi += cr::owned_holding_noi_yr_from_rec(s, &rec, &h);
+    }
+    let f = s.facility.as_ref().unwrap();
+    let annual = f.monthlyPmt.0 * 12.0;
+    (value, noi, if annual > 0.0 { Some(noi / annual) } else { None }, if value > 0.0 { Some(f.balance.0 / value) } else { None })
+}
+
+/// facility.ts accelerate: the receiver's grace months at the default rate (the sale is not ported)
+fn accelerate(s: &mut GameState) -> f64 {
+    let q = s.month.0;
+    let f = fac(s);
+    if q - or(f.accelM, q) < 3.0 {
+        f.balance = JsNum(round(f.balance.0 + (f.balance.0 * (f.ratePct.0 + 2.0)) / 100.0 / 12.0));
+        return 0.0;
+    }
+    panic!("tickFacility: the receiver's sale (accelerate) is not ported yet");
+}
+
+/// facility.ts tickFacility: the cash the facility took this month
+pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
+    if s.facility.is_none() { return 0.0; }
+    let q = s.month.0;
+    let held: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    fac(s).bbls = held;
+    {
+        let f = s.facility.as_ref().unwrap();
+        if f.accelM.is_some() && f.accelWhy.is_none() && or(f.arrearsMs, 0.0) < 3.0 && f.noticedM.is_none() && q < f.maturityM.0 {
+            let lender = f.lender.clone();
+            let f = fac(s);
+            f.accelM = None;
+            f.sweep = Some(true);
+            if f.breachedSince.is_none() { f.breachedSince = Some(JsNum(q)); }
+            news(s, NewsItemKind::Info, format!("{lender} withdrew the acceleration; payments are current. Cash sweep stays on until the covenant is cured."));
+        }
+    }
+    if s.facility.as_ref().unwrap().accelM.is_some() { return accelerate(s); }
+    let short = short_index_of(&s.econ);
+    let ir = s.econ.indexRate.0;
+    let (interest, principal_wanted, pmt) = {
+        let f = fac(s);
+        if f.floating == Some(true) {
+            if let Some(sp) = f.spread { f.ratePct = JsNum(fixed((if f.bench == Some(LoanBench::Short) { short } else { ir }) + sp.0, 2)); }
+        }
+        let io = q < f.ioUntilM.0;
+        let years_left = max(1.0, f.amortYears.0 - (q - f.originM.0) / 12.0);
+        f.monthlyPmt = JsNum(facility_pmt(f.balance.0, f.ratePct.0, if io { f.ioUntilM.0 - q } else { 0.0 }, years_left));
+        let interest = (f.balance.0 * f.ratePct.0) / 100.0 / 12.0;
+        (interest, if io { 0.0 } else { max(0.0, min(f.balance.0, f.monthlyPmt.0 - interest)) }, f.monthlyPmt.0)
+    };
+    let funded = cr::fund_cash_need(s, dv, p, snap, pmt, true);
+    let principal_pay = if pmt > 0.0 { round(principal_wanted * (funded / pmt)) } else { 0.0 };
+    { let f = fac(s); f.balance = JsNum(max(0.0, f.balance.0 - principal_pay)); }
+    let mut out = funded;
+    let unpaid = max(0.0, pmt - funded);
+    if unpaid > 0.0 {
+        let f = fac(s);
+        f.balance = JsNum(round(f.balance.0 + min(unpaid, max(0.0, interest))));
+        f.arrearsMs = Some(JsNum(or(f.arrearsMs, 0.0) + 1.0));
+        let arrears = f.arrearsMs.unwrap().0;
+        let (lender, n, rate) = (f.lender.clone(), f.bbls.len(), f.ratePct.0);
+        if arrears >= 3.0 {
+            if f.breachedSince.is_none() { f.breachedSince = Some(JsNum(q)); }
+            f.sweep = Some(true);
+            if arrears >= FACILITY_CURE_M && f.accelM.is_none() {
+                f.accelM = Some(JsNum(q));
+                f.accelWhy = Some(FacilityAccelWhy::Arrears);
+                news(s, NewsItemKind::Warn, format!("{lender} has accelerated the facility after {} months of unpaid debt service. The whole balance is due over all {n} buildings.", crate::fmt::number_to_string(arrears)));
+                return out;
+            }
+            if arrears == 3.0 {
+                news(s, NewsItemKind::Warn, format!("Facility default · {lender}: three months of short payments. Cash flow swept; {} months to cure before acceleration.", crate::fmt::number_to_string(FACILITY_CURE_M)));
+            }
+        } else {
+            news(s, NewsItemKind::Warn, format!("The facility payment came up {} short — month {} of arrears to {lender}; shortfall added to the balance at {}%. A third month defaults all {n} buildings with a cash sweep.",
+                dollars(unpaid), crate::fmt::number_to_string(arrears), fx(rate, 2)));
+        }
+    } else { fac(s).arrearsMs = Some(JsNum(0.0)); }
+
+    let (value, _noi, dscr, ltv) = facility_metrics(s, dv, p, snap);
+    let (min_dscr, max_ltv, origin) = { let f = s.facility.as_ref().unwrap(); (f.minDSCR.0, f.maxLTV.0, f.originM.0) };
+    let holiday = q < origin + 12.0;
+    let d_low = dscr.is_some_and(|d| d < min_dscr);
+    let l_high = ltv.is_some_and(|l| l > max_ltv);
+    let mut breached = !holiday && (d_low || l_high);
+    if breached && cr::fundable_now(s, dv, p, snap, false) > 0.0 {
+        let bal = s.facility.as_ref().unwrap().balance.0;
+        let mut target = bal;
+        if let (true, Some(d)) = (d_low, dscr) { target = min(target, bal * (d / min_dscr)); }
+        if let (true, Some(_)) = (l_high, ltv) { if value > 0.0 { target = min(target, max_ltv * value); } }
+        target = max(0.0, target);
+        let need = min(bal, (bal - target).ceil());
+        let pay = min(bal, cr::fund_cash_need(s, dv, p, snap, need, false));
+        if pay > 0.0 {
+            fac(s).balance = JsNum(bal - pay);
+            log_principal_firm(s, -pay);
+            if pay >= need {
+                breached = false;
+                let f = fac(s);
+                f.breachedSince = None;
+                f.sweep = None;
+                let b = f.balance.0;
+                news(s, NewsItemKind::Info, format!("Cured the facility covenant with a {} paydown. Balance ${}M.", money(pay), fx(b / 1e6, 1)));
+            }
+            if s.facility.as_ref().unwrap().balance.0 <= 0.0 {
+                s.facility = None;
+                news(s, NewsItemKind::Deal, "Facility repaid in full. All pledged buildings unencumbered.".into());
+                return out;
+            }
+        }
+    }
+    if breached {
+        let f = s.facility.as_ref().unwrap();
+        let lender = f.lender.clone();
+        match f.breachedSince {
+            None => {
+                let f = fac(s);
+                f.breachedSince = Some(JsNum(q));
+                f.sweep = Some(true);
+                let what = match (d_low, dscr) {
+                    (true, Some(d)) => format!("DSCR {}x vs {}x covenant. ", fx(d, 2), fx(min_dscr, 2)),
+                    _ => format!("LTV {}% vs {}% covenant. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),
+                };
+                news(s, NewsItemKind::Warn, format!("Facility covenant default · {lender}: {what}All pledged buildings' surplus cash swept to principal until it passes. Pay down to cure."));
+            }
+            Some(since) if q - since.0 == FACILITY_CURE_M => {
+                news(s, NewsItemKind::Warn, format!("Facility in breach for a year; {lender} still sweeping cash flow to principal. No acceleration while payments are current. Cure with a paydown or refinance."));
+            }
+            _ => {}
+        }
+    } else if s.facility.as_ref().unwrap().breachedSince.is_some() && or(s.facility.as_ref().unwrap().arrearsMs, 0.0) == 0.0 {
+        let f = fac(s);
+        f.breachedSince = None;
+        let called = f.noticedM.is_some();
+        if !called { f.sweep = None; }
+        news(s, NewsItemKind::Deal, if called { "Facility back within covenants; maturity still called and cash still swept.".into() } else { "Facility back within covenants; cash sweep lifted.".into() });
+    }
+    if s.facility.as_ref().unwrap().sweep == Some(true) && s.facility.as_ref().unwrap().balance.0 > 0.0 {
+        let bbls = s.facility.as_ref().unwrap().bbls.clone();
+        let mut pool_noi = 0.0;
+        for b in &bbls {
+            let Some(h) = s.holdings.get(b).cloned() else { continue };
+            let noi_yr = match lots::resolve_rec(p, s, snap, b) { Some(rec) => cr::owned_holding_noi_yr_from_rec(s, &rec, &h), None => 0.0 };
+            pool_noi += noi_yr / 12.0;
+        }
+        let surplus = max(0.0, (pool_noi - funded).floor());
+        let skim = min(surplus, min(max(0.0, s.cash.0.floor()), s.facility.as_ref().unwrap().balance.0));
+        if skim > 0.0 {
+            s.cash = JsNum(s.cash.0 - skim);
+            let f = fac(s);
+            f.balance = JsNum(max(0.0, f.balance.0 - skim));
+            log_principal_firm(s, -skim);
+        }
+    }
+    let (mat, bal) = { let f = s.facility.as_ref().unwrap(); (f.maturityM.0, f.balance.0) };
+    if q >= mat && bal > 0.0 {
+        let (best, base) = renewal_market(s, dv, p, snap);
+        let mut fee_short = 0.0;
+        let mut roll: Option<(FQuote, f64)> = None;
+        if let Some(b) = &best {
+            let gross_up = (bal / max(0.5, 1.0 - 0.01 - b.points)).ceil();
+            let rolled = max(bal, min(gross_up, b.base.floor()));
+            let wire = max(0.0, facility_fees(rolled, b.points) - (rolled - bal));
+            if wire <= 0.0 || cr::fundable_now(s, dv, p, snap, true) >= wire { roll = Some((b.clone(), rolled)); } else { fee_short = wire; }
+        }
+        if let Some((rn, rolled)) = roll {
+            let was_called = s.facility.as_ref().unwrap().noticedM.is_some();
+            let (spent, cash_out, old_bal, old_rate) = take_facility_roll(s, dv, p, snap, &rn, rolled);
+            let fees = rolled - old_bal - cash_out + spent;
+            if rolled != old_bal { log_principal_firm(s, rolled - old_bal); }
+            out += fees;
+            let mp = facility_pmt(rolled, rn.rate_pct, rn.io_m, rn.amort_years);
+            let dscr_t = if mp * 12.0 > 0.0 { rn.noi / (mp * 12.0) } else { 0.0 };
+            let (n, mat) = { let f = s.facility.as_ref().unwrap(); (f.bbls.len(), f.maturityM.0) };
+            news(s, NewsItemKind::Deal, format!("Facility renewed · {} · {} across {n} buildings at {}% for {} years (was {}%), {} of fees and points{}. {}/month, {}x DSCR vs {}x covenant, due {}. {}",
+                rn.lender, dollars(rolled), fx(rn.rate_pct, 2), crate::fmt::number_to_string(round(rn.term_m / 12.0)), fx(old_rate, 2), dollars(fees),
+                if spent > 0.0 { "" } else { " financed in the loan" }, dollars(mp), fx(dscr_t, 2), fx(rn.min_dscr, 2), month_label(mat),
+                if was_called { "Maturity call withdrawn; sweep lifted." } else { "" }));
+            return out;
+        }
+        if cr::fundable_now(s, dv, p, snap, true) >= bal {
+            let paid = cr::fund_cash_need(s, dv, p, snap, bal, true);
+            log_principal_firm(s, -paid);
+            s.facility = None;
+            news(s, NewsItemKind::Deal, format!("Facility matured with no refinance; repaid {} from firm liquidity. Buildings unencumbered.", dollars(bal)));
+            return out;
+        }
+        let gap = max(0.0, bal - base);
+        let (noticed, lender, n) = { let f = s.facility.as_ref().unwrap(); (f.noticedM, f.lender.clone(), f.bbls.len()) };
+        match noticed {
+            None => {
+                let f = fac(s);
+                f.noticedM = Some(JsNum(q));
+                f.sweep = Some(true);
+                let why = if fee_short > 0.0 {
+                    format!("{} would renew it, but its fees run {} past what its advance covers and the firm cannot pay them. ", best.as_ref().map_or("a desk", |b| b.lender), dollars(fee_short))
+                } else if base > 0.0 { format!("market sizes {}, {} short. ", dollars(base), dollars(gap)) } else { "no lender quoting. ".into() };
+                news(s, NewsItemKind::Warn, format!("Facility matured · {} outstanding, no full refinance — {why}{lender} called the maturity and is sweeping cash flow. {} months to refinance, {}, or sell buildings; then a receiver sells all {n}. Recourse.",
+                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!("pay down below {}", dollars(base)) } else { "repay".into() }));
+            }
+            Some(nm) if q - nm.0 >= FACILITY_CURE_M => {
+                let f = fac(s);
+                f.accelM = Some(JsNum(q));
+                f.accelWhy = Some(FacilityAccelWhy::Maturity);
+                news(s, NewsItemKind::Warn, format!("Facility accelerated · {lender} · {} outstanding {} months after the maturity call{}. Receiver appointed over all {n} buildings.",
+                    dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 { format!(" (market sizes {})", dollars(base)) } else { ", no lender quoting".into() }));
+                return out;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+/// types.ts logPrincipal with no deed named
+fn log_principal_firm(s: &mut GameState, delta: f64) {
+    if delta != 0.0 && delta.is_finite() { super::fund::log_books(s, "borrowed", delta); }
+}

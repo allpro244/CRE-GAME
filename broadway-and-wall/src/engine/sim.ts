@@ -1090,6 +1090,13 @@ export function landSales(s: GameState, parcels: ParcelTable, bbls: string[], li
  * order diverged within twelve months.) Saves from before the log replay by
  * kind, as before.
  */
+/**
+ * A LOAD PATH'S CUTS (the page's load, a save resumed, the worker's table): by the Rust engine where one is installed
+ * (engineSwitch.cuts: Rust's table is the table of record and this one is filled from it), else by `restoreCuts`.
+ */
+export function restoreCutsHere(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
+  return engineSwitch.cuts ? engineSwitch.cuts(s, parcels, bbls) : restoreCuts(s, parcels, bbls);
+}
 export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
   const added: string[] = [];
   if (s.cutOrder?.length) {

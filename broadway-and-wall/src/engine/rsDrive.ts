@@ -8,8 +8,10 @@
  * OFF BY DEFAULT: nothing installs it unless a harness or the URL asks.
  */
 import type { GameState } from "./types";
-import type { ParcelTable } from "@/data/types";
-import { monthStepHook, monthMarkHook, restoreCuts, freshMonthViews } from "./sim";
+import type { ParcelTable, ParcelRecord } from "@/data/types";
+import { monthStepHook, monthMarkHook, freshMonthViews } from "./sim";
+import { adoptCuts } from "./lotsplit";
+import { engineSwitch } from "./engineSwitch";
 import { setRivalAdjacency } from "./rivals";
 import { migrateNegs } from "./acquire";
 import { loanBookTouched } from "./rivalDebt";
@@ -119,10 +121,12 @@ export interface RsDrive {
  */
 function sideOf(t: RsTable, adjacency: Record<string, string[]> | null): Record<string, (s: GameState, ret: unknown) => unknown> {
   return {
-    tickSplits: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
-    // the month's set-up: the same cut lots into the game's table, and TypeScript's module memory (which Rust keeps
-    // none of) dropped and pointed as the month in TypeScript does; none of it reads or writes the state's values
-    restoreCuts: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; },
+    // the lots a split recorded, and a save's cut lots, into the game's table as Rust's table holds them (Rust's is
+    // the table of record for cuts: lotsplit.ts adoptCuts), from what the step answers: no read of the state
+    tickSplits: (_s, ret) => { adoptRet(t.parcels(), t.bbls(), ret); return undefined; },
+    restoreCuts: (_s, ret) => { adoptRet(t.parcels(), t.bbls(), ret); return undefined; },
+    // the month's set-up: TypeScript's module memory (which Rust keeps none of) dropped and pointed as the month in
+    // TypeScript does; none of it reads or writes the state's values
     freshMonthViews: (s) => { freshMonthViews(s); return undefined; },
     setRivalAdjacency: () => { setRivalAdjacency(adjacency); return undefined; },
     // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
@@ -131,8 +135,30 @@ function sideOf(t: RsTable, adjacency: Record<string, string[]> | null): Record<
   };
 }
 
-/** The sides that run on the held month without the state given back (sideOf's set-up entries). */
-const QUIET_SIDES = new Set(["restoreCuts", "freshMonthViews", "setRivalAdjacency"]);
+/** The sides that run on the held month without the state given back: they read what the step answers, or nothing. */
+const QUIET_SIDES = new Set(["tickSplits", "restoreCuts", "freshMonthViews", "setRivalAdjacency"]);
+
+/** A cut step's answer (month/mod.rs tickSplits, restoreCuts: the lots added, and every piece's record) into a table. */
+function adoptRet(parcels: ParcelTable, bbls: string[], ret: unknown): string[] {
+  const [added, recs] = (ret ?? [[], []]) as [string[], [string, ParcelRecord | null][]];
+  return adoptCuts(parcels, bbls, added, recs);
+}
+/**
+ * A LOAD PATH'S CUTS BY RUST (engineSwitch.cuts): the save's cut lots into Rust's table (the table of record for
+ * cuts), and from it into `parcels`. The table is handed to Rust first when it is not the one Rust holds.
+ */
+export function rsCutter(rs: Pick<RsEngine, "state_step" | "parcels_load">, loaded: { table: ParcelTable | null }): (s: GameState, parcels: ParcelTable, bbls?: string[]) => string[] {
+  return (s, parcels, bbls) => {
+    if (loaded.table !== parcels) {
+      const p = rs.parcels_load(JSON.stringify(parcels));
+      if (String(p).startsWith("error")) throw new Error(`rsCutter: parcels_load: ${p}`);
+      loaded.table = parcels;
+    }
+    const [got, ret] = rs.state_step("restoreCuts", JSON.stringify(s, rsReplacer)).split("\u0001");
+    if (got.startsWith("error: ")) throw new Error(`rsCutter: ${got.slice(0, 300)}`);
+    return adoptRet(parcels, bbls ?? [], ret === undefined ? undefined : JSON.parse(ret));
+  };
+}
 
 /**
  * Install the Rust-driven month: the parcel table and adjacency loaded into the Rust engine, and sim.ts's step and
@@ -160,6 +186,8 @@ function fresh(s: GameState, src: Partial<GameState>): GameState {
 export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<string, string[]> | null, o: RsDriveOptions = {}): RsDrive {
   const p = rs.parcels_load(JSON.stringify(t.parcels()));
   if (String(p).startsWith("error")) throw new Error(`rsDrive: parcels_load: ${p}`);
+  // a load path's cuts go through Rust's table while the drive is installed (sim.ts restoreCutsHere)
+  engineSwitch.cuts = rsCutter(rs, { table: t.parcels() });
   const a = rs.adjacency_load(JSON.stringify(adjacency ?? null));
   if (String(a).startsWith("error")) throw new Error(`rsDrive: adjacency_load: ${a}`);
   const side = sideOf(t, adjacency);
@@ -167,7 +195,7 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
   const d: RsDrive = {
     driven: {}, crossings: 0, why: {},
     release: (s) => release(s),
-    uninstall: () => { monthStepHook.on = null; monthMarkHook.ts = null; monthMarkHook.mark = null; },
+    uninstall: () => { monthStepHook.on = null; monthMarkHook.ts = null; monthMarkHook.mark = null; engineSwitch.cuts = null; },
   };
   const why = (k: string) => { d.why[k] = (d.why[k] ?? 0) + 1; };
   /** A crossing's result into the game's object. THE CROSSING IS A SAVE AND A LOAD: JSON writes Infinity as null,

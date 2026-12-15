@@ -5434,7 +5434,7 @@ function ownSiteOnly(s: GameState, r: Rival, rec: ParcelRecord): number | undefi
  * the cursor; draws nothing.
  */
 const DISTRICT_LOTS = new WeakMap<string[], { parcels: ParcelTable; by: Map<string, string[]>; names: string[] }>();
-function canvass(s: GameState, parcels: ParcelTable, bbls: string[], r: Rival, n: number): string[] {
+export function canvass(s: GameState, parcels: ParcelTable, bbls: string[], r: Rival, n: number): string[] {
   if (!(n > 0) || !bbls.length) return [];
   let idx = DISTRICT_LOTS.get(bbls);
   if (!idx || idx.parcels !== parcels) {

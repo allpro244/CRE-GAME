@@ -1586,6 +1586,10 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   about 0.7% off a fresh read of the very same state (seed 12007 month 5, jittered; fresh TypeScript and Rust
   agree). `swapLandMemo(null)` before the read removes it. In a game that is the same lot priced two ways by the
   order of the month's reads. The harness clears the memo before planAll; the memo's gate needs its own TS PR.
+- **A builder's canvass** (reader `canvassAll`; citygrowth.rs `canvass`): dev.ts `canvass`, the doors a firm knocks on
+  a month, by district in proportion to its deeds there plus one, each district walked from its cursor, the last
+  door's tie by a hash (the sort's `||` read as V8 does, firmops `js_sort_by`). The month's lot list is the table's
+  keys here; the wiring must pass sim.ts's list (a split's lot goes at its end). 56 replays match and move the cursors.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

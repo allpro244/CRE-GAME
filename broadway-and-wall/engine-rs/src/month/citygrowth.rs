@@ -316,3 +316,40 @@ pub fn dev_scheme(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land
     }
     Some(DevScheme { on: best, floors, product, winner: sc.as_ref().map(|x| x.use_), kids })
 }
+
+// ---------------------------------------------------------------- the canvass
+
+/// dev.ts canvass: `n` doors a month over the districts, in proportion to the firm's own deeds there plus one, each
+/// district walked lot by lot from where the firm's cursor stopped (Rival.canvass); a tie for the last door is broken
+/// by a hash of firm, district and month. Mutates the cursor; draws nothing. `keys` is the month's lot list.
+pub fn canvass(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, keys: &[String], ri: usize, n: f64) -> Vec<String> {
+    if !(n > 0.0) || keys.is_empty() { return Vec::new(); }
+    let dist = |b: &str| p.get(b).map_or(String::new(), |r| r.district.clone());
+    // the lots by district, each in the list's order; the districts in string order
+    let mut by: Vec<(String, Vec<String>)> = Vec::new();
+    for b in keys { let d = dist(b); match by.iter_mut().find(|(k, _)| *k == d) { Some((_, v)) => v.push(b.clone()), None => by.push((d, vec![b.clone()])) } }
+    by.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+    let w: Vec<f64> = by.iter().map(|(d, _)| s.rivals[ri].bbls.iter().filter(|b| dist(b) == *d).count() as f64 + 1.0).collect();
+    let tot: f64 = w.iter().sum();
+    let quota: Vec<f64> = w.iter().map(|x| (x * n) / tot).collect();
+    let mut take: Vec<f64> = quota.iter().map(|q| q.floor()).collect();
+    let mut left = n - take.iter().sum::<f64>();
+    let (seed, id, month) = (crate::fmt::number_to_string(s.seed.0), s.rivals[ri].id.clone(), crate::fmt::number_to_string(s.month.0));
+    let mut order: Vec<(usize, f64, f64)> = by.iter().enumerate()
+        .map(|(i, (d, _))| (i, quota[i] - take[i], super::demand::hash01(&format!("{seed}:canvass:{id}:{d}:{month}")))).collect();
+    super::firmops::js_sort_by(&mut order, |a, b| { let d = b.1 - a.1; if d != 0.0 && !d.is_nan() { d } else { b.2 - a.2 } });
+    for o in &order { if left <= 0.0 { break; } take[o.0] += 1.0; left -= 1.0; }
+    let mut out: Vec<String> = Vec::new();
+    let cur = s.rivals[ri].canvass.get_or_insert_with(crate::state::JsMap::new);
+    for (i, (d, lots)) in by.iter().enumerate() {
+        let k = take[i];
+        if k == 0.0 { continue; }
+        let len = lots.len();
+        let start = (super::demand::hash01(&format!("{seed}:canvass:{id}:{d}")) * len as f64).floor() as usize;
+        let at = cur.get(d).map_or(0.0, |v| v.0);
+        let m = min(k, len as f64) as usize;
+        for j in 0..m { out.push(lots[(start + at as usize + j) % len].clone()); }
+        cur.set(d, JsNum((at + k) % len as f64));
+    }
+    out
+}

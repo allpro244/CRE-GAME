@@ -113,6 +113,12 @@ const ALL = {
     }
     return out;
   },
+  // not a step's whole: dev.ts canvass for every living firm at a few door counts (each moves the firm's cursor)
+  canvassAll: (s) => {
+    const keys = Object.keys(parcels), out = [];
+    for (const r of s.rivals) { if (r.failedM !== undefined) continue; for (const n of [3, 17, 0]) out.push(E.canvass(s, parcels, keys, r, n)); }
+    return out;
+  },
   // dev.ts tickCrews (the trades' workforce against the order book)
   tickCrews: (s) => E.tickCrews(s, Object.keys(parcels)),
   // dev.ts's exit valves, in tickCityGrowth's order: the sheds, every class's glut, the off-map stock
@@ -1521,7 +1527,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["worthCallAll", "planAll", "devSchemeAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3258,6 +3264,14 @@ const PREP = {
     if (rand() < 0.3) delete x.econ.siteHurdle;
     if (rand() < 0.3) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 2.5; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 2.5; }
     else if (rand() < 0.2) x.econ.creditIdx = 0.1;
+  },
+  // firms with deeds in districts, cursors part-way round, a firm with none
+  canvassAll: (x) => {
+    const keys = Object.keys(parcels);
+    for (const r of x.rivals) {
+      if (rand() < 0.5) r.bbls = [...r.bbls, ...keys.filter(() => rand() < 0.01)];
+      if (rand() < 0.4) { r.canvass = {}; for (const b of keys.slice(0, 40)) r.canvass[parcels[b].district ?? ""] = Math.floor(rand() * 30); }
+    }
   },
   // rents three times today's on most copies: dirt dear enough that a scheme assembles its vacant neighbours (plottage)
   devSchemeAll: (x) => {

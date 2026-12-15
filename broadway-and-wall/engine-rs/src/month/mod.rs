@@ -187,6 +187,16 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // not a step's whole: dev.ts canvass for every living firm, at a few door counts (it moves each firm's cursor)
+        "canvassAll" => return lots::with_parcels(|p| {
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let mut out: Vec<Vec<String>> = Vec::new();
+            for ri in 0..s.rivals.len() {
+                if s.rivals[ri].failedM.is_some() { continue; }
+                for n in [3.0, 17.0, 0.0] { out.push(citygrowth::canvass(s, p, &keys, ri, n)); }
+            }
+            ret(&out)
+        }),
         "tickCrews" => { let n = lots::with_parcels(|p| p.0.len()); citygrowth::tick_crews(s, n) }
         "tickCityExits" => lots::with_parcels(|p| { let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
             citygrowth::tick_industrial_exit(s, p, &keys); citygrowth::tick_surplus_exit(s, p, &keys); citygrowth::retire_off_map_surplus(s, p, &keys); }),

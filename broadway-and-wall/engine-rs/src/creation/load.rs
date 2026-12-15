@@ -73,3 +73,126 @@ pub fn restore_cuts(s: &crate::state::types::GameState) -> Vec<String> {
     if s.splits.is_some() { crate::month::splits::materialize_splits(s, &mut added); }
     added
 }
+
+// ── a save read back (save.ts migrateSaveState, on a save this version wrote) ──
+
+use crate::state::types::GameState;
+use crate::state::{b64_decode, b64_encode, JsNum, TypedArray};
+
+/// households.ts FIELDS: the register's columns, in order, and each one's array kind.
+const HH_FIELDS: [(&str, &str); 45] = [
+    ("id", "Uint32Array"), ("wt", "Float32Array"), ("age", "Uint8Array"), ("adults", "Uint8Array"), ("kids", "Uint8Array"),
+    ("ten", "Uint8Array"), ("blk", "Int32Array"), ("rent", "Float32Array"), ("leaseEnd", "Int32Array"),
+    ("emp1", "Int32Array"), ("wage1", "Float32Array"), ("un1", "Uint16Array"), ("emp2", "Int32Array"), ("wage2", "Float32Array"), ("un2", "Uint16Array"),
+    ("sav", "Float32Array"), ("debt", "Float32Array"), ("debtRate", "Float32Array"), ("mort", "Float32Array"), ("mortRate", "Float32Array"),
+    ("mortPmt", "Float32Array"), ("hval", "Float32Array"), ("arrears", "Uint8Array"), ("credit", "Uint8Array"), ("clean", "Uint8Array"),
+    ("yperm", "Float32Array"), ("ind1", "Uint8Array"), ("ind2", "Uint8Array"),
+    ("emp3", "Int32Array"), ("wage3", "Float32Array"), ("un3", "Uint16Array"), ("ind3", "Uint8Array"),
+    ("taste", "Float32Array"), ("owed", "Float32Array"), ("kOld", "Uint8Array"), ("kYoung", "Uint8Array"), ("partner", "Uint8Array"), ("oAge", "Uint8Array"),
+    ("bufM", "Float32Array"), ("disp", "Uint8Array"), ("own", "Float32Array"), ("renew", "Float32Array"), ("tasteB", "Float32Array"), ("free", "Float32Array"),
+    ("__end", ""),
+];
+fn bytes_per(kind: &str) -> usize { match kind { "Uint8Array" => 1, "Uint16Array" => 2, "Float64Array" => 8, _ => 4 } }
+/// households.ts FIELD_DEFAULT: what a save from before a column holds in it.
+fn hh_default(k: &str) -> Option<f64> {
+    let ind_none = crate::month::tables::IND_NONE;
+    match k {
+        "ind1" | "ind2" | "ind3" => Some(ind_none), "emp3" => Some(crate::month::tables::EMP_NONE),
+        "taste" | "bufM" | "own" | "tasteB" => Some(f64::NAN), "kOld" | "kYoung" | "partner" | "oAge" => Some(255.0),
+        "disp" | "renew" => Some(0.0), _ => None,
+    }
+}
+
+/// households.ts unpackHouseholds (and mendPeople): a saved register's packed columns read back at its capacity.
+pub fn unpack_households(s: &mut GameState) -> Result<(), String> {
+    let Some(r) = s.households.as_mut() else { return Ok(()) };
+    let cap = r.cap.0 as usize;
+    if r.a.is_some() { return Ok(()); }
+    let packed = r.packed.take();
+    let n = r.n.0 as usize;
+    let mut parts: Vec<String> = Vec::new();
+    for (k, kind) in HH_FIELDS.iter().filter(|f| f.0 != "__end") {
+        let bpe = bytes_per(kind);
+        let mut buf = vec![0u8; cap * bpe];
+        match packed.as_ref().and_then(|p| p.get(k)).filter(|b| !b.is_empty()) {
+            Some(b64) => { let u8s = b64_decode(b64)?; let m = u8s.len().min(cap * bpe); buf[..m].copy_from_slice(&u8s[..m]); }
+            None => if packed.is_some() {
+                if let Some(d) = hh_default(k) {
+                    let mut t = TypedArray::from_bytes(kind, buf);
+                    for i in 0..n.min(cap) { t.set(i, d); }
+                    buf = t.to_bytes();
+                }
+            },
+        }
+        parts.push(format!("{}:{{\"__ta\":\"{kind}\",\"b64\":\"{}\"}}", serde_json::Value::from(*k), b64_encode(&buf)));
+    }
+    r.a = Some(serde_json::from_str(&format!("{{{}}}", parts.join(","))).map_err(|e| format!("households: {e}"))?);
+    if packed.is_some() { mend_people(r); }
+    Ok(())
+}
+/// households.ts mendPeople: a register saved before stage 4 read as stage 3 did.
+fn mend_people(r: &mut crate::state::types::HouseholdRegister) {
+    const ADULT_AT: f64 = 18.0;
+    const SIB_GAP: f64 = 2.5;
+    let n = r.n.0 as usize;
+    let a = r.a.as_mut().unwrap();
+    for i in 0..n {
+        if a.partner.get(i) == 255.0 { let v = if a.adults.get(i) >= 2.0 { 1.0 } else { 0.0 }; a.partner.set(i, v); }
+        if a.oAge.get(i) == 255.0 {
+            let others = crate::jsnum::max(0.0, a.adults.get(i) - 1.0 - if a.partner.get(i) == 1.0 { 1.0 } else { 0.0 });
+            let age = a.age.get(i);
+            let v = if others > 0.0 { crate::jsnum::max(18.0, if age >= 46.0 { age - 28.0 } else { age }) } else { 0.0 };
+            a.oAge.set(i, v);
+        }
+        if a.kOld.get(i) == 255.0 || a.kYoung.get(i) == 255.0 {
+            let kids = a.kids.get(i);
+            let k_old = if kids > 0.0 { crate::jsnum::max(0.0, crate::jsnum::min(ADULT_AT - 1.0, a.age.get(i) - 28.0)) } else { 0.0 };
+            a.kOld.set(i, k_old);
+            let ko = a.kOld.get(i);
+            a.kYoung.set(i, if kids > 0.0 { crate::jsnum::max(0.0, crate::jsnum::round(ko - SIB_GAP * (kids - 1.0))) } else { 0.0 });
+        }
+    }
+}
+
+/// economy.ts growCols (regrowEconomy on a save this version wrote: its columns are typed, cut to the rows in use):
+/// each firm column back at the slot ledger's capacity.
+pub fn regrow_economy(s: &mut GameState) -> Result<(), String> {
+    let Some(e) = s.economy.as_mut() else { return Ok(()) };
+    let cap = e.L.slot.cash.len();
+    if e.f.id.len() >= cap { return Ok(()); }
+    let n = e.L.slot.n.0 as usize;
+    let mut v = serde_json::to_value(&e.f).map_err(|x| x.to_string())?;
+    for (_, col) in v.as_object_mut().unwrap().iter_mut() {
+        let kind = col.get("__ta").and_then(|x| x.as_str()).ok_or("economy: a firm column is not a typed array")?.to_string();
+        let bpe = bytes_per(&kind);
+        let b = b64_decode(col.get("b64").and_then(|x| x.as_str()).unwrap_or(""))?;
+        let mut buf = vec![0u8; cap * bpe];
+        let m = (n * bpe).min(b.len());
+        buf[..m].copy_from_slice(&b[..m]);
+        *col = serde_json::json!({ "__ta": kind, "b64": b64_encode(&buf) });
+    }
+    e.f = serde_json::from_value(v).map_err(|x| format!("economy: {x}"))?;
+    Ok(())
+}
+
+/// save.ts migrateSaveState on a save this version wrote (v 40): the register unpacked, the firm columns regrown, and
+/// the steps every load takes (the streams seeded, the lives anchored, the sales tape's start). An older save
+/// migrates in TypeScript.
+pub fn load_save(s: &mut GameState) -> Result<(), String> {
+    if s.v.0 != 40.0 { return Err(format!("load: a save of version {} migrates in TypeScript (save.ts)", s.v.0)); }
+    unpack_households(s)?;
+    regrow_economy(s)?;
+    // market.ts ensureStreams: every seeded channel a save lacks, from the campaign seed
+    let seed = s.seed.0;
+    if let Some(st) = s.streams.as_mut() {
+        for ch in crate::rng::RNG_CHANNELS.iter().filter(|c| **c != "econ") {
+            if st.get(ch).is_none() { st.set(ch, JsNum(crate::rng::channel_seed(seed, ch))); }
+        }
+    }
+    if s.lifeAnchorM.is_none() { s.lifeAnchorM = Some(s.month); }
+    // the month's reserve and the firms' opex tally are module memory a save does not keep (save.ts deletes them)
+    s.monthReserve = None;
+    s.rivalOpex = None;
+    if s.salesTape.is_none() && s.salesTapeFrom.is_none() && s.month.0 > 0.0 { s.salesTapeFrom = Some(s.month); }
+    Ok(())
+}

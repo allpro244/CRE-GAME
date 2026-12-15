@@ -3122,6 +3122,16 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     144, assetValue 704, capRateFor 704, plateOf 424, remainingAbatement 288. Not exposed: landRead (its LandRead
     carries the builder's and holder's bids, the scheme and the option; Rust's land_read_full answers the price,
     the winner, the income and the seed only).
+- **Your sale book** (engine-rs `actions/sell.rs`, the sales session's; 2026-12-15): listForSale,
+  setSaleInstructions, repriceListing, setBroker, setBrokerAll, and the negotiation, counterSale, counterBid,
+  bestAndFinal, acceptBid, with actions.ts firmAnswer as `sales::firm_answer` (the firm's walk-away today, its line
+  re-anchored on where it stands, its read and the room's, negotiation.rs buyer_answer, and only a number it can
+  close at). rs-action's `salePrep` gives the player more deeds and puts some on the market (quiet, a campaign, a
+  bid list from living firms, an offer from one), prices the offers off the building's appraisal, and leaves the
+  firms flush or broke, with room to deal or not; each action draws six of its cases a state (`some`).
+  TRAP: every success answers on a clone, and a clone carries none of the month's noted reserves (types.ts
+  cloneStateRaw), so `sell::run` clears `monthReserve` first, before the firm's answer reads anything.
+  TRAP: `listForSale`'s instructions are tested only when given (`null` is none), as `setSaleInstructions` reads them.
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

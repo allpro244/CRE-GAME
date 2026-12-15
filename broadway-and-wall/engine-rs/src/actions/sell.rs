@@ -1,0 +1,395 @@
+//! Your sale book (actions.ts): a deed put on the market (listForSale), the broker's standing instructions on a
+//! listing (setSaleInstructions), the ask moved (repriceListing), the leasing exclusive on one building or the whole
+//! book (setBroker, setBrokerAll), and the negotiation: your counter to the offer on your desk (counterSale) or to
+//! one bidder (counterBid), the list called for its best and final (bestAndFinal), a bid taken (acceptBid). Each as
+//! the TypeScript action does it; test/rs-action.mjs replays them.
+use serde_json::Value;
+use crate::jsnum::round;
+use crate::state::types::*;
+use crate::state::JsNum;
+use crate::month::lots::{self, TownSnap};
+use crate::month::tables as T;
+use super::Outcome as Answer;
+
+/// An argument read as the TypeScript reads it: a string, a number (None where absent), a flag, an object.
+fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
+fn arg_num(a: &[Value], i: usize) -> Option<f64> { a.get(i).and_then(Value::as_f64) }
+fn arg_bool(a: &[Value], i: usize) -> bool { a.get(i).and_then(Value::as_bool).unwrap_or(false) }
+fn arg_obj(a: &[Value], i: usize) -> &Value { a.get(i).unwrap_or(&Value::Null) }
+
+fn money(x: f64) -> String { crate::month::demand::money(x) }
+fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
+    s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
+}
+fn rec_of(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> {
+    let mut snap = TownSnap::new(s, p);
+    lots::resolve_rec(p, s, &mut snap, bbl)
+}
+fn plural(n: f64) -> &'static str { if n == 1.0 { "" } else { "s" } }
+fn n2s(x: f64) -> String { crate::fmt::number_to_string(x) }
+
+/// A standing instruction as the action is handed it: absent, given (a number), or given as something that is not
+/// one (`null`: JSON's NaN), which actions.ts saleInstructionsError refuses.
+#[derive(Clone, Copy, PartialEq)]
+enum Num { Absent, Bad, N(f64) }
+fn num_of(o: &Value, k: &str) -> Num {
+    match o.get(k) { None => Num::Absent, Some(v) => match v.as_f64() { Some(x) if x.is_finite() => Num::N(x), _ => Num::Bad } }
+}
+
+/// actions.ts saleInstructionsError: why a set of standing instructions is not one a broker could act on.
+fn instructions_error(a: Num, d: Num) -> Option<&'static str> {
+    if matches!(a, Num::Bad) || matches!(a, Num::N(x) if x <= 0.0) { return Some("Name a real number to accept at."); }
+    if matches!(d, Num::Bad) || matches!(d, Num::N(x) if x <= 0.0) { return Some("Name a real number to decline below."); }
+    if let (Num::N(a), Num::N(d)) = (a, d) { if d > a { return Some("The floor is above the number you would take — the broker could not act on both."); } }
+    None
+}
+
+/// actions.ts setSaleInstructions(s, bbl, ins): `{}` or null withdraws them.
+fn set_sale_instructions(s: &mut GameState, bbl: &str, ins: &Value) -> Answer {
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return Answer::err("That is not on the market.") };
+    if sale.unsolicited == Some(true) { return Answer::err("Unsolicited offer; there is no listing to instruct a broker on."); }
+    let given = !ins.is_null();
+    let (a, d) = if given { (num_of(ins, "acceptAtOrAbove"), num_of(ins, "declineBelow")) } else { (Num::Absent, Num::Absent) };
+    if given { if let Some(e) = instructions_error(a, d) { return Answer::err(e); } }
+    let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+    // cleanInstructions: each given number rounded; none given, none kept
+    let clean = |x: Num| match x { Num::N(v) => Some(JsNum(round(v))), _ => None };
+    let (ca, cd) = (clean(a), clean(d));
+    sale.instructions = if ca.is_none() && cd.is_none() { None } else { Some(SaleInstructions { acceptAtOrAbove: ca, declineBelow: cd }) };
+    if let Some(o) = sale.offer.as_mut() { o.held = None; }
+    Answer::ok()
+}
+
+/// actions.ts repriceListing(s, parcels, bbl, ask): a cut restarts the listing's clock.
+fn reprice_listing(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, ask: Option<f64>) -> Answer {
+    let Some(was) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).map(|x| x.ask.0) else { return Answer::err("That is not on the market.") };
+    let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
+    let px = round(ask.unwrap_or(f64::NAN));
+    if !px.is_finite() || px <= 0.0 { return Answer::err("Enter a valid price."); }
+    if px == was { return Answer::err("That is already the asking price."); }
+    let cut = px < was;
+    let m = s.month;
+    let sale = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+    sale.ask = JsNum(px);
+    if cut { sale.listedM = m; }
+    if cut { news(s, NewsItemKind::Info, format!("Ask cut · {} · {} from {}.", rec.address, money(px), money(was))); }
+    else { news(s, NewsItemKind::Warn, format!("Ask raised · {} · {} from {}.", rec.address, money(px), money(was))); }
+    Answer::msg(if cut { "Repriced down." } else { "Repriced up." })
+}
+
+/// actions.ts setBroker(s, parcels, bbl, on): the leasing exclusive on one commercial building.
+fn set_broker(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, on: bool) -> Answer {
+    let rec = rec_of(s, p, bbl);
+    let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
+    if h.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building."); }
+    if on && !lots::is_commercial(&rec) { return Answer::err("Leasing brokers cover commercial space only."); }
+    s.holdings.get_mut(bbl).unwrap().broker = if on { Some(true) } else { None };
+    news(s, NewsItemKind::Info, if on {
+        format!("Leasing exclusive · {} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still negotiate and sign.", rec.address)
+    } else { format!("Leasing exclusive ended · {}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.", rec.address) });
+    Answer::ok()
+}
+
+/// actions.ts setBrokerAll(s, parcels, on): the exclusive across the book; a residential or ground-leased building
+/// is skipped, not refused.
+fn set_broker_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, on: bool) -> Answer {
+    let keep = s.clone();
+    let (mut n, mut skipped) = (0.0, 0.0);
+    let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+    for b in &keys {
+        let Some(rec) = rec_of(s, p, b) else { continue };
+        if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
+        let h = s.holdings.get_mut(b).unwrap();
+        if h.groundLeased == Some(true) { skipped += 1.0; continue; }
+        if !lots::is_commercial(&rec) { skipped += 1.0; continue; }
+        if on == (h.broker == Some(true)) { continue; }
+        h.broker = if on { Some(true) } else { None };
+        n += 1.0;
+    }
+    if n == 0.0 {
+        *s = keep;
+        return Answer::err(if on { "Every commercial building already has a leasing broker." } else { "No building has a leasing broker." });
+    }
+    news(s, NewsItemKind::Info, if on {
+        format!("Leasing exclusive · {} building{} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still review every LOI.{}",
+            n2s(n), plural(n), if skipped != 0.0 { format!(" {} residential building{} excluded.", n2s(skipped), plural(skipped)) } else { String::new() })
+    } else { format!("Leasing exclusive ended · {} building{}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.", n2s(n), plural(n)) });
+    Answer::msg(if on { format!("{} listing exclusive{}. Brokers source; you sign.", n2s(n), plural(n)) } else { format!("{} exclusive{} ended.", n2s(n), plural(n)) })
+}
+
+/// actions.ts MARKETING_M: a broker campaign's marketing period to the call for offers, months (six to eight weeks) [S~].
+const MARKETING_M: f64 = 2.0;
+/// actions.ts listForSale(s, parcels, bbl, ask, mode = "quiet", instructions?): on the market quietly at an ask, or
+/// with a broker's campaign that calls for offers when its marketing period ends.
+fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, ask: Option<f64>, marketed: bool, ins: &Value) -> Answer {
+    // `instructions ? ...`: absent or null gives none
+    let given = !ins.is_null();
+    let (a, d) = if given { (num_of(ins, "acceptAtOrAbove"), num_of(ins, "declineBelow")) } else { (Num::Absent, Num::Absent) };
+    if given { if let Some(e) = instructions_error(a, d) { return Answer::err(e); } }
+    let clean = |x: Num| match x { Num::N(v) => Some(JsNum(round(v))), _ => None };
+    let instr = match (clean(a), clean(d)) { (None, None) => None, (ca, cd) => Some(SaleInstructions { acceptAtOrAbove: ca, declineBelow: cd }) };
+    if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some_and(|v| !v.is_empty())) { return Answer::err("That lot is part of an assemblage. Sell the whole site."); }
+    let Some(h) = s.holdings.get(bbl) else { return Answer::err("You don't own that parcel.") };
+    if h.renovatingUntilM.is_some_and(|u| s.month.0 < u.0) { return Answer::err("Cannot list during a renovation. Finish the work first."); }
+    if s.developments.get(bbl).is_some() { return Answer::err("Cannot sell during construction. Deliver the building first."); }
+    if let Some(ps) = s.portfolioSale.as_ref().filter(|ps| ps.bbls.iter().any(|b| b == bbl)) {
+        return Answer::err(if ps.unsolicited == Some(true) {
+            format!("{} has a bid in for it as part of {} of your buildings. Answer or decline that approach first.", ps.bids.first().map_or("A buyer", |b| b.name.as_str()), n2s(ps.bbls.len() as f64))
+        } else { "It is part of a portfolio you have listed. Remove it from the portfolio first.".into() });
+    }
+    let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
+    let ask = ask.unwrap_or(f64::NAN);
+    if !ask.is_finite() || ask <= 0.0 { return Answer::err("Enter a valid price."); }
+    let m = s.month.0;
+    let last = s.holdings.get(bbl).unwrap().lastCampaignM.map(|v| v.0);
+    if marketed {
+        let since = m - last.unwrap_or(-999.0);
+        if since < 3.0 {
+            return Answer::err(format!("Marketed and withdrawn {} months ago. A broker campaign is available again in {}; list it quietly meanwhile.", n2s(since), month_label(last.unwrap_or(0.0) + 3.0)));
+        }
+    }
+    let sale = HoldingSale { ask: JsNum(round(ask)), listedM: JsNum(m), unsolicited: None, arriveAcc: None,
+        mode: Some(if marketed { HoldingSaleMode::Marketed } else { HoldingSaleMode::Quiet }),
+        callM: if marketed { Some(JsNum(m + MARKETING_M)) } else { None }, bids: None, round: if marketed { Some(JsNum(0.0)) } else { None },
+        offer: None, firmT0: None, passed: None, instructions: instr };
+    s.holdings.get_mut(bbl).unwrap().sale = Some(sale);
+    news(s, NewsItemKind::Info, if marketed {
+        format!("Listed with broker · {} · guidance {} · offers due {} · 2.5% fee.", rec.address, money(ask), month_label(m + MARKETING_M))
+    } else { format!("Listed quietly · {} · ask {} · no broker.", rec.address, money(ask)) });
+    Answer::ok()
+}
+
+fn month_label(m: f64) -> String { crate::month::econ::month_label(m) }
+fn idx_of(a: &[Value], i: usize) -> Option<usize> { arg_num(a, i).filter(|x| *x >= 0.0 && x.fract() == 0.0).map(|x| x as usize) }
+fn empty_offer(price: f64, expires: f64, from: &str, firm_id: Option<String>) -> HoldingSaleOffer {
+    HoldingSaleOffer { price: JsNum(price), expiresM: JsNum(expires), countered: None, from: Some(from.into()), firmId: firm_id, retrade: None, held: None, contract: None,
+        pkg: None, max: None, cover: None, atM: None, open: None, counterM: None, rivals: None, r#final: None, asm: None }
+}
+
+/// actions.ts counterSale(s, parcels, bbl, price): your number to the buyer behind the offer on your desk.
+fn counter_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, price: Option<f64>) -> Answer {
+    let Some(o0) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.offer.clone()) else { return Answer::err("There is no offer to counter.") };
+    if o0.countered == Some(true) { return Answer::err("They already took your number. Accept it."); }
+    if o0.contract == Some(true) { return Answer::err("That is a signed contract."); }
+    if o0.counterM.is_some_and(|c| c.0 == s.month.0) { return Answer::err(format!("{} has your number for this month. It answers again next month.", o0.from.as_deref().unwrap_or("The buyer"))); }
+    let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
+    let price = price.unwrap_or(f64::NAN);
+    if !price.is_finite() || price <= 0.0 { return Answer::err("Name a real number."); }
+    let px = round(price);
+    if px <= o0.price.0 { return Answer::err("A counter must be above the offer. Accept it instead."); }
+    let who = o0.from.clone().unwrap_or_else(|| "The buyer".into());
+    let (m, listed) = (s.month.0, s.holdings.get(bbl).unwrap().sale.as_ref().unwrap().listedM.0);
+    let (open, at) = {
+        let o = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
+        if o.open.is_none() { o.open = Some(o.price); }
+        if o.atM.is_none() { o.atM = Some(JsNum(listed)); }
+        o.counterM = Some(JsNum(m));
+        (o.open.unwrap().0, o.atM.unwrap().0)
+    };
+    let cur = o0.price.0;
+    let mv = match (&o0.firmId, o0.retrade.as_deref().filter(|r| !r.is_empty())) {
+        (Some(id), None) if !id.is_empty() => crate::month::sales::firm_answer(s, p, bbl, id, open, at, px, cur, None),
+        _ => None,
+    };
+    let stands = match &mv { None => true, Some(v) => v.kind == "counter" && v.price <= cur };
+    if stands {
+        let best = mv.as_ref().is_some_and(|v| v.kind == "counter" && v.fin);
+        news(s, NewsItemKind::Info, if best { format!("{who} says {} is its best · {}.", money(cur), rec.address) }
+            else { format!("{who} stands at {} this month · {}. Buyers come up slowly, a little each month they wait.", money(cur), rec.address) });
+        return Answer::msg(if best { format!("They say {} is their best.", money(cur)) } else { format!("They stand at {} this month. Try again next month.", money(cur)) });
+    }
+    let mv = mv.unwrap();
+    if mv.kind == "accept" {
+        let o = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
+        o.price = JsNum(px); o.countered = Some(true); o.expiresM = JsNum(m + 2.0);
+        news(s, NewsItemKind::Deal, format!("They took your counter at {}: {}, up from {}. Good until {}.", rec.address, money(px), money(cur), month_label(m + 2.0)));
+        return Answer::msg(format!("Counter accepted · {}", money(px)));
+    }
+    if mv.kind == "counter" {
+        let o = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
+        o.price = JsNum(mv.price); o.expiresM = JsNum(m + 2.0);
+        if mv.fin { o.r#final = Some(true); }
+        let fin = if mv.fin { ", final" } else { "" };
+        news(s, NewsItemKind::Deal, format!("{who} came back at {}{fin} · {} · up from {}. Good until {}.", money(mv.price), rec.address, money(cur), month_label(m + 2.0)));
+        return Answer::msg(format!("They came back at {}{fin}.", money(mv.price)));
+    }
+    let h = s.holdings.get_mut(bbl).unwrap();
+    let was_unsolicited = h.sale.as_ref().unwrap().unsolicited == Some(true);
+    h.sale.as_mut().unwrap().offer = None;
+    if was_unsolicited { h.sale = None; }
+    news(s, NewsItemKind::Warn, format!("{who} walked · {} · {}{}", rec.address,
+        if mv.why == "pursuit" { format!("they have better deals waiting than another month at your {}.", money(px)) } else { format!("your {} is past what the building is worth to them.", money(px)) },
+        if was_unsolicited { " Unsolicited offer withdrawn." } else { "" }));
+    Answer::msg("They walked.")
+}
+
+fn bids_of<'a>(s: &'a mut GameState, bbl: &str) -> &'a mut Vec<Bid> { s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().bids.as_mut().unwrap() }
+
+/// actions.ts counterBid(s, parcels, bbl, index, price): a private call to one bidder on your list.
+fn counter_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, index: Option<usize>, price: Option<f64>) -> Answer {
+    let sale0 = s.holdings.get(bbl).and_then(|h| h.sale.clone());
+    let b0 = sale0.as_ref().zip(index).and_then(|(x, i)| x.bids.as_ref().and_then(|b| b.get(i)).cloned());
+    let (Some(sale0), Some(b0), Some(i)) = (sale0, b0, index) else { return Answer::err("There is no bid there.") };
+    if b0.dropped == Some(true) { return Answer::err("That bidder has withdrawn."); }
+    if sale0.round.map_or(0.0, |v| v.0) > 0.0 { return Answer::err("That was its best and final."); }
+    if b0.counterM.is_some_and(|c| c.0 == s.month.0) { return Answer::err(format!("{} has your number for this month. It answers again next month.", b0.name)); }
+    let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
+    let price = price.unwrap_or(f64::NAN);
+    if !price.is_finite() || price <= 0.0 { return Answer::err("Name a real number."); }
+    let px = round(price);
+    if px <= b0.price.0 { return Answer::err("A counter must be above the offer. Accept it instead."); }
+    let m = s.month;
+    let (open, at, others) = {
+        let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+        let at0 = ns.callM.unwrap_or(ns.listedM);
+        let bids = ns.bids.as_mut().unwrap();
+        let fid = bids[i].firmId.clone();
+        let others = bids.iter().enumerate().filter(|(k, x)| *k != i && x.dropped != Some(true) && x.firmId != fid).count() as f64;
+        let bid = &mut bids[i];
+        bid.countered = Some(true);
+        bid.counterM = Some(m);
+        if bid.open.is_none() { bid.open = Some(b0.price); }
+        if bid.atM.is_none() { bid.atM = Some(at0); }
+        (bid.open.unwrap().0, bid.atM.unwrap().0, others)
+    };
+    let mv = match b0.firmId.as_deref().filter(|x| !x.is_empty()) {
+        Some(id) => crate::month::sales::firm_answer(s, p, bbl, id, open, at, px, b0.price.0, Some(others)),
+        None => None,
+    };
+    let name = b0.name.clone();
+    let stands = match &mv { None => true, Some(v) => v.kind == "counter" && v.price <= b0.price.0 };
+    if stands {
+        let best = mv.as_ref().is_some_and(|v| v.kind == "counter" && v.fin);
+        bids_of(s, bbl)[i].note = (if best { "Says this is its best." } else { "Stands at its number." }).into();
+        news(s, NewsItemKind::Info, if best { format!("{name} says {} is its best · {}.", money(b0.price.0), rec.address) }
+            else { format!("{name} stands at {} this month · {}. Buyers come up slowly, a little each month they wait.", money(b0.price.0), rec.address) });
+        return Answer::msg(if best { format!("{name} says {} is its best.", money(b0.price.0)) } else { format!("{name} stands at {} this month. Try again next month.", money(b0.price.0)) });
+    }
+    let mv = mv.unwrap();
+    if mv.kind == "accept" {
+        { let b = bids_of(s, bbl); b[i].price = JsNum(px); b[i].note = "Took your number on a private call.".into(); crate::month::sales::rank_bids(b); }
+        news(s, NewsItemKind::Deal, format!("Bid raised · {} · {name} · {} from {}.", rec.address, money(px), money(b0.price.0)));
+        return Answer::msg(format!("They came up — {}.", money(px)));
+    }
+    if mv.kind == "counter" {
+        { let b = bids_of(s, bbl); b[i].price = JsNum(mv.price); b[i].note = format!("Came back at {} on a private call.", money(mv.price)); crate::month::sales::rank_bids(b); }
+        news(s, NewsItemKind::Info, format!("Counter · {} · {name} came back at {} from {}.", rec.address, money(mv.price), money(b0.price.0)));
+        return Answer::msg(format!("{name} came back at {}.", money(mv.price)));
+    }
+    { let b = bids_of(s, bbl); b[i].dropped = Some(true); b[i].note = "Walked: your number is past what the building is worth to it.".into(); crate::month::sales::rank_bids(b); }
+    news(s, NewsItemKind::Warn, format!("{name} walked · {} · after your {} counter.", rec.address, money(px)));
+    Answer::msg(format!("{name} walked."))
+}
+
+/// actions.ts bestAndFinal(s, parcels, bbl): the list called for its best and final (the top three, on today's books).
+fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str) -> Answer {
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()) else { return Answer::err("No bids to go back to.") };
+    if !sale.bids.as_ref().is_some_and(|b| !b.is_empty()) { return Answer::err("No bids to go back to."); }
+    if sale.round.map_or(0.0, |v| v.0) > 0.0 { return Answer::err("You already called for best and final once."); }
+    let bids0 = sale.bids.clone().unwrap();
+    let rec = rec_of(s, p, bbl);
+    let mut ix: Vec<usize> = Vec::new();
+    let mut xs: Vec<crate::month::negotiation::Finalist> = Vec::new();
+    let mut known: Vec<bool> = Vec::new();
+    for (k, b) in bids0.iter().enumerate() {
+        if b.dropped == Some(true) { continue; }
+        let today = crate::month::sales::walk_away_today(s, p, bbl, b.firmId.as_deref(), b.price.0);
+        let kn = match today { Some((w, can, _)) => Some(if can { w } else { 0.0 }), None => b.max.map(|v| v.0) };
+        ix.push(k);
+        known.push(kn.is_some());
+        xs.push(crate::month::negotiation::Finalist { price: b.price.0, walk: kn.unwrap_or(b.price.0), dropped: false, player: false, finalist: false });
+    }
+    crate::month::negotiation::deadline_round(&mut xs, 3);
+    let (mut walked, mut lifted) = (0.0, 0.0);
+    let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+    let bids = ns.bids.as_mut().unwrap();
+    for (j, e) in xs.iter().enumerate() {
+        if !e.finalist { continue; }
+        let b = &mut bids[ix[j]];
+        if e.dropped { b.dropped = Some(true); walked += 1.0; continue; }
+        if e.price > b.price.0 { lifted += 1.0; }
+        b.price = JsNum(e.price);
+        if known[j] { b.max = Some(JsNum(e.walk)); }
+    }
+    ns.round = Some(JsNum(1.0));
+    crate::month::sales::rank_bids(bids);
+    let best = bids.iter().find(|b| b.dropped != Some(true)).map(|b| (b.price.0, b.name.clone()));
+    let addr = rec.map_or(bbl.to_string(), |r| r.address);
+    news(s, if best.is_some() { NewsItemKind::Deal } else { NewsItemKind::Warn }, format!("Best and final · {addr}: {} raised, {} walked. {}", n2s(lifted), n2s(walked),
+        match &best { Some((px, who)) => format!("High bid {} from {who}.", money(*px)), None => "All bidders withdrew.".into() }));
+    Answer::msg(if best.is_some() { "Bids refreshed." } else { "They all walked." })
+}
+
+/// actions.ts acceptBid(s, parcels, bbl, index, name?): you take a bid, and find out whether the buyer meant it.
+fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, index: Option<usize>, name: Option<&str>) -> Answer {
+    let bids0: Vec<Bid> = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.bids.clone()).unwrap_or_default();
+    let mut index = index;
+    if let Some(nm) = name {
+        if index.and_then(|i| bids0.get(i)).map(|b| b.name.as_str()) != Some(nm) {
+            match bids0.iter().position(|b| b.name == nm) { Some(at) => index = Some(at), None => return Answer::err("That bid is not on the table.") }
+        }
+    }
+    let Some(i) = index.filter(|&i| bids0.get(i).is_some_and(|b| b.dropped != Some(true))) else { return Answer::err("That bid is not on the table.") };
+    let b = bids0[i].clone();
+    let rec = rec_of(s, p, bbl);
+    let addr = rec.map_or(bbl.to_string(), |r| r.address);
+    let now = crate::month::sales::walk_away_today(s, p, bbl, b.firmId.as_deref(), b.price.0);
+    let m = s.month.0;
+    if now.is_some_and(|(w, can, _)| !can || w <= 0.0) {
+        let bids = bids_of(s, bbl);
+        bids[i].dropped = Some(true);
+        bids[i].note = "Withdrew: its numbers no longer work.".into();
+        crate::month::sales::rank_bids(bids);
+        news(s, NewsItemKind::Warn, format!("{} withdrew from {addr} before signing: on today's numbers it would not buy it, or could not fund it.", b.name));
+        return Answer::msg(format!("{} withdrew.", b.name));
+    }
+    if let Some((walk, _, purse)) = now.filter(|(w, _, _)| *w < b.price.0) {
+        let reason = if purse { "their lender resized the loan" } else if b.countered == Some(true) { "they read the rent roll against today's market and did not like the rollover" }
+            else { "their committee would not approve the number" };
+        let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+        let mut o = empty_offer(walk, m + 2.0, &b.name, b.firmId.clone());
+        o.retrade = Some(reason.into());
+        o.max = Some(JsNum(walk));
+        ns.offer = Some(o);
+        ns.bids = None;
+        news(s, NewsItemKind::Warn, format!("{} has retraded {addr} — {reason}. Now {}, down from {}. Accept, counter or decline.", b.name, money(walk), money(b.price.0)));
+        return Answer::msg("They retraded you.");
+    }
+    let close_m = m + T::CONTRACT_CLOSE_M;
+    let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
+    let mut o = empty_offer(b.price.0, close_m, &b.name, b.firmId.clone());
+    o.contract = Some(true);
+    ns.offer = Some(o);
+    ns.bids = None;
+    news(s, NewsItemKind::Deal, format!("Under contract · {addr} · {} · {}. Closes {}; close early or start a 1031 if you want.", b.name, money(b.price.0), month_label(close_m)));
+    Answer::msg(format!("Under contract with {} at {} — it closes {} on its own.", b.name, money(b.price.0), month_label(close_m)))
+}
+
+/// The sale actions this module answers; None for a name it does not know.
+pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
+    const NAMES: [&str; 9] = ["listForSale", "setSaleInstructions", "repriceListing", "setBroker", "setBrokerAll", "counterSale", "counterBid", "bestAndFinal", "acceptBid"];
+    if !NAMES.contains(&name) { return None; }
+    // each answers on a clone (actions.ts clone), which carries none of the month's noted reserves
+    // (GameState.monthReserve; types.ts cloneStateRaw), and works on it; a refusal hands back the state it was
+    // given, which the dispatcher restores whole
+    s.monthReserve = None;
+    Some(match name {
+        "listForSale" => {
+            let (b, ask, mk) = (arg_str(a, 0).to_string(), arg_num(a, 1), a.get(2).and_then(Value::as_str) == Some("marketed"));
+            let ins = arg_obj(a, 3).clone();
+            lots::with_parcels(|p| list_for_sale(s, p, &b, ask, mk, &ins))
+        }
+        "setSaleInstructions" => set_sale_instructions(s, arg_str(a, 0), arg_obj(a, 1)),
+        "repriceListing" => { let (b, ask) = (arg_str(a, 0).to_string(), arg_num(a, 1)); lots::with_parcels(|p| reprice_listing(s, p, &b, ask)) }
+        "setBroker" => { let (b, on) = (arg_str(a, 0).to_string(), arg_bool(a, 1)); lots::with_parcels(|p| set_broker(s, p, &b, on)) }
+        "setBrokerAll" => { let on = arg_bool(a, 0); lots::with_parcels(|p| set_broker_all(s, p, on)) }
+        "counterSale" => { let (b, px) = (arg_str(a, 0).to_string(), arg_num(a, 1)); lots::with_parcels(|p| counter_sale(s, p, &b, px)) }
+        "counterBid" => { let (b, i, px) = (arg_str(a, 0).to_string(), idx_of(a, 1), arg_num(a, 2)); lots::with_parcels(|p| counter_bid(s, p, &b, i, px)) }
+        "bestAndFinal" => { let b = arg_str(a, 0).to_string(); lots::with_parcels(|p| best_and_final(s, p, &b)) }
+        "acceptBid" => {
+            let (b, i, nm) = (arg_str(a, 0).to_string(), idx_of(a, 1), a.get(2).and_then(Value::as_str).map(String::from));
+            lots::with_parcels(|p| accept_bid(s, p, &b, i, nm.as_deref()))
+        }
+        _ => return None,
+    })
+}

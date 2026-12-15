@@ -30,7 +30,7 @@ import { splitMonthCf } from "./jv";
 import { tickTalks, reconcileContracts, approachLive, approachLastM } from "./acquire";
 import { tickLoan, productById, loanLender, stackPayoff, balloonLadder, drawLeaseUpReserve, leaseUpRoom, BALLOON_NOTICE_M, COVENANT_TRAIL_M } from "./debt";
 import { markSponsor } from "./sponsor";
-import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve } from "./credit";
+import { tickLoc, coverCashShortfall, locAvailable, locRate, fundableNow, fundCashNeed, parkedOnLine, monthlyDebtService, operatingReserve, locMemoOf } from "./credit";
 import { releaseCost, tickFacility, FACILITY_CURE_M } from "./facility";
 import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
 import { migrateHolderIds } from "./holderIds";
@@ -1532,9 +1532,151 @@ export function closeDeedsMonth(s: GameState): void {
  * really meets in the month, and to say at which step the two first differ.
  * The name is the step's in engine-rs (month/mod.rs).
  */
-export const monthStepHook: { on: null | ((name: string, s: GameState, run: () => unknown) => unknown) } = { on: null };
-function viaRs<T>(name: string, s: GameState, run: () => T): T {
-  return monthStepHook.on ? (monthStepHook.on(name, s, run) as T) : run();
+export const monthStepHook: { on: null | ((name: string, s: GameState, run: () => unknown, args?: () => unknown) => unknown) } = { on: null };
+/** `args`: what a step is handed besides the state (a deed, its month's income), asked for only while the hook is on. */
+function viaRs<T>(name: string, s: GameState, run: () => T, args?: () => unknown): T {
+  return monthStepHook.on ? (monthStepHook.on(name, s, run, args) as T) : run();
+}
+
+/**
+ * THE PLAYER'S DEEDS, ONE MONTH: each building's income, its loans (tickLoan), the books, the lease-up reserve, a
+ * partner's share, the quarter's report on the asset, and the month's cash into the account. One step of the month
+ * (RUST_PORT_PLAN.md: every block of tickMonthSteps a named step).
+ */
+export function holdingsMonth(s: GameState, parcels: ParcelTable): void {
+  // holdings: collect NOI, run the debt stack, finish renovations
+  let monthCF = 0;
+  for (const h of Object.values(s.holdings)) {
+    const rec = resolveRec(parcels, s, h.bbl);
+    if (!rec) continue;
+    if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) finishRenovation(s, h, rec);
+    // Deed NOI — building roll OR the absolutely-net ground coupon. holdingNOIYr
+    // is correctly zero on a leased fee (opex sits with the lessee); cash still
+    // arrives as ground rent and every CF / DSCR figure has to see it.
+    const noiQ = ownedMonthlyNoi(s, parcels, h);
+    // The covenant's trailing twelve months (Holding.noi12): this month's NOI
+    // goes on before the loan is tested, so a quarter-end test reads the
+    // quarter that just closed.
+    (h.noi12 ??= []).push(Math.round(noiQ));
+    if (h.noi12.length > COVENANT_TRAIL_M) h.noi12.shift();
+    // `swept.principal` is the part of debtCash that was a cash-sweep
+    // prepayment: the same dollars leave the deed (cf below is unchanged, so a
+    // JV split and a vehicle's settlement move exactly what they did), but
+    // they are principal repaid, not debt service (types.ts logPrincipal).
+    const swept = { principal: 0 };
+    const debtCash = tickLoan(s, parcels, rec, h, noiQ, swept); // may refi, sweep, or force a sale
+    logBooks(s, "noi", noiQ, h.bbl);
+    // The income statement's revenue line, off the same operating statement
+    // the quarterly report below reads (a leased fee's revenue is its coupon).
+    stampPnlDeed(s, h, noiQ, h.groundLeased ? null : (operatingStatement(rec, s.econ, h, s.month).egi ?? 0));
+    logBooks(s, "debtSvc", debtCash - swept.principal, h.bbl);
+    logPrincipal(s, -swept.principal, h.bbl);
+    if (!s.holdings[h.bbl]) continue; // forced sale removed it
+    let cf = noiQ - debtCash;
+    h.cfHistory.push(Math.round(cf));
+    if (h.cfHistory.length > 40) h.cfHistory.shift();
+    // A NEW BUILDING THAT CANNOT CARRY ITS LOAN DRAWS ITS LEASE-UP RESERVE
+    // (Loan.leaseUpRoom) — the deficit line a construction budget finances,
+    // advanced by the lender rather than paid from the firm's account. The
+    // reserve closes once the last shell floor is let and the building covers
+    // its debt: what was never drawn is never borrowed.
+    if (h.loan?.leaseUpRoom) {
+      if (cf < 0) cf += drawLeaseUpReserve(s, h, -cf, false);
+      else if (!h.shellSf) {
+        const left = h.loan.leaseUpRoom;
+        delete h.loan.leaseUpRoom;
+        s.news.unshift({
+          q: s.month, kind: "info",
+          text: `Lease-up reserve closed · ${rec.address}: leased and covering debt service. ${money(left)} undrawn.`,
+        });
+      }
+    }
+    // Vehicle deeds keep their cash in the vehicle — promote needs a
+    // counterparty, and GP liquidity is not LP capital. The two `logBooks`
+    // lines above already settled this month's NOI into `fund.cash` and the
+    // debt service out of it (see settleVehicleDeedFlow in types.ts), so the
+    // net arrives in the operating account here only to be matched by what
+    // they moved. A month whose debt service outruns the NOI is the vehicle's
+    // to fund — its cash, then a capital call — never silently the sponsor's.
+    monthCF += splitMonthCf(s, h, cf);   // a JV partner takes (or funds) its share
+
+    // THE QUARTERLY REPORT ON ONE ASSET. See Holding.hist — the three lines an
+    // owner watches, stamped at the same moment the month's NOI is booked so
+    // the history and the cheque can never disagree. Rent is the in-place
+    // average over LET space, not over the building, because a half-empty
+    // tower at $40 is a $40 building with a leasing problem, not a $20 one.
+    // Ground-leased fees stamp the coupon (no roll of yours) so the chart does
+    // not read as a permanently empty building.
+    if (s.month % 3 === 0 && (rec.bldgArea > 0 || h.groundLeased)) {
+      const occNow = h.groundLeased ? 1 : physicalOcc(rec, h);
+      const os = h.groundLeased ? null : operatingStatement(rec, s.econ, h, s.month);
+      const letSf = occNow * rec.bldgArea;
+      // Contract rent on LET space — include free-rent concessions. Dividing
+      // only collecting base rent by physical occupancy made a newly signed
+      // abated lease look like the building had let at $0/sf.
+      const rentPsf = h.groundLeased
+        ? 0
+        : (letSf > 0 && os ? (os.baseRent + os.freeRent) / letSf : 0);
+      (h.hist ??= []).push([
+        s.month,
+        Math.round(occNow * 1000),
+        Math.round(rentPsf * 100),
+        Math.round(noiQ * 12),
+      ]);
+      // 100 years of quarters. Past that the early rows go, which is the right
+      // end to lose: nobody underwrites off the first decade of a century-old
+      // hold, and the alternative is a save that grows without limit.
+      if (h.hist.length > 400) h.hist.shift();
+    }
+  }
+  s.cash += monthCF;
+
+}
+
+/**
+ * AFTER THE DEEDS: the facility's month, the line covering a negative account, and the one notice that the line is
+ * paying the notes. `drawnAtOpen` is what the line had drawn as the month opened.
+ */
+export function debtClaims(s: GameState, parcels: ParcelTable, drawnAtOpen: number): void {
+  // THE FACILITY, AFTER THE BUILDINGS AND BEFORE THE OVERHEAD.
+  //
+  // It runs here rather than inside the loop above because it is not a fact
+  // about any one building: one payment, one covenant test struck on the whole
+  // pool, one cure. It takes its own cash — the same way `tickLoan` does — and
+  // reports what it took as debt service (the scheduled payment and renewal
+  // fees) so the ledger carries it on the same line as every other loan's.
+  // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
+  // itself as principal repaid (logPrincipal).
+  {
+    const facCash = viaRs("tickFacility", s, () => tickFacility(s, parcels));
+    if (facCash !== 0) logBooks(s, "debtSvc", facCash);
+  }
+
+  // DEBT HAS FIRST CLAIM ON LIQUIDITY. Cover a negative balance from the line
+  // before the workout desk looks at anybody, then let that desk auto-cure any
+  // file the firm can fund. Order matters: NOI → debt → line → workouts.
+  coverCashShortfall(s, parcels);
+  // ONE NOTICE, NOT A MONTHLY ALARM. A firm that runs its operating account dry
+  // and lets the revolver carry the notes is not missing payments, and should
+  // not be told it is — but it should be told once that it is now borrowing at
+  // index+400 to make them. Any draw this month counts: once the account is
+  // overdrawn the first cheque of the month draws for the whole hole, so by
+  // the time the notes fall due the line has usually already been used.
+  if (s.loc) {
+    const lineDrew = (s.loc.drawnTotal ?? 0) - drawnAtOpen;
+    if (lineDrew > 0 && monthlyDebtService(s) > 0) {
+      if (!s.loc.payingNotes) {
+        s.loc.payingNotes = true;
+        s.news.unshift({
+          q: s.month, kind: "info",
+          text: `Operating cash exhausted. Your line of credit drew $${Math.round(lineDrew / 1000).toLocaleString()}K `
+            + `to keep notes current; it will keep paying while it has room, at ${locRate(s).toFixed(2)}%.`,
+        });
+      }
+    } else if (s.loc.payingNotes && s.cash > 0) {
+      delete s.loc.payingNotes;
+    }
+  }
 }
 
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
@@ -1700,132 +1842,12 @@ function* tickMonthSteps(
 
   viaRs("closeExchanges", s, () => closeExchanges(s));
 
-  // holdings: collect NOI, run the debt stack, finish renovations
-  let monthCF = 0;
-  for (const h of Object.values(s.holdings)) {
-    const rec = resolveRec(parcels, s, h.bbl);
-    if (!rec) continue;
-    if (h.renovatingUntilM !== undefined && s.month >= h.renovatingUntilM) finishRenovation(s, h, rec);
-    // Deed NOI — building roll OR the absolutely-net ground coupon. holdingNOIYr
-    // is correctly zero on a leased fee (opex sits with the lessee); cash still
-    // arrives as ground rent and every CF / DSCR figure has to see it.
-    const noiQ = ownedMonthlyNoi(s, parcels, h);
-    // The covenant's trailing twelve months (Holding.noi12): this month's NOI
-    // goes on before the loan is tested, so a quarter-end test reads the
-    // quarter that just closed.
-    (h.noi12 ??= []).push(Math.round(noiQ));
-    if (h.noi12.length > COVENANT_TRAIL_M) h.noi12.shift();
-    // `swept.principal` is the part of debtCash that was a cash-sweep
-    // prepayment: the same dollars leave the deed (cf below is unchanged, so a
-    // JV split and a vehicle's settlement move exactly what they did), but
-    // they are principal repaid, not debt service (types.ts logPrincipal).
-    const swept = { principal: 0 };
-    const debtCash = tickLoan(s, parcels, rec, h, noiQ, swept); // may refi, sweep, or force a sale
-    logBooks(s, "noi", noiQ, h.bbl);
-    // The income statement's revenue line, off the same operating statement
-    // the quarterly report below reads (a leased fee's revenue is its coupon).
-    stampPnlDeed(s, h, noiQ, h.groundLeased ? null : (operatingStatement(rec, s.econ, h, s.month).egi ?? 0));
-    logBooks(s, "debtSvc", debtCash - swept.principal, h.bbl);
-    logPrincipal(s, -swept.principal, h.bbl);
-    if (!s.holdings[h.bbl]) continue; // forced sale removed it
-    let cf = noiQ - debtCash;
-    h.cfHistory.push(Math.round(cf));
-    if (h.cfHistory.length > 40) h.cfHistory.shift();
-    // A NEW BUILDING THAT CANNOT CARRY ITS LOAN DRAWS ITS LEASE-UP RESERVE
-    // (Loan.leaseUpRoom) — the deficit line a construction budget finances,
-    // advanced by the lender rather than paid from the firm's account. The
-    // reserve closes once the last shell floor is let and the building covers
-    // its debt: what was never drawn is never borrowed.
-    if (h.loan?.leaseUpRoom) {
-      if (cf < 0) cf += drawLeaseUpReserve(s, h, -cf, false);
-      else if (!h.shellSf) {
-        const left = h.loan.leaseUpRoom;
-        delete h.loan.leaseUpRoom;
-        s.news.unshift({
-          q: s.month, kind: "info",
-          text: `Lease-up reserve closed · ${rec.address}: leased and covering debt service. ${money(left)} undrawn.`,
-        });
-      }
-    }
-    // Vehicle deeds keep their cash in the vehicle — promote needs a
-    // counterparty, and GP liquidity is not LP capital. The two `logBooks`
-    // lines above already settled this month's NOI into `fund.cash` and the
-    // debt service out of it (see settleVehicleDeedFlow in types.ts), so the
-    // net arrives in the operating account here only to be matched by what
-    // they moved. A month whose debt service outruns the NOI is the vehicle's
-    // to fund — its cash, then a capital call — never silently the sponsor's.
-    monthCF += splitMonthCf(s, h, cf);   // a JV partner takes (or funds) its share
+  // holdings: collect NOI, run the debt stack, finish renovations (holdingsMonth)
+  // (In Rust each of these two is handed the line's memo, credit.ts locMemoOf, and hands back the one it leaves.)
+  viaRs("holdingsMonth", s, () => { holdingsMonth(s, parcels); return locMemoOf(s); }, () => ({ locMemo: locMemoOf(s) }));
 
-    // THE QUARTERLY REPORT ON ONE ASSET. See Holding.hist — the three lines an
-    // owner watches, stamped at the same moment the month's NOI is booked so
-    // the history and the cheque can never disagree. Rent is the in-place
-    // average over LET space, not over the building, because a half-empty
-    // tower at $40 is a $40 building with a leasing problem, not a $20 one.
-    // Ground-leased fees stamp the coupon (no roll of yours) so the chart does
-    // not read as a permanently empty building.
-    if (s.month % 3 === 0 && (rec.bldgArea > 0 || h.groundLeased)) {
-      const occNow = h.groundLeased ? 1 : physicalOcc(rec, h);
-      const os = h.groundLeased ? null : operatingStatement(rec, s.econ, h, s.month);
-      const letSf = occNow * rec.bldgArea;
-      // Contract rent on LET space — include free-rent concessions. Dividing
-      // only collecting base rent by physical occupancy made a newly signed
-      // abated lease look like the building had let at $0/sf.
-      const rentPsf = h.groundLeased
-        ? 0
-        : (letSf > 0 && os ? (os.baseRent + os.freeRent) / letSf : 0);
-      (h.hist ??= []).push([
-        s.month,
-        Math.round(occNow * 1000),
-        Math.round(rentPsf * 100),
-        Math.round(noiQ * 12),
-      ]);
-      // 100 years of quarters. Past that the early rows go, which is the right
-      // end to lose: nobody underwrites off the first decade of a century-old
-      // hold, and the alternative is a save that grows without limit.
-      if (h.hist.length > 400) h.hist.shift();
-    }
-  }
-  s.cash += monthCF;
-
-  // THE FACILITY, AFTER THE BUILDINGS AND BEFORE THE OVERHEAD.
-  //
-  // It runs here rather than inside the loop above because it is not a fact
-  // about any one building: one payment, one covenant test struck on the whole
-  // pool, one cure. It takes its own cash — the same way `tickLoan` does — and
-  // reports what it took as debt service (the scheduled payment and renewal
-  // fees) so the ledger carries it on the same line as every other loan's.
-  // Its principal beyond the schedule — a cure, the sweep, a payoff — it books
-  // itself as principal repaid (logPrincipal).
-  {
-    const facCash = viaRs("tickFacility", s, () => tickFacility(s, parcels));
-    if (facCash !== 0) logBooks(s, "debtSvc", facCash);
-  }
-
-  // DEBT HAS FIRST CLAIM ON LIQUIDITY. Cover a negative balance from the line
-  // before the workout desk looks at anybody, then let that desk auto-cure any
-  // file the firm can fund. Order matters: NOI → debt → line → workouts.
-  viaRs("coverCashShortfall", s, () => coverCashShortfall(s, parcels));
-  // ONE NOTICE, NOT A MONTHLY ALARM. A firm that runs its operating account dry
-  // and lets the revolver carry the notes is not missing payments, and should
-  // not be told it is — but it should be told once that it is now borrowing at
-  // index+400 to make them. Any draw this month counts: once the account is
-  // overdrawn the first cheque of the month draws for the whole hole, so by
-  // the time the notes fall due the line has usually already been used.
-  if (s.loc) {
-    const lineDrew = (s.loc.drawnTotal ?? 0) - drawnAtOpen;
-    if (lineDrew > 0 && monthlyDebtService(s) > 0) {
-      if (!s.loc.payingNotes) {
-        s.loc.payingNotes = true;
-        s.news.unshift({
-          q: s.month, kind: "info",
-          text: `Operating cash exhausted. Your line of credit drew $${Math.round(lineDrew / 1000).toLocaleString()}K `
-            + `to keep notes current; it will keep paying while it has room, at ${locRate(s).toFixed(2)}%.`,
-        });
-      }
-    } else if (s.loc.payingNotes && s.cash > 0) {
-      delete s.loc.payingNotes;
-    }
-  }
+  // the facility, the line covering the account, and the line's one notice (debtClaims)
+  viaRs("debtClaims", s, () => { debtClaims(s, parcels, drawnAtOpen); return locMemoOf(s); }, () => ({ drawnAtOpen, locMemo: locMemoOf(s) }));
   viaRs("tickWorkouts", s, () => tickWorkouts(s, parcels));
 
   viaRs("chargeFirmMonth", s, () => chargeFirmMonth(s, parcels));

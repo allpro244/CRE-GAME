@@ -3547,14 +3547,6 @@ export class RealCityLayer {
           for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; inst("fin", Math.cos(a) * r * 0.985, Math.sin(a) * r * 0.985, z1, 1, a + Math.PI / 2, fhgt); }
           break;
         }
-        case "telescope": {
-          // an ellipse that steps in twice, like the case of a lipstick
-          const a = Math.min(A, B * 1.6), b = B;
-          vol(ellipse(40, a, b), 0, H * 0.56, true);
-          vol(ellipse(40, a * 0.86, b * 0.86), H * 0.56, H * 0.8, true);
-          vol(ellipse(40, a * 0.72, b * 0.72), H * 0.8, H, true, true);
-          break;
-        }
         case "prisms": {
           // a square cut corner to corner into four triangular shafts, each
           // stopping at its own height under a slope that rises to the centre

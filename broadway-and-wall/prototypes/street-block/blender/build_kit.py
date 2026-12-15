@@ -35,7 +35,7 @@ COLS = {
     "timber": (0.32, 0.2, 0.12), "steel": (0.08, 0.08, 0.09), "brick": (0.45, 0.2, 0.14),
     "coping": (0.6, 0.58, 0.54), "door": (0.12, 0.14, 0.13), "metal": (0.55, 0.56, 0.56),
     "louvre": (0.3, 0.31, 0.32), "fan": (0.04, 0.04, 0.045), "roofing": (0.18, 0.18, 0.19),
-    "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28),
+    "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
 }
 
 
@@ -340,8 +340,8 @@ def balcony():
     glass or bar infill, on the wall at y = 0, reaching out along -y; x along the wall"""
     p = Part("balcony")
     W, D = 2.7, 1.35
-    p.box("coping", (0, -D / 2, 0.075), (W, D, 0.15))        # a 15 cm slab, flush to the wall
-    p.box("coping", (0, -D + 0.02, -0.02), (W, 0.04, 0.04))     # the drip
+    p.box("slab", (0, -D / 2, 0.075), (W, D, 0.15))          # a 15 cm slab, flush to the wall
+    p.box("slab", (0, -D + 0.02, -0.02), (W, 0.04, 0.04))       # the drip
     p.box("steel", (0, -D + 0.05, 1.2), (W, 0.05, 0.05))        # top rail, 1.05 m over the slab
     for x in (-W / 2 + 0.03, W / 2 - 0.03):
         p.box("steel", (x, -D / 2, 1.2), (0.05, D, 0.05))

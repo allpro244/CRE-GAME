@@ -205,23 +205,54 @@ def bollard():
     p.save("bollard")
 
 
+def lathe(p, m, prof, seg=32):
+    """a surface of revolution about z from a profile [(r, z), ...] (bottom to top)"""
+    rings = []
+    for (r, z) in prof:
+        rings.append([p.bm.verts.new((math.cos(i / seg * math.tau) * r, math.sin(i / seg * math.tau) * r, z)) for i in range(seg)])
+    k = p.mi(m)
+    for j in range(len(rings) - 1):
+        for i in range(seg):
+            i2 = (i + 1) % seg
+            f = p.bm.faces.new([rings[j][i], rings[j][i2], rings[j + 1][i2], rings[j + 1][i]])
+            f.material_index = k
+
+
 def fountain():
+    """A turned stone fountain: a paved granite ring round a basin whose rim is a moulded
+    coping, water in the basin and in a raised bowl on a fluted pedestal, a jet from a
+    finial, and sheets of water spilling from the bowl's lip. 'water' takes the city's
+    water material in Godot; the spill and jet are white, rough water."""
     reset()
-    stone = mat("stone", (0.72, 0.69, 0.63), 0.8)
+    stone = mat("stone", (0.3, 0.28, 0.25), 0.75)
+    pave = mat("fountainpave", (0.2, 0.2, 0.19), 0.8)
     water = mat("water", (0.2, 0.35, 0.4), 0.05)
+    spill = mat("spill", (0.8, 0.85, 0.88), 0.35)
     p = Part()
     R = 4.0
-    seg = 24
-    # the basin wall as a ring of boxes, the floor of water inside
-    for i in range(seg):
-        a = i / seg * math.tau
-        p.box(stone, (math.cos(a) * R, math.sin(a) * R, 0.3), (0.5, R * math.tau / seg + 0.05, 0.6), a)
-    p.cyl(water, (0, 0, 0.42), R - 0.2, 0.04, seg)
-    p.cyl(stone, (0, 0, 1.0), 0.45, 2.0, 12)
-    p.cyl(stone, (0, 0, 1.6), 1.5, 0.25, 16, r2=1.1)
-    p.cyl(water, (0, 0, 1.74), 1.15, 0.03, 16)
-    p.cyl(stone, (0, 0, 2.6), 0.6, 0.18, 12, r2=0.4)
-    p.cyl(stone, (0, 0, 2.95), 0.12, 0.6, 8)
+    # the paved ring, flush with the lawn or plaza
+    lathe(p, pave, [(R + 2.2, 0.01), (R + 0.3, 0.01)], 40)
+    # the basin wall: outside face, a moulded coping (torus-like roll and fillet), inside face
+    lathe(p, stone, [(R + 0.32, 0.0), (R + 0.32, 0.35), (R + 0.42, 0.42), (R + 0.45, 0.52), (R + 0.38, 0.62),
+                     (R + 0.2, 0.66), (R - 0.05, 0.64), (R - 0.12, 0.56), (R - 0.12, 0.2)], 40)
+    # the basin's floor, pale tiles under clear water, and the water
+    floor = mat("basinfloor", (0.35, 0.45, 0.45), 0.6)
+    lathe(p, floor, [(R - 0.12, 0.06), (0.0, 0.06)], 40)
+    lathe(p, floor, [(R - 0.12, 0.06), (R - 0.12, 0.42)], 40)
+    lathe(p, water, [(R - 0.12, 0.42), (0.0, 0.42)], 40)
+    # the pedestal: a base, a fluted shaft (a 12-sided column), a neck
+    lathe(p, stone, [(1.0, 0.42), (1.0, 0.6), (0.75, 0.7), (0.55, 0.75)], 24)
+    lathe(p, stone, [(0.42, 0.75), (0.42, 1.55), (0.5, 1.6), (0.32, 1.7)], 12)
+    # the raised bowl: underside curve up to a rolled lip, water inside
+    lathe(p, stone, [(0.32, 1.7), (0.9, 1.78), (1.4, 1.92), (1.62, 2.05), (1.66, 2.16), (1.55, 2.2), (1.45, 2.1)], 32)
+    lathe(p, floor, [(1.45, 1.98), (0.0, 1.98)], 32)
+    lathe(p, water, [(1.45, 2.12), (0.0, 2.12)], 32)
+    # the finial and its jet
+    lathe(p, stone, [(0.25, 2.12), (0.25, 2.4), (0.35, 2.5), (0.12, 2.7), (0.05, 2.75)], 12)
+    lathe(p, spill, [(0.07, 2.75), (0.05, 3.9), (0.1, 4.25), (0.0, 4.3)], 10)
+    lathe(p, spill, [(0.1, 4.2), (0.45, 4.15), (0.8, 3.7), (1.05, 2.9), (1.2, 2.15)], 20)
+    # the water spilling from the bowl's lip, a thin skirt falling and spreading to the basin
+    lathe(p, spill, [(1.66, 2.14), (1.72, 1.6), (1.82, 0.95), (1.95, 0.44)], 32)
     p.save("fountain")
 
 
@@ -324,24 +355,33 @@ def boat():
     p = Part()
     L, W = 8.0, 2.7
 
-    def plan(k, bow):
-        # stern square, sides straight to 55% then curving in to a fine bow
-        pts = [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2)]
-        for t in (0.1, 0.35, 0.6, 0.8, 0.93):
-            y = -L / 2 + L * (0.45 + 0.55 * t)
-            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
-            pts.append((w, y))
-        pts.append((0.0, L / 2 * bow))
-        for t in (0.93, 0.8, 0.6, 0.35, 0.1):
-            y = -L / 2 + L * (0.45 + 0.55 * t)
-            w = W / 2 * k * math.cos(t * math.pi / 2) ** 0.7
-            pts.append((-w, y))
-        return pts
-    p.slab(anti, plan(0.82, 0.92), -0.4, 0.0)
-    p.slab(paint, plan(0.94, 0.97), 0.0, 0.4)
-    p.slab(paint, plan(1.0, 1.0), 0.4, 0.8)
-    p.slab(trim, plan(1.02, 1.01), 0.62, 0.7)
-    p.slab(deck, plan(0.9, 0.93), 0.8, 0.82)
+    # the hull lofted through stacked rings: a V bottom (narrow keel), the bilge turning
+    # round to near-vertical topsides, the sheer rising toward the bow; the waterline
+    # divides antifouling below from paint above
+    def ring(k, z, sheer):
+        pts = []
+        n = 9
+        for i in range(n + 1):                      # starboard, stern to bow
+            t = i / n
+            y = -L / 2 + L * t
+            w = W / 2 * k * (1.0 if t < 0.55 else math.cos((t - 0.55) / 0.45 * math.pi / 2) ** 0.8)
+            pts.append((w, y, z + sheer * t * t))
+        port = [(-x, y, z) for (x, y, z) in reversed(pts[1:-1])]
+        return pts + port
+    levels = [(0.12, -0.4, 0.0, anti), (0.55, -0.25, 0.0, anti), (0.86, 0.0, 0.05, paint), (0.97, 0.35, 0.25, paint), (1.0, 0.8, 0.45, paint)]
+    rings = [[p.bm.verts.new(v) for v in ring(k, z, sh)] for (k, z, sh, m) in levels]
+    for j in range(len(rings) - 1):
+        kk = p.mi(levels[j + 1][3] if j > 0 else levels[0][3])
+        r0, r1 = rings[j], rings[j + 1]
+        for i in range(len(r0)):
+            i2 = (i + 1) % len(r0)
+            f = p.bm.faces.new([r0[i], r0[i2], r1[i2], r1[i]])
+            f.material_index = kk
+    kb = p.mi(anti)
+    f = p.bm.faces.new(list(reversed(rings[0])))
+    f.material_index = kb
+    p.slab(trim, [(x, y) for (x, y, z) in ring(1.02, 0, 0)][::1] if False else [(-W / 2 * 1.02, -L / 2), (W / 2 * 1.02, -L / 2), (W / 2 * 1.02, 0.4), (-W / 2 * 1.02, 0.4)], 0.62, 0.7)
+    p.slab(deck, [(-W / 2 * 0.92, -L / 2 + 0.1), (W / 2 * 0.92, -L / 2 + 0.1), (W / 2 * 0.92, 0.4), (0.0, L / 2 - 0.6), (-W / 2 * 0.92, 0.4)], 0.8, 0.82)
     # cabin forward of midships, a raked screen, a cockpit with seats behind
     p.slab(white, [(-0.95, -0.4), (0.95, -0.4), (0.8, 1.6), (-0.8, 1.6)], 0.82, 1.6)
     p.box(glass, (0, -0.42, 1.25), (1.7, 0.03, 0.5))
@@ -575,13 +615,120 @@ def tree(name, seed, trunk_h, trunk_r, crown_c, crown_r, cards, card_size, limbs
     p.save(name, recalc=False)
 
 
+def grown_tree(name, seed, sp):
+    """A branched tree, grown recursively: a trunk to the crown base, limbs at the species'
+    angle, branches and twigs off them (each a tapered, gently bending tube), and leaf-cluster
+    cards at true scale round the twigs' outer ends. Written twice from one skeleton:
+    <name>.glb (near: every twig, ~0.6 m cards) and <name>_lod.glb (far: limbs and branches,
+    a few big cards). Materials as tree(): bark_*, leaves_* (swapped in Godot)."""
+    import random
+    from mathutils import Vector, Matrix
+    rnd = random.Random(seed)
+    segs = []      # (a, b, r0, r1, depth)
+    tips = []      # (point, direction, depth)
+
+    def grow(p, d, length, r, depth):
+        # a branch of 3 sub-segments bending a little toward light (up) and at random
+        n = 3
+        pts = [p]
+        dirs = [d]
+        cur = p.copy(); cd = d.copy()
+        for i in range(n):
+            cd = (cd + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * sp["wiggle"] + Vector((0, 0, sp["up"]))).normalized()
+            nxt = cur + cd * (length / n)
+            segs.append((cur, nxt, r * (1 - i / n * 0.6), r * (1 - (i + 1) / n * 0.6), depth))
+            cur = nxt
+            pts.append(cur); dirs.append(cd)
+        if depth >= sp["depth"]:
+            tips.append((cur, cd, depth))
+            return
+        kids = sp["kids"][depth]
+        for k in range(kids):
+            t = rnd.uniform(sp["kid_from"], 1.0)
+            j = min(n, max(1, int(round(t * n))))
+            base = pts[j]
+            parent = dirs[j]
+            # the child leaves its parent at the species' angle, round it at a golden step
+            ang = math.radians(sp["angle"][depth] + rnd.uniform(-12, 12))
+            roll = k * 2.39996 + rnd.uniform(-0.4, 0.4)
+            perp = parent.orthogonal().normalized()
+            perp = Matrix.Rotation(roll, 3, parent) @ perp
+            cdir = (parent * math.cos(ang) + perp * math.sin(ang)).normalized()
+            grow(base, cdir, length * sp["shrink"] * rnd.uniform(0.8, 1.1), r * sp["rshrink"], depth + 1)
+
+    # the trunk, then the limbs from its top
+    top = Vector((0, 0, sp["trunk"]))
+    segs.append((Vector((0, 0, 0)), top, sp["r"], sp["r"] * 0.8, -1))
+    for k in range(sp["limbs"]):
+        a = k * math.tau / sp["limbs"] + rnd.uniform(-0.3, 0.3)
+        ang = math.radians(sp["angle0"] + rnd.uniform(-8, 8))
+        d = Vector((math.cos(a) * math.sin(ang), math.sin(a) * math.sin(ang), math.cos(ang)))
+        grow(top - Vector((0, 0, 0.2)), d, sp["limb"] * rnd.uniform(0.85, 1.1), sp["r"] * 0.55, 0)
+    if sp.get("leader"):
+        grow(top, Vector((0, 0, 1)), sp["limb"] * 1.1, sp["r"] * 0.5, 0)
+
+    for lod in (False, True):
+        reset()
+        bark = mat(sp["bark"], (0.07, 0.055, 0.04), 0.9)
+        leaves = mat(sp["leaves"], (0.25, 0.4, 0.15), 0.8)
+        p = Part()
+        p.cyl(bark, (0, 0, 0.18), sp["r"] * 1.9, 0.36, 10, r2=sp["r"] * 1.05)
+        for (a0, b0, r0, r1, depth) in segs:
+            if lod and depth >= sp["depth"]:
+                continue
+            seg = 8 if depth < 0 else (6 if depth < 1 else (4 if depth < sp["depth"] else 3))
+            _limb(p, bark, a0, b0, max(r0, 0.012), max(r1, 0.008), seg)
+        bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
+        uv_layer = p.bm.loops.layers.uv.verify()
+        kl = p.mi(leaves)
+        per_tip = 1 if lod else sp["cards"]
+        size = sp["card"] * (sp["lod_card"] if lod else 1.0)
+        for (pt, d, depth) in tips:
+            if lod and rnd.random() > sp["lod_keep"]:
+                continue
+            for c in range(per_tip):
+                cpos = pt + d * rnd.uniform(-0.2, 0.3) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.6, 1))) * sp["spread"] * (1.6 if lod else 1.0)
+                n = (d + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(0, 1.2)))).normalized()
+                tx = Vector((0, 0, 1)).cross(n)
+                if tx.length < 0.1:
+                    tx = Vector((1, 0, 0))
+                tx.normalize()
+                ty = n.cross(tx).normalized()
+                rot = rnd.uniform(0, math.tau)
+                tx, ty = tx * math.cos(rot) + ty * math.sin(rot), ty * math.cos(rot) - tx * math.sin(rot)
+                h = size * rnd.uniform(0.85, 1.15) / 2
+                vv = [p.bm.verts.new(q) for q in (cpos - tx * h - ty * h, cpos + tx * h - ty * h, cpos + tx * h + ty * h, cpos - tx * h + ty * h)]
+                f = p.bm.faces.new(vv)
+                f.material_index = kl
+                for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+                    loop[uv_layer].uv = uv
+        p.save(name + ("_lod" if lod else ""), recalc=False)
+
+
+SPECIES = {
+    # London plane: a clean trunk, three or four big limbs rising at ~40 degrees into a broad,
+    # open, round crown; big leaves
+    "plane": dict(trunk=2.9, r=0.19, limbs=4, angle0=38, limb=3.2, angle=[42, 48, 52], kids=[3, 3, 3],
+                  kid_from=0.35, shrink=0.62, rshrink=0.55, depth=3, wiggle=0.25, up=0.12,
+                  cards=6, card=0.75, spread=0.5, lod_card=3.2, lod_keep=0.45, bark="bark_plane", leaves="leaves_plane"),
+    # honey locust: a vase of limbs spreading wide and flat in layers; fine, airy leaflets
+    "locust": dict(trunk=2.4, r=0.15, limbs=5, angle0=55, limb=3.4, angle=[55, 60, 62], kids=[3, 3, 2],
+                   kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.3, up=0.05,
+                   cards=4, card=0.65, spread=0.55, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_locust"),
+    # callery pear: a leader and tight, upright limbs; a dense, narrow oval
+    "pear": dict(trunk=1.8, r=0.12, limbs=4, angle0=22, limb=2.6, angle=[28, 32, 35], kids=[3, 3, 3],
+                 kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.2, up=0.25, leader=True,
+                 cards=5, card=0.55, spread=0.38, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_pear"),
+}
+
+
 def street_trees():
-    # London plane: the city's street tree, a broad round crown on a clean mottled trunk
-    tree("tree_plane", 7, 2.9, 0.17, (0, 0, 5.6), (2.8, 2.8, 2.6), 120, 1.9, 4, "bark_plane", "leaves_plane")
-    # honey locust: an airy, spreading vase of small leaves, dark furrowed bark
-    tree("tree_locust", 11, 2.6, 0.14, (0, 0, 5.2), (3.1, 3.1, 2.0), 95, 1.7, 5, "bark_brown", "leaves_locust")
-    # callery pear: a narrow upright oval, dense
-    tree("tree_pear", 13, 1.9, 0.12, (0, 0, 4.4), (1.7, 1.7, 2.8), 100, 1.5, 3, "bark_brown", "leaves_pear")
+    for spn, sp in SPECIES.items():
+        grown_tree("tree_" + spn, 7 + len(spn), sp)
+        # a young tree of the same kind: smaller, thinner, a level less
+        y = dict(sp)
+        y.update(trunk=sp["trunk"] * 0.8, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
+        grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
 bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

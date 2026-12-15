@@ -705,9 +705,14 @@ Surf storey(Ctx c, Surf S) {
 	float rev = c.FB.w;
 	vec2 g = q + c.d.xy / c.d.z * rev;
 	if (!in_shape(g, hw, y0, y1, shape)) {
+		// the reveal: the sill catches the sky (a pale stone or painted sill, lit), the jambs are in
+		// half shade, the head in deep shade, darkest right under it where the glass meets it
 		bool head = g.y > y1 - (shape == W_RECT ? 0.0 : 0.3);
+		bool sill = g.y < y0;
 		vec3 jc = (c.kind == K_STONE || c.kind == K_DECO || c.kind == K_TERRA ? c.tr : c.wall);
-		Surf s = flat_surf(jc * (head ? 0.35 : 0.6), 0.85);
+		float k = head ? 0.25 + 0.15 * smoothstep(y1 + rev, y1, g.y) : (sill ? 1.05 : 0.55);
+		Surf s = flat_surf((sill ? mix(jc, c.tr, 0.7) : jc) * k, sill ? 0.6 : 0.85);
+		if (sill) s.nm = vec3(0.5, 0.5, 1.0);
 		return s;
 	}
 	bool lit = c.r < c.occ && c.lit_floor;
@@ -870,8 +875,21 @@ void fragment() {
 		float litk = mix(lit ? 1.0 : 0.0, c.occ * 0.8, avg);
 		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
+		// each window its own state from far off: blinds down, the sky caught in it, or dark
+		if (!curtain) {
+			float ws = hash(vec2(cellk * 1.7 + c.seed * 13.0, c.fl * 2.3 + top));
+			vec3 wv = ws < 0.22 ? vec3(0.62, 0.58, 0.5) : (ws < 0.42 ? vec3(0.42, 0.5, 0.58) : (ws < 0.5 ? vec3(0.03) : g));
+			g = mix(wv, g * 0.8 + vec3(0.08, 0.09, 0.1) * 0.35, avg);
+		}
 		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
 		if (curtain) wavg = mix(c.frame, FD.rgb * 0.5, 0.5);
+		if (!curtain) {
+			// weathering that reads from afar: dirt tails under each window, the top floors sun-faded
+			float sd = c.y0 - c.py;
+			if (sd < 0.0) sd += c.fh;
+			float tail = exp(-sd * 0.9) * clamp((c.hw + 0.2 - abs(c.px - c.jit)) / max(fw, 0.05), 0.0, 1.0);
+			wavg *= (1.0 - 0.28 * (0.3 + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
+		}
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
 		F.metal = mask * (curtain ? (lum(FD.rgb) > 0.2 ? 0.8 : 0.35) : 0.0);
 		F.spec = mix(0.5, 0.7, mask);

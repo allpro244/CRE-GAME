@@ -65,6 +65,9 @@ void sky() {
 	// sky: horizon to zenith, the horizon band thickening as it nears the ground
 	float t = pow(clamp(h, 0.0, 1.0), 0.42);
 	vec3 col = mix(horizon_col, zenith_col, t);
+	// a pale band hugging the horizon (the long path through the air), and a deeper zenith
+	col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
+	col *= mix(1.0, 0.82, smoothstep(0.35, 1.0, h));
 	// haze lit by the sun: the warm half of the sky at sunrise and sunset
 	float az_glow = pow(max(mu * 0.5 + 0.5, 0.0), 3.0);
 	float low = exp(-max(h, 0.0) * 5.0);
@@ -92,21 +95,28 @@ void sky() {
 		col = mix(col, near_c, in_near);
 	}
 
-	// clouds on a plane above the city
+	// clouds on a plane above the city: fair-weather cumulus. Warped noise gives puffy heaps
+	// rather than streaks; a coverage threshold from `cover`; sunlit tops (sampled a step
+	// toward the sun), flat grey bases, bright thin edges, a silver lining near the sun.
 	if (h > 0.0 && cover > 0.01) {
 		int oct = AT_CUBEMAP_PASS ? 3 : 5;
-		vec2 uv = d.xz / (h + 0.06) * 0.9;
 		vec2 drift = wind * TIME;
-		float n = fbm(uv + drift, oct);
-		float c = smoothstep(1.0 - cover - 0.1, 1.0 - cover + 0.35, n * 0.55 + fbm(uv * 0.35 + drift * 0.5, 2) * 0.55);
-		// light: sample a step towards the sun; thinner there means lit edge
-		float n2 = fbm(uv + drift + sd.xz * 0.12, oct);
-		float lit = clamp(0.55 + (n - n2) * 3.0, 0.0, 1.0);
+		vec2 uv = d.xz / (h + 0.1) * 0.55 + drift;
+		vec2 w = vec2(fbm(uv * 0.6 + 3.1, 3), fbm(uv * 0.6 - 1.7, 3)) - 0.5;
+		float big = fbm(uv * 0.22 + 7.0, 2);
+		float n = fbm(uv * 1.3 + w * 1.6, oct);
+		float bias = mix(0.7, 0.3, cover);                  // fair (0.38): heaps over a third of the sky
+		float dens = n * 0.65 + big * 0.55 - bias;
+		float c = smoothstep(0.0, 0.12, dens);
+		float thick = smoothstep(0.0, 0.35, dens);
+		float n2 = fbm(uv * 1.3 + w * 1.6 + sd.xz * 0.25, oct) * 0.65 + big * 0.55 - bias;
+		float lit = clamp(0.62 + (dens - n2) * 5.0, 0.0, 1.0);
 		vec3 cc = mix(cloud_shade, cloud_lit, lit);
-		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - c * 0.5);   // silver lining
+		cc = mix(cc, cloud_lit * 1.05, (1.0 - thick) * 0.6);   // thin edges catch the light
+		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
-		float fade = smoothstep(0.0, 0.18, h);
-		col = mix(col, cc, c * fade * 0.95);
+		float fade = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.75, 1.0, h) * 0.3);
+		col = mix(col, cc, c * fade * 0.97);
 		// overcast: the whole sky flattens to grey
 		col = mix(col, cloud_shade * (0.8 + 0.4 * t), smoothstep(0.6, 1.0, cover) * 0.7);
 	}

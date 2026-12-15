@@ -45,7 +45,7 @@ extends Node3D
 const LAT := 40.7                 # New York
 const DAY_START := 7.0            # the game's playable day, clock hours
 const DAY_END := 19.0
-const MIN_SUN_EL := 6.0          # degrees: the lowest the sun may be (golden hour, never dusk)
+const MIN_SUN_EL := 4.0          # degrees: the lowest the sun may be (golden hour, never dusk)
 
 var sun: DirectionalLight3D
 var env: Environment
@@ -82,11 +82,11 @@ const EL := [2.0, 6.0, 12.0, 25.0, 60.0]
 const ZENITH := [
 	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.13, 0.27, 0.56), Color(0.11, 0.25, 0.56), Color(0.1, 0.24, 0.55)]
 const HORIZON := [
-	Color(1.0, 0.6, 0.34), Color(0.98, 0.74, 0.52), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
+	Color(0.86, 0.78, 0.72), Color(0.82, 0.8, 0.8), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
 const GLOW := [
 	Color(1.0, 0.5, 0.2), Color(1.0, 0.62, 0.3), Color(1.0, 0.75, 0.5), Color(0.9, 0.85, 0.75), Color(0.8, 0.82, 0.85)]
 const SUNCOL := [
-	Color(1.0, 0.55, 0.28), Color(1.0, 0.7, 0.45), Color(1.0, 0.83, 0.66), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
+	Color(1.0, 0.48, 0.2), Color(1.0, 0.55, 0.26), Color(1.0, 0.66, 0.4), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
 
 
 static func _pal(tab: Array, el: float) -> Color:
@@ -348,7 +348,8 @@ func _update() -> void:
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
 	sun.light_color = _pal(SUNCOL, el)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
-	sun.light_energy = 1.6 * lerpf(0.8, 1.0, smoothstep(3.0, 25.0, el)) * (1.0 - dull * 0.82)
+	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
+	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -361,12 +362,14 @@ func _update() -> void:
 	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
-	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
+	# the shade's sky fill, bluer at golden hour so warm sun and cool shade pull apart
+	var fill := Color(0.6, 0.62, 0.65).lerp(Color(0.5, 0.58, 0.74), low_sun * 0.8).lerp(grey, dull)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
 	env.ambient_light_color = fill.lerp(bounce, lerpf(0.5, 0.3, low_sun))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
-	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2)
+	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
+	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2) * (1.0 + 0.2 * low_sun)
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -376,7 +379,7 @@ func _update() -> void:
 	# haze: a clean blue-grey of the horizon's brightness (never the horizon's own hue,
 	# which went lavender), warmer at low sun
 	var hl := hor.get_luminance()
-	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.6) * clampf(hl * 1.1, 0.4, 1.0)
+	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.3) * clampf(hl * 1.1, 0.4, 1.0)
 	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
 	env.fog_light_color = fog_col.lerp(grey, dull) * (1.0 - dull * 0.3)
 	env.fog_light_energy = 1.0
@@ -385,9 +388,9 @@ func _update() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	# aerial perspective: from ~600 m the air starts to show, and by 2-3 km buildings have
 	# faded well toward the horizon (fog blends to the sky's own colour behind them)
-	env.fog_depth_begin = 600.0 / sqrt(_haze)
-	env.fog_depth_end = 6000.0 / _haze
-	env.fog_depth_curve = 1.0
+	env.fog_depth_begin = 80.0 / sqrt(_haze)
+	env.fog_depth_end = 5000.0 / _haze
+	env.fog_depth_curve = 0.75
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
 	env.fog_aerial_perspective = 0.5
 	if weather in ["rain", "snow"]:
@@ -398,7 +401,7 @@ func _update() -> void:
 		env.fog_depth_curve = 0.6
 		env.fog_density = 0.9
 		env.fog_aerial_perspective = 0.2
-	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
+	env.fog_sun_scatter = 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 
@@ -412,8 +415,10 @@ func _update() -> void:
 	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06 - precip * 0.08
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.02
+	# a soft warm bloom off sunlit facades as the sun goes golden
+	env.glow_intensity = 0.35 + 0.25 * low_sun * (1.0 - dull)
+	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
+	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
 
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
@@ -491,7 +496,7 @@ func _grade(gold: float, dull: float) -> void:
 	if k == _grade_key:
 		return
 	_grade_key = k
-	var warm := (0.04 + 0.015 * k.x) * (1.0 - k.y * 0.7)
+	var warm := (0.04 + 0.04 * k.x) * (1.0 - k.y * 0.7)
 	var cool := 0.02 * (1.0 - k.y * 0.5)
 	var g := Gradient.new()
 	g.set_color(0, Color(0.0, 0.0, cool * 0.5))

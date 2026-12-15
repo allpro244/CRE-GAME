@@ -1470,6 +1470,17 @@ the month much. So:
   `releaseCost` (refi.rs), debt.ts `stackPayoff` (facility.rs), workout.ts `couponFundable` (playerworkout.rs).
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
+- **The firm's balloons ahead of time** (step `maturityWindowAll`; `engine-rs/src/month/firmdebt.rs`): rivals.ts
+  `ltvAim` (`ltv_aim`; the ceiling is takeprivate.rs `ltv_ceiling`) and `maturityWindow`
+  (`maturity_window(s, town, i, &mut wound)`): a balloon inside REFI_LEAD_M a refinance at the mandate's ceiling
+  leaves short, past what the firm's money covers (position.rs `position_of`), listed on keep terms while a sale's
+  time is left (seller.rs `seller_terms_keeping`), on forced terms once it is not, or a listing of the firm's own
+  dropped to them in place; the deeds join `wound`. Every branch counted (keep and forced listings, a drop in
+  place, a keep over the mark, a listing too late to close, another seller's listing, a gap the money covers).
+- **The line's month-end draw and the folded lots' notes, in the month** (steps `coverCashShortfall`,
+  `retireFoldedLoans`; already ported in credit.rs and streetloans.rs): proved on their own and wrapped in viaRs
+  (sim.ts, every call in the month). Both of retireFoldedLoans' branches (a named owner closes, the record names
+  none) and the shortfall's news, partial and full draws are counted.
 
 - **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
   `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment
@@ -1605,14 +1616,12 @@ the month much. So:
     - September's mergers (`bookMix`, `overlap`, `canAbsorb`, `growthOver`, `absorb`) and platform sales
       (`institutionFor`, `gainFromTrade` on the take-private quote, `completePlatformSale`);
     - the ten-year returns (the record's index, else the race chart).
-  - The rest of what it needs:
-    - rivals.ts `transferDeed`, its no-price path only (a deed moving with a company: the ledger and the hold
-      clock go with it, the old paper settles at nothing). The priced path (firmSells) is not ported and is not
-      reached from here;
-    - rivalDebt.ts `assumeBook`, rivals.ts `conveyedCondIdx` and `takeConveyedCond`;
-    - investors.ts `investorPool`, `poolLeft`, `drawRivalRaise`, `commitLocal`, `cityAttractiveness`,
-      `reAllocation`, and households.ts `investableSurplus` and `commitSavings` (households.rs, on a month context
-      outside the register's own tick).
+  - The rest of what it needs, from main's shared pieces:
+    - transfer.rs `transfer_deed` with no price and not a deal (the company path: the ledger and the hold clock go
+      with the deed, the old paper settles at nothing);
+    - buying.rs `conveyed_cond_idx` and `take_conveyed_cond`;
+    - investors.rs `investor_pool`, `pool_left`, `commit_local`, and households.rs `investable_surplus`;
+    - new here: investors.rs `draw_rival_raise` and corporate.rs `assume_book` (rivalDebt.ts assumeBook).
   - The fund-growth slopes are tables now (`CHUNG_B0`, `CHUNG_BN`, `CHUNG_N_MAX`).
   - The PREP covers:
     - Septembers and Januaries over twenty years;
@@ -1631,10 +1640,9 @@ the month much. So:
     - transferDeed's priced path.
   - 140 replays match (two seeds, six months, fuzz 9).
   - TRAP: plans.ts `planValues` with no view reads the building at its market appraisal (value.ts
-    `marketAppraisal`, no grade). firmplans.rs `plan_values` returns nothing without a view, so a caller of
-    `firmLimit(s, parcels, r, rec)` must build that view itself (`corporate.rs appraised_view`). That is a
-    difference waiting for any other caller, and it is the firms session's to close in firmplans.rs.
-    Found by the replay: mergers and platform sales chose differently until it was built.
+    `marketAppraisal`, no grade). The replay found mergers and platform sales choosing differently while
+    firmplans.rs `plan_values` returned nothing without a view; it now builds that view itself, so
+    `firm_limit(.., None, ..)` is the TypeScript call.
   - TRAP: retireInKind's name drops the company word by regex, and the leftmost match wins ("X Estate Co." loses
     " Estate Co.", not " Co.").
 

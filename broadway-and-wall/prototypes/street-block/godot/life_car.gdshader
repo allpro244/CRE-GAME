@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://life_vehicle.gdshaderinc"
+global uniform float city_snow;
 varying vec4 vc;
 varying vec3 mp;
 varying vec3 mn;
@@ -33,7 +34,14 @@ void vertex() {
 
 void fragment() {
 	float rough; float metal; vec3 em; float coat; vec3 nudge;
-	vec3 base = vehicle(vc, ic.rgb, ic.a, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
+	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
+	bool parked = ic.a < 0.25;
+	float brake = ic.a > 0.75 ? 1.0 : 0.0;
+	vec3 base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
+	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
+	float sn = snow_on(mp, mn, city_snow, parked);
+	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
+	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
 	ALBEDO = base;
 	ROUGHNESS = rough;
 	METALLIC = metal;

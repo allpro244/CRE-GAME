@@ -4,7 +4,6 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform float night = 0.0;
 varying vec4 vc;
 varying vec4 ic;
 
@@ -29,9 +28,9 @@ void fragment() {
 		metal = 0.6;
 	} else if (k > 0.375) {
 		rough = 0.15;
-		em = vc.rgb * night * 6.0;
+		em = vc.rgb * 0.15;
 	} else if (k > 0.125) {
-		em = vec3(1.0, 0.04, 0.02) * (night * 2.5 + ic.a * 2.0);
+		em = vec3(1.0, 0.04, 0.02) * (ic.a * 2.0);
 	}
 	ALBEDO = base;
 	ROUGHNESS = rough;

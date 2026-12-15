@@ -15,7 +15,6 @@ uniform int inst_w = 3072;
 uniform int inst_base = 0;
 uniform float step_m = 2.0;
 uniform float density = 1.0;
-uniform float night = 0.0;
 uniform float far = 1600.0;
 uniform vec3 eye = vec3(0.0);              // the camera (set by life.gd: the shadow pass has its own view)
 uniform vec3 hole = vec3(0.0, 0.0, 0.0);   // payload x, y, radius: traffic.gd's own cars
@@ -81,9 +80,9 @@ void fragment() {
 		metal = 0.6;
 	} else if (k > 0.375) {
 		rough = 0.15;
-		em = vc.rgb * night * 6.0;
+		em = vc.rgb * 0.15;
 	} else if (k > 0.125) {
-		em = vec3(1.0, 0.04, 0.02) * night * 2.5;
+		em = vec3(0.0);
 	}
 	ALBEDO = base;
 	ROUGHNESS = rough;

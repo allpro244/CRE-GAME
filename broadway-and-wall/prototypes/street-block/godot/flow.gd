@@ -14,7 +14,7 @@
 # FAR metres from the camera collapses to nothing before it is rasterised.
 #
 # How many are out: the market (life.set_market: share of the labour force at work)
-# times the hour (fewer at night). Each car has a fixed hash; it shows while its
+# (the game has no night). Each car has a fixed hash; it shows while its
 # hash is under the density, so cars leave and return the same way every time.
 #
 # Concrete mixers drive the routes that pass job sites (set_sites, from the game's
@@ -46,7 +46,6 @@ var mats: Array = []
 var counts: Array = []
 var sites: Array = []                # job sites' centres (payload frame)
 var density := 1.0
-var night := 0.0
 var total := 0
 var bounds := AABB()
 var rng := RandomNumberGenerator.new()
@@ -356,12 +355,6 @@ func set_density(v: float) -> void:
 	density = v
 	for m in mats:
 		m.set_shader_parameter("density", v)
-
-
-func set_night(v: float) -> void:
-	night = v
-	for m in mats:
-		m.set_shader_parameter("night", v)
 
 
 func set_eye(o: Vector3) -> void:

@@ -9,8 +9,6 @@ var flow: Node3D
 var lot_c: Dictionary = {}           # bbl -> lot centre (payload frame), for job sites
 var people: Node3D
 var signs: Node3D
-var night := -1.0
-var t_night := 0.0
 var busy := 1.0
 
 
@@ -51,9 +49,9 @@ func set_dyn(items: Array) -> void:
 	flow.set_sites(cs)
 
 
-# how many are out: the market times the hour
+# how many are out: the market (the game has no night: owner, 2026-12-15)
 func _density() -> void:
-	var d := busy * lerpf(1.0, 0.32, clampf(night, 0.0, 1.0))
+	var d := busy
 	traffic.density = d
 	flow.set_density(d)
 
@@ -63,15 +61,6 @@ func set_market(m: Dictionary) -> void:
 	busy = clampf(float(m.get("busy", 1.0)), 0.5, 1.2)
 	traffic.busy = busy
 	people.busy = busy
-	_density()
-
-
-func set_night(v: float) -> void:
-	night = v
-	people.night = v
-	if traffic.mat:
-		traffic.mat.set_shader_parameter("night", v)
-	flow.set_night(v)
 	_density()
 
 
@@ -90,15 +79,6 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	# the world's night (world.set_night) is read from its walls, twice a second
-	t_night += delta
-	if t_night > 0.5:
-		t_night = 0.0
-		var w := get_parent()
-		if w and "wall_mats" in w and not w.wall_mats.is_empty():
-			var v = w.wall_mats.values()[0].get_shader_parameter("night")
-			if v != null and float(v) != night:
-				set_night(float(v))
 	var o := cam.global_position
 	var d := -cam.global_basis.z
 	var focus := o

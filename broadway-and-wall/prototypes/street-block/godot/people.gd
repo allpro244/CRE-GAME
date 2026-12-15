@@ -3,7 +3,7 @@
 #
 # A pool near the camera, one MultiMesh, one buffer write a frame. How many are out
 # follows the demand of the streets round the camera (the game's own demand score,
-# per lot) and the hour (fewer at night). The walk itself (legs and arms swinging)
+# per lot) and the market (life.set_market). The walk itself (legs and arms swinging)
 # is done in the vertex shader (life_person.gdshader) from a phase per figure, so a
 # figure costs one transform a frame. Work per frame scales with the pool, never the city.
 extends Node3D
@@ -28,7 +28,6 @@ var buf := PackedFloat32Array()
 var centre := Vector2.ZERO
 var radius := 220.0
 var live := 0
-var night := 0.0
 var active := true
 var rng := RandomNumberGenerator.new()
 var busy := 1.0                     # the market (life.set_market): share of people at work
@@ -185,9 +184,9 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 		active = on
 		if mmi:
 			mmi.visible = on
-	# how many are out: the busiest lots near the camera, fewer at night
+	# how many are out: the busiest lots near the camera, and the market
 	var dem := _demand_near(centre)
-	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * lerpf(1.0, 0.3, night) * clampf(busy, 0.5, 1.2)))
+	live = mini(n, int(n * clampf(0.25 + 0.75 * dem, 0.2, 1.0) * clampf(busy, 0.5, 1.2)))
 
 
 func _demand_near(p: Vector2) -> float:

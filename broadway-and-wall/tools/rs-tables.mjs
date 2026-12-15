@@ -374,7 +374,6 @@ const TABLES = [
   ["SUCCESSOR_RESERVE", E.SUCCESSOR_RESERVE],
   ["FOREIGN_FUNDS", E.FOREIGN_FUNDS],
   ["LAND_FUNDS", E.LAND_FUNDS],
-  ["OWNER_ERR_SIGMA", E.OWNER_ERR_SIGMA],
   // rivals.ts the money a firm that IS the money raises from (OWN_POOLS) and a junior's tenure before it spins out;
   // fundSize.ts the open-end funds' flow on their rank (Downs et al. 2016) and firmRecord.ts the record's window
   ["OWN_POOLS", E.OWN_POOLS],

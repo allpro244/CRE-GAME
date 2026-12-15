@@ -464,7 +464,6 @@ pub const FIRST_TIME_SHARE: f64 = 0.06;
 pub const SUCCESSOR_RESERVE: f64 = 0.4;
 pub const FOREIGN_FUNDS: &'static [&'static str] = &["Marunouchi Estates America", "Rhein-Atlantik Immobilien", "Nordvik Pension Property", "Gulf Crescent Holdings", "Han River Realty", "Tasman Property Trust", "Lusitania Capital", "Kaimon Realty USA", "Zurichsee Real Estate", "Pearl Delta Investments"];
 pub const LAND_FUNDS: &'static [&'static str] = &["Fallow Ground Partners", "Kettle Pond Land Co.", "Ashgrove Land Trust", "Meridale Acreage Fund", "Copperbeech Land Partners", "Stillwater Holdings", "Long Field Capital", "Greyhollow Land Co."];
-pub const OWNER_ERR_SIGMA: f64 = 0.15;
 pub const OWN_POOLS: &'static [(&'static str, &'static [&'static str])] = &[("pension_sma", &["pension", "endowment"]), ("core_open_end", &["pension", "endowment"]), ("reit_listed", &["pension", "endowment"]), ("reit_nontraded", &["local"]), ("family_office", &["family"])];
 pub const MIN_TENURE_M: f64 = 24.0;
 pub const SUCCESSOR_DRY_SHARE: f64 = 0.25;

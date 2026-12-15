@@ -225,9 +225,9 @@ func build_ground(world) -> void:
 		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
 	}
-	water_mat = _shader("res://water.gdshader", {"wave_a": _noise_tex(0.02, 21, true), "wave_b": _noise_tex(0.035, 22, true), "foam_noise": _noise_tex(0.05, 23)})
-	var shallow_mat := _shader("res://water.gdshader", {"wave_a": _noise_tex(0.02, 21, true), "wave_b": _noise_tex(0.035, 22, true), "foam_noise": _noise_tex(0.05, 23),
-		"deep": Color(0.08, 0.26, 0.28), "shallow": Color(0.2, 0.42, 0.4)})
+	# the water look is step 4's (water.gdshader + atmosphere.gd shore foam): one material set, driven by the atmosphere
+	water_mat = W._water_mat(0.0)
+	var shallow_mat: ShaderMaterial = W._water_mat(1.0)
 	var sea = W.get_script().MB.new()
 	var R := 4000.0
 	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)

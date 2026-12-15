@@ -498,6 +498,8 @@ export function migrateSaveState(state: GameState): GameState {
   migrateNegs(state);
   // the month's noted reserves belong to the state object that noted them: a loaded save reads fresh (GameState.monthReserve)
   delete state.monthReserve;
+  // the firms' spend not yet allocated was module memory, which a loaded save started without (GameState.rivalOpex)
+  delete state.rivalOpex;
   // Floorplate inventory (LEASING_OVERHAUL Phase 1): Tenant.floorLo/floorHi
   // and Holding.blocks are optional. Old saves stamp lazily on first
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by

@@ -19,6 +19,9 @@ ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, "assets")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 RENDER = "--render" in ARGS
+# KIT=1: define the materials, the mesh builder and the facade kit only, and build nothing
+# (build_city.py execs this file that way and drives the kit block by block)
+KIT = os.environ.get("KIT") == "1"
 
 DATA = json.load(open(os.path.join(ASSETS, "block.json")))
 SHOTS = json.load(open(os.path.join(ROOT, "shots.json")))
@@ -471,6 +474,18 @@ SHOP_NAMES = ["DELICATESSEN", "HARDWARE", "LAUNDROMAT", "PHARMACY", "BAKERY", "L
 shop_i = 0
 
 
+def interior_box(mb, a, t, n, s0, s1, top, d0, d1, wall="shop_in", floor="room_floor"):
+    """A closed room behind shop or lobby glass: back, both sides, floor, ceiling, all facing in.
+    Without the sides you see past the room into the building's empty shell at a slant."""
+    P = lambda s, z, d: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
+    A, B = -d0, -d1
+    mb.poly([P(s0, 0, B), P(s1, 0, B), P(s1, top, B), P(s0, top, B)], wall)              # back, faces +n
+    mb.poly([P(s0, 0, A), P(s0, 0, B), P(s0, top, B), P(s0, top, A)], wall)              # left, faces +t
+    mb.poly([P(s1, 0, B), P(s1, 0, A), P(s1, top, A), P(s1, top, B)], wall)              # right, faces -t
+    mb.poly([P(s0, 0.02, A), P(s1, 0.02, A), P(s1, 0.02, B), P(s0, 0.02, B)], floor)     # floor, up
+    mb.poly([P(s0, top, B), P(s1, top, B), P(s1, top, A), P(s0, top, A)], wall)          # ceiling, down
+
+
 def storefronts(mb, a, t, n, L, g, wall):
     """Ground floor of shops: piers, bulkheads, display glass, doors, sign bands, awnings."""
     global shop_i
@@ -512,9 +527,6 @@ def storefronts(mb, a, t, n, L, g, wall):
                     frame="frame_bronze", mullions=(ncol, 1), room=False)
             # the shop inside: lit back wall, shelves with goods
             Pin = lambda s, z, d: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
-            mb.poly([Pin(ga - 0.3, 0.0, -5.0), Pin(gb + 0.3, 0.0, -5.0), Pin(gb + 0.3, g, -5.0), Pin(ga - 0.3, g, -5.0)], "shop_in")
-            mb.poly([Pin(ga - 0.3, 0.02, -0.15), Pin(gb + 0.3, 0.02, -0.15), Pin(gb + 0.3, 0.02, -5.0), Pin(ga - 0.3, 0.02, -5.0)], "room_floor")
-            mb.poly([Pin(ga - 0.3, g - 0.4, -5.0), Pin(gb + 0.3, g - 0.4, -5.0), Pin(gb + 0.3, g - 0.4, -0.15), Pin(ga - 0.3, g - 0.4, -0.15)], "shop_in")
             for sh in range(int((gb - ga) / 1.4) + 1):
                 ss = ga + 0.2 + sh * 1.4
                 if ss + 1.0 > gb:
@@ -530,7 +542,7 @@ def storefronts(mb, a, t, n, L, g, wall):
         opening(mb, a, t, n, ds0, ds1, 0.0, sign0 - 0.35, 0.6, paint, glass="glass", frame="frame_bronze",
                 mullions=(1, 1), room=False)
         Pd = lambda s, z, d: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
-        mb.poly([Pd(ds0 - 0.3, 0, -5.0), Pd(ds1 + 0.3, 0, -5.0), Pd(ds1 + 0.3, g, -5.0), Pd(ds0 - 0.3, g, -5.0)], "shop_in")
+        interior_box(mb, a, t, n, s0, s1, sign0 - 0.2, 0.12, 5.0)
         # gaps around door/display
         for ga, gb in ((s0, ds0), (ds1, s1)):
             if ga < gb:
@@ -629,8 +641,7 @@ def lobby_floor(mb, a, t, n, L, g, wall):
     mb.quad_sz(a, t, 0, L, g - 0.6, g, wall)
     opening(mb, a, t, n, 0.0, L, 0.0, g - 0.6, d, "precast", glass="glass", frame="frame_bronze",
             mullions=(nb * 2, 1), room=False)
-    mb.poly([P(0, 0.0, -d - 6), P(L, 0.0, -d - 6), P(L, g, -d - 6), P(0, g, -d - 6)], "shop_in")
-    mb.poly([P(0, 0.02, -d), P(L, 0.02, -d), P(L, 0.02, -d - 6), P(0, 0.02, -d - 6)], "limestone")
+    interior_box(mb, a, t, n, 0.0, L, g - 0.6, d, d + 6, floor="limestone")
     mb.obox(P(L / 2 - 1.5, 0.02, -d - 4.5), T * 3.0, N * 0.8, Vector((0, 0, 1.1)), "frame_bronze")
     mb.quad_sz(a, t, 0, L, g - 0.62, g - 0.6, wall)
     place_text(ADDR_NUM, 0.55, "letters_gold", a, t, n, L / 2, g - 0.3, 0.06, C_BLOCK)
@@ -810,8 +821,9 @@ def build_lot(bbl, tiers):
     return mb.build(f"lot_{bbl}", C_BLOCK)
 
 
-for bbl, tiers in by_bbl.items():
-    build_lot(bbl, tiers)
+if not KIT:   # the single-block build only; build_city.py reuses the kit above
+    for bbl, tiers in by_bbl.items():
+        build_lot(bbl, tiers)
 
 
 def water_tank(mb, base, r):
@@ -841,11 +853,12 @@ def water_tank(mb, base, r):
                  (b[0] * 1.06 - base.x * 0.06, b[1] * 1.06 - base.y * 0.06, z1), apex], "tank_wood")
 
 
-mb = MB()
-for base, r in TANKS:
-    water_tank(mb, base, r)
-if TANKS:
-    mb.build("water_tanks", C_BLOCK)
+if not KIT:   # the single-block build only; build_city.py reuses the kit above
+    mb = MB()
+    for base, r in TANKS:
+        water_tank(mb, base, r)
+    if TANKS:
+        mb.build("water_tanks", C_BLOCK)
 
 # ---------------------------------------------------------------- context blocks (cheap)
 
@@ -911,16 +924,17 @@ def cheap_building(mb, b):
     mb.poly([(x, y, z1 + 0.05) for x, y in ring], "roof")
 
 
-ctx_mb = MB()
-for cb in DATA["context"]:
-    for b in cb["buildings"]:
-        cheap_building(ctx_mb, b)
-ctx_mb.build("context_buildings", C_CTX)
+if not KIT:   # the single-block build only; build_city.py reuses the kit above
+    ctx_mb = MB()
+    for cb in DATA["context"]:
+        for b in cb["buildings"]:
+            cheap_building(ctx_mb, b)
+    ctx_mb.build("context_buildings", C_CTX)
 
-# ---------------------------------------------------------------- ground
-g = MB()
-R = 300
-g.poly([(-R, -R, 0), (R, -R, 0), (R, R, 0), (-R, R, 0)], "asphalt")
+    # ---------------------------------------------------------------- ground
+    g = MB()
+    R = 300
+    g.poly([(-R, -R, 0), (R, -R, 0), (R, R, 0), (-R, R, 0)], "asphalt")
 
 
 def sidewalk(mb, ring_pts):
@@ -932,39 +946,42 @@ def sidewalk(mb, ring_pts):
     return o
 
 
-SW_OURS = sidewalk(g, block_pts)
-for cb in DATA["context"]:
-    pts = [p for b in cb["buildings"] for p in b["ring"]]
-    if len(pts) >= 3:
-        sidewalk(g, pts)
+if not KIT:   # the single-block build only; build_city.py reuses the kit above
+    gb = MB()   # the block's own sidewalk, separate so a test can repeat the block
+    SW_OURS = sidewalk(gb, block_pts)
+    gb.build("block_ground", C_GROUND)
+    for cb in DATA["context"]:
+        pts = [p for b in cb["buildings"] for p in b["ring"]]
+        if len(pts) >= 3:
+            sidewalk(g, pts)
 
-# road markings around our block: centre lines and zebra crossings
-H = BLOCK_HULL
-half = 12.3 / 2
-for i in range(len(H)):
-    a, b = V2(H[i]), V2(H[(i + 1) % len(H)])
-    L = (b - a).length
-    t = (b - a) / L
-    n = Vector((t.y, -t.x))
-    c0 = a + n * half
-    # dashed? no: a double yellow line, stopping short of the crossings
-    for off in (-0.12, 0.12):
-        p0 = c0 + n * off + t * 6.0
-        p1 = c0 + n * off + t * (L - 6.0)
-        q = n * 0.05
-        g.poly([(p0 - q).to_3d() + Vector((0, 0, 0.01)), (p1 - q).to_3d() + Vector((0, 0, 0.01)),
-                (p1 + q).to_3d() + Vector((0, 0, 0.01)), (p0 + q).to_3d() + Vector((0, 0, 0.01))], "line_yellow")
-    # zebra crossing across this street, near each end of the block
-    for s in (2.2, L - 4.4):
-        for k in range(10):
-            d0 = SIDEWALK_W + 0.2 + k * 0.75
-            if d0 + 0.45 > 12.3 - SIDEWALK_W:
-                break
-            p = a + t * s + n * d0
-            g.poly([(p).to_3d() + Vector((0, 0, 0.012)), (p + t * 2.2).to_3d() + Vector((0, 0, 0.012)),
-                    (p + t * 2.2 + n * 0.45).to_3d() + Vector((0, 0, 0.012)), (p + n * 0.45).to_3d() + Vector((0, 0, 0.012))], "line_white")
-    # stop line
-g.build("ground", C_GROUND)
+    # road markings around our block: centre lines and zebra crossings
+    H = BLOCK_HULL
+    half = 12.3 / 2
+    for i in range(len(H)):
+        a, b = V2(H[i]), V2(H[(i + 1) % len(H)])
+        L = (b - a).length
+        t = (b - a) / L
+        n = Vector((t.y, -t.x))
+        c0 = a + n * half
+        # dashed? no: a double yellow line, stopping short of the crossings
+        for off in (-0.12, 0.12):
+            p0 = c0 + n * off + t * 6.0
+            p1 = c0 + n * off + t * (L - 6.0)
+            q = n * 0.05
+            g.poly([(p0 - q).to_3d() + Vector((0, 0, 0.01)), (p1 - q).to_3d() + Vector((0, 0, 0.01)),
+                    (p1 + q).to_3d() + Vector((0, 0, 0.01)), (p0 + q).to_3d() + Vector((0, 0, 0.01))], "line_yellow")
+        # zebra crossing across this street, near each end of the block
+        for s in (2.2, L - 4.4):
+            for k in range(10):
+                d0 = SIDEWALK_W + 0.2 + k * 0.75
+                if d0 + 0.45 > 12.3 - SIDEWALK_W:
+                    break
+                p = a + t * s + n * d0
+                g.poly([(p).to_3d() + Vector((0, 0, 0.012)), (p + t * 2.2).to_3d() + Vector((0, 0, 0.012)),
+                        (p + t * 2.2 + n * 0.45).to_3d() + Vector((0, 0, 0.012)), (p + n * 0.45).to_3d() + Vector((0, 0, 0.012))], "line_white")
+        # stop line
+    g.build("ground", C_GROUND)
 
 # ---------------------------------------------------------------- props
 PROPS = os.path.join(ASSETS, "props")
@@ -1060,130 +1077,136 @@ def put(kind, loc, rot_z=0.0, s=1.0):
     return ob
 
 
-# street furniture along our block's sidewalks (and the one across each street)
-pits = MB()
-H = BLOCK_HULL
-for i in range(len(H)):
-    a, b = V2(H[i]), V2(H[(i + 1) % len(H)])
-    L = (b - a).length
-    t = (b - a) / L
-    n = Vector((t.y, -t.x))
-    face_ang = math.atan2(n.y, n.x)
-    for side, base, nn in ((0, a, n), (1, a + n * 12.3, -n)):
-        kerb = SIDEWALK_W - 0.55
-        s = 4.5
-        k = 0
-        while s < L - 3.5:
-            p = base + t * s + nn * kerb
-            loc = Vector((p.x, p.y, KERB_H))
-            if k % 3 == 0:
-                put("lamp", loc, math.atan2(-nn.y, -nn.x) + math.pi / 2)
-            else:
-                # tree pit with a tree
-                q = base + t * s + nn * (kerb - 0.15)
-                pits.obox((q.x - 0.6, q.y - 0.6, KERB_H + 0.003), (1.2, 0, 0), (0, 1.2, 0), (0, 0, 0.01), "soil")
-                pits.obox((q.x - 0.65, q.y - 0.65, KERB_H), (1.3, 0, 0), (0, 0.05, 0), (0, 0, 0.03), "grate")
-                put("tree", Vector((q.x, q.y, KERB_H)), rng.random() * 6.28, 0.85 + rng.random() * 0.3)
-            s += 7.5
-            k += 1
-        # hydrant and a can near the corners
-        p = base + t * 2.0 + nn * (kerb + 0.1)
-        put("hydrant", Vector((p.x, p.y, KERB_H)), face_ang)
-        p = base + t * (L - 2.2) + nn * (kerb + 0.05)
-        put("can", Vector((p.x, p.y, KERB_H)), rng.random() * 6.28)
-        if side == 0 and i % 2 == 0:
-            for j in range(3):
-                p = base + t * (L * 0.55 + j * 0.45) + nn * (0.5 + rng.random() * 0.3)
-                put("bag", Vector((p.x, p.y, KERB_H)), rng.random() * 6.28)
-            p = base + t * (L * 0.3) + nn * (kerb + 0.15)
-            put("box", Vector((p.x, p.y, KERB_H)), face_ang)
-    # a manhole in the middle of the street
-    p = a + t * (L * 0.5) + n * 6.15
-    put("manhole", Vector((p.x, p.y, 0.0)))
-pits.build("tree_pits", C_PROPS)
+if not KIT:   # the single-block build only; build_city.py reuses the kit above
+    # street furniture along our block's sidewalks (and the one across each street)
+    pits = MB()
+    H = BLOCK_HULL
+    for i in range(len(H)):
+        a, b = V2(H[i]), V2(H[(i + 1) % len(H)])
+        L = (b - a).length
+        t = (b - a) / L
+        n = Vector((t.y, -t.x))
+        face_ang = math.atan2(n.y, n.x)
+        for side, base, nn in ((0, a, n), (1, a + n * 12.3, -n)):
+            kerb = SIDEWALK_W - 0.55
+            s = 4.5
+            k = 0
+            while s < L - 3.5:
+                p = base + t * s + nn * kerb
+                loc = Vector((p.x, p.y, KERB_H))
+                if k % 3 == 0:
+                    put("lamp", loc, math.atan2(-nn.y, -nn.x) + math.pi / 2)
+                else:
+                    # tree pit with a tree
+                    q = base + t * s + nn * (kerb - 0.15)
+                    pits.obox((q.x - 0.6, q.y - 0.6, KERB_H + 0.003), (1.2, 0, 0), (0, 1.2, 0), (0, 0, 0.01), "soil")
+                    pits.obox((q.x - 0.65, q.y - 0.65, KERB_H), (1.3, 0, 0), (0, 0.05, 0), (0, 0, 0.03), "grate")
+                    put("tree", Vector((q.x, q.y, KERB_H)), rng.random() * 6.28, 0.85 + rng.random() * 0.3)
+                s += 7.5
+                k += 1
+            # hydrant and a can near the corners
+            p = base + t * 2.0 + nn * (kerb + 0.1)
+            put("hydrant", Vector((p.x, p.y, KERB_H)), face_ang)
+            p = base + t * (L - 2.2) + nn * (kerb + 0.05)
+            put("can", Vector((p.x, p.y, KERB_H)), rng.random() * 6.28)
+            if side == 0 and i % 2 == 0:
+                for j in range(3):
+                    p = base + t * (L * 0.55 + j * 0.45) + nn * (0.5 + rng.random() * 0.3)
+                    put("bag", Vector((p.x, p.y, KERB_H)), rng.random() * 6.28)
+                p = base + t * (L * 0.3) + nn * (kerb + 0.15)
+                put("box", Vector((p.x, p.y, KERB_H)), face_ang)
+        # a manhole in the middle of the street
+        p = a + t * (L * 0.5) + n * 6.15
+        put("manhole", Vector((p.x, p.y, 0.0)))
+    pits.build("tree_pits", C_PROPS)
 
-for loc, ang in AC_SPOTS:
-    put("ac", loc + Vector((0, 0, -0.5)), ang - math.pi / 2)
-for loc, ang in ROOF_UNITS:
-    for k in range(3):
-        put("ac", loc + Vector((k * 1.1, 0, 0)), ang, 1.6)
+    for loc, ang in AC_SPOTS:
+        put("ac", loc + Vector((0, 0, -0.5)), ang - math.pi / 2)
+    for loc, ang in ROOF_UNITS:
+        for k in range(3):
+            put("ac", loc + Vector((k * 1.1, 0, 0)), ang, 1.6)
 
 # ---------------------------------------------------------------- fire escapes (procedural)
-fe = MB()
-for (a, t, n, L, fh, floors) in FIRE_ESCAPES:
-    T, N = Vector((t.x, t.y, 0)), Vector((n.x, n.y, 0))
-    s0 = L * 0.25
-    w = min(5.0, L * 0.5)
-    P = lambda s, z, d=0: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
-    for f in range(1, floors):
-        z = KERB_H + f * fh + 0.05
-        fe.obox(P(s0, z, 0), T * w, N * 1.2, Vector((0, 0, 0.06)), "frame_black")                  # platform
-        fe.obox(P(s0, z + 0.95, 1.15), T * w, N * 0.05, Vector((0, 0, 0.05)), "frame_black")       # top rail
-        fe.obox(P(s0, z + 0.95, 0), N * 1.2, T * 0.05, Vector((0, 0, 0.05)), "frame_black")
-        fe.obox(P(s0 + w - 0.05, z + 0.95, 0), N * 1.2, T * 0.05, Vector((0, 0, 0.05)), "frame_black")
-        k = 0.0
-        while k <= w:   # balusters
-            fe.obox(P(s0 + k, z, 1.15), T * 0.025, N * 0.025, Vector((0, 0, 0.95)), "frame_black")
-            k += 0.12
-        if f < floors - 1:   # stair to the next platform
-            zz = z + fh
-            seg = 10
-            for j in range(seg):
-                ss = s0 + 0.3 + j * (w - 1.0) / seg
-                fe.obox(P(ss, z + (j + 0.5) * fh / seg, 0.25), T * 0.22, N * 0.7, Vector((0, 0, 0.04)), "frame_black")
-            for dd in (0.22, 0.98):
-                p0 = P(s0 + 0.3, z, dd); p1 = P(s0 + w - 0.7, zz, dd)
-                fe.poly([p0, p1, p1 + Vector((0, 0, 0.1)), p0 + Vector((0, 0, 0.1))], "frame_black")
-                fe.poly([p0 + Vector((0, 0, 0.1)), p1 + Vector((0, 0, 0.1)), p1, p0], "frame_black")
-if FIRE_ESCAPES:
+def fire_escapes(fe, escapes):
+    for (a, t, n, L, fh, floors) in escapes:
+        T, N = Vector((t.x, t.y, 0)), Vector((n.x, n.y, 0))
+        s0 = L * 0.25
+        w = min(5.0, L * 0.5)
+        P = lambda s, z, d=0: Vector((a.x + t.x * s + n.x * d, a.y + t.y * s + n.y * d, z))
+        for f in range(1, floors):
+            z = KERB_H + f * fh + 0.05
+            fe.obox(P(s0, z, 0), T * w, N * 1.2, Vector((0, 0, 0.06)), "frame_black")                  # platform
+            fe.obox(P(s0, z + 0.95, 1.15), T * w, N * 0.05, Vector((0, 0, 0.05)), "frame_black")       # top rail
+            fe.obox(P(s0, z + 0.95, 0), N * 1.2, T * 0.05, Vector((0, 0, 0.05)), "frame_black")
+            fe.obox(P(s0 + w - 0.05, z + 0.95, 0), N * 1.2, T * 0.05, Vector((0, 0, 0.05)), "frame_black")
+            k = 0.0
+            while k <= w:   # balusters
+                fe.obox(P(s0 + k, z, 1.15), T * 0.025, N * 0.025, Vector((0, 0, 0.95)), "frame_black")
+                k += 0.12
+            if f < floors - 1:   # stair to the next platform
+                zz = z + fh
+                seg = 10
+                for j in range(seg):
+                    ss = s0 + 0.3 + j * (w - 1.0) / seg
+                    fe.obox(P(ss, z + (j + 0.5) * fh / seg, 0.25), T * 0.22, N * 0.7, Vector((0, 0, 0.04)), "frame_black")
+                for dd in (0.22, 0.98):
+                    p0 = P(s0 + 0.3, z, dd); p1 = P(s0 + w - 0.7, zz, dd)
+                    fe.poly([p0, p1, p1 + Vector((0, 0, 0.1)), p0 + Vector((0, 0, 0.1))], "frame_black")
+                    fe.poly([p0 + Vector((0, 0, 0.1)), p1 + Vector((0, 0, 0.1)), p1, p0], "frame_black")
+
+
+if not KIT and FIRE_ESCAPES:
+    fe = MB()
+    fire_escapes(fe, FIRE_ESCAPES)
     fe.build("fire_escapes", C_BLOCK)
 
-# ---------------------------------------------------------------- export
-for o in list(bpy.data.objects):
-    if o.name.startswith("tpl_"):
-        bpy.data.objects.remove(o)
-out = os.path.join(ASSETS, "block.glb")
-bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True,
-                          export_tangents=True, export_cameras=False, export_lights=False,
-                          export_yup=True, export_image_format="JPEG", export_jpeg_quality=88)
-uniq = {o.data.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == "MESH"}
-drawn = sum(uniq[o.data.name] for o in bpy.data.objects if o.type == "MESH")
-for k, v in sorted(uniq.items(), key=lambda kv: -kv[1])[:8]:
-    print(f"MESH {k}: {v} tris")
-print(f"EXPORTED {out}  objects={len(bpy.data.objects)}  unique tris={sum(uniq.values())}  drawn tris={drawn}")
+if not KIT:   # the single-block build only; build_city.py reuses the kit above
+    # ---------------------------------------------------------------- export
+    for o in list(bpy.data.objects):
+        if o.name.startswith("tpl_"):
+            bpy.data.objects.remove(o)
+    out = os.path.join(ASSETS, "block.glb")
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True,
+                              export_tangents=True, export_cameras=False, export_lights=False,
+                              export_yup=True, export_image_format="JPEG", export_jpeg_quality=88)
+    uniq = {o.data.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == "MESH"}
+    drawn = sum(uniq[o.data.name] for o in bpy.data.objects if o.type == "MESH")
+    for k, v in sorted(uniq.items(), key=lambda kv: -kv[1])[:8]:
+        print(f"MESH {k}: {v} tris")
+    print(f"EXPORTED {out}  objects={len(bpy.data.objects)}  unique tris={sum(uniq.values())}  drawn tris={drawn}")
 
-# ---------------------------------------------------------------- optional Cycles reference shots
-if RENDER:
-    import math as _m
-    world = bpy.data.worlds.new("sky")
-    scene.world = world
-    world.use_nodes = True
-    sky = world.node_tree.nodes.new("ShaderNodeTexSky")
-    sky.sky_type = "MULTIPLE_SCATTERING" if hasattr(sky, "sky_type") and "MULTIPLE_SCATTERING" in [i.identifier for i in sky.bl_rna.properties["sky_type"].enum_items] else sky.sky_type
-    az = _m.radians(SHOTS["sun"]["azimuth_deg"]); el = _m.radians(SHOTS["sun"]["elevation_deg"])
-    sky.sun_elevation = el
-    sky.sun_rotation = _m.pi / 2 - az
-    world.node_tree.links.new(sky.outputs["Color"], world.node_tree.nodes["Background"].inputs["Color"])
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.35
-    scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
-    scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
-    scene.cycles.use_denoising = True
-    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
-    scene.view_settings.view_transform = "AgX"
-    cam_data = bpy.data.cameras.new("cam")
-    cam = bpy.data.objects.new("cam", cam_data)
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    os.makedirs(os.path.join(ROOT, "shots"), exist_ok=True)
-    scene.render.resolution_percentage = int(os.environ.get("RES", "100"))
-    for sh in SHOTS["shots"]:
-        if os.environ.get("SHOT") and os.environ["SHOT"] not in sh["name"]:
-            continue
-        cam.location = Vector(sh["pos"])
-        d = Vector(sh["look"]) - cam.location
-        cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-        cam_data.angle = _m.radians(sh.get("fov_deg", 70))
-        scene.render.filepath = os.path.join(ROOT, "shots", f"blender_cycles_{sh['name']}.png")
-        bpy.ops.render.render(write_still=True)
-        print("RENDERED", scene.render.filepath)
+    # ---------------------------------------------------------------- optional Cycles reference shots
+    if RENDER:
+        import math as _m
+        world = bpy.data.worlds.new("sky")
+        scene.world = world
+        world.use_nodes = True
+        sky = world.node_tree.nodes.new("ShaderNodeTexSky")
+        sky.sky_type = "MULTIPLE_SCATTERING" if hasattr(sky, "sky_type") and "MULTIPLE_SCATTERING" in [i.identifier for i in sky.bl_rna.properties["sky_type"].enum_items] else sky.sky_type
+        az = _m.radians(SHOTS["sun"]["azimuth_deg"]); el = _m.radians(SHOTS["sun"]["elevation_deg"])
+        sky.sun_elevation = el
+        sky.sun_rotation = _m.pi / 2 - az
+        world.node_tree.links.new(sky.outputs["Color"], world.node_tree.nodes["Background"].inputs["Color"])
+        world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.35
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
+        scene.cycles.use_denoising = True
+        scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+        scene.view_settings.view_transform = "AgX"
+        cam_data = bpy.data.cameras.new("cam")
+        cam = bpy.data.objects.new("cam", cam_data)
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+        os.makedirs(os.path.join(ROOT, "shots"), exist_ok=True)
+        scene.render.resolution_percentage = int(os.environ.get("RES", "100"))
+        for sh in SHOTS["shots"]:
+            if os.environ.get("SHOT") and os.environ["SHOT"] not in sh["name"]:
+                continue
+            cam.location = Vector(sh["pos"])
+            d = Vector(sh["look"]) - cam.location
+            cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+            cam_data.angle = _m.radians(sh.get("fov_deg", 70))
+            scene.render.filepath = os.path.join(ROOT, "shots", f"blender_cycles_{sh['name']}.png")
+            bpy.ops.render.render(write_still=True)
+            print("RENDERED", scene.render.filepath)

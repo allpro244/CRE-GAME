@@ -64,22 +64,31 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
 }
 
 {
-  // A sponsor with a record that beat the street, credit open: sold to an institution.
+  // A sponsor with a record that beat the street, credit open: sold to an institution — where the trade gains
+  // (corporate.ts gainFromTrade: the institution's values for the deeds, less the costs, over the sponsor's own keep
+  // values). Since #1105 a street building ages with the clock (value.ts unrecordedCondIdx), and this fixture jumps a
+  // new game ten years with no work on record: measured, every sponsor's deeds read ten years worn and no pension
+  // values them above the sponsor's keep (Ockenden Realty: $6.5M against $17.4M), so none is sold. The sponsor with
+  // a gain is taken where there is one; where there is none the check is that none is sold.
   const g = setup();
   g.econ.creditIdx = 1.1;
-  const r = E.livingRivals(g).filter((x) => SPONSOR.includes(capital(x)) && !E.familyFirm(x) && !x.stressMs && E.eqOf(x) > 0)
-    .sort((a, b) => E.eqOf(a) - E.eqOf(b))[0];
+  const cands = E.livingRivals(g).filter((x) => SPONSOR.includes(capital(x)) && !E.familyFirm(x) && !x.stressMs && E.eqOf(x) > 0)
+    .sort((a, b) => E.eqOf(a) - E.eqOf(b));
+  const gains = (x) => E.gainFromTrade(g, parcels, x, E.institutionFor(g, x).inst);
+  const r = cands.find(gains) ?? cands[0];
   if (r) {
+    const gain = gains(r);
     chart(g, r, 0.05);
     retire(g, r);
     const left = E.poolLeft(g, "endowment") + E.poolLeft(g, "pension"), nav = E.eqOf(r);
     E.succession(g, parcels, r);
-    if (left >= nav) {
+    if (left >= nav && gain) {
       ok("sold to an institution", r.soldToM === g.month && r.capital === "pension_sma" && r.mind.capital === "pension_sma" && r.failedM === undefined,
         `${r.name}, equity ${Math.round(nav)}, pools ${Math.round(left)}`);
       ok("the pools paid its equity", Math.abs(E.poolLeft(g, "endowment") + E.poolLeft(g, "pension") - (left - nav)) <= 1);
       ok("the institution's leverage", r.targetLtv <= 0.40 + 1e-9 && r.mind.horizon.kind === "indefinite");
-    } else ok("no money for the platform: not sold", r.soldToM === undefined);
+    } else if (left >= nav) ok("no gain from trade for any institution: not sold", r.soldToM === undefined, `${cands.length} sponsors, ${r.name} first`);
+    else ok("no money for the platform: not sold", r.soldToM === undefined);
   } else ok("a sponsor on the roster", false);
 }
 

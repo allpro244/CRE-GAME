@@ -425,17 +425,18 @@ fn own_taste(R: &mut Rand, a: &mut Cols, i: usize) -> f64 {
 fn island_pull(r: &Reg, a: &Cols, i: usize, x: &X) -> f64 {
     a.taste.get(i) + opt(r.locMu).unwrap_or(0.0) + commute_saving(a, i, x) / max(1.0, r.mainRent.0)
 }
-fn wants_island(r: &Reg, a: &Cols, i: usize, x: &X, rent_isl: f64, mv: f64) -> bool {
+/// ...against a home of like quality (households.ts `wantsIsland`, 2026-12-14): `q` is the flat's market rent against the island's typical flat's (Block.q)
+fn wants_island(r: &Reg, a: &Cols, i: usize, x: &X, rent_isl: f64, mv: f64, q: f64) -> bool {
     if r.locMu.is_none() { return true; }
     let inc = verified_pay(a, i);
     if mv <= 0.0 && (!(inc > 0.0) || (12.0 * rent_isl) / inc > SCREEN) { return false; }
-    log(rent_isl / max(1.0, r.mainRent.0)) <= island_pull(r, a, i, x) + mv
+    log(rent_isl / (max(1.0, r.mainRent.0) * q)) <= island_pull(r, a, i, x) + mv
 }
-fn budget_of(r: &Reg, a: &Cols, i: usize, x: &X, mv: f64) -> Option<f64> {
+fn budget_of(r: &Reg, a: &Cols, i: usize, x: &X, mv: f64, q: f64) -> Option<f64> {
     r.locMu?;
     let inc = verified_pay(a, i);
     if !(inc > 0.0) { return Some(0.0); }
-    Some(min(max(1.0, r.mainRent.0) * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
+    Some(min(max(1.0, r.mainRent.0) * q * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
 }
 fn lend_pay(a: &Cols, i: usize) -> f64 {
     let k = |e: f64| is_working(e) || e == EMP_RETIRED;
@@ -480,6 +481,8 @@ struct Mo {
     settling: bool,
     /// CTX: the month's average island rent, once it is known
     ctx: Option<f64>,
+    /// CTX.q: each block's flat against the island's typical flat (Block.q), by block index
+    qby: HashMap<usize, f64>,
     /// HELD: the renters across the water at the month's first room check, and the signings then
     held: Option<(f64, f64)>,
     mine: HashSet<String>,
@@ -636,11 +639,17 @@ fn buy_check(a: &Cols, i: usize, H: &HomeMkt, rent_mo: f64) -> Option<f64> {
     if a.sav.get(i) < (DOWN_FIRST + CLOSING) * H.starter { return None; }
     Some(log(H.uc_mo / max(1.0, rent_mo)))
 }
+/// the quality of an island renter's flat (Block.q), 1 across the water or outside a month's tick (households.ts `qOf`)
+fn q_of(mo: &Mo, a: &Cols, i: usize) -> f64 {
+    if a.ten.get(i) != TEN_RENT || mo.ctx.is_none() { return 1.0; }
+    let bi = a.blk.get(i);
+    if bi >= 0.0 { mo.qby.get(&(bi as usize)).copied().unwrap_or(1.0) } else { 1.0 }
+}
 fn buy_rent(mo: &Mo, r: &Reg, a: &Cols, i: usize, rent_mo: f64) -> f64 {
     if a.ten.get(i) != TEN_RENT || !(r.mainRent.0 > 0.0) { return rent_mo; }
     let main = min(rent_mo, main_rent_for(r, a, i));
     if r.locMu.is_none() || a.taste.get(i).is_nan() || mo.ctx.is_none() { return main; }
-    min(main, rent_mo * exp(-island_pull(r, a, i, &mo.x)))
+    min(main, (rent_mo / q_of(mo, a, i)) * exp(-island_pull(r, a, i, &mo.x)))
 }
 fn plans_to_buy(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt) -> bool {
     let t = a.ten.get(i);
@@ -982,6 +991,8 @@ struct Block {
     idx: usize, target: f64, let_: f64, unit_sf: f64,
     street: bool, cap_u: Option<f64>, w: Option<f64>, lim_u: Option<f64>, rel: Option<f64>, fm: Option<f64>,
     mine: bool, cut: Option<f64>, ins: Option<f64>,
+    /// its flat against the island's typical flat (households.ts Block.q)
+    q: Option<f64>,
 }
 
 // ---------------------------------------------------------------- moving in and out
@@ -993,7 +1004,7 @@ fn move_in(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, pool: &[us
         k += 1;
         let c = want[draw_ix(&mut mo.R, want.len())];
         if gone.get(c) || a.ten.get(c) != TEN_MAINLAND || a.wt.get(c) < w { continue; }
-        if wants_island(r, a, c, &mo.x, b.let_, -MOVE_LOG) { j = c as i64; break; }
+        if wants_island(r, a, c, &mo.x, b.let_, -MOVE_LOG, b.q.unwrap_or(1.0)) { j = c as i64; break; }
     }
     let (mut best_c, mut best_inc): (i64, f64) = (-1, -1.0);
     let mut k = 0;
@@ -1029,7 +1040,7 @@ fn let_to(mo: &mut Mo, r: &mut Reg, a: &mut Cols, b: &Block, m: f64, want: &[usi
         k += 1;
         let c = want[draw_ix(&mut mo.R, want.len())];
         if gone.get(c) || !(a.ten.get(c) == TEN_MAINLAND || ready_to_rent(r, a, c)) { continue; }
-        if !wants_island(r, a, c, &mo.x, b.let_, -MOVE_LOG) { continue; }
+        if !wants_island(r, a, c, &mo.x, b.let_, -MOVE_LOG, b.q.unwrap_or(1.0)) { continue; }
         let mut donor: i64 = -1;
         if a.wt.get(c) < w {
             let short = w - a.wt.get(c);
@@ -1074,7 +1085,7 @@ fn to_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usize],
         if theirs.0 != mine.0 { continue; }
         let side = match (wants, mo.ctx) {
             (None, _) | (_, None) => true,
-            (Some(wn), Some(let_avg)) => if a.taste.get(j).is_nan() { !wn } else { wants_island(r, a, j, &mo.x, let_avg, -MOVE_LOG) == wn },
+            (Some(wn), Some(let_avg)) => if a.taste.get(j).is_nan() { !wn } else { wants_island(r, a, j, &mo.x, let_avg, -MOVE_LOG, 1.0) == wn },
         };
         let q = (if theirs == mine { 0 } else { 1 }) + (if side { 0 } else { 2 });
         if q < rank { best = j as i64; rank = q; }
@@ -1970,7 +1981,7 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
         if x.mine {
             let cut = if x.cut.is_some() { x.cut } else { x.cap_u.map(|c| (c + 1e-6).floor()) };
             let b = Block { idx: idx_of(r, &x.bbl), target: round(x.units / wI), let_: (psf * x.unit_sf) / 12.0, unit_sf: x.unit_sf, street: false, cap_u: x.cap_u,
-                w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: true, cut, ins: Some(0.0) };
+                w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: true, cut, ins: Some(0.0), q: None };
             by_idx.insert(b.idx, list.len()); list.push(b);
             continue;
         }
@@ -1978,9 +1989,13 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
         let target = round(cum) - done;
         done += target;
         let b = Block { idx: idx_of(r, &x.bbl), target, let_: (psf * x.unit_sf) / 12.0, unit_sf: x.unit_sf, street: x.street, cap_u: x.cap_u,
-            w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: false, cut: None, ins: None };
+            w: x.w, lim_u: x.lim_u, rel: x.rel, fm: x.fm, mine: false, cut: None, ins: None, q: None };
         by_idx.insert(b.idx, list.len()); list.push(b);
     }
+    // each flat against the island's typical flat (households.ts readBlocks)
+    let (mut q_w, mut q_s) = (0.0, 0.0);
+    for b in &list { let mu = b.let_ / b.rel.unwrap_or(1.0); if mu > 0.0 && b.target > 0.0 { q_w += b.target; q_s += b.target * log(mu); } }
+    if q_w > 0.0 { let rf = q_s / q_w; for b in list.iter_mut() { let mu = b.let_ / b.rel.unwrap_or(1.0); if mu > 0.0 { b.q = Some(exp(log(mu) - rf)); } } }
     Blocks { list, by_idx }
 }
 fn move_within(r: &mut Reg, a: &mut Cols, b: &Block, i: usize, m: f64) -> bool {
@@ -2321,7 +2336,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     let x = X::of(s);
     let m = s.month.0;
     let mut mo = Mo {
-        R: Rand::of(s), x, settling: false, ctx: None, held: None,
+        R: Rand::of(s), x, settling: false, ctx: None, qby: HashMap::new(), held: None,
         mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::new())), doors: None, guard: false,
         own_move_yr: own_move_yr(),
     };
@@ -2410,6 +2425,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     let (mut let_sum, mut let_n) = (0.0, 0.0);
     for b in &B.list { let_sum += b.target * b.let_; let_n += b.target; }
     let let_avg = if let_n > 0.0 { let_sum / let_n } else { r.mainRent.0 };
+    mo.qby = HashMap::new();
+    for b in &B.list { if let Some(q) = b.q { mo.qby.insert(b.idx, q); } }
     mo.ctx = Some(let_avg);
     tick_mainland(&mut mo, &mut r, &mut a, cost, s.econ.capRate.get("multifamily").map_or(1.0, |v| v.0), m);
     let mut pool: Vec<usize> = Vec::new();
@@ -2594,7 +2611,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     for &i in &pool {
         if gone.get(i) || a.ten.get(i) != TEN_MAINLAND { continue; }
         ensure_taste(&mut mo.R, &mut a, i);
-        if r.locMu.is_some() && wants_island(&r, &a, i, &mo.x, let_avg, -MOVE_LOG) { want.push(i); }
+        if r.locMu.is_some() && wants_island(&r, &a, i, &mo.x, let_avg, -MOVE_LOG, 1.0) { want.push(i); }
     }
     {
         let over: Vec<usize> = (0..B.list.len()).filter(|k| B.list[*k].mine && B.list[*k].cut.is_some()).collect();
@@ -2651,7 +2668,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 } else { buy_home(&mut r, &mut a, i, &H, m); }
                 continue;
             }
-            if !wants_island(&r, &a, i, &mo.x, renew, MOVE_LOG) {
+            if !wants_island(&r, &a, i, &mo.x, renew, MOVE_LOG, b.q.unwrap_or(1.0)) {
                 let up = renew / max(1.0, a.rent.get(i)) - 1.0;
                 let sav = commute_saving(&a, i, &mo.x);
                 let pay = pay_of(&a, i);
@@ -2680,7 +2697,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
         in_block.entry(b.idx).or_default().push(i);
     }
-    struct RoomX { bk: usize, room: f64, free: f64, empty: f64, bw: f64, rel: f64, let_: f64, idx: usize }
+    struct RoomX { bk: usize, room: f64, free: f64, empty: f64, bw: f64, rel: f64, let_: f64, idx: usize, q: Option<f64> }
     let mut rooms: Vec<RoomX> = Vec::new();
     let leaving = max(0.0, min(1.0, or(r.leaseMoveRate, 0.5)));
     for bk in 0..B.list.len() {
@@ -2703,7 +2720,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         let mut soon = 0.0;
         for &i in &l { if a.leaseEnd.get(i) > m && a.leaseEnd.get(i) <= m + NOTICE_M { soon += a.wt.get(i) / r.wIsland.0; } }
         let free = max(room, cap - occ_w) / r.wIsland.0 + leaving * soon;
-        if room > 0.0 || free > 0.0 { let b = &B.list[bk]; rooms.push(RoomX { bk, room, free, empty: cap - occ_w, bw: b.w.unwrap_or(1.0), rel: b.rel.unwrap_or(1.0), let_: b.let_, idx: b.idx }); }
+        if room > 0.0 || free > 0.0 { let b = &B.list[bk]; rooms.push(RoomX { bk, room, free, empty: cap - occ_w, bw: b.w.unwrap_or(1.0), rel: b.rel.unwrap_or(1.0), let_: b.let_, idx: b.idx, q: b.q }); }
     }
     mo.doors = None;
     let mut unmet = 0.0;
@@ -2737,7 +2754,10 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         let search_cap = going_rel * (1.0 + 1.0 / LEASE_M);
         for (c, n) in seekers {
             let within = a.ten.get(c) == TEN_RENT;
-            let budget = budget_of(&r, &a, c, &mo.x, if within { 0.0 } else { MOVE_LOG });
+            let mv = if within { 0.0 } else { MOVE_LOG };
+            let budget = budget_of(&r, &a, c, &mo.x, mv, 1.0);
+            // what it would pay for each flat, against a home like it across the water (households.ts `budAt`)
+            fn bud_at(r: &Reg, a: &Cols, c: usize, x: &X, mv: f64, budget: Option<f64>, q: Option<f64>) -> Option<f64> { match (budget, q) { (Some(_), Some(q)) => budget_of(r, a, c, x, mv, q), _ => budget } }
             let mut h = n;
             while h > 0.0 && !gone.get(c) {
                 h -= 1.0;
@@ -2753,17 +2773,18 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                         if x.room == 0.0 && x.empty > 0.0 { continue; }
                         let mkt_unit = x.let_ / x.rel;
                         if !(mkt_unit > 0.0) { continue; }
-                        let mut alt = min(budget, mkt_unit * search_cap);
-                        for &yk in &seen { let y = &rooms[yk]; if yk != xk && y.room > 0.0 && y.let_ <= budget { alt = min(alt, mkt_unit * val(yk)); } }
+                        let bx = bud_at(&r, &a, c, &mo.x, mv, Some(budget), x.q).unwrap();
+                        let mut alt = min(bx, mkt_unit * search_cap);
+                        for &yk in &seen { let y = &rooms[yk]; if yk != xk && y.room > 0.0 && y.let_ <= bud_at(&r, &a, c, &mo.x, mv, Some(budget), y.q).unwrap() { alt = min(alt, mkt_unit * val(yk)); } }
                         let d = mo.doors.as_mut().unwrap().1.get_mut(&x.idx).unwrap();
-                        if alt >= budget && budget >= x.let_ { d.h.push(log(budget / mkt_unit)); } else { d.x.push(fixed(log(alt / mkt_unit), 4)); }
+                        if alt >= bx && bx >= x.let_ { d.h.push(log(bx / mkt_unit)); } else { d.x.push(fixed(log(alt / mkt_unit), 4)); }
                     }
                 }
                 let mut pick: Option<usize> = None;
                 let need = if within { a.wt.get(c) } else { 1.0 };
                 for &xk in &seen {
                     let x = &rooms[xk];
-                    if x.room >= need && budget.map_or(true, |bu| x.let_ <= bu) && val(xk) <= search_cap && pick.map_or(true, |p| val(xk) < val(p)) { pick = Some(xk); }
+                    if x.room >= need && budget.map_or(true, |_| x.let_ <= bud_at(&r, &a, c, &mo.x, mv, budget, x.q).unwrap()) && val(xk) <= search_cap && pick.map_or(true, |p| val(xk) < val(p)) { pick = Some(xk); }
                 }
                 let Some(pk) = pick else { break };
                 let pb = B.list[rooms[pk].bk].clone();
@@ -2863,7 +2884,10 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     {
         let mut let_by_id: HashMap<usize, f64> = HashMap::new();
         for b in &B.list { let_by_id.insert(b.idx, b.let_); }
-        let let_of = |a: &Cols, i: usize| if a.ten.get(i) == TEN_RENT { let bi = a.blk.get(i); (if bi >= 0.0 { let_by_id.get(&(bi as usize)).copied() } else { None }).unwrap_or(let_avg) } else { let_avg };
+        // (q_of, with the month's map held apart from `mo`)
+        let (qby, has_ctx) = (mo.qby.clone(), mo.ctx.is_some());
+        let q_here = move |a: &Cols, i: usize| -> f64 { if !has_ctx { return 1.0; } let bi = a.blk.get(i); if bi >= 0.0 { qby.get(&(bi as usize)).copied().unwrap_or(1.0) } else { 1.0 } };
+        let let_of = |a: &Cols, i: usize| if a.ten.get(i) == TEN_RENT { let bi = a.blk.get(i); (if bi >= 0.0 { let_by_id.get(&(bi as usize)).copied() } else { None }).unwrap_or(let_avg) / q_here(a, i) } else { let_avg };
         let mut island = 0.0;
         for i in 0..n_of(&r) {
             if a.ten.get(i) != TEN_RENT && a.ten.get(i) != TEN_MAINLAND { continue; }
@@ -2881,7 +2905,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let mut want_w = 0.0;
             for i in 0..n_of(&r) {
                 let t = a.ten.get(i);
-                let wants = if t == TEN_RENT { wants_island(&r, &a, i, &mo.x, a.rent.get(i), MOVE_LOG) } else { t == TEN_MAINLAND && wants_island(&r, &a, i, &mo.x, let_avg, -MOVE_LOG) };
+                let wants = if t == TEN_RENT { wants_island(&r, &a, i, &mo.x, a.rent.get(i), MOVE_LOG, q_of(&mo, &a, i)) } else { t == TEN_MAINLAND && wants_island(&r, &a, i, &mo.x, let_avg, -MOVE_LOG, 1.0) };
                 if wants { want_w += a.wt.get(i); if t == TEN_MAINLAND { seek_w += a.wt.get(i); } }
             }
             r.islandWant = Some(JsNum(want_w));

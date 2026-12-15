@@ -54,4 +54,4 @@ pub(super) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
 }
 
 /// leasing.ts depositsOn.
-pub(super) fn deposits_on(h: &Holding) -> f64 { h.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0)) }
+pub(crate) fn deposits_on(h: &Holding) -> f64 { h.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0)) }

@@ -70,6 +70,7 @@ const TABLES = [
   ["CELL_DEG", E.CELL_DEG],
   ["ANCHORED_LOT_MIN_SF", E.ANCHORED_LOT_MIN_SF],
   ["ANCHOR_RADII", E.ANCHOR_RADII],
+  ["ANCHOR_NAMES", E.ANCHOR_NAMES],
   ["MARKET_NORM_SF", E.MARKET_NORM_SF],
   // value.ts: a building's rent and occupancy (useRentPsfYr, useOccupancy)
   ["PLATE_RENT_BETA", E.PLATE_RENT_BETA],

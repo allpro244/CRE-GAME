@@ -79,6 +79,39 @@ pub fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::N
 pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
 pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
 
+thread_local! {
+    /// The action's arguments as sent: an object argument read through `Value` comes back with its keys sorted, and
+    /// where an action reads an object's ORDER (a use mix: its dominant use is the first key holding the largest
+    /// share) it reads the argument from this text (`ordered_arg`), in which JsMap keeps the keys as written.
+    static RAW_ARGS: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// A branch of an action not ported yet, named by the action (`unported`): action_json answers an error rather
+    /// than a state, so a caller plays that call in TypeScript.
+    static UNPORTED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+/// This call takes a branch Rust does not have yet; the answer is an error naming it.
+pub fn unported(why: &str) -> Outcome {
+    UNPORTED.with(|u| *u.borrow_mut() = Some(why.to_string()));
+    Outcome::ok()
+}
+/// An argument in its written order (see RAW_ARGS).
+#[derive(serde::Deserialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum Ordered { Obj(crate::state::JsMap<Ordered>), Arr(Vec<Ordered>), Num(f64), Text(String), Bool(bool), Null(()) }
+/// The argument at `i`, its object keys in the order they were written; None where the arguments do not parse.
+pub fn ordered_arg(i: usize) -> Option<Ordered> {
+    RAW_ARGS.with(|r| serde_json::from_str::<Vec<Ordered>>(&r.borrow()).ok()).and_then(|v| v.into_iter().nth(i))
+}
+/// A use mix argument (`{ office: 0.5, multifamily: 0.5 }`), in its written order; `path` walks into an object
+/// argument (custom.mix). None where it is absent or not an object of numbers.
+pub fn ordered_mix(i: usize, path: &[&str]) -> Option<crate::state::JsMap<crate::state::JsNum>> {
+    let mut v = ordered_arg(i)?;
+    for k in path { v = match v { Ordered::Obj(m) => m.get(k).cloned()?, _ => return None }; }
+    let Ordered::Obj(m) = v else { return None };
+    let mut out = crate::state::JsMap::new();
+    for (k, x) in m.0.iter() { match x { Ordered::Num(n) => out.set(k, crate::state::JsNum(*n)), _ => return None } }
+    Some(out)
+}
+
 /// Every module's actions, one a line in alphabetical order (a new module adds its own line, so modules landing at
 /// once do not touch the same one): each answers its own names and None for the rest. No two answer the same name,
 /// so the order decides nothing.
@@ -96,6 +129,8 @@ const RUNS: &[Run] = &[
 /// The action `name` on the state `text` with `args`.
 pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    RAW_ARGS.with(|r| r.replace(args.to_string()));
+    UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();
@@ -103,6 +138,7 @@ pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String>
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
     let Some(o) = RUNS.iter().find_map(|run| run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     if o.err.is_some() && !o.keep { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)

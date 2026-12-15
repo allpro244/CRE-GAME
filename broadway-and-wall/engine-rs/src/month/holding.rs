@@ -112,9 +112,20 @@ pub fn face_gross_up(e: &Econ, use_: &str) -> f64 {
     if !(eff > 0.0) || !(ask > 0.0) { return 1.0; }
     ask / eff
 }
+/// stanceOf: the owner's ask on one use, its own where set, else the building's (None: no use, the building's).
+pub fn stance_of(h: &HoldView, use_: Option<&str>) -> f64 {
+    use_.and_then(|u| h.stance_by.and_then(|m| m.get(u))).map(|v| v.0).or(h.stance).unwrap_or(0.0)
+}
+/// askPremium (the "" use is no use: no stanceBy key is empty)
 pub fn ask_premium(h: &HoldView, use_: &str) -> f64 {
-    let st = h.stance_by.and_then(|m| m.get(use_)).map(|v| v.0).or(h.stance).unwrap_or(0.0);
-    (1.0 + T::ASK_STEP * st) * if h.landmarked { 1.07 } else { 1.0 }
+    (1.0 + T::ASK_STEP * stance_of(h, Some(use_))) * if h.landmarked { 1.07 } else { 1.0 }
+}
+/// askPctOfStance: a stance as whole points of ask against the market (`undefined` is 0)
+pub fn ask_pct_of_stance(stance: Option<f64>) -> f64 { crate::jsnum::round(stance.unwrap_or(0.0) * T::ASK_STEP * 100.0) }
+/// askStanceOfPct: whole points of ask as a stance, at least ASK_MIN_PCT (a non-finite one is 0)
+pub fn ask_stance_of_pct(pct: f64) -> f64 {
+    let p = if pct.is_finite() { max(T::ASK_MIN_PCT, crate::jsnum::round(pct)) } else { 0.0 };
+    p / (T::ASK_STEP * 100.0)
 }
 /// managedRentPsfYr for one use
 pub fn managed_rent_psf_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, use_: &str) -> f64 {
@@ -122,6 +133,11 @@ pub fn managed_rent_psf_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, use_: &st
 }
 /// flatsMarkPsf
 pub fn flats_mark_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { managed_rent_psf_yr(rec, e, h, "multifamily") / face_gross_up(e, "multifamily") }
+/// flatsAskPsf: the mark, or the leasing office's price on it where the owner set `flatsPricing: "office"`
+pub fn flats_ask_psf(rec: &ParcelRecord, e: &Econ, h: &Holding) -> f64 {
+    let px = if h.flatsPricing == Some(crate::state::types::HoldingFlatsPricing::Office) { h.flats.as_ref().and_then(|f| f.px).map(|v| v.0) } else { None };
+    flats_mark_psf(rec, e, &HoldView::of(h)) * match px { Some(p) if p.is_finite() => crate::fmath::exp(p), _ => 1.0 }
+}
 /// flatsRollPsf
 pub fn flats_roll_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { h.res_rent_psf.unwrap_or_else(|| flats_mark_psf(rec, e, h)) }
 

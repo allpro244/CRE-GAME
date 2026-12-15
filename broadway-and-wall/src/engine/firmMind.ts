@@ -660,6 +660,8 @@ const PLAN_WORD: Record<PlanKind, string> = {
 };
 export const planWord = (p: PlanKind) => PLAN_WORD[p];
 export const capitalLabel = (c: CapitalSource) => CAPITAL[c].label;
+/** The words, for the Rust port's tables (tools/rs-tables.mjs). */
+export const MIND_WORDS = { PLAN_WORD, CLASS_WORD };
 
 /** "Core-plus fund · targets 3.4 points over the loan index unlevered · 25% LTV, 35% at most · holds indefinitely" */
 export function mandateLine(m: FirmMind, indexRate?: number): string {

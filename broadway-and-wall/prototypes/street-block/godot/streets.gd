@@ -823,6 +823,14 @@ func build_furniture(world) -> void:
 	_lap("benches_manholes")
 	_commit(kit)
 	_lap("commit_multimeshes")
+	_index_lots()
+	for p in P["parcels"]:
+		var bbl := str(p["bbl"])
+		if not _lot_footprints(bbl).is_empty():
+			yards[bbl] = {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+			_mark(bbl)
+	_flush_yards()
+	_lap("yards")
 	print(timing())
 
 
@@ -1144,70 +1152,298 @@ func _kit_part(path: String) -> Array:
 	return out
 
 
+var _kit: Dictionary = {}
+var _mats: Dictionary = {}       # material name -> the material that replaces it
+var _paint: StandardMaterial3D
+var _car_mat: ShaderMaterial
+const FAR := ["tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+
+
 func _commit(kit: Dictionary) -> void:
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.roughness = 0.3
-	paint.metallic = 0.35
+	_kit = kit
+	_paint = StandardMaterial3D.new()
+	_paint.vertex_color_use_as_albedo = true
+	_paint.roughness = 0.3
+	_paint.metallic = 0.35
 	# each species: its bark texture, its leaf size and green
-	var tree_mats := {
+	_mats = {
 		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
 		"bark_brown": W._std("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
 		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
 	}
-	var car_mat := ShaderMaterial.new()
-	car_mat.shader = load("res://life_car.gdshader")
-	var far := ["tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+	_car_mat = ShaderMaterial.new()
+	_car_mat.shader = load("res://life_car.gdshader")
 	for kind in xf:
-		var parts: Array = kit.get(kind, [])
-		var life_car: bool = kind in LIFE_CARS
-		var colored: bool = kind == "boat" or kind in TREES
 		for cell in xf[kind]:
-			var xs: Array = xf[kind][cell]
-			var c := Vector3.ZERO
-			for x in xs: c += x[0].origin
-			c /= xs.size()
-			for part in parts:
-				var mat: Material = part[2] if part.size() > 2 else null
-				var mname := mat.resource_name if mat else ""
-				if life_car:
-					mat = car_mat
-				elif mname == "paint" and colored:
-					mat = paint
-				elif tree_mats.has(mname):
-					mat = tree_mats[mname]
-				elif mname == "water" and kind == "fountain":
-					mat = water_mat
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.use_colors = colored or life_car
-				# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
-				mm.use_custom_data = life_car
-				mm.mesh = part[0]
-				mm.instance_count = xs.size()
-				for i in xs.size():
-					var x: Transform3D = xs[i][0]
-					mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c) * part[1])
-					if colored:
-						mm.set_instance_color(i, xs[i][1])
-					elif life_car:
-						mm.set_instance_color(i, Color.WHITE)
-						var pc: Color = xs[i][1]
-						mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, 0.0))
-				var mmi := MultiMeshInstance3D.new()
-				mmi.multimesh = mm
-				if mat:
-					mmi.material_override = mat
-				mmi.position = c
-				if kind in TREES:
-					# trees read from the air: their own long range, not the props' tier range
-					mmi.visibility_range_end = 1500.0
-				elif kind in far:
-					W.props.append(mmi)
-				else:
-					mmi.visibility_range_end = SMALL_RANGE
-					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-					near_props.append(mmi)
+			for mmi in _batch(kind, xf[kind][cell]):
 				add_child(mmi)
+
+
+# One kind's instances (one cell) as MultiMeshInstance3Ds, one per surface of its kit part.
+func _batch(kind: String, xs: Array) -> Array:
+	var out := []
+	var parts: Array = _kit.get(kind, [])
+	var life_car: bool = kind in LIFE_CARS
+	var colored: bool = kind == "boat" or kind in TREES
+	var c := Vector3.ZERO
+	for x in xs: c += x[0].origin
+	c /= max(1, xs.size())
+	for part in parts:
+		var mat: Material = part[2] if part.size() > 2 else null
+		var mname := mat.resource_name if mat else ""
+		if life_car:
+			mat = _car_mat
+		elif mname == "paint" and colored:
+			mat = _paint
+		elif _mats.has(mname):
+			mat = _mats[mname]
+		elif mname == "water" and kind == "fountain":
+			mat = water_mat
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = colored or life_car
+		# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
+		mm.use_custom_data = life_car
+		mm.mesh = part[0]
+		mm.instance_count = xs.size()
+		for i in xs.size():
+			var x: Transform3D = xs[i][0]
+			mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c) * part[1])
+			if colored:
+				mm.set_instance_color(i, xs[i][1])
+			elif life_car:
+				mm.set_instance_color(i, Color.WHITE)
+				var pc: Color = xs[i][1]
+				mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, 0.0))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if mat:
+			mmi.material_override = mat
+		mmi.position = c
+		if kind in TREES:
+			# trees read from the air: their own long range, not the props' tier range
+			mmi.visibility_range_end = 1500.0
+		elif kind in FAR:
+			W.props.append(mmi)
+		else:
+			mmi.visibility_range_end = SMALL_RANGE
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			near_props.append(mmi)
+		out.append(mmi)
+	return out
+
+
+# ------------------------------------------------------------------ lots' yards
+#
+# A lot's open ground (the lot less its buildings) is dressed by what the lot is: a
+# shop's or an office's forecourt is a paved plaza with trees in pits, planters and
+# benches; an apartment house's yard a garden of small trees, shrubs in tubs and a bench;
+# industry and empty land stay bare. world.gd calls clear_lot while a lot is torn down or
+# building and dress_lot once a finished building stands (buildings' _dyn_building, on
+# every rebuild of its cell): both are idempotent, and a change rebuilds only the yard
+# batches of that 150 m cell, on the next idle frame.
+var yards: Dictionary = {}       # bbl -> {"sig": String, "items": [[kind, Transform3D, Color]]}
+var yard_cell: Dictionary = {}   # bbl -> Vector2i
+var yard_nodes: Dictionary = {}  # Vector2i -> [MultiMeshInstance3D]
+var yard_dirty: Dictionary = {}
+var _flush_queued := false
+
+
+func _lot_footprints(bbl: String) -> Array:
+	var d: Dictionary = W.dyn.get(bbl, {})
+	if not d.is_empty():
+		if bool(d.get("cons", false)) or float(d.get("h", 0.0)) <= 0.0:
+			return []
+		var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+		var cov: float = clamp(float(d.get("cov", 0.78)), 0.3, 1.0)
+		var off := Geometry2D.offset_polygon(W._ccw(lot), -sqrt(W._area(lot)) * (1.0 - sqrt(cov)) * 0.5)
+		return [off[0]] if off.size() > 0 else [lot]
+	return _payload_feet.get(bbl, [])
+
+
+var _payload_feet: Dictionary = {}   # bbl -> [PackedVector2Array]
+var _lot_cls: Dictionary = {}
+
+func _index_lots() -> void:
+	for b in P["buildings"]:
+		var k := str(b["bbl"])
+		if not _payload_feet.has(k):
+			_payload_feet[k] = []
+		_payload_feet[k].append(W._ring2(b["ring"]))
+	for p in P["parcels"]:
+		_lot_cls[str(p["bbl"])] = str(p["cls"])
+
+
+func _sig(bbl: String) -> String:
+	var d: Dictionary = W.dyn.get(bbl, {})
+	return "%s/%s/%s" % [d.get("h", "-"), d.get("cov", "-"), d.get("cons", "-")]
+
+
+func dress_lot(bbl: String) -> void:
+	bbl = str(bbl)
+	var sig := _sig(bbl)
+	if yards.has(bbl) and yards[bbl]["sig"] == sig:
+		return
+	yards[bbl] = {"sig": sig, "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+	_mark(bbl)
+
+
+func clear_lot(bbl: String) -> void:
+	bbl = str(bbl)
+	if not yards.has(bbl):
+		return
+	yards.erase(bbl)
+	_mark(bbl)
+
+
+func _mark(bbl: String) -> void:
+	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	if lot.size() < 3:
+		return
+	var c: Vector2 = W._centroid(lot)
+	var cell := Vector2i(floori(c.x / CELL), floori(-c.y / CELL))
+	yard_cell[bbl] = cell
+	yard_dirty[cell] = true
+	if not _flush_queued and not _kit.is_empty():
+		_flush_queued = true
+		call_deferred("_flush_yards")
+
+
+func _flush_yards() -> void:
+	_flush_queued = false
+	for cell in yard_dirty:
+		for n in yard_nodes.get(cell, []):
+			if is_instance_valid(n):
+				n.queue_free()
+		var by_kind := {}
+		for bbl in yards:
+			if yard_cell.get(bbl) != cell:
+				continue
+			for it in yards[bbl]["items"]:
+				if not by_kind.has(it[0]):
+					by_kind[it[0]] = []
+				by_kind[it[0]].append([it[1], it[2]])
+		var nodes := []
+		# the gardens' lawns in this cell: one mesh
+		var lmb = W.get_script().MB.new()
+		var any := false
+		for bbl in yards:
+			if yard_cell.get(bbl) != cell:
+				continue
+			for poly in yards[bbl].get("lawn", []):
+				var tri := Geometry2D.triangulate_polygon(poly)
+				for k in range(0, tri.size() - 2, 3):
+					var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
+					lmb.tri(_M["grass"], g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
+					any = true
+		if any:
+			var lmi := MeshInstance3D.new()
+			lmi.mesh = lmb.commit()
+			lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(lmi)
+			nodes.append(lmi)
+		for kind in by_kind:
+			for mmi in _batch(kind, by_kind[kind]):
+				add_child(mmi)
+				nodes.append(mmi)
+		yard_nodes[cell] = nodes
+	yard_dirty.clear()
+
+
+func _yard_items(bbl: String) -> Array:
+	var cls: String = _lot_cls.get(bbl, "")
+	var kind := "plaza" if cls in ["retail", "office"] else ("garden" if cls == "multifamily" else "")
+	if kind == "":
+		return []
+	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	if lot.size() < 3:
+		return []
+	var feet := _lot_footprints(bbl)
+	if feet.is_empty():
+		return []
+	# open points on a 3.5 m grid: in the lot, 1.2 m clear of the walls, a metre in from the lot line
+	var lo := Vector2(INF, INF); var hi := -lo
+	for v in lot:
+		lo = lo.min(v); hi = hi.max(v)
+	var open := []
+	var y := lo.y + 1.75
+	while y < hi.y:
+		var x := lo.x + 1.75
+		while x < hi.x:
+			var p := Vector2(x, y)
+			if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+				open.append(p)
+			x += 3.5
+		y += 3.5
+	if open.size() < 3:
+		return []
+	var items := []
+	var placed: Array = []
+	var z := KERB_H - 0.01
+	for p in open:
+		var h := hsh(p.x, p.y, 91)
+		var far_from_all := true
+		for q in placed:
+			if p.distance_to(q) < (7.0 if kind == "plaza" else 5.5):
+				far_from_all = false; break
+		var yaw := hsh(p.x, p.y, 92) * TAU
+		if far_from_all and _clear_of(p, feet, 3.0) and h < 0.75:
+			placed.append(p)
+			if kind == "plaza":
+				items.append(["treepit", Transform3D(Basis(Vector3.UP, 0.0), g3(p.x, p.y, z)), Color.WHITE])
+				items.append(["tree_plane" if h < 0.45 else "tree_locust", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.75 + 0.2 * h)), g3(p.x, p.y, z)), Color(0.95 + 0.1 * h, 1.0, 0.9 + 0.15 * h)])
+			else:
+				items.append(["tree_pear" if h < 0.4 else "tree_locust", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.6 + 0.25 * h)), g3(p.x, p.y, z)), Color(0.9 + 0.2 * h, 1.0, 0.9)])
+			# a bench under one tree in three, facing its trunk
+			if h < 0.25:
+				var a := hsh(p.x, p.y, 93) * TAU
+				var bp: Vector2 = p + Vector2(cos(a), sin(a)) * 2.2
+				if _clear_of(bp, feet, 1.0) and Geometry2D.is_point_in_polygon(bp, lot):
+					items.append(["bench", Transform3D(Basis(Vector3.UP, _yaw_of(p - bp) - PI * 0.5), g3(bp.x, bp.y, z)), Color.WHITE])
+		elif h > 0.92 and kind == "plaza":
+			items.append(["planter", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 0.8), g3(p.x, p.y, z)), Color.WHITE])
+	return items
+
+
+# An apartment house's garden: the lot, a metre in from its line, less the buildings and a
+# 1.5 m paved strip round them.
+func _yard_lawn(bbl: String) -> Array:
+	if _lot_cls.get(bbl, "") != "multifamily":
+		return []
+	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	var feet := _lot_footprints(bbl)
+	if lot.size() < 3 or feet.is_empty():
+		return []
+	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), -1.0)
+	for f in feet:
+		var grown: Array = Geometry2D.offset_polygon(W._ccw(f), 1.5)
+		if grown.is_empty():
+			continue
+		var next := []
+		for p in polys:
+			for q in Geometry2D.clip_polygons(p, grown[0]):
+				if not Geometry2D.is_polygon_clockwise(q):
+					next.append(q)
+		polys = next
+	var out := []
+	for p in polys:
+		if absf(W._area(p)) > 12.0:
+			out.append(p)
+	return out
+
+
+func _clear_of(p: Vector2, feet: Array, d: float) -> bool:
+	for f in feet:
+		if Geometry2D.is_point_in_polygon(p, f) or _edge_dist(p, f) < d:
+			return false
+	return true
+
+
+static func _edge_dist(p: Vector2, r: PackedVector2Array) -> float:
+	var best := INF
+	for i in r.size():
+		var q := Geometry2D.get_closest_point_to_segment(p, r[i], r[(i + 1) % r.size()])
+		best = minf(best, p.distance_to(q))
+	return best

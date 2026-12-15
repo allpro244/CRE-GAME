@@ -587,7 +587,7 @@ func step(delta: float) -> void:
 	_orient(delta)
 	_animate(delta)
 	if tree:
-		tree.advance(min(delta, 0.1))
+		if tree: tree.advance(min(delta, 0.1))
 	_place_camera(delta, false)
 	_update_fx(delta)
 

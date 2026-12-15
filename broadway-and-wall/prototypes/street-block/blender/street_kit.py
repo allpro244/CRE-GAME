@@ -88,6 +88,19 @@ class Part:
         for f in fs:
             f.material_index = k
 
+    def slab(self, m, plan, z0, z1):
+        """a convex plan polygon [(x, y)...] counter-clockwise, extruded from z0 to z1"""
+        a = [self.bm.verts.new((x, y, z0)) for x, y in plan]
+        b = [self.bm.verts.new((x, y, z1)) for x, y in plan]
+        k = self.mi(m)
+        fs = [self.bm.faces.new(list(reversed(a))), self.bm.faces.new(b)]
+        n = len(plan)
+        for i in range(n):
+            j = (i + 1) % n
+            fs.append(self.bm.faces.new([a[i], a[j], b[j], b[i]]))
+        for f in fs:
+            f.material_index = k
+
     def save(self, name):
         me = bpy.data.meshes.new(name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
@@ -350,5 +363,82 @@ def planter():
     p.save("planter")
 
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter()
+# ------------------------------------------------------------------ the harbour
+
+def pile():
+    """a timber pile under a pier deck, origin at the water line, 2.5 m below to the deck"""
+    reset()
+    wood = mat("pilewood", (0.22, 0.17, 0.12), 0.9)
+    tar = mat("tar", (0.06, 0.06, 0.05), 0.7)
+    p = Part()
+    p.cyl(wood, (0, 0, 0.0), 0.17, 1.4, 8)
+    p.cyl(tar, (0, 0, -0.9), 0.18, 1.0, 8)
+    p.save("pile")
+
+
+def boat():
+    """a small motor launch, bow toward +y; the hull's 'paint' takes the instance colour"""
+    reset()
+    paint = mat("paint", (0.8, 0.8, 0.8), 0.35, 0.1)
+    deck = mat("boatdeck", (0.75, 0.7, 0.6), 0.7)
+    white = mat("cabin", (0.92, 0.92, 0.9), 0.4)
+    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
+    anti = mat("antifoul", (0.35, 0.08, 0.06), 0.8)
+    p = Part()
+    L, W = 8.0, 2.6
+    # the hull in plan: a pointed bow, narrower below the waterline (antifouling red)
+    def plan(k):
+        return [(-W / 2 * k, -L / 2), (W / 2 * k, -L / 2), (W / 2 * k, L / 2 - 2.4), (0.0, L / 2), (-W / 2 * k, L / 2 - 2.4)]
+    p.slab(anti, plan(0.85), -0.35, 0.0)
+    p.slab(paint, plan(1.0), 0.0, 0.75)
+    p.box(deck, (0, -0.4, 0.76), (W - 0.2, L - 2.8, 0.02))
+    p.box(white, (0, -0.6, 1.3), (W - 0.7, 2.6, 1.1))
+    p.box(glass, (0, 0.71, 1.45), (W - 0.75, 0.02, 0.5))
+    p.save("boat")
+
+
+def ferry():
+    """a harbour ferry, bow +y, 32 m"""
+    reset()
+    hull = mat("ferryhull", (0.12, 0.2, 0.32), 0.5)
+    white = mat("ferrywhite", (0.92, 0.92, 0.9), 0.4)
+    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
+    orange = mat("ferryband", (0.85, 0.42, 0.1), 0.5)
+    p = Part()
+    L, W = 32.0, 9.0
+    p.slab(hull, [(-W / 2, -L / 2 + 2), (0, -L / 2), (W / 2, -L / 2 + 2), (W / 2, L / 2 - 6), (0, L / 2), (-W / 2, L / 2 - 6)], -0.6, 1.8)
+    p.box(orange, (0, -2, 1.85), (W + 0.02, L - 10, 0.25))
+    p.box(white, (0, 0, 3.2), (W - 1.2, L - 10, 2.6))
+    p.box(glass, (0, 0, 3.4), (W - 1.15, L - 10.5, 1.0))
+    p.box(white, (0, 2, 5.4), (W - 3.0, 8, 1.8))
+    p.box(glass, (0, 2, 5.6), (W - 2.95, 8.05, 0.7))
+    p.cyl(white, (0, -3, 7.2), 0.6, 2.2, 10)
+    p.save("ferry")
+
+
+def terminal():
+    """a ferry terminal shed on the pier head: clapboard walls, a hipped roof, a clock gable on the land side (-y)"""
+    reset()
+    wall = mat("clapboard", (0.88, 0.9, 0.92), 0.6)
+    roof = mat("termroof", (0.25, 0.35, 0.32), 0.5, 0.4)
+    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
+    trim = mat("termtrim", (0.3, 0.32, 0.3), 0.5)
+    p = Part()
+    Lx, Ly, H = 12.0, 11.0, 5.0
+    p.box(wall, (0, 0, H / 2), (Lx, Ly, H))
+    for i in range(5):
+        x = -Lx / 2 + 1.6 + i * (Lx - 3.2) / 4
+        for y in (-Ly / 2 - 0.01, Ly / 2 + 0.01):
+            p.box(glass, (x, y, 2.6), (1.2, 0.02, 2.4))
+    p.box(glass, (Lx / 2 + 0.01, 0, 2.6), (0.02, 6, 2.4))
+    p.box(glass, (-Lx / 2 - 0.01, 0, 2.6), (0.02, 6, 2.4))
+    p.prism(roof, [(-Ly / 2 - 0.5, H), (Ly / 2 + 0.5, H), (1.0, H + 3.0), (-1.0, H + 3.0)], -Lx / 2 - 0.5, Lx / 2 + 0.5)
+    p.box(trim, (0, 0, H + 0.1), (Lx + 0.3, Ly + 0.3, 0.2))
+    p.box(wall, (0, 0, H + 3.8), (1.6, 1.6, 1.8))
+    p.cyl(roof, (0, 0, H + 5.1), 1.2, 0.9, 4, r2=0.05)
+    p.cyl(mat("clockface", (0.95, 0.95, 0.9), 0.4), (0, -0.81, H + 3.9), 0.55, 0.03, 16, "Y")
+    p.save("terminal")
+
+
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal()
 print("KIT done ->", OUT)

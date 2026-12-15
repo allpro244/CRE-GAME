@@ -25,6 +25,8 @@ var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway poly
 var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
 var water_mat: ShaderMaterial
 var corners: Array = []          # Vector2: footway corners (signals, bins)
+var gcells: Dictionary = {}      # 40 m cell -> outer rings of every piece of ground (land, beach, seawall...)
+var piers: Array = []            # [root, out (to the water), along, length, is_terminal]
 var crossings: Array = []        # [centre, along (across the street), half length]: zebras drawn here
 
 
@@ -168,10 +170,36 @@ func on_footway(p: Vector2) -> bool:
 
 # ------------------------------------------------------------------ ground
 
+const GROUND_KINDS := ["land", "beach", "rock", "marsh", "seawall", "pier"]
+
+
+func _index_ground() -> void:
+	for kind in GROUND_KINDS:
+		for poly in P["ground"].get(kind, []):
+			var r: PackedVector2Array = W._ring2(poly["r"][0])
+			var lo := Vector2(INF, INF); var hi := -lo
+			for v in r:
+				lo = lo.min(v); hi = hi.max(v)
+			for cx in range(floori(lo.x / 40.0), floori(hi.x / 40.0) + 1):
+				for cy in range(floori(lo.y / 40.0), floori(hi.y / 40.0) + 1):
+					var k := Vector2i(cx, cy)
+					if not gcells.has(k):
+						gcells[k] = []
+					gcells[k].append(r)
+
+
+func _on_ground(p: Vector2) -> bool:
+	for r in gcells.get(Vector2i(floori(p.x / 40.0), floori(p.y / 40.0)), []):
+		if Geometry2D.is_point_in_polygon(p, r):
+			return true
+	return false
+
+
 func build_ground(world) -> void:
 	W = world
 	P = world.P
 	_index_sidewalks()
+	_index_ground()
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.78, 0.77, 0.74), 0.25),
 		"forecourt": _ground_mat("square_concrete_pavers", 3.0, Color(0.86, 0.86, 0.85), 0.25),
@@ -187,8 +215,9 @@ func build_ground(world) -> void:
 		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
-		"coping": _ground_mat("granite_tile", 1.6, Color(0.7, 0.69, 0.67), 0.35),
+		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.72, 0.72, 0.71), 0.4),
 		"deck": W._std("weathered_planks", 2.5, Color(0.9, 0.85, 0.8), 0.85),
+		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": W._flat(Color(0.9, 0.9, 0.87), 0.55),
 		"yellow": W._flat(Color(0.88, 0.68, 0.16), 0.55),
 		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3),
@@ -228,7 +257,8 @@ func build_ground(world) -> void:
 		var l := _line(line)
 		_dashes(mb, M["path"], l, 2.4, KERB_H + 0.04, 1.0, 0.0)
 	_tree_pits(mb, M)
-	_shoreline(mb, M["sand"])
+	_piers(mb, M)
+	_shoreline(mb, M["sand"], M["kerb"])
 	for m in [sea, mb]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m.commit()
@@ -382,29 +412,11 @@ func _crossings(mb, M: Dictionary) -> void:
 # The wash line: a 3.5 m band on the water outward from every coast edge (land, beach,
 # rock, marsh and seawall outer rings). Where an edge runs inland the band lies under
 # the ground beside it and never shows.
-func _shoreline(mb, sand_seam) -> void:
+func _shoreline(mb, sand_seam, coping) -> void:
 	var foam := _shader("res://foam.gdshader", {"foam_noise": _noise_tex(0.06, 31)})
 	var wet := _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2, {"wetband": 1.0})
-	# where the ground lies: an edge whose outside is ground again is a seam, not a shore
-	var cells := {}
-	var kinds := ["land", "beach", "rock", "marsh", "seawall", "pier"]
-	for kind in kinds:
-		for poly in P["ground"].get(kind, []):
-			var r: PackedVector2Array = W._ring2(poly["r"][0])
-			var lo := Vector2(INF, INF); var hi := -lo
-			for v in r:
-				lo = lo.min(v); hi = hi.max(v)
-			for cx in range(floori(lo.x / 40.0), floori(hi.x / 40.0) + 1):
-				for cy in range(floori(lo.y / 40.0), floori(hi.y / 40.0) + 1):
-					var k := Vector2i(cx, cy)
-					if not cells.has(k):
-						cells[k] = []
-					cells[k].append(r)
-	var on_ground := func(p: Vector2) -> bool:
-		for r in cells.get(Vector2i(floori(p.x / 40.0), floori(p.y / 40.0)), []):
-			if Geometry2D.is_point_in_polygon(p, r):
-				return true
-		return false
+	var kinds := GROUND_KINDS
+	var on_ground := func(p: Vector2) -> bool: return _on_ground(p)
 	for kind in kinds:
 		for poly in P["ground"].get(kind, []):
 			var r: PackedVector2Array = W._ccw(W._ring2(poly["r"][0]))
@@ -428,11 +440,67 @@ func _shoreline(mb, sand_seam) -> void:
 				var F := 3.5
 				mb.quad(foam, g3(a.x, a.y, -0.43), g3(b.x, b.y, -0.43), g3(b.x + o.x * F, b.y + o.y * F, -0.43), g3(a.x + o.x * F, a.y + o.y * F, -0.43), Vector3.UP,
 					[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+				if kind == "seawall":
+					# the coping: a band of dressed granite along the edge, a hair proud
+					var C := 0.8
+					mb.quad(coping, g3(p.x, p.y, 0.53), g3(q.x, q.y, 0.53), g3(q.x - o.x * C, q.y - o.y * C, 0.53), g3(p.x - o.x * C, p.y - o.y * C, 0.53), Vector3.UP)
+					mb.quad(coping, g3(p.x + o.x * 0.05, p.y + o.y * 0.05, 0.53), g3(q.x + o.x * 0.05, q.y + o.y * 0.05, 0.53), g3(q.x + o.x * 0.05, q.y + o.y * 0.05, 0.25), g3(p.x + o.x * 0.05, p.y + o.y * 0.05, 0.25), Vector3(o.x, 0, -o.y))
 				if kind == "beach":
 					var B := 7.0
 					mb.quad(wet, g3(p.x, p.y, 0.03), g3(q.x, q.y, 0.03), g3(q.x - o.x * B, q.y - o.y * B, 0.03), g3(p.x - o.x * B, p.y - o.y * B, 0.03), Vector3.UP,
 						[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
 
+
+
+# Piers off the quay, as the old map drew them: every 70-100 m where the quay line runs
+# along the shore (not its closing chord across the water), a plank deck 7 m wide and
+# 30-44 m out on timber piles, launches moored either side; on a long waterfront the pier
+# nearest the middle carries the ferry terminal with its ferry alongside.
+const DECK_Z := 0.6
+
+func _piers(mb, M: Dictionary) -> void:
+	for line in P["lines"].get("quay", []):
+		var l := _line(line)
+		var total := 0.0
+		for i in l.size() - 1:
+			total += l[i].distance_to(l[i + 1])
+		var found := []
+		var d := 40.0
+		while d < total - 30.0:
+			var acc := 0.0
+			for i in l.size() - 1:
+				var L := l[i].distance_to(l[i + 1])
+				if d >= acc and d < acc + L and L > 1.0:
+					var u := (l[i + 1] - l[i]) / L
+					var x := l[i] + u * (d - acc)
+					var o := Vector2(-u.y, u.x)
+					if _on_ground(x + o * 25.0):
+						o = -o
+					if not _on_ground(x + o * 25.0) and (_on_ground(x - o * 4.0) or _on_ground(x - o * 1.0)):
+						found.append([x, o, u, d])
+					break
+				acc += L
+			d += 70.0 + 30.0 * hsh(d, total, 41)
+		var term := -1
+		if total > 400.0 and not found.is_empty():
+			var best := INF
+			for k in found.size():
+				var dd: float = absf(found[k][3] - total * 0.5)
+				if dd < best:
+					best = dd; term = k
+		for k in found.size():
+			var x: Vector2 = found[k][0]; var o: Vector2 = found[k][1]; var u: Vector2 = found[k][2]
+			var len := 30.0 + 14.0 * hsh(x.x, x.y, 42) + (14.0 if k == term else 0.0)
+			piers.append([x, o, u, len, k == term])
+			var w := 3.5
+			var A := x - o * 2.0 - u * w; var B := x - o * 2.0 + u * w
+			var C := x + o * len + u * w; var D := x + o * len - u * w
+			mb.quad(M["deck"], g3(A.x, A.y, DECK_Z), g3(B.x, B.y, DECK_Z), g3(C.x, C.y, DECK_Z), g3(D.x, D.y, DECK_Z), Vector3.UP)
+			# the fascia round the three water sides, a timber stringer under the boards
+			for e in [[B, C], [C, D], [D, A]]:
+				var p: Vector2 = e[0]; var q: Vector2 = e[1]
+				var n2 := ((p + q) * 0.5 - (A + C) * 0.5).normalized()
+				mb.quad(M["fascia"], g3(p.x, p.y, DECK_Z), g3(q.x, q.y, DECK_Z), g3(q.x, q.y, DECK_Z - 0.45), g3(p.x, p.y, DECK_Z - 0.45), Vector3(n2.x, 0, -n2.y))
 
 func _tree_pits(mb, M: Dictionary) -> void:
 	for q in P["points"].get("tree", []):
@@ -475,7 +543,7 @@ const CARS := ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_suv", "car
 func build_furniture(world) -> void:
 	W = world
 	var kit := {}
-	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter"]:
+	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter", "pile", "boat", "ferry", "terminal"]:
 		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
 	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
 	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
@@ -485,6 +553,7 @@ func build_furniture(world) -> void:
 	_stations()
 	_corner_posts()
 	_waterfront()
+	_harbour()
 	_parks()
 	for q in P["points"].get("bench", []):
 		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else hsh(q[0], q[1]) * TAU
@@ -633,6 +702,37 @@ func _corner_posts() -> void:
 					_put("post", g3(p.x, p.y, KERB_H), 0.0)
 
 
+
+const HULLS := [Color(0.92, 0.92, 0.9), Color(0.86, 0.85, 0.8), Color(0.16, 0.22, 0.34), Color(0.2, 0.32, 0.26), Color(0.52, 0.2, 0.17), Color(0.3, 0.3, 0.31)]
+
+func _harbour() -> void:
+	for pr in piers:
+		var x: Vector2 = pr[0]; var o: Vector2 = pr[1]; var u: Vector2 = pr[2]; var len: float = pr[3]
+		var a := 2.0
+		while a < len:
+			for side: float in [-1.0, 1.0]:
+				var q := x + o * a + u * side * 3.2
+				_put("pile", g3(q.x, q.y, -0.1), hsh(q.x, q.y) * TAU)
+			a += 4.0
+		a = 7.0
+		var a_end := len - (16.0 if pr[4] else 4.0)
+		while a < a_end:
+			for side: float in [-1.0, 1.0]:
+				var q := x + o * a + u * side * 6.0
+				var h := hsh(q.x, q.y, 43)
+				if h < 0.5:
+					var col: Color = HULLS[int(hsh(q.x, q.y, 44) * HULLS.size()) % HULLS.size()]
+					var dir := o if h < 0.25 else -o
+					_put("boat", g3(q.x, q.y, -0.66), _yaw_of(dir) - PI * 0.5 + (h - 0.25) * 0.2, col)
+			a += 10.0
+		if pr[4]:
+			var t := x + o * (len - 6.5)
+			# the shed's clock gable (-y) faces the land
+			_put("terminal", g3(t.x, t.y, DECK_Z), _yaw_of(o) - PI * 0.5)
+			var f := x + o * (len - 18.0) + u * 9.5
+			_put("ferry", g3(f.x, f.y, -0.66), _yaw_of(o) - PI * 0.5)
+
+
 func _turn(pts: PackedVector2Array, i: int, at_start: bool) -> bool:
 	# true when the face turns by more than 30 degrees at vertex i (or ends there)
 	var n := pts.size()
@@ -707,7 +807,7 @@ func _commit(kit: Dictionary) -> void:
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.3
 	paint.metallic = 0.35
-	var far := ["car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail", "subway"]
+	var far := ["car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
 	for kind in xf:
 		var parts: Array = kit.get(kind, [])
 		for cell in xf[kind]:
@@ -719,7 +819,7 @@ func _commit(kit: Dictionary) -> void:
 				var mesh: Mesh = part[0]
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				var colored: bool = kind.begins_with("car_")
+				var colored: bool = kind.begins_with("car_") or kind == "boat"
 				mm.use_colors = colored
 				if colored:
 					mesh = mesh.duplicate() as Mesh

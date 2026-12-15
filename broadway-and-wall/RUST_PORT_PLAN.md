@@ -1471,14 +1471,16 @@ the month much. So:
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
 - **The firm's balloons ahead of time** (step `maturityWindowAll`; `engine-rs/src/month/firmdebt.rs`): rivals.ts
-  `ltvAim` (`ltv_aim`; the ceiling is takeprivate.rs `ltv_ceiling`) and `maturityWindow` (`maturity_window`): a
-  balloon inside REFI_LEAD_M a refinance at the mandate's ceiling leaves short, past what the firm's money covers,
-  listed on keep terms while a sale's time is left (sellerTerms with `keeping`: `seller_terms_keeping`, and
-  `PlanOpts.income`, which fundablePlan now reads as planValues does), on forced terms once it is not, or a
-  listing of the firm's own dropped to them in place. It reads the firm's position as `MatPos`: `mat_pos` reads
-  it fresh (positionOf on a state no month has closed on); the firm's month passes its own snapshot. Every
-  branch counted (keep and forced listings, a drop in place, a keep over the mark, a listing too late to close,
-  another seller's listing).
+  `ltvAim` (`ltv_aim`; the ceiling is takeprivate.rs `ltv_ceiling`) and `maturityWindow`
+  (`maturity_window(s, town, i, &mut wound)`): a balloon inside REFI_LEAD_M a refinance at the mandate's ceiling
+  leaves short, past what the firm's money covers (position.rs `position_of`), listed on keep terms while a sale's
+  time is left (seller.rs `seller_terms_keeping`), on forced terms once it is not, or a listing of the firm's own
+  dropped to them in place; the deeds join `wound`. Every branch counted (keep and forced listings, a drop in
+  place, a keep over the mark, a listing too late to close, another seller's listing, a gap the money covers).
+- **The line's month-end draw and the folded lots' notes, in the month** (steps `coverCashShortfall`,
+  `retireFoldedLoans`; already ported in credit.rs and streetloans.rs): proved on their own and wrapped in viaRs
+  (sim.ts, every call in the month). Both of retireFoldedLoans' branches (a named owner closes, the record names
+  none) and the shortfall's news, partial and full draws are counted.
 
 - **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
   `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment

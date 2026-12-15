@@ -3235,6 +3235,9 @@ not cover this one.
   site's lots, the 1031). TRAP: TypeScript records each deed's comp while the deed is still yours, so the tape's
   raw appraisal is the owned one (value.ts ownedValueParts): Rust passes `credit::owned_value` as `record_comp_own`'s
   `own_mv`, as playernotes.rs does (tape.rs panics on the unported path otherwise).
+- ...and offered to the street as one package (corporate, 2026-12-15): portfoliosale.ts `listStreetPortfolio` and
+  `withdrawPortfolio` (in place, as TypeScript). 168 replays identical, every refusal reached. `buyPortfolio`,
+  `offerStreetBook` and `acceptStreetBook` wait for `execute_purchase` (#1349).
 
 ### Phase 5 — what Rust unlocks (after the port)
 

@@ -323,6 +323,45 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P) -> Answer {
     Answer::msg("Portfolio closed.")
 }
 
+/// portfoliosale.ts money (its own: two places for billions, one for millions, whole thousands).
+fn book_money(x: f64) -> String { super::super::takeprivate::money(x) }
+
+/// portfoliosale.ts listStreetPortfolio(s, parcels, bbls, askOverride): your deeds offered to the street as one
+/// package (game.portfolios), at the sum of their appraisals unless you name an ask. In place, as TypeScript.
+fn list_street_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask_override: Option<f64>) -> Answer {
+    let mut clean: Vec<String> = Vec::new();
+    for b in bbls { if !clean.contains(b) { clean.push(b.clone()); } }
+    clean.retain(|b| s.holdings.get(b).is_some() && !s.listings.iter().any(|l| &l.bbl == b));
+    if clean.len() < 2 { return Answer::err("A portfolio sale needs at least two buildings you own and have not already listed."); }
+    if s.portfolios.as_ref().is_some_and(|v| v.iter().any(|x| x.player == Some(true))) { return Answer::err("A package is already listed. One at a time."); }
+    let crossed = clean.iter().filter(|b| s.facility.as_ref().is_some_and(|f| f.bbls.contains(b))).count();
+    if crossed > 0 { return Answer::err(format!("{crossed} of these are pledged to your facility. Release them first, or sell them individually.")); }
+    let in_workout = clean.iter().filter(|b| s.workouts.as_ref().is_some_and(|w| w.get(b).is_some())).count();
+    if in_workout > 0 { return Answer::err(format!("{in_workout} of these are in workout. Resolve them first.")); }
+    let gross = super::super::portfolios::gross_of(s, p, &clean);
+    if gross <= 0.0 { return Answer::err("Those parcels have no package value."); }
+    let guide = round(gross / 1000.0) * 1000.0;
+    let ask = match ask_override { Some(a) if a > 0.0 => round(a / 1000.0) * 1000.0, _ => guide };
+    let id = s.nextPortfolioId.map_or(1.0, |v| v.0) + 1.0;
+    s.nextPortfolioId = Some(JsNum(id));
+    s.portfolios.get_or_insert_with(Vec::new).push(PortfolioListing {
+        id: format!("pf{}", crate::fmt::number_to_string(id)), bbls: clean.clone(), reserve: None, ask: JsNum(ask), gross: JsNum(gross),
+        listedM: s.month, expiresM: JsNum(s.month.0 + 18.0), cuts: JsNum(0.0), player: Some(true), sellerId: None, sellerLender: None,
+        reo: None, reoBorrower: None, reoBooks: None, reason: "Offered as one package.".into(), talks: None,
+    });
+    for b in &clean { if let Some(h) = s.holdings.get_mut(b) { h.inPackage = Some(true); } }
+    let n = clean.len();
+    news(s, NewsItemKind::Deal, format!("Package listed · {n} buildings · {}. Appraised {}; it clears at what the bidders who can fund the whole cheque offer.", book_money(ask), book_money(gross)));
+    Answer::msg(format!("{n} buildings offered as one package at {}.", book_money(ask)))
+}
+
+/// portfoliosale.ts withdrawPortfolio(s, id): your package off the street, its deeds out of it.
+fn withdraw_portfolio(s: &mut GameState, id: &str) {
+    let Some(pf) = s.portfolios.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return };
+    for b in &pf.bbls { if let Some(h) = s.holdings.get_mut(b) { h.inPackage = None; } }
+    s.portfolios = Some(s.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.id != id).collect());
+}
+
 pub fn run(name: &str, a: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
     Some(match name {
         "listPortfolio" => {
@@ -335,6 +374,12 @@ pub fn run(name: &str, a: &[Value], s: &mut GameState) -> Option<Option<Answer>>
         "repricePortfolio" => Some(reprice_portfolio(s, arg_num(a, 0).unwrap_or(f64::NAN))),
         "counterPortfolio" => Some(counter_portfolio(s, arg_num(a, 0).unwrap_or(f64::NAN))),
         "acceptPortfolioBid" => Some(lots::with_parcels(|p| accept_portfolio_bid(s, p))),
+        "listStreetPortfolio" => {
+            let bbls: Vec<String> = a.first().and_then(Value::as_array).map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            let ask = arg_num(a, 1);
+            Some(lots::with_parcels(|p| list_street_portfolio(s, p, &bbls, ask)))
+        }
+        "withdrawPortfolio" => { let id = super::arg_str(a, 0).to_string(); withdraw_portfolio(s, &id); None }
         _ => return None,
     })
 }

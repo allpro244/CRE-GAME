@@ -2311,6 +2311,7 @@ const ACTIONS = {
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
   setSaleInstructions: {}, repriceListing: { parcels: true }, setBroker: { parcels: true }, setBrokerAll: { parcels: true },
   listPortfolio: { parcels: true }, delistPortfolio: {}, repricePortfolio: {}, counterPortfolio: {}, acceptPortfolioBid: { parcels: true },
+  listStreetPortfolio: { parcels: true }, withdrawPortfolio: {},
 };
 // as actions.ts adoptState: the month's noted reserves stay on the state object, which a clone does not carry
 // (GameState.monthReserve)
@@ -7402,6 +7403,12 @@ Object.assign(ARGS, {
   },
   "act:delistPortfolio": () => [],
   "act:acceptPortfolioBid": () => [],
+  "act:listStreetPortfolio": (x) => {
+    const own = Object.keys(x.holdings), n = arand() < 0.15 ? 1 : 2 + Math.floor(arand() * 4);
+    const bbls = Array.from({ length: n }, () => (own.length && arand() < 0.9 ? pickOf(own) : "0-not-yours"));
+    return arand() < 0.4 ? [bbls] : [bbls, pickOf([0, -2, NaN, 7.5e6, 3.2e7 + 499, 1e8])];
+  },
+  "act:withdrawPortfolio": (x) => { const ids = (x.portfolios ?? []).map((p) => p.id); return [ids.length && arand() < 0.85 ? pickOf(ids) : "pf-none"]; },
   "act:repricePortfolio": (x) => [pickOf([0, -5, (x.portfolioSale?.ask ?? 1e7) * 0.9, (x.portfolioSale?.ask ?? 1e7) * 1.01, (x.portfolioSale?.ask ?? 1e7) * 1.3])],
   "act:counterPortfolio": (x) => { const b = x.portfolioSale?.bids?.[0]?.price ?? 1e7; return [pickOf([b, b * 1.004, b * 1.05, b * 1.15, b * 1.4, NaN])]; },
 });
@@ -7469,6 +7476,20 @@ const h_fund = (h) => { if (h) h.fundOwned = true; };
 for (const k of ["act:delistPortfolio", "act:repricePortfolio", "act:counterPortfolio"]) PREP[k] = bookOfPrep;
 // listing one: mostly with no process in the way
 PREP["act:listPortfolio"] = (x) => { bookOfPrep(x, 0.15); for (const r of (x.rivals ?? []).slice(0, 12)) if (arand() < 0.5) r.cash += 8e7; };
+// the street book: your deeds (some on the tape already), a package of yours already up, and the street's books
+const streetBookPrep = (x) => {
+  bookOfPrep(x, 0);
+  const own = Object.keys(x.holdings).filter((b) => parcels[b]);
+  const l0 = (x.listings ?? [])[0];
+  if (l0) for (const b of own) if (arand() < 0.12) x.listings.push({ ...l0, bbl: b });
+  const p0 = (x.portfolios ?? [])[0];
+  if (own.length >= 2 && arand() < 0.3) (x.portfolios ??= []).push({ ...(p0 ?? { reason: "Offered as one package." }), id: "pfmine", bbls: own.slice(0, 2), ask: 9e6, gross: 1e7, listedM: x.month - 1, expiresM: x.month + 17, cuts: 0, player: true, sellerId: undefined, sellerLender: undefined, reo: undefined, reoBooks: undefined, talks: undefined });
+  if (x.portfolios) for (const p of x.portfolios) for (const k of Object.keys(p)) if (p[k] === undefined) delete p[k];
+  if (arand() < 0.3) x.nextPortfolioId = 40;
+  for (const b of own) if (x.portfolios?.some((p) => p.player && p.bbls.includes(b))) x.holdings[b].inPackage = true;
+};
+PREP["act:listStreetPortfolio"] = streetBookPrep;
+PREP["act:withdrawPortfolio"] = streetBookPrep;
 // closing one: a process in the market nearly always, its best bid from a firm with the money (or not, or gone)
 PREP["act:acceptPortfolioBid"] = (x) => {
   bookOfPrep(x, 0.9);

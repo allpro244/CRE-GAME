@@ -82,14 +82,21 @@ pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_o
 
 /// The action `name` on the state `text` with `args`.
 pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
-    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let mut s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = debt::run(name, &mut s, &args).or_else(|| fund::run(name, &mut s, &args)).or_else(|| leasing::run(name, &mut s, &args)).or_else(|| buy::run(name, &mut s, &args)).or_else(|| offmarket::run(name, &mut s, &args)).or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = None
+        // one line each, in alphabetical order (a new module goes in its place, not at the end)
+        .or_else(|| buy::run(name, &mut s, &args))
+        .or_else(|| debt::run(name, &mut s, &args))
+        .or_else(|| fund::run(name, &mut s, &args))
+        .or_else(|| leasing::run(name, &mut s, &args))
+        .or_else(|| offmarket::run(name, &mut s, &args))
+        .or_else(|| queries::run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if o.err.is_some() && !o.keep { s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)

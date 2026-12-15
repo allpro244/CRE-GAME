@@ -8,9 +8,12 @@
 // Reads the working tree; run it on a branch to count what that branch adds.
 //
 //   node tools/rs-interface.mjs [--list]   (--list prints the functions still in TypeScript)
+//   node tools/rs-interface.mjs --open     (each function still in TypeScript, and the open PRs whose actions
+//                                           answer it already: check before porting one, so nobody ports it twice)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(APP, "src");
@@ -48,12 +51,13 @@ for (const f of walk(SRC)) {
 }
 
 // what Rust's action entry answers
+/** The names a file of action arms answers (`"name" =>`, and `"a" | "b" =>`). */
+const armsIn = (text) => [...text.matchAll(/^\s*((?:"\w+"\s*\|\s*)*"\w+")\s*=>/gm)].flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((q) => q[1]));
 const arms = new Set();
 const actDir = join(APP, "engine-rs", "src", "actions");
 for (const n of readdirSync(actDir)) {
   if (!n.endsWith(".rs")) continue;
-  for (const m of readFileSync(join(actDir, n), "utf8").matchAll(/^\s*((?:"\w+"\s*\|\s*)*"\w+")\s*=>/gm))
-    for (const q of m[1].matchAll(/"(\w+)"/g)) arms.add(q[1]);
+  for (const a of armsIn(readFileSync(join(actDir, n), "utf8"))) arms.add(a);
 }
 
 const fns = [...used.keys()].filter((k) => kind.get(k) === "fn");
@@ -67,3 +71,47 @@ const byMod = {};
 for (const k of left) { const m = k.split(":")[0]; byMod[m] = (byMod[m] ?? 0) + 1; }
 console.log("rs-interface: still TypeScript, by module: " + Object.entries(byMod).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(", "));
 if (process.argv.includes("--list")) for (const k of left.sort()) console.log(`  ${k}  (${[...used.get(k)].length} files)`);
+
+// WHAT THE OPEN PRs ALREADY ANSWER (--open): every open pull request's head fetched, and the arms in its
+// engine-rs/src/actions/*.rs read; a function still in TypeScript here that a PR answers is that PR's to land, not
+// a port to start. Needs `gh` (REST) and the remote; the repository is origin's unless RS_INTERFACE_REPO names it.
+if (process.argv.includes("--open")) {
+  const git = (...a) => execFileSync("git", a, { cwd: APP, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const repo = process.env.RS_INTERFACE_REPO ?? git("remote", "get-url", "origin").trim().match(/([^/:]+\/[^/]+?)(?:\.git)?$/)[1];
+  const prefix = git("rev-parse", "--show-prefix").trim();
+  const prs = [];
+  for (let page = 1; ; page++) {
+    const got = JSON.parse(execFileSync("gh", ["api", `repos/${repo}/pulls?state=open&per_page=100&page=${page}`], { encoding: "utf8" }));
+    prs.push(...got);
+    if (got.length < 100) break;
+  }
+  // each PR's arms; a PR stacked on another open PR (that PR's head is an ancestor of its own) is credited only with
+  // the arms it adds, so a stack reads as one answer each and two answers mean two PRs ported the same function
+  const heads = [];
+  for (const pr of prs.sort((a, b) => a.number - b.number)) {
+    const ref = pr.head.ref, at = `refs/remotes/origin/${ref}`;
+    try { git("fetch", "-q", "origin", `+refs/heads/${ref}:${at}`); } catch { console.error(`rs-interface: could not fetch ${ref} (#${pr.number})`); continue; }
+    let files = [];
+    try { files = git("ls-tree", "-r", "--full-tree", "--name-only", at, "--", `${prefix}engine-rs/src/actions/`).split("\n").filter((p) => p.endsWith(".rs")); } catch { /* no actions there */ }
+    const names = new Set();
+    for (const p of files) for (const a of armsIn(git("show", `${at}:${p}`))) names.add(a);
+    heads.push({ pr, ref, at, names });
+  }
+  const isAncestor = (a, b) => { try { git("merge-base", "--is-ancestor", a, b); return true; } catch { return false; } };
+  const by = new Map(); // name -> ["#n (branch)"]
+  for (const h of heads) {
+    const below = heads.filter((o) => o !== h && o.at !== h.at && isAncestor(o.at, h.at));
+    for (const n of h.names) {
+      if (arms.has(n) || below.some((o) => o.names.has(n))) continue;
+      (by.get(n) ?? by.set(n, []).get(n)).push(`#${h.pr.number} (${h.ref})`);
+    }
+  }
+  let taken = 0;
+  console.log(`rs-interface: ${prs.length} open PRs read; for each function still in TypeScript here, the open PRs that answer it`);
+  for (const k of left.sort()) {
+    const who = by.get(k.split(":")[1]);
+    if (who) taken++;
+    console.log(`  ${k}  ${who ? `answered in ${who.join(", ")}${who.length > 1 ? "  (more than one: a duplicate)" : ""}` : "— nobody yet"}`);
+  }
+  console.log(`rs-interface: ${taken} of the ${left.length} are answered in an open PR; ${left.length - taken} are free to take`);
+}

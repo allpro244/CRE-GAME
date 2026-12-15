@@ -1947,8 +1947,9 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   firm's review. rs-step, rs-shadow and rs-drive (3 months, seeds 550991 and 12007) match. It leans on the firms'
   `size_dev_team_with` and investorPool fix (#1298), listings.rs `owner_ask_psf` and `house_broker_name`, and
   investors.rs `draw_rival_raise`.
-- **What item 5 still needs:** the plan's display lines (`noiLines`, `useLines`, the lender's note) and
-  breakCityGround's backdated opening frames (game creation only).
+- **What item 5 still needs:** nothing the month runs. The plan's display lines (`noiLines`, `useLines`, the
+  lender's note) are read only by the UI and never stored in GameState; breakCityGround's backdated opening frames
+  run only at game creation (seedOpeningPipeline).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
   writes the parcel table, so it is ported rather than left behind. What it does:

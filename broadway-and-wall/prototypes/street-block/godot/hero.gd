@@ -386,7 +386,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 			vel = Vector3(h.x, 0, h.z)
 			pos += vel * dt
 			var n := _collide()
-			if n != Vector3.ZERO and h.length() > 4.5 and wish.dot(-n) > 0.55 and land_t > 0.4:
+			if n != Vector3.ZERO and h.length() > 4.5 and wish.dot(-n) > 0.75 and land_t > 0.4:
 				_start_wall(n, true)
 				return
 			var s := _support(pos, 0.6)
@@ -411,7 +411,7 @@ func _physics(dt: float, jump_key: bool) -> void:
 			pos += vel * dt
 			var n := _collide()
 			if n != Vector3.ZERO and Vector3(vel.x, 0, vel.z).length() > 4.0 and air_t > 0.1:
-				_start_wall(n, wish.dot(-n) > 0.5 or wish == Vector3.ZERO)
+				_start_wall(n, wish.dot(-n) > 0.75 or wish == Vector3.ZERO)
 				return
 			_landing()
 		SWING:
@@ -498,7 +498,8 @@ func _physics(dt: float, jump_key: bool) -> void:
 
 
 func _landing() -> void:
-	var s := _support(pos, 0.0 if vel.y < 0 else -0.5)
+	# a falling body may have passed just below the roof this step: look a little above
+	var s := _support(pos, 0.35 if vel.y < 0 else -0.5)
 	if pos.y <= s and vel.y <= 0:
 		pos.y = s
 		if line_on:
@@ -525,6 +526,8 @@ func _start_wall(n: Vector3, climb: bool) -> void:
 	state = WALL
 	if climb:
 		vel = Vector3(0, max(vel.y, 6.0), 0)
+	else:
+		vel.y = max(vel.y, 3.0)      # kick up onto the wall: a run along it lasts a second or two
 
 
 # ------------------------------------------------------------------ the line
@@ -774,6 +777,13 @@ func hand_pos(s: String) -> Vector3:
 func _place_camera(delta: float, snap: bool) -> void:
 	var cam: Camera3D = city.cam
 	var speed := vel.length()
+	if state == WALL:
+		# on a wall the camera swings round to the open side, a little off square
+		var back := Vector3(sin(city.yaw), 0, cos(city.yaw))
+		if back.dot(wall_n) < 0.5:
+			var wy := atan2(wall_n.x, wall_n.z)
+			var side_k := 1.0 if back.cross(wall_n).y > 0 else -1.0
+			city.yaw = lerp_angle(city.yaw, wy - side_k * 0.45, min(1.0, delta * 3.0))
 	var yaw: float = city.yaw
 	var pitch: float = clamp(city.walk_pitch, -1.25, 0.9)
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
@@ -1005,5 +1015,6 @@ func simulate(seconds: float, keys: Array, look_yaw: float = NAN) -> void:
 				sim_t, ["GROUND", "AIR", "SWING", "WALL"][state], anim_state, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, vel.length(),
 				str(line_on and swing_ok), rope, anchor.y])
 	if trace:
+		print("TRACE end xf=%s cam=%s fwd=%s" % [global_transform, city.cam.global_position, -city.cam.global_transform.basis.z])
 		print("TRACE cost: %.3f ms a frame (controller, camera, effects; %d frames)" % [(Time.get_ticks_usec() - us) / 1000.0 / max(n, 1), n])
 	held.clear()

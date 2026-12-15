@@ -1,0 +1,77 @@
+# The city hero — the Rigger
+
+Walk mode (F2) is third person: an original hero, a cable courier who crosses town on
+lines cast from wrist-mounted casters. Branch `claude/city-hero`.
+
+## The look (original — not any existing character)
+
+Graphite work suit, safety-orange panels (shoulders, outer thighs, flanks, knee pads,
+crest, boot soles), a smooth full helmet with ONE narrow teal visor slit and orange ear
+pods, harness webbing, a cable reel on the back with a glowing rim, bulky wrist casters
+with glowing rings, a glowing chevron on the chest plate. No spider emblem, no web
+pattern, no mask lenses, no borrowed names.
+
+All of it is made by `blender/hero_kit.py` from primitives (body = skin modifier over a
+skeleton graph, subdivided; gear = rigid pieces bound to one bone each), with a humanoid
+armature, weights by distance to the bones, and every animation keyed in the script:
+idle walk run sprint jump fall land cast_R cast_L swing_R swing_L release_flip wall_run
+perch dive. Feet are pinned to the ground on grounded frames. ~10k vertices, 9 materials.
+
+    blender -b -P blender/hero_kit.py -- assets/hero/hero.glb      (bootstrap does this)
+
+`assets/hero/hero.glb` is a build output (gitignored); `assets/hero/CREDITS.txt`.
+
+## Controls (walk mode)
+
+| | |
+|---|---|
+| WASD | move, relative to the camera; speeds up walk → run → sprint (Ctrl: walk) |
+| Space | jump; on a wall, kick off it (with a flip) |
+| hold Shift or right mouse | cast a line to the best wall ahead and above and swing; let go to fly |
+| into a wall at speed | run up it; at a slant, run along it; at the top, vault onto the roof |
+| still on a roof edge | perch (turns to face the drop) |
+| drag / wheel | orbit / zoom the camera |
+
+Keys are ignored while the page is typing (`city._keys_blocked()`).
+
+## Code
+
+- `godot/hero.gd` — everything: model loading, AnimationTree (blend space idle/walk/run/
+  sprint by speed; state machine for jump, fall, dive, land, cast, swing (seeked by
+  pendulum phase), flip, wall run, perch), the controller (fixed 120 Hz steps), the
+  spring-arm camera (shoulder offset, lag, wall collision, FOV kick), effects (glowing
+  tapered cable ribbon with sag, anchor glow, wrist trail, dust, contact-shadow decal,
+  speed-line overlay `godot/hero_speed.gdshader`).
+- Collision and anchors use the city's own volumes (`city.B`: footprint ring, y0, y1) in
+  a 16 m grid: no physics bodies. Cost ~0.1 ms a frame on the metropolis payload (1,483
+  volumes); a cast is 20 rays.
+- `city.gd`: hooks only (`hero` created in `set_walking`, stepped from `_walk_step`).
+  `third_person := false` restores the old first-person walk.
+- `godot/hero_view.gd` — the hero on a plain stage; contact sheets of the animations.
+
+## Pictures and headless runs
+
+    # all animations, 5 moments each (Vulkan is fine for this small scene)
+    godot --path /tmp/godot-dev --resolution 300x380 -s res://hero_view.gd -- --sheet=out.png --frames=5 --yaw=40
+    # the hero in the city (use the OpenGL driver: lavapipe Vulkan is ~10x slower; ~35 s a frame)
+    godot --rendering-driver opengl3 --path /tmp/godot-dev --resolution 960x540 -- --shot=out.png --frames=3 \
+      --payload-file=assets/payload-metro.json --walk=-39,76,30 --cam=30,10 \
+      --sim="4,W;2,W;1.2,W+jump;3,W+swing;1.5,W;2.2,W+swing" --cam=f150,-10,1.6 --tier=0
+    # the same run headless, printing state/position/speed every 0.25 s
+    godot --headless --path /tmp/godot-dev -- --shot=x.png --frames=1 --payload-file=... --walk=... --cam=... --sim=... --trace
+
+`--sim` is `secs,keys;secs,keys...` with keys W A S D jump swing walk joined by `+`;
+`--cam=<yaw>,<pitch>` before the run, `--cam=f<deg>,<pitch>,<zoom>` after it (from the
+hero's back, turned); `--pose=<anim>,<secs>` holds one frame. Pictures: `shots/hero/`.
+
+## Tuning (hero.gd constants, game feel — not simulation numbers)
+
+Gravity 1.7 g; run 5.2 m/s, sprint 8.6 m/s after ~3 s; jump 6.8 m/s; reel pull 26 m/s²
+for 0.5 s; swing pump 9 m/s²; speed cap 48 m/s; climb 9→6 m/s for up to 6 s; wall run
+up to 2.2 s.
+
+## Next
+
+- Hand IK on the line (the casting hand follows the anchor exactly).
+- Interior facades for line anchors on glass (now any wall or roof takes a line).
+- A camera that leans into the swing arc; sound.

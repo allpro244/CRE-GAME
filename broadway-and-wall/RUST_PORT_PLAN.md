@@ -1880,6 +1880,22 @@ phase 4 three weeks**, then phases 5 and 6 as planned. That is close to the
 first estimate (four to five months from phase 0), with the memos the one
 new item.
 
+### The month itself: every ported step shadowed in real months (2026-12-15)
+
+`test/rs-step.mjs` proves a step on the states a month ENDS on. Inside a month a step meets the state the steps
+before it left, which no end-of-month replay sees. `test/rs-shadow.mjs` runs real months with sim.ts's
+`monthStepHook` on: every call wrapped in `viaRs(name, s, …)` (the ported steps, named as in month/mod.rs) is
+copied as it meets the state, run in TypeScript on the game and in Rust on the copy, and the two must be the same.
+The game follows TypeScript, so a difference is reported at the step and month it arises. In the game the hook is
+off and each step runs as written. CI runs it as the replay job "the month itself" (3 months, two seeds, ~2 min).
+
+First run: 44 steps identical over 3 months on 550991 and 12007 (42 over 12 months before refreshDevelopmentFeasibility
+and refreshLandQueue landed). One gap, listed on every run (rs-shadow.mjs `GAPS`): tickStreetLoans's first month
+(readHolders' opening book needs lenders.rs's city loan book with classes; the loans session has it).
+
+To wire a new step: wrap its call in sim.ts with `viaRs("<its arm>", s, () => …)`. A step not wrapped is not proved in the month.
+This is also the seam the switch-on uses: `monthStepHook` replaced by one that runs Rust and keeps its state.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

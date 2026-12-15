@@ -1035,6 +1035,14 @@ func _place_camera(delta: float, snap: bool) -> void:
 			var wy := atan2(wall_n.x, wall_n.z)
 			var side_k := 1.0 if back.cross(wall_n).y > 0 else -1.0
 			city.yaw = lerp_angle(city.yaw, wy - side_k * 0.45, min(1.0, delta * 3.0))
+	# flying fast and not steering the camera: it swings round behind the travel and a little
+	# above, so the line, the hero and where he is going are all in the frame
+	if not snap and (state == SWING or state == AIR) and speed > 9.0 and not (city.drag_l or city.drag_r):
+		var hv := Vector3(vel.x, 0, vel.z)
+		if hv.length() > 4.0:
+			var k := 1.0 - exp(-delta * 1.6)
+			city.yaw = lerp_angle(city.yaw, atan2(-hv.x, -hv.z), k)
+			city.walk_pitch = lerp(float(city.walk_pitch), -0.2, k)
 	var yaw: float = city.yaw
 	var pitch: float = clamp(city.walk_pitch, -1.25, 0.9)
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
@@ -1048,7 +1056,9 @@ func _place_camera(delta: float, snap: bool) -> void:
 	var k := 1.0 - exp(-delta * 12.0)
 	cam_target = cam_target.lerp(tgt, k)
 	cam_target.y = lerp(cam_target.y, tgt.y, 1.0 - exp(-delta * 7.0))
-	var want: float = (3.4 + clamp((speed - 8.0) * 0.09, 0.0, 2.6)) * cam_zoom
+	# pull back with speed, but never so far the hero drops below a quarter of the frame's
+	# height (fov is horizontal here: at 16:9 a 1.8 m body is a quarter of the height at ~9 m)
+	var want: float = min((3.4 + clamp((speed - 8.0) * 0.12, 0.0, 3.2)) * cam_zoom, 8.0 * max(cam_zoom, 1.0))
 	cam_dist = lerp(cam_dist, want, 1.0 - exp(-delta * 3.0)) if not snap else want
 	var back := -Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 	var dist := cam_dist
@@ -1059,7 +1069,7 @@ func _place_camera(delta: float, snap: bool) -> void:
 	var floor_y := _support(eye, 0.0) + 0.3
 	eye.y = max(eye.y, floor_y)
 	cam.look_at_from_position(eye, cam_target + Vector3(0, -0.05, 0) - back * 4.0, Vector3.UP)
-	var fov: float = 70.0 + clamp((speed - 9.0) * 0.6, 0.0, 16.0)
+	var fov: float = 70.0 + clamp((speed - 9.0) * 0.35, 0.0, 9.0)
 	fov_now = lerp(fov_now, fov, 1.0 - exp(-delta * 4.0)) if not snap else fov
 	cam.fov = fov_now
 

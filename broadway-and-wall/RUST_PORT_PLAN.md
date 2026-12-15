@@ -3240,8 +3240,8 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       unused), marketRentFor 576 (effective and face, the ask stance by use), submarkets 112 (by district and by
       block, the whole table), returnsToDate 112 (reputation.rs returns_to_date, now record_marks' first half and
       rs-step's updateReputation unchanged: pooled, a ledger from after the deed, IRRs at a year held, recourse
-      under water), buyQuote 13056 (buy.rs buy_quote, the object TypeScript returns: every bind but none
-      missed — appraisal, closed, condition, credit, dscr, dy, guarantor, income, ltv, minloan, none, stab).
+      under water), buyQuote 13056 (buy.rs buy_quote, the object TypeScript returns, every bind reached:
+      appraisal, closed, condition, credit, dscr, dy, guarantor, income, ltv, minloan, none, stab).
     - The harness fails when TypeScript is nudged (tried: appraise's mid +1, marketBalance's soft on a glut,
       inPlace's disclosed vessel's plan: 75 of 1980 replays differ). Findings: none differ. Finding for
       TypeScript: unitStatus is a read that writes. Through plates.ts blocksOf it sets each tenant's floorLo/floorHi

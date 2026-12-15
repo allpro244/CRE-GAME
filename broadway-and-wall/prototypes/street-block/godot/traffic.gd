@@ -572,7 +572,8 @@ func _write() -> void:
 		# custom: paint colour, and whether it is braking (alpha)
 		b[k + 12] = 1.0; b[k + 13] = 1.0; b[k + 14] = 1.0; b[k + 15] = 1.0
 		b[k + 16] = col.r; b[k + 17] = col.g; b[k + 18] = col.b
-		b[k + 19] = 1.0 if c_v[i] < 2.0 else 0.0
+		# (0.5 and up: a moving car, its brake lamps lit at 1; streets' parked cars carry 0)
+		b[k + 19] = 1.0 if c_v[i] < 2.0 else 0.5
 	var box := AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))
 	for m in mmi.size():
 		if mmi[m] != null and bufs[m].size() > 0:

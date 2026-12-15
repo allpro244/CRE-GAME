@@ -33,6 +33,7 @@ func _initialize() -> void:
 	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.3, 0.3, 0.32)
 	ground.material_override = gm
 	root.add_child(ground)
+	RenderingServer.global_shader_parameter_add("city_snow", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, float(args.get("snow", "0")))
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://life_car.gdshader")
 	var models: Array = ["car_sedan", "car_hatch", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus"]

@@ -63,3 +63,14 @@ vec3 vehicle(vec4 vc, vec3 paint, float braking, vec3 mp, vec3 mn, float seed,
 	}
 	return base;
 }
+
+
+// snow lying on a vehicle's upper faces (model normal up): above 0.3 of city_snow a parked car
+// carries a blanket on its roof, bonnet and boot, a moving one only a thin film, patchy
+float snow_on(vec3 mp, vec3 mn, float snow, bool parked) {
+	if (snow < 0.3 || mp.y < 0.55) return 0.0;
+	float up = smoothstep(0.5, 0.85, mn.y);
+	float amt = parked ? smoothstep(0.3, 0.6, snow) : 0.35 * smoothstep(0.3, 0.9, snow);
+	float pch = smoothstep(0.25, 0.6, vnoise3(mp * 4.0) + 0.3 * smoothstep(0.3, 1.0, snow));
+	return up * amt * pch;
+}

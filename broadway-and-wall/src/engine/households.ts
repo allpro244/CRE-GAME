@@ -4439,7 +4439,12 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       r.flow.leaseEnds! += w;
       a.rent[i] = a.renew[i];
       a.renew[i] = 0;
-      a.leaseEnd[i] = m + 12;
+      // the renewal runs from the day the old lease ended, not from the month
+      // its end was seen: the opening's leases that ended at month 0 (a month
+      // the register does not run) were renewed at month 1 to month 13 with
+      // that month's own, and every year after, 15% of the island's leases
+      // ended in one month and none in the month before it (seed 1)
+      a.leaseEnd[i] += LEASE_M;
       if (byHH && (b.street || b.mine)) recordDeal(e, "multifamily", m, (b.rel ?? 1) * a.rent[i] / Math.max(1, b.let), b.unitSf * w, true);
     } else if (a.leaseEnd[i] <= m) {
       // IT GAVE NOTICE, AND GOES (stage 2): it buys, takes the mainland at the renewal rent, or moves for another reason

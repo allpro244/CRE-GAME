@@ -2585,7 +2585,16 @@ export function priceFlats(roll: FlatRoll, cards: number[] | undefined, free: nu
     // once raises by ln((Mbest + R)/R)/eps a month at most, and the index
     // rose and fell 0.99-1.40 with the mainland's 0.93-1.41, a few points a
     // month, vacancy 3-7% (seed 1, months 1-60). [D: no constant.]
-    const post = clock !== undefined ? readyM + Math.max(0, clock - readyM) * Math.exp(MF_EPS * px0) : 0;
+    //
+    // THE CLOCK READ AT THE RENTS THAT MADE IT (2026-12-15). The clock is six
+    // months of lettings, signed at the asks of their months (`comp`: what
+    // they signed for over today's market, log). Read as if measured at
+    // today's ask, a landlord that had raised forgot it had: in a town letting
+    // quickly every block raised again each month on the same stale lettings,
+    // and the index ran 5% a month to 1.6x the mainland's rents in a year and
+    // a half before the empty flats caught up (seed 1). Its own ask is set
+    // against the rents the clock was measured at. [D: no constant.]
+    const post = clock !== undefined ? readyM + Math.max(0, clock - readyM) * Math.exp(MF_EPS * (px0 - (comp ?? 0))) : 0;
     roll.px = +(post > 0 ? px0 + Math.log((MF_BEST_M + readyM) / post) / MF_EPS : px0).toFixed(5);
   } else if (free > 0 && pts.length) roll.px = +px0.toFixed(5);
   if (pts.length && free > 0) {

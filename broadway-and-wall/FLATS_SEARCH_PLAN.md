@@ -902,6 +902,64 @@ steadily. Households that now differ in where they want to be follow the
 street's asks more closely, so the landlords' rent cycle (step 4) shows
 on both seeds. Step 5 is next for that reason.
 
+### Step 5: the landlords' clock, and the two-year rent cycle (2026-12-15)
+
+Month by month, the cycle on seeds 0 and 1 is the landlords'. Seed 1,
+months 1-48, read with `scratchpad/clockmo.mjs`:
+- the index rises 1.0 → 1.24 over 20 months, alongside the mainland's
+  rents (1.0 → 1.25);
+- it falls to 1.03 over the next 14 months, while the mainland stays at
+  1.30.
+
+Each landlord steps its ask toward a flat's best whole time empty (two
+months) on the town's clock: empty flats over lettings a month. Three
+faults were found and tested.
+
+1. **A renewal started from the month it was seen, not the day the lease
+   ended.** The opening's 24-month history leaves leases ending at month
+   0, which the register never runs. They were renewed at month 1 to
+   month 13, along with month 1's own. Every year after, 15% of the
+   island's leases ended in one month and none in the month before.
+   *Fixed:* a renewal runs from the old lease's end (`leaseEnd += 12`).
+   The cycle did not change. The lump was a symptom, not the cause.
+2. **The clock was read at today's ask.** It is six months of lettings
+   made at the asks of their own months. A landlord that had raised read
+   it as if measured at its new ask, so in a town letting quickly every
+   block raised again each month on the same stale lettings. *Fixed:* its
+   ask is set against the rents the clock was measured at (`comp`, the
+   six months' lettings over today's market). Seed 1's index then rose
+   0.86 → 1.04 over three years, against the mainland's 0.98 → 1.09,
+   with no reversal.
+3. **A full block marks its ask to the street's lettings.** Those
+   lettings are biased low, because the blocks that cut let the most. In
+   a tight town most blocks are full and the index drifts down. Two
+   replacements were tried: stepping on the town clock (overshoot: 1.6x
+   the mainland in 18 months) and keeping its ask (no better than now).
+   *Kept as is,* recorded here.
+
+Also tried and refused: counting flats on notice in the clock (they are
+still lived in, so the clock read slow forever and asks fell 35% at 3%
+vacancy), and a 1- or 3-month clock (noisier, no smaller cycle).
+
+**What remains: churn alternates year by year.** Moves at lease end run
+high and low in turn (seed 0: 23, 58, 25, 43, 55, 22, 62%; seed 1: 24,
+42, 59, 33, 34, 53, 31, 44%). Over eight years turnover averages 46-50%
+and vacancy 6-8%, as in life, but the swing is not. The leading
+hypothesis is a loop through the lease's own 12-month lag:
+- the renewal offer prices in the landlord's months waiting (`fm`, off
+  its cards);
+- a year of tight blocks gives stingy renewals, and many renters leave;
+- the turnover leaves flats empty between tenants, so the next year's
+  `fm` is long and renewals are generous;
+- few then move, the blocks tighten, and the loop starts again.
+
+Testing it is the first job of the renewal-offer work in step 6, where
+the renewal becomes the landlord's posted choice.
+
+**Ask sweep** (seed 1, month 36; occupancy by ask: −10%, 0, +5, +10, +15,
++20%): 100/80, 70, 75, 90, 75, 29%. Graded, with no wall.
+`tools/flats-ask.mjs` confirms that no flats letter reached the player.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

@@ -2209,8 +2209,8 @@ fn price_flats(roll: &mut impl Roll, cards: Option<&Vec<f64>>, free: f64, comp: 
     let px0 = match *roll.px() { Some(v) if v.0.is_finite() => v.0, _ => comp.unwrap_or(0.0) };
     let priced = free > 0.0 && clock.is_some();
     if priced {
-        // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask, toward the best months on the market plus the make-ready
-        let post = match clock { Some(c) => ready_m + max(0.0, c - ready_m) * exp(MF_EPS * px0), None => 0.0 };
+        // streetRolls.ts `priceFlats`: a flat's whole time empty, at its own ask against the rents the clock was read at (`comp`), toward the best months on the market plus the make-ready
+        let post = match clock { Some(c) => ready_m + max(0.0, c - ready_m) * exp(MF_EPS * (px0 - comp.unwrap_or(0.0))), None => 0.0 };
         *roll.px() = Some(JsNum(fixed(if post > 0.0 { px0 + log((MF_BEST_M + ready_m) / post) / MF_EPS } else { px0 }, 5)));
     } else if free > 0.0 && !pts.is_empty() { *roll.px() = Some(JsNum(fixed(px0, 5))); }
     if !pts.is_empty() && free > 0.0 {
@@ -2852,7 +2852,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let v = a.renew.get(i);
             a.rent.set(i, v);
             a.renew.set(i, 0.0);
-            a.leaseEnd.set(i, m + 12.0);
+            // households.ts: the renewal runs from the day the old lease ended
+            let le = a.leaseEnd.get(i) + LEASE_M;
+            a.leaseEnd.set(i, le);
             if by_hh && (b.street || b.mine) { flats::record_deal(s, m, b.rel.unwrap_or(1.0) * a.rent.get(i) / max(1.0, b.let_), b.unit_sf * w, true); }
         } else if a.leaseEnd.get(i) <= m {
             add(&mut r.flow.leaseEnds, w);

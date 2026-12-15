@@ -17,7 +17,7 @@ export function HousePolicy() {
   const { opsPolicy } = useStore.getState();
   const cur = game.opsPolicy ?? { service: 0 as const, plan: 1 as const, stance: 0 as const };
   const [svc, setSvc] = useState<-1 | 0 | 1>(cur.service);
-  const [pln, setPln] = useState<0 | 1 | 2>(cur.plan);
+  const [pln, setPln] = useState<0 | 1>(cur.plan);
   const [stn, setStn] = useState<number>(cur.stance ?? 0);
   // resolveRec — delivered stock lives on game.built; parcels[].class stays
   // "land" for lots you developed, which made this card undercount the book
@@ -64,7 +64,7 @@ export function HousePolicy() {
       <Seg label="Service" value={svc} set={setSvc}
         opts={OPS_SERVICE.map((o) => ({ k: o.key, label: o.label, title: o.blurb }))}
         hint="Free to change and slow to matter: the saving lands next month and the tenants have not noticed for three years — which is exactly why cutting it is a trap rather than a lever." />
-      <Seg label="Capital plan" value={pln} set={setPln}
+      <Seg label="Upkeep" value={pln} set={setPln}
         opts={OPS_PLAN.map((o) => ({ k: o.key, label: o.label, title: o.blurb }))}
         hint="Deferring is free today and ruinous over a twenty-year hold. It is sometimes right — for a flip, or for a building you are emptying to knock down." />
       <div className="ops-choice">

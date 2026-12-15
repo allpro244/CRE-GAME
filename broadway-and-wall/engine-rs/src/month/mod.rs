@@ -9,9 +9,12 @@ pub mod contractors;
 pub mod cityjobs;
 pub mod citygov;
 pub mod planning;
+pub mod splits;
+pub mod brokercalls;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
+pub mod devplan;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -85,6 +88,7 @@ pub mod assetmgmt;
 pub mod streetread;
 pub mod workout;
 pub mod firmplans;
+pub mod parts;
 pub mod rent;
 pub mod market;
 pub mod nation;
@@ -114,9 +118,66 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "fundJobs" => cityjobs::fund_jobs(s),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
+        // actions.ts tickBrokerCalls, over the table's lots in its order (test/rs-step.mjs tickBrokerCalls)
+        "tickBrokerCalls" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let bbls: Vec<String> = p.keys().map(String::from).collect();
+            brokercalls::tick_broker_calls(s, p, &mut snap, &bbls);
+        }),
+        // not a step: value.ts worthTheCall on every 17th lot at 0.95, 1.05 and 1.3 times its street value (test/rs-step.mjs worthCallAll)
+        "worthCallAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let mk = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, mk.as_ref());
+            let mut out: Vec<f64> = Vec::new();
+            for (i, b) in keys.iter().enumerate() {
+                if i % 17 != 3 { continue; }
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { out.push(-2.0); continue };
+                let v = value::asset_value(&lp, &rec, &s.econ, flats::grade_of(s, &rec), None);
+                for k in [0.95, 1.05, 1.3] { out.push(if brokercalls::worth_the_call(s, p, &mut snap, &rec, b, v * k, v) { 1.0 } else { 0.0 }); }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // lotsplit.ts tickSplits: what it added to the BBL list, then every piece's record in the table after it
+        // (test/rs-step.mjs tickSplits; the harness loads the table again after each replay)
+        "tickSplits" => {
+            let added = splits::tick_splits(s);
+            let pieces: Vec<String> = s.splits.iter().flatten().flat_map(|sp| sp.pieces.iter().map(|p| p.bbl.clone())).collect();
+            let recs: Vec<(String, Option<crate::state::types::ParcelRecord>)> = lots::with_parcels(|p| pieces.into_iter().map(|b| { let r = p.get(&b).cloned(); (b, r) }).collect());
+            return ret(&(added, recs));
+        }
         "tickDevelopments" => devmonth::tick_developments(s),
         "tickPrograms" => devmonth::tick_programs(s),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
+        "tickBuildToSuit" => devplan::tick_build_to_suit(s),
+        // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots, uses and heights, with and
+        // without a build-to-suit (devplan.rs); the lots are the first of each kind on the table (rs-step.mjs PLAN_LOTS)
+        "planAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            let lots_: Vec<String> = { let mut v: Vec<String> = Vec::new(); let (mut land, mut built) = (0, 0);
+                for (b, r) in p.0.iter() { if !(r.lotArea.0 > 4000.0) { continue; }
+                    if r.class == crate::state::types::AssetClass::Land { if land < 6 { v.push(b.clone()); land += 1; } } else if built < 4 { v.push(b.clone()); built += 1; } }
+                v };
+            for b in &lots_ {
+                for u in ["office", "multifamily", "retail", "industrial"] {
+                    for fl in [3.0, 12.0] {
+                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None };
+                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                        match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0) {
+                            None => out.push(-9.0),
+                            Some(w) => { out.extend(w.plan.numbers()); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
+                        }
+                    }
+                }
+                for (credit, rent) in [(2.0, 45.0), (1.0, 20.0)] {
+                    let bts = crate::land::Bts { use_: 0, credit, sf: 20000.0, rent_psf: rent, term_m: 240.0, ti_psf: 50.0 };
+                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5) };
+                    match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // not a step: every pre-lease letter on the player's desk committed to its job (leasing.ts letterView, commitPrelease)
         "commitPreleaseAll" => {
             let lois: Vec<_> = s.lois.iter().filter(|l| l.kind.as_str() == "prelease").cloned().collect();

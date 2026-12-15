@@ -38,6 +38,35 @@ pub struct ProForma {
     pub commitment: f64,
     pub interest_reserve: f64,
     pub points_cost: f64,
+    /// The lines the desk's plan reads beyond the residual's (dev.ts planDevelopment).
+    pub rentable: f64,
+    pub contingency: f64,
+    pub anchor_cost: f64,
+    pub ltc: f64,
+    pub ltc_max: f64,
+    /// what sized the advance: 0 cost, 1 value, 2 takeout, 3 lease
+    pub ltc_sized_by: u8,
+    pub rate_pct: f64,
+    pub points: f64,
+    pub market_share: f64,
+    pub lease_up_covered: f64,
+    pub lease_up_tau_m: f64,
+    pub tax_yr1: f64,
+    pub bts_share: f64,
+    /// the build-to-suit as the scheme takes it (its feet held to the use's share)
+    pub bts_sf: Option<f64>,
+}
+
+/// A build-to-suit lease a scheme is drawn around (BtsCommitment, as developmentProForma reads it).
+#[derive(Clone, Debug)]
+pub struct Bts { pub use_: usize, pub credit: f64, pub sf: f64, pub rent_psf: f64, pub term_m: f64, pub ti_psf: f64 }
+/// What the desk's own plan asks beyond `Desk` (ProFormaInput.quote, custom.bts, ltcWanted).
+#[derive(Default)]
+pub struct Ext<'a> {
+    /// the construction desk's quote on the programme and its pre-reserve cost (the market's when absent)
+    pub quote: Option<&'a dyn Fn(&Mix, f64) -> Quote>,
+    pub bts: Option<Bts>,
+    pub ltc_wanted: Option<f64>,
 }
 
 /// A mixed programme's use (DevUse "mixed"): no class's coverage or height cap.
@@ -151,7 +180,10 @@ pub fn pro_forma(r: &Rec, cx: &Ctx, o: &Scheme) -> Option<ProForma> { pro_forma_
 
 /// developmentProFormaOf (proforma.ts) with the desk's own asks (`Desk`): gmp, spec 0.5, no
 /// build-to-suit, no form.
-pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForma> {
+pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForma> { pro_forma_ext(r, cx, o, d, &Ext::default()) }
+
+/// `pro_forma_desk` with the plan's own asks (`Ext`): a named desk's quote, a build-to-suit, a wanted advance.
+pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option<ProForma> {
     let m = cx.m;
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return None; }
     let spec = 0.5;
@@ -179,7 +211,13 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
 
     let mix = if prod.is_some() { raw } else { cap_retail(with_street_retail(raw, fl, r, m), fl) };
     let pre_let = match prod { Some(p) => max(0.0, min(1.0, products::anchor_share(p))), None => 0.0 };
-    let bts_share = pre_let;
+    // `prod?.anchors.length ? undefined : custom?.bts`, held to the use's share of the building
+    let bts = match (&x.bts, prod) {
+        (Some(b), p) if p.is_none_or(|p| p.anchors.is_empty()) && b.use_ != MULTIFAMILY && mix.get(b.use_).is_some() && b.sf > 0.0 =>
+            Some(Bts { sf: min(rentable * mix.get(b.use_).unwrap_or(0.0), b.sf), ..b.clone() }),
+        _ => None,
+    };
+    let bts_share = match &bts { Some(b) => max(0.0, min(1.0, b.sf / max(1.0, rentable))), None => pre_let };
 
     let spec_k = 1.0 + 0.62 * (clamp01(spec) - 0.5);
     let bid_k = match d.bid_of.and_then(|f| f(gsf)) { Some(b) => b, None => expected_tender_ratio(m, gsf) };
@@ -242,6 +280,15 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
     let noi3 = dev_noi_triple(&built, m, &cx.uw, &cx.own, &mut |u| stab_occ_of(u), &mut |u| lender_occ(u), open_idx);
     let market_stab_noi = noi3.uw;
     let mut stab_noi = market_stab_noi;
+    let mut market_share = 1.0;
+    if let Some(b) = bts.as_ref().filter(|_| bts_share > 0.0) {
+        market_share = 1.0 - bts_share;
+        let opex = over_mix(&mix, |u| opex_psf(u, m) * loc_opex_mult(built.loc(), m, u));
+        let recovery = over_mix(&mix, |u| RECOVERY_RATE[u]);
+        let egi_psf = b.rent_psf + opex * recovery;
+        let bts_noi = rentable * (egi_psf - opex - egi_psf * MGMT_FEE);
+        stab_noi = market_stab_noi * (1.0 - bts_share) + bts_noi * bts_share;
+    }
 
     // the anchors' leases (products)
     struct A { sf: f64, rent_psf: f64, credit: f64, ti_psf: f64, term_m: f64 }
@@ -271,6 +318,7 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
         }
         let inline_share = max(0.0, 1.0 - anchor_sf / max(1.0, rentable));
         stab_noi = market_stab_noi * inline_share + a_noi;
+        market_share = inline_share;
     }
     let prod_spread = built.product.map(|i| PRODUCTS[i].cap_spread).unwrap_or(0.0);
     let exit_cap = cap_rate_for(&built, m, open_idx) + prod_spread;
@@ -279,6 +327,7 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
     let tax_load = tax_rate(m) * tax_borne;
     let full_yield_pct = exit_cap + tax_load * 100.0;
     let mut exit_yield_pct = full_yield_pct;
+    let tax_yr1 = if full_yield_pct > 0.0 { (stab_noi / (full_yield_pct / 100.0)) * tax_load * (1.0 - m.abate.as_ref().map_or(0.0, |a| a.pct)) } else { 0.0 };
     if let Some(ab) = &m.abate {
         if ab.pct > 0.0 && ab.years > 0.0 && tax_load > 0.0 {
             let y = full_yield_pct / 100.0;
@@ -287,32 +336,44 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
         }
     }
 
-    let cq = construction_quote(m, &mix);
+    let cq = match x.quote { Some(f) => f(&mix, pre_reserve), None => construction_quote(m, &mix) };
     let mut ltc_max = if cq.open { cq.ltc_max } else { 0.0 };
-    let contracted = max(0.0, anchor_sf / max(1.0, rentable));
+    let mut sized_by = 0u8;
+    let contracted = max(if bts.is_some() && bts_share > 0.0 { bts_share } else { 0.0 }, anchor_sf / max(1.0, rentable));
     let bank_market_noi = noi3.bank;
     let lender_floor_binds = mix.get(MULTIFAMILY).is_some() && !(stab_occ_of(MULTIFAMILY) <= 1.0 - LENDER_MIN_UW_VACANCY);
     let bank_spec_noi = if lender_floor_binds { noi3.spec } else { bank_market_noi };
     let loan_noi = (stab_noi - market_stab_noi) + bank_market_noi - (bank_market_noi - bank_spec_noi) * (1.0 - contracted);
     if pre_reserve > 0.0 && exit_yield_pct > 0.0 {
         let ltv_cap = 0.75 * (loan_noi / (exit_yield_pct / 100.0)) / pre_reserve;
+        if ltv_cap < ltc_max { sized_by = 1; }
         ltc_max = max(0.0, min(ltc_max, ltv_cap));
     }
     if pre_reserve > 0.0 && cq.rate_pct > 0.0 {
         let let_at_takeout = contracted + (1.0 - contracted) * (1.0 - crate::fmath::exp(-TAKEOUT_LEASE_M / max(1.0, lease_up_clock)));
         let takeout_cap = (loan_noi * let_at_takeout) / (DSCR_TAKEOUT * cq.rate_pct / 100.0) / pre_reserve;
+        if takeout_cap < ltc_max { sized_by = 2; }
         ltc_max = max(0.0, min(ltc_max, takeout_cap));
+    }
+    if let Some(b) = bts.as_ref().filter(|b| b.credit >= 1.0) {
+        let adv = (if b.credit == 2.0 { 0.68 } else { 0.58 }) * bts_share + ltc_max * (1.0 - bts_share);
+        if adv > ltc_max { sized_by = 3; }
+        ltc_max = max(ltc_max, adv);
     }
     let anchor_let = anchor_sf / max(1.0, rentable);
     if anchor_sf > 0.0 {
         let mut adv = 0.0;
         for x in &anchors { adv += (if x.credit == 2.0 { 0.68 } else { 0.58 }) * (x.sf / max(1.0, rentable)); }
+        if adv + ltc_max * (1.0 - anchor_let) > ltc_max { sized_by = 3; }
         ltc_max = max(ltc_max, adv + ltc_max * (1.0 - anchor_let));
     }
-    let wanted = ltc_max;
+    let wanted = match x.ltc_wanted { Some(w) if w.is_finite() => w, _ => ltc_max };
     let ltc = max(0.0, min(ltc_max, wanted));
     let anchor_cut = anchors.iter().fold(0.0, |t, x| t + (if x.credit == 2.0 { 0.75 } else { 0.5 }) * (x.sf / max(1.0, rentable)));
-    let rate_pct = if anchor_sf > 0.0 { fixed(cq.rate_pct - anchor_cut, 3) } else { cq.rate_pct };
+    let rate_pct = match bts.as_ref().filter(|b| b.credit >= 1.0) {
+        Some(b) => fixed(cq.rate_pct - (if b.credit == 2.0 { 0.75 } else { 0.5 }) * bts_share, 3),
+        None => if anchor_sf > 0.0 { fixed(cq.rate_pct - anchor_cut, 3) } else { cq.rate_pct },
+    };
 
     let ds_monthly = (pre_reserve * ltc * (rate_pct / 100.0)) / 12.0;
     let mut deficit = 0.0;
@@ -334,7 +395,10 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
     let carry = round(open_sf * opex0 * stab_occ0 * (empty_months / 12.0));
     let spec_lease_up = round(open_sf * (ti_psf * m.costIdx + lc_psf)) + carry + deficit;
     let anchor_years = |term_m: f64| min(term_m / 12.0, 10.0) + 0.5 * max(0.0, min(term_m / 12.0, 20.0) - 10.0);
-    let anchor_cost = if !anchors.is_empty() && prod.is_some() {
+    let anchor_cost = if let Some(b) = &bts {
+        let cy = min(b.term_m / 12.0, 10.0) + 0.5 * max(0.0, min(b.term_m / 12.0, 20.0) - 10.0);
+        round(b.sf * b.ti_psf * m.costIdx + b.rent_psf * b.sf * cy * 0.02)
+    } else if !anchors.is_empty() && prod.is_some() {
         round(anchor_free + anchors.iter().fold(0.0, |t, x| t + x.sf * x.ti_psf * m.costIdx + x.rent_psf * x.sf * anchor_years(x.term_m) * 0.02))
     } else { 0.0 };
     let lease_up = round(spec_lease_up * (1.0 - bts_share));
@@ -356,6 +420,8 @@ pub fn pro_forma_desk(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk) -> Option<ProForm
         gsf, floors: fl, coverage: cov, months, exit_cap,
         built,
         hard_cost, soft_cost, demo, lease_up, cost_total, commitment, interest_reserve, points_cost,
+        rentable, contingency, anchor_cost, ltc, ltc_max, ltc_sized_by: sized_by, rate_pct, points: cq.points, market_share,
+        lease_up_covered: round((carry + deficit) * (1.0 - bts_share)), lease_up_tau_m: lease_up_clock, tax_yr1, bts_share, bts_sf: bts.as_ref().map(|b| b.sf),
     })
 }
 

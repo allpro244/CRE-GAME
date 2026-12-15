@@ -36,7 +36,7 @@ import { CREDIT_LABEL, START_YEAR, monthLabel, BUILT_CLASSES } from "@/engine/ty
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
-  resolveRec, marketAppraisal, operatingStatement, scoreParts, buildingScore, recoveryOf, useRentPsfYr,
+  resolveRec, marketAppraisal, operatingStatement, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr,
   ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
@@ -1127,6 +1127,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
   const legs = f.built ? usesOf(rec) : [];
+  const card = scoreCard(rec, game.econ, undefined, h.condIdx);
   const tags: string[] = [];
   if (rec.corner) tags.push("corner");
   if ((rec.shoreM ?? 9999) < 300) tags.push("waterfront");
@@ -1144,9 +1145,9 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
       <div className="pf-h">{f.built ? "Building and place" : "The place"}<span className="pf-h-note">{districtLabel(rec)}{tags.length ? ` · ${tags.join(" · ")}` : ""}</span></div>
       <div className="pf-parts">
         {b && <>
-          <Bar k="Bones" v={b.structure} of={40} />
-          <Bar k="Condition" v={b.condition} of={35} />
-          <Bar k="Newness" v={b.competitiveness} of={25} />
+          <Bar k="Bones" v={card.building?.bones ?? 0} of={100} />
+          <Bar k="Condition" v={card.building?.condition ?? 0} of={100} />
+          <Bar k="Newness" v={card.building?.newness ?? 0} of={100} />
         </>}
         <Bar k="Location" v={sp.location} of={100} />
         <Bar k="Demand now" v={demand} of={100} />

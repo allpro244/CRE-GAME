@@ -111,8 +111,8 @@ const MAKE_READY_PSF: f64 = 3.9;
 /// types.ts OPS_SERVICE[].aim (lean, market, institutional)
 const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
 /// types.ts OPS_PLAN[].mult and .lift (defer, fund, reposition)
-const PLAN_MULT: [f64; 3] = [0.0, 1.0, 1.8];
-const PLAN_LIFT: [f64; 3] = [0.0, 1.15, 1.75];
+/// types.ts OPS_PLAN mult: Defer, Maintain.
+const PLAN_MULT: [f64; 2] = [0.0, 1.0];
 
 fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
 fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
@@ -294,33 +294,38 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 h.lastCapM = Some(h.lastCapM.unwrap_or(h.boughtM));
                 if h.condIdx.is_none() { h.condIdx = Some(JsNum(rent::initial_cond_idx(&rec, h.boughtM.0, Some(h.condition.as_str())))); }
             }
+            // the four parts (value.ts syncParts, stepParts): wear and upkeep land on each part
+            let ceil = rent::cond_ceiling(&rec, q);
+            let mut pts = super::parts::sync_parts(hm!(), ceil, &rec);
             let was = hr!().condition.as_str();
             let wear = ld::cond_wear(&rec, q);
+            let leaking = super::parts::roof_leaking(&pts);
+            for i in 0..4 { pts[i] -= super::parts::part_wear(&rec, i, wear); }
             {
                 let h = hm!();
-                h.condIdx = Some(JsNum(h.condIdx.unwrap().0 - wear));
                 let svc = h.service.map_or(0.0, |v| v.0);
                 let aim = SVC_AIM[(svc + 1.0) as usize];
                 let cur = h.svcIdx.map_or(ld::SVC_START, |v| v.0);
                 h.svcIdx = Some(JsNum(cur + (aim - cur) * ld::SVC_SPEED));
             }
-            let plan = hr!().plan.map_or(1.0, |v| v.0) as usize;
+            let plan = min(1.0, hr!().plan.map_or(1.0, |v| v.0)) as usize;
             let want = ld::cap_plan_bill_mo(value::replacement_cost(&rec, &s.econ), wear, PLAN_MULT[plan]);
             if want > 0.0 && (s.cash.0 >= want || credit::fundable_now(s, &mut dv, p, snap, true) >= want) {
                 let paid = credit::fund_and_book(s, &mut dv, p, snap, want, "capex", true, Some(&bbl));
                 signing::partner_funds(s, &bbl, paid);
+                for i in 0..4 { pts[i] += super::parts::part_upkeep_back(&rec, i, wear, q, leaking); }
                 let h = hm!();
-                h.condIdx = Some(JsNum(h.condIdx.unwrap().0 + wear * PLAN_LIFT[plan]));
                 h.lastCapM = Some(JsNum(q));
             } else if want > 0.0 {
                 let h = hm!();
                 if h.planCutM.map(|v| v.0) != Some(q - 1.0) || h.planCutSinceM.is_none() { h.planCutSinceM = Some(JsNum(q)); }
                 h.planCutM = Some(JsNum(q));
             }
-            let ceil = rent::cond_ceiling(&rec, q);
             let (now_cond, plan_cut) = {
                 let h = hm!();
-                h.condIdx = Some(JsNum(max(0.20, min(ceil, h.condIdx.unwrap().0))));
+                for x in pts.iter_mut() { *x = max(0.20, min(ceil, *x)); }
+                h.parts = Some(super::parts::to(pts));
+                h.condIdx = Some(JsNum(super::parts::parts_mean(&pts)));
                 let g = cond_grade(h.condIdx.unwrap().0);
                 h.condition = serde_json::from_value(serde_json::Value::String(g.into())).expect("a grade");
                 (g, h.planCutM.map(|v| v.0))

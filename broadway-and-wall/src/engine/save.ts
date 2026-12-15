@@ -324,6 +324,16 @@ function migrateFloatingBench(state: GameState): void {
  * (leasing.ts loiNeedsPrincipal). Field strip on every load; SAVE_VERSION
  * does not move, the same as migrateFirmsOnly.
  */
+/**
+ * UPKEEP IS TWO SETTINGS (BUILDING_QUALITY_PLAN.md PR 6): Reposition is gone,
+ * and a building or a house default saved on it loads as Maintain. Nothing
+ * owed moves: the plan was a monthly bill, not a commitment.
+ */
+function migrateUpkeep(state: GameState): void {
+  for (const h of Object.values(state.holdings ?? {})) if ((h.plan as number) === 2) h.plan = 1;
+  if (state.opsPolicy && (state.opsPolicy.plan as number) === 2) state.opsPolicy.plan = 1;
+}
+
 function migrateOneSigner(state: GameState): void {
   const legacy = state as GameState & Record<string, unknown>;
   for (const k of [
@@ -482,6 +492,7 @@ export function migrateSaveState(state: GameState): GameState {
   // blocksOf / assignTenantFloors — largest tenant, lowest floor, stable by
   // index, no RNG. Do not bump SAVE_VERSION for this.
   migrateOneSigner(state);
+  migrateUpkeep(state);
   migrateFloatingBench(state);
   // the sales tape (comps.ts salesYear) starts the month a save from before it loads
   if (!state.salesTape && state.salesTapeFrom === undefined && state.month > 0) state.salesTapeFrom = state.month;

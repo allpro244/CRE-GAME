@@ -23,7 +23,7 @@ import {
   townBuilderRead, tierProfit, type DevPlan,
   designShaped,
 } from "@/engine/dev";
-import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS } from "@/engine/value";
+import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS, specOfGrades } from "@/engine/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
 import { productOf, productsForUse, layoutProduct, type ProductKey, type ProductType } from "@/engine/products";
 import { heldByRaises } from "@/engine/raise";
@@ -130,7 +130,9 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const cap = maxCoverageFor(use);
   let cov = Math.max(MIN_COVERAGE, Math.min(draft.cov ?? (seed?.use === use ? seed.coverage : coverFor(rec, use, floors)), cap));
   if (maxFloorsFor(rec, cov, use) < floors) cov = coverFor(rec, use, floors);
-  const spec = draft.spec ?? 0.5;
+  // CUSTOM QUALITY (PR 13): a grade per part; the scheme reads as their cost-weighted mean
+  const grades = draft.grades;
+  const spec = grades ? specOfGrades(grades) : draft.spec ?? 0.5;
   const ltcWant = draft.ltcWant ?? 1;
   const design: BuildingDesign = draft.design ?? {};
   const bank = draft.bank || CONSTRUCTION_LENDER;
@@ -140,7 +142,8 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const form = designShaped(design) ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
   // the contract and the mixed stack are the player's (More, on the desk)
   const contract: Contract = draft.contract ?? "gmp";
-  const custom = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };
+  const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };
+  const custom = grades ? { ...custom0, grades } : custom0;
   const planMax = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
   const ltc = planMax ? planMax.ltcMax * ltcWant : undefined;
   const plan = planMax ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom, bank, spec) : null;
@@ -164,7 +167,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   // THE SAME SCHEME AT EACH OF THE FOUR QUALITIES (the Quality lever): what
   // each costs, earns, is worth and makes — the test a city firm picks its tier by
   const tiers = plan && withStreet ? BUILD_TIERS.map((t) => {
-    const p = t.spec === spec ? plan : planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom, bank, t.spec);
+    const p = t.spec === spec && !grades ? plan : planDevelopment(game, parcels, bbl, use, floors, cov, contract, ltc, custom0, bank, t.spec);
     return { key: t.key, spec: t.spec, cost: p?.basisTotal ?? 0, noi: p?.stabNoi ?? 0, profit: p && p.exitYield > 0 ? tierProfit(p) : NaN, yoc: p?.yieldOnCost ?? NaN };
   }) : null;
   // every desk's terms on this job, for the lender choice
@@ -181,7 +184,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const street = withStreet && planMax ? townBuilderRead(game, parcels, bbl, planMax, use) : null;
   const note = plan ? verdictNote(plan, street) : null;
   return {
-    rec, draft, use, legal, prods, product, floors, top, cov, spec, ltcWant, design, plan, planMax, bar, prospect: bts,
+    rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
     street, verdictNote: note,
   };

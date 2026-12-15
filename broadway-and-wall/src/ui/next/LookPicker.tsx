@@ -14,7 +14,7 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { FACADE_STYLES, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
+import { FACADE_STYLES, OFF_THE_DESK, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
 import type { BuildingDesign } from "@/engine/types";
@@ -32,7 +32,9 @@ export const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; bl
   { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
 ];
 
-/** What stands out of the front (BuildingDesign.depth). */
+type DepthAdd = NonNullable<BuildingDesign["depthAdd"]>[number];
+const DEPTH_ADD_KEYS = ["bands", "balconies", "bays"] as const;
+/** What stands out of the front (BuildingDesign.depth, and the add-ons of depthAdd). */
 export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; blurb: string; minFloors: number }[] = [
   { key: "flat", name: "Flat", blurb: "A plain front, nothing standing out of it", minFloors: 1 },
   { key: "bands", name: "Floor bands", blurb: "The slab edge runs out as a white ledge at every floor", minFloors: 2 },
@@ -42,6 +44,10 @@ export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; 
   { key: "grid", name: "Deep grid", blurb: "Piers and spandrels stand out of the wall as an egg-crate", minFloors: 2 },
   { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front, a floor up to a floor short of the top", minFloors: 4 },
 ];
+/** How the wall itself is modelled: one of these (BuildingDesign.depth). */
+export const DEPTH_WALLS = DEPTHS.filter((d) => !(DEPTH_ADD_KEYS as readonly string[]).includes(d.key));
+/** What stands off the wall: any of these (BuildingDesign.depthAdd). */
+export const DEPTH_ADDS = DEPTHS.filter((d) => (DEPTH_ADD_KEYS as readonly string[]).includes(d.key)) as unknown as { key: DepthAdd; name: string; blurb: string; minFloors: number }[];
 
 /** Where a second cladding goes (BuildingDesign.second.at). */
 export const SECOND_ATS: { key: NonNullable<BuildingDesign["second"]>["at"]; name: string; blurb: string; minFloors: number }[] = [
@@ -198,7 +204,9 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
   // the web catalogue is ~100 facades: one family at a time (owner, Oct 2026: "right now its crazy")
-  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
+  // the near duplicates are off the menu, unless this design already wears one
+  const onDesk = (f: { key: string }) => !OFF_THE_DESK.has(f.key) || f.key === design.facade?.split("#")[0];
+  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors && onDesk(f));
   const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
   const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0])?.group ?? "street");
   const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
@@ -220,12 +228,24 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
   const masonryFront = fits ? fits.includes("front:masonry") : !glassFrontOf(design.facade);
   const landmarkWhy = "This tower keeps the street's landmark form, top and all: choose a form under Landmark tower, or a facade, to change it";
+  // DEPTH IN TWO PARTS (owner, 2026-12-15): the wall, one of; what stands
+  // off it, any of. An old design that named an add-on as its depth reads
+  // as that add-on on the street's wall.
+  const legacyAdd = design.depth && (DEPTH_ADD_KEYS as readonly string[]).includes(design.depth) ? design.depth as DepthAdd : null;
+  const wallDepth = legacyAdd ? undefined : design.depth;
+  const adds: DepthAdd[] = [...new Set([...(design.depthAdd ?? []), ...(legacyAdd ? [legacyAdd] : [])])];
+  const toggleAdd = (k: DepthAdd) => {
+    const next = adds.includes(k) ? adds.filter((a) => a !== k) : [...adds, k];
+    setDesign({ depthAdd: next.length ? next : undefined, ...(legacyAdd ? { depth: undefined } : {}) });
+  };
+  const depthNote = [wallDepth ? DEPTH_WALLS.find((d) => d.key === wallDepth)?.blurb : "The wall as the facade's period makes it",
+    ...adds.map((a) => DEPTH_ADDS.find((d) => d.key === a)?.name.toLowerCase())].filter(Boolean).join(", plus ");
   const tops = [
     ...ROOF_CHOICES.map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined, signature: undefined } as Partial<BuildingDesign>,
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
         : streetLandmark ? landmarkWhy
         : r.key === "mansard" && !masonryFront ? "A mansard is slate over a masonry front: choose a brick or stone facade for one"
-        : (r.key === "gable" || r.key === "hip") && fits && !fits.includes(`roof:${r.key}`) ? "A pitched roof needs a four-sided top, and this one isn't" : undefined })),
+        : r.key !== "flat" && r.key !== "mansard" && fits && !fits.includes(`roof:${r.key}`) ? "A pitched roof needs a four-sided top, and this one isn't" : undefined })),
     ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: undefined, signature: undefined } as Partial<BuildingDesign>,
       why: floors < c.minFloors ? `From ${c.minFloors} floors`
         : streetLandmark ? landmarkWhy
@@ -247,7 +267,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
-  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
+  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow && onDesk(f));
 
   return (
     <div className="build-desk bd-look">
@@ -311,10 +331,21 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
           </div>
         </Sec>}
-        {show("details") && <Sec title="Depth" note={design.depth ? DEPTHS.find((d) => d.key === design.depth)?.blurb : "What the facade's period stands out of the wall"}>
+        {show("details") && <Sec title="Depth" note={depthNote}>
+          <div className="bd-sub-h">The wall</div>
           <div className="bd-opts">
-            <Chip on={!design.depth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
-            {DEPTHS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={design.depth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
+            <Chip on={!wallDepth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
+            {DEPTH_WALLS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={wallDepth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
+          </div>
+          <div className="bd-sub-h">Added to it (any of these)</div>
+          <div className="bd-opts">
+            {DEPTH_ADDS.map((d) => {
+              const on = adds.includes(d.key);
+              const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : !on && d.key === "balconies" && adds.includes("bays") ? "Pop-out bays take the same bays: take them off first"
+                : !on && d.key === "bays" && adds.includes("balconies") ? "Balconies take the same bays: take them off first"
+                : !on && d.key === "balconies" && wallDepth === "loggias" ? "Loggias are this wall's balconies" : undefined;
+              return <Chip key={d.key} on={on} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => toggleAdd(d.key)}>{d.name}</Chip>;
+            })}
           </div>
         </Sec>}
         {show("details") && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>

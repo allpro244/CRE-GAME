@@ -1803,7 +1803,7 @@ function* tickMonthSteps(
   // The county's calendar: notices of sale on the street, the July docket,
   // and the August hammer. It reads the street the banks have just had, and
   // it must settle BEFORE the note desk services anything it just resolved.
-  viaTs("tickAuction", s, () => tickAuction(s, parcels));
+  viaRs("tickAuction", s, () => tickAuction(s, parcels));
   // Private credit asks spawn from the same stress the banks just revealed;
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.

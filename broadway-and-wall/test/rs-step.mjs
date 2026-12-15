@@ -1876,6 +1876,25 @@ const ALL = {
   // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
   // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
   // with one up
+  // rivals.ts tickRivals: the firms' month (sim.ts sets the rivals' lot adjacency first, setRivalAdjacency)
+  tickRivals: (s) => {
+    E.setRivalAdjacency(adjacency);
+    const n0 = (s.rivals ?? []).length, li0 = new Set(s.listings.map((l) => l.bbl)), q0 = new Set(Object.keys(s.negs ?? {}));
+    const live0 = (s.rivals ?? []).filter((r) => r.failedM === undefined).length, deeds0 = (s.rivals ?? []).reduce((a, r) => a + r.bbls.length, 0);
+    const own0 = new Map((s.rivals ?? []).flatMap((r) => r.bbls.map((b) => [b, r.id])));
+    E.tickRivals(s, parcels);
+    // RS_COVER=1: firms born and failed, deeds listed (by reason), quiet talks opened, deeds that changed hands
+    if (process.env.RS_COVER) {
+      const add = (k, n = 1) => { if (n > 0) cover[`tickRivals: ${k}`] = (cover[`tickRivals: ${k}`] ?? 0) + n; };
+      add("firm born", (s.rivals ?? []).length - n0);
+      add("firm failed", live0 - (s.rivals ?? []).filter((r) => r.failedM === undefined).length);
+      for (const l of s.listings) if (!li0.has(l.bbl)) add(`listed (${l.reason ?? "no reason"})`);
+      for (const n of Object.values(s.negs ?? {})) if (!q0.has(n.id)) add(`talk opened (${n.via})`);
+      add("deeds on firms' books, net change", Math.abs((s.rivals ?? []).reduce((a, r) => a + r.bbls.length, 0) - deeds0));
+      for (const r of s.rivals ?? []) for (const b of r.bbls) { const was = own0.get(b); if (was !== undefined && was !== r.id) add("deed changed hands between firms"); }
+      for (const r of s.rivals ?? []) if (r.failedM === s.month) add(`firm ended (${r.endReason ?? "?"})`);
+    }
+  },
   // firmDeals.ts tickOffTape: the firm deals off the tape (approaches, quiet talks, the desks' calls, the owners' answers, the closings)
   // (on the state as save.ts loads it: migrateNegs, an owner's open-ended clock is Infinity, not null)
   tickOffTape: (s) => {
@@ -1899,10 +1918,8 @@ const ALL = {
     return [c.r.id, c.rec.bbl, c.held.id, c.max, c.keep ?? 0, a.refused ? null : [a.reserve, a.quotes, a.ask ?? null, a.value, a.unadvised]];
   }),
   windDownAll: (s) => {
-    for (const r of s.rivals ?? []) {
-      if (r.failedM !== undefined) continue;
-      (s.portfolios ??= []).push({ id: `pf-${r.id}`, bbls: [], ask: 0, gross: 0, reserve: 0, listedM: s.month, expiresM: s.month, cuts: 0, sellerId: r.id, reason: "" });
-    }
+    // (four deeds due at once go as one package where the firms can fund it, portfoliosale.ts listWindDownPackage;
+    // the PREP gives a firm a package already on the market, which keeps it to one at a time)
     const out = [];
     for (const r of s.rivals ?? []) {
       if (r.failedM !== undefined || r.stressMs) continue;
@@ -4314,6 +4331,23 @@ const PREP = {
     for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
   },
   // tickRivalAssembly: a quarter's first month;  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  // tickRivals: the branches a calm month misses. Some firms at the end of their arrears calendar (the desks take
+  // the relationship: failure) or at a notice quarter (a deed in lieu); an empty firm with no money for its office
+  // (wound up); the entry test's raise all but closed (a firm is born where the street is open)
+  tickRivals: (x) => {
+    const live = (x.rivals ?? []).filter((r) => r.failedM === undefined);
+    for (const r of live) {
+      const u = rand();
+      if (u < 0.08) { r.stressMs = E.NOTICE_M + E.FORECLOSE_M; r.cash = Math.min(r.cash, -1e6); }
+      else if (u < 0.16 && r.bbls.length) { r.stressMs = E.NOTICE_M + 2; r.cash = Math.min(r.cash, -1e6); }
+      else if (u < 0.24 && !r.builderProf) {
+        for (const [b, l] of Object.entries(x.cityLoans ?? {})) if (l.obligorId === r.id) delete x.cityLoans[b];
+        if (x.cityJobs) x.cityJobs = x.cityJobs.filter((j) => j.firmId !== r.id);
+        r.bbls = []; r.debt = 0; r.uncalled = 0; r.cash = 0; delete r.stressMs;
+      }
+    }
+    if (rand() < 0.6) x.entryProgress = 0.999;
+  },
   // tickOffTape: some quiet talks at or past the seller's deadline (it takes the bid, or the deed falls to the
   // tape), and some deeds in an approach listed (the talk goes onto the tape)
   tickOffTape: (x) => {
@@ -4351,6 +4385,16 @@ const PREP = {
       const u = rand();
       if (u < 0.25) r.homeBy = x.month - Math.floor(rand() * 30);
       else if (u < 0.45) r.sellByM = x.month + Math.floor(rand() * 18) - 4;
+    }
+    // a firm with four deeds or more due inside the time to sell them one by one (they go as one package where the
+    // firms can fund it: portfoliosale.ts listWindDownPackage), and firms flush enough to close a book
+    const big = (x.rivals ?? []).filter((r) => r.failedM === undefined && r.bbls.length >= 4);
+    if (big.length && rand() < 0.7) {
+      const r = big[Math.floor(rand() * big.length)];
+      delete r.homeBy; r.sellByM = x.month + 1 + Math.floor(rand() * 3); delete r.stressMs;
+      if (rand() < 0.3) (x.portfolios ??= []).push({ id: "pf-old", bbls: r.bbls.slice(0, 2), ask: 1e7, gross: 1e7, listedM: x.month - 1, expiresM: x.month + 6, cuts: 0, sellerId: r.id, reason: "x" });
+      for (const f of x.rivals) if (f !== r && rand() < 0.7) { f.cash = Math.max(f.cash, 0) + 4e8; delete f.stressMs; }
+      if (rand() < 0.3) x.cash = 5e8;
     }
   },
   // rivalBuysAll: firms with the money to close

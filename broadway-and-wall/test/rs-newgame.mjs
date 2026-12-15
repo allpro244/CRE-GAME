@@ -1,0 +1,154 @@
+// A NEW GAME IN RUST, PROVED BY REPLAY (RUST_PORT_PLAN.md group (c), creation and load).
+//
+// sim.ts newGame runs as a chain of named steps (newGameStepHook). With the hook on, each step that has a Rust
+// port (engine-rs creation/, creation_json) is replayed: the state TypeScript handed the step, read back from its
+// own JSON, is handed to Rust, and every value of the two states after it must be the same (the comparer is
+// rs-step's: Object.is on numbers, object keys as sets). The pure pieces newGame calls (normalizeSetup,
+// generateFirmName, shortFirmName, stockFromParcels) are compared answer for answer.
+//
+// The games opened: each seed on each city size, under every setup the start page can send (none, the default,
+// sandbox, an inheritance, each option flipped, a firm name, the clocks), and one with no parcel table.
+//
+//   node tools/engine-rs.mjs --typed-state <dir>
+//   node test/rs-newgame.mjs --typed <dir> [--seeds 550991,12007] [--sizes hamlet,city] [--setups default,sandbox,...]
+//
+// Every ported step must have moved a state, or the replay proves nothing about it (the run fails naming it).
+import { assertFreshBundle } from "./fresh.mjs";
+import { createRequire } from "node:module";
+
+assertFreshBundle();
+const E = await import("./.engine.mjs");
+const { makeCity, PROCEDURAL, REFERENCE_SEED } = await import("../src/citygen/index.mjs");
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const TYPED = arg("--typed");
+if (!TYPED) { console.error("rs-newgame: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
+const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
+const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
+const SIZES = arg("--sizes", "hamlet,town,city,metro,giant").split(",");
+
+/** The setups the start page can send, by name (undefined: no setup asked for). */
+const SETUPS = {
+  none: undefined,
+  default: E.DEFAULT_SETUP,
+  sandbox: { sandbox: true },
+  inherit2: { inherit: 2, home: "core" },
+  inherit4: { inherit: 4, home: "edge", field: "prefunds" },
+  prefunds: { field: "prefunds" },
+  named: { firmName: "  Hollis Ward Capital Partners  " },
+  clocks: { clock: "everything", brokerStops: "never" },
+  offOptions: { poolEntry: false, rivalReputation: false, rivalDealTerms: false },
+  rivalCapital: { rivalCapital: "vhigh", ironman: true, home: "middle" },
+  odd: { field: "nope", inherit: 5, home: 3, firmName: "   ", sandbox: "yes", ironman: 1, rivalCapital: "medium", era: "1970s", credit: "tight" },
+};
+const SETUP_NAMES = (arg("--setups", Object.keys(SETUPS).join(","))).split(",");
+
+const noNegZero = (_k, v) => (Object.is(v, -0) ? 0 : v);
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView)
+  ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+/** Every difference between two values, keys compared as sets; at most `max` listed (rs-step's comparer). */
+function diff(a, b, path, out, max = 12) {
+  if (out.length >= max) return;
+  if (typeof a === "number" && typeof b === "number") { if (!Object.is(a, b)) out.push(`${path}: ${a} (TypeScript) vs ${b} (Rust)`); return; }
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 120)} vs ${JSON.stringify(b)?.slice(0, 120)}`); return; }
+  if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
+    return;
+  }
+  for (const k of Object.keys(a)) { if (!(k in b)) out.push(`${path}.${k}: only in TypeScript`); else diff(a[k], b[k], `${path}.${k}`, out, max); }
+  for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust`);
+}
+
+/**
+ * Where Rust holds an object's keys sorted and TypeScript does not: a map built through serde_json's Map (which
+ * sorts) instead of in the engine's order, which a later step would walk in the wrong order. (A struct's fields are
+ * written in their declared order, so any other difference in order says nothing.)
+ */
+function order(a, b, path, out, max = 6) {
+  if (out.length >= max || !a || !b || typeof a !== "object" || typeof b !== "object") return;
+  if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`, out, max); return; }
+  const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
+  const sorted = kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k);
+  if (sorted && ka.join() !== kb.join()) out.push(`${path}: keys in order ${ka.slice(0, 6).join(",")} (TypeScript) vs sorted ${kb.slice(0, 6).join(",")} (Rust)`);
+  for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
+}
+
+let checked = 0, bad = 0;
+const fail = (what, out) => { bad++; console.error(`FAIL  ${what}:\n        ${out.join("\n        ")}`); };
+const call = (name, args, text = "null") => {
+  const got = rs.creation_json(name, JSON.stringify(args), text);
+  if (got.startsWith("error: ")) { console.error(`FAIL  ${name}: ${got}`); process.exit(1); }
+  const [state, ret] = got.split("\u0001");
+  return { state, ret: JSON.parse(ret, noNegZero) };
+};
+/** A pure piece's answer against TypeScript's. */
+function piece(name, args, want) {
+  const out = [];
+  diff(JSON.parse(JSON.stringify(want ?? null)), call(name, args).ret, "return", out);
+  checked++;
+  if (out.length) fail(`${name}(${JSON.stringify(args).slice(0, 80)})`, out);
+}
+
+// ── the pure pieces ──
+for (const p of [undefined, null, {}, ...Object.values(SETUPS)]) piece("normalizeSetup", [p ?? null], E.normalizeSetup(p ?? undefined));
+for (const seed of [...SEEDS, 0, 1, 7, 123456789, 4294967295, 0.5, 2.5]) piece("generateFirmName", [seed], E.generateFirmName(seed));
+for (const n of ["Hollis Ward Capital Partners", "  Corbin & Co.  ", "Trust", "Ashgrove Estates LLC", "The Estate Inc.", "A   B\tGROUP", "", "   ", "Vance and", "Ünder Realty"])
+  piece("shortFirmName", [n], E.shortFirmName(n));
+console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
+
+// ── the games ──
+/** The steps replayed, and how often each moved the state. */
+const ran = {}, moved = {};
+/** What each step is handed besides the state, as newGame hands it. */
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [] };
+function open(seed, parcels, setupName, where) {
+  const setup = SETUPS[setupName];
+  const cash0 = 2_500_000 + seed % 7 * 500_000;
+  E.newGameStepHook.on = (name, s, run) => {
+    const before = JSON.stringify(s, replacer);
+    run();
+    // the state as opened: Rust builds it from newGame's own arguments
+    if (name === "openGame") {
+      const out0 = [];
+      const got = JSON.parse(call("openGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret);
+      // ...and in the same key order: a map's order is what a later step walks it in
+      order(JSON.parse(before), got, "$", out0);
+      const out = [];
+      diff(JSON.parse(before), got, "$", out);
+      out.push(...out0);
+      checked++; ran[name] = (ran[name] ?? 0) + 1; moved[name] = (moved[name] ?? 0) + 1;
+      if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name}`, out);
+      return;
+    }
+    if (!ARGS[name] && !["restampOpeningHistory"].includes(name)) return;
+    const after = JSON.stringify(s, replacer);
+    const args = ARGS[name] ? ARGS[name](setup?.sandbox ? E.SANDBOX_CASH : cash0, parcels) : [];
+    const got = call(name, args, before).state;
+    const out = [];
+    diff(JSON.parse(after), JSON.parse(got), "$", out);
+    checked++; ran[name] = (ran[name] ?? 0) + 1;
+    if (after !== before) moved[name] = (moved[name] ?? 0) + 1;
+    if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name}`, out);
+  };
+  try { E.newGame(seed, parcels, cash0, setup, where); } finally { E.newGameStepHook.on = null; }
+}
+for (const size of SIZES) {
+  const t0 = performance.now();
+  const city = makeCity(PROCEDURAL, REFERENCE_SEED, { size, streets: "natural" });
+  E.normalizeParcels(city.parcels);
+  const { parcels } = city;
+  { const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-newgame: parcels_load: ${n}`); process.exit(1); } }
+  piece("stockFromParcels", [], E.stockFromParcels(parcels));
+  const where = { citySize: city.size, cityLots: Object.keys(parcels).length };
+  for (const seed of SEEDS) for (const name of SETUP_NAMES) open(seed, parcels, name, where);
+  console.log(`ok    ${size} (${where.cityLots} lots): ${SEEDS.length} seed(s) x ${SETUP_NAMES.length} setup(s), ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+}
+for (const seed of SEEDS) open(seed, undefined, "none", undefined);
+for (const [k, n] of Object.entries(ran)) {
+  console.log(`      ${k}: moved the state in ${moved[k] ?? 0} of ${n} replays`);
+  if (!moved[k]) { console.error(`FAIL  ${k} never moved a state: the replay proves nothing about it`); bad++; }
+}
+console.log(`${bad ? "FAIL" : "ok  "}  rs-newgame: ${checked} checks, ${bad} failed`);
+process.exit(bad ? 1 : 0);

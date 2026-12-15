@@ -140,6 +140,14 @@ export function hangUpOnCall(s: GameState, bbl: string): GameState {
 }
 
 /**
+ * EACH STEP OF A NEW GAME, NAMED (RUST_PORT_PLAN.md group (c), creation). In
+ * the game the hook is off and the step runs as written. test/rs-newgame.mjs
+ * turns it on to see the state before and after each step and replay the
+ * step in Rust (engine-rs creation/). The name is the step's in engine-rs.
+ */
+export const newGameStepHook: { on: null | ((name: string, s: GameState, run: () => void) => void) } = { on: null };
+
+/**
  * A NEW FIRM. `cash0` is the opening bankroll the player chose on the start
  * screen — see START_CASH_CHOICES. It defaults so every existing caller,
  * harness and probe keeps working unchanged.
@@ -217,6 +225,7 @@ export function newGame(
     insolventMs: 0,
     underwaterMs: 0,
   };
+  const step = (name: string, run: () => void) => { if (newGameStepHook.on) newGameStepHook.on(name, s, run); else run(); };
   // Before the economy, because initEcon reads the era and the credit
   // position off it, and initRivals reads the field.
   if (setup) s.setup = setup;
@@ -233,13 +242,15 @@ export function newGame(
   // register are gone, so the setup no longer turns it off).
   s.builderFirms = true;
   s.econ = initEcon(s, parcels);
+  // (the state as opened: the literal, the setup's flags and the economy; engine-rs creation open_game)
+  step("openGame", () => {});
   // ...and the banks are sized in this town's own dollars, which the opening
   // only knows once the economy has drawn its price level.
-  if (parcels) s.lenders = initLenders(stockFromParcels(parcels), s.econ.priceLevel ?? 1);
+  step("initLenders", () => { if (parcels) s.lenders = initLenders(stockFromParcels(parcels), s.econ.priceLevel ?? 1); });
   // ...and every desk publishes its price before anybody asks it for one:
   // the opening's own deals (rivals' books, the opening leverage, the first
   // pro formas) are priced off the desks' costs, not off a rate card.
-  publishOpeningPrices(s);
+  step("publishOpeningPrices", () => publishOpeningPrices(s));
   if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels));
   ensureMinds(s);
   // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
@@ -257,12 +268,18 @@ export function newGame(
   // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
   if (parcels) restrikeOpeningBooks(s, parcels);
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
-  restampOpeningHistory(s.econ);
+  step("restampOpeningHistory", () => restampOpeningHistory(s.econ));
   // The family's buildings, if any, after the rivals have taken theirs.
   if (parcels && setup?.inherit) {
     inheritPortfolio(s, parcels);
     s.nwHistory = [netWorth(s, parcels)];
   }
+  step("openingNews", () => openingNews(s, cash0, parcels));
+  return s;
+}
+
+/** newGame's two opening lines: the bankroll and the town, then what money costs. */
+export function openingNews(s: GameState, cash0: number, parcels?: ParcelTable): void {
   // THE FIRST SENTENCE OF THE CAMPAIGN, AND IT HAS TO BE TRUE OF THIS CAMPAIGN.
   // It used to be a fixed string: "You arrive with $6M... Half this town is
   // still empty lots." Both halves were wrong. The bankroll is a choice of
@@ -312,7 +329,6 @@ export function newGame(
     kind: "info",
     text: `Money opens at ${s.econ.indexRate.toFixed(2)}% with the credit window ${Math.round((s.econ.creditIdx ?? 1) * 100)}% open.`,
   });
-  return s;
 }
 
 // Rotating for-sale stock: mostly assets a $6–50M buyer can reach, with the
@@ -2106,7 +2122,7 @@ function* tickMonthSteps(
   // withConveyedMemo). Both are caches checked against a fresh read (types.ts memoCheck), so a step run in Rust,
   // which reads fresh, gives the same numbers: the window is TypeScript's speed, not a stretch of the month.
   withFirmWindow(s, () => withConveyedMemo(s, () => {
-    viaTs("tickRivals", s, () => tickRivals(s, parcels));
+    viaRs("tickRivals", s, () => tickRivals(s, parcels));
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     viaRs("tickCorporate", s, () => tickCorporate(s, parcels));

@@ -1,0 +1,533 @@
+# The game's own panels (the React interface) over the Godot city.
+#
+# A WebView (godot_wry: WebView2 on Windows, transparent) covers the window and
+# loads the game's one-file build (res://ui/index.html). The page skips its own
+# map and starts the run this city was built from. Both sides talk in small
+# JSON messages:
+#   page → here   ipc_message      {t:"ui",over} {t:"typing",on} {t:"sel",bbl} {t:"fly",bbl}
+#                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"} {t:"walk",on}
+#   here → page   post_message     {t:"click"|"dbl"|"hover", bbl}
+# Every mouse and key event reaches both; the page says when the pointer is over
+# a panel, and the camera ignores the mouse there.
+extends "res://city.gd"
+
+var web: Control
+var ui_over := false
+var typing := false
+var by_bbl: Dictionary = {}      # bbl -> [indices into B]
+var owned_mi: MeshInstance3D
+var last_hover := ""
+var fly_from := {}
+var fly_to := {}
+var fly_t := 1.0
+var status: Label
+var world: Node3D
+var dyn_items: Array = []
+var life: Node3D                 # traffic, people, signs (life.gd), under the world
+var vacancy_items: Array = []
+var sign_items: Array = []
+var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
+var owned_list: Array = []
+var placed := false
+var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
+# The web view forwards clicks but its mouse-move events carry no movement, so a
+# drag is read from the OS cursor while a button is held.
+var last_os := Vector2i.ZERO
+var drag_acc := 0.0
+
+
+func _ready() -> void:
+	super._ready()
+	hud.visible = false
+	card.visible = false
+	owned_mi = MeshInstance3D.new()
+	add_child(owned_mi)
+	# --- buildings: lot outlines
+	marks = preload("res://lot_marks.gd").new()
+	add_child(marks)
+	# --- end buildings
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--payload-file="):
+			_apply_city(JSON.parse_string(FileAccess.get_file_as_string(a.split("=")[1])))
+
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	status = Label.new()
+	status.position = Vector2(240, 70)
+	status.add_theme_font_size_override("font_size", 20)
+	status.add_theme_color_override("font_outline_color", Color.BLACK)
+	status.add_theme_constant_override("outline_size", 6)
+	status.text = "Loading the game's panels…"
+	layer.add_child(status)
+
+	if OS.get_cmdline_user_args().has("--fake-page"):
+		_fake_page()
+		return
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			_one_shot(a.split("=")[1])
+			return
+	if not ClassDB.class_exists("WebView"):
+		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
+		return
+	web = ClassDB.instantiate("WebView")
+	web.set("full_window_size", true)
+	web.set("transparent", true)
+	web.set("forward_input_events", true)
+	web.set("devtools", true)
+	web.set("autoplay", true)
+	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
+	web.set("url", "res://ui/index.html")
+	web.set_anchors_preset(Control.PRESET_FULL_RECT)
+	web.connect("ipc_message", _on_ipc)
+	layer.add_child(web)
+
+
+func _send(m: Dictionary) -> void:
+	if web:
+		web.call("post_message", JSON.stringify(m))
+		if OS.get_cmdline_user_args().has("--ipc-log"):
+			print("GODOT> ", JSON.stringify(m))
+
+
+func _on_ipc(msg: String) -> void:
+	var m = JSON.parse_string(msg)
+	if typeof(m) != TYPE_DICTIONARY:
+		return
+	if OS.is_stdout_verbose() or OS.get_cmdline_user_args().has("--ipc-log"):
+		print("PAGE> ", msg.left(160))
+	match str(m.get("t", "")):
+		"ui":
+			ui_over = bool(m["over"])
+		"typing":
+			typing = bool(m["on"])
+		"ready":
+			status.text = ""
+			if OS.get_cmdline_user_args().has("--ipc-test"):
+				_self_test()
+		"sel":
+			var b = m.get("bbl")
+			var parts: Array = by_bbl.get(str(b), []) if b != null else []
+			_select(parts[0] if parts.size() > 0 else -1)
+			# --- buildings: the whole assembled site (site: its deeds) gold, the lots touching it teal
+			var site: Array = m.get("site", [b] if b != null else [])
+			if b == null:
+				site = []
+			marks.set_selection(site, m.get("nbrs", []))
+			if site.size() > 1:
+				_select_site(site)
+			# --- end buildings
+		"fly":
+			set_walking(false)
+			_fly(str(m.get("bbl", "")))
+		"walk":
+			set_walking(bool(m.get("on", not walking)))
+		"lens":
+			var l := str(m.get("lens", "none"))
+			var mode := 1 if l == "land" else (2 if l == "demand" else 0)
+			if mode != overlay_mode:
+				overlay_mode = mode
+				_build_overlay()
+		"owned":
+			owned_list = m.get("bbls", [])
+			_build_owned(owned_list)
+		"city":
+			_apply_city(m["city"])
+		"sky":
+			# the game's month and weather (step 4, light): atmosphere.gd
+			if atmo:
+				atmo.set_sky(m)
+		"vacancy":
+			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
+			vacancy_items = m.get("items", [])
+			if world: world.set_shop_vacancy(vacancy_items)
+		"signs":
+			sign_items = m.get("items", [])
+			if life: life.set_signs(sign_items)
+		"market":
+			market = m
+			if life: life.set_market(market)
+		"dyn":
+			dyn_items = m.get("items", [])
+			if world:
+				world.set_dyn(dyn_items)
+				_rebuild_pick()
+			if life: life.set_dyn(dyn_items)
+
+
+func _select(i: int) -> void:
+	super._select(i)
+	card.text = ""
+
+
+# A click on the city goes to the game, which decides what is selected and sends it back.
+func _clicked(i: int) -> void:
+	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else ""
+	_send({"t": "click", "bbl": bbl if bbl != "" else null})
+
+
+func _keys_blocked() -> bool:
+	return typing
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton:
+		var mb := e as InputEventMouseButton
+		# a press over a panel belongs to the panel; a release always ends a drag
+		if mb.pressed and ui_over:
+			return
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
+			last_os = DisplayServer.mouse_get_position()
+			drag_acc = 0.0
+		if mb.pressed and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
+			var i := _pick(mb.position)
+			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
+				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+			return
+	elif e is InputEventMouseMotion:
+		return   # drags are driven from _process
+	elif e is InputEventKey:
+		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
+		if e.pressed and e.keycode == KEY_F11:
+			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif e.pressed and e.keycode == KEY_F2 and not typing:
+			set_walking(not walking)
+		elif e.pressed and e.keycode == KEY_F3:
+			hud.visible = not hud.visible
+		return
+	super._unhandled_input(e)
+
+
+func _process(delta: float) -> void:
+	var p := DisplayServer.mouse_get_position()
+	if drag_l or drag_r:
+		var rel := Vector2(p - last_os)
+		if rel != Vector2.ZERO:
+			drag_acc += rel.length()
+			if drag_l and drag_acc > 4.0:
+				dragged = true
+			var mm := InputEventMouseMotion.new()
+			mm.relative = rel
+			mm.position = press_at
+			super._unhandled_input(mm)
+	last_os = p
+	super._process(delta)
+	var h := ""
+	if hover_i >= 0 and not ui_over:
+		h = str(B[hover_i]["b"]["bbl"])
+	if h != last_hover:
+		last_hover = h
+		_send({"t": "hover", "bbl": h if h != "" else null})
+		marks.set_hover(h)   # --- buildings: the lot under the pointer, outlined white
+
+
+func _walk_changed(on: bool) -> void:
+	_send({"t": "walk", "on": on})
+
+
+func _fly(bbl: String) -> void:
+	var parts: Array = by_bbl.get(bbl, [])
+	if parts.is_empty():
+		return
+	var box: AABB = B[parts[0]]["aabb"]
+	for j in parts:
+		box = box.merge(B[j]["aabb"])
+	var c := box.get_center()
+	fly_from = {"focus": focus, "dist": dist}
+	fly_to = {"focus": Vector3(c.x, 0, c.z), "dist": clamp(max(box.size.y, box.size.x) * 3.0, 90.0, 600.0)}
+	fly_t = 0.0
+
+
+func _fly_step(delta: float) -> void:
+	if fly_t >= 1.0:
+		return
+	fly_t = min(1.0, fly_t + delta / 0.9)
+	var u := smoothstep(0.0, 1.0, fly_t)
+	focus = fly_from["focus"].lerp(fly_to["focus"], u)
+	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
+
+
+# --- buildings: the selection's gold volume over every deed of an assembled site
+func _select_site(site: Array) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for d in site:
+		for j in by_bbl.get(str(d), []):
+			_prism_arrays(st, j, 0.6, Color(1.0, 0.85, 0.2))
+			any = true
+	if any:
+		sel_mi.mesh = st.commit()
+		sel_mi.material_override = _flat_material(0.35)
+# --- end buildings
+
+
+func _build_owned(bbls: Array) -> void:
+	if bbls.is_empty():
+		owned_mi.mesh = null
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in bbls:
+		for j in by_bbl.get(str(b), []):
+			_prism_arrays(st, j, 0.4, Color(0.2, 0.75, 0.95))
+	owned_mi.mesh = st.commit()
+	owned_mi.material_override = _flat_material(0.3)
+
+
+# --ipc-test: click and double-click the tallest building, as a player would (for headless checks)
+func _self_test() -> void:
+	var best := -1
+	for i in B.size():
+		if str(B[i]["b"]["bbl"]) != "" and (best < 0 or float(B[i]["y1"]) > float(B[best]["y1"])):
+			best = i
+	await get_tree().create_timer(3.0).timeout
+	_clicked(best)
+	await get_tree().create_timer(4.0).timeout
+	_send({"t": "dbl", "bbl": str(B[best]["b"]["bbl"])})
+
+
+# --fake-page: play the page's side of the conversation without a web view, and save what Godot draws
+func _fake_page() -> void:
+	status.text = ""
+	var best := -1
+	for i in B.size():
+		if str(B[i]["b"]["bbl"]) != "" and (best < 0 or float(B[i]["y1"]) > float(B[best]["y1"])):
+			best = i
+	var bbl := str(B[best]["b"]["bbl"])
+	var owned := []
+	for k in by_bbl.keys().slice(0, 40):
+		owned.append(k)
+	var a := str(owned[0])
+	var b2 := str(owned[min(1, owned.size() - 1)])
+	var steps := [
+		{"t": "ready"}, {"t": "sel", "bbl": bbl}, {"t": "fly", "bbl": bbl}, {"t": "owned", "bbls": owned}, "shot_a",
+		{"t": "dyn", "items": [
+			{"bbl": a, "cls": "office", "h": 140.0, "floors": 39, "year": 2003, "cov": 0.55},
+			{"bbl": b2, "cls": "residential", "h": 70.0, "floors": 20, "year": 2004, "cons": true, "prog": 0.55, "cov": 0.7}]},
+		{"t": "fly", "bbl": a}, "shot_d",
+		{"t": "lens", "lens": "land"}, "shot_b", {"t": "lens", "lens": "none"}, {"t": "sel", "bbl": null}, "shot_c"]
+	for s in steps:
+		await get_tree().create_timer(4.0).timeout
+		if s is String:
+			var img := get_viewport().get_texture().get_image()
+			var dir := OS.get_executable_path().get_base_dir()
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--shot-dir="): dir = arg.split("=")[1]
+			img.save_png(dir + "/" + s + ".png")
+			print("FAKE saved ", s, " sel=", sel_i, " overlay=", overlay_mode, " owned=", owned_mi.mesh != null)
+		else:
+			_on_ipc(JSON.stringify(s))
+	get_tree().quit()
+
+
+# ------------------------------------------------------------------ the city, built from the game's data
+
+# No baked city: wait for the game to send its own.
+func _load_world() -> void:
+	C = {"parcels": [], "buildings": [], "labels": []}
+
+
+func _apply_city(payload: Dictionary) -> void:
+	if world:
+		world.queue_free()
+	for l in district_labels + near_labels + badges:
+		l.queue_free()
+	district_labels = []; near_labels = []; badges = []
+	C = payload
+	world = preload("res://world.gd").new()
+	add_child(world)
+	world.build(payload)
+	prop_mm = world.props
+	if not dyn_items.is_empty():
+		world.set_dyn(dyn_items)
+	if not vacancy_items.is_empty():
+		world.set_shop_vacancy(vacancy_items)
+	_attach_life(payload)
+	_rebuild_pick()
+	_make_labels()
+	apply_tier(tier)
+	if not placed:
+		placed = true
+		# start over the most valuable building in town
+		var best := {}
+		for p in C["parcels"]:
+			if best.is_empty() or float(p["assessed"]) > float(best["assessed"]):
+				best = p
+		if not best.is_empty():
+			var c := Vector2.ZERO
+			for q in best["ring"]: c += Vector2(q[0], q[1])
+			c /= best["ring"].size()
+			focus = Vector3(c.x, 0, -c.y)
+			dist = 700.0
+	_select(-1)
+	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
+	if overlay_mode > 0:
+		_build_overlay()
+	_build_owned(owned_list)
+
+
+func _attach_life(payload: Dictionary) -> void:
+	life = preload("res://life.gd").new()
+	world.add_child(life)
+	life.build(payload)
+	life.set_signs(sign_items)
+	if not market.is_empty(): life.set_market(market)
+	life.set_dyn(dyn_items)
+
+
+# Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
+func _rebuild_pick() -> void:
+	B = []
+	parcel_of = {}
+	_build_pick_data()
+	var changed := {}
+	for it in dyn_items:
+		changed[str(it["bbl"])] = it
+	B = B.filter(func(x): return not changed.has(str(x["b"]["bbl"])))
+	for bbl in changed:
+		var p: Dictionary = parcel_of.get(bbl, {})
+		if p.is_empty():
+			continue
+		var it: Dictionary = changed[bbl]
+		var r := PackedVector2Array()
+		var lo := Vector3(INF, 0, INF)
+		var hi := Vector3(-INF, float(it["h"]), -INF)
+		for q in p["ring"]:
+			var v := Vector2(q[0], -q[1])
+			r.append(v)
+			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
+			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
+		B.append({"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
+			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}})
+	by_bbl = {}
+	for i in B.size():
+		var bbl := str(B[i]["b"]["bbl"])
+		if bbl != "":
+			if not by_bbl.has(bbl):
+				by_bbl[bbl] = []
+			by_bbl[bbl].append(i)
+
+
+# --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
+# Build the city from --payload-file, put the camera there (payload metres: x east, y north),
+# save one picture and quit. For checking the look without the game.
+func _one_shot(out: String) -> void:
+	status.text = ""
+	var frames := 12
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() < 2:
+			continue
+		match kv[0]:
+			"--view":
+				var v := kv[1].split(",")
+				focus = Vector3(float(v[0]), 0, -float(v[1]))
+				dist = float(v[2])
+				if v.size() > 3: yaw = deg_to_rad(float(v[3]))
+				if v.size() > 4: pitch_off = float(v[4])
+			"--tier":
+				apply_tier(int(kv[1]))
+			"--frames":
+				frames = int(kv[1])
+			"--eye":
+				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
+				var v := kv[1].split(",")
+				set_process(false)
+				for l in district_labels + near_labels + badges:
+					l.visible = false
+				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
+				sun.directional_shadow_max_distance = 400.0
+			"--walk":   # --walk=x,y,yaw_deg[,pitch_deg]: stand on the street there
+				var w := kv[1].split(",")
+				focus = Vector3(float(w[0]), 0, -float(w[1]))
+				yaw = deg_to_rad(float(w[2]))
+				set_walking(true)
+				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
+			"--msgs", "--ipc-file":
+				# --- buildings: --msgs=<file>: page→Godot messages (a JSON array, or JSONL: one message a line),
+				# fed in order through the IPC handler after the world is built ({t:"sel",...}, {t:"owned",...}...)
+				var txt := FileAccess.get_file_as_string(kv[1])
+				var arr = JSON.parse_string(txt)
+				if not (arr is Array):
+					arr = []
+					for line in txt.split("\n"):
+						if line.strip_edges() != "":
+							arr.append(JSON.parse_string(line))
+				for msg in arr:
+					if msg is Dictionary and str(msg.get("t", "")) != "city":
+						_on_ipc(JSON.stringify(msg))
+			"--hover":
+				marks.set_hover(kv[1])   # --- buildings: outline this lot as the one under the pointer
+			"--dyn-file":
+				# a JSON array of dyn items (dynItems.ts), or {dyn, signs} from tools/life.sh
+				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))
+				if j is Dictionary:
+					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
+					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
+					if j.has("vacancy"):
+						_on_ipc(JSON.stringify({"t": "vacancy", "items": j["vacancy"]}))
+					if j.has("market"):
+						var mk: Dictionary = j["market"]
+						mk["t"] = "market"
+						_on_ipc(JSON.stringify(mk))
+				elif j is Array:
+					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
+			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
+				pass
+	_hero_shot()
+	for i in frames:
+		await get_tree().process_frame
+	# --- buildings step: never shoot from inside a building (world.eye_outside warns and nudges)
+	if world and world.has_method("eye_outside"):
+		var at := cam.global_position
+		var fix: Vector3 = world.eye_outside(at, -cam.global_transform.basis.z)
+		if fix != at:
+			set_process(false)
+			cam.look_at_from_position(fix, fix - cam.global_transform.basis.z, Vector3.UP)
+			for i in 2:
+				await get_tree().process_frame
+	# --- end buildings step
+	var img := get_viewport().get_texture().get_image()
+	if img:   # headless runs (--trace) have no picture
+		img.save_png(out)
+		print("SHOT saved ", out)
+	get_tree().quit()
+
+
+# Pictures of the hero in walk mode (after --walk=x,y,yaw_deg):
+#   --pose=<anim>,<seconds>         hold one frame of one animation
+#   --sim=<secs>,<key+key>[;<secs>,<keys>...]  run the controller with keys held (W A S D jump swing walk)
+#   --cam=<yaw_deg>,<pitch_deg>[,zoom]   where the camera looks from
+func _hero_shot() -> void:
+	if not hero or not hero.active:
+		return
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() < 2:
+			continue
+		var v := kv[1].split(",")
+		match kv[0]:
+			"--cam":   # f<deg>: from the hero's back, turned by deg (set after the run, below)
+				if v[0].begins_with("f"):
+					if v.size() > 2: hero.cam_zoom = float(v[2])
+					continue
+				yaw = deg_to_rad(float(v[0]))
+				walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch
+				if v.size() > 2: hero.cam_zoom = float(v[2])
+			"--sim":   # segments: secs,keys;secs,keys...
+				for seg in kv[1].split(";"):
+					var sv := seg.split(",")
+					var keys: Array = Array(sv[1].split("+")) if sv.size() > 1 and sv[1] != "" else []
+					hero.simulate(float(sv[0]), keys, yaw)
+			"--pose":
+				hero.frozen = true
+				hero.pose(v[0], float(v[1]) if v.size() > 1 else 0.0)
+	hero.frozen = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cam=f"):   # after a run, look from behind wherever the hero went
+			var v := a.split("=")[1].split(",")
+			yaw = hero.facing + deg_to_rad(float(v[0].trim_prefix("f")))
+			walk_pitch = deg_to_rad(float(v[1])) if v.size() > 1 else walk_pitch

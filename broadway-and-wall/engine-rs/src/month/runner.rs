@@ -72,7 +72,7 @@ pub const MONTH: &[Entry] = &[
     // the firms' turn opens (the yield: helpers seed TypeScript's land memo, nothing in the state)
     ts("firmsYield"),
     // the firms' window (rivals.ts withFirmWindow: TypeScript's caches, each checked against a fresh read)
-    ts("tickRivals"),
+    rs("tickRivals"),
     rs("tickRivalAssembly"),
     rs("tickRivalTakeovers"),
     rs("tickCorporate"),

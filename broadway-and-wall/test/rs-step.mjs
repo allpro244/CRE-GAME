@@ -395,6 +395,8 @@ const ALL = {
   recordDryPowder: (s) => E.recordDryPowder(s, parcels),
   // the milestones passed this month (sim.ts checkMilestones), on the month's mark
   checkMilestones: (s) => E.checkMilestones(s, E.portfolioMark(s, parcels).nw),
+  // the year's mark on the street (standing.ts stampYearMark), on the month's mark
+  stampYearMark: (s) => E.stampYearMark(s, parcels, E.portfolioMark(s, parcels).nw),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -3775,6 +3777,23 @@ const PREP = {
   // every rung reachable: deeds and exits (forced, at a gain, at a 20% IRR), leases signed since purchase, jobs
   // delivered, a fund returned (failed, in kind), funds raised, a year at the top, the book's size, years in town,
   // rungs already passed, a sandbox
+  // the opening mark and December's: no marks yet, a year already marked, a long record, the firm's standing with
+  // its lenders, its exits and its fund in each state, rivals gone, a named firm
+  stampYearMark: (x) => {
+    const m = x.month;
+    if (rand() < 0.6) x.month = m - (m % 12) + 11;
+    const u = rand();
+    if (u < 0.3) delete x.yearMarks;
+    else if (u < 0.5) x.yearMarks = [{ y: -1, m: 0, nw: 1, rank: 1, of: 5, medianRival: 1, holdings: 0 }, { y: Math.floor(x.month / 12), m: x.month, nw: 1, rank: 2, of: 5, medianRival: 1, holdings: 0 }];
+    else if (u < 0.6) x.yearMarks = Array.from({ length: 240 }, (_, i) => ({ y: i - 300, m: 0, nw: 1, rank: 2, of: 5, medianRival: 1, holdings: 0 }));
+    if (rand() < 0.4) x.lenderRel = {}; else for (const k of Object.keys(x.lenderRel)) x.lenderRel[k] = rand() * 100;
+    if (rand() < 0.4) x.exits = [{ bbl: "x", address: "x", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: 1e6 }, { bbl: "y", address: "y", boughtM: 0, soldM: m, price: 2e6, basis: 1e6, gain: 1e6, forced: true }];
+    if (rand() < 0.4) { prepFund(x); if (rand() < 0.5) x.fund.settled = true; if (rand() < 0.3) x.fund.failed = true; }
+    if (rand() < 0.2) x.fundFailedM = m - 30;
+    if (rand() < 0.3) x.nwHistory = rand() < 0.2 ? [] : [2.5e6, 10 ** (6 + rand() * 4)];
+    for (const r of x.rivals ?? []) if (rand() < 0.1) r.failedM = m - 1;
+    if (rand() < 0.3) x.cash = 10 ** (6 + rand() * 3);
+  },
   checkMilestones: (x) => {
     const m = x.month;
     if (rand() < 0.5) x.milestones = {}; else for (const k of Object.keys(x.milestones)) if (rand() < 0.5) delete x.milestones[k];

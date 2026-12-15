@@ -2167,7 +2167,7 @@ function* tickMonthSteps(
   viaRs("stampPnlMonth", s, () => stampPnlMonth(s));
   viaRs("checkMilestones", s, () => checkMilestones(s, nw));
   // ...and where that left you on the street, kept for the year's review.
-  stampYearMark(s, parcels, nw);
+  viaRs("stampYearMark", s, () => stampYearMark(s, parcels, nw));
 
   viaRs("quietDeskAndCentury", s, () => quietDeskAndCentury(s));
 

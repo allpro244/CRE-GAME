@@ -591,6 +591,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
         "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
         // its net worth is the month's mark (markMonth); nothing between the two moves it
+        "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
         "checkMilestones" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::check_milestones(s, nw) }),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),

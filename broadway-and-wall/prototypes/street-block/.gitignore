@@ -1,0 +1,9 @@
+assets/tex/
+assets/props/
+assets/block.glb
+bevy/target/
+godot/.godot/
+godot/*.import
+godot/*.jpg
+godot/*.png
+godot/*.jpg.import

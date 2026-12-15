@@ -37,7 +37,9 @@ import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
 import { OUT_OF_TOWN } from "@/engine/contractors";
 import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
-import { BUILD_TIERS, buildTier, resolveRec } from "@/engine/value";
+import { BUILD_TIERS, buildTier, resolveRec, GRADE_KEYS, GRADE_SHARE, gradesAt, type GradeKey } from "@/engine/value";
+import { gradesCostMult, specCostMult } from "@/engine/proforma";
+import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
 import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/next/LookPicker";
@@ -114,7 +116,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
   const fitted = d && !live && draft?.design && d.design !== draft.design ? d.design : null;
   useEffect(() => { if (fitted) useStore.getState().setDevDraft(bbl, { design: fitted }); }, [fitted, bbl]);
   if (!d) return null;
-  const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
+  const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ...(d.grades ? { grades: d.grades } : {}), ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
   // what a peek changed, as it was kept (a peek touches the design only)
   const back = peeked.current ?? {};
   return {
@@ -581,48 +583,21 @@ function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
   );
 }
 
-/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, its plan, or its sculpture. */
-type FormGroup = "setbacks" | "plan" | "sculpted" | "landmarks";
-const PLAN_FORMS = new Set(["courtyard", "lightcourt", "endtowers", "twins", "notch", "dumbbell", "cruciform", "lplan", "tplan", "hplan", "yplan", "slabtower"]);
+/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, or its sculpture. Plan shapes were removed (owner, 2026-12-14). */
+type FormGroup = "setbacks" | "sculpted" | "landmarks";
 const SCULPTED_FORMS = new Set(["shifted", "twist", "pedestal", "jenga", "turned"]);
-const groupOf = (k: string): FormGroup => (PLAN_FORMS.has(k) ? "plan" : SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
+const groupOf = (k: string): FormGroup => (SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
 const GROUPS: { key: FormGroup; name: string; blurb: string }[] = [
   { key: "setbacks", name: "Setbacks", blurb: "The building steps in as it rises. Drawn from the side." },
-  { key: "plan", name: "Plan shapes", blurb: "Courts, wings and towers in the plan itself. Drawn from above, on the footprint." },
   { key: "sculpted", name: "Sculpted", blurb: "Blocks slid, turned or lifted off the ground. Drawn from the side." },
   { key: "landmarks", name: "Landmarks", blurb: "A signature tower of its year, with its own top. It is priced as the plain block; your steps on it are priced." },
 ];
 /** the group last looked at, so the Shape tab opens where the player left it */
 let groupKept: FormGroup | null = null;
 
-/** A form's plan from above (RealCity.formsOn: its tiers at six tenths of its height), on the footprint it stands on. */
-function PlanView({ plan, foot }: { plan: number[][][]; foot?: number[][] }) {
-  const w = 40, h = 40;
-  // turned so the footprint's longest side runs across, as the side views stand
-  let ang = 0, best = 0;
-  (foot ?? []).forEach((p, i, r) => { const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > best) { best = L; ang = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
-  const c = Math.cos(-ang), sn = Math.sin(-ang);
-  const turn = (r: number[][]) => r.map(([x, y]) => [x * c - y * sn, x * sn + y * c]);
-  foot = foot ? turn(foot) : foot;
-  plan = plan.map(turn);
-  const pts = [...(foot ?? []), ...plan.flat()];
-  if (!pts.length) return <Silhouette m={null} floors={1} />;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const k = (w - 4) / Math.max(1e-6, x1 - x0, y1 - y0);
-  const ox = 2 + ((w - 4) - (x1 - x0) * k) / 2, oy = 2 + ((h - 4) - (y1 - y0) * k) / 2;
-  const path = (r: number[][]) => r.map(([x, y], i) => `${i ? "L" : "M"}${(ox + (x - x0) * k).toFixed(1)},${(oy + (y1 - y) * k).toFixed(1)}`).join(" ") + "Z";
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="pf-shape-sil pf-shape-plan" aria-hidden>
-      {foot && <path d={path(foot)} className="pf-shape-foot" />}
-      {plan.map((r, i) => <path key={i} d={path(r)} />)}
-    </svg>
-  );
-}
-
 /**
  * THE SHAPE TAB, under the drawing (DESIGN_PANEL_PLAN D5). First the form,
- * in four groups (setbacks, plan shapes, sculpted, landmarks), each a small
+ * in three groups (setbacks, sculpted, landmarks), each a small
  * picture of its own geometry with the floor area it keeps; point at one and
  * the drawing tries it on. Then the player's own steps, said to be theirs:
  * add a step, or start from even steps, terraces or a slim top, and set the
@@ -651,7 +626,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   // (counted as the landmarks that can stand at this height: the rest are listed after them, greyed with the reason)
   const lmHere = landmarks.filter((f) => site.floors >= f.minFloors && (!fits || fits.includes(f.key))).length;
   const tall = site.floors >= SIGNATURE_MIN_FLOORS;
-  const counts: Record<FormGroup, number> = { setbacks: 0, plan: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
+  const counts: Record<FormGroup, number> = { setbacks: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
   for (const { f } of forms) counts[groupOf(f.key)]++;
   const [want, setWant] = useState<FormGroup>(() => groupKept ?? (design.signature ? "landmarks" : !block && design.form ? groupOf(design.form) : "setbacks"));
   const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
@@ -706,7 +681,6 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
   const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
-  const plainFoot = forms.find(({ f }) => f.foot)?.f.foot;
   const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, no?: string) => (
     <button key={key} type="button" role="radio" aria-checked={on} title={no ? `${title ?? name} · ${no}` : title} disabled={!!no}
       className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
@@ -730,11 +704,11 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
         <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          {card("plain", !onKey, group === "plan" && plainFoot ? <PlanView plan={[plainFoot]} foot={plainFoot} /> : <Silhouette m={null} floors={site.floors} />, "Plain block", "whole plate", onKey ? plain() : null, () => act(["form", null]))}
+          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "whole plate", onKey ? plain() : null, () => act(["form", null]))}
           {group === "landmarks"
             ? sigs.map(({ f, m: lm, no }) => card(f.key, onKey === `sig:${f.key}`, <Silhouette m={lm} floors={site.floors} />, f.name, "as the block", landmarked(f.key), () => act(["sig", f.key]), f.blurb, no))
             : inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
-              group === "plan" && f.plan?.length ? <PlanView plan={f.plan} foot={f.foot} /> : <Silhouette m={fm} floors={site.floors} />,
+              <Silhouette m={fm} floors={site.floors} />,
               f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
         </div>
       </div>
@@ -887,13 +861,13 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   return (
     <>
       <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The game writes in the costs. The market is yours to write." : "Your market study"}
-        <button type="button" className="btn btn-sm pf-yours-street" title="Write the street's figures into every box: today's asking rent for each use in a new building of this quality here, the months the market takes to let it to about 95% (the lease-up clock the bank underwrites), and the cap a building like it trades at today. Change any of them after."
+        <button type="button" className="btn btn-sm pf-yours-street" title="Write today's market figures into every box: the effective market rent (after free rent and fit-out, what leases sign at) for each use in a new building of this quality here, the months the market takes to let it to about 95% (the lease-up clock the bank underwrites), and the cap a building like it trades at today. Change any of them after."
           onClick={() => put({
             rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) },
             ...(street.leaseUpM !== undefined ? { leaseUpM: street.leaseUpM } : {}),
             ...(street.cap !== undefined ? { cap: street.cap } : {}),
           })}>
-          Use the street's figures</button>
+          Use today's market figures</button>
       </div>
       {uses.map((u) => (
         <div key={u} className="pf-yours-use">
@@ -1137,7 +1111,7 @@ function figuresOf(d: DeskScheme): Figures | null {
       use: d.product ? d.product.short : devUseLabel(d.use),
       floors: `${d.floors} floor${d.floors === 1 ? "" : "s"}`,
       cov: `${Math.round(d.cov * 100)}% of the lot`,
-      quality: buildTier(d.spec).label,
+      quality: d.grades ? `Custom (reads as ${buildTier(d.spec).label})` : buildTier(d.spec).label,
       lender: p.commitment > 0 ? p.lender : "no loan",
       // (the share of the lender's limit you asked for: the loan it comes to moves with everything else)
       loan: d.ltcWant >= 0.999 ? "the lender's full loan" : d.ltcWant <= 0.001 ? "no loan" : `${Math.round(d.ltcWant * 100)}% of the lender's limit`,
@@ -1337,14 +1311,15 @@ function useKept<T>(make: () => T, deps: unknown[], trying: boolean): T {
 function QualityLever({ st }: { st: Studio }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const tier = buildTier(st.d.spec);
   const { d } = st;
+  const custom = !!d.grades;
+  const tier = buildTier(d.spec);
   // what each quality costs (the kept scheme's: a try-out does not ask)
   const rows = useKept(() => d.tiers, [d], st.trying || !d.tiers);
   // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
   const needs = useKept(() => BUILD_TIERS.map((t) => {
-    if (t.spec === d.spec) return { key: t.key, need: d.need.whole, short: d.short };
-    const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
+    if (t.spec === d.spec && !custom) return { key: t.key, need: d.need.whole, short: d.short };
+    const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, grades: undefined, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
     return { key: t.key, need: x.need.whole, short: x.short };
   }), [game, parcels, d], st.trying);
   return (
@@ -1356,9 +1331,48 @@ function QualityLever({ st }: { st: Studio }) {
           : t.blurb;
         const m = needs.find((x) => x.key === t.key);
         const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `cheque ${usd(m.need)}`) : undefined;
-        return <Choice key={t.key} on={tier.key === t.key} now={false} label={t.label} blurb={blurb}
-          right={<><span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec })} />;
+        return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={blurb}
+          right={<><span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
       })}
+      <Choice on={custom} now={false} label="Custom"
+        blurb={custom ? `each part to its own grade · reads as ${tier.label} (${Math.round(d.spec * 100)} of 100)${d.plan ? ` · costs ${usd(d.plan.basisTotal)}` : ""}` : "choose a grade for the bones and each part"}
+        onPick={() => { if (!custom) st.set({ grades: gradesAt(d.spec) }); }} />
+      {custom && d.grades && <GradePickers st={st} grades={d.grades} />}
+    </div>
+  );
+}
+
+/**
+ * FIVE GRADES (BUILDING_QUALITY_PLAN.md PR 13). Each row is a part, its four
+ * grades, and beside it what that part costs at the grade picked: its share
+ * of hard cost (GRADE_SHARE) at the grade's multiplier (specCostMult), on this
+ * scheme's hard cost. What the building then lets for and is worth is the
+ * scheme's own reading above (the cheque, the yield, the pro forma).
+ */
+function GradePickers({ st, grades }: { st: Studio; grades: BuildGrades }) {
+  const plan = st.d.plan;
+  // the hard cost of this scheme at Standard throughout, so each part reads in dollars
+  const base = plan ? plan.hardCost / gradesCostMult(grades) : 0;
+  const what: Record<GradeKey, string> = { bones: "Bones", roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
+  const hint: Record<GradeKey, string> = {
+    bones: "frame, floors, core: the ceiling the building ages under; never replaced",
+    roof: "how long the roof lasts", facade: "the skin: how long it lasts and how it reads",
+    mech: "plant, lifts, power: how long, and what it saves", lobby: "the first look; the shortest life",
+  };
+  return (
+    <div className="pf-grades">
+      {GRADE_KEYS.map((k) => (
+        <div key={k} className="pf-grade-row" title={hint[k]}>
+          <span className="pf-grade-k">{what[k]}</span>
+          <span className="seg" role="group" aria-label={`${what[k]} grade`}>
+            {BUILD_TIERS.map((t) => (
+              <button key={t.key} type="button" className={"btn btn-sm" + (grades[k] === t.spec ? " btn-on" : "")} aria-pressed={grades[k] === t.spec}
+                onClick={() => st.set({ grades: { ...grades, [k]: t.spec } })}>{t.label}</button>
+            ))}
+          </span>
+          <span className="pf-grade-v">{base > 0 ? usd(base * GRADE_SHARE[k] * specCostMult(grades[k])) : ""}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -1643,7 +1657,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
       <div className="pf-bench pf-build">
         {onSite && <AssembleHint bbl={bbl} game={game} parcels={parcels} onOpen={onSite} />}
         {L("use", "Use", st.fresh ? "pick one" : d.product ? d.product.short : devUseLabel(d.use), st.fresh ? <FirstUse st={st} /> : <UseLever st={st} />)}
-        {L("tier", "Quality", tier.label, <QualityLever st={st} />)}
+        {L("tier", "Quality", d.grades ? "Custom" : tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}

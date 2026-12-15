@@ -32,7 +32,7 @@ import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, 
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { siteStage, structureOf, cranePlaces, inRing, distToRing, chords, yardSpots, CRANE_COLOURS, FENCE_COLOURS, DIG_END, POUR_END } from "./site";
-import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
+import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
@@ -1483,6 +1483,31 @@ export const TRIM_PAINTS: { name: string; rgb: number[] }[] = [
 // the shelves the Build desk shows; the later pattern-book families add their own entries below
 export { FACADE_GROUPS, type FacadeGroup } from "./patternbook/types";
 export interface FacadeStyle { key: string; group: FacadeGroup; name: string; era: string; maxFloors: number; variants: string[] }
+/**
+ * FACADES TAKEN OFF THE BUILD DESK (owner, 2026-12-15: "remove what many would
+ * consider near duplicates"). Each is a near copy of another on the shelf, by
+ * the desk's own swatches side by side: the same grid in another tint (the
+ * plain glass curtain wall's own variants are blue, dark, silver and green),
+ * the same X-braced or finned glass, the same red-brick sash front under three
+ * period names. Off the menu only: the city still draws them, and a design
+ * that names one keeps it (the desk shows it while it is the one chosen).
+ * The one kept of each set is first in its comment.
+ */
+export const OFF_THE_DESK = new Set([
+  "blueglass", "greenglass", "silverglass",          // glass curtain wall
+  "roseglass", "goldglass", "goldanodized",          // bronze glass
+  "bracedtube", "hightech",                          // diagrid
+  "wavefins", "baguetteglass",                       // vertical fins
+  "stripglass",                                      // ribbon windows
+  "neogeorgian", "schoolbrick", "federal", "phillyrow", // Colonial Revival (georgian)
+  "pwa",                                             // stripped classical
+  "venetian",                                        // Victorian Gothic
+  "beachdeco",                                       // Streamline Moderne
+  "spanishcolonial", "mission",                      // Spanish Revival (stucco)
+  "tripledecker", "lowcountry",                      // clapboard
+  "terminal",                                        // loft / warehouse
+  "pumphouse", "brewery",                            // power station
+]);
 export const FACADE_STYLES: FacadeStyle[] = [
   { key: "clapboard", group: "street", name: "Clapboard", era: "timber, to 1950", maxFloors: 3, variants: ["Painted boards", "Wide boards, shutters", "Pedimented", "Paired sash, shutters"] },
   { key: "brick", group: "street", name: "Red brick", era: "walk-up, 1870-1930", maxFloors: 14, variants: ["Common red", "Italianate arches", "Federal, shuttered", "Painted, round-arched"] },
@@ -1538,13 +1563,30 @@ export const ROOF_CHOICES: { key: NonNullable<BuildingDesign["roof"]>; name: str
   { key: "gable", name: "Gable", maxFloors: 8 },
   { key: "hip", name: "Hipped", maxFloors: 8 },
   { key: "mansard", name: "Mansard", maxFloors: 20 },
+  // (owner, 2026-12-15: "a few more roof styles") the barn and Dutch Colonial
+  // gambrel, the lean-to shed of a modern house or a mill, and the factory's
+  // north-light sawtooth, which the city already drew on its own mills
+  { key: "gambrel", name: "Gambrel", maxFloors: 6 },
+  { key: "shed", name: "Shed (single slope)", maxFloors: 8 },
+  { key: "sawtooth", name: "Sawtooth", maxFloors: 6 },
 ];
 export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string; minFloors: number }[] = [
   { key: "none", name: "Flat top", minFloors: 6 },
   { key: "setback", name: "Setback", minFloors: 6 },
   { key: "mast", name: "Crown and mast", minFloors: 6 },
   { key: "spire", name: "Spire", minFloors: 8 },
+  // the crowns the city draws on its own towers (towerTop), named: above the
+  // priced height, as the street's own crowns stand
+  { key: "lantern", name: "Glass lantern", minFloors: 10 },
+  { key: "slant", name: "Sloped top", minFloors: 12 },
+  { key: "helipad", name: "Helipad", minFloors: 20 },
+  { key: "ziggurat", name: "Stepped ziggurat", minFloors: 10 },
+  { key: "chateau", name: "Château roof", minFloors: 8 },
+  { key: "pinnacles", name: "Gothic pinnacles", minFloors: 8 },
 ];
+/** The crowns of towerTop's own repertoire a player can name, by the branch that draws them. */
+const NAMED_GLASS_CROWNS = new Set(["lantern", "slant", "helipad"]);
+const NAMED_MASONRY_CROWNS = new Set(["ziggurat", "chateau", "pinnacles"]);
 /** The fewest floors any crown is offered from. */
 export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
 /** Whether a building of `floors` takes the named crown. */
@@ -1562,7 +1604,7 @@ export const crownFits = (crown: string | undefined, floors: number) => {
  * facade or a trim: that, and only that, replaces the owner's paint scheme
  * (livery) and the street's own second cladding.
  */
-type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean; noSecond?: boolean };
+type VolumeOv = { variant?: string; trim?: number; roof?: BuildingDesign["roof"]; base?: BuildingDesign["base"]; depth?: BuildingDesign["depth"]; depthAdd?: BuildingDesign["depthAdd"]; second?: BuildingDesign["second"]; corner?: BuildingDesign["corner"]; paint?: boolean; noSecond?: boolean };
 /**
  * The look for a part that is not the building's main body (a podium, an
  * upper tier, a crown): the player's second material goes on the body only,
@@ -3167,7 +3209,7 @@ export class RealCityLayer {
    * is the period's choice; the player's design can name one instead.
    */
   private towerTop(ring: P2[], z1: number, top: number, fam: string, t: number[], bbl: string, k: number,
-    kind: "auto" | "none" | "setback" | "spire" | "mast", ov?: VolumeOv) {
+    kind: "auto" | "none" | "setback" | "spire" | "mast" | "lantern" | "slant" | "helipad" | "ziggurat" | "chateau" | "pinnacles", ov?: VolumeOv) {
     // a crown is not the body: no second material repeated on it
     ov = partOv(ov);
     const fb = baseOf(fam);
@@ -3199,11 +3241,15 @@ export class RealCityLayer {
     // plant box and a mast: a stepped crown, a lantern of
     // glass, a frame of fins carried up past the roof, a helipad, a sloped
     // top. By hash, among the ones its family would have worn.
-    if (kind === "auto" && !deco && !STONE_TOWER.has(fam) && TOWER_FAMS.has(fam)) {
+    // a crown the player named from this repertoire; the two that need a
+    // four-sided top fall back to their nearest kin on any other
+    const named = NAMED_GLASS_CROWNS.has(kind) || NAMED_MASONRY_CROWNS.has(kind)
+      ? (kind === "slant" && ring.length !== 4 ? "lantern" : kind === "chateau" && ring.length !== 4 ? "ziggurat" : kind) : null;
+    if ((kind === "auto" && !deco && !STONE_TOWER.has(fam) && TOWER_FAMS.has(fam)) || (named && NAMED_GLASS_CROWNS.has(named))) {
       const opts: [string, number][] = glassy
         ? [["mech", 0.2], ["mech2", 0.15], ["stepped", 0.13], ["lantern", 0.11], ["fins", 0.11], ["helipad", rad > 14 ? 0.1 : 0], ["flat", 0.06], ["gable", ring.length === 4 ? 0.06 : 0], ["slant", ring.length === 4 ? 0.09 : 0]]
         : [["penthouse", 0.3], ["mech", 0.2], ["stepped", 0.15], ["fins", fb === "precast" || fb === "pomo" ? 0.1 : 0.04], ["flat", 0.15]];
-      const c = pick(hash01(k ^ 0x7c0, this.seed), opts);
+      const c = named ?? pick(hash01(k ^ 0x7c0, this.seed), opts);
       note(c); this.feat("crown:" + c, bbl);
       if (c === "mech" || c === "mech2") {
         this.addVolume(shrink(ring, 0.86), z1, z1 + 5, fam, t, bbl, c === "mech", false, k, false, false, "", 0, ov);
@@ -3256,10 +3302,10 @@ export class RealCityLayer {
     // copper or slate with dormers, or a Gothic crown of corner pinnacles.
     // Every pitched roof is built on the top's own outline, inset, so it can
     // never overhang the walls.
-    if (kind === "auto" && (deco || STONE_TOWER.has(fam))) {
+    if ((kind === "auto" && (deco || STONE_TOWER.has(fam))) || (named && NAMED_MASONRY_CROWNS.has(named))) {
       // a spire is for a deco tower of real height; the rest end in tiers or piers
-      const c = deco ? pick(hash01(k ^ 0x7c1, this.seed), [["spire", top >= 90 ? 0.2 : 0], ["ziggurat", 0.45], ["piers", 0.35]])
-        : pick(hash01(k ^ 0x7c1, this.seed), [["setback", 0.32], ["chateau", ring.length === 4 ? 0.3 : 0], ["setchateau", ring.length === 4 ? 0.18 : 0], ["pinnacles", fb === "terracotta" || fb === "stone" ? 0.2 : 0.05]]);
+      const c = named ?? (deco ? pick(hash01(k ^ 0x7c1, this.seed), [["spire", top >= 90 ? 0.2 : 0], ["ziggurat", 0.45], ["piers", 0.35]])
+        : pick(hash01(k ^ 0x7c1, this.seed), [["setback", 0.32], ["chateau", ring.length === 4 ? 0.3 : 0], ["setchateau", ring.length === 4 ? 0.18 : 0], ["pinnacles", fb === "terracotta" || fb === "stone" ? 0.2 : 0.05]]));
       note(c); this.feat("crown:" + c, bbl);
       const d2 = this.deedOf(bbl);
       if (c === "ziggurat") {
@@ -3537,25 +3583,6 @@ export class RealCityLayer {
           spire(H * 0.86, H, s * 0.26, 8);
           break;
         }
-        case "obelisk": {
-          // a square shaft leaning in a little all the way up, a pyramidion
-          const s = sq;
-          vol(rect(s, s), 0, zL);
-          loft([{ r: rect(s, s), z: zL }, { r: rect(s * 0.74, s * 0.74), z: H * 0.88 }, { r: rect(0.05, 0.05), z: H }], false);
-          break;
-        }
-        case "pyramid": {
-          // four faces leaning in to a point, two lift-shaft wings standing
-          // proud of the slope on the long faces, a beacon on the tip
-          const s = sq, zT = H * 0.93;
-          vol(rect(s, s), 0, zL);
-          loft([{ r: rect(s, s), z: zL }, { r: rect(s * 0.1, s * 0.1), z: zT }, { r: rect(0.05, 0.05), z: H }], false);
-          const ww = s * 0.17, zw = zL + (zT - zL) * 0.52;
-          vol(rect(ww, s * 0.24, s - ww), zL, zw, true);
-          vol(rect(ww, s * 0.24, -(s - ww)), zL, zw, true);
-          mast(H, Math.max(8, H * 0.06), 0.5);
-          break;
-        }
         case "halo": {
           // a drum of glass, a lantern on it, and a ring of blades standing
           // round the rim like a crown
@@ -3564,14 +3591,6 @@ export class RealCityLayer {
           vol(ellipse(36, r * 0.62, r * 0.62), z1, H, true, false, "silverglass");
           const n = Math.max(12, Math.round((2 * Math.PI * r) / 2.4)), fhgt = H * 0.1 + 5;
           for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; inst("fin", Math.cos(a) * r * 0.985, Math.sin(a) * r * 0.985, z1, 1, a + Math.PI / 2, fhgt); }
-          break;
-        }
-        case "telescope": {
-          // an ellipse that steps in twice, like the case of a lipstick
-          const a = Math.min(A, B * 1.6), b = B;
-          vol(ellipse(40, a, b), 0, H * 0.56, true);
-          vol(ellipse(40, a * 0.86, b * 0.86), H * 0.56, H * 0.8, true);
-          vol(ellipse(40, a * 0.72, b * 0.72), H * 0.8, H, true, true);
           break;
         }
         case "prisms": {
@@ -3632,23 +3651,6 @@ export class RealCityLayer {
             const br = rect(gap / 2 + 0.5, 2.6);
             ops.push({ t: "loft", secs: [{ r: br, z: zb }, { r: br, z: zb + fh * 2 }], fam, cap: true, log: false, soffit: true });
           }
-          break;
-        }
-        case "needle": {
-          // the buttressed core: a Y of three wings, one wing stepping back at
-          // every tier in turn so the setbacks spiral up, then a core and a spire
-          const w = R * 0.3, Lmax = Math.sqrt(R * R - w * w) * 0.98;
-          const N = 9, zTop = H * 0.72;
-          const cnt = [0, 0, 0];
-          for (let i = 0; i < N; i++) {
-            const z0 = i === 0 ? 0 : zTop * (0.3 + (0.7 * i) / N), z1 = zTop * (0.3 + (0.7 * (i + 1)) / N);
-            const lens = cnt.map((c) => Lmax * (1 - 0.085 * c)) as [number, number, number];
-            vol(yPlan(w * (1 - 0.025 * i), lens), z0, z1, true);
-            cnt[i % 3]++;
-          }
-          const core = ellipse(6, R * 0.32, R * 0.32, Math.PI / 6);
-          vol(core, zTop, H * 0.84, true);
-          spire(H * 0.84, H, R * 0.24, 6);
           break;
         }
         case "bullet": {
@@ -4827,7 +4829,7 @@ export class RealCityLayer {
     // front with nothing else on it: a front the player dressed (Flat, Frames,
     // Balconies, Pop-out bays...) or the street gave balconies or bands is
     // drawn as chosen, not with a stray box clipped through it
-    const bare = !(ov?.depth ?? streetDepth(fam, cls, year, k));
+    const bare = !(ov?.depth ?? streetDepth(fam, cls, year, k)) && !ov?.depthAdd?.length;
     const ok = (r: P2[] | null): r is P2[] => !!r && r.length === ring.length && ringArea(r) > 0.3 * ringArea(ring) && r.every(([x, y]) => PolyGrid.inRing(ring, x, y));
     // the style's own shape stands under whatever the player named; their
     // look rides on its parts, a roof they named on the top part only
@@ -5483,6 +5485,8 @@ export class RealCityLayer {
     // THE FRONT'S DEPTH: the player's choice, or what a building of the new
     // century on this street does (streetDepth); undefined keeps the period's
     const depth = ov?.depth ?? streetDepth(famKey, cls, year, seedK);
+    // and what the player added on top of it (BuildingDesign.depthAdd)
+    const adds = ov?.depthAdd ?? [];
     // THE SECOND MATERIAL (BuildingDesign.second): the player's, or what a
     // building of the new century on this street does (streetSecond)
     const second0 = ov?.noSecond ? undefined : ov?.second ?? (ov?.paint ? undefined : streetSecond(famKey, cls, year, seedK, depth));
@@ -5513,7 +5517,8 @@ export class RealCityLayer {
       const fk = fk0.includes("#") || fk0.includes("@") ? fk0 : fk0 === famKey && ov?.variant ? ov.variant : this.variantOf(fk0, seedK);
       const own = fk0 === famKey || fk0.split("#")[0].split("@")[0] === famKey;
       // the player's chosen depth replaces the period's relief on the building's own walls
-      const f = own && depth ? withDepth(this.families[fk], depth) : this.families[fk];
+      const f0 = own && depth ? withDepth(this.families[fk], depth) : this.families[fk];
+      const f = own && adds.includes("bands") ? { ...f0, bands: true } : f0;
       const wallName = "w:" + fk;
       const W = this.buf(wallName);
       // the derived top wears the building's own paint
@@ -5959,10 +5964,11 @@ export class RealCityLayer {
     // a SAWTOOTH: a factory roof of north lights, a pitch of sheet and a
     // vertical strip of glass, repeated down the long side. Rectangles only.
     let saw = false;
-    if (!ov?.roof && crown && plant && famKey === "industrial" && ring.length === 4 && z1 < 18 && Math.abs(ringArea(ring)) > 450 && hash01(seedK ^ 0x5a3, 11) < 0.55) {
+    if (crown && plant && ring.length === 4 && (ov?.roof === "sawtooth" ? Math.abs(ringArea(ring)) > 120
+      : !ov?.roof && famKey === "industrial" && z1 < 18 && Math.abs(ringArea(ring)) > 450 && hash01(seedK ^ 0x5a3, 11) < 0.55)) {
       const { A, B, C, D, ll } = longSide();
       const ad = [D[0] - A[0], D[1] - A[1]], bc = [C[0] - B[0], C[1] - B[1]];
-      saw = Math.hypot(ad[0] - bc[0], ad[1] - bc[1]) < 1.0 && ll > 16;
+      saw = Math.hypot(ad[0] - bc[0], ad[1] - bc[1]) < 1.0 && ll > (ov?.roof === "sawtooth" ? 8 : 16);
       if (saw) {
         const ux = (B[0] - A[0]) / ll, uy = (B[1] - A[1]) / ll;
         const P = (t: number, sv: number, z: number) => [A[0] + ux * t + ad[0] * sv, A[1] + uy * t + ad[1] * sv, z];
@@ -6021,19 +6027,50 @@ export class RealCityLayer {
       for (let i = 0; i < 4; i++) { const a = ring[i], b = ring[(i + 1) % 4]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
       const A = ring[li], B = ring[(li + 1) % 4], C = ring[(li + 2) % 4], D = ring[(li + 3) % 4];
       const short = Math.min(Math.hypot(C[0] - B[0], C[1] - B[1]), Math.hypot(A[0] - D[0], A[1] - D[1]));
-      const rise = Math.min(4.5, short * 0.42);
-      const M1 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2, z1 + rise], M2 = [(D[0] + A[0]) / 2, (D[1] + A[1]) / 2, z1 + rise];
       const out1 = [B[1] - A[1], -(B[0] - A[0]), 0.6], out2 = [D[1] - C[1], -(D[0] - C[0]), 0.6];
-      R.face([[A[0], A[1], z1], [B[0], B[1], z1], M1, M2], out1, rc);
-      R.face([[C[0], C[1], z1], [D[0], D[1], z1], M2, M1], out2, rc);
       const vk = ov?.variant ?? this.variantOf(famKey, seedK);
       const Wg = this.buf("w:" + vk);
       const g0 = Wg.count;
       const uvG = (p: number[]) => [(p[0] + p[1]) / fam.bayW * 0.7, p[2] / fam.floorH];
-      Wg.painted(livery, () => {
-        Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], M1], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
-        Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], M2], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
-      });
+      const at = (p: P2, q: P2, f: number, z: number) => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, z];
+      if (ov?.roof === "gambrel") {
+        // THE GAMBREL: two pitches a side, a steep lower one from the eaves
+        // to a knee a fifth of the way in, then a shallow one to the ridge;
+        // the barn's and the Dutch Colonial's roof, which buys a full upper
+        // storey under it. The ends are wall, five-sided.
+        const rise = Math.min(6.5, short * 0.55), knee = rise * 0.68;
+        const Kb = at(B, C, 0.2, z1 + knee), M1 = at(B, C, 0.5, z1 + rise), Kc = at(B, C, 0.8, z1 + knee);
+        const Kd = at(D, A, 0.2, z1 + knee), M2 = at(D, A, 0.5, z1 + rise), Ka = at(D, A, 0.8, z1 + knee);
+        R.face([[A[0], A[1], z1], [B[0], B[1], z1], Kb, Ka], [out1[0], out1[1], 0.25], rc);
+        R.face([Ka, Kb, M1, M2], [out1[0], out1[1], 1.6], rc);
+        R.face([[C[0], C[1], z1], [D[0], D[1], z1], Kd, Kc], [out2[0], out2[1], 0.25], rc);
+        R.face([Kc, Kd, M2, M1], [out2[0], out2[1], 1.6], rc);
+        Wg.painted(livery, () => {
+          Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], Kc, M1, Kb], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
+          Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], Ka, M2, Kd], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
+        });
+      } else if (ov?.roof === "shed") {
+        // THE SHED: one slope across the short way, high over the back wall
+        // and low over the front; the walls run up under it
+        // about ten degrees, the pitch a membrane or standing-seam shed is laid at
+        const rise = Math.min(6.5, short * 0.18);
+        const Cu = [C[0], C[1], z1 + rise], Du = [D[0], D[1], z1 + rise];
+        R.face([[A[0], A[1], z1], [B[0], B[1], z1], Cu, Du], [out1[0] * 0.35, out1[1] * 0.35, 1], rc);
+        Wg.painted(livery, () => {
+          Wg.face([[C[0], C[1], z1], [D[0], D[1], z1], Du, Cu], [D[1] - C[1], -(D[0] - C[0]), 0], tint, uvG);
+          Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], Cu], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
+          Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], Du], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
+        });
+      } else {
+        const rise = Math.min(4.5, short * 0.42);
+        const M1 = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2, z1 + rise], M2 = [(D[0] + A[0]) / 2, (D[1] + A[1]) / 2, z1 + rise];
+        R.face([[A[0], A[1], z1], [B[0], B[1], z1], M1, M2], out1, rc);
+        R.face([[C[0], C[1], z1], [D[0], D[1], z1], M2, M1], out2, rc);
+        Wg.painted(livery, () => {
+          Wg.face([[B[0], B[1], z1], [C[0], C[1], z1], M1], [C[1] - B[1], -(C[0] - B[0]), 0], tint, uvG);
+          Wg.face([[D[0], D[1], z1], [A[0], A[1], z1], M2], [A[1] - D[1], -(A[0] - D[0]), 0], tint, uvG);
+        });
+      }
       this.note(bbl, "w:" + vk, g0);
     } else if (pitched && quad && quad.length === 4 && ring.length > 4) {
       // A PITCHED ROOF OVER CUT OR ROUNDED CORNERS. The ridge is the uncut
@@ -6139,9 +6176,9 @@ export class RealCityLayer {
       this.note(bbl, "relief", r0);
     }
     // the player's depth takes the place of the period's balconies: theirs on every bay, or none
-    if (depth) { if (depth === "balconies" && z0 < 0.5 && plant && bbl) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl, true); }
+    if (depth || adds.length) { if ((depth === "balconies" || adds.includes("balconies")) && z0 < 0.5 && plant && bbl) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl, true); }
     else if (cls === "multifamily" && z0 < 0.5 && plant && bbl && !(WALKUP.has(famKey) && z1 < 34)) this.balconies(ring, famKey, style, year, mainV.lo, mainV.vOff, zw, seedK, bbl);
-    if (depth === "bays" && z0 < 0.5 && plant && bbl && zw > 7) this.popOuts(ring, famKey, seedK, zw, bbl, true);
+    if ((depth === "bays" || adds.includes("bays")) && z0 < 0.5 && plant && bbl && zw > 7) this.popOuts(ring, famKey, seedK, zw, bbl, true);
     if (fam.masonry) {
       if (crown && zw - z0 > 4 && !pitched) {
         if (corn === 1 || mans) {
@@ -10909,8 +10946,8 @@ export class RealCityLayer {
     // only in what they chose (VolumeOv): a roof, a crown or a corner keeps
     // the street's massing, style shape, layout, paint and base; only a
     // facade or a trim repaints, and only a form reshapes
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
-    const pitched = !!d && (d.roof === "gable" || d.roof === "hip") && ring.length === 4;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.depthAdd?.length || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, depthAdd: d.depthAdd?.length ? d.depthAdd : undefined, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
+    const pitched = !!d && (d.roof === "gable" || d.roof === "hip" || d.roof === "gambrel" || d.roof === "shed") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
     const shop = it.shops ?? (it.cls === "retail" || it.cls === "mixed");
@@ -10970,7 +11007,7 @@ export class RealCityLayer {
       // on a four-cornered footprint and anything else is drawn flat.
       // On a form, that is its top tier's outline.
       const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year: it.year && it.year > 1800 ? it.year : 2000, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
-      if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip");
+      if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip", "roof:gambrel", "roof:shed", "roof:sawtooth");
       // ...and the front it is drawn in, so the desk offers the second
       // materials this family pairs with, or says why there are none
       fitsNow.push(`fam:${fam}`);
@@ -11000,7 +11037,7 @@ export class RealCityLayer {
     // extra windowed storeys (a spire was three) that no floor count held;
     // now its tiers are the top floors themselves, set back. A mast's plant
     // box is not a storey: it is louvred, not windowed, on the roof.
-    const crownKind: "auto" | "none" | "setback" | "spire" | "mast" = d?.roof ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as "none" | "setback" | "spire" | "mast" : "auto";
+    const crownKind = d?.roof ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as NonNullable<BuildingDesign["crown"]> : "auto";
     const storey = h / Math.max(1, it.floors);
     const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
     let take = crownFl * storey;
@@ -11025,7 +11062,7 @@ export class RealCityLayer {
         const last = i === ti;
         // a pitched roof the player chose goes on the top tier (it was
         // dropped on every form, so a gable or a hip drew flat)
-        const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip");
+        const pitchTop = last && tr.ring.length === 4 && (d?.roof === "gable" || d?.roof === "hip" || d?.roof === "gambrel" || d?.roof === "shed");
         const r = C(tr.ring);
         this.addVolume(r, tr.base, tr.top, fam, tint, it.bbl, true, last, k, tr.base < 0.5 && shop, pitchTop, tr.base < 0.5 || last ? it.cls : "", 0, !ov ? ov : { ...(i === bi ? ov : partOv(ov)), roof: last ? ov.roof : undefined }, false, r !== tr.ring ? tr.ring : undefined);
       });

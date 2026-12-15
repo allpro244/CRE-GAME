@@ -19,7 +19,7 @@ import { monthLabel, CREDIT_LABEL, START_YEAR } from "@/engine/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/engine/types";
 import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationCost, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/engine/value";
-import { PROGRAMS, programCost, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
+import { PROGRAMS, programCost, programEffect, demolitionCost, takeoverEquityNeed } from "@/engine/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/engine/actions";
 import { currentAskPsfYr } from "@/engine/absorption";
 import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/engine/leasing";
@@ -454,7 +454,7 @@ function ParcelPanelInner({
         {isBuilt && (() => {
           const legs = usesOf(rec);
           if (legs.length <= 1) {
-            return <Row k="Market rent" v={"$" + marketRentPsfYr(rec, game.econ, cond).toFixed(0) + " /sf/yr"}
+            return <Row k="Market rent, effective" v={"$" + marketRentPsfYr(rec, game.econ, cond).toFixed(0) + " /sf/yr"}
               why={<WhyButton id={rentWhy(game, dominantUse(rec))} lead={rentLead(game, dominantUse(rec), marketRentPsfYr(rec, game.econ, cond))} />} />;
           }
           return (
@@ -462,7 +462,7 @@ function ParcelPanelInner({
               {legs.map((u) => (
                 <Row
                   key={u}
-                  k={`Market rent · ${CLASS_LABEL[u] ?? u}`}
+                  k={`Market rent, effective · ${CLASS_LABEL[u] ?? u}`}
                   v={"$" + useRentPsfYr(rec, game.econ, cond, u).toFixed(0) + " /sf/yr"}
                   why={<WhyButton id={rentWhy(game, u)} lead={rentLead(game, u, useRentPsfYr(rec, game.econ, cond, u))} />}
                 />
@@ -1265,21 +1265,23 @@ function ParcelPanelInner({
             </>
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
-          <div className="ops-choice-k" style={{ marginTop: 10 }}>One-off programmes</div>
+          <div className="ops-choice-k" style={{ marginTop: 10 }}>Replace a part</div>
           <div className="btn-row">
             {PROGRAMS.map((p) => {
-              const done = holding.programsDone?.[p.id] !== undefined;
-              const running = holding.program?.id === p.id;
+              const e = programEffect(game, rec, holding, p);
+              const isNew = e.partTo - e.partFrom < 0.005;
+              const running = e.state === "running";
               const cost = programCost(rec, game, p);
+              const what = [e.rentPct >= 0.005 ? `rent +${(e.rentPct * 100).toFixed(0)}%` : "", e.opexPct <= -0.005 ? `operating cost ${(e.opexPct * 100).toFixed(0)}%` : ""].filter(Boolean).join(", ") || "little rent gain at this building's age";
               return (
                 <button
                   key={p.id}
                   className="btn"
-                  disabled={done || !!holding.program}
-                  title={`${p.blurb} · ${p.months} months`}
+                  disabled={isNew || !!holding.program}
+                  title={`${isNew ? "as good as new" : what} · ${e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`} · ${p.months} months`}
                   onClick={() => useStore.getState().program(selectedBBL, p.id)}
                 >
-                  {done ? "✓ " : running ? "⏳ " : ""}{p.label} · {usd(cost)}
+                  {isNew ? "✓ " : running ? "⏳ " : ""}{p.label} · {usd(cost)}
                 </button>
               );
             })}

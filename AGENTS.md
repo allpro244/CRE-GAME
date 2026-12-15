@@ -28,7 +28,14 @@ expected time. Never hand the owner something you could do yourself.
 2026-12-02: no Unreal or other game engine, the Unreal project was removed;
 owner, 2026-12-12: "eventually move to a desktop app so we can utilize the
 player's full PC" — the same web page in a Tauri window with the engine
-ported to Rust, natively on every core; plan: `broadway-and-wall/RUST_PORT_PLAN.md`). The React app
+ported to Rust, natively on every core; plan: `broadway-and-wall/RUST_PORT_PLAN.md`).
+**The graphics are moving to a game engine with Blender assets: Bevy or
+Godot 4, still being tested** (owner, 2026-12-15; the trial is
+`broadway-and-wall/prototypes/street-block/`). Do
+not spend effort polishing the three.js drawing (`src/map/real/`: landmark
+geometry, facade textures, ground floors): it will be replaced. Catalogue and
+Build desk decisions (which forms, landmarks, facades, roofs and crowns
+exist; `BuildingDesign` fields) carry over and are still worth doing. The React app
 in `broadway-and-wall/` draws the city itself (MapLibre + three.js, `src/map/`)
 and is shipped as one HTML file (`playable/`). **Classic is the
 interface players get** (rail in `src/ui/TopBar.tsx`, desks in `src/ui/desks.ts`,
@@ -77,6 +84,7 @@ real browser start.
 - Its step 1 data model (firm, plan library, negotiation, holders; for the owner to approve before engine code): `broadway-and-wall/COMPETITORS_DATA_MODEL.md`.
 - Its step 5 design (one negotiation rulebook: holders' floors, then alternating offers with deadlines and no dice; 13 small PRs): `broadway-and-wall/COMPETITORS_STEP5_NEGOTIATION.md`.
 - Its step 6 design (the firm's month: position, team, deadlines, reviews, capital; 25 PRs in order): `broadway-and-wall/COMPETITORS_STEP6_FIRM_MONTH.md`.
+- Building quality / score / condition / capital plan / one-off works redesign: `broadway-and-wall/BUILDING_QUALITY_PLAN.md` (absorbs `CAPEX_WORKS_PLAN.md`; plan for the owner, 2026-12-14).
 - Apartments / flats leasing (the player's flats let by households, lease by lease; the flats card; the ask): `broadway-and-wall/FLATS_LEASING_PLAN.md`.
 - Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
 - Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.

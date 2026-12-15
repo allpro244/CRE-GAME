@@ -618,6 +618,123 @@ def tactile():
     p.save("tactile")
 
 
+def kerbramp():
+    """A dropped kerb at a crossing: a concrete wedge from the footway (z 0.16 at y = 0,
+    the kerb line, carried 0.35 m back over the kerb stone) down to the road at y = 1.1
+    (+y runs out into the road), flared at the sides, with a field of yellow tactile domes
+    on its lower half. 1.6 m wide (x)."""
+    reset()
+    conc = mat("rampconcrete", (0.2, 0.2, 0.2), 0.85)
+    dome = mat("tactile", (0.75, 0.5, 0.03), 0.6)
+    p = Part()
+    W2 = 0.8
+    H = 0.16
+    # the ramp body in section along y, extruded across x
+    p.prism(conc, [(-0.35, 0.0), (1.1, 0.0), (1.1, 0.04), (0.0, H), (-0.35, H)], -W2, W2)
+    # flares either side: triangular wings sloping down to the road
+    for sx in (-1, 1):
+        a = [p.bm.verts.new(v) for v in ((sx * W2, -0.35, 0.0), (sx * W2, 1.1, 0.0), (sx * W2, -0.35, H), (sx * W2, 0.0, H),
+                                          (sx * (W2 + 0.3), -0.35, 0.0), (sx * (W2 + 0.3), -0.35, H))]
+        k = p.mi(conc)
+        for fv in ([a[0], a[4], a[5], a[2]], [a[2], a[5], a[3]], [a[3], a[5], a[4], a[1]]):
+            f = p.bm.faces.new(fv if sx > 0 else list(reversed(fv)))
+            f.material_index = k
+    # domes on the slope's lower half
+    for i in range(10):
+        for j in range(4):
+            y = 0.45 + j * 0.15
+            z = H * (1.0 - y / 1.1) + 0.04 * (y / 1.1)
+            p.cyl(dome, (-0.68 + i * 0.15, y, z + 0.006), 0.035, 0.012, 6, r2=0.025)
+    p.box(dome, (0, 0.67, H * 0.4 + 0.004), (1.5, 0.5, 0.004))
+    p.save("kerbramp")
+
+
+def wirebin():
+    """a corner litter basket: a green wire-mesh drum (open rings and uprights) on its foot"""
+    reset()
+    wire = mat("binwire", (0.03, 0.15, 0.06), 0.5, 0.4)
+    bag = mat("binbag", (0.02, 0.02, 0.02), 0.7)
+    p = Part()
+    R = 0.3
+    for z in (0.08, 0.3, 0.52, 0.74, 0.92):
+        ring_xy(p, wire, (0, 0, z), R + (0.02 if z > 0.9 else 0.0), 0.02)
+    for i in range(16):
+        a0 = i / 16 * math.tau
+        _limb(p, wire, (math.cos(a0) * R * 0.85, math.sin(a0) * R * 0.85, 0.02), (math.cos(a0) * R, math.sin(a0) * R, 0.92), 0.008, 0.008, 3)
+    p.cyl(bag, (0, 0, 0.5), R - 0.04, 0.82, 12)
+    p.save("wirebin")
+
+
+def can():
+    """a clean galvanized trash can with its lid on, for a building's front"""
+    reset()
+    zinc = mat("galv", (0.45, 0.47, 0.48), 0.45, 0.8)
+    p = Part()
+    p.cyl(zinc, (0, 0, 0.36), 0.25, 0.72, 16, r2=0.27)
+    for z in (0.15, 0.4, 0.62):
+        p.cyl(zinc, (0, 0, z), 0.26 + z * 0.03, 0.03, 16)
+    p.cyl(zinc, (0, 0, 0.76), 0.29, 0.06, 16, r2=0.24)
+    p.box(zinc, (0, 0, 0.82), (0.16, 0.03, 0.04))
+    p.save("can")
+
+
+def ring_xy(p, m, c, r, th, n=20):
+    """a thin ring in the x-y plane at c"""
+    for i in range(n):
+        a0 = i / n * math.tau
+        a1 = (i + 1) / n * math.tau
+        _limb(p, m, (c[0] + math.cos(a0) * r, c[1] + math.sin(a0) * r, c[2]), (c[0] + math.cos(a1) * r, c[1] + math.sin(a1) * r, c[2]), th / 2, th / 2, 4)
+
+
+def mailbox():
+    """a blue street mailbox (no lettering): a box with a rounded top on four short legs,
+    the pull-down chute on its front (+y)"""
+    reset()
+    blue = mat("mailblue", (0.02, 0.06, 0.25), 0.45, 0.3)
+    dark = mat("mailleg", (0.02, 0.02, 0.025), 0.5, 0.5)
+    p = Part()
+    for x in (-0.22, 0.22):
+        for y in (-0.22, 0.22):
+            p.box(dark, (x, y, 0.12), (0.05, 0.05, 0.24))
+    p.box(blue, (0, 0, 0.72), (0.52, 0.5, 0.96))
+    # the rounded top: a half cylinder along y
+    p.cyl(blue, (0, 0, 1.2), 0.26, 0.5, 14, "Y")
+    p.box(dark, (0, 0.255, 1.02), (0.36, 0.01, 0.14))
+    p.box(blue, (0, 0.27, 1.04), (0.38, 0.03, 0.1))
+    p.save("mailbox")
+
+
+def firealarm():
+    """a fire-alarm pedestal: a red post on a base, a lantern box on top with a white globe"""
+    reset()
+    red = mat("alarmred", (0.45, 0.02, 0.01), 0.4, 0.2)
+    white = mat("alarmglobe", (0.8, 0.8, 0.75), 0.3, emit=(0.0, 0.0, 0.0))
+    p = Part()
+    p.cyl(red, (0, 0, 0.12), 0.2, 0.24, 10, r2=0.14)
+    p.cyl(red, (0, 0, 0.9), 0.07, 1.5, 10)
+    p.box(red, (0, 0, 1.6), (0.24, 0.2, 0.3))
+    p.box(red, (0, 0, 1.77), (0.28, 0.24, 0.04))
+    p.cyl(white, (0, 0, 1.9), 0.09, 0.2, 10)
+    p.cyl(red, (0, 0, 2.02), 0.05, 0.06, 8)
+    p.save("firealarm")
+
+
+def standpipe():
+    """a fire department connection on a building's wall (the wall is at y = 0, the pipe
+    stands out along +y): a Y of brass on a short stem with two capped inlets, a plate"""
+    reset()
+    brass = mat("brass", (0.55, 0.38, 0.12), 0.35, 0.9)
+    iron = mat("pipeiron", (0.08, 0.08, 0.08), 0.5, 0.6)
+    p = Part()
+    p.box(iron, (0, 0.01, 0.6), (0.3, 0.02, 0.36))
+    _limb(p, brass, (0, 0.0, 0.6), (0, 0.18, 0.6), 0.06, 0.06, 8)
+    for sx in (-1, 1):
+        _limb(p, brass, (0, 0.16, 0.6), (sx * 0.16, 0.3, 0.68), 0.05, 0.05, 8)
+        p.cyl(brass, (sx * 0.17, 0.33, 0.69), 0.065, 0.06, 10, "Y")
+        _limb(p, iron, (sx * 0.17, 0.35, 0.69), (sx * 0.17, 0.35, 0.5), 0.006, 0.006, 3)
+    p.save("standpipe")
+
+
 def cone():
     reset()
     org = mat("coneorange", (0.95, 0.35, 0.05), 0.5)
@@ -645,25 +762,60 @@ def barrier():
     p.save("barrier")
 
 
+def bike(p, frame, tyre, rim, black, cx):
+    """a city bicycle along y at x = cx: wheels 1.05 m apart, a diamond frame, a saddle,
+    swept handlebars"""
+    wb = 1.05
+    r = 0.34
+    for y in (-wb / 2, wb / 2):
+        ring(p, tyre, (cx, y, r), r, 0.035)
+        ring(p, rim, (cx, y, r), r - 0.04, 0.012)
+        for i in range(6):
+            a0 = i / 6 * math.pi
+            d = (0.0, math.cos(a0) * (r - 0.04), math.sin(a0) * (r - 0.04))
+            _limb(p, rim, (cx, y - d[1], r - d[2]), (cx, y + d[1], r + d[2]), 0.004, 0.004, 3)
+    bb = (cx, -0.02, 0.3)
+    seat = (cx, -0.22, 0.78)
+    head = (cx, 0.36, 0.82)
+    rear = (cx, -wb / 2, r)
+    front = (cx, wb / 2, r)
+    for a0, b0 in ((bb, seat), (seat, head), (bb, head), (bb, rear), (seat, rear), (head, front)):
+        _limb(p, frame, a0, b0, 0.018, 0.016, 5)
+    p.box(black, (cx, -0.25, 0.86), (0.1, 0.24, 0.05))          # saddle
+    _limb(p, frame, seat, (cx, -0.24, 0.85), 0.012, 0.012, 4)
+    _limb(p, frame, head, (cx, 0.32, 0.98), 0.014, 0.014, 4)     # the stem
+    _limb(p, black, (cx - 0.28, 0.28, 0.98), (cx + 0.28, 0.28, 0.98), 0.013, 0.013, 4)
+
+
+def ring(p, m, c, r, th, n=20):
+    """a thin torus-like ring in the y-z plane at c"""
+    for i in range(n):
+        a0 = i / n * math.tau
+        a1 = (i + 1) / n * math.tau
+        p0 = (c[0], c[1] + math.cos(a0) * r, c[2] + math.sin(a0) * r)
+        p1 = (c[0], c[1] + math.cos(a1) * r, c[2] + math.sin(a1) * r)
+        _limb(p, m, p0, p1, th / 2, th / 2, 4)
+
+
 def bikerack():
-    """a run of three steel hoops, the bikes park along y"""
+    """three steel hoops (the bikes park along y), two bicycles locked to them"""
     reset()
     steel = mat("rack", (0.55, 0.56, 0.58), 0.35, 0.8)
-    frame = mat("bikeframe", (0.12, 0.25, 0.45), 0.4, 0.3)
     tyre = mat("tyre", (0.03, 0.03, 0.03), 0.9)
+    rim = mat("rim", (0.55, 0.56, 0.58), 0.3, 0.8)
+    black = mat("saddle", (0.02, 0.02, 0.02), 0.6)
     p = Part()
     for i in range(3):
         x = -0.9 + i * 0.9
-        for y in (-0.3, 0.3):
-            p.box(steel, (x, y, 0.4), (0.05, 0.05, 0.8))
-        p.box(steel, (x, 0, 0.8), (0.05, 0.65, 0.05))
-    # one bike locked to the first hoop
-    for y in (-0.55, 0.55):
-        p.cyl(tyre, (-0.95, y, 0.34), 0.34, 0.04, 14, "X")
-    p.box(frame, (-0.95, 0, 0.55), (0.04, 1.0, 0.05))
-    p.box(frame, (-0.95, 0.15, 0.75), (0.04, 0.05, 0.4))
+        # an inverted-U hoop
+        _limb(p, steel, (x, -0.3, 0.0), (x, -0.3, 0.7), 0.025, 0.025, 6)
+        _limb(p, steel, (x, 0.3, 0.0), (x, 0.3, 0.7), 0.025, 0.025, 6)
+        _limb(p, steel, (x, -0.3, 0.7), (x, -0.2, 0.82), 0.025, 0.025, 6)
+        _limb(p, steel, (x, 0.3, 0.7), (x, 0.2, 0.82), 0.025, 0.025, 6)
+        _limb(p, steel, (x, -0.2, 0.82), (x, 0.2, 0.82), 0.025, 0.025, 6)
+    bike(p, mat("bikeframe", (0.04, 0.12, 0.3), 0.4, 0.3), tyre, rim, black, -0.75)
+    bike(p, mat("bikeframe2", (0.35, 0.04, 0.03), 0.4, 0.3), tyre, rim, black, 0.15)
     p.save("bikerack")
-
 
 def _limb(p, m, a, b, r0, r1, seg=6):
     """a tapered branch from point a to point b"""
@@ -850,5 +1002,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
 print("KIT done ->", OUT)

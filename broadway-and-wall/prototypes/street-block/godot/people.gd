@@ -452,6 +452,7 @@ func _write(i: int, p: Vector2, d: Vector2, hidden := false) -> void:
 func _load_crowd(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
+	var stamp := FileAccess.get_modified_time(path)
 	var f := FileAccess.open(path, FileAccess.READ)
 	var magic := f.get_buffer(4).get_string_from_ascii()
 	if magic != "PPL2":
@@ -469,26 +470,33 @@ func _load_crowd(path: String) -> bool:
 	var layers: Array = []
 	for i in f.get_32():
 		layers.append(f.get_buffer(f.get_32()).get_string_from_ascii())
-	var imgs: Array[Image] = []
-	for nm in layers:
-		var img: Image = null
-		var tp := "res://life/people_tex/%s.png" % nm
-		if ResourceLoader.exists(tp):
-			var tx: Texture2D = load(tp)
-			img = tx.get_image() if tx else null
-		if img == null:
-			img = Image.create(8, 8, false, Image.FORMAT_RGBA8)
-			img.fill(Color(0.5, 0.5, 0.5))
-		if img.is_compressed():
-			img.decompress()
-		img.convert(Image.FORMAT_RGBA8)
-		if img.get_width() != 1024:
-			img.resize(1024, 1024)
-		img.generate_mipmaps()
-		imgs.append(img)
-	var tex_array := Texture2DArray.new()
-	if not imgs.is_empty():
-		tex_array.create_from_images(imgs)
+	var tex_array: Texture2DArray = null
+	var tcp := "user://people_cache/%d_textures.res" % stamp
+	if ResourceLoader.exists(tcp):
+		tex_array = load(tcp)
+	if tex_array == null:
+		var imgs: Array[Image] = []
+		for nm in layers:
+			var img: Image = null
+			var tp := "res://life/people_tex/%s.png" % nm
+			if ResourceLoader.exists(tp):
+				var tx: Texture2D = load(tp)
+				img = tx.get_image() if tx else null
+			if img == null:
+				img = Image.create(8, 8, false, Image.FORMAT_RGBA8)
+				img.fill(Color(0.5, 0.5, 0.5))
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			if img.get_width() != 1024:
+				img.resize(1024, 1024)
+			img.generate_mipmaps()
+			imgs.append(img)
+		tex_array = Texture2DArray.new()
+		if not imgs.is_empty():
+			tex_array.create_from_images(imgs)
+		DirAccess.make_dir_recursive_absolute("user://people_cache")
+		ResourceSaver.save(tex_array, tcp)
 	var meshes := {}
 	var anims := {}
 	var order: Array = []
@@ -502,6 +510,16 @@ func _load_crowd(path: String) -> bool:
 			anims[name.substr(5)] = ImageTexture.create_from_image(aimg)
 			continue
 		var nv := f.get_32(); var ni := f.get_32()
+		# a cache of the built mesh (Godot's own binary format loads ~20x faster than
+		# unpacking here), keyed to people.bin's date
+		var cp := "user://people_cache/%d_%s.res" % [stamp, name.replace("|", "_")]
+		if ResourceLoader.exists(cp):
+			f.seek(f.get_position() + nv * 22 * 4 + ni * 4)
+			meshes[name] = load(cp)
+			var key0 := name.substr(0, name.rfind("|"))
+			if not order.has(key0):
+				order.append(key0)
+			continue
 		var fl := f.get_buffer(nv * 22 * 4).to_float32_array()
 		var idx := f.get_buffer(ni * 4).to_int32_array()
 		var pos := PackedVector3Array(); var nrm := PackedVector3Array()
@@ -529,6 +547,8 @@ func _load_crowd(path: String) -> bool:
 			(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 			| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
 		meshes[name] = am
+		DirAccess.make_dir_recursive_absolute("user://people_cache")
+		ResourceSaver.save(am, cp)
 		var key := name.substr(0, name.rfind("|"))
 		if not order.has(key):
 			order.append(key)

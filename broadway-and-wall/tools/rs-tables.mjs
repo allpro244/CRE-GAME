@@ -569,6 +569,8 @@ const TABLES = [
   ["PSA_DEPOSIT_PCT", E.PSA_DEPOSIT_PCT],
   // rivals.ts: the share of the deals a team looks at that it makes an offer on (firmDeals.ts talkRoom)
   ["OFFERS_PER_LOOK", E.OFFERS_PER_LOOK],
+  // firmCapital.ts: a firm's tier by name (standing.ts yearReview)
+  ["TIER_LABEL", E.TIER_LABEL],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

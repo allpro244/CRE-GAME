@@ -1521,7 +1521,10 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
-  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+  // devTeam.ts sizeDevTeam on every living firm, with the parcel table on every other one (tickDevTeams, jobDelivered)
+  // and without it otherwise (firmSells)
+  sizeDevTeamAll: (s) => s.rivals.forEach((r, i) => { if (r.failedM === undefined) E.sizeDevTeam(s, i % 2 === 0 ? parcels : null, r); }),
+  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
   tickRivalAssembly: (s) => E.tickRivalAssembly(s, parcels, adjacency),
   // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
   // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm

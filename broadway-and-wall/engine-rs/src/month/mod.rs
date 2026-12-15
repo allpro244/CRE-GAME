@@ -1912,6 +1912,14 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // for a firm with one up; test/rs-step.mjs does the same
         // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
         "tickRivalAssembly" => lots::with_parcels(|p| assembly::tick_rival_assembly(s, p)),
+        // devTeam.ts sizeDevTeam on every living firm, with the parcel table on every other one (tickDevTeams,
+        // jobDelivered) and without it otherwise (firmSells); test/rs-step.mjs does the same
+        "sizeDevTeamAll" => lots::with_parcels(|p| {
+            for i in 0..s.rivals.len() {
+                if s.rivals[i].failedM.is_some() { continue; }
+                if i % 2 == 0 { let town = maturities::Town::new(s, p); transfer::size_dev_team_with(s, i, Some(&town)); } else { transfer::size_dev_team(s, i); }
+            }
+        }),
         "windDownAll" => return lots::with_parcels(|p| {
             let mut out: Vec<Vec<String>> = Vec::new();
             for i in 0..s.rivals.len() {

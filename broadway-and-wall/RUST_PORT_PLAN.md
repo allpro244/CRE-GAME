@@ -2260,6 +2260,16 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
 - `devplan::Plan` has a Default (item 5), and claimjob.rs's `plan_of_json` fills the rest from it,
   so a new Plan field no longer breaks it.
 
+- **Fix (room.rs, devTeamOf)**: devTeam.ts `sizeDevTeam(s, parcels, r)` reads the firm's money with
+  the parcel table (its balloons' gaps, its line, the cheques it holds) when tickDevTeams,
+  jobDelivered or a groundbreak sizes the team. `teamFor` and `firmSells` read it without the table.
+  - `transfer::size_dev_team_with(s, i, Some(&town))` and `room::dev_team_sized_with` now read it
+    with the table. `size_dev_team(s, i)` stays the no-table read.
+  - The step `sizeDevTeamAll` sizes every other firm each way and matches 56 replays. dev/city
+    found it.
+  - TRAP: TS reads that position while a `sizing` guard blanks the firm's own team room. Calling
+    `position_of` from `dev_team_of` recursed through `deal_room`; the deployable needs neither.
+
 ### Report before the firms (2026-12-12, as the owner asked)
 
 Written as phase 3 reaches item 6 (the firms and the property market). It is

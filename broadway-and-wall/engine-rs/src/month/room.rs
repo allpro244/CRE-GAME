@@ -402,13 +402,16 @@ fn median_of(mut a: Vec<f64>) -> f64 {
 }
 /// devTeam.ts devTeamOf's team: its managers, places, looks a month, pace (months) and cheque.
 pub struct SizedTeam { pub p: f64, pub slots: f64, pub l: f64, pub d: f64, pub e: f64 }
-/// devTeam.ts devTeamOf as teamFor and sizeDevTeam call it (no parcel table): None for a firm gone or that does not build.
-pub fn dev_team_sized(s: &GameState, r: &Rival) -> Option<SizedTeam> {
+/// devTeam.ts devTeamOf with no parcel table (teamFor; sizeDevTeam(s, null, r)): None for a firm gone or that does not build.
+pub fn dev_team_sized(s: &GameState, r: &Rival) -> Option<SizedTeam> { dev_team_sized_with(s, r, None) }
+/// devTeam.ts devTeamOf(s, parcels, r): the firm's money read with the parcel table where it is given (its balloons'
+/// gaps, its line, the cheques it holds), as tickDevTeams, jobDelivered and a groundbreak size it.
+pub fn dev_team_sized_with(s: &GameState, r: &Rival, town: Option<&super::maturities::Town>) -> Option<SizedTeam> {
     if r.failedM.is_some() || r.retiredM.is_some() { return None; }
     if mind::mind_of(s, r).build == BuildMode::None { return None; }
-    dev_team_of(s, r)
+    dev_team_of(s, r, town)
 }
-fn dev_team_of(s: &GameState, r: &Rival) -> Option<SizedTeam> {
+fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>) -> Option<SizedTeam> {
     const PROJECTS_PER_PM: f64 = 3.0;
     let m = mind::mind_of(s, r);
     let month = s.month.0;
@@ -456,13 +459,17 @@ fn dev_team_of(s: &GameState, r: &Rival) -> Option<SizedTeam> {
         else if !town_j.is_empty() { median_of(town_j) }
         else if !priced.is_empty() { median_of(priced.iter().map(|j| eq_of(j)).collect()) }
         else { f64::NAN };
-    // positionOf(s, null, r).deployable, as teamFor and sizeDevTeam read it: no parcel table, so no balloon gaps in
-    // the bills (billsOf), no line room and no contracted cheques
-    let dep = {
-        let lp = super::value::LandPx::new(&s.econ, None);
-        let none = |_: &str| -> Option<ParcelRecord> { None };
-        let bills = super::firmbills::bills_of(s, &lp, &none, r);
-        max(0.0, r.cash.0 + deal_callable(s, r) - bills.reserve)
+    // positionOf(s, parcels, r).deployable (TS reads it while the team is being sized, so the position's team room
+    // is none, `sizing`; its deployable does not read the team): with no parcel table (teamFor), no balloon gaps in
+    // the bills, no line room and no contracted cheques
+    let dep = match with {
+        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)),
+        None => {
+            let lp = super::value::LandPx::new(&s.econ, None);
+            let none = |_: &str| -> Option<ParcelRecord> { None };
+            let bills = super::firmbills::bills_of(s, &lp, &none, r);
+            max(0.0, r.cash.0 + deal_callable(s, r) - bills.reserve)
+        }
     };
     let mut returning = 0.0;
     for j in jobs {

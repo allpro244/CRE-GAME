@@ -2655,15 +2655,15 @@ new item.
   (bidRound/landBidRound on the tape, a short sale's lender floor, the seller's read), tapePursuits and talkRoom,
   firmOnListing, the horizon walks, callForBest, sellerReview, signPlayer and strikeDeal, closeOnTape and afterSale
   (with noteRoundClosed and beliefs.ts whyBelief), the counters, noteRoundFailed / noteLandRoundFailed, the voluntary
-  withdrawals, the half-built lots. sim.ts wraps it (`viaRs("reviewTape", …)`). **Not yet run in Rust**: settle,
-  postStanding, endTalk, pruneFirmNegs and equityNeed are the firms session's (offtape.rs, not landed) and stubbed in
-  one marked block in tapetalk.rs; until they land rs-step lists reviewTape as PENDING (replayed only when named),
-  and rs-shadow / rs-drive list it in GAPS. With those five written locally to the TypeScript (not committed), 108
-  PREP replays were identical (`--prep-only`, 8 months, seeds 550991, 12007, 7777, fuzz 7): firms opening, resuming
-  and walking (pursuit, past their limit at the horizon), counters and finals, your offer taken and signed, sellers
-  coming back to you, short-sale floors, legacy finals, withdrawals at reserve, cap- and land-tape prints; a firm's
-  accept on the real states needs settle. The pieces owned here are proved alone by `tapeTalkAll` (sellerOf,
-  standingTop, talkRoom, lastMonthOf, listingReserve, voluntaryAtReserve, strikeDeal, settleReoSale/Surplus,
+  withdrawals, the half-built lots. sim.ts wraps it (`viaRs("reviewTape", …)`). settle, postStanding, endTalk,
+  pruneFirmNegs, equityNeed and standing are the firms session's offtape.rs (#1324), called from tapetalk.rs.
+  Proved: rs-step `reviewTape` 48 replays identical (3 months, 550991 and 12007, fuzz 5), the real states reaching
+  the firms' accepts, the settle and the closings (counted on 21 month-end states of three seeds: 157 listings sold
+  on the tape, 28 withdrawn at reserve) and the PREP's states reaching firms opening, resuming and walking (pursuit,
+  past their limit at the horizon), counters and finals, your offer taken and signed, sellers coming back to you,
+  short-sale floors, legacy finals and the cap and land tapes. Not reached: "outbid" (your open talk on a deed a firm
+  closes). rs-shadow and rs-drive, plain and `--levered`: identical. The pieces owned here are proved alone by
+  `tapeTalkAll` (sellerOf, standingTop, talkRoom, lastMonthOf, listingReserve, voluntaryAtReserve, strikeDeal,
   noteRoundFailed/Closed, noteLandRoundFailed, tie, whyBelief): 48 replays identical.
   - TRAP: **object identity in the rooms.** firmOnListing replaces a firm's talk that is not this listing's (an
     earlier listing of the deed) or not open with a fresh object; the room's list of talks (onDeed) still holds the

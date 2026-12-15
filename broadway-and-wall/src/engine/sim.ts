@@ -1630,10 +1630,10 @@ function* tickMonthSteps(
   yield "firms";
   withFirmWindow(s, () => withConveyedMemo(s, () => {
     tickRivals(s, parcels);
-    tickRivalAssembly(s, parcels, adjacency);
+    viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     tickCorporate(s, parcels);
-    tickOffTape(s, parcels, adjacency ?? {}); // and their desks ring the owners who have not listed (firmDeals.ts)
+    viaRs("tickOffTape", s, () => tickOffTape(s, parcels, adjacency ?? {})); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is

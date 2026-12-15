@@ -120,6 +120,8 @@ pub(super) fn list_voluntary(s: &mut GameState, ri: usize, bbl: &str, reserve: f
         "bbl": bbl, "ask": ask, "reserve": reserve, "listedM": s.month.0, "expiresM": s.month.0 + T::LISTING_TERM_M,
         "sellerId": s.rivals[ri].id, "reason": "voluntary",
     })).expect("listing");
+    // a NaN term is kept as TypeScript keeps it (json! writes it as null, which reads as no reserve)
+    li.ask = JsNum(ask); li.reserve = Some(JsNum(reserve));
     li.whyId = why_id.map(JsNum);
     super::firmops::on_seller_clock(s, &mut li);
     s.listings.push(li);

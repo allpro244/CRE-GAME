@@ -1695,6 +1695,22 @@ const ALL = {
   // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
   // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
   // with one up
+  // firmDeals.ts tickOffTape: the firm deals off the tape (approaches, quiet talks, the desks' calls, the owners' answers, the closings)
+  // (on the state as save.ts loads it: migrateNegs, an owner's open-ended clock is Infinity, not null)
+  tickOffTape: (s) => {
+    E.migrateNegs(s);
+    const before = new Map(Object.values(s.negs ?? {}).map((n) => [n.id, `${n.via} ${n.state}`]));
+    const listed = s.listings.length, news = s.news.length;
+    E.tickOffTape(s, parcels, adjacency);
+    // RS_COVER=1: the talks opened, moved and ended, by route and how; listings a quiet talk fell to; news
+    if (process.env.RS_COVER) {
+      const add = (k) => { cover[`tickOffTape: ${k}`] = (cover[`tickOffTape: ${k}`] ?? 0) + 1; };
+      for (const n of Object.values(s.negs ?? {})) { const b = before.get(n.id); add(b ? `${b} -> ${n.via} ${n.state}` : `opened ${n.via}`); }
+      for (const [id, b] of before) if (!s.negs?.[id]) add(`${b} -> let go`);
+      if (s.listings.length > listed) add("listed");
+      if (s.news.length > news) add("news");
+    }
+  },
   // offmarket.ts deskCalls (the month's calls off the tape), then actions.ts ownerAnswersCall on each, on the "calls" stream
   deskCallsAll: (s) => E.deskCalls(s, parcels, adjacency).map((c) => {
     const a = E.ownerAnswersCall(s, parcels, adjacency, c.rec, c.held, c.r, "calls");
@@ -3877,6 +3893,17 @@ const PREP = {
     for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
   },
   // tickRivalAssembly: a quarter's first month;  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  // tickOffTape: some quiet talks at or past the seller's deadline (it takes the bid, or the deed falls to the
+  // tape), and some deeds in an approach listed (the talk goes onto the tape)
+  tickOffTape: (x) => {
+    for (const n of Object.values(x.negs ?? {})) {
+      if (n.state !== "open") continue;
+      if (n.via === "quiet") { const u = rand(); if (u < 0.4) n.T = x.month; else if (u < 0.6) n.T = x.month - 1; }
+      else if (n.via === "approach" && n.buyer.k === "firm" && n.openedM < x.month && rand() < 0.15 && !x.listings.some((l) => l.bbl === n.bbl)) {
+        x.listings.push({ bbl: n.bbl, ask: Math.round((n.priv?.F ?? 1e6) * 1.1), reserve: n.priv?.F ?? 1e6, listedM: x.month, expiresM: x.month + 6 });
+      }
+    }
+  },
   tickRivalAssembly: (x) => {
     x.month = x.month - (x.month % 3) + 1;
     const owned = new Set([...(x.rivals ?? []).flatMap((r) => r.bbls), ...Object.keys(x.holdings ?? {})]);

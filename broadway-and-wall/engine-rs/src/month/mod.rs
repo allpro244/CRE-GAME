@@ -140,6 +140,7 @@ pub mod talks;
 pub mod deskcalls;
 pub mod corporate;
 pub mod takeovers;
+pub mod offtape;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -2074,6 +2075,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if i % 2 == 0 { let town = maturities::Town::new(s, p); transfer::size_dev_team_with(s, i, Some(&town)); } else { transfer::size_dev_team(s, i); }
             }
         }),
+        "tickOffTape" => lots::with_parcels(|p| offtape::tick_off_tape(s, p)),
         "deskCallsAll" => return lots::with_parcels(|p| {
             let calls = deskcalls::desk_calls(s, p);
             let nn = |v: f64| crate::state::JsNum(v);

@@ -1509,6 +1509,8 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: the rollback restores the holdings, this split's pieces and the BBL list. The table keeps lots that
   materializeSplits wrote for other recorded splits, and so do the landAdj/zoneUse copies and anything
   `fundCashNeed` or the valuations wrote. TS does the same, and Rust matches it.
+  Found, not changed: lotsplit.ts says pieceAddress turns "16 Cortland St" into "16A Cortland St", but the first
+  new lot is k = 1, so it is "16B Cortland St" (the comment on the next line, "lot B", agrees with the code).
 - **The broker's off-market call** (step `tickBrokerCalls`, reader `worthCallAll`; `engine-rs/src/month/brokercalls.rs`).
   actions.ts `tickBrokerCalls`:
   - the gate (`FIRST_CALL_M`);

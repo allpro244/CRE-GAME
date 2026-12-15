@@ -373,10 +373,13 @@ mod tests {
     use super::piece_address;
     #[test]
     fn addresses() {
-        assert_eq!(piece_address("16 Cortland St", 1), "16A Cortland St");
+        // as lotsplit.ts writes them (checked against JavaScript): the first new lot is k = 1, "B"
+        assert_eq!(piece_address("16 Cortland St", 1), "16B Cortland St");
         assert_eq!(piece_address("16B Cortland St", 2), "16BC Cortland St");
-        assert_eq!(piece_address("Pier 4", 1), "Pier 4 lot A");
-        assert_eq!(piece_address("16", 1), "16 lot A");
-        assert_eq!(piece_address("16Bx St", 1), "16Bx St lot A");
+        assert_eq!(piece_address("Pier 4", 1), "Pier 4 lot B");
+        assert_eq!(piece_address("16", 1), "16 lot B");
+        assert_eq!(piece_address("16Bx St", 1), "16Bx St lot B");
+        assert_eq!(piece_address("16 A\nB", 1), "16 A\nB lot B");
+        assert_eq!(piece_address("7\u{a0}Main", 3), "7D\u{a0}Main");
     }
 }

@@ -1960,7 +1960,7 @@ function* tickMonthSteps(
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.
   viaRs("tickPrivateCredit", s, () => tickPrivateCredit(s, parcels));
-  tickPrivateBorrow(s, parcels);
+  viaRs("tickPrivateBorrow", s, () => tickPrivateBorrow(s, parcels));
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
   // from under whose mortgage. It cannot run before either of them.

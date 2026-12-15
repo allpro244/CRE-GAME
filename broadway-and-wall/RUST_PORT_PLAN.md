@@ -1483,6 +1483,32 @@ the month much. So:
   time is left (seller.rs `seller_terms_keeping`), on forced terms once it is not, or a listing of the firm's own
   dropped to them in place; the deeds join `wound`. Every branch counted (keep and forced listings, a drop in
   place, a keep over the mark, a listing too late to close, another seller's listing, a gap the money covers).
+- **Taking the deed** (step `takeDeedAll`, and `serviceNotes`' deed in lieu, no longer a named panic;
+  `engine-rs/src/month/playernotes.rs`): notes.ts `takeDeed` (`take_deed`, by a deed in lieu or at the auction) with
+  `wreckedRoll` (the roll culled on the econ stream to what the obligor was running, the leavers' deposits never
+  crossing), leasing.ts `genRentRoll` at a closing (`settled_roll`: the deposits to cash, `takeStreetListing`, then
+  `blocksOf`), types.ts `autoLeaseOnClose` and rivals.ts `clearRivalClaims`. The tape prints the trade on the deed
+  as the player's (value.ts rawMarketAppraisal reads ownedValueParts there): comps.rs `record_comp_own` hands
+  tape.rs `print_trade`/`implied_cap` the player's own mark (credit.rs `owned_value`); every other caller is
+  unchanged. TRAP: a deed's `assessed` or cost that is NaN on a jittered market is JSON's null and stays a key, so
+  the deed's numbers are set as numbers, not through JSON.
+- **The firms' bought loans foreclosed** (step `takeRivalNotes`; playernotes.rs `take_rival_notes`): notes.ts
+  `takeRivalNotes`, the file on a loan a firm bought comes due and the deed goes on the steps (bidRound, the
+  face as the credit bid): a bid over the face takes it, repays the note and pays the old owner the surplus;
+  else the note's buyer takes the deed. Both outcomes counted.
+- **Who buys paper, and a firm's cheque** (step `paperAll`; `engine-rs/src/month/paper.rs`): notes.ts `pCure`,
+  `paperBuyers` (positionOf's deployable and leverage, the box for loan-to-own) and `holdPaper`; rivals.ts
+  `fundCheque` with `lineDrawFor` (the partners first, then the line). Buyers found, capital called and the line
+  drawn, all counted. FINDING (notes.ts `paperWorth`, for the owner): it calls `firmLimit` with no parcel table,
+  so no equity-room check, and its convert plan reads `reuseScheme(s, undefined, …)`, null on a fresh state but
+  the month's memo (REUSE_MEMO) where an earlier caller asked with the table: what a firm pays for the same paper
+  depends on what ran first. paperWorth's users (loanToOwnBids, expireOffers, bringPaperToMarket,
+  maybeSellYourLoan) wait on that call.
+- **The player's private quotes** (step `tickPrivateBorrow`, in the month through viaRs; privatecredit.rs
+  `tick_private_borrow`): privateCredit.ts `tickPrivateBorrow` with `playerNeedsPrivateBorrow` (refiQuotes'
+  sheets: a balloon file, a maturity inside six months, a gap to the payoff, the banks shut),
+  `rivalLendRatePct`, `rivalCanLend`, `cheapestLender` and debt.ts `isPrivatePaper`. Quotes lapsing and issued,
+  counted.
 - **The line's month-end draw and the folded lots' notes, in the month** (steps `coverCashShortfall`,
   `retireFoldedLoans`; already ported in credit.rs and streetloans.rs): proved on their own and wrapped in viaRs
   (sim.ts, every call in the month). Both of retireFoldedLoans' branches (a named owner closes, the record names
@@ -2118,6 +2144,16 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   Every branch is reached.
   TRAP: each held lot's view is built first (`firmdeals::default_view`), as TS planValues builds it when handed
   none.
+- **The quiet listing's offer** (reader `quietOfferAll`; `sales.rs` `quiet_offer`, `own_read_on_listing`,
+  `opening_on_listing`). This is actions.ts `quietOffer`: each firm in the room answers your ask on its own line
+  (negotiation.ts `buyerAnswer` on its read of your floor). The best answer from a firm whose number you have not
+  let go is the offer. Two firms that both take the ask push it to the cover's number, never past the leader's
+  walk-away. actions.ts now exports `quietOffer` for the replay (no behaviour change).
+  Until roomForYourSale is ported (it needs `rival_can_close`, from the firms session), the reader hands it a
+  room of the first five living firms with walk-aways around the deed's basis. The PREP gives asks under, at and
+  over what the room pays, firms' first months on the listing, numbers you let go, concessions on your record,
+  and closed-end funds. Every branch is reached: accept, counter, walk; both take the ask; no cover; a number
+  already let go; nobody.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

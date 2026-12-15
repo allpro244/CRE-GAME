@@ -435,6 +435,16 @@ func _one_shot(out: String) -> void:
 	_hero_shot()
 	for i in frames:
 		await get_tree().process_frame
+	# --- buildings step: never shoot from inside a building (world.eye_outside warns and nudges)
+	if world and world.has_method("eye_outside"):
+		var at := cam.global_position
+		var fix: Vector3 = world.eye_outside(at, -cam.global_transform.basis.z)
+		if fix != at:
+			set_process(false)
+			cam.look_at_from_position(fix, fix - cam.global_transform.basis.z, Vector3.UP)
+			for i in 2:
+				await get_tree().process_frame
+	# --- end buildings step
 	var img := get_viewport().get_texture().get_image()
 	if img:   # headless runs (--trace) have no picture
 		img.save_png(out)

@@ -4,7 +4,7 @@
 Real ghost signs are period sign-writing: slab serifs and condensed grotesques. Two OFL fonts from
 Google Fonts are fetched at bake time (Alfa Slab One, Oswald SemiBold); only their rendering, the
 atlas, is committed, never the font files. Rows: every word in both faces, 128 px a row, the word
-left-aligned and scaled to fit 1000 px. Writes assets/kit/ghost_words.png (a white mask on black)
+left-aligned and scaled to fit 1000 px. Thirty-two words a face, two faces. Writes assets/kit/ghost_words.png (a white mask on black)
 and prints the GLSL table of each row's used width (share of 1024) for walls.gdshader GHOST_W.
 
 Words: plain period trades, nothing about sale or lease (owner, 2026-12-15).
@@ -14,7 +14,12 @@ import io, os, re, sys, urllib.request
 from PIL import Image, ImageDraw, ImageFont
 
 WORDS = ["FURNITURE", "STORAGE", "HOTEL", "COAL & ICE", "PIANOS", "BAKERY", "CIGARS", "LOFTS",
-         "TRUCKING", "FIREPROOF", "MOVING", "WAREHOUSE"]
+         "TRUCKING", "FIREPROOF", "MOVING", "WAREHOUSE",
+         # upstairs tenants' gold-leaf window lettering (walls.gdshader storey): rows 12-19 of a face
+         "LAW OFFICES", "DENTIST", "TAILOR", "ATTORNEYS", "INSURANCE", "ACCOUNTANT", "OPTICIAN", "DANCE STUDIO",
+         # shopfront sign bands, by trade (walls.gdshader ground_floor): rows 20-31 of a face
+         "DELI", "GROCERY", "CAFE", "CLEANERS", "LAUNDROMAT", "PHARMACY", "BOUTIQUE", "PIZZA",
+         "RESTAURANT", "HARDWARE", "LIQUORS", "NAILS"]
 CSS = "https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Oswald:wght@600"
 ROW, W = 128, 1024
 

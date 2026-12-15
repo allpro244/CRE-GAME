@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 D="${1:?project dir}"; mkdir -p "$D"
 G="$HERE/godot"
 for f in city.gd shell.gd shell.tscn world.gd walls.gdshader city_view.json; do ln -sfn "$G/$f" "$D/$f"; done
-for f in "$G"/*.gd "$G"/*.gdshader; do [ -e "$f" ] && ln -sfn "$f" "$D/$(basename "$f")"; done
+for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do [ -e "$f" ] && ln -sfn "$f" "$D/$(basename "$f")"; done
 ln -sfn "$(readlink -f "$HERE/assets/tex")" "$D/tex"
 ln -sfn "$(readlink -f "$HERE/assets/props")" "$D/props"
 [ -d "$HERE/assets/kit" ] && ln -sfn "$HERE/assets/kit" "$D/kit"

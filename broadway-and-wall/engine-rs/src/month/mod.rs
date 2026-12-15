@@ -79,6 +79,7 @@ pub mod assetmgmt;
 pub mod streetread;
 pub mod workout;
 pub mod firmplans;
+pub mod parts;
 pub mod rent;
 pub mod market;
 pub mod nation;

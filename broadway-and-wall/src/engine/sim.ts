@@ -11,7 +11,7 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { BuiltClass, Econ, Exit, GameState, Listing } from "./types";
 import { DEFAULT_START_CASH, CENTURY_MONTHS, firmOverheadAnnual, cloneState, logBooks, logPrincipal, monthLabel, closeDeedLedger, sweepDeedLedgers, poolDeedLedger, moveDeposit, moveFundCash, vehiclePay, moneyProbe, coShareOn, mleg } from "./types";
 import { initEcon, initStreams, newsChance, tickEcon, stockFromParcels, RENT_BASE, restampOpeningHistory } from "./market";
-import { leaveDeedCond, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
+import { leaveDeedCond, GRADE_KEYS, specOfGrades, ownedHoldingValue, ownedHoldingNoiYr, ownedMonthlyNoi, portfolioMark, operatingStatement, physicalOcc, resolveRec, resolveRecBare, condCeiling, condGrade, cityLoanScale, useRentableSf, overallScore, N_BANDS, isRevaluation, annualAppraisals, netWorth, landRead, landValue, refreshLandQueue, ownerAskPsf, forgetSkyline, tickApprLag, assessedValue, disclosureFor, landPsfNow, seedLandPrices, landMarketCopy } from "./value";
 import { engineSwitch } from "./engineSwitch";
 import { recordComp, tickLandComps } from "./comps";
 import { tickPlanning } from "./zoning";
@@ -36,7 +36,7 @@ import { tickHolders, holderOf, registerMix, HOLDER_IDS_V } from "./owners";
 import { migrateHolderIds } from "./holderIds";
 import { holderFloor, defaultFloor, lenderReserve, holderView, revealHolding } from "./holderFloor";
 import { reoAsk, initLenders, publishOpeningPrices, tickLenders, chargeLenderLoss, cashInterestMonthly } from "./lenders";
-import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
+import { refreshDevelopmentFeasibility, tickDevelopments, tickPrograms, tickAutoReplace, tickCityGrowth, tickConstructionLeasing, tickBuildToSuit, seedOpeningPipeline, syncFiledPlans } from "./dev";
 import { devTeamCostMonthly, playerDevManagers } from "./devTeam";
 import { rebalanceSales } from "./holderAlloc";
 import { tickHolderLives, eventReviews } from "./holderEvents";
@@ -1241,6 +1241,7 @@ function* tickMonthSteps(
     }
   }
   tickPrograms(s, parcels);
+  tickAutoReplace(s, parcels);
   tickLeasing(s, parcels);
   tickGroundLeases(s, parcels);
   tickLeaseholds(s, parcels);
@@ -1298,10 +1299,18 @@ function* tickMonthSteps(
       // The lifted spec is saved state (s.specOf, read by resolveRec), not a
       // write to the static parcel table, which a reload rebuilds without it.
       const spec0 = rec.buildSpec ?? 0.5;
-      const spec = spec0 < 0.75 ? spec0 + 0.4 * (0.75 - spec0) : spec0;
-      if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
-      const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: spec };
+      const lift = (x: number) => x < 0.75 ? x + 0.4 * (0.75 - x) : x;
+      const spec = lift(spec0);
+      // built part by part (phase 5): every grade takes the same step
+      const g0 = s.gradesOf?.[h.bbl];
+      const grades = g0 ? { bones: lift(g0.bones), roof: lift(g0.roof), facade: lift(g0.facade), mech: lift(g0.mech), lobby: lift(g0.lobby) } : undefined;
+      if (grades) for (const k of GRADE_KEYS) grades[k] = +grades[k].toFixed(4);
+      if (grades) s.gradesOf![h.bbl] = grades;
+      else if (spec !== spec0) (s.specOf ??= {})[h.bbl] = +spec.toFixed(4);
+      const ceilingRec = { yearBuilt: rec.yearBuilt, buildSpec: grades ? specOfGrades(grades) : spec, ...(grades ? { grades } : {}) };
       h.condIdx = condCeiling(ceilingRec, s.month);
+      // a gut replaces all four parts (Holding.parts)
+      h.parts = { roof: h.condIdx, facade: h.condIdx, mech: h.condIdx, lobby: h.condIdx };
       h.condition = condGrade(h.condIdx);
       h.lastCapM = s.month;
       delete h.renovatingUntilM;

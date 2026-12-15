@@ -613,9 +613,6 @@
 .pf-shape-k2 { font-size: 12px; font-weight: 650; }
 .pf-shape-tier { padding: 6px 8px; border-radius: var(--r-md); background: color-mix(in srgb, var(--gold) 10%, transparent); }
 .pf-shape-form:disabled { opacity: 0.45; cursor: default; }
-.pf-shape-plan path { fill: var(--ink-dim); }
-.pf-shape-plan path.pf-shape-foot { fill: none; stroke: var(--ink-dim); stroke-width: 0.8; stroke-dasharray: 2 1.5; opacity: 0.7; }
-.pf-shape-form.on .pf-shape-plan path:not(.pf-shape-foot) { fill: var(--ink); }
 .pf-shape-forms { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
 .pf-shape-form { flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 4px 4px; border: 1px solid var(--pf-line); border-radius: var(--r-md);
   background: none; color: inherit; font: inherit; cursor: pointer; text-align: center; }
@@ -1148,3 +1145,40 @@
 .pf-hold-sell-row b { font-family: var(--mono, monospace); text-align: right; }
 .pf-hold-sell-row em { font-style: normal; opacity: 0.7; }
 .pf-hold-sell-verdict { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule, #ddd); }
+
+/* the score, explained (ScoreCard.tsx; BUILDING_QUALITY_PLAN.md §4.1) */
+.pf-scorecard { margin-top: 10px; padding: 10px 2px 2px; border-top: 1px solid var(--pf-soft); display: grid; gap: 5px; font-size: 12.5px; }
+.pf-sc-head { font-size: 13px; display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
+.pf-sc-head b { font-family: var(--mono); font-size: 15px; }
+.pf-sc-hint { margin-left: auto; font-size: 11px; color: var(--ink-dim); }
+.pf-sc-line { display: grid; grid-template-columns: 104px minmax(0, 1fr) 30px 44px; gap: 8px; align-items: center; }
+.pf-sc-line.pf-sc-sub .pf-sc-k { padding-left: 12px; }
+.pf-sc-k { color: var(--ink-dim); }
+.pf-sc-v { font-family: var(--mono); font-size: 12px; text-align: right; }
+.pf-sc-w { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); }
+.pf-sc-note { grid-column: 2 / -1; font-size: 11px; color: var(--ink-dim); margin-top: -3px; }
+.pf-sc-svc { margin-top: 4px; display: flex; align-items: baseline; gap: 6px; color: var(--ink-dim); }
+.pf-sc-svc b { color: var(--ink); }
+.pf-sc-line.pf-sc-sub2 .pf-sc-k { padding-left: 24px; }
+.pf-sc-line.pf-sc-sub2 .pf-meter { height: 5px; }
+.pf-sc-line.pf-sc-warn .pf-sc-note, .pf-sc-line.pf-sc-warn .pf-sc-v { color: var(--bad, #b3412e); }
+
+/* the upkeep's ten-year schedule (Bench.tsx Schedule) */
+.pf-sched { margin-top: 10px; }
+.pf-sched-head { font-weight: 600; margin-bottom: 4px; }
+.pf-sched .pf-table { width: 100%; border-collapse: collapse; }
+.pf-sched .pf-table td { padding: 2px 6px 2px 0; }
+.pf-sched .pf-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-sched-total td { border-top: 1px solid var(--line, #ccc); font-weight: 600; }
+.pf-sched-auto { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+
+/* custom quality: a grade per part (Build.tsx GradePickers) */
+.pf-grades { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px 2px; }
+.pf-grade-row { display: grid; grid-template-columns: 92px auto 1fr; gap: 8px; align-items: center; }
+.pf-grade-k { font-size: 12px; }
+.pf-grade-v { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; opacity: .8; }
+
+/* a works job's grade: like for like, or one step up or down (Bench.tsx WorksLever) */
+.pf-grade-pick { display: flex; gap: 4px; margin-top: 4px; }
+.pf-grade-pick .btn { font-size: 11px; padding: 1px 6px; }
+.pf-grade-pick .btn.on { background: var(--accent, #2b5); color: #fff; border-color: transparent; }

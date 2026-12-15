@@ -1547,6 +1547,7 @@ function revertLesseeImprovement(
   const raw = parcels[bbl];
   const asRec = { ...(raw!), ...standing, yearBuilt: standing.yearBuilt };
   h.condIdx = initialCondIdx(asRec, s.month);
+  delete h.parts;   // a building it never had: its parts start from this condition (value.ts syncParts)
   h.condition = condGrade(h.condIdx);
   // Opened when the lessee topped out — not today. An aged shell is vacant
   // work, not a brand-new delivery with a four-year lease-up mark.

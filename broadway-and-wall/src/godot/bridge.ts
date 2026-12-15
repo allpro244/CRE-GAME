@@ -6,6 +6,8 @@
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems } from "./dynItems";
+import { landmarks } from "./landmarks";
+import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
 const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc;
@@ -71,7 +73,11 @@ export function startGodotBridge() {
     if (s.city && s.city !== citySent) {
       citySent = s.city;
       const t0 = performance.now();
-      send({ t: "city", city: cityPayload(s.city) });
+      const city = cityPayload(s.city);
+      try {
+        (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
+      } catch (e) { console.warn("godot: landmarks failed", e); }
+      send({ t: "city", city });
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
     if (s.game && (!p || s.game !== p.game)) {
@@ -89,7 +95,8 @@ export function startGodotBridge() {
   const begin = () => {
     const st = useStore.getState();
     if (st.phase === "playing" || st.phase === "generating") return;
-    void st.startRun("somewhere", "city", "village", undefined, undefined, 12345).then(() => {
+    const q = new URLSearchParams(location.search);   // ?dev=metropolis&seed=7 for testing other towns
+    void st.startRun("somewhere", q.get("size") ?? "city", q.get("dev") ?? "village", undefined, undefined, Number(q.get("seed") ?? 12345)).then(() => {
       sync(useStore.getState());
       send({ t: "ready" });
     });

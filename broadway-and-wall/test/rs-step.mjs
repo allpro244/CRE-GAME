@@ -361,6 +361,9 @@ const ALL = {
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
   windDownFund: (s) => E.windDownFund(s, parcels),
+  monthOpens: (s) => { s.month++; },
+  playerSpace: (s) => { s.econ.playerNow = E.playerSpace(s, parcels); },
+  distressWaveNews: (s) => E.distressWaveNews(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
   // streetLoans.ts readHolders, the quarterly read (the first seeds the opening book)
@@ -4172,6 +4175,30 @@ const PREP = {
   },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
+  // the player's deeds (prepDeeds': let, half let, in a gut, ground leased, flats), flats' occupancy in and out of
+  // [0, 1], tenants on another use or a use the city does not count, a deed with a job still in the ground
+  playerSpace: (x) => {
+    prepDeeds(x);
+    const uses = ["office", "retail", "multifamily", "industrial", undefined];
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.4) h.occ = rand() < 0.2 ? 1.3 : rand() < 0.2 ? -0.1 : rand(); else delete h.occ;
+      for (const t of h.tenants ?? []) { const u = uses[Math.floor(rand() * uses.length)]; if (u) t.use = u; else delete t.use; if (rand() < 0.05) t.sf = -100; }
+      if (rand() < 0.3) delete h.condIdx;
+    }
+  },
+  // a quarter's handbacks (in and out of the window), failed and absorbed firms, closed banks, a wave said lately or long ago
+  distressWaveNews: (x) => {
+    const m = x.month;
+    if (rand() < 0.95) x.month = m - (m % 3);
+    const mm = x.month;
+    x.propertyLog ??= {};
+    // enough defaults inside the quarter, often enough, that the wave is said on the CI shard's few replays too
+    const n = 5 + Math.floor(rand() * 8);
+    for (let i = 0; i < n; i++) (x.propertyLog[`b${i % 4}`] ??= []).push({ m: mm - Math.floor(rand() * 4), kind: rand() < 0.85 ? "default" : "trade" });
+    for (const r of (x.rivals ?? []).slice(0, 3)) if (rand() < 0.4) { r.failedM = mm - Math.floor(rand() * 5); r.endReason = rand() < 0.7 ? "failed" : "absorbed"; }
+    x.bankFails = rand() < 0.5 ? [] : [{ lender: "Harbor", kind: "bank", m: mm - 1, book: 1e8, delinq: 0.1, yours: 0 }, ...(rand() < 0.5 ? [{ lender: "Ashford", kind: "bank", m: mm - 4, book: 2e8, delinq: 0.2, yours: 1e6 }] : [])];
+    if (rand() < 0.3) x.distressWaveM = mm - (rand() < 0.5 ? 6 : 13); else delete x.distressWaveM;
+  },
   // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
   // (tickGroundLeases', saleProceedsAll', deedExitAll'), then the fund (prepFund) with its extension run out, some
   // deeds owned and some co-owned, now and then a job in the ground on one, a GP advance, a removed GP, lois on the deeds

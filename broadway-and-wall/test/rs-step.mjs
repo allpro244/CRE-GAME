@@ -1627,8 +1627,10 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   const q = E.takePrivateQuote(s, parcels, r.id);
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
+// not a step: whether the street takes a new fund this month (rivals.ts firmEntryPitch)
+ALL.firmEntryPitchAll = (s) => { const p = E.firmEntryPitch(s); return [p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, p.distress ? 1 : 0]; };
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["firmEntryPitchAll", "firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "takePrivateQuoteAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3481,6 +3483,17 @@ const PREP = {
       for (const k of ks) if (k !== keep) delete talks[k];
       for (const id of Object.keys(negs)) if (!id.startsWith(`${keep}|`) || rand() < 0.3) delete negs[id];
     }
+  },
+  // the street's spread above and below the coupon, a year of trades and jobs or none, money chasing deals or not
+  firmEntryPitchAll: (x) => {
+    const e = x.econ, m = x.month;
+    for (const k of ["office", "retail", "multifamily", "industrial"]) if (rand() < 0.5) e.capRate[k] = 3 + rand() * 7;
+    if (rand() < 0.4) e.indexRate = rand() * 12;
+    if (rand() < 0.5) { x.lastTradeM ??= {}; for (const b of Object.keys(parcels).slice(0, 40)) if (rand() < 0.5) x.lastTradeM[b] = m - Math.floor(rand() * 24); }
+    if (rand() < 0.2) delete x.lastTradeM;
+    if (rand() < 0.5) x.dryHist = Array.from({ length: 1 + Math.floor(rand() * 30) }, () => rand() * 0.6);
+    const bp = (x.rivals ?? []).find((r) => r.builderProf)?.builderProf;
+    for (const r of x.rivals ?? []) { if (bp && rand() < 0.1) r.builderProf = structuredClone(bp); else if (r.builderProf && rand() < 0.2) delete r.builderProf; }
   },
   // a July some years on (the banker calls once a year), the player with deeds and a purse or without, an offer
   // live or lapsing, a call in the last three years, a game over; firms in arrears, near their ceiling, losing

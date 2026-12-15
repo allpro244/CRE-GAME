@@ -340,6 +340,11 @@ const TABLES = [
   ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
   ["DEAL_WORK_M", E.DEAL_WORK_M],
   // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
+  // rivals.ts firmEntryPitch: the coupon a firm pays, the spread at full leverage, the distress pitch, the deals a year a sponsor deploys
+  ["RATE_SPREAD", E.RATE_SPREAD],
+  ["SPREAD_FULL", E.SPREAD_FULL],
+  ["DISTRESS_PITCH", E.DISTRESS_PITCH],
+  ["DEPLOY_YR", E.DEPLOY_YR],
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],
   // rivals.ts CONTRACT_CLOSE_M: months from taking a bid on a marketed sale to its closing

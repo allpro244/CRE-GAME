@@ -182,7 +182,7 @@ const FIRMS: { name: string; style: LegacyStyle; equity: number; ltv: number; pr
   { name: "Dovecote Properties", style: "family", equity: 2_700_000, ltv: 0.40, profile: "neighbourhood" },
 ];
 
-const RATE_SPREAD = 1.9;   // what a firm of this size pays over the index
+export const RATE_SPREAD = 1.9;   // what a firm of this size pays over the index
 
 // HOW MUCH OF THE BOOK IS ACTUALLY AMORTISING: each loan's own product
 // schedule (rivalDebt.ts rowPrincipal, step 10.06), the player's rule. The
@@ -3771,7 +3771,7 @@ export const RAISE_M = 14;
 // capitalises); it is positive leverage when that beats the coupon. The same
 // six centuries read that spread positive in 95.2% of months, p50 +1.98, and
 // p90 of the positive months +3.53 (+3.39 on #164). 3.5 is that percentile.
-const SPREAD_FULL = 3.5;
+export const SPREAD_FULL = 3.5;
 /**
  * DISTRESS CAPITAL RAISES WHEN LEVERAGE DOES NOT (Oct 2026). With the coupon
  * over the total return no levered fund can pitch, and the entry hazard was
@@ -3786,7 +3786,7 @@ const SPREAD_FULL = 3.5;
  * The money is real, so the towns it reaches build more: on the five seeds
  * it touched, jobs +6% and office rent +7% on the 12-seed paired baseline.
  */
-const DISTRESS_PITCH = 0.3;
+export const DISTRESS_PITCH = 0.3;
 
 // HOW MUCH PRODUCT ONE SHOP NEEDS A YEAR TO BE A SHOP.
 //
@@ -3796,7 +3796,7 @@ const DISTRESS_PITCH = 0.3;
 // than a number chosen here: a sponsor who cannot deploy at that rate does not
 // finish the fund, does not earn the promote, and does not raise a second one —
 // and his investors work that out before the first one closes.
-const DEPLOY_YR = 2;
+export const DEPLOY_YR = 2;
 
 /**
  * NEW CAPITAL ENTERS BECAUSE THERE IS MONEY TO BE MADE — AND STOPS WHEN THERE

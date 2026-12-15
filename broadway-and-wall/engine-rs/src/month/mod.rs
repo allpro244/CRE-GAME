@@ -99,6 +99,7 @@ pub mod supply;
 pub mod tables;
 pub mod takeprivate;
 pub mod talks;
+pub mod firmentry;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -137,6 +138,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }).collect();
             ret(&out)
         }),
+        "firmEntryPitchAll" => { let p = firmentry::firm_entry_pitch(s); return ret(&[p.leverage, p.product, p.thin, p.pitch, p.traded, p.firms, p.slots, if p.distress { 1.0 } else { 0.0 }].map(crate::state::JsNum)); }
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),

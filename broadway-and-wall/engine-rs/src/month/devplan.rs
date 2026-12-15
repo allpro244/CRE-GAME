@@ -22,6 +22,8 @@ pub struct Plan {
     pub ltc: f64, pub ltc_max: f64, pub ltc_sized_by: u8, pub commitment: f64, pub interest_reserve: f64, pub rate_pct: f64, pub lender: &'static str,
     pub points: f64, pub points_cost: f64, pub equity: f64, pub equity_at_close: f64, pub months: f64, pub yield_on_cost: f64, pub yield_on_cost_ex_land: f64,
     pub exit_cap: f64, pub required_yield: f64, pub hurdle_ratio: f64, pub spec: f64, pub bts_share: f64,
+    /// propmarket.ts schemeUpkeep on the building as built (DevPlan.upkeep)
+    pub upkeep: super::firmplans::Upkeep,
 }
 impl Plan {
     /// Every number the plan carries, in DevPlan's order (the replay's reader).
@@ -92,6 +94,8 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     let yoc_ex = if build_basis > 0.0 { (pf.stab_noi / build_basis) * 100.0 } else { 0.0 };
     let required = pf.exit_yield_pct * (1.0 + lv::DEV_MARGIN);
     let hurdle = yoc / max(1e-6, required);
+    let (lease_share, load, loc_g, _) = super::land::scheme_upkeep(e, &super::land::as_built(&rec, &pf.built), pf.stab_noi, s.month.0);
+    let upkeep = super::firmplans::Upkeep { lease_share, load, loc_g };
     let mut mix = JsMap::new();
     for (k, v) in pf.built.mix.iter() { mix.set(super::land::class_of(k), JsNum(v)); }
     let plan = Plan {
@@ -101,7 +105,7 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
         stab_noi: pf.stab_noi, exit_yield: pf.exit_yield_pct, tax_yr1: pf.tax_yr1, market_cap: pf.exit_cap, cap_today: pf.exit_cap, tax_load_pct: pf.exit_yield_pct - pf.exit_cap,
         ltc: pf.ltc, ltc_max: pf.ltc_max, ltc_sized_by: pf.ltc_sized_by, commitment: pf.commitment, interest_reserve: pf.interest_reserve, rate_pct: pf.rate_pct,
         lender: T::CONSTRUCTION_LENDER, points: pf.points, points_cost: pf.points_cost, equity: project_cost - pf.commitment, equity_at_close: round((project_cost - pf.commitment) * 0.55),
-        months: pf.months, yield_on_cost: yoc, yield_on_cost_ex_land: yoc_ex, exit_cap: pf.exit_yield_pct, required_yield: required, hurdle_ratio: hurdle, spec: 0.5, bts_share: pf.bts_share,
+        months: pf.months, yield_on_cost: yoc, yield_on_cost_ex_land: yoc_ex, exit_cap: pf.exit_yield_pct, required_yield: required, hurdle_ratio: hurdle, spec: 0.5, bts_share: pf.bts_share, upkeep,
     };
     // `for (const k in plan) if (typeof v === "number" && !Number.isFinite(v)) return null`
     if plan.numbers().iter().any(|v| !v.is_finite()) { return None; }

@@ -1531,11 +1531,41 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   FINDING (kept): `planDevelopment` reads the site's cost draw at `rec.siteAt.ground` when the lot has
   one, but `underwriteDevelopment` passes `siteGroundMult` alone, so the same lot can be planned and
   underwritten at two cost draws. Both are ported as they stand.
+- **What pencils in the town** (step `refreshDevelopmentFeasibility`; `engine-rs/src/month/devfeas.rs`):
+  the January sample of vacant and replaceable lots (the seed's LCG over the table), each
+  underwritten at every use and rung (devplan.rs, value.ts `schemeFloorLadder`), the street's best
+  hurdle on each (item 6's streetread.rs), `redevelopmentBasis` on the kernel's new `land::land_read`
+  (the price and which evidence carried it; `land_psf` returns its price, unchanged), and the market's
+  `sitePencil`, `siteHurdle` and `infillShare`. 56 replays match on CI's run (32 run the full read,
+  about a second each).
+  TRAP: the street's read writes the economy (`equityStretch`) while the read goes on; the month's
+  `Town` (land market, lots) is struck once at the start, as TypeScript's LAND_CTX holds it.
+- **The trades and the exit valves** (steps `tickCrews`, `tickCityExits`; `engine-rs/src/month/citygrowth.rs`):
+  the first four steps of `tickCityGrowth`. dev.ts `tickCrews` (the workforce against the order book,
+  market.ts `refPipeShare`, `crewCapacity`, `jobLoad`); `tickIndustrialExit`, `tickSurplusExit` (the worst
+  old building worth more cleared, on the "indust" and "exit" streams, `onSchedule`, `surplusSf`,
+  `residenceVac`, `worthMoreCleared`, market.ts `retireStock`) and `retireOffMapSurplus`. Four functions
+  in dev.ts are now exported for the replay (an export only). 56 replays each match; the PREP shrinks old
+  buildings to one floor at three times the rent on half the copies so that both valves clear (no
+  building in the opening town is worth more cleared).
+- **An older save's pre-lets open** (deliver; devlease.rs `gen_anchor_tenant`): leasing.ts
+  `genAnchorTenant`, a pre-let filed with a size and a discount and no letter, placed at market on its
+  use's stack (signing.rs `place_on_stack`, now `pub(super)`), with the vacant-space retry. Deliver's
+  last named panic is gone. tickDevelopments' PREP files such pre-lets (too big, too small, a use the
+  building has not got); 4 deliveries place them, and 56 replays match.
+- **The auto-lease desk answers pre-lease letters** (autolease.rs `auto_lease_desk_in`, `auto_sign`): a letter on
+  the player's frame is worked as the building it will be (leasing.ts `letterView`). The view's holding stands
+  under the lot while the letter is worked, and the real holding goes back after (the loop body is one labelled
+  block, so every exit restores it). Agreed letters ride on the job (devlease.rs `commit_prelease`); nothing
+  moves until delivery. The desk's two "not ported" stops are gone (respond.rs, the player's own answer, still
+  has its stop). autoLeaseAll's PREP writes the month's letters on the frames plus letters that pass, refer and
+  are agreed; 56 replays match, and tickLeasing (which runs the desk) still matches.
+  TRAP: the desk finds a letter by id. respondAll's PREP numbered letters without moving `nextLoiId`, so a
+  pre-lease letter written after it took id 1 twice and Rust worked the wrong one. Ids are unique in a game
+  (`s.nextLoiId++`); the PREP now moves the counter.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note) and a product's plan.
-  - `refreshDevelopmentFeasibility`, `refreshLandQueue` and `tickCityGrowth` read the firms through
-    rivals.ts `streetRead` (`firmHurdle`, `canCarryAnother`, `hasFreeSlot`, `buildsAtAll`, `boxBuilds`)
-    and `claimJob`, the firms' month (item 6). They are ported after those, or with them.
+  - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
   writes the parcel table, so it is ported rather than left behind. What it does:

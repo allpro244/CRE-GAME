@@ -191,10 +191,17 @@ func begin(c: Node, at: Vector3) -> void:
 	city = c
 	_load()
 	_build_grid()
+	_build_props()
+	var w = city.get("world")
+	footway_ref = w.streets if w != null and w.get("streets") != null and w.streets.has_method("on_footway") else null
 	_make_tree()
 	_make_fx()
 	_make_look()
-	pos = at
+	pos = _clear_spot(at)
+	if trace:
+		var n := 0
+		for k in props: n += props[k].size()
+		print("TRACE begin: %d furniture obstacles; asked for %s, standing at %s" % [n, at, pos])
 	pos.y = _support(pos, 3.0)
 	vel = Vector3.ZERO
 	state = GROUND
@@ -230,6 +237,100 @@ func _build_grid() -> void:
 				grid[k].append(i)
 
 
+# Street furniture as upright cylinders [centre, radius, base y, height] from streets.gd's
+# placements (xf: kind -> cell -> [[Transform3D, Color]]), so the body, the camera and the
+# spawn point know about kiosks, shelters, parked cars, trees and posts, not only buildings.
+const PROP_SIZE := {   # kind: [radius, height] (metres)
+	"subway": [2.4, 3.2], "shelter": [1.7, 2.7], "fountain": [3.0, 1.4], "terminal": [6.0, 6.0],
+	"bench": [0.8, 0.9], "planter": [0.6, 0.9], "street_tree": [0.4, 7.0], "signal": [0.2, 4.5],
+	"sign": [0.12, 2.8], "post": [0.12, 3.0], "hydrant": [0.25, 0.8], "bin": [0.35, 1.0],
+	"bikerack": [0.6, 0.9], "meter": [0.12, 1.3], "barrier": [0.8, 1.0], "bollard": [0.15, 1.0],
+	"pile": [0.4, 2.0], "car_": [1.3, 1.5],
+}
+var props := {}           # Vector2i -> [[Vector2, r, y0, h]]
+var footway_ref = null    # streets.gd (on_footway), when the city has one
+
+func _build_props() -> void:
+	props.clear()
+	var w = city.get("world")
+	if w == null or w.get("streets") == null:
+		return
+	var xf: Dictionary = w.streets.xf
+	for kind in xf:
+		var size = PROP_SIZE.get(kind)
+		if size == null and str(kind).begins_with("car_"):
+			size = PROP_SIZE["car_"]
+		if size == null:
+			continue
+		for cell in xf[kind]:
+			for it in xf[kind][cell]:
+				var t: Transform3D = it[0]
+				var sc: float = t.basis.get_scale().y
+				var c := Vector2(t.origin.x, t.origin.z)
+				var entry := [c, float(size[0]) * max(sc, 0.5), t.origin.y, float(size[1]) * max(sc, 0.5)]
+				if str(kind).begins_with("car_"):   # a car is long: three circles along its length
+					var ax := Vector2(t.basis.x.x, t.basis.x.z).normalized()
+					var az := Vector2(t.basis.z.x, t.basis.z.z).normalized()
+					var long := ax if abs(t.basis.x.length()) >= abs(t.basis.z.length()) else az
+					for k in [-1.4, 0.0, 1.4]:
+						_add_prop([c + long * k, 1.05, t.origin.y, 1.5])
+					_add_prop([c + az * 1.4, 1.05, t.origin.y, 1.5])
+					_add_prop([c - az * 1.4, 1.05, t.origin.y, 1.5])
+				else:
+					_add_prop(entry)
+
+
+func _add_prop(e: Array) -> void:
+	var k := Vector2i(floori(e[0].x / CELL), floori(e[0].y / CELL))
+	if not props.has(k):
+		props[k] = []
+	props[k].append(e)
+
+
+func _props_near(p: Vector3, r: float) -> Array:
+	var out := []
+	var c0 := Vector2i(floori((p.x - r) / CELL), floori((p.z - r) / CELL))
+	var c1 := Vector2i(floori((p.x + r) / CELL), floori((p.z + r) / CELL))
+	for cx in range(c0.x, c1.x + 1):
+		for cz in range(c0.y, c1.y + 1):
+			out.append_array(props.get(Vector2i(cx, cz), []))
+	return out
+
+
+# a clear spot of pavement near p: outside every building and clear of furniture
+func _clear_spot(p: Vector3) -> Vector3:
+	var w = city.get("world")
+	var footway = w.streets if w != null and w.get("streets") != null and w.streets.has_method("on_footway") else null
+	for ring in 30:
+		var rad := ring * 1.5
+		var n := 1 if ring == 0 else 8 + ring * 2
+		for k in n:
+			var a := TAU * k / n
+			var q := Vector3(p.x + cos(a) * rad, 0, p.z + sin(a) * rad)
+			q.y = _ground(q)
+			var free := true
+			if footway and not footway.on_footway(Vector2(q.x, -q.z)):   # payload frame: y north = -z
+				continue
+			for i in grid.get(Vector2i(floori(q.x / CELL), floori(q.z / CELL)), []):
+				if Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), city.B[i]["ring"]):
+					free = false; break
+			if free:
+				var q2 := Vector2(q.x, q.z)
+				for e in _props_near(q, 4.0):
+					if q2.distance_to(e[0]) < float(e[1]) + 1.2:
+						free = false; break
+			if free:
+				for i in _near(q, 2.0):   # a step back from walls, too
+					var r: PackedVector2Array = city.B[i]["ring"]
+					for j in r.size():
+						if Geometry2D.get_closest_point_to_segment(Vector2(q.x, q.z), r[j], r[(j + 1) % r.size()]).distance_to(Vector2(q.x, q.z)) < 1.0:
+							free = false; break
+					if not free: break
+			if free:
+				return q
+	return p
+
+
 func _near(p: Vector3, r: float) -> Array:
 	var out := {}
 	var c0 := Vector2i(floori((p.x - r) / CELL), floori((p.z - r) / CELL))
@@ -242,13 +343,24 @@ func _near(p: Vector3, r: float) -> Array:
 
 
 # the highest floor under p no higher than p.y + up: a roof, or the street
+func _ground(p: Vector3) -> float:
+	var g: float = city._ground_y(p)
+	if footway_ref and footway_ref.on_footway(Vector2(p.x, -p.z)):
+		g = max(g, 0.15)          # streets.gd KERB_H: pavements stand a kerb above the road
+	return g
+
+
 func _support(p: Vector3, up := 0.6) -> float:
-	var best: float = city._ground_y(p)
+	var best: float = _ground(p)
 	var q := Vector2(p.x, p.z)
 	for i in grid.get(Vector2i(floori(p.x / CELL), floori(p.z / CELL)), []):
 		var x: Dictionary = city.B[i]
 		var top: float = x["y1"]
 		if top > best and top <= p.y + up and Geometry2D.is_point_in_polygon(q, x["ring"]):
+			best = top
+	for e in props.get(Vector2i(floori(p.x / CELL), floori(p.z / CELL)), []):   # stand on a kiosk or a car roof
+		var top: float = float(e[2]) + float(e[3])
+		if top > best and top <= p.y + up and q.distance_to(e[0]) < float(e[1]) * 0.8:
 			best = top
 	return best
 
@@ -282,14 +394,44 @@ func _collide() -> Vector3:
 				moved = true
 		if not moved:
 			break
+	for e in props.get(Vector2i(floori(q.x / CELL), floori(q.y / CELL)), []):
+		var top: float = float(e[2]) + float(e[3])
+		if top <= pos.y + 0.3 or float(e[2]) >= pos.y + HEIGHT:
+			continue
+		var d := q.distance_to(e[0])
+		var rr: float = float(e[1]) + R * 0.8
+		if d < rr:
+			var out: Vector2 = (q - e[0]) / d if d > 1e-4 else Vector2.RIGHT
+			q = e[0] + out * rr
 	pos.x = q.x; pos.z = q.y
 	return n
 
 
 # nearest wall or roof the segment o -> o + d*len meets: {t, p, n, top} or {}
-func _ray(o: Vector3, d: Vector3, length: float) -> Dictionary:
+func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Dictionary:
 	var best := {}
 	var bt := length
+	if with_props:
+		var o2p := Vector2(o.x, o.z)
+		var d2p := Vector2(d.x, d.z)
+		var dl := d2p.length()
+		if dl > 1e-5:
+			var dn := d2p / dl
+			for e in _props_near(o + d * length * 0.5, length * 0.5 + 3.0):
+				var c: Vector2 = e[0]
+				var r: float = float(e[1]) + 0.2
+				var proj := (c - o2p).dot(dn)
+				var perp2 := (c - o2p).length_squared() - proj * proj
+				if perp2 > r * r:
+					continue
+				var t2 := proj - sqrt(r * r - perp2)        # along the ground plane
+				if t2 < 0:
+					continue
+				var t := t2 / dl
+				if t < bt:
+					var y := o.y + d.y * t
+					if y >= float(e[2]) and y <= float(e[2]) + float(e[3]):
+						bt = t; best = {"t": t, "p": o + d * t, "n": Vector3.UP, "top": float(e[2]) + float(e[3])}
 	var mid := o + d * length * 0.5
 	var o2 := Vector2(o.x, o.z)
 	var d2 := Vector2(d.x, d.z)
@@ -899,7 +1041,7 @@ func _place_camera(delta: float, snap: bool) -> void:
 	cam_dist = lerp(cam_dist, want, 1.0 - exp(-delta * 3.0)) if not snap else want
 	var back := -Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 	var dist := cam_dist
-	var hit := _ray(cam_target, back, dist + 0.3)
+	var hit := _ray(cam_target, back, dist + 0.3, true)
 	if not hit.is_empty():
 		dist = max(0.6, float(hit["t"]) - 0.3)
 	var eye := cam_target + back * dist

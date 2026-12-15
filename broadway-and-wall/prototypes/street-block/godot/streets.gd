@@ -281,7 +281,7 @@ func build_ground(world) -> void:
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(1.08, 1.06, 1.02), 0.35, {"stain": 1.0, "footway": 1.0}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.86, 0.85, 0.84), 0.25),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
-		"gutter": W._std("concrete_floor_02", 2.0, Color(0.62, 0.61, 0.59), 0.85),
+		"gutter": W._std("concrete_floor_02", 2.0, Color(0.42, 0.41, 0.4), 0.45),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
 		"coping": _ground_mat("cobblestone_large_01", 3.0, Color(0.72, 0.72, 0.71), 0.4),
@@ -331,6 +331,7 @@ func build_ground(world) -> void:
 	W._ground(mb, "pond", shallow_mat, -0.1)
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
+	_lap("ground_polys")
 	_kerbs(mb, M)
 	_lap("kerbs")
 	_markings(mb, M)

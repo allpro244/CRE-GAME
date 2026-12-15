@@ -1799,6 +1799,36 @@ the month much. So:
   - TRAP: firmMind.ts `sourceOf` reads `r.capital` before the mind's. A PREP that sets only `mind.capital`
     changes what `mindOf` says but not `sourceOf`.
 
+- **Foreclosure sales** (step `tickAuction`, run through viaRs; `engine-rs/src/month/auction.rs`). auction.ts as
+  #1283 left it, with no courthouse auction:
+  - The banks notice sales on the street's buildings (`tickBankForeclosures`). Borrowers who can, and should,
+    reinstate. A desk files on its own row three months unpaid, modifies a loan whose building carries its coupon,
+    or carries one rather than break its capital target.
+  - A funded reinstate pulls your building out (playerworkout.rs).
+  - Each August after the third July, the files settle on credit bids (`settleForeclosures`):
+    - your notes take their deeds (paying the borrower any excess over your claim);
+    - your buildings under a workout go to their lenders (`yoursToLender`: the senior, then the junior; guarantees;
+      a firm holding your paper books the deed; the desk lists its REO with the surplus owed past its claim);
+    - the banks' files go to their REO desks.
+  - Uses actions.ts `transferGroundLeaseOffBook` (ported here) and rivaldebt.rs `target_capital` (lenders.ts
+    `lenderConstitution().target`).
+  - portfoliosale.ts `openReoPortfolio` (a desk that took two or more deeds this August opens a package) is the
+    listings session's (#1317). Until it lands it is a named `todo!`, and the PREP gives each firm's file its own desk.
+  - The PREP covers:
+    - Augusts after the third July, and other months;
+    - notes filed and past their July (some worth more than owed);
+    - workouts in foreclosure, senior or junior, with mezz behind, recourse or not, accrued interest, a firm
+      holding your paper, or no debt left;
+    - the banks' files: past their July or not, firms able or not to cure, stressed, a dead firm, a listing in the
+      way, a row on another desk;
+    - rows three months unpaid to notice, modify or carry (a thin desk, a lot, a desk wound up).
+  - 140 replays match (fuzz 9). rs-shadow and rs-drive: 3 months on 2 seeds (the August settlement is proven by
+    the replay). Temporary counters reached every branch but one, which is unreachable:
+    yoursToLender's surplus to you. The credit bid is at most the debt, and the net is under the bid after fees.
+  - TRAP: a listing's REO numbers (loanBasis, mark, reoBook, reoLoss, reserve) are NaN where the market cannot
+    price the as-is value. TypeScript writes them as null. Built through `json!`, a NaN became an absent field,
+    so they are set on the struct.
+
 #### Item 5: development and the city (map, 2026-12-14)
 
 What the month runs of development and the city, in sim.ts's order, still in TypeScript:

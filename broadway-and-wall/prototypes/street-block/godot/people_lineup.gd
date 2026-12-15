@@ -44,6 +44,10 @@ func _initialize() -> void:
 	if args.has("style"):
 		for b in ppl.crowd.size():
 			ppl.crowd[b][0].material_override.set_shader_parameter("debug_style", int(args["style"]))
+	if args.has("coat"):
+		for b in ppl.crowd.size():
+			for l in 3:
+				ppl.crowd[b][l].material_override.set_shader_parameter("debug_coat", int(args["coat"]))
 	if args.has("allhair"):
 		for b in ppl.crowd.size():
 			ppl.crowd[b][0].material_override.set_shader_parameter("debug_all_hair", true)

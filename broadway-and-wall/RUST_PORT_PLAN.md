@@ -1412,6 +1412,14 @@ the month much. So:
   TRAP: tickLoan mutates the deed's loan in place while fundableNow walks the book (lineBase reads every
   balance), so the Rust writes through `s.holdings` at each step rather than on a copy. In the renewal the
   new note is on the deed before its fee is drawn (the line's base reads it).
+- **A desk sells the player's loan** (step `maybeSellYourLoan`; `engine-rs/src/month/sellyourloan.rs`): notes.ts
+  `sellYourDefaultToACompetitor` (each debt buyer, `paperBuyers`, that admits the building offers its bid for the
+  deed, `firmLimit`, discounted at its own rate to the July auction and capped at the balance; the bank takes the
+  best if it beats `paperAsk`; the buyer's third in equity and the rest on its line, the bank's loss charged, the
+  file's lender and the loan's holder are the firm's, a firm-held loan row) and the performing loans a pressed desk
+  sells to a debt fund with room, the largest first, one a desk. The plan's shared `Room` is a speed memo only;
+  the Rust prices each firm alone. 48 replays identical (both sales, from five desks); shadowed and driven
+  identical, levered and idle.
 - **The holdings loop in the month** (steps `holdingsMonth` and `debtClaims`; `engine-rs/src/month/holdingsmonth.rs`):
   sim.ts's loop over the player's deeds, moved verbatim into `holdingsMonth` (a renovation finished, the deed's
   income and its trailing twelve months, tickLoan, the books and the income statement's revenue, the lease-up

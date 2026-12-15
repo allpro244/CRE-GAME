@@ -1,5 +1,5 @@
-# Light and atmosphere for the city: time of day, sky, sun and moon, fog and haze,
-# night lighting (lit windows, street lamps), seasons and weather, and what each
+# Light and atmosphere for the city: the daylight hour, sky, sun, fog and haze, the far
+# shore, seasons and weather, and what each
 # quality tier turns on. city.gd makes one in _lights_and_sky() and hands it the
 # sun and the environment; the game drives it from its month and turn:
 #
@@ -17,27 +17,25 @@
 # the hour is held to daylight, the sun at least MIN_SUN_EL above the horizon for the
 # month, so morning and golden hour exist but dusk and night never come.
 #   atmo.set_tier(t)                   0 low, 1 medium, 2 high (city.apply_tier calls it)
-#   atmo.attach_world(world)           after world.gd has built (lamps, water)
+#   atmo.attach_world(world)           after world.gd has built (water, the probe)
 #
 # The sun follows the real sun path at New York's latitude for the month, so a
 # winter afternoon is low and golden, a summer noon high and white.
 #
 # What each tier turns on (lighting only; city.gd's apply_tier does the rest):
 #   0 low     sun shadows 2 splits to 500 m, glow (cheap, 4 mips), fog and haze,
-#             lamp glow sprites (no real lights), no SSAO/SSIL/SSR/SDFGI, no probe
-#   1 medium  + SSAO, 4 splits to 1000 m, 6 real lamp lights near the camera,
+#             no SSAO/SSIL/SSR/SDFGI, no probe
+#   1 medium  + SSAO, 4 splits to 1000 m,
 #             one reflection probe (city in the glass, updated when time/place move)
-#   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, 16 real lamp
-#             lights, shadows to 1600 m
+#   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
+#             shadows to 1600 m
 #
-# Shared with other shaders: global uniforms city_night (0..1), city_wet (0..1),
+# Shared with other shaders: global uniforms city_wet (0..1),
 # city_snow (0..1) — a wall, ground or roof shader may read them with
 # `global uniform float city_wet;`.
 extends Node3D
 
 const LAT := 40.7                 # New York
-const LAMP_HEAD := 3.32           # the glTF lamp's lantern, metres above its base
-const LAMP_CELL := 60.0
 const MIN_SUN_EL := 6.0          # degrees: the lowest the sun may be (golden hour, never dusk)
 
 var sun: DirectionalLight3D
@@ -53,8 +51,6 @@ var game_sky: Dictionary = {}     # set_sky(): continuous weather from the game,
 
 # derived state
 var sun_el := 30.0                # degrees
-var night := 0.0                  # 0 day .. 1 night
-var lamps_on := 0.0
 var _wet := 0.0
 var _snow := 0.0
 var _cover := 0.35
@@ -63,33 +59,20 @@ var _sat := 1.0
 var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
 
-# lamps
-var lamp_pos: PackedVector3Array = PackedVector3Array()
-var lamp_grid: Dictionary = {}    # Vector2i -> PackedInt32Array
-var halo_mat: ShaderMaterial
-var pool_mat: ShaderMaterial
-var lamp_nodes: Array = []
-var lamp_glass: Array = []        # the glTF lantern's materials, made to glow
-var lights: Array = []            # OmniLight3D pool, moved to the lamps nearest the camera
-var light_t := 0.0
 var probe: ReflectionProbe
 var water_mats: Array = []
 var rain: GPUParticles3D
 
 # Elevation-keyed palette (degrees of sun elevation -> colours). Linear HDR-ish values.
-const EL := [-18.0, -10.0, -5.0, -1.5, 2.0, 6.0, 12.0, 25.0, 60.0]
+const EL := [2.0, 6.0, 12.0, 25.0, 60.0]
 const ZENITH := [
-	Color(0.010, 0.016, 0.04), Color(0.016, 0.03, 0.075), Color(0.04, 0.08, 0.2), Color(0.09, 0.16, 0.36),
 	Color(0.14, 0.26, 0.52), Color(0.17, 0.33, 0.64), Color(0.18, 0.37, 0.72), Color(0.16, 0.36, 0.76), Color(0.12, 0.31, 0.74)]
 const HORIZON := [
-	Color(0.03, 0.025, 0.028), Color(0.06, 0.06, 0.1), Color(0.26, 0.24, 0.36), Color(0.85, 0.48, 0.3),
 	Color(1.0, 0.6, 0.34), Color(0.98, 0.74, 0.52), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
 const GLOW := [
-	Color(0.0, 0.0, 0.0), Color(0.05, 0.03, 0.05), Color(0.45, 0.2, 0.12), Color(1.0, 0.42, 0.16),
 	Color(1.0, 0.5, 0.2), Color(1.0, 0.62, 0.3), Color(1.0, 0.75, 0.5), Color(0.9, 0.85, 0.75), Color(0.8, 0.82, 0.85)]
 const SUNCOL := [
-	Color(1.0, 0.4, 0.2), Color(1.0, 0.4, 0.2), Color(1.0, 0.42, 0.2), Color(1.0, 0.45, 0.2),
-	Color(1.0, 0.55, 0.28), Color(1.0, 0.7, 0.45), Color(1.0, 0.83, 0.66), Color(1.0, 0.93, 0.84), Color(1.0, 0.97, 0.93)]
+	Color(1.0, 0.55, 0.28), Color(1.0, 0.7, 0.45), Color(1.0, 0.83, 0.66), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
 
 
 static func _pal(tab: Array, el: float) -> Color:
@@ -109,7 +92,7 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env = p_env
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
-		for gname in ["city_night", "city_wet", "city_snow"]:
+		for gname in ["city_wet", "city_snow"]:
 			RenderingServer.global_shader_parameter_add(gname, RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 	sky_mat = ShaderMaterial.new()
 	sky_mat.shader = load("res://sky.gdshader")
@@ -153,8 +136,6 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun.shadow_blur = 1.2
 	sun.shadow_normal_bias = 1.4
 	sun.directional_shadow_blend_splits = true
-	_make_lamp_materials()
-	_make_lights()
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() < 2: continue
@@ -176,7 +157,6 @@ func attach_world(w: Node3D) -> void:
 		seed = float(C["source"].get("seed", 1))
 	sky_mat.set_shader_parameter("shore_az", fposmod(seed * 2.399963, TAU))
 	sky_mat.set_shader_parameter("shore_seed", fposmod(seed, 97.0))
-	_build_lamps()
 	_take_water()
 	_update()
 
@@ -245,8 +225,6 @@ func set_tier(t: int) -> void:
 	sun.light_angular_distance = 0.5 if t == 2 else 0.0
 	if vp:
 		vp.positional_shadow_atlas_size = 0
-	for i in lights.size():
-		lights[i].visible = false
 	_probe_hours = -100.0
 	if probe:
 		probe.visible = t >= 1
@@ -301,10 +279,6 @@ func _update() -> void:
 	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
 	var summer := 1.0 if month in [6, 7, 8] else (0.4 if month in [5, 9] else 0.0)
 
-	night = 1.0 - smoothstep(-8.0, 1.0, el)
-	lamps_on = 1.0 - smoothstep(-1.0, 6.0, el + dull * 6.0)
-	var windows := clampf(1.0 - smoothstep(-7.0, 4.0, el + dull * 5.0), 0.0, 1.0)
-
 	# sky
 	var zen := _pal(ZENITH, el)
 	var hor := _pal(HORIZON, el)
@@ -313,90 +287,66 @@ func _update() -> void:
 	zen = zen.lerp(grey * 0.85, dull * 0.8)
 	hor = hor.lerp(grey, dull * 0.75)
 	glow = glow * (1.0 - dull * 0.85)
-	# the city's own glow on the night haze (sodium and LED light pollution)
-	hor += Color(0.075, 0.05, 0.032) * night * (1.0 + dull * 1.5)
 	sky_mat.set_shader_parameter("zenith_col", zen)
 	sky_mat.set_shader_parameter("horizon_col", hor)
 	sky_mat.set_shader_parameter("glow_col", glow)
-	sky_mat.set_shader_parameter("glow_amt", lerpf(0.25, 1.0, 1.0 - smoothstep(4.0, 30.0, el)) * (1.0 - night * 0.8))
+	sky_mat.set_shader_parameter("glow_amt", lerpf(0.25, 1.0, 1.0 - smoothstep(4.0, 30.0, el)))
 	sky_mat.set_shader_parameter("ground_col", hor * 0.55)
 	sky_mat.set_shader_parameter("sun_col", _pal(SUNCOL, el))
 	sky_mat.set_shader_parameter("sun_dir", sd)
-	var md := Vector3(-sd.x, 0.0, -sd.z).normalized() * 0.75 + Vector3(0, 0.66, 0)
-	sky_mat.set_shader_parameter("moon_dir", md.normalized())
-	sky_mat.set_shader_parameter("night", night)
 	sky_mat.set_shader_parameter("cover", _cover)
 	sky_mat.set_shader_parameter("cloud_dark", 1.0 if weather == "rain" else 0.0)
 	var lit := _pal(SUNCOL, el).lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
-	lit += Color(0.07, 0.05, 0.035) * night
 	sky_mat.set_shader_parameter("cloud_lit", lit * (1.0 - dull * 0.35))
-	# the far shore: lit land by day, a dark silhouette at dusk, the towns' lights at night
+	# the far shore: green or brown land by season, white under snow, greyed by the air
 	var land := Color(0.30, 0.34, 0.30).lerp(Color(0.38, 0.33, 0.27), winter) * smoothstep(-6.0, 12.0, el) * 0.8
 	land = land.lerp(Color(0.6, 0.62, 0.66), _snow * 0.7)
 	land += zen * 0.35
 	sky_mat.set_shader_parameter("shore_col", land * (1.0 - dull * 0.3))
-	sky_mat.set_shader_parameter("shore_lights", windows)
 	sky_mat.set_shader_parameter("cloud_shade", (hor.lerp(zen, 0.4) * 0.75).lerp(grey * 0.7, dull))
 
-	# sun by day, the moon by night: one directional light
-	if el > -3.0:
-		var e := maxf(el, 2.5)
-		sun.look_at_from_position(Vector3.ZERO, -_dir(e, s.y), Vector3.UP if absf(e) < 89.0 else Vector3.FORWARD)
-		sun.light_color = _pal(SUNCOL, el)
-		# peak ~1.8: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
-		var energy := 1.6 * smoothstep(-3.0, 3.0, el) * lerpf(0.8, 1.0, smoothstep(3.0, 25.0, el))
-		sun.light_energy = energy * (1.0 - dull * 0.82)
-		sun.shadow_opacity = 1.0 - dull * 0.7
-	else:
-		sun.look_at_from_position(Vector3.ZERO, -md.normalized(), Vector3.UP)
-		sun.light_color = Color(0.55, 0.66, 0.95)
-		sun.light_energy = 0.3 * smoothstep(-3.0, -8.0, el) * (1.0 - dull * 0.8)
-		sun.shadow_opacity = 0.7
+	# the sun (never below MIN_SUN_EL)
+	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
+	sun.light_color = _pal(SUNCOL, el)
+	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
+	sun.light_energy = 1.6 * lerpf(0.8, 1.0, smoothstep(3.0, 25.0, el)) * (1.0 - dull * 0.82)
+	sun.shadow_opacity = 1.0 - dull * 0.7
 
-	# ambient: the sky gives it by day. Near sunset the shade is lit by the blue zenith,
-	# not the orange horizon, so shadows go cool while sunlit walls go gold. At night a
-	# little moonlit sky and the city's own warm bounce keep the streets readable.
-	var low_sun := smoothstep(-4.0, 3.0, el) * (1.0 - smoothstep(10.0, 24.0, el))
-	var night_amb := Color(0.045, 0.05, 0.075).lerp(Color(0.07, 0.055, 0.045), 0.35)
-	# blue hour (sun 4-10 degrees down) keeps a bright blue sky; deep night starts after
-	var deep := 1.0 - smoothstep(-14.0, -6.0, el)
-	# the whole dome lights the shade, not the deep zenith alone: half horizon, so shade is blue-grey, not ink
-	env.ambient_light_color = zen.lerp(hor, 0.5).lerp(night_amb, deep)
-	env.ambient_light_sky_contribution = clampf(0.55 - 0.3 * low_sun - 0.5 * deep, 0.0, 1.0)
-	env.ambient_light_energy = lerpf(0.95, 1.0, night) * (1.0 + dull * 0.4)
+	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
+	# so shade is blue-grey, not ink). Near sunset the shade leans to the blue zenith,
+	# not the orange horizon, so shadows go cool while sunlit walls go gold.
+	var low_sun := 1.0 - smoothstep(10.0, 24.0, el)
+	env.ambient_light_color = zen.lerp(hor, 0.5)
+	env.ambient_light_sky_contribution = 0.55 - 0.3 * low_sun
+	env.ambient_light_energy = 0.95 * (1.0 + dull * 0.4)
 
-	# haze and fog: aerial perspective makes distance read as distance
-	# fog takes the horizon's hue but not its full strength, so a sunset hazes rather than drowns
+	# haze: aerial perspective makes distance read as distance. The horizon's hue but
+	# not its full strength, so a low sun hazes rather than drowns.
 	var fog_col := hor.lerp(zen, 0.3).lerp(Color(hor.get_luminance(), hor.get_luminance(), hor.get_luminance()), 0.35) * 0.85
 	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
 	env.fog_light_color = fog_col * (1.0 - dull * 0.35)
 	env.fog_light_energy = 1.0
-	# 0.00012/m: extinction 3.9/visibility, a fair day's ~30 km
-	env.fog_density = 0.00012 * _haze * (1.0 + 0.4 * smoothstep(-2.0, 8.0, el) * (1.0 - smoothstep(8.0, 25.0, el))) * (1.0 + night * 0.3)
-	env.fog_aerial_perspective = 0.3 if night < 0.5 else 0.15
-	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull) * (1.0 - night)
+	# 0.00012/m: extinction 3.9/visibility, a fair day's ~30 km; a little thicker at low sun
+	env.fog_density = 0.00012 * _haze * (1.0 + 0.4 * (1.0 - smoothstep(8.0, 25.0, el)))
+	env.fog_aerial_perspective = 0.3
+	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
-	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0008 * (1.0 + night)
+	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0008
 
-	# exposure and grading: night is kept dark but readable; golden hour warm and rich
-	# the eye opens up as the light falls: a little more exposure at low sun and dusk
-	env.tonemap_exposure = (lerpf(1.0, 1.35, night) + 0.25 * low_sun + 0.6 * (night - deep) * (1.0 - deep)) * (1.0 + dull * 0.2)
-	var golden := smoothstep(-2.0, 4.0, el) * (1.0 - smoothstep(10.0, 22.0, el))
-	_sat = 1.06 + golden * 0.08 - dull * 0.18 - winter * 0.06 + summer * 0.04 - night * 0.05
+	# exposure and grading: rich and warm, never grey; golden hour richer still
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.2)
+	var golden := 1.0 - smoothstep(10.0, 22.0, el)
+	_sat = 1.12 + golden * 0.08 - dull * 0.16 - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
-	env.adjustment_contrast = 1.05 + golden * 0.04 - dull * 0.05
+	env.adjustment_contrast = 1.06 + golden * 0.04 - dull * 0.05
 	env.adjustment_brightness = 1.0
-	env.glow_intensity = lerpf(0.35, 0.9, night)
-	env.glow_bloom = lerpf(0.02, 0.06, night)
+	_grade(golden * (1.0 - dull), dull)
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.02
 
-	# night lighting: windows, lamps
-	if world and world.has_method("set_night"):
-		world.set_night(windows)
-	RenderingServer.global_shader_parameter_set("city_night", windows)
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
 	_dev_off()
-	_lamps_update()
 	for m in water_mats:
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
 		m.set_shader_parameter("rough", 0.12 if weather == "rain" else 0.035)
@@ -416,178 +366,36 @@ func _dev_off() -> void:
 				env.set(k + "_enabled", false)
 
 
-# ------------------------------------------------------------------ street lamps at night
-
-const HALO_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-uniform vec3 col : source_color = vec3(1.0, 0.78, 0.5);
-uniform float amt = 1.0;
-varying float far;
-void vertex() {
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-	float d = length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
-	far = smoothstep(80.0, 1200.0, d);
-	VERTEX *= max(1.0, d * 0.0045);
-	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
-}
-void fragment() {
-	float r = length(UV - 0.5) * 2.0;
-	float a = exp(-r * r * 7.0) * 0.9 + smoothstep(0.22, 0.0, r) * 2.5;
-	// far lamps through the haze: a little dimmer and warmer
-	ALBEDO = col * a * amt * mix(1.0, 0.7, far);
-}
-"""
-
-const POOL_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-uniform vec3 col : source_color = vec3(1.0, 0.78, 0.5);
-uniform float amt = 1.0;
-void fragment() {
-	float r = length(UV - 0.5) * 2.0;
-	float a = pow(max(1.0 - r, 0.0), 2.4);
-	ALBEDO = col * a * amt * 0.3;
-}
-"""
-
-
-func _make_lamp_materials() -> void:
-	halo_mat = ShaderMaterial.new()
-	halo_mat.shader = Shader.new()
-	halo_mat.shader.code = HALO_SHADER
-	pool_mat = ShaderMaterial.new()
-	pool_mat.shader = Shader.new()
-	pool_mat.shader.code = POOL_SHADER
-
-
-func _make_lights() -> void:
-	for i in 16:
-		var l := OmniLight3D.new()
-		# a kerb lamp lights a pool ~10 m across and spills to ~20 m
-		l.omni_range = 20.0
-		l.omni_attenuation = 1.1
-		l.light_energy = 7.0
-		l.light_color = Color(1.0, 0.78, 0.52)
-		l.shadow_enabled = false
-		l.light_specular = 0.4
-		l.visible = false
-		add_child(l)
-		lights.append(l)
-
-
-func _build_lamps() -> void:
-	for n in lamp_nodes:
-		n.queue_free()
-	lamp_nodes = []
-	lamp_pos = PackedVector3Array()
-	lamp_grid = {}
-	var xf: Dictionary = world.get("prop_xf").get("lamp", {}) if world.get("prop_xf") != null else {}
-	var halo_q := QuadMesh.new()
-	halo_q.size = Vector2(1.1, 1.1)
-	var pool_q := PlaneMesh.new()
-	pool_q.size = Vector2(15.0, 15.0)
-	for cell in xf:
-		var xs: Array = xf[cell]
-		if xs.is_empty():
-			continue
-		var c := Vector3.ZERO
-		for x in xs: c += x.origin
-		c /= xs.size()
-		var mh := MultiMesh.new()
-		mh.transform_format = MultiMesh.TRANSFORM_3D
-		mh.mesh = halo_q
-		mh.instance_count = xs.size()
-		var mp := MultiMesh.new()
-		mp.transform_format = MultiMesh.TRANSFORM_3D
-		mp.mesh = pool_q
-		mp.instance_count = xs.size()
-		for i in xs.size():
-			var o: Vector3 = (xs[i] as Transform3D).origin
-			var head := o + Vector3(0, LAMP_HEAD, 0)
-			mh.set_instance_transform(i, Transform3D(Basis(), head - c))
-			mp.set_instance_transform(i, Transform3D(Basis(), o + Vector3(0, 0.06, 0) - c))
-			var k := lamp_pos.size()
-			lamp_pos.append(head)
-			var g := Vector2i(floori(head.x / LAMP_CELL), floori(head.z / LAMP_CELL))
-			if not lamp_grid.has(g):
-				lamp_grid[g] = PackedInt32Array()
-			lamp_grid[g].append(k)
-		for pair in [[mh, halo_mat, 2600.0], [mp, pool_mat, 420.0]]:
-			var mmi := MultiMeshInstance3D.new()
-			mmi.multimesh = pair[0]
-			mmi.material_override = pair[1]
-			mmi.position = c
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mmi.visibility_range_end = pair[2]
-			mmi.visible = false
-			add_child(mmi)
-			lamp_nodes.append(mmi)
-	# the lantern's own glass and bulb glow too (shared materials of the glTF prop)
-	lamp_glass = []
-	var meshes: Array = world.get("prop_meshes").get("lamp", []) if world.get("prop_meshes") != null else []
-	for part in meshes:
-		var m: Mesh = part[0]
-		for si in m.get_surface_count():
-			var mat := m.surface_get_material(si)
-			if mat is StandardMaterial3D and (mat.resource_name.contains("glass") or mat.resource_name.contains("bulb")):
-				lamp_glass.append(mat)
-
-
-func _lamps_update() -> void:
-	var on := lamps_on > 0.02
-	var col := Color(1.0, 0.76, 0.48)
-	for n in lamp_nodes:
-		n.visible = on
-	halo_mat.set_shader_parameter("amt", lamps_on * 1.4)
-	halo_mat.set_shader_parameter("col", col)
-	pool_mat.set_shader_parameter("amt", lamps_on * (1.0 + _wet * 0.8))
-	pool_mat.set_shader_parameter("col", col)
-	for mat in lamp_glass:
-		mat.emission_enabled = on
-		mat.emission = col
-		mat.emission_energy_multiplier = 3.0 * lamps_on
-	if not on:
-		for l in lights:
-			l.visible = false
-
-
-func _process(delta: float) -> void:
-	light_t -= delta
-	if light_t > 0.0:
+# The colour grade, after tone mapping: a split tone, highlights a little warm and
+# shadows a little cool (the look of a sunny afternoon on film), warmer at golden hour,
+# flatter under cloud. Rebuilt only when it changes.
+var _grade_key := Vector2(-1, -1)
+func _grade(gold: float, dull: float) -> void:
+	var k := Vector2(snappedf(gold, 0.05), snappedf(dull, 0.05))
+	if k == _grade_key:
 		return
-	light_t = 0.25
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	# real lights on the lamps nearest the camera (tier 1: 6, tier 2: 16)
-	var n_l: int = [0, 6, 8][tier]
-	if lamps_on > 0.02 and n_l > 0 and not lamp_pos.is_empty() and cam.global_position.y < 260.0:
-		var p := cam.global_position
-		var fwd := -cam.global_transform.basis.z
-		var at := p + fwd * clampf(p.y * 1.2, 10.0, 120.0)
-		var g := Vector2i(floori(at.x / LAMP_CELL), floori(at.z / LAMP_CELL))
-		var cand: Array = []
-		for dx in range(-2, 3):
-			for dz in range(-2, 3):
-				for k in lamp_grid.get(g + Vector2i(dx, dz), PackedInt32Array()):
-					cand.append([lamp_pos[k].distance_squared_to(at), k])
-		cand.sort_custom(func(a, b): return a[0] < b[0])
-		for i in lights.size():
-			var l: OmniLight3D = lights[i]
-			if i < n_l and i < cand.size():
-				l.position = lamp_pos[cand[i][1]] - Vector3(0, 0.25, 0)
-				l.light_energy = 7.0 * lamps_on
-				l.visible = true
-			else:
-				l.visible = false
-	else:
-		for l in lights:
-			l.visible = false
+	_grade_key = k
+	var warm := (0.04 + 0.05 * k.x) * (1.0 - k.y * 0.7)
+	var cool := 0.02 * (1.0 - k.y * 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(0.0, 0.0, cool * 0.5))
+	g.set_color(1, Color(1.0, 1.0 - warm * 0.4, 1.0 - warm * 1.6))
+	g.add_point(0.25, Color(0.25 - cool * 0.5, 0.25, 0.25 + cool))
+	g.add_point(0.7, Color(0.7 + warm * 0.5, 0.7 + warm * 0.1, 0.7 - warm))
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 256
+	env.adjustment_color_correction = t
+
+
+func _process(_delta: float) -> void:
+	# the reflection probe follows the camera across the city
 	if probe and tier >= 1:
-		var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
-		if f.distance_to(_probe_at) > 350.0:
-			_refresh_probe()
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
+			if f.distance_to(_probe_at) > 350.0:
+				_refresh_probe()
 
 
 # ------------------------------------------------------------------ reflections and water

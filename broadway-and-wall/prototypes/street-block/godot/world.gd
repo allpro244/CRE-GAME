@@ -628,11 +628,6 @@ func set_dyn(items: Array) -> void:
 			_build_cell(key)
 
 
-func set_night(v: float) -> void:
-	for k in wall_mats:
-		wall_mats[k].set_shader_parameter("night", v)
-
-
 # ------------------------------------------------------------------ water (step 4, light: atmosphere.gd drives it)
 
 var water_mats: Array = []

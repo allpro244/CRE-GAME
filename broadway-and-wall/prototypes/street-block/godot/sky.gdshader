@@ -1,8 +1,9 @@
 // The city's sky (atmosphere.gd sets every uniform from the time of day, season and weather).
-// A sky gradient that follows the sun (warm horizon at golden hour, blue hour, night),
-// the sun's disc and haze, drifting clouds lit from the sun's side, stars and the moon.
+// A sky gradient that follows the sun (deep blue at noon, warm horizon at golden hour),
+// the sun's disc and haze, drifting clouds lit from the sun's side, the far shore.
+// Daylight only: the game has no night (owner, 2026-12-15).
 // Cheap: no ray marching. The radiance (reflections, ambient) is drawn from the same
-// function at low resolution; stars and the sun's sharp disc only in the visible sky.
+// function at low resolution; the sun's sharp disc only in the visible sky.
 shader_type sky;
 render_mode use_debanding;
 
@@ -12,9 +13,7 @@ uniform vec3 glow_col : source_color = vec3(1.0, 0.7, 0.45);   // the haze round
 uniform vec3 ground_col : source_color = vec3(0.25, 0.27, 0.3);
 uniform vec3 sun_col : source_color = vec3(1.0, 0.95, 0.85);
 uniform vec3 sun_dir = vec3(0.0, 0.5, -0.8);                   // towards the sun (may be below the horizon)
-uniform vec3 moon_dir = vec3(0.3, 0.6, 0.7);
 uniform float glow_amt = 0.5;          // haze round the sun, stronger low in the sky
-uniform float night = 0.0;             // 0 day .. 1 full night (stars, moon)
 uniform float cover = 0.35;            // cloud cover 0 clear .. 1 overcast
 uniform float cloud_dark = 0.0;        // rain clouds
 uniform vec3 cloud_lit : source_color = vec3(1.0, 0.97, 0.92);
@@ -26,7 +25,7 @@ uniform float shore_seed = 3.0;
 uniform float shore_az = 4.2;          // radians from north towards east: where the mainland lies
 uniform float shore_amt = 1.0;         // 0 open sea all round
 uniform vec3 shore_col : source_color = vec3(0.32, 0.36, 0.36);   // the near ridge's colour in this light
-uniform float shore_lights = 0.0;      // the far towns' lights at night
+
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -87,15 +86,6 @@ void sky() {
 		col = mix(col, far_c, smoothstep(far_r + aa, far_r - aa, h) * step(0.0005, far_r));
 		float in_near = smoothstep(near_r + aa, near_r - aa, h) * step(0.0005, near_r);
 		col = mix(col, near_c, in_near);
-		// lights of the towns along the near shore at night
-		if (shore_lights > 0.0 && !AT_CUBEMAP_PASS) {
-			vec2 cell = floor(vec2(az * 900.0, h * 1400.0));
-			float r = hash12(cell + shore_seed);
-			// towns, not a string of beads: lights gather where a town is, along the water
-			float town = smoothstep(0.55, 0.7, fbm(ring * 40.0 + shore_seed * 2.3, 3));
-			float lit = step(0.9, r) * town * in_near * smoothstep(near_r, 0.0, h);
-			col += vec3(1.0, 0.75, 0.45) * lit * shore_lights * (0.5 + r);
-		}
 	}
 
 	// clouds on a plane above the city
@@ -122,17 +112,6 @@ void sky() {
 		// the sun's disc and its tight bloom
 		float disc = smoothstep(0.99985, 0.99993, mu);
 		col += sun_col * (disc * 24.0 + pow(max(mu, 0.0), 1800.0) * 1.5) * sun_up * clear * smoothstep(-0.02, 0.02, h);
-		// stars, twinkling, gone near the haze of the horizon
-		if (night > 0.01 && h > 0.0) {
-			vec3 q = floor(d * 380.0);
-			vec2 cellp = vec2(q.x + q.y * 157.0, q.z - q.y * 91.0);
-			float s = hash12(cellp);
-			float star = step(0.9965, s) * (0.4 + 0.6 * hash12(cellp * 1.3)) * (0.75 + 0.25 * sin(TIME * 3.0 + s * 90.0));
-			col += vec3(0.9, 0.93, 1.0) * star * 1.6 * night * smoothstep(0.05, 0.35, h) * clear;
-		}
-		// the moon
-		float mm = dot(d, normalize(moon_dir));
-		col += vec3(0.85, 0.88, 0.95) * (smoothstep(0.99990, 0.99995, mm) * 6.0 + pow(max(mm, 0.0), 300.0) * 0.25) * night * clear;
 	}
 	COLOR = col * intensity;
 }

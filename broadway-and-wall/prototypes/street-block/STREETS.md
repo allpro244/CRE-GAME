@@ -24,6 +24,7 @@ town. `world.gd` hands the ground and the street furniture to **`godot/streets.g
 | Sidewalk sheds: on some faces of four-floor-plus facades standing on (or within 2.8 m of) the building line, a run of 3.05 m bays from the facade to half a metre short of the kerb: pipe posts with knee braces, hunter-green parapet, pale soffit with a strip light a bay. No trees, lamps or small furniture under them | `faces`, building rings (`W.bidx`) | `_plan_sheds`, `_place_sheds`, `in_shed` |
 | Street vendors: hot-dog carts under blue and yellow umbrellas at avenue corners; green newsstands with magazines on the widest footways (no text) | `faces` (road ≥ 5 m, footway ≥ 3.2 / 3.8 m) | `_plan_vendors` |
 | Vacant lots (the game's empty `land` lots, 29% of the test town): gravel worn to dirt, weeds in clumps by the season, a chain-link fence along the street sides with a gate gap now and then, a self-seeded young tree or two; dressed only while nothing of the game's stands on the lot (`W.dyn`) | `parcels` (`cls` land), lot rings | `_yard`, `_vacant_ground`, `_vacant_items`, `chainlink.gdshader`, `ground.gdshader` (`weeds`) |
+| Set into the walk: diamond-plate cellar doors against shop fronts, vent grates on wide avenue footways, utility covers and valve boxes everywhere | `faces`, lot class | `_faces`, `plate.gdshader`, `ventbars.gdshader` |
 
 Lots' yards: `dress_lot(bbl)` / `clear_lot(bbl)` (buildings' `_dyn_building` calls them;
 both idempotent, a footprint signature from `W.dyn` decides a redress). An apartment house

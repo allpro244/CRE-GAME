@@ -86,6 +86,16 @@ export function ifaceReport(): Record<string, Count> {
     .map(([k, v]) => [k, { ...v, fell: { ...v.fell }, diffs: v.diffs.map((d) => ({ ...d })) }]));
 }
 export function ifaceReset(): void { counts.clear(); }
+/** The report's totals, and whether an engine is installed (the page's probe: tools/iface-probe.mjs). */
+export function ifaceTotals(): { engine: boolean; calls: number; rs: number; same: number; differ: number; wrote: number; crossings: number; fell: Record<string, number>; tsMs: number; rsMs: number } {
+  const t = { engine: !!engine, calls: 0, rs: 0, same: 0, differ: 0, wrote: 0, crossings: 0, fell: {} as Record<string, number>, tsMs: 0, rsMs: 0 };
+  for (const c of counts.values()) {
+    t.calls += c.calls; t.rs += c.rs; t.same += c.same; t.differ += c.differ; t.wrote += c.wrote; t.crossings += c.crossings;
+    t.tsMs += c.tsMs; t.rsMs += c.rsMs;
+    for (const [k, n] of Object.entries(c.fell)) t.fell[k] = (t.fell[k] ?? 0) + n;
+  }
+  return t;
+}
 
 // ---- the engine, the town and the held state ----
 let engine: IfaceEngine | null = null;
@@ -129,6 +139,7 @@ const reviver = (_k: string, v: unknown): unknown => {
 function townReady(): boolean {
   if (!engine || !town) return false;
   const table = town.parcels(), adj = town.adjacency(), cuts = town.cuts();
+  if (!table) return false;
   if (townAt && townAt.table === table && townAt.adj === adj && townAt.cuts === cuts) return true;
   const p = engine.parcels_load(JSON.stringify(table)), a = engine.adjacency_load(JSON.stringify(adj ?? null));
   if (String(p).startsWith("error") || String(a).startsWith("error")) { townAt = null; return false; }
@@ -301,4 +312,4 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
 }
 
 if (typeof window !== "undefined" && MODE !== "ts")
-  (window as unknown as { __iface?: object }).__iface = { mode: ifaceMode, report: ifaceReport, reset: ifaceReset };
+  (window as unknown as { __iface?: object }).__iface = { mode: ifaceMode, report: ifaceReport, reset: ifaceReset, totals: ifaceTotals };

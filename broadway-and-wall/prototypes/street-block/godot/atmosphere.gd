@@ -3,7 +3,7 @@
 # quality tier turns on. city.gd makes one in _lights_and_sky() and hands it the
 # sun and the environment; the game drives it from its month and turn:
 #
-#   atmo.set_time_of_day(hours)        0..24, local solar time (17.5 = half past five)
+#   atmo.set_time_of_day(hours)        the game's clock, 07:00..19:00 (17.5 = half past five)
 #   atmo.set_season(month_or_name)     1..12, or "winter" | "spring" | "summer" | "autumn"
 #   atmo.set_weather(kind)             "clear" | "fair" | "overcast" | "rain" | "snow" | "fog"
 #   atmo.set_sky(d)                    the game's own month and weather, as the bridge sends it:
@@ -12,6 +12,12 @@
 #
 # The game has months, not hours, so the hour is the viewer's: an afternoon by default,
 # [ and ] step it by half an hour, --time=H sets it for pictures.
+#
+# THE DAY CLOCK: the playable day runs 07:00 to 19:00 every month, and that span is laid over
+# the month's daylight window (the hours the sun is at least MIN_SUN_EL up): 07:00 is the
+# early-morning sun, 19:00 golden hour, never dark, in June and in December alike. Everything
+# that follows (sun, sky, exposure, grade) is a smooth function of the sun's height, so moving
+# the clock never pops.
 #
 # NO NIGHT (owner, 2026-12-15: "absolutely no night time in this game whatsoever"):
 # the hour is held to daylight, the sun at least MIN_SUN_EL above the horizon for the
@@ -37,6 +43,8 @@
 extends Node3D
 
 const LAT := 40.7                 # New York
+const DAY_START := 7.0            # the game's playable day, clock hours
+const DAY_END := 19.0
 const MIN_SUN_EL := 6.0          # degrees: the lowest the sun may be (golden hour, never dusk)
 
 var sun: DirectionalLight3D
@@ -181,8 +189,14 @@ func attach_world(w: Node3D) -> void:
 # ------------------------------------------------------------------ the game's controls
 
 func set_time_of_day(h: float) -> void:
-	hours = fposmod(h, 24.0)
+	hours = clampf(h, DAY_START, DAY_END)
 	_update()
+
+
+# The clock (07:00..19:00) as solar time inside this month's daylight window.
+func solar_hours() -> float:
+	var win := _day_window()
+	return lerpf(win.x, win.y, clampf((hours - DAY_START) / (DAY_END - DAY_START), 0.0, 1.0))
 
 
 # The hours the sun is at least MIN_SUN_EL up this month (solar time, symmetric about noon).
@@ -256,7 +270,7 @@ func _solar() -> Vector2:
 	# (elevation, azimuth from north towards east), degrees
 	var doy := (month - 1) * 30.4 + 15.0
 	var dec := deg_to_rad(23.44 * sin(TAU * (284.0 + doy) / 365.0))
-	var ha := deg_to_rad(15.0 * (hours - 12.0))
+	var ha := deg_to_rad(15.0 * (solar_hours() - 12.0))
 	var lat := deg_to_rad(LAT)
 	var el := asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(ha))
 	var az := atan2(sin(ha), cos(ha) * sin(lat) - tan(dec) * cos(lat)) + PI
@@ -273,8 +287,7 @@ static func _dir(el_deg: float, az_deg: float) -> Vector3:
 func _update() -> void:
 	if sun == null:
 		return
-	var win := _day_window()
-	hours = clampf(hours, win.x, win.y)
+	hours = clampf(hours, DAY_START, DAY_END)
 	var s := _solar()
 	sun_el = s.x
 	var sd := _dir(sun_el, s.y)

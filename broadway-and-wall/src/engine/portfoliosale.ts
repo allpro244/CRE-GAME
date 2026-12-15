@@ -34,7 +34,7 @@ import { lenderByName, lenderPressure, raiseAlert, settleReoSale } from "./lende
 import { settleReoSurplus } from "./auction";
 import { financePackage, settleSale } from "./rivalDebt";
 import { acceptSaleOffer, applyExchangeReplacement, executePurchase } from "./actions";
-import { cloneState, madopt, mleg, rk } from "./types";
+import { adoptState, cloneState, mleg, rk } from "./types";
 import { sweepLocIdleCash, fundableNow } from "./credit";
 
 const money = (n: number) =>
@@ -549,8 +549,11 @@ export function tickPortfolios(s: GameState, parcels: ParcelTable) {
             conveyed++;
           }
           if (!ok || conveyed !== owned.length) continue;
-          Object.assign(s, work);
-          madopt(s, work);
+          // THE CLOSING'S STATE, WHOLE (2026-12-15, types.ts adoptState): Object.assign alone copied the keys the
+          // clone has and kept the ones it dropped, so a ground lease that left with its deed (actions.ts
+          // transferGroundLeaseOffBook deletes an emptied `groundLeases`) stayed on your books. Found by the Rust
+          // port's replay (rs-step tickPortfolios).
+          adoptState(s, work);
           // ...and the winner is the state's own firm again: the one read before the copy is a stale clone, so the
           // buyer of your package paid nothing and its register never took the deeds (found by the Rust port's
           // replay, test/rs-step.mjs tickPortfolios, 2026-12-15).

@@ -532,6 +532,8 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         // answerAsk works on a copy, and a refusal is dropped with it
         credit::loc_memo_clear();
         let mut next = s.clone();
+        // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
+        next.monthReserve = None;
         let mut dv2 = DeskViews::new(p);
         if answer_ask(&mut next, &mut dv2, p, snap, a.id.0, grant).is_ok() { *s = next; }
         credit::loc_memo_clear();

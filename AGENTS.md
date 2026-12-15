@@ -24,19 +24,23 @@ expected time. Never hand the owner something you could do yourself.
 
 **This repository is Broadway & Wall only.**
 
-**The browser is the game today; a desktop app is the destination** (owner,
-2026-12-02: no Unreal or other game engine, the Unreal project was removed;
-owner, 2026-12-12: "eventually move to a desktop app so we can utilize the
-player's full PC" — the same web page in a Tauri window with the engine
-ported to Rust, natively on every core; plan: `broadway-and-wall/RUST_PORT_PLAN.md`).
-**The graphics are moving to a game engine with Blender assets: Bevy or
-Godot 4, still being tested** (owner, 2026-12-15; the trial is
-`broadway-and-wall/prototypes/street-block/`). Do
-not spend effort polishing the three.js drawing (`src/map/real/`: landmark
-geometry, facade textures, ground floors): it will be replaced. Catalogue and
-Build desk decisions (which forms, landmarks, facades, roofs and crowns
-exist; `BuildingDesign` fields) carry over and are still worth doing. The React app
-in `broadway-and-wall/` draws the city itself (MapLibre + three.js, `src/map/`)
+**The desktop app is the game; Godot 4 draws the city** (owner, 2026-12-15:
+"It's time to swap out the previous graphics engine with what you have built").
+The desktop app is a Godot 4 window that draws the city from Blender assets, with
+the game's React panels on top in a web view (godot_wry); the page talks to Godot
+through `src/godot/bridge.ts`. The Godot code, its Blender kits and its tools live in
+`broadway-and-wall/prototypes/street-block/` (`godot/`, `blender/`, `tools/`; the swap
+plan is `SWAP_PLAN.md`, the release build `tools/release.sh` and `RELEASE_CHECK.md`).
+No other game engine: Unreal was removed (2026-12-02) and Bevy is not used. The
+engine is being ported to Rust to use the player's whole PC (owner, 2026-12-12;
+plan: `broadway-and-wall/RUST_PORT_PLAN.md`).
+**The old browser map is the frozen backup** (MapLibre + three.js, `src/map/`,
+`src/map/real/`; its last state is marked by the branch `claude/browser-map-final`).
+It still ships in the one-file browser build but is kept, not developed: do not
+polish its drawing. `src/godot/` must not need it (`test/godot-decoupled.mjs` in the
+CI gate). Catalogue and Build desk decisions (which forms, landmarks, facades, roofs
+and crowns exist; `BuildingDesign` fields) carry over to Godot and are still worth
+doing. The React app in `broadway-and-wall/` holds the game and its panels
 and is shipped as one HTML file (`playable/`). **Classic is the
 interface players get** (rail in `src/ui/TopBar.tsx`, desks in `src/ui/desks.ts`,
 pages in `src/ui/panels/`; a deed you own opens the property file in

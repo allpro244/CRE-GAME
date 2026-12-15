@@ -5,11 +5,12 @@ is made and checked by one script, and nothing ships unless its smoke test passe
 
 ## One run
 
-From a cloud container on the final prototype commit:
+From a cloud container on the latest `main` (the Godot city lives on main since PR #1379; the
+prototype branch is retired). `git fetch origin main && git checkout --detach origin/main` first:
 
 ```
 broadway-and-wall/prototypes/street-block/tools/bootstrap.sh      # once per container
-broadway-and-wall/prototypes/street-block/tools/release.sh        # ~10-15 min
+bash broadway-and-wall/prototypes/street-block/tools/release.sh   # ~6 min warm, ~15 cold (bash, not sh)
 ```
 
 `release.sh` does, in order, and stops at the first failure:
@@ -53,6 +54,15 @@ import lossless (~1.5-2 MB a 1024 px photo), as lossy WebP q 0.8 in the build on
 memory once loaded, a third of the download. VRAM-compressed textures (S3TC/BPTC) ship once;
 there are no ETC2/ASTC copies, and the sources are already 1024 px. The biggest single item
 left is the street tree mesh (props/tree_small_02, 56 MB imported): streets is decimating it.
+
+## Numbers from main (2026-12-15, main d9601552 + the wet-streets commit)
+
+| | |
+|---|---|
+| Windows zip to send | 122 MB |
+| Windows exe | 249 MB |
+| Smoke test, CITY loaded (lavapipe, assets rebuilt) | 12.2 s |
+| Whole run, assets already fetched | ~6 min |
 
 ## Numbers (2026-12-15, prototype 10391e2b, before the final merge)
 

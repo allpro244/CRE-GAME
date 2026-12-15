@@ -1685,6 +1685,33 @@ const ALL = {
     }
     return [got?.id ?? null, held.pool];
   }),
+  // devTeam.ts sizeDevTeam on every living firm, with the parcel table on every other one (tickDevTeams, jobDelivered)
+  // and without it otherwise (firmSells)
+  sizeDevTeamAll: (s) => s.rivals.forEach((r, i) => { if (r.failedM === undefined) E.sizeDevTeam(s, i % 2 === 0 ? parcels : null, r); }),
+  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it  // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+  tickRivalAssembly: (s) => E.tickRivalAssembly(s, parcels, adjacency),
+  // rivals.ts windDown for each living firm whose clock runs  // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling for its
+  // heirs), each first given a package on the market (empty) so the one-package route declines, as it does for a firm
+  // with one up
+  // offmarket.ts deskCalls (the month's calls off the tape), then actions.ts ownerAnswersCall on each, on the "calls" stream
+  deskCallsAll: (s) => E.deskCalls(s, parcels, adjacency).map((c) => {
+    const a = E.ownerAnswersCall(s, parcels, adjacency, c.rec, c.held, c.r, "calls");
+    if (process.env.RS_COVER) { const k = `deskCallsAll: ${a.refused ? "no floor" : a.quotes ? "quotes" : "no number"}`; cover[k] = (cover[k] ?? 0) + 1; }
+    return [c.r.id, c.rec.bbl, c.held.id, c.max, c.keep ?? 0, a.refused ? null : [a.reserve, a.quotes, a.ask ?? null, a.value, a.unadvised]];
+  }),
+  windDownAll: (s) => {
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined) continue;
+      (s.portfolios ??= []).push({ id: `pf-${r.id}`, bbls: [], ask: 0, gross: 0, reserve: 0, listedM: s.month, expiresM: s.month, cuts: 0, sellerId: r.id, reason: "" });
+    }
+    const out = [];
+    for (const r of s.rivals ?? []) {
+      if (r.failedM !== undefined || r.stressMs) continue;
+      if (E.mindOf(s, r).horizon.kind !== "closed_end" && r.homeBy === undefined && r.sellByM === undefined) continue;
+      out.push([...E.windDown(s, parcels, r)]);
+    }
+    return out;
+  },
   // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built deeds
   // not the player's, for every third living firm
   planNoViewAll: (s) => {
@@ -1704,7 +1731,21 @@ const ALL = {
     }
     return out;
   },
-  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
+  // rivals.ts rivalBuys with nobody preferred, on the city's jobs (a frame's buyer, frameBid), single-use frames not the
+  // player's, at three prices
+  frameBuysAll: (s) => {
+    const jobs = (s.cityJobs ?? []).filter((j) => j.use !== "mixed").map((j) => [j.bbl, j.spent ?? 0]).slice(0, 10);
+    const out = [];
+    jobs.forEach(([b, spent], k) => {
+      if (s.holdings[b]) return;
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) return;
+      const got = E.rivalBuys(s, parcels, rec, Math.max(1e5, spent * [0.3, 0.6, 1][k % 3]));
+      out.push(got?.id ?? null);
+    });
+    return out;
+  },
+  // rivals.ts rivalBuys on a spread of deeds not the player's  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
   // a deed with no job, nobody)
   rivalBuysAll: (s) => {
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -3827,6 +3868,39 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
+  // frameBuysAll: firms with the money to finish a frame
+  frameBuysAll: (x) => {
+    for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
+  },
+  // tickRivalAssembly: a quarter's first month;  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  tickRivalAssembly: (x) => {
+    x.month = x.month - (x.month % 3) + 1;
+    const owned = new Set([...(x.rivals ?? []).flatMap((r) => r.bbls), ...Object.keys(x.holdings ?? {})]);
+    const keys = Object.keys(parcels);
+    let at = Math.floor(rand() * keys.length);
+    for (const r of x.rivals ?? []) {
+      if (r.failedM !== undefined || E.mindOf(x, r).build === "none" || rand() > 0.6) continue;
+      r.cash = Math.max(r.cash, 0) + 2e6;
+      // two (or three) free lots of dirt that touch
+      for (let k = 0; k < keys.length; k++) {
+        const b = keys[(at + k) % keys.length];
+        if (owned.has(b) || x.merged?.[b] || parcels[b].class !== "land" || x.cityLoans?.[b]) continue;
+        const ns = (adjacency?.[b] ?? []).filter((n) => !owned.has(n) && !x.merged?.[n] && parcels[n]?.class === "land" && !x.cityLoans?.[n]);
+        if (!ns.length) continue;
+        for (const n of [b, ...ns.slice(0, rand() < 0.5 ? 1 : 2)]) { r.bbls.push(n); owned.add(n); }
+        at = (at + k + 1) % keys.length;
+        break;
+      }
+    }
+  },
+  // windDownAll: investors calling their money home  // windDownAll: investors calling their money home and heirs selling, on some firms, from a few months back
+  windDownAll: (x) => {
+    for (const r of x.rivals ?? []) {
+      const u = rand();
+      if (u < 0.25) r.homeBy = x.month - Math.floor(rand() * 30);
+      else if (u < 0.45) r.sellByM = x.month + Math.floor(rand() * 18) - 4;
+    }
+  },
   // rivalBuysAll: firms with the money to close
   rivalBuysAll: (x) => {
     for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;

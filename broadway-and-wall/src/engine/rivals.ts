@@ -8353,7 +8353,7 @@ export function exitClock(r: Rival): { fromM: number; hardM: number } | undefine
 /** Whether a firm is selling its whole book against a deadline and buying nothing (exitClock). */
 export const exiting = (r: Rival) => r.homeBy !== undefined || r.sellByM !== undefined;
 
-function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
+export function windDown(s: GameState, parcels: ParcelTable, r: Rival): Set<string> {
   const wound = new Set<string>();
   type Due = { bbl: string; rec: ParcelRecord; hardM: number; v: number; grade: Condition; keep?: { reserve: number; ask: number }; cost: number; li?: Listing };
   const kept: Due[] = [], listed: Due[] = [];

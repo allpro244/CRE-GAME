@@ -122,6 +122,8 @@ pub mod tape;
 pub mod comps;
 pub mod buying;
 pub mod rivalsmonth;
+pub mod firmwinddown;
+pub mod assembly;
 pub mod transfer;
 pub mod investors;
 pub mod workout;
@@ -135,6 +137,7 @@ pub mod supply;
 pub mod tables;
 pub mod takeprivate;
 pub mod talks;
+pub mod deskcalls;
 pub mod corporate;
 pub mod takeovers;
 pub mod sellerread;
@@ -2058,6 +2061,47 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // on a deed with no job, nobody); test/rs-step.mjs asks the same
         // not a step: plans.ts firmLimit with no view of the deal (planValues reads it at its market appraisal) on built
         // deeds not the player's, for every third living firm; test/rs-step.mjs asks the same
+        // rivals.ts windDown for each living firm whose clock runs (a closed-end vehicle, or one called home or selling
+        // for its heirs), each first given a package on the market (empty) so the one-package route declines, as it does
+        // for a firm with one up; test/rs-step.mjs does the same
+        // rivals.ts tickRivalAssembly on the city's adjacency, as sim.ts runs it
+        "tickRivalAssembly" => lots::with_parcels(|p| assembly::tick_rival_assembly(s, p)),
+        // devTeam.ts sizeDevTeam on every living firm, with the parcel table on every other one (tickDevTeams,
+        // jobDelivered) and without it otherwise (firmSells); test/rs-step.mjs does the same
+        "sizeDevTeamAll" => lots::with_parcels(|p| {
+            for i in 0..s.rivals.len() {
+                if s.rivals[i].failedM.is_some() { continue; }
+                if i % 2 == 0 { let town = maturities::Town::new(s, p); transfer::size_dev_team_with(s, i, Some(&town)); } else { transfer::size_dev_team(s, i); }
+            }
+        }),
+        "deskCallsAll" => return lots::with_parcels(|p| {
+            let calls = deskcalls::desk_calls(s, p);
+            let nn = |v: f64| crate::state::JsNum(v);
+            let mut out: Vec<serde_json::Value> = Vec::new();
+            for c in calls {
+                let a = deskcalls::owner_answers_call(s, p, &c.rec, Some(&c.held), c.r, "calls");
+                out.push(serde_json::json!([s.rivals[c.r].id, c.rec.bbl, c.held.id, nn(c.max), nn(c.keep),
+                    a.map(|a| serde_json::json!([nn(a.reserve), a.quotes, a.ask.map(nn), nn(a.value), nn(a.unadvised)]))]));
+            }
+            ret(&out)
+        }),
+        "windDownAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<Vec<String>> = Vec::new();
+            for i in 0..s.rivals.len() {
+                if s.rivals[i].failedM.is_some() { continue; }
+                let id = s.rivals[i].id.clone();
+                let pf = serde_json::json!({ "id": format!("pf-{id}"), "bbls": [], "ask": 0, "gross": 0, "reserve": 0, "listedM": s.month.0, "expiresM": s.month.0, "cuts": 0, "sellerId": id, "reason": "" });
+                s.portfolios.get_or_insert_with(Vec::new).push(serde_json::from_value(pf).unwrap());
+            }
+            for i in 0..s.rivals.len() {
+                let r = &s.rivals[i];
+                if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
+                let closed = mind::mind_of(s, r).horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end");
+                if !closed && r.homeBy.is_none() && r.sellByM.is_none() { continue; }
+                out.push(firmwinddown::wind_down(s, p, i));
+            }
+            ret(&out)
+        }),
         "planNoViewAll" => return lots::with_parcels(|p| {
             let mut visit: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
             visit.extend(s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).enumerate().filter(|(i, _)| i % 4 == 1).map(|(_, b)| b));
@@ -2078,6 +2122,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let l = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, r, &rec, None, &o, lot.as_ref()) });
                     out.push(match l { Some(l) => (Some(crate::state::JsNum(l.max)), Some(l.plan.plan)), None => (None, None) });
                 }
+            }
+            ret(&out)
+        }),
+        // rivals.ts rivalBuys with nobody preferred, on the city's jobs (a frame's buyer, frameBid), single-use frames
+        // not the player's, at three prices; test/rs-step.mjs asks the same
+        "frameBuysAll" => return lots::with_parcels(|p| {
+            let jobs: Vec<(String, f64)> = s.cityJobs.as_deref().unwrap_or(&[]).iter().filter(|j| j.r#use != "mixed").map(|j| (j.bbl.clone(), j.spent.map_or(0.0, |v| v.0))).collect();
+            let mut memo = firmend::StreetMemo::new();
+            let mut out: Vec<Option<String>> = Vec::new();
+            for (k, (b, spent)) in jobs.iter().enumerate().take(10) {
+                if s.holdings.get(b).is_some() { continue; }
+                let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { continue };
+                let price = crate::jsnum::max(1e5, spent * [0.3, 0.6, 1.0][k % 3]);
+                let got = buying::rival_buys(s, p, &rec, price, None, None, false, None, false, &mut memo);
+                out.push(got.map(|i| s.rivals[i].id.clone()));
             }
             ret(&out)
         }),

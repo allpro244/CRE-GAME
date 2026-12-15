@@ -2359,8 +2359,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     It covers the signed and off-market cases and a receiver as payee. The PREP gives firms money.
   - 56 replays match. They reach purchases with and without a loan, three-in-a-month news, firms
     selling (firmSells) and register owners selling (ownerSells).
-  - Not ported: `frameBid` (no buyer preferred, on a stalled frame: the desk's pro forma as if
-    vacant). It stops with a named panic.
+  - The stalled-frame route (no buyer preferred) is ported too, on dev/city's `orphans::frame_bid`.
+    The replay `frameBuysAll` covers rivalBuys with nobody preferred on the city's single-use jobs,
+    at three prices. 56 replays match, with purchases in 41.
+  - The tickRivals body's first look is ported too: a deed you lost to this firm, offered to you
+    before the tape (an approach, stamped, if worth the call). It waits on the tickRivals replay.
   - TRAP: `transferDeed`'s `deal` defaults to true.
 - **planValues with no view** reads the building at its market appraisal (value.ts
   `marketAppraisal`, no grade), as TypeScript does. `firmplans::plan_values` returned nothing
@@ -2380,10 +2383,58 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     `reviewSince`; `yearOnRecord`.
   - Stubbed, as their owners port them:
     - corporate: maybeNewFirm, maybeSuccessorFunds, maybeLandFund, tickForeignMoney;
-    - dev/city: orphanToTape, rescueOrphan, reviewOwnSites;
-    - loans: noteReserve, maturityWindow, ltvAim;
+    - dev/city: rescueOrphan, reviewOwnSites (orphanToTape is wired to orphans.rs);
+    - loans: noteReserve (maturityWindow and ltvAim are wired to firmdebt.rs);
     - sales: quietTalkBbls, sellerEvent, openQuiet, quietSoldNews, listVoluntary;
     - this port: windDown, and the beaten deed offered to you.
+
+- **A firm winds down** (rivals.ts `windDown`, `exitClock`, `stakeIn`) is ported in
+  `month/firmwinddown.rs` and called by the tickRivals body. Each deed whose clock has run is
+  handled one of three ways:
+  - listed at the voluntary terms where there is room on the clock and the market beats keeping it
+    to the deadline (sellerTerms keeping, at the forced sale's price);
+  - listed or re-termed at the forced terms in time to close, a team's slots at a time;
+  - with four or more due, offered as one package (portfoliosale.ts `listWindDownPackage`, the
+    listings session's; a named todo past its own first test).
+  - The replay `windDownAll`: every firm whose clock runs. Each first gets an empty package on the
+    market, so the package route declines as it does for a firm with one up. The PREP starts the
+    called-home and heirs' clocks. 56 replays match, with fund-life listings and their news.
+  - `windDown` is now exported from rivals.ts (no other change).
+
+- **The street assembles** (rivals.ts `tickRivalAssembly`; types.ts `foldDeedLedger`) is ported in
+  `month/assembly.rs` and runs on state::ADJACENCY. A builder holding touching lots of dirt folds
+  them into one site where the site is worth at least 98% of the lots apart.
+  - The step `tickRivalAssembly`: the PREP moves the month to a quarter's first, and hands some
+    builders two or three free touching lots and the cash. 56 replays match, with assemblies in 28.
+  - TRAP: a declined fold restores `merged` as an empty table where there was none
+    (`{ ...(s.merged ?? {}) }`).
+  - recordDryPowder was already ported (monthclose.rs).
+
+- **The desks call owners off the tape** (offmarket.ts `deskCalls`, `publicLeads`; actions.ts
+  `ownerAnswersCall`, `ownerNumber`, `assemblagePressure`; propmarket.ts `anchoredAsk`,
+  `sellerBasis`; value.ts `ownerAskPsf`) is ported in `month/deskcalls.rs`: the first half of
+  firmDeals.ts `tickOffTape`.
+  - The step `deskCallsAll` runs the month's calls, then each owner's answer on the "calls"
+    stream. 56 replays match: 129 owners quote a number, 196 do not, 5 have no floor.
+  - The lot index is the parcel table's keys in JS order (integer-like BBLs first), so each
+    "reach" knock lands on the same deed in both engines.
+
+- **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
+  it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
+  so a sponsor in a band no type would back made a pool appear in Rust only. It was found when
+  claimJobAll's jitter moved.
+- `devplan::Plan` has a Default (item 5), and claimjob.rs's `plan_of_json` fills the rest from it,
+  so a new Plan field no longer breaks it.
+
+- **Fix (room.rs, devTeamOf)**: devTeam.ts `sizeDevTeam(s, parcels, r)` reads the firm's money with
+  the parcel table (its balloons' gaps, its line, the cheques it holds) when tickDevTeams,
+  jobDelivered or a groundbreak sizes the team. `teamFor` and `firmSells` read it without the table.
+  - `transfer::size_dev_team_with(s, i, Some(&town))` and `room::dev_team_sized_with` now read it
+    with the table. `size_dev_team(s, i)` stays the no-table read.
+  - The step `sizeDevTeamAll` sizes every other firm each way and matches 56 replays. dev/city
+    found it.
+  - TRAP: TS reads that position while a `sizing` guard blanks the firm's own team room. Calling
+    `position_of` from `dev_team_of` recursed through `deal_room`; the deployable needs neither.
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

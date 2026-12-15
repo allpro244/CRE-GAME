@@ -1,0 +1,233 @@
+//! WHAT PENCILS IN THIS TOWN (dev.ts `refreshDevelopmentFeasibility`;
+//! RUST_PORT_PLAN.md phase 3 item 5). Each January (and the first month), a
+//! fixed sample of vacant lots and of lots whose building is worth replacing,
+//! drawn by an LCG off the seed, is underwritten at every use and every rung of
+//! its floor ladder (devplan.rs); the street's best hurdle for each scheme is
+//! read (streetread.rs). The market keeps the upper tail of what pencils
+//! (`sitePencil`), of the street's hurdles (`siteHurdle`) and the median infill
+//! (`infillShare`).
+use std::collections::HashSet;
+use crate::fmath::pow;
+use crate::jsnum::{fixed, max, min};
+use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
+use super::appr::BUILT_CLASSES;
+use super::maturities::Town;
+
+const LAND_N: usize = 96;
+const REDEV_N: usize = 72;
+
+/// value.ts buildFloorLadder (schemeFloorLadder): the rungs a builder prices.
+pub fn floor_ladder(use_: &str, env: f64) -> Vec<f64> {
+    if matches!(use_, "retail" | "industrial") {
+        let cap = if use_ == "retail" { crate::land::value::RETAIL_FLOORS_MAX } else { crate::land::value::INDUSTRIAL_FLOORS_MAX };
+        return (1..=cap as usize).map(|i| i as f64).collect();
+    }
+    let mut out: Vec<f64> = Vec::new();
+    for f in [1.0, 2.0, 4.0, 8.0, 14.0].iter().map(|f| min(*f, env)).chain(std::iter::once(env)) {
+        if !out.iter().any(|x| x.to_bits() == f.to_bits() || (*x == f && !f.is_nan()) || (x.is_nan() && f.is_nan())) { out.push(f); }
+    }
+    out
+}
+fn coverage_of(use_: &str) -> f64 { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).map_or(1.0, |i| min(1.0, crate::land::value::MAX_COVERAGE[i])) }
+fn use_ix(use_: &str) -> usize { super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).unwrap() }
+fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPlan {
+    super::streetread::StartPlan { yield_on_cost: p.yield_on_cost, exit_cap: p.exit_cap, months: p.months, sf: p.sf, tax_load_pct: p.tax_load_pct, upkeep: Some(p.upkeep) }
+}
+fn sort_num(v: &mut [f64]) { v.sort_by(|a, b| { let d = a - b; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }); }
+
+/// dev.ts redevelopmentBasis: what the site is worth as it stands, against the dirt cleared.
+fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
+    let e = &s.econ;
+    let lp = super::value::LandPx::new(e, Some(mk));
+    let grade = super::flats::grade_of(s, rec);
+    let as_building = super::value::income_value_as_is(&lp, rec, e, grade, None);
+    let kr = super::land::rec_of(rec, e).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
+    let (psf, winner) = crate::land::land_read(&kr, &crate::land::Ctx::new(mk));
+    if winner != 0 { return max(as_building, psf * rec.lotArea.0); }
+    let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) } else { 0.0 };
+    max(as_building, cleared)
+}
+
+/// dev.ts refreshDevelopmentFeasibility (bbls: the parcel table's keys).
+pub fn refresh_development_feasibility(s: &mut GameState) {
+    if s.econ.sitePencil.is_some() && s.month.0 % 12.0 != 0.0 { return; }
+    super::lots::with_parcels(|p| {
+        let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+        let n = keys.len();
+        let mut scores: [Vec<f64>; 4] = Default::default();
+        let mut hurdles: [Vec<f64>; 4] = Default::default();
+        let mut infill_ratios: Vec<f64> = Vec::new();
+        let own_money = s.rivals.iter().any(|r| r.failedM.is_none() && super::streetread::builds_without_bank(s, r));
+        let mut chosen: HashSet<String> = HashSet::new();
+        let mut x: u32 = crate::jsnum::to_uint32(s.seed.0) ^ 0x9e3779b1;
+        let (mut land_count, mut redev_count) = (0usize, 0usize);
+        let max_attempts = std::cmp::min(n * 3, (LAND_N + REDEV_N) * 24);
+        let town = Town::new(s, p);
+        if town.m.is_none() { panic!("devfeas: the land market cannot be read here"); }
+        let mut attempt = 0;
+        while attempt < max_attempts && (land_count < LAND_N || redev_count < REDEV_N) {
+            attempt += 1;
+            x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+            let bbl = &keys[(x as usize) % n];
+            if chosen.contains(bbl) { continue; }
+            if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() || s.cityJobs.iter().flatten().any(|j| &j.bbl == bbl) { continue; }
+            if s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { continue; }
+            let Some(rec) = town.rec(s, bbl) else { continue };
+            if rec.lotArea.0 < 1_500.0 || s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) { continue; }
+            let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
+            let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
+            if rec.class == AssetClass::Land {
+                if land_count >= LAND_N { continue; }
+                chosen.insert(bbl.clone());
+                land_count += 1;
+                for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
+                    let plate = coverage_of(use_);
+                    let legal = crate::land::max_floors_for(&kr, plate, use_ix(use_));
+                    let floors = max(2.0, min(infill, legal));
+                    if legal > 0.0 { infill_ratios.push(max(0.05, min(1.0, floors / legal))); }
+                    let mut best: Option<f64> = None;
+                    let mut h = f64::NEG_INFINITY;
+                    for fl in floor_ladder(use_, floors) {
+                        let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0) else { continue };
+                        if !u.financeable && !own_money { continue; }
+                        let hi = super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0;
+                        if hi > h { h = hi; best = Some(hi); }
+                    }
+                    if best.is_some() {
+                        if h >= 1.0 { scores[ui].push(min(3.0, pow(h, 1.2))); }
+                        hurdles[ui].push(h);
+                    }
+                }
+                continue;
+            }
+            if redev_count >= REDEV_N { continue; }
+            if rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
+            let lead = rec.class.as_str();
+            let target_sf = rec.lotArea.0 * coverage_of(lead) * infill;
+            if target_sf < rec.bldgArea.0 * 1.12 { continue; }
+            chosen.insert(bbl.clone());
+            redev_count += 1;
+            let opp = redevelopment_basis(s, &rec, town.m.as_ref().unwrap());
+            for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
+                let plate = coverage_of(use_);
+                let floors = min(infill, crate::land::max_floors_for(&kr, plate, use_ix(use_)));
+                let mut best = 0.0;
+                let mut best_h = f64::NEG_INFINITY;
+                for fl in floor_ladder(use_, floors) {
+                    if rec.lotArea.0 * plate * fl < rec.bldgArea.0 * 1.08 { continue; }
+                    let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0);
+                    if let Some(u) = &u { if u.clears && u.appetite > best { best = u.appetite; } }
+                    if let Some(u) = u.filter(|u| u.financeable || own_money) {
+                        best_h = max(best_h, super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0);
+                    }
+                }
+                if best > 0.0 { scores[ui].push(best); }
+                if best_h.is_finite() { hurdles[ui].push(best_h); }
+            }
+        }
+        let mut pencil = JsMap::new();
+        for k in BUILT_CLASSES { pencil.set(k, JsNum(0.0)); }
+        if infill_ratios.len() >= 8 {
+            sort_num(&mut infill_ratios);
+            s.econ.infillShare = Some(JsNum(fixed(infill_ratios[infill_ratios.len() / 2], 4)));
+        }
+        let mut sh = s.econ.siteHurdle.take().unwrap_or_default();
+        for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
+            let xs = &mut scores[ui];
+            sort_num(xs);
+            let at = if xs.is_empty() { 0 } else { (((xs.len() - 1) as f64) * (36.0 / 37.0)).floor() as usize };
+            pencil.set(use_, JsNum(xs.get(at).copied().unwrap_or(0.0)));
+            let hs = &mut hurdles[ui];
+            sort_num(hs);
+            if hs.len() >= 4 { sh.set(use_, JsNum(fixed(hs[(((hs.len() - 1) as f64) * (36.0 / 37.0)).floor() as usize], 4))); } else { sh.remove(use_); }
+        }
+        s.econ.sitePencil = Some(pencil);
+        s.econ.siteHurdle = Some(sh);
+    });
+}
+
+// ---------------------------------------------------------------- the land queue
+
+const ECONOMIC_LIFE_YR: f64 = 55.0;
+fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
+const LAND_QUEUE_SAMPLE: usize = 400;
+
+/// value.ts refreshLandQueue (bbls: the parcel table's keys): the town's land that would build, by use, in order of
+/// what a builder would pay for it, against what each use absorbs a year; and the market's land level.
+pub fn refresh_land_queue(s: &mut GameState) {
+    let e = &mut s.econ;
+    if let Some(mkt) = e.landMkt {
+        let lb = e.landBelief.map_or(mkt.0, |v| v.0);
+        let bm = 1.0 - crate::fmath::pow(0.6, 1.0 / 12.0);
+        e.landBelief = Some(JsNum(lb + bm * (mkt.0 - lb)));
+    }
+    let hl = e.history.len() as f64;
+    let l = min(60.0, hl - 1.0);
+    if l < 12.0 { return; }
+    let li = l as usize;
+    let abs_yr_of = |e: &Econ, use_: &str| -> f64 {
+        let h = &e.history;
+        let g = |m: &Option<JsMap<JsNum>>| m.as_ref().and_then(|x| x.get(use_)).map(|v| v.0);
+        let (now, then) = (&h[h.len() - 1], &h[h.len() - 1 - li]);
+        let (mut net, mut comp) = (0.0, 0.0);
+        for x in &h[h.len() - li..] { net += g(&x.abs).unwrap_or(0.0); comp += g(&x.comp).unwrap_or(0.0); }
+        let lost = comp - (g(&now.stock).unwrap_or(0.0) - g(&then.stock).unwrap_or(0.0));
+        let wear = (g(&now.occupied).or_else(|| e.occupied.get(use_).map(|v| v.0)).unwrap_or(0.0) / ECONOMIC_LIFE_YR) * l / 12.0;
+        (max(0.0, net) + max(max(0.0, lost), wear)) * 12.0 / l
+    };
+    e.landQueuePrev = None; e.landQueueW = None;
+    let mut bare = e.clone();
+    bare.landQueue = None; bare.landQueuePrev = None;
+    super::lots::with_parcels(|p| {
+        let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+        let n = keys.len();
+        let take = std::cmp::min(n, LAND_QUEUE_SAMPLE);
+        let step = n as f64 / take as f64;
+        let off = ((crate::jsnum::to_uint32(s.seed.0) ^ 0x9e3779b1) as f64) % max(1.0, step.floor());
+        let mk = super::land::market_of(&s.econ);
+        let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
+        let mk_bare = super::land::market_of(&bare).unwrap_or_else(|| panic!("land queue: the land market cannot be read here"));
+        let lp_bare = super::value::LandPx::new(&bare, Some(&mk_bare));
+        let mut snap = super::lots::TownSnap::new(s, p);
+        let mut rows: [Vec<(f64, f64)>; 4] = Default::default();
+        let (mut mkt_sum, mut mkt_n) = (0.0, 0.0);
+        for j in 0..take {
+            let ix = std::cmp::min(n - 1, ((j as f64) * step).floor() as usize + off as usize);
+            let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &keys[ix]) else { continue };
+            if !(rec.lotArea.0 > 0.0) { continue; }
+            let px = lp.psf(&rec);
+            if px > 0.0 { mkt_sum += crate::fmath::log(px); mkt_n += 1.0; }
+            let sch = match super::land::residual_scheme(&rec, &bare, &mk_bare) { Ok(x) => x, Err(()) => panic!("land queue: a lot the land kernel will not take") };
+            let Some(sch) = sch.filter(|x| x.psf > 0.0) else { continue };
+            let mut sf = sch.usable * rec.lotArea.0;
+            let use_ = super::land::class_of(sch.use_);
+            if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+                let idx = super::stamps::street_cond_idx_at(s, &rec);
+                let grade = cond_grade(idx);
+                let as_is = super::value::income_value_as_is(&lp_bare, &rec, &bare, grade, Some(idx));
+                if sch.psf * rec.lotArea.0 <= as_is { continue; }
+                if rec.class.as_str() == use_ { sf -= rec.bldgArea.0; }
+            }
+            if sf > 0.0 { rows[sch.use_].push((sch.psf, sf * step)); }
+        }
+        let mut q = JsMap::new();
+        for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
+            let abs_yr = abs_yr_of(&s.econ, use_);
+            let xs = &mut rows[ui];
+            xs.sort_by(|a, b| { let d = b.0 - a.0; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+            let (mut psf, mut ahead) = (Vec::new(), Vec::new());
+            let mut cum = 0.0;
+            let every = std::cmp::max(1, (xs.len() as f64 / 48.0).ceil() as usize);
+            for (i, x) in xs.iter().enumerate() { if i % every == 0 { psf.push(JsNum(fixed(x.0, 2))); ahead.push(JsNum(crate::jsnum::round(cum))); } cum += x.1; }
+            let r = s.econ.capRate.get(use_).map_or(f64::NAN, |v| v.0) / 100.0;
+            q.set(use_, EconLandQueueEntry { psf, ahead, total: JsNum(crate::jsnum::round(cum)), absYr: JsNum(crate::jsnum::round(abs_yr)), r: JsNum(r) });
+        }
+        s.econ.landQueue = Some(q);
+        if mkt_n > 0.0 {
+            let m = crate::fmath::exp(mkt_sum / mkt_n);
+            s.econ.landMkt = Some(JsNum(m));
+            if s.econ.landBelief.is_none() { s.econ.landBelief = Some(JsNum(m)); }
+        }
+    });
+}

@@ -1812,7 +1812,7 @@ function* tickMonthSteps(
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
   // from under whose mortgage. It cannot run before either of them.
-  viaTs("tickNotes", s, () => tickNotes(s, parcels));
+  viaRs("tickNotes", s, () => tickNotes(s, parcels));
   viaRs("maybeSellYourLoan", s, () => maybeSellYourLoan(s, parcels));
   viaRs("tickFirmHeldLoans", s, () => tickFirmHeldLoans(s));
   viaRs("tickPlanning", s, () => tickPlanning(s, parcels, bbls));

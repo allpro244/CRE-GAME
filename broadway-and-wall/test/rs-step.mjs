@@ -620,6 +620,8 @@ const ALL = {
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
   serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
+  // notes.ts tickNotes: the player's paper a month (service, the firms' notes, the sheet's bids, offers lapsing, new paper)
+  tickNotes: (s) => E.tickNotes(s, parcels),
   // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
   tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
   // notes.ts maybeSellYourLoan: the player's defaulted loan sold to a competitor, a performing one to a fund
@@ -3134,6 +3136,20 @@ const PREP = {
   // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper
   // with its street row, a deed the firm has sold, a firm that failed, a building gone; never so far under water that
   // the firm hands over the keys (takeDeed is not ported)
+  // serviceNotes' and takeRivalNotes' books, and offers on the sheet: lapsing this month or not, performing or in
+  // default, on deeds of firms and of nobody, at asks a buyer meets or none does; firms that buy debt with money or not
+  tickNotes: (x) => {
+    PREP.serviceNotes(x);
+    if (PREP.takeRivalNotes) PREP.takeRivalNotes(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.noteOffers = rv.slice(0, 8).map((r, i) => ({ id: `O${i}`, bbl: r.bbls[0], address: `${i} Main St`, lender: "First Harbor Bank", obligorId: rand() < 0.1 ? "gone" : r.id, obligor: r.name,
+      face: 2e6 + rand() * 8e6, ratePct: 5 + rand() * 3, maturityM: m + 12 + Math.floor(rand() * 60), perf: i % 2 ? "performing" : "nonperforming",
+      askPct: i % 2 ? 0.5 + rand() * 0.5 : 0.05 + rand() * 0.4, cure: rand() * 0.6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.7 ? 0 : 2) }));
+    for (const r of x.rivals ?? []) {
+      if (r.mind && rand() < 0.5 && !r.mind.box.plans.includes("buy_debt")) r.mind.box.plans.push("buy_debt");
+      if (rand() < 0.5) r.cash = 3e7 + rand() * 2e8;
+    }
+  },
   serviceNotes: (x) => {
     PREP.creditAll(x);
     const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length), me = x.firm?.short ?? "You";

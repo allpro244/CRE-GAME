@@ -96,10 +96,9 @@ static func _pal(tab: Array, el: float) -> Color:
 func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	sun = p_sun
 	env = p_env
-	# the shared globals: atmosphere.gd is their owner, but streets.gd and life.gd may run
-	# first, so add only what is not there yet, and set the metas their guards read
-	# ("city_globals": wet, snow; "city_season_global": season)
-	# (never global_shader_parameter_get_list: editor-only, returns nothing in a run build)
+	# the shared globals, guarded by metas that streets.gd and life.gd use too ("city_globals":
+	# wet and snow; "city_season_global": season). Not global_shader_parameter_get_list():
+	# that is editor-only and stalls a running game.
 	if not Engine.has_meta("city_globals"):
 		Engine.set_meta("city_globals", true)
 		for gname in ["city_wet", "city_snow"]:

@@ -21,6 +21,7 @@ uniform float detile = 0.6;     // blend in a second, rotated sample where the n
 
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
 uniform float lawn = 0.0;
+uniform float weeds = 0.0;      // a vacant lot: gravel and bare dirt with weeds in clumps, by the season
 uniform float flags = 0.0;      // poured concrete flags: UV in metres squared to the street
 uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
 uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
@@ -189,6 +190,27 @@ void fragment() {
 		c2 = mix(c2, autumn, smoothstep(0.42, 0.62, sz) * (0.6 + 0.4 * n2));
 		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));
 		col = c2;
+		rough = 0.95;
+	}
+	if (weeds > 0.5) {
+		// dirt where the gravel has worn through, and weeds in clumps that thicken toward
+		// the lot's edges and follow the season: green, seeding yellow, then straw
+		float dirt = smoothstep(0.55, 0.75, texture(noise, mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * wp.xz / 11.3 + 0.41).r);
+		col = mix(col, vec3(0.3, 0.25, 0.19), dirt * 0.6);
+		// clumps and drifts from three turned, unrelated scales (one scale repeats every few
+		// metres and reads as mown stripes)
+		vec2 r1 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wp.xz;
+		vec2 r2 = mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * wp.xz;
+		float m = texture(noise, r1 / 17.3 + 0.11).r * 0.5 + texture(noise, r2 / 6.1 + 0.43).r * 0.32 + texture(noise, wp.xz / 1.7 + 0.71).r * 0.18;
+		float w = smoothstep(0.42, 0.6, m);
+		float sz = city_season;
+		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
+		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
+		// tufts and blades inside a clump: never one flat colour
+		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));
+		float tuft = texture(noise, wp.xz / 0.3 + 0.17).r;
+		weed *= 0.7 + 0.45 * tuft + 0.25 * (blade - 0.5);
+		col = mix(col, weed, w * 0.92);
 		rough = 0.95;
 	}
 	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags

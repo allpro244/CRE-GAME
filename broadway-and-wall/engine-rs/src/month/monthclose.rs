@@ -320,7 +320,6 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
     nw += s.trustNote.as_ref().and_then(|t| t.val()).map_or(0.0, |t| t.balance.0);
     for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; } }
     for (_, t) in s.talks.as_ref().map_or(&[][..], |x| &x.0[..]) { if t.agreed == Some(true) { nw += t.deposit.map_or(0.0, |d| d.0); } }
-    nw += s.auction.as_ref().map_or(0.0, |a| a.deposit.0);
     for (_, d) in &s.developments.0 {
         let sunk = d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0;
         let h = s.holdings.get(&d.bbl);

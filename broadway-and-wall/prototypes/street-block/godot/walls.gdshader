@@ -163,11 +163,15 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 		}
 	}
 	// plain glass: dark, 4% reflective head-on, a mirror only at grazing angles (Fresnel does that)
-	s.alb = fd.rgb * 0.25;
+	// the recess: the head and the jambs keep the sky off the glass near them
+	float rec = smoothstep(0.0, 0.45, hi.y - g.y) * (0.75 + 0.25 * smoothstep(0.0, 0.2, min(g.x - lo.x, hi.x - g.x)));
+	inside *= 0.5 + 0.5 * rec;
+	s.alb = fd.rgb * 0.25 * (0.6 + 0.4 * rec);
 	s.rough = 0.05 + 0.05 * wear;
 	s.metal = 0.0;
 	s.spec = 0.5;
 	s.emi = inside * (1.0 - fres * 0.8) * 0.1 * (1.0 - cov);
+	s.spec = 0.5 * (0.35 + 0.65 * rec);
 	s.alb = mix(s.alb, frame, cov);
 	s.rough = mix(s.rough, 0.5, cov);
 	return s;
@@ -224,13 +228,14 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (sr > 0.78) sc = vec3(0.55, 0.42, 0.12);
 			if (sr > 0.9) sc = c.tr * 0.9;
 			if (pier && masonry) return flat_surf(c.kind == K_CASTIRON ? c.frame : mix(c.wall, c.tr, 0.4), 0.8);
-			Surf s = flat_surf(sc, 0.4);
+			// a blank painted board (the tenant's name is the life step's): a moulded frame top and
+			// bottom, a fillet inside it, the paint a little glossy and a little sun-faded at the top
+			Surf s = flat_surf(sc * (0.92 + 0.12 * smoothstep(sy0, fh, py)), 0.35);
 			float ly = (py - sy0) / (fh - sy0);
-			float lx = fract(c.m.x * 1.7);
-			if (abs(sx) < sb * 0.3 && ly > 0.3 && ly < 0.7 && lx < 0.62 && hash(vec2(floor(c.m.x * 1.7), c.seed + si)) > 0.18) {
-				s.alb = sr > 0.9 ? vec3(0.1) : vec3(0.9, 0.85, 0.65);
-			}
-			if (ly < 0.08 || ly > 0.92) s.alb = c.frame * 1.2;
+			if (ly < 0.1 || ly > 0.88) s.alb = mix(sc, c.frame, 0.5) * (ly > 0.94 || ly < 0.04 ? 1.25 : 0.7);
+			else if (ly < 0.14 || ly > 0.84) s.alb = sc * 0.55;   // the fillet's shadow line
+			float ex = sb * 0.5 - abs(sx);
+			if (ex < 0.5) s.alb *= ex < 0.42 ? (ex < 0.36 ? 1.0 : 0.6) : 1.0;
 			return s;
 		}
 		if (pier) {
@@ -447,7 +452,9 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		float jy = fract(c.m.y / (c.fh * (c.kind == K_PRECAST ? 1.0 : 0.5)));
 		float ph = hash(vec2(floor(c.m.x / pw), floor(c.m.y / (c.fh * 0.5))) + c.seed);
 		if (c.kind == K_CONTEMP && ph < 0.4) S.alb = mix(S.alb, c.accent * (0.9 + 0.2 * ph), 0.85);
-		S.alb *= (jx < 0.012 || jy < 0.012) ? 0.55 : (0.96 + 0.08 * ph);
+		// each panel cast on its own day: a little lighter or darker, a little warmer or cooler
+		vec3 pt = vec3(0.9 + 0.2 * ph, 0.9 + 0.2 * fract(ph * 7.3), 0.9 + 0.2 * fract(ph * 3.7));
+		S.alb *= (jx < 0.012 || jy < 0.012) ? vec3(0.5) : mix(vec3(0.97 + 0.06 * ph), pt, 0.5);
 	} else if (c.kind == K_CLAP) {
 		float lap = fract(c.m.y / 0.19);
 		S.alb = c.wall * (0.82 + 0.2 * lap) * (lap < 0.08 ? 0.65 : 1.0);
@@ -560,8 +567,12 @@ Surf storey(Ctx c, Surf S) {
 			W.alb = c.accent * (fract(c.py / 0.07) < 0.3 ? 0.65 : 1.0) * (abs(abs(qx) - ow * 1.5) < 0.02 ? 0.6 : 1.0);
 			W.nm = flatn; W.rough = 0.6;
 		}
-		// the head throws a little shade on the glass below and the sill stains the wall under it
-		if (abs(qx) < ow && c.py < y0 - 0.1 && c.py > y0 - 0.9) W.alb *= 1.0 - 0.14 * (0.35 + c.wear) * smoothstep(y0 - 0.9, y0, c.py);
+		// rain off each sill carries dirt down the wall below it in uneven tails
+		float sd = y0 - 0.1 - c.py;
+		if (sd < 0.0) sd += fh;
+		float tail = exp(-sd * 0.75) * smoothstep(ow + 0.15, ow * 0.2, abs(qx));
+		float stripe = smoothstep(0.35, 0.85, vnoise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
+		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail;
 		return W;
 	}
 	// ---- inside the opening: the reveal, then the glass at the back of it
@@ -659,7 +670,10 @@ void fragment() {
 	float grime = 0.3 + 0.6 * c.wear;
 	float big = vnoise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
 	float streak = vnoise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
-	float dirt = grime * (0.26 * smoothstep(1.6, 0.0, m.y) + 0.22 * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y) + 0.12 * smoothstep(top - 5.0, top + 0.5, m.y));
+	// grime: splash at the foot (darkest in the first half metre), long streaks, soot under the cornice
+	float soot = vnoise(vec2(m.x * 0.9 + c.seed * 7.0, m.y * 0.25));
+	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
+		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
 	c.wall = base * (0.88 + 0.24 * big) * (1.0 - dirt);
 	c.tr = trim_in * (0.9 + 0.2 * big) * (1.0 - dirt * 0.7);
 
@@ -733,5 +747,6 @@ void fragment() {
 	METALLIC = R.metal;
 	SPECULAR = R.spec;
 	NORMAL_MAP = R.nm;
+	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
 	AO = R.ao;
 }

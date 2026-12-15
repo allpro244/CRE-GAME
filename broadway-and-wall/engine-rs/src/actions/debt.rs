@@ -10,6 +10,9 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
 
+/// A read-only quote's answer.
+fn ret(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
+
 /// An action's Ok(message) or Err(refusal) as its outcome.
 fn done(r: Result<String, String>) -> Outcome {
     match r { Ok(msg) => Outcome { msg: Some(msg), ..Default::default() }, Err(e) => Outcome::err(e) }
@@ -65,6 +68,60 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let qs: Vec<Value> = args.first().and_then(|v| v.as_array()).cloned().unwrap_or_default();
             let a = super::quotes::desk_advice(&qs, num(args, 1), args.get(2).and_then(|v| v.as_bool()).unwrap_or(false));
             Outcome { ret: Some(a.map_or(Value::Null, Value::String)), ..Default::default() }
+        }
+        "facilityQuotes" => {
+            let bbls: Vec<String> = args.first().and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
+            let v = with_town(s, |s, dv, p, snap| super::quotes::facility_quotes(s, dv, p, snap, &bbls));
+            Outcome { ret: Some(v), ..Default::default() }
+        }
+        "facilityStatus" => { let v = with_town(s, super::quotes::facility_status); Outcome { ret: Some(Value::String(v)), ..Default::default() } }
+        // read only: the small numbers the screens read
+        "spendable" => { let (c, l, t) = with_town(s, |s, dv, p, snap| credit::spendable(s, dv, p, snap, true)); ret(serde_json::json!({ "cash": c, "line": l, "total": t })) }
+        "locRate" => { let r = crate::month::pricing::loc_rate(s); ret(serde_json::json!(r)) }
+        "locAvailable" => { let r = with_town(s, credit::loc_available); ret(serde_json::json!(r)) }
+        "locLimit" => { let r = with_town(s, |s, dv, p, snap| credit::line_sizing(s, dv, p, snap).limit); ret(serde_json::json!(r)) }
+        "locDrawFor" => {
+            let (need, allow) = (num(args, 0), args.get(1).and_then(|o| o.get("allowLoc")).and_then(|v| v.as_bool()).unwrap_or(true));
+            let v = with_town(s, |s, dv, p, snap| {
+                let n = max(0.0, need.ceil());
+                let cash = min(max(0.0, s.cash.0.floor()), n);
+                let rest = n - cash;
+                let line = if allow { credit::loc_available(s, dv, p, snap) } else { 0.0 };
+                let draw = min(line, rest);
+                serde_json::json!({ "cash": cash, "draw": draw, "short": rest - draw, "rate": crate::month::pricing::loc_rate(s) })
+            });
+            ret(v)
+        }
+        "payOffDue" | "prepayPenalty" => {
+            let l: Loan = match args.first().cloned().map(serde_json::from_value) { Some(Ok(l)) => l, _ => return Some(Outcome::err(format!("{name}: a loan"))) };
+            let month = num(args, 1);
+            if name == "prepayPenalty" { return Some(ret(serde_json::json!(crate::month::facility::prepay_penalty(&l, l.balance.0, month, &s.econ)))); }
+            let bal = max(0.0, round(l.balance.0));
+            if bal <= 0.0 { return Some(ret(serde_json::json!({ "balance": 0, "penalty": 0, "due": 0 }))); }
+            let pen = crate::month::facility::prepay_penalty(&l, bal, month, &s.econ);
+            ret(serde_json::json!({ "balance": bal, "penalty": pen, "due": bal + pen }))
+        }
+        "facilityMetrics" => {
+            let v = with_town(s, |s, dv, p, snap| {
+                if s.facility.is_none() { return serde_json::json!({ "value": 0, "noi": 0, "dscr": null, "ltv": null, "debtYield": null, "annualDs": 0 }); }
+                let (value, noi, dscr, ltv) = crate::month::facility::facility_metrics(s, dv, p, snap);
+                let f = s.facility.as_ref().unwrap();
+                serde_json::json!({ "value": value, "noi": noi, "dscr": dscr, "ltv": ltv, "debtYield": if f.balance.0 > 0.0 { Some(noi / f.balance.0) } else { None }, "annualDs": f.monthlyPmt.0 * 12.0 })
+            });
+            ret(v)
+        }
+        "facilityDrawTerms" => {
+            let (draw, rate, io, am, noi, value) = (num(args, 0), num(args, 1), num(args, 2), num(args, 3), num(args, 4), num(args, 5));
+            let pmt = crate::month::facility::facility_pmt(draw, rate, io, am);
+            let ds = pmt * 12.0;
+            ret(serde_json::json!({ "monthlyPmt": pmt, "annualDs": ds, "dscr": if ds > 0.0 { noi / ds } else { 0.0 }, "ltv": if value > 0.0 { draw / value } else { 0.0 } }))
+        }
+        "creditBookRoom" => { let r = with_town(s, crate::month::paper::credit_book_room); ret(serde_json::json!(r)) }
+        "privateSleeveCapacity" => { let r = with_town(s, crate::month::privatecredit::private_sleeve_capacity); ret(serde_json::json!(r)) }
+        "workoutMood" => {
+            let (lender, bbl) = (super::text(args, 0), args.get(1).and_then(|v| v.as_str()).map(|x| x.to_string()));
+            let m = crate::month::playerworkout::workout_mood(s, &lender, bbl.as_deref());
+            ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct }))
         }
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),

@@ -153,3 +153,69 @@ pub fn desk_advice(quotes: &[Value], need: f64, stabilised: bool) -> Option<Stri
     }
     if parts.is_empty() { None } else { Some(parts.join(" ")) }
 }
+
+/// facility.ts facilityQuotes: every facility desk's card on a pool, best net to you first.
+pub fn facility_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbls: &[String]) -> Value {
+    use crate::month::facility as fy;
+    let qs = fy::facility_quotes(s, dv, p, snap, bbls);
+    Value::Array(qs.into_iter().map(|q| {
+        let at_pmt = fy::facility_pmt(q.base, q.rate_pct, q.io_m, q.amort_years);
+        let at_ds = at_pmt * 12.0;
+        let ql = &q.quality;
+        let mut m = Map::new();
+        put(&mut m, "lender", json!(q.lender));
+        put(&mut m, "label", json!(q.label));
+        put(&mut m, "productId", json!(q.product_id));
+        put(&mut m, "ratePct", n(q.rate_pct));
+        put(&mut m, "base", n(q.base));
+        put(&mut m, "binding", json!(q.binding));
+        put(&mut m, "floating", json!(q.floating));
+        put(&mut m, "bench", json!(if q.floating { "short" } else { "long" }));
+        put(&mut m, "spread", n(q.spread));
+        put(&mut m, "recourse", json!(q.recourse));
+        put(&mut m, "maxLTV", n(q.max_ltv));
+        put(&mut m, "minDSCR", n(q.min_dscr));
+        put(&mut m, "advance", n(q.advance));
+        put(&mut m, "spreadCut", n(q.spread_cut));
+        put(&mut m, "amortYears", n(q.amort_years));
+        put(&mut m, "termM", n(q.term_m));
+        put(&mut m, "ioM", n(q.io_m));
+        put(&mut m, "points", n(q.points));
+        put(&mut m, "pmtPerDollar", n(q.pmt_per_dollar));
+        put(&mut m, "monthlyPmtAtBase", n(at_pmt));
+        put(&mut m, "dscrAtBase", n(if at_ds > 0.0 { q.noi / at_ds } else { 0.0 }));
+        put(&mut m, "payoff", n(q.payoff));
+        put(&mut m, "penalties", n(q.penalties));
+        put(&mut m, "fees", n(q.fees));
+        put(&mut m, "netToYou", n(q.net_to_you));
+        put(&mut m, "quality", json!({ "score": n(ql.score), "hhiValue": n(ql.hhi_value), "hhiClass": n(ql.hhi_class), "classes": ql.classes, "value": n(ql.value), "noi": n(ql.noi), "why": ql.why }));
+        put(&mut m, "available", json!(q.available));
+        put_opt(&mut m, "why", q.why.map(Value::String));
+        Value::Object(m)
+    }).collect())
+}
+
+/// facility.ts facilityStatus: the line at the top of the facility page.
+pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> String {
+    let Some(f) = s.facility.clone() else { return String::new() };
+    let (_, _, dscr, ltv) = crate::month::facility::facility_metrics(s, dv, p, snap);
+    let month = s.month.0;
+    let mo = |k: f64| if k == 1.0 { "" } else { "s" };
+    let n2 = crate::fmt::number_to_string;
+    if let Some(a) = f.accelM {
+        let left = max(0.0, 3.0 - (month - a.0));
+        return format!("ACCELERATED — the receiver sells the pool in {} month{} unless it is repaid or refinanced", n2(left), mo(left));
+    }
+    if let Some(nm) = f.noticedM {
+        let left = 12.0 - (month - nm.0);
+        return format!("MATURITY CALLED — swept, {} month{} to refinance or pay it down", n2(left), mo(left));
+    }
+    let arrears = f.arrearsMs.map_or(0.0, |v| v.0);
+    if arrears >= 3.0 {
+        let left = 12.0 - arrears;
+        return format!("PAYMENT DEFAULT — swept, {} month{} to bring it current before they accelerate", n2(left), mo(left));
+    }
+    if f.breachedSince.is_some() { return "COVENANT BREACH — every building swept into principal until the test passes".into(); }
+    if f.maturityM.0 - month <= 24.0 { return format!("matures {} — start refinancing", crate::month::econ::month_label(f.maturityM.0)); }
+    format!("{}x covered, {}% levered", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
+}

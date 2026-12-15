@@ -271,6 +271,28 @@ const ACTIONS = {
     cases: (s) => Object.keys(s.holdings ?? {}).flatMap((b) => { const q = E.refiQuotes(s, parcels, b).quotes; return [[q, 0, false], [q, 5e5, true], [q, 3e6, true], [q, 5e7, false]]; }),
     prep: (x) => ACTIONS.refinance.prep(x),
   },
+  // read only: the facility card on a pool (the openFacility states) and the facility page's status line
+  facilityQuotes: {
+    read: true, refused: (r) => !r.some((q) => q.available),
+    ts: (s, a) => E.facilityQuotes(s, parcels, ...a),
+    cases: (s) => { const hs = Object.keys(s.holdings ?? {}); return [hs, hs.slice(0, 2), hs.slice(1), [hs[0], "9999999999"]].filter((x) => x.length && x[0]).map((x) => [x]); },
+    prep: (x) => ACTIONS.openFacility.prep(x),
+  },
+  facilityStatus: { read: true, refused: (r) => r === "", ts: (s) => E.facilityStatus(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.facilityState(x) },
+  // read only: the small numbers the screens read (the line, the cheque split, payoffs and penalties, the facility's
+  // metrics and draw terms, a desk's mood on a file, the credit book's rooms)
+  spendable: { read: true, refused: (r) => !(r.total > 0), ts: (s) => E.spendable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
+  locRate: { read: true, oneSided: true, refused: (r) => !(r > 0), ts: (s) => E.locRate(s), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
+  locAvailable: { read: true, refused: (r) => !(r > 0), ts: (s) => E.locAvailable(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.repayLoc.prep(x) },
+  locLimit: { read: true, refused: (r) => !(r > 0), ts: (s) => E.locLimit(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.drawLoc.prep(x) },
+  locDrawFor: { read: true, refused: (r) => r.short > 0, ts: (s, a) => E.locDrawFor(s, parcels, ...a), cases: () => [[0], [1e4], [5e5], [3e6], [1e9], [5e5, { allowLoc: false }]], prep: (x) => ACTIONS.repayLoc.prep(x) },
+  payOffDue: { read: true, refused: (r) => !(r.penalty > 0), ts: (s, a) => E.payOffDue(a[0], a[1], s.econ), cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [h.loan, h.mezz].filter(Boolean).map((l) => [l, s.month])), prep: (x) => ACTIONS.payOffLoan.prep(x) },
+  prepayPenalty: { read: true, refused: (r) => !(r > 0), ts: (s, a) => E.prepayPenalty(a[0], a[1], s.econ), cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [h.loan, h.mezz].filter(Boolean).flatMap((l) => [[l, s.month], [{ ...l, balance: l.balance / 2 }, s.month]])), prep: (x) => ACTIONS.payOffLoan.prep(x) },
+  facilityMetrics: { read: true, refused: (r) => r.dscr === null, ts: (s) => E.facilityMetrics(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.facilityState(x) },
+  facilityDrawTerms: { read: true, refused: (r) => !(r.annualDs > 0), ts: (s, a) => E.facilityDrawTerms(...a), cases: () => [[5e6, 6, 12, 25, 6e5, 1e7], [5e6, 6.5, 0, 30, 4e5, 8e6], [0, 6, 0, 30, 4e5, 0], [2e6, 7, 0, 25, 0, 3e6]], prep: null },
+  creditBookRoom: { read: true, refused: (r) => !(r > 0), ts: (s) => E.creditBookRoom(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.noteState(x) },
+  privateSleeveCapacity: { read: true, refused: (r) => !(r > 0), ts: (s) => E.privateSleeveCapacity(s, parcels), cases: () => [[]], prep: (x) => ACTIONS.privateState(x) },
+  workoutMood: { read: true, refused: (r) => !r.willExtend, ts: (s, a) => E.workoutMood(s, ...a), cases: (s) => [...(s.lenders ?? []).map((l) => [l.name]), ...Object.values(s.workouts ?? {}).map((w) => [w.lender, w.bbl])], prep: (x) => { ACTIONS.workoutState(x); for (const l of x.lenders ?? []) if (rand() < 0.4) l.capital *= 0.1 + 0.5 * rand(); } },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {
@@ -420,7 +442,7 @@ for (const seed of SEEDS) {
 for (const [k, n] of Object.entries(why).sort()) console.log(`      ${k}: ${n}`);
 for (const name of STEPS) {
   console.log(`      ${name}: done ${moved[name] ?? 0}, refused ${refused[name] ?? 0}`);
-  if (!moved[name] || !refused[name]) { console.error(`FAIL  ${name} was never ${moved[name] ? "refused" : "done"}: the replay proves nothing about that side`); bad++; }
+  if (!moved[name] || (!refused[name] && !ACTIONS[name].oneSided)) { console.error(`FAIL  ${name} was never ${moved[name] ? "refused" : "done"}: the replay proves nothing about that side`); bad++; }
 }
 console.log(bad ? `rs-action: ${bad} of ${checked} replays differ` : `rs-action: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);
 process.exit(bad ? 1 : 0);

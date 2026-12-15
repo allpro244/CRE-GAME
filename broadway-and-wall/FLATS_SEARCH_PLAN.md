@@ -1084,6 +1084,25 @@ opening on its own:
   in the month drop out (it was built once a month and went stale);
 - the value of looking on, averaged over the affordable listings.
 
+**Traced (2026-12-15): it is the landlords' cycle, not the opening.** The
+opening lives 24 months of history (sim.ts `growOpeningHouseholds`). Seed
+12007:
+- before 6b the rents rose 20.9 → 23.9 by history month 16 and were
+  falling (22.2) when the game began;
+- with 6b they rose to 27.4 by month 20 and had just turned (26.5);
+- in both, vacancy went 2.5% → 8% over the history.
+
+In the game with 6b the cycle runs on: 26.5 → 20.0 (vacancy to 12%) →
+28.8 (at 6-9% vacancy) → 26.0 → 30.6, about every two to three years,
+fading slowly. Landlords raise at 8-9% vacancy. Step 5's rule trades rent
+only against the months a flat stands empty per turn. It leaves out that a
+raise also sends more sitting tenants away at renewal (they weigh the
+renewal against the street, step 4), so in a churning market it keeps
+raising until lettings dry up, then cuts hard. Revenue management weighs
+both: the renewals a raise loses, and the exposure coming (flats on
+notice). That is the fix, in `priceFlats`; the opening then starts in a
+settled town instead of mid-swing.
+
 The opening's rent level depended on households failing to find flats: a
 fake prop (CLAUDE.md, "when a fix makes a headline number worse"). The
 mechanism is kept on this branch pending the owner's call. The fix

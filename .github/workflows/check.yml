@@ -200,6 +200,12 @@ jobs:
           - part: the player's loans driven by Rust
             test: rs-drive.mjs
             args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
+          # the month's own glue (engine-rs month/runner.rs): every stretch of the month outside TypeScript run by
+          # tick_month from TypeScript's state, against the month TypeScript plays; it prints the entries still in
+          # TypeScript (test/rs-runner.mjs; ~2 min)
+          - part: the month's runner
+            test: rs-runner.mjs
+            args: --months 12 --seeds 550991
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

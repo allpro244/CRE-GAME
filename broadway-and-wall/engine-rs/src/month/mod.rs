@@ -157,6 +157,7 @@ pub mod talks;
 pub mod deskcalls;
 pub mod firmentry;
 pub mod corporate;
+pub mod runner;
 pub mod auction;
 pub mod takeovers;
 pub mod offtape;
@@ -2942,6 +2943,15 @@ mod erased {
 }
 
 /// A state's JSON, one step run on it in Rust, and its JSON again.
+/// The runner (runner.rs) on a state's JSON from entry `from`, with the locals' JSON: the state, locals and stop.
+pub fn month_run_json(text: &str, ctx: &str, from: usize) -> Result<String, String> {
+    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
+    let stop = runner::tick_month(&mut s, &mut c, from)?;
+    Ok(format!("{{\"at\":{},\"ctx\":{},\"state\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()),
+        serde_json::to_string(&c).unwrap(), serde_json::to_string(&s).map_err(|e| e.to_string())?))
+}
+
 /// `name` run `n` times, each on a fresh copy of the state read once (lib.rs state_step_n).
 pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
     let s0: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;

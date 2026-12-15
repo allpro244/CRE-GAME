@@ -2105,7 +2105,7 @@ function* tickMonthSteps(
     tickRivals(s, parcels);
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
-    tickCorporate(s, parcels);
+    viaRs("tickCorporate", s, () => tickCorporate(s, parcels));
     viaRs("tickOffTape", s, () => tickOffTape(s, parcels, adjacency ?? {})); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
   monthMark(s, "rs");

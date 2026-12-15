@@ -1486,6 +1486,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   only (new ones are no longer filed) and rewrites the parcel table itself, which the Rust holds
   read-only (`state::PARCELS`). A ported month should run it in TypeScript before the month crosses,
   or drop it with the old saves.
+- **The month's close** (the inline body of sim.ts `tickMonthSteps` after `tickTalks`; `engine-rs/src/month/monthclose.rs`),
+  one piece per PR, each lifted into a named TS function first (no rule or number changed):
+  - The 1031 clock (step `closeExchanges`; actions.ts `exchangeTaxAtRisk`). 126 replays match; counters
+    reached tax due and none, part and nothing replaced, a sale named, unnamed and blank, windows kept.
+    TRAP: the close's news is a plain `unshift` (no cap at 120, unlike `pushNews`).
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

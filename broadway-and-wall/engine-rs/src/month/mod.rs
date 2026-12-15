@@ -20,6 +20,7 @@ pub mod propmarket;
 pub mod inputs;
 pub mod lots;
 pub mod leasingmonth;
+pub mod monthclose;
 pub mod stamps;
 pub mod demand;
 pub mod beliefs;
@@ -367,6 +368,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "closeExchanges" => monthclose::close_exchanges(s),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

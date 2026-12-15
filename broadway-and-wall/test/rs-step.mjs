@@ -223,6 +223,8 @@ const ALL = {
     return v;
   },
   tickTrustNote: (s) => E.tickTrustNote(s),
+  // the 1031 clock closing (sim.ts closeExchanges)
+  closeExchanges: (s) => E.closeExchanges(s),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2751,6 +2753,19 @@ const PREP = {
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
   tickTrustNote: (x) => prepFund(x),
+  // 1031 windows: closing this month and later, nothing bought, part and all replaced, gains of none and some, a
+  // nameless sale and a named one
+  closeExchanges: (x) => {
+    x.exchanges = [];
+    for (let i = 0; i < 6; i++) {
+      const G = [0, 4e5, 3.3e6][Math.floor(rand() * 3)];
+      const ex = { deferredTax: G * 0.29 * (0.5 + rand()), rolledGain: G, minPrice: 1e6 + rand() * 2e7, deadlineM: x.month - 3 + Math.floor(rand() * 6) };
+      if (rand() < 0.5) ex.replaced = ex.minPrice * [0.2, 1, 1.4][Math.floor(rand() * 3)];
+      if (rand() < 0.5) ex.rolled = G * [0, 0.37, 1, 1.2][Math.floor(rand() * 4)];
+      if (rand() < 0.6) ex.what = rand() < 0.2 ? "" : "12 Wall St";
+      x.exchanges.push(ex);
+    }
+  },
   tickFirmHeldLoans: (x) => prepFund(x),
   // ...and its market read three ways: no bands or tier context, bands jittered, the street's rolls gone
   rentAll: (x) => {

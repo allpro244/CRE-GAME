@@ -1089,6 +1089,30 @@ async function priceTownOnHelpers(s: GameState, parcels: ParcelTable, bbls: stri
 /** Shards the helpers have answered in this thread (display and checks only: state/simWorker.ts reports it). */
 export const helperShards = { answered: 0 };
 
+// The 1031 clock: at the close of the window, whatever gain the replacement
+// bought did not cover is boot, and its share of the deferred tax is due —
+// all of it when nothing was bought (actions.ts applyExchangeReplacement).
+export function closeExchanges(s: GameState): void {
+  for (const ex of (s.exchanges ?? []).filter((e) => s.month > e.deadlineM)) {
+    const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
+    const tax = exchangeTaxAtRisk(ex);
+    if (tax > 0) {
+      s.cash -= tax;
+      s.taxesPaid = (s.taxesPaid ?? 0) + tax;
+      logBooks(s, "taxes", tax);
+    }
+    const sale = ex.what ? ` (${ex.what})` : "";
+    s.news.unshift({
+      q: s.month, kind: "warn",
+      text: (ex.replaced ?? 0) > 0
+        ? `1031 window closed${sale} · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
+          + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
+        : `1031 window expired${sale} · nothing bought · ${money(tax)} deferred capital-gains tax now due.`,
+    });
+  }
+  if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
+}
+
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
 function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
@@ -1257,27 +1281,7 @@ function* tickMonthSteps(
   tickTakePrivateApproach(s, parcels); // and a board that wants out rings the buyers who could close
   tickTalks(s, parcels);             // a negotiation left open goes stale
 
-  // The 1031 clock: at the close of the window, whatever gain the replacement
-  // bought did not cover is boot, and its share of the deferred tax is due —
-  // all of it when nothing was bought (actions.ts applyExchangeReplacement).
-  for (const ex of (s.exchanges ?? []).filter((e) => s.month > e.deadlineM)) {
-    const recognised = Math.max(0, ex.rolledGain - (ex.rolled ?? 0));
-    const tax = exchangeTaxAtRisk(ex);
-    if (tax > 0) {
-      s.cash -= tax;
-      s.taxesPaid = (s.taxesPaid ?? 0) + tax;
-      logBooks(s, "taxes", tax);
-    }
-    const sale = ex.what ? ` (${ex.what})` : "";
-    s.news.unshift({
-      q: s.month, kind: "warn",
-      text: (ex.replaced ?? 0) > 0
-        ? `1031 window closed${sale} · ${money(ex.replaced ?? 0)} replaced of ${money(ex.minPrice)} · `
-          + `${money(recognised)} of gain recognised as boot · ${money(tax)} tax due.`
-        : `1031 window expired${sale} · nothing bought · ${money(tax)} deferred capital-gains tax now due.`,
-    });
-  }
-  if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
+  closeExchanges(s);
 
   // holdings: collect NOI, run the debt stack, finish renovations
   let monthCF = 0;

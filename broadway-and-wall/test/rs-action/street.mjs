@@ -24,9 +24,26 @@ function streetState(x) {
   const firms = x.econ.gcs?.firms ?? [];
   if (firms.length && rand() < 0.4) firms[0].failedM = m - 2;
 }
+/** streetState, and the city's jobs in each kind of trouble: orphaned (listed or not), the lender seized, a draw missed, the developer stressed, stalled in the queue, overdue. */
+function jobState(x) {
+  streetState(x);
+  const m = x.month;
+  (x.cityJobs ?? []).forEach((j, i) => {
+    const k = i % 8;
+    if (k === 0) { j.orphaned = true; if (rand() < 0.5) j.listedM = m - 1; }
+    else if (k === 1) { j.repudiatedM = m - 2; if (rand() < 0.5) j.lender = "First Harbor Bank"; else delete j.lender; }
+    else if (k === 2) j.slipCash = 1e5;
+    else if (k === 3) { const f = (x.rivals ?? []).find((r) => r.id === j.firmId); if (f) f.stressMs = 1 + Math.floor(rand() * 3); }
+    else if (k === 4) j.deliverM = m - 1;
+    else if (k === 5) (x.econ.deliveryQueue ??= []).forEach((p) => { if (p.bbl === j.bbl) p.status = "stalled"; });
+  });
+}
 const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157 === 11).slice(0, 6), "0-none"];
 
 export default {
+  lookingFor: { read: true, noWhy: true, ts: (s, [u]) => E.lookingFor(s, u), cases: () => [...USES, "lab"].map((u) => [u]) },
+  jobTrouble: { read: true, refused: (r) => r === null, ts: (s, [i]) => (s.cityJobs?.[i] ? E.jobTrouble(s, s.cityJobs[i]) : null), prep: jobState,
+    cases: (s) => (s.cityJobs ?? []).slice(0, 16).map((_, i) => [i]) },
   coldOnDeed: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.coldOnDeed(s, parcels, b), prep: streetState, cases: (s) => someDeeds(s).map((b) => [b]) },
   coldRefuseMsg: { read: true, noWhy: true, ts: (s, [n]) => E.coldRefuseMsg({ name: n }), cases: () => [["Harrow Ground Trust"], ["the Okafor family"]] },
   capReadLine: { read: true, refused: (r) => r === null, ts: (s, [k]) => E.capReadLine(s.econ, k), prep: streetState, cases: () => [...USES, "land"].map((k) => [k]) },

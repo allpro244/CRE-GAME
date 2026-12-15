@@ -107,6 +107,9 @@ func build(P: Dictionary) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	# an instance colour too (white): without one the GL compatibility renderer feeds the
+	# custom data in as COLOR and the vertex colours' part codes are lost
+	mm.use_colors = true
 	mm.mesh = mesh
 	mm.instance_count = n
 	mmi = MultiMeshInstance3D.new()
@@ -117,7 +120,7 @@ func build(P: Dictionary) -> void:
 	mmi.visibility_range_end = 450.0
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mmi)
-	buf.resize(n * 16)
+	buf.resize(n * 20)
 	for i in n:
 		_spawn(i)
 
@@ -200,6 +203,14 @@ func _demand_near(p: Vector2) -> float:
 func _process(delta: float) -> void:
 	if n == 0 or not active:
 		return
+	var t0 := Time.get_ticks_usec()
+	_step(delta)
+	var lf := get_parent()
+	if lf and lf.prof:
+		lf.prof_us[1] += Time.get_ticks_usec() - t0
+
+
+func _step(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	var r2 := radius * radius
 	var respawns := 0
@@ -234,12 +245,13 @@ func _process(delta: float) -> void:
 			continue
 		var d := t * p_dir[i]
 		var basis := Basis(Vector3.UP, atan2(d.y, d.x) - PI * 0.5)
-		var k := i * 16
+		var k := i * 20
 		buf[k + 0] = basis.x.x; buf[k + 1] = basis.y.x; buf[k + 2] = basis.z.x; buf[k + 3] = p.x
 		buf[k + 4] = basis.x.y; buf[k + 5] = basis.y.y; buf[k + 6] = basis.z.y; buf[k + 7] = 0.15
 		buf[k + 8] = basis.x.z; buf[k + 9] = basis.y.z; buf[k + 10] = basis.z.z; buf[k + 11] = -p.y
 		var c: Color = p_custom[i]
-		buf[k + 12] = c.r; buf[k + 13] = c.g; buf[k + 14] = c.b; buf[k + 15] = c.a
+		buf[k + 12] = 1.0; buf[k + 13] = 1.0; buf[k + 14] = 1.0; buf[k + 15] = 1.0
+		buf[k + 16] = c.r; buf[k + 17] = c.g; buf[k + 18] = c.b; buf[k + 19] = c.a
 	mmi.multimesh.buffer = buf
 	mmi.multimesh.visible_instance_count = live
 	mmi.custom_aabb = AABB(Vector3(centre.x - radius - 20.0, -2.0, -centre.y - radius - 20.0), Vector3(2.0 * radius + 40.0, 6.0, 2.0 * radius + 40.0))

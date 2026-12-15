@@ -137,10 +137,11 @@ func build(P: Dictionary) -> void:
 		c_hash[i] = rng.randf()
 	for m in MODELS.size():
 		var b := PackedFloat32Array()
-		b.resize(counts[m] * 16)
+		b.resize(counts[m] * 20)
 		bufs.append(b)
 		if mmi[m] != null:
 			mmi[m].multimesh.instance_count = counts[m]
+	c_edge.fill(-1)
 	for i in n:
 		_spawn(i)
 
@@ -176,6 +177,9 @@ func _make_meshes() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
+		# an instance colour too (white): without one the GL compatibility renderer feeds the
+		# custom data in as COLOR and the vertex colours' part codes are lost
+		mm.use_colors = true
 		mm.mesh = parts[0]
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
@@ -214,19 +218,35 @@ func _edges_near(p: Vector2, r: float) -> Array:
 
 
 func _spawn(i: int) -> void:
-	# a random street inside the circle (a random cell's random edge)
+	# a random street inside the circle (a random cell's random edge), on a free stretch
+	# of its lane and clear of the junctions at either end
 	var lists := _edges_near(centre, radius * 0.9)
-	var e := 0
-	if lists.is_empty():
-		e = rng.randi() % e_a.size()
-	else:
-		var l: Array = lists[rng.randi() % lists.size()]
-		e = l[rng.randi() % l.size()]
-	c_edge[i] = e
-	c_fwd[i] = rng.randi() % 2
-	c_lane[i] = rng.randi() % e_lanes[e]
-	c_s[i] = rng.randf() * e_len[e]
-	c_v[i] = e_v[e] * 0.6
+	for attempt in 10:
+		var e := 0
+		if lists.is_empty():
+			e = rng.randi() % e_a.size()
+		else:
+			var l: Array = lists[rng.randi() % lists.size()]
+			e = l[rng.randi() % l.size()]
+		var L := e_len[e]
+		if L < 2.0 * STOP_BACK + GAP and attempt < 9:
+			continue
+		var fwd := rng.randi() % 2
+		var lane := rng.randi() % e_lanes[e]
+		var s := rng.randf_range(minf(STOP_BACK + 2.0, L * 0.5), maxf(L - STOP_BACK - 2.0, L * 0.5))
+		var clear := true
+		for j in n:
+			if j != i and c_edge[j] == e and c_fwd[j] == fwd and c_lane[j] == lane and absf(c_s[j] - s) < GAP + 1.5:
+				clear = false
+				break
+		if not clear and attempt < 9:
+			continue
+		c_edge[i] = e
+		c_fwd[i] = fwd
+		c_lane[i] = lane
+		c_s[i] = s
+		break
+	c_v[i] = e_v[c_edge[i]] * 0.6
 	c_off[i] = Vector3.ZERO
 	c_yaw[i] = INF
 
@@ -263,6 +283,7 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# a jump (a fly-to, the first frame): deal the whole pool out round the new spot
 	if placed_at == Vector2.INF or centre.distance_to(placed_at) > radius * 0.8:
 		placed_at = centre
+		c_edge.fill(-1)
 		for i in n:
 			_spawn(i)
 	radius = clampf(cam_h * 2.2 + 220.0, 260.0, 520.0)
@@ -277,6 +298,14 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 func _process(delta: float) -> void:
 	if n == 0 or not active:
 		return
+	var t0 := Time.get_ticks_usec()
+	_step(delta)
+	var lf := get_parent()
+	if lf and lf.prof:
+		lf.prof_us[0] += Time.get_ticks_usec() - t0
+
+
+func _step(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	clock += delta
 	# the queue on each lane: (edge, direction, lane) -> cars sorted by s
@@ -391,14 +420,15 @@ func _write() -> void:
 			basis = basis.scaled(Vector3.ZERO)
 		var o := Vector3(p.x, 0.15, -p.y) + c_off[i]
 		var b: PackedFloat32Array = bufs[c_model[i]]
-		var k := c_slot[i] * 16
+		var k := c_slot[i] * 20
 		b[k + 0] = basis.x.x; b[k + 1] = basis.y.x; b[k + 2] = basis.z.x; b[k + 3] = o.x
 		b[k + 4] = basis.x.y; b[k + 5] = basis.y.y; b[k + 6] = basis.z.y; b[k + 7] = o.y
 		b[k + 8] = basis.x.z; b[k + 9] = basis.y.z; b[k + 10] = basis.z.z; b[k + 11] = o.z
 		var col: Color = c_col[i]
 		# custom: paint colour, and whether it is braking (alpha)
-		b[k + 12] = col.r; b[k + 13] = col.g; b[k + 14] = col.b
-		b[k + 15] = 1.0 if c_v[i] < 2.0 else 0.0
+		b[k + 12] = 1.0; b[k + 13] = 1.0; b[k + 14] = 1.0; b[k + 15] = 1.0
+		b[k + 16] = col.r; b[k + 17] = col.g; b[k + 18] = col.b
+		b[k + 19] = 1.0 if c_v[i] < 2.0 else 0.0
 	for m in mmi.size():
 		if mmi[m] != null and bufs[m].size() > 0:
 			mmi[m].multimesh.buffer = bufs[m]

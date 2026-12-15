@@ -516,6 +516,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var c := _centroid(ring)
 	var core := clampf(sqrt(area) * 0.22, 3.0, 9.0)
 	var up: float = h * prog
+	_site_trucks(bbl, lot, prog, stopped, floors)
 	if prog < 0.06 or up < 0.5:
 		crane_at.erase(bbl)
 		_crane_queue()
@@ -567,6 +568,64 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	_crane_queue()
 
 
+# Trucks at the kerb of a working site: a concrete mixer while the frame is going up,
+# a delivery truck (materials, then fit-out) for the rest of the job. Parked in the
+# street's kerb lane on the frontage nearest a kerb, facing along it.
+var site_parked: Dictionary = {}    # bbl -> [[part, Transform3D], ...]
+var curb_cells: Dictionary = {}     # Vector2i (40 m) -> [[a, b]]
+
+
+func _site_trucks(bbl: String, lot: PackedVector2Array, prog: float, stopped: bool, floors: int) -> void:
+	site_parked.erase(bbl)
+	if stopped or prog >= 0.97:
+		return
+	if curb_cells.is_empty():
+		for line in P["lines"].get("curb", []):
+			for i in line.size() - 1:
+				var a := Vector2(line[i][0], line[i][1]); var b := Vector2(line[i + 1][0], line[i + 1][1])
+				var key := Vector2i(floori((a.x + b.x) * 0.5 / 40.0), floori((a.y + b.y) * 0.5 / 40.0))
+				if not curb_cells.has(key):
+					curb_cells[key] = []
+				curb_cells[key].append([a, b])
+	# the lot edge closest to a kerb, and the kerb point in front of its middle
+	var best := INF
+	var at := Vector2.ZERO; var along := Vector2.RIGHT; var out := Vector2.UP
+	var r := _ccw(lot)
+	for i in r.size():
+		var p := r[i]; var q := r[(i + 1) % r.size()]
+		var L := p.distance_to(q)
+		if L < 9.0:
+			continue
+		var m := (p + q) * 0.5
+		var k := Vector2i(floori(m.x / 40.0), floori(m.y / 40.0))
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for sg in curb_cells.get(k + Vector2i(dx, dy), []):
+					var a: Vector2 = sg[0]; var ab: Vector2 = sg[1] - a
+					var t := clampf((m - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+					var cp := a + ab * t
+					var d := m.distance_to(cp)
+					if d < best:
+						best = d; at = cp; along = (q - p) / L; out = Vector2(along.y, -along.x)
+	if best > 12.0:
+		return
+	# the street side of the kerb: away from the lot
+	if (at - _centroid(r)).dot(out) < 0.0:
+		out = -out
+	var list := []
+	var frame := prog < 0.6 and floors >= 2
+	var parts := ["car_mixer", "car_truck"] if frame else ["car_truck"]
+	var hs := _h(bbl + "trucks")
+	for k in parts.size():
+		var pos := at + out * 1.45 + along * (k * 9.5 - 4.5 + hs * 3.0)
+		var fwd := along if hs < 0.5 else -along
+		# the model faces -z: heading fwd (payload) -> Godot direction (fwd.x, 0, -fwd.y)
+		var bz := -Vector3(fwd.x, 0, -fwd.y)
+		var b := Basis(Vector3.UP.cross(bz), Vector3.UP, bz)
+		list.append([parts[k], Transform3D(b, g3(pos.x, pos.y, 0.15))])
+	site_parked[bbl] = list
+
+
 func _crane_queue() -> void:
 	if not crane_dirty:
 		crane_dirty = true
@@ -579,6 +638,10 @@ func _cranes_refresh() -> void:
 		var it = dyn.get(bbl)
 		if it == null or not bool(it.get("cons", false)) or bool(it.get("stopped", false)):
 			crane_at.erase(bbl)
+	for bbl in site_parked.keys():
+		var it = dyn.get(bbl)
+		if it == null or not bool(it.get("cons", false)):
+			site_parked.erase(bbl)
 	if crane_parts.is_empty():
 		crane_parts = {"mast": _load_prop("res://life/crane_mast.glb"), "top": _load_prop("res://life/crane_top.glb")}
 		var cm := StandardMaterial3D.new()
@@ -586,7 +649,12 @@ func _cranes_refresh() -> void:
 		cm.roughness = 0.55
 		cm.metallic = 0.25
 		crane_parts["mat"] = cm
-	var xs := {"mast": [], "top": []}
+		crane_parts["car_mixer"] = _load_prop("res://life/car_mixer.glb")
+		crane_parts["car_truck"] = _load_prop("res://life/car_truck.glb")
+	var xs := {"mast": [], "top": [], "car_mixer": [], "car_truck": []}
+	for bbl in site_parked:
+		for pr in site_parked[bbl]:
+			xs[pr[0]].append(pr[1])
 	for bbl in crane_at:
 		var a: Array = crane_at[bbl]
 		var b := Basis(Vector3.UP, float(a[2]))
@@ -594,7 +662,7 @@ func _cranes_refresh() -> void:
 		for k in n:
 			xs["mast"].append(Transform3D(b, a[0] + Vector3(0, k * MAST_M, 0)))
 		xs["top"].append(Transform3D(b, a[0] + Vector3(0, n * MAST_M, 0)))
-	for part in ["mast", "top"]:
+	for part in ["mast", "top", "car_mixer", "car_truck"]:
 		var parts: Array = crane_parts[part]
 		if parts.is_empty():
 			continue

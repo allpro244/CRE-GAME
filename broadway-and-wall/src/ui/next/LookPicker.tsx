@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FACADE_STYLES, OFF_THE_DESK, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
 import { useStore } from "@/state/store";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/engine/types";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { StackEditor, withStack, firstSteps, restack, lotForms, type StackSite, type LotForm } from "./StackEditor";

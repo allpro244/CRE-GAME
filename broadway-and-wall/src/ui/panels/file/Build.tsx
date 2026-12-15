@@ -43,7 +43,7 @@ import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/raise";
 import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/next/LookPicker";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/map/real/signature";
+import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/next/StackEditor";

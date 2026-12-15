@@ -270,10 +270,12 @@ export function newGame(
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
   step("restampOpeningHistory", () => restampOpeningHistory(s.econ));
   // The family's buildings, if any, after the rivals have taken theirs.
-  if (parcels && setup?.inherit) {
-    inheritPortfolio(s, parcels);
-    s.nwHistory = [netWorth(s, parcels)];
-  }
+  step("inheritPortfolio", () => {
+    if (parcels && setup?.inherit) {
+      inheritPortfolio(s, parcels);
+      s.nwHistory = [netWorth(s, parcels)];
+    }
+  });
   step("openingNews", () => openingNews(s, cash0, parcels));
   return s;
 }

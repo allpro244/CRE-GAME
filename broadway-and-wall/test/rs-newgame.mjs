@@ -75,6 +75,13 @@ function order(a, b, path, out, max = 6) {
   for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
 }
 
+/**
+ * Steps ported but not yet replayed, and why. inheritPortfolio syncs the street's rolls on a town that has none,
+ * which grows the opening street (streetRolls.ts growOpeningStreet: twelve years of the street's month with the
+ * module flags `growing` and `openingRef` set); month/streetmonth.rs and flats.rs run with both off.
+ */
+const PENDING = { inheritPortfolio: "streetRolls.ts growOpeningStreet (the street's month in its growing mode) is not in Rust yet" };
+
 let checked = 0, bad = 0;
 const fail = (what, out) => { bad++; console.error(`FAIL  ${what}:\n        ${out.join("\n        ")}`); };
 const call = (name, args, text = "null") => {
@@ -102,7 +109,8 @@ console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
 /** The steps replayed, and how often each moved the state. */
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
-const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels] };
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels],
+  inheritPortfolio: (_c, parcels, setup) => [!!(parcels && E.normalizeSetup(setup ?? {}).inherit && setup)] };
 function open(seed, parcels, setupName, where) {
   const setup = SETUPS[setupName];
   const cash0 = 2_500_000 + seed % 7 * 500_000;
@@ -134,8 +142,9 @@ function open(seed, parcels, setupName, where) {
       return;
     }
     if (!ARGS[name] && !["restampOpeningHistory"].includes(name)) return;
+    if (PENDING[name]) return;
     const after = JSON.stringify(s, replacer);
-    const args = ARGS[name] ? ARGS[name](setup?.sandbox ? E.SANDBOX_CASH : cash0, parcels) : [];
+    const args = ARGS[name] ? ARGS[name](setup?.sandbox ? E.SANDBOX_CASH : cash0, parcels, setup) : [];
     const got = call(name, args, before).state;
     const out = [];
     diff(JSON.parse(after), JSON.parse(got), "$", out);
@@ -157,6 +166,7 @@ for (const size of SIZES) {
   console.log(`ok    ${size} (${where.cityLots} lots): ${SEEDS.length} seed(s) x ${SETUP_NAMES.length} setup(s), ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }
 for (const seed of SEEDS) open(seed, undefined, "none", undefined);
+for (const [k, why] of Object.entries(PENDING)) console.log(`      pending ${k}: ${why}`);
 for (const [k, n] of Object.entries(ran)) {
   console.log(`      ${k}: moved the state in ${moved[k] ?? 0} of ${n} replays`);
   if (!moved[k]) { console.error(`FAIL  ${k} never moved a state: the replay proves nothing about it`); bad++; }

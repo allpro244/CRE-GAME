@@ -3276,7 +3276,7 @@ parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
 restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
-the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 3. initLenders + publishOpeningPrices (a new file,
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 5-8 done (minds and lives, the opening surveys, reconcileDemand, the books restruck); 9 ported, pending (below); 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
@@ -3287,6 +3287,12 @@ walking it (simulateHistory's draws over `Object.keys(econ.rentIdx)`) takes its 
 values matched everywhere else, so only the rents moved. creation/ writes what it builds as JSON text in the
 engine's order (`econ::obj`) or sets typed fields; rs-newgame fails where Rust holds a map's keys sorted and
 TypeScript does not.
+
+BLOCKER (found in slice 9): **the opening street**. syncStreetRolls on a town with no street rolls grows it
+(streetRolls.ts growOpeningStreet): twelve years of tickStreetRolls and tickStreetFlats with the module flags
+`growing` and `openingRef` set, then the rents, concessions and occupancy read off what grew. month/streetmonth.rs
+and flats.rs run with both flags off. inheritPortfolio (slice 9) and firstListings (slice 11) both reach it; the
+growing mode has to be ported into the street's month (about eight branches) before either can be replayed.
 
 Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
 surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.

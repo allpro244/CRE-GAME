@@ -3854,7 +3854,7 @@ const PREP = {
       perf: perfs[Math.floor(rand() * 2)], boughtM: m - 3, basis: 1e6 + rand() * 6e6, collected: 0, mods: 0 }));
     if (rand() < 0.3) x.trustNote = { balance: rand() * 2e6, monthly: 1e4, fromM: m - 2 };
     if (rand() < 0.3) x.receivership = [{ from: "First Harbor Bank", amount: 4e5, payM: m + 6, ...(rand() < 0.6 ? { seizedM: m - 1 } : {}) }];
-    if (rand() < 0.3) x.auction = { m, lots: [], deposit: rand() * 5e5 };
+    if (rand() < 0.3) rand();   // the auction deposit this drew for is gone (the auction was removed); the draw is kept
     if (rand() < 0.3) x.leasingPayables = [{ bbl: keys[0], amount: rand() * 2e5, m }];
     if (rand() < 0.3 && x.facility) x.facility.balance *= rand() * 2;
   },

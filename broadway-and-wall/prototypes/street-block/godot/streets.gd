@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble"]
 
 
 func build_ground(world) -> void:
@@ -282,6 +282,8 @@ func build_ground(world) -> void:
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.85, 0.84, 0.82), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
+		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
+		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
@@ -901,7 +903,7 @@ func _lanes(mb, M: Dictionary) -> void:
 	var red := _ground_mat("asphalt_02", 5.0, Color(0.78, 0.2, 0.15), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	var green := _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	var trench := _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
-	var pot = W._flat(Color(0.03, 0.03, 0.03), 0.95)
+	var pot = W._flat(Color(0.05, 0.05, 0.05), 0.9)
 	for f in P.get("faces", []):
 		var pts := _line(f["p"])
 		var hw: Array = f["hw"]; var sw: Array = f["sw"]
@@ -939,14 +941,17 @@ func _lanes(mb, M: Dictionary) -> void:
 				lane.call(M["white"], 2.0, 2.12, 0.065)
 				var gs := s0 + 6.0
 				while gs < s1 - 3.0:
-					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, t)
+					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
 					gs += 25.0
 			# a trench patch across the lanes for a utility cut, and a pothole now and then
 			if road >= 4.0 and hsh(a.x, a.y, 27) < 0.12:
 				var ts := s0 + (s1 - s0) * hsh(b.x, b.y, 28)
 				var c0 := kerb + t * ts + nrm * 0.2; var c1 := kerb + t * (ts + 0.9) + nrm * 0.2
 				var c2 := kerb + t * (ts + 0.9) + nrm * road; var c3 := kerb + t * ts + nrm * road
-				_quad_up(mb, trench, c0, c1, c2, c3, 0.044)
+				# cut through the lane paint, its joints sealed in a darker line
+				_quad_up(mb, trench, c0, c1, c2, c3, 0.064)
+				_band(mb, pot, c0, c3, 0.05, 0.0645)
+				_band(mb, pot, c1, c2, 0.05, 0.0645)
 			if road >= 3.0 and hsh(a.x, a.y, 29) < 0.18:
 				var ps := s0 + (s1 - s0) * hsh(a.y, a.x, 30)
 				var pc := kerb + t * ps + nrm * (1.0 + road * 0.6 * hsh(b.y, b.x, 31))
@@ -956,7 +961,7 @@ func _lanes(mb, M: Dictionary) -> void:
 					var an := (k + 1) * TAU / 7.0
 					var rr := r * (0.7 + 0.5 * hsh(pc.x + k, pc.y, 33))
 					var nx := pc + Vector2(cos(an), sin(an)) * rr
-					mb.tri(pot, g3(pc.x, pc.y, 0.046), g3(prev.x, prev.y, 0.046), g3(nx.x, nx.y, 0.046), Vector3.UP)
+					mb.tri(pot, g3(pc.x, pc.y, 0.067), g3(prev.x, prev.y, 0.067), g3(nx.x, nx.y, 0.067), Vector3.UP)
 					prev = nx
 
 
@@ -973,22 +978,30 @@ func _lane_kind(a: Vector2, road: float) -> String:
 
 
 func _bike_glyph(mb, mat, c: Vector2, t: Vector2) -> void:
-	# a bicycle painted in the lane, 1.6 m long: two wheels, a frame, a rider's seat and bars
+	# the bicycle as painted: upright to a rider coming up the lane (its wheels side by side
+	# across the lane, its top toward the way of travel), 1.4 m across, an arrow ahead of it
 	var n := Vector2(-t.y, t.x)
-	for wc in [c - t * 0.5, c + t * 0.5]:
-		var prev: Vector2 = wc + t * 0.32
-		for k in 12:
-			var an := (k + 1) * TAU / 12.0
-			var nx: Vector2 = wc + (t * cos(an) + n * sin(an)) * 0.32
-			_band(mb, mat, prev, nx, 0.06, 0.066)
+	var k := 0.85
+	var P := func(x: float, y: float) -> Vector2: return c + n * x * k + t * y * k
+	var w := 0.07
+	var z := 0.066
+	for wx in [-0.5, 0.5]:
+		var prev: Vector2 = P.call(wx + 0.3, 0.0)
+		for i in 14:
+			var an := (i + 1) * TAU / 14.0
+			var nx: Vector2 = P.call(wx + 0.3 * cos(an), 0.3 * sin(an))
+			_band(mb, mat, prev, nx, w, z)
 			prev = nx
-	_band(mb, mat, c - t * 0.5, c, 0.06, 0.066)
-	_band(mb, mat, c, c + t * 0.5, 0.06, 0.066)
-	_band(mb, mat, c - t * 0.15 + n * 0.3, c, 0.06, 0.066)
-	_band(mb, mat, c + t * 0.35 + n * 0.35, c + t * 0.5, 0.06, 0.066)
-	_band(mb, mat, c - t * 0.3 + n * 0.32, c, 0.06, 0.066)
-	_band(mb, mat, c + t * 0.25 + n * 0.38, c + t * 0.45 + n * 0.38, 0.06, 0.066)
-
+	var R: Vector2 = P.call(-0.5, 0.0); var F: Vector2 = P.call(0.5, 0.0)
+	var B: Vector2 = P.call(-0.05, 0.0); var S: Vector2 = P.call(-0.2, 0.45); var H: Vector2 = P.call(0.35, 0.5)
+	for seg in [[R, B], [R, S], [S, B], [S, H], [H, B], [H, F]]:
+		_band(mb, mat, seg[0], seg[1], w, z)
+	_band(mb, mat, P.call(-0.32, 0.5), P.call(-0.08, 0.5), w * 1.4, z)          # the saddle
+	_band(mb, mat, H, P.call(0.48, 0.6), w, z)                                    # the bars
+	# the arrow, the way the lane runs
+	_band(mb, mat, P.call(0.0, 0.95), P.call(0.0, 1.75), w * 1.3, z)
+	_band(mb, mat, P.call(-0.25, 1.5), P.call(0.0, 1.78), w * 1.3, z)
+	_band(mb, mat, P.call(0.25, 1.5), P.call(0.0, 1.78), w * 1.3, z)
 
 # The carriageway's wear, as the old map laid it: each running lane carries two darker,
 # polished wheel paths and an oily stripe down its middle. Lanes from the centre line's
@@ -1117,6 +1130,7 @@ func _lot_at(p: Vector2) -> String:
 		for par in P["parcels"]:
 			var k := str(par["bbl"])
 			_lot_floors[k] = int(par.get("floors", 0))
+			_lot_cls[k] = str(par.get("cls", ""))
 			var r: PackedVector2Array = W.lot_ring.get(k, PackedVector2Array())
 			if r.size() < 3:
 				continue
@@ -1342,6 +1356,23 @@ func _place_sheds() -> void:
 		_put_xf("shed_cap", Transform3D(b, g3((e0 if fwd else e1).x, (e0 if fwd else e1).y, KERB_H)))
 
 
+# A car's length from its kit model (the life step's bodies), measured once.
+var _car_lens: Dictionary = {}
+
+func _car_len(kind: String) -> float:
+	if _car_lens.has(kind):
+		return _car_lens[kind]
+	var box := AABB()
+	var first := true
+	for part in _kit.get(kind, []):
+		var bb: AABB = (part[1] as Transform3D) * (part[0] as Mesh).get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	var l := 4.8 if first else maxf(box.size.x, box.size.z)
+	_car_lens[kind] = l
+	return l
+
+
 func _yaw_of(dir: Vector2) -> float:
 	# Godot yaw that turns payload +x to dir (counter-clockwise in the payload frame)
 	return atan2(dir.y, dir.x)
@@ -1379,6 +1410,7 @@ func build_furniture(world) -> void:
 	for sp in TREES:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
+	_kit = kit            # the parking reads the cars' lengths from it
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
 	_plan_vendors()
@@ -1451,8 +1483,9 @@ func build_furniture(world) -> void:
 	_index_lots()
 	for p in P["parcels"]:
 		var bbl := str(p["bbl"])
-		if not _lot_footprints(bbl).is_empty():
-			yards[bbl] = {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+		var y := _yard(bbl)
+		if not y.is_empty():
+			yards[bbl] = y
 			_mark(bbl)
 	_lap("yard_items")
 	_flush_yards()
@@ -1517,6 +1550,25 @@ func _faces() -> void:
 			if c0 and hsh(a.x, a.y, 23) < 0.16:
 				var q := kerb + t * 8.5 - nrm * 0.5
 				_put("firealarm", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			# set into the walk: a shop's steel cellar doors against its front, a vent grate
+			# on an avenue's wide footway, small utility covers anywhere
+			var shop := ""
+			if L > 14.0 and swi >= 2.6:
+				shop = _lot_at(a + t * (L * 0.5) - nrm * 1.5)
+			if shop != "" and _lot_cls.get(shop, "") == "retail" and hsh(a.x, a.y, 101) < 0.55:
+				var cs := s0 + 3.0 + (s1 - s0 - 6.0) * hsh(b.x, b.y, 102)
+				var q := a + t * cs + nrm * 0.8
+				if on_footway(q) and not near_door(q, 1.6) and not in_shed(q):
+					_put("cellardoor", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			if road >= 5.0 and swi >= 3.8 and L > 40.0 and hsh(a.x, a.y, 103) < 0.25:
+				var q := a + t * (s0 + (s1 - s0) * (0.3 + 0.4 * hsh(a.y, b.x, 104))) + nrm * 1.65
+				if on_footway(q) and not in_shed(q):
+					_put("ventgrate", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			if L > 10.0:
+				for u in int(1 + 2 * hsh(b.x, a.y, 105)):
+					var q := a + t * (s0 + (s1 - s0) * hsh(a.x + u, b.y, 106)) + nrm * swi * (0.3 + 0.4 * hsh(b.y, a.x + u, 107))
+					if on_footway(q):
+						_put("utilitycover", g3(q.x, q.y, KERB_H), _yaw_of(t) + PI * 0.5 * float(u))
 			# a fire department connection on the wall of a taller building
 			if L > 12.0 and hsh(a.x, a.y, 24) < 0.5:
 				var sp_at := a + t * (L * 0.4)
@@ -1587,30 +1639,37 @@ func _faces() -> void:
 					_put("cone", g3(q.x, q.y, 0.045), hsh(q.x, q.y) * TAU)
 				var bq := kerb + t * works + nrm * 2.75
 				_put("barrier", g3(bq.x, bq.y, 0.045), _yaw_of(t))
-			# parked cars: 6.3 m slots along the kerb lane, where the carriageway is wide enough
+			# parked cars along the kerb lane, where the carriageway is wide enough
 			# and the kerb is not a bus or bike lane
 			if road < 4.2 or _lane_kind(a, road) != "":
 				continue
+			# each car takes its own length (the life kit's bodies: van 5.4 m, cab 5.0, sedan
+			# 4.85) and leaves 1.0-1.6 m to the next, as drivers do; an empty slot now and then
 			var s := s0 + 0.5
-			while s + 6.0 <= s1:
-				var mid_s := s + 3.15
-				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y) and absf(mid_s - works) > 8.0
+			var slot := 0
+			while true:
 				var h := hsh(kerb.x + t.x * s, kerb.y + t.y * s, 17)
-				if free and int(s / 6.3) % 4 == 2:
+				var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
+				var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
+				if hsh(kerb.x - s, kerb.y, 20) < 0.06:
+					kind = "car_taxi"
+					col = Color(0.95, 0.72, 0.08)       # a cab
+				var clen := _car_len(kind)
+				if s + clen > s1:
+					break
+				var mid_s := s + clen * 0.5
+				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y) and absf(mid_s - works) > 8.0
+				if free and slot % 4 == 2:
 					var mq := kerb + t * s - nrm * 0.45
 					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
 				if free and h < 0.82:
-					var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
-					var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
-					if hsh(kerb.x - s, kerb.y, 20) < 0.06:
-						kind = "car_taxi"
-						col = Color(0.95, 0.72, 0.08)       # a cab
-					var q := kerb + t * (mid_s + (h - 0.4) * 0.6) + nrm * 1.15
+					var q := kerb + t * mid_s + nrm * (1.1 + 0.12 * hsh(kerb.y, kerb.x + s, 21))
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
 					var fwd := Vector2(nrm.y, -nrm.x)
-					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.05
+					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.04
 					_put(kind, g3(q.x, q.y, 0.04), yaw, col)
-				s += 6.3
+				s += clen + 1.0 + 0.6 * hsh(kerb.x + s, kerb.y - s, 22)
+				slot += 1
 
 
 
@@ -1846,6 +1905,7 @@ func _rail_section() -> Array:
 var _missing: Array = []
 
 static var _part_cache: Dictionary = {}   # path -> split parts: a rebuilt city reuses them
+static var _part_keep: Array = []         # the imported meshes the parts were split from
 
 func _kit_part(path: String) -> Array:
 	if _part_cache.has(path):
@@ -1858,6 +1918,13 @@ func _kit_part(path: String) -> Array:
 	var out := []
 	for part in W._load_prop(path):
 		var mesh: Mesh = part[0]
+		# keep the imported mesh alive: freeing it (and its materials) forces a sync with the
+		# render thread, which cost buildings 700 ms (chief of staff, from 1198015)
+		_part_keep.append(mesh)
+		if mesh.get_surface_count() == 1:
+			# the kit exports one mesh a material (street_kit.py): used as imported
+			out.append([mesh, part[1], mesh.surface_get_material(0)])
+			continue
 		for si in mesh.get_surface_count():
 			var one := ArrayMesh.new()
 			one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(si))
@@ -1892,6 +1959,9 @@ func _commit(kit: Dictionary) -> void:
 		"lamp_green": _shader("res://signal_lamp.gdshader", {"which": 2}),
 		"ped_walk": _shader("res://signal_lamp.gdshader", {"which": 3}),
 		"ped_stop": _shader("res://signal_lamp.gdshader", {"which": 4}),
+		"chainmesh": _shader("res://chainlink.gdshader", {}),
+		"plate": _shader("res://plate.gdshader", {"noise": _noise_tex(0.08, 61)}),
+		"ventbars": _shader("res://ventbars.gdshader", {}),
 	}
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
@@ -2048,8 +2118,136 @@ func dress_lot(bbl: String) -> void:
 	var sig := _sig(bbl)
 	if yards.has(bbl) and yards[bbl]["sig"] == sig:
 		return
-	yards[bbl] = {"sig": sig, "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+	var y := _yard(bbl)
+	if y.is_empty():
+		if yards.has(bbl):
+			yards.erase(bbl)
+			_mark(bbl)
+		return
+	yards[bbl] = y
 	_mark(bbl)
+
+
+# What a lot's open ground is: a built lot's garden or forecourt, or, while a "land" lot stands
+# empty (nothing of the game's on it), New York's vacant lot: gravel and weeds behind a
+# chain-link fence on its street sides, a little scrub.
+func _yard(bbl: String) -> Dictionary:
+	if not _lot_footprints(bbl).is_empty():
+		return {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
+		var g := _vacant_ground(bbl)
+		if not g.is_empty():
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl), "lawn": [], "vacant": g, "paths": _vacant_paths(bbl)}
+	return {}
+
+
+func _vacant_ground(bbl: String) -> Array:
+	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
+	if lot.size() < 3:
+		return []
+	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), -0.05)
+	var c: Vector2 = W._centroid(lot)
+	for rings in sw_cells.get(Vector2i(floori(c.x / 40.0), floori(c.y / 40.0)), []):
+		for hi in range(1, rings.size()):
+			if Geometry2D.is_point_in_polygon(c, rings[hi]):
+				var inner := []
+				for p in polys:
+					for q in Geometry2D.intersect_polygons(p, rings[hi]):
+						inner.append(q)
+				polys = inner
+	var out := []
+	for p in polys:
+		if absf(W._area(p)) > 12.0 and not Geometry2D.is_polygon_clockwise(p):
+			out.append(p)
+	return out
+
+
+func _vacant_items(bbl: String) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
+	var items := []
+	var z := KERB_H - 0.01
+	var n := lot.size()
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		if L < 2.0:
+			continue
+		var t := (b - a) / L
+		var out := Vector2(t.y, -t.x)                  # outward of a counter-clockwise ring
+		var mid := (a + b) * 0.5
+		if not on_footway(mid + out * 1.2):
+			continue
+		# the fence along the street side, 0.3 m in, in 2.5 m panels; a gap for a gate now and then
+		var k := maxi(1, roundi((L - 0.6) / 2.5))
+		var step := (L - 0.6) / k
+		var gate := -1 if hsh(a.x, a.y, 94) < 0.5 else int(hsh(b.x, b.y, 95) * k)
+		for j in k:
+			if j == gate:
+				continue
+			var q := a + t * (0.3 + step * (j + 0.5)) - out * 0.3
+			var bs := Basis(Vector3.UP, _yaw_of(t)) * Basis.from_scale(Vector3(step / 2.5, 1.0, 1.0))
+			items.append(["chainlink", Transform3D(bs, g3(q.x, q.y, z)), Color.WHITE])
+	# scrub: a young tree or two that seeded itself, near the back
+	var lo := Vector2(INF, INF); var hi := -lo
+	for v in lot:
+		lo = lo.min(v); hi = hi.max(v)
+	var tries := int(clampf(absf(W._area(lot)) / 350.0, 0.0, 4.0))
+	for k in tries:
+		var p := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, lo.y, 96)), lerpf(lo.y, hi.y, hsh(lo.y, lo.x + k, 97)))
+		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 2.0 and not on_footway(p) and hsh(p.x, p.y, 98) < 0.6:
+			var h := hsh(p.x, p.y, 99)
+			items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.55 + 0.3 * h)), g3(p.x, p.y, z)), Color(1.0 + 0.1 * h, 1.0, 0.85)])
+	# what got dumped: a tyre, a pallet, a shopping cart on its side, here and there
+	var junk := ["tyre", "tyre", "pallet", "shopcart"]
+	for k in 1 + int(3.0 * hsh(lo.y, hi.x, 108)):
+		var p := Vector2(lerpf(lo.x, hi.x, hsh(hi.x + k, lo.y, 109)), lerpf(lo.y, hi.y, hsh(lo.x, hi.y + k, 110)))
+		if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p, lot) > 1.2:
+			var kind: String = junk[int(hsh(p.x, p.y, 111) * junk.size()) % junk.size()]
+			items.append([kind, Transform3D(Basis(Vector3.UP, hsh(p.y, p.x, 112) * TAU), g3(p.x, p.y, z)), Color.WHITE])
+	# rubble heaped against the back and side lines, where nobody walks
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		var L := a.distance_to(b)
+		var t := (b - a) / L
+		var out := Vector2(t.y, -t.x)
+		if L < 6.0 or on_footway((a + b) * 0.5 + out * 1.2) or hsh(a.x, b.y, 113) > 0.5:
+			continue
+		var p: Vector2 = a + t * L * (0.2 + 0.6 * hsh(b.x, a.y, 114)) - out * 1.0
+		if Geometry2D.is_point_in_polygon(p, lot):
+			items.append(["rubble", Transform3D(Basis(Vector3.UP, _yaw_of(t)).scaled(Vector3.ONE * (0.8 + 0.6 * hsh(p.x, p.y, 115))), g3(p.x, p.y, z)), Color.WHITE])
+	return items
+
+
+# Desire lines: a trodden path or two across the lot, from a gap on its street side to
+# another street side or deep into the lot, as people cut across.
+func _vacant_paths(bbl: String) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
+	var n := lot.size()
+	var fronts := []
+	for i in n:
+		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+		if a.distance_to(b) < 4.0:
+			continue
+		var t := (b - a).normalized()
+		if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 1.2):
+			fronts.append([a, b])
+	if fronts.is_empty() or absf(W._area(lot)) < 150.0:
+		return []
+	var out := []
+	var c: Vector2 = W._centroid(lot)
+	for k in 1 + int(hsh(c.x, c.y, 116) < 0.4):
+		var f: Array = fronts[int(hsh(c.x + k, c.y, 117) * fronts.size()) % fronts.size()]
+		var p0: Vector2 = (f[0] as Vector2).lerp(f[1], 0.25 + 0.5 * hsh(c.y, c.x + k, 118))
+		var p1: Vector2
+		if fronts.size() > 1 and hsh(c.x, c.y + k, 119) < 0.6:
+			var g: Array = fronts[(fronts.find(f) + 1) % fronts.size()]
+			p1 = (g[0] as Vector2).lerp(g[1], 0.25 + 0.5 * hsh(c.x - k, c.y, 120))
+		else:
+			p1 = c + (c - p0).normalized() * 4.0
+		# bend it a little through a point off the straight line
+		var mid := (p0 + p1) * 0.5 + (p1 - p0).orthogonal().normalized() * (hsh(p0.x, p1.y, 121) - 0.5) * 4.0
+		out.append([p0, mid, p1])
+	return out
 
 
 func clear_lot(bbl: String) -> void:
@@ -2097,11 +2295,18 @@ func _flush_yards() -> void:
 		var lmb = W.get_script().MB.new()
 		var any := false
 		for bbl in in_cell.get(cell, []):
-			for poly in yards[bbl].get("lawn", []):
-				var tri := Geometry2D.triangulate_polygon(poly)
-				for k in range(0, tri.size() - 2, 3):
-					var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
-					lmb.tri(_M["grass"], g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
+			for which in ["lawn", "vacant"]:
+				var gm = _M["grass"] if which == "lawn" else _M["vacant"]
+				for poly in yards[bbl].get(which, []):
+					var tri := Geometry2D.triangulate_polygon(poly)
+					for k in range(0, tri.size() - 2, 3):
+						var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
+						lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
+						any = true
+		for bbl in in_cell.get(cell, []):
+			for pl in yards[bbl].get("paths", []):
+				for j in pl.size() - 1:
+					_strip_uv(lmb, _M["trodden"], pl[j], pl[j + 1], 0.0, 0.8, KERB_H + 0.01)
 					any = true
 		if any:
 			var lmi := MeshInstance3D.new()

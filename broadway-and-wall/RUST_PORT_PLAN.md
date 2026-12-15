@@ -1562,6 +1562,13 @@ the month much. So:
   the month's memo (REUSE_MEMO) where an earlier caller asked with the table: what a firm pays for the same paper
   depends on what ran first. paperWorth's users (loanToOwnBids, expireOffers, bringPaperToMarket,
   maybeSellYourLoan) wait on that call.
+- **The paper desk** (steps `paperWorthAll` (a reader), `loanToOwnBids`, `bringPaperToMarket`; paper.rs): notes.ts
+  `paperWorth` (on the town's parcels since its TS fix), `bestPaperBuyer`, `loanToOwnBids` (a hunter buys an open
+  defaulted loan on its line and files, on the file clock hash01 sets), `noteFairPct`, `noteAskPct`,
+  `sellingBecause` and `bringPaperToMarket` (a receiver's filing cabinet, a pressed desk's defaulted or performing
+  loan). TRAP: bringPaperToMarket sorts a receiver's loans with a comparator that is not an order ("watch" and
+  "workout" each sort first against the other), so the order is V8's sort's own: firmops::js_sort_by, which matches
+  it exactly below 64 rows. Every branch counted.
 - **The player's private quotes** (step `tickPrivateBorrow`, in the month through viaRs; privatecredit.rs
   `tick_private_borrow`): privateCredit.ts `tickPrivateBorrow` with `playerNeedsPrivateBorrow` (refiQuotes'
   sheets: a balloon file, a maturity inside six months, a gap to the payoff, the banks shut),

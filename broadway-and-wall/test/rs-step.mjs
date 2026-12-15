@@ -253,6 +253,10 @@ const ALL = {
   tickTrustNote: (s) => E.tickTrustNote(s),
   // the 1031 clock closing (sim.ts closeExchanges)
   closeExchanges: (s) => E.closeExchanges(s),
+  // the firm's own month: overhead, the mid-year notice, overdraft and deposit interest (sim.ts chargeFirmMonth)
+  chargeFirmMonth: (s) => E.chargeFirmMonth(s, parcels),
+  // stale off-market asks lapsing, on time and on price (sim.ts expireApproaches)
+  expireApproaches: (s) => E.expireApproaches(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -2783,6 +2787,37 @@ const PREP = {
   tickTrustNote: (x) => prepFund(x),
   // 1031 windows: closing this month and later, nothing bought, part and all replaced, gains of none and some, a
   // nameless sale and a named one
+  // the firm's month off its path: a spectator, no GAV stamped (the book marked afresh), jobs in the ground, July with
+  // plans cut (this year's and older), cash overdrawn (a sandbox, no short index) and flush
+  chargeFirmMonth: (x) => {
+    if (rand() < 0.15) x.spectator = true;
+    if (rand() < 0.4) delete x.prevGav;
+    if (rand() < 0.5) x.month += (18 - (x.month % 12)) % 12;
+    const h0 = Object.values(x.holdings ?? {})[0], keys = Object.keys(parcels);
+    if (h0 && rand() < 0.4) for (let i = 1; i < 4; i++) { const b = keys[i * 97]; x.holdings[b] = { ...structuredClone(h0), bbl: b }; }
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.7) h.planCutM = x.month - Math.floor(rand() * 20);
+    const d0 = Object.values(x.developments ?? {})[0];
+    if (d0) for (let i = Math.floor(rand() * 5); i > 0; i--) x.developments[`dev${i}`] = { ...d0, bbl: keys[i], costTotal: 1e7 * rand() };
+    const u = rand();
+    if (u < 0.4) x.cash = -3e7 * rand(); else if (u < 0.6) x.cash = 2e9 * rand(); else if (u < 0.7) x.cash = 0;
+    if (rand() < 0.2) x.setup = { v: 1, field: "standard", inherit: 0, home: "any", ...(x.setup ?? {}), sandbox: true };
+    if (rand() < 0.3) delete x.econ.shortIndex;
+  },
+  // off-market asks of every age (past the record's life, past the number's window, a refusal), asks of every size
+  // (none, nothing, far under the deed and over it) on deeds and lots, and one on a lot that is gone
+  expireApproaches: (x) => {
+    const keys = Object.keys(parcels), pick = () => keys[Math.floor(rand() * keys.length)];
+    x.approaches = {};
+    for (let i = 0; i < 80; i++) {
+      const b = i === 0 ? "gone" : pick();
+      const a = { q: x.month - Math.floor(rand() * 16), refused: rand() < 0.2 };
+      if (rand() < 0.4) a.askM = a.q + Math.floor(rand() * 4);
+      const u = rand();
+      if (u < 0.7) a.ask = Math.round(10 ** (5 + rand() * 4)); else if (u < 0.8) a.ask = 0;
+      x.approaches[b] = a;
+    }
+    for (const h of Object.values(x.holdings ?? {})) x.approaches[h.bbl] = { q: x.month, refused: false, ask: Math.round(10 ** (5 + rand() * 4)) };
+  },
   closeExchanges: (x) => {
     x.exchanges = [];
     for (let i = 0; i < 6; i++) {

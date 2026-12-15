@@ -1113,6 +1113,131 @@ export function closeExchanges(s: GameState): void {
   if (s.exchanges?.length) s.exchanges = s.exchanges.filter((e) => s.month <= e.deadlineM);
 }
 
+/** The firm's own month: its overhead, the mid-year notice of a plan unfunded, and what its cash costs or earns. */
+export function chargeFirmMonth(s: GameState, parcels: ParcelTable): void {
+  // --- the firm's own overhead ----------------------------------------------
+  // Every cost in this game so far has been charged to a building. Real
+  // operators also carry themselves: asset management, accounting, audit,
+  // legal, the insurance programme, someone to answer the phone. It is not
+  // billable to a property and it does not scale one-for-one with the
+  // portfolio — the tenth building is cheaper to run than the first — but it
+  // never goes away, and it is why an owner of two hundred assets does not
+  // simply earn a hundred times the owner of two.
+  //
+  // Without it a century of accumulation was a free escalator; the sub-linear
+  // exponent is what keeps scale worth having while still costing something.
+  {
+    // Charged against what you are RESPONSIBLE for, not how many doors you
+    // have: a firm running fifty million needs one analyst, a firm running
+    // five billion needs a department, and the second is cheaper per dollar.
+    // A per-asset charge looked reasonable and was not — it billed a small
+    // operator more overhead than their building earned in NOI.
+    // AND IT IS CHARGED WHETHER OR NOT YOU OWN ANYTHING. This was gated on
+    // holding something, so a firm that sold its book and sat on the cash paid
+    // no overhead at all and compounded at the deposit rate for as long as it
+    // liked — measured at $6M to $9.9M over fifty years with nothing deducted.
+    // The fixed base is small and it never goes away, which is the point: an
+    // office with no buildings in it is a cost, not a strategy.
+    {
+      // Last month's GAV (stamped at the portfolioMark below). Re-appraising
+      // the book here AND again for net worth was two full walks per tick —
+      // twelve redundant appraisals on every Year click. Month-one / old saves
+      // with no stamp fall back to a single mark.
+      // A SPECTATOR HAS NO OFFICE (2026-10-10). Nobody is at the desk in a
+      // spectator run, and the firm it opened with is a placeholder; charging
+      // it overhead for a century put every year-100 screen at "insolvent",
+      // twenty-odd million in the red, for a firm nobody ran.
+      const ga = s.spectator ? 0 : firmOverheadMonthly(s, parcels);
+      s.cash -= ga;
+      if (ga) logBooks(s, "ga", ga);
+    }
+  }
+
+  // THE PLAN THAT IS NOT BEING FUNDED. The capital plan stops on its own when
+  // the money is short, which is correct and is also the least visible thing in
+  // the game: buildings quietly start sliding and nothing says why. Once a year,
+  // and only when it is really happening.
+  if (s.month % 12 === 6) {
+    const cut = Object.values(s.holdings).filter((h) => h.planCutM !== undefined && s.month - h.planCutM <= 12).length;
+    if (cut > 0) {
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: `Capital plan unfunded on ${cut} building${cut > 1 ? "s" : ""} this year. Deferred maintenance: those buildings age faster.`,
+      });
+    }
+  }
+
+  // Idle balances sit in a bank account and earn what a bank account earns.
+  //
+  // THE SWEEP RATE READS THE POLICY RATE — see sweepApy in types.ts. The flat
+  // one per cent it replaces was a balance decision wearing a monetary label
+  // (CLAUDE.md fake #4): deposits that ignore the rate the whole engine prices
+  // debt off. Booked to its own line rather than into NOI, because bank
+  // interest is not property income — and it joins January's taxable base
+  // below, because money-fund interest is ordinary income in life too.
+  // THE OPERATING ACCOUNT EARNS THE DEPOSIT RATE, the swept balance the bill
+  // rate less the money fund's fee (cashInterestMonthly in lenders.ts, the one
+  // rule every competitor's idle cash also earns by) — and only the first is
+  // the bank's risk.
+  // AN OVERDRAWN BALANCE IS BORROWED MONEY (2026-10-14). Negative cash paid
+  // nothing, so a firm could run underwater for months on what was in effect
+  // a free unsecured loan from its creditors. Whoever is carrying that hole
+  // charges for it, at the price of unsecured paper — the short index plus
+  // six points, about where a business overdraft sits over prime.
+  if (s.cash < 0 && !s.setup?.sandbox) {
+    const od = Math.round(-s.cash * ((s.econ.shortIndex ?? s.econ.indexRate) + 6) / 100 / 12);
+    if (od > 0) { s.cash -= od; logBooks(s, "debtSvc", od); }
+  }
+  if (s.cash > 0) {
+    const interest = Math.round(cashInterestMonthly(s, s.cash));
+    if (interest > 0) {
+      s.cash += interest; logBooks(s, "interest", interest);
+      s.depositInterestYr = (s.depositInterestYr ?? 0) + interest;
+    }
+  }
+}
+
+/** Stale off-market asks lapse, on time and on price. */
+export function expireApproaches(s: GameState, parcels: ParcelTable): void {
+  // EXPIRE STALE OFF-MARKET ASKS — on time, and on price.
+  //
+  // A number holds for six months and the record for twelve. What it does not
+  // do is survive the ground underneath it being repriced: an owner who quoted
+  // you a figure and then watched their district get upzoned reads the news
+  // like everybody else, and the old number is gone. Without this the quote was
+  // a free option on a rezoning, and the ask could drift to a fraction of the
+  // appraisal beside it — which is exactly what it looked like from the panel.
+  for (const [bbl, a] of Object.entries(s.approaches)) {
+    if (s.month > a.q + APPROACH_LIFE_M) { delete s.approaches[bbl]; continue; }
+    // A NUMBER THAT HAS LAPSED IS NOT A CONVERSATION. Once the window on an
+    // ask or an open bid request closes (approachLive) nothing in the engine
+    // will close on it: buyOffMarket and counterOffMarket answer "That price
+    // has expired", and approachOwner refused a fresh call because a record
+    // was still there. The owner's number is gone; so is the record, and the
+    // phone works again. Only a refusal keeps a memory past its window, and it
+    // keeps it on its own clock (coldUntilM).
+    if (!a.refused && !approachLive(a, s.month)) { delete s.approaches[bbl]; continue; }
+    if (a.refused || !a.ask) continue;
+    const rec = resolveRec(parcels, s, bbl);
+    if (!rec) continue;
+    // STRUCK ON WHAT THE DEED CONVEYS, like everything else that guards an
+    // ask. This read `assetValue` — the class model — while the invariant and
+    // the listing floor both read `conveyedValue`, the roll the deed actually
+    // hands over. A building whose roll came in far ABOVE its model slipped
+    // the withdraw test on the model's low number and then sat as a stale
+    // quote at half its real appraisal: the same quantity with two different
+    // answers, which is fake number three. One quantity now, everywhere.
+    const v = conveyedValue(s, rec, bbl);
+    if (v > 0 && a.ask < v * 0.85) {
+      delete s.approaches[bbl];
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: `${rec.address}: owner withdrew their asking price (market moved).`,
+      });
+    }
+  }
+}
+
 /** One month on `s` in place, pausing where helpers can take work: once, as the firms' turn opens. */
 function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
@@ -1433,124 +1558,9 @@ function* tickMonthSteps(
   }
   tickWorkouts(s, parcels);
 
-  // --- the firm's own overhead ----------------------------------------------
-  // Every cost in this game so far has been charged to a building. Real
-  // operators also carry themselves: asset management, accounting, audit,
-  // legal, the insurance programme, someone to answer the phone. It is not
-  // billable to a property and it does not scale one-for-one with the
-  // portfolio — the tenth building is cheaper to run than the first — but it
-  // never goes away, and it is why an owner of two hundred assets does not
-  // simply earn a hundred times the owner of two.
-  //
-  // Without it a century of accumulation was a free escalator; the sub-linear
-  // exponent is what keeps scale worth having while still costing something.
-  {
-    // Charged against what you are RESPONSIBLE for, not how many doors you
-    // have: a firm running fifty million needs one analyst, a firm running
-    // five billion needs a department, and the second is cheaper per dollar.
-    // A per-asset charge looked reasonable and was not — it billed a small
-    // operator more overhead than their building earned in NOI.
-    // AND IT IS CHARGED WHETHER OR NOT YOU OWN ANYTHING. This was gated on
-    // holding something, so a firm that sold its book and sat on the cash paid
-    // no overhead at all and compounded at the deposit rate for as long as it
-    // liked — measured at $6M to $9.9M over fifty years with nothing deducted.
-    // The fixed base is small and it never goes away, which is the point: an
-    // office with no buildings in it is a cost, not a strategy.
-    {
-      // Last month's GAV (stamped at the portfolioMark below). Re-appraising
-      // the book here AND again for net worth was two full walks per tick —
-      // twelve redundant appraisals on every Year click. Month-one / old saves
-      // with no stamp fall back to a single mark.
-      // A SPECTATOR HAS NO OFFICE (2026-10-10). Nobody is at the desk in a
-      // spectator run, and the firm it opened with is a placeholder; charging
-      // it overhead for a century put every year-100 screen at "insolvent",
-      // twenty-odd million in the red, for a firm nobody ran.
-      const ga = s.spectator ? 0 : firmOverheadMonthly(s, parcels);
-      s.cash -= ga;
-      if (ga) logBooks(s, "ga", ga);
-    }
-  }
+  chargeFirmMonth(s, parcels);
 
-  // THE PLAN THAT IS NOT BEING FUNDED. The capital plan stops on its own when
-  // the money is short, which is correct and is also the least visible thing in
-  // the game: buildings quietly start sliding and nothing says why. Once a year,
-  // and only when it is really happening.
-  if (s.month % 12 === 6) {
-    const cut = Object.values(s.holdings).filter((h) => h.planCutM !== undefined && s.month - h.planCutM <= 12).length;
-    if (cut > 0) {
-      s.news.unshift({
-        q: s.month, kind: "warn",
-        text: `Capital plan unfunded on ${cut} building${cut > 1 ? "s" : ""} this year. Deferred maintenance: those buildings age faster.`,
-      });
-    }
-  }
-
-  // Idle balances sit in a bank account and earn what a bank account earns.
-  //
-  // THE SWEEP RATE READS THE POLICY RATE — see sweepApy in types.ts. The flat
-  // one per cent it replaces was a balance decision wearing a monetary label
-  // (CLAUDE.md fake #4): deposits that ignore the rate the whole engine prices
-  // debt off. Booked to its own line rather than into NOI, because bank
-  // interest is not property income — and it joins January's taxable base
-  // below, because money-fund interest is ordinary income in life too.
-  // THE OPERATING ACCOUNT EARNS THE DEPOSIT RATE, the swept balance the bill
-  // rate less the money fund's fee (cashInterestMonthly in lenders.ts, the one
-  // rule every competitor's idle cash also earns by) — and only the first is
-  // the bank's risk.
-  // AN OVERDRAWN BALANCE IS BORROWED MONEY (2026-10-14). Negative cash paid
-  // nothing, so a firm could run underwater for months on what was in effect
-  // a free unsecured loan from its creditors. Whoever is carrying that hole
-  // charges for it, at the price of unsecured paper — the short index plus
-  // six points, about where a business overdraft sits over prime.
-  if (s.cash < 0 && !s.setup?.sandbox) {
-    const od = Math.round(-s.cash * ((s.econ.shortIndex ?? s.econ.indexRate) + 6) / 100 / 12);
-    if (od > 0) { s.cash -= od; logBooks(s, "debtSvc", od); }
-  }
-  if (s.cash > 0) {
-    const interest = Math.round(cashInterestMonthly(s, s.cash));
-    if (interest > 0) {
-      s.cash += interest; logBooks(s, "interest", interest);
-      s.depositInterestYr = (s.depositInterestYr ?? 0) + interest;
-    }
-  }
-
-  // EXPIRE STALE OFF-MARKET ASKS — on time, and on price.
-  //
-  // A number holds for six months and the record for twelve. What it does not
-  // do is survive the ground underneath it being repriced: an owner who quoted
-  // you a figure and then watched their district get upzoned reads the news
-  // like everybody else, and the old number is gone. Without this the quote was
-  // a free option on a rezoning, and the ask could drift to a fraction of the
-  // appraisal beside it — which is exactly what it looked like from the panel.
-  for (const [bbl, a] of Object.entries(s.approaches)) {
-    if (s.month > a.q + APPROACH_LIFE_M) { delete s.approaches[bbl]; continue; }
-    // A NUMBER THAT HAS LAPSED IS NOT A CONVERSATION. Once the window on an
-    // ask or an open bid request closes (approachLive) nothing in the engine
-    // will close on it: buyOffMarket and counterOffMarket answer "That price
-    // has expired", and approachOwner refused a fresh call because a record
-    // was still there. The owner's number is gone; so is the record, and the
-    // phone works again. Only a refusal keeps a memory past its window, and it
-    // keeps it on its own clock (coldUntilM).
-    if (!a.refused && !approachLive(a, s.month)) { delete s.approaches[bbl]; continue; }
-    if (a.refused || !a.ask) continue;
-    const rec = resolveRec(parcels, s, bbl);
-    if (!rec) continue;
-    // STRUCK ON WHAT THE DEED CONVEYS, like everything else that guards an
-    // ask. This read `assetValue` — the class model — while the invariant and
-    // the listing floor both read `conveyedValue`, the roll the deed actually
-    // hands over. A building whose roll came in far ABOVE its model slipped
-    // the withdraw test on the model's low number and then sat as a stale
-    // quote at half its real appraisal: the same quantity with two different
-    // answers, which is fake number three. One quantity now, everywhere.
-    const v = conveyedValue(s, rec, bbl);
-    if (v > 0 && a.ask < v * 0.85) {
-      delete s.approaches[bbl];
-      s.news.unshift({
-        q: s.month, kind: "warn",
-        text: `${rec.address}: owner withdrew their asking price (market moved).`,
-      });
-    }
-  }
+  expireApproaches(s, parcels);
 
   // January: the assessor and the taxman make their rounds
   if (s.month % 12 === 0 && s.month > 0) {

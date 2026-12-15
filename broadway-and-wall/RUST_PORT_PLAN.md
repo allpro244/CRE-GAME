@@ -1502,6 +1502,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The 1031 clock (step `closeExchanges`; actions.ts `exchangeTaxAtRisk`). 126 replays match; counters
     reached tax due and none, part and nothing replaced, a sale named, unnamed and blank, windows kept.
     TRAP: the close's news is a plain `unshift` (no cap at 120, unlike `pushNews`).
+  - The firm's own month (step `chargeFirmMonth`): the overhead (sim.ts `firmOverheadMonthly`, on last
+    month's GAV or, with none stamped, value.ts `portfolioMark`'s GAV, here `portfolio_gav`), the July notice
+    of a capital plan unfunded, the overdraft's interest and the deposit's (firmbills.rs
+    `cash_interest_monthly`). 126 replays match; counters reached a spectator, the book marked afresh with
+    0, 1 and 4 deeds, July with one and several plans cut, a sandbox overdrawn, interest earned and not.
+  - Stale off-market asks (step `expireApproaches`; acquire.ts `approachLive`, leasing.ts `conveyedValue`).
+    126 replays match; asks lapsed on the record's life and on the window, refusals and empty asks kept,
+    a lot gone, asks withdrawn on price and kept.
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

@@ -398,6 +398,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
         "closeExchanges" => monthclose::close_exchanges(s),
+        "chargeFirmMonth" => lots::with_parcels(|p| monthclose::charge_firm_month(s, p)),
+        "expireApproaches" => lots::with_parcels(|p| monthclose::expire_approaches(s, p)),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

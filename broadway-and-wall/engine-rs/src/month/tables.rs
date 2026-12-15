@@ -393,7 +393,6 @@ pub const QUOTE_HALF_M: f64 = 60.0;
 pub const OWNER_ERR_SIGMA: f64 = 0.15;
 pub const LOSS_AVERSION: f64 = 0.15;
 pub const WITHDRAWN_LEAD_M: f64 = 12.0;
-pub const DEPOSIT_PCT: f64 = 0.015;
 pub const PSA_TAPE_M: f64 = 60.0;
 pub const PROGRAMS: &'static [(&'static str, f64, f64)] = &[("roof", 14.0, 3.0), ("facade", 30.0, 6.0), ("systems", 22.0, 6.0), ("lobby", 14.0, 3.0)];
 pub const CONSTRUCTION_DESK_SPREAD: &'static [(&'static str, f64)] = &[("First Harbor Bank", 2.15), ("Alden Savings & Trust", 2.4), ("Tidewater Community Bank", 2.05), ("Cordage Debt Partners", 4.0)];

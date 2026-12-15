@@ -1759,15 +1759,142 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		_job_site(mb, it, lot, ring, h)
 	else:
 		var year := int(it.get("year", 2000))
-		var fam := _family(str(it["cls"]), year, int(it.get("floors", 1)), 0, bbl, "", h)
-		_volume(mb, ring, 0.0, h, fam, _tint(bbl), false, false, true, _ground_kind(str(it["cls"]), int(it.get("floors", 1)), year, bbl), year, bbl)
+		var floors := int(it.get("floors", 1))
+		var fam := _family(str(it["cls"]), year, floors, 0, bbl, "", h)
+		# THE PLAYER'S OWN DESIGN (dynItems.ts: the Build desk's BuildingDesign): the facade they
+		# picked (a family, or its variant), shops at grade, the form's tiers on the desk's own
+		# footprint, the crown they named
+		var d: Dictionary = it.get("design", {}) if it.get("design") is Dictionary else {}
+		var pick := str(d.get("facade", ""))
+		if pick != "":
+			if style_info.has(pick):
+				fam = pick
+			elif style_info.has(pick.split("#")[0]):
+				fam = pick.split("#")[0]
+		var gk := _ground_kind(str(it["cls"]), floors, year, bbl)
+		if it.has("shops"):
+			gk = (G_SHOP | (G_SHOP << 4)) if bool(it["shops"]) else (gk if (gk & 15) != G_SHOP else (G_LOBBY | (G_LOBBY << 4)))
+		if it.get("fp") is Array and (it["fp"] as Array).size() >= 3:
+			ring = _ccw(_pts(it["fp"]))
+		var tint := _tint(bbl)
+		var top_ring := ring
+		var tiers: Array = it.get("tiers", []) if it.get("tiers") is Array else []
+		if tiers.size() > 0:
+			for k in tiers.size():
+				var t: Dictionary = tiers[k]
+				var tr := _ccw(_pts(t["ring"]))
+				if tr.size() < 3:
+					continue
+				_volume(mb, tr, float(t["base"]), float(t["top"]), fam, tint, false, false, true, gk if float(t["base"]) < 0.5 else G_NONE, year, bbl)
+				top_ring = tr
+		else:
+			_volume(mb, ring, 0.0, h, fam, tint, false, false, true, gk, year, bbl)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
 		_dyn_kit(it, ring, fam, h, year)
-		if int(it.get("floors", 1)) >= 4:
-			var c := _centroid(ring)
-			if Geometry2D.is_point_in_polygon(c, ring):
+		var crown := str(d.get("crown", ""))
+		var roof := str(d.get("roof", ""))
+		if crown != "" and crown != "none" and (roof == "" or roof == "flat"):
+			_named_crown(mb, crown, top_ring, h, fam, tint, year)
+		elif floors >= 4:
+			var c := _centroid(top_ring)
+			if Geometry2D.is_point_in_polygon(c, top_ring):
 				_box(mb, band_mat, Vector3(c.x, h, c.y), Vector2(3.4, 4.0), 2.9)   # the stair bulkhead (props are not rebuilt per lot)
+		if bool(it.get("fresh", false)):
+			_bunting(mb, ring, gk, bbl)
+
+
+# payload points [[x, y], ...] as a ring (payload metres: x east, y north)
+func _pts(a: Array) -> PackedVector2Array:
+	var r := PackedVector2Array()
+	for q in a:
+		r.append(Vector2(float(q[0]), float(q[1])))
+	return r
+
+
+# THE CROWN THE PLAYER NAMED (BuildingDesign.crown; the Build desk offers each from a floor count,
+# RealCity crownFits), drawn with the city's own crown kit: stepped tiers, a spire or a mast on
+# the top tier, a glazed lantern, a mansard, gothic pinnacles, a helipad's ring on the roof.
+func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, fam: String, tint: Color, year: int) -> void:
+	var si: Dictionary = style_info.get(fam, {})
+	var fh: float = si.get("fh", 3.5)
+	var trim: Color = si.get("trim", _lin("d8d2c4"))
+	var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
+	var side := sqrt(_area(ring))
+	var c := _centroid(ring)
+	var mid := Geometry2D.is_point_in_polygon(c, ring)
+	match crown:
+		"setback", "ziggurat":
+			# two or three tiers of two floors, each set back from the one below
+			var z := top
+			var cur := ring
+			for k in (3 if crown == "ziggurat" else 2):
+				var off := Geometry2D.offset_polygon(cur, -clamp(side * 0.1, 1.6, 3.2))
+				if off.is_empty() or _area(off[0]) < 60.0:
+					break
+				cur = _ccw(off[0])
+				_volume(mb, cur, z, z + 2.0 * fh, fam, tint, false, false, true, G_NONE, year)
+				z += 2.0 * fh
+		"spire", "mast":
+			if mid:
+				if crown == "spire":
+					_spire(mb, c, top, clamp(side * 0.3, 2.5, 6.0), clamp(side * 1.0, 9.0, 22.0), metal, trim)
+				else:
+					_spire(mb, c, top, 0.6, clamp(side * 1.2, 14.0, 30.0), _lin("c8ccd0"), _lin("8a8e92"))
+		"lantern":
+			# a glazed box set back on the roof, lit from inside
+			var off := Geometry2D.offset_polygon(ring, -clamp(side * 0.22, 2.0, 6.0))
+			if not off.is_empty():
+				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "glass", tint, false, false, true, G_NONE, year)
+		"chateau":
+			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "5f8f7e"][int(tint.g * 2.0) % 2]))
+		"pinnacles":
+			_piers(mb, ring, top - 4.0, top + 2.6, 4.2, 0.55, 0.35, trim * 1.05, metal)
+		"helipad":
+			# a pad on the roof: a ring of white paint round an H, on a dark deck
+			if mid:
+				var r0: float = clamp(side * 0.32, 5.0, 11.0)
+				_box(mb, band_mat, Vector3(c.x, top, c.y), Vector2(r0 * 2.0, r0 * 2.0), 0.35)
+		"slant":
+			# a slanted glass top: a wedge rising toward one side
+			var off := Geometry2D.offset_polygon(ring, -0.6)
+			if not off.is_empty():
+				_mansard(mb, _ccw(off[0]), top, fh * 2.0, side * 0.45, _lin("3a5868"))
+
+
+# OPENING BUNTING (MapView: a building delivered in the last three months): strings of pennants
+# in a sag along each street wall over the ground floor, red, white, blue and gold
+var bunting_mat: StandardMaterial3D
+func _bunting(mb: MB, ring: PackedVector2Array, gk: int, bbl: String) -> void:
+	if bunting_mat == null:
+		bunting_mat = StandardMaterial3D.new()
+		bunting_mat.vertex_color_use_as_albedo = true
+		bunting_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		bunting_mat.roughness = 0.8
+	var cols := [Color(0.75, 0.08, 0.07), Color(0.92, 0.92, 0.9), Color(0.08, 0.2, 0.55), Color(0.9, 0.68, 0.1)]
+	var r := _ccw(ring)
+	var y := 4.2
+	for i in r.size():
+		var p: Vector2 = r[i]
+		var q: Vector2 = r[(i + 1) % r.size()]
+		var L := p.distance_to(q)
+		if L < 5.0:
+			continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)   # outward on a counter-clockwise ring
+		var a := p + n * 0.35
+		var n3 := Vector3(n.x, 0, -n.y)
+		var k := int(L / 0.55)
+		for j in k:
+			var u0 := float(j) / k
+			var u1 := (float(j) + 0.8) / k
+			var s0 := 0.55 * 4.0 * u0 * (1.0 - u0)   # the string sags 0.55 m at its middle
+			var s1 := 0.55 * 4.0 * u1 * (1.0 - u1)
+			var A := g3(a.x + t.x * L * u0, a.y + t.y * L * u0, y - s0)
+			var B := g3(a.x + t.x * L * u1, a.y + t.y * L * u1, y - s1)
+			var um := (u0 + u1) * 0.5
+			var C := g3(a.x + t.x * L * um, a.y + t.y * L * um, y - 0.55 * 4.0 * um * (1.0 - um) - 0.32)
+			mb.tri(bunting_mat, A, B, C, n3, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, cols[(j + i) % cols.size()])
 
 
 # ------------------------------------------------------------------ job sites (step 5: life; the buildings step's since 2026-12-15)

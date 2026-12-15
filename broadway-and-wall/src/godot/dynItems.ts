@@ -1,21 +1,68 @@
-// PROTOTYPE: every lot the game has changed since the city was generated, as
-// Godot draws it (world.gd set_dyn). The same three sources the 2D/three.js
-// map reads (MapView.tsx, the player-buildings effect): the player's own jobs,
-// everyone else's jobs, and buildings delivered or cleared since.
+// Every lot the game has changed since the city was generated, as Godot draws it (world.gd
+// set_dyn). The same three sources the old map reads (MapView.tsx, the player-buildings effect):
+// the player's own jobs, everyone else's jobs, and buildings delivered or cleared since.
+//
+// THE PLAYER'S OWN DESIGN (BuildingDesign) goes with their jobs and the buildings they delivered:
+// the facade, the roof and the crown they named, shops at grade, and the form. The form is solved
+// here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
+// player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
+// footprint it stands on. A building delivered in the last three months flies opening bunting.
 import { jobTrouble } from "@/engine/jobTrouble";
-import { START_YEAR, type GameState } from "@/engine/types";
+import { START_YEAR, type BuildingDesign, type GameState } from "@/engine/types";
+import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
 
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
-export interface DynItem { bbl: string; cls: string; h: number; floors: number; year: number; cons?: boolean; prog?: number; stopped?: boolean; cov?: number }
+type LL = [number, number];
+/** The design fields Godot reads (world.gd _dyn_building). */
+export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown">;
+export interface DynItem {
+  bbl: string; cls: string; h: number; floors: number; year: number;
+  cons?: boolean; prog?: number; stopped?: boolean; cov?: number;
+  /** the player's design, as drawn */
+  design?: DynDesign;
+  /** shops at grade (the scheme's retail share) */
+  shops?: boolean;
+  /** delivered in the last three months: opening bunting */
+  fresh?: boolean;
+  /** the footprint (payload metres) and the form's tiers on it, where the design names a form */
+  fp?: LL[];
+  tiers?: { ring: LL[]; base: number; top: number }[];
+}
 
-export function dynItems(game: GameState): DynItem[] {
+/** The lots in the payload's metres (cityPayload parcels[].ring), by bbl. */
+export type LotRings = Map<string, LL[]>;
+
+function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | undefined, cov: number | undefined, klass: string): DynItem {
+  if (!d) return it;
+  const pick: DynDesign = {};
+  if (d.facade) pick.facade = d.facade;
+  if (d.roof) pick.roof = d.roof;
+  if (d.crown) pick.crown = d.crown;
+  if (Object.keys(pick).length) it.design = pick;
+  const lot = lots?.get(it.bbl);
+  // a design measured before every form stood on the footprint (formRetained > 1) stands as the
+  // plain block it was priced as (RealCity's rule)
+  const form = d.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;
+  if (lot && lot.length >= 3 && form) {
+    const fp = schemeFootprint(lot, Math.min(1, Math.max(0.3, cov ?? 0.78))) as LL[];
+    const t = formTiers({ bbl: it.bbl, footprint: fp, lotRing: lot, hM: it.h, year: it.year, klass, form, stack: d.stack });
+    if (t && t.length) {
+      const r2 = (v: number) => Math.round(v * 100) / 100;
+      it.fp = fp.map(([x, y]) => [r2(x), r2(y)]);
+      it.tiers = t.map((x) => ({ ring: (x.ring as LL[]).map(([a, b]) => [r2(a), r2(b)] as LL), base: r2(x.base), top: r2(x.top) }));
+    }
+  }
+  return it;
+}
+
+export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   const out: DynItem[] = [];
   const nowYear = START_YEAR + Math.floor(game.month / 12);
   const sites = new Set<string>();
   for (const d of Object.values(game.developments ?? {})) {
     const total = Math.max(1, d.deliverM - d.startM);
     const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
-    out.push({ bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage });
+    out.push(designed({ bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design, lots, d.coverage, d.use));
     sites.add(d.bbl);
   }
   for (const j of game.cityJobs ?? []) {
@@ -31,8 +78,14 @@ export function dynItems(game: GameState): DynItem[] {
   for (const [bbl, b] of Object.entries(game.built ?? {})) {
     // a job site stands on the cleared lot: the site is what is there (Godot keys items by bbl)
     if (sites.has(bbl)) continue;
+    // bunting for the first three months after delivery: a grand opening (MapView's rule)
+    const dM = game.holdings[bbl]?.deliveredM;
+    const fresh = dM !== undefined && game.month - dM <= 3;
     // a teardown leaves {bldgArea: 0}: an empty lot, drawn as nothing on it
-    out.push({ bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov });
+    const it: DynItem = { bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
+    if (fresh) it.fresh = true;
+    if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
+    out.push(it.h > 0 ? designed(it, b.design, lots, b.cov, b.class) : it);
   }
   return out;
 }

@@ -130,7 +130,7 @@ function walkHoldings(g) {
 function walkAttention(g) {
   for (const item of E.attentionItems(g, parcels)) {
     const route = E.routeAttention(item.key, g);
-    if (!route.page && !route.auction) fail(`orphan attention ${item.key} (${item.label})`);
+    if (!route.page) fail(`orphan attention ${item.key} (${item.label})`);
   }
 }
 

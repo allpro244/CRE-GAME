@@ -25,7 +25,7 @@
 # What each tier turns on (lighting only; city.gd's apply_tier does the rest):
 #   0 low     sun shadows 2 splits to 500 m, glow (cheap, 4 mips), fog and haze,
 #             no SSAO/SSIL/SSR/SDFGI, no probe
-#   1 medium  + SSAO, 4 splits to 1000 m,
+#   1 medium  + SSAO, SSR (32 steps), 4 splits to 1000 m,
 #             one reflection probe (city in the glass, updated when time/place move)
 #   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
 #             shadows to 1600 m
@@ -228,7 +228,9 @@ func set_tier(t: int) -> void:
 	var vp := get_viewport()
 	env.ssao_enabled = t >= 1
 	env.ssil_enabled = t == 2
-	env.ssr_enabled = t == 2
+	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
+	env.ssr_enabled = t >= 1
+	env.ssr_max_steps = 32 if t == 1 else 64
 	env.sdfgi_enabled = t == 2
 	env.glow_enabled = true
 	for i in 7:

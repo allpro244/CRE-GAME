@@ -4,8 +4,8 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform vec3 deep_col : source_color = vec3(0.04, 0.13, 0.15);   // deep blue-green, not navy-black
-uniform vec3 shallow_col : source_color = vec3(0.10, 0.2, 0.22);
+uniform vec3 deep_col : source_color = vec3(0.09, 0.16, 0.15);   // slate grey-green harbour water
+uniform vec3 shallow_col : source_color = vec3(0.12, 0.2, 0.19);
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;
 uniform float chop = 0.55;        // wave strength (wind)
@@ -34,13 +34,27 @@ float vnoise(vec2 p) {
 }
 
 float waves(vec2 p) {
+	// ripples only (in units of wave_m): the swell is analytic, below
 	float t = TIME;
-	// swell, chop and ripples: the small ones keep near water from reading as smooth blobs
-	return vnoise(p + vec2(t * 0.18, t * 0.07)) * 0.45
-		+ vnoise(p * 2.3 - vec2(t * 0.11, -t * 0.21)) * 0.28
-		+ vnoise(p * 5.1 + vec2(-t * 0.3, t * 0.25)) * 0.15
-		+ vnoise(p * 11.7 + vec2(t * 0.45, -t * 0.38)) * 0.08
-		+ vnoise(p * 23.0 - vec2(t * 0.6, t * 0.52)) * 0.04;
+	return vnoise(p * 2.3 - vec2(t * 0.11, -t * 0.21)) * 0.5
+		+ vnoise(p * 5.1 + vec2(-t * 0.3, t * 0.25)) * 0.3
+		+ vnoise(p * 11.7 + vec2(t * 0.45, -t * 0.38)) * 0.2;
+}
+
+// Long, soft swell: four sine trains (x, z in metres) with deep-water speeds
+// (c = sqrt(g L / 2 pi)), in different directions so they never line up into a grid.
+// Returns the surface slope (d height / dx, d height / dz).
+vec2 swell(vec2 x) {
+	vec2 g = vec2(0.0);
+	vec4 L = vec4(38.0, 23.0, 14.0, 9.0);           // wavelengths, m
+	vec4 A = vec4(0.22, 0.12, 0.06, 0.03);          // amplitudes, m
+	vec2 D[4] = vec2[](normalize(vec2(1.0, 0.35)), normalize(vec2(0.8, -0.6)), normalize(vec2(0.2, 1.0)), normalize(vec2(-0.7, 0.7)));
+	for (int i = 0; i < 4; i++) {
+		float k = 6.2832 / L[i];
+		float w = sqrt(9.81 * k);
+		g += A[i] * k * cos(k * dot(D[i], x) - w * TIME + float(i) * 1.7) * D[i];
+	}
+	return g;
 }
 
 void vertex() {
@@ -49,14 +63,19 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz / wave_m;
-	float e = 0.02;   // small enough for the finest ripples
+	float e = 0.02;
+	float dist = length(wpos - CAMERA_POSITION_WORLD);
+	// ripples on top of the swell, soft and fading with distance (far water reads calm, no mottling)
 	float h0 = waves(p);
 	float hx = waves(p + vec2(e, 0.0));
 	float hz = waves(p + vec2(0.0, e));
-	// fade the waves with distance so far water reads as a calm mirror, not noise
-	float dist = length(wpos - CAMERA_POSITION_WORLD);
-	float k = chop * mix(1.0, 0.25, smoothstep(150.0, 1500.0, dist));
-	vec3 n_world = normalize(vec3(-(hx - h0) / e * k, 1.0, -(hz - h0) / e * k));
+	float rk = chop * 0.35 * (1.0 - smoothstep(60.0, 600.0, dist));
+	// the swell fades out with distance (a pixel there spans whole wavelengths: it would
+	// alias into stripes); far water gets rougher instead, so it keeps a soft sheen
+	float far_w = smoothstep(120.0, 700.0, dist);
+	vec2 slope = swell(wpos.xz) * chop * 1.6 * (1.0 - far_w * 0.9);
+	slope += vec2((hx - h0) / e, (hz - h0) / e) * rk / wave_m * 4.0;
+	vec3 n_world = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// payload metres (x east, y north) from world (x east, z south)
 	vec2 sp = (vec2(wpos.x, -wpos.z) - shore_rect.xy) / shore_rect.zw;
@@ -80,7 +99,7 @@ void fragment() {
 	float foam = max(surf, line * 0.7);
 	foam *= 1.0 - smoothstep(600.0, 2000.0, dist);
 	ALBEDO = mix(base, foam_col, foam * 0.85);
-	ROUGHNESS = mix(rough + 0.08 * smoothstep(400.0, 2500.0, dist), 0.6, foam);
+	ROUGHNESS = mix(rough + 0.12 * far_w, 0.6, foam);
 	METALLIC = 0.0;
 	SPECULAR = 0.6;
 }

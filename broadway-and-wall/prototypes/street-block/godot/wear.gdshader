@@ -8,6 +8,9 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec4 tone : source_color = vec4(0.05, 0.05, 0.05, 1.0);
 uniform float amount = 0.25;
 uniform float rough = 0.5;
+uniform float wheel = 1.0;      // 1: a wheel path (in snow: grey-brown slush tracks), 0: the oil stripe
+global uniform float city_snow;
+global uniform float city_wet;
 
 varying vec3 wp;
 
@@ -19,7 +22,17 @@ void fragment() {
 	float across = 1.0 - abs(UV.y * 2.0 - 1.0);
 	float n = texture(noise, wp.xz / 9.0).r;
 	float n2 = texture(noise, wp.xz / 1.7 + 0.3).r;
-	ALBEDO = tone.rgb;
-	ROUGHNESS = rough;
-	ALPHA = amount * smoothstep(0.0, 0.7, across) * (0.55 + 0.6 * n) * (0.8 + 0.4 * n2);
+	float a = amount * smoothstep(0.0, 0.7, across) * (0.55 + 0.6 * n) * (0.8 + 0.4 * n2);
+	vec3 c = tone.rgb;
+	float r = rough;
+	// snow: the tyres cut grey-brown slush tracks down the lanes
+	float sl = smoothstep(0.1, 0.5, city_snow) * wheel;
+	c = mix(c, vec3(0.32, 0.3, 0.27), sl);
+	a = mix(a, smoothstep(0.0, 0.5, across) * (0.7 + 0.3 * n) * 0.85, sl);
+	r = mix(r, 0.25, sl);
+	// rain: the wheel paths shine
+	r = mix(r, 0.08, city_wet * 0.8);
+	ALBEDO = c;
+	ROUGHNESS = r;
+	ALPHA = a;
 }

@@ -133,7 +133,13 @@ static func _ccw(r: PackedVector2Array) -> PackedVector2Array:
 
 
 static func _h(s: String) -> float:
-	return float(abs(s.hash()) % 10000) / 10000.0
+	# String.hash is djb2-like: neighbouring lots' bbls and unit numbers hash a few counts apart,
+	# so a row of neighbours rolled alike. An integer finaliser (as world.gd's) spreads them.
+	var h := s.hash() & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (((h >> 16) ^ h) * 0x45d9f3b) & 0xffffffff
+	h = (h >> 16) ^ h
+	return float(h % 10000) / 10000.0
 
 
 func _kerb_dist(p: Vector2) -> float:

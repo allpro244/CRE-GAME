@@ -25,6 +25,7 @@ var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway poly
 var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
 var water_mat: ShaderMaterial
 var corners: Array = []          # Vector2: footway corners (signals, bins)
+var crossings: Array = []        # [centre, along (across the street), half length]: zebras drawn here
 
 
 static func g3(x: float, y: float, h: float) -> Vector3:
@@ -217,6 +218,8 @@ func build_ground(world) -> void:
 	W._ground(mb, "pier", W._std("concrete_wall_008", 3.0), 0.0, 0.6)
 	_kerbs(mb, M)
 	_markings(mb, M)
+	if not P["lines"].has("zebra"):
+		_crossings(mb, M)
 	for line in P["lines"].get("parkpath", []):
 		var l := _line(line)
 		_dashes(mb, M["path"], l, 2.4, KERB_H + 0.04, 1.0, 0.0)
@@ -305,6 +308,71 @@ func _markings(mb, M: Dictionary) -> void:
 			_band(mb, M["white"], a + o, b + o, 0.4, 0.066)
 
 
+
+# Crossings where the generator draws none (the natural plan): at every block corner that
+# turns like a junction, a continental zebra across the side street in line with the
+# footway, and a stop line before it on the lane that runs into the junction. Both blocks
+# on either side of the side street find the same crossing; it is drawn once.
+func _crossings(mb, M: Dictionary) -> void:
+	var seen := {}
+	for f in P.get("faces", []):
+		var pts := _line(f["p"])
+		var hw: Array = f["hw"]; var sw: Array = f["sw"]
+		var n := pts.size()
+		if n < 3:
+			continue
+		var closed := pts[0].distance_to(pts[n - 1]) < 0.05
+		for i in n - 1:
+			var j := i + 1
+			if j >= n - 1:
+				if not closed:
+					continue
+				j = 0
+			var v := pts[i + 1]
+			var a := pts[i]
+			var L := a.distance_to(v)
+			if L < 10.0 or j >= hw.size() or i >= sw.size():
+				continue
+			var t := (v - a) / L
+			var t2 := (pts[j + 1] - pts[j]).normalized()
+			var turn := t.dot(t2)
+			if absf(turn) > 0.6:
+				continue                      # a bend, not a corner
+			var swA := float(sw[i]); var swB := float(sw[j]); var hwB := float(hw[j])
+			var road := hwB - swB
+			if swA < 1.5 or road < 2.5:
+				continue
+			var nrm := Vector2(-t.y, t.x)
+			if not on_footway(a.lerp(v, 0.5) + nrm * swA * 0.5):
+				nrm = -nrm
+			var lat := maxf(swA * 0.5, 1.6)
+			# the crossing runs on along the face, from this block's kerb to the far one
+			var p0 := v + t * (swB + 0.4) + nrm * lat
+			var p1 := v + t * (2.0 * hwB - swB - 0.4) + nrm * lat
+			if p0.distance_to(p1) < 3.0 or not on_footway(v + t * (2.0 * hwB - swB * 0.5) + nrm * lat):
+				continue
+			var c := (p0 + p1) * 0.5
+			var key := Vector2i(roundi(c.x / 3.0), roundi(c.y / 3.0))
+			if seen.has(key):
+				continue
+			seen[key] = true
+			crossings.append([c, t, p0.distance_to(p1) * 0.5])
+			var Lc := p0.distance_to(p1)
+			var s := 0.3
+			while s + 0.5 <= Lc:
+				var q := p0 + t * (s + 0.25)
+				_band(mb, M["white"], q - nrm * 1.5, q + nrm * 1.5, 0.5, 0.066)
+				s += 1.1
+			# the stop line: on the side away from the junction (the junction lies +nrm),
+			# across the half of the side street whose traffic heads into the junction
+			var h := nrm
+			var right := Vector2(h.y, -h.x)
+			var mid := (p0 + p1) * 0.5
+			var o := -nrm * (1.5 + 2.2)
+			var e0 := mid if right.dot(t) > 0.0 else p0
+			var e1 := p1 if right.dot(t) > 0.0 else mid
+			_band(mb, M["white"], e0 + o, e1 + o, 0.4, 0.067)
+
 func _tree_pits(mb, M: Dictionary) -> void:
 	for q in P["points"].get("tree", []):
 		var p := Vector2(q[0], q[1])
@@ -346,13 +414,15 @@ const CARS := ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_suv", "car
 func build_furniture(world) -> void:
 	W = world
 	var kit := {}
-	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain"]:
+	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter"]:
 		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
 	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
 	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
 	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
 	kit["rail"] = _rail_section()
 	_faces()
+	_stations()
+	_corner_posts()
 	_waterfront()
 	_parks()
 	for q in P["points"].get("bench", []):
@@ -435,6 +505,9 @@ func _faces() -> void:
 				var mid_s := s + 3.15
 				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y)
 				var h := hsh(kerb.x + t.x * s, kerb.y + t.y * s, 17)
+				if free and int(s / 6.3) % 4 == 2:
+					var mq := kerb + t * s - nrm * 0.45
+					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
 				if free and h < 0.82:
 					var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
 					var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
@@ -446,6 +519,57 @@ func _faces() -> void:
 					var yaw := _yaw_of(fwd) - PI * 0.5 + (h - 0.4) * 0.05
 					_put(kind, g3(q.x, q.y, 0.04), yaw, col)
 				s += 6.3
+
+
+
+# Subway entrances: each station gets a stair on the two nearest wide footways of
+# different blocks, laid along the face, a step back from the kerb.
+func _stations() -> void:
+	for q in P["points"].get("station", []):
+		var st := Vector2(q[0], q[1])
+		var cands := []
+		var fi := 0
+		for f in P.get("faces", []):
+			fi += 1
+			var pts := _line(f["p"])
+			var sw: Array = f["sw"]
+			for i in pts.size() - 1:
+				var a := pts[i]; var b := pts[i + 1]
+				var L := a.distance_to(b)
+				if L < 16.0 or i >= sw.size() or float(sw[i]) < 3.4:
+					continue
+				var t := (b - a) / L
+				var s: float = clamp((st - a).dot(t), 7.0, L - 7.0)
+				var p := a + t * s
+				var d := p.distance_to(st)
+				if d < 90.0:
+					cands.append([d, fi, p, t, float(sw[i])])
+		cands.sort_custom(func(x, y): return x[0] < y[0])
+		var used := {}
+		for c in cands:
+			if used.has(c[1]) or used.size() >= 2:
+				continue
+			var t: Vector2 = c[3]
+			var nrm := Vector2(-t.y, t.x)
+			if not on_footway(c[2] + nrm * c[4] * 0.5):
+				nrm = -nrm
+			var at: Vector2 = c[2] + nrm * (c[4] * 0.5 - 0.1)
+			if not on_footway(at):
+				continue
+			used[c[1]] = true
+			_put("subway", g3(at.x, at.y, KERB_H), _yaw_of(t) - PI * 0.5)
+
+
+# Steel posts guard the corners: a pair either side of each crossing's footway end.
+func _corner_posts() -> void:
+	for c in crossings:
+		var mid: Vector2 = c[0]; var t: Vector2 = c[1]; var hl: float = c[2]
+		var nrm := Vector2(-t.y, t.x)
+		for e: float in [-1.0, 1.0]:
+			for k: float in [-1.0, 1.0]:
+				var p := mid + t * e * (hl + 0.55) + nrm * k * 1.7
+				if on_footway(p):
+					_put("post", g3(p.x, p.y, KERB_H), 0.0)
 
 
 func _turn(pts: PackedVector2Array, i: int, at_start: bool) -> bool:
@@ -522,7 +646,7 @@ func _commit(kit: Dictionary) -> void:
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.3
 	paint.metallic = 0.35
-	var far := ["car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail"]
+	var far := ["car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail", "subway"]
 	for kind in xf:
 		var parts: Array = kit.get(kind, [])
 		for cell in xf[kind]:

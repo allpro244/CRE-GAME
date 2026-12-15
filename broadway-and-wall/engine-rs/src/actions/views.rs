@@ -2,7 +2,9 @@
 //! TypeScript answers it and nothing moved (books.ts buildBalanceSheet, balanceSnapshotView, booksMonthAsYear,
 //! pnlView; fund.ts splitCheques, waterfall, fundReserve, gpInterestInFund,
 //! fundDeployment, fundCanBuy, lpWouldEndPeriod, fundAdvanceCap). A view TypeScript takes an object for (a year of
-//! the statement, a month of the books, a December's stamp, the fund) is asked here by its place in the state.
+//! the statement, a month of the books, a December's stamp, the fund) is asked here by its place in the state. The tax
+//! and the Books page's reads too (actions.ts saleTaxQuote, exchangeTaxAtRisk, exchangesTaxAtRisk,
+//! exchangesStillToBuy; types.ts sweepApy; leasing.ts depositsHeld; comps.ts compFlows).
 
 use serde_json::{json, Value};
 use crate::jsnum::{max, round};
@@ -97,7 +99,50 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     })
 }
 
+/// comps.ts compFlows: what each named firm (the player by its short name, and every rival) bought and sold on the
+/// tape in the last `months`, busiest first.
+fn comp_flows(s: &GameState, months: f64) -> Value {
+    let mut named: Vec<String> = vec![s.firm.as_ref().map_or_else(|| "You".to_string(), |f| f.short.clone())];
+    named.extend(s.rivals.iter().map(|r| r.name.clone()));
+    let since = s.month.0 - months;
+    let mut by: Vec<(String, [f64; 4])> = Vec::new();
+    fn at<'a>(by: &'a mut Vec<(String, [f64; 4])>, k: &str) -> &'a mut [f64; 4] {
+        let i = match by.iter().position(|x| x.0 == k) { Some(i) => i, None => { by.push((k.to_string(), [0.0; 4])); by.len() - 1 } };
+        &mut by[i].1
+    }
+    for c in s.comps.as_deref().unwrap_or(&[]) {
+        if c.m.0 < since { continue; }
+        if named.contains(&c.buyer) { let e = at(&mut by, &c.buyer); e[0] += c.price.0; e[2] += 1.0; }
+        if named.contains(&c.seller) { let e = at(&mut by, &c.seller); e[1] += c.price.0; e[3] += 1.0; }
+    }
+    crate::month::firmops::js_sort_by(&mut by, |a, b| (b.1[0] + b.1[1]) - (a.1[0] + a.1[1]));
+    Value::Array(by.into_iter().map(|(name, v)| json!({ "name": name, "bought": v[0], "sold": v[1], "boughtN": v[2], "soldN": v[3], "net": v[0] - v[1] })).collect())
+}
+
+fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    use crate::month::sale::exchange_tax_at_risk;
+    Some(match name {
+        // saleTaxQuote(h, price, s), the holding by its bbl
+        "saleTaxQuote" => match a.first().and_then(Value::as_str).and_then(|b| s.holdings.get(b)) {
+            Some(h) => { let (net, gain, tax, recapture, appreciation) = crate::month::sale::sale_tax_quote(h, arg_num(a, 1), s);
+                json!({ "net": net, "gain": gain, "tax": tax, "recapture": recapture, "appreciation": appreciation }) }
+            None => Value::Null,
+        },
+        // exchangeTaxAtRisk(ex), the exchange by its place in s.exchanges
+        "exchangeTaxAtRisk" => { let i = arg_num(a, 0); match at(Some(&s.exchanges), i) { Some(ex) => json!(exchange_tax_at_risk(ex)), None => Value::Null } }
+        "exchangesTaxAtRisk" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + exchange_tax_at_risk(ex))),
+        "exchangesStillToBuy" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + max(0.0, ex.minPrice.0 - ex.replaced.map_or(0.0, |v| v.0)))),
+        // types.ts sweepApy(econ): the bill yield less the money fund's fee, floored at zero; 1% before the nation exists
+        "sweepApy" => json!(match s.econ.nat.as_ref().map(|n| n.policy.0).filter(|p| p.is_finite()) {
+            Some(p) => max(0.0, (max(0.0, p - T::BILL_FUNDS_GAP_PCT) - T::MMF_EXPENSE_PCT) / 100.0), None => 0.01 }),
+        "depositsHeld" => json!(s.holdings.0.iter().fold(0.0, |acc, (_, h)| h.tenants.iter().fold(acc, |acc, t| acc + t.deposit.map_or(0.0, |d| d.0)))),
+        // compFlows(s, months = 36)
+        "compFlows" => comp_flows(s, a.first().and_then(Value::as_f64).unwrap_or(36.0)),
+        _ => return None,
+    })
+}
+
 /// The views here, as an action answers: the value, nothing moved.
 pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
-    books(name, s, a).or_else(|| fund_views(name, s, a))
+    books(name, s, a).or_else(|| fund_views(name, s, a)).or_else(|| tax(name, s, a))
 }

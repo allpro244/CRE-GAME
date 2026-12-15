@@ -297,6 +297,18 @@ function standingState(x) {
   if (rand() < 0.2) (x.fundHistory ??= []).push({ raisedM: x.month - 130, closedM: x.month - 10, size: 2e7, called: 2e7, distributed: 2.4e7, gpCommit: 6e5 });
 }
 /**
+ * States for the tax reads: jvState's deeds (depreciation taken, on the market or not), live 1031 exchanges (part
+ * replaced, nothing rolled, a gain of nothing), and a nation with no policy rate yet.
+ */
+function taxState(x) {
+  jvState(x);
+  x.exchanges = [];
+  const n = Math.floor(3 * rand());
+  for (let i = 0; i < n; i++) x.exchanges.push({ deferredTax: Math.round(2e6 * rand()), rolledGain: rand() < 0.15 ? 0 : Math.round(8e6 * rand()), minPrice: Math.round(2e7 * rand()), deadlineM: x.month + 4,
+    ...(rand() < 0.6 ? { replaced: Math.round(1e7 * rand()) } : {}), ...(rand() < 0.5 ? { rolled: Math.round(6e6 * rand()) } : {}) });
+  if (rand() < 0.1 && x.econ.nat) x.econ.nat.policy = NaN;
+}
+/**
  * States for the leaseholds: the land under one building sold already (bought back, or not affordable), a mortgage
  * bigger than the land (the sale short), a partner in one, one pledged, on the market, under works, a fee leased out.
  */
@@ -817,6 +829,14 @@ const ACTIONS = {
   rankStreet: { read: true, noWhy: true, ts: (s) => E.rankStreet(s), prep: standingState, cases: () => [[]] },
   nextBandNeeds: { read: true, refused: (r) => r === null, ts: (s) => E.nextBandNeeds(s), prep: standingState, cases: () => [[]] },
   reputationNow: { read: true, noWhy: true, ts: (s) => E.reputationNow(s), prep: standingState, cases: () => [[]] },
+  saleTaxQuote: { read: true, noWhy: true, ts: (s, [b, p]) => s.holdings[b] ? E.saleTaxQuote(s.holdings[b], p, s) : null, prep: taxState,
+    cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 3).flatMap((b) => [5e5, 4e6, 3e7].map((p) => [b, p])) },
+  exchangeTaxAtRisk: { read: true, noWhy: true, ts: (s, [i]) => E.exchangeTaxAtRisk(s.exchanges[i]), prep: taxState, cases: (s) => (s.exchanges ?? []).map((_, i) => [i]) },
+  exchangesTaxAtRisk: { read: true, noWhy: true, ts: (s) => E.exchangesTaxAtRisk(s), prep: taxState, cases: () => [[]] },
+  exchangesStillToBuy: { read: true, noWhy: true, ts: (s) => E.exchangesStillToBuy(s), prep: taxState, cases: () => [[]] },
+  sweepApy: { read: true, noWhy: true, ts: (s) => E.sweepApy(s.econ), prep: taxState, cases: () => [[]] },
+  depositsHeld: { read: true, noWhy: true, ts: (s) => E.depositsHeld(s), prep: taxState, cases: () => [[]] },
+  compFlows: { read: true, noWhy: true, ts: (s, a) => E.compFlows(s, ...a), prep: taxState, cases: () => [[], [12], [600]] },
   rivalEquity: { read: true, noWhy: true, ts: (s, [id]) => { const r = s.rivals.find((x) => x.id === id); return r ? E.rivalEquity(E.markRival(s, parcels, r), r) : null; }, prep: standingState,
     cases: (s) => s.rivals.filter((r) => r.failedM === undefined).slice(0, 4).map((r) => [r.id]) },
   streetStanding: { read: true, noWhy: true, ts: (s, a) => E.streetStanding(s, parcels, ...a), prep: standingState, cases: () => [[], [5e6], [-1e6]] },

@@ -49,6 +49,7 @@ pub mod flats;
 pub mod pricing;
 pub mod fund;
 pub mod winddown;
+pub mod opening;
 pub mod land;
 pub mod value;
 pub mod street;
@@ -59,6 +60,7 @@ pub mod owners;
 pub mod dealview;
 pub mod holding;
 pub mod holdingsmonth;
+pub mod earlylooks;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -82,6 +84,7 @@ pub mod mark;
 pub mod bidder;
 pub mod firmbills;
 pub mod firmdebt;
+pub mod paper;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
@@ -102,6 +105,7 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod portfolio;
 pub mod listings;
 pub mod holderevents;
 pub mod heirfirm;
@@ -249,6 +253,32 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let lim = limit_today(s, &lp, &recs, r, &rec, views[j].as_ref(), lot.as_ref());
                     nums.extend([class_hazard(s, &classes, rec.class.as_str()), lim.0, lim.1, walk_today(s, &lp, &recs, r, &rec, b, lim, *ask, false)]);
                 }
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: the quiet listing's offer on each of your deeds on sale, from a room of the first five living
+        // firms (sales.rs quiet_offer; test/rs-step.mjs quietOfferAll)
+        "quietOfferAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let classes = firmdeals::tape_classes(s, p, &mut snap);
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).take(5).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            for b in &keys {
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let h = s.holdings.get(b).unwrap();
+                let Some(sale) = h.sale.as_ref() else { continue };
+                let room: Vec<sales::StreetBid> = live.iter().enumerate().map(|(i, &ri)| {
+                    let walk = crate::jsnum::round(h.costBasis.0 * (0.7 + 0.15 * i as f64) / 1000.0) * 1000.0;
+                    sales::StreetBid { ri, bid: walk * 0.94, walk, w: 0.5, afford: walk * 1.1, plan: None }
+                }).collect();
+                let q = sales::quiet_offer(s, &lp, &classes, &rec, sale, &room);
+                nums.extend(match &q {
+                    None => [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0],
+                    Some(q) => [q.top.ri as f64, q.price, q.open, q.t0, q.rivals, q.cover.as_ref().map_or(-1.0, |c| c.ri as f64), q.cover.as_ref().map_or(0.0, |c| c.bid)],
+                });
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
@@ -735,6 +765,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
+        "playerSpace" => lots::with_parcels(|p| opening::player_space(s, p)),
+        "distressWaveNews" => opening::distress_wave_news(s),
         "windDownFund" => return lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
@@ -2113,6 +2146,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // portfolio.ts tickPortfolio: the player's portfolio desk
+        "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
         // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
@@ -2250,6 +2285,53 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one where no cheaper desk clears
+        "tickPrivateBorrow" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privatecredit::tick_private_borrow(s, &mut dv, p, &mut snap);
+        }),
+        // notes.ts pCure and paperBuyers, then rivals.ts fundCheque on the first firms
+        "paperAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals { out.push(paper::p_cure(s, Some(r), 1e6)); out.push(paper::p_cure(s, Some(r), 3e7)); }
+            out.push(paper::p_cure(s, None, 1e6));
+            let bb: Vec<&String> = p.0.iter().filter(|(_, r)| r.lotArea.0 > 4000.0).map(|(b, _)| b).collect();
+            let land = bb.iter().find(|b| p.get(b).is_some_and(|r| r.class == crate::state::types::AssetClass::Land)).copied().or(bb.get(1).copied());
+            let town = maturities::Town::new(s, p);
+            let recs = [None, bb.first().and_then(|b| town.rec(s, b)), land.and_then(|b| town.rec(s, b))];
+            let ob = s.rivals.first().map(|r| r.id.clone());
+            for px in [0.0, 5e6, 6e7] { for perf in [true, false] { for rec in &recs {
+                let ids = paper::paper_buyers(s, &town, px, perf, ob.as_deref(), rec.as_ref());
+                out.push(ids.len() as f64); out.extend(ids.iter().map(|&i| i as f64));
+            } } }
+            for i in 0..s.rivals.len().min(8) {
+                let need = s.rivals[i].cash.0 + 3e6;
+                let town = maturities::Town::new(s, p);
+                out.push(paper::fund_cheque(s, &town, i, need)); out.push(s.rivals[i].cash.0);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+        "takeRivalNotes" => lots::with_parcels(|p| playernotes::take_rival_notes(s, p)),
+        // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction
+        "takeDeedAll" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let rv: Vec<usize> = (0..s.rivals.len()).filter(|&i| !s.rivals[i].bbls.is_empty()).take(6).collect();
+            for (k, &i) in rv.iter().enumerate() {
+                let r = &s.rivals[i];
+                // a deed a claim already took off this firm: TypeScript reads no record and does nothing
+                let Some(bbl) = r.bbls.first().cloned() else { continue };
+                let address = p.get(&bbl).map_or(bbl.clone(), |x| x.address.clone());
+                let n: crate::state::types::Note = serde_json::from_value(serde_json::json!({ "id": format!("T{k}"), "bbl": bbl, "address": address,
+                    "originator": "First Harbor Bank", "obligorId": if k == 5 { "gone".to_string() } else { r.id.clone() }, "obligor": r.name,
+                    "face": 4e6 + k as f64 * 1e6, "ratePct": 7, "maturityM": s.month.0 + 12.0, "perf": "nonperforming", "boughtM": s.month.0 - 6.0,
+                    "basis": 2.5e6 + k as f64 * 4e5, "collected": 0, "mods": 0 })).expect("a note");
+                playernotes::take_deed(s, &mut dv, p, &mut snap, &n, if k % 2 == 1 { playernotes::DeedHow::Foreclosure } else { playernotes::DeedHow::Deed });
+            }
+        }),
         // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
         "coverCashShortfall" => return lots::with_parcels(|p| {
             credit::loc_memo_clear();
@@ -2363,6 +2445,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
+        // broker.ts tickEarlyLooks: private windows that closed with nothing to show for them
+        "tickEarlyLooks" => earlylooks::tick_early_looks(s),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
         "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
         "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),

@@ -23,7 +23,7 @@ import { noteStreetSubjectRents } from "./subjectRent";
 import { initialCondIdx as initialCondIdxV, condIdxForGrade as condIdxForGradeV, useRentPsfYr as useRentPsfYrV } from "./value";
 import { forgetLocCtx } from "./tenantMarket";
 import { settleLeasingPayables, settleDeedPayablesAtExit, tickLeasing, depositsOn, stampListing, conveyedValue, ownerDisclosure, loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal, vacantSf, vehicleSigns, vehiclePurse, forgetNamesInUse, withConveyedMemo } from "./leasing";
-import { tickSales, tickListingAbsorption, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
+import { tickSales, tickBrokerCalls, tickGroundLeases, saleTaxQuote, transferGroundLeaseOffBook, exchangeTaxAtRisk } from "./actions";
 import { tickLeaseholds } from "./leasehold";
 import { stampYearMark, recordMarks } from "./standing";
 import { splitMonthCf } from "./jv";
@@ -57,7 +57,7 @@ import { generateFirmName, tickFirm, firmShort } from "./firm";
 import { tickWorkouts, couponFundable, NOTICE_M } from "./workout";
 import { tickPortfolios } from "./portfoliosale";
 import { tickTakePrivateApproach, tickRivalTakeovers, poss } from "./takeprivate";
-import { onSellerClock, tickOffTape } from "./firmDeals";
+import { onSellerClock, tickOffTape, reviewTape } from "./firmDeals";
 import { tickLedger } from "./ledger";
 import { tickNotes, maybeSellYourLoan, tickFirmHeldLoans } from "./notes";
 import { tickPrivateCredit, tickPrivateBorrow } from "./privateCredit";
@@ -65,7 +65,7 @@ import { tickAuction } from "./auction";
 import { tickPortfolio } from "./portfolio";
 import { reconcileSupplyQueue, clawbackSlippedDeliveries, stallSupplyProject } from "./supply";
 import { depreciableBasis, deprLifeYrs, settleIncomeTax, tickTaxAppeals } from "./tax";
-import { maybeEarlyLook } from "./broker";
+import { maybeEarlyLook, tickEarlyLooks } from "./broker";
 import { money } from "./money";
 import { tickBlackSwans } from "./blackswans";
 import { tickCityGov } from "./citygov";
@@ -1690,7 +1690,8 @@ function* tickMonthSteps(
   setRivalAdjacency(adjacency);
   // a save from before the 68 industries reopens its books on them (economy.ts)
   migrateEconomy(s);
-  s.month++;
+  // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
+  viaRs("monthOpens", s, () => { s.month++; });
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
 
   // ONE SETTLEMENT MOMENT. Physical funding can slip or orphan a job this
@@ -1705,7 +1706,7 @@ function* tickMonthSteps(
   viaRs("reconcileSupplyQueue", s, () => reconcileSupplyQueue(s, parcels));
   viaRs("refreshDevelopmentFeasibility", s, () => refreshDevelopmentFeasibility(s, parcels, bbls));
   viaRs("refreshLandQueue", s, () => refreshLandQueue(s, parcels, bbls));
-  s.econ.playerNow = playerSpace(s, parcels);
+  viaRs("playerSpace", s, () => { s.econ.playerNow = playerSpace(s, parcels); });
   // The street's tenants: who is where, and who failed (streetRolls.ts).
   viaRs("syncStreetRolls", s, () => syncStreetRolls(s, parcels, bbls));
   viaRs("tickStreetRolls", s, () => tickStreetRolls(s, parcels));
@@ -1764,7 +1765,7 @@ function* tickMonthSteps(
   // month's NOI have to land before the desk decides whether to file. Running
   // them first was how a funded firm watched a foreclosure notice print in the
   // same month the cure cheque would have cleared.
-  tickPortfolio(s, parcels);
+  viaRs("tickPortfolio", s, () => tickPortfolio(s, parcels));
   viaRs("tickFirm", s, () => tickFirm(s, parcels));
   // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow)
   // the firms' turn opens: helpers, if any, price the town's lots on this market
@@ -1788,7 +1789,7 @@ function* tickMonthSteps(
   // funding writes Notes that tickNotes will service. Phase B borrow quotes
   // read the same month — banks that just refused a takeout.
   viaRs("tickPrivateCredit", s, () => tickPrivateCredit(s, parcels));
-  tickPrivateBorrow(s, parcels);
+  viaRs("tickPrivateBorrow", s, () => tickPrivateBorrow(s, parcels));
   // The paper desk reads the month the banks and the street have just had:
   // whose capital ratio broke, who stopped leasing, whose building sold out
   // from under whose mortgage. It cannot run before either of them.
@@ -1818,19 +1819,7 @@ function* tickMonthSteps(
   // A FORECLOSURE WAVE IS NEWS (2026-10-15). One handback is a line on the
   // tape; a quarter in which the desks take back a run of buildings is the
   // story of the year, and it was arriving as the same one-line items.
-  if (s.month % 3 === 0) {
-    const q3 = distressTally(s, 3);
-    const quiet = s.month - (s.distressWaveM ?? -999) >= 12;
-    if (q3.defaults >= 5 && quiet) {
-      s.distressWaveM = s.month;
-      s.news.unshift({
-        q: s.month, kind: "warn",
-        text: `A foreclosure wave: ${q3.defaults} buildings went back to their lenders this quarter`
-          + `${q3.firms ? `, ${q3.firms} firm${q3.firms === 1 ? "" : "s"} went under` : ""}${q3.banks ? ` and ${q3.banks} bank${q3.banks === 1 ? "" : "s"} closed` : ""}.`
-          + ` Receiver sales ahead; see the distress board.`,
-      });
-    }
-  }
+  viaRs("distressWaveNews", s, () => distressWaveNews(s));
   viaRs("tickPrograms", s, () => tickPrograms(s, parcels));
   viaRs("tickAutoReplace", s, () => tickAutoReplace(s, parcels));
   viaRs("tickLeasing", s, () => tickLeasing(s, parcels));
@@ -1842,7 +1831,9 @@ function* tickMonthSteps(
   // trades have printed, so a quarter's marks read that quarter's sales.
   viaRs("tickLandComps", s, () => tickLandComps(s, parcels));
   viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
-  tickListingAbsorption(s, parcels); // other buyers work the tape too
+  // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
+  viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
+  reviewTape(s, parcels);
   tickBrokerSurvey(s, parcels);     // every class, each quarter: the brokers' indications
   tickLandSurvey(s, parcels);       // ...and so does dirt
   tickPortfolios(s, parcels);        // and the package market, where books trade whole
@@ -3782,6 +3773,23 @@ export function stampStockVintage(s: GameState, parcels: ParcelTable) {
   s.stockVintage = out;
 }
 
+/** A FORECLOSURE WAVE IS NEWS (2026-10-15): a quarter in which the desks take back a run of buildings is said once (the month's step, sim.ts). Mutates `s`. */
+export function distressWaveNews(s: GameState): void {
+  if (s.month % 3 === 0) {
+    const q3 = distressTally(s, 3);
+    const quiet = s.month - (s.distressWaveM ?? -999) >= 12;
+    if (q3.defaults >= 5 && quiet) {
+      s.distressWaveM = s.month;
+      s.news.unshift({
+        q: s.month, kind: "warn",
+        text: `A foreclosure wave: ${q3.defaults} buildings went back to their lenders this quarter`
+          + `${q3.firms ? `, ${q3.firms} firm${q3.firms === 1 ? "" : "s"} went under` : ""}${q3.banks ? ` and ${q3.banks} bank${q3.banks === 1 ? "" : "s"} closed` : ""}.`
+          + ` Receiver sales ahead; see the distress board.`,
+      });
+    }
+  }
+}
+
 /**
  * THE PLAYER'S TENANTS ARE THE CITY'S TENANTS (2026-10-14). The city's
  * occupied space is one finite pool of space users per class, and the
@@ -3798,7 +3806,7 @@ export function stampStockVintage(s: GameState, parcels: ParcelTable) {
  * player's empty floors. A tenant who signs with the player is one the
  * street does not get; one who leaves is a searcher again.
  */
-function playerSpace(s: GameState, parcels: ParcelTable): NonNullable<GameState["econ"]["playerNow"]> {
+export function playerSpace(s: GameState, parcels: ParcelTable): NonNullable<GameState["econ"]["playerNow"]> {
   const occ: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
   const sf: Record<BuiltClass, number> = { office: 0, retail: 0, multifamily: 0, industrial: 0 };
   // ...and by quality score (TENANT_TIERS_PLAN.md), so the tenants moving up

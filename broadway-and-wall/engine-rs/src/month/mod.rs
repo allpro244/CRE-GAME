@@ -2149,10 +2149,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for i in 0..s.rivals.len() {
                 if s.rivals[i].failedM.is_some() { continue; }
                 let id = s.rivals[i].id.clone();
-                streetmonth::take_rival_opex(&id);
+                streetmonth::take_rival_opex(s, &id);
                 let town = maturities::Town::new(s, p);
                 assetmgmt::tick_asset_management(s, &town, i);
-                let [c, l] = streetmonth::take_rival_opex(&id);
+                let [c, l] = streetmonth::take_rival_opex(s, &id);
                 out.push(serde_json::json!({ "capex": c, "leasing": l }));
             }
             ret(&out)
@@ -2425,12 +2425,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLenders" => lenders::tick_lenders(s),
         // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
         // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded
-        // streetRolls.ts tickStreetRolls, and the commissions each firm's month takes (rivalLedger.ts takeRivalOpex)
-        "tickStreetRolls" => {
-            lots::with_parcels(|p| streetmonth::tick_street_rolls(s, p));
-            let out: Vec<serde_json::Value> = s.rivals.iter().map(|r| { let [c, l] = streetmonth::take_rival_opex(&r.id); serde_json::json!({ "capex": c, "leasing": l }) }).collect();
-            return ret(&out);
-        }
+        // streetRolls.ts tickStreetRolls (the commissions it books are on the state: GameState.rivalOpex)
+        "tickStreetRolls" => lots::with_parcels(|p| streetmonth::tick_street_rolls(s, p)),
         // households.ts tickHouseholdRegister, on a state whose register is seeded
         "signAll" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

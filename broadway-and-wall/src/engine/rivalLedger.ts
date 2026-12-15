@@ -147,21 +147,23 @@ export function tagRivalMonth(
 }
 
 /**
- * THE MONTH'S BOOK-LEVEL SPEND, waiting for the money block to allocate it.
- * Not state: tickAssetManagement and the money block run in the same tick of
- * the same firm (rivals.ts tickRivals), so this never outlives a month.
+ * THE MONTH'S BOOK-LEVEL SPEND, waiting for the money block to allocate it
+ * (GameState.rivalOpex): the street's renewal commissions (streetRolls.ts)
+ * and tickAssetManagement's bills, taken by the firm's money block later in
+ * the month (rivals.ts rivalMoneyMonth).
  */
-const OPEX = new Map<string, { capex: number; leasing: number }>();
-export function noteRivalOpex(r: Rival, key: "capex" | "leasing", amt: number): void {
+export function noteRivalOpex(s: GameState, r: Rival, key: "capex" | "leasing", amt: number): void {
   if (!(amt > 0)) return;
-  const o = OPEX.get(r.id) ?? { capex: 0, leasing: 0 };
+  const book = (s.rivalOpex ??= {});
+  const o = (book[r.id] ??= { capex: 0, leasing: 0 });
   o[key] += amt;
-  OPEX.set(r.id, o);
 }
-export function takeRivalOpex(r: Rival): { capex: number; leasing: number } {
-  const o = OPEX.get(r.id);
-  OPEX.delete(r.id);
-  return o ?? { capex: 0, leasing: 0 };
+export function takeRivalOpex(s: GameState, r: Rival): { capex: number; leasing: number } {
+  const o = s.rivalOpex?.[r.id];
+  if (!o) return { capex: 0, leasing: 0 };
+  delete s.rivalOpex![r.id];
+  if (!Object.keys(s.rivalOpex!).length) delete s.rivalOpex;
+  return o;
 }
 
 /** The one ledger rule, re-exported for the harness (test/rival-deedledger.mjs). */

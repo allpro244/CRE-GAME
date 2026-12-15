@@ -29,6 +29,19 @@ pub fn owner_occ(r: Option<&Rival>) -> f64 { match r { Some(r) => cl(0.15, 0.95,
 fn rival_ix(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
 fn note_mut<'a>(s: &'a mut GameState, i: usize) -> &'a mut Note { &mut s.notes.as_mut().unwrap()[i] }
 
+/// privateCredit.ts releasePrivateStreetRecord: the street's row in the player's name, renamed to the note's new
+/// holder (a sale: the claim moved, the debt stands) or, with none, dropped (rivalDebt.ts `loanBookTouched` is the
+/// TypeScript's index revision, no state).
+pub fn release_private_street_record(s: &mut GameState, n: &Note, new_lender: Option<&str>) {
+    if n.privateOriginated != Some(true) { return; }
+    let me = firm_short(s);
+    let Some(row) = s.cityLoans.as_mut().and_then(|c| c.get_mut(&n.bbl)) else { return };
+    if row.lender != me { return; }
+    match new_lender.filter(|l| !l.is_empty()) {
+        Some(l) => row.lender = l.to_string(),
+        None => { s.cityLoans.as_mut().unwrap().remove(&n.bbl); }
+    }
+}
 /// privateCredit.ts clearPrivateOrigination
 pub fn clear_private_origination(s: &mut GameState, n: &Note) {
     if n.privateOriginated != Some(true) { return; }

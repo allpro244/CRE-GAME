@@ -48,9 +48,14 @@ fn notes(s: &GameState) -> &[Note] { s.notes.as_deref().unwrap_or(&[]) }
 /// privateBookFace
 fn private_book_face(s: &GameState) -> f64 { notes(s).iter().filter(|n| n.privateOriginated == Some(true)).fold(0.0, |a, n| a + n.face.0) }
 /// creditBookFace
-fn credit_book_face(s: &GameState) -> f64 {
+pub fn credit_book_face(s: &GameState) -> f64 {
     let purchased = notes(s).iter().filter(|n| n.privateOriginated != Some(true)).fold(0.0, |a, n| a + n.basis.0);
     private_book_face(s) + purchased
+}
+/// privateCredit.ts creditBookRoom: how much more credit face (originated) or basis (bought) the book carries
+pub fn credit_book_room(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
+    let nw = max(0.0, networth::net_worth(s, dv, p, snap));
+    max(0.0, (nw * CREDIT_BOOK_NW - credit_book_face(s)).floor())
 }
 /// privateSleeveCapacity
 pub fn private_sleeve_capacity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {

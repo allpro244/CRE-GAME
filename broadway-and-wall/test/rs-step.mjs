@@ -2259,6 +2259,7 @@ const ACTIONS = {
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
   // actions/notes.rs: the player's paper (notes.ts, privateCredit.ts)
   declinePrivateAsk: {}, declinePrivateBorrowQuote: {},
+  buyNote: { parcels: true }, sellNote: { parcels: true }, modifyNote: { parcels: true }, fileOnNote: { parcels: true },
 };
 const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
@@ -7105,6 +7106,10 @@ Object.assign(ARGS, {
   // the player's paper: an open item most of the time, else one that is not there
   "act:declinePrivateAsk": (x) => [x.privateAsks?.length && arand() < 0.85 ? pickOf(x.privateAsks).id : "P-none"],
   "act:declinePrivateBorrowQuote": (x) => [x.privateBorrowQuotes?.length && arand() < 0.85 ? pickOf(x.privateBorrowQuotes).id : "B-none"],
+  "act:buyNote": (x) => [x.noteOffers?.length && arand() < 0.85 ? pickOf(x.noteOffers).id : "NO-none"],
+  "act:sellNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
+  "act:modifyNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
+  "act:fileOnNote": (x) => [x.notes?.length && arand() < 0.85 ? pickOf(x.notes).id : "N-none"],
 });
 // states for them: buildings on the market (marketed or quiet, some with an offer from a firm or not), fees offered for
 // ground lease, a fee leased out (whose terms are the lessee's), letters on the desk
@@ -7156,6 +7161,17 @@ const notesPrep = (x) => {
     if (arand() < 0.3) r.cash = Math.round(face * pickOf([0.01, 0.2]));
   }
 };
+const offersPrep = (x) => {
+  const lots = rivalLots(x);
+  if (!lots.length) return;
+  x.noteOffers = [];
+  for (let k = 0, n = 1 + Math.floor(arand() * 3); k < n; k++) {
+    const [r, b] = pickOf(lots);
+    x.noteOffers.push({ id: `NO9${k}`, bbl: b, address: "7 Wall St", lender: pickOf(lenderNames(x)), obligorId: r.id, obligor: r.name,
+      face: pickOf([1e6, 6e6, 4e7, 5e8]), ratePct: 6.75, maturityM: x.month + 36, perf: arand() < 0.5 ? "performing" : "nonperforming",
+      askPct: pickOf([0.55, 0.8, 1.02]), cure: 0.3, offeredM: x.month - 1, expiresM: x.month + 2, why: "" });
+  }
+};
 // a loan on one of the player's deeds, from a fraction of what it cost to many times it, some with a mezz behind it
 const loanOn = (x, b) => {
   const h = x.holdings[b];
@@ -7203,6 +7219,8 @@ PREP["act:declinePrivateBorrowQuote"] = (x) => {
       offeredM: x.month, expiresM: x.month + pickOf([-1, 1]) });
   }
 };
+PREP["act:buyNote"] = (x) => { if (arand() < 0.4) notesPrep(x); offersPrep(x); };
+PREP["act:sellNote"] = PREP["act:modifyNote"] = PREP["act:fileOnNote"] = notesPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };

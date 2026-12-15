@@ -207,7 +207,7 @@ export function paperWorth(
  * building (boxAdmits). Which of them buys is bestPaperBuyer's: the one that
  * values the paper most.
  */
-function paperBuyers(
+export function paperBuyers(
   s: GameState, parcels: ParcelTable, px: number, perf: "performing" | "nonperforming",
   obligorId?: string, rec?: ParcelRecord | null,
 ): Rival[] {
@@ -635,7 +635,7 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
   }
 }
 
-function takeRivalNotes(s: GameState, parcels: ParcelTable) {
+export function takeRivalNotes(s: GameState, parcels: ParcelTable) {
   if (!s.rivalNotes?.length) return;
   for (let i = s.rivalNotes.length - 1; i >= 0; i--) {
     const rn = s.rivalNotes[i];

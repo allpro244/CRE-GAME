@@ -3381,10 +3381,18 @@ inheritance, prefunds, a firm name, the clocks, the options off, rival capital, 
 parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
-restampOpeningHistory, the opening news (done); 2. initEcon; 3. initLenders + publishOpeningPrices (a new file,
+restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
+
+TRAP (found in slice 2): **serde_json's `Map` sorts its keys** (the crate does not enable `preserve_order`). A
+state or a map built with `json!` and read typed comes out with every JsMap in alphabetical order, and a later step
+walking it (simulateHistory's draws over `Object.keys(econ.rentIdx)`) takes its draws in the wrong order. The
+values matched everywhere else, so only the rents moved. creation/ writes what it builds as JSON text in the
+engine's order (`econ::obj`) or sets typed fields; rs-newgame fails where Rust holds a map's keys sorted and
+TypeScript does not.
 
 Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
 surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.

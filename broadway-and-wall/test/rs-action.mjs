@@ -51,6 +51,7 @@ const MODULES = [
   "lendersreads",
   "mix",
   "offmarket",
+  "opening",
   "peers",
   "portfolio",
   "purchase",

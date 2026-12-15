@@ -8,7 +8,7 @@
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
-import { dynItems } from "./dynItems";
+import { dynItems, type LotRings } from "./dynItems";
 import { lifeSync } from "./lifeItems";
 import { lensData } from "./lensItems";
 import { landmarks } from "./landmarks";
@@ -152,6 +152,7 @@ export function startGodotBridge() {
   let lensKey = "";
   let skyKey = "";
   let citySent: unknown = null;
+  let lotRings: LotRings | undefined;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
     // outlines them (gold and teal); resent when the site or the adjacency changes under it
@@ -182,6 +183,7 @@ export function startGodotBridge() {
       citySent = s.city;
       const t0 = performance.now();
       const city = cityPayload(s.city);
+      lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
       try {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
@@ -190,7 +192,7 @@ export function startGodotBridge() {
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
     if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
-      const items = dynItems(s.game);
+      const items = dynItems(s.game, lotRings);
       const dk = JSON.stringify(items);
       if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }
       // your buildings, gilded (the map bar's Mine), each deed's state on its parapet

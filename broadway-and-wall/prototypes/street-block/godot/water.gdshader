@@ -113,11 +113,11 @@ void fragment() {
 		float fz = max(pond, shelf);
 		// grey-green clear ice with white cracks and frost, and snow on it where snow lies
 		float crack = smoothstep(0.02, 0.0, abs(vnoise(wpos.xz * 0.9) - 0.5)) * 0.6;
-		vec3 ice_c = mix(vec3(0.42, 0.5, 0.52), vec3(0.7, 0.76, 0.78), blot * 0.6) + crack * 0.25;
+		vec3 ice_c = mix(vec3(0.2, 0.25, 0.26), vec3(0.42, 0.47, 0.48), blot) + crack * 0.3;   // dark clear ice, paler where frosted
 		float sn = ice_snow * smoothstep(0.35, 0.6, blot + ice_snow * 0.3);
 		ice_c = mix(ice_c, vec3(0.86, 0.88, 0.92), sn);
 		ALBEDO = mix(ALBEDO, ice_c, fz);
-		ROUGHNESS = mix(ROUGHNESS, mix(0.18, 0.8, sn), fz);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.3, 0.8, sn), fz);
 		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fz));
 	}
 	METALLIC = 0.0;

@@ -34,11 +34,55 @@ pub fn stake_in(s: &GameState, town: &Town, rec: &ParcelRecord, firm_id: Option<
     false
 }
 
-/// portfoliosale.ts listWindDownPackage: the deeds due go as one package where the firms can fund it.
-fn list_wind_down_package(s: &mut GameState, _p: &P, i: usize, take: &[String], _expires_m: f64, _called: bool) -> bool {
+/// portfoliosale.ts listWindDownPackage: the deeds due go as one package where the firms can fund it, asked at the
+/// sum of the parts or what clears its loans (propmarket.ts sellerTerms, forced), if anybody could close it.
+fn list_wind_down_package(s: &mut GameState, p: &P, i: usize, take: &[String], expires_m: f64, called: bool) -> bool {
     // a package needs four deeds, and one at a time on the market from any seller
     if take.len() < 4 || s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.sellerId.as_deref() == Some(s.rivals[i].id.as_str())) { return false; }
-    todo!("listings: portfoliosale.ts listWindDownPackage (grossOf, packageBuyers, packageCanClose)")
+    if s.portfolios.is_none() { s.portfolios = Some(Vec::new()); }
+    let gross = super::portfolios::gross_of(s, p, take);
+    let reserve = {
+        let town = Town::new(s, p);
+        let mut reserve = 0.0;
+        for b in take {
+            let Some(rec) = town.rec(s, b) else { continue };
+            let grade = super::flats::grade_of(s, &rec);
+            reserve += town.read(s, |lp, recs, lot_for| {
+                let v = max(1.0, super::value::asset_value(lp, &rec, &s.econ, grade, None));
+                let lot = lot_for(&rec);
+                seller::seller_terms(s, lp, recs, &s.rivals[i], &rec, b, v, SaleWhy::Forced, None, lot.as_ref()).reserve
+            });
+        }
+        reserve
+    };
+    let ask = crate::jsnum::round(max(gross, reserve) / 1000.0) * 1000.0;
+    // portfoliosale.ts packageBuyers: you, if you could fund it with its closing costs, and every other firm that can close it
+    let you = {
+        let mut snap = super::lots::TownSnap::new(s, p);
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        super::credit::fundable_now(s, &mut dv, p, &mut snap, true) >= ask * (1.0 + T::BUY_CLOSING)
+    };
+    let mut buyers = if you { 1 } else { 0 };
+    let seller = s.rivals[i].id.clone();
+    for k in 0..s.rivals.len() { if s.rivals[k].id != seller && super::portfolio::package_can_close(s, p, k, take, ask, false) { buyers += 1; } }
+    if buyers < 1 { return false; }
+    let next = s.nextPortfolioId.map_or(1.0, |v| v.0) + 1.0;
+    s.nextPortfolioId = Some(JsNum(next));
+    let name = s.rivals[i].name.clone();
+    let n = crate::fmt::number_to_string(take.len() as f64);
+    let reason = if called { format!("{name}'s investors have called their money home, and it would rather do one closing than {n}.") }
+        else { format!("{name} is winding the fund down and would rather do one closing than {n}.") };
+    let mut pf: PortfolioListing = serde_json::from_value(serde_json::json!({
+        "id": format!("pf{}", crate::fmt::number_to_string(next)), "bbls": take, "ask": 0, "gross": 0, "listedM": 0, "expiresM": 0, "cuts": 0,
+        "sellerId": seller, "reason": reason,
+    })).expect("package");
+    pf.ask = JsNum(ask); pf.gross = JsNum(gross); pf.reserve = Some(JsNum(reserve)); pf.listedM = s.month; pf.expiresM = JsNum(expires_m);
+    s.portfolios.get_or_insert_with(Vec::new).push(pf);
+    // portfoliosale.ts money: millions to one place
+    let text = format!("{name} has put {n} buildings on the market as one package at {}. {}; it clears at what the firms that can fund the whole cheque bid.",
+        super::takeprivate::money(ask), if called { "Money called home" } else { "Fund-life sale" });
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+    true
 }
 
 struct Due { bbl: String, rec: ParcelRecord, hard_m: f64, v: f64, grade: &'static str, keep: Option<seller::Terms>, cost: f64, li: bool }

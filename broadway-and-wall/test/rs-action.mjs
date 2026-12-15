@@ -74,6 +74,35 @@ const ACTIONS = {
       for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.5) { h.loan.dscrFail = rand() < 0.6; h.loan.breachMs = Math.floor(rand() * 4); h.loan.sweep = true; h.loan.cleanQs = 1; }
     },
   },
+  // debt.ts placeMezz: each deed and one not held; a senior Cordage or private holds, mezz already on, the
+  // facility, a workout, a fund deed, a big senior that leaves no room, the line drawn (the idle-cash sweep)
+  placeMezz: {
+    ts: (s, a) => E.placeMezz(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
+    prep: (x) => {
+      const hs = Object.values(x.holdings ?? {});
+      if (rand() < 0.4) x.loc = { ...(x.loc ?? {}), balance: (x.loc?.balance ?? 0) + 3e6 * rand() };
+      hs.forEach((h, i) => {
+        if (!h.loan) return;
+        const v = rand();
+        if (v < 0.1) h.loan.product = ["cordage", "bridge", "pelican", "conduit"][Math.floor(rand() * 4)];
+        else if (v < 0.2) h.loan.holder = "Some Fund LP";
+        else if (v < 0.3) h.mezz = { ...h.loan, holder: "Cordage Debt Partners", balance: rand() < 0.5 ? 0 : 3e5, principal: 3e5 };
+        else if (v < 0.4) { x.workouts = { ...(x.workouts ?? {}), [h.bbl]: { bbl: h.bbl, lender: "First Harbor Bank", startM: x.month - 2, stage: "notice", cause: "covenant", cure: 1e5, decideM: x.month + 4, asks: 0, missedMs: 0 } }; }
+        else if (v < 0.5) h.loan.balance *= 0.3 + rand();
+        if (i === 0 && rand() < 0.15) x.facility = { bbls: [h.bbl], balance: 1e6, drawn: 1e6, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: x.month - 10, maturityM: x.month + 40, ioUntilM: x.month, amortYears: 30, monthlyPmt: 6e3, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+        if (i === 1 && rand() < 0.2) h.jv = { partner: "Partner LP", share: 0.3, sinceM: x.month - 6, price: 1e6 };
+      });
+      if (rand() < 0.3) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e5 }] };
+    },
+  },
+  // read only: the quote the mezz panel shows (the same states)
+  mezzQuote: {
+    read: true,
+    ts: (s, a) => E.mezzQuote(s, parcels, ...a),
+    cases: (s) => ACTIONS.placeMezz.cases(s),
+    prep: (x) => ACTIONS.placeMezz.prep(x),
+  },
   repayLoc: {
     ts: (s, a) => E.repayLoc(s, ...a),
     cases: (s) => [[0], [-1], [NaN], [1e4], [(s.loc?.balance ?? 0) / 2], [s.loc?.balance ?? 0], [1e12]],
@@ -150,16 +179,18 @@ for (const seed of SEEDS) {
           const ts = JSON.parse(text1, reviver);
           let r;
           try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
-          const { s: after, err, msg, ...rest } = r;
+          // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
+          const { s: after, err, msg, ...rest } = A.read ? { s: JSON.parse(text1, reviver), err: r?.why, read: r } : r;
           const got = rs.action_json(name, JSON.stringify(args), text1);
           if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
           const [st, head, ret] = got.split("\u0001");
           const out = [];
           diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out);
           const h = JSON.parse(head);
-          if ((err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
+          if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
           if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
-          if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
+          if (A.read) diff(JSON.parse(JSON.stringify(rest.read)), JSON.parse(ret, noNegZero), "return", out);
+          else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
           checked++;
           if (err) refused[name] = (refused[name] ?? 0) + 1; else moved[name] = (moved[name] ?? 0) + 1;
           // which refusal (its first words, and whether the standing note rides on it): the branches a replay reached

@@ -246,8 +246,10 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
         "prepay": "stepdown", "prepayUntilM": month + 48.0, "principal": q.principal, "balance": q.principal, "ratePct": q.ratePct,
         "spread": crate::jsnum::fixed(q.ratePct - s.econ.indexRate.0, 2), "ioUntilM": month + product.io_m, "amortYears": 30,
         "maturityM": month + q.termM, "monthlyPmt": round((q.principal * q.ratePct) / 100.0 / 12.0), "minDSCR": product.min_dscr,
-        "maxLTV": product.max_ltv, "sweep": false, "cleanQs": 0, "originM": month, "origValue": orig_value,
+        "maxLTV": product.max_ltv, "sweep": false, "cleanQs": 0, "originM": month,
     })).expect("the mezz note");
+    // a NaN appraisal is saved as null and the key stays (set as JsNum, not through json!)
+    let mut mezz = mezz; mezz.origValue = Some(JsNum(orig_value));
     s.holdings.get_mut(bbl).unwrap().mezz = Some(crate::state::Nullable::Val(mezz));
     crate::month::playerloans::bump_lender_rel(s, "Cordage Debt Partners", 2.0);
     let cr0 = s.creditRec.clone();

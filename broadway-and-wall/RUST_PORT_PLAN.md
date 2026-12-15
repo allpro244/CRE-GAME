@@ -2322,6 +2322,45 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   and closed-end funds. Every branch is reached: accept, counter, walk; both take the ask; no cover; a number
   already let go; nobody.
 
+- **Your month as a seller** (step `tickSales`, reader `unsolicitedAll`; `sales.rs` `tick_sales`,
+  `room_for_your_sale`, `walk_away_today`, `unsolicited_bidder`, `run_call_for_offers`, `rank_bids`,
+  `accept_sale_offer`, `decline_sale_offer`, `apply_sale_instructions`). This is actions.ts `tickSales` with what
+  it calls:
+  - The holdout rings first, then the unsolicited caller (one a month, across the book).
+  - A campaign takes pre-emptive and early bids, then the bids due on its date; stale bids are dropped.
+  - Offers lapse. A quiet listing's room meets the standing offer, a late bidder can top an offer, and a leased
+    fee draws a lone caller.
+  - Then the broker acts on standing instructions and closes signed contracts (acceptSaleOffer: the waterfall,
+    short sales, the fund's purse, the facility release, the 1031, merged lots, the ground lease, the buyer's
+    closing).
+
+  `accept_sale_offer` is `pub(super)` and works in place; on an error the state is restored as it was. actions.ts
+  now exports `unsolicitedBidder` for the reader (no behaviour change). The PREP builds on the closing's books
+  and the holdout's street. It adds:
+  - a quiet phone (nothing listed, the firms' year clear, an assembler around one deed, a deed marked at nothing);
+  - a lone land campaign at no price;
+  - signed contracts under the loan: short sales in workout, a fund deed, the seller covering from thin cash;
+  - an instruction close into a shortfall, merged lots, a full exit record, a facility of one deed, lowball
+    offers from the flush firm.
+
+  Every reachable branch is counted (98 replays at --fuzz 6, plus unsolicitedAll for each caller's reason).
+  - TRAP: `roomForYourSale` runs the round with `tape: true`, so it spends and records the firms' looks
+    (`Rival.looks`). Pass the looks to `bid_round` / `land_bid_round` and write them back; with `None`, every
+    replay differs in `rivals[].looks`.
+  - TRAP: `walkAwayToday` is `asOutsider` (value.ts: a global counter while it runs, which hides your leases
+    from the street's view). Rust mirrors it with a thread-local in `dealview.rs`, `as_outsider`, which
+    `hidden_from_street` reads.
+  - TRAP: a standing offer or live bid is a deal in the firm's hands (rivals.ts `teamLoad`), so a book of
+    offers fills every team, and nobody can take a call. A new game's firms also took their deeds within the
+    year, so their deal count is spent. Coverage needs `r.deals = []`.
+  - TRAP (firms' `room.rs`): its `owned_holding_value` stops with "not ported: liveHoldingValue" on a deed whose
+    appraisal is from an earlier year (January, before the year's appraisal). The PREP keeps deeds on this
+    year's appraisal or at cost; `credit.rs` has the full `live_holding_value`.
+  - Unreachable: the early call's "no bid above nothing". A bid at or under zero needs the ask at zero, where
+    every firm's walk reaches the ask, so the call goes pre-emptive instead. Also unreachable from tickSales:
+    acceptSaleOffer's "no live offer" and "lapsed" refusals, and the instruction pass's lapsed offer (the
+    month lapses those first).
+
 - **The pieces your purchase reads** (reader `buyPiecesAll`; `buy.rs`). These are what actions.ts
   `executePurchase` reads around the closing, ported ahead of it:
   - actions.ts `incomingDeposits` and `conveyedGrade` (the paper a deed conveys with);

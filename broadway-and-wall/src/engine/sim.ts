@@ -1844,7 +1844,7 @@ function* tickMonthSteps(
   viaRs("tickGroundLeases", s, () => tickGroundLeases(s, parcels));
   viaRs("tickLeaseholds", s, () => tickLeaseholds(s, parcels));
   viaRs("tickBuildToSuit", s, () => tickBuildToSuit(s, parcels));
-  viaTs("tickSales", s, () => tickSales(s, parcels, adjacency));
+  viaRs("tickSales", s, () => tickSales(s, parcels, adjacency));
   // The dirt reprices off what the dirt has been fetching — after the month's
   // trades have printed, so a quarter's marks read that quarter's sales.
   viaRs("tickLandComps", s, () => tickLandComps(s, parcels));

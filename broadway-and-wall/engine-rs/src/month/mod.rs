@@ -207,6 +207,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
         // actions.ts tickBrokerCalls, over the table's lots in its order (test/rs-step.mjs tickBrokerCalls)
+        "tickSales" => lots::with_parcels(|p| sales::tick_sales(s, p)),
         "tickBrokerCalls" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             let bbls: Vec<String> = p.keys().map(String::from).collect();
@@ -335,6 +336,23 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     None => [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0],
                     Some(q) => [q.top.ri as f64, q.price, q.open, q.t0, q.rivals, q.cover.as_ref().map_or(-1.0, |c| c.ri as f64), q.cover.as_ref().map_or(0.0, |c| c.bid)],
                 });
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: who rings about each of your deeds, and why, at a twentieth of its mark and at the mark
+        // (sales.rs unsolicited_bidder; test/rs-step.mjs unsolicitedAll)
+        "unsolicitedAll" => return lots::with_parcels(|p| {
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            let mut nums: Vec<f64> = Vec::new();
+            for b in &keys {
+                let mut snap = lots::TownSnap::new(s, p);
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { nums.push(-2.0); continue };
+                let h = s.holdings.get(b).unwrap().clone();
+                let v = { let mut dv = streetmonth::DeskViews::new(p); credit::owned_holding_value(s, &mut dv, p, &mut snap, &h) };
+                for k in [0.05, 1.0] {
+                    let c = sales::unsolicited_bidder(s, p, &mut snap, &rec, b, v * k);
+                    nums.extend(match c { Some(c) => [c.ri as f64, c.mult.unwrap_or(-1.0), c.why.encode_utf16().count() as f64], None => [-1.0, 0.0, 0.0] });
+                }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),

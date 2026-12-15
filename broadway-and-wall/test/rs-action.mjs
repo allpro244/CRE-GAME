@@ -156,6 +156,44 @@ const ACTIONS = {
     cases: (s) => { const b = s.facility?.balance ?? 1e6; return [0, -5, NaN, 1e4, b / 2, b, b * 3].flatMap((v) => [[v, false], [v, true]]); },
     prep: (x) => ACTIONS.facilityState(x),
   },
+  // default files on the deeds (the states the workout actions need): each cause and stage, a junior file on a mezz,
+  // an ask already spent or an extension already given, arrears, default flags, the player short of cash and line
+  workoutState: (x) => {
+    const hs = Object.values(x.holdings ?? {});
+    x.workouts = {};
+    for (const h of hs) {
+      if (rand() < 0.15) continue;
+      const junior = rand() < 0.2;
+      if (junior) h.mezz = { ...(h.loan ?? {}), product: "mezz", holder: "Cordage Debt Partners", balance: 3e5 + 5e5 * rand(), principal: 8e5, ratePct: 11, monthlyPmt: 3000, maturityM: x.month + (rand() < 0.5 ? -3 : 30), originM: x.month - 30, arrearsMs: Math.floor(rand() * 4) };
+      else if (!h.loan && rand() < 0.5) continue;
+      const L = junior ? h.mezz : h.loan;
+      if (L && rand() < 0.3) L.dflt = true;
+      if (L && rand() < 0.15) L.extensions = 1;
+      if (L && rand() < 0.3) L.arrearsMs = Math.floor(rand() * 5);
+      x.workouts[h.bbl] = { bbl: h.bbl, lender: junior ? "Cordage Debt Partners" : "First Harbor Bank", startM: x.month - 2, stage: pick(["notice", "forbearance", "foreclosure"]), cause: pick(["balloon", "covenant", "arrears"]), ...(junior ? { junior: true } : {}), cure: 1e5, decideM: x.month + 4, asks: rand() < 0.2 ? 1 : 0, missedMs: 0, ...(rand() < 0.3 ? { accrued: 2e4 * rand() } : {}), ...(rand() < 0.3 ? { servicing: rand() < 0.5 } : {}) };
+    }
+    const u = rand();
+    if (u < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: 1e9 }; } else if (u < 0.5) x.cash = 5e8;
+    if (rand() < 0.25) x.sponsor = { events: [{ m: x.month - 2, kind: "deficiency", address: "1 Main St", amount: 4e7 }] };
+  },
+  // workout.ts serviceWorkout: each deed's file paid or stopped
+  serviceWorkout: {
+    ts: (s, a) => E.serviceWorkout(s, a[0], a[1], parcels),
+    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].flatMap((b) => [[b, true], [b, false]]),
+    prep: (x) => ACTIONS.workoutState(x),
+  },
+  // workout.ts cureWorkout: each deed's file cured
+  cureWorkout: {
+    ts: (s, a) => E.cureWorkout(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
+    prep: (x) => ACTIONS.workoutState(x),
+  },
+  // workout.ts requestForbearance: each deed's file extended (or refused)
+  requestForbearance: {
+    ts: (s, a) => E.requestForbearance(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
+    prep: (x) => ACTIONS.workoutState(x),
+  },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {

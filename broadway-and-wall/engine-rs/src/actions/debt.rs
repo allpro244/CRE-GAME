@@ -10,6 +10,11 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
 
+/// An action's Ok(message) or Err(refusal) as its outcome.
+fn done(r: Result<String, String>) -> Outcome {
+    match r { Ok(msg) => Outcome { msg: Some(msg), ..Default::default() }, Err(e) => Outcome::err(e) }
+}
+
 /// The debt actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
@@ -29,6 +34,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "releaseFromFacility" => release_from_facility(s, &super::text(args, 0)),
         "refinanceFacility" => refinance_facility(s, &super::text(args, 0), if args.get(1).is_none() { 1.0 } else { num(args, 1) }),
         "repayFacility" => repay_facility(s, num(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)),
+        "serviceWorkout" => { let (b, on) = (super::text(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)); done(with_town(s, |s, _dv, p, snap| crate::month::playerworkout::service_workout(s, p, snap, &b, on))) }
+        "cureWorkout" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }
+        "requestForbearance" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::request_forbearance(s, dv, p, snap, &b))) }
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows

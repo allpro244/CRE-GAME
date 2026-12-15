@@ -367,3 +367,79 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         }
     }
 }
+
+/// workout.ts serviceWorkout: pay a file at the default rate from portfolio cash (the clock paused), or stop.
+pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, on: bool) -> Result<String, String> {
+    let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
+    if on && w.stage == WorkoutStage::Foreclosure { return Err("Foreclosure filed. Options: pay arrears in full, deed in lieu, or auction.".into()); }
+    let month = s.month.0;
+    let nw = wkm(s, bbl);
+    nw.servicing = Some(on);
+    if on { nw.decideM = JsNum(max(nw.decideM.0, month + 1.0)); }
+    let place = lots::resolve_rec(p, s, snap, bbl).map(|r| r.address.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| bbl.to_string());
+    if on {
+        news(s, NewsItemKind::Deal, format!("Paying {place} from portfolio cash — {}/month at the default rate. Foreclosure clock paused.", money(round(l.monthlyPmt.0 * 1.15))));
+    } else {
+        news(s, NewsItemKind::Warn, format!("Stopped paying {place}. {}'s foreclosure clock resumes.", w.lender));
+    }
+    Ok(if on { "The lender will wait while you pay." } else { "Stopped." }.into())
+}
+
+/// workout.ts cureWorkout: the cure paid (cash, then the line) and the file closed.
+pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
+    if wk(s, bbl).is_none() || fl(s, bbl).is_none() { return Err("There is nothing in default there.".into()); }
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
+    refresh_cure_amount(s, dv, p, snap, bbl);
+    let cure = wk(s, bbl).unwrap().cure.0;
+    let have = cr::fundable_now(s, dv, p, snap, true);
+    if have < cure { return Err(format!("Cure costs {}; liquidity short {}.", money(cure), money(cure - have))); }
+    let paid = cr::fund_cash_need(s, dv, p, snap, cure, true);
+    apply_cure_payment(s, bbl, paid, &rec.address);
+    Ok("Cured.".into())
+}
+
+/// workout.ts requestForbearance: the one extension the desk may give, for its fee and paydown (cash, then the line).
+pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
+    let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
+    if w.stage == WorkoutStage::Foreclosure { return Err("Foreclosure filed; no extension possible.".into()); }
+    if w.asks.0 >= 1.0 || or(l.extensions, 0.0) >= 1.0 { return Err("Already extended once; no second extension.".into()); }
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
+    let mood = workout_mood(s, &w.lender, Some(bbl));
+    { let nw = wkm(s, bbl); nw.asks = JsNum(nw.asks.0 + 1.0); }
+    if !mood.will_extend {
+        news(s, NewsItemKind::Warn, format!("{} refused to extend at {}. {}", w.lender, rec.address, mood.why));
+        return Ok("Lender said no to an extension.".into());
+    }
+    let bal = l.balance.0;
+    let fee = round(bal * mood.fee_pct);
+    let paydown = round(bal * mood.paydown_pct);
+    let due = fee + paydown;
+    if cr::fundable_now(s, dv, p, snap, true) < due {
+        return Err(format!("{} will extend — for a {}% fee and a {}% paydown, {} total. Not enough cash.", w.lender,
+            crate::fmt::to_fixed(mood.fee_pct * 100.0, 0), crate::fmt::to_fixed(mood.paydown_pct * 100.0, 0), money(due)));
+    }
+    let paid_x = cr::fund_cash_need(s, dv, p, snap, due, true);
+    let fee_paid = min(fee, paid_x);
+    if fee_paid > 0.0 { fund::log_books_deed(s, "debtSvc", fee_paid, bbl, false); }
+    log_principal(s, -(paid_x - fee_paid), bbl);
+    let ext = wo::extension_months(s);
+    let month = s.month.0;
+    let junior = w.junior == Some(true);
+    let (mat, rate) = {
+        let ln = file_loan_mut(s, bbl, junior);
+        ln.balance = JsNum(max(0.0, ln.balance.0 - paydown));
+        ln.ratePct = JsNum(fixed(ln.ratePct.0 + mood.bump_pct, 2));
+        ln.maturityM = JsNum(month + ext);
+        ln.sweep = true;
+        ln.extensions = Some(JsNum(or(ln.extensions, 0.0) + 1.0));
+        signing::recast_payment(ln, month);
+        (ln.maturityM.0, ln.ratePct.0)
+    };
+    let nw = wkm(s, bbl);
+    nw.stage = WorkoutStage::Forbearance;
+    nw.decideM = JsNum(mat);
+    nw.servicing = Some(false);
+    news(s, NewsItemKind::Info, format!("{} extended {}at {} to {}: {} of fees, {} paid down, rate to {}%, cash flow swept.", w.lender,
+        if junior { "the mezz " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
+    Ok("Extended.".into())
+}

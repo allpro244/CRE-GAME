@@ -293,6 +293,7 @@ const ALL = {
   tickLetEdges: (s) => E.tickLetEdges(s),
   tickStreetFlats: (s) => E.tickStreetFlats(s, parcels),
   tickFund: (s) => E.tickFund(s),
+  windDownFund: (s) => E.windDownFund(s, parcels),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
   // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
@@ -3165,6 +3166,34 @@ const PREP = {
   },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
+  // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
+  // (tickGroundLeases', saleProceedsAll', deedExitAll'), then the fund (prepFund) with its extension run out, some
+  // deeds owned and some co-owned, now and then a job in the ground on one, a GP advance, a removed GP, lois on the deeds
+  windDownFund: (x) => {
+    PREP.tickGroundLeases(x);
+    PREP.saleProceedsAll(x);
+    PREP.deedExitAll(x);
+    prepFund(x);
+    const m = x.month, f = x.fund;
+    if (rand() < 0.9) { f.extendedTo = m - Math.floor(rand() * 3); delete f.settled; }
+    if (rand() < 0.3) f.defaultM = m - 4;
+    if (rand() < 0.3) { f.gpAdvance = rand() < 0.5 ? 2e6 : 4e7; f.advInterest = 1e5; }
+    if (rand() < 0.2) f.cash = 0;
+    for (const d of Object.values(x.developments ?? {})) {
+      const h = x.holdings[d.bbl];
+      if (!h) continue;
+      const u = rand();
+      if (u < 0.5) { h.fundOwned = true; delete h.fundShare; } else if (u < 0.65) { delete h.fundOwned; h.fundShare = 0.4; } else { delete h.fundOwned; delete h.fundShare; }
+      if (rand() < 0.3) d.lender = undefined;
+      if (rand() < 0.4) d.loanBalance = (d.costTotal ?? 1e7) * (0.2 + rand());
+    }
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.15 && h.loan) h.loan.balance = h.costBasis * 3;   // underwater: in kind
+      if (h.fundOwned && rand() < 0.3) for (const t of h.tenants ?? []) t.deposit = 1e4 + rand() * 5e4;
+      if (rand() < 0.2 && x.lois?.length) x.lois.push({ ...structuredClone(x.lois[0]), bbl: h.bbl, id: Math.max(...x.lois.map((l) => l.id)) + 1 });
+    }
+    if (rand() < 0.3) x.cash = rand() < 0.5 ? 0 : 1e9;   // can pay for nothing, or for everything
+  },
   tickTrustNote: (x) => prepFund(x),
   // 1031 windows: closing this month and later, nothing bought, part and all replaced, gains of none and some, a
   // nameless sale and a named one

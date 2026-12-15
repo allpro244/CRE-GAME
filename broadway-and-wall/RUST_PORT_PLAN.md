@@ -2107,6 +2107,26 @@ reproduce with `--roundtrip` (JSON only, no Rust):
   keying on identity.
 - Also seen, harmless so far: -0 (loanTape cmp.junior.marginSum) and undefined-valued keys come back as 0 and absent.
 
+### What the month still runs in TypeScript, and who ports it (2026-12-15)
+
+Of the month's 155 calls in sim.ts, 46 run through `viaRs` (proved in the month by rs-shadow and rs-drive). The
+rest, by owner (sizes are the function bodies in lines; each also needs what it calls):
+- loans: tickLoan (debt.ts, 448), tickLedger, tickPrivateCredit, tickFacility, tickWorkouts, tickLoc (#1262),
+  tickNotes, maybeSellYourLoan, tickPrivateBorrow (71), coverCashShortfall, retireFoldedLoans.
+- firms: tickRivals (rivals.ts, 376, the firm's month), tickRivalAssembly (72), recordDryPowder, rivalBuys.
+- sales: tickSales (actions.ts, 340), tickListingAbsorption, tickOffTape (firmDeals.ts, 80).
+- corporate: tickCorporate, tickTakePrivateApproach, tickTalks (#1267), tickRivalTakeovers (99), auction removal.
+- month close: tickRaises, settleSyndications, reviewSyndications, updateReputation, recordMarks, the month's stamps,
+  checkMilestones (#1272).
+- dev/city: tickCityGrowth (165), tickAutoReplace, tickSplits (32), strikeExpectedTenders, reconcileContracts.
+- listings and portfolios (new session): refreshListings (sim.ts, 410), tickPortfolio (182), tickPortfolios
+  (portfoliosale.ts, 307), tickBrokerSurvey, tickLandSurvey, noteStreetSubjectRents.
+- chief of staff: tickFundRaise, windDownFund (147), sweepDeedLedgers, distressTally, and the switch-on.
+When a step is ported, wrap its call in sim.ts with `viaRs` and run rs-shadow and rs-drive (3 months, two seeds).
+When every call goes through Rust, the month can cross once (phase 2), and that is where the speed comes from:
+today a Rust-driven month is slower (19.5 s of Rust steps against 2.8 s of TypeScript steps over 6 months), all of
+it the state's JSON crossing at every step.
+
 ### Phase 2 — the state lives in Rust (≈3–5 weeks)
 
 - `types.ts` generated into Rust structs, with the key-order maps; the state

@@ -107,6 +107,7 @@ pub mod portfolio;
 pub mod listings;
 pub mod holderevents;
 pub mod heirfirm;
+pub mod portfolios;
 pub mod maturities;
 pub mod payout;
 pub mod stress;

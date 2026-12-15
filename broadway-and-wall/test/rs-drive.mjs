@@ -115,6 +115,8 @@ const GAPS = {};
  */
 const SIDE = {
   tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
+  // jobDelivered's takeout (originateRow) and the starts add rows to s.cityLoans in place: TS's loan index must be told (LOAN_REV)
+  tickCityGrowth: () => { E.loanBookTouched(); },
   tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
 };
 const driven = {};

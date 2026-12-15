@@ -184,20 +184,22 @@ jobs:
             args: --months 3 --seeds 550991,12007 --split
           # (--split: a firm's lot split recorded in month 2, so the parcel table changes in the month)
           # the month played with Rust's result in place of TypeScript's at every ported step, against the month
-          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load)
+          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load).
+          # --held: the state stays in Rust across consecutive steps and crosses back only where TypeScript runs
+          # (sim.ts viaTs / monthMark), as the switch-on will hold it
           - part: the month driven by Rust
             test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007 --split
+            args: --months 3 --seeds 550991,12007 --held --split
           # the same two, the player opening with levered deeds (test/rs-player.mjs) so the holdings loop runs, on the
           # player's deeds and debt (holdingsMonth, debtClaims, the facility, workouts, the line; ~1 min each). The
           # street's rolls differ on the player's deeds (RUST_PORT_PLAN.md, the holdings loop in the month), so they
           # are proved in the runs above, not here.
           - part: the player's loans in the month
             test: rs-shadow.mjs
-            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc
+            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan
           - part: the player's loans driven by Rust
             test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc
+            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

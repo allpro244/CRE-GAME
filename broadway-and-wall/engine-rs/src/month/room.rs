@@ -15,7 +15,7 @@ use super::{bidder, lenders, mind};
 // and drops at DROP_M; a negative one fades over NEG_FADE_M, misconduct over MISCONDUCT_FADE_M
 const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
-const DROP_M: f64 = 360.0;
+pub(super) const DROP_M: f64 = 360.0;
 const NEG_FADE_M: f64 = 120.0;
 
 /// One piece of evidence on a firm's record (reputation.ts Evidence): its month, weight, size and whether
@@ -129,7 +129,7 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
 }
 
 /// reputation.ts scoreOf: (score, n, deals, investorDeals); no rival evidence is misconduct.
-fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
+pub(super) fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
     let live: Vec<&Ev> = ev.iter().filter(|e| now - e.m <= DROP_M).collect();
     let last_pos = live.iter().fold(f64::NEG_INFINITY, |a, e| if e.ev > 0.0 { max(a, e.m) } else { a });
     let quiet = now - last_pos;
@@ -147,7 +147,7 @@ fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
 }
 
 /// reputation.ts floorBand (not a fund; no misconduct on a rival's record).
-fn floor_band(score: f64, n: f64, deals: f64, inv: f64) -> &'static str {
+pub(super) fn floor_band(score: f64, n: f64, deals: f64, inv: f64) -> &'static str {
     if score < -40.0 { return "Toxic"; }
     if score < -10.0 { return "Questioned"; }
     if score >= 40.0 && n >= 8.0 && deals >= 3.0 && (inv >= 1.0 || (n >= 12.0 && deals >= 6.0)) { return "Institutional"; }
@@ -235,13 +235,17 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
 }
 
 /// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
-/// until its first January. The live mark past that (liveHoldingValue, ownedValueParts) is not ported: a
-/// deed that needs it stops the port here rather than be given another number.
-fn owned_holding_value(s: &GameState, h: &Holding) -> f64 {
+/// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
+/// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
+fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
-    panic!("not ported: value.ts liveHoldingValue (a deed of yours with no appraisal this year and no cost)");
+    super::lots::with_parcels(|p| {
+        let mut sc = s.clone();
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        super::credit::live_holding_value(&mut sc, &mut dv, rec, h)
+    })
 }
 
 /// rivals.ts acquisitionLoan(s, parcels, rec, price)(r): the loan the desks write a firm on a deed of yours at
@@ -251,7 +255,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let grade = holding::initial_condition(rec);
     // (marketAppraisal on a deed of yours: the year's appraisal)
     let appraised = match s.holdings.get(&rec.bbl) {
-        Some(h) => owned_holding_value(s, h),
+        Some(h) => owned_holding_value(s, rec, h),
         None => panic!("not ported: value.ts rawMarketAppraisal (a deed in hand is always one of yours)"),
     };
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };

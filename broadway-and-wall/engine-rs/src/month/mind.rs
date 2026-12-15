@@ -56,28 +56,36 @@ pub fn source_of(r: &Rival) -> String {
     "private_operator".into()
 }
 
-fn principals(s: &GameState, r: &Rival, c: &str) -> Vec<Person> {
+fn principals(s: &GameState, r: &Rival, c: &str) -> Vec<Person> { principals_at(s, r, c, None) }
+
+/// firmMind.ts principals: the founders, or (`seat_m` given) the team that takes the seats at a succession, drawn
+/// the same way under their own key; a family's next generation carries the family's name.
+fn principals_at(s: &GameState, r: &Rival, c: &str, seat_m: Option<f64>) -> Vec<Person> {
     let born = r.bornM.0;
-    let yr = START_YEAR + (max(0.0, or(born, s.month.0)) / 12.0).floor();
-    let opening = or(born, 0.0) <= 0.0;
+    let yr = START_YEAR + (max(0.0, seat_m.unwrap_or_else(|| or(born, s.month.0))) / 12.0).floor();
+    let opening = seat_m.is_none() && or(born, 0.0) <= 0.0;
     let founder = r.founder.as_deref().filter(|f| !f.is_empty());
     let founder_sur = r.founder.as_deref().map(|f| f.split(' ').last().unwrap_or("")).filter(|x| !x.is_empty());
+    let heir = seat_m.is_some() && c == "family_office";
     let roles = T::get(T::MIND_ROLES, c).unwrap();
     let fr = T::get(T::MIND_FROM, c).unwrap();
     let mut out = Vec::new();
     for i in 0..2 {
-        let u = |k: &str| founding(s, &r.id, &format!("p{i}:{k}"));
-        let given = match founder { Some(f) if i == 0 => f.split(' ').next().unwrap_or("").to_string(), _ => T::MIND_GIVEN[(u("g") * T::MIND_GIVEN.len() as f64).floor() as usize].to_string() };
-        let sur = match founder_sur { Some(f) if i == 0 => f.to_string(), _ => T::MIND_SURNAME[(u("s") * T::MIND_SURNAME.len() as f64).floor() as usize].to_string() };
+        let u = |k: &str| match seat_m { None => founding(s, &r.id, &format!("p{i}:{k}")), Some(sm) => founding(s, &r.id, &format!("seat{}:p{i}:{k}", crate::fmt::number_to_string(sm))) };
+        let given = match founder { Some(f) if i == 0 && seat_m.is_none() => f.split(' ').next().unwrap_or("").to_string(), _ => T::MIND_GIVEN[(u("g") * T::MIND_GIVEN.len() as f64).floor() as usize].to_string() };
+        let sur = match founder_sur { Some(f) if i == 0 && (seat_m.is_none() || heir) => f.to_string(), _ => T::MIND_SURNAME[(u("s") * T::MIND_SURNAME.len() as f64).floor() as usize].to_string() };
         let af = founding_age(u("a"));
         let age = round(if opening && af < T::RETIRE_AGE { af + u("t") * (T::RETIRE_AGE - af) } else { af });
         out.push(Person {
             name: format!("{given} {sur}"), role: roles[i].to_string(), born: JsNum(yr - age),
-            from: fr[(u("f") * fr.len() as f64).floor() as usize].to_string(), joinedM: None, diesM: None,
+            from: fr[(u("f") * fr.len() as f64).floor() as usize].to_string(), joinedM: seat_m.map(JsNum), diesM: None,
         });
     }
     out
 }
+
+/// firmMind.ts successorTeam: the team that takes over a firm's seats at its succession, this month. No RNG.
+pub fn successor_team(s: &GameState, r: &Rival, c: &str) -> Vec<Person> { principals_at(s, r, c, Some(s.month.0)) }
 
 /// horizonOf: a closed-end fund's investment period and end, from its vintage.
 pub fn horizon_of(s: &GameState, r: &Rival, capital: &str) -> Value {

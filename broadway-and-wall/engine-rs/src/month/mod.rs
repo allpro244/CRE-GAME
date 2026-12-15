@@ -23,6 +23,8 @@ pub mod devfeas;
 pub mod citygrowth;
 pub mod orphans;
 pub mod tenders;
+pub mod groundbreak;
+pub mod ownsites;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -79,6 +81,7 @@ pub mod mark;
 pub mod bidder;
 pub mod firmbills;
 pub mod firmdebt;
+pub mod paper;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
@@ -99,6 +102,9 @@ pub mod bidround;
 pub mod seller;
 pub mod negotiation;
 pub mod firmops;
+pub mod listings;
+pub mod holderevents;
+pub mod heirfirm;
 pub mod maturities;
 pub mod payout;
 pub mod stress;
@@ -125,6 +131,8 @@ pub mod supply;
 pub mod tables;
 pub mod takeprivate;
 pub mod talks;
+pub mod corporate;
+pub mod takeovers;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -166,6 +174,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&out)
         }),
         "tickTalks" => lots::with_parcels(|p| talks::tick_talks(s, p)),
+        "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
+        "tickRivalTakeovers" => lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
@@ -294,6 +304,50 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "orphanToTape" => orphans::orphan_to_tape(s),
         "strikeExpectedTenders" => tenders::strike_expected_tenders(s),
         "reconcileContracts" => tenders::reconcile_contracts(s),
+        "rescueOrphan" => orphans::rescue_orphan(s),
+        // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
+        "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
+        // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
+        // and the plan's numbers (a step: the hurdle's first read of the month writes the equity stretch)
+        "ownerRedevAll" => return lots::with_parcels(|p| {
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let firms: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none() && mind::mind_of(s, &s.rivals[i]).build != crate::state::types::BuildMode::None).take(6).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for ri in firms {
+                for (i, b) in keys.iter().enumerate() {
+                    if i % 41 != 7 { continue; }
+                    let mut snap = lots::TownSnap::new(s, p);
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                    if rec.class == crate::state::types::AssetClass::Land { continue; }
+                    match groundbreak::owner_redevelopment(s, p, ri, b, &rec) {
+                        None => out.push(-9.0),
+                        Some((u, plan, h)) => { out.push(appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap() as f64); out.push(h); out.extend(plan.numbers()); }
+                    }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a month step: rivals.ts breakGround for the first building firms on the first free vacant lots and one
+        // standing building (a teardown), each on its desk plan (rs-step.mjs breakGroundAll)
+        "breakGroundAll" => lots::with_parcels(|p| {
+            let free = |s: &crate::state::types::GameState, b: &str| s.holdings.get(b).is_none() && !s.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b))
+                && !s.cityJobs.iter().flatten().any(|j| j.bbl == b) && s.developments.get(b).is_none();
+            let mut sites: Vec<(String, bool)> = Vec::new();
+            let (mut land, mut built) = (0, 0);
+            for (b, r) in p.0.iter() {
+                if !(r.lotArea.0 > 4000.0) || !free(s, b) { continue; }
+                if r.class == crate::state::types::AssetClass::Land { if land < 3 { sites.push((b.clone(), false)); land += 1; } } else if built < 1 { sites.push((b.clone(), true)); built += 1; }
+            }
+            let builders: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none() && mind::mind_of(s, &s.rivals[i]).build != crate::state::types::BuildMode::None).collect();
+            for (k, (b, redev)) in sites.iter().enumerate() {
+                let Some(&ri) = builders.get(k) else { break };
+                let mut snap = lots::TownSnap::new(s, p);
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let ask = devplan::Ask { use_: "office".into(), floors: 4.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false };
+                let Some(plan) = devplan::plan_development(s, p, b, &ask) else { continue };
+                groundbreak::break_ground(s, p, ri, b, &rec, "office", &plan, *redev, false, None);
+            }
+        }),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
@@ -356,8 +410,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for b in &lots_ {
                 for u in ["office", "multifamily", "retail", "industrial"] {
                     for fl in [3.0, 12.0] {
-                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
-                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false };
+                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => { out.extend(x.numbers()); out.extend(x.bid.as_ref().map_or([-1.0, -1.0], |b| [b.0, b.2])); } }
                         match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0, None, 0.5, None) {
                             None => out.push(-9.0),
                             Some(w) => { out.extend(w.plan.numbers()); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
@@ -366,7 +420,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
                 for (credit, rent) in [(2.0, 45.0), (1.0, 20.0)] {
                     let bts = crate::land::Bts { use_: 0, credit, sf: 20000.0, rent_psf: rent, term_m: 240.0, ti_psf: 50.0 };
-                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None, spec: 0.5, grades: None };
+                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None, spec: 0.5, grades: None, mix: None, shell: false };
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
                 }
             }
@@ -374,7 +428,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for b in lots_.iter().take(3) {
                 for u in ["office", "multifamily", "industrial"] {
                     for spec in [0.15, 0.75, 0.95] {
-                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: Some(0.6), product: None, spec, grades: None };
+                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: Some(0.6), product: None, spec, grades: None, mix: None, shell: false };
                         match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
                         match devplan::underwrite_development(s, p, b, u, 6.0, 0.62, None, 0.0, None, spec, Some(0.6)) {
                             None => out.push(-9.0),
@@ -383,12 +437,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     }
                 }
             }
+            // a mixed programme with a custom split (a leg under 3% dropped), and a conversion of each standing shell (planReuseAt)
+            for b in &lots_ {
+                let mut mix = crate::state::JsMap::new();
+                mix.set("office", crate::state::JsNum(0.5)); mix.set("multifamily", crate::state::JsNum(0.48)); mix.set("retail", crate::state::JsNum(0.02));
+                let ask = devplan::Ask { use_: "mixed".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: Some(mix), shell: false };
+                match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                for t in ["multifamily", "mixed"] {
+                    match devplan::plan_reuse_at(s, p, b, 1e6, t) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                }
+            }
             // the studio's custom grades (part by part, and five equal), on the first two lots
             for b in lots_.iter().take(2) {
                 for g in [[0.95, 0.15, 0.75, 0.5, 0.95], [0.75, 0.75, 0.75, 0.75, 0.75]] {
                     let grades = crate::state::types::BuildGrades { bones: crate::state::JsNum(g[0]), roof: crate::state::JsNum(g[1]), facade: crate::state::JsNum(g[2]), mech: crate::state::JsNum(g[3]), lobby: crate::state::JsNum(g[4]) };
                     for u in ["office", "multifamily"] {
-                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: Some(grades.clone()) };
+                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: Some(grades.clone()), mix: None, shell: false };
                         match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
                     }
                 }
@@ -398,7 +462,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let big: Vec<String> = p.0.iter().filter(|(_, r)| r.class == crate::state::types::AssetClass::Land && r.lotArea.0 > 20000.0).map(|(b, _)| b.clone()).collect();
             for b in lots_.iter().chain(big.iter()) {
                 for (key, u) in PLAN_PRODUCTS {
-                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()), spec: 0.5, grades: None };
+                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()), spec: 0.5, grades: None, mix: None, shell: false };
                     let prod = |x: &devplan::Plan| [x.product.map_or(-1.0, |(i, _)| i as f64), x.product.and_then(|(_, d)| d).unwrap_or(-1.0)];
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => { out.extend(x.numbers()); out.extend(prod(&x)); } }
                     match devplan::underwrite_development(s, p, b, u, 1.0, 0.62, None, 0.0, Some(key), 0.5, None) {
@@ -2049,6 +2113,18 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // over every lot, as sim.ts runs it each month
         "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
+        // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
+        "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
+        // sim.ts repriceTape: the tape as it stands, re-read at the top of refreshListings
+        // sim.ts listHolderExit (the month's): the register's lives (holderEvents.ts tickHolderLives) and pending exits
+        "listHolderExit" => lots::with_parcels(|p| listings::list_holder_exit(s, p)),
+        "repriceTape" => lots::with_parcels(|p| listings::reprice_tape(s, p)),
+        // sim.ts listDefaults: the lenders' and the defaulting owners' listings, after the tape is re-read
+        "listDefaults" => lots::with_parcels(|p| listings::list_defaults(s, p)),
+        // sim.ts listReviews (the month's): the maturity window's sales, works delivered, the first reveal, the owners' reviews
+        "listReviews" => lots::with_parcels(|p| listings::list_reviews(s, p)),
+        // sim.ts listRebalance: the denominator effect's sales (holderAlloc.ts rebalanceSales)
+        "listRebalance" => lots::with_parcels(|p| listings::list_rebalance(s, p)),
         "tickLenders" => lenders::tick_lenders(s),
         // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
         // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded
@@ -2174,6 +2250,53 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // privateCredit.ts tickPrivateBorrow: the player's private quotes lapsing, and a new one where no cheaper desk clears
+        "tickPrivateBorrow" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privatecredit::tick_private_borrow(s, &mut dv, p, &mut snap);
+        }),
+        // notes.ts pCure and paperBuyers, then rivals.ts fundCheque on the first firms
+        "paperAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            for r in &s.rivals { out.push(paper::p_cure(s, Some(r), 1e6)); out.push(paper::p_cure(s, Some(r), 3e7)); }
+            out.push(paper::p_cure(s, None, 1e6));
+            let bb: Vec<&String> = p.0.iter().filter(|(_, r)| r.lotArea.0 > 4000.0).map(|(b, _)| b).collect();
+            let land = bb.iter().find(|b| p.get(b).is_some_and(|r| r.class == crate::state::types::AssetClass::Land)).copied().or(bb.get(1).copied());
+            let town = maturities::Town::new(s, p);
+            let recs = [None, bb.first().and_then(|b| town.rec(s, b)), land.and_then(|b| town.rec(s, b))];
+            let ob = s.rivals.first().map(|r| r.id.clone());
+            for px in [0.0, 5e6, 6e7] { for perf in [true, false] { for rec in &recs {
+                let ids = paper::paper_buyers(s, &town, px, perf, ob.as_deref(), rec.as_ref());
+                out.push(ids.len() as f64); out.extend(ids.iter().map(|&i| i as f64));
+            } } }
+            for i in 0..s.rivals.len().min(8) {
+                let need = s.rivals[i].cash.0 + 3e6;
+                let town = maturities::Town::new(s, p);
+                out.push(paper::fund_cheque(s, &town, i, need)); out.push(s.rivals[i].cash.0);
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+        "takeRivalNotes" => lots::with_parcels(|p| playernotes::take_rival_notes(s, p)),
+        // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction
+        "takeDeedAll" => lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let rv: Vec<usize> = (0..s.rivals.len()).filter(|&i| !s.rivals[i].bbls.is_empty()).take(6).collect();
+            for (k, &i) in rv.iter().enumerate() {
+                let r = &s.rivals[i];
+                // a deed a claim already took off this firm: TypeScript reads no record and does nothing
+                let Some(bbl) = r.bbls.first().cloned() else { continue };
+                let address = p.get(&bbl).map_or(bbl.clone(), |x| x.address.clone());
+                let n: crate::state::types::Note = serde_json::from_value(serde_json::json!({ "id": format!("T{k}"), "bbl": bbl, "address": address,
+                    "originator": "First Harbor Bank", "obligorId": if k == 5 { "gone".to_string() } else { r.id.clone() }, "obligor": r.name,
+                    "face": 4e6 + k as f64 * 1e6, "ratePct": 7, "maturityM": s.month.0 + 12.0, "perf": "nonperforming", "boughtM": s.month.0 - 6.0,
+                    "basis": 2.5e6 + k as f64 * 4e5, "collected": 0, "mods": 0 })).expect("a note");
+                playernotes::take_deed(s, &mut dv, p, &mut snap, &n, if k % 2 == 1 { playernotes::DeedHow::Foreclosure } else { playernotes::DeedHow::Deed });
+            }
+        }),
         // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
         "coverCashShortfall" => return lots::with_parcels(|p| {
             credit::loc_memo_clear();

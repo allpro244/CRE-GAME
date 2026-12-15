@@ -1469,7 +1469,21 @@ const ALL = {
     }
     return out;
   },
-  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
+  // rivals.ts rivalBuys with nobody preferred, on the city's jobs (a frame's buyer, frameBid), single-use frames not the
+  // player's, at three prices
+  frameBuysAll: (s) => {
+    const jobs = (s.cityJobs ?? []).filter((j) => j.use !== "mixed").map((j) => [j.bbl, j.spent ?? 0]).slice(0, 10);
+    const out = [];
+    jobs.forEach(([b, spent], k) => {
+      if (s.holdings[b]) return;
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) return;
+      const got = E.rivalBuys(s, parcels, rec, Math.max(1e5, spent * [0.3, 0.6, 1][k % 3]));
+      out.push(got?.id ?? null);
+    });
+    return out;
+  },
+  // rivals.ts rivalBuys on a spread of deeds not the player's  // rivals.ts rivalBuys on a spread of deeds not the player's, at three prices, a living firm preferred in turn (or, on
   // a deed with no job, nobody)
   rivalBuysAll: (s) => {
     const live = (s.rivals ?? []).filter((r) => r.failedM === undefined);
@@ -3179,7 +3193,11 @@ const PREP = {
   },
   // the seller's situation (sellerAll's), firms that built the deed they sell (its team re-sized), failed sellers
   // with estates to pay, deal investors and ledgers on the deeds, deal logs absent, and register buys pending
-  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
+  // frameBuysAll: firms with the money to finish a frame
+  frameBuysAll: (x) => {
+    for (const r of x.rivals ?? []) if (rand() < 0.6) r.cash = Math.max(r.cash, 0) * 3 + 3e7;
+  },
+  // tickRivalAssembly: a quarter's first month;  // tickRivalAssembly: a quarter's first month; builders handed the free lots touching a lot of theirs, and the cash
   tickRivalAssembly: (x) => {
     x.month = x.month - (x.month % 3) + 1;
     const owned = new Set([...(x.rivals ?? []).flatMap((r) => r.bbls), ...Object.keys(x.holdings ?? {})]);

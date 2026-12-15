@@ -41,7 +41,20 @@ enum Quiet { Sold(usize), Open, None }
 fn open_quiet(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str, _f: f64, _a0: f64, _t: f64, _top: usize, _why: f64) -> Quiet { todo!("sales: firmDeals.ts openQuiet") }
 fn quiet_sold_news(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _buyer: usize) { todo!("sales: rivals.ts quietSoldNews") }
 fn list_voluntary(_s: &mut GameState, _i: usize, _bbl: &str, _reserve: f64, _ask: f64, _why: f64) { todo!("sales: rivals.ts listVoluntary") }
-fn approach_beaten(_s: &mut GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str, _ask: f64, _v: f64) -> bool { todo!("firms: the beaten deed offered to you (leasing.ts stampApproach with an ask, worthTheCall)") }
+/// tickRivals' first look: a firm selling a deed it outbid you for offers it to you before the tape (an approach,
+/// stamped with its roll), if the call is worth taking. Mutates the approaches and the news.
+fn approach_beaten(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: &str, ask: f64, v: f64) {
+    let a = serde_json::json!({ "q": s.month.0, "refused": false, "ask": JsNum(ask), "inbound": true });
+    s.approaches.set(bbl, serde_json::from_value(a).expect("an approach"));
+    super::leasingmonth::stamp_approach(s, rec, bbl);
+    let worth = { let mut snap = super::lots::TownSnap::new(s, p); super::brokercalls::worth_the_call(s, p, &mut snap, rec, bbl, ask, v) };
+    if !worth { s.approaches.remove(bbl); return; }
+    let beat = s.beaten.as_deref().unwrap_or(&[]).iter().find(|b| b.bbl == bbl && b.firmId == s.rivals[i].id).cloned().unwrap();
+    let money = super::demand::money;
+    let text = format!("{} offers you {} (they outbid you in {}). Paid {}; asking {}. First look before the tape.",
+        s.rivals[i].name, rec.address, super::econ::month_label(beat.m.0), money(beat.theirs.0), money(ask));
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+}
 
 // ---------------------------------------------------------------- the firm's own pieces
 

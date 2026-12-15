@@ -2083,8 +2083,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     It covers the signed and off-market cases and a receiver as payee. The PREP gives firms money.
   - 56 replays match. They reach purchases with and without a loan, three-in-a-month news, firms
     selling (firmSells) and register owners selling (ownerSells).
-  - Not ported: `frameBid` (no buyer preferred, on a stalled frame: the desk's pro forma as if
-    vacant). It stops with a named panic.
+  - `frameBid` (no buyer preferred, on a stalled frame) is ported too. It reads the land kernel's pro
+    forma as if vacant, at the market's construction quote, the job's spec and no site-cost draw
+    (developmentProForma's defaults), over the firm's own margin.
+    - The replay `frameBuysAll` covers rivalBuys with nobody preferred on the city's single-use
+      jobs, at three prices. 56 replays match, with purchases in 41.
+    - A mixed-use frame is a named todo (the kernel's mixed programme).
+  - The tickRivals body's first look is ported too: a deed you lost to this firm, offered to you
+    before the tape (an approach, stamped, if worth the call). It waits on the tickRivals replay.
   - TRAP: `transferDeed`'s `deal` defaults to true.
 - **planValues with no view** reads the building at its market appraisal (value.ts
   `marketAppraisal`, no grade), as TypeScript does. `firmplans::plan_values` returned nothing
@@ -2130,6 +2136,13 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: a declined fold restores `merged` as an empty table where there was none
     (`{ ...(s.merged ?? {}) }`).
   - recordDryPowder was already ported (monthclose.rs).
+
+- **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
+  it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
+  so a sponsor in a band no type would back made a pool appear in Rust only. It was found when
+  claimJobAll's jitter moved.
+- `devplan::Plan` has a Default (item 5), and claimjob.rs's `plan_of_json` fills the rest from it,
+  so a new Plan field no longer breaks it.
 
 ### Report before the firms (2026-12-12, as the owner asked)
 

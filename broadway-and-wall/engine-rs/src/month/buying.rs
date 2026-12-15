@@ -77,6 +77,34 @@ pub fn seller_key(s: &GameState, bbl: &str, seller: Option<usize>) -> String {
     "x:owner".into()
 }
 
+/// rivals.ts frameBid: what a firm would pay for a stalled frame, its finished value (the desk's pro forma as if vacant,
+/// at the market's construction quote) over the firm's own margin, less what is left to build and the lease-up's
+/// lost income. 0 where its mandate does not build the use.
+pub fn frame_bid(s: &GameState, i: usize, j: &GameStateCityJobsItem, rec: &ParcelRecord) -> f64 {
+    let r = &s.rivals[i];
+    if !super::streetread::box_builds(s, r, &j.r#use) { return 0.0; }
+    if j.r#use == "mixed" { todo!("frameBid on a mixed-use frame (the land kernel's mixed programme)"); }
+    let floors = max(1.0, if j.floors.0 != 0.0 && !j.floors.0.is_nan() { j.floors.0 } else { 1.0 });
+    let e = &s.econ;
+    let (Some(mk), Some(kr)) = (super::land::market_of(e), super::land::rec_of(rec, e)) else { todo!("frameBid on a market or lot the land kernel refuses") };
+    let Some(u) = super::appr::BUILT_CLASSES.iter().position(|c| *c == j.r#use) else { return 0.0 };
+    let sc = crate::land::Scheme { use_: u, floors, coverage: min(1.0, j.sf.0 / max(1.0, rec.lotArea.0 * floors)),
+        envelope_far: max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0), product: None, cost_mult: 1.0, lead_m: 0.0 };
+    let desk = crate::land::Desk { mix: None, shell: false, demo: 0.0, bid_of: None };
+    let ext = crate::land::Ext { spec: Some(j.spec.map_or(0.5, |v| v.0)), ..Default::default() };
+    let Some(pf) = crate::land::pro_forma_ext(&kr, &crate::land::Ctx::new(&mk), &sc, &desk, &ext) else { return 0.0 };
+    if !(pf.exit_yield_pct > 0.0) { return 0.0; }
+    let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
+    let to_finish = max(0.0, j.cost.map_or(0.0, |v| v.0) - j.spent.map_or(0.0, |v| v.0));
+    let left = max(0.0, j.deliverM.0 - s.month.0);
+    let (lease_share, load, loc_g, _) = super::land::scheme_upkeep(e, &super::land::as_built(rec, &pf.built), pf.stab_noi, s.month.0);
+    let up = firmplans::Upkeep { lease_share, load, loc_g };
+    let m = mind::mind_of(s, r);
+    let ra = firmplans::asset_rate(s, r, &m);
+    let margin = firmplans::margin_at(s, r, &m, ra, &j.r#use, left / 12.0, pf.exit_yield_pct / 100.0, (pf.exit_yield_pct - pf.exit_cap) / 100.0, &up);
+    max(0.0, value / (1.0 + margin) - to_finish - pf.lease_up_forgone)
+}
+
 fn class_noun(k: &str) -> &str { match k { "office" => "office", "multifamily" => "apartments", "retail" => "retail", "industrial" => "industrial", "land" => "a site", _ => k } }
 
 /// rivals.ts rivalBuys: `prefer` buys the deed at `price` if it can close (None if not); with no one preferred, a
@@ -135,16 +163,26 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     if candidates.is_empty() { return None; }
     let li_at = s.listings.iter().find(|l| l.bbl == bbl);
     let is_distress = li_at.is_some_and(|l| l.distress == Some(true));
+    let (li_cond, li_cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
     let going_in_noi = room::in_place_noi(s, rec, &bbl, price);
     let mut best = prefer;
     if prefer.is_none() {
-        if !s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl) { return None; }
-        panic!("not ported: rivals.ts frameBid (a stalled frame's buyer, on the desk's pro forma as if vacant)");
+        let Some(job) = s.cityJobs.as_deref().unwrap_or(&[]).iter().find(|j| j.bbl == bbl).cloned() else { return None };
+        let mut top = f64::NEG_INFINITY;
+        for &ci in &candidates {
+            let held = held_of(s, ci, None);
+            let fin = draw_for(s, ci, held, held > 0.0);
+            let deployable = { let town = Town::new(s, p); super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable };
+            if fin.equity + fin.closing > deployable { continue; }
+            let surplus = frame_bid(s, ci, &job, rec) - price;
+            if !(surplus >= 0.0) { continue; }
+            if surplus > top || (surplus == top && best.is_some_and(|b| s.rivals[ci].id < s.rivals[b].id)) { top = surplus; best = Some(ci); }
+        }
     }
-    let bi = best.take().unwrap();
+    let Some(bi) = best.take() else { return None };
     let built = !is_land(rec);
     let uw_noi1 = if built {
-        let (cond, cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
+        let (cond, cond_idx) = (li_cond, li_cond_idx);
         let m = super::land::market_of(&s.econ);
         let lp = super::value::LandPx::new(&s.econ, m.as_ref());
         firmplans::underwritten_noi1(s, &lp, &s.rivals[bi], rec, &bbl, price, cond, cond_idx)

@@ -1939,6 +1939,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out)
         }),
+        // rivals.ts rivalBuys with nobody preferred, on the city's jobs (a frame's buyer, frameBid), single-use frames
+        // not the player's, at three prices; test/rs-step.mjs asks the same
+        "frameBuysAll" => return lots::with_parcels(|p| {
+            let jobs: Vec<(String, f64)> = s.cityJobs.as_deref().unwrap_or(&[]).iter().filter(|j| j.r#use != "mixed").map(|j| (j.bbl.clone(), j.spent.map_or(0.0, |v| v.0))).collect();
+            let mut memo = firmend::StreetMemo::new();
+            let mut out: Vec<Option<String>> = Vec::new();
+            for (k, (b, spent)) in jobs.iter().enumerate().take(10) {
+                if s.holdings.get(b).is_some() { continue; }
+                let Some(rec) = maturities::Town::new(s, p).rec(s, b) else { continue };
+                let price = crate::jsnum::max(1e5, spent * [0.3, 0.6, 1.0][k % 3]);
+                let got = buying::rival_buys(s, p, &rec, price, None, None, false, None, false, &mut memo);
+                out.push(got.map(|i| s.rivals[i].id.clone()));
+            }
+            ret(&out)
+        }),
         "rivalBuysAll" => return lots::with_parcels(|p| {
             let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
             if live.is_empty() { return ret(&Vec::<Option<String>>::new()); }

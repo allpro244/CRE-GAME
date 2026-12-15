@@ -1,0 +1,217 @@
+diff --git a/broadway-and-wall/engine-rs/src/actions/takeprivate.rs b/broadway-and-wall/engine-rs/src/actions/takeprivate.rs
+index 1c18b20d9..b2f767f69 100644
+--- a/broadway-and-wall/engine-rs/src/actions/takeprivate.rs
++++ b/broadway-and-wall/engine-rs/src/actions/takeprivate.rs
+@@ -29,8 +29,20 @@ fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> {
+     Some(tp::take_private_quote(s, &lp, &recs, mk.as_ref(), r))
+ }
+ 
+-/// What a closing costs, as runClose reports it (takeprivate.ts TakePrivateTerms, the parts offerTakePrivate reads).
+-struct Terms { need: f64, purse: f64, short: f64 }
++/// One deed's share of the closing (takeprivate.ts TakePrivateLeg).
++struct Leg { bbl: String, address: String, price: f64, transfer_tax: f64, product: String, principal: f64, equity: f64 }
++/// What a closing costs, as runClose reports it (takeprivate.ts TakePrivateTerms).
++struct Terms { price: f64, premium: f64, real_estate: f64, closing: f64, tt: f64, loans: f64, deposits: f64, need: f64, purse: f64, short: f64, legs: Vec<Leg> }
++impl Terms {
++    fn json(&self) -> Value {
++        let legs: Vec<Value> = self.legs.iter().map(|l| serde_json::json!({ "bbl": l.bbl, "address": l.address, "price": n(l.price), "transferTax": n(l.transfer_tax),
++            "product": l.product, "principal": n(l.principal), "equity": n(l.equity) })).collect();
++        serde_json::json!({ "price": n(self.price), "premium": n(self.premium), "realEstatePrice": n(self.real_estate), "closingCosts": n(self.closing),
++            "transferTax": n(self.tt), "loans": n(self.loans), "deposits": n(self.deposits), "need": n(self.need), "purse": n(self.purse), "short": n(self.short), "legs": legs })
++    }
++}
++/// A number as JSON.stringify writes it (NaN and Infinity read null).
++fn n(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
+ 
+ /// takeprivate.ts bestProduct: the cheapest all-in term desk that will size a loan on the deed (land to the land
+ /// desks), else cash. (id, equity)
+@@ -60,7 +72,7 @@ fn allocate(q: &Quote, price: f64) -> Vec<f64> {
+ }
+ 
+ /// takeprivate.ts runClose: the closing on a copy of the state. Ok(the state after) or Err((why, terms)).
+-fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financing: &str) -> Result<GameState, (String, Terms)> {
++fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financing: &str) -> (Result<GameState, String>, Terms) {
+     let px = max(0.0, round(price));
+     let real_estate = max(0.0, px - q.cash + q.debt);
+     let shares = allocate(q, real_estate);
+@@ -76,6 +88,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
+     let loc0 = cur.loc.balance.0;
+     let rate = crate::month::firmplans::transfer_tax_rate(s);
+     let (mut loans, mut tt, mut closing, mut est_need) = (0.0, 0.0, 0.0, 0.0);
++    let mut legs: Vec<Leg> = Vec::new();
+     let mut err: Option<String> = None;
+     for (i, (bbl, address, value, land)) in q.deed_rows.iter().enumerate() {
+         let share = shares[i];
+@@ -85,6 +98,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
+         if err.is_some() {
+             let e = crate::month::buy::buy_quote(&mut cur, p, bbl, share, "cash", 1.0).equity;
+             est_need += e + leg_tt;
++            legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product: "cash".into(), principal: 0.0, equity: e });
+             continue;
+         }
+         let (pick, pick_equity) = if financing == "cash" {
+@@ -94,6 +108,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
+         if let Err(e) = super::purchase::execute_purchase(&mut cur, p, bbl, share, &pick, true, 1.0, &o) {
+             err = Some(format!("{address} could not convey ({e}). Nothing has closed."));
+             est_need += pick_equity + leg_tt;
++            legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product: pick, principal: 0.0, equity: pick_equity });
+             continue;
+         }
+         if leg_tt > 0.0 {
+@@ -101,14 +116,18 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
+             if paid < leg_tt { err = Some(format!("The transfer tax on {address} could not be funded. Nothing has closed.")); }
+             if let Some(h) = cur.holdings.get_mut(bbl) { h.costBasis = JsNum(h.costBasis.0 + leg_tt); }
+         }
+-        loans += cur.holdings.get(bbl).and_then(|h| h.loan.val()).map_or(0.0, |l| l.principal.0);
++        let loan = cur.holdings.get(bbl).and_then(|h| h.loan.val());
++        let principal = loan.map_or(0.0, |l| l.principal.0);
++        let product = loan.map_or_else(|| "cash".to_string(), |l| l.product.clone());
++        loans += principal;
++        legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product, principal, equity: pick_equity });
+     }
+     let drawn = (cash0 - cur.cash.0) + (cur.loc.balance.0 - loc0) + q.deposits;
+-    if let Some(e) = err {
+-        let need = max(est_need + drawn, purse + 1.0);
+-        return Err((e, Terms { need, purse, short: max(1.0, need - purse) }));
+-    }
++    let need = if err.is_some() { max(est_need + drawn, purse + 1.0) } else { drawn };
+     let premium = if q.property_equity > 0.0 { (px - q.cash) / q.property_equity } else { 0.0 };
++    let terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need, purse,
++        short: if err.is_some() { max(1.0, need - purse) } else { 0.0 }, legs };
++    if let Some(e) = err { return (Err(e), terms); }
+     // the firm retired from the street: its deeds yours, its paper repaid at par, its shell cleared
+     let ri = cur.rivals.iter().position(|x| x.id == firm_id).unwrap();
+     cur.rivals[ri].bbls = Vec::new();
+@@ -143,7 +162,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
+         q.name, if n == 1 { "" } else { "s" }, money(q.gross), money(px), crate::fmt::to_fixed(vs_nav.abs(), 0), if vs_nav >= 0.0 { "over" } else { "under" },
+         money(q.debt), if loans > 0.0 { format!(", {} of new mortgages", money(loans)) } else { String::new() }, money(closing + tt));
+     news(&mut cur, NewsItemKind::Deal, text);
+-    Ok(cur)
++    (Ok(cur), terms)
+ }
+ /// `s.takePrivate ??= {}`
+ fn fresh_tp() -> GameStateTakePrivate { GameStateTakePrivate { offer: None, lastApproachM: None, cool: None, done: None } }
+@@ -158,8 +177,8 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
+     if !(offered > 0.0) { return Outcome::err("Name a price."); }
+     let struck = min(offered, q.ask);
+     let done = match run_close(s, p, firm_id, &q, struck, financing) {
+-        Ok(next) => next,
+-        Err((e, t)) => return Outcome::err(if t.short > 0.0 {
++        (Ok(next), _) => next,
++        (Err(e), t) => return Outcome::err(if t.short > 0.0 {
+             format!("The closing needs {} of cash and line and you can raise {} — {} short.", money(t.need), money(t.purse), money(t.short))
+         } else { e }),
+     };
+@@ -185,12 +204,64 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
+     Outcome { msg: Some(format!("{} taken private — {} buildings, {} for the equity.", q.name, q.deed_rows.len(), money(struck))), ..Default::default() }
+ }
+ 
++/// takeprivate.ts takePrivateQuote(s, parcels, firmId), whole, as the screen reads it (null: no such firm). The
++/// numbers are the month's quote (month/takeprivate.rs); each deed's rent, occupancy and deposits read off the
++/// vessel it conveys on, as the TypeScript lists them; the ask's reason in its words.
++fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
++    let Some(r) = s.rivals.iter().find(|x| x.id == firm_id) else { return Value::Null };
++    let Some(q) = quote(s, p, firm_id) else { return Value::Null };
++    let mk = crate::month::land::market_of(&s.econ);
++    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
++    let mut snap = TownSnap::new(s, p);
++    let mut noi = 0.0;
++    let deeds: Vec<Value> = q.deed_rows.iter().map(|(bbl, address, value, land)| {
++        let rec = lots::resolve_rec(p, s, &mut snap, bbl).expect("a quoted deed resolves");
++        let grade = crate::month::mark::asset_grade(r, &rec);
++        let (_, vessel) = crate::month::appraise::conveyed_deed(s, &lp, &rec, false, Some(grade));
++        let dn = if *land { 0.0 } else { round(crate::month::holding::holding_noi_yr(&rec, &s.econ, &vessel, s.month.0)) };
++        let occ = if *land { 0.0 } else { crate::month::appraise::held_occupancy(&rec, &s.econ, &vessel) };
++        let dep = vessel.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0));
++        noi += dn;
++        let cls = if *land { Value::from("land") } else { serde_json::to_value(rec.class).unwrap_or(Value::Null) };
++        serde_json::json!({ "bbl": bbl, "address": address, "cls": cls, "sf": if *land { n(0.0) } else { n(rec.bldgArea.0) }, "land": land,
++            "value": n(*value), "noi": n(dn), "occ": n(occ), "deposits": n(dep) })
++    }).collect();
++    let premium = if q.property_equity > 0.0 { (q.ask - q.cash) / q.property_equity } else { 1.0 };
++    let pct = |x: f64| format!("{}%", crate::fmt::to_fixed(x * 100.0, 0));
++    let ask_why = if q.keep > q.nav && q.property_equity > 0.0 {
++        format!("keeping the buildings is worth {} to it — its own plans for them, the tax a sale would crystallise and the cost of selling — {} over the equity at the marks", money(q.reserve), pct(premium - 1.0))
++    } else { match q.situation {
++        Situation::Distressed => "in arrears: it would take the best bid for each building, but not less for the company than its buildings list at".into(),
++        Situation::Strained => "near its limits: it must sell, and sells at NAV — the marks less the debt, plus the cash".into(),
++        Situation::Healthy => "its own plans for the buildings are worth no more than their marks: it sells at NAV".into(),
++    } };
++    let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "situation": situation_str(q.situation),
++        "situationWhy": q.situation_why, "deeds": deeds, "gross": n(q.gross), "bookMark": n(q.book_mark), "debt": n(q.debt), "cash": n(q.cash),
++        "propertyEquity": n(q.property_equity), "nav": n(q.nav), "keep": n(q.keep), "premium": n(premium), "askWhy": [ask_why], "ask": n(q.ask),
++        "noi": n(noi), "deposits": n(q.deposits) });
++    if let Some(w) = &q.why { v["why"] = Value::from(w.clone()); }
++    v
++}
++
++/// takeprivate.ts takePrivateTerms(s, parcels, q, price, financing), with the quote the screen holds read afresh
++/// from the firm's id (the screen's quote is takePrivateQuote on this same state): the closing run on a copy.
++fn terms_json(s: &GameState, p: &P, firm_id: &str, price: f64, financing: &str) -> Value {
++    let Some(q) = quote(s, p, firm_id) else { return Value::Null };
++    run_close(s, p, firm_id, &q, price, financing).1.json()
++}
++
+ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+     Some(match name {
+         "offerTakePrivate" => {
+             let (id, px, fin) = (super::text(a, 0), num(a, 1), arg(a, 2).as_str().unwrap_or("cash").to_string());
+             lots::with_parcels(|p| offer_take_private(s, p, &id, px, &fin))
+         }
++        "takePrivateQuote" => { let id = super::text(a, 0); let v = lots::with_parcels(|p| quote_json(s, p, &id)); Outcome { ret: Some(v), ..Default::default() } }
++        "takePrivateTerms" => {
++            let (id, px, fin) = (super::text(a, 0), num(a, 1), arg(a, 2).as_str().unwrap_or("cash").to_string());
++            let v = lots::with_parcels(|p| terms_json(s, p, &id, px, &fin));
++            Outcome { ret: Some(v), ..Default::default() }
++        }
+         _ => return None,
+     })
+ }
+diff --git a/broadway-and-wall/engine-rs/src/month/takeprivate.rs b/broadway-and-wall/engine-rs/src/month/takeprivate.rs
+index 9cfd9637d..17114adff 100644
+--- a/broadway-and-wall/engine-rs/src/month/takeprivate.rs
++++ b/broadway-and-wall/engine-rs/src/month/takeprivate.rs
+@@ -72,7 +72,9 @@ pub struct Quote { /// the deeds as the quote lists them (by value, highest firs
+     pub deposits: f64,
+     /// why it is not for sale (TypeScript's `why`), when it is not
+     pub why: Option<String>,
+-    pub name: String, pub capital: String, pub property_equity: f64 }
++    pub name: String, pub capital: String, pub property_equity: f64,
++    /// Σ the least each deed would sell for on the firm's terms (the keep value's sum, before the debt and the cash)
++    pub reserve: f64 }
+ 
+ /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed
+ /// as it conveys (the firm's grade), the least each would sell for on the firm's terms, the ask max(NAV, keep).
+@@ -112,7 +114,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
+     super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
+     let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity, cool)) };
+     Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
+-        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity }
++        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity, reserve }
+ }
+ 
+ /// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.
+diff --git a/broadway-and-wall/test/rs-action.mjs b/broadway-and-wall/test/rs-action.mjs
+index 6ae66c9ca..c085dde05 100644
+--- a/broadway-and-wall/test/rs-action.mjs
++++ b/broadway-and-wall/test/rs-action.mjs
+@@ -973,6 +973,19 @@ Object.assign(BOOK_ACTIONS, {
+       if (riv.length && rand() < 0.15) { const r = pick(riv); r.failedM = x.month - 1; if (rand() < 0.5) r.takenPrivateM = x.month - 1; }
+     },
+   },
++  takePrivateQuote: {
++    read: true, refused: (r) => !r || !r.available,
++    ts: (s, a) => E.takePrivateQuote(s, parcels, ...a),
++    cases: (s) => [...tpFirms(s), "r-none"].map((id) => [id]),
++    prep: (x) => BOOK_ACTIONS.offerTakePrivate.prep(x),
++  },
++  takePrivateTerms: {
++    read: true, refused: (r) => !r || r.short > 0,
++    // the screen's quote is takePrivateQuote on the same state: the Rust arm reads it afresh from the firm's id
++    ts: (s, [id, px, fin]) => { const q = E.takePrivateQuote(s, parcels, id); return q ? E.takePrivateTerms(s, parcels, q, px, fin) : null; },
++    cases: (s) => BOOK_ACTIONS.offerTakePrivate.cases(s).filter(([, px]) => px > 0),
++    prep: (x) => BOOK_ACTIONS.offerTakePrivate.prep(x),
++  },
+ });
+ Object.assign(ACTIONS, BOOK_ACTIONS);
+ 

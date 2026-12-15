@@ -1,0 +1,305 @@
+diff --git a/broadway-and-wall/engine-rs/src/actions/portfolio.rs b/broadway-and-wall/engine-rs/src/actions/portfolio.rs
+index b66af8566..f9448a772 100644
+--- a/broadway-and-wall/engine-rs/src/actions/portfolio.rs
++++ b/broadway-and-wall/engine-rs/src/actions/portfolio.rs
+@@ -452,6 +452,113 @@ fn offer_street_book(s: &mut GameState, p: &P, id: &str, price: f64) -> Outcome
+ fn in_place(o: Outcome) -> Outcome { Outcome { keep: o.err.is_none(), ..o } }
+ 
+ /// The book's actions: Some(outcome) for one of them, None for any other.
++/// A number as JSON.stringify writes it (NaN and Infinity read null).
++fn jn(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
++/// `x ?? 0` on a number JSON null reads NaN for
++fn nz(x: f64) -> f64 { if x.is_nan() { 0.0 } else { x } }
++fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
++
++/// portfolio.ts portfolioQuote(s, parcels, bbls), as the desk reads it, run on a copy (the TypeScript is pure).
++/// `capAtAsk` is a function there: the screen calls it with the ask it shows, so the arm takes that ask as a second
++/// argument and answers `capAtAsk(ask)` in its place (absent when no ask is given).
++fn portfolio_quote_json(s: &GameState, p: &P, bbls: &[String], ask: Option<f64>) -> Value {
++    let mut w = s.clone();
++    let q = crate::month::portfolio::portfolio_quote_full(&mut w, p, bbls);
++    let why: Vec<Value> = q.why.iter().map(|(l, x)| serde_json::json!({ "label": l, "pct": jn(*x) })).collect();
++    let mut v = serde_json::json!({ "sumOfParts": jn(q.sum), "indicative": jn(q.indicative), "spreadPct": jn(q.spread), "why": why,
++        "depth": q.depth, "count": q.rows.len(), "noiYr": jn(if q.rows.is_empty() { 0.0 } else { round(q.noi_at(s, q.indicative)) }) });
++    if let Some(k) = ask { v["capAtAsk"] = jn(if q.rows.is_empty() || !(k > 0.0) { 0.0 } else { q.noi_at(s, k) / k * 100.0 }); }
++    v
++}
++
++/// portfolio.ts portfolioSettlement(s, parcels, bbls, price), whole (each leg as the desk lists it), on a copy.
++fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64) -> Value {
++    let mut w = s.clone();
++    let st = portfolio_settlement(&mut w, p, bbls, price);
++    let mut snap = TownSnap::new(s, p);
++    let legs: Vec<Value> = st.legs.iter().map(|l| {
++        let rec = lots::resolve_rec(p, s, &mut snap, &l.bbl);
++        let x = &l.p;
++        serde_json::json!({ "bbl": l.bbl, "address": rec.as_ref().map_or_else(|| l.bbl.clone(), |r| r.address.clone()),
++            "cls": rec.as_ref().map_or_else(|| Value::from("—"), |r| serde_json::to_value(r.class).unwrap_or(Value::Null)),
++            "mark": jn(l.mark), "price": jn(l.price), "net": jn(x.net), "gain": jn(x.gain), "tax": jn(x.tax), "kick": jn(x.kick),
++            "breakFee": jn(x.break_fee), "release": jn(x.release), "loanPayoff": jn(x.loan_payoff), "toSeller": jn(x.to_seller),
++            "partner": jn(x.partner), "investors": jn(x.investors), "forgiven": jn(x.forgiven) })
++    }).collect();
++    let sum = |f: &dyn Fn(&Proceeds) -> f64| st.legs.iter().fold(0.0, |a, l| a + f(&l.p));
++    let to_seller = sum(&|x| x.to_seller);
++    let to_fund = st.legs.first().is_some_and(|l| on_fund_book(s, &l.bbl));
++    serde_json::json!({ "legs": legs, "totalMark": jn(st.total_mark), "price": jn(price), "loanPayoff": jn(sum(&|x| x.loan_payoff)),
++        "kick": jn(sum(&|x| x.kick)), "breakFee": jn(sum(&|x| x.break_fee)), "release": jn(st.release), "tax": jn(st.tax), "toSeller": jn(to_seller),
++        "facilityDue": jn(st.facility_due), "netToYou": jn(to_seller - (if to_fund { st.tax } else { 0.0 }) - st.facility_due), "toFund": to_fund })
++}
++
++/// portfoliosale.ts streetBookStats(s, parcels, p): what a buyer underwrites opening a street or REO book — each
++/// deed's share of the ask by its value, its income (a receiver's book worn at the borrower's occupancy, else
++/// inPlace), the book's occupancy and yields, by class.
++fn street_book_stats(s: &GameState, p: &P, pf: &PortfolioListing) -> Value {
++    let borrower = if let Some(n) = pf.reoBorrower.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.name == n) }
++        else if let Some(id) = pf.sellerId.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.id == id) } else { None };
++    let receiver_occ = if pf.reo == Some(true) { Some(max(0.15, min(0.95, borrower.and_then(|r| r.occ).map_or(0.4, |v| v.0)))) } else { None };
++    let mk = crate::month::land::market_of(&s.econ);
++    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
++    let mut snap = TownSnap::new(s, p);
++    let vals: Vec<(String, Option<ParcelRecord>, f64)> = pf.bbls.iter().map(|b| {
++        let rec = lots::resolve_rec(p, s, &mut snap, b);
++        let val = rec.as_ref().map_or(1.0, |r| max(1.0, crate::month::value::asset_value(&lp, r, &s.econ, crate::month::flats::grade_of(s, r), None)));
++        (b.clone(), rec, val)
++    }).collect();
++    let tot = vals.iter().fold(0.0, |a, x| a + x.2);
++    let tot_v = if tot != 0.0 && !tot.is_nan() { tot } else { 1.0 };
++    let ask = pf.ask.0;
++    let (mut tot_sf, mut leased_sf, mut noi) = (0.0, 0.0, 0.0);
++    let (mut any_disc, mut any_mkt, mut any_recv) = (false, false, false);
++    let mut classes: Vec<(String, f64, f64, f64)> = Vec::new();
++    let mut assets: Vec<(f64, Value)> = Vec::new();
++    for (bbl, rec, val) in &vals {
++        let ask_share = max(1000.0, round(ask * (val / tot_v)));
++        let Some(rec) = rec else {
++            assets.push((*val, serde_json::json!({ "bbl": bbl, "address": bbl, "cls": "?", "sf": 0, "floors": 0, "yearBuilt": 0, "val": 0,
++                "askShare": jn(ask_share), "noi": 0, "occ": 0, "land": true, "disclosed": false })));
++            continue;
++        };
++        let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan());
++        let (asset_noi, occ, disclosed) = if land { (0.0, 0.0, true) } else if let Some(ro) = receiver_occ {
++            let as_is = crate::month::networth::collateral_as_is(rec, &s.econ, ro);
++            let cap = crate::month::value::cap_rate_for(rec, &s.econ, "worn", None);
++            any_recv = true;
++            (if cap > 0.0 { round(as_is * cap / 100.0) } else { 0.0 }, ro, true)
++        } else {
++            let (n, o, d) = crate::month::room::in_place(s, rec, bbl, ask_share);
++            if d { any_disc = true; } else { any_mkt = true; }
++            (round(n), o, d)
++        };
++        let sf = if land { 0.0 } else { rec.bldgArea.0 };
++        tot_sf += sf;
++        leased_sf += round(sf * occ);
++        noi += asset_noi;
++        let cls = if land { "land".to_string() } else { rec.class.as_str().to_string() };
++        match classes.iter_mut().find(|c| c.0 == cls) {
++            Some(c) => { c.1 += 1.0; c.2 += sf; c.3 += asset_noi; }
++            None => classes.push((cls.clone(), 1.0, 0.0 + sf, 0.0 + asset_noi)),
++        }
++        assets.push((*val, serde_json::json!({ "bbl": bbl, "address": rec.address, "cls": cls, "sf": jn(sf), "floors": jn(nz(rec.floors.0)),
++            "yearBuilt": jn(nz(rec.yearBuilt.0)), "val": jn(*val), "askShare": jn(ask_share), "noi": jn(asset_noi), "occ": jn(occ), "land": land, "disclosed": disclosed })));
++    }
++    // assets.sort((a, b) => b.val - a.val): the record-less rows carry val 0 there
++    for a in assets.iter_mut() { if a.1["cls"] == "?" { a.0 = 0.0; } }
++    crate::month::firmops::js_sort_by(&mut assets, |a, b| b.0 - a.0);
++    crate::month::firmops::js_sort_by(&mut classes, |a, b| { let d = b.2 - a.2; if d != 0.0 && !d.is_nan() { d } else { b.1 - a.1 } });
++    let basis = if any_recv && !any_disc && !any_mkt { "receiver" } else if any_disc && !any_mkt && !any_recv { "disclosed" }
++        else if any_mkt && !any_disc && !any_recv { "market" } else if any_recv || any_disc || any_mkt { "mixed" } else { "market" };
++    let gross = pf.gross.0;
++    let ratio = |n: f64, d: f64, ok: bool| if ok { jn(n / d) } else { Value::Null };
++    serde_json::json!({ "totSf": jn(tot_sf), "leasedSf": jn(leased_sf), "occ": ratio(leased_sf, tot_sf, tot_sf > 0.0), "noi": jn(noi),
++        "yieldOnAsk": ratio(noi, ask, ask > 0.0), "yieldOnGross": ratio(noi, gross, gross > 0.0), "askPsf": ratio(ask, tot_sf, tot_sf > 0.0),
++        "byClass": classes.iter().map(|c| serde_json::json!({ "cls": c.0, "n": jn(c.1), "sf": jn(c.2), "noi": jn(c.3) })).collect::<Vec<_>>(),
++        "assets": assets.into_iter().map(|a| a.1).collect::<Vec<_>>(), "basis": basis })
++}
++
+ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+     let bbls = |a: &[Value]| -> Vec<String> { arg(a, 0).as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
+     Some(match name {
+@@ -472,6 +579,14 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+                 Some(px) => lots::with_parcels(|p| buy_portfolio(s, p, &id, Some(px))),
+             }
+         }
++        "portfolioQuote" => { let (b, k) = (bbls(a), arg(a, 1).as_f64()); ans(lots::with_parcels(|p| portfolio_quote_json(s, p, &b, k))) }
++        "portfolioSettlement" => { let (b, px) = (bbls(a), num(a, 1)); ans(lots::with_parcels(|p| portfolio_settlement_json(s, p, &b, px))) }
++        // the listing passed whole, as the screen holds it (null: not a listing)
++        "streetBookStats" => match serde_json::from_value::<PortfolioListing>(arg(a, 0).clone()) {
++            Ok(pf) => ans(lots::with_parcels(|p| street_book_stats(s, p, &pf))),
++            Err(_) => ans(Value::Null),
++        },
++        "onFundBook" => ans(Value::Bool(on_fund_book(s, &super::text(a, 0)))),
+         "withdrawPortfolio" => { let id = super::text(a, 0); withdraw_portfolio(s, &id); in_place(Outcome::ok()) }
+         _ => return None,
+     })
+diff --git a/broadway-and-wall/engine-rs/src/month/portfolio.rs b/broadway-and-wall/engine-rs/src/month/portfolio.rs
+index 93b78014c..529afd28f 100644
+--- a/broadway-and-wall/engine-rs/src/month/portfolio.rs
++++ b/broadway-and-wall/engine-rs/src/month/portfolio.rs
+@@ -122,6 +122,35 @@ pub fn portfolio_quote(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64)
+ }
+ /// portfolio.ts portfolioQuote with its `depth`: (sumOfParts, indicative, how many firms in town can fund it).
+ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64, usize) {
++    let q = portfolio_quote_full(s, p, bbls);
++    (q.sum, q.indicative, q.depth)
++}
++
++/// portfolio.ts PortfolioQuote, whole: each term in a broker's words, and what `noiAt` reads of each deed.
++pub struct PortfolioQuoteFull {
++    pub sum: f64, pub indicative: f64, pub spread: f64, pub why: Vec<(String, f64)>, pub depth: usize,
++    /// (bbl, holding, record, value) for each deed that resolves
++    pub rows: Vec<(String, Holding, ParcelRecord, f64)>,
++}
++impl PortfolioQuoteFull {
++    /// portfolioQuote's `noiAt(ask)`: the bundle's income, each building re-assessed at its share of the ask (a
++    /// leased fee's coupon whatever it resolves as; land and anything unbuilt nothing).
++    pub fn noi_at(&self, s: &GameState, ask: f64) -> f64 {
++        let n = self.rows.len() as f64;
++        self.rows.iter().fold(0.0, |a, (bbl, h, rec, v)| {
++            if h.groundLeased == Some(true) { return a + max(0.0, super::credit::owned_holding_noi_yr_from_rec(s, rec, h)); }
++            if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) { return a; }
++            let share = if self.sum > 0.0 { v / self.sum } else { 1.0 / n };
++            let px = max(1.0, round(ask * share));
++            let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: None, res_rent_psf: None };
++            let x = holding::holding_noi_yr(rec, &s.econ, &holding::as_if_owned(s, bbl, px, &d, rec), s.month.0);
++            a + max(0.0, x)
++        })
++    }
++}
++
++/// portfolio.ts portfolioQuote: the sum of the parts, and each term that takes the bundle off it, labelled.
++pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> PortfolioQuoteFull {
+     let mut snap = lots::TownSnap::new(s, p);
+     let rows: Vec<(String, Holding, ParcelRecord)> = bbls.iter().filter_map(|b| {
+         let h = s.holdings.get(b)?.clone();
+@@ -131,11 +160,11 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
+     let mut dv = super::streetmonth::DeskViews::new(p);
+     let vals: Vec<f64> = rows.iter().map(|(_, h, rec)| super::credit::owned_holding_value_from_rec(s, &mut dv, rec, h)).collect();
+     let sum = round(vals.iter().fold(0.0, |a, v| a + v));
+-    if rows.is_empty() || sum <= 0.0 { return (0.0, 0.0, 0); }
+-    let mut why: Vec<f64> = Vec::new();
++    let mut why: Vec<(String, f64)> = Vec::new();
++    if rows.is_empty() || sum <= 0.0 { return PortfolioQuoteFull { sum: 0.0, indicative: 0.0, spread: 0.0, why, depth: 0, rows: Vec::new() }; }
+     let n = rows.len() as f64;
+     let scale = min(0.035, 0.006 * crate::fmath::log2(max(2.0, n)) + min(0.018, sum / 4e9));
+-    if rows.len() > 1 { why.push(scale); }
++    if rows.len() > 1 { why.push((format!("Scale — one diligence, one closing, {} deeds", rows.len()), scale)); }
+     let (mut by_class, mut by_dist): (Vec<(String, f64)>, Vec<(String, f64)>) = (Vec::new(), Vec::new());
+     let add = |m: &mut Vec<(String, f64)>, k: &str, v: f64| match m.iter_mut().find(|(x, _)| x == k) { Some(e) => e.1 += v, None => m.push((k.to_string(), 0.0 + v)) };
+     for (i, (_, _, rec)) in rows.iter().enumerate() {
+@@ -143,8 +172,17 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
+         add(&mut by_dist, &rec.district, vals[i]);
+     }
+     let top = |m: &Vec<(String, f64)>| m.iter().fold(f64::NEG_INFINITY, |a, x| max(a, x.1));
+-    let mixed = -(1.0 - top(&by_class) / sum) * 0.075 - (1.0 - top(&by_dist) / sum) * 0.03;
+-    if mixed < -0.002 { why.push(mixed); }
++    let (top_class, top_dist) = (top(&by_class) / sum, top(&by_dist) / sum);
++    let mixed = -(1.0 - top_class) * 0.075 - (1.0 - top_dist) * 0.03;
++    if mixed < -0.002 {
++        let label = if top_class < 0.6 { format!("Mixed asset classes — {} of them, no majority", by_class.len()) } else {
++            // [...byClass.entries()].sort((a, b) => b[1] - a[1])[0][0]
++            let mut e = by_class.clone();
++            firmops::js_sort_by(&mut e, |a, b| b.1 - a.1);
++            format!("Not quite one story — {}% {}, {} districts", to_fixed(top_class * 100.0, 0), e[0].0, by_dist.len())
++        };
++        why.push((label, mixed));
++    }
+     let mut weak = 0.0;
+     for (i, (_, h, rec)) in rows.iter().enumerate() {
+         if h.groundLeased == Some(true) { continue; }
+@@ -157,20 +195,20 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
+         if !b { d += 0.06; }
+         weak += share * d;
+     }
+-    if weak > 0.002 { why.push(-weak); }
+-    let sum_why = |w: &Vec<f64>| w.iter().fold(0.0, |a, x| a + x);
++    if weak > 0.002 { why.push(("Underwritten off the weakest buildings, not the average".into(), -weak)); }
++    let sum_why = |w: &Vec<(String, f64)>| w.iter().fold(0.0, |a, x| a + x.1);
+     let before = round(sum * (1.0 + sum_why(&why)));
+     let keys: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+     let depth = portfolio_buyers(s, p, &keys, before).len();
+-    if depth == 0 { why.push(-0.08); } else {
++    if depth == 0 { why.push(("No firm in town can fund this book in one cheque — sell them one at a time".into(), -0.08)); } else {
+         let thin = if depth == 1 { -0.06 } else if depth == 2 { -0.025 } else { 0.0 };
+-        if thin < 0.0 { why.push(thin); }
++        if thin < 0.0 { why.push((format!("Thin bidder pool — {depth} firm{} in town can fund it", if depth == 1 { "" } else { "s" }), thin)); }
+     }
+     let ci = s.econ.creditIdx.0;
+     let credit = -max(0.0, 1.0 - ci) * 0.18;
+-    if credit < -0.004 { why.push(credit); }
++    if credit < -0.004 { why.push((if ci < 0.8 { "Credit is tight — nobody is funding a portfolio right now" } else { "Financing markets are soft" }.into(), credit)); }
+     let st = super::pricing::sponsor_standing(s);
+-    if st.advance_cut > 0.0 { why.push(-min(0.05, st.advance_cut * 0.6)); }
++    if st.advance_cut > 0.0 { why.push(("Your record — buyers price a forced seller".into(), -min(0.05, st.advance_cut * 0.6))); }
+     let all: Vec<String> = s.holdings.keys().map(String::from).collect();
+     let mut book = 0.0;
+     for b in &all {
+@@ -178,9 +216,10 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
+         let rec = lots::resolve_rec(p, s, &mut snap, b);
+         book += match (rec, h) { (Some(rec), Some(h)) => super::credit::owned_holding_value_from_rec(s, &mut dv, &rec, &h), _ => 0.0 };
+     }
+-    if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(-0.02); }
++    if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(("This is essentially your whole book — everybody knows why you are selling".into(), -0.02)); }
+     let total = max(-0.40, sum_why(&why));
+-    (sum, round(sum * (1.0 + total)), depth)
++    let rows = rows.into_iter().zip(vals).map(|((b, h, rec), v)| (b, h, rec, v)).collect();
++    PortfolioQuoteFull { sum, indicative: round(sum * (1.0 + total)), spread: total, why, depth, rows }
+ }
+ 
+ /// One firm's bid for a whole book (propmarket.ts PackageBid): its index, its own number and its bid.
+diff --git a/broadway-and-wall/engine-rs/src/month/room.rs b/broadway-and-wall/engine-rs/src/month/room.rs
+index 3ec94e489..eb303aea1 100644
+--- a/broadway-and-wall/engine-rs/src/month/room.rs
++++ b/broadway-and-wall/engine-rs/src/month/room.rs
+@@ -234,6 +234,27 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
+     }
+ }
+ 
++/// value.ts inPlace(rec, s, bbl, price), whole (no owner's paper): (noi, occ, disclosed). Your deed reads its own roll
++/// (a leased fee its coupon), land its after-tax income, a disclosed building the paper shaped as owned, else the
++/// class's market income at its occupancy.
++pub fn in_place(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> (f64, f64, bool) {
++    use super::{dealview, holding};
++    let e = &s.econ;
++    let own = if dealview::hidden_from_street(s, bbl, false) { None } else { s.holdings.get(bbl) };
++    if let Some(o) = own {
++        if o.groundLeased == Some(true) { return (super::credit::owned_holding_noi_yr_from_rec(s, rec, o), 1.0, true); }
++        let h = holding::HoldView::of(o);
++        return (holding::contract_noi_yr(rec, e, &h, s.month.0), holding::physical_occ(rec, &h), true);
++    }
++    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) {
++        return (dealview::noi_after_tax_yr(rec, e, "standard", price), 0.0, true);
++    }
++    match holding::disclosure_for(s, bbl) {
++        Some(d) => { let h = holding::as_if_owned(s, bbl, price, &d, rec); (holding::contract_noi_yr(rec, e, &h, s.month.0), holding::physical_occ(rec, &h), true) }
++        None => (dealview::noi_after_tax_yr(rec, e, holding::initial_condition(rec), price), super::value::occupancy(rec, e), false),
++    }
++}
++
+ /// value.ts ownedHoldingValueFromRec: the year's appraisal of a deed of yours, held all year, or what it cost
+ /// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
+ /// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
+diff --git a/broadway-and-wall/test/rs-action.mjs b/broadway-and-wall/test/rs-action.mjs
+index 411c3928d..0216fb2f1 100644
+--- a/broadway-and-wall/test/rs-action.mjs
++++ b/broadway-and-wall/test/rs-action.mjs
+@@ -953,6 +953,20 @@ Object.assign(BOOK_ACTIONS, {
+     prep: prepStreetBooks,
+   },
+   acceptStreetBook: { ts: (s, a) => E.acceptStreetBook(s, parcels, ...a), cases: (s) => streetIds(s).map((id) => [id]), prep: prepStreetBooks },
++  // the desks' reads (crate::actions portfolio.rs): the card, the desk and the street book's underwriting
++  onFundBook: { read: true, noWhy: true, ts: (s, a) => E.onFundBook(s, ...a), cases: (s) => [...held(s), "0-not-yours"].map((b) => [b]), prep: (x) => prepBook(x, 0.3) },
++  portfolioQuote: {
++    read: true, noWhy: true,
++    // `capAtAsk` is a function: the screen calls it with the ask it shows, which the Rust arm takes as a second argument
++    ts: (s, [b, ask]) => { const { capAtAsk, ...q } = E.portfolioQuote(s, parcels, b); return ask === undefined ? q : { ...q, capAtAsk: capAtAsk(ask) }; },
++    cases: (s) => bookCases(s, [undefined, 0, 5e6, 2e7, 6e7]).map(([b, a]) => (a === undefined ? [b] : [b, a])),
++    prep: (x) => { prepBook(x, 0.15); for (const r of (x.rivals ?? []).slice(0, 12)) if (rand() < 0.5) r.cash += 8e7; },
++  },
++  portfolioSettlement: {
++    read: true, noWhy: true, ts: (s, a) => E.portfolioSettlement(s, parcels, ...a),
++    cases: (s) => bookCases(s, [0, 5e6, 2e7, 6e7, 1.5e8]), prep: (x) => prepBook(x, 0.3),
++  },
++  streetBookStats: { read: true, noWhy: true, ts: (s, a) => E.streetBookStats(s, parcels, ...a), cases: (s) => (s.portfolios ?? []).map((p) => [p]), prep: prepStreetBooks },
+ });
+ Object.assign(ACTIONS, BOOK_ACTIONS);
+ 

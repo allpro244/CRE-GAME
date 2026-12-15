@@ -45,3 +45,22 @@ engines, on the same files:
    the source tree), show it on screen, print it.
 9. **Screenshots.** `--shots`: route keyframes 0, 2 and 4 at high, after settling,
    to `shots/city_<engine>_<k>.png`, then quit.
+
+## Result on the owner's PC (2026-12-15)
+
+RTX 5070 Ti, Ryzen 7 9800X3D, 2560 x 1440, the same city file and the same
+40-second route per tier. Frames timed by the wall clock in both.
+
+| tier | Godot avg fps | Godot 1% low | Bevy avg fps | Bevy 1% low |
+|---|---|---|---|---|
+| low | 1,032 | 699 | 288 | 213 |
+| medium | 520 | 353 | 187 | 112 |
+| high | 221 | 131 | 86 | 48 |
+
+By camera height on high: Godot 234 / 191 / 219 fps (city / roofs / street),
+Bevy 111 / 57 / 66. Load: Godot 2.1 s, Bevy 3.4 s. Godot's high tier does more
+(real-time bounced light, screen-space reflections) and is still 2.6x faster;
+on average Godot drew 2.7 M triangles a frame, because it builds simpler
+versions of every mesh on import and swaps them by distance. Bevy has no
+built-in equivalent; matching it would mean building that step ourselves.
+Files: shots/perf_city_*_nvidia_geforce_rtx_5070_ti.json.

@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover"]
 
 
 func build_ground(world) -> void:
@@ -1129,6 +1129,7 @@ func _lot_at(p: Vector2) -> String:
 		for par in P["parcels"]:
 			var k := str(par["bbl"])
 			_lot_floors[k] = int(par.get("floors", 0))
+			_lot_cls[k] = str(par.get("cls", ""))
 			var r: PackedVector2Array = W.lot_ring.get(k, PackedVector2Array())
 			if r.size() < 3:
 				continue
@@ -1530,6 +1531,25 @@ func _faces() -> void:
 			if c0 and hsh(a.x, a.y, 23) < 0.16:
 				var q := kerb + t * 8.5 - nrm * 0.5
 				_put("firealarm", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			# set into the walk: a shop's steel cellar doors against its front, a vent grate
+			# on an avenue's wide footway, small utility covers anywhere
+			var shop := ""
+			if L > 14.0 and swi >= 2.6:
+				shop = _lot_at(a + t * (L * 0.5) - nrm * 1.5)
+			if shop != "" and _lot_cls.get(shop, "") == "retail" and hsh(a.x, a.y, 101) < 0.55:
+				var cs := s0 + 3.0 + (s1 - s0 - 6.0) * hsh(b.x, b.y, 102)
+				var q := a + t * cs + nrm * 0.8
+				if on_footway(q) and not near_door(q, 1.6) and not in_shed(q):
+					_put("cellardoor", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			if road >= 5.0 and swi >= 3.8 and L > 40.0 and hsh(a.x, a.y, 103) < 0.25:
+				var q := a + t * (s0 + (s1 - s0) * (0.3 + 0.4 * hsh(a.y, b.x, 104))) + nrm * 1.65
+				if on_footway(q) and not in_shed(q):
+					_put("ventgrate", g3(q.x, q.y, KERB_H), _yaw_of(t))
+			if L > 10.0:
+				for u in int(1 + 2 * hsh(b.x, a.y, 105)):
+					var q := a + t * (s0 + (s1 - s0) * hsh(a.x + u, b.y, 106)) + nrm * swi * (0.3 + 0.4 * hsh(b.y, a.x + u, 107))
+					if on_footway(q):
+						_put("utilitycover", g3(q.x, q.y, KERB_H), _yaw_of(t) + PI * 0.5 * float(u))
 			# a fire department connection on the wall of a taller building
 			if L > 12.0 and hsh(a.x, a.y, 24) < 0.5:
 				var sp_at := a + t * (L * 0.4)
@@ -1914,6 +1934,8 @@ func _commit(kit: Dictionary) -> void:
 		"ped_walk": _shader("res://signal_lamp.gdshader", {"which": 3}),
 		"ped_stop": _shader("res://signal_lamp.gdshader", {"which": 4}),
 		"chainmesh": _shader("res://chainlink.gdshader", {}),
+		"plate": _shader("res://plate.gdshader", {"noise": _noise_tex(0.08, 61)}),
+		"ventbars": _shader("res://ventbars.gdshader", {}),
 	}
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")

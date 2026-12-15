@@ -1187,6 +1187,53 @@ def chainlink():
     p.save("chainlink")
 
 
+# Set into the footway (all flush, a hair proud): a shop's steel cellar doors, an avenue's
+# vent grate, small utility covers. Godot draws "plate" as diamond plate (plate.gdshader) and
+# "ventbars" as bars over the dark shaft (ventbars.gdshader).
+def cellardoor():
+    """two diamond-plate leaves 0.75 x 1.4 m side by side along x in a steel frame, hinges at
+    the outer edges, a hasp where they meet"""
+    reset()
+    plate = mat("plate", (0.42, 0.43, 0.44), 0.4, 0.85)
+    frame = mat("cellarframe", (0.16, 0.16, 0.17), 0.5, 0.7)
+    p = Part()
+    p.box(frame, (0, 0, 0.012), (1.62, 1.5, 0.024))
+    for x in (-0.38, 0.38):
+        p.box(plate, (x, 0, 0.028), (0.74, 1.4, 0.01))
+    for x in (-0.76, 0.76):
+        for y in (-0.45, 0.45):
+            p.box(frame, (x * 0.97, y, 0.035), (0.06, 0.2, 0.02))
+    p.box(frame, (0, 0.1, 0.036), (0.08, 0.14, 0.012))
+    p.save("cellardoor")
+
+
+def ventgrate():
+    """a sidewalk vent grate 2.4 x 1.2 m: an angle-iron frame round the bars"""
+    reset()
+    frame = mat("ventframe", (0.2, 0.2, 0.2), 0.45, 0.8)
+    bars = mat("ventbars", (0.3, 0.3, 0.3), 0.5, 0.8)
+    p = Part()
+    for y in (-0.6, 0.6):
+        p.box(frame, (0, y, 0.015), (2.5, 0.06, 0.03))
+    for x in (-1.22, 1.22):
+        p.box(frame, (x, 0, 0.015), (0.06, 1.26, 0.03))
+    p.box(bars, (0, 0, 0.02), (2.4, 1.2, 0.01))
+    p.save("ventgrate")
+
+
+def utilitycover():
+    """a square utility cover in its frame and a small round valve box beside it"""
+    reset()
+    plate = mat("plate", (0.42, 0.43, 0.44), 0.4, 0.85)
+    frame = mat("cellarframe", (0.16, 0.16, 0.17), 0.5, 0.7)
+    p = Part()
+    p.box(frame, (0, 0, 0.01), (0.62, 0.62, 0.02))
+    p.box(plate, (0, 0, 0.022), (0.56, 0.56, 0.01))
+    p.cyl(frame, (0.55, 0.1, 0.012), 0.12, 0.024, 14)
+    p.cyl(plate, (0.55, 0.1, 0.026), 0.1, 0.008, 14)
+    p.save("utilitycover")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1252,5 +1299,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); street_trees()
 print("KIT done ->", OUT)

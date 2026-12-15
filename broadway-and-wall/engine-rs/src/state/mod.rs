@@ -53,6 +53,16 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Nullable<T> {
 
 /// For a field `x?: T | null`: present and null is `Some(Null)`, as JavaScript keeps it (serde's
 /// own Option reads a null as absent, and the key would be lost on the way back).
+/// `x?: T` where types.ts has no null: a stored null is refused, not read as absent. serde reads null into an Option
+/// as None, so a NaN TypeScript held in an optional number (JSON writes it as null) came back as a missing key, and
+/// the landing deleted it: `NaN ?? d` and `undefined ?? d` differ. No such null is held in play (the null audit,
+/// 2026-12-15: every optional field at every crossing, 24 months, plain and levered); this keeps it so, loudly.
+pub fn opt_strict<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    match Option::<T>::deserialize(d)? {
+        Some(v) => Ok(Some(v)),
+        None => Err(serde::de::Error::custom("null in an optional field whose type has no null (a NaN or an infinity in TypeScript?)")),
+    }
+}
 pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Nullable<T>>, D::Error> {
     Nullable::<T>::deserialize(d).map(Some)
 }

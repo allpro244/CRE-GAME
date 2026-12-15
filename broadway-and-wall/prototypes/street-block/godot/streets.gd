@@ -325,7 +325,7 @@ func build_ground(world) -> void:
 	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
 	# along both edges where people step off
 	var worn := _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.24, 0.14), "amount": 0.75, "rough": 0.9})
-	for line in P["lines"].get("parkpath", []):
+	for line in _park_paths():
 		var l := _line(line)
 		for j in l.size() - 1:
 			if l[j].distance_to(l[j + 1]) > 0.5:
@@ -345,6 +345,37 @@ func build_ground(world) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	_lap("ground_mesh")
+
+
+# The park paths, less the fan the generator lays into a hub (a fountain, a square's middle):
+# from many neighbouring points on the ring to the one centre the strips overlapped into a
+# wedge. At a point three or more paths end at, keep only paths at least 25 degrees apart.
+func _park_paths() -> Array:
+	var lines: Array = P["lines"].get("parkpath", [])
+	var ends := {}
+	for l in lines:
+		for q in [l[0], l[-1]]:
+			var k := "%d,%d" % [roundi(q[0] * 2.0), roundi(q[1] * 2.0)]
+			ends[k] = ends.get(k, 0) + 1
+	var kept_dirs := {}
+	var out := []
+	for l in lines:
+		var keep := true
+		for e in [[l[0], l[1]], [l[-1], l[-2]]]:
+			var k := "%d,%d" % [roundi(e[0][0] * 2.0), roundi(e[0][1] * 2.0)]
+			if ends.get(k, 0) < 3:
+				continue
+			var d := Vector2(e[1][0] - e[0][0], e[1][1] - e[0][1]).normalized()
+			for kd in kept_dirs.get(k, []):
+				if d.dot(kd) > 0.906:
+					keep = false
+			if keep:
+				if not kept_dirs.has(k):
+					kept_dirs[k] = []
+				kept_dirs[k].append(d)
+		if keep:
+			out.append(l)
+	return out
 
 
 # One ground polygon (world.gd _ground draws a whole kind with one material): its top, and

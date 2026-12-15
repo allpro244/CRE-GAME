@@ -103,7 +103,7 @@ const GAPS = {
 };
 const gapped = {};
 /** Steps whose Rust arm returns something only for rs-step.mjs's replay. */
-const RET_HARNESS = new Set(["tickStreetRolls", "tickSplits"]);
+const RET_HARNESS = new Set(["tickSplits"]);
 const seen = {}, bad = {}, spent = { ts: 0, rs: 0, copy: 0 };
 let fails = 0, month = 0, seed = 0;
 E.monthStepHook.on = (name, s, run, args) => {
@@ -126,7 +126,7 @@ E.monthStepHook.on = (name, s, run, args) => {
   if (got.startsWith("error: ")) out.push(got.slice(0, 300));
   else {
     diff(want, JSON.parse(got), "$", out);
-    // a step whose Rust arm returns what rs-step.mjs asks of it, where the month asks nothing (tickStreetRolls: each firm's commissions)
+    // a step whose Rust arm returns what rs-step.mjs asks of it, where the month asks nothing (tickSplits)
     if (!(ret === undefined && RET_HARNESS.has(name)) && (ret !== undefined || gotRet !== undefined)) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret, replacer)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
   }
   if (out.length) {

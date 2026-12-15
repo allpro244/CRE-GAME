@@ -3208,6 +3208,17 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
     routes; a save never writes a null there.
 
+#### The leasing desk as actions (2026-12-15)
+
+`engine-rs/src/actions/leasing.rs`: respondLOI, answerAsk, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+buildSpecSuites, blendExtend, buyOutTenants, replayed in test/rs-action.mjs (letters written as rs-step's
+signAll writes them, countered, touring and final; tenants' asks; buildings on auto-lease; short cash).
+respondLOI's Rust returns the message TS shows (respond.rs, `Ok(msg)`). `Outcome.keep`: a refusal on which TS
+hands back its working copy (answerAsk's "no longer on the roll", respondLOI's struck-off letter) keeps the
+state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
+One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
+answers "no action" for one and the caller runs TypeScript.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.

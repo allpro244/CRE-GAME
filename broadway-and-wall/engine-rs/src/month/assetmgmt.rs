@@ -142,7 +142,7 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
         if bill > 0.0 && s.rivals[i].cash.0 + draw >= bill {
             rivaldebt::draw_line(s, i, draw);
             let id = s.rivals[i].id.clone();
-            super::streetmonth::note_rival_opex(&id, 0, bill);
+            super::streetmonth::note_rival_opex(s, &id, 0, bill);
             let r = &mut s.rivals[i];
             r.cash = JsNum(r.cash.0 - bill);
             r.capexYr = Some(JsNum(r.capexYr.map_or(0.0, |v| v.0) + bill));

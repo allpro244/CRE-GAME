@@ -38,6 +38,7 @@ pub mod loanbook;
 pub mod mix;
 pub mod offmarket;
 pub mod opening;
+pub mod owners;
 pub mod peers;
 pub mod portfolio;
 pub mod purchase;
@@ -145,6 +146,7 @@ const RUNS: &[Run] = &[
     mix::run,
     offmarket::run,
     opening::run,
+    owners::run,
     peers::run,
     portfolio::run,
     purchase::run,

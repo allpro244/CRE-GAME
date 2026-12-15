@@ -66,6 +66,8 @@ const TABLES = [
   ["INDUSTRY_SF_PER_WORKER", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].sfPerWorker)],
   ["INDUSTRY_OUT_PER_WORKER_K", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].outPerWorkerK)],
   ["INDUSTRY_GOS", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].gos)],
+  // an industry's oil and refined-fuel input per dollar of output, by index (the Economy page's oil bill, economyByIndustry)
+  ["INDUSTRY_OIL", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].exposure.oil)],
   // tenantBooks.ts
   ["SHED_RENT_PSF_2023", E.SHED_RENT_PSF_2023],
   // value.ts / plates.ts: the lot as the city reads it (resolveRec)
@@ -262,6 +264,7 @@ const TABLES = [
   ...Object.entries(E.ROW).map(([k, v]) => [`ROW_${k}`, v]),
   // firmMind.ts: a firm's founding mind (foundMind), the capital table by field (a missing hold or life is [])
   ...["label", "basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
+  ...["basis", "premium", "ltv", "hold", "life", "build", "plans", "land", "worn", "pool", "label"].map((f) => [`CAPITAL_${f.toUpperCase()}`, Object.fromEntries(Object.entries(E.MIND_K.CAPITAL).map(([k, row]) => [k, row[f] ?? []]))]),
   ["GC_FEE", E.MIND_K.GC_FEE],
   // workout.ts: an extension's term and its terms by desk kind, healthy then stretched (fee, bump, paydown)
   ["EXTENSION_M", E.EXTENSION_M],

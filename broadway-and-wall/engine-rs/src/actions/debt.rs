@@ -21,6 +21,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "repayLoc" => repay_loc(s, num(args, 0)),
         "payOffLoan" => pay_off_loan(s, &super::text(args, 0)),
         "paydownLoan" => paydown_loan(s, &super::text(args, 0), num(args, 1)),
+        "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows
         "mezzQuote" => { let b = super::text(args, 0); let q = with_town(s, |s, dv, p, snap| mezz_quote(s, dv, p, snap, &b)); Outcome { ret: Some(serde_json::to_value(q).unwrap()), ..Default::default() } }
@@ -259,4 +260,29 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
     news(s, NewsItemKind::Deal, text);
     crate::month::loc::sweep_loc_idle_cash(s, true);
     Outcome { msg: Some(format!("Mezz closed — {}.", crate::month::demand::money(q.principal))), ..Default::default() }
+}
+
+/// debt.ts buyRateCap: a three-year cap on a floating loan's index, its premium from cash then the line.
+pub fn buy_rate_cap(s: &mut GameState, bbl: &str) -> Outcome {
+    with_town(s, |s, dv, p, snap| {
+        let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return Outcome::err("You don't own that.") };
+        let Some(loan) = h.loan.val().cloned() else { return Outcome::err("Fixed-rate loan; a cap only hedges floating debt.") };
+        if !loan.floating.unwrap_or(loan.product == "float") { return Outcome::err("Fixed-rate loan; a cap only hedges floating debt."); }
+        if loan.cap.is_some() { return Outcome::err("This loan already has a rate cap."); }
+        let cost = crate::month::rivaldebt::cap_premium_on(loan.balance.0);
+        let (cash, line, total) = credit::spendable(s, dv, p, snap, true);
+        if total < cost {
+            let m = crate::month::demand::money;
+            return Outcome::err(format!("Rate cap premium is {}; available {} ({} cash, {} on the line).", m(cost), m(total), m(cash), m(line)));
+        }
+        let idx = if matches!(loan.bench, Some(crate::state::types::LoanBench::Short)) { crate::month::pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
+        let strike = crate::jsnum::fixed(idx + 0.5, 2);
+        credit::fund_and_book(s, dv, p, snap, cost, "debtSvc", true, Some(bbl));
+        let month = s.month.0;
+        if let Some(l) = s.holdings.get_mut(bbl).and_then(|h| h.loan.val_mut()) {
+            l.cap = Some(crate::state::types::LoanCap { strike: JsNum(strike), expiresM: JsNum(month + 36.0) });
+        }
+        news(s, NewsItemKind::Deal, format!("Rate cap bought at {}: index capped at {}% for three years ({} premium).", rec.address, crate::fmt::to_fixed(strike, 2), crate::month::demand::money(cost)));
+        Outcome::default()
+    })
 }

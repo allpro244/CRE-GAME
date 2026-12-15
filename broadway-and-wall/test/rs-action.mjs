@@ -74,6 +74,24 @@ const ACTIONS = {
       for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.5) { h.loan.dscrFail = rand() < 0.6; h.loan.breachMs = Math.floor(rand() * 4); h.loan.sweep = true; h.loan.cleanQs = 1; }
     },
   },
+  // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
+  // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
+  buyRateCap: {
+    ts: (s, a) => E.buyRateCap(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}).map((b) => [b]), ["9999999999"]],
+    prep: (x) => {
+      const u = rand();
+      if (u < 0.3) x.cash = 1e3 * rand(); else if (u < 0.5) x.cash = -2e4;
+      { const w = rand(); if (w < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; else if (w < 0.6) x.loc = { ...(x.loc ?? {}), balance: 1e9 }; }
+      for (const h of Object.values(x.holdings ?? {})) {
+        if (!h.loan) continue;
+        const v = rand();
+        if (v < 0.5) h.loan.floating = true; else if (v < 0.65) { delete h.loan.floating; h.loan.product = "float"; } else if (v < 0.75) h.loan.floating = false;
+        if (rand() < 0.4) h.loan.bench = rand() < 0.5 ? "short" : "long";
+        if (rand() < 0.15) h.loan.cap = { strike: 5, expiresM: x.month + 12 };
+      }
+    },
+  },
   // debt.ts placeMezz: each deed and one not held; a senior Cordage or private holds, mezz already on, the
   // facility, a workout, a fund deed, a big senior that leaves no room, the line drawn (the idle-cash sweep)
   placeMezz: {

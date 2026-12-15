@@ -29,6 +29,7 @@ var sign_items: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var placed := false
+var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
 var last_os := Vector2i.ZERO
@@ -41,6 +42,10 @@ func _ready() -> void:
 	card.visible = false
 	owned_mi = MeshInstance3D.new()
 	add_child(owned_mi)
+	# --- buildings: lot outlines
+	marks = preload("res://lot_marks.gd").new()
+	add_child(marks)
+	# --- end buildings
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--payload-file="):
 			_apply_city(JSON.parse_string(FileAccess.get_file_as_string(a.split("=")[1])))
@@ -105,6 +110,14 @@ func _on_ipc(msg: String) -> void:
 			var b = m.get("bbl")
 			var parts: Array = by_bbl.get(str(b), []) if b != null else []
 			_select(parts[0] if parts.size() > 0 else -1)
+			# --- buildings: the whole assembled site (site: its deeds) gold, the lots touching it teal
+			var site: Array = m.get("site", [b] if b != null else [])
+			if b == null:
+				site = []
+			marks.set_selection(site, m.get("nbrs", []))
+			if site.size() > 1:
+				_select_site(site)
+			# --- end buildings
 		"fly":
 			set_walking(false)
 			_fly(str(m.get("bbl", "")))
@@ -210,6 +223,7 @@ func _process(delta: float) -> void:
 	if h != last_hover:
 		last_hover = h
 		_send({"t": "hover", "bbl": h if h != "" else null})
+		marks.set_hover(h)   # --- buildings: the lot under the pointer, outlined white
 
 
 func _walk_changed(on: bool) -> void:
@@ -236,6 +250,21 @@ func _fly_step(delta: float) -> void:
 	var u := smoothstep(0.0, 1.0, fly_t)
 	focus = fly_from["focus"].lerp(fly_to["focus"], u)
 	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
+
+
+# --- buildings: the selection's gold volume over every deed of an assembled site
+func _select_site(site: Array) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for d in site:
+		for j in by_bbl.get(str(d), []):
+			_prism_arrays(st, j, 0.6, Color(1.0, 0.85, 0.2))
+			any = true
+	if any:
+		sel_mi.mesh = st.commit()
+		sel_mi.material_override = _flat_material(0.35)
+# --- end buildings
 
 
 func _build_owned(bbls: Array) -> void:
@@ -337,6 +366,7 @@ func _apply_city(payload: Dictionary) -> void:
 			focus = Vector3(c.x, 0, -c.y)
 			dist = 700.0
 	_select(-1)
+	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	if overlay_mode > 0:
 		_build_overlay()
 	_build_owned(owned_list)
@@ -384,7 +414,7 @@ func _rebuild_pick() -> void:
 			by_bbl[bbl].append(i)
 
 
-# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
+# --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
 # Build the city from --payload-file, put the camera there (payload metres: x east, y north),
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
@@ -421,6 +451,21 @@ func _one_shot(out: String) -> void:
 				yaw = deg_to_rad(float(w[2]))
 				set_walking(true)
 				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
+			"--msgs", "--ipc-file":
+				# --- buildings: --msgs=<file>: page→Godot messages (a JSON array, or JSONL: one message a line),
+				# fed in order through the IPC handler after the world is built ({t:"sel",...}, {t:"owned",...}...)
+				var txt := FileAccess.get_file_as_string(kv[1])
+				var arr = JSON.parse_string(txt)
+				if not (arr is Array):
+					arr = []
+					for line in txt.split("\n"):
+						if line.strip_edges() != "":
+							arr.append(JSON.parse_string(line))
+				for msg in arr:
+					if msg is Dictionary and str(msg.get("t", "")) != "city":
+						_on_ipc(JSON.stringify(msg))
+			"--hover":
+				marks.set_hover(kv[1])   # --- buildings: outline this lot as the one under the pointer
 			"--dyn-file":
 				# a JSON array of dyn items (dynItems.ts), or {dyn, signs} from tools/life.sh
 				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))

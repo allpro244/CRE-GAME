@@ -621,15 +621,8 @@ func _markings(mb, M: Dictionary) -> void:
 				continue
 			seen[k] = true
 			var w: float = float(ws[i]) if i < ws.size() else (8.0 + 6.0 * mk)
-			if mk == 0:
-				if w >= 10.0:
-					_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 6.0)
-			else:
-				_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, 0.11)
-				_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, -0.11)
-				if mk == 2 or w >= 18.0:
-					for side in [-1.0, 1.0]:
-						_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 9.0, side * w * 0.25)
+			for run in _street_runs(l, w):
+				_mark_line(mb, M, run, mk, w)
 	for line in P["lines"].get("zebra", []):
 		var l := _line(line)
 		if l.size() < 2:
@@ -652,6 +645,54 @@ func _markings(mb, M: Dictionary) -> void:
 		if on_footway(probe):
 			var o := -d * 2.6
 			_band(mb, M["white"], a + o, b + o, 0.4, 0.066)
+
+
+# The centre line's markings, along one run between junctions.
+func _mark_line(mb, M: Dictionary, l: PackedVector2Array, mk: int, w: float) -> void:
+	if mk == 0:
+		if w >= 10.0:
+			_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 6.0)
+	else:
+		_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, 0.11)
+		_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, -0.11)
+		if mk == 2 or w >= 18.0:
+			for side in [-1.0, 1.0]:
+				_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 9.0, side * w * 0.25)
+
+
+# A centre line cut into its runs between junctions: sampled every 4 m, a sample is in
+# the street while there is footway about the carriageway's half-width away (probed at
+# three distances, linew is not always kerb to kerb) on at least one side; through a
+# junction box there is none, and the paint stops there.
+func _street_runs(l: PackedVector2Array, w: float) -> Array:
+	var runs := []
+	var cur := PackedVector2Array()
+	var reach := w * 0.5 + 1.5
+	for i in l.size() - 1:
+		var a := l[i]; var b := l[i + 1]
+		var L := a.distance_to(b)
+		if L < 1e-3:
+			continue
+		var t := (b - a) / L
+		var n := Vector2(-t.y, t.x)
+		var k := maxi(1, ceili(L / 4.0))
+		for j in k + (1 if i == l.size() - 2 else 0):
+			var p := a + t * (L * j / k)
+			var inside := false
+			for d in [reach - 3.0, reach, reach + 3.0]:
+				if d > 1.0 and (on_footway(p + n * d) or on_footway(p - n * d)):
+					inside = true
+					break
+			if inside:
+				cur.append(p)
+			elif cur.size() > 0:
+				if cur.size() >= 2:
+					runs.append(cur)
+				cur = PackedVector2Array()
+	if cur.size() >= 2:
+		runs.append(cur)
+	return runs
+
 
 
 

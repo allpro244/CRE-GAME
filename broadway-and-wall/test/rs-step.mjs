@@ -479,8 +479,14 @@ const ALL = {
         i++;
         const c = conds[i % 4], stab = i % 3 === 1 ? { value: value * 1.3 } : undefined;
         const g = i % 5 === 0 ? undefined : { nw: value * [0.2, 0.9, 3, 40][i % 4] }, appr = i % 7 < 3 ? value * (1 + (i % 7) * 0.4) : undefined;
-        const q = E.quote(s, p, value, value * y, k, false, stab, c, g, appr);
-        v.push(q.principal, q.ratePct);
+        const stabV = stab ? { noiYr: value * y * 1.4, value: stab.value } : undefined;
+        const q = E.quote(s, p, value, value * y, k, false, stabV, c, g, appr);
+        // the whole Quote: flags (-1 absent), the legs (-2 not finite) and the desk's words (a hash; -1 absent)
+        const b = (x) => (x === undefined ? -1 : x ? 1 : 0), n = (x) => (x === undefined ? -1 : Number.isFinite(x) ? x : -2);
+        const hs = (str) => { if (str === undefined) return -1; let h = 0; for (let j = 0; j < str.length; j++) h += str.charCodeAt(j) * (j % 7 + 1); return h; };
+        v.push(q.principal, q.ratePct, b(q.dscrConstrained), b(q.modelConstrained), b(q.dyConstrained), n(q.debtYield), hs(q.concWhy), b(q.holdCapped),
+          b(q.stabConstrained), n(q.advanceLtvToday), hs(q.advanceWhy), n(q.statedLtv), hs(q.sheetWhy), b(q.guarantorConstrained), hs(q.guarantorWhy),
+          n(q.byLtv), n(q.byDscr), n(q.byCover), n(q.uwDscr), n(q.byDebtYield));
       }
       v.push(E.holdMaxOf(s, p) ?? -1, E.relAdvance(s, p), E.productOpen(s, p) ? 1 : 0);
       for (const c of conds) for (const sp of [undefined, 0.1, 0.5, 0.9]) v.push(E.conditionOk(p, c, sp) ? 1 : 0);

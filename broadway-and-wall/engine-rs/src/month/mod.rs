@@ -2198,7 +2198,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
             let mut v: Vec<f64> = Vec::new();
             for b in &bbls {
-                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let h = s.holdings.get(b).unwrap().clone(); let c = balloon::debt_collateral(s, &mut dv, p, &mut snap, &h, &rec); v.extend([c.value, c.noi, c.hair, c.stab.unwrap_or(-1.0), c.cost_cap.unwrap_or(-1.0), if c.vacant_dirt { 1.0 } else { 0.0 }]); }
+                if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { let h = s.holdings.get(b).unwrap().clone(); let c = balloon::debt_collateral(s, &mut dv, p, &mut snap, &h, &rec); v.extend([c.value, c.noi, c.hair, c.stab.map_or(-1.0, |v| v.value), c.cost_cap.unwrap_or(-1.0), if c.vacant_dirt { 1.0 } else { 0.0 }]); }
                 let (qs, value, payoff) = refi::refi_quotes(s, &mut dv, p, &mut snap, b);
                 v.extend([value, payoff, qs.len() as f64]);
                 for q in &qs { v.extend([q.max_proceeds, q.rate_pct, q.sheet_pct, if q.available { 1.0 } else { 0.0 }]); }
@@ -2321,11 +2321,17 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for value in [2.5e6, 1.2e7, 6e7] { for y in [0.0, 0.045, 0.08] { for k in klasses {
                     i += 1;
                     let c = conds[i % 4];
-                    let stab = if i % 3 == 1 { Some(value * 1.3) } else { None };
+                    let stab = if i % 3 == 1 { Some(pq::StabView { noi_yr: value * y * 1.4, value: value * 1.3 }) } else { None };
                     let g = if i % 5 == 0 { None } else { Some(value * [0.2, 0.9, 3.0, 40.0][i % 4]) };
                     let appr = if i % 7 < 3 { Some(value * (1.0 + (i % 7) as f64 * 0.4)) } else { None };
                     let q = pq::quote(s, &p, value, value * y, k, stab, c, g, appr);
-                    v.extend([q.0, q.1]);
+                    // the whole Quote: flags (-1 absent), the legs (-2 not finite) and the desk's words (a hash; -1 absent)
+                    let b = |x: Option<bool>| x.map_or(-1.0, |t| if t { 1.0 } else { 0.0 });
+                    let n = |x: Option<f64>| x.map_or(-1.0, |t| if t.is_finite() { t } else { -2.0 });
+                    let hs = |x: &Option<String>| x.as_ref().map_or(-1.0, |t| t.encode_utf16().enumerate().fold(0.0, |a, (j, c)| a + c as f64 * ((j % 7) as f64 + 1.0)));
+                    v.extend([q.principal, q.rate_pct, b(Some(q.dscr_constrained)), b(q.model_constrained), b(Some(q.dy_constrained)), n(Some(q.debt_yield)),
+                        hs(&q.conc_why), b(q.hold_capped), b(q.stab_constrained), n(q.advance_ltv_today), hs(&q.advance_why), n(q.stated_ltv), hs(&q.sheet_why),
+                        b(q.guarantor_constrained), hs(&q.guarantor_why), n(q.by_ltv), n(q.by_dscr), n(q.by_cover), n(q.uw_dscr), n(q.by_debt_yield)]);
                 } } }
                 v.extend([pq::hold_max_of(s, &p).unwrap_or(-1.0), pq::rel_advance(s, &p), if pq::product_open(s, &p) { 1.0 } else { 0.0 }]);
                 for c in conds { for sp in [None, Some(0.1), Some(0.5), Some(0.9)] { v.push(if pq::condition_ok(&p, c, sp) { 1.0 } else { 0.0 }); } }

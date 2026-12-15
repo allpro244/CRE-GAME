@@ -370,6 +370,14 @@ func _update() -> void:
 	env.fog_depth_curve = 1.0
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
 	env.fog_aerial_perspective = 0.5
+	if weather in ["rain", "snow"]:
+		# falling rain or snow is a veil from a few metres out: visibility ~1.5 km in rain,
+		# ~0.6 km in snow, so a street 100 m off is already softened
+		env.fog_depth_begin = 15.0
+		env.fog_depth_end = 600.0 if weather == "snow" else 1500.0
+		env.fog_depth_curve = 0.6
+		env.fog_density = 0.9
+		env.fog_aerial_perspective = 0.2
 	env.fog_sun_scatter = 0.35 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0

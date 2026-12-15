@@ -2870,7 +2870,6 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         if !(b.street || b.mine) || b.lim_u == Some(0.0) { continue; }
         let room = b.cap_u.unwrap_or(0.0).floor() - at_start.get(&(b.idx as i64)).copied().unwrap_or(0.0);
         if room > 0.0 { street0.push((bk, room, room / r.wIsland.0)); } } }
-    let w_tot0 = street0.iter().fold(0.0, |t, &(bk, _, free)| t + B.list[bk].w.unwrap_or(1.0) * max(0.0, free));
     let mut in_block: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut resid_movers: Vec<usize> = Vec::new();
     for i in 0..n1 {
@@ -2899,7 +2898,10 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                     let vs: Vec<f64> = street0.iter().map(|&(bk, room, free)| { let sb = &B.list[bk]; let lw = sb.w.unwrap_or(1.0) * max(0.0, free);
                         if room >= a.wt.get(i) && face_of(sb) <= hv.screen && lw > 0.0 { flat_value(&hv, sb.idx, sb.let_, sb.rel.unwrap_or(1.0), sb.unit_sf, &V0) } else { f64::NEG_INFINITY } }).collect();
                     let ws: Vec<f64> = street0.iter().map(|&(bk, _, free)| B.list[bk].w.unwrap_or(1.0) * max(0.0, free)).collect();
-                    let look = reserve_core(&hv, &vs, &ws, w_tot0, NOTICE_M as usize + 1)[NOTICE_M as usize];
+                    // households.ts reserveOf: the mean over the listings it can carry
+                    let mut w_aff = 0.0;
+                    for (k, &(bk, _, _)) in street0.iter().enumerate() { if face_of(&B.list[bk]) <= hv.screen { w_aff += ws[k]; } }
+                    let look = reserve_core(&hv, &vs, &ws, w_aff, NOTICE_M as usize + 1)[NOTICE_M as usize];
                     goes = look > stay;
                 } else { goes = !wants_island(&r, &a, i, &mo.x, offer, MOVE_LOG, b.q.unwrap_or(1.0)); }
             }
@@ -2990,9 +2992,6 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     if rooms.is_empty() && by_hh { for &c in &want { unmet += (a.wt.get(c) / r.wIsland.0).floor() * r.wIsland.0; } }
     if !rooms.is_empty() {
         let list_w = |x: &RoomX| x.bw * max(0.0, x.free);
-        let w_tot = rooms.iter().fold(0.0, |t, x| t + list_w(x));
-        let now_rooms: Vec<usize> = (0..rooms.len()).filter(|k| rooms[*k].room > 0.0).collect();
-        let w_now = now_rooms.iter().fold(0.0, |t, k| t + list_w(&rooms[*k]));
         let mut order = Vec::new();
         let mut doors = HashMap::new();
         for x in &rooms {
@@ -3021,10 +3020,18 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let budget = budget_of(&r, &a, c, &mo.x, mv, 1.0);
             let need = if within { a.wt.get(c) } else { 1.0 };
             let hv = if budget.map_or(false, |b| b > 0.0) { Some(household_view(&r, &a, c, &mo.x, &V, mv)) } else { None };
+            // households.ts: a renter tours what it can carry (2026-12-15)
+            let tour: Vec<usize> = (0..rooms.len()).filter(|&k| hv.as_ref().map_or(true, |hv| face_of(&B.list[rooms[k].bk]) <= hv.screen)).collect();
+            let w_tour = tour.iter().fold(0.0, |t, &k| t + list_w(&rooms[k]));
+            let tour_now: Vec<usize> = tour.iter().copied().filter(|&k| rooms[k].room > 0.0).collect();
+            let w_tour_now = tour_now.iter().fold(0.0, |t, &k| t + list_w(&rooms[k]));
+            if !(w_tour > 0.0) { continue; }
             let res: Option<Vec<f64>> = hv.as_ref().map(|hv| {
                 let vs: Vec<f64> = rooms.iter().map(|x| if x.room >= need && face_of(&B.list[x.bk]) <= hv.screen && list_w(x) > 0.0 { flat_value(hv, x.idx, x.let_, x.rel, B.list[x.bk].unit_sf, &V) } else { f64::NEG_INFINITY }).collect();
                 let ws: Vec<f64> = rooms.iter().map(|x| list_w(x)).collect();
-                reserve_core(hv, &vs, &ws, w_tot, NOTICE_M as usize)
+                let mut w_aff = 0.0;
+                for x in rooms.iter() { if face_of(&B.list[x.bk]) <= hv.screen { w_aff += list_w(x); } }
+                reserve_core(hv, &vs, &ws, w_aff, NOTICE_M as usize)
             });
             let mut h = n;
             while h > 0.0 && !gone.get(c) {
@@ -3034,10 +3041,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 let mut left: i64 = if hv.is_some() { NOTICE_M as i64 } else { 1 } - 1;
                 while left >= 0 && !signed {
                     let mut seen: Vec<usize> = Vec::new();
-                    let pick_room = |R: &mut Rand| { let mut u = R.u() * w_tot; for k in 0..rooms.len() { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } rooms.len() - 1 };
-                    let pick_now = |R: &mut Rand| { let mut u = R.u() * w_now; for &k in &now_rooms { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } now_rooms[now_rooms.len() - 1] };
-                    for _ in 0..SHORTLIST { let x = pick_room(&mut mo.R); if !seen.contains(&x) { seen.push(x); } }
-                    if !now_rooms.is_empty() && !seen.iter().any(|&x| rooms[x].room > 0.0) { for _ in 0..SHORTLIST { let x = pick_now(&mut mo.R); if !seen.contains(&x) { seen.push(x); } } }
+                    let pick_from = |R: &mut Rand, list: &[usize], w: f64| { let mut u = R.u() * w; for &k in list { u -= list_w(&rooms[k]); if u <= 0.0 { return k; } } list[list.len() - 1] };
+                    for _ in 0..SHORTLIST { let x = pick_from(&mut mo.R, &tour, w_tour); if !seen.contains(&x) { seen.push(x); } }
+                    if !tour_now.is_empty() && !seen.iter().any(|&x| rooms[x].room > 0.0) { for _ in 0..SHORTLIST { let x = pick_from(&mut mo.R, &tour_now, w_tour_now); if !seen.contains(&x) { seen.push(x); } } }
                     let mut pick: Option<usize> = None;
                     match hv.as_ref() {
                         None => {

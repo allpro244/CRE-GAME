@@ -1973,8 +1973,11 @@ function keptTaste(a: HouseholdArrays, i: number): number {
  * (The hours a look takes — half a dozen tours at half the wage, USDOT — come
  * to about 1% of a year's rent, and are left out.) [D: no constant.]
  */
-function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW: (x: any) => number, wTot: number, need: number, V: FlatValueCtx, looks = NOTICE_M): number[] {
+function reserveOf(hv: HouseholdView, rooms: { b: Block; room: number }[], listW: (x: any) => number, need: number, V: FlatValueCtx, looks = NOTICE_M): number[] {
   const vs = rooms.map((x) => (x.room >= need && faceOf(x.b) <= hv.screen && listW(x) > 0 ? flatValue(hv, x.b, V) : -Infinity));
+  // its shortlists are drawn from the listings it can carry (the seekers' loop), so the mean is over those
+  let wTot = 0;
+  for (const x of rooms) if (faceOf(x.b) <= hv.screen) wTot += listW(x);
   let mx = -Infinity;
   for (const v of vs) if (v > mx) mx = v;
   let sum = 0;
@@ -4448,7 +4451,6 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     if (room > 0) street0.push({ b, room, free: room / r.wIsland });
   }
   const listW0 = (x: { b: Block; free: number }) => (x.b.w ?? 1) * Math.max(0, x.free);
-  const wTot0 = street0.reduce((t, x) => t + listW0(x), 0);
   const inBlock = new Map<number, number[]>();
   // island households moving for family or other reasons, looking for their next island flat this month
   const residMovers: number[] = [];
@@ -4490,7 +4492,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         if (byHH && (b.street || b.mine) && budget !== undefined && budget > 0) {
           const hv = householdView(r, a, i, e, V0, 0);
           const stay = flatValue(hv, b, V0) + Math.log(Math.max(1, b.let) / Math.max(1, offer)) + hv.sig * keptTaste(a, i) + moveLogOf(a, i, offer, e);
-          const look = reserveOf(hv, street0, listW0, wTot0, a.wt[i], V0, NOTICE_M + 1)[NOTICE_M];
+          const look = reserveOf(hv, street0, listW0, a.wt[i], V0, NOTICE_M + 1)[NOTICE_M];
           goes = look > stay;
         } else goes = !wantsIsland(r, a, i, e, offer, MOVE_LOG, b.q);
       }
@@ -4672,12 +4674,7 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
     // month 36), while the market rent the engine reads for a block has no
     // term for its size. [D: the listing count is the block's own; no constant.]
     const listW = (x: (typeof rooms)[number]) => (x.b.w ?? 1) * Math.max(0, x.free);
-    const wTot = rooms.reduce((t, x) => t + listW(x), 0);
-    const pickRoom = () => { let u = R.u() * wTot; for (const x of rooms) { u -= listW(x); if (u <= 0) return x; } return rooms[rooms.length - 1]; };
-    // ...and among the flats free to move into now (the broker's second look when the list had none)
-    const nowRooms = rooms.filter((x) => x.room > 0);
-    const wNow = nowRooms.reduce((t, x) => t + listW(x), 0);
-    const pickNow = () => { let u = R.u() * wNow; for (const x of nowRooms) { u -= listW(x); if (u <= 0) return x; } return nowRooms[nowRooms.length - 1]; };
+    const pickFrom = (list: typeof rooms, w: number) => { let u = R.u() * w; for (const x of list) { u -= listW(x); if (u <= 0) return x; } return list[list.length - 1]; };
     const doors = (DOORS = new Map<number, { x: number[]; u: number; h: number[]; a: number }>());
     for (const x of rooms) doors.set(x.b.idx, { x: [], u: x.free, h: [], a: Math.log(Math.max(1e-6, x.b.rel ?? 1)) });
     const seekers: { c: number; n: number }[] = [];
@@ -4732,8 +4729,26 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
       const budget = budgetOf(r, a, c, e, within ? 0 : MOVE_LOG);
       const need = within ? a.wt[c] : 1;
       const hv = budget !== undefined && budget > 0 ? householdView(r, a, c, e, V, within ? 0 : MOVE_LOG) : undefined;
+      // A RENTER TOURS WHAT IT CAN CARRY (2026-12-15, with the lease-risk
+      // session). Real renters filter a search by price before they tour.
+      // Every household toured by listing weight whatever its income, so the
+      // ones that could not pass a prime block's income screen still stood at
+      // its door and wrote cards capped at their means, and the block priced
+      // on them as its demand: measured (tools/mdga/flat-bands.mjs, seeds 7919
+      // and 12007, 20 years, on main's search) the prime band's rent swing fell
+      // to 0.46-0.67 of its premium, and buyers priced prime flats for rents
+      // growing slower than the class. Its shortlist, the flats ready now it
+      // falls back on, and the value of looking on (`reserveOf`) are now drawn
+      // from the listings whose face passes the landlord's screen for it
+      // (SCREEN, a fact about the trade); with none, it tours nothing and
+      // writes no card. [D: no constant.]
+      const tour = hv ? rooms.filter((x) => faceOf(x.b) <= hv.screen) : rooms;
+      const wTour = tour.reduce((t, x) => t + listW(x), 0);
+      const tourNow = tour.filter((x) => x.room > 0);
+      const wTourNow = tourNow.reduce((t, x) => t + listW(x), 0);
+      if (!(wTour > 0)) continue;
       // what one more look is worth to it, by the looks it has left before its deadline (`reserveOf`)
-      const res = hv ? reserveOf(hv, rooms, listW, wTot, need, V) : undefined;
+      const res = hv ? reserveOf(hv, rooms, listW, need, V) : undefined;
       // each whole household the agent stands for looks
       for (let h = n; h > 0 && !(c < gone.length && gone[c]); h--) {
         let signed = false;
@@ -4746,8 +4761,8 @@ export function tickHouseholdRegister(s: GameState, parcels: ParcelTable): void 
         for (let left = (hv ? NOTICE_M : 1) - 1; left >= 0 && !signed; left--) {
           // the shortlist, toured whole: a renter compares before it signs
           const seen: typeof rooms = [];
-          for (let k = 0; k < SHORTLIST; k++) { const x = pickRoom(); if (!seen.includes(x)) seen.push(x); }
-          if (nowRooms.length && !seen.some((x) => x.room > 0)) for (let k = 0; k < SHORTLIST; k++) { const x = pickNow(); if (!seen.includes(x)) seen.push(x); }
+          for (let k = 0; k < SHORTLIST; k++) { const x = pickFrom(tour, wTour); if (!seen.includes(x)) seen.push(x); }
+          if (tourNow.length && !seen.some((x) => x.room > 0)) for (let k = 0; k < SHORTLIST; k++) { const x = pickFrom(tourNow, wTourNow); if (!seen.includes(x)) seen.push(x); }
           let pick: (typeof rooms)[number] | undefined;
           if (!hv) {
             // before the opening's books nobody has a budget: the best value on the list

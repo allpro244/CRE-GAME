@@ -1040,6 +1040,60 @@ therefore not it. Two things alternate:
 
 The open fault is the landlords' cycle, not the renters' choice.
 
+### Step 6b: a renter tours what it can carry (2026-12-15)
+
+The lease-risk session found a fault on main: every household toured by
+listing weight, whatever its income. Households that could not pass a prime
+block's income screen still wrote cards at its door, capped at their means,
+and the block priced on them. On main (tools/mdga/flat-bands.mjs, seeds 7919
+and 12007, 20 years) the prime band's rent swing fell to 0.46-0.67 of its
+premium, and buyers priced prime flats for growth 0.6-1.7% a year under the
+class. The owner chose to build their fix here, on this branch's search
+(2026-12-15).
+
+**What was built.** A household with a budget draws each shortlist only
+from listings whose face passes the landlord's screen for it
+(faceOf(b) <= SCREEN x pay / 12):
+- the same set feeds the "flats ready now" fallback;
+- the same set feeds the value of looking on (`reserveOf`, at renewal and
+  in the search);
+- one that can carry none tours nothing and writes no card.
+
+Real renters filter a search by price before they tour. No constant was
+added.
+
+**Measured** (flat-bands, 20 years, swing of prime bands 8 and 7 at month
+228, then buyers' remembered growth for prime, % a year):
+- this branch before 6b:
+  - seed 7919: 0.93 and 1.05; +0.2 to -0.2;
+  - seed 12007: 0.99 and 1.03; +0.3 and +0.1.
+- after 6b:
+  - seed 7919: 0.94 and 1.04;
+  - seed 12007: 0.96 and 1.04;
+  - growth within ±0.4 either way.
+  Prime is unchanged within noise.
+
+**What it exposed: the opening's rents rest on failed matches.** At month
+0 on seed 12007 the flats index opens at 26.5 against 22.2 before 6b
+(+19%). It then falls 23% in fourteen months while vacancy rises from 9%
+to 12%; before 6b it eased 6% and vacancy fell from 9% to 5%. Seed 7919
+opens 6% higher. Taken apart, each of three realistic fixes raises the
+opening on its own:
+- the shortlist drawn from what a household can carry;
+- the "flats ready now" fallback rebuilt per seeker, so flats let earlier
+  in the month drop out (it was built once a month and went stale);
+- the value of looking on, averaged over the affordable listings.
+
+The opening's rent level depended on households failing to find flats: a
+fake prop (CLAUDE.md, "when a fix makes a headline number worse"). The
+mechanism is kept on this branch pending the owner's call. The fix
+belongs in how the opening sets its starting rents, as step 7 work
+before #1249 merges.
+
+This branch's search (each household values each flat itself, with a card
+capped at its means) had already removed most of main's prime discount.
+6b removes what remained: the cards from households that could never sign.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

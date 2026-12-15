@@ -16,6 +16,7 @@ pub mod deedexit;
 pub mod firmdeals;
 pub mod quiet;
 pub mod sales;
+pub mod buy;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -151,6 +152,7 @@ pub mod corporate;
 pub mod runner;
 pub mod auction;
 pub mod takeovers;
+pub mod offtape;
 pub mod sellerread;
 pub mod tenant;
 pub mod why_econ;
@@ -196,6 +198,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickCorporate" => lots::with_parcels(|p| corporate::tick_corporate(s, p)),
         "tickAuction" => lots::with_parcels(|p| auction::tick_auction(s, p)),
         "tickRivalTakeovers" => lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)),
+        "maybeLandFund" => lots::with_parcels(|p| firmentry::maybe_land_fund(s, p)),
+        "tickForeignMoney" => firmentry::tick_foreign_money(s),
+        "maybeNewFirm" => firmentry::maybe_new_firm(s),
+        "maybeSuccessorFunds" => lots::with_parcels(|p| firmentry::maybe_successor_funds(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),
         "tickPlanning" => planning::tick_planning(s),
@@ -271,6 +277,39 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: the pieces your purchase reads (buy.rs; test/rs-step.mjs buyPiecesAll)
+        "buyPiecesAll" => return lots::with_parcels(|p| {
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let mut bs: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+            bs.extend(s.approaches.keys().map(String::from));
+            bs.extend(p.keys().enumerate().filter(|(i, _)| i % 29 == 5).map(|(_, b)| b.to_string()));
+            for b in &bs {
+                nums.push(buy::incoming_deposits(s, b));
+                let mut snap = lots::TownSnap::new(s, p);
+                words.push(lots::resolve_rec(p, s, &mut snap, b).map_or("-".to_string(), |rec| buy::conveyed_grade(s, &rec, b).to_string()));
+            }
+            nums.push(buy::fund_split_of(s));
+            for eq in [0.0, 1e6, 3e7] { for sp in [0.0, 0.4, 1.0] {
+                let c = buy::split_cheques(s, eq, sp, 5e6);
+                nums.extend([c.fund_part, c.from_fund_cash, c.fund_call, c.sponsor_part, c.fund_short as u8 as f64, c.sponsor_short as u8 as f64, c.entitled]);
+            } }
+            let rk = s.raises.as_ref().and_then(|m| m.keys().next().map(String::from));
+            nums.extend([buy::held_by_raises(s, None), buy::held_by_raises(s, rk.as_deref())]);
+            words.extend([buy::describe_firm(s, true), buy::describe_firm(s, false)]);
+            let hs: Vec<(f64, String)> = s.holdings.0.iter().take(3).map(|(_, h)| (h.costBasis.0, h.condition.as_str().to_string())).collect();
+            for (cb, cond) in &hs { for pr in quote::products() {
+                let r = buy::player_rate(s, &pr, 6.0 + cb % 3.0, cb * 0.6, *cb, cb * 0.06, Some(cond), Some("office"), None, None, None, None);
+                nums.extend([r.0, r.1, buy::all_in_cost_pct(&pr, r.0)]);
+            } }
+            let lis: Vec<String> = s.listings.iter().take(6).map(|l| l.bbl.clone()).collect();
+            for b in &lis {
+                buy::credit_broker_fee(s, b);
+                let a = buy::record_allocation(s, b, "x", 1e7, 0.3, 0.8);
+                let c = buy::record_allocation(s, b, "x", 1e7, 0.9, 0.8);
+                nums.extend([a as u8 as f64, c as u8 as f64]);
+            }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
         }),
         // not a step: the quiet listing's offer on each of your deeds on sale, from a room of the first five living
         // firms (sales.rs quiet_offer; test/rs-step.mjs quietOfferAll)
@@ -2103,6 +2142,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if i % 2 == 0 { let town = maturities::Town::new(s, p); transfer::size_dev_team_with(s, i, Some(&town)); } else { transfer::size_dev_team(s, i); }
             }
         }),
+        "tickOffTape" => lots::with_parcels(|p| offtape::tick_off_tape(s, p)),
         "deskCallsAll" => return lots::with_parcels(|p| {
             let calls = deskcalls::desk_calls(s, p);
             let nn = |v: f64| crate::state::JsNum(v);

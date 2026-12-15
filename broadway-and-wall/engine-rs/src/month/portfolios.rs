@@ -13,7 +13,8 @@ use super::{firmops, holding, land, lots, room, value};
 use super::tables as T;
 
 type P = JsMap<ParcelRecord>;
-fn money(x: f64) -> String { super::demand::money(x) }
+/// portfoliosale.ts money (its own: millions to one place, thousands with no separator), as takeprivate.ts.
+fn money(x: f64) -> String { super::takeprivate::money(x) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) { s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None }); }
 fn owner_ix(s: &GameState, bbl: &str) -> Option<usize> { s.rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)) }
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * super::nation::draw(s, "econ") }

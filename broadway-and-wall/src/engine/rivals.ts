@@ -4935,7 +4935,7 @@ export function gainsTax(s: GameState, r: Rival, bbl: string, rec: ParcelRecord 
 // the ask takes it at the ask, and once the frame has sat a year unsold the
 // receiver takes the best bid there is, as a receiver's sale clears at what
 // the market pays [D: the bids are the firms' own numbers, frameBid].
-function rescueOrphan(s: GameState, parcels: ParcelTable) {
+export function rescueOrphan(s: GameState, parcels: ParcelTable) {
   const stalled = (s.cityJobs ?? []).filter((j) => j.orphaned && j.listedM !== undefined && s.month - j.listedM >= 6);
   for (const j of stalled) rescueOne(s, parcels, j);
 }
@@ -5073,7 +5073,7 @@ interface SiteStart {
   /** Without the scheme: its next plan's value (a building) or the banker's hold (dirt), and what a buyer nets it, $. */
   alt: number; net: number; ask: number;
 }
-function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
+export function reviewOwnSites(s: GameState, parcels: ParcelTable, r: Rival) {
   if (!r.bbls.length) return;
   const m = mindOf(s, r);
   const busy = new Set((s.cityJobs ?? []).map((j) => j.bbl));

@@ -476,6 +476,7 @@ def legs_off_hands(ob, B):
 
 
 SKIRTS = {"female_elegantsuit01"}
+SHORTS = {"female_casualsuit02"}     # outfits whose bottoms are shorts (winter: worn as trousers)
 
 
 def skirt_weights(g, hip, knee, flare=True):
@@ -502,6 +503,301 @@ def skirt_weights(g, hip, knee, flare=True):
 
 
 COAT, PADDED = 22, 23
+SCARF = 24
+
+
+def tailored_coats(ob, J, under):
+    """Tailored wool coats, lofted ring by ring round the body in the A pose (so they are posed
+    with it): each ring the convex hull of the body and what is worn under it at that height
+    (the support function, angle by angle), stood off for the cloth and its ease, smoothed up
+    and down so the anatomy goes; from the hips it falls straight. A centre-front opening with
+    an overlap, a V at the chest with lapels, a turn-down collar, set-in sleeves to the wrist
+    with a cuff, a turned hem; the front parts a little at the hem.
+    Part 80 the long overcoat (just above the knee), 82 the short double-breasted pea coat.
+    UV: torso u = round the body from the front (0..1), v = height; sleeves u = 2 + along the
+    arm; collar u = 3 + round; lapels u = 4 + across (the shader draws seams, buttons, pockets
+    and the back vent from these)."""
+    hip_z = (J["r-upper-leg"].z + J["l-upper-leg"].z) / 2
+    knee_z = (J["r-knee"].z + J["l-knee"].z) / 2
+    neck_z = J["neck"].z
+    sh_z = (J["r-shoulder"].z + J["l-shoulder"].z) / 2
+    arms = [(J["%s-shoulder" % m], J["%s-elbow" % m], J["%s-hand" % m]) for m in ("r", "l")]
+    cloud = [v.co.copy() for v in ob.data.vertices] + [v.co.copy() for g in under for v in g.data.vertices]
+
+    def on_arm(p):
+        for (sh, el, wr) in arms:
+            ab = el - sh
+            t = (p - sh).dot(ab) / ab.length_squared
+            if t > 0.02 and (p - (sh + ab * min(1.0, t))).length < 0.11:
+                return True
+            ab2 = wr - el
+            t2 = (p - el).dot(ab2) / ab2.length_squared
+            if t2 > -0.1 and (p - (el + ab2 * min(2.2, t2))).length < 0.12:      # (the hand and fingers too)
+                return True
+        return False
+    trunk = [p for p in cloud if p.z < neck_z + 0.02 and abs(p.x) < 0.3 and not on_arm(p)]
+    armpts = [[p for p in cloud if p.z < sh_z + 0.08 and on_arm(p) and (p.x > 0) == (sh.x > 0)] for (sh, el, wr) in arms]
+    N = 40
+    out = []
+    for part, hem_z, ease, lap_w, db in ((80, knee_z + 0.07, 0.03, 0.075, False), (82, hip_z - 0.2, 0.026, 0.09, True)):
+        top_z = neck_z - 0.045
+        nl = max(8, int((top_z - hem_z) / 0.04))
+        zs = [hem_z + (top_z - hem_z) * i / nl for i in range(nl + 1)]
+        # each level's centre and support radius per angle (theta 0 = the front, +y)
+        R, C = [], []
+        for z in zs:
+            sl = [p for p in trunk if abs(p.z - z) < 0.025]
+            if len(sl) < 8:
+                sl = [p for p in trunk if abs(p.z - z) < 0.06]
+            cy = (min(p.y for p in sl) + max(p.y for p in sl)) / 2 if sl else 0.0
+            C.append(cy)
+            rr = []
+            for k in range(N):
+                th = 2 * math.pi * k / N
+                d = Vector((math.sin(th), math.cos(th), 0))
+                rr.append(max(((p.x) * d.x + (p.y - cy) * d.y for p in sl), default=0.1))
+            R.append(rr)
+        # from the hips' widest ring down the coat falls straight (a whisper of A-line)
+        iw = max((i for i, z in enumerate(zs) if hip_z - 0.12 < z < hip_z + 0.06), key=lambda i: sum(R[i]))
+        for i in range(iw):
+            f = 1.0 + 0.04 * (zs[iw] - zs[i]) / max(0.1, zs[iw] - hem_z)
+            R[i] = [max(a, b * f) if zs[i] > hip_z - 0.25 else b * f for a, b in zip(R[i], R[iw])]
+            C[i] = C[iw]
+        # smooth: round each ring, then up and down the body (no anatomy under wool)
+        for it in range(3):
+            R = [[(r[(k - 1) % N] + 2 * r[k] + r[(k + 1) % N]) / 4 for k in range(N)] for r in R]
+        for it in range(4):
+            R = [R[0]] + [[(R[i - 1][k] + 2 * R[i][k] + R[i + 1][k]) / 4 for k in range(N)] for i in range(1, len(R) - 1)] + [R[-1]]
+        # the shoulders' tops slope in to a ring round the base of the neck, where the collar sits
+        nz = neck_z + 0.012
+        npts = [p for p in cloud if abs(p.z - nz) < 0.02 and abs(p.x) < 0.12 and not on_arm(p)]
+        ncy = (min(p.y for p in npts) + max(p.y for p in npts)) / 2 if npts else C[-1]
+        Rn = []
+        for k in range(N):
+            th = 2 * math.pi * k / N
+            d = Vector((math.sin(th), math.cos(th), 0))
+            Rn.append(max(((p.x) * d.x + (p.y - ncy) * d.y for p in npts), default=0.06) + 0.012 - ease)
+        for it in range(3):
+            Rn = [(Rn[(k - 1) % N] + 2 * Rn[k] + Rn[(k + 1) % N]) / 4 for k in range(N)]
+        zs.append(nz); R.append(Rn); C.append(ncy)
+        top_z = nz
+        top_b = sh_z - (0.3 if part == 80 else 0.27)            # the top button: the V of the lapels ends here
+        bm = bmesh.new()
+        uvl = bm.loops.layers.uv.new("UVMap")
+
+        def ring_pt(i, th, extra=0.0):
+            k = (th / (2 * math.pi)) * N
+            k0 = int(math.floor(k)) % N; k1 = (k0 + 1) % N; f = k - math.floor(k)
+            r = R[i][k0] * (1 - f) + R[i][k1] * f + ease + extra
+            return Vector((math.sin(th) * r, C[i] + math.cos(th) * r, zs[i]))
+
+        def gap(i):
+            z = zs[i]
+            g = 0.0
+            if z < hem_z + 0.26:
+                g = 0.07 * (1.0 - (z - hem_z) / 0.26)            # the front parts at the hem
+            if z > top_b:
+                g = max(g, 0.42 * ((z - top_b) / (top_z - top_b)) ** 0.8)   # the V at the chest
+            return g
+        rows = []
+        for i in range(len(zs)):
+            g = gap(i)
+            row = []
+            for k in range(N + 1):
+                th = g + (2 * math.pi - 2 * g) * k / N
+                # the right front laps over the left: its edge stands a few mm proud
+                extra = 0.006 if k == N else (0.003 if k == N - 1 else 0.0)
+                row.append((bm.verts.new(ring_pt(i, th, extra)), (0.999 * k / N, zs[i])))
+            rows.append(row)
+        for i in range(len(rows) - 1):
+            for k in range(N):
+                vs = [rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]]
+                f = bm.faces.new([v for v, _ in vs])
+                for l, (_, uv) in zip(f.loops, vs):
+                    l[uvl].uv = uv
+        # the turned hem: a band inside, so the hem has a thickness from below
+        inner = []
+        for k in range(N + 1):
+            v0 = rows[0][k][0]
+            c = Vector((0, C[0], v0.co.z))
+            dv = (v0.co - c); dv.z = 0
+            inner.append(bm.verts.new(v0.co - dv.normalized() * 0.008 + Vector((0, 0, 0.035))))
+        for k in range(N):
+            vs = [(rows[0][k + 1][0], (0.999 * (k + 1) / N, zs[0])), (rows[0][k][0], (0.999 * k / N, zs[0])), (inner[k], (0.999 * k / N, zs[0] - 0.01)), (inner[k + 1], (0.999 * (k + 1) / N, zs[0] - 0.01))]
+            f = bm.faces.new([v for v, _ in vs])
+            for l, (_, uv) in zip(f.loops, vs):
+                l[uvl].uv = uv
+        # lapels: from the top button up the V, folded back over the chest, notched below the collar
+        it = len(zs) - 1
+        for side in (0, 1):
+            strip = []
+            for i in range(len(zs)):
+                if zs[i] < top_b - 0.01:
+                    continue
+                g = gap(i)
+                q = (zs[i] - top_b) / (top_z - top_b)
+                w = lap_w * min(1.0, q * 3.0) * (0.35 if 0.8 < q < 0.9 else 1.0) * (1.0 - 0.4 * max(0.0, q - 0.9) * 10)
+                wt = w / max(0.12, sum(R[i]) / N)
+                th0 = g if side == 0 else 2 * math.pi - g
+                th1 = th0 + (wt if side == 0 else -wt)
+                strip.append((bm.verts.new(ring_pt(i, th0, 0.004)), bm.verts.new(ring_pt(i, th1, 0.007)), zs[i]))
+            for j in range(len(strip) - 1):
+                a0, a1, z0 = strip[j]; b0, b1, z1 = strip[j + 1]
+                vs = [(a0, (4.0, z0)), (a1, (4.9, z0)), (b1, (4.9, z1)), (b0, (4.0, z1))]
+                if side == 1:
+                    vs = vs[::-1]
+                f = bm.faces.new([v for v, _ in vs])
+                for l, (_, uv) in zip(f.loops, vs):
+                    l[uvl].uv = uv
+        # a turn-down collar: up round the neck from the top ring, then folded down over it
+        cg = gap(it)
+        prof = [(0.0, 1.0, 0.0), (0.035, 0.98, 0.0), (0.06, 1.04, 0.004), (0.045, 1.16, 0.01), (0.015, 1.24, 0.012)]
+        crow = []
+        for j, (dz, sc, ex) in enumerate(prof):
+            row = []
+            for k in range(N + 1):
+                th = cg * 0.7 + (2 * math.pi - 1.4 * cg) * k / N
+                pt = ring_pt(it, th, 0.0)
+                c = Vector((0, C[it], zs[it]))
+                d = pt - c
+                row.append(bm.verts.new(c + Vector((d.x * sc, d.y * sc, dz)) + Vector((d.x, d.y, 0)).normalized() * ex))
+            crow.append(row)
+        for j in range(len(crow) - 1):
+            for k in range(N):
+                vs = [(crow[j][k], (3 + 0.99 * k / N, j)), (crow[j][k + 1], (3 + 0.99 * (k + 1) / N, j)), (crow[j + 1][k + 1], (3 + 0.99 * (k + 1) / N, j + 1)), (crow[j + 1][k], (3 + 0.99 * k / N, j + 1))]
+                f = bm.faces.new([v for v, _ in vs])
+                for l, (_, uv) in zip(f.loops, vs):
+                    l[uvl].uv = uv
+        # set-in sleeves: rings along shoulder -> elbow -> wrist, each the hull of the arm (and
+        # the sleeve under it) round the axis there; a cuff at the wrist
+        for ai, (sh, el, wr) in enumerate(arms):
+            pts = armpts[ai]
+            L1 = (el - sh).length; L2 = (wr - el).length
+            ns = 14
+            ring_list = []
+            for j in range(ns + 1):
+                sdist = -0.06 + (L1 + L2 + 0.06) * j / ns          # from inside the shoulder to the wrist
+                if sdist < L1:
+                    c = sh + (el - sh).normalized() * sdist
+                    a = (el - sh).normalized() if sdist < L1 - 0.06 else ((el - sh).normalized() + (wr - el).normalized()).normalized()
+                else:
+                    c = el + (wr - el).normalized() * (sdist - L1)
+                    a = (wr - el).normalized() if sdist > L1 + 0.06 else ((el - sh).normalized() + (wr - el).normalized()).normalized()
+                e1 = a.cross(Vector((0, 1, 0))).normalized()
+                e2 = a.cross(e1).normalized()
+                sl = [p for p in pts if abs((p - c).dot(a)) < 0.03 and ((p - c) - a * (p - c).dot(a)).length < 0.13]
+                rr = []
+                for k in range(16):
+                    th = 2 * math.pi * k / 16
+                    d = e1 * math.cos(th) + e2 * math.sin(th)
+                    rr.append(max(((p - c).dot(d) for p in sl), default=0.05))
+                ring_list.append((c, a, e1, e2, rr, max(0.0, sdist) / (L1 + L2)))
+            # smooth the radii round and along (and never thinner than a wrist)
+            rs = [r[4] for r in ring_list]
+            for itn in range(3):
+                rs = [[(r[(k - 1) % 16] + 2 * r[k] + r[(k + 1) % 16]) / 4 for k in range(16)] for r in rs]
+            for itn in range(3):
+                rs = [rs[0]] + [[(rs[j - 1][k] + 2 * rs[j][k] + rs[j + 1][k]) / 4 for k in range(16)] for j in range(1, len(rs) - 1)] + [rs[-1]]
+            srows = []
+            for j, (c, a, e1, e2, _, t) in enumerate(ring_list):
+                cuff = 0.006 if t > 0.9 else 0.0
+                row = []
+                for k in range(17):
+                    th = 2 * math.pi * (k % 16) / 16
+                    d = e1 * math.cos(th) + e2 * math.sin(th)
+                    row.append(bm.verts.new(c + d * (max(0.045, rs[j][k % 16]) + 0.022 + cuff)))
+                srows.append((row, t))
+            # the cuff's edge turned in
+            c, a, e1, e2, _, t = ring_list[-1]
+            row = []
+            for k in range(17):
+                th = 2 * math.pi * (k % 16) / 16
+                d = e1 * math.cos(th) + e2 * math.sin(th)
+                row.append(bm.verts.new(c - a * 0.02 + d * (max(0.045, rs[-1][k % 16]) + 0.012)))
+            srows.append((row, 1.0))
+            for j in range(len(srows) - 1):
+                (r0, t0), (r1, t1) = srows[j], srows[j + 1]
+                for k in range(16):
+                    u0 = 2 + 0.99 * max(0.0, t0); u1 = 2 + 0.99 * max(0.0, t1)
+                    vs = [(r0[k], (u0, k / 16)), (r0[k + 1], (u0, (k + 1) / 16)), (r1[k + 1], (u1, (k + 1) / 16)), (r1[k], (u1, k / 16))]
+                    if ai == 1:
+                        vs = vs[::-1]
+                    f = bm.faces.new([v for v, _ in vs])
+                    for l, (_, uv) in zip(f.loops, vs):
+                        l[uvl].uv = uv
+        bm.normal_update()
+        # faces wound inward (the lofts' order) are turned out: the coat is seen from outside
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new("coat%d" % part)
+        bm.to_mesh(me)
+        bm.free()
+        for pl in me.polygons:
+            pl.use_smooth = True
+        g = bpy.data.objects.new("coat%d" % part, me)
+        scene.collection.objects.link(g)
+        g["part"] = part; g["region"] = COAT; g["layer"] = -1
+        out.append(g)
+    return out
+
+
+def coat_weights(body, g, hip, knee, thighs):
+    """A tailored coat's weights by its parts (its UV u says which): the trunk from the body's
+    trunk (never an arm), from the hips down the pelvis and more and more of the nearer thigh
+    (the front parts as the legs move); sleeves from the arm on their side; collar and lapels
+    from the chest and neck. thighs: the thigh bones' heads (R, L)."""
+    from mathutils.kdtree import KDTree
+    names = {x.index: x.name for x in body.vertex_groups}
+    sw = [[(names[x.group], x.weight) for x in v.groups] for v in body.data.vertices]
+    arm = ("hand", "forearm", "upper_arm", "shoulder")
+
+    def tree(ok):
+        ids = [v.index for v in body.data.vertices if sw[v.index] and ok(v.index)]
+        kd = KDTree(max(1, len(ids)))
+        for i in ids:
+            kd.insert(body.data.vertices[i].co, i)
+        kd.balance()
+        return kd
+    dom = [max(x, key=lambda y: y[1])[0] if x else "" for x in sw]
+    kd_trunk = tree(lambda i: not dom[i].startswith(arm) and not dom[i].startswith(("thigh", "shin", "foot")))
+    kd_arm = {sx: tree(lambda i, sx=sx: dom[i].startswith(arm) and dom[i].endswith(sx) and not dom[i].startswith("shoulder"))
+              for sx in (".R", ".L")}
+    side_of = {".R": thighs[0].x > 0}
+    zone = [0] * len(g.data.vertices)
+    uvz = [0.0] * len(g.data.vertices)
+    uvd = g.data.uv_layers[0].data
+    for pl in g.data.polygons:
+        for li in pl.loop_indices:
+            zone[g.data.loops[li].vertex_index] = int(uvd[li].uv[0])
+            uvz[g.data.loops[li].vertex_index] = uvd[li].uv[0]
+    g.vertex_groups.clear()
+    groups = {n: g.vertex_groups.new(name=n) for n in set(names.values())}
+    for v in g.data.vertices:
+        z = zone[v.index]
+        if z == 2:
+            sx = ".R" if (v.co.x > 0) == side_of[".R"] else ".L"
+            _, i, _ = kd_arm[sx].find(v.co)
+            ws = sw[i]
+            # the sleeve's head is sewn into the coat: it moves with the trunk as well
+            tt = uvz[v.index] - 2.0
+            if tt < 0.14:
+                k = 1.0 - tt / 0.14
+                _, j, _ = kd_trunk.find(v.co)
+                acc = {}
+                for n, w in ws:
+                    acc[n] = acc.get(n, 0.0) + w * (1.0 - 0.6 * k)
+                for n, w in sw[j]:
+                    acc[n] = acc.get(n, 0.0) + w * 0.6 * k
+                ws = list(acc.items())
+        elif z == 0 and v.co.z < hip.z:
+            t = max(0.0, min(1.0, (hip.z - v.co.z) / max(0.05, hip.z - knee.z)))
+            near_r = (v.co - thighs[0]).length < (v.co - thighs[1]).length
+            ws = [("pelvis", 1.0 - 0.5 * t), ("thigh.R", (0.32 if near_r else 0.18) * t), ("thigh.L", (0.18 if near_r else 0.32) * t)]
+        else:
+            _, i, _ = kd_trunk.find(v.co)
+            ws = sw[i]
+        for n, w in ws:
+            if n in groups and w > 0:
+                groups[n].add([v.index], w, "REPLACE")
 
 
 def coat_items(fem, ob, J, under=()):
@@ -529,7 +825,8 @@ def coat_items(fem, ob, J, under=()):
         for i, c in enumerate(pts):
             ukd.insert(c, i)
         ukd.balance()
-    for part, region, low, thick in ((80, COAT, hip_z - 0.12, 0.028), (81, PADDED, hip_z - 0.06, 0.032)):
+    out += tailored_coats(ob, J, under)
+    for part, region, low, thick in ((81, PADDED, hip_z - 0.06, 0.032),):
         bm = bmesh.new()
         bm.from_mesh(me0)
         bm.normal_update()
@@ -578,14 +875,6 @@ def coat_items(fem, ob, J, under=()):
             for (gco, _, _) in (ukd.find_range(v.co, 0.06) if ukd else ()):
                 off = max(off, min(0.06, (gco - v.co).dot(v.normal) + 0.008))
             v.co += v.normal * off
-        if part == 80:
-            # the skirt of the coat, hanging from the hips to below the knee
-            hw = abs(J["r-upper-leg"].x - J["l-upper-leg"].x)
-            # (it flares from the hips' width, deeper side to side than front to back, and
-            # starts inside the shell's hem so no gap opens between them)
-            c = bmesh.ops.create_cone(bm, cap_ends=False, segments=24, radius1=hw * 1.5, radius2=hw * 1.2, depth=hip_z - knee_z + 0.02)
-            for v in c["verts"]:
-                v.co = Vector((v.co.x, v.co.y * 0.78, v.co.z)) + Vector((0, (J["r-upper-leg"].y + J["l-upper-leg"].y) / 2 - 0.01, (hip_z + knee_z) / 2 - 0.08))
         me = bpy.data.meshes.new("coat%d" % part)
         bm.to_mesh(me)
         bm.free()
@@ -689,6 +978,11 @@ def mh_body(fem, items=()):
     weigh(ob, rig)
     for g in worn:
         # clothes and coats take the body's own weights (a coat is the body's surface stood off)
+        if g.get("part", 0) in (80, 82):
+            coat_weights(ob, g, (J["r-upper-leg"] + J["l-upper-leg"]) / 2, (J["r-knee"] + J["l-knee"]) / 2, (J["r-upper-leg"], J["l-upper-leg"]))
+            m = g.modifiers.new("arm", "ARMATURE")
+            m.object = rig
+            continue
         copy_weights(ob, g)
         if g.name.split(".")[0] in SKIRTS:
             skirt_weights(g, (J["r-upper-leg"] + J["l-upper-leg"]) / 2, (J["r-knee"] + J["l-knee"]) / 2)
@@ -792,6 +1086,17 @@ def mh_parts(fem, P, ob, B, eyes, er, worn=()):
         e = Vector((sx * 0.095, front, fz))
         P.bar(a, m, 0.022, PACK, "spine", part=8)
         P.bar(m, e, 0.022, PACK, "spine", part=8)
+    # a scarf (83), worn with a coat: wrapped round the neck, one end hanging down the front
+    nk = bone["neck"][0]
+    nr = max(0.05, max((abs(v.co.x) for v in ob.data.vertices if abs(v.co.z - nk.z - 0.03) < 0.02), default=0.06))
+    for j in range(12):
+        a0 = 2 * math.pi * j / 12; a1 = 2 * math.pi * (j + 1) / 12
+        p0 = nk + Vector((math.sin(a0) * (nr + 0.045), math.cos(a0) * (nr + 0.05), 0.015 - 0.025 * math.cos(a0)))
+        p1 = nk + Vector((math.sin(a1) * (nr + 0.045), math.cos(a1) * (nr + 0.05), 0.015 - 0.025 * math.cos(a1)))
+        P.bar(p0, p1, 0.06, SCARF, "neck", part=83)
+    cz = nk.z - 0.2
+    cf = max((c.y for c in cl if abs(c.z - cz) < 0.04 and abs(c.x) < 0.1), default=nk.y + 0.1) + 0.045
+    P.box(Vector((0.035, cf - 0.012, nk.z - 0.16)), (0.065, 0.014, 0.28), SCARF, "chest", part=83)
     # the phone and umbrella in the right hand (4, 5)
     hand = bone["hand.R"][0] + (bone["hand.R"][1] - bone["hand.R"][0]) * 0.5
     P.box(hand + Vector((-0.035, 0.03, 0.0)), (0.012, 0.075, 0.15), PHONE, "hand.R", part=4)
@@ -848,8 +1153,8 @@ def build(fem, level, outfit=None):
         # keep their shape)
         # about 15k / 6k / 2k triangles drawn for a person near / mid / far
         for o in [ob] + worn:
-            kind = "body" if o is ob else ("hair" if o.get("region") == HAIRTEX else ("coat" if o.get("part", 0) >= 80 else "cloth"))
-            ratio = {"body": (0.3, 0.1, 0.03), "hair": (0.6, 0.25, 0.1), "coat": (0.5, 0.2, 0.06), "cloth": (0.45, 0.16, 0.05)}[kind][2 - level]
+            kind = "body" if o is ob else ("hair" if o.get("region") == HAIRTEX else ("tcoat" if o.get("part", 0) in (80, 82) else ("coat" if o.get("part", 0) >= 80 else "cloth")))
+            ratio = {"body": (0.3, 0.1, 0.03), "hair": (0.6, 0.25, 0.1), "coat": (0.5, 0.2, 0.06), "tcoat": (1.0, 0.4, 0.12), "cloth": (0.45, 0.16, 0.05)}[kind][2 - level]
             if ratio < 1.0:
                 dm = o.modifiers.new("dec", "DECIMATE")
                 dm.ratio = ratio
@@ -861,21 +1166,12 @@ def build(fem, level, outfit=None):
         legs_off_hands(ob, B)
         bb = {b[0]: b for b in B}
         for g in worn:
+            if g.get("part", 0) in (80, 82):
+                coat_weights(ob, g, (bb["thigh.R"][2] + bb["thigh.L"][2]) / 2, (bb["thigh.R"][3] + bb["thigh.L"][3]) / 2, (bb["thigh.R"][2], bb["thigh.L"][2]))
+                continue
             copy_weights(ob, g, waist_z=(bb["thigh.R"][2].z + bb["thigh.L"][2].z) / 2 + 0.08)
             if g.name.split(".")[0] in SKIRTS:
                 skirt_weights(g, (bb["thigh.R"][2] + bb["thigh.L"][2]) / 2, (bb["thigh.R"][3] + bb["thigh.L"][3]) / 2, flare=False)
-            if g.get("part", 0) == 80:
-                # the overcoat's skirt swings from the hips, not with each leg
-                hz = (B[[b[0] for b in B].index("thigh.R")][2].z)
-                pv = g.vertex_groups.get("pelvis") or g.vertex_groups.new(name="pelvis")
-                for v in g.data.vertices:
-                    if v.co.z < hz - 0.03:
-                        k = min(1.0, (hz - 0.03 - v.co.z) / 0.15) * 0.75
-                        for x in v.groups:
-                            gr = g.vertex_groups[x.group]
-                            if gr.name != "pelvis":
-                                gr.add([v.index], x.weight * (1.0 - k), "REPLACE")
-                        pv.add([v.index], k, "ADD")
         # now the body under the clothes can go
         ga = ob.data.attributes.get("gone")
         if ga is not None:
@@ -908,7 +1204,11 @@ def build(fem, level, outfit=None):
     me.calc_loop_triangles()
     # the skirt (7): a flared cone over the hips to the knee on the body's own mesh
     vinfo = []
-    dressed = use_mh and any(g.get("part", -1) == 0 for g in worn)
+    # (an outfit with its own trousers or skirt: what shows of the legs is skin; a work jacket
+    # alone keeps the drawn trousers)
+    hipz = min(b[2].z for b in B if b[0].startswith("thigh")) if use_mh else 0.9
+    shorts = use_mh and any(g.get("part", -1) == 0 and g.name.split(".")[0] in SHORTS for g in worn)
+    dressed = use_mh and any(g.get("part", -1) == 0 and min(v.co.z for v in g.data.vertices) < hipz - 0.1 for g in worn)
     for v in me.vertices:
         ws = sorted(((g.weight, BONES.index(gname[g.group])) for g in v.groups if gname[g.group] in BONES), reverse=True)[:4]
         if not ws:
@@ -931,7 +1231,10 @@ def build(fem, level, outfit=None):
             tri.append(len(verts))
             if buv is not None:
                 u = buv[li].uv
-                c2 = (u[0], u[1], -2.0, 0.0)        # the skin: one of the build's skin layers
+                # the skin: one of the build's skin layers. w: +2 the build wears shorts, +4 a leg
+                # (thigh, shin, foot), so the shader can cover legs, and only legs, in winter
+                leg = BONES[ws[0][1]].startswith(("thigh", "shin", "foot"))
+                c2 = (u[0], u[1], -2.0, (2.0 if shorts else 0.0) + (4.0 if leg else 0.0))
             else:
                 c2 = (0.0, 0.0, -1.0, 0.0)
             verts.append((co, n, (side, 0), (reg, 0), ws, c2))
@@ -956,7 +1259,7 @@ def build(fem, level, outfit=None):
                 v = gm.vertices[vi]
                 uv = uvd[li].uv if uvd else (0.0, 0.0)
                 tri.append(len(verts))
-                verts.append((v.co.copy(), v.normal.copy(), (0, g["part"]), (g["region"], 0), gw[vi], (uv[0], uv[1], float(g["layer"]), 1.0 if g["layer"] >= 0 else 0.0)))
+                verts.append((v.co.copy(), v.normal.copy(), (0, g["part"]), (g["region"], 0), gw[vi], (uv[0], uv[1], float(g["layer"]), (2.0 if g.name.split(".")[0] in SHORTS else 1.0) if g["layer"] >= 0 else 0.0)))
             tris.append(tri)
         if g.get("part", -1) == 0:
             clothw += [(v.co.copy(), gw[i]) for i, v in enumerate(gm.vertices)]

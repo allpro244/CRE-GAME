@@ -228,7 +228,8 @@ func _on_ground(p: Vector2) -> bool:
 # parked cars) load while world.gd builds the buildings.
 const GROUND_TEX := ["concrete_floor_02", "square_concrete_pavers", "grass_ground", "coast_sand_01", "seaside_rock",
 	"asphalt_02", "concrete_pavement", "herringbone_pavement", "granite_tile", "seaworn_stone_tiles",
-	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02"]
+	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02",
+	"brick_floor_02", "stone_pavers", "rectangular_paving"]
 const KIT_PARTS := ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit",
 	"tree_plane", "tree_locust", "tree_pear"]
@@ -313,7 +314,15 @@ func build_ground(world) -> void:
 	W._ground(mb, "paveland", M["sidewalk"], 0.01)
 	W._ground(mb, "esplanade", M["esplanade"], 0.012)
 	W._ground(mb, "apron", M["asphalt"], 0.035)
-	W._ground(mb, "sidewalk", M["sidewalk"], 0.0, KERB_H, M["kerb"])
+	# footways pave by district (the generator's district tone): concrete flags, brick,
+	# modern pavers, bluestone, warm concrete
+	var walk_mats := [M["sidewalk"],
+		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0}),
+		_ground_mat("rectangular_paving", 3.0, Color(0.95, 0.95, 0.95), 0.3, {"stain": 1.0, "footway": 1.0}),
+		_ground_mat("stone_pavers", 2.6, Color(0.86, 0.9, 1.0), 0.3, {"stain": 1.0, "footway": 1.0}),
+		_ground_mat("concrete_pavement", 4.5, Color(1.12, 1.06, 0.96), 0.35, {"stain": 1.0, "footway": 1.0})]
+	for poly in P["ground"].get("sidewalk", []):
+		_ground_poly(mb, poly, walk_mats[int(poly.get("d", 0)) % 5], 0.0, KERB_H, M["kerb"])
 	W._ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "stream", shallow_mat, -0.2)
@@ -353,6 +362,28 @@ func build_ground(world) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	_lap("ground_mesh")
+
+
+# One ground polygon (world.gd _ground draws a whole kind with one material): its top, and
+# with z1 its walls (the kerb face).
+func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall) -> void:
+	var rings: Array = []
+	var pts := PackedVector3Array()
+	for fr in poly["r"]:
+		var r: PackedVector2Array = W._ring2(fr)
+		rings.append(r)
+		for v in r:
+			pts.append(g3(v.x, v.y, z1))
+	var t: Array = poly["t"]
+	for k in range(0, t.size() - 2, 3):
+		mb.tri(mat, pts[int(t[k])], pts[int(t[k + 1])], pts[int(t[k + 2])], Vector3.UP)
+	for r in rings:
+		for i in r.size():
+			var p: Vector2 = r[i]; var q: Vector2 = r[(i + 1) % r.size()]
+			var e := q - p
+			if e.length() < 1e-3:
+				continue
+			mb.quad(wall, g3(p.x, p.y, z), g3(q.x, q.y, z), g3(q.x, q.y, z1), g3(p.x, p.y, z1), Vector3(e.y, 0, e.x).normalized())
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of

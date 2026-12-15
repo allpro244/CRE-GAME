@@ -16,6 +16,7 @@ pub mod deedexit;
 pub mod firmdeals;
 pub mod quiet;
 pub mod sales;
+pub mod takeover;
 pub mod buy;
 pub mod devdesk;
 pub mod devmonth;
@@ -298,6 +299,23 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 words.extend([q.bind.to_string(), q.sheet_why.unwrap_or("-".into()), q.advance_why.unwrap_or("-".into()), q.guarantor_why.unwrap_or("-".into())]);
             } } }
             ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
+        }),
+        // not a step: a half-built job taken over with its site, then a holder's and a firm's record of you
+        // (takeover.rs; test/rs-step.mjs takeoverAll)
+        "takeoverAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            let lis: Vec<(String, crate::state::types::ListingHalfBuilt)> = s.listings.iter().filter_map(|l| l.halfBuilt.clone().map(|h| (l.bbl.clone(), h))).collect();
+            for (b, half) in &lis {
+                let (cost, bid) = takeover::takeover_price(s, b, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0));
+                out.extend([takeover::takeover_equity_need(s, p, b, half), cost, bid.map_or(-1.0, |x| x.2)]);
+                takeover::takeover_development(s, p, b, half);
+                takeover::takeover_development(s, p, b, half);
+            }
+            let hs: Vec<String> = s.holdings.keys().take(4).map(String::from).collect();
+            for b in &hs { takeover::credit_holder(s, &format!("own:{b}")); }
+            let rs: Vec<String> = s.rivals.iter().take(4).map(|r| r.id.clone()).collect();
+            for id in &rs { let t = takeover::tie(s, id); t.deals.0 += 1.0; out.push(t.deals.0); }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // not a step: the pieces your purchase reads (buy.rs; test/rs-step.mjs buyPiecesAll)
         "buyPiecesAll" => return lots::with_parcels(|p| {

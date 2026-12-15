@@ -5857,6 +5857,17 @@ function mlineage(child: object, parent: object): void {
 export function madopt(into: object, from: object): void {
   if (moneyProbe.on && into !== from) mlineage(into, from);
 }
+/**
+ * Replace the working state in place with a successor clone (an action's result, a closing run on a copy). Every key
+ * the successor lacks is dropped (Object.assign alone keeps them: `facility`, `exchange`, an emptied `asks` or
+ * `groundLeases`), then the rest is copied over. That drops the month's noted reserves too, as a clone has none: they
+ * were keyed by the firms' objects, which the clone's replace (GameState.monthReserve).
+ */
+export function adoptState(s: GameState, n: GameState): void {
+  for (const k of Object.keys(s) as (keyof GameState)[]) if (!(k in n)) delete (s as Partial<GameState>)[k];
+  Object.assign(s, n);
+  madopt(s, n);
+}
 /** Forget where `s` came from (the audit's month starts here; the chain behind it would keep every old state alive). */
 export function mcut(s: object): void { PROBE_PARENTS.delete(s); }
 /** The copies whose legs belong to `s`: itself and everything it descends from or absorbed (test/money-audit.mjs). */

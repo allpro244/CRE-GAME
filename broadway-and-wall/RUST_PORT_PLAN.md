@@ -2328,6 +2328,22 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   and closed-end funds. Every branch is reached: accept, counter, walk; both take the ask; no cover; a number
   already let go; nobody.
 
+- **A half-built job taken over with its site** (reader `takeoverAll`; `takeover.rs`). These are more of
+  executePurchase's pieces:
+  - dev.ts `takeoverEquityNeed` and `takeoverDevelopment`;
+  - contractors.ts `takeoverPrice`, and `signContract` for your job (`sign_contract_player`, with its cause in
+    the ledger and its news);
+  - citygov.ts `abatementAtStart`; dev.ts `saidAt` with no study;
+  - the records a closing leaves: owners.ts `credit` (`credit_holder`) and rivals.ts `tie`.
+
+  contractors.rs `hard_share` and `load_of` are now `pub(super)`. Every reachable branch is counted.
+  - TRAP: the takeover plans with `{ vested: true, shell: true }`. `vested` skips planDevelopment's zoneUseBar,
+    and devplan.rs `plan_development` reads no use bar at all, so the vesting has nothing to skip there. If
+    devplan.rs ever adds the bar, `Ask` needs a `vested` flag.
+  - TRAP: `s.cityJobs = (s.cityJobs ?? []).filter(...)` creates the list when it is absent, and Rust must too.
+  - Unreachable: takeoverPrice with a tender quote but no index (a quote needs the contractors' book, which
+    carries the index), and signContract with a bid but no book (the bid comes from the same book).
+
 - **Your month as a seller** (step `tickSales`, reader `unsolicitedAll`; `sales.rs` `tick_sales`,
   `room_for_your_sale`, `walk_away_today`, `unsolicited_bidder`, `run_call_for_offers`, `rank_bids`,
   `accept_sale_offer`, `decline_sale_offer`, `apply_sale_instructions`). This is actions.ts `tickSales` with what

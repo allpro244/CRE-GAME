@@ -21,6 +21,27 @@ owner asking.
 > the old renderer (wasted time); the chief of staff (the parent session) judges
 > each step's `shots/<step>/*.jpg` against it and accepts or sends the step back.
 
+> **BLENDER: FOUNDATION FIRST, THEN PIECE BY PIECE (owner, 2026-12-15; to-do).**
+> This week the procedural city is the priority: massing, facade rules, streets,
+> light, life. Blender is used now only where the shape itself is the thing seen
+> close up: the hero, people, cars, street furniture, trees' kit, balconies.
+> LATER, once the procedural rules are settled, swap shader-drawn facade detail
+> for modelled Blender pieces (real 3D window frames and sills, carved cornices,
+> shopfronts, door surrounds, Deco ornament), one kit at a time, ordered by what
+> walk mode sees most: (1) shopfronts and doors, (2) street-level window frames,
+> (3) cornices and parapets, (4) crowns and landmarks. Rules: the procedural code
+> still decides where each piece goes; pieces are instanced (MultiMesh) with LODs
+> so the whole city stays fast; aerial views keep the shader detail.
+>
+> **Pulled forward now (chief of staff, 2026-12-15, owner left it to us):** three
+> Blender kits start this week because the close-up view depends on them and
+> their shape doesn't depend on facade rules: (a) **shopfront and entrance kit**
+> (buildings: one module per ground-floor bay); (b) **vehicles** (life: properly
+> modelled car, taxi, van, truck and bus bodies replace the boxy ones); (c) **street
+> and park trees** (streets: Blender Sapling/geometry-nodes trees per species, with
+> real branching and leaf clusters, plus a bare winter variant). Window frames,
+> cornices and crowns stay procedural until the rules are settled.
+
 ## How the city gets to the screen (step 1, landed)
 
 - The game (`src/godot/bridge.ts`) sends Godot its city whenever it is generated

@@ -124,6 +124,8 @@ const ALL = {
     }
     return out;
   },
+  // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
+  tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
   // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
   tickFacility: (s) => E.tickFacility(s, parcels),
   // workout.ts tickWorkouts: a month of every default file of the player's
@@ -1971,6 +1973,34 @@ const PREP = {
     else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
     const d0 = Object.values(x.developments ?? {})[0];
     if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // the line's book (creditAll's: the player's net worth), then firms stressed, dry or with a balloon inside six
+  // months; liens already on their deeds (notes, the street's loans); asks open and lapsing (the borrower failed,
+  // the deed sold, a lien since, none), sponsors cooling down; the volume bank shut or the window tight; the
+  // player's cash and book from none to ample
+  tickPrivateCredit: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    for (const r of rv) {
+      const u = rand();
+      if (u < 0.3) r.stressMs = 3 + Math.floor(rand() * 10); else if (u < 0.5) r.cash = 1e4; else if (u < 0.65) r.extendedTo = { [r.bbls[0]]: m + Math.floor(rand() * 9) - 1 };
+      if (rand() < 0.2) r.aum = 1e9;
+      if (rand() < 0.15) (x.privateQuoteCool ??= {})["ask:" + r.id] = m + 3;
+      if (rand() < 0.2 && x.cityLoans && r.bbls[1]) delete x.cityLoans[r.bbls[1]];
+    }
+    x.privateAsks = rv.filter(() => rand() < 0.15).slice(0, 3).map((r, i) => ({ id: "P" + (i + 2), rivalId: rand() < 0.2 ? "gone" : r.id, rivalName: r.name, bbl: rand() < 0.3 ? "9999999999" : r.bbls[0],
+      address: "1 Main St", face: 1e6, ratePct: 11, points: 0.02, termM: 12, ltv: 0.6, asIs: 2e6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.7 ? 0 : 1) }));
+    if (rand() < 0.3) for (const r of rv.slice(0, 2)) r.failedM = m - 1;
+    if (rand() < 0.4) x.notes = rv.slice(0, 2).map((r, i) => ({ id: `n${i}`, bbl: r.bbls[0], address: "1 Main St", originator: "First Harbor Bank", obligorId: r.id, obligor: r.name,
+      face: 5e6, ratePct: 6, maturityM: m + 30, perf: "performing", boughtM: m - 3, basis: 4e6, collected: 0, mods: 0, ...(i ? { privateOriginated: true } : {}) }));
+    const al = (x.lenders ?? []).find((l) => l.name === "Alden Savings & Trust");
+    if (al && rand() < 0.3) { if (rand() < 0.5) al.appetite = 0.1; else al.failedM = m - 1; }
+    if (rand() < 0.3) x.econ.creditIdx = 0.6 + rand() * 0.2;
+    const c = rand();
+    x.cash = c < 0.2 ? 1e5 : c < 0.35 ? 8e5 + rand() * 2e5 : c < 0.7 ? 2e7 + rand() * 2e8 : x.cash;
+    // an ask whose deed is still the firm's and still free of liens: nobody wrote it
+    for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
+    if (rand() < 0.3) x.nextPrivateAskId = 40;
   },
   // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
   // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,

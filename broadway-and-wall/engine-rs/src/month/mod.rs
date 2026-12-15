@@ -46,6 +46,7 @@ pub mod networth;
 pub mod balloon;
 pub mod playerworkout;
 pub mod facility;
+pub mod privatecredit;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -1495,6 +1496,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             loc::tick_loc(s, &mut dv, p, &mut snap);
+        }),
+        // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
+        "tickPrivateCredit" => lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            privatecredit::tick_private_credit(s, &mut dv, p, &mut snap)
         }),
         // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
         "tickFacility" => return lots::with_parcels(|p| {

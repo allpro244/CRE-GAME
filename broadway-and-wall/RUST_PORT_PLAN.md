@@ -1425,6 +1425,12 @@ the month much. So:
   the deed-closing machinery (`closeDeedLedger`, `conveyForeclosed`); it panics as not ported, and the PREP keeps an
   acceleration inside its grace.
   FINDING (types.ts, fixed): the roll writes `renewedM` on the facility, as on a loan; `Facility` declares it now.
+- **Firms asking the player for a private bridge** (step `tickPrivateCredit`; `engine-rs/src/month/privatecredit.rs`):
+  privateCredit.ts `tickPrivateCredit` (asks lapsing, and where the borrower went; the sleeve
+  `privateSleeveCapacity` on net worth, cash over the reserve and the credit book; `rivalNeedsPrivate` with every
+  reason; the pick, the coupon over `privateBase`, points and term on the econ stream). Every branch counted.
+  Not yet: `tickPrivateBorrow` (the player's private quotes) reads debt.ts `refiQuotes` (the refinance card) and
+  rivals.ts `positionOf` (a firm's deployable cash), neither in Rust yet.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

@@ -271,11 +271,17 @@ func _make_labels() -> void:
 			continue
 		named[key] = true
 		var at := g([lb["at"][0], lb["at"][1], 12.0])
+		if game_names:
+			_place_label(str(lb["kind"]), str(lb["name"]), at)
+			continue
 		match lb["kind"]:
 			"district": district_labels.append(_label(lb["name"], at + Vector3(0, 60, 0), 40, Color(1, 1, 1)))
 			"water": near_labels.append(_label(lb["name"], at, 34, Color(0.75, 0.9, 1.0)))
 			"park": near_labels.append(_label(lb["name"], at, 30, Color(0.8, 1.0, 0.75)))
 			_: near_labels.append(_label(lb["name"], at, 30, Color(1.0, 0.85, 0.6)))
+	if game_names:
+		_build_seams()
+		return   # the game puts its own values on the map (the page's badges), not these
 	# badges over the 25 most valuable buildings
 	var ranked := B.filter(func(x): return x["p"].has("assessed"))
 	ranked.sort_custom(func(a, b): return float(a["p"]["assessed"]) > float(b["p"]["assessed"]))
@@ -291,6 +297,143 @@ func _make_labels() -> void:
 		for v in x["ring"]: c += v
 		c /= x["ring"].size()
 		badges.append(_label("$%.1fM" % (float(x["p"]["assessed"]) / 1e6), Vector3(c.x, x["y1"] + 6.0, c.y), 28, Color(1.0, 0.92, 0.4)))
+
+
+# ------------------------------------------------------------------ the game's place names (shell)
+# THE OLD MAP'S LABEL RULES (src/map/MapView.tsx, the name labels), when the game drives:
+#   district and station names are the Demand lens's (the owner: "only have them show up
+#   when you click demand"), at every zoom; parks from zoom 13.2, civic works from 13.6,
+#   water up to 14.5; the bar's Names switch and the photo frame take every name off.
+#   NAMES DO NOT STACK: placed in priority order (district, station, civic, park, water),
+#   one is held back when its box overlaps a placed one, or when the same name is already
+#   showing within 320 px (a district and the station named for it, "Saldon Square" twice).
+# Zoom is MapLibre's, worked out from this camera: metres per pixel at the focus against
+# 58,985 m/px at zoom 0 (512 px tiles at the town's latitude, 41.1 N: MapView CITY_CENTER).
+# Under the six market lenses the district seams are drawn dashed (seams.ts).
+var game_names := false
+var names_on := true
+var lens_mode := "none"
+var place_labels: Array = []     # Label3D, meta "kind"
+var civic_labels: Array = []
+var seams_mi: MeshInstance3D
+const NAME_RANK := {"district": 0, "station": 1, "civic": 2, "park": 3, "water": 4}
+const NAME_SIZE := {"district": 40, "station": 30, "civic": 28, "park": 30, "water": 34}
+const NAME_COL := {"district": Color(1, 1, 1), "station": Color(1.0, 0.85, 0.6), "civic": Color(0.95, 0.95, 0.85), "park": Color(0.8, 1.0, 0.75), "water": Color(0.75, 0.9, 1.0)}
+const HOOD_LENSES := ["demand", "land", "zoning", "leases", "vacancy", "pencils"]
+
+
+func _place_label(kind: String, text: String, at: Vector3, civic := false) -> void:
+	var k := kind if NAME_RANK.has(kind) else "station"
+	var l := _label(text, at + (Vector3(0, 48, 0) if k == "district" else Vector3.ZERO), NAME_SIZE[k], NAME_COL[k])
+	l.set_meta("kind", k)
+	(civic_labels if civic else place_labels).append(l)
+
+
+func set_civic_names(list: Array) -> void:
+	for l in civic_labels:
+		l.queue_free()
+	civic_labels = []
+	for c in list:
+		_place_label("civic", str(c["name"]), g([c["at"][0], c["at"][1], 8.0]), true)
+
+
+# metres per screen pixel at the focus (the camera keeps its WIDTH: fov is horizontal)
+func _mpp() -> float:
+	var vs := get_viewport().get_visible_rect().size
+	var px: float = vs.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else vs.y
+	return 2.0 * cam.global_position.distance_to(focus) * tan(deg_to_rad(cam.fov) * 0.5) / maxf(1.0, px)
+
+
+func _map_zoom() -> float:
+	return log(58985.0 / maxf(0.01, _mpp())) / log(2.0)
+
+
+func _place_names() -> void:
+	var all: Array = place_labels + civic_labels
+	var z := _map_zoom()
+	var hoods := lens_mode == "demand"
+	var cand := []
+	for l in all:
+		var k: String = l.get_meta("kind")
+		var on: bool = names_on and not captions_off and not walking
+		if on:
+			match k:
+				"district", "station": on = hoods
+				"park": on = z >= 13.2
+				"civic": on = z >= 13.6
+				_: on = z <= 14.5
+		if on and cam.is_position_behind(l.global_position):
+			on = false
+		if on:
+			cand.append(l)
+		else:
+			l.visible = false
+	cand.sort_custom(func(a, b): return NAME_RANK[a.get_meta("kind")] < NAME_RANK[b.get_meta("kind")])
+	var placed: Array = []   # [Rect2, name, centre]
+	for l in cand:
+		var p := cam.unproject_position(l.global_position)
+		# measured off a frame: a Label3D here prints ~0.55 x its font size a character, 1.15 x tall
+		var w: float = l.font_size * 0.55 * l.text.length() * 0.5 + 4.0
+		var hh: float = l.font_size * 0.58 + 2.0
+		var r := Rect2(p - Vector2(w, hh), Vector2(w * 2.0, hh * 2.0))
+		var nm: String = l.text.to_lower()
+		var clash := false
+		for q in placed:
+			if q[0].intersects(r) or (q[1] == nm and (q[2] as Vector2).distance_to(p) < 320.0):
+				clash = true
+				break
+		l.visible = not clash
+		if not clash:
+			placed.append([r, nm, p])
+	if seams_mi:
+		seams_mi.visible = HOOD_LENSES.has(lens_mode)
+		# the line keeps its width in pixels (1.4 px at zoom 13 to 3 px at 16.5), dashes in widths
+		if seams_mi.visible and absf(z - seam_zoom) > 0.15:
+			seam_zoom = z
+			_build_seams()
+
+
+# dashed lines along the district seams: the old map's #6b6250 at half opacity, dash 3 : gap 2.4 widths
+var seam_zoom := -99.0
+func _build_seams() -> void:
+	if seams_mi == null:
+		seams_mi = MeshInstance3D.new()
+		add_child(seams_mi)
+	seams_mi.mesh = null
+	var segs: Array = C.get("seams", [])
+	if segs.is_empty() or cam == null:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# the old map's dash was #6b6250 over pale paper; the seams run along the streets, and here
+	# the streets are asphalt, full of cars and white lane paint: the dash is a warm gold, half as
+	# wide again, so it reads as a boundary and not as paint
+	st.set_color(Color("#ffd27a", 0.95))
+	var z := _map_zoom()
+	var mpp := _mpp()
+	var wpx: float = clampf(lerpf(1.4, 3.0, (z - 13.0) / 3.5), 1.4, 3.0)
+	var lw: float = wpx * 1.5 * mpp
+	var dash := 3.0 * lw; var gap := 2.4 * lw; var hw := lw * 0.5; var y := 1.2
+	for sg in segs:
+		var a := Vector3(sg[0], y, -sg[1]); var b := Vector3(sg[2], y, -sg[3])
+		var L := a.distance_to(b)
+		if L < 1.0:
+			continue
+		var u := (b - a) / L
+		var n := Vector3(-u.z, 0, u.x) * hw
+		var t := 0.0
+		while t < L:
+			var p0 := a + u * t; var p1 := a + u * minf(L, t + dash)
+			st.add_vertex(p0 - n); st.add_vertex(p1 - n); st.add_vertex(p1 + n)
+			st.add_vertex(p0 - n); st.add_vertex(p1 + n); st.add_vertex(p0 + n)
+			t += dash + gap
+	seams_mi.mesh = st.commit()
+	var mat := _flat_material(1.0)
+	mat.disable_fog = true
+	mat.vertex_color_is_srgb = true
+	mat.render_priority = 2
+	seams_mi.material_override = mat
+	seams_mi.visible = HOOD_LENSES.has(lens_mode)
 
 
 # ------------------------------------------------------------------ quality tiers
@@ -820,6 +963,8 @@ func _process(delta: float) -> void:
 			hover_t = 0.0
 			hover_i = _pick(get_viewport().get_mouse_position())
 
+	if game_names:
+		_place_names()
 	var h := _cam_height()
 	var far: float = V["tiers"]["label_far"]
 	# district names: shown from high up, but never on top of one another (far aerials

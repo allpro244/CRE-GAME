@@ -112,10 +112,12 @@ for (const seed of SEEDS) {
   for (let m = 1; m <= MONTHS; m++) { g = E.advanceMonth(g, parcels, bbls, adjacency); want.push(JSON.stringify(g, replacer)); }
   const tsMs = performance.now() - t;
   // ...and driven by Rust wherever a step is ported
+  // the table first (start() takes a fresh copy: --split's baseline run wrote a split into the last one), then the
+  // hook, which loads that table into Rust
+  g = start();
   let drive = null;
   if (process.argv.includes("--roundtrip")) E.monthStepHook.on = roundtrip;
   else drive = E.installRsDrive(rs, { parcels: () => parcels, bbls: () => bbls }, adjacency, { held: HELD, replace: !PATCH, skip: SKIP, only: ONLY });
-  g = start();
   t = performance.now();
   for (let m = 1; m <= MONTHS; m++) {
     g = E.advanceMonth(g, parcels, bbls, adjacency);

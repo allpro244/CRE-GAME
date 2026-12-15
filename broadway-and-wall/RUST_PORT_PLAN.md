@@ -2927,6 +2927,15 @@ harness or the page installs it.
   TypeScript's writer hands a fresh object, and that a reader keeps the old object of as a record, must come back as
   a new object, or the reader compares the record with itself. A writer that starts replacing an econ field whole
   adds it to `REPLACED`.
+- **The typed build's size against its speed** (2026-12-15, measured; the profile is unchanged). It stays at
+  opt-level 2 with no wasm-opt. **Revisit once the month is one Rust call**: today a Rust-driven month's time is
+  mostly the JSON crossings, so the Rust code's own speed decides little.
+
+  | typed build | wasm | gzip -9 | speed |
+  |---|---|---|---|
+  | opt-level 2 (today) | 13.31 MB | 3.66 MB | rs-shadow's Rust steps (3 months, 550991) 22.2 / 22.9 s |
+  | + wasm-opt -O (binaryen 116; 7 min) | 12.13 MB | 3.88 MB | rs-drive held 24.9 s against 25.9 s: no change |
+  | opt-level "s" | 10.18 MB | 2.88 MB | rs-shadow's Rust steps 26.8 s: ~19% slower |
 - **Still open:** on today's main, seed 12007 also differs at month 5 (`econ.landIx`, firms' `looks.seen/pass`),
   with or without that fix. That is the identity-memo class corporate is bisecting, and the firms' RESERVE fix
   (#1335).

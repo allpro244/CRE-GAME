@@ -2589,8 +2589,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let building = rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0;
                 let li = s.listings.iter().find(|l| l.bbl == li.bbl).cloned().unwrap();
                 if i % 5 == 0 {
-                    TT::settle_reo_sale(s, &li.bbl, li.receiverFor.as_deref(), li.reoBook.map(|v| v.0), li.reoLoss.map(|v| v.0), li.reoShare.map(|v| v.0), li.ask.0 * 0.8);
-                    TT::settle_reo_surplus(s, &li.bbl, li.reoSurplus.as_ref(), li.ask.0 * 1.2);
+                    portfolios::settle_reo_sale(s, &li.bbl, li.receiverFor.as_deref(), li.reoBook.map(|v| v.0), li.reoLoss.map(|v| v.0), li.reoShare.map(|v| v.0), li.ask.0 * 0.8);
+                    portfolios::settle_reo_surplus(s, &li.bbl, li.reoSurplus.as_ref(), li.ask.0 * 1.2);
                 }
                 if i % 7 == 1 {
                     let (k, name) = TT::seller_of(s, p, &mut sn, &li.bbl);

@@ -2565,8 +2565,7 @@ new item.
     sellerReview's spendable; the arm clears Rust's at its start, as TypeScript misses on a fresh object.
   - `equity_need` (firms') strikes chequeView at the price; acceptOf uses the room's view (struck at the ask) where
     there is one, so tapetalk.rs has `equity_need_on` for that case.
-  - settleReoSale / settleReoSurplus are also on claude/rust-port-portfolios (portfolios.rs): whichever lands second
-    keeps one.
+  - settleReoSale / settleReoSurplus are portfolios.rs's (#1301); afterSale calls them.
 
 ### The month itself: every ported step shadowed in real months (2026-12-15)
 

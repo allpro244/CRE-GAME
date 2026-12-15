@@ -210,62 +210,10 @@ pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f6
     Ok(())
 }
 
-// ---------------------------------------------------------------- an REO's sale settled
-// The same two functions are on claude/rust-port-portfolios (portfolios.rs), not yet on main: whichever lands
-// second keeps one.
-
-/// lenders.ts SELL_COSTS; auction.ts REO_SELL_COSTS.
-const SELL_COSTS: f64 = 0.03;
-/// auction.ts settleReoSurplus: what an REO's sale clears over the desk's claim goes to the junior liens, then the owner.
-pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&ReoSurplus>, price: f64) {
-    let Some(x) = x else { return };
-    let mut rest = round(price * (1.0 - SELL_COSTS) - x.claim.0);
-    if !(rest > 0.0) { return; }
-    for j in x.juniors.iter().flatten() {
-        let amt = min(rest, round(j.amt.0));
-        if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl); }
-        rest -= amt;
-        if rest <= 0.0 { return; }
-    }
-    pay_surplus(s, &x.owner, rest, bbl);
-}
-fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
-    if to == "player" {
-        s.cash = JsNum(s.cash.0 + amt);
-        super::fund::log_books(s, "sold", amt);
-        news(s, "info", format!("The sale of your foreclosed building at {bbl} cleared its debt: {} of surplus comes back to you.", money(amt)));
-        return;
-    }
-    if let Some(id) = to.strip_prefix("firm:") {
-        let Some(r) = s.rivals.iter_mut().find(|x| x.id == id) else { return };
-        if r.failedM.is_some() { r.distributed = Some(JsNum(r.distributed.map_or(0.0, |v| v.0) + amt)); return; }
-        r.cash = JsNum(r.cash.0 + amt);
-        return;
-    }
-    if let Some(name) = to.strip_prefix("bank:") {
-        let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == name)) else { return };
-        l.capital = JsNum(round(l.capital.0 + amt));
-    }
-}
-/// lenders.ts settleReoSale: a desk's REO sale trues its charge-off up.
-pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>, reo_book: Option<f64>, reo_loss: Option<f64>, reo_share: Option<f64>, price: f64) {
-    let Some(lender) = receiver_for.filter(|x| !x.is_empty()) else { return };
-    let Some(book) = reo_book.filter(|b| *b > 0.0) else { return };
-    let Some(li) = s.lenders.as_ref().and_then(|ls| ls.iter().position(|l| l.name == lender)) else { return };
-    let share = reo_share.unwrap_or(1.0);
-    let gap = (book - price * (1.0 - SELL_COSTS)) * share;
-    if gap > 0.0 {
-        super::rivaldebt::charge_lender_loss(s, lender, round(gap), Some(super::rivaldebt::Who { borrower: format!("its own REO at {bbl}"), id: None, bbl: Some(bbl.to_string()),
-            cls: LossClass::Income, how: Some("REO sale under the book".into()), why: None }));
-    } else if gap < 0.0 {
-        let l = &mut s.lenders.as_mut().unwrap()[li];
-        l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));
-    }
-}
 /// Both, as firmDeals.ts calls them on a sold listing.
 pub fn settle_reo(s: &mut GameState, li: &Listing, price: f64) {
-    settle_reo_sale(s, &li.bbl, li.receiverFor.as_deref(), li.reoBook.map(|v| v.0), li.reoLoss.map(|v| v.0), li.reoShare.map(|v| v.0), price);
-    settle_reo_surplus(s, &li.bbl, li.reoSurplus.as_ref(), price);
+    super::portfolios::settle_reo_sale(s, &li.bbl, li.receiverFor.as_deref(), li.reoBook.map(|v| v.0), li.reoLoss.map(|v| v.0), li.reoShare.map(|v| v.0), price);
+    super::portfolios::settle_reo_surplus(s, &li.bbl, li.reoSurplus.as_ref(), price);
 }
 
 // ---------------------------------------------------------------- a round on the tapes
@@ -349,8 +297,8 @@ pub fn note_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bi
     let Some(top) = bids.iter().find(|b| b.kind.is_empty() || super::tape::income_plan(b.kind)) else { return };
     let mk = super::land::market_of(&s.econ);
     let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
-    let cb = super::tape::implied_cap(s, &lp, rec, &li.bbl, top.bid, v.cond, Some(v.cond_idx));
-    let ca = super::tape::implied_cap(s, &lp, rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx));
+    let cb = super::tape::implied_cap(s, &lp, rec, &li.bbl, top.bid, v.cond, Some(v.cond_idx), None);
+    let ca = super::tape::implied_cap(s, &lp, rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx), None);
     let (Some(cb), Some(ca)) = (cb, ca) else { return };
     let c = fixed((cb + ca) / 2.0, 3);
     let x = super::tape::features(s, rec, v.cond, Some(v.cond_idx));

@@ -487,7 +487,7 @@ fn close_on_tape(s: &mut GameState, p: &P, rm: &Room, a: &Accept) -> bool {
     let ask_cap = rm.view.as_ref().and_then(|v| {
         let mk = super::land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, mk.as_ref());
-        super::tape::implied_cap(s, &lp, &rm.rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx))
+        super::tape::implied_cap(s, &lp, &rm.rec, &li.bbl, li.ask.0, v.cond, Some(v.cond_idx), None)
     });
     let mut memo = super::firmend::StreetMemo::new();
     let Some(buyer) = super::buying::rival_buys(s, p, &rm.rec, a.price, Some(fi), None, false, None, false, &mut memo) else { return false };

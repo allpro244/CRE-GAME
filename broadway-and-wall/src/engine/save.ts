@@ -2,7 +2,7 @@
 // slot. A save is just GameState — parcels/adjacency are deterministic city data.
 import { migrateFirmMinds, legacySource } from "./mindMigrate";
 import type { GameState } from "./types";
-import { moveFundCash, START_YEAR } from "./types";
+import { logBooks, moveFundCash, START_YEAR } from "./types";
 import { describeSetup } from "./setup";
 import { shortIndexOf, ensureStreams } from "./market";
 import { ensureHolderLives } from "./holderLife";
@@ -459,6 +459,15 @@ export function migrateSaveState(state: GameState): GameState {
   // the firm columns travel at their rows in use; back to the ledger's capacity
   if (state.economy?.f && state.economy.L) regrowEconomy(state.economy);
   migrateExtendedPaper(state);
+  // THE COURTHOUSE AUCTION IS GONE (auction.ts): a save made with a docket out
+  // hands back the registration deposit it was holding (it was the player's
+  // money, carried in net worth as a claim), and the docket and its results go.
+  {
+    const old = state as GameState & { auction?: { deposit?: number }; auctionResults?: unknown; auctionQuiet?: unknown };
+    const dep = old.auction?.deposit ?? 0;
+    if (dep > 0) { state.cash += dep; logBooks(state, "sold", dep); }
+    delete old.auction; delete old.auctionResults; delete old.auctionQuiet;
+  }
   if (state.varianceApp) {
     state.varianceApps = {
       ...(state.varianceApps ?? {}),

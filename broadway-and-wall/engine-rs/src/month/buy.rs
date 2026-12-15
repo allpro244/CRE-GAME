@@ -116,7 +116,7 @@ pub fn held_by_raises(s: &GameState, except: Option<&str>) -> f64 {
 /// debt.ts playerRate: the coupon after the other desks' quotes are matched (the sheet's, and the matched).
 #[allow(clippy::too_many_arguments)]
 pub fn player_rate(s: &GameState, p: &super::quote::Product, sheet_pct: f64, amount: f64, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>,
-    stab: Option<f64>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> (f64, f64) {
+    stab: Option<super::playerquote::StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>) -> (f64, f64) {
     let offers = super::balloon::player_offers(s, p, price, noi_yr, condition, klass, stab, guarantor, spec, appraisal);
     let won = super::quote::Contest { lender: p.lender, product: p.id, rate_pct: sheet_pct, principal: amount, room: None };
     (super::quote::matched_rate(s, &won, &offers, amount, price, klass), sheet_pct)

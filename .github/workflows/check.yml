@@ -123,35 +123,11 @@ jobs:
   # runs"). Every replay writes and reads the whole state (~0.3 s); the whole-town readers cost ~1.6 s more, so
   # they run on fewer states, in a job of their own. The full replay (two seeds, 13 states, 8 jittered copies)
   # is run before each port's PR.
-  rust-steps:
+  # THE TYPED BUILD ONCE, for every replay job below (2026-12-15). Each replay job used to build it itself:
+  # the same ~2-3 min seven times a push, and with eight port sessions pushing, the runners queued.
+  typed-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - part: steps 1 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/4
-          - part: steps 2 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/4
-          - part: steps 3 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/4
-          - part: steps 4 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 3/4
-          - part: the whole-town readers
-            args: --months 2 --seeds 550991 --fuzz 2 --steps $READERS
-          # every ported step in Rust inside real months, on the state the step meets there (test/rs-shadow.mjs; ~2 min)
-          - part: the month itself
-            test: rs-shadow.mjs
-            args: --months 3 --seeds 550991,12007
-          # the month played with Rust's result in place of TypeScript's at every ported step, against the month
-          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load)
-          - part: the month driven by Rust
-            test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007
-    name: rust replay (${{ matrix.part }})
-    env:
-      READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -177,9 +153,70 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force
       - name: the build with the typed state
+        run: (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typed-wasm
+          path: ${{ runner.temp }}/typed-wasm
+          retention-days: 1
+
+  rust-steps:
+    needs: typed-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: steps 1 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/4
+          - part: steps 2 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/4
+          - part: steps 3 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/4
+          - part: steps 4 of 4
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 3/4
+          - part: the whole-town readers
+            args: --months 2 --seeds 550991 --fuzz 2 --steps $READERS
+          # every ported step in Rust inside real months, on the state the step meets there (test/rs-shadow.mjs; ~2 min)
+          - part: the month itself
+            test: rs-shadow.mjs
+            args: --months 3 --seeds 550991,12007 --split
+          # (--split: a firm's lot split recorded in month 2, so the parcel table changes in the month)
+          # the month played with Rust's result in place of TypeScript's at every ported step, against the month
+          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load)
+          - part: the month driven by Rust
+            test: rs-drive.mjs
+            args: --months 3 --seeds 550991,12007 --split
+          # the same two, the player opening with levered deeds (test/rs-player.mjs) so the holdings loop runs, on the
+          # player's deeds and debt (holdingsMonth, debtClaims, the facility, workouts, the line; ~1 min each). The
+          # street's rolls differ on the player's deeds (RUST_PORT_PLAN.md, the holdings loop in the month), so they
+          # are proved in the runs above, not here.
+          - part: the player's loans in the month
+            test: rs-shadow.mjs
+            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc
+          - part: the player's loans driven by Rust
+            test: rs-drive.mjs
+            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc
+    name: rust replay (${{ matrix.part }})
+    env:
+      READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - uses: actions/download-artifact@v4
+        with:
+          name: typed-wasm
+          path: ${{ runner.temp }}/typed-wasm
+      - name: the engine bundle
         run: |
           pnpm install
           pnpm engine
-          (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
       - name: the month's steps in Rust, proved by replay (${{ matrix.part }})
         run: (cd broadway-and-wall && node test/${{ matrix.test || 'rs-step.mjs' }} --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }})

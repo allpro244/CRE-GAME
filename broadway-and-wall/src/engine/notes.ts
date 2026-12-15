@@ -169,13 +169,17 @@ export function noteAskPct(
  *                   fresh. Never worth more than the building behind it.
  */
 export function paperWorth(
-  s: GameState, rec: ParcelRecord, bbl: string, buyer: Rival, obligor: Rival | undefined,
+  s: GameState, parcels: ParcelTable | undefined, rec: ParcelRecord, bbl: string, buyer: Rival, obligor: Rival | undefined,
   face: number, perf: "performing" | "nonperforming", ratePct = 0, maturityM = s.month + 60,
 ): number {
   const view = dealView(s, rec, bbl, collateralAsIs(rec, s.econ, ownerOcc(obligor)));
   if (!view) return 0;
-  // the deed behind the paper, worth what the buyer's own best plan for it says (plans.ts)
-  const lim = firmLimit(s, undefined, buyer, rec, view);
+  // the deed behind the paper, worth what the buyer's own best plan for it says (plans.ts), on the town's
+  // parcels as every other buyer's limit is: its equity room for a plan that builds, and the convert scheme read
+  // (reuseScheme). Asked with no table it skipped the room and read the convert scheme off the month's memo
+  // (warm when an earlier caller had asked with the table, null when not), so the same paper was worth two
+  // amounts depending on what ran first.
+  const lim = firmLimit(s, parcels, buyer, rec, view);
   if (!lim) return 0;
   const { max: deed, uw } = lim;
   if (!(deed > 0)) return 0;
@@ -207,7 +211,7 @@ export function paperWorth(
  * building (boxAdmits). Which of them buys is bestPaperBuyer's: the one that
  * values the paper most.
  */
-function paperBuyers(
+export function paperBuyers(
   s: GameState, parcels: ParcelTable, px: number, perf: "performing" | "nonperforming",
   obligorId?: string, rec?: ParcelRecord | null,
 ): Rival[] {
@@ -227,14 +231,14 @@ function paperBuyers(
 
 /** Of the firms that would pay the ask for an offer, the one that values it most (ties: the first by id). */
 function bestPaperBuyer(
-  s: GameState, rec: ParcelRecord,
+  s: GameState, parcels: ParcelTable, rec: ParcelRecord,
   o: { bbl: string; obligorId: string; face: number; perf: "performing" | "nonperforming"; ratePct: number; maturityM: number },
   px: number, pool: Rival[],
 ): Rival | undefined {
   let best: Rival | undefined, bestW = px;
   const obligor = obligorOf(s, o.obligorId);
   for (const r of pool) {
-    const w = paperWorth(s, rec, o.bbl, r, obligor, o.face, o.perf, o.ratePct, o.maturityM);
+    const w = paperWorth(s, parcels, rec, o.bbl, r, obligor, o.face, o.perf, o.ratePct, o.maturityM);
     if (w > bestW || (w === bestW && (!best || r.id < best.id))) { best = r; bestW = w; }
   }
   return best;
@@ -555,7 +559,7 @@ function loanToOwnBids(s: GameState, parcels: ParcelTable) {
     // It buys when the paper is worth the ask to it (paperWorth), not on an
     // 8% hashed clock; of the hunters who would, the desk sells to the one
     // that values it most.
-    const buyer = bestPaperBuyer(s, orec, o, px, paperBuyers(s, parcels, px, "nonperforming", o.obligorId, orec));
+    const buyer = bestPaperBuyer(s, parcels, orec, o, px, paperBuyers(s, parcels, px, "nonperforming", o.obligorId, orec));
     if (!buyer) continue;
     s.noteOffers.splice(i, 1);
     const equity = Math.min(Math.max(0, buyer.cash), Math.round(px * 0.35));
@@ -598,7 +602,7 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
       // A firm buys the bond when its yield at the ask beats a new loan on the
       // same building (paperWorth) — it was a 50% coin and a random name.
       const brec = resolveRec(parcels, s, o.bbl);
-      const bb = brec ? bestPaperBuyer(s, brec, o, px, paperBuyers(s, parcels, px, "performing", o.obligorId)) : undefined;
+      const bb = brec ? bestPaperBuyer(s, parcels, brec, o, px, paperBuyers(s, parcels, px, "performing", o.obligorId)) : undefined;
       if (!bb) continue;
       fundCheque(s, parcels, bb, px);     // cash first, then its partners' money and its line
       bb.cash -= px;
@@ -614,7 +618,7 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
     // Taken by the firm that values the paper most, if any values it at the
     // ask (paperWorth) — it was a 55% coin and a random name.
     const arec = resolveRec(parcels, s, o.bbl);
-    const buyer = arec ? bestPaperBuyer(s, arec, o, px, paperBuyers(s, parcels, px, "nonperforming", o.obligorId, arec)) : undefined;
+    const buyer = arec ? bestPaperBuyer(s, parcels, arec, o, px, paperBuyers(s, parcels, px, "nonperforming", o.obligorId, arec)) : undefined;
     if (!buyer) continue;
     const equity = Math.min(Math.max(0, buyer.cash), Math.round(px * 0.35));
     buyer.cash -= equity;
@@ -635,7 +639,7 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
   }
 }
 
-function takeRivalNotes(s: GameState, parcels: ParcelTable) {
+export function takeRivalNotes(s: GameState, parcels: ParcelTable) {
   if (!s.rivalNotes?.length) return;
   for (let i = s.rivalNotes.length - 1; i >= 0; i--) {
     const rn = s.rivalNotes[i];
@@ -1007,7 +1011,7 @@ export function noteBid(s: GameState, parcels: ParcelTable, n: Note): { px: numb
   // crunch there is no bid at all, which is the correct lesson about paper.
   const px = Math.round(n.face * noteFairPct(s, rec, r, n.face, n.perf) * 0.94);
   // The bid is the street's, through the same rule as every desk's paper.
-  const buyer = bestPaperBuyer(s, rec, n, px, paperBuyers(s, parcels, px, n.perf, n.obligorId, rec));
+  const buyer = bestPaperBuyer(s, parcels, rec, n, px, paperBuyers(s, parcels, px, n.perf, n.obligorId, rec));
   return { px, buyer: buyer?.name ?? null };
 }
 

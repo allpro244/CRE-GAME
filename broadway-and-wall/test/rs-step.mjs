@@ -331,6 +331,8 @@ const ALL = {
   reconcileContracts: (s) => E.reconcileContracts(s, parcels),
   // the month's expected tenders struck onto the economy (contractors.ts strikeExpectedTenders)
   strikeExpectedTenders: (s) => E.strikeExpectedTenders(s),
+  // the month's dry-powder ratio over the firms that bid (rivals.ts recordDryPowder)
+  recordDryPowder: (s) => E.recordDryPowder(s, parcels),
   tickFirmHeldLoans: (s) => E.tickFirmHeldLoans(s),
   // the firms' January appraisal of their books (rivals.ts appraiseBooks), and a moved key in any month
   appraiseBooks: (s) => E.appraiseBooks(s, parcels),
@@ -3548,6 +3550,13 @@ const PREP = {
   },
   // the contractors' books off their path (none yet, unfunded, firms broke, a thin workforce), as tickContractors' PREP
   strikeExpectedTenders: (x) => PREP.tickContractors(x),
+  // the street's money off its path: firms broke and flush, builders (left out), a firm failed, an empty street
+  recordDryPowder: (x) => {
+    const rv = x.rivals ?? [];
+    for (const r of rv) { const u = rand(); if (u < 0.2) r.cash = -1e6; else if (u < 0.4) r.cash *= 5; else if (u < 0.5) r.failedM = x.month - 1; }
+    if (rand() < 0.15) for (const r of rv) r.failedM = x.month - 1;
+    if (rand() < 0.3) delete x.dryHist;
+  },
   tickBands: (x) => prepBands(x),
   tickBandsNoMonth: (x) => prepBands(x),
   // the city's month off its usual path: a class counted off the map afresh or re-anchored, the street without its

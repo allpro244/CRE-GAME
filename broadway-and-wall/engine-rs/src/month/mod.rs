@@ -475,6 +475,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "closeDeedsMonth" => monthclose::close_deeds_month(s),
         "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
         "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
+        "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

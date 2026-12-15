@@ -1673,6 +1673,9 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - The month's expected tenders (step `strikeExpectedTenders`; contractors.rs, with `expectedLowest` on
     negotiation.ts `normCdf` as mind.rs has it). 126 replays match; counters reached no book yet, an unfunded
     book, and bonding that cuts some bidders and all of them.
+  - The month's dry powder (step `recordDryPowder`; rivals.ts `recordDryPowder` on room.rs `deployable`, the
+    position a fresh month reads). 126 replays match; counters reached builders left out, firms with money to
+    put out, and an empty street (0).
 
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes

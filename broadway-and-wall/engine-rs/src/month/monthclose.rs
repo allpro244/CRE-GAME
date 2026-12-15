@@ -470,3 +470,16 @@ pub fn reconcile_contracts(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     if s.talks.as_ref().is_some_and(|m| m.is_empty()) { s.talks = None; }
 }
+
+/// rivals.ts recordDryPowder: Σ deployable / Σ (deployable + invested equity) over the living firms that bid, to four places.
+pub fn record_dry_powder(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let town = Town::new(s, p);
+    let (mut dry, mut held) = (0.0, 0.0);
+    for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
+        if r.builderProf.is_some() { continue; }
+        dry += town.read(s, |lp, recs, _| super::room::deployable(s, lp, recs, r));
+        held += max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0);
+    }
+    let v = if dry + held > 0.0 { round((dry / (dry + held)) * 1e4) / 1e4 } else { 0.0 };
+    s.dryHist.get_or_insert_with(Vec::new).push(JsNum(v));
+}

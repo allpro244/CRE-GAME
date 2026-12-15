@@ -200,6 +200,42 @@ const ACTIONS = {
     cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
     prep: (x) => { ACTIONS.workoutState(x); for (const h of Object.values(x.holdings ?? {})) if (h.loan && rand() < 0.4) h.loan.balance *= 1 + 3 * rand(); },
   },
+  // notes on the firms' buildings (the states the note desk needs): desks' offers to buy, notes held (performing or
+  // not, filed, restructured once, privately originated), the obligor flush or broke or failed, the book full
+  noteState: (x) => {
+    const rs = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.noteOffers = []; x.notes = x.notes ?? [];
+    for (let k = 0; k < 4 && rs.length; k++) {
+      const r = pick(rs), bbl = pick(r.bbls), face = 5e5 + 4e6 * rand();
+      const perf = rand() < 0.5 ? "performing" : "nonperforming";
+      x.noteOffers.push({ id: `O${k}`, bbl, address: `${k} Test St`, lender: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 5 + 4 * rand(), maturityM: x.month + 6 + Math.floor(30 * rand()), perf, askPct: 0.4 + 0.6 * rand(), cure: 0.3, offeredM: x.month, expiresM: x.month + 3, why: "" });
+      x.notes.push({ id: `T${k}`, bbl, address: `${k} Note St`, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 5 + 4 * rand(), maturityM: x.month + 6 + Math.floor(30 * rand()), perf, boughtM: x.month - 3, basis: face * 0.6, collected: 0, mods: rand() < 0.2 ? 1 : 0, ...(rand() < 0.2 ? { filedM: x.month - 1, saleM: x.month + 6 } : {}), ...(rand() < 0.2 ? { privateOriginated: true } : {}) });
+      if (rand() < 0.3) r.cash = rand() < 0.5 ? 0 : 5e7;
+      if (rand() < 0.1) r.failedM = x.month - 1;
+    }
+    const u = rand();
+    if (u < 0.3) { x.cash = 1e4 * rand(); x.loc = { ...(x.loc ?? {}), balance: 1e9 }; } else if (u < 0.45) x.cash = 5e8;
+  },
+  buyNote: { ts: (s, a) => E.buyNote(s, parcels, ...a), cases: (s) => [...(s.noteOffers ?? []).map((o) => [o.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
+  modifyNote: { ts: (s, a) => E.modifyNote(s, parcels, ...a), cases: (s) => [...(s.notes ?? []).map((n) => [n.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
+  fileOnNote: { ts: (s, a) => E.fileOnNote(s, parcels, ...a), cases: (s) => [...(s.notes ?? []).map((n) => [n.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
+  sellNote: { ts: (s, a) => E.sellNote(s, parcels, ...a), cases: (s) => [...(s.notes ?? []).map((n) => [n.id]), ["nope"]], prep: (x) => ACTIONS.noteState(x) },
+  // read only: what the street would pay for a note, and who (the note is the argument)
+  noteBid: { read: true, refused: (r) => !r.buyer, ts: (s, a) => E.noteBid(s, parcels, ...a), cases: (s) => (s.notes ?? []).map((n) => [n]), prep: (x) => ACTIONS.noteState(x) },
+  // notes.ts discountedPayoff (and the read-only payoffQuote): each deed's defaulted senior retired below par; desks
+  // pressed for capital, a firm that bought the loan
+  discountedPayoff: {
+    ts: (s, a) => E.discountedPayoff(s, parcels, ...a),
+    cases: (s) => [...Object.keys(s.holdings ?? {}), "9999999999"].map((b) => [b]),
+    prep: (x) => {
+      ACTIONS.workoutState(x);
+      for (const l of x.lenders ?? []) if (rand() < 0.4) l.capital *= 0.1 + 0.5 * rand();
+      const h = Object.values(x.holdings ?? {}).find((h) => h.loan);
+      const r = (x.rivals ?? [])[0];
+      if (h && r && rand() < 0.3) { h.loan.holderFirmId = r.id; x.firmHeldLoans = [{ bbl: h.bbl, firmId: r.id, paid: h.loan.balance * 0.6, bal: h.loan.balance, m: x.month - 2 }]; }
+    },
+  },
+  payoffQuote: { read: true, refused: (r) => !r || !r.open, ts: (s, a) => E.payoffQuote(s, parcels, ...a), cases: (s) => ACTIONS.discountedPayoff.cases(s), prep: (x) => ACTIONS.discountedPayoff.prep(x) },
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {
@@ -324,7 +360,7 @@ for (const seed of SEEDS) {
           let r;
           try { r = A.ts(ts, args); } catch (err) { if (!f) throw err; continue; }
           // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
-          const { s: after, err, msg, ...rest } = A.read ? { s: JSON.parse(text1, reviver), err: r?.why, read: r } : r;
+          const { s: after, err, msg, ...rest } = A.read ? { s: JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
           const got = rs.action_json(name, JSON.stringify(args), text1);
           if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
           const [st, head, ret] = got.split("\u0001");

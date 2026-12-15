@@ -38,6 +38,23 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "cureWorkout" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }
         "requestForbearance" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::request_forbearance(s, dv, p, snap, &b))) }
         "deedInLieu" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::deed_in_lieu(s, dv, p, snap, &b))) }
+        "buyNote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::buy_note(s, dv, p, snap, &b))) }
+        "modifyNote" => done(crate::month::paper::modify_note(s, &super::text(args, 0))),
+        "fileOnNote" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::file_on_note(s, dv, p, snap, &b))) }
+        "sellNote" => { let b = super::text(args, 0); done(lots::with_parcels(|p| crate::month::paper::sell_note(s, p, &b))) }
+        "discountedPayoff" => { let b = super::text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::paper::discounted_payoff(s, dv, p, snap, &b))) }
+        // read only: the note's street bid (the note itself is the argument), and the senior's discounted payoff
+        "noteBid" => {
+            let n: Note = match args.first().cloned().map(serde_json::from_value) { Some(Ok(n)) => n, _ => return Some(Outcome::err("noteBid: a note")) };
+            let (px, bi) = lots::with_parcels(|p| { let town = crate::month::maturities::Town::new(s, p); crate::month::paper::note_bid(s, &town, &n) });
+            let buyer = bi.map(|i| s.rivals[i].name.clone());
+            Outcome { ret: Some(serde_json::json!({ "px": px, "buyer": buyer })), ..Default::default() }
+        }
+        "payoffQuote" => {
+            let b = super::text(args, 0);
+            let q = with_town(s, |s, dv, p, snap| crate::month::paper::payoff_quote(s, dv, p, snap, &b));
+            Outcome { ret: Some(q.map_or(serde_json::Value::Null, |q| serde_json::json!({ "px": q.px, "bal": q.bal, "open": q.open, "why": q.why }))), ..Default::default() }
+        }
         "buyRateCap" => buy_rate_cap(s, &super::text(args, 0)),
         "placeMezz" => place_mezz(s, &super::text(args, 0)),
         // read only: the quote the mezz panel shows

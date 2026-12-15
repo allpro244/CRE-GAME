@@ -13,7 +13,26 @@ import { cityVisualState } from "@/map/cityVisuals";
 import type { BuildingVolume } from "@/map/volume";
 
 type Ipc = { postMessage: (s: string) => void };
-const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc;
+
+// DEV BRIDGE (prototypes/street-block/tools/godot-web.mjs): where the desktop web view cannot
+// run (godot_wry on Linux), ?godot=ws://127.0.0.1:PORT carries the same messages over a
+// WebSocket to the Godot shell started with --ws-bridge=PORT. Godot's replies arrive as the
+// same document "message" events the web view raises.
+const devWs = ((): Ipc | undefined => {
+  if (typeof window === "undefined") return undefined;
+  const url = new URLSearchParams(location.search).get("godot");
+  if (!url || !url.startsWith("ws://127.0.0.1:")) return undefined;
+  const ws = new WebSocket(url);
+  const queue: string[] = [];
+  ws.onopen = () => { for (const q of queue.splice(0)) ws.send(q); };
+  ws.onmessage = (e) => document.dispatchEvent(new CustomEvent("message", { detail: String(e.data) }));
+  const post = (s: string) => { if (ws.readyState === WebSocket.OPEN) ws.send(s); else queue.push(s); };
+  (window as unknown as { __godotDev?: unknown }).__godotDev = post;   // the harness asks for frames
+  return { postMessage: post };
+})();
+// END DEV BRIDGE
+
+const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc ?? devWs;
 
 /** True inside the Godot shell (or with ?godot for testing in a browser). */
 export const GODOT = typeof window !== "undefined" &&

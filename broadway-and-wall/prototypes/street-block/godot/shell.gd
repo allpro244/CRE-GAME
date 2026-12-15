@@ -63,6 +63,15 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_one_shot(a.split("=")[1])
 			return
+	# DEV BRIDGE (tools/godot-web.mjs): the same messages over a local WebSocket, for working
+	# where the web view cannot run (godot_wry on Linux): the page opens with ?godot=ws://127.0.0.1:PORT
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ws-bridge="):
+			ws_server = TCPServer.new()
+			ws_server.listen(int(a.split("=")[1]), "127.0.0.1")
+			status.text = "Waiting for the game's page (dev bridge on port %s)…" % a.split("=")[1]
+			return
+	# END DEV BRIDGE
 	if not ClassDB.class_exists("WebView"):
 		status.text = "The web view add-on did not load (godot_wry). The city still works on its own."
 		return
@@ -84,6 +93,39 @@ func _send(m: Dictionary) -> void:
 		web.call("post_message", JSON.stringify(m))
 		if OS.get_cmdline_user_args().has("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m))
+	# DEV BRIDGE
+	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws_peer.send_text(JSON.stringify(m))
+		if OS.get_cmdline_user_args().has("--ipc-log"):
+			print("GODOT> ", JSON.stringify(m).left(160))
+	# END DEV BRIDGE
+
+
+# DEV BRIDGE: one page at a time; its text frames are ipc messages
+var ws_server: TCPServer
+var ws_peer: WebSocketPeer
+func _ws_poll() -> void:
+	if ws_server.is_connection_available():
+		ws_peer = WebSocketPeer.new()
+		ws_peer.inbound_buffer_size = 64 * 1024 * 1024      # (the city arrives as one message)
+		ws_peer.max_queued_packets = 4096
+		ws_peer.accept_stream(ws_server.take_connection())
+	if ws_peer == null:
+		return
+	ws_peer.poll()
+	while ws_peer.get_available_packet_count() > 0:
+		var txt := ws_peer.get_packet().get_string_from_utf8()
+		if txt.begins_with("{\"t\":\"_shot\""):
+			_ws_shot(JSON.parse_string(txt))     # the harness's own picture of the frame
+		else:
+			_on_ipc(txt)
+
+
+func _ws_shot(m: Dictionary) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(str(m.get("path", "user://shot.png")))
+	_send({"t": "_shot_done", "path": m.get("path", "")})
+# END DEV BRIDGE
 
 
 func _on_ipc(msg: String) -> void:
@@ -188,6 +230,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if ws_server: _ws_poll()     # DEV BRIDGE
 	var p := DisplayServer.mouse_get_position()
 	if drag_l or drag_r:
 		var rel := Vector2(p - last_os)

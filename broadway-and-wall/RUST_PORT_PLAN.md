@@ -3364,6 +3364,38 @@ answers "no action" for one and the caller runs TypeScript.
     workout, and a long exit list. 2 seeds × 7 months × 6 copies: 277 replays identical (38 done, 239 refused);
     every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
     loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
+- **Your purchase** (engine-rs `actions/purchase.rs`, the sales session's; replayed by rs-action as `executePurchase`).
+  This is actions.ts `executePurchase` with `withinAdvanceCap` (mod.rs `advance_cap_refusal`), `execute_purchase`
+  public in the crate for the buying actions and the corporate session. It covers:
+  - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that
+    will not lend, the fund or the sponsor short;
+  - the fund's share and the call on commitments, a co-share's split books, the broker's fee;
+  - the seller: a firm (transfer.rs `firm_sells`), a desk holding a failed firm's deed, a receiver's listing, or
+    the register (`owner_sells`);
+  - the holding with the house rules, the desk's loan (balloon.rs `originate`), the 1031 it completes;
+  - the paper: the listing's or an approach's roll, or one drawn (playernotes.rs `settled_roll`, now crate-public
+    with the distress flag and the fund's deposits, `move_deposit_of`, `take_street_listing_of`);
+  - the desk's REO true-up and surplus, the news, the deed ledger's plan, a half-built job taken over;
+  - the LPs' allocation record and the tape.
+  rs-action's `purchasePrep` gives a fund (a split, all of it, short, near its cap), a sponsor flush or short, 1031s
+  open, listings with paper or none and without a grade, distressed, REO with a surplus, half-built jobs,
+  approaches with paper, house rules, landmarks, the city's lots and ground leases, works on a deed, and a failed
+  firm whose deeds a desk holds; `purchaseCase` draws eight purchases a state, a civic lot now and then. 2 seeds ×
+  7 months × 4 copies: 448 replays identical (166 done, 282 refused); the 46 `if`s counted, every reachable
+  outcome reached.
+  - TRAP: the tape reads the deed as yours once it is (rawMarketAppraisal: ownedValueParts). `record_comp` would
+    stop at tape.rs's "not ported" on your own deed; `record_comp_own` with your own mark (credit.rs
+    `owned_value`) is what playernotes.rs `take_deed` does too.
+  - TRAP: TypeScript buys on a clone, which carries none of the month's noted reserves (types.ts cloneStateRaw):
+    `uncapped` clears `monthReserve` on its copy before the closing reads anything.
+  - Unreachable:
+    - the co-share books of an entity deal (`entity` sets the split to 0);
+    - a desk that will not fund what it quoted, or funds a different amount (`buy_quote` and `originate` size
+      alike);
+    - a deed with no holder after the closing;
+    - a negative deposit balance on paper (the quote's deposits are the same roll's);
+    - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
+      covers the rest, so the GP advance does not grow).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

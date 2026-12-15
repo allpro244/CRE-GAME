@@ -25,6 +25,7 @@ pub mod inherit;
 pub mod load;
 pub mod first;
 pub mod street_open;
+pub mod pipeline_open;
 
 // ── the pure pieces ─────────────────────────────────────────────────────
 
@@ -323,9 +324,26 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         }
         // a save this version wrote, read back (save.ts migrateSaveState's path for it)
         "loadSave" => load::load_save(s)?,
+        "registerMix" => if s.registerMix.is_none() {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            s.registerMix = Some(first::register_mix(s, &p));
+        },
         "growOpeningHouseholds" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             first::grow_opening_households(s, &p);
+        }
+        "seedOpeningPipeline" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            pipeline_open::seed_opening_pipeline(s, &p, &keys);
+        }
+        "openingFirmReviews" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            first::opening_firm_reviews(s, &p);
+        }
+        "refreshListingsOpening" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            crate::month::listings::refresh_listings_opening(s, &p);
         }
         "noteFirmLive0" => first::note_firm_live0(s),
         "markOpeningBooks" => {

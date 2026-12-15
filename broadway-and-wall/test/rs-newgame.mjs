@@ -53,7 +53,14 @@ function diff(a, b, path, out, max = 12) {
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 120)} vs ${JSON.stringify(b)?.slice(0, 120)}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
   if (Array.isArray(a)) {
-    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    if (a.length !== b.length) {
+      out.push(`${path}: length ${a.length} vs ${b.length}`);
+      // a list of deeds (the tape, a book): which deeds each side has that the other does not
+      const ids = (xs) => xs.map((x) => (x && typeof x === "object" ? x.bbl : x)).filter((x) => typeof x === "string");
+      const ia = ids(a), ib = ids(b);
+      if (ia.length || ib.length) out.push(`${path}: only in TypeScript ${ia.filter((x) => !ib.includes(x)).slice(0, 8).join(",") || "-"}; only in Rust ${ib.filter((x) => !ia.includes(x)).slice(0, 8).join(",") || "-"}`);
+      return;
+    }
     for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
     return;
   }
@@ -75,16 +82,8 @@ function order(a, b, path, out, max = 6) {
   for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
 }
 
-/**
- * Steps ported but not yet replayed, and why. inheritPortfolio syncs the street's rolls on a town that has none,
- * which grows the opening street (streetRolls.ts growOpeningStreet: twelve years of the street's month with the
- * module flags `growing` and `openingRef` set); month/streetmonth.rs and flats.rs run with both off.
- */
+/** Steps ported but not yet replayed, and why (none: every step newGame and firstListings name is replayed). */
 const PENDING = {
-  registerMix: "owners.ts registerMix: not ported yet",
-  seedOpeningPipeline: "not ported yet",
-  openingFirmReviews: "not ported yet",
-  refreshListingsOpening: "refreshListings' opening branch is not in Rust's refresh_listings yet",
 };
 
 let checked = 0, bad = 0;
@@ -117,7 +116,7 @@ let PARCELS_TEXT = "null";
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
 const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels],
-  migrateHolderIds: () => [], syncStreetRolls: () => [], growOpeningHouseholds: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
+  migrateHolderIds: () => [], syncStreetRolls: () => [], registerMix: () => [], growOpeningHouseholds: () => [], seedOpeningPipeline: () => [], openingFirmReviews: () => [], refreshListingsOpening: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
   inheritPortfolio: (_c, parcels, setup) => [!!(parcels && E.normalizeSetup(setup ?? {}).inherit && setup)] };
 function open(seed, parcels0, setupName, where) {
   const setup = SETUPS[setupName];

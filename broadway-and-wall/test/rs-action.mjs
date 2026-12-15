@@ -635,6 +635,20 @@ const ACTIONS = {
   // recap.ts: the sponsor buys its syndicate's investors out of a stabilised deal
   recapBuyout: { ts: (s, a) => E.recapBuyout(s, parcels, ...a), prep: recapState,
     cases: (s) => [...Object.keys(s.syndications ?? {}).slice(0, 4).map((b) => [b]), ...Object.keys(s.holdings ?? {}).slice(0, 1).map((b) => [b]), ["9999999999"]] },
+  // THE MONTH CLOSE'S READS (actions/reads.rs): the sale, partners and Books screens' quotes, a holding or a raise
+  // passed as its bbl
+  stakeQuote: { read: true, refused: (r) => !r.ok, ts: (s, [b, sh]) => E.stakeQuote(s, parcels, b, sh), prep: jvState, cases: (s) => ACTIONS.sellStake.cases(s) },
+  siteShareQuote: { read: true, refused: (r) => !r.ok, ts: (s, [b, sh]) => E.siteShareQuote(s, parcels, b, sh), prep: jvState, cases: (s) => ACTIONS.fundTakesSiteShare.cases(s) },
+  buyoutCost: { read: true, refused: (r) => !(r > 0), ts: (s, [b]) => E.buyoutCost(s, parcels, s.holdings[b]), prep: jvState, cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 4).map((b) => [b]) },
+  leaseholdQuote: { read: true, refused: (r) => !r.ok, ts: (s, [b]) => E.leaseholdQuote(s, parcels, b), prep: leaseholdState, cases: (s) => ACTIONS.sellLandLeaseBack.cases(s) },
+  landBuybackCost: { read: true, refused: (r) => !(r > 0), ts: (s, [b]) => E.landBuybackCost(s, parcels, s.holdings[b]), prep: leaseholdState, cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 5).map((b) => [b]) },
+  recapQuote: { read: true, refused: (r) => !r.ok, ts: (s, [b]) => E.recapQuote(s, parcels, b), prep: recapState, cases: (s) => ACTIONS.recapBuyout.cases(s) },
+  taxAppealQuote: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.taxAppealQuote(s, parcels, b), prep: filingsState, cases: (s) => ACTIONS.fileTaxAppeal.cases(s) },
+  consentFor: { read: true, refused: (r) => r !== null, ts: (s, [b, act]) => E.consentFor(s, s.holdings[b], act), prep: jvState,
+    cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 4).flatMap((b) => ["debt", "redevelop", "assemble", "groundLease", "pledge", "stake", "exchange"].map((act) => [b, act])) },
+  fundShareOf: { read: true, noWhy: true, ts: (s, [b]) => E.fundShareOf(s, s.holdings[b]), prep: jvState, cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 4).map((b) => [b]) },
+  committedTotal: { read: true, noWhy: true, ts: (s, [b]) => E.committedTotal(s.raises[b]), prep: (x) => { filingsState(x); for (const r of Object.values(x.raises ?? {})) r.committed = { ff: Math.round(1e6 * rand()), local: Math.round(3e6 * rand()) }; },
+    cases: (s) => Object.keys(s.raises ?? {}).map((b) => [b]) },
 };
 
 function jitter(o, depth) {

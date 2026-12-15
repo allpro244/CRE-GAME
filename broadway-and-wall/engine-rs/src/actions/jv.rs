@@ -44,8 +44,8 @@ fn under_works(s: &GameState, h: &Holding, bbl: &str) -> bool {
 }
 fn pledged(s: &GameState, bbl: &str) -> bool { s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) }
 
-/// jv.ts stakeQuote: (price, tax, to owner), or the refusal.
-fn stake_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, share: f64) -> Result<(f64, f64, f64), String> {
+/// jv.ts stakeQuote: (equity, price, costs, tax, to owner), or the refusal.
+fn stake_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, share: f64) -> Result<(f64, f64, f64, f64, f64), String> {
     let rec = lots::resolve_rec(p, s, snap, bbl);
     let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), rec) else { return Err("You don't own that.".into()) };
     if !JV_SHARES.contains(&share) { return Err("A minority stake: a quarter, or just under half.".into()); }
@@ -63,13 +63,14 @@ fn stake_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::st
     let equity = round(equity_of(s, dv, p, snap, &h));
     if equity <= 0.0 { return Err("There is no equity in it to sell a share of.".into()); }
     let gross = round(equity * share * (1.0 - JV_MINORITY_DISCOUNT));
-    let price = gross - round(gross * JV_DEAL_COST);
+    let costs = round(gross * JV_DEAL_COST);
+    let price = gross - costs;
     let tax = share_tax(&h, share, price);
-    Ok((price, tax, price - tax))
+    Ok((equity, price, costs, tax, price - tax))
 }
 
-/// jv.ts siteShareQuote: (price, tax, call), or the refusal.
-fn site_share_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, share: f64) -> Result<(f64, f64, f64), String> {
+/// jv.ts siteShareQuote: (equity, price, tax, call), or the refusal.
+fn site_share_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, share: f64) -> Result<(f64, f64, f64, f64), String> {
     let Some(h) = s.holdings.get(bbl).cloned() else { return Err("You don't own that.".into()) };
     if !(share > 0.0 && share <= 1.0) { return Err("The fund's share is between 0 and 100%.".into()); }
     let Some(f) = s.fund.as_ref().and_then(|f| f.val()).cloned() else { return Err("Your fund is not investing — it cannot take a share of a new job.".into()) };
@@ -89,7 +90,41 @@ fn site_share_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crat
     }
     let tax = share_tax(&h, share, price);
     let call = max(0.0, min(f.uncalled.0, price - f.cash.0));
-    Ok((price, tax, call))
+    Ok((equity, price, tax, call))
+}
+
+/// jv.ts buyoutCost: the partner's share of the equity, with deal costs and transfer tax.
+fn buyout_cost(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holding) -> f64 {
+    let equity = max(0.0, equity_of(s, dv, p, snap, h));
+    round(equity * h.jv.as_ref().map_or(0.0, |j| j.share.0) * (1.0 + JV_DEAL_COST + firmplans::transfer_tax_rate(s)))
+}
+
+/// The reads the deed's sale and partners screens ask (read-only: an answer, the state untouched).
+pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    let bbl = arg_str(a, 0).to_string();
+    match name {
+        "stakeQuote" | "buyoutCost" | "siteShareQuote" => {}
+        _ => return None,
+    }
+    Some(lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let mut dv = streetmonth::DeskViews::new(p);
+        let share = arg_num(a, 1);
+        match name {
+            // jv.ts stakeQuote(s, parcels, bbl, share)
+            "stakeQuote" => match stake_quote(s, &mut dv, p, &mut snap, &bbl, share) {
+                Ok((equity, price, costs, tax, to_owner)) => serde_json::json!({ "ok": true, "share": share, "equity": equity, "price": price, "costs": costs, "tax": tax, "toOwner": to_owner }),
+                Err(why) => serde_json::json!({ "ok": false, "why": why, "share": share, "equity": 0, "price": 0, "costs": 0, "tax": 0, "toOwner": 0 }),
+            },
+            // jv.ts siteShareQuote(s, parcels, bbl, share)
+            "siteShareQuote" => match site_share_quote(s, &mut dv, p, &mut snap, &bbl, share) {
+                Ok((equity, price, tax, call)) => serde_json::json!({ "ok": true, "share": share, "equity": equity, "price": price, "tax": tax, "call": call }),
+                Err(why) => serde_json::json!({ "ok": false, "why": why, "share": share, "equity": 0, "price": 0, "tax": 0, "call": 0 }),
+            },
+            // jv.ts buyoutCost(s, parcels, h): the holding passed as its bbl
+            _ => match s.holdings.get(&bbl).cloned() { Some(h) => serde_json::json!(buyout_cost(s, &mut dv, p, &mut snap, &h)), None => Value::Null },
+        }
+    }))
 }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
@@ -105,7 +140,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             // jv.ts sellStake(s, parcels, bbl, share): a passive partner buys a minority share, no vote
             "sellStake" => {
                 let share = arg_num(a, 1);
-                let (price, tax, to_owner) = match stake_quote(s, &mut dv, p, &mut snap, &bbl, share) { Ok(q) => q, Err(e) => return Outcome::err(e) };
+                let (_, price, _, tax, to_owner) = match stake_quote(s, &mut dv, p, &mut snap, &bbl, share) { Ok(q) => q, Err(e) => return Outcome::err(e) };
                 s.monthReserve = None;
                 s.cash = JsNum(s.cash.0 + price);
                 fund::log_books_deed(s, "sold", price, &bbl, false);
@@ -132,8 +167,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             // jv.ts buyOutPartner(s, parcels, bbl): the partner's share bought back at its equity, costs and transfer tax
             "buyOutPartner" => {
                 let Some(h0) = s.holdings.get(&bbl).cloned().filter(|h| h.jv.is_some()) else { return Outcome::err("There is no partner in it.") };
-                let equity = max(0.0, equity_of(s, &mut dv, p, &mut snap, &h0));
-                let cost = round(equity * h0.jv.as_ref().unwrap().share.0 * (1.0 + JV_DEAL_COST + firmplans::transfer_tax_rate(s)));
+                let cost = buyout_cost(s, &mut dv, p, &mut snap, &h0);
                 if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Outcome::err(format!("Partner buyout costs ${}; not enough cash or line.", loc(cost))); }
                 s.monthReserve = None;
                 credit::loc_memo_clear();
@@ -151,7 +185,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             // jv.ts fundTakesSiteShare(s, parcels, bbl, share): the fund buys a share of the site at the mark
             _ => {
                 let share = arg_num(a, 1);
-                let (price, tax, call) = match site_share_quote(s, &mut dv, p, &mut snap, &bbl, share) { Ok(q) => q, Err(e) => return Outcome::err(e) };
+                let (_, price, tax, call) = match site_share_quote(s, &mut dv, p, &mut snap, &bbl, share) { Ok(q) => q, Err(e) => return Outcome::err(e) };
                 s.monthReserve = None;
                 {
                     let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();

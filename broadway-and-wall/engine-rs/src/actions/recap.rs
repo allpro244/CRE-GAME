@@ -18,7 +18,7 @@ fn recap_premium(band: &str) -> f64 {
 
 fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
 
-struct Quote { appraisal: f64, transfer_tax: f64, price: f64, total: f64 }
+struct Quote { appraisal: f64, equity: f64, take: f64, premium: f64, transfer_tax: f64, price: f64, total: f64 }
 /// recap.ts recapQuote, or the refusal.
 fn recap_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Result<Quote, String> {
     let w = s.syndications.as_ref().and_then(|m| m.get(bbl)).cloned();
@@ -38,7 +38,22 @@ fn recap_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<Par
     let price = take + premium;
     let cap = sale::lp_cap_share(&w);
     let transfer_tax = if cap > 0.5 { round(appraisal * cap * firmplans::transfer_tax_rate(s)) } else { 0.0 };
-    Ok(Quote { appraisal, transfer_tax, price, total: price + transfer_tax })
+    Ok(Quote { appraisal, equity, take, premium, transfer_tax, price, total: price + transfer_tax })
+}
+
+/// recap.ts recapQuote(s, parcels, bbl), read-only.
+pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    if name != "recapQuote" { return None; }
+    let bbl = arg_str(a, 0).to_string();
+    Some(lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let mut dv = streetmonth::DeskViews::new(p);
+        match recap_quote(s, &mut dv, p, &mut snap, &bbl) {
+            Ok(q) => serde_json::json!({ "ok": true, "appraisal": q.appraisal, "equity": q.equity, "investorsTake": q.take, "premium": q.premium,
+                "transferTax": q.transfer_tax, "price": q.price, "total": q.total }),
+            Err(why) => serde_json::json!({ "ok": false, "why": why, "appraisal": 0, "equity": 0, "investorsTake": 0, "premium": 0, "transferTax": 0, "price": 0, "total": 0 }),
+        }
+    }))
 }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {

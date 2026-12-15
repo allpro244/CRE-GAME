@@ -33,12 +33,14 @@ fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Op
     None
 }
 
-struct Quote { price: f64, rent_yr: f64, costs: f64, payoff: f64, tax: f64, to_owner: f64, value_before: f64 }
+struct Quote { price: f64, rent_yr: f64, costs: f64, payoff: f64, tax: f64, to_owner: f64, value_before: f64, value_after: f64 }
+/// A quote refused with its figures (the sale short of the mortgage), or with none (a blocker).
+enum Refused { Blocked(String), Short(String, Quote) }
 /// leasehold.ts leaseholdQuote (the parts the sale reads), or the refusal.
-fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Result<Quote, String> {
+fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Result<Quote, Refused> {
     let h = s.holdings.get(bbl).cloned();
     let rec = lots::resolve_rec(p, s, snap, bbl);
-    if let Some(why) = blocker(s, h.as_ref(), rec.as_ref()) { return Err(why); }
+    if let Some(why) = blocker(s, h.as_ref(), rec.as_ref()) { return Err(Refused::Blocked(why)); }
     let (h, rec) = (h.unwrap(), rec.unwrap());
     let bare = groundlease::bare_land_rec(p, s, snap, bbl).unwrap_or_else(|| rec.clone());
     let price = round(land_value(s, &bare));
@@ -51,10 +53,17 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let gain = price - costs - land_basis;
     let tax = max(0.0, round(gain * T::CAP_GAINS_RATE));
     let to_owner = price - costs - payoff - tax;
+    // the building as it would stand on leased land (its value after: the quote's to show)
+    let mut after = h.clone();
+    let month = s.month.0;
+    after.groundRentOut = Some(HoldingGroundRentOut { holder: String::new(), rentYr: JsNum(rent_yr), stepPct: JsNum(LEASEHOLD_STEP), startM: JsNum(month),
+        endM: JsNum(month + LEASEHOLD_TERM_M), lastStepM: JsNum(month), price: JsNum(price), resetEveryM: Some(JsNum(T::GROUND_FMV_RESET_M)), lastResetM: Some(JsNum(month)) });
+    let value_after = credit::owned_holding_value_from_rec(s, dv, &rec, &after);
+    let q = Quote { price, rent_yr, costs, payoff, tax, to_owner, value_before, value_after };
     if to_owner < 0.0 {
-        return Err(format!("The land sells for less than the mortgage, its break fee and the tax — ${} short. A fee buyer will not take it subject to your lender.", loc(round(-to_owner))));
+        return Err(Refused::Short(format!("The land sells for less than the mortgage, its break fee and the tax — ${} short. A fee buyer will not take it subject to your lender.", loc(round(-to_owner))), q));
     }
-    Ok(Quote { price, rent_yr, costs, payoff, tax, to_owner, value_before })
+    Ok(q)
 }
 
 /// leasehold.ts landBuybackCost: the fee bought back at the ground rent's worth, with transfer tax and costs.
@@ -66,6 +75,30 @@ fn land_buyback_cost(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::To
     round(pv * (1.0 + firmplans::transfer_tax_rate(s) + LEASEHOLD_DEAL_COST))
 }
 
+/// The reads the sale screen asks (read-only): leasehold.ts leaseholdQuote(s, parcels, bbl), landBuybackCost(s, parcels, h).
+pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    if name != "leaseholdQuote" && name != "landBuybackCost" { return None; }
+    let bbl = arg_str(a, 0).to_string();
+    Some(lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let mut dv = streetmonth::DeskViews::new(p);
+        if name == "landBuybackCost" {
+            return match s.holdings.get(&bbl).cloned() { Some(h) => serde_json::json!(land_buyback_cost(s, p, &mut snap, &h)), None => Value::Null };
+        }
+        let full = |ok: bool, why: Option<String>, q: &Quote| {
+            let mut o = serde_json::json!({ "ok": ok, "price": q.price, "rentYr": q.rent_yr, "yieldPct": if q.price > 0.0 { 100.0 * q.rent_yr / q.price } else { 0.0 },
+                "costs": q.costs, "payoff": q.payoff, "tax": q.tax, "toOwner": q.to_owner, "valueBefore": q.value_before, "valueAfter": q.value_after });
+            if let Some(w) = why { o["why"] = Value::String(w); }
+            o
+        };
+        match leasehold_quote(s, &mut dv, p, &mut snap, &bbl) {
+            Ok(q) => full(true, None, &q),
+            Err(Refused::Short(why, q)) => full(false, Some(why), &q),
+            Err(Refused::Blocked(why)) => serde_json::json!({ "ok": false, "why": why, "price": 0, "rentYr": 0, "yieldPct": 0, "costs": 0, "payoff": 0, "tax": 0, "toOwner": 0, "valueBefore": 0, "valueAfter": 0 }),
+        }
+    }))
+}
+
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     if name != "sellLandLeaseBack" && name != "buyLandBack" { return None; }
     let bbl = arg_str(a, 0).to_string();
@@ -74,7 +107,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         let mut dv = streetmonth::DeskViews::new(p);
         if name == "sellLandLeaseBack" {
             // leasehold.ts sellLandLeaseBack(s, parcels, bbl): the fee sold, the mortgage retired from the proceeds, leased back
-            let q = match leasehold_quote(s, &mut dv, p, &mut snap, &bbl) { Ok(q) => q, Err(e) => return Outcome::err(e) };
+            let q = match leasehold_quote(s, &mut dv, p, &mut snap, &bbl) { Ok(q) => q, Err(Refused::Blocked(e) | Refused::Short(e, _)) => return Outcome::err(e) };
             s.monthReserve = None;
             let addr = lots::resolve_rec(p, s, &mut snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address);
             let (bal, pen) = { let h = s.holdings.get(&bbl).unwrap(); facility::stack_payoff(h, s.month.0, &s.econ) };

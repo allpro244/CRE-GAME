@@ -16,8 +16,8 @@ fn info(s: &GameState, text: String, bbl: Option<&str>) -> NewsItem {
     NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: bbl.map(str::to_string), why: None, lease: None }
 }
 
-/// tax.ts taxAppealQuote: (assessed, target, fee, months, odds), or None where there is nothing to appeal.
-fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<(f64, f64, f64, f64, f64)> {
+/// tax.ts taxAppealQuote: (assessed, target, fee, months, odds, annual savings), or None where there is nothing to appeal.
+fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<(f64, f64, f64, f64, f64, f64)> {
     let h = s.holdings.get(bbl)?.clone();
     if h.groundLeased == Some(true) || h.taxAppeal.is_some() { return None; }
     if h.lastTaxAppealM.map_or(f64::NEG_INFINITY, |v| v.0) + COOLDOWN_M > s.month.0 { return None; }
@@ -29,7 +29,21 @@ fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crat
     let fee = round(max(7_500.0, annual * 0.35));
     let months = round(8.0 + min(10.0, over * 20.0));
     let odds = max(0.15, min(0.90, 0.25 + over * 1.8));
-    Some((assessed, target, fee, months, odds))
+    Some((assessed, target, fee, months, odds, annual))
+}
+
+/// tax.ts taxAppealQuote(s, parcels, bbl), read-only: the appeal's terms, or null.
+pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    if name != "taxAppealQuote" { return None; }
+    let bbl = arg_str(a, 0).to_string();
+    Some(lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        let mut dv = streetmonth::DeskViews::new(p);
+        match tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) {
+            Some((assessed, target, fee, months, odds, annual)) => serde_json::json!({ "assessed": assessed, "target": target, "annualSavings": annual, "fee": fee, "months": months, "odds": odds }),
+            None => Value::Null,
+        }
+    }))
 }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
@@ -50,7 +64,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             if h.taxAppeal.is_some() { return Outcome::err("That assessment is already under appeal."); }
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            let Some((assessed, target, fee, months, odds)) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
+            let Some((assessed, target, fee, months, odds, _)) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
                 return Outcome::err("The assessment is not materially above today's market evidence, or the last appeal is too recent.");
             };
             let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);

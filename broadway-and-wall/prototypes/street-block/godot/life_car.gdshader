@@ -1,0 +1,52 @@
+// Cars (traffic.gd): one material for every model. The mesh's vertex colour says what
+// each part is (blender/life_kit.py): alpha 1 paint, 0.75 glass, 0.5 headlamp, 0.25 tail lamp,
+// 0 matte. INSTANCE_CUSTOM.rgb = this car's paint, .a = 1 while it is braking.
+shader_type spatial;
+render_mode cull_back;
+
+#include "res://life_vehicle.gdshaderinc"
+global uniform float city_snow;
+varying vec4 vc;
+varying vec3 mp;
+varying vec3 mn;
+varying vec4 ic;
+
+// a cyclist's legs (blender/life_kit.py bike: UV part 1, side UV.x; glTF keeps V as 1 - v)
+// swing about the hip over the crank, the two legs half a turn apart
+vec3 pedal(vec3 v, vec2 uv, float t) {
+	if (abs(uv.y) < 0.5 && uv.x != 0.0) {
+		float ang = 0.5 * sin(t * 7.0 + (uv.x > 0.0 ? 0.0 : 3.14159));
+		float y = v.y - 0.92;
+		float z = v.z - 0.16;
+		v.y = 0.92 + y * cos(ang) - z * sin(ang);
+		v.z = 0.16 + y * sin(ang) + z * cos(ang);
+	}
+	return v;
+}
+
+void vertex() {
+	vc = COLOR;
+	VERTEX = pedal(VERTEX, UV, TIME);
+	mp = VERTEX;
+	mn = NORMAL;
+	ic = INSTANCE_CUSTOM;
+}
+
+void fragment() {
+	float rough; float metal; vec3 em; float coat; vec3 nudge;
+	// custom .a: 0 a parked car (streets.gd), 0.5 moving, 1 braking
+	bool parked = ic.a < 0.25;
+	float brake = ic.a > 0.75 ? 1.0 : 0.0;
+	vec3 base = vehicle(vc, ic.rgb, brake, mp, mn, ic.r * 7.0 + ic.g, rough, metal, em, coat, nudge);
+	// snow: a blanket on a parked car's roof, bonnet and boot; a thin film on a moving one
+	float sn = snow_on(mp, mn, city_snow, parked);
+	base = mix(base, vec3(0.9, 0.92, 0.95), sn);
+	rough = mix(rough, 0.85, sn); metal = mix(metal, 0.0, sn); coat *= 1.0 - sn;
+	ALBEDO = base;
+	ROUGHNESS = rough;
+	METALLIC = metal;
+	EMISSION = em;
+	CLEARCOAT = coat;
+	CLEARCOAT_ROUGHNESS = 0.05;
+	NORMAL = normalize(NORMAL + nudge);
+}

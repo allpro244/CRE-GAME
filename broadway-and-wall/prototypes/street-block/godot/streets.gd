@@ -1412,16 +1412,13 @@ func footway_obstacles() -> Array:
 	if not _obstacles.is_empty():
 		return _obstacles
 	for kind in OBSTACLE_R:
-		var r: float = OBSTACLE_R[kind]
 		for cell in xf.get(kind, {}):
 			for it in xf[kind][cell]:
-				var o: Vector3 = it[0].origin
-				_obstacles.append([Vector2(o.x, -o.z), r])
+				_obstacle(kind, it[0])
 	for bbl in yards:
 		for it in yards[bbl].get("items", []):
 			if OBSTACLE_R.has(it[0]):
-				var o: Vector3 = (it[1] as Transform3D).origin
-				_obstacles.append([Vector2(o.x, -o.z), OBSTACLE_R[it[0]]])
+				_obstacle(it[0], it[1])
 	for cell in W.prop_xf.get("lamp", {}):
 		for x in W.prop_xf["lamp"][cell]:
 			_obstacles.append([Vector2(x.origin.x, -x.origin.z), 0.25])
@@ -1465,6 +1462,43 @@ func _clean_faces() -> void:
 	P["faces"] = faces
 	if dropped > 0:
 		print("STREETS faces: ", dropped, " bogus segment(s) skipped")
+
+
+# One placed item as obstacle circles: a long one (a fenced tree pit, a bench, a rack, a
+# kiosk) as 2-4 circles along its long axis, radius half its width + 0.15 m, from its mesh's
+# footprint; a round or small one as one circle.
+const LONG_OBSTACLES := ["treepit", "bench", "bikerack", "newsstand", "foodcart", "shelter", "granitebench", "plazaplanter", "newsboxes", "subway"]
+var _foot: Dictionary = {}
+
+func _obstacle(kind: String, x: Transform3D) -> void:
+	var o := Vector2(x.origin.x, -x.origin.z)
+	if not kind in LONG_OBSTACLES:
+		_obstacles.append([o, OBSTACLE_R[kind]])
+		return
+	if not _foot.has(kind):
+		var m := _merged(kind)
+		_foot[kind] = m.get_aabb() if m != null else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1, 1))
+	var bb: AABB = _foot[kind]
+	# the footprint's axes in the payload frame (local x, local z), scaled with the instance
+	var ax := x.basis.x; var az := x.basis.z
+	var lx := bb.size.x * ax.length(); var lz := bb.size.z * az.length()
+	var cx := x * bb.get_center()
+	var c := Vector2(cx.x, -cx.z)
+	var long_dir := Vector2(ax.x, -ax.z).normalized() if lx >= lz else Vector2(az.x, -az.z).normalized()
+	var long_len := maxf(lx, lz); var short_len := minf(lx, lz)
+	if long_len < short_len * 1.3:
+		# square-ish (a tree pit): a circle on each quadrant covers it to the corners
+		var side := Vector2(-long_dir.y, long_dir.x)
+		var q := long_len * 0.25
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				_obstacles.append([c + long_dir * sx * q + side * sy * short_len * 0.25, q * 1.414 + 0.15])
+		return
+	var n := clampi(roundi(long_len / maxf(short_len, 0.3)), 2, 4)
+	var r := short_len * 0.5 + 0.15
+	for k in n:
+		var f := (k + 0.5) / n - 0.5
+		_obstacles.append([c + long_dir * f * (long_len - short_len), r])
 
 
 # The angle (radians) the face line turns at vertex i.

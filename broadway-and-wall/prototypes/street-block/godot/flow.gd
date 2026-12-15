@@ -365,6 +365,12 @@ func _pick(wide: bool, lane: int, dem: float) -> int:
 
 
 static func _load_mesh(path: String) -> Mesh:
+	# cars.bin first (life_meshes.gd: no resource loader), the glb if it is not there
+	var bm: Mesh = LifeMeshes.mesh(path.get_file().get_basename())
+	if bm != null:
+		return bm
+	if LifeMeshes._file != null:
+		return null                     # cars.bin is there and has no such model (no *_lo)
 	if not ResourceLoader.exists(path):
 		return null
 	var scene = load(path)

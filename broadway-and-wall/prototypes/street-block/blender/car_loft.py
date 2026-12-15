@@ -11,7 +11,7 @@
 # near model; the far model (_lo) is the loft itself.
 
 
-def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=False, glass_tint=GLASS, y0=0.0, z0=0.3, plan_n=5.0, posts=0.0):
+def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=False, glass_tint=GLASS, y0=0.0, z0=0.3, plan_n=6.5, posts=0.0):
     """cab = (rear base, rear top, front top, front base) along y; wheel_y = the axles."""
     cr, crt, cft, cf = cab
     N = 30 if posts == 0.0 else 90
@@ -44,7 +44,9 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
         return b
 
     def halfw(y):
-        t = min(1.0, abs(y) / (L / 2 + 0.001))
+        # (the ends stay most of the width: a car's nose and tail are near flat with rounded
+        # corners; run to a point they read as a toy's or a bar of soap's)
+        t = min(1.0, abs(y) / (L / 2 + 0.001)) * (0.93 if posts == 0.0 else 1.0)
         return W / 2 * (1.0 - t ** plan_n) ** (1.0 / plan_n) + 0.0001
 
     bm = bmesh.new()
@@ -85,6 +87,9 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
                     pillar = ym > cf - 0.1 or ym < cr + 0.12 or (ym / posts - math.floor(ym / posts)) < 0.09
                 if hatch and ym < crt:
                     pillar = pillar or ym < cr + 0.25
+                # the B pillar between the doors' windows is black trim, as on most cars
+                if posts == 0.0 and abs(ym - (crt + cft) / 2 + 0.05) < 0.07:
+                    return BLACK
                 return PAINT if pillar else glass_tint
             if top_band:
                 if ym > cft or ym < crt:
@@ -131,33 +136,44 @@ def _loft_body(p, L, W, belt, roof, nose, tail, cab, wheel_y, wr, sub, hatch=Fal
     return halfw, top_of, bottom
 
 
-def wheels2(p, xs, ys, r, w, lo=False, steel=False):
-    """Tyres with rounded shoulders and a sidewall, alloy rims (ten spokes over a dark dish
-    and a centre cap) or steel wheels (a pressed disc with holes)."""
+def wheels2(p, xs, ys, r, w, lo=False, steel=False, dual=False):
+    """Tyres with rounded shoulders and a sidewall; alloy rims (a silver face set back in the
+    tyre, five dark pockets between its spokes, a centre cap) or steel wheels (a pressed grey
+    disc, small round holes, a black hub with its nuts). dual: twin tyres (a truck's rear axle),
+    the outer one carrying the face."""
     for x in xs:
         sx = 1 if x > 0 else -1
         for y in ys:
-            p.cyl((x, y, r), r, w * 0.82, BLACK, axis="x", seg=12 if lo else 22)
-            p.cyl((x, y, r), r * 0.93, w, BLACK, axis="x", seg=12 if lo else 22)
+            xo = x
+            if dual:
+                p.cyl((x - sx * w * 0.55, y, r), r * 0.97, w * 0.95, BLACK, axis="x", seg=12 if lo else 22)
+                xo = x + sx * w * 0.5
+            p.cyl((xo, y, r), r, w * 0.82, BLACK, axis="x", seg=12 if lo else 24)
+            p.cyl((xo, y, r), r * 0.93, w, BLACK, axis="x", seg=12 if lo else 24)
+            # (the tyre's flat caps hide anything inside it: the sidewall, the barrel and the rim
+            # are layered just outside its face, each a little proud of the last)
+            face = xo + sx * (w / 2 + 0.008)
             if lo:
-                p.cyl((x + sx * 0.01, y, r), r * 0.62, w + 0.005, RIM, axis="x", seg=8)
+                p.cyl((xo, y, r), r * 0.64, w + 0.008, GREY if steel else RIM, axis="x", seg=10)
+                p.cyl((xo, y, r), r * 0.22, w + 0.014, DARKRIM, axis="x", seg=8)
                 continue
-            p.cyl((x + sx * 0.006, y, r), r * 0.8, w + 0.004, WALL, axis="x", seg=22)
-            p.cyl((x + sx * 0.008, y, r), r * 0.66, w + 0.008, DARKRIM, axis="x", seg=18)
-            face = x + sx * (w / 2 + 0.006)
+            p.cyl((xo, y, r), r * 0.84, w + 0.004, WALL, axis="x", seg=24)        # the sidewall
+            p.cyl((xo, y, r), r * 0.7, w + 0.008, DARKRIM, axis="x", seg=20)      # the rim's lip, in shadow
             if steel:
-                p.cyl((x + sx * 0.01, y, r), r * 0.62, w - 0.02, GREY, axis="x", seg=18)
+                p.cyl((xo, y, r), r * 0.64, w + 0.012, GREY, axis="x", seg=20)
+                for k in range(6):
+                    a = k * math.pi / 3 + 0.26
+                    p.cyl((face, y + r * 0.44 * math.cos(a), r + r * 0.44 * math.sin(a)), r * 0.055, 0.004, DARKRIM, axis="x", seg=8)
+                p.cyl((xo, y, r), r * 0.24, w + 0.02, DARKRIM, axis="x", seg=12)
                 for k in range(6):
                     a = k * math.pi / 3
-                    p.cyl((face + sx * 0.002, y + r * 0.36 * math.cos(a), r + r * 0.36 * math.sin(a)), r * 0.07, 0.01, DARKRIM, axis="x", seg=6)
+                    p.cyl((face + sx * 0.008, y + r * 0.15 * math.cos(a), r + r * 0.15 * math.sin(a)), r * 0.025, 0.006, CHROME, axis="x", seg=6)
             else:
-                p.cyl((x + sx * 0.011, y, r), r * 0.64, w - 0.05, RIM, axis="x", seg=22)
-                p.cyl((x + sx * 0.012, y, r), r * 0.55, w - 0.04, DARKRIM, axis="x", seg=18)
-                for k in range(10):
-                    a = k * math.pi / 5 + (0.12 if k % 2 else -0.12)
-                    p.bar((face, y + r * 0.12 * math.cos(a), r + r * 0.12 * math.sin(a)),
-                          (face, y + r * 0.58 * math.cos(a), r + r * 0.58 * math.sin(a)), 0.03 * r / 0.33, RIM)
-            p.cyl((face + sx * 0.008, y, r), r * 0.15, 0.025, CHROME, axis="x", seg=10)
+                p.cyl((xo, y, r), r * 0.64, w + 0.012, RIM, axis="x", seg=24)
+                for k in range(5):
+                    a = k * 2 * math.pi / 5 + 0.31
+                    p.cyl((face, y + r * 0.4 * math.cos(a), r + r * 0.4 * math.sin(a)), r * 0.15, 0.004, DARKRIM, axis="x", seg=12)
+                p.cyl((xo, y, r), r * 0.14, w + 0.03, CHROME, axis="x", seg=12)
 
 
 def car2(name, L=4.6, W=1.8, belt=0.95, roof=1.42, nose=0.72, tail=0.86, cab=None, wb=2.7, wr=0.32,
@@ -171,9 +187,19 @@ def car2(name, L=4.6, W=1.8, belt=0.95, roof=1.42, nose=0.72, tail=0.86, cab=Non
     h = L / 2
     # lamps: headlamps swept round the front corners, tail lamps wrapping the rear ones
     for s in (-1, 1):
-        for (yy, zz, sz, rgba, k) in ((h - 0.07, nose - 0.1, (0.42, 0.09, 0.12), HEAD, 1), (-h + 0.06, tail - 0.1, (0.36, 0.08, 0.14), TAIL, -1)):
-            x = s * halfw(yy) * 0.62
-            p.box((x, yy, zz), sz, rgba, rot=Matrix.Rotation(-s * k * 0.35, 3, "Z"))
+        # headlamps: a lens swept back round the corner, a projector and a daytime strip in it
+        for t, (dy, dx, ww) in enumerate(((0.0, 0.0, 0.22), (-0.09, 0.15, 0.16), (-0.2, 0.25, 0.1))):
+            yy = h - 0.07 + dy
+            x = s * (halfw(yy) * 0.62 + dx * 0.55)
+            p.box((x, yy, nose - 0.1 - 0.01 * t), (ww, 0.08, 0.11 - 0.015 * t), HEAD, rot=Matrix.Rotation(-s * (0.35 + 0.35 * t), 3, "Z"))
+        p.cyl((s * halfw(h - 0.07) * 0.58, h - 0.02, nose - 0.1), 0.035, 0.02, CHROME, axis="y", seg=10)
+        p.box((s * halfw(h - 0.07) * 0.66, h - 0.03, nose - 0.155), (0.24, 0.02, 0.012), (1.0, 1.0, 0.95, 0.5))
+        # tail lamps: across the corner and wrapping onto the side, a reversing lens in them
+        for t, (dy, dx, ww) in enumerate(((0.0, 0.0, 0.3), (0.12, 0.2, 0.16))):
+            yy = -h + 0.06 + dy
+            x = s * (halfw(yy) * 0.66 + dx * 0.5)
+            p.box((x, yy, tail - 0.1), (ww, 0.08, 0.13), TAIL, rot=Matrix.Rotation(s * (0.3 + 0.6 * t), 3, "Z"))
+        p.box((s * halfw(-h + 0.06) * 0.5, -h + 0.02, tail - 0.1), (0.07, 0.02, 0.05), (0.9, 0.9, 0.88, 0.5))
         p.box((s * halfw(h - 0.25) * 0.98, h - 0.25, nose - 0.13), (0.03, 0.1, 0.05), AMBER)
     # grille and lower intake, the bumpers' black lips, number plates
     p.box((0, h + 0.005, nose - 0.17), (W * 0.42, 0.04, 0.14), BLACK)

@@ -626,7 +626,8 @@ func _orient(delta: float) -> void:
 			b = Basis(up.cross(-fwd).normalized(), up, -fwd)
 	elif state == WALL:
 		# feet on the wall: up is the wall's outward normal
-		var up := wall_n
+		# climbing: square to the wall; running along it: tilted up off the wall ~30 degrees
+		var up := wall_n if climbing else (wall_n + Vector3.UP * 0.58).normalized()
 		var fwd := Vector3.UP if climbing else Vector3(vel.x, 0, vel.z).normalized()
 		fwd = (fwd - up * fwd.dot(up)).normalized()
 		b = Basis(up.cross(-fwd).normalized(), up, -fwd)

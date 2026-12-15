@@ -2306,6 +2306,8 @@ ALL.tickAuction = (s) => E.tickAuction(s, parcels);
 const ACTIONS = {
   setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
   delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
+  // acquire.ts: an offer on a listing, the seller's number taken, the table left
+  negotiate: { parcels: true }, acceptCounter: { parcels: true }, walkAway: { parcels: true },
 };
 const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, n); } };
 function actCall(name, s, args) {
@@ -7397,6 +7399,66 @@ const actPrep = (x) => {
   if (own.length && (x.lois ?? []).length && arand() < 0.5) { const b = pickOf(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
 };
 for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
+// the buying actions' states: talks of every kind on the tape (open with the seller's word this month or last, its
+// final, lapsed, agreed with earnest money down, off-market, walked from), firms with offers standing this month,
+// holders who will not take your call, a listing with its read stamped or not, and too little cash for the deposit
+let BUY_CASES = {};
+const buyPrep = (x) => {
+  BUY_CASES = { lapsed: [], same: [], stands: [], cold: [] };
+  const m = x.month, lis = x.listings ?? [], talks = (x.talks ??= {}), negs = (x.negs ??= {});
+  const neg = (bbl, o) => ({ id: `${bbl}|player`, bbl, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: m - 3, t0: m - 3, T: m + 2, clock: "listing", A0: 2e6, offers: [], state: "open", priv: { F: 0, L: 0, G: 0, rho: 1.5e6 }, ...o });
+  const talk = (bbl, o) => ({ bbl, sellerKind: "local", sellerName: "the owner", yourPrice: 0, theirPrice: 2e6, round: 1, maxRounds: 3, openedM: m - 2, note: "", ...o });
+  lis.forEach((li, i) => {
+    if (i > 30 || arand() < 0.25) return;
+    const b = li.bbl, k = i % 6;
+    if (arand() < 0.4) li.reserve = Math.round(li.ask * (0.5 + arand() * 0.6));
+    if (arand() < 0.3) delete li.read; else if (arand() < 0.3) li.read = Math.round(li.ask * (0.8 + arand() * 0.4));
+    if (arand() < 0.2) li.expiresM = m + (arand() < 0.5 ? 0 : 1);
+    const said = (mm, p, fin) => ({ m: mm, by: "seller", price: Math.round(li.ask * p), ...(fin ? { final: true } : {}) });
+    if (k === 0) {
+      // your offer made last month (or already this month), the seller's word last month; a listing past its term
+      // still on the tape, whose talks have run out
+      const lapsed = arand() < 0.4;
+      if (lapsed) { li.expiresM = m - 1; BUY_CASES.lapsed.push(b); }
+      const same = arand() < 0.3;
+      if (same) BUY_CASES.same.push(b);
+      talks[b] = talk(b, { theirPrice: li.ask });
+      negs[`${b}|player`] = neg(b, { A0: li.ask, openedM: li.listedM, offers: [{ m: same ? m : m - 1, by: "buyer", price: Math.round(li.ask * 0.8) }, said(m - 1, 0.95, arand() < 0.3)], T: lapsed ? m - 2 : li.expiresM - 1 });
+    }
+    else if (k === 1) { talks[b] = talk(b, { theirPrice: li.ask }); negs[`${b}|player`] = neg(b, { A0: li.ask, offers: [{ m: m - 1, by: "buyer", price: Math.round(li.ask * 0.8) }, said(m, 0.9 + arand() * 0.2)], T: li.expiresM - 1 }); BUY_CASES.stands.push(b); }
+    else if (k === 2) { talks[b] = talk(b, { agreed: true, agreedPrice: li.ask, deposit: arand() < 0.3 ? 0 : 3e4, closeByM: m + 2, ...(arand() < 0.3 ? { offMarket: true } : {}) }); if (arand() < 0.5) negs[`${b}|player`] = neg(b, { state: "psa" }); }
+    else if (k === 3) { talks[b] = talk(b, { offMarket: true }); if (arand() < 0.6) negs[`${b}|player`] = neg(b, { via: "approach", clock: "owner", T: null }); }
+    else if (k === 4) { negs[`${b}|player`] = neg(b, { state: arand() < 0.6 ? "walked" : "closed", openedM: arand() < 0.5 ? li.listedM : li.listedM - 5, A0: li.ask, offers: [said(m - 2, 1)] }); }
+    else if (k === 5) { talks[b] = talk(b, { yourPrice: Math.round(li.ask * 0.7) }); }
+    // firms in talks with offers standing this month (and one from last month)
+    if (arand() < 0.4) for (const f of (x.rivals ?? []).slice(0, 1 + Math.floor(arand() * 3))) {
+      negs[`${b}|firm:${f.id}`] = neg(b, { id: `${b}|firm:${f.id}`, buyer: { k: "firm", id: f.id }, offers: [{ m: arand() < 0.8 ? m : m - 1, by: "buyer", price: Math.round(li.ask * (0.7 + arand() * 0.5)) }] });
+    }
+    // a holder who will not take your call
+    if (arand() < 0.2) { const h = E.holderOf(x, parcels, b); if (h) { (x.holderRel ??= {})[h.id] = { ...(x.holderRel?.[h.id] ?? {}), coldUntilM: m + 3 }; BUY_CASES.cold.push(b); } }
+  });
+  // a talk on a deed no longer listed, and a buyer short of the deposit
+  if (arand() < 0.3) talks["0-gone"] = talk("0-gone");
+  if (arand() < 0.2) x.cash = 1000;
+  if (!Object.keys(talks).length) delete x.talks;
+};
+const buyBbl = (x) => {
+  const t = Object.keys(x.talks ?? {}), l = (x.listings ?? []).map((li) => li.bbl), r = arand();
+  // ...or a real parcel that is not on the market, or none at all
+  const off = Object.keys(parcels).find((b, i) => i > 50 && !l.includes(b)) ?? "0-x";
+  const cs = Object.values(BUY_CASES).filter((a) => a.length);
+  if (cs.length && arand() < 0.35) return pickOf(pickOf(cs));
+  return r < 0.6 && t.length ? pickOf(t) : r < 0.88 && l.length ? pickOf(l) : pickOf(["0-not-listed", off]);
+};
+Object.assign(ARGS, {
+  "act:negotiate": (x) => {
+    const b = buyBbl(x), li = (x.listings ?? []).find((l) => l.bbl === b), ask = li?.ask ?? 2e6;
+    return [b, pickOf([ask * 0.5, ask * 0.85, ask * 0.97, ask, ask * 1.05, ask * 1.3, 0, -5, 1.4e6 + 0.4]), arand() < 0.25];
+  },
+  "act:acceptCounter": (x) => [buyBbl(x)],
+  "act:walkAway": (x) => [buyBbl(x)],
+});
+for (const k of ["act:negotiate", "act:acceptCounter", "act:walkAway"]) PREP[k] = buyPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };

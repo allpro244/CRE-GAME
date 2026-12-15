@@ -86,7 +86,7 @@ const HORIZON := [
 const GLOW := [
 	Color(1.0, 0.5, 0.2), Color(1.0, 0.62, 0.3), Color(1.0, 0.75, 0.5), Color(0.9, 0.85, 0.75), Color(0.8, 0.82, 0.85)]
 const SUNCOL := [
-	Color(1.0, 0.5, 0.24), Color(1.0, 0.62, 0.36), Color(1.0, 0.74, 0.5), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
+	Color(1.0, 0.48, 0.2), Color(1.0, 0.55, 0.26), Color(1.0, 0.66, 0.4), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
 
 
 static func _pal(tab: Array, el: float) -> Color:
@@ -349,7 +349,7 @@ func _update() -> void:
 	sun.light_color = _pal(SUNCOL, el)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
-	sun.light_energy = 1.6 * (1.0 - dull * 0.82)
+	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -414,8 +414,10 @@ func _update() -> void:
 	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06 - precip * 0.08
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.02
+	# a soft warm bloom off sunlit facades as the sun goes golden
+	env.glow_intensity = 0.35 + 0.25 * low_sun * (1.0 - dull)
+	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
+	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
 
 	RenderingServer.global_shader_parameter_set("city_wet", _wet)
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)

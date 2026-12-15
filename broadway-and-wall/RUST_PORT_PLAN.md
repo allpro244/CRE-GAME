@@ -2785,6 +2785,11 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   lot branch itself.
 - tickRivals' body now calls dev/city's `orphans::rescue_orphan` and `ownsites::review_own_sites`.
 
+- **Fix (firmops.rs)**: a second copy of supply.ts `stallSupplyProject` refreshed `econ.pipeline`; the TS one
+  leaves the month's pipeline snapshot alone. An orphaned city job (rivals.ts orphanCityJob) then moved the
+  pipeline in Rust only. The tickRivals replay found it on a jittered state; firmops now calls
+  `cityjobs::stall_supply_project`, the one copy.
+
 - **Fix (investors.rs)**: investors.ts `openSources` touches the year's pool (`poolLeft` strikes
   it) only for types of investor open to the sponsor's band. `open_sources` struck it every time,
   so a sponsor in a band no type would back made a pool appear in Rust only. It was found when

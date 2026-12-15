@@ -115,14 +115,42 @@ func _load() -> void:
 		for s in m.mesh.get_surface_count():
 			var sm := m.mesh.surface_get_material(s) as StandardMaterial3D
 			if sm:
-				sm = sm.duplicate()
-				# a rim of sky light so the dark suit reads against dark streets
-				sm.rim_enabled = true
-				sm.rim = 0.3
-				sm.rim_tint = 0.35
-				if sm.resource_name.begins_with("hero_glow"):
-					sm.emission_energy_multiplier = 3.0
-				m.set_surface_override_material(s, sm)
+				m.set_surface_override_material(s, _dress(sm))
+
+
+# the materials Blender exports are plain PBR; here they become the real thing:
+# woven suit (hero_suit.gdshader), clearcoated shells, a mirror visor, brighter glow
+func _dress(sm: StandardMaterial3D) -> Material:
+	var n := sm.resource_name
+	if n.begins_with("hero_suit") or n.begins_with("hero_glove"):
+		var sh := ShaderMaterial.new()
+		sh.shader = load("res://hero_suit.gdshader")
+		if n.begins_with("hero_glove"):
+			sh.set_shader_parameter("suit", Color(0.09, 0.09, 0.1))
+			sh.set_shader_parameter("panels", 0.0)
+		return sh
+	sm = sm.duplicate()
+	sm.rim_enabled = true
+	sm.rim = 0.2
+	sm.rim_tint = 0.4
+	if n.begins_with("hero_glow"):
+		sm.emission_energy_multiplier = 3.0
+	elif n.begins_with("hero_shell") or n.begins_with("hero_armour"):
+		sm.clearcoat_enabled = true
+		sm.clearcoat = 1.0
+		sm.clearcoat_roughness = 0.12
+	elif n.begins_with("hero_visor"):
+		sm.metallic = 1.0
+		sm.roughness = 0.03
+		sm.albedo_color = Color(0.1, 0.13, 0.16)
+		sm.clearcoat_enabled = true
+		sm.clearcoat = 1.0
+		sm.clearcoat_roughness = 0.0
+	elif n.begins_with("hero_metal"):
+		sm.roughness = 0.28
+		sm.anisotropy_enabled = true
+		sm.anisotropy = 0.5
+	return sm
 
 
 func anim_names() -> Array:

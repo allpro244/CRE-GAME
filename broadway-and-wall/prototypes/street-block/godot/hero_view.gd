@@ -3,8 +3,8 @@
 # Each row is an animation, each column a moment through it (0 .. end).
 extends SceneTree
 
-const CW := 300
-const CH := 380
+var CW := 300
+var CH := 380
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -16,6 +16,8 @@ func _run() -> void:
 	var cols := 5
 	var yaw := 35.0
 	var dist := 3.2
+	var focus_h := 0.95
+	var turn := 0     # --turn=N: one row, the first animation's first frame seen from N sides
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() < 2: continue
@@ -25,6 +27,11 @@ func _run() -> void:
 			"--frames": cols = int(kv[1])
 			"--yaw": yaw = float(kv[1])
 			"--dist": dist = float(kv[1])
+			"--cell":
+				var wh := kv[1].split("x")
+				CW = int(wh[0]); CH = int(wh[1])
+			"--turn": turn = int(kv[1])
+			"--focus": focus_h = float(kv[1])
 
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -71,15 +78,18 @@ func _run() -> void:
 	var vp := root.get_viewport()
 	root.size = Vector2i(CW, CH)
 
+	if turn > 0:
+		cols = turn
+		anims = [anims[0]]
 	var sheet := Image.create(CW * cols, CH * anims.size(), false, Image.FORMAT_RGBA8)
 	for r in anims.size():
 		var an: String = anims[r]
 		var length: float = hero.anim_length(an)
 		for c in cols:
-			var t: float = length * c / max(cols - 1, 1)
+			var t: float = 0.0 if turn > 0 else length * c / max(cols - 1, 1)
 			hero.pose(an, t)
-			var focus: Vector3 = hero.global_position + Vector3(0, 0.95 + hero.pose_lift(an), 0)
-			var y := deg_to_rad(yaw)
+			var focus: Vector3 = hero.global_position + Vector3(0, focus_h + hero.pose_lift(an), 0)
+			var y := deg_to_rad(yaw + (360.0 * c / cols if turn > 0 else 0.0))
 			cam.look_at_from_position(focus + Vector3(sin(y) * dist, 0.35, -cos(y) * dist), focus, Vector3.UP)
 			for i in 4:
 				await process_frame

@@ -168,10 +168,10 @@ const ALL = {
   tickFund: (s) => E.tickFund(s),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
-  // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
-  readHolders: (s) => { if (s.streetLoans) E.readHolders(s, parcels); },
-  // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded
-  tickStreetLoans: (s) => { if (s.streetLoans) E.tickStreetLoans(s, parcels); },
+  // streetLoans.ts readHolders, the quarterly read (the first seeds the opening book)
+  readHolders: (s) => E.readHolders(s, parcels),
+  // streetLoans.ts tickStreetLoans (a new game's first month seeds the opening book)
+  tickStreetLoans: (s) => E.tickStreetLoans(s, parcels),
   // streetRolls.ts tickStreetRolls, and the commissions each firm's month takes from it (rivalLedger.ts takeRivalOpex)
   tickStreetRolls: (s) => {
     for (const r of s.rivals ?? []) E.takeRivalOpex(r);

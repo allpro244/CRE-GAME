@@ -1459,6 +1459,11 @@ the month much. So:
   `classBook`). With loanbook.ts `cityLoanBook(s, parcels)` and `deskTotals(...).byClass` as `classed_loan_book` and
   `by_class`: a mirror of lenders.rs `city_loan_book` (which reads the book without parcels, so without classes),
   loan for loan in the same order. Every branch counted.
+- **The street's opening book** (`engine-rs/src/month/streetloans.rs` `seed_opening_book`; steps `readHolders`,
+  `tickStreetLoans`, no longer guarded on a seeded book): readHolders' first call, every private deed's opening note
+  (`openingNote`) spread across the live desks by `bookShareOf` less what each already holds of the town's named paper
+  (`classed_loan_book`), best debt yield first, under each desk's one-borrower limit on the book it opens with. The
+  new-game states seed over 5,000 notes on the replays, every one matching.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

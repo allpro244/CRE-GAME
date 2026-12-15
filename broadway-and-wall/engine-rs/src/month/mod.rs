@@ -1796,8 +1796,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&out)
         }),
         "tickHouseholdRegister" => { if s.households.is_some() { lots::with_parcels(|p| households::tick_household_register(s, p)) } }
-        "tickStreetLoans" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::tick_street_loans(s, p)) } }
-        "readHolders" => { if s.streetLoans.is_some() { lots::with_parcels(|p| streetloans::read_holders(s, p)) } }
+        "tickStreetLoans" => lots::with_parcels(|p| streetloans::tick_street_loans(s, p)),
+        "readHolders" => lots::with_parcels(|p| streetloans::read_holders(s, p)),
         // not a step: the street's quotes on a grid of buildings, and each sheet's spread, advance, coverage and least loan
         // value.ts portfolioMark and what is under it (test/rs-step.mjs netWorthAll)
         "netWorthAll" => return lots::with_parcels(|p| {

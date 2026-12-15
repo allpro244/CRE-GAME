@@ -242,6 +242,8 @@ export function newGame(
   // register are gone, so the setup no longer turns it off).
   s.builderFirms = true;
   s.econ = initEcon(s, parcels);
+  // (the state as opened: the literal, the setup's flags and the economy; engine-rs creation open_game)
+  step("openGame", () => {});
   // ...and the banks are sized in this town's own dollars, which the opening
   // only knows once the economy has drawn its price level.
   if (parcels) s.lenders = initLenders(stockFromParcels(parcels), s.econ.priceLevel ?? 1);

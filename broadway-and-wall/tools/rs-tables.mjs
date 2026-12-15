@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "engine-rs/src/month/tables.rs");
 const E = await import(join(ROOT, "test/.engine.mjs"));
+const { FLOOR_PER_RESIDENT } = await import(join(ROOT, "src/citygen/floorDemand.mjs"));
 
 /** The tables: a Rust name, and the value (read from the engine). */
 const TABLES = [
@@ -562,6 +563,21 @@ const TABLES = [
   ["PSA_DEPOSIT_PCT", E.PSA_DEPOSIT_PCT],
   // rivals.ts: the share of the deals a team looks at that it makes an offer on (firmDeals.ts talkRoom)
   ["OFFERS_PER_LOOK", E.OFFERS_PER_LOOK],
+  // a new game (market.ts initEcon and its pieces: citySize, regionSize, densityPriceScales, openingTobinQ, the phase clock)
+  ["CAP_BASE", E.CAP_BASE],
+  ["PARTICIPATION", E.PARTICIPATION],
+  ["PEOPLE_PER_HOME", E.PEOPLE_PER_HOME],
+  ["OFF_FLOOR_SHARE_NAT", E.OFF_FLOOR_SHARE_NAT],
+  ["REF_CITY_FAR", E.REF_CITY_FAR],
+  ["DENSITY_WAGE_ELAST", E.DENSITY_WAGE_ELAST],
+  ["DENSITY_RENT_ELAST", E.DENSITY_RENT_ELAST],
+  ["Q_V0", E.Q_V0],
+  ["Q_ELAST", E.Q_ELAST],
+  ["HOLDER_IDS_V", E.HOLDER_IDS_V],
+  ["SANDBOX_CASH", E.SANDBOX_CASH],
+  ["PHASE_NEXT_M", Object.fromEntries(Object.entries(E.PHASE_CFG).map(([k, c]) => [k, c.nextM]))],
+  // citygen specialty.mjs townLQ: the traded industries' national jobs a resident (floorDemand.mjs FLOOR_PER_RESIDENT)
+  ["TRADED_JOBS", Object.fromEntries(FLOOR_PER_RESIDENT.filter((r) => r.traded).map((r) => [r.id, r.jobs]))],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

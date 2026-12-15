@@ -1393,7 +1393,10 @@ the month much. So:
   is then not a consistent comparator: the order is whatever V8's TimSort makes of it. Rust's `sort_by` made
   another, and a refinance went to Ashford instead of Alden (CI's rivalStress, once new steps moved the fuzz
   stream onto that state). Those sorts now use `firmops::js_sort_by`, which runs V8's algorithm under 64
-  elements. Any port of a numeric `.sort` comparator should use it.
+  elements. Any port of a numeric `.sort` comparator should use it. TRAP within the trap: V8 reads a NaN
+  from the comparator as 0, a tie (`SortCompareUserFn`: `if (NumberIsNaN(v)) return 0`), not as a failed
+  `< 0`; js_sort_by does the same since a refinance went to First Harbor instead of Ashford (CI's rivalPayout,
+  three desks, one with a NaN room). rivals.ts `lineBankOf` (`x || y` on a NaN first key) uses it too.
 
 - **The city's firms** (economy.ts `tickFirms`, step `tickEconFirms`; `engine-rs/src/month/economy.rs`
   `tick_firms`): firms gone from the street close their books, new ones get an industry, each industry's

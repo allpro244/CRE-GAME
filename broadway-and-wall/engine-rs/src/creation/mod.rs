@@ -24,6 +24,7 @@ pub mod demand_open;
 pub mod inherit;
 pub mod load;
 pub mod first;
+pub mod street_open;
 
 // ── the pure pieces ─────────────────────────────────────────────────────
 
@@ -302,6 +303,24 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             crate::month::opening::player_space(s, &p);
         },
+        // the street's rolls synced on the town's lots (and, on a town with none, its opening street grown)
+        "syncStreetRolls" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            crate::month::street::sync_street_rolls(s, &p, &keys);
+        }
+        // one grown month of the opening street (args: [ref by COMM (null: none), housed])
+        "openingStreetRolls" | "openingStreetFlats" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let r = arg(args, 0);
+            let refs = [r.get("office").and_then(Value::as_f64), r.get("retail").and_then(Value::as_f64), r.get("industrial").and_then(Value::as_f64)];
+            let housed = arg(args, 1).as_f64().unwrap_or(f64::NAN);
+            crate::month::streetmonth::with_opening(refs, || if name == "openingStreetRolls" {
+                crate::month::streetmonth::tick_street_rolls(s, &p)
+            } else {
+                crate::month::flats::tick_street_flats(s, &p, Some(housed))
+            });
+        }
         "noteFirmLive0" => first::note_firm_live0(s),
         "markOpeningBooks" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;

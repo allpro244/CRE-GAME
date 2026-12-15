@@ -53,7 +53,14 @@ function diff(a, b, path, out, max = 12) {
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 120)} vs ${JSON.stringify(b)?.slice(0, 120)}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
   if (Array.isArray(a)) {
-    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    if (a.length !== b.length) {
+      out.push(`${path}: length ${a.length} vs ${b.length}`);
+      // a list of deeds (the tape, a book): which deeds each side has that the other does not
+      const ids = (xs) => xs.map((x) => (x && typeof x === "object" ? x.bbl : x)).filter((x) => typeof x === "string");
+      const ia = ids(a), ib = ids(b);
+      if (ia.length || ib.length) out.push(`${path}: only in TypeScript ${ia.filter((x) => !ib.includes(x)).slice(0, 8).join(",") || "-"}; only in Rust ${ib.filter((x) => !ia.includes(x)).slice(0, 8).join(",") || "-"}`);
+      return;
+    }
     for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
     return;
   }

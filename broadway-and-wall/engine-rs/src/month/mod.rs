@@ -45,6 +45,7 @@ pub mod playerquote;
 pub mod networth;
 pub mod balloon;
 pub mod playerworkout;
+pub mod facility;
 pub mod signing;
 pub mod respond;
 pub mod autolease;
@@ -1494,6 +1495,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
             loc::tick_loc(s, &mut dv, p, &mut snap);
+        }),
+        // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
+        "tickFacility" => return lots::with_parcels(|p| {
+            credit::loc_memo_clear();
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            ret(&crate::state::JsNum(facility::tick_facility(s, &mut dv, p, &mut snap)))
         }),
         // workout.ts tickWorkouts and reinstateFundedForeclosures: the player's default files
         "tickWorkouts" | "reinstateFundedForeclosures" => lots::with_parcels(|p| {

@@ -478,6 +478,8 @@ export interface LeaseReply {
 export interface Facility {
   /** Every deed the lender has a lien on. Sell one and the release price falls due. */
   bbls: string[];
+  /** The month the pool rolled onto new paper (facility.ts takeFacilityRoll): the docket's row for the renewal (sim.ts). */
+  renewedM?: number;
   balance: number;
   /** What was drawn at closing, kept so the page can show how far it has amortised. */
   drawn: number;

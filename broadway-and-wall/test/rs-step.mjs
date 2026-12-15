@@ -124,6 +124,8 @@ const ALL = {
     }
     return out;
   },
+  // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
+  tickFacility: (s) => E.tickFacility(s, parcels),
   // workout.ts tickWorkouts: a month of every default file of the player's
   tickWorkouts: (s) => E.tickWorkouts(s, parcels),
   // workout.ts reinstateFundedForeclosures: filings the firm can cure or keep current pulled off the docket
@@ -1969,6 +1971,55 @@ const PREP = {
     else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
     const d0 = Object.values(x.developments ?? {})[0];
     if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
+  // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,
+  // breached, swept, at or past maturity (called a year ago or not), accelerated in the last months (by the old
+  // covenant clock or for arrears); cash and the line short or ample
+  tickFacility: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, hs = Object.values(x.holdings ?? {}).filter((h) => !h.fundOwned);
+    if (hs.length < 2) return;
+    const pool = hs.filter(() => rand() < 0.7).map((h) => h.bbl);
+    if (pool.length < 2) pool.push(hs[0].bbl, hs[1].bbl);
+    if (rand() < 0.3) pool.push("9999999999");
+    const worth = pool.reduce((a, b) => a + (x.holdings[b]?.costBasis ?? 0), 0);
+    const ids = ["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm"], id = ids[Math.floor(rand() * ids.length)];
+    const P = E.PRODUCTS.find((p) => p.id === id), bal = Math.round(worth * (0.2 + rand() * 0.7)), rate = 4 + rand() * 4;
+    x.facility = { bbls: [...new Set(pool)], balance: bal, drawn: bal, ratePct: rate, lender: P.lender, productId: id, originM: m - Math.floor(rand() * 30),
+      maturityM: m + (rand() < 0.45 ? -Math.floor(rand() * 14) : 1 + Math.floor(rand() * 40)), ioUntilM: m + (rand() < 0.5 ? 6 : -6), amortYears: 30,
+      monthlyPmt: Math.round(bal * rate / 1200), minDSCR: 1 + rand() * 0.5, maxLTV: 0.4 + rand() * 0.4, recourse: rand() < 0.6 };
+    const f = x.facility;
+    if (P.floating || rand() < 0.2) { f.floating = true; f.spread = 1 + rand() * 3; f.bench = rand() < 0.7 ? "short" : "long"; }
+    if (rand() < 0.3) f.arrearsMs = Math.floor(rand() * 13);
+    if (rand() < 0.3) { f.breachedSince = m - (rand() < 0.3 ? 12 : Math.floor(rand() * 20)); f.sweep = true; }
+    if (rand() < 0.3) { f.noticedM = m - Math.floor(rand() * 14); f.sweep = true; }
+    if (rand() < 0.2) { f.accelM = m - Math.floor(rand() * 3); if (rand() < 0.5) f.accelWhy = rand() < 0.5 ? "arrears" : "maturity"; }
+    const c = rand();
+    if (c < 0.25) { x.cash = -1e6 * rand(); x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; } else if (c < 0.5) x.cash = 5e7 + 1e8 * rand();
+    // one story per state: a small pool balance at maturity (renewed; its fees financed or wired, or short), the
+    // eleventh month unpaid, a breach with the cash to cure it (all of it when the pool earns nothing), a year in
+    // breach with no cash, a swept pool earning more than its payment
+    const story = Math.floor(rand() * 6);
+    if (story < 5) { delete f.accelM; delete f.accelWhy; }
+    if (story === 0 || story === 4) {
+      // a pool of the deeds that earn (value.ts ownedHoldingNoiYr on the copy), so the desks size it
+      const earning = hs.map((h) => [h.bbl, E.ownedHoldingNoiYr(x, parcels, h)]).filter(([, n]) => Number.isFinite(n) && n > 0).sort((p, q) => q[1] - p[1]).slice(0, 2 + Math.floor(rand() * 4));
+      if (earning.length >= 2) { f.bbls = earning.map(([b]) => b); f.balance = f.drawn = Math.round(earning.reduce((a, [, n]) => a + n, 0) * (2 + rand() * 6)); f.monthlyPmt = Math.round(f.balance * rate / 1200); }
+    }
+    if (story === 0) {
+      f.maturityM = m; delete f.noticedM;
+      if (rand() < 0.5) {
+        x.cash = 0; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8;
+        // the balance at the best desk's own base: it writes the balance and no more, so its fees must be wired
+        const qs = E.facilityQuotes(x, parcels, f.bbls.filter((b) => x.holdings[b])).filter((q) => q.available && q.base > 0);
+        if (qs.length && rand() < 0.7) { f.balance = f.drawn = Math.max(...qs.map((q) => q.base)); f.monthlyPmt = Math.round(f.balance * rate / 1200); }
+      }
+    }
+    else if (story === 1) { f.arrearsMs = 11; x.cash = -1e6; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
+    else if (story === 2) { f.originM = m - 20; f.maxLTV = 0.05; f.maturityM = m + 30; delete f.arrearsMs; x.cash = 1e9; if (rand() < 0.5) for (const b of f.bbls) if (x.holdings[b]) x.holdings[b].noi12 = [-5e4]; }
+    else if (story === 3) { f.originM = m - 30; f.maxLTV = 0.05; f.minDSCR = 9; f.breachedSince = m - 12; f.sweep = true; f.maturityM = m + 30; delete f.arrearsMs; x.cash = 0; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
+    else if (story === 4) { f.sweep = true; f.maturityM = m + 30; f.balance = f.drawn = Math.round(f.balance * 0.3); f.monthlyPmt = Math.round(f.balance * rate / 1200); x.cash = 2e7; delete f.arrearsMs; }
   },
   // tickLoanAll's notes, and a default file on many of them: every cause and stage, senior or junior, matured or
   // not (an extension spent or not), serviced for months, due now or later, in its sixth month, a fund or a firm

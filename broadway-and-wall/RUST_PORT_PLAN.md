@@ -1414,6 +1414,17 @@ the month much. So:
   (and its six-monthly "still waiting" news) and the last-look `autoCureIfFunded` under it cannot be reached: the
   same state already failed the first auto-cure. Counted at zero on the replays. Removing them is a TypeScript
   change, in its own PR.
+- **The player's facility** (step `tickFacility`; `engine-rs/src/month/facility.rs`): facility.ts `tickFacility`
+  (the pool swept of deeds that left, an old covenant acceleration withdrawn, the floating reprice, the payment with
+  only funded dollars amortising, arrears and acceleration for them, the pool covenant `facilityMetrics` and its
+  cash cure in part or in full, the breach's notices, the sweep's skim, and the maturity ladder: renewed by the
+  cheapest desk that writes the whole balance (`facilityQuotes` with `poolQuality`, debt.ts `stackPayoff` and
+  `prepayPenalty`, `renewalMarket`, `takeFacilityRoll`; fees financed, wired, or short), retired from liquidity,
+  called, accelerated a year on), and the receiver's grace months at the default rate. Every branch counted on the
+  replays. Not ported: the receiver's sale (`accelerate` past its grace) needs propmarket.ts `foreclosureSale` and
+  the deed-closing machinery (`closeDeedLedger`, `conveyForeclosed`); it panics as not ported, and the PREP keeps an
+  acceleration inside its grace.
+  FINDING (types.ts, fixed): the roll writes `renewedM` on the facility, as on a loan; `Facility` declares it now.
 
 - **A named firm as a seller** (reader `sellerAll`; `engine-rs/src/month/seller.rs`). The first piece
   of the rest of the firms' month (item 6): what a sale nets the firm and the least it takes, read by its

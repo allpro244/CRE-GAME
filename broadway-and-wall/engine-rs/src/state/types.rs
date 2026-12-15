@@ -7343,6 +7343,7 @@ pub struct GameStateHolderPendItem {
 #[allow(non_snake_case)]
 pub struct Facility {
     pub bbls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub renewedM: Option<JsNum>,
     pub balance: JsNum,
     pub drawn: JsNum,
     pub ratePct: JsNum,

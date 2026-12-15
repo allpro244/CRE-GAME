@@ -1235,7 +1235,7 @@ func _update_fx(delta: float) -> void:
 	blob.size = Vector3(1.1 + h * 0.05, (h + 3.0) * 2.0, 1.1 + h * 0.05)
 	blob.modulate = Color(0, 0, 0, clamp(0.7 - h * 0.012, 0.2, 0.7))
 	# speed lines
-	var amt: float = clamp((speed - 16.0) / 20.0, 0.0, 1.0)
+	var amt: float = clamp((speed - 20.0) / 20.0, 0.0, 1.0)
 	speed_fx.visible = amt > 0.01
 	if speed_fx.visible:
 		speed_mat.set_shader_parameter("amount", amt)

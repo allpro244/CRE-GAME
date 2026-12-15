@@ -380,11 +380,113 @@ fn team_load(s: &GameState, r: &Rival, except: Option<&str>, at: f64, in_hand_by
 fn dev_team_slots(s: &GameState, r: &Rival) -> Option<f64> {
     if r.failedM.is_some() || r.retiredM.is_some() { return None; }
     if mind::mind_of(s, r).build == BuildMode::None { return None; }
-    match &r.devTeam { Some(t) => Some(t.slots.0), None => panic!("not ported: devTeam.ts devTeamOf (a building firm not yet sized)") }
+    match &r.devTeam { Some(t) => Some(t.slots.0), None => dev_team_of(s, r) }
+}
+
+/// proforma.ts dominantOf(j.mix ?? devMix(j.use)): the first leg holding the largest share ("mixed" is office-led).
+fn job_class(mix: Option<&crate::state::JsMap<crate::state::JsNum>>, use_: &str) -> String {
+    match mix {
+        Some(m) => {
+            let (mut best, mut bv): (Option<&str>, f64) = (None, f64::NEG_INFINITY);
+            for (k, v) in m.0.iter() { let v = if v.0.is_nan() { 0.0 } else { v.0 }; if best.is_none() || v > bv { best = Some(k); bv = v; } }
+            best.unwrap_or("office").to_string()
+        }
+        None => if use_ == "mixed" { "office".into() } else { use_.to_string() },
+    }
+}
+/// devTeam.ts median: the middle of the sorted list (NaN when empty).
+fn median_of(mut a: Vec<f64>) -> f64 {
+    if a.is_empty() { return f64::NAN; }
+    super::appr::js_sort_numbers(&mut a);
+    (a[(a.len() - 1) >> 1] + a[a.len() >> 1]) / 2.0
+}
+/// devTeam.ts devTeamOf (teamFor's sizing of a building firm with no team on file): its slots.
+/// The firm's money is read on the town's land (positionOf's deployable).
+fn dev_team_of(s: &GameState, r: &Rival) -> Option<f64> {
+    const PROJECTS_PER_PM: f64 = 3.0;
+    let m = mind::mind_of(s, r);
+    let month = s.month.0;
+    let box_: Option<Vec<String>> = match &m.r#box.classes { crate::state::Nullable::Val(c) => Some(c.iter().map(|x| x.as_str().to_string()).collect()), _ => None };
+    let in_box = |k: &str| box_.as_ref().is_none_or(|b| b.iter().any(|x| x == k));
+    let mid_build = |k: &str| { let b = T::get(T::BUILD_MONTHS, k).unwrap(); (b[0] + b[1]) / 2.0 };
+    let mut committed: Vec<(String, f64)> = Vec::new();
+    for e in s.why.as_ref().map_or(&[][..], |w| &w.ev[..]) {
+        if e.k == "dev.commit" { if let (Some(a), Some(b)) = (e.aid.as_deref().filter(|x| !x.is_empty()), e.bbl.as_deref().filter(|x| !x.is_empty())) {
+            let key = format!("{a}|{b}");
+            match committed.iter_mut().find(|x| x.0 == key) { Some(x) => x.1 = e.m.0, None => committed.push((key, e.m.0)) }
+        } }
+    }
+    // (firm, at, D, class)
+    let mut held: Vec<(Option<&str>, f64, f64, String)> = Vec::new();
+    for p in s.cityPlans.as_deref().unwrap_or(&[]) {
+        let k = match &p.lead { Some(l) => l.as_str().to_string(), None => if p.r#use == "mixed" { "office".into() } else { p.r#use.clone() } };
+        held.push((p.firmId.as_deref(), p.decidedM.0, (p.breakM.0 - p.decidedM.0) + mid_build(&k), k));
+    }
+    let jobs = s.cityJobs.as_deref().unwrap_or(&[]);
+    for j in jobs {
+        if j.orphaned == Some(true) { continue; }
+        let k = job_class(j.mix.as_ref(), &j.r#use);
+        let key = format!("{}|{}", j.firmId.as_deref().unwrap_or("undefined"), j.bbl);
+        let at = committed.iter().find(|x| x.0 == key).map_or(j.startM.0, |x| x.1);
+        let a = min(at, j.startM.0);
+        held.push((j.firmId.as_deref(), a, max(1.0, j.deliverM.0 - a), k));
+    }
+    let mut own: Vec<&(Option<&str>, f64, f64, String)> = held.iter().filter(|h| h.0 == Some(r.id.as_str())).collect();
+    own.sort_by(|a, b| { let d = b.1 - a.1; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+    own.truncate(3);
+    let town: Vec<f64> = held.iter().filter(|h| h.1 >= month - 24.0 && in_box(&h.3)).map(|h| h.2).collect();
+    let d = if !own.is_empty() { median_of(own.iter().map(|h| h.2).collect()) }
+        else if !town.is_empty() { median_of(town) }
+        else { let ks: Vec<String> = box_.clone().unwrap_or_else(|| vec!["multifamily".into()]); median_of(ks.iter().map(|k| T::get(T::PLAN_LEAD_M, k).unwrap() + mid_build(k)).collect()) };
+    let d = max(1.0, d);
+    let share = sponsor_share_of(s, r);
+    let eq_of = |j: &GameStateCityJobsItem| max(0.0, j.cost.map_or(0.0, |v| v.0) - j.commitment.map_or(0.0, |v| v.0)) * share;
+    let priced: Vec<&GameStateCityJobsItem> = jobs.iter().filter(|j| j.cost.map_or(0.0, |v| v.0) > 0.0 && j.orphaned != Some(true)).collect();
+    let mut own_j: Vec<&&GameStateCityJobsItem> = priced.iter().filter(|j| j.firmId.as_deref() == Some(r.id.as_str())).collect();
+    own_j.sort_by(|a, b| { let d = b.startM.0 - a.startM.0; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+    own_j.truncate(3);
+    let town_j: Vec<f64> = priced.iter().filter(|j| j.startM.0 >= month - 24.0 && in_box(&job_class(j.mix.as_ref(), &j.r#use))).map(|j| eq_of(j)).collect();
+    let e = if !own_j.is_empty() { median_of(own_j.iter().map(|j| eq_of(j)).collect()) }
+        else if !town_j.is_empty() { median_of(town_j) }
+        else if !priced.is_empty() { median_of(priced.iter().map(|j| eq_of(j)).collect()) }
+        else { f64::NAN };
+    // positionOf(s, null, r).deployable, as teamFor and sizeDevTeam read it: no parcel table, so no balloon gaps in
+    // the bills (billsOf), no line room and no contracted cheques
+    let dep = {
+        let lp = super::value::LandPx::new(&s.econ, None);
+        let none = |_: &str| -> Option<ParcelRecord> { None };
+        let bills = super::firmbills::bills_of(s, &lp, &none, r);
+        max(0.0, r.cash.0 + deal_callable(s, r) - bills.reserve)
+    };
+    let mut returning = 0.0;
+    for j in jobs {
+        if j.firmId.as_deref() != Some(r.id.as_str()) || j.orphaned == Some(true) || j.repudiatedM.is_some() || j.deliverM.0 > month + d { continue; }
+        let cost = j.cost.map_or(0.0, |v| v.0);
+        if !(cost > 0.0) { continue; }
+        let cap = s.econ.capRate.get(&job_class(j.mix.as_ref(), &j.r#use)).map_or(0.0, |v| v.0);
+        let value = match j.yoc { Some(y) if y.0 != 0.0 && !y.0.is_nan() && cap > 0.0 => cost * (y.0 / 100.0) / (cap / 100.0), _ => cost };
+        let loan = max(j.debt.map_or(0.0, |v| v.0), j.commitment.map_or(0.0, |v| v.0));
+        let back = if m.build == BuildMode::ToSell { value - super::firmplans::street_sale_cost(value, s) - loan } else { value * m.ltvTarget.0 - loan };
+        returning += max(0.0, back) * share;
+    }
+    let money_cap = if e > 0.0 { (dep + returning) / e } else { 0.0 };
+    let since = month - 12.0;
+    let mut sites: Vec<String> = Vec::new();
+    let mut add = |b: &str| if !sites.iter().any(|x| x == b) { sites.push(b.to_string()) };
+    for p in s.cityPlans.as_deref().unwrap_or(&[]) { if p.firmId.as_deref() == Some(r.id.as_str()) && p.decidedM.0 > since { add(&p.bbl); } }
+    for j in jobs { if j.firmId.as_deref() == Some(r.id.as_str()) && j.startM.0 > since { add(&j.bbl); } }
+    let pre = format!("{}|", r.id);
+    for (key, at) in &committed { if *at > since && key.starts_with(&pre) { add(&key[pre.len()..]); } }
+    for x in r.pencils.as_deref().unwrap_or(&[]) { if x.m.0 > since { add(&x.bbl); } }
+    let mut pencils12 = sites.len() as f64;
+    if pencils12 == 0.0 && (r.lastPencilM.map_or(f64::NEG_INFINITY, |v| v.0) > since || r.bornM.0 > since) { pencils12 = 1.0; }
+    let pencil_cap = pencils12 * d / 12.0;
+    let pm = max(1.0, (min(money_cap, pencil_cap) / PROJECTS_PER_PM).ceil());
+    Some(pm * PROJECTS_PER_PM)
 }
 
 /// devTeam.ts devRoom: places free in the development team in month `at`.
-fn dev_room(s: &GameState, r: &Rival, at: f64, except: Option<&str>) -> f64 {
+pub fn dev_room(s: &GameState, r: &Rival, at: f64, except: Option<&str>) -> f64 {
     let Some(slots) = dev_team_slots(s, r) else { return 0.0 };
     let mut held = 0.0;
     for p in s.cityPlans.as_deref().unwrap_or(&[]) { if p.firmId.as_deref() == Some(r.id.as_str()) && Some(p.bbl.as_str()) != except { held += 1.0; } }

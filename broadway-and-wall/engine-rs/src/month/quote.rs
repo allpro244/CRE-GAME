@@ -237,7 +237,7 @@ pub fn loan_min(s: &GameState, p: &Product) -> f64 {
 }
 
 /// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.
-fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64) {
+fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
     let st = underwriting_standards(s);
     let (loose, shut) = (max(0.0, st), max(0.0, -st));
     let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - short_index_of(&s.econ) + s.econ.indexRate.0) } else { rate_pct };
@@ -254,11 +254,23 @@ fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, r
     let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
     let by_stab = match stab { Some(v) if v > 0.0 => max(0.0, round(min(by_ltv, T::STAB_LTV * v))), _ => 0.0 };
     let principal = max(in_place, by_stab);
-    (if p.min_loan != 0.0 && principal < loan_min(s, p) { 0.0 } else { principal }, rate_pct)
+    // which test sized it (debt.ts streetRefiProceeds' `binding`, from sizeRest's flags)
+    let on_plan = by_stab > in_place;
+    let binding = if on_plan { "stab" }
+        else if by_debt_yield < by_ltv && by_debt_yield < by_dscr { "debt yield" }
+        else if by_dscr < by_ltv && by_dscr <= by_debt_yield && by_model < by_cover { "risk model" }
+        else if by_dscr < by_ltv && by_dscr <= by_debt_yield { "coverage" }
+        else { "advance rate" };
+    (if p.min_loan != 0.0 && principal < loan_min(s, p) { 0.0 } else { principal }, rate_pct, binding)
 }
 
 /// quote, for a borrower off the street: the coupon and the most the sheet writes on this building.
 pub fn street_quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64) {
+    let (pr, rate, _) = street_quote_why(s, p, price, noi_yr, klass, stab, condition);
+    (pr, rate)
+}
+/// street_quote with the test that sized it ("advance rate" where none of the others bound).
+pub fn street_quote_why(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
     let worth = max(price, 0.0);
     let over = if price > 0.0 { worth / price } else { 1.0 };
     let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
@@ -268,9 +280,9 @@ pub fn street_quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: 
     let price_at = |ltv: f64| bank_rate_pct(bench, product_spread(s, p, Some(ltv), klass), 0.0, 0.0, quality_add - 0.0);
     let rate_pct = price_at(sheet);
     let by_ltv = min(f64::INFINITY, sheet * 1.0 * (1.0 - 0.0) * 1.0 * price);
-    if !window_open(s, p) { return (0.0, rate_pct); }
-    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return (0.0, rate_pct); }
-    if !on_income(p) { return (max(0.0, round(by_ltv)), rate_pct); }
+    if !window_open(s, p) { return (0.0, rate_pct, "advance rate"); }
+    if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return (0.0, rate_pct, "advance rate"); }
+    if !on_income(p) { return (max(0.0, round(by_ltv)), rate_pct, "advance rate"); }
     let stab = if p.bridge { stab } else { None };
     let mut sized = size_rest(s, p, by_ltv, worth, noi_yr, rate_pct, stab, klass, condition);
     let mut pass = 0;

@@ -101,9 +101,10 @@ class Part:
         for f in fs:
             f.material_index = k
 
-    def save(self, name):
+    def save(self, name, recalc=True):
         me = bpy.data.meshes.new(name)
-        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        if recalc:
+            bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         self.bm.to_mesh(me)
         for m in self.mats:
             me.materials.append(m)
@@ -440,5 +441,120 @@ def terminal():
     p.save("terminal")
 
 
-bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal()
+# ------------------------------------------------------------------ kerbside small parts
+
+def drain():
+    """a kerb drain: an iron grate in the gutter (0.9 x 0.45, long side along the kerb, x)"""
+    reset()
+    iron = mat("drainiron", (0.06, 0.06, 0.06), 0.55, 0.6)
+    hole = mat("drainhole", (0.0, 0.0, 0.0), 1.0)
+    p = Part()
+    p.box(hole, (0, 0, 0.003), (0.9, 0.45, 0.006))
+    p.box(iron, (0, 0.215, 0.012), (0.9, 0.04, 0.012))
+    p.box(iron, (0, -0.215, 0.012), (0.9, 0.04, 0.012))
+    for i in range(9):
+        p.box(iron, (-0.42 + i * 0.105, 0, 0.012), (0.035, 0.4, 0.012))
+    p.save("drain")
+
+
+def cone():
+    reset()
+    org = mat("coneorange", (0.95, 0.35, 0.05), 0.5)
+    wht = mat("conewhite", (0.92, 0.92, 0.9), 0.4)
+    blk = mat("conebase", (0.05, 0.05, 0.05), 0.8)
+    p = Part()
+    p.box(blk, (0, 0, 0.02), (0.36, 0.36, 0.04))
+    p.cyl(org, (0, 0, 0.27), 0.14, 0.46, 10, r2=0.03)
+    p.cyl(wht, (0, 0, 0.33), 0.105, 0.08, 10, r2=0.09)
+    p.save("cone")
+
+
+def barrier():
+    """a road-works barrier 2 m long along x, striped"""
+    reset()
+    red = mat("barred", (0.8, 0.08, 0.05), 0.5)
+    wht = mat("barwhite", (0.92, 0.92, 0.9), 0.5)
+    leg = mat("barleg", (0.15, 0.15, 0.15), 0.6)
+    p = Part()
+    for x in (-0.9, 0.9):
+        p.box(leg, (x, 0, 0.5), (0.05, 0.05, 1.0))
+        p.box(leg, (x, 0, 0.02), (0.08, 0.6, 0.04))
+    for i in range(8):
+        p.box(red if i % 2 == 0 else wht, (-0.875 + i * 0.25, 0, 0.85), (0.25, 0.04, 0.2))
+    p.save("barrier")
+
+
+def bikerack():
+    """a run of three steel hoops, the bikes park along y"""
+    reset()
+    steel = mat("rack", (0.55, 0.56, 0.58), 0.35, 0.8)
+    frame = mat("bikeframe", (0.12, 0.25, 0.45), 0.4, 0.3)
+    tyre = mat("tyre", (0.03, 0.03, 0.03), 0.9)
+    p = Part()
+    for i in range(3):
+        x = -0.9 + i * 0.9
+        for y in (-0.3, 0.3):
+            p.box(steel, (x, y, 0.4), (0.05, 0.05, 0.8))
+        p.box(steel, (x, 0, 0.8), (0.05, 0.65, 0.05))
+    # one bike locked to the first hoop
+    for y in (-0.55, 0.55):
+        p.cyl(tyre, (-0.95, y, 0.34), 0.34, 0.04, 14, "X")
+    p.box(frame, (-0.95, 0, 0.55), (0.04, 1.0, 0.05))
+    p.box(frame, (-0.95, 0.15, 0.75), (0.04, 0.05, 0.4))
+    p.save("bikerack")
+
+
+def street_tree():
+    """A street tree at game weight (about 250 triangles): a tapered trunk and leader, a
+    dark crown core, and leaf cards scattered over the crown's surface. The cards carry the
+    material 'leaves', which Godot swaps for godot/foliage.gdshader (leaf clumps drawn in
+    the shader, alpha-scissored; the instance colour tints each planting)."""
+    import random
+    from mathutils import Vector, Matrix
+    reset()
+    random.seed(7)
+    bark = mat("bark", (0.07, 0.055, 0.04), 0.9)
+    core = mat("crowncore", (0.03, 0.06, 0.02), 0.9)
+    leaves = mat("leaves", (0.25, 0.4, 0.15), 0.8)
+    p = Part()
+    p.cyl(bark, (0, 0, 1.4), 0.16, 2.8, 8, r2=0.11)
+    p.cyl(bark, (0, 0, 3.4), 0.11, 1.6, 6, r2=0.05)
+    C = Vector((0, 0, 5.0)); R = Vector((2.5, 2.5, 2.4))
+    res = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=1.0)
+    vs = res["verts"]
+    for v in vs:
+        v.co = Vector((v.co.x * R.x * 0.62, v.co.y * R.y * 0.62, v.co.z * R.z * 0.62)) + C
+    ki = p.mi(core)
+    for f in {f for v in vs for f in v.link_faces}:
+        f.material_index = ki
+    bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
+    # leaf cards: points on the crown ellipsoid, each card facing roughly outward
+    uv_layer = p.bm.loops.layers.uv.verify()
+    kl = p.mi(leaves)
+    for i in range(70):
+        z = random.uniform(-0.75, 1.0)
+        a = random.uniform(0, math.tau)
+        r = math.sqrt(max(0.0, 1 - z * z))
+        n = Vector((math.cos(a) * r, math.sin(a) * r, z)).normalized()
+        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * random.uniform(0.72, 1.0)
+        size = random.uniform(1.5, 2.2)
+        up = Vector((0, 0, 1))
+        tx = up.cross(n)
+        if tx.length < 0.1:
+            tx = Vector((1, 0, 0))
+        tx.normalize()
+        ty = n.cross(tx).normalized()
+        rot = random.uniform(0, math.tau)
+        tx, ty = tx * math.cos(rot) + ty * math.sin(rot), ty * math.cos(rot) - tx * math.sin(rot)
+        h = size / 2
+        corners = [c - tx * h - ty * h, c + tx * h - ty * h, c + tx * h + ty * h, c - tx * h + ty * h]
+        vv = [p.bm.verts.new(q) for q in corners]
+        f = p.bm.faces.new(vv)
+        f.material_index = kl
+        for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+            loop[uv_layer].uv = uv
+    p.save("street_tree", recalc=False)
+
+
+bench(); signal(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_tree()
 print("KIT done ->", OUT)

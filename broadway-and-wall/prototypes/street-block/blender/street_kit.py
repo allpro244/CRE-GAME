@@ -994,6 +994,63 @@ SPECIES = {
 }
 
 
+# Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
+# 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
+# footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
+# parapet on the street side, a pale soffit with a light fixture a bay.
+SHED_L, SHED_D, SHED_Z = 3.05, 3.0, 3.0
+
+
+def _shed_mats():
+    return (mat("shedgreen", (0.07, 0.17, 0.1), 0.75), mat("shedpipe", (0.42, 0.43, 0.42), 0.45, 0.7),
+            mat("shedsoffit", (0.72, 0.7, 0.64), 0.85), mat("shedlight", (0.95, 0.95, 0.9), 0.3, emit=(1.0, 0.97, 0.88)),
+            mat("shedwood", (0.5, 0.38, 0.24), 0.85))
+
+
+def _shed_posts(p, pipe, x):
+    yk, yb = SHED_D / 2 - 0.12, -SHED_D / 2 + 0.15
+    for y in (yk, yb):
+        p.box(pipe, (x, y, (SHED_Z - 0.25) / 2), (0.09, 0.09, SHED_Z - 0.25))
+        p.box(pipe, (x, y, 0.01), (0.22, 0.22, 0.02))              # base plate
+    for dx in (-0.45, 0.45):                                         # knee braces to the street beam
+        _limb(p, pipe, (x, yk, SHED_Z - 0.85), (x + dx, yk, SHED_Z - 0.3), 0.025, 0.025)
+
+
+def shed_bay():
+    reset()
+    green, pipe, soffit, light, wood = _shed_mats()
+    p = Part()
+    L, D, Z = SHED_L, SHED_D, SHED_Z
+    _shed_posts(p, pipe, -L / 2)
+    for y in (D / 2 - 0.12, -D / 2 + 0.15):                          # the beams along the posts
+        p.box(pipe, (0, y, Z - 0.17), (L, 0.12, 0.16))
+    for x in (-L / 2 + 0.76, 0.0, L / 2 - 0.76):                     # joists across
+        p.box(wood, (x, 0, Z - 0.17), (0.08, D, 0.14))
+    p.box(soffit, (0, 0, Z - 0.09), (L, D, 0.02))                    # the soffit, seen from the walk
+    p.box(wood, (0, 0, Z), (L, D, 0.16))                             # deck
+    p.box(green, (0, D / 2 - 0.03, Z + 0.55), (L, 0.05, 1.1))       # parapet on the street side
+    p.box(green, (0, D / 2 - 0.03, Z - 0.1), (L, 0.06, 0.2))        # fascia over the beam
+    p.box(pipe, (0, D / 2 - 0.03, Z + 1.13), (L, 0.09, 0.06))       # the parapet's cap
+    p.box(green, (0, -D / 2 + 0.05, Z + 0.2), (L, 0.05, 0.4))       # a low kick board on the house side
+    p.box(light, (0.4, 0.15, Z - 0.26), (1.2, 0.1, 0.04))           # one strip light a bay
+    p.box(pipe, (0.4, 0.15, Z - 0.22), (1.25, 0.14, 0.04))
+    p.save("shed_bay")
+
+
+def shed_end():
+    """the run's closing posts and its end parapet (x = 0), and shed_cap: the end parapet alone"""
+    for name in ("shed_end", "shed_cap"):
+        reset()
+        green, pipe, soffit, light, wood = _shed_mats()
+        p = Part()
+        if name == "shed_end":
+            _shed_posts(p, pipe, 0.0)
+        p.box(green, (0, 0, SHED_Z + 0.55), (0.05, SHED_D, 1.1))
+        p.box(green, (0, 0, SHED_Z - 0.1), (0.06, SHED_D, 0.2))
+        p.box(pipe, (0, 0, SHED_Z + 1.13), (0.09, SHED_D, 0.06))
+        p.save(name)
+
+
 def street_trees():
     for spn, sp in SPECIES.items():
         grown_tree("tree_" + spn, 7 + len(spn), sp)
@@ -1002,5 +1059,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); street_trees()
 print("KIT done ->", OUT)

@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap"]
 
 
 func build_ground(world) -> void:
@@ -1006,10 +1006,10 @@ func _tree_pits(mb, M: Dictionary) -> void:
 # 10 m cell: no pole, sign, box or lamp stands within 2 m of one.
 var _doors: Dictionary = {}
 var _doors_built := false
-const AT_DOORS := ["mailbox", "firealarm", "lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "bin", "wirebin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
+const AT_DOORS := ["mailbox", "firealarm", "lamp", "signal", "namepost", "sign", "noparking", "oneway", "hydrant", "hydrant_aged", "bin", "wirebin", "meter", "newsboxes", "post", "bikerack", "planter", "bench", "shelter"]
 
 # A subway stair needs its footway clear: drop the small furniture already put within r.
-const SMALL := ["mailbox", "firealarm", "newsboxes", "can", "wirebin", "bench", "planter", "bikerack", "meter", "hydrant", "namepost", "noparking", "oneway", "sign", "post", "lamp"]
+const SMALL := ["mailbox", "firealarm", "newsboxes", "can", "wirebin", "bench", "planter", "bikerack", "meter", "hydrant", "hydrant_aged", "namepost", "noparking", "oneway", "sign", "post", "lamp"]
 
 func _clear_around(p: Vector2, r: float) -> void:
 	for kind in SMALL:
@@ -1082,6 +1082,109 @@ func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -
 	xf[kind][cell].append([Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), at), col])
 
 
+func _put_xf(kind: String, x: Transform3D, col := Color.WHITE) -> void:
+	var cell := Vector2i(floori(x.origin.x / CELL), floori(x.origin.z / CELL))
+	if not xf.has(kind):
+		xf[kind] = {}
+	if not xf[kind].has(cell):
+		xf[kind][cell] = []
+	xf[kind][cell].append([x, col])
+
+
+# Sidewalk sheds (the scaffold tunnels New York puts over a footway while a facade is
+# inspected or worked on): on a few faces of mid-rise and taller lots with a footway wide
+# enough, a run of 3.05 m bays from the building line to half a metre short of the kerb.
+var sheds: Array = []            # [face point a, t, nrm, s0, bays, depth]
+const SHED_BAY := 3.05
+
+var _sheds_planned := false
+
+func _plan_sheds() -> void:
+	if _sheds_planned:
+		return
+	_sheds_planned = true
+	for f in P.get("faces", []):
+		var pts := _line(f["p"])
+		var sw: Array = f["sw"]
+		for i in pts.size() - 1:
+			var a := pts[i]; var b := pts[i + 1]
+			var L := a.distance_to(b)
+			var swi := float(sw[i]) if i < sw.size() else 0.0
+			if L < 34.0 or swi < 2.6 or hsh(a.x, a.y, 90) > 0.22:
+				continue
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var mid := (a + b) * 0.5
+			if not on_footway(mid + nrm * swi * 0.5):
+				nrm = -nrm
+				if not on_footway(mid + nrm * swi * 0.5):
+					continue
+			# a facade of four floors or more standing on or near the building line, all along:
+			# the shed reaches back to it over any area
+			var back := 0.0
+			for fr in [0.3, 0.5, 0.7]:
+				var found := -1.0
+				for d in [0.4, 1.0, 1.6, 2.2, 2.8]:
+					if _built_at(a + t * L * fr - nrm * d) >= 12.0:
+						found = d
+						break
+				if found < 0.0:
+					back = -1.0
+					break
+				back = maxf(back, found - 0.6)
+			if back < 0.0:
+				continue
+			# most of the frontage, clear of the corners' signals and ramps
+			var span := minf(L - 22.0, 18.0 + 30.0 * hsh(b.x, b.y, 91))
+			var bays := floori(span / SHED_BAY)
+			var s0 := (L - bays * SHED_BAY) * (0.35 + 0.3 * hsh(a.y, a.x, 92))
+			sheds.append([a - nrm * back, t, nrm, s0, bays, swi - 0.5 + back])
+
+
+# The height of the building standing on the ground at p (0 where none): world.gd's index.
+func _built_at(p: Vector2) -> float:
+	if W.bidx.is_empty():
+		W._bidx_build()
+	for it in W.bidx.get(Vector2i(floori(p.x / 30.0), floori(p.y / 30.0)), []):
+		if it[1] < 1.0 and (it[4] as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, it[0]):
+			return float(it[2])
+	return 0.0
+
+
+func in_shed(q: Vector2, pad := 0.0) -> bool:
+	_plan_sheds()
+	for sh in sheds:
+		var d: Vector2 = q - sh[0]
+		var s: float = d.dot(sh[1]); var o: float = d.dot(sh[2])
+		if s > sh[3] - pad and s < sh[3] + sh[4] * SHED_BAY + pad and o > -0.5 and o < sh[5] + pad:
+			return true
+	return false
+
+
+func _place_sheds() -> void:
+	if sheds.is_empty():
+		return
+	for sh in sheds:
+		var a: Vector2 = sh[0]; var t: Vector2 = sh[1]; var nrm: Vector2 = sh[2]
+		var s0: float = sh[3]; var bays: int = sh[4]; var depth: float = sh[5]
+		var b := Basis(Vector3.UP, _yaw_of(nrm) - PI * 0.5) * Basis.from_scale(Vector3(1.0, 1.0, depth / 3.0))
+		# the part's x runs along +t or -t by the face's side; its posts are on its -x end
+		var fwd := Vector2(nrm.y, -nrm.x).dot(t) > 0.0
+		for k in bays:
+			var c := a + t * (s0 + (k + 0.5) * SHED_BAY) + nrm * depth * 0.5
+			_put_xf("shed_bay", Transform3D(b, g3(c.x, c.y, KERB_H)))
+		var e1 := a + t * (s0 + bays * SHED_BAY) + nrm * depth * 0.5
+		var e0 := a + t * s0 + nrm * depth * 0.5
+		_put_xf("shed_end", Transform3D(b, g3((e1 if fwd else e0).x, (e1 if fwd else e0).y, KERB_H)))
+		_put_xf("shed_cap", Transform3D(b, g3((e0 if fwd else e1).x, (e0 if fwd else e1).y, KERB_H)))
+	# nothing else stands under a shed but the meters and hydrants at its kerb
+	for kind in SMALL:
+		if kind == "meter" or kind.begins_with("hydrant") or not xf.has(kind):
+			continue
+		for cell in xf[kind]:
+			xf[kind][cell] = xf[kind][cell].filter(func(it): return not in_shed(Vector2(it[0].origin.x, -it[0].origin.z), 0.3))
+
+
 func _yaw_of(dir: Vector2) -> float:
 	# Godot yaw that turns payload +x to dir (counter-clockwise in the payload frame)
 	return atan2(dir.y, dir.x)
@@ -1106,12 +1209,23 @@ func build_furniture(world) -> void:
 	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
 	for k in LIFE_CARS:
 		kit[k] = _kit_part("res://life/%s.glb" % k)
-	kit["hydrant"] = _kit_part("res://props/fire_hydrant/fire_hydrant.gltf")
+	# the CC0 hydrant file holds two side by side, 0.6 m apart: a fresh one and an aged one
+	var hyd := _kit_part("res://props/fire_hydrant/fire_hydrant.gltf")
+	for hk in ["hydrant", "hydrant_aged"]:
+		kit[hk] = []
+		for pt in hyd:
+			var x0: Transform3D = pt[1]
+			if (x0.origin.x < 0.0) == (hk == "hydrant"):
+				kit[hk].append([pt[0], x0.translated(Vector3(-x0.origin.x, 0, 0)), pt[2]])
 	kit["bin"] = _kit_part("res://props/metal_trash_can/metal_trash_can.gltf")
 	kit["manhole"] = _kit_part("res://props/water_manhole_cover/water_manhole_cover.gltf")
 	for sp in TREES:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
+	# sidewalk sheds first: the street trees along their runs are not planted
+	_plan_sheds()
+	if not sheds.is_empty():
+		street_trees = street_trees.filter(func(st): return not in_shed(st[0], 1.0))
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
@@ -1170,6 +1284,8 @@ func build_furniture(world) -> void:
 					_put("manhole", g3(p.x, p.y, 0.05), hsh(p.x, p.y) * TAU)
 					s += 35.0 + 30.0 * hsh(p.x, p.y, 7)
 	_lap("benches_manholes")
+	_place_sheds()
+	_lap("sheds")
 	_commit(kit)
 	_lap("commit_multimeshes")
 	_index_lots()
@@ -1223,7 +1339,7 @@ func _faces() -> void:
 			if L > 20.0:
 				hyd = (s0 + 4.0) if hsh(b.x, b.y, 12) < 0.5 else (s1 - 4.0)
 				var q := kerb + t * hyd - nrm * 0.45
-				_put("hydrant", g3(q.x, q.y, KERB_H), _yaw_of(t))
+				_put("hydrant_aged" if hsh(q.x, q.y, 93) < 0.35 else "hydrant", g3(q.x, q.y, KERB_H), _yaw_of(t))
 			# bins and signals at corners
 			if c0 and hsh(a.x, a.y, 13) < 0.6:
 				var q := kerb + t * 3.0 - nrm * 0.55

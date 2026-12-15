@@ -69,7 +69,7 @@ pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_o
 
 /// The action `name` on the state `text` with `args`.
 pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
-    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let mut s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();

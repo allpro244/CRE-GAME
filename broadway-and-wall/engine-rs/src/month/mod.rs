@@ -46,7 +46,6 @@ pub mod reputation;
 pub mod fundraise;
 pub mod insolvency;
 pub mod raise;
-pub mod actions;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -287,6 +286,22 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: the loan a desk writes you on a purchase (buy.rs buy_quote; test/rs-step.mjs buyQuoteAll)
+        "buyQuoteAll" => return lots::with_parcels(|p| {
+            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
+            let mut bs: Vec<(String, f64)> = s.listings.iter().take(8).map(|l| (l.bbl.clone(), l.ask.0)).collect();
+            bs.extend(s.holdings.0.iter().take(3).map(|(_, h)| (h.bbl.clone(), h.costBasis.0)));
+            bs.push(("9999999999".into(), 1e6));
+            let mut ids: Vec<&'static str> = vec!["cash"];
+            ids.extend(quote::products().map(|p| p.id));
+            for (b, ask) in &bs { for id in &ids { for (lev, k) in [(1.0, 1.0), (0.5, 1.33), (1.0, 25.0)] {
+                let q = buy::buy_quote(s, p, b, crate::jsnum::round(ask * k), id, lev);
+                nums.extend([q.principal, q.rate_pct, q.sheet_pct.unwrap_or(-1.0), q.equity, q.deposits, q.cap_premium, q.points_fee, q.ltv_cap, q.uw_dscr, q.appraised,
+                    q.uw_basis, q.overpay, q.all_in_pct, q.uw_noi, q.model_bound as u8 as f64, q.req_dscr, q.stab_value, q.stab_noi]);
+                words.extend([q.bind.to_string(), q.sheet_why.unwrap_or("-".into()), q.advance_why.unwrap_or("-".into()), q.guarantor_why.unwrap_or("-".into())]);
+            } } }
+            ret(&(nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>(), words))
         }),
         // not a step: a half-built job taken over with its site, then a holder's and a firm's record of you
         // (takeover.rs; test/rs-step.mjs takeoverAll)
@@ -2390,6 +2405,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLandSurvey" => lots::with_parcels(|p| surveys::tick_land_survey(s, p)),
         // portfolio.ts tickPortfolio: the player's portfolio desk
         "tickPortfolio" => lots::with_parcels(|p| portfolio::tick_portfolio(s, p)),
+        // portfoliosale.ts tickPortfolios: the package market (books clear whole, walk their price, or break up)
+        "tickPortfolios" => lots::with_parcels(|p| portfolios::tick_portfolios(s, p)),
         // sim.ts landSales, on the tape refreshListings has built so far (its `listed`: every listing on it)
         "landSales" => lots::with_parcels(|p| listings::land_sales(s, p)),
         // sim.ts refreshListings (the month's, not the opening's): the six steps below, in its order
@@ -3003,21 +3020,6 @@ pub fn release_json() -> Result<String, String> {
     serde_json::to_string(&s).map_err(|e| format!("write: {e}"))
 }
 
-/// The player's action `name` (actions/) with its arguments (a JSON array, as after the state in TypeScript) on a
-/// state's JSON: the state after it, \u{1}, `{ err?, msg? }`, \u{1}, and the rest of what it returned (`null`
-/// where nothing; a read-only quote's answer). Always three parts (test/rs-action.mjs).
-pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
-    let a: Vec<serde_json::Value> = match serde_json::from_str::<serde_json::Value>(args).map_err(|e| format!("args: {e}"))? {
-        serde_json::Value::Array(a) => a, serde_json::Value::Null => Vec::new(), v => vec![v],
-    };
-    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
-    let Some(ans) = actions::run(name, &a, &mut s) else { return Err(format!("no action {name} in Rust")) };
-    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
-    let x = ans.unwrap_or_default();
-    let said = actions::Answer { err: x.err.clone(), msg: x.msg.clone(), ret: None }.json();
-    let ret = x.ret.as_ref().map_or_else(|| "null".to_string(), |r| r.to_string());
-    Ok(format!("{out}\u{1}{said}\u{1}{ret}"))
-}
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };

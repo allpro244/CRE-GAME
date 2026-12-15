@@ -2445,9 +2445,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP: a fund split of NaN cannot reach either side: JSON writes it as null, so the TS state keeps a
     `fundSplit: null` key that the typed state drops. `Number.isFinite` in fundSplitOf is a guard against a
     state the game cannot hold, and the PREP does not set it.
-  - Waiting on loans: `buyQuote` needs debt.ts `quote`'s full result (the binds, the sheet, `statedLtv`,
-    `uwDscr`, the why fields and a stabilised view), which is loans' `PlayerQuote` (#1313). Then
-    `executePurchase` itself, `pub(super)` for the corporate session.
+  - actions.ts `buyQuote` (`buy_quote`, reader `buyQuoteAll`), on loans' `PlayerQuote`. The reader asks every desk
+    and all cash, on the first eight listings, three of your deeds and a deed the table does not know, at full
+    and half leverage and at 25 times the price, with a sponsor worth a little or under water. Every reachable
+    branch is counted, every bind among them. The table `MIN_ACQ_LOAN` is new.
+  - TRAP: the plan's stabilised view of a lot (loans' balloon.rs `stab_view_for`, now `pub(super)`) reads value.rs
+    `noi_yr`, which gave 0 on a lot until #1339 gave it the lot branch value.ts `noiYr` has.
+  - Unreachable: a quote that lends without a stated LTV (`dress` sets it on every path that lends).
+  - Next: `executePurchase` itself, `pub(super)` for the corporate session.
 
 - **A lot's income in value.rs `noi_yr`** (`value.rs` `lot_statement_noi`, `lot_statement_noi_at`). value.ts `noiYr`
   on a lot (land, or no building) is the lot's statement (`lotStatementYr`): its car park less its carry. value.rs
@@ -3147,7 +3152,7 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
 - **The player's actions** (what the interface calls between months) go through one wasm entry,
-  `action_json(name, args, state)` (engine-rs `month/actions/`, month close's dispatcher, one module per owner): it returns the state after, `{err?, msg?}` and
+  `action_json(name, args, state)` (engine-rs `actions/`): it returns the state after, `{err?, msg?}` and
   whatever else the action returns, and a refusal gives back the state it was handed, as TypeScript does.
   A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
   TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
@@ -3156,15 +3161,16 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   releaseFromFacility), the default files (serviceWorkout, cureWorkout, requestForbearance, deedInLieu), the note
   desk (buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff) and the private desk (fundPrivateAsk,
   declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote). The read-only quotes the debt screens
-  call go through the same entry: refiQuotes (the whole card, its words included) and deskAdvice, facilityQuotes
-  and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads (spendable, locRate, locAvailable,
-  locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics, facilityDrawTerms, creditBookRoom,
-  privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv, lenderValue, equityCureNeed and
-  covenantNoiYr, on its holding or a what-if one the screen passes). Not reached by the replays yet: a fund's GP advance cap
-  refusing, Cordage's mezz window shut, the credit book's limit on buyNote, a release price over what the player
-  has.
-
-- **Read-only queries** (engine-rs `month/actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
+  call go through the same entry (`actions/quotes.rs`, the arms in debt.rs): refiQuotes (the whole card, its words
+  included) and deskAdvice, facilityQuotes and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads
+  (spendable, locRate, locAvailable, locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics,
+  facilityDrawTerms, creditBookRoom, privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv,
+  lenderValue, equityCureNeed and covenantNoiYr, on its holding or a what-if one the screen passes). An action that
+  goes through drops the month's noted reserves (`monthReserve`), as types.ts cloneState does from its copy. CI
+  replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
+  refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
+  mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
+- **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
   interface does (`resolveRec`), a holding as its bbl. rs-action proves each `read: true, noWhy: true` (no `why`, so
@@ -3303,6 +3309,13 @@ the reserve fresh. Seed 12007, month 10: firm r39 bid $0 in TypeScript and $82,5
 survey printed a different land level. TypeScript on a fresh copy of the state prints what Rust prints. Every
 memo the month keeps for later steps has to live in the state, or in Rust once the state does. memoCheck does
 not cover this one.
+
+TRAP (corporate, 2026-12-15): **the month's tenant names (leasing.ts NAMES_IN_USE) live outside the state.**
+pickName avoids every name in the set, which is built at the month's first name from the rolls, holdings and seekers
+and never pruned, so a tenant who left mid-month keeps its name taken. Rust mirrors it (draws.rs `Names`, kept by
+the caller), but neither side holds it in the state: a crossing between two naming steps rebuilds it, and a departed
+tenant's name could be drawn again. Not seen in a replay (rs-drive --held is clean for 12 months on both seeds).
+Left until one shows it; the fix then is the month's set in the state, or the month's departed names.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

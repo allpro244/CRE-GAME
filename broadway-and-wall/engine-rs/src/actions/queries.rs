@@ -10,8 +10,7 @@ use serde_json::Value;
 use crate::state::types::*;
 use crate::state::JsMap;
 use crate::month::{holding, lots, rent, value};
-use super::debt::{arg, num, text, Outcome};
-use super::Answer;
+use super::{arg, num, text, Outcome};
 
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
 fn n(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
@@ -36,12 +35,7 @@ fn with_held<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &Holding
 fn or_null(v: Option<Value>) -> Outcome { ans(v.unwrap_or(Value::Null)) }
 
 /// The queries this module answers; None for a name it does not know.
-/// The queries this module answers (month close's dispatcher, actions::run): None for a name it does not know.
-pub fn run(name: &str, args: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
-    let o = run_inner(name, s, args)?;
-    Some(Some(Answer { err: o.err, msg: o.msg, ret: o.ret }))
-}
-fn run_inner(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     let b = text(args, 0);
     Some(match name {
         // ---- value.ts

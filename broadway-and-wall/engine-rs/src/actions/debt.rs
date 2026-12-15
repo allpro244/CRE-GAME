@@ -4,59 +4,8 @@ use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::JsNum;
 use crate::month::{credit, lots, streetmonth};
-use super::Answer;
+use super::{arg, num, text, Outcome, Consent, consent_for, advance_cap_refusal};
 
-/// What an action answers besides the state.
-#[derive(Default)]
-pub struct Outcome { pub err: Option<String>, pub msg: Option<String>, pub ret: Option<Value> }
-impl Outcome {
-    pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
-    pub fn ok() -> Outcome { Outcome::default() }
-}
-
-/// vehicles.ts ConsentAction.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Consent { Debt, Redevelop, Assemble, GroundLease, Pledge, Stake, Exchange }
-/// vehicles.ts JV_CONSENT / SYN_CONSENT
-pub const JV_CONSENT: &str = "Your partner has consent on that — buy them out first.";
-pub const SYN_CONSENT: &str = "Your investors bought this business plan — that needs their consent, and they will not give it.";
-/// vehicles.ts consentFor: can the sponsor take `action` on this deed alone? None when it can; the refusal when not.
-pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, action: Consent) -> Option<String> {
-    use crate::month::sale::Vehicle;
-    let h = h?;
-    let v = crate::month::sale::vehicle_of(s, h)?;
-    match v {
-        Vehicle::Jv(_) => if action == Consent::Exchange { None } else { Some(JV_CONSENT.into()) },
-        Vehicle::Syn(_) => if action == Consent::Debt { None } else { Some(SYN_CONSENT.into()) },
-        _ => {
-            if matches!(v, Vehicle::Co(_)) && action == Consent::Pledge { return Some("The fund owns part of it — its LPs' share is not collateral for your facility.".into()); }
-            match action {
-                Consent::Stake => Some("It is a fund deed — the fund's LPs are its partners.".into()),
-                Consent::GroundLease => Some("The fund's documents do not allow selling the land out from under a vehicle deed.".into()),
-                Consent::Exchange => Some("A fund deed's gain belongs to the vehicle — it cannot roll into your own 1031.".into()),
-                _ => None,
-            }
-        }
-    }
-}
-/// fund.ts advanceCapRefusal: the vehicle taken past what its LPA lets it owe its GP by this action.
-pub fn advance_cap_refusal(before: &GameState, after: &GameState) -> Option<String> {
-    use crate::month::tables as T;
-    let live = |g: &GameState| g.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
-    let f = live(after)?;
-    let was = live(before).map_or(0.0, |b| b.gpAdvance.map_or(0.0, |v| v.0));
-    let now = f.gpAdvance.map_or(0.0, |v| v.0);
-    let cap = crate::jsnum::round(T::FUND_BORROW_CAP * f.size.0);
-    if !(now > cap) || !(now > was) { return None; }
-    Some(format!("The fund cannot pay this: its GP advance would reach {} against the {} its LPA allows ({}% of commitments). Sell a fund building or call capital first.",
-        crate::month::demand::money(now), crate::month::demand::money(cap), crate::fmt::number_to_string(crate::jsnum::round(T::FUND_BORROW_CAP * 100.0))))
-}
-
-/// The argument at `i` of the action's JSON array.
-pub fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::Null) }
-/// A number argument as JavaScript reads it (`undefined`/`null` NaN).
-pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
-pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
 
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -71,22 +20,8 @@ fn done(r: Result<String, String>) -> Outcome {
     match r { Ok(msg) => Outcome { msg: Some(msg), ..Default::default() }, Err(e) => Outcome::err(e) }
 }
 
-/// The debt actions and the debt screens' read-only quotes (month close's dispatcher, actions::run): None for a name
-/// this module does not know. A state read in is a new state to the month's memos (the line's), and TypeScript
-/// returns the state it was handed on a refusal (`{ s, err }`, fund.ts withinAdvanceCap), so a refusal hands back
-/// the copy. Every answer has its three parts (action_json).
-pub fn run(name: &str, args: &[Value], s: &mut GameState) -> Option<Option<Answer>> {
-    crate::month::credit::loc_memo_clear();
-    let before = s.clone();
-    let o = run_inner(name, s, args)?;
-    if o.err.is_some() { *s = before; }
-    // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
-    // belong to the state object that noted them: the copy does not carry them (a read-only quote returns no copy)
-    else if o.ret.is_none() { s.monthReserve = None; }
-    Some(Some(Answer { err: o.err, msg: o.msg, ret: o.ret }))
-}
-
-fn run_inner(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+/// The debt actions and the debt screens' read-only quotes; None for a name this module does not know.
+pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "drawLoc" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

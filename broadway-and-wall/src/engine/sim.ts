@@ -2003,7 +2003,7 @@ export const monthMarkHook: {
   ts: null | ((name: string, s: GameState, run: () => unknown) => unknown);
   mark: null | ((s: GameState, at: "rs" | "ts") => void);
 } = { ts: null, mark: null };
-function viaTs<T>(name: string, s: GameState, run: () => T): T {
+export function viaTs<T>(name: string, s: GameState, run: () => T): T {
   return monthMarkHook.ts ? (monthMarkHook.ts(name, s, run) as T) : run();
 }
 function monthMark(s: GameState, at: "rs" | "ts"): void { monthMarkHook.mark?.(s, at); }
@@ -2168,7 +2168,7 @@ function* tickMonthSteps(
   viaRs("reviewTape", s, () => reviewTape(s, parcels));
   viaRs("tickBrokerSurvey", s, () => tickBrokerSurvey(s, parcels));     // every class, each quarter: the brokers' indications
   viaRs("tickLandSurvey", s, () => tickLandSurvey(s, parcels));       // ...and so does dirt
-  viaTs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole
+  viaRs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole
   viaRs("tickTakePrivateApproach", s, () => tickTakePrivateApproach(s, parcels)); // and a board that wants out rings the buyers who could close
   viaRs("tickTalks", s, () => tickTalks(s, parcels)); // a negotiation left open goes stale
 

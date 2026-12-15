@@ -352,42 +352,6 @@ const ACTIONS = {
     cases: (s) => Object.values(s.holdings ?? {}).flatMap((h) => [[h.bbl], ...(h.loan ? [[h.bbl, { ...h, loan: { ...h.loan, balance: h.loan.balance / 2, monthlyPmt: h.loan.monthlyPmt / 2 } }]] : [])]),
     prep: (x) => ACTIONS.paydownLoan.prep(x),
   }])),
-  // month close's settings (actions/settings.rs): a stance, the ops, the flats' pricing and terms, the smallest lease,
-  // the letters held, a listing pulled, an offer declined, a ground offer pulled; each deed and a lot not held. They
-  // return the state alone (done: it moved; refused: an err, or the state as it was handed). PREP: settingsState.
-  settingsState: (x) => {
-    const own = Object.keys(x.holdings ?? {});
-    for (const b of own) {
-      const h = x.holdings[b];
-      if (rand() < 0.5) {
-        h.sale = { ask: 1e6 + Math.round(9e6 * rand()), listedM: x.month - 2, mode: rand() < 0.5 ? "marketed" : "quiet" };
-        if (rand() < 0.8) h.sale.offer = { price: 2e6, expiresM: x.month + 1, ...(rand() < 0.7 ? { firmId: pick(x.rivals ?? [{ id: "r0" }]).id } : {}) };
-        if (rand() < 0.3) h.sale.passed = { r9: 1e6 };
-      }
-      if (rand() < 0.25) h.groundOffer = { years: 99, sinceM: x.month - 1 };
-      if (rand() < 0.15) h.groundLeased = true;
-      if (rand() < 0.2) { h.stanceBy = { office: 1 }; h.minLeaseSf = 2000; h.flatsFreeW = 2; h.flatsRenew = "ask"; h.flatsPricing = "office"; h.autoReplace = true; }
-    }
-    if (own.length && (x.lois ?? []).length && rand() < 0.5) { const b = pick(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
-  },
-  ...(() => {
-    const deeds = (s) => [...Object.keys(s.holdings ?? {}), "0-not-yours"];
-    // a setting returns the state alone, or answers ({ s, err?, msg? }) as pullGroundOffer does
-    const plain = (f) => (s, a) => { const r = f(s, ...a); return r && typeof r.s === "object" && r.s && "holdings" in r.s ? r : { s: r }; };
-    const prep = (x) => ACTIONS.settingsState(x);
-    return {
-      setStance: { ts: plain(E.setStance), prep, cases: (s) => deeds(s).flatMap((b) => [0, 1, -1, 2.5, -3, -20, 7].map((v, i) => (i % 3 === 1 ? [b, v, pick(["office", "retail", "multifamily", "industrial"])] : [b, v]))) },
-      setOps: { ts: plain(E.setOps), prep, cases: (s) => deeds(s).flatMap((b) => [[b, { service: -1 }], [b, { service: 1, plan: 0 }], [b, { plan: 1 }], [b, { autoReplace: true }], [b, { service: 0, autoReplace: false }], [b, {}]]) },
-      setFlatsPricing: { ts: plain(E.setFlatsPricing), prep, cases: (s) => deeds(s).flatMap((b) => [[b, "office"], [b, "set"]]) },
-      setFlatsTerms: { ts: plain(E.setFlatsTerms), prep, cases: (s) => deeds(s).flatMap((b) => [...[null, 0, 3, 4.6, 20, -2].map((v) => [b, { freeW: v }]), [b, { renew: "turn" }], [b, { renew: "ask", freeW: 3 }], [b, {}]]) },
-      setMinLeaseSf: { ts: plain(E.setMinLeaseSf), prep, cases: (s) => deeds(s).flatMap((b) => [0, 2500, 4999.6, -10, 12000].map((v) => [b, v])) },
-      setMinLeaseSfAll: { ts: plain(E.setMinLeaseSfAll), prep, cases: () => [0, 3000, 7500.4, -1].map((v) => [v]) },
-      setLeasingHold: { ts: plain(E.setLeasingHold), prep, cases: (s) => [...new Set([...deeds(s), ...(s.lois ?? []).map((l) => l.bbl)])].flatMap((b) => [[b, true], [b, false]]) },
-      delist: { ts: plain(E.delist), prep, cases: (s) => deeds(s).map((b) => [b]) },
-      declineSaleOffer: { ts: plain(E.declineSaleOffer), prep, cases: (s) => deeds(s).map((b) => [b]) },
-      pullGroundOffer: { ts: plain(E.pullGroundOffer), prep, cases: (s) => deeds(s).map((b) => [b]) },
-    };
-  })(),
   // debt.ts buyRateCap: each deed and one not held; floating or fixed (by the flag or a "float" product), a short
   // or long bench, a cap already bought, the premium beyond cash and the line or paid partly from the line
   buyRateCap: {

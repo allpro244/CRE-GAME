@@ -344,6 +344,8 @@ const TABLES = [
   ["CAP_TERM_M", E.CAP_TERM_M],
   ["DEFAULT_DPD_M", E.DEFAULT_DPD_M],
   ["PRODUCT_POINTS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.points ?? 0]))],
+  // actions.ts MIN_ACQ_LOAN: the smallest cheque any desk writes on a purchase (buyQuote)
+  ["MIN_ACQ_LOAN", E.MIN_ACQ_LOAN],
   ["BILL_FUNDS_GAP_PCT", E.BILL_FUNDS_GAP_PCT],
   // the firms' bills (rivals.ts billsOf): the deposit and sweep yields, the planning team's wage, the income tax, the refinancing lead
   ["MMF_EXPENSE_PCT", E.MMF_EXPENSE_PCT],

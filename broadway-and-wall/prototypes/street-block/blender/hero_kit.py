@@ -404,10 +404,10 @@ for s, k in (("R", 1), ("L", -1)):
     fa = X(EL.lerp(WR, 0.6))
     d = X(ADIR) if k == 1 else Vector((-ADIR.x, ADIR.y, ADIR.z))
     out = Vector((d.z, 0, -d.x)) * (-k) if False else Vector((0, 0, 0))
-    o = add("cube", fa + Vector((0, 0, 0)), (0.05, 0.048, 0.075), rot=along(d))
-    finish(o, "metal", f"forearm.{s}", smooth=False, bevel=0.012)
-    o = add("cube", fa + Vector((0, 0.04, 0)), (0.03, 0.016, 0.06), rot=along(d))
-    finish(o, "panel", f"forearm.{s}", smooth=False, bevel=0.005)
+    o = add("cylinder", fa, (0.05, 0.046, 0.074), rot=along(d), vertices=28)
+    finish(o, "metal", f"forearm.{s}", bevel=0.016)
+    o = add("cube", fa + Vector((0, 0.04, 0)), (0.026, 0.014, 0.058), rot=along(d))
+    finish(o, "armour", f"forearm.{s}", bevel=0.009)
     o = add("cylinder", fa + d * 0.085 + Vector((0, 0.022, 0)), (0.017, 0.017, 0.022), rot=along(d), vertices=16)
     finish(o, "metal", f"forearm.{s}", smooth=False, bevel=0.003)
     o = add("torus", fa + d * 0.1 + Vector((0, 0.022, 0)), (1, 1, 1), rot=along(d), major_radius=0.017, minor_radius=0.004,
@@ -421,20 +421,24 @@ for s, k in (("R", 1), ("L", -1)):
     o = dome(X(KN + Vector((0.0, 0.035, 0.012))), (0.054, 0.064, 0.02), rot=(-math.pi / 2 + 0.1, 0, 0), flat=1.0)
     finish(o, "shell", f"shin.{s}")
     # boots: a rounded shell, a cuff and an orange sole
-    ft = X(Vector((AN.x, 0.05, 0.065)))
-    o = add("cube", ft, (0.05, 0.125, 0.058))
-    b = o.modifiers.new("b", "BEVEL"); b.width = 0.045; b.segments = 6
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.modifier_apply(modifier="b")
+    # a sleek runner's boot: a shell that slopes from a high heel to a low toe, an orange
+    # sole of the same outline, a slim cuff, a grey toe cap
+    o = dome(X(Vector((AN.x, 0.045, 0.024))), (0.05, 0.132, 0.095), segments=36, flat=0.0)
+    for v in o.data.vertices:
+        t = min(1.0, max(0.0, (v.co.y - 0.0) / 0.17))
+        v.co.z = 0.024 + (v.co.z - 0.024) * (1.0 - 0.55 * t * t)
     finish(o, "suit", f"foot.{s}")
-    o = add("cylinder", X(AN + Vector((0, -0.005, 0.07))), (0.05, 0.054, 0.05), vertices=20)
-    finish(o, "suit", f"shin.{s}", bevel=0.01)
-    o = add("cube", X(Vector((AN.x, 0.05, 0.012))), (0.056, 0.13, 0.012))
-    finish(o, "sole", f"foot.{s}", smooth=False, bevel=0.008)
-    o = add("cube", X(Vector((AN.x, 0.16, 0.06))), (0.045, 0.02, 0.025))   # toe cap
-    finish(o, "trim", f"toe.{s}", smooth=False, bevel=0.012)
+    o = add("cylinder", X(AN + Vector((0, -0.008, 0.035))), (0.048, 0.053, 0.068), vertices=28)
+    finish(o, "suit", f"shin.{s}", bevel=0.012)
+    o = dome(X(Vector((AN.x, 0.047, 0.016))), (0.056, 0.14, 0.016), segments=36, flat=1.0)
+    finish(o, "sole", f"foot.{s}")
+    o = dome(X(Vector((AN.x, 0.13, 0.026))), (0.047, 0.062, 0.035), segments=24, flat=0.0)
+    for v in o.data.vertices:
+        t = min(1.0, max(0.0, (v.co.y - 0.07) / 0.12))
+        v.co.z = 0.026 + (v.co.z - 0.026) * (1.0 - 0.4 * t)
+    finish(o, "trim", f"toe.{s}")
     # glowing ankle strap
-    o = add("torus", X(AN + Vector((0, -0.003, 0.11))), (1, 1.08, 1), major_radius=0.052, minor_radius=0.003, major_segments=20, minor_segments=5)
+    o = add("torus", X(AN + Vector((0, -0.008, 0.1))), (1, 1.1, 1), major_radius=0.05, minor_radius=0.003, major_segments=20, minor_segments=5)
     finish(o, "glow", f"shin.{s}")
 
 # ------------------------------------------------------------------ skinning

@@ -2097,18 +2097,21 @@ function* tickMonthSteps(
   // same month the cure cheque would have cleared.
   viaRs("tickPortfolio", s, () => tickPortfolio(s, parcels));
   viaRs("tickFirm", s, () => tickFirm(s, parcels));
-  // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow)
-  // the firms' turn opens: helpers, if any, price the town's lots on this market
+  // the firms' turn opens: helpers, if any, price the town's lots on this market (they seed TypeScript's land memo
+  // and write nothing to the state)
   monthMark(s, "ts");
   yield "firms";
+  monthMark(s, "rs");
+  // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow, leasing.ts
+  // withConveyedMemo). Both are caches checked against a fresh read (types.ts memoCheck), so a step run in Rust,
+  // which reads fresh, gives the same numbers: the window is TypeScript's speed, not a stretch of the month.
   withFirmWindow(s, () => withConveyedMemo(s, () => {
-    tickRivals(s, parcels);
+    viaTs("tickRivals", s, () => tickRivals(s, parcels));
     viaRs("tickRivalAssembly", s, () => tickRivalAssembly(s, parcels, adjacency));
     viaRs("tickRivalTakeovers", s, () => tickRivalTakeovers(s, parcels));
     viaRs("tickCorporate", s, () => tickCorporate(s, parcels));
     viaRs("tickOffTape", s, () => tickOffTape(s, parcels, adjacency ?? {})); // and their desks ring the owners who have not listed (firmDeals.ts)
   }));
-  monthMark(s, "rs");
   // The mortgage record reconciles against the street the moment the street
   // has finished moving, so the statement the note desk sells out of below is
   // never a month stale.

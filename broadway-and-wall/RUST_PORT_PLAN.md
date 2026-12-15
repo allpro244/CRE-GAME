@@ -3207,6 +3207,32 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     missing and both take the next route (tried: a replay that stores a null shortIndex fails on the state itself,
     `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
     routes; a save never writes a null there.
+  - history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts (batch 2, 13985 replays): propertyTimeline
+    841 (holdertax.rs: one row walk now answers both the month's reduced view and the whole events, a comp folded
+    in as a trade with its outcome; an old save with no log, a log and the tape holding the same trade),
+    holderOf 4992 (owners.rs holder_of: the player's, a firm's, the city's, a retired family's pin, a sold deed's
+    salt, a bbl not in the table), ownerOf 4100 (deskcalls.rs owner_of, now pub: two firms listing one deed, the
+    first wins), saleProceedsToSeller 1008 and sellerCashAtClose 1008 (sale.rs, Proceeds now serialises: each
+    deed at seven prices on the debt states, short sales in a workout, kickers, fund deeds), saleClosesIntoExchange
+    720, stacksOf 1316 (lots.rs: the city's buildings and delivered mixes of two and three commercial uses, flats
+    over shops, too few floors for each). Findings: none differ. The timeline's sort is now firmops::js_sort_by
+    (V8's) where it was Rust's stable sort: the same order for any month that is a number. TRAP: the many private
+    `owner_of` copies in month/ are the same rule as deskcalls.rs's; reuse that one. Cost: a query parses the whole
+    state per case in Rust, so holderOf's 5000 cases dominate the run (~20 min for the seven).
+  - The screens' summary reads (month/summary.rs, new: none had a Rust port; 1644 replays): portfolioMonthlyCF 84
+    (sim.ts, with portfolioPropertyMonthlyCF: the debt states, the line drawn, construction loans), goalProgress
+    196 and goalVerdict 196 (goals.ts: every goal, met, part, none, settled, past its deadline; a fund vehicle,
+    fund deeds, JV shares), yearReview 1008 (standing.ts, with competitorYear and ordinal: closed years written
+    in, ranks up, down, level and first, 11th-13th and 21st-23rd, a tier off the list, a fractional year;
+    TIER_LABEL is now a generated table), periodRecap 160 (the earlier state passed whole as the argument: the
+    month before, the opening, the same state). A read whose branches turn on the state alone takes `copies`
+    prepped states and a `tag` that counts the answers it reached. Findings: none differ.
+    Skipped: attentionItems (sim.ts, 648 lines, 41 kinds of item: the docket). It would need the bank seizure,
+    the debt kinds (arrears, balloons, the facility's six, mezz, notes, NPLs, REO, sweeps, workouts; the loans
+    session's), the fund's advance, review, idle cash and calls, the deal kinds (offers, contracts, LOIs, talks,
+    private asks, portfolio bids, take-privates, early looks), the lease kinds (renewals, non-renewals, tenant
+    asks, dark tenants, the roll) and the exchange, with their helpers (fundDeployment, locAvailable,
+    balloonLadder, fundAdvanceCap/Room, canClose, inBuyBox, leaseUpRoom, loiNeedsPrincipal, vehicleSigns, ...).
 
 #### The leasing desk as actions (2026-12-15)
 
@@ -3218,6 +3244,39 @@ hands back its working copy (answerAsk's "no longer on the roll", respondLOI's s
 state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
 One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
 answers "no action" for one and the caller runs TypeScript.
+- **Your purchase** (engine-rs `actions/purchase.rs`, the sales session's; replayed by rs-action as `executePurchase`).
+  This is actions.ts `executePurchase` with `withinAdvanceCap` (mod.rs `advance_cap_refusal`), `execute_purchase`
+  public in the crate for the buying actions and the corporate session. It covers:
+  - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that
+    will not lend, the fund or the sponsor short;
+  - the fund's share and the call on commitments, a co-share's split books, the broker's fee;
+  - the seller: a firm (transfer.rs `firm_sells`), a desk holding a failed firm's deed, a receiver's listing, or
+    the register (`owner_sells`);
+  - the holding with the house rules, the desk's loan (balloon.rs `originate`), the 1031 it completes;
+  - the paper: the listing's or an approach's roll, or one drawn (playernotes.rs `settled_roll`, now crate-public
+    with the distress flag and the fund's deposits, `move_deposit_of`, `take_street_listing_of`);
+  - the desk's REO true-up and surplus, the news, the deed ledger's plan, a half-built job taken over;
+  - the LPs' allocation record and the tape.
+
+  rs-action's `purchasePrep` gives a fund (a split, all of it, short, near its cap), a sponsor flush or short, 1031s
+  open, listings with paper or none and without a grade, distressed, REO with a surplus, half-built jobs,
+  approaches with paper, house rules, landmarks, the city's lots and ground leases, works on a deed, and a failed
+  firm whose deeds a desk holds; `purchaseCase` draws eight purchases a state, a civic lot now and then. 2 seeds ×
+  7 months × 4 copies: 448 replays identical (166 done, 282 refused); the 46 `if`s counted, every reachable
+  outcome reached.
+  - TRAP: the tape reads the deed as yours once it is (rawMarketAppraisal: ownedValueParts). `record_comp` would
+    stop at tape.rs's "not ported" on your own deed; `record_comp_own` with your own mark (credit.rs
+    `owned_value`) is what playernotes.rs `take_deed` does too.
+  - TRAP: TypeScript buys on a clone, which carries none of the month's noted reserves (types.ts cloneStateRaw):
+    `uncapped` clears `monthReserve` on its copy before the closing reads anything.
+  - Unreachable:
+    - the co-share books of an entity deal (`entity` sets the split to 0);
+    - a desk that will not fund what it quoted, or funds a different amount (`buy_quote` and `originate` size
+      alike);
+    - a deed with no holder after the closing;
+    - a negative deposit balance on paper (the quote's deposits are the same roll's);
+    - withinAdvanceCap's refusal (a purchase the fund cannot pay is refused first, and the call on commitments
+      covers the rest, so the GP advance does not grow).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

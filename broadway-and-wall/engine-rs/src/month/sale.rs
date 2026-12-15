@@ -189,7 +189,8 @@ pub fn short_sale_relief(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
 }
 
 /// actions.ts saleProceedsToSeller.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Proceeds {
     pub net: f64, pub gain: f64, pub tax: f64, pub kick: f64, pub break_fee: f64, pub release: f64,
     pub loan_payoff: f64, pub to_seller: f64, pub partner: f64, pub investors: f64, pub forgiven: f64,

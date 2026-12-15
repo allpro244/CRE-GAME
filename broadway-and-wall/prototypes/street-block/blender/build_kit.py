@@ -36,6 +36,7 @@ COLS = {
     "coping": (0.6, 0.58, 0.54), "door": (0.12, 0.14, 0.13), "metal": (0.55, 0.56, 0.56),
     "louvre": (0.3, 0.31, 0.32), "fan": (0.04, 0.04, 0.045), "roofing": (0.18, 0.18, 0.19),
     "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
+    "railglass": (0.45, 0.52, 0.55), "foliage": (0.1, 0.22, 0.07), "chair": (0.2, 0.2, 0.21),
 }
 
 
@@ -389,7 +390,61 @@ def export(ob):
     print("KIT", path, len(ob.data.polygons), "faces")
 
 
+def balcony_glass():
+    """a post-1990 balcony: the same cantilevered slab, a frameless glass balustrade in a steel
+    shoe with a slim top rail, glass returns at the ends"""
+    p = Part("balcony_glass")
+    W, D = 2.7, 1.5
+    p.box("slab", (0, -D / 2, 0.075), (W, D, 0.18))
+    p.box("steel", (0, -D + 0.04, 0.2), (W, 0.08, 0.1))            # the shoe
+    p.box("railglass", (0, -D + 0.04, 0.68), (W - 0.04, 0.02, 0.9))
+    p.box("steel", (0, -D + 0.04, 1.15), (W, 0.06, 0.04))           # the cap rail
+    for x in (-W / 2 + 0.01, W / 2 - 0.01):
+        p.box("railglass", (x, -D / 2, 0.68), (0.02, D - 0.06, 0.9))
+    return p.save()
+
+
+def bal_plant():
+    """potted plants on a balcony: a big pot with a shrub, a smaller one beside it"""
+    p = Part("bal_plant")
+    p.cyl("pot", (0, 0, 0), 0.22, 0.17, 0.4, seg=10)
+    p.cyl("foliage", (0, 0, 0.38), 0.32, 0.2, 0.75, seg=8)
+    p.cyl("pot", (0.45, 0.05, 0), 0.14, 0.11, 0.28, seg=8)
+    p.cyl("foliage", (0.45, 0.05, 0.26), 0.2, 0.08, 0.4, seg=7)
+    return p.save()
+
+
+def bal_chairs():
+    """a bistro table and two folding chairs"""
+    p = Part("bal_chairs")
+    p.cyl("steel", (0, 0, 0), 0.03, 0.03, 0.72, seg=6)
+    p.cyl("chair", (0, 0, 0.7), 0.32, 0.32, 0.03, seg=12)
+    for x in (-0.55, 0.55):
+        p.box("chair", (x, 0, 0.45), (0.4, 0.4, 0.03))
+        p.box("chair", (x + (0.18 if x > 0 else -0.18), 0, 0.68), (0.03, 0.38, 0.45))
+        for dx in (-0.17, 0.17):
+            for dy in (-0.17, 0.17):
+                p.box("steel", (x + dx, dy, 0.22), (0.025, 0.025, 0.45))
+    return p.save()
+
+
+def bal_bike():
+    """a bicycle leaning on the balustrade"""
+    p = Part("bal_bike")
+    for x in (-0.52, 0.52):
+        p.box("fan", (x, 0, 0.34), (0.68, 0.04, 0.68))             # the wheels, seen side on
+    p.beam("steel", (-0.52, 0, 0.34), (0.0, 0, 0.62), 0.035)
+    p.beam("steel", (0.0, 0, 0.62), (0.52, 0, 0.34), 0.035)
+    p.beam("steel", (-0.1, 0, 0.34), (0.0, 0, 0.62), 0.03)
+    p.beam("steel", (0.45, 0, 0.62), (0.52, 0, 0.34), 0.03)
+    p.beam("steel", (0.0, 0, 0.62), (-0.05, 0, 0.85), 0.03)
+    p.box("chair", (-0.05, 0, 0.88), (0.22, 0.09, 0.05))          # the saddle
+    p.beam("steel", (0.45, -0.25, 0.9), (0.45, 0.25, 0.9), 0.025)   # the bars
+    return p.save()
+
+
 os.makedirs(OUT, exist_ok=True)
 for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
-              fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony):
+              fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
+              balcony_glass, bal_plant, bal_chairs, bal_bike):
     export(build())

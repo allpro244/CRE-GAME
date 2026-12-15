@@ -913,6 +913,123 @@ func _add_prop(kind: String, at: Vector3, yaw: float, s := 1.0) -> void:
 		prop_cells_of[prop_owner][kind + "|" + cell] = true
 
 
+# Balconies on apartment buildings (the wall kit's, and a dyn building's: _dyn_kit): into sink as
+# [kind, at, yaw]. opens: [[length, edge index], ...] of the walls with nothing against them.
+func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: int, floors: int, top: float, fh: float, ring: PackedVector2Array, opens: Array, sink: Array) -> void:
+	var bbl := str(b["bbl"])
+	var N := ring.size()
+	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
+	var kind_b: int = si["kind"]
+	# (and on post-1990 apartment towers of any skin, glass included: two in three have them)
+	var modern_b := year >= 1990 and kind_b in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_METAL, FAC.K_CONTEMP, FAC.K_PRECAST, FAC.K_BRICK]
+	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and (kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] or modern_b) \
+			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < (0.66 if modern_b else 0.5):
+		var bay: float = si["bay"]
+		var cpb := _crown_plan(b, fam)
+		var btop: float = cpb["cut"] if not cpb.is_empty() and cpb.has("cut") and cpb["cut"] < top - 0.5 else top   # never on a set-back storey
+		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
+		for o in opens:
+			var L: float = o[0]
+			if L < 8.0:
+				continue
+			var p := ring[o[1]]
+			var q := ring[(o[1] + 1) % N]
+			var t := (q - p) / L
+			var n := Vector2(t.y, -t.x)
+			var yaw := atan2(n.x, -n.y)
+			var nbay: float = maxf(1.0, floor(L / bay))
+			var bw: float = L / nbay
+			for k in int(nbay):
+				if k % stack != 0 or k == 0 or k == int(nbay) - 1:
+					continue
+				var at := p + t * ((k + 0.5) * bw) + n * 0.01
+				var hk := _h(bbl + "bk" + str(k) + str(o[1]))
+				# each stack its own balustrade on a modern building: frameless glass on most, bars on some
+				var bkind := "balcony_glass" if modern_b and fposmod(hk * 7.7, 1.0) < 0.7 else "balcony"
+				var f0 := 1 + int(hk * 2.0)            # some stacks start a floor higher
+				var skip := int(fposmod(hk * 13.0, 1.0) * float(floors))   # one floor of the stack left open
+				for f in range(f0, floors):
+					var y := f * fh
+					if y > btop - 2.5:
+						break
+					if f == skip and floors > 5:
+						continue
+					sink.append([bkind, g3(at.x, at.y, y), yaw])
+					# what people keep out there: plants, a table and chairs, a bike (about one in three)
+					var lk := _h(bbl + "bl" + str(k) + "," + str(f) + "," + str(o[1]))
+					if lk < 0.34:
+						var item := "bal_plant" if lk < 0.16 else ("bal_chairs" if lk < 0.27 else "bal_bike")
+						var off: float = (lk * 9.0 - floor(lk * 9.0) - 0.5) * 1.2
+						var ip: Vector2 = at + n * (0.95 if item != "bal_bike" else 1.15) + t * off
+						sink.append([item, g3(ip.x, ip.y, y + 0.16), yaw + (PI * 0.5 if item == "bal_bike" else 0.0)])
+
+
+# A building the game puts up later (a dyn item) gets the wall kit a payload building gets at
+# load -- its balconies, plants and bikes -- in MultiMeshes of their own, rebuilt when dyn changes
+# (the load-time props are baked per cell and never rebuilt).
+var dyn_props: Dictionary = {}    # bbl -> [[kind, at, yaw]]
+var dyn_prop_mmis: Dictionary = {}   # kind -> [MultiMeshInstance3D per part]
+var dyn_props_dirty := false
+
+func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, year: int) -> void:
+	var bbl := str(it["bbl"])
+	ring = _ccw(ring)
+	var opens := []
+	for i in ring.size():
+		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
+		var L := p.distance_to(q)
+		if L >= 0.5 and _cover(p, q, 0.0) <= 0.0:
+			opens.append([L, i])
+	opens.sort_custom(func(a, c): return a[0] > c[0])
+	var si: Dictionary = style_info.get(fam, style_info["brick"])
+	var sink := []
+	_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
+		fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink)
+	dyn_props[bbl] = sink
+	_dyn_props_queue()
+
+func _dyn_props_queue() -> void:
+	if not dyn_props_dirty:
+		dyn_props_dirty = true
+		call_deferred("_dyn_props_refresh")
+
+func _dyn_props_refresh() -> void:
+	dyn_props_dirty = false
+	for bbl in dyn_props.keys():
+		var it = dyn.get(bbl)
+		if it == null or bool(it.get("cons", false)):
+			dyn_props.erase(bbl)
+	var xs := {}
+	for bbl in dyn_props:
+		for e in dyn_props[bbl]:
+			if not xs.has(e[0]):
+				xs[e[0]] = []
+			xs[e[0]].append(Transform3D(Basis(Vector3.UP, float(e[2])), e[1]))
+	for kind in dyn_prop_mmis:
+		if not xs.has(kind):
+			for mmi in dyn_prop_mmis[kind]:
+				mmi.multimesh.instance_count = 0
+	for kind in xs:
+		var parts: Array = prop_meshes.get(kind, [])
+		if not dyn_prop_mmis.has(kind):
+			dyn_prop_mmis[kind] = []
+			for part in parts:
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = MultiMesh.new()
+				mmi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+				mmi.multimesh.mesh = part[0]
+				if part.size() > 2 and part[2] != null:
+					mmi.material_override = part[2]
+				add_child(mmi)
+				dyn_prop_mmis[kind].append(mmi)
+		var list: Array = xs[kind]
+		for pi in parts.size():
+			var mm: MultiMesh = dyn_prop_mmis[kind][pi].multimesh
+			mm.instance_count = list.size()
+			for i in list.size():
+				mm.set_instance_transform(i, list[i] * parts[pi][1])
+
+
 # A building's roof and wall kit belongs to the building: when the game replaces the lot (a dyn
 # item: torn down, building, or a new building), its tanks, bulkheads, fire escapes and stoops go
 # with it. Props are MultiMeshes per kind and cell, so the instances are collapsed, not removed.
@@ -1499,39 +1616,10 @@ func _wall_kit(b: Dictionary) -> void:
 				if not rust_by_bbl.has(bbl):
 					rust_by_bbl[bbl] = []
 				rust_by_bbl[bbl].append([g3(a0.x, a0.y, ytop), g3(a1.x, a1.y, ytop), g3(a1.x, a1.y, ybot), g3(a0.x, a0.y, ybot), Vector3(n.x, 0, -n.y), ytop - ybot, fh])
-	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
-	var kind_b: int = si["kind"]
-	if cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] \
-			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < 0.5:
-		var bay: float = si["bay"]
-		var cpb := _crown_plan(b, fam)
-		var btop: float = cpb["cut"] if not cpb.is_empty() and cpb.has("cut") and cpb["cut"] < top - 0.5 else top   # never on a set-back storey
-		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
-		for o in opens:
-			var L: float = o[0]
-			if L < 8.0:
-				continue
-			var p := ring[o[1]]
-			var q := ring[(o[1] + 1) % N]
-			var t := (q - p) / L
-			var n := Vector2(t.y, -t.x)
-			var yaw := atan2(n.x, -n.y)
-			var nbay: float = maxf(1.0, floor(L / bay))
-			var bw: float = L / nbay
-			for k in int(nbay):
-				if k % stack != 0 or k == 0 or k == int(nbay) - 1:
-					continue
-				var at := p + t * ((k + 0.5) * bw) + n * 0.01
-				var hk := _h(bbl + "bk" + str(k) + str(o[1]))
-				var f0 := 1 + int(hk * 2.0)            # some stacks start a floor higher
-				var skip := int(fposmod(hk * 13.0, 1.0) * float(floors))   # one floor of the stack left open
-				for f in range(f0, floors):
-					var y := f * fh
-					if y > btop - 2.5:
-						break
-					if f == skip and floors > 5:
-						continue
-					_add_prop("balcony", g3(at.x, at.y, y), yaw)
+	var bsink := []
+	_balconies(b, fam, si, cls, year, floors, top, fh, ring, opens, bsink)
+	for it in bsink:
+		_add_prop(it[0], it[1], it[2])
 	# chimneys on the party walls of old, low buildings
 	# (only where this volume is the building's roof: a chimney at the top of a lower volume floats)
 	if year < 1940 and floors <= 7 and base_f in WALKUPS + ["clapboard", "tudor", "stucco"] and not partys.is_empty() and absf(_top_of(b) - top) < 0.5:
@@ -1569,6 +1657,8 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			streets.dress_lot(bbl)
 	# --- end streets hook
 	if bool(it.get("cons", false)):
+		dyn_props.erase(bbl)
+		_dyn_props_queue()
 		_job_site(mb, it, lot, ring, h)
 	else:
 		var year := int(it.get("year", 2000))
@@ -1576,6 +1666,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		_volume(mb, ring, 0.0, h, fam, _tint(bbl), false, false, true, _ground_kind(str(it["cls"]), int(it.get("floors", 1)), year, bbl), year, bbl)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
+		_dyn_kit(it, ring, fam, h, year)
 		if int(it.get("floors", 1)) >= 4:
 			var c := _centroid(ring)
 			if Geometry2D.is_point_in_polygon(c, ring):
@@ -2043,7 +2134,17 @@ func _kit_materials() -> Dictionary:
 		"pot": _kit(_lin("8a4a2c"), 0.8),
 		"slab": _kit(Color(0.78, 0.78, 0.76), 0.8, 0.0, "concrete_wall_008", 2.0),   # balcony slabs: the slab's own concrete
 		"glass": _kit(Color(0.08, 0.1, 0.12), 0.08, 0.3),
+		"railglass": _railglass(),   # balustrade glass: see-through, glossy, a little green
+		"foliage": _kit(Color(0.05, 0.12, 0.035), 0.9),
+		"chair": _kit(Color(0.12, 0.12, 0.13), 0.6, 0.2),
 	}
+
+
+func _railglass() -> StandardMaterial3D:
+	var m := _flat(Color(0.45, 0.55, 0.55, 0.28), 0.04, 0.3)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
 
 
 # A kit material: kit.gdshader (a flat colour or a world-triplanar texture, and snow on top).
@@ -2071,7 +2172,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony"]:
+	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh

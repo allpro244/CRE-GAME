@@ -33,6 +33,7 @@ const MODULES = [
   "credit",
   "debt",
   "debtreads",
+  "deskreads",
   "filings",
   "firmreads",
   "fund",

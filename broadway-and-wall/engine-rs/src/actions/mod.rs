@@ -19,6 +19,7 @@ pub mod city;
 pub mod credit;
 pub mod debt;
 pub mod debtreads;
+pub mod deskreads;
 pub mod filings;
 pub mod firmreads;
 pub mod fund;
@@ -110,6 +111,7 @@ const RUNS: &[Run] = &[
     credit::run,
     debt::run,
     debtreads::run,
+    deskreads::run,
     filings::run,
     firmreads::run,
     fund::run,

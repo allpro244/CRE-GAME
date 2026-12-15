@@ -1864,9 +1864,25 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   a year of looks and nothing found or held winds up at the January sizing. An old save's register becomes firms.
   42 replays match; every branch fires in comparable states (15 founded, 9 wound up, 3 public openings, 24 register
   conversions over 48 states). Carries a marked TEMP copy of investors.rs `draw_rival_raise` (corporate, #1303).
-- **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
-  - The plan's display lines (`noiLines`, `useLines`, the lender's note).
-  - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).
+- **The deliveries** (step `tickDeliveries`; `engine-rs/src/month/deliveries.rs`; dev.ts `tickDeliveries` was
+  extracted from tickCityGrowth's first loop, no rule change). Each job whose month has come opens: on the map with
+  its ground floor (`land::street_programme`, new: capRetail(withStreetRetail) for a job with no programme), the
+  block's demand nudged, the record and the city's list written. It then goes to whoever built it: a ground lessee;
+  the firm (rivals.ts `jobDelivered`: the deed, the construction debt rolled into a takeout row, the team resized
+  with the parcel table); or an old register's merchant (`settleMerchant` and `settleBuilder`: worth against the
+  loan, the keys handed back and a receiver's listing, the builder folding). 42 replays match (179 takeouts, 30
+  merchant settlements, 22 receiver listings, 14 builders folding over 48 states; the ground-lessee branch is not
+  reached). TRAP: a NaN set through `serde_json::json!` becomes null and then an absent field; TypeScript keeps
+  `reserve: NaN` on the object, so the field is set directly.
+- **The teams** (step `tickDevTeams`; citygrowth.rs `tick_dev_teams`): sized in January and for a firm with none,
+  with the parcel table (the firms' `size_dev_team_with`, #1298). 42 replays match.
+- **tickCityGrowth whole** (step `tickCityGrowth`; citygrowth.rs `tick_city_growth`), under `viaRs` in sim.ts. The
+  crews, the exit valves, the deliveries, the openings and builders, the teams, the committed schemes and every
+  firm's review. rs-step, rs-shadow and rs-drive (3 months, seeds 550991 and 12007) match. It leans on #1298 (the
+  firms' `size_dev_team_with` and investorPool fix), #1287 (listings: `owner_ask_psf`, `house_broker_name`) and
+  #1303 (corporate: `draw_rival_raise`); the TEMP copies of the last three go before it merges.
+- **What item 5 still needs:** the plan's display lines (`noiLines`, `useLines`, the lender's note) and
+  breakCityGround's backdated opening frames (game creation only).
 - **Lot splits recorded** (step `tickSplits`; `engine-rs/src/month/splits.rs`). lotsplit.ts `tickSplits`
   whole. It only finishes splits filed in old saves (new ones are no longer filed), but it is the one step that
   writes the parcel table, so it is ported rather than left behind. What it does:

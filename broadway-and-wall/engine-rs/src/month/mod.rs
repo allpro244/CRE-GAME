@@ -28,6 +28,7 @@ pub mod ownsites;
 pub mod firmreview;
 pub mod breakplans;
 pub mod founders;
+pub mod deliveries;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -301,6 +302,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "reconcileContracts" => tenders::reconcile_contracts(s),
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
+        // dev.ts tickCityGrowth: the month's development and the city's growth, whole
+        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_ref()); }),
+        // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
+        "tickDevTeams" => lots::with_parcels(|p| citygrowth::tick_dev_teams(s, p)),
+        // tickCityGrowth's deliveries: every job whose month has come opens (rivals.ts jobDelivered, dev.ts settleMerchant)
+        "tickDeliveries" => lots::with_parcels(|p| deliveries::tick_deliveries(s, p)),
         // dev.ts publicOpenings then tickBuilders (tickCityGrowth's builders: the openings, the founders, the January wind-up)
         "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p); }),
         // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk

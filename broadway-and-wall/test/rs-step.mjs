@@ -181,6 +181,12 @@ const ALL = {
     return out;
   },
   // rivals.ts reviewOwnSites: every living firm's committee on its own lots and buildings, in the roster's order
+  // dev.ts tickCityGrowth: the month's development and the city's growth, whole
+  tickCityGrowth: (s) => E.tickCityGrowth(s, parcels, Object.keys(parcels), adjacency),
+  // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
+  tickDevTeams: (s) => E.tickDevTeams(s, parcels),
+  // tickCityGrowth's deliveries (dev.ts tickDeliveries): every job whose month has come opens, to whoever built it
+  tickDeliveries: (s) => E.tickDeliveries(s, parcels),
   // dev.ts publicOpenings then tickBuilders: the openings, a founder for each that can raise its money, the January wind-up
   tickBuildersAll: (s) => { E.publicOpenings(s, parcels); E.tickBuilders(s, parcels); },
   // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close on the lot or walk
@@ -4556,6 +4562,34 @@ const PREP = {
   },
   // reviews due (never reviewed, a year ago, the land market's scheme changed), deeds just bought, rents up on most
   // copies (schemes that pay), firms rich and broke, some under stress, some deeds old one-floor buildings
+  // teams on file or not (some firms never sized), a January or not, firms rich and broke, some retired
+  tickDevTeams: (x) => {
+    if (rand() < 0.4) x.month = x.month - (x.month % 12) + 12;
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.4) delete r.devTeam;
+      const c = rand(); if (c < 0.3) r.cash = 2e8 * rand(); else if (c < 0.45) r.cash = 1e4;
+      if (rand() < 0.05) r.retiredM = x.month - 1;
+    }
+  },
+  // jobs falling due (the firms', with construction debt to roll or none, with prelets, with no programme on file),
+  // orphaned frames, and an old register's merchant builder whose scheme opens above or under its loan
+  tickDeliveries: (x) => {
+    const jobs = x.cityJobs ?? [];
+    for (const j of jobs) {
+      if (rand() < 0.6) j.deliverM = x.month - (rand() < 0.8 ? 0 : 1);
+      if (rand() < 0.5) j.debt = Math.round((j.cost ?? 5e6) * 0.5 * rand());
+      if (rand() < 0.2) delete j.mix;
+      if (rand() < 0.1) j.orphaned = true;
+    }
+    if (jobs.length && rand() < 0.5) {
+      const prof = { bar: 1, minDemand: 0, spec: 0.5, maxFloors: 200, ltc: 0.65, uses: ["office", "retail", "multifamily", "industrial"], outlook: 1, momentum: 0, maxShare: 1 };
+      x.builders = [{ id: "b0", name: "Register Builders", founder: "Ana Register", bornM: 0, prof, capital: rand() < 0.3 ? 2e5 : 4e6, committed: 0, starts: 1, delivered: 0, sfDelivered: 0, underwater: 0, handedBack: rand() < 0.3 ? 1 : 0, profit: 0 }];
+      const j = jobs[Math.floor(rand() * jobs.length)];
+      delete j.firmId; delete j.orphaned; j.builderId = "b0"; j.coInvest = 1e6; j.deliverM = x.month;
+      const basis = 8e6 * (0.5 + rand()), loan = basis * 0.65 * (0.5 + rand());
+      j.merchant = { basis, loan, ...(rand() < 0.8 ? { lender: (x.lenders ?? [])[0]?.name ?? "First Commercial" } : {}), noi: basis * 0.07 * (0.6 + 0.8 * rand()), yld: 6, leaseUp: basis * 0.05, rent0: 30, cap0: 6, mix: j.mix ?? { [j.use === "mixed" ? "office" : j.use]: 1 } };
+    }
+  },
   // listings withdrawn last month at asks low and high (land and standing), openings on file, a January or not, seats
   // on the street or none, first-time money plentiful or spent; builder firms with a year of looks and nothing on
   // their books; an old save's register on some copies

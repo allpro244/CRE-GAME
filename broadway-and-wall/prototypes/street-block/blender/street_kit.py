@@ -505,8 +505,8 @@ def bikerack():
 
 
 def street_tree():
-    """A street tree at game weight (about 250 triangles): a tapered trunk and leader, a
-    dark crown core, and leaf cards scattered over the crown's surface. The cards carry the
+    """A street tree at game weight (about 250 triangles): a tapered trunk and leader, and
+    110 leaf cards over the crown and inside it. The cards carry the
     material 'leaves', which Godot swaps for godot/foliage.gdshader (leaf clumps drawn in
     the shader, alpha-scissored; the instance colour tints each planting)."""
     import random
@@ -514,29 +514,21 @@ def street_tree():
     reset()
     random.seed(7)
     bark = mat("bark", (0.07, 0.055, 0.04), 0.9)
-    core = mat("crowncore", (0.03, 0.06, 0.02), 0.9)
     leaves = mat("leaves", (0.25, 0.4, 0.15), 0.8)
     p = Part()
     p.cyl(bark, (0, 0, 1.4), 0.16, 2.8, 8, r2=0.11)
     p.cyl(bark, (0, 0, 3.4), 0.11, 1.6, 6, r2=0.05)
     C = Vector((0, 0, 5.0)); R = Vector((2.5, 2.5, 2.4))
-    res = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=1.0)
-    vs = res["verts"]
-    for v in vs:
-        v.co = Vector((v.co.x * R.x * 0.62, v.co.y * R.y * 0.62, v.co.z * R.z * 0.62)) + C
-    ki = p.mi(core)
-    for f in {f for v in vs for f in v.link_faces}:
-        f.material_index = ki
     bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
     # leaf cards: points on the crown ellipsoid, each card facing roughly outward
     uv_layer = p.bm.loops.layers.uv.verify()
     kl = p.mi(leaves)
-    for i in range(70):
+    for i in range(110):
         z = random.uniform(-0.75, 1.0)
         a = random.uniform(0, math.tau)
         r = math.sqrt(max(0.0, 1 - z * z))
         n = Vector((math.cos(a) * r, math.sin(a) * r, z)).normalized()
-        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * random.uniform(0.72, 1.0)
+        c = C + Vector((n.x * R.x, n.y * R.y, n.z * R.z)) * (random.uniform(0.75, 1.0) if i < 80 else random.uniform(0.3, 0.7))
         size = random.uniform(1.5, 2.2)
         up = Vector((0, 0, 1))
         tx = up.cross(n)

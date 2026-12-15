@@ -483,12 +483,9 @@ func _proc_props() -> void:
 
 func _build_props() -> void:
 	_proc_props()
-	prop_meshes["tree"] = _load_prop("res://props/tree_small_02/tree_small_02.gltf")
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
-	for q in P["points"].get("tree", []):
-		var k := str(q)
-		_add_prop("tree", g3(q[0], q[1], KERB_H), _h(k) * TAU, 0.85 + 0.3 * _h(k + "s"))
+	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
 	# lamps every 24 m along the kerbs, on the lots' side
 	var cents := {}
 	for p in P["parcels"]:

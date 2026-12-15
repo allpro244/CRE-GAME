@@ -644,6 +644,10 @@ func build_furniture(world) -> void:
 	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
 	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
 	kit["street_tree"] = W._load_prop("res://props/street_kit/street_tree.glb")
+	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
+	for q in P["points"].get("tree", []):
+		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
+		_put("street_tree", g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 1.05 + 0.45 * hsh(q[0], q[1], 76))
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it

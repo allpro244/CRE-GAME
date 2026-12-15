@@ -390,6 +390,20 @@ let _locAvailCache: {
   s: GameState; month: number; cash: number; locBal: number; avail: number;
 } | null = null;
 
+/**
+ * THE MEMO CROSSES WITH A STEP (RUST_PORT_PLAN.md, the month in Rust). It is module memory, outside the state, and
+ * it does not forget a deed's value moving: one deed's tickLoan can leave it for the next deed's. A step run in Rust
+ * is handed it and hands back the one it leaves (test/rs-shadow.mjs, test/rs-drive.mjs). [month, cash, line, room]
+ * when it is this state's, else null. No rule reads these.
+ */
+export function locMemoOf(s: GameState): [number, number, number, number] | null {
+  const hit = _locAvailCache;
+  return hit && hit.s === s ? [hit.month, hit.cash, hit.locBal, hit.avail] : null;
+}
+export function setLocMemo(s: GameState, m: readonly [number, number, number, number] | null): void {
+  _locAvailCache = m ? { s, month: m[0], cash: m[1], locBal: m[2], avail: m[3] } : null;
+}
+
 export function locAvailable(s: GameState, parcels: ParcelTable): number {
   const locBal = s.loc?.balance ?? 0;
   const hit = _locAvailCache;

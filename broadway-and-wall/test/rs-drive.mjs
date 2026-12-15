@@ -10,9 +10,12 @@
 // keyed on an object), which the switch-on has to cut.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b]
+//   node test/rs-drive.mjs --typed <dir> [--months 3] [--seeds 550991] [--skip a,b] [--only a,b] [--levered]
+//
+// --levered: the player opens with a few levered deeds (test/rs-player.mjs), so the holdings loop's steps run.
 import { assertFreshBundle } from "./fresh.mjs";
 import { createRequire } from "node:module";
+import { leverPlayer } from "./rs-player.mjs";
 
 assertFreshBundle();
 const E = await import("./.engine.mjs");
@@ -115,10 +118,13 @@ const GAPS = {};
  */
 const SIDE = {
   tickSplits: (s) => { E.restoreCuts(s, parcels, bbls); },
+  // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they leave
+  holdingsMonth: (s, ret) => { E.setLocMemo(s, ret); return ret; },
+  debtClaims: (s, ret) => { E.setLocMemo(s, ret); return ret; },
   tickStreetRolls: (s, ret) => ret.forEach((o, i) => { const r = s.rivals[i]; if (r) { E.noteRivalOpex(r, "capex", o.capex); E.noteRivalOpex(r, "leasing", o.leasing); } }),
 };
 const driven = {};
-const drive = (name, s, run) => {
+const drive = (name, s, run, args) => {
   if (SKIP.has(name) || (ONLY && !ONLY.has(name)) || GAPS[name]?.(s)) return run();
   // --roundtrip: no Rust, the state only read back from its own JSON (what any crossing does to it)
   if (process.argv.includes("--roundtrip")) {
@@ -133,7 +139,8 @@ const drive = (name, s, run) => {
     driven[name] = (driven[name] ?? 0) + 1;
     return r;
   }
-  const [got, ret] = rs.state_step(name, JSON.stringify(s, replacer)).split("\u0001");
+  const text = JSON.stringify(s, replacer);
+  const [got, ret] = rs.state_step(args ? `${name}\u0002${JSON.stringify(args(), replacer)}` : name, text).split("\u0001");
   if (got.startsWith("error: ")) throw new Error(`${name}: ${got.slice(0, 300)}`);
   const next = JSON.parse(got, reviver);
   if (PATCH) patchInto(s, next); else { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, next); }
@@ -143,13 +150,18 @@ const drive = (name, s, run) => {
   E.migrateNegs(s);
   driven[name] = (driven[name] ?? 0) + 1;
   const back = ret === undefined ? undefined : JSON.parse(ret, reviver);
-  if (SIDE[name]) { SIDE[name](s, back); return undefined; }
+  if (SIDE[name]) return SIDE[name](s, back);
   return back;
 };
 
 let bad = 0;
 for (const seed of SEEDS) {
-  const start = () => { freshTable(); return fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels); };
+  // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
+  const start = () => {
+    freshTable();
+    const g0 = fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
+    return process.argv.includes("--levered") ? leverPlayer(E, g0, parcels) : g0;
+  };
   // the game in TypeScript alone, month by month
   E.monthStepHook.on = null;
   const want = [];

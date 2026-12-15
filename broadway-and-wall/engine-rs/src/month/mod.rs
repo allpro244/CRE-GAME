@@ -27,6 +27,9 @@ pub mod propmarket;
 pub mod inputs;
 pub mod lots;
 pub mod leasingmonth;
+pub mod monthclose;
+pub mod syndicate;
+pub mod reputation;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -573,6 +576,20 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "closeExchanges" => monthclose::close_exchanges(s),
+        "chargeFirmMonth" => lots::with_parcels(|p| monthclose::charge_firm_month(s, p)),
+        "expireApproaches" => lots::with_parcels(|p| monthclose::expire_approaches(s, p)),
+        "yearEndTax" => lots::with_parcels(|p| monthclose::year_end_tax(s, p)),
+        "settleSyndications" => lots::with_parcels(|p| syndicate::settle_syndications(s, p)),
+        "reviewSyndications" => lots::with_parcels(|p| syndicate::review_syndications(s, p)),
+        "updateReputation" => lots::with_parcels(|p| reputation::quarter_reputation(s, p)),
+        "markMonth" => return lots::with_parcels(|p| ret(&monthclose::mark_month(s, p))),
+        "stampPnlMonth" => monthclose::stamp_pnl_month(s),
+        "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
+        "closeDeedsMonth" => monthclose::close_deeds_month(s),
+        "reconcileContracts" => lots::with_parcels(|p| monthclose::reconcile_contracts(s, p)),
+        "strikeExpectedTenders" => contractors::strike_expected_tenders(s),
+        "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

@@ -251,7 +251,7 @@ export function newGame(
   // the opening's own deals (rivals' books, the opening leverage, the first
   // pro formas) are priced off the desks' costs, not off a rate card.
   step("publishOpeningPrices", () => publishOpeningPrices(s));
-  if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels));
+  step("initRivals", () => { if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels)); });
   ensureMinds(s);
   // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
   ensureHolderLives(s);

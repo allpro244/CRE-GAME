@@ -102,14 +102,25 @@ console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
 /** The steps replayed, and how often each moved the state. */
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
-const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [] };
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [] };
 function open(seed, parcels, setupName, where) {
   const setup = SETUPS[setupName];
   const cash0 = 2_500_000 + seed % 7 * 500_000;
   E.newGameStepHook.on = (name, s, run) => {
     const before = JSON.stringify(s, replacer);
+    if (name === "initRivals") E.openingProbe.on = true;
     run();
     // the state as opened: Rust builds it from newGame's own arguments
+    // initRivals' deal (before any firm is made: the target, the seats, each deed's party) against rivals.ts openingProbe
+    if (name === "initRivals" && parcels) {
+      const want = JSON.parse(JSON.stringify(E.openingProbe.last ?? null));
+      E.openingProbe.on = false;
+      const got = call("openingDeal", [], before).ret;
+      const out = [];
+      diff(want, got, "deal", out);
+      checked++; ran.openingDeal = (ran.openingDeal ?? 0) + 1; moved.openingDeal = (moved.openingDeal ?? 0) + 1;
+      if (out.length) fail(`seed ${seed} ${where?.citySize} setup ${setupName} openingDeal`, out);
+    }
     if (name === "openGame") {
       const out0 = [];
       const got = JSON.parse(call("openGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret);

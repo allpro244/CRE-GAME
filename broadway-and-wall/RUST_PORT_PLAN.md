@@ -2921,6 +2921,13 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   interface reads and the calls into the engine.
 - Final proof on whole games: `pnpm conserve:full` (seven seeds × 50 years),
   `pnpm baseline:check`, `pnpm money-audit`, the full nightly suite.
+- **The player's actions** (what the interface calls between months) go through one wasm entry,
+  `action_json(name, args, state)` (engine-rs `actions/`): it returns the state after, `{err?, msg?}` and
+  whatever else the action returns, and a refusal gives back the state it was handed, as TypeScript does.
+  A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
+  TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
+  both done and refused. Debt first (2026-12-15): drawLoc, repayLoc, payOffLoan, paydownLoan, placeMezz,
+  mezzQuote. Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's mezz window shut.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

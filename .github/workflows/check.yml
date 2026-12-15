@@ -209,6 +209,11 @@ jobs:
           - part: the month's runner
             test: rs-runner.mjs
             args: --months 12 --seeds 550991
+          # the player's actions and the interface's read-only queries (engine-rs actions/, action_json), each run in
+          # TypeScript and Rust on the same states, every action seen done and refused (test/rs-action.mjs; ~5 min)
+          - part: the player's actions
+            test: rs-action.mjs
+            args: --months 3 --seeds 550991 --fuzz 3
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll

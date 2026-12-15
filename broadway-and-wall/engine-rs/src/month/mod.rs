@@ -12,6 +12,7 @@ pub mod planning;
 pub mod splits;
 pub mod brokercalls;
 pub mod sale;
+pub mod deedexit;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -171,6 +172,25 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
+        // a deed leaving the book, each of yours in turn (deedexit.rs; test/rs-step.mjs deedExitAll)
+        "deedExitAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for (i, b) in keys.iter().enumerate() {
+                if i % 3 == 2 { deedexit::pool_deed_ledger(s, b); }
+                deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, b);
+                let h = s.holdings.get(b).unwrap().clone();
+                let mut ex = crate::state::types::Exit { bbl: b.clone(), address: "x".into(), boughtM: h.boughtM, soldM: s.month, price: h.costBasis, basis: h.costBasis,
+                    gain: crate::state::JsNum(0.0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+                deedexit::close_deed_ledger(s, &mut ex);
+                s.exits.push(ex);
+                deedexit::leave_deed_cond(s, b);
+                out.push(deedexit::deposits_on(&h));
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
         // lotsplit.ts tickSplits: what it added to the BBL list, then every piece's record in the table after it
         // (test/rs-step.mjs tickSplits; the harness loads the table again after each replay)
         "tickSplits" => {
@@ -185,6 +205,50 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
         "refreshLandQueue" => devfeas::refresh_land_queue(s),
+        // not a step: plans.ts devScheme (the lot alone) for every building firm on every 23rd lot (rs-step.mjs devSchemeAll)
+        "devSchemeAll" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let Some(mk) = land::market_of(&s.econ) else { return ret(&Vec::<f64>::new()) };
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let mut out: Vec<f64> = Vec::new();
+            for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
+                for (i, b) in keys.iter().enumerate() {
+                    if i % 23 != 5 { continue; }
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                    match citygrowth::dev_scheme(s, r, &rec, &mk, None) {
+                        None => out.push(-9.0),
+                        Some(d) => out.extend([d.on.site, d.on.start, d.on.margin, d.on.years, appr::BUILT_CLASSES.iter().position(|c| *c == d.on.use_).map_or(-1.0, |x| x as f64),
+                            d.on.gsf, d.on.noi, d.on.let_m, d.on.non_land, d.floors, d.product.map_or(-1.0, |x| x as f64), d.winner.map_or(-1.0, |x| x as f64)]),
+                    }
+                }
+            }
+            let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
+            let map = citygrowth::Map { p, adj: adj.as_ref() };
+            for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
+                for (i, b) in keys.iter().enumerate() {
+                    if i % 7 != 2 || p.get(b).map_or(true, |x| x.class != crate::state::types::AssetClass::Land) { continue; }
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                    match citygrowth::dev_scheme(s, r, &rec, &mk, Some(&map)) {
+                        None => out.push(-9.0),
+                        Some(d) => {
+                            out.extend([d.on.site, d.on.start, d.on.margin, appr::BUILT_CLASSES.iter().position(|c| *c == d.on.use_).map_or(-1.0, |x| x as f64), d.on.gsf, d.floors, d.kids.len() as f64]);
+                            for (kb, price, surplus) in &d.kids { out.extend([keys.iter().position(|x| x == kb).map_or(-1.0, |x| x as f64), *price, *surplus]); }
+                        }
+                    }
+                }
+            }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step's whole: dev.ts canvass for every living firm, at a few door counts (it moves each firm's cursor)
+        "canvassAll" => return lots::with_parcels(|p| {
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            let mut out: Vec<Vec<String>> = Vec::new();
+            for ri in 0..s.rivals.len() {
+                if s.rivals[ri].failedM.is_some() { continue; }
+                for n in [3.0, 17.0, 0.0] { out.push(citygrowth::canvass(s, p, &keys, ri, n)); }
+            }
+            ret(&out)
+        }),
         "tickCrews" => { let n = lots::with_parcels(|p| p.0.len()); citygrowth::tick_crews(s, n) }
         "tickCityExits" => lots::with_parcels(|p| { let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
             citygrowth::tick_industrial_exit(s, p, &keys); citygrowth::tick_surplus_exit(s, p, &keys); citygrowth::retire_off_map_surplus(s, p, &keys); }),
@@ -199,9 +263,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for b in &lots_ {
                 for u in ["office", "multifamily", "retail", "industrial"] {
                     for fl in [3.0, 12.0] {
-                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None };
+                        let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5 };
                         match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
-                        match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0, None) {
+                        match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0, None, 0.5, None) {
                             None => out.push(-9.0),
                             Some(w) => { out.extend(w.plan.numbers()); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
                         }
@@ -209,8 +273,21 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
                 for (credit, rent) in [(2.0, 45.0), (1.0, 20.0)] {
                     let bts = crate::land::Bts { use_: 0, credit, sf: 20000.0, rent_psf: rent, term_m: 240.0, ti_psf: 50.0 };
-                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None };
+                    let ask = devplan::Ask { use_: "office".into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: Some(bts), land_basis: Some(1e6), lead_m: 0.0, ltc_wanted: Some(0.5), product: None, spec: 0.5 };
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                }
+            }
+            // the build tiers (value.ts BUILD_TIERS) at a wanted leverage, on the first three lots
+            for b in lots_.iter().take(3) {
+                for u in ["office", "multifamily", "industrial"] {
+                    for spec in [0.15, 0.75, 0.95] {
+                        let ask = devplan::Ask { use_: u.into(), floors: 6.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: Some(0.6), product: None, spec };
+                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                        match devplan::underwrite_development(s, p, b, u, 6.0, 0.62, None, 0.0, None, spec, Some(0.6)) {
+                            None => out.push(-9.0),
+                            Some(w) => { out.extend(w.plan.numbers()); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
+                        }
+                    }
                 }
             }
             // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and
@@ -218,10 +295,10 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let big: Vec<String> = p.0.iter().filter(|(_, r)| r.class == crate::state::types::AssetClass::Land && r.lotArea.0 > 20000.0).map(|(b, _)| b.clone()).collect();
             for b in lots_.iter().chain(big.iter()) {
                 for (key, u) in PLAN_PRODUCTS {
-                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()) };
+                    let ask = devplan::Ask { use_: u.into(), floors: 1.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: Some(key.into()), spec: 0.5 };
                     let prod = |x: &devplan::Plan| [x.product.map_or(-1.0, |(i, _)| i as f64), x.product.and_then(|(_, d)| d).unwrap_or(-1.0)];
                     match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => { out.extend(x.numbers()); out.extend(prod(&x)); } }
-                    match devplan::underwrite_development(s, p, b, u, 1.0, 0.62, None, 0.0, Some(key)) {
+                    match devplan::underwrite_development(s, p, b, u, 1.0, 0.62, None, 0.0, Some(key), 0.5, None) {
                         None => out.push(-9.0),
                         Some(w) => { out.extend(w.plan.numbers()); out.extend(prod(&w.plan)); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }
                     }

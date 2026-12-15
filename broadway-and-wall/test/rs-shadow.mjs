@@ -62,7 +62,11 @@ function diff(a, b, path, out, max = 12) {
 const city = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = city;
 const PARCELS_TEXT = JSON.stringify(parcels);
-const load = () => { const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-shadow: parcels_load: ${n}`); process.exit(1); } };
+const ADJ_TEXT = JSON.stringify(adjacency ?? null); // the lot adjacency a firm's scheme assembles on (state::ADJACENCY)
+const load = () => {
+  const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-shadow: parcels_load: ${n}`); process.exit(1); }
+  const a = rs.adjacency_load(ADJ_TEXT); if (String(a).startsWith("error")) { console.error(`rs-shadow: adjacency_load: ${a}`); process.exit(1); }
+};
 load();
 
 /**

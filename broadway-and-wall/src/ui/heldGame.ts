@@ -76,6 +76,8 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     h?.stance,
     // ...and how the flats are priced (the flats card's switch)
     h?.flatsPricing ?? "",
+    // ...and its posted terms (free weeks, the renewal)
+    h?.flatsFreeW ?? "", h?.flatsRenew ?? "",
     h?.program ? `${h.program.id}:${h.program.untilM}` : "",
     // programsDone is id → completed month, not an array.
     Object.entries(h?.programsDone ?? {}).map(([k, v]) => `${k}:${v}`).join(","),

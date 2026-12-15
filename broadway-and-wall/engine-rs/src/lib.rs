@@ -167,6 +167,13 @@ pub fn parcels_load(text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// The city's lot adjacency (bbl -> touching bbls, or null) for the steps that assemble sites: its size, or "error: ...".
+#[wasm_bindgen]
+pub fn adjacency_load(text: &str) -> String {
+    state::load_adjacency(text).map(|n| n.to_string()).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// The parcel table read into its Rust type and back: "ok" or what did not come back (as state_check).
 #[wasm_bindgen]
 pub fn parcels_check(text: &str) -> String {

@@ -1,0 +1,14 @@
+The Rigger (the city hero) — all original, made by blender/hero_kit.py
+=====================================================================
+Model, rig, materials and every animation are generated from primitives by
+blender/hero_kit.py in this repository (no third-party meshes, textures or motion
+data). Rebuild: blender -b -P blender/hero_kit.py -- assets/hero/hero.glb
+(tools/bootstrap.sh does this). hero.glb is a build output and is not committed.
+
+Design: an original cable courier — graphite work suit with safety-orange panels,
+a smooth full helmet with one narrow teal visor slit, an orange crest, a cable
+reel on the back, wrist-mounted line casters with glowing rings, harness webbing,
+orange-soled boots, a glowing chevron on the chest plate. Deliberately not based
+on any existing character (no spider emblem, no web-pattern suit, no mask lenses).
+
+Licence: same as this repository.

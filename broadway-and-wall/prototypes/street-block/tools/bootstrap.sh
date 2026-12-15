@@ -27,5 +27,6 @@ blender -b --python "$HERE/blender/street_kit.py" >/dev/null 2>&1   # assets/pro
 "$HERE/tools/payload.sh" 12345 natural city village "$HERE/assets/payload-natural.json"
 "$HERE/tools/payload.sh" 12345 classic city village "$HERE/assets/payload-classic.json"
 "$HERE/tools/payload.sh" 12345 natural city metropolis "$HERE/assets/payload-metro.json"
+mkdir -p "$HERE/assets/hero" && blender -b -P "$HERE/blender/hero_kit.py" -- "$HERE/assets/hero/hero.glb" >/dev/null 2>&1
 "$HERE/tools/shell-dev.sh" /tmp/godot-dev
 echo "ready: godot $(godot --version), $(blender --version | head -1); dev project /tmp/godot-dev; payloads in assets/"

@@ -50,6 +50,8 @@ var walk_grid: Dictionary = {}   # 16 m cell -> building indices whose footprint
 const WALK_CELL := 16.0
 const WALK_EYE := 1.75
 const WALK_R := 0.35
+var hero: Node3D = null       # hero.gd: third-person body in walk mode (null: first person)
+var third_person := true
 
 # buildings for picking
 var B: Array = []            # {ring: PackedVector2Array (x, z), y0, y1, aabb, p: parcel dict or {}}
@@ -447,7 +449,14 @@ func set_walking(on: bool) -> void:
 		walk_pos = _walk_free(walk_pos)
 		cam.near = 0.05
 		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
+		if third_person and ResourceLoader.exists("res://hero.gd"):
+			if not hero:
+				hero = load("res://hero.gd").new()
+				add_child(hero)
+			hero.begin(self, walk_pos)
 	else:
+		if hero:
+			hero.end()
 		focus = Vector3(walk_pos.x, 0.0, walk_pos.z)
 		dist = max(dist, 120.0)
 		cam.near = 0.1
@@ -504,6 +513,9 @@ func _walk_free(p: Vector3) -> Vector3:
 
 
 func _walk_step(delta: float) -> void:
+	if hero and hero.active:
+		hero.step(delta)
+		return
 	var v := Vector3.ZERO
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))

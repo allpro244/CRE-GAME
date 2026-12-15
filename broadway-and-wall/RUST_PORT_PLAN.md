@@ -2306,6 +2306,24 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   and closed-end funds. Every branch is reached: accept, counter, walk; both take the ask; no cover; a number
   already let go; nobody.
 
+- **The pieces your purchase reads** (reader `buyPiecesAll`; `buy.rs`). These are what actions.ts
+  `executePurchase` reads around the closing, ported ahead of it:
+  - actions.ts `incomingDeposits` and `conveyedGrade` (the paper a deed conveys with);
+  - fund.ts `fundSplitOf`, `fundEntitlement`, `splitCheques` and `recordAllocation`;
+  - broker.ts `creditBrokerFee` (listings.rs `rel_for` is now `pub(super)`);
+  - firm.ts `firmName` and `describeFirm`, with `headlineEpithet`;
+  - investors.ts `heldByRaises`;
+  - debt.ts `playerRate` (balloon.rs `player_offers`, then quote.rs `matched_rate`) and `allInCostPct` (on the
+    table `PRODUCT_POINTS`).
+
+  actions.ts now exports `incomingDeposits` for the replay (no behaviour change). All 28 branches are counted.
+  - TRAP: a fund split of NaN cannot reach either side: JSON writes it as null, so the TS state keeps a
+    `fundSplit: null` key that the typed state drops. `Number.isFinite` in fundSplitOf is a guard against a
+    state the game cannot hold, and the PREP does not set it.
+  - Waiting on loans: `buyQuote` needs debt.ts `quote`'s full result (the binds, the sheet, `statedLtv`,
+    `uwDscr`, the why fields and a stabilised view), which is loans' `PlayerQuote` (#1313). Then
+    `executePurchase` itself, `pub(super)` for the corporate session.
+
 - **The balloons that land** (step `tickMaturities`, a mover; `maturities.rs`, `firmops.rs`). rivals.ts
   `tickMaturities` for each living firm, after its money and office as tickRivals runs them. Each loan comes
   due on its own date and is worked down the ladder: renewed (with cash taken out where the spread pays the

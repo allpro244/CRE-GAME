@@ -224,9 +224,9 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-# Everything streets.gd loads, requested on loader threads the moment the build starts:
-# the ground's textures are waited on a moment later, the kit parts (furniture, trees,
-# parked cars) load while world.gd builds the buildings.
+# The ground's textures, requested on loader threads the moment the build starts (they are
+# waited on a moment later). Not the kit's glTF scenes: loading those on threads hung the
+# Vulkan (Forward+) renderer.
 const GROUND_TEX := ["concrete_floor_02", "square_concrete_pavers", "grass_ground", "coast_sand_01", "seaside_rock",
 	"asphalt_02", "concrete_pavement", "herringbone_pavement", "granite_tile", "seaworn_stone_tiles",
 	"cobblestone_large_01", "weathered_planks", "gravel_ground_01", "bark_platanus", "bark_brown_02",
@@ -240,16 +240,9 @@ func _prefetch() -> void:
 	for t in GROUND_TEX:
 		for m in ["diff", "nor", "arm"]:
 			paths.append("res://tex/%s_%s.jpg" % [t, m])
-	for k in KIT_PARTS:
-		paths.append("res://props/street_kit/%s.glb" % k)
-	for k in LIFE_CARS:
-		paths.append("res://life/%s.glb" % k)
-	for p in ["res://props/fire_hydrant/fire_hydrant.gltf", "res://props/metal_trash_can/metal_trash_can.gltf",
-			"res://props/water_manhole_cover/water_manhole_cover.gltf", "res://props/street_lamp_01/street_lamp_01.gltf"]:
-		paths.append(p)
 	for p in paths:
 		if ResourceLoader.exists(p):
-			ResourceLoader.load_threaded_request(p, "", true)
+			ResourceLoader.load_threaded_request(p, "", false)
 
 
 func build_ground(world) -> void:

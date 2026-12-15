@@ -54,6 +54,9 @@ jobs:
       - name: the engine's tables in Rust are what the engine holds (phase 3; ~1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-tables.mjs --check
+      - name: the Rust month's runner table is sim.ts's month (phase 4; a flipped viaRs flips its runner.rs entry; ~0.1 s)
+        working-directory: broadway-and-wall
+        run: node tools/runner-table.mjs --check
       - name: the committed Rust engine build matches its sources (no Rust needed; the rust job rebuilds it)
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --check

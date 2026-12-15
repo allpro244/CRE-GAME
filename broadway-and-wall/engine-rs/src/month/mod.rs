@@ -16,6 +16,7 @@ pub mod deedexit;
 pub mod firmdeals;
 pub mod quiet;
 pub mod sales;
+pub mod takeover;
 pub mod buy;
 pub mod devdesk;
 pub mod devmonth;
@@ -45,7 +46,6 @@ pub mod reputation;
 pub mod fundraise;
 pub mod insolvency;
 pub mod raise;
-pub mod actions;
 pub mod apprmonth;
 pub mod groundlease;
 pub mod blackswans;
@@ -286,6 +286,23 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: a half-built job taken over with its site, then a holder's and a firm's record of you
+        // (takeover.rs; test/rs-step.mjs takeoverAll)
+        "takeoverAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<f64> = Vec::new();
+            let lis: Vec<(String, crate::state::types::ListingHalfBuilt)> = s.listings.iter().filter_map(|l| l.halfBuilt.clone().map(|h| (l.bbl.clone(), h))).collect();
+            for (b, half) in &lis {
+                let (cost, bid) = takeover::takeover_price(s, b, half.sf.0, half.costToComplete.0, half.gcBid.map(|v| v.0));
+                out.extend([takeover::takeover_equity_need(s, p, b, half), cost, bid.map_or(-1.0, |x| x.2)]);
+                takeover::takeover_development(s, p, b, half);
+                takeover::takeover_development(s, p, b, half);
+            }
+            let hs: Vec<String> = s.holdings.keys().take(4).map(String::from).collect();
+            for b in &hs { takeover::credit_holder(s, &format!("own:{b}")); }
+            let rs: Vec<String> = s.rivals.iter().take(4).map(|r| r.id.clone()).collect();
+            for id in &rs { let t = takeover::tie(s, id); t.deals.0 += 1.0; out.push(t.deals.0); }
+            ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // not a step: the pieces your purchase reads (buy.rs; test/rs-step.mjs buyPiecesAll)
         "buyPiecesAll" => return lots::with_parcels(|p| {
@@ -2892,11 +2909,6 @@ struct ClaimArg { bbl: String, r#use: String, sf: f64, floors: f64, deliverM: f6
 
 /// The steps that take arguments, read from JSON.
 fn run_step_args(name: &str, args: &str, s: &mut GameState) -> Option<Option<String>> {
-    // the player's actions (actions/), replayed as steps `act:<name>`: what one says is compared as { err, msg, ret }
-    if let Some(a) = name.strip_prefix("act:") {
-        let args: Vec<serde_json::Value> = serde_json::from_str(args).ok()?;
-        return actions::run(a, &args, s).map(|r| r.map(|ans| ans.json().to_string()));
-    }
     match name {
         // rivals.ts claimJob on each site in turn, the job put on the city's list first as dev.ts developerLook does
         "claimJobAll" => {
@@ -2990,22 +3002,6 @@ pub fn release_json() -> Result<String, String> {
     serde_json::to_string(&s).map_err(|e| format!("write: {e}"))
 }
 
-/// The player's action `name` (actions/) with its arguments (a JSON array, as after the state in TypeScript) on a
-/// state's JSON: the state after it; for an action that answers, then \u{1}, `{ err?, msg? }`, and, where it returned
-/// more, \u{1} and that.
-pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
-    let a: Vec<serde_json::Value> = serde_json::from_str(args).map_err(|e| format!("args: {e}"))?;
-    let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
-    let Some(ans) = actions::run(name, &a, &mut s) else { return Err(format!("no action {name} in Rust")) };
-    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
-    Ok(match ans {
-        None => out,
-        Some(x) => {
-            let said = actions::Answer { err: x.err.clone(), msg: x.msg.clone(), ret: None }.json();
-            match &x.ret { Some(r) => format!("{out}\u{1}{said}\u{1}{r}"), None => format!("{out}\u{1}{said}") }
-        }
-    })
-}
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };

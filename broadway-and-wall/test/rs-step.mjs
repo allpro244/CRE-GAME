@@ -110,6 +110,23 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // not a step: a half-built job taken over with its site (dev.ts takeoverEquityNeed, takeoverDevelopment;
+  // contractors.ts takeoverPrice) on every listing that carries one, then the records a closing leaves with a
+  // holder and a firm (owners.ts credit, rivals.ts tie) for the first few deeds and firms
+  takeoverAll: (s) => {
+    const out = [];
+    for (const li of [...s.listings]) {
+      const half = li.halfBuilt;
+      if (!half) continue;
+      const tp = E.takeoverPrice(s, li.bbl, half.sf, half.costToComplete, half.gcBid);
+      out.push(E.takeoverEquityNeed(s, parcels, li.bbl, half), tp.cost, tp.bid ? tp.bid.markup : -1);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);
+      E.takeoverDevelopment(s, parcels, li.bbl, half);   // the job is yours now: a second call leaves it be
+    }
+    for (const b of Object.keys(s.holdings ?? {}).slice(0, 4)) E.credit(s, `own:${b}`);
+    for (const r of (s.rivals ?? []).slice(0, 4)) out.push(++E.tie(s, r.id).deals);
+    return out;
+  },
   // your month as a seller (actions.ts tickSales: the holdout, the unsolicited caller, a campaign's early and due
   // bids, lapses, the quiet room, the late bidder, a leased fee's caller, then the broker's standing instructions)
   tickSales: (s) => E.tickSales(s, parcels, adjacency),
@@ -718,8 +735,7 @@ const ALL = {
         : k === 8 ? { rentPsf: l.rentPsf * 0.98, termM: l.termM - 12, freeM: l.freeM + 2, due: true }
         : undefined;
       const r = E.respondLOI(s, parcels, id, k < 2 ? "accept" : k === 2 ? "pass" : "counter", false, c);
-      // taken back as the month takes an action's state (actions.ts adoptState): the month's noted reserves stay on this object
-      if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s) && key !== "monthReserve") delete s[key]; Object.assign(s, r.s); }
+      if (r.s !== s) { for (const key of Object.keys(s)) if (!(key in r.s)) delete s[key]; Object.assign(s, r.s); }
     }
   },
   // the land tape (sim.ts landSales): each private owner's vacant lot at its review, listed where a builder or a land
@@ -2299,29 +2315,6 @@ ALL.firmEntryPitchAll = (s) => { const p = E.firmEntryPitch(s); return [p.levera
 ALL.tickRivalTakeovers = (s) => E.tickRivalTakeovers(s, parcels);
 // auction.ts tickAuction: the banks' foreclosure files on the street, a funded reinstate, then August's credit bids
 ALL.tickAuction = (s) => E.tickAuction(s, parcels);
-// THE PLAYER'S ACTIONS (month/actions/; RUST_PORT_PLAN.md phase 4, the interface's calls), replayed as steps `act:<name>`
-// against the TypeScript action: E[name](s, [parcels,] ...args), its arguments a positional array (ARGS). An action that
-// returns a new state has it put back into the replay's; one that answers ({ s, err?, msg?, ...more }) has its answer
-// compared too, as { err, msg, ret: more }. The Rust entry is action_json(name, args, state) (lib.rs).
-// ACTIONS: each ported action, and whether the TypeScript takes the parcel table after the state.
-const ACTIONS = {
-  setStance: {}, setOps: {}, setFlatsPricing: {}, setFlatsTerms: {}, setMinLeaseSf: {}, setMinLeaseSfAll: {}, setLeasingHold: {},
-  delist: {}, declineSaleOffer: {}, pullGroundOffer: {},
-};
-// as actions.ts adoptState: the month's noted reserves stay (GameState.monthReserve belongs to this state object, and a clone
-// does not carry it)
-const into = (s, n) => { if (n !== s) { for (const k of Object.keys(s)) if (!(k in n) && k !== "monthReserve") delete s[k]; Object.assign(s, n); } };
-function actCall(name, s, args) {
-  const r = E[name](s, ...(ACTIONS[name].parcels ? [parcels] : []), ...args);
-  if (r && typeof r === "object" && r.s && typeof r.s === "object" && "holdings" in r.s) {
-    into(s, r.s);
-    const { s: _s, err, msg, ...more } = r;
-    return { err, msg, ...(Object.keys(more).length ? { ret: more } : {}) };
-  }
-  into(s, r);
-  return undefined;
-}
-for (const name of Object.keys(ACTIONS)) ALL[`act:${name}`] = (s, args) => actCall(name, s, args);
 // rivals.ts tickForeignMoney: the capital wave's funds raised abroad (or called home)
 ALL.tickForeignMoney = (s) => E.tickForeignMoney(s);
 // rivals.ts maybeLandFund: a land fund raised on dirt listed (or held) under what a holder would pay
@@ -2343,7 +2336,7 @@ function editTa(o, k, f) {
   o[k] = replacer(k, a);
 }
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
-const moved = {}, cover = {}, threw = {}, ran = {}, spent = {}, actSeen = {};
+const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
   // every door of the six steps it runs, each step's own PREP in its order
   refreshListings: (x) => { for (const k of ["listHolderExit", "repriceTape", "listDefaults", "listReviews", "listRebalance", "landSales"]) PREP[k](x); },
@@ -5478,6 +5471,30 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // half-built jobs on listed lots (each use, some barely started, some nearly done, a bid on record or not, big
+  // enough for the out-of-town builder or not), some on a deed you hold or with your job already on it; the
+  // contractors' book present or not, the abatement on or off; holders and firms you have closed with before
+  takeoverAll: (x) => {
+    const m = x.month, uses = ["office", "multifamily", "retail", "industrial"];
+    const lots = Object.keys(parcels).filter((b) => parcels[b].lotArea > 0);
+    x.listings ??= [];
+    for (let i = 0; i < 8; i++) {
+      const b = lots[Math.floor(rand() * lots.length)];
+      let li = x.listings.find((l) => l.bbl === b);
+      if (!li) { li = { bbl: b, ask: 1e6, listedM: m, expiresM: m + 12 }; x.listings.push(li); }
+      const sf = rand() < 0.2 ? 2e6 : 2e4 + rand() * 3e5;
+      li.halfBuilt = { use: uses[Math.floor(rand() * 4)], sf, floors: 1 + rand() * 30, progress: rand() < 0.2 ? 1.2 : rand(), costToComplete: sf * (50 + rand() * 300),
+        ...(rand() < 0.5 ? { gcBid: 0.05 + rand() * 0.2 } : {}) };
+      if (rand() < 0.15) x.holdings[b] = { bbl: b, boughtM: m - 5, costBasis: 3e6, loan: null, condition: "standard", tenants: [], cfHistory: [] };
+      if (rand() < 0.2) (x.cityJobs ??= []).push({ ...(x.cityJobs?.[0] ?? {}), bbl: b });
+    }
+    if (rand() < 0.2) delete x.cityJobs;
+    if (rand() < 0.2) delete x.econ.gcs;
+    if (x.econ.gov && rand() < 0.5) x.econ.gov.policy.abate = rand() < 0.5 ? null : { pct: 0.5, years: 10 };
+    if (rand() < 0.5) { x.holderRel ??= {}; for (const b of Object.keys(x.holdings ?? {}).slice(0, 2)) x.holderRel[`own:${b}`] = { deals: 2, coldUntilM: m + 3 }; }
+    if (rand() < 0.5) delete x.street;
+    else for (const r of (x.rivals ?? []).slice(0, 4)) if (rand() < 0.5) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: m - 7 };
+  },
   // listings and approaches with paper (prepDeeds), distressed and not, refused approaches; a fund investing, past its
   // period, settled, or none, with a split set or the old flag; raises with reserves; a firm with epithets old and new
   buyPiecesAll: (x) => {
@@ -7356,53 +7373,6 @@ const ARGS = {
     return JSON.parse(JSON.stringify(out));
   },
 };
-// The player's actions: their arguments (positional, after the state), and states that reach their branches. Drawn from their own sequence (arand),
-// so the other steps' jitter is the same with or without them.
-let alcg = 0x6d2b79f5;
-const arand = () => ((alcg = (Math.imul(alcg, 1664525) + 1013904223) >>> 0) / 4294967296);
-const pickOf = (a) => a[Math.floor(arand() * a.length)];
-// a holding of the player's (most of the time), or a lot it does not own
-const actBbl = (x) => { const own = Object.keys(x.holdings); return own.length && arand() < 0.85 ? pickOf(own) : "0-not-yours"; };
-const USES = ["office", "retail", "multifamily", "industrial"];
-Object.assign(ARGS, {
-  "act:setStance": (x) => [actBbl(x), pickOf([0, 1, -1, 2.5, -3, -20, 7]), ...(arand() < 0.4 ? [pickOf(USES)] : [])],
-  "act:setOps": (x) => [actBbl(x), { ...(arand() < 0.6 ? { service: pickOf([-1, 0, 1]) } : {}), ...(arand() < 0.5 ? { plan: pickOf([0, 1]) } : {}),
-    ...(arand() < 0.5 ? { autoReplace: arand() < 0.5 } : {}) }],
-  "act:setFlatsPricing": (x) => [actBbl(x), pickOf(["office", "set"])],
-  "act:setFlatsTerms": (x) => [actBbl(x), { ...(arand() < 0.7 ? { freeW: pickOf([null, 0, 3, 4.6, 20, -2]) } : {}), ...(arand() < 0.6 ? { renew: pickOf(["turn", "ask"]) } : {}) }],
-  "act:setMinLeaseSf": (x) => [actBbl(x), pickOf([0, 2500, 4999.6, -10, 12000])],
-  "act:setMinLeaseSfAll": () => [pickOf([0, 3000, 7500.4, -1])],
-  "act:setLeasingHold": (x) => {
-    // where the letters are, most of the time
-    const withLoi = (x.lois ?? []).map((l) => l.bbl).filter((b) => x.holdings[b]);
-    return [withLoi.length && arand() < 0.6 ? pickOf(withLoi) : actBbl(x), arand() < 0.6];
-  },
-  "act:delist": (x) => { const sel = Object.keys(x.holdings).filter((b) => x.holdings[b].sale); return [sel.length && arand() < 0.8 ? pickOf(sel) : actBbl(x)]; },
-  "act:declineSaleOffer": (x) => { const off = Object.keys(x.holdings).filter((b) => x.holdings[b].sale?.offer); return [off.length && arand() < 0.8 ? pickOf(off) : actBbl(x)]; },
-  "act:pullGroundOffer": (x) => { const go = Object.keys(x.holdings).filter((b) => x.holdings[b].groundOffer); return [go.length && arand() < 0.7 ? pickOf(go) : actBbl(x)]; },
-});
-// states for them: buildings on the market (marketed or quiet, some with an offer from a firm or not), fees offered for
-// ground lease, a fee leased out (whose terms are the lessee's), letters on the desk
-const actPrep = (x) => {
-  const own = Object.keys(x.holdings);
-  for (const b of own) {
-    const h = x.holdings[b];
-    const r = arand();
-    if (r < 0.35) {
-      h.sale = { ask: 1e6 + Math.round(9e6 * arand()), listedM: x.month - 2, mode: arand() < 0.5 ? "marketed" : "quiet" };
-      if (arand() < 0.6) h.sale.offer = { price: 2e6, expiresM: x.month + 1, ...(arand() < 0.7 ? { firmId: pickOf(x.rivals ?? [{ id: "r0" }]).id } : {}) };
-      if (arand() < 0.3) h.sale.passed = { r9: 1e6 };
-    }
-    if (arand() < 0.25) h.groundOffer = { years: 99, sinceM: x.month - 1 };
-    if (arand() < 0.15) h.groundLeased = true;
-    if (arand() < 0.2) { h.stanceBy = { office: 1 }; h.minLeaseSf = 2000; h.flatsFreeW = 2; h.flatsRenew = "ask"; h.flatsPricing = "office"; h.autoReplace = true; }
-  }
-  if (own.length && (x.lois ?? []).length && arand() < 0.5) { const b = pickOf(own); for (const l of x.lois.slice(0, 3)) l.bbl = b; }
-  // ...and always one building on the market with an offer standing, so a decline has something to refuse
-  if (own.length) { const h = x.holdings[own[0]]; h.groundLeased = undefined; h.sale = { ask: 4e6, listedM: x.month - 2, mode: "marketed",
-    offer: { price: 3e6, expiresM: x.month + 1, ...(arand() < 0.6 ? { firmId: pickOf(x.rivals ?? [{ id: "r0" }]).id } : {}) } }; }
-};
-for (const k of Object.keys(ARGS)) if (k.startsWith("act:")) PREP[k] = actPrep;
 // holdingsMonth: a jittered locIdxMeanBy makes every building's opex NaN, and a NaN on the month's books is a separate gap
 // (fund.rs `add` puts a NaN line back to 0 on the next amount, where TypeScript keeps NaN; RUST_PORT_PLAN.md)
 const REAL = { holdingsMonth: ["locIdxMeanBy"], tickHouseholdRegister: ["wageIdx", "natWageIdx", "cpi", "natCpi", "priceLevel", "fiscalRel", "bsMigPull", "population"] };
@@ -7537,8 +7507,6 @@ for (const seed of SEEDS) {
       const want = JSON.parse(after);
       // a replay where the step left the state as it found it proves nothing about it: count the ones that moved it
       if (after !== text1) moved[step] = (moved[step] ?? 0) + 1;
-      // an action is seen done (the state moved, no refusal) and refused (an err, or the state as it was handed)
-      if (step.startsWith("act:")) { const k = after !== text1 && !ret?.err ? "done" : "refused"; (actSeen[step] ??= { done: 0, refused: 0 })[k]++; }
       // RS_COVER=1: which kinds of news the step wrote, to see the branches a replay reached
       if (process.env.RS_COVER) { const n0 = JSON.parse(text1).news?.[0]; for (const n of ts.news ?? []) { if (n0 && n.q === n0.q && n.text === n0.text) break; const k = `${step}: ${String(n.text).split(/ [·,]/)[0].slice(0, 40)}`; cover[k] = (cover[k] ?? 0) + 1; } }
       const [got, gotRet] = rs.state_step(args === undefined ? step : `${step}\u0002${JSON.stringify(args)}`, text1).split("\u0001");
@@ -7579,13 +7547,6 @@ for (const step of STEPS) {
   console.log(`      ${step}: moved the state in ${moved[step] ?? 0} of ${ran[step] ?? 0} replays${threw[step] ? ` (${threw[step]} jittered states refused by the TypeScript, not replayed)` : ""}, ${((spent[step] ?? 0) / 1000).toFixed(1)} s`);
   if (READERS.has(step)) { const k = retSeen[step]?.size ?? 0; console.log(`      ${step}: ${k} different answers`); if (k < 2) { console.error(`FAIL  ${step} gave one answer on every state: the replay proves nothing about it`); bad++; } continue; }
   if (!moved[step]) { console.error(`FAIL  ${step} never moved a state: the replay proves nothing about it`); bad++; }
-  // AN ACTION MUST BE SEEN BOTH DONE AND REFUSED: a replay that only ever refuses (or only ever does) has not tested
-  // the other half of what the player can meet
-  if (step.startsWith("act:")) {
-    const a = actSeen[step] ?? { done: 0, refused: 0 };
-    console.log(`      ${step}: done ${a.done}, refused ${a.refused}`);
-    if (!a.done || !a.refused) { console.error(`FAIL  ${step} was never ${a.done ? "refused" : "done"}: the replay proves only half of it`); bad++; }
-  }
 }
 if (bad) { console.error(`rs-step: ${bad} of ${checked} replays differ`); process.exit(1); }
 console.log(`rs-step: ${STEPS.join(", ")} in Rust leave every value as TypeScript does (${checked} replays)`);

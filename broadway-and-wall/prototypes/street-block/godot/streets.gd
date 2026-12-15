@@ -152,6 +152,24 @@ func _dashes(mb, mat, line: PackedVector2Array, w: float, z: float, dash: float,
 				phase = 0.0
 
 
+# A strip along a polyline carrying its own coordinates: UV.x the distance along it (m),
+# UV.y 0 on one edge and 1 on the other; flip puts 0 on the right-hand edge instead.
+func _strip_line(mb, mat, line: PackedVector2Array, w: float, z: float, flip := false) -> void:
+	var run := 0.0
+	for i in line.size() - 1:
+		var a := line[i]; var b := line[i + 1]
+		var L := a.distance_to(b)
+		if L < 1e-3:
+			continue
+		var t := (b - a) / L
+		var n := Vector2(-t.y, t.x) * (w * 0.5)
+		var y0 := 1.0 if flip else 0.0
+		var y1 := 0.0 if flip else 1.0
+		mb.quad(mat, g3(a.x - n.x, a.y - n.y, z), g3(b.x - n.x, b.y - n.y, z), g3(b.x + n.x, b.y + n.y, z), g3(a.x + n.x, a.y + n.y, z), Vector3.UP,
+			[Vector2(run, y0), Vector2(run + L, y0), Vector2(run + L, y1), Vector2(run, y1)])
+		run += L
+
+
 func _offset_line(line: PackedVector2Array, off: float) -> PackedVector2Array:
 	# a polyline moved sideways (left +), mitred at the joints
 	var r := PackedVector2Array()
@@ -261,7 +279,8 @@ func build_ground(world) -> void:
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.87, 0.885, 0.91), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.9, 0.9, 0.89), 0.25, {"desat": 0.9}),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
-		"gutter": W._std("concrete_floor_02", 2.0, Color(0.42, 0.41, 0.4), 0.45),
+		"gutter": _ground_mat("concrete_floor_02", 2.0, Color(0.5, 0.5, 0.5), 0.3, {"gutter": 1.0, "desat": 0.9}),
+		"kerbstone": _ground_mat("granite_tile", 1.2, Color(0.85, 0.86, 0.88), 0.2, {"kerbstone": 1.0, "desat": 0.6}),
 		"granite": W._std("granite_tile", 2.0, Color(0.8, 0.78, 0.76), 0.7),
 		"seawall": W._std("seaworn_stone_tiles", 3.0, Color(0.75, 0.74, 0.72), 0.8),
 		"coping": _ground_mat("cobblestone_large_01", 2.4, Color(0.7, 0.72, 0.76), 0.35, {"desat": 1.0}),
@@ -420,8 +439,10 @@ func _kerbs(mb, M: Dictionary) -> void:
 		var s := 1.0 if on_footway(m + left * 0.6) else -1.0
 		var stone := _offset_line(l, s * 0.15)
 		var gut := _offset_line(l, -s * 0.25)
-		_dashes(mb, M["kerb"], stone, 0.3, KERB_H + 0.006, 1.0, 0.0)
-		_dashes(mb, M["gutter"], gut, 0.5, 0.045, 1.0, 0.0)
+		# UV.y: the kerb stone 0 at its road edge, the gutter 1 at the kerb (the footway lies
+		# on the left of the line when s > 0)
+		_strip_line(mb, M["kerbstone"], stone, 0.3, KERB_H + 0.006, s < 0.0)
+		_strip_line(mb, M["gutter"], gut, 0.5, 0.045, s < 0.0)
 	for line in P["lines"].get("parkkerb", []):
 		_dashes(mb, M["granite"], _line(line), 0.35, KERB_H + 0.03, 1.0, 0.0)
 

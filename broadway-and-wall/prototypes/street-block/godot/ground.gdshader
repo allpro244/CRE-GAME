@@ -20,7 +20,9 @@ uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
 uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
-uniform float lawn = 0.0;       // grass that follows the season
+uniform float lawn = 0.0;
+uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
+uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
 uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
 // weather and season from atmosphere.gd (step 4): 0..1 each; season 0 spring .. 0.25 summer
 // .. 0.6 autumn .. 1 bare winter
@@ -111,6 +113,26 @@ void fragment() {
 		float w = 1.0 - smoothstep(0.0, 0.8 + 0.3 * (n3 - 0.5), UV.x);
 		col *= 1.0 - 0.55 * w;
 		rough = mix(rough, 0.3, w);
+	}
+	if (kerbstone > 0.5) {
+		// stones of 1.2 m with dark joints; the road edge rounded and worn lighter
+		float j = abs(fract(UV.x / 1.2 + 0.5) - 0.5) * 1.2;
+		float joint = 1.0 - smoothstep(0.004, 0.012, j);
+		col *= 1.0 - joint * 0.55;
+		col *= 1.0 + 0.14 * (1.0 - smoothstep(0.0, 0.18, UV.y)) - 0.08 * smoothstep(0.85, 1.0, UV.y);
+		col *= 0.93 + 0.14 * hash(vec2(floor(UV.x / 1.2), 3.0));
+	}
+	if (gutter > 0.5) {
+		// damp and darker against the kerb, grit and litter collected there
+		float k = smoothstep(0.2, 1.0, UV.y);
+		col *= 1.0 - 0.3 * k;
+		rough = mix(rough, 0.35, k * 0.7);
+		float grit = step(0.93, hash(floor(wp.xz / 0.07))) * k;
+		col *= 1.0 - grit * 0.4;
+		float fall = smoothstep(0.45, 0.7, city_season) * (1.0 - smoothstep(0.9, 1.0, city_season));
+		vec2 lc = floor(wp.xz / 0.09);
+		float leaf = step(1.0 - 0.35 * fall * k, hash(lc + 7.7));
+		col = mix(col, mix(vec3(0.5, 0.25, 0.06), vec3(0.62, 0.45, 0.1), hash(lc + 1.3)), leaf * fall);
 	}
 	if (lawn > 0.5) {
 		// spring is fresh and yellow-green, summer deep, autumn tired and patchy, winter straw

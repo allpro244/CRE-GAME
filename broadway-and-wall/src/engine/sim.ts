@@ -3643,17 +3643,18 @@ export const advanceQuarter = advanceMonth;
 
 export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]): GameState {
   const next = cloneState(s);
-  migrateHolderIds(next, parcels);
+  const step = (name: string, run: () => void) => { if (newGameStepHook.on) newGameStepHook.on(name, next, run); else run(); };
+  step("migrateHolderIds", () => migrateHolderIds(next, parcels));
   // The register's mix of holder kinds, read at the opening's economy and
   // kept (owners.ts registerMix, step 8 8.23).
-  next.registerMix ??= registerMix(next, parcels);
+  step("registerMix", () => { next.registerMix ??= registerMix(next, parcels); });
   // The desks' minimum cheques are written for the buildings in THIS town.
-  next.loanScale = cityLoanScale(next, parcels);
+  step("cityLoanScale", () => { next.loanScale = cityLoanScale(next, parcels); });
   // The street's firms and households, grown before the first listing is
   // written, so the tape discloses the tenants who are actually there.
-  next.econ.playerNow ??= playerSpace(next, parcels);
-  syncStreetRolls(next, parcels, bbls);
-  growOpeningHouseholds(next, parcels);
+  step("playerSpace", () => { next.econ.playerNow ??= playerSpace(next, parcels); });
+  step("syncStreetRolls", () => syncStreetRolls(next, parcels, bbls));
+  step("growOpeningHouseholds", () => growOpeningHouseholds(next, parcels));
   // THE CRANES AFTER THE HOUSEHOLDS (2026-12-02), and before the tape, so the
   // tape does not offer a lot with a frame on it. The opening's starts were
   // decided on the flats' rent the opening solved from the builders' cost,
@@ -3663,9 +3664,9 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   // air (US: ~3% in an ordinary year, ~5% at the 2023 peak) and 25-45
   // deliveries in the first year. Decided on the rent the households found,
   // the same pro formas start 0.5-2.6% (RENT_COLLAPSE_HANDOFF.md, round 3).
-  seedOpeningPipeline(next, parcels, bbls);
+  step("seedOpeningPipeline", () => seedOpeningPipeline(next, parcels, bbls));
   // The street as it opens, builders and all: the base of its firm ceiling (rivals.ts firmCeiling).
-  noteFirmLive0(next);
+  step("noteFirmLive0", () => noteFirmLive0(next));
   // THE FIRMS' BOOKS ARE MARKED BEFORE THE OPENING TAPE IS WRITTEN
   // (2026-11-20). A firm bids only inside its own leverage limit, struck on
   // the mark of its book (propmarket.ts bidRound: debt over `aum`), and its
@@ -3674,37 +3675,39 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   // firm with a mortgage read as over its limit on a book worth nothing and
   // did not bid (see refreshListings, the annual review). The same mark the
   // first tick writes, written first.
-  for (const r of next.rivals ?? []) {
-    if (r.failedM !== undefined || !r.bbls?.length) continue;
-    const mk = markRival(next, parcels, r);
-    r.aum = Math.round(mk.aum); r.markNoi = mk.noiYr; r.markLand = mk.landV;
-    // ...AND ITS OPENING PAPER IS PAPER ON THE BUILDING AS IT STANDS. The
-    // opening mortgage was sized on the building's value before the street's
-    // tenants were grown (rivals.ts initRivals: the house's own loan-to-value
-    // of `v`); the mark above reads the tenants who are actually there. One
-    // building, two values: a house handed an office building the rolls left
-    // empty opened owing several times its mark (seed 12007: a firm at 3.9
-    // times its book on day one, another at 1.14) — a book fabricated
-    // insolvent, which initRivals says an opening book must not be. The
-    // house's loan-to-value, on the mark: what it owes over that, it never
-    // borrowed.
-    let trimmed = false;
-    for (const bbl of r.bbls) {
-      const row = next.cityLoans?.[bbl];
-      const v = mk.byBbl[bbl]?.v;
-      if (!row || row.obligorId !== r.id || v === undefined) continue;
-      const cap = Math.max(0, Math.round(v * r.targetLtv));
-      if (row.balance <= cap) continue;
-      if (cap > 0) { row.balance = cap; row.origValue = Math.round(v); } else delete next.cityLoans![bbl];
-      trimmed = true;
+  step("markOpeningBooks", () => {
+    for (const r of next.rivals ?? []) {
+      if (r.failedM !== undefined || !r.bbls?.length) continue;
+      const mk = markRival(next, parcels, r);
+      r.aum = Math.round(mk.aum); r.markNoi = mk.noiYr; r.markLand = mk.landV;
+      // ...AND ITS OPENING PAPER IS PAPER ON THE BUILDING AS IT STANDS. The
+      // opening mortgage was sized on the building's value before the street's
+      // tenants were grown (rivals.ts initRivals: the house's own loan-to-value
+      // of `v`); the mark above reads the tenants who are actually there. One
+      // building, two values: a house handed an office building the rolls left
+      // empty opened owing several times its mark (seed 12007: a firm at 3.9
+      // times its book on day one, another at 1.14) — a book fabricated
+      // insolvent, which initRivals says an opening book must not be. The
+      // house's loan-to-value, on the mark: what it owes over that, it never
+      // borrowed.
+      let trimmed = false;
+      for (const bbl of r.bbls) {
+        const row = next.cityLoans?.[bbl];
+        const v = mk.byBbl[bbl]?.v;
+        if (!row || row.obligorId !== r.id || v === undefined) continue;
+        const cap = Math.max(0, Math.round(v * r.targetLtv));
+        if (row.balance <= cap) continue;
+        if (cap > 0) { row.balance = cap; row.origValue = Math.round(v); } else delete next.cityLoans![bbl];
+        trimmed = true;
+      }
+      if (trimmed) { loanBookTouched(); syncDebt(next, r); }
     }
-    if (trimmed) { loanBookTouched(); syncDebt(next, r); }
-  }
-  // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
-  ensureTeams(next);
+    // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
+  });
+  step("ensureTeams", () => ensureTeams(next));
   // ...and the firms' own-book reviews that fell before the opening are on the tape (rivals.ts openingFirmReviews)
-  openingFirmReviews(next, parcels);
-  refreshListings(next, parcels, bbls, true);
+  step("openingFirmReviews", () => { openingFirmReviews(next, parcels); });
+  step("refreshListingsOpening", () => refreshListings(next, parcels, bbls, true));
   // the opening is built in place like a month, and read like one after it
   forgetMonthViews(next);
   return next;

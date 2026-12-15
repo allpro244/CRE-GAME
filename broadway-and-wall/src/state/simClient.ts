@@ -33,7 +33,7 @@ import { advanceMonth, advanceUntilAttention } from "@/engine/sim";
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
-import { nativeMonth } from "@/engine/nativeMonth";
+import { nativeMonth, nativeSpan } from "@/engine/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 
 type Adj = Record<string, string[]> | null;
@@ -242,6 +242,14 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
 
 /** Up to `cap` months, stopping where advanceUntilAttention stops, off the page's thread where it can be. */
 export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj, cap: number, seen?: string[]): Promise<Span> {
+  // the desktop app's native engine (as monthCore): the span's months natively, the same stop
+  if (nativeEngine.ready()) {
+    try {
+      const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, (c, a, b, n) => nativeEngine.call(c, a, b, n));
+      where = "native";
+      return r;
+    } catch (e) { console.warn("The native engine could not play this span; it runs here:", String((e as Error)?.message ?? e)); }
+  }
   const w = getWorker();
   if (w) {
     try {

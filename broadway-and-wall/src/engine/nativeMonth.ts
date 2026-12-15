@@ -13,7 +13,7 @@
  */
 import type { GameState } from "./types";
 import type { ParcelTable } from "@/data/types";
-import { closeMonthNative, openMonthNative, restoreCuts } from "./sim";
+import { closeMonthNative, openMonthNative, restoreCuts, stopRule } from "./sim";
 import { rsReplacer, rsReviver } from "./rsDrive";
 
 export type EngineCall = (call: string, a?: string, b?: string, n?: number) => Promise<string>;
@@ -59,4 +59,25 @@ export async function nativeMonth(
   restoreCuts(out, parcels, bbls);
   closeMonthNative(out);
   return out;
+}
+
+/**
+ * A YEAR OR SKIP CLICK IN THE NATIVE ENGINE: sim.ts advanceUntilAttention's months, each played by `nativeMonth`,
+ * stopping where it stops (the same stopRule, read after every month) with the same answer. A span ticks one copy in
+ * place and a Month click a fresh one; the months are the same (test/span-months.mjs), and so is this.
+ */
+export async function nativeSpan(
+  s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, cap: number,
+  seen: readonly string[] | undefined, call: EngineCall,
+): Promise<{ s: GameState; months: number; reason: string | null; key?: string; critical?: boolean }> {
+  if (s.gameOver || cap <= 0) return { s, months: 0, reason: null };
+  const stop = stopRule(s, parcels, seen);
+  let cur = s;
+  for (let i = 1; i <= cap; i++) {
+    cur = await nativeMonth(cur, parcels, bbls, adjacency, call);
+    const fresh = stop(cur);
+    if (fresh) return { s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical };
+    if (cur.gameOver) return { s: cur, months: i, reason: null };
+  }
+  return { s: cur, months: cap, reason: null };
 }

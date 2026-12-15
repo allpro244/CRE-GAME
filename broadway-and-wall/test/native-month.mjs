@@ -60,5 +60,19 @@ for (const seed of SEEDS) {
   }
   console.log(`ok    seed ${seed}: ${bad ? "stopped at its first difference" : `${MONTHS} months, every value the same`}`);
 }
+// a Year click from each seed's opening: nativeSpan against advanceUntilAttention, the same stop and the same state
+let spans = 0;
+for (const seed of SEEDS) {
+  const parcels = structuredClone(city.parcels), bbls = [...city.bbls];
+  const g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
+  const want = E.advanceUntilAttention(g, structuredClone(parcels), [...bbls], city.adjacency, MONTHS);
+  const got = await E.nativeSpan(g, parcels, bbls, city.adjacency, MONTHS, undefined, call);
+  spans++;
+  const head = (r) => JSON.stringify({ months: r.months, reason: r.reason, key: r.key, critical: r.critical });
+  const d = head(want) !== head(got) ? `stop: TypeScript ${head(want)}, native ${head(got)}` : firstDiff(JSON.parse(JSON.stringify(want.s, replacer)), JSON.parse(JSON.stringify(got.s, replacer)));
+  if (d) { bad++; console.error(`FAIL  seed ${seed} span: ${d}`); }
+  else console.log(`ok    seed ${seed}: a span of up to ${MONTHS} months stopped as TypeScript's (${head(got)}), every value the same`);
+}
+console.log(`${bad ? "FAIL" : "ok  "}  native-month: ${spans} spans, and`);
 console.log(`${bad ? "FAIL" : "ok  "}  native-month: ${months} months played by nativeMonth against advanceMonth, ${bad} differ; TypeScript ${(msTs / 1000).toFixed(1)} s, the engine with its crossings ${(msNative / 1000).toFixed(1)} s (WebAssembly here)`);
 process.exit(bad ? 1 : 0);

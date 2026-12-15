@@ -44,6 +44,11 @@ fn prelease_letter(s: &GameState, id: f64) -> bool {
 }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+    // every arm drops monthReserve itself where TypeScript clones (`cloned`), so a success keeps the state as left
+    run_arm(name, s, a).map(|o| if o.err.is_none() { Outcome { keep: true, ..o } } else { o })
+}
+
+fn run_arm(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     Some(match name {
         // respondLOI(s, parcels, id, action, _fund, counter?)
         "respondLOI" => {

@@ -664,11 +664,13 @@ Surf storey(Ctx c, Surf S) {
 		if (abs(g.y - yc) < 0.03) { s.alb = c.frame; s.emi = vec3(0.0); }
 	}
 	if (c.kind == K_SHED || c.kind == K_DAYLIGHT || c.kind == K_MILL) {
-		// wired, dusty factory glass: some panes milky, a few broken or painted out
+		// wired factory glass: a few panes dusty, a few dark
 		float pane = hash(floor(g * vec2(c.FB.y / (2.0 * hw), c.FB.z / (y1 - y0))) + c.seed);
 		if (pane < 0.35 * c.wear) s.emi *= 0.2;
-		s.alb = mix(s.alb, vec3(0.42, 0.46, 0.44), 0.5 * step(0.6, pane));
-		s.rough = 0.25;
+		// a few panes dulled by dust, not a checkerboard
+		float milky = smoothstep(0.75, 1.0, pane) * 0.35 * c.wear;
+		s.alb = mix(s.alb, vec3(0.30, 0.32, 0.30), milky);
+		s.rough = mix(0.08, 0.2, milky);
 	}
 	return s;
 }

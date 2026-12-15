@@ -19,6 +19,14 @@ uniform float wetband = 0.0;    // a band whose UV.x runs 0 at the water to 1 in
 uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
 uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
+uniform float lawn = 0.0;       // grass that follows the season
+uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
+// weather and season from atmosphere.gd (step 4): 0..1 each; season 0 spring .. 0.25 summer
+// .. 0.6 autumn .. 1 bare winter
+global uniform float city_snow;
+global uniform float city_wet;
+global uniform float city_season;
+
 varying vec3 wp;
 
 void vertex() {
@@ -101,6 +109,45 @@ void fragment() {
 		float w = 1.0 - smoothstep(0.0, 0.8 + 0.3 * (n3 - 0.5), UV.x);
 		col *= 1.0 - 0.55 * w;
 		rough = mix(rough, 0.3, w);
+	}
+	if (lawn > 0.5) {
+		// spring is fresh and yellow-green, summer deep, autumn tired and patchy, winter straw
+		float sz = city_season;
+		vec3 spring = col * vec3(1.0, 1.12, 0.78);
+		vec3 autumn = col * vec3(1.22, 1.0, 0.55);
+		vec3 winter = mix(col, vec3(0.42, 0.37, 0.24), 0.65);
+		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.25, sz));
+		c2 = mix(c2, autumn, smoothstep(0.3, 0.6, sz) * (0.6 + 0.4 * n2));
+		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));
+		col = c2;
+	}
+	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags
+	if (city_wet > 0.001 && grass < 0.5 && lawn < 0.5 && sand < 0.5) {
+		float soak = city_wet * (road > 0.5 ? 1.0 : 0.85);
+		col *= 1.0 - 0.38 * soak;
+		rough = mix(rough, 0.22, soak * 0.85);
+		float low = texture(noise, wp.xz / 14.0 + 0.19).r * 0.7 + n3 * 0.3;
+		float puddle = smoothstep(1.0 - city_wet * 0.42, 1.04 - city_wet * 0.42, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
+		col = mix(col, col * 0.55, puddle);
+		rough = mix(rough, 0.03, puddle);
+	} else if (city_wet > 0.001) {
+		col *= 1.0 - 0.2 * city_wet;
+	}
+	// snow: lies on the lawns and the sand; the roads are ploughed to grey slush in the
+	// wheel paths, the footways shovelled thinner
+	if (city_snow > 0.001) {
+		float drift = texture(noise, wp.xz / 6.0 + 0.53).r * 0.6 + n3 * 0.4;
+		float cover = smoothstep(1.0 - city_snow * 1.25, 1.15 - city_snow, drift);
+		if (road > 0.5) {
+			cover *= 0.55;
+			col = mix(col, vec3(0.5, 0.5, 0.52), cover * 0.6);
+			rough = mix(rough, 0.35, cover);
+			cover *= 0.4;
+		} else if (footway > 0.5) {
+			cover *= 0.7;
+		}
+		col = mix(col, vec3(0.86, 0.88, 0.92), cover);
+		rough = mix(rough, 0.75, cover);
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

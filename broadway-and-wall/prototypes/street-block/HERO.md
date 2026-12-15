@@ -21,6 +21,28 @@ perch dive. Feet are pinned to the ground on grounded frames. ~10k vertices, 9 m
 
 `assets/hero/hero.glb` is a build output (gitignored); `assets/hero/CREDITS.txt`.
 
+## Materials
+
+- `godot/hero_suit.gdshader` dresses the suit and gloves. Blender stores each vertex's
+  REST position in UV (x, y; glTF flips V) and UV2 (z); the shader draws the orange
+  quilted panels, grey yoke and shin guards, seams, contrast stitching, princess and
+  inner-leg seams, ripstop weave, grain, street dust and the glowing piping from that
+  position, so they are crisp at any distance and never swim when the body moves. The
+  bump is done from screen derivatives (no tangents needed).
+- `hero.gd::_dress` turns the exported PBR materials into the rest: clearcoated helmet
+  and chest plate (`hero_shell`) and orange armour (`hero_armour`), a mirror visor,
+  brushed metal casters, brighter glow.
+- Shape: muscle sculpted onto the subdivided body (`sculpt()`), a sculpted helmet
+  (brow, temples, chin, nape) with a neck seal, layered pauldrons and knee caps
+  (`dome()`), separate fingers, runner boots.
+
+## Secondary motion
+
+The body banks into turns by the lateral acceleration the turn needs (atan(v·ω/g)); the
+head turns toward where the player looks, or toward the anchor while swinging
+(LookAtModifier3D on the `head` bone, limited to what a neck can do). A swing's rope is
+reeled in until the bottom of its arc clears the street by 6 m.
+
 ## Controls (walk mode)
 
 | | |

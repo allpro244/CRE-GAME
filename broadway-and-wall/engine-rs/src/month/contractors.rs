@@ -159,6 +159,21 @@ pub fn tender_ratio(s: &GameState, bbl: &str, sf: f64) -> Option<f64> {
     Some((1.0 + m) / at_index)
 }
 
+/// tenderQuote (contractors.ts) whole: the contractor that would win a job of `sf` today, its name and its markup
+/// over direct cost (the plan's `bid`), and the ratio `tender_ratio` gives. Reads only.
+pub fn tender_quote(s: &GameState, bbl: &str, sf: f64) -> Option<(f64, String, f64, f64)> {
+    let e = &s.econ;
+    let b = e.gcs.as_ref()?;
+    if !(sf > 0.0) { return None; }
+    let live: Vec<usize> = (0..b.firms.len()).filter(|&i| b.firms[i].failedM.is_none()).collect();
+    let (who, m) = lowest_bid(s, &live, &backlogs(s), workforce(s), crew_month_value(s), bbl, sf / tb::GC_JOB_SF)?;
+    if !m.is_finite() { return None; }
+    let at_index = match e.costInputIdx { Some(c) if c.0 > 0.0 => e.costIdx.0 / c.0, _ => 1.0 + b.idx.0 };
+    if !(at_index > 0.0) || !at_index.is_finite() { return None; }
+    let (gc, name) = match who { Bidder::Out => (tb::OUT_OF_TOWN, tb::OUT_OF_TOWN_NAME.to_string()), Bidder::Firm(i) => (b.firms[i].id.0, b.firms[i].name.clone()) };
+    Some((gc, name, m, (1.0 + m) / at_index))
+}
+
 /// whyTrades (contractors.ts): the trades' month as a cause.
 pub fn why_trades(s: &mut GameState) -> f64 {
     let key = format!("trades:{}", number_to_string(s.month.0));

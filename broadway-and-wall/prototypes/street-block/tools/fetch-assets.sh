@@ -12,7 +12,7 @@ for a in red_brick_03 brown_brick_02 dark_brick_wall concrete_wall_008 beige_wal
          gravel_ground_01 coast_sand_01 seaside_rock herringbone_pavement \
          square_concrete_pavers cobblestone_large_01 large_red_bricks \
          large_sandstone_blocks brown_planks_03 factory_wall plastered_wall painted_brick \
-         concrete_slab_wall; do
+         concrete_slab_wall bark_platanus bark_brown_02; do
   j=$(api "$a")
   for p in Diffuse:diff nor_gl:nor arm:arm; do
     k=${p%%:*}; s=${p##*:}

@@ -488,14 +488,20 @@ def _write_bin():
     import struct
     path = os.path.join(OUT, "cars.bin")
     with open(path, "wb") as f:
-        f.write(b"CAR1")
+        f.write(b"CAR2")
         f.write(struct.pack("<I", len(BIN)))
         for name, arr in BIN.items():
             nb = name.encode()
             f.write(struct.pack("<I", len(nb)))
             f.write(nb)
-            f.write(struct.pack("<I", len(arr) // 12))
-            f.write(struct.pack("<%df" % len(arr), *arr))
+            nv = len(arr) // 12
+            f.write(struct.pack("<I", nv))
+            # each attribute as Godot's own Variant encoding of a packed array (type id, count,
+            # floats), so godot/life_meshes.gd takes it in one bytes_to_var, no loop per vertex
+            for tid, a, b in ((36, 0, 3), (36, 3, 6), (37, 6, 10), (35, 10, 12)):
+                f.write(struct.pack("<II", tid, nv))
+                vals = [arr[i * 12 + k] for i in range(nv) for k in range(a, b)]
+                f.write(struct.pack("<%df" % len(vals), *vals))
     print("LIFE wrote", path, len(BIN), "models")
 
 

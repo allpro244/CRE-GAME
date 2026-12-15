@@ -21,17 +21,11 @@ static func mesh(name: String) -> Mesh:
 	var at: Array = _index[name]
 	_file.seek(at[0])
 	var nv: int = at[1]
-	var raw := _file.get_buffer(nv * 48).to_float32_array()
-	var pos := PackedVector3Array(); pos.resize(nv)
-	var nrm := PackedVector3Array(); nrm.resize(nv)
-	var col := PackedColorArray(); col.resize(nv)
-	var uv := PackedVector2Array(); uv.resize(nv)
-	for i in nv:
-		var o := i * 12
-		pos[i] = Vector3(raw[o], raw[o + 1], raw[o + 2])
-		nrm[i] = Vector3(raw[o + 3], raw[o + 4], raw[o + 5])
-		col[i] = Color(raw[o + 6], raw[o + 7], raw[o + 8], raw[o + 9])
-		uv[i] = Vector2(raw[o + 10], raw[o + 11])
+	# Variant-encoded packed arrays (blender/life_kit.py _write_bin): one bytes_to_var each
+	var pos: PackedVector3Array = bytes_to_var(_file.get_buffer(8 + nv * 12))
+	var nrm: PackedVector3Array = bytes_to_var(_file.get_buffer(8 + nv * 12))
+	var col: PackedColorArray = bytes_to_var(_file.get_buffer(8 + nv * 16))
+	var uv: PackedVector2Array = bytes_to_var(_file.get_buffer(8 + nv * 8))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = pos
@@ -46,7 +40,7 @@ static func mesh(name: String) -> Mesh:
 
 static func _open(path: String) -> void:
 	_file = FileAccess.open(path, FileAccess.READ)
-	if _file == null or _file.get_buffer(4).get_string_from_ascii() != "CAR1":
+	if _file == null or _file.get_buffer(4).get_string_from_ascii() != "CAR2":
 		_file = null
 		return
 	var nm := _file.get_32()
@@ -54,4 +48,4 @@ static func _open(path: String) -> void:
 		var name := _file.get_buffer(_file.get_32()).get_string_from_utf8()
 		var nv := _file.get_32()
 		_index[name] = [_file.get_position(), nv]
-		_file.seek(_file.get_position() + nv * 48)
+		_file.seek(_file.get_position() + 32 + nv * 48)

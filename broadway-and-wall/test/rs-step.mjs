@@ -3676,7 +3676,8 @@ const PREP = {
     if (r < 0.4) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 3; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 3; }
     else if (r < 0.6) { x.econ.creditIdx = 0.1; for (const l of x.lenders ?? []) l.failedM = x.month - 1; }
     if (rand() < 0.3) delete x.econ.gcs;
-    if (rand() < 0.3 && x.econ.gov) x.econ.gov.policy.abate = { pct: 0.7, years: 15 };
+    // an abatement turned on bumps the council's stamp, as citygov.ts does (value.ts's land memo is keyed on it)
+    if (rand() < 0.3 && x.econ.gov) { x.econ.gov.policy.abate = { pct: 0.7, years: 15 }; x.econ.govStamp = (x.econ.govStamp ?? 0) + 1; }
   },
   // build-to-suit listings on vacant lots of the player's (each use, some tenants due this month, one long listed), and
   // prospects signed (some past their start-by date, one on a deed gone)
@@ -4111,7 +4112,7 @@ function prepCityGov(x) {
     if (rand() < 0.6) { x.month = x.month - (x.month % 12) + 18; g.cash = 5e8; g.spread = 0.5; e.creditIdx = 1; }
   }
   if (rand() < 0.2) delete g.reval;
-  if (rand() < 0.3) g.policy.abate = { pct: 0.7, years: 15 };
+  if (rand() < 0.3) { g.policy.abate = { pct: 0.7, years: 15 }; e.govStamp = (e.govStamp ?? 0) + 1; }
   if (rand() < 0.3) g.policy.rentCap = { share: 0.7, sinceYr: 2000 };
   if (rand() < 0.3) g.policy.transferRate = [0.004, 0.008, 0.012][Math.floor(rand() * 3)];
   if (rand() < 0.3) g.policy.service = [0.7, 0.95, 1.1, 1.18][Math.floor(rand() * 4)];
@@ -4582,7 +4583,7 @@ function prepMarket(x) {
   else if (r < 0.5) delete e.landComps;
   else if (r < 0.6) { delete e.landQueue; delete e.landSigma; }
   else if (r < 0.7) { e.landSeedW = rand() * 3; e.locIdxDevP90 = 0.5 + rand(); }
-  else if (r < 0.8 && e.gov?.policy) e.gov.policy.abate = { pct: rand() * 0.8, years: 1 + Math.floor(rand() * 15) };
+  else if (r < 0.8 && e.gov?.policy) { e.gov.policy.abate = { pct: rand() * 0.8, years: 1 + Math.floor(rand() * 15) }; e.govStamp = (e.govStamp ?? 0) + 1; }
   if (rand() < 0.3) for (const k of Object.keys(e.rentIdx ?? {})) e.rentIdx[k] *= 0.6 + rand() * 0.8;
   if (rand() < 0.2) e.costIdx *= 0.8 + rand() * 0.5;
 }

@@ -1470,6 +1470,11 @@ the month much. So:
   `releaseCost` (refi.rs), debt.ts `stackPayoff` (facility.rs), workout.ts `couponFundable` (playerworkout.rs).
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
+- TRAP (replays): value.ts's land memo (`landPsfNow`) is keyed on `econ.govStamp`, not on the policy itself;
+  citygov.ts bumps the stamp whenever an abatement or a rent cap turns on or off. A PREP that writes
+  `gov.policy.abate` without bumping it hands TypeScript the last copy's price (Rust keeps no such memo), which is
+  how `planAll` failed once its jittered copies were reshuffled (seed 550991, month 5). Every PREP that sets an
+  abatement now bumps the stamp, as the game does.
 
 - **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
   `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment

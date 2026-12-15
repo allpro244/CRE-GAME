@@ -210,14 +210,17 @@ fn _t() -> f64 { T::BUY_CLOSING }
 /// `Array.prototype.sort(cmp)` as V8 runs it, where `cmp` returns a JavaScript number. Under 64 elements V8's
 /// TimSort is one run counted from the start (reversed if strictly descending) and a binary insertion sort of
 /// the rest, so a comparator that is not consistent (a NaN difference falling through to a tie-break) orders as
-/// it does in JavaScript. From 64 up this is a stable sort, which matches V8 only for a consistent comparator.
+/// it does in JavaScript. From 64 up it is V8's whole TimSort (`v8_timsort`: runs, merges and galloping), so an
+/// inconsistent comparator orders there as JavaScript does too (allOwners' 246 owners, some marked NaN on a jittered
+/// economy, sorted by `b.assets - a.assets`, were the case that found it).
 /// A NaN from the comparator counts as 0, a tie (V8 SortCompareUserFn: `if (NumberIsNaN(v)) return 0`).
 pub fn js_sort_by<T>(xs: &mut [T], cmp_raw: impl Fn(&T, &T) -> f64) {
     let cmp = |a: &T, b: &T| { let v = cmp_raw(a, b); if v.is_nan() { 0.0 } else { v } };
     let n = xs.len();
     if n < 2 { return; }
     if n >= 64 {
-        xs.sort_by(|a, b| { let o = cmp(a, b); if o < 0.0 { std::cmp::Ordering::Less } else if o > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } });
+        let order = v8_timsort(n, |i, j| cmp(&xs[i], &xs[j]));
+        apply_order(xs, order);
         return;
     }
     // CountAndMakeRun
@@ -238,4 +241,292 @@ pub fn js_sort_by<T>(xs: &mut [T], cmp_raw: impl Fn(&T, &T) -> f64) {
         }
         xs[left..=start].rotate_right(1);
     }
+}
+
+/// Puts `xs` in the order `order` names (`order[k]` is the index of the element that goes at k), by cycles of swaps.
+fn apply_order<T>(xs: &mut [T], mut order: Vec<usize>) {
+    for k in 0..order.len() {
+        let mut cur = k;
+        while order[cur] != k {
+            let next = order[cur];
+            xs.swap(cur, next);
+            order[cur] = cur;
+            cur = next;
+        }
+        order[cur] = cur;
+    }
+}
+
+/// V8's TimSort (third_party/v8/builtins/array-sort.tq, V8 12.4, node 22), line for line, on the indices 0..n with
+/// `cmp(i, j)` the comparator on the elements first at i and j (NaN already read as 0). Answers the sorted order.
+fn v8_timsort(n: usize, cmp: impl Fn(usize, usize) -> f64) -> Vec<usize> {
+    const MIN_GALLOP_WINS: i64 = 7;
+    struct St { w: Vec<usize>, runs: Vec<(i64, i64)>, min_gallop: i64 }
+    let mut st = St { w: (0..n).collect(), runs: Vec::new(), min_gallop: MIN_GALLOP_WINS };
+    let c = |a: usize, b: usize| cmp(a, b);
+
+    fn gallop_left(c: &dyn Fn(usize, usize) -> f64, arr: &[usize], key: usize, base: i64, length: i64, hint: i64) -> i64 {
+        let (mut last, mut off) = (0i64, 1i64);
+        let at = |i: i64| arr[i as usize];
+        if c(at(base + hint), key) < 0.0 {
+            let max_ofs = length - hint;
+            while off < max_ofs {
+                if c(at(base + hint + off), key) >= 0.0 { break; }
+                last = off; off = (off << 1) + 1;
+                if off <= 0 { off = max_ofs; }
+            }
+            if off > max_ofs { off = max_ofs; }
+            last += hint; off += hint;
+        } else {
+            let max_ofs = hint + 1;
+            while off < max_ofs {
+                if c(at(base + hint - off), key) < 0.0 { break; }
+                last = off; off = (off << 1) + 1;
+                if off <= 0 { off = max_ofs; }
+            }
+            if off > max_ofs { off = max_ofs; }
+            let tmp = last; last = hint - off; off = hint - tmp;
+        }
+        last += 1;
+        while last < off {
+            let m = last + ((off - last) >> 1);
+            if c(at(base + m), key) < 0.0 { last = m + 1; } else { off = m; }
+        }
+        off
+    }
+    fn gallop_right(c: &dyn Fn(usize, usize) -> f64, arr: &[usize], key: usize, base: i64, length: i64, hint: i64) -> i64 {
+        let (mut last, mut off) = (0i64, 1i64);
+        let at = |i: i64| arr[i as usize];
+        if c(key, at(base + hint)) < 0.0 {
+            let max_ofs = hint + 1;
+            while off < max_ofs {
+                if c(key, at(base + hint - off)) >= 0.0 { break; }
+                last = off; off = (off << 1) + 1;
+                if off <= 0 { off = max_ofs; }
+            }
+            if off > max_ofs { off = max_ofs; }
+            let tmp = last; last = hint - off; off = hint - tmp;
+        } else {
+            let max_ofs = length - hint;
+            while off < max_ofs {
+                if c(key, at(base + hint + off)) < 0.0 { break; }
+                last = off; off = (off << 1) + 1;
+                if off <= 0 { off = max_ofs; }
+            }
+            if off > max_ofs { off = max_ofs; }
+            last += hint; off += hint;
+        }
+        last += 1;
+        while last < off {
+            let m = last + ((off - last) >> 1);
+            if c(key, at(base + m)) < 0.0 { off = m; } else { last = m + 1; }
+        }
+        off
+    }
+    fn merge_low(st: &mut St, c: &dyn Fn(usize, usize) -> f64, base_a: i64, mut la: i64, base_b: i64, mut lb: i64) {
+        let tmp: Vec<usize> = st.w[base_a as usize..(base_a + la) as usize].to_vec();
+        let (mut dest, mut ct, mut cb) = (base_a, 0i64, base_b);
+        let w = |st: &St, i: i64| st.w[i as usize];
+        st.w[dest as usize] = w(st, cb); dest += 1; cb += 1;
+        // 0: succeed, 1: copy B
+        let end: u8 = 'm: {
+            lb -= 1;
+            if lb == 0 { break 'm 0; }
+            if la == 1 { break 'm 1; }
+            let mut min_gallop = st.min_gallop;
+            loop {
+                let (mut wa, mut wb) = (0i64, 0i64);
+                loop {
+                    if c(w(st, cb), tmp[ct as usize]) < 0.0 {
+                        st.w[dest as usize] = w(st, cb); dest += 1; cb += 1;
+                        wb += 1; lb -= 1; wa = 0;
+                        if lb == 0 { break 'm 0; }
+                        if wb >= min_gallop { break; }
+                    } else {
+                        st.w[dest as usize] = tmp[ct as usize]; dest += 1; ct += 1;
+                        wa += 1; la -= 1; wb = 0;
+                        if la == 1 { break 'm 1; }
+                        if wa >= min_gallop { break; }
+                    }
+                }
+                min_gallop += 1;
+                let mut first = true;
+                while wa >= MIN_GALLOP_WINS || wb >= MIN_GALLOP_WINS || first {
+                    first = false;
+                    min_gallop = (min_gallop - 1).max(1);
+                    st.min_gallop = min_gallop;
+                    wa = gallop_right(c, &tmp, w(st, cb), ct, la, 0);
+                    if wa > 0 {
+                        for k in 0..wa { st.w[(dest + k) as usize] = tmp[(ct + k) as usize]; }
+                        dest += wa; ct += wa; la -= wa;
+                        if la == 1 { break 'm 1; }
+                        if la == 0 { break 'm 0; }
+                    }
+                    st.w[dest as usize] = w(st, cb); dest += 1; cb += 1;
+                    lb -= 1;
+                    if lb == 0 { break 'm 0; }
+                    wb = gallop_left(c, &st.w, tmp[ct as usize], cb, lb, 0);
+                    if wb > 0 {
+                        st.w.copy_within(cb as usize..(cb + wb) as usize, dest as usize);
+                        dest += wb; cb += wb; lb -= wb;
+                        if lb == 0 { break 'm 0; }
+                    }
+                    st.w[dest as usize] = tmp[ct as usize]; dest += 1; ct += 1;
+                    la -= 1;
+                    if la == 1 { break 'm 1; }
+                }
+                min_gallop += 1;
+                st.min_gallop = min_gallop;
+            }
+        };
+        if end == 0 {
+            for k in 0..la { st.w[(dest + k) as usize] = tmp[(ct + k) as usize]; }
+        } else {
+            st.w.copy_within(cb as usize..(cb + lb) as usize, dest as usize);
+            st.w[(dest + lb) as usize] = tmp[ct as usize];
+        }
+    }
+    fn merge_high(st: &mut St, c: &dyn Fn(usize, usize) -> f64, base_a: i64, mut la: i64, base_b: i64, mut lb: i64) {
+        let tmp: Vec<usize> = st.w[base_b as usize..(base_b + lb) as usize].to_vec();
+        let (mut dest, mut ct, mut ca) = (base_b + lb - 1, lb - 1, base_a + la - 1);
+        let w = |st: &St, i: i64| st.w[i as usize];
+        st.w[dest as usize] = w(st, ca); dest -= 1; ca -= 1;
+        // 0: succeed, 1: copy A
+        let end: u8 = 'm: {
+            la -= 1;
+            if la == 0 { break 'm 0; }
+            if lb == 1 { break 'm 1; }
+            let mut min_gallop = st.min_gallop;
+            loop {
+                let (mut wa, mut wb) = (0i64, 0i64);
+                loop {
+                    if c(tmp[ct as usize], w(st, ca)) < 0.0 {
+                        st.w[dest as usize] = w(st, ca); dest -= 1; ca -= 1;
+                        wa += 1; la -= 1; wb = 0;
+                        if la == 0 { break 'm 0; }
+                        if wa >= min_gallop { break; }
+                    } else {
+                        st.w[dest as usize] = tmp[ct as usize]; dest -= 1; ct -= 1;
+                        wb += 1; lb -= 1; wa = 0;
+                        if lb == 1 { break 'm 1; }
+                        if wb >= min_gallop { break; }
+                    }
+                }
+                min_gallop += 1;
+                let mut first = true;
+                while wa >= MIN_GALLOP_WINS || wb >= MIN_GALLOP_WINS || first {
+                    first = false;
+                    min_gallop = (min_gallop - 1).max(1);
+                    st.min_gallop = min_gallop;
+                    let k = gallop_right(c, &st.w, tmp[ct as usize], base_a, la, la - 1);
+                    wa = la - k;
+                    if wa > 0 {
+                        dest -= wa; ca -= wa;
+                        st.w.copy_within((ca + 1) as usize..(ca + 1 + wa) as usize, (dest + 1) as usize);
+                        la -= wa;
+                        if la == 0 { break 'm 0; }
+                    }
+                    st.w[dest as usize] = tmp[ct as usize]; dest -= 1; ct -= 1;
+                    lb -= 1;
+                    if lb == 1 { break 'm 1; }
+                    let k = gallop_left(c, &tmp, w(st, ca), 0, lb, lb - 1);
+                    wb = lb - k;
+                    if wb > 0 {
+                        dest -= wb; ct -= wb;
+                        for q in 0..wb { st.w[(dest + 1 + q) as usize] = tmp[(ct + 1 + q) as usize]; }
+                        lb -= wb;
+                        if lb == 1 { break 'm 1; }
+                        if lb == 0 { break 'm 0; }
+                    }
+                    st.w[dest as usize] = w(st, ca); dest -= 1; ca -= 1;
+                    la -= 1;
+                    if la == 0 { break 'm 0; }
+                }
+                min_gallop += 1;
+                st.min_gallop = min_gallop;
+            }
+        };
+        if end == 0 {
+            if lb > 0 { for q in 0..lb { st.w[(dest - (lb - 1) + q) as usize] = tmp[q as usize]; } }
+        } else {
+            dest -= la; ca -= la;
+            st.w.copy_within((ca + 1) as usize..(ca + 1 + la) as usize, (dest + 1) as usize);
+            st.w[dest as usize] = tmp[ct as usize];
+        }
+    }
+    fn merge_at(st: &mut St, c: &dyn Fn(usize, usize) -> f64, i: usize) {
+        let size = st.runs.len();
+        let (mut base_a, mut la) = st.runs[i];
+        let (base_b, mut lb) = st.runs[i + 1];
+        st.runs[i].1 = la + lb;
+        if i + 3 == size { st.runs[i + 1] = st.runs[i + 2]; }
+        st.runs.pop();
+        let key_right = st.w[base_b as usize];
+        let k = gallop_right(c, &st.w, key_right, base_a, la, 0);
+        base_a += k; la -= k;
+        if la == 0 { return; }
+        let key_left = st.w[(base_a + la - 1) as usize];
+        lb = gallop_left(c, &st.w, key_left, base_b, lb, lb - 1);
+        if lb == 0 { return; }
+        if la <= lb { merge_low(st, c, base_a, la, base_b, lb); } else { merge_high(st, c, base_a, la, base_b, lb); }
+    }
+    let inv = |runs: &[(i64, i64)], n: usize| -> bool { n < 2 || runs[n - 2].1 > runs[n - 1].1 + runs[n].1 };
+
+    let c: &dyn Fn(usize, usize) -> f64 = &c;
+    // ComputeMinRunLength
+    let min_run = { let (mut m, mut r) = (n as i64, 0i64); while m >= 64 { r |= m & 1; m >>= 1; } m + r };
+    let (mut low, mut remaining) = (0i64, n as i64);
+    while remaining != 0 {
+        // CountAndMakeRun(low, low + remaining)
+        let high = low + remaining;
+        let mut run = if low + 1 == high { 1 } else {
+            let mut run = 2i64;
+            let desc = c(st.w[(low + 1) as usize], st.w[low as usize]) < 0.0;
+            let mut idx = low + 2;
+            while idx < high {
+                let o = c(st.w[idx as usize], st.w[(idx - 1) as usize]);
+                if desc { if o >= 0.0 { break; } } else if o < 0.0 { break; }
+                run += 1; idx += 1;
+            }
+            if desc { st.w[low as usize..(low + run) as usize].reverse(); }
+            run
+        };
+        if run < min_run {
+            let forced = min_run.min(remaining);
+            // BinaryInsertionSort(low, low + run, low + forced)
+            let mut start = if run == 0 { low + 1 } else { low + run };
+            while start < low + forced {
+                let (mut left, mut right) = (low, start);
+                let pivot = st.w[right as usize];
+                while left < right {
+                    let mid = left + ((right - left) >> 1);
+                    if c(pivot, st.w[mid as usize]) < 0.0 { right = mid; } else { left = mid + 1; }
+                }
+                let mut p = start;
+                while p > left { st.w[p as usize] = st.w[(p - 1) as usize]; p -= 1; }
+                st.w[left as usize] = pivot;
+                start += 1;
+            }
+            run = forced;
+        }
+        st.runs.push((low, run));
+        // MergeCollapse
+        while st.runs.len() > 1 {
+            let mut k = st.runs.len() - 2;
+            if !inv(&st.runs, k + 1) || !inv(&st.runs, k) {
+                if st.runs[k - 1].1 < st.runs[k + 1].1 { k -= 1; }
+                merge_at(&mut st, c, k);
+            } else if st.runs[k].1 <= st.runs[k + 1].1 {
+                merge_at(&mut st, c, k);
+            } else { break; }
+        }
+        low += run; remaining -= run;
+    }
+    // MergeForceCollapse
+    while st.runs.len() > 1 {
+        let mut k = st.runs.len() - 2;
+        if k > 0 && st.runs[k - 1].1 < st.runs[k + 1].1 { k -= 1; }
+        merge_at(&mut st, c, k);
+    }
+    st.w
 }

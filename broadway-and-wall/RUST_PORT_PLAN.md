@@ -2547,8 +2547,18 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP (sorting): `(a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1)` is not a consistent comparator
     when a yield is NaN (a deed with NaN income on a jittered town). The order then depends on V8's
     algorithm. `firmops::js_sort_by` is V8's sort for arrays under 64 (one counted run, then binary
-    insertion) and a stable sort above that. It is exact for any comparator under 64, and for a
-    consistent one at any length. A replay found it (seed 550991, month 4, fuzz 1).
+    insertion) and, since 2026-12-15, V8's whole TimSort from 64 up (below). A replay found it (seed 550991,
+    month 4, fuzz 1).
+  - TRAP (sorting, 64 and up; 2026-12-15): js_sort_by used to be a stable sort from 64 elements, exact only for a
+    consistent comparator. ownership.ts allOwners sorts its 246 owners by `b.sheet.assets - a.sheet.assets`, and on
+    seed 550991's jittered month 0 (fuzz 1) thirty firms and most families mark NaN (in both languages, identically):
+    V8 put r32 at place 30, Rust r30, which read as "r30 marks differently". It never did: every firm's markRival is
+    identical (rivalEquity now replayed over every living firm, not the first four). js_sort_by now runs V8 12.4's
+    TimSort line for line (array-sort.tq: minrun, CountAndMakeRun, binary insertion, MergeCollapse and
+    MergeForceCollapse, MergeAt's gallops, MergeLow/MergeHigh with minGallop) on the indices and applies the order.
+    Checked against V8 on 3000 arrays of 64 to 5000 (ties, NaN shares 0 to 60%, runs up and down; `a - b`, `b - a`
+    and an `||` tie-break): all identical; the old stable sort differs on them. A consistent comparator orders as
+    before, so no proved step moves.
 
 - **A firm's asset management** (step `assetManagement`, a mover; `assetmgmt.rs`). rivals.ts
   `tickAssetManagement`, the first thing a living firm does in its month:

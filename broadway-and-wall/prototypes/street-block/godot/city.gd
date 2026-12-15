@@ -21,6 +21,7 @@ var tier := 2
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
+var atmo: Node3D                 # atmosphere.gd: time of day, sky, weather
 var hud: Label
 var card: Label
 var t_start := 0
@@ -221,38 +222,17 @@ func _build_pick_data() -> void:
 			"aabb": AABB(lo, hi - lo), "p": parcel_of.get(str(b["bbl"]), {}), "b": b})
 
 
+# Sun, sky, fog, post-processing: all in atmosphere.gd (time of day, season, weather, tiers).
 func _lights_and_sky() -> void:
-	var az := deg_to_rad(float(V["sun"]["azimuth_deg"]))
-	var el := deg_to_rad(float(V["sun"]["elevation_deg"]))
 	sun = DirectionalLight3D.new()
 	add_child(sun)
-	sun.look_at_from_position(g([sin(az) * cos(el), cos(az) * cos(el), sin(el)]), Vector3.ZERO, Vector3.UP)
-	sun.light_energy = 3.2
-	sun.light_color = Color(1.0, 0.96, 0.9)
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.0
 	env = Environment.new()
-	var sky := Sky.new()
-	sky.sky_material = PhysicalSkyMaterial.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.25
-	env.sdfgi_use_occlusion = true
-	env.sdfgi_cascades = 6
-	env.sdfgi_min_cell_size = 0.25
-	env.glow_bloom = 0.05
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.72, 0.8, 0.9)
-	env.fog_depth_begin = 600.0
-	env.fog_depth_end = 5000.0
-	env.fog_density = 0.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	atmo = preload("res://atmosphere.gd").new()
+	add_child(atmo)
+	atmo.setup(sun, env)
 
 
 func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
@@ -268,6 +248,7 @@ func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
 	l.outline_modulate = Color(0, 0, 0, 0.85)
 	l.no_depth_test = true
 	l.render_priority = 10
+	l.layers = 2   # labels sit on their own layer: cloud-shadow decals and reflection probes skip them
 	add_child(l)
 	return l
 
@@ -315,17 +296,16 @@ func apply_tier(t: int) -> void:
 	for mi in prop_mm:
 		mi.visibility_range_end = prop_end + CELL * 0.7   # measured to the cell's centre
 	var vp := get_viewport()
-	env.sdfgi_enabled = t == 2
-	env.ssil_enabled = t == 2
-	env.ssr_enabled = t == 2
-	env.ssao_enabled = t >= 1
-	env.glow_enabled = t >= 1
 	vp.use_taa = t >= 1
 	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = [0.75, 1.0, 1.0][t]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][t], true)
+	# lighting per tier (SSAO, SSIL, SSR, SDFGI, glow, shadow splits, lamp lights, probe): atmosphere.gd
+	var w = get("world")
+	if w != null:
+		atmo.attach_world(w)
+	atmo.set_tier(t)
 	frame_ms.clear()
 
 
@@ -714,10 +694,12 @@ func _process(delta: float) -> void:
 	var far: float = V["tiers"]["label_far"]
 	for l in district_labels:
 		l.visible = h > far
+	# down among the buildings (under ~40 m) the street speaks for itself: no floating names or values
+	var street := walking or h < 40.0
 	for l in near_labels:   # place names: the neighbourhood you are looking at, not the whole city at once
-		l.visible = not walking and h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
+		l.visible = not street and h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
 	for l in badges:        # values: only near enough to read which building they belong to
-		l.visible = not walking and l.global_position.distance_to(cam.global_position) < 450.0
+		l.visible = not street and l.global_position.distance_to(cam.global_position) < 450.0
 
 	hud_t += delta
 	if hud_t > 0.25:

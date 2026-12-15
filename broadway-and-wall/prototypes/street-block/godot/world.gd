@@ -216,8 +216,8 @@ func _strip(mb: MB, mat, line: Array, w: float, z: float, dash := Vector2.ZERO) 
 
 func _build_ground() -> void:
 	var M := {
-		"water": _flat(Color(0.16, 0.3, 0.38), 0.05),
-		"shallows": _flat(Color(0.3, 0.5, 0.56), 0.1),
+		"water": _water_mat(0.0),
+		"shallows": _water_mat(1.0),
 		"land": _std("concrete_pavement", 3.0, Color(0.9, 0.9, 0.88)),
 		"grass": _flat(Color(0.3, 0.42, 0.22), 0.95),
 		"sand": _flat(Color(0.8, 0.73, 0.57), 0.95),
@@ -628,6 +628,18 @@ func set_dyn(items: Array) -> void:
 			_build_cell(key)
 
 
-func set_night(v: float) -> void:
-	for k in wall_mats:
-		wall_mats[k].set_shader_parameter("night", v)
+# ------------------------------------------------------------------ water (step 4, light: atmosphere.gd drives it)
+
+var water_mats: Array = []
+
+
+func _water_mat(shallow: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://water.gdshader")
+	m.set_shader_parameter("shallow", shallow)
+	water_mats.append(m)
+	return m
+
+
+func water_materials() -> Array:
+	return water_mats

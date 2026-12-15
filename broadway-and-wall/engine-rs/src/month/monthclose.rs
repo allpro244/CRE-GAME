@@ -551,7 +551,7 @@ pub fn stamp_year_mark(s: &mut GameState, p: &JsMap<ParcelRecord>, nw: f64) {
 }
 
 /// books.ts captureBalanceSnapshot (buildBalanceSheet, line by line): the sheet as December closes.
-fn capture_balance_snapshot(s: &mut GameState, p: &JsMap<ParcelRecord>) -> BalanceSnapshot {
+pub(crate) fn capture_balance_snapshot(s: &mut GameState, p: &JsMap<ParcelRecord>) -> BalanceSnapshot {
     let mut snap = lots::TownSnap::new(s, p);
     let mut dv = streetmonth::DeskViews::new(p);
     let m = s.month.0;

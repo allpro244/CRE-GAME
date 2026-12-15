@@ -263,6 +263,27 @@ function jvState(x) {
   if (rand() < 0.25) { x.cash = 0; x.loc = { ...(x.loc ?? {}), balance: 1e12, drawnTotal: 1e12 }; }
 }
 /**
+ * States for the books and the fund's views: jvState's partners and fund, the fund's own ledger (deployed or not, a
+ * pref owed, capital back, an advance from its GP, a deployment it cannot say, a period the LPs ended), a fund on the
+ * road or one wound up and returned, and a December stamped on the sheet.
+ */
+function viewState(x) {
+  jvState(x);
+  const f = x.fund;
+  if (f) {
+    if (rand() < 0.8) f.flows = { call: 2e7, purchase: -Math.round(4e7 * rand()), build: -Math.round(5e6 * rand()) };
+    f.deedInvested = Math.round(3e6 * rand());
+    if (rand() < 0.4) f.prefAccrued = Math.round(2e6 * rand());
+    if (rand() < 0.3) f.capReturned = Math.round(5e6 * rand());
+    if (rand() < 0.3) f.gpAdvance = Math.round(4e6 * rand());
+    if (rand() < 0.1) f.deployUnmeasured = true;
+    if (rand() < 0.1) f.lpEndedM = x.month - 3;
+    if (f.settled && rand() < 0.5) { f.distributed = 3e7; if (rand() < 0.3) f.failed = true; }
+  } else if (rand() < 0.3) x.fundRaise = { m: x.month - 4, target: 2e7 };
+  if (rand() < 0.4) x.fundsRaised = Math.floor(3 * rand());
+  if (rand() < 0.5) (x.balanceHistory ??= []).push(E.captureBalanceSnapshot(x, parcels));
+}
+/**
  * States for the leaseholds: the land under one building sold already (bought back, or not affordable), a mortgage
  * bigger than the land (the sale short), a partner in one, one pledged, on the market, under works, a fee leased out.
  */
@@ -761,6 +782,20 @@ const ACTIONS = {
   fundShareOf: { read: true, noWhy: true, ts: (s, [b]) => E.fundShareOf(s, s.holdings[b]), prep: jvState, cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 4).map((b) => [b]) },
   committedTotal: { read: true, noWhy: true, ts: (s, [b]) => E.committedTotal(s.raises[b]), prep: (x) => { filingsState(x); for (const r of Object.values(x.raises ?? {})) r.committed = { ff: Math.round(1e6 * rand()), local: Math.round(3e6 * rand()) }; },
     cases: (s) => Object.keys(s.raises ?? {}).map((b) => [b]) },
+  buildBalanceSheet: { read: true, noWhy: true, ts: (s) => E.buildBalanceSheet(s, parcels), prep: viewState, cases: () => [[]] },
+  balanceSnapshotView: { read: true, noWhy: true, ts: (s, [i]) => s.balanceHistory?.[i] ? E.balanceSnapshotView(s.balanceHistory[i]) : null, prep: viewState, cases: (s) => (s.balanceHistory ?? []).map((_, i) => [i]) },
+  booksMonthAsYear: { read: true, noWhy: true, ts: (s, [i]) => E.booksMonthAsYear(s.booksMonthly[i]), prep: viewState, cases: (s) => (s.booksMonthly ?? []).slice(-3).map((_, i, a) => [(s.booksMonthly.length - a.length) + i]) },
+  pnlView: { read: true, noWhy: true, ts: (s, [i]) => E.pnlView(s, s.pnl[i]), prep: viewState, cases: (s) => (s.pnl ?? []).map((_, i) => [i]) },
+  fundRaiseQuote: { read: true, refused: (r) => !r.ok, ts: (s) => E.fundRaiseQuote(s), prep: viewState, cases: () => [[]] },
+  splitCheques: { read: true, noWhy: true, ts: (s, [eq, sp, can]) => E.splitCheques(s, eq, sp, can), prep: viewState, cases: () => [[5e6, 1, 1e7], [5e6, 0.35, 1e6], [8e7, 0.5, 0], [3e6, 0, 2e6]] },
+  fundReserve: { read: true, noWhy: true, ts: (s) => E.fundReserve(s), prep: viewState, cases: () => [[]] },
+  fundCanBuy: { read: true, noWhy: true, ts: (s) => E.fundCanBuy(s), prep: viewState, cases: () => [[]] },
+  waterfall: { read: true, noWhy: true, ts: (s, [amt]) => s.fund ? E.waterfall(s.fund, amt) : null, prep: viewState, cases: () => [[0], [1e6], [2.5e7], [9e7]] },
+  gpInterestInFund: { read: true, noWhy: true, ts: (s, [nav]) => s.fund ? E.gpInterestInFund(s.fund, nav) : null, prep: viewState, cases: () => [[-1], [2e6], [3e7], [1e8]] },
+  successorBar: { read: true, refused: (r) => r !== null, ts: (s) => s.fund ? E.successorBar(s.fund, s.month) : null, prep: viewState, cases: () => [[]] },
+  fundDeployment: { read: true, noWhy: true, ts: (s) => s.fund ? E.fundDeployment(s.fund, s.month) : null, prep: viewState, cases: () => [[]] },
+  lpWouldEndPeriod: { read: true, noWhy: true, ts: (s) => s.fund ? E.lpWouldEndPeriod(s.fund, s.month) : null, prep: viewState, cases: () => [[]] },
+  fundAdvanceCap: { read: true, noWhy: true, ts: (s) => s.fund ? E.fundAdvanceCap(s.fund) : null, prep: viewState, cases: () => [[]] },
 };
 
 function jitter(o, depth) {

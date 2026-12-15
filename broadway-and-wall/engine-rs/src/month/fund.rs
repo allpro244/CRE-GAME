@@ -213,9 +213,9 @@ pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
     let w = waterfall(f, rest);
     adv + w.promote + w.to_gp
 }
-pub(super) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
+pub(crate) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
-pub(super) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
+pub(crate) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
     let mut rest = max(0.0, round(amount));
     let pref = min(rest, max(0.0, round(f.prefAccrued.0)));
     rest -= pref;
@@ -252,7 +252,7 @@ pub(super) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
 }
 fn loan_pmt(l: &Nullable<crate::state::types::Loan>) -> f64 { match l { Nullable::Val(l) => nz(l.monthlyPmt.0), _ => 0.0 } }
 /// fundReserve: six months of the vehicle's debt service, never under the floor (none with no deeds).
-fn fund_reserve(s: &GameState) -> f64 {
+pub(crate) fn fund_reserve(s: &GameState) -> f64 {
     let (mut pmt, mut deeds) = (0.0, 0.0);
     for (_, h) in &s.holdings.0 {
         let share = if h.fundOwned == Some(true) { 1.0 } else { co_share_on(s, h) };
@@ -262,17 +262,17 @@ fn fund_reserve(s: &GameState) -> f64 {
     }
     if deeds != 0.0 { max(T::FUND_RESERVE_FLOOR, round(6.0 * pmt)) } else { 0.0 }
 }
-fn deployed_of(f: &PlayerFund) -> f64 {
+pub(crate) fn deployed_of(f: &PlayerFund) -> f64 {
     let fl = f.flows.as_ref();
     let get = |k: &str| fl.and_then(|m| m.get(k)).map_or(0.0, |v| nz(v.0));
     max(0.0, -get("purchase") - get("build") + or(f.deedInvested, 0.0))
 }
-fn behind_m(f: &PlayerFund, deployed: f64, month: f64) -> f64 {
+pub(crate) fn behind_m(f: &PlayerFund, deployed: f64, month: f64) -> f64 {
     let elapsed = month - f.raisedM.0;
     let period = max(1.0, f.investEndM.0 - f.raisedM.0);
     elapsed - period * deployed / max(1.0, f.size.0)
 }
-fn lp_would_end_period(f: &PlayerFund, month: f64) -> bool {
+pub(crate) fn lp_would_end_period(f: &PlayerFund, month: f64) -> bool {
     if f.flows.is_none() || f.deployUnmeasured == Some(true) || f.settled == Some(true) || f.lpEndedM.is_some() { return false; }
     if month >= f.investEndM.0 { return false; }
     behind_m(f, deployed_of(f), month) >= T::FUND_LP_REVIEW_M
@@ -522,4 +522,20 @@ pub(super) fn distribute_in_kind(s: &mut GameState, nav: f64) -> InKind {
         s.trustNote = Some(Nullable::Val(crate::state::types::TrustNote { balance: JsNum(bal), monthly: JsNum((bal / T::TRUST_NOTE_M).ceil()), fromM: m }));
     }
     out
+}
+
+/// fund.ts successorBar: the LPA's successor clause on the live vehicle — the refusal, or none when a successor may raise.
+pub(crate) fn successor_bar(f: &PlayerFund, month: f64) -> Option<String> {
+    use crate::fmt::number_to_string;
+    use super::demand::money;
+    if f.settled == Some(true) || month > f.investEndM.0 { return None; }
+    let deployed = deployed_of(f);
+    let unmeasured = f.deployUnmeasured == Some(true);
+    if !unmeasured && deployed >= (1.0 - T::SUCCESSOR_DRY_SHARE) * f.size.0 { return None; }
+    let need = round((1.0 - T::SUCCESSOR_DRY_SHARE) * 100.0);
+    let tail = if unmeasured { ".".to_string() } else {
+        format!(" — it has {} of {} in buildings ({}%).", money(deployed), money(f.size.0), number_to_string((100.0 * deployed / max(1.0, f.size.0)).floor()))
+    };
+    Some(format!("Your fund's agreement holds a successor until it is {}% invested or its investment period ends ({}){tail} Every competitor's fund signs the same clause.",
+        number_to_string(need), super::econ::month_label(f.investEndM.0)))
 }

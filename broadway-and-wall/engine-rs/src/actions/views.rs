@@ -1,0 +1,105 @@
+//! THE BOOKS AND THE FUND, READ: the statement, the sheet and the vehicle's views the screens show, each answered as
+//! TypeScript answers it and nothing moved (books.ts buildBalanceSheet, balanceSnapshotView, booksMonthAsYear,
+//! pnlView; fund.ts fundRaiseQuote, splitCheques, waterfall, fundReserve, gpInterestInFund, successorBar,
+//! fundDeployment, fundCanBuy, lpWouldEndPeriod, fundAdvanceCap). A view TypeScript takes an object for (a year of
+//! the statement, a month of the books, a December's stamp, the fund) is asked here by its place in the state.
+
+use serde_json::{json, Value};
+use crate::jsnum::{max, round};
+use crate::month::{fund, monthclose, tables as T};
+use crate::state::types::{GameState, PlayerFund};
+
+fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
+fn the_fund(s: &GameState) -> Option<&PlayerFund> { s.fund.as_ref().and_then(|f| f.val()) }
+fn at<T>(v: Option<&Vec<T>>, i: f64) -> Option<&T> { if i >= 0.0 && i.fract() == 0.0 { v.and_then(|x| x.get(i as usize)) } else { None } }
+
+/// books.ts balanceSnapshotView: a December's stamp, labelled as one.
+fn snapshot_view(mut v: Value, label: &str, historical: bool) -> Value {
+    if let Value::Object(o) = &mut v { o.insert("label".into(), json!(label)); o.insert("historical".into(), json!(historical)); }
+    v
+}
+
+/// books.ts pnlView: one year of the income statement, assembled.
+fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
+    let this_yr = (s.month.0 / 12.0).floor();
+    let months = if e.yr.0 == this_yr { s.month.0 % 12.0 + 1.0 } else { 12.0 };
+    let gains = s.exits.iter().filter(|x| (x.soldM.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, x| a + x.gain.0);
+    let fees = e.fees.map_or(0.0, |v| v.0);
+    let prop_opex = e.rev.0 - e.noi.0;
+    let total_rev = e.rev.0 + e.intInc.0 + fees;
+    let total_opex = prop_opex + e.leasing.0 + e.capex.0 + e.ga.0;
+    let ebitda = total_rev - total_opex;
+    let ebit = ebitda - e.depr.0;
+    let pretax = ebit - e.intExp.0 + gains - e.jv.0;
+    let n = crate::fmt::number_to_string;
+    json!({
+        "yr": e.yr.0, "label": format!("{}{}", n(T::START_YEAR + e.yr.0), if months < 12.0 { " YTD" } else { "" }), "months": months,
+        "rev": e.rev.0, "intInc": e.intInc.0, "fees": fees, "totalRev": total_rev,
+        "propOpex": prop_opex, "leasing": e.leasing.0, "capex": e.capex.0, "ga": e.ga.0, "totalOpex": total_opex,
+        "ebitda": ebitda, "depr": e.depr.0, "deprFinal": e.deprFinal == Some(true), "ebit": ebit,
+        "intExp": e.intExp.0, "gains": gains, "jv": e.jv.0, "pretax": pretax, "taxes": e.taxes.0, "net": pretax - e.taxes.0,
+    })
+}
+
+fn books(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    Some(match name {
+        "buildBalanceSheet" => {
+            let snap = crate::month::lots::with_parcels(|p| monthclose::capture_balance_snapshot(s, p));
+            snapshot_view(serde_json::to_value(snap).unwrap(), "today", false)
+        }
+        // asked by its place in s.balanceHistory
+        "balanceSnapshotView" => match at(s.balanceHistory.as_ref(), arg_num(a, 0)) {
+            Some(b) => snapshot_view(serde_json::to_value(b).unwrap(), "year-end", true), None => Value::Null },
+        // asked by its place in s.booksMonthly: `{ yr, ...flows }`
+        "booksMonthAsYear" => match at(s.booksMonthly.as_ref(), arg_num(a, 0)) {
+            Some(b) => {
+                let mut v = serde_json::to_value(b).unwrap();
+                if let Value::Object(o) = &mut v { o.remove("m"); o.insert("yr".into(), json!((b.m.0 / 12.0).floor())); }
+                v
+            }
+            None => Value::Null,
+        },
+        // asked by its place in s.pnl
+        "pnlView" => match at(s.pnl.as_ref(), arg_num(a, 0)) { Some(e) => pnl_view(s, e), None => Value::Null },
+        _ => return None,
+    })
+}
+
+fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    let m = s.month.0;
+    Some(match name {
+        "fundRaiseQuote" => { let (ok, size, reason) = crate::month::fundraise::fund_raise_quote(s); json!({ "ok": ok, "size": size, "reason": reason }) }
+        // splitCheques(s, equity, split, sponsorCanRaise)
+        "splitCheques" => {
+            let c = crate::month::buy::split_cheques(s, arg_num(a, 0), arg_num(a, 1), arg_num(a, 2));
+            json!({ "fundPart": c.fund_part, "fromFundCash": c.from_fund_cash, "fundCall": c.fund_call, "sponsorPart": c.sponsor_part,
+                "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": c.entitled })
+        }
+        "fundReserve" => json!(fund::fund_reserve(s)),
+        "fundCanBuy" => json!(the_fund(s).is_some_and(|f| f.settled != Some(true) && m <= f.investEndM.0 && f.cash.0 + f.uncalled.0 > 0.0)),
+        // the rest read the fund itself (`s.fund`); TypeScript's answer with no fund is not asked
+        _ => {
+            let Some(f) = the_fund(s) else { return Some(Value::Null) };
+            match name {
+                "waterfall" => { let w = fund::waterfall(f, arg_num(a, 0));
+                    json!({ "pref": w.pref, "capital": w.capital, "split": w.split, "promote": w.promote, "toGpCoinvest": w.to_gp, "toLp": w.to_lp }) }
+                "gpInterestInFund" => json!(fund::gp_interest_in_fund(f, arg_num(a, 0))),
+                "successorBar" => match fund::successor_bar(f, m) { Some(t) => json!(t), None => Value::Null },
+                "fundDeployment" => {
+                    let deployed = fund::deployed_of(f);
+                    let elapsed = m - f.raisedM.0;
+                    let next = f.raisedM.0 + T::FUND_LP_REVIEW_M * ((max(0.0, elapsed) / T::FUND_LP_REVIEW_M).floor() + 1.0);
+                    json!({ "deployed": deployed, "behindM": fund::behind_m(f, deployed, m), "nextReviewM": next })
+                }
+                "lpWouldEndPeriod" => json!(fund::lp_would_end_period(f, m)),
+                "fundAdvanceCap" => json!(round(T::FUND_BORROW_CAP * f.size.0)),
+                _ => return None,
+            }
+        }
+    })
+}
+
+/// The views here, as an action answers: the value, nothing moved.
+pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
+    books(name, s, a).or_else(|| fund_views(name, s, a))
+}

@@ -150,3 +150,54 @@ fn close_fund_raise(s: &mut GameState) {
         to_fixed(super::tables::FUND_PROMOTE * 100.0, 0), to_fixed(super::tables::FUND_PREF * 100.0, 0));
     news(s, NewsItemKind::Event, text);
 }
+
+/// investors.ts SOURCE_LABEL.
+fn source_label(id: &str) -> &'static str {
+    match id { "ff" => "Friends and family", "local" => "Local private investors", "family" => "Family offices and platforms",
+        "endowment" => "Endowments and smaller pensions", _ => "Large pensions, insurers and sovereign funds" }
+}
+
+/// fund.ts fundRaiseQuote: (ok, size, reason) — can the street back a first or next fund today, and what it says.
+pub(crate) fn fund_raise_quote(s: &mut GameState) -> (bool, f64, String) {
+    use super::demand::money;
+    use super::econ::month_label;
+    use crate::fmt::{number_to_string, to_fixed};
+    if let Some(r) = &s.fundRaise {
+        return (false, 0.0, format!("Your fund is on the road: a {} target, closing {} at what its investors have to commit then.", money(r.target.0), month_label(r.m.0 + RAISE_M)));
+    }
+    if let Some(f) = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)) {
+        if let Some(bar) = super::fund::successor_bar(f, s.month.0) { return (false, 0.0, bar); }
+    }
+    let street = firm_entry_pitch(s);
+    if !(street.product > 0.0 && street.pitch > 0.0) {
+        return (false, 0.0, if street.product > 0.0 {
+            "Nobody is raising real estate funds here right now: the coupon is over what buildings return, and distress money is not yet in. Competitors cannot raise either.".into()
+        } else { "Nothing has traded here in the last year to put a fund's money into. Competitors cannot raise either.".into() });
+    }
+    let band = player_band(s);
+    let sources = player_sources(s);
+    let open = sources.iter().fold(0.0, |a, x| a + x.1);
+    let size = (open / (1.0 - FUND_GP_COINVEST) / 100_000.0).floor() * 100_000.0;
+    if !(size > 0.0) {
+        return (false, 0.0, if sources.is_empty() { format!("Nobody backs a blind pool from a sponsor the street reads as {band}.") } else {
+            let names: Vec<String> = sources.iter().map(|x| source_label(x.0).to_lowercase()).collect();
+            format!("The investors who would back you ({}) have nothing left to put to work this year. Next year's money opens in January.", names.join(", "))
+        });
+    }
+    let fund = s.fund.as_ref().and_then(|f| f.val());
+    let settled = fund.is_some_and(|f| f.settled == Some(true));
+    let prev = fund.filter(|f| f.settled == Some(true) && f.failed != Some(true));
+    let prev_dpi = prev.map_or(0.0, |f| if f.called.0 > 0.0 { f.distributed.0 / f.called.0 } else { 0.0 });
+    let nth = s.fundsRaised.map_or(if settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0;
+    let gp_need = round(size * FUND_GP_COINVEST);
+    let legal = super::investors::raise_legal_cost(s, size);
+    if s.cash.0 < gp_need + legal {
+        return (false, size, format!("LPs would back a {} fund, but the GP co-invest is {} and fund counsel {}, in cash — the line cannot fund a ten-year commitment — and you hold {}.",
+            money(size), money(gp_need), money(legal), money(max(0.0, s.cash.0))));
+    }
+    let road = format!(" It goes on the road for {} months (counsel {} now) and closes about {} at what these investors have to commit then, up to {}.",
+        number_to_string(RAISE_M), money(legal), month_label(s.month.0 + RAISE_M), money(size));
+    (true, size, if prev.is_some() {
+        format!("Fund {}: your last vehicle returned {}x, and investors would back {} today.{road}", number_to_string(nth), to_fixed(prev_dpi, 2), money(size))
+    } else { format!("Investors would back a {} fund today.{road}", money(size)) })
+}

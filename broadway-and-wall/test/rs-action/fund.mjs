@@ -24,13 +24,4 @@ export default {
   callFundCapital: { ts: (s, a) => E.callFundCapital(s, ...a), cases: (s) => { const u = s.fund?.uncalled ?? 1e6; return [[0], [-5], [NaN], [1e5], [u / 2], [u], [1e12]]; }, prep: (x) => ACTIONS.fundState(x) },
   distributeFund: { ts: (s, a) => E.distributeFund(s, ...a), cases: (s) => { const c = s.fund?.cash ?? 1e6; return [[0], [-5], [NaN], [1e5], [c / 2], [c], [1e12]]; }, prep: (x) => ACTIONS.fundState(x) },
   fundSplitOf: { read: true, refused: (r) => !(r > 0), ts: (s) => E.fundSplitOf(s), cases: () => [[]], prep: (x) => ACTIONS.fundState(x) },
-  // read only: the vehicle's reads the interface imports, on the fund states (`game.fund` passed as the interface does)
-  fundAdvanceCap: { read: true, noWhy: true, ts: (s, a) => E.fundAdvanceCap(...a), cases: (s) => (s.fund ? [[s.fund]] : []), prep: (x) => ACTIONS.fundState(x) },
-  fundCanBuy: { read: true, noWhy: true, ts: (s) => E.fundCanBuy(s), cases: () => [[]], prep: (x) => ACTIONS.fundState(x) },
-  fundDeployment: { read: true, noWhy: true, ts: (s, a) => E.fundDeployment(...a), cases: (s) => (s.fund ? [s.month, s.month + 7, s.fund.investEndM].map((m) => [s.fund, m]) : []), prep: (x) => ACTIONS.fundState(x) },
-  fundReserve: { read: true, noWhy: true, ts: (s) => E.fundReserve(s), cases: () => [[]], prep: (x) => { ACTIONS.fundState(x); for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.5) h.fundOwned = true; } },
-  gpInterestInFund: { read: true, noWhy: true, ts: (s, a) => E.gpInterestInFund(...a), cases: (s) => [0, 1e6, 2e7, 1e8, NaN].map((v) => [s.fund, v]), prep: (x) => ACTIONS.fundState(x) },
-  lpWouldEndPeriod: { read: true, noWhy: true, ts: (s, a) => E.lpWouldEndPeriod(...a), cases: (s) => (s.fund ? [s.month, s.month + 12, s.month + 30].map((m) => [s.fund, m]) : []), prep: (x) => ACTIONS.fundState(x) },
-  splitCheques: { read: true, noWhy: true, ts: (s, a) => E.splitCheques(s, ...a), cases: () => [[1e6, 0, 5e6], [1e6, 1, 5e6], [4e6, 0.4, 1e6], [5e7, 1, 0], [2e6, 0.6, 2e6]], prep: (x) => ACTIONS.fundState(x) },
-  waterfall: { read: true, noWhy: true, ts: (s, a) => E.waterfall(...a), cases: (s) => (s.fund ? [0, 5e5, 5e6, 5e7, -3].map((v) => [s.fund, v]) : []), prep: (x) => ACTIONS.fundState(x) },
 };

@@ -127,12 +127,6 @@ pub fn fund_split_of(s: &GameState) -> f64 {
     if v.is_finite() { max(0.0, min(1.0, v)) } else { 0.0 }
 }
 
-fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
-fn n(x: f64) -> Value { serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number) }
-/// a fund argument, as the interface passes `game.fund` (undefined or null: none)
-fn fund_arg(args: &[Value], i: usize) -> Option<PlayerFund> { args.get(i).filter(|v| !v.is_null()).and_then(|v| serde_json::from_value(v.clone()).ok()) }
-const FUND_BORROW_CAP: f64 = 0.15;
-
 /// The fund actions this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
@@ -142,33 +136,6 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // read only
         "fundRaiseQuote" => { let (ok, size, reason) = fund_raise_quote(s); Outcome { ret: Some(serde_json::json!({ "ok": ok, "size": size, "reason": reason })), ..Default::default() } }
         "fundSplitOf" => Outcome { ret: Some(serde_json::json!(fund_split_of(s))), ..Default::default() },
-        // read only: the vehicle's reads the interface imports (a fund passed as the interface passes it, `game.fund`)
-        "fundAdvanceCap" => { let size = super::arg(args, 0).get("size").and_then(|v| v.as_f64()).unwrap_or(f64::NAN); ans(n(round(FUND_BORROW_CAP * size))) }
-        "fundCanBuy" => ans(Value::Bool(s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true) && s.month.0 <= f.investEndM.0 && f.cash.0 + f.uncalled.0 > 0.0))),
-        "fundDeployment" => {
-            let Some(f) = fund_arg(args, 0) else { return Some(ans(Value::Null)) };
-            let month = num(args, 1);
-            let fl = |k: &str| f.flows.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0);
-            let deployed = max(0.0, -fl("purchase") - fl("build") + f.deedInvested.map_or(0.0, |v| v.0));
-            let elapsed = month - f.raisedM.0;
-            let period = max(1.0, f.investEndM.0 - f.raisedM.0);
-            let behind = elapsed - period * deployed / max(1.0, f.size.0);
-            let next = f.raisedM.0 + 12.0 * ((max(0.0, elapsed) / 12.0).floor() + 1.0);
-            ans(serde_json::json!({ "deployed": n(deployed), "behindM": n(behind), "nextReviewM": n(next) }))
-        }
-        "fundReserve" => ans(n(crate::month::fund::fund_reserve(s))),
-        "gpInterestInFund" => { let nav = num(args, 1); ans(n(fund_arg(args, 0).map_or(0.0, |f| crate::month::fund::gp_interest_in_fund(&f, nav)))) }
-        "lpWouldEndPeriod" => { let m = num(args, 1); ans(Value::Bool(fund_arg(args, 0).is_some_and(|f| crate::month::fund::lp_would_end_period(&f, m)))) }
-        "splitCheques" => {
-            let c = crate::month::buy::split_cheques(s, num(args, 0), num(args, 1), num(args, 2));
-            ans(serde_json::json!({ "fundPart": n(c.fund_part), "fromFundCash": n(c.from_fund_cash), "fundCall": n(c.fund_call), "sponsorPart": n(c.sponsor_part),
-                "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": n(c.entitled) }))
-        }
-        "waterfall" => {
-            let Some(f) = fund_arg(args, 0) else { return Some(ans(Value::Null)) };
-            let w = crate::month::fund::waterfall(&f, num(args, 1));
-            ans(serde_json::json!({ "pref": n(w.pref), "capital": n(w.capital), "split": n(w.split), "promote": n(w.promote), "toGpCoinvest": n(w.to_gp), "toLp": n(w.to_lp) }))
-        }
         _ => return None,
     })
 }

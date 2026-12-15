@@ -213,9 +213,9 @@ pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
     let w = waterfall(f, rest);
     adv + w.promote + w.to_gp
 }
-pub(crate) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
+pub(super) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
-pub(crate) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
+pub(super) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
     let mut rest = max(0.0, round(amount));
     let pref = min(rest, max(0.0, round(f.prefAccrued.0)));
     rest -= pref;

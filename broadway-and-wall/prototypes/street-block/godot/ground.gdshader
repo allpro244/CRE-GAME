@@ -158,18 +158,38 @@ void fragment() {
 		col = mix(col, mix(vec3(0.5, 0.25, 0.06), vec3(0.62, 0.45, 0.1), hash(lc + 1.3)), leaf * fall);
 	}
 	if (lawn > 0.5) {
-		// spring is fresh and yellow-green, summer deep, autumn tired and patchy, winter straw
+		// a park lawn is never one green: muted (no photo saturation), darker clover in
+		// drifts, dry tired spots, the mower's stripes, and close up the blades themselves.
+		// Spring fresh and yellow-green, summer deep then yellowing late, autumn tired and
+		// patchy, winter straw (city_season: 0 spring, 0.25 summer, 0.6 autumn, 1 winter)
 		float sz = city_season;
-		vec3 spring = col * vec3(1.0, 1.12, 0.78);
-		vec3 autumn = col * vec3(1.22, 1.0, 0.55);
+		float lum = dot(col, vec3(0.299, 0.587, 0.114));
+		col = mix(vec3(lum), col, 0.82);
+		float clover = smoothstep(0.58, 0.72, texture(noise, wp.xz / 7.0 + 0.77).r);
+		col = mix(col, col * vec3(0.78, 0.86, 0.8), clover * 0.8);
+		float tired = smoothstep(0.6, 0.78, texture(noise, wp.xz / 13.0 + 0.19).r);
+		col = mix(col, col * vec3(1.12, 1.05, 0.78), tired * 0.4);
+		// blades: a speckle of lighter and darker blades and a rough normal, faded out with
+		// distance before it can shimmer
+		float px = length(fwidth(wp.xz));
+		float near = 1.0 - smoothstep(0.012, 0.06, px);
+		float blade = hash(floor(wp.xz * vec2(55.0, 23.0)));
+		float tuft = texture(noise, wp.xz / 0.35 + 0.13).r;
+		col *= 1.0 + ((blade - 0.5) * 0.3 + (tuft - 0.5) * 0.35) * near;
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + (blade - 0.5) * 0.5, 0.5 + (hash(floor(wp.xz * vec2(23.0, 55.0))) - 0.5) * 0.5, 1.0), near * 0.6);
+		vec3 spring = col * vec3(1.0, 1.1, 0.8);
+		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
+		vec3 autumn = col * vec3(1.2, 1.0, 0.58);
 		vec3 winter = mix(col, vec3(0.42, 0.37, 0.24), 0.65);
 		// mown in stripes through the growing season, a shade lighter and darker by turns
 		float stripe = step(0.5, fract(dot(wp.xz, vec2(0.8, 0.6)) / 5.0));
-		col *= 1.0 + (stripe - 0.5) * 0.09 * (1.0 - smoothstep(0.55, 0.8, sz));
-		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.25, sz));
-		c2 = mix(c2, autumn, smoothstep(0.3, 0.6, sz) * (0.6 + 0.4 * n2));
+		col *= 1.0 + (stripe - 0.5) * 0.07 * (1.0 - smoothstep(0.55, 0.8, sz));
+		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.2, sz));
+		c2 = mix(c2, late, smoothstep(0.21, 0.36, sz));
+		c2 = mix(c2, autumn, smoothstep(0.42, 0.62, sz) * (0.6 + 0.4 * n2));
 		c2 = mix(c2, winter, smoothstep(0.65, 1.0, sz));
 		col = c2;
+		rough = 0.95;
 	}
 	// wet: everything darkens and shines; puddles stand in the low spots of roads and flags
 	if (city_wet > 0.001 && grass < 0.5 && lawn < 0.5 && sand < 0.5) {

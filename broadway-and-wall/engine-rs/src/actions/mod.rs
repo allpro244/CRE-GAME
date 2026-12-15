@@ -116,6 +116,8 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
+    // a refusal that hands back the working copy (TypeScript's): the interface switch reads the state then
+    if o.keep && head.contains_key("err") { head.insert("keep".into(), Value::Bool(true)); }
     let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
     Ok(format!("{}\u{1}{ret}", Value::Object(head)))
 }

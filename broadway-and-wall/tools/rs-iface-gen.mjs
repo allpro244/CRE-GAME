@@ -7,7 +7,7 @@
 //
 // Each wrapped function's spec (what its arguments are, what it returns) is read from its TypeScript signature
 // with the compiler's checker, not written by hand:
-//   arguments: GameState "state", ParcelTable "parcels", Adjacency "adj", Econ "econ", ParcelRecord "rec",
+//   arguments: GameState "state", ParcelTable "parcels", Adjacency "adj", Econ "econ", ParcelRecord "rec", Tenant "tenant",
 //              Holding "holding"; any other type "json" (a function, Map, Set or class instance stops the run).
 //   return:    GameState "state" (a setter), an object with `s: GameState` "act", anything else "read".
 // HAND below holds the exceptions, each with its reason; a function listed there with `skip` is not wrapped.
@@ -23,7 +23,11 @@ const GEN = join(SRC, "iface", "gen");
 const CHECK = process.argv.includes("--check");
 
 /** Exceptions to what the signature says: "module:name" -> { skip?: reason, args?: [...], ret?: ... }. */
-const HAND = {};
+const HAND = {
+  // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
+  // on the roll (queries.rs), which the switch finds by identity in the held state
+  "value:recoveryOf": { args: ["tenant"] },
+};
 
 const { kind, used } = interfaceCalls();
 const arms = rustArms();
@@ -45,7 +49,7 @@ const program = ts.createProgram(mods.map(fileOf), {
 });
 const checker = program.getTypeChecker();
 
-const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding" };
+const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant" };
 /** A type's alias or interface name, with null and undefined stripped from a union. */
 function named(t) {
   const parts = t.isUnion() ? t.types.filter((u) => !(u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null))) : [t];

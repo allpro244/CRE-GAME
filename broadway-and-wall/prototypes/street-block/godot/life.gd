@@ -119,6 +119,7 @@ func _process(delta: float) -> void:
 		focus = o + d * minf(o.y / -d.y, 1500.0)
 	focus.y = 0.0
 	var h := maxf(o.y, 1.0)
+	traffic.eye = o
 	traffic.set_view(focus.lerp(Vector3(o.x, 0, o.z), 0.3), h)
 	flow.set_eye(o)
 	if OS.get_environment("LIFE_FLOW_ONLY") != "":
@@ -178,7 +179,7 @@ func _process(delta: float) -> void:
 				people._step(0.1)
 		if check:
 			print("LIFE_OVERLAP incidents %d (pairs), %d of them with a parked car" % [pairs.size(), npk])
-			print("TRAFFIC dead-end turns %d, cars taken off touching %d" % [traffic.wrong_way, traffic.cleared])
+			print("TRAFFIC dead-end turns %d, cars taken off touching %d (unseen), steps touching in sight %d, popped in sight %d" % [traffic.wrong_way, traffic.cleared, traffic.seen_touch, traffic.pops])
 			print("LIFE_OVERLAP total %d over %.0f simulated s (traffic step %.2f ms, of it separating %.2f ms)" % [seen, warp, tus / 1000.0 / maxf(1.0, warp / 0.1), traffic.sep_us / 1000.0 / maxf(1.0, warp / 0.1)])
 			get_tree().quit()
 		warp = 0.0

@@ -67,6 +67,21 @@ var bufs: Array = []                # PackedFloat32Array per model (the detailed
 var mmi_lo: Array = []              # the light model (blender/car_loft.py *_lo) for all but the nearest
 var bufs_lo: Array = []
 var eye := Vector3.ZERO             # the camera (life.gd)
+var clear_r := 0.0                   # --life-clear: no car dealt out within this of the eye
+var dealing := false                 # dealing the whole pool out (a jump: nothing on screen yet)
+const SEEN_M := 150.0                # cars further than this from the eye may come and go unseen
+
+
+# could the camera see a car at p? (in its view and within SEEN_M): cars come onto or leave the
+# street only where it cannot, so none pops in or vanishes in sight
+func _seen(p: Vector2) -> bool:
+	var q := Vector3(p.x, 1.0, -p.y)
+	if q.distance_to(eye) > SEEN_M:
+		return false
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return true
+	return cam.is_position_in_frustum(q) or q.distance_to(eye) < 12.0
 const NEAR_CARS := 30               # this many nearest cars get the detailed model and cast shadows
 var mat: ShaderMaterial
 var clock := 0.0
@@ -94,8 +109,61 @@ const LM := preload("res://life_meshes.gd")   # cars.bin (a const, not a class_n
 var placed_at := Vector2.INF        # where the pool was last dealt out
 
 
+# where a street ends on the side of another that runs on past it (a T the payload left as one
+# long segment), split the through street there: a junction, with its box and its light, not
+# a side street whose cars come out on top of the through traffic
+func _split_tees() -> void:
+	var splits := 0
+	for nd in node_pos.size():
+		var p := node_pos[nd]
+		var key := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+		var done := false
+		for dx in [-1, 0, 1]:
+			if done:
+				break
+			for dy in [-1, 0, 1]:
+				if done:
+					break
+				for e in cells.get(key + Vector2i(dx, dy), []).duplicate():
+					if e_a[e] == nd or e_b[e] == nd:
+						continue
+					var a := node_pos[e_a[e]]; var b := node_pos[e_b[e]]
+					var L := e_len[e]
+					var t := (p - a).dot((b - a) / L)
+					if t < 3.0 or t > L - 3.0 or _seg_dist(p, a, b) > 2.5:
+						continue
+					# e: a..nd, and a new edge nd..b
+					var ib := e_b[e]
+					var e2 := e_a.size()
+					e_a.append(nd); e_b.append(ib); e_len.append(L - t)
+					e_lanes.append(e_lanes[e]); e_v.append(e_v[e])
+					e_b[e] = nd
+					e_len[e] = t
+					node_edges[ib].erase(e)
+					node_edges[ib].append(e2)
+					node_edges[nd].append(e)
+					node_edges[nd].append(e2)
+					var steps := int(ceil((L - t) / (CELL * 0.5))) + 1
+					for s2 in steps + 1:
+						var q := p.lerp(b, float(s2) / steps)
+						var k2 := Vector2i(floori(q.x / CELL), floori(q.y / CELL))
+						if not cells.has(k2):
+							cells[k2] = []
+						if not cells[k2].has(e2):
+							cells[k2].append(e2)
+					splits += 1
+					done = true             # (one per node a pass: its edges just changed)
+					break
+	print("TRAFFIC %d streets split where a side street meets them" % splits)
+
+
 func build(P: Dictionary) -> void:
 	rng.seed = int(P["source"].get("seed", 1))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--life-seed="):
+			rng.seed = int(a.get_slice("=", 1))      # (beauty.sh: the same street every take)
+		elif a.begins_with("--life-clear="):
+			clear_r = float(a.get_slice("=", 1))     # no car dealt out this close to the eye
 	var idx := {}
 	var lines: Array = []
 	for k in ["centerline0", "centerline1", "centerline2"]:
@@ -149,6 +217,7 @@ func build(P: Dictionary) -> void:
 				cells[key] = []
 			if cells[key].is_empty() or cells[key][-1] != e:
 				cells[key].append(e)
+	_split_tees()
 	node_phase.resize(node_pos.size())
 	node_axis.resize(node_pos.size())
 	for i in node_pos.size():
@@ -210,8 +279,10 @@ func build(P: Dictionary) -> void:
 		if mmi[m] != null:
 			mmi[m].multimesh.instance_count = counts[m]
 	c_edge.fill(-1)
+	dealing = true
 	for i in n:
 		_spawn(i)
+	dealing = false
 
 
 func _node(idx: Dictionary, p: Vector2) -> int:
@@ -326,6 +397,9 @@ func _edges_near(p: Vector2, r: float) -> Array:
 	return out
 
 
+var guard_log := 0 if OS.get_environment("LIFE_OVERLAP") != "" else 8   # (the overlap check logs a few)
+var pops := 0                       # cars that left the street in sight (must stay 0)
+var seen_touch := 0                 # ... and the steps one stayed touching in sight
 var cleared := 0                    # cars taken off the street by the separation's last check
 var spawned_now := {}              # cars dealt out afresh this step (no earlier place to go back to)
 func _spawn(i: int) -> void:
@@ -333,6 +407,8 @@ func _spawn(i: int) -> void:
 	# of its lane and clear of the junctions at either end
 	var lists := _edges_near(centre, radius * 0.9)
 	var placed := false
+	if not dealing and c_edge[i] >= 0 and c_hash[i] <= density and _seen(_place(i)[0]):
+		pops += 1                    # (should never happen: counted for the overlap check)
 	_leave_box(i)
 	for attempt in 10:
 		var e := 0
@@ -361,6 +437,13 @@ func _spawn(i: int) -> void:
 			continue
 		# nor on top of anything else there (another lane's car round a bend, a parked car)
 		if _box_hits(i, e, fwd, lane, s):
+			continue
+		# nor where it would be seen to appear (dealing out after a jump: only clear of the eye)
+		var lp: Array = _lane_pt(e, fwd, lane, s, 0.0)
+		if dealing:
+			if clear_r > 0.0 and Vector3(lp[0].x, 1.0, -lp[0].y).distance_to(eye) < clear_r + MODEL_LEN[c_model[i]] * 0.5:
+				continue
+		elif _seen(lp[0]):
 			continue
 		c_edge[i] = e
 		c_fwd[i] = fwd
@@ -607,8 +690,10 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 			if (q[0] - centre).length_squared() < (radius + 20.0) * (radius + 20.0):
 				_grid_add([q[0], q[1], q[2], q[3], -1])   # the parked cars: none dealt out on top of them
 		c_edge.fill(-1)
+		dealing = true
 		for i in n:
 			_spawn(i)
+		dealing = false
 	var on := cam_h < 900.0
 	if on != active:
 		active = on
@@ -758,9 +843,12 @@ func _step(delta: float) -> void:
 		if s < c_s[i] + v * delta - 0.001:
 			c_v[i] = minf(c_v[i], (s - c_s[i]) / maxf(delta, 1e-4))
 		if s >= L and node_edges[end_node].size() == 1:
-			# the end of a dead end (or of the streets laid out): it pulls in off the street,
-			# and another car takes the road somewhere else in the circle
-			_spawn(i)
+			# the end of a dead end (or of the streets laid out): out of sight it pulls in off the
+			# street (another car takes the road elsewhere); in sight it waits there, parked up
+			if _seen(_place(i)[0]):
+				c_v[i] = 0.0
+			else:
+				_spawn(i)
 		elif s >= L:
 			c_prev[i] = e
 			c_prevf[i] = c_fwd[i]
@@ -777,7 +865,7 @@ func _step(delta: float) -> void:
 				c_off[i] = Vector3.ZERO
 		var pl: Array = _place(i)
 		var p: Vector2 = pl[0]
-		if (p - centre).length_squared() > r2 and respawns < 6:
+		if (p - centre).length_squared() > r2 and respawns < 6 and not _seen(p):
 			respawns += 1
 			_spawn(i)
 	var tsep := Time.get_ticks_usec()
@@ -1350,7 +1438,7 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 				box_in[c_box[i]][i] = c_edge[i] * 4 + c_lane[i]
 			c_v[i] = 0.0
 			c_stuck[i] += delta
-			if c_stuck[i] > 1.0:
+			if c_stuck[i] > 1.0 and not _seen(_place(i)[0]):
 				_spawn(i)
 		else:
 			c_stuck[i] = 0.0
@@ -1381,6 +1469,7 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 		var a: Array = now[i]
 		var key := Vector2i(floori(a[0].x / 15.0), floori(a[0].y / 15.0))
 		var hit := false
+		var hb: Array = []
 		for dx in [-1, 0, 1]:
 			for dy in [-1, 0, 1]:
 				for b in g2.get(key + Vector2i(dx, dy), []):
@@ -1389,7 +1478,15 @@ func _separate(prev_s: PackedFloat32Array, prev_e: PackedInt32Array, prev: Array
 					var rr: float = a[2] + a[3] + b[2] + b[3]
 					if (b[0] - a[0]).length_squared() <= rr * rr and _sat(a, b):
 						hit = true
-		if hit:
+						hb = b
+		if hit and _seen(a[0]):
+			seen_touch += 1          # in sight: it stays where it is, stopped, till it clears
+		elif hit:
+			if guard_log < 8:
+				guard_log += 1
+				var b2 := _box_of(i, false)
+				var ot: String = _box_of(hb[4], false)[4] if hb[4] is int else "parked"
+				print("TRAFFIC guard %s x %s held %s, stuck %.1f" % [b2[4], ot, hb[4] is int and held.has(hb[4]), c_stuck[i]])
 			_leave_box(i)
 			c_hash[i] = 9.0          # off the street (the hidden cars retry a place every so often)
 			a[0] = Vector2(INF, INF)

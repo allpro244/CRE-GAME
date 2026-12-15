@@ -3062,6 +3062,13 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     leases, a NaN bump), exclusiveFeeRate 1152, isCommercial 424, vacantSf 144, dominantUse 424, uses 424, useSf
     784, availability 224. A letter is passed whole (the interface holds it): the state's own and one of each kind
     written per deed, its fee read as the interface reads it.
+  - dev.ts, absorption.ts, pricing.ts, market.ts (2504 replays): replacementCost 424, currentAskPsfYr 288 (the
+    book's ask, none, a zero ask, months dark), bankRatePct 1736 (each bank's income product on its benchmark as the
+    banks' desk calls it, with and without the relationship discount, and the 0.05 floor), shortIndexOf 56 (stored,
+    off the policy rate, off the index).
+  - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs); the query uses
+    pricing.rs's, which reads a stored null shortIndex as 0 where TypeScript returns the null itself (no save
+    stores one; JSON cannot round-trip the undefined that TypeScript tests for).
 
 #### The phase-4 runner: the month's own glue in Rust (corporate, 2026-12-15)
 

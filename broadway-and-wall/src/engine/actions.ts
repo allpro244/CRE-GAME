@@ -1977,7 +1977,7 @@ function firmValuationAgeM(s: GameState, r: Rival, bbl: string, stressed: boolea
  * which is the right shape for "time since the last event" and puts plenty of
  * owners at two years and a long tail at thirty.
  */
-const PRIVATE_VALUATION_AGE_M = 132;
+export const PRIVATE_VALUATION_AGE_M = 132;
 
 /** Box-Muller, the same way demand.ts draws its normals. */
 function gauss(s: GameState, ch: RngChannel = "sales"): number {
@@ -2090,7 +2090,7 @@ function ownersView(s: GameState, rec: ParcelRecord, value: number, ageM: number
  * the age of its valuation: a firm's mark, or a private holder's own draw
  * (firmValuationAgeM, holderValuationAgeM).
  */
-const QUOTE_HALF_M = 60;
+export const QUOTE_HALF_M = 60;
 
 /**
  * HOW FAR OFF A PROFESSIONAL LEASH THE NUMBER IS, 0 to 1.
@@ -3238,7 +3238,7 @@ export function counterFrom(ask: number, price: number): number {
  * number, never past the leader's walk-away: the second-best bid sets the
  * price, as on the tape.
  */
-function quietOffer(
+export function quietOffer(
   s: GameState, parcels: ParcelTable, rec: ParcelRecord, sale: NonNullable<Holding["sale"]>, room: StreetBid[], value: number,
 ): { top: StreetBid; price: number; cover?: StreetBid; open: number; t0: number; rivals: number } | null {
   const ask = sale.ask, t = s.month, hz = classHazard(s, parcels, rec.class);

@@ -60,6 +60,25 @@ pub fn commit_local(s: &mut GameState, amount: f64) -> f64 {
     let alloc = re_allocation(&s.econ);
     super::households::commit_savings(s, amount, alloc).1
 }
+/// investors.ts drawRivalRaise: a rival's raise drawn from the year's pool, source by source in order; local money
+/// leaves the savers' accounts. Returns the dollars by source and the savers (weighted) that put money in.
+pub fn draw_rival_raise(s: &mut GameState, equity: f64, ids: &[&str]) -> (Vec<(String, f64)>, f64) {
+    investor_pool(s);
+    let mut rest = max(0.0, equity);
+    let (mut out, mut savers) = (Vec::new(), 0.0);
+    for id in ids {
+        let p = s.investorPool.as_mut().unwrap();
+        let used = p.used.get(id).map_or(0.0, |v| v.0);
+        let take = min(rest, max(0.0, p.cap.get(id).map_or(0.0, |v| v.0) - used));
+        p.used.set(id, JsNum(used + take));
+        out.push((id.to_string(), take));
+        if *id == "local" && take > 0.0 { savers = commit_local(s, take); }
+        rest -= take;
+    }
+    let p = s.investorPool.as_mut().unwrap();
+    p.rivals = JsNum(p.rivals.0 + max(0.0, equity));
+    (out, savers)
+}
 /// investors.ts poolLeft (reads the pool as it stands; investorPool strikes it first in TypeScript).
 pub fn pool_left(p: &GameStateInvestorPool, id: &str) -> f64 { max(0.0, p.cap.get(id).map_or(0.0, |v| v.0) - p.used.get(id).map_or(0.0, |v| v.0)) }
 
@@ -79,8 +98,8 @@ pub fn rival_scale_mult(s: &GameState, r: &Rival) -> f64 {
 pub fn open_sources(s: &mut GameState, band: &str, ff_left: f64, reach: f64) -> Vec<(&'static str, f64)> {
     let mut out = Vec::new();
     if band_idx(band) >= band_idx("Questioned") { out.push(("ff", max(0.0, ff_left))); }
-    let p = investor_pool(s).clone();
-    for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { out.push((id, pool_left(&p, id) * reach)); } }
+    // the pool is struck (investorPool) only when a type of investor is open to this band, as poolLeft reads it
+    for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { let left = pool_left(investor_pool(s), id); out.push((id, left * reach)); } }
     out
 }
 /// investors.ts pitchAppeal: how a pitched return reads against the pref, by the sponsor's band, 0..1.25.

@@ -8680,18 +8680,17 @@ export function billsOf(s: GameState, parcels: ParcelTable | null, r: Rival) {
  * (a clone, a save), it is read fresh. It replaces bidRound's
  * max($500K, 5% of cash), closingFinance's and the land round's.
  */
-const RESERVE = new WeakMap<GameState, { m: number; by: Map<Rival, number> }>();
 export function reserveOf(s: GameState, parcels: ParcelTable | null | undefined, r: Rival): number {
-  const memo = RESERVE.get(s);
-  if (memo && memo.m === s.month) { const v = memo.by.get(r); if (v !== undefined) return v; }
+  // the month's noted reserves, on the state (GameState.monthReserve)
+  const memo = s.monthReserve;
+  if (memo && memo.m === s.month) { const v = memo.by[r.id]; if (v !== undefined) return v; }
   const pm = POSITION.get(s);
   if (pm && pm.m === s.month && pm.parcels === parcels) { const p = pm.by.get(r); if (p) return p.reserve; }
   return billsOf(s, parcels ?? null, r).reserve;
 }
 function noteReserve(s: GameState, r: Rival, v: number): void {
-  let memo = RESERVE.get(s);
-  if (!memo || memo.m !== s.month) RESERVE.set(s, (memo = { m: s.month, by: new Map() }));
-  memo.by.set(r, v);
+  if (!s.monthReserve || s.monthReserve.m !== s.month) s.monthReserve = { m: s.month, by: {} };
+  s.monthReserve.by[r.id] = v;
 }
 
 /**

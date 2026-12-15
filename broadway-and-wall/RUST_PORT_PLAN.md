@@ -1692,6 +1692,14 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   half the original build, at least six months. 56 replays match (12 frames bought).
   (strikeExpectedTenders and reconcileContracts were ported twice, in parallel; the month-close session's
   contractors.rs/monthclose.rs versions are kept and my tenders.rs is removed.)
+- **A firm breaks ground** (step `breakGroundAll`; `engine-rs/src/month/groundbreak.rs` `break_ground`, `pub`):
+  rivals.ts `breakGround` with contractors.ts `signContract` (a firm's job) and dev.ts `noteRecordPlan`. The building
+  cleared (or the shell kept for a conversion); the deal's investors signed (investors.rs `form_jv`) and the first
+  40% of the equity drawn; the job on the city's list with its commitment, rate and desk; the contract signed at the
+  bid the plan was priced on; the delivery queued; a build-to-suit tenant poached (claimjob.rs). The plan now
+  carries that bid (devplan.rs `Plan.bid`, contractors.rs `tender_quote`, claimjob.rs `plan_of_json` reads it). The
+  replay starts the first building firms on the first free vacant lots and one teardown: 56 replays match, and
+  planAll still matches with the bid read.
 - **What item 5 still needs, and what it leans on** (mapped 2026-12-14):
   - The plan's display lines (`noiLines`, `useLines`, the lender's note).
   - `tickCityGrowth`: `streetRead` is in Rust now (item 6, streetread.rs); it also needs rivals.ts `claimJob` and the city's start (`breakCityGround`).

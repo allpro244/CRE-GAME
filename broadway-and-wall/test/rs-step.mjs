@@ -139,6 +139,25 @@ const ALL = {
   tickPrograms: (s) => E.tickPrograms(s, parcels),
   // rivals.ts orphanToTape: the receiver lists each stalled frame at the room's second-best number
   orphanToTape: (s) => E.orphanToTape(s, parcels),
+  // rivals.ts breakGround: the first building firms on the first free vacant lots and one standing building, each on its plan
+  breakGroundAll: (s) => {
+    const free = (b) => !s.holdings[b] && !s.rivals.some((r) => r.bbls.includes(b)) && !(s.cityJobs ?? []).some((j) => j.bbl === b) && !s.developments[b];
+    const sites = []; let land = 0, built = 0;
+    for (const [b, r] of Object.entries(parcels)) {
+      if (!(r.lotArea > 4000) || !free(b)) continue;
+      if (r.class === "land") { if (land < 3) { sites.push([b, false]); land++; } } else if (built < 1) { sites.push([b, true]); built++; }
+    }
+    const builders = s.rivals.filter((r) => r.failedM === undefined && E.mindOf(s, r).build !== "none");
+    sites.forEach(([b, redev], k) => {
+      const r = builders[k];
+      if (!r) return;
+      const rec = E.resolveRec(parcels, s, b);
+      if (!rec) return;
+      const plan = E.planDevelopment(s, parcels, b, "office", 4, 0.6, "gmp");
+      if (!plan) return;
+      E.breakGround(s, parcels, r, b, rec, "office", plan, redev);
+    });
+  },
   // rivals.ts rescueOrphan: a builder takes a frame stalled six months on the list, at the ask or, after a year, its best bid
   rescueOrphan: (s) => E.rescueOrphan(s, parcels),
   // dev.ts tickAutoReplace: the deeds on a standing order replace the part furthest past due
@@ -212,7 +231,7 @@ const ALL = {
     for (const b of lots) {
       for (const u of ["office", "multifamily", "retail", "industrial"]) for (const fl of [3, 12]) {
         const x = E.planDevelopment(s, parcels, b, u, fl, 0.6, "gmp");
-        if (!x) out.push(-9); else out.push(...nums(x));
+        if (!x) out.push(-9); else out.push(...nums(x), x.bid ? x.bid.gc : -1, x.bid ? x.bid.markup : -1);
         const w = E.underwriteDevelopment(s, parcels, b, u, fl, 0.62);
         if (!w) out.push(-9); else out.push(...nums(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
       }

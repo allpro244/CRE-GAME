@@ -22,6 +22,7 @@ pub mod devplan;
 pub mod devfeas;
 pub mod citygrowth;
 pub mod orphans;
+pub mod groundbreak;
 pub mod econ;
 pub mod economy;
 pub mod bands;
@@ -279,6 +280,27 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "finishRenovations" => devmonth::finish_renovations(s),
         "orphanToTape" => orphans::orphan_to_tape(s),
         "rescueOrphan" => orphans::rescue_orphan(s),
+        // not a month step: rivals.ts breakGround for the first building firms on the first free vacant lots and one
+        // standing building (a teardown), each on its desk plan (rs-step.mjs breakGroundAll)
+        "breakGroundAll" => lots::with_parcels(|p| {
+            let free = |s: &crate::state::types::GameState, b: &str| s.holdings.get(b).is_none() && !s.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b))
+                && !s.cityJobs.iter().flatten().any(|j| j.bbl == b) && s.developments.get(b).is_none();
+            let mut sites: Vec<(String, bool)> = Vec::new();
+            let (mut land, mut built) = (0, 0);
+            for (b, r) in p.0.iter() {
+                if !(r.lotArea.0 > 4000.0) || !free(s, b) { continue; }
+                if r.class == crate::state::types::AssetClass::Land { if land < 3 { sites.push((b.clone(), false)); land += 1; } } else if built < 1 { sites.push((b.clone(), true)); built += 1; }
+            }
+            let builders: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none() && mind::mind_of(s, &s.rivals[i]).build != crate::state::types::BuildMode::None).collect();
+            for (k, (b, redev)) in sites.iter().enumerate() {
+                let Some(&ri) = builders.get(k) else { break };
+                let mut snap = lots::TownSnap::new(s, p);
+                let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                let ask = devplan::Ask { use_: "office".into(), floors: 4.0, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
+                let Some(plan) = devplan::plan_development(s, p, b, &ask) else { continue };
+                groundbreak::break_ground(s, p, ri, b, &rec, "office", &plan, *redev, false, None);
+            }
+        }),
         "tickConstructionLeasing" => devlease::tick_construction_leasing(s),
         "tickBuildToSuit" => devplan::tick_build_to_suit(s),
         "refreshDevelopmentFeasibility" => devfeas::refresh_development_feasibility(s),
@@ -342,7 +364,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for u in ["office", "multifamily", "retail", "industrial"] {
                     for fl in [3.0, 12.0] {
                         let ask = devplan::Ask { use_: u.into(), floors: fl, coverage: 0.6, cost_mult: None, bts: None, land_basis: None, lead_m: 0.0, ltc_wanted: None, product: None, spec: 0.5, grades: None };
-                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => out.extend(x.numbers()) }
+                        match devplan::plan_development(s, p, b, &ask) { None => out.push(-9.0), Some(x) => { out.extend(x.numbers()); out.extend(x.bid.as_ref().map_or([-1.0, -1.0], |b| [b.0, b.2])); } }
                         match devplan::underwrite_development(s, p, b, u, fl, 0.62, None, 0.0, None, 0.5, None) {
                             None => out.push(-9.0),
                             Some(w) => { out.extend(w.plan.numbers()); out.extend([w.clears as u8 as f64, w.financeable as u8 as f64, w.appetite]); }

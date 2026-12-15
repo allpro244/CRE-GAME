@@ -77,7 +77,8 @@ function order(a, b, path, out, max = 6) {
   if (out.length >= max || !a || !b || typeof a !== "object" || typeof b !== "object") return;
   if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`, out, max); return; }
   const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
-  const sorted = kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k);
+  // (a firm's mind's horizon is typed in Rust as a JSON value, which serde writes sorted; it is read by name, never walked)
+  const sorted = kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k) && !path.endsWith(".mind.horizon");
   if (sorted && ka.join() !== kb.join()) out.push(`${path}: keys in order ${ka.slice(0, 6).join(",")} (TypeScript) vs sorted ${kb.slice(0, 6).join(",")} (Rust)`);
   for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
 }

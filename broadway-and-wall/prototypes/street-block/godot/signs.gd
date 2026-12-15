@@ -192,7 +192,7 @@ func set_signs(items: Array) -> void:
 					var st := (style + s) % BOARDS.size()
 					var bas := _basis_out(nrm)
 					var pos := g3(mid.x, mid.y, (SHOP_Y0 + SHOP_Y1) * 0.5)
-					xs.append([Transform3D(bas.scaled(Vector3(w, SHOP_Y1 - SHOP_Y0, 0.16)), pos), BOARDS[st]])
+					xs.append([Transform3D(bas * Basis.from_scale(Vector3(w, SHOP_Y1 - SHOP_Y0, 0.16)), pos), BOARDS[st]])
 					_add_sign({"pos": pos + bas.z * 0.085, "basis": bas, "w": w * 0.9, "h": 0.42, "text": text, "ink": INKS[st]})
 				k += nseg
 		# the anchor office tenant's name high on a tower
@@ -231,7 +231,7 @@ func set_sale(bbls: Array) -> void:
 		var mid := (p + q) * 0.5 + nrm * 0.1
 		var bas := _basis_out(nrm)
 		var pos := g3(mid.x, mid.y, y)
-		xs.append([Transform3D(bas.scaled(Vector3(w, bh, 0.06)), pos), Color(0.72, 0.06, 0.05)])
+		xs.append([Transform3D(bas * Basis.from_scale(Vector3(w, bh, 0.06)), pos), Color(0.72, 0.06, 0.05)])
 		sale.append({"pos": pos + bas.z * 0.04, "basis": bas, "w": w * 0.82, "h": bh * 0.55, "text": "FOR SALE", "ink": Color(1, 1, 1)})
 	_fill(sale_boards, xs)
 	dirty = true

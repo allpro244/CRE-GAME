@@ -81,6 +81,38 @@ class Part:
         faces = list({f for v in res["verts"] for f in v.link_faces})
         self._paint(faces, rgba, uv)
 
+    def profile(self, pts, w, rgba, bevel=0.06, taper=1.0, x0=0.0, uv=(0, 0)):
+        """A side profile [(y, z), ...] (counter-clockwise seen from +x) extruded w wide about
+        x0, its edges rounded by a bevel; taper narrows it towards its top (a glasshouse)."""
+        tb = bmesh.new()
+        col = tb.loops.layers.color.new("Col")
+        uvl = tb.loops.layers.uv.new("UVMap")
+        zs = [z for _, z in pts]
+        z0, z1 = min(zs), max(zs)
+        ring = []
+        for sx in (-1, 1):
+            for (y, z) in pts:
+                k = 1.0 + (taper - 1.0) * (z - z0) / max(1e-6, z1 - z0)
+                ring.append(tb.verts.new((x0 + sx * w / 2 * k, y, z)))
+        n = len(pts)
+        tb.faces.new(ring[:n][::-1])
+        tb.faces.new(ring[n:])
+        for i in range(n):
+            j = (i + 1) % n
+            tb.faces.new((ring[i], ring[j], ring[n + j], ring[n + i]))
+        bmesh.ops.recalc_face_normals(tb, faces=tb.faces)
+        if bevel > 0:
+            bmesh.ops.bevel(tb, geom=list(tb.edges), offset=bevel, segments=2, affect="EDGES", profile=0.6)
+        for f in tb.faces:
+            for l in f.loops:
+                l[col] = rgba
+                l[uvl].uv = uv
+        me = bpy.data.meshes.new("tmp")
+        tb.to_mesh(me)
+        tb.free()
+        self.bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+
     def export(self, name):
         me = bpy.data.meshes.new(name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
@@ -129,51 +161,54 @@ AMBER = (0.95, 0.5, 0.05, 0.0)
 
 
 def car(name, L=4.6, W=1.8, roof_tint=PAINT, sign=False, van=False, tall=False):
-    """A car facing +y: body, bonnet and boot, a glasshouse with pillars, lamps, grille,
-    plates, mirrors, arches and wheels. Parts by vertex-colour alpha (see the top)."""
+    """A car facing +y from side profiles: the body with a sloped bonnet and boot, a raked
+    glasshouse narrowing to the roof, pillars, lamps, grille, plates, mirrors, arches and
+    wheels, every edge rounded. Parts by vertex-colour alpha (see the top)."""
     p = Part()
-    h0 = 0.36 if tall else 0.28
-    bh = 0.62 if tall else 0.55
-    # body, the dark sill under it, black arches over the wheels
-    p.box((0, 0, h0 + bh / 2), (W, L, bh), PAINT)
-    p.box((0, 0, h0 + 0.02), (W * 1.005, L * 0.62, 0.1), BLACK)
-    for y in (L * 0.32, -L * 0.32):
-        p.box((0, y, h0 + 0.12), (W * 1.01, 0.86, 0.3), BLACK)
-    top = h0 + bh
+    h = L / 2
+    lift = 0.08 if tall else 0.0
     if van:
-        p.box((0, -0.35, top + 0.5), (W * 0.98, L * 0.78, 1.0), roof_tint)
-        p.box((0, L * 0.5 - 0.98, top + 0.38), (W * 0.9, 0.05, 0.62), GLASS, rot=Matrix.Rotation(-0.35, 3, "X"))
+        body = [(-h, 0.32), (h, 0.32), (h + 0.02, 0.7), (h - 0.25, 0.95), (h - 0.95, 1.12), (h - 1.0, 2.0), (-h + 0.05, 2.02), (-h, 1.9)]
+        p.profile(body, W, PAINT, bevel=0.07)
+        p.profile([(h - 0.33, 0.98), (h - 0.92, 1.14), (h - 0.95, 1.7), (h - 0.6, 1.66)], W * 0.94, GLASS, bevel=0.02, x0=0.0)
         for s in (-1, 1):
-            p.box((s * W * 0.492, L * 0.2, top + 0.45), (0.03, 0.85, 0.5), GLASS)
+            p.box((s * W * 0.5, h - 1.5, 1.5), (0.03, 0.9, 0.5), GLASS)
+        top = 0.95
     else:
-        cab_L = L * (0.5 if tall else 0.46)
-        cy = -0.12
-        gh = 0.5 if tall else 0.44
-        # bonnet a touch lower than the waist at the front, the glasshouse tapering in
-        p.box((0, L * 0.34, top + 0.02), (W * 0.97, L * 0.3, 0.05), PAINT)
-        p.box((0, cy, top + gh / 2), (W * 0.92, cab_L, gh), GLASS, taper=0.84)
-        p.box((0, cy, top + gh + 0.025), (W * 0.78, cab_L * 0.72, 0.05), roof_tint)
-        f, b = cy + cab_L / 2, cy - cab_L / 2
+        z0, zb = 0.3 + lift, 0.82 + lift * 2
+        body = [(-h, z0), (h, z0), (h + 0.03, z0 + 0.32), (h - 0.08, zb - 0.06), (h - 1.15, zb + 0.02),
+                (-h + 0.95, zb + 0.04), (-h + 0.06, zb - 0.02), (-h - 0.03, z0 + 0.34)]
+        p.profile(body, W, PAINT, bevel=0.07)
+        # the glasshouse: windscreen raked back, a flat roof, the rear screen down to the boot
+        gh = 0.5 if tall else 0.46
+        f = h - 1.15
+        r = -h + (1.05 if not tall else 0.5)
+        roof_f, roof_r = f - (0.75 if not tall else 0.45), r + (0.55 if not tall else 0.12)
+        p.profile([(f, zb), (r, zb + 0.02), (roof_r, zb + gh), (roof_f, zb + gh)], W * 0.9, GLASS, bevel=0.025, taper=0.86)
+        p.profile([(roof_f + 0.02, zb + gh - 0.01), (roof_r - 0.02, zb + gh - 0.01), (roof_r + 0.02, zb + gh + 0.05), (roof_f - 0.02, zb + gh + 0.05)],
+                  W * 0.79, roof_tint, bevel=0.025)
         for s in (-1, 1):
-            # A pillar raked back, B pillar upright, C pillar raked forward
-            p.bar((s * W * 0.455, f, top), (s * W * 0.39, f - cab_L * 0.14, top + gh), 0.07, PAINT)
-            p.bar((s * W * 0.462, cy + cab_L * 0.02, top), (s * W * 0.39, cy + cab_L * 0.02, top + gh), 0.08, PAINT)
-            p.bar((s * W * 0.455, b, top), (s * W * 0.39, b + cab_L * 0.14, top + gh), 0.1, PAINT)
-            # a mirror at the foot of the A pillar
-            p.box((s * (W / 2 + 0.08), f - 0.05, top + 0.08), (0.14, 0.08, 0.1), PAINT)
-    if sign:
-        p.box((0, -0.2, top + 0.62), (0.62, 0.22, 0.22), (1.0, 0.95, 0.75, 0.5))
-    # lamps, grille, bumpers, plates, indicators
+            # A pillar along the windscreen, B upright, C along the rear screen
+            p.bar((s * W * 0.445, f, zb), (s * W * 0.39, roof_f, zb + gh), 0.07, PAINT)
+            p.bar((s * W * 0.452, (roof_f + roof_r) / 2 + 0.05, zb), (s * W * 0.392, (roof_f + roof_r) / 2 + 0.05, zb + gh), 0.08, PAINT)
+            p.bar((s * W * 0.445, r, zb), (s * W * 0.39, roof_r, zb + gh), 0.12, PAINT)
+            p.box((s * (W / 2 + 0.07), f - 0.08, zb + 0.06), (0.13, 0.07, 0.09), PAINT)
+        top = zb
+        if sign:
+            p.box((0, (roof_f + roof_r) / 2, zb + gh + 0.16), (0.62, 0.22, 0.22), (1.0, 0.95, 0.75, 0.5))
+    zl = 0.55 + lift
     for s in (-1, 1):
-        p.box((s * W * 0.35, L / 2 + 0.01, h0 + bh * 0.68), (0.36, 0.04, 0.13), HEAD)
-        p.box((s * W * 0.47, L / 2 - 0.02, h0 + bh * 0.68), (0.06, 0.06, 0.1), AMBER)
-        p.box((s * W * 0.37, -L / 2 - 0.01, h0 + bh * 0.72), (0.32, 0.04, 0.14), TAIL)
-    p.box((0, L / 2 + 0.012, h0 + bh * 0.55), (W * 0.42, 0.03, 0.16), BLACK)
-    p.box((0, L / 2 + 0.04, h0 + 0.1), (W * 0.98, 0.1, 0.2), BLACK)
-    p.box((0, -L / 2 - 0.04, h0 + 0.1), (W * 0.98, 0.1, 0.2), BLACK)
-    p.box((0, L / 2 + 0.095, h0 + 0.12), (0.5, 0.01, 0.11), PLATE)
-    p.box((0, -L / 2 - 0.095, h0 + 0.2), (0.5, 0.01, 0.11), PLATE)
-    wheels(p, (-W / 2 + 0.11, W / 2 - 0.11), (L * 0.32, -L * 0.32), r=0.34 if tall else 0.32)
+        p.box((s * W * 0.34, h + 0.02, zl + 0.08), (0.36, 0.05, 0.12), HEAD)
+        p.box((s * W * 0.46, h - 0.02, zl + 0.08), (0.06, 0.07, 0.09), AMBER)
+        p.box((s * W * 0.37, -h - 0.02, zl + 0.12), (0.32, 0.05, 0.13), TAIL)
+    p.box((0, h + 0.025, zl - 0.02), (W * 0.42, 0.03, 0.15), BLACK)
+    p.box((0, h + 0.05, 0.36 + lift), (W * 0.96, 0.1, 0.16), BLACK)
+    p.box((0, -h - 0.05, 0.36 + lift), (W * 0.96, 0.1, 0.16), BLACK)
+    p.box((0, h + 0.105, 0.37 + lift), (0.5, 0.01, 0.11), PLATE)
+    p.box((0, -h - 0.105, 0.45 + lift), (0.5, 0.01, 0.11), PLATE)
+    for y in (L * 0.31, -L * 0.31):
+        p.box((0, y, 0.36 + lift), (W * 1.005, 0.84, 0.22), BLACK)
+    wheels(p, (-W / 2 + 0.1, W / 2 - 0.1), (L * 0.31, -L * 0.31), r=0.34 if tall else 0.32)
     p.export(name)
 
 

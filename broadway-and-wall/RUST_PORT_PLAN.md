@@ -1936,6 +1936,22 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     short (a first fund and a successor), and commitments from the network and each of the four pools.
     FIXED on the way: investors.rs `open_sources` struck the year's investor pool even when the band opens no
     investor type; TypeScript strikes it only through `poolLeft`, so a low band left no pool on the state.
+  - The insolvency clock (step `insolvencyMonth`; `engine-rs/src/month/insolvency.rs`), lifted verbatim from
+    tickMonthSteps: the months underwater, the seizure (the most valuable seizable deed, the firm's own before a
+    syndicate's: its liens and break fees, the facility's release, the forced sale at the courthouse or to the
+    deal's investors, the tax, recourse holes charged to the firm and the rest written off by the lenders, the
+    exit, the deed's deposits, ground lease and condition, the news), the receiver taking a job in the ground
+    (winddown.rs `receiver_takes_job`, its result now carrying what the news reads), and game over. With
+    rivals.ts `conveyForeclosed` (no other port existed): a firm that wins the auction or can close buys it
+    (buying.rs `rival_buys`, closing.rs `rivals_who_can_close` ordered by `firm_limit`), else the receiver lists
+    it (holderbooks.rs `reo_reserve`). 126 replays match; counters reached the clock at each month, two years
+    underwater, a sandbox, seizures of the firm's own and a syndicate's deed, credit bids and auctions won (a
+    firm buying), shortfalls on senior and mezz, recourse and not, the facility's release, tax on a gain, deeds
+    on file taken when nothing else was left, the receiver short and in surplus, and nothing left.
+    Not reached: the line or the fund still able to pay after the shortfall draw (it has just drawn them), and
+    a leased fee among the deeds seized (its transfer is `closeDeedsMonth`'s, proved there).
+    TRAP: a NaN reserve on the receiver's listing is a key TypeScript keeps (JSON null); build the listing's
+    numbers on the struct, not through `serde_json::json!`, which drops it.
   - All of the above run inside real months under rs-shadow and rs-drive (13 months on seed 550991, and 3 on
     both seeds): identical to TypeScript.
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side

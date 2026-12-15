@@ -2123,7 +2123,7 @@ function* tickMonthSteps(
   // month the account or the line can cover it.
   viaRs("settleLeasingPayables", s, () => settleLeasingPayables(s, parcels));
 
-  insolvencyMonth(s, parcels);
+  viaRs("insolvencyMonth", s, () => insolvencyMonth(s, parcels));
   viaRs("liquidityNotice", s, () => liquidityNotice(s, parcels));
 
   // The month's settlement with every syndicate's investors (syndicate.ts):

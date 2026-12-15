@@ -1548,6 +1548,8 @@ export interface Listing {
   mark?: number;
   /** A bank-owned listing: what the desk booked the building at when it charged off the rest (its ask that day), the loss it charged, and its share of the note — the sale is trued up against them (lenders.ts settleReoSale). */
   reoBook?: number; reoLoss?: number; reoShare?: number;
+  /** A foreclosed deed's REO: what its sale owes beyond the desk's claim, juniors first, then the former owner (auction.ts settleReoSurplus). */
+  reoSurplus?: ReoSurplus;
   /**
    * THE SELLER'S RESERVATION: the least it takes, from its own situation —
    * a named firm's terms (propmarket.ts sellerTerms: the loan it must clear,
@@ -1606,7 +1608,7 @@ export interface PortfolioListing {
   reo?: boolean;
   reoBorrower?: string;
   /** The desk's book on each deed it took into the package (its REO listing's reoBook/reoLoss/reoShare), so the package sale, or a break-up listing, trues the charge-off up (lenders.ts settleReoSale). */
-  reoBooks?: Record<string, { reoBook: number; reoLoss?: number; reoShare?: number }>;
+  reoBooks?: Record<string, { reoBook: number; reoLoss?: number; reoShare?: number; reoSurplus?: ReoSurplus }>;
   reason: string;
   /**
    * Talks on a street / REO book. A lender that just took the package wants
@@ -6890,3 +6892,12 @@ export interface CapRead {
  * `sole` counts loans only one desk would write.
  */
 export interface LoanCompete { n: number; sole: number; gapSum: number; marginSum: number; }
+
+/**
+ * WHAT A FORECLOSED DEED'S SALE OWES BEYOND THE FORECLOSING DESK (auction.ts
+ * settleReoSurplus): the desk's claim (its own book and loss are trued up by
+ * lenders.ts settleReoSale), then each junior lien in priority up to what it
+ * lost, then the former owner. Parties by key: "player", "firm:<id>",
+ * "bank:<lender>".
+ */
+export interface ReoSurplus { claim: number; juniors?: { to: string; amt: number }[]; owner: string }

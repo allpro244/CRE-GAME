@@ -23,7 +23,7 @@
 //   DEFICIENCY   what it does not clear is the lender's loss — or the
 //                borrower's, where a guarantee was signed.
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import type { Exit, GameState } from "./types";
+import type { Exit, GameState, ReoSurplus } from "./types";
 import { logBooks, moveDeposit, monthLabel, nextJulyAfter, closeDeedLedger, mleg, rk } from "./types";
 import { rrange } from "./market";
 import { openReoPortfolio } from "./portfoliosale";
@@ -189,8 +189,23 @@ export function settleForeclosures(s: GameState, parcels: ParcelTable) {
   for (const n of [...(s.notes ?? [])]) {
     if (n.perf !== "nonperforming" || n.filedM === undefined) continue;
     if (n.saleM === undefined || n.saleM > july) continue;
-    if (!resolveRec(parcels, s, n.bbl)) continue;
+    const rec = resolveRec(parcels, s, n.bbl);
+    if (!rec) continue;
+    // A NOTEHOLDER CREDIT-BIDS ITS CLAIM, AND WINS AT VALUE. Where the building
+    // as it stands is worth more than you are owed, a sale would have cleared
+    // above your debt and paid the surplus to the borrower; taking the deed
+    // on your bid, you pay the borrower that excess (the cash bid over your
+    // claim a judicial sale would have needed), on the deed's cost.
+    const r = s.rivals?.find((x) => x.id === n.obligorId);
+    const claim = Math.round(n.face + (n.arrears ?? 0) + n.face * FILE_COST);
+    const asIs = Math.round(collateralAsIs(rec, s.econ, r ? Math.max(0.15, Math.min(0.95, r.occ ?? 0.6)) : 0.35));
+    const excess = Math.max(0, asIs - claim);
     takeDeed(s, parcels, n, "foreclosure");
+    if (excess > 0 && s.holdings[n.bbl]) {
+      s.cash -= excess; logBooks(s, "bought", excess, n.bbl);
+      s.holdings[n.bbl].costBasis = Math.round(s.holdings[n.bbl].costBasis + excess);
+      if (r) { r.cash += excess; mleg(s, rk(r), "cash", excess, "foreclosureSurplus", "player"); }
+    }
     s.notes = s.notes!.filter((x) => x.id !== n.id);
     s.news.unshift({
       q: s.month, kind: "deal",
@@ -248,6 +263,8 @@ export function settleForeclosures(s: GameState, parcels: ParcelTable) {
       reserve: reoReserve(s, rec, f.bbl, f.lender, f.debt, est, lst),
       receiverFor: f.lender, reason: "receiver",
       ...(own ? { loanBasis: Math.min(est, Math.max(0, owed)), mark: est, reoBook: lst, reoLoss, reoShare: held } : {}),
+      // what the sale clears over the loan is the firm's (settleReoSurplus)
+      reoSurplus: { claim: Math.max(0, owed), owner: `firm:${r.id}` },
     });
     s.lastTradeM = s.lastTradeM ?? {};
     s.lastTradeM[f.bbl] = s.month;
@@ -344,6 +361,17 @@ function yoursToLender(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bb
     const recovered = senior ? Math.min(seniorClaim, net) : Math.max(0, net - seniorClaim);
     const hole = senior ? (h.loan?.recourse ? 0 : seniorHole) : (h.mezz?.recourse ? 0 : mezzHole);
     const book = lenderByName(s, holder) ? Math.max(0, Math.min(claim, recovered)) : 0;
+    // WHAT THE SALE OWES BEYOND THE DESK'S CLAIM: a junior note behind a senior
+    // file is made whole first — its lender's write-off restored, or your
+    // guarantee payment on it handed back — and the rest is yours. A junior
+    // file's REO answers for everything owed on the deed before you see any.
+    const surplusOf = (): ReoSurplus => senior
+      ? {
+        claim: seniorClaim,
+        juniors: mezzClaim > 0 && mezzHole > 0 ? [{ to: h.mezz?.recourse ? "player" : `bank:${mezzHolder}`, amt: mezzHole }] : [],
+        owner: "player",
+      }
+      : { claim: bal, owner: "player" };
     s.listings = s.listings.filter((x) => x.bbl !== bbl);
     s.listings.push({
       bbl, ask: lst, listedM: s.month,
@@ -351,6 +379,7 @@ function yoursToLender(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bb
       reserve: reoReserve(s, rec, bbl, holder, bal, est, lst),
       receiverFor: holder, reason: "receiver",
       ...(book > 0 ? { loanBasis: Math.min(est, claim), mark: est, reoBook: book, reoLoss: hole, reoShare: 1 } : {}),
+      reoSurplus: surplusOf(),
     });
   }
   // A CREDIT BID IS NOT A PRICE: it is what the lender was owed, not what
@@ -374,6 +403,55 @@ function yoursToLender(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bb
           : `${notCalled}: the ${money(shortfall)} shortfall is written off — ${lenderLoss}.`
         : `Debt cleared; surplus to you ${money(surplus)}.`),
   });
+}
+
+/** lenders.ts SELL_COSTS: what a desk's REO sale nets after the broker and the closing [S~: as lenders.ts settleReoSale, streetLoans.ts retire]. */
+const REO_SELL_COSTS = 0.03;
+
+/**
+ * THE SURPLUS OF A FORECLOSED DEED'S SALE (owner's decision, 2026-12-15). With
+ * no hammer, the foreclosing desk takes the deed at its credit bid and sells it
+ * from REO; what that sale nets over the desk's claim is not the desk's. It
+ * goes, as a foreclosure sale distributes its proceeds, to the junior liens in
+ * priority up to what each lost, and the rest to the former owner. The desk's
+ * own book and loss are trued up by lenders.ts settleReoSale, called beside
+ * this wherever an REO sells. Mutates `s`.
+ */
+export function settleReoSurplus(s: GameState, li: { bbl: string; reoSurplus?: ReoSurplus } | undefined, price: number): void {
+  const x = li?.reoSurplus;
+  if (!x) return;
+  let rest = Math.round(price * (1 - REO_SELL_COSTS) - x.claim);
+  if (!(rest > 0)) return;
+  for (const j of x.juniors ?? []) {
+    const amt = Math.min(rest, Math.round(j.amt));
+    if (amt > 0) paySurplus(s, j.to, amt, li!.bbl);
+    rest -= amt;
+    if (rest <= 0) return;
+  }
+  paySurplus(s, x.owner, rest, li!.bbl);
+}
+function paySurplus(s: GameState, to: string, amt: number, bbl: string): void {
+  if (to === "player") {
+    s.cash += amt; logBooks(s, "sold", amt);
+    s.news.unshift({ q: s.month, kind: "info", text: `The sale of your foreclosed building at ${bbl} cleared its debt: ${money(amt)} of surplus comes back to you.` });
+    return;
+  }
+  if (to.startsWith("firm:")) {
+    const r = s.rivals?.find((x) => x.id === to.slice(5));
+    if (!r) return;
+    // a firm wound up since: its partners take what its estate is owed
+    if (r.failedM !== undefined) { r.distributed = (r.distributed ?? 0) + amt; return; }
+    r.cash += amt;
+    mleg(s, rk(r), "cash", amt, "foreclosureSurplus", "x:receiver");
+    return;
+  }
+  if (to.startsWith("bank:")) {
+    const l = lenderByName(s, to.slice(5));
+    if (!l) return;
+    const cap1 = Math.round(l.capital + amt);
+    mleg(s, `bank:${l.name}`, "capital", cap1 - l.capital, "reoRecovery", "x:market");
+    l.capital = cap1;
+  }
 }
 
 // -------------------------------------------------------------------- the tick

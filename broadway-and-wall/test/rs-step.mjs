@@ -75,6 +75,36 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // not a step: the pieces your purchase reads (actions.ts incomingDeposits, conveyedGrade; fund.ts fundSplitOf,
+  // splitCheques, recordAllocation; broker.ts creditBrokerFee; firm.ts describeFirm; investors.ts heldByRaises;
+  // debt.ts playerRate) on every listing, approach and 29th lot; the cheques at three sizes and three splits;
+  // every desk's matched coupon on the first few deeds; a broker's fee and an allocation recorded on each listing
+  buyPiecesAll: (s) => {
+    const nums = [], words = [];
+    const bs = [...s.listings.map((l) => l.bbl), ...Object.keys(s.approaches ?? {}), ...Object.keys(parcels).filter((_, i) => i % 29 === 5)];
+    for (const b of bs) {
+      nums.push(E.incomingDeposits(s, b));
+      const rec = E.resolveRec(parcels, s, b);
+      words.push(rec ? E.conveyedGrade(s, rec, b) : "-");
+    }
+    nums.push(E.fundSplitOf(s));
+    for (const eq of [0, 1e6, 3e7]) for (const sp of [0, 0.4, 1]) {
+      const c = E.splitCheques(s, eq, sp, 5e6);
+      nums.push(c.fundPart, c.fromFundCash, c.fundCall, c.sponsorPart, c.fundShort ? 1 : 0, c.sponsorShort ? 1 : 0, c.entitled);
+    }
+    const rk = Object.keys(s.raises ?? {});
+    nums.push(E.heldByRaises(s), E.heldByRaises(s, rk[0]));
+    words.push(E.describeFirm(s), E.describeFirm(s, { withEpithet: false }));
+    for (const h of Object.values(s.holdings ?? {}).slice(0, 3)) for (const p of E.PRODUCTS) {
+      const r = E.playerRate(s, p, 6 + (h.costBasis % 3), h.costBasis * 0.6, h.costBasis, h.costBasis * 0.06, h.condition, "office");
+      nums.push(r.ratePct, r.sheetPct);
+    }
+    for (const li of s.listings.slice(0, 6)) {
+      E.creditBrokerFee(s, li.bbl);
+      nums.push(E.recordAllocation(s, li.bbl, "x", 1e7, 0.3, 0.8) ? 1 : 0, E.recordAllocation(s, li.bbl, "x", 1e7, 0.9, 0.8) ? 1 : 0);
+    }
+    return [nums, words];
+  },
   // not a step: what a firm reads when it answers a seller (firmdeals.rs): the street's appetite (rivals.ts
   // marketAppetite), a buyer's read of a seller's concessions (acquire.ts concessionRead); for the first six
   // living firms, its chase horizon (firmDeals.ts chaseEnds) from this month and from seven months back, the
@@ -4433,6 +4463,30 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // listings and approaches with paper (prepDeeds), distressed and not, refused approaches; a fund investing, past its
+  // period, settled, or none, with a split set or the old flag; raises with reserves; a firm with epithets old and new
+  buyPiecesAll: (x) => {
+    prepDeeds(x);
+    const m = x.month, grades = ["good", "standard", "worn", "obsolete"];
+    for (const li of x.listings ?? []) {
+      if (rand() < 0.3) li.distress = true;
+      if (rand() < 0.3) li.cond = grades[Math.floor(rand() * 4)];
+      // a listing with no paper (the deed conveys at the street's grade, a step down when distressed)
+      if (rand() < 0.3) { delete li.roll; delete li.occ; delete li.cond; delete x.approaches?.[li.bbl]; }
+    }
+    for (const a of Object.values(x.approaches ?? {})) if (rand() < 0.2) { delete a.roll; delete a.occ; }
+    const u = rand();
+    if (u < 0.75) x.fund = { raisedM: m - 20, size: 5e7, uncalled: 3e7 * rand(), cash: 2e6 * (rand() - 0.2), called: 2e7, distributed: 0, promotePaid: 0, prefAccrued: 0,
+      investEndM: m + (rand() < 0.8 ? 30 : -2), lifeEndM: m + 90, pref: 8, promote: 20, gpCommit: 0.02, ...(rand() < 0.15 ? { settled: true } : {}) };
+    else delete x.fund;
+    const v = rand();
+    if (v < 0.4) x.fundSplit = rand() < 0.4 ? 1.7 : rand(); else if (v < 0.6) x.fundPay = true;
+    if (rand() < 0.6) { x.raises = {}; for (const b of Object.keys(x.holdings ?? {}).slice(0, 3)) x.raises[b] = { bbl: b, target: 1e7, openedM: m - 2, deadlineM: m + 4, committed: {}, legal: 5e4, job: { use: "office", floors: 10, coverage: 0.6, contract: "gmp", spec: 0.5 }, ...(rand() < 0.8 ? { reserve: 1e6 * rand() } : {}) }; }
+    if (rand() < 0.8) x.firm = { name: "Corbin & Co.", short: "Corbin", foundedM: 0, epithets: rand() < 0.2 ? [] : [
+      { id: "a", text: "levered to the eyeballs", sinceM: m - Math.floor(rand() * 200), weight: 0.8 },
+      { id: "b", text: "who owns almost everything free and clear", sinceM: m - 3, weight: rand() < 0.5 ? 0.8 : 0.9 }] };
+    if (rand() < 0.5) delete x.brokerRel;
+  },
   // your deeds (prepDeeds, and some vacant lots), the lots around them in firms' books, those firms set to
   // assemble or redevelop (some under stress, some failed, some already turned down), dirt priced up or down
   holdoutAll: (x) => {

@@ -294,6 +294,96 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 }
 
 // The ground floor: shopfronts, a lobby, a front door or loading doors.
+// The base of a pre-war stone office or bank (a lobby wall on a stone, deco, terra-cotta or
+// Romanesque building): banded rustication over a polished granite plinth, tall arched windows
+// between, and at the door a two-storey-feeling entrance arch with voussoirs and a keystone, a
+// bronze grille in the fanlight, a revolving door in the middle and brass doors either side.
+Surf grand_lobby(Ctx c, Surf S, float py, float fh) {
+	vec3 stone = c.tr * 0.95;
+	vec3 bronze = vec3(0.3, 0.19, 0.08);
+	float dx = c.m.x - c.door_at;
+	float aw = 1.95;                                   // the entrance arch's half-width
+	float atop = min(fh * 0.94, 6.2);
+	float spring = atop - aw;
+	bool at_door = c.door_at >= 0.0 && abs(dx) < aw + 0.6;
+	// the openings: the entrance arch at the door, tall arched windows in bays elsewhere
+	float hw; float y0; float x; float ytop; float rev;
+	if (at_door) { hw = aw; y0 = 0.0; x = dx; ytop = atop; rev = 0.7; }
+	else {
+		float pb = 3.4;
+		float pn = max(1.0, floor(c.len / pb));
+		float pw = c.len / pn;
+		x = (fract(c.m.x / pw) - 0.5) * pw;
+		hw = min(0.95, pw * 0.5 - 0.6); y0 = 0.75; ytop = min(fh * 0.86, 5.2); rev = 0.35;
+		if (c.door_at >= 0.0 && abs(dx) < aw + 0.6 + pw * 0.5) hw = 0.0;   // no window crowding the entrance
+	}
+	float yc = ytop - hw;
+	bool in_open = hw > 0.0 && abs(x) < hw && py > y0 && (py < yc || length(vec2(x, py - yc)) < hw);
+	if (!in_open) {
+		// voussoirs round the arch, the keystone proud and lit
+		float rr = length(vec2(x, py - yc));
+		if (hw > 0.0 && py > yc && rr > hw && rr < hw + 0.5) {
+			float ang = atan(x, py - yc);
+			if (abs(x) < 0.22 && at_door) return flat_surf(stone * 1.15, 0.7);
+			return flat_surf(stone * (fract(ang * (at_door ? 2.6 : 1.9) + 0.5) < 0.07 ? 0.55 : 1.0), 0.7);
+		}
+		if (py < 0.55) {   // the granite plinth, polished, a lit top edge
+			Surf s = flat_surf(vec3(0.1, 0.095, 0.095) * (0.85 + 0.3 * vnoise(c.m * 7.0)), 0.12);
+			if (py > 0.5) s.alb = stone;
+			return s;
+		}
+		if (py > fh - 0.35) return flat_surf(stone * (py > fh - 0.08 ? 1.15 : (py < fh - 0.3 ? 0.55 : 1.0)), 0.7);   // the band course
+		// banded rustication: courses 0.5 m, a deep V joint, each block's top catching the sky
+		float cy = fract((py - 0.55) / 0.5);
+		float k = cy > 0.9 ? 0.32 : (cy > 0.85 ? 0.62 : (cy > 0.8 ? 1.15 : (cy < 0.06 ? 0.55 : 1.0)));   // the V joint: shade above, the block's chamfered top lit
+		float blk = hash(vec2(floor(c.m.x / 1.3 + 0.5 * floor((py - 0.55) / 0.5)), floor((py - 0.55) / 0.5)) + c.seed);
+		Surf s = flat_surf(stone * k * (0.94 + 0.1 * blk), 0.75);
+		s.nm = vec3(0.5, cy > 0.88 ? 0.35 : 0.5, 1.0);
+		return s;
+	}
+	// inside the opening: the reveal, then what stands at the back of it
+	vec2 g = vec2(x, py) + c.d.xy / c.d.z * rev;
+	bool inside_g = abs(g.x) < hw && g.y > y0 && (g.y < yc || length(vec2(g.x, g.y - yc)) < hw);
+	if (!inside_g) return flat_surf(stone * (g.y > yc ? 0.4 : 0.62), 0.8);
+	vec3 hall = room(vec2(g.x, g.y), c.d, hw * 2.0, ytop, 12.0, 0.95, true, true) * vec3(1.15, 1.0, 0.8);
+	if (!at_door) {
+		bool bar = abs(fract(g.x / 0.62 + 0.5) - 0.5) > 0.45 || abs(fract((g.y - y0) / 0.9) - 0.5) > 0.46;
+		if (bar) { Surf s = flat_surf(bronze, 0.35); s.metal = 0.85; return s; }
+		Surf s = flat_surf(c.FD.rgb * 0.2, 0.05); s.spec = 0.5; s.emi = hall * (1.0 - c.fres * 0.8) * 0.4; return s;
+	}
+	float dtop = 2.75;
+	if (g.y > dtop) {
+		// the fanlight: a bronze grille, squares with a ring in each, the lit hall behind
+		if (g.y < dtop + 0.2) { Surf s = flat_surf(bronze * 1.2, 0.3); s.metal = 0.9; return s; }   // the transom bar
+		vec2 gc = fract(vec2(g.x, g.y - dtop) / 0.45) - 0.5;
+		bool gr = max(abs(gc.x), abs(gc.y)) > 0.44 || abs(length(gc) - 0.28) < 0.04;
+		if (gr) { Surf s = flat_surf(bronze, 0.35); s.metal = 0.85; return s; }
+		Surf s = flat_surf(c.FD.rgb * 0.2, 0.05); s.emi = hall * (1.0 - c.fres * 0.8) * 0.5; return s;
+	}
+	float ax = abs(g.x);
+	if (ax < 1.0) {
+		// the revolving door: a bronze canopy, a drum of curved glass, four wings at 45 degrees
+		if (g.y > dtop - 0.3) { Surf s = flat_surf(bronze * (g.y > dtop - 0.05 ? 1.3 : 1.0), 0.3); s.metal = 0.9; return s; }
+		if (ax > 0.96 || g.y < 0.06) { Surf s = flat_surf(bronze, 0.3); s.metal = 0.9; return s; }
+		if (abs(ax - 0.62) < 0.03 || (abs(g.x) < 0.025)) { Surf s = flat_surf(bronze * 0.9, 0.35); s.metal = 0.85; return s; }   // the wings' stiles, edge on
+		float curv = sqrt(max(0.0, 1.0 - ax * ax));   // the drum's curve: the glass turns away at its edges
+		Surf s = flat_surf(c.FD.rgb * 0.2, 0.04); s.spec = 0.5 + 0.5 * (1.0 - curv);
+		s.emi = hall * (1.0 - c.fres * 0.8) * 0.5 * curv;
+		return s;
+	}
+	// brass doors either side: polished, panelled, the upper panel glazed, a push bar across
+	float lx = ax - 1.0;
+	float lw = hw - 1.0;
+	if (lx < 0.06 || lx > lw - 0.06 || g.y < 0.08 || g.y > dtop - 0.06) { Surf s = flat_surf(bronze, 0.3); s.metal = 0.9; return s; }
+	if (abs(g.y - 1.05) < 0.03) { Surf s = flat_surf(vec3(0.8, 0.62, 0.3), 0.2); s.metal = 1.0; return s; }   // the push bar
+	if (g.y > 1.25 && g.y < dtop - 0.25 && lx > 0.18 && lx < lw - 0.18) {
+		Surf s = flat_surf(c.FD.rgb * 0.2, 0.04); s.spec = 0.5; s.emi = hall * (1.0 - c.fres * 0.8) * 0.45; return s;
+	}
+	Surf s = flat_surf(vec3(0.62, 0.45, 0.2) * (g.y < 1.0 && lx > 0.18 && lx < lw - 0.18 ? 0.8 : 1.0), 0.25);
+	s.metal = 1.0;
+	return s;
+}
+
 Surf ground_floor(Ctx c, Surf S) {
 	vec3 flatn = vec3(0.5, 0.5, 1.0);
 	float fh = c.fh;
@@ -523,6 +613,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		}
 		return S;   // other bays: the floor above's windows carry on
 	}
+	if (c.gk == G_LOBBY && (c.kind == K_STONE || c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_ROMAN)) return grand_lobby(c, S, py, fh);
 	if (c.gk == G_LOBBY || c.gk == G_DOOR) {
 		// a walk-up's front door stands at the top of a stoop (four 17 cm risers, kit part "stoop")
 		bool stoop = c.gk == G_DOOR && STOOP_KIND(c.kind);

@@ -17,9 +17,12 @@ use super::streetmonth::DeskViews;
 use super::value::{self as val, LandPx};
 use super::{land, mark};
 
-const PRIVATE_CASH_RESERVE: f64 = 500_000.0;
+/// privateCredit.ts PRIVATE_CASH_RESERVE
+pub const PRIVATE_CASH_RESERVE: f64 = 500_000.0;
 const PRIVATE_BOOK_NW: f64 = 0.35;
 const CREDIT_BOOK_NW: f64 = 0.50;
+/// privateCredit.ts PRIVATE_OBLIGOR_NW
+pub const PRIVATE_OBLIGOR_NW: f64 = 0.15;
 const MAX_ASKS: usize = 2;
 const ASK_LIFE_M: f64 = 2.0;
 const PRIVATE_PREMIUM: (f64, f64) = (2.5, 5.0);
@@ -57,6 +60,10 @@ pub fn credit_book_room(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
     let nw = max(0.0, networth::net_worth(s, dv, p, snap));
     max(0.0, (nw * CREDIT_BOOK_NW - credit_book_face(s)).floor())
 }
+/// privateCredit.ts privateObligorFace: originated face already out to one firm
+pub fn private_obligor_face(s: &GameState, rival_id: &str) -> f64 {
+    notes(s).iter().filter(|n| n.privateOriginated == Some(true) && n.obligorId == rival_id).fold(0.0, |a, n| a + n.face.0)
+}
 /// privateSleeveCapacity
 pub fn private_sleeve_capacity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
     let nw = max(0.0, networth::net_worth(s, dv, p, snap));
@@ -67,7 +74,7 @@ pub fn private_sleeve_capacity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     min(by_nw, min(by_cash, by_book)).floor()
 }
 /// deedAlreadyLiens
-fn deed_already_liens(s: &GameState, bbl: &str) -> bool {
+pub fn deed_already_liens(s: &GameState, bbl: &str) -> bool {
     notes(s).iter().any(|n| n.bbl == bbl)
         || s.cityLoans.as_ref().is_some_and(|c| c.get(bbl).is_some())
         || s.holdings.get(bbl).is_some_and(|h| h.loan.val().is_some())
@@ -191,7 +198,7 @@ pub fn rival_lend_rate_pct(s: &GameState, r: &Rival) -> Option<f64> {
 }
 
 /// privateCredit.ts rivalCanLend: a lending mandate inside the band's top, with the advance in what it can deploy.
-fn rival_can_lend(s: &GameState, town: &super::maturities::Town, r: &Rival, need: f64) -> bool {
+pub fn rival_can_lend(s: &GameState, town: &super::maturities::Town, r: &Rival, need: f64) -> bool {
     if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return false; }
     match rival_lend_rate_pct(s, r) { Some(rate) if !(rate > private_base(s) + PRIVATE_PREMIUM.1) => {}, _ => return false }
     super::position::position_of(s, Some(town), r).deployable >= need

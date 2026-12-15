@@ -532,9 +532,11 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	var si: Dictionary = style_info[fam]
 	var fid := float(fam_id.get(fam, fam_id.get(fam.split("#")[0], 0)))
 	var pal: Array = si["pal"]
-	var k := 0.9 + 0.2 * tint.g
+	# each building its own batch: lighter or darker, warmer or cooler, within its palette
+	var k := 0.84 + 0.3 * tint.g
 	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
-	wc = Color(wc.r * k, wc.g * k * (0.97 + 0.06 * tint.b), wc.b * k)
+	var warm := 0.94 + 0.12 * tint.b
+	wc = Color(wc.r * k * warm, wc.g * k, wc.b * k / warm)
 	var tc: Color = si["trim"]
 	var bc := Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
@@ -1164,6 +1166,14 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		want.append(["bulkhead", Vector2(1.9, 2.2)])
 	else:
 		want.append(["hatch", Vector2(1.4, 0.8)])
+	# mid-rise roofs carry more clutter: a hatch and skylight, packaged units, a second vent stack
+	if floors >= 4 and floors < 15:
+		if _h(bbl + "hk") < 0.7:
+			want.append(["hatch", Vector2(1.4, 0.8)])
+		if area > 300.0 and _h(bbl + "r2") < 0.6:
+			want.append(["rtu", Vector2(1.8, 1.0)])
+		if _h(bbl + "v2") < 0.5:
+			want.append(["vents", Vector2(1.0, 0.8)])
 	if curtain or (str(b["cls"]) == "office" and floors >= 8 and year >= 1946):
 		want.append(["cooling_tower", Vector2(2.8, 1.9)])
 	if not prewar or str(b["cls"]) in ["retail", "office", "industrial"]:

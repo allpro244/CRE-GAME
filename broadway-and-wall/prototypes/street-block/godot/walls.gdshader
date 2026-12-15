@@ -875,8 +875,21 @@ void fragment() {
 		float litk = mix(lit ? 1.0 : 0.0, c.occ * 0.8, avg);
 		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
+		// each window its own state from far off: blinds down, the sky caught in it, or dark
+		if (!curtain) {
+			float ws = hash(vec2(cellk * 1.7 + c.seed * 13.0, c.fl * 2.3 + top));
+			vec3 wv = ws < 0.22 ? vec3(0.62, 0.58, 0.5) : (ws < 0.42 ? vec3(0.42, 0.5, 0.58) : (ws < 0.5 ? vec3(0.03) : g));
+			g = mix(wv, g * 0.8 + vec3(0.08, 0.09, 0.1) * 0.35, avg);
+		}
 		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
 		if (curtain) wavg = mix(c.frame, FD.rgb * 0.5, 0.5);
+		if (!curtain) {
+			// weathering that reads from afar: dirt tails under each window, the top floors sun-faded
+			float sd = c.y0 - c.py;
+			if (sd < 0.0) sd += c.fh;
+			float tail = exp(-sd * 0.9) * clamp((c.hw + 0.2 - abs(c.px - c.jit)) / max(fw, 0.05), 0.0, 1.0);
+			wavg *= (1.0 - 0.28 * (0.3 + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
+		}
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
 		F.metal = mask * (curtain ? (lum(FD.rgb) > 0.2 ? 0.8 : 0.35) : 0.0);
 		F.spec = mix(0.5, 0.7, mask);

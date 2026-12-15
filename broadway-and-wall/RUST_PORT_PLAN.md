@@ -3189,9 +3189,12 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     book's ask, none, a zero ask, months dark), bankRatePct 1736 (each bank's income product on its benchmark as the
     banks' desk calls it, with and without the relationship discount, and the 0.05 floor), shortIndexOf 56 (stored,
     off the policy rate, off the index).
-  - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs); the query uses
-    pricing.rs's, which reads a stored null shortIndex as 0 where TypeScript returns the null itself (no save
-    stores one; JSON cannot round-trip the undefined that TypeScript tests for).
+  - Findings: none differ. TRAP: Rust has two shortIndexOf ports (pricing.rs and economy.rs). On a stored null they
+    differ (economy.rs returns it, as TypeScript does; pricing.rs reads it as 0), but no stored null reaches Rust: the
+    typed state reads a JSON null in an optional number (`shortIndex: Option<JsNum>`) as absent, so the key comes back
+    missing and both take the next route (tried: a replay that stores a null shortIndex fails on the state itself,
+    `$.econ.shortIndex: only in TypeScript`). The query keeps pricing.rs's, proved on the stored, policy and index
+    routes; a save never writes a null there.
   - history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts (batch 2, 13985 replays): propertyTimeline
     841 (holdertax.rs: one row walk now answers both the month's reduced view and the whole events, a comp folded
     in as a trade with its outcome; an old save with no log, a log and the tape holding the same trade),

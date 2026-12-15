@@ -975,18 +975,23 @@ function holderWorks(s: GameState, parcels: ParcelTable, h: { id: string; name: 
  * was saved, and a pure function of the state (the Rust port's replays read
  * states whose anchor differs within one process).
  */
-const DEED_BASIS = new Map<string, { hid: string; gen: number; m: number }>();
+// Kept per parcel table (2026-12-15): two towns share seeds, deed ids and holder ids, and a key with no town in it
+// served the second town the first one's months (a hamlet then a city on one seed in one process: a city opening
+// with four buildings on its tape that it would not have listed alone, and two it would; test/rs-newgame.mjs).
+const DEED_BASIS = new WeakMap<ParcelTable, Map<string, { hid: string; gen: number; m: number }>>();
 function deedBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number | null {
   const traded = s.lastTradeM?.[bbl];
   if (traded !== undefined) return traded;
   const key = `${s.seed}|${s.lifeAnchorM ?? ""}|${bbl}|${s.deedSalt?.[bbl] ?? ""}|${s.deedHolder?.[bbl]?.id ?? ""}`;
-  const got = DEED_BASIS.get(key);
+  let memo = DEED_BASIS.get(parcels);
+  if (!memo) DEED_BASIS.set(parcels, memo = new Map());
+  const got = memo.get(key);
   if (got && (s.holderLife?.[got.hid]?.gen ?? 0) === got.gen) return got.m;
   const h = holderOf(s, parcels, bbl);
   if (!h) return null;
   const m = holderBasisMonth(s, h, bbl);
-  if (DEED_BASIS.size > 200_000) DEED_BASIS.clear();
-  DEED_BASIS.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
+  if (memo.size > 200_000) memo.clear();
+  memo.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
   return m;
 }
 const mod12 = (x: number) => ((x % 12) + 12) % 12;

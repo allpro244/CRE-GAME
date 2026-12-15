@@ -217,7 +217,9 @@ fn _t() -> f64 { T::BUY_CLOSING }
 /// TimSort is one run counted from the start (reversed if strictly descending) and a binary insertion sort of
 /// the rest, so a comparator that is not consistent (a NaN difference falling through to a tie-break) orders as
 /// it does in JavaScript. From 64 up this is a stable sort, which matches V8 only for a consistent comparator.
-pub fn js_sort_by<T>(xs: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
+/// A NaN from the comparator counts as 0, a tie (V8 SortCompareUserFn: `if (NumberIsNaN(v)) return 0`).
+pub fn js_sort_by<T>(xs: &mut [T], cmp_raw: impl Fn(&T, &T) -> f64) {
+    let cmp = |a: &T, b: &T| { let v = cmp_raw(a, b); if v.is_nan() { 0.0 } else { v } };
     let n = xs.len();
     if n < 2 { return; }
     if n >= 64 {

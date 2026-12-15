@@ -40,11 +40,10 @@ pub fn line_bank_of<'a>(s: &'a GameState, r: &Rival) -> Option<&'a Lender> {
         match by.iter_mut().find(|(n, _)| *n == x.lender) { Some(e) => e.1 += x.balance.0, None => by.push((x.lender.clone(), x.balance.0)) }
     }
     let held = |n: &str| by.iter().find(|(m, _)| m == n).map_or(0.0, |e| e.1);
-    // a stable sort on (b - a) as JavaScript's: a NaN comparison counts as equal
-    live.sort_by(|a, b| {
+    // V8's order (firmops::js_sort_by), `x || y` as JavaScript reads it: a NaN or zero first key falls to the book
+    super::firmops::js_sort_by(&mut live, |a, b| {
         let d = held(&b.name) - held(&a.name);
-        let d = if d != 0.0 && !d.is_nan() { d } else { b.book.0 - a.book.0 };
-        if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal }
+        if d != 0.0 && !d.is_nan() { d } else { b.book.0 - a.book.0 }
     });
     Some(live[0])
 }

@@ -2266,4 +2266,5 @@ export function economyByIndustry(s: GameState) {
 // For the Rust port's generated tables (tools/rs-tables.mjs): the books'
 // private constants, read, not changed. CASH_KEEP_M under another name
 // (tenantBooks.ts exports its own, and a bundle keeps neither of two).
-export { PAYOUT_M, DEBT_ADJ_M, TENDER_M, LINK_SHARE, CUSTOMER_CAP, RENT_SHARE, PRICE_DUR_M, PRICE_DEMAND, COST_PER_HIRE_M, Q_DEP, AGGLOM_ELAST, CASH_KEEP_M as ECON_CASH_KEEP_M };
+export { PAYOUT_M, DEBT_ADJ_M, TENDER_M, LINK_SHARE, CUSTOMER_CAP, RENT_SHARE, PRICE_DUR_M, PRICE_DEMAND, COST_PER_HIRE_M, Q_DEP, AGGLOM_ELAST, CASH_KEEP_M as ECON_CASH_KEEP_M,
+  ENTRY_YR, ENTRY_PER_LS, EXIT_YR, TERM_LO as LINK_TERM_LO, TERM_SPAN as LINK_TERM_SPAN, LINKS_PER_FIRM, SWITCH_P, SWITCH_DISTRESS, NO_SEC, Z_RHO as OFF_Z_RHO, Z_SIG as OFF_Z_SIG };

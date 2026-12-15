@@ -39,6 +39,7 @@ pub mod forecasts;
 pub mod flats;
 pub mod pricing;
 pub mod fund;
+pub mod winddown;
 pub mod land;
 pub mod value;
 pub mod street;
@@ -556,6 +557,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
+        "windDownFund" => return lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            winddown::wind_down_fund(s, &mut dv, p, &mut snap);
+            ret(&())
+        }),
+        "sweepDeedLedgers" => winddown::sweep_deed_ledgers(s),
         "tickTrustNote" => fund::tick_trust_note(s),
         "tickFirmHeldLoans" => fund::tick_firm_held_loans(s),
         "appraiseBooks" => lots::with_parcels(|p| mark::appraise_books(s, p)),

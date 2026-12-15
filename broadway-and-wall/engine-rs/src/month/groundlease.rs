@@ -46,7 +46,7 @@ fn bare_land_rec(p: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bb
     r.mix = None;
     Some(r)
 }
-fn land_value(s: &GameState, rec: &ParcelRecord) -> f64 {
+pub(super) fn land_value(s: &GameState, rec: &ParcelRecord) -> f64 {
     let m = super::land::market_of(&s.econ);
     value::LandPx::new(&s.econ, m.as_ref()).value(rec)
 }

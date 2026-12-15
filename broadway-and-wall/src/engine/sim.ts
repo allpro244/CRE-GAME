@@ -1174,7 +1174,7 @@ function* tickMonthSteps(
   // ...and its leasing edge from its own lettings against everyone's (letRecord.ts, step 9.07).
   viaRs("tickLetEdges", s, () => tickLetEdges(s));
   viaRs("tickFund", s, () => tickFund(s));
-  windDownFund(s, parcels);
+  viaRs("windDownFund", s, () => windDownFund(s, parcels));
   // A raise on the road closes once its time is up and the last vehicle is wound up (fund.ts).
   tickFundRaise(s);
   viaRs("tickTrustNote", s, () => tickTrustNote(s));
@@ -2139,7 +2139,7 @@ function* tickMonthSteps(
   }
   // ...and its equity ledger. An exit closes its own; this catches the routes
   // that take a deed with no exit record (a receiver selling a crossed pool).
-  sweepDeedLedgers(s);
+  viaRs("sweepDeedLedgers", s, () => sweepDeedLedgers(s));
 
   // PHYSICAL AND ECONOMIC AGREE AT THE MONTH BOUNDARY.
   //

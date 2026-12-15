@@ -286,7 +286,8 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 		c_edge.fill(-1)
 		for i in n:
 			_spawn(i)
-	radius = clampf(cam_h * 2.2 + 220.0, 260.0, 520.0)
+	# sized so its 320 cars run as close together as flow.gd's (a car every ~12 m of street)
+	radius = clampf(cam_h * 0.6 + 140.0, 160.0, 240.0)
 	var on := cam_h < 900.0
 	if on != active:
 		active = on

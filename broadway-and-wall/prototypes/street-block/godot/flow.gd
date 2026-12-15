@@ -226,7 +226,7 @@ func _dir_from(npos: PackedVector2Array, ea: PackedInt32Array, eb: PackedInt32Ar
 
 
 # ------------------------------------------------------------------ the cars
-# Every lane of every route gets cars at a fixed spacing (a car every 26-60 m at full
+# Every lane of every route gets cars at a fixed spacing (a car every 17-42 m at full
 # density, closer on the busy streets); each car's model, paint and hash are drawn once.
 func _deal() -> void:
 	rng.seed = seed0
@@ -256,7 +256,7 @@ func _deal() -> void:
 		var mixers: int = near_site.get(r, 0)
 		for dir in [1.0, -1.0]:
 			for lane in lanes:
-				var gap := lerpf(60.0, 26.0, dem) * rng.randf_range(0.85, 1.2)
+				var gap := lerpf(42.0, 17.0, dem) * rng.randf_range(0.85, 1.2)
 				var n := int(floor(L / gap))
 				if n == 0:
 					n = 1 if rng.randf() < L / gap else 0

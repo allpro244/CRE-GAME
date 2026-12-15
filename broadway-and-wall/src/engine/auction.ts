@@ -22,12 +22,12 @@
 //                borrower who lost the building.
 //   DEFICIENCY   what it does not clear is the lender's loss — or the
 //                borrower's, where a guarantee was signed.
-import type { ParcelTable } from "@/data/types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { Exit, GameState } from "./types";
 import { logBooks, moveDeposit, monthLabel, nextJulyAfter, closeDeedLedger, mleg, rk } from "./types";
 import { rrange } from "./market";
 import { openReoPortfolio } from "./portfoliosale";
-import { leaveDeedCond, collateralAsIs, resolveRec } from "./value";
+import { leaveDeedCond, collateralAsIs, ownedHoldingValue, resolveRec } from "./value";
 import { lenderPressure, lenderByName, chargeLenderLoss, lenderConstitution } from "./lenders";
 import { markSponsor } from "./sponsor";
 import { depositsOn, settleDeedPayablesAtExit } from "./leasing";
@@ -204,7 +204,7 @@ export function settleForeclosures(s: GameState, parcels: ParcelTable) {
     const h = s.holdings[w.bbl];
     const rec = resolveRec(parcels, s, w.bbl);
     if ((!h?.loan && !(h?.mezz && h.mezz.balance > 0)) || !rec) continue;
-    yoursToLender(s, parcels, w.bbl, rec.address ?? w.bbl);
+    yoursToLender(s, parcels, rec, w.bbl, rec.address ?? w.bbl);
     sold++;
   }
   // a firm's building on a lender's notice: the desk's credit bid takes it to REO
@@ -277,7 +277,7 @@ export function settleForeclosures(s: GameState, parcels: ParcelTable) {
  * loss; a guarantee follows the note it was given on; a competitor holding your
  * paper takes the deed onto its own book.
  */
-function yoursToLender(s: GameState, parcels: ParcelTable, bbl: string, address: string) {
+function yoursToLender(s: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string, address: string) {
   const w = s.workouts![bbl];
   const h = s.holdings[bbl]!;
   const seniorBal = h.loan?.balance ?? 0;
@@ -326,6 +326,32 @@ function yoursToLender(s: GameState, parcels: ParcelTable, bbl: string, address:
     noteDeal(holderFirm, bbl, s.month);
     holderFirm.basis = Math.round((holderFirm.basis ?? 0) + (held?.paid ?? gross));
     if (held) held.payoff = 0;
+  }
+  // THE DESK LISTS ITS REO (2026-12-15). A bank that takes a building on its
+  // credit bid owns it and sells it, as every other REO path does (the bank
+  // lots above, rivals.ts deedInLieu, streetLoans.ts foreclose). Before the
+  // auction went, a lot nobody outbid only left your books: no listing, no
+  // desk owning it, and the register's next read handed it to a private
+  // holder. The desk carries it at what its bid recovered on its own note
+  // (the net, up to its claim: the hole above was charged off already), and
+  // its sale trues up against that (lenders.ts settleReoSale). Where a firm
+  // holds your paper it took the deed onto its own book instead (above).
+  if (!holderFirm) {
+    const est = estimate(s, ownedHoldingValue(s, parcels, h));
+    const lst = Math.round(est * rrange(s, 0.78, 0.9) / 1000) * 1000;
+    const senior = !!h.loan && !w?.junior;
+    const claim = senior ? seniorClaim : mezzClaim;
+    const recovered = senior ? Math.min(seniorClaim, net) : Math.max(0, net - seniorClaim);
+    const hole = senior ? (h.loan?.recourse ? 0 : seniorHole) : (h.mezz?.recourse ? 0 : mezzHole);
+    const book = lenderByName(s, holder) ? Math.max(0, Math.min(claim, recovered)) : 0;
+    s.listings = s.listings.filter((x) => x.bbl !== bbl);
+    s.listings.push({
+      bbl, ask: lst, listedM: s.month,
+      expiresM: s.month + Math.round(rrange(s, 8, 14)), distress: true,
+      reserve: reoReserve(s, rec, bbl, holder, bal, est, lst),
+      receiverFor: holder, reason: "receiver",
+      ...(book > 0 ? { loanBasis: Math.min(est, claim), mark: est, reoBook: book, reoLoss: hole, reoShare: 1 } : {}),
+    });
   }
   // A CREDIT BID IS NOT A PRICE: it is what the lender was owed, not what
   // anyone paid, so it goes on no comps sheet; the lender's resale is the trade.

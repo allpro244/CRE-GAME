@@ -2202,12 +2202,9 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
     It covers the signed and off-market cases and a receiver as payee. The PREP gives firms money.
   - 56 replays match. They reach purchases with and without a loan, three-in-a-month news, firms
     selling (firmSells) and register owners selling (ownerSells).
-  - `frameBid` (no buyer preferred, on a stalled frame) is ported too. It reads the land kernel's pro
-    forma as if vacant, at the market's construction quote, the job's spec and no site-cost draw
-    (developmentProForma's defaults), over the firm's own margin.
-    - The replay `frameBuysAll` covers rivalBuys with nobody preferred on the city's single-use
-      jobs, at three prices. 56 replays match, with purchases in 41.
-    - A mixed-use frame is a named todo (the kernel's mixed programme).
+  - The stalled-frame route (no buyer preferred) is ported too, on dev/city's `orphans::frame_bid`.
+    The replay `frameBuysAll` covers rivalBuys with nobody preferred on the city's single-use jobs,
+    at three prices. 56 replays match, with purchases in 41.
   - The tickRivals body's first look is ported too: a deed you lost to this firm, offered to you
     before the tape (an approach, stamped, if worth the call). It waits on the tickRivals replay.
   - TRAP: `transferDeed`'s `deal` defaults to true.

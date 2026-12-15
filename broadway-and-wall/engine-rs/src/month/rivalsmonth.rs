@@ -31,8 +31,9 @@ fn orphan_to_tape(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts orpha
 fn rescue_orphan(_s: &mut GameState, _p: &P) { todo!("dev/city: rivals.ts rescueOrphan") }
 fn review_own_sites(_s: &mut GameState, _p: &P, _i: usize) { todo!("dev/city: rivals.ts reviewOwnSites") }
 fn note_reserve(_s: &mut GameState, _i: usize, _reserve: f64) { todo!("loans: rivals.ts noteReserve") }
-fn maturity_window(_s: &mut GameState, _p: &P, _i: usize, _wound: &[String]) { todo!("loans: rivals.ts maturityWindow") }
-fn ltv_aim(_s: &GameState, _r: &Rival) -> f64 { todo!("loans: rivals.ts ltvAim") }
+/// rivals.ts maturityWindow (loans: firmdebt::maturity_window(s, &Town, i, &mut wound)); adds the deeds it lists to `wound`.
+fn maturity_window(_s: &mut GameState, _p: &P, _i: usize, _wound: &mut Vec<String>) { todo!("loans: rivals.ts maturityWindow (firmdebt::maturity_window)") }
+fn ltv_aim(_s: &GameState, _r: &Rival) -> f64 { todo!("loans: rivals.ts ltvAim (firmdebt::ltv_aim)") }
 fn quiet_talk_bbls(_s: &GameState) -> Vec<String> { todo!("sales: rivals.ts quietTalkBbls") }
 fn seller_event(_s: &GameState, _p: &P, _i: usize, _rec: &ParcelRecord, _bbl: &str) -> bool { todo!("sales: rivals.ts sellerEvent") }
 /// The quiet route's answer (firmDeals.ts openQuiet): sold to `buyer`, a negotiation open, or nothing doing.
@@ -140,8 +141,8 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let lev = { let town = Town::new(s, p); payout::rival_payout_month(s, &town, i, mo.aum) };
         let m = mind::mind_of(s, &s.rivals[i]);
         let winds_down = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end") || exiting(&s.rivals[i]);
-        let wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { super::firmwinddown::wind_down(s, p, i) } else { Vec::new() };
-        if !stressed(&s.rivals[i]) { maturity_window(s, p, i, &wound); }
+        let mut wound: Vec<String> = if winds_down && !stressed(&s.rivals[i]) { super::firmwinddown::wind_down(s, p, i) } else { Vec::new() };
+        if !stressed(&s.rivals[i]) { maturity_window(s, p, i, &mut wound); }
         let mut to_sell: Vec<String> = Vec::new();
         if !stressed(&s.rivals[i]) {
             leverage_cut(s, p, i, lev, mo.aum, &wound, &mut to_sell);

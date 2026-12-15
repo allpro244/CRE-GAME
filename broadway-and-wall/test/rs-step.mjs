@@ -96,6 +96,37 @@ const ALL = {
   refreshDevelopmentFeasibility: (s) => E.refreshDevelopmentFeasibility(s, parcels, Object.keys(parcels)),
   // value.ts refreshLandQueue (the table's keys as the lots it samples)
   refreshLandQueue: (s) => E.refreshLandQueue(s, parcels, Object.keys(parcels)),
+  // not a step: plans.ts devScheme (the lot alone) for every living firm on every 23rd lot of the table
+  devSchemeAll: (s) => {
+    const U = ["office", "retail", "multifamily", "industrial"];
+    const PIX = ["pad", "strip", "neighborhood", "community", "power", "grocery", "flex", "shallowbay", "bulk", "manufacturing"];
+    const keys = Object.keys(parcels), out = [];
+    for (const r of s.rivals.filter((x) => x.failedM === undefined)) for (let i = 0; i < keys.length; i++) {
+      if (i % 23 !== 5) continue;
+      const rec = E.resolveRec(parcels, s, keys[i]);
+      if (!rec) continue;
+      const d = E.devScheme(s, r, rec);
+      if (!d) { out.push(-9); continue; }
+      out.push(d.site, d.start, d.margin, d.years, U.indexOf(d.use), d.gsf, d.noi, d.letM, d.nonLand, d.floors, d.product ? PIX.indexOf(d.product) : -1, d.winner ? U.indexOf(d.winner) : -1);
+    }
+    // ...and with the map, on every 7th vacant lot: the neighbours it would assemble (plans.ts devScheme's assembly)
+    for (const r of s.rivals.filter((x) => x.failedM === undefined)) for (let i = 0; i < keys.length; i++) {
+      if (i % 7 !== 2 || parcels[keys[i]].class !== "land") continue;
+      const rec = E.resolveRec(parcels, s, keys[i]);
+      if (!rec) continue;
+      const d = E.devScheme(s, r, rec, { parcels, adjacency });
+      if (!d) { out.push(-9); continue; }
+      out.push(d.site, d.start, d.margin, U.indexOf(d.use), d.gsf, d.floors, d.kids.length);
+      for (const k of d.kids) out.push(keys.indexOf(k.bbl), k.price, k.surplus);
+    }
+    return out;
+  },
+  // not a step's whole: dev.ts canvass for every living firm at a few door counts (each moves the firm's cursor)
+  canvassAll: (s) => {
+    const keys = Object.keys(parcels), out = [];
+    for (const r of s.rivals) { if (r.failedM !== undefined) continue; for (const n of [3, 17, 0]) out.push(E.canvass(s, parcels, keys, r, n)); }
+    return out;
+  },
   // dev.ts tickCrews (the trades' workforce against the order book)
   tickCrews: (s) => E.tickCrews(s, Object.keys(parcels)),
   // dev.ts's exit valves, in tickCityGrowth's order: the sheds, every class's glut, the off-map stock
@@ -126,6 +157,13 @@ const ALL = {
         const x = E.planDevelopment(s, parcels, b, "office", 6, 0.6, "gmp", 0.5, { bts: { name: "", sector: "tech", credit, use: "office", sf: 20000, rentPsf, termM: 240, tiPsf: 50, recovery: "base", signedM: s.month } }, undefined, 0.5, 1e6);
         if (!x) out.push(-9); else out.push(...nums(x));
       }
+    }
+    // the build tiers (value.ts BUILD_TIERS) at a wanted leverage, on the first three lots
+    for (const b of lots.slice(0, 3)) for (const u of ["office", "multifamily", "industrial"]) for (const spec of [0.15, 0.75, 0.95]) {
+      const x = E.planDevelopment(s, parcels, b, u, 6, 0.6, "gmp", 0.6, undefined, undefined, spec);
+      if (!x) out.push(-9); else out.push(...nums(x));
+      const w = E.underwriteDevelopment(s, parcels, b, u, 6, 0.62, undefined, spec, 0.6);
+      if (!w) out.push(-9); else out.push(...nums(w.plan), w.clears ? 1 : 0, w.financeable ? 1 : 0, w.appetite);
     }
     // a product's plan (products.ts): every key at its own use, and one at a use it is not, on the lots above and the land
     // lots over 20,000 sf (the town's biggest)
@@ -1504,7 +1542,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["saleProceedsAll", "worthCallAll", "planAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3279,6 +3317,18 @@ const PREP = {
     if (rand() < 0.3) { for (const k in x.econ.rentIdx) x.econ.rentIdx[k] *= 2.5; if (x.econ.effRentIdx) for (const k in x.econ.effRentIdx) x.econ.effRentIdx[k] *= 2.5; }
     else if (rand() < 0.2) x.econ.creditIdx = 0.1;
   },
+  // firms with deeds in districts, cursors part-way round, a firm with none
+  canvassAll: (x) => {
+    const keys = Object.keys(parcels);
+    for (const r of x.rivals) {
+      if (rand() < 0.5) r.bbls = [...r.bbls, ...keys.filter(() => rand() < 0.01)];
+      if (rand() < 0.4) { r.canvass = {}; for (const b of keys.slice(0, 40)) r.canvass[parcels[b].district ?? ""] = Math.floor(rand() * 30); }
+    }
+  },
+  // rents three times today's on most copies: dirt dear enough that a scheme assembles its vacant neighbours (plottage)
+  devSchemeAll: (x) => {
+    if (rand() < 0.7) { const e = x.econ; for (const k in e.rentIdx) e.rentIdx[k] *= 3; if (e.effRentIdx) for (const k in e.effRentIdx) e.effRentIdx[k] *= 3; }
+  },
   // the trades: an order book owed, crews lost, a first month with no memory
   tickCrews: (x) => {
     const e = x.econ;
@@ -4286,6 +4336,8 @@ const { parcels, bbls, adjacency } = city;
 // the parcel table, handed to Rust once (state::PARCELS)
 const PARCELS_TEXT = JSON.stringify(parcels);
 { const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-step: parcels_load: ${n}`); process.exit(1); } }
+// ...and the lot adjacency (state::ADJACENCY), which a firm's scheme assembles on
+{ const n = rs.adjacency_load(JSON.stringify(adjacency ?? null)); if (String(n).startsWith("error")) { console.error(`rs-step: adjacency_load: ${n}`); process.exit(1); } }
 /** The player buys the largest vacant lot its purse carries and builds the tallest job that pencils on it, gc unsigned (tickContractors tenders it). */
 function breakGround(g) {
   const lots = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))
@@ -4354,6 +4406,10 @@ for (const seed of SEEDS) {
       const ts = JSON.parse(text1, reviver);
       let ret;
       // a jittered state the TypeScript refuses (sfc.transfer throws on a non-finite amount) is not a replay
+      // A reader starts on an empty TypeScript land memo, as Rust starts every replay fresh: a reader's land reads
+      // left in the memo (devSchemeAll's, planAll's) were served to the next reader on another state up to a third off a
+      // fresh read (RUST_PORT_PLAN.md, item 5 finding), so a reader's answer depended on the readers run before it.
+      if (READERS.has(step)) E.swapLandMemo(null);
       try { ret = ALL[step](ts); } catch (err) { threw[step] = (threw[step] ?? 0) + 1; if (!f) throw err; continue; }
       const after = JSON.stringify(ts, replacer);
       const want = JSON.parse(after);

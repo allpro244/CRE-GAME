@@ -380,6 +380,18 @@ thread_local! {
     /// The city's parcel table, handed over once (lib.rs `parcels_load`): the steps that read lots take it from here.
     pub static PARCELS: std::cell::RefCell<Option<JsMap<types::ParcelRecord>>> = const { std::cell::RefCell::new(None) };
 }
+thread_local! {
+    /// The city's lot adjacency (TS `adjacency`: bbl -> the bbls touching it), handed over once (lib.rs `adjacency_load`);
+    /// None where the city has none, as TS passes null.
+    pub static ADJACENCY: std::cell::RefCell<Option<JsMap<Vec<String>>>> = const { std::cell::RefCell::new(None) };
+}
+/// Reads the lot adjacency into ADJACENCY ("null" clears it): its size.
+pub fn load_adjacency(text: &str) -> Result<usize, String> {
+    let t: Option<JsMap<Vec<String>>> = serde_json::from_str(text).map_err(|e| format!("adjacency: {e}"))?;
+    let n = t.as_ref().map_or(0, |t| t.len());
+    ADJACENCY.with(|a| *a.borrow_mut() = t);
+    Ok(n)
+}
 /// Reads the parcel table into PARCELS.
 pub fn load_parcels(text: &str) -> Result<usize, String> {
     let t: JsMap<types::ParcelRecord> = serde_json::from_str(text).map_err(|e| format!("parcels: {e}"))?;

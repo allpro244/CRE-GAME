@@ -37,7 +37,7 @@ fn start_plan(p: &super::devplan::Plan) -> super::streetread::StartPlan {
 fn sort_num(v: &mut [f64]) { v.sort_by(|a, b| { let d = a - b; if d < 0.0 { std::cmp::Ordering::Less } else if d > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal } }); }
 
 /// dev.ts redevelopmentBasis: what the site is worth as it stands, against the dirt cleared.
-fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
+pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
     let e = &s.econ;
     let lp = super::value::LandPx::new(e, Some(mk));
     let grade = super::flats::grade_of(s, rec);
@@ -89,7 +89,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                     let mut best: Option<f64> = None;
                     let mut h = f64::NEG_INFINITY;
                     for fl in floor_ladder(use_, floors) {
-                        let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0, None) else { continue };
+                        let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0, None, 0.5, None) else { continue };
                         if !u.financeable && !own_money { continue; }
                         let hi = super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0;
                         if hi > h { h = hi; best = Some(hi); }
@@ -116,7 +116,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                 let mut best_h = f64::NEG_INFINITY;
                 for fl in floor_ladder(use_, floors) {
                     if rec.lotArea.0 * plate * fl < rec.bldgArea.0 * 1.08 { continue; }
-                    let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0, None);
+                    let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0, None, 0.5, None);
                     if let Some(u) = &u { if u.clears && u.appetite > best { best = u.appetite; } }
                     if let Some(u) = u.filter(|u| u.financeable || own_money) {
                         best_h = max(best_h, super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0);

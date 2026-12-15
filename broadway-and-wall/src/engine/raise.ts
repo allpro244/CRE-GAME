@@ -10,7 +10,7 @@
  */
 import type { ParcelTable } from "@/data/types";
 import type { BuildingDesign, Contract, DevUse, GameState, UseMix, BtsCommitment, BuiltClass } from "./types";
-import { cloneState, madopt } from "./types";
+import { adoptState, cloneState } from "./types";
 import { startDevelopment, planDevelopment, devFundingNeed, takeoutHedgeCost, takeoutHedgeRequired, siteDebtAtGroundbreak, projectedDevIrr, type TakeoutKind, type DevPlan } from "./dev";
 import { lpNetIrr } from "./waterfall";
 import { devMix } from "./proforma";
@@ -137,9 +137,7 @@ function closeRaise(s: GameState, parcels: ParcelTable, bbl: string): boolean {
     const job = r.job as unknown as RaiseJob;
     const res = startDevelopment(s, parcels, bbl, job.use, job.floors, job.coverage, job.contract, job.ltc, { ...(job.custom ?? {}), syndicate: { outside: amt, sources: src, clamp: true, pitch: job.pitch } }, job.lender, job.spec);
     if (!res.err) {
-      Object.assign(s, res.s);
-      delete s.monthReserve;   // the month's noted reserves (GameState.monthReserve) were keyed by the firms' objects, which a clone taken back replaces
-      madopt(s, res.s);
+      adoptState(s, res.s);   // (types.ts: the keys the start dropped, and the month's noted reserves, leave the state too)
       closed = true;
     } else why = res.err;
   } else why = `only ${money(have)} of ${money(r.target)} was circled`;

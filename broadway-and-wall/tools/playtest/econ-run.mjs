@@ -87,7 +87,7 @@ for (let i = 0; i < MONTHS; i++) {
       spread: r4(w > 0 ? sp / w : NaN),
     },
     cb: g.creditBook ? { ...g.creditBook } : null,
-    fcl: (g.bankFcls ?? []).length, auc: g.auction?.m === m ? g.auction.lots.length : null,
+    fcl: (g.bankFcls ?? []).length,
     firms: rv.length, fDebt: Math.round(rv.reduce((a, r) => a + (r.debt ?? 0), 0)), fAum: Math.round(rv.reduce((a, r) => a + (r.aum ?? 0), 0)),
     fCash: Math.round(rv.reduce((a, r) => a + (r.cash ?? 0), 0)),
     listings: (g.listings ?? []).length, distress: (g.listings ?? []).filter((l) => l.distress).length,

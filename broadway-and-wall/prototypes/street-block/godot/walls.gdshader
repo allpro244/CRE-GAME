@@ -15,7 +15,7 @@
 // recess with a frame and a room behind it (interior mapping: the view ray is traced through a
 // box one bay wide and one floor high, so floors, ceilings and side walls move with the camera).
 // Far away, where a bay covers a few pixels, the wall switches to its average look (glass share,
-// lit floors at night) so towers do not shimmer and distant walls cost little.
+// lit rooms) so towers do not shimmer and distant walls cost little.
 shader_type spatial;
 render_mode cull_back;
 
@@ -24,7 +24,6 @@ uniform sampler2DArray tex_nor : hint_normal, filter_linear_mipmap_anisotropic, 
 uniform sampler2DArray tex_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_shutter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divides by it)
-uniform float night = 0.0;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
@@ -168,8 +167,7 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	s.rough = 0.05 + 0.05 * wear;
 	s.metal = 0.0;
 	s.spec = 0.5;
-	vec3 lamp = mix(vec3(1.0), vec3(1.0, 0.8, 0.55), night);
-	s.emi = inside * (1.0 - fres * 0.8) * mix(0.1, lit ? 1.7 : 0.04, night) * lamp * (1.0 - cov);
+	s.emi = inside * (1.0 - fres * 0.8) * 0.1 * (1.0 - cov);
 	s.alb = mix(s.alb, frame, cov);
 	s.rough = mix(s.rough, 0.5, cov);
 	return s;
@@ -218,7 +216,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < 0.4 || c.m.x > c.len - 0.4;
 		float sy0 = fh * 0.79;
 		if (py > sy0) {
-			// the sign band: a painted fascia, lettered, lit at night
+			// the sign band: a painted fascia, lettered
 			vec3 sc = vec3(0.08, 0.2, 0.14);
 			if (sr > 0.2) sc = vec3(0.35, 0.07, 0.06);
 			if (sr > 0.4) sc = vec3(0.06, 0.09, 0.2);
@@ -231,7 +229,6 @@ Surf ground_floor(Ctx c, Surf S) {
 			float lx = fract(c.m.x * 1.7);
 			if (abs(sx) < sb * 0.3 && ly > 0.3 && ly < 0.7 && lx < 0.62 && hash(vec2(floor(c.m.x * 1.7), c.seed + si)) > 0.18) {
 				s.alb = sr > 0.9 ? vec3(0.1) : vec3(0.9, 0.85, 0.65);
-				s.emi = night * (sr > 0.5 ? vec3(1.0, 0.85, 0.6) : vec3(1.0, 0.45, 0.35)) * 2.2;
 			}
 			if (ly < 0.08 || ly > 0.92) s.alb = c.frame * 1.2;
 			return s;
@@ -243,7 +240,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			return s;
 		}
 		// a roller shutter pulled down after hours on some shops
-		if (night > 0.5 && sr < 0.28) {
+		if (sr < 0.06) {   // a shop to let: its shutter down
 			Surf s = flat_surf(texture(tex_shutter, vec2(c.m.x / 3.0, -py / 3.0)).rgb * 0.55, 0.5);
 			s.metal = 0.4;
 			return s;
@@ -270,7 +267,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool lit = hash(vec2(si, c.seed)) < 0.85;
 		Surf s = flat_surf(c.FD.rgb * 0.2, 0.05);
 		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, sr, lit);
-		s.emi = inside * (1.0 - c.fres * 0.8) * mix(0.3, lit ? 2.6 : 0.05, night) * mix(vec3(1.0), vec3(1.0, 0.9, 0.75), night);
+		s.emi = inside * (1.0 - c.fres * 0.8) * 0.3;
 		return s;
 	}
 	if (c.gk == G_LOADING) {
@@ -306,7 +303,6 @@ Surf ground_floor(Ctx c, Surf S) {
 				Surf s = flat_surf(masonry ? c.tr * 0.85 : c.frame, 0.4);
 				if (py > dh + 0.15 && py < dh + 0.55 && abs(dx) < 1.2 && fract(dx * 2.5) < 0.6) {   // the street number
 					s.alb = vec3(0.85, 0.75, 0.5); s.metal = 0.8; s.rough = 0.3;
-					s.emi = night * vec3(1.0, 0.85, 0.6) * 1.2;
 				}
 				return s;
 			}
@@ -317,13 +313,13 @@ Surf ground_floor(Ctx c, Surf S) {
 				bool tr_l = g.y > 2.0;
 				if (tr_l && abs(g.y - 2.0) > 0.05 && abs(g.x) < dw - 0.06) {
 					Surf s = flat_surf(c.FD.rgb * 0.5, 0.05); s.metal = 0.6;
-					s.emi = vec3(1.0, 0.8, 0.5) * mix(0.1, 1.4, night) * step(0.3, c.seed);
+					s.emi = vec3(1.0, 0.8, 0.5) * 0.1 * step(0.3, c.seed);
 					return s;
 				}
 				vec3 dc = c.accent;
 				bool glazed = g.y > 1.1 && g.y < 1.85 && abs(abs(g.x) - dw * 0.5) < dw * 0.35;
 				Surf s = flat_surf(dc * (abs(g.x) < 0.02 ? 0.5 : 1.0), 0.45);
-				if (glazed) { s.alb = vec3(0.05); s.emi = vec3(1.0, 0.8, 0.5) * night * 0.6 * step(0.4, c.seed); }
+				if (glazed) s.alb = vec3(0.05);
 				if (abs(fract(g.y / 0.55) - 0.5) > 0.46 && g.y < 1.1) s.alb *= 0.7;
 				return s;
 			}
@@ -332,7 +328,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (fr) return flat_surf(c.frame * 1.3, 0.3);
 			Surf s = flat_surf(c.FD.rgb * 0.25, 0.04); s.metal = 0.1;
 			vec3 inside = room(vec2(g.x, g.y), c.d, dw * 2.0, dh, 10.0, 0.95, true, true) * vec3(1.1, 1.0, 0.85);
-			s.emi = inside * (1.0 - c.fres * 0.8) * mix(0.6, 2.4, night);
+			s.emi = inside * (1.0 - c.fres * 0.8) * 0.6;
 			return s;
 		}
 		if (c.gk == G_LOBBY && !masonry) {
@@ -342,7 +338,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (abs(lx) > mu * 0.5 - 0.08 || py < 0.1 || py > fh - 0.3) return flat_surf(c.frame, 0.35);
 			Surf s = flat_surf(c.FD.rgb * 0.25, 0.04); s.metal = 0.1;
 			vec2 g = vec2(lx, py) + c.d.xy / c.d.z * 0.2;
-			s.emi = room(g, c.d, mu, fh, 9.0, c.r, true, true) * (1.0 - c.fres * 0.8) * mix(0.35, 1.8, night);
+			s.emi = room(g, c.d, mu, fh, 9.0, c.r, true, true) * (1.0 - c.fres * 0.8) * 0.35;
 			return s;
 		}
 	}
@@ -404,7 +400,7 @@ Surf curtain_wall(Ctx c, Surf S) {
 	Surf s = flat_surf(glass * (mirror ? 0.6 : 0.35), 0.03 + 0.04 * vnoise(c.m * 0.3) + 0.02 * c.wear);
 	s.metal = mirror ? 0.8 : 0.35;
 	s.spec = 0.8;
-	s.emi = inside * (1.0 - c.fres) * mix(mirror ? 0.06 : 0.16, lit ? 1.9 : 0.05, night) * mix(vec3(1.0), vec3(1.0, 0.88, 0.68), night);
+	s.emi = inside * (1.0 - c.fres) * (mirror ? 0.06 : 0.16);
 	return s;
 }
 
@@ -727,7 +723,7 @@ void fragment() {
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
 		F.metal = mask * (curtain ? (lum(FD.rgb) > 0.2 ? 0.8 : 0.35) : 0.0);
 		F.spec = mix(0.5, 0.7, mask);
-		F.emi = mask * mix(vec3(0.03) * (1.0 + c.seed), vec3(1.0, 0.82, 0.58) * 0.9 * litk + vec3(0.004), night);
+		F.emi = mask * vec3(0.03) * (1.0 + c.seed);
 		R.alb = mix(R.alb, F.alb, far); R.emi = mix(R.emi, F.emi, far); R.rough = mix(R.rough, F.rough, far);
 		R.metal = mix(R.metal, F.metal, far); R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), far); R.ao = mix(R.ao, 1.0, far); R.spec = mix(R.spec, F.spec, far);
 	}

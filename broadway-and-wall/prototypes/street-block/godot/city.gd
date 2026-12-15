@@ -21,6 +21,7 @@ var tier := 2
 var cam: Camera3D
 var sun: DirectionalLight3D
 var env: Environment
+var atmo: Node3D                 # atmosphere.gd: time of day, sky, weather
 var hud: Label
 var card: Label
 var t_start := 0
@@ -40,6 +41,15 @@ var drag_l := false
 var drag_r := false
 var press_at := Vector2.ZERO
 var dragged := false
+
+# walk mode (F2): a person on the street, eye 1.75 m, buildings block the way
+var walking := false
+var walk_pos := Vector3.ZERO
+var walk_pitch := 0.0
+var walk_grid: Dictionary = {}   # 16 m cell -> building indices whose footprint reaches it
+const WALK_CELL := 16.0
+const WALK_EYE := 1.75
+const WALK_R := 0.35
 
 # buildings for picking
 var B: Array = []            # {ring: PackedVector2Array (x, z), y0, y1, aabb, p: parcel dict or {}}
@@ -212,38 +222,17 @@ func _build_pick_data() -> void:
 			"aabb": AABB(lo, hi - lo), "p": parcel_of.get(str(b["bbl"]), {}), "b": b})
 
 
+# Sun, sky, fog, post-processing: all in atmosphere.gd (time of day, season, weather, tiers).
 func _lights_and_sky() -> void:
-	var az := deg_to_rad(float(V["sun"]["azimuth_deg"]))
-	var el := deg_to_rad(float(V["sun"]["elevation_deg"]))
 	sun = DirectionalLight3D.new()
 	add_child(sun)
-	sun.look_at_from_position(g([sin(az) * cos(el), cos(az) * cos(el), sin(el)]), Vector3.ZERO, Vector3.UP)
-	sun.light_energy = 3.2
-	sun.light_color = Color(1.0, 0.96, 0.9)
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.0
 	env = Environment.new()
-	var sky := Sky.new()
-	sky.sky_material = PhysicalSkyMaterial.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.25
-	env.sdfgi_use_occlusion = true
-	env.sdfgi_cascades = 6
-	env.sdfgi_min_cell_size = 0.25
-	env.glow_bloom = 0.05
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.72, 0.8, 0.9)
-	env.fog_depth_begin = 600.0
-	env.fog_depth_end = 5000.0
-	env.fog_density = 0.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	atmo = preload("res://atmosphere.gd").new()
+	add_child(atmo)
+	atmo.setup(sun, env)
 
 
 func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
@@ -259,6 +248,7 @@ func _label(text: String, at: Vector3, size: int, col: Color) -> Label3D:
 	l.outline_modulate = Color(0, 0, 0, 0.85)
 	l.no_depth_test = true
 	l.render_priority = 10
+	l.layers = 2   # labels sit on their own layer: cloud-shadow decals and reflection probes skip them
 	add_child(l)
 	return l
 
@@ -306,17 +296,16 @@ func apply_tier(t: int) -> void:
 	for mi in prop_mm:
 		mi.visibility_range_end = prop_end + CELL * 0.7   # measured to the cell's centre
 	var vp := get_viewport()
-	env.sdfgi_enabled = t == 2
-	env.ssil_enabled = t == 2
-	env.ssr_enabled = t == 2
-	env.ssao_enabled = t >= 1
-	env.glow_enabled = t >= 1
 	vp.use_taa = t >= 1
 	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = [0.75, 1.0, 1.0][t]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][t], true)
+	# lighting per tier (SSAO, SSIL, SSR, SDFGI, glow, shadow splits, lamp lights, probe): atmosphere.gd
+	var w = get("world")
+	if w != null:
+		atmo.attach_world(w)
+	atmo.set_tier(t)
 	frame_ms.clear()
 
 
@@ -342,6 +331,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
+		if walking and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			dist = max(float(V["camera"]["min_dist"]), dist * 0.87)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
@@ -359,13 +350,16 @@ func _unhandled_input(e: InputEvent) -> void:
 		var mm := e as InputEventMouseMotion
 		if drag_l and (mm.position - press_at).length() > 4.0:
 			dragged = true
-		if drag_l and dragged:
+		if walking and (drag_l and dragged or drag_r):
+			yaw -= mm.relative.x * 0.004
+			walk_pitch = clamp(walk_pitch - mm.relative.y * 0.004, -1.3, 1.3)
+		elif drag_l and dragged:
 			var k := dist * 0.0016
 			var right := Vector3(cos(yaw), 0, -sin(yaw))
 			var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 			focus -= right * mm.relative.x * k
 			focus += fwd * mm.relative.y * k
-		if drag_r:
+		if drag_r and not walking:
 			yaw -= mm.relative.x * 0.005
 			pitch_off = clamp(pitch_off + mm.relative.y * 0.004, -1.2, 1.2)
 	elif e is InputEventKey and e.pressed:
@@ -377,6 +371,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				overlay_mode = (overlay_mode + 1) % OVERLAYS.size()
 				_build_overlay()
 			KEY_B: start_bench()
+			KEY_F2: set_walking(not walking)
 			KEY_H: hud.visible = not hud.visible
 			KEY_F11:
 				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -437,6 +432,103 @@ func _keys_blocked() -> bool:
 
 func _fly_step(_delta: float) -> void:
 	pass
+
+
+# ------------------------------------------------------------------ walk mode
+
+func set_walking(on: bool) -> void:
+	if on == walking:
+		return
+	walking = on
+	if on:
+		_build_walk_grid()
+		walk_pos = Vector3(focus.x, 0.0, focus.z)
+		walk_pitch = 0.0
+		walk_pos = _walk_free(walk_pos)
+		cam.near = 0.05
+		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
+	else:
+		focus = Vector3(walk_pos.x, 0.0, walk_pos.z)
+		dist = max(dist, 120.0)
+		cam.near = 0.1
+	_walk_changed(on)
+
+
+func _walk_changed(_on: bool) -> void:
+	pass
+
+
+func _build_walk_grid() -> void:
+	walk_grid.clear()
+	for i in B.size():
+		var x: Dictionary = B[i]
+		if float(x["y0"]) > WALK_EYE:   # overhangs and upper volumes do not block the pavement
+			continue
+		var box: AABB = x["aabb"]
+		var c0 := Vector2i(floori(box.position.x / WALK_CELL), floori(box.position.z / WALK_CELL))
+		var c1 := Vector2i(floori(box.end.x / WALK_CELL), floori(box.end.z / WALK_CELL))
+		for cx in range(c0.x, c1.x + 1):
+			for cz in range(c0.y, c1.y + 1):
+				var k := Vector2i(cx, cz)
+				if not walk_grid.has(k):
+					walk_grid[k] = []
+				walk_grid[k].append(i)
+
+
+# push a point out of every footprint it is inside or within WALK_R of
+func _walk_free(p: Vector3) -> Vector3:
+	var q := Vector2(p.x, p.z)
+	for _iter in 4:
+		var moved := false
+		var k := Vector2i(floori(q.x / WALK_CELL), floori(q.y / WALK_CELL))
+		for i in walk_grid.get(k, []):
+			var r: PackedVector2Array = B[i]["ring"]
+			var inside := Geometry2D.is_point_in_polygon(q, r)
+			var best := INF
+			var near := q
+			for j in r.size():
+				var c := Geometry2D.get_closest_point_to_segment(q, r[j], r[(j + 1) % r.size()])
+				var d := q.distance_to(c)
+				if d < best:
+					best = d; near = c
+			if inside:
+				var out := (near - q).normalized() if best > 1e-4 else Vector2.RIGHT
+				q = near + out * WALK_R
+				moved = true
+			elif best < WALK_R:
+				q = near + (q - near).normalized() * WALK_R
+				moved = true
+		if not moved:
+			break
+	return Vector3(q.x, p.y, q.y)
+
+
+func _walk_step(delta: float) -> void:
+	var v := Vector3.ZERO
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	if not _keys_blocked():
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v += fwd
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v -= fwd
+		if Input.is_key_pressed(KEY_D): v += right
+		if Input.is_key_pressed(KEY_A): v -= right
+		if Input.is_key_pressed(KEY_LEFT): yaw += delta * 1.2   # Q/E turn in _process
+		if Input.is_key_pressed(KEY_RIGHT): yaw -= delta * 1.2
+	if v != Vector3.ZERO:
+		var speed := 6.0 if Input.is_key_pressed(KEY_SHIFT) else 1.6
+		# small steps so a fast frame cannot tunnel through a thin wall
+		var step := v.normalized() * speed * delta
+		var n := int(ceil(step.length() / 0.25))
+		for _k in max(n, 1):
+			walk_pos = _walk_free(walk_pos + step / max(n, 1))
+	var look := Vector3(-sin(yaw) * cos(walk_pitch), sin(walk_pitch), -cos(yaw) * cos(walk_pitch))
+	var eye := walk_pos + Vector3(0, WALK_EYE + _ground_y(walk_pos), 0)
+	cam.look_at_from_position(eye, eye + look, Vector3.UP)
+
+
+# pavement stands a kerb above the road; overridden where the world knows the ground
+func _ground_y(_p: Vector3) -> float:
+	return 0.0
 
 
 func _bbl_parts(i: int) -> Array:
@@ -578,6 +670,8 @@ func _process(delta: float) -> void:
 		_shot_step()
 	else:
 		_fly_step(delta)
+		if walking:
+			_walk_step(delta)
 		var v := Vector3.ZERO
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
@@ -588,8 +682,9 @@ func _process(delta: float) -> void:
 		if keys and Input.is_key_pressed(KEY_A): v -= right
 		if keys and Input.is_key_pressed(KEY_Q): yaw += delta * 1.2
 		if keys and Input.is_key_pressed(KEY_E): yaw -= delta * 1.2
-		focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
-		_place_map_camera()
+		if not walking:
+			focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+			_place_map_camera()
 		hover_t += delta
 		if hover_t > 0.1 and not drag_l and not drag_r:
 			hover_t = 0.0
@@ -599,10 +694,12 @@ func _process(delta: float) -> void:
 	var far: float = V["tiers"]["label_far"]
 	for l in district_labels:
 		l.visible = h > far
+	# down among the buildings (under ~40 m) the street speaks for itself: no floating names or values
+	var street := walking or h < 40.0
 	for l in near_labels:   # place names: the neighbourhood you are looking at, not the whole city at once
-		l.visible = h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
+		l.visible = not street and h < 600.0 and l.global_position.distance_to(cam.global_position) < 900.0
 	for l in badges:        # values: only near enough to read which building they belong to
-		l.visible = l.global_position.distance_to(cam.global_position) < 450.0
+		l.visible = not street and l.global_position.distance_to(cam.global_position) < 450.0
 
 	hud_t += delta
 	if hud_t > 0.25:

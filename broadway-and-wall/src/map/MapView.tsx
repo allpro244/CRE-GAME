@@ -94,7 +94,6 @@ function mapPaintSig(g: GameState | null | undefined): string {
     Object.keys(g.merged ?? {}).length,
     leased,
     g.econ.phase,
-    g.auction?.m ?? "",
     (g.bankFcls ?? []).length,
     Object.keys(g.blockD ?? {}).length,
     (g.lines ?? []).map((l) => `${l.id}:${l.annM}:${l.openM}:${l.siteBbl ?? l.bbl ?? ""}`).join(","),
@@ -1707,10 +1706,9 @@ export default function MapView() {
     layer.setRetail(ret);
     layer.setOccupancy(occ);
     layer.setCondition(cond);
-    // the courthouse on the door: auction lots, noticed foreclosures, and
-    // owned balloons inside eighteen months — cycle risk on the skyline.
+    // the courthouse on the door: noticed foreclosures, and owned balloons
+    // inside eighteen months — cycle risk on the skyline.
     const notices = new Set<string>();
-    for (const l of game.auction?.lots ?? []) if (game.month < (game.auction?.m ?? 0)) notices.add(l.bbl);
     for (const f of game.bankFcls ?? []) notices.add(f.bbl);
     for (const h of Object.values(game.holdings)) {
       if (!h.loan) continue;

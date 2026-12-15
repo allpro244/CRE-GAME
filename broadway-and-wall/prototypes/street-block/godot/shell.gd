@@ -5,7 +5,7 @@
 # map and starts the run this city was built from. Both sides talk in small
 # JSON messages:
 #   page → here   ipc_message      {t:"ui",over} {t:"typing",on} {t:"sel",bbl} {t:"fly",bbl}
-#                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"}
+#                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"} {t:"walk",on}
 #   here → page   post_message     {t:"click"|"dbl"|"hover", bbl}
 # Every mouse and key event reaches both; the page says when the pointer is over
 # a panel, and the camera ignores the mouse there.
@@ -23,6 +23,10 @@ var fly_t := 1.0
 var status: Label
 var world: Node3D
 var dyn_items: Array = []
+var life: Node3D                 # traffic, people, signs (life.gd), under the world
+var sign_items: Array = []
+var sale_bbls: Array = []
+var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
 var owned_list: Array = []
 var placed := false
 # The web view forwards clicks but its mouse-move events carry no movement, so a
@@ -102,7 +106,10 @@ func _on_ipc(msg: String) -> void:
 			var parts: Array = by_bbl.get(str(b), []) if b != null else []
 			_select(parts[0] if parts.size() > 0 else -1)
 		"fly":
+			set_walking(false)
 			_fly(str(m.get("bbl", "")))
+		"walk":
+			set_walking(bool(m.get("on", not walking)))
 		"lens":
 			var l := str(m.get("lens", "none"))
 			var mode := 1 if l == "land" else (2 if l == "demand" else 0)
@@ -114,11 +121,25 @@ func _on_ipc(msg: String) -> void:
 			_build_owned(owned_list)
 		"city":
 			_apply_city(m["city"])
+		"sky":
+			# the game's month and weather (step 4, light): atmosphere.gd
+			if atmo:
+				atmo.set_sky(m)
+		"signs":
+			sign_items = m.get("items", [])
+			if life: life.set_signs(sign_items)
+		"sale":
+			sale_bbls = m.get("bbls", [])
+			if life: life.set_sale(sale_bbls)
+		"market":
+			market = m
+			if life: life.set_market(market)
 		"dyn":
 			dyn_items = m.get("items", [])
 			if world:
 				world.set_dyn(dyn_items)
 				_rebuild_pick()
+			if life: life.set_dyn(dyn_items)
 
 
 func _select(i: int) -> void:
@@ -157,6 +178,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.pressed and e.keycode == KEY_F11:
 			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif e.pressed and e.keycode == KEY_F2 and not typing:
+			set_walking(not walking)
 		elif e.pressed and e.keycode == KEY_F3:
 			hud.visible = not hud.visible
 		return
@@ -183,6 +206,10 @@ func _process(delta: float) -> void:
 	if h != last_hover:
 		last_hover = h
 		_send({"t": "hover", "bbl": h if h != "" else null})
+
+
+func _walk_changed(on: bool) -> void:
+	_send({"t": "walk", "on": on})
 
 
 func _fly(bbl: String) -> void:
@@ -286,6 +313,7 @@ func _apply_city(payload: Dictionary) -> void:
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
+	_attach_life(payload)
 	_rebuild_pick()
 	_make_labels()
 	apply_tier(tier)
@@ -306,6 +334,16 @@ func _apply_city(payload: Dictionary) -> void:
 	if overlay_mode > 0:
 		_build_overlay()
 	_build_owned(owned_list)
+
+
+func _attach_life(payload: Dictionary) -> void:
+	life = preload("res://life.gd").new()
+	world.add_child(life)
+	life.build(payload)
+	life.set_signs(sign_items)
+	life.set_sale(sale_bbls)
+	if not market.is_empty(): life.set_market(market)
+	life.set_dyn(dyn_items)
 
 
 # Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
@@ -341,7 +379,7 @@ func _rebuild_pick() -> void:
 			by_bbl[bbl].append(i)
 
 
-# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--night=0..1] [--tier=0|1|2] [--frames=N]
+# --shot=out.png [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]
 # Build the city from --payload-file, put the camera there (payload metres: x east, y north),
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
@@ -358,13 +396,6 @@ func _one_shot(out: String) -> void:
 				dist = float(v[2])
 				if v.size() > 3: yaw = deg_to_rad(float(v[3]))
 				if v.size() > 4: pitch_off = float(v[4])
-			"--night":
-				if world: world.set_night(float(kv[1]))
-				# a stand-in dusk for pictures until step 4's sky does it: the lit windows need the dark
-				var nv := float(kv[1])
-				sun.light_energy *= 1.0 - 0.97 * nv
-				env.background_energy_multiplier = 1.0 - 0.94 * nv
-				env.ambient_light_energy *= 1.0 - 0.85 * nv
 			"--tier":
 				apply_tier(int(kv[1]))
 			"--frames":
@@ -377,6 +408,25 @@ func _one_shot(out: String) -> void:
 					l.visible = false
 				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
 				sun.directional_shadow_max_distance = 400.0
+			"--walk":   # --walk=x,y,yaw_deg[,pitch_deg]: stand on the street there
+				var w := kv[1].split(",")
+				focus = Vector3(float(w[0]), 0, -float(w[1]))
+				yaw = deg_to_rad(float(w[2]))
+				set_walking(true)
+				if w.size() > 3: walk_pitch = deg_to_rad(float(w[3]))
+			"--dyn-file":
+				# a JSON array of dyn items (dynItems.ts), or {dyn, signs, sale} from tools/life.sh
+				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))
+				if j is Dictionary:
+					_on_ipc(JSON.stringify({"t": "dyn", "items": j.get("dyn", [])}))
+					_on_ipc(JSON.stringify({"t": "signs", "items": j.get("signs", [])}))
+					_on_ipc(JSON.stringify({"t": "sale", "bbls": j.get("sale", [])}))
+					if j.has("market"):
+						var mk: Dictionary = j["market"]
+						mk["t"] = "market"
+						_on_ipc(JSON.stringify(mk))
+				elif j is Array:
+					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 	for i in frames:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(out)

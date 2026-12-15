@@ -52,6 +52,7 @@ var bufs: Array = []
 var cnt: Array = []
 var pend: Array = []                # this frame's figures before their level of detail is chosen
 var eye := Vector3.ZERO             # the camera (life.gd), for each figure's level of detail
+var clear_r := 0.0                   # --life-clear: nobody placed within this of the eye
 const LOD_M := [22.0, 70.0]
 var buf := PackedFloat32Array()
 var centre := Vector2.ZERO
@@ -72,6 +73,11 @@ const SHIRTS := [
 
 func build(P: Dictionary) -> void:
 	rng.seed = int(P["source"].get("seed", 1)) + 17
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--life-seed="):
+			rng.seed = int(a.get_slice("=", 1)) + 17   # (beauty.sh: the same crowd every take)
+		elif a.begins_with("--life-clear="):
+			clear_r = float(a.get_slice("=", 1))       # nobody placed this close to the eye
 	# lot centroids and demand on a 50 m grid: which side of a kerb the lots are, and how busy
 	var cents := {}
 	for p in P["parcels"]:
@@ -243,7 +249,8 @@ func _spawn(i: int) -> void:
 	# somewhere on this kerb inside the camera's circle (a kerb round a block runs far past it)
 	p_s[i] = rng.randf() * L
 	for attempt in 8:
-		if _pos_at(path, p_s[i]).distance_squared_to(centre) < radius * radius * 0.8:
+		var q0: Vector2 = _pos_at(path, p_s[i])
+		if q0.distance_squared_to(centre) < radius * radius * 0.8 and (clear_r <= 0.0 or Vector2(eye.x, -eye.z).distance_to(q0) > clear_r):
 			break
 		p_s[i] = rng.randf() * L
 	p_dir[i] = 1.0 if rng.randf() < 0.5 else -1.0

@@ -12,7 +12,7 @@
 
 def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tumble=0.11,
          sill=0.3, hatch=False, sign=False, steel=False, lo=False, flat_roof=False, van=False,
-         kind="car", p=None, y0=0.0, axles=None, rake_f=20.0, rake_r=15.0, corner=None):
+         kind="car", p=None, y0=0.0, axles=None, rake_f=20.0, rake_r=15.0, corner=None, suv=False):
     """cab = (rear screen base y, rear screen top y, front screen top y, front screen base y).
     kind: "car", "cab" (a truck's cab: no wheels, lamps of its own; drawn into p at y0) or "bus".
     rake_f, rake_r: the ends lean back from the bumper to the bonnet or boot lip, in degrees."""
@@ -84,6 +84,9 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
         zs = belt + 0.03 * (cr - y) / L          # the shoulder line rises a little to the tail
         zt = top(y)
         dk = deck(y)
+        # where the bonnet falls to the nose the shoulder falls with it (one clean panel: the
+        # wings' tops may not stand above the bonnet's edge)
+        zs = min(zs, dk - 0.03)
         g = max(0.0, min(1.0, (zt - dk - 0.02) / 0.3))     # 0 the deck, 1 a full greenhouse
         zm = max((zb + zs) * 0.5, zb + 0.04)
         lower = [(0.0, zb), (w * 0.9, zb), (w * 0.985, min(zb + 0.05, zm)), (w, zm), (w * 0.995, zs - 0.05), (w * 0.985, zs),
@@ -146,14 +149,26 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
             for l in f.loops:
                 l[col] = rg
                 l[uvl].uv = (0, 0)
+    caps = []
     for ring, _, _ in (rings[0], rings[-1]):
         try:
             f = bm.faces.new(ring)
+            f.smooth = False
+            caps.append(f)
             for l in f.loops:
                 l[col] = PAINT
         except ValueError:
             pass
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    # the nose and tail panels: their own normals (one big panel blended into the curved sides
+    # shaded blotchy), cut loose along their rims
+    caps = [f for f in caps if f.is_valid]
+    bmesh.ops.split_edges(bm, edges=list({e for f in caps for e in f.edges}))
+    # (filled with even triangles, smooth among themselves: the rake bends the panel, and a fan
+    # of long thin triangles across it showed as folds)
+    tri = bmesh.ops.triangulate(bm, faces=caps, quad_method="BEAUTY", ngon_method="BEAUTY")
+    for f in tri["faces"]:
+        f.smooth = True
     # the ends lean back from the bumper to the bonnet's and the boot's lip (a wall there reads
     # as a toy's), and the bumpers tuck in under the body's sides
     zf = sill + 0.12
@@ -196,38 +211,120 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
         k = sstep(1.0 - d / 0.45)
         return y - math.copysign(max(0.0, z - zf) * (tf if y > 0 else tr) * k, y)
 
-    def corner_lamp(zc, hz, front, rgba, n=7):
-        # a lamp unit set into the corner: small facets along the plan's curve from the face
-        # across the end round onto the wing, each turned to the surface there
+    rad = corner if corner is not None else (0.42 if not van else 0.25)
+
+    def surf(x, y, z):
+        # a point on the body's skin as it was sheared and tucked (the ends rake back, the
+        # bumpers' bottoms tuck in)
+        d = h - abs(y)
+        k = sstep(1.0 - d / 0.45) if d < 0.45 else 0.0
+        if z < zf + 0.05:
+            x *= 1.0 - 0.035 * k
+        return Vector((x, ry(y, z), z))
+
+    def path(x_in, wrap, front, n):
+        # along the plan's end from x_in (on the end panel) round the corner by wrap of the
+        # quarter turn: [(x, y, nx, ny)], for the right side (+x)
+        pts = []
+        x0 = W / 2 - rad
+        m = max(2, n // 3)
+        for k in range(m):
+            x = x_in + (x0 - x_in) * k / m
+            pts.append((x, h, 0.0, 1.0))
+        for k in range(n - m + 1):
+            a = wrap * (math.pi / 2) * k / (n - m)
+            pts.append((x0 + rad * math.sin(a), h - rad + rad * math.cos(a), math.sin(a), math.cos(a)))
+        if not front:
+            pts = [(x, -y, nx, -ny) for (x, y, nx, ny) in pts]
+        return pts
+
+    def band(pts, z0, z1, proud, depth, rgba, s=1):
+        # one closed strip lying on the skin along pts (a lamp's housing, a bumper), z0 to z1
+        tb = bmesh.new()
+        tc = tb.loops.layers.color.new("Col")
+        tu = tb.loops.layers.uv.new("UVMap")
+        cols = []
+        for (x, y, nx, ny) in pts:
+            ring = []
+            for (z, out) in ((z0, proud), (z1, proud), (z1, -depth), (z0, -depth)):
+                q = surf(s * x, y, z) + Vector((s * nx, ny, 0.0)) * out
+                ring.append(tb.verts.new(q))
+            cols.append(ring)
+        for i in range(len(cols) - 1):
+            for j in range(4):
+                tb.faces.new((cols[i][j], cols[i][(j + 1) % 4], cols[i + 1][(j + 1) % 4], cols[i + 1][j]))
+        tb.faces.new(cols[0])
+        tb.faces.new(list(reversed(cols[-1])))
+        bmesh.ops.recalc_face_normals(tb, faces=tb.faces)
+        for f in tb.faces:
+            f.smooth = False
+            for l in f.loops:
+                l[tc] = rgba
+                l[tu].uv = (0, 0)
+        me = bpy.data.meshes.new("band")
+        tb.to_mesh(me)
+        tb.free()
+        p.bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+
+    def on_face(x, z, front, out, size, rgba, cyl=False):
+        # a part on the raked end panel, tilted with it (a grille, a plate, a reflector)
+        y = h if front else -h
+        c = surf(x, y, z)
+        c.y += out if front else -out
+        tilt = math.radians(rake_f if front else -rake_r)
+        rot = Matrix.Rotation(tilt, 3, "X")
+        if cyl:
+            res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=12, radius1=size[0], radius2=size[0], depth=size[1])
+            for v in res["verts"]:
+                v.co = rot @ (Matrix.Rotation(math.pi / 2, 3, "X") @ v.co) + c
+            p._paint(list({f for v in res["verts"] for f in v.link_faces}), rgba, (0, 0))
+        else:
+            p.box(c, size, rgba, rot=rot)
+
+    def lamp_unit(zc, hz, front):
+        # a lamp set into the corner: a dark housing wrapped from the end panel onto the wing,
+        # and in it the lit parts (front: two round reflectors with their bulbs, a running
+        # light along the top, the amber indicator at the outer end; rear: the red lens with
+        # a white reversing lamp at its inner end)
+        x_in = W / 2 - rad - (0.24 if not van else 0.16)
+        wrap = 0.62
+        n = 10 if lo else 16
+        pts = path(x_in, wrap, front, n)
         for s in (-1, 1):
-            r = corner if corner is not None else (0.42 if not van else 0.25)
-            for k in range(n):
-                t = k / (n - 1)
-                # from 0.2 m in from the corner on the end face, round to 0.15 m onto the side
-                if t < 0.45:
-                    x = W / 2 - r - 0.2 * (1.0 - t / 0.45)
-                    y = h - 0.004
-                    yaw = 0.0
-                else:
-                    a = (t - 0.45) / 0.55 * (math.pi / 2) * 0.85
-                    x = W / 2 - r + r * math.sin(a)
-                    y = h - r + r * math.cos(a)
-                    yaw = a
-                yy = y if front else -y
-                inn = 0.018
-                xx = x - (inn * math.sin(yaw))
-                yy = yy - math.copysign(inn * math.cos(yaw), yy)
-                p.box((s * xx, ry(yy, zc), zc), (0.11, 0.05, hz), rgba,
-                      rot=Matrix.Rotation(-s * yaw if front else s * yaw, 3, "Z"))
+            if front:
+                band(pts, zc - hz / 2, zc + hz / 2, 0.004, 0.03, BLACK, s)
+                band(pts[1:-2], zc + hz / 2 - 0.022, zc + hz / 2 - 0.008, 0.008, 0.005, HEAD, s)
+                band(pts[-5:], zc - hz / 2 + 0.01, zc - 0.005, 0.008, 0.005, AMBER, s)
+                if not lo:
+                    for xr in (x_in + 0.06, x_in + 0.16):
+                        on_face(s * xr, zc - 0.01, True, 0.006, (0.034, 0.01), CHROME, cyl=True)
+                        on_face(s * xr, zc - 0.01, True, 0.012, (0.014, 0.01), HEAD, cyl=True)
+            else:
+                band(pts, zc - hz / 2, zc + hz / 2, 0.004, 0.03, BLACK, s)
+                band(pts[2:-1], zc - hz / 2 + 0.012, zc + hz / 2 - 0.012, 0.008, 0.005, TAIL, s)
+                band(pts[:3], zc - hz / 2 + 0.012, zc + hz / 2 - 0.012, 0.008, 0.005, CHROME, s)
+
     # lamps set into the corners, wrapping onto the wings
     if bus:
+        # a bus's lamps: a dark housing low on each side of the flat front, two reflectors and
+        # their bulbs in it, the indicator at the outer end; tall red lenses at the back
         for s in (-1, 1):
-            p.box((s * (W / 2 - 0.35), h + 0.005, sill + 0.45), (0.36, 0.05, 0.16), HEAD)
-            p.box((s * (W / 2 - 0.15), -h - 0.005, sill + 0.6), (0.2, 0.05, 0.4), TAIL)
+            xc = s * (W / 2 - 0.4)
+            zl = sill + 0.42
+            on_face(xc, zl, True, 0.006, (0.44, 0.03, 0.17), BLACK)
+            if not lo:
+                for dx in (-0.12, 0.04):
+                    on_face(xc + s * dx, zl, True, 0.02, (0.05, 0.012), CHROME, cyl=True)
+                    on_face(xc + s * dx, zl, True, 0.026, (0.02, 0.012), HEAD, cyl=True)
+            on_face(xc + s * 0.16, zl, True, 0.022, (0.07, 0.012, 0.12), AMBER)
+            on_face(s * (W / 2 - 0.16), sill + 0.6, False, 0.006, (0.22, 0.03, 0.44), BLACK)
+            on_face(s * (W / 2 - 0.16), sill + 0.66, False, 0.02, (0.18, 0.01, 0.28), TAIL)
+            on_face(s * (W / 2 - 0.16), sill + 0.44, False, 0.02, (0.18, 0.01, 0.08), AMBER)
     else:
-        corner_lamp(nose - 0.07, 0.085, True, HEAD)
+        lamp_unit(nose - 0.075, 0.1, True)
         if kind != "cab":
-            corner_lamp((deck_r - 0.08) if not hatch else min(deck_r + 0.1, roof - 0.3), 0.1, False, TAIL)
+            lamp_unit((deck_r - 0.08) if not hatch else min(deck_r + 0.1, roof - 0.3), 0.11, False)
     for s in (-1, 1):
         if not bus:
             p.box((s * (halfw(h - 0.45) + 0.003), h - 0.45, nose - 0.12), (0.02, 0.08, 0.035), AMBER)
@@ -235,8 +332,18 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
             # the mirror on its arm by the A pillar; door handles on the shoulder
             big = kind in ("cab", "bus")
             mz = belt + (0.5 if big else 0.1)
-            p.box((s * (halfw(cf) + (0.2 if big else 0.07)), cf - 0.12, mz), (0.06 if big else 0.12, 0.08, 0.3 if big else 0.1), BLACK if big else PAINT)
-            p.bar(Vector((s * (halfw(cf) - 0.02), cf - 0.1, mz - 0.04)), Vector((s * (halfw(cf) + (0.18 if big else 0.05)), cf - 0.12, mz - 0.01)), 0.02, BLACK)
+            if big:
+                p.box((s * (halfw(cf) + 0.2), cf - 0.12, mz), (0.06, 0.08, 0.3), BLACK)
+                p.bar(Vector((s * (halfw(cf) - 0.02), cf - 0.1, mz - 0.04)), Vector((s * (halfw(cf) + 0.18), cf - 0.12, mz - 0.01)), 0.02, BLACK)
+            else:
+                # a car's mirror: a small body-coloured housing on a short arm from the door's
+                # front corner under the A pillar (a black sail plate there), its glass behind
+                xd = halfw(cf - 0.15)
+                my = cf - 0.17
+                p.box((s * (xd - 0.01), my + 0.02, belt + 0.035), (0.04, 0.16, 0.07), BLACK)            # the sail
+                p.box((s * (xd + 0.045), my, belt + 0.06), (0.09, 0.05, 0.035), PAINT)                  # the arm
+                p.box((s * (xd + 0.13), my, belt + 0.085), (0.15, 0.075, 0.095), PAINT, taper=0.82)     # the housing
+                p.box((s * (xd + 0.13), my - 0.04, belt + 0.085), (0.13, 0.008, 0.075), GLASS)          # the glass
             if not bus:
                 for yy in ((cf + crt) / 2 + 0.25, (cr + cft) / 2 - 0.45) if kind == "car" and not van else (cf - 0.4,):
                     p.box((s * (halfw(yy) + 0.004), yy, belt - 0.07), (0.02, 0.16, 0.025), CHROME)
@@ -253,21 +360,56 @@ def car3(name, L, W, wb, wr, oh_f, belt, roof, nose, deck_r, cab, inset=0.1, tum
         p.box((0, h + 0.02, sill + 0.1), (W * 0.96, 0.08, 0.22), BLACK)
         p.box((0, -h - 0.02, sill + 0.1), (W * 0.96, 0.08, 0.22), BLACK)
     else:
-        # the grille: a dark mouth with chrome bars, set back on the rake; the bumpers' black
-        # lower lips, tucked under the body; plain plates
-        gz = nose - 0.14
+        # the grille: a dark mouth on the raked panel, tilted with it, a chrome surround and a
+        # mesh of bars; the bumpers wrapped round the ends on the body (a body-coloured cover,
+        # a black lower lip and, in front, the intake with its own mesh); the plates in holders
         big = kind == "cab"
-        p.box((0, ry(h, gz) + 0.004, gz), (W * (0.6 if big else 0.42), 0.03, 0.4 if big else 0.12), BLACK)
+        gz = nose - (0.2 if big else 0.13)
+        gw = W * (0.6 if big else 0.4); gh = 0.4 if big else 0.11
+        on_face(0, gz, True, 0.004, (gw, 0.03, gh), BLACK)
         if not lo:
-            for k in range(6 if big else 3):
-                zz = gz - (0.16 if big else 0.04) + k * (0.07 if big else 0.04)
-                p.box((0, ry(h, zz) + 0.02, zz), (W * (0.58 if big else 0.4), 0.01, 0.01), CHROME)
-        p.box((0, h - 0.04, sill - 0.02), (W * 0.82, 0.08, 0.1), BLACK)
+            for zz in (gz - gh / 2, gz + gh / 2):
+                on_face(0, zz, True, 0.026, (gw + 0.02, 0.014, 0.014), CHROME)
+            for xx in (-gw / 2, gw / 2):
+                on_face(xx, gz, True, 0.026, (0.014, 0.014, gh + 0.02), CHROME)
+            nb = 6 if big else 3
+            for k in range(nb):
+                zz = gz - gh / 2 + gh * (k + 0.5) / nb
+                on_face(0, zz, True, 0.022, (gw - 0.01, 0.01, 0.009), GREY)
+            nv = 9 if big else 11
+            for k in range(nv):
+                xx = -gw / 2 + gw * (k + 0.5) / nv
+                on_face(xx, gz, True, 0.021, (0.009, 0.01, gh - 0.01), GREY)
+        n = 8 if lo else 14
+        for front in ((True, False) if kind != "cab" else (True,)):
+            bp = path(0.0, 0.92, front, n)
+            full = [(-x, y, -nx, ny) for (x, y, nx, ny) in reversed(bp[1:])] + bp
+            band(full, sill - 0.09, sill + 0.15, 0.012, 0.04, PAINT)
+            band(full, sill - 0.1, sill - 0.03, 0.02, 0.04, BLACK)
+        # the intake under the plate, with its mesh
+        on_face(0, sill + 0.03, True, 0.022, (W * 0.5, 0.02, 0.07), BLACK)
+        if not lo:
+            for k in range(2):
+                on_face(0, sill + 0.01 + k * 0.04, True, 0.03, (W * 0.48, 0.006, 0.006), GREY)
+        # plates: a black holder a little larger than the plate, the plate in it
+        pz_f = sill + 0.1 if kind != "cab" else sill + 0.12
+        on_face(0, pz_f, True, 0.028, (0.56, 0.012, 0.15), BLACK)
+        on_face(0, pz_f, True, 0.036, (0.52, 0.006, 0.11), PLATE)
         if kind != "cab":
-            p.box((0, -h + 0.04, sill - 0.02), (W * 0.84, 0.08, 0.1), BLACK)
-            pz = deck_r - 0.3 if not hatch else sill + 0.22
-            p.box((0, ry(-h, pz) - 0.008, pz), (0.52, 0.012, 0.11), PLATE)
-        p.box((0, ry(h, sill + 0.13) + 0.012, sill + 0.13), (0.52, 0.012, 0.11), PLATE)
+            pz = deck_r - 0.3 if not hatch else sill + 0.24
+            on_face(0, pz, False, 0.006 if not hatch else 0.028, (0.56, 0.012, 0.15), BLACK)
+            on_face(0, pz, False, 0.014 if not hatch else 0.036, (0.52, 0.006, 0.11), PLATE)
+    if suv and not lo:
+        # roof rails on short feet, and the spare wheel on the tailgate under its cover
+        xr = W / 2 - inset - tumble - 0.14
+        for sx in (-1, 1):
+            p.bar(Vector((sx * xr, crt + 0.12, roof + 0.07)), Vector((sx * xr, cft - 0.12, roof + 0.07)), 0.03, BLACK)
+            for yy in (crt + 0.14, cft - 0.14):
+                p.box((sx * xr, yy, roof + 0.035), (0.03, 0.06, 0.06), BLACK)
+    if suv:
+        sp = ry(-h, deck_r - 0.35)
+        p.cyl((0, sp - 0.09, deck_r - 0.35), 0.34, 0.2, BLACK, axis="y", seg=18 if not lo else 10)
+        p.cyl((0, sp - 0.1, deck_r - 0.35), 0.27, 0.2, PAINT, axis="y", seg=18 if not lo else 10)
     if sign:
         p.box((0, (crt + cft) / 2, roof + 0.13), (0.6, 0.24, 0.2), (1.0, 0.95, 0.75, 0.5))
         p.box((0, (crt + cft) / 2, roof + 0.025), (0.4, 0.2, 0.04), BLACK)
@@ -293,10 +435,16 @@ def car_kit():
     # a compact SUV ~4.6 x 1.86 x 1.68, wheelbase 2.69; a hatch ~4.1 x 1.78 x 1.45; a full-size van
     # ~5.4 x 2.0 x 2.1, wheelbase 3.4. The bonnet falls ~10 cm to its lip; the ends rake back.
     for lo in (False, True):
-        car3("car_sedan", 4.85, 1.85, 2.83, 0.33, 0.95, 0.92, 1.44, 0.83, 0.88, (-1.25, -0.6, 0.55, 1.18), lo=lo)
-        car3("car_taxi", 5.0, 1.86, 2.9, 0.33, 0.98, 0.92, 1.45, 0.83, 0.88, (-1.3, -0.65, 0.55, 1.2), sign=True, lo=lo)
-        car3("car_hatch", 4.1, 1.78, 2.6, 0.31, 0.85, 0.9, 1.44, 0.8, 0.95, (-1.92, -1.78, 0.45, 1.02), hatch=True, lo=lo, rake_r=8.0)
-        car3("car_suv", 4.6, 1.86, 2.69, 0.36, 0.9, 1.04, 1.68, 0.96, 1.05, (-2.18, -2.0, 0.55, 1.1), hatch=True, sill=0.42, tumble=0.09, flat_roof=True, lo=lo, rake_r=8.0)
+        # a modern three-box sedan: a shorter bonnet, the screen raked well back, a high short boot
+        car3("car_sedan", 4.85, 1.85, 2.83, 0.33, 0.95, 0.95, 1.45, 0.8, 0.98, (-1.5, -0.8, 0.4, 1.35), lo=lo, rake_f=22.0)
+        # the cab: a minivan (~5.0 x 1.96 x 1.75), stubby nose, a long screen, a near-upright tail
+        car3("car_taxi", 5.0, 1.96, 3.0, 0.34, 0.95, 1.0, 1.75, 0.9, 1.05, (-2.3, -2.2, 0.75, 1.75), hatch=True, sill=0.36,
+             tumble=0.06, flat_roof=True, sign=True, lo=lo, rake_r=4.0, corner=0.38)
+        # a hatch: short nose, the steep hatch glass close to the tail
+        car3("car_hatch", 4.1, 1.78, 2.6, 0.31, 0.82, 0.95, 1.47, 0.82, 0.98, (-1.85, -1.6, 0.3, 1.2), hatch=True, lo=lo, rake_r=6.0)
+        # a compact SUV: tall (1.75 m), high off the road, a square back with the spare and rails
+        car3("car_suv", 4.65, 1.88, 2.7, 0.37, 0.9, 1.1, 1.75, 1.0, 1.1, (-2.2, -2.05, 0.55, 1.3), hatch=True, sill=0.4, tumble=0.07,
+             flat_roof=True, lo=lo, rake_r=3.0, rake_f=14.0, suv=True)
         car3("car_van", 5.4, 2.0, 3.4, 0.36, 0.85, 1.08, 2.08, 1.02, 1.95, (-2.66, -2.6, 1.5, 2.08), hatch=True, sill=0.42, tumble=0.04, inset=0.05, steel=True, flat_roof=True, van=True, lo=lo, rake_r=3.0)
         # a 12 m city bus: flat sides, a near-upright screen, a window every 1.25 m bay
         car3("car_bus", 12.0, 2.55, 6.0, 0.5, 2.6, 1.2, 3.0, 1.2, 1.25, (-5.92, -5.9, 5.72, 5.97), hatch=True, sill=0.38,

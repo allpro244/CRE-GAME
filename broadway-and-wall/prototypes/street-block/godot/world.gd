@@ -2400,6 +2400,9 @@ func eye_outside(eye: Vector3, fwd := Vector3.ZERO) -> Vector3:
 			break
 		if not hit:
 			break
+	# --- streets (step 3): nor from inside a parked car
+	if streets != null and streets.has_method("eye_clear_of_cars"):
+		pt = streets.eye_clear_of_cars(pt, eye.y)
 	return Vector3(pt.x, eye.y, -pt.y)
 
 

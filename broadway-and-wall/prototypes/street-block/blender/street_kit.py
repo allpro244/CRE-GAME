@@ -25,9 +25,10 @@ def mat(name, rgb, rough=0.6, metal=0.0, emit=None):
     b.inputs["Base Color"].default_value = (*rgb, 1.0)
     b.inputs["Roughness"].default_value = rough
     b.inputs["Metallic"].default_value = metal
-    if emit:
-        b.inputs["Emission Color"].default_value = (*emit, 1.0)
-        b.inputs["Emission Strength"].default_value = 2.0
+    # no emission in the exported file: a glTF emissive material compiles its own shader
+    # variant in Godot at load (611 ms, the street kit's whole load); streets.gd gives the
+    # glowing parts (advert, globe, screen, shedlight) its glow.gdshader by material name
+    _ = emit
     MATS[name] = m
     return m
 
@@ -104,7 +105,7 @@ class Part:
         for f in fs:
             f.material_index = k
 
-    def save(self, name, recalc=True):
+    def save(self, name, recalc=True, smooth=()):
         me = bpy.data.meshes.new(name)
         if recalc:
             bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
@@ -112,7 +113,7 @@ class Part:
         for m in self.mats:
             me.materials.append(m)
         for p in me.polygons:
-            p.use_smooth = False
+            p.use_smooth = self.mats[p.material_index].name in smooth
         ob = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(ob)
         bpy.ops.object.select_all(action="DESELECT")
@@ -430,11 +431,40 @@ def planter():
     conc = mat("planter", (0.66, 0.64, 0.6), 0.85)
     soil = mat("soil", (0.15, 0.11, 0.08), 1.0)
     leaf = mat("shrub", (0.17, 0.3, 0.12), 0.9)
+    leaf2 = mat("shrub2", (0.22, 0.36, 0.14), 0.9)
+    stem = mat("shrubstem", (0.25, 0.18, 0.12), 0.9)
+    mulch = mat("mulch", (0.3, 0.2, 0.12), 1.0)
     p = Part()
     p.box(conc, (0, 0, 0.3), (1.2, 1.2, 0.6))
     p.box(soil, (0, 0, 0.6), (1.05, 1.05, 0.02))
-    p.cyl(leaf, (0, 0, 0.95), 0.5, 0.7, 10, r2=0.3)
-    p.save("planter")
+    p.box(mulch, (0, 0, 0.615), (1.0, 1.0, 0.01))
+    for a in range(4):                                            # stems out of the mulch
+        x, y = 0.12 * math.cos(a * 1.57 + 0.4), 0.12 * math.sin(a * 1.57 + 0.4)
+        _limb(p, stem, (x, y, 0.61), (x * 2.2, y * 2.2, 0.85), 0.025, 0.015, 5)
+    # the clipped mass: overlapping rough clumps, two greens, smooth shaded
+    _shrub(p, (leaf, leaf2), (0, 0, 0.98), 0.48, 7, 21)
+    p.save("planter", smooth={"shrub", "shrub2"})
+
+
+def _shrub(p, mats, c, r, n, seed):
+    """a clipped shrub: n overlapping icospheres, each roughened by noise, around c"""
+    import random
+    rnd = random.Random(seed)
+    for i in range(n):
+        a = rnd.uniform(0, math.tau)
+        d = 0.0 if i == 0 else rnd.uniform(0.15, 0.5) * r
+        rr = r * (0.85 if i == 0 else rnd.uniform(0.45, 0.65))
+        cx, cy = c[0] + math.cos(a) * d, c[1] + math.sin(a) * d
+        cz = c[2] + (0.0 if i == 0 else rnd.uniform(-0.25, 0.15) * r)
+        res = bmesh.ops.create_icosphere(p.bm, subdivisions=3, radius=rr)
+        for v in res["verts"]:
+            nrm = v.co.normalized()
+            v.co = v.co * (1.0 + rnd.uniform(-0.09, 0.09))
+            v.co.z *= 0.85
+        bmesh.ops.translate(p.bm, vec=(cx, cy, cz), verts=res["verts"])
+        kk = p.mi(mats[i % len(mats)])
+        for f in {f for v in res["verts"] for f in v.link_faces}:
+            f.material_index = kk
 
 
 # ------------------------------------------------------------------ the harbour
@@ -1311,6 +1341,166 @@ def rubble():
     p.save("rubble")
 
 
+# An office tower's plaza: raised granite planters with a seat edge, granite benches, and now
+# and then an abstract sculpture (a cube balanced on its corner, or a tilted steel arc).
+def plazaplanter():
+    """a raised planter 3.0 x 1.6 m, 0.5 m high: granite walls with a wide seat edge, soil,
+    clipped shrubs (a young tree is planted in its middle by streets.gd)"""
+    reset()
+    gran = mat("plazagranite", (0.62, 0.6, 0.57), 0.7)
+    soil = mat("plazasoil", (0.16, 0.12, 0.08), 1.0)
+    shrub = mat("plazashrub", (0.12, 0.24, 0.08), 0.9)
+    p = Part()
+    L, D, H = 3.0, 1.6, 0.5
+    for y in (-D / 2 + 0.15, D / 2 - 0.15):
+        p.box(gran, (0, y, H / 2), (L, 0.3, H))
+    for x in (-L / 2 + 0.15, L / 2 - 0.15):
+        p.box(gran, (x, 0, H / 2), (0.3, D - 0.6, H))
+    p.box(soil, (0, 0, H - 0.08), (L - 0.6, D - 0.6, 0.04))
+    # clipped shrubs: overlapping rounded clumps, two greens
+    shrub2 = mat("plazashrub2", (0.16, 0.3, 0.1), 0.9)
+    import random
+    rnd = random.Random(11)
+    for i, x in enumerate((-1.05, -0.7, -0.4, 0.4, 0.7, 1.05)):
+        y = rnd.uniform(-0.2, 0.2)
+        r = rnd.uniform(0.2, 0.28)
+        res = bmesh.ops.create_icosphere(p.bm, subdivisions=2, radius=r)
+        bmesh.ops.scale(p.bm, vec=(1.0, 1.0, 0.8), verts=res["verts"])
+        bmesh.ops.translate(p.bm, vec=(x, y, H + r * 0.6), verts=res["verts"])
+        kk = p.mi(shrub if i % 2 else shrub2)
+        for f in {f for v in res["verts"] for f in v.link_faces}:
+            f.material_index = kk
+    p.save("plazaplanter", smooth={"plazashrub", "plazashrub2"})
+
+
+def granitebench():
+    reset()
+    gran = mat("plazagranite", (0.62, 0.6, 0.57), 0.7)
+    p = Part()
+    p.box(gran, (0, 0, 0.42), (2.0, 0.55, 0.08))
+    for x in (-0.75, 0.75):
+        p.box(gran, (x, 0, 0.19), (0.3, 0.5, 0.38))
+    p.save("granitebench")
+
+
+def sculptures():
+    # the cube on its corner, black steel on a low plinth
+    reset()
+    blk = mat("sculptblack", (0.05, 0.05, 0.055), 0.45, 0.6)
+    gran = mat("plazagranite", (0.62, 0.6, 0.57), 0.7)
+    p = Part()
+    p.cyl(gran, (0, 0, 0.1), 1.0, 0.2, 16)
+    r = bmesh.ops.create_cube(p.bm, size=1.8)
+    from mathutils import Matrix
+    bmesh.ops.rotate(p.bm, verts=r["verts"], cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(45), 3, "X") @ Matrix.Rotation(math.radians(35.26), 3, "Y"))
+    bmesh.ops.translate(p.bm, vec=(0, 0, 0.2 + 1.8 * 0.866), verts=r["verts"])
+    kk = p.mi(blk)
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = kk
+    p.save("sculpt_cube")
+    # the tilted arc: a weathering-steel plate 6 m long, 2.8 m high, curved, leaning a little
+    reset()
+    rust = mat("sculptrust", (0.32, 0.15, 0.07), 0.8, 0.3)
+    p = Part()
+    R, n = 5.0, 12
+    for i in range(n):
+        a0 = -0.6 + 1.2 * i / n
+        a1 = -0.6 + 1.2 * (i + 1) / n
+        cx = R * (math.cos((a0 + a1) / 2) - 1.0)
+        cy = R * math.sin((a0 + a1) / 2)
+        seg = R * (a1 - a0) + 0.01
+        p.box(rust, (cx, cy, 1.4), (0.06, seg, 2.8), (a0 + a1) / 2, 0.0)
+    p.save("sculpt_arc")
+
+
+# A vacant lot's growth and its leavings, at a size that reads from the pavement.
+def _blades(p, m, n, h, spread, seed, lean=0.55):
+    """n tapered blades from a tuft's base, each a thin bent quad strip (two sided in Godot)"""
+    import random
+    rnd = random.Random(seed)
+    for i in range(n):
+        a = rnd.uniform(0, math.tau)
+        r0 = rnd.uniform(0, spread * 0.3)
+        bx, by = math.cos(a) * r0, math.sin(a) * r0
+        hh = h * rnd.uniform(0.55, 1.0)
+        lx, ly = math.cos(a) * hh * lean * rnd.uniform(0.3, 1.0), math.sin(a) * hh * lean * rnd.uniform(0.3, 1.0)
+        w = rnd.uniform(0.012, 0.025)
+        px, py = -math.sin(a) * w, math.cos(a) * w
+        v0 = p.bm.verts.new((bx - px, by - py, 0.0))
+        v1 = p.bm.verts.new((bx + px, by + py, 0.0))
+        v2 = p.bm.verts.new((bx + lx * 0.5 + px * 0.7, by + ly * 0.5 + py * 0.7, hh * 0.55))
+        v3 = p.bm.verts.new((bx + lx * 0.5 - px * 0.7, by + ly * 0.5 - py * 0.7, hh * 0.55))
+        v4 = p.bm.verts.new((bx + lx, by + ly, hh))
+        f1 = p.bm.faces.new([v0, v1, v2, v3]); f2 = p.bm.faces.new([v3, v2, v4])
+        f1.material_index = f2.material_index = p.mi(m)
+
+
+def weeds():
+    for name, n, h, spread, seed in (("weeds_low", 26, 0.32, 0.5, 5), ("weeds_tall", 22, 0.85, 0.6, 9)):
+        reset()
+        blade = mat("weedblade", (0.3, 0.42, 0.14), 0.85)
+        p = Part()
+        _blades(p, blade, n, h, spread, seed)
+        if name == "weeds_tall":
+            seed_m = mat("weedseed", (0.3, 0.26, 0.15), 0.9)
+            import random
+            rnd = random.Random(seed + 1)
+            for i in range(3):                                       # seed heads on stalks
+                a = rnd.uniform(0, math.tau); r = rnd.uniform(0.05, 0.2)
+                x, y = math.cos(a) * r, math.sin(a) * r
+                _limb(p, blade, (x * 0.3, y * 0.3, 0.0), (x, y, h * rnd.uniform(0.85, 1.1)), 0.006, 0.004, 3)
+                p.cyl(seed_m, (x, y, h * 1.0), 0.02, 0.12, 6, r2=0.008)
+        p.save(name, recalc=False)
+
+
+def mattress():
+    """a single mattress dumped flat, its ticking stained, a corner folded up"""
+    reset()
+    tick = mat("mattress", (0.72, 0.7, 0.62), 0.95)
+    stain = mat("mattressstain", (0.45, 0.38, 0.28), 0.95)
+    p = Part()
+    p.box(tick, (0, 0, 0.1), (1.9, 0.95, 0.2))
+    p.box(stain, (0.3, 0.1, 0.201), (0.6, 0.4, 0.004))
+    p.box(tick, (-0.85, 0.3, 0.32), (0.3, 0.4, 0.18), 0.2, 0.5)
+    p.save("mattress")
+
+
+def tyrepile():
+    """four tyres: three stacked a little askew, one leaning on them"""
+    reset()
+    rub = mat("tyrerubber", (0.04, 0.04, 0.045), 0.85)
+    hole = mat("tyrehole", (0.015, 0.015, 0.015), 0.9)
+    p = Part()
+    for i in range(3):
+        cx, cy = 0.04 * ((i * 5) % 3 - 1), 0.05 * ((i * 7) % 3 - 1)
+        p.cyl(rub, (cx, cy, 0.11 + i * 0.22), 0.34, 0.21, 20)
+        p.cyl(hole, (cx, cy, 0.112 + i * 0.22), 0.2, 0.216, 16)
+    p.cyl(rub, (0.55, 0.0, 0.33), 0.34, 0.21, 20, axis="X")
+    p.save("tyrepile")
+
+
+def slab():
+    """an old foundation slab broken into pieces, 5 x 4 m, a hand's breadth proud, with
+    the stub of a block wall along one side"""
+    reset()
+    conc = mat("slabconcrete", (0.5, 0.49, 0.46), 0.95)
+    block = mat("slabblock", (0.42, 0.41, 0.39), 0.95)
+    import random
+    rnd = random.Random(3)
+    p = Part()
+    for i in range(3):
+        for j in range(3):
+            w, d = 5.0 / 3 - rnd.uniform(0.06, 0.2), 4.0 / 3 - rnd.uniform(0.06, 0.2)
+            cx, cy = -5.0 / 3 + i * 5.0 / 3 + rnd.uniform(-0.05, 0.05), -4.0 / 3 + j * 4.0 / 3 + rnd.uniform(-0.05, 0.05)
+            if rnd.random() < 0.12:
+                continue
+            p.box(conc, (cx, cy, 0.04 + rnd.uniform(-0.02, 0.02)), (w, d, 0.1), rnd.uniform(-0.03, 0.03), rnd.uniform(-0.02, 0.02))
+    for i in range(6):
+        hgt = 0.2 * rnd.randint(1, 3)
+        p.box(block, (-2.3 + i * 0.4, 1.95, 0.05 + hgt / 2), (0.39, 0.2, hgt))
+    p.save("slab")
+
+
 # Sidewalk sheds: the scaffold tunnel over a footway while a facade is worked on. One bay is
 # 3.05 m along x, 3 m deep along y (the street at +y; Godot stretches the depth to the
 # footway), the deck at 3 m on steel pipe posts in two rows, a hunter-green plywood
@@ -1376,5 +1566,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); mattress(); tyrepile(); slab(); street_trees()
 print("KIT done ->", OUT)

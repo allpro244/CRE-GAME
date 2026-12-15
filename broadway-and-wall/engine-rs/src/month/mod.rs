@@ -2174,6 +2174,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
         }),
         // credit.ts tickLoc: the line's month (review, interest, the shortfall drawn, idle cash swept, an over-advance called)
+        // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+        "takeRivalNotes" => lots::with_parcels(|p| playernotes::take_rival_notes(s, p)),
         // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction
         "takeDeedAll" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);

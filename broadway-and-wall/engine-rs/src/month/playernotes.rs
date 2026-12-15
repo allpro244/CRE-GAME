@@ -295,3 +295,78 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
     };
     news(s, NewsItemKind::Deal, text);
 }
+
+// ---------------------------------------------------------------- the paper the firms bought
+
+/// notes.ts takeRivalNotes: a firm that bought a defaulted loan forecloses when its file comes due. The sale is
+/// on the steps (bidRound, open outcry, the face its credit bid): a bid over the face takes the deed, repays the
+/// note and pays the old owner the surplus; else the note's buyer takes the deed on its credit bid.
+pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let n0 = s.rivalNotes.as_ref().map_or(0, |v| v.len());
+    if n0 == 0 { return; }
+    for k in (0..n0).rev() {
+        let rn = s.rivalNotes.as_ref().unwrap()[k].clone();
+        if s.month.0 < rn.takeM.0 { continue; }
+        s.rivalNotes.as_mut().unwrap().remove(k);
+        let to = s.rivals.iter().position(|x| x.id == rn.firmId);
+        let town = super::maturities::Town::new(s, p);
+        let rec = town.rec(s, &rn.bbl);
+        let (Some(to), Some(rec)) = (to, rec) else { continue };
+        if s.rivals[to].failedM.is_some() || s.holdings.get(&rn.bbl).is_some() { continue; }
+        let Some(from) = s.rivals.iter().position(|x| x.bbls.iter().any(|b| b == &rn.bbl)) else { continue };
+        if from == to { continue; }
+        let face = rn.face.0;
+        // the note buyer's credit bid (the face) is the floor a firm short of its own number must fund (bidRound)
+        let li = super::bidround::RoundListing { bbl: rn.bbl.clone(), ask: face, distress: true, open: true, floor: Some(face), ..Default::default() };
+        let bids = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None).0 });
+        let room: Vec<&super::bidround::Bid> = bids.iter().filter(|b| b.r != to && b.r != from && s.rivals[b.r].failedM.is_none()).collect();
+        let month = s.month;
+        if let Some(top) = room.first().copied().filter(|t| t.bid > face) {
+            let price = round(min(top.bid, max(face + 1000.0, room.get(1).map_or(0.0, |b| b.bid))));
+            let t = top.r;
+            let mut fr = s.rivals[from].clone();
+            fr.bbls.retain(|b| b != &rn.bbl);
+            super::firmops::note_lost(s, &mut fr, &rn.bbl);
+            super::firmops::forget_deed(Some(s), &mut fr, &rn.bbl);
+            s.rivals[from] = fr;
+            rivaldebt::drop_deed(s, from, &rn.bbl);
+            {
+                let tr = &mut s.rivals[t];
+                tr.cash = JsNum(tr.cash.0 - price);
+                super::cityjobs::note_deployed(tr, price);
+                tr.bbls.push(rn.bbl.clone());
+                tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
+                super::transfer::note_deal(tr, &rn.bbl, month.0);
+                tr.basis = Some(JsNum(round(tr.basis.map_or(0.0, |v| v.0) + price)));
+            }
+            s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + face);   // the note is repaid in full
+            let surplus = max(0.0, price - face);
+            s.rivals[from].cash = JsNum(s.rivals[from].cash.0 + surplus);   // the surplus is the old owner's
+            s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
+            let (tn, fname, toname) = (s.rivals[t].name.clone(), s.rivals[from].name.clone(), s.rivals[to].name.clone());
+            super::comps::record_comp(s, &rec, price, &tn, &fname, true, Some("worn"), false, None);
+            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
+                text: format!("{} took {} on the steps at {}, over the {} {} was owed on the loan it bought. {} is repaid; {} goes to {}.",
+                    tn, rec.address, money(price), money(face), toname, toname, money(surplus), fname) });
+            continue;
+        }
+        let mut fr = s.rivals[from].clone();
+        fr.bbls.retain(|b| b != &rn.bbl);
+        super::firmops::note_lost(s, &mut fr, &rn.bbl);
+        super::firmops::forget_deed(Some(s), &mut fr, &rn.bbl);
+        s.rivals[from] = fr;
+        rivaldebt::drop_deed(s, from, &rn.bbl);
+        {
+            let tr = &mut s.rivals[to];
+            tr.bbls.push(rn.bbl.clone());
+            tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
+            super::transfer::note_deal(tr, &rn.bbl, month.0);
+            tr.basis = Some(JsNum(round(tr.basis.map_or(0.0, |v| v.0) + face * 0.7)));
+        }
+        s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
+        let (toname, fname) = (s.rivals[to].name.clone(), s.rivals[from].name.clone());
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
+            text: format!("{} took {} from {} by foreclosing on the loan it bought: no bid on the steps came near the {} it was owed, so its credit bid took the deed.",
+                toname, rec.address, fname, money(face)) });
+    }
+}

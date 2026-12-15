@@ -635,7 +635,7 @@ function expireOffers(s: GameState, parcels: ParcelTable) {
   }
 }
 
-function takeRivalNotes(s: GameState, parcels: ParcelTable) {
+export function takeRivalNotes(s: GameState, parcels: ParcelTable) {
   if (!s.rivalNotes?.length) return;
   for (let i = s.rivalNotes.length - 1; i >= 0; i--) {
     const rn = s.rivalNotes[i];

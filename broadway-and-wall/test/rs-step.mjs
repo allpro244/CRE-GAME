@@ -352,6 +352,8 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // notes.ts takeRivalNotes: the loans the firms bought, foreclosed on the steps when their files come due
+  takeRivalNotes: (s) => E.takeRivalNotes(s, parcels),
   // notes.ts takeDeed: a firm's deeds taken from it, by a deed in lieu and at the auction (a listing, an approach
   // and talks on them dropped, a landmark, the house's auto-lease rule)
   takeDeedAll: (s) => {
@@ -1940,6 +1942,20 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // loans the firms bought on other firms' deeds, due or not, owed little (a bid on the steps takes it) or a lot
+  // (the credit bid does); a buyer gone or failed, a deed you own, a firm foreclosing on itself
+  takeRivalNotes: (x) => {
+    const rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    x.rivalNotes = [];
+    rv.slice(0, 14).forEach((from, i) => {
+      const to = rv[(i + 3) % rv.length];
+      const bbl = from.bbls[0];
+      const u = rand();
+      x.rivalNotes.push({ bbl, firmId: u < 0.08 ? "gone" : u < 0.14 ? from.id : to.id, firm: to.name, face: rand() < 0.5 ? 2e5 + rand() * 1e6 : 3e7 + rand() * 9e7,
+        takeM: x.month - (rand() < 0.8 ? Math.floor(rand() * 3) : -4) });
+    });
+    if (rand() < 0.3 && rv[3]) rv[3].failedM = x.month - 1;
+  },
   // a listing, an approach and talks on the deeds to be taken; a landmark; the auto-lease rule either way
   takeDeedAll: (x) => {
     const rv = (x.rivals ?? []).filter((r) => r.bbls?.length).slice(0, 6);

@@ -2,6 +2,7 @@
 // approach owners with assemblage pressure, sell, renovate. Pure — each
 // returns a new state or an error string, never mutates the input.
 import { settleReoSale, chargeLenderLoss } from "./lenders";
+import { settleReoSurplus } from "./auction";
 import { FILE_COST } from "./notes";
 import type { Adjacency, ParcelRecord, ParcelTable } from "@/data/types";
 import type { Bid, BuiltClass, Condition, DevUse, Econ, Exchange1031, Exit, GameState, GroundLease, GroundReview, Holding, Rival, SaleInstructions } from "./types";
@@ -734,7 +735,7 @@ function executePurchaseUncapped(
   // just bought is a job, not a lot, and you take it on at the closing.
   const soldLi = next.listings.find((l) => l.bbl === bbl);
   const halfBuilt = soldLi?.halfBuilt;
-  if (!entity) settleReoSale(next, soldLi, price);
+  if (!entity) { settleReoSale(next, soldLi, price); settleReoSurplus(next, soldLi, price); }
   next.listings = next.listings.filter((l) => l.bbl !== bbl);
   delete next.approaches[bbl];
   if (!entity) next.news.unshift({

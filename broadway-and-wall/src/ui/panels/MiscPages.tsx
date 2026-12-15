@@ -288,12 +288,6 @@ export function SettingsPage() {
         label="Brokers ring you"
         detail="Off-market deals arrive by phone a few times a year once the street knows your name. Off, the phones stay silent entirely — nothing arrives, on any page."
       />
-      <Toggle
-        on={!game.auctionQuiet}
-        set={(v) => flip({ auctionQuiet: !v })}
-        label="The July auction card"
-        detail="The county docket comes up as a card when it is published each July — when one of the lots is your own building, or when the clock is set to stop for opportunities. Off, the auction still runs on the same day with the same lots — you read it on Marketplace instead."
-      />
       {/* the two renderer switches were filed under Interruptions */}
       <div className="page-section">Display</div>
       <Toggle

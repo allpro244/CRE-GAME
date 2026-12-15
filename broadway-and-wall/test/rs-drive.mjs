@@ -85,7 +85,7 @@ const PATCH = !process.argv.includes("--replace");
 const city = loadCity(0, E.normalizeParcels);
 const { parcels, bbls, adjacency } = city;
 const PARCELS_TEXT = JSON.stringify(parcels);
-const GAPS = { tickStreetLoans: (s) => !s.streetLoans };
+const GAPS = {};
 /**
  * WHAT A STEP LEAVES OUTSIDE THE STATE, put back from what its Rust arm returns. tickStreetRolls books each firm's
  * leasing commissions into rivalLedger.ts's month-long OPEX (module memory, taken by the firm's money block later

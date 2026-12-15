@@ -36,6 +36,7 @@ import { approachLive, CLOSE_WINDOW_M, concessionRead, DEPOSIT_PCT, lastMonthOf,
 import { spendable } from "./credit";
 import { isCivicLand } from "./demand";
 import { settleReoSale } from "./lenders";
+import { settleReoSurplus } from "./auction";
 import { PREMARKET_M } from "./beliefs";
 import { holderOf } from "./owners";
 import { ownerFirm } from "./firms";
@@ -813,7 +814,7 @@ function honourLegacyFinals(s: GameState, parcels: ParcelTable): void {
     if (!r || !rec) continue;
     const buyer = rivalCanClose(s, parcels, r, rec, f.px) ? rivalBuys(s, parcels, rec, f.px, r) : null;
     notePsa(s, `firm:${f.firmId}`, buyer !== r);
-    if (buyer) { (s.lastTradeM ??= {})[li.bbl] = s.month; settleReoSale(s, li, f.px); sold.add(li.bbl); }
+    if (buyer) { (s.lastTradeM ??= {})[li.bbl] = s.month; settleReoSale(s, li, f.px); settleReoSurplus(s, li, f.px); sold.add(li.bbl); }
   }
   if (sold.size) s.listings = s.listings.filter((l) => !sold.has(l.bbl));
 }
@@ -1414,6 +1415,7 @@ function closeOnTape(s: GameState, parcels: ParcelTable, rm: TapeRoom, a: Accept
 function afterSale(s: GameState, parcels: ParcelTable, li: Listing, rec: ParcelRecord, buyer: Rival, px: number): void {
   (s.lastTradeM ??= {})[li.bbl] = s.month;
   settleReoSale(s, li, px);
+  settleReoSurplus(s, li, px);
   for (const o of Object.values(s.negs ?? {})) {
     if (o.bbl === li.bbl && o.buyer.k === "firm" && o.state === "open") endTalk(s, o, "sold-elsewhere");
   }

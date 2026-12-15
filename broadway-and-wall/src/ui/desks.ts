@@ -154,8 +154,7 @@ export function tabCounts(g: GameState): TabCounts {
   // Off-market files lapse when their number does (approachLastM) whether or not
   // anybody read them, so they are counted like News: what wants an answer.
   const bcalls = liveBrokerCalls(g);
-  const booksLive = (g.portfolios ?? []).filter((p) => !p.player).length
-    + ((g.auction && g.month < g.auction.m) ? 1 : 0);
+  const booksLive = (g.portfolios ?? []).filter((p) => !p.player).length;
   const notes = (g.noteOffers?.length ?? 0)
     + (g.privateAsks?.length ?? 0)
     + (g.notes ?? []).filter((n) => n.perf === "nonperforming" && n.filedM === undefined).length;

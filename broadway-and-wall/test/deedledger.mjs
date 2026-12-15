@@ -57,16 +57,13 @@ const ALLOWED = {
     strikeDeal: "earnest money at the handshake — books to the deed in full at the closing",
     closeAgreed: "the earnest-money credit at the closing (the same dollars as above)",
     forfeitDeposit: "a dead deal's earnest money, reclassified to G&A — no deed",
-    registerAuctionBids: "auction registration deposit — the deed's price books in full at the hammer",
-    resolveAuction: "overbid on your own note's lot — the equity sits in the note",
     buyNote: "a mortgage note, not a deed",
     fundPrivateAsk: "a private loan, not a deed",
     seizeDeposits: "uninsured cash at a failed bank, booked as a claim on the receiver — no deed",
   },
   sold: {
-    registerAuctionBids: "auction registration deposit returned on re-registration",
-    resolveAuction: "auction registration deposit rolled back; a note paid off at the hammer",
     acceptPortfolioBid: "the crossed facility repaid out of package proceeds — pool principal",
+    paySurplus: "a foreclosed deed's surplus from the desk's REO sale (auction.ts settleReoSurplus) — the deed left the book at the foreclosure",
     accelerate: "a receiver's surplus on a crossed pool",
     serviceNotes: "note payoffs and sales", modifyNote: "note paydown", sellNote: "note sale",
     tickReceivership: "the failed bank's receiver paying the deposit claim back — no deed",
@@ -132,8 +129,10 @@ const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
   const forced = (seniorFrac) => {
     const parcels = JSON.parse(JSON.stringify(P0));
     let g = E.firstListings(E.newGame(12007, parcels, 25_000_000), parcels, bbls);
-    const li = g.listings[0];
-    g = E.buyListing(g, parcels, li.bbl, "cash").s;
+    // the first listing $25M of cash can close on (the tape's first need not be one)
+    let li;
+    for (const l of g.listings) { const r = E.buyListing(g, parcels, l.bbl, "cash"); if (!r.err && r.s.holdings[l.bbl]) { li = l; g = r.s; break; } }
+    if (!li) throw new Error("no listing $25M can buy");
     const bbl = li.bbl, h = g.holdings[bbl];
     const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
     const bal = Math.round(asIs * seniorFrac);
@@ -144,15 +143,14 @@ const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
     };
     (g.leasingPayables ??= []).push({ bbl, amount: 50_000, m: g.month });
     E.openWorkout(g, bbl, "arrears", h.loan.monthlyPmt * 3, false);
-    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month, accrued: 0 });
-    // no cash and the line fully drawn: nothing pulls the lot off the docket
+    Object.assign(g.workouts[bbl], { stage: "foreclosure", saleM: g.month - 1, accrued: 0 });
+    // no cash and the line fully drawn: nothing pulls the file out of the sale
     g.cash = 0;
     const room = E.locAvailable(g, parcels);
     g.loc = { drawnTotal: 0, interestPaid: 0, ...(g.loc ?? {}), balance: (g.loc?.balance ?? 0) + room };
-    g.auction = { m: g.month, deposit: 0, lots: [{ id: `A${g.month}-${bbl}`, bbl, address: "the forced case", kind: "yours", debt: bal, holder: g.workouts[bbl].lender, borrower: "You", upset: bal, est: asIs }] };
     const p0 = structuredClone(g._deedProbe ?? { tot: {} });
     const lease0 = g.books.at(-1).leasing;
-    E.tickAuction(g, parcels);
+    E.settleForeclosures(g, parcels);
     const exited = !g.holdings[bbl] && g.exits.at(-1)?.bbl === bbl;
     const atExit = { booked: g.books.at(-1).leasing - lease0, tagged: (g._deedProbe.tot.leasing ?? 0) - (p0.tot.leasing ?? 0), owed: structuredClone(g.leasingPayables ?? []) };
     g.cash = 5_000_000;             // the next month the firm has money
@@ -160,9 +158,11 @@ const fail = (msg) => { failed = true; console.log(`FAIL  ${msg}`); };
     const stray = g.deedCf?.[bbl] ? g.deedCf[bbl].cf.filter((_, i) => i % 2).reduce((a, v) => a + v, 0) : 0;
     return { exited, atExit, stray, after: g.books.at(-1).leasing - lease0, owedAfter: (g.leasingPayables ?? []).length, probe: g._deedProbe };
   };
+  // (a) a building worth well over its loan: the desk's credit bid pays nothing out at the foreclosure (the
+  // surplus comes when its REO sells, auction.ts settleReoSurplus), so the commission accrues as in (b)
   const a = forced(0.3);
-  const okA = a.exited && a.atExit.booked === 50_000 && a.atExit.tagged === 50_000 && !a.atExit.owed.length && a.stray === 0 && a.after === 50_000;
-  console.log(`${okA ? "OK  " : "FAIL"}  a sale with proceeds pays its broker at the closing, on the deed: booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
+  const okA = a.exited && a.atExit.booked === 0 && a.atExit.tagged === 50_000 && a.atExit.owed.some((p) => p.accrued) && a.stray === 0 && a.after === 50_000;
+  console.log(`${okA ? "OK  " : "FAIL"}  a foreclosure on a building worth more than its loan accrues its broker at the exit (the surplus waits for the REO sale): booked ${M(a.atExit.booked)} tagged ${M(a.atExit.tagged)} at the exit, ${a.atExit.owed.length} owed, ${M(-a.stray)} on the gone deed after`);
   if (!okA) failed = true;
   const b = forced(0.8);
   const accrued = b.atExit.owed.find((p) => p.accrued);

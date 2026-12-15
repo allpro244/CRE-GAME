@@ -345,16 +345,74 @@ const ALL = {
   windDownFund: (s) => E.windDownFund(s, parcels),
   syncStreetRolls: (s) => E.syncStreetRolls(s, parcels, Object.keys(parcels)),
   tickLenders: (s) => E.tickLenders(s),
-  // streetLoans.ts readHolders, the quarterly read, on a state whose opening book is seeded
-  readHolders: (s) => { if (s.streetLoans) E.readHolders(s, parcels); },
-  // streetLoans.ts tickStreetLoans, on a state whose opening book is seeded
-  tickStreetLoans: (s) => { if (s.streetLoans) E.tickStreetLoans(s, parcels); },
+  // streetLoans.ts readHolders, the quarterly read (the first seeds the opening book)
+  readHolders: (s) => E.readHolders(s, parcels),
+  // streetLoans.ts tickStreetLoans (a new game's first month seeds the opening book)
+  tickStreetLoans: (s) => E.tickStreetLoans(s, parcels),
   // streetRolls.ts tickStreetRolls, and the commissions each firm's month takes from it (rivalLedger.ts takeRivalOpex)
   tickStreetRolls: (s) => {
     for (const r of s.rivals ?? []) E.takeRivalOpex(r);
     E.tickStreetRolls(s, parcels);
     return (s.rivals ?? []).map((r) => E.takeRivalOpex(r));
   },
+  // credit.ts tickLoc: the line's month (the annual review, interest, the shortfall drawn, idle cash swept, an
+  // over-advance called back and, after a quarter, charged the default margin)
+  tickLoc: (s) => E.tickLoc(s, parcels),
+  // debt.ts tickLoan on every deed, as sim.ts calls it (the deed's cash flow is its last booked month here), and
+  // what each loan took, and of it the sweep's prepayment
+  tickLoanAll: (s) => {
+    const out = [];
+    for (const h of Object.values(s.holdings ?? {})) {
+      const rec = E.resolveRec(parcels, s, h.bbl);
+      if (!rec) continue;
+      const swept = { principal: 0 };
+      out.push(E.tickLoan(s, parcels, rec, h, h.noi12?.at(-1) ?? 0, swept), swept.principal);
+    }
+    return out;
+  },
+  // debt.ts refiQuotes on every deed of the player's: each sheet's proceeds, coupon, sheet coupon and whether it is on
+  // offer; the value and the payoff
+  refiQuotesAll: (s) => {
+    const v = [];
+    for (const b of Object.keys(s.holdings ?? {})) {
+      const r = E.refiQuotes(s, parcels, b);
+      { const h = s.holdings[b], rec = E.resolveRec(parcels, s, b); if (rec) { const c = E.debtCollateral(s, parcels, h, rec); v.push(c.value, c.noi, c.hair.mult, c.stab?.value ?? -1, c.costCap ?? -1, c.vacantDirt ? 1 : 0); } }
+      v.push(r.value, r.payoff, r.quotes.length);
+      for (const q of r.quotes) v.push(q.maxProceeds, q.ratePct, q.sheetPct, q.available ? 1 : 0);
+    }
+    return v;
+  },
+  // the pieces of an exit the month's close reads: vehicles.ts routeProceeds (a surplus and a shortfall), facility.ts
+  // releaseCost, debt.ts stackPayoff, workout.ts couponFundable; then sponsor.ts markSponsor of each kind
+  exitPartsAll: (s) => {
+    const v = [];
+    for (const b of Object.keys(s.holdings ?? {})) {
+      const h = s.holdings[b];
+      for (const amt of [1.25e6, -3.3e5]) { const r = E.routeProceeds(s, h, amt); v.push(r.toSponsor, r.toVehicle, r.toPartner); }
+      const st = E.stackPayoff(h, s.month, s.econ);
+      v.push(E.releaseCost(s, parcels, b), st.balance, st.penalty, h.loan && E.couponFundable(s, parcels, { loan: h.loan }) ? 1 : 0);
+    }
+    ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
+    return v;
+  },
+  // credit.ts coverCashShortfall: a negative balance drawn from the line, and what it drew
+  coverCashShortfall: (s) => E.coverCashShortfall(s, parcels),
+  // streetLoans.ts retireFoldedLoans: the private owners' notes on lots folded into a site, paid off
+  retireFoldedLoans: (s) => E.retireFoldedLoans(s, parcels),
+  // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each one listed ahead of a balloon
+  maturityWindowAll: (s) => (s.rivals ?? []).map((r) => { const aim = E.ltvAim(s, r); const own = new Set(); E.maturityWindow(s, parcels, r, own); return [aim, [...own]]; }),
+  // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
+  tickLedger: (s) => E.tickLedger(s, parcels),
+  // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
+  serviceNotes: (s) => { if (!s.notes) s.notes = []; E.serviceNotes(s, parcels); },
+  // privateCredit.ts tickPrivateCredit: firms' asks for a private bridge, lapsing and new
+  tickPrivateCredit: (s) => E.tickPrivateCredit(s, parcels),
+  // facility.ts tickFacility: a month of the player's crossed facility, and the cash it took
+  tickFacility: (s) => E.tickFacility(s, parcels),
+  // workout.ts tickWorkouts: a month of every default file of the player's
+  tickWorkouts: (s) => E.tickWorkouts(s, parcels),
+  // workout.ts reinstateFundedForeclosures: filings the firm can cure or keep current pulled off the docket
+  reinstateFundedForeclosures: (s) => E.reinstateFundedForeclosures(s, parcels),
   // households.ts tickHouseholdRegister, on a state whose register is seeded
   tickHouseholdRegister: (s) => { if (s.households) E.tickHouseholdRegister(s, parcels); },
   // leasing.ts signLoi on every live letter at the player's buildings (renewals, expansions, new leases, some
@@ -442,6 +500,37 @@ const ALL = {
   },
   // the street's quotes on a grid of buildings (mod.rs QUOTE_VALUES / QUOTE_YIELDS), and each sheet's spread, advance,
   // coverage and least loan
+  // debt.ts quote for the player on a grid of buildings at every sheet (the file, the record, standing, a desk full of
+  // the player's paper or of one class, the hold size, a guarantor, an appraisal over the price), and what may be
+  // written at all (productOpen, conditionOk), the hold size, the file's advance and the class test
+  // value.ts portfolioMark (the player's net worth and gross assets), and under it waterfall.ts sponsorPosition on
+  // every deal (in the money, under water, held or gone), vehicles.ts partnerShare, value.ts cipEquity and
+  // collateralAsIs on every note's building
+  netWorthAll: (s) => {
+    const m = E.portfolioMark(s, parcels), v = [m.nw, m.gav, E.netWorth(s, parcels)];
+    for (const d of Object.values(s.syndications ?? {})) v.push(E.sponsorPosition(d, 2e6, s.month, true), E.sponsorPosition(d, -3e5, s.month, false), E.sponsorPosition(d, 4e7, s.month, true));
+    for (const h of Object.values(s.holdings ?? {})) v.push(E.partnerShare(s, h), E.cipEquity(s, h.bbl));
+    for (const n of s.notes ?? []) { const rec = E.resolveRec(parcels, s, n.bbl); if (rec) v.push(E.collateralAsIs(rec, s.econ, 0.3), E.collateralAsIs(rec, s.econ, 0.95)); }
+    return v;
+  },
+  playerQuoteAll: (s) => {
+    const v = [];
+    const klasses = [undefined, "office", "multifamily", "land"], conds = [undefined, "good", "standard", "worn"];
+    E.PRODUCTS.forEach((p, pi) => {
+      let i = pi;
+      for (const value of [2.5e6, 1.2e7, 6e7]) for (const y of [0, 0.045, 0.08]) for (const k of klasses) {
+        i++;
+        const c = conds[i % 4], stab = i % 3 === 1 ? { value: value * 1.3 } : undefined;
+        const g = i % 5 === 0 ? undefined : { nw: value * [0.2, 0.9, 3, 40][i % 4] }, appr = i % 7 < 3 ? value * (1 + (i % 7) * 0.4) : undefined;
+        const q = E.quote(s, p, value, value * y, k, false, stab, c, g, appr);
+        v.push(q.principal, q.ratePct);
+      }
+      v.push(E.holdMaxOf(s, p) ?? -1, E.relAdvance(s, p), E.productOpen(s, p) ? 1 : 0);
+      for (const c of conds) for (const sp of [undefined, 0.1, 0.5, 0.9]) v.push(E.conditionOk(p, c, sp) ? 1 : 0);
+      for (const k of klasses) { const r = E.concentrationRoom(s, p, k); v.push(r.mult, Number.isFinite(r.capRoom) ? r.capRoom : -1); }
+    });
+    return v;
+  },
   quotesAll: (s) => {
     const v = [];
     const klasses = [undefined, "office", "retail", "multifamily", "industrial", "land"], conds = ["standard", "worn", undefined];
@@ -1870,7 +1959,7 @@ ALL.takePrivateQuoteAll = (s) => (s.rivals ?? []).map((r) => {
   return q ? [q.available ? 1 : 0, q.situation, q.situationWhy, q.deeds.length, q.gross, q.debt, q.cash, q.nav, q.keep, q.ask] : null;
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
+const READERS = new Set(["refiQuotesAll", "netWorthAll", "playerQuoteAll", "planNoViewAll", "positionAll", "canCloseAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll", "investorsAll", "planAll", "claimJobAll", "worthCallAll", "saleProceedsAll", "devSchemeAll", "canvassAll", "takePrivateQuoteAll", "firmReadsAll", "holdoutAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -1883,6 +1972,49 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // the account overdrawn by a little (no news), by a lot, by more than the line has, or not at all; a line drawn
+  // already, or never drawn
+  coverCashShortfall: (x) => {
+    const r = rand();
+    x.cash = r < 0.2 ? 5e5 : r < 0.4 ? -8e3 : r < 0.8 ? -(2e5 + rand() * 3e6) : -5e8;
+    if (rand() < 0.3) x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+    else if (rand() < 0.5) x.loc.balance = (x.loc.balance ?? 0) + rand() * 4e6;
+  },
+  // lots folded into a site: some with a named private owner who closes on the sale (at its last mark or the
+  // note's value), some the record does not name
+  retireFoldedLoans: (x) => {
+    const bbls = Object.keys(x.streetLoans ?? {});
+    if (!bbls.length) return;
+    x.merged ??= {};
+    for (const b of bbls) {
+      if (rand() > 0.15) continue;
+      x.merged[b] = bbls[0];
+      if (rand() < 0.5) { if (x.streetDeedHolder) delete x.streetDeedHolder[b]; }
+      if (rand() < 0.5 && x.streetDeedValue) delete x.streetDeedValue[b];
+    }
+  },
+  // balloons inside the window on the firms' deeds (some a sale's time ahead, some not, one too close to list), the
+  // money thin, the loans heavy; a listing of the firm's own and one of another seller's, a row its holder bought,
+  // a sale its ladder already ordered, a desk's extension, and a firm you know
+  maturityWindowAll: (x) => {
+    const rows = Object.values(x.cityLoans ?? {});
+    for (const r of x.rivals ?? []) {
+      const mine = rows.filter((c) => c.obligorId === r.id && c.balance > 0 && r.bbls.includes(c.bbl));
+      if (!mine.length) continue;
+      if (rand() < 0.7) r.cash = [0, 1e5, 2e6][Math.floor(rand() * 3)];
+      mine.forEach((c, j) => {
+        if (rand() < 0.25) return;
+        c.maturityM = x.month + [2, 3, 5, 8, 11, 14][Math.floor(rand() * 6)];
+        if (rand() < 0.6) c.balance *= 1 + rand() * 2;
+        if (j === 1 && rand() < 0.4) { (r.extendedTo ??= {})[c.bbl] = x.month + 6; }
+        if (j === 2 && rand() < 0.3) c.heldBy = "player";
+        if (j === 3 && rand() < 0.3) (r.balloonSale ??= {})[c.bbl] = x.month + 1;
+        if (j === 4 && rand() < 0.5) x.listings.push({ bbl: c.bbl, ask: 9e6, ...(rand() < 0.5 ? { reserve: 8e6 } : {}), listedM: x.month - 2, expiresM: x.month + 6, sellerId: r.id, reason: "review" });
+        if (j === 5 && rand() < 0.5) x.listings.push({ bbl: c.bbl, ask: 9e6, listedM: x.month - 2, expiresM: x.month + 6, sellerId: "someone-else" });
+      });
+      if (rand() < 0.3) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: x.month - 3 };
+    }
+  },
   // a town with its record written on: buildings delivered (some anchored, on the player's deeds), sites
   // assembled, land repriced, blocks drifted, districts rezoned, variances, landmarks, specs
   resolveRecAll: (x) => prepLots(x),
@@ -2514,6 +2646,291 @@ const PREP = {
     }
     if (rand() < 0.3) x.cash = 2e5 * rand();
     if (rand() < 0.3) (x.sponsor ??= { events: [] }).events.push({ m: m - 5, kind: "seized", address: "x", amount: 1e6 });
+  },
+  // the line's books (creditAll's), then a line at review or not, migrated from a net-worth review, pinned to a
+  // bank or not, drawn far over its limit or under it, months over already, cash short, idle or held back
+  tickLoc: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, u = rand();
+    if (u < 0.25) { delete x.loc.reviewVals; if (rand() < 0.6) x.loc.reviewNw = 1e7; }
+    else if (u < 0.45) x.loc.reviewM = m - 12 - Math.floor(rand() * 3);
+    else if (u < 0.55) delete x.loc.reviewM;
+    const banks = (x.lenders ?? []).filter((l) => l.kind === "bank");
+    const v = rand();
+    if (v < 0.3) delete x.loc.lender; else if (v < 0.5 && banks.length) x.loc.lender = banks[Math.floor(rand() * banks.length)].name;
+    const w = rand();
+    if (w < 0.3) { x.loc.balance = 2e7 + 3e8 * rand(); x.loc.drawnTotal = x.loc.balance; }
+    else if (w < 0.4) { x.loc.balance = 0; if (rand() < 0.5) x.loc.lender = banks[0]?.name ?? "Gone Bank"; }
+    if (rand() < 0.4) x.locOverMs = Math.floor(rand() * 4);
+    const c = rand();
+    if (c < 0.25) x.cash = -2e6 * rand(); else if (c < 0.5) x.cash = 5e7 * rand(); else if (c < 0.6) x.cash = 1e4;
+    if (rand() < 0.3) x.loc.parked = x.loc.balance * rand();
+    // just over the limit: by a crumb (the call clears), or with cash above next month's debt service to pay it back
+    // (never a NaN: the JSON copy would carry it as null)
+    const z = rand(), fin = (v, d) => (Number.isFinite(v) ? v : d);
+    if (z < 0.2) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + (rand() < 0.5 ? 500 : 3e5); }
+    else if (z < 0.4) { x.cash = 1e4; x.loc.balance = fin(E.locLimit(x, parcels), 0) + 1e6; x.cash = fin(E.monthlyDebtService(x), 0) + 2e5 * rand(); }
+    const d0 = Object.values(x.developments ?? {})[0];
+    if (d0 && rand() < 0.4) for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl };
+  },
+  // tickLoanAll's notes (every product, mezz, defaults, the record and standing), a facility on some deeds, and notes
+  // just written on the sheet that would quote them again (the same loan: nothing to refinance)
+  refiQuotesAll: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month, hs = Object.values(x.holdings ?? {}).filter((h) => !h.fundOwned);
+    for (const h of hs) {
+      if (h.loan && rand() < 0.3) { h.loan.product = ["harbor", "savings", "pelican", "conduit", "harborFloat"][Math.floor(rand() * 5)]; h.loan.originM = m - Math.floor(rand() * 3); h.loan.maturityM = m + 30 + Math.floor(rand() * 60); delete h.loan.holder; if (rand() < 0.5) { h.loan.prepay = "stepdown"; h.loan.prepayUntilM = m + 30; } }
+      if (rand() < 0.15) h.boughtM = m - 2;
+    }
+    if (hs.length >= 2 && rand() < 0.6) {
+      const pool = hs.slice(0, 2 + Math.floor(rand() * 3)).map((h) => h.bbl);
+      x.facility = { bbls: pool, balance: 5e6 + rand() * 3e7, drawn: 1e7, ratePct: 6, lender: "First Harbor Bank", productId: "harbor", originM: m - 10, maturityM: m + 40, ioUntilM: m, amortYears: 30, monthlyPmt: 6e4, minDSCR: 1.2, maxLTV: 0.7, recourse: true };
+    }
+  },
+  // the facility's states (its pool, some deeds gone), deeds with JV partners, syndicates, a fund owning and co-owning,
+  // loans with every prepayment clause, and a record close to losing institutional standing
+  exitPartsAll: (x) => {
+    PREP.tickFacility(x);
+    const m = x.month;
+    for (const h of Object.values(x.holdings ?? {})) {
+      const u = rand();
+      if (!h.fundOwned && !h.fundShare && u < 0.2) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.5, sinceM: m - 12, price: 1e6 };
+      if (h.loan && rand() < 0.5) { h.loan.prepay = ["open", "stepdown", "yieldmaint"][Math.floor(rand() * 3)]; h.loan.prepayUntilM = m + Math.floor(rand() * 60) - 10; }
+    }
+    const hs = Object.values(x.holdings ?? {}).filter((h) => !h.fundOwned && !h.fundShare && !h.jv);
+    if (hs.length && rand() < 0.5) { const b = hs[0].bbl; (x.syndications ??= {})[b] = { bbl: b, investor: "LP", formedM: m - 5, lpShare: 0.8, lpCommit: 1e6, lpCalled: 5e5, lpDist: 0, gpIn: 1e5, gpDist: 0, hurdles: [0.08], promotes: [0.2], lpBal: [5e5], gpBal: 1e5, lpCap: 5e5, gpCap: 1e5, pending: 0, tagged: 0, settled: 0, lpFlows: [] }; }
+    x.sponsor ??= { events: [] };
+    if (rand() < 0.5) x.sponsor.events.push({ m: m - 2, kind: "forced", address: "x", amount: 1e6 });
+  },
+  // the player's loans (tickLoanAll's), a facility, the line drawn; then the street's rows: some on deeds their firm
+  // no longer owns, owned by another firm, or of a firm that failed; paper bought by the player or a firm; firms'
+  // debt drifted up or down from their rows, line and jobs; the desks' class books stale or missing
+  tickLedger: (x) => {
+    PREP.refiQuotesAll(x);
+    const m = x.month, rv = x.rivals ?? [], rows = Object.values(x.cityLoans ?? {});
+    for (const row of rows) {
+      const u = rand();
+      if (u < 0.05) { const r = rv.find((q) => q.id === row.obligorId); if (r) r.bbls = r.bbls.filter((b) => b !== row.bbl); }
+      else if (u < 0.08 && rv.length > 1) row.obligorId = rv[Math.floor(rand() * rv.length)].id;
+      else if (u < 0.12) { (x.notes ??= []).push({ id: "nl" + row.bbl, bbl: row.bbl, address: "x", originator: row.lender, obligorId: row.obligorId, obligor: "x", face: row.balance, ratePct: 6, maturityM: m + 20, perf: "performing", boughtM: m - 1, basis: row.balance, collected: 0, mods: 0 }); }
+      else if (u < 0.16 && rv.length) (x.rivalNotes ??= []).push({ bbl: row.bbl, firmId: rv[0].id, firm: rv[0].name, takeM: m - 1, face: row.balance });
+      else if (u < 0.2) row.heldBy = "stale";
+    }
+    if (rand() < 0.3 && rv.length) rv[Math.floor(rand() * rv.length)].failedM = m - 1;
+    for (const r of rv) { const u = rand(); if (u < 0.2) r.debt += 1e5 + rand() * 1e6; else if (u < 0.35) r.debt -= rand() * 5e5; else if (u < 0.4) r.debt += 0.5; }
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.3) delete l.classBook; else if (u < 0.6) l.classBook = { office: 1, ghost: 5 }; }
+    if (rand() < 0.3) delete x.cityLoans;
+  },
+  // notes the player owns on firms' buildings: performing (paying, maturing now, the building short of its coupon,
+  // the firm rich or dry), not paying (filed or not, arrears, a firm able to reinstate or pay off), private paper
+  // with its street row, a deed the firm has sold, a firm that failed, a building gone; never so far under water that
+  // the firm hands over the keys (takeDeed is not ported)
+  serviceNotes: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length), me = x.firm?.short ?? "You";
+    x.notes = [];
+    let k = 0;
+    for (const r of rv.slice(0, 12)) {
+      for (const bbl of r.bbls.slice(0, 2)) {
+        const rec = parcels[bbl];
+        if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+        const v = E.markAsset(x, r, E.resolveRec(parcels, x, bbl) ?? rec).v;
+        if (!(v > 0)) continue;
+        const perf = rand() < 0.5 ? "performing" : "nonperforming";
+        const face = Math.round(v * (perf === "performing" ? 0.2 + rand() * 1.1 : 0.05 + rand() * 0.25));
+        const n = { id: `N${k++}`, bbl, address: rec.address, originator: "First Harbor Bank", obligorId: r.id, obligor: r.name, face, ratePct: 4 + rand() * 8,
+          maturityM: m + (rand() < 0.3 ? 0 : 1 + Math.floor(rand() * 40)), perf, boughtM: m - 6, basis: Math.round(face * (0.5 + rand() * 0.6)), collected: 0, mods: 0 };
+        if (perf === "nonperforming" && rand() < 0.4) { n.ratePct = 0.3 + rand(); n.face = Math.round(v * 0.03); n.basis = n.face; }
+        if (perf === "nonperforming") { if (rand() < 0.5) n.arrears = face * 0.02 * rand(); if (rand() < 0.4) { n.filedM = m - 2; n.saleM = m + 5; } if (rand() < 0.5) n.toldM = m - 3; }
+        if (rand() < 0.25) { n.privateOriginated = true; (x.cityLoans ??= {})[bbl] = { bbl, lender: me, obligorId: r.id, balance: face, ratePct: n.ratePct, originM: m - 6, maturityM: n.maturityM, origValue: v, klass: rec.class, status: "current", heldBy: "player" }; }
+        x.notes.push(n);
+      }
+      const u = rand();
+      if (u < 0.25) r.cash = 1e3; else if (u < 0.5) r.cash = 5e8;
+    }
+    // (a building whose as-is value is NaN on a jittered market is not given a defaulted note: see RUST_PORT_PLAN's
+    // TRAP on fund.rs log_books, which reads an in-month NaN as JSON's null)
+    for (const n of x.notes) { const r = rv.find((q) => q.id === n.obligorId), rec = E.resolveRec(parcels, x, n.bbl); if (rec && !Number.isFinite(E.collateralAsIs(rec, x.econ, Math.max(0.15, Math.min(0.95, r?.occ ?? 0.6))))) { n.perf = "performing"; delete n.arrears; delete n.filedM; delete n.saleM; delete n.toldM; } }
+    for (const n of x.notes) { const u = rand(); if (u < 0.08) { const r = rv.find((q) => q.id === n.obligorId); r.bbls = r.bbls.filter((b) => b !== n.bbl); } else if (u < 0.12) n.obligorId = "gone"; }
+    if (rand() < 0.3 && rv.length) rv[0].failedM = m - 1;
+    if (rand() < 0.2 && x.notes.length) x.notes[0].bbl = "9999999999";
+  },
+  // the line's book (creditAll's: the player's net worth), then firms stressed, dry or with a balloon inside six
+  // months; liens already on their deeds (notes, the street's loans); asks open and lapsing (the borrower failed,
+  // the deed sold, a lien since, none), sponsors cooling down; the volume bank shut or the window tight; the
+  // player's cash and book from none to ample
+  tickPrivateCredit: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, rv = (x.rivals ?? []).filter((r) => r.bbls?.length);
+    for (const r of rv) {
+      const u = rand();
+      if (u < 0.3) r.stressMs = 3 + Math.floor(rand() * 10); else if (u < 0.5) r.cash = 1e4; else if (u < 0.65) r.extendedTo = { [r.bbls[0]]: m + Math.floor(rand() * 9) - 1 };
+      if (rand() < 0.2) r.aum = 1e9;
+      if (rand() < 0.15) (x.privateQuoteCool ??= {})["ask:" + r.id] = m + 3;
+      if (rand() < 0.2 && x.cityLoans && r.bbls[1]) delete x.cityLoans[r.bbls[1]];
+    }
+    x.privateAsks = rv.filter(() => rand() < 0.15).slice(0, 3).map((r, i) => ({ id: "P" + (i + 2), rivalId: rand() < 0.2 ? "gone" : r.id, rivalName: r.name, bbl: rand() < 0.3 ? "9999999999" : r.bbls[0],
+      address: "1 Main St", face: 1e6, ratePct: 11, points: 0.02, termM: 12, ltv: 0.6, asIs: 2e6, why: "x", offeredM: m - 2, expiresM: m + (rand() < 0.7 ? 0 : 1) }));
+    if (rand() < 0.3) for (const r of rv.slice(0, 2)) r.failedM = m - 1;
+    if (rand() < 0.4) x.notes = rv.slice(0, 2).map((r, i) => ({ id: `n${i}`, bbl: r.bbls[0], address: "1 Main St", originator: "First Harbor Bank", obligorId: r.id, obligor: r.name,
+      face: 5e6, ratePct: 6, maturityM: m + 30, perf: "performing", boughtM: m - 3, basis: 4e6, collected: 0, mods: 0, ...(i ? { privateOriginated: true } : {}) }));
+    const al = (x.lenders ?? []).find((l) => l.name === "Alden Savings & Trust");
+    if (al && rand() < 0.3) { if (rand() < 0.5) al.appetite = 0.1; else al.failedM = m - 1; }
+    if (rand() < 0.3) x.econ.creditIdx = 0.6 + rand() * 0.2;
+    const c = rand();
+    x.cash = c < 0.2 ? 1e5 : c < 0.35 ? 8e5 + rand() * 2e5 : c < 0.7 ? 2e7 + rand() * 2e8 : x.cash;
+    // an ask whose deed is still the firm's and still free of liens: nobody wrote it
+    for (const a of x.privateAsks) if (rand() < 0.5 && a.rivalId !== "gone") { delete x.cityLoans?.[a.bbl]; x.notes = (x.notes ?? []).filter((n) => n.bbl !== a.bbl); if (x.holdings?.[a.bbl]) x.holdings[a.bbl].loan = null; }
+    if (rand() < 0.3) x.nextPrivateAskId = 40;
+  },
+  // the line's book (creditAll's) and a facility on two or more of the deeds (one gone): floating or fixed, inside
+  // its first year or not, interest-only or amortising, sized under or over the pool, current or months in arrears,
+  // breached, swept, at or past maturity (called a year ago or not), accelerated in the last months (by the old
+  // covenant clock or for arrears); cash and the line short or ample
+  tickFacility: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, hs = Object.values(x.holdings ?? {}).filter((h) => !h.fundOwned);
+    if (hs.length < 2) return;
+    const pool = hs.filter(() => rand() < 0.7).map((h) => h.bbl);
+    if (pool.length < 2) pool.push(hs[0].bbl, hs[1].bbl);
+    if (rand() < 0.3) pool.push("9999999999");
+    const worth = pool.reduce((a, b) => a + (x.holdings[b]?.costBasis ?? 0), 0);
+    const ids = ["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm"], id = ids[Math.floor(rand() * ids.length)];
+    const P = E.PRODUCTS.find((p) => p.id === id), bal = Math.round(worth * (0.2 + rand() * 0.7)), rate = 4 + rand() * 4;
+    x.facility = { bbls: [...new Set(pool)], balance: bal, drawn: bal, ratePct: rate, lender: P.lender, productId: id, originM: m - Math.floor(rand() * 30),
+      maturityM: m + (rand() < 0.45 ? -Math.floor(rand() * 14) : 1 + Math.floor(rand() * 40)), ioUntilM: m + (rand() < 0.5 ? 6 : -6), amortYears: 30,
+      monthlyPmt: Math.round(bal * rate / 1200), minDSCR: 1 + rand() * 0.5, maxLTV: 0.4 + rand() * 0.4, recourse: rand() < 0.6 };
+    const f = x.facility;
+    if (P.floating || rand() < 0.2) { f.floating = true; f.spread = 1 + rand() * 3; f.bench = rand() < 0.7 ? "short" : "long"; }
+    if (rand() < 0.3) f.arrearsMs = Math.floor(rand() * 13);
+    if (rand() < 0.3) { f.breachedSince = m - (rand() < 0.3 ? 12 : Math.floor(rand() * 20)); f.sweep = true; }
+    if (rand() < 0.3) { f.noticedM = m - Math.floor(rand() * 14); f.sweep = true; }
+    if (rand() < 0.2) { f.accelM = m - Math.floor(rand() * 3); if (rand() < 0.5) f.accelWhy = rand() < 0.5 ? "arrears" : "maturity"; }
+    const c = rand();
+    if (c < 0.25) { x.cash = -1e6 * rand(); x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; } else if (c < 0.5) x.cash = 5e7 + 1e8 * rand();
+    // one story per state: a small pool balance at maturity (renewed; its fees financed or wired, or short), the
+    // eleventh month unpaid, a breach with the cash to cure it (all of it when the pool earns nothing), a year in
+    // breach with no cash, a swept pool earning more than its payment
+    const story = Math.floor(rand() * 6);
+    if (story < 5) { delete f.accelM; delete f.accelWhy; }
+    if (story === 0 || story === 4) {
+      // a pool of the deeds that earn (value.ts ownedHoldingNoiYr on the copy), so the desks size it
+      const earning = hs.map((h) => [h.bbl, E.ownedHoldingNoiYr(x, parcels, h)]).filter(([, n]) => Number.isFinite(n) && n > 0).sort((p, q) => q[1] - p[1]).slice(0, 2 + Math.floor(rand() * 4));
+      if (earning.length >= 2) { f.bbls = earning.map(([b]) => b); f.balance = f.drawn = Math.round(earning.reduce((a, [, n]) => a + n, 0) * (2 + rand() * 6)); f.monthlyPmt = Math.round(f.balance * rate / 1200); }
+    }
+    if (story === 0) {
+      f.maturityM = m; delete f.noticedM;
+      if (rand() < 0.5) {
+        x.cash = 0; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8;
+        // the balance at the best desk's own base: it writes the balance and no more, so its fees must be wired
+        const qs = E.facilityQuotes(x, parcels, f.bbls.filter((b) => x.holdings[b])).filter((q) => q.available && q.base > 0);
+        if (qs.length && rand() < 0.7) { f.balance = f.drawn = Math.max(...qs.map((q) => q.base)); f.monthlyPmt = Math.round(f.balance * rate / 1200); }
+      }
+    }
+    else if (story === 1) { f.arrearsMs = 11; x.cash = -1e6; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
+    else if (story === 2) { f.originM = m - 20; f.maxLTV = 0.05; f.maturityM = m + 30; delete f.arrearsMs; x.cash = 1e9; if (rand() < 0.5) for (const b of f.bbls) if (x.holdings[b]) x.holdings[b].noi12 = [-5e4]; }
+    else if (story === 3) { f.originM = m - 30; f.maxLTV = 0.05; f.minDSCR = 9; f.breachedSince = m - 12; f.sweep = true; f.maturityM = m + 30; delete f.arrearsMs; x.cash = 0; x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
+    else if (story === 4) { f.sweep = true; f.maturityM = m + 30; f.balance = f.drawn = Math.round(f.balance * 0.3); f.monthlyPmt = Math.round(f.balance * rate / 1200); x.cash = 2e7; delete f.arrearsMs; }
+  },
+  // tickLoanAll's notes, and a default file on many of them: every cause and stage, senior or junior, matured or
+  // not (an extension spent or not), serviced for months, due now or later, in its sixth month, a fund or a firm
+  // that bought the paper, desks healthy, stretched or failed, the building's last year covering its coupon or not;
+  // a file on a deed no longer held
+  tickWorkouts: (x) => {
+    PREP.tickLoanAll(x);
+    const m = x.month, causes = ["arrears", "balloon", "covenant"], stages = ["notice", "forbearance", "foreclosure"];
+    const names = (x.lenders ?? []).map((l) => l.name).concat(["Gotham Note Partners", x.rivals?.[0]?.name ?? "A Firm"]);
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (!h.loan && !h.mezz) continue;
+      if (rand() < 0.6) {
+        const junior = !!h.mezz && h.mezz.balance > 0 && rand() < 0.4;
+        (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: names[Math.floor(rand() * names.length)], startM: m - Math.floor(rand() * 13), stage: stages[Math.floor(rand() * 3)],
+          cause: causes[Math.floor(rand() * 3)], cure: 1e5 * rand(), decideM: m + Math.floor(rand() * 5) - 2, asks: Math.floor(rand() * 2), missedMs: 0,
+          ...(junior ? { junior: true } : {}), ...(rand() < 0.4 ? { servicing: true, servicedMs: Math.floor(rand() * 14) } : {}), ...(rand() < 0.5 ? { accrued: 5e4 * rand() } : {}),
+          ...(rand() < 0.3 ? { saleM: m + 3 } : {}) };
+      }
+      const L = h.loan;
+      if (L) {
+        if (rand() < 0.4) L.maturityM = m - Math.floor(rand() * 20);
+        if (rand() < 0.3) L.extensions = 1;
+        if (rand() < 0.3) L.sweep = false;
+        if (rand() < 0.3 && names.length) L.holder = names[Math.floor(rand() * names.length)];
+      }
+      if (rand() < 0.6) h.hist = [[m - 1, 0, 0, (rand() - 0.2) * 1e6]];
+    }
+    // files that run their course: a year serviced on a covenant or arrears file, a balloon a year past maturity
+    // with its coupon covered and nobody servicing it, a notice window due with the cure out of reach but the
+    // coupon not, a fund holding the paper it bought (loan-to-own)
+    const funds = (x.lenders ?? []).filter((l) => l.kind === "fund").map((l) => l.name);
+    for (const w of Object.values(x.workouts ?? {})) {
+      const h = x.holdings[w.bbl], L = w.junior ? h?.mezz : h?.loan;
+      if (!L) continue;
+      const u = rand();
+      if (u < 0.15) { w.cause = rand() < 0.5 ? "covenant" : "arrears"; w.stage = "notice"; w.servicing = true; w.servicedMs = 11; L.maturityM = m + 24; L.sweep = true; }
+      else if (u < 0.3) { w.cause = "balloon"; w.stage = rand() < 0.5 ? "notice" : "forbearance"; delete w.servicing; L.maturityM = m - 12 - Math.floor(rand() * 6); L.extensions = rand() < 0.5 ? 1 : 0; }
+      else if (u < 0.45) { w.cause = rand() < 0.5 ? "covenant" : "balloon"; w.stage = "notice"; w.decideM = m; delete w.servicing; L.balance = 5e9; L.monthlyPmt = 1e3; L.maturityM = m + 24; L.sweep = true; w.startM = m - 6 * Math.floor(rand() * 3); }
+      else if (u < 0.55) { w.cause = "balloon"; w.stage = "foreclosure"; L.maturityM = m - 13; L.monthlyPmt = 1e3; L.balance = 5e9; L.extensions = rand() < 0.5 ? 1 : 0; }
+      if (rand() < 0.15 && funds.length) { w.lender = funds[Math.floor(rand() * funds.length)]; L.holder = w.lender; }
+    }
+    if (rand() < 0.4) x.cash = 2e7 + 3e7 * rand();
+    if (rand() < 0.3) (x.workouts ??= {})["9999999999"] = { bbl: "9999999999", lender: "First Harbor Bank", startM: m, stage: "notice", cause: "arrears", cure: 1, decideM: m, asks: 0, missedMs: 0 };
+    for (const l of x.lenders ?? []) { const u = rand(); if (u < 0.2) l.capital = l.book * 0.02; else if (u < 0.35) l.delinquent = 0.1; }
+    for (const k of Object.keys(x.lenderRel ?? {})) if (rand() < 0.5) x.lenderRel[k] = Math.floor(rand() * 100);
+  },
+  reinstateFundedForeclosures: (x) => {
+    PREP.tickWorkouts(x);
+    for (const w of Object.values(x.workouts ?? {})) if (rand() < 0.7) w.stage = "foreclosure";
+  },
+  // the line's books (creditAll's), then every kind of note: floating (its cap expiring, off the short index), fixed,
+  // interest-only or amortising, on its holiday or not, a desk that tests LTV or not, held by a firm; appraised long
+  // ago or never; swept, a clean quarter in, a breach of 23 months, arrears of two, a crumb left; a coverage or an LTV
+  // breach, curable or not, cash to cure it or none, cures switched off; filed and in foreclosure (senior or junior);
+  // mezz floating, maturing, behind, retired; on a quarter's test month or a year's turn
+  tickLoanAll: (x) => {
+    PREP.creditAll(x);
+    x.month += Math.floor(rand() * 13);
+    const m = x.month;
+    const ids = ["harbor", "savings", "pelican", "conduit", "harborFloat", "agencyArm", "cordage", "land", "miniperm", "private", "nosuch", "float"];
+    const loan = (bal) => {
+      const id = ids[Math.floor(rand() * ids.length)];
+      const L = { product: id, principal: bal * 1.1, balance: bal, ratePct: 4 + rand() * 4, spread: 1 + rand() * 3, ioUntilM: m + (rand() < 0.5 ? 6 : -6), amortYears: 30,
+        maturityM: m + 1 + Math.floor(rand() * 60), monthlyPmt: bal * 0.006, minDSCR: rand() < 0.15 ? 0 : 1 + rand() * 0.4, maxLTV: 0.3 + rand() * 0.6,
+        sweep: rand() < 0.3, cleanQs: Math.floor(rand() * 2), originM: m - Math.floor(rand() * 30) };
+      if (rand() < 0.3) L.floating = rand() < 0.8;
+      if (rand() < 0.3) L.bench = rand() < 0.5 ? "short" : "long";
+      if (rand() < 0.3) L.cap = { strike: 2 + rand() * 4, expiresM: m - 1 + Math.floor(rand() * 3) };
+      if (rand() < 0.3) L.holidayUntilM = m + Math.floor(rand() * 6) - 3;
+      if (rand() < 0.2) L.breachMs = 20 + Math.floor(rand() * 5);
+      if (rand() < 0.2) L.arrearsMs = 1 + Math.floor(rand() * 3);
+      if (rand() < 0.2) L.dscrFail = rand() < 0.7;
+      if (rand() < 0.2) L.holder = "Gotham Note Partners";
+      if (rand() < 0.2) L.origValue = bal * (1 + rand());
+      if (rand() < 0.1) L.dflt = true;
+      if (rand() < 0.1) L.leaseUpRoom = rand() * 5e5;
+      if (rand() < 0.05) L.balance = 0.5; else if (rand() < 0.06) L.balance = 6e4 + rand() * 3e4;
+      // at or past its balloon: renewed, retired, a smaller loan and the gap, or a workout
+      if (rand() < 0.35) L.maturityM = m - Math.floor(rand() * 3);
+      return L;
+    };
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.8) h.loan = loan(h.costBasis * (rand() < 0.3 ? 0.05 + rand() * 0.15 : 0.2 + rand() * 0.7)); else h.loan = null;
+      if (rand() < 0.2) h.deliveredM = m - Math.floor(rand() * 80);
+      if (rand() < 0.2) h.boughtM = m - Math.floor(rand() * 5);
+      if (rand() < 0.25) { h.mezz = loan(h.costBasis * 0.1); h.mezz.product = "mezz"; if (rand() < 0.4) h.mezz.maturityM = m - Math.floor(rand() * 2); if (rand() < 0.2) h.mezz.balance = 0; }
+      const r = rand();
+      if (r < 0.3) { delete h.apprM; delete h.apprV; } else if (r < 0.6) { h.apprM = m - 12 - Math.floor(rand() * 10); h.apprV = h.costBasis * (0.5 + rand()); }
+      else if (r < 0.8 && h.loan) { h.apprM = h.loan.originM + 1; h.apprV = h.costBasis * (0.3 + rand()); }
+      if (rand() < 0.6) h.noi12 = Array.from({ length: 1 + Math.floor(rand() * 14) }, () => (rand() - 0.15) * 2e5 * (rand() < 0.2 ? 0 : 1));
+      if (rand() < 0.15) { (x.workouts ??= {})[h.bbl] = { bbl: h.bbl, lender: "First Harbor Bank", startM: m - 8, stage: rand() < 0.7 ? "foreclosure" : "notice", cause: "arrears", cure: 1e5, decideM: m + 2, asks: 0, missedMs: 0, ...(rand() < 0.4 ? { junior: true } : {}), ...(rand() < 0.5 ? { accrued: 1e4 } : {}) }; }
+    }
+    if (rand() < 0.3) x.noAutoCure = true;
+    const c = rand();
+    if (c < 0.25) x.cash = -5e5 * rand(); else if (c < 0.4) x.cash = 2e3; else if (c < 0.7) x.cash = 3e7 * rand();
+    if (rand() < 0.3) { x.loc.balance = 5e8; x.loc.drawnTotal = 5e8; }
+    if (rand() < 0.2) x.creditRec = { loans: 3, defaults: 1 };
+    if (rand() < 0.15) (x.sponsor ??= { events: [] }).events.push({ m: m - 2, kind: "deficiency", address: "x", amount: 1e6 }, { m: m - 3, kind: "seized", address: "y", amount: 1e6 });
+    if (rand() < 0.2 && x.econ.nat) x.econ.nat.creditNat = rand();
+    for (const l of x.lenders ?? []) if (rand() < 0.1) l.failedM = m - 1;
   },
   // the credit line's books (creditAll's), and letters on the desk: new leases sized at, under and over the
   // vacancy (some from the town's looking firms, some demised, some on an exclusive), renewals for less, the same
@@ -3447,6 +3864,59 @@ const PREP = {
     if (rand() < 0.2) e.capRate[pick(Object.keys(e.capRate))] = 0;
     if (rand() < 0.3 && e.nat) e.nat.creditNat = rand();
   },
+  // the desks' books (quotesAll's), and the player's name at each: files from cold to old friends, a record, marks on
+  // the standing, desks holding much of the player's paper or leaning into a class, the town's size and prices
+  // the line's book (creditAll's: a fund, co-owned deeds, deposits, loans and mezz), and every claim on net worth:
+  // syndicated deeds (a deal's balances, a period open in surplus or shortfall, a deal whose deed is gone), JV
+  // partners, jobs in the ground (the fund's, co-owned, syndicated), notes performing and not, a trust note, a
+  // receiver's claim, earnest money at an auction, brokers owed, a facility
+  netWorthAll: (x) => {
+    PREP.creditAll(x);
+    const m = x.month, hs = Object.values(x.holdings ?? {}), keys = Object.keys(parcels);
+    const deal = (bbl) => {
+      const lpCap = 1e6 + rand() * 5e6, gpCap = lpCap * (0.05 + rand() * 0.2);
+      return { bbl, investor: "Investor LP", formedM: m - 20, lpShare: 0.7 + rand() * 0.25, lpCommit: lpCap * 1.2, lpCalled: lpCap * rand(), lpDist: 0, gpIn: gpCap, gpDist: 0,
+        hurdles: [0.08, 0.12, 0.15].slice(0, 1 + Math.floor(rand() * 3)), promotes: [0.2, 0.3, 0.4], lpBal: [0, 0, 0].map(() => lpCap * (0.5 + rand())), gpBal: gpCap * rand(),
+        lpCap, gpCap, pending: (rand() - 0.5) * 6e5 * (rand() < 0.3 ? 0 : 1), tagged: 0, settled: 0, lpFlows: [] };
+    };
+    for (const h of hs) {
+      if (h.fundOwned || h.fundShare) continue;
+      const r = rand();
+      if (r < 0.25) (x.syndications ??= {})[h.bbl] = deal(h.bbl);
+      else if (r < 0.4) h.jv = { partner: "Partner LP", share: 0.2 + rand() * 0.5, sinceM: m - 12, price: 1e6 };
+    }
+    for (const d of Object.values(x.syndications ?? {})) d.promotes = d.promotes.slice(0, d.hurdles.length);
+    if (rand() < 0.5) (x.syndications ??= {})["9999999999"] = deal("9999999999");
+    const d0 = Object.values(x.developments ?? {})[0];
+    if (d0) for (const h of hs) if (rand() < 0.3) x.developments[h.bbl] = { ...JSON.parse(JSON.stringify(d0)), bbl: h.bbl, equitySpent: rand() * 4e6, drawn: rand() * 6e6, reserveUsed: rand() * 1e5, loanBalance: rand() * 8e6, costTotal: 2e7 };
+    const ob = x.rivals ?? [], perfs = ["performing", "nonperforming"];
+    x.notes = Array.from({ length: Math.floor(rand() * 5) }, (_, i) => ({ id: `n${i}`, bbl: keys[Math.floor(rand() * keys.length)], address: "1 Main St", originator: "First Harbor Bank",
+      obligorId: ob.length && rand() < 0.8 ? ob[Math.floor(rand() * ob.length)].id : "gone", obligor: "A Firm", face: 5e6, ratePct: 6, maturityM: m + 30,
+      perf: perfs[Math.floor(rand() * 2)], boughtM: m - 3, basis: 1e6 + rand() * 6e6, collected: 0, mods: 0 }));
+    if (rand() < 0.3) x.trustNote = { balance: rand() * 2e6, monthly: 1e4, fromM: m - 2 };
+    if (rand() < 0.3) x.receivership = [{ from: "First Harbor Bank", amount: 4e5, payM: m + 6, ...(rand() < 0.6 ? { seizedM: m - 1 } : {}) }];
+    if (rand() < 0.3) x.auction = { m, lots: [], deposit: rand() * 5e5 };
+    if (rand() < 0.3) x.leasingPayables = [{ bbl: keys[0], amount: rand() * 2e5, m }];
+    if (rand() < 0.3 && x.facility) x.facility.balance *= rand() * 2;
+  },
+  playerQuoteAll: (x) => {
+    PREP.quotesAll(x);
+    const e = x.econ, kinds = ["forced", "deficiency", "seized", "dpo"];
+    for (const l of x.lenders ?? []) {
+      if (rand() < 0.6) x.lenderRel[l.name] = Math.floor(rand() * 101);
+      if (rand() < 0.4) l.yours = l.book * rand() * 0.2;
+      if (rand() < 0.5) l.classBook = { office: rand() * 3e8, retail: rand() * 1e8, multifamily: rand() * 4e8, industrial: rand() * 5e7 };
+      if (rand() < 0.1) l.book = 0;
+    }
+    if (rand() < 0.5) x.creditRec = { loans: Math.floor(rand() * 20), defaults: Math.floor(rand() * 3) };
+    x.sponsor ??= { events: [] };
+    for (let i = 0; i < 3; i++) if (rand() < 0.3) x.sponsor.events.push({ m: x.month - Math.floor(rand() * 60), kind: kinds[Math.floor(rand() * 4)], address: "1 Main St", amount: 1e6 });
+    const z = rand();
+    if (z < 0.4) x.citySize = ["hamlet", "town", "city", "metro", "giant"][Math.floor(rand() * 5)];
+    else if (z < 0.7) { x.citySize = "traced"; x.cityLots = rand() < 0.2 ? 0 : 200 + rand() * 20000; }
+    if (rand() < 0.5) e.cpi = 0.5 + rand() * 4;
+    if (rand() < 0.5 && e.stock) for (const k of Object.keys(e.stock)) e.stock[k] *= rand() * 2;
+  },
   // a fund at every stage of its life (the pace review, its last two years, extension, default)
   tickFund: (x) => prepFund(x),
   // A FUND AT ITS END: ground leases, loans, mezz, workouts, JV and syndicate deeds, ledgers and cheques at the table
@@ -3546,7 +4016,7 @@ const PREP = {
   updateReputation: (x) => prepReputation(x),
   // the book in every shape: a live fund (deposits on its deeds, jobs it builds), co-owned, syndicated and JV deeds,
   // deals whose deed is gone, jobs in the ground, notes performing and not (an obligor gone), a receiver's claim, a
-  // signed contract's deposit, an auction deposit, a trust note, brokers owed, a facility and a drawn line
+  // signed contract's deposit, a trust note, brokers owed, a facility and a drawn line
   markMonth: (x) => prepMark(x),
   // deeds gone and held: leased fees on both (the city's ground leases opened and not), assembled sites (the parent held,
   // the lot left behind with its deposits, some in the fund), workout files with a loan, a mezz and nothing, ledgers, and
@@ -4905,7 +5375,7 @@ function prepMark(x) {
     ratePct: 7, maturityM: m + 30, perf: rand() < 0.4 ? "performing" : "nonperforming", boughtM: m - 10, basis: 3e6 * (0.5 + rand()), collected: 0, mods: 0 });
   if (rand() < 0.5) x.receivership = [{ from: "Bank", amount: 4e5, payM: m + 6, seizedM: m - 2 }, { from: "Bank", amount: 1e5, payM: m + 6 }];
   if (rand() < 0.5) x.talks = { [keys[9]]: { bbl: keys[9], sellerKind: "estate", sellerName: "x", yourPrice: 1e6, theirPrice: 1.2e6, round: 1, maxRounds: 3, openedM: m - 1, note: "x", agreed: rand() < 0.7, ...(rand() < 0.7 ? { deposit: 3e4 } : {}) } };
-  if (rand() < 0.3) x.auction = { m, lots: [], deposit: 2e5 };
+  rand(); // (the auction deposit, gone with the auction; the draw is kept so the PREP stream after it does not move)
   if (rand() < 0.4) x.leasingPayables = [{ bbl: keys[3], amount: 4e4, m: m - 1 }];
   if (rand() < 0.3) x.facility = { bbls: [], balance: rand() < 0.2 ? 0 : 3e7, drawn: 3e7, ratePct: 6.5, lender: "x", productId: "x", originM: 0, maturityM: m + 60,
     ioUntilM: 0, amortYears: 30, monthlyPmt: 2e5, minDSCR: 1.25, maxLTV: 0.65, recourse: false };

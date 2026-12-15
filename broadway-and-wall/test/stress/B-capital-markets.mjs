@@ -685,7 +685,7 @@ if (ONLY.includes("4")) {
       g = step(g, parcels);
       for (const h of Object.values(g.holdings)) if (h.loan?.sweep) { st.sweepMs++; st.breached.add(h.bbl); }
       for (const w of Object.values(g.workouts ?? {})) if (w.startM === g.month) st.wk[w.cause] = (st.wk[w.cause] ?? 0) + 1;
-      if (g.auction) st.lots += g.auction.lots.length;
+      st.lots += g.news.filter((n) => n.q === g.month && /on (its|the lender's) credit bid|your credit bid took/.test(n.text)).length;
       if (g.locOverMs) st.locOver++;
       const nw = realNW(g, parcels); if (nw < st.minNW) st.minNW = nw;
       if (g.cash < st.minCash) st.minCash = g.cash;

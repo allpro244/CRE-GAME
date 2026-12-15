@@ -328,10 +328,10 @@ func _update() -> void:
 	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
-	var fill := Color(0.56, 0.6, 0.66).lerp(grey, dull)
-	env.ambient_light_color = fill.lerp(bounce, 0.45)
+	var fill := Color(0.6, 0.62, 0.65).lerp(grey, dull)
+	env.ambient_light_color = fill.lerp(bounce, 0.5)
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
-	env.ambient_light_energy = 1.0 * (1.0 + dull * 0.3)
+	env.ambient_light_energy = 1.2 * (1.0 + dull * 0.25)
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy

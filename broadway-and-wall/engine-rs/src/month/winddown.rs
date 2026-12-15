@@ -1,8 +1,8 @@
 //! A FUND'S END: sim.ts windDownFund (the extension runs out; the sponsor buys each deed in at NAV through the
 //! waterfall, or it goes in kind to the LPs' liquidating trust with its mortgage; a defaulted fund's jobs go to the
-//! receiver), sim.ts receiverTakesJob (a job in the ground sold for the land and about half of what was sunk),
-//! actions.ts transferGroundLeaseOffBook, and types.ts sweepDeedLedgers (the month's sweep of ledgers whose deed
-//! left by a route with no exit record). fund.rs distribute_in_kind settles the trust.
+//! receiver) and sim.ts receiverTakesJob (a job in the ground sold for the land and about half of what was sunk;
+//! the ground lease goes off the book with groundlease.rs transfer_off_book, the month's sweep is monthclose.rs').
+//! fund.rs distribute_in_kind settles the trust.
 use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum, Nullable};
@@ -15,23 +15,6 @@ use super::{credit, deedexit, fund, signing};
 fn plural(n: f64) -> &'static str { if n == 1.0 { "" } else { "s" } }
 fn loan_bal(h: &Holding) -> f64 { match &h.loan { Nullable::Val(l) => l.balance.0, _ => 0.0 } }
 fn mezz_bal(h: &Holding) -> f64 { match &h.mezz { Some(Nullable::Val(l)) => l.balance.0, _ => 0.0 } }
-
-/// actions.ts transferGroundLeaseOffBook: the lease goes with the deed; the encumbrance stays on the city's book.
-pub(super) fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
-    let Some(gl) = s.groundLeases.as_ref().and_then(|m| m.get(bbl)).cloned() else { return };
-    s.cityGroundLeases.get_or_insert_with(JsMap::new).set(bbl, gl);
-    if let Some(m) = s.groundLeases.as_mut() { m.remove(bbl); }
-    if s.groundLeases.as_ref().is_some_and(|m| m.is_empty()) { s.groundLeases = None; }
-    if let Some(h) = s.holdings.get_mut(bbl) { h.groundLeased = None; }
-}
-
-/// types.ts sweepDeedLedgers: a ledger whose deed is gone goes with it (deedCfProbe is a harness's, off in a game).
-pub fn sweep_deed_ledgers(s: &mut GameState) {
-    let Some(led) = s.deedCf.as_ref() else { return };
-    let gone: Vec<String> = led.keys().filter(|b| s.holdings.get(b).is_none()).map(String::from).collect();
-    let led = s.deedCf.as_mut().unwrap();
-    for b in gone { led.remove(&b); }
-}
 
 pub(super) struct Receivered { pub surplus: f64 }
 /// sim.ts receiverTakesJob.
@@ -146,7 +129,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let mut ex = s.exits.pop().unwrap();
         deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
-        if s.groundLeases.as_ref().is_some_and(|m| m.get(b).is_some()) { transfer_ground_lease_off_book(s, b); }
+        if s.groundLeases.as_ref().is_some_and(|m| m.get(b).is_some()) { super::groundlease::transfer_off_book(s, b); }
         let dep = deedexit::deposits_on(s.holdings.get(b).unwrap());
         signing::move_deposit(s, b, -dep);
         let m = s.month;

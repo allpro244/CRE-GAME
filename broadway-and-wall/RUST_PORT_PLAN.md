@@ -1708,6 +1708,61 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   TRAP: TS writes `stampApproach(...)`'s returned record. Rust `stamp_approach` stamps the record already in
   `s.approaches`, so the port writes the bare record first and then stamps it. A record that was there and not
   live is overwritten, then deleted if the call is not made, as in TS.
+- **The month's close** (the inline body of sim.ts `tickMonthSteps` after `tickTalks`; `engine-rs/src/month/monthclose.rs`),
+  one piece per PR, each lifted into a named TS function first (no rule or number changed):
+  - The 1031 clock (step `closeExchanges`; actions.ts `exchangeTaxAtRisk`). 126 replays match; counters
+    reached tax due and none, part and nothing replaced, a sale named, unnamed and blank, windows kept.
+    TRAP: the close's news is a plain `unshift` (no cap at 120, unlike `pushNews`).
+  - The firm's own month (step `chargeFirmMonth`): the overhead (sim.ts `firmOverheadMonthly`, on last
+    month's GAV or, with none stamped, value.ts `portfolioMark`'s GAV, here `portfolio_gav`), the July notice
+    of a capital plan unfunded, the overdraft's interest and the deposit's (firmbills.rs
+    `cash_interest_monthly`). 126 replays match; counters reached a spectator, the book marked afresh with
+    0, 1 and 4 deeds, July with one and several plans cut, a sandbox overdrawn, interest earned and not.
+  - Stale off-market asks (step `expireApproaches`; acquire.ts `approachLive`, leasing.ts `conveyedValue`).
+    126 replays match; asks lapsed on the record's life and on the window, refusals and empty asks kept,
+    a lot gone, asks withdrawn on price and kept.
+  - January (step `yearEndTax`): value.ts `cityLoanScale`, the roll on the firm's deeds (`assessedValue` on a
+    revaluation, a leased fee at its appraisal), depreciation (holdertax.rs), the deed's income through every
+    vehicle (the fund's, co-owned, syndicated, a JV), the firm's deductions, books.ts `closePnlDepreciation` and
+    tax.ts `settleIncomeTax`. 126 replays match; counters reached a revaluation, each vehicle, mezz, a capped
+    depreciation, a facility and a line, tax due with and without a carried loss, and loss years banked.
+    The branch "tax due, nothing sheltered, more than $1K still banked" cannot be reached (sheltering under
+    $1K means income under $1,250, whose tax is under $1K).
+    TRAP: the roll is written before the deed's income is read; the income's tax line reads it.
+    FIXED on the way: credit.rs `owned_holding_noi_yr_from_rec` read a lot with no job on it as 0; TS
+    `holdingNOIYr` gives it `lotStatementYr`'s car park less the carry. Every reader of the deed's income
+    (covenant NOI, the line, the leasing month) now matches TS on a held lot.
+  - The player's syndicates (steps `settleSyndications`, `reviewSyndications`; `engine-rs/src/month/syndicate.rs`):
+    waterfall.ts (`accrueMonth`, `contribute`, `distribute`, `settlePeriod`, `seriesIrr`, `lpCapShare`) and
+    syndicate.ts (`settleSyndications` as the month runs it, `chargeDealFee`, `closeSyndication` without a
+    recap, `reviewSyndications`). 252 replays match; counters reached payouts, calls (with room and without),
+    the asset-management fee, deals closing at a gain and a loss with and without an IRR, sourced and
+    unsourced networks, and each of the four flags (and one already raised).
+  - The quarter's read of the record (step `updateReputation`, run as the month runs it on standing.ts
+    `recordMarks`; `engine-rs/src/month/reputation.rs`): `returnsToDate`, `recordMarks`, reputation.ts
+    `playerEvidence`, `scoreOf` (with misconduct), `floorBand`, `rankBand`, `rankStreet`, `reputationNow`,
+    `updateReputation`; the rivals' record is room.rs's `rival_evidence`. 126 replays match; counters reached
+    every kind of exit (own money and syndicated, at a gain and a loss, forced, misconduct, no money in),
+    held marks (and one inside the appraisal's noise), recaps sold over the buyout, funds wound up at a gain
+    and a loss, credit events inside an exit and not, deeds with their own ledger (pooled, too new, recourse,
+    a JV, old enough for an IRR), the firm's growth, and a band held, pending, rising and falling.
+  - The month's mark (step `markMonth`, lifted into sim.ts: value.ts `portfolioMark` with `collateralAsIs`,
+    fund.ts `gpInterestInFund` and waterfall.ts `sponsorPosition`), books.ts `stampPnlMonth`, and the quiet
+    desk and the century (step `quietDeskAndCentury`, lifted). 378 replays match; counters reached deeds in
+    the fund, co-owned, syndicated, a JV's and the firm's own, a fund's NAV positive and nothing, notes not
+    performing on a building and a lot (an obligor gone), stale and fresh letters, inbound asks, a
+    negotiation, and the century passed.
+  - The deeds that left (step `closeDeedsMonth`, lifted: the news cap, actions.ts `transferGroundLeaseOffBook`,
+    an assembled site's lots, workout files, types.ts `sweepDeedLedgers`) and acquire.ts `reconcileContracts`
+    (`voidContract`). 252 replays match; counters reached leased fees gone and held (the city's leases opened
+    and not), lots left behind with deposits and without (in the fund and not), files with a loan, a mezz and
+    nothing, and contracts voided with earnest money and without, on a lot in the table and one gone.
+  - The month's expected tenders (step `strikeExpectedTenders`; contractors.rs, with `expectedLowest` on
+    negotiation.ts `normCdf` as mind.rs has it). 126 replays match; counters reached no book yet, an unfunded
+    book, and bonding that cuts some bidders and all of them.
+  - The month's dry powder (step `recordDryPowder`; rivals.ts `recordDryPowder` on room.rs `deployable`, the
+    position a fresh month reads). 126 replays match; counters reached builders left out, firms with money to
+    put out, and an empty street (0).
 - **What a sale of yours nets** (reader `saleProceedsAll`; `engine-rs/src/month/sale.rs`). The seller's side
   of the closing table, the first piece of the player's sale (acceptSaleOffer is next):
   - actions.ts `saleProceedsToSeller`, `sellerCashAtClose`, `saleTaxQuote`, `saleFeeRate`, `quietFeeRate`,

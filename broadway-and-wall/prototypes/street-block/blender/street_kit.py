@@ -1,4 +1,4 @@
-# Broadway & Wall — the street kit: low-poly street furniture and parked cars for the
+# Broadway & Wall — the street kit: low-poly street furniture, harbour and trees for the
 # Godot city (godot/streets.gd places them from the game's data as MultiMeshes).
 #
 #   blender -b --python blender/street_kit.py      # writes assets/props/street_kit/<part>.glb
@@ -119,75 +119,7 @@ class Part:
         print("KIT", name, len(me.polygons), "faces")
 
 
-# ------------------------------------------------------------------ cars
-
-def car(name, L, W, H, hood, trunk, cab_lo, roof_in, wheel_r=0.33):
-    reset()
-    paint = mat("paint", (0.8, 0.8, 0.8), 0.35, 0.3)
-    glass = mat("glass", (0.05, 0.07, 0.09), 0.08, 0.2)
-    tyre = mat("tyre", (0.03, 0.03, 0.03), 0.9)
-    trim = mat("trim", (0.08, 0.08, 0.08), 0.6)
-    head = mat("lamp", (0.9, 0.9, 0.85), 0.2, emit=(0.0, 0.0, 0.0))
-    tail = mat("taillamp", (0.6, 0.03, 0.02), 0.3)
-    p = Part()
-    y0, y1 = -L / 2, L / 2
-    # the lower body: side profile in (y, z), extruded across the width, cut into slices
-    # so the wheel arches open over the wheels (the tyres show, as on a real car)
-    top = [(y0, cab_lo - 0.1), (y0 + 0.2, cab_lo), (y1 - 0.25, cab_lo), (y1, cab_lo - 0.08)]
-
-    def top_at(y):
-        for (ya, za), (yb, zb) in zip(top, top[1:]):
-            if ya <= y <= yb:
-                return za + (zb - za) * (y - ya) / (yb - ya)
-        return top[-1][1]
-
-    wf, wr = y1 - 0.85, y0 + 0.85
-    arch = wheel_r + 0.06
-    cuts = [y0, wr - arch, wr + arch, wf - arch, wf + arch, y1]
-    for i in range(5):
-        ya, yb = cuts[i], cuts[i + 1]
-        bot = 2 * wheel_r + 0.02 if i in (1, 3) else 0.26
-        prof = [(ya, bot), (yb, bot)]
-        prof += [(yb, top_at(yb))] + [(y, z) for (y, z) in reversed(top) if ya < y < yb] + [(ya, top_at(ya))]
-        p.prism(paint, prof, -W / 2, W / 2)
-    # a dark sill and wheel-arch liners
-    p.box(trim, (0, (wr + wf) / 2, 0.3), (W + 0.02, wf - wr - 2 * arch - 0.05, 0.1))
-    for y in (wr, wf):
-        p.box(trim, (0, y, 2 * wheel_r + 0.01), (W - 0.04, 2 * arch, 0.03))
-    # door seams and handles, mirrors
-    for x in (-W / 2 - 0.006, W / 2 + 0.006):
-        p.box(trim, (x, (wr + wf) / 2 + 0.1, (cab_lo + 0.36) / 2 + 0.1), (0.01, 0.025, cab_lo - 0.45))
-        p.box(trim, (x, (wr + wf) / 2 + 0.45, cab_lo - 0.14), (0.015, 0.16, 0.03))
-        p.box(paint, (x * 1.06, y1 - hood - 0.15, cab_lo + 0.12), (0.1, 0.16, 0.11))
-    # the cabin (glass): narrower, from the end of the hood to the start of the trunk
-    a, b = y1 - hood, y0 + trunk
-    cab = [(b, cab_lo), (a, cab_lo), (a - roof_in[0], H - 0.03), (b + roof_in[1], H - 0.03)]
-    p.prism(glass, cab, -W / 2 + 0.1, W / 2 - 0.1)
-    # the roof panel over the glass
-    roof = [(b + roof_in[1] + 0.05, H - 0.05), (a - roof_in[0] - 0.05, H - 0.05), (a - roof_in[0] - 0.12, H), (b + roof_in[1] + 0.1, H)]
-    p.prism(paint, roof, -W / 2 + 0.14, W / 2 - 0.14)
-    # wheels, bumpers, lamps
-    rim = mat("rim", (0.55, 0.56, 0.58), 0.3, 0.8)
-    for x in (-W / 2 + 0.13, W / 2 - 0.13):
-        for y in (wr, wf):
-            p.cyl(tyre, (x, y, wheel_r), wheel_r, 0.23, 14, "X")
-            p.cyl(rim, (x * 1.0 + (0.12 if x > 0 else -0.12), y, wheel_r), wheel_r * 0.6, 0.01, 10, "X")
-    # number plates
-    plate = mat("plate", (0.85, 0.85, 0.8), 0.4)
-    p.box(plate, (0, y1 + 0.075, 0.42), (0.52, 0.01, 0.12))
-    p.box(plate, (0, y0 - 0.075, 0.5), (0.52, 0.01, 0.12))
-    p.box(trim, (0, y1 + 0.03, 0.4), (W - 0.06, 0.08, 0.18))
-    p.box(trim, (0, y0 - 0.03, 0.4), (W - 0.06, 0.08, 0.18))
-    for x in (-W / 2 + 0.25, W / 2 - 0.25):
-        p.box(head, (x, y1 + 0.005, cab_lo - 0.22), (0.32, 0.04, 0.12))
-        p.box(tail, (x, y0 - 0.005, cab_lo - 0.2), (0.3, 0.04, 0.14))
-    p.save(name)
-
-
-car("car_sedan", 4.7, 1.82, 1.45, 1.3, 1.0, 0.95, (0.5, 0.4))
-car("car_hatch", 4.1, 1.75, 1.5, 1.1, 0.35, 0.95, (0.45, 0.12))
-car("car_suv", 4.85, 1.95, 1.8, 1.2, 0.25, 1.1, (0.4, 0.1), 0.38)
-car("car_van", 5.3, 2.0, 2.25, 0.85, 0.08, 1.15, (0.25, 0.02), 0.36)
+# Cars: parked cars use the life step's car kit (blender/life_kit.py), one kit for moving and parked.
 
 # ------------------------------------------------------------------ furniture
 

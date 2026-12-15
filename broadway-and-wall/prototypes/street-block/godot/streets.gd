@@ -632,14 +632,19 @@ func _yaw_of(dir: Vector2) -> float:
 
 const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 0.56, 0.58), Color(0.3, 0.31, 0.33),
 	Color(0.1, 0.15, 0.3), Color(0.5, 0.06, 0.05), Color(0.62, 0.58, 0.5), Color(0.15, 0.25, 0.18), Color(0.8, 0.8, 0.82), Color(0.08, 0.08, 0.1)]
-const CARS := ["car_sedan", "car_sedan", "car_hatch", "car_suv", "car_suv", "car_van"]
+# parked cars are the life step's car models (assets/life, blender/life_kit.py), drawn with its
+# car shader: one car kit for the moving and the parked
+const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
+const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
 
 func build_furniture(world) -> void:
 	W = world
 	var kit := {}
-	for k in ["car_sedan", "car_hatch", "car_suv", "car_van", "bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter", "pile", "boat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack"]:
+	for k in ["bench", "signal", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter", "pile", "boat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack"]:
 		kit[k] = W._load_prop("res://props/street_kit/%s.glb" % k)
+	for k in LIFE_CARS:
+		kit[k] = W._load_prop("res://life/%s.glb" % k)
 	kit["hydrant"] = W._load_prop("res://props/fire_hydrant/fire_hydrant.gltf")
 	kit["bin"] = W._load_prop("res://props/metal_trash_can/metal_trash_can.gltf")
 	kit["manhole"] = W._load_prop("res://props/water_manhole_cover/water_manhole_cover.gltf")
@@ -776,6 +781,7 @@ func _faces() -> void:
 					var kind: String = CARS[int(hsh(kerb.x + s, kerb.y, 18) * CARS.size()) % CARS.size()]
 					var col: Color = CAR_COLS[int(hsh(kerb.x, kerb.y + s, 19) * CAR_COLS.size()) % CAR_COLS.size()]
 					if hsh(kerb.x - s, kerb.y, 20) < 0.06:
+						kind = "car_taxi"
 						col = Color(0.95, 0.72, 0.08)       # a cab
 					var q := kerb + t * (mid_s + (h - 0.4) * 0.6) + nrm * 1.15
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
@@ -942,7 +948,9 @@ func _commit(kit: Dictionary) -> void:
 	paint.roughness = 0.3
 	paint.metallic = 0.35
 	var foliage := _shader("res://foliage.gdshader", {})
-	var far := ["street_tree", "car_sedan", "car_hatch", "car_suv", "car_van", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
+	var car_mat := ShaderMaterial.new()
+	car_mat.shader = load("res://life_car.gdshader")
+	var far := ["street_tree", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile"]
 	for kind in xf:
 		var parts: Array = kit.get(kind, [])
 		for cell in xf[kind]:
@@ -954,8 +962,11 @@ func _commit(kit: Dictionary) -> void:
 				var mesh: Mesh = part[0]
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				var colored: bool = kind.begins_with("car_") or kind == "boat" or kind == "street_tree"
-				mm.use_colors = colored
+				var life_car: bool = kind in LIFE_CARS
+				var colored: bool = kind == "boat" or kind == "street_tree"
+				mm.use_colors = colored or life_car
+				# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
+				mm.use_custom_data = life_car
 				if colored:
 					mesh = mesh.duplicate() as Mesh
 					for si in mesh.get_surface_count():
@@ -981,8 +992,14 @@ func _commit(kit: Dictionary) -> void:
 					mm.set_instance_transform(i, Transform3D(x.basis, x.origin - c) * part[1])
 					if colored:
 						mm.set_instance_color(i, xs[i][1])
+					elif life_car:
+						mm.set_instance_color(i, Color.WHITE)
+						var pc: Color = xs[i][1]
+						mm.set_instance_custom_data(i, Color(pc.r, pc.g, pc.b, 0.0))
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
+				if life_car:
+					mmi.material_override = car_mat
 				mmi.position = c
 				if kind in far:
 					W.props.append(mmi)

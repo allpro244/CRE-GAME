@@ -429,6 +429,7 @@ func _take_water() -> void:
 		water_mats = world.water_materials()
 	_shore_field()
 	_take_leaves()
+	_snow_on_roofs()
 	_make_cloud_shadows()
 	if probe == null:
 		probe = ReflectionProbe.new()
@@ -632,6 +633,16 @@ func _season_look() -> void:
 		var want: Mesh = e[2] if bare >= 0.5 else e[1]
 		if e[0].mesh != want:
 			e[0].mesh = want
+
+
+# Snow on the roofs: a snow pass over world.gd's roof material (snow_overlay.gdshader,
+# from snow.gdshaderinc, which wall and ground shaders may include for their own tops).
+func _snow_on_roofs() -> void:
+	var rm = world.get("roof_mat")
+	if rm is StandardMaterial3D and rm.next_pass == null:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://snow_overlay.gdshader")
+		rm.next_pass = m
 
 
 func _make_rain() -> void:

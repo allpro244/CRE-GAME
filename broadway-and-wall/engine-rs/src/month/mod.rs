@@ -13,6 +13,7 @@ pub mod splits;
 pub mod brokercalls;
 pub mod sale;
 pub mod deedexit;
+pub mod firmdeals;
 pub mod devdesk;
 pub mod devmonth;
 pub mod devlease;
@@ -159,6 +160,39 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             ret(&out.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // not a step: what a firm reads when it answers a seller (firmdeals.rs; test/rs-step.mjs firmReadsAll)
+        "firmReadsAll" => return lots::with_parcels(|p| {
+            use firmdeals::*;
+            let mut snap0 = lots::TownSnap::new(s, p);
+            let mut lis: Vec<(String, f64)> = s.listings.iter().enumerate().filter(|(i, _)| i % 4 == 1).map(|(_, l)| (l.bbl.clone(), l.ask.0)).collect();
+            lis.extend(s.holdings.0.iter().enumerate().filter(|(i, _)| i % 3 == 0).map(|(_, (_, h))| (h.bbl.clone(), h.costBasis.0)));
+            // each building's view at the market's appraisal, read first (the player's deed is read mutably)
+            let mut views: Vec<Option<dealview::DealView>> = Vec::new();
+            for (b, _) in &lis {
+                let rec = lots::resolve_rec(p, s, &mut snap0, b);
+                views.push(rec.and_then(|rec| default_view(s, p, &rec, false)));
+            }
+            let snap = std::cell::RefCell::new(snap0);
+            let m = land::market_of(&s.econ);
+            let lp = value::LandPx::new(&s.econ, m.as_ref());
+            let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+            let mut nums: Vec<f64> = vec![market_appetite(s)];
+            let mut whos: Vec<String> = vec!["player".into()];
+            if let Some(br) = s.buyerRecord.as_ref() { whos.extend(br.keys().take(4).map(String::from)); }
+            for w in &whos { let (c, z) = concession_read(s, w); nums.extend([c.unwrap_or(-1.0), z]); }
+            let classes = tape_classes(s, p, &mut snap.borrow_mut());
+            let live: Vec<&crate::state::types::Rival> = s.rivals.iter().filter(|r| r.failedM.is_none()).take(6).collect();
+            for r in live {
+                nums.extend([chase_ends(s, r, s.month.0), chase_ends(s, r, s.month.0 - 7.0), forgone_of(s, r).unwrap_or(-1.0)]);
+                for (j, (b, ask)) in lis.iter().enumerate() {
+                    let Some(rec) = recs(b) else { nums.push(-2.0); continue };
+                    let lot = m.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                    let lim = limit_today(s, &lp, &recs, r, &rec, views[j].as_ref(), lot.as_ref());
+                    nums.extend([class_hazard(s, &classes, rec.class.as_str()), lim.0, lim.1, walk_today(s, &lp, &recs, r, &rec, b, lim, *ask, false)]);
+                }
+            }
+            ret(&nums.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
         }),
         // a deed leaving the book, each of yours in turn (deedexit.rs; test/rs-step.mjs deedExitAll)
         "deedExitAll" => return lots::with_parcels(|p| {

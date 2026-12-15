@@ -75,6 +75,27 @@ const ALL = {
     return [x.net, x.gain, x.tax, x.kick, x.breakFee, x.release, x.loanPayoff, x.toSeller, x.partner, x.investors, x.forgiven,
       E.saleClosesIntoExchange(s, h, x.tax) ? 1 : 0, E.exchangeMinPrice(s, h, px), E.sellerCashAtClose(s, parcels, h, px)];
   })),
+  // not a step: what a firm reads when it answers a seller (firmdeals.rs): the street's appetite (rivals.ts
+  // marketAppetite), a buyer's read of a seller's concessions (acquire.ts concessionRead); for the first six
+  // living firms, its chase horizon (firmDeals.ts chaseEnds) from this month and from seven months back, the
+  // pursuit it let go (forgoneOf), and on every 4th listing and every 3rd of your deeds the tape's hazard for
+  // the class (classHazard), its limit today (limitToday) and its walk-away at the ask (walkToday)
+  firmReadsAll: (s) => {
+    const nums = [E.marketAppetite(s)];
+    for (const who of ["player", ...Object.keys(s.buyerRecord ?? {}).slice(0, 4)]) { const c = E.concessionRead(s, who); nums.push(c.c ?? -1, c.Z); }
+    const lis = [...(s.listings ?? []).filter((_, i) => i % 4 === 1).map((l) => [l.bbl, l.ask]),
+      ...Object.values(s.holdings ?? {}).filter((_, i) => i % 3 === 0).map((h) => [h.bbl, h.costBasis])];
+    for (const r of (s.rivals ?? []).filter((x) => x.failedM === undefined).slice(0, 6)) {
+      nums.push(E.chaseEnds(s, r, s.month), E.chaseEnds(s, r, s.month - 7), E.forgoneOf(s, r) ?? -1);
+      for (const [b, ask] of lis) {
+        const rec = E.resolveRec(parcels, s, b);
+        if (!rec) { nums.push(-2); continue; }
+        const lim = E.limitToday(s, parcels, r, rec);
+        nums.push(E.classHazard(s, parcels, rec.class), lim.max, lim.keep, E.walkToday(s, parcels, r, rec, b, lim, ask));
+      }
+    }
+    return nums;
+  },
   // a deed leaving the book, each of yours in turn (deedexit.rs): its brokers paid at the table or accrued
   // (leasing.ts settleDeedPayablesAtExit), its ledger closed into an exit record (types.ts closeDeedLedger), its
   // condition left on the street (value.ts leaveDeedCond); every third deed's ledger pooled first (poolDeedLedger);
@@ -1556,7 +1577,7 @@ ALL.valueAll = (s) => Object.keys(parcels).map((b) => E.resolveRec(parcels, s, b
   ];
 });
 /** Readers: they change nothing, and are judged on what they return (which must differ between states). */
-const READERS = new Set(["saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
+const READERS = new Set(["firmReadsAll", "saleProceedsAll", "worthCallAll", "planAll", "devSchemeAll", "canvassAll", "commitPreleaseAll", "negotiationAll", "constructionQuotesAll", "sellerAll", "planIncome", "planUse", "residualAll", "roomAll", "limitAll", "ticketAll", "bidAll", "tapeAll", "landBidAll", "holderLifeAll", "holderBooksAll", "holderTaxAll", "holderViewAll", "holderFloorAll", "streetShopAll", "tenantMarketAll", "leaseReadsAll", "leaseDeskAll", "creditAll", "autoReadsAll", "locCtxAll", "teamAll", "billsAll", "bidderAll", "markAll", "appraiseAll", "valueToAll", "dealViewAll", "holdersAll", "resolveRecAll", "resolveRecBareAll", "rentAll", "pricesAll", "landAll", "valueAll", "quotesAll"]);
 const retSeen = {};
 /** A typed column of a JSON copy, read and written in place (PREP works on the JSON). */
 function editTa(o, k, f) {
@@ -3215,6 +3236,26 @@ const PREP = {
   tickPlanning: (x) => prepPlanning(x),
   tickSplits: (x) => prepSplits(x),
   tickBrokerCalls: (x) => prepBrokerCalls(x),
+  // a street with a dry-powder record (rising, falling, empty), sellers with concessions on record and without,
+  // firms that let a pursuit go this month, last month or long ago, closed-end funds near the end of investing,
+  // your deeds on the table (prepDeeds), a tape of sales by class
+  firmReadsAll: (x) => {
+    if (rand() < 0.6) prepDeeds(x);
+    const m = x.month;
+    if (rand() < 0.8) x.dryHist = Array.from({ length: 1 + Math.floor(rand() * 30) }, () => rand() < 0.2 ? 0 : rand() * 0.6); else delete x.dryHist;
+    if (rand() < 0.15) x.dryHist = [0, 0, 0];
+    // a deed at no price (the cheque has nothing to read), and a builder firm, held to no deal count
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.15) h.costBasis = 0;
+    if (rand() < 0.5 && x.rivals?.[1]) x.rivals[1].builderProf = { bar: 0.1, minDemand: 40, spec: 0.5, maxFloors: 10, ltc: 0.6, uses: ["office"], outlook: 0, momentum: 0, maxShare: 0.3 };
+    x.buyerRecord = {};
+    for (const k of ["player", "firm:r1", "holder:h3", "street", "firm:r4"]) if (rand() < 0.7) x.buyerRecord[k] = { signed: 3, failed: 0, ...(rand() < 0.8 ? { cN: 1 + Math.floor(rand() * 6), cSum: rand() * 0.4, cSq: rand() * 0.1 } : {}) };
+    for (const r of x.rivals ?? []) {
+      if (rand() < 0.4) r.forgone = { m: m - Math.floor(rand() * 4), v: rand() < 0.8 ? rand() * 2e6 : 0 };
+      if (r.mind && rand() < 0.3) r.mind.horizon = { kind: "closed_end", vintageM: m - 30, investEndM: m + Math.floor(rand() * 10) - 3, endM: m + 60 };
+    }
+    const cls = ["office", "retail", "industrial", "multifamily", "land"];
+    if (rand() < 0.7) x.comps = Array.from({ length: Math.floor(rand() * 40) }, (_, i) => ({ ...(x.comps?.[i % Math.max(1, x.comps?.length ?? 1)] ?? {}), m: m - Math.floor(rand() * 15), cls: cls[Math.floor(rand() * 5)] })).filter((c) => c.bbl);
+  },
   // cheques waiting at the table (settleLeasingPayables'), and each deed's ledger: from before or after it was
   // bought, pooled, stamped, with a plan's IRR finite or not, money in or none
   deedExitAll: (x) => {

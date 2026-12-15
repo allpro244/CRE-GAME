@@ -3167,7 +3167,19 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
   A read-only quote returns its object and leaves the state alone. Each is proved by `test/rs-action.mjs`,
   TypeScript and Rust on the same fuzzed states, the whole state compared, and the run fails an action never
   both done and refused. Debt first (2026-12-15): drawLoc, repayLoc, payOffLoan, paydownLoan, placeMezz,
-  mezzQuote. Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's mezz window shut.
+  mezzQuote; then buyRateCap, refinance, the facility (openFacility, refinanceFacility, repayFacility,
+  releaseFromFacility), the default files (serviceWorkout, cureWorkout, requestForbearance, deedInLieu), the note
+  desk (buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff) and the private desk (fundPrivateAsk,
+  declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote). The read-only quotes the debt screens
+  call go through the same entry (`actions/quotes.rs`, the arms in debt.rs): refiQuotes (the whole card, its words
+  included) and deskAdvice, facilityQuotes and facilityStatus, mezzQuote, payoffQuote, noteBid, and the small reads
+  (spendable, locRate, locAvailable, locLimit, locDrawFor, payOffDue, prepayPenalty, facilityMetrics,
+  facilityDrawTerms, creditBookRoom, privateSleeveCapacity, workoutMood, pledgeable; a deed's dscr, ltv,
+  lenderValue, equityCureNeed and covenantNoiYr, on its holding or a what-if one the screen passes). An action that
+  goes through drops the month's noted reserves (`monthReserve`), as types.ts cloneState does from its copy. CI
+  replays them all in four parts (`--shard`, `--cases 3`: a sampled run notes an action not seen both done and
+  refused; the full run fails on it). Not reached by the replays yet: a fund's GP advance cap refusing, Cordage's
+  mezz window shut, the credit book's limit on buyNote, a release price over what the player has.
 - **Read-only queries** (engine-rs `actions/queries.rs`, chained after debt.rs; 2026-12-15): the interface's calls
   that answer a number or an object, each the existing Rust port of the TypeScript function (checked by hand to be
   the same rule, not a firm's or the street's variant), a parcel record passed as its bbl and resolved as the
@@ -3265,6 +3277,17 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       reader; appraise.rs holding_value returns the value alone; over 150 lines); ownerAt (OwnerView needs
       holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
       of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
+
+#### The leasing desk as actions (2026-12-15)
+
+`engine-rs/src/actions/leasing.rs`: respondLOI, answerAsk, setAutoLease, setAutoCaps, setBuildingAutoCaps,
+buildSpecSuites, blendExtend, buyOutTenants, replayed in test/rs-action.mjs (letters written as rs-step's
+signAll writes them, countered, touring and final; tenants' asks; buildings on auto-lease; short cash).
+respondLOI's Rust returns the message TS shows (respond.rs, `Ok(msg)`). `Outcome.keep`: a refusal on which TS
+hands back its working copy (answerAsk's "no longer on the roll", respondLOI's struck-off letter) keeps the
+state as the arm left it. Every action that answers on `cloneState` drops `monthReserve`, as the clone does.
+One gap, by design: a pre-lease letter is priced as the building it will be (development); `action_json`
+answers "no action" for one and the caller runs TypeScript.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
@@ -3399,6 +3422,14 @@ and never pruned, so a tenant who left mid-month keeps its name taken. Rust mirr
 the caller), but neither side holds it in the state: a crossing between two naming steps rebuilds it, and a departed
 tenant's name could be drawn again. Not seen in a replay (rs-drive --held is clean for 12 months on both seeds).
 Left until one shows it; the fix then is the month's set in the state, or the month's departed names.
+
+- The firms' turn split (corporate, 2026-12-15): the stretch sim.ts held in TypeScript from the yield to the end of
+  the firms' window is now the yield alone (runner.rs `firmsYield`: the helpers seed TypeScript's land memo and write
+  nothing to the state), then `tickRivals` as a viaTs (firms' port flips it), then tickRivalAssembly,
+  tickRivalTakeovers, tickCorporate and tickOffTape held in Rust. The window (rivals.ts withFirmWindow, leasing.ts
+  withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
+  TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
+  held drive crosses 192 times a seed for 12 months, from 432.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

@@ -354,7 +354,7 @@ const INSTITUTIONS = [
  * account), its own place in each range founded off the firm's id and the
  * month (no RNG), and the platform's sector.
  */
-function institutionFor(s: GameState, r: Rival): { buyer: string; capital: CapitalSource; inst: Rival } {
+export function institutionFor(s: GameState, r: Rival): { buyer: string; capital: CapitalSource; inst: Rival } {
   const buyer = INSTITUTIONS[(s.platformSales ?? 0) % INSTITUTIONS.length];
   const capital = institutionSource(buyer);
   // (no dealt leverage: the institution's target is its own place in its row's band)
@@ -378,7 +378,7 @@ function institutionFor(s: GameState, r: Rival): { buyer: string; capital: Capit
  * lawyers, title) and the lenders' 1% assumption fee on the paper, as a
  * raider pays (takeprivate.ts tickRivalTakeovers) [S~].
  */
-function gainFromTrade(s: GameState, parcels: ParcelTable, r: Rival, inst: Rival): boolean {
+export function gainFromTrade(s: GameState, parcels: ParcelTable, r: Rival, inst: Rival): boolean {
   const q = takePrivateQuote(s, parcels, r.id);
   if (!q || !q.deeds.length || q.propertyEquity <= 0) return false;
   let worth = 0;

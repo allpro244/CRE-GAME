@@ -217,7 +217,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
 }
 
 /// actions.ts transferGroundLeaseOffBook: the ground lease leaves with the fee, onto the city's book.
-fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
+pub(super) fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
     let Some(gl) = s.groundLeases.as_ref().and_then(|g| g.get(bbl)).cloned() else { return };
     s.cityGroundLeases.get_or_insert_with(JsMap::new).set(bbl, gl);
     if let Some(g) = s.groundLeases.as_mut() { g.remove(bbl); }

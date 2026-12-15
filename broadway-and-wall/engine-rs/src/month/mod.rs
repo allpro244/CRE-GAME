@@ -75,6 +75,7 @@ pub mod appraise;
 pub mod mark;
 pub mod bidder;
 pub mod firmbills;
+pub mod firmdebt;
 pub mod team;
 pub mod rivalbook;
 pub mod firmend;
@@ -730,7 +731,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (i, &ri) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {
                         0 => PlanOpts::default(),
-                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
+                        1 => PlanOpts { owner: true, income: false, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
                         _ => PlanOpts { exit_px: Some(v.stab_pre * 11.0), end_m: Some(month + 36.0), ..Default::default() },
                     };
                     let pv = income_plans(s, &s.rivals[ri], &rec, &v, &o);
@@ -775,7 +776,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (i, r) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {
                         0 => PlanOpts::default(),
-                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
+                        1 => PlanOpts { owner: true, income: false, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None },
                         _ => PlanOpts { exit_px: Some(v.as_ref().map_or(1e6, |v| v.stab_pre) * 11.0), end_m: Some(month + 36.0), ..Default::default() },
                     };
                     let pv = plan_values(s, r, &rec, v.as_ref(), &o, false, lot.as_ref());
@@ -2006,6 +2007,18 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             }
             for (i, k) in [K::Forced, K::Deficiency, K::Seized, K::Dpo].into_iter().enumerate() { playerexit::mark_sponsor(s, k, &format!("{} Main St", i + 1), 1e6 * (i as f64 + 0.3)); }
             ret(&v.into_iter().map(crate::state::JsNum).collect::<Vec<_>>())
+        }),
+        // rivals.ts maturityWindow for every firm (its position read fresh), with its ltvAim: the deeds each listed
+        "maturityWindowAll" => return lots::with_parcels(|p| {
+            let mut out: Vec<(f64, Vec<String>)> = Vec::new();
+            for i in 0..s.rivals.len() {
+                let aim = firmdebt::ltv_aim(s, &s.rivals[i]);
+                let town = maturities::Town::new(s, p);
+                let mut own: Vec<String> = Vec::new();
+                firmdebt::maturity_window(s, &town, i, &mut own, None);
+                out.push((aim, own));
+            }
+            ret(&out)
         }),
         // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
         "tickLedger" => lots::with_parcels(|p| {

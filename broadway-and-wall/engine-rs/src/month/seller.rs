@@ -121,6 +121,13 @@ pub struct Terms { pub reserve: f64, pub ask: f64, pub in_use: f64, pub read: f6
 #[allow(clippy::too_many_arguments)]
 pub fn seller_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, mark_v: f64, why: SaleWhy,
     grade: Option<&'static str>, lot: Option<&Lot>) -> Terms {
+    seller_terms_keeping(s, lp, recs, r, rec, bbl, mark_v, why, grade, None, lot)
+}
+/// propmarket.ts sellerTerms with `keeping`: the owner's plan opts over its own clock (`{ heldM, endM, ...keeping,
+/// owner }`; rivals.ts maturityWindow passes the income plans, the balloon's date and the forced exit's price).
+#[allow(clippy::too_many_arguments)]
+pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, mark_v: f64, why: SaleWhy,
+    grade: Option<&'static str>, keeping: Option<&PlanOpts>, lot: Option<&Lot>) -> Terms {
     let listed = s.listings.iter().any(|l| l.bbl == bbl);
     let q_own = match owner_of(s, bbl) { Some(i) if s.rivals[i].id == r.id => Some(mark::deed_cond_idx(s, r, rec)), _ => None };
     // leasing.ts ownerDisclosure: the deed as it conveys at the owner's grade, at its own index where it owns it
@@ -135,7 +142,8 @@ pub fn seller_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, re
     };
     let in_use = match &view {
         Some(v) => {
-            let o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
+            let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
+            if let Some(k) = keeping { o.end_m = k.end_m; o.exit_px = k.exit_px; o.income = k.income; }
             firmplans::firm_limit(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
         }
         None => mark_v,

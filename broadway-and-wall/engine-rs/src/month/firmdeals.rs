@@ -63,7 +63,7 @@ pub fn default_view(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelReco
 #[allow(clippy::too_many_arguments)]
 pub fn limit_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, view: Option<&super::dealview::DealView>, lot: Option<&super::firmplans::Lot>) -> (f64, f64) {
     if !(rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0)) && view.is_none() { return (0.0, super::room::build_equity_of(s, r, 0.0)); }
-    let lim = super::firmplans::firm_limit(s, lp, recs, r, rec, view, &super::firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None }, lot);
+    let lim = super::firmplans::firm_limit(s, lp, recs, r, rec, view, &super::firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false }, lot);
     let max_ = lim.as_ref().map_or(0.0, |l| l.max);
     let build = lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0);
     (max_, super::room::build_equity_of(s, r, build))

@@ -345,6 +345,8 @@ const ALL = {
     ["forced", "deficiency", "seized", "dpo"].forEach((k, i) => E.markSponsor(s, k, `${i + 1} Main St`, 1e6 * (i + 0.3)));
     return v;
   },
+  // rivals.ts maturityWindow for every firm, with its ltvAim: the deeds each one listed ahead of a balloon
+  maturityWindowAll: (s) => (s.rivals ?? []).map((r) => { const aim = E.ltvAim(s, r); const own = new Set(); E.maturityWindow(s, parcels, r, own); return [aim, [...own]]; }),
   // ledger.ts tickLedger: the street's loan rows squared, the firms' debt re-summed, the desks' books by class
   tickLedger: (s) => E.tickLedger(s, parcels),
   // notes.ts serviceNotes: a month of the notes the player owns (tickNotes makes the list first)
@@ -1738,6 +1740,28 @@ function editTa(o, k, f) {
 /** What a step needs of the state to do anything: on the jittered copies it gets it (stepCredit writes only the window before there are banks). */
 const moved = {}, cover = {}, threw = {}, ran = {}, spent = {};
 const PREP = {
+  // balloons inside the window on the firms' deeds (some a sale's time ahead, some not, one too close to list), the
+  // money thin, the loans heavy; a listing of the firm's own and one of another seller's, a row its holder bought,
+  // a sale its ladder already ordered, a desk's extension, and a firm you know
+  maturityWindowAll: (x) => {
+    const rows = Object.values(x.cityLoans ?? {});
+    for (const r of x.rivals ?? []) {
+      const mine = rows.filter((c) => c.obligorId === r.id && c.balance > 0 && r.bbls.includes(c.bbl));
+      if (!mine.length) continue;
+      if (rand() < 0.7) r.cash = [0, 1e5, 2e6][Math.floor(rand() * 3)];
+      mine.forEach((c, j) => {
+        if (rand() < 0.25) return;
+        c.maturityM = x.month + [2, 3, 5, 8, 11, 14][Math.floor(rand() * 6)];
+        if (rand() < 0.6) c.balance *= 1 + rand() * 2;
+        if (j === 1 && rand() < 0.4) { (r.extendedTo ??= {})[c.bbl] = x.month + 6; }
+        if (j === 2 && rand() < 0.3) c.heldBy = "player";
+        if (j === 3 && rand() < 0.3) (r.balloonSale ??= {})[c.bbl] = x.month + 1;
+        if (j === 4 && rand() < 0.5) x.listings.push({ bbl: c.bbl, ask: 9e6, ...(rand() < 0.5 ? { reserve: 8e6 } : {}), listedM: x.month - 2, expiresM: x.month + 6, sellerId: r.id, reason: "review" });
+        if (j === 5 && rand() < 0.5) x.listings.push({ bbl: c.bbl, ask: 9e6, listedM: x.month - 2, expiresM: x.month + 6, sellerId: "someone-else" });
+      });
+      if (rand() < 0.3) (x.street ??= {})[r.id] = { deals: 1, beats: 0, insults: 0, lastM: x.month - 3 };
+    }
+  },
   // a town with its record written on: buildings delivered (some anchored, on the player's deeds), sites
   // assembled, land repriced, blocks drifted, districts rezoned, variances, landmarks, specs
   resolveRecAll: (x) => prepLots(x),

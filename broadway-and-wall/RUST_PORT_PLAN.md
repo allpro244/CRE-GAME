@@ -1470,6 +1470,15 @@ the month much. So:
   `releaseCost` (refi.rs), debt.ts `stackPayoff` (facility.rs), workout.ts `couponFundable` (playerworkout.rs).
   Not yet: sim.ts `receiverTakesJob` needs the deed's closing (`closeDeedLedger`, `settleDeedPayablesAtExit`,
   `leaveDeedCond`: the sales session's deedexit.rs).
+- **The firm's balloons ahead of time** (step `maturityWindowAll`; `engine-rs/src/month/firmdebt.rs`): rivals.ts
+  `ltvAim` (`ltv_aim`; the ceiling is takeprivate.rs `ltv_ceiling`) and `maturityWindow` (`maturity_window`): a
+  balloon inside REFI_LEAD_M a refinance at the mandate's ceiling leaves short, past what the firm's money covers,
+  listed on keep terms while a sale's time is left (sellerTerms with `keeping`: `seller_terms_keeping`, and
+  `PlanOpts.income`, which fundablePlan now reads as planValues does), on forced terms once it is not, or a
+  listing of the firm's own dropped to them in place. It reads the firm's position as `MatPos`: `mat_pos` reads
+  it fresh (positionOf on a state no month has closed on); the firm's month passes its own snapshot. Every
+  branch counted (keep and forced listings, a drop in place, a keep over the mark, a listing too late to close,
+  another seller's listing).
 
 - **The appraisers' months and the player's ground leases** (steps `annualAppraisals`, `tickLandComps` in
   `month/apprmonth.rs`; `tickGroundLeases` in `month/groundlease.rs`). January's deed values and the assessment

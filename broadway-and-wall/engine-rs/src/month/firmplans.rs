@@ -31,9 +31,9 @@ const COMP_WINDOW_M: f64 = 12.0;
 /// rivals.ts STREET_SALE_COST: the broker and the seller's legal, a share of the price.
 const STREET_SALE_COST: f64 = 0.015 + 0.012;
 
-/// PlanOpts, as an income plan reads it.
+/// PlanOpts, as an income plan reads it. `income`: the income plans only (INCOME_PLANS, a cap survey's read).
 #[derive(Clone, Debug, Default)]
-pub struct PlanOpts { pub owner: bool, pub held_m: Option<f64>, pub end_m: Option<f64>, pub exit_px: Option<f64> }
+pub struct PlanOpts { pub owner: bool, pub held_m: Option<f64>, pub end_m: Option<f64>, pub exit_px: Option<f64>, pub income: bool }
 
 /// PlanInputs.
 #[derive(Clone, Debug)]
@@ -870,7 +870,7 @@ pub struct Limit { pub max: f64, pub uw: Underwriting, pub plan: PlanValue }
 /// equity in hand after the closing (buildEquityOf against equityRoom); an owner weighing its own deed is not buying.
 #[allow(clippy::too_many_arguments)]
 pub fn fundable_plan(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
-    let pv = plan_values(s, r, rec, v, o, false, lot);
+    let pv = plan_values(s, r, rec, v, o, o.income, lot);
     if o.owner { return pv.into_iter().next(); }
     let mut room: Option<f64> = None;
     for p in pv {

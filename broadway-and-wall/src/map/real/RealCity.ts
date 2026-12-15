@@ -32,7 +32,7 @@ import { FlatBuf, GRASS_U, TURF_U, grassMaterial, inRing as inRingPk, parkGeom, 
 import { Traffic, type Car, type Crosser, type NetRaw } from "./traffic";
 import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { siteStage, structureOf, cranePlaces, inRing, distToRing, chords, yardSpots, CRANE_COLOURS, FENCE_COLOURS, DIG_END, POUR_END } from "./site";
-import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, yPlan, turn, type SignatureKey } from "./signature";
+import { MORE_FORMS, SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, ellipse, rect, chamfered, star8, roundTri, turn, type SignatureKey } from "./signature";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
@@ -3537,25 +3537,6 @@ export class RealCityLayer {
           spire(H * 0.86, H, s * 0.26, 8);
           break;
         }
-        case "obelisk": {
-          // a square shaft leaning in a little all the way up, a pyramidion
-          const s = sq;
-          vol(rect(s, s), 0, zL);
-          loft([{ r: rect(s, s), z: zL }, { r: rect(s * 0.74, s * 0.74), z: H * 0.88 }, { r: rect(0.05, 0.05), z: H }], false);
-          break;
-        }
-        case "pyramid": {
-          // four faces leaning in to a point, two lift-shaft wings standing
-          // proud of the slope on the long faces, a beacon on the tip
-          const s = sq, zT = H * 0.93;
-          vol(rect(s, s), 0, zL);
-          loft([{ r: rect(s, s), z: zL }, { r: rect(s * 0.1, s * 0.1), z: zT }, { r: rect(0.05, 0.05), z: H }], false);
-          const ww = s * 0.17, zw = zL + (zT - zL) * 0.52;
-          vol(rect(ww, s * 0.24, s - ww), zL, zw, true);
-          vol(rect(ww, s * 0.24, -(s - ww)), zL, zw, true);
-          mast(H, Math.max(8, H * 0.06), 0.5);
-          break;
-        }
         case "halo": {
           // a drum of glass, a lantern on it, and a ring of blades standing
           // round the rim like a crown
@@ -3632,23 +3613,6 @@ export class RealCityLayer {
             const br = rect(gap / 2 + 0.5, 2.6);
             ops.push({ t: "loft", secs: [{ r: br, z: zb }, { r: br, z: zb + fh * 2 }], fam, cap: true, log: false, soffit: true });
           }
-          break;
-        }
-        case "needle": {
-          // the buttressed core: a Y of three wings, one wing stepping back at
-          // every tier in turn so the setbacks spiral up, then a core and a spire
-          const w = R * 0.3, Lmax = Math.sqrt(R * R - w * w) * 0.98;
-          const N = 9, zTop = H * 0.72;
-          const cnt = [0, 0, 0];
-          for (let i = 0; i < N; i++) {
-            const z0 = i === 0 ? 0 : zTop * (0.3 + (0.7 * i) / N), z1 = zTop * (0.3 + (0.7 * (i + 1)) / N);
-            const lens = cnt.map((c) => Lmax * (1 - 0.085 * c)) as [number, number, number];
-            vol(yPlan(w * (1 - 0.025 * i), lens), z0, z1, true);
-            cnt[i % 3]++;
-          }
-          const core = ellipse(6, R * 0.32, R * 0.32, Math.PI / 6);
-          vol(core, zTop, H * 0.84, true);
-          spire(H * 0.84, H, R * 0.24, 6);
           break;
         }
         case "bullet": {

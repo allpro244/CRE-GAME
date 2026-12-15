@@ -1,6 +1,5 @@
-// LATER LANDMARK FORMS, A: the pre-1990 skyline. Eighteen more shapes a
-// city's skyline is read from, from the Flatiron's wedge to the postmodern
-// peaks, each described in the FormKit RealCity.signatureTower hands it
+// LATER LANDMARK FORMS, A: the pre-1990 skyline. More shapes a city's
+// skyline is read from, from the Flatiron's wedge to Glass Gothic, each described in the FormKit RealCity.signatureTower hands it
 // (u along the lot's long side, v across, metres, z up from the street).
 
 import type { MoreForm, FormKit } from "./signature";
@@ -79,29 +78,6 @@ export const MORE_FORMS_A: MoreForm[] = [
       k.vol(plan, 0, zB, true);
       k.vol(plan, zB, zC, true);
       k.vol(shrink(plan, 0.95), zC, k.H, true, true);
-    },
-  },
-  {
-    // THE DOMED CAMPANILE. A broad mansarded base, out of it a slender square
-    // shaft, and on that a bulbous mansard dome under a lantern and a
-    // flagstaff: the 1908 Singer Building, the tallest in the world a year.
-    form: { key: "singer", name: "Domed campanile", blurb: "A slender shaft out of a broad base, a bulbous dome, a lantern and a flagstaff", from: 1906, until: 1930, minFloors: 35, fams: ["brick", "stone", "terracotta"] },
-    build(k) {
-      const { H } = k;
-      const a = Math.min(k.A, k.B * 1.4), b = k.B, s = Math.min(k.sq * 0.55, Math.max(8, H / 16));
-      const zb = H * 0.27, zD = H * 0.72;
-      k.vol(rect(a, b), 0, zb, true, true);
-      k.vol(rect(s, s), zb, zD, true);
-      // corner piers carried the height of the shaft
-      for (const [u, v] of rect(s * 0.93, s * 0.93)) k.vol(rect(s * 0.12, s * 0.12, u, v), zb, zD + 1.2, false);
-      const oct = chamfered(s, s, s * 0.32);
-      const prof: [number, number][] = [[0, 1.02], [0.035, 1.14], [0.075, 1.04], [0.11, 0.72], [0.135, 0.42]];
-      k.loft(prof.map(([dz, f]) => ({ r: turn(oct, 0, f), z: zD + 1.2 + dz * H })), false, k.fam, k.COPPER);
-      for (const [u, v] of rect(s * 1.0, s * 1.0)) k.inst("pinnacle", u, v, zD + 1.2, 0.6);
-      const zl = zD + 1.2 + 0.135 * H, lan = chamfered(s * 0.36, s * 0.36, s * 0.13);
-      k.vol(lan, zl, zl + H * 0.045, true);
-      pyramid(k, lan, zl + H * 0.045, H, k.COPPER);
-      k.mast(H, Math.max(6, H * 0.05), 0.3);
     },
   },
   {
@@ -266,61 +242,6 @@ export const MORE_FORMS_A: MoreForm[] = [
     },
   },
   {
-    // THE CIVIC CUPOLA. A broad stone tower, a square tier with little
-    // corner turrets, a drum ringed by columns, a dome and a gilt figure:
-    // McKim, Mead & White's 1914 Municipal Building, the city hall as tower.
-    form: { key: "cupola", name: "Civic cupola", blurb: "A stone tower crowned by a colonnaded drum, a dome and a gilt figure", from: 1910, until: 1935, minFloors: 25, fams: ["stone", "terracotta", "georgian"] },
-    build(k) {
-      const { H } = k;
-      const a = Math.min(k.A, k.B * 1.5), b = k.B, s = Math.min(k.sq * 0.78, Math.max(10, H / 6.5));
-      const rd = s * 0.56, hd = rd * 0.85, lan = Math.max(3.5, H * 0.035);
-      const zD = H * 0.965 - hd - lan, zC = zD - Math.max(k.fh * 4, H * 0.1), zT = zC - Math.max(k.fh * 4, H * 0.12);
-      k.vol(rect(a, b), 0, zT, true);
-      k.vol(rect(s, s), zT, zC, true);
-      // corner turrets on the square tier, each under a little dome
-      const rt = s * 0.14;
-      for (const [u, v] of rect(s - rt * 1.2, s - rt * 1.2)) {
-        const c = ellipse(12, rt, rt).map(([x, y]) => [x + u, y + v] as P2);
-        k.vol(c, zC, zC + rt * 2.6, true);
-        k.loft([0, 0.5, 0.8, 1].map((f) => ({ r: shrink(c, Math.max(0.03, Math.cos((f * Math.PI) / 2))), z: zC + rt * 2.6 + f * rt })), false, k.fam, k.COPPER);
-      }
-      // the drum: a core behind a ring of columns, an entablature, an attic
-      const zA = zD - 2.4;
-      k.vol(ellipse(28, rd * 0.74, rd * 0.74), zC, zA, false);
-      colonnade(k, rd * 0.95, zC, zA, true);
-      k.vol(ellipse(28, rd, rd), zA, zA + 1.4, true);
-      k.vol(ellipse(28, rd * 0.86, rd * 0.86), zA + 1.4, zD, true);
-      // the dome, a lantern, the figure on its mast
-      const dome = [0, 0.3, 0.55, 0.75, 0.9, 1].map((f) => ({ r: ellipse(28, rd * 0.86 * Math.max(0.12, Math.cos((f * Math.PI) / 2)), rd * 0.86 * Math.max(0.12, Math.cos((f * Math.PI) / 2))), z: zD + hd * Math.sin((f * Math.PI) / 2) }));
-      k.loft(dome, false, k.fam, k.COPPER);
-      const lr = rd * 0.86 * 0.12;
-      k.vol(ellipse(10, lr, lr), zD + hd, zD + hd + lan * 0.7, true);
-      k.spire(zD + hd + lan * 0.7, H, lr * 1.1, 10, k.GOLD);
-      k.mast(H, Math.max(4, H * 0.025), 0.25);
-    },
-  },
-  {
-    // THE PLAZA SLAB. A pure bronze box held back from the street behind an
-    // open granite plaza, lifted on columns over a glass lobby, a spine
-    // and a low bustle behind it: Mies's 1958 Seagram Building.
-    form: { key: "plazaslab", name: "Plaza slab", blurb: "A pure bronze slab on columns, set back behind an open plaza", from: 1956, until: 1975, minFloors: 30, fams: ["bronze", "blackglass", "glass"] },
-    build(k) {
-      const { H } = k;
-      const at = Math.min(k.A * 0.8, Math.max(H * 0.15, 14)), bt = Math.min(k.B * 0.42, at * 0.58);
-      const ds = Math.max(2.5, bt * 0.32), vc = k.B * 0.96 - 2 * ds - bt, zl = k.zL + k.fh;
-      // the rear: a low bustle, and a spine up the back of the slab
-      const vb = vc + bt + ds;
-      k.vol(rect(Math.min(k.A * 0.95, at * 1.3), ds, 0, vb), 0, H * 0.2, true);
-      k.vol(rect(at * 0.42, ds, 0, vb), H * 0.2, H * 0.985, true);
-      // the slab on its columns over a glass lobby
-      k.vol(rect(at * 0.82, bt * 0.7, 0, vc), 0, zl, false, false, "glass");
-      k.bridge(rect(at, bt, 0, vc), zl, zl + k.fh);
-      k.vol(rect(at, bt, 0, vc), zl + k.fh, H, true, true);
-      const n = 5;
-      for (let i = 0; i <= n; i++) for (const sv of [-1, 1]) k.inst("crownpier", -at * 0.97 + (i * 2 * at * 0.97) / n, vc + sv * bt * 0.95, 0, 1.1, 0, zl / 1.1);
-    },
-  },
-  {
     // TWIN SQUARES. Two identical square shafts of close-set mullions, side
     // by side on a plaza, flat-topped, one carrying the antenna: Yamasaki's
     // 1973 World Trade Center, the skyline's tallest pair.
@@ -409,94 +330,6 @@ export const MORE_FORMS_A: MoreForm[] = [
     },
   },
   {
-    // THE SLANT TOP. A square aluminium tower lifted nine floors on four
-    // columns at the middle of its sides (a church kept its corner), its
-    // crown cut at 45° toward the sun: Hugh Stubbins's 1977 Citicorp Center.
-    form: { key: "slanttop", name: "Slant top", blurb: "A silver square on four stilts at its mid-sides, its crown sliced off at 45°", from: 1975, until: 1990, minFloors: 40, fams: ["ribbon", "silverglass", "metalpanel"] },
-    build(k) {
-      const { H } = k;
-      const s = Math.min(k.sq * 0.95, Math.max(H / 10, 13));
-      const q = Math.floor(k.h(0x5a7) * 4) * (Math.PI / 2);
-      const zS = Math.max(k.fh * 6, H * 0.12), w = s * 0.17;
-      // the four stilts at the mid-sides and the core between them
-      for (const [u, v] of [[s - w, 0], [-(s - w), 0], [0, s - w], [0, -(s - w)]]) k.vol(rect(w, w, u, v), 0, zS, false);
-      k.vol(rect(s * 0.3, s * 0.3), 0, zS, false, false, "glass");
-      k.bridge(rect(s, s), zS, zS + k.fh * 1.2);
-      const hc = Math.min(2 * s, H * 0.3), zT = H - hc;
-      k.vol(rect(s, s), zS + k.fh * 1.2, zT, false);
-      // the crown: the whole top sliced at one slope, in bare aluminium
-      const lo: P2[] = [[-s, -s], [s, -s], [s, s], [-s, s]], hi: P2[] = [[-s, -s], [-s + 0.4, -s], [-s + 0.4, s], [-s, s]];
-      k.loft([{ r: turn(lo, q), z: zT }, { r: turn(hi, q), z: H }], true, k.fam, k.STEEL);
-    },
-  },
-  {
-    // THE CYLINDER CLUSTER. A tall glass cylinder with a revolving restaurant
-    // on top, four shorter cylinders round it on a podium: John Portman's 1977
-    // Renaissance Center, the downtown hotel as a mirrored citadel.
-    form: { key: "cylinders", name: "Cylinder cluster", blurb: "A tall mirror-glass cylinder in a ring of shorter ones, a restaurant on top", from: 1974, until: 1990, minFloors: 25, fams: ["silverglass", "blueglass", "glass"] },
-    build(k) {
-      const { H } = k;
-      const r0 = Math.min(k.B * 0.48, k.R * 0.5, Math.max(H / 8, 9)), r1 = r0 * 0.68;
-      const du = Math.min(k.A - r1, (r0 + r1) * 0.82), dv = Math.min(k.B - r1, (r0 + r1) * 0.82);
-      const zP = Math.max(k.fh * 4, H * 0.05);
-      k.vol(chamfered(Math.min(k.A * 0.95, du + r1), Math.min(k.B * 0.95, dv + r1), r1), 0, zP, true, false, "precast");
-      const circ = (r: number, u = 0, v = 0) => ellipse(32, r, r).map(([x, y]) => [x + u, y + v] as P2);
-      const lo = H * (0.55 + 0.06 * k.h(0xc71));
-      for (const [su, sv] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) k.vol(circ(r1, su * du, sv * dv), zP, lo, true, true);
-      // the tall one, with a dark restaurant band and a cap above
-      const zR = H * 0.92;
-      k.vol(circ(r0), zP, zR, false);
-      k.vol(circ(r0 * 1.04), zR, zR + Math.max(k.fh * 2, H * 0.04), false, false, "blackglass");
-      k.vol(circ(r0 * 0.96), zR + Math.max(k.fh * 2, H * 0.04), H, true, true);
-    },
-  },
-  {
-    // THE BROKEN PEDIMENT. A granite slab whose top is a gable split at the
-    // ridge round a circular notch, a seven-storey arch at its foot: Philip
-    // Johnson's 1984 AT&T Building, the "Chippendale" highboy that made
-    // postmodernism a skyline.
-    form: { key: "pediment", name: "Broken pediment", blurb: "A pink granite slab under a split pediment, a tall arch at its door", from: 1982, until: 1995, minFloors: 35, fams: ["pomo", "stone"] },
-    build(k) {
-      const { H } = k;
-      const a = Math.min(k.A * 0.95, Math.max(H * 0.17, 16)), b = Math.min(k.B * 0.95, a * 0.55);
-      const sv = k.turnDir; // which long face carries the arch
-      const P = (r: P2[]) => (sv > 0 ? r : r.map(([u, v]) => [-u, -v] as P2));
-      // the arch: a recessed bay in the middle of the front, its head a semicircle
-      const wm = Math.min(a * 0.2, H * 0.06), zs = Math.max(k.fh * 3, H * 0.15 - wm), zA = zs + wm + k.fh * 1.5, d = b * 0.3;
-      k.vol(P([[-a, -b + d], [a, -b + d], [a, b], [-a, b]]), 0, zA, true);
-      k.vol(P(rect((a - wm) / 2, d / 2, -(a + wm) / 2, -b + d / 2)), 0, zA, true);
-      k.vol(P(rect((a - wm) / 2, d / 2, (a + wm) / 2, -b + d / 2)), 0, zA, true);
-      for (const sg of [-1, 1]) {
-        const secs: { r: P2[]; z: number }[] = [];
-        for (let j = 1; j <= 8; j++) {
-          const t = j / 8, z = zs + wm * Math.sin((t * Math.PI) / 2) , w = wm * Math.cos((t * Math.PI) / 2);
-          const r: P2[] = sg < 0 ? [[-wm, -b], [-w, -b], [-w, -b + d], [-wm, -b + d]] : [[w, -b], [wm, -b], [wm, -b + d], [w, -b + d]];
-          secs.push({ r: P(r), z });
-        }
-        secs.push({ r: secs[secs.length - 1].r, z: zA });
-        k.loft(secs, false);
-      }
-      k.bridge(P(rect(wm, d / 2, 0, -b + d / 2)), zA - 0.01, zA);
-      // the slab, and its split pediment with the circular notch
-      const ph = Math.max(a * 0.55, H * 0.08), zP = H - ph, gw = a * 0.12;
-      k.vol(rect(a, b), zA, zP, true);
-      for (const sg of [-1, 1]) {
-        const half = (au: number): P2[] => sg < 0 ? [[-au, -b], [-gw, -b], [-gw, b], [-au, b]] : [[gw, -b], [au, -b], [au, b], [gw, b]];
-        k.loft([{ r: half(a), z: zP }, { r: half(gw + 0.4), z: zP + ph * (1 - (gw + 0.4) / a) }], true);
-      }
-      const zN = zP + ph * 0.3;
-      k.vol(rect(gw, b), zP, zN, false);
-      for (const sg of [-1, 1]) {
-        const secs: { r: P2[]; z: number }[] = [];
-        for (let j = 0; j <= 6; j++) {
-          const t = j / 6, nn = gw * Math.sin((t * Math.PI) / 2) * 0.97, z = zN + gw * (1 - Math.cos((t * Math.PI) / 2));
-          secs.push({ r: sg < 0 ? [[-gw, -b], [-nn, -b], [-nn, b], [-gw, b]] : [[nn, -b], [gw, -b], [gw, b], [nn, b]], z });
-        }
-        k.loft(secs, false);
-      }
-    },
-  },
-  {
     // GLASS GOTHIC. A tower of dark mirror glass folded into pointed bays,
     // stepping back twice, every step bristling with small glass spires, a
     // pleated glass spire at the top: Johnson & Burgee's 1984 PPG Place.
@@ -522,38 +355,6 @@ export const MORE_FORMS_A: MoreForm[] = [
       }
       const top = pleated(s * 0.46, d * 0.46, 2);
       k.loft([{ r: top, z: H * 0.9 }, { r: turn(top, 0, 0.03), z: H }], false);
-    },
-  },
-  {
-    // POSTMODERN PEAKS. A stone base, a notched glass shaft, and a crown of
-    // crossed gables stepping up to a gilt pyramid, small lit caps at the
-    // shoulders: the late-80s downtown tower that wanted a roof again
-    // (Norwest Center, Bank of America Plaza, Two Liberty's cousins).
-    form: { key: "pomopeaks", name: "Postmodern peaks", blurb: "Crossed gables stepping up to a gilt pyramid on a stone base", from: 1985, until: 1998, minFloors: 35, fams: ["pomo", "silverglass", "blueglass"] },
-    build(k) {
-      const { H } = k;
-      const a0 = Math.min(k.A * 0.97, k.B * 1.4), b0 = k.B * 0.97;
-      const a1 = Math.min(a0 * 0.82, Math.max(H / 7, 14)), b1 = Math.min(b0 * 0.82, a1 * 0.8), c = Math.min(a1, b1) * 0.14;
-      const a2 = a1 * 0.8, b2 = b1 * 0.82, a3 = a1 * 0.4, b3 = b1 * 0.62, s4 = Math.min(a3, b3) * 0.62;
-      const g1 = b2 * 0.85, g2 = a3 * 0.9, hp = s4 * 2.6;
-      const zP = H - hp, zt3 = zP - g2 * 0.9, zt2 = zt3 - Math.max(g1 * 0.75, k.fh * 4), zt1 = zt2 - Math.max(H * 0.1, k.fh * 5);
-      k.vol(rect(a0, b0), 0, H * 0.14, true, false, "stone");
-      k.vol(notched(a1, b1, c), H * 0.14, zt1, true);
-      k.vol(notched(a2, b2, c * 0.8), zt1, zt2, true);
-      // gable one: ridge along u
-      k.loft([{ r: rect(a2, b2), z: zt2 }, { r: rect(a2, 0.3), z: zt2 + g1 }], true);
-      // the crossing tier and gable two: ridge along v
-      k.vol(rect(a3, b3), zt2, zt3, true);
-      k.loft([{ r: rect(a3, b3), z: zt3 }, { r: rect(0.3, b3), z: zt3 + g2 }], true);
-      // the gilt pyramid on its square lantern, lit caps on the shoulders
-      k.vol(rect(s4, s4), zt3, zP, true);
-      k.loft([{ r: rect(s4, s4), z: zP }, { r: rect(0.05, 0.05), z: H }], false, k.fam, k.GOLD);
-      k.mast(H, Math.max(5, H * 0.03), 0.3);
-      const w = Math.min(c * 0.45, b1 * 0.08);
-      for (const [u, v] of rect(a1 - c - w, b1 - w)) {
-        k.vol(rect(w, w, u, v), zt1, zt1 + w * 2, true);
-        k.loft([{ r: rect(w, w, u, v), z: zt1 + w * 2 }, { r: rect(0.05, 0.05, u, v), z: zt1 + w * 5 }], false, k.fam, k.GOLD);
-      }
     },
   },
 ];

@@ -581,48 +581,21 @@ function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
   );
 }
 
-/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, its plan, or its sculpture. */
-type FormGroup = "setbacks" | "plan" | "sculpted" | "landmarks";
-const PLAN_FORMS = new Set(["courtyard", "lightcourt", "endtowers", "twins", "notch", "dumbbell", "cruciform", "lplan", "tplan", "hplan", "yplan", "slabtower"]);
+/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, or its sculpture. Plan shapes were removed (owner, 2026-12-14). */
+type FormGroup = "setbacks" | "sculpted" | "landmarks";
 const SCULPTED_FORMS = new Set(["shifted", "twist", "pedestal", "jenga", "turned"]);
-const groupOf = (k: string): FormGroup => (PLAN_FORMS.has(k) ? "plan" : SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
+const groupOf = (k: string): FormGroup => (SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
 const GROUPS: { key: FormGroup; name: string; blurb: string }[] = [
   { key: "setbacks", name: "Setbacks", blurb: "The building steps in as it rises. Drawn from the side." },
-  { key: "plan", name: "Plan shapes", blurb: "Courts, wings and towers in the plan itself. Drawn from above, on the footprint." },
   { key: "sculpted", name: "Sculpted", blurb: "Blocks slid, turned or lifted off the ground. Drawn from the side." },
   { key: "landmarks", name: "Landmarks", blurb: "A signature tower of its year, with its own top. It is priced as the plain block; your steps on it are priced." },
 ];
 /** the group last looked at, so the Shape tab opens where the player left it */
 let groupKept: FormGroup | null = null;
 
-/** A form's plan from above (RealCity.formsOn: its tiers at six tenths of its height), on the footprint it stands on. */
-function PlanView({ plan, foot }: { plan: number[][][]; foot?: number[][] }) {
-  const w = 40, h = 40;
-  // turned so the footprint's longest side runs across, as the side views stand
-  let ang = 0, best = 0;
-  (foot ?? []).forEach((p, i, r) => { const q = r[(i + 1) % r.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > best) { best = L; ang = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
-  const c = Math.cos(-ang), sn = Math.sin(-ang);
-  const turn = (r: number[][]) => r.map(([x, y]) => [x * c - y * sn, x * sn + y * c]);
-  foot = foot ? turn(foot) : foot;
-  plan = plan.map(turn);
-  const pts = [...(foot ?? []), ...plan.flat()];
-  if (!pts.length) return <Silhouette m={null} floors={1} />;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const k = (w - 4) / Math.max(1e-6, x1 - x0, y1 - y0);
-  const ox = 2 + ((w - 4) - (x1 - x0) * k) / 2, oy = 2 + ((h - 4) - (y1 - y0) * k) / 2;
-  const path = (r: number[][]) => r.map(([x, y], i) => `${i ? "L" : "M"}${(ox + (x - x0) * k).toFixed(1)},${(oy + (y1 - y) * k).toFixed(1)}`).join(" ") + "Z";
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="pf-shape-sil pf-shape-plan" aria-hidden>
-      {foot && <path d={path(foot)} className="pf-shape-foot" />}
-      {plan.map((r, i) => <path key={i} d={path(r)} />)}
-    </svg>
-  );
-}
-
 /**
  * THE SHAPE TAB, under the drawing (DESIGN_PANEL_PLAN D5). First the form,
- * in four groups (setbacks, plan shapes, sculpted, landmarks), each a small
+ * in three groups (setbacks, sculpted, landmarks), each a small
  * picture of its own geometry with the floor area it keeps; point at one and
  * the drawing tries it on. Then the player's own steps, said to be theirs:
  * add a step, or start from even steps, terraces or a slim top, and set the
@@ -651,7 +624,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   // (counted as the landmarks that can stand at this height: the rest are listed after them, greyed with the reason)
   const lmHere = landmarks.filter((f) => site.floors >= f.minFloors && (!fits || fits.includes(f.key))).length;
   const tall = site.floors >= SIGNATURE_MIN_FLOORS;
-  const counts: Record<FormGroup, number> = { setbacks: 0, plan: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
+  const counts: Record<FormGroup, number> = { setbacks: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
   for (const { f } of forms) counts[groupOf(f.key)]++;
   const [want, setWant] = useState<FormGroup>(() => groupKept ?? (design.signature ? "landmarks" : !block && design.form ? groupOf(design.form) : "setbacks"));
   const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
@@ -706,7 +679,6 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
   const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
-  const plainFoot = forms.find(({ f }) => f.foot)?.f.foot;
   const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, no?: string) => (
     <button key={key} type="button" role="radio" aria-checked={on} title={no ? `${title ?? name} · ${no}` : title} disabled={!!no}
       className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
@@ -730,11 +702,11 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
         <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          {card("plain", !onKey, group === "plan" && plainFoot ? <PlanView plan={[plainFoot]} foot={plainFoot} /> : <Silhouette m={null} floors={site.floors} />, "Plain block", "whole plate", onKey ? plain() : null, () => act(["form", null]))}
+          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "whole plate", onKey ? plain() : null, () => act(["form", null]))}
           {group === "landmarks"
             ? sigs.map(({ f, m: lm, no }) => card(f.key, onKey === `sig:${f.key}`, <Silhouette m={lm} floors={site.floors} />, f.name, "as the block", landmarked(f.key), () => act(["sig", f.key]), f.blurb, no))
             : inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
-              group === "plan" && f.plan?.length ? <PlanView plan={f.plan} foot={f.foot} /> : <Silhouette m={fm} floors={site.floors} />,
+              <Silhouette m={fm} floors={site.floors} />,
               f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
         </div>
       </div>

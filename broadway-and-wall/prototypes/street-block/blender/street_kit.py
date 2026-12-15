@@ -1453,6 +1453,28 @@ def weeds():
         p.save(name, recalc=False)
 
 
+def grassmat():
+    """a low mat of grass 1.4 m across: short blades spread over a disc, a ground cover under
+    the weed tufts so a patch reads as one"""
+    reset()
+    blade = mat("weedblade", (0.3, 0.42, 0.14), 0.85)
+    import random
+    rnd = random.Random(17)
+    p = Part()
+    for i in range(220):
+        a = rnd.uniform(0, math.tau); r = 0.7 * math.sqrt(rnd.random())
+        x, y = math.cos(a) * r, math.sin(a) * r
+        h = rnd.uniform(0.06, 0.2)
+        b = rnd.uniform(0, math.tau)
+        w = rnd.uniform(0.008, 0.016)
+        px, py = -math.sin(b) * w, math.cos(b) * w
+        lx, ly = math.cos(b) * h * 0.5, math.sin(b) * h * 0.5
+        v0 = p.bm.verts.new((x - px, y - py, 0.0)); v1 = p.bm.verts.new((x + px, y + py, 0.0))
+        v2 = p.bm.verts.new((x + lx, y + ly, h))
+        f = p.bm.faces.new([v0, v1, v2]); f.material_index = p.mi(blade)
+    p.save("grassmat", recalc=False)
+
+
 def mattress():
     """a single mattress dumped flat, its ticking stained, a corner folded up"""
     reset()
@@ -1566,5 +1588,5 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); mattress(); tyrepile(); slab(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
 print("KIT done ->", OUT)

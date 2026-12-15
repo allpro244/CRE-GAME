@@ -254,7 +254,7 @@ func _on_ground(p: Vector2) -> bool:
 
 const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
-	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "mattress", "tyrepile", "slab"]
+	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab"]
 
 
 func build_ground(world) -> void:
@@ -276,6 +276,7 @@ func build_ground(world) -> void:
 	_lap("")
 	_index_sidewalks()
 	_index_ground()
+	_clean_faces()
 	_lap("index")
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
@@ -620,15 +621,8 @@ func _markings(mb, M: Dictionary) -> void:
 				continue
 			seen[k] = true
 			var w: float = float(ws[i]) if i < ws.size() else (8.0 + 6.0 * mk)
-			if mk == 0:
-				if w >= 10.0:
-					_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 6.0)
-			else:
-				_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, 0.11)
-				_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, -0.11)
-				if mk == 2 or w >= 18.0:
-					for side in [-1.0, 1.0]:
-						_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 9.0, side * w * 0.25)
+			for run in _street_runs(l, w):
+				_mark_line(mb, M, run, mk, w)
 	for line in P["lines"].get("zebra", []):
 		var l := _line(line)
 		if l.size() < 2:
@@ -651,6 +645,54 @@ func _markings(mb, M: Dictionary) -> void:
 		if on_footway(probe):
 			var o := -d * 2.6
 			_band(mb, M["white"], a + o, b + o, 0.4, 0.066)
+
+
+# The centre line's markings, along one run between junctions.
+func _mark_line(mb, M: Dictionary, l: PackedVector2Array, mk: int, w: float) -> void:
+	if mk == 0:
+		if w >= 10.0:
+			_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 6.0)
+	else:
+		_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, 0.11)
+		_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, -0.11)
+		if mk == 2 or w >= 18.0:
+			for side in [-1.0, 1.0]:
+				_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 9.0, side * w * 0.25)
+
+
+# A centre line cut into its runs between junctions: sampled every 4 m, a sample is in
+# the street while there is footway about the carriageway's half-width away (probed at
+# three distances, linew is not always kerb to kerb) on at least one side; through a
+# junction box there is none, and the paint stops there.
+func _street_runs(l: PackedVector2Array, w: float) -> Array:
+	var runs := []
+	var cur := PackedVector2Array()
+	var reach := w * 0.5 + 1.5
+	for i in l.size() - 1:
+		var a := l[i]; var b := l[i + 1]
+		var L := a.distance_to(b)
+		if L < 1e-3:
+			continue
+		var t := (b - a) / L
+		var n := Vector2(-t.y, t.x)
+		var k := maxi(1, ceili(L / 4.0))
+		for j in k + (1 if i == l.size() - 2 else 0):
+			var p := a + t * (L * j / k)
+			var inside := false
+			for d in [reach - 3.0, reach, reach + 3.0]:
+				if d > 1.0 and (on_footway(p + n * d) or on_footway(p - n * d)):
+					inside = true
+					break
+			if inside:
+				cur.append(p)
+			elif cur.size() > 0:
+				if cur.size() >= 2:
+					runs.append(cur)
+				cur = PackedVector2Array()
+	if cur.size() >= 2:
+		runs.append(cur)
+	return runs
+
 
 
 
@@ -1085,12 +1127,16 @@ func _plan_trees() -> void:
 			var t0 := (L - n * step) * 0.5
 			var off := minf(1.1, swi * 0.3)
 			var kerb := a + nrm * swi
+			# the kerb must have the carriageway beyond it (a face line inside a wide paved
+			# area finds footway both ways, and its "kerb" was the building front)
+			if on_footway(kerb + nrm * 0.8) or on_footway(kerb + t * L * 0.5 + nrm * 0.8):
+				continue
 			for k in n + 1:
 				var s := t0 + k * step
 				if absf(s - 12.0) < 1.8 or absf(s - (L - 12.0)) < 1.8 or absf(s - 4.0) < 1.8 or absf(s - (L - 4.0)) < 1.8:
 					continue
 				var q := kerb + t * s - nrm * off
-				if not on_footway(q):
+				if not on_footway(q) or _built_at(q - nrm * 1.5) > 0.0:
 					continue
 				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, sp])
 
@@ -1379,6 +1425,18 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 						var to := c + fwd * d.dot(fwd) + side * (1.85 if d.dot(side) >= 0.0 else -1.85)
 						print("SHOT WARNING: camera inside a parked ", kind, " at ", pt, ", moved to ", to)
 						return to
+	# nor inside a tree's trunk (street, park and yard trees)
+	for kind in TREES:
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				for it in xf.get(kind, {}).get(cell + Vector2i(dx, dz), []):
+					var o: Vector3 = (it[0] as Transform3D).origin
+					var c := Vector2(o.x, -o.z)
+					if c.distance_to(pt) < 0.7:
+						var away := (pt - c).normalized() if pt != c else Vector2(1, 0)
+						var to := c + away * 1.2
+						print("SHOT WARNING: camera inside a tree at ", pt, ", moved to ", to)
+						return to
 	return pt
 
 
@@ -1395,16 +1453,13 @@ func footway_obstacles() -> Array:
 	if not _obstacles.is_empty():
 		return _obstacles
 	for kind in OBSTACLE_R:
-		var r: float = OBSTACLE_R[kind]
 		for cell in xf.get(kind, {}):
 			for it in xf[kind][cell]:
-				var o: Vector3 = it[0].origin
-				_obstacles.append([Vector2(o.x, -o.z), r])
+				_obstacle(kind, it[0])
 	for bbl in yards:
 		for it in yards[bbl].get("items", []):
 			if OBSTACLE_R.has(it[0]):
-				var o: Vector3 = (it[1] as Transform3D).origin
-				_obstacles.append([Vector2(o.x, -o.z), OBSTACLE_R[it[0]]])
+				_obstacle(it[0], it[1])
 	for cell in W.prop_xf.get("lamp", {}):
 		for x in W.prop_xf["lamp"][cell]:
 			_obstacles.append([Vector2(x.origin.x, -x.origin.z), 0.25])
@@ -1416,6 +1471,75 @@ func footway_obstacles() -> Array:
 			_obstacles.append([a + t * s + nrm * (sh[5] - 0.12), 0.12])
 			_obstacles.append([a + t * s + nrm * 0.15, 0.12])
 	return _obstacles
+
+
+# The generator's block faces now and then carry a bogus segment, a chord hundreds of metres
+# long across the town (6 in the classic plan, up to 724 m). A segment counts only if
+# footway lies beside it along most of its length; else its footway width is zeroed and
+# every face loop skips it. On streets' own copy of the payload (world's P is untouched).
+func _clean_faces() -> void:
+	var faces: Array = P.get("faces", []).duplicate(true)
+	var dropped := 0
+	for f in faces:
+		var pts := _line(f["p"])
+		var sw: Array = f["sw"]
+		for i in pts.size() - 1:
+			var a := pts[i]; var b := pts[i + 1]
+			var L := a.distance_to(b)
+			if L < 150.0 or i >= sw.size():
+				continue
+			var t := (b - a) / L
+			var nrm := Vector2(-t.y, t.x)
+			var w := maxf(float(sw[i]) * 0.5, 0.8)
+			var ok := 0
+			for k in 5:
+				var p := a + t * L * (0.1 + 0.2 * k)
+				if on_footway(p + nrm * w) or on_footway(p - nrm * w):
+					ok += 1
+			if ok < 4:
+				sw[i] = 0.0
+				dropped += 1
+	P = P.duplicate()
+	P["faces"] = faces
+	if dropped > 0:
+		print("STREETS faces: ", dropped, " bogus segment(s) skipped")
+
+
+# One placed item as obstacle circles: a long one (a fenced tree pit, a bench, a rack, a
+# kiosk) as 2-4 circles along its long axis, radius half its width + 0.15 m, from its mesh's
+# footprint; a round or small one as one circle.
+const LONG_OBSTACLES := ["treepit", "bench", "bikerack", "newsstand", "foodcart", "shelter", "granitebench", "plazaplanter", "newsboxes", "subway"]
+var _foot: Dictionary = {}
+
+func _obstacle(kind: String, x: Transform3D) -> void:
+	var o := Vector2(x.origin.x, -x.origin.z)
+	if not kind in LONG_OBSTACLES:
+		_obstacles.append([o, OBSTACLE_R[kind]])
+		return
+	if not _foot.has(kind):
+		var m := _merged(kind)
+		_foot[kind] = m.get_aabb() if m != null else AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 1, 1))
+	var bb: AABB = _foot[kind]
+	# the footprint's axes in the payload frame (local x, local z), scaled with the instance
+	var ax := x.basis.x; var az := x.basis.z
+	var lx := bb.size.x * ax.length(); var lz := bb.size.z * az.length()
+	var cx := x * bb.get_center()
+	var c := Vector2(cx.x, -cx.z)
+	var long_dir := Vector2(ax.x, -ax.z).normalized() if lx >= lz else Vector2(az.x, -az.z).normalized()
+	var long_len := maxf(lx, lz); var short_len := minf(lx, lz)
+	if long_len < short_len * 1.3:
+		# square-ish (a tree pit): a circle on each quadrant covers it to the corners
+		var side := Vector2(-long_dir.y, long_dir.x)
+		var q := long_len * 0.25
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				_obstacles.append([c + long_dir * sx * q + side * sy * short_len * 0.25, q * 1.414 + 0.15])
+		return
+	var n := clampi(roundi(long_len / maxf(short_len, 0.3)), 2, 4)
+	var r := short_len * 0.5 + 0.15
+	for k in n:
+		var f := (k + 0.5) / n - 0.5
+		_obstacles.append([c + long_dir * f * (long_len - short_len), r])
 
 
 # The angle (radians) the face line turns at vertex i.
@@ -1520,6 +1644,15 @@ func build_furniture(world) -> void:
 		street_trees = street_trees.filter(func(st): return not in_shed(st[0], 1.0) and not _by_vendor(st[0], 2.6))
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
 	for q in P["points"].get("tree", []):
+		# not against a building: the trunk and a 2 m ring round it clear of every wall
+		var tp := Vector2(q[0], q[1])
+		var walled := _built_at(tp) > 0.0
+		for k in 6:
+			if walled:
+				break
+			walled = _built_at(tp + Vector2(cos(k * TAU / 6.0), sin(k * TAU / 6.0)) * 2.0) > 0.0
+		if walled:
+			continue
 		var tc := Color(0.85 + 0.3 * hsh(q[0], q[1], 68), 0.9 + 0.2 * hsh(q[0], q[1], 69), 0.8 + 0.3 * hsh(q[1], q[0], 70))
 		var sp: String = "tree_plane" if hsh(q[0], q[1], 78) < 0.6 else "tree_locust"
 		_put(sp, g3(q[0], q[1], KERB_H), hsh(q[0], q[1], 75) * TAU, tc, 0.95 + 0.35 * hsh(q[0], q[1], 76))
@@ -2112,7 +2245,7 @@ func _commit(kit: Dictionary) -> void:
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
 	var life_car: bool = kind in LIFE_CARS
-	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weeds")
+	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weeds") or kind == "grassmat"
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
@@ -2366,7 +2499,7 @@ func _yard(bbl: String) -> Dictionary:
 		var g := _vacant_ground(bbl)
 		if not g.is_empty():
 			var paths := _vacant_paths(bbl)
-			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths), "lawn": [], "vacant": g, "paths": paths}
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths, g), "lawn": [], "vacant": g, "paths": paths}
 	return {}
 
 
@@ -2560,21 +2693,29 @@ func _vacant_ground(bbl: String) -> Array:
 	return out
 
 
-func _vacant_items(bbl: String, paths: Array) -> Array:
+func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
 	var items := []
 	var z := KERB_H - 0.01
 	var n := lot.size()
-	for i in n:
-		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
+	# the fence stands on the lot's open ground's street edges: the ground is clipped to the
+	# block edge (a lot ring can reach across the footway to the kerb, and its fence then ran
+	# outside the street trees)
+	var fence_edges := []
+	for gp in ground:
+		var gn: int = gp.size()
+		for i in gn:
+			var a: Vector2 = gp[i]; var b: Vector2 = gp[(i + 1) % gn]
+			if a.distance_to(b) < 2.0:
+				continue
+			var t := (b - a).normalized()
+			if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 0.8):
+				fence_edges.append([a, b])
+	for fe in fence_edges:
+		var a: Vector2 = fe[0]; var b: Vector2 = fe[1]
 		var L := a.distance_to(b)
-		if L < 2.0:
-			continue
 		var t := (b - a) / L
 		var out := Vector2(t.y, -t.x)                  # outward of a counter-clockwise ring
-		var mid := (a + b) * 0.5
-		if not on_footway(mid + out * 1.2):
-			continue
 		# the fence along the street side, 0.3 m in, in 2.5 m panels; a gap for a gate now and then
 		var k := maxi(1, roundi((L - 0.6) / 2.5))
 		var step := (L - 0.6) / k
@@ -2599,34 +2740,41 @@ func _vacant_items(bbl: String, paths: Array) -> Array:
 		var kind := "weeds_tall" if h < 0.55 else "weeds_low"
 		var col := Color(0.15 + 0.14 * h, 0.27 + 0.1 * hsh(p.y, p.x, 128), 0.06 + 0.05 * h)
 		items.append([kind, Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * s), g3(p.x, p.y, z)), col])
-	# weeds thick along the fence and the back lines, where no one treads
+	# weeds in patches: along the fence and the back lines in runs with gaps, and across the
+	# lot in irregular clumps of overlapping tufts on a mat of short grass, bare dirt between
+	# (each patch a blob whose radius wanders with the angle; tufts jittered inside it)
+	var patch := func(c: Vector2, rad: float, seed_: float) -> void:
+		var mats := int(clampf(rad * rad / 1.6, 1.0, 6.0))
+		for m in mats:
+			var an := hsh(c.x + m, seed_, 144) * TAU
+			var q := c + Vector2(cos(an), sin(an)) * rad * 0.55 * sqrt(hsh(c.y, seed_ + m, 145))
+			if Geometry2D.is_point_in_polygon(q, lot):
+				items.append(["grassmat", Transform3D(Basis(Vector3.UP, an).scaled(Vector3(1.0 + 0.5 * hsh(q.x, q.y, 146), 1.0, 1.0 + 0.5 * hsh(q.y, q.x, 147))), g3(q.x, q.y, z)), Color(0.2 + 0.08 * hsh(q.x, q.y, 148), 0.3, 0.09)])
+		var count := int(rad * rad * 1.6)
+		for j in count:
+			var an := hsh(c.x + j * 0.37, c.y + seed_, 149) * TAU
+			# the blob's edge wanders: 0.6-1.0 of the radius by the angle
+			var edge := rad * (0.6 + 0.4 * (0.5 + 0.5 * sin(an * 3.0 + seed_) * cos(an * 2.0 + seed_ * 1.7)))
+			var p := c + Vector2(cos(an), sin(an)) * edge * sqrt(hsh(c.y + j * 0.53, c.x, 150))
+			if Geometry2D.is_point_in_polygon(p, lot) and not on_path.call(p):
+				tuft.call(p, 0.55 + 0.7 * hsh(p.x, p.y, 151))
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
 		var L := a.distance_to(b)
-		if L < 2.0:
+		if L < 3.0:
 			continue
 		var t := (b - a) / L
 		var inn := Vector2(-t.y, t.x)
-		# in runs and gaps, two or three deep, never in a row
-		var s := 0.5
-		while s < L - 0.5:
-			var run := hsh(a.x + floorf(s / 4.0), a.y, 142) < 0.7
-			if run:
-				for r in 2:
-					var p: Vector2 = a + t * (s + 0.8 * hsh(a.x + s, a.y + r, 129)) + inn * (0.4 + 1.8 * hsh(a.y + r, a.x + s, 130))
-					if Geometry2D.is_point_in_polygon(p, lot):
-						tuft.call(p, 0.6 + 0.7 * hsh(p.x, p.y, 131))
-			s += 0.55 + 0.6 * hsh(a.y - s, a.x, 143)
-	# and in clumps across the lot, sparse where people cut across
-	for k in 5:
+		var s := 1.0 + 3.0 * hsh(a.x, b.y, 152)
+		while s < L - 1.0:
+			var rad := 1.2 + 1.6 * hsh(a.x + s, a.y, 153)
+			patch.call(a + t * s + inn * (rad * 0.8 + 0.3), rad, s)
+			s += rad * 2.0 + 1.5 + 5.0 * hsh(a.y, a.x + s, 154)
+	var area := absf(W._area(lot))
+	for k in int(clampf(area / 160.0, 2.0, 9.0)):
 		var c := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, hi.y, 132)), lerpf(lo.y, hi.y, hsh(hi.x, lo.y + k, 133)))
-		if not Geometry2D.is_point_in_polygon(c, lot) or on_footway(c):
-			continue
-		for j in 12:
-			var an := hsh(c.x + j, c.y, 134) * TAU
-			var p := c + Vector2(cos(an), sin(an)) * 2.6 * sqrt(hsh(c.y, c.x + j, 135))
-			if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and (not on_path.call(p) or hsh(p.x, p.y, 136) < 0.15):
-				tuft.call(p, 0.6 + 0.6 * hsh(p.x, p.y, 137))
+		if Geometry2D.is_point_in_polygon(c, lot) and not on_footway(c):
+			patch.call(c, 1.5 + 2.5 * hsh(c.x, c.y, 155), float(k) * 7.1)
 	# saplings (ailanthus seeds itself in any lot) by the back fence
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
@@ -2651,7 +2799,8 @@ func _vacant_items(bbl: String, paths: Array) -> Array:
 		if on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 1.2):
 			fence_sides.append([a, b])
 	var junk := ["mattress", "tyrepile", "shopcart", "pallet"]
-	for k in mini(fence_sides.size(), 1 + int(hsh(lo.y, hi.x, 108) < 0.5)):
+	fence_sides.sort_custom(func(x, y): return (x[0] as Vector2).distance_to(x[1]) > (y[0] as Vector2).distance_to(y[1]))
+	for k in mini(fence_sides.size(), 2):
 		var fs: Array = fence_sides[k]
 		var t: Vector2 = ((fs[1] as Vector2) - (fs[0] as Vector2)).normalized()
 		var p: Vector2 = (fs[0] as Vector2).lerp(fs[1], 0.2 + 0.6 * hsh(lo.x + k, hi.y, 109)) + Vector2(-t.y, t.x) * (1.6 + 2.0 * hsh(hi.x, lo.y + k, 110))
@@ -2659,7 +2808,6 @@ func _vacant_items(bbl: String, paths: Array) -> Array:
 			var kind: String = junk[int(hsh(p.x, p.y, 111) * junk.size()) % junk.size()]
 			items.append([kind, Transform3D(Basis(Vector3.UP, _yaw_of(t) + (hsh(p.y, p.x, 112) - 0.5) * 0.8), g3(p.x, p.y, z)), Color.WHITE])
 	# the old building's slab, broken up, in the larger lots
-	var area := absf(W._area(lot))
 	if area > 400.0 and hsh(hi.x, hi.y, 141) < 0.6:
 		var c: Vector2 = W._centroid(lot)
 		var e0: Vector2 = lot[0]; var e1: Vector2 = lot[1]

@@ -385,7 +385,7 @@ pub fn log_books_bought(s: &mut GameState, amt: f64) {
 }
 
 /// acquire.ts voidContract: a deal on a lot the city took falls away, its deposit returned.
-fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
+pub(super) fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
     let Some(talks) = s.talks.as_mut() else { return };
     let Some(t) = talks.remove(bbl) else { return };
     if talks.is_empty() { s.talks = None; }

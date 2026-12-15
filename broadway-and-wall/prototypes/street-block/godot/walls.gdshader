@@ -35,8 +35,8 @@ uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[64];
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
-const float GHOST_W[40] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.829, 0.575, 0.469, 0.775, 0.760, 0.883, 0.630, 0.946, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556, 0.575, 0.369, 0.322, 0.508, 0.518, 0.592, 0.431, 0.656);
-const float GHOST_ROWS = 40.0;   // twenty words a face: 0-11 the ghost signs' trades, 12-19 window lettering
+const float GHOST_W[64] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.829, 0.575, 0.469, 0.775, 0.760, 0.883, 0.630, 0.946, 0.299, 0.601, 0.330, 0.675, 0.906, 0.737, 0.655, 0.381, 0.861, 0.741, 0.555, 0.397, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556, 0.575, 0.369, 0.322, 0.508, 0.518, 0.592, 0.431, 0.656, 0.205, 0.428, 0.229, 0.457, 0.611, 0.512, 0.442, 0.261, 0.578, 0.512, 0.389, 0.269);
+const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trades, 12-19 window lettering, 20-31 shop signs
 global uniform float city_wet;   // atmosphere.gd: 0 dry .. 1 raining
 #include "res://snow.gdshaderinc"   // light's city_snow (declares the global itself)   // accent colour rgb (linear: spandrels, panels, shutters), pier width (m)
 
@@ -278,7 +278,7 @@ vec4 graffiti(vec2 p, float seed) {
 struct Ctx {
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
-	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1;
+	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1; bool quoins;
 	vec3 wall; vec3 tr; vec3 frame; vec3 accent; vec4 FB; vec4 FD; float rustic; float pier; float aa; float vac; bool party;
 };
 
@@ -635,6 +635,34 @@ Surf ground_floor(Ctx c, Surf S) {
 				}
 				if (on) { s.alb = ink; s.metal = lum(sc) < 0.25 && trade != 4 ? 0.7 : 0.0; s.rough = 0.3; }
 			}
+			// the trade, sign-written along the band in gilt or white (a slab serif or a condensed
+			// grotesque), sometimes inside a painted line; the life step's tenant boards cover it
+			// where the game names the tenant (signs.gd). A bank's stone frieze stays plain.
+			if (!vacant && trade != 1 && ly > 0.14 && ly < 0.86) {
+				float wh = hash(vec2(si * 7.1, c.seed * 29.0));
+				int word = trade == 0 ? (wh < 0.6 ? 20 : 21) : (trade == 2 ? (wh < 0.65 ? 22 : 5)
+					: (trade == 3 ? (wh < 0.6 ? 23 : 24) : (trade == 4 ? 25 : (trade == 5 ? (wh < 0.7 ? 26 : 31)
+					: (trade == 6 ? (wh < 0.55 ? 27 : 28) : (wh < 0.3 ? 29 : (wh < 0.55 ? 30 : (wh < 0.8 ? 31 : 14))))))));
+				int row = (hash(vec2(si * 2.9, c.seed * 31.0)) < 0.5 ? 0 : 32) + word;
+				vec3 ink = lum(sc) < 0.25 ? (hash(vec2(si, c.seed * 37.0)) < 0.6 ? vec3(0.85, 0.68, 0.32) : vec3(0.9, 0.88, 0.82)) : vec3(0.05);
+				if (trade == 4) ink = vec3(0.08, 0.45, 0.2);
+				bool gilt = ink.r > 0.8 && ink.b < 0.5;
+				float x0 = -sb * 0.5 + 0.8 + bh, x1 = sb * 0.5 - 0.6;   // clear of the emblem
+				float lh = min(bh * 0.56, (x1 - x0) / (GHOST_W[row] * 8.0));
+				float ww = GHOST_W[row] * 8.0 * lh;
+				vec2 gq = vec2((sx - (x0 + x1) * 0.5) / ww + 0.5, (py - sy0 - bh * 0.5) / lh + 0.5);
+				if (gq.x > 0.0 && gq.x < 1.0 && gq.y > 0.0 && gq.y < 1.0) {
+					float mk = texture(ghost_atlas, vec2(gq.x * GHOST_W[row], (float(row) + 1.0 - gq.y) / GHOST_ROWS)).r;
+					if (mk > 0.5) { s.alb = ink; s.metal = gilt ? 0.8 : 0.0; s.rough = gilt ? 0.25 : 0.4; }
+					else if (mk > 0.15 && gilt) s.alb = mix(s.alb, ink * 0.4, 0.6);   // the letters' dark outline
+				}
+				// a painted line around the lettering, on some boards
+				if (hash(vec2(si * 3.3, c.seed * 43.0)) < 0.4) {
+					float bx = min(sx - (-sb * 0.5 + 0.48), sb * 0.5 - 0.48 - sx);
+					float by = min(ly - 0.2, 0.8 - ly);
+					if (bx > 0.0 && by > 0.0 && (bx < 0.035 || by < 0.05)) { s.alb = ink * 0.9; s.metal = gilt ? 0.7 : 0.0; }
+				}
+			}
 			return s;
 		}
 		if (pier) {
@@ -708,20 +736,85 @@ Surf ground_floor(Ctx c, Surf S) {
 		vec2 q = vec2(sx, py);
 		float rev = in_door ? (sty == 1 ? 0.25 : 1.1) : (sty == 1 ? 0.06 : 0.12);
 		vec2 g = q + c.d.xy / c.d.z * rev;
+		float fr = sr + si * 0.37;
+		if (trade == 1) fr = 4.5 / 26.55;
+		if (trade == 2) fr = 1.5 / 26.55;
+		if (trade == 4) fr = 0.5 / 26.55;
+		if (trade == 3 || trade == 5) fr = 2.5 / 26.55;
+		// the fit-out goes with the front: a bodega is a grocery, a cafe front a cafe or a restaurant
+		// (shop_inside picks kind floor(fract(r * 5.31) * 5): 0 grocery, 1 cafe, 3 restaurant)
+		if (sty == 2) fr = 0.5 / 26.55;
+		if (sty == 3) fr = 3.5 / 26.55;
 		if (in_door) {
-			if (g.y < 0.0 && c.d.y < 0.0 && sty != 1) {
+			// the entry, traced as a box: its floor, its two side returns, a soffit, and the door
+			// at the back of it
+			float kx = c.d.x / c.d.z, ky = c.d.y / c.d.z;
+			float zs = rev; int hk = 0;   // 0 the door, 1 a side return, 2 the floor, 3 the soffit
+			if (kx > 1e-4) { float z = (dx + 0.55 - sx) / kx; if (z < zs) { zs = z; hk = 1; } }
+			if (kx < -1e-4) { float z = (dx - 0.55 - sx) / kx; if (z < zs) { zs = z; hk = 1; } }
+			if (ky < -1e-4) { float z = -py / ky; if (z < zs) { zs = z; hk = 2; } }
+			if (ky > 1e-4) { float z = (2.5 - py) / ky; if (z < zs) { zs = z; hk = 3; } }
+			zs = max(zs, 0.0);
+			vec2 h = q + vec2(kx, ky) * zs;
+			bool lit_in = hash(vec2(si, c.seed)) < 0.85;
+			if (hk == 2) {
 				// the recessed entry's floor: a mosaic threshold (black and white, or terrazzo)
-				float zf = py / (-c.d.y / c.d.z);
-				vec2 fp = vec2(sx + c.d.x / c.d.z * zf, zf);
+				vec2 fp = vec2(h.x, zs);
 				vec2 tl = floor(fp / 0.06);
 				float tk = pk < 0.5 ? mod(tl.x + tl.y, 2.0) : 0.5 + 0.3 * hash(tl);
 				vec3 tc = pk < 0.5 ? mix(vec3(0.06), vec3(0.75, 0.74, 0.7), tk) : vec3(0.55, 0.5, 0.45) * tk;
+				if (sty == 1) tc = vec3(0.4, 0.39, 0.37);
 				if (abs(fp.y - 0.04) < 0.04) tc = vec3(0.45, 0.4, 0.3);   // the brass nosing
 				return flat_surf(tc * 0.7, 0.3);
 			}
-			if (abs(g.x - dx) > 0.55 || g.y > 2.5) return flat_surf(c.wall * 0.35, 0.8);   // the recess
-			if (abs(g.x - dx) > 0.55 - fwid * 1.3 || g.y > 2.5 - fwid * 1.3 || g.y < 0.1 || (sty != 1 && abs(g.y - 1.05) < 0.05)) return flat_surf(fc, 0.4);
-			if (sty == 1 && abs(g.x - dx - 0.3) < 0.02 && abs(g.y - 1.05) < 0.3) { Surf s = flat_surf(vec3(0.7), 0.2); s.metal = 0.9; return s; }   // the pull
+			if (hk == 3) {   // the soffit: painted boards, a lamp in a small dish over the door
+				Surf s = flat_surf(fc * 0.5 + 0.04, 0.7);
+				if (length(vec2(h.x - dx, zs - rev * 0.5)) < 0.09) s.emi = vec3(1.0, 0.85, 0.6) * 0.8;
+				return s;
+			}
+			if (hk == 1) {
+				// a side return: on a traditional front the display window turns into the entry
+				// (glass over a riser, framed at both ends); on the others, the frame's material
+				bool glazed = (sty == 0 || sty == 3 || sty == 2) && rev > 0.5;
+				if (glazed && h.y > rh && h.y < 2.35 && zs > 0.07 && zs < rev - 0.07) {
+					Surf s = flat_surf(c.FD.rgb * 0.12, 0.04); s.spec = 0.5;
+					if (!vacant) s.emi = shop_inside(vec2(h.x, h.y), c.d, sb, fr, lit_in) * (1.0 - c.fres * 0.5) * 0.9;   // the shop through the side glass
+					return s;
+				}
+				return flat_surf(fc * (h.y < rh ? 0.6 : 0.85), 0.45);
+			}
+			// the door: a glazed leaf in a stile-and-rail frame with a kickplate, a transom over it;
+			// now and then a solid painted service door
+			float lx = h.x - dx;
+			if (abs(lx) > 0.55 - fwid * 1.3 || h.y > 2.5 - fwid * 1.3 || h.y < 0.04) return flat_surf(fc, 0.4);
+			bool solid = hash(vec2(si * 5.3, c.seed * 77.0)) < 0.1;
+			float st = sty == 1 || sty == 5 ? 0.06 : 0.11;   // aluminium stiles are narrow
+			float ax = 0.55 - fwid * 1.3 - abs(lx);
+			if (abs(h.y - 2.08) < 0.04) return flat_surf(fc, 0.4);   // the transom bar
+			if (h.y > 2.12) {   // the transom light, the street number gilded on it
+				Surf s = flat_surf(c.FD.rgb * 0.12, 0.04); s.spec = 0.5;
+				if (lit_in && !vacant) s.emi = vec3(0.45, 0.38, 0.27) * 0.3;
+				return s;
+			}
+			vec3 lc = solid ? fc * 0.85 : fc;
+			if (solid) {   // two sunk panels in a painted steel or timber leaf
+				bool fld = ax > 0.12 && (abs(h.y - 1.5) < 0.42 || abs(h.y - 0.6) < 0.32);
+				Surf s = flat_surf(lc * (fld ? 0.82 : 1.0), 0.5);
+				if (abs(lx - (sr > 0.5 ? -0.38 : 0.38)) < 0.025 && abs(h.y - 1.05) < 0.04) { s.alb = vec3(0.6, 0.55, 0.45); s.metal = 0.9; }
+				return s;
+			}
+			if (ax < st || h.y < 0.1) return flat_surf(lc, 0.4);   // the stiles, the bottom rail
+			if (h.y < 0.38) {   // the kickplate: brass on timber, brushed steel on aluminium
+				Surf s = flat_surf(sty == 1 || sty == 5 ? vec3(0.62, 0.63, 0.64) : vec3(0.6, 0.45, 0.2), 0.3); s.metal = 1.0;
+				if (h.y > 0.36) s.alb *= 0.6;
+				return s;
+			}
+			if (h.y < 0.44) return flat_surf(lc, 0.4);   // the lock rail under the glass
+			if (sty == 1 || sty == 5) {   // a pull bar down the leaf's free edge
+				if (abs(lx - (sr > 0.5 ? -0.32 : 0.32)) < 0.02 && abs(h.y - 1.1) < 0.35) { Surf s = flat_surf(vec3(0.75), 0.2); s.metal = 0.9; return s; }
+			} else if (abs(h.y - 1.05) < 0.035 && ax > st) { Surf s = flat_surf(vec3(0.62, 0.48, 0.22), 0.25); s.metal = 1.0; return s; }   // a brass push bar
+			if (vacant) return flat_surf(vec3(0.7, 0.7, 0.66) * (0.8 + 0.2 * vnoise(h * vec2(2.5, 0.6) + si * 7.0)), 0.75);   // whitewashed
+			g = h;   // the door's glass: the shop seen through it, as through its window
 		}
 		float tz = fh * 0.66;
 		float top_g = sy0 - sbox;
@@ -800,15 +893,6 @@ Surf ground_floor(Ctx c, Surf S) {
 			vec2 cp = vec2(sx, py - (top_g - 0.6));
 			if ((abs(cp.x) < 0.1 && abs(cp.y) < 0.3) || (abs(cp.y) < 0.1 && abs(cp.x) < 0.3)) { Surf s = flat_surf(vec3(0.05, 0.5, 0.15), 0.4); s.emi = vec3(0.05, 0.6, 0.15) * 0.8; return s; }
 		}
-		float fr = sr + si * 0.37;
-		if (trade == 1) fr = 4.5 / 26.55;
-		if (trade == 2) fr = 1.5 / 26.55;
-		if (trade == 4) fr = 0.5 / 26.55;
-		if (trade == 3 || trade == 5) fr = 2.5 / 26.55;
-		// the fit-out goes with the front: a bodega is a grocery, a cafe front a cafe or a restaurant
-		// (shop_inside picks kind floor(fract(r * 5.31) * 5): 0 grocery, 1 cafe, 3 restaurant)
-		if (sty == 2) fr = 0.5 / 26.55;
-		if (sty == 3) fr = 3.5 / 26.55;
 		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, fr, lit);
 		s.emi = inside * (1.0 - c.fres * 0.8) * 0.9;
 		return s;
@@ -1143,16 +1227,6 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		S.rough = 0.3;
 		if (mod(c.fl, 3.0) == 2.0 && fv > 0.88) S.alb = c.accent;
 	}
-	// quoins: long and short stones up the street corners (not where a neighbour abuts) of stone,
-	// Georgian and Romanesque fronts, and of about half the brick and stucco ones
-	bool quoined = c.kind == K_STONE || (c.kind == K_BRICK && c.lint == L_KEY) || c.kind == K_ROMAN
-		|| ((c.kind == K_BRICK || c.kind == K_STUCCO) && hash(vec2(c.seed, 57.0)) < 0.5);
-	if (c.street && quoined && (c.corner0 || c.corner1) && c.m.y < c.top - 0.9) {
-		float qd = min(c.corner0 ? c.m.x : 1e6, c.corner1 ? c.len - c.m.x : 1e6);
-		float qc = fract(c.m.y / 0.62);
-		float qw = qc < 0.5 ? 0.85 : 0.55;
-		if (qd < qw) { S.alb = c.tr * (qc < 0.04 || abs(qc - 0.5) < 0.04 ? 0.6 : 1.0); S.nm = vec3(0.5, 0.5, 1.0); }
-	}
 	return S;
 }
 
@@ -1315,7 +1389,7 @@ Surf storey(Ctx c, Surf S) {
 	// glass in sign-writer's letters, one word across the middle of the window
 	if (c.gk == G_SHOP && c.fl == 1.0 && hash(vec2(floor(c.m.x / (c.b * 3.0)), c.seed * 19.0)) < 0.3) {
 		float tr = floor(hash(vec2(floor(c.m.x / (c.b * 3.0)), c.seed * 23.0)) * 8.0);
-		int row = (hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 20) + 12 + int(tr);
+		int row = (hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 32) + 12 + int(tr);
 		float lw = (2.0 * hw - 0.3);
 		float lh = min(0.22, lw / (GHOST_W[row] * 8.0));   // the word's height: as big as fits
 		float ww = GHOST_W[row] * 8.0 * lh;
@@ -1377,7 +1451,7 @@ Surf party_wall(Ctx c, Surf S) {
 			float bw = 0.035 * (y1 - y0);
 			if (min(min(x - x0, x1 - x), min(y - y0, y1 - y)) < bw) col = ink;   // the border
 			// one to three lines: the big word on top, smaller under it
-			int face = hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 20;
+			int face = hash(vec2(c.seed, 33.0)) < 0.5 ? 0 : 32;
 			int nl = 1 + int(floor(hash(vec2(c.seed, 41.0)) * 3.0));
 			float slot = 1.0 / float(nl);
 			for (int k = 0; k < 3; k++) {
@@ -1486,11 +1560,36 @@ Surf modern_lobby(Ctx c, Surf S) {
 	return s;
 }
 
+// quoins: long and short stones up the street corners (not where a neighbour abuts) of stone,
+// Georgian and Romanesque fronts, and of about half the brick and stucco ones, the full height
+// from the base (or from over the shopfront) to the frieze under the cornice
+bool quoined(Ctx c) {
+	// a brick front that keys its piano nobile's lintels (fragment(): tiered) dresses its corners too
+	bool keyed_pn = c.kind == K_BRICK && c.lint == L_FLAT && c.top > c.fh * 4.0 && c.seed > 0.3;
+	return c.kind == K_STONE || (c.kind == K_BRICK && c.lint == L_KEY) || keyed_pn || c.kind == K_ROMAN
+		|| ((c.kind == K_BRICK || c.kind == K_STUCCO) && hash(vec2(c.seed, 57.0)) < 0.5);
+}
+vec4 quoin(Ctx c) {
+	if (!c.street || c.party || !(c.corner0 || c.corner1) || !c.quoins) return vec4(-1.0);
+	float y0 = c.gk == G_NONE || c.gk == G_DOOR ? 0.0 : c.fh;
+	if (c.m.y < y0 || c.m.y > c.top - 1.05) return vec4(-1.0);
+	float qd = min(c.corner0 ? c.m.x : 1e6, c.corner1 ? c.len - c.m.x : 1e6);
+	float qc = fract((c.m.y - y0) / 0.62);
+	float qw = qc < 0.5 ? 0.85 : 0.55;
+	if (qd >= qw) return vec4(-1.0);
+	bool joint = qc < 0.04 || abs(qc - 0.5) < 0.04 || abs(qd - qw) < 0.03;
+	return vec4(c.tr * (joint ? 0.6 : 1.0 - 0.06 * hash(vec2(floor((c.m.y - y0) / 0.31), c.seed))), 1.0);
+}
+
 Surf detail(Ctx c, Surf S) {
 	// a leader (downpipe) down the end of a walk-up's street front: from the gutter under the
 	// cornice to a shoe at the pavement, strapped every 2 m, painted dark or gone green with copper
 	if (c.street && !c.party && c.len > 6.0 && (c.kind == K_BRICK || c.kind == K_STUCCO || c.kind == K_CLAP || c.kind == K_ROMAN || c.kind == K_TUDOR) && hash(vec2(c.seed, 91.0)) < 0.7) {
+		// at the end that meets a neighbour, or well clear of a quoined street corner
 		float px0 = hash(vec2(c.seed, 92.0)) < 0.5 ? 0.22 : c.len - 0.22;
+		if (c.corner0 && !c.corner1) px0 = c.len - 0.22;
+		else if (c.corner1 && !c.corner0) px0 = 0.22;
+		else if (c.corner0 && c.corner1) px0 = px0 < 1.0 ? 1.2 : c.len - 1.2;
 		float u = (c.m.x - px0) / 0.06;
 		if (abs(u) < 1.0 && c.m.y < c.top - 0.9) {
 			float cyl = sqrt(1.0 - u * u);
@@ -1635,6 +1734,7 @@ void fragment() {
 	c.body = len > 1.6 && m.y < top - 1.0 && !party;
 	c.party = party;
 	c.corner0 = (flags & 16) != 0; c.corner1 = (flags & 128) != 0;   // street corners at the wall's start and end
+	c.quoins = quoined(c);   // judged on the family's own lintels, before a piano nobile keys its floor's
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
@@ -1706,6 +1806,9 @@ void fragment() {
 		R.alb = mix(R.alb, F.alb, far); R.emi = mix(R.emi, F.emi, far); R.rough = mix(R.rough, F.rough, far);
 		R.metal = mix(R.metal, F.metal, far); R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), far); R.ao = mix(R.ao, 1.0, far); R.spec = mix(R.spec, F.spec, far);
 	}
+	// quoins read from any distance: over the near detail and the far average alike
+	vec4 qn = quoin(c);
+	if (qn.a > 0.0) { R.alb = qn.rgb; R.nm = vec3(0.5, 0.5, 1.0); R.rough = 0.8; R.metal = 0.0; R.emi = vec3(0.0); R.spec = 0.5; }
 	// rain: masonry and render darken and go glossy where they soak, darkest in streaks under
 	// sills and copings; glass gets droplets near the eye
 	if (city_wet > 0.0) {

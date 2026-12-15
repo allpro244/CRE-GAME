@@ -56,6 +56,17 @@ pub fn round(x: f64) -> f64 {
 }
 /// `+x.toFixed(d)`.
 pub fn fixed(x: f64, d: u32) -> f64 {
+    // n / 10^d in one division when both are exact doubles (n <= 2^53, d <= 22): IEEE division rounds the exact
+    // quotient correctly, which is what reading the decimal string does. "-0.00" reads as -0, as here.
+    const P10: [f64; 23] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+    if d <= 22 {
+        if let Some((neg, n)) = crate::fmt::fixed_int(x, d) {
+            if n <= (1u128 << 53) {
+                let v = n as f64 / P10[d as usize];
+                return if neg { -v } else { v };
+            }
+        }
+    }
     crate::fmt::to_fixed(x, d).parse::<f64>().unwrap_or(f64::NAN)
 }
 

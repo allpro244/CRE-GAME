@@ -2772,6 +2772,33 @@ pub fn step_n(name: &str, text: &str, n: u32) -> Result<u32, String> {
     }
     Ok(n)
 }
+thread_local! {
+    /// THE STATE HELD IN RUST between ported steps (RUST_PORT_PLAN.md phase 2: the month's state lives here, and
+    /// crosses back to TypeScript only where TypeScript still runs). `hold_json` reads it once, `step_held` runs
+    /// steps on it with no crossing, `release_json` hands it back. A copy of the state is ~5 MB of JSON at month 6
+    /// and a crossing ~0.15-0.3 s each way, so a month crossing at every step spent 25 s in copies.
+    static HELD: std::cell::RefCell<Option<GameState>> = const { std::cell::RefCell::new(None) };
+}
+/// Read a state into Rust and keep it (replacing any held one).
+pub fn hold_json(text: &str) -> Result<(), String> {
+    let s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    HELD.with(|h| *h.borrow_mut() = Some(s));
+    Ok(())
+}
+/// One step on the held state: what it returned, if anything.
+pub fn step_held(name: &str) -> Result<Option<String>, String> {
+    HELD.with(|h| {
+        let mut b = h.borrow_mut();
+        let s = b.as_mut().ok_or("no state held")?;
+        run_step(name, s).ok_or_else(|| format!("no step {name} in Rust"))
+    })
+}
+/// The held state's JSON, and it is no longer held.
+pub fn release_json() -> Result<String, String> {
+    let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
+    serde_json::to_string(&s).map_err(|e| format!("write: {e}"))
+}
+
 pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let Some(ret) = run_step(name, &mut s) else { return Err(format!("no step {name} in Rust")) };

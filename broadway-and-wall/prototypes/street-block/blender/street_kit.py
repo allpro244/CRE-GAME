@@ -205,23 +205,49 @@ def bollard():
     p.save("bollard")
 
 
+def lathe(p, m, prof, seg=32):
+    """a surface of revolution about z from a profile [(r, z), ...] (bottom to top)"""
+    rings = []
+    for (r, z) in prof:
+        rings.append([p.bm.verts.new((math.cos(i / seg * math.tau) * r, math.sin(i / seg * math.tau) * r, z)) for i in range(seg)])
+    k = p.mi(m)
+    for j in range(len(rings) - 1):
+        for i in range(seg):
+            i2 = (i + 1) % seg
+            f = p.bm.faces.new([rings[j][i], rings[j][i2], rings[j + 1][i2], rings[j + 1][i]])
+            f.material_index = k
+
+
 def fountain():
+    """A turned stone fountain: a paved granite ring round a basin whose rim is a moulded
+    coping, water in the basin and in a raised bowl on a fluted pedestal, a jet from a
+    finial, and sheets of water spilling from the bowl's lip. 'water' takes the city's
+    water material in Godot; the spill and jet are white, rough water."""
     reset()
-    stone = mat("stone", (0.72, 0.69, 0.63), 0.8)
+    stone = mat("stone", (0.3, 0.28, 0.25), 0.75)
+    pave = mat("fountainpave", (0.2, 0.2, 0.19), 0.8)
     water = mat("water", (0.2, 0.35, 0.4), 0.05)
+    spill = mat("spill", (0.8, 0.85, 0.88), 0.35)
     p = Part()
     R = 4.0
-    seg = 24
-    # the basin wall as a ring of boxes, the floor of water inside
-    for i in range(seg):
-        a = i / seg * math.tau
-        p.box(stone, (math.cos(a) * R, math.sin(a) * R, 0.3), (0.5, R * math.tau / seg + 0.05, 0.6), a)
-    p.cyl(water, (0, 0, 0.42), R - 0.2, 0.04, seg)
-    p.cyl(stone, (0, 0, 1.0), 0.45, 2.0, 12)
-    p.cyl(stone, (0, 0, 1.6), 1.5, 0.25, 16, r2=1.1)
-    p.cyl(water, (0, 0, 1.74), 1.15, 0.03, 16)
-    p.cyl(stone, (0, 0, 2.6), 0.6, 0.18, 12, r2=0.4)
-    p.cyl(stone, (0, 0, 2.95), 0.12, 0.6, 8)
+    # the paved ring, flush with the lawn or plaza
+    lathe(p, pave, [(R + 2.2, 0.01), (R + 0.3, 0.01)], 40)
+    # the basin wall: outside face, a moulded coping (torus-like roll and fillet), inside face
+    lathe(p, stone, [(R + 0.32, 0.0), (R + 0.32, 0.35), (R + 0.42, 0.42), (R + 0.45, 0.52), (R + 0.38, 0.62),
+                     (R + 0.2, 0.66), (R - 0.05, 0.64), (R - 0.12, 0.56), (R - 0.12, 0.2)], 40)
+    # water in the basin
+    lathe(p, water, [(R - 0.12, 0.42), (0.0, 0.42)], 40)
+    # the pedestal: a base, a fluted shaft (a 12-sided column), a neck
+    lathe(p, stone, [(1.0, 0.42), (1.0, 0.6), (0.75, 0.7), (0.55, 0.75)], 24)
+    lathe(p, stone, [(0.42, 0.75), (0.42, 1.55), (0.5, 1.6), (0.32, 1.7)], 12)
+    # the raised bowl: underside curve up to a rolled lip, water inside
+    lathe(p, stone, [(0.32, 1.7), (0.9, 1.78), (1.4, 1.92), (1.62, 2.05), (1.66, 2.16), (1.55, 2.2), (1.45, 2.1)], 32)
+    lathe(p, water, [(1.45, 2.12), (0.0, 2.12)], 32)
+    # the finial and its jet
+    lathe(p, stone, [(0.25, 2.12), (0.25, 2.4), (0.35, 2.5), (0.12, 2.7), (0.05, 2.75)], 12)
+    lathe(p, spill, [(0.06, 2.75), (0.04, 3.6), (0.12, 3.75), (0.0, 3.8)], 8)
+    # the water spilling from the bowl's lip, a thin skirt falling and spreading to the basin
+    lathe(p, spill, [(1.66, 2.14), (1.72, 1.6), (1.82, 0.95), (1.95, 0.44)], 32)
     p.save("fountain")
 
 

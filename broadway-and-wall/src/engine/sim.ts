@@ -2158,14 +2158,14 @@ function* tickMonthSteps(
   viaRs("tickGroundLeases", s, () => tickGroundLeases(s, parcels));
   viaRs("tickLeaseholds", s, () => tickLeaseholds(s, parcels));
   viaRs("tickBuildToSuit", s, () => tickBuildToSuit(s, parcels));
-  viaTs("tickSales", s, () => tickSales(s, parcels, adjacency));
+  viaRs("tickSales", s, () => tickSales(s, parcels, adjacency));
   // The dirt reprices off what the dirt has been fetching — after the month's
   // trades have printed, so a quarter's marks read that quarter's sales.
   viaRs("tickLandComps", s, () => tickLandComps(s, parcels));
   viaRs("tickBrokerCalls", s, () => tickBrokerCalls(s, parcels, bbls));
   // other buyers work the tape too (actions.ts tickListingAbsorption, its two steps)
   viaRs("tickEarlyLooks", s, () => tickEarlyLooks(s));
-  viaTs("reviewTape", s, () => reviewTape(s, parcels));
+  viaRs("reviewTape", s, () => reviewTape(s, parcels));
   viaRs("tickBrokerSurvey", s, () => tickBrokerSurvey(s, parcels));     // every class, each quarter: the brokers' indications
   viaRs("tickLandSurvey", s, () => tickLandSurvey(s, parcels));       // ...and so does dirt
   viaTs("tickPortfolios", s, () => tickPortfolios(s, parcels));        // and the package market, where books trade whole

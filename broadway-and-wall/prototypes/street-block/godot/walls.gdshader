@@ -775,7 +775,7 @@ Surf storey(Ctx c, Surf S) {
 		if (bx < 0.22 || q.y < y0 + 0.06 || abs(q.y - y0 - 0.92) < 0.03) return flat_surf(vec3(0.05), 0.5);
 	}
 	// iron security grilles over the walk-up's ground-floor windows, a little scroll band at the top
-	if (walkup_gf && c.seed > 0.3) {
+	if (walkup_gf && c.seed > 0.3 && shape != W_ARCH) {
 		float gx = fract((q.x + hw) / 0.13);
 		bool gb = gx < 0.14 || abs(q.y - y0 - 0.05) < 0.03 || abs(q.y - (y1 - 0.25)) < 0.025;
 		if (q.y > y1 - 0.25 && abs(fract((q.x + hw) / 0.26) - 0.5) < 0.12 && abs(fract((q.y - y1) / 0.25) - 0.5) < 0.2) gb = true;
@@ -877,7 +877,17 @@ void fragment() {
 	// ---- the wall material: a tiling texture recoloured to the building's own colour
 	float layer = FF.x;
 	vec3 tuv = vec3(m.x / FF.y, -m.y / FF.y, layer);
-	vec3 tex = texture(tex_diff, tuv).rgb;
+	// render and stucco: the photographed grain is about 4x too coarse at the family's tile size, so
+	// the grain (colour, normal, roughness) comes from a tile a quarter the size, and the tile at full
+	// size, blurred, carries only the broad patchiness of the render
+	bool render_l = int(layer) == 3 || int(layer) == 10;
+	vec3 broad = vec3(1.0);
+	if (render_l) {
+		vec3 bl = textureLod(tex_diff, tuv, 4.0).rgb;
+		broad = vec3(clamp(lum(bl) / max(lum(tex_avg[int(layer)]), 0.04), 0.75, 1.25));
+		tuv.xy *= 4.0;
+	}
+	vec3 tex = texture(tex_diff, tuv).rgb * broad;
 	vec3 avg = tex_avg[int(layer)];
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
 	vec3 arm = texture(tex_arm, tuv).rgb;

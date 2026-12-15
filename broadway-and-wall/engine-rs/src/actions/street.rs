@@ -3,7 +3,7 @@
 //! ceremony, answered as TypeScript answers them and nothing moved (owners.ts coldOnDeed, coldRefuseMsg;
 //! propmarket.ts capReadLine; history.ts distressTally; tenantMarket.ts freeCeilM; broker.ts brokerScore,
 //! houseBrokerName; contractors.ts contractorName; stories.ts storyRank; deliveryNotice.ts deliveryWorthCeremony;
-//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard).
+//! streetRolls.ts lookingFor; jobTrouble.ts jobTrouble; holdSell.ts holdVsSell; attentionRoute.ts routeAttention; plates.ts assignTenantFloors, blocksOf; plans.ts streetReader, ownReadOf; holderLife.ts holdersUnderPressure; holderFloor.ts situationCard; streetRolls.ts leaseOutlook).
 
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
@@ -201,6 +201,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             }
             Value::Object(card)
         }),
+        // leaseOutlook(s, parcels, bbl, use)
+        "leaseOutlook" => { let (b, u) = (arg_str(a, 0).to_string(), arg_str(a, 1).to_string());
+            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u)).unwrap_or(Value::Null) }
         "holdersUnderPressure" => lots::with_parcels(|p| crate::month::holderlife::holders_under_pressure(s, p)),
         // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
         "streetReader" => {

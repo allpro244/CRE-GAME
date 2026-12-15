@@ -58,6 +58,9 @@ const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157
 
 const HEADS = ["loi", "tenant-ask", "portfolio-bid", "watch", "broker", "fund-idle", "fund-review", "delivered", "bank-seized", "ti-book-fund", "reo", "early-look", "offer", "sale-bids", "contract-close", "nonrenew", "lease-roll", "capital-plan", "tenant-dark", "balloon", "sweep", "arrears", "renewed", "mezz-arrears", "mezz-balloon", "facility-balloon", "facility-sweep", "facility-arrears", "facility-called", "facility-accel", "facility-renewed", "capital-call", "workout", "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow", "street-book", "take-private", "line-over", "cash-runway", "cash", "ti-book", "sheet-review", "over", "unknown-kind"];
 export default {
+  leaseOutlook: { read: true, refused: (r) => r === null, ts: (s, [b, u]) => E.leaseOutlook(s, parcels, b, u),
+    prep: (x) => { for (const h of Object.values(x.holdings ?? {})) { if (rand() < 0.5) h.tenants = h.tenants.filter(() => rand() < 0.4); if (rand() < 0.3) delete h.ask; } },
+    cases: (s) => [...held(s), "0-none"].flatMap((b) => [...USES, "lab"].map((u) => [b, u])) },
   situationCard: { read: true, refused: (r) => r === null, ts: (s, [b]) => { const r = E.resolveRec(parcels, s, b), h = E.holderOf(s, parcels, b); return r && h && h.kind !== "lender" ? E.situationCard(s, r, b, h) : null; },
     prep: (x) => { streetState(x); for (const [id] of Object.entries(x.holderExit ?? {}).slice(0, 2)) x.holderExit[id] = x.month - 2; },
     cases: (s) => [...s.listings.slice(0, 6).map((l) => l.bbl), ...bbls.filter((_, i) => i % 157 === 11).slice(0, 6), ...held(s).slice(0, 1), "0-none"].map((b) => [b]) },

@@ -1613,3 +1613,61 @@ pub(super) fn firm_of_seeker(s: &GameState, i: usize) -> Option<Tenant> {
     let from = k.from.as_ref()?;
     s.econ.streetRolls.as_ref()?.get(from)?.t.iter().find(|t| t.fid.map(|f| f.0) == Some(k.fid.0)).cloned()
 }
+
+/// streetRolls.ts leaseOutlook: who of the firms looking could take one of the player's empty legs and why the rest
+/// do not — the firms looking, those whose need the space holds, the expected takers over their taste, and medians of
+/// what the space is worth to them, the least the landlord takes, the move, the bills against the town's, their
+/// trade's capacity, and the market rent. None for a use that is not commercial, a deed not held, or nothing to let.
+pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str) -> Option<serde_json::Value> {
+    if !COMM.contains(&use_) { return None; }
+    let k = ki(use_);
+    let h = s.holdings.get(bbl)?.clone();
+    let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
+    let m = s.month.0;
+    let avail = max(0.0, round(lr::use_vacant_sf(&rec, &h, use_, Some(m))));
+    let cond = holding::HoldView::of(&h).condition;
+    let cond_idx = h.condIdx.map_or_else(|| rent::initial_cond_idx(&rec, m, None), |v| v.0);
+    let mkt = rent::use_rent_psf_yr(&rec, &s.econ, cond, use_, Some(cond_idx));
+    let post = lr::current_ask_psf_yr(&rec, &s.econ, &h, use_) * (1.0 - lr::current_package(&s.econ, &h, use_));
+    if !(avail > 0.0) || !(mkt > 0.0) || !(post > 0.0) { return None; }
+    let mut v = View::new(s, p);
+    let sc = rent::overall_score(&rec, &s.econ, Some(use_), Some(cond_idx));
+    let load = { let lp = value::LandPx::new(&s.econ, v.market.as_ref()); lr::expense_load_psf(&lp, &rec, &s.econ, cond, use_, h.assessed.map(|x| x.0)) };
+    let pos = tm::pos_of(&rec);
+    let book = h.ask.as_ref().and_then(|a| a.get(use_)).cloned();
+    let ff = if k == 1 { v.foot_rel(s, bbl) } else { None };
+    let going = v.going(s, k);
+    let scale = tm::taste(use_) * tm::going_rent(use_, mkt, going);
+    let (mut looking, mut fit, mut would) = (0.0, 0.0, 0.0);
+    let (mut w_, mut rs_, mut mv_, mut b_, mut c_) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let n_seek = s.econ.seekers.as_ref().map_or(0, |x| x.len());
+    for i in 0..n_seek {
+        let sk = s.econ.seekers.as_ref().unwrap()[i].clone();
+        if sk.r#use.as_str() != use_ { continue; }
+        looking += 1.0;
+        if sk.from.as_deref() == Some(bbl) || avail < sk.want.0 * REQ_FIT[k] { continue; }
+        let Some(firm) = firm_of_seeker(s, i) else { continue };
+        fit += 1.0;
+        let term_m = lr::chosen_term_m(&s.econ, firm.credit.0, firm.sector.as_str());
+        let take = min(sk.want.0, avail);
+        let cap = lr::rent_capacity(&mut s.econ, Some(firm.sector.as_str()), use_);
+        let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), pos, tm::hour_cost(&firm));
+        let worth = tm::worth_of(&firm, use_, mkt, sc, take, pc.0, ff, cap);
+        let moving = sk.from.as_deref().is_some_and(|f| !f.is_empty()) || sk.fromPlayer.as_deref().is_some_and(|f| !f.is_empty());
+        let mv = if moving { tm::move_cost_psf_yr(&s.econ, use_, term_m, Some(&firm)) } else { 0.0 };
+        let res = match &book { Some(bk) if bk.a.0 > 0.0 => tm::reservation(bk, use_, post, term_m, false, false, v.months_to_let(s, k), &s.econ), _ => post };
+        let typ = v.typ_load(s, k);
+        let bills = exp_of(&s.econ, use_, load, term_m) - exp_of(&s.econ, use_, typ, term_m);
+        let surplus = worth - bills - mv - res;
+        would += if scale > 0.0 { 1.0 - exp(-exp(surplus / scale)) } else if surplus >= 0.0 { 1.0 } else { 0.0 };
+        w_.push(worth); rs_.push(res); mv_.push(mv); b_.push(bills); c_.push(cap);
+    }
+    let med = |a: &[f64]| -> f64 {
+        if a.is_empty() { return 0.0; }
+        let mut b = a.to_vec();
+        super::firmops::js_sort_by(&mut b, |x, y| x - y);
+        let i = b.len() >> 1;
+        if b.len() % 2 == 1 { b[i] } else { (b[i - 1] + b[i]) / 2.0 }
+    };
+    Some(serde_json::json!({ "looking": looking, "fit": fit, "would": would, "worth": med(&w_), "res": med(&rs_), "move": med(&mv_), "bills": med(&b_), "capacity": med(&c_), "mkt": mkt }))
+}

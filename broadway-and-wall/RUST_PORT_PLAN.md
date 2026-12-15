@@ -3221,6 +3221,44 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     private asks, portfolio bids, take-privates, early looks), the lease kinds (renewals, non-renewals, tenant
     asks, dark tenants, the roll) and the exchange, with their helpers (fundDeployment, locAvailable,
     balloonLadder, fundAdvanceCap/Room, canClose, inBuyBox, leaseUpRoom, loiNeedsPrincipal, vehicleSigns, ...).
+  - The screens' reads (batch 3, month/screens.rs new, the rest existing ports; 2026-12-15; 34628 replays in two
+    runs, 2 seeds × 7 months × 4 copies):
+    - value.ts, demand.ts, mix.ts, history.ts, dev.ts, space.ts (20156 replays): inPlace 1408 (screens.rs, asIfOwned
+      written as the object TypeScript returns: yours, a leased fee of yours, dirt, a listing's disclosed paper, the
+      class model), demandNow 1316 (lots.rs live_demand: a block's drift, its anchor, a capped anchor),
+      ownedHoldingNoiYr 144 and ownedContractNoiYr 144 (credit.rs, holding.rs: leased fees, guts under way),
+      scoreParts 3040 (rent.rs building_score_parts, now building_score's body: with and without the tier context, a
+      use and a condition given), appraise 3936 (screens.rs, the per-parcel hash; an empty bbl, negative values),
+      isLeasedFee 200, avgUnitSf 1316, districtLabel 1316, isMixedUse 1316 (delivered mixes of two and three uses:
+      true 308, false 1008), maxBuildable 1316 (the 0.01 steps summed as TypeScript sums them), deliverySchedule 280
+      (overdue cohorts, none, 1-4 years), legVacancy 672 and legRent 672 (the legs submarkets returns),
+      marketBalance 560 (econ.rs market_balance, real_eff_rent_yoy new: every state reached, glut 13, acute
+      shortage 60; no year of record, a history rent without the effective one), describePropertyEvent 2540 (each
+      of the nine kinds, every optional line present, empty and zero).
+    - leasing.ts, space.ts, standing.ts, actions.ts (14472 replays): occupancyRead 216 (fully let 19, a remainder
+      22), portfolioOccupancy 112 (null 31: leased fees and merged lots out), unitStatus 288 (make-ready by use and
+      unused), marketRentFor 576 (effective and face, the ask stance by use), submarkets 112 (by district and by
+      block, the whole table), returnsToDate 112 (reputation.rs returns_to_date, now record_marks' first half and
+      rs-step's updateReputation unchanged: pooled, a ledger from after the deed, IRRs at a year held, recourse
+      under water), buyQuote 13056 (buy.rs buy_quote, the object TypeScript returns: every bind but none
+      missed — appraisal, closed, condition, credit, dscr, dy, guarantor, income, ltv, minloan, none, stab).
+    - The harness fails when TypeScript is nudged (tried: appraise's mid +1, marketBalance's soft on a glut,
+      inPlace's disclosed vessel's plan: 75 of 1980 replays differ). Findings: none differ. Finding for
+      TypeScript: unitStatus is a read that writes. Through plates.ts blocksOf it sets each tenant's floorLo/floorHi
+      and `h.blocks` on the store's own holding; the Rust query reads a copy. A screen read should not move state.
+      Possibly a rule to check in TypeScript (not measured): unitStatusByUse counts a tenant with no `use` under
+      dominantUse, while blocksOf counts it under the first commercial use. On flats over shops the two disagree.
+      TRAPs: value.rs loc_risk_prem and dealview.rs loc_risk_premium are one rule ported twice; networth.rs and
+      sale.rs each port vehicles.ts partnerShare; the `money` helpers in month/ are demand.rs's (money.ts) or
+      takeprivate.rs's (its own), so use those. The typed state has no `built[].unitsRes`, and a delivered record
+      written with one fails the state check.
+    - Skipped: landRead (its LandRead carries the ResidualScheme with every use's bid and its working, and the
+      LandOption's v, k, vStar, beta, sigma and delta; Rust's land kernel keeps the price, the winner, the income and
+      the seed only, so the port would add several hundred lines to land/mod.rs); marketValueBridge (holdingValueParts'
+      every term, the term-and-reversion legs gapF/gapC/vacN with their D's, and ownedValueParts with the rollover
+      reader; appraise.rs holding_value returns the value alone; over 150 lines); ownerAt (OwnerView needs
+      holderAccounts' whole statement, where holderfloor.rs carries five lines, plus rivalAccounts, ownerIndex's walk
+      of the deed table, firmMind.ts mandateLine with the CAPITAL labels and standingWith; about 180 lines).
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 

@@ -210,7 +210,11 @@ pub fn return_capital(s: &mut GameState, r: &mut Rival, memo: &mut StreetMemo) {
 }
 
 /// What the money block leaves for the office and the tax.
-pub struct Month { pub aum: f64, pub noi: f64, pub interest: f64, pub on_deposit: f64 }
+pub struct Month {
+    pub aum: f64, pub noi: f64, pub interest: f64, pub on_deposit: f64,
+    /// the month's service by row (monthlyService's byRow), and each deed's mark as (bbl, v, noi, cash) (markRival's byBbl)
+    pub by_row: Vec<(String, f64)>, pub by: Vec<(String, f64, f64, f64)>,
+}
 
 /// tickRivals after the money block: the office (an empty one that cannot pay
 /// closes), and in January the race chart, the high-water mark and the tax.

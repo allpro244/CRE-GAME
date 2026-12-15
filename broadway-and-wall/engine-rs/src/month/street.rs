@@ -99,7 +99,7 @@ pub(super) fn to_seekers_from(s: &mut GameState, t: &mut Tenant, why: &str, from
 }
 
 /// minLettableSf (leasing.ts)
-pub(super) fn min_lettable_sf(rec: &ParcelRecord, u: &str) -> f64 {
+pub(crate) fn min_lettable_sf(rec: &ParcelRecord, u: &str) -> f64 {
     if u == "multifamily" { return 450.0; }
     min(T::COMMERCIAL_SUITE_MIN, lots::typical_suite_sf(rec, u)).floor()
 }

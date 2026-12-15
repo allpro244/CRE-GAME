@@ -350,6 +350,10 @@ const TABLES = [
   // rivals.ts teamOf: the deal team a plan takes
   ["CLOSES_PER_PRO", E.CLOSES_PER_PRO],
   ["DEAL_WORK_M", E.DEAL_WORK_M],
+  // fundSize.ts: the fund-growth law's slopes (corporate.ts nextTeamWeight)
+  ["CHUNG_B0", E.CHUNG_B0],
+  ["CHUNG_BN", E.CHUNG_BN],
+  ["CHUNG_N_MAX", E.CHUNG_N_MAX],
   // beliefs.ts VALUATION_SD (a bid round's shade) and PREMARKET_M (months a listing goes only to its broker's clients)
   ["VALUATION_SD", E.VALUATION_SD],
   ["PREMARKET_M", E.PREMARKET_M],
@@ -398,12 +402,18 @@ const TABLES = [
   ["CONSTRUCTION_LENDER", E.CONSTRUCTION_LENDER],
   // debt.ts PRODUCTS, a row each: id, lender, floating, termM, ioM, amortYears, maxLTV, minDSCR, debtYield,
   // minLoan (0 none), maxLoan (0 none), window, bridge, mezz, minCondition ("" none), classes ("," joined, "" any)
+  // composition.ts CBP_TIERS (popM, areas, apt, nonres) and rivals.ts FIRM_CEILING_MIN/MAX: the street's seats for firms
+  ["CBP_TIERS_ROWS", E.CBP_TIERS.map((t) => [t.popM, t.areas, t.apt, t.nonres])],
+  ["FIRM_CEILING_MIN", E.FIRM_CEILING_MIN],
+  ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
   // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance
   ["LOAN_PRODUCT_ROWS", [...E.PRODUCTS, ...E.INTERNAL_PRODUCTS].map((p) => [p.id, p.lender, !!p.ltvMaintenance])],
   // debt.ts PRODUCTS' closing terms: id, recourse, prepay, prepayM, kicker (-1 none)
   ["PRODUCT_TERMS", E.PRODUCTS.map((p) => [p.id, !!p.recourse, p.prepay, p.prepayM ?? 0, p.kicker ?? -1])],
+  // a desk's name as its sheet prints it (debt.ts quote: "<label> lends on … only")
+  ["PRODUCT_LABELS", Object.fromEntries(E.PRODUCTS.map((p) => [p.id, p.label.split(" · ")[0]]))],
   // cityscale.ts sizeAreaScale by declared size (read through debt.ts holdMaxOf on a $1B sheet), and the standard island's lot count
   ["SIZE_AREA_SCALE", Object.fromEntries(["hamlet", "town", "city", "metro", "giant"].map((k) => [k, E.holdMaxOf({ citySize: k, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9]))],
   ["STANDARD_LOTS", Math.round(2000 / (E.holdMaxOf({ citySize: "none", cityLots: 2000, econ: { cpi: 1 } }, { maxLoan: 1e9 }) / 1e9))],

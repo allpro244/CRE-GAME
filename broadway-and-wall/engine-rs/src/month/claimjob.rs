@@ -239,6 +239,8 @@ pub fn plan_of_json(v: &serde_json::Value) -> Plan {
         product: None,
         // nor the build's grades (the replay's schemes carry none)
         grades: None,
+        // the tender the plan was struck on (breakGround signs the job's contractor at it)
+        bid: v.get("bid").and_then(|b| Some((b.get("gc")?.as_f64()?, b.get("name")?.as_str()?.to_string(), b.get("markup")?.as_f64()?))),
         upkeep: {
             let u = |k: &str| match v.get("upkeep").and_then(|x| x.get(k)) { Some(serde_json::Value::Number(x)) => x.as_f64().unwrap(), Some(serde_json::Value::Null) => f64::NAN, _ => 0.0 };
             super::firmplans::Upkeep { lease_share: u("leaseShare"), load: u("load"), loc_g: u("locG") }

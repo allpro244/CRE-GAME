@@ -93,7 +93,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let mut out = Vec::new();
     for pr in qt::products() {
         let basis = collateral_for(&pr, &coll);
-        let raw = pq::quote(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value));
+        let rq = pq::quote(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value));
+        let raw = (rq.principal, rq.rate_pct);
         let principal = round(raw.0 * coll.hair);
         let sheet = raw.1;
         let mut rate = sheet;

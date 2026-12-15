@@ -214,10 +214,12 @@ pub fn call_for_short(s: &GameState, r: &Rival, short: f64) -> f64 {
 pub type Recs<'a> = &'a dyn Fn(&str) -> Option<ParcelRecord>;
 
 /// value.ts inPlace(rec, s, bbl, price).noi: the owner's roll, the disclosed roll, or the class's income.
-pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> f64 {
+pub fn in_place_noi(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> f64 { in_place_noi_as(s, rec, bbl, price, false) }
+/// inPlace's NOI with value.ts asOutsider read as `outside` (your undisclosed deed read as the street reads it).
+pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64, outside: bool) -> f64 {
     use super::{dealview, holding};
     let e = &s.econ;
-    let own = if dealview::hidden_from_street(s, bbl, false) { None } else { s.holdings.get(bbl) };
+    let own = if dealview::hidden_from_street(s, bbl, outside) { None } else { s.holdings.get(bbl) };
     if let Some(o) = own {
         let h = holding::HoldView::of(o);
         if h.ground_leased { return s.groundLeases.as_ref().and_then(|g| g.get(bbl)).map_or(0.0, |g| max(0.0, g.rentYr.0)); }
@@ -502,6 +504,18 @@ pub fn dev_room(s: &GameState, r: &Rival, at: f64, except: Option<&str>) -> f64 
         if j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true) && Some(j.bbl.as_str()) != except && j.deliverM.0 > at { held += 1.0; }
     }
     slots - held
+}
+
+/// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else
+/// the acquisitions team's year and its open slots).
+pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
+    if r.builderProf.is_some() {
+        // builderRoom(s, r)
+        if dev_team_slots(s, r).is_none() { return true; }
+        return max(0.0, dev_room(s, r, s.month.0, None) - deals_in_hand(s, r, None)) >= k;
+    }
+    let (n, slots, yr, recent) = team_load(s, r, None, s.month.0, None);
+    n - yr >= k && slots - recent >= 1.0
 }
 
 /// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.

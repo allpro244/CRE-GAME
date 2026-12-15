@@ -6741,7 +6741,7 @@ export function appraiseBooks(s: GameState, parcels: ParcelTable) {
 }
 
 /** The deeds in quiet talks with a buyer (step 5 PR12c). */
-function quietTalkBbls(s: GameState): Set<string> {
+export function quietTalkBbls(s: GameState): Set<string> {
   const out = new Set<string>();
   // walked in place: the register runs to thousands of talks on a big map, and
   // this is asked once per firm a month (perf, 2026-12-11)
@@ -6879,7 +6879,7 @@ export function openingFirmReviews(s: GameState, parcels: ParcelTable): number {
 }
 
 /** A willing seller's listing: its terms, its name, one listing term (LISTING_TERM_M, step 6.09) on its seller's line. Mutates `s`. */
-function listVoluntary(s: GameState, r: Rival, bbl: string, terms: { reserve: number; ask: number }, whyId?: number): void {
+export function listVoluntary(s: GameState, r: Rival, bbl: string, terms: { reserve: number; ask: number }, whyId?: number): void {
   s.listings.push(onSellerClock(s, {
     bbl, ask: terms.ask, reserve: terms.reserve, ...(whyId !== undefined ? { whyId } : {}),
     listedM: s.month, expiresM: s.month + LISTING_TERM_M,

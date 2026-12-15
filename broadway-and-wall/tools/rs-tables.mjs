@@ -516,6 +516,8 @@ const TABLES = [
   ["EXCHANGE_WINDOW_M", E.EXCHANGE_WINDOW_M],
   // firmDeals.ts: the longest a firm chases one deal (chaseHorizon)
   ["CHASE_M", E.CHASE_M],
+  // acquire.ts: earnest money on a signed contract (the seller weighs a buyer's deposit)
+  ["PSA_DEPOSIT_PCT", E.PSA_DEPOSIT_PCT],
 ];
 for (const [k, v] of TABLES) if (v === undefined) throw new Error(`rs-tables: ${k} is not in the engine bundle`);
 

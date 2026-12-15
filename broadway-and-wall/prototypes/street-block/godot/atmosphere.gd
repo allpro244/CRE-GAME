@@ -408,11 +408,15 @@ func _update() -> void:
 	# exposure and grading: rich and warm, never grey; golden hour richer still
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.12 + golden * 0.03 - dull * 0.16 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.05 + summer * 0.04
+	_sat = 1.12 + golden * 0.03 - dull * 0.1 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.05 + summer * 0.04
 	env.adjustment_saturation = _sat
 	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
 	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
-	env.adjustment_contrast = 1.1 + golden * 0.04 - dull * 0.06 - precip * 0.08
+	env.adjustment_contrast = 1.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	# under a grey sky there are no sun shadows: the form has to come from contact shadow
+	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes
+	env.ssao_intensity = 3.0 + 2.0 * dull
+	env.ssao_light_affect = 0.3 + 0.3 * dull
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
 	# a soft warm bloom off sunlit facades as the sun goes golden
@@ -877,11 +881,11 @@ func _make_rain() -> void:
 
 
 # Rain falls in fast streaks; snow drifts down in slow flakes.
-var _rain_is_snow := false
+var _rain_kind_set := -1   # -1 until first set: rain's look was never applied when it began as rain
 func _rain_kind(snow: bool) -> void:
-	if rain == null or snow == _rain_is_snow:
+	if rain == null or int(snow) == _rain_kind_set:
 		return
-	_rain_is_snow = snow
+	_rain_kind_set = int(snow)
 	var pm: ParticleProcessMaterial = rain.process_material
 	var q: QuadMesh = rain.draw_pass_1
 	var m: StandardMaterial3D = q.material
@@ -898,8 +902,9 @@ func _rain_kind(snow: bool) -> void:
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		m.albedo_texture = _flake_tex()
 		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		m.distance_fade_min_distance = 0.3
-		m.distance_fade_max_distance = 1.5
+		# flakes within a few metres were big soft discs: fade them out under 4 m
+		m.distance_fade_min_distance = 1.5
+		m.distance_fade_max_distance = 4.0
 		rain.lifetime = 20.0
 		rain.amount = 60000
 		pm.initial_velocity_min = 0.6
@@ -920,8 +925,8 @@ func _rain_kind(snow: bool) -> void:
 		m.albedo_texture = null
 		# drops right at the lens would be long bright needles: fade them out under 3 m
 		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-		m.distance_fade_min_distance = 0.5
-		m.distance_fade_max_distance = 3.0
+		m.distance_fade_min_distance = 2.5
+		m.distance_fade_max_distance = 8.0
 		rain.lifetime = 2.0
 		rain.amount = 40000
 	# start full, not with the first drops still 25 m up
@@ -955,7 +960,7 @@ func _physics_process(_d: float) -> void:
 			var c := p + fwd * reach * 0.55
 			var half := reach * 0.6 + 6.0
 			var pm: ParticleProcessMaterial = rain.process_material
-			if _rain_is_snow:
+			if _rain_kind_set == 1:
 				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + half * 0.4, c.z)
 				pm.emission_box_extents = Vector3(half, half * 0.6, half)
 			else:

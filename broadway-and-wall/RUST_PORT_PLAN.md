@@ -3069,23 +3069,37 @@ What it is:
   - The month's opening fix-ups (freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy) and its close
     (forgetMonthViews) are module memory and save migration. They stay TypeScript until phase 2 holds the state.
 
-The proof, `test/rs-month.mjs`:
+The proof, `test/rs-runner.mjs`:
 - It plays N months in TypeScript and records the state at every boundary between a ported stretch and a
   TypeScript one (the hooks monthStepHook, monthMarkHook).
 - At each boundary it starts the runner from TypeScript's state there, with the same ctx, and checks that it
   stops at the same next boundary with the same state.
 - Every ported stretch of the month is checked as one Rust call, conditions and order included. Seeds 550991
   and 12007, 12 months (a January, quarters, an August), in CI's replay job once it is fast enough.
-- The reference is rs-drive with the state held (#1318). rs-month adds the runner's order and conditions; the
+- The reference is rs-drive with the state held (#1318). rs-runner adds the runner's order and conditions; the
   steps themselves are already proved.
 
 The order of PRs:
 1. this section;
-2. the table, `tick_month` and rs-month, with every inline block a TypeScript entry;
+2. the table, `tick_month` and rs-runner, with every inline block a TypeScript entry;
 3. the glue blocks one by one (the insolvency clocks, the liquidity notice), each flipping its entry;
 4. as each session lands a port, its entry flips in its own PR.
 
 When `month_ts_left()` is empty, the month is one Rust call (phase 2's crossing once a month).
+
+PR 2 (corporate, 2026-12-15): `engine-rs/src/month/runner.rs` (MONTH: 96 entries, 10 still TypeScript after main ported tickNotes, maybeSellYourLoan and refreshListings),
+`tick_month`, and the wasm calls `month_run(state, ctx, from)` and `month_table()`, with `test/rs-runner.mjs`.
+Results:
+- Seed 550991, 12 months: every stretch matches (the table's order and conditions, the state, the stop, and
+  drawnAtOpen, the line's memo and nw).
+- Seed 12007: matches until month 10, then differs at tickLandSurvey. That is the RESERVE trap below, not the
+  runner.
+- `--levered` 550991 differs in month 1 at tickStreetRolls: the player's levered deeds' held books (heldBooks
+  ask, heldTenants). rs-shadow shows the same on that one step, so it is the step's port, not the runner.
+
+TRAP: **the line's memo (credit.ts locMemoOf) is module memory as well**. The runner carries it in `ctx.locMemo`
+from holdingsMonth to debtClaims. The harness hands it in at a stretch's start from TypeScript's memo. Once the
+stretches before holdingsMonth are Rust, the memo has to be produced in Rust, or kept in the state.
 
 TRAP found while preparing this (2026-12-15): **module memory a later step reads**. rivals.ts RESERVE is each
 firm's reserve, noted at the opening of tickRivals' firm loop and read for the rest of the month (reserveOf). It

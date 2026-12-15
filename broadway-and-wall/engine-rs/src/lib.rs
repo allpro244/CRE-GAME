@@ -172,6 +172,23 @@ pub fn state_release() -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// Phase 4's runner (month/runner.rs): the month from entry `from` on a state's JSON and the locals' JSON, run in
+/// Rust to the next TypeScript stretch. Returns `{"at": index | null, "ctx": ..., "state": ...}`, or "error: ...".
+#[wasm_bindgen]
+pub fn month_run(text: &str, ctx: &str, from: u32) -> String {
+    month::month_run_json(text, ctx, from as usize).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The month's entries (month/runner.rs MONTH): `[[name, "rs" | "ts", when], ...]`, in order.
+#[wasm_bindgen]
+pub fn month_table() -> String {
+    let t: Vec<(&str, &str, String)> = month::runner::MONTH.iter()
+        .map(|e| (e.name, if e.kind == month::runner::Kind::Rs { "rs" } else { "ts" }, format!("{:?}", e.when))).collect();
+    serde_json::to_string(&t).unwrap()
+}
+
+#[cfg(feature = "typed-state")]
 /// Phase 3's timing (tools/rs-step-bench.mjs): one ported step run `n` times on
 /// fresh copies of a state read once. Returns `n`, or "error: ...". The caller
 /// times two counts and takes the difference, so the JSON is not in the time.

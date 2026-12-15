@@ -812,6 +812,96 @@ attachment to the place. That is a migration model in the labour market
 core (REAL_ECONOMY_PLAN.md), not the flats, and it is recorded there as
 open.
 
+### Step 4: renewal against the street, and moving costs (2026-12-15)
+
+At its notice a sitting island renter now weighs its own flat against what
+the street shows it. Staying is worth its flat to it (`flatValue`, at the
+renewal offer), its kept taste for the block (`tasteB`, the Gumbel it
+signed on) and the move it saves. Looking is worth what its notice weeks
+of shortlists would find, at this month's listings (`reserveOf`, one look
+more than a seeker's). It gives notice when looking is worth more. Nothing
+is drawn: the household's own numbers decide.
+
+- **The move cost** (`moveLogOf`) is each household's own: movers by
+  household size ($1,250 for one person, $250 a person more, to four; AMSA)
+  and two working days for each earner at half its wage (US DOT, as the
+  commute), over the lease's twelve months of rent. A family, or a
+  well-paid household, moves less readily than a poor single renter, for
+  the dollars that make it so in life.
+- **The kept taste.** A household found in its flat with no kept taste (the
+  opening's renters, an old save) is given the best of a shortlist of its
+  tastes for that block, because that is how it chose it. Read as an
+  average taste, the opening's renters valued their own flats below
+  anything on the street, and four in five moved in the first year.
+- **`RESID_MOVE` is cut to the family and other reasons** (0.24 × 0.45, CPS
+  ASEC reasons for moving). The housing reasons (a better or cheaper
+  flat) are now the choice above.
+- **The renewal offer follows the street down.** It was held at 97% of the
+  rent paid. With renters weighing the street, that floor kept sitting
+  tenants a fifth over the asks after a fall, and on seed 0 three in four
+  of the opening's renters left in the first year (75%; without it 40%).
+  Renewal rents fell with new-lease rents in 2009-10 and 2020 (RealPage and
+  Yardi trade-outs), so the offer is now the ask less what a turn costs.
+
+**Not modelled** (no sourced magnitude yet): school-age children outside
+summer, and roots growing with years in the flat. The kept taste is the
+stickiness that stands for both.
+
+**What came out** (no player; 8 years; checked, not set: about 45% turnover
+and 50-55% renewal in life):
+
+| | seed 0 | seed 1 |
+|---|---|---|
+| turnover a year, yrs 2-8 | 34-61% | 39-47% |
+| lease ends that moved, yrs 2-8 | 23-57% | 32-42% |
+| year 1 moved (the opening resorting) | 40% | 43% |
+| vacancy | 5.5-10.2% | 5.5-8.8% |
+| rent index yr 8 (pay) | 1.44 (1.56) | 1.39 (1.47) |
+| building score, bottom → top fifth | 52.6 → 64.9 | 47.3 → 58.2 |
+
+Seed 1 lands on the real figures. Seed 0 swings year to year with its rent
+cycle (the index runs 0.90-1.53 over 60 months, on a two-year period, while
+the mainland's rents rise steadily). That cycle is older than step 4. The
+landlords' pricing makes it: every block steps toward the town's clock at
+once, on a clock that lags by its six-month window. A shorter window (1 or
+3 months) was tried and was worse. Step 5 is the fix: each block's own
+evidence.
+
+**Checks:** Rust replays 28/28 (seed 550991) and 45/45 (seed 7919, 14
+months); mechanism counts unchanged (coins 10, unsourced 196); rng
+discipline; rng-audit; conserve.
+
+### Step 2b: each earner's own commute, and room for the household (2026-12-15)
+
+**The commute.** An earner placed with one of the island's named firms (its
+employer code is the firm's id, `Tenant.fid`) works in that firm's
+building. That is the street roll or holding where it holds its largest
+floor. From each block the earner's trip is the crow-flies distance there,
+costed by `COMMUTE` as the crossing is: 1.3 km on the road per crow km,
+there and back, 250 days, the car's running cost plus half the wage for
+the time. A household weighs each block by its own trips over the average
+renter household's trips. A block's market rent already prices the
+typical trips (P1), so only the difference is the household's own. This
+is computed once a month (`jobGeo`): each firm's mean distance from the
+town's flats, and each block's average-household term. The cost is firms
+× blocks, a few milliseconds.
+
+**Room.** A household's need for space is its persons on the HHS poverty
+guideline's scale (`POVERTY_1`, `POVERTY_ADD`, already in the file),
+against the average renter's. A flat bigger than the typical one is worth
+that much more to a family and less to someone alone.
+
+No new constants. Rust replays 28/28 and 45/45.
+
+**What it did** (no player, seeds 0 and 1). Income sorting holds:
+building score 48.0 → 57.1 from the bottom fifth to the top on seed 1.
+Turnover stays near the real figure on average (seed 1: 36-54%, mean 46%).
+But the year-to-year swing grew. On seed 1, moves at lease end run 26-49%
+in alternate years and the rent index 1.03-1.37 against pay that rises
+steadily. Households that now differ in where they want to be follow the
+street's asks more closely, so the landlords' rent cycle (step 4) shows
+on both seeds. Step 5 is next for that reason.
+
 ## The final order (plan of record, 2026-12-14)
 
 Every point the owner and this file agreed on, by PR. Each engine PR also

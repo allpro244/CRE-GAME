@@ -24,7 +24,7 @@ use crate::state::{JsMap, JsNum, TypedArray};
 use crate::state::types::{
     EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
     HouseholdRegister as Reg, HouseholdRegisterMk, HouseholdRegisterMkPipeItem, HouseholdRegisterMkQueueItem,
-    HouseholdRegisterYr, Holding, HoldingFlats, HoldingFlatsPricing, ParcelRecord, WhyEventA,
+    HouseholdRegisterYr, Holding, HoldingFlats, HoldingFlatsPricing, ParcelRecord, Tenant, WhyEventA,
 };
 use super::tables as T;
 use super::why::{why, why_once, Ev};
@@ -49,7 +49,7 @@ fn is_working(x: f64) -> bool { is_placed(x) || x == EMP_OTHER }
 
 // ---------------------------------------------------------------- constants (households.ts, as written there)
 const MAX_AGENTS: f64 = 10_000.0;
-const RESID_MOVE: f64 = 0.51 * 0.45;
+const RESID_MOVE: f64 = 0.24 * 0.45;
 fn own_move_yr() -> [f64; 6] {
     let prof = [0.35, 0.22, 0.12, 0.08, 0.06, 0.04];
     let mix = [0.02, 0.09, 0.16, 0.18, 0.22, 0.33];
@@ -188,7 +188,7 @@ macro_rules! cols {
          &mut $a.emp1, &mut $a.wage1, &mut $a.un1, &mut $a.emp2, &mut $a.wage2, &mut $a.un2, &mut $a.sav, &mut $a.debt, &mut $a.debtRate,
          &mut $a.mort, &mut $a.mortRate, &mut $a.mortPmt, &mut $a.hval, &mut $a.arrears, &mut $a.credit, &mut $a.clean, &mut $a.yperm,
          &mut $a.ind1, &mut $a.ind2, &mut $a.emp3, &mut $a.wage3, &mut $a.un3, &mut $a.ind3, &mut $a.taste, &mut $a.owed, &mut $a.kOld,
-         &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own, &mut $a.renew]
+         &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own, &mut $a.renew, &mut $a.tasteB]
     };
 }
 macro_rules! each {
@@ -444,30 +444,148 @@ const MF_EPS: f64 = 1.0 + LEASE_M / MF_MONTHS_ON_MARKET;
 const MF_BEST_M: f64 = LEASE_M / (MF_EPS - 1.0);
 const MF_TASTE: f64 = (SHORTLIST as f64 / (SHORTLIST as f64 + 1.0)) / MF_EPS;
 const EULER: f64 = 0.5772156649015329;
-struct FlatValueCtx { y_ref: f64, y_bar: f64, ln_m: f64, ln_p: f64 }
-fn flat_value_ctx(r: &Reg, a: &Cols, x: &X, list: &[Block], by_hh: bool) -> FlatValueCtx {
+/// households.ts `JobGeo`: where the island's firms work (step 2b)
+struct JobGeo { fpos: HashMap<i64, (f64, f64, f64)>, bx: Vec<f64>, by: Vec<f64>, rel: Vec<f64> }
+/// households.ts `commuteRate`
+fn commute_rate(x: &X, wage: f64) -> f64 {
+    (2.0 * 1.3 * 250.0 * (tab(T::COMMUTE, "perKm") * x.wage_idx + (tab(T::COMMUTE, "vot") * (wage / 2080.0)) / tab(T::COMMUTE, "kmh"))) / 12.0
+}
+fn km_apart(x0: f64, y0: f64, x1: f64, y1: f64) -> f64 { ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt() }
+/// households.ts `jobGeo`
+fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block], by_hh: bool) -> Option<JobGeo> {
+    if !by_hh || r.blocks.is_empty() { return None; }
+    let c0 = parcels.get(&r.blocks[0])?.centroid;
+    let (c0x, c0y) = (c0.0.0, c0.1.0);
+    let km_lat = T::M_PER_DEG_LAT / 1000.0;
+    let km_lon = km_lat * cos((c0y * std::f64::consts::PI) / 180.0);
+    let at = |bbl: &str| -> Option<(f64, f64)> { parcels.get(bbl).map(|p| ((p.centroid.0.0 - c0x) * km_lon, (p.centroid.1.0 - c0y) * km_lat)) };
+    // each firm's building: the largest floor it holds (ties: the lower lot code), in the order first seen
+    let mut best: Vec<(i64, f64, String)> = Vec::new();
+    let mut best_ix: HashMap<i64, usize> = HashMap::new();
+    let mut see = |bbl: &str, ts: &[Tenant]| {
+        for t in ts {
+            let Some(fid) = t.fid else { continue };
+            let sf = t.sf.0;
+            if !(sf > 0.0) { continue; }
+            let fid = fid.0 as i64;
+            match best_ix.get(&fid) {
+                None => { best_ix.insert(fid, best.len()); best.push((fid, sf, bbl.to_string())); }
+                Some(&k) => { let o = &mut best[k]; if sf > o.1 || (sf == o.1 && bbl < o.2.as_str()) { o.1 = sf; o.2 = bbl.to_string(); } }
+            }
+        }
+    };
+    if let Some(rolls) = s.econ.streetRolls.as_ref() { for (bbl, roll) in rolls.0.iter() { see(bbl, &roll.t); } }
+    for (bbl, h) in s.holdings.0.iter() { see(bbl, &h.tenants); }
+    let mut firms: Vec<(i64, f64, f64)> = Vec::new();
+    for (fid, _, bbl) in &best { if let Some(p) = at(bbl) { firms.push((*fid, p.0, p.1)); } }
+    let n_b = r.blocks.len();
+    let (mut bx, mut by) = (vec![f64::NAN; n_b], vec![f64::NAN; n_b]);
+    for k in 0..n_b { if let Some(p) = at(&r.blocks[k]) { bx[k] = p.0; by[k] = p.1; } }
+    let mut flats: Vec<(usize, f64)> = Vec::new();
+    let mut w_f = 0.0;
+    for b in list { let cap = b.cap_u.unwrap_or(0.0); if (b.street || b.mine) && cap > 0.0 && bx[b.idx].is_finite() { flats.push((b.idx, cap)); w_f += cap; } }
+    if !(w_f > 0.0) { return None; }
+    let mut fpos: HashMap<i64, (f64, f64, f64)> = HashMap::new();
+    for &(fid, fx, fy) in &firms {
+        let mut d = 0.0;
+        for &(k, w) in &flats { d += w * km_apart(bx[k], by[k], fx, fy); }
+        fpos.insert(fid, (fx, fy, d / w_f));
+    }
+    // the renters' trips, by firm, in the order the register first names each firm
+    let mut trips: Vec<(i64, f64)> = Vec::new();
+    let mut trips_ix: HashMap<i64, usize> = HashMap::new();
+    let mut hh = 0.0;
+    for i in 0..n_of(r) {
+        if a.ten.get(i) != TEN_RENT { continue; }
+        hh += a.wt.get(i);
+        for (f, w) in [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))] {
+            if f >= 0.0 && fpos.contains_key(&(f as i64)) {
+                let t = a.wt.get(i) * commute_rate(x, w);
+                match trips_ix.get(&(f as i64)) { Some(&k) => trips[k].1 += t, None => { trips_ix.insert(f as i64, trips.len()); trips.push((f as i64, t)); } }
+            }
+        }
+    }
+    let mut rel = vec![0.0; n_b];
+    if hh > 0.0 { for &(k, _) in &flats {
+        let mut c = 0.0;
+        for &(f, t) in &trips { let p = fpos[&f]; c += t * (km_apart(bx[k], by[k], p.0, p.1) - p.2); }
+        rel[k] = c / hh;
+    } }
+    Some(JobGeo { fpos, bx, by, rel })
+}
+/// households.ts `needOf`
+fn need_of(a: &Cols, i: usize) -> f64 { POVERTY_1 + POVERTY_ADD * max(0.0, a.adults.get(i) + a.kids.get(i) - 1.0) }
+struct FlatValueCtx<'g> { y_ref: f64, y_bar: f64, n_bar: f64, ln_m: f64, ln_p: f64, ln_s: f64, geo: Option<&'g JobGeo> }
+fn flat_value_ctx<'g>(r: &Reg, a: &Cols, x: &X, list: &[Block], by_hh: bool, geo: Option<&'g JobGeo>) -> FlatValueCtx<'g> {
     let y_ref = max(1.0, median_income(x));
-    let (mut ys, mut yw) = (0.0, 0.0);
-    for i in 0..n_of(r) { if a.ten.get(i) == TEN_RENT { ys += a.wt.get(i) * pow(max(0.0, verified_pay(a, i)) / y_ref, HOUSING_INC_ELAST); yw += a.wt.get(i); } }
-    let (mut w, mut mu, mut ps) = (0.0, 0.0, 0.0);
+    let (mut ys, mut yw, mut ns) = (0.0, 0.0, 0.0);
+    for i in 0..n_of(r) { if a.ten.get(i) == TEN_RENT { ys += a.wt.get(i) * pow(max(0.0, verified_pay(a, i)) / y_ref, HOUSING_INC_ELAST); ns += a.wt.get(i) * need_of(a, i); yw += a.wt.get(i); } }
+    let (mut w, mut mu, mut ps, mut ss) = (0.0, 0.0, 0.0, 0.0);
     for b in list {
         if !(by_hh && (b.street || b.mine)) { continue; }
         let cap = b.cap_u.unwrap_or(0.0);
         let mkt = b.let_ / b.rel.unwrap_or(1.0);
         if !(cap > 0.0) || !(mkt > 0.0) || !(b.unit_sf > 0.0) { continue; }
-        w += cap; mu += cap * log(mkt); ps += cap * log(mkt / b.unit_sf);
+        w += cap; mu += cap * log(mkt); ps += cap * log(mkt / b.unit_sf); ss += cap * log(b.unit_sf);
     }
-    FlatValueCtx { y_ref, y_bar: if yw > 0.0 && ys > 0.0 { ys / yw } else { 1.0 }, ln_m: if w > 0.0 { mu / w } else { 0.0 }, ln_p: if w > 0.0 { ps / w } else { 0.0 } }
+    FlatValueCtx { y_ref, y_bar: if yw > 0.0 && ys > 0.0 { ys / yw } else { 1.0 }, n_bar: if yw > 0.0 { ns / yw } else { POVERTY_1 },
+        ln_m: if w > 0.0 { mu / w } else { 0.0 }, ln_p: if w > 0.0 { ps / w } else { 0.0 }, ln_s: if w > 0.0 { ss / w } else { 0.0 }, geo }
 }
-struct HouseholdView { ln_pull: f64, kq: f64, sig: f64, screen: f64 }
+struct HouseholdView { ln_pull: f64, kq: f64, kn: f64, sig: f64, screen: f64, jobs: Vec<(i64, f64)> }
 fn household_view(r: &Reg, a: &Cols, i: usize, x: &X, v: &FlatValueCtx, mv: f64) -> HouseholdView {
     let pay = verified_pay(a, i);
     let y = pow(max(0.0, pay) / v.y_ref, HOUSING_INC_ELAST) / v.y_bar;
-    HouseholdView { ln_pull: log(max(1.0, r.mainRent.0)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0 }
+    let mut jobs = Vec::new();
+    if let Some(g) = v.geo { for (f, w) in [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))] {
+        if f >= 0.0 && g.fpos.contains_key(&(f as i64)) { jobs.push((f as i64, commute_rate(x, w))); }
+    } }
+    HouseholdView { ln_pull: log(max(1.0, r.mainRent.0)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, kn: need_of(a, i) / v.n_bar - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0, jobs }
 }
-fn flat_value(hv: &HouseholdView, let_: f64, rel: f64, unit_sf: f64, v: &FlatValueCtx) -> f64 {
+fn flat_value(hv: &HouseholdView, idx: usize, let_: f64, rel: f64, unit_sf: f64, v: &FlatValueCtx) -> f64 {
     let mkt = let_ / rel;
-    hv.ln_pull - v.ln_m + hv.kq * (log(mkt / unit_sf) - v.ln_p) - log(rel)
+    let mut val = hv.ln_pull - v.ln_m + hv.kq * (log(mkt / unit_sf) - v.ln_p) + hv.kn * (log(unit_sf) - v.ln_s) - log(rel);
+    if let Some(g) = v.geo { if g.bx[idx].is_finite() && mkt > 0.0 {
+        let mut c = 0.0;
+        for &(f, rate) in &hv.jobs { let p = g.fpos[&f]; c += rate * (km_apart(g.bx[idx], g.by[idx], p.0, p.1) - p.2); }
+        val -= (c - g.rel[idx]) / mkt;
+    } }
+    val
+}
+/// households.ts `reserveOf` over listings already valued (`vs`, -inf where it cannot take one) and drawn (`ws`): the value of each count of looks left, `looks` of them
+fn reserve_core(hv: &HouseholdView, vs: &[f64], ws: &[f64], w_tot: f64, looks: usize) -> Vec<f64> {
+    let mut mx = f64::NEG_INFINITY;
+    for &v in vs { if v > mx { mx = v; } }
+    let mut sum = 0.0;
+    if mx > f64::NEG_INFINITY { for k in 0..vs.len() { if vs[k] > f64::NEG_INFINITY { sum += ws[k] * exp((vs[k] - mx) / hv.sig); } } }
+    let ln_s = if sum > 0.0 && w_tot > 0.0 { log(SHORTLIST as f64) + mx / hv.sig + log(sum / w_tot) } else { f64::NEG_INFINITY };
+    let mut res = vec![0.0];
+    for _ in 1..looks {
+        let prev = res[res.len() - 1];
+        if ln_s == f64::NEG_INFINITY { res.push(prev); continue; }
+        let z = prev / hv.sig;
+        let lse = max(z, ln_s) + log(1.0 + exp(-(z - ln_s).abs()));
+        res.push(hv.sig * (EULER + lse));
+    }
+    res
+}
+/// households.ts MOVERS_1 / MOVERS_ADD / MOVE_DAYS / `moveLogOf`: this household's move, in log points of a year's rent
+const MOVERS_1: f64 = 1250.0;
+const MOVERS_ADD: f64 = 250.0;
+const MOVE_DAYS: f64 = 2.0;
+fn move_log_of(a: &Cols, i: usize, rent: f64, x: &X) -> f64 {
+    let persons = a.adults.get(i) + a.kids.get(i);
+    let movers = (MOVERS_1 + MOVERS_ADD * min(3.0, max(0.0, persons - 1.0))) * x.price_level * x.cpi;
+    let days = MOVE_DAYS * 8.0 * tab(T::COMMUTE, "vot") * (slot_earn(a.emp1.get(i), a.wage1.get(i)) + slot_earn(a.emp2.get(i), a.wage2.get(i)) + slot_earn(a.emp3.get(i), a.wage3.get(i))) * 12.0 / 2080.0;
+    (movers + days) / max(1.0, 12.0 * rent)
+}
+/// households.ts `keptTaste`: its taste for its own block, or the best of a shortlist's when none is kept
+fn kept_taste(a: &mut Cols, i: usize) -> f64 {
+    if a.tasteB.get(i).is_nan() {
+        let mut t = f64::NEG_INFINITY;
+        for k in 1..=SHORTLIST { t = max(t, taste_of(a.id.get(i), k as f64, a.blk.get(i) as usize)); }
+        a.tasteB.set(i, t);
+    }
+    a.tasteB.get(i)
 }
 fn taste_of(id: f64, h: f64, block_idx: usize) -> f64 {
     super::tenantmkt::gumbel(super::demand::hash01(&format!("fl:{}:{}:{}", number_to_string(id), number_to_string(h), block_idx)))
@@ -573,7 +691,7 @@ fn add_agent(mo: &Mo, r: &mut Reg, a: &mut Cols) -> usize {
     a.id.set(i, r.nextId.0); r.nextId = JsNum(r.nextId.0 + 1.0);
     a.blk.set(i, -1.0); a.emp1.set(i, EMP_NONE); a.emp2.set(i, EMP_NONE); a.emp3.set(i, EMP_NONE);
     a.ind1.set(i, IND_NONE); a.ind2.set(i, IND_NONE); a.ind3.set(i, IND_NONE);
-    a.taste.set(i, f64::NAN); a.bufM.set(i, f64::NAN); a.own.set(i, f64::NAN);
+    a.taste.set(i, f64::NAN); a.bufM.set(i, f64::NAN); a.own.set(i, f64::NAN); a.tasteB.set(i, f64::NAN);
     i
 }
 /// A row copied whole into a new agent (`for (const k of FIELD_NAMES) a[k][i] = a[k][j]`), with its own id.
@@ -2040,9 +2158,9 @@ fn break_lease(s: &mut GameState, r: &Reg, a: &mut Cols, i: usize) {
     }
 }
 /// households.ts `renewalOffer`: the new-lease ask less a turn's cost over the lease, or 0.97 of the rent now.
-fn renewal_offer(a: &Cols, i: usize, b: &Block) -> f64 {
+fn renewal_offer(b: &Block) -> f64 {
     let turn_m = MAKE_READY_M + max(0.0, b.fm.unwrap_or(0.0));
-    max(a.rent.get(i) * 0.97, b.let_ * max(0.0, 1.0 - turn_m / LEASE_M))
+    b.let_ * max(0.0, 1.0 - turn_m / LEASE_M)
 }
 fn move_within(r: &mut Reg, a: &mut Cols, b: &Block, i: usize, m: f64) -> bool {
     a.blk.set(i, b.idx as f64); a.rent.set(i, b.let_); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0);
@@ -2686,6 +2804,15 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             }
         }
     }
+    // households.ts: what the street offers a sitting tenant as it answers its renewal (step 4)
+    let GEO = job_geo(s, parcels, &r, &a, &mo.x, &B.list, by_hh);
+    let V0 = flat_value_ctx(&r, &a, &mo.x, &B.list, by_hh, GEO.as_ref());
+    let mut street0: Vec<(usize, f64, f64)> = Vec::new();
+    if by_hh { for bk in 0..B.list.len() { let b = &B.list[bk];
+        if !(b.street || b.mine) || b.lim_u == Some(0.0) { continue; }
+        let room = b.cap_u.unwrap_or(0.0).floor() - at_start.get(&(b.idx as i64)).copied().unwrap_or(0.0);
+        if room > 0.0 { street0.push((bk, room, room / r.wIsland.0)); } } }
+    let w_tot0 = street0.iter().fold(0.0, |t, &(bk, _, free)| t + B.list[bk].w.unwrap_or(1.0) * max(0.0, free));
     let mut in_block: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut resid_movers: Vec<usize> = Vec::new();
     for i in 0..n1 {
@@ -2702,10 +2829,22 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         ensure_taste(&mut mo.R, &mut a, i);
         // its answer, given NOTICE_M before its lease ends (households.ts, FLATS_SEARCH_PLAN step 3)
         if a.leaseEnd.get(i) <= m + NOTICE_M && a.renew.get(i) == 0.0 {
-            let offer = renewal_offer(&a, i, &b);
+            let offer = renewal_offer(&b);
             let c = if D.is_some() && r.ownMu.is_some() { buy_check(&a, i, &H, buy_rent(&mo, &r, &a, i, offer)) } else { None };
-            let goes = (match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false })
-                || !wants_island(&r, &a, i, &mo.x, offer, MOVE_LOG) || mo.R.u() < RESID_MOVE;
+            let mut goes = (match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false }) || mo.R.u() < RESID_MOVE;
+            if !goes {
+                // households.ts: renewal against the street (step 4)
+                let budget = budget_of(&r, &a, i, &mo.x, 0.0);
+                if by_hh && (b.street || b.mine) && budget.map_or(false, |bu| bu > 0.0) {
+                    let hv = household_view(&r, &a, i, &mo.x, &V0, 0.0);
+                    let stay = flat_value(&hv, b.idx, b.let_, b.rel.unwrap_or(1.0), b.unit_sf, &V0) + log(max(1.0, b.let_) / max(1.0, offer)) + hv.sig * kept_taste(&mut a, i) + move_log_of(&a, i, offer, &mo.x);
+                    let vs: Vec<f64> = street0.iter().map(|&(bk, room, free)| { let sb = &B.list[bk]; let lw = sb.w.unwrap_or(1.0) * max(0.0, free);
+                        if room >= a.wt.get(i) && sb.let_ <= hv.screen && lw > 0.0 { flat_value(&hv, sb.idx, sb.let_, sb.rel.unwrap_or(1.0), sb.unit_sf, &V0) } else { f64::NEG_INFINITY } }).collect();
+                    let ws: Vec<f64> = street0.iter().map(|&(bk, _, free)| B.list[bk].w.unwrap_or(1.0) * max(0.0, free)).collect();
+                    let look = reserve_core(&hv, &vs, &ws, w_tot0, NOTICE_M as usize + 1)[NOTICE_M as usize];
+                    goes = look > stay;
+                } else { goes = !wants_island(&r, &a, i, &mo.x, offer, MOVE_LOG); }
+            }
             a.renew.set(i, if goes { -1.0 } else { offer });
         }
         if a.leaseEnd.get(i) <= m && a.renew.get(i) > 0.0 {
@@ -2718,7 +2857,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         } else if a.leaseEnd.get(i) <= m {
             add(&mut r.flow.leaseEnds, w);
             a.renew.set(i, 0.0);
-            let renew = renewal_offer(&a, i, &b);
+            let renew = renewal_offer(&b);
             let c = if D.is_some() && r.ownMu.is_some() { buy_check(&a, i, &H, buy_rent(&mo, &r, &a, i, renew)) } else { None };
             let buys = match c { Some(c) => r.ownMu.unwrap().0 + OWN_SIGMA * own_taste(&mut mo.R, &mut a, i) >= c, None => false };
             if buys {
@@ -2751,7 +2890,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 continue;
             }
             {
-                note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household moved for family or other reasons".into(), None))));
+                note_out(&mut mo, s, &mut r, &a, i, "other", Some(Box::new(|_| (Vec::new(), "A household moved, for a flat it liked better or for family reasons".into(), None))));
                 add(&mut r.flow.leaseMoves, w);
                 r.flow.movedOut = JsNum(r.flow.movedOut.0 + w);
                 resid_movers.push(i);
@@ -2815,7 +2954,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
         for &c in &resid_movers { seekers.push((c, 1.0)); }
         shuffle(&mut mo.R, &mut seekers);
-        let V = flat_value_ctx(&r, &a, &mo.x, &B.list, by_hh);
+        let V = flat_value_ctx(&r, &a, &mo.x, &B.list, by_hh, GEO.as_ref());
         for (c, n) in seekers {
             let within = a.ten.get(c) == TEN_RENT;
             let mv = if within { 0.0 } else { MOVE_LOG };
@@ -2823,21 +2962,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let need = if within { a.wt.get(c) } else { 1.0 };
             let hv = if budget.map_or(false, |b| b > 0.0) { Some(household_view(&r, &a, c, &mo.x, &V, mv)) } else { None };
             let res: Option<Vec<f64>> = hv.as_ref().map(|hv| {
-                let vs: Vec<f64> = rooms.iter().map(|x| if x.room >= need && x.let_ <= hv.screen && list_w(x) > 0.0 { flat_value(hv, x.let_, x.rel, B.list[x.bk].unit_sf, &V) } else { f64::NEG_INFINITY }).collect();
-                let mut mx = f64::NEG_INFINITY;
-                for &v in &vs { if v > mx { mx = v; } }
-                let mut sum = 0.0;
-                if mx > f64::NEG_INFINITY { for k in 0..rooms.len() { if vs[k] > f64::NEG_INFINITY { sum += list_w(&rooms[k]) * exp((vs[k] - mx) / hv.sig); } } }
-                let ln_s = if sum > 0.0 && w_tot > 0.0 { log(SHORTLIST as f64) + mx / hv.sig + log(sum / w_tot) } else { f64::NEG_INFINITY };
-                let mut res = vec![0.0];
-                let mut j = 1.0;
-                while j < NOTICE_M {
-                    let z = res[res.len() - 1] / hv.sig;
-                    let lse = if ln_s == f64::NEG_INFINITY { z } else { max(z, ln_s) + log(1.0 + exp(-(z - ln_s).abs())) };
-                    res.push(hv.sig * (EULER + lse));
-                    j += 1.0;
-                }
-                res
+                let vs: Vec<f64> = rooms.iter().map(|x| if x.room >= need && x.let_ <= hv.screen && list_w(x) > 0.0 { flat_value(hv, x.idx, x.let_, x.rel, B.list[x.bk].unit_sf, &V) } else { f64::NEG_INFINITY }).collect();
+                let ws: Vec<f64> = rooms.iter().map(|x| list_w(x)).collect();
+                reserve_core(hv, &vs, &ws, w_tot, NOTICE_M as usize)
             });
             let mut h = n;
             while h > 0.0 && !gone.get(c) {
@@ -2860,7 +2987,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                             }
                         }
                         Some(hv) => {
-                            let u: Vec<f64> = seen.iter().map(|&xk| { let x = &rooms[xk]; flat_value(hv, x.let_, x.rel, B.list[x.bk].unit_sf, &V) + hv.sig * taste_of(a.id.get(c), h_ts, x.idx) }).collect();
+                            let u: Vec<f64> = seen.iter().map(|&xk| { let x = &rooms[xk]; flat_value(hv, x.idx, x.let_, x.rel, B.list[x.bk].unit_sf, &V) + hv.sig * taste_of(a.id.get(c), h_ts, x.idx) }).collect();
                             let can: Vec<bool> = seen.iter().map(|&xk| { let x = &rooms[xk]; x.room >= need && x.let_ <= hv.screen }).collect();
                             let mut best: i64 = -1;
                             for k in 0..seen.len() { if can[k] && (best < 0 || u[k] > u[best as usize]) { best = k as i64; } }
@@ -2885,6 +3012,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                     let w_sign = if within { a.wt.get(c) } else { min(r.wIsland.0, rooms[pk].room) };
                     let ok = if within { move_within(&mut r, &mut a, &pb, c, m) } else { let_to(&mut mo, &mut r, &mut a, &pb, m, &[c], &mut gone, w_sign) };
                     if !ok { break; }
+                    { let ti = if within { c } else { n_of(&r) - 1 }; let tv = if hv.is_some() { taste_of(a.id.get(c), h_ts, pb.idx) } else { 0.0 }; a.tasteB.set(ti, tv); }
                     flats::record_deal(s, m, pb.rel.unwrap_or(1.0), pb.unit_sf * w_sign, false);
                     if pb.mine { let b = &mut B.list[rooms[pk].bk]; b.ins = Some(b.ins.unwrap_or(0.0) + w_sign); }
                     rooms[pk].room -= w_sign;

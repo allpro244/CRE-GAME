@@ -89,7 +89,8 @@ pub fn fit_coverage(p: &Product, lot_sf: f64) -> f64 {
     max(0.0, (1.0 - p.open_share - p.fixed_paved_sf / lot_sf) / (1.0 + paved_per_sf(p)))
 }
 
-pub struct Site { pub gsf: f64, pub coverage: f64, pub paved_sf: f64, pub open_sf: f64 }
+/// products.ts ProductSite (the actions' layoutProduct answers it whole; the land path reads the first four).
+pub struct Site { pub gsf: f64, pub coverage: f64, pub paved_sf: f64, pub open_sf: f64, pub parking_sf: f64, pub court_sf: f64, pub excess_sf: f64, pub stalls: f64, pub doors: f64 }
 
 pub fn layout(p: &Product, lot_sf: f64, coverage: Option<f64>) -> Option<Site> {
     if !(lot_sf > 0.0) { return None; }
@@ -100,18 +101,19 @@ pub fn layout(p: &Product, lot_sf: f64, coverage: Option<f64>) -> Option<Site> {
     let cov = max(0.0, min(fit, coverage.unwrap_or(fit)));
     let open_sf = round(lot_sf * p.open_share);
     let mut gsf = (min(lot_sf * cov, p.sf[1]) / 100.0).floor() * 100.0;
-    let mut paved_sf = 0.0;
+    let (mut stalls, mut doors, mut parking_sf, mut court_sf, mut paved_sf) = (0.0, 0.0, 0.0, 0.0, 0.0);
     for _ in 0..400 {
-        let stalls = ((gsf / 1000.0) * p.park_per_1000).ceil();
-        let doors = ((gsf / 10_000.0) * p.doors_per_10k).ceil();
-        let parking_sf = stalls * p.stall_sf + p.fixed_paved_sf;
-        let court_sf = doors * p.court_sf_per_door;
+        stalls = ((gsf / 1000.0) * p.park_per_1000).ceil();
+        doors = ((gsf / 10_000.0) * p.doors_per_10k).ceil();
+        parking_sf = stalls * p.stall_sf + p.fixed_paved_sf;
+        court_sf = doors * p.court_sf_per_door;
         paved_sf = parking_sf + court_sf;
         if gsf + paved_sf + open_sf <= lot_sf { break; }
         gsf -= 100.0;
     }
     if gsf < p.sf[0] || gsf + paved_sf + open_sf > lot_sf { return None; }
-    Some(Site { gsf, coverage: gsf / lot_sf, paved_sf, open_sf })
+    let excess_sf = max(0.0, round(lot_sf - gsf - paved_sf - open_sf));
+    Some(Site { gsf, coverage: gsf / lot_sf, paved_sf, open_sf, parking_sf, court_sf, excess_sf, stalls, doors })
 }
 
 pub fn build_months(p: &Product, gsf: f64) -> f64 {

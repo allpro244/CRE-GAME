@@ -432,6 +432,39 @@ static func _miter(a: Vector2, b: Vector2) -> Vector2:
 	return (a + b) / max(0.35, 1.0 + a.dot(b))
 
 
+# Solid brackets or modillions under a cornice's corona, so it reads from below: blocks on the
+# street edges every `spacing` m, `w` wide, hanging `hgt` under y_top, `depth` out from the wall at
+# the top and `foot` of that at the bottom (a scroll bracket tapers; a modillion is square).
+func _corbels(mb: MB, ring: PackedVector2Array, mask: Array, y_top: float, hgt: float, depth: float, foot: float, w: float, spacing: float, col: Color) -> void:
+	var N := ring.size()
+	for i in N:
+		if not mask[i]:
+			continue
+		var p := ring[i]
+		var q := ring[(i + 1) % N]
+		var L := p.distance_to(q)
+		if L < spacing:
+			continue
+		var t := (q - p) / L
+		var n := Vector2(t.y, -t.x)
+		var k := int(floor((L - 0.4) / spacing))
+		var start := (L - float(k - 1) * spacing) * 0.5
+		var n3 := Vector3(n.x, 0, -n.y)
+		var t3 := Vector3(t.x, 0, -t.y)
+		for j in k:
+			var c := p + t * (start + float(j) * spacing)
+			var yb := y_top - hgt
+			for side: float in [-1.0, 1.0]:
+				var a: Vector2 = c + t * (side * w * 0.5)
+				# a side face: back at the wall, front raked from depth (top) to depth * foot (bottom)
+				mb.quad(band_mat, g3(a.x, a.y, yb), g3(a.x + n.x * depth * foot, a.y + n.y * depth * foot, yb), g3(a.x + n.x * depth, a.y + n.y * depth, y_top), g3(a.x, a.y, y_top), t3 * side, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col * 0.92)
+			var l := c - t * w * 0.5
+			var r := c + t * w * 0.5
+			# the front (raked) and the bottom
+			mb.quad(band_mat, g3(l.x + n.x * depth * foot, l.y + n.y * depth * foot, yb), g3(r.x + n.x * depth * foot, r.y + n.y * depth * foot, yb), g3(r.x + n.x * depth, r.y + n.y * depth, y_top), g3(l.x + n.x * depth, l.y + n.y * depth, y_top), (n3 * hgt + Vector3.DOWN * depth * (1.0 - foot)).normalized(), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col)
+			mb.quad(band_mat, g3(l.x, l.y, yb), g3(r.x, r.y, yb), g3(r.x + n.x * depth * foot, r.y + n.y * depth * foot, yb), g3(l.x + n.x * depth * foot, l.y + n.y * depth * foot, yb), Vector3.DOWN, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col * 0.8)
+
+
 # A projecting band (cornice member, course, coping) along the edges in mask: face, top, soffit, end caps.
 func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, out: float, col: Color, prof := 0) -> void:
 	var N := ring.size()
@@ -654,19 +687,23 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		match si["corn"]:
 			"bracket":
 				# a pressed-metal cornice, painted: frieze, bed moulding, deep corona, a cap
+				# (a tenement's sheet-metal cornice projects 0.6-1.0 m on scroll brackets every bay)
 				_band(mb, ring, street, top - 1.0, top - 0.6, 0.12, pc, 3)
 				_band(mb, ring, street, top - 0.6, top - 0.45, 0.3, pc, 1)
-				_band(mb, ring, street, top - 0.45, top - 0.08, 0.7, pc, 2)
-				_band(mb, ring, street, top - 0.08, top + 0.1, 0.8, pc * 0.9, 4)
+				_corbels(mb, ring, street, top - 0.45, 0.85, 0.8, 0.3, 0.22, 1.4, pc)   # scroll brackets
+				_band(mb, ring, street, top - 0.45, top - 0.08, 0.9, pc, 2)
+				_band(mb, ring, street, top - 0.08, top + 0.1, 1.0, pc * 0.9, 4)
 			"loft":
 				_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc, 3)
 				_band(mb, ring, street, top - 0.9, top - 0.75, 0.45, pc, 1)
-				_band(mb, ring, street, top - 0.75, top - 0.1, 0.85, pc, 2)
+				_corbels(mb, ring, street, top - 0.75, 0.7, 0.8, 0.35, 0.25, 1.8, pc)   # brackets
+				_band(mb, ring, street, top - 0.75, top - 0.1, 0.95, pc, 2)
 			"stone":
 				_band(mb, ring, street, top - 1.1, top - 0.8, 0.1, bc, 4)
 				_band(mb, ring, street, top - 0.8, top - 0.6, 0.25, bc * 0.95, 1)
-				_band(mb, ring, street, top - 0.6, top - 0.3, 0.5, bc, 2)
-				_band(mb, ring, street, top - 0.3, top - 0.1, 0.62, bc * 1.05, 4)
+				_corbels(mb, ring, street, top - 0.6, 0.18, 0.62, 1.0, 0.14, 0.5, bc)   # modillions under the corona
+				_band(mb, ring, street, top - 0.6, top - 0.3, 0.75, bc, 2)
+				_band(mb, ring, street, top - 0.3, top - 0.1, 0.85, bc * 1.05, 4)
 			"corbel":
 				_band(mb, ring, street, top - 0.9, top - 0.6, 0.08, wc, 5)
 				_band(mb, ring, street, top - 0.6, top - 0.35, 0.16, wc, 5)

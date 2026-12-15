@@ -228,6 +228,7 @@ func build_ground(world) -> void:
 		var l := _line(line)
 		_dashes(mb, M["path"], l, 2.4, KERB_H + 0.04, 1.0, 0.0)
 	_tree_pits(mb, M)
+	_shoreline(mb, M["sand"])
 	for m in [sea, mb]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m.commit()
@@ -376,6 +377,62 @@ func _crossings(mb, M: Dictionary) -> void:
 			var e0 := mid if right.dot(t) > 0.0 else p0
 			var e1 := p1 if right.dot(t) > 0.0 else mid
 			_band(mb, M["white"], e0 + o, e1 + o, 0.4, 0.067)
+
+
+# The wash line: a 3.5 m band on the water outward from every coast edge (land, beach,
+# rock, marsh and seawall outer rings). Where an edge runs inland the band lies under
+# the ground beside it and never shows.
+func _shoreline(mb, sand_seam) -> void:
+	var foam := _shader("res://foam.gdshader", {"foam_noise": _noise_tex(0.06, 31)})
+	var wet := _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2, {"wetband": 1.0})
+	# where the ground lies: an edge whose outside is ground again is a seam, not a shore
+	var cells := {}
+	var kinds := ["land", "beach", "rock", "marsh", "seawall", "pier"]
+	for kind in kinds:
+		for poly in P["ground"].get(kind, []):
+			var r: PackedVector2Array = W._ring2(poly["r"][0])
+			var lo := Vector2(INF, INF); var hi := -lo
+			for v in r:
+				lo = lo.min(v); hi = hi.max(v)
+			for cx in range(floori(lo.x / 40.0), floori(hi.x / 40.0) + 1):
+				for cy in range(floori(lo.y / 40.0), floori(hi.y / 40.0) + 1):
+					var k := Vector2i(cx, cy)
+					if not cells.has(k):
+						cells[k] = []
+					cells[k].append(r)
+	var on_ground := func(p: Vector2) -> bool:
+		for r in cells.get(Vector2i(floori(p.x / 40.0), floori(p.y / 40.0)), []):
+			if Geometry2D.is_point_in_polygon(p, r):
+				return true
+		return false
+	for kind in kinds:
+		for poly in P["ground"].get(kind, []):
+			var r: PackedVector2Array = W._ccw(W._ring2(poly["r"][0]))
+			var n := r.size()
+			for i in n:
+				var p := r[i]; var q := r[(i + 1) % n]
+				var e := q - p
+				if e.length() < 0.05:
+					continue
+				var o := Vector2(e.y, -e.x).normalized()
+				var m := (p + q) * 0.5
+				if on_ground.call(m + o * 1.2):
+					# a seam between two pieces of beach: the generator leaves hairline gaps; sand over them
+					if kind == "beach":
+						var tt := Vector2.ZERO        # under the sand: it only shows through the gap
+						mb.quad(sand_seam, g3(p.x - tt.x - o.x * 0.5, p.y - tt.y - o.y * 0.5, 0.008), g3(q.x + tt.x - o.x * 0.5, q.y + tt.y - o.y * 0.5, 0.008),
+							g3(q.x + tt.x + o.x * 0.5, q.y + tt.y + o.y * 0.5, 0.008), g3(p.x - tt.x + o.x * 0.5, p.y - tt.y + o.y * 0.5, 0.008), Vector3.UP)
+					continue
+				var t := e.normalized() * 0.6
+				var a := p - t; var b := q + t
+				var F := 3.5
+				mb.quad(foam, g3(a.x, a.y, -0.43), g3(b.x, b.y, -0.43), g3(b.x + o.x * F, b.y + o.y * F, -0.43), g3(a.x + o.x * F, a.y + o.y * F, -0.43), Vector3.UP,
+					[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+				if kind == "beach":
+					var B := 7.0
+					mb.quad(wet, g3(p.x, p.y, 0.03), g3(q.x, q.y, 0.03), g3(q.x - o.x * B, q.y - o.y * B, 0.03), g3(p.x - o.x * B, p.y - o.y * B, 0.03), Vector3.UP,
+						[Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+
 
 func _tree_pits(mb, M: Dictionary) -> void:
 	for q in P["points"].get("tree", []):

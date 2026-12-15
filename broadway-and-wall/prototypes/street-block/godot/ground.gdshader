@@ -15,6 +15,7 @@ uniform float road = 0.0;
 uniform float grass = 0.0;
 uniform float sand = 0.0;
 uniform float stain = 0.0;
+uniform float wetband = 0.0;    // a band whose UV.x runs 0 at the water to 1 inland: wet, dark sand fading to dry
 uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
 uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
@@ -95,6 +96,11 @@ void fragment() {
 		float gum = step(0.985, hash(gc)) * (1.0 - smoothstep(0.04, 0.09, length(gf)));
 		col *= 1.0 - gum * 0.35;
 		col *= 1.0 - smoothstep(0.55, 0.85, n2) * 0.1;
+	}
+	if (wetband > 0.5) {
+		float w = 1.0 - smoothstep(0.0, 0.8 + 0.3 * (n3 - 0.5), UV.x);
+		col *= 1.0 - 0.55 * w;
+		rough = mix(rough, 0.3, w);
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

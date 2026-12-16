@@ -162,9 +162,12 @@ jobs:
   # is run before each port's PR.
   # THE TYPED BUILD ONCE, for every replay job below (2026-12-15). Each replay job used to build it itself:
   # the same ~2-3 min seven times a push, and with eight port sessions pushing, the runners queued.
+  # PULL REQUESTS ONLY (owner, 2026-12-16: "why do checks take so long"). The replay already proved the pull
+  # request's head before it merged; running all ~25 replay jobs again on the push to main doubled the queue for
+  # every open pull request (about 20 runners at once). main keeps smoke and the rust job; full.yml runs nightly.
   typed-build:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

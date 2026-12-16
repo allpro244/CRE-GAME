@@ -64,6 +64,8 @@ export interface Count {
   /** answered by Rust (rs: the game took it; shadow: compared) */
   rs: number;
   same: number;
+  /** the same but for the last bits of a number (within 4 ulp): the browser's own Math, not the port (below) */
+  ulp: number;
   differ: number;
   /** calls that did not reach Rust, by why */
   fell: Record<string, number>;
@@ -78,7 +80,7 @@ export interface Count {
 }
 const counts = new Map<string, Count>();
 const countOf = (name: string): Count => counts.get(name)
-  ?? counts.set(name, { calls: 0, rs: 0, same: 0, differ: 0, fell: {}, crossings: 0, wrote: 0, tsMs: 0, rsMs: 0, diffs: [] }).get(name)!;
+  ?? counts.set(name, { calls: 0, rs: 0, same: 0, ulp: 0, differ: 0, fell: {}, crossings: 0, wrote: 0, tsMs: 0, rsMs: 0, diffs: [] }).get(name)!;
 const fell = (c: Count, why: string) => { c.fell[why] = (c.fell[why] ?? 0) + 1; };
 /** What the switch saw, per function (window.__iface.report()). */
 export function ifaceReport(): Record<string, Count> {
@@ -86,6 +88,16 @@ export function ifaceReport(): Record<string, Count> {
     .map(([k, v]) => [k, { ...v, fell: { ...v.fell }, diffs: v.diffs.map((d) => ({ ...d })) }]));
 }
 export function ifaceReset(): void { counts.clear(); }
+/** The report's totals, and whether an engine is installed (the page's probe: tools/iface-probe.mjs). */
+export function ifaceTotals(): { engine: boolean; calls: number; rs: number; same: number; ulp: number; differ: number; wrote: number; crossings: number; fell: Record<string, number>; tsMs: number; rsMs: number } {
+  const t = { engine: !!engine, calls: 0, rs: 0, same: 0, ulp: 0, differ: 0, wrote: 0, crossings: 0, fell: {} as Record<string, number>, tsMs: 0, rsMs: 0 };
+  for (const c of counts.values()) {
+    t.calls += c.calls; t.rs += c.rs; t.same += c.same; t.ulp += c.ulp; t.differ += c.differ; t.wrote += c.wrote; t.crossings += c.crossings;
+    t.tsMs += c.tsMs; t.rsMs += c.rsMs;
+    for (const [k, n] of Object.entries(c.fell)) t.fell[k] = (t.fell[k] ?? 0) + n;
+  }
+  return t;
+}
 
 // ---- the engine, the town and the held state ----
 let engine: IfaceEngine | null = null;
@@ -100,6 +112,20 @@ let current: GameState | null = null;
 export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): void {
   engine = rs; town = t; townAt = null; heldObj = null;
 }
+/**
+ * THE MONTH'S STATE, HELD WITHOUT A SECOND CROSSING (RUST_PORT_PLAN.md phase 6, the desktop build): the native
+ * engine played the month and handed back its state's text, which the page parsed into `s`; the page's engine holds
+ * that same text, so the screens' calls answer on the month's state with no stringify of it and no drift between
+ * two copies. False when there is no engine or town yet (the next call holds `s` as usual).
+ */
+export function ifaceAdopt(s: GameState, text: string): boolean {
+  if (!engine || !townReady()) return false;
+  const r = engine.state_hold(text);
+  if (r) { heldObj = null; return false; }
+  heldObj = s;
+  return true;
+}
+
 /** The state the game is on (the store calls this when `game` changes). */
 export function ifaceState(s: GameState | null): void { current = s; }
 
@@ -129,6 +155,7 @@ const reviver = (_k: string, v: unknown): unknown => {
 function townReady(): boolean {
   if (!engine || !town) return false;
   const table = town.parcels(), adj = town.adjacency(), cuts = town.cuts();
+  if (!table) return false;
   if (townAt && townAt.table === table && townAt.adj === adj && townAt.cuts === cuts) return true;
   const p = engine.parcels_load(JSON.stringify(table)), a = engine.adjacency_load(JSON.stringify(adj ?? null));
   if (String(p).startsWith("error") || String(a).startsWith("error")) { townAt = null; return false; }
@@ -237,15 +264,33 @@ export function shown(v: unknown): string {
   };
   return JSON.stringify(norm(v)) ?? "#undefined";
 }
-/** The first place two values differ, with each side there. */
-function firstDiff(a: unknown, b: unknown, path = "$"): Diff | null {
+/**
+ * Within 4 units in the last place. The browser's V8 does not compute Math.exp, log, pow, sin, cos, cbrt, ... as Node's
+ * does (measured 2026-12-15: Chromium 158 against Node 22's V8 12.4, 1-10% of inputs differ in the last bits; sqrt and
+ * hypot agree). Rust's math is Node's V8's, bit for bit (fmath; test/rs-math.mjs), so in a browser a number computed
+ * through them can differ in its last bits. That is the browser, not the port: counted as `ulp`, apart from `differ`.
+ */
+// Only in a browser: in Node (every CI and harness proof) Rust's numbers are V8's, and any difference is a difference.
+const BROWSER_MATH = typeof window !== "undefined" && !(globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node;
+function nearUlp(a: number, b: number): boolean {
+  if (!BROWSER_MATH || !Number.isFinite(a) || !Number.isFinite(b) || Math.sign(a) !== Math.sign(b)) return false;
+  const f = new Float64Array([a, b]), i = new BigInt64Array(f.buffer);
+  const d = i[0] - i[1];
+  return (d < 0n ? -d : d) <= 4n;
+}
+/** The first place two values differ, with each side there; `ulp` when every difference is within 4 ulp. */
+function firstDiff(a: unknown, b: unknown, path = "$"): (Diff & { ulp?: boolean }) | null {
   if (shown(a) === shown(b)) return null;
+  if (typeof a === "number" && typeof b === "number" && nearUlp(a, b)) return { path, ts: String(a), rs: String(b), ulp: true };
   if (a && b && typeof a === "object" && typeof b === "object" && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)) {
     const ka = Object.keys(a as object), kb = Object.keys(b as object);
+    let near: (Diff & { ulp?: boolean }) | null = null;
     for (const k of [...new Set([...ka, ...kb])].sort()) {
       const d = firstDiff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
-      if (d) return d;
+      if (d && !d.ulp) return d;
+      near ??= d;
     }
+    if (near) return near;
   }
   return { path, ts: shown(a).slice(0, 120), rs: shown(b).slice(0, 120) };
 }
@@ -262,6 +307,8 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     if (bypass) return fn(...a);
     const c = countOf(name);
     c.calls++;
+    // no engine yet (the page is still fetching it) or none at all: TypeScript, with nothing else done
+    if (!engine) { fell(c, "no engine"); return fn(...a); }
     if (MODE === "rs") {
       const t = now();
       const r = rustAnswer(name, spec, a, c);
@@ -289,7 +336,8 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     if (!("v" in r)) { fell(c, r.why); return v; }
     c.rs++;
     const d = firstDiff(v, r.v);
-    if (d) { c.differ++; if (c.diffs.length < 4) c.diffs.push(d); if (c.differ === 1) console.warn(`iface shadow: ${name} differs at ${d.path}: ts ${d.ts} rs ${d.rs}`); }
+    if (d?.ulp) { c.ulp++; if (c.ulp === 1 && c.diffs.length < 4) c.diffs.push({ path: `ulp ${d.path}`, ts: d.ts, rs: d.rs }); }
+    else if (d) { c.differ++; if (c.diffs.length < 4) c.diffs.push(d); if (c.differ === 1) console.warn(`iface shadow: ${name} differs at ${d.path}: ts ${d.ts} rs ${d.rs}`); }
     else {
       c.same++;
       // the action's result is the state Rust holds: the game goes on with TypeScript's object, the same state
@@ -301,4 +349,4 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
 }
 
 if (typeof window !== "undefined" && MODE !== "ts")
-  (window as unknown as { __iface?: object }).__iface = { mode: ifaceMode, report: ifaceReport, reset: ifaceReset };
+  (window as unknown as { __iface?: object }).__iface = { mode: ifaceMode, report: ifaceReport, reset: ifaceReset, totals: ifaceTotals };

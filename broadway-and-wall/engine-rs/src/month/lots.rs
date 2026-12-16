@@ -287,7 +287,7 @@ struct Geo {
 }
 thread_local! { static GEO: RefCell<Option<std::rc::Rc<Geo>>> = const { RefCell::new(None) }; }
 /// The table changed: its derived views go (state::load_parcels).
-pub fn forget_table() { GEO.with(|g| *g.borrow_mut() = None); TOWN.with(|t| *t.borrow_mut() = None); }
+pub fn forget_table() { GEO.with(|g| *g.borrow_mut() = None); TOWN.with(|t| *t.borrow_mut() = None); super::heldviews::new_hold(); }
 
 fn ground_raw(shore: Option<&JsNum>) -> f64 {
     match shore { Some(m) if m.0 >= 0.0 => 1.0 + T::SITE_FILL_PREMIUM * fmath::exp(-m.0 / T::SITE_FILL_REACH_M), _ => 1.0 }

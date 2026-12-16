@@ -2337,6 +2337,29 @@ async function tickMonthWith(
 }
 
 /**
+ * THE MONTH IN THE NATIVE ENGINE (RUST_PORT_PLAN.md phase 6; engine/nativeMonth.ts): the page's part of a month the
+ * desktop app's native engine runs. `openMonthNative` is advanceMonth up to the month's first Rust step, on a copy:
+ * an older save's fix-ups, and the month's opening (`monthSetup`: the views, the table's cuts, the firms'
+ * adjacency, the economy's migration). The native engine then runs the month from `monthOpens`.
+ * `closeMonthNative` is the month's last TypeScript line (its views go) on the state it hands back. Null: the game
+ * is over and the month does not run.
+ */
+export function openMonthNative(
+  prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
+): GameState | null {
+  if (prev.gameOver) return null;
+  const s: GameState = cloneState(prev);
+  migrateHolderIds(s, parcels);
+  s.registerMix ??= registerMix(s, parcels);
+  freshMonthViews(s);
+  restoreCuts(s, parcels, bbls);
+  setRivalAdjacency(adjacency);
+  migrateEconomy(s);
+  return s;
+}
+export function closeMonthNative(s: GameState): void { forgetMonthViews(s); }
+
+/**
  * `advanceMonth` with helpers (MonthHelpers): the same month. `owned`: the
  * caller hands the state over and never reads it again (the sim worker's copy,
  * fresh off postMessage), so the month runs on it in place instead of on a

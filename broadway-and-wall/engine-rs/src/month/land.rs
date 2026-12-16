@@ -113,11 +113,34 @@ fn econ_fields(e: &Econ) -> Option<Value> {
 
 /// The market as the land kernel reads it (landRs.ts landMarketRs), or None
 /// where it cannot cross or the kernel would not take it.
+///
+/// A pure function of the econ's fields: the last fields read and the market made of them are kept, and a call on the
+/// same fields (equal value for value, numbers bit for bit: `same`) gets that market again rather than making it anew
+/// (it was ~14% of a held month's Rust time, called for every LandPx).
 pub fn market_of(e: &Econ) -> Option<Market> {
     let v = econ_fields(e)?;
-    let mv = market_value(&v).ok()?;
-    let m: Market = serde_json::from_value(mv).ok()?;
-    if market_ok(&m) { Some(m) } else { None }
+    if let Some(m) = LAST_MARKET.with(|c| c.borrow().as_ref().filter(|(k, _)| same(k, &v)).map(|(_, m)| m.clone())) { return m; }
+    let m = market_value(&v).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok);
+    LAST_MARKET.with(|c| *c.borrow_mut() = Some((v, m.clone())));
+    m
+}
+thread_local! {
+    /// market_of's last fields and what it made of them (None: refused).
+    static LAST_MARKET: std::cell::RefCell<Option<(Value, Option<Market>)>> = const { std::cell::RefCell::new(None) };
+}
+/// Two JSON values the same to the bit: a number compared by its exact representation (so 0 and -0, or 1 and 1.0
+/// as an integer and a float, are told apart), everything else as serde_json compares it.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64(), x.as_u64(), y.as_u64()) {
+            (Some(p), Some(q), _, _) => p == q,
+            (_, _, Some(p), Some(q)) => p == q,
+            _ => x.is_f64() && y.is_f64() && x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits),
+        },
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().zip(y).all(|((kp, p), (kq, q))| kp == kq && same(p, q)),
+        _ => a == b,
+    }
 }
 
 /// A finite number, or refused (landRs.ts fin).

@@ -7,7 +7,7 @@
 // family's spec (FAMILY_SPECS and its VARIANTS), `this.seed` is a parameter, and the base it
 // adds under a form that leaves the lot open is reported (sigBase) for the caller's feature log.
 import { STACK_MIN_SF, stackBands, miterIn, type StackTier } from "@/citygen/forms.mjs";
-import { FAMILY_SPECS, VARIANTS } from "@/map/real/facades";
+import { FAMILY_SPECS, VARIANTS } from "@/design/facades";
 import { MORE_FORMS, SIGNATURE_BY_KEY, ellipse, rect, chamfered, star8, roundTri, turn, type SignatureKey } from "./signature";
 import type { P2 } from "./signature-plans";
 

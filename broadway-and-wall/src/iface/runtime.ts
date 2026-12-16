@@ -313,7 +313,11 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     }
     if (!("v" in r)) { fell(c, r.why); return v; }
     c.rs++;
-    const d = firstDiff(v, r.v);
+    // a state compares as it crosses (as a save exported as text holds it): JSON has no -0 and no Infinity, so a state
+    // back from Rust reads 0 where TypeScript's has -0 (a firm's mind, r2 of a small negative), and its owners' open
+    // clocks are made whole by landed(); a read is compared as the screen sees it, -0 apart
+    const asCrossed = (x: unknown) => (spec.ret === "read" ? x : JSON.parse(JSON.stringify(x, replacer) ?? "null"));
+    const d = firstDiff(asCrossed(v), asCrossed(r.v));
     if (d) { c.differ++; if (c.diffs.length < 4) c.diffs.push(d); if (c.differ === 1) console.warn(`iface shadow: ${name} differs at ${d.path}: ts ${d.ts} rs ${d.rs}`); }
     else {
       c.same++;

@@ -105,7 +105,8 @@ for (const seed of SEEDS) {
   E.ifaceBypass(false);
   const got = E.firstListings(E.newGame(seed + 7, parcels, 3_000_000, undefined, appWhere(city)), parcels, bbls);
   checked++;
-  if (shown(want) !== shown(got)) { bad++; console.error(`FAIL  seed ${seed + 7} firstListings(newGame(...)) through the switch differs from the engine's`); }
+  // the whole game as it crosses (JSON: no -0, a state's maps in their order), the switch's against the engine's
+  if (JSON.stringify(want, replacer) !== JSON.stringify(got, replacer)) { bad++; console.error(`FAIL  seed ${seed + 7} firstListings(newGame(...)) through the switch differs from the engine's`); }
   if (MODE === "rs") {
     const now = E.ifaceReport(), d = (n, k) => (now[n]?.[k] ?? 0) - (before[n]?.[k] ?? 0);
     if (d("newGame", "rs") !== 1 || d("firstListings", "rs") !== 1) { bad++; console.error(`FAIL  the creation chain: newGame answered by Rust ${d("newGame", "rs")}, firstListings ${d("firstListings", "rs")} (each once)`); }

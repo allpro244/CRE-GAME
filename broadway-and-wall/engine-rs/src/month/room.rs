@@ -9,6 +9,7 @@ use crate::fmath::{cbrt, log2};
 use crate::jsnum::{max, min};
 use crate::state::types::*;
 use super::tables as T;
+use std::collections::HashMap;
 use super::{bidder, lenders, mind};
 
 // reputation.ts's clock (not exported there): a positive record holds for QUIET_M, fades over FADE_M,
@@ -325,10 +326,48 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
     super::firmbills::bills_of(s, lp, recs, r).reserve
 }
 
+// ---- the street's rooms read once (propmarket.ts withRoomMemo, ROOM_MEMO; rivals.ts withTicketMemo, TICKET_MEMO) ----
+
+/// The memo of a pass that only asks the street (the tape's rooms, the broker's survey): each firm's line room and
+/// ticket, for the state the pass reads (TICKET_MEMO's `s`; ROOM_MEMO is keyed on the firm object, which is the
+/// state's). TypeScript keys both on the firm object, which the passes never replace: the firm's id here.
+struct RoomMemo { at: usize, rooms: HashMap<String, f64>, tickets: HashMap<String, f64> }
+thread_local! { static ROOM_MEMO: std::cell::RefCell<Option<RoomMemo>> = const { std::cell::RefCell::new(None) }; }
+/// propmarket.ts withRoomMemo (with rivals.ts withTicketMemo): run `f` with each firm's line room and ticket read
+/// once, for the state it reads; a scope inside another keeps the outer one. Only for passes that write no books.
+pub fn with_room_memo<T>(f: impl FnOnce() -> T) -> T {
+    let _g = room_memo_scope();
+    f()
+}
+/// The scope of with_room_memo as a guard: open until it is dropped.
+pub struct RoomMemoScope(bool);
+impl Drop for RoomMemoScope { fn drop(&mut self) { if !self.0 { ROOM_MEMO.with(|m| *m.borrow_mut() = None); } } }
+pub fn room_memo_scope() -> RoomMemoScope {
+    let outer = ROOM_MEMO.with(|m| m.borrow().is_some());
+    if !outer { ROOM_MEMO.with(|m| *m.borrow_mut() = Some(RoomMemo { at: 0, rooms: HashMap::new(), tickets: HashMap::new() })); }
+    RoomMemoScope(outer)
+}
+/// A remembered number for this state and firm, else `f`'s (remembered while a scope is open).
+fn memo_of(s: &GameState, r: &Rival, ticket: bool, f: impl FnOnce() -> f64) -> f64 {
+    let at = s as *const GameState as usize;
+    let hit = ROOM_MEMO.with(|m| m.borrow().as_ref().filter(|x| x.at == 0 || x.at == at).and_then(|x| (if ticket { &x.tickets } else { &x.rooms }).get(&r.id).copied()));
+    if let Some(v) = hit { return v; }
+    let v = f();
+    ROOM_MEMO.with(|m| if let Some(x) = m.borrow_mut().as_mut() {
+        if x.at == 0 { x.at = at; }
+        if x.at == at { (if ticket { &mut x.tickets } else { &mut x.rooms }).insert(r.id.clone(), v); }
+    });
+    v
+}
+/// propmarket.ts roomOf: the firm's room on its line (rivals.ts lineRoom on its marks), remembered in a scope.
+pub fn room_of(s: &GameState, r: &Rival) -> f64 {
+    memo_of(s, r, false, || super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)))
+}
+
 /// propmarket.ts equityRoom: the equity the firm has for one more closing; may be negative.
 pub fn equity_room(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let reserve = reserve_of(s, lp, recs, r);
-    let room = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
+    let room = max(0.0, room_of(s, r));
     r.cash.0 - contracted_equity(s, recs, r, except) + deal_callable(s, r) + room - reserve
 }
 
@@ -591,7 +630,9 @@ pub fn min_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// rivals.ts ticketOf (ticketNow): the smallest price the firm will close on, its smallest cheque grossed up by
 /// its target leverage.
 pub fn ticket_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
-    let e = min_equity(s, lp, recs, r);
-    let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
-    if e > 0.0 && keep > 0.0 { e / keep } else { e }
+    memo_of(s, r, true, || {
+        let e = min_equity(s, lp, recs, r);
+        let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
+        if e > 0.0 && keep > 0.0 { e / keep } else { e }
+    })
 }

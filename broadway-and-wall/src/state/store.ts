@@ -57,6 +57,8 @@ export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" |
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
+/** The desktop app's window (Settings, Display; src/godot/bridge.ts sends it to Godot's shell.gd set_display). */
+export type DisplayMode = "windowed" | "borderless" | "exclusive";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
 export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
@@ -316,6 +318,8 @@ interface AppState {
   /** Graphics quality (Settings -> Display). preferFps is derived: anything below High. */
   graphics: GraphicsQuality;
   setGraphics: (q: GraphicsQuality) => void;
+  display: DisplayMode;
+  setDisplay: (d: DisplayMode) => void;
   setPreferFps: (v: boolean) => void;
   /**
    * The real-geometry city renderer (map/real/RealCity.ts) instead of the
@@ -1098,6 +1102,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       return localStorage.getItem("bw:prefer-fps") === "on" ? "medium" : "high";
     } catch { return "high"; }
   })() as GraphicsQuality,
+  display: (() => {
+    try {
+      const d = localStorage.getItem("bw:display");
+      if (d === "windowed" || d === "borderless" || d === "exclusive") return d;
+    } catch { /* private mode */ }
+    return "windowed";
+  })() as DisplayMode,
   preferFps: (() => {
     try {
       const g = localStorage.getItem("bw:graphics");
@@ -1513,6 +1524,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setGraphics: (q) => {
     try { localStorage.setItem("bw:graphics", q); } catch { /* private mode */ }
     set({ graphics: q, preferFps: q === "low" || q === "medium" });
+  },
+  setDisplay: (d) => {
+    try { localStorage.setItem("bw:display", d); } catch { /* private mode */ }
+    set({ display: d });
   },
 
 

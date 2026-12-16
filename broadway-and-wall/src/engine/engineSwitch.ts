@@ -14,6 +14,7 @@
  */
 import type { Econ, GameState } from "./types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
+import { rustAsked } from "./rustSetting";
 
 const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 export const engineSwitch: {
@@ -39,4 +40,4 @@ export const engineSwitch: {
    * cuts the table itself (sim.ts restoreCuts), as on the page, which carries no WebAssembly.
    */
   cuts: ((s: GameState, parcels: ParcelTable, bbls?: string[]) => string[]) | null;
-} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null, landPrice: null, landSchemes: null, cuts: null };
+} = { rs: nodeEnv?.BW_ENGINE === "rs" || (nodeEnv?.BW_ENGINE !== "ts" && rustAsked()), landPrices: null, landPrice: null, landSchemes: null, cuts: null };

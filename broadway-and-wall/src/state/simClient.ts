@@ -34,6 +34,7 @@ import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
 import { nativeMonth, nativeSpan } from "@/engine/nativeMonth";
+import { rustAsked } from "@/engine/rustSetting";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import { ifaceAdopt, ifaceMode } from "@/iface/runtime";
 
@@ -57,7 +58,10 @@ function flagOff(name: string): boolean {
 const workerOff = () => flagOff("simworker");
 /** `?engine=rs`: the sim workers run the ported pieces in the Rust engine (off by default; engine/engineSwitch.ts). */
 function engineRsAsked(): boolean {
-  try { return new URLSearchParams(location.search).get("engine") === "rs"; } catch { return false; }
+  // `?engine=rs|ts` where given; else the one setting (engine/rustSetting.ts)
+  let e: string | null = null;
+  try { e = new URLSearchParams(location.search).get("engine"); } catch { e = null; }
+  return e === "rs" || (e !== "ts" && rustAsked());
 }
 /** A sim worker, told which engine to run before anything else. */
 function newSimWorker(): Worker {

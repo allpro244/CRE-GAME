@@ -20,6 +20,7 @@
  * what-if the screen built, falls through to TypeScript.
  */
 import { resolveRec } from "@/engine/value";
+import { rustAsked } from "@/engine/rustSetting";
 import type { GameState, Holding } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
@@ -63,7 +64,9 @@ function modeAsked(): Mode {
   let m: string | null | undefined;
   try { m = new URLSearchParams(globalThis.location?.search ?? "").get("iface"); } catch { m = null; }
   m ??= (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_IFACE;
-  return m === "rs" || m === "shadow" ? m : "ts";
+  if (m === "rs" || m === "shadow" || m === "ts") return m;
+  // not named: the one setting (engine/rustSetting.ts) turns it on
+  return rustAsked() ? "rs" : "ts";
 }
 /** Read once, when the wrappers are made: `ts` makes them the engine's own functions. */
 const MODE: Mode = modeAsked();

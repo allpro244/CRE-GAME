@@ -4126,7 +4126,22 @@ Run 2026-12-16 on this PR (the typed build of main at #1500, 4 cores):
 - The game itself the same: after 60 months of conserve's bot on 550991, TypeScript alone and Rust (the month held
   and every call through the switch) end on the same state, every value (`HASH=canon`, keys sorted), but one -0
   written as 0 by the drive's crossing (loanTape[0].cmp.junior.marginSum; JSON has no -0).
-- 3, 4 and 5: not yet run for the flip.
+- 3: rs-iface, all five CI parts pass.
+- 4 (one seed, 550991, 6 months; Chromium 158): the held Rust month exact in Node and the same bits in Chromium in
+  all 6 months; with node's Math in the page TypeScript is exact too. The page under `?iface=shadow` (iface-probe,
+  `?godot`, month 0 and 1, every desk): 5,150 calls, 4,844 answered by Rust, 0 differ, 2,250 within 4 ulp, 0 wrote.
+- Click check (Playwright, `?godot` with the setting on, the desktop's Godot messages {t:"click"}/{t:"dbl"}): the
+  property file of a deed you own, the buying file of a listing and Market's For sale (35 rows) show real content at
+  month 0 and month 2; no page errors. With `?rust=off` the same.
+- 5, after #1506 (the switch's read speed): a Month click 0.54-0.56 s (month 1) and 1.30 s (month 2) with the
+  setting on, against 0.38-0.47 s and 1.30-1.35 s off; Rust's time over the session 1.8-2.0 s where it was 10-12 s.
+  The chief took it as passing (close enough; the worker's Rust text for the page, branch claude/iface-worker-text,
+  follows the flip). Before #1506 it failed, as follows.
+- 5 FAILED on the page (2026-12-16, before #1506): a Month click took 3.0-3.8 s with the setting on against 0.4-1.2 s off; the
+  screens' reads answered in Rust cost about 10x TypeScript's (iface-probe: the same calls, TypeScript 0.57 s,
+  Rust 5.68 s with its crossings; a session of a few desks and two months, 10 s in Rust). In rs-browser's own run the
+  held month itself is faster than TypeScript's (Chromium, 6 months: Rust 5.5 s, TypeScript 10.5 s), so the page's
+  cost is around the month (the worker's crossings) and in the per-call cost of a read, not in the month's work.
 
 Found by the gate, and fixed here (none was seen by rs-iface, whose cases call one function on one state):
 - The capped actions (`refinance`, `startDevelopment`, `payOffLoan`, `paydownLoan`, `placeMezz`, `demolish`,

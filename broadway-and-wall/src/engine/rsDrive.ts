@@ -109,8 +109,8 @@ export interface RsDrive {
   crossings: number;
   /** where the state crossed, and how often (what the port has left to hold) */
   why: Record<string, number>;
-  /** the held state back into the game's own object */
-  release(s: GameState): void;
+  /** the held state back into the game's own object; Rust's text of it, or undefined when nothing was held */
+  release(s: GameState): string | undefined;
   /** the hooks off (the held state is released first by the caller) */
   uninstall(): void;
 }
@@ -214,12 +214,13 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
     migrateNegs(s);
     loanBookTouched();
   };
-  function release(s: GameState) {
-    if (!held) return;
+  function release(s: GameState): string | undefined {
+    if (!held) return undefined;
     held = false; d.crossings++;
     const got = rs.state_release();
     if (got.startsWith("error: ")) throw new Error(`rsDrive: release: ${got.slice(0, 300)}`);
     land(s, got);
+    return got;
   }
   monthMarkHook.ts = o.held ? (name, s, run) => {
     if (held) why(`given back for ${name}`);

@@ -45,7 +45,9 @@ type HelperAsk = { id: number; recs: ParcelRecord[]; econ: Econ };
 type HelperReply = { id: number; psf: Float64Array | null };
 /** `helped`: helper shards answered in this worker so far (option 2 step 1; the page shows it as __sim.helped()) */
 /** `engine`: the Rust engine's version once it has loaded here, "ts" while the switch is off (the page shows it as __sim.engine()) */
-export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; err?: string; helped?: number; engine?: string };
+/** `text`: Rust's own text of the month's state where the month ended held in Rust (`?engine=rs`): the page's engine
+ *  holds it as it is (iface/runtime.ts ifaceAdopt), with no stringify of the state on the page's thread. */
+export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; text?: string; err?: string; helped?: number; engine?: string };
 
 let town: Town | null = null;
 /**
@@ -155,12 +157,12 @@ self.onmessage = async (e: MessageEvent<SimRequest>) => {
     const d = await driveFor(t);
     if (m.type === "month") {
       const s = await advanceMonthWith(m.s, t.parcels, t.bbls, t.adjacency, helpers, true);
-      d?.release(s);
-      post({ id: m.id, s });
+      const text = d?.release(s);
+      post({ id: m.id, s, text });
     } else {
       const span = await advanceUntilAttentionWith(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen, helpers, true);
-      if (span?.s) d?.release(span.s);
-      post({ id: m.id, span });
+      const text = span?.s ? d?.release(span.s) : undefined;
+      post({ id: m.id, span, text });
     }
   } catch (err) {
     post({ id: m.id, err: String((err as Error)?.stack ?? err) });

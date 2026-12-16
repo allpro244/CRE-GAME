@@ -167,6 +167,8 @@ function send(lane: Lane, w: Worker, parcels: ParcelTable, bbls: string[], adjac
   });
 }
 
+/** Rust's own text of a state a worker played (SimReply.text), for the page's engine to hold without a stringify. */
+const rustText = new WeakMap<GameState, string>();
 /** The month being closed ahead: from which state, on which town. */
 let next: { from: GameState; parcels: ParcelTable; p: Promise<GameState | null> } | null = null;
 
@@ -177,7 +179,7 @@ function closeAhead(s: GameState, parcels: ParcelTable, bbls: string[], adjacenc
   const w = getWorker(ahead);
   if (!w) return;
   const p = send(ahead, w, parcels, bbls, adjacency, (town, id) => ({ type: "month", id, town, s }))
-    .then((r) => r.s ?? null, () => null);
+    .then((r) => { if (r.s && r.text) rustText.set(r.s, r.text); return r.s ?? null; }, () => null);
   next = { from: s, parcels, p };
 }
 
@@ -219,7 +221,8 @@ export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: s
 /**
  * The desktop build's one copy: the native month's state goes into the page's engine (the interface switch's
  * WebAssembly, `?iface=rs`), so the screens' reads and the player's actions answer on that state with no second
- * crossing. Nothing when the switch is off.
+ * crossing. So does a worker's month that ended held in Rust (its reply's `text`): ~65 ms of stringify on the
+ * page's thread a month saved (RUST_PORT_PLAN.md, the switch-on's item 5). Nothing when the switch is off.
  */
 const adoptInPage = (s: GameState, text: string) => { if (ifaceMode() !== "ts") ifaceAdopt(s, text); };
 
@@ -245,13 +248,13 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
   next = null;
   if (ready) {
     const r = await ready;
-    if (r) { where = "ahead"; return r; }
+    if (r) { where = "ahead"; const text = rustText.get(r); if (text) adoptInPage(r, text); return r; }
   }
   const w = getWorker();
   if (w) {
     try {
       const r = await send(main, w, parcels, bbls, adjacency, (town, id) => ({ type: "month", id, town, s }));
-      if (r.s) { where = "worker"; return r.s; }
+      if (r.s) { where = "worker"; if (r.text) adoptInPage(r.s, r.text); return r.s; }
     } catch (e) { console.warn("Sim worker failed; this month runs on the page:", String((e as Error)?.message ?? e)); }
   }
   where = "page";
@@ -278,7 +281,7 @@ export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: st
   if (w) {
     try {
       const r = await send(main, w, parcels, bbls, adjacency, (town, id) => ({ type: "span", id, town, s, cap, seen }));
-      if (r.span) { where = "worker"; return r.span; }
+      if (r.span) { where = "worker"; if (r.text && r.span.s) adoptInPage(r.span.s, r.text); return r.span; }
     } catch { /* fall through */ }
   }
   where = "page";

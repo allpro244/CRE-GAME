@@ -4,7 +4,7 @@ import { E, parcels, pick, rand } from "./common.mjs";
 
 /** A few firms with books (a different few each month), and one that does not exist. */
 const tpFirms = (s) => (s.rivals ?? []).filter((r) => r.bbls.length).slice(0, 40).filter((_, i) => i % 9 === (s.month % 9)).slice(0, 3).map((r) => r.id);
-export default {
+const TP = {
   offerTakePrivate: {
     ts: (s, a) => E.offerTakePrivate(s, parcels, ...a),
     cases: (s) => [...tpFirms(s), "r-none"].flatMap((id) => {
@@ -20,3 +20,20 @@ export default {
     },
   },
 };
+// the screen's reads (actions/takeprivate.rs): the quote on a firm, and the terms at a price and a financing
+Object.assign(TP, {
+  takePrivateQuote: {
+    read: true, refused: (r) => !r || !r.available,
+    ts: (s, a) => E.takePrivateQuote(s, parcels, ...a),
+    cases: (s) => [...tpFirms(s), "r-none"].map((id) => [id]),
+    prep: (x) => TP.offerTakePrivate.prep(x),
+  },
+  takePrivateTerms: {
+    read: true, refused: (r) => !r || r.short > 0,
+    // the screen's quote is takePrivateQuote on the same state: the Rust arm reads it afresh from the firm's id
+    ts: (s, [id, px, fin]) => { const q = E.takePrivateQuote(s, parcels, id); return q ? E.takePrivateTerms(s, parcels, q, px, fin) : null; },
+    cases: (s) => TP.offerTakePrivate.cases(s).filter(([, px]) => px > 0),
+    prep: (x) => TP.offerTakePrivate.prep(x),
+  },
+});
+export default TP;

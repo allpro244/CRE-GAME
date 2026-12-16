@@ -9,7 +9,8 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { activeCity, renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
+import { viewerCity } from "@/ui/panels/viewerCity";
+import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { useStore, type DesignPreview } from "@/state/store";
 import { START_YEAR } from "@/engine/types";
 
@@ -146,7 +147,7 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
     if (!p) { clearWorld(r.world); r.model = null; setBuilt(null); r.dirty = true; return; }
     let id = 0, tries = 0;
     const build = () => {
-      const city = activeCity;
+      const city = viewerCity();
       if (!city) { setStatus("nomap"); return; }
       const m = city.schemeModel(itemOf(p, month));
       if (!m) {

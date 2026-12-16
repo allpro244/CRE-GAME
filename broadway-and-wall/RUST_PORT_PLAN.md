@@ -4094,6 +4094,52 @@ What still runs TypeScript on the page's Math (the follow-up; shrinks to zero as
 - TRAP: the page's Math must be replaced before the engine module loads; replaced after, values computed at load
   keep the page's (seen as 35 differences on 12007's first months).
 
+#### The switch-on: one setting, and its checklist (listings, 2026-12-16)
+
+The game on Rust is ONE setting, `src/engine/rustSetting.ts`: `?rust=on|off` on the page or `BW_RUST=1|0` in Node,
+else `RUST_DEFAULT`, which is the page's default only (a sim worker is told by the page; a Node harness runs
+TypeScript unless BW_RUST, BW_ENGINE or BW_IFACE ask, so the flip moves no test's engine). On, it turns on both halves at once: the month held in Rust (engineSwitch.ts and
+simClient.ts, as `?engine=rs` did) and the player's actions and the screens' reads through the interface switch in
+`rs` mode (src/iface/runtime.ts, as `?iface=rs` did; main.tsx starts it). The older flags still win where given
+(`?engine=ts`, `?iface=shadow`), so a report can still run one half alone. `RUST_DEFAULT` is `false` until the
+checklist below passes on main with the month stack merged; the flip is one line, in its own PR.
+
+The checklist (every line exact unless it says otherwise; the chief signs it off before the flip):
+1. Conservation with the game on Rust: 3 seeds x 240 months, the month held and the bot's every call through the
+   switch. `node tools/engine-rs.mjs --typed-state <dir>`, then
+   `RS_TYPED=<dir> RS_IFACE=1 pnpm conserve`: no month out of balance, every ledger category exercised, and the
+   run fails if Rust answered none of the bot's calls (it prints how many it answered and why the rest fell through).
+2. The held month against TypeScript: `node test/rs-drive.mjs --typed <dir> --held --months 36
+   --seeds 550991,12007,22,73303,4242`: every month identical.
+3. The interface: `node test/rs-iface.mjs --typed <dir>` in all four modes (CI runs it in five parts): every case
+   through the switch answers as the engine does.
+4. The browser: `node test/rs-browser.mjs` (above), Rust's month the same bits in Chromium as in Node, and the shadow
+   report from a real page (`tools/iface-probe.mjs`): every read the screens make answered by both engines within
+   4 ulps (the browser's own Math; every Node and CI proof stays exact).
+5. Speed: the held month is not slower than TypeScript's on the page (the sales session's measure, above).
+
+Run 2026-12-16 on this PR (the typed build of main at #1500, 4 cores):
+- 1: 3 seeds x 240 months, none out of balance, every required ledger category moved; the bot's calls 513 of 521,
+  587 of 600 and 255 of 256 answered by Rust (the rest an econ not the state's: the bot hands a copy, which falls
+  through to TypeScript by design).
+- 2: 36 months on 550991, 12007, 22, 73303 and 4242: every month the month TypeScript plays.
+- The game itself the same: after 60 months of conserve's bot on 550991, TypeScript alone and Rust (the month held
+  and every call through the switch) end on the same state, every value (`HASH=canon`, keys sorted), but one -0
+  written as 0 by the drive's crossing (loanTape[0].cmp.junior.marginSum; JSON has no -0).
+- 3, 4 and 5: not yet run for the flip.
+
+Found by the gate, and fixed here (none was seen by rs-iface, whose cases call one function on one state):
+- The capped actions (`refinance`, `startDevelopment`, `payOffLoan`, `paydownLoan`, `placeMezz`, `demolish`,
+  `startRenovation`, `startAdaptiveReuse`, `startProgram`) take `...a: Parameters<typeof xUncapped>`; the
+  generator read the rest tuple as ONE argument, so the whole state crossed as the bbl and Rust answered "You don't
+  own that." It now expands the tuple into its labelled elements.
+- An action's state came back from Rust through JSON with every open owner clock (negs[].T = Infinity) as null,
+  which TypeScript reads as a deadline. The switch now lands an action's state as the month's drive does
+  (acquire.ts migrateNegs, rivalDebt.ts loanBookTouched).
+- Through the switch the bot never built or sold in 60 months (dev and sold flat); with both fixes its game is
+  TypeScript's. `RS_TYPED=<dir> RS_IFACE=1 BW_IFACE=shadow pnpm conserve` lists every call where the two engines
+  answer differently.
+
 ### Phase 6 — the desktop app runs the native engine
 
 The desktop app is a Godot 4 window with the React panels in a web view (godot_wry; AGENTS.md;

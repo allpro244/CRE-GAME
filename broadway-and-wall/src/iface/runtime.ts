@@ -58,6 +58,8 @@ export interface IfaceEngine {
   state_hold(json: string): string;
   state_held(): string;
   iface_call(name: string, args: string, read: boolean): string;
+  /** a call that makes a state (sim.ts newGame): the state made, held after it */
+  iface_make?(name: string, args: string): string;
   parcels_load(json: string): string;
   adjacency_load(json: string): string;
 }
@@ -322,9 +324,31 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
 }
 
 type Answer = { v: unknown } | { why: string };
+/**
+ * A STATE BACK FROM RUST IS A SAVE READ BACK (engine/rsDrive.ts does the same): JSON writes Infinity as null, and an
+ * approached owner's open-ended clock (negs[].T) comes back null; the game's own load fix-up (acquire.ts migrateNegs)
+ * makes it whole; and the loan book is a new object under TypeScript's loan index, so its revision moves
+ * (rivalDebt.ts loanBookTouched). Every state the switch takes from Rust goes through it.
+ */
+function landed(s: GameState): GameState { migrateNegs(s); loanBookTouched(); return s; }
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
 function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!engine) return { why: "no engine" };
+  // A CALL THAT MAKES A STATE (newGame): none is held before it, and the one it makes is held after it, so the
+  // calls on it that follow (firstListings, the screens' reads) do not cross
+  if (spec.ret === "state" && !spec.args.includes("state")) {
+    if (!engine.iface_make) return { why: "no make in this engine" };
+    if (!townReady()) return { why: "no town" };
+    const args = rustArgs(spec, a, (current ?? {}) as GameState);
+    if (typeof args === "string") return { why: args };
+    let got: string;
+    try { got = engine.iface_make(name, JSON.stringify(args, replacer)); }
+    catch (e) { engine = null; setHeld(null); return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; }
+    if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
+    const next = landed(JSON.parse(got.slice(got.indexOf("\u0001") + 1), reviver) as GameState);
+    setHeld(next);
+    return { v: next };
+  }
   const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
   if (!s) return { why: "no state" };
   if (!townReady()) return { why: "no town" };
@@ -343,14 +367,17 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   const [head, ret, after] = got.split("\u0001");
   const h = JSON.parse(head) as { err?: string; msg?: string };
   const r = JSON.parse(ret, reviver) as unknown;
-  if (spec.ret === "read") return { v: r === null && spec.undef ? undefined : r };
+  // a read that hands back a whole state (save.ts prepareSaveForResume: `{ ok, state }`)
+  if (spec.ret === "read") {
+    const st = (r as { state?: GameState } | null)?.state;
+    if (st && typeof st === "object" && "econ" in st) landed(st);
+    return { v: r === null && spec.undef ? undefined : r };
+  }
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
   let next = s;
-  // THE CROSSING IS A SAVE AND A LOAD (as engine/rsDrive.ts lands the month): JSON writes an approached owner's
-  // open clock (negs[].T = Infinity) as null, which TypeScript would read as a deadline, so the game's own load fix-up
-  // makes it whole; and the loan book is a new object under TypeScript's loan index, so its revision moves
-  if (after) { next = JSON.parse(after, reviver) as GameState; migrateNegs(next); loanBookTouched(); setHeld(next); }
+  // THE CROSSING IS A SAVE AND A LOAD (as engine/rsDrive.ts lands the month): landed() (above)
+  if (after) { next = landed(JSON.parse(after, reviver) as GameState); setHeld(next); }
   if (spec.ret === "state") return { v: next };
   return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
 }
@@ -443,7 +470,11 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     }
     if (!("v" in r)) { fell(c, r.why); return v; }
     c.rs++;
-    const d = firstDiff(v, r.v);
+    // a state compares as it crosses (as a save exported as text holds it): JSON has no -0 and no Infinity, so a state
+    // back from Rust reads 0 where TypeScript's has -0 (a firm's mind, r2 of a small negative), and its owners' open
+    // clocks are made whole by landed(); a read is compared as the screen sees it, -0 apart
+    const asCrossed = (x: unknown) => (spec.ret === "read" ? x : JSON.parse(JSON.stringify(x, replacer) ?? "null"));
+    const d = firstDiff(asCrossed(v), asCrossed(r.v));
     if (d?.ulp) { c.ulp++; if (c.ulp === 1 && c.diffs.length < 4) c.diffs.push({ path: `ulp ${d.path}`, ts: d.ts, rs: d.rs }); }
     else if (d) { c.differ++; if (c.diffs.length < 4) c.diffs.push(d); if (c.differ === 1) console.warn(`iface shadow: ${name} differs at ${d.path}: ts ${d.ts} rs ${d.rs}`); }
     else {

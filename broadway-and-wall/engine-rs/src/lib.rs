@@ -8,6 +8,8 @@ use wasm_bindgen::prelude::*;
 pub mod fmath;
 pub mod fmt;
 pub mod fxhash;
+#[cfg(feature = "typed-state")]
+pub mod fingerprint;
 pub mod jsmap;
 pub mod jsnum;
 pub mod jsvalue;
@@ -209,6 +211,14 @@ pub fn state_release() -> String {
 #[wasm_bindgen]
 pub fn iface_call(name: &str, args: &str, read: bool) -> String {
     actions::call_held(name, args, read).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The interface's call that makes a state (sim.ts newGame) on the town Rust holds: the state made is held after it.
+/// `{err?, msg?}` + "\u{1}" + the state's JSON, or "error: ...".
+#[wasm_bindgen]
+pub fn iface_make(name: &str, args: &str) -> String {
+    actions::make_held(name, args).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

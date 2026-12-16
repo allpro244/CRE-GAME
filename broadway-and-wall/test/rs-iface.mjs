@@ -54,9 +54,12 @@ if (!process.env.RS_IFACE_CHILD) {
 const MODE = process.env.RS_IFACE_CHILD;
 const { ACTIONS, E, parcels, bbls, adjacency, appWhere, city, reseed, replacer, reviver } = await import("./rs-action/common.mjs");
 if (E.ifaceMode() !== process.env.BW_IFACE) { console.error(`FAIL  the switch reads mode ${E.ifaceMode()}, asked ${process.env.BW_IFACE}`); process.exit(1); }
+/** The Rust engine the switch is installed with (rs, shadow). */
+let RS = null;
 if (MODE === "rs" || MODE === "shadow") {
   const { createRequire } = await import("node:module");
-  E.install(createRequire(import.meta.url)(`${arg("--typed")}/engine_rs.js`), { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 });
+  RS = createRequire(import.meta.url)(`${arg("--typed")}/engine_rs.js`);
+  E.install(RS, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 });
 }
 const NAMES = readdirSync(GEN).flatMap((f) => [...readFileSync(join(GEN, f), "utf8").matchAll(/^export const (\w+):/gm)].map((m) => m[1]));
 
@@ -88,6 +91,42 @@ if (MODE === "shadow") {
   if (!(c?.wrote === 1)) { bad++; console.error(`FAIL  shadow: a read that wrote its state was not reported (${JSON.stringify(c)})`); }
   else console.log(`ok    shadow: a read that writes its state is reported (${c.diffs[0]?.path})`);
   E.ifaceReset();
+}
+// THE CREATION CHAIN as the town worker calls it (state/townWorker.ts): firstListings(newGame(...)), the engine's own
+// against the switch's; in rs, newGame made in Rust and held, and firstListings answered on it with no crossing. First,
+// so a Rust panic later in the replay cannot leave it without an engine; and each side on its own copy of the table
+// (firstListings writes it: a lot's conversion), the game's own town installed again after, so the replay's town is
+// the same in both engines
+for (const seed of SEEDS) {
+  const before = MODE === "rs" ? structuredClone(E.ifaceReport()) : null;
+  const tsTable = JSON.parse(JSON.stringify(parcels)), rsTable = JSON.parse(JSON.stringify(parcels));
+  if (RS) E.install(RS, { parcels: () => rsTable, adjacency: () => adjacency ?? null, cuts: () => 0 });
+  E.ifaceBypass(true);
+  const want = E.firstListings(E.newGame(seed + 7, tsTable, 3_000_000, undefined, appWhere(city)), tsTable, Object.keys(tsTable));
+  E.ifaceBypass(false);
+  const got = E.firstListings(E.newGame(seed + 7, rsTable, 3_000_000, undefined, appWhere(city)), rsTable, Object.keys(rsTable));
+  if (RS) E.install(RS, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 });
+  checked++;
+  // the whole game as it crosses (JSON: no -0), value for value, and every map in TypeScript's order where Rust's is
+  // sorted (serde_json's Map: a map a later step walks); a record's field order is its type's (Rust writes a state in
+  // its struct's order) and means nothing
+  const wa = JSON.parse(JSON.stringify(want, replacer)), ga = JSON.parse(JSON.stringify(got, replacer));
+  const ord = [];
+  const order = (a, b, path) => {
+    if (ord.length >= 4 || !a || !b || typeof a !== "object" || typeof b !== "object") return;
+    if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`); return; }
+    const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
+    if (kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k) && ka.join() !== kb.join() && !path.endsWith(".mind.horizon")) ord.push(path);
+    for (const k of ka) order(a[k], b[k], `${path}.${k}`);
+  };
+  order(wa, ga, "$");
+  if (shown(wa) !== shown(ga) || ord.length) { bad++; console.error(`FAIL  seed ${seed + 7} firstListings(newGame(...)) through the switch differs from the engine's${ord.length ? ` (maps sorted in Rust: ${ord.join(", ")})` : ""}`); }
+  if (MODE === "rs") {
+    const now = E.ifaceReport(), d = (n, k) => (now[n]?.[k] ?? 0) - (before[n]?.[k] ?? 0);
+    if (d("newGame", "rs") !== 1 || d("firstListings", "rs") !== 1) { bad++; console.error(`FAIL  the creation chain: newGame answered by Rust ${d("newGame", "rs")}, firstListings ${d("firstListings", "rs")} (each once)`); }
+    else if (d("firstListings", "crossings") !== 0) { bad++; console.error(`FAIL  the creation chain: firstListings crossed ${d("firstListings", "crossings")} time(s) on the state newGame left held`); }
+    else console.log(`ok    seed ${seed + 7}: firstListings(newGame(...)) made in Rust, the same game, 0 crossings between`);
+  }
 }
 for (const seed of SEEDS) {
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);

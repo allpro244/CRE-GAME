@@ -3838,6 +3838,12 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   the town (lots::forget_table); any other state (a replay's own JSON, a copy a step makes) reads as before. Held Rust
   step time, 3 months, median of three: seed 550991 5.50 → 3.94 s, 12007 5.04 → 3.75 s; rs-drive --held (3 months
   × 2 seeds with --split, 12 months on 550991, --levered on the loans' steps) and rs-shadow identical.
+- **A firm's founded mind kept** (month/mind.rs mind_of, the sales session's, 2026-12-15). A firm with no stored mind
+  had it founded anew (foundMind: its draws hashed from the seed, its principals' names and ages) at every read, ~0.5 s
+  of a held 3-month run. foundMind reads the seed, the month and the firm's id, capital, target leverage, birth, fund
+  vintage, founder and classes, nothing else: the minds founded are kept by exactly those (numbers bit for bit), so
+  no number moves. Held Rust steps, median of three: seed 550991 5.53 → 5.16 s, 12007 5.04 → 4.79 s; rs-drive
+  --held --split and rs-shadow identical.
 - No garbage collector: the ~10% of a month it takes today goes.
 - **The held month's speed (the switch-on cannot ship slower than TypeScript; sales session, 2026-12-15).**
   Measured on the rs-drive `--held` path (3 months, wasm typed build, a timer on every Rust call, JSON and GC). On

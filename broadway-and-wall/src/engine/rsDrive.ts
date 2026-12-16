@@ -9,7 +9,8 @@
  */
 import type { GameState } from "./types";
 import type { ParcelTable } from "@/data/types";
-import { monthStepHook, monthMarkHook, restoreCuts } from "./sim";
+import { monthStepHook, monthMarkHook, restoreCuts, forgetMonthMemory } from "./sim";
+import { setRivalAdjacency } from "./rivals";
 import { migrateNegs } from "./acquire";
 import { loanBookTouched } from "./rivalDebt";
 import { setLocMemo } from "./credit";
@@ -118,11 +119,18 @@ export interface RsDrive {
  */
 /** tickSplits' return, `[added, records]`: did it record a lot this month (anything but an empty list)? */
 const recorded = (ret: unknown): boolean => !Array.isArray(ret) || !Array.isArray(ret[0]) || ret[0].length > 0;
-function sideOf(t: RsTable): Record<string, { run: (s: GameState, ret: unknown) => unknown; needsState: (ret: unknown) => boolean }> {
+function sideOf(t: RsTable, adjacency: Record<string, string[]> | null): Record<string, { run: (s: GameState, ret: unknown) => unknown; needsState: (ret: unknown) => boolean }> {
   return {
     // the table takes the month's recorded lots from the state: only a month that recorded one needs it back (the
     // step returns the lots it added; with none, restoreCuts finds nothing it has not drawn at the month's opening)
     tickSplits: { run: (s, ret) => { if (recorded(ret)) restoreCuts(s, t.parcels(), t.bbls()); return undefined; }, needsState: (ret) => recorded(ret) },
+    // the month's set-up: the same cut lots into the game's table, and TypeScript's module memory (which Rust keeps
+    // none of) dropped and pointed as the month in TypeScript does; none of it reads a value the held month has
+    // changed (the state's identity, and its recorded cuts, which only tickSplits writes and whose side gives the
+    // state back when it records one), so none of it needs the state given back
+    restoreCuts: { run: (s) => { restoreCuts(s, t.parcels(), t.bbls()); return undefined; }, needsState: () => false },
+    freshMonthViews: { run: (s) => { forgetMonthMemory(s); return undefined; }, needsState: () => false },
+    setRivalAdjacency: { run: () => { setRivalAdjacency(adjacency); return undefined; }, needsState: () => false },
     // credit.ts's memo of the line's room is module memory too: these steps are handed it and return the one they
     // leave, which never reads the state
     holdingsMonth: { run: (s, ret) => { setLocMemo(s, ret as Parameters<typeof setLocMemo>[1]); return ret; }, needsState: () => false },
@@ -164,7 +172,7 @@ export function installRsDrive(rs: RsEngine, t: RsTable, adjacency: Record<strin
   if (String(p).startsWith("error")) throw new Error(`rsDrive: parcels_load: ${p}`);
   const a = rs.adjacency_load(JSON.stringify(adjacency ?? null));
   if (String(a).startsWith("error")) throw new Error(`rsDrive: adjacency_load: ${a}`);
-  const side = sideOf(t);
+  const side = sideOf(t, adjacency);
   let held = false, heldOk = false, tsDepth = 0;
   const d: RsDrive = {
     driven: {}, crossings: 0, why: {},

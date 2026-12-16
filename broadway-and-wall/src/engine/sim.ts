@@ -2036,21 +2036,23 @@ function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
 ): Generator<"firms", void, void> {
   if (s.gameOver) return;
-  freshMonthViews(s);
-  // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
-  restoreCuts(s, parcels, bbls);
-  setRivalAdjacency(adjacency);
-  // a save from before the 68 industries reopens its books on them (economy.ts)
-  migrateEconomy(s);
-  // the line drawn as the month opens (the turn of the month does not move it): read here, in TypeScript, so the
-  // month's first step runs inside the Rust stretch rather than crossing on its own...
+  // what the line had drawn as the month opened (read before the set-up, which does not touch the line)
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
   // ...and the month this is, as the month's own conditions read it (the quarter, the year's end): the turn below is
   // `s.month++`, so this is `s.month` from there on. A local, because a month held in Rust (rsDrive) turns in Rust
   // and keeps the state there for the rest of the month (no TypeScript stretch at the firms' turn): TypeScript's copy
   // would still read the month before, and run the quarter's steps a month late.
   const month = s.month + 1;
+  // THE MONTH'S SET-UP IS THE MONTH'S (the Rust runner's, month/runner.rs): from here the state can stay in Rust.
+  // freshMonthViews and setRivalAdjacency are TypeScript's module memory (Rust keeps no view across months and
+  // holds its own adjacency); a driver that runs them in Rust runs their TypeScript side too (rsDrive.ts sideOf).
   monthMark(s, "rs");
+  viaRs("freshMonthViews", s, () => freshMonthViews(s));
+  // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
+  viaRs("restoreCuts", s, () => { restoreCuts(s, parcels, bbls); });
+  viaRs("setRivalAdjacency", s, () => setRivalAdjacency(adjacency));
+  // a save from before the 68 industries reopens its books on them (economy.ts)
+  viaRs("migrateEconomy", s, () => migrateEconomy(s));
   // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
   viaRs("monthOpens", s, () => { s.month++; });
 
@@ -2300,11 +2302,14 @@ export function advanceMonth(
 ): GameState {
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
-  // an older save's register ids, split by tier once (holderIds.ts)
-  migrateHolderIds(s, parcels);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);   // test/money-audit.mjs only
+  // THE PROLOGUE IS THE MONTH'S (the Rust runner's first entries, month/runner.rs, When::Prologue): from here the
+  // state can stay in Rust to the month's end
+  monthMark(s, "rs");
+  // an older save's register ids, split by tier once (holderIds.ts)
+  viaRs("migrateHolderIds", s, () => migrateHolderIds(s, parcels));
   // an older save's register mix, frozen at the economy it was loaded at (8.23)
-  s.registerMix ??= registerMix(s, parcels);
+  viaRs("registerMix", s, () => { s.registerMix ??= registerMix(s, parcels); });
   tickMonth(s, parcels, bbls, adjacency);
   return s;
 }
@@ -2382,7 +2387,17 @@ function forgetMonthViews(s: GameState): void {
  * the first month's for the whole span). On a fresh copy each drop finds
  * nothing, so a Month click is unchanged (test/span-months.mjs).
  */
-function freshMonthViews(s: GameState): void {
+export function freshMonthViews(s: GameState): void {
+  forgetMonthMemory(s);
+  // ...and last month's noted reserves (GameState.monthReserve), which a copy never carries (types.ts cloneStateRaw).
+  // They are read only in their own month (rivals.ts reserveOf), so no number moves; but a month run in place (the
+  // sim worker's `owned` copy, a span) kept the key where the last month wrote it, and a copy writes it anew at the
+  // end, so the two states differed in key order, which a save and the determinism hash both see
+  // (test/helpers-determinism.mjs, "in place", from month 2).
+  delete s.monthReserve;
+}
+/** freshMonthViews' module memory alone (no value of the state): what a driver that runs the step in Rust still drops here (rsDrive.ts). */
+export function forgetMonthMemory(s: GameState): void {
   forgetMonthViews(s);
   forgetNamesInUse(s);
   forgetSkyline(s);

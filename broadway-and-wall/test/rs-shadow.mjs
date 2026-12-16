@@ -102,8 +102,8 @@ load();
 const GAPS = {
 };
 const gapped = {};
-/** Steps whose Rust arm returns something only for rs-step.mjs's replay. */
-const RET_HARNESS = new Set(["tickSplits"]);
+/** Steps whose Rust arm returns something the month does not ask for (the pieces a driver puts in its own table). */
+const RET_HARNESS = new Set(["tickSplits", "restoreCuts"]);
 const seen = {}, bad = {}, spent = { ts: 0, rs: 0, copy: 0 };
 let fails = 0, month = 0, seed = 0;
 E.monthStepHook.on = (name, s, run, args) => {

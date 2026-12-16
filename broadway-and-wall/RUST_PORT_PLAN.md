@@ -3953,6 +3953,21 @@ and `advanceUntilAttention` on a played game, two seeds, 48 months: the same 77 
     crosses once a month or once an action. A read also answers on a clone of the held state. Cost on the page is
     measured in PR 4.
 
+#### The month's opening in Rust (2026-12-15)
+
+The runner's month (month/runner.rs) no longer starts in TypeScript: `ts("monthSetup")` is gone. Its first entries
+are advanceMonth's prologue, `migrateHolderIds` and `registerMix` (When::Prologue: they run when the caller says the
+month is advanceMonth's, Ctx.prologue; a run of months, advanceUntilAttention, has none), then the set-up:
+`freshMonthViews`, `restoreCuts` (on Rust's table, state::PARCELS), `setRivalAdjacency` and `migrateEconomy`.
+freshMonthViews and setRivalAdjacency are TypeScript's module memory: Rust keeps no view across months and holds the
+adjacency it was handed, so its arms leave the state as it is, and a driver runs their TypeScript side anyway
+(rsDrive.ts sideOf, with restoreCuts' cut lots into the game's own table; none of the three gives the held state
+back). migrateEconomy and migrateHolderIds are guards: an old save's migration stays in TypeScript. advanceMonth's
+copy (cloneState) is no step: the held state is Rust's own, never the caller's object. In sim.ts the held mark now
+opens the month (before the prologue and the set-up), so a held month does not cross at its start. The runner's
+month has one TypeScript entry left, firmsYield. Proof: rs-runner (12 months, both seeds), rs-drive --held --split
+and rs-shadow --split (3 months, both seeds); a TypeScript-only game is unchanged (state-ab, 8 months, the same hashes).
+
 ### Phase 6 — the desktop app runs the native engine
 
 The shell from track D switches from the TypeScript engine in a worker to

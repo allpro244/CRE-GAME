@@ -3,7 +3,7 @@
 // and the old map's own choice of which towers wear them (RealCity planSignatures, ported here
 // line for line), planned without drawing (signature/plan.ts) and sent in the payload's frame
 // (metres from `origin`, x east, y north). No three.js: the old map is not needed to build them.
-import { familyFor } from "@/map/real/facades";
+import { familyFor } from "@/design/facades";
 import type { BuildingVolume } from "@/map/volume";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "./signature/signature";
 import { signaturePlan, hash01, keyOf } from "./signature/plan";

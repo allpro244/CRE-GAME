@@ -48,6 +48,7 @@ export const marketValueBridge: typeof T.marketValueBridge = via("marketValueBri
 export const netEquivalentRent: typeof T.netEquivalentRent = via("netEquivalentRent", T.netEquivalentRent, {"ret":"read","args":["econ","json","json"]});
 export const netWorth: typeof T.netWorth = via("netWorth", T.netWorth, {"ret":"read","args":["state","json"]});
 export const newerStock: typeof T.newerStock = via("newerStock", T.newerStock, {"ret":"read","args":["state","parcels","rec","json","json"]});
+export const noiLines: typeof T.noiLines = via("noiLines", T.noiLines, {"ret":"read","args":["rec","econ","json","json","json","unsent"]});
 export const occupancy: typeof T.occupancy = via("occupancy", T.occupancy, {"ret":"read","args":["rec","econ"]});
 export const operatingStatement: typeof T.operatingStatement = via("operatingStatement", T.operatingStatement, {"ret":"read","args":["rec","econ","holding","json"]});
 export const ownedContractNoiYr: typeof T.ownedContractNoiYr = via("ownedContractNoiYr", T.ownedContractNoiYr, {"ret":"read","args":["state","json","holding"]});

@@ -27,7 +27,9 @@ export type Mode = "ts" | "rs" | "shadow";
 /** How an argument crosses: the held state, the town (Rust holds it), a reference into the held state, or JSON. */
 export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "bbl" | "json"
   /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
-  | "unsent";
+  | "unsent"
+  /** an optional cache of the state (a lookup the TypeScript call can be handed) the Rust arm builds from the held state: not sent */
+  | "derived";
 /** A wrapped function as its signature reads (tools/rs-iface-gen.mjs). */
 export interface Spec {
   /** "state": returns the state (a setter); "act": returns `{ s, err?, msg?, ... }`; "read": anything else */
@@ -187,6 +189,7 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         lastRef = typeof v === "string" ? v : null;
         break;
       case "unsent": if (v != null) return "an argument Rust does not take"; break;
+      case "derived": break;
       default: out.push(v === undefined ? null : v); lastRef = null;
     }
   }

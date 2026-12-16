@@ -10,7 +10,8 @@
 //   arguments: the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
 //              Econ "econ", ParcelRecord "rec" (also a parameter named rec that a ParcelRecord can be passed to: the
 //              engine's `rec: { bldgArea; floors }` subsets), Holding "holding", Tenant "tenant", a string named bbl
-//              "bbl" (Rust's arm takes the lot once); any other type "json" (a function, Map, Set or class instance
+//              "bbl" (Rust's arm takes the lot once); in HAND, "derived" (a cache of the state the arm rebuilds: not
+//              sent) and "unsent" (an argument the arm does not take: a call passing one answers in TypeScript); any other type "json" (a function, Map, Set or class instance
 //              stops the run).
 //   return:    GameState "state" (a setter), an object with `s: GameState` "act", anything else "read".
 // HAND below holds the exceptions, each with its reason; a function listed there with `skip` is not wrapped.
@@ -30,10 +31,15 @@ const CHECK = process.argv.includes("--check");
 const HAND = {
   // the TypeScript call passes a Map, Set or function the Rust arm builds for itself from the state: they answer in
   // TypeScript until each wrapper drops that argument (the arms are proven by test/rs-action.mjs either way)
-  "actions:siteDeeds": { skip: "kids is a Map the arm reads off the state" },
-  "actions:siteLotArea": { skip: "kids is a Map the arm reads off the state" },
-  "buybox:isOpenSite": { skip: "building is a Set the arm reads off the state" },
-  "value:noiLines": { skip: "occOf is a function" },
+  // an optional cache the TypeScript call may pass and the Rust arm builds for itself from the held state (`kids`:
+  // childrenIndex(s); `building`: the town's open city jobs): "derived", not sent (the TypeScript function itself
+  // uses `kids ?? childrenIndex(s)`)
+  "actions:siteDeeds": { args: ["state", "bbl", "derived"] },
+  "actions:siteLotArea": { args: ["state", "parcels", "bbl", "derived"] },
+  "buybox:isOpenSite": { args: ["state", "parcels", "bbl", "derived"] },
+  // occOf (a caller's own occupancy by use) is a function: Rust's arm does not take it ([bbl, condition, stabilised,
+  // condIdx]), so a call that passes one answers in TypeScript
+  "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
   // on the roll (queries.rs), which the switch finds by identity in the held state
   "value:recoveryOf": { args: ["tenant"] },

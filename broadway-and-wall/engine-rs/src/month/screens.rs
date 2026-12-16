@@ -353,14 +353,6 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
 
 // ---------------------------------------------------------------- batch 4: the screens' small reads
 
-/// actions.ts siteDeeds: the site's root and every deed folded into it (childrenIndex: `merged` in its order).
-pub fn site_deeds(s: &GameState, bbl: &str) -> Vec<String> {
-    let root = s.merged.as_ref().and_then(|m| m.get(bbl)).cloned().unwrap_or_else(|| bbl.to_string());
-    let mut out = vec![root.clone()];
-    if let Some(m) = &s.merged { for (child, parent) in &m.0 { if *parent == root { out.push(child.clone()); } } }
-    out
-}
-
 /// actions.ts saleExchangeNote: the 1031 a sale at `price` opens, in a sentence (saleExchangeLadder's minPrice, gain
 /// and tax); None where it opens none.
 pub fn sale_exchange_note(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, price: f64) -> Option<String> {

@@ -41,5 +41,7 @@ export const sellerCashAtClose: typeof T.sellerCashAtClose = via("sellerCashAtCl
 export const setBroker: typeof T.setBroker = via("setBroker", T.setBroker, {"ret":"act","args":["state","parcels","bbl","json"]});
 export const setBrokerAll: typeof T.setBrokerAll = via("setBrokerAll", T.setBrokerAll, {"ret":"act","args":["state","parcels","json"]});
 export const setSaleInstructions: typeof T.setSaleInstructions = via("setSaleInstructions", T.setSaleInstructions, {"ret":"act","args":["state","bbl","json"]});
+export const siteDeeds: typeof T.siteDeeds = via("siteDeeds", T.siteDeeds, {"ret":"read","args":["state","bbl","derived"]});
+export const siteLotArea: typeof T.siteLotArea = via("siteLotArea", T.siteLotArea, {"ret":"read","args":["state","parcels","bbl","derived"]});
 export const startRenovation: typeof T.startRenovation = via("startRenovation", T.startRenovation, {"ret":"act","args":["json"]});
 export const submitBlindBid: typeof T.submitBlindBid = via("submitBlindBid", T.submitBlindBid, {"ret":"act","args":["state","parcels","bbl","json"]});

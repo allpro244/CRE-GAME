@@ -263,7 +263,7 @@ function QUERIES() {
     sellerOf: q((s, [b]) => E.sellerOf(s, parcels, b), (s) => [...new Set([...s.listings.slice(0, 8).map((l) => l.bbl), ...firmBbls(s), ...sample.slice(0, 12), ...held(s), "9999999999"])].map((b) => [b]),
       { prep: prepSeller, tag: (r) => `${r.kind}${r.holderId ? " held" : ""}` }),
     sellerText: q((s, [k]) => E.sellerText(k), () => KINDS.map((k) => [k])),
-    // actions.ts: a site's deeds (merged children), the 1031's sentence, the opening counter, a ground lease's terms
+    // actions.ts: a site's deeds (merged children; the arm is assembly.rs's), the 1031's sentence, the opening counter, a ground lease's terms
     siteDeeds: q((s, [b]) => E.siteDeeds(s, b), (s) => [...new Set([...held(s), ...Object.keys(s.merged ?? {}), ...Object.values(s.merged ?? {}), "9999999999"])].map((b) => [b]),
       { prep: (x) => { const hs = held(x); if (hs.length) { x.merged ??= {}; for (const b of SAMPLE.slice(0, 1 + Math.floor(rand() * 4))) x.merged[b] = pick(hs); } }, tag: (r) => String(r.length) }),
     saleExchangeNote: q((s, [b, p]) => E.saleExchangeNote(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])),

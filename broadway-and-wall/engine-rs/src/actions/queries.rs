@@ -264,7 +264,6 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (k)
         "sellerText" => or_null(crate::month::tables::get(crate::month::tables::SELLER_TEXT, &b).map(|t| serde_json::json!({ "label": t[0], "blurb": t[1], "holds": t[2] }))),
         // actions.ts
-        "siteDeeds" => ans(Value::from(screens::site_deeds(s, &b))),
         // (s, parcels, game.holdings[bbl], price)
         "saleExchangeNote" => {
             let price = num(args, 1);

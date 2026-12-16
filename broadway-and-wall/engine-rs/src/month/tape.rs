@@ -173,17 +173,32 @@ pub fn income_plan(plan: &str) -> bool { matches!(plan, "hold" | "lease_up_hold"
 #[allow(clippy::too_many_arguments)]
 pub fn print_trade(s: &mut GameState, lp: &LandPx, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, cond: &'static str,
     distress: bool, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) {
-    if !built(rec) { return; }
-    if plan.is_some_and(|p| !income_plan(p)) { return; }
+    let Some(r) = print_trade_read(s, lp, rec, price, cond, distress, off_market, plan, own_mv) else { return };
+    print_trade_write(s, &r, rec, price, buyer, seller, cond, distress, off_market);
+}
+/// What print_trade reads before it writes anything (the only reads of the land price `lp`): the implied cap, and
+/// the appraisal checked against the price.
+#[derive(Clone, Copy)]
+pub struct TradeRead { c: f64, raw: Option<f64>, li_why: Option<f64>, forced: bool, cond_idx: Option<f64> }
+/// print_trade's reads, on the state as it stands (None: no print). A caller with a land price on the state's own
+/// econ reads here and lets the price go before print_trade_write writes (comps.rs record_comp_own).
+pub fn print_trade_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, price: f64, cond: &'static str,
+    distress: bool, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) -> Option<TradeRead> {
+    if !built(rec) { return None; }
+    if plan.is_some_and(|p| !income_plan(p)) { return None; }
     let li = s.listings.iter().find(|l| l.bbl == rec.bbl);
     let li_why = li.and_then(|l| l.whyId).map(|v| v.0);
     let forced = li.and_then(|l| l.reason).is_some_and(|r| r.as_str() != "voluntary");
     let cond_idx = li.and_then(|l| l.condIdx).or_else(|| s.holdings.get(&rec.bbl).and_then(|h| h.condIdx)).map(|v| v.0);
-    let Some(c) = implied_cap(s, lp, rec, &rec.bbl, price, cond, cond_idx, own_mv) else { return };
-    if !distress && !off_market && !forced {
-        let raw = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, &rec.bbl, cond));
-        note_appr_check(s, rec, price, raw);
-    }
+    let c = implied_cap(s, lp, rec, &rec.bbl, price, cond, cond_idx, own_mv)?;
+    let raw = if !distress && !off_market && !forced { Some(own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, &rec.bbl, cond))) } else { None };
+    Some(TradeRead { c, raw, li_why, forced, cond_idx })
+}
+/// print_trade's writes, from its reads.
+pub fn print_trade_write(s: &mut GameState, r: &TradeRead, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, cond: &'static str,
+    distress: bool, off_market: bool) {
+    let TradeRead { c, raw, li_why, forced, cond_idx } = *r;
+    if let Some(raw) = raw { note_appr_check(s, rec, price, raw); }
     let k = rec.class.as_str();
     let mut n = JsMap::new();
     n.set("price", JsNum(crate::jsnum::round(price)));

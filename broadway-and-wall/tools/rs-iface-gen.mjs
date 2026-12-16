@@ -44,6 +44,9 @@ const HAND = {
   // own econ, sent as an empty place); classBuildCostPsf reads econ itself (its costIdx), so it crosses as JSON
   "proforma:leaseUpMonthsOf": { args: ["econslot", "json", "json", "json", "json", "json"] },
   "dev:classBuildCostPsf": { args: ["json", "json"] },
+  // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)
+  "workout:deskCondition": { args: ["lender"] },
+  "pricing:costFloor": { args: ["deskpx", "json", "json"] },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
@@ -93,7 +96,7 @@ const dataTypes = program.getSourceFile(join(SRC, "data", "types.ts"));
 const tableType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelTable"));
 const recType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelRecord"));
 
-const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant", Lender: "lender", DeskPx: "deskpx" };
+const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant" };
 /** A type's alias or interface name, with null and undefined stripped from a union. */
 function named(t) {
   const parts = t.isUnion() ? t.types.filter((u) => !(u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null))) : [t];
@@ -145,8 +148,15 @@ for (const key of wrapped) {
     const sProp = r.getProperty?.("s");
     ret = named(r) === "GameState" ? "state" : sProp && named(checker.getTypeOfSymbolAtLocation(sProp, sf)) === "GameState" ? "act" : "read";
   }
+  // a read that answers undefined and never null: Rust's JSON says null for it, which the switch turns back
+  let undef = hand.undef;
+  if (undef === undefined && ret === "read") {
+    const r = sig.getReturnType();
+    const parts = r.isUnion() ? r.types : [r];
+    undef = parts.some((u) => u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) && !parts.some((u) => u.flags & ts.TypeFlags.Null) || undefined;
+  }
   if (!specs.has(mod)) specs.set(mod, []);
-  specs.get(mod).push([name, { ret, args }]);
+  specs.get(mod).push([name, undef ? { ret, args, undef } : { ret, args }]);
 }
 if (problems.length) { console.error("rs-iface-gen: cannot place\n  " + problems.join("\n  ")); process.exit(1); }
 

@@ -48,6 +48,8 @@ export const GODOT = typeof window !== "undefined" &&
   (!!ipc() || new URLSearchParams(location.search).has("godot"));
 
 const send = (m: object) => ipc()?.postMessage(JSON.stringify(m));
+/** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
+export const godotSend = send;
 
 // HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
 // it ({t:"walk",on}) whether F2 or the map's Walk button changed it; the button asks.

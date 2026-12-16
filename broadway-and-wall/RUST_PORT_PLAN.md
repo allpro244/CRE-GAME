@@ -3920,6 +3920,20 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   out; it stays with the interface and the map, which move to the game engine); sim.ts stopRule (a closure over
   attentionItems: phase 5's switch layer); sim.ts restoreCuts (load-time parcel-table work: creation).
 
+#### The TypeScript game's numbers already differ by browser (listings, 2026-12-15; decided by the chief)
+
+The browser's V8 does not compute `Math.exp`, `log`, `pow`, `sin`, `cos`, `atan`, `cbrt`, `expm1`, `log1p` and
+`log10` as Node's does. Measured on 20,000 inputs, Chromium 158 against Node 22's V8 12.4: exp differs on 1,924,
+pow on 1,934, sin on 698 and log on 182, each in its last bits; sqrt and hypot agree. So the TypeScript game already
+gives slightly different numbers in different browsers and browser versions, and a saved game does not replay
+the same on two machines. The Rust engine uses its own math (fmath, ported from Node's V8: test/rs-math.mjs) and
+gives the same numbers on every machine.
+
+Decision: accept it. Do not port fdlibm to TypeScript, because the TypeScript engine does not outlive the port.
+Every CI and Node proof stays exact, bit for bit against Node's V8, with no tolerance. The one exception is the
+interface switch's shadow **in a browser**: a number within 4 ulp of TypeScript's is counted apart, per function,
+as "the browser's Math" (`ulp` in the report), and never as the same.
+
 #### The interface switch (listings, approved by the chief 2026-12-15)
 
 The screens' calls into the engine (rs-interface's list) answered by Rust's action entry, behind
@@ -3992,7 +4006,6 @@ and `advanceUntilAttention` on a played game, two seeds, 48 months: the same 77 
     measured in PR 4.
 
 #### The month's opening in Rust (2026-12-15)
-
 The runner's month (month/runner.rs) no longer starts in TypeScript: `ts("monthSetup")` is gone. Its first entries
 are advanceMonth's prologue, `migrateHolderIds` and `registerMix` (When::Prologue: they run when the caller says the
 month is advanceMonth's, Ctx.prologue; a run of months, advanceUntilAttention, has none), then the set-up:
@@ -4005,9 +4018,7 @@ copy (cloneState) is no step: the held state is Rust's own, never the caller's o
 opens the month (before the prologue and the set-up), so a held month does not cross at its start. The runner's
 month has one TypeScript entry left, firmsYield. Proof: rs-runner (12 months, both seeds), rs-drive --held --split
 and rs-shadow --split (3 months, both seeds); a TypeScript-only game is unchanged (state-ab, 8 months, the same hashes).
-
 #### Rust's table is the table of record for cuts (2026-12-15)
-
 A lot cut by a split (tickSplits) or a save's cut lots (restoreCuts) are cut in Rust's table (state::PARCELS), and
 the game's TypeScript table, which serves the screens, is filled from it: the steps answer the lots added and every
 piece's record, and lotsplit.ts `adoptCuts` puts them in (new lots in the order Rust added them; the table's version
@@ -4017,15 +4028,144 @@ path goes through sim.ts `restoreCutsHere`: Rust's table where a driver is insta
 Rust writes has its type's field order and no key for a field TypeScript clears to undefined; its values, and the
 table's order of lots, are TypeScript's. Proof: rs-load (each save's cuts, by TypeScript and through Rust's table,
 both seeds) and rs-drive --held --split (the months and the game's table after them).
+  PR 4, the page (listings, 2026-12-15):
+  - `src/iface/page.ts` is loaded only under `?iface=rs|shadow`, through a dynamic import in main.tsx. It fetches the
+    typed build from beside the page (`node tools/engine-rs.mjs --typed-web`, never shipped), instantiates it
+    asynchronously on the page's thread, and follows the store's `game` and town. Until the build is ready, and if
+    it is not there, every call is TypeScript with nothing else done.
+  - Rust's read arms now answer on the held state in place, not on a copy (`rs-action --held` proves each leaves
+    it as it was). That took the page's Rust time from 32 s to 7.4 s for 2 months.
+  - **`tools/iface-probe.mjs`** (Playwright, dev server, `?iface=shadow`): break ground, then play months and open
+    every desk after each. Measured over 2 months:
+    - 6,094 calls; Rust answered 5,264;
+    - 48 within 4 ulp (the browser's Math: demandNow 32, inPlace 14, submarkets 2);
+    - **1 difference**: a submarkets `rentSum` (54,170.910185610905 against ...95), about 5 ulp. It is a sum of
+      many terms, each carrying the browser's last bits, and Node's rs-iface finds submarkets identical;
+    - **0 TypeScript reads wrote the state**;
+    - 830 calls fell through on a holding that is not the store state's own (a screen's derived view);
+    - 39 crossings, about 6 s of the 7.4 s.
+    The most called reads are useSf, demandNow, districtLabel, inPlace, scoreParts, useRentableSf, uses and walt.
 
 ### Phase 6 — the desktop app runs the native engine
 
-The shell from track D switches from the TypeScript engine in a worker to
-the native Rust engine in the app's own process, on every core. The page
-gets each month's state from the engine as the sim worker hands it over
-today; the state is large (31 MB late on the giant map), so it crosses as a
-binary snapshot or only the parts the screen draws, not as JSON. When the
-owner retires the HTML file, the WebAssembly build goes with it.
+The desktop app is a Godot 4 window with the React panels in a web view (godot_wry; AGENTS.md;
+`prototypes/street-block/`, `src/godot/bridge.ts`). The page and Godot talk in small JSON messages, asynchronously
+(`window.ipc.postMessage` one way, document `message` events the other). The engine moves out of the page into
+Godot's process as native Rust.
+
+#### The design (listings, 2026-12-15; prep only, nothing built)
+
+- **One GDExtension, `engine-gd`**: a crate beside engine-rs that depends on it (typed-state) and on gdext (the
+  `godot` crate). godot_wry is itself a Rust GDExtension, so the export already ships one. It exposes one class,
+  `BwEngine`, with the calls the WebAssembly build has, taking and returning the same strings: `parcels_load`,
+  `adjacency_load`, `state_hold`, `iface_call`, `state_held`, `month_run_held`, `creation_json`. The protocol
+  the interface switch proved (#1426, #1444) carries over unchanged.
+- **One engine thread.** The engine's state is thread-local: the held state, the town, and the memos (16
+  `thread_local!`s, all `Rc`/`RefCell`). So `BwEngine` starts one OS thread that owns all of it, and every call is
+  a job sent to it. GDScript gets the answer as a signal, so a 1–2 s month never stalls Godot's frame. Nothing
+  thread-unsafe crosses.
+- **The held state lives there.** It is held once and kept across months: `month_run_held` runs the month on it
+  and the interface's calls answer on it. One copy, in the app's process.
+- **The panels' calls.** The page posts `{t:"eng", id, name, args, read}`; shell.gd hands it to `BwEngine`; the
+  answer comes back as `{t:"eng-r", id, head, ret, state?}`. **This path is asynchronous.** The interface
+  switch's calls are synchronous (a screen reads a number while it renders), so in order:
+  1. **The month runs natively** (the CPU is there). The page sends "advance" and gets the state back once a
+     month. Its own TypeScript keeps answering the screens' reads on that state, as today.
+  2. **The player's actions go native** (a click can wait). The store's action awaits `{t:"eng"}` and sets
+     `game` from the answer. About 115 store actions turn async, done behind the same flag, module by module.
+  3. **Reads go native last**, and only if the page needs it: either by making the screens' engine reads async
+     (a large interface change), or by keeping the switch's WebAssembly on the page for reads, with a second
+     held copy refreshed once a month.
+- **The firms on many cores** (firmsYield's helpers). Today the helpers are JavaScript workers (simWorker's shards).
+  Natively they become a pool of engine threads, each with its own town and a read-only copy of the state at the
+  yield, each deciding its share of the firms. The thread-locals isolate them for free (measured below). Sharing one
+  copy instead (`Arc` state, the town in a `OnceLock`) is phase 5's data-layout work; until then each helper costs
+  a hold (31 ms at month 12 on the test town).
+- **Saves and the browser build stay TypeScript.** The one-file HTML keeps the TypeScript engine (or the wasm
+  switch). Only the desktop app runs native.
+
+#### Measured today (2026-12-15; seed 550991, the test town, month 12, a 5.5 MB state; 4 cores; `tools/native-bench/`)
+
+| | TypeScript (Node) | native Rust |
+|---|---|---|
+| a month (month 13) | **2,436 ms** (2,401 in the 94 ported steps) | each ported step alone on the month-13 state: **1,510 ms** (see 2) |
+| tickRivals | 864 ms | 195 ms |
+| the state in / out | JSON.parse 22 ms / stringify 117 ms | hold 31 ms / out 16 ms |
+| the town in | (resident) | 5 ms |
+| a screen read (useSf, uses, demandNow, districtLabel, scoreParts) | 0.43 µs (resolveRec 2.9 µs) | **~165 µs**, the same for each |
+| 1 / 2 / 4 threads, each its own town and state, 2 firms' turns each | — | 484 / 493 / 539 ms wall (they scale) |
+
+- **gdext builds**: `godot` 0.3.5 with engine_rs (typed-state) as a cdylib builds in 5 m 50 s cold. The `.so` is
+  31 MB, not stripped and without LTO.
+- **Not measurable here** (no Godot and no display in the container):
+  - loading the extension in Godot;
+  - wry's message throughput for a multi-MB state on Windows (WebView2);
+  - a Windows build.
+
+  These are the next measurements, on a Windows runner or the owner's machine.
+
+**Findings to act on before the switch-over:**
+1. **A Rust read resolves its lot again every call** (`resolve_rec`: the cornice datum, the town's maturity, the
+   site's ground multiplier, a fresh TownSnap): ~165 µs, against TypeScript's 2.9 µs `resolveRec`. A memo of
+   resolved records kept with the held state (cleared when the state is held again, an action lands, or the month
+   runs) should bring reads to TypeScript's order.
+2. ~~refreshDevelopmentFeasibility runs every month natively~~ **Withdrawn (the bench's error):** Rust has
+   TypeScript's skip (devfeas.rs, `sitePencil && month % 12 != 0`). The dumped state was at month 12 and the bench
+   started the runner after `monthSetup`, which is where the month advances, so the step ran as January's annual
+   refresh. Measured again with the state at month 13, each ported step alone on that state:
+   - native, **1,510 ms in 99 steps**, against TypeScript's 2,401 ms in its 94;
+   - **two steps are slower natively than in TypeScript**: `reviewTape` 421 ms against 185, and `tickOffTape`
+     327 against 166 (likely a memo TypeScript keeps and the port rebuilds). They are the next to profile;
+   - `tickRivals` 364 against 864.
+3. A fair whole-month comparison needs the runner over real months (rs-runner's stretches, natively). This table's
+   month row is a single state, not a run.
+
+#### The Windows build, checked from Linux (listings, 2026-12-16)
+
+The owner plays on Windows; the containers are Linux. What can be built or checked here, and what cannot:
+
+- **The extension cross-builds for Windows**: `engine_gd.dll` (27 MB) with mingw (`x86_64-pc-windows-gnu`) in
+  6 m 18 s. It exports `gdext_rust_init`, and it imports only Windows' own libraries (KERNEL32, ntdll, msvcrt,
+  bcryptprimitives, the synch API set). It needs no mingw runtime DLL beside it. `tools/engine-gd-test.mjs` builds
+  and copies it when `BW_GODOT` is a Windows `.exe`, and the `.gdextension` it writes lists it.
+- **The game's Windows export** is already built from Linux by the release script (`tools/release.sh`, Godot 4.8's
+  Windows export template). godot_wry's Windows library comes from its release.
+- **Not checkable here**: Wine is the nearest, and it does not run in these containers (`wine cmd /c ver` dies
+  with "double free or corruption"). So nothing has run the Windows build yet.
+
+**For the owner, on a Windows machine** (each a few minutes once the build is on it):
+0. **The full release run**: `prototypes/street-block/tools/release.sh` (or its steps 2-5 where the assets are
+   already built). The export now carries the native engine. `tools/package-engine-gd.sh`, called by
+   export-shell-godot.sh, puts `engine_gd.dll` and `libengine_gd.so` under `addons/engine_gd/` with their
+   `.gdextension`, and the typed WebAssembly in `ui/engine-rs-typed/` (the export's include filter takes it). It
+   checks every path the `.gdextension` names. Proved here with `--dry-run`: the files land where the
+   `.gdextension` and the page expect them, and headless Linux Godot loads the packaged extension from
+   `addons/engine_gd/` and gets an answer from its engine thread. The release itself (Blender, the assets, the
+   export templates) was not run here. The Windows zip should now hold `engine_gd.dll` beside the exe.
+1. Start the Windows build with `--native-engine`. The page should report `eng-ready: on`; with `--ipc-log` the
+   shell prints the page's messages.
+2. Play a month: the month should turn, and the page's `window.__sim.where()` should read `native`. This proves
+   engine-gd's DLL loads in Windows Godot, the engine thread runs, and WebView2 carries a multi-MB state through
+   `post_message`.
+3. Time a month on the default and the giant map, native against the browser build. This is the number phase 6
+   is for.
+4. The desks' reads and actions in the page's Rust (`?iface=rs`, which the shell adds under `--native-engine`):
+   the typed WebAssembly is beside the page (`res://ui/engine-rs-typed/`, step 0). Check that the web view
+   loads it from `res://` (a module import and a wasm fetch through godot_wry's protocol).
+5. If a giant late state (~31 MB) stalls WebView2's `post_message`, send only what the screen draws, as phase 6
+   says.
+
+#### The PRs, in order (each shown to the chief before it is built)
+
+1. `engine-gd`: the crate, `BwEngine` and its engine thread, and a headless Godot test that loads it and runs one
+   month on a held state against `month_run`.
+2. shell.gd and `src/godot/bridge.ts`: the `{t:"eng"}` messages, and an async engine client in the page.
+3. The month native in the app: the store's advance goes to `BwEngine` under the Godot shell (a flag first),
+   with the state back once a month. Proof: rs-drive's held month, and the same month through the client.
+4. The findings above: the record memo, and reviewTape's and tickOffTape's native cost.
+5. The player's actions async through the native engine.
+6. The firms' helpers as engine threads.
+7. When the owner retires the one-file HTML, the WebAssembly build goes with it.
 
 ## Expected payoff (estimates, to be replaced by measurements)
 

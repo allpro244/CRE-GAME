@@ -20,6 +20,9 @@ import { applyTheme } from "./ui/theme";
 
 applyTheme();
 
+// The interface switch (src/iface; RUST_PORT_PLAN.md): only `?iface=rs|shadow` loads it, so the shipped page never does.
+if (/[?&]iface=(rs|shadow)\b/.test(location.search)) void import("./iface/page").then((m) => m.startIface());
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

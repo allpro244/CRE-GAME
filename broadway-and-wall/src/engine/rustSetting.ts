@@ -12,7 +12,7 @@
  *
  * RUST_DEFAULT flips in its own PR, once the switch-on checklist in RUST_PORT_PLAN.md has passed.
  */
-export const RUST_DEFAULT = false;
+export const RUST_DEFAULT = true;
 
 export function rustAsked(): boolean {
   let v: string | null | undefined;

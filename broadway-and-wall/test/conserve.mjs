@@ -7,6 +7,9 @@
 //   RS_TYPED=<dir> pnpm conserve  the month driven by the Rust engine wherever a step is ported, the state held
 //                                 in Rust between steps (src/engine/rsDrive.ts; build <dir> with
 //                                 node tools/engine-rs.mjs --typed-state <dir>); RS_CROSS=1 crosses at every step
+//   RS_TYPED=<dir> RS_IFACE=1 pnpm conserve   THE GAME ON RUST (the switch-on gate): the month held in Rust, and the
+//                                 bot's every call through the interface switch, answered in Rust (src/iface);
+//                                 BW_IFACE=shadow answers in TypeScript and lists every call Rust answers otherwise
 //
 // SHORT BY DEFAULT (2026-12-08). Seven seeds x fifty years one after another
 // took about 80 minutes, so the check CLAUDE.md asks for after every money
@@ -49,12 +52,30 @@ assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);   // a file URL: Windows paths are not import specifiers
+// RS_IFACE=1 (with RS_TYPED): THE GAME ON RUST (RUST_PORT_PLAN.md, the switch-on): the month held in Rust as below, and
+// the bot's every engine call (its buys, loans, sales, reads) through the interface switch in `rs` mode, answered by
+// Rust on a second instance of the typed build (the month's drive holds its own state). The bundle is the engine with
+// the switch's wrappers over it (test/iface-bundle.mjs), built once by the parent.
+const IFACE = !!process.env.RS_IFACE;
+if (IFACE && !process.env.RS_TYPED) { console.error("conserve: RS_IFACE needs RS_TYPED=<dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
+if (IFACE) {
+  process.env.BW_IFACE ||= "rs";   // BW_IFACE=shadow: TypeScript answers, Rust is asked too, and every difference is listed
+  if (!process.env.CONSERVE_CHILD && !(await import("./iface-bundle.mjs")).buildIfaceBundle()) process.exit(1);
+}
+const E = await import(pathToFileURL(join(HERE, IFACE ? ".engine-iface.mjs" : ".engine.mjs")).href);   // a file URL: Windows paths are not import specifiers
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 // RS_TYPED=<dir>: the typed Rust engine that drives the month (phase 4's switch-on, src/engine/rsDrive.ts)
 const RS = process.env.RS_TYPED ? (await import("node:module")).createRequire(import.meta.url)(join(process.env.RS_TYPED, "engine_rs.js")) : null;
+// the switch's own instance of the typed build (its memory apart from the month's drive)
+const RS_PAGE = IFACE ? await (async () => {
+  const { cpSync, mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "conserve-page-rs-"));
+  cpSync(process.env.RS_TYPED, dir, { recursive: true });
+  return (await import("node:module")).createRequire(import.meta.url)(join(dir, "engine_rs.js"));
+})() : null;
 const FULL = !!process.env.CONSERVE_FULL;
 const SEEDS = (process.env.SEEDS ?? (FULL ? "550991,12007,73303,11,22,33,4242" : "550991,12007,22")).split(",").map(Number);
 const HZ = Number(process.env.HZ ?? (FULL ? 600 : 240));
@@ -110,10 +131,12 @@ async function runSeed(seed) {
   const breaks = [];
   let worst = 0, cum = 0;
   const drive = RS ? E.installRsDrive(RS, { parcels: () => parcels, bbls: () => bbls }, adjacency, { held: !process.env.RS_CROSS }) : null;
+  if (IFACE) { E.install(RS_PAGE, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => g.cutOrder?.length ?? 0 }); E.ifaceReset(); }   // as the page does (iface/page.ts): a cut reloads the table
   const t0 = performance.now();
 
   for (let m = 0; m < HZ; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    if (IFACE) E.ifaceState(g);
     g = bot.step(g, parcels, m);
 
     const nb = bookTotals(g), nl = g.loc?.balance ?? 0, nd = depositsHeld(g);
@@ -151,12 +174,24 @@ async function runSeed(seed) {
   totalBreaks += breaks.length;
   funded += bot.funded;
   for (const k of [...IN, ...OUT]) coverage[k] += Math.abs(bookTotals(g)[k] ?? 0);
-  // HASH=1: the end state's fingerprint, for proving a refactor changed nothing.
+  // HASH=1: the end state's fingerprint, for proving a refactor changed nothing. HASH=canon: with every object's keys
+  // sorted and Infinity, -0 and NaN told apart, so a state Rust wrote (its own key order) hashes as TypeScript's
   if (process.env.HASH) {
     const { createHash } = await import("node:crypto");
-    console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(JSON.stringify(g)).digest("hex").slice(0, 16)}`);
+    const canon = (x) => typeof x === "number" ? (Number.isFinite(x) ? (Object.is(x, -0) ? "#-0" : x) : `#${x}`)
+      : !x || typeof x !== "object" ? x : ArrayBuffer.isView(x) ? [x.constructor.name, ...x]
+      : Array.isArray(x) ? x.map(canon) : Object.fromEntries(Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => [k, canon(x[k])]));
+    const text = process.env.HASH === "canon" ? JSON.stringify(canon(g)) : JSON.stringify(g);
+    console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`);
   }
-  rows.push({ seed, breaks, worst, cum, ms, rs: drive ? { driven: Object.values(drive.driven).reduce((a, b) => a + b, 0), crossings: drive.crossings } : undefined });
+  // the bot's calls through the switch: how many Rust answered, and why the rest fell through to TypeScript
+  const iface = IFACE ? Object.values(E.ifaceReport()).reduce((a, c) => {
+    a.calls += c.calls; a.rs += c.rs;
+    for (const [k, n] of Object.entries(c.fell)) a.fell[k] = (a.fell[k] ?? 0) + n;
+    return a;
+  }, { calls: 0, rs: 0, fell: {} }) : undefined;
+  if (IFACE && process.env.BW_IFACE === "shadow") for (const [n, c] of Object.entries(E.ifaceReport())) if (c.differ) console.log(`SHADOW ${seed} ${n}: ${c.differ} of ${c.calls} differ; ${c.diffs.slice(0, 2).map((d) => `${d.path} ts ${JSON.stringify(d.ts)?.slice(0, 120)} rs ${JSON.stringify(d.rs)?.slice(0, 120)}`).join("; ")}`);
+  rows.push({ seed, breaks, worst, cum, ms, iface, rs: drive ? { driven: Object.values(drive.driven).reduce((a, b) => a + b, 0), crossings: drive.crossings } : undefined });
 }
 
 if (CHILD || SEEDS.length === 1) {
@@ -192,7 +227,7 @@ console.log(`\nCONSERVATION — does every dollar come from somewhere?`);
 console.log(`${SEEDS.length} seeds x ${HZ} months, a player leasing at market and buying on a clock\n`);
 console.log(`seed        out of balance   worst single month   cumulative unexplained   time${RS ? "   (Rust-driven)" : ""}`);
 for (const r of rows) {
-  console.log(`${String(r.seed).padEnd(12)}${String(r.breaks.length ? ">=" + r.breaks.length : "none").padEnd(17)}${M(r.worst).padStart(14)}${M(r.cum).padStart(24)}${`${(r.ms / 1000).toFixed(1)} s`.padStart(9)}${r.rs ? `   ${r.rs.driven} Rust steps, ${r.rs.crossings} crossings` : ""}`);
+  console.log(`${String(r.seed).padEnd(12)}${String(r.breaks.length ? ">=" + r.breaks.length : "none").padEnd(17)}${M(r.worst).padStart(14)}${M(r.cum).padStart(24)}${`${(r.ms / 1000).toFixed(1)} s`.padStart(9)}${r.rs ? `   ${r.rs.driven} Rust steps, ${r.rs.crossings} crossings` : ""}${r.iface ? `; the bot's calls ${r.iface.rs} of ${r.iface.calls} answered by Rust${Object.keys(r.iface.fell).length ? ` (fell: ${Object.entries(r.iface.fell).map(([k, n]) => `${k} ${n}`).join(", ")})` : ""}` : ""}`);
   for (const b of r.breaks) {
     console.log(`   m${String(b.m).padStart(3)}  unexplained ${M(b.resid)}${b.resid > 0 ? "   (money APPEARED — a liability released with no entry)" : "   (money VANISHED — a payment nobody booked)"}`);
     console.log(`         dCash ${b.dCash}  dLoc ${b.dLoc}  dDeposits ${b.dDep}  books ${JSON.stringify(b.parts)}`);
@@ -213,6 +248,8 @@ console.log(`\n${"=".repeat(64)}`);
 // principal movement through the identity. `sold` stays exempt — the bot only
 // lists when it is short.
 const REQUIRED = ["noi", "interest", "borrowed", "debtSvc", "leasing", "capex", "taxes", "bought", "dev", "ga", "lpCalled", "lpDistributed"];
+// with the switch on, Rust must have answered the bot (a switch that answered nothing proves nothing)
+if (IFACE && !rows.some((r) => r.iface?.rs > 0)) { console.error("FAIL  RS_IFACE: Rust answered none of the bot's calls"); process.exitCode = 1; }
 const dead = REQUIRED.filter((k) => coverage[k] === 0);
 console.log(`ledger exercised: ${[...IN, ...OUT].map((k) => `${k} ${coverage[k] ? "yes" : "NO"}`).join("  ")}`);
 console.log(`funds raised: ${funded} (LP calls, fees and distributions settled through this identity)`);

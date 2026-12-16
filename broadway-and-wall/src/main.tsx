@@ -18,13 +18,15 @@ import "./ui/declutter.css";
 import "./ui/hud.css";
 import { applyTheme } from "./ui/theme";
 import { startIface } from "./iface/page";
+import { ifaceMode } from "./iface/runtime";
 
 applyTheme();
 
-// The interface switch (src/iface; RUST_PORT_PLAN.md): only `?iface=rs|shadow` starts it. It is imported statically,
+// The interface switch (src/iface; RUST_PORT_PLAN.md): `?iface=rs|shadow`, or the one setting (`?rust=on`,
+// engine/rustSetting.ts), starts it. It is imported statically,
 // because the one-file build (pnpm package:onefile, the desktop app's page) takes exactly one JS chunk; the typed engine
 // it loads is fetched from beside the page, never bundled.
-if (/[?&]iface=(rs|shadow)\b/.test(location.search)) void startIface();
+if (ifaceMode() !== "ts") void startIface();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

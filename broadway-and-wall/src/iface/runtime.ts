@@ -21,6 +21,8 @@
  */
 import { resolveRec } from "@/engine/value";
 import { migrateNegs } from "@/engine/acquire";
+import { loanBookTouched } from "@/engine/rivalDebt";
+import { rustAsked } from "@/engine/rustSetting";
 import type { GameState, Holding } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
@@ -66,7 +68,9 @@ function modeAsked(): Mode {
   let m: string | null | undefined;
   try { m = new URLSearchParams(globalThis.location?.search ?? "").get("iface"); } catch { m = null; }
   m ??= (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_IFACE;
-  return m === "rs" || m === "shadow" ? m : "ts";
+  if (m === "rs" || m === "shadow" || m === "ts") return m;
+  // not named: the one setting (engine/rustSetting.ts) turns it on
+  return rustAsked() ? "rs" : "ts";
 }
 /** Read once, when the wrappers are made: `ts` makes them the engine's own functions. */
 const MODE: Mode = modeAsked();
@@ -288,9 +292,10 @@ type Answer = { v: unknown } | { why: string };
 /**
  * A STATE BACK FROM RUST IS A SAVE READ BACK (engine/rsDrive.ts does the same): JSON writes Infinity as null, and an
  * approached owner's open-ended clock (negs[].T) comes back null; the game's own load fix-up (acquire.ts migrateNegs)
- * makes it whole. Every state the switch takes from Rust goes through it.
+ * makes it whole; and the loan book is a new object under TypeScript's loan index, so its revision moves
+ * (rivalDebt.ts loanBookTouched). Every state the switch takes from Rust goes through it.
  */
-function landed(s: GameState): GameState { migrateNegs(s); return s; }
+function landed(s: GameState): GameState { migrateNegs(s); loanBookTouched(); return s; }
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
 function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!engine) return { why: "no engine" };
@@ -332,6 +337,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
   let next = s;
+  // THE CROSSING IS A SAVE AND A LOAD (as engine/rsDrive.ts lands the month): landed() (above)
   if (after) { next = landed(JSON.parse(after, reviver) as GameState); heldObj = next; }
   if (spec.ret === "state") return { v: next };
   return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };

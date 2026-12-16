@@ -124,15 +124,18 @@ for (const seed of SEEDS) {
   for (let m = 0; m <= MONTHS; m++) {
     if (m > 0) { E.ifaceBypass(true); g = E.advanceMonth(g, parcels, bbls, adjacency); E.ifaceBypass(false); }
     const text = JSON.stringify(g, replacer);
+    // each case's state as the game loads one (JSON writes an open owner clock, negs[].T = Infinity, as null; the
+    // load puts it back, as the switch does with a state Rust hands back: RUST_PORT_PLAN.md, the switch-on)
+    const load = () => { const st = JSON.parse(text, reviver); E.migrateNegs(st); return st; };
     for (const [name, A] of SHARDED) {
       if (!A.ts) continue;
       { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|0`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       E.ifaceBypass(true);
       let cs;
-      try { cs = A.cases(JSON.parse(text, reviver)).slice(0, 3); } catch { cs = []; }
+      try { cs = A.cases(load()).slice(0, 3); } catch { cs = []; }
       E.ifaceBypass(false);
       for (const args of cs) {
-        const run = (bypass, st = JSON.parse(text, reviver)) => {
+        const run = (bypass, st = load()) => {
           E.ifaceBypass(bypass);
           E.ifaceState(st);
           try { return { st, v: A.ts(st, args) }; } catch (e) { return { st, e: String(e?.message ?? e) }; } finally { E.ifaceBypass(false); }

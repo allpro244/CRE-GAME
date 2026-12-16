@@ -173,17 +173,25 @@ for (const key of wrapped) {
   if (sigs.length !== 1) { problems.push(`${key}: ${sigs.length} signatures (name it in HAND)`); continue; }
   const sig = sigs[0];
   let states = 0;
-  const args = hand.args ?? sig.getParameters().map((p) => {
+  // each parameter by name and type; a rest tuple (`...a: Parameters<typeof refinanceUncapped>`, the capped
+  // wrappers) is its elements, by their labels: read as one parameter, the whole state crossed as the first argument
+  const params = sig.getParameters().flatMap((p) => {
     const t = checker.getTypeOfSymbolAtLocation(p, sf);
+    if (!p.valueDeclaration?.dotDotDotToken) return [{ name: p.getName(), t }];
+    if (!checker.isTupleType(t)) { problems.push(`${key}: rest parameter ${p.getName()} is not a tuple (name it in HAND)`); return []; }
+    const labels = t.target.labeledElementDeclarations ?? [];
+    return checker.getTypeArguments(t).map((e, i) => ({ name: labels[i]?.name?.getText() ?? `${p.getName()}${i}`, t: e }));
+  });
+  const args = hand.args ?? params.map(({ name: pn, t }) => {
     let k = NAMED[named(t)];
     if (k === "state" && states++) k = "json";
-    if (!k && /^rec/i.test(p.getName()) && checker.isTypeAssignableTo(recType, t)) k = "rec";
+    if (!k && /^rec/i.test(pn) && checker.isTypeAssignableTo(recType, t)) k = "rec";
     // the town by another name (`parcels: Record<string, ParcelRecord>`: value.ts resolveRec)
-    if (!k && p.getName() === "parcels" && checker.isTypeAssignableTo(tableType, t)) k = "parcels";
-    if (!k && p.getName() === "bbl" && t.flags & ts.TypeFlags.String) k = "bbl";
+    if (!k && pn === "parcels" && checker.isTypeAssignableTo(tableType, t)) k = "parcels";
+    if (!k && pn === "bbl" && t.flags & ts.TypeFlags.String) k = "bbl";
     if (k) return k;
     const w = notJson(t);
-    if (w) problems.push(`${key}: parameter ${p.getName()} is ${w}`);
+    if (w) problems.push(`${key}: parameter ${pn} is ${w}`);
     return "json";
   });
   let ret = hand.ret;

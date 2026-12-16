@@ -25,7 +25,7 @@
   },
   {
    "name": ["STYLE_OF", ".style"],
-   "files": ["src/map/real/"],
+   "files": ["src/map/real/", "src/design/facades.ts"],
    "reason": "The map's architecture: facades.ts STYLE_OF and patternbook entries' style are a building family's architectural style, not a firm's style."
   },
   {

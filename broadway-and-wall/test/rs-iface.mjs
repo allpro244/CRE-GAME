@@ -54,9 +54,12 @@ if (!process.env.RS_IFACE_CHILD) {
 const MODE = process.env.RS_IFACE_CHILD;
 const { ACTIONS, E, parcels, bbls, adjacency, appWhere, city, reseed, replacer, reviver } = await import("./rs-action/common.mjs");
 if (E.ifaceMode() !== process.env.BW_IFACE) { console.error(`FAIL  the switch reads mode ${E.ifaceMode()}, asked ${process.env.BW_IFACE}`); process.exit(1); }
+/** The Rust engine the switch is installed with (rs, shadow). */
+let RS = null;
 if (MODE === "rs" || MODE === "shadow") {
   const { createRequire } = await import("node:module");
-  E.install(createRequire(import.meta.url)(`${arg("--typed")}/engine_rs.js`), { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 });
+  RS = createRequire(import.meta.url)(`${arg("--typed")}/engine_rs.js`);
+  E.install(RS, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 });
 }
 const NAMES = readdirSync(GEN).flatMap((f) => [...readFileSync(join(GEN, f), "utf8").matchAll(/^export const (\w+):/gm)].map((m) => m[1]));
 
@@ -89,14 +92,20 @@ if (MODE === "shadow") {
   else console.log(`ok    shadow: a read that writes its state is reported (${c.diffs[0]?.path})`);
   E.ifaceReset();
 }
-// THE CREATION CHAIN as the town worker calls it (first: a Rust panic later in the replay leaves no engine) (state/townWorker.ts): firstListings(newGame(...)), the engine's own
-// against the switch's; in rs, newGame made in Rust and held, and firstListings answered on it with no crossing
+// THE CREATION CHAIN as the town worker calls it (state/townWorker.ts): firstListings(newGame(...)), the engine's own
+// against the switch's; in rs, newGame made in Rust and held, and firstListings answered on it with no crossing. First,
+// so a Rust panic later in the replay cannot leave it without an engine; and each side on its own copy of the table
+// (firstListings writes it: a lot's conversion), the game's own town installed again after, so the replay's town is
+// the same in both engines
 for (const seed of SEEDS) {
   const before = MODE === "rs" ? structuredClone(E.ifaceReport()) : null;
+  const tsTable = JSON.parse(JSON.stringify(parcels)), rsTable = JSON.parse(JSON.stringify(parcels));
+  if (RS) E.install(RS, { parcels: () => rsTable, adjacency: () => adjacency ?? null, cuts: () => 0 });
   E.ifaceBypass(true);
-  const want = E.firstListings(E.newGame(seed + 7, parcels, 3_000_000, undefined, appWhere(city)), parcels, bbls);
+  const want = E.firstListings(E.newGame(seed + 7, tsTable, 3_000_000, undefined, appWhere(city)), tsTable, Object.keys(tsTable));
   E.ifaceBypass(false);
-  const got = E.firstListings(E.newGame(seed + 7, parcels, 3_000_000, undefined, appWhere(city)), parcels, bbls);
+  const got = E.firstListings(E.newGame(seed + 7, rsTable, 3_000_000, undefined, appWhere(city)), rsTable, Object.keys(rsTable));
+  if (RS) E.install(RS, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 });
   checked++;
   // the whole game as it crosses (JSON: no -0), value for value, and every map in TypeScript's order where Rust's is
   // sorted (serde_json's Map: a map a later step walks); a record's field order is its type's (Rust writes a state in

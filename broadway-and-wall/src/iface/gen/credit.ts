@@ -7,7 +7,7 @@ import { via } from "../runtime";
 export const drawLoc: typeof T.drawLoc = via("drawLoc", T.drawLoc, {"ret":"act","args":["state","parcels","json"]});
 export const fundableNow: typeof T.fundableNow = via("fundableNow", T.fundableNow, {"ret":"read","args":["state","parcels","json"]});
 export const lineCovenant: typeof T.lineCovenant = via("lineCovenant", T.lineCovenant, {"ret":"read","args":["state","parcels"]});
-export const lineLender: typeof T.lineLender = via("lineLender", T.lineLender, {"ret":"read","args":["state"]});
+export const lineLender: typeof T.lineLender = via("lineLender", T.lineLender, {"ret":"read","args":["state"],"undef":true});
 export const locAvailable: typeof T.locAvailable = via("locAvailable", T.locAvailable, {"ret":"read","args":["state","parcels"]});
 export const locDrawFor: typeof T.locDrawFor = via("locDrawFor", T.locDrawFor, {"ret":"read","args":["state","parcels","json","json"]});
 export const locLimit: typeof T.locLimit = via("locLimit", T.locLimit, {"ret":"read","args":["state","parcels"]});

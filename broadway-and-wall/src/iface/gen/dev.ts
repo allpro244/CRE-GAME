@@ -7,7 +7,7 @@ import { via } from "../runtime";
 export const adaptiveReuseEligibility: typeof T.adaptiveReuseEligibility = via("adaptiveReuseEligibility", T.adaptiveReuseEligibility, {"ret":"read","args":["state","parcels","bbl"]});
 export const btsTermY: typeof T.btsTermY = via("btsTermY", T.btsTermY, {"ret":"read","args":["json"]});
 export const cityValueToReplacement: typeof T.cityValueToReplacement = via("cityValueToReplacement", T.cityValueToReplacement, {"ret":"read","args":["state"]});
-export const classBuildCostPsf: typeof T.classBuildCostPsf = via("classBuildCostPsf", T.classBuildCostPsf, {"ret":"read","args":["econ","json"]});
+export const classBuildCostPsf: typeof T.classBuildCostPsf = via("classBuildCostPsf", T.classBuildCostPsf, {"ret":"read","args":["json","json"]});
 export const clearBuildToSuit: typeof T.clearBuildToSuit = via("clearBuildToSuit", T.clearBuildToSuit, {"ret":"state","args":["state","bbl"]});
 export const constructionQuotes: typeof T.constructionQuotes = via("constructionQuotes", T.constructionQuotes, {"ret":"read","args":["state","json","json"]});
 export const demolish: typeof T.demolish = via("demolish", T.demolish, {"ret":"act","args":["json"]});
@@ -19,7 +19,6 @@ export const groundbreakPurseForDesk: typeof T.groundbreakPurseForDesk = via("gr
 export const maxBuildable: typeof T.maxBuildable = via("maxBuildable", T.maxBuildable, {"ret":"read","args":["rec"]});
 export const partGrades: typeof T.partGrades = via("partGrades", T.partGrades, {"ret":"read","args":["rec","json"]});
 export const planAdaptiveReuse: typeof T.planAdaptiveReuse = via("planAdaptiveReuse", T.planAdaptiveReuse, {"ret":"read","args":["state","parcels","bbl","json","json"]});
-export const planDevelopment: typeof T.planDevelopment = via("planDevelopment", T.planDevelopment, {"ret":"read","args":["state","parcels","bbl","json","json","json","json","json","json","json","json","json"]});
 export const programCost: typeof T.programCost = via("programCost", T.programCost, {"ret":"read","args":["rec","state","json","json"]});
 export const programEffect: typeof T.programEffect = via("programEffect", T.programEffect, {"ret":"read","args":["state","rec","holding","json","json"]});
 export const proposeBuildToSuit: typeof T.proposeBuildToSuit = via("proposeBuildToSuit", T.proposeBuildToSuit, {"ret":"act","args":["state","parcels","bbl","json","json","json","json"]});

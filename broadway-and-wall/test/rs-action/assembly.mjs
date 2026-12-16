@@ -63,7 +63,7 @@ export default {
   // actions.ts: the reads the interface makes of a site
   assemblagePressure: q((s, [b]) => E.assemblagePressure(s, adjacency, b), (s) => [...someSite(s), ...s.listings.slice(0, 4).map((l) => l.bbl)].map((b) => [b])),
   mergeCost: q((s, [n]) => E.mergeCost(s, n), () => [[1], [2], [3], [7]]),
-  siteDeeds: q((s, [b]) => E.siteDeeds(s, b), (s) => someSite(s).map((b) => [b])),
+  // siteDeeds: answered here (assembly.rs); its cases are queries.mjs's (merged children, a bbl not in the town)
   siteLotArea: q((s, [b]) => E.siteLotArea(s, parcels, b), (s) => someSite(s).map((b) => [b])),
   hasOwnedSiteNeighbor: q((s, [b]) => E.hasOwnedSiteNeighbor(s, adjacency, b), (s) => someSite(s).map((b) => [b])),
   contiguousOwnedRoots: q((s, [b]) => E.contiguousOwnedRoots(s, adjacency, b), (s) => someSite(s).map((b) => [b])),

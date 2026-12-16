@@ -7,7 +7,6 @@ import { via } from "../runtime";
 export const answerAsk: typeof T.answerAsk = via("answerAsk", T.answerAsk, {"ret":"act","args":["state","parcels","json","json"]});
 export const askNetFor: typeof T.askNetFor = via("askNetFor", T.askNetFor, {"ret":"read","args":["econ","rec","holding","json"]});
 export const autoLeaseRule: typeof T.autoLeaseRule = via("autoLeaseRule", T.autoLeaseRule, {"ret":"read","args":["state","holding","rec"]});
-export const autoLeaseYear: typeof T.autoLeaseYear = via("autoLeaseYear", T.autoLeaseYear, {"ret":"read","args":["state"]});
 export const avgUnitSf: typeof T.avgUnitSf = via("avgUnitSf", T.avgUnitSf, {"ret":"read","args":["rec"]});
 export const blendExtend: typeof T.blendExtend = via("blendExtend", T.blendExtend, {"ret":"act","args":["state","parcels","bbl","json"]});
 export const blendExtendQuote: typeof T.blendExtendQuote = via("blendExtendQuote", T.blendExtendQuote, {"ret":"read","args":["state","rec","holding","json"]});
@@ -17,7 +16,7 @@ export const buyOutTenants: typeof T.buyOutTenants = via("buyOutTenants", T.buyO
 export const buyoutQuote: typeof T.buyoutQuote = via("buyoutQuote", T.buyoutQuote, {"ret":"read","args":["state","bbl"]});
 export const depositAtSigning: typeof T.depositAtSigning = via("depositAtSigning", T.depositAtSigning, {"ret":"read","args":["json"]});
 export const depositsHeld: typeof T.depositsHeld = via("depositsHeld", T.depositsHeld, {"ret":"read","args":["state"]});
-export const exclusiveFeeRate: typeof T.exclusiveFeeRate = via("exclusiveFeeRate", T.exclusiveFeeRate, {"ret":"read","args":["holding","json"]});
+export const exclusiveFeeRate: typeof T.exclusiveFeeRate = via("exclusiveFeeRate", T.exclusiveFeeRate, {"ret":"read","args":["holding","json"],"undef":true});
 export const exclusiveGainM: typeof T.exclusiveGainM = via("exclusiveGainM", T.exclusiveGainM, {"ret":"read","args":["json","json"]});
 export const isCommercial: typeof T.isCommercial = via("isCommercial", T.isCommercial, {"ret":"read","args":["rec"]});
 export const leasableUses: typeof T.leasableUses = via("leasableUses", T.leasableUses, {"ret":"read","args":["rec"]});

@@ -5,4 +5,4 @@ import * as T from "@/engine/stories";
 import { via } from "../runtime";
 
 export const storyRank: typeof T.storyRank = via("storyRank", T.storyRank, {"ret":"read","args":["json","json"]});
-export const writePaper: typeof T.writePaper = via("writePaper", T.writePaper, {"ret":"read","args":["state","json"]});
+export const writePaper: typeof T.writePaper = via("writePaper", T.writePaper, {"ret":"read","args":["state","parcels"]});

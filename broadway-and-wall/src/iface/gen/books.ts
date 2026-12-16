@@ -5,6 +5,6 @@ import * as T from "@/engine/books";
 import { via } from "../runtime";
 
 export const balanceSnapshotView: typeof T.balanceSnapshotView = via("balanceSnapshotView", T.balanceSnapshotView, {"ret":"read","args":["json"]});
-export const booksMonthAsYear: typeof T.booksMonthAsYear = via("booksMonthAsYear", T.booksMonthAsYear, {"ret":"read","args":["json"]});
+export const booksMonthAsYear: typeof T.booksMonthAsYear = via("booksMonthAsYear", T.booksMonthAsYear, {"ret":"read","args":["index:booksMonthly"]});
 export const buildBalanceSheet: typeof T.buildBalanceSheet = via("buildBalanceSheet", T.buildBalanceSheet, {"ret":"read","args":["state","parcels"]});
-export const pnlView: typeof T.pnlView = via("pnlView", T.pnlView, {"ret":"read","args":["state","json"]});
+export const pnlView: typeof T.pnlView = via("pnlView", T.pnlView, {"ret":"read","args":["state","index:pnl"]});

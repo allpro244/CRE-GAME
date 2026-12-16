@@ -5,5 +5,5 @@ import * as T from "@/engine/firmMind";
 import { via } from "../runtime";
 
 export const capitalLabel: typeof T.capitalLabel = via("capitalLabel", T.capitalLabel, {"ret":"read","args":["json"]});
-export const mindOf: typeof T.mindOf = via("mindOf", T.mindOf, {"ret":"read","args":["json","json"]});
+export const mindOf: typeof T.mindOf = via("mindOf", T.mindOf, {"ret":"read","args":["state","rival"]});
 export const planWord: typeof T.planWord = via("planWord", T.planWord, {"ret":"read","args":["json"]});

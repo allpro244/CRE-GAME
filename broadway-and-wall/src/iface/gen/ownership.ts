@@ -7,4 +7,3 @@ import { via } from "../runtime";
 export const allOwners: typeof T.allOwners = via("allOwners", T.allOwners, {"ret":"read","args":["state","parcels"]});
 export const ownerAt: typeof T.ownerAt = via("ownerAt", T.ownerAt, {"ret":"read","args":["state","parcels","bbl"]});
 export const ownerById: typeof T.ownerById = via("ownerById", T.ownerById, {"ret":"read","args":["state","parcels","json"]});
-export const ownerIndex: typeof T.ownerIndex = via("ownerIndex", T.ownerIndex, {"ret":"read","args":["state","parcels"]});

@@ -10,7 +10,8 @@
 //   arguments: the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
 //              Econ "econ", ParcelRecord "rec" (also a parameter named rec that a ParcelRecord can be passed to: the
 //              engine's `rec: { bldgArea; floors }` subsets), Holding "holding", Tenant "tenant", a string named bbl
-//              "bbl" (Rust's arm takes the lot once); any other type "json" (a function, Map, Set or class instance
+//              "bbl" (Rust's arm takes the lot once); in HAND, "derived" (a cache of the state the arm rebuilds: not
+//              sent) and "unsent" (an argument the arm does not take: a call passing one answers in TypeScript); any other type "json" (a function, Map, Set or class instance
 //              stops the run).
 //   return:    GameState "state" (a setter), an object with `s: GameState` "act", anything else "read".
 // HAND below holds the exceptions, each with its reason; a function listed there with `skip` is not wrapped.
@@ -30,10 +31,68 @@ const CHECK = process.argv.includes("--check");
 const HAND = {
   // the TypeScript call passes a Map, Set or function the Rust arm builds for itself from the state: they answer in
   // TypeScript until each wrapper drops that argument (the arms are proven by test/rs-action.mjs either way)
-  "actions:siteDeeds": { skip: "kids is a Map the arm reads off the state" },
-  "actions:siteLotArea": { skip: "kids is a Map the arm reads off the state" },
-  "buybox:isOpenSite": { skip: "building is a Set the arm reads off the state" },
-  "value:noiLines": { skip: "occOf is a function" },
+  // an optional cache the TypeScript call may pass and the Rust arm builds for itself from the held state (`kids`:
+  // childrenIndex(s); `building`: the town's open city jobs): not sent, and a call that passes one answers in
+  // TypeScript ("unsent", as the Build desk's #1488 had it: nothing is assumed about a cache handed in)
+  "actions:siteDeeds": { args: ["state", "bbl", "unsent"] },
+  "actions:siteLotArea": { args: ["state", "parcels", "bbl", "unsent"] },
+  "buybox:isOpenSite": { args: ["state", "parcels", "bbl", "unsent"] },
+  // occOf (a caller's own occupancy by use) is a function: Rust's arm does not take it ([bbl, condition, stabilised,
+  // condIdx]), so a call that passes one answers in TypeScript
+  "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
+  // arms that keep econ's place in their arguments: leaseUpMonthsOf reads from position 1 ("econslot": the state's
+  // own econ, sent as an empty place); classBuildCostPsf reads econ itself (its costIdx), so it crosses as JSON
+  "proforma:leaseUpMonthsOf": { args: ["econslot", "json", "json", "json", "json", "json"] },
+  "dev:classBuildCostPsf": { args: ["json", "json"] },
+  // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)
+  "workout:deskCondition": { args: ["lender"] },
+  "pricing:costFloor": { args: ["deskpx", "json", "json"] },
+  // a firm crosses as its id (the arms find it in the held state's rivals)
+  "rivals:assetGrade": { args: ["rival", "rec"] },
+  "rivals:rivalCondition": { args: ["rival"] },
+  "rivals:markRival": { args: ["state", "parcels", "rival"] },
+  "firmCard:beliefRows": { args: ["state", "rival"] },
+  "firmCard:cardLines": { args: ["state", "rival"] },
+  // latestPlan's arm takes whether the town was given (its plans' addresses), then the firm
+  "firmCard:latestPlan": { args: ["state", "flag", "rival"] },
+  "storyline:labelOf": { args: ["state", "rival"] },
+  "firmMind:mindOf": { args: ["state", "rival"] },
+  // rivalEquity's mark is markRival(s, parcels, r), which the arm takes again from the firm
+  "standing:rivalEquity": { args: ["derived", "rival"] },
+  // a state parameter typed by its parts, not GameState
+  "value:liveDemand": { args: ["state", "json", "json"] },
+  "value:siteAtWork": { args: ["state", "bbl"] },
+  // the earlier state first, then the state
+  "storyline:beatsBetween": { args: ["json", "state"] },
+  // newGoal's arm takes whether a state was given
+  "goals:newGoal": { args: ["json", "json", "flag"] },
+  // a listing as its bbl, a holder's name, a building's condition index, a row of the books by its place
+  "acquire:lastMonthOf": { args: ["state", "listing"] },
+  "owners:coldRefuseMsg": { args: ["field:name"] },
+  "value:buildingScore": { args: ["rec", "field:condIdx", "state"] },
+  // its arm reads the quote afresh from the firm's id (the screen's quote is takePrivateQuote on the same state)
+  "takeprivate:takePrivateTerms": { args: ["state", "parcels", "field:firmId", "json", "json"] },
+  "books:pnlView": { args: ["state", "index:pnl"] },
+  "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
+  // the arm reads as the player ("you"); a screen may pass another firm's reader, which Rust's arm cannot take
+  "plans:ownReadOf": { skip: "its reader is the player's in Rust's arm; another reader would be answered as the player" },
+  // counterTakeOdds' adjacency is unused (`_adjacency`); bestPlan's firm by id, its view and options not taken
+  "actions:counterTakeOdds": { args: ["state", "derived", "json", "json", "json"] },
+  "plans:bestPlan": { args: ["state", "parcels", "rival", "rec", "unsent", "unsent"] },
+  // answers JSON cannot carry: Infinity or NaN in the answer, a typed array, Maps
+  "leasing:autoLeaseYear": { skip: "its answer can hold Infinity (worst), which JSON cannot carry" },
+  "value:landRead": { skip: "its answer can hold Infinity (option.beta), which JSON cannot carry" },
+  "economy:economyByIndustry": { skip: "its answer can hold NaN (a margin), which JSON cannot carry" },
+  "value:landPricesFor": { skip: "it answers a Float64Array" },
+  "ownership:ownerIndex": { skip: "it answers Maps" },
+  // Rust's answer is not the whole of TypeScript's: rs-action compares 43 of the plan's fields, the screens read more
+  // (capToday, bid, ...); a port gap, not an adapter
+  "dev:planDevelopment": { skip: "Rust answers a subset of the plan (capToday, bid, ... missing)" },
+  // its arm takes a listing's ask, cond and condIdx; a screen's listing carries more (reserve, distress, floor)
+  "propmarket:bidRound": { skip: "its arm takes the listing's ask and condition only; a screen's listing carries more" },
+  "portfolio:portfolioQuote": { skip: "it returns a function (capAtAsk), which JSON cannot carry; its arm answers one ask at a time" },
+  // blockKey's arm reads the record itself (its district and block), not a lot to resolve
+  "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
   // on the roll (queries.rs), which the switch finds by identity in the held state
   "value:recoveryOf": { args: ["tenant"] },
@@ -45,6 +104,11 @@ const HAND = {
 const { kind, used } = interfaceCalls();
 const arms = rustArms();
 const wrapped = [...used.keys()].filter((k) => kind.get(k) === "fn" && arms.has(k.split(":")[1])).sort();
+// an exception for a function the switch does not wrap is a misnamed one (module:name), not a harmless extra
+{
+  const stray = Object.keys(HAND).filter((k) => !wrapped.includes(k));
+  if (stray.length) { console.error(`rs-iface-gen: HAND names functions the switch does not wrap: ${stray.join(", ")}`); process.exit(1); }
+}
 // one arm answers one name: two engine modules exporting a wrapped name would send both to it
 {
   const by = new Map();
@@ -73,6 +137,7 @@ const program = ts.createProgram([...mods.map(fileOf), join(SRC, "data", "types.
 });
 const checker = program.getTypeChecker();
 const dataTypes = program.getSourceFile(join(SRC, "data", "types.ts"));
+const tableType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelTable"));
 const recType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelRecord"));
 
 const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant" };
@@ -113,6 +178,8 @@ for (const key of wrapped) {
     let k = NAMED[named(t)];
     if (k === "state" && states++) k = "json";
     if (!k && /^rec/i.test(p.getName()) && checker.isTypeAssignableTo(recType, t)) k = "rec";
+    // the town by another name (`parcels: Record<string, ParcelRecord>`: value.ts resolveRec)
+    if (!k && p.getName() === "parcels" && checker.isTypeAssignableTo(tableType, t)) k = "parcels";
     if (!k && p.getName() === "bbl" && t.flags & ts.TypeFlags.String) k = "bbl";
     if (k) return k;
     const w = notJson(t);
@@ -125,8 +192,15 @@ for (const key of wrapped) {
     const sProp = r.getProperty?.("s");
     ret = named(r) === "GameState" ? "state" : sProp && named(checker.getTypeOfSymbolAtLocation(sProp, sf)) === "GameState" ? "act" : "read";
   }
+  // a read that answers undefined and never null: Rust's JSON says null for it, which the switch turns back
+  let undef = hand.undef;
+  if (undef === undefined && ret === "read") {
+    const r = sig.getReturnType();
+    const parts = r.isUnion() ? r.types : [r];
+    undef = parts.some((u) => u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) && !parts.some((u) => u.flags & ts.TypeFlags.Null) || undefined;
+  }
   if (!specs.has(mod)) specs.set(mod, []);
-  specs.get(mod).push([name, { ret, args }]);
+  specs.get(mod).push([name, undef ? { ret, args, undef } : { ret, args }]);
 }
 if (problems.length) { console.error("rs-iface-gen: cannot place\n  " + problems.join("\n  ")); process.exit(1); }
 

@@ -8,4 +8,4 @@ export const goalDef: typeof T.goalDef = via("goalDef", T.goalDef, {"ret":"read"
 export const goalProgress: typeof T.goalProgress = via("goalProgress", T.goalProgress, {"ret":"read","args":["state","parcels"]});
 export const goalVerdict: typeof T.goalVerdict = via("goalVerdict", T.goalVerdict, {"ret":"read","args":["state","parcels"]});
 export const goalsOpen: typeof T.goalsOpen = via("goalsOpen", T.goalsOpen, {"ret":"read","args":["state","parcels"]});
-export const newGoal: typeof T.newGoal = via("newGoal", T.newGoal, {"ret":"read","args":["json","json","state"]});
+export const newGoal: typeof T.newGoal = via("newGoal", T.newGoal, {"ret":"read","args":["json","json","flag"]});

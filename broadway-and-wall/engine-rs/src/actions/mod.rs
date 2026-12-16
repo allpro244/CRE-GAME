@@ -242,9 +242,13 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
 
 /// A read on `s` in place: `answer` without the copy it keeps to undo a refused action.
 fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
+    // a read that keeps an object's order (dominantOf's mix) reads this call's text, not the call before's
+    RAW_ARGS.with(|r| r.replace(args.to_string()));
+    UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     crate::month::credit::loc_memo_clear();
     let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }

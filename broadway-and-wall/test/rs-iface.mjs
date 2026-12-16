@@ -134,6 +134,23 @@ for (const seed of SEEDS) {
     }
   }
 }
+// THE CREATION CHAIN as the town worker calls it (state/townWorker.ts): firstListings(newGame(...)), the engine's own
+// against the switch's; in rs, newGame made in Rust and held, and firstListings answered on it with no crossing
+for (const seed of SEEDS) {
+  const before = MODE === "rs" ? structuredClone(E.ifaceReport()) : null;
+  E.ifaceBypass(true);
+  const want = E.firstListings(E.newGame(seed + 7, parcels, 3_000_000, undefined, appWhere(city)), parcels, bbls);
+  E.ifaceBypass(false);
+  const got = E.firstListings(E.newGame(seed + 7, parcels, 3_000_000, undefined, appWhere(city)), parcels, bbls);
+  checked++;
+  if (shown(want) !== shown(got)) { bad++; console.error(`FAIL  seed ${seed + 7} firstListings(newGame(...)) through the switch differs from the engine's`); }
+  if (MODE === "rs") {
+    const now = E.ifaceReport(), d = (n, k) => (now[n]?.[k] ?? 0) - (before[n]?.[k] ?? 0);
+    if (d("newGame", "rs") !== 1 || d("firstListings", "rs") !== 1) { bad++; console.error(`FAIL  the creation chain: newGame answered by Rust ${d("newGame", "rs")}, firstListings ${d("firstListings", "rs")} (each once)`); }
+    else if (d("firstListings", "crossings") !== 0) { bad++; console.error(`FAIL  the creation chain: firstListings crossed ${d("firstListings", "crossings")} time(s) on the state newGame left held`); }
+    else console.log(`ok    seed ${seed + 7}: firstListings(newGame(...)) made in Rust, the same game, 0 crossings between`);
+  }
+}
 const rep = E.ifaceReport();
 const calls = Object.values(rep).reduce((a, c) => a + c.calls, 0);
 if (!calls) { bad++; console.error("FAIL  no call went through the switch: the replay measured nothing"); }

@@ -20,6 +20,7 @@ pub mod buybox;
 pub mod buying;
 pub mod city;
 pub mod comps;
+pub mod creation;
 pub mod credit;
 pub mod debt;
 pub mod debtreads;
@@ -67,6 +68,9 @@ pub struct Outcome {
     /// handed; on success, the arm already settled the clone's monthReserve (TypeScript returns the state itself
     /// where nothing applies: setAutoLease on a lot not held keeps it, walkAway with no talk keeps it)
     pub keep: bool,
+    /// what it returns as JSON text, written in its own order (a state's maps: serde_json's Value would sort their
+    /// keys, and a map's order is what a later step walks it in); taken over `ret` where set
+    pub ret_text: Option<String>,
 }
 impl Outcome {
     pub fn err(e: impl Into<String>) -> Outcome { Outcome { err: Some(e.into()), ..Default::default() } }
@@ -163,6 +167,7 @@ const RUNS: &[Run] = &[
     buying::run,
     city::run,
     comps::run,
+    creation::run,
     credit::run,
     debt::run,
     debtreads::run,
@@ -227,7 +232,7 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
-    let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
+    let ret = match o.ret_text { Some(t) => t, None => o.ret.map_or("null".to_string(), |v| v.to_string()) };
     Ok(format!("{}\u{1}{ret}", Value::Object(head)))
 }
 
@@ -237,6 +242,16 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
 /// store's object: `{err?, msg?}` + "\u{1}" + ret. An action runs on the held state and leaves its after-state held,
 /// and adds "\u{1}" + that state's JSON, or "" where the state is as it was (a refusal, or nothing to do: TypeScript
 /// hands back the very object it was given, and the switch does too).
+/// THE INTERFACE'S CALL THAT MAKES A STATE (sim.ts newGame): no state is held before it; the one it makes is held
+/// after it, and its JSON handed back (`{err?, msg?}` + "\u{1}" + the state). The town is Rust's (parcels_load).
+pub fn make_held(name: &str, args: &str) -> Result<String, String> {
+    let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
+    let s = match name { "newGame" => creation::new_game(&args)?, _ => return Err(format!("no action {name} in Rust")) };
+    let text = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    crate::month::hold_state(s);
+    Ok(format!("{{}}\u{1}{text}"))
+}
+
 pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
     crate::month::with_held(|s| {
         if read { return answer(name, &mut s.clone(), args); }

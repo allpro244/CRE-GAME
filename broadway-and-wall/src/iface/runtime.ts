@@ -39,6 +39,8 @@ export interface IfaceEngine {
   state_hold(json: string): string;
   state_held(): string;
   iface_call(name: string, args: string, read: boolean): string;
+  /** a call that makes a state (sim.ts newGame): the state made, held after it */
+  iface_make?(name: string, args: string): string;
   parcels_load(json: string): string;
   adjacency_load(json: string): string;
 }
@@ -197,6 +199,21 @@ type Answer = { v: unknown } | { why: string };
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
 function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!engine) return { why: "no engine" };
+  // A CALL THAT MAKES A STATE (newGame): none is held before it, and the one it makes is held after it, so the
+  // calls on it that follow (firstListings, the screens' reads) do not cross
+  if (spec.ret === "state" && !spec.args.includes("state")) {
+    if (!engine.iface_make) return { why: "no make in this engine" };
+    if (!townReady()) return { why: "no town" };
+    const args = rustArgs(spec, a, (current ?? {}) as GameState);
+    if (typeof args === "string") return { why: args };
+    let got: string;
+    try { got = engine.iface_make(name, JSON.stringify(args, replacer)); }
+    catch (e) { engine = null; heldObj = null; return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; }
+    if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
+    const next = JSON.parse(got.slice(got.indexOf("\u0001") + 1), reviver) as GameState;
+    heldObj = next;
+    return { v: next };
+  }
   const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
   if (!s) return { why: "no state" };
   if (!townReady()) return { why: "no town" };

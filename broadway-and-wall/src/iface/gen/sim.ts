@@ -7,6 +7,8 @@ import { via } from "../runtime";
 export const attentionItems: typeof T.attentionItems = via("attentionItems", T.attentionItems, {"ret":"read","args":["state","parcels"]});
 export const firmBookStress: typeof T.firmBookStress = via("firmBookStress", T.firmBookStress, {"ret":"read","args":["state"]});
 export const firmOverheadMonthly: typeof T.firmOverheadMonthly = via("firmOverheadMonthly", T.firmOverheadMonthly, {"ret":"read","args":["state","parcels"]});
+export const firstListings: typeof T.firstListings = via("firstListings", T.firstListings, {"ret":"state","args":["state","parcels","json"]});
 export const monthCashBit: typeof T.monthCashBit = via("monthCashBit", T.monthCashBit, {"ret":"read","args":["json"]});
+export const newGame: typeof T.newGame = via("newGame", T.newGame, {"ret":"state","args":["json","parcels","json","json","json"]});
 export const opportunitiesStop: typeof T.opportunitiesStop = via("opportunitiesStop", T.opportunitiesStop, {"ret":"read","args":["state"]});
 export const portfolioMonthlyCF: typeof T.portfolioMonthlyCF = via("portfolioMonthlyCF", T.portfolioMonthlyCF, {"ret":"read","args":["state","parcels"]});

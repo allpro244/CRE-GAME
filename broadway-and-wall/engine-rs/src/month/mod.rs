@@ -3024,6 +3024,11 @@ pub fn hold_json(text: &str) -> Result<(), String> {
     heldviews::new_hold();
     Ok(())
 }
+/// Keep a state Rust made (the interface's newGame, actions::make_held), replacing any held one.
+pub fn hold_state(s: GameState) {
+    HELD.with(|h| *h.borrow_mut() = Some(s));
+    heldviews::new_hold();
+}
 /// One step on the held state: what it returned, if anything.
 pub fn step_held(name: &str) -> Result<Option<String>, String> {
     HELD.with(|h| {

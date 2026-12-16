@@ -13,11 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = join(ROOT, "src/godot");
-const ALLOW = {
-  // the facade catalogue still lives in src/map/real/facades.ts (which imports three); move its data to a shared module later
-  "src/godot/landmarks.ts": ["@/map/real/facades"],
-  "src/godot/signature/plan.ts": ["@/map/real/facades"],
-};
+const ALLOW = {};
 
 const files = [];
 (function walk(d) {

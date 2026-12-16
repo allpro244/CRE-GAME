@@ -16,7 +16,7 @@ import { siteOutline, ringCentroid } from "@/map/real/siteRing";
 import { SIGNATURE_BY_KEY, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan, type SigPlan } from "@/godot/signature/plan";
 import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";
-import { FAMILY_SPECS, VARIANTS, familyFor } from "@/map/real/facades";
+import { FAMILY_SPECS, VARIANTS, familyFor } from "@/design/facades";
 // the pattern book's elevations join the catalogue (FAMILY_SPECS) only once this has run
 import "@/map/real/patternbook/register";
 import type { BuildingDesign } from "@/engine/types";

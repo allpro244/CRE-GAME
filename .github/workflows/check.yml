@@ -60,6 +60,9 @@ jobs:
       - name: every interface switch wrapper still has its Rust arm (a new arm with no wrapper yet is counted, not failed; ~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-iface-gen.mjs --check
+      - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
+        working-directory: broadway-and-wall
+        run: node test/rs-arms.mjs
       - name: the Rust month's runner table is sim.ts's month (phase 4; a flipped viaRs flips its runner.rs entry; ~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/runner-table.mjs --check

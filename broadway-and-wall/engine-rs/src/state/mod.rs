@@ -88,7 +88,7 @@ pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 /// entries' count is not the one it was built on (a `retain` on `.0`), and a
 /// position it gives must hold the key asked for. Entries are only added
 /// through `set` (which keeps the index) and taken away through `remove`
-/// (which drops it) or `.0.retain` (which changes the count).
+/// (which keeps it too) or `.0.retain` (which changes the count, so drops it).
 #[derive(Clone, Debug, Default)]
 pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
 /// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
@@ -179,8 +179,20 @@ impl<V> JsMap<V> {
     /// `delete o[k]`
     pub fn remove(&mut self, k: &str) -> Option<V> {
         let i = self.position(k)?;
-        *self.1 .0.borrow_mut() = None;
-        Some(self.0.remove(i).1)
+        let n = self.0.len();
+        let v = self.0.remove(i).1;
+        // the index, if current, stays current: the key leaves it and the entries after it move up one (a loop that
+        // takes keys out of a large map one by one rebuilt the whole index at its next lookup, once per key)
+        let mut ix = self.1 .0.borrow_mut();
+        match ix.as_mut() {
+            Some((len, m)) if *len == n => {
+                m.remove(k);
+                if i + 1 < n { for p in m.values_mut() { if *p > i { *p -= 1; } } }
+                *len = n - 1;
+            }
+            _ => *ix = None,
+        }
+        Some(v)
     }
     /// `Object.keys(o)`, in order.
     pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }
@@ -365,6 +377,46 @@ impl<'de> Deserialize<'de> for TypedArray {
         let w = Wire::deserialize(d)?;
         let b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
         Ok(TypedArray::from_bytes(&w.__ta, b))
+    }
+}
+
+#[cfg(test)]
+mod jsmap_tests {
+    use super::*;
+    /// The index against a walk: keys set, removed (first, middle, last) and read across the index's threshold, on
+    /// the map and on copies of it, in JavaScript's key order (array indices first).
+    #[test]
+    fn index_matches_a_walk() {
+        let mut m: JsMap<u32> = JsMap::new();
+        let mut walk: Vec<(String, u32)> = Vec::new();
+        let mut x: u64 = 12345;
+        let mut next = || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x };
+        for step in 0..20000u32 {
+            let r = next();
+            let k = if r % 7 == 0 { format!("{}", r % 50) } else { format!("k{}", r % 60) };
+            match (r >> 8) % 5 {
+                0 | 1 => { m.set(&k, step); }
+                2 => {
+                    let had = m.len() >= INDEX_MIN && m.1 .0.borrow().is_some();
+                    m.remove(&k);
+                    // a removal keeps the index (it is the point: no rebuild at the next lookup)
+                    if had { assert!(m.1 .0.borrow().is_some(), "the index was dropped by a removal at step {step}"); }
+                }
+                3 => { let c = m.clone(); assert_eq!(c.get(&k), m.get(&k)); m = c; }
+                _ => {}
+            }
+            walk = m.0.iter().map(|(k, v)| (k.clone(), *v)).collect();
+            // an index that claims to be current is: every key at its own position (a stale one would only be
+            // walked past by `position`'s check, and the map would be slow, not wrong)
+            if let Some((len, ix)) = m.1 .0.borrow().as_ref() {
+                if *len == m.len() { assert_eq!(ix.len(), m.len()); for (i, (k, _)) in m.0.iter().enumerate() { assert_eq!(ix.get(k), Some(&i)); } }
+            }
+            for q in 0..60 { let q = format!("k{q}"); assert_eq!(m.get(&q), walk.iter().find(|(x, _)| *x == q).map(|(_, v)| v)); }
+            for q in 0..50 { let q = format!("{q}"); assert_eq!(m.get(&q), walk.iter().find(|(x, _)| *x == q).map(|(_, v)| v)); }
+        }
+        assert!(walk.len() >= INDEX_MIN);
+        let ix: Vec<u32> = m.keys().filter_map(array_index).collect();
+        assert!(ix.windows(2).all(|w| w[0] < w[1]));
     }
 }
 

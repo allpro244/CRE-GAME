@@ -463,32 +463,3 @@ pub fn estate_death_m(s: &GameState, h: &Holder) -> Option<f64> {
     let l = lives_of(s, h);
     match l.estate { Some(e) if l.form == HolderLifeStateForm::Estate && s.month.0 < e.3 => Some(e.0), _ => None }
 }
-
-/// holderLife.ts holdersUnderPressure: the private holders with a dated situation on the public record (an estate, a
-/// buyout owed, a balloon its takeout will not cover, a partnership dissolved, a retirement, a divorce), the biggest
-/// books first, as { h, n, why }.
-pub(crate) fn holders_under_pressure(s: &GameState, parcels: &crate::state::JsMap<crate::state::types::ParcelRecord>) -> serde_json::Value {
-    let month = s.month.0;
-    let mut due: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for (_, x) in s.streetLoans.as_ref().map_or(&[][..], |m| &m.0[..]) {
-        if x.maturityM.0 - month <= T::REFI_LEAD_M && (x.gap.map_or(0.0, |v| v.0) > 0.0 || x.status.as_str() == "default") { due.insert(x.holderId.as_str()); }
-    }
-    let mut out: Vec<(Holder, f64, Vec<&'static str>)> = Vec::new();
-    let mut snap = super::lots::TownSnap::new(s, parcels);
-    for h in super::owners::register(s, parcels) {
-        if h.kind == SellerKind::Lender { continue; }
-        let mut why: Vec<&'static str> = Vec::new();
-        let st = s.holderLife.as_ref().and_then(|m| m.get(&h.id));
-        if estate_death_m(s, &h).is_some() { why.push("estate"); }
-        if st.and_then(|x| x.needs.as_ref()).is_some_and(|n| n.iter().any(|n| n.what.as_str() == "buyout")) { why.push("buyout"); }
-        if due.contains(h.id.as_str()) { why.push("maturity"); }
-        if st.and_then(|x| x.dissolvedM).is_some_and(|m| month - m.0 <= T::REFI_LEAD_M) { why.push("dissolved"); }
-        if st.and_then(|x| x.retiredM).is_some_and(|m| month - m.0 <= T::REFI_LEAD_M) { why.push("retired"); }
-        if st.and_then(|x| x.divorce.as_ref()).is_some_and(|d| month - d.m.0 <= T::REFI_LEAD_M) { why.push("divorce"); }
-        if why.is_empty() { continue; }
-        let n = super::holderfloor::holdings_of(s, parcels, &mut snap, &h.id).len() as f64;
-        if n != 0.0 { out.push((h, n, why)); }
-    }
-    super::firmops::js_sort_by(&mut out, |a, b| { let d = b.1 - a.1; if d != 0.0 { d } else if a.0.id < b.0.id { -1.0 } else if a.0.id > b.0.id { 1.0 } else { 0.0 } });
-    serde_json::Value::Array(out.into_iter().map(|(h, n, why)| serde_json::json!({ "h": h, "n": n, "why": why })).collect())
-}

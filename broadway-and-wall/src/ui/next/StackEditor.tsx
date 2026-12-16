@@ -24,6 +24,8 @@ import { useStore } from "@/state/store";
 import { CUSTOM_FORM, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import type { BuildingDesign } from "@/engine/types";
 import { Chip } from "./LookPicker";
+import { lotsNow } from "@/ui/deskMeasure";
+import { formsOn, stackOn } from "@/map/deskShapes";
 
 export type StackMeasure = {
   /** the footprint across its long way and its short (ft), its plate (sf), the building's height (ft) */
@@ -37,29 +39,29 @@ export type StackMeasure = {
 /** Where the building is: the lot, its size, and what it is (a form, a landmark) */
 export type StackSite = { bbl: string; floors: number; cov: number; year: number; cls: string };
 
-/** The building with this stack on this lot as the 3D city solves it (RealCity.stackOn); null with no map or no fit. */
+/** The building with this stack on this lot, measured as the city draws it (deskShapes stackOn); null with no town or no fit. */
 export function measureStack(site: StackSite, design: BuildingDesign, stack: StackTier[]): StackMeasure | null {
   try {
-    const three = (window as unknown as { __three?: { stackOn?: (b: string, f: number, c: number, s: StackTier[], o: object) => StackMeasure | null } }).__three;
-    return three?.stackOn?.(site.bbl, site.floors, site.cov, stack, {
+    const L = lotsNow();
+    return L ? stackOn(L, site.bbl, site.floors, site.cov, stack, {
       form: design.form && design.form !== CUSTOM_FORM ? design.form : undefined,
       signature: design.signature, year: site.year, cls: site.cls,
-    }) ?? null;
+    }) as StackMeasure | null : null;
   } catch { return null; }
 }
 
 const stands = (m: StackMeasure | null, i = Infinity) => !!m && (m.bad === -1 || m.bad > i);
 
-/** Is the 3D city up to measure a building (RealCity.stackOn)? Without it nothing here re-fits a design. */
-export const canMeasure = () => { try { return typeof (window as unknown as { __three?: { stackOn?: unknown } }).__three?.stackOn === "function"; } catch { return false; } };
+/** Is there a town to measure a building on? Without one nothing here re-fits a design. */
+export const canMeasure = () => { try { return !!lotsNow(); } catch { return false; } };
 
-/** A form the lot takes at this height (RealCity formsOn). */
+/** A form the lot takes at this height (deskShapes formsOn). */
 export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number;
   /** its plan from above at six tenths of its height, and the footprint it stands on (m, the lot's frame) */
   plan?: number[][][]; foot?: number[][] };
-/** The forms this lot takes at this height, each measured against the plain block; none with no map. */
+/** The forms this lot takes at this height, each measured against the plain block (deskShapes formsOn); none with no town. */
 export function lotForms(site: StackSite): LotForm[] {
-  try { return (window as unknown as { __three?: { formsOn?: (b: string, f: number, c: number, k: string, y: number) => LotForm[] } }).__three?.formsOn?.(site.bbl, site.floors, site.cov, site.cls, site.year) ?? []; } catch { return []; }
+  try { const L = lotsNow(); return L ? formsOn(L, site.bbl, site.floors, site.cov, site.cls, site.year) : []; } catch { return []; }
 }
 
 /** The deepest whole-foot setback tier i takes with the rest of the stack as it is (binary search on the lot). */

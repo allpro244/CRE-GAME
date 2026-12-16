@@ -26,6 +26,8 @@ export const MODULES = [
   "tenantMarket",
   // subjectRent: each building's own rent, read from its new leases (2026-12-12)
   "subjectRent",
+  // nativeMonth: the month the desktop app's native engine plays (RUST_PORT_PLAN.md phase 6)
+  "nativeMonth",
   "sim", "leasing", "actions", "credit", "value", "dev", "capplan", "debt", "demand",
   "invariants", "rivals", "sponsor", "mix", "acquire", "comps", "propmarket", "market",
   "zoning", "lotcode", "lotsplit", "lotsplitGeom", "products", "homeprice", "lenders", "proforma", "yourStudy", "workout", "portfolio", "portfoliosale", "auction", "notes",

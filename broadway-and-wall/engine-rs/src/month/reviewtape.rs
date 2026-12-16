@@ -101,7 +101,9 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     let mut rooms = Rooms { all: Vec::new(), by: Vec::new() };
     let mut asks: Vec<Ask> = Vec::new();
 
-    // ---- A. the rooms, and each firm's move
+    // ---- A. the rooms, and each firm's move (firmDeals.ts: inside withRoomMemo, each firm's line room and ticket
+    // read once for the pass, to callForBest)
+    let memo = super::room::room_memo_scope();
     let mk = super::land::market_of(&s.econ);
     let mut snap = TownSnap::new(s, p);
     let mut looks: bidround::Looks = s.rivals.iter().map(|r| r.looks.clone()).collect();
@@ -212,6 +214,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     }
     // more than one buyer met the ask: best and final this month
     for (bbl, ri) in rooms.by.clone() { if !your_talk(s, &bbl) { call_for_best(s, &rooms.all[ri]); } }
+    std::mem::drop(memo);
 
     // ---- B to the end
     answer_tape(s, p, &rooms, drop, half_built);

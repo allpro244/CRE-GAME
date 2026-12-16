@@ -8,6 +8,7 @@
 #                                   {t:"lens",lens} {t:"owned",bbls} {t:"ready"} {t:"walk",on}
 #                                   {t:"lensdata",lens,ramp,step,vals,rest,alpha} (city.gd set_lens_data)
 #   here → page   post_message     {t:"click"|"dbl"|"hover", bbl}
+#   both ways     the native engine's calls ({t:"eng"}, {t:"eng-r"}, {t:"eng-ready"}): engine_link.gd
 # Every mouse and key event reaches both; the page says when the pointer is over
 # a panel, and the camera ignores the mouse there.
 extends "res://city.gd"
@@ -33,6 +34,7 @@ var owned_list: Array = []
 var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
+var eng                          # the native engine for the page (engine_link.gd; on with --native-engine)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
@@ -47,6 +49,7 @@ func _ready() -> void:
 	card.visible = false
 	owned_mi = MeshInstance3D.new()
 	add_child(owned_mi)
+	eng = preload("res://engine_link.gd").new(_send, _flag("--native-engine"))
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -92,21 +95,30 @@ func _ready() -> void:
 	web.set("devtools", true)
 	web.set("autoplay", true)
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
-	web.set("url", "res://ui/index.html")
+	# the desktop build with the native engine: the page answers its reads and actions in its own Rust (the interface
+	# switch, ?iface=rs; the typed WebAssembly beside the page) and the month runs natively here (engine_link.gd)
+	web.set("url", "res://ui/index.html" + ("?iface=rs" if _flag("--native-engine") else ""))
 	web.set_anchors_preset(Control.PRESET_FULL_RECT)
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
 
 
+# A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --native-engine`
+# and `GodotPanelsTest.exe -- --native-engine` both work (the owner's first Windows run passed it without `--`, and it
+# was ignored). Godot keeps an argument it does not know among its own (OS.get_cmdline_args), so both lists are read.
+func _flag(name: String) -> bool:
+	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)
+
+
 func _send(m: Dictionary) -> void:
 	if web:
 		web.call("post_message", JSON.stringify(m))
-		if OS.get_cmdline_user_args().has("--ipc-log"):
+		if _flag("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m))
 	# DEV BRIDGE
 	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws_peer.send_text(JSON.stringify(m))
-		if OS.get_cmdline_user_args().has("--ipc-log"):
+		if _flag("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m).left(160))
 	# END DEV BRIDGE
 
@@ -142,11 +154,13 @@ func _on_ipc(msg: String) -> void:
 	var m = JSON.parse_string(msg)
 	if typeof(m) != TYPE_DICTIONARY:
 		return
-	if OS.is_stdout_verbose() or OS.get_cmdline_user_args().has("--ipc-log"):
+	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
 	match str(m.get("t", "")):
 		"ui":
 			ui_over = bool(m["over"])
+		"ptr":
+			_page_ptr(m)
 		"typing":
 			typing = bool(m["on"])
 		"phase":
@@ -172,8 +186,17 @@ func _on_ipc(msg: String) -> void:
 			proj_key = ""
 		"ready":
 			status.text = ""
+			_send(eng.ready_message())
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
+		"eng-hello":
+			# the page's engine client asks once it listens, so a missed "eng-ready" is sent again
+			_send(eng.ready_message())
+		"eng":
+			eng.handle(m)
+		"eng-month", "eng-log":
+			# where the page's month ran (native, or why not) and its own Rust's state: printed always, one line each
+			print("PAGE> ", JSON.stringify(m).left(240))
 		"sel":
 			var b = m.get("bbl")
 			var parts: Array = by_bbl.get(str(b), []) if b != null else []
@@ -252,7 +275,53 @@ func _keys_blocked() -> bool:
 	return typing
 
 
+# THE MOUSE FROM THE PAGE: the page sends every press, move, wheel step and double click over the
+# city ({t:"ptr",k,x,y,b,dy}, x and y fractions of the window; bridge.ts). Once one has come, the
+# web view's own forwarded mouse events are ignored: on Windows they never drove a drag.
+var page_ptr := false
+var ptr_pos := Vector2(-1, -1)
+func _page_ptr(m: Dictionary) -> void:
+	page_ptr = true
+	var k := str(m.get("k", ""))
+	if k == "cancel":
+		drag_l = false; drag_r = false
+		return
+	var pos := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0))) * get_viewport().get_visible_rect().size
+	if ptr_pos.x < 0.0:
+		ptr_pos = pos
+	match k:
+		"move":
+			if pos != ptr_pos:
+				var mm := InputEventMouseMotion.new()
+				mm.position = pos
+				mm.relative = pos - ptr_pos
+				super._unhandled_input(mm)
+		"down", "up":
+			var mb := InputEventMouseButton.new()
+			mb.position = pos
+			mb.pressed = k == "down"
+			mb.button_index = MOUSE_BUTTON_LEFT if int(m.get("b", 1)) == 1 else MOUSE_BUTTON_RIGHT
+			super._unhandled_input(mb)
+		"wheel":
+			var w := InputEventMouseButton.new()
+			w.position = pos
+			w.pressed = true
+			w.button_index = MOUSE_BUTTON_WHEEL_UP if float(m.get("dy", 1.0)) < 0.0 else MOUSE_BUTTON_WHEEL_DOWN
+			super._unhandled_input(w)
+		"dbl":
+			var i := _pick(pos)
+			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
+				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+	ptr_pos = pos
+
+
+func _mouse_pos() -> Vector2:
+	return ptr_pos if page_ptr else super._mouse_pos()
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if page_ptr and (e is InputEventMouseButton or e is InputEventMouseMotion):
+		return   # the page drives the mouse (above)
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		# a press over a panel belongs to the panel; a release always ends a drag
@@ -344,6 +413,7 @@ func _apply_pause() -> void:
 
 func _process(delta: float) -> void:
 	if ws_server: _ws_poll()     # DEV BRIDGE
+	eng.poll()
 	_project(delta)
 	# the frame rate for the game's FPS readout, once a second
 	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)
@@ -351,7 +421,7 @@ func _process(delta: float) -> void:
 		fps_t = now
 		_send({"t": "fps", "v": Engine.get_frames_per_second()})
 	var p := DisplayServer.mouse_get_position()
-	if drag_l or drag_r:
+	if (drag_l or drag_r) and not page_ptr:
 		var rel := Vector2(p - last_os)
 		if rel != Vector2.ZERO:
 			drag_acc += rel.length()

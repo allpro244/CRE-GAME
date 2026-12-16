@@ -319,7 +319,7 @@ pub fn land_bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parce
         if !(mx > 0.0) { continue; }
         let lim = lim.unwrap();
         let reserve = room::reserve_of(s, lp, recs, r);
-        let room_d = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
+        let room_d = max(0.0, room::room_of(s, r));
         let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
         if !(avail > 0.0) { continue; }
         let want = over_floor(shaded_bid(mx, n), mx, floor);

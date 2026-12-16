@@ -11,7 +11,7 @@
  * and every panel are MapView's. Nothing here is read by the engine; nothing
  * here writes state.
  */
-import { formsFor, formTiers, formMetrics, applyStack, floorSpans, schemeFootprint, CUSTOM_FORM, type StackTier } from "@/citygen/forms.mjs";
+import { formTiers, schemeFootprint, type StackTier } from "@/citygen/forms.mjs";
 import * as THREE from "three";
 import { CLOUD, CLOUD_GLSL, CLOUD_BASE } from "./clouds";
 import { curtainOf, glassReflOf, paintCurtain } from "./curtain";
@@ -34,6 +34,7 @@ import { person, personMat, lookOf, PERSON_GAIT } from "./people";
 import { siteStage, structureOf, cranePlaces, inRing, distToRing, chords, yardSpots, CRANE_COLOURS, FENCE_COLOURS, DIG_END, POUR_END } from "./site";
 import { SIGNATURE_FORMS, SIGNATURE_BY_KEY, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan } from "@/godot/signature/plan";
+import { turretRing, formsOn as deskFormsOn, stackOn as deskStackOn, sigCapture, type DeskLots, type SigCapture } from "@/map/deskShapes";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
@@ -1710,6 +1711,47 @@ function withDepth(f: Family, depth: NonNullable<BuildingDesign["depth"]>): Fami
   return depth === "flat" ? bare : f;
 }
 
+/**
+ * A FACADE, AS A PICTURE, for the Build desk's cards and colourways: the
+ * elevation's own painted tile (two bays by two floors, stored upside down
+ * for the GPU) turned the right way up and laid four bays wide at the
+ * family's real bay and floor proportions. Looks only; "" when the elevation
+ * has no painted tile.
+ */
+function facadeThumbOf(f: Family | undefined): string {
+  try {
+    const img = f?.mat.map?.image as HTMLCanvasElement | undefined;
+    if (!f || !img || !(img.width > 0)) return "";
+    const W = 128, bay = W / 4, floor = bay * (f.floorH / Math.max(0.5, f.bayW));
+    const c = document.createElement("canvas");
+    c.width = W; c.height = Math.round(Math.min(150, Math.max(56, floor * 3)));
+    const g = c.getContext("2d");
+    if (!g) return "";
+    g.translate(0, c.height); g.scale(1, -1);
+    for (let y = 0; y < c.height; y += floor * 2) for (let x = 0; x < W; x += bay * 2) g.drawImage(img, x, y, bay * 2, floor * 2);
+    return c.toDataURL("image/png");
+  } catch { return ""; }
+}
+const thumbFams = new Map<number, Record<string, Family>>();
+const thumbCache = new Map<string, string>();
+/**
+ * The facade card of elevation `key` in the town of `seed` (the town's own
+ * paint of it: families are painted from the town's seed), with no map and
+ * no city: the families alone are painted, on demand, and kept. The layer's
+ * own cards (RealCityLayer.facadeThumb) are the same picture.
+ */
+export function facadeThumb(seed: number, key: string): string | null {
+  const ck = seed + "|" + key;
+  let url = thumbCache.get(ck);
+  if (url === undefined) {
+    let fams = thumbFams.get(seed);
+    if (!fams) { fams = makeFamilies(seed || 1); thumbFams.set(seed, fams); }
+    url = facadeThumbOf(fams[key]);
+    thumbCache.set(ck, url);
+  }
+  return url || null;
+}
+
 const swatchCache: Record<string, string> = {};
 let swatchFams: Record<string, Family> | null = null;
 /**
@@ -1843,28 +1885,6 @@ function vehicle(kind: "sedan" | "suv" | "van" | "taxi" | "bus" | "truck" | "pic
   for (let i = 0; i < lamp.length; i++) lamp[i] = col[i * 3] > 0.4 && col[i * 3 + 1] < 0.1 && col[i * 3 + 2] < 0.1 ? 1 : 0;
   g.setAttribute("lamp", new THREE.Float32BufferAttribute(lamp, 1));
   return g;
-}
-/**
- * THE CORNER TOWER's footprint: a square at the ring's best corner (convex,
- * near a right angle, both fronts 8 m or more; the longest pair of fronts
- * wins, the street corner far more often than not), 0.3 m proud of both.
- */
-function turretRing(ring: P2[]): P2[] | null {
-  const n = ring.length;
-  let best = -1, at: { c: P2; e1: P2; e2: P2; s: number } | null = null;
-  for (let i = 0; i < n; i++) {
-    const p = ring[(i + n - 1) % n], c = ring[i], q = ring[(i + 1) % n];
-    const l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(q[0] - c[0], q[1] - c[1]);
-    if (l1 < 8 || l2 < 8) continue;
-    const e1: P2 = [(p[0] - c[0]) / l1, (p[1] - c[1]) / l1], e2: P2 = [(q[0] - c[0]) / l2, (q[1] - c[1]) / l2];
-    const cross = (c[0] - p[0]) * (q[1] - c[1]) - (c[1] - p[1]) * (q[0] - c[0]);
-    if (cross <= 0 || Math.abs(e1[0] * e2[0] + e1[1] * e2[1]) > 0.2) continue;
-    if (l1 + l2 > best) { best = l1 + l2; at = { c, e1, e2, s: Math.max(3.6, Math.min(6.5, Math.min(l1, l2) * 0.3)) }; }
-  }
-  if (!at) return null;
-  const { c, e1, e2, s } = at, o = 0.3;
-  const sq = ([[-o, -o], [s, -o], [s, s], [-o, s]] as P2[]).map(([a, b]) => [c[0] + a * e1[0] + b * e2[0], c[1] + a * e1[1] + b * e2[1]] as P2);
-  return ringArea(sq) < 0 ? sq.reverse() : sq;
 }
 /** The period masonry whose corner tower ends in a pyramid. */
 const TURRET_HIP = new Set(["brick", "brownstone", "buff", "romanesque", "terracotta", "stone", "castiron", "georgian", "tudor", "whitebrick", "decobrick", "gothic"]);
@@ -2187,7 +2207,6 @@ function yieldThread(): Promise<void> {
 
 /** A landmark as the desk measures it (signatureTower capture): its footprint and its plan at any height, in the lot's frame. */
 /** world: from the form's own frame to the map's (a job site lays its floors on the plan, buildSite) */
-type SigCapture = { local: P2[]; ringsAt: (z: number) => P2[][]; world: (r: P2[]) => P2[] };
 
 export class RealCityLayer {
   id = "bw-three-buildings";
@@ -2464,36 +2483,21 @@ export class RealCityLayer {
   }
 
   /**
-   * GODOT SHELL (src/godot/headlessCity.ts): under the Godot city the old map is never mounted, so
-   * nothing calls onAdd and `activeCity` stays null, and the Build desk's and the property file's
-   * 3D views (SchemeViewer, BuildingViewer: schemeModel, buildingModel), which draw on canvases of
-   * their own, had no city to ask. This stands the layer up with no map and no renderer: the
-   * families (the glass marked to take the viewer's own sky, as the map's did) and the city's
-   * buildings (buildCity: the deeds the models are cut from), nothing drawn. The ground, the
-   * markings and the street life are the map's and are not built.
+   * MODELS ONLY (src/ui/panels/viewerCity.ts). The Build desk's and the property file's 3D views
+   * (SchemeViewer, BuildingViewer) draw on canvases of their own and only ask this layer for a
+   * model. Where no map is mounted (the Godot city) they get one of these: the town's families
+   * and its lots, nothing built and nothing drawn, and `activeCity` left alone. schemeModel builds
+   * a design on its lot as the map would; standingModel has the game's own buildings
+   * (setModelItems), and builds an ordinary street building alone from its volumes (streetModel).
    */
-  startHeadless(): void {
-    activeCity = this;
+  private modelsOnly = false;
+  startModels(): void {
+    this.modelsOnly = true;
     const sky = new THREE.Texture();   // a stand-in: the viewers swap any envMap for their own sky
     this.families = makeFamilies(this.seed || 1, (f) => { if (f.glass || f.key === "ribbon") f.mat.envMap = sky; });
-    this.queue = new Map();
-    void (async () => {
-      this.sliceEnd = performance.now() + RealCityLayer.SLICE_MS;
-      try {
-        await this.buildCity();
-        this.pickGrid = null;
-      } catch (e) {
-        if (e === ABANDONED) return;
-        this.failure = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-        console.error("3D city (headless) build failed:", e);
-        return;
-      }
-      const q = this.queue;
-      this.queue = null;
-      for (const f of q?.values() ?? []) f();
-      this.live = true;   // built: the models are ready (the Performance panel reads "drawn")
-    })();
   }
+  /** The game's own buildings, for standingModel (models only: nothing is built from them). */
+  setModelItems(items: PlayerItem[]): void { this.lastItems = items; }
 
   onRemove() {
     this.gone = true;
@@ -3497,26 +3501,13 @@ export class RealCityLayer {
     const plan = signaturePlan(ring0, H, fam0, k, key, { seed: this.seed, variant: ov?.variant, dry, stack });
     if (!plan) return false;
     if (plan.dry) return true;
-    const { ops, W, bear, fam, U, V, cx, cy } = plan;
+    const { ops, W, bear, fam } = plan;
     ring0 = plan.ring0;
     if (plan.sigBase && !capture && clip === undefined) this.feat("sig-base", bbl);
     {
       if (capture) {
-        // the desk's measure (stackOn): the plan at any height, in the lot's own frame
-        const ringsAt = (z: number): P2[][] => {
-          const rs: P2[][] = [];
-          for (const o of ops) {
-            if (o.t === "vol") { if ((o.z0 < 0.5 ? 0 : o.z0) <= z && z < o.z1) rs.push(o.r); }
-            else if (o.t === "loft" && o.log && !o.col) {
-              for (let i = 0; i + 1 < o.secs.length; i++) {
-                const A = o.secs[i], B = o.secs[i + 1];
-                if (A.z <= z && z < B.z && B.z - A.z > 1e-6) { const f = (z - A.z) / (B.z - A.z); rs.push(A.r.map((p, j) => [p[0] + (B.r[j][0] - p[0]) * f, p[1] + (B.r[j][1] - p[1]) * f] as P2)); break; }
-              }
-            }
-          }
-          return rs;
-        };
-        capture({ local: ring0.map(([x, y]) => [(x - cx) * U[0] + (y - cy) * U[1], (x - cx) * V[0] + (y - cy) * V[1]] as P2), ringsAt, world: W });
+        // the desk's measure (stackOn): the plan at any height, in the lot's own frame (deskShapes.ts)
+        capture(sigCapture(plan));
         return true;
       }
       // PROTOTYPE (Godot shell): hand the finished form's parts over instead of drawing them
@@ -6744,6 +6735,124 @@ export class RealCityLayer {
     NAMES.forEach((nm, i) => this.note(bbl, nm, starts[i]));
   }
 
+  /**
+   * ONE OF THE STREET'S VOLUMES, BUILT (buildCity, one volume at a time): its
+   * family, paint, shopfront, massing, setbacks or landmark, and its top. The
+   * models-only layer builds one deed's volumes with it (streetModel).
+   */
+  private streetVolume(v: BuildingVolume, topZ: Map<string, number>, sigOf: Map<string, { key: SignatureKey; base: BuildingVolume }>) {
+    if (v.k) return;                                   // vacant lots: dressed above
+    const ring = v.r.map((p) => this.project(p));
+    if (ring.length < 3) return;
+    const k = keyOf(v.b || `${v.r[0][0]},${v.r[0][1]}`);
+    if (v.d) {
+      // ships, cranes and sheds: plain painted steel
+      this.addVolume(ring, v.z0, v.z1, "plain", [1, 1, 1], "", true, false, k);
+      return;
+    }
+    const top = topZ.get(v.b) ?? v.z1;
+    const fam = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, this.seed), v.t ?? 4, this.nbOf(ring));
+    if (v.z1 >= top - 0.01 && v.b) this.famOf.set(v.b, `${fam}|${Math.round(top)}|${v.y || 0}|${v.c}`);
+    const tints = TINTS[fam];
+    // a district's buildings mostly share a batch of the same brick or paint
+    const tr = hash01(k, this.seed);
+    const t = tints[tr < 0.55 ? ((v.t ?? 0) * 3 + 1) % tints.length : Math.floor(((tr - 0.55) / 0.45) * tints.length)];
+    // a trading ground floor, by what the building is: the iron front
+    // always; the old walk-up often; the new mixed-use block as a rule
+    const fb = baseOf(fam);
+    const shopP = ({ castiron: 1, brick: 0.5, gothic: 0.3, georgian: 0.2, romanesque: 0.3, buff: 0.3, stone: 0.3, terracotta: 0.4, modern: 0.35, whitebrick: 0.2,
+      stucco: 0.25, moderne: 0.4, midcentury: 0.3, fibercement: 0.5, metalpanel: 0.45, stackbrick: 0.5, rainscreen: 0.4, timber: 0.4 } as Record<string, number>)[fb] ?? 0;
+    const shop = v.c === "retail" || (v.c !== "industrial" && hash01(k ^ 0x51ab, this.seed) < shopP);
+    // A LANDMARK stands on its base footprint alone: its tiers, taper and
+    // top are the form's own (signatureTower), so the deed's other volumes
+    // are not drawn
+    const sig = v.b ? sigOf.get(v.b) : undefined;
+    if (sig) {
+      if (sig.base === v) {
+        this.famOf.set(v.b, `${fam}|${Math.round(top)}|${v.y || 0}|${v.c}`);
+        if (!this.signatureTower(ring, top, fam, t, v.b, k, shop, v.c, sig.key)) this.addVolume(ring, 0, top, fam, t, v.b, true, true, k, shop, false, v.c, v.y || 0);
+        const d = this.deedOf(v.b);
+        d.height = Math.max(d.height, top);
+        d.ring = ring;
+      }
+      return;
+    }
+    // old low brick houses keep a pitched roof: a row of 1890s three-storey
+    // walk-ups is a run of gables, not a run of flat decks
+    const isTop = v.z1 >= top - 0.01 || v.x === 1;
+    const pitched = isTop && !FLAT_ROOFED.has(fam) && (fb === "brick" || fb === "clapboard" || fb === "georgian" || fb === "tudor" || fb === "stucco" || fb === "gothic") && (v.y || 1950) < 1950 && v.z1 <= 16 && v.r.length === 4
+      && Math.abs(ringArea(ring)) < 450 && hash01(k ^ 0x9177, this.seed) < 0.8;
+    // THE WEDDING CAKE. Under the 1916 zoning resolution a tower could rise
+    // straight only so far before it had to step back from the street, and
+    // the pre-war skyline is those setbacks: a full-lot base, one or two
+    // terraces, a slimmer shaft. Three in four of the pre-war masonry
+    // towers step back; the tiers keep the volume's own height and wear
+    // cornices on their terraces.
+    const preWarTower = isTop && v.z0 < 0.5 && top > 70 && (v.y || 1950) < 1946
+      && (fb === "deco" || fb === "decobrick" || fb === "stone" || fb === "terracotta") && hash01(k ^ 0x1916, this.seed) < 0.75
+      // the 2000s limestone apartment tower revived the setback on purpose
+      || isTop && v.z0 < 0.5 && top > 60 && fb === "newstone" && hash01(k ^ 0x1916, this.seed) < 0.7
+      // THE 1916 RESOLUTION'S WHOLE REACH (SKYLINE_LOOK_PLAN round 23). It
+      // was not only the towers: anything built from 1916 until the 1961
+      // code that rose past the height its street allowed (about one and a
+      // half to two and a half times the street's width: 40 m here) had to
+      // step back, so the mid-rise masonry of the 1920s and the white-brick
+      // apartment houses of the 1950s step too. Built before 1916, nothing did.
+      || isTop && v.z0 < 0.5 && top > 70 && (v.y || 0) >= 1946 && (v.y || 0) < 1962 && fb === "whitebrick" && hash01(k ^ 0x1916, this.seed) < 0.75;
+    // one step back for the mid-rise of the same years (40-70 m)
+    const zoned = !preWarTower && isTop && v.z0 < 0.5 && top > 40 && top <= 70 && (v.y || 0) >= 1916 && (v.y || 0) < 1962
+      && (fb === "deco" || fb === "decobrick" || fb === "stone" || fb === "terracotta" || fb === "whitebrick" || fb === "brick" || fb === "buff")
+      && v.r.length <= 12 && hash01(k ^ 0x1916, this.seed) < 0.6;
+    let topRing = ring;
+    let rowDone = false;
+    if (preWarTower) {
+      let cx = 0, cy = 0;
+      for (const [x, y] of ring) { cx += x; cy += y; }
+      cx /= ring.length; cy /= ring.length;
+      const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
+      const h1 = v.z1 * (0.5 + 0.15 * hash01(k ^ 0x51, this.seed)), h2 = v.z1 * 0.82;
+      this.addVolume(ring, v.z0, h1, fam, t, v.b, true, false, k, shop, false, v.c);
+      this.addVolume(at(0.84), h1, h2, fam, t, v.b, true, false, k);
+      topRing = at(0.68);
+      this.addVolume(topRing, h2, v.z1, fam, t, v.b, true, true, k);
+    } else if (zoned) {
+      // a full-lot base to the street's height, a terrace with its own
+      // cornice, then the upper floors set three to five metres back
+      let cx = 0, cy = 0;
+      for (const [x, y] of ring) { cx += x; cy += y; }
+      cx /= ring.length; cy /= ring.length;
+      let rad = Infinity;
+      for (const [x, y] of ring) rad = Math.min(rad, Math.hypot(x - cx, y - cy));
+      const back = Math.min(3 + 2 * hash01(k ^ 0x1917, this.seed), rad * 0.3);
+      const ins = insetRing(ring, back);
+      const upper = ins && ringArea(ins) > 0 && ins.every(([x, y]) => PolyGrid.inRing(ring, x, y)) ? ins : ring.map(([x, y]) => [cx + (x - cx) * 0.8, cy + (y - cy) * 0.8] as P2);
+      const fhz = this.families[fam]?.floorH ?? 3.2;
+      const h1 = Math.max(fhz * 4, Math.round((v.z1 * (0.62 + 0.13 * hash01(k ^ 0x1918, this.seed))) / fhz) * fhz);
+      this.addVolume(ring, v.z0, h1, fam, t, v.b, true, false, k, shop, false, v.c, v.y || 0);
+      topRing = upper;
+      this.addVolume(upper, h1, v.z1, fam, t, v.b, true, true, k, false, false, v.c, v.y || 0);
+      this.feat("zoned", v.b);
+    } else if (isTop && v.z0 < 0.5 && fb !== "industrial" && fb !== "daylight" && fb !== "plain" && (top < 40 ? !TOWER_FAMS.has(fam) : true) && this.rowOf(ring, v, fam, k, shop, top >= 40)) {
+      // drawn as a row of houses (rowOf), each with its own top: the
+      // building-wide crown below would float a footprint-long penthouse
+      // over the row at the original height
+      rowDone = true;
+    } else if (isTop && v.z0 < 0.5 && !pitched && fb !== "brutalist" && ((top >= 24 && TOWER_FAMS.has(fam)) || (top > 30 && (v.y || 0) >= 1945 && (fb === "brick" || fb === "buff")))) {
+      topRing = this.massing(ring, v.z0, v.z1, fam, t, v.b, k, shop, v.c, v.y || 0);
+    } else if (isTop && v.z0 < 0.5 && !pitched) {
+      topRing = this.styledVolume(ring, v.z0, v.z1, fam, t, v.b, k, shop, v.c, v.y || 0);
+    } else {
+      this.addVolume(ring, v.z0, v.z1, fam, t, v.b, isTop, true, k, shop, pitched, v.c, v.y || 0);
+    }
+    // A TOWER ENDS IN SOMETHING. A deco tower steps back twice and finishes
+    // in a spire; a glass tower carries a recessed mechanical crown and a
+    // mast; a stone office takes one setback. Only on the building's own top.
+    if (isTop && !rowDone) this.towerTop(topRing.length ? topRing : ring, v.z1, top, fam, t, v.b, k, "auto");
+    const d = this.deedOf(v.b);
+    d.height = Math.max(d.height, v.z1);
+    if (!d.ring) d.ring = ring;
+  }
+
   private async buildCity() {
     // the top volume per deed takes the cornice and the plant
     const topZ = new Map<string, number>();
@@ -6843,116 +6952,7 @@ export class RealCityLayer {
     await this.lotGrounds();
     for (const v of this.volumes) {
       await this.breathe();
-      if (v.k) continue;                                   // vacant lots: dressed above
-      const ring = v.r.map((p) => this.project(p));
-      if (ring.length < 3) continue;
-      const k = keyOf(v.b || `${v.r[0][0]},${v.r[0][1]}`);
-      if (v.d) {
-        // ships, cranes and sheds: plain painted steel
-        this.addVolume(ring, v.z0, v.z1, "plain", [1, 1, 1], "", true, false, k);
-        continue;
-      }
-      const top = topZ.get(v.b) ?? v.z1;
-      const fam = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, this.seed), v.t ?? 4, this.nbOf(ring));
-      if (v.z1 >= top - 0.01 && v.b) this.famOf.set(v.b, `${fam}|${Math.round(top)}|${v.y || 0}|${v.c}`);
-      const tints = TINTS[fam];
-      // a district's buildings mostly share a batch of the same brick or paint
-      const tr = hash01(k, this.seed);
-      const t = tints[tr < 0.55 ? ((v.t ?? 0) * 3 + 1) % tints.length : Math.floor(((tr - 0.55) / 0.45) * tints.length)];
-      // a trading ground floor, by what the building is: the iron front
-      // always; the old walk-up often; the new mixed-use block as a rule
-      const fb = baseOf(fam);
-      const shopP = ({ castiron: 1, brick: 0.5, gothic: 0.3, georgian: 0.2, romanesque: 0.3, buff: 0.3, stone: 0.3, terracotta: 0.4, modern: 0.35, whitebrick: 0.2,
-        stucco: 0.25, moderne: 0.4, midcentury: 0.3, fibercement: 0.5, metalpanel: 0.45, stackbrick: 0.5, rainscreen: 0.4, timber: 0.4 } as Record<string, number>)[fb] ?? 0;
-      const shop = v.c === "retail" || (v.c !== "industrial" && hash01(k ^ 0x51ab, this.seed) < shopP);
-      // A LANDMARK stands on its base footprint alone: its tiers, taper and
-      // top are the form's own (signatureTower), so the deed's other volumes
-      // are not drawn
-      const sig = v.b ? sigOf.get(v.b) : undefined;
-      if (sig) {
-        if (sig.base === v) {
-          this.famOf.set(v.b, `${fam}|${Math.round(top)}|${v.y || 0}|${v.c}`);
-          if (!this.signatureTower(ring, top, fam, t, v.b, k, shop, v.c, sig.key)) this.addVolume(ring, 0, top, fam, t, v.b, true, true, k, shop, false, v.c, v.y || 0);
-          const d = this.deedOf(v.b);
-          d.height = Math.max(d.height, top);
-          d.ring = ring;
-        }
-        continue;
-      }
-      // old low brick houses keep a pitched roof: a row of 1890s three-storey
-      // walk-ups is a run of gables, not a run of flat decks
-      const isTop = v.z1 >= top - 0.01 || v.x === 1;
-      const pitched = isTop && !FLAT_ROOFED.has(fam) && (fb === "brick" || fb === "clapboard" || fb === "georgian" || fb === "tudor" || fb === "stucco" || fb === "gothic") && (v.y || 1950) < 1950 && v.z1 <= 16 && v.r.length === 4
-        && Math.abs(ringArea(ring)) < 450 && hash01(k ^ 0x9177, this.seed) < 0.8;
-      // THE WEDDING CAKE. Under the 1916 zoning resolution a tower could rise
-      // straight only so far before it had to step back from the street, and
-      // the pre-war skyline is those setbacks: a full-lot base, one or two
-      // terraces, a slimmer shaft. Three in four of the pre-war masonry
-      // towers step back; the tiers keep the volume's own height and wear
-      // cornices on their terraces.
-      const preWarTower = isTop && v.z0 < 0.5 && top > 70 && (v.y || 1950) < 1946
-        && (fb === "deco" || fb === "decobrick" || fb === "stone" || fb === "terracotta") && hash01(k ^ 0x1916, this.seed) < 0.75
-        // the 2000s limestone apartment tower revived the setback on purpose
-        || isTop && v.z0 < 0.5 && top > 60 && fb === "newstone" && hash01(k ^ 0x1916, this.seed) < 0.7
-        // THE 1916 RESOLUTION'S WHOLE REACH (SKYLINE_LOOK_PLAN round 23). It
-        // was not only the towers: anything built from 1916 until the 1961
-        // code that rose past the height its street allowed (about one and a
-        // half to two and a half times the street's width: 40 m here) had to
-        // step back, so the mid-rise masonry of the 1920s and the white-brick
-        // apartment houses of the 1950s step too. Built before 1916, nothing did.
-        || isTop && v.z0 < 0.5 && top > 70 && (v.y || 0) >= 1946 && (v.y || 0) < 1962 && fb === "whitebrick" && hash01(k ^ 0x1916, this.seed) < 0.75;
-      // one step back for the mid-rise of the same years (40-70 m)
-      const zoned = !preWarTower && isTop && v.z0 < 0.5 && top > 40 && top <= 70 && (v.y || 0) >= 1916 && (v.y || 0) < 1962
-        && (fb === "deco" || fb === "decobrick" || fb === "stone" || fb === "terracotta" || fb === "whitebrick" || fb === "brick" || fb === "buff")
-        && v.r.length <= 12 && hash01(k ^ 0x1916, this.seed) < 0.6;
-      let topRing = ring;
-      let rowDone = false;
-      if (preWarTower) {
-        let cx = 0, cy = 0;
-        for (const [x, y] of ring) { cx += x; cy += y; }
-        cx /= ring.length; cy /= ring.length;
-        const at = (f: number) => ring.map(([x, y]) => [cx + (x - cx) * f, cy + (y - cy) * f] as P2);
-        const h1 = v.z1 * (0.5 + 0.15 * hash01(k ^ 0x51, this.seed)), h2 = v.z1 * 0.82;
-        this.addVolume(ring, v.z0, h1, fam, t, v.b, true, false, k, shop, false, v.c);
-        this.addVolume(at(0.84), h1, h2, fam, t, v.b, true, false, k);
-        topRing = at(0.68);
-        this.addVolume(topRing, h2, v.z1, fam, t, v.b, true, true, k);
-      } else if (zoned) {
-        // a full-lot base to the street's height, a terrace with its own
-        // cornice, then the upper floors set three to five metres back
-        let cx = 0, cy = 0;
-        for (const [x, y] of ring) { cx += x; cy += y; }
-        cx /= ring.length; cy /= ring.length;
-        let rad = Infinity;
-        for (const [x, y] of ring) rad = Math.min(rad, Math.hypot(x - cx, y - cy));
-        const back = Math.min(3 + 2 * hash01(k ^ 0x1917, this.seed), rad * 0.3);
-        const ins = insetRing(ring, back);
-        const upper = ins && ringArea(ins) > 0 && ins.every(([x, y]) => PolyGrid.inRing(ring, x, y)) ? ins : ring.map(([x, y]) => [cx + (x - cx) * 0.8, cy + (y - cy) * 0.8] as P2);
-        const fhz = this.families[fam]?.floorH ?? 3.2;
-        const h1 = Math.max(fhz * 4, Math.round((v.z1 * (0.62 + 0.13 * hash01(k ^ 0x1918, this.seed))) / fhz) * fhz);
-        this.addVolume(ring, v.z0, h1, fam, t, v.b, true, false, k, shop, false, v.c, v.y || 0);
-        topRing = upper;
-        this.addVolume(upper, h1, v.z1, fam, t, v.b, true, true, k, false, false, v.c, v.y || 0);
-        this.feat("zoned", v.b);
-      } else if (isTop && v.z0 < 0.5 && fb !== "industrial" && fb !== "daylight" && fb !== "plain" && (top < 40 ? !TOWER_FAMS.has(fam) : true) && this.rowOf(ring, v, fam, k, shop, top >= 40)) {
-        // drawn as a row of houses (rowOf), each with its own top: the
-        // building-wide crown below would float a footprint-long penthouse
-        // over the row at the original height
-        rowDone = true;
-      } else if (isTop && v.z0 < 0.5 && !pitched && fb !== "brutalist" && ((top >= 24 && TOWER_FAMS.has(fam)) || (top > 30 && (v.y || 0) >= 1945 && (fb === "brick" || fb === "buff")))) {
-        topRing = this.massing(ring, v.z0, v.z1, fam, t, v.b, k, shop, v.c, v.y || 0);
-      } else if (isTop && v.z0 < 0.5 && !pitched) {
-        topRing = this.styledVolume(ring, v.z0, v.z1, fam, t, v.b, k, shop, v.c, v.y || 0);
-      } else {
-        this.addVolume(ring, v.z0, v.z1, fam, t, v.b, isTop, true, k, shop, pitched, v.c, v.y || 0);
-      }
-      // A TOWER ENDS IN SOMETHING. A deco tower steps back twice and finishes
-      // in a spire; a glass tower carries a recessed mechanical crown and a
-      // mast; a stone office takes one setback. Only on the building's own top.
-      if (isTop && !rowDone) this.towerTop(topRing.length ? topRing : ring, v.z1, top, fam, t, v.b, k, "auto");
-      const d = this.deedOf(v.b);
-      d.height = Math.max(d.height, v.z1);
-      if (!d.ring) d.ring = ring;
+      this.streetVolume(v, topZ, sigOf);
     }
     this.buildWaterfront();
     await this.flushBufs();
@@ -9942,7 +9942,7 @@ export class RealCityLayer {
     for (const arr of this.siteKids.values()) arr.sort();
     this.siteRingCache.clear();
     this.pickGrid = null;
-    this.setPlayerBuildings(this.lastItems, true);
+    if (!this.modelsOnly) this.setPlayerBuildings(this.lastItems, true);
   }
 
   /** Every deed a building on `bbl` stands on: the lot itself, plus its children if it is a site. */
@@ -10055,33 +10055,12 @@ export class RealCityLayer {
     if (this.siteKids.has(it.bbl)) [cx, cy] = ringCentroid(lot);
     const saveBufs = this.bufs, saveDeeds = this.deeds, saveInst = this.instItems, saveDyn = new Map(this.dynHeight);
     this.bufs = new Map(); this.deeds = new Map(); this.instItems = new Map(); this.sandbox = true;
-    const group = new THREE.Group();
+    let group = new THREE.Group();
     let height = it.heightM;
     try {
       this.buildItem({ ...it, construction: false, fresh: false }, saveDeeds, []);
       height = Math.max(height, this.deeds.get(it.bbl)?.height ?? 0);
-      for (const [name, b] of this.bufs) {
-        if (!b.count) continue;
-        const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
-          : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
-        const mesh = new THREE.Mesh(b.geometry(), mat);
-        mesh.castShadow = mesh.receiveShadow = name !== "contact";
-        if (name === "contact") mesh.renderOrder = 2;
-        mesh.userData.buf = name;
-        group.add(mesh);
-      }
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
-      for (const [kind, list] of this.instItems) {
-        if (!list.length) continue;
-        const gm = this.sharedGeom(kind);
-        const im = new THREE.InstancedMesh(gm.g, gm.mat, list.length);
-        list.forEach((p, i) => {
-          q.setFromEuler(e.set(0, 0, p.r)); im.setMatrixAt(i, m4.compose(pv.set(p.x, p.y, p.z), q, sc.set(p.s, p.s, p.s * (p.sz ?? 1))));
-          if (gm!.colored) im.setColorAt(i, new THREE.Color(...(p.col ?? [1, 1, 1]) as [number, number, number]));
-        });
-        im.castShadow = im.receiveShadow = true;
-        group.add(im);
-      }
+      group = this.sandboxGroup();
     } finally {
       this.bufs = saveBufs; this.deeds = saveDeeds; this.instItems = saveInst; this.dynHeight = saveDyn; this.sandbox = false;
     }
@@ -10097,6 +10076,100 @@ export class RealCityLayer {
     }
     return {
       group, height, lot: lot.map(([x, y]) => [x - cx, y - cy] as P2), neighbours,
+      sun: { dir: this.sunDir.clone(), color: this.sun.color.clone(), intensity: this.sun.intensity },
+      sky: { sky: this.hemi.color.clone(), ground: this.hemi.groundColor.clone(), intensity: this.hemi.intensity },
+    };
+  }
+
+  /** What a sandboxed build put in the buffers (schemeModel, streetModel), as one group of meshes in the map's own materials. */
+  private sandboxGroup(): THREE.Group {
+    const group = new THREE.Group();
+    for (const [name, b] of this.bufs) {
+      if (!b.count) continue;
+      const mat = name.startsWith("w:") ? this.families[name.slice(2)].mat
+        : isRoof(name) ? this.roofMatOf(name) : name === "dark" ? this.darkMat : name === "pier" ? this.pierMat() : name === "contact" ? this.contactMat : this.lotMat(name) ?? this.trimMat;
+      const mesh = new THREE.Mesh(b.geometry(), mat);
+      mesh.castShadow = mesh.receiveShadow = name !== "contact";
+      if (name === "contact") mesh.renderOrder = 2;
+      mesh.userData.buf = name;
+      group.add(mesh);
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
+    for (const [kind, list] of this.instItems) {
+      if (!list.length) continue;
+      const gm = this.sharedGeom(kind);
+      const im = new THREE.InstancedMesh(gm.g, gm.mat, list.length);
+      list.forEach((p, i) => {
+        q.setFromEuler(e.set(0, 0, p.r)); im.setMatrixAt(i, m4.compose(pv.set(p.x, p.y, p.z), q, sc.set(p.s, p.s, p.s * (p.sz ?? 1))));
+        if (gm!.colored) im.setColorAt(i, new THREE.Color(...(p.col ?? [1, 1, 1]) as [number, number, number]));
+      });
+      im.castShadow = im.receiveShadow = true;
+      group.add(im);
+    }
+    return group;
+  }
+
+  /**
+   * AN ORDINARY STREET BUILDING AS A MODEL, WITH NO CITY BUILT (models only:
+   * the property file's viewer under the Godot city). The deed's own volumes,
+   * built by the very code the city build runs for them (streetVolume), with
+   * the town's landmark choices made the same way (planSignatures), into a
+   * sandbox centred on its lot; the neighbours stand as plain masses at their
+   * own heights. What it does not show is what only a running map knows: the
+   * wear of the years and a dark shopfront.
+   */
+  private modelPlan: { topZ: Map<string, number>; sigOf: Map<string, { key: SignatureKey; base: BuildingVolume }> } | null = null;
+  private streetModel(bbl: string): (SchemeModel & { wallTop: number }) | null {
+    const lot = this.siteRing(bbl, this.deeds);
+    if (!lot) return null;
+    const site = this.siteOf(bbl);
+    const vols = this.volumes.filter((v) => !v.k && v.b && site.includes(v.b));
+    if (!vols.length) return null;
+    if (!this.modelPlan) {
+      const topZ = new Map<string, number>();
+      for (const v of this.volumes) if (v.b && !v.k) topZ.set(v.b, Math.max(topZ.get(v.b) ?? 0, v.z1));
+      this.modelPlan = { topZ, sigOf: this.planSignatures(topZ) };
+    }
+    const { topZ, sigOf } = this.modelPlan;
+    let cx = 0, cy = 0;
+    for (const [x, y] of lot) { cx += x / lot.length; cy += y / lot.length; }
+    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
+    const saveBufs = this.bufs, saveDeeds = this.deeds, saveInst = this.instItems;
+    this.bufs = new Map(); this.deeds = new Map(); this.instItems = new Map(); this.sandbox = true;
+    let group: THREE.Group, height = 0;
+    try {
+      for (const v of vols) this.streetVolume(v, topZ, sigOf);
+      for (const b of site) height = Math.max(height, this.deeds.get(b)?.height ?? 0);
+      group = this.sandboxGroup();
+    } finally {
+      this.bufs = saveBufs; this.deeds = saveDeeds; this.instItems = saveInst; this.sandbox = false;
+    }
+    let wallTop = 0;
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !String(m.userData.buf ?? "").startsWith("w:")) return;
+      m.geometry.computeBoundingBox();
+      wallTop = Math.max(wallTop, m.geometry.boundingBox!.max.z);
+    });
+    group.position.set(-cx, -cy, 0);
+    // the street around it, for scale: each other deed's largest base volume at its own height
+    const reach = Math.max(90, height * 0.9);
+    const base = new Map<string, BuildingVolume>();
+    for (const v of this.volumes) {
+      if (!v.b || v.k || v.d || site.includes(v.b) || v.z0 > 0.5 || v.r.length < 3) continue;
+      const cur = base.get(v.b);
+      if (!cur || Math.abs(ringArea(v.r)) > Math.abs(ringArea(cur.r))) base.set(v.b, v);
+    }
+    const neighbours: { ring: P2[]; h: number }[] = [];
+    for (const [b, v] of base) {
+      const ring = v.r.map((q) => this.project(q));
+      let nx = 0, ny = 0; for (const [x, y] of ring) { nx += x / ring.length; ny += y / ring.length; }
+      if (Math.hypot(nx - cx, ny - cy) > reach) continue;
+      neighbours.push({ ring: ring.map(([x, y]) => [x - cx, y - cy] as P2), h: topZ.get(b) ?? v.z1 });
+    }
+    return {
+      group, height: Math.max(height, wallTop), wallTop: wallTop > 0 ? wallTop : height,
+      lot: lot.map(([x, y]) => [x - cx, y - cy] as P2), neighbours,
       sun: { dir: this.sunDir.clone(), color: this.sun.color.clone(), intensity: this.sun.intensity },
       sky: { sky: this.hemi.color.clone(), ground: this.hemi.groundColor.clone(), intensity: this.hemi.intensity },
     };
@@ -10123,6 +10196,7 @@ export class RealCityLayer {
       const m = this.schemeModel(mine);
       return m ? { ...m, wallTop: Math.max(3, mine.heightM) } : null;
     }
+    if (this.modelsOnly) return this.streetModel(bbl);   // no city was built: this deed alone (streetModel)
     const lot = this.siteRing(bbl, this.deeds);
     if (!lot) return null;
     let cx = 0, cy = 0;
@@ -10263,48 +10337,19 @@ export class RealCityLayer {
   facadeThumb(key: string): string | null {
     const hit = this.thumbs.get(key);
     if (hit !== undefined) return hit || null;
-    let url = "";
-    try {
-      const f = this.families[key];
-      const img = f?.mat.map?.image as HTMLCanvasElement | undefined;
-      if (f && img && img.width > 0) {
-        const W = 128, bay = W / 4, floor = bay * (f.floorH / Math.max(0.5, f.bayW));
-        const c = document.createElement("canvas");
-        c.width = W; c.height = Math.round(Math.min(150, Math.max(56, floor * 3)));
-        const g = c.getContext("2d");
-        if (g) {
-          g.translate(0, c.height); g.scale(1, -1);
-          for (let y = 0; y < c.height; y += floor * 2) for (let x = 0; x < W; x += bay * 2) g.drawImage(img, x, y, bay * 2, floor * 2);
-          url = c.toDataURL("image/png");
-        }
-      }
-    } catch { url = ""; }
+    const url = facadeThumbOf(this.families[key]);
     this.thumbs.set(key, url);
     return url || null;
   }
 
+  /** The lots as the desk's measures read them (deskShapes.ts): this layer's outlines and sites. */
+  private get deskLots(): DeskLots {
+    return { ring: (b) => this.siteRing(b, this.deeds), site: (b) => this.siteKids.has(b), seed: this.seed };
+  }
+
   /** The forms this lot takes at this height, measured against the plain block (the Build desk's Form row in the browser). */
   formsOn(bbl: string, floors: number, cov: number, cls: string, year: number): { key: string; name: string; blurb: string; retained: number; skin: number; plan: number[][][]; foot: number[][] }[] {
-    const lot = this.siteRing(bbl, this.deeds);
-    if (!lot) return [];
-    let cx = 0, cy = 0;
-    for (const [x, y] of lot) { cx += x; cy += y; }
-    cx /= lot.length; cy /= lot.length;
-    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
-    const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
-    const hM = Math.max(3, floors * 3.55);
-    // THE PLAN FROM ABOVE, for the studio's form cards (DESIGN_PANEL_PLAN D5):
-    // every tier standing at six tenths of the height, so a court, an L or two
-    // towers read as what they are; a side view draws them as the block
-    const r2 = (r: P2[]) => r.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-    type T = { ring: P2[]; base: number; top: number };
-    return formsFor({ bbl, footprint, lotRing: lot, hM, year, klass: cls, floors })
-      .map((f: { key: string; name: string; blurb: string; retained: number; skin: number; tiers: T[] }) => {
-        const z = hM * 0.6;
-        let at = f.tiers.filter((t) => t.base <= z && t.top > z);
-        if (!at.length) at = f.tiers.slice(-1);
-        return { key: f.key, name: f.name, blurb: f.blurb, retained: f.retained, skin: f.skin, plan: at.map((t) => r2(t.ring)), foot: r2(footprint) };
-      });
+    return deskFormsOn(this.deskLots, bbl, floors, cov, cls, year);
   }
 
   /**
@@ -10318,54 +10363,7 @@ export class RealCityLayer {
    * without steps, since a landmark is priced as the block (BuildingDesign).
    */
   stackOn(bbl: string, floors: number, cov: number, stack: StackTier[], o: { form?: string; signature?: string; year?: number; cls?: string } = {}) {
-    const lot = this.siteRing(bbl, this.deeds);
-    if (!lot) return null;
-    let cx = 0, cy = 0;
-    for (const [x, y] of lot) { cx += x; cy += y; }
-    cx /= lot.length; cy /= lot.length;
-    if (this.siteKids.has(bbl)) [cx, cy] = ringCentroid(lot);
-    const footprint = schemeFootprint(lot, cov, [cx, cy]) as P2[];
-    const hM = Math.max(3, floors * 3.55);
-    const per = (r: P2[]) => r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0);
-    const head = (fp: P2[], spans: ReturnType<typeof floorSpans>) => {
-      const base = floorSpans(fp, [{ ring: fp, base: 0, top: hM }], hM, 1)[0];
-      return { wFt: base.wFt, dFt: base.dFt, sf: base.sf, hFt: hM / 0.3048, floors: spans };
-    };
-    const sig = o.signature ? SIGNATURE_BY_KEY.get(o.signature as SignatureKey) : undefined;
-    if (sig) {
-      // the landmark drawn dry twice, with the steps and without, and read floor by floor
-      const fam = sig.fams[0];
-      const take = (st?: StackTier[]) => {
-        let got: SigCapture | null = null;
-        const ok = this.signatureTower(footprint, hM, fam, [1, 1, 1], "", keyOf(bbl), false, "", sig.key, undefined, false, st, (c) => { got = c; });
-        return ok ? got as SigCapture | null : null;
-      };
-      const plain = take(), steps = stack.length > 1 ? take(stack) : plain;
-      const c = steps ?? plain;
-      if (!c) return null;
-      const spans = floorSpans(c.local, c.ringsAt, hM, floors);
-      let metrics: { retained: number; skin: number } | null = null;
-      if (steps && plain) {
-        let a0 = 0, p0 = 0, a1 = 0, p1 = 0;
-        for (let f = 0; f < floors; f++) {
-          const z = ((f + 0.5) * hM) / floors;
-          for (const r of plain.ringsAt(z)) { a0 += Math.abs(ringArea(r)); p0 += per(r); }
-          for (const r of steps.ringsAt(z)) { a1 += Math.abs(ringArea(r)); p1 += per(r); }
-        }
-        metrics = a0 > 0 && a1 > 0 ? { retained: a1 / a0, skin: (p1 / a1) / (p0 / a0) } : null;
-      }
-      return { ...head(c.local, spans), bad: steps ? -1 : 0, metrics };
-    }
-    let base: { ring: P2[]; base: number; top: number }[] = [{ ring: footprint, base: 0, top: hM }];
-    if (o.form && o.form !== CUSTOM_FORM) {
-      const t = formTiers({ bbl, footprint, lotRing: lot, hM, year: o.year ?? 2000, klass: o.cls ?? "office", form: o.form }) as typeof base | null;
-      if (!t) return null;
-      base = t;
-    }
-    const r = stack.length > 1 ? applyStack(base, hM, stack) : { tiers: base, bad: -1 };
-    const spans = floorSpans(footprint, r.tiers ?? base, hM, floors);
-    const metrics = r.tiers ? formMetrics(footprint, r.tiers, hM) : null;
-    return { ...head(footprint, spans), bad: r.bad, metrics };
+    return deskStackOn(this.deskLots, bbl, floors, cov, stack, o);
   }
 
   setPreview(item: PlayerItem | null) {

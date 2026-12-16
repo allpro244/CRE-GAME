@@ -1,0 +1,7 @@
+# engine-gd builds with the toolchain engine-rs pins (engine-rs/rust-toolchain.toml): it sits outside that folder, so
+# without this file it took each machine's default rustc, and a newer one rejects godot-core 0.3.5 ("lifetime may not
+# live long enough"). The wasm target is engine-rs's own; engine-gd needs the host and, for Windows, the mingw target.
+[toolchain]
+channel = "1.97.0"
+targets = ["x86_64-pc-windows-gnu"]
+profile = "minimal"

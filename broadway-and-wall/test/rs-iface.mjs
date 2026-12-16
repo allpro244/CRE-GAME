@@ -17,37 +17,23 @@
 //
 //   node test/rs-iface.mjs [--typed <dir>] [--months 1] [--seeds 550991] [--modes ts,none,rs,shadow] [--shard i/n]
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildIfaceBundle, IFACE_BUNDLE } from "./iface-bundle.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = join(HERE, "..");
 const GEN = join(APP, "src", "iface", "gen");
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const BUNDLE = join(HERE, ".engine-iface.mjs");
+const BUNDLE = IFACE_BUNDLE;
 
 if (!process.env.RS_IFACE_CHILD) {
   // (a)
   const g = spawnSync(process.execPath, [join(APP, "tools", "rs-iface-gen.mjs"), "--check"], { stdio: "inherit" });
   if (g.status) process.exit(1);
   // the bundle: the engine, the wrappers over it, the switch's own calls
-  const wrapped = readdirSync(GEN).map((f) => {
-    const names = [...readFileSync(join(GEN, f), "utf8").matchAll(/^export const (\w+):/gm)].map((m) => m[1]);
-    return `export { ${names.join(", ")} } from "../src/iface/gen/${f.replace(/\.ts$/, "")}";`;
-  });
-  writeFileSync(join(HERE, ".entry-iface.ts"), [
-    `export * from "./.entry";`,
-    `import * as RAW from "./.entry";`,
-    `export { RAW as __ts };`,
-    ...wrapped,
-    `export { ifaceMode, ifaceReport, ifaceReset, ifaceBypass, ifaceState, install, shown, via } from "../src/iface/runtime";`,
-    "",
-  ].join("\n"));
-  const WIN = process.platform === "win32";
-  const b = spawnSync(join(APP, "node_modules", ".bin", WIN ? "esbuild.cmd" : "esbuild"),
-    [join(HERE, ".entry-iface.ts"), "--bundle", "--format=esm", "--platform=node", "--log-level=warning", `--outfile=${BUNDLE}`], { stdio: "inherit", shell: WIN });
-  if (b.status) process.exit(1);
+  if (!buildIfaceBundle()) process.exit(1);
   // each mode in its own process: the switch reads its mode once, as the page does
   let bad = 0;
   // --modes ts,none,rs,shadow: the runs to make (CI gives each its own job: the whole does not fit one)

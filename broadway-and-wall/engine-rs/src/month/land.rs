@@ -94,10 +94,30 @@ fn market_value(e: &Value) -> R<Value> {
 }
 
 /// A field of the economy as its JSON writes it: absent when an optional field is unset.
-trait Field { fn field(&self) -> Option<serde_json::Result<Value>>; }
-impl<T: serde::Serialize> Field for Option<T> { fn field(&self) -> Option<serde_json::Result<Value>> { self.as_ref().map(serde_json::to_value) } }
-impl Field for crate::state::JsNum { fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) } }
-impl<V: serde::Serialize> Field for crate::state::JsMap<V> { fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) } }
+trait Field {
+    fn field(&self) -> Option<serde_json::Result<Value>>;
+    /// The field's JSON after its name into `out`: None where the field is absent (as `field`), Some(false) where it
+    /// would not serialise.
+    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool>;
+}
+fn put_bytes<T: serde::Serialize + ?Sized>(v: &T, out: &mut Vec<u8>, name: &str) -> bool {
+    out.extend_from_slice(name.as_bytes()); out.push(b':');
+    let ok = serde_json::to_writer(&mut *out, v).is_ok();
+    out.push(b'\n');
+    ok
+}
+impl<T: serde::Serialize> Field for Option<T> {
+    fn field(&self) -> Option<serde_json::Result<Value>> { self.as_ref().map(serde_json::to_value) }
+    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool> { self.as_ref().map(|v| put_bytes(v, out, name)) }
+}
+impl Field for crate::state::JsNum {
+    fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) }
+    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool> { Some(put_bytes(self, out, name)) }
+}
+impl<V: serde::Serialize> Field for crate::state::JsMap<V> {
+    fn field(&self) -> Option<serde_json::Result<Value>> { Some(serde_json::to_value(self)) }
+    fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool> { Some(put_bytes(self, out, name)) }
+}
 /// The economy's JSON, only the fields `market_value` reads: each written as the
 /// whole economy's JSON writes it (the whole was written for every call before,
 /// street rolls and all, which was most of a firm's month in Rust).
@@ -113,11 +133,64 @@ fn econ_fields(e: &Econ) -> Option<Value> {
 
 /// The market as the land kernel reads it (landRs.ts landMarketRs), or None
 /// where it cannot cross or the kernel would not take it.
+///
+/// A pure function of the econ's fields: the last fields read and the market made of them are kept, and a call on the
+/// same fields (equal value for value, numbers bit for bit: `same`) gets that market again rather than making it anew
+/// (it was ~14% of a held month's Rust time, called for every LandPx).
 pub fn market_of(e: &Econ) -> Option<Market> {
+    // the fields as their JSON's bytes (`econ_bytes`), held against the last call's: the same bytes are the same fields
+    // (each number written exactly, 0 and -0 and an integer and a float told apart; a map's keys in their order, so a
+    // reordered map only misses), so the market made of them is the same. The fields' JSON value is built on a miss.
+    let hit = FIELD_BYTES.with(|b| {
+        let mut b = b.borrow_mut();
+        let (now, last) = &mut *b;
+        now.clear();
+        if !econ_bytes(e, now) { return None; }
+        if !now.is_empty() && now == last { LAST_MARKET.with(|c| c.borrow().as_ref().map(|(_, m)| m.clone())) } else { None }
+    });
+    if let Some(m) = hit { return m; }
     let v = econ_fields(e)?;
-    let mv = market_value(&v).ok()?;
-    let m: Market = serde_json::from_value(mv).ok()?;
-    if market_ok(&m) { Some(m) } else { None }
+    if let Some(m) = LAST_MARKET.with(|c| c.borrow().as_ref().filter(|(k, _)| same(k, &v)).map(|(_, m)| m.clone())) {
+        FIELD_BYTES.with(|b| { let mut b = b.borrow_mut(); let (now, last) = &mut *b; std::mem::swap(now, last); });
+        return m;
+    }
+    let m = market_value(&v).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok)
+        .map(|mut m| { m.gen = MARKET_GEN.with(|g| { g.set(g.get() + 1); g.get() }); m });
+    LAST_MARKET.with(|c| *c.borrow_mut() = Some((v, m.clone())));
+    FIELD_BYTES.with(|b| { let mut b = b.borrow_mut(); let (now, last) = &mut *b; std::mem::swap(now, last); });
+    m
+}
+/// econ_fields' fields as JSON bytes, each after its name, into `out` (false: a field would not serialise, as
+/// econ_fields' None). No value is built: this is the memo's key, compared whole against the last call's.
+fn econ_bytes(e: &Econ, out: &mut Vec<u8>) -> bool {
+    macro_rules! put { ($($f:ident),*) => { $( if let Some(v) = e.$f.bytes_into(out, stringify!($f)) { if !v { return false; } } )* } }
+    put!(locIdxMean, landIdx, cpi, infillShare, costIdx, costInputIdx, indexRate, landSeedW, locIdxDevP90, creditIdx,
+        constructionAppetite, taxMult, priceLevel, tenderExp, locIdxMeanBy, cityVac, streetVac, sublet, stock, pipeline,
+        classDrvTrend, rentIdx, effRentIdx, rentExp, capRate, occupied, absorb12, turnMeas, pool, darkSf, landSigma, filed,
+        planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
+    true
+}
+thread_local! {
+    /// The markets market_of has made (Market.gen): the land prices struck on one are kept by its number.
+    static MARKET_GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// market_of's last fields and what it made of them (None: refused).
+    static LAST_MARKET: std::cell::RefCell<Option<(Value, Option<Market>)>> = const { std::cell::RefCell::new(None) };
+    /// The fields' bytes: this call's (built in place, its buffer kept) and the last market's.
+    static FIELD_BYTES: std::cell::RefCell<(Vec<u8>, Vec<u8>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+/// Two JSON values the same to the bit: a number compared by its exact representation (so 0 and -0, or 1 and 1.0
+/// as an integer and a float, are told apart), everything else as serde_json compares it.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64(), x.as_u64(), y.as_u64()) {
+            (Some(p), Some(q), _, _) => p == q,
+            (_, _, Some(p), Some(q)) => p == q,
+            _ => x.is_f64() && y.is_f64() && x.as_f64().map(f64::to_bits) == y.as_f64().map(f64::to_bits),
+        },
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().zip(y).all(|((kp, p), (kq, q))| kp == kq && same(p, q)),
+        _ => a == b,
+    }
 }
 
 /// A finite number, or refused (landRs.ts fin).

@@ -77,7 +77,8 @@ function order(a, b, path, out, max = 6) {
   if (out.length >= max || !a || !b || typeof a !== "object" || typeof b !== "object") return;
   if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`, out, max); return; }
   const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
-  const sorted = kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k);
+  // (a firm's mind's horizon is typed in Rust as a JSON value, which serde writes sorted; it is read by name, never walked)
+  const sorted = kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k) && !path.endsWith(".mind.horizon");
   if (sorted && ka.join() !== kb.join()) out.push(`${path}: keys in order ${ka.slice(0, 6).join(",")} (TypeScript) vs sorted ${kb.slice(0, 6).join(",")} (Rust)`);
   for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
 }
@@ -174,7 +175,21 @@ function open(seed, parcels0, setupName, where) {
     if (out.length) { fail(`seed ${seed} ${where?.citySize} setup ${setupName} ${name} month ${s.month}`, out); process.exit(1); }
   };
   // ...and its first listings (sim.ts firstListings), each of its steps replayed the same way
-  try { const g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; E.openingStreetHook.on = null; }
+  let g, f;
+  try { g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) f = E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; E.openingStreetHook.on = null; }
+  // ...AND THE WHOLE GAME AS ONE CALL (creation/mod.rs new_game, first_listings: what the interface will call): the
+  // state newGame returns, and the one firstListings returns on it, against TypeScript's, values and map order
+  if (parcels) rs.parcels_load(PARCELS_TEXT);
+  const text = call("newGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret;
+  const whole = (name, want, got) => {
+    const out = [];
+    diff(JSON.parse(JSON.stringify(want, replacer)), JSON.parse(got), "$", out);
+    order(JSON.parse(JSON.stringify(want, replacer)), JSON.parse(got), "$", out);
+    checked++; ran[name] = (ran[name] ?? 0) + 1; moved[name] = (moved[name] ?? 0) + 1;
+    if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name} (whole)`, out);
+  };
+  whole("newGame", g, text);
+  if (parcels) whole("firstListings", f, call("firstListings", [], text).state);
 }
 for (const size of SIZES) {
   const t0 = performance.now();

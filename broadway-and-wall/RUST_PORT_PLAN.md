@@ -2547,8 +2547,18 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP (sorting): `(a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1)` is not a consistent comparator
     when a yield is NaN (a deed with NaN income on a jittered town). The order then depends on V8's
     algorithm. `firmops::js_sort_by` is V8's sort for arrays under 64 (one counted run, then binary
-    insertion) and a stable sort above that. It is exact for any comparator under 64, and for a
-    consistent one at any length. A replay found it (seed 550991, month 4, fuzz 1).
+    insertion) and, since 2026-12-15, V8's whole TimSort from 64 up (below). A replay found it (seed 550991,
+    month 4, fuzz 1).
+  - TRAP (sorting, 64 and up; 2026-12-15): js_sort_by used to be a stable sort from 64 elements, exact only for a
+    consistent comparator. ownership.ts allOwners sorts its 246 owners by `b.sheet.assets - a.sheet.assets`, and on
+    seed 550991's jittered month 0 (fuzz 1) thirty firms and most families mark NaN (in both languages, identically):
+    V8 put r32 at place 30, Rust r30, which read as "r30 marks differently". It never did: every firm's markRival is
+    identical (rivalEquity now replayed over every living firm, not the first four). js_sort_by now runs V8 12.4's
+    TimSort line for line (array-sort.tq: minrun, CountAndMakeRun, binary insertion, MergeCollapse and
+    MergeForceCollapse, MergeAt's gallops, MergeLow/MergeHigh with minGallop) on the indices and applies the order.
+    Checked against V8 on 3000 arrays of 64 to 5000 (ties, NaN shares 0 to 60%, runs up and down; `a - b`, `b - a`
+    and an `||` tie-break): all identical; the old stable sort differs on them. A consistent comparator orders as
+    before, so no proved step moves.
 
 - **A firm's asset management** (step `assetManagement`, a mover; `assetmgmt.rs`). rivals.ts
   `tickAssetManagement`, the first thing a living firm does in its month:
@@ -3481,6 +3491,9 @@ answers "no action" for one and the caller runs TypeScript.
     every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
     loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
 - **Your purchase** (engine-rs `actions/purchase.rs`, the sales session's; replayed by rs-action as `executePurchase`).
+  A price that is not a finite number is refused first in both engines (#1430: "That price is not a number. Nothing
+  closed."), so a NaN market read never books a NaN basis or a NaN books line; a street book's or take-private's leg
+  refuses its whole closing with it.
   This is actions.ts `executePurchase` with `withinAdvanceCap` (mod.rs `advance_cap_refusal`), `execute_purchase`
   public in the crate for the buying actions and the corporate session. It covers:
   - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that
@@ -3573,7 +3586,6 @@ returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it
   rewrites the parcel table, not the state).
 
 #### value.ts's reads for the screens (firms, 2026-12-15)
-
 `engine-rs/src/actions/valuereads.rs` holds value.ts's reads, under the split with loan month (they took a
 holding's income, occupancy and asks, and buildTier):
 - **The building's quality:** buildingGrade, buildingScore, condScore100, scoreCard, condIdxOf, condWear,
@@ -3583,28 +3595,36 @@ holding's income, occupancy and asks, and buildTier):
   collateralAsIs, isVacantLandLoanCollateral, leasedFeeValue, netWorth, portfolioMark, ownedHoldingValue, propertyTaxYr;
 - **The value bridges:** valueBridge and marketValueBridge. appraise::holding_value_parts and
   credit::owned_value_parts are the one copy of the appraisal: holding_value and owned_value read their `.value`.
-
 buildingScore on a screen reads the deed's recorded condition (streetCondIdxAt on the whole state). The score
 context's unrecorded read is scoreCard's.
-
 **How they were checked.** Replayed in test/rs-action/valuereads.mjs on states that vary a holding's condition,
 the street's record of a deed, buildings delivered at each spec and age, the stock vintages and the tier context,
 ground leases (with rent and without), and the year's appraisals.
-
 **landRead, whole (its own PR).** `land::Opt` now carries the whole LandOption (V − K, V, K, the trigger V*, β, σ,
 δ, the use), and `land::land_read_whole` the whole LandRead. The scheme is `residual_scheme`'s (every use's bid
 and working, the as-built records), with its upkeep. The hot path keeps its shape: `residual_core` stores the
 option's other fields, which it already computed, and nothing else.
-
 **How landRead was checked.** It was replayed with every winner reached (builder, holder, sales, texture), ripe and
 waiting options, and lots with no scheme. rs-shadow (3 months × 550991 and 12007), rs-step (refreshLandQueue,
 tickLandComps, refreshDevelopmentFeasibility) and rs-runner all pass.
-
 **Runner timing for landRead** (12 months, 550991, interleaved): base 71.0 s and 67.0 s, with it 73.7 s and
 67.7 s. The means are 69.0 s and 70.7 s, within the run-to-run spread (the base alone moved 4 s).
-
 **Finding:** engine-rs has two collateral_as_is, in networth.rs and monthclose.rs (owners: month close and
 loans). The replay used networth.rs's.
+#### The cast (storyline.ts headliners, 2026-12-15)
+`engine-rs/src/actions/storyline.rs`: headliners (the roles nemesis, neighbour, high-flyer, circling and upstart, then
+the biggest books to `max`), with arcOf, whyLine, comingFor and plans.ts firmPlanLine (bestPlan with the view
+planValues makes when handed none, as firmreads.rs latest_plan builds it, on resolveRec's record). The firm itself
+(`r`) is the state's rival as it serializes. labelOf is queries.rs's and beatsBetween stories.rs's; storyline.ts has
+no other interface read. Its marketAppraisal is tape.rs market_appraisal_as on a deed not the player's, and
+planning.rs market_appraisal (which writes) on a copy where a firm's deed is the player's.
+Proof: test/rs-action/storyline.mjs (ties, your defaulted paper in a firm's hands and filed on, deeds and jobs on the
+player's block, credit booms and crunches, distress on the tape, stress, upstarts, uncalled money, called-home and
+heirs' sales, planned holds, balloons, half-assembled blocks). 270 prepped states identical (3 seeds × 6 months ×
+15), every role and every living firm's arc reached (crisis 134, strained 121, raising 135, deploying 268,
+overreaching 170), every coming line (filed on 20, holds your loan 77, the plan 1495, must sell 398, planned hold
+118, balloons 1212, assembly 50, tops out 172, LP money 94); rs-action 180 replays (2 seeds, 2 months, fuzz 3; max
+6, 5 and 2). Findings: none differ.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
@@ -3787,7 +3807,7 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   `listStreetPortfolio` and `withdrawPortfolio`. In `engine-rs/src/actions/portfolio.rs` on the action entry, proved in
   test/rs-action.mjs (each seen done and refused, every refusal reached; the close with the fund's book and its tax,
   the pool repaid through its floor, an assembled site's lots, the 1031). `buyPortfolio`, `offerStreetBook`,
-  `acceptStreetBook` and `offerTakePrivate` wait for `execute_purchase` (#1349). TRAPs:
+  `acceptStreetBook` and `offerTakePrivate` follow on sales' `execute_purchase` (#1384). TRAPs:
   - portfolioSettlement walks the facility on a COPY (TypeScript's shallow view): Rust puts the copy on the state
     for each leg's `saleProceedsToSeller`, the state's own back after.
   - TypeScript records each deed's comp while the deed is still yours, so the tape's raw appraisal is the owned one
@@ -3809,6 +3829,24 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   - products.ts `productOf(key)` and `productsForUse(use)`: the product catalogue's own entries (PRODUCT_TYPES).
     Rust holds the numbers the pro forma reads (land/products.rs), and `layoutProduct`, which computes, is ported.
 
+- The street's books bought (corporate, 2026-12-15): portfoliosale.ts `buyPortfolio`, `offerStreetBook`,
+  `acceptStreetBook` in `actions/portfolio.rs`, each deed conveyed by sales' `execute_purchase` (all or none), a
+  desk's REO deeds settled with the desk, the package applied to a live 1031. rs-action: each done and refused.
+  TRAP (closed by sales in #1384): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) wrote
+  the holding through `json!`, which dropped a NaN `assessed` that TypeScript keeps as null; costBasis and assessed
+  are now set on the struct.
+  A book with a deed priced at NaN is refused whole (#1430: executePurchase refuses a non-finite price in both
+  engines), so rs-action asks every book.
+
+- A firm taken private (corporate, 2026-12-15): takeprivate.ts `offerTakePrivate` and the closing it runs (`runClose`:
+  each deed by sales' `execute_purchase` at its share of the real-estate price, on the cheapest desk that will lend
+  (`bestProduct`) or cash, its transfer tax funded and capitalised; the firm's paper repaid at par and the firm
+  retired from the street), in `actions/takeprivate.rs`. month/takeprivate.rs's quote now carries what the closing
+  reads: the deeds' rows (address, value, land) in the quote's order, the deposits that come across, and why it is
+  not for sale (takePrivateQuote's refusals with blockers). rs-action: 1120 replays identical; rs-step on
+  tickTakePrivateApproach and tickRivalTakeovers unchanged. TRAP: a board's no is a clone of the state the offer was
+  made on, and answers `{ refused: true }`: the entry keeps monthReserve on an answer, so the arm drops it itself.
+
 ### Phase 5 — what Rust unlocks (after the port)
 
 - **Firms on many cores, one copy of the state** (option 2 without the copy
@@ -3822,6 +3860,39 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   s of a 3-month held run's Rust time. Both maps are read only by key, never iterated, so no number can move
   (rs-drive and rs-shadow identical). The held Rust steps, median of three: seed 550991 5.56 → 5.10 s, 12007 5.49
   → 4.71 s.
+- **Land prices kept per market** (month/value.rs LandPx, the sales session's, 2026-12-15; built on market_of's memo).
+  LandPx memoised value.ts landPsfNow's price per LandPx, and one is made at nearly every call site, so the memo died
+  young. A market market_of makes now carries a number (Market.gen, not serialised), and the prices struck on it are
+  kept by that number and the lot's kernel inputs (rec_buf, bit for bit) for every LandPx made on it, the last four
+  markets' at a time. The price is a pure function of those two, so no number moves. Held Rust steps, median of three
+  against market_of's memo alone: seed 550991 5.26 → 4.92 s, 12007 5.22 → 4.53 s; rs-drive --held --split and
+  rs-shadow identical.
+- **The held state's views** (engine-rs `month/heldviews.rs`, the sales session's, 2026-12-15). value.ts keeps the
+  blocks' skyline (corniceDatum, per block, built at the first read) and the town its trade areas read (drawSnap and
+  its memo, DRAW_ON) for as long as the state object lives in its month; a Rust step rebuilt both at every step. The
+  state held in Rust (month::hold_json) is one object while held, so its views are kept keyed to the hold (a generation
+  every hold bumps) and the month: the skyline block by block at the first read, the town at the step's first
+  TownSnap, shared by the stretch's steps with its trade-area memo. A re-hold starts them afresh; a lot split drops
+  the town (lots::forget_table); any other state (a replay's own JSON, a copy a step makes) reads as before. Held Rust
+  step time, 3 months, median of three: seed 550991 5.50 → 3.94 s, 12007 5.04 → 3.75 s; rs-drive --held (3 months
+  × 2 seeds with --split, 12 months on 550991, --levered on the loans' steps) and rs-shadow identical.
+- **A firm's founded mind kept** (month/mind.rs mind_of, the sales session's, 2026-12-15). A firm with no stored mind
+  had it founded anew (foundMind: its draws hashed from the seed, its principals' names and ages) at every read, ~0.5 s
+  of a held 3-month run. foundMind reads the seed, the month and the firm's id, capital, target leverage, birth, fund
+  vintage, founder and classes, nothing else: the minds founded are kept by exactly those (numbers bit for bit), so
+  no number moves. Held Rust steps, median of three: seed 550991 5.53 → 5.16 s, 12007 5.04 → 4.79 s; rs-drive
+  --held --split and rs-shadow identical.
+- **The firms' turn without a TypeScript stretch** (sim.ts, runner.rs; the sales session's, 2026-12-15). The yield
+  as the firms' turn opens (`yield "firms"`) was bracketed by monthMark "ts"/"rs" so that helper threads could read
+  the state and warm TypeScript's land memo, which changes no number (test/helpers-determinism.mjs). A month held in
+  Rust prices in Rust and never reads that memo, so the marks go: the yield reads and writes nothing, a caller with
+  helpers reads the state for them inside viaTs("firmsYield") (tickMonthWith), and a month held in Rust (rsDrive's
+  mark hook) skips them and keeps the state held. runner.rs drops ts("firmsYield"): monthSetup is the month's one
+  TypeScript entry (creation's). rs-drive --held --split (550991, 12007 × 3) identical, one mark crossing a month (at
+  its end); rs-shadow, rs-runner and rs-gaps as before; helpers-determinism's one thread and three helpers still
+  give the same hashes. (Its "in place" run, `owned`, differs at months 2-3 on main too: a finding for its owner.)
+  Rust has no land memo of its own yet (landPsfNow's): a pure-performance one, keyed on the lot's kernel inputs and
+  the market, is the next speed item on that path.
 - No garbage collector: the ~10% of a month it takes today goes.
 - **The held month's speed (the switch-on cannot ship slower than TypeScript; sales session, 2026-12-15).**
   Measured on the rs-drive `--held` path (3 months, wasm typed build, a timer on every Rust call, JSON and GC). On
@@ -3848,6 +3919,20 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   lotsplitGeom.ts applySplitFeatures (map drawing: the GeoJSON parcel features cut for the map, no game state in or
   out; it stays with the interface and the map, which move to the game engine); sim.ts stopRule (a closure over
   attentionItems: phase 5's switch layer); sim.ts restoreCuts (load-time parcel-table work: creation).
+
+#### The TypeScript game's numbers already differ by browser (listings, 2026-12-15; decided by the chief)
+
+The browser's V8 does not compute `Math.exp`, `log`, `pow`, `sin`, `cos`, `atan`, `cbrt`, `expm1`, `log1p` and
+`log10` as Node's does. Measured on 20,000 inputs, Chromium 158 against Node 22's V8 12.4: exp differs on 1,924,
+pow on 1,934, sin on 698 and log on 182, each in its last bits; sqrt and hypot agree. So the TypeScript game already
+gives slightly different numbers in different browsers and browser versions, and a saved game does not replay
+the same on two machines. The Rust engine uses its own math (fmath, ported from Node's V8: test/rs-math.mjs) and
+gives the same numbers on every machine.
+
+Decision: accept it. Do not port fdlibm to TypeScript, because the TypeScript engine does not outlive the port.
+Every CI and Node proof stays exact, bit for bit against Node's V8, with no tolerance. The one exception is the
+interface switch's shadow **in a browser**: a number within 4 ulp of TypeScript's is counted apart, per function,
+as "the browser's Math" (`ulp` in the report), and never as the same.
 
 #### The interface switch (listings, approved by the chief 2026-12-15)
 
@@ -3920,14 +4005,216 @@ and `advanceUntilAttention` on a played game, two seeds, 48 months: the same 77 
     crosses once a month or once an action. A read also answers on a clone of the held state. Cost on the page is
     measured in PR 4.
 
+#### The month's opening in Rust (2026-12-15)
+The runner's month (month/runner.rs) no longer starts in TypeScript: `ts("monthSetup")` is gone. Its first entries
+are advanceMonth's prologue, `migrateHolderIds` and `registerMix` (When::Prologue: they run when the caller says the
+month is advanceMonth's, Ctx.prologue; a run of months, advanceUntilAttention, has none), then the set-up:
+`freshMonthViews`, `restoreCuts` (on Rust's table, state::PARCELS), `setRivalAdjacency` and `migrateEconomy`.
+freshMonthViews and setRivalAdjacency are TypeScript's module memory: Rust keeps no view across months and holds the
+adjacency it was handed, so its arms leave the state as it is, and a driver runs their TypeScript side anyway
+(rsDrive.ts sideOf, with restoreCuts' cut lots into the game's own table; none of the three gives the held state
+back). migrateEconomy and migrateHolderIds are guards: an old save's migration stays in TypeScript. advanceMonth's
+copy (cloneState) is no step: the held state is Rust's own, never the caller's object. In sim.ts the held mark now
+opens the month (before the prologue and the set-up), so a held month does not cross at its start. The runner's
+month has one TypeScript entry left, firmsYield. Proof: rs-runner (12 months, both seeds), rs-drive --held --split
+and rs-shadow --split (3 months, both seeds); a TypeScript-only game is unchanged (state-ab, 8 months, the same hashes).
+#### Rust's table is the table of record for cuts (2026-12-15)
+A lot cut by a split (tickSplits) or a save's cut lots (restoreCuts) are cut in Rust's table (state::PARCELS), and
+the game's TypeScript table, which serves the screens, is filled from it: the steps answer the lots added and every
+piece's record, and lotsplit.ts `adoptCuts` puts them in (new lots in the order Rust added them; the table's version
+moves). rsDrive.ts's tickSplits and restoreCuts sides adopt that answer, so neither gives the held state back. A load
+path goes through sim.ts `restoreCutsHere`: Rust's table where a driver is installed (engineSwitch.cuts, rsDrive.ts
+`rsCutter`: the sim worker, a harness), TypeScript's restoreCuts on the page, which carries no WebAssembly. A record
+Rust writes has its type's field order and no key for a field TypeScript clears to undefined; its values, and the
+table's order of lots, are TypeScript's. Proof: rs-load (each save's cuts, by TypeScript and through Rust's table,
+both seeds) and rs-drive --held --split (the months and the game's table after them).
+  PR 4, the page (listings, 2026-12-15):
+  - `src/iface/page.ts` is loaded only under `?iface=rs|shadow`, through a dynamic import in main.tsx. It fetches the
+    typed build from beside the page (`node tools/engine-rs.mjs --typed-web`, never shipped), instantiates it
+    asynchronously on the page's thread, and follows the store's `game` and town. Until the build is ready, and if
+    it is not there, every call is TypeScript with nothing else done.
+  - Rust's read arms now answer on the held state in place, not on a copy (`rs-action --held` proves each leaves
+    it as it was). That took the page's Rust time from 32 s to 7.4 s for 2 months.
+  - **`tools/iface-probe.mjs`** (Playwright, dev server, `?iface=shadow`): break ground, then play months and open
+    every desk after each. Measured over 2 months:
+    - 6,094 calls; Rust answered 5,264;
+    - 48 within 4 ulp (the browser's Math: demandNow 32, inPlace 14, submarkets 2);
+    - **1 difference**: a submarkets `rentSum` (54,170.910185610905 against ...95), about 5 ulp. It is a sum of
+      many terms, each carrying the browser's last bits, and Node's rs-iface finds submarkets identical;
+    - **0 TypeScript reads wrote the state**;
+    - 830 calls fell through on a holding that is not the store state's own (a screen's derived view);
+    - 39 crossings, about 6 s of the 7.4 s.
+    The most called reads are useSf, demandNow, districtLabel, inPlace, scoreParts, useRentableSf, uses and walt.
+
+#### The browser shadow report (phase 5's gate; 2026-12-16)
+
+`test/rs-browser.mjs` (its run, `test/rs-browser-run.mjs`, has no Node imports and runs in both): the month with
+Rust holding the state (src/engine/rsDrive.ts, as `?engine=rs` holds it) against TypeScript alone, in Playwright's
+Chromium and in Node, one month at a time from the same state. The opening state is made once in Node and handed to
+every run (a new game is TypeScript, on the running JavaScript's Math). Each month starts from Rust's month before,
+read back as the game loads a save (save.ts migrateSaveState, then sim.ts restoreCuts for the table), so a
+difference is that month's own and every environment plays the same input; each month's Rust and TypeScript result
+is hashed so the environments can be compared. Every differing value is listed with its distance in ulps. It also
+probes V8's math functions in the page against the engine's (fmath.rs, `math_batch`).
+
+  node tools/engine-rs.mjs --typed-state <n> && node tools/engine-rs.mjs --typed-web <w>
+  node test/rs-browser.mjs --typed <n> --typed-web <w> --months 24 --seeds 550991 [--node-math] [--out f]
+
+Evidence (Chromium 158.0.8127.88 against node 22 / V8 12.4; seed 550991, 24 months, the owner's run; 12007 too):
+- Node: 0 differences in every month, and every Math function identical to the engine's.
+- The held Rust month gives the same bits in Chromium as in Node: identical by hash in all 24 months of 550991,
+  with Chromium's own Math in the page (the engine's Rust carries its own math; the month calls none of the page's).
+- Chromium's own Math is NOT node's. On 200,000 inputs each, exp differs on 10%, log 4%, log10 0.2% (up to 2 ulps),
+  log2, log1p 4%, expm1 7%, pow 8%, sin and cos 3%, atan 4%, atan2 18%, tanh (up to 3 ulps), cbrt 8%; every one
+  within 3 ulps, most 1 (hypot identical). A newer V8 no longer computes these as node 22's fdlibm does.
+- So TypeScript's own month in Chromium moves: on 550991, 78,141 values differ over 24 months (64,084 within 4
+  ulps; the rest carried through the month, the largest values near zero or a threshold crossed; heaviest in
+  economy.f and the street rolls).
+- With the page's Math.exp, log, log10, log2, log1p, expm1, pow, sin, cos, atan, atan2, tanh, cbrt and hypot
+  replaced by the engine's own before the engine loads (`--node-math`), Chromium's TypeScript is exact too: 0
+  differences in 48 months (550991 and 12007), every month hashing as Node's. The page's Math is the whole of it.
+
+DECISION (the CoS, 2026-12-16): the gate is restated as (1) Rust's own math gives the same bits in every browser
+and in Node, and (2) with Node's Math in the page, Chromium is exact. Both hold, so the gate PASSES. The remaining
+differences are TypeScript's own browser dependence, which the game has today; the switch to Rust reduces it.
+
+What still runs TypeScript on the page's Math (the follow-up; shrinks to zero as these go to Rust):
+- Inside a held month: nothing. Every Math call counted by stack over 24 held months of 550991 in Node: 0 (a
+  TypeScript-only month makes about 2.1 million). The marks and stretches the month once handed back are all in
+  Rust now (runner.rs: 107 entries, 0 still TypeScript), which is why the Rust month hashes alike everywhere.
+- Outside the month, still TypeScript: a new game (newGame, firstListings: the city's opening draws, the first
+  tape); the load path (save.ts migrateSaveState and its migrations); the player's actions and the screens' reads
+  not yet answered in Rust (tools/rs-interface.mjs --list); helper-core pricing (sim.ts firmsYield, priceTownOnHelpers,
+  not used in a held month). A browser game started in Rust from a save made elsewhere plays the same months; one
+  opened in the browser opens on that browser's Math.
+- TRAP (found by this report): a month replayed from JSON needs the game's load path. A talk's open deadline is
+  T = Infinity, which JSON writes as null; save.ts migrateSaveState puts it back (migrateNegs). Read back with a
+  bare JSON.parse, TypeScript took null as a deadline and moved an offer ($2,928,000 against $2,465,000, seed
+  550991 month 8) while Rust's load read it as none.
+- TRAP: the page's Math must be replaced before the engine module loads; replaced after, values computed at load
+  keep the page's (seen as 35 differences on 12007's first months).
+
 ### Phase 6 — the desktop app runs the native engine
 
-The shell from track D switches from the TypeScript engine in a worker to
-the native Rust engine in the app's own process, on every core. The page
-gets each month's state from the engine as the sim worker hands it over
-today; the state is large (31 MB late on the giant map), so it crosses as a
-binary snapshot or only the parts the screen draws, not as JSON. When the
-owner retires the HTML file, the WebAssembly build goes with it.
+The desktop app is a Godot 4 window with the React panels in a web view (godot_wry; AGENTS.md;
+`prototypes/street-block/`, `src/godot/bridge.ts`). The page and Godot talk in small JSON messages, asynchronously
+(`window.ipc.postMessage` one way, document `message` events the other). The engine moves out of the page into
+Godot's process as native Rust.
+
+#### The design (listings, 2026-12-15; prep only, nothing built)
+
+- **One GDExtension, `engine-gd`**: a crate beside engine-rs that depends on it (typed-state) and on gdext (the
+  `godot` crate). godot_wry is itself a Rust GDExtension, so the export already ships one. It exposes one class,
+  `BwEngine`, with the calls the WebAssembly build has, taking and returning the same strings: `parcels_load`,
+  `adjacency_load`, `state_hold`, `iface_call`, `state_held`, `month_run_held`, `creation_json`. The protocol
+  the interface switch proved (#1426, #1444) carries over unchanged.
+- **One engine thread.** The engine's state is thread-local: the held state, the town, and the memos (16
+  `thread_local!`s, all `Rc`/`RefCell`). So `BwEngine` starts one OS thread that owns all of it, and every call is
+  a job sent to it. GDScript gets the answer as a signal, so a 1–2 s month never stalls Godot's frame. Nothing
+  thread-unsafe crosses.
+- **The held state lives there.** It is held once and kept across months: `month_run_held` runs the month on it
+  and the interface's calls answer on it. One copy, in the app's process.
+- **The panels' calls.** The page posts `{t:"eng", id, name, args, read}`; shell.gd hands it to `BwEngine`; the
+  answer comes back as `{t:"eng-r", id, head, ret, state?}`. **This path is asynchronous.** The interface
+  switch's calls are synchronous (a screen reads a number while it renders), so in order:
+  1. **The month runs natively** (the CPU is there). The page sends "advance" and gets the state back once a
+     month. Its own TypeScript keeps answering the screens' reads on that state, as today.
+  2. **The player's actions go native** (a click can wait). The store's action awaits `{t:"eng"}` and sets
+     `game` from the answer. About 115 store actions turn async, done behind the same flag, module by module.
+  3. **Reads go native last**, and only if the page needs it: either by making the screens' engine reads async
+     (a large interface change), or by keeping the switch's WebAssembly on the page for reads, with a second
+     held copy refreshed once a month.
+- **The firms on many cores** (firmsYield's helpers). Today the helpers are JavaScript workers (simWorker's shards).
+  Natively they become a pool of engine threads, each with its own town and a read-only copy of the state at the
+  yield, each deciding its share of the firms. The thread-locals isolate them for free (measured below). Sharing one
+  copy instead (`Arc` state, the town in a `OnceLock`) is phase 5's data-layout work; until then each helper costs
+  a hold (31 ms at month 12 on the test town).
+- **Saves and the browser build stay TypeScript.** The one-file HTML keeps the TypeScript engine (or the wasm
+  switch). Only the desktop app runs native.
+
+#### Measured today (2026-12-15; seed 550991, the test town, month 12, a 5.5 MB state; 4 cores; `tools/native-bench/`)
+
+| | TypeScript (Node) | native Rust |
+|---|---|---|
+| a month (month 13) | **2,436 ms** (2,401 in the 94 ported steps) | each ported step alone on the month-13 state: **1,510 ms** (see 2) |
+| tickRivals | 864 ms | 195 ms |
+| the state in / out | JSON.parse 22 ms / stringify 117 ms | hold 31 ms / out 16 ms |
+| the town in | (resident) | 5 ms |
+| a screen read (useSf, uses, demandNow, districtLabel, scoreParts) | 0.43 µs (resolveRec 2.9 µs) | **~165 µs**, the same for each |
+| 1 / 2 / 4 threads, each its own town and state, 2 firms' turns each | — | 484 / 493 / 539 ms wall (they scale) |
+
+- **gdext builds**: `godot` 0.3.5 with engine_rs (typed-state) as a cdylib builds in 5 m 50 s cold. The `.so` is
+  31 MB, not stripped and without LTO.
+- **Not measurable here** (no Godot and no display in the container):
+  - loading the extension in Godot;
+  - wry's message throughput for a multi-MB state on Windows (WebView2);
+  - a Windows build.
+
+  These are the next measurements, on a Windows runner or the owner's machine.
+
+**Findings to act on before the switch-over:**
+1. **A Rust read resolves its lot again every call** (`resolve_rec`: the cornice datum, the town's maturity, the
+   site's ground multiplier, a fresh TownSnap): ~165 µs, against TypeScript's 2.9 µs `resolveRec`. A memo of
+   resolved records kept with the held state (cleared when the state is held again, an action lands, or the month
+   runs) should bring reads to TypeScript's order.
+2. ~~refreshDevelopmentFeasibility runs every month natively~~ **Withdrawn (the bench's error):** Rust has
+   TypeScript's skip (devfeas.rs, `sitePencil && month % 12 != 0`). The dumped state was at month 12 and the bench
+   started the runner after `monthSetup`, which is where the month advances, so the step ran as January's annual
+   refresh. Measured again with the state at month 13, each ported step alone on that state:
+   - native, **1,510 ms in 99 steps**, against TypeScript's 2,401 ms in its 94;
+   - **two steps are slower natively than in TypeScript**: `reviewTape` 421 ms against 185, and `tickOffTape`
+     327 against 166 (likely a memo TypeScript keeps and the port rebuilds). They are the next to profile;
+   - `tickRivals` 364 against 864.
+3. A fair whole-month comparison needs the runner over real months (rs-runner's stretches, natively). This table's
+   month row is a single state, not a run.
+
+#### The Windows build, checked from Linux (listings, 2026-12-16)
+
+The owner plays on Windows; the containers are Linux. What can be built or checked here, and what cannot:
+
+- **The extension cross-builds for Windows**: `engine_gd.dll` (27 MB) with mingw (`x86_64-pc-windows-gnu`) in
+  6 m 18 s. It exports `gdext_rust_init`, and it imports only Windows' own libraries (KERNEL32, ntdll, msvcrt,
+  bcryptprimitives, the synch API set). It needs no mingw runtime DLL beside it. `tools/engine-gd-test.mjs` builds
+  and copies it when `BW_GODOT` is a Windows `.exe`, and the `.gdextension` it writes lists it.
+- **The game's Windows export** is already built from Linux by the release script (`tools/release.sh`, Godot 4.8's
+  Windows export template). godot_wry's Windows library comes from its release.
+- **Not checkable here**: Wine is the nearest, and it does not run in these containers (`wine cmd /c ver` dies
+  with "double free or corruption"). So nothing has run the Windows build yet.
+
+**For the owner, on a Windows machine** (each a few minutes once the build is on it):
+0. **The full release run**: `prototypes/street-block/tools/release.sh` (or its steps 2-5 where the assets are
+   already built). The export now carries the native engine. `tools/package-engine-gd.sh`, called by
+   export-shell-godot.sh, puts `engine_gd.dll` and `libengine_gd.so` under `addons/engine_gd/` with their
+   `.gdextension`, and the typed WebAssembly in `ui/engine-rs-typed/` (the export's include filter takes it). It
+   checks every path the `.gdextension` names. Proved here with `--dry-run`: the files land where the
+   `.gdextension` and the page expect them, and headless Linux Godot loads the packaged extension from
+   `addons/engine_gd/` and gets an answer from its engine thread. The release itself (Blender, the assets, the
+   export templates) was not run here. The Windows zip should now hold `engine_gd.dll` beside the exe.
+1. Start the Windows build with the native engine: `GodotPanelsTest.exe -- --native-engine --ipc-log` (Godot's own
+   arguments come first, the game's after ` -- `; the shell also accepts them without it, from 2026-12-16). The page should report `eng-ready: on`; with `--ipc-log` the
+   shell prints the page's messages.
+2. Play a month: the month should turn, and the page's `window.__sim.where()` should read `native`. This proves
+   engine-gd's DLL loads in Windows Godot, the engine thread runs, and WebView2 carries a multi-MB state through
+   `post_message`.
+3. Time a month on the default and the giant map, native against the browser build. This is the number phase 6
+   is for.
+4. The desks' reads and actions in the page's Rust (`?iface=rs`, which the shell adds under `--native-engine`):
+   the typed WebAssembly is beside the page (`res://ui/engine-rs-typed/`, step 0). Check that the web view
+   loads it from `res://` (a module import and a wasm fetch through godot_wry's protocol).
+5. If a giant late state (~31 MB) stalls WebView2's `post_message`, send only what the screen draws, as phase 6
+   says.
+
+#### The PRs, in order (each shown to the chief before it is built)
+
+1. `engine-gd`: the crate, `BwEngine` and its engine thread, and a headless Godot test that loads it and runs one
+   month on a held state against `month_run`.
+2. shell.gd and `src/godot/bridge.ts`: the `{t:"eng"}` messages, and an async engine client in the page.
+3. The month native in the app: the store's advance goes to `BwEngine` under the Godot shell (a flag first),
+   with the state back once a month. Proof: rs-drive's held month, and the same month through the client.
+4. The findings above: the record memo, and reviewTape's and tickOffTape's native cost.
+5. The player's actions async through the native engine.
+6. The firms' helpers as engine threads.
+7. When the owner retires the one-file HTML, the WebAssembly build goes with it.
 
 ## Expected payoff (estimates, to be replaced by measurements)
 

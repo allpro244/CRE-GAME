@@ -4,6 +4,7 @@
 //! on the typed state (crate::state). A step is proved by replay
 //! (test/rs-step.mjs): on real states, the TypeScript step and this one must
 //! leave every value the same.
+pub mod heldviews;
 pub mod appr;
 pub mod contractors;
 pub mod cityjobs;
@@ -954,6 +955,29 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
         "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
+        // THE MONTH'S OPENING (sim.ts tickMonthSteps' set-up, and advanceMonth's prologue). freshMonthViews and
+        // setRivalAdjacency are TypeScript's module memory: Rust keeps no view from one month to the next (each step
+        // builds its own) and holds the adjacency it was handed (adjacency_load). freshMonthViews also drops last
+        // month's noted reserves (read only in their own month), as a copy of the state never carries them.
+        "freshMonthViews" => s.monthReserve = None,
+        "setRivalAdjacency" => {}
+        // a save's recorded splits as lots in Rust's table (creation/load.rs restore_cuts): the lots added, and every
+        // piece's record in the table after it (as tickSplits answers, for a driver that keeps a table of its own)
+        "restoreCuts" => {
+            let added = crate::creation::load::restore_cuts(s);
+            let pieces: Vec<String> = s.splits.iter().flatten().flat_map(|sp| sp.pieces.iter().map(|p| p.bbl.clone())).collect();
+            let recs: Vec<(String, Option<crate::state::types::ParcelRecord>)> = lots::with_parcels(|p| pieces.into_iter().map(|b| { let r = p.get(&b).cloned(); (b, r) }).collect());
+            return ret(&(added, recs));
+        }
+        // economy.ts migrateEconomy: a save from before the 68 industries reopens its books in TypeScript (save.ts's
+        // migrations stay there); a current game has nothing to migrate
+        "migrateEconomy" => if s.economy.as_ref().is_some_and(|e| !e.rpc.is_empty() && e.rpc.len() != economy::N_IND) {
+            panic!("not ported: economy.ts migrateEconomy on a save from before the 68 industries (it migrates in TypeScript)");
+        },
+        // holderIds.ts migrateHolderIds: the guard (a save before holder ids v2 migrates in TypeScript)
+        "migrateHolderIds" => if let Err(e) = crate::creation::first::migrate_holder_ids(s) { panic!("not ported: {e}"); },
+        // owners.ts registerMix, kept once read (`s.registerMix ??= registerMix(s, parcels)`)
+        "registerMix" => if s.registerMix.is_none() { let m = lots::with_parcels(|p| crate::creation::first::register_mix(s, p)); s.registerMix = Some(m); },
         "playerSpace" => lots::with_parcels(|p| opening::player_space(s, p)),
         "distressWaveNews" => opening::distress_wave_news(s),
         "windDownFund" => return lots::with_parcels(|p| {
@@ -2997,6 +3021,7 @@ thread_local! {
 pub fn hold_json(text: &str) -> Result<(), String> {
     let s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     HELD.with(|h| *h.borrow_mut() = Some(s));
+    heldviews::new_hold();
     Ok(())
 }
 /// One step on the held state: what it returned, if anything.
@@ -3004,12 +3029,13 @@ pub fn step_held(name: &str) -> Result<Option<String>, String> {
     HELD.with(|h| {
         let mut b = h.borrow_mut();
         let s = b.as_mut().ok_or("no state held")?;
-        run_step(name, s).ok_or_else(|| format!("no step {name} in Rust"))
+        heldviews::on_held(s, |s| run_step(name, s)).ok_or_else(|| format!("no step {name} in Rust"))
     })
 }
 /// `f` on the held state (actions/mod.rs call_held: the interface's calls share the month's one copy).
+/// Marked as the held state for its views (heldviews.rs), as step_held marks it.
 pub fn with_held<R>(f: impl FnOnce(&mut GameState) -> Result<R, String>) -> Result<R, String> {
-    HELD.with(|h| f(h.borrow_mut().as_mut().ok_or("no state held")?))
+    HELD.with(|h| { let mut b = h.borrow_mut(); let s = b.as_mut().ok_or("no state held")?; heldviews::on_held(s, f) })
 }
 /// The held state's JSON; it stays held (the interface's after-state of an action).
 pub fn held_json() -> Result<String, String> {
@@ -3020,6 +3046,8 @@ pub fn held_json() -> Result<String, String> {
 pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
     let stop = with_held(|s| runner::tick_month(s, &mut c, from))?;
+    // the month's state goes back to the page as a new object, whose views TypeScript builds afresh
+    heldviews::new_hold();
     Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
 }
 /// The held state's JSON, and it is no longer held.

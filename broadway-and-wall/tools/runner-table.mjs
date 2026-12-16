@@ -2,7 +2,8 @@
 //
 // engine-rs month/runner.rs MONTH lists sim.ts tickMonthSteps in order: each viaRs step as a Rust entry, each viaTs
 // as a TypeScript entry of the same name, and each stretch between monthMark(s, "ts") and monthMark(s, "rs") (and
-// the month's set-up before its first step) as one TypeScript entry. A PR that moves a step into Rust flips its
+// the month's set-up before its first step, unless the month opens with monthMark(s, "rs")) as one TypeScript
+// entry; advanceMonth's steps after its own monthMark(s, "rs") come first (the prologue, When::Prologue). A PR that moves a step into Rust flips its
 // entry in the same PR; this fails, naming the step, when the two have drifted. Text only: no build (~0.1 s).
 //
 //   node tools/runner-table.mjs --check
@@ -18,14 +19,30 @@ const rs = readFileSync(join(ROOT, "engine-rs/src/month/runner.rs"), "utf8");
 const start = sim.indexOf("function* tickMonthSteps(");
 if (start < 0) { console.error("runner-table: no tickMonthSteps in sim.ts"); process.exit(2); }
 const body = sim.slice(start, sim.indexOf("\n}\n", start));
-const want = [{ k: "ts", n: "*" }];
-let region = "setup"; // "setup" (ended by the first step), "mark" (ended by monthMark rs), or null
+const want = [];
+// advanceMonth's prologue (a Month click's first entries, runner.rs When::Prologue): its steps after its monthMark rs
+const pro = sim.indexOf("export function advanceMonth(");
+if (pro >= 0) {
+  const pbody = sim.slice(pro, sim.indexOf("\n}\n", pro));
+  const at = pbody.indexOf('monthMark(s, "rs")');
+  if (at >= 0) for (const m of pbody.slice(at).matchAll(/via(Rs|Ts)\("([A-Za-z]+)"/g)) want.push({ k: m[1] === "Rs" ? "rs" : "ts", n: m[2] });
+}
+// the month's set-up, before its first step, is a TypeScript stretch when it runs anything: a statement before the
+// first step or mark other than the game-over return and a local read (the line drawn, the month this is)
+const TOK = /via(Rs|Ts)\("([A-Za-z]+)"|monthMark\(s, "(ts|rs)"\)/;
+const lead = body.slice(body.indexOf("{", body.indexOf(")")) + 1, body.search(TOK)).replace(/\/\/[^\n]*/g, "");
+const runs = lead.split(";").map((x) => x.trim()).filter((x) => x && !/^if \(s\.gameOver\) return$/.test(x) && !/^const \w+ = /.test(x));
+// "setup" (a TypeScript set-up, ended by the first step or mark), "bare" (none), "mark" (ended by monthMark rs), or null
+let region = runs.length ? "setup" : "bare";
 for (const m of body.matchAll(/via(Rs|Ts)\("([A-Za-z]+)"|monthMark\(s, "(ts|rs)"\)/g)) {
   if (m[3]) {
-    if (m[3] === "ts" && region === null) { region = "mark"; want.push({ k: "ts", n: "*" }); }
+    if (m[3] === "ts" && (region === null || region === "bare")) { region = "mark"; want.push({ k: "ts", n: "*" }); }
+    else if (m[3] === "rs" && region === "setup") { want.push({ k: "ts", n: "*" }); region = null; }
     else if (m[3] === "rs" && region) region = null;
     continue;
   }
+  if (region === "setup") want.push({ k: "ts", n: "*" });
+  if (region === "bare") region = null;
   if (region === "mark") continue;          // a step inside a TypeScript stretch is part of it
   region = null;
   want.push({ k: m[1] === "Rs" ? "rs" : "ts", n: m[2] });

@@ -33,11 +33,14 @@ import { advanceMonth, advanceUntilAttention } from "@/engine/sim";
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
+import { nativeMonth, nativeSpan } from "@/engine/nativeMonth";
+import { engineLog, nativeEngine } from "@/godot/engineClient";
+import { ifaceAdopt, ifaceMode } from "@/iface/runtime";
 
 type Adj = Record<string, string[]> | null;
 type Span = ReturnType<typeof advanceUntilAttention>;
 
-let where: "worker" | "ahead" | "page" | "none" = "none";
+let where: "worker" | "ahead" | "page" | "native" | "none" = "none";
 /** How long the page waited for the last month's state, ms (headless checks: window.__sim.waited()). */
 let waited = 0;
 /** Helper shards the month's workers report answered (state/simWorker.ts `helped`), the most any lane has said. */
@@ -199,6 +202,7 @@ function dropGuess() {
  * Nothing if that month is already being closed.
  */
 export function primeAhead(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj) {
+  if (nativeEngine.ready()) return;   // the native engine plays the month: no TypeScript month ahead of it
   if (next && next.from === s && next.parcels === parcels) return;
   closeAhead(s, parcels, bbls, adjacency);
 }
@@ -208,7 +212,29 @@ export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: s
   const t0 = performance.now();
   try { return await monthCore(s, parcels, bbls, adjacency); } finally { waited = Math.round(performance.now() - t0); }
 }
+/**
+ * The desktop build's one copy: the native month's state goes into the page's engine (the interface switch's
+ * WebAssembly, `?iface=rs`), so the screens' reads and the player's actions answer on that state with no second
+ * crossing. Nothing when the switch is off.
+ */
+const adoptInPage = (s: GameState, text: string) => { if (ifaceMode() !== "ts") ifaceAdopt(s, text); };
+
 async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj): Promise<GameState> {
+  // THE DESKTOP APP'S NATIVE ENGINE (Godot started with --native-engine; RUST_PORT_PLAN.md phase 6): the month runs
+  // natively in Godot's process. Off everywhere else; a month it cannot play runs below, as before.
+  if (nativeEngine.ready()) {
+    try {
+      const t0 = performance.now();
+      const r = await nativeMonth(s, parcels, bbls, adjacency, (c, a, b, n) => nativeEngine.call(c, a, b, n), adoptInPage);
+      where = "native";
+      engineLog({ t: "eng-month", where: "native", month: r.month, ms: Math.round(performance.now() - t0) });
+      return r;
+    } catch (e) {
+      const why = String((e as Error)?.message ?? e);
+      console.warn("The native engine could not play this month; it runs here:", why);
+      engineLog({ t: "eng-month", where: "page", why: why.slice(0, 160) });
+    }
+  }
   // Already closed ahead from this very state?
   const ready = next && next.from === s && next.parcels === parcels ? next.p : null;
   if (next && !ready) dropGuess();
@@ -230,6 +256,20 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
 
 /** Up to `cap` months, stopping where advanceUntilAttention stops, off the page's thread where it can be. */
 export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj, cap: number, seen?: string[]): Promise<Span> {
+  // the desktop app's native engine (as monthCore): the span's months natively, the same stop
+  if (nativeEngine.ready()) {
+    try {
+      const t0 = performance.now();
+      const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, (c, a, b, n) => nativeEngine.call(c, a, b, n), adoptInPage);
+      where = "native";
+      engineLog({ t: "eng-month", where: "native", months: r.months, month: r.s.month, ms: Math.round(performance.now() - t0) });
+      return r;
+    } catch (e) {
+      const why = String((e as Error)?.message ?? e);
+      console.warn("The native engine could not play this span; it runs here:", why);
+      engineLog({ t: "eng-month", where: "page", why: why.slice(0, 160) });
+    }
+  }
   const w = getWorker();
   if (w) {
     try {

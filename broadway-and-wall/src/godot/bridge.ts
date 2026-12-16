@@ -15,7 +15,8 @@ import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
-import { standHeadlessCity, watchDesignPreview } from "./headlessCity";
+import { watchDeskFits } from "@/ui/deskMeasure";
+import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
@@ -47,6 +48,8 @@ export const GODOT = typeof window !== "undefined" &&
   (!!ipc() || new URLSearchParams(location.search).has("godot"));
 
 const send = (m: object) => ipc()?.postMessage(JSON.stringify(m));
+/** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
+export const godotSend = send;
 
 // HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
 // it ({t:"walk",on}) whether F2 or the map's Walk button changed it; the button asks.
@@ -94,7 +97,9 @@ function panelOffset(): number {
 }
 
 let started = false;
-(window as unknown as { __bw?: unknown }).__bw = useStore; // debugging handle (prototype)
+// debugging handle (prototype): read when asked, so the import order of a one-file build (bridge.ts can run
+// before the store's module has) never leaves it empty
+Object.defineProperty(window, "__bw", { get: () => useStore, configurable: true });
 export function startGodotBridge() {
   if (started || !GODOT) return;
   started = true;
@@ -107,6 +112,41 @@ export function startGodotBridge() {
   };
   window.addEventListener("pointermove", track, { capture: true, passive: true });
   window.addEventListener("pointerdown", track, { capture: true, passive: true });
+
+  // The mouse over the city, sent to Godot by the page itself: {t:"ptr",k,x,y,b} with x and y as
+  // fractions of the window. The web view's own forwarding of mouse events is not relied on (on
+  // Windows a drag never reached the camera). A press on the bare page starts a drag that runs
+  // until the button is let go, wherever the pointer goes meanwhile.
+  let held = 0;   // buttons pressed on the city (bit 1 left, bit 2 right)
+  const ptr = (k: string, e: MouseEvent, extra: object = {}) =>
+    send({ t: "ptr", k, x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight, ...extra });
+  const btn = (b: number) => (b === 0 ? 1 : b === 2 ? 2 : 0);
+  window.addEventListener("pointerdown", (e) => {
+    const b = btn(e.button);
+    if (!b || overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
+    held |= b;
+    ptr("down", e, { b });
+  }, { capture: true, passive: true });
+  window.addEventListener("pointerup", (e) => {
+    const b = btn(e.button);
+    if (!(held & b)) return;
+    held &= ~b;
+    ptr("up", e, { b });
+  }, { capture: true, passive: true });
+  window.addEventListener("pointermove", (e) => {
+    if (held || !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("move", e);
+  }, { capture: true, passive: true });
+  window.addEventListener("blur", () => { held = 0; send({ t: "ptr", k: "cancel" }); });
+  window.addEventListener("wheel", (e) => {
+    if (overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
+    ptr("wheel", e, { dy: Math.sign(e.deltaY) });
+  }, { capture: true, passive: true });
+  window.addEventListener("dblclick", (e) => {
+    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
+  }, { capture: true, passive: true });
+  window.addEventListener("contextmenu", (e) => {
+    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
+  }, { capture: true });
   // Typing in a field must not drive the camera.
   const focusMsg = () => {
     const a = document.activeElement as HTMLElement | null;
@@ -140,7 +180,7 @@ export function startGodotBridge() {
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on
     // (an unconditional setFps re-rendered the top bar every second, as on the old map)
-    if (m.t === "fps") { const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
+    if (m.t === "fps") { if (cityBuild?.phase === "building") cityBuild = { phase: "drawn" }; const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
@@ -155,6 +195,11 @@ export function startGodotBridge() {
   let lensKey = "";
   let skyKey = "";
   let citySent: unknown = null;
+  // the Performance panel's city line (cityBuild.ts): Godot draws the city; the desk's fits are
+  // worked out from the lots (deskMeasure.ts), since no map layer draws its preview here
+  let cityBuild: CityBuildState | undefined;
+  setCityBuildSource(() => cityBuild);
+  watchDeskFits();
   let lotRings: LotRings | undefined;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
@@ -203,16 +248,11 @@ export function startGodotBridge() {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
       send({ t: "city", city });
+      cityBuild = { phase: "building" };   // Godot builds it as the message lands; its next frame says it is up
       const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
       namesKey = JSON.stringify(nm); send(nm);
       projection.reset();
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
-    }
-    // the Build desk's and the property file's 3D views draw from the old map's layer, stood up
-    // headless (nothing drawn: headlessCity.ts) once the city and its game are both here: the layer
-    // is seeded with the game's citySeed, as MapView plants it
-    if (s.city && s.game) {
-      try { standHeadlessCity(s.city, s.game.citySeed ?? 1, s.game.month); watchDesignPreview(); } catch (e) { console.warn("godot: headless city failed", e); }
     }
     if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
       const items = dynItems(s.game, lotRings);

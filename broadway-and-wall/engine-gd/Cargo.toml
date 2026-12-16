@@ -1,0 +1,20 @@
+# THE ENGINE IN THE DESKTOP APP (RUST_PORT_PLAN.md phase 6): engine-rs as a Godot GDExtension (gdext), natively in
+# the Godot process. One class, BwEngine, with the WebAssembly build's calls; one engine thread owns the engine.
+# Not part of the browser build. `node tools/engine-gd-test.mjs` builds it and runs it in headless Godot.
+[package]
+name = "engine_gd"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = "=0.3.5"
+engine_rs = { path = "../engine-rs", features = ["typed-state"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

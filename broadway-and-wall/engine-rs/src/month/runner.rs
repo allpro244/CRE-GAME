@@ -26,6 +26,8 @@ pub enum When {
     AssessRoll,
     /// `!s.econ.bandStamp || s.month % 12 === 0`
     BandStamp,
+    /// advanceMonth's prologue: only when the caller asks for it (Ctx.prologue)
+    Prologue,
 }
 
 pub struct Entry { pub name: &'static str, pub kind: Kind, pub when: When }
@@ -35,8 +37,15 @@ const fn ts(name: &'static str) -> Entry { Entry { name, kind: Kind::Ts, when: W
 
 /// The month, in sim.ts tickMonthSteps' order.
 pub const MONTH: &[Entry] = &[
-    // freshMonthViews, restoreCuts, setRivalAdjacency, migrateEconomy: module memory and a save's fix-ups
-    ts("monthSetup"),
+    // advanceMonth's prologue (a Month click; a run of months, advanceUntilAttention, has none): an older save's
+    // register ids and mix. The copy advanceMonth ticks is no step: the held state is Rust's own, never the caller's.
+    rs_if("migrateHolderIds", When::Prologue),
+    rs_if("registerMix", When::Prologue),
+    // the month's set-up: TypeScript's module memory (Rust keeps none), a save's cut lots, a save's economy
+    rs("freshMonthViews"),
+    rs("restoreCuts"),
+    rs("setRivalAdjacency"),
+    rs("migrateEconomy"),
     rs("monthOpens"),
     rs("reconcileSupplyQueue"),
     rs("fundJobs"),
@@ -69,8 +78,8 @@ pub const MONTH: &[Entry] = &[
     rs("tickLenders"),
     rs("tickPortfolio"),
     rs("tickFirm"),
-    // the firms' turn opens (the yield: helpers seed TypeScript's land memo, nothing in the state)
-    ts("firmsYield"),
+    // the firms' turn opens: no TypeScript stretch (sim.ts tickMonthSteps yields without a mark; helpers, where a
+    // month has them and is not held in Rust, read the state inside viaTs and seed TypeScript's land memo only)
     // the firms' window (rivals.ts withFirmWindow: TypeScript's caches, each checked against a fresh read)
     rs("tickRivals"),
     rs("tickRivalAssembly"),
@@ -155,12 +164,15 @@ pub struct Ctx {
     pub locMemo: Option<[JsNum; 4]>,
     /// the month's net worth, as markMonth struck it (checkMilestones, stampYearMark)
     pub nw: Option<serde_json::Value>,
+    /// the month is advanceMonth's (a Month click), so its prologue runs; a run of months ticks without one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prologue: Option<bool>,
 }
 
 /// Where the runner stopped: the index of the TypeScript entry it met (None at the month's end).
 pub struct Stop { pub at: Option<usize> }
 
-fn runs(s: &GameState, w: When) -> bool {
+fn runs(s: &GameState, ctx: &Ctx, w: When) -> bool {
     let m = s.month.0;
     let jan = m % 12.0 == 0.0;
     match w {
@@ -170,6 +182,7 @@ fn runs(s: &GameState, w: When) -> bool {
         When::StockVintage => s.stockVintage.is_none() || jan,
         When::AssessRoll => s.econ.assessRoll.is_none() || jan,
         When::BandStamp => s.econ.bandStamp.is_none() || jan,
+        When::Prologue => ctx.prologue == Some(true),
     }
 }
 
@@ -210,7 +223,7 @@ pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop,
         if i >= MONTH.len() { break None; }
         let e = &MONTH[i];
         if e.kind == Kind::Ts { break Some(i); }
-        if runs(s, e.when) { run_entry(e.name, s, ctx)?; }
+        if runs(s, ctx, e.when) { run_entry(e.name, s, ctx)?; }
         i += 1;
     };
     ctx.locMemo = super::credit::loc_memo_get().map(|m| [JsNum(m.0), JsNum(m.1), JsNum(m.2), JsNum(m.3)]);

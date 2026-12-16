@@ -152,6 +152,8 @@ func _on_ipc(msg: String) -> void:
 	match str(m.get("t", "")):
 		"ui":
 			ui_over = bool(m["over"])
+		"ptr":
+			_page_ptr(m)
 		"typing":
 			typing = bool(m["on"])
 		"phase":
@@ -260,7 +262,53 @@ func _keys_blocked() -> bool:
 	return typing
 
 
+# THE MOUSE FROM THE PAGE: the page sends every press, move, wheel step and double click over the
+# city ({t:"ptr",k,x,y,b,dy}, x and y fractions of the window; bridge.ts). Once one has come, the
+# web view's own forwarded mouse events are ignored: on Windows they never drove a drag.
+var page_ptr := false
+var ptr_pos := Vector2(-1, -1)
+func _page_ptr(m: Dictionary) -> void:
+	page_ptr = true
+	var k := str(m.get("k", ""))
+	if k == "cancel":
+		drag_l = false; drag_r = false
+		return
+	var pos := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0))) * get_viewport().get_visible_rect().size
+	if ptr_pos.x < 0.0:
+		ptr_pos = pos
+	match k:
+		"move":
+			if pos != ptr_pos:
+				var mm := InputEventMouseMotion.new()
+				mm.position = pos
+				mm.relative = pos - ptr_pos
+				super._unhandled_input(mm)
+		"down", "up":
+			var mb := InputEventMouseButton.new()
+			mb.position = pos
+			mb.pressed = k == "down"
+			mb.button_index = MOUSE_BUTTON_LEFT if int(m.get("b", 1)) == 1 else MOUSE_BUTTON_RIGHT
+			super._unhandled_input(mb)
+		"wheel":
+			var w := InputEventMouseButton.new()
+			w.position = pos
+			w.pressed = true
+			w.button_index = MOUSE_BUTTON_WHEEL_UP if float(m.get("dy", 1.0)) < 0.0 else MOUSE_BUTTON_WHEEL_DOWN
+			super._unhandled_input(w)
+		"dbl":
+			var i := _pick(pos)
+			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
+				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+	ptr_pos = pos
+
+
+func _mouse_pos() -> Vector2:
+	return ptr_pos if page_ptr else super._mouse_pos()
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if page_ptr and (e is InputEventMouseButton or e is InputEventMouseMotion):
+		return   # the page drives the mouse (above)
 	if e is InputEventMouseButton:
 		var mb := e as InputEventMouseButton
 		# a press over a panel belongs to the panel; a release always ends a drag
@@ -360,7 +408,7 @@ func _process(delta: float) -> void:
 		fps_t = now
 		_send({"t": "fps", "v": Engine.get_frames_per_second()})
 	var p := DisplayServer.mouse_get_position()
-	if drag_l or drag_r:
+	if (drag_l or drag_r) and not page_ptr:
 		var rel := Vector2(p - last_os)
 		if rel != Vector2.ZERO:
 			drag_acc += rel.length()

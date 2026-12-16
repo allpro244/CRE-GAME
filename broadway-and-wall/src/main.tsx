@@ -17,11 +17,14 @@ import "./ui/declutter.css";
 // Last: the status bar, the cards and the docket. See UI_PRINCIPLES.md.
 import "./ui/hud.css";
 import { applyTheme } from "./ui/theme";
+import { startIface } from "./iface/page";
 
 applyTheme();
 
-// The interface switch (src/iface; RUST_PORT_PLAN.md): only `?iface=rs|shadow` loads it, so the shipped page never does.
-if (/[?&]iface=(rs|shadow)\b/.test(location.search)) void import("./iface/page").then((m) => m.startIface());
+// The interface switch (src/iface; RUST_PORT_PLAN.md): only `?iface=rs|shadow` starts it (the desktop app's native
+// engine opens the page with ?iface=rs). Imported statically: the game ships as one HTML file (package/build-onefile.mjs),
+// so a lazy import split into a second chunk could neither be built nor loaded there.
+if (/[?&]iface=(rs|shadow)\b/.test(location.search)) void startIface();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

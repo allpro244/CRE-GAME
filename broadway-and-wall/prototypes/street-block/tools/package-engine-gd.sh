@@ -17,8 +17,10 @@ LINUX_LIB="${ENGINE_GD_LINUX:-$GD/target/release/libengine_gd.so}"
 TYPED="${TYPED_WEB:-$APP/public/engine-rs-typed}"
 
 if [ "$DRY" != "--dry-run" ]; then
-  CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --manifest-path "$GD/Cargo.toml" --target x86_64-pc-windows-gnu
-  cargo build --release --manifest-path "$GD/Cargo.toml"
+  # cargo from inside engine-gd/, so its rust-toolchain.toml (the pinned rustc and the mingw target) is the one read:
+  # with --manifest-path from elsewhere rustup takes the caller's folder's toolchain
+  (cd "$GD" && CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu)
+  (cd "$GD" && cargo build --release)
   (cd "$APP" && node tools/engine-rs.mjs --typed-web)
 fi
 for f in "$WIN_LIB" "$LINUX_LIB" "$TYPED/engine_rs_bg.wasm" "$TYPED/engine_rs.js"; do

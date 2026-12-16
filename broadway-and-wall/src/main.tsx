@@ -21,9 +21,9 @@ import { startIface } from "./iface/page";
 
 applyTheme();
 
-// The interface switch (src/iface; RUST_PORT_PLAN.md): only `?iface=rs|shadow` starts it (the desktop app's native
-// engine opens the page with ?iface=rs). Imported statically: the game ships as one HTML file (package/build-onefile.mjs),
-// so a lazy import split into a second chunk could neither be built nor loaded there.
+// The interface switch (src/iface; RUST_PORT_PLAN.md): only `?iface=rs|shadow` starts it. It is imported statically,
+// because the one-file build (pnpm package:onefile, the desktop app's page) takes exactly one JS chunk; the typed engine
+// it loads is fetched from beside the page, never bundled.
 if (/[?&]iface=(rs|shadow)\b/.test(location.search)) void startIface();
 
 createRoot(document.getElementById("root")!).render(

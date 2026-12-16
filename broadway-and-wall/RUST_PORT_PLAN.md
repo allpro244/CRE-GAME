@@ -2547,8 +2547,18 @@ city's jobs funded), `refreshDevelopmentFeasibility` (dev.ts), `refreshLandQueue
   - TRAP (sorting): `(a, b) => a.y - b.y || (a.bbl < b.bbl ? -1 : 1)` is not a consistent comparator
     when a yield is NaN (a deed with NaN income on a jittered town). The order then depends on V8's
     algorithm. `firmops::js_sort_by` is V8's sort for arrays under 64 (one counted run, then binary
-    insertion) and a stable sort above that. It is exact for any comparator under 64, and for a
-    consistent one at any length. A replay found it (seed 550991, month 4, fuzz 1).
+    insertion) and, since 2026-12-15, V8's whole TimSort from 64 up (below). A replay found it (seed 550991,
+    month 4, fuzz 1).
+  - TRAP (sorting, 64 and up; 2026-12-15): js_sort_by used to be a stable sort from 64 elements, exact only for a
+    consistent comparator. ownership.ts allOwners sorts its 246 owners by `b.sheet.assets - a.sheet.assets`, and on
+    seed 550991's jittered month 0 (fuzz 1) thirty firms and most families mark NaN (in both languages, identically):
+    V8 put r32 at place 30, Rust r30, which read as "r30 marks differently". It never did: every firm's markRival is
+    identical (rivalEquity now replayed over every living firm, not the first four). js_sort_by now runs V8 12.4's
+    TimSort line for line (array-sort.tq: minrun, CountAndMakeRun, binary insertion, MergeCollapse and
+    MergeForceCollapse, MergeAt's gallops, MergeLow/MergeHigh with minGallop) on the indices and applies the order.
+    Checked against V8 on 3000 arrays of 64 to 5000 (ties, NaN shares 0 to 60%, runs up and down; `a - b`, `b - a`
+    and an `||` tie-break): all identical; the old stable sort differs on them. A consistent comparator orders as
+    before, so no proved step moves.
 
 - **A firm's asset management** (step `assetManagement`, a mover; `assetmgmt.rs`). rivals.ts
   `tickAssetManagement`, the first thing a living firm does in its month:
@@ -3481,6 +3491,9 @@ answers "no action" for one and the caller runs TypeScript.
     every outcome of its 22 `if`s reached but two that cannot happen (a short sale's deed always still carries its
     loan when the record is written, and a buyer rivalCanClose passed always closes in rivalBuys).
 - **Your purchase** (engine-rs `actions/purchase.rs`, the sales session's; replayed by rs-action as `executePurchase`).
+  A price that is not a finite number is refused first in both engines (#1430: "That price is not a number. Nothing
+  closed."), so a NaN market read never books a NaN basis or a NaN books line; a street book's or take-private's leg
+  refuses its whole closing with it.
   This is actions.ts `executePurchase` with `withinAdvanceCap` (mod.rs `advance_cap_refusal`), `execute_purchase`
   public in the crate for the buying actions and the corporate session. It covers:
   - the refusals: a city ground lease, a civic lot, an unknown lot, a deed you own, a crane on site, a desk that
@@ -3573,7 +3586,6 @@ returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it
   rewrites the parcel table, not the state).
 
 #### value.ts's reads for the screens (firms, 2026-12-15)
-
 `engine-rs/src/actions/valuereads.rs` holds value.ts's reads, under the split with loan month (they took a
 holding's income, occupancy and asks, and buildTier):
 - **The building's quality:** buildingGrade, buildingScore, condScore100, scoreCard, condIdxOf, condWear,
@@ -3583,28 +3595,36 @@ holding's income, occupancy and asks, and buildTier):
   collateralAsIs, isVacantLandLoanCollateral, leasedFeeValue, netWorth, portfolioMark, ownedHoldingValue, propertyTaxYr;
 - **The value bridges:** valueBridge and marketValueBridge. appraise::holding_value_parts and
   credit::owned_value_parts are the one copy of the appraisal: holding_value and owned_value read their `.value`.
-
 buildingScore on a screen reads the deed's recorded condition (streetCondIdxAt on the whole state). The score
 context's unrecorded read is scoreCard's.
-
 **How they were checked.** Replayed in test/rs-action/valuereads.mjs on states that vary a holding's condition,
 the street's record of a deed, buildings delivered at each spec and age, the stock vintages and the tier context,
 ground leases (with rent and without), and the year's appraisals.
-
 **landRead, whole (its own PR).** `land::Opt` now carries the whole LandOption (V − K, V, K, the trigger V*, β, σ,
 δ, the use), and `land::land_read_whole` the whole LandRead. The scheme is `residual_scheme`'s (every use's bid
 and working, the as-built records), with its upkeep. The hot path keeps its shape: `residual_core` stores the
 option's other fields, which it already computed, and nothing else.
-
 **How landRead was checked.** It was replayed with every winner reached (builder, holder, sales, texture), ripe and
 waiting options, and lots with no scheme. rs-shadow (3 months × 550991 and 12007), rs-step (refreshLandQueue,
 tickLandComps, refreshDevelopmentFeasibility) and rs-runner all pass.
-
 **Runner timing for landRead** (12 months, 550991, interleaved): base 71.0 s and 67.0 s, with it 73.7 s and
 67.7 s. The means are 69.0 s and 70.7 s, within the run-to-run spread (the base alone moved 4 s).
-
 **Finding:** engine-rs has two collateral_as_is, in networth.rs and monthclose.rs (owners: month close and
 loans). The replay used networth.rs's.
+#### The cast (storyline.ts headliners, 2026-12-15)
+`engine-rs/src/actions/storyline.rs`: headliners (the roles nemesis, neighbour, high-flyer, circling and upstart, then
+the biggest books to `max`), with arcOf, whyLine, comingFor and plans.ts firmPlanLine (bestPlan with the view
+planValues makes when handed none, as firmreads.rs latest_plan builds it, on resolveRec's record). The firm itself
+(`r`) is the state's rival as it serializes. labelOf is queries.rs's and beatsBetween stories.rs's; storyline.ts has
+no other interface read. Its marketAppraisal is tape.rs market_appraisal_as on a deed not the player's, and
+planning.rs market_appraisal (which writes) on a copy where a firm's deed is the player's.
+Proof: test/rs-action/storyline.mjs (ties, your defaulted paper in a firm's hands and filed on, deeds and jobs on the
+player's block, credit booms and crunches, distress on the tape, stress, upstarts, uncalled money, called-home and
+heirs' sales, planned holds, balloons, half-assembled blocks). 270 prepped states identical (3 seeds × 6 months ×
+15), every role and every living firm's arc reached (crisis 134, strained 121, raising 135, deploying 268,
+overreaching 170), every coming line (filed on 20, holds your loan 77, the plan 1495, must sell 398, planned hold
+118, balloons 1212, assembly 50, tops out 172, LP money 94); rs-action 180 replays (2 seeds, 2 months, fuzz 3; max
+6, 5 and 2). Findings: none differ.
 
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
@@ -3787,7 +3807,7 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   `listStreetPortfolio` and `withdrawPortfolio`. In `engine-rs/src/actions/portfolio.rs` on the action entry, proved in
   test/rs-action.mjs (each seen done and refused, every refusal reached; the close with the fund's book and its tax,
   the pool repaid through its floor, an assembled site's lots, the 1031). `buyPortfolio`, `offerStreetBook`,
-  `acceptStreetBook` and `offerTakePrivate` wait for `execute_purchase` (#1349). TRAPs:
+  `acceptStreetBook` and `offerTakePrivate` follow on sales' `execute_purchase` (#1384). TRAPs:
   - portfolioSettlement walks the facility on a COPY (TypeScript's shallow view): Rust puts the copy on the state
     for each leg's `saleProceedsToSeller`, the state's own back after.
   - TypeScript records each deed's comp while the deed is still yours, so the tape's raw appraisal is the owned one
@@ -3808,6 +3828,24 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   blurbs are words for the screen, and the UI can keep them when the TypeScript engine retires.
   - products.ts `productOf(key)` and `productsForUse(use)`: the product catalogue's own entries (PRODUCT_TYPES).
     Rust holds the numbers the pro forma reads (land/products.rs), and `layoutProduct`, which computes, is ported.
+
+- The street's books bought (corporate, 2026-12-15): portfoliosale.ts `buyPortfolio`, `offerStreetBook`,
+  `acceptStreetBook` in `actions/portfolio.rs`, each deed conveyed by sales' `execute_purchase` (all or none), a
+  desk's REO deeds settled with the desk, the package applied to a live 1031. rs-action: each done and refused.
+  TRAP (closed by sales in #1384): `execute_purchase` at a NaN price (a jittered market pricing a deed at NaN) wrote
+  the holding through `json!`, which dropped a NaN `assessed` that TypeScript keeps as null; costBasis and assessed
+  are now set on the struct.
+  A book with a deed priced at NaN is refused whole (#1430: executePurchase refuses a non-finite price in both
+  engines), so rs-action asks every book.
+
+- A firm taken private (corporate, 2026-12-15): takeprivate.ts `offerTakePrivate` and the closing it runs (`runClose`:
+  each deed by sales' `execute_purchase` at its share of the real-estate price, on the cheapest desk that will lend
+  (`bestProduct`) or cash, its transfer tax funded and capitalised; the firm's paper repaid at par and the firm
+  retired from the street), in `actions/takeprivate.rs`. month/takeprivate.rs's quote now carries what the closing
+  reads: the deeds' rows (address, value, land) in the quote's order, the deposits that come across, and why it is
+  not for sale (takePrivateQuote's refusals with blockers). rs-action: 1120 replays identical; rs-step on
+  tickTakePrivateApproach and tickRivalTakeovers unchanged. TRAP: a board's no is a clone of the state the offer was
+  made on, and answers `{ refused: true }`: the entry keeps monthReserve on an answer, so the arm drops it itself.
 
 ### Phase 5 — what Rust unlocks (after the port)
 

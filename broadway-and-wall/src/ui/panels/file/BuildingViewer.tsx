@@ -15,7 +15,8 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { activeCity, renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
+import { viewerCity } from "@/ui/panels/viewerCity";
+import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { clearWorld } from "@/ui/panels/SchemeViewer";
 import { CLASS_COLOR } from "@/data/types";
 import { FLAT_LET, tenantFill } from "./colors";
@@ -23,7 +24,7 @@ import type { FileRead, Lens, Pick, Seg } from "./read";
 import { pickKey } from "./Cutaway";
 
 /** Can this page draw the real building? (Only once the map's 3D city is up.) */
-export const canShowBuilding = (): boolean => !!activeCity;
+export const canShowBuilding = (): boolean => !!viewerCity();
 
 const COLS = 256;
 // what a piece of a floor is, as the shader reads it
@@ -391,7 +392,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     if (!r) return;
     let tries = 0, id = 0;
     const build = () => {
-      const city = activeCity;
+      const city = viewerCity();
       const m = city?.standingModel(f.bbl) ?? null;
       if (!m) {
         // a city still being stood up (a fresh game, a delivery) is waited for; a lot it cannot stand up is not

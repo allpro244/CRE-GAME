@@ -159,3 +159,105 @@ pub fn review_syndications(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
     }
 }
+
+// ── syndicate.ts: a deal formed at the groundbreaking (an older save's open raise closing) ─────────────
+
+/// investors.ts SOURCE_LABEL
+pub fn source_label(id: &str) -> &'static str {
+    match id {
+        "ff" => "Friends and family", "local" => "Local private investors", "family" => "Family offices and platforms",
+        "endowment" => "Endowments and smaller pensions", _ => "Large pensions, insurers and sovereign funds",
+    }
+}
+/// reputation.ts scaleMult
+fn scale_mult(s: &GameState) -> f64 {
+    let rep = s.reputation.as_ref();
+    super::investors::scale_at(rep.and_then(|r| r.sizeRank).map(|v| v.0), rep.map_or(0.0, |r| r.of.0))
+}
+/// reputation.ts playerTerms: (band, perOwn) — perOwn scaled by the sponsor's reach, to the cent.
+pub fn player_per_own(s: &GameState) -> (&'static str, f64) {
+    use super::tables as T;
+    let band = super::fundraise::player_band(s);
+    let per = T::get(T::BAND_PER_OWN, band).unwrap();
+    (band, if per > 0.0 { crate::jsnum::fixed(per * scale_mult(s), 2) } else { 0.0 })
+}
+/// syndicate.ts ffNetwork: the network struck at the founder's opening bankroll the first time it is read.
+fn ff_network(s: &mut GameState) {
+    if s.ffNetwork.is_none() { s.ffNetwork = Some(GameStateFfNetwork { cap: JsNum(max(0.0, round(s.nwHistory.first().map_or(0.0, |v| v.0)))) }); }
+}
+/// syndicate.ts outsideCapacity
+pub fn outside_capacity(s: &mut GameState) -> f64 {
+    let (band, _) = player_per_own(s);
+    let ff = super::fundraise::ff_available(s);
+    let reach = scale_mult(s);
+    super::investors::open_sources(s, band, ff, reach).iter().fold(0.0, |t, x| t + x.1)
+}
+/// syndicate.ts allocateSources: the network first, then each open pool in the band's order.
+fn allocate_sources(s: &mut GameState, amount: f64) -> JsMap<JsNum> {
+    let (band, _) = player_per_own(s);
+    let ff = super::fundraise::ff_available(s);
+    let reach = scale_mult(s);
+    let mut out = JsMap::new();
+    let mut rest = max(0.0, round(amount));
+    for (id, left) in super::investors::open_sources(s, band, ff, reach) {
+        let take = crate::jsnum::min(rest, left.floor());
+        if take > 0.0 { out.set(id, JsNum(take)); rest -= take; }
+        if rest <= 0.0 { break; }
+    }
+    out
+}
+/// syndicate.ts maxOutside: the network, the band's dollars per dollar of the sponsor's own, and the cash need.
+pub fn max_outside(s: &mut GameState, cash_need: f64, land_equity: f64) -> f64 {
+    let (_, per_own) = player_per_own(s);
+    if !(per_own > 0.0) { return 0.0; }
+    let by_rule = (per_own * (max(0.0, land_equity) + cash_need)) / (1.0 + per_own);
+    let cap = outside_capacity(s);
+    max(0.0, crate::jsnum::min(crate::jsnum::min(cap, by_rule), cash_need).floor())
+}
+/// syndicate.ts syndicateBar: why this deed cannot be syndicated, or None.
+pub fn syndicate_bar(s: &GameState, bbl: &str) -> Option<&'static str> {
+    let Some(h) = s.holdings.get(bbl) else { return Some("You don't own that.") };
+    if h.fundOwned == Some(true) { return Some("It is a fund deed — the fund's LPs are its investors."); }
+    if h.fundShare.is_some_and(|v| truthy(v.0)) { return Some("Your fund owns part of it — its LPs are investors in it already."); }
+    if h.jv.is_some() { return Some("There is a partner in it already."); }
+    if s.syndications.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Some("It is syndicated already."); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Some("Pledged to your facility — release it there first."); }
+    if !(player_per_own(s).1 > 0.0) { return Some("Nobody will put money in a deal with you — your record with investors is toxic."); }
+    None
+}
+/// syndicate.ts formSyndication: the deal formed on the deed, the sponsor's site its first capital, the investors'
+/// commitment called pro rata (`lpShare`). Its record is written to `s.syndications`.
+pub fn form_syndication(s: &mut GameState, bbl: &str, lp_commit: f64, cash_need: f64, land_equity: f64, sources: Option<JsMap<JsNum>>) {
+    use super::tables as T;
+    ff_network(s);
+    let src = match sources { Some(x) => x, None => allocate_sources(s, lp_commit) };
+    let ids: Vec<(String, f64)> = src.0.iter().map(|(k, v)| (k.clone(), v.0)).collect();
+    {
+        let pool = super::investors::investor_pool(s);
+        for (id, v) in &ids { if id != "ff" && truthy(*v) { let u = pool.used.get(id).map_or(0.0, |x| x.0); pool.used.set(id, JsNum(u + v)); } }
+    }
+    super::investors::commit_local(s, src.get("local").map_or(0.0, |v| v.0));
+    // the lead: the largest cheque (a stable sort, descending)
+    let mut by = ids.clone();
+    by.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let lead = by.first().map_or("ff".to_string(), |x| x.0.clone());
+    let (band, _) = player_per_own(s);
+    let hurdles: Vec<JsNum> = T::get(T::BAND_HURDLES, band).unwrap().iter().map(|x| JsNum(*x)).collect();
+    let promotes: Vec<JsNum> = T::get(T::BAND_PROMOTES, band).unwrap().iter().map(|x| JsNum(*x)).collect();
+    let n = hurdles.len();
+    let mut w = Syndication {
+        bbl: bbl.to_string(), investor: source_label(&lead).to_string(), formedM: s.month,
+        lpShare: JsNum(if cash_need > 0.0 { crate::jsnum::min(1.0, lp_commit / cash_need) } else { 0.0 }),
+        lpCommit: JsNum(round(lp_commit)), lpCalled: JsNum(0.0), lpDist: JsNum(0.0), gpIn: JsNum(0.0), gpDist: JsNum(0.0),
+        hurdles, promotes, lpBal: vec![JsNum(0.0); n], gpBal: JsNum(0.0), lpCap: JsNum(0.0), gpCap: JsNum(0.0),
+        pending: JsNum(0.0), tagged: JsNum(0.0), settled: JsNum(0.0), lpFlows: Vec::new(),
+        goneM: None, pitchIrr: None, devFee: Some(JsNum(T::get(T::BAND_DEV_FEE, band).unwrap())), amFee: Some(JsNum(T::get(T::BAND_AM_FEE, band).unwrap())),
+        feesPaid: Some(JsNum(0.0)), pitchDeliverM: None, pitchNoi: None, cashNeed: None, landIn: None, flags: None, building: None, sources: Some(src),
+    };
+    let land = max(0.0, round(land_equity));
+    if land > 0.0 { w.gpBal.0 += land; w.gpCap.0 += land; w.gpIn.0 += land; }
+    w.cashNeed = Some(JsNum(round(cash_need)));
+    w.landIn = Some(JsNum(land));
+    w.building = Some(true);
+    s.syndications.get_or_insert_with(JsMap::new).set(bbl, w);
+}

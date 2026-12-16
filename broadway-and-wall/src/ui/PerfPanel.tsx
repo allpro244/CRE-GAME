@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
+import { cityBuildState } from "@/ui/cityBuild";
 
 /**
  * PERFORMANCE, ON A TOGGLE (owner, 2026-12-01: "a toggle button that pops up
@@ -14,7 +15,7 @@ type Stats = { fps: number; avgMs: number; worstMs: number; blockedPct: number; 
 
 /** Where the 3D city's build is: the grey boxes are the stand-in until it is drawn. */
 function cityState(): { city?: string; cityWhy?: string } {
-  const b = (window as unknown as { __three?: { buildState?: { phase: string; left?: number; why?: string } } }).__three?.buildState;
+  const b = cityBuildState();
   if (!b) return {};
   if (b.phase === "failed") return { city: "failed", cityWhy: b.why };
   if (b.phase === "handing over") return { city: `handing over · ${b.left} left` };

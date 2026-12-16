@@ -667,11 +667,13 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let contract = arg(args, 4).as_str().unwrap_or("gmp").to_string();
     let custom = arg(args, 6).clone();
     let c = |k: &str| custom.get(k).cloned().unwrap_or(Value::Null);
-    let outside = crate::jsnum::max(0.0, crate::jsnum::round(c("syndicate").get("outside").and_then(|v| v.as_f64()).unwrap_or(0.0)));
+    let mut outside = crate::jsnum::max(0.0, crate::jsnum::round(c("syndicate").get("outside").and_then(|v| v.as_f64()).unwrap_or(0.0)));
+    // who circled an older save's raise, in the order they are written
+    let mut syn_sources = super::ordered_mix(6, &["syndicate", "sources"]);
     if outside > 0.0 && s.raises.as_ref().is_none_or(|r| r.get(bbl).is_none()) {
         return Outcome::err("Deals are no longer syndicated one by one. Raise a fund (Capital → Investors) and build on a site the fund owns.");
     }
-    if outside > 0.0 { return super::unported("a syndicated close (an older save's open raise)"); }
+    if outside > 0.0 { if let Some(bar) = crate::month::syndicate::syndicate_bar(s, bbl) { return Outcome::err(bar); } }
     let mut snap = lots::TownSnap::new(s, p);
     let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return Outcome::err("Unknown parcel.") };
     let Some(h0) = s.holdings.get(bbl).cloned() else { return Outcome::err("Buy the land first.") };
@@ -730,8 +732,23 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let (total, fund, closed) = groundbreak_purse(s, &mut dv, p, &mut snap, bbl);
     let vehicle = fund && s.fund.as_ref().and_then(|f| f.val()).is_some();
     if let Some(c) = closed { return Outcome::err(c); }
-    let fundable = if vehicle { total } else { crate::jsnum::max(0.0, total - crate::month::buy::held_by_raises(s, Some(bbl))) };
-    let (words, note) = if vehicle { ("the fund can call", " (its cash and uncalled commitments)") } else { ("you can fund", " including the line") };
+    // A SYNDICATED JOB: the sponsor's site counts at its equity (the mark less the land loan this closing repays),
+    // and the investors' commitment closes at what the rules allow, pro rata across who circled
+    let land_equity = if outside > 0.0 { crate::jsnum::max(0.0, crate::jsnum::round(credit::owned_holding_value(s, &mut dv, p, &mut snap, &h0) - site_due)) } else { 0.0 };
+    if outside > 0.0 {
+        let most = crate::month::syndicate::max_outside(s, commit_cap, land_equity);
+        if outside > most + 1.0 {
+            if !c("syndicate").get("clamp").is_some_and(js_truthy) || !(most >= 1.0) {
+                return Outcome::err(format!("Friends-and-family max {} (capped at your own equity, less prior commitments).", money(most)));
+            }
+            let k = most.floor() / outside;
+            outside = most.floor();
+            if let Some(src) = syn_sources.as_mut() { for (_, v) in src.0.iter_mut() { *v = JsNum((v.0 * k).floor()); } }
+        }
+    }
+    let fundable = (if vehicle { total } else { crate::jsnum::max(0.0, total - crate::month::buy::held_by_raises(s, Some(bbl))) }) + outside;
+    let (words, note) = if vehicle { ("the fund can call", " (its cash and uncalled commitments)") }
+        else if outside > 0.0 { ("you can fund", " with your investors' commitment and the line") } else { ("you can fund", " including the line") };
     if fundable < commit_cap {
         return Outcome::err(format!("Equity short {} to complete. Needs {} equity all-in ({} at close) plus change-order margin{site_note}; {words} {}{note}. Reduce floors or coverage, or add capital.",
             money(commit_cap - fundable), money(plan.equity), money(plan.equity_at_close), money(fundable)));
@@ -748,10 +765,26 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     {
         let share = if matches!(crate::month::sale::vehicle_of(s, &h0), Some(crate::month::sale::Vehicle::Fund)) { 1.0 } else { crate::month::fund::co_share_on(s, &h0) };
         let entitled = crate::month::buy::fund_entitlement(s, plan.equity);
-        crate::month::buy::record_allocation(s, bbl, &rec.address, plan.equity, share, entitled);
+        if outside <= 0.0 { crate::month::buy::record_allocation(s, bbl, &rec.address, plan.equity, share, entitled); }
     }
     let projected = crate::month::claimjob::projected_dev_irr(&plan);
     if let Some(l) = s.deedCf.as_mut().and_then(|d| d.get_mut(bbl)) { l.plan = Some(DeedLedgerPlan { irr: JsNum(projected) }); }
+    // THE SYNDICATE IS FORMED AT THE CLOSE, before its cheques are booked; `bridge` fronts the investors' share of
+    // them until the deal settles below (it nets to zero and books nothing)
+    let mut bridge = 0.0;
+    if outside > 0.0 {
+        crate::month::syndicate::form_syndication(s, bbl, outside, commit_cap, land_equity, syn_sources.take());
+        let pitch = match c("syndicate").get("pitch").and_then(|v| v.as_str()) { Some("base") => 1.0, Some("aggressive") => 1.15, _ => 0.75 };
+        let m = s.month.0;
+        let w = s.syndications.as_mut().unwrap().get_mut(bbl).unwrap();
+        let hs: Vec<f64> = w.hurdles.iter().map(|x| x.0).collect();
+        let ps: Vec<f64> = w.promotes.iter().map(|x| x.0).collect();
+        w.pitchIrr = Some(JsNum(crate::month::claimjob::lp_net_irr(projected, crate::jsnum::max(1.0, plan.months + 12.0) / 12.0, &hs, &ps) * pitch));
+        w.pitchDeliverM = Some(JsNum(m + plan.months));
+        w.pitchNoi = Some(JsNum(plan.stab_noi));
+        bridge = crate::jsnum::min(outside, crate::jsnum::round(w.lpShare.0 * (day_one + crate::jsnum::max(0.0, site_due))));
+        s.cash.0 += bridge;
+    }
     pay_cat(s, &mut dv, p, &mut snap, bbl, day_one - hedge, "dev", vehicle);
     if hedge > 0.0 { pay_cat(s, &mut dv, p, &mut snap, bbl, hedge, "debtSvc", vehicle); }
     if site_due > 0.0 {
@@ -817,6 +850,15 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         match &bts_held { Some(b) => format!("for {} on a {}-year build-to-suit", b.name, crate::fmt::number_to_string(crate::jsnum::round(b.termM.0 / 12.0))), None => "on spec".into() },
         crate::month::econ::month_label(m + plan.months));
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+    if outside > 0.0 {
+        crate::month::syndicate::settle_syndications_with(s, p, false, Some(bbl));
+        s.cash.0 -= bridge;
+        let w = s.syndications.as_ref().unwrap().get(bbl).unwrap();
+        let text = format!("LP commitment · {} · {} · {}, {}% of equity calls, {}% preferred return. You contribute the site and guarantee completion; overruns beyond their commitment are yours.",
+            rec.address, w.investor, money(w.lpCommit.0), crate::fmt::number_to_string(crate::jsnum::round(w.lpShare.0 * 100.0)),
+            crate::fmt::number_to_string(crate::jsnum::round(w.hurdles[0].0 * 100.0)));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+    }
     Outcome::ok()
 }
 
@@ -842,6 +884,10 @@ fn name_anchors(bbl: &str, month: f64, pt: &crate::land::products::Product, plan
     }).collect()
 }
 
+/// JavaScript's truthiness of an argument's value.
+fn js_truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()), Value::String(t) => !t.is_empty(), _ => true }
+}
 fn ret(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
 /// A number as JSON writes it (NaN and Infinity null).
 fn jn(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }

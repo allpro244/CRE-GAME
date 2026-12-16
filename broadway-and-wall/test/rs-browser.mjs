@@ -37,6 +37,10 @@ const { shadowRun, mathProbe } = await import("./rs-browser-run.mjs");
 const c = loadCity(0, E.normalizeParcels);
 const city = { parcels: c.parcels, bbls: c.bbls, adjacency: c.adjacency, where: appWhere(c) };
 const opts = { seeds: SEEDS, months: MONTHS };
+// the opening states, made once here and handed to every run: a new game is TypeScript on this JavaScript's Math, so
+// each environment would otherwise open a different game and its Rust months could not be compared
+city.starts = {};
+for (const seed of SEEDS) { const p = JSON.parse(JSON.stringify(city.parcels)), b = [...city.bbls]; city.starts[seed] = JSON.stringify(E.firstListings(E.newGame(seed, p, 40_000_000, undefined, city.where), p, b), E.rsReplacer); }
 
 /** One side's report, summarised: per month the count and the largest distance; every difference over the bar. */
 function summarise(name, r) {

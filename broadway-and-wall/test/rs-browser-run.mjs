@@ -51,7 +51,8 @@ function diffAll(a, b, path, out) {
 }
 
 /**
- * The run. `city`: { parcels, bbls, adjacency, where } as JSON-ready values. Answers { months: [{ seed, m, diffs }],
+ * The run. `city`: { parcels, bbls, adjacency, where, starts? } as JSON-ready values; `starts[seed]`, the opening
+ * state's JSON, so every environment opens on the same game. Answers { months: [{ seed, m, diffs }],
  * driven, ms } where `diffs` is every difference that month (all of them; the caller summarises).
  */
 export async function shadowRun(E, rs, city, { seeds, months, held = true, log = () => {} }) {
@@ -61,7 +62,8 @@ export async function shadowRun(E, rs, city, { seeds, months, held = true, log =
   for (const seed of seeds) {
     const fresh = () => ({ parcels: JSON.parse(tableText), bbls: [...city.bbls] });
     let t = fresh();
-    let text = JSON.stringify(E.firstListings(E.newGame(seed, t.parcels, 40_000_000, undefined, city.where), t.parcels, t.bbls), rep);
+    // the opening state: handed in (the same text everywhere: a new game is TypeScript, on this JavaScript's Math), or made here
+    let text = city.starts?.[seed] ?? JSON.stringify(E.firstListings(E.newGame(seed, t.parcels, 40_000_000, undefined, city.where), t.parcels, t.bbls), rep);
     for (let m = 1; m <= months; m++) {
       // the table as this state left it: the opening table and the state's own cuts
       const open = () => { const x = fresh(); const s = E.migrateSaveState(JSON.parse(text, rev)); E.restoreCuts(s, x.parcels, x.bbls); return { ...x, s }; };

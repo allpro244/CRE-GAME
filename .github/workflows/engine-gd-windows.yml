@@ -1,0 +1,37 @@
+name: engine-gd for Windows (MSVC)
+
+# THE NATIVE ENGINE'S WINDOWS LIBRARY BUILT ON WINDOWS (RUST_PORT_PLAN.md phase 6). The release cross-builds engine_gd.dll
+# from Linux with mingw (x86_64-pc-windows-gnu); the owner's first Windows run did not load it, and godot-rust's
+# supported Windows target (godot_wry's too) is MSVC. This builds it with MSVC on GitHub's Windows runner, whose image
+# carries the toolchain, and uploads it for the release to take:
+#   ENGINE_GD_WIN=<the downloaded engine_gd.dll> prototypes/street-block/tools/release.sh
+# By hand only (Actions -> "engine-gd for Windows (MSVC)" -> Run workflow); not part of the PR gate.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain (engine-gd/rust-toolchain.toml, with the MSVC target)
+        working-directory: broadway-and-wall/engine-gd
+        run: |
+          rustup show
+          rustup target add x86_64-pc-windows-msvc
+      - name: build engine_gd.dll (MSVC)
+        working-directory: broadway-and-wall/engine-gd
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: what it imports (dumpbin; each must be on a stock Windows 10/11)
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+          & $dumpbin.FullName /dependents broadway-and-wall/engine-gd/target/x86_64-pc-windows-msvc/release/engine_gd.dll
+          & $dumpbin.FullName /exports broadway-and-wall/engine-gd/target/x86_64-pc-windows-msvc/release/engine_gd.dll | Select-String gdext_rust_init
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine_gd-windows-msvc
+          path: broadway-and-wall/engine-gd/target/x86_64-pc-windows-msvc/release/engine_gd.dll
+          if-no-files-found: error

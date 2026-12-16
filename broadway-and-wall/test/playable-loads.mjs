@@ -86,6 +86,8 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
   await send("Page.navigate", { url: "about:blank" });
   await send("Storage.clearDataForOrigin", { origin: "file://", storageTypes: "all" });
   await sleep(300);
+  // (both legs run on Rust, the page's default since RUST_DEFAULT = true, engine/rustSetting.ts: the test
+  // checks what players get)
   // classic opens with two helper cores (state/simClient.ts helpersFor; option 2 step 1);
   // next with the Rust engine switched on (?engine=rs, RUST_PORT_PLAN.md: the WebAssembly loads in the sim workers)
   await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2" : "&engine=rs") });

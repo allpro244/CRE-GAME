@@ -51,12 +51,15 @@ import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
+import { benchRunSeed } from "@/godot/bench";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
+/** The desktop app's window (Settings, Display; src/godot/bridge.ts sends it to Godot's shell.gd set_display). */
+export type DisplayMode = "windowed" | "borderless" | "exclusive";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
 export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
@@ -316,6 +319,8 @@ interface AppState {
   /** Graphics quality (Settings -> Display). preferFps is derived: anything below High. */
   graphics: GraphicsQuality;
   setGraphics: (q: GraphicsQuality) => void;
+  display: DisplayMode;
+  setDisplay: (d: DisplayMode) => void;
   setPreferFps: (v: boolean) => void;
   /**
    * The real-geometry city renderer (map/real/RealCity.ts) instead of the
@@ -1098,6 +1103,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       return localStorage.getItem("bw:prefer-fps") === "on" ? "medium" : "high";
     } catch { return "high"; }
   })() as GraphicsQuality,
+  display: (() => {
+    try {
+      const d = localStorage.getItem("bw:display");
+      if (d === "windowed" || d === "borderless" || d === "exclusive") return d;
+    } catch { /* private mode */ }
+    return "windowed";
+  })() as DisplayMode,
   preferFps: (() => {
     try {
       const g = localStorage.getItem("bw:graphics");
@@ -1513,6 +1525,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   setGraphics: (q) => {
     try { localStorage.setItem("bw:graphics", q); } catch { /* private mode */ }
     set({ graphics: q, preferFps: q === "low" || q === "medium" });
+  },
+  setDisplay: (d) => {
+    try { localStorage.setItem("bw:display", d); } catch { /* private mode */ }
+    set({ display: d });
   },
 
 
@@ -2743,7 +2759,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // Oct 2026: the economy random every single time). The firm keeps the
       // name the setup page showed for this seed.
       if (!setup.firmName) setup.firmName = generateFirmName(seed).name;
-      const runSeed = (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0;
+      // (the PC benchmark pins it, so its months are the same months every run: src/godot/bench.ts)
+      const runSeed = benchRunSeed() ?? ((crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0);
       // the town and its opening market, dealt together off the page's thread
       const parks = setupIn?.parks && setupIn.parks !== "medium" ? setupIn.parks : undefined;
       // every new town is Natural (owner, 2026-11-12); a written or fixed island ignores it

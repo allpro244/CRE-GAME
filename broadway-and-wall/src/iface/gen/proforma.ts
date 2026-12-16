@@ -7,7 +7,7 @@ import { via } from "../runtime";
 export const dominantOf: typeof T.dominantOf = via("dominantOf", T.dominantOf, {"ret":"read","args":["json"]});
 export const farMaxFor: typeof T.farMaxFor = via("farMaxFor", T.farMaxFor, {"ret":"read","args":["rec"]});
 export const gradesCostMult: typeof T.gradesCostMult = via("gradesCostMult", T.gradesCostMult, {"ret":"read","args":["json"]});
-export const leaseUpMonthsOf: typeof T.leaseUpMonthsOf = via("leaseUpMonthsOf", T.leaseUpMonthsOf, {"ret":"read","args":["econ","json","json","json","json","json"]});
+export const leaseUpMonthsOf: typeof T.leaseUpMonthsOf = via("leaseUpMonthsOf", T.leaseUpMonthsOf, {"ret":"read","args":["econslot","json","json","json","json","json"]});
 export const maxCoverageFor: typeof T.maxCoverageFor = via("maxCoverageFor", T.maxCoverageFor, {"ret":"read","args":["json","json"]});
 export const maxFloorsFor: typeof T.maxFloorsFor = via("maxFloorsFor", T.maxFloorsFor, {"ret":"read","args":["rec","json","json"]});
 export const specCostMult: typeof T.specCostMult = via("specCostMult", T.specCostMult, {"ret":"read","args":["json"]});

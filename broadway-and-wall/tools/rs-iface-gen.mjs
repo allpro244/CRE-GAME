@@ -40,6 +40,12 @@ const HAND = {
   // occOf (a caller's own occupancy by use) is a function: Rust's arm does not take it ([bbl, condition, stabilised,
   // condIdx]), so a call that passes one answers in TypeScript
   "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
+  // arms that keep econ's place in their arguments: leaseUpMonthsOf reads from position 1 ("econslot": the state's
+  // own econ, sent as an empty place); classBuildCostPsf reads econ itself (its costIdx), so it crosses as JSON
+  "proforma:leaseUpMonthsOf": { args: ["econslot", "json", "json", "json", "json", "json"] },
+  "dev:classBuildCostPsf": { args: ["json", "json"] },
+  // blockKey's arm reads the record itself (its district and block), not a lot to resolve
+  "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
   // on the roll (queries.rs), which the switch finds by identity in the held state
   "value:recoveryOf": { args: ["tenant"] },
@@ -51,6 +57,11 @@ const HAND = {
 const { kind, used } = interfaceCalls();
 const arms = rustArms();
 const wrapped = [...used.keys()].filter((k) => kind.get(k) === "fn" && arms.has(k.split(":")[1])).sort();
+// an exception for a function the switch does not wrap is a misnamed one (module:name), not a harmless extra
+{
+  const stray = Object.keys(HAND).filter((k) => !wrapped.includes(k));
+  if (stray.length) { console.error(`rs-iface-gen: HAND names functions the switch does not wrap: ${stray.join(", ")}`); process.exit(1); }
+}
 // one arm answers one name: two engine modules exporting a wrapped name would send both to it
 {
   const by = new Map();
@@ -79,9 +90,10 @@ const program = ts.createProgram([...mods.map(fileOf), join(SRC, "data", "types.
 });
 const checker = program.getTypeChecker();
 const dataTypes = program.getSourceFile(join(SRC, "data", "types.ts"));
+const tableType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelTable"));
 const recType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelRecord"));
 
-const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant" };
+const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant", Lender: "lender", DeskPx: "deskpx" };
 /** A type's alias or interface name, with null and undefined stripped from a union. */
 function named(t) {
   const parts = t.isUnion() ? t.types.filter((u) => !(u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null))) : [t];
@@ -119,6 +131,8 @@ for (const key of wrapped) {
     let k = NAMED[named(t)];
     if (k === "state" && states++) k = "json";
     if (!k && /^rec/i.test(p.getName()) && checker.isTypeAssignableTo(recType, t)) k = "rec";
+    // the town by another name (`parcels: Record<string, ParcelRecord>`: value.ts resolveRec)
+    if (!k && p.getName() === "parcels" && checker.isTypeAssignableTo(tableType, t)) k = "parcels";
     if (!k && p.getName() === "bbl" && t.flags & ts.TypeFlags.String) k = "bbl";
     if (k) return k;
     const w = notJson(t);

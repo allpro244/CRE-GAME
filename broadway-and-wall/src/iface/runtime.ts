@@ -26,6 +26,10 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 export type Mode = "ts" | "rs" | "shadow";
 /** How an argument crosses: the held state, the town (Rust holds it), a reference into the held state, or JSON. */
 export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "bbl" | "json"
+  /** a lender of the state's (as its name), a desk's prices of the state's (as its key in econ.deskPx) */
+  | "lender" | "deskpx"
+  /** the state's own econ, kept as an empty place in the arm's arguments */
+  | "econslot"
   /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
   | "unsent"
   /** an optional cache of the state (a lookup the TypeScript call can be handed) the Rust arm builds from the held state: not sent */
@@ -158,8 +162,22 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
     switch (spec.args[i]) {
       case "state": if (v !== s) return "a second state"; break;
       case "parcels": if (v !== town?.parcels()) return "another town"; break;
-      case "adj": if (v !== town?.adjacency()) return "another town"; break;
+      case "adj": if ((v ?? null) !== (town?.adjacency() ?? null)) return "another town"; break;
       case "econ": if (v !== s.econ) return "an econ not the state's"; break;
+      case "econslot": if (v !== s.econ) return "an econ not the state's"; out.push(null); lastRef = null; break;
+      case "lender": {
+        const l = v as { name?: string } | null;
+        if (!l || !(s.lenders ?? []).includes(l as never)) return "a lender not the state's";
+        out.push(l.name); lastRef = null;
+        break;
+      }
+      case "deskpx": {
+        const px = (s.econ as unknown as { deskPx?: Record<string, unknown> }).deskPx ?? {};
+        const k = Object.keys(px).find((x) => px[x] === v);
+        if (k === undefined) return "a desk's prices not the state's";
+        out.push(k); lastRef = null;
+        break;
+      }
       case "holding": {
         if (v == null) { out.push(null); lastRef = null; break; }
         const h = v as Holding;

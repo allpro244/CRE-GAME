@@ -49,7 +49,7 @@ func _ready() -> void:
 	card.visible = false
 	owned_mi = MeshInstance3D.new()
 	add_child(owned_mi)
-	eng = preload("res://engine_link.gd").new(_send, OS.get_cmdline_user_args().has("--native-engine"))
+	eng = preload("res://engine_link.gd").new(_send, _flag("--native-engine"))
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -97,21 +97,28 @@ func _ready() -> void:
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
 	# the desktop build with the native engine: the page answers its reads and actions in its own Rust (the interface
 	# switch, ?iface=rs; the typed WebAssembly beside the page) and the month runs natively here (engine_link.gd)
-	web.set("url", "res://ui/index.html" + ("?iface=rs" if OS.get_cmdline_user_args().has("--native-engine") else ""))
+	web.set("url", "res://ui/index.html" + ("?iface=rs" if _flag("--native-engine") else ""))
 	web.set_anchors_preset(Control.PRESET_FULL_RECT)
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
 
 
+# A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --native-engine`
+# and `GodotPanelsTest.exe -- --native-engine` both work (the owner's first Windows run passed it without `--`, and it
+# was ignored). Godot keeps an argument it does not know among its own (OS.get_cmdline_args), so both lists are read.
+func _flag(name: String) -> bool:
+	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)
+
+
 func _send(m: Dictionary) -> void:
 	if web:
 		web.call("post_message", JSON.stringify(m))
-		if OS.get_cmdline_user_args().has("--ipc-log"):
+		if _flag("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m))
 	# DEV BRIDGE
 	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws_peer.send_text(JSON.stringify(m))
-		if OS.get_cmdline_user_args().has("--ipc-log"):
+		if _flag("--ipc-log"):
 			print("GODOT> ", JSON.stringify(m).left(160))
 	# END DEV BRIDGE
 
@@ -147,7 +154,7 @@ func _on_ipc(msg: String) -> void:
 	var m = JSON.parse_string(msg)
 	if typeof(m) != TYPE_DICTIONARY:
 		return
-	if OS.is_stdout_verbose() or OS.get_cmdline_user_args().has("--ipc-log"):
+	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
 	match str(m.get("t", "")):
 		"ui":

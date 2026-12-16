@@ -1037,7 +1037,7 @@ func set_display(mode: String) -> void:
 		"exclusive":
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
-	_fit_window()
+	_fit_window(true)
 
 
 func toggle_fullscreen() -> void:
@@ -1045,7 +1045,7 @@ func toggle_fullscreen() -> void:
 
 
 var fitting := false
-func _fit_window() -> void:
+func _fit_window(nudge := false) -> void:
 	if fitting:
 		return
 	fitting = true
@@ -1053,6 +1053,14 @@ func _fit_window() -> void:
 		await get_tree().process_frame
 	var win := get_window()
 	var os_size := DisplayServer.window_get_size()
+	# the owner's Windows log (2026-12-16): Window, viewport and 3D buffers all at the new size, yet the
+	# picture shown stayed at the old one; Windows rebuilds what it presents on a real resize, so the OS
+	# window is nudged one pixel smaller and back after a Display change (not in exclusive fullscreen, where the size is the mode's)
+	if nudge and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_size(os_size - Vector2i(1, 1))
+		await get_tree().process_frame
+		DisplayServer.window_set_size(os_size)
+		await get_tree().process_frame
 	if win.size != os_size:
 		win.size = os_size
 	var vp := get_viewport()

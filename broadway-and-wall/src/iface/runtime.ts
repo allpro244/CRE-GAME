@@ -42,7 +42,9 @@ export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" |
   /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
   | "unsent"
   /** an optional cache of the state (a lookup the TypeScript call can be handed) the Rust arm builds from the held state: not sent */
-  | "derived";
+  | "derived"
+  /** the named fields of an earlier state, as an object holding them alone (the arm reads those fields) */
+  | `part:${string}`;
 /** A wrapped function as its signature reads (tools/rs-iface-gen.mjs). */
 export interface Spec {
   /** "state": returns the state (a setter); "act": returns `{ s, err?, msg?, ... }`; "read": anything else */
@@ -88,6 +90,8 @@ export interface Count {
   differ: number;
   /** calls that did not reach Rust, by why */
   fell: Record<string, number>;
+  /** Reads answered from readMemo (the same read on the same held state). */
+  memo: number;
   /** the state crossed into Rust for it */
   crossings: number;
   /** a TypeScript read that changed the state it was handed (shadow): a read must not write */
@@ -99,7 +103,7 @@ export interface Count {
 }
 const counts = new Map<string, Count>();
 const countOf = (name: string): Count => counts.get(name)
-  ?? counts.set(name, { calls: 0, rs: 0, same: 0, ulp: 0, differ: 0, fell: {}, crossings: 0, wrote: 0, tsMs: 0, rsMs: 0, diffs: [] }).get(name)!;
+  ?? counts.set(name, { calls: 0, rs: 0, same: 0, ulp: 0, differ: 0, fell: {}, memo: 0, crossings: 0, wrote: 0, tsMs: 0, rsMs: 0, diffs: [] }).get(name)!;
 const fell = (c: Count, why: string) => { c.fell[why] = (c.fell[why] ?? 0) + 1; };
 /** What the switch saw, per function (window.__iface.report()). */
 export function ifaceReport(): Record<string, Count> {
@@ -124,12 +128,20 @@ let town: IfaceTown | null = null;
 let townAt: { table: unknown; adj: unknown; cuts: number } | null = null;
 /** The state object Rust holds a copy of. */
 let heldObj: GameState | null = null;
+/**
+ * A read's answer on the held state, by its name and arguments, while that state is held: a read leaves the held
+ * state as it was (rs-action --held), so the same question has the same answer until another state is held. The
+ * screens ask some reads several times a render (cycleDigest 4-8 times a month, 45-90 ms each in the page's Rust).
+ * Kept as text and parsed per call, so no caller shares an object with another.
+ */
+const readMemo = new Map<string, string>();
+function setHeld(s: GameState | null): void { if (s !== heldObj) readMemo.clear(); heldObj = s; }
 /** The game's current state, for a call that is handed only a piece of it (a record, a holding). */
 let current: GameState | null = null;
 
 /** The Rust engine (the typed build) and the town it answers on. */
 export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): void {
-  engine = rs; town = t; townAt = null; heldObj = null;
+  engine = rs; town = t; townAt = null; setHeld(null);
 }
 /**
  * THE MONTH'S STATE, HELD WITHOUT A SECOND CROSSING (RUST_PORT_PLAN.md phase 6, the desktop build): the native
@@ -140,8 +152,8 @@ export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): voi
 export function ifaceAdopt(s: GameState, text: string): boolean {
   if (!engine || !townReady()) return false;
   const r = engine.state_hold(text);
-  if (r) { heldObj = null; return false; }
-  heldObj = s;
+  if (r) { setHeld(null); return false; }
+  setHeld(s);
   return true;
 }
 
@@ -179,16 +191,20 @@ function townReady(): boolean {
   const p = engine.parcels_load(JSON.stringify(table)), a = engine.adjacency_load(JSON.stringify(adj ?? null));
   if (String(p).startsWith("error") || String(a).startsWith("error")) { townAt = null; return false; }
   townAt = { table, adj, cuts };
-  heldObj = null; // a state read before the town changed was read against the old one
+  setHeld(null); // a state read before the town changed was read against the old one
   return true;
 }
 /** `s` held in Rust; the reason not, or null. */
 function hold(s: GameState, c: Count): string | null {
   if (s === heldObj) return null;
+  // only the game's own state crosses (the store's, ifaceState): a screen that reads another state too (last month's,
+  // a projection) would otherwise send the whole state across at every turn between the two, ~0.2 s a time on the
+  // page (7 crossings a month where the store set one new state); on another state TypeScript answers
+  if (s !== current) return "not the game's state";
   const text = JSON.stringify(s, replacer);
   const r = engine!.state_hold(text);
-  if (r) { heldObj = null; return `hold: ${r.slice(0, 60)}`; }
-  heldObj = s;
+  if (r) { setHeld(null); return `hold: ${r.slice(0, 60)}`; }
+  setHeld(s);
   c.crossings++;
   return null;
 }
@@ -267,6 +283,25 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
       case "flag": out.push(v != null); lastRef = null; break;
       default: {
         const kind = spec.args[i];
+        // the parts of an earlier state a read compares (`part:econ`, `part:rivals,cityJobs`): the state is ~5 MB,
+        // and the arm reads those fields alone (actions/stories.rs earlier_part)
+        if (kind.startsWith("part:")) {
+          if (v == null) { out.push(null); lastRef = null; break; }
+          // a dotted path (`econ.capRate`) keeps its parents: { econ: { capRate } }
+          const part: Record<string, unknown> = {};
+          for (const path of kind.slice(5).split(",")) {
+            const keys = path.split(".");
+            let from: unknown = v, to = part;
+            for (const [i, k] of keys.entries()) {
+              from = (from as Record<string, unknown> | null | undefined)?.[k];
+              // the last key, or a parent that is not there (as it is not in the state: the arm reads it as absent)
+              if (i === keys.length - 1 || from == null) { to[k] ??= from ?? null; break; }
+              to = (to[k] ??= {}) as Record<string, unknown>;
+            }
+          }
+          out.push(part);
+          lastRef = null; break;
+        }
         if (kind.startsWith("field:")) { out.push(v == null ? null : (v as Record<string, unknown>)[kind.slice(6)] ?? null); lastRef = null; break; }
         if (kind.startsWith("index:")) {
           const list = (s as unknown as Record<string, unknown[] | undefined>)[kind.slice(6)] ?? [];
@@ -298,8 +333,12 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   const why = hold(s, c);
   if (why) return { why };
   let got: string;
-  try { got = engine.iface_call(name, JSON.stringify(args, replacer), spec.ret === "read"); }
-  catch (e) { engine = null; heldObj = null; return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; } // a panic leaves the instance unusable
+  const argText = JSON.stringify(args, replacer);
+  const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
+  const known = key === null ? undefined : readMemo.get(key);
+  if (known !== undefined) { c.memo++; got = known; }
+  else try { got = engine.iface_call(name, argText, spec.ret === "read"); if (key !== null && !got.startsWith("error: ")) readMemo.set(key, got); }
+  catch (e) { engine = null; setHeld(null); return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; } // a panic leaves the instance unusable
   if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
   const [head, ret, after] = got.split("\u0001");
   const h = JSON.parse(head) as { err?: string; msg?: string };
@@ -311,7 +350,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   // THE CROSSING IS A SAVE AND A LOAD (as engine/rsDrive.ts lands the month): JSON writes an approached owner's
   // open clock (negs[].T = Infinity) as null, which TypeScript would read as a deadline, so the game's own load fix-up
   // makes it whole; and the loan book is a new object under TypeScript's loan index, so its revision moves
-  if (after) { next = JSON.parse(after, reviver) as GameState; migrateNegs(next); loanBookTouched(); heldObj = next; }
+  if (after) { next = JSON.parse(after, reviver) as GameState; migrateNegs(next); loanBookTouched(); setHeld(next); }
   if (spec.ret === "state") return { v: next };
   return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
 }
@@ -399,7 +438,7 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
       if (after !== before) {
         c.wrote++;
         if (c.diffs.length < 4) c.diffs.push({ path: `wrote ${firstDiff(JSON.parse(before), JSON.parse(after))?.path ?? "$"}`, ts: "", rs: "" });
-        if (heldObj === s) heldObj = null; // Rust's copy is the state before the write
+        if (heldObj === s) setHeld(null); // Rust's copy is the state before the write
       }
     }
     if (!("v" in r)) { fell(c, r.why); return v; }

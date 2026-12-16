@@ -4,4 +4,4 @@ export * from "@/engine/setup";
 import * as T from "@/engine/setup";
 import { via } from "../runtime";
 
-export const isIronman: typeof T.isIronman = via("isIronman", T.isIronman, {"ret":"read","args":["json"]});
+export const isIronman: typeof T.isIronman = via("isIronman", T.isIronman, {"ret":"read","args":["state"]});

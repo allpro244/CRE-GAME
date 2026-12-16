@@ -7,7 +7,7 @@
 //
 // Each wrapped function's spec (what its arguments are, what it returns) is read from its TypeScript signature
 // with the compiler's checker, not written by hand:
-//   arguments: the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
+//   arguments: (HAND only: "part:k1,k2" sends those fields of an earlier state) the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
 //              Econ "econ", ParcelRecord "rec" (also a parameter named rec that a ParcelRecord can be passed to: the
 //              engine's `rec: { bldgArea; floors }` subsets), Holding "holding", Tenant "tenant", a string named bbl
 //              "bbl" (Rust's arm takes the lot once); in HAND, "derived" (a cache of the state the arm rebuilds: not
@@ -62,8 +62,14 @@ const HAND = {
   // a state parameter typed by its parts, not GameState
   "value:liveDemand": { args: ["state", "json", "json"] },
   "value:siteAtWork": { args: ["state", "bbl"] },
-  // the earlier state first, then the state
-  "storyline:beatsBetween": { args: ["json", "state"] },
+  // the earlier state first, then the state; of the earlier state only the fields the read compares cross
+  // (the whole state is ~5 MB, ~40 ms a call in the page's Rust; actions/stories.rs earlier_part)
+  "storyline:beatsBetween": { args: ["part:rivals,cityJobs", "state"] },
+  "cycleDigest:deliveriesThisMonth": { args: ["part:developments", "state"] },
+  "cycleDigest:cityDeliveriesThisMonth": { args: ["part:cityJobs", "state"] },
+  "cycleDigest:cycleDigest": { args: ["state", "part:econ.capRate,econ.cityVac,econ.indexRate"] },
+  // the state typed by its part (setup); the arm reads the held state's
+  "setup:isIronman": { args: ["state"] },
   // newGoal's arm takes whether a state was given
   "goals:newGoal": { args: ["json", "json", "flag"] },
   // a listing as its bbl, a holder's name, a building's condition index, a row of the books by its place

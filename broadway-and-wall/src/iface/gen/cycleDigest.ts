@@ -4,6 +4,6 @@ export * from "@/engine/cycleDigest";
 import * as T from "@/engine/cycleDigest";
 import { via } from "../runtime";
 
-export const cityDeliveriesThisMonth: typeof T.cityDeliveriesThisMonth = via("cityDeliveriesThisMonth", T.cityDeliveriesThisMonth, {"ret":"read","args":["state","json"]});
-export const cycleDigest: typeof T.cycleDigest = via("cycleDigest", T.cycleDigest, {"ret":"read","args":["state","json"]});
-export const deliveriesThisMonth: typeof T.deliveriesThisMonth = via("deliveriesThisMonth", T.deliveriesThisMonth, {"ret":"read","args":["state","json"]});
+export const cityDeliveriesThisMonth: typeof T.cityDeliveriesThisMonth = via("cityDeliveriesThisMonth", T.cityDeliveriesThisMonth, {"ret":"read","args":["part:cityJobs","state"]});
+export const cycleDigest: typeof T.cycleDigest = via("cycleDigest", T.cycleDigest, {"ret":"read","args":["state","part:econ.capRate,econ.cityVac,econ.indexRate"]});
+export const deliveriesThisMonth: typeof T.deliveriesThisMonth = via("deliveriesThisMonth", T.deliveriesThisMonth, {"ret":"read","args":["part:developments","state"]});

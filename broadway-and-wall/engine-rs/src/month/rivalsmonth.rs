@@ -60,7 +60,7 @@ fn approach_beaten(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: 
 // ---------------------------------------------------------------- the firm's own pieces
 
 /// rivals.ts QUIET_CAPITAL: the capital sources that sell to a named buyer before they list.
-fn quiet_capital(c: CapitalSource) -> bool {
+pub(crate) fn quiet_capital(c: CapitalSource) -> bool {
     matches!(c, CapitalSource::FamilyOffice | CapitalSource::PrivateOperator | CapitalSource::OwnerUser | CapitalSource::DeveloperOwner | CapitalSource::CrossBorder)
 }
 

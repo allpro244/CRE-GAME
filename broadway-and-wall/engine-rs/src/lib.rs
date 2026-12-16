@@ -7,6 +7,7 @@ use wasm_bindgen::prelude::*;
 
 pub mod fmath;
 pub mod fmt;
+pub mod fxhash;
 pub mod jsmap;
 pub mod jsnum;
 pub mod jsvalue;
@@ -20,6 +21,8 @@ pub mod month;
 pub mod actions;
 #[cfg(feature = "typed-state")]
 pub mod creation;
+#[cfg(feature = "typed-state")]
+pub mod attention;
 
 /// The crate's version, read by the bridge to show the WebAssembly loaded.
 #[wasm_bindgen]
@@ -171,6 +174,14 @@ pub fn creation_json(name: &str, args: &str, text: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// What needs the principal and what stops the clock (attention.rs): `attentionItems`, `stopRule` or `stopAt` on a
+/// state's JSON, with its arguments (a JSON array). The answer's JSON, or "error: ...".
+#[wasm_bindgen]
+pub fn attention_json(name: &str, args: &str, text: &str) -> String {
+    attention::attention_json(name, args, text).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// The state held in Rust between ported steps (month/mod.rs HELD): read it in. "" or "error: ...".
 #[wasm_bindgen]
 pub fn state_hold(text: &str) -> String {
@@ -189,6 +200,29 @@ pub fn state_step_held(name: &str) -> String {
 #[wasm_bindgen]
 pub fn state_release() -> String {
     month::release_json().unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The interface's call (src/iface) on the held state (`state_hold`, the month's own slot): `{err?, msg?}` +
+/// "\u{1}" + what it returned, or "error: ...". `read`: answered on a copy, the held state left as it was; else an
+/// action, its after-state held and added after a third "\u{1}" ("" where the state is as it was).
+#[wasm_bindgen]
+pub fn iface_call(name: &str, args: &str, read: bool) -> String {
+    actions::call_held(name, args, read).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The held state's JSON, still held, or "error: ...".
+#[wasm_bindgen]
+pub fn state_held() -> String {
+    month::held_json().unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
+/// The runner on the held state (`month_run` without the crossing): `{"at": index | null, "ctx": ...}`, or "error: ...".
+#[wasm_bindgen]
+pub fn month_run_held(ctx: &str, from: u32) -> String {
+    month::month_run_held(ctx, from as usize).unwrap_or_else(|e| format!("error: {e}"))
 }
 
 #[cfg(feature = "typed-state")]

@@ -3092,6 +3092,13 @@ export function flatUnitSf(rec: ParcelRecord, cap: number): number {
  */
 const OPENING_YEARS = 12;
 
+/**
+ * EACH MONTH OF THE OPENING STREET, NAMED (RUST_PORT_PLAN.md group (c)). In the game the hook is off. A harness
+ * turns it on to replay each grown month in Rust on the state the month met (test/rs-newgame.mjs RS_STREET=1), with
+ * the opening's reference demand and the housed households the month reads.
+ */
+export const openingStreetHook: { on: null | ((name: string, s: GameState, run: () => void, ref: Partial<Record<Comm, number>>, housed: number) => void) } = { on: null };
+
 function growOpeningStreet(s: GameState, parcels: ParcelTable) {
   const e = s.econ;
   const m0 = s.month, em0 = e.m;
@@ -3121,8 +3128,13 @@ function growOpeningStreet(s: GameState, parcels: ParcelTable) {
     for (let i = 0; i < OPENING_YEARS * 12; i++) {
       s.month = m0 - OPENING_YEARS * 12 + i;
       e.m = s.month;
-      tickStreetRolls(s, parcels);
-      tickStreetFlats(s, parcels, housed);
+      if (openingStreetHook.on) {
+        openingStreetHook.on("openingStreetRolls", s, () => tickStreetRolls(s, parcels), ref, housed);
+        openingStreetHook.on("openingStreetFlats", s, () => tickStreetFlats(s, parcels, housed), ref, housed);
+      } else {
+        tickStreetRolls(s, parcels);
+        tickStreetFlats(s, parcels, housed);
+      }
     }
   } finally {
     growing = false;

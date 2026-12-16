@@ -17,6 +17,15 @@ use serde_json::{Map, Value};
 
 pub mod econ;
 pub mod lenders_open;
+pub mod composition;
+pub mod rivals_open;
+pub mod surveys_open;
+pub mod demand_open;
+pub mod inherit;
+pub mod load;
+pub mod first;
+pub mod street_open;
+pub mod pipeline_open;
 
 // ── the pure pieces ─────────────────────────────────────────────────────
 
@@ -245,6 +254,8 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
             // the state as text (its maps in their order), carried as a string
             match r { Ok(s) => Value::from(serde_json::to_string(&s).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
         }
+        // the parcel table's JSON (a string), normalized
+        "normalizeParcels" => match load::normalize_parcels(arg(args, 0).as_str().unwrap_or("")) { Ok(x) => Value::from(x), Err(e) => return Some(Err(e)) },
         "stockFromParcels" => {
             let m = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(stock_from_parcels));
             let Some(m) = m else { return Some(Err("no parcels loaded".into())) };
@@ -265,6 +276,99 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             s.lenders = Some(lenders_open::init_lenders(Some(&stock), pl));
         },
         "publishOpeningPrices" => lenders_open::publish_opening_prices(s),
+        "initRivals" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            rivals_open::init_rivals(s, &p);
+        },
+        "ensureMinds" => crate::month::team::ensure_minds(s),
+        // holderLife.ts ensureHolderLives: every holder's people known alive from today
+        "ensureHolderLives" => if s.lifeAnchorM.is_none() { s.lifeAnchorM = Some(s.month); },
+        // the family's buildings and the first net worth (newGame: parcels and setup.inherit)
+        "inheritPortfolio" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            inherit::inherit(s, &p);
+        },
+        // the load path: the recorded splits' lots back into the parcel table; returns the lots added
+        "restoreCuts" => return Ok(Some(Value::from(load::restore_cuts(s)))),
+        // a reader: the parcel table as Rust holds it
+        "parcelsDump" => return Ok(Some(Value::from(crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|t| serde_json::to_string(t).unwrap())).unwrap_or_default()))),
+        // firstListings' steps
+        "migrateHolderIds" => first::migrate_holder_ids(s)?,
+        "cityLoanScale" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let town = crate::month::maturities::Town::new(s, &p);
+            let v = crate::month::monthclose::city_loan_scale(s, &p, &town);
+            s.loanScale = Some(JsNum(v));
+        }
+        "playerSpace" => if s.econ.playerNow.is_none() {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            crate::month::opening::player_space(s, &p);
+        },
+        // the street's rolls synced on the town's lots (and, on a town with none, its opening street grown)
+        "syncStreetRolls" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            crate::month::street::sync_street_rolls(s, &p, &keys);
+        }
+        // one grown month of the opening street (args: [ref by COMM (null: none), housed])
+        "openingStreetRolls" | "openingStreetFlats" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let r = arg(args, 0);
+            let refs = [r.get("office").and_then(Value::as_f64), r.get("retail").and_then(Value::as_f64), r.get("industrial").and_then(Value::as_f64)];
+            let housed = arg(args, 1).as_f64().unwrap_or(f64::NAN);
+            crate::month::streetmonth::with_opening(refs, || if name == "openingStreetRolls" {
+                crate::month::streetmonth::tick_street_rolls(s, &p)
+            } else {
+                crate::month::flats::tick_street_flats(s, &p, Some(housed))
+            });
+        }
+        // a save this version wrote, read back (save.ts migrateSaveState's path for it)
+        "loadSave" => load::load_save(s)?,
+        "registerMix" => if s.registerMix.is_none() {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            s.registerMix = Some(first::register_mix(s, &p));
+        },
+        "growOpeningHouseholds" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            first::grow_opening_households(s, &p);
+        }
+        "seedOpeningPipeline" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            let keys: Vec<String> = p.keys().map(String::from).collect();
+            pipeline_open::seed_opening_pipeline(s, &p, &keys);
+        }
+        "openingFirmReviews" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            first::opening_firm_reviews(s, &p);
+        }
+        "refreshListingsOpening" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            crate::month::listings::refresh_listings_opening(s, &p);
+        }
+        "noteFirmLive0" => first::note_firm_live0(s),
+        "markOpeningBooks" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            first::mark_opening_books(s, &p);
+        }
+        "ensureTeams" => crate::month::team::ensure_teams(s),
+        "settleOpeningRates" => rivals_open::settle_opening_rates(s),
+        "restrikeOpeningBooks" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            rivals_open::restrike_opening_books(s, &p);
+        },
+        "reconcileDemand" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            demand_open::reconcile_demand(s, &p);
+        },
+        "openingCapSurvey" | "openingLandSurvey" => if truthy(Some(arg(args, 0))) {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            if name == "openingCapSurvey" { surveys_open::opening_cap_survey(s, &p) } else { surveys_open::opening_land_survey(s, &p) }
+        },
+        // a reader: initRivals' deal before any firm exists (rivals.ts openingProbe.last)
+        "openingDeal" => {
+            let d = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|p| rivals_open::opening_deal(s, p))).ok_or("no parcels loaded")?;
+            return Ok(Some(rivals_open::deal_value(&d)));
+        }
         "openingNews" => {
             let cash0 = arg(args, 0).as_f64().unwrap_or(f64::NAN);
             if truthy(Some(arg(args, 1))) {

@@ -5,7 +5,8 @@
 import { assertFreshBundle } from "../fresh.mjs";
 
 assertFreshBundle();
-export const E = await import("../.engine.mjs");
+// RS_ACTION_E: another bundle of the engine (test/rs-iface.mjs: the engine with the interface switch's wrappers)
+export const E = await import(process.env.RS_ACTION_E ?? "../.engine.mjs");
 const { loadCity, appWhere } = await import("../city.mjs");
 export { appWhere };
 export const city = loadCity(0, E.normalizeParcels);

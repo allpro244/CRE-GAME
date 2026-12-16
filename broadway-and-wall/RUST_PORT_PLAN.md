@@ -76,6 +76,18 @@ Measured on main, 2026-12-12:
   object keys SORTED, since serde_json is built without `preserve_order`. A
   query whose answer depends on key order (proforma.ts dominantOf on a tie)
   must be handed ordered pairs, not an object (batch 4).
+  month differs.
+  TRAP (actions, 2026-12-15): `serde_json::Value` (no `preserve_order`) sorts
+  an object's keys. An action argument read through `Value` loses its order:
+  a custom use mix `{ office: 0.5, multifamily: 0.5 }` came back
+  multifamily-first, so the tie for its dominant use (the first key holding
+  the largest share) broke the other way, and the build months, the cap and
+  the cost all moved. Read an object argument whose ORDER matters with
+  `actions::ordered_mix` / `ordered_arg` (the arguments' raw text, parsed
+  into JsMap). A `json!` object sorts too: a record built with `json!` and
+  then `from_value` loses its maps' order, so set those maps on the typed
+  record afterwards (actions/dev.rs startDevelopment's `d.mix`). rs-action's
+  `order` option checks named maps' key order.
 - **Text the engine writes must match too**: news lines and labels use
   `toFixed` (860 sites) and `toLocaleString` (125). Both are ported as small
   formatting functions with their own tests against the JavaScript output.
@@ -3319,6 +3331,23 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
       (blocksOf on acquisition, on each signing and in the lease month). The engine reads what it stamps:
       leasing.ts's LOI block kind takes a cached `h.blocks` first, recombinationCost reads the tenant's floor span,
       and assignTenantFloors keeps floors already set; the fix waits on the chief.
+  - The leasing desk's reads (corporate, 2026-12-15; engine-rs `actions/leasereads.rs`, its own module in RUNS,
+    test/rs-action/leasereads.mjs): leasing.ts askNetFor, autoLeaseRule, autoLeaseYear, blendExtendQuote,
+    buyoutQuote, depositAtSigning, exclusiveGainM, leasableUses, letterView, loiNeedsPrincipal, loiOutcome,
+    marketTiPsfYr, marketedAgeM, netEffectivePsf, notReadySf, preleasedShare (devlease.rs preleased_share, new),
+    renewalIntent, specSuiteQuote, suiteFit, suiteSf, termBandM, termPushBands, unitCount, unitStatusByUse,
+    unlettableRemainderSf (depositsHeld is month close's, #1405). blendExtendQuote and specSuiteQuote are now
+    actions/leasing.rs functions the actions call too (blend_extend_quote, spec_suite_quote: the same arithmetic,
+    lifted out of blendExtend and buildSpecSuites). The PREP writes marketing clocks, make-ready floors with and
+    without a use, staff against the suite, caps on auto-lease, auto-lease logs, deposits, a job of yours under way
+    on a free lot (pre-let and anchored); every read reached its null and its value (a bargain tenant's extension and
+    a cut, a quote too small and one that fits, the rule general, falling and capped).
+    TRAP: a holding the PREP writes must be the type's shape (`mktSince` entries carry `sf`), and a NaN in a log
+    reads back as a missing field: the round trip, not the port, differs.
+    TRAP: letterView's vessel with no holding under it is TypeScript's `{ bbl, costBasis: 0, ... }`; the typed
+    Holding carries boughtM, cfHistory and loan, so the read drops them there.
+    TRAP: a read whose result has a `why` (renewalIntent's reasons) counts as refused in rs-action unless it says
+    what refused is (here a tenant not on the roll, answered null).
       FINDING (owner decides, not changed): unitStatusByUse counts a tenant with no `use` under dominantUse, while
       blocksOf counts it under the first commercial use. On flats over shops the two disagree.
       TRAPs: value.rs loc_risk_prem and dealview.rs loc_risk_premium are one rule ported twice (to dedupe in a later
@@ -3382,6 +3411,40 @@ its TypeScript deleted. `pnpm conserve` after each one that moves money.
     The harness fails when TypeScript is nudged (newerStock's tie-break reversed, netEquivalentRent's unrecovered
     share +1e-12). Findings: none differ. TRAP: askPctOfStance's argument cannot be NaN or Infinity across JSON (it
     reads null, so Rust answers 0 where TypeScript answers NaN or Infinity); a saved stance is always finite.
+  - value.ts's disclosure, tax, income and lot reads (batch 6, 2026-12-15; 18702 replays, 2 seeds × 7 months ×
+    4 copies): disclosureFor 1371 (holding.rs: a listing's paper with a roll and an occupancy alone, an open
+    conversation's, a refused one, nothing sent: null 583, occ 86, roll 702), grossTaxYr 648 (holding.rs: the roll
+    value and the cost basis under it, the appeal's `{ ...h, assessed }`, an abatement running, ended and none, the
+    levy and the month missing, 0 on a lot), incomeValueAsIs 6138 (value.rs: each grade, a condIdx given and not,
+    the street's rolls gone, 0 on dirt), lotStatementYr 2412 (value.rs lot_statement_at, new, now the body of
+    lot_statement_noi_at: the car park and none, a site, the office rent and the fill missing), noiLines 6138
+    (value.rs noi_lines, new, now the body of noi_mgmt: stabilised and as is, no feet, below zero; no `occOf`, a
+    function does not cross), ownedHoldingNoiYrFromRec 444 (credit.rs: a building, a leased fee with a coupon, zero
+    and none, a lot, a lot with ground broken), siteAtWork 1551 (mark.rs: the player's job, a firm's started, one not
+    yet, two on one lot). rs-step refreshListings, holdingsMonth, tickFirm (126 replays) pass on the two refactors.
+    The harness fails when TypeScript is nudged (grossTaxYr ×(1+1e-12), noiLines' stabilised vacancy +1e-6: 285 of
+    882 replays differ). Findings: none differ. Note: TypeScript siteAtWork memoises each job list's earliest start
+    by the array and its length (SITE_STARTS); a job edited in place at the same length reads stale there, while
+    Rust walks the list each time. Not seen in the replays (each case reads a fresh state). TRAP: dealview.rs
+    `disclosed` repeats holding.rs disclosure_for's test (it is `disclosure_for(..).is_some()`).
+
+#### The paper (2026-12-15)
+
+`engine-rs/src/actions/paper.rs`: stories.ts writePaper (every section: the deeds' arcs, the player's exits, block
+and past, the street's obituaries, spin-offs and buyers, the skyline and almanac, stations, cranes and rezonings,
+the numbers, the long shift and swans, gluts and squeezes, the league table, failed banks, tenant moves). A read: arms as in queries.rs. mix.ts districtLabelOf's WeakMap memo is a pure function of the parcel
+table, so it is recomputed, not carried. The deed histories are a JavaScript Map (insertion order, the comps'
+new deeds appended); every sort is js_sort_by; metres uses fmath cos and hypot.
+Proof: test/rs-action/paper.mjs. A two-month game has no history, so the prep writes one (years on the clock, deed
+logs on the player's block, near a station and across the city, comps already in the log and new, exits and what
+followed, failed and spun-out firms with year-end equity, swans, a line, a rezoning, ten years of market history,
+the delivery queue, failed banks, tenant moves, tall jobs, landmarks). 720 prepped states (3 seeds × 4 months × 60)
+identical, every story kind reached (flip 4528, haircut 3188, curse 3619, stall 4031, convert 7588, short life,
+after-built 1094, got-away 1517, dodged 1297, block crane 979 and default 1047, past 55, obituary 4672, spin-off
+5971, buyer 355, tallest 720, oldest down 637, station 564, cranes 677, rezone 581, shift 1281, swan-on 695, glut
+284, running out, leader 661, you-rank 528 both ways, climber 666, bank 1018, tenants 494, leave 438, sign 443);
+rs-action 84 replays (2 seeds, 2 months, fuzz 3; one case a state, the prep's six copies on odd fuzz). storyRank is street.rs's (main). Nudged TypeScript (dollarPts' 4.5, one kicker) fails it.
+Findings: none differ.
 
 #### The leasing desk as actions (2026-12-15)
 
@@ -3509,6 +3572,40 @@ returnsToDate is loan month's. competitorOpeningRange is setup (group c), and it
   #1410's exchange note once that lands), sim.ts stopRule (a closure over attentionItems, phase 5), and restoreCuts (it
   rewrites the parcel table, not the state).
 
+#### value.ts's reads for the screens (firms, 2026-12-15)
+
+`engine-rs/src/actions/valuereads.rs` holds value.ts's reads, under the split with loan month (they took a
+holding's income, occupancy and asks, and buildTier):
+- **The building's quality:** buildingGrade, buildingScore, condScore100, scoreCard, condIdxOf, condWear,
+  gradesAt, initialCondIdx, partDueM, partEffAgeM, partLifeM, roofLeaking, specOfGrades, capPlanBillMo,
+  renovationCost, plateEfficiency, rentableRatio, rentableSf, rentableFromSpec.
+- **The land, the marks and the net worth:** resolveRec, bareLandRec, landPsfNow, landPricesFor,
+  collateralAsIs, isVacantLandLoanCollateral, leasedFeeValue, netWorth, portfolioMark, ownedHoldingValue, propertyTaxYr;
+- **The value bridges:** valueBridge and marketValueBridge. appraise::holding_value_parts and
+  credit::owned_value_parts are the one copy of the appraisal: holding_value and owned_value read their `.value`.
+
+buildingScore on a screen reads the deed's recorded condition (streetCondIdxAt on the whole state). The score
+context's unrecorded read is scoreCard's.
+
+**How they were checked.** Replayed in test/rs-action/valuereads.mjs on states that vary a holding's condition,
+the street's record of a deed, buildings delivered at each spec and age, the stock vintages and the tier context,
+ground leases (with rent and without), and the year's appraisals.
+
+**landRead, whole (its own PR).** `land::Opt` now carries the whole LandOption (V − K, V, K, the trigger V*, β, σ,
+δ, the use), and `land::land_read_whole` the whole LandRead. The scheme is `residual_scheme`'s (every use's bid
+and working, the as-built records), with its upkeep. The hot path keeps its shape: `residual_core` stores the
+option's other fields, which it already computed, and nothing else.
+
+**How landRead was checked.** It was replayed with every winner reached (builder, holder, sales, texture), ripe and
+waiting options, and lots with no scheme. rs-shadow (3 months × 550991 and 12007), rs-step (refreshLandQueue,
+tickLandComps, refreshDevelopmentFeasibility) and rs-runner all pass.
+
+**Runner timing for landRead** (12 months, 550991, interleaved): base 71.0 s and 67.0 s, with it 73.7 s and
+67.7 s. The means are 69.0 s and 70.7 s, within the run-to-run spread (the base alone moved 4 s).
+
+**Finding:** engine-rs has two collateral_as_is, in networth.rs and monthclose.rs (owners: month close and
+loans). The replay used networth.rs's.
+
 #### The interface's calls into the engine (inventory, 2026-12-15)
 
 The month is not the whole engine: the screens call `src/engine` directly.
@@ -3577,7 +3674,7 @@ parcels. CI runs hamlet and city.
 
 Slices (each a PR): 1. the harness, normalizeSetup, generateFirmName, shortFirmName, stockFromParcels,
 restampOpeningHistory, the opening news (done, #1372); 2. initEcon (open_game: the literal, the setup's flags, initEcon with
-the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 3. initLenders + publishOpeningPrices (a new file,
+the pre-history and the opening rents' q solve; the literal's banks are handed in until 3); 3. done (creation/lenders_open.rs); 4. done (creation/composition.rs, rivals_open.rs); 5-8 done (minds and lives, the opening surveys, reconcileDemand, the books restruck); 9 ported, pending (below); 11 (firstListings): its steps named (newGameStepHook); migrateHolderIds (the guard), cityLoanScale, playerSpace, noteFirmLive0, the books marked and trimmed, ensureTeams done; growOpeningHouseholds (with households.ts seedHouseholdRegister, in month/households.rs) done; registerMix, seedOpeningPipeline (creation/pipeline_open.rs: the builders, their frames backdated through breakCityGround's opening branch, their plans on file, each decided on the market of its month), openingFirmReviews and the opening refreshListings (listings.rs refresh_listings_opening) done, so every step newGame and firstListings name is replayed; 12: normalizeParcels and restoreCuts done; the load (save.ts migrateSaveState on a v40 save: unpackHouseholds with mendPeople, regrowEconomy's growCols, ensureStreams, the life anchor, the sales tape's start, the module memory a save drops) done, proved by test/rs-load.mjs; an older save is refused in Rust and migrates in TypeScript; migrateHolderIds is a pre-v2 save's migration (a new game opens at HOLDER_IDS_V and it returns at once), left with save.ts in TypeScript; 3. initLenders + publishOpeningPrices (a new file,
 not lenders.rs); 4. initRivals; 5. ensureHolderLives; 6. the opening cap and land surveys; 7. reconcileDemand;
 8. settleOpeningRates + restrikeOpeningBooks; 9. inheritPortfolio; 10. the whole new_game in one call;
 11. firstListings; 12. restoreCuts, normalizeParcels, migrateHolderIds.
@@ -3588,6 +3685,22 @@ walking it (simulateHistory's draws over `Object.keys(econ.rentIdx)`) takes its 
 values matched everywhere else, so only the rents moved. creation/ writes what it builds as JSON text in the
 engine's order (`econ::obj`) or sets typed fields; rs-newgame fails where Rust holds a map's keys sorted and
 TypeScript does not.
+
+BLOCKER (found in slice 9): **the opening street**. syncStreetRolls on a town with no street rolls grows it
+(streetRolls.ts growOpeningStreet): twelve years of tickStreetRolls and tickStreetFlats with the module flags
+`growing` and `openingRef` set, then the rents, concessions and occupancy read off what grew. month/streetmonth.rs
+and flats.rs run with both flags off. inheritPortfolio (slice 9) and firstListings (slice 11) both reach it; the
+growing mode has to be ported into the street's month (about eight branches) before either can be replayed.
+
+OPEN ITEM (phase 5, the desktop app): **saves from older versions**. Rust reads back a save this version wrote
+(creation/load.rs load_save, v40) and refuses an older one; save.ts migrateSaveState's migrations of older saves
+stay in TypeScript. To decide before the switch: whether an old save loads through TypeScript once and is then
+re-saved at the current version (Rust never meets an old one), or whether the migrations are ported.
+
+FINDING (slice 12): mix.ts deriveMix memoises a "mixed" lot's derived mix by bbl in module memory (DERIVED) and
+never clears it, so a second town opened in the same page session reads the first town's mix for a bbl both share
+(bbls repeat between generated towns). No generated town has a "mixed" lot, so only an old table can reach it. Rust
+keeps nothing between tables. rs-newgame checks normalizeParcels on the first town of a run only.
 
 Known limit: normalizeSetup's firm name is cut at 48 UTF-16 units; a cut through a surrogate pair leaves a lone
 surrogate in TypeScript, which a Rust String cannot hold (it becomes U+FFFD). The start page's input never sends one.
@@ -3690,6 +3803,11 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   withConveyedMemo) stays around them in TypeScript: its caches are memo-checked against a fresh read, so they are
   TypeScript's speed, not a stretch of the month. rs-runner and rs-drive --held pass 12 months on both seeds; the
   held drive crosses 192 times a seed for 12 months, from 432.
+- **Stays as interface data (not ported; `tools/rs-interface.mjs`'s remaining count can leave these out).** Functions
+  the interface imports from src/engine that compute nothing: they hand back catalogue entries whose labels and
+  blurbs are words for the screen, and the UI can keep them when the TypeScript engine retires.
+  - products.ts `productOf(key)` and `productsForUse(use)`: the product catalogue's own entries (PRODUCT_TYPES).
+    Rust holds the numbers the pro forma reads (land/products.rs), and `layoutProduct`, which computes, is ported.
 
 ### Phase 5 — what Rust unlocks (after the port)
 
@@ -3699,7 +3817,108 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   stays single-copy, as today.
 - **Data layout**: the indexes as integer ids and flat arrays (the 20x the
   kernels measured in `tools/lang-bench/`), now native to the language.
+  First step (2026-12-15, the sales session): the key index of `JsMap` (every parcel, built and merged lookup) and
+  TownSnap's trade-area memo hash with FxHash (`engine-rs/src/fxhash.rs`) instead of std's SipHash, which took ~0.5
+  s of a 3-month held run's Rust time. Both maps are read only by key, never iterated, so no number can move
+  (rs-drive and rs-shadow identical). The held Rust steps, median of three: seed 550991 5.56 → 5.10 s, 12007 5.49
+  → 4.71 s.
 - No garbage collector: the ~10% of a month it takes today goes.
+- **The held month's speed (the switch-on cannot ship slower than TypeScript; sales session, 2026-12-15).**
+  Measured on the rs-drive `--held` path (3 months, wasm typed build, a timer on every Rust call, JSON and GC). On
+  main the Rust-driven month ran 2.4–2.6x TypeScript's time (seed 550991: TS 4.1–4.3 s, driven 10.0–10.9 s; 12007:
+  3.5–4.0 s vs 9.1–9.2 s). Ranked:
+  1. Crossings, about 68% of the excess: 14 a month, about 200 ms per round trip of the 4.7–5 MB state (JS stringify
+     with rsReplacer 97 ms, 64 ms without the replacer; Rust parse ~30; Rust serialize ~25; JS parse 14; patchInto 35).
+  2. Rust's compute slower than TypeScript's on some steps, +1.5–2.0 s per 3 months: reviewTape 1.9–2.3x,
+     refreshDevelopmentFeasibility 4x, tickOffTape 2.7–3.2x, tickBrokerSurvey 3.4–4.5x, syncStreetRolls,
+     annualAppraisals and tickLandSurvey 3–7x; tickStreetLoans, tickStreetRolls, tickHouseholdRegister and the econ
+     steps are faster. The same step twice on one held state: tickBrokerSurvey 109 → 52 ms, reviewTape 104 → 66 ms
+     (views rebuilt per step, where TypeScript keeps module memos across steps).
+  3. Not the cause: GC (0.33 s driven vs 0.29 s TS); the build profile (opt 3, fat LTO, one codegen unit: −6% on
+     the Rust steps, and a 9.5 min build).
+  - **PR 1, the avoidable crossings** (rsDrive.ts, sim.ts): the month's opening mark moves before monthOpens (the
+    line drawn at the open is read first; the turn of the month does not move it); holdingsMonth and debtClaims run
+    on the held state with their arguments (`HELD_ARGS`: module memory and a local, never the state); tickSplits gives
+    the state back only in a month that recorded a lot. 42 → 12 crossings per 3 months; driven 8.0–8.3 s and 6.4–7.0
+    s (1.7–1.9x TS). rs-drive (with --split, and --levered on the loans' steps), rs-shadow, rs-runner and rs-gaps as
+    before.
+  - Next: a cheaper crossing (stringify without the replacer function; a patch of what moved), then step views kept
+    across held steps.
+- **Not engine calls; they stay where they are** (the interface's calls that are not ported as actions):
+  lotsplitGeom.ts applySplitFeatures (map drawing: the GeoJSON parcel features cut for the map, no game state in or
+  out; it stays with the interface and the map, which move to the game engine); sim.ts stopRule (a closure over
+  attentionItems: phase 5's switch layer); sim.ts restoreCuts (load-time parcel-table work: creation).
+
+#### The interface switch (listings, approved by the chief 2026-12-15)
+
+The screens' calls into the engine (rs-interface's list) answered by Rust's action entry, behind
+`?iface=ts|rs|shadow`, default `ts`. Nothing is on in the game.
+
+- **Where it lives.** `src/iface/runtime.ts` holds the mode, the held state, the adapter and the shadow's report. The
+  Rust module is handed in and never imported, so the page bundle carries no WebAssembly.
+  `src/iface/gen/<module>.ts` is generated by `tools/rs-iface-gen.mjs`, which has a `--check`. Each file does
+  `export *` of the engine module and overrides only the functions with a Rust arm
+  (`export const f: typeof T.f = via(...)`). Everything else falls through to TypeScript.
+- **The UI's imports do not change.** A Vite resolveId plugin points `@/engine/<m>` at `src/iface/gen/<m>.ts` for
+  importers outside `src/engine` and `src/iface`. tsc and Node tests read the engine itself.
+- **The arguments.** They are generated from the parameter types: the state is the held one, the town is dropped, a
+  record or a holding is passed as its bbl, and anything else goes as JSON. A small hand table covers the rest, and
+  the generator fails on a type it cannot place. An action's refusal hands back the original state object.
+- **The state crosses once.** Rust holds the store's state by identity: the store replaces `game` and never edits
+  it. The held slot is the month's own (month/mod.rs HELD, see below), so phase 5's month in Rust runs on the same
+  copy. Under the flag the page loads the typed build async; until it is ready every call is TypeScript.
+- **Shadow mode.** Both engines run and TypeScript's answer is used. Answers are compared as JS values, so
+  Infinity, -0, undefined and NaN are told apart. The report (`window.__iface.report()`) counts, per function:
+  - calls, answers from Rust, same, differ, and falls through by reason;
+  - the time each engine took and the crossings;
+  - the first differences with their path;
+  - **a TypeScript read that wrote the state** (the #1382 class; unitStatus stamping `h.blocks` is the known one).
+- **The proof** is `test/rs-iface.mjs`:
+  - (a) the generator's check;
+  - (b) every rs-action case's `ts` lambda run through the engine and through the layer in rs mode, compared as JS
+    values, with a Rust-call counter so a silent fall-through cannot pass;
+  - (c) off mode makes 0 Rust calls;
+  - (d) each kind of fall-through answers in TypeScript;
+  - (e) a refusal returns the same object, and a read on the held state crosses 0 times;
+  - (f) later, start-probe under `?iface=shadow`.
+- **The PRs, in order:**
+  1. The held calls (this PR). `state_hold` is the interface's hold: it fills the one slot the month's held steps
+     use. `iface_call(name, args, read)` answers on it: an action in place, keeping its after-state held (read with
+     `state_held`, which leaves it held), a read on a copy so the held state is left as it was.
+     `month_run_held(ctx, from)` runs the month's runner on the same slot. So after the interface holds the
+     store's state, the month needs no second copy and no crossing until the page wants the result. Proof:
+     `rs-action --held` (every action through the held slot) and `rs-runner --held`.
+  2. The generator, `gen/`, the runtime in off mode, the plugin, and tests (a), (c) and (d).
+     **A new Rust arm needs no regeneration**: until gen/ is regenerated (the merge trains do it) the call simply
+     answers in TypeScript. CI's `--check` (~0.1 s) fails only on a wrapper whose Rust arm is gone, and prints how
+     many arms are not yet wrapped. A changed signature is tsc's to catch (the wrapper is `typeof` the function).
+  3. The rs and shadow modes, with tests (b) and (e).
+  4. Page loading under the flag, the report, and test (f).
+
+#### The stop rule as data (2026-12-15)
+`stopRule` was a closure over the month a run began. It is now data, `StopRuleData` (sim.ts `stopRuleData`: the cards
+seen, the docket's keys and the items already due at the start, the clock setting, the stopping alerts already
+raised), evaluated by `stopAt`; the closure is `stopAt` on that data, so every caller is unchanged. Rust evaluates the
+same data (engine-rs attention.rs: `attention_items`, `stop_rule`, `stop_at`; wasm `attention_json`). Proof:
+test/rs-stop.mjs (a played game's docket, the rule and each month's stop, by both; CI runs 30 months of one seed),
+and `advanceUntilAttention` on a played game, two seeds, 48 months: the same 77 stops before and after.
+  PR 3, landed rules (listings, 2026-12-15):
+  - **Arguments.** A parameter named `rec` that a ParcelRecord can be passed to (the engine's `rec: { bldgArea;
+    floors }` subsets) crosses as a record. A string named `bbl` beside a record or holding of the same lot crosses
+    once, because the arms take the lot once. A second GameState (periodRecap's earlier state) crosses as JSON. An
+    argument an arm does not take is marked `unsent` in HAND, and a call that passes one answers in TypeScript.
+    **Finding:** `inPlace`'s `ownPaper` is not taken by Rust's arm, so with it the call stays TypeScript.
+  - **An action's state.** `iface_call` hands back the after-state with the call, or "" when the state is as it
+    was. In that case the switch returns the very object it was given, as TypeScript does for a refusal or for
+    nothing to do.
+  - **Comparison.** A key holding `undefined` compares as no key: JSON drops it, and a screen reading `o.k` sees
+    undefined either way. Infinity, -0, NaN and a top-level `undefined` are still told apart.
+  - **The shadow's write detector** is proved by a probe, a wrapped read that writes. The engine's known one
+    (unitStatus) already reads on a copy (`blocksRead`), and no case in the replay wrote its state.
+  - **Measured** (seed 550991, months 0-1, 422 cases): rs answers 700 of 700 calls; shadow, 422 of 422 the same.
+    Each case holds a fresh copy, so Rust's 74 s is crossings: ~0.17 s a hold at this size. In the game a state
+    crosses once a month or once an action. A read also answers on a clone of the held state. Cost on the page is
+    measured in PR 4.
 
 ### Phase 6 — the desktop app runs the native engine
 

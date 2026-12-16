@@ -657,7 +657,10 @@ fn reveal_holding(s: &mut GameState, h: &Holder, rec: &ParcelRecord, bbl: &str, 
 /// holders' works delivered; once, what each holder's holdings reveal of its premium; then each private owner's
 /// annual review (or an event's, or the maturity window's), listing where its own read clears its floor, else
 /// deciding what to do with what it keeps.
-pub fn list_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+pub fn list_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) { list_reviews_at(s, p, false) }
+/// listReviews with its `opening` flag: at the opening the reviews have a past, and a review that fell in the
+/// LISTING_TERM_M - 1 months before it listed then.
+pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool) {
     let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect();
     let mut listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
     let mut snap = lots::TownSnap::new(s, p);
@@ -728,7 +731,7 @@ pub fn list_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if !ev {
             let Some(basis_m) = deed_basis_month(s, p, &mut snap, bbl) else { continue };
             age = mod12(month - basis_m);
-            if age != 0.0 { continue; }
+            if age != 0.0 && !(opening && age < LISTING_TERM_M) { continue; }
             if month - age - basis_m < 12.0 { continue; }
         }
         let Some(holder) = owners::holder_of(s, p, &mut snap, bbl) else { continue };
@@ -938,7 +941,7 @@ pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
 }
 
-/// sim.ts refreshListings, the month's (the opening's replays the register's past and stays TypeScript): the
+/// sim.ts refreshListings, the month's (the opening's is `refresh_listings_opening`): the
 /// register's exits, the tape re-read, the defaults, the owners' reviews, the denominator effect, the land tape.
 pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_holder_exit(s, p);
@@ -946,5 +949,21 @@ pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_defaults(s, p);
     list_reviews(s, p);
     list_rebalance(s, p);
+    land_sales(s, p);
+}
+/// sim.ts refreshListings(…, opening = true): the tape with a past. The register's exits replayed for the months a
+/// listing lives, each dated the month it came up; the owners' reviews with theirs; no denominator effect.
+pub fn refresh_listings_opening(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    list_holder_exit(s, p);
+    let mut age = 1.0;
+    while age < LISTING_TERM_M {
+        let before: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+        list_holder_exit(s, p);
+        for l in s.listings.iter_mut() { if !before.contains(&l.bbl) { l.listedM = JsNum(l.listedM.0 - age); l.expiresM = JsNum(l.expiresM.0 - age); } }
+        age += 1.0;
+    }
+    reprice_tape(s, p);
+    list_defaults(s, p);
+    list_reviews_at(s, p, true);
     land_sales(s, p);
 }

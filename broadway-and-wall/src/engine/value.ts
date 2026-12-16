@@ -4994,19 +4994,12 @@ export function lotStatementYr(rec: ParcelRecord, econ: Econ, site = false): { p
  * its full car park income through the whole build, for the player and for a
  * firm alike. One rule for every owner.
  */
-const SITE_STARTS = new WeakMap<object, { n: number; at: Map<string, number> }>();
 export function siteAtWork(s: Pick<GameState, "developments" | "cityJobs" | "month">, bbl: string): boolean {
   if (s.developments?.[bbl]) return true;
-  const jobs = s.cityJobs;
-  if (!jobs || jobs.length === 0) return false;
-  let hit = SITE_STARTS.get(jobs);
-  if (!hit || hit.n !== jobs.length) {
-    const at = new Map<string, number>();
-    for (const j of jobs) at.set(j.bbl, Math.min(at.get(j.bbl) ?? Infinity, j.startM));
-    SITE_STARTS.set(jobs, (hit = { n: jobs.length, at }));
-  }
-  const m = hit.at.get(bbl);
-  return m !== undefined && m <= s.month;
+  // read fresh: a memo of each list's earliest starts, checked by the list's length alone, would serve a stale
+  // answer to a job edited in place or a list spliced to the same length
+  for (const j of s.cityJobs ?? []) if (j.bbl === bbl && j.startM <= s.month) return true;
+  return false;
 }
 
 /**

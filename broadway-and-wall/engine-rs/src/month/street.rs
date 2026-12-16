@@ -27,7 +27,7 @@ fn hash_u(seed: f64, key: &str) -> f64 {
     h as f64 / 4294967296.0
 }
 
-pub(super) fn use_of(t: &Tenant) -> &'static str { t.r#use.map_or("office", |u| u.as_str()) }
+pub(crate) fn use_of(t: &Tenant) -> &'static str { t.r#use.map_or("office", |u| u.as_str()) }
 
 /// lvlNow: the class's feet a worker against the opening's (records the opening's on first read)
 pub(super) fn lvl_now(e: &mut Econ, k: &str) -> f64 {
@@ -62,7 +62,7 @@ fn ind_of_trade(s: &GameState, t: &Tenant) -> f64 {
     idx(opts[opts.len() - 1].0)
 }
 /// ensureFirm: a firm identity, its industry, its heads in reference feet
-fn ensure_firm(s: &mut GameState, t: &mut Tenant) { ensure_firm_in(s, t, None) }
+pub(crate) fn ensure_firm(s: &mut GameState, t: &mut Tenant) { ensure_firm_in(s, t, None) }
 /// ensureFirm with the month's book of firms' industries (indNow), once the month's roll has read it
 pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&std::collections::HashMap<u64, f64>>) {
     if t.fid.is_none() { let n = ord(s.econ.nextFid, 1.0) + 1.0; s.econ.nextFid = Some(JsNum(n)); t.fid = Some(JsNum(n)); }
@@ -73,7 +73,7 @@ pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&std
     if t.staffSign.is_none() { t.staffSign = Some(t.staff.unwrap_or(JsNum(1.0))); }
     if t.hcRef.is_none() { let l = lvl_now(&mut s.econ, use_of(t)); t.hcRef = Some(JsNum(t.sf.0 / l)); }
 }
-pub(super) fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
+pub(crate) fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
 /// firmNeedNow
 fn firm_need_now(s: &mut GameState, t: &mut Tenant) -> f64 {
     ensure_firm(s, t);
@@ -224,7 +224,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
         let rolls = s.econ.streetRolls.as_ref().unwrap();
         s.econ.seekers = Some(sk.into_iter().filter(|k| k.from.as_deref().is_none_or(|f| f.is_empty() || rolls.get(f).is_some())).collect());
     }
-    sync_flats(s, bbls, &recs);
+    sync_flats(s, bbls, &recs, opening);
     // what the player holds today, so a sale next month can carry it to the street
     let mut held = JsMap::new();
     let mut books = JsMap::new();
@@ -238,12 +238,12 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
     }
     s.econ.heldTenants = Some(held);
     s.econ.heldBooks = Some(books);
-    // (opening: growOpeningStreet, the founding's fill, is not ported)
-    let _ = opening;
+    // a street with no rolls before this one is founded: its years before the game are grown (growOpeningStreet)
+    if opening { crate::creation::street_open::grow_opening_street(s, parcels); }
 }
 
 /// syncFlats: blocks of flats join and leave the street (after the town's founding)
-fn sync_flats(s: &mut GameState, bbls: &[String], recs: &[Option<ParcelRecord>]) {
+fn sync_flats(s: &mut GameState, bbls: &[String], recs: &[Option<ParcelRecord>], opening: bool) {
     if s.econ.flatRolls.is_none() { s.econ.flatRolls = Some(JsMap::new()); }
     let year = T::START_YEAR + (s.month.0 / 12.0).floor();
     for (bbl, base) in bbls.iter().zip(recs) {
@@ -254,7 +254,7 @@ fn sync_flats(s: &mut GameState, bbls: &[String], recs: &[Option<ParcelRecord>])
         let cap = lots::use_rentable_sf(rec, "multifamily");
         let occ = if let Some(sold) = s.econ.heldFlats.as_ref().and_then(|m| m.get(bbl)) {
             round(cap * sold.0)
-        } else if year - (if rec.yearBuilt.0 != 0.0 && !rec.yearBuilt.0.is_nan() { rec.yearBuilt.0 } else { 1900.0 }) <= 1.0 {
+        } else if !opening && year - (if rec.yearBuilt.0 != 0.0 && !rec.yearBuilt.0.is_nan() { rec.yearBuilt.0 } else { 1900.0 }) <= 1.0 {
             0.0
         } else {
             round(cap * rent::use_occupancy(rec, &s.econ, "multifamily", true))

@@ -273,6 +273,17 @@ pub fn letter_view(s: &GameState, loi: &LOI) -> Option<(ParcelRecord, Holding)> 
     let base = super::lots::with_parcels(|p| p.get(&loi.bbl).cloned())?;
     Some(as_built_view(&base, &job_of(d), s.holdings.get(&loi.bbl)))
 }
+/// leasing.ts preleasedShare: the share of the job's letting use spoken for by tenants who have signed (0 with no
+/// job, no parcel, or no commercial use).
+pub fn preleased_share(s: &GameState, bbl: &str) -> f64 {
+    let Some(d) = s.developments.get(bbl) else { return 0.0 };
+    let Some(base) = super::lots::with_parcels(|p| p.get(bbl).cloned()) else { return 0.0 };
+    let j = job_of(d);
+    let (rec, _) = as_built_view(&base, &j, None);
+    let Some(use_) = prelease_use(&dev_mix(&j.use_, &j.mix)) else { return 0.0 };
+    let leasable = round(super::lots::use_rentable_sf(&rec, use_)) - j.anchors_sf;
+    if leasable > 0.0 { min(1.0, d.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0) / leasable) } else { 0.0 }
+}
 /// leasing.ts commitPrelease: the paper goes on the job (delivery signs it); Err(why) when it cannot.
 pub fn commit_prelease(s: &mut GameState, loi: &LOI, rec: &ParcelRecord) -> Result<(), String> {
     let Some(d) = s.developments.get(&loi.bbl) else { return Err("That building is no longer under construction.".into()) };

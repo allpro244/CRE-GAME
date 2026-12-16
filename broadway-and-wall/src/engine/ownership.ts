@@ -619,7 +619,8 @@ export function ownerAt(s: GameState, parcels: ParcelTable, bbl: string): OwnerV
 /** One owner by id, firm or family, with everything they hold. */
 export function ownerById(s: GameState, parcels: ParcelTable, id: string): OwnerView | null {
   const idx = ownerIndex(s, parcels);
-  const r = idx.rivals.get(id);
+  // the firm off THIS state: the index is kept by an epoch, and its records are the first state of the epoch's
+  const r = (s.rivals ?? []).find((x) => x.id === id);
   if (r) return viewOfRival(s, parcels, r, idx.books.get(id) ?? [...r.bbls]);
   const book = idx.books.get(id);
   if (!book?.length) return null;
@@ -641,7 +642,8 @@ export function allOwners(s: GameState, parcels: ParcelTable): OwnerView[] {
   const idx = ownerIndex(s, parcels);
   const out: OwnerView[] = [];
   for (const [id, book] of idx.books) {
-    const r = idx.rivals.get(id);
+    // the firm off THIS state (ownerById): only the books are the index's to keep
+    const r = (s.rivals ?? []).find((x) => x.id === id);
     if (r) { out.push(viewOfRival(s, parcels, r, book)); continue; }
     const h = holderOf(s, parcels, book[0]);
     if (h && h.id === id) out.push(viewOfHolder(s, parcels, h, book));

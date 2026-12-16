@@ -18,6 +18,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "engine-rs/src/month/tables.rs");
 const E = await import(join(ROOT, "test/.engine.mjs"));
 const { FLOOR_PER_RESIDENT } = await import(join(ROOT, "src/citygen/floorDemand.mjs"));
+/** data/openingFirms.json's measured sizes (the entries that are objects), in its key order. */
+const OPENING_SIZES = Object.entries(JSON.parse(readFileSync(join(ROOT, "src/data/openingFirms.json"), "utf8"))).filter(([, z]) => typeof z === "object");
 
 /** The tables: a Rust name, and the value (read from the engine). */
 const TABLES = [
@@ -64,6 +66,8 @@ const TABLES = [
   ["INDUSTRY_SF_PER_WORKER", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].sfPerWorker)],
   ["INDUSTRY_OUT_PER_WORKER_K", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].outPerWorkerK)],
   ["INDUSTRY_GOS", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].gos)],
+  // an industry's oil and refined-fuel input per dollar of output, by index (the Economy page's oil bill, economyByIndustry)
+  ["INDUSTRY_OIL", E.INDUSTRY_IDS.map((id) => E.INDUSTRIES[id].exposure.oil)],
   // tenantBooks.ts
   ["SHED_RENT_PSF_2023", E.SHED_RENT_PSF_2023],
   // value.ts / plates.ts: the lot as the city reads it (resolveRec)
@@ -78,6 +82,7 @@ const TABLES = [
   ["CELL_DEG", E.CELL_DEG],
   ["ANCHORED_LOT_MIN_SF", E.ANCHORED_LOT_MIN_SF],
   ["ANCHOR_RADII", E.ANCHOR_RADII],
+  ["ANCHOR_NAMES", E.ANCHOR_NAMES],
   ["MARKET_NORM_SF", E.MARKET_NORM_SF],
   // value.ts: a building's rent and occupancy (useRentPsfYr, useOccupancy)
   ["PLATE_RENT_BETA", E.PLATE_RENT_BETA],
@@ -453,6 +458,18 @@ const TABLES = [
   ["CBP_TIERS_ROWS", E.CBP_TIERS.map((t) => [t.popM, t.areas, t.apt, t.nonres])],
   ["FIRM_CEILING_MIN", E.FIRM_CEILING_MIN],
   ["FIRM_CEILING_MAX", E.FIRM_CEILING_MAX],
+  // value.ts RENO_COST_PSF and RENO_MONTHS: a renovation's cost by class, and its months (actions.ts startRenovation)
+  ["RENO_COST_PSF", E.RENO_COST_PSF],
+  ["RENO_MONTHS", E.RENO_MONTHS],
+  // rivals.ts competitorOpeningTable's data (data/openingFirms.json, as the engine reads it): each measured size's
+  // fields — its firm count and share of the stock (OPENING_ROWS), its firms' equities ascending (OPENING_EQ_ROWS),
+  // its kinds of money in FIRM_KINDS order (OPENING_MIX_ROWS) — and setup.ts RIVAL_CAPITAL's multipliers
+  ["OPENING_ROWS", OPENING_SIZES.flatMap(([k, z]) => Object.entries(z.fields).map(([f, row]) => [k, f, row.firms, row.firmPctOfStock]))],
+  ["OPENING_EQ_ROWS", OPENING_SIZES.flatMap(([k, z]) => Object.entries(z.fields).flatMap(([f, row]) =>
+    E.FIRM_KINDS.filter((x) => row.kinds[x]).flatMap((x) => Array(row.kinds[x].seats).fill(row.kinds[x].equityM * 1e6)).sort((a, b) => a - b).map((v) => [k, f, v])))],
+  ["OPENING_MIX_ROWS", OPENING_SIZES.flatMap(([k, z]) => Object.entries(z.fields).flatMap(([f, row]) =>
+    E.FIRM_KINDS.filter((x) => row.kinds[x]).map((x) => [k, f, x, E.FIRM_KIND_LABEL[x], row.kinds[x].seats, row.kinds[x].pct])))],
+  ["RIVAL_CAPITAL_MULT", E.RIVAL_CAPITAL.map((x) => [x.id, x.mult])],
   ["PRODUCT_ROWS", E.PRODUCTS.map((p) => [p.id, p.lender, !!p.floating, p.termM, p.ioM, p.amortYears, p.maxLTV, p.minDSCR, p.debtYield,
     p.minLoan ?? 0, p.maxLoan ?? 0, !!p.window, !!p.bridge, !!p.mezz, p.minCondition ?? "", (p.classes ?? []).join(",")])],
   // debt.ts productById over PRODUCTS then INTERNAL_PRODUCTS (else PRODUCTS[0]): id, lender, ltvMaintenance
@@ -618,6 +635,23 @@ const TABLES = [
   ["Q_ELAST", E.Q_ELAST],
   ["HOLDER_IDS_V", E.HOLDER_IDS_V],
   ["SANDBOX_CASH", E.SANDBOX_CASH],
+  // a new game's firms (rivals.ts initRivals; composition.ts: CBECS 2018 4B, Kingsley/RCA, Census CBP; dev.ts openingBuilders)
+  ["CBP_TIERS_ALL", E.CBP_TIERS.map((t) => [t.popM, t.areas, t.apt, t.nonres, t.storage, t.other, t.nes])],
+  ["CBECS_4B_ROWS", E.CBECS_4B.map((b) => [b.maxSf, b.reit, b.corp, b.indiv])],
+  ["KSV9_ROWS", E.KSV9.map((b) => [b.maxV, b.oodl, b.oodn, b.user, b.indiv, b.reit, b.repe, b.inst, b.foreign])],
+  ["COMP_NP", E.NP],
+  ["OCC_SOME_CORP", E.OCC_SOME.corp],
+  ["OCC_SOME_INDIV", E.OCC_SOME.indiv],
+  ["CLASS_OCC", E.CLASS_OCC],
+  ["REIT_SPLIT", E.REIT_SPLIT],
+  ["CORE_OF_INST", E.CORE_OF_INST],
+  ["SYNDICATOR_SHARE", E.syndicatorShare()],
+  ["CPI_2012_PER_2024", E.CPI_2012_PER_2024],
+  ["FIRM_KINDS", E.FIRM_KINDS],
+  ["HOLDER_KINDS", E.HOLDER_KINDS],
+  ["COMPLETION_SHARE", E.COMPLETION_SHARE],
+  ["SF_UC_PER_ESTAB", E.SF_UC_PER_ESTAB],
+  ["FIELD_DROP", Object.fromEntries(E.FIELDS.map((f) => [f.id, f.drop.join(",")]))],
   ["PHASE_NEXT_M", Object.fromEntries(Object.entries(E.PHASE_CFG).map(([k, c]) => [k, c.nextM]))],
   // citygen specialty.mjs townLQ: the traded industries' national jobs a resident (floorDemand.mjs FLOOR_PER_RESIDENT)
   ["TRADED_JOBS", Object.fromEntries(FLOOR_PER_RESIDENT.filter((r) => r.traded).map((r) => [r.id, r.jobs]))],

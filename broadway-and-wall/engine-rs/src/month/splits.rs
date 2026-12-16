@@ -103,7 +103,7 @@ pub fn split_records(p: &ParcelRecord, sp: &SplitRecord) -> Vec<ParcelRecord> {
 }
 
 /// lotsplit.ts materializeSplit: one recorded split's lots into the table (and `added`, the BBL list's new tail).
-fn materialize_split(sp: &SplitRecord, added: &mut Vec<String>) {
+pub(crate) fn materialize_split(sp: &SplitRecord, added: &mut Vec<String>) {
     if sp.done != Some(true) { return; }
     let recs = PARCELS.with(|t| {
         let t = t.borrow();
@@ -127,7 +127,7 @@ fn materialize_split(sp: &SplitRecord, added: &mut Vec<String>) {
     forget_caches();
 }
 /// lotsplit.ts materializeSplits: every recorded split's lots, in the order they were recorded.
-fn materialize_splits(s: &GameState, added: &mut Vec<String>) {
+pub(crate) fn materialize_splits(s: &GameState, added: &mut Vec<String>) {
     for sp in s.splits.iter().flatten() { materialize_split(sp, added); }
 }
 

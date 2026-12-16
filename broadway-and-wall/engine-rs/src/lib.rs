@@ -212,6 +212,14 @@ pub fn iface_call(name: &str, args: &str, read: bool) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// The interface's call that makes a state (sim.ts newGame) on the town Rust holds: the state made is held after it.
+/// `{err?, msg?}` + "\u{1}" + the state's JSON, or "error: ...".
+#[wasm_bindgen]
+pub fn iface_make(name: &str, args: &str) -> String {
+    actions::make_held(name, args).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// The held state's JSON, still held, or "error: ...".
 #[wasm_bindgen]
 pub fn state_held() -> String {

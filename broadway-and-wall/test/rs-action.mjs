@@ -35,6 +35,7 @@ const MODULES = [
   "buying",
   "city",
   "comps",
+  "creation",
   "credit",
   "debt",
   "debtreads",

@@ -20,6 +20,7 @@
  * what-if the screen built, falls through to TypeScript.
  */
 import { resolveRec } from "@/engine/value";
+import { migrateNegs } from "@/engine/acquire";
 import type { GameState, Holding } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
@@ -196,6 +197,12 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
 }
 
 type Answer = { v: unknown } | { why: string };
+/**
+ * A STATE BACK FROM RUST IS A SAVE READ BACK (engine/rsDrive.ts does the same): JSON writes Infinity as null, and an
+ * approached owner's open-ended clock (negs[].T) comes back null; the game's own load fix-up (acquire.ts migrateNegs)
+ * makes it whole. Every state the switch takes from Rust goes through it.
+ */
+function landed(s: GameState): GameState { migrateNegs(s); return s; }
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
 function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!engine) return { why: "no engine" };
@@ -210,7 +217,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
     try { got = engine.iface_make(name, JSON.stringify(args, replacer)); }
     catch (e) { engine = null; heldObj = null; return { why: `rust threw: ${String((e as Error)?.message ?? e).slice(0, 60)}` }; }
     if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
-    const next = JSON.parse(got.slice(got.indexOf("\u0001") + 1), reviver) as GameState;
+    const next = landed(JSON.parse(got.slice(got.indexOf("\u0001") + 1), reviver) as GameState);
     heldObj = next;
     return { v: next };
   }
@@ -228,11 +235,12 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   const [head, ret, after] = got.split("\u0001");
   const h = JSON.parse(head) as { err?: string; msg?: string };
   const r = JSON.parse(ret, reviver) as unknown;
-  if (spec.ret === "read") return { v: r };
+  // a read that hands back a whole state (save.ts prepareSaveForResume: `{ ok, state }`)
+  if (spec.ret === "read") { const st = (r as { state?: GameState } | null)?.state; if (st && typeof st === "object" && "econ" in st) landed(st); return { v: r }; }
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
   let next = s;
-  if (after) { next = JSON.parse(after, reviver) as GameState; heldObj = next; }
+  if (after) { next = landed(JSON.parse(after, reviver) as GameState); heldObj = next; }
   if (spec.ret === "state") return { v: next };
   return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
 }

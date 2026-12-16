@@ -53,6 +53,9 @@ pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) 
     let rs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
     let step = max(1.0, (recs.len() as f64 / want).floor()) as usize;
     let mut out = Vec::new();
+    // propmarket.ts: the survey only prices, so its loop runs inside withRoomMemo (each firm's line room and ticket
+    // read once for it)
+    let _memo = room::room_memo_scope();
     let mut i = step / 2;
     while i < recs.len() {
         let rec = &recs[i];

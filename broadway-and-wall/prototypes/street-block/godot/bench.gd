@@ -1,0 +1,398 @@
+# THE PC BENCHMARK (owner, 2026-12-16): the whole lag check, played by the game itself, one results file.
+#
+#   GodotPanelsTest.exe -- --pcbench [--pcbench-size=giant] [--pcbench-dev=metropolis] [--pcbench-seed=20261216]
+#                               [--pcbench-secs=30] [--pcbench-cam=full|quick|none] [--pcbench-years=1,10,20]
+#                               [--pcbench-out=<file.json>] [--ts-engine --ts-page]
+#   (tools/bench.ps1 runs the usual set and also records memory, CPU and GPU use from Windows)
+#
+# The page drives the game (src/godot/bench.ts: a new game, months, years, panels); this node drives the
+# camera and times every frame. Both sides talk in the shell's ipc messages:
+#   page → here   {t:"bench-seg", name, on}            a stretch of time to measure (months, panels): frames,
+#                                                       and the page's messages handled meanwhile
+#                 {t:"bench-cam", id, pass, q, secs, off}  fly a camera pass at a graphics quality, with some
+#                                                       systems switched off; answered {t:"bench-done", id, stats}
+#                 {t:"bench-save", page}               the page's own numbers: written with ours to one file
+#   here → page   {t:"bench-built", ms, at}            the city message was built (sent from shell.gd)
+#                 {t:"bench-done", id, stats}          a pass finished
+#                 {t:"bench-saved", path}
+# Every frame: wall time, the GPU's and the CPU's render time (RenderingServer's measured times), the scripts'
+# process time, draw calls, triangles, objects, and the ms spent handling page messages (shell.gd). The worst
+# frames of a stretch are kept with what the camera saw and which messages landed in them.
+# Nothing here changes a rule or a number of the game; it only moves the camera and hides parts to time them.
+extends Node
+
+var s                      # shell.gd
+var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": ""}
+var t0_unix := 0.0
+var segs: Array = []       # finished stretches
+var cur: Dictionary = {}   # the stretch being measured ({} when none)
+var cam_job: Dictionary = {}
+var last_us := 0
+var vp_rid: RID
+# the page's messages this frame (shell.gd _on_ipc adds to these)
+var ipc_frame_ms := 0.0
+var ipc_frame_types: Array = []
+# whole run: every page message and every message to the page, by type
+var ipc_in := {}           # type -> [count, bytes, handle ms total, handle ms max]
+var ipc_out := {}          # type -> [count, bytes]
+var built: Array = []      # the city builds: [{ms, at}]
+var restore_q := ""
+var restore_vsync := 0
+
+const DOWNTOWN_N := 40     # the most valuable lots: their middle is downtown
+
+
+func _init(shell) -> void:
+	s = shell
+	for a in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if a.begins_with("--pcbench-") and a.contains("="):
+			var kv := a.substr(10).split("=", true, 1)
+			cfg[kv[0]] = kv[1]
+	process_priority = 1000      # after the shell and the city have placed the camera
+	t0_unix = Time.get_unix_time_from_system()
+
+
+func page_query() -> String:
+	var q := "bench=1"
+	for k in ["size", "dev", "seed", "cam", "years", "secs", "runseed", "q"]:
+		q += "&b%s=%s" % [k, str(cfg[k]).uri_encode()]
+	return q
+
+
+func _ready() -> void:
+	vp_rid = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	# the frame rate is measured unthrottled: v-sync off for the run (restored at the end)
+	restore_vsync = DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	print("BENCH on: ", JSON.stringify(cfg))
+
+
+func now_ms() -> float:
+	return (Time.get_unix_time_from_system() - t0_unix) * 1000.0
+
+
+# ------------------------------------------------------------------ messages
+
+func note_in(type: String, bytes: int, ms: float) -> void:
+	var r: Array = ipc_in.get(type, [0, 0, 0.0, 0.0])
+	r[0] += 1; r[1] += bytes; r[2] += ms; r[3] = maxf(r[3], ms)
+	ipc_in[type] = r
+	ipc_frame_ms += ms
+	if ipc_frame_types.size() < 12:
+		ipc_frame_types.append("%s:%dB:%.1fms" % [type, bytes, ms])
+	if not cur.is_empty():
+		var c: Dictionary = cur["ipc"]
+		var r2: Array = c.get(type, [0, 0, 0.0, 0.0])
+		r2[0] += 1; r2[1] += bytes; r2[2] += ms; r2[3] = maxf(r2[3], ms)
+		c[type] = r2
+
+
+func note_out(type: String, bytes: int) -> void:
+	var r: Array = ipc_out.get(type, [0, 0])
+	r[0] += 1; r[1] += bytes
+	ipc_out[type] = r
+
+
+func handle(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"bench-seg":
+			if bool(m.get("on", true)):
+				_begin(str(m.get("name", "?")))
+			elif not cur.is_empty():
+				var st := _end()
+				segs.append(st)
+				print("BENCH %-40s %6.1f fps  max %7.1f ms  frames %d" % [st["name"], st["fps"], st["max_ms"], st["frames"]])
+				s._send({"t": "bench-seg-done", "name": st["name"], "stats": st})
+		"bench-cam":
+			_start_cam(m)
+		"bench-save":
+			_save(m.get("page", {}))
+
+
+func city_built(ms: float) -> void:
+	built.append({"ms": ms, "at": now_ms(), "static_mb": OS.get_static_memory_usage() / 1048576.0})
+	s._send({"t": "bench-built", "ms": ms, "at": now_ms()})
+
+
+# ------------------------------------------------------------------ stretches of frames
+
+func _begin(name: String) -> void:
+	if not cur.is_empty():
+		segs.append(_end())
+	cur = {"name": name, "start": now_ms(), "ms": PackedFloat32Array(), "gpu": PackedFloat32Array(), "cpu": PackedFloat32Array(),
+		"proc": PackedFloat32Array(), "calls": PackedFloat32Array(), "prims": PackedFloat32Array(), "objs": PackedFloat32Array(),
+		"ipcms": PackedFloat32Array(), "worst": [], "ipc": {}, "paused_frames": 0}
+	last_us = 0
+
+
+func _pct(a: PackedFloat32Array, p: float) -> float:
+	if a.is_empty():
+		return 0.0
+	var b := a.duplicate()
+	b.sort()
+	return b[clampi(int(ceil(b.size() * p)) - 1, 0, b.size() - 1)]
+
+
+func _avg(a: PackedFloat32Array) -> float:
+	var t := 0.0
+	for v in a: t += v
+	return t / maxf(1.0, a.size())
+
+
+func _max(a: PackedFloat32Array) -> float:
+	var m := 0.0
+	for v in a: m = maxf(m, v)
+	return m
+
+
+func _end() -> Dictionary:
+	var c := cur
+	cur = {}
+	var ms: PackedFloat32Array = c["ms"]
+	var over := func(lim: float) -> int:
+		var n := 0
+		for v in ms:
+			if v > lim: n += 1
+		return n
+	var avg := _avg(ms)
+	var ipc := {}
+	for k in c["ipc"]:
+		var r: Array = c["ipc"][k]
+		ipc[k] = {"n": r[0], "kb": snappedf(r[1] / 1024.0, 0.1), "ms": snappedf(r[2], 0.01), "max_ms": snappedf(r[3], 0.01)}
+	var w: Array = c["worst"]
+	w.sort_custom(func(a, b): return a["ms"] > b["ms"])
+	return {
+		"name": c["name"], "start_ms": snappedf(c["start"], 1), "end_ms": snappedf(now_ms(), 1), "frames": ms.size(),
+		"fps": snappedf(1000.0 / avg, 0.1) if avg > 0.0 else 0.0, "avg_ms": snappedf(avg, 0.01),
+		"p50_ms": snappedf(_pct(ms, 0.5), 0.01), "p95_ms": snappedf(_pct(ms, 0.95), 0.01), "p99_ms": snappedf(_pct(ms, 0.99), 0.01),
+		"max_ms": snappedf(_max(ms), 0.01), "low1_fps": snappedf(1000.0 / _pct(ms, 0.99), 0.1) if not ms.is_empty() else 0.0,
+		"over_33ms": over.call(33.4), "over_50ms": over.call(50.0), "over_100ms": over.call(100.0), "over_250ms": over.call(250.0),
+		"gpu_avg_ms": snappedf(_avg(c["gpu"]), 0.01), "gpu_p95_ms": snappedf(_pct(c["gpu"], 0.95), 0.01), "gpu_max_ms": snappedf(_max(c["gpu"]), 0.01),
+		"cpu_render_avg_ms": snappedf(_avg(c["cpu"]), 0.01), "cpu_render_p95_ms": snappedf(_pct(c["cpu"], 0.95), 0.01),
+		"process_avg_ms": snappedf(_avg(c["proc"]), 0.01), "process_p95_ms": snappedf(_pct(c["proc"], 0.95), 0.01), "process_max_ms": snappedf(_max(c["proc"]), 0.01),
+		"ipc_frame_avg_ms": snappedf(_avg(c["ipcms"]), 0.01), "ipc_frame_max_ms": snappedf(_max(c["ipcms"]), 0.01),
+		"draw_calls_avg": int(_avg(c["calls"])), "draw_calls_max": int(_max(c["calls"])),
+		"triangles_avg_m": snappedf(_avg(c["prims"]) / 1e6, 0.01), "objects_avg": int(_avg(c["objs"])),
+		"paused_frames": c["paused_frames"], "ipc_in": ipc, "worst": w,
+		"mem": _mem(),
+	}
+
+
+func _mem() -> Dictionary:
+	return {"static_mb": snappedf(OS.get_static_memory_usage() / 1048576.0, 0.1),
+		"static_peak_mb": snappedf(OS.get_static_memory_peak_usage() / 1048576.0, 0.1),
+		"video_mb": snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1),
+		"texture_mb": snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1),
+		"buffer_mb": snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1),
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)), "nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))}
+
+
+func _process(delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var ms := (now - last_us) / 1000.0 if last_us > 0 else delta * 1000.0
+	last_us = now
+	var counting := true
+	if not cam_job.is_empty():
+		counting = _cam_step(ms / 1000.0)
+	if counting and not cur.is_empty():
+		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
+		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
+		var proc := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		var calls := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		var prims := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+		cur["ms"].append(ms); cur["gpu"].append(gpu); cur["cpu"].append(cpu); cur["proc"].append(proc)
+		cur["calls"].append(calls); cur["prims"].append(prims)
+		cur["objs"].append(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+		cur["ipcms"].append(ipc_frame_ms)
+		if s.paused: cur["paused_frames"] += 1
+		# the worst frames, with what was on screen and what landed in them
+		var w: Array = cur["worst"]
+		if w.size() < 10 or ms > w[w.size() - 1]["ms"]:
+			var p: Vector3 = s.cam.global_position
+			w.append({"ms": snappedf(ms, 0.1), "gpu": snappedf(gpu, 0.1), "cpu_render": snappedf(cpu, 0.1), "process": snappedf(proc, 0.1),
+				"ipc_ms": snappedf(ipc_frame_ms, 0.1), "ipc": ipc_frame_types.duplicate(), "at_ms": snappedf(now_ms(), 1),
+				"cam": [snappedf(p.x, 1), snappedf(p.y, 1), snappedf(p.z, 1)], "draw_calls": int(calls), "triangles_m": snappedf(prims / 1e6, 0.01),
+				"walking": s.walking, "paused": s.paused})
+			w.sort_custom(func(a, b): return a["ms"] > b["ms"])
+			if w.size() > 10: w.resize(10)
+	ipc_frame_ms = 0.0
+	ipc_frame_types = []
+
+
+# ------------------------------------------------------------------ camera passes
+
+# downtown: the middle of the most valuable lots, and how far the town reaches
+func _downtown() -> Dictionary:
+	var ps: Array = s.C.get("parcels", []).duplicate()
+	ps.sort_custom(func(a, b): return float(a.get("assessed", 0)) > float(b.get("assessed", 0)))
+	var c := Vector2.ZERO; var n := 0
+	for p in ps.slice(0, DOWNTOWN_N):
+		var m := Vector2.ZERO
+		for q in p["ring"]: m += Vector2(q[0], q[1])
+		c += m / maxf(1.0, p["ring"].size()); n += 1
+	c /= maxf(1.0, n)
+	var ext: Array = s.C.get("source", {}).get("extent", [-800, -800, 800, 800])
+	var span := maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1]))
+	return {"x": c.x, "z": -c.y, "span": span}
+
+
+# parts of the picture that can be switched off, to time what each costs
+func _parts(name: String) -> Array:
+	var w = s.world
+	var lf = s.life
+	match name:
+		"life": return [lf] if lf else []
+		"traffic", "flow", "people", "signs": return [lf.get(name)] if lf and lf.get(name) else []
+		"marks": return [s.marks]
+		"buildings": return w.chunks.values() if w else []
+		"props": return w.props if w else []
+		"streets": return [w.streets] if w and w.streets else []
+		"landmarks":
+			var out := []
+			if w:
+				for ch in w.get_children():
+					if ch.get_script() == preload("res://landmarks.gd"): out.append(ch)
+			return out
+	return []
+
+
+var switched: Array = []   # [[node, visible, process_mode]]
+func _switch_off(names: Array) -> void:
+	for nm in names:
+		match str(nm):
+			"labels": s.captions_off = true
+			"shadows": if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = false
+			"webview": if s.web: s.web.visible = false
+			_:
+				for nd in _parts(str(nm)):
+					if nd == null: continue
+					switched.append([nd, nd.visible, nd.process_mode])
+					nd.visible = false
+					nd.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _switch_on() -> void:
+	for h in switched:
+		if is_instance_valid(h[0]):
+			h[0].visible = h[1]; h[0].process_mode = h[2]
+	switched = []
+	s.captions_off = s.photo
+	if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = s.graphics != "low"
+	if s.web: s.web.visible = true
+
+
+func _start_cam(m: Dictionary) -> void:
+	if restore_q == "": restore_q = s.graphics
+	var q := str(m.get("q", ""))
+	if q != "": s.apply_graphics(q)
+	var off: Array = m.get("off", [])
+	_switch_off(off)
+	var dt := _downtown()
+	cam_job = {"id": m.get("id"), "pass": str(m.get("pass", "pan")), "q": q, "off": off, "secs": float(m.get("secs", 30.0)),
+		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": s.yaw}
+	s.fly_t = 1.0
+	if cam_job["pass"] == "hero":
+		s.focus = Vector3(dt["x"], 0, dt["z"]); s.dist = 120.0
+		s.set_walking(true)
+	_begin("cam:%s:%s%s" % [cam_job["pass"], q, (":off=" + ",".join(off)) if not off.is_empty() else ""])
+	cur["paused_at_start"] = s.paused
+
+
+func _cam_step(dt_s: float) -> bool:
+	var j := cam_job
+	j["t"] += dt_s
+	var t: float = j["t"] - j["settle"]
+	var d: Dictionary = j["dt"]
+	var c := Vector3(d["x"], 0, d["z"])
+	var span: float = d["span"]
+	match j["pass"]:
+		"pan":        # across downtown and back at a planner's height, 1.2 km each way
+			s.dist = 700.0; s.pitch_off = 0.0; s.yaw = 0.7
+			var u := sin(t * TAU / 16.0)
+			s.focus = c + Vector3(cos(0.7), 0, -sin(0.7)) * u * minf(1200.0, span * 0.4)
+		"zoom":       # in to the street and out to the whole town, a cycle every 12 s
+			s.focus = c; s.yaw = 0.7; s.pitch_off = 0.0
+			var u := 0.5 - 0.5 * cos(t * TAU / 12.0)
+			s.dist = exp(lerpf(log(40.0), log(clampf(span * 1.4, 1500.0, 6000.0)), u))
+		"orbit":      # round downtown once every 15 s
+			s.focus = c; s.dist = 450.0; s.pitch_off = 0.0
+			s.yaw = float(j["yaw0"]) + t * TAU / 15.0
+		"flylow":     # a loop through downtown just above the street, looking where it goes
+			var r := minf(450.0, span * 0.2)
+			var a := t * TAU / 30.0
+			s.focus = c + Vector3(cos(a) * r, 0, sin(a) * r)
+			s.yaw = -a        # facing along the loop
+			s.dist = 35.0; s.pitch_off = -0.05
+		"hero":       # the hero runs and swings round downtown: lines on and off, turning
+			var h = s.hero
+			if h:
+				h.held = {"W": true}
+				if fmod(t, 3.0) < 1.8: h.held["swing"] = true
+				if fmod(t, 7.0) < 0.1: h.held["jump"] = true
+			s.yaw = float(j["yaw0"]) + t * 0.35
+	if j["t"] < j["settle"]:
+		return false   # shaders compile and shadows settle: not counted
+	if t >= float(j["secs"]):
+		var st := _end()
+		st["pass"] = j["pass"]; st["q"] = j["q"]; st["off"] = j["off"]
+		segs.append(st)
+		if j["pass"] == "hero":
+			if s.hero: s.hero.held = {}
+			s.set_walking(false)
+		_switch_on()
+		cam_job = {}
+		print("BENCH %-40s %6.1f fps  p99 %6.1f ms  max %6.1f ms  gpu %5.2f ms  proc %5.2f ms  calls %d" % [
+			st["name"], st["fps"], st["p99_ms"], st["max_ms"], st["gpu_avg_ms"], st["process_avg_ms"], st["draw_calls_avg"]])
+		s._send({"t": "bench-done", "id": j["id"], "stats": st})
+		return false
+	return true
+
+
+# ------------------------------------------------------------------ the file
+
+func _system() -> Dictionary:
+	var vs := get_viewport().get_visible_rect().size
+	return {
+		"godot": Engine.get_version_info()["string"], "os": OS.get_name() + " " + OS.get_version(),
+		"cpu": OS.get_processor_name(), "cores": OS.get_processor_count(),
+		"gpu": RenderingServer.get_video_adapter_name(), "gpu_vendor": RenderingServer.get_video_adapter_vendor(),
+		"gpu_api": RenderingServer.get_video_adapter_api_version(), "renderer": ProjectSettings.get_setting("rendering/renderer/rendering_method", ""),
+		"window": [int(vs.x), int(vs.y)], "screen": [DisplayServer.screen_get_size().x, DisplayServer.screen_get_size().y],
+		"refresh_hz": DisplayServer.screen_get_refresh_rate(), "dpi": DisplayServer.screen_get_dpi(),
+		"fullscreen": DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
+		"native_engine": s.eng != null and s.eng.engine != null, "ts_engine": s._flag("--ts-engine"), "ts_page": s._flag("--ts-page"),
+		"args": OS.get_cmdline_args() + OS.get_cmdline_user_args(),
+	}
+
+
+func _save(page) -> void:
+	if not cur.is_empty():
+		segs.append(_end())
+	var ii := {}
+	for k in ipc_in:
+		var r: Array = ipc_in[k]
+		ii[k] = {"n": r[0], "kb": snappedf(r[1] / 1024.0, 0.1), "ms": snappedf(r[2], 0.01), "max_ms": snappedf(r[3], 0.01)}
+	var oo := {}
+	for k in ipc_out:
+		oo[k] = {"n": ipc_out[k][0], "kb": snappedf(ipc_out[k][1] / 1024.0, 0.1)}
+	var out := {"bench": 1, "started_unix": t0_unix, "cfg": cfg, "system": _system(), "city_builds": built,
+		"segments": segs, "ipc_in": ii, "ipc_out": oo, "mem_end": _mem(), "page": page}
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var path := str(cfg["out"])
+	if path == "":
+		path = OS.get_executable_path().get_base_dir().path_join("bench_%s.json" % stamp)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		path = OS.get_user_data_dir().path_join("bench_%s.json" % stamp)
+		f = FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(out, " "))
+		f.close()
+	print("BENCH saved to ", path)
+	s._send({"t": "bench-saved", "path": path})
+	if restore_q != "": s.apply_graphics(restore_q)
+	DisplayServer.window_set_vsync_mode(restore_vsync)
+	if not OS.get_cmdline_user_args().has("--pcbench-stay"):
+		await get_tree().create_timer(1.0).timeout
+		get_tree().quit()

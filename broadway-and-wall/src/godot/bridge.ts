@@ -20,6 +20,7 @@ import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
+import { BENCH, benchTap, benchTime, runBench } from "./bench";
 
 type Ipc = { postMessage: (s: string) => void };
 
@@ -47,7 +48,11 @@ const ipc = (): Ipc | undefined => (window as unknown as { ipc?: Ipc }).ipc ?? d
 export const GODOT = typeof window !== "undefined" &&
   (!!ipc() || new URLSearchParams(location.search).has("godot"));
 
-const send = (m: object) => ipc()?.postMessage(JSON.stringify(m));
+const send = (m: object) => {
+  const s = JSON.stringify(m);
+  if (BENCH) benchTap(m as { t?: string }, s.length);   // the PC benchmark counts every message (bench.ts)
+  ipc()?.postMessage(s);
+};
 /** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
 export const godotSend = send;
 
@@ -205,8 +210,8 @@ export function startGodotBridge() {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
     // outlines them (gold and teal); resent when the site or the adjacency changes under it
     if (!p || s.selectedBBL !== p.selectedBBL || s.adjacency !== p.adjacency || s.game?.merged !== p.game?.merged) {
-      const msg = selMessage(s.game, s.adjacency, s.selectedBBL);
-      const k = JSON.stringify(msg);
+      const msg = benchTime("sel", () => selMessage(s.game, s.adjacency, s.selectedBBL));
+      const k = benchTime("sel", () => JSON.stringify(msg));
       if (k !== selKey) { selKey = k; send(msg); }
     }
     // a flight leaves room for the open panel: the lot lands in the middle of what is left
@@ -231,17 +236,19 @@ export function startGodotBridge() {
     }
     // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
     if (!p || s.graphics !== p.graphics) send({ t: "graphics", q: s.graphics });
+    // the Display setting: windowed, borderless or exclusive fullscreen (shell.gd set_display)
+    if (!p || s.display !== p.display) send({ t: "display", mode: s.display });
     // the active lens's colours, lot by lot (lensItems.ts), only when they change
     if (!p || s.lens !== p.lens || s.game !== p.game || s.parcels !== p.parcels) {
-      const ld = lensData(s.game, s.parcels, s.lens);
-      const lk = ld ? JSON.stringify(ld) : "none";
+      const ld = benchTime("lensdata", () => lensData(s.game, s.parcels, s.lens));
+      const lk = benchTime("lensdata", () => (ld ? JSON.stringify(ld) : "none"));
       if (lk !== lensKey) { lensKey = lk; send(ld ?? { t: "lensdata", lens: "none", ramp: [], step: true, vals: {}, rest: null, alpha: 0 }); }
     }
     // the city itself: sent whole when it is generated or grows; Godot builds it
     if (s.city && s.city !== citySent) {
       citySent = s.city;
       const t0 = performance.now();
-      const city = cityPayload(s.city);
+      const city = benchTime("city", () => cityPayload(s.city!));
       origin = city.source.origin;
       lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
       try {
@@ -255,21 +262,21 @@ export function startGodotBridge() {
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
     if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
-      const items = dynItems(s.game, lotRings);
-      const dk = JSON.stringify(items);
+      const items = benchTime("dyn", () => dynItems(s.game!, lotRings));
+      const dk = benchTime("dyn", () => JSON.stringify(items));
       if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }
       // your buildings, gilded (the map bar's Mine), each deed's state on its parapet
-      const om = ownedMessage(s.game, s.ownedMark);
-      const k = JSON.stringify(om);
+      const om = benchTime("owned", () => ownedMessage(s.game!, s.ownedMark));
+      const k = benchTime("owned", () => JSON.stringify(om));
       if (k !== ownedKey) { ownedKey = k; send(om); }
       // the map's pins and filter (mapMarks.ts): what is for sale, and Book / Cranes / one firm
       if (s.parcels) {
-        const mm = marksMessage(s.game, s.parcels, s.mapFilter, s.mapFirm);
-        const mk = JSON.stringify(mm);
+        const mm = benchTime("marks", () => marksMessage(s.game!, s.parcels!, s.mapFilter, s.mapFirm));
+        const mk = benchTime("marks", () => JSON.stringify(mm));
         if (mk !== marksKey) { marksKey = mk; send(mm); }
       }
       // the light: this month's weather and snow, as the map's own sky reads it
-      const v = cityVisualState(s.game);
+      const v = benchTime("sky", () => cityVisualState(s.game!));
       const sky = { t: "sky", month: ((Math.floor(s.game.month) % 12) + 12) % 12 + 1, weather: v.weather, precipitation: v.precipitation, overcast: v.overcast, snow: v.snowCover };
       const sk = JSON.stringify(sky);
       if (sk !== skyKey) { skyKey = sk; send(sky); }
@@ -287,8 +294,8 @@ export function startGodotBridge() {
   };
   useStore.subscribe((s) => quiet(s));
   quiet(useStore.getState());
-  useStore.subscribe((s, p) => sync(s, p));
-  useStore.subscribe((s, p) => lifeSync(s.game, p?.game, send));
+  useStore.subscribe((s, p) => benchTime("sync(all)", () => sync(s, p)));
+  useStore.subscribe((s, p) => benchTime("life(signs,vacancy,market)", () => lifeSync(s.game, p?.game, send)));
 
   // The start flow is the game's own (menu, new game, continue, save slots): Godot draws
   // whatever town the run is in. It hears each phase (its status text clears once play
@@ -309,4 +316,5 @@ export function startGodotBridge() {
   };
   useStore.subscribe((s) => phase(s));
   phase(useStore.getState());
+  runBench(send);   // only with ?bench=1 (GodotPanelsTest.exe -- --pcbench): bench.ts
 }

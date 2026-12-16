@@ -1,3 +1,4 @@
+import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/engine/save";
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
@@ -211,6 +212,8 @@ export function SettingsPage() {
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
   const setGraphics = useStore((s) => s.setGraphics);
+  const display = useStore((s) => s.display);
+  const setDisplay = useStore((s) => s.setDisplay);
   const flip = (patch: Partial<GameState>) => {
     const st = useStore.getState();
     useStore.setState({ game: { ...st.game!, ...patch } });
@@ -320,6 +323,18 @@ export function SettingsPage() {
           <button key={q} type="button" className={"btn" + (graphics === q ? " btn-on" : "")} title={tip} onClick={() => setGraphics(q)}>{label}</button>
         ))}
       </div>
+      {GODOT && (<>
+        <div className="page-section" style={{ marginTop: 10 }} title="The desktop app's window. F11 switches between Windowed and Fullscreen.">Display</div>
+        <div className="btn-row">
+          {([
+            ["windowed", "Windowed", "A window you can move and resize."],
+            ["borderless", "Fullscreen", "The whole screen, without a frame; other windows can still come in front (F11)."],
+            ["exclusive", "Exclusive fullscreen", "The whole screen, owned by the game: can give smoother frames, but switching away takes a moment."],
+          ] as const).map(([d, label, tip]) => (
+            <button key={d} type="button" className={"btn" + (display === d ? " btn-on" : "")} title={tip} onClick={() => setDisplay(d)}>{label}</button>
+          ))}
+        </div>
+      </>)}
       <div className="page-section" style={{ marginTop: 18 }}
         title={"Time shortcuts are disabled while a blocking decision card is on screen; answer or dismiss the card first.\n\n"
           + "Pop-up cards is a preference of this browser and applies to every campaign. The broker and auction switches are decisions of this firm and travel with the save."}>

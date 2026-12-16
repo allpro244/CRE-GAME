@@ -3895,6 +3895,14 @@ The owner plays on Windows; the containers are Linux. What can be built or check
   with "double free or corruption"). So nothing has run the Windows build yet.
 
 **For the owner, on a Windows machine** (each a few minutes once the build is on it):
+0. **The full release run**: `prototypes/street-block/tools/release.sh` (or its steps 2-5 where the assets are
+   already built). The export now carries the native engine. `tools/package-engine-gd.sh`, called by
+   export-shell-godot.sh, puts `engine_gd.dll` and `libengine_gd.so` under `addons/engine_gd/` with their
+   `.gdextension`, and the typed WebAssembly in `ui/engine-rs-typed/` (the export's include filter takes it). It
+   checks every path the `.gdextension` names. Proved here with `--dry-run`: the files land where the
+   `.gdextension` and the page expect them, and headless Linux Godot loads the packaged extension from
+   `addons/engine_gd/` and gets an answer from its engine thread. The release itself (Blender, the assets, the
+   export templates) was not run here. The Windows zip should now hold `engine_gd.dll` beside the exe.
 1. Start the Windows build with `--native-engine`. The page should report `eng-ready: on`; with `--ipc-log` the
    shell prints the page's messages.
 2. Play a month: the month should turn, and the page's `window.__sim.where()` should read `native`. This proves
@@ -3903,8 +3911,8 @@ The owner plays on Windows; the containers are Linux. What can be built or check
 3. Time a month on the default and the giant map, native against the browser build. This is the number phase 6
    is for.
 4. The desks' reads and actions in the page's Rust (`?iface=rs`, which the shell adds under `--native-engine`):
-   the typed WebAssembly must be beside the page (`res://ui/engine-rs-typed/`). **The release script does not copy
-   it, or engine_gd.dll and its `.gdextension`, yet**: a packaging step before (1)-(4) can run.
+   the typed WebAssembly is beside the page (`res://ui/engine-rs-typed/`, step 0). Check that the web view
+   loads it from `res://` (a module import and a wasm fetch through godot_wry's protocol).
 5. If a giant late state (~31 MB) stalls WebView2's `post_message`, send only what the screen draws, as phase 6
    says.
 

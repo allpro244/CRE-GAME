@@ -3,7 +3,7 @@
 # Needs: Godot 4.8 + export templates, the godot_wry add-on unpacked at
 # $WRY (default: scratch download; https://github.com/doceazedo/godot_wry, MIT), and
 # the game's one-file build (pnpm package:onefile -> broadway-and-wall/dist/broadway-and-wall.html).
-# Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + READ_ME)
+# Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + engine_gd.dll + READ_ME)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$(cd "$HERE/../.." && pwd)"
@@ -29,9 +29,11 @@ cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
 cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/addons/godot_wry/bin/"
 [ -d "$WRY/icons" ] && cp -r "$WRY/icons" "$P/addons/godot_wry/"
 cp "$APP/dist/broadway-and-wall.html" "$P/ui/index.html"
+# the native engine (engine-gd, on with --native-engine) and the page's own Rust (the typed WebAssembly, ?iface=rs)
+bash "$HERE/tools/package-engine-gd.sh" "$P" ${ENGINE_GD_DRY:+--dry-run}
 sed -e 's|export_path="../out/windows/BroadwayStreetTest.exe"|export_path="../windows/GodotPanelsTest.exe"|' \
     -e 's|export_path="../out/linux/BroadwayStreetTest.x86_64"|export_path="../linux/GodotPanelsTest.x86_64"|' \
-    -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html,life/*.bin"|' \
+    -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html,life/*.bin,ui/engine-rs-typed/*"|' \
     "$G/export/export_presets.cfg" > "$P/export_presets.cfg"
 sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' \
     -e 's|config/name=.*|config/name="Broadway \& Wall (Godot city, game panels)"|' \

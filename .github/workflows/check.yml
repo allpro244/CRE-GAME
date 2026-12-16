@@ -233,16 +233,23 @@ jobs:
           # the interface switch (src/iface; test/rs-iface.mjs): every wrapper the screens import, off (the engine's own
           # function), on with no engine (TypeScript's answer), on with Rust (every rs-action case answered by Rust and
           # compared as the screen sees it), and shadow (both, every difference and every read that writes the state).
-          # One mode a job, each a few minutes (the whole run does not fit one job's 20 minutes)
+          # One mode a job, the Rust and shadow runs in halves (measured here: Rust ~15 min, shadow ~23 min whole; each
+          # half well inside a job's 20 minutes)
           - part: the interface switch, off and with no engine
             test: rs-iface.mjs
             args: --modes ts,none
-          - part: the interface switch, on with Rust
+          - part: the interface switch, on with Rust 1 of 2
             test: rs-iface.mjs
-            args: --modes rs
-          - part: the interface switch, shadow
+            args: --modes rs --shard 0/2
+          - part: the interface switch, on with Rust 2 of 2
             test: rs-iface.mjs
-            args: --modes shadow
+            args: --modes rs --shard 1/2
+          - part: the interface switch, shadow 1 of 2
+            test: rs-iface.mjs
+            args: --modes shadow --shard 0/2
+          - part: the interface switch, shadow 2 of 2
+            test: rs-iface.mjs
+            args: --modes shadow --shard 1/2
           # a new game (engine-rs creation/): each of newGame's and firstListings' ported steps replayed in Rust on the
           # state TypeScript handed it, every setup the start page sends, two city sizes (test/rs-newgame.mjs; ~6 min)
           - part: a new game

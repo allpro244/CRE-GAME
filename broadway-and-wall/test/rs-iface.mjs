@@ -15,7 +15,7 @@
 //
 // The bundle is the harness's engine (test/.entry.ts) with the wrappers exported over it, one engine instance.
 //
-//   node test/rs-iface.mjs [--typed <dir>] [--months 1] [--seeds 550991] [--modes ts,none,rs,shadow]
+//   node test/rs-iface.mjs [--typed <dir>] [--months 1] [--seeds 550991] [--modes ts,none,rs,shadow] [--shard i/n]
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -86,6 +86,9 @@ if (MODE === "ts") {
 const MODULES = readdirSync(join(HERE, "rs-action")).filter((f) => f.endsWith(".mjs") && f !== "common.mjs");
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}`)).default);
 const MONTHS = Number(arg("--months", 1));
+// --shard i/n: every n-th rs-action entry from the i-th (CI splits the Rust and shadow runs across jobs)
+const SHARD = (arg("--shard") ?? "0/1").split("/").map(Number);
+const SHARDED = Object.entries(ACTIONS).filter((_, i) => i % SHARD[1] === SHARD[0]);
 const SEEDS = arg("--seeds", "550991").split(",").map(Number);
 // a value as the screen gets it: Infinity, -0, NaN and undefined told apart from null and 0 (the switch's own)
 const shown = E.shown;
@@ -105,7 +108,7 @@ for (const seed of SEEDS) {
   for (let m = 0; m <= MONTHS; m++) {
     if (m > 0) { E.ifaceBypass(true); g = E.advanceMonth(g, parcels, bbls, adjacency); E.ifaceBypass(false); }
     const text = JSON.stringify(g, replacer);
-    for (const [name, A] of Object.entries(ACTIONS)) {
+    for (const [name, A] of SHARDED) {
       if (!A.ts) continue;
       { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|0`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       E.ifaceBypass(true);

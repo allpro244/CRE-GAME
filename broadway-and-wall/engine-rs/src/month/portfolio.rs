@@ -122,6 +122,35 @@ pub fn portfolio_quote(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64) 
 }
 /// portfolio.ts portfolioQuote with its `depth`: (sumOfParts, indicative, how many firms in town can fund it).
 pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64, f64, usize) {
+    let q = portfolio_quote_full(s, p, bbls);
+    (q.sum, q.indicative, q.depth)
+}
+
+/// portfolio.ts PortfolioQuote, whole: each term in a broker's words, and what `noiAt` reads of each deed.
+pub struct PortfolioQuoteFull {
+    pub sum: f64, pub indicative: f64, pub spread: f64, pub why: Vec<(String, f64)>, pub depth: usize,
+    /// (bbl, holding, record, value) for each deed that resolves
+    pub rows: Vec<(String, Holding, ParcelRecord, f64)>,
+}
+impl PortfolioQuoteFull {
+    /// portfolioQuote's `noiAt(ask)`: the bundle's income, each building re-assessed at its share of the ask (a
+    /// leased fee's coupon whatever it resolves as; land and anything unbuilt nothing).
+    pub fn noi_at(&self, s: &GameState, ask: f64) -> f64 {
+        let n = self.rows.len() as f64;
+        self.rows.iter().fold(0.0, |a, (bbl, h, rec, v)| {
+            if h.groundLeased == Some(true) { return a + max(0.0, super::credit::owned_holding_noi_yr_from_rec(s, rec, h)); }
+            if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) { return a; }
+            let share = if self.sum > 0.0 { v / self.sum } else { 1.0 / n };
+            let px = max(1.0, round(ask * share));
+            let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: None, res_rent_psf: None };
+            let x = holding::holding_noi_yr(rec, &s.econ, &holding::as_if_owned(s, bbl, px, &d, rec), s.month.0);
+            a + max(0.0, x)
+        })
+    }
+}
+
+/// portfolio.ts portfolioQuote: the sum of the parts, and each term that takes the bundle off it, labelled.
+pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> PortfolioQuoteFull {
     let mut snap = lots::TownSnap::new(s, p);
     let rows: Vec<(String, Holding, ParcelRecord)> = bbls.iter().filter_map(|b| {
         let h = s.holdings.get(b)?.clone();
@@ -131,11 +160,11 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
     let mut dv = super::streetmonth::DeskViews::new(p);
     let vals: Vec<f64> = rows.iter().map(|(_, h, rec)| super::credit::owned_holding_value_from_rec(s, &mut dv, rec, h)).collect();
     let sum = round(vals.iter().fold(0.0, |a, v| a + v));
-    if rows.is_empty() || sum <= 0.0 { return (0.0, 0.0, 0); }
-    let mut why: Vec<f64> = Vec::new();
+    let mut why: Vec<(String, f64)> = Vec::new();
+    if rows.is_empty() || sum <= 0.0 { return PortfolioQuoteFull { sum: 0.0, indicative: 0.0, spread: 0.0, why, depth: 0, rows: Vec::new() }; }
     let n = rows.len() as f64;
     let scale = min(0.035, 0.006 * crate::fmath::log2(max(2.0, n)) + min(0.018, sum / 4e9));
-    if rows.len() > 1 { why.push(scale); }
+    if rows.len() > 1 { why.push((format!("Scale — one diligence, one closing, {} deeds", rows.len()), scale)); }
     let (mut by_class, mut by_dist): (Vec<(String, f64)>, Vec<(String, f64)>) = (Vec::new(), Vec::new());
     let add = |m: &mut Vec<(String, f64)>, k: &str, v: f64| match m.iter_mut().find(|(x, _)| x == k) { Some(e) => e.1 += v, None => m.push((k.to_string(), 0.0 + v)) };
     for (i, (_, _, rec)) in rows.iter().enumerate() {
@@ -143,8 +172,17 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
         add(&mut by_dist, &rec.district, vals[i]);
     }
     let top = |m: &Vec<(String, f64)>| m.iter().fold(f64::NEG_INFINITY, |a, x| max(a, x.1));
-    let mixed = -(1.0 - top(&by_class) / sum) * 0.075 - (1.0 - top(&by_dist) / sum) * 0.03;
-    if mixed < -0.002 { why.push(mixed); }
+    let (top_class, top_dist) = (top(&by_class) / sum, top(&by_dist) / sum);
+    let mixed = -(1.0 - top_class) * 0.075 - (1.0 - top_dist) * 0.03;
+    if mixed < -0.002 {
+        let label = if top_class < 0.6 { format!("Mixed asset classes — {} of them, no majority", by_class.len()) } else {
+            // [...byClass.entries()].sort((a, b) => b[1] - a[1])[0][0]
+            let mut e = by_class.clone();
+            firmops::js_sort_by(&mut e, |a, b| b.1 - a.1);
+            format!("Not quite one story — {}% {}, {} districts", to_fixed(top_class * 100.0, 0), e[0].0, by_dist.len())
+        };
+        why.push((label, mixed));
+    }
     let mut weak = 0.0;
     for (i, (_, h, rec)) in rows.iter().enumerate() {
         if h.groundLeased == Some(true) { continue; }
@@ -157,20 +195,20 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
         if !b { d += 0.06; }
         weak += share * d;
     }
-    if weak > 0.002 { why.push(-weak); }
-    let sum_why = |w: &Vec<f64>| w.iter().fold(0.0, |a, x| a + x);
+    if weak > 0.002 { why.push(("Underwritten off the weakest buildings, not the average".into(), -weak)); }
+    let sum_why = |w: &Vec<(String, f64)>| w.iter().fold(0.0, |a, x| a + x.1);
     let before = round(sum * (1.0 + sum_why(&why)));
     let keys: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
     let depth = portfolio_buyers(s, p, &keys, before).len();
-    if depth == 0 { why.push(-0.08); } else {
+    if depth == 0 { why.push(("No firm in town can fund this book in one cheque — sell them one at a time".into(), -0.08)); } else {
         let thin = if depth == 1 { -0.06 } else if depth == 2 { -0.025 } else { 0.0 };
-        if thin < 0.0 { why.push(thin); }
+        if thin < 0.0 { why.push((format!("Thin bidder pool — {depth} firm{} in town can fund it", if depth == 1 { "" } else { "s" }), thin)); }
     }
     let ci = s.econ.creditIdx.0;
     let credit = -max(0.0, 1.0 - ci) * 0.18;
-    if credit < -0.004 { why.push(credit); }
+    if credit < -0.004 { why.push((if ci < 0.8 { "Credit is tight — nobody is funding a portfolio right now" } else { "Financing markets are soft" }.into(), credit)); }
     let st = super::pricing::sponsor_standing(s);
-    if st.advance_cut > 0.0 { why.push(-min(0.05, st.advance_cut * 0.6)); }
+    if st.advance_cut > 0.0 { why.push(("Your record — buyers price a forced seller".into(), -min(0.05, st.advance_cut * 0.6))); }
     let all: Vec<String> = s.holdings.keys().map(String::from).collect();
     let mut book = 0.0;
     for b in &all {
@@ -178,9 +216,10 @@ pub fn portfolio_quote_depth(s: &mut GameState, p: &P, bbls: &[String]) -> (f64,
         let rec = lots::resolve_rec(p, s, &mut snap, b);
         book += match (rec, h) { (Some(rec), Some(h)) => super::credit::owned_holding_value_from_rec(s, &mut dv, &rec, &h), _ => 0.0 };
     }
-    if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(-0.02); }
+    if sum / max(1.0, book) > 0.75 && rows.len() >= 3 { why.push(("This is essentially your whole book — everybody knows why you are selling".into(), -0.02)); }
     let total = max(-0.40, sum_why(&why));
-    (sum, round(sum * (1.0 + total)), depth)
+    let rows = rows.into_iter().zip(vals).map(|((b, h, rec), v)| (b, h, rec, v)).collect();
+    PortfolioQuoteFull { sum, indicative: round(sum * (1.0 + total)), spread: total, why, depth, rows }
 }
 
 /// One firm's bid for a whole book (propmarket.ts PackageBid): its index, its own number and its bid.

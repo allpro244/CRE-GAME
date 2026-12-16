@@ -239,6 +239,11 @@ pub fn plan_of_json(v: &serde_json::Value) -> Plan {
         product: None,
         // nor the build's grades (the replay's schemes carry none)
         grades: None,
+        // nor its per-use lines (a player's study reads them)
+        built: None,
+        market_noi: 0.0,
+        bts_sf: None,
+        anchors: Vec::new(),
         // the tender the plan was struck on (breakGround signs the job's contractor at it)
         bid: v.get("bid").and_then(|b| Some((b.get("gc")?.as_f64()?, b.get("name")?.as_str()?.to_string(), b.get("markup")?.as_f64()?))),
         // the plan's capital plan (a firm ranks tiers on it, firmreview.rs tier_profit)

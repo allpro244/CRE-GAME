@@ -128,7 +128,7 @@ pub fn build_register(parcels: &JsMap<ParcelRecord>, seed: f64, mix: &[Vec<f64>;
     out
 }
 
-fn tier_of(rec: &ParcelRecord, r: f64) -> HolderTier {
+pub(crate) fn tier_of(rec: &ParcelRecord, r: f64) -> HolderTier {
     use HolderTier::*;
     let sf = rec.bldgArea.0;
     if sf >= 150_000.0 { return Major; }

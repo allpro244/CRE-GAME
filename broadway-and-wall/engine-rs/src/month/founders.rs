@@ -16,7 +16,7 @@ const FIRM_CEILING_MAX: f64 = 150.0;
 /// rivals.ts FIRST_TIME_SHARE: what first-time sponsors raise of the year's money (Preqin 2015-2023) [S].
 const FIRST_TIME_SHARE: f64 = 0.06;
 
-fn ltv_row(row: &str) -> &'static [f64] { T::get(T::CAPITAL_LTV, row).unwrap() }
+pub(crate) fn ltv_row(row: &str) -> &'static [f64] { T::get(T::CAPITAL_LTV, row).unwrap() }
 fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRecord> {
     let mut snap = super::lots::TownSnap::new(s, p);
     super::lots::resolve_rec(p, s, &mut snap, bbl)
@@ -28,7 +28,7 @@ fn founder_probe(s: &GameState, row: &str, bbl: &str) -> Rival {
         "targetLtv": ltv_row(row)[1], "bornM": s.month.0 })).unwrap()
 }
 /// dev.ts builderProfOf: the neutral record of a builder of this kind of money.
-fn builder_prof_of(row: &str) -> BuilderProf {
+pub(crate) fn builder_prof_of(row: &str) -> BuilderProf {
     serde_json::from_value(serde_json::json!({ "bar": 1, "minDemand": 0, "spec": 0.5, "maxFloors": 200, "ltc": ltv_row(row)[1],
         "uses": ["office", "retail", "multifamily", "industrial"], "outlook": 1, "momentum": 0, "maxShare": 1 })).unwrap()
 }
@@ -90,7 +90,7 @@ fn note_first_close(s: &mut GameState, amt: f64) {
 }
 
 /// dev.ts founderScheme: for each kind of money, its own scheme on the site less the ground's price; the better.
-fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem) -> Option<(&'static str, f64, Rival)> {
+pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem) -> Option<(&'static str, f64, Rival)> {
     let rec = rec_of(s, p, &o.bbl)?;
     if !(rec.lotArea.0 > 0.0) { return None; }
     let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
@@ -124,7 +124,7 @@ const BUILDER_SURNAMES: [&str; 48] = [
 const BUILDER_FIRST: [&str; 20] = ["Ana", "Ben", "Carla", "Dev", "Elena", "Frank", "Grace", "Hugo", "Iris", "Jon", "Kai", "Lena", "Marco", "Nadia", "Omar", "Priya", "Ray", "Sofia", "Tom", "Vera"];
 const BUILDER_KIND: [&str; 7] = ["Development", "Builders", "Building Co.", "Development Group", "Construction", "Properties", "& Partners"];
 /// dev.ts builderName: a name not already on the street (world generation, hashed), and its founder.
-fn builder_name(s: &GameState, n: f64) -> (String, String) {
+pub(crate) fn builder_name(s: &GameState, n: f64) -> (String, String) {
     let seed = crate::fmt::number_to_string(s.seed.0);
     let n = crate::fmt::number_to_string(n);
     for k in 0..40 {

@@ -28,6 +28,7 @@ const held = (s) => Object.keys(s.holdings ?? {});
 const pool = (s) => [...new Set([...(s.facility?.bbls ?? []), ...held(s).slice(0, 2), "0-none"])];
 
 export default {
+  cityLoanBook: { read: true, noWhy: true, ts: (s) => E.cityLoanBook(s, parcels), prep: creditState, cases: () => [[]] },
   fundableNow: { read: true, noWhy: true, ts: (s, a) => E.fundableNow(s, parcels, ...a), prep: creditState, cases: () => [[], [{ allowLoc: false }], [{ allowLoc: true }]] },
   lineCovenant: { read: true, noWhy: true, ts: (s) => E.lineCovenant(s, parcels), prep: creditState, cases: () => [[]] },
   lineLender: { read: true, refused: (r) => r === null, ts: (s) => E.lineLender(s) ?? null, prep: creditState, cases: () => [[]] },

@@ -149,7 +149,7 @@ fn rrng(seed: f64, step: usize) -> f64 {
     mulberry32_step(st).1
 }
 fn vac_mult_of(u_trail: f64) -> f64 { max(0.65, min(1.8, 0.835 + 15.0 * (u_trail - 0.0475))) }
-fn rent_mult_of(vac_mult: f64) -> f64 { 1.09 - 0.55 * (vac_mult - 0.835) }
+pub(crate) fn rent_mult_of(vac_mult: f64) -> f64 { 1.09 - 0.55 * (vac_mult - 0.835) }
 /// regime.ts nationPhase.
 fn nation_phase(n: &crate::state::types::EconNat) -> &'static str {
     if n.recM.map_or(0.0, |v| v.0) > 0.0 { return if n.uPeak.map_or(0.0, |v| v.0) >= 0.12 { "depression" } else { "recession" }; }

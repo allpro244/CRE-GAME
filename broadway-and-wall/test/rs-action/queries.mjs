@@ -395,6 +395,78 @@ function QUERIES() {
     newerStock: q((s, [b, y, l]) => E.newerStock(s, parcels, rec(s, b), y, l), (s) => recOf(s, [...new Set([...someBbls(s), ...SAMPLE.slice(0, 12), ...Object.keys(s.built ?? {}).slice(0, 6)])])
       .flatMap((b) => [[b, 1900], [b, 2028], [b, 2030, 1], [b, 0, 0], [b, 1900, 10], [b, 1900, -1], [b, 1900, 2.5]]), { prep: prepNewer, tag: (r) => (r.n > r.latest.length ? "more" : r.n ? "all" : "none") }),
   });
+  // batch 6: value.ts's disclosure, tax, income and lot reads
+  /** Listings with their paper and without, open conversations (refused, with a roll, an occupancy alone, nothing sent). */
+  function prepDisclose(x) {
+    const lis = x.listings ?? [], ap = (x.approaches ??= {});
+    for (const l of lis) { const v = rand(); if (v < 0.2) { delete l.roll; delete l.occ; } else if (v < 0.35) delete l.roll; else if (v < 0.5) delete l.occ; }
+    const paper = lis.find((l) => l.roll) ?? {};
+    const bs = [...lis.slice(0, 4).map((l) => l.bbl), ...OTHER, ...SAMPLE.slice(0, 4)];
+    for (const b of bs) {
+      if (rand() < 0.3) continue;
+      const a = { q: x.month - 1, refused: rand() < 0.3 };
+      const v = rand();
+      if (v < 0.4 && paper.roll) a.roll = paper.roll.slice(0, 1 + Math.floor(rand() * 3));
+      if (v > 0.25 && v < 0.75) a.occ = pick([0, 0.6, 1]);
+      if (rand() < 0.6) a.cond = pick(["good", "standard", "worn"]);
+      if (rand() < 0.5) a.condIdx = 0.2 + 0.7 * rand();
+      if (rand() < 0.4) a.resRentPsf = 30 + 30 * rand();
+      ap[b] = a;
+    }
+  }
+  /** A deed's roll value gone (the cost basis), an abatement running, ended and none; the council's levy and the month missing. */
+  function prepTax(x) {
+    prepHeld(x);
+    const m = x.econ.m ?? 0;
+    for (const h of Object.values(x.holdings ?? {})) {
+      if (rand() < 0.3) delete h.assessed;
+      const v = rand();
+      if (v < 0.5) h.taxAbate = { pct: pick([0.5, 1, 0, 0.25]), untilM: m + pick([-1, 0, 1, 24]) }; else if (v < 0.7) delete h.taxAbate;
+    }
+    if (rand() < 0.3) x.econ.taxMult = pick([1.1, 0.9]); else if (rand() < 0.3) delete x.econ.taxMult;
+    if (rand() < 0.2) delete x.econ.m;
+  }
+  /** Ground broken on the deeds and the sample: a firm's job started, one not started yet, the player's own; the car park's rent and fill gone. */
+  function prepSite(x) {
+    prepHeld(x);
+    // a lot or two of the player's (a deed's copy on bare land), for the lot's and the site's statements
+    const h0 = Object.values(x.holdings ?? {})[0];
+    if (h0) for (const b of [OTHER[0], ...SAMPLE.filter((b) => parcels[b].class === "land").slice(0, 2)]) if (b && !x.holdings[b] && rand() < 0.7) x.holdings[b] = { ...JSON.parse(JSON.stringify(h0)), bbl: b, tenants: [], groundLeased: undefined };
+    const jobs = (x.cityJobs ??= []);
+    for (const b of [...held(x), ...SAMPLE.slice(0, 8), ...OTHER]) {
+      const v = rand();
+      if (v < 0.25) jobs.push({ bbl: b, use: "office", sf: 5e4, floors: 6, startM: x.month - Math.floor(rand() * 6), deliverM: x.month + 20 });
+      else if (v < 0.4) jobs.push({ bbl: b, use: "office", sf: 5e4, floors: 6, startM: x.month + pick([1, 3]), deliverM: x.month + 30 });
+      else if (v < 0.45) { jobs.push({ bbl: b, use: "retail", sf: 1e4, floors: 2, startM: x.month + 2, deliverM: x.month + 20 }, { bbl: b, use: "office", sf: 5e4, floors: 6, startM: x.month, deliverM: x.month + 20 }); }
+    }
+    for (const h of Object.values(x.holdings ?? {})) if (rand() < 0.2) h.renovatingUntilM = x.month + pick([-1, 4]);
+    for (const h of Object.values(x.holdings ?? {})) if (h.groundLeased && rand() < 0.6) (x.groundLeases ??= {})[h.bbl] = { bbl: h.bbl, startM: x.month - 12, endM: x.month + 1200, stepPct: 2, stepEveryM: 60, lastStepM: x.month - 12, tenant: "Pell Street Holdings", ...(x.groundLeases?.[h.bbl] ?? {}), rentYr: pick([0, 2.5e5, -10]) };
+    if (rand() < 0.2) delete x.econ.effRentIdx?.office;
+    if (rand() < 0.2) delete x.econ.cityVac?.office;
+  }
+  let noiBranch = "";
+  const lots = (s) => recOf(s, [...new Set([...held(s), ...SAMPLE.filter((b) => parcels[b].class === "land").slice(0, 8), ...SAMPLE.slice(0, 4), ...OTHER])]);
+  const siteBbls = (s) => [...new Set([...held(s), ...Object.keys(s.developments ?? {}), ...(s.cityJobs ?? []).slice(-12).map((j) => j.bbl), ...SAMPLE.slice(0, 8), ...OTHER])];
+  const grades = (s, b) => { const h = H(s, b); return [...(h ? [[b, h.condition, h.condIdx], [b, h.condition]] : [[b, E.initialCondition(rec(s, b))]]), [b, pick(["good", "standard"])], [b, pick(["worn", "obsolete"]), pick([0.05, 0.3, 0.6])]]; };
+  Object.assign(out, {
+    // a listing's paper, a conversation's (open and refused), nothing sent, a bbl nobody lists
+    disclosureFor: q((s, [b]) => E.disclosureFor(s, b), (s) => [...new Set([...s.listings.slice(0, 10).map((l) => l.bbl), ...Object.keys(s.approaches ?? {}), ...OTHER, ...held(s)])].map((b) => [b]),
+      { prep: prepDisclose, copies: 2, tag: (r) => (!r ? "null" : r.roll ? "roll" : "occ") }),
+    // the deed's own roll value, the appeal's ({ ...h, assessed }), none on a lot
+    grossTaxYr: q((s, [b, a]) => E.grossTaxYr(rec(s, b), a === undefined ? H(s, b) : { ...H(s, b), assessed: a }, s.econ), (s) => held(s).flatMap((b) => [[b], [b, 0.8 * H(s, b).costBasis], [b, 0]]),
+      { prep: prepTax, copies: 2, tag: (r) => (r ? "bill" : "0") }),
+    incomeValueAsIs: q((s, [b, c, i]) => E.incomeValueAsIs(rec(s, b), s.econ, c, i), (s) => anyBbls(s).flatMap((b) => grades(s, b)), { prep: prepOcc, copies: 2, tag: (r) => sign(r) }),
+    lotStatementYr: q((s, [b, site]) => E.lotStatementYr(rec(s, b), s.econ, site), (s) => lots(s).flatMap((b) => [[b], [b, true], [b, false]]),
+      { prep: prepSite, copies: 2, tag: (r, [b, site]) => `${site ? "site" : "lot"} park ${r.park > 0 ? "+" : "0"} noi ${sign(r.noi)}` }),
+    noiLines: q((s, [b, c, st, i]) => E.noiLines(rec(s, b), s.econ, c, st, i), (s) => anyBbls(s).flatMap((b) => grades(s, b).map(([, c, i]) => [b, c, pick([false, true, undefined]), i])),
+      { prep: prepOcc, copies: 2, tag: (r) => (r.rentable > 0 ? `noi ${sign(r.noi)}` : "no feet") }),
+    ownedHoldingNoiYrFromRec: q((s, [b]) => {
+      const r = rec(s, b), h = H(s, b), lot = r.class === "land" || !r.bldgArea;
+      noiBranch = h.groundLeased ? "leased fee" : lot && !(h.renovatingUntilM !== undefined && s.month < h.renovatingUntilM) ? (E.siteAtWork(s, b) ? "site" : "lot") : "building";
+      return E.ownedHoldingNoiYrFromRec(s, r, h);
+    }, (s) => held(s).filter((b) => rec(s, b)).map((b) => [b]), { prep: prepSite, copies: 3, tag: (r) => `${noiBranch} ${sign(r)}` }),
+    siteAtWork: q((s, [b]) => E.siteAtWork(s, b), (s) => siteBbls(s).map((b) => [b]), { prep: prepSite, copies: 2, tag: (r) => String(r) }),
+  });
   return out;
 }
 /** Buildings delivered mixed on the sample: two and three commercial uses, flats over shops, too few floors for each. */

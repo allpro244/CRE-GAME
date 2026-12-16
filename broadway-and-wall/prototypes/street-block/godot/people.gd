@@ -11,6 +11,7 @@
 extends Node3D
 
 const MAX_PEOPLE := 600
+const WALKERS := 0.3            # the share of the crowd out (owner, 2026-12-16: "way too much", 70% fewer)
 const CELL := 80.0
 
 var paths: Array = []               # [PackedVector2Array points, PackedFloat32Array cumulative, side, demand, closed]
@@ -642,6 +643,7 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# (a busy Manhattan footway's density at its peak, spread over street and pavement alike),
 	# or the whole pool packs round the walker like a crowd leaving a stadium
 	live = mini(live, maxi(60, int(0.1 * radius * radius)))
+	live = maxi(10, int(live * WALKERS))
 	live = live - live % 10
 
 

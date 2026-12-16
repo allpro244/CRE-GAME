@@ -10,6 +10,11 @@ because the answer seems obvious. Don't write the answers up as a report; fix
 what they turn up.
 
 ## Direction
+0. **Am I on the machine the task needs?** If the task says "on my PC", "on this
+   graphics card" or "on Windows", check where you run (`uname -a`, `nvidia-smi`).
+   A cloud container is not the owner's PC: say so in your FIRST reply, with what
+   does work (e.g. "I'll build a benchmark you run and send back"), before any
+   other work.
 1. **What is the end goal right now?** Name the owner's actual outcome, not the task.
 2. **Does what I'm doing move that goal the most it could?** If something else
    would move it more, switch.
@@ -22,6 +27,8 @@ what they turn up.
 5. **Am I waiting on anything?** If so: what's its deadline, what am I doing in
    parallel, and what do I do if it overruns? Anything past about 2× its
    expected time gets stopped and diagnosed, not waited on.
+   Once the owner says "merge" and the CI gate (`smoke`) is green, merge: do not
+   wait on the slower non-gate jobs.
 6. **Is anything running that doesn't need to be?** Old servers, stale loops,
    duplicate suites. Kill it.
 7. **Could this be split or delegated** to run in parallel without two agents

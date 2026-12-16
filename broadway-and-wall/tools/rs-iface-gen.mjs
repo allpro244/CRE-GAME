@@ -62,6 +62,8 @@ const HAND = {
   // a state parameter typed by its parts, not GameState
   "value:liveDemand": { args: ["state", "json", "json"] },
   "value:siteAtWork": { args: ["state", "bbl"] },
+  // (a, b): the earlier state first, the later one is the state (its arm reads the earlier from the argument)
+  "standing:periodRecap": { args: ["json", "state"] },
   // the earlier state first, then the state; of the earlier state only the fields the read compares cross
   // (the whole state is ~5 MB, ~40 ms a call in the page's Rust; actions/stories.rs earlier_part)
   "storyline:beatsBetween": { args: ["part:rivals,cityJobs", "state"] },
@@ -188,6 +190,9 @@ for (const key of wrapped) {
     const labels = t.target.labeledElementDeclarations ?? [];
     return checker.getTypeArguments(t).map((e, i) => ({ name: labels[i]?.name?.getText() ?? `${p.getName()}${i}`, t: e }));
   });
+  // two states (an earlier and a later one): which is the game's own the signature cannot say, so HAND must (the
+  // first was taken as the state, and deliveriesThisMonth(prev, next) held last month's state at every call)
+  if (!hand.args && params.filter(({ t }) => named(t) === "GameState").length > 1) problems.push(`${key}: two GameState parameters (name which is the state in HAND)`);
   const args = hand.args ?? params.map(({ name: pn, t }) => {
     let k = NAMED[named(t)];
     if (k === "state" && states++) k = "json";

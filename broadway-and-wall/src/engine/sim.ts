@@ -1090,6 +1090,13 @@ export function landSales(s: GameState, parcels: ParcelTable, bbls: string[], li
  * order diverged within twelve months.) Saves from before the log replay by
  * kind, as before.
  */
+/**
+ * A LOAD PATH'S CUTS (the page's load, a save resumed, the worker's table): by the Rust engine where one is installed
+ * (engineSwitch.cuts: Rust's table is the table of record and this one is filled from it), else by `restoreCuts`.
+ */
+export function restoreCutsHere(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
+  return engineSwitch.cuts ? engineSwitch.cuts(s, parcels, bbls) : restoreCuts(s, parcels, bbls);
+}
 export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
   const added: string[] = [];
   if (s.cutOrder?.length) {
@@ -2401,12 +2408,6 @@ export function forgetMonthMemory(s: GameState): void {
   forgetMonthViews(s);
   forgetNamesInUse(s);
   forgetSkyline(s);
-  // ...and last month's noted reserves (GameState.monthReserve), which a copy never carries (types.ts cloneStateRaw).
-  // They are read only in their own month (rivals.ts reserveOf), so no number moves; but a month run in place (the
-  // sim worker's `owned` copy, a span) kept the key where the last month wrote it, and a copy writes it anew at the
-  // end, so the two states differed in key order, which a save and the determinism hash both see
-  // (test/helpers-determinism.mjs, "in place", from month 2).
-  delete s.monthReserve;
 }
 
 // ---- milestones: the century needs chapter markers -------------------------

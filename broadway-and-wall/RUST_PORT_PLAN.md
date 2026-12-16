@@ -3968,6 +3968,18 @@ opens the month (before the prologue and the set-up), so a held month does not c
 month has one TypeScript entry left, firmsYield. Proof: rs-runner (12 months, both seeds), rs-drive --held --split
 and rs-shadow --split (3 months, both seeds); a TypeScript-only game is unchanged (state-ab, 8 months, the same hashes).
 
+#### Rust's table is the table of record for cuts (2026-12-15)
+
+A lot cut by a split (tickSplits) or a save's cut lots (restoreCuts) are cut in Rust's table (state::PARCELS), and
+the game's TypeScript table, which serves the screens, is filled from it: the steps answer the lots added and every
+piece's record, and lotsplit.ts `adoptCuts` puts them in (new lots in the order Rust added them; the table's version
+moves). rsDrive.ts's tickSplits and restoreCuts sides adopt that answer, so neither gives the held state back. A load
+path goes through sim.ts `restoreCutsHere`: Rust's table where a driver is installed (engineSwitch.cuts, rsDrive.ts
+`rsCutter`: the sim worker, a harness), TypeScript's restoreCuts on the page, which carries no WebAssembly. A record
+Rust writes has its type's field order and no key for a field TypeScript clears to undefined; its values, and the
+table's order of lots, are TypeScript's. Proof: rs-load (each save's cuts, by TypeScript and through Rust's table,
+both seeds) and rs-drive --held --split (the months and the game's table after them).
+
 ### Phase 6 — the desktop app runs the native engine
 
 The shell from track D switches from the TypeScript engine in a worker to

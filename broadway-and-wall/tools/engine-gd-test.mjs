@@ -6,6 +6,8 @@
 // byte for byte what the WebAssembly build answers to the same calls: native Rust is the same engine.
 //
 //   BW_GODOT=<godot 4.8 binary> node tools/engine-gd-test.mjs --typed <typed wasm dir> [--months 2] [--no-build]
+//   BW_GODOT=<Godot_v4.8-stable_win64_console.exe> ...   the Windows build of the extension (cross-built from Linux,
+//     x86_64-pc-windows-gnu) in Windows Godot under Wine: the nearest check of the owner's platform without Windows
 // (Godot: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip)
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -20,12 +22,15 @@ const GODOT = process.env.BW_GODOT, TYPED = arg("--typed");
 if (!GODOT || !existsSync(GODOT) || !TYPED) { console.error("engine-gd-test: BW_GODOT=<godot 4.8> and --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
 const fail = (m) => { console.error(`FAIL  ${m}`); process.exit(1); };
 
-// 1. the extension
+// 1. the extension (Windows: cross-built with mingw; Godot runs under Wine)
+const WIN = GODOT.endsWith(".exe");
 if (!process.argv.includes("--no-build")) {
-  const b = spawnSync("cargo", ["build", "--release", "--manifest-path", join(APP, "engine-gd", "Cargo.toml")], { stdio: "inherit" });
+  const b = spawnSync("cargo", ["build", "--release", "--manifest-path", join(APP, "engine-gd", "Cargo.toml"), ...(WIN ? ["--target", "x86_64-pc-windows-gnu"] : [])],
+    { stdio: "inherit", env: { ...process.env, ...(WIN ? { CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: "x86_64-w64-mingw32-gcc" } : {}) } });
   if (b.status) fail("cargo build of engine-gd");
 }
-const SO = join(APP, "engine-gd", "target", "release", "libengine_gd.so");
+const LIB = WIN ? "engine_gd.dll" : "libengine_gd.so";
+const SO = WIN ? join(APP, "engine-gd", "target", "x86_64-pc-windows-gnu", "release", LIB) : join(APP, "engine-gd", "target", "release", LIB);
 if (!existsSync(SO)) fail(`no ${SO}`);
 
 // 2. a real state: the test town, a few months in
@@ -51,11 +56,11 @@ const CALLS = [
 
 // 3. the project and its script: submit every call in order, collect the answers, write them out
 const DIR = mkdtempSync(join(tmpdir(), "engine-gd-"));
-copyFileSync(SO, join(DIR, "libengine_gd.so"));
+copyFileSync(SO, join(DIR, LIB));
 for (const [k, v] of [["state", state], ["parcels", parcels], ["adj", adj]]) writeFileSync(join(DIR, `${k}.json`), v);
 writeFileSync(join(DIR, "calls.json"), JSON.stringify(CALLS));
 writeFileSync(join(DIR, "project.godot"), 'config_version=5\n\n[application]\nconfig/name="engine-gd-test"\n');
-writeFileSync(join(DIR, "engine.gdextension"), `[configuration]\nentry_symbol = "gdext_rust_init"\ncompatibility_minimum = 4.1\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = "res://libengine_gd.so"\nlinux.release.x86_64 = "res://libengine_gd.so"\n`);
+writeFileSync(join(DIR, "engine.gdextension"), `[configuration]\nentry_symbol = "gdext_rust_init"\ncompatibility_minimum = 4.1\nreloadable = false\n\n[libraries]\nlinux.debug.x86_64 = "res://libengine_gd.so"\nlinux.release.x86_64 = "res://libengine_gd.so"\nwindows.debug.x86_64 = "res://engine_gd.dll"\nwindows.release.x86_64 = "res://engine_gd.dll"\n`);
 // a fresh project lists its extensions here (written on import; the test writes it, no import pass)
 mkdirSync(join(DIR, ".godot"), { recursive: true });
 writeFileSync(join(DIR, ".godot", "extension_list.cfg"), "res://engine.gdextension\n");
@@ -104,7 +109,10 @@ func _process(_d):
 	return false
 `);
 const t = Date.now();
-const r = spawnSync(GODOT, ["--headless", "--path", DIR, "--script", "res://test.gd"], { encoding: "utf8", timeout: 600_000 });
+// under Wine the project's path is a Windows one (Wine maps / to Z:)
+const r = WIN
+  ? spawnSync("wine", [GODOT, "--headless", "--path", "Z:" + DIR.replaceAll("/", "\\"), "--script", "res://test.gd"], { encoding: "utf8", timeout: 900_000, env: { ...process.env, WINEDEBUG: "-all" } })
+  : spawnSync(GODOT, ["--headless", "--path", DIR, "--script", "res://test.gd"], { encoding: "utf8", timeout: 600_000 });
 const said = (r.stdout + r.stderr).split("\n").filter((l) => /ENGINE-GD|ERROR|error/.test(l)).slice(0, 8).join("\n      ");
 if (r.status !== 0 || !existsSync(join(DIR, "answers.json"))) fail(`Godot exited ${r.status}: ${said}`);
 // each answer base64 (an answer holds \u0001 separators, which Godot's JSON writes raw)
@@ -129,5 +137,5 @@ CALLS.forEach(([c, a], i) => {
 });
 const ok = got.filter((x) => !String(x).startsWith("error")).length;
 console.log(`      ${said}`);
-console.log(`${bad ? "FAIL" : "ok  "}  engine-gd in headless Godot: ${CALLS.length} calls on the engine thread (${ok} answered, ${(state.length / 1e6).toFixed(1)} MB state, a month stretch from ${table[from][0]}), ${bad} differ from WebAssembly; Godot ran ${((Date.now() - t) / 1000).toFixed(1)} s`);
+console.log(`${bad ? "FAIL" : "ok  "}  engine-gd in headless Godot${WIN ? " for Windows, under Wine" : ""}: ${CALLS.length} calls on the engine thread (${ok} answered, ${(state.length / 1e6).toFixed(1)} MB state, a month stretch from ${table[from][0]}), ${bad} differ from WebAssembly; Godot ran ${((Date.now() - t) / 1000).toFixed(1)} s`);
 process.exit(bad ? 1 : 0);

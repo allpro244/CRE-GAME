@@ -6,7 +6,7 @@
 #                 {t:"eng-r", id, err}                  when there is no native engine
 #                 {t:"eng-ready", on}                   on the page's "ready" or "eng-hello": whether it may use the
 #                                                       native engine
-# Off unless Godot is started with --native-engine and the extension loaded: the page then keeps its own engine
+# On unless Godot is started with --ts-engine, when the extension loaded: the page then keeps its own engine
 # (TypeScript, or the WebAssembly switch), as before.
 extends RefCounted
 
@@ -22,7 +22,7 @@ func _init(sender: Callable, on: bool) -> void:
 		engine = ClassDB.instantiate("BwEngine")
 	# one line at start, always: whether the month will run natively, and if not, why (the first Windows run could not
 	# tell "the flag was not given" from "engine_gd did not load"; godot_wry prints "Initialize godot-rust" too)
-	print("ENGINE: native engine %s (engine_gd %s, --native-engine %s)" % ["ON" if engine != null else "off", "loaded" if loaded else "NOT loaded", "given" if on else "not given"])
+	print("ENGINE: native engine %s (engine_gd %s, --ts-engine %s)" % ["ON" if engine != null else "off", "loaded" if loaded else "NOT loaded", "not given" if on else "given"])
 
 
 func ready_message() -> Dictionary:

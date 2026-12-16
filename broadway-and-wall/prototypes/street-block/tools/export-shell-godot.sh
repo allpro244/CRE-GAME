@@ -29,7 +29,7 @@ cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
 cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/addons/godot_wry/bin/"
 [ -d "$WRY/icons" ] && cp -r "$WRY/icons" "$P/addons/godot_wry/"
 cp "$APP/dist/broadway-and-wall.html" "$P/ui/index.html"
-# the native engine (engine-gd, on with --native-engine) and the page's own Rust (the typed WebAssembly, ?iface=rs)
+# the native engine (engine-gd, on unless --ts-engine) and the page's own Rust (the typed WebAssembly, ?iface=rs)
 bash "$HERE/tools/package-engine-gd.sh" "$P" ${ENGINE_GD_DRY:+--dry-run}
 sed -e 's|export_path="../out/windows/BroadwayStreetTest.exe"|export_path="../windows/GodotPanelsTest.exe"|' \
     -e 's|export_path="../out/linux/BroadwayStreetTest.x86_64"|export_path="../linux/GodotPanelsTest.x86_64"|' \

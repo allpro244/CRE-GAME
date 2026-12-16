@@ -19,7 +19,7 @@ What to look for: do the panels sit cleanly over the city, does the mouse go to
 the right place (panels vs city), does the game feel as quick as in the browser.
 It needs Microsoft Edge WebView2, which Windows 10/11 already have.
 
-The engine in Rust (a test): start it from a command prompt as
-  GodotPanelsTest.exe --native-engine
-(or GodotPanelsTest.exe -- --native-engine). The month then runs in the game's
-own native engine instead of the page. Add --ipc-log to print the messages.
+The engine in Rust: each month runs in the game's own native engine (Rust).
+To play the months in the page's TypeScript instead, start it from a command prompt as
+  GodotPanelsTest.exe -- --ts-engine
+Add --ipc-log to print the messages.

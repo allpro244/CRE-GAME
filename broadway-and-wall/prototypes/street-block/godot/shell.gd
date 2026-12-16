@@ -34,7 +34,7 @@ var owned_list: Array = []
 var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (the parapet's state)
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
-var eng                          # the native engine for the page (engine_link.gd; on with --native-engine)
+var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
@@ -49,7 +49,9 @@ func _ready() -> void:
 	card.visible = false
 	owned_mi = MeshInstance3D.new()
 	add_child(owned_mi)
-	eng = preload("res://engine_link.gd").new(_send, _flag("--native-engine"))
+	# the month runs in Rust natively by default (RUST_PORT_PLAN.md phase 5: conservation, identical months, browser math
+	# and speed passed; the owner saw it on Windows 2026-12-16); --ts-engine plays it in the page's TypeScript as before
+	eng = preload("res://engine_link.gd").new(_send, not _flag("--ts-engine"))
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -95,7 +97,7 @@ func _ready() -> void:
 	web.set("devtools", true)
 	web.set("autoplay", true)
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
-	# the month runs natively here with --native-engine (engine_link.gd). The page answers its reads and actions in its
+	# the month runs natively here unless --ts-engine (engine_link.gd). The page answers its reads and actions in its
 	# own Rust (the interface switch, ?iface=rs; the typed WebAssembly beside the page) only with --page-rs: with it on,
 	# the property file and the listings came up empty (owner, 2026-12-16; the interface's fixes are in review), so
 	# the panels read the state in TypeScript until the interface passes its checks (test/rs-iface.mjs --typed)
@@ -105,8 +107,8 @@ func _ready() -> void:
 	layer.add_child(web)
 
 
-# A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --native-engine`
-# and `GodotPanelsTest.exe -- --native-engine` both work (the owner's first Windows run passed it without `--`, and it
+# A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
+# and `GodotPanelsTest.exe -- --ts-engine` both work (the owner's first Windows run passed it without `--`, and it
 # was ignored). Godot keeps an argument it does not know among its own (OS.get_cmdline_args), so both lists are read.
 func _flag(name: String) -> bool:
 	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)

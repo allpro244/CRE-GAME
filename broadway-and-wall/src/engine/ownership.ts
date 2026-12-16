@@ -475,42 +475,22 @@ export function rivalAccounts(
 // that came before this file already knew that and hand-rolled a single pass;
 // so does this, once, and everything reads the result.
 //
-// KEYED ON AN EPOCH RATHER THAN ON THE STATE, because state is cloned on every
-// action and a per-object cache would never hit. Deeds move when the player
-// buys or sells, when a firm does, or when the city takes a lot, so the epoch
-// carries the month, the player's deed count, the civic count, and EVERY
-// FIRM'S BOOK LENGTH — the last of those individually rather than summed.
-//
-// The sum was not enough and the case is a real one. Two firms trading a
-// building between them in the same month leaves the total unchanged, so a
-// summed epoch would go on serving a book that has already moved. Per-firm
-// lengths catch that, and the walk is over a few dozen small numbers.
-//
-// WHAT IT STILL DOES NOT CATCH, stated rather than glossed: a same-month
-// exchange in which two firms swap one deed each, so both counts hold. That
-// leaves a panel naming last month's owner for one building until the month
-// ticks. This index serves DISPLAY — the register, the parcel card, the map
-// lens — and the engine's own decisions go through `ownerOf` and `holderOf`
-// directly, which are exact. A stale name on a card for a few weeks is a cost
-// worth paying to keep those two functions uncached; a cache on the path that
-// decides who owns a deed would trade a wrong answer for a fast one, and this
-// engine's whole contract is the other way round.
+// KEPT PER STATE OBJECT (2026-12-16). The index is struck once for a state and served to every read of that same
+// state (a render's register, its parcel cards and its map lens all read one object), and a new state (every action
+// clones; every month is a new object) gets its own. It used to be kept by an epoch — seed, month, the player's deed
+// count, the civic count and every firm's book length — so that clones would hit. But two different states can share
+// an epoch: a same-month exchange in which two firms swap a deed each, a private family's deed changing hands, or two
+// copies of one month that differ in anything the epoch does not count. Those were served another state's index (a
+// stale owner on a card, a holder's book from the other copy, a register a name short: the Rust replay found it, two
+// jittered copies of one month, 243 owners against 244). A display cache may be slow; it may not answer for a
+// different state.
 interface OwnerIndex { books: Map<string, string[]>; rivals: Map<string, Rival> }
-const INDEX = new WeakMap<ParcelTable, Map<string, OwnerIndex>>();
-
-function epochOf(s: GameState): string {
-  const rs = s.rivals ?? [];
-  let books = "";
-  for (const r of rs) books += r.bbls.length + ".";
-  return `${s.seed}|${s.month}|${Object.keys(s.holdings).length}|${rs.length}|${books}`
-    + `|${Object.keys(s.civicLand ?? {}).length}`;
-}
+const INDEX = new WeakMap<ParcelTable, WeakMap<GameState, OwnerIndex>>();
 
 export function ownerIndex(s: GameState, parcels: ParcelTable): OwnerIndex {
-  let byEpoch = INDEX.get(parcels);
-  if (!byEpoch) { byEpoch = new Map(); INDEX.set(parcels, byEpoch); }
-  const key = epochOf(s);
-  const hit = byEpoch.get(key);
+  let byState = INDEX.get(parcels);
+  if (!byState) { byState = new WeakMap(); INDEX.set(parcels, byState); }
+  const hit = byState.get(s);
   if (hit) return hit;
   const books = new Map<string, string[]>();
   const rivals = new Map<string, Rival>();
@@ -526,10 +506,7 @@ export function ownerIndex(s: GameState, parcels: ParcelTable): OwnerIndex {
     if (cur) cur.push(bbl); else books.set(h.id, [bbl]);
   }
   const idx = { books, rivals };
-  // A handful of epochs is all anybody looks at — the current month and
-  // whatever a panel is mid-render against. Anything older is dead weight.
-  if (byEpoch.size > 3) byEpoch.clear();
-  byEpoch.set(key, idx);
+  byState.set(s, idx);
   return idx;
 }
 

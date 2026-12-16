@@ -21,6 +21,22 @@ At minimum, ask yourself:
 Act on every "no" immediately. Never leave a job running past about 2× its
 expected time. Never hand the owner something you could do yourself.
 
+**Don't make the owner wait (owner, 2026-12-16, after a benchmark took hours):**
+- **Check the machine first.** A task that must run on the owner's PC ("measure
+  on my PC", "my graphics card", Windows) cannot run in a cloud container. Check
+  `uname -a` / `nvidia-smi` before anything else, and say so in the first reply
+  with the option that works. The PC benchmark already exists:
+  `broadway-and-wall/prototypes/street-block/BENCH.md` (`bench.ps1`; the owner runs
+  it and sends back one zip; `tools/bench-report.mjs` reads it).
+- **Give a time estimate up front**, and tell the owner when you pass 2× it, with
+  what is left.
+- **Godot in the cloud is for "does it work", never "how fast".** Software
+  rendering runs at about 0.5 fps. Test the smallest town in one or two short
+  runs (`tools/bootstrap.sh`, then the dev bridge `tools/godot-web.mjs`), and never
+  wait on frame rates there.
+- **"Merge" means merge** once the CI gate (`smoke`) is green; the Rust replay
+  jobs are not the gate.
+
 
 **This repository is Broadway & Wall only.**
 

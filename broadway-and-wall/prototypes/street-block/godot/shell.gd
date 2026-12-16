@@ -60,7 +60,13 @@ func _ready() -> void:
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
 	# --- end buildings
+	if not OS.get_cmdline_user_args().has("--no-fit"):   # (dev: --no-fit leaves the old behaviour, to compare)
+		get_window().size_changed.connect(_fit_window)   # a resized or maximised window too (FULLSCREEN, below)
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fullscreen-after="):   # (dev: F11 pressed by itself after this many seconds)
+			get_tree().create_timer(float(a.split("=")[1])).timeout.connect(toggle_fullscreen)
+		if a.begins_with("--grow-after="):   # (dev: the window grown to the whole screen, as a window manager would)
+			get_tree().create_timer(float(a.split("=")[1])).timeout.connect(func(): get_window().size = DisplayServer.screen_get_size())
 		if a.begins_with("--payload-file="):
 			_apply_city(JSON.parse_string(FileAccess.get_file_as_string(a.split("=")[1])))
 
@@ -291,8 +297,27 @@ func _select(i: int) -> void:
 
 # A click on the city goes to the game, which decides what is selected and sends it back.
 func _clicked(i: int) -> void:
-	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else ""
+	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(_mouse_pos())
 	_send({"t": "click", "bbl": bbl if bbl != "" else null})
+
+
+# The lot under the pointer where no building is: an empty lot, a car park, a site cleared or being built on (the
+# picking above finds buildings only, so bare land could not be hovered or clicked). The camera's ray meets the
+# ground (y = 0) and the lot whose ring holds that point is the one (lot_marks.gd's rings, in x and z).
+func _lot_under(at: Vector2) -> String:
+	if marks == null or cam == null:
+		return ""
+	var o := cam.project_ray_origin(at)
+	var d := cam.project_ray_normal(at)
+	if d.y > -1e-4:
+		return ""
+	var p := o + d * (-o.y / d.y)
+	var q := Vector2(p.x, p.z)
+	var rings: Dictionary = marks.get("rings")
+	for bbl in rings:
+		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
+			return str(bbl)
+	return ""
 
 
 func _keys_blocked() -> bool:
@@ -334,8 +359,9 @@ func _page_ptr(m: Dictionary) -> void:
 			super._unhandled_input(w)
 		"dbl":
 			var i := _pick(pos)
-			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
-				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+			var db := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(pos)
+			if db != "":
+				_send({"t": "dbl", "bbl": db})
 	ptr_pos = pos
 
 
@@ -356,16 +382,16 @@ func _unhandled_input(e: InputEvent) -> void:
 			drag_acc = 0.0
 		if mb.pressed and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
 			var i := _pick(mb.position)
-			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
-				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+			var db := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(mb.position)
+			if db != "":
+				_send({"t": "dbl", "bbl": db})
 			return
 	elif e is InputEventMouseMotion:
 		return   # drags are driven from _process
 	elif e is InputEventKey:
 		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
 		if e.pressed and e.keycode == KEY_F11:
-			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			toggle_fullscreen()
 		elif e.pressed and e.keycode == KEY_F2 and not typing:
 			set_walking(not walking)
 		elif e.pressed and e.keycode == KEY_F3:
@@ -459,8 +485,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	_size_pins()
 	var h := ""
-	if hover_i >= 0 and not ui_over:
-		h = str(B[hover_i]["b"]["bbl"])
+	if not ui_over:
+		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
+		h = str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
 		last_hover = h
 		_send({"t": "hover", "bbl": h if h != "" else null})
@@ -996,3 +1023,33 @@ func _size_pins() -> void:
 		halo.set_instance_color(k, c_h)
 		fill.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(r_f * mpp, 1, r_f * mpp)), e[0]))
 		fill.set_instance_color(k, c_f)
+
+
+# FULLSCREEN (F11). On Windows the 3D picture kept its windowed size after the switch: the city drew in
+# a box at the top left and the rest of the screen stayed grey, while the page over it filled the
+# screen. After a mode change, once the OS has settled the window's size, the root viewport is given
+# that size and the 3D render buffers are rebuilt (a 3D scale nudged and put back).
+func toggle_fullscreen() -> void:
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_fit_window()
+
+
+var fitting := false
+func _fit_window() -> void:
+	if fitting:
+		return
+	fitting = true
+	for i in 3:
+		await get_tree().process_frame
+	var win := get_window()
+	var os_size := DisplayServer.window_get_size()
+	if win.size != os_size:
+		win.size = os_size
+	var vp := get_viewport()
+	var sc := vp.scaling_3d_scale
+	vp.scaling_3d_scale = sc + 0.01
+	await get_tree().process_frame
+	vp.scaling_3d_scale = sc
+	fitting = false
+	print("WINDOW %s, os %s, viewport %s" % [DisplayServer.window_get_mode(), os_size, vp.get_visible_rect().size])

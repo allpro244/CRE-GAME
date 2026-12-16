@@ -81,8 +81,10 @@ func set_dyn(items: Array) -> void:
 
 
 # how many are out: the market (the game has no night: owner, 2026-12-15)
+# (CARS: the share of the town's cars out at all, owner 2026-12-16: "way too much", 70% fewer)
+const CARS := 0.3
 func _density() -> void:
-	var d := busy
+	var d := busy * CARS
 	traffic.density = d
 	flow.set_density(d)
 

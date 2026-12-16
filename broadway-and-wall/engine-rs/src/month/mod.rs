@@ -4,6 +4,7 @@
 //! on the typed state (crate::state). A step is proved by replay
 //! (test/rs-step.mjs): on real states, the TypeScript step and this one must
 //! leave every value the same.
+pub mod heldviews;
 pub mod appr;
 pub mod contractors;
 pub mod cityjobs;
@@ -2997,6 +2998,7 @@ thread_local! {
 pub fn hold_json(text: &str) -> Result<(), String> {
     let s: GameState = crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?;
     HELD.with(|h| *h.borrow_mut() = Some(s));
+    heldviews::new_hold();
     Ok(())
 }
 /// One step on the held state: what it returned, if anything.
@@ -3004,7 +3006,7 @@ pub fn step_held(name: &str) -> Result<Option<String>, String> {
     HELD.with(|h| {
         let mut b = h.borrow_mut();
         let s = b.as_mut().ok_or("no state held")?;
-        run_step(name, s).ok_or_else(|| format!("no step {name} in Rust"))
+        heldviews::on_held(s, |s| run_step(name, s)).ok_or_else(|| format!("no step {name} in Rust"))
     })
 }
 /// `f` on the held state (actions/mod.rs call_held: the interface's calls share the month's one copy).

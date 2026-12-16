@@ -270,8 +270,27 @@ func _select(i: int) -> void:
 
 # A click on the city goes to the game, which decides what is selected and sends it back.
 func _clicked(i: int) -> void:
-	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else ""
+	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(_mouse_pos())
 	_send({"t": "click", "bbl": bbl if bbl != "" else null})
+
+
+# The lot under the pointer where no building is: an empty lot, a car park, a site cleared or being built on (the
+# picking above finds buildings only, so bare land could not be hovered or clicked). The camera's ray meets the
+# ground (y = 0) and the lot whose ring holds that point is the one (lot_marks.gd's rings, in x and z).
+func _lot_under(at: Vector2) -> String:
+	if marks == null or cam == null:
+		return ""
+	var o := cam.project_ray_origin(at)
+	var d := cam.project_ray_normal(at)
+	if d.y > -1e-4:
+		return ""
+	var p := o + d * (-o.y / d.y)
+	var q := Vector2(p.x, p.z)
+	var rings: Dictionary = marks.get("rings")
+	for bbl in rings:
+		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
+			return str(bbl)
+	return ""
 
 
 func _keys_blocked() -> bool:
@@ -313,8 +332,9 @@ func _page_ptr(m: Dictionary) -> void:
 			super._unhandled_input(w)
 		"dbl":
 			var i := _pick(pos)
-			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
-				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+			var db := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(pos)
+			if db != "":
+				_send({"t": "dbl", "bbl": db})
 	ptr_pos = pos
 
 
@@ -335,8 +355,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			drag_acc = 0.0
 		if mb.pressed and mb.double_click and mb.button_index == MOUSE_BUTTON_LEFT:
 			var i := _pick(mb.position)
-			if i >= 0 and str(B[i]["b"]["bbl"]) != "":
-				_send({"t": "dbl", "bbl": str(B[i]["b"]["bbl"])})
+			var db := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(mb.position)
+			if db != "":
+				_send({"t": "dbl", "bbl": db})
 			return
 	elif e is InputEventMouseMotion:
 		return   # drags are driven from _process
@@ -438,8 +459,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	_size_pins()
 	var h := ""
-	if hover_i >= 0 and not ui_over:
-		h = str(B[hover_i]["b"]["bbl"])
+	if not ui_over:
+		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
+		h = str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
 		last_hover = h
 		_send({"t": "hover", "bbl": h if h != "" else null})

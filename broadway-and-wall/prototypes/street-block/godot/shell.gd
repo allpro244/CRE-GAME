@@ -393,7 +393,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return   # drags are driven from _process
 	elif e is InputEventKey:
 		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
-		if e.pressed and e.keycode == KEY_F11:
+		if e.pressed and not e.echo and e.keycode == KEY_F11:
 			toggle_fullscreen()
 		elif e.pressed and e.keycode == KEY_F2 and not typing:
 			set_walking(not walking)
@@ -1036,9 +1036,19 @@ func _size_pins() -> void:
 # given the size the OS reports and the 3D buffers are rebuilt; the WINDOW line logs every size involved.
 var display := "windowed"
 var windowed_rect := Rect2i()
+var display_at := -100000
 func set_display(mode: String) -> void:
 	if not ["windowed", "borderless", "exclusive"].has(mode):
 		return
+	# the owner's PC (2026-12-16, after #1516): fullscreen flickered in and out and the panels went missing.
+	# A mode already on is not applied again (the page re-sends its setting when it reloads), and a
+	# change within half a second of the last one is dropped (one F11 can arrive twice: the window's
+	# own key and the web view's forwarded copy, so it went in and straight back out)
+	var now := Time.get_ticks_msec()
+	if mode == display or now - display_at < 500:
+		print("WINDOW %s ignored (now %s, %d ms after the last change)" % [mode, display, now - display_at])
+		return
+	display_at = now
 	var scr := DisplayServer.window_get_current_screen()
 	if display == "windowed" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
 		windowed_rect = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
@@ -1054,7 +1064,10 @@ func set_display(mode: String) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
 			DisplayServer.window_set_position(DisplayServer.screen_get_position(scr))
-			DisplayServer.window_set_size(DisplayServer.screen_get_size(scr))
+			# one pixel taller than the screen, as Godot's own fullscreen does on Windows: a frameless window
+			# exactly the screen's size is taken over by Windows as an exclusive fullscreen surface, which
+			# flickers and can hide the web view's panels
+			DisplayServer.window_set_size(DisplayServer.screen_get_size(scr) + Vector2i(0, 1))
 		"exclusive":
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
@@ -1074,14 +1087,8 @@ func _fit_window(nudge := false) -> void:
 		await get_tree().process_frame
 	var win := get_window()
 	var os_size := DisplayServer.window_get_size()
-	# the owner's Windows log (2026-12-16): Window, viewport and 3D buffers all at the new size, yet the
-	# picture shown stayed at the old one; Windows rebuilds what it presents on a real resize, so the OS
-	# window is nudged one pixel smaller and back after a Display change (not in exclusive fullscreen, where the size is the mode's)
-	if nudge and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
-		DisplayServer.window_set_size(os_size - Vector2i(1, 1))
-		await get_tree().process_frame
-		DisplayServer.window_set_size(os_size)
-		await get_tree().process_frame
+	# (the one-pixel nudge after a Display change, #1516, is gone: on the owner's PC every nudge resized a
+	# screen-sized window and the web view twice more, and fullscreen flickered)
 	if win.size != os_size:
 		win.size = os_size
 	var vp := get_viewport()

@@ -20,6 +20,8 @@
  * what-if the screen built, falls through to TypeScript.
  */
 import { resolveRec } from "@/engine/value";
+import { migrateNegs } from "@/engine/acquire";
+import { loanBookTouched } from "@/engine/rivalDebt";
 import { rustAsked } from "@/engine/rustSetting";
 import type { GameState, Holding } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -306,7 +308,10 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
   let next = s;
-  if (after) { next = JSON.parse(after, reviver) as GameState; heldObj = next; }
+  // THE CROSSING IS A SAVE AND A LOAD (as engine/rsDrive.ts lands the month): JSON writes an approached owner's
+  // open clock (negs[].T = Infinity) as null, which TypeScript would read as a deadline, so the game's own load fix-up
+  // makes it whole; and the loan book is a new object under TypeScript's loan index, so its revision moves
+  if (after) { next = JSON.parse(after, reviver) as GameState; migrateNegs(next); loanBookTouched(); heldObj = next; }
   if (spec.ret === "state") return { v: next };
   return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
 }

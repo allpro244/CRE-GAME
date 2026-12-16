@@ -4118,6 +4118,28 @@ The checklist (every line exact unless it says otherwise; the chief signs it off
    4 ulps (the browser's own Math; every Node and CI proof stays exact).
 5. Speed: the held month is not slower than TypeScript's on the page (the sales session's measure, above).
 
+Run 2026-12-16 on this PR (the typed build of main at #1500, 4 cores):
+- 1: 3 seeds x 240 months, none out of balance, every required ledger category moved; the bot's calls 513 of 521,
+  587 of 600 and 255 of 256 answered by Rust (the rest an econ not the state's: the bot hands a copy, which falls
+  through to TypeScript by design).
+- 2: 36 months on 550991, 12007, 22, 73303 and 4242: every month the month TypeScript plays.
+- The game itself the same: after 60 months of conserve's bot on 550991, TypeScript alone and Rust (the month held
+  and every call through the switch) end on the same state, every value (`HASH=canon`, keys sorted), but one -0
+  written as 0 by the drive's crossing (loanTape[0].cmp.junior.marginSum; JSON has no -0).
+- 3, 4 and 5: not yet run for the flip.
+
+Found by the gate, and fixed here (none was seen by rs-iface, whose cases call one function on one state):
+- The capped actions (`refinance`, `startDevelopment`, `payOffLoan`, `paydownLoan`, `placeMezz`, `demolish`,
+  `startRenovation`, `startAdaptiveReuse`, `startProgram`) take `...a: Parameters<typeof xUncapped>`; the
+  generator read the rest tuple as ONE argument, so the whole state crossed as the bbl and Rust answered "You don't
+  own that." It now expands the tuple into its labelled elements.
+- An action's state came back from Rust through JSON with every open owner clock (negs[].T = Infinity) as null,
+  which TypeScript reads as a deadline. The switch now lands an action's state as the month's drive does
+  (acquire.ts migrateNegs, rivalDebt.ts loanBookTouched).
+- Through the switch the bot never built or sold in 60 months (dev and sold flat); with both fixes its game is
+  TypeScript's. `RS_TYPED=<dir> RS_IFACE=1 BW_IFACE=shadow pnpm conserve` lists every call where the two engines
+  answer differently.
+
 ### Phase 6 — the desktop app runs the native engine
 
 The desktop app is a Godot 4 window with the React panels in a web view (godot_wry; AGENTS.md;

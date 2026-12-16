@@ -8,7 +8,8 @@
 //                                 in Rust between steps (src/engine/rsDrive.ts; build <dir> with
 //                                 node tools/engine-rs.mjs --typed-state <dir>); RS_CROSS=1 crosses at every step
 //   RS_TYPED=<dir> RS_IFACE=1 pnpm conserve   THE GAME ON RUST (the switch-on gate): the month held in Rust, and the
-//                                 bot's every call through the interface switch, answered in Rust (src/iface)
+//                                 bot's every call through the interface switch, answered in Rust (src/iface);
+//                                 BW_IFACE=shadow answers in TypeScript and lists every call Rust answers otherwise
 //
 // SHORT BY DEFAULT (2026-12-08). Seven seeds x fifty years one after another
 // took about 80 minutes, so the check CLAUDE.md asks for after every money
@@ -58,7 +59,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const IFACE = !!process.env.RS_IFACE;
 if (IFACE && !process.env.RS_TYPED) { console.error("conserve: RS_IFACE needs RS_TYPED=<dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
 if (IFACE) {
-  process.env.BW_IFACE = "rs";
+  process.env.BW_IFACE ||= "rs";   // BW_IFACE=shadow: TypeScript answers, Rust is asked too, and every difference is listed
   if (!process.env.CONSERVE_CHILD && !(await import("./iface-bundle.mjs")).buildIfaceBundle()) process.exit(1);
 }
 const E = await import(pathToFileURL(join(HERE, IFACE ? ".engine-iface.mjs" : ".engine.mjs")).href);   // a file URL: Windows paths are not import specifiers
@@ -130,7 +131,7 @@ async function runSeed(seed) {
   const breaks = [];
   let worst = 0, cum = 0;
   const drive = RS ? E.installRsDrive(RS, { parcels: () => parcels, bbls: () => bbls }, adjacency, { held: !process.env.RS_CROSS }) : null;
-  if (IFACE) { E.install(RS_PAGE, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => 0 }); E.ifaceReset(); }
+  if (IFACE) { E.install(RS_PAGE, { parcels: () => parcels, adjacency: () => adjacency ?? null, cuts: () => g.cutOrder?.length ?? 0 }); E.ifaceReset(); }   // as the page does (iface/page.ts): a cut reloads the table
   const t0 = performance.now();
 
   for (let m = 0; m < HZ; m++) {
@@ -173,10 +174,15 @@ async function runSeed(seed) {
   totalBreaks += breaks.length;
   funded += bot.funded;
   for (const k of [...IN, ...OUT]) coverage[k] += Math.abs(bookTotals(g)[k] ?? 0);
-  // HASH=1: the end state's fingerprint, for proving a refactor changed nothing.
+  // HASH=1: the end state's fingerprint, for proving a refactor changed nothing. HASH=canon: with every object's keys
+  // sorted and Infinity, -0 and NaN told apart, so a state Rust wrote (its own key order) hashes as TypeScript's
   if (process.env.HASH) {
     const { createHash } = await import("node:crypto");
-    console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(JSON.stringify(g)).digest("hex").slice(0, 16)}`);
+    const canon = (x) => typeof x === "number" ? (Number.isFinite(x) ? (Object.is(x, -0) ? "#-0" : x) : `#${x}`)
+      : !x || typeof x !== "object" ? x : ArrayBuffer.isView(x) ? [x.constructor.name, ...x]
+      : Array.isArray(x) ? x.map(canon) : Object.fromEntries(Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => [k, canon(x[k])]));
+    const text = process.env.HASH === "canon" ? JSON.stringify(canon(g)) : JSON.stringify(g);
+    console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`);
   }
   // the bot's calls through the switch: how many Rust answered, and why the rest fell through to TypeScript
   const iface = IFACE ? Object.values(E.ifaceReport()).reduce((a, c) => {
@@ -184,6 +190,7 @@ async function runSeed(seed) {
     for (const [k, n] of Object.entries(c.fell)) a.fell[k] = (a.fell[k] ?? 0) + n;
     return a;
   }, { calls: 0, rs: 0, fell: {} }) : undefined;
+  if (IFACE && process.env.BW_IFACE === "shadow") for (const [n, c] of Object.entries(E.ifaceReport())) if (c.differ) console.log(`SHADOW ${seed} ${n}: ${c.differ} of ${c.calls} differ; ${c.diffs.slice(0, 2).map((d) => `${d.path} ts ${JSON.stringify(d.ts)?.slice(0, 120)} rs ${JSON.stringify(d.rs)?.slice(0, 120)}`).join("; ")}`);
   rows.push({ seed, breaks, worst, cum, ms, iface, rs: drive ? { driven: Object.values(drive.driven).reduce((a, b) => a + b, 0), crossings: drive.crossings } : undefined });
 }
 

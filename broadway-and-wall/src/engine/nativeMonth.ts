@@ -1,11 +1,10 @@
 /**
  * A MONTH RUN BY THE NATIVE ENGINE (RUST_PORT_PLAN.md phase 6, PR 3). In the desktop app started with
- * --native-engine, the month runs in engine-rs natively in Godot's process (engine-gd), not in the page: the page
- * opens the month (sim.ts openMonthNative), the state is held natively, the runner plays the month on it
- * (month_run_held) from `monthOpens` to its end, and the state comes back once. The month's two TypeScript entries
- * are the opening the page already ran (`monthSetup`) and the firms' yield (`firmsYield`, which seeds TypeScript's
- * own land memo for its helpers and writes nothing to the state): the runner steps over it. Any other TypeScript
- * entry would be a month this cannot play natively: it throws, and the caller plays the month as before.
+ * --native-engine, the month runs in engine-rs natively in Godot's process (engine-gd), not in the page: the state is
+ * held natively, the runner plays the whole month on it (month_run_held from the table's first entry: a Month
+ * click's prologue, the set-up, every step), and the state comes back once. The month has no TypeScript entry left
+ * (runner.rs MONTH); one appearing would be a month this cannot play natively: it throws, and the caller plays the
+ * month as before.
  *
  * `call` is the engine's entry (engine-rs lib.rs names and strings): the Godot shell's client in the app
  * (src/godot/engineClient.ts), the WebAssembly build in the proof (test/native-month.mjs). Reads no file, clock or
@@ -40,11 +39,15 @@ export async function nativeMonth(
   return r ? r.s : prev;
 }
 
-/** The month, and the text of the state it ended on (null: the game is over). */
+/**
+ * The month, and the text of the state it ended on (null: the game is over). `prologue`: a Month click's (advanceMonth
+ * fixes an older save's register first); a run of months (advanceUntilAttention) ticks without one.
+ */
 async function monthText(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
+  prologue = true,
 ): Promise<{ s: GameState; text: string } | null> {
-  const s = openMonthNative(prev, parcels, bbls, adjacency);
+  const s = openMonthNative(prev, adjacency);
   if (!s) return null;
   const cuts = s.cutOrder?.length ?? 0;
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts) {
@@ -53,20 +56,10 @@ async function monthText(
     town = { table: parcels, adj: adjacency, cuts };
   }
   table ??= JSON.parse(await ok(call("month_table"), "month_table")) as [string, string, string][];
-  const at = (n: string) => table!.findIndex((e) => e[0] === n);
-  let from = at("monthSetup") + 1;
-  if (from <= 0 || table[from][0] !== "monthOpens") throw new Error("native month: the runner's table does not open with monthSetup, monthOpens");
   const held = await call("state_hold", JSON.stringify(s, rsReplacer));
   if (held) throw new Error(`native state_hold: ${held.slice(0, 200)}`);
-  let ctx = "{}";
-  for (;;) {
-    const r = JSON.parse(await ok(call("month_run_held", ctx, "", from), "month_run_held")) as { at: number | null; ctx: unknown };
-    ctx = JSON.stringify(r.ctx);
-    if (r.at === null) break;
-    const name = table[r.at][0];
-    if (name !== "firmsYield") throw new Error(`native month: the runner stops at ${name}, a TypeScript stretch the page cannot run here`);
-    from = r.at + 1;
-  }
+  const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {}), "", 0), "month_run_held")) as { at: number | null };
+  if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a TypeScript stretch the page cannot run here`);
   const text = await ok(call("state_held"), "state_held");
   const out = JSON.parse(text, rsReviver) as GameState;
   // a lot split this month is in the state: the page's table takes it (the game's own load path)
@@ -91,7 +84,7 @@ export async function nativeSpan(
   // the span's last state goes to `onState` once, as it ends
   const end = <T>(r: T): T => { if (text !== null && onState) onState(cur, text); return r; };
   for (let i = 1; i <= cap; i++) {
-    const r = await monthText(cur, parcels, bbls, adjacency, call);
+    const r = await monthText(cur, parcels, bbls, adjacency, call, false);
     if (!r) break;
     cur = r.s; text = r.text;
     const fresh = stop(cur);

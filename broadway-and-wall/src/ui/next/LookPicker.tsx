@@ -14,6 +14,7 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { deskFacadeThumb } from "@/ui/deskMeasure";
 import { FACADE_STYLES, OFF_THE_DESK, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
@@ -94,9 +95,9 @@ export function Sec({ title, note, children }: { title: string; note?: React.Rea
   );
 }
 
-/** A facade's picture from the map's own pattern book (RealCity.facadeThumb); null with no map. */
+/** A facade's picture from the pattern book, in this town's paint (RealCity facadeThumb, no map needed). */
 function thumbOf(key: string): string | null {
-  try { return (window as unknown as { __three?: { facadeThumb?: (k: string) => string | null } }).__three?.facadeThumb?.(key) ?? null; } catch { return null; }
+  try { return deskFacadeThumb(key); } catch { return null; }
 }
 /** Whether a chosen facade is a curtain wall (glass group); false for "Fits the street". */
 const glassFrontOf = (facade: string | undefined) => FACADE_STYLES.find((f) => f.key === facade?.split("#")[0])?.group === "glass";

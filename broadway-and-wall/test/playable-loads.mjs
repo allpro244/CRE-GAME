@@ -86,11 +86,11 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
   await send("Page.navigate", { url: "about:blank" });
   await send("Storage.clearDataForOrigin", { origin: "file://", storageTypes: "all" });
   await sleep(300);
-  // (classic asks for TypeScript by name: the page runs on Rust by default since RUST_DEFAULT = true,
-  // engine/rustSetting.ts; the next leg checks the Rust engine)
+  // (both legs run on Rust, the page's default since RUST_DEFAULT = true, engine/rustSetting.ts: the test
+  // checks what players get)
   // classic opens with two helper cores (state/simClient.ts helpersFor; option 2 step 1);
   // next with the Rust engine switched on (?engine=rs, RUST_PORT_PLAN.md: the WebAssembly loads in the sim workers)
-  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2&rust=off" : "&engine=rs") });
+  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2" : "&engine=rs") });
 
   // the setup screen, then a new game started on it
   const t0 = Date.now();
@@ -136,11 +136,12 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
     const helped = (await send("Runtime.evaluate", { expression: "window.__sim?.helped?.() ?? 0", returnByValue: true }))?.result?.value ?? 0;
     if (!(helped >= 2)) done(1, `playable-loads: FAIL (${ui}) — the helpers started but answered ${helped} shard(s) of the month's land prices`);
   }
-  // THE ENGINE THE MONTH RAN ON: TypeScript by default, Rust's WebAssembly
-  // loaded in the sim worker under ?engine=rs (a worker whose WebAssembly
-  // failed to load would have failed the month above)
+  // THE ENGINE THE MONTH RAN ON: Rust's WebAssembly in the sim worker, the
+  // default since #1504 (src/engine/rustSetting.ts RUST_DEFAULT) and asked for
+  // outright under ?engine=rs (a worker whose WebAssembly failed to load would
+  // have failed the month above)
   const engine = (await send("Runtime.evaluate", { expression: "window.__sim?.engine?.() ?? 'none'", returnByValue: true }))?.result?.value ?? "none";
-  if (ui === "classic" ? engine !== "ts" : !/^rs \d/.test(engine)) done(1, `playable-loads: FAIL (${ui}) — the month's worker runs engine "${engine}"`);
+  if (!/^rs \d/.test(engine)) done(1, `playable-loads: FAIL (${ui}) — the month's worker runs engine "${engine}"`);
   results.push(`${ui}: setup in ${setupS} s, engine ${engine}`);
 }
-done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker (classic: with two helper cores; next: with the Rust engine loaded)`);
+done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker (classic: with two helper cores; both with the Rust engine loaded)`);

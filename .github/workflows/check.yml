@@ -20,7 +20,8 @@ jobs:
   # WHICH CHECKS A PULL REQUEST NEEDS (owner, 2026-12-16: CI took too long for Godot-only work). The Rust jobs
   # below (rust, typed-build, rust-steps: about twenty runners) are skipped when every file the pull request
   # changes is one the Rust engine never reads: the Godot app (prototypes/), the page's Godot side (src/godot/),
-  # the interface (src/ui/), the frozen browser map (src/map/), the one-file build (playable/), pictures and
+  # the interface (src/ui/), the frozen browser map (src/map/), the one-file build (playable/) and its tests
+  # (test/playable-*, test/godot-*), the Windows build's workflow, pictures and
   # notes. Anything else, and every push to main, runs them all.
   changes:
     runs-on: ubuntu-latest
@@ -36,7 +37,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           echo "$files"
-          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|playable/)|\.(md|png|jpg|jpeg|webp)$' || true)
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|playable/|test/playable-|test/godot-)|^\.github/workflows/windows-build\.yml$|\.(md|png|jpg|jpeg|webp)$' || true)
           if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
           echo "files the Rust jobs must see: ${other:-none}"
 
@@ -162,9 +163,12 @@ jobs:
   # is run before each port's PR.
   # THE TYPED BUILD ONCE, for every replay job below (2026-12-15). Each replay job used to build it itself:
   # the same ~2-3 min seven times a push, and with eight port sessions pushing, the runners queued.
+  # PULL REQUESTS ONLY (owner, 2026-12-16: "why do checks take so long"). The replay already proved the pull
+  # request's head before it merged; running all ~25 replay jobs again on the push to main doubled the queue for
+  # every open pull request (about 20 runners at once). main keeps smoke and the rust job; full.yml runs nightly.
   typed-build:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -237,41 +241,28 @@ jobs:
           - part: the month driven by Rust
             test: rs-drive.mjs
             args: --months 3 --seeds 550991,12007 --held --split
-          # the same two, the player opening with levered deeds (test/rs-player.mjs) so the holdings loop runs, on the
-          # player's deeds and debt (holdingsMonth, debtClaims, the facility, workouts, the line; ~1 min each). The
-          # street's rolls differ on the player's deeds (RUST_PORT_PLAN.md, the holdings loop in the month), so they
-          # are proved in the runs above, not here.
-          - part: the player's loans in the month
-            test: rs-shadow.mjs
-            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
-          - part: the player's loans driven by Rust
-            test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
-          # the month's own glue (engine-rs month/runner.rs): every stretch of the month outside TypeScript run by
-          # tick_month from TypeScript's state, against the month TypeScript plays; it prints the entries still in
-          # TypeScript (test/rs-runner.mjs; ~2 min)
-          - part: the month's runner
-            test: rs-runner.mjs
-            args: --months 12 --seeds 550991
           # the player's actions (engine-rs month/actions/, action_json): each action and read-only quote the interface
           # calls, TypeScript's and Rust's on the same states, the whole state, the refusal, the message and the answer
-          # compared; each must be seen both done and refused (test/rs-action.mjs; a few cases a state, in four parts)
-          - part: the player's actions 1 of 4
+          # compared; each must be seen both done and refused (test/rs-action.mjs; a few cases a state, in five parts)
+          - part: the player's actions 1 of 5
             test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 0/4
-          - part: the player's actions 2 of 4
+            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 0/5
+          - part: the player's actions 2 of 5
             test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 1/4
-          - part: the player's actions 3 of 4
+            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 1/5
+          - part: the player's actions 3 of 5
             test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 2/4
-          - part: the player's actions 4 of 4
+            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 2/5
+          - part: the player's actions 4 of 5
             test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 3/4
+            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 3/5
+          - part: the player's actions 5 of 5
+            test: rs-action.mjs
+            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 4/5
           # the interface switch (src/iface; test/rs-iface.mjs): every wrapper the screens import, off (the engine's own
           # function), on with no engine (TypeScript's answer), on with Rust (every rs-action case answered by Rust and
           # compared as the screen sees it), and shadow (both, every difference and every read that writes the state).
-          # One mode a job, the Rust and shadow runs in halves (measured here: Rust ~15 min, shadow ~23 min whole; each
+          # One mode a job, the Rust run in halves, shadow in thirds (measured: Rust ~15 min, shadow ~27 min whole; each
           # half well inside a job's 20 minutes)
           - part: the interface switch, off and with no engine
             test: rs-iface.mjs
@@ -282,27 +273,36 @@ jobs:
           - part: the interface switch, on with Rust 2 of 2
             test: rs-iface.mjs
             args: --modes rs --shard 1/2
-          - part: the interface switch, shadow 1 of 2
+          - part: the interface switch, shadow 1 of 3
             test: rs-iface.mjs
-            args: --modes shadow --shard 0/2
-          - part: the interface switch, shadow 2 of 2
+            args: --modes shadow --shard 0/3
+          - part: the interface switch, shadow 2 of 3
             test: rs-iface.mjs
-            args: --modes shadow --shard 1/2
+            args: --modes shadow --shard 1/3
+          - part: the interface switch, shadow 3 of 3
+            test: rs-iface.mjs
+            args: --modes shadow --shard 2/3
           # a new game (engine-rs creation/): each of newGame's and firstListings' ported steps replayed in Rust on the
           # state TypeScript handed it, every setup the start page sends, two city sizes (test/rs-newgame.mjs; ~6 min)
           - part: a new game
             test: rs-newgame.mjs
             args: --sizes hamlet,city --seeds 550991
-          # a save read back (engine-rs creation/load.rs): each month saved as the game exports it and read back by
-          # save.ts migrateSaveState and by Rust, the whole state compared (test/rs-load.mjs; ~1 min)
-          - part: a save read back
-            test: rs-load.mjs
-            args: --months 3 --seeds 550991
-          # the stop rule as data (engine-rs attention.rs): a played game's docket, the rule's data at a run's start and
-          # what stops each month of it, by TypeScript and by Rust (test/rs-stop.mjs; ~1 min)
-          - part: the stop rule
-            test: rs-stop.mjs
-            args: --months 30 --seeds 550991
+          # THE SHORT REPLAYS IN ONE JOB (owner, 2026-12-16: checks too slow). Each takes ~1 min of a job that spends
+          # ~1.5 min setting up, so five jobs held five runners for ~13 min; one runs them in turn in ~7.
+          # - the player's loans: the two above with the player opening on levered deeds (test/rs-player.mjs), so
+          #   the holdings loop runs on the player's deeds and debt (the street's rolls are proved above, not here)
+          # - the month's runner (engine-rs month/runner.rs): every stretch of the month outside TypeScript run by
+          #   tick_month from TypeScript's state, against the month TypeScript plays (test/rs-runner.mjs)
+          # - a save read back (engine-rs creation/load.rs): each month saved and read back by save.ts
+          #   migrateSaveState and by Rust, the whole state compared (test/rs-load.mjs)
+          # - the stop rule as data (engine-rs attention.rs; test/rs-stop.mjs)
+          - part: the loans, the runner, a save, the stop rule
+            cmds: |
+              rs-shadow.mjs --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
+              rs-drive.mjs --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
+              rs-runner.mjs --months 12 --seeds 550991
+              rs-load.mjs --months 3 --seeds 550991
+              rs-stop.mjs --months 30 --seeds 550991
     name: rust replay (${{ matrix.part }})
     env:
       READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll
@@ -324,4 +324,13 @@ jobs:
           pnpm install
           pnpm engine
       - name: the month's steps in Rust, proved by replay (${{ matrix.part }})
-        run: (cd broadway-and-wall && node test/${{ matrix.test || 'rs-step.mjs' }} --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }})
+        env:
+          CMDS: ${{ matrix.cmds }}
+        run: |
+          cd broadway-and-wall
+          if [ -z "$CMDS" ]; then exec node test/${{ matrix.test || 'rs-step.mjs' }} --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }}; fi
+          while read -r t rest; do
+            [ -z "$t" ] && continue
+            echo "== $t $rest"
+            node test/$t --typed "$RUNNER_TEMP/typed-wasm" $rest < /dev/null || exit 1
+          done <<< "$CMDS"

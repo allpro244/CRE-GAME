@@ -2337,6 +2337,20 @@ async function tickMonthWith(
 }
 
 /**
+ * THE MONTH IN THE NATIVE ENGINE (RUST_PORT_PLAN.md phase 6; engine/nativeMonth.ts): the page's part of a month the
+ * desktop app's native engine runs. The whole month is Rust now (runner.rs MONTH: the prologue, the set-up, every
+ * step), so the page keeps only its own module memory: `openMonthNative` points the firms' views at the town's
+ * adjacency (setRivalAdjacency, as the month's set-up does in TypeScript), and `closeMonthNative` drops the month's
+ * views on the state that comes back. Null: the game is over and the month does not run.
+ */
+export function openMonthNative(prev: GameState, adjacency: Record<string, string[]> | null): GameState | null {
+  if (prev.gameOver) return null;
+  setRivalAdjacency(adjacency);
+  return prev;
+}
+export function closeMonthNative(s: GameState): void { forgetMonthViews(s); }
+
+/**
  * `advanceMonth` with helpers (MonthHelpers): the same month. `owned`: the
  * caller hands the state over and never reads it again (the sim worker's copy,
  * fresh off postMessage), so the month runs on it in place instead of on a

@@ -452,6 +452,115 @@ fn offer_street_book(s: &mut GameState, p: &P, id: &str, price: f64) -> Outcome 
 fn in_place(o: Outcome) -> Outcome { Outcome { keep: o.err.is_none(), ..o } }
 
 /// The book's actions: Some(outcome) for one of them, None for any other.
+/// A number as JSON.stringify writes it (NaN and Infinity read null).
+fn jn(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
+/// `x ?? 0` on a number JSON null reads NaN for
+fn nz(x: f64) -> f64 { if x.is_nan() { 0.0 } else { x } }
+fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
+
+/// portfolio.ts portfolioQuote(s, parcels, bbls), as the desk reads it, run on a copy (the TypeScript is pure).
+/// `capAtAsk` is a function there: the screen calls it with the ask it shows, so the arm takes that ask as a second
+/// argument and answers `capAtAsk(ask)` in its place (absent when no ask is given).
+fn portfolio_quote_json(s: &GameState, p: &P, bbls: &[String], ask: Option<f64>) -> Value {
+    let mut w = s.clone();
+    let q = crate::month::portfolio::portfolio_quote_full(&mut w, p, bbls);
+    let why: Vec<Value> = q.why.iter().map(|(l, x)| serde_json::json!({ "label": l, "pct": jn(*x) })).collect();
+    let mut v = serde_json::json!({ "sumOfParts": jn(q.sum), "indicative": jn(q.indicative), "spreadPct": jn(q.spread), "why": why,
+        "depth": q.depth, "count": q.rows.len(), "noiYr": jn(if q.rows.is_empty() { 0.0 } else { round(q.noi_at(s, q.indicative)) }) });
+    if let Some(k) = ask { v["capAtAsk"] = jn(if q.rows.is_empty() || !(k > 0.0) { 0.0 } else { q.noi_at(s, k) / k * 100.0 }); }
+    v
+}
+
+/// portfolio.ts portfolioSettlement(s, parcels, bbls, price), whole (each leg as the desk lists it), on a copy.
+fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64) -> Value {
+    let mut w = s.clone();
+    let st = portfolio_settlement(&mut w, p, bbls, price);
+    let mut snap = TownSnap::new(s, p);
+    let legs: Vec<Value> = st.legs.iter().map(|l| {
+        let rec = lots::resolve_rec(p, s, &mut snap, &l.bbl);
+        let x = &l.p;
+        serde_json::json!({ "bbl": l.bbl, "address": rec.as_ref().map_or_else(|| l.bbl.clone(), |r| r.address.clone()),
+            "cls": rec.as_ref().map_or_else(|| Value::from("—"), |r| serde_json::to_value(r.class).unwrap_or(Value::Null)),
+            "mark": jn(l.mark), "price": jn(l.price), "net": jn(x.net), "gain": jn(x.gain), "tax": jn(x.tax), "kick": jn(x.kick),
+            "breakFee": jn(x.break_fee), "release": jn(x.release), "loanPayoff": jn(x.loan_payoff), "toSeller": jn(x.to_seller),
+            "partner": jn(x.partner), "investors": jn(x.investors), "forgiven": jn(x.forgiven) })
+    }).collect();
+    let sum = |f: &dyn Fn(&Proceeds) -> f64| st.legs.iter().fold(0.0, |a, l| a + f(&l.p));
+    let to_seller = sum(&|x| x.to_seller);
+    let to_fund = st.legs.first().is_some_and(|l| on_fund_book(s, &l.bbl));
+    serde_json::json!({ "legs": legs, "totalMark": jn(st.total_mark), "price": jn(price), "loanPayoff": jn(sum(&|x| x.loan_payoff)),
+        "kick": jn(sum(&|x| x.kick)), "breakFee": jn(sum(&|x| x.break_fee)), "release": jn(st.release), "tax": jn(st.tax), "toSeller": jn(to_seller),
+        "facilityDue": jn(st.facility_due), "netToYou": jn(to_seller - (if to_fund { st.tax } else { 0.0 }) - st.facility_due), "toFund": to_fund })
+}
+
+/// portfoliosale.ts streetBookStats(s, parcels, p): what a buyer underwrites opening a street or REO book — each
+/// deed's share of the ask by its value, its income (a receiver's book worn at the borrower's occupancy, else
+/// inPlace), the book's occupancy and yields, by class.
+fn street_book_stats(s: &GameState, p: &P, pf: &PortfolioListing) -> Value {
+    let borrower = if let Some(n) = pf.reoBorrower.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.name == n) }
+        else if let Some(id) = pf.sellerId.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.id == id) } else { None };
+    let receiver_occ = if pf.reo == Some(true) { Some(max(0.15, min(0.95, borrower.and_then(|r| r.occ).map_or(0.4, |v| v.0)))) } else { None };
+    let mk = crate::month::land::market_of(&s.econ);
+    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+    let mut snap = TownSnap::new(s, p);
+    let vals: Vec<(String, Option<ParcelRecord>, f64)> = pf.bbls.iter().map(|b| {
+        let rec = lots::resolve_rec(p, s, &mut snap, b);
+        let val = rec.as_ref().map_or(1.0, |r| max(1.0, crate::month::value::asset_value(&lp, r, &s.econ, crate::month::flats::grade_of(s, r), None)));
+        (b.clone(), rec, val)
+    }).collect();
+    let tot = vals.iter().fold(0.0, |a, x| a + x.2);
+    let tot_v = if tot != 0.0 && !tot.is_nan() { tot } else { 1.0 };
+    let ask = pf.ask.0;
+    let (mut tot_sf, mut leased_sf, mut noi) = (0.0, 0.0, 0.0);
+    let (mut any_disc, mut any_mkt, mut any_recv) = (false, false, false);
+    let mut classes: Vec<(String, f64, f64, f64)> = Vec::new();
+    let mut assets: Vec<(f64, Value)> = Vec::new();
+    for (bbl, rec, val) in &vals {
+        let ask_share = max(1000.0, round(ask * (val / tot_v)));
+        let Some(rec) = rec else {
+            assets.push((*val, serde_json::json!({ "bbl": bbl, "address": bbl, "cls": "?", "sf": 0, "floors": 0, "yearBuilt": 0, "val": 0,
+                "askShare": jn(ask_share), "noi": 0, "occ": 0, "land": true, "disclosed": false })));
+            continue;
+        };
+        let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan());
+        let (asset_noi, occ, disclosed) = if land { (0.0, 0.0, true) } else if let Some(ro) = receiver_occ {
+            let as_is = crate::month::networth::collateral_as_is(rec, &s.econ, ro);
+            let cap = crate::month::value::cap_rate_for(rec, &s.econ, "worn", None);
+            any_recv = true;
+            (if cap > 0.0 { round(as_is * cap / 100.0) } else { 0.0 }, ro, true)
+        } else {
+            let ip = crate::month::screens::in_place(s, rec, bbl, ask_share);
+            let f = |k: &str| ip.get(k).and_then(serde_json::Value::as_f64).unwrap_or(f64::NAN);
+            let (n, o, d) = (f("noi"), f("occ"), ip.get("disclosed").and_then(serde_json::Value::as_bool).unwrap_or(false));
+            if d { any_disc = true; } else { any_mkt = true; }
+            (round(n), o, d)
+        };
+        let sf = if land { 0.0 } else { rec.bldgArea.0 };
+        tot_sf += sf;
+        leased_sf += round(sf * occ);
+        noi += asset_noi;
+        let cls = if land { "land".to_string() } else { rec.class.as_str().to_string() };
+        match classes.iter_mut().find(|c| c.0 == cls) {
+            Some(c) => { c.1 += 1.0; c.2 += sf; c.3 += asset_noi; }
+            None => classes.push((cls.clone(), 1.0, 0.0 + sf, 0.0 + asset_noi)),
+        }
+        assets.push((*val, serde_json::json!({ "bbl": bbl, "address": rec.address, "cls": cls, "sf": jn(sf), "floors": jn(nz(rec.floors.0)),
+            "yearBuilt": jn(nz(rec.yearBuilt.0)), "val": jn(*val), "askShare": jn(ask_share), "noi": jn(asset_noi), "occ": jn(occ), "land": land, "disclosed": disclosed })));
+    }
+    // assets.sort((a, b) => b.val - a.val): the record-less rows carry val 0 there
+    for a in assets.iter_mut() { if a.1["cls"] == "?" { a.0 = 0.0; } }
+    crate::month::firmops::js_sort_by(&mut assets, |a, b| b.0 - a.0);
+    crate::month::firmops::js_sort_by(&mut classes, |a, b| { let d = b.2 - a.2; if d != 0.0 && !d.is_nan() { d } else { b.1 - a.1 } });
+    let basis = if any_recv && !any_disc && !any_mkt { "receiver" } else if any_disc && !any_mkt && !any_recv { "disclosed" }
+        else if any_mkt && !any_disc && !any_recv { "market" } else if any_recv || any_disc || any_mkt { "mixed" } else { "market" };
+    let gross = pf.gross.0;
+    let ratio = |n: f64, d: f64, ok: bool| if ok { jn(n / d) } else { Value::Null };
+    serde_json::json!({ "totSf": jn(tot_sf), "leasedSf": jn(leased_sf), "occ": ratio(leased_sf, tot_sf, tot_sf > 0.0), "noi": jn(noi),
+        "yieldOnAsk": ratio(noi, ask, ask > 0.0), "yieldOnGross": ratio(noi, gross, gross > 0.0), "askPsf": ratio(ask, tot_sf, tot_sf > 0.0),
+        "byClass": classes.iter().map(|c| serde_json::json!({ "cls": c.0, "n": jn(c.1), "sf": jn(c.2), "noi": jn(c.3) })).collect::<Vec<_>>(),
+        "assets": assets.into_iter().map(|a| a.1).collect::<Vec<_>>(), "basis": basis })
+}
+
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     let bbls = |a: &[Value]| -> Vec<String> { arg(a, 0).as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
     Some(match name {
@@ -472,6 +581,14 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 Some(px) => lots::with_parcels(|p| buy_portfolio(s, p, &id, Some(px))),
             }
         }
+        "portfolioQuote" => { let (b, k) = (bbls(a), arg(a, 1).as_f64()); ans(lots::with_parcels(|p| portfolio_quote_json(s, p, &b, k))) }
+        "portfolioSettlement" => { let (b, px) = (bbls(a), num(a, 1)); ans(lots::with_parcels(|p| portfolio_settlement_json(s, p, &b, px))) }
+        // the listing passed whole, as the screen holds it (null: not a listing)
+        "streetBookStats" => match serde_json::from_value::<PortfolioListing>(arg(a, 0).clone()) {
+            Ok(pf) => ans(lots::with_parcels(|p| street_book_stats(s, p, &pf))),
+            Err(_) => ans(Value::Null),
+        },
+        "onFundBook" => ans(Value::Bool(on_fund_book(s, &super::text(a, 0)))),
         "withdrawPortfolio" => { let id = super::text(a, 0); withdraw_portfolio(s, &id); in_place(Outcome::ok()) }
         _ => return None,
     })

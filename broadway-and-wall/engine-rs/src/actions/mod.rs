@@ -235,18 +235,37 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     Ok(format!("{}\u{1}{ret}", Value::Object(head)))
 }
 
+/// A read on `s` in place: `answer` without the copy it keeps to undo a refused action.
+fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
+    let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
+    crate::month::credit::loc_memo_clear();
+    let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let mut head = serde_json::Map::new();
+    if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
+    if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
+    let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
+    Ok(format!("{}\u{1}{ret}", Value::Object(head)))
+}
+
 /// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state
 /// month/mod.rs HELD keeps, the same slot the month's held steps and runner use, so the interface and the month share
-/// one copy. A read (`read`) answers on a copy and leaves the held state as it was, as a TypeScript read leaves the
+/// one copy. A read (`read`) answers on the held state and leaves it as it was (proved, not copied), as a TypeScript read leaves the
 /// store's object: `{err?, msg?}` + "\u{1}" + ret. An action runs on the held state and leaves its after-state held,
 /// and adds "\u{1}" + that state's JSON, or "" where the state is as it was (a refusal, or nothing to do: TypeScript
 /// hands back the very object it was given, and the switch does too).
 pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
     crate::month::with_held(|s| {
-        if read { return answer(name, &mut s.clone(), args); }
+        // a read answers on the held state itself, with no copy: rs-action --held proves every read arm leaves the
+        // state as it was (each later case finds the held state the first one left); a copy per read cost the page
+        // ~5 ms a call on a 2-month state (tools/iface-probe.mjs)
+        if read { return answer_read(name, s, args); }
         let before = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        // an action works on TypeScript's fresh copy (cloneState), whose views start empty: so do the held state's
+        // (month/heldviews.rs), and again after it if it changed the state, which is then a new object to the page
+        crate::month::heldviews::new_hold();
         let out = answer(name, s, args)?;
         let after = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        if after != before { crate::month::heldviews::new_hold(); }
         Ok(format!("{out}\u{1}{}", if after == before { "" } else { after.as_str() }))
     })
 }

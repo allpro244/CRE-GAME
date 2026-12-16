@@ -27,8 +27,8 @@ fn grade(args: &[Value], i: usize) -> Option<&'static str> { arg(args, i).as_str
 /// `resolveRec(parcels, game, bbl)`, and `f` on it; None where the parcel is not in the table.
 fn with_rec<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &JsMap<ParcelRecord>) -> R) -> Option<R> {
     lots::with_parcels(|p| {
-        let mut snap = lots::TownSnap::new(s, p);
-        let rec = lots::resolve_rec(p, s, &mut snap, bbl)?;
+        // the held state's records are resolved once (month/heldviews.rs rec)
+        let rec = crate::month::heldviews::rec(s, bbl, || { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) })?;
         Some(f(&rec, p))
     })
 }
@@ -264,7 +264,6 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (k)
         "sellerText" => or_null(crate::month::tables::get(crate::month::tables::SELLER_TEXT, &b).map(|t| serde_json::json!({ "label": t[0], "blurb": t[1], "holds": t[2] }))),
         // actions.ts
-        "siteDeeds" => ans(Value::from(screens::site_deeds(s, &b))),
         // (s, parcels, game.holdings[bbl], price)
         "saleExchangeNote" => {
             let price = num(args, 1);
@@ -277,24 +276,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // (ask, price)
         "counterFrom" => { let (ask, px) = (num(args, 0), num(args, 1)); ans(n(if ask > px { ask } else { px + crate::month::negotiation::PRICE_TICK })) }
-        // (s, parcels, bbl, years, review = "fixed")
-        "groundLeaseQuote" => {
-            let (years, review) = (num(args, 1), arg(args, 2).as_str().unwrap_or("fixed").to_string());
-            ans(lots::with_parcels(|p| crate::month::groundlease::ground_lease_quote_json(s, p, &b, years, &review)).unwrap_or(Value::Null))
-        }
         // firm.ts, firmMind.ts, storyline.ts (s, r): the firm by its id
-        "firmShort" => ans(Value::String(crate::month::privatecredit::firm_short(s))),
-        "firmName" => ans(Value::String(crate::month::buy::firm_name(s))),
-        "capitalLabel" => or_null(crate::month::tables::get(crate::month::tables::CAPITAL_LABEL, &b).map(|l| Value::String(l.into()))),
-        "mindOf" => or_null(s.rivals.iter().find(|r| r.id == b).map(|r| json(&crate::month::mind::mind_of(s, r)))),
         "labelOf" => or_null(s.rivals.iter().find(|r| r.id == b).map(|r| {
             let m = crate::month::mind::mind_of(s, r);
             let l = crate::month::tables::get(crate::month::tables::CAPITAL_LABEL, m.capital.as_str()).unwrap_or("");
             let mut c = l.chars();
             Value::String(c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()))
         })),
-        // demand.ts (s, parcels, block)
-        "blockReport" => ans(lots::with_parcels(|p| crate::month::demand::block_report(s, p, &b)).unwrap_or(Value::Null)),
         // standing.ts (n)
         "ordinal" => ans(Value::String(crate::month::summary::ordinal(num(args, 0)))),
         // streetRolls.ts (s, use)
@@ -303,20 +291,6 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             for k in s.econ.seekers.iter().flatten() { if k.r#use.as_str() == b { firms += 1.0; sf += k.want.0; } }
             ans(serde_json::json!({ "firms": n(firms), "sf": n(sf) }))
         }
-        // comps.ts (s, k?)
-        "salesYear" => ans(screens::sales_year(s, arg(args, 0).as_str())),
-        // dev.ts (plan, kind), (plan), (rec, s)
-        "takeoutHedgeCost" => {
-            let pl = arg(args, 0);
-            let f = |k: &str| pl.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
-            ans(n(screens::takeout_hedge_cost(f("commitment"), f("months"), &text(args, 1))))
-        }
-        "takeoutHedgeRequired" => {
-            let pl = arg(args, 0);
-            let f = |k: &str| pl.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
-            ans(Value::Bool(screens::takeout_hedge_required(f("commitment"), f("ltc"))))
-        }
-        "demolitionCost" => or_null(with_rec(s, &b, |rec, _| n(value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)))),
         // goals.ts (id)
         "goalDef" => ans(screens::goal_def(&b)),
         // holderLife.ts (s, parcels)
@@ -326,51 +300,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let j = s.cityJobs.as_ref().and_then(|v| v.get(num(args, 0) as usize));
             ans(j.and_then(|j| screens::job_trouble(s, j)).map_or(Value::Null, |(l, w)| serde_json::json!({ "label": l, "why": w })))
         }
-        // leasing.ts (loi, rentPsf, tiPsf, freeM?, bumpPct?)
-        "netEffectivePsf" => or_null(loi(args, 0).map(|l| n(crate::month::leasedesk::net_effective_psf(&l, num(args, 1), num(args, 2), opt(args, 3), opt(args, 4))))),
+        // leasing.ts
         "depositsHeld" => ans(n(screens::deposits_held(s))),
-        // (s, rec, h, idx)
-        "blendExtendQuote" => {
-            let i = num(args, 1);
-            or_null(with_held(s, &b, |rec, h| super::leasing::blend_extend_quote(s, rec, h, i).map_or(Value::Null, |q| serde_json::json!({
-                "idx": q.idx, "name": q.name, "sf": n(q.sf), "current": n(q.current), "market": n(q.market), "newRent": n(q.new_rent),
-                "addM": n(q.add_m), "newEndM": n(q.new_end_m), "giveUp": n(q.give_up), "cost": n(q.cost),
-            }))))
-        }
-        "leasableUses" => or_null(with_rec(s, &b, |rec, _| Value::from(crate::month::leasedesk::leasable_uses(rec)))),
-        // (h, month, use?)
-        "notReadySf" => { let (m, u) = (num(args, 1), arg(args, 2).as_str().map(String::from)); or_null(s.holdings.get(&b).map(|h| n(leasereads::not_ready_sf(h, m, u.as_deref())))) }
-        // (s, h, rec?): the record passed or not; autoAcceptToday on a copy of the state
-        "autoLeaseRule" => {
-            let with = arg(args, 1).as_bool().unwrap_or(false);
-            if s.holdings.get(&b).is_none() { return Some(ans(Value::Null)); }
-            let rec = if with { with_rec(s, &b, |rec, _| rec.clone()) } else { None };
-            let mut c = s.clone();
-            ans(Value::String(screens::auto_lease_rule(&mut c, &b, rec.as_ref())))
-        }
-        // (s, rec, h, h.tenants[i], parcels): on a copy of the state (the street's comparison reads the desks' views)
-        "renewalIntent" => {
-            let i = num(args, 1) as usize;
-            let Some(h) = s.holdings.get(&b).filter(|h| i < h.tenants.len()).cloned() else { return Some(ans(Value::Null)) };
-            let Some(rec) = with_rec(s, &b, |rec, _| rec.clone()) else { return Some(ans(Value::Null)) };
-            ans(lots::with_parcels(|p| {
-                let mut c = s.clone();
-                let mut dv = crate::month::streetmonth::DeskViews::new(p);
-                let r = crate::month::leasedesk::renewal_intent(&mut c, &mut dv, &rec, &h, i);
-                serde_json::json!({ "p": n(r.p), "why": r.why })
-            }))
-        }
-        // (rec, h, use?)
-        "unlettableRemainderSf" => { let u = arg(args, 1).as_str().map(String::from); or_null(with_held(s, &b, |rec, h| n(crate::month::leasedesk::unlettable_remainder_sf(rec, h, u.as_deref())))) }
         // mix.ts, proforma.ts (mix), propmarket.ts (e, k)
-        "mixName" => or_null(with_rec(s, &b, |rec, _| Value::String(screens::mix_name(rec)))),
         // (mix): passed as its entries, [use, share] in its key order (a JSON object argument would arrive with its keys
         // sorted); `mix[k] ?? 0`: a null share reads 0
         // dominantOf is answered by actions/dev.rs
         "capReadLine" => ans(screens::cap_read_line(&s.econ, &b).map_or(Value::Null, Value::String)),
-        // rivals.ts (s), (s, rec)
-        "marketAppetite" => ans(n(crate::month::firmdeals::market_appetite(s))),
-        "gradeOf" => or_null(with_rec(s, &b, |rec, _| Value::String(crate::month::flats::grade_of(s, rec).into()))),
         // sim.ts (s, parcels): on a copy of the state (the mark it may take)
         "firmOverheadMonthly" => ans(n(lots::with_parcels(|p| { let mut c = s.clone(); crate::month::monthclose::firm_overhead_monthly(&mut c, p) }))),
         // types.ts (v?)

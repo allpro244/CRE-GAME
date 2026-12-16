@@ -179,7 +179,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         "ownerAt" => lots::with_parcels(|p| owner_at(s, p, arg_str(a, 0))),
         "ownerById" => lots::with_parcels(|p| owner_by_id(s, p, arg_str(a, 0))),
-        // allOwners stays in TypeScript until mark_rival marks every firm as markRival does (seed 550991, r30, jittered)
+        "allOwners" => lots::with_parcels(|p| all_owners(s, p)),
         // ownerIndex(s, parcels): its books as [id, deeds] pairs in their order, and the firms' ids
         "ownerIndex" => lots::with_parcels(|p| {
             let idx = owner_index(s, p);

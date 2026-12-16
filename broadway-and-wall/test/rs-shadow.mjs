@@ -11,7 +11,7 @@
 // it arises, not as a drift some steps later.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-shadow.mjs --typed <dir> [--months 3] [--seeds 550991,12007] [--skip a,b] [--only a,b] [--max 3] [--levered]
+//   node test/rs-shadow.mjs --typed <dir> [--months 3] [--seeds 550991,12007] [--skip a,b] [--only a,b] [--max 3] [--levered] [--order]
 //
 // --levered: the player opens with a few levered deeds (test/rs-player.mjs), so the holdings loop's steps run
 // (tickLoan, once a deed); a new game's player owns none.
@@ -33,6 +33,20 @@ const SEEDS = arg("--seeds", "550991,12007").split(",").map(Number);
 const SKIP = new Set(arg("--skip", "").split(",").filter(Boolean));
 /** --only a,b: shadow these steps alone */
 const ONLY = arg("--only") ? new Set(arg("--only").split(",")) : null;
+// --order: also where Rust holds a map of numbers sorted and TypeScript does not (a map built through serde_json's Map,
+// which sorts): a later read that walks it (a tie-break, a sum) then walks it in another order
+const ORDER = process.argv.includes("--order");
+function order(a, b, path, out, max = 6) {
+  if (out.length >= max || !a || !b || typeof a !== "object" || typeof b !== "object" || a.__ta) return;
+  if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`, out, max); return; }
+  const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
+  // only a map of numbers (a mix, a table of shares): what a read walks for a sum or a tie-break. A record read by
+  // name (a firm's horizon, a negotiation's party) is a JSON value in Rust, which serde writes sorted, and means nothing
+  const numeric = kb.every((k) => typeof b[k] === "number");
+  const sorted = numeric && kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k);
+  if (sorted && ka.join() !== kb.join()) out.push(`${path}: keys in order ${ka.slice(0, 6).join(",")} (TypeScript) vs sorted ${kb.slice(0, 6).join(",")} (Rust)`);
+  for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
+}
 const MAX = Number(arg("--max", 3));
 
 function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -126,6 +140,7 @@ E.monthStepHook.on = (name, s, run, args) => {
   if (got.startsWith("error: ")) out.push(got.slice(0, 300));
   else {
     diff(want, JSON.parse(got), "$", out);
+    if (ORDER) order(want, JSON.parse(got), "$", out);
     // a step whose Rust arm returns what rs-step.mjs asks of it, where the month asks nothing (tickSplits)
     if (!(ret === undefined && RET_HARNESS.has(name)) && (ret !== undefined || gotRet !== undefined)) diff(ret === undefined ? null : JSON.parse(JSON.stringify(ret, replacer)), gotRet === undefined ? null : JSON.parse(gotRet, noNegZero), "return", out);
   }

@@ -56,7 +56,13 @@ func _ready() -> void:
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
 	# --- end buildings
+	if not OS.get_cmdline_user_args().has("--no-fit"):   # (dev: --no-fit leaves the old behaviour, to compare)
+		get_window().size_changed.connect(_fit_window)   # a resized or maximised window too (FULLSCREEN, below)
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--fullscreen-after="):   # (dev: F11 pressed by itself after this many seconds)
+			get_tree().create_timer(float(a.split("=")[1])).timeout.connect(toggle_fullscreen)
+		if a.begins_with("--grow-after="):   # (dev: the window grown to the whole screen, as a window manager would)
+			get_tree().create_timer(float(a.split("=")[1])).timeout.connect(func(): get_window().size = DisplayServer.screen_get_size())
 		if a.begins_with("--payload-file="):
 			_apply_city(JSON.parse_string(FileAccess.get_file_as_string(a.split("=")[1])))
 
@@ -343,8 +349,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey:
 		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
 		if e.pressed and e.keycode == KEY_F11:
-			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			toggle_fullscreen()
 		elif e.pressed and e.keycode == KEY_F2 and not typing:
 			set_walking(not walking)
 		elif e.pressed and e.keycode == KEY_F3:
@@ -975,3 +980,33 @@ func _size_pins() -> void:
 		halo.set_instance_color(k, c_h)
 		fill.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(r_f * mpp, 1, r_f * mpp)), e[0]))
 		fill.set_instance_color(k, c_f)
+
+
+# FULLSCREEN (F11). On Windows the 3D picture kept its windowed size after the switch: the city drew in
+# a box at the top left and the rest of the screen stayed grey, while the page over it filled the
+# screen. After a mode change, once the OS has settled the window's size, the root viewport is given
+# that size and the 3D render buffers are rebuilt (a 3D scale nudged and put back).
+func toggle_fullscreen() -> void:
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	_fit_window()
+
+
+var fitting := false
+func _fit_window() -> void:
+	if fitting:
+		return
+	fitting = true
+	for i in 3:
+		await get_tree().process_frame
+	var win := get_window()
+	var os_size := DisplayServer.window_get_size()
+	if win.size != os_size:
+		win.size = os_size
+	var vp := get_viewport()
+	var sc := vp.scaling_3d_scale
+	vp.scaling_3d_scale = sc + 0.01
+	await get_tree().process_frame
+	vp.scaling_3d_scale = sc
+	fitting = false
+	print("WINDOW %s, os %s, viewport %s" % [DisplayServer.window_get_mode(), os_size, vp.get_visible_rect().size])

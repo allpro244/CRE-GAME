@@ -23,3 +23,9 @@ The engine in Rust: each month runs in the game's own native engine (Rust).
 To play the months in the page's TypeScript instead, start it from a command prompt as
   GodotPanelsTest.exe -- --ts-engine
 Add --ipc-log to print the messages.
+
+The PC benchmark (BENCH.md): the game times itself on this PC and writes one zip to send back.
+In PowerShell, in this folder:
+  powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Quick     (about 30-40 minutes)
+  powershell -ExecutionPolicy Bypass -File .\bench.ps1            (the full set, about 2-3 hours)
+Leave the PC alone until it prints DONE, then send bench-<date>.zip.

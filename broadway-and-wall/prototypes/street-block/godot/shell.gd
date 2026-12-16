@@ -36,6 +36,7 @@ var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
+var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
 var last_os := Vector2i.ZERO
@@ -52,6 +53,9 @@ func _ready() -> void:
 	# the month runs in Rust natively by default (RUST_PORT_PLAN.md phase 5: conservation, identical months, browser math
 	# and speed passed; the owner saw it on Windows 2026-12-16); --ts-engine plays it in the page's TypeScript as before
 	eng = preload("res://engine_link.gd").new(_send, not _flag("--ts-engine"))
+	if _flag("--pcbench"):
+		pcb = preload("res://bench.gd").new(self)
+		add_child(pcb)
 	# --- buildings: lot outlines
 	marks = preload("res://lot_marks.gd").new()
 	add_child(marks)
@@ -100,7 +104,10 @@ func _ready() -> void:
 	# the page answers its reads and actions in its own Rust (the interface switch; the typed WebAssembly beside the
 	# page) by default, as the browser game does (src/engine/rustSetting.ts RUST_DEFAULT); --ts-page plays the panels
 	# in TypeScript (?rust=off). The month itself runs natively here unless --ts-engine (engine_link.gd).
-	web.set("url", "res://ui/index.html" + ("?rust=off" if _flag("--ts-page") else ""))
+	var query: Array = []
+	if _flag("--ts-page"): query.append("rust=off")
+	if pcb: query.append(pcb.page_query())
+	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
 	web.set_anchors_preset(Control.PRESET_FULL_RECT)
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
@@ -114,6 +121,8 @@ func _flag(name: String) -> bool:
 
 
 func _send(m: Dictionary) -> void:
+	if pcb:
+		pcb.note_out(str(m.get("t", "")), JSON.stringify(m).length())
 	if web:
 		web.call("post_message", JSON.stringify(m))
 		if _flag("--ipc-log"):
@@ -154,9 +163,17 @@ func _ws_shot(m: Dictionary) -> void:
 
 
 func _on_ipc(msg: String) -> void:
+	var t0 := Time.get_ticks_usec()
 	var m = JSON.parse_string(msg)
 	if typeof(m) != TYPE_DICTIONARY:
 		return
+	_on_ipc_msg(msg, m)
+	# the benchmark: every page message's size and the time it took here (parse and handling)
+	if pcb:
+		pcb.note_in(str(m.get("t", "")), msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
+
+
+func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
 	match str(m.get("t", "")):
@@ -235,7 +252,11 @@ func _on_ipc(msg: String) -> void:
 			owned_status = m.get("status", {})   # --- buildings: {bbl: {listed, distress}}
 			_build_owned(owned_list)
 		"city":
+			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
+			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
+		"bench-seg", "bench-cam", "bench-save":
+			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd
 			if atmo:

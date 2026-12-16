@@ -67,6 +67,10 @@ pub struct Abate { pub pct: f64, pub years: f64 }
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct Market {
+    /// Which market this is, for the land prices struck on it (month::value::LandPx): month::land::market_of stamps
+    /// each market it makes from the econ's fields (0: one made elsewhere, whose prices are kept only by its LandPx).
+    #[serde(skip)]
+    pub gen: u64,
     pub locIdxMean: Option<f64>,
     pub landIdx: f64,
     pub cpi: Option<f64>,

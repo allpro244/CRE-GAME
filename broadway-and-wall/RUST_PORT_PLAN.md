@@ -3822,6 +3822,13 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   s of a 3-month held run's Rust time. Both maps are read only by key, never iterated, so no number can move
   (rs-drive and rs-shadow identical). The held Rust steps, median of three: seed 550991 5.56 → 5.10 s, 12007 5.49
   → 4.71 s.
+- **Land prices kept per market** (month/value.rs LandPx, the sales session's, 2026-12-15; built on market_of's memo).
+  LandPx memoised value.ts landPsfNow's price per LandPx, and one is made at nearly every call site, so the memo died
+  young. A market market_of makes now carries a number (Market.gen, not serialised), and the prices struck on it are
+  kept by that number and the lot's kernel inputs (rec_buf, bit for bit) for every LandPx made on it, the last four
+  markets' at a time. The price is a pure function of those two, so no number moves. Held Rust steps, median of three
+  against market_of's memo alone: seed 550991 5.26 → 4.92 s, 12007 5.22 → 4.53 s; rs-drive --held --split and
+  rs-shadow identical.
 - No garbage collector: the ~10% of a month it takes today goes.
 - **The held month's speed (the switch-on cannot ship slower than TypeScript; sales session, 2026-12-15).**
   Measured on the rs-drive `--held` path (3 months, wasm typed build, a timer on every Rust call, JSON and GC). On

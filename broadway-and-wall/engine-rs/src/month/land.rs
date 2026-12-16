@@ -120,11 +120,14 @@ fn econ_fields(e: &Econ) -> Option<Value> {
 pub fn market_of(e: &Econ) -> Option<Market> {
     let v = econ_fields(e)?;
     if let Some(m) = LAST_MARKET.with(|c| c.borrow().as_ref().filter(|(k, _)| same(k, &v)).map(|(_, m)| m.clone())) { return m; }
-    let m = market_value(&v).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok);
+    let m = market_value(&v).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok)
+        .map(|mut m| { m.gen = MARKET_GEN.with(|g| { g.set(g.get() + 1); g.get() }); m });
     LAST_MARKET.with(|c| *c.borrow_mut() = Some((v, m.clone())));
     m
 }
 thread_local! {
+    /// The markets market_of has made (Market.gen): the land prices struck on one are kept by its number.
+    static MARKET_GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// market_of's last fields and what it made of them (None: refused).
     static LAST_MARKET: std::cell::RefCell<Option<(Value, Option<Market>)>> = const { std::cell::RefCell::new(None) };
 }

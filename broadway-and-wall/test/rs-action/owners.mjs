@@ -24,7 +24,9 @@ export default {
   ownerAt: { read: true, refused: (r) => r === null, ts: (s, [b]) => E.ownerAt(s, parcels, b), prep: ownerState, cases: (s) => someLots(s).map((b) => [b]) },
   ownerById: { read: true, refused: (r) => r === null, ts: (s, [id]) => E.ownerById(s, parcels, id), prep: ownerState,
     cases: (s) => [...(s.rivals ?? []).slice(0, 4).map((r) => r.id), ...someLots(s).map((b) => E.holderOf(s, parcels, b)?.id).filter(Boolean).slice(0, 4), "nobody"].map((id) => [id]) },
-  // allOwners is not replayed yet: on a jittered copy one firm far down the list (seed 550991's r30, 18 deeds) marks
-  // differently in Rust and TypeScript (markRival on a jittered economy), which reorders the list: open
+  // the whole register, ranked by assets: on a jittered copy most marks are NaN, so the order is V8's TimSort's own
+  // (firmops::js_sort_by); the index is struck per state in both (ownership.ts keeps it per state object)
+  allOwners: { read: true, noWhy: true, ts: (s) => E.allOwners(s, parcels), prep: ownerState, cases: () => [[]],
+    tag: (r) => `${r.length > 200 ? "200+" : "under 200"} owners, ${r.some((o) => o.failedM !== undefined) ? "a failed firm" : "no failed firm"}, ${r.some((o) => !Number.isFinite(o.sheet.assets)) ? "NaN marks" : "all marked"}` },
   ownerIndex: { read: true, noWhy: true, ts: (s) => { const i = E.ownerIndex(s, parcels); return { books: [...i.books.entries()], rivals: [...i.rivals.keys()] }; }, cases: () => [[]] },
 };

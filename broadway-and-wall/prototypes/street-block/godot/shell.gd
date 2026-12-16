@@ -249,6 +249,9 @@ func _on_ipc(msg: String) -> void:
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
 			apply_graphics(str(m.get("q", "")))
+		"display":
+			# the game's Display setting: windowed, borderless or exclusive fullscreen (DISPLAY, below)
+			set_display(str(m.get("mode", "")))
 		"vacancy":
 			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
 			vacancy_items = m.get("items", [])
@@ -1004,14 +1007,41 @@ func _size_pins() -> void:
 		fill.set_instance_color(k, c_f)
 
 
-# FULLSCREEN (F11). On Windows the 3D picture kept its windowed size after the switch: the city drew in
-# a box at the top left and the rest of the screen stayed grey, while the page over it filled the
-# screen. After a mode change, once the OS has settled the window's size, the root viewport is given
-# that size and the 3D render buffers are rebuilt (a 3D scale nudged and put back).
-func toggle_fullscreen() -> void:
-	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+# DISPLAY: windowed, borderless fullscreen, exclusive fullscreen (the game's Settings, {t:"display",mode};
+# F11 toggles windowed and borderless). Godot's own WINDOW_MODE_FULLSCREEN is not used for borderless: on
+# the owner's Windows PC (2026-12-16) it left the 3D city drawn in a box of about half the screen at the
+# top left, twice, while a plain window drew right. Borderless is therefore a plain window without its
+# frame, placed over the whole screen it is on. After every change (and any resize) the root window is
+# given the size the OS reports and the 3D buffers are rebuilt; the WINDOW line logs every size involved.
+var display := "windowed"
+var windowed_rect := Rect2i()
+func set_display(mode: String) -> void:
+	if not ["windowed", "borderless", "exclusive"].has(mode):
+		return
+	var scr := DisplayServer.window_get_current_screen()
+	if display == "windowed" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		windowed_rect = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+	display = mode
+	match mode:
+		"windowed":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			if windowed_rect.size.x > 0:
+				DisplayServer.window_set_size(windowed_rect.size)
+				DisplayServer.window_set_position(windowed_rect.position)
+		"borderless":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+			DisplayServer.window_set_position(DisplayServer.screen_get_position(scr))
+			DisplayServer.window_set_size(DisplayServer.screen_get_size(scr))
+		"exclusive":
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 	_fit_window()
+
+
+func toggle_fullscreen() -> void:
+	set_display("windowed" if display != "windowed" else "borderless")
 
 
 var fitting := false
@@ -1031,4 +1061,8 @@ func _fit_window() -> void:
 	await get_tree().process_frame
 	vp.scaling_3d_scale = sc
 	fitting = false
-	print("WINDOW %s, os %s, viewport %s" % [DisplayServer.window_get_mode(), os_size, vp.get_visible_rect().size])
+	var scr := DisplayServer.window_get_current_screen()
+	print("WINDOW %s mode %d: os window %s at %s, Window %s, viewport %s, screen %s scale %.2f dpi %d, content scale %s/%s, 3D scale %.2f" % [
+		display, DisplayServer.window_get_mode(), os_size, DisplayServer.window_get_position(), win.size,
+		vp.get_visible_rect().size, DisplayServer.screen_get_size(scr), DisplayServer.screen_get_scale(scr),
+		DisplayServer.screen_get_dpi(scr), win.content_scale_size, win.content_scale_factor, vp.scaling_3d_scale])

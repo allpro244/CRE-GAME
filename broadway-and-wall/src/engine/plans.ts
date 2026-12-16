@@ -759,28 +759,16 @@ function inputsOf(R: Rates, m: FirmMind, years: number | null, st: Stream | null
 }
 
 /**
- * A conversion's scheme on this shell, the same for every firm this month
- * (planReuseAt is the desk's arithmetic, on the market's construction terms).
- * KEPT FOR THE MONTH, NOT FOR THE STATE (competitor rebuild step 6.01): it
- * was keyed on the state alone and never dropped, so a run of months on one
- * copy (sim.ts advanceUntilAttention, a Year or Skip click) priced every
- * conversion on the scheme of the month it was first asked. It is keyed on
- * the month and dropped as the month closes (forgetPlanViews), as the
- * month's other views are.
+ * A conversion's scheme on this shell (planReuseAt is the desk's arithmetic, on the market's construction terms),
+ * READ WHEN IT IS ASKED (2026-12-15). It was remembered for the month from the first time it was asked (REUSE_MEMO),
+ * which is in the firms' own month (tickRivals); later steps move what it reads, and the tape's review (reviewTape)
+ * then priced a firm's walk-away on the scheme of hours before: seed 12007, month 16, a talk on 1001340006 walked at
+ * $590,000 where the scheme read then gives $591,000 (found by the Rust port's driven month, test/rs-drive.mjs,
+ * which reads it fresh; a fresh instance of this engine handed the same state agrees with it). Unmemoised the month
+ * is no slower (seed 12007, 16 months: 907 ms a month against 942).
  */
-const REUSE_MEMO = new WeakMap<GameState, { m: number; by: Map<string, ReturnType<typeof planReuseAt>> }>();
-export function forgetPlanViews(s: GameState): void {
-  REUSE_MEMO.delete(s);
-}
 function reuseScheme(s: GameState, parcels: ParcelTable, bbl: string): ReturnType<typeof planReuseAt> {
-  let memo = REUSE_MEMO.get(s);
-  if (!memo || memo.m !== s.month) { memo = { m: s.month, by: new Map() }; REUSE_MEMO.set(s, memo); }
-  const mm = memo.by;
-  if (mm.has(bbl)) return mm.get(bbl)!;
-  let p: ReturnType<typeof planReuseAt> = null;
-  try { p = planReuseAt(s, parcels, bbl, 0, "multifamily", undefined, MARKET_QUOTE); } catch { p = null; }
-  mm.set(bbl, p);
-  return p;
+  try { return planReuseAt(s, parcels, bbl, 0, "multifamily", undefined, MARKET_QUOTE); } catch { return null; }
 }
 
 /**

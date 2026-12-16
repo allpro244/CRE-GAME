@@ -13,10 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = join(ROOT, "src/godot");
-const ALLOW = {
-  // the Build desk / property 3D views run the old 3D layer headless in the Godot window (stopgap until they are drawn in Godot)
-  "src/godot/headlessCity.ts": ["@/map/real/RealCity"],
-};
+const ALLOW = {};
 
 const files = [];
 (function walk(d) {

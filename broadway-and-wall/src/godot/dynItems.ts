@@ -10,11 +10,12 @@
 import { jobTrouble } from "@/engine/jobTrouble";
 import { START_YEAR, type BuildingDesign, type GameState } from "@/engine/types";
 import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
+import { signatureParts, type Landmark } from "./landmarks";
 
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
 type LL = [number, number];
 /** The design fields Godot reads (world.gd _dyn_building). */
-export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown">;
+export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim">;
 export interface DynItem {
   bbl: string; cls: string; h: number; floors: number; year: number;
   cons?: boolean; prog?: number; stopped?: boolean; cov?: number;
@@ -27,22 +28,35 @@ export interface DynItem {
   /** the footprint (payload metres) and the form's tiers on it, where the design names a form */
   fp?: LL[];
   tiers?: { ring: LL[]; base: number; top: number }[];
+  /** a landmark form the player picked (design.signature): its parts, drawn in place of the block */
+  sig?: Landmark;
 }
 
 /** The lots in the payload's metres (cityPayload parcels[].ring), by bbl. */
 export type LotRings = Map<string, LL[]>;
 
-function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | undefined, cov: number | undefined, klass: string): DynItem {
+function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | undefined, cov: number | undefined, klass: string, seed: number): DynItem {
   if (!d) return it;
   const pick: DynDesign = {};
   if (d.facade) pick.facade = d.facade;
   if (d.roof) pick.roof = d.roof;
   if (d.crown) pick.crown = d.crown;
+  if (d.base) pick.base = d.base;
+  if (d.depth) pick.depth = d.depth;
+  if (d.depthAdd?.length) pick.depthAdd = d.depthAdd;
+  if (d.second) pick.second = d.second;
+  if (d.corner) pick.corner = d.corner;
   if (Object.keys(pick).length) it.design = pick;
   const lot = lots?.get(it.bbl);
   // a design measured before every form stood on the footprint (formRetained > 1) stands as the
   // plain block it was priced as (RealCity's rule)
   const form = d.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;
+  // a landmark form replaces the massing and the crown (RealCity's rule)
+  if (lot && lot.length >= 3 && d.signature) {
+    const fp = schemeFootprint(lot, Math.min(1, Math.max(0.3, cov ?? 0.78))) as LL[];
+    const sig = signatureParts(it.bbl, fp, it.h, klass, it.year, d, seed);
+    if (sig) { it.sig = sig; return it; }
+  }
   if (lot && lot.length >= 3 && form) {
     const fp = schemeFootprint(lot, Math.min(1, Math.max(0.3, cov ?? 0.78))) as LL[];
     const t = formTiers({ bbl: it.bbl, footprint: fp, lotRing: lot, hM: it.h, year: it.year, klass, form, stack: d.stack });
@@ -58,11 +72,12 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
 export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   const out: DynItem[] = [];
   const nowYear = START_YEAR + Math.floor(game.month / 12);
+  const seed = (game.citySeed ?? 1) >>> 0;
   const sites = new Set<string>();
   for (const d of Object.values(game.developments ?? {})) {
     const total = Math.max(1, d.deliverM - d.startM);
     const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
-    out.push(designed({ bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design, lots, d.coverage, d.use));
+    out.push(designed({ bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design, lots, d.coverage, d.use, seed));
     sites.add(d.bbl);
   }
   for (const j of game.cityJobs ?? []) {
@@ -85,7 +100,7 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
     const it: DynItem = { bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
     if (fresh) it.fresh = true;
     if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
-    out.push(it.h > 0 ? designed(it, b.design, lots, b.cov, b.class) : it);
+    out.push(it.h > 0 ? designed(it, b.design, lots, b.cov, b.class, seed) : it);
   }
   return out;
 }

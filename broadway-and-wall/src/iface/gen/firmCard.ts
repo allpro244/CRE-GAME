@@ -4,6 +4,6 @@ export * from "@/engine/firmCard";
 import * as T from "@/engine/firmCard";
 import { via } from "../runtime";
 
-export const beliefRows: typeof T.beliefRows = via("beliefRows", T.beliefRows, {"ret":"read","args":["state","json"]});
-export const cardLines: typeof T.cardLines = via("cardLines", T.cardLines, {"ret":"read","args":["state","json"]});
-export const latestPlan: typeof T.latestPlan = via("latestPlan", T.latestPlan, {"ret":"read","args":["state","parcels","json"]});
+export const beliefRows: typeof T.beliefRows = via("beliefRows", T.beliefRows, {"ret":"read","args":["state","rival"]});
+export const cardLines: typeof T.cardLines = via("cardLines", T.cardLines, {"ret":"read","args":["state","rival"]});
+export const latestPlan: typeof T.latestPlan = via("latestPlan", T.latestPlan, {"ret":"read","args":["state","flag","rival"]});

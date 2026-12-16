@@ -6,7 +6,7 @@ import { via } from "../runtime";
 
 export const cureWorkout: typeof T.cureWorkout = via("cureWorkout", T.cureWorkout, {"ret":"act","args":["state","parcels","bbl"]});
 export const deedInLieu: typeof T.deedInLieu = via("deedInLieu", T.deedInLieu, {"ret":"act","args":["state","parcels","bbl"]});
-export const deskCondition: typeof T.deskCondition = via("deskCondition", T.deskCondition, {"ret":"read","args":["json"]});
+export const deskCondition: typeof T.deskCondition = via("deskCondition", T.deskCondition, {"ret":"read","args":["lender"]});
 export const requestForbearance: typeof T.requestForbearance = via("requestForbearance", T.requestForbearance, {"ret":"act","args":["state","parcels","bbl"]});
 export const serviceWorkout: typeof T.serviceWorkout = via("serviceWorkout", T.serviceWorkout, {"ret":"act","args":["state","bbl","json","parcels"]});
 export const workoutMood: typeof T.workoutMood = via("workoutMood", T.workoutMood, {"ret":"read","args":["state","json","json"]});

@@ -4,7 +4,7 @@ export * from "@/engine/why";
 import * as T from "@/engine/why";
 import { via } from "../runtime";
 
-export const whyAt: typeof T.whyAt = via("whyAt", T.whyAt, {"ret":"read","args":["state","json"]});
+export const whyAt: typeof T.whyAt = via("whyAt", T.whyAt, {"ret":"read","args":["state","json"],"undef":true});
 export const whyChain: typeof T.whyChain = via("whyChain", T.whyChain, {"ret":"read","args":["state","json","json"]});
-export const whyGet: typeof T.whyGet = via("whyGet", T.whyGet, {"ret":"read","args":["state","json"]});
-export const whyLatest: typeof T.whyLatest = via("whyLatest", T.whyLatest, {"ret":"read","args":["state","json","json"]});
+export const whyGet: typeof T.whyGet = via("whyGet", T.whyGet, {"ret":"read","args":["state","json"],"undef":true});
+export const whyLatest: typeof T.whyLatest = via("whyLatest", T.whyLatest, {"ret":"read","args":["state","json","json"],"undef":true});

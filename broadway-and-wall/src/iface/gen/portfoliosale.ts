@@ -7,3 +7,4 @@ import { via } from "../runtime";
 export const acceptStreetBook: typeof T.acceptStreetBook = via("acceptStreetBook", T.acceptStreetBook, {"ret":"act","args":["state","parcels","json"]});
 export const buyPortfolio: typeof T.buyPortfolio = via("buyPortfolio", T.buyPortfolio, {"ret":"act","args":["state","parcels","json","json"]});
 export const offerStreetBook: typeof T.offerStreetBook = via("offerStreetBook", T.offerStreetBook, {"ret":"act","args":["state","parcels","json","json"]});
+export const streetBookStats: typeof T.streetBookStats = via("streetBookStats", T.streetBookStats, {"ret":"read","args":["state","parcels","json"]});

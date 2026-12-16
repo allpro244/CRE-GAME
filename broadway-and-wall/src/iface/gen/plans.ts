@@ -4,6 +4,5 @@ export * from "@/engine/plans";
 import * as T from "@/engine/plans";
 import { via } from "../runtime";
 
-export const bestPlan: typeof T.bestPlan = via("bestPlan", T.bestPlan, {"ret":"read","args":["state","parcels","json","rec","json","json"]});
-export const ownReadOf: typeof T.ownReadOf = via("ownReadOf", T.ownReadOf, {"ret":"read","args":["state","json","rec","bbl","json","json","json","json"]});
+export const bestPlan: typeof T.bestPlan = via("bestPlan", T.bestPlan, {"ret":"read","args":["state","parcels","rival","rec","unsent","unsent"]});
 export const streetReader: typeof T.streetReader = via("streetReader", T.streetReader, {"ret":"read","args":["json","json"]});

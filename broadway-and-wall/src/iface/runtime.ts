@@ -26,13 +26,27 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 export type Mode = "ts" | "rs" | "shadow";
 /** How an argument crosses: the held state, the town (Rust holds it), a reference into the held state, or JSON. */
 export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "bbl" | "json"
+  /** a lender of the state's (as its name), a desk's prices of the state's (as its key in econ.deskPx) */
+  | "lender" | "deskpx"
+  /** the state's own econ, kept as an empty place in the arm's arguments */
+  | "econslot"
+  /** a firm of the state's, as its id; a listing of the state's, as its bbl */
+  | "rival" | "listing"
+  /** an optional argument the arm takes as present or not (a town given, a state given) */
+  | "flag"
+  /** one field of the object (`field:name`), or the object's place in a list of the state's (`index:pnl`) */
+  | `field:${string}` | `index:${string}`
   /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
-  | "unsent";
+  | "unsent"
+  /** an optional cache of the state (a lookup the TypeScript call can be handed) the Rust arm builds from the held state: not sent */
+  | "derived";
 /** A wrapped function as its signature reads (tools/rs-iface-gen.mjs). */
 export interface Spec {
   /** "state": returns the state (a setter); "act": returns `{ s, err?, msg?, ... }`; "read": anything else */
   ret: "state" | "act" | "read";
   args: ArgKind[];
+  /** the read answers undefined, never null: Rust's JSON null is its undefined */
+  undef?: boolean;
 }
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
@@ -174,6 +188,8 @@ function hold(s: GameState, c: Count): string | null {
   return null;
 }
 
+/** An argument the TypeScript call left undefined (a trailing one is not sent at all). */
+const UNDEF = Symbol("undefined");
 /** The arguments as Rust's arm takes them (actions/mod.rs: after the state and the town), or why they cannot cross. */
 function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
   const out: unknown[] = [];
@@ -183,8 +199,22 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
     switch (spec.args[i]) {
       case "state": if (v !== s) return "a second state"; break;
       case "parcels": if (v !== town?.parcels()) return "another town"; break;
-      case "adj": if (v !== town?.adjacency()) return "another town"; break;
+      case "adj": if ((v ?? null) !== (town?.adjacency() ?? null)) return "another town"; break;
       case "econ": if (v !== s.econ) return "an econ not the state's"; break;
+      case "econslot": if (v !== s.econ) return "an econ not the state's"; out.push(null); lastRef = null; break;
+      case "lender": {
+        const l = v as { name?: string } | null;
+        if (!l || !(s.lenders ?? []).includes(l as never)) return "a lender not the state's";
+        out.push(l.name); lastRef = null;
+        break;
+      }
+      case "deskpx": {
+        const px = (s.econ as unknown as { deskPx?: Record<string, unknown> }).deskPx ?? {};
+        const k = Object.keys(px).find((x) => px[x] === v);
+        if (k === undefined) return "a desk's prices not the state's";
+        out.push(k); lastRef = null;
+        break;
+      }
       case "holding": {
         if (v == null) { out.push(null); lastRef = null; break; }
         const h = v as Holding;
@@ -197,7 +227,8 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         if (v == null) { out.push(null); lastRef = null; break; }
         const r = v as ParcelRecord;
         const own = town ? resolveRec(town.parcels(), s, r.bbl) : null;
-        if (!own || (own !== r && JSON.stringify(own, replacer) !== JSON.stringify(r, replacer))) return "a record not the state's";
+        // the same record, compared as the screen sees it (a record Rust answered has its keys in another order)
+        if (!own || (own !== r && shown(own) !== shown(r))) return "a record not the state's";
         if (lastRef !== r.bbl) out.push(r.bbl);
         lastRef = r.bbl;
         break;
@@ -214,10 +245,40 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         lastRef = typeof v === "string" ? v : null;
         break;
       case "unsent": if (v != null) return "an argument Rust does not take"; break;
-      default: out.push(v === undefined ? null : v); lastRef = null;
+      case "derived": break;
+      case "rival": {
+        const r = v as { id?: string } | null;
+        if (!r || !(s.rivals ?? []).includes(r as never)) return "a firm not the state's";
+        out.push(r.id); lastRef = null;
+        break;
+      }
+      case "listing": {
+        const l = v as { bbl?: string } | null;
+        if (l == null) { out.push(null); lastRef = null; break; }
+        if (!(s.listings ?? []).includes(l as never)) return "a listing not the state's";
+        out.push(l.bbl); lastRef = null;
+        break;
+      }
+      case "flag": out.push(v != null); lastRef = null; break;
+      default: {
+        const kind = spec.args[i];
+        if (kind.startsWith("field:")) { out.push(v == null ? null : (v as Record<string, unknown>)[kind.slice(6)] ?? null); lastRef = null; break; }
+        if (kind.startsWith("index:")) {
+          const list = (s as unknown as Record<string, unknown[] | undefined>)[kind.slice(6)] ?? [];
+          const k = list.indexOf(v);
+          if (k < 0) return `a row not in the state's ${kind.slice(6)}`;
+          out.push(k); lastRef = null;
+          break;
+        }
+        // JSON has no NaN or Infinity (a bid "not a number" would reach the arm as null): TypeScript answers it
+        if (typeof v === "number" && !Number.isFinite(v)) return "a number JSON cannot carry";
+        out.push(v === undefined ? UNDEF : v); lastRef = null;
+      }
     }
   }
-  return out;
+  // an argument the call left out is not sent: an arm can tell a bid not given from a bid given as null (buyListing)
+  while (out.length && out[out.length - 1] === UNDEF) out.pop();
+  return out.map((x) => (x === UNDEF ? null : x));
 }
 
 type Answer = { v: unknown } | { why: string };
@@ -238,7 +299,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   const [head, ret, after] = got.split("\u0001");
   const h = JSON.parse(head) as { err?: string; msg?: string };
   const r = JSON.parse(ret, reviver) as unknown;
-  if (spec.ret === "read") return { v: r };
+  if (spec.ret === "read") return { v: r === null && spec.undef ? undefined : r };
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
   let next = s;

@@ -241,6 +241,8 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
           out.push(k); lastRef = null;
           break;
         }
+        // JSON has no NaN or Infinity (a bid "not a number" would reach the arm as null): TypeScript answers it
+        if (typeof v === "number" && !Number.isFinite(v)) return "a number JSON cannot carry";
         out.push(v === undefined ? null : v); lastRef = null;
       }
     }

@@ -32,11 +32,11 @@ const HAND = {
   // the TypeScript call passes a Map, Set or function the Rust arm builds for itself from the state: they answer in
   // TypeScript until each wrapper drops that argument (the arms are proven by test/rs-action.mjs either way)
   // an optional cache the TypeScript call may pass and the Rust arm builds for itself from the held state (`kids`:
-  // childrenIndex(s); `building`: the town's open city jobs): "derived", not sent (the TypeScript function itself
-  // uses `kids ?? childrenIndex(s)`)
-  "actions:siteDeeds": { args: ["state", "bbl", "derived"] },
-  "actions:siteLotArea": { args: ["state", "parcels", "bbl", "derived"] },
-  "buybox:isOpenSite": { args: ["state", "parcels", "bbl", "derived"] },
+  // childrenIndex(s); `building`: the town's open city jobs): not sent, and a call that passes one answers in
+  // TypeScript ("unsent", as the Build desk's #1488 had it: nothing is assumed about a cache handed in)
+  "actions:siteDeeds": { args: ["state", "bbl", "unsent"] },
+  "actions:siteLotArea": { args: ["state", "parcels", "bbl", "unsent"] },
+  "buybox:isOpenSite": { args: ["state", "parcels", "bbl", "unsent"] },
   // occOf (a caller's own occupancy by use) is a function: Rust's arm does not take it ([bbl, condition, stabilised,
   // condIdx]), so a call that passes one answers in TypeScript
   "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
@@ -74,6 +74,20 @@ const HAND = {
   "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
   // the arm reads as the player ("you"); a screen may pass another firm's reader, which Rust's arm cannot take
   "plans:ownReadOf": { skip: "its reader is the player's in Rust's arm; another reader would be answered as the player" },
+  // counterTakeOdds' adjacency is unused (`_adjacency`); bestPlan's firm by id, its view and options not taken
+  "actions:counterTakeOdds": { args: ["state", "derived", "json", "json", "json"] },
+  "plans:bestPlan": { args: ["state", "parcels", "rival", "rec", "unsent", "unsent"] },
+  // answers JSON cannot carry: Infinity or NaN in the answer, a typed array, Maps
+  "leasing:autoLeaseYear": { skip: "its answer can hold Infinity (worst), which JSON cannot carry" },
+  "value:landRead": { skip: "its answer can hold Infinity (option.beta), which JSON cannot carry" },
+  "economy:economyByIndustry": { skip: "its answer can hold NaN (a margin), which JSON cannot carry" },
+  "value:landPricesFor": { skip: "it answers a Float64Array" },
+  "ownership:ownerIndex": { skip: "it answers Maps" },
+  // Rust's answer is not the whole of TypeScript's: rs-action compares 43 of the plan's fields, the screens read more
+  // (capToday, bid, ...); a port gap, not an adapter
+  "dev:planDevelopment": { skip: "Rust answers a subset of the plan (capToday, bid, ... missing)" },
+  // its arm takes a listing's ask, cond and condIdx; a screen's listing carries more (reserve, distress, floor)
+  "propmarket:bidRound": { skip: "its arm takes the listing's ask and condition only; a screen's listing carries more" },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index

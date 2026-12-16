@@ -19,7 +19,6 @@ export const groundbreakPurseForDesk: typeof T.groundbreakPurseForDesk = via("gr
 export const maxBuildable: typeof T.maxBuildable = via("maxBuildable", T.maxBuildable, {"ret":"read","args":["rec"]});
 export const partGrades: typeof T.partGrades = via("partGrades", T.partGrades, {"ret":"read","args":["rec","json"]});
 export const planAdaptiveReuse: typeof T.planAdaptiveReuse = via("planAdaptiveReuse", T.planAdaptiveReuse, {"ret":"read","args":["state","parcels","bbl","json","json"]});
-export const planDevelopment: typeof T.planDevelopment = via("planDevelopment", T.planDevelopment, {"ret":"read","args":["state","parcels","bbl","json","json","json","json","json","json","json","json","json"]});
 export const programCost: typeof T.programCost = via("programCost", T.programCost, {"ret":"read","args":["rec","state","json","json"]});
 export const programEffect: typeof T.programEffect = via("programEffect", T.programEffect, {"ret":"read","args":["state","rec","holding","json","json"]});
 export const proposeBuildToSuit: typeof T.proposeBuildToSuit = via("proposeBuildToSuit", T.proposeBuildToSuit, {"ret":"act","args":["state","parcels","bbl","json","json","json","json"]});

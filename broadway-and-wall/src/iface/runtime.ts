@@ -161,6 +161,8 @@ function hold(s: GameState, c: Count): string | null {
   return null;
 }
 
+/** An argument the TypeScript call left undefined (a trailing one is not sent at all). */
+const UNDEF = Symbol("undefined");
 /** The arguments as Rust's arm takes them (actions/mod.rs: after the state and the town), or why they cannot cross. */
 function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
   const out: unknown[] = [];
@@ -243,11 +245,13 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         }
         // JSON has no NaN or Infinity (a bid "not a number" would reach the arm as null): TypeScript answers it
         if (typeof v === "number" && !Number.isFinite(v)) return "a number JSON cannot carry";
-        out.push(v === undefined ? null : v); lastRef = null;
+        out.push(v === undefined ? UNDEF : v); lastRef = null;
       }
     }
   }
-  return out;
+  // an argument the call left out is not sent: an arm can tell a bid not given from a bid given as null (buyListing)
+  while (out.length && out[out.length - 1] === UNDEF) out.pop();
+  return out.map((x) => (x === UNDEF ? null : x));
 }
 
 type Answer = { v: unknown } | { why: string };

@@ -1,7 +1,7 @@
 //! THE STREET AND THE RECORD, READ: the player's standing, the investors' read of it and the views the Investors and
 //! street pages show, answered as TypeScript answers them and nothing moved (investors.ts cityAttractiveness;
 //! reputation.ts scaleMult, bandIdx, playerTerms, termsLine, rankStreet, nextBandNeeds, reputationNow; syndicate.ts ffAvailable,
-//! syndicateView; standing.ts ordinal, rivalEquity, streetStanding, positiveLeverage). A rival TypeScript takes as an
+//! syndicateView; standing.ts rivalEquity, streetStanding, positiveLeverage). A rival TypeScript takes as an
 //! object is asked here by its id.
 
 use serde_json::{json, Value};
@@ -12,7 +12,6 @@ use crate::month::maturities::Town;
 use crate::state::types::GameState;
 
 fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
-fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
 fn nums(v: Option<&Value>) -> Vec<f64> { v.and_then(Value::as_array).map_or_else(Vec::new, |x| x.iter().map(|n| n.as_f64().unwrap_or(f64::NAN)).collect()) }
 
 /// reputation.ts scaleMult: the player's reach by its place on the street by equity.
@@ -36,15 +35,6 @@ fn terms_line(hurdles: &[f64], promotes: &[f64]) -> String {
     }
     if first { parts.push("no promote".into()); }
     parts.join(" \u{b7} ")
-}
-
-/// standing.ts ordinal: 1st, 2nd, 3rd, 11th.
-fn ordinal(n: f64) -> String {
-    let v = n % 100.0;
-    if (11.0..=13.0).contains(&v) { return format!("{}th", number_to_string(n)); }
-    let d = n % 10.0;
-    let suf = if d == 1.0 { "st" } else if d == 2.0 { "nd" } else if d == 3.0 { "rd" } else { "th" };
-    format!("{}{suf}", number_to_string(n))
 }
 
 /// standing.ts positiveLeverage: the listings whose going-in yield beats the cheapest income desk that will lend on them.
@@ -101,7 +91,6 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         "scaleMult" => json!(scale_mult(s)),
         "bandIdx" => json!(investors::band_idx(arg_str(a, 0))),
         "ffAvailable" => json!(fundraise::ff_available(s)),
-        "ordinal" => json!(ordinal(arg_num(a, 0))),
         // termsLine(t): t as { hurdles, promotes }
         "termsLine" => { let t = a.first(); json!(terms_line(&nums(t.and_then(|t| t.get("hurdles"))), &nums(t.and_then(|t| t.get("promotes"))))) }
         "playerTerms" => {

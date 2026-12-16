@@ -100,29 +100,6 @@ pub(crate) fn ground_lease_quote(s: &GameState, p: &JsMap<ParcelRecord>, snap: &
     }
     Some(Quote { land, cap_pct, rent_yr: round(land * (cap_pct / 100.0)), step_pct, step_every_m, take_mult, fmv_cap_pct })
 }
-/// actions.ts groundLeaseQuote as the offer screen reads it: the whole object, its cash flow and its two notes.
-pub fn ground_lease_quote_json(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, years: f64, review: &str) -> Option<serde_json::Value> {
-    let mut snap = TownSnap::new(s, p);
-    let q = ground_lease_quote(s, p, &mut snap, bbl, years, review)?;
-    let n = |x: f64| serde_json::to_value(x).unwrap_or(serde_json::Value::Null);
-    let pad_only = years < T::GROUND_TOWER_TERM_MIN;
-    let tower = crate::fmt::number_to_string(T::GROUND_TOWER_TERM_MIN);
-    // groundLeaseExpenseBreakdown
-    let r = max(0.0, round(q.rent_yr));
-    Some(serde_json::json!({
-        "land": n(q.land), "rentYr": n(q.rent_yr), "capPct": n(crate::jsnum::fixed(q.cap_pct, 2)), "years": n(years), "review": review,
-        "stepPct": n(q.step_pct), "stepEveryM": n(q.step_every_m), "takeMult": n(q.take_mult), "fmvCapPct": n(q.fmv_cap_pct),
-        "padOnly": pad_only,
-        "cashFlow": { "grossRentYr": n(r), "propertyTaxYr": 0, "insuranceYr": 0, "operatingYr": 0, "tiAtSigning": 0, "brokerageAtSigning": 0, "legalAtSigning": 0, "netRentYr": n(r) },
-        "reviewNote": match review {
-            "fixed" => format!("+{}% every ten years (preferred by leasehold lenders)", crate::fmt::number_to_string(q.step_pct)),
-            "cpi" => "Annual CPI (2% floor, 4% cap); tracks inflation, not land value".to_string(),
-            _ => "FMV reset every 20 years, capped at 3.5%/yr compounded; shares land appreciation".to_string(),
-        },
-        "termNote": if pad_only { format!("Under {tower} years: pad sites only (shops, storage, dealerships). Towers need a longer term; improvements do not revert free.") }
-            else { format!("{tower}+ years: towers allowed; improvements revert with the land.") },
-    }))
-}
 
 /// dev.ts cityValueToReplacement and buildClimate.
 fn build_climate(s: &GameState) -> f64 {

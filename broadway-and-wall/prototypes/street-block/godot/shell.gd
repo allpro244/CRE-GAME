@@ -97,11 +97,10 @@ func _ready() -> void:
 	web.set("devtools", true)
 	web.set("autoplay", true)
 	web.set("data_directory", ProjectSettings.globalize_path("user://webview"))
-	# the month runs natively here unless --ts-engine (engine_link.gd). The page answers its reads and actions in its
-	# own Rust (the interface switch, ?iface=rs; the typed WebAssembly beside the page) only with --page-rs: with it on,
-	# the property file and the listings came up empty (owner, 2026-12-16; the interface's fixes are in review), so
-	# the panels read the state in TypeScript until the interface passes its checks (test/rs-iface.mjs --typed)
-	web.set("url", "res://ui/index.html" + ("?iface=rs" if _flag("--page-rs") else ""))
+	# the page answers its reads and actions in its own Rust (the interface switch; the typed WebAssembly beside the
+	# page) by default, as the browser game does (src/engine/rustSetting.ts RUST_DEFAULT); --ts-page plays the panels
+	# in TypeScript (?rust=off). The month itself runs natively here unless --ts-engine (engine_link.gd).
+	web.set("url", "res://ui/index.html" + ("?rust=off" if _flag("--ts-page") else ""))
 	web.set_anchors_preset(Control.PRESET_FULL_RECT)
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)

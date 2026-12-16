@@ -147,6 +147,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
     let mut reads: Vec<(String, Option<DeedRead>)> = Vec::new();
     let street = firmplans::street_reader("street", None);
     let lead_district: Vec<(String, Option<String>)> = { let town = Town::new(s, p); leads.iter().map(|l| (l.0.clone(), town.rec(s, &l.0).map(|r| r.district))).collect() };
+    // the pass's market: no step below writes the econ, so every town it reads is on this one (Town::with_market)
     let mk = super::land::market_of(&s.econ);
     for i in 0..s.rivals.len() {
         {
@@ -159,13 +160,13 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let m = mind::mind_of(s, &s.rivals[i]);
         let own: Vec<String> = s.rivals[i].bbls.clone();
         let mut present: Vec<(String, f64)> = Vec::new();
-        { let town = Town::new(s, p); for b in &own { if let Some(rec) = town.rec(s, b) { if !rec.district.is_empty() { match present.iter_mut().find(|x| x.0 == rec.district) { Some(x) => x.1 += 1.0, None => present.push((rec.district.clone(), 1.0)) } } } } }
+        { let town = Town::with_market(s, p, mk.clone()); for b in &own { if let Some(rec) = town.rec(s, b) { if !rec.district.is_empty() { match present.iter_mut().find(|x| x.0 == rec.district) { Some(x) => x.1 += 1.0, None => present.push((rec.district.clone(), 1.0)) } } } } }
         let shut = |s: &GameState, bbl: &str| s.rivals[i].doors.as_ref().and_then(|d| d.get(bbl)).map_or(0.0, |v| v.0) > t && s.rivals[i].namedAsk.as_ref().and_then(|n| n.get(bbl)).is_none();
         let mut seen: Vec<String> = Vec::new();
         let mut cand: Vec<String> = Vec::new();
         let add = |seen: &mut Vec<String>, cand: &mut Vec<String>, bbl: String| { if seen.contains(&bbl) || own.contains(&bbl) { return; } seen.push(bbl.clone()); cand.push(bbl); };
         if let Some(adj) = crate::state::ADJACENCY.with(|a| a.borrow().clone()) {
-            let town = Town::new(s, p);
+            let town = Town::with_market(s, p, mk.clone());
             for b in &own {
                 if town.rec(s, b).map(|r| r.class) != Some(AssetClass::Land) { continue; }
                 for n in adj.get(b).cloned().unwrap_or_default() { let root = s.merged.as_ref().and_then(|m| m.get(&n)).cloned().unwrap_or(n); add(&mut seen, &mut cand, root); }
@@ -183,7 +184,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
             add(&mut seen, &mut cand, b.clone());
         }
         let (deployable, lev, ticket, rate) = {
-            let town = Town::new(s, p);
+            let town = Town::with_market(s, p, mk.clone());
             let r = &s.rivals[i];
             let dep = position::position_of(s, Some(&town), r).deployable;
             let ticket = town.read(s, |lp, recs, _| room::ticket_of(s, lp, recs, r));
@@ -200,7 +201,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
                 let free = !owner_firm(s, bbl) && !is_civic_land(s, bbl) && !listed.iter().any(|x| x == bbl) && s.developments.get(bbl).is_none()
                     && !building.iter().any(|x| x == bbl) && t - s.lastTradeM.as_ref().and_then(|m| m.get(bbl)).map_or(-999.0, |v| v.0) >= 24.0;
                 if free {
-                    let town = Town::new(s, p);
+                    let town = Town::with_market(s, p, mk.clone());
                     if let Some(rec) = town.rec(s, bbl) {
                         let held = if rec.lotArea.0 > 0.0 { let mut snap = super::lots::TownSnap::new(s, p); super::owners::holder_of(s, p, &mut snap, bbl) } else { None };
                         if let Some(held) = held {
@@ -262,7 +263,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         for (bbl, _) in napkins.iter().take(l as usize) {
             let d = reads.iter().find(|x| &x.0 == bbl).unwrap().1.as_ref().unwrap();
             let (rec, ask) = (d.rec.clone(), d.ask);
-            let lim = { let town = Town::new(s, p); town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, &s.rivals[i], &rec, None, &firmplans::PlanOpts::default(), lot.as_ref()) }) };
+            let lim = { let town = Town::with_market(s, p, mk.clone()); town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, &s.rivals[i], &rec, None, &firmplans::PlanOpts::default(), lot.as_ref()) }) };
             let max_ = lim.as_ref().map_or(0.0, |l| l.max);
             if let Some(named) = s.rivals[i].namedAsk.as_ref().and_then(|n| n.get(bbl)).map(|v| v.0) {
                 if max_ < named { continue; }

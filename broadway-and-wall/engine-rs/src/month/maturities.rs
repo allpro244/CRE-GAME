@@ -31,6 +31,11 @@ impl<'p> Town<'p> {
     pub fn new(s: &GameState, p: &'p JsMap<ParcelRecord>) -> Town<'p> {
         Town { p, m: super::land::market_of(&s.econ), snap: RefCell::new(lots::TownSnap::new(s, p)) }
     }
+    /// A town on a market already made of the state's econ (`market_of`): a pass that makes one market and writes no
+    /// econ (deskcalls.rs desk_calls) reads its towns on it rather than making the same market again for each.
+    pub fn with_market(s: &GameState, p: &'p JsMap<ParcelRecord>, m: Option<crate::land::market::Market>) -> Town<'p> {
+        Town { p, m, snap: RefCell::new(lots::TownSnap::new(s, p)) }
+    }
     /// A read on the state as it stands: the land price, the lots resolved, a lot's schemes.
     pub fn read<'s, R>(&'s self, s: &GameState, f: impl FnOnce(&value::LandPx, super::room::Recs, &dyn Fn(&ParcelRecord) -> Option<Lot<'s>>) -> R) -> R {
         let lp = value::LandPx::new(&s.econ, self.m.as_ref());

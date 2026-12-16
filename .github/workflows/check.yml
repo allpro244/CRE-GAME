@@ -207,14 +207,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: steps 1 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/4
-          - part: steps 2 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/4
-          - part: steps 3 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/4
-          - part: steps 4 of 4
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 3/4
+          - part: steps 1 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/8
+          - part: steps 2 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/8
+          - part: steps 3 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/8
+          - part: steps 4 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 3/8
+          - part: steps 5 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 4/8
+          - part: steps 6 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 5/8
+          - part: steps 7 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 6/8
+          - part: steps 8 of 8
+            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 7/8
           - part: the whole-town readers
             args: --months 2 --seeds 550991 --fuzz 2 --steps $READERS
           # every ported step in Rust inside real months, on the state the step meets there (test/rs-shadow.mjs; ~2 min)

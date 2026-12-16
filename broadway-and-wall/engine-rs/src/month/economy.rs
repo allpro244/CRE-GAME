@@ -21,6 +21,8 @@ use super::why_econ::why_exports;
 
 /// N_IND: the industries.
 const N: usize = tb::INDUSTRY_IDS.len();
+/// N_IND, for the month's opening (migrateEconomy's guard).
+pub const N_IND: usize = N;
 const FLOORS: [&str; 3] = ["office", "retail", "industrial"];
 const NO_SEC: f64 = 255.0;
 

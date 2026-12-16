@@ -3860,6 +3860,39 @@ Left until one shows it; the fix then is the month's set in the state, or the mo
   s of a 3-month held run's Rust time. Both maps are read only by key, never iterated, so no number can move
   (rs-drive and rs-shadow identical). The held Rust steps, median of three: seed 550991 5.56 → 5.10 s, 12007 5.49
   → 4.71 s.
+- **Land prices kept per market** (month/value.rs LandPx, the sales session's, 2026-12-15; built on market_of's memo).
+  LandPx memoised value.ts landPsfNow's price per LandPx, and one is made at nearly every call site, so the memo died
+  young. A market market_of makes now carries a number (Market.gen, not serialised), and the prices struck on it are
+  kept by that number and the lot's kernel inputs (rec_buf, bit for bit) for every LandPx made on it, the last four
+  markets' at a time. The price is a pure function of those two, so no number moves. Held Rust steps, median of three
+  against market_of's memo alone: seed 550991 5.26 → 4.92 s, 12007 5.22 → 4.53 s; rs-drive --held --split and
+  rs-shadow identical.
+- **The held state's views** (engine-rs `month/heldviews.rs`, the sales session's, 2026-12-15). value.ts keeps the
+  blocks' skyline (corniceDatum, per block, built at the first read) and the town its trade areas read (drawSnap and
+  its memo, DRAW_ON) for as long as the state object lives in its month; a Rust step rebuilt both at every step. The
+  state held in Rust (month::hold_json) is one object while held, so its views are kept keyed to the hold (a generation
+  every hold bumps) and the month: the skyline block by block at the first read, the town at the step's first
+  TownSnap, shared by the stretch's steps with its trade-area memo. A re-hold starts them afresh; a lot split drops
+  the town (lots::forget_table); any other state (a replay's own JSON, a copy a step makes) reads as before. Held Rust
+  step time, 3 months, median of three: seed 550991 5.50 → 3.94 s, 12007 5.04 → 3.75 s; rs-drive --held (3 months
+  × 2 seeds with --split, 12 months on 550991, --levered on the loans' steps) and rs-shadow identical.
+- **A firm's founded mind kept** (month/mind.rs mind_of, the sales session's, 2026-12-15). A firm with no stored mind
+  had it founded anew (foundMind: its draws hashed from the seed, its principals' names and ages) at every read, ~0.5 s
+  of a held 3-month run. foundMind reads the seed, the month and the firm's id, capital, target leverage, birth, fund
+  vintage, founder and classes, nothing else: the minds founded are kept by exactly those (numbers bit for bit), so
+  no number moves. Held Rust steps, median of three: seed 550991 5.53 → 5.16 s, 12007 5.04 → 4.79 s; rs-drive
+  --held --split and rs-shadow identical.
+- **The firms' turn without a TypeScript stretch** (sim.ts, runner.rs; the sales session's, 2026-12-15). The yield
+  as the firms' turn opens (`yield "firms"`) was bracketed by monthMark "ts"/"rs" so that helper threads could read
+  the state and warm TypeScript's land memo, which changes no number (test/helpers-determinism.mjs). A month held in
+  Rust prices in Rust and never reads that memo, so the marks go: the yield reads and writes nothing, a caller with
+  helpers reads the state for them inside viaTs("firmsYield") (tickMonthWith), and a month held in Rust (rsDrive's
+  mark hook) skips them and keeps the state held. runner.rs drops ts("firmsYield"): monthSetup is the month's one
+  TypeScript entry (creation's). rs-drive --held --split (550991, 12007 × 3) identical, one mark crossing a month (at
+  its end); rs-shadow, rs-runner and rs-gaps as before; helpers-determinism's one thread and three helpers still
+  give the same hashes. (Its "in place" run, `owned`, differs at months 2-3 on main too: a finding for its owner.)
+  Rust has no land memo of its own yet (landPsfNow's): a pure-performance one, keyed on the lot's kernel inputs and
+  the market, is the next speed item on that path.
 - No garbage collector: the ~10% of a month it takes today goes.
 - **The held month's speed (the switch-on cannot ship slower than TypeScript; sales session, 2026-12-15).**
   Measured on the rs-drive `--held` path (3 months, wasm typed build, a timer on every Rust call, JSON and GC). On
@@ -3957,6 +3990,33 @@ and `advanceUntilAttention` on a played game, two seeds, 48 months: the same 77 
     Each case holds a fresh copy, so Rust's 74 s is crossings: ~0.17 s a hold at this size. In the game a state
     crosses once a month or once an action. A read also answers on a clone of the held state. Cost on the page is
     measured in PR 4.
+
+#### The month's opening in Rust (2026-12-15)
+
+The runner's month (month/runner.rs) no longer starts in TypeScript: `ts("monthSetup")` is gone. Its first entries
+are advanceMonth's prologue, `migrateHolderIds` and `registerMix` (When::Prologue: they run when the caller says the
+month is advanceMonth's, Ctx.prologue; a run of months, advanceUntilAttention, has none), then the set-up:
+`freshMonthViews`, `restoreCuts` (on Rust's table, state::PARCELS), `setRivalAdjacency` and `migrateEconomy`.
+freshMonthViews and setRivalAdjacency are TypeScript's module memory: Rust keeps no view across months and holds the
+adjacency it was handed, so its arms leave the state as it is, and a driver runs their TypeScript side anyway
+(rsDrive.ts sideOf, with restoreCuts' cut lots into the game's own table; none of the three gives the held state
+back). migrateEconomy and migrateHolderIds are guards: an old save's migration stays in TypeScript. advanceMonth's
+copy (cloneState) is no step: the held state is Rust's own, never the caller's object. In sim.ts the held mark now
+opens the month (before the prologue and the set-up), so a held month does not cross at its start. The runner's
+month has one TypeScript entry left, firmsYield. Proof: rs-runner (12 months, both seeds), rs-drive --held --split
+and rs-shadow --split (3 months, both seeds); a TypeScript-only game is unchanged (state-ab, 8 months, the same hashes).
+
+#### Rust's table is the table of record for cuts (2026-12-15)
+
+A lot cut by a split (tickSplits) or a save's cut lots (restoreCuts) are cut in Rust's table (state::PARCELS), and
+the game's TypeScript table, which serves the screens, is filled from it: the steps answer the lots added and every
+piece's record, and lotsplit.ts `adoptCuts` puts them in (new lots in the order Rust added them; the table's version
+moves). rsDrive.ts's tickSplits and restoreCuts sides adopt that answer, so neither gives the held state back. A load
+path goes through sim.ts `restoreCutsHere`: Rust's table where a driver is installed (engineSwitch.cuts, rsDrive.ts
+`rsCutter`: the sim worker, a harness), TypeScript's restoreCuts on the page, which carries no WebAssembly. A record
+Rust writes has its type's field order and no key for a field TypeScript clears to undefined; its values, and the
+table's order of lots, are TypeScript's. Proof: rs-load (each save's cuts, by TypeScript and through Rust's table,
+both seeds) and rs-drive --held --split (the months and the game's table after them).
 
 ### Phase 6 — the desktop app runs the native engine
 

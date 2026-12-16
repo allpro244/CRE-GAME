@@ -111,6 +111,8 @@ for (const seed of SEEDS) {
   let t = performance.now();
   for (let m = 1; m <= MONTHS; m++) { g = E.advanceMonth(g, parcels, bbls, adjacency); want.push(JSON.stringify(g, replacer)); }
   const tsMs = performance.now() - t;
+  // the game's table and lot list as TypeScript's month leaves them (a split it recorded cut into them)
+  const wantTable = JSON.stringify(parcels), wantBbls = bbls.join();
   // ...and driven by Rust wherever a step is ported
   // the table first (start() takes a fresh copy: --split's baseline run wrote a split into the last one), then the
   // hook, which loads that table into Rust
@@ -132,6 +134,15 @@ for (const seed of SEEDS) {
     for (const [k, n] of Object.entries(drive.why)) WHY[k] = (WHY[k] ?? 0) + n;
   }
   E.monthStepHook.on = null;
+  // ...and as the Rust-driven month leaves them: filled from Rust's table (rsDrive.ts adoptRet), the same lots in the
+  // same order with the same values as JSON keeps them
+  if (drive && !bad) {
+    const out = [];
+    diff(JSON.parse(wantTable), JSON.parse(JSON.stringify(parcels)), "parcels", out);
+    if (Object.keys(JSON.parse(wantTable)).join() !== Object.keys(parcels).join()) out.push("parcels: the lots in a different order");
+    if (wantBbls !== bbls.join()) out.push(`bbls: a different list (${wantBbls.split(",").length} vs ${bbls.length})`);
+    if (out.length) { bad++; console.error(`FAIL  seed ${seed}: the game's table after the Rust-driven months differs\n        ${out.join("\n        ")}`); }
+  }
   if (process.argv.includes("--split")) for (const sp of g.splits ?? []) console.log(`      --split: ${sp.parent} ${sp.done ? "recorded" : sp.lapsed ? `lapsed (${sp.lapsed})` : "pending"}, ${sp.pieces.filter((q) => parcels[q.bbl]).length} of ${sp.pieces.length} pieces in the table`);
   console.log(`      seed ${seed}: ${MONTHS} month(s), TypeScript ${(tsMs / 1000).toFixed(1)} s, Rust-driven ${((performance.now() - t) / 1000).toFixed(1)} s (${crossings} crossings of the state as JSON${HELD ? ", held in Rust between steps" : ", at every step"})`);
 }

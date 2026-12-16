@@ -5,7 +5,7 @@ import { cancelRaise, closeRaiseNow } from "@/engine/raise";
 import { create, type StateCreator } from "zustand";
 import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/engine/types";
-import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit, MILESTONES, restoreCuts } from "@/engine/sim";
+import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit, MILESTONES, restoreCutsHere } from "@/engine/sim";
 import { migrateHolderIds } from "@/engine/holderIds";
 import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/engine/cycleDigest";
 import { deliveryWorthCeremony } from "@/engine/deliveryNotice";
@@ -2629,7 +2629,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // save with two holdings can pass it.
     if (savedSeed === undefined) {
       // recorded splits are deeds: put their lots in the table before asking (engine/lotsplit.ts)
-      restoreCuts(saved, parcels);
+      restoreCutsHere(saved, parcels);
       const fits = Object.keys(saved.holdings).every((b) => parcels[b])
         && saved.listings.every((l) => parcels[l.bbl]);
       if (!fits) { toast("That save was made on a different city — it can't be loaded here.", "err"); return; }
@@ -2820,7 +2820,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // generator does not cut, and its listings and deeds name them. Asked before they were
       // put back, the gate below would refuse a campaign with a split lot on the tape.
       // In the order they were cut, because that order is the order the engine walks the town.
-      restoreCuts(saved, parcels);
+      restoreCutsHere(saved, parcels);
       // A save only fits if every deed in it exists in THIS town. It should,
       // because the town was rebuilt from the save's own three fields — this
       // catches a generator change that moved the lot lines under an old
@@ -2998,7 +2998,7 @@ useStore.subscribe((st, prev) => {
 useStore.subscribe((st) => {
   const g = st.game, parcels = st.parcels, city = st.city as (GeneratedCity & { splitsDrawn?: number[] }) | null;
   if (!g?.splits?.length || !parcels || !city) return;
-  const added = restoreCuts(g, parcels, st.bbls);
+  const added = restoreCutsHere(g, parcels, st.bbls);
   const drawn = new Set(city.splitsDrawn ?? []);
   const todo = g.splits.filter((sp) => sp.done && !drawn.has(sp.id));
   if (!todo.length) { if (added.length) useStore.setState({ bbls: [...st.bbls] }); return; }

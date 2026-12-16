@@ -60,10 +60,14 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     let start_m = s.month.0;
     let deliver_m = start_m + months;
     let Some(own) = o.firm_id.and_then(|id| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none())) else { return false };
-    let mut job = serde_json::json!({ "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": start_m, "deliverM": deliver_m, "mix": serde_json::to_value(&prog).unwrap() });
+    let mut job = serde_json::json!({ "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": start_m, "deliverM": deliver_m });
     if let Some(sp) = o.spec { job["spec"] = serde_json::json!(sp); }
     if plan.yield_on_cost.is_finite() { job["yoc"] = serde_json::json!(fixed(plan.yield_on_cost, 2)); }
-    s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(job).unwrap());
+    let mut job: GameStateCityJobsItem = serde_json::from_value(job).unwrap();
+    // THE PROGRAMME IN ITS OWN ORDER: through serde_json's Map it came back sorted, and a job's mix is walked (at
+    // delivery it is the building's mix, dev.ts: its class is the first largest share, and every read sums over it)
+    job.mix = Some(prog.clone());
+    s.cityJobs.get_or_insert_with(Vec::new).push(job);
     let name = s.rivals[own].name.clone();
     super::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
     let by_use = super::supply::programme_sf(super::supply::rentable_from_spec(sf, floors), &prog);

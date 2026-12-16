@@ -8,6 +8,8 @@ use wasm_bindgen::prelude::*;
 pub mod fmath;
 pub mod fmt;
 pub mod fxhash;
+#[cfg(feature = "typed-state")]
+pub mod fingerprint;
 pub mod jsmap;
 pub mod jsnum;
 pub mod jsvalue;

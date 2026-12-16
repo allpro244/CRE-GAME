@@ -38,10 +38,41 @@ function jobState(x) {
     else if (k === 5) (x.econ.deliveryQueue ??= []).forEach((p) => { if (p.bbl === j.bbl) p.status = "stalled"; });
   });
 }
+/** Holders with a dated situation: retired, divorcing, a partnership dissolved (lately or long ago), a buyout owed; street loans falling due with a gap or in default. */
+function pressureState(x) {
+  const m = x.month;
+  for (const st of Object.values(x.holderLife ?? {})) {
+    const v = rand();
+    if (v < 0.1) st.retiredM = m - (rand() < 0.7 ? 2 : 30);
+    else if (v < 0.2) st.divorce = { m: m - (rand() < 0.7 ? 1 : 20), how: rand() < 0.5 ? "buyout" : "sale" };
+    else if (v < 0.3) st.dissolvedM = m - (rand() < 0.7 ? 3 : 40);
+    else if (v < 0.38) (st.needs ??= []).push({ dueM: m + 6, usd: 2e6, ratePct: 7, sinceM: m - 1, what: "buyout", to: "the co-heirs" });
+  }
+  for (const l of Object.values(x.streetLoans ?? {})) {
+    const v = rand();
+    if (v < 0.25) { l.maturityM = m + Math.floor(rand() * 10); l.gap = rand() < 0.6 ? 5e5 : 0; }
+    else if (v < 0.3) l.status = "default";
+  }
+}
 const someDeeds = (s) => [...held(s), ...OTHER, ...bbls.filter((_, i) => i % 157 === 11).slice(0, 6), "0-none"];
 
 const HEADS = ["loi", "tenant-ask", "portfolio-bid", "watch", "broker", "fund-idle", "fund-review", "delivered", "bank-seized", "ti-book-fund", "reo", "early-look", "offer", "sale-bids", "contract-close", "nonrenew", "lease-roll", "capital-plan", "tenant-dark", "balloon", "sweep", "arrears", "renewed", "mezz-arrears", "mezz-balloon", "facility-balloon", "facility-sweep", "facility-arrears", "facility-called", "facility-accel", "facility-renewed", "capital-call", "workout", "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow", "street-book", "take-private", "line-over", "cash-runway", "cash", "ti-book", "sheet-review", "over", "unknown-kind"];
 export default {
+  bidRound: { read: true, refused: (r) => r === null || !r.bids.length, ts: (s, [b, ask, c, i]) => {
+    const rec = E.resolveRec(parcels, s, b);
+    if (!rec) return null;
+    const rd = E.bidRound(s, parcels, rec, { bbl: b, ask, reserve: 0, cond: c, condIdx: i });
+    return { bids: rd.bids.map((x) => ({ firm: x.r.id, max: x.max, bid: x.bid, afford: x.afford, plan: x.plan, kind: x.kind })), n: rd.n };
+  }, cases: (s) => [...held(s), ...s.listings.slice(0, 3).map((l) => l.bbl), "0-none"].flatMap((b) => { const p = s.holdings[b]?.costBasis ?? s.listings.find((l) => l.bbl === b)?.ask ?? 2e6; return [[b, p], [b, p * 1.3, "worn", 0.5]]; }) },
+  bestPlan: { read: true, refused: (r) => r === null, ts: (s, [id, b]) => { const r = s.rivals.find((x) => x.id === id), rec = E.resolveRec(parcels, s, b); return r && rec ? E.bestPlan(s, parcels, r, rec) : null; },
+    cases: (s) => (s.rivals ?? []).filter((r) => r.failedM === undefined).slice(0, 4).flatMap((r) => [...held(s).slice(0, 2), ...s.listings.slice(0, 3).map((l) => l.bbl), ...OTHER].map((b) => [r.id, b])) },
+  leaseOutlook: { read: true, refused: (r) => r === null, ts: (s, [b, u]) => E.leaseOutlook(s, parcels, b, u),
+    prep: (x) => { for (const h of Object.values(x.holdings ?? {})) { if (rand() < 0.5) h.tenants = h.tenants.filter(() => rand() < 0.4); if (rand() < 0.3) delete h.ask; } },
+    cases: (s) => [...held(s), "0-none"].flatMap((b) => [...USES, "lab"].map((u) => [b, u])) },
+  situationCard: { read: true, refused: (r) => r === null, ts: (s, [b]) => { const r = E.resolveRec(parcels, s, b), h = E.holderOf(s, parcels, b); return r && h && h.kind !== "lender" ? E.situationCard(s, r, b, h) : null; },
+    prep: (x) => { streetState(x); for (const [id] of Object.entries(x.holderExit ?? {}).slice(0, 2)) x.holderExit[id] = x.month - 2; },
+    cases: (s) => [...s.listings.slice(0, 6).map((l) => l.bbl), ...bbls.filter((_, i) => i % 157 === 11).slice(0, 6), ...held(s).slice(0, 1), "0-none"].map((b) => [b]) },
+  holdersUnderPressure: { read: true, refused: (r) => !r.length, ts: (s) => E.holdersUnderPressure(s, parcels), prep: pressureState, copies: 2, cases: () => [[]] },
   streetReader: { read: true, noWhy: true, ts: (s, a) => E.streetReader(...a), cases: () => [["you"], ["you", "Harbor & Pine"], ["r7", "Somebody"]] },
   ownReadOf: { read: true, noWhy: true, ts: (s, [b, p, c, i]) => { const r = E.resolveRec(parcels, s, b); return r ? E.ownReadOf(s, E.streetReader("you", s.firm?.short), r, b, p, c, i) : NaN; },
     prep: (x) => ACTIONS.saleProceedsToSeller.prep(x),

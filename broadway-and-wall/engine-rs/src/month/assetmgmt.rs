@@ -30,7 +30,7 @@ fn cond_grade(idx: f64) -> &'static str {
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 
 /// leasing.ts exclusiveGainM: the months of letting an exclusive's reach buys.
-fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
+pub fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
     let lam = 1.0 / max(1.0, months_to_let);
     let (mut s_in, mut s_ex, mut e_in, mut e_ex) = (1.0, 1.0, 0.0, 0.0);
     let mut t = 0.0;

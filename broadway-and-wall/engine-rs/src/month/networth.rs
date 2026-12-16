@@ -103,12 +103,16 @@ pub fn cip_equity(s: &GameState, bbl: &str) -> f64 {
     let Some(d) = s.developments.get(bbl) else { return 0.0 };
     max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0)
 }
-/// value.ts collateralAsIs: a worn building's value at an occupancy
+/// value.ts collateralAsIs: a worn building's as-is value holding `occ` of its feet, never under its dirt, on the
+/// town's land price as it stands.
 pub fn collateral_as_is(rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
     let m = land::market_of(e);
-    let lp = LandPx::new(e, m.as_ref());
+    collateral_as_is_at(&LandPx::new(e, m.as_ref()), rec, e, occ)
+}
+/// collateralAsIs on a land price the caller already holds (a Town's): the one body of the rule.
+pub fn collateral_as_is_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
     let cond = "worn";
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return val::asset_value(&lp, rec, e, cond, None); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return val::asset_value(lp, rec, e, cond, None); }
     let cap_y = val::cap_rate_for(rec, e, cond, None) / 100.0 + val::tax_rate(e) * val::tax_borne_share(rec);
     let noi_nat = val::noi_yr(rec, e, cond, true, None);
     let o = max(0.0, min(1.0, occ));
@@ -116,10 +120,11 @@ pub fn collateral_as_is(rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
     for u in lots::uses(rec) {
         let sf = lots::use_rentable_sf(rec, &u);
         let nat = rent::use_occupancy(rec, e, &u, true);
-        gap += sf * max(0.0, nat - o) * rent::appr_rent_psf_yr(rec, e, cond, &u, None);
+        let short = max(0.0, nat - o);
+        gap += sf * short * rent::appr_rent_psf_yr(rec, e, cond, &u, None);
     }
     let income = noi_nat / cap_y - val::lease_up_loss_pv(rec, e, rec.class.as_str(), gap, None);
-    max(max(0.0, income), val::land_appraisal_floor(&lp, rec, e, 0.0, 0.0))
+    max(max(0.0, income), val::land_appraisal_floor(lp, rec, e, 0.0, 0.0))
 }
 
 /// value.ts netWorth

@@ -2,7 +2,7 @@
 //! dev.ts, absorption.ts, pricing.ts, market.ts, history.ts, owners.ts, rivals.ts, actions.ts' sale reads, plates.ts; sim.ts, goals.ts and standing.ts's
 //! summaries, month/summary.rs; batches 3 and 4, the screens' reads, month/screens.rs): each runs the Rust port of the TypeScript function on the state
 //! summaries, month/summary.rs; batch 3, the screens' reads, month/screens.rs; batch 5, value.ts's ask, flats,
-//! occupancy and income reads): each runs the Rust port of the TypeScript function on the state
+//! occupancy and income reads; batch 6, its disclosure, tax, income and lot reads): each runs the Rust port of the TypeScript function on the state
 //! as handed, leaves it untouched, and answers the function's return value (`ret`, JSON: NaN and Infinity read
 //! null, as JSON.stringify writes them).
 //!
@@ -366,11 +366,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "mixName" => or_null(with_rec(s, &b, |rec, _| Value::String(screens::mix_name(rec)))),
         // (mix): passed as its entries, [use, share] in its key order (a JSON object argument would arrive with its keys
         // sorted); `mix[k] ?? 0`: a null share reads 0
-        "dominantOf" => {
-            let mut m: JsMap<JsNum> = JsMap::new();
-            for e in arg(args, 0).as_array().into_iter().flatten() { if let Some(k) = e.get(0).and_then(Value::as_str) { m.set(k, JsNum(e.get(1).and_then(Value::as_f64).unwrap_or(0.0))); } }
-            ans(Value::String(crate::month::devmonth::dominant_of(&m).into()))
-        }
+        // dominantOf is answered by actions/dev.rs
         "capReadLine" => ans(screens::cap_read_line(&s.econ, &b).map_or(Value::Null, Value::String)),
         // rivals.ts (s), (s, rec)
         "marketAppetite" => ans(n(crate::month::firmdeals::market_appetite(s))),
@@ -421,6 +417,48 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 match lots::resolve_rec(p, s, &mut snap, &b) { Some(rec) => screens::newer_stock(s, p, &mut snap, &rec, since, lim), None => Value::Null }
             }))
         }
+        // ---- batch 6: value.ts's disclosure, tax, income and lot reads (the existing ports)
+        // (s, bbl): the paper a listing or an open conversation sent over
+        "disclosureFor" => ans(holding::disclosure_for(s, &b).map_or(Value::Null, |d| {
+            let mut m = serde_json::Map::new();
+            if let Some(r) = d.roll { m.insert("roll".into(), json(&r)); }
+            if let Some(x) = d.occ { m.insert("occ".into(), n(x)); }
+            if let Some(c) = d.cond { m.insert("cond".into(), Value::String(c.into())); }
+            if let Some(x) = d.cond_idx { m.insert("condIdx".into(), n(x)); }
+            if let Some(x) = d.res_rent_psf { m.insert("resRentPsf".into(), n(x)); }
+            Value::Object(m)
+        })),
+        // (rec, h, econ): the holding's own, or with the roll value given ({ ...h, assessed }, the appeal's bill)
+        "grossTaxYr" => {
+            let a = opt(args, 1);
+            or_null(with_held(s, &b, |rec, h| { let mut hv = holding::HoldView::of(h); if a.is_some() { hv.assessed = a; } n(holding::gross_tax_yr(rec, &hv, &s.econ)) }))
+        }
+        // (rec, econ, condition, condIdx?)
+        "incomeValueAsIs" => {
+            let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2));
+            or_null(with_rec(s, &b, |rec, _| {
+                let mk = crate::month::land::market_of(&s.econ);
+                n(value::income_value_as_is(&value::LandPx::new(&s.econ, mk.as_ref()), rec, &s.econ, c, i))
+            }))
+        }
+        // (rec, econ, site = false)
+        "lotStatementYr" => {
+            let site = arg(args, 1).as_bool().unwrap_or(false);
+            or_null(with_rec(s, &b, |rec, _| {
+                let mk = crate::month::land::market_of(&s.econ);
+                let (park, carry, noi) = value::lot_statement_at(&s.econ, &value::LandPx::new(&s.econ, mk.as_ref()), rec, site);
+                serde_json::json!({ "park": n(park), "carry": n(carry), "noi": n(noi) })
+            }))
+        }
+        // (rec, econ, condition, stabilised = false, condIdx?): no occOf (a function does not cross)
+        "noiLines" => {
+            let (c, st, i) = (grade(args, 1).unwrap_or(""), arg(args, 2).as_bool().unwrap_or(false), opt(args, 3));
+            or_null(with_rec(s, &b, |rec, _| json(&value::noi_lines(rec, &s.econ, c, st, i))))
+        }
+        // (s, rec, game.holdings[bbl])
+        "ownedHoldingNoiYrFromRec" => or_null(with_held(s, &b, |rec, h| n(crate::month::credit::owned_holding_noi_yr_from_rec(s, rec, h)))),
+        // (s, bbl)
+        "siteAtWork" => ans(Value::Bool(crate::month::mark::site_at_work(s, &b))),
         _ => return None,
     })
 }

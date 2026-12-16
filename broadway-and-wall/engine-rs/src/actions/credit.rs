@@ -60,6 +60,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             Some(mut l) => json!(crate::month::signing::recast_payment(&mut l, arg_num(a, 1))),
             None => Value::Null,
         },
+        // cityLoanBook is answered by actions/loanbook.rs (proven on jittered states too)
         "privateBookFace" => json!(crate::month::privatecredit::private_book_face(s)),
         // deskCondition(l): the lender by name
         "deskCondition" => match s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == arg_str(a, 0)) {

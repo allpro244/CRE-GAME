@@ -12,10 +12,14 @@
 use crate::state::types::GameState;
 use serde_json::Value;
 
+pub mod acquire;
+pub mod assembly;
 pub mod attention;
 pub mod buy;
+pub mod buybox;
 pub mod buying;
 pub mod city;
+pub mod comps;
 pub mod credit;
 pub mod debt;
 pub mod debtreads;
@@ -24,12 +28,18 @@ pub mod dev;
 pub mod filings;
 pub mod firmreads;
 pub mod fund;
+pub mod groundlease;
 pub mod jv;
 pub mod leasehold;
+pub mod leasereads;
 pub mod leasing;
 pub mod lendersreads;
+pub mod loanbook;
 pub mod mix;
 pub mod offmarket;
+pub mod opening;
+pub mod owners;
+pub mod paper;
 pub mod peers;
 pub mod portfolio;
 pub mod purchase;
@@ -37,11 +47,17 @@ pub mod queries;
 pub mod quotes;
 pub mod reads;
 pub mod recap;
+pub mod renovation;
 pub mod sell;
 pub mod settings;
+pub mod sitegeo;
 pub mod standing;
 pub mod stories;
+pub mod storyline;
 pub mod street;
+pub mod study;
+pub mod takeprivate;
+pub mod valuereads;
 pub mod views;
 pub mod zoning;
 
@@ -104,14 +120,51 @@ pub fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::N
 pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
 pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
 
+thread_local! {
+    /// The action's arguments as sent: an object argument read through `Value` comes back with its keys sorted, and
+    /// where an action reads an object's ORDER (a use mix: its dominant use is the first key holding the largest
+    /// share) it reads the argument from this text (`ordered_arg`), in which JsMap keeps the keys as written.
+    static RAW_ARGS: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// A branch of an action not ported yet, named by the action (`unported`): action_json answers an error rather
+    /// than a state, so a caller plays that call in TypeScript.
+    static UNPORTED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+/// This call takes a branch Rust does not have yet; the answer is an error naming it.
+pub fn unported(why: &str) -> Outcome {
+    UNPORTED.with(|u| *u.borrow_mut() = Some(why.to_string()));
+    Outcome::ok()
+}
+/// An argument in its written order (see RAW_ARGS).
+#[derive(serde::Deserialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum Ordered { Obj(crate::state::JsMap<Ordered>), Arr(Vec<Ordered>), Num(f64), Text(String), Bool(bool), Null(()) }
+/// The argument at `i`, its object keys in the order they were written; None where the arguments do not parse.
+pub fn ordered_arg(i: usize) -> Option<Ordered> {
+    RAW_ARGS.with(|r| serde_json::from_str::<Vec<Ordered>>(&r.borrow()).ok()).and_then(|v| v.into_iter().nth(i))
+}
+/// A use mix argument (`{ office: 0.5, multifamily: 0.5 }`), in its written order; `path` walks into an object
+/// argument (custom.mix). None where it is absent or not an object of numbers.
+pub fn ordered_mix(i: usize, path: &[&str]) -> Option<crate::state::JsMap<crate::state::JsNum>> {
+    let mut v = ordered_arg(i)?;
+    for k in path { v = match v { Ordered::Obj(m) => m.get(k).cloned()?, _ => return None }; }
+    let Ordered::Obj(m) = v else { return None };
+    let mut out = crate::state::JsMap::new();
+    for (k, x) in m.0.iter() { match x { Ordered::Num(n) => out.set(k, crate::state::JsNum(*n)), _ => return None } }
+    Some(out)
+}
+
 /// Every module's actions, one a line in alphabetical order (a new module adds its own line, so modules landing at
 /// once do not touch the same one): each answers its own names and None for the rest. No two answer the same name,
 /// so the order decides nothing.
 type Run = fn(&str, &mut GameState, &[Value]) -> Option<Outcome>;
 const RUNS: &[Run] = &[
+    acquire::run,
+    assembly::run,
     buy::run,
+    buybox::run,
     buying::run,
     city::run,
+    comps::run,
     credit::run,
     debt::run,
     debtreads::run,
@@ -120,43 +173,80 @@ const RUNS: &[Run] = &[
     filings::run,
     firmreads::run,
     fund::run,
+    groundlease::run,
     jv::run,
     leasehold::run,
+    leasereads::run,
     leasing::run,
     lendersreads::run,
+    loanbook::run,
     mix::run,
     offmarket::run,
+    opening::run,
+    owners::run,
+    paper::run,
     peers::run,
     portfolio::run,
     purchase::run,
     queries::run,
     reads::run,
     recap::run,
+    renovation::run,
     sell::run,
     settings::run,
+    sitegeo::run,
     stories::run,
+    storyline::run,
     street::run,
+    study::run,
+    takeprivate::run,
+    valuereads::run,
     zoning::run,
 ];
 
 /// The action `name` on the state `text` with `args`.
 pub fn action_json(name: &str, args: &str, text: &str) -> Result<String, String> {
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
+    let tail = answer(name, &mut s, args)?;
+    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    Ok(format!("{out}\u{1}{tail}"))
+}
+/// The action `name` with `args` on the state `s`, in place: `{err?, msg?}` + "\u{1}" + what else it returned. One body
+/// for `action_json` (a state's JSON) and `call_held` (the state held in Rust).
+fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
+    RAW_ARGS.with(|r| r.replace(args.to_string()));
+    UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    let Some(o) = RUNS.iter().find_map(|run| run(name, &mut s, &args)) else { return Err(format!("no action {name} in Rust")) };
-    if o.err.is_some() && !o.keep { s = before; }
+    let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
+    if o.err.is_some() && !o.keep { *s = before; }
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
     else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
-    let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
     let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
-    Ok(format!("{out}\u{1}{}\u{1}{ret}", Value::Object(head)))
+    Ok(format!("{}\u{1}{ret}", Value::Object(head)))
+}
+
+/// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state
+/// month/mod.rs HELD keeps, the same slot the month's held steps and runner use, so the interface and the month share
+/// one copy. A read (`read`) answers on a copy and leaves the held state as it was, as a TypeScript read leaves the
+/// store's object: `{err?, msg?}` + "\u{1}" + ret. An action runs on the held state and leaves its after-state held,
+/// and adds "\u{1}" + that state's JSON, or "" where the state is as it was (a refusal, or nothing to do: TypeScript
+/// hands back the very object it was given, and the switch does too).
+pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
+    crate::month::with_held(|s| {
+        if read { return answer(name, &mut s.clone(), args); }
+        let before = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        let out = answer(name, s, args)?;
+        let after = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
+        Ok(format!("{out}\u{1}{}", if after == before { "" } else { after.as_str() }))
+    })
 }

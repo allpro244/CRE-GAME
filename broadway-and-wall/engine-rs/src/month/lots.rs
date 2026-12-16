@@ -73,7 +73,8 @@ fn vertical_core_sf(plate: f64, floors: Option<f64>) -> f64 {
     let lift = fl >= 5.0 || (fl >= 3.0 && plate >= 3000.0);
     T::CORE_STAIRS_SF + if lift { T::CORE_LIFT_SF } else { 0.0 }
 }
-fn core_loss(plate: f64, floors: Option<f64>) -> f64 { 0.07 + vertical_core_sf(plate, floors) / max(400.0, plate) }
+/// coreLoss: the share of a floor the core takes.
+pub fn core_loss(plate: f64, floors: Option<f64>) -> f64 { 0.07 + vertical_core_sf(plate, floors) / max(400.0, plate) }
 /// rentableRatio.
 pub fn rentable_ratio(plate: f64, floors: Option<f64>) -> f64 { clamp(1.0 - core_loss(plate, floors), 0.72, 0.92) }
 fn floors_of(rec: &ParcelRecord) -> f64 { max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 }) }
@@ -381,7 +382,8 @@ pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f
 }
 
 /// The town as the month's first trade-area read found it (value.ts drawSnap): each deed's floor area and floor area x live demand.
-pub struct TownSnap { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64, memo: HashMap<(String, u64), f64> }
+/// (`memo` is read only by key, so it takes the fast hasher: crate::fxhash.)
+pub struct TownSnap { area: Vec<f64>, ad: Vec<f64>, w: f64, d: f64, memo: crate::fxhash::FxMap<(String, u64), f64> }
 impl TownSnap {
     pub fn new(s: &GameState, parcels: &JsMap<ParcelRecord>) -> TownSnap {
         let n = parcels.len();
@@ -394,7 +396,7 @@ impl TownSnap {
             ad[i] = a * live_demand(s, p.demandScore.0, &p.block);
             w += a; d += ad[i];
         }
-        TownSnap { area, ad, w, d, memo: HashMap::new() }
+        TownSnap { area, ad, w, d, memo: Default::default() }
     }
 }
 /// tradeAreaDemand: the demand of the trade area round a lot, weighted by floor area.

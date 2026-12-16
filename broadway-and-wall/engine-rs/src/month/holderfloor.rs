@@ -81,7 +81,12 @@ pub fn holdings_of(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Town
 
 /// ownership.ts holderAccounts' sheet: its assets, debt and cash (rounded), and its year's NOI and net.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Accounts { pub assets: f64, pub debt: f64, pub cash: f64, pub noi: f64, pub net: f64 }
+pub struct Accounts { pub assets: f64, pub debt: f64, pub cash: f64, pub noi: f64, pub net: f64,
+    /// the statement's lines before rounding, and the sheet's assets and debt unrounded (ownership.ts's owner card)
+    pub raw: RawAccounts }
+/// holderAccounts' sums as it adds them: the owner card's statement rounds each, and its LTV and equity read them whole.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RawAccounts { pub assets: f64, pub debt: f64, pub noi: f64, pub leasing: f64, pub capex: f64, pub ga: f64, pub interest: f64, pub amort: f64 }
 
 /// ownership.ts deedNote: the note against one deed today, its rate, and what it amortises in a year.
 fn deed_note(s: &GameState, h: &Holder, bbl: &str, value: f64, dirt: bool, noi: f64, klass: &str, condition: Option<&str>) -> (f64, f64, f64) {
@@ -132,7 +137,7 @@ pub fn holder_accounts(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::
         Some(k) => max(0.0, round(k.0)),
         None => round(hb::holder_reserve(inc_noi - inc_net, inc_noi, 0.0)),
     };
-    Accounts { assets: round(assets), debt: round(debt), cash, noi: inc_noi, net: inc_net }
+    Accounts { assets: round(assets), debt: round(debt), cash, noi: inc_noi, net: inc_net, raw: RawAccounts { assets, debt, noi, leasing, capex, ga, interest, amort } }
 }
 
 // ------------------------------------------------------------- the keep and the premium it reveals

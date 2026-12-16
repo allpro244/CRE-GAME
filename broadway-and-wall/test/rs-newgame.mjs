@@ -53,7 +53,14 @@ function diff(a, b, path, out, max = 12) {
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") { if (a !== b) out.push(`${path}: ${JSON.stringify(a)?.slice(0, 120)} vs ${JSON.stringify(b)?.slice(0, 120)}`); return; }
   if (Array.isArray(a) !== Array.isArray(b)) { out.push(`${path}: array vs object`); return; }
   if (Array.isArray(a)) {
-    if (a.length !== b.length) { out.push(`${path}: length ${a.length} vs ${b.length}`); return; }
+    if (a.length !== b.length) {
+      out.push(`${path}: length ${a.length} vs ${b.length}`);
+      // a list of deeds (the tape, a book): which deeds each side has that the other does not
+      const ids = (xs) => xs.map((x) => (x && typeof x === "object" ? x.bbl : x)).filter((x) => typeof x === "string");
+      const ia = ids(a), ib = ids(b);
+      if (ia.length || ib.length) out.push(`${path}: only in TypeScript ${ia.filter((x) => !ib.includes(x)).slice(0, 8).join(",") || "-"}; only in Rust ${ib.filter((x) => !ia.includes(x)).slice(0, 8).join(",") || "-"}`);
+      return;
+    }
     for (let i = 0; i < a.length; i++) diff(a[i], b[i], `${path}[${i}]`, out, max);
     return;
   }
@@ -74,6 +81,10 @@ function order(a, b, path, out, max = 6) {
   if (sorted && ka.join() !== kb.join()) out.push(`${path}: keys in order ${ka.slice(0, 6).join(",")} (TypeScript) vs sorted ${kb.slice(0, 6).join(",")} (Rust)`);
   for (const k of ka) order(a[k], b[k], `${path}.${k}`, out, max);
 }
+
+/** Steps ported but not yet replayed, and why (none: every step newGame and firstListings name is replayed). */
+const PENDING = {
+};
 
 let checked = 0, bad = 0;
 const fail = (what, out) => { bad++; console.error(`FAIL  ${what}:\n        ${out.join("\n        ")}`); };
@@ -99,17 +110,36 @@ for (const n of ["Hollis Ward Capital Partners", "  Corbin & Co.  ", "Trust", "A
 console.log(`ok    pieces: normalizeSetup, generateFirmName, shortFirmName`);
 
 // ── the games ──
+/** The current city's table as text (each game opens on a fresh copy of it). */
+let PARCELS_TEXT = "null";
 /** The steps replayed, and how often each moved the state. */
 const ran = {}, moved = {};
 /** What each step is handed besides the state, as newGame hands it. */
-const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [] };
-function open(seed, parcels, setupName, where) {
+const ARGS = { openingNews: (cash0, parcels) => [cash0, !!parcels], initLenders: (_c, parcels) => [!!parcels], initRivals: (_c, parcels) => [!!parcels], publishOpeningPrices: () => [], ensureMinds: () => [], ensureHolderLives: () => [], openingCapSurvey: (_c, parcels) => [!!parcels], openingLandSurvey: (_c, parcels) => [!!parcels], reconcileDemand: (_c, parcels) => [!!parcels], settleOpeningRates: () => [], restrikeOpeningBooks: (_c, parcels) => [!!parcels],
+  migrateHolderIds: () => [], syncStreetRolls: () => [], registerMix: () => [], growOpeningHouseholds: () => [], seedOpeningPipeline: () => [], openingFirmReviews: () => [], refreshListingsOpening: () => [], cityLoanScale: () => [], playerSpace: () => [], noteFirmLive0: () => [], markOpeningBooks: () => [], ensureTeams: () => [],
+  inheritPortfolio: (_c, parcels, setup) => [!!(parcels && E.normalizeSetup(setup ?? {}).inherit && setup)] };
+function open(seed, parcels0, setupName, where) {
   const setup = SETUPS[setupName];
+  // each game on its own copy of the table, the same one handed to Rust: firstListings writes the table (a lot's
+  // conversion), and the next game must not open on what this one wrote
+  const parcels = parcels0 && JSON.parse(PARCELS_TEXT);
+  if (parcels0) rs.parcels_load(PARCELS_TEXT);
   const cash0 = 2_500_000 + seed % 7 * 500_000;
   E.newGameStepHook.on = (name, s, run) => {
     const before = JSON.stringify(s, replacer);
+    if (name === "initRivals") E.openingProbe.on = true;
     run();
     // the state as opened: Rust builds it from newGame's own arguments
+    // initRivals' deal (before any firm is made: the target, the seats, each deed's party) against rivals.ts openingProbe
+    if (name === "initRivals" && parcels) {
+      const want = JSON.parse(JSON.stringify(E.openingProbe.last ?? null));
+      E.openingProbe.on = false;
+      const got = call("openingDeal", [], before).ret;
+      const out = [];
+      diff(want, got, "deal", out);
+      checked++; ran.openingDeal = (ran.openingDeal ?? 0) + 1; moved.openingDeal = (moved.openingDeal ?? 0) + 1;
+      if (out.length) fail(`seed ${seed} ${where?.citySize} setup ${setupName} openingDeal`, out);
+    }
     if (name === "openGame") {
       const out0 = [];
       const got = JSON.parse(call("openGame", [seed, cash0, setup ?? null, where ?? null, !!parcels]).ret);
@@ -123,8 +153,9 @@ function open(seed, parcels, setupName, where) {
       return;
     }
     if (!ARGS[name] && !["restampOpeningHistory"].includes(name)) return;
+    if (PENDING[name]) return;
     const after = JSON.stringify(s, replacer);
-    const args = ARGS[name] ? ARGS[name](setup?.sandbox ? E.SANDBOX_CASH : cash0, parcels) : [];
+    const args = ARGS[name] ? ARGS[name](setup?.sandbox ? E.SANDBOX_CASH : cash0, parcels, setup) : [];
     const got = call(name, args, before).state;
     const out = [];
     diff(JSON.parse(after), JSON.parse(got), "$", out);
@@ -132,23 +163,71 @@ function open(seed, parcels, setupName, where) {
     if (after !== before) moved[name] = (moved[name] ?? 0) + 1;
     if (out.length) fail(`seed ${seed} ${where?.citySize ?? "no parcels"} setup ${setupName} ${name}`, out);
   };
-  try { E.newGame(seed, parcels, cash0, setup, where); } finally { E.newGameStepHook.on = null; }
+  // RS_STREET=1: each grown month of the opening street (streetRolls.ts openingStreetHook) replayed too
+  if (process.env.RS_STREET) E.openingStreetHook.on = (name, s, run, ref, housed) => {
+    const before = JSON.stringify(s, replacer);
+    run();
+    const got = call(name, [ref ?? null, housed], before).state;
+    const out = [];
+    diff(JSON.parse(JSON.stringify(s, replacer)), JSON.parse(got), "$", out);
+    checked++; ran[name] = (ran[name] ?? 0) + 1; moved[name] = (moved[name] ?? 0) + 1;
+    if (out.length) { fail(`seed ${seed} ${where?.citySize} setup ${setupName} ${name} month ${s.month}`, out); process.exit(1); }
+  };
+  // ...and its first listings (sim.ts firstListings), each of its steps replayed the same way
+  try { const g = E.newGame(seed, parcels, cash0, setup, where); if (parcels) E.firstListings(g, parcels, Object.keys(parcels)); } finally { E.newGameStepHook.on = null; E.openingStreetHook.on = null; }
 }
 for (const size of SIZES) {
   const t0 = performance.now();
   const city = makeCity(PROCEDURAL, REFERENCE_SEED, { size, streets: "natural" });
+  // the load path's normalizeParcels, on the raw table with every fifth building filed "mixed" (an old table's
+  // kind: no generated town has one), compared as text (the key order is the table's). The first town only:
+  // mix.ts deriveMix keeps what it derived by bbl in module memory (DERIVED), so a second town in the same process
+  // reads the first town's mix for a bbl both share; Rust keeps nothing between tables.
+  if (size === SIZES[0]) {
+    const raw = structuredClone(city.parcels);
+    Object.values(raw).forEach((r, i) => { if (i % 5 === 2 && r.class !== "land") { r.class = "mixed"; delete r.mix; } });
+    const want = JSON.stringify(E.normalizeParcels(structuredClone(raw)));
+    const got = call("normalizeParcels", [JSON.stringify(raw)]).ret;
+    checked++; ran.normalizeParcels = (ran.normalizeParcels ?? 0) + 1; if (want !== JSON.stringify(raw)) moved.normalizeParcels = (moved.normalizeParcels ?? 0) + 1;
+    if (got !== want) { const out = []; diff(JSON.parse(want), JSON.parse(got), "parcels", out); if (!out.length) out.push("same values, different text (key order)"); fail(`${size} normalizeParcels`, out); }
+  }
   E.normalizeParcels(city.parcels);
   const { parcels } = city;
-  { const n = rs.parcels_load(JSON.stringify(parcels)); if (String(n).startsWith("error")) { console.error(`rs-newgame: parcels_load: ${n}`); process.exit(1); } }
+  PARCELS_TEXT = JSON.stringify(parcels);
+  { const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-newgame: parcels_load: ${n}`); process.exit(1); } }
   piece("stockFromParcels", [], E.stockFromParcels(parcels));
   const where = { citySize: city.size, cityLots: Object.keys(parcels).length };
   for (const seed of SEEDS) for (const name of SETUP_NAMES) open(seed, parcels, name, where);
+  // the load path's restoreCuts: a game whose firms recorded two lot splits (cut in that order, a third filed and not
+  // yet done), its table restored in TypeScript and in Rust, the lots added and the whole table compared
+  {
+    const g = E.newGame(SEEDS[0], parcels, 2_500_000, undefined, where);
+    const deeds = g.rivals.flatMap((r) => r.bbls.map((b) => [r, b])).filter(([, b]) => parcels[b]?.lotArea > 4000).slice(0, 3);
+    deeds.forEach(([r, b], i) => {
+      const P = parcels[b], a = Math.round(P.lotArea / 2);
+      const piece = (bbl, area, j) => ({ bbl, a: area, f: (P.lotFront ?? 25) / 2, d: P.lotDepth ?? 100, c: [P.centroid[0] + j * 1e-4, P.centroid[1]] });
+      (g.splits ??= []).push({ id: 3 - i, parent: b, cuts: [], n: 2, pieces: [piece(b, a, 0), piece(`${b}-s${3 - i}`, P.lotArea - a, 1)], kind: "minor", filedM: 0, doneM: 2, cost: 3e4, odds: 1, by: r.id, ...(i < 2 ? { done: true } : {}) });
+    });
+    g.cutOrder = g.splits.filter((sp) => sp.done).map((sp) => "s:" + sp.id).reverse();
+    const table = structuredClone(parcels);
+    rs.parcels_load(PARCELS_TEXT);
+    const want = E.restoreCuts(g, table, Object.keys(table));
+    const got = call("restoreCuts", [], JSON.stringify(g)).ret;
+    const out = [];
+    diff(want, got, "added", out);
+    diff(JSON.parse(JSON.stringify(table)), JSON.parse(call("parcelsDump", [], JSON.stringify(g)).ret), "parcels", out);
+    checked++; ran.restoreCuts = (ran.restoreCuts ?? 0) + 1; if (want.length) moved.restoreCuts = (moved.restoreCuts ?? 0) + 1;
+    if (out.length) fail(`${size} restoreCuts`, out);
+    rs.parcels_load(PARCELS_TEXT);
+  }
   console.log(`ok    ${size} (${where.cityLots} lots): ${SEEDS.length} seed(s) x ${SETUP_NAMES.length} setup(s), ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }
 for (const seed of SEEDS) open(seed, undefined, "none", undefined);
+for (const [k, why] of Object.entries(PENDING)) console.log(`      pending ${k}: ${why}`);
 for (const [k, n] of Object.entries(ran)) {
   console.log(`      ${k}: moved the state in ${moved[k] ?? 0} of ${n} replays`);
-  if (!moved[k]) { console.error(`FAIL  ${k} never moved a state: the replay proves nothing about it`); bad++; }
+  // migrateHolderIds on a new game is its guard alone (the game opens at the current ids): nothing to move
+  if (!moved[k] && k !== "migrateHolderIds") { console.error(`FAIL  ${k} never moved a state: the replay proves nothing about it`); bad++; }
 }
 console.log(`${bad ? "FAIL" : "ok  "}  rs-newgame: ${checked} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

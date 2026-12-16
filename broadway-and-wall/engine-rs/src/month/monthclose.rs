@@ -251,25 +251,6 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
 }
 
-/// value.ts collateralAsIs: a worn building's as-is value holding `occ` of its feet, never under its dirt.
-pub fn collateral_as_is(lp: &super::value::LandPx, rec: &ParcelRecord, e: &Econ, occ: f64) -> f64 {
-    use super::value as V;
-    let cond = "worn";
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return V::asset_value(lp, rec, e, cond, None); }
-    let cap_y = V::cap_rate_for(rec, e, cond, None) / 100.0 + V::tax_rate(e) * V::tax_borne_share(rec);
-    let noi_nat = V::noi_yr(rec, e, cond, true, None);
-    let o = max(0.0, crate::jsnum::min(1.0, occ));
-    let mut gap = 0.0;
-    for u in lots::uses(rec) {
-        let sf = lots::use_rentable_sf(rec, &u);
-        let nat = super::rent::use_occupancy(rec, e, &u, true);
-        let short = max(0.0, nat - o);
-        gap += sf * short * super::rent::appr_rent_psf_yr(rec, e, cond, &u, None);
-    }
-    let income = noi_nat / cap_y - V::lease_up_loss_pv(rec, e, rec.class.as_str(), gap, None);
-    max(max(0.0, income), V::land_appraisal_floor(lp, rec, e, 0.0, 0.0))
-}
-
 /// value.ts portfolioMark: (net worth, gross asset value) in one walk of the book.
 pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) {
     let mut snap = lots::TownSnap::new(s, p);
@@ -335,7 +316,7 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
             if n.perf == NotePerf::Performing { nw += n.basis.0; continue; }
             let Some(rec) = town.rec(s, &n.bbl) else { continue };
             let occ = s.rivals.iter().find(|x| x.id == n.obligorId).and_then(|r| r.occ).map_or(0.5, |v| v.0);
-            let c = town.read(s, |lp, _, _| collateral_as_is(lp, &rec, &s.econ, occ));
+            let c = town.read(s, |lp, _, _| super::networth::collateral_as_is_at(lp, &rec, &s.econ, occ));
             nw += crate::jsnum::min(n.basis.0, round(c));
         }
     }
@@ -629,7 +610,7 @@ pub(crate) fn capture_balance_snapshot(s: &mut GameState, p: &JsMap<ParcelRecord
             if n.perf == NotePerf::Performing { notes_val += n.basis.0; continue; }
             let Some(rec) = town.rec(s, &n.bbl) else { continue };
             let occ = s.rivals.iter().find(|x| x.id == n.obligorId).and_then(|r| r.occ).map_or(0.5, |v| v.0);
-            let c = town.read(s, |lp, _, _| collateral_as_is(lp, &rec, &s.econ, occ));
+            let c = town.read(s, |lp, _, _| super::networth::collateral_as_is_at(lp, &rec, &s.econ, occ));
             notes_val += crate::jsnum::min(n.basis.0, round(c));
         }
     }

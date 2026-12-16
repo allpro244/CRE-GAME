@@ -15,7 +15,8 @@ import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
-import { standHeadlessCity, watchDesignPreview } from "./headlessCity";
+import { watchDeskFits } from "@/ui/deskMeasure";
+import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
 import { marksMessage, namesMessage } from "./mapMarks";
 import type { BuildingVolume } from "@/map/volume";
@@ -140,7 +141,7 @@ export function startGodotBridge() {
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on
     // (an unconditional setFps re-rendered the top bar every second, as on the old map)
-    if (m.t === "fps") { const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
+    if (m.t === "fps") { if (cityBuild?.phase === "building") cityBuild = { phase: "drawn" }; const s0 = useStore.getState(); if (s0.fpsOn) s0.setFps(Math.round(Number((m as { v?: number }).v ?? 0))); return; }
     const st = useStore.getState();
     if (st.phase !== "playing") return;
     if (m.t === "click") { if (m.bbl) st.focus(m.bbl, true); else st.select(null); }
@@ -155,6 +156,11 @@ export function startGodotBridge() {
   let lensKey = "";
   let skyKey = "";
   let citySent: unknown = null;
+  // the Performance panel's city line (cityBuild.ts): Godot draws the city; the desk's fits are
+  // worked out from the lots (deskMeasure.ts), since no map layer draws its preview here
+  let cityBuild: CityBuildState | undefined;
+  setCityBuildSource(() => cityBuild);
+  watchDeskFits();
   let lotRings: LotRings | undefined;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
@@ -203,16 +209,11 @@ export function startGodotBridge() {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
       send({ t: "city", city });
+      cityBuild = { phase: "building" };   // Godot builds it as the message lands; its next frame says it is up
       const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
       namesKey = JSON.stringify(nm); send(nm);
       projection.reset();
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
-    }
-    // the Build desk's and the property file's 3D views draw from the old map's layer, stood up
-    // headless (nothing drawn: headlessCity.ts) once the city and its game are both here: the layer
-    // is seeded with the game's citySeed, as MapView plants it
-    if (s.city && s.game) {
-      try { standHeadlessCity(s.city, s.game.citySeed ?? 1, s.game.month); watchDesignPreview(); } catch (e) { console.warn("godot: headless city failed", e); }
     }
     if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
       const items = dynItems(s.game, lotRings);

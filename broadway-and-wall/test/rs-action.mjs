@@ -3,7 +3,7 @@
 // the whole state after it, the error, the message and whatever else it returns compared.
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
-//   node test/rs-action.mjs --typed <dir> [--months 6] [--seeds 550991,12007] [--actions drawLoc,...] [--fuzz 3] [--shard i/n] [--cases N]
+//   node test/rs-action.mjs --typed <dir> [--months 6] [--seeds 550991,12007] [--actions drawLoc,...] [--fuzz 3] [--shard i/n] [--cases N] [--held]
 //
 // The states are a game's months in which the player bought buildings with loans (so a debt action has
 // something to act on), each also jittered `--fuzz` times; on odd copies an action's PREP shapes the state
@@ -14,6 +14,7 @@ import { ACTIONS, E, EARLIER, appWhere, bbls, adjacency, city, parcels, rand, re
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
+const HELD = process.argv.includes("--held");
 if (!TYPED) { console.error("rs-action: --typed <dir> (node tools/engine-rs.mjs --typed-state <dir>)"); process.exit(2); }
 const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 const MONTHS = Number(arg("--months", 6));
@@ -27,9 +28,13 @@ const CASES = Number(arg("--cases", 0));
 // the modules' actions (test/rs-action/<module>.mjs, one per engine-rs actions module), merged in alphabetical order:
 // an action runs on its own seed, so the order moves nothing but which part of a --shard run takes it
 const MODULES = [
+  "acquire",
+  "assembly",
   "buy",
+  "buybox",
   "buying",
   "city",
+  "comps",
   "credit",
   "debt",
   "debtreads",
@@ -38,23 +43,35 @@ const MODULES = [
   "filings",
   "firmreads",
   "fund",
+  "groundlease",
   "jv",
   "leasehold",
+  "leasereads",
   "leasing",
   "lendersreads",
+  "loanbook",
   "mix",
   "offmarket",
+  "opening",
+  "owners",
+  "paper",
   "peers",
   "portfolio",
   "purchase",
   "queries",
   "reads",
   "recap",
+  "renovation",
   "sell",
   "settings",
+  "sitegeo",
   "standing",
   "stories",
+  "storyline",
   "street",
+  "study",
+  "takeprivate",
+  "valuereads",
   "views",
   "zoning",
 ];
@@ -137,12 +154,31 @@ for (const seed of SEEDS) {
             // a read-only quote returns a plain object: the state must come back as it went in, and "refused" is a why
             // (or what its `refused` says)
             const { s: after, err, msg, ...rest } = A.read ? { s: st0 ? null : JSON.parse(text1, reviver), err: (A.refused ? A.refused(r) : r?.why) ? (r?.why ?? "refused") : undefined, read: r } : r;
-            const got = rs.action_json(name, JSON.stringify(args, replacer), text1);
+            // --held: the interface's call (src/iface) on the state held in Rust, the month's own slot: an action held
+            // per case and its after-state read back (state_held); a read held once for all its cases, each answered on a
+            // copy, so every case must find the held state as the first did
+            let got;
+            if (HELD) {
+              if (!A.read || st0 === null) { const h = rs.state_hold(text1); if (h) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}: hold: ${h}`); process.exit(1); } }
+              const c = rs.iface_call(name, JSON.stringify(args, replacer), !!A.read);
+              // an action's third part is its after-state ("" when unchanged): the harness reads the held state whole
+              got = c.startsWith("error: ") ? c : `${rs.state_held()}\u0001${c.split("\u0001").slice(0, 2).join("\u0001")}`;
+            } else got = rs.action_json(name, JSON.stringify(args, replacer), text1);
             if (got.startsWith("error: ")) { console.error(`FAIL  seed ${seed} month ${g.month} fuzz ${f} ${name}(${JSON.stringify(args)}): ${got}`); process.exit(1); }
             const [st, head, ret] = got.split("\u0001");
             const out = [];
             if (!A.read || st0 === null) { diff(JSON.parse(JSON.stringify(after, replacer)), JSON.parse(st), "$", out); if (A.read) st0 = st; }
             else if (st !== st0) out.push("the state Rust handed back differs from the first case's");
+          // `order`: maps whose key ORDER the game reads (a use mix: its first largest share is its dominant use), as
+          // paths into the state; each must hold its keys in TypeScript's order
+          if (A.order && !out.length && after) {
+            const rsS = JSON.parse(st);
+            for (const path of A.order(after, args)) {
+              const at = (o) => path.reduce((x, k) => x?.[k], o);
+              const a = at(after), b = at(rsS);
+              if (a && b && Object.keys(a).join() !== Object.keys(b).join()) out.push(`${path.join(".")}: keys ${Object.keys(a).join()} vs ${Object.keys(b).join()}`);
+            }
+          }
             const h = JSON.parse(head);
             if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
             if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);

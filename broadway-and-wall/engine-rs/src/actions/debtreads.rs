@@ -18,7 +18,6 @@ fn product_json(id: &str) -> Value {
     let raw = rows.iter().find(|r| r[0] == id).unwrap_or(&rows[0])[1];
     serde_json::from_str(raw).unwrap_or(Value::Null)
 }
-fn loan_of(v: &Value) -> Option<Loan> { serde_json::from_value(v.clone()).ok() }
 
 /// The reads this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {

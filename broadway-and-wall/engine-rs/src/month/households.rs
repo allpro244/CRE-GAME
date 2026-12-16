@@ -2141,7 +2141,7 @@ fn held_flats_door(s: &GameState, rec: &ParcelRecord, h: &Holding, cap: f64) -> 
     let lim = if h.leasingHold == Some(true) { 0.0 } else { cap };
     (w, lim, ask, mkt)
 }
-struct Blocks { list: Vec<Block>, by_idx: HashMap<usize, usize> }
+struct Blocks { list: Vec<Block>, by_idx: HashMap<usize, usize>, psf_avg: f64 }
 fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
     let mut ix: HashMap<String, usize> = HashMap::new();
     for (i, b) in r.blocks.iter().enumerate() { ix.insert(b.clone(), i); }
@@ -2177,7 +2177,7 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
     let (mut q_w, mut q_s) = (0.0, 0.0);
     for b in &list { let mu = b.let_ / b.rel.unwrap_or(1.0); if mu > 0.0 && b.target > 0.0 { q_w += b.target; q_s += b.target * log(mu); } }
     if q_w > 0.0 { let rf = q_s / q_w; for b in list.iter_mut() { let mu = b.let_ / b.rel.unwrap_or(1.0); if mu > 0.0 { b.q = Some(exp(log(mu) - rf)); } } }
-    Blocks { list, by_idx }
+    Blocks { list, by_idx, psf_avg }
 }
 /// households.ts BREAK_FEE_M / `breakLease`: a renter leaving before its lease ends pays the rent to its end, at most two months, from its savings; a block of the player's books it as rent
 const BREAK_FEE_M: f64 = 2.0;
@@ -2547,10 +2547,130 @@ fn roll_spend_year(s: &mut GameState, r: &mut Reg, a: &Cols) {
     y.hh = Some(JsNum(roll(opt(y.hh), hh)));
 }
 
+// ---------------------------------------------------------------- the opening's register
+const REGION_N: usize = 2000;
+const MORTGAGED: f64 = 0.62;
+const AGE_ALL: [f64; 6] = [0.05, 0.16, 0.17, 0.17, 0.19, 0.26];
+/// households.ts seedHouseholdRegister: the town's renters, one agent a flat its blocks let (at their rents, screened
+/// to an income), and the region's sample (owners by age and income score, the rest renting across the water),
+/// weighted to the jobs the town opens with.
+pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
+    let e = &s.econ;
+    let wage = or(e.wageIdx, 1.0);
+    let rent0 = e.effRentIdx.as_ref().and_then(|m| m.get("multifamily")).or_else(|| e.rentIdx.get("multifamily")).map_or(1.0, |v| v.0);
+    let text = format!(r#"{{"v":1,"n":0,"cap":0,"nextId":1,"wIsland":1,"wRegion":1,"wageRef":{w},"costRef":{c},"homeRef":{w},"renterInc":1,"mainRent":0,"blocks":[],"rent0":{r0},"wage0":{w},"flow":{{"movedOut":0,"movedIn":0,"evictions":0,"foreclosures":0,"spend":0,"income":0}}}}"#,
+        w = serde_json::to_string(&wage).unwrap(), c = serde_json::to_string(&e.costIdx.0).unwrap(), r0 = serde_json::to_string(&rent0).unwrap());
+    let mut r: Reg = serde_json::from_str(&text).expect("the opening's register");
+    let mut a: Cols = crate::creation::load::household_arrays(0);
+    let mut mo = Mo {
+        R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: HashMap::new(), held: None,
+        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::new())), doors: None, guard: false,
+        own_move_yr: own_move_yr(), freed: HashMap::new(),
+    };
+    let u0 = mo.x.unemployment.unwrap_or(0.05);
+    let mut B = read_blocks(s, parcels, &mut r, false);
+    let units = B.list.iter().fold(0.0, |t, b| t + b.target);
+    if units + REGION_N as f64 > MAX_AGENTS { r.wIsland = JsNum(2.0); B = read_blocks(s, parcels, &mut r, false); }
+    let mut rents: Vec<f64> = Vec::new();
+    for b in &B.list {
+        let mut k = 0.0;
+        while k < b.target {
+            let i = add_agent(&mo, &mut r, &mut a);
+            a.wt.set(i, r.wIsland.0); a.ten.set(i, TEN_RENT); a.blk.set(i, b.idx as f64);
+            let z = mo.R.n();
+            a.rent.set(i, b.let_ * exp(0.06 * z));
+            let u = mo.R.u();
+            a.leaseEnd.set(i, s.month.0 + 1.0 + (u * 12.0).floor());
+            rents.push(a.rent.get(i));
+            k += 1.0;
+        }
+    }
+    let mut sorted = rents.clone();
+    sorted.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+    let rent_med = if sorted.is_empty() { (B.psf_avg * 850.0) / 12.0 } else { sorted[sorted.len() >> 1] };
+    let n = n_of(&r);
+    let zs: Vec<f64> = (0..n * SCREEN_TRIES).map(|_| mo.R.n()).collect();
+    let burden_med = |med: f64| -> f64 {
+        let mut b: Vec<f64> = (0..n).map(|i| (12.0 * a.rent.get(i)) / screened(med, a.rent.get(i), |k| zs[i * SCREEN_TRIES + k])).collect();
+        // Float64Array.prototype.sort: ascending, NaN last
+        b.sort_by(|x, y| match (x.is_nan(), y.is_nan()) { (true, true) => std::cmp::Ordering::Equal, (true, false) => std::cmp::Ordering::Greater, (false, true) => std::cmp::Ordering::Less, _ => x.partial_cmp(y).unwrap() });
+        if b.is_empty() { T::HH_RENT_SHARE0 } else { b[b.len() >> 1] }
+    };
+    let (mut lo, mut hi) = ((12.0 * rent_med) / T::HH_RENT_SHARE0 / 4.0, (12.0 * rent_med) / T::HH_RENT_SHARE0 * 4.0);
+    for _ in 0..40 { let mid = (lo * hi).sqrt(); if burden_med(mid) > T::HH_RENT_SHARE0 { lo = mid; } else { hi = mid; } }
+    let inc_med = (lo * hi).sqrt();
+    r.renterInc = JsNum(inc_med / max(1.0, median_income(&mo.x)));
+    r.mainRent = JsNum(rent_med);
+    for i in 0..n {
+        let income = screened(inc_med, a.rent.get(i), |k| zs[i * SCREEN_TRIES + k]);
+        fill_people(&mut mo.R, &mut a, i, &AGE_RENT, income, u0, 1.0);
+        fill_money(&mut mo.R, &mut a, i, income, false, &mo.x);
+    }
+    let lf_of = |a: &Cols, i: usize| [a.emp1.get(i), a.emp2.get(i), a.emp3.get(i)].iter().filter(|x| **x != EMP_NONE && **x != EMP_RETIRED).count() as f64;
+    let mut island_lf = 0.0;
+    for i in 0..n { island_lf += r.wIsland.0 * lf_of(&a, i); }
+    let first = n;
+    let (mut score, mut inc) = (Vec::with_capacity(REGION_N), Vec::with_capacity(REGION_N));
+    let mut sample_lf = 0.0;
+    for _ in 0..REGION_N {
+        let i = add_agent(&mo, &mut r, &mut a);
+        let income = median_income(&mo.x) * exp(T::INCOME_SIGMA * mo.R.n());
+        inc.push(income);
+        fill_people(&mut mo.R, &mut a, i, &AGE_ALL, income, u0, SS_REPLACE);
+        sample_lf += lf_of(&a, i);
+        score.push(log(income / median_income(&mo.x)) + 0.8 * mo.R.n());
+    }
+    let lf_need = s.econ.jobs.map_or(0.0, |v| v.0) / max(0.5, 1.0 - u0);
+    r.wRegion = JsNum(max(0.01, (lf_need - island_lf) / max(1.0, sample_lf)));
+    for k in 0..REGION_N { a.wt.set(first + k, r.wRegion.0); }
+    let (mut isl_b, mut reg_b) = ([0.0; 6], [0.0; 6]);
+    for i in 0..first { isl_b[age_band(a.age.get(i))] += r.wIsland.0; }
+    let mut by_band: Vec<Vec<f64>> = vec![Vec::new(); 6];
+    for k in 0..REGION_N { let b = age_band(a.age.get(first + k)); reg_b[b] += r.wRegion.0; by_band[b].push(score[k]); }
+    let cut_b: Vec<f64> = by_band.iter().enumerate().map(|(b, l)| {
+        let own = OWN_BY_AGE[b] * (isl_b[b] + reg_b[b]);
+        let n_own = min(l.len() as f64, round(own / r.wRegion.0));
+        if n_own <= 0.0 { return f64::INFINITY; }
+        let mut d = l.clone();
+        crate::month::firmops::js_sort_by(&mut d, |x, y| y - x);
+        d[n_own as usize - 1]
+    }).collect();
+    let m_rate = mortgage_rate(&mo.x);
+    for k in 0..REGION_N {
+        let i = first + k;
+        let income = inc[k];
+        let owner = score[k] >= cut_b[age_band(a.age.get(i))];
+        fill_money(&mut mo.R, &mut a, i, income, owner, &mo.x);
+        if owner {
+            a.ten.set(i, TEN_OWN);
+            if mo.R.u() < MORTGAGED {
+                let rate = max(0.025, min(0.12, m_rate - 0.01 + 0.01 * mo.R.n()));
+                let left = 24.0 + (mo.R.u() * 312.0).floor();
+                let pmt = 0.20 * (income / 12.0) * exp(0.25 * mo.R.n());
+                let m = rate / 12.0;
+                a.mortRate.set(i, rate); a.mortPmt.set(i, pmt);
+                a.mort.set(i, (pmt * (1.0 - pow(1.0 + m, -left))) / m);
+                let mort = a.mort.get(i);
+                a.hval.set(i, mort / (0.35 + 0.5 * mo.R.u()));
+            } else {
+                a.hval.set(i, 4.0 * income * exp(0.3 * mo.R.n()));
+            }
+        } else {
+            a.ten.set(i, TEN_MAINLAND);
+            let pay = pay_of(&a, i);
+            a.rent.set(i, if pay > 0.0 { min(rent_med, (SCREEN * pay) / 12.0) } else { rent_med });
+        }
+    }
+    for i in 0..n_of(&r) { open_perm_income(&mut a, i, &mo.x); }
+    mo.R.done(s);
+    r.a = Some(a);
+    r
+}
+
 // ---------------------------------------------------------------- the month
 /// households.ts tickHouseholdRegister
 pub fn tick_household_register(s: &mut GameState, parcels: &P) {
-    if s.households.is_none() { panic!("households: the opening's register (seedHouseholdRegister) is not ported"); }
+    if s.households.is_none() { let r = seed_household_register(s, parcels); s.households = Some(r); return; }
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
     // the register leaves the state for the month (a stand-in holds its place for the causes, `with_reg`)
     let mut a = s.households.as_mut().unwrap().a.take().unwrap();

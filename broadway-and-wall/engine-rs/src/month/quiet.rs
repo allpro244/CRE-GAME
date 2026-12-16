@@ -115,7 +115,7 @@ pub(super) fn seller_event(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize
 }
 
 /// rivals.ts listVoluntary: a willing seller's listing, one listing term on its seller's clock.
-pub(super) fn list_voluntary(s: &mut GameState, ri: usize, bbl: &str, reserve: f64, ask: f64, why_id: Option<f64>) {
+pub(crate) fn list_voluntary(s: &mut GameState, ri: usize, bbl: &str, reserve: f64, ask: f64, why_id: Option<f64>) {
     let mut li: Listing = serde_json::from_value(serde_json::json!({
         "bbl": bbl, "ask": ask, "reserve": reserve, "listedM": s.month.0, "expiresM": s.month.0 + T::LISTING_TERM_M,
         "sellerId": s.rivals[ri].id, "reason": "voluntary",

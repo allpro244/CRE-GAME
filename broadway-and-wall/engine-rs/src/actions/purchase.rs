@@ -42,6 +42,8 @@ pub fn execute_purchase(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
 
 #[allow(clippy::too_many_arguments)]
 fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, product: &str, off_market: bool, lev: f64, o: &Opts) -> Result<GameState, String> {
+    // actions.ts: a price that is not a finite number is not a price (refused before anything is read)
+    if !price.is_finite() { return Err("That price is not a number. Nothing closed.".into()); }
     let entity = o.entity;
     if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Err("That land is under a ground lease. Not for sale as freehold.".into()); }
     if crate::month::listings::is_civic_land(s, bbl) { return Err("The city took that lot for a public project. Not for sale.".into()); }

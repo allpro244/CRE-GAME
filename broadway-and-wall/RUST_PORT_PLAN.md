@@ -4018,6 +4018,41 @@ Rust writes has its type's field order and no key for a field TypeScript clears 
 table's order of lots, are TypeScript's. Proof: rs-load (each save's cuts, by TypeScript and through Rust's table,
 both seeds) and rs-drive --held --split (the months and the game's table after them).
 
+#### The browser shadow report (phase 5's gate; 2026-12-16)
+
+`test/rs-browser.mjs` (its run, `test/rs-browser-run.mjs`, has no Node imports and runs in both): the month with
+Rust holding the state (src/engine/rsDrive.ts, as `?engine=rs` holds it) against TypeScript alone, in Playwright's
+Chromium and in Node, one month at a time from the same state. Each month starts from Rust's month before, read
+back as the game loads a save (save.ts migrateSaveState, then sim.ts restoreCuts for the table), so a difference is
+that month's own and every environment plays the same input; each month's Rust and TypeScript result is hashed so
+the environments can be compared. Every differing value is listed with its distance in ulps. It also probes each
+of V8's math functions in the page against the engine's (fmath.rs, `math_batch`).
+
+  node tools/engine-rs.mjs --typed-state <n> && node tools/engine-rs.mjs --typed-web <w>
+  node test/rs-browser.mjs --typed <n> --typed-web <w> --months 24 --seeds 550991,12007 [--node-math] [--out f]
+
+Result, 24 months on 550991 and 12007 (Chromium 158.0.8127.88, node 22 / V8 12.4):
+- Node: 48 months, 0 differences, and every Math function identical to the engine's (exact, as CI says).
+- Chromium's own Math is NOT node's. On 200,000 inputs each, exp differs on 10%, log 4%, log10 0.2% (up to 2
+  ulps), log2, log1p 4%, expm1 7%, pow 8%, sin and cos 3%, atan 4%, atan2 18%, tanh (up to 3 ulps), cbrt 8%; every
+  one within 3 ulps, most 1. (hypot identical.) A newer V8 no longer computes these as node 22's fdlibm does.
+- So in Chromium the TypeScript month itself moves: 166,147 values differ over 48 months, 136,614 of them within 4
+  ulps, the rest carried through the month (a 1-ulp rent compounds through the economy's own loops; the largest
+  distances are values near zero or a threshold crossed). Heaviest: economy.f (113k), streetRolls (24k),
+  economy.L, negs. The held Rust month also differs from Node's there, because the month still hands its marks and
+  unported stretches back to TypeScript, which runs on the page's Math.
+- Attribution: with the page's Math.exp, log, log10, log2, log1p, expm1, pow, sin, cos, atan, atan2, tanh, cbrt
+  and hypot replaced by the engine's own before the engine loads (`--node-math`; replaced after it, a few values
+  computed at module load kept the page's), Chromium is exact: 0 differences in 48 months, and both the TypeScript
+  and the Rust month hash the same as Node's in every month. The page's Math is the whole of the difference.
+- Verdict against the gate (none beyond 4 ulps): every Math function is within 3 ulps, and every difference is
+  explained by them; the state is not within 4 ulps, because the month compounds them. The TypeScript game is
+  already not the same game in two browsers; a month fully in Rust (fmath.rs) would be the same everywhere.
+- TRAP (found by this report): a month replayed from JSON needs the game's load path. A talk's open deadline is
+  T = Infinity, which JSON writes as null; save.ts migrateSaveState puts it back (migrateNegs). Read back with a
+  bare JSON.parse, TypeScript took null as a deadline and moved an offer ($2,928,000 against $2,465,000, seed
+  550991 month 8) while Rust's load read it as none.
+
 ### Phase 6 — the desktop app runs the native engine
 
 The shell from track D switches from the TypeScript engine in a worker to

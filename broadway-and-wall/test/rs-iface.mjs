@@ -91,8 +91,20 @@ for (const seed of SEEDS) {
   E.ifaceBypass(false);
   const got = E.firstListings(E.newGame(seed + 7, parcels, 3_000_000, undefined, appWhere(city)), parcels, bbls);
   checked++;
-  // the whole game as it crosses (JSON: no -0, a state's maps in their order), the switch's against the engine's
-  if (JSON.stringify(want, replacer) !== JSON.stringify(got, replacer)) { bad++; console.error(`FAIL  seed ${seed + 7} firstListings(newGame(...)) through the switch differs from the engine's`); }
+  // the whole game as it crosses (JSON: no -0), value for value, and every map in TypeScript's order where Rust's is
+  // sorted (serde_json's Map: a map a later step walks); a record's field order is its type's (Rust writes a state in
+  // its struct's order) and means nothing
+  const wa = JSON.parse(JSON.stringify(want, replacer)), ga = JSON.parse(JSON.stringify(got, replacer));
+  const ord = [];
+  const order = (a, b, path) => {
+    if (ord.length >= 4 || !a || !b || typeof a !== "object" || typeof b !== "object") return;
+    if (Array.isArray(a)) { if (Array.isArray(b)) for (let i = 0; i < Math.min(a.length, b.length); i++) order(a[i], b[i], `${path}[${i}]`); return; }
+    const ka = Object.keys(a).filter((k) => k in b), kb = Object.keys(b).filter((k) => k in a);
+    if (kb.length > 1 && kb.every((k, i) => !i || kb[i - 1] < k) && ka.join() !== kb.join() && !path.endsWith(".mind.horizon")) ord.push(path);
+    for (const k of ka) order(a[k], b[k], `${path}.${k}`);
+  };
+  order(wa, ga, "$");
+  if (shown(wa) !== shown(ga) || ord.length) { bad++; console.error(`FAIL  seed ${seed + 7} firstListings(newGame(...)) through the switch differs from the engine's${ord.length ? ` (maps sorted in Rust: ${ord.join(", ")})` : ""}`); }
   if (MODE === "rs") {
     const now = E.ifaceReport(), d = (n, k) => (now[n]?.[k] ?? 0) - (before[n]?.[k] ?? 0);
     if (d("newGame", "rs") !== 1 || d("firstListings", "rs") !== 1) { bad++; console.error(`FAIL  the creation chain: newGame answered by Rust ${d("newGame", "rs")}, firstListings ${d("firstListings", "rs")} (each once)`); }

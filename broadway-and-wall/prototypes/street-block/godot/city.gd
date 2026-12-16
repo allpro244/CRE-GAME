@@ -572,6 +572,11 @@ func _unhandled_input(e: InputEvent) -> void:
 					get_tree().quit()
 
 
+# where the pointer is over the window (shell.gd: where the page last saw it)
+func _mouse_pos() -> Vector2:
+	return get_viewport().get_mouse_position()
+
+
 # ------------------------------------------------------------------ picking
 
 func _pick(at: Vector2) -> int:
@@ -961,7 +966,7 @@ func _process(delta: float) -> void:
 		hover_t += delta
 		if hover_t > 0.1 and not drag_l and not drag_r:
 			hover_t = 0.0
-			hover_i = _pick(get_viewport().get_mouse_position())
+			hover_i = _pick(_mouse_pos())
 
 	if game_names:
 		_place_names()

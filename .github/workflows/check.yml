@@ -17,6 +17,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # WHICH CHECKS A PULL REQUEST NEEDS (owner, 2026-12-16: CI took too long for Godot-only work). The Rust jobs
+  # below (rust, typed-build, rust-steps: about twenty runners) are skipped when every file the pull request
+  # changes is one the Rust engine never reads: the Godot app (prototypes/), the page's Godot side (src/godot/),
+  # the interface (src/ui/), the frozen browser map (src/map/), the one-file build (playable/), pictures and
+  # notes. Anything else, and every push to main, runs them all.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
+          echo "$files"
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|playable/)|\.(md|png|jpg|jpeg|webp)$' || true)
+          if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
+          echo "files the Rust jobs must see: ${other:-none}"
+
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -60,6 +83,9 @@ jobs:
       - name: every interface switch wrapper still has its Rust arm (a new arm with no wrapper yet is counted, not failed; ~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-iface-gen.mjs --check
+      - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
+        working-directory: broadway-and-wall
+        run: node test/rs-arms.mjs
       - name: the Rust month's runner table is sim.ts's month (phase 4; a flipped viaRs flips its runner.rs entry; ~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/runner-table.mjs --check
@@ -77,6 +103,8 @@ jobs:
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).
   # Beside the smoke job, not in it: the toolchain and the build are cached.
   rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -135,6 +163,8 @@ jobs:
   # THE TYPED BUILD ONCE, for every replay job below (2026-12-15). Each replay job used to build it itself:
   # the same ~2-3 min seven times a push, and with eight port sessions pushing, the runners queued.
   typed-build:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

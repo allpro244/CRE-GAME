@@ -5,3 +5,5 @@ import * as T from "@/engine/takeprivate";
 import { via } from "../runtime";
 
 export const offerTakePrivate: typeof T.offerTakePrivate = via("offerTakePrivate", T.offerTakePrivate, {"ret":"act","args":["state","parcels","json","json","json"]});
+export const takePrivateQuote: typeof T.takePrivateQuote = via("takePrivateQuote", T.takePrivateQuote, {"ret":"read","args":["state","parcels","json"]});
+export const takePrivateTerms: typeof T.takePrivateTerms = via("takePrivateTerms", T.takePrivateTerms, {"ret":"read","args":["state","parcels","json","json","json"]});

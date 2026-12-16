@@ -72,7 +72,9 @@ pub struct Quote { /// the deeds as the quote lists them (by value, highest firs
     pub deposits: f64,
     /// why it is not for sale (TypeScript's `why`), when it is not
     pub why: Option<String>,
-    pub name: String, pub capital: String, pub property_equity: f64 }
+    pub name: String, pub capital: String, pub property_equity: f64,
+    /// Σ the least each deed would sell for on the firm's terms (the keep value's sum, before the debt and the cash)
+    pub reserve: f64 }
 
 /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed
 /// as it conveys (the firm's grade), the least each would sell for on the firm's terms, the ask max(NAV, keep).
@@ -112,7 +114,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     super::firmops::js_sort_by(&mut rows, |a, b| b.2 - a.2);
     let why = if available { None } else { Some(not_for_sale(s, recs, r, deeds, property_equity, cool)) };
     Quote { deed_values: listed, book_mark: round(m.aum), available, situation: sit, situation_why, deeds, gross, debt, cash, nav, keep, ask,
-        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity }
+        deed_rows: rows, deposits, why, name: r.name.clone(), capital: capital_of(r), property_equity, reserve }
 }
 
 /// takePrivateQuote's refusals, in its order (with takeprivate.ts blockers): why the firm is not for sale.

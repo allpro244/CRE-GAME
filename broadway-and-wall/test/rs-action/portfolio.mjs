@@ -142,4 +142,21 @@ Object.assign(BOOK_ACTIONS, {
   },
   acceptStreetBook: { ts: (s, a) => E.acceptStreetBook(s, parcels, ...a), cases: (s) => streetIds(s).map((id) => [id]), prep: prepStreetBooks },
 });
+// the desks' reads (actions/portfolio.rs): the card, the desk and the street book's underwriting
+Object.assign(BOOK_ACTIONS, {
+  onFundBook: { read: true, noWhy: true, ts: (s, a) => E.onFundBook(s, ...a), cases: (s) => [...held(s), "0-not-yours"].map((b) => [b]), prep: (x) => prepBook(x, 0.3) },
+  portfolioQuote: {
+    // its `why` lists what keeps a deed out of the book: a quote with no deed in it is the refusal
+    read: true, refused: (r) => !r.count,
+    // `capAtAsk` is a function: the screen calls it with the ask it shows, which the Rust arm takes as a second argument
+    ts: (s, [b, ask]) => { const { capAtAsk, ...q } = E.portfolioQuote(s, parcels, b); return ask === undefined ? q : { ...q, capAtAsk: capAtAsk(ask) }; },
+    cases: (s) => bookCases(s, [undefined, 0, 5e6, 2e7, 6e7]).map(([b, a]) => (a === undefined ? [b] : [b, a])),
+    prep: (x) => { prepBook(x, 0.15); for (const r of (x.rivals ?? []).slice(0, 12)) if (rand() < 0.5) r.cash += 8e7; },
+  },
+  portfolioSettlement: {
+    read: true, noWhy: true, ts: (s, a) => E.portfolioSettlement(s, parcels, ...a),
+    cases: (s) => bookCases(s, [0, 5e6, 2e7, 6e7, 1.5e8]), prep: (x) => prepBook(x, 0.3),
+  },
+  streetBookStats: { read: true, noWhy: true, ts: (s, a) => E.streetBookStats(s, parcels, ...a), cases: (s) => (s.portfolios ?? []).map((p) => [p]), prep: prepStreetBooks },
+});
 export default BOOK_ACTIONS;

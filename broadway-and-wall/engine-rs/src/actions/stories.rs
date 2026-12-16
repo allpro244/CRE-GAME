@@ -1,4 +1,4 @@
-//! THE RUN'S STORY, AS THE SCREENS READ IT: the goal list (goals.ts goalDef, newGoal, goalsOpen), the cause
+//! THE RUN'S STORY, AS THE SCREENS READ IT: the goal list (goals.ts newGoal, goalsOpen; goalDef is queries.rs's), the cause
 //! ledger's lookups (why.ts whyAt, whyLatest, whyGet, whyChain), the month's digest (cycleDigest.ts cycleDigest,
 //! deliveriesThisMonth, cityDeliveriesThisMonth) and the beats between two months (storyline.ts beatsBetween).
 //! All reads: each leaves the state as handed and answers the function's return value (`ret`).
@@ -161,7 +161,6 @@ fn strings(v: Vec<String>) -> Value { Value::Array(v.into_iter().map(Value::Stri
 /// The reads this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
-        "goalDef" => ans(goal_def_json(goal_def(&text(args, 0)))),
         // (id, month, s?): the third argument says whether the state is passed
         "newGoal" => {
             let (id, month) = (text(args, 0), num(args, 1));

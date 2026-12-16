@@ -48,6 +48,8 @@ export const GODOT = typeof window !== "undefined" &&
   (!!ipc() || new URLSearchParams(location.search).has("godot"));
 
 const send = (m: object) => ipc()?.postMessage(JSON.stringify(m));
+/** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
+export const godotSend = send;
 
 // HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
 // it ({t:"walk",on}) whether F2 or the map's Walk button changed it; the button asks.
@@ -95,7 +97,9 @@ function panelOffset(): number {
 }
 
 let started = false;
-(window as unknown as { __bw?: unknown }).__bw = useStore; // debugging handle (prototype)
+// debugging handle (prototype): read when asked, so the import order of a one-file build (bridge.ts can run
+// before the store's module has) never leaves it empty
+Object.defineProperty(window, "__bw", { get: () => useStore, configurable: true });
 export function startGodotBridge() {
   if (started || !GODOT) return;
   started = true;
@@ -108,6 +112,41 @@ export function startGodotBridge() {
   };
   window.addEventListener("pointermove", track, { capture: true, passive: true });
   window.addEventListener("pointerdown", track, { capture: true, passive: true });
+
+  // The mouse over the city, sent to Godot by the page itself: {t:"ptr",k,x,y,b} with x and y as
+  // fractions of the window. The web view's own forwarding of mouse events is not relied on (on
+  // Windows a drag never reached the camera). A press on the bare page starts a drag that runs
+  // until the button is let go, wherever the pointer goes meanwhile.
+  let held = 0;   // buttons pressed on the city (bit 1 left, bit 2 right)
+  const ptr = (k: string, e: MouseEvent, extra: object = {}) =>
+    send({ t: "ptr", k, x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight, ...extra });
+  const btn = (b: number) => (b === 0 ? 1 : b === 2 ? 2 : 0);
+  window.addEventListener("pointerdown", (e) => {
+    const b = btn(e.button);
+    if (!b || overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
+    held |= b;
+    ptr("down", e, { b });
+  }, { capture: true, passive: true });
+  window.addEventListener("pointerup", (e) => {
+    const b = btn(e.button);
+    if (!(held & b)) return;
+    held &= ~b;
+    ptr("up", e, { b });
+  }, { capture: true, passive: true });
+  window.addEventListener("pointermove", (e) => {
+    if (held || !overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("move", e);
+  }, { capture: true, passive: true });
+  window.addEventListener("blur", () => { held = 0; send({ t: "ptr", k: "cancel" }); });
+  window.addEventListener("wheel", (e) => {
+    if (overUi(document.elementFromPoint(e.clientX, e.clientY))) return;
+    ptr("wheel", e, { dy: Math.sign(e.deltaY) });
+  }, { capture: true, passive: true });
+  window.addEventListener("dblclick", (e) => {
+    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) ptr("dbl", e);
+  }, { capture: true, passive: true });
+  window.addEventListener("contextmenu", (e) => {
+    if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
+  }, { capture: true });
   // Typing in a field must not drive the camera.
   const focusMsg = () => {
     const a = document.activeElement as HTMLElement | null;

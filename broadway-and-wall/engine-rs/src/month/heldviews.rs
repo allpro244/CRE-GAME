@@ -17,6 +17,9 @@ thread_local! {
     static GEN: Cell<u64> = const { Cell::new(0) };
     /// The held state's address while a step runs on it (0 otherwise).
     static HELD_AT: Cell<usize> = const { Cell::new(0) };
+    /// The lots' records as resolveRec gives them (the interface's reads, actions/queries.rs with_rec): hold
+    /// generation, month, and the record by bbl (None: no such lot).
+    static RECS: RefCell<Option<(u64, f64, HashMap<String, Option<std::rc::Rc<crate::state::types::ParcelRecord>>>)>> = RefCell::new(None);
     /// The blocks' skyline (value.ts corniceDatum): hold generation, month, and the datum by block.
     static CORNICE: RefCell<Option<(u64, f64, HashMap<String, f64>)>> = RefCell::new(None);
 }
@@ -25,6 +28,26 @@ thread_local! {
 pub fn new_hold() {
     GEN.with(|g| g.set(g.get() + 1));
     CORNICE.with(|c| *c.borrow_mut() = None);
+    RECS.with(|c| *c.borrow_mut() = None);
+}
+/// A lot's record as resolveRec gives it, kept for the held state (`compute` where it has not been read, or for any
+/// state that is not the held one). The interface's reads resolve the same lot again and again (a screen asks a
+/// dozen reads of each deed it draws), and TypeScript's screen resolves it once and passes the record; resolving it
+/// in every Rust read cost ~165 µs a call (RUST_PORT_PLAN.md phase 6, finding 1). Nothing between two holds or two
+/// actions changes a record: an action that changes the state starts a new generation (actions/mod.rs call_held).
+pub fn rec(s: &GameState, bbl: &str, compute: impl FnOnce() -> Option<crate::state::types::ParcelRecord>) -> Option<std::rc::Rc<crate::state::types::ParcelRecord>> {
+    if !is_held(s) { return compute().map(std::rc::Rc::new); }
+    let (g, m) = (GEN.with(|g| g.get()), s.month.0);
+    if let Some(v) = RECS.with(|c| c.borrow().as_ref().filter(|(cg, cm, _)| *cg == g && *cm == m).and_then(|(_, _, x)| x.get(bbl).cloned())) {
+        return v;
+    }
+    let v = compute().map(std::rc::Rc::new);
+    RECS.with(|c| {
+        let mut c = c.borrow_mut();
+        if !matches!(&*c, Some((cg, cm, _)) if *cg == g && *cm == m) { *c = Some((g, m, HashMap::new())); }
+        c.as_mut().unwrap().2.insert(bbl.to_string(), v.clone());
+    });
+    v
 }
 /// Run a step on the held state `s`, marking it as the held one for the step's views.
 pub fn on_held<R>(s: &mut GameState, f: impl FnOnce(&mut GameState) -> R) -> R {

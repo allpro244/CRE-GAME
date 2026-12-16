@@ -4,7 +4,7 @@
 //! fundDeployment, fundCanBuy, lpWouldEndPeriod, fundAdvanceCap). A view TypeScript takes an object for (a year of
 //! the statement, a month of the books, a December's stamp, the fund) is asked here by its place in the state. The tax
 //! and the Books page's reads too (actions.ts saleTaxQuote, exchangeTaxAtRisk, exchangesTaxAtRisk,
-//! exchangesStillToBuy; types.ts sweepApy; leasing.ts depositsHeld; comps.ts compFlows).
+//! exchangesStillToBuy; types.ts sweepApy; comps.ts compFlows).
 
 use serde_json::{json, Value};
 use crate::jsnum::{max, round};
@@ -135,7 +135,6 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // types.ts sweepApy(econ): the bill yield less the money fund's fee, floored at zero; 1% before the nation exists
         "sweepApy" => json!(match s.econ.nat.as_ref().map(|n| n.policy.0).filter(|p| p.is_finite()) {
             Some(p) => max(0.0, (max(0.0, p - T::BILL_FUNDS_GAP_PCT) - T::MMF_EXPENSE_PCT) / 100.0), None => 0.01 }),
-        "depositsHeld" => json!(s.holdings.0.iter().fold(0.0, |acc, (_, h)| h.tenants.iter().fold(acc, |acc, t| acc + t.deposit.map_or(0.0, |d| d.0)))),
         // compFlows(s, months = 36)
         "compFlows" => comp_flows(s, a.first().and_then(Value::as_f64).unwrap_or(36.0)),
         _ => return None,

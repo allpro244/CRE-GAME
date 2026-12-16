@@ -353,14 +353,6 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
 
 // ---------------------------------------------------------------- batch 4: the screens' small reads
 
-/// actions.ts siteDeeds: the site's root and every deed folded into it (childrenIndex: `merged` in its order).
-pub fn site_deeds(s: &GameState, bbl: &str) -> Vec<String> {
-    let root = s.merged.as_ref().and_then(|m| m.get(bbl)).cloned().unwrap_or_else(|| bbl.to_string());
-    let mut out = vec![root.clone()];
-    if let Some(m) = &s.merged { for (child, parent) in &m.0 { if *parent == root { out.push(child.clone()); } } }
-    out
-}
-
 /// actions.ts saleExchangeNote: the 1031 a sale at `price` opens, in a sentence (saleExchangeLadder's minPrice, gain
 /// and tax); None where it opens none.
 pub fn sale_exchange_note(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, price: f64) -> Option<String> {
@@ -376,38 +368,6 @@ pub fn sale_exchange_note(s: &mut GameState, dv: &mut super::streetmonth::DeskVi
         money(tax), money(pp),
         if floor > 0.0 { format!("under {} defers nothing, and each $1M bought above that defers {}.", money(floor), money(tax / g * 1e6)) } else { "every $1 bought defers its share.".to_string() }))
 }
-
-/// comps.ts salesYear: the building sales market over twelve months (land as k "land").
-pub fn sales_year(s: &GameState, k: Option<&str>) -> Value {
-    let tape: Vec<&GameStateSalesTapeItem> = s.salesTape.iter().flatten().filter(|c| match k { Some(k) => c.k == k, None => c.k != "land" }).collect();
-    let m = s.month.0;
-    let now: Vec<&&GameStateSalesTapeItem> = tape.iter().filter(|c| c.m.0 > m - 12.0).collect();
-    let prev: Vec<&&GameStateSalesTapeItem> = tape.iter().filter(|c| c.m.0 <= m - 12.0).collect();
-    let med = |xs: &[&&GameStateSalesTapeItem]| {
-        let mut a: Vec<f64> = xs.iter().filter(|c| c.sf.0 > 0.0).map(|c| c.price.0 / c.sf.0).collect();
-        super::firmops::js_sort_by(&mut a, |x, y| x - y);
-        let n = a.len();
-        if n == 0 { 0.0 } else if n % 2 == 1 { a[n >> 1] } else { (a[n / 2 - 1] + a[n / 2]) / 2.0 }
-    };
-    json!({
-        "n": now.len(),
-        "vol": n(now.iter().fold(0.0, |a, c| a + c.price.0)),
-        "medPsf": n(med(&now)),
-        "medPsfPrev": if prev.len() >= 3 { n(med(&prev)) } else { Value::Null },
-        "distShare": n(if now.is_empty() { 0.0 } else { now.iter().filter(|c| c.d.is_some_and(|d| truthy(d.0))).count() as f64 / now.len() as f64 }),
-        "since": n(s.salesTapeFrom.map_or(0.0, |v| v.0)),
-    })
-}
-
-/// dev.ts takeoutHedgeCost: the cap or the lock on the takeout's commitment.
-pub fn takeout_hedge_cost(commitment: f64, months: f64, kind: &str) -> f64 {
-    if !(commitment > 0.0) || kind == "float" { return 0.0; }
-    if kind == "fixed" { return round(commitment * super::tables::TAKEOUT_LOCK_FEE); }
-    let tenor = months + 60.0;
-    round(commitment * 0.0125 * (tenor / 36.0) * 0.6)
-}
-/// dev.ts takeoutHedgeRequired
-pub fn takeout_hedge_required(commitment: f64, ltc: f64) -> bool { commitment > 0.0 && ltc > super::tables::TAKEOUT_HEDGE_LTC + 1e-9 }
 
 /// goals.ts goalDef: the goal's row (the first, Landlord, for an id that is none).
 pub fn goal_def(id: &str) -> Value {
@@ -472,42 +432,6 @@ pub fn deposits_held(s: &GameState) -> f64 {
     let mut t = 0.0;
     for (_, h) in &s.holdings.0 { for x in &h.tenants { t += x.deposit.map_or(0.0, |d| d.0); } }
     t
-}
-
-/// leasing.ts autoLeaseRule: the building's auto-lease rule in one line (autoAcceptToday on the record, else the general rule).
-pub fn auto_lease_rule(s: &mut GameState, bbl: &str, rec: Option<&ParcelRecord>) -> String {
-    let r = rec.and_then(|rec| super::autolease::auto_accept_today(s, rec, bbl));
-    let Some(r) = r else { return "Signs any letter worth more than waiting for the next one at your ask; one counter at your ask, then sign or pass.".into() };
-    let fell = r.accept_psf < r.ask_psf - 0.005;
-    let c = super::autolease::auto_caps_of(s, s.holdings.get(bbl).unwrap());
-    let parts: Vec<String> = [
-        c.free.map(|f| format!("free rent up to {} mo a year of term", to_fixed(f, 1))),
-        c.ti.map(|t| format!("fit-out up to {} months' rent a year of term", to_fixed(t, 1))),
-        if c.mkt { Some("never under market rent".to_string()) } else { None },
-        c.max_sf.map(|m| format!("only leases under {} sf", to_locale_string(m))),
-    ].into_iter().flatten().collect();
-    format!("Signs at your ask (${}/sf){}{}. Counters once at your ask, then signs or passes.", to_fixed(r.ask_psf, 2),
-        if fell { format!(", or down to ${}/sf (falls as the space sits empty; about {} months to the next letter)", to_fixed(r.accept_psf, 2), number_to_string(round(r.wait_m))) } else { String::new() },
-        if parts.is_empty() { String::new() } else { format!("; {}", parts.join(", ")) })
-}
-
-/// mix.ts overShops: offices or flats over a ground storey of shops (the use upstairs), else None.
-fn over_shops(rec: &ParcelRecord) -> Option<String> {
-    if rec.class == AssetClass::Land { return None; }
-    let m = lots::mix_of(rec);
-    let r = m.iter().find(|(k, _)| k == "retail").map_or(0.0, |x| x.1);
-    if !(r > 0.001) { return None; }
-    let others: Vec<&String> = m.iter().filter(|(k, v)| k != "retail" && *v > 0.001).map(|(k, _)| k).collect();
-    if others.len() != 1 || (others[0] != "office" && others[0] != "multifamily") { return None; }
-    let floors = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
-    if floors >= 2.0 && r <= 1.25 / floors { Some(others[0].clone()) } else { None }
-}
-/// mix.ts mixName: "office over ground-floor retail", else mixLabel's split ("58% office · 42% retail").
-pub fn mix_name(rec: &ParcelRecord) -> String {
-    let word = |u: &str| super::tables::get(super::tables::USE_WORD, u).unwrap_or("undefined");
-    if let Some(up) = over_shops(rec) { return format!("{} over ground-floor retail", word(&up)); }
-    let m = lots::mix_of(rec);
-    lots::uses(rec).iter().map(|u| format!("{}% {}", number_to_string(round(m.iter().find(|(k, _)| k == u).map_or(0.0, |x| x.1) * 100.0)), word(u))).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
 /// propmarket.ts capReadLine: the cap read's line, numbers first; None with no read.

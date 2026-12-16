@@ -251,29 +251,31 @@ export function newGame(
   // the opening's own deals (rivals' books, the opening leverage, the first
   // pro formas) are priced off the desks' costs, not off a rate card.
   step("publishOpeningPrices", () => publishOpeningPrices(s));
-  if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels));
-  ensureMinds(s);
+  step("initRivals", () => { if (parcels) s.rivals = initRivals(s, parcels, Object.keys(parcels)); });
+  step("ensureMinds", () => ensureMinds(s));
   // ...and every holder's people are known alive from today (holderLife.ts; read only in 8.03).
-  ensureHolderLives(s);
+  step("ensureHolderLives", () => ensureHolderLives(s));
   // Cap rates open where the street's own bidders say (propmarket.ts).
-  if (parcels) openingCapSurvey(s, parcels);
+  step("openingCapSurvey", () => { if (parcels) openingCapSurvey(s, parcels); });
   // ...and so does the land level (the first survey used to arrive six
   // months in and halve the town's dirt on the way to it).
-  if (parcels) openingLandSurvey(s, parcels);
+  step("openingLandSurvey", () => { if (parcels) openingLandSurvey(s, parcels); });
   // Make the map agree with itself before anybody looks at it: what is BUILT
   // on a block is part of what makes that block valuable, and the generator's
   // gravity score did not know that. See reconcileDemand.
-  if (parcels) reconcileDemand(s, parcels);
-  if (parcels) settleOpeningRates(s);
+  step("reconcileDemand", () => { if (parcels) reconcileDemand(s, parcels); });
+  step("settleOpeningRates", () => { if (parcels) settleOpeningRates(s); });
   // ...and the firms' opening mortgages are struck on the values the surveys settled (rivals.ts restrikeOpeningBooks).
-  if (parcels) restrikeOpeningBooks(s, parcels);
+  step("restrikeOpeningBooks", () => { if (parcels) restrikeOpeningBooks(s, parcels); });
   // Month 0 on the record is the opening as settled, not the provisional levels the surveys replaced.
   step("restampOpeningHistory", () => restampOpeningHistory(s.econ));
   // The family's buildings, if any, after the rivals have taken theirs.
-  if (parcels && setup?.inherit) {
-    inheritPortfolio(s, parcels);
-    s.nwHistory = [netWorth(s, parcels)];
-  }
+  step("inheritPortfolio", () => {
+    if (parcels && setup?.inherit) {
+      inheritPortfolio(s, parcels);
+      s.nwHistory = [netWorth(s, parcels)];
+    }
+  });
   step("openingNews", () => openingNews(s, cash0, parcels));
   return s;
 }
@@ -975,18 +977,23 @@ function holderWorks(s: GameState, parcels: ParcelTable, h: { id: string; name: 
  * was saved, and a pure function of the state (the Rust port's replays read
  * states whose anchor differs within one process).
  */
-const DEED_BASIS = new Map<string, { hid: string; gen: number; m: number }>();
+// Kept per parcel table (2026-12-15): two towns share seeds, deed ids and holder ids, and a key with no town in it
+// served the second town the first one's months (a hamlet then a city on one seed in one process: a city opening
+// with four buildings on its tape that it would not have listed alone, and two it would; test/rs-newgame.mjs).
+const DEED_BASIS = new WeakMap<ParcelTable, Map<string, { hid: string; gen: number; m: number }>>();
 function deedBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number | null {
   const traded = s.lastTradeM?.[bbl];
   if (traded !== undefined) return traded;
   const key = `${s.seed}|${s.lifeAnchorM ?? ""}|${bbl}|${s.deedSalt?.[bbl] ?? ""}|${s.deedHolder?.[bbl]?.id ?? ""}`;
-  const got = DEED_BASIS.get(key);
+  let memo = DEED_BASIS.get(parcels);
+  if (!memo) DEED_BASIS.set(parcels, memo = new Map());
+  const got = memo.get(key);
   if (got && (s.holderLife?.[got.hid]?.gen ?? 0) === got.gen) return got.m;
   const h = holderOf(s, parcels, bbl);
   if (!h) return null;
   const m = holderBasisMonth(s, h, bbl);
-  if (DEED_BASIS.size > 200_000) DEED_BASIS.clear();
-  DEED_BASIS.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
+  if (memo.size > 200_000) memo.clear();
+  memo.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
   return m;
 }
 const mod12 = (x: number) => ((x % 12) + 12) % 12;
@@ -2035,10 +2042,12 @@ function* tickMonthSteps(
   setRivalAdjacency(adjacency);
   // a save from before the 68 industries reopens its books on them (economy.ts)
   migrateEconomy(s);
-  // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
-  viaRs("monthOpens", s, () => { s.month++; });
+  // the line drawn as the month opens (the turn of the month does not move it): read here, in TypeScript, so the
+  // month's first step runs inside the Rust stretch rather than crossing on its own
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
   monthMark(s, "rs");
+  // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
+  viaRs("monthOpens", s, () => { s.month++; });
 
   // ONE SETTLEMENT MOMENT. Physical funding can slip or orphan a job this
   // month; those mutations used to land AFTER settleSupplyDeliveries inside
@@ -3451,26 +3460,52 @@ export function opportunitiesStop(s: GameState): boolean {
 }
 
 /**
- * `seen`: attention keys the player has already been shown on a card and put
- * off ("Not now" on a tenant's letter). The card was the interruption; the
- * clock does not stop a second time for the same letter at its deadline. The
- * item stays on the docket, in Next due and on the map. Critical items stop
- * regardless.
+ * THE STOP RULE AS DATA (RUST_PORT_PLAN phase 5): everything the rule keeps from the month the run began, so the
+ * rule can be saved, handed across, and evaluated by Rust (engine-rs attention.rs `stop_at`) as well as here.
  */
-export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): (cur: GameState) => AttentionItem | undefined {
-  const seenSet = seen ? new Set(seen) : null;
+export interface StopRuleData {
+  /** The cards already seen and put off (absent: none given). */
+  seen?: string[];
+  /** The docket's keys when the run began. */
+  before: string[];
+  /** The dated items already due when the run began. */
+  dueAtStart: string[];
+  /** GameState.clockStops when the run began. */
+  mode?: GameState["clockStops"];
+  /** The alerts that stop the clock (a swan, the Fed, `Alert.stops`) already raised when the run began. */
+  swansBefore: number[];
+}
+/** A swan, the central bank, or a ground tenant's default or a failed bank holding your money (`Alert.stops`). */
+const alertStops = (a: { kind: string; stops?: boolean }) => a.kind === "swan" || a.kind === "fed" || !!a.stops;
+
+export function stopRuleData(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): StopRuleData {
   const start = attentionItems(s, parcels);
-  const before = new Set(start.map((a) => a.key));
-  const dueAtStart = new Set(start.filter((a) => a.lastM !== undefined && s.month >= a.lastM).map((a) => a.key));
-  // WHAT STOPS THE CLOCK (GameState.clockStops). Absent (and the retired
-  // "money") is the standard rule: only items where not answering costs the
-  // firm something it already has — a balloon, a sweep, a lapsing tenant, a
-  // capital call, a workout. The opportunities (a listing, a first look, a
-  // broker's call, a bid, a book for sale, a loan for sale) wait on the
-  // docket; missing one costs nothing you own, and stopping for them buried
-  // the stops that did. "opportunities" lets those stop it too; "everything"
-  // adds the soft notices. A critical item stops it in every mode.
-  const mode = s.clockStops;
+  return {
+    ...(seen ? { seen: [...seen] } : {}),
+    before: start.map((a) => a.key),
+    dueAtStart: start.filter((a) => a.lastM !== undefined && s.month >= a.lastM).map((a) => a.key),
+    ...(s.clockStops !== undefined ? { mode: s.clockStops } : {}),
+    swansBefore: (s.alerts ?? []).filter(alertStops).map((a) => a.id),
+  };
+}
+
+/**
+ * What stops the run in the month `cur` reached, on the rule's data.
+ *
+ * WHAT STOPS THE CLOCK (GameState.clockStops). Absent (and the retired
+ * "money") is the standard rule: only items where not answering costs the
+ * firm something it already has — a balloon, a sweep, a lapsing tenant, a
+ * capital call, a workout. The opportunities (a listing, a first look, a
+ * broker's call, a bid, a book for sale, a loan for sale) wait on the
+ * docket; missing one costs nothing you own, and stopping for them buried
+ * the stops that did. "opportunities" lets those stop it too; "everything"
+ * adds the soft notices. A critical item stops it in every mode.
+ */
+export function stopAt(rule: StopRuleData, cur: GameState, parcels: ParcelTable): AttentionItem | undefined {
+  const seenSet = rule.seen ? new Set(rule.seen) : null;
+  const before = new Set(rule.before);
+  const dueAtStart = new Set(rule.dueAtStart);
+  const mode = rule.mode;
   const counts = (a: AttentionItem, st: GameState) => a.critical ? true
     : seenSet?.has(a.key) ? false
     : mode === "everything" ? true
@@ -3488,27 +3523,36 @@ export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<
   // A ground tenant's default or the failure of a bank holding your debt or
   // deposits (`Alert.stops`) is the firm's own money: it stops the clock the
   // way a docket item does, in every mode but after the swan and the Fed.
-  const stops = (a: { kind: string; stops?: boolean }) => a.kind === "swan" || a.kind === "fed" || !!a.stops;
-  const swansBefore = new Set((s.alerts ?? []).filter(stops).map((a) => a.id));
-  return (cur) => {
-    const fresh = (cur.alerts ?? []).filter((a) => stops(a) && !swansBefore.has(a.id));
-    const swan = fresh.find((a) => a.kind === "swan" || a.kind === "fed") ?? fresh[0];
-    if (swan) return {
-      key: `${swan.kind}:${swan.id}`,
-      label: swan.kind !== "swan" ? swan.title : `${swan.tone === "good" ? "A white swan" : "A black swan"} — ${swan.title}`,
-      critical: swan.kind === "swan" && swan.tone !== "good",
-    };
-    // A LETTER STOPS THE CLOCK THE MONTH IT ARRIVES (owner, 2026-12-12: "every
-    // LOI is a pop up card and stops the game unless you're on autoleasing").
-    // A dated item otherwise stops only on its last month, so a letter used to
-    // wait out most of its fuse inside a Year click. attentionItems lists only
-    // the letters the owner answers (loiNeedsPrincipal): auto-lease ones do not
-    // stop it. A letter put off with "Decide later" stops it again on its last month.
-    const due = attentionItems(cur, parcels).filter((a) => counts(a, cur) && (a.lastM !== undefined
-      ? (cur.month >= a.lastM && !dueAtStart.has(a.key)) || (a.key.startsWith("loi:") && !before.has(a.key))
-      : !before.has(a.key)));
-    return due.find((a) => a.critical) ?? due[0];
+  const swansBefore = new Set(rule.swansBefore);
+  const fresh = (cur.alerts ?? []).filter((a) => alertStops(a) && !swansBefore.has(a.id));
+  const swan = fresh.find((a) => a.kind === "swan" || a.kind === "fed") ?? fresh[0];
+  if (swan) return {
+    key: `${swan.kind}:${swan.id}`,
+    label: swan.kind !== "swan" ? swan.title : `${swan.tone === "good" ? "A white swan" : "A black swan"} — ${swan.title}`,
+    critical: swan.kind === "swan" && swan.tone !== "good",
   };
+  // A LETTER STOPS THE CLOCK THE MONTH IT ARRIVES (owner, 2026-12-12: "every
+  // LOI is a pop up card and stops the game unless you're on autoleasing").
+  // A dated item otherwise stops only on its last month, so a letter used to
+  // wait out most of its fuse inside a Year click. attentionItems lists only
+  // the letters the owner answers (loiNeedsPrincipal): auto-lease ones do not
+  // stop it. A letter put off with "Decide later" stops it again on its last month.
+  const due = attentionItems(cur, parcels).filter((a) => counts(a, cur) && (a.lastM !== undefined
+    ? (cur.month >= a.lastM && !dueAtStart.has(a.key)) || (a.key.startsWith("loi:") && !before.has(a.key))
+    : !before.has(a.key)));
+  return due.find((a) => a.critical) ?? due[0];
+}
+
+/**
+ * `seen`: attention keys the player has already been shown on a card and put
+ * off ("Not now" on a tenant's letter). The card was the interruption; the
+ * clock does not stop a second time for the same letter at its deadline. The
+ * item stays on the docket, in Next due and on the map. Critical items stop
+ * regardless. (The rule is data, `stopRuleData`; this is it evaluated by `stopAt`.)
+ */
+export function stopRule(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): (cur: GameState) => AttentionItem | undefined {
+  const rule = stopRuleData(s, parcels, seen);
+  return (cur) => stopAt(rule, cur, parcels);
 }
 
 // Run up to `cap` months, stopping when something needs the player.
@@ -3643,17 +3687,18 @@ export const advanceQuarter = advanceMonth;
 
 export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]): GameState {
   const next = cloneState(s);
-  migrateHolderIds(next, parcels);
+  const step = (name: string, run: () => void) => { if (newGameStepHook.on) newGameStepHook.on(name, next, run); else run(); };
+  step("migrateHolderIds", () => migrateHolderIds(next, parcels));
   // The register's mix of holder kinds, read at the opening's economy and
   // kept (owners.ts registerMix, step 8 8.23).
-  next.registerMix ??= registerMix(next, parcels);
+  step("registerMix", () => { next.registerMix ??= registerMix(next, parcels); });
   // The desks' minimum cheques are written for the buildings in THIS town.
-  next.loanScale = cityLoanScale(next, parcels);
+  step("cityLoanScale", () => { next.loanScale = cityLoanScale(next, parcels); });
   // The street's firms and households, grown before the first listing is
   // written, so the tape discloses the tenants who are actually there.
-  next.econ.playerNow ??= playerSpace(next, parcels);
-  syncStreetRolls(next, parcels, bbls);
-  growOpeningHouseholds(next, parcels);
+  step("playerSpace", () => { next.econ.playerNow ??= playerSpace(next, parcels); });
+  step("syncStreetRolls", () => syncStreetRolls(next, parcels, bbls));
+  step("growOpeningHouseholds", () => growOpeningHouseholds(next, parcels));
   // THE CRANES AFTER THE HOUSEHOLDS (2026-12-02), and before the tape, so the
   // tape does not offer a lot with a frame on it. The opening's starts were
   // decided on the flats' rent the opening solved from the builders' cost,
@@ -3663,9 +3708,9 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   // air (US: ~3% in an ordinary year, ~5% at the 2023 peak) and 25-45
   // deliveries in the first year. Decided on the rent the households found,
   // the same pro formas start 0.5-2.6% (RENT_COLLAPSE_HANDOFF.md, round 3).
-  seedOpeningPipeline(next, parcels, bbls);
+  step("seedOpeningPipeline", () => seedOpeningPipeline(next, parcels, bbls));
   // The street as it opens, builders and all: the base of its firm ceiling (rivals.ts firmCeiling).
-  noteFirmLive0(next);
+  step("noteFirmLive0", () => noteFirmLive0(next));
   // THE FIRMS' BOOKS ARE MARKED BEFORE THE OPENING TAPE IS WRITTEN
   // (2026-11-20). A firm bids only inside its own leverage limit, struck on
   // the mark of its book (propmarket.ts bidRound: debt over `aum`), and its
@@ -3674,37 +3719,39 @@ export function firstListings(s: GameState, parcels: ParcelTable, bbls: string[]
   // firm with a mortgage read as over its limit on a book worth nothing and
   // did not bid (see refreshListings, the annual review). The same mark the
   // first tick writes, written first.
-  for (const r of next.rivals ?? []) {
-    if (r.failedM !== undefined || !r.bbls?.length) continue;
-    const mk = markRival(next, parcels, r);
-    r.aum = Math.round(mk.aum); r.markNoi = mk.noiYr; r.markLand = mk.landV;
-    // ...AND ITS OPENING PAPER IS PAPER ON THE BUILDING AS IT STANDS. The
-    // opening mortgage was sized on the building's value before the street's
-    // tenants were grown (rivals.ts initRivals: the house's own loan-to-value
-    // of `v`); the mark above reads the tenants who are actually there. One
-    // building, two values: a house handed an office building the rolls left
-    // empty opened owing several times its mark (seed 12007: a firm at 3.9
-    // times its book on day one, another at 1.14) — a book fabricated
-    // insolvent, which initRivals says an opening book must not be. The
-    // house's loan-to-value, on the mark: what it owes over that, it never
-    // borrowed.
-    let trimmed = false;
-    for (const bbl of r.bbls) {
-      const row = next.cityLoans?.[bbl];
-      const v = mk.byBbl[bbl]?.v;
-      if (!row || row.obligorId !== r.id || v === undefined) continue;
-      const cap = Math.max(0, Math.round(v * r.targetLtv));
-      if (row.balance <= cap) continue;
-      if (cap > 0) { row.balance = cap; row.origValue = Math.round(v); } else delete next.cityLoans![bbl];
-      trimmed = true;
+  step("markOpeningBooks", () => {
+    for (const r of next.rivals ?? []) {
+      if (r.failedM !== undefined || !r.bbls?.length) continue;
+      const mk = markRival(next, parcels, r);
+      r.aum = Math.round(mk.aum); r.markNoi = mk.noiYr; r.markLand = mk.landV;
+      // ...AND ITS OPENING PAPER IS PAPER ON THE BUILDING AS IT STANDS. The
+      // opening mortgage was sized on the building's value before the street's
+      // tenants were grown (rivals.ts initRivals: the house's own loan-to-value
+      // of `v`); the mark above reads the tenants who are actually there. One
+      // building, two values: a house handed an office building the rolls left
+      // empty opened owing several times its mark (seed 12007: a firm at 3.9
+      // times its book on day one, another at 1.14) — a book fabricated
+      // insolvent, which initRivals says an opening book must not be. The
+      // house's loan-to-value, on the mark: what it owes over that, it never
+      // borrowed.
+      let trimmed = false;
+      for (const bbl of r.bbls) {
+        const row = next.cityLoans?.[bbl];
+        const v = mk.byBbl[bbl]?.v;
+        if (!row || row.obligorId !== r.id || v === undefined) continue;
+        const cap = Math.max(0, Math.round(v * r.targetLtv));
+        if (row.balance <= cap) continue;
+        if (cap > 0) { row.balance = cap; row.origValue = Math.round(v); } else delete next.cityLoans![bbl];
+        trimmed = true;
+      }
+      if (trimmed) { loanBookTouched(); syncDebt(next, r); }
     }
-    if (trimmed) { loanBookTouched(); syncDebt(next, r); }
-  }
-  // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
-  ensureTeams(next);
+    // ...and every firm staffed on its marked book, its founding team (rivals.ts ensureTeams, step 6.08)
+  });
+  step("ensureTeams", () => ensureTeams(next));
   // ...and the firms' own-book reviews that fell before the opening are on the tape (rivals.ts openingFirmReviews)
-  openingFirmReviews(next, parcels);
-  refreshListings(next, parcels, bbls, true);
+  step("openingFirmReviews", () => { openingFirmReviews(next, parcels); });
+  step("refreshListingsOpening", () => refreshListings(next, parcels, bbls, true));
   // the opening is built in place like a month, and read like one after it
   forgetMonthViews(next);
   return next;

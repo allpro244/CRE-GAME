@@ -1669,3 +1669,28 @@ pub fn tick_firms(s: &mut GameState) {
     s.economy = Some(E);
     R.done(s);
 }
+
+/// economy.ts firmLinks: a named firm's customers and suppliers on the link book — who, the flow a month, its share of
+/// the seller's sales, since when, and a supplier's industry — the biggest flows first.
+pub(crate) fn firm_links(s: &GameState, fid: f64) -> serde_json::Value {
+    use serde_json::json;
+    let (mut cust, mut sup): (Vec<(f64, serde_json::Value)>, Vec<(f64, serde_json::Value)>) = (Vec::new(), Vec::new());
+    if let (Some(E), Some(lk)) = (s.economy.as_ref(), s.economy.as_ref().and_then(|e| e.lk.as_ref())) {
+        let names = firm_names(s);
+        let F = &E.f;
+        let n_slots = E.L.slot.n.0 as usize;
+        let rev_of = |id: f64| { for n in 0..n_slots { if F.id.get(n) == id { return F.rev.get(n); } } 0.0 };
+        let nm = |id: f64| names.get(&num_key(id)).cloned().unwrap_or_else(|| "a firm".into());
+        for l in 0..lk.s.len() {
+            let (sl, cl, fl, m0) = (lk.s.get(l), lk.c.get(l), lk.f.get(l), lk.m0.get(l));
+            if sl == fid { cust.push((fl, json!({ "fid": cl, "name": nm(cl), "flow": fl, "share": fl / max(1.0, rev_of(fid)), "since": m0 }))); }
+            if cl == fid {
+                let label = tb::INDUSTRY_LABELS.get(lk.j.get(l) as usize).copied().unwrap_or("undefined");
+                sup.push((fl, json!({ "fid": sl, "name": nm(sl), "flow": fl, "share": fl / max(1.0, rev_of(sl)), "since": m0, "industry": label })));
+            }
+        }
+    }
+    super::firmops::js_sort_by(&mut cust, |a, b| b.0 - a.0);
+    super::firmops::js_sort_by(&mut sup, |a, b| b.0 - a.0);
+    json!({ "customers": cust.into_iter().map(|x| x.1).collect::<Vec<_>>(), "suppliers": sup.into_iter().map(|x| x.1).collect::<Vec<_>>() })
+}

@@ -485,7 +485,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
     use crate::land::{value as lv, Ctx, Desk, Scheme, MIXED};
     if !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return None; }
     let coverage = max(0.08, min(0.9, rec.bldgArea.0 / max(1.0, rec.lotArea.0 * rec.floors.0)));
-    // planDevelopment(s, parcels, bbl, "mixed", rec.floors, coverage, "gmp", undefined, { mix, shell: true }, MARKET_QUOTE, 0.5, 0)
+    // planDevelopment(s, parcels, bbl, "mixed", rec.floors, coverage, "gmp", undefined, { mix, shell: true, player: None }, MARKET_QUOTE, 0.5, 0)
     if !(rec.lotArea.0 != 0.0 && !rec.lotArea.0.is_nan()) { return None; }
     if !rec.floors.0.is_finite() || !coverage.is_finite() { return None; }
     let ground = match rec.siteAt.as_ref().and_then(|x| x.ground) { Some(g) => g.0, None => super::lots::with_parcels(|p| super::lots::site_ground_mult(p, &rec.bbl)) };
@@ -495,7 +495,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
     mix.set(crate::land::market::MULTIFAMILY, 0.95);
     mix.set(crate::land::market::RETAIL, 0.05);
     let bid = |gsf: f64| super::contractors::tender_ratio(s, &rec.bbl, gsf);
-    let desk = Desk { mix: Some(mix), shell: true, demo: value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0), bid_of: Some(&bid) };
+    let desk = Desk { mix: Some(mix), shell: true, demo: value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0), bid_of: Some(&bid), ..Default::default() };
     let far = max(max(kr.far_comm, kr.far_res), 2.0);
     let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: far, product: None, cost_mult, lead_m: 0.0 };
     let pf = crate::land::pro_forma_desk(kr, &Ctx::new(mk), &sc, &desk)?;

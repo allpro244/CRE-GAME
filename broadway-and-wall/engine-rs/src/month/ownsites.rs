@@ -171,7 +171,7 @@ pub fn review_own_sites(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize) {
             continue;
         }
         if best.plan == "convert" {
-            let Some(plan) = super::devplan::plan_reuse_at(s, p, &bbl, mark, "multifamily") else { continue };
+            let Some(plan) = super::devplan::plan_reuse_at(s, p, &bbl, mark, "multifamily", None) else { continue };
             let eq = plan.equity * super::room::sponsor_share_of(s, &r);
             starts.push(Start { bbl: bbl.clone(), rec: rec.clone(), use_: "multifamily", plan, redev: true, reuse: true, rank: (best.value - max(k, sv)) / max(1.0, eq), alt: k, net: sv, ask: mark });
             continue;

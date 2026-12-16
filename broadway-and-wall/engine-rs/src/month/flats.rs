@@ -7,9 +7,10 @@
 //! `staleDiscount`, citygov.ts `renewalAsk`, rivals.ts `gradeOf`, letRecord.ts
 //! `noteLet`, and the bands the flats are read in (`measureFlatBands`).
 //!
-//! streetRolls.ts's `growing` (the opening's fill) is false in every month
-//! after the opening, and the step is ported for that case. Its guard for
-//! one book under two keys cannot arise in a state read from JSON.
+//! streetRolls.ts's `growing` (the opening's fill) is streetmonth.rs's
+//! `opening()`: set only while the opening street is grown (creation/
+//! street_open.rs). Its guard for one book under two keys cannot arise in a
+//! state read from JSON.
 use crate::fmath;
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round, to_uint32};
@@ -236,7 +237,8 @@ pub fn tick_street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, house
 
 fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option<f64>) {
     let m = s.month.0;
-    let by_households = s.households.as_ref().is_some_and(|h| h.locMu.is_some());
+    let growing = super::streetmonth::opening();
+    let by_households = !growing && s.households.as_ref().is_some_and(|h| h.locMu.is_some());
     let esc = price_level12(s) / 12.0;
     {
         let e = &mut s.econ;
@@ -314,9 +316,9 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         after += occ;
     }
     if fs.is_empty() { return; }
-    read_flats(s, &mut fs, esc);
+    if !growing { read_flats(s, &mut fs, esc); }
     if by_households { measure_flat_bands(s, &fs); return; }
-    if after + flat_out > 0.0 {
+    if !growing && after + flat_out > 0.0 {
         let r = 12.0 * flat_out / (after + flat_out);
         let was = turnover_yr(&s.econ, "multifamily");
         let was = s.econ.turnMeas.as_ref().and_then(|t| t.get("multifamily")).map_or(was, |v| if v.0.is_nan() { was } else { v.0 });
@@ -372,7 +374,7 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
         r.l.get_or_insert_with(Vec::new).push(FlatRollLItem { sf: JsNum(take), rent: JsNum(rent), endM: JsNum(m + 12.0) });
         record_deal(s, m, rent / max(0.01, mkt), take, false);
     }
-    {
+    if !growing {
         let (mut in_c, mut vac_c) = (0.0, 0.0);
         let mut by_firm: Vec<(usize, f64, f64)> = Vec::new();
         for f in &fs {

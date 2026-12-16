@@ -167,7 +167,7 @@ pub fn repay_loc(s: &mut GameState, amount: f64) -> Outcome {
 
 fn loc_str(x: f64) -> String { crate::fmt::to_locale_string(x) }
 /// debt.ts payOffDue: (balance, penalty, due) on a loan paid off this month.
-fn pay_off_due(l: &Loan, month: f64, e: &Econ) -> (f64, f64, f64) {
+pub(crate) fn pay_off_due(l: &Loan, month: f64, e: &Econ) -> (f64, f64, f64) {
     let balance = max(0.0, round(l.balance.0));
     if balance <= 0.0 { return (0.0, 0.0, 0.0); }
     let penalty = crate::month::facility::prepay_penalty(l, balance, month, e);

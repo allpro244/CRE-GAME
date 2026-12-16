@@ -21,7 +21,14 @@ if [ "$DRY" != "--dry-run" ]; then
   # with --manifest-path from elsewhere rustup takes the caller's folder's toolchain
   (cd "$GD" && CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu)
   (cd "$GD" && cargo build --release)
-  (cd "$APP" && node tools/engine-rs.mjs --typed-web)
+  # the typed WebAssembly takes 3-4 min: rebuilt only when the engine's sources changed since the last one here
+  ST="$APP/prototypes/street-block/.stamp-typed"
+  SUM=$(cd "$APP/.." && { git ls-files -s -- broadway-and-wall/engine-rs broadway-and-wall/tools/engine-rs.mjs; git diff HEAD -- broadway-and-wall/engine-rs broadway-and-wall/tools/engine-rs.mjs; } | sha1sum | cut -c1-40)
+  if [ -z "${FULL:-}" ] && [ -s "$TYPED/engine_rs_bg.wasm" ] && [ -f "$ST" ] && [ "$(cat "$ST")" = "$SUM" ]; then
+    echo "package-engine-gd: the typed build is unchanged: skipped"
+  else
+    (cd "$APP" && node tools/engine-rs.mjs --typed-web) && echo "$SUM" > "$ST"
+  fi
 fi
 for f in "$WIN_LIB" "$LINUX_LIB" "$TYPED/engine_rs_bg.wasm" "$TYPED/engine_rs.js"; do
   [ -s "$f" ] || { echo "package-engine-gd: FAIL: $f is not built"; exit 1; }

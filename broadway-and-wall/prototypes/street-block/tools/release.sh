@@ -11,8 +11,16 @@ APP="$(cd "$HERE/../.." && pwd)"
 OUT="$(mkdir -p "${1:-$HERE/out-release}" && cd "${1:-$HERE/out-release}" && pwd)"
 LOG="$OUT/release.log"; : > "$LOG"
 say() { echo "== $*" | tee -a "$LOG"; }
+# FAST REBUILDS (owner, 2026-12-16: "how can we shorten this to 30-60 seconds"). A step whose inputs have
+# not changed since its last run here is skipped: each step leaves a stamp, the hash of what it reads.
+# QUICK=1 also skips the Linux export and its smoke test (the Windows build only; release runs keep both).
+# FULL=1 rebuilds everything.
+stamp() { (cd "$APP/../" && { git ls-files -s -- "$@"; git diff HEAD -- "$@"; git ls-files -o --exclude-standard -- "$@" | xargs -r sha1sum; }) | sha1sum | cut -c1-40; }
+fresh() { [ -z "${FULL:-}" ] && [ -f "$HERE/.stamp-$1" ] && [ "$(cat "$HERE/.stamp-$1")" = "$2" ]; }
 
 say "1/6 assets: textures, props, people, street kit, life kit, hero"
+SA=$(stamp broadway-and-wall/prototypes/street-block/blender broadway-and-wall/prototypes/street-block/tools/fetch-assets.sh broadway-and-wall/prototypes/street-block/tools/fetch-people.sh broadway-and-wall/prototypes/street-block/tools/people-tex-clean.py)
+if fresh assets "$SA" && [ -s "$HERE/assets/life/people.bin" ] && [ -s "$HERE/assets/hero/hero.glb" ]; then say "   unchanged since the last build: skipped"; else
 (cd "$HERE" && sh tools/fetch-assets.sh) >>"$LOG" 2>&1
 (cd "$HERE" && sh tools/fetch-people.sh && blender -b --python blender/people_kit.py && python3 tools/people-tex-clean.py assets/life/people_tex) >>"$LOG" 2>&1
 (cd "$HERE" && blender -b --python blender/street_kit.py) >>"$LOG" 2>&1
@@ -21,9 +29,13 @@ say "1/6 assets: textures, props, people, street kit, life kit, hero"
 for f in assets/life/people.bin assets/life/cars.bin assets/hero/hero.glb assets/props/street_kit/kerbramp.glb; do
   [ -s "$HERE/$f" ] || { say "FAIL: $f was not built"; exit 1; }
 done
+echo "$SA" > "$HERE/.stamp-assets"; fi
 
 say "2/6 the game's one-file UI (dist/broadway-and-wall.html)"
+SU=$(stamp broadway-and-wall/src broadway-and-wall/index.html broadway-and-wall/package.json broadway-and-wall/vite.config.ts broadway-and-wall/pnpm-lock.yaml broadway-and-wall/package broadway-and-wall/public broadway-and-wall/engine-rs/src broadway-and-wall/tools/engine-rs.mjs)
+if fresh ui "$SU" && [ -s "$APP/dist/broadway-and-wall.html" ]; then say "   unchanged since the last build: skipped"; else
 (cd "$APP" && pnpm install --frozen-lockfile && pnpm package:onefile) >>"$LOG" 2>&1
+echo "$SU" > "$HERE/.stamp-ui"; fi
 
 say "3/6 Godot 4.8 export templates (Windows and Linux release only)"
 T="$HOME/.local/share/godot/export_templates/4.8.stable"
@@ -44,8 +56,12 @@ fi
 
 say "5/6 export Windows and Linux"
 WRY="$WRY" bash "$HERE/tools/export-shell-godot.sh" "$OUT" >>"$LOG" 2>&1
-[ -s "$OUT/GodotPanelsTest-windows.zip" ] && [ -s "$OUT/linux/GodotPanelsTest.x86_64" ] || { say "FAIL: export produced no build (see export-win.log / export-linux.log)"; exit 1; }
+[ -s "$OUT/GodotPanelsTest-windows.zip" ] && { [ -n "${QUICK:-}" ] || [ -s "$OUT/linux/GodotPanelsTest.x86_64" ]; } || { say "FAIL: export produced no build (see export-win.log / export-linux.log)"; exit 1; }
 
+if [ -n "${QUICK:-}" ]; then
+  grep -E "SCRIPT ERROR|Parse Error" "$OUT/export-win.log" && { say "FAIL: script errors in the export (export-win.log)"; exit 1; }
+  say "QUICK: no Linux build or smoke test. The Windows build to send: $OUT/GodotPanelsTest-windows.zip"; exit 0
+fi
 say "6/6 smoke test: the Linux build, headless, the game's default town"
 # the web view's Linux library needs WebKitGTK to load (only for this test; Windows uses WebView2)
 ldconfig -p | grep -q libwebkit2gtk-4.1 || (apt-get install -y -q libwebkit2gtk-4.1-0 || (apt-get update -q && apt-get install -y -q libwebkit2gtk-4.1-0)) >>"$LOG" 2>&1 || true

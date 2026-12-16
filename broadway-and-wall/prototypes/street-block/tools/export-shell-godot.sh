@@ -9,7 +9,10 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$(cd "$HERE/../.." && pwd)"
 OUT="${1:-$HERE/out-shell}"
 WRY="${WRY:?set WRY to the unpacked godot_wry/addons/godot_wry folder}"
-P="$OUT/proj"; rm -rf "$P" "$OUT/windows" "$OUT/linux"; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
+# the project folder is KEPT between builds (owner, 2026-12-16: builds too slow): Godot's import cache
+# (.godot/imported) then reimports only what changed instead of every texture and model. Scripts and the
+# page are replaced each time; asset folders are copied over (cp -u: only newer files). FULL=1 starts clean.
+P="$OUT/proj"; [ -n "${FULL:-}" ] && rm -rf "$P"; rm -rf "$OUT/windows" "$OUT/linux"; rm -f "$P"/*.gd "$P"/*.gdshader "$P"/*.gdshaderinc; mkdir -p "$P/addons/godot_wry/bin" "$P/ui" "$OUT/windows" "$OUT/linux"
 G="$HERE/godot"
 # no baked city: the game sends its own and world.gd builds it
 cp -L "$G/city_view.json" "$G/shell.tscn" "$P/"
@@ -18,13 +21,12 @@ for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
 done
 # Blender kits the steps generate (assets/kit, assets/life, ...), when present
-for k in kit life street hero; do [ -d "$HERE/assets/$k" ] && cp -rL "$HERE/assets/$k" "$P/$k"; done
+for k in kit life street hero; do [ -d "$HERE/assets/$k" ] && mkdir -p "$P/$k" && cp -rLpu "$HERE/assets/$k/." "$P/$k/"; done
 # the walk-mode hero (blender/hero_kit.py -> assets/hero/hero.glb)
 [ -s "$HERE/assets/hero/hero.glb" ] || echo "WARNING: assets/hero/hero.glb missing (blender -b -P blender/hero_kit.py -- assets/hero/hero.glb): no hero in walk mode"
 # the crowd (life): people.bin and people_tex/ are generated (bootstrap.sh: fetch-people.sh + people_kit.py)
 [ -s "$HERE/assets/life/people.bin" ] || echo "WARNING: assets/life/people.bin missing (run fetch-people.sh and blender -b --python blender/people_kit.py): no pedestrians"
-cp -rL "$HERE/assets/tex" "$P/tex"
-cp -rL "$HERE/assets/props" "$P/props"
+mkdir -p "$P/tex" "$P/props"; cp -rLpu "$HERE/assets/tex/." "$P/tex/"; cp -rLpu "$HERE/assets/props/." "$P/props/"
 cp "$WRY/WRY.gdextension" "$P/addons/godot_wry/"
 cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/addons/godot_wry/bin/"
 [ -d "$WRY/icons" ] && cp -r "$WRY/icons" "$P/addons/godot_wry/"
@@ -51,8 +53,8 @@ godot --headless --path . --import >/dev/null 2>&1 || true
 # a full editor scan so class_name scripts (LifeMeshes, ...) are in the global class cache the export carries
 godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
-godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
+[ -n "${QUICK:-}" ] || godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
 cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt
 cp "$HERE/tools/bench.ps1" ../windows/bench.ps1   # the PC benchmark (BENCH.md), run beside the exe
-cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -6 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt bench.ps1
-ls -la "$OUT"/*.zip "$OUT/linux"
+cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -1 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt bench.ps1
+ls -la "$OUT"/*.zip

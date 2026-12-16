@@ -111,7 +111,26 @@ fn view_of_holder(s: &GameState, p: &JsMap<ParcelRecord>, town: &Town, h: &Holde
 
 /// ownership.ts ownerIndex: each owner's book — the firms' own lists first, in the roster's order, then every deed
 /// a private holder has, in the table's order — and the firms by id.
-fn owner_index(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec<String>)> {
+type Books = std::rc::Rc<Vec<(String, Vec<String>)>>;
+thread_local! {
+    /// The held state's owner index (heldviews.rs held_key: the hold generation and the month), with the town it was
+    /// read against. TypeScript keeps ownerIndex for the state object (ownership.ts, a WeakMap); rebuilt at every
+    /// ownerAt it cost ~5 ms a call in the page's Rust, ~150 calls a month with Market open (RUST_PORT_PLAN.md,
+    /// the switch-on's item 5).
+    static OWNER_INDEX: std::cell::RefCell<Option<((u64, f64), usize, usize, Books)>> = const { std::cell::RefCell::new(None) };
+}
+/// ownership.ts ownerIndex: each owner's book, kept for the held state (any other state builds it afresh).
+fn owner_index(s: &GameState, p: &JsMap<ParcelRecord>) -> Books {
+    let Some(key) = crate::month::heldviews::held_key(s) else { return std::rc::Rc::new(owner_index_build(s, p)) };
+    let town = (p as *const JsMap<ParcelRecord> as usize, p.0.len());
+    if let Some(b) = OWNER_INDEX.with(|c| c.borrow().as_ref().filter(|(k, a, n, _)| *k == key && *a == town.0 && *n == town.1).map(|x| x.3.clone())) {
+        return b;
+    }
+    let b: Books = std::rc::Rc::new(owner_index_build(s, p));
+    OWNER_INDEX.with(|c| *c.borrow_mut() = Some((key, town.0, town.1, b.clone())));
+    b
+}
+fn owner_index_build(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec<String>)> {
     let mut books: Vec<(String, Vec<String>)> = Vec::new();
     for r in &s.rivals { if !r.bbls.is_empty() { books.push((r.id.clone(), r.bbls.clone())); } }
     let mut snap = lots::TownSnap::new(s, p);
@@ -166,7 +185,7 @@ fn all_owners(s: &GameState, p: &JsMap<ParcelRecord>) -> Value {
     let idx = owner_index(s, p);
     let town = Town::new(s, p);
     let mut out: Vec<(f64, Value)> = Vec::new();
-    for (id, book) in &idx {
+    for (id, book) in idx.iter() {
         if let Some(r) = s.rivals.iter().find(|r| &r.id == id) { let v = view_of_rival(s, &town, r, book); out.push((v["sheet"]["assets"].as_f64().unwrap_or(f64::NAN), v)); continue; }
         let h = { let mut snap = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut snap, &book[0]) };
         if let Some(h) = h.filter(|h| &h.id == id) { let v = view_of_holder(s, p, &town, &h, book); out.push((v["sheet"]["assets"].as_f64().unwrap_or(f64::NAN), v)); }
@@ -183,7 +202,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         // ownerIndex(s, parcels): its books as [id, deeds] pairs in their order, and the firms' ids
         "ownerIndex" => lots::with_parcels(|p| {
             let idx = owner_index(s, p);
-            json!({ "books": idx.into_iter().map(|(id, b)| json!([id, b])).collect::<Vec<_>>(), "rivals": s.rivals.iter().map(|r| r.id.clone()).collect::<Vec<_>>() })
+            json!({ "books": idx.iter().map(|(id, b)| json!([id, b])).collect::<Vec<_>>(), "rivals": s.rivals.iter().map(|r| r.id.clone()).collect::<Vec<_>>() })
         }),
         _ => return None,
     })

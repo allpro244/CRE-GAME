@@ -82,18 +82,22 @@ fn why_chain(s: &GameState, id: Option<f64>, depth: f64) -> Vec<&WhyEvent> {
 
 const CLASSES: [&str; 4] = ["office", "retail", "multifamily", "industrial"];
 /// cycleDigest.ts cycleDigest(game, prev).
-fn cycle_digest(g: &GameState, prev: Option<&GameState>) -> Value {
+/// `pe` is the earlier state's econ as sent (the whole of it, or the three fields read: its capRate, cityVac and
+/// indexRate), read where TypeScript reads it: an absent rate is NaN, an absent vacancy 0.
+fn cycle_digest(g: &GameState, pe: Option<&Value>) -> Value {
     let e = &g.econ;
-    let pe = prev.map(|p| &p.econ);
     let rate = e.indexRate.0;
     let cap = |e: &Econ, k: &str| e.capRate.get(k).map_or(f64::NAN, |v| v.0);
     let vac = |e: &Econ, k: &str| e.cityVac.get(k).map_or(0.0, |v| v.0);
+    let num_at = |pe: &Value, f: &str, k: Option<&str>| { let v = pe.get(f); let v = match k { Some(k) => v.and_then(|m| m.get(k)), None => v }; v.and_then(Value::as_f64) };
+    let pcap = |pe: &Value, k: &str| num_at(pe, "capRate", Some(k)).unwrap_or(f64::NAN);
+    let pvac = |pe: &Value, k: &str| num_at(pe, "cityVac", Some(k)).unwrap_or(0.0);
     let caps: Vec<Value> = CLASSES.iter().map(|k| {
         let pct = cap(e, k);
-        json!({ "cls": k, "pct": n(pct), "dBp": pe.map_or(Value::Null, |pe| n(round((pct - cap(pe, k)) * 100.0))) })
+        json!({ "cls": k, "pct": n(pct), "dBp": pe.map_or(Value::Null, |pe| n(round((pct - pcap(pe, k)) * 100.0))) })
     }).collect();
     let vacs: Vec<Value> = CLASSES.iter().map(|k| {
-        json!({ "cls": k, "pct": n(vac(e, k) * 100.0), "dPp": pe.map_or(Value::Null, |pe| n(round((vac(e, k) - vac(pe, k)) * 1000.0) / 10.0)) })
+        json!({ "cls": k, "pct": n(vac(e, k) * 100.0), "dPp": pe.map_or(Value::Null, |pe| n(round((vac(e, k) - pvac(pe, k)) * 1000.0) / 10.0)) })
     }).collect();
     let (mut balloons, mut floating, mut with_loan) = (0.0, 0.0, 0.0);
     let m = g.month.0;
@@ -109,18 +113,18 @@ fn cycle_digest(g: &GameState, prev: Option<&GameState>) -> Value {
     let rumored = match e.rumoredPhase.val() { Some(r) => { let r = json_of(r); if r != phase { r } else { Value::Null } } None => Value::Null };
     json!({
         "month": n(m), "label": crate::month::econ::month_label(m), "phase": phase, "rumored": rumored, "ratePct": n(rate),
-        "dRateBp": pe.map_or(Value::Null, |pe| n(round((rate - pe.indexRate.0) * 100.0))), "caps": caps, "vac": vacs,
+        "dRateBp": pe.map_or(Value::Null, |pe| n(round((rate - num_at(pe, "indexRate", None).unwrap_or(f64::NAN)) * 100.0))), "caps": caps, "vac": vacs,
         "balloons12": n(balloons), "floatingShare": n(if with_loan > 0.0 { floating / with_loan } else { 0.0 }), "underConstruction": n(under),
     })
 }
 /// cycleDigest.ts deliveriesThisMonth(prev, next): the deeds delivered ground-up this month.
-fn deliveries_this_month(prev: &GameState, next: &GameState) -> Vec<String> {
-    next.holdings.0.iter().filter(|(b, h)| h.deliveredM.is_some_and(|d| d.0 == next.month.0) && prev.developments.get(b).is_some()).map(|(b, _)| b.clone()).collect()
+fn deliveries_this_month(prev_devs: &[String], next: &GameState) -> Vec<String> {
+    next.holdings.0.iter().filter(|(b, h)| h.deliveredM.is_some_and(|d| d.0 == next.month.0) && prev_devs.contains(b)).map(|(b, _)| b.clone()).collect()
 }
 /// cycleDigest.ts cityDeliveriesThisMonth(prev, next): the city's jobs that left the pipeline built this month.
-fn city_deliveries_this_month(prev: &GameState, next: &GameState) -> Vec<String> {
+fn city_deliveries_this_month(prev_jobs: &[String], next: &GameState) -> Vec<String> {
     let mut before: Vec<&str> = Vec::new();
-    for j in prev.cityJobs.iter().flatten() { if !before.contains(&j.bbl.as_str()) { before.push(&j.bbl); } }
+    for b in prev_jobs { if !before.contains(&b.as_str()) { before.push(b); } }
     let after: Vec<&str> = next.cityJobs.iter().flatten().map(|j| j.bbl.as_str()).collect();
     before.into_iter().filter(|b| !after.contains(b) && next.built.get(b).is_some()).map(String::from).collect()
 }
@@ -128,11 +132,11 @@ fn city_deliveries_this_month(prev: &GameState, next: &GameState) -> Vec<String>
 // ---------------------------------------------------------------- storyline.ts
 
 /// storyline.ts beatsBetween(prev, next): what a spectator would stop the clock for.
-fn beats_between(prev: &GameState, next: &GameState) -> Vec<String> {
+fn beats_between(prev_rivals: &[Rival], prev_jobs: &[GameStateCityJobsItem], next: &GameState) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for r in &next.rivals {
         // `new Map(rivals.map(r => [r.id, r]))`: the last of a repeated id
-        let Some(p) = prev.rivals.iter().rev().find(|x| x.id == r.id) else { out.push(format!("{} has raised a fund and is buying", r.name)); continue };
+        let Some(p) = prev_rivals.iter().rev().find(|x| x.id == r.id) else { out.push(format!("{} has raised a fund and is buying", r.name)); continue };
         let stress = |x: &Rival| x.stressMs.map_or(0.0, |v| v.0);
         if r.failedM.is_some() && p.failedM.is_none() {
             let by = r.takenOverBy.as_ref().and_then(|id| next.rivals.iter().find(|x| &x.id == id)).map(|x| x.name.clone());
@@ -142,7 +146,7 @@ fn beats_between(prev: &GameState, next: &GameState) -> Vec<String> {
                 else { format!("{} has gone under — its book goes to the receivers", r.name) });
         } else if stress(r) >= 6.0 && stress(p) < 6.0 { out.push(format!("{} is six months behind on its debt", r.name)); }
     }
-    for j in prev.cityJobs.iter().flatten() {
+    for j in prev_jobs {
         let Some(fid) = j.firmId.as_deref().filter(|f| !f.is_empty()) else { continue };
         if j.orphaned == Some(true) || j.deliverM.0 != next.month.0 { continue; }
         if let Some(r) = next.rivals.iter().find(|x| x.id == fid) { out.push(format!("{} has delivered {}k sf of {}", r.name, to_fixed(j.sf.0 / 1000.0, 0), j.r#use)); }
@@ -151,10 +155,17 @@ fn beats_between(prev: &GameState, next: &GameState) -> Vec<String> {
 }
 
 /// The earlier state a two-month read is handed (its first argument), or the refusal to read it.
-fn earlier(args: &[Value]) -> Result<Option<GameState>, Outcome> {
+/// The earlier state's one field these reads compare (`key`), from the whole earlier state or from the part the
+/// interface sends of it (`{ econ }`, `{ developments }`, ...: src/iface's `part:` kind, one field across where the
+/// state is ~5 MB); None where no earlier state was given, null where it lacks the field.
+fn earlier_part(args: &[Value], key: &str) -> Option<Value> {
     let v = arg(args, 0);
-    if v.is_null() { return Ok(None); }
-    serde_json::from_value::<GameState>(v.clone()).map(Some).map_err(|e| Outcome::err(format!("the earlier state: {e}")))
+    if v.is_null() { return None; }
+    Some(v.get(key).cloned().unwrap_or(Value::Null))
+}
+fn parsed<T: serde::de::DeserializeOwned + Default>(v: Value, what: &str) -> Result<T, Outcome> {
+    if v.is_null() { return Ok(T::default()); }
+    serde_json::from_value::<T>(v).map_err(|e| Outcome::err(format!("the earlier state's {what}: {e}")))
 }
 fn strings(v: Vec<String>) -> Value { Value::Array(v.into_iter().map(Value::String).collect()) }
 
@@ -176,10 +187,23 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "whyLatest" => { let back = opt(args, 1).unwrap_or(12.0); ans(why_latest(s, &text(args, 0), back).map_or(Value::Null, n)) }
         "whyGet" => ans(why_get(s, opt(args, 0)).map_or(Value::Null, json_of)),
         "whyChain" => { let depth = opt(args, 1).unwrap_or(5.0); ans(Value::Array(why_chain(s, opt(args, 0), depth).into_iter().map(json_of).collect())) }
-        "cycleDigest" => match earlier(args) { Ok(p) => ans(cycle_digest(s, p.as_ref())), Err(o) => o },
-        "deliveriesThisMonth" => match earlier(args) { Ok(Some(p)) => ans(strings(deliveries_this_month(&p, s))), Ok(None) => Outcome::err("deliveriesThisMonth: no earlier state"), Err(o) => o },
-        "cityDeliveriesThisMonth" => match earlier(args) { Ok(Some(p)) => ans(strings(city_deliveries_this_month(&p, s))), Ok(None) => Outcome::err("cityDeliveriesThisMonth: no earlier state"), Err(o) => o },
-        "beatsBetween" => match earlier(args) { Ok(Some(p)) => ans(strings(beats_between(&p, s))), Ok(None) => Outcome::err("beatsBetween: no earlier state"), Err(o) => o },
+        // `prev?.econ`: no earlier state, or one without an econ, reads as none
+        "cycleDigest" => match earlier_part(args, "econ") { Some(e) if !e.is_null() => ans(cycle_digest(s, Some(&e))), _ => ans(cycle_digest(s, None)) },
+        "deliveriesThisMonth" => match earlier_part(args, "developments") {
+            None => Outcome::err("deliveriesThisMonth: no earlier state"),
+            Some(d) => { let before: Vec<String> = d.as_object().map_or_else(Vec::new, |m| m.keys().cloned().collect()); ans(strings(deliveries_this_month(&before, s))) }
+        },
+        "cityDeliveriesThisMonth" => match earlier_part(args, "cityJobs") {
+            None => Outcome::err("cityDeliveriesThisMonth: no earlier state"),
+            Some(j) => { let before: Vec<String> = j.as_array().map_or_else(Vec::new, |a| a.iter().filter_map(|x| x.get("bbl").and_then(|b| b.as_str()).map(String::from)).collect()); ans(strings(city_deliveries_this_month(&before, s))) }
+        },
+        "beatsBetween" => match (earlier_part(args, "rivals"), earlier_part(args, "cityJobs")) {
+            (Some(r), Some(j)) => match (parsed::<Vec<Rival>>(r, "rivals"), parsed::<Vec<GameStateCityJobsItem>>(j, "cityJobs")) {
+                (Ok(r), Ok(j)) => ans(strings(beats_between(&r, &j, s))),
+                (Err(o), _) | (_, Err(o)) => o,
+            },
+            _ => Outcome::err("beatsBetween: no earlier state"),
+        },
         _ => return None,
     })
 }

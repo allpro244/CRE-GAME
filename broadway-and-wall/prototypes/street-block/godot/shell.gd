@@ -185,10 +185,16 @@ func _on_ipc(msg: String) -> void:
 		"ready":
 			status.text = ""
 			_send(eng.ready_message())
-		"eng":
-			eng.handle(m)
 			if OS.get_cmdline_user_args().has("--ipc-test"):
 				_self_test()
+		"eng-hello":
+			# the page's engine client asks once it listens, so a missed "eng-ready" is sent again
+			_send(eng.ready_message())
+		"eng":
+			eng.handle(m)
+		"eng-month", "eng-log":
+			# where the page's month ran (native, or why not) and its own Rust's state: printed always, one line each
+			print("PAGE> ", JSON.stringify(m).left(240))
 		"sel":
 			var b = m.get("bbl")
 			var parts: Array = by_bbl.get(str(b), []) if b != null else []

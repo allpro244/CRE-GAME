@@ -3881,6 +3881,33 @@ Godot's process as native Rust.
 3. A fair whole-month comparison needs the runner over real months (rs-runner's stretches, natively). This table's
    month row is a single state, not a run.
 
+#### The Windows build, checked from Linux (listings, 2026-12-16)
+
+The owner plays on Windows; the containers are Linux. What can be built or checked here, and what cannot:
+
+- **The extension cross-builds for Windows**: `engine_gd.dll` (27 MB) with mingw (`x86_64-pc-windows-gnu`) in
+  6 m 18 s. It exports `gdext_rust_init`, and it imports only Windows' own libraries (KERNEL32, ntdll, msvcrt,
+  bcryptprimitives, the synch API set). It needs no mingw runtime DLL beside it. `tools/engine-gd-test.mjs` builds
+  and copies it when `BW_GODOT` is a Windows `.exe`, and the `.gdextension` it writes lists it.
+- **The game's Windows export** is already built from Linux by the release script (`tools/release.sh`, Godot 4.8's
+  Windows export template). godot_wry's Windows library comes from its release.
+- **Not checkable here**: Wine is the nearest, and it does not run in these containers (`wine cmd /c ver` dies
+  with "double free or corruption"). So nothing has run the Windows build yet.
+
+**For the owner, on a Windows machine** (each a few minutes once the build is on it):
+1. Start the Windows build with `--native-engine`. The page should report `eng-ready: on`; with `--ipc-log` the
+   shell prints the page's messages.
+2. Play a month: the month should turn, and the page's `window.__sim.where()` should read `native`. This proves
+   engine-gd's DLL loads in Windows Godot, the engine thread runs, and WebView2 carries a multi-MB state through
+   `post_message`.
+3. Time a month on the default and the giant map, native against the browser build. This is the number phase 6
+   is for.
+4. The desks' reads and actions in the page's Rust (`?iface=rs`, which the shell adds under `--native-engine`):
+   the typed WebAssembly must be beside the page (`res://ui/engine-rs-typed/`). **The release script does not copy
+   it, or engine_gd.dll and its `.gdextension`, yet**: a packaging step before (1)-(4) can run.
+5. If a giant late state (~31 MB) stalls WebView2's `post_message`, send only what the screen draws, as phase 6
+   says.
+
 #### The PRs, in order (each shown to the chief before it is built)
 
 1. `engine-gd`: the crate, `BwEngine` and its engine thread, and a headless Godot test that loads it and runs one

@@ -51,6 +51,7 @@ import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
+import { benchRunSeed } from "@/godot/bench";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" | "vacancy" | "pencils" | "listings";
@@ -2743,7 +2744,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // Oct 2026: the economy random every single time). The firm keeps the
       // name the setup page showed for this seed.
       if (!setup.firmName) setup.firmName = generateFirmName(seed).name;
-      const runSeed = (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0;
+      // (the PC benchmark pins it, so its months are the same months every run: src/godot/bench.ts)
+      const runSeed = benchRunSeed() ?? ((crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0);
       // the town and its opening market, dealt together off the page's thread
       const parks = setupIn?.parks && setupIn.parks !== "medium" ? setupIn.parks : undefined;
       // every new town is Natural (owner, 2026-11-12); a written or fixed island ignores it

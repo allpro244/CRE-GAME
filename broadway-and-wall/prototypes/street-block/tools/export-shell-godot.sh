@@ -53,5 +53,6 @@ godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
 godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
 cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt
-cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -6 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt
+cp "$HERE/tools/bench.ps1" ../windows/bench.ps1   # the PC benchmark (BENCH.md), run beside the exe
+cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -6 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt bench.ps1
 ls -la "$OUT"/*.zip "$OUT/linux"

@@ -109,6 +109,16 @@ func _post(mb, mat, x: float, y: float, z0: float, z1: float, r0: float, r1: flo
 	_loft(mb, secs, mat, false, r1 > 0.05, false)
 
 
+# a flat upright slab: t thick, d deep along the angle rot, from z0 to z1
+func _blade(mb, mat, x: float, y: float, z0: float, z1: float, t: float, d: float, rot: float) -> void:
+	var a := Vector2.from_angle(rot) * d * 0.5
+	var b := Vector2.from_angle(rot + PI / 2) * t * 0.5
+	var flat := []
+	for c in [-a - b, a - b, a + b, -a + b]:
+		flat.append(x + c.x); flat.append(y + c.y)
+	_loft(mb, [{"r": flat, "z": z0}, {"r": flat, "z": z1}], mat, false, true, false)
+
+
 func _inst(mb, p: Dictionary) -> void:
 	var s := float(p.get("s", 1.0))
 	var sz := float(p.get("sz", 1.0)) if p.get("sz") != null else 1.0
@@ -119,7 +129,9 @@ func _inst(mb, p: Dictionary) -> void:
 		"pinnacle": _post(mb, m, x, y, z, z + 7.0 * s, 0.7 * s, 0.0, 4, rot + PI / 4)
 		"spire": _post(mb, _metal(p.get("col")), x, y, z, z + 20.0 * s * sz, 1.2 * s, 0.0, 8, rot)
 		"mast": _post(mb, _metal(p.get("col")), x, y, z, z + 28.0 * s * sz, 0.45 * s, 0.12 * s, 6, rot)
-		"fin": _post(mb, m, x, y, z, z + 10.0 * s * sz, 0.5 * s, 0.4 * s, 4, rot)
+		# a crown blade, sz metres a unit of scale (signature.ts: "sz = height/scale"; RealCity's fin
+		# is a 1 m box stretched by s*sz): 0.35 m thick, 0.9 m deep, set radially (rot runs along the rim)
+		"fin": _blade(mb, m, x, y, z, z + (s * sz if p.get("sz") != null else 10.0 * s), 0.35 * s, 0.9 * s, rot + PI / 2)
 		"crownpier": _post(mb, m, x, y, z, z + 6.0 * s, 0.9 * s, 0.7 * s, 4, rot + PI / 4)
 		"column": _post(mb, m, x, y, z, z + 9.0 * s, 0.55 * s, 0.5 * s, 10, rot)
 		"helipad": _post(mb, _metal([0.3, 0.3, 0.32]), x, y, z, z + 0.4, 9.0 * s, 9.0 * s, 16, rot)

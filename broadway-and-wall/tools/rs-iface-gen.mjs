@@ -70,6 +70,8 @@ const HAND = {
   "acquire:lastMonthOf": { args: ["state", "listing"] },
   "owners:coldRefuseMsg": { args: ["field:name"] },
   "value:buildingScore": { args: ["rec", "field:condIdx", "state"] },
+  // its arm reads the quote afresh from the firm's id (the screen's quote is takePrivateQuote on the same state)
+  "takeprivate:takePrivateTerms": { args: ["state", "parcels", "field:firmId", "json", "json"] },
   "books:pnlView": { args: ["state", "index:pnl"] },
   "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
   // the arm reads as the player ("you"); a screen may pass another firm's reader, which Rust's arm cannot take
@@ -88,6 +90,7 @@ const HAND = {
   "dev:planDevelopment": { skip: "Rust answers a subset of the plan (capToday, bid, ... missing)" },
   // its arm takes a listing's ask, cond and condIdx; a screen's listing carries more (reserve, distress, floor)
   "propmarket:bidRound": { skip: "its arm takes the listing's ask and condition only; a screen's listing carries more" },
+  "portfolio:portfolioQuote": { skip: "it returns a function (capAtAsk), which JSON cannot carry; its arm answers one ask at a time" },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index

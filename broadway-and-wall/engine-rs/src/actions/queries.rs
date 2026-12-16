@@ -40,6 +40,14 @@ fn with_held<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord, &Holding
 /// A letter passed whole (the interface holds it); None for `undefined`.
 fn loi(args: &[Value], i: usize) -> Option<LOI> { let v = arg(args, i); if v.is_null() { None } else { serde_json::from_value(v.clone()).ok() } }
 fn or_null(v: Option<Value>) -> Outcome { ans(v.unwrap_or(Value::Null)) }
+/// An approach passed whole (acquire.ts approachLive / approachLastM take the record), or a bbl naming one.
+fn approach_arg(s: &GameState, args: &[Value]) -> Option<Approach> {
+    match arg(args, 0) {
+        Value::String(b) => s.approaches.get(b.as_str()).cloned(),
+        Value::Object(_) => serde_json::from_value(arg(args, 0).clone()).ok(),
+        _ => None,
+    }
+}
 
 /// The queries this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
@@ -250,8 +258,12 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // ---- batch 4: the screens' small reads (month/screens.rs and the existing ports)
         // acquire.ts (a): the approach on the bbl (`undefined` where there is none)
-        "approachLastM" => ans(s.approaches.get(&b).map_or(Value::Null, |a| n(crate::month::brokercalls::approach_last_m(a)))),
-        "approachLive" => ans(Value::Bool(crate::month::brokercalls::approach_live(s.approaches.get(&b), num(args, 1)))),
+        // acquire.ts takes the approach record itself (args[0], the record or undefined), not its bbl: read as a bbl,
+        // no approach was ever found and every owner's number read as lapsed (the buying file showed "the window
+        // closed" the moment an owner named a price; owner, 2026-12-16). A bbl still answers, for any caller that
+        // passes one.
+        "approachLastM" => ans(approach_arg(s, args).map_or(Value::Null, |a| n(crate::month::brokercalls::approach_last_m(&a)))),
+        "approachLive" => ans(Value::Bool(crate::month::brokercalls::approach_live(approach_arg(s, args).as_ref(), num(args, 1)))),
         // (s, li): the listing on the bbl
         "lastMonthOf" => or_null(s.listings.iter().find(|l| l.bbl == b).map(|li| n(crate::month::tapetalk::last_month_of(s, li)))),
         "sellerOf" => ans(lots::with_parcels(|p| {

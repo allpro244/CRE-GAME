@@ -30,7 +30,8 @@ export interface RsEngine {
 /** A typed column (Float64Array and the like) as a crossing carries it: base64, with its kind. */
 function b64(u8: Uint8Array): string {
   let s = "";
-  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  // apply, not a spread: a spread of a chunk was most of a crossing's stringify (~95 of 160 ms on a 36-month state)
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000) as unknown as number[]);
   return btoa(s);
 }
 export const rsReplacer = (_k: string, v: unknown): unknown =>

@@ -53,7 +53,7 @@ fn run(j: &Job) -> String {
 
 /// The engine, for GDScript: `submit` a call, `poll` for answers.
 #[derive(GodotClass)]
-#[class(base = RefCounted, init)]
+#[class(base = RefCounted, init, internal)]
 struct BwEngine { base: Base<RefCounted> }
 
 #[godot_api]

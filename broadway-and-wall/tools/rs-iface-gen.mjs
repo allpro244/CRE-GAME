@@ -47,6 +47,33 @@ const HAND = {
   // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)
   "workout:deskCondition": { args: ["lender"] },
   "pricing:costFloor": { args: ["deskpx", "json", "json"] },
+  // a firm crosses as its id (the arms find it in the held state's rivals)
+  "rivals:assetGrade": { args: ["rival", "rec"] },
+  "rivals:rivalCondition": { args: ["rival"] },
+  "rivals:markRival": { args: ["state", "parcels", "rival"] },
+  "firmCard:beliefRows": { args: ["state", "rival"] },
+  "firmCard:cardLines": { args: ["state", "rival"] },
+  // latestPlan's arm takes whether the town was given (its plans' addresses), then the firm
+  "firmCard:latestPlan": { args: ["state", "flag", "rival"] },
+  "storyline:labelOf": { args: ["state", "rival"] },
+  "firmMind:mindOf": { args: ["state", "rival"] },
+  // rivalEquity's mark is markRival(s, parcels, r), which the arm takes again from the firm
+  "standing:rivalEquity": { args: ["derived", "rival"] },
+  // a state parameter typed by its parts, not GameState
+  "value:liveDemand": { args: ["state", "json", "json"] },
+  "value:siteAtWork": { args: ["state", "bbl"] },
+  // the earlier state first, then the state
+  "storyline:beatsBetween": { args: ["json", "state"] },
+  // newGoal's arm takes whether a state was given
+  "goals:newGoal": { args: ["json", "json", "flag"] },
+  // a listing as its bbl, a holder's name, a building's condition index, a row of the books by its place
+  "acquire:lastMonthOf": { args: ["state", "listing"] },
+  "owners:coldRefuseMsg": { args: ["field:name"] },
+  "value:buildingScore": { args: ["rec", "field:condIdx", "state"] },
+  "books:pnlView": { args: ["state", "index:pnl"] },
+  "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
+  // the arm reads as the player ("you"); a screen may pass another firm's reader, which Rust's arm cannot take
+  "plans:ownReadOf": { skip: "its reader is the player's in Rust's arm; another reader would be answered as the player" },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index

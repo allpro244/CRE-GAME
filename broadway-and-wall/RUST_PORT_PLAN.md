@@ -3809,12 +3809,89 @@ The screens' calls into the engine (rs-interface's list) answered by Rust's acti
 
 ### Phase 6 — the desktop app runs the native engine
 
-The shell from track D switches from the TypeScript engine in a worker to
-the native Rust engine in the app's own process, on every core. The page
-gets each month's state from the engine as the sim worker hands it over
-today; the state is large (31 MB late on the giant map), so it crosses as a
-binary snapshot or only the parts the screen draws, not as JSON. When the
-owner retires the HTML file, the WebAssembly build goes with it.
+The desktop app is a Godot 4 window with the React panels in a web view (godot_wry; AGENTS.md;
+`prototypes/street-block/`, `src/godot/bridge.ts`). The page and Godot talk in small JSON messages, asynchronously
+(`window.ipc.postMessage` one way, document `message` events the other). The engine moves out of the page into
+Godot's process as native Rust.
+
+#### The design (listings, 2026-12-15; prep only, nothing built)
+
+- **One GDExtension, `engine-gd`**: a crate beside engine-rs that depends on it (typed-state) and on gdext (the
+  `godot` crate). godot_wry is itself a Rust GDExtension, so the export already ships one. It exposes one class,
+  `BwEngine`, with the calls the WebAssembly build has, taking and returning the same strings: `parcels_load`,
+  `adjacency_load`, `state_hold`, `iface_call`, `state_held`, `month_run_held`, `creation_json`. The protocol
+  the interface switch proved (#1426, #1444) carries over unchanged.
+- **One engine thread.** The engine's state is thread-local: the held state, the town, and the memos (16
+  `thread_local!`s, all `Rc`/`RefCell`). So `BwEngine` starts one OS thread that owns all of it, and every call is
+  a job sent to it. GDScript gets the answer as a signal, so a 1–2 s month never stalls Godot's frame. Nothing
+  thread-unsafe crosses.
+- **The held state lives there.** It is held once and kept across months: `month_run_held` runs the month on it
+  and the interface's calls answer on it. One copy, in the app's process.
+- **The panels' calls.** The page posts `{t:"eng", id, name, args, read}`; shell.gd hands it to `BwEngine`; the
+  answer comes back as `{t:"eng-r", id, head, ret, state?}`. **This path is asynchronous.** The interface
+  switch's calls are synchronous (a screen reads a number while it renders), so in order:
+  1. **The month runs natively** (the CPU is there). The page sends "advance" and gets the state back once a
+     month. Its own TypeScript keeps answering the screens' reads on that state, as today.
+  2. **The player's actions go native** (a click can wait). The store's action awaits `{t:"eng"}` and sets
+     `game` from the answer. About 115 store actions turn async, done behind the same flag, module by module.
+  3. **Reads go native last**, and only if the page needs it: either by making the screens' engine reads async
+     (a large interface change), or by keeping the switch's WebAssembly on the page for reads, with a second
+     held copy refreshed once a month.
+- **The firms on many cores** (firmsYield's helpers). Today the helpers are JavaScript workers (simWorker's shards).
+  Natively they become a pool of engine threads, each with its own town and a read-only copy of the state at the
+  yield, each deciding its share of the firms. The thread-locals isolate them for free (measured below). Sharing one
+  copy instead (`Arc` state, the town in a `OnceLock`) is phase 5's data-layout work; until then each helper costs
+  a hold (31 ms at month 12 on the test town).
+- **Saves and the browser build stay TypeScript.** The one-file HTML keeps the TypeScript engine (or the wasm
+  switch). Only the desktop app runs native.
+
+#### Measured today (2026-12-15; seed 550991, the test town, month 12, a 5.5 MB state; 4 cores; `tools/native-bench/`)
+
+| | TypeScript (Node) | native Rust |
+|---|---|---|
+| a month (month 13) | **2,436 ms** (2,401 in the 94 ported steps) | each ported step alone on the month-13 state: **1,510 ms** (see 2) |
+| tickRivals | 864 ms | 195 ms |
+| the state in / out | JSON.parse 22 ms / stringify 117 ms | hold 31 ms / out 16 ms |
+| the town in | (resident) | 5 ms |
+| a screen read (useSf, uses, demandNow, districtLabel, scoreParts) | 0.43 µs (resolveRec 2.9 µs) | **~165 µs**, the same for each |
+| 1 / 2 / 4 threads, each its own town and state, 2 firms' turns each | — | 484 / 493 / 539 ms wall (they scale) |
+
+- **gdext builds**: `godot` 0.3.5 with engine_rs (typed-state) as a cdylib builds in 5 m 50 s cold. The `.so` is
+  31 MB, not stripped and without LTO.
+- **Not measurable here** (no Godot and no display in the container):
+  - loading the extension in Godot;
+  - wry's message throughput for a multi-MB state on Windows (WebView2);
+  - a Windows build.
+
+  These are the next measurements, on a Windows runner or the owner's machine.
+
+**Findings to act on before the switch-over:**
+1. **A Rust read resolves its lot again every call** (`resolve_rec`: the cornice datum, the town's maturity, the
+   site's ground multiplier, a fresh TownSnap): ~165 µs, against TypeScript's 2.9 µs `resolveRec`. A memo of
+   resolved records kept with the held state (cleared when the state is held again, an action lands, or the month
+   runs) should bring reads to TypeScript's order.
+2. ~~refreshDevelopmentFeasibility runs every month natively~~ **Withdrawn (the bench's error):** Rust has
+   TypeScript's skip (devfeas.rs, `sitePencil && month % 12 != 0`). The dumped state was at month 12 and the bench
+   started the runner after `monthSetup`, which is where the month advances, so the step ran as January's annual
+   refresh. Measured again with the state at month 13, each ported step alone on that state:
+   - native, **1,510 ms in 99 steps**, against TypeScript's 2,401 ms in its 94;
+   - **two steps are slower natively than in TypeScript**: `reviewTape` 421 ms against 185, and `tickOffTape`
+     327 against 166 (likely a memo TypeScript keeps and the port rebuilds). They are the next to profile;
+   - `tickRivals` 364 against 864.
+3. A fair whole-month comparison needs the runner over real months (rs-runner's stretches, natively). This table's
+   month row is a single state, not a run.
+
+#### The PRs, in order (each shown to the chief before it is built)
+
+1. `engine-gd`: the crate, `BwEngine` and its engine thread, and a headless Godot test that loads it and runs one
+   month on a held state against `month_run`.
+2. shell.gd and `src/godot/bridge.ts`: the `{t:"eng"}` messages, and an async engine client in the page.
+3. The month native in the app: the store's advance goes to `BwEngine` under the Godot shell (a flag first),
+   with the state back once a month. Proof: rs-drive's held month, and the same month through the client.
+4. The findings above: the record memo, and reviewTape's and tickOffTape's native cost.
+5. The player's actions async through the native engine.
+6. The firms' helpers as engine threads.
+7. When the owner retires the one-file HTML, the WebAssembly build goes with it.
 
 ## Expected payoff (estimates, to be replaced by measurements)
 

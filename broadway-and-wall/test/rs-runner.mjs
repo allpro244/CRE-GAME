@@ -66,10 +66,11 @@ for (const seed of SEEDS) {
   const t0 = performance.now();
   let rsMs = 0;
   for (let m = 1; m <= MONTHS && !bad; m++) {
-    // where the month is: the last TypeScript entry passed (0, the month's set-up, as it opens), whether TypeScript
-    // runs now (a mark's stretch or a viaTs), how deep in hooked calls, and the stretch being taken
-    let tsAt = 0, inTs = true, depth = 0, open = null, drawnAtOpen = null, locMemo = null, nw = null;
-    const ctxNow = (s) => ({ drawnAtOpen, locMemo: E.locMemoOf(s) ?? locMemo, nw });
+    // where the month is: the last TypeScript entry passed (-1 as it opens: the month starts in the table, its
+    // prologue and set-up included), whether TypeScript runs now (a mark's stretch or a viaTs), how deep in hooked
+    // calls, and the stretch being taken. advanceMonth's month: its prologue runs (Ctx.prologue).
+    let tsAt = -1, inTs = true, depth = 0, open = null, drawnAtOpen = null, locMemo = null, nw = null;
+    const ctxNow = (s) => ({ drawnAtOpen, locMemo: E.locMemoOf(s) ?? locMemo, nw, prologue: true });
     const begin = (s) => { if (!open && !bad) open = { from: tsAt + 1, text: JSON.stringify(s, replacer), ctx: ctxNow(s), steps: [] }; inTs = false; };
     const end = (s, at) => {
       inTs = true;
@@ -84,10 +85,10 @@ for (const seed of SEEDS) {
       let j = 0;
       for (const name of st.steps) {
         while (j < table.length && table[j][0] !== name) {
-          if (table[j][2] === "Always") { bad++; console.error(`FAIL  seed ${seed} month ${m}: the table runs ${table[j][0]} where the month ran ${name} (stretch from ${TABLE[st.from - 1][0]})`); return; }
+          if (table[j][2] === "Always") { bad++; console.error(`FAIL  seed ${seed} month ${m}: the table runs ${table[j][0]} where the month ran ${name} (stretch from ${TABLE[st.from - 1]?.[0] ?? "the month's start"})`); return; }
           j++;
         }
-        if (j === table.length) { bad++; console.error(`FAIL  seed ${seed} month ${m}: the month ran ${name}, which the table's stretch from ${TABLE[st.from - 1][0]} does not hold`); return; }
+        if (j === table.length) { bad++; console.error(`FAIL  seed ${seed} month ${m}: the month ran ${name}, which the table's stretch from ${TABLE[st.from - 1]?.[0] ?? "the month's start"} does not hold`); return; }
         j++;
       }
       for (; j < table.length; j++) if (table[j][2] === "Always") { bad++; console.error(`FAIL  seed ${seed} month ${m}: the table runs ${table[j][0]}, which the month did not`); return; }
@@ -132,7 +133,7 @@ for (const seed of SEEDS) {
     E.monthMarkHook.ts = (name, s, run) => {
       if (depth > 0 || inTs) { depth++; try { return run(); } finally { depth--; } }
       const at = TABLE.findIndex(([n, k], i) => k === "ts" && i > tsAt && n === name);
-      if (at < 0) { bad++; console.error(`FAIL  seed ${seed} month ${m}: viaTs ${name} is not a TypeScript entry after ${TABLE[tsAt][0]}`); }
+      if (at < 0) { bad++; console.error(`FAIL  seed ${seed} month ${m}: viaTs ${name} is not a TypeScript entry after ${TABLE[tsAt]?.[0] ?? "the month's start"}`); }
       end(s, at < 0 ? null : at);
       tsAt = Math.max(at, tsAt);
       depth++;

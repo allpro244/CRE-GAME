@@ -233,6 +233,36 @@ pub fn open_game(seed: f64, cash0: f64, setup_in: Option<&Value>, where_: Option
 fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::Null) }
 
 /// A pure piece: its answer, or None when `name` is not one.
+/// sim.ts newGame, whole: the opening state (openGame), then each of its steps in order with what newGame hands it.
+/// `with_parcels`: the town's table is the one loaded (state::PARCELS); none, a game with no parcels.
+pub fn new_game(seed: f64, cash0: f64, setup: Option<&Value>, where_: Option<&Value>, with_parcels: bool) -> Result<GameState, String> {
+    let mut s = if with_parcels {
+        crate::state::PARCELS.with(|p| open_game(seed, cash0, setup, where_, p.borrow().as_ref()))?
+    } else { open_game(seed, cash0, setup, where_, None)? };
+    let norm = setup.map(normalize_setup);
+    let sandbox = norm.as_ref().is_some_and(|n| n.get("sandbox").and_then(Value::as_bool) == Some(true));
+    let inherit = with_parcels && norm.as_ref().is_some_and(|n| n.get("inherit").and_then(Value::as_f64).is_some_and(|v| v != 0.0));
+    let cash = if sandbox { T::SANDBOX_CASH } else { cash0 };
+    let wp = Value::Bool(with_parcels);
+    let steps: [(&str, Vec<Value>); 13] = [
+        ("initLenders", vec![wp.clone()]), ("publishOpeningPrices", vec![]), ("initRivals", vec![wp.clone()]), ("ensureMinds", vec![]),
+        ("ensureHolderLives", vec![]), ("openingCapSurvey", vec![wp.clone()]), ("openingLandSurvey", vec![wp.clone()]), ("reconcileDemand", vec![wp.clone()]),
+        ("settleOpeningRates", vec![]), ("restrikeOpeningBooks", vec![wp.clone()]), ("restampOpeningHistory", vec![]),
+        ("inheritPortfolio", vec![Value::Bool(inherit)]), ("openingNews", vec![Value::from(cash), wp]),
+    ];
+    for (name, args) in steps { step(name, &mut s, &args)?; }
+    Ok(s)
+}
+/// sim.ts firstListings, whole, on the state newGame made and the town's table (state::PARCELS): each of its steps
+/// in order. (Its copy of the state is the caller's: Rust's state is its own.)
+pub fn first_listings(s: &mut GameState) -> Result<(), String> {
+    for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "seedOpeningPipeline",
+        "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
+        step(name, s, &[])?;
+    }
+    Ok(())
+}
+
 fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
     Some(Ok(match name {
         "normalizeSetup" => normalize_setup(arg(args, 0)),
@@ -241,6 +271,13 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
             serde_json::json!({ "name": name, "short": short })
         }
         "shortFirmName" => Value::from(short_firm_name(arg(args, 0).as_str().unwrap_or(""))),
+        // the whole of newGame (args as openGame's): the state as text
+        "newGame" => {
+            let some = |v: &Value| if v.is_null() { None } else { Some(v.clone()) };
+            let (setup, where_) = (some(arg(args, 2)), some(arg(args, 3)));
+            let r = new_game(arg(args, 0).as_f64().unwrap_or(f64::NAN), arg(args, 1).as_f64().unwrap_or(f64::NAN), setup.as_ref(), where_.as_ref(), truthy(Some(arg(args, 4))));
+            match r { Ok(s) => Value::from(serde_json::to_string(&s).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
+        }
         "openGame" => {
             let some = |v: &Value| if v.is_null() { None } else { Some(v.clone()) };
             let (setup, where_) = (some(arg(args, 2)), some(arg(args, 3)));
@@ -345,6 +382,8 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             crate::month::listings::refresh_listings_opening(s, &p);
         }
+        // the whole of firstListings on this state
+        "firstListings" => first_listings(s)?,
         "noteFirmLive0" => first::note_firm_live0(s),
         "markOpeningBooks" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;

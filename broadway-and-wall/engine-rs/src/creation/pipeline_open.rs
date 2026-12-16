@@ -114,9 +114,12 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     let start_m = now_m - back_m;
     let deliver_m = start_m + months;
     if s.rivals[fi].failedM.is_some() { return false; }
-    let mut job = serde_json::json!({ "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": start_m, "deliverM": deliver_m, "mix": serde_json::to_value(&prog).unwrap(), "spec": 0.5 });
+    let mut job = serde_json::json!({ "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": start_m, "deliverM": deliver_m, "spec": 0.5 });
     if plan.yield_on_cost.is_finite() { job["yoc"] = serde_json::json!(fixed(plan.yield_on_cost, 2)); }
-    s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(job).unwrap());
+    let mut job: GameStateCityJobsItem = serde_json::from_value(job).unwrap();
+    // the programme in its own order (through serde_json's Map it would come back sorted, and a mix is walked)
+    job.mix = Some(prog.clone());
+    s.cityJobs.get_or_insert_with(Vec::new).push(job);
     s.month = JsNum(start_m);
     let name = s.rivals[fi].name.clone();
     crate::month::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);

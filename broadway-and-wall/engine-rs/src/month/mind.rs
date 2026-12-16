@@ -130,7 +130,33 @@ pub fn found_mind(s: &GameState, r: &Rival) -> FirmMind {
 }
 
 /// mindOf: the firm's mind, or the one it would be founded with.
-pub fn mind_of(s: &GameState, r: &Rival) -> FirmMind { r.mind.clone().unwrap_or_else(|| found_mind(s, r)) }
+pub fn mind_of(s: &GameState, r: &Rival) -> FirmMind {
+    if let Some(m) = &r.mind { return m.clone(); }
+    // foundMind is a pure function of the seed, the month and seven of the firm's fields (its founding draws are
+    // hashed from the seed and its id): the minds already founded are kept by exactly those, numbers bit for bit, so
+    // no number moves (it was ~0.5 s of a held 3-month run, asked for every firm at every read of its mind)
+    let key = FoundKey {
+        id: r.id.clone(), seed: s.seed.0.to_bits(), month: s.month.0.to_bits(), capital: source_of(r),
+        ltv: r.targetLtv.0.to_bits(), born: r.bornM.0.to_bits(), fund: r.fundM.map(|x| x.0.to_bits()),
+        founder: r.founder.clone(), classes: r.classes.as_ref().map(|c| format!("{c:?}")),
+    };
+    if let Some(m) = FOUND.with(|f| f.borrow().get(&key).cloned()) { return m; }
+    let m = found_mind(s, r);
+    FOUND.with(|f| {
+        let mut f = f.borrow_mut();
+        // a month's firms, give or take: the memo never outgrows a few hundred minds
+        if f.len() > 4096 { f.clear(); }
+        f.insert(key, m.clone());
+    });
+    m
+}
+/// What foundMind reads: the seed, the month, and the firm's id, capital, target leverage, birth, fund vintage,
+/// founder and classes.
+#[derive(PartialEq, Eq, Hash)]
+struct FoundKey { id: String, seed: u64, month: u64, capital: String, ltv: u64, born: u64, fund: Option<u64>, founder: Option<String>, classes: Option<String> }
+thread_local! {
+    static FOUND: std::cell::RefCell<std::collections::HashMap<FoundKey, FirmMind>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
 
 /// plans.ts ownTilt: how far a firm leans off the street's growth on what it has seen itself.
 pub fn own_tilt(m: &FirmMind, g: f64, dev: f64, cls: f64) -> f64 {

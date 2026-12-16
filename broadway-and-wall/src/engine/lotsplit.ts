@@ -228,6 +228,32 @@ export function materializeSplit(parcels: ParcelTable, bbls: string[] | undefine
   return added;
 }
 
+/**
+ * THE CUT LOTS AS RUST'S TABLE HOLDS THEM, INTO THIS TABLE (RUST_PORT_PLAN.md phase 5: Rust's table, state::PARCELS,
+ * is the table of record for cuts; a TypeScript copy serves the screens). `added`: the lots Rust added, in the order
+ * it added them (materializeSplit's order); `recs`: every recorded split's pieces as Rust's table has them after. A new
+ * lot goes into the table and the BBL list in `added`'s order, a changed record replaces this table's, and the table's
+ * version moves when anything did (tableVersion.ts). Returns `added`.
+ */
+export function adoptCuts(parcels: ParcelTable, bbls: string[] | undefined, added: string[], recs: [string, ParcelRecord | null][]): string[] {
+  const by = new Map(recs);
+  let moved = false;
+  for (const b of added) {
+    const r = by.get(b);
+    if (!r || parcels[b]) continue;
+    parcels[b] = r;
+    bbls?.push(b);
+    moved = true;
+  }
+  for (const [b, r] of recs) {
+    if (!r || parcels[b] === r || JSON.stringify(parcels[b]) === JSON.stringify(r)) continue;
+    parcels[b] = r;
+    moved = true;
+  }
+  if (moved) bumpTable(parcels);
+  return added;
+}
+
 function lapse(s: GameState, sp: SplitRecord, why: string, player: boolean) {
   sp.lapsed = why;
   if (player) s.news.unshift({ q: s.month, kind: "warn", text: `The split at ${sp.parent} lapsed: ${why}. The fees are spent.` });

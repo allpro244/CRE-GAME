@@ -48,7 +48,7 @@ import { tickBeliefs } from "./beliefs";
 import { tickForecasts } from "./forecastRecord";
 import { tickLetEdges } from "./letRecord";
 import { tickCorporate } from "./corporate";
-import { forgetPlanViews, repositionWork, sellerReadOf } from "./plans";
+import { repositionWork, sellerReadOf } from "./plans";
 import { markRival, initRivals, tickRivals, tickRivalAssembly, setRivalAdjacency, fundJobs, gradeOf, ownerOf, settleOpeningRates, restrikeOpeningBooks, conveyForeclosed, landFundBid, forgetRivalViews, recordDryPowder, noteFirmLive0, ensureTeams, openingFirmReviews, reoTerm, LISTING_TERM_M, CONTRACT_CLOSE_M, withFirmWindow } from "./rivals";
 import { loanBookTouched, syncDebt } from "./rivalDebt";
 import { openingCapSurvey, openingLandSurvey, tickBrokerSurvey, tickLandSurvey, anchoredAsk, forcedSaleAsk, foreclosureSale, BUY_CLOSING, dealView } from "./propmarket";
@@ -1090,6 +1090,13 @@ export function landSales(s: GameState, parcels: ParcelTable, bbls: string[], li
  * order diverged within twelve months.) Saves from before the log replay by
  * kind, as before.
  */
+/**
+ * A LOAD PATH'S CUTS (the page's load, a save resumed, the worker's table): by the Rust engine where one is installed
+ * (engineSwitch.cuts: Rust's table is the table of record and this one is filled from it), else by `restoreCuts`.
+ */
+export function restoreCutsHere(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
+  return engineSwitch.cuts ? engineSwitch.cuts(s, parcels, bbls) : restoreCuts(s, parcels, bbls);
+}
 export function restoreCuts(s: GameState, parcels: ParcelTable, bbls?: string[]): string[] {
   const added: string[] = [];
   if (s.cutOrder?.length) {
@@ -2036,16 +2043,23 @@ function* tickMonthSteps(
   s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null,
 ): Generator<"firms", void, void> {
   if (s.gameOver) return;
-  freshMonthViews(s);
-  // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
-  restoreCuts(s, parcels, bbls);
-  setRivalAdjacency(adjacency);
-  // a save from before the 68 industries reopens its books on them (economy.ts)
-  migrateEconomy(s);
-  // the line drawn as the month opens (the turn of the month does not move it): read here, in TypeScript, so the
-  // month's first step runs inside the Rust stretch rather than crossing on its own
+  // what the line had drawn as the month opened (read before the set-up, which does not touch the line)
   const drawnAtOpen = s.loc?.drawnTotal ?? 0;
+  // ...and the month this is, as the month's own conditions read it (the quarter, the year's end): the turn below is
+  // `s.month++`, so this is `s.month` from there on. A local, because a month held in Rust (rsDrive) turns in Rust
+  // and keeps the state there for the rest of the month (no TypeScript stretch at the firms' turn): TypeScript's copy
+  // would still read the month before, and run the quarter's steps a month late.
+  const month = s.month + 1;
+  // THE MONTH'S SET-UP IS THE MONTH'S (the Rust runner's, month/runner.rs): from here the state can stay in Rust.
+  // freshMonthViews and setRivalAdjacency are TypeScript's module memory (Rust keeps no view across months and
+  // holds its own adjacency); a driver that runs them in Rust runs their TypeScript side too (rsDrive.ts sideOf).
   monthMark(s, "rs");
+  viaRs("freshMonthViews", s, () => freshMonthViews(s));
+  // a save's recorded splits are lots before anything reads the table (lotsplit.ts)
+  viaRs("restoreCuts", s, () => { restoreCuts(s, parcels, bbls); });
+  viaRs("setRivalAdjacency", s, () => setRivalAdjacency(adjacency));
+  // a save from before the 68 industries reopens its books on them (economy.ts)
+  viaRs("migrateEconomy", s, () => migrateEconomy(s));
   // the month turns (the Rust month's first line; the save fix-ups above change nothing in a game that is current)
   viaRs("monthOpens", s, () => { s.month++; });
 
@@ -2124,9 +2138,9 @@ function* tickMonthSteps(
   viaRs("tickFirm", s, () => tickFirm(s, parcels));
   // the firms' turn opens: helpers, if any, price the town's lots on this market (they seed TypeScript's land memo
   // and write nothing to the state)
-  monthMark(s, "ts");
+  // (it reads nothing of the state and writes none of it: a caller with helpers reads the state for them in
+  // viaTs, tickMonthWith; a month held in Rust has no TypeScript stretch here)
   yield "firms";
-  monthMark(s, "rs");
   // the firms' window: their marks remembered while they work (rivals.ts withFirmWindow, leasing.ts
   // withConveyedMemo). Both are caches checked against a fresh read (types.ts memoCheck), so a step run in Rust,
   // which reads fresh, gives the same numbers: the window is TypeScript's speed, not a stretch of the month.
@@ -2172,10 +2186,10 @@ function* tickMonthSteps(
   // into the queue and out of stock — same identity as city funding slips.
   viaRs("clawbackSlippedDeliveries", s, () => clawbackSlippedDeliveries(s));
   viaRs("tickConstructionLeasing", s, () => tickConstructionLeasing(s, parcels));
-  if (!s.stockVintage || s.month % 12 === 0) viaRs("stampStockVintage", s, () => stampStockVintage(s, parcels));
+  if (!s.stockVintage || month % 12 === 0) viaRs("stampStockVintage", s, () => stampStockVintage(s, parcels));
   // January (and the first month played): the year's appraisals and the assessment roll
-  if (!s.econ.assessRoll || s.month % 12 === 0) viaRs("annualAppraisals", s, () => annualAppraisals(s, parcels));
-  if (!s.econ.bandStamp || s.month % 12 === 0) viaRs("stampBands", s, () => stampBands(s, parcels));
+  if (!s.econ.assessRoll || month % 12 === 0) viaRs("annualAppraisals", s, () => annualAppraisals(s, parcels));
+  if (!s.econ.bandStamp || month % 12 === 0) viaRs("stampBands", s, () => stampBands(s, parcels));
   // A FORECLOSURE WAVE IS NEWS (2026-10-15). One handback is a line on the
   // tape; a quarter in which the desks take back a run of buildings is the
   // story of the year, and it was arriving as the same one-line items.
@@ -2215,7 +2229,7 @@ function* tickMonthSteps(
   viaRs("expireApproaches", s, () => expireApproaches(s, parcels));
 
   // January: the assessor and the taxman make their rounds
-  if (s.month % 12 === 0 && s.month > 0) viaRs("yearEndTax", s, () => yearEndTax(s, parcels));
+  if (month % 12 === 0 && month > 0) viaRs("yearEndTax", s, () => yearEndTax(s, parcels));
   // Appeal decisions follow the annual roll so a successful challenge is not
   // immediately partly undone by the same January reassessment.
   viaRs("tickTaxAppeals", s, () => tickTaxAppeals(s, parcels));
@@ -2244,7 +2258,7 @@ function* tickMonthSteps(
   viaRs("settleSyndications", s, () => settleSyndications(s, parcels));
   // The quarterly investor read (reputation.ts): the record, the street's
   // ranking, and the band the next raise is priced in.
-  if (s.month % 3 === 0) {
+  if (month % 3 === 0) {
     viaRs("reviewSyndications", s, () => reviewSyndications(s, parcels));
     viaRs("updateReputation", s, () => updateReputation(s, recordMarks(s, parcels)));
   }
@@ -2295,11 +2309,14 @@ export function advanceMonth(
 ): GameState {
   if (prev.gameOver) return prev;
   const s: GameState = cloneState(prev);
-  // an older save's register ids, split by tier once (holderIds.ts)
-  migrateHolderIds(s, parcels);
   if (moneyProbe.on) moneyProbe.onMonth?.(s);   // test/money-audit.mjs only
+  // THE PROLOGUE IS THE MONTH'S (the Rust runner's first entries, month/runner.rs, When::Prologue): from here the
+  // state can stay in Rust to the month's end
+  monthMark(s, "rs");
+  // an older save's register ids, split by tier once (holderIds.ts)
+  viaRs("migrateHolderIds", s, () => migrateHolderIds(s, parcels));
   // an older save's register mix, frozen at the economy it was loaded at (8.23)
-  s.registerMix ??= registerMix(s, parcels);
+  viaRs("registerMix", s, () => { s.registerMix ??= registerMix(s, parcels); });
   tickMonth(s, parcels, bbls, adjacency);
   return s;
 }
@@ -2311,7 +2328,11 @@ async function tickMonthWith(
   const steps = tickMonthSteps(s, parcels, bbls, adjacency);
   for (let r = steps.next(); !r.done; r = steps.next()) {
     if (r.value !== "firms") continue;
-    if (h && h.n > 0) await priceTownOnHelpers(s, parcels, bbls, h);
+    // THE HELPERS WARM TYPESCRIPT'S LAND MEMO, AND CHANGE NO NUMBER (test/helpers-determinism.mjs). A month held in
+    // Rust (rsDrive's mark hook) prices in Rust, which never reads that memo: it skips them, and the state stays held.
+    // Otherwise they read the state as the firms' turn opens (resolveRec and the market, synchronously, before the
+    // first await), inside viaTs, the stretch where TypeScript holds it.
+    if (h && h.n > 0 && !monthMarkHook.mark) await viaTs("firmsYield", s, () => priceTownOnHelpers(s, parcels, bbls, h));
   }
 }
 
@@ -2357,7 +2378,6 @@ function forgetMonthViews(s: GameState): void {
   forgetStreetViews(s);
   forgetLocCtx(s);
   forgetRivalViews(s);
-  forgetPlanViews(s);
 }
 
 /**
@@ -2373,7 +2393,17 @@ function forgetMonthViews(s: GameState): void {
  * the first month's for the whole span). On a fresh copy each drop finds
  * nothing, so a Month click is unchanged (test/span-months.mjs).
  */
-function freshMonthViews(s: GameState): void {
+export function freshMonthViews(s: GameState): void {
+  forgetMonthMemory(s);
+  // ...and last month's noted reserves (GameState.monthReserve), which a copy never carries (types.ts cloneStateRaw).
+  // They are read only in their own month (rivals.ts reserveOf), so no number moves; but a month run in place (the
+  // sim worker's `owned` copy, a span) kept the key where the last month wrote it, and a copy writes it anew at the
+  // end, so the two states differed in key order, which a save and the determinism hash both see
+  // (test/helpers-determinism.mjs, "in place", from month 2).
+  delete s.monthReserve;
+}
+/** freshMonthViews' module memory alone (no value of the state): what a driver that runs the step in Rust still drops here (rsDrive.ts). */
+export function forgetMonthMemory(s: GameState): void {
   forgetMonthViews(s);
   forgetNamesInUse(s);
   forgetSkyline(s);

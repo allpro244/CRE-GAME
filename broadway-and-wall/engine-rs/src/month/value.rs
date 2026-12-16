@@ -27,6 +27,10 @@ pub struct LandPx<'a> {
     // the price already struck. A step asks the same lot many times (every appraisal floor, every mark).
     memo: std::cell::RefCell<std::collections::HashMap<[u64; crate::land::market::REC_STRIDE], f64>>,
 }
+thread_local! {
+    /// The land prices struck on the last few markets market_of made, by market (Market.gen) and the lot's numbers.
+    static LAND_PSF: std::cell::RefCell<Vec<(u64, std::collections::HashMap<[u64; crate::land::market::REC_STRIDE], f64>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 impl<'a> LandPx<'a> {
     pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
@@ -36,9 +40,29 @@ impl<'a> LandPx<'a> {
         let Some(cx) = &self.cx else { return f64::NAN };
         let Some(b) = land::rec_buf(rec, self.e) else { return f64::NAN };
         let key = b.map(f64::to_bits);
-        if let Some(&p) = self.memo.borrow().get(&key) { return p; }
+        // a market market_of made (gen > 0) keeps its prices for every LandPx made on it: the same market, the same
+        // lot numbers, the same price (the memo's rule above), whichever LandPx asks
+        let gen = cx.m.gen;
+        if gen > 0 {
+            if let Some(p) = LAND_PSF.with(|c| c.borrow().iter().find(|(g, _)| *g == gen).and_then(|(_, m)| m.get(&key).copied())) { return p; }
+        } else if let Some(&p) = self.memo.borrow().get(&key) { return p; }
         let p = land_psf(&crate::land::market::Rec::read(&b), cx);
-        self.memo.borrow_mut().insert(key, p);
+        if gen > 0 {
+            LAND_PSF.with(|c| {
+                let mut c = c.borrow_mut();
+                match c.iter().position(|(g, _)| *g == gen) {
+                    Some(i) => { c[i].1.insert(key, p); }
+                    None => {
+                        // the last few markets' prices (a step can read the land on more than one econ: a bare one, a
+                        // scheme's): the oldest goes
+                        if c.len() >= 4 { c.remove(0); }
+                        let mut m = std::collections::HashMap::new();
+                        m.insert(key, p);
+                        c.push((gen, m));
+                    }
+                }
+            });
+        } else { self.memo.borrow_mut().insert(key, p); }
         p
     }
     /// landValue

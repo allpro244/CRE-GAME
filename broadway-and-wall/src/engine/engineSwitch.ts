@@ -12,8 +12,8 @@
  * reads a hook and never imports the Rust build itself: the page's own
  * bundle, which never runs a month, does not carry the WebAssembly.
  */
-import type { Econ } from "./types";
-import type { ParcelRecord } from "@/data/types";
+import type { Econ, GameState } from "./types";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 export const engineSwitch: {
@@ -33,4 +33,10 @@ export const engineSwitch: {
    * when it cannot cross. `market` as for `landPrice`.
    */
   landSchemes: ((rec: ParcelRecord, econ: Econ, market: object) => Float64Array | undefined) | null;
-} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null, landPrice: null, landSchemes: null };
+  /**
+   * Phase 5: a save's cut lots put into `parcels` (and `bbls`) by the Rust engine, whose table is the table of record
+   * for cuts (engine/rsDrive.ts rsCutter, set where a driver is installed: the sim worker, a harness). Null: TypeScript
+   * cuts the table itself (sim.ts restoreCuts), as on the page, which carries no WebAssembly.
+   */
+  cuts: ((s: GameState, parcels: ParcelTable, bbls?: string[]) => string[]) | null;
+} = { rs: nodeEnv?.BW_ENGINE === "rs", landPrices: null, landPrice: null, landSchemes: null, cuts: null };

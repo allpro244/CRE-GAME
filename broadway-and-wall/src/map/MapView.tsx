@@ -3,6 +3,7 @@ import { jobTrouble } from "@/engine/jobTrouble";
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { setCityBuildSource } from "@/ui/cityBuild";
 import { useStore } from "@/state/store";
 import { blocksPaint, parksPaint, pondPaint, SNOW_GROUND, snowGroundColour, groundGrain, composeStyle, gameLayers, landLensColor, lightSpec, LIVE_DEMAND, resolveBaseStyle, skySpec } from "./style";
 import type { BuildingVolume } from "./volume";
@@ -676,6 +677,7 @@ export default function MapView() {
             // asserted from state alone — you have to be able to ask the
             // geometry how tall it still is.
             (window as unknown as { __three?: unknown }).__three = layer;
+            setCityBuildSource(() => layer.buildState);   // the Performance panel's city line (cityBuild.ts)
             // THE FLAT CITY WHILE THE SKYLINE RISES. A big map's meshes take a
             // while to build (RealCityLayer.buildAll), and the map is live the
             // whole time: the plain extrusions hold the buildings' places until

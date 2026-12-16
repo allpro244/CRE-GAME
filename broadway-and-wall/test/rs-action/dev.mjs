@@ -211,7 +211,9 @@ export default {
   // sites, some still carrying their land loan (repaid at close), a signed build-to-suit on the book (named by the
   // caller, and a stale copy), a study on the draft, a listing, a landmark, an assemblage, short cash. The asks: each
   // use, cost-plus, a mix with shops, each takeout (float refused above 60% LTC), a desk named, a design's form, a
-  // size that does not fit; each product. (An older save's syndicated close is not in Rust yet.)
+  // size that does not fit; each product. An older save's raise closing (custom.syndicate): the investors who circled,
+  // clamped to the rules or refused over them, with no sources (allocated), each pitch; on PREP copies the raise open
+  // or not, the band moved (none for a toxic one), the deed syndicated already, in a JV, pledged, or part fund-owned.
   startDevelopment: {
     order: (s, [b]) => [["developments", b, "mix"], ["developments", b, "said", "study", "rent"], ["developments", b, "said", "study", "vac"]],
     ts: (s, a) => E.startDevelopment(s, parcels, ...a),
@@ -224,6 +226,11 @@ export default {
         [b, "office", 12, 0.7, "gmp", undefined, { design: { form: "setback", formRetained: 0.8, formSkin: 1.3 }, groundRetail: "off" }],
         ...(signed ? [[b, signed.use, 6, 0.6, "gmp", undefined, { bts: signed }], [b, signed.use, 6, 0.6, "gmp", undefined, { bts: { ...signed, signedM: signed.signedM - 1 } }]] : []),
         [b, "office", 0.2, 0.01],
+        // an older save's raise closing
+        [b, "office", 6, 0.6, "gmp", undefined, { syndicate: { outside: 2e6, sources: { local: 1.2e6, ff: 8e5 }, clamp: true, pitch: "base" } }],
+        [b, "multifamily", 8, 0.6, "gmp", undefined, { syndicate: { outside: 6e8, sources: { ff: 1e8, family: 5e8 }, clamp: true } }],
+        [b, "office", 6, 0.6, "gmp", undefined, { syndicate: { outside: 6e8, clamp: false } }],
+        [b, "office", 6, 0.6, "gmp", 0.5, { syndicate: { outside: 4e5, pitch: "aggressive" } }],
         // products: their anchors named at the close (nameAnchors), a trade draw
         ...["pad", "strip", "neighborhood", "community", "power", "grocery"].map((k) => [b, "retail", 1, 0.4, "gmp", undefined, { product: k }]),
         ...["flex", "shallowbay", "bulk", "manufacturing"].map((k) => [b, "industrial", 1, 0.5, "gmp", undefined, { product: k }]),
@@ -249,6 +256,15 @@ export default {
       }
       if (rand() < 0.2) { x.cash = 1e5; x.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 }; }
       else if (rand() < 0.4) x.cash = 2e8;
+      // an older save's raises: open on most deeds; the band and the reach moved; deeds a deal cannot be formed on
+      for (const h of Object.values(x.holdings ?? {})) {
+        if (rand() < 0.8) (x.raises ??= {})[h.bbl] = { bbl: h.bbl, target: 2e6, openedM: x.month - 3, deadlineM: x.month + 3, committed: { ff: 8e5, local: 1.2e6 }, legal: 5e4, job: { use: "office", floors: 6, coverage: 0.6, contract: "gmp", spec: 0.5 } };
+        const v = rand();
+        if (v < 0.15) (x.syndications ??= {})[h.bbl] = { bbl: h.bbl, investor: "Friends and family", formedM: x.month - 5, lpShare: 0.5, lpCommit: 1e6, lpCalled: 0, lpDist: 0, gpIn: 0, gpDist: 0, hurdles: [0.12, 0.15], promotes: [0, 0.1], lpBal: [0, 0], gpBal: 0, lpCap: 0, gpCap: 0, pending: 0, tagged: 0, settled: 0, lpFlows: [] };
+        else if (v < 0.3) h.fundShare = 0.3;
+      }
+      if (x.reputation && rand() < 0.6) { x.reputation.band = pick(["Toxic", "Questioned", "Emerging", "Proven", "Institutional"]); if (rand() < 0.5) x.reputation.sizeRank = 1 + Math.floor(rand() * 4); }
+      if (rand() < 0.3) x.ffNetwork = { cap: 1e7 * rand() };
     },
   },
   // ---- read only: the Build desk's reads (engine-rs actions/dev.rs). A record is passed as its bbl; a plan is the

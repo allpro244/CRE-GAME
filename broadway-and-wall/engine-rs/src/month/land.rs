@@ -96,15 +96,13 @@ fn market_value(e: &Value) -> R<Value> {
 /// A field of the economy as its JSON writes it: absent when an optional field is unset.
 trait Field {
     fn field(&self) -> Option<serde_json::Result<Value>>;
-    /// The field's JSON after its name into `out`: None where the field is absent (as `field`), Some(false) where it
+    /// The field's fingerprint (crate::fingerprint: its serialisation's events, numbers by their bits) after its name into `out`: None where the field is absent (as `field`), Some(false) where it
     /// would not serialise.
     fn bytes_into(&self, out: &mut Vec<u8>, name: &str) -> Option<bool>;
 }
 fn put_bytes<T: serde::Serialize + ?Sized>(v: &T, out: &mut Vec<u8>, name: &str) -> bool {
-    out.extend_from_slice(name.as_bytes()); out.push(b':');
-    let ok = serde_json::to_writer(&mut *out, v).is_ok();
-    out.push(b'\n');
-    ok
+    out.extend_from_slice(&(name.len() as u64).to_le_bytes()); out.extend_from_slice(name.as_bytes());
+    crate::fingerprint::write(v, out)
 }
 impl<T: serde::Serialize> Field for Option<T> {
     fn field(&self) -> Option<serde_json::Result<Value>> { self.as_ref().map(serde_json::to_value) }
@@ -138,9 +136,10 @@ fn econ_fields(e: &Econ) -> Option<Value> {
 /// same fields (equal value for value, numbers bit for bit: `same`) gets that market again rather than making it anew
 /// (it was ~14% of a held month's Rust time, called for every LandPx).
 pub fn market_of(e: &Econ) -> Option<Market> {
-    // the fields as their JSON's bytes (`econ_bytes`), held against the last call's: the same bytes are the same fields
-    // (each number written exactly, 0 and -0 and an integer and a float told apart; a map's keys in their order, so a
-    // reordered map only misses), so the market made of them is the same. The fields' JSON value is built on a miss.
+    // the fields' fingerprint (`econ_bytes`: what their serialisation emits, numbers by their bits; crate::fingerprint),
+    // held against the last call's: the same fingerprint writes the same JSON (0 and -0, an integer and a float, told
+    // apart; a map's keys in their order, so a reordered map only misses), so the market made of them is the same.
+    // The fields' JSON value is built on a miss.
     let hit = FIELD_BYTES.with(|b| {
         let mut b = b.borrow_mut();
         let (now, last) = &mut *b;
@@ -160,7 +159,7 @@ pub fn market_of(e: &Econ) -> Option<Market> {
     FIELD_BYTES.with(|b| { let mut b = b.borrow_mut(); let (now, last) = &mut *b; std::mem::swap(now, last); });
     m
 }
-/// econ_fields' fields as JSON bytes, each after its name, into `out` (false: a field would not serialise, as
+/// econ_fields' fields as fingerprints, each after its name, into `out` (false: a field would not serialise, as
 /// econ_fields' None). No value is built: this is the memo's key, compared whole against the last call's.
 fn econ_bytes(e: &Econ, out: &mut Vec<u8>) -> bool {
     macro_rules! put { ($($f:ident),*) => { $( if let Some(v) = e.$f.bytes_into(out, stringify!($f)) { if !v { return false; } } )* } }

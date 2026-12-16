@@ -34,7 +34,7 @@ import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
 import { nativeMonth, nativeSpan } from "@/engine/nativeMonth";
-import { nativeEngine } from "@/godot/engineClient";
+import { engineLog, nativeEngine } from "@/godot/engineClient";
 import { ifaceAdopt, ifaceMode } from "@/iface/runtime";
 
 type Adj = Record<string, string[]> | null;
@@ -224,10 +224,16 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
   // natively in Godot's process. Off everywhere else; a month it cannot play runs below, as before.
   if (nativeEngine.ready()) {
     try {
+      const t0 = performance.now();
       const r = await nativeMonth(s, parcels, bbls, adjacency, (c, a, b, n) => nativeEngine.call(c, a, b, n), adoptInPage);
       where = "native";
+      engineLog({ t: "eng-month", where: "native", month: r.month, ms: Math.round(performance.now() - t0) });
       return r;
-    } catch (e) { console.warn("The native engine could not play this month; it runs here:", String((e as Error)?.message ?? e)); }
+    } catch (e) {
+      const why = String((e as Error)?.message ?? e);
+      console.warn("The native engine could not play this month; it runs here:", why);
+      engineLog({ t: "eng-month", where: "page", why: why.slice(0, 160) });
+    }
   }
   // Already closed ahead from this very state?
   const ready = next && next.from === s && next.parcels === parcels ? next.p : null;
@@ -253,10 +259,16 @@ export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: st
   // the desktop app's native engine (as monthCore): the span's months natively, the same stop
   if (nativeEngine.ready()) {
     try {
+      const t0 = performance.now();
       const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, (c, a, b, n) => nativeEngine.call(c, a, b, n), adoptInPage);
       where = "native";
+      engineLog({ t: "eng-month", where: "native", months: r.months, month: r.s.month, ms: Math.round(performance.now() - t0) });
       return r;
-    } catch (e) { console.warn("The native engine could not play this span; it runs here:", String((e as Error)?.message ?? e)); }
+    } catch (e) {
+      const why = String((e as Error)?.message ?? e);
+      console.warn("The native engine could not play this span; it runs here:", why);
+      engineLog({ t: "eng-month", where: "page", why: why.slice(0, 160) });
+    }
   }
   const w = getWorker();
   if (w) {

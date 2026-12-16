@@ -29,6 +29,12 @@ if (typeof document !== "undefined") {
   });
 }
 
+// ask Godot whether the native engine is on once this listens (its answer to the page's "ready" may come first)
+if (typeof window !== "undefined") queueMicrotask(() => godotSend({ t: "eng-hello" }));
+
+/** A line for the Godot shell's log (printed there always): where a month ran, the page's own Rust. */
+export const engineLog = (m: Record<string, unknown>) => godotSend(m);
+
 export const nativeEngine = {
   /** Whether Godot runs the native engine for this page. */
   ready: (): boolean => on,

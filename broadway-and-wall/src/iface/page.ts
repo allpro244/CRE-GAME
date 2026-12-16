@@ -6,7 +6,8 @@
  * The switch follows the store's `game` and answers on its town.
  */
 import { ifaceMode, ifaceState, install, type IfaceEngine } from "./runtime";
-import { loadTypedEngine } from "@/engine-rs/typed";
+import { loadTypedEngine, typedEngineBase } from "@/engine-rs/typed";
+import { engineLog } from "@/godot/engineClient";
 import { useStore } from "@/state/store";
 
 export async function startIface(): Promise<void> {
@@ -15,11 +16,16 @@ export async function startIface(): Promise<void> {
   useStore.subscribe((st) => ifaceState(st.game));
   const t0 = performance.now();
   const e = await loadTypedEngine();
-  if (!e) { console.warn("iface: no typed engine beside the page (pnpm engine:rs --typed-web): every call answers in TypeScript"); return; }
+  if (!e) {
+    console.warn("iface: no typed engine beside the page (pnpm engine:rs --typed-web): every call answers in TypeScript");
+    engineLog({ t: "eng-log", text: `the page's Rust did not load from ${typedEngineBase()}: reads and actions answer in TypeScript` });
+    return;
+  }
   install(e.rs as unknown as IfaceEngine, {
     parcels: () => useStore.getState().parcels!,
     adjacency: () => useStore.getState().adjacency,
     cuts: () => useStore.getState().game?.cutOrder?.length ?? 0,
   });
   console.info(`iface: ${ifaceMode()} on, the typed engine (${(e.bytes / 1e6).toFixed(1)} MB) ready in ${Math.round(performance.now() - t0)} ms`);
+  engineLog({ t: "eng-log", text: `the page's Rust (?iface=${ifaceMode()}) loaded from ${typedEngineBase()}: ${(e.bytes / 1e6).toFixed(1)} MB in ${Math.round(performance.now() - t0)} ms` });
 }

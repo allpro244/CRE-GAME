@@ -4190,7 +4190,8 @@ The owner plays on Windows; the containers are Linux. What can be built or check
    `.gdextension` and the page expect them, and headless Linux Godot loads the packaged extension from
    `addons/engine_gd/` and gets an answer from its engine thread. The release itself (Blender, the assets, the
    export templates) was not run here. The Windows zip should now hold `engine_gd.dll` beside the exe.
-1. Start the Windows build with `--native-engine`. The page should report `eng-ready: on`; with `--ipc-log` the
+1. Start the Windows build with the native engine: `GodotPanelsTest.exe -- --native-engine --ipc-log` (Godot's own
+   arguments come first, the game's after ` -- `; the shell also accepts them without it, from 2026-12-16). The page should report `eng-ready: on`; with `--ipc-log` the
    shell prints the page's messages.
 2. Play a month: the month should turn, and the page's `window.__sim.where()` should read `native`. This proves
    engine-gd's DLL loads in Windows Godot, the engine thread runs, and WebView2 carries a multi-MB state through

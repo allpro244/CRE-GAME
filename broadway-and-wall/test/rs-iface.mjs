@@ -15,7 +15,7 @@
 //
 // The bundle is the harness's engine (test/.entry.ts) with the wrappers exported over it, one engine instance.
 //
-//   node test/rs-iface.mjs [--typed <dir>] [--months 1] [--seeds 550991]
+//   node test/rs-iface.mjs [--typed <dir>] [--months 1] [--seeds 550991] [--actions a,b]   (--actions: only those cases)
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -83,6 +83,7 @@ const MODULES = readdirSync(join(HERE, "rs-action")).filter((f) => f.endsWith(".
 for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}`)).default);
 const MONTHS = Number(arg("--months", 1));
 const SEEDS = arg("--seeds", "550991").split(",").map(Number);
+const ONLY = arg("--actions") ? new Set(arg("--actions").split(",")) : null;
 // a value as the screen gets it: Infinity, -0, NaN and undefined told apart from null and 0 (the switch's own)
 const shown = E.shown;
 let checked = 0, bad = 0, sameObj = 0, heldReads = 0;
@@ -102,7 +103,7 @@ for (const seed of SEEDS) {
     if (m > 0) { E.ifaceBypass(true); g = E.advanceMonth(g, parcels, bbls, adjacency); E.ifaceBypass(false); }
     const text = JSON.stringify(g, replacer);
     for (const [name, A] of Object.entries(ACTIONS)) {
-      if (!A.ts) continue;
+      if (!A.ts || (ONLY && !ONLY.has(name))) continue;
       { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${g.month}|0`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       E.ifaceBypass(true);
       let cs;

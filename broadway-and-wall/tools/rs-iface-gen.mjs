@@ -7,7 +7,8 @@
 //
 // Each wrapped function's spec (what its arguments are, what it returns) is read from its TypeScript signature
 // with the compiler's checker, not written by hand:
-//   arguments: the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
+//   arguments: the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels" (also a parameter
+//              named parcels a ParcelTable can be passed to), Adjacency "adj",
 //              Econ "econ", ParcelRecord "rec" (also a parameter named rec that a ParcelRecord can be passed to: the
 //              engine's `rec: { bldgArea; floors }` subsets), Holding "holding", Tenant "tenant", a string named bbl
 //              "bbl" (Rust's arm takes the lot once); any other type "json" (a function, Map, Set or class instance
@@ -28,12 +29,13 @@ const CHECK = process.argv.includes("--check");
 
 /** Exceptions to what the signature says: "module:name" -> { skip?: reason, args?: [...], ret?: ... }. */
 const HAND = {
-  // the TypeScript call passes a Map, Set or function the Rust arm builds for itself from the state: they answer in
-  // TypeScript until each wrapper drops that argument (the arms are proven by test/rs-action.mjs either way)
-  "actions:siteDeeds": { skip: "kids is a Map the arm reads off the state" },
-  "actions:siteLotArea": { skip: "kids is a Map the arm reads off the state" },
-  "buybox:isOpenSite": { skip: "building is a Set the arm reads off the state" },
-  "value:noiLines": { skip: "occOf is a function" },
+  // a Map, Set or function the TypeScript call may pass, and Rust's arm builds for itself from the state (the
+  // children index, the city's jobs on site, the market's occupancy): the interface never passes one, so the wrapper
+  // leaves it unsent, and a call that does pass one answers in TypeScript
+  "actions:siteDeeds": { args: ["state", "bbl", "unsent"] },
+  "actions:siteLotArea": { args: ["state", "parcels", "bbl", "unsent"] },
+  "buybox:isOpenSite": { args: ["state", "parcels", "bbl", "unsent"] },
+  "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
   // on the roll (queries.rs), which the switch finds by identity in the held state
   "value:recoveryOf": { args: ["tenant"] },
@@ -73,7 +75,9 @@ const program = ts.createProgram([...mods.map(fileOf), join(SRC, "data", "types.
 });
 const checker = program.getTypeChecker();
 const dataTypes = program.getSourceFile(join(SRC, "data", "types.ts"));
-const recType = checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === "ParcelRecord"));
+const dataExport = (n) => checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(checker.getSymbolAtLocation(dataTypes)).find((s) => s.getName() === n));
+const recType = dataExport("ParcelRecord");
+const tableType = dataExport("ParcelTable");
 
 const NAMED = { GameState: "state", ParcelTable: "parcels", Adjacency: "adj", Econ: "econ", ParcelRecord: "rec", Holding: "holding", Tenant: "tenant" };
 /** A type's alias or interface name, with null and undefined stripped from a union. */
@@ -114,6 +118,8 @@ for (const key of wrapped) {
     if (k === "state" && states++) k = "json";
     if (!k && /^rec/i.test(p.getName()) && checker.isTypeAssignableTo(recType, t)) k = "rec";
     if (!k && p.getName() === "bbl" && t.flags & ts.TypeFlags.String) k = "bbl";
+    // the town written out (`parcels: Record<string, ParcelRecord>`, resolveRec's) rather than as ParcelTable
+    if (!k && p.getName() === "parcels" && checker.isTypeAssignableTo(tableType, t)) k = "parcels";
     if (k) return k;
     const w = notJson(t);
     if (w) problems.push(`${key}: parameter ${p.getName()} is ${w}`);

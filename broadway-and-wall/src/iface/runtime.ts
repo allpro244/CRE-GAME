@@ -170,7 +170,8 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         if (v == null) { out.push(null); lastRef = null; break; }
         const r = v as ParcelRecord;
         const own = town ? resolveRec(town.parcels(), s, r.bbl) : null;
-        if (!own || (own !== r && JSON.stringify(own, replacer) !== JSON.stringify(r, replacer))) return "a record not the state's";
+        // the same record by value (as the screen sees it: keys in any order, so one Rust's resolveRec handed back counts)
+        if (!own || (own !== r && shown(own) !== shown(r))) return "a record not the state's";
         if (lastRef !== r.bbl) out.push(r.bbl);
         lastRef = r.bbl;
         break;

@@ -58,6 +58,10 @@ export function floorHOf(fam: string): number | null {
   return variant.floorH ?? spec.floorH;
 }
 
+/** The most parts a form may have (the cathedral, the twin spires and the bundled tubes come to a few hundred). */
+export const MAX_OPS = 4000;
+const TOO_MANY = new Error("signature form: too many parts");
+
 export type SigSec = { r: P2[]; z: number };
 export type SigOp = { t: "vol"; r: P2[]; z0: number; z1: number; fam: string; crown: boolean; plant: boolean }
   | { t: "loft"; secs: SigSec[]; fam: string; cap: boolean; log: boolean; col?: number[]; soffit?: boolean }
@@ -80,8 +84,8 @@ export interface SigPlan {
  * does not fit returns null (dry: check only, without the base). The whole height is the form's.
  */
 export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, key: SignatureKey,
-  o: { seed: number; variant?: string; dry?: boolean; stack?: StackTier[] }): SigPlan | null {
-  const { seed, variant, dry = false, stack } = o;
+  o: { seed: number; variant?: string; dry?: boolean; stack?: StackTier[]; maxOps?: number }): SigPlan | null {
+  const { seed, variant, dry = false, stack, maxOps = MAX_OPS } = o;
     const form = SIGNATURE_BY_KEY.get(key);
     if (!form || ring0.length < 3 || H < 20) return null;
     if (ringArea(ring0) < 0) ring0 = ring0.slice().reverse();
@@ -175,6 +179,9 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
       const fh0 = floorHOf(fam);
       if (fh0 === null) return null;
       const fh = fh0;
+      // A FORM MUST END. The stacked forms (jenga, pencil, the later ones) step up a floor or a
+      // few at a time; with no floor height they never rise and never stop.
+      if (!(fh >= 2)) return null;
       const zL = Math.max(6, Math.min(9, fh * 2));
       const h = (n: number) => hash01(k ^ n, seed);
       type Sec = { r: P2[]; z: number };
@@ -183,6 +190,11 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
         | { t: "inst"; kind: string; u: number; v: number; z: number; s: number; r: number; sz?: number; col?: number[] };
       const ops: Op[] = [];
       let sigBase = false;
+      // ...and none may run away: a form that wants more parts than any real tower has (MAX_OPS)
+      // is a form that does not fit here, not a reason to grow the list until the array overflows
+      // ("RangeError: Invalid array length", seen once on a metropolis lot seeded 1)
+      const push0 = ops.push.bind(ops);
+      ops.push = (...xs: Op[]) => { if (ops.length + xs.length > maxOps) throw TOO_MANY; return push0(...xs); };
       const vol = (r: P2[], z0: number, z1: number, crown = false, plant = false, f = fam) => { if (z1 - z0 > 0.3) ops.push({ t: "vol", r, z0, z1, fam: f, crown, plant }); };
       const loft = (secs: Sec[], cap = true, f = fam, col?: number[]) => ops.push({ t: "loft", secs, fam: f, cap, log: true, col });
       const inst = (kind: string, u: number, v: number, z: number, s: number, r = 0, sz?: number, col?: number[]) => ops.push({ t: "inst", kind, u, v, z, s, r, sz, col });
@@ -194,6 +206,7 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
       const sq = Math.min(A, B);
       const turnDir = h(0x7f2) < 0.5 ? -1 : 1;
 
+      try {
       switch (key) {
         case "cathedral": {
           // a full-lot base, a slimmer shaft with pinnacles at every corner, a
@@ -405,6 +418,10 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
             STEEL: SIG_STEEL, COPPER: SIG_COPPER, GOLD: SIG_GOLD, BRONZE: SIG_BRONZE, WHITE: SIG_WHITE,
           });
         }
+      }
+      } catch (e) {
+        if (e === TOO_MANY) return null;
+        throw e;
       }
       if (!ops.length) return null;
       // nothing may stand outside its own footprint

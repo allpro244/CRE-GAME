@@ -131,20 +131,27 @@ func build(world: Node3D, list: Array) -> void:
 	W = world
 	for lm in list:
 		var mb = W.MB.new()
-		for p in lm["parts"]:
-			match str(p["t"]):
-				"vol":
-					var fam := _fam(str(p.get("fam", lm["fam"])))
-					W._volume(mb, _ring(p["r"]), float(p["z0"]), float(p["z1"]), fam, W._tint(str(lm["bbl"])), float(p["z0"]) < 0.5, false, bool(p.get("crown", false)))
-				"loft":
-					var col = p.get("col")
-					var wall: bool = col == null
-					var mat = W.wall_mats[_fam(str(p.get("fam", lm["fam"])))] if wall else _metal(col)
-					_loft(mb, p["secs"], mat, wall, bool(p.get("cap", true)), bool(p.get("soffit", false)))
-				"inst":
-					_inst(mb, p)
+		parts_into(world, mb, lm)
 		var mi := MeshInstance3D.new()
 		mi.mesh = mb.commit()
 		mi.name = "landmark_%s_%s" % [lm["key"], lm["bbl"]]
 		add_child(mi)
 	print("LANDMARKS built %d" % list.size())
+
+
+# One landmark's parts into a mesh builder: the city's own (build) and a player's landmark form on a
+# building the game put up later (world.gd _dyn_building, dynItems.ts signatureParts)
+func parts_into(world: Node3D, mb, lm: Dictionary) -> void:
+	W = world
+	for p in lm["parts"]:
+		match str(p["t"]):
+			"vol":
+				var fam := _fam(str(p.get("fam", lm["fam"])))
+				W._volume(mb, _ring(p["r"]), float(p["z0"]), float(p["z1"]), fam, W._tint(str(lm["bbl"])), float(p["z0"]) < 0.5, false, bool(p.get("crown", false)))
+			"loft":
+				var col = p.get("col")
+				var wall: bool = col == null
+				var mat = W.wall_mats[_fam(str(p.get("fam", lm["fam"])))] if wall else _metal(col)
+				_loft(mb, p["secs"], mat, wall, bool(p.get("cap", true)), bool(p.get("soffit", false)))
+			"inst":
+				_inst(mb, p)

@@ -223,12 +223,26 @@ pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop,
         if i >= MONTH.len() { break None; }
         let e = &MONTH[i];
         if e.kind == Kind::Ts { break Some(i); }
-        if runs(s, ctx, e.when) { run_entry(e.name, s, ctx)?; }
+        if runs(s, ctx, e.when) {
+            let t0 = PROFILE.with(|p| p.borrow().is_some()).then(std::time::Instant::now);
+            run_entry(e.name, s, ctx)?;
+            if let Some(t0) = t0 { PROFILE.with(|p| if let Some(v) = p.borrow_mut().as_mut() { v.push((e.name, t0.elapsed().as_secs_f64() * 1e3)) }); }
+        }
         i += 1;
     };
     ctx.locMemo = super::credit::loc_memo_get().map(|m| [JsNum(m.0), JsNum(m.1), JsNum(m.2), JsNum(m.3)]);
     Ok(Stop { at: stop })
 }
+
+thread_local! {
+    /// THE MONTH'S TIMES, ENTRY BY ENTRY (CPU_USE_REPORT.md; tools/native-bench): off (None) unless a bench turns it
+    /// on with `profile_start`. Only reads the clock: the month is the same with it on or off.
+    static PROFILE: std::cell::RefCell<Option<Vec<(&'static str, f64)>>> = const { std::cell::RefCell::new(None) };
+}
+/// Start timing each entry the runner runs on this thread (tools/native-bench).
+pub fn profile_start() { PROFILE.with(|p| *p.borrow_mut() = Some(Vec::new())); }
+/// The entries run since `profile_start`, with their ms, in order; timing goes off.
+pub fn profile_take() -> Vec<(&'static str, f64)> { PROFILE.with(|p| p.borrow_mut().take().unwrap_or_default()) }
 
 /// The month's entries still in TypeScript, in order.
 pub fn month_ts_left() -> Vec<&'static str> { MONTH.iter().filter(|e| e.kind == Kind::Ts).map(|e| e.name).collect() }

@@ -12,11 +12,13 @@ extends RefCounted
 
 var engine = null          # BwEngine, when on
 var send: Callable         # shell.gd _send
+var send_raw: Callable     # shell.gd _send_raw: a message already written (the engine thread's {t:"eng-r"})
 var pending := {}          # BwEngine job id -> the page's id
 
 
-func _init(sender: Callable, on: bool) -> void:
+func _init(sender: Callable, on: bool, raw_sender := Callable()) -> void:
 	send = sender
+	send_raw = raw_sender
 	var loaded := ClassDB.class_exists("BwEngine")
 	if on and loaded:
 		engine = ClassDB.instantiate("BwEngine")
@@ -33,8 +35,19 @@ func handle(m: Dictionary) -> void:
 	if engine == null:
 		send.call({"t": "eng-r", "id": m.get("id"), "err": "no native engine"})
 		return
-	var jid: int = engine.submit(str(m.get("call", "")), str(m.get("a", "")), str(m.get("b", "")), int(m.get("n", 0)), bool(m.get("read", false)))
+	# lane 1: the month ahead, on the second engine thread (CPU_USE_REPORT.md fix 2)
+	var jid: int = engine.submit_on(int(m.get("lane", 0)), str(m.get("call", "")), str(m.get("a", "")), str(m.get("b", "")), int(m.get("n", 0)), bool(m.get("read", false)))
 	pending[jid] = m.get("id")
+
+
+# The page's {t:"eng"} message as it came (CPU_USE_REPORT.md fix 4): the engine thread parses it and writes the whole
+# answer, so a 36 MB state is never parsed or written here on Godot's main thread. Whether it was taken: not when there
+# is no native engine (or no raw sender), when the caller parses it and calls `handle` as before.
+func handle_raw(msg: String) -> bool:
+	if engine == null or not send_raw.is_valid() or not engine.has_method("submit_raw"):
+		return false
+	pending[engine.submit_raw(msg)] = null
+	return true
 
 
 # Each frame: the answers the engine thread has finished, back to the page in the order they finished.
@@ -44,5 +57,8 @@ func poll() -> void:
 	for p in engine.poll():
 		var jid := int(p[0])
 		if pending.has(jid):
-			send.call({"t": "eng-r", "id": pending[jid], "out": p[1]})
+			if p.size() > 2 and p[2]:
+				send_raw.call(p[1])        # the engine thread wrote the {t:"eng-r"} message
+			else:
+				send.call({"t": "eng-r", "id": pending[jid], "out": p[1]})
 			pending.erase(jid)

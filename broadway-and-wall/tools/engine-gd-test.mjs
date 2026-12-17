@@ -52,6 +52,10 @@ const CALLS = [
   ["iface_call", "locRate", "[]", 0, true],
   ["month_run_held", "{}", "", from, false],
   ["state_held", "", "", 0, false],
+  // lane 1, the second engine thread (the month ahead, CPU_USE_REPORT.md fix 2): its own town and state, the same month
+  ["parcels_load", "@parcels", "", 0, false, 1], ["adjacency_load", "@adj", "", 0, false, 1], ["state_hold", "@state", "", 0, false, 1],
+  ["month_run_held", "{}", "", from, false, 1],
+  ["state_held", "", "", 0, false, 1],
 ];
 
 // 3. the project and its script: submit every call in order, collect the answers, write them out
@@ -80,7 +84,9 @@ func _initialize():
 		quit(1)
 		return
 	sent.clear()
-	link = load("res://engine_link.gd").new(func(m): sent.append(m), true)
+	# the app's path (CPU_USE_REPORT.md fix 4): each message as the page writes it, unparsed, to the engine thread,
+	# and its answer as the whole message the engine thread wrote
+	link = load("res://engine_link.gd").new(func(m): sent.append(m), true, func(s): sent.append(JSON.parse_string(s)))
 	if link.ready_message()["on"] != true:
 		print("ENGINE-GD: the link on found no BwEngine")
 		quit(1)
@@ -93,7 +99,11 @@ func _initialize():
 		var a = c[1]
 		if a.begins_with("@"):
 			a = FileAccess.get_file_as_string("res://%s.json" % a.substr(1))
-		link.handle({"t": "eng", "id": i + 1, "call": c[0], "a": a, "b": c[2], "n": c[3], "read": c[4]})
+		var msg := '{"t":"eng","id":%d,"lane":%d,"call":%s,"a":%s,"b":%s,"n":%d,"read":%s}' % [i + 1, c[5] if c.size() > 5 else 0, JSON.stringify(c[0]), JSON.stringify(a), JSON.stringify(c[2]), int(c[3]), "true" if c[4] else "false"]
+		if not link.handle_raw(msg):
+			print("ENGINE-GD: the link did not take the page's message unparsed")
+			quit(1)
+			return
 func _process(_d):
 	link.poll()
 	if sent.size() == n:

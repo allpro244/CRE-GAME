@@ -44,12 +44,15 @@ export const nativeEngine = {
    * state_held, ...), `a`/`b` its strings in that order, `n` its number, `read` iface_call's flag. Resolves to the
    * answer string WebAssembly gives; rejects when there is no native engine.
    */
-  call(call: string, a = "", b = "", n = 0, read = false): Promise<string> {
+  call(call: string, a = "", b = "", n = 0, read = false, lane = 0): Promise<string> {
     if (!on) return Promise.reject(new Error("no native engine"));
     const id = ++next;
     return new Promise((resolve, reject) => {
       waiting.set(id, (r) => ("out" in r ? resolve(r.out) : reject(new Error(r.err))));
-      godotSend({ t: "eng", id, call, a, b, n, read });
+      // lane 1: the second engine thread, which plays the month ahead (state/simClient.ts). The keys' order is read by
+      // Godot: a message starting {"t":"eng","id": goes to the engine thread unparsed, and its lane is read from its
+      // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
+      godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read } : { t: "eng", id, call, a, b, n, read });
     });
   },
 };

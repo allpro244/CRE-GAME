@@ -211,6 +211,11 @@ async function script(send: (m: object) => void): Promise<void> {
       break_ground_to_city_built_ms: Math.round(tBuilt), godot_city_build_ms: b?.ms ?? null,
       break_ground_to_playable_ms: Math.round(performance.now() - t0), load_error: st().loadError,
       lots: st().parcels ? Object.keys(st().parcels!).length : 0, start_month: g?.month ?? null,
+      // CPU_USE_REPORT.md: the cores the page sees, the sim workers it started (none when the month runs natively),
+      // and how many times the page itself fetched the typed WebAssembly
+      page_cores: navigator.hardwareConcurrency ?? null,
+      sim_helpers: (window as unknown as { __sim?: { helpers: () => number } }).__sim?.helpers() ?? null,
+      page_wasm_fetches: performance.getEntriesByType("resource").filter((e) => e.name.includes("engine_rs_bg.wasm")).length,
     };
   });
   out.startup = startup;

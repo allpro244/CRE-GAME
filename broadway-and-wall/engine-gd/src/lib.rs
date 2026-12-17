@@ -15,23 +15,57 @@ struct EngineGd;
 unsafe impl ExtensionLibrary for EngineGd {}
 
 /// A job for the engine thread: its id, the call, and its arguments (strings, and a number where the call takes one).
-struct Job { id: i64, call: String, a: String, b: String, n: u32, read: bool }
+struct Job { id: i64, call: String, a: String, b: String, n: u32, read: bool, raw: bool }
 
-/// The engine thread's mailbox and the finished jobs' (id, answer), shared by every BwEngine.
-struct Thread { tx: Sender<Job>, done: Receiver<(i64, String)> }
-fn thread() -> &'static Mutex<Thread> {
-    static T: OnceLock<Mutex<Thread>> = OnceLock::new();
+/// THE PAGE'S MESSAGE AS IT CAME (`submit_raw`, CPU_USE_REPORT.md fix 4): `{t:"eng", id, lane?, call, a, b, n, read}`,
+/// parsed here on the engine thread, and the answer written here as the whole `{t:"eng-r", id, out}` message, so a
+/// 36 MB state is never parsed or written by GDScript on Godot's main thread (~0.35 s and ~0.45 s, two frozen frames).
+#[derive(serde::Deserialize)]
+struct PageMsg { id: serde_json::Value, call: String, #[serde(default)] a: String, #[serde(default)] b: String, #[serde(default)] n: f64, #[serde(default)] read: bool }
+fn run_raw(msg: &str) -> String {
+    match serde_json::from_str::<PageMsg>(msg) {
+        Ok(m) => {
+            let out = run(&Job { id: 0, call: m.call, a: m.a, b: m.b, n: if m.n > 0.0 { m.n as u32 } else { 0 }, read: m.read, raw: false });
+            serde_json::json!({ "t": "eng-r", "id": m.id, "out": out }).to_string()
+        }
+        Err(e) => serde_json::json!({ "t": "eng-r", "id": serde_json::Value::Null, "err": format!("engine-gd: a page message it cannot read: {e}") }).to_string(),
+    }
+}
+/// The lane a raw message asks for: the page writes `"lane":1` before the call's strings (engineClient.ts), so only
+/// the message's head is read.
+fn lane_of(msg: &str) -> i64 {
+    let head = &msg.as_bytes()[..msg.len().min(80)];
+    if head.windows(8).any(|w| w == b"\"lane\":1") { 1 } else { 0 }
+}
+
+/// The engine threads' mailboxes, one a lane, and the finished jobs' (id, answer), shared by every BwEngine. Lane 0 plays
+/// the months and answers the page; lane 1 plays the next month ahead while the player reads (CPU_USE_REPORT.md fix 2).
+/// Each lane is its own OS thread with its own thread_local engine (its own town and held state): two lanes play the
+/// same month byte for byte (tools/native-bench, THREADS).
+struct Pool { tx: Vec<Sender<Job>>, dtx: Sender<(i64, String, bool)>, done: Receiver<(i64, String, bool)> }
+const LANES: usize = 2;
+fn pool() -> &'static Mutex<Pool> {
+    static T: OnceLock<Mutex<Pool>> = OnceLock::new();
     T.get_or_init(|| {
-        let (tx, rx) = channel::<Job>();
-        let (dtx, done) = channel::<(i64, String)>();
-        std::thread::Builder::new().name("bw-engine".into()).spawn(move || {
-            for j in rx {
-                let out = run(&j);
-                if dtx.send((j.id, out)).is_err() { break; }
-            }
-        }).expect("the engine thread");
-        Mutex::new(Thread { tx, done })
+        let (dtx, done) = channel::<(i64, String, bool)>();
+        Mutex::new(Pool { tx: Vec::new(), dtx, done })
     })
+}
+/// Lane `lane`'s mailbox, its thread started on first use.
+fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
+    while p.tx.len() <= lane {
+        let (tx, rx) = channel::<Job>();
+        let dtx = p.dtx.clone();
+        let name = if p.tx.is_empty() { "bw-engine".to_string() } else { format!("bw-engine-{}", p.tx.len()) };
+        std::thread::Builder::new().name(name).spawn(move || {
+            for j in rx {
+                let out = if j.raw { run_raw(&j.a) } else { run(&j) };
+                if dtx.send((j.id, out, j.raw)).is_err() { break; }
+            }
+        }).expect("an engine thread");
+        p.tx.push(tx);
+    }
+    p.tx[lane].clone()
 }
 /// One job, on the engine thread: the WebAssembly build's call of the same name.
 fn run(j: &Job) -> String {
@@ -56,6 +90,20 @@ fn run(j: &Job) -> String {
 #[class(base = RefCounted, init, internal)]
 struct BwEngine { base: Base<RefCounted> }
 
+/// Job ids from one counter: every BwEngine and every lane share the answers' queue.
+fn next_id() -> i64 {
+    static NEXT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+/// A job onto lane `lane`'s engine thread (unknown lanes go to 0); its id.
+fn send_on(lane: i64, job: Job) -> i64 {
+    let id = job.id;
+    let lane = if (0..LANES as i64).contains(&lane) { lane as usize } else { 0 };
+    let tx = lane_tx(&mut pool().lock().unwrap(), lane);
+    let _ = tx.send(job);
+    id
+}
+
 #[godot_api]
 impl BwEngine {
     /// Send `call` to the engine thread with its arguments; returns the job's id (its answer comes from `poll`).
@@ -63,22 +111,32 @@ impl BwEngine {
     /// iface_call's read flag.
     #[func]
     fn submit(&self, call: GString, a: GString, b: GString, n: i64, read: bool) -> i64 {
-        // ids from one counter: every BwEngine shares the one engine thread and its answers
-        static NEXT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
-        let job = Job { id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, call: call.to_string(), a: a.to_string(), b: b.to_string(), n: n.max(0) as u32, read };
-        let id = job.id;
-        let _ = thread().lock().unwrap().tx.send(job);
-        id
+        self.submit_on(0, call, a, b, n, read)
     }
-    /// The jobs finished since the last poll, as [id, answer] pairs, in the order they finished.
+    /// `submit` on lane `lane` (0: the month and the page's calls; 1: the month ahead, CPU_USE_REPORT.md fix 2).
+    #[func]
+    fn submit_on(&self, lane: i64, call: GString, a: GString, b: GString, n: i64, read: bool) -> i64 {
+        send_on(lane, Job { id: next_id(), call: call.to_string(), a: a.to_string(), b: b.to_string(), n: n.max(0) as u32, read, raw: false })
+    }
+    /// The page's `{t:"eng"}` message as it came, unparsed: read and answered on the engine thread (`run_raw`); its
+    /// answer comes from `poll` as the whole `{t:"eng-r"}` message, to post as it is.
+    #[func]
+    fn submit_raw(&self, msg: GString) -> i64 {
+        let s = msg.to_string();
+        let lane = lane_of(&s);
+        send_on(lane, Job { id: next_id(), call: String::new(), a: s, b: String::new(), n: 0, read: false, raw: true })
+    }
+    /// The jobs finished since the last poll, as [id, answer, raw] in the order they finished: `raw`, the answer is
+    /// the whole `{t:"eng-r"}` message (`submit_raw`); else the call's answer string.
     #[func]
     fn poll(&self) -> Array<Variant> {
-        let t = thread().lock().unwrap();
+        let t = pool().lock().unwrap();
         let mut out = Array::new();
-        while let Ok((id, s)) = t.done.try_recv() {
+        while let Ok((id, s, raw)) = t.done.try_recv() {
             let mut pair = Array::<Variant>::new();
             pair.push(&id.to_variant());
             pair.push(&GString::from(s.as_str()).to_variant());
+            pair.push(&raw.to_variant());
             out.push(&pair.to_variant());
         }
         out

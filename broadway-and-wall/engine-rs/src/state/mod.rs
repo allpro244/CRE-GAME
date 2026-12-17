@@ -170,9 +170,21 @@ impl<V> JsMap<V> {
                 }
             }
             Some(i) => {
-                let at = self.0.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(self.0.len());
+                // the index, if current, stays current: the entries from `at` move down one and k goes in at `at`
+                // (dropping it rebuilt the whole index, a clone of every key, at the next lookup: households' match_jobs
+                // and the desks' calls spent ~half their time there; CPU_USE_REPORT.md)
+                let n = self.0.len();
+                let at = self.0.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(n);
                 self.0.insert(at, (k.to_string(), v));
-                *self.1 .0.borrow_mut() = None;
+                let mut ix = self.1 .0.borrow_mut();
+                match ix.as_mut() {
+                    Some((len, m)) if *len == n => {
+                        if at < n { for p in m.values_mut() { if *p >= at { *p += 1; } } }
+                        m.insert(k.to_string(), at);
+                        *len = n + 1;
+                    }
+                    _ => *ix = None,
+                }
             }
         }
     }

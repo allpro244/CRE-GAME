@@ -41,7 +41,7 @@ import { BUILD_TIERS, buildTier, resolveRec, GRADE_KEYS, GRADE_SHARE, gradesAt, 
 import { gradesCostMult, specCostMult } from "@/engine/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/engine/investors";
-import { heldByRaises } from "@/engine/raise";
+import { heldByRaises } from "@/engine/investors";
 import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/next/LookPicker";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";

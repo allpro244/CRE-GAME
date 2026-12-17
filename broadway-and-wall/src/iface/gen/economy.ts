@@ -4,5 +4,6 @@ export * from "@/engine/economy";
 import * as T from "@/engine/economy";
 import { via } from "../runtime";
 
+export const economyByIndustry: typeof T.economyByIndustry = via("economyByIndustry", T.economyByIndustry, {"ret":"read","args":["state"]});
 export const firmBooks: typeof T.firmBooks = via("firmBooks", T.firmBooks, {"ret":"read","args":["state","json"]});
 export const firmLinks: typeof T.firmLinks = via("firmLinks", T.firmLinks, {"ret":"read","args":["state","json"]});

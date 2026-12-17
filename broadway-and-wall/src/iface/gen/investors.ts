@@ -6,3 +6,4 @@ import { via } from "../runtime";
 
 export const cityAttractiveness: typeof T.cityAttractiveness = via("cityAttractiveness", T.cityAttractiveness, {"ret":"read","args":["econ"]});
 export const committedTotal: typeof T.committedTotal = via("committedTotal", T.committedTotal, {"ret":"read","args":["json"]});
+export const heldByRaises: typeof T.heldByRaises = via("heldByRaises", T.heldByRaises, {"ret":"read","args":["state","json"]});

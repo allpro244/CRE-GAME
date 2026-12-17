@@ -121,6 +121,13 @@ pub fn advance_cap_refusal(before: &GameState, after: &GameState) -> Option<Stri
 /// The argument at `i` of the action's JSON array.
 pub fn arg(args: &[Value], i: usize) -> &Value { args.get(i).unwrap_or(&Value::Null) }
 /// A number argument as JavaScript reads it (`undefined`/`null` NaN).
+/// A number in a read's answer as the page's number: NaN and the infinities cross as "\u{0}NaN", "\u{0}Infinity" and
+/// "\u{0}-Infinity", which the interface switch reads back as those numbers (src/iface/runtime.ts reviver); JSON
+/// itself has no way to write them (TS_RETIRE_PLAN.md step 2).
+pub fn jn(x: f64) -> Value {
+    if x.is_finite() { serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number) }
+    else { Value::String(format!("\u{0}{}", if x.is_nan() { "NaN" } else if x > 0.0 { "Infinity" } else { "-Infinity" })) }
+}
 pub fn num(args: &[Value], i: usize) -> f64 { arg(args, i).as_f64().unwrap_or(f64::NAN) }
 pub fn text(args: &[Value], i: usize) -> String { arg(args, i).as_str().unwrap_or("").to_string() }
 
@@ -132,6 +139,16 @@ thread_local! {
     /// A branch of an action not ported yet, named by the action (`unported`): action_json answers an error rather
     /// than a state, so a caller plays that call in TypeScript.
     static UNPORTED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+/// An action called from inside the engine (a month step that runs one, as raise.ts closeRaise runs
+/// startDevelopment) with its arguments written as JSON text in their order: `f` reads them as the arms do, and the
+/// caller's own arguments are put back after.
+pub fn with_raw_args<R>(text: &str, f: impl FnOnce(&[Value]) -> R) -> R {
+    let old = RAW_ARGS.with(|r| r.replace(text.to_string()));
+    let args: Vec<Value> = serde_json::from_str(text).unwrap_or_default();
+    let out = f(&args);
+    RAW_ARGS.with(|r| r.replace(old));
+    out
 }
 /// This call takes a branch Rust does not have yet; the answer is an error naming it.
 pub fn unported(why: &str) -> Outcome {

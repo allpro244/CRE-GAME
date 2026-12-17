@@ -130,7 +130,9 @@ export function recapState(x) {
 /** The state as JSON with its typed arrays (the Rust side reads them back the same way). */
 export function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
 export const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView) ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+const NONFINITE = { "\u0000NaN": NaN, "\u0000Infinity": Infinity, "\u0000-Infinity": -Infinity };
 export const reviver = (_k, v) => {
+  if (typeof v === "string" && v.charCodeAt(0) === 0 && v in NONFINITE) return NONFINITE[v];
   if (v && typeof v === "object" && typeof v.__ta === "string" && typeof v.b64 === "string") {
     const bin = atob(v.b64); const u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);

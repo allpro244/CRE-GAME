@@ -38,7 +38,7 @@ fn dev_mix(use_: &str, custom: Option<&JsMap<JsNum>>) -> JsMap<JsNum> {
     let mut m = JsMap::new();
     if use_ != "mixed" { m.set(use_, JsNum(1.0)); return m; }
     match custom {
-        Some(c) => todo!("proforma.ts normalizeMix for a custom mixed raise ({} uses) — devplan::normalize_mix, dev/city #1294", c.len()),
+        Some(c) => super::devplan::normalize_mix(c),
         None => { for (k, v) in [("retail", 0.15), ("office", 0.45), ("multifamily", 0.40)] { m.set(k, JsNum(v)); } m }
     }
 }
@@ -89,7 +89,7 @@ pub fn tick_raises(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 
 /// raise.ts closeRaise: what is circled (up to the target) comes in and the job breaks ground with it, or it fails.
-fn close_raise(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
+pub fn close_raise(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> bool {
     let r = s.raises.as_ref().unwrap().get(bbl).unwrap().clone();
     let addr = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl).map_or_else(|| bbl.to_string(), |x| x.address) };
     let have = committed_total(&r);
@@ -114,10 +114,25 @@ fn close_raise(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     };
     let kind = if closed { NewsItemKind::Deal } else { NewsItemKind::Warn };
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
+    closed
 }
 
 /// dev.ts startDevelopment(s, parcels, bbl, job…, { ...job.custom, syndicate: { outside, sources, clamp: true, pitch } }): the
-/// raised job breaks ground, or the reason it cannot. Not yet ported.
-fn start_raised_job(_s: &mut GameState, _p: &JsMap<ParcelRecord>, bbl: &str, _job: &RaiseJob, outside: f64, _src: &[(String, f64)]) -> Result<(), String> {
-    todo!("dev.ts startDevelopment for a raise on {bbl} ({outside} outside) — month close, startdev.rs next")
+/// raised job breaks ground on a copy, which the state takes over (adoptState), or the reason it cannot. The custom
+/// fields and the sources cross in their written order (an action reads a mix's order from its argument text). A
+/// raise's pitch is not in the state's type (investors.ts Raise.job), so it crosses as absent: conservative.
+fn start_raised_job(s: &mut GameState, _p: &JsMap<ParcelRecord>, bbl: &str, job: &RaiseJob, outside: f64, src: &[(String, f64)]) -> Result<(), String> {
+    let mut sources = JsMap::new();
+    for (k, v) in src { sources.set(k, JsNum(*v)); }
+    let mut custom: JsMap<serde_json::Value> = job.custom.clone().unwrap_or_default();
+    let syn = format!("{{\"outside\":{},\"sources\":{},\"clamp\":true}}", serde_json::to_string(&JsNum(outside)).unwrap(), serde_json::to_string(&sources).unwrap());
+    custom.set("syndicate", serde_json::Value::Null);
+    let custom_text = serde_json::to_string(&custom).unwrap().replacen("\"syndicate\":null", &format!("\"syndicate\":{syn}"), 1);
+    let text = format!("[{},{},{},{},{},{},{},{},{}]",
+        serde_json::to_string(bbl).unwrap(), serde_json::to_string(&job.r#use).unwrap(), serde_json::to_string(&job.floors).unwrap(),
+        serde_json::to_string(&job.coverage).unwrap(), serde_json::to_string(&job.contract).unwrap(), serde_json::to_string(&job.ltc).unwrap(),
+        custom_text, serde_json::to_string(&job.lender).unwrap(), serde_json::to_string(&job.spec).unwrap());
+    let mut next = s.clone();
+    let o = crate::actions::with_raw_args(&text, |args| crate::actions::dev::start_development(&mut next, args));
+    match o.err { Some(e) => Err(e), None => { *s = next; Ok(()) } }
 }

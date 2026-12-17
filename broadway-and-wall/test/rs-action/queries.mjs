@@ -102,6 +102,7 @@ function QUERIES() {
     // facility, a workout on non-recourse paper (a short sale), a kicker, a fund deed
     saleProceedsToSeller: q((s, [b, p]) => E.saleProceedsToSeller(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])), { prep: prepSale }),
     sellerCashAtClose: q((s, [b, p]) => E.sellerCashAtClose(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])), { prep: prepSale }),
+    saleExchangeLadder: q((s, [b, p]) => E.saleExchangeLadder(s, parcels, H(s, b), p), (s) => held(s).flatMap((b) => prices(H(s, b)).map((p) => [b, p])), { prep: prepSale }),
     saleClosesIntoExchange: q((s, [b, t]) => E.saleClosesIntoExchange(s, H(s, b), t), (s) => held(s).flatMap((b) => [[b, 0], [b, 1e5], [b, -5], [b, NaN], [b, E.saleProceedsToSeller(s, parcels, H(s, b), H(s, b).costBasis * 1.5).tax]]), { prep: prepSale }),
     // the city's buildings, and ones delivered mixed: two or three commercial uses, flats over shops, too few floors for each
     stacksOf: q((s, [b]) => E.stacksOf(rec(s, b)), (s) => [...new Set([...someBbls(s), ...sample])].map((b) => [b]),

@@ -55,6 +55,7 @@ const HAND = {
   "firmCard:cardLines": { args: ["state", "rival"] },
   // latestPlan's arm takes whether the town was given (its plans' addresses), then the firm
   "firmCard:latestPlan": { args: ["state", "flag", "rival"] },
+  "rivals:positionOf": { args: ["state", "flag", "rival"] },
   "storyline:labelOf": { args: ["state", "rival"] },
   "firmMind:mindOf": { args: ["state", "rival"] },
   // rivalEquity's mark is markRival(s, parcels, r), which the arm takes again from the firm
@@ -82,8 +83,8 @@ const HAND = {
   "takeprivate:takePrivateTerms": { args: ["state", "parcels", "field:firmId", "json", "json"] },
   "books:pnlView": { args: ["state", "index:pnl"] },
   "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
-  // the arm reads as the player ("you"); a screen may pass another firm's reader, which Rust's arm cannot take
-  "plans:ownReadOf": { skip: "its reader is the player's in Rust's arm; another reader would be answered as the player" },
+  // the arm reads as the player: "you" accepts only the player's own street reader (another reader answers in TypeScript)
+  "plans:ownReadOf": { args: ["state", "you", "rec", "bbl", "json", "json", "json", "unsent"] },
   // counterTakeOdds' adjacency is unused (`_adjacency`); bestPlan's firm by id, its view and options not taken
   "actions:counterTakeOdds": { args: ["state", "derived", "json", "json", "json"] },
   "plans:bestPlan": { args: ["state", "parcels", "rival", "rec", "unsent", "unsent"] },
@@ -91,8 +92,6 @@ const HAND = {
   // `worst` is a min over the year's signings, Infinity when there are none (every signing's ne is finite), which
   // JSON writes as null: the switch reads that null back as Infinity (runtime.ts Spec.inf)
   "leasing:autoLeaseYear": { inf: ["worst"] },
-  "value:landRead": { skip: "its answer can hold Infinity (option.beta), which JSON cannot carry" },
-  "economy:economyByIndustry": { skip: "its answer can hold NaN (a margin), which JSON cannot carry" },
   "value:landPricesFor": { skip: "it answers a Float64Array" },
   "ownership:ownerIndex": { skip: "it answers Maps" },
   // Rust's answer is not the whole of TypeScript's: rs-action compares 43 of the plan's fields, the screens read more

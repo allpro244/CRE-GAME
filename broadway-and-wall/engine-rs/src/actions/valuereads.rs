@@ -14,6 +14,7 @@ use super::{arg, num, text, Outcome};
 
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
 fn n(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
+use super::jn;
 fn opt(args: &[Value], i: usize) -> Option<f64> { arg(args, i).as_f64() }
 fn with_rec<R>(s: &GameState, bbl: &str, f: impl FnOnce(&ParcelRecord) -> R) -> Option<R> {
     lots::with_parcels(|p| {
@@ -184,33 +185,33 @@ fn land_read_json(s: &GameState, rec: &ParcelRecord) -> Option<Value> {
     let cx = kernel::Ctx::new(&mk);
     let w = kernel::land_read_whole(&kr, &cx);
     let cls = |u: usize| land::class_of(u);
-    let work = |x: &kernel::Work| json!({ "stabNoi": n(x.stab_noi), "exitYieldPct": n(x.exit_yield_pct), "taxPct": n(x.tax_pct), "forgone": n(x.forgone), "carry": n(x.carry), "queue": n(x.queue), "months": n(x.months) });
+    let work = |x: &kernel::Work| json!({ "stabNoi": jn(x.stab_noi), "exitYieldPct": jn(x.exit_yield_pct), "taxPct": jn(x.tax_pct), "forgone": jn(x.forgone), "carry": jn(x.carry), "queue": jn(x.queue), "months": jn(x.months) });
     let scheme = kernel::residual_scheme(&kr, &cx).map_or(Value::Null, |sc| {
         let mut wk = work(&sc.work);
         let (ls, load, lg, cx_) = land::scheme_upkeep(&s.econ, &land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
-        wk["upkeep"] = json!({ "leaseShare": n(ls), "load": n(load), "locG": n(lg), "cx": n(cx_) });
+        wk["upkeep"] = json!({ "leaseShare": jn(ls), "load": jn(load), "locG": jn(lg), "cx": jn(cx_) });
         let all: Vec<Value> = sc.all.iter().map(|(u, psf, us)| {
-            let mut row = json!({ "use": cls(*u), "psf": n(*psf) });
+            let mut row = json!({ "use": cls(*u), "psf": jn(*psf) });
             if let Some(us) = us {
-                let mut x = json!({ "costPsf": n(us.cost_psf), "usable": n(us.usable), "floors": n(us.floors), "coverage": n(us.coverage), "work": work(&us.work),
+                let mut x = json!({ "costPsf": jn(us.cost_psf), "usable": jn(us.usable), "floors": jn(us.floors), "coverage": jn(us.coverage), "work": work(&us.work),
                     "built": serde_json::to_value(land::as_built(rec, &us.built)).unwrap_or(Value::Null) });
                 if let Some(p) = us.product { x["product"] = Value::String(PRODUCTS[p].key.into()); }
                 row["scheme"] = x;
             }
             row
         }).collect();
-        let mut o = json!({ "psf": n(sc.psf), "use": cls(sc.use_), "valuePsf": n(sc.value_psf), "costPsf": n(sc.cost_psf), "usable": n(sc.usable),
-            "floors": n(sc.floors), "coverage": n(sc.coverage), "all": all, "work": wk });
+        let mut o = json!({ "psf": jn(sc.psf), "use": cls(sc.use_), "valuePsf": jn(sc.value_psf), "costPsf": jn(sc.cost_psf), "usable": jn(sc.usable),
+            "floors": jn(sc.floors), "coverage": jn(sc.coverage), "all": all, "work": wk });
         if let Some(p) = sc.product { o["product"] = Value::String(PRODUCTS[p].key.into()); }
         o
     });
     let option = w.opt.map_or(Value::Null, |o| json!({
-        "psf": n(o.psf), "intrinsicPsf": n(o.intrinsic_psf), "v": n(o.v), "k": n(o.k), "vStar": n(o.v_star), "beta": n(o.beta), "sigma": n(o.sigma),
-        "delta": n(o.delta), "exercise": o.exercise, "use": cls(o.use_), "interimPsf": n(o.interim_psf),
+        "psf": jn(o.psf), "intrinsicPsf": jn(o.intrinsic_psf), "v": jn(o.v), "k": jn(o.k), "vStar": jn(o.v_star), "beta": jn(o.beta), "sigma": jn(o.sigma),
+        "delta": jn(o.delta), "exercise": o.exercise, "use": cls(o.use_), "interimPsf": jn(o.interim_psf),
     }));
     Some(json!({
-        "psf": n(w.psf), "builder": n(w.builder), "holder": n(w.holder), "income": n(w.income), "texture": n(w.texture),
-        "sales": n(w.sales), "salesW": n(w.sales_w), "seedW": n(w.seed_w),
+        "psf": jn(w.psf), "builder": jn(w.builder), "holder": jn(w.holder), "income": jn(w.income), "texture": jn(w.texture),
+        "sales": jn(w.sales), "salesW": jn(w.sales_w), "seedW": jn(w.seed_w),
         "winner": (["builder", "holder", "sales", "texture"][w.winner as usize]), "scheme": scheme, "option": option,
     }))
 }

@@ -8,7 +8,8 @@ import { mindOf, planWord } from "@/engine/firmMind";
 import { movesOf, streetMoves } from "@/engine/firmLog";
 import { usd } from "@/ui/format";
 import { resolveRec } from "@/engine/value";
-import { positionOf, beliefRows, cardLines, latestPlan, type Deadline } from "@/engine/firmCard";
+import { positionOf } from "@/engine/rivals";
+import { beliefRows, cardLines, latestPlan, type Deadline } from "@/engine/firmCard";
 
 // THE CAST — COMPETITORS_PLAN.md §6–§7. Who matters right now, what each is in
 // the middle of, and what is about to happen to it. Everything here reads the

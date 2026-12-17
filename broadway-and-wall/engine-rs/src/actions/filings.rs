@@ -58,6 +58,23 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             s.news.insert(0, n);
             Outcome::ok()
         }
+        // sim.ts hangUpOnCall(s, bbl): an owner's open call declined (its approach dropped); the state itself where none is
+        // open (TypeScript copies the state shallowly: the month's noted reserve stays)
+        "hangUpOnCall" => {
+            let open = s.approaches.get(&bbl).is_some_and(|a| a.inbound == Some(true) && !a.refused && a.ask.is_some_and(|x| x.0 != 0.0 && !x.0.is_nan()));
+            if !open { return Some(Outcome { keep: true, ..Outcome::default() }) }
+            s.approaches.remove(&bbl);
+            Outcome::ok()
+        }
+        // raise.ts closeRaiseNow(s, parcels, bbl): the raise closed early with what is circled, if half the target is in
+        "closeRaiseNow" => {
+            let Some(r) = s.raises.as_ref().and_then(|r| r.get(&bbl)) else { return Some(Outcome::err("No raise open on that lot.")) };
+            let have = r.committed.0.iter().fold(0.0, |t, (_, v)| t + v.0);
+            if have < 0.5 * r.target.0 { return Some(Outcome::err(format!("Half the target has to be in to close: {} of {}.", money(have), money(r.target.0)))); }
+            s.monthReserve = None;
+            if lots::with_parcels(|p| crate::month::raise::close_raise(s, p, &bbl)) { Outcome::ok() }
+            else { Outcome::err(s.news.first().map_or_else(|| "the close failed".to_string(), |n| n.text.clone())) }
+        }
         // tax.ts fileTaxAppeal(s, parcels, bbl): the fee paid (the line funds it), the appeal on file
         "fileTaxAppeal" => lots::with_parcels(|p| {
             let Some(h) = s.holdings.get(&bbl) else { return Outcome::err("You do not own that property.") };

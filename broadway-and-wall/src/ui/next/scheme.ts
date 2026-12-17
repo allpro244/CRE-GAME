@@ -26,7 +26,7 @@ import {
 import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS, specOfGrades } from "@/engine/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
 import { productOf, productsForUse, layoutProduct, type ProductKey, type ProductType } from "@/engine/products";
-import { heldByRaises } from "@/engine/raise";
+import { heldByRaises } from "@/engine/investors";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];
 /** The mixed stack the desk builds: shops at grade, offices, flats (capped by the two-storey retail rule). */

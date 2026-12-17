@@ -35,6 +35,7 @@ export const initialCondition: typeof T.initialCondition = via("initialCondition
 export const isLeasedFee: typeof T.isLeasedFee = via("isLeasedFee", T.isLeasedFee, {"ret":"read","args":["holding"]});
 export const isVacantLandLoanCollateral: typeof T.isVacantLandLoanCollateral = via("isVacantLandLoanCollateral", T.isVacantLandLoanCollateral, {"ret":"read","args":["state","holding","rec"]});
 export const landPsfNow: typeof T.landPsfNow = via("landPsfNow", T.landPsfNow, {"ret":"read","args":["rec","econ"]});
+export const landRead: typeof T.landRead = via("landRead", T.landRead, {"ret":"read","args":["rec","econ"]});
 export const landValue: typeof T.landValue = via("landValue", T.landValue, {"ret":"read","args":["rec","econ"]});
 export const leasedFeeValue: typeof T.leasedFeeValue = via("leasedFeeValue", T.leasedFeeValue, {"ret":"read","args":["json","rec","econ","json","json"]});
 export const liveDemand: typeof T.liveDemand = via("liveDemand", T.liveDemand, {"ret":"read","args":["state","json","json"]});

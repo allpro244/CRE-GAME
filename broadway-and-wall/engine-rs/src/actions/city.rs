@@ -36,12 +36,12 @@ fn economy_by_industry(s: &GameState) -> Value {
         let exp = l.buy.get(i).map_or(f64::NAN, |b| at(b, 4));
         json!({
             "id": k, "label": T::INDUSTRY_LABELS[i],
-            "heads": at(&l.heads, i), "namedHeads": at(&l.namedHeads, i), "impliedHeads": at(&l.impliedHeads, i),
-            "namedFirms": named[i], "firms": firms[i],
-            "output": x, "exports": exp, "exportShare": if x > 0.0 { exp / x } else { 0.0 },
-            "margin": if rev[i] > 0.0 { ebitda[i] / rev[i] } else { f64::NAN }, "marginBEA": T::INDUSTRY_GOS[i], "rpc": at(&e.rpc, i),
-            "engHeads": l.engHeads.as_deref().map_or(f64::NAN, |v| at(v, i)), "regEarners": l.regEarners.as_deref().map_or(f64::NAN, |v| at(v, i)),
-            "oilBill": T::INDUSTRY_OIL[i] * l.oilReal.map_or(1.0, |v| v.0),
+            "heads": super::jn(at(&l.heads, i)), "namedHeads": super::jn(at(&l.namedHeads, i)), "impliedHeads": super::jn(at(&l.impliedHeads, i)),
+            "namedFirms": super::jn(named[i]), "firms": super::jn(firms[i]),
+            "output": super::jn(x), "exports": super::jn(exp), "exportShare": super::jn(if x > 0.0 { exp / x } else { 0.0 }),
+            "margin": super::jn(if rev[i] > 0.0 { ebitda[i] / rev[i] } else { f64::NAN }), "marginBEA": super::jn(T::INDUSTRY_GOS[i]), "rpc": super::jn(at(&e.rpc, i)),
+            "engHeads": super::jn(l.engHeads.as_deref().map_or(f64::NAN, |v| at(v, i))), "regEarners": super::jn(l.regEarners.as_deref().map_or(f64::NAN, |v| at(v, i))),
+            "oilBill": super::jn(T::INDUSTRY_OIL[i] * l.oilReal.map_or(1.0, |v| v.0)),
         })
     }).collect())
 }

@@ -143,6 +143,45 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 else { json(&crate::month::sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, price)) }
             }))
         }
+        // actions.ts saleExchangeLadder(s, parcels, h, price): what an exchange's replacement buys would leave due
+        "saleExchangeLadder" => {
+            use crate::jsnum::round;
+            let price = num(args, 1);
+            let Some(h) = s.holdings.get(&b).cloned() else { return Some(ans(Value::Null)) };
+            let tax = lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                let mut dv = crate::month::streetmonth::DeskViews::new(p);
+                crate::month::sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, price).tax
+            });
+            if !crate::month::sale::sale_closes_into_exchange(s, &h, tax) { return Some(ans(Value::Null)) }
+            let pm = crate::month::sale::exchange_min_price(s, &h, price);
+            let g = 0f64.max(crate::month::sale::sale_gains(s, &h, price).0);
+            if !(g > 0.0) || !(pm > 0.0) { return Some(ans(Value::Null)) }
+            let due = |q: f64| round(tax * g.min(0f64.max(pm - q)) / g);
+            let floor = 0f64.max(pm - g);
+            let mut buys: Vec<f64> = Vec::new();
+            for x in [0.0, floor, round(floor + (pm - floor) / 2.0), pm] { let x = round(x); if !buys.contains(&x) { buys.push(x); } }
+            buys.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let rows: Vec<Value> = buys.iter().map(|&q| serde_json::json!({ "buy": n(q), "due": n(due(q)), "deferred": n(tax - due(q)) })).collect();
+            ans(serde_json::json!({ "minPrice": n(pm), "gain": n(g), "tax": n(tax), "byM": n(s.month.0 + crate::month::tables::EXCHANGE_WINDOW_M), "rows": rows }))
+        }
+        // firmDeals.ts streetView(s, bbl): the firms talking to the deed's seller, those with an offer on the table first
+        "streetView" => {
+            let mut firms: Vec<(bool, f64, String, Value)> = Vec::new();
+            let mut offers = 0.0;
+            for g in s.negs.as_ref().map(|m| m.0.iter().map(|(_, v)| v).collect::<Vec<_>>()).unwrap_or_default() {
+                if g.bbl != b || g.buyer.get("k").and_then(Value::as_str) != Some("firm") || !matches!(g.via, NegotiationVia::Listing | NegotiationVia::Approach) { continue }
+                let id = g.buyer.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+                let name = s.rivals.iter().find(|r| r.id == id).map_or("a firm".to_string(), |r| r.name.clone());
+                let offer = g.state == NegotiationState::Open && g.offers.iter().any(|o| o.by == NegOfferBy::Buyer);
+                if offer { offers += 1.0; }
+                let mut o = serde_json::json!({ "id": id, "name": name, "offer": offer, "sinceM": n(g.openedM.0), "state": serde_json::to_value(g.state).unwrap_or(Value::Null) });
+                if let Some(w) = &g.why { o["why"] = serde_json::to_value(w).unwrap_or(Value::Null); }
+                firms.push((offer, g.openedM.0, id, o));
+            }
+            firms.sort_by(|x, y| (y.0 as i32 - x.0 as i32).cmp(&0).then(x.1.partial_cmp(&y.1).unwrap_or(std::cmp::Ordering::Equal)).then(if x.2 < y.2 { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater }));
+            ans(serde_json::json!({ "firms": firms.into_iter().map(|f| f.3).collect::<Vec<_>>(), "offers": n(offers) }))
+        }
         // (s, game.holdings[bbl], tax)
         "saleClosesIntoExchange" => { let t = num(args, 1); or_null(s.holdings.get(&b).map(|h| Value::Bool(crate::month::sale::sale_closes_into_exchange(s, h, t)))) }
         // ---- the screens' summary reads (month/summary.rs)

@@ -132,22 +132,22 @@ fn belief(s: &GameState, id: Option<&str>, k: &str) -> ClassBelief {
 fn position_json(s: &GameState, r: &Rival, with_table: bool) -> Value {
     use crate::month::{maturities::Town, position};
     let p = if with_table { lots::with_parcels(|tb| { let town = Town::new(s, tb); position::position_of(s, Some(&town), r) }) } else { position::position_of(s, None, r) };
-    let mut maturing = json!({ "n": n(p.maturing_n), "balance": n(p.maturing_balance) });
-    if let Some(f) = p.maturing_first_m { maturing["firstM"] = n(f); }
+    let mut maturing = json!({ "n": super::jn(p.maturing_n), "balance": super::jn(p.maturing_balance) });
+    if let Some(f) = p.maturing_first_m { maturing["firstM"] = super::jn(f); }
     let mut book = Map::new();
-    for (k, c) in &p.book { book.insert(k.clone(), n(*c)); }
+    for (k, c) in &p.book { book.insert(k.clone(), super::jn(*c)); }
     let t = &p.team;
     let mut o = json!({
-        "cash": n(p.cash), "line": n(p.line), "committed": n(p.committed), "uncalled": n(p.uncalled), "debt": n(p.debt),
-        "maturing": maturing, "teamRoom": n(p.team_room), "book": book,
-        "noi12": n(p.noi12), "uses12": n(p.uses12), "reserve": n(p.reserve), "deployable": n(p.deployable),
-        "lev": n(p.lev), "ltvTarget": n(p.ltv_target), "ltvMax": n(p.ltv_max),
+        "cash": super::jn(p.cash), "line": super::jn(p.line), "committed": super::jn(p.committed), "uncalled": super::jn(p.uncalled), "debt": super::jn(p.debt),
+        "maturing": maturing, "teamRoom": super::jn(p.team_room), "book": book,
+        "noi12": super::jn(p.noi12), "uses12": super::jn(p.uses12), "reserve": super::jn(p.reserve), "deployable": super::jn(p.deployable),
+        "lev": super::jn(p.lev), "ltvTarget": super::jn(p.ltv_target), "ltvMax": super::jn(p.ltv_max),
         "deadlines": json_of(&p.deadlines),
-        "team": json!({ "holdY": n(t.hold_y), "equityYr": n(t.equity_yr), "dealEquity": n(t.deal_equity), "sellsYr": n(t.sells_yr), "planned": n(t.planned), "acq": n(t.acq), "N": n(t.n), "slots": n(t.slots), "L": n(t.l), "am": n(t.am) }),
+        "team": json!({ "holdY": super::jn(t.hold_y), "equityYr": super::jn(t.equity_yr), "dealEquity": super::jn(t.deal_equity), "sellsYr": super::jn(t.sells_yr), "planned": super::jn(t.planned), "acq": super::jn(t.acq), "N": super::jn(t.n), "slots": super::jn(t.slots), "L": super::jn(t.l), "am": super::jn(t.am) }),
         "staff": json_of(&p.staff),
     });
-    if let Some((key, share)) = &p.top_district { o["topDistrict"] = json!({ "key": key, "share": n(*share) }); }
-    if let Some((inv, life)) = p.clock { o["clock"] = json!({ "investLeftM": n(inv), "lifeLeftM": n(life) }); }
+    if let Some((key, share)) = &p.top_district { o["topDistrict"] = json!({ "key": key, "share": super::jn(*share) }); }
+    if let Some((inv, life)) = p.clock { o["clock"] = json!({ "investLeftM": super::jn(inv), "lifeLeftM": super::jn(life) }); }
     o
 }
 

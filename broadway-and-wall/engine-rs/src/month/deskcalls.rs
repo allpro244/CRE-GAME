@@ -147,9 +147,23 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
     let building: std::collections::HashSet<String, crate::fxhash::FxBuild> = s.cityJobs.as_deref().unwrap_or(&[]).iter().map(|j| j.bbl.clone()).collect();
     let mut reads: crate::fxhash::FxMap<String, Option<DeedRead>> = Default::default();
     let street = firmplans::street_reader("street", None);
-    let lead_district: Vec<(String, Option<String>)> = { let town = Town::new(s, p); leads.iter().map(|l| (l.0.clone(), town.rec(s, &l.0).map(|r| r.district))).collect() };
+    // by bbl, the first lead's (as a walk of the leads finds it): read once a lead, for every firm (CPU_USE_REPORT.md)
+    let lead_district: crate::fxhash::FxMap<String, Option<String>> = {
+        let town = Town::new(s, p);
+        let mut m: crate::fxhash::FxMap<String, Option<String>> = Default::default();
+        for l in &leads { if !m.contains_key(&l.0) { let d = town.rec(s, &l.0).map(|r| r.district); m.insert(l.0.clone(), d); } }
+        m
+    };
     // the pass's market: no step below writes the econ, so every town it reads is on this one (Town::with_market)
     let mk = super::land::market_of(&s.econ);
+    // WHO OWNS WHAT, once for the pass (owner_firm walked every firm's deeds for each lot it was asked about,
+    // CPU_USE_REPORT.md). Nothing in the pass buys or sells (its calls are carried out after it), and the count guard
+    // below falls back to the walk if the books ever change under it.
+    let deeds_count = |s: &GameState| s.holdings.len() + s.rivals.iter().map(|r| r.bbls.len()).sum::<usize>();
+    let owned_at = deeds_count(s);
+    let owned: std::collections::HashSet<String, crate::fxhash::FxBuild> =
+        s.holdings.keys().map(String::from).chain(s.rivals.iter().flat_map(|r| r.bbls.iter().cloned())).collect();
+    let owned_now = |s: &GameState, bbl: &str| if deeds_count(s) == owned_at { owned.contains(bbl) } else { owner_firm(s, bbl) };
     for i in 0..s.rivals.len() {
         {
             let r = &s.rivals[i];
@@ -181,7 +195,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         doors.sort_by(|a, b| a.0.cmp(&b.0));
         for (b, until) in doors { if until <= t { add(&mut seen, &mut cand, b.clone()); s.rivals[i].doors.as_mut().unwrap().remove(&b); } }
         for (b, _, since) in &leads {
-            let d = lead_district.iter().find(|x| &x.0 == b).and_then(|x| x.1.clone());
+            let d = lead_district.get(b).and_then(|x| x.clone());
             if *since == t && !d.as_ref().is_some_and(|d| !d.is_empty() && present.iter().any(|x| &x.0 == d)) { continue; }
             add(&mut seen, &mut cand, b.clone());
         }
@@ -200,12 +214,12 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
             // readOf, remembered for the month's every firm
             if !reads.contains_key(bbl) {
                 let mut d = None;
-                let free = !owner_firm(s, bbl) && !is_civic_land(s, bbl) && !listed.contains(bbl) && s.developments.get(bbl).is_none()
+                let free = !owned_now(s, bbl) && !is_civic_land(s, bbl) && !listed.contains(bbl) && s.developments.get(bbl).is_none()
                     && !building.contains(bbl) && t - s.lastTradeM.as_ref().and_then(|m| m.get(bbl)).map_or(-999.0, |v| v.0) >= 24.0;
                 if free {
                     let town = Town::with_market(s, p, mk.clone());
                     if let Some(rec) = town.rec(s, bbl) {
-                        let held = if rec.lotArea.0 > 0.0 { let mut snap = super::lots::TownSnap::new(s, p); super::owners::holder_of(s, p, &mut snap, bbl) } else { None };
+                        let held = if rec.lotArea.0 > 0.0 { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).and_then(|r| super::owners::holder_of_unowned(s, p, bbl, &r)) } else { None };
                         if let Some(held) = held {
                             let grade = holding::initial_condition(&rec);
                             let land = is_land(&rec);

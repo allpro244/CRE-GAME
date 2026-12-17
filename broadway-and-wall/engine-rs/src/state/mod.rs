@@ -174,7 +174,15 @@ impl<V> JsMap<V> {
                 // (dropping it rebuilt the whole index, a clone of every key, at the next lookup: households' match_jobs
                 // and the desks' calls spent ~half their time there; CPU_USE_REPORT.md)
                 let n = self.0.len();
-                let at = self.0.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(n);
+                // the place: the first entry that is not an array index or is a larger one. JavaScript keeps array
+                // indices first and ascending, so a binary search finds it (parsing every key made inserts the
+                // households' month's cost); its neighbours are checked, and the walk decides if they do not fit
+                let past = |x: &str| array_index(x).is_none_or(|j| j > i);
+                let at = {
+                    let b = self.0.partition_point(|(x, _)| !past(x));
+                    if (b == 0 || !past(&self.0[b - 1].0)) && (b == n || past(&self.0[b].0)) && (b < 2 || !past(&self.0[b - 2].0)) { b }
+                    else { self.0.iter().position(|(x, _)| past(x)).unwrap_or(n) }
+                };
                 self.0.insert(at, (k.to_string(), v));
                 let mut ix = self.1 .0.borrow_mut();
                 match ix.as_mut() {

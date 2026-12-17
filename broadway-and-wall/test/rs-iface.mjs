@@ -77,7 +77,9 @@ for (const m of MODULES) Object.assign(ACTIONS, (await import(`./rs-action/${m}`
 const MONTHS = Number(arg("--months", 1));
 // --shard i/n: every n-th rs-action entry from the i-th (CI splits the Rust and shadow runs across jobs)
 const SHARD = (arg("--shard") ?? "0/1").split("/").map(Number);
-const SHARDED = Object.entries(ACTIONS).filter((_, i) => i % SHARD[1] === SHARD[0]);
+// --actions a,b: only those (a quick check of a few wrappers)
+const ONLY = arg("--actions")?.split(",");
+const SHARDED = Object.entries(ACTIONS).filter(([n], i) => i % SHARD[1] === SHARD[0] && (!ONLY || ONLY.includes(n)));
 const SEEDS = arg("--seeds", "550991").split(",").map(Number);
 // a value as the screen gets it: Infinity, -0, NaN and undefined told apart from null and 0 (the switch's own)
 const shown = E.shown;

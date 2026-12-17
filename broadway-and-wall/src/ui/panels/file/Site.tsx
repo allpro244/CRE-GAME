@@ -31,10 +31,8 @@ import { useStore } from "@/state/store";
 import { monthLabel, type GameState, type GroundReview } from "@/engine/types";
 import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
 import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/engine/value";
-import {
-  groundLeaseExpenseBreakdown, groundLeaseQuote, GROUND_REVIEW_LABEL, GROUND_TERM_MIN,
-  mergeCost, siteDeeds, assemblyPayoff,
-} from "@/engine/actions";
+import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/engine/actions";
+import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN } from "@/shared/actions";
 import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship, approvalChance } from "@/engine/zoning";
 import { ownerOf } from "@/engine/rivals";
 import { holderOf } from "@/engine/owners";

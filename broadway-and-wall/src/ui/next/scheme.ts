@@ -23,7 +23,8 @@ import {
   townBuilderRead, tierProfit, type DevPlan,
   designShaped,
 } from "@/engine/dev";
-import { landRead, resolveRec, DEV_MARGIN, BUILD_TIERS, specOfGrades } from "@/engine/value";
+import { landRead, resolveRec, specOfGrades } from "@/engine/value";
+import { DEV_MARGIN, BUILD_TIERS } from "@/shared/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
 import { productOf, productsForUse, layoutProduct, type ProductKey, type ProductType } from "@/engine/products";
 import { heldByRaises } from "@/engine/investors";

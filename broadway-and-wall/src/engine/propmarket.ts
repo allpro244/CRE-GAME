@@ -1,3 +1,5 @@
+import { BUY_CLOSING } from "../shared/propmarket";
+export { BUY_CLOSING };
 // THE PROPERTY MARKET (ONE_ECONOMY_PLAN.md step 7).
 //
 // Owner: "cap rates come from what named bidders will actually pay ... a real
@@ -84,8 +86,6 @@ const entrantPremiumPp = () => (capitalRow("land_fund").premium[0] + capitalRow(
  */
 const BEND = 2, BEND_REF = 5.4;
 export const bentIndex = (i: number) => i + BEND * (Math.exp(-i / BEND) - Math.exp(-BEND_REF / BEND));
-/** Closing costs a buyer carries on top of the price: legal, title, diligence (closingFinance). */
-export const BUY_CLOSING = 0.02;
 /** Points on the acquisition loan (streetLoanCost charges about one).
  *  [S~] Commercial origination fees run 0.5-1% of the loan amount (CommLoan,
  *  "Loan origination fees"; commercialrealestate.loans glossary); one point is

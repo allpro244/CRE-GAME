@@ -8,7 +8,8 @@
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { buyQuote } from "@/engine/actions";
-import { PRODUCTS, onIncome } from "@/engine/debt";
+import { onIncome } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { inPlace, resolveRec } from "@/engine/value";
 import { annualPayment } from "@/ui/panels/shared";
 import type { BuyPreset } from "./nextStore";

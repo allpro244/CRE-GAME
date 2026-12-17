@@ -11,18 +11,21 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/engine/types";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import { capitalRatio, lenderConstitution, lenderHealth, lenderPressure, stayingPower, type Lender } from "@/engine/lenders";
-import {
-  PRODUCTS, advanceFactor, holdMaxOf, loanMin, relDiscount, singleNameCap, statedLtv, underwritingStandards, standardsWord, windowOpen, productSpread, onIncome,
-} from "@/engine/debt";
+import { advanceFactor, holdMaxOf, loanMin, relDiscount, singleNameCap, statedLtv, underwritingStandards, standardsWord, windowOpen, productSpread, onIncome } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { bankRatePct, type DeskPx, type LossClass } from "@/engine/pricing";
 import { shortIndexOf } from "@/engine/market";
 import { lineLender } from "@/engine/credit";
 import { ffAvailable, syndicateView } from "@/engine/syndicate";
-import { BANDS, bandIdx, nextBandNeeds, playerTerms, rankStreet, reputationNow } from "@/engine/reputation";
-import { EQUITY_PER_HEAD, INVESTOR_TYPES, cityAttractiveness } from "@/engine/investors";
-import { FUND_PREF, FUND_PROMOTE, fundCanBuy, fundRaiseQuote, gpInterestInFund, waterfall, fundSplitOf } from "@/engine/fund";
+import { bandIdx, nextBandNeeds, playerTerms, rankStreet, reputationNow } from "@/engine/reputation";
+import { BANDS } from "@/shared/reputation";
+import { cityAttractiveness } from "@/engine/investors";
+import { EQUITY_PER_HEAD, INVESTOR_TYPES } from "@/shared/investors";
+import { fundCanBuy, fundRaiseQuote, gpInterestInFund, waterfall, fundSplitOf } from "@/engine/fund";
+import { FUND_PREF, FUND_PROMOTE } from "@/shared/fund";
 import { fundShareOf } from "@/engine/vehicles";
 import { balanceSnapshotView, buildBalanceSheet, pnlView, type BalanceSheetView } from "@/engine/books";
 import { taxAppealQuote } from "@/engine/tax";

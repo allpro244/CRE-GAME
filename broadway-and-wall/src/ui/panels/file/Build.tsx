@@ -28,16 +28,20 @@
  */
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { BUILT_CLASSES, monthLabel, START_YEAR, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
+import { monthLabel, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
+import { BUILT_CLASSES, START_YEAR } from "@/shared/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, dominantOf, zoningEnvelope } from "@/engine/proforma";
-import { OUT_OF_TOWN } from "@/engine/contractors";
-import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
-import { BUILD_TIERS, buildTier, resolveRec, GRADE_KEYS, GRADE_SHARE, gradesAt, type GradeKey } from "@/engine/value";
+import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/engine/proforma";
+import { MIN_COVERAGE } from "@/shared/proforma";
+import { OUT_OF_TOWN } from "@/shared/contractors";
+import { takeoutHedgeCost, takeoutHedgeRequired, maxRetailShare, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, type DevPlan } from "@/engine/dev";
+import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y } from "@/shared/dev";
+import { buildTier, resolveRec, gradesAt, type GradeKey } from "@/engine/value";
+import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE } from "@/shared/value";
 import { gradesCostMult, specCostMult } from "@/engine/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/engine/investors";

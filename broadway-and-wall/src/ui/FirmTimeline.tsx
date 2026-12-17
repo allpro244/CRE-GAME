@@ -14,12 +14,13 @@
 import { useId, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/engine/types";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { MILESTONES } from "@/engine/sim";
+import { MILESTONES } from "@/shared/sim";
 import { firmName, firmShort } from "@/engine/firm";
 import { resolveRec } from "@/engine/value";
-import { PROPERTY_HISTORY_CAP } from "@/engine/history";
+import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Spark from "@/ui/vitals/Spark";

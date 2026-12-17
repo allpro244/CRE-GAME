@@ -11,7 +11,8 @@ import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
-import { CLOCK_OPTIONS, describeSetup, isIronman } from "@/engine/setup";
+import { isIronman } from "@/engine/setup";
+import { CLOCK_OPTIONS, describeSetup } from "@/shared/setup";
 
 export function PrimerPage() {
   const game = useStore((s) => s.game)!;

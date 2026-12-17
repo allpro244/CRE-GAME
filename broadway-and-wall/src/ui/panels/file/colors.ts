@@ -9,7 +9,7 @@
  * over it is income at risk when the lease ends).
  */
 import { CLASS_COLOR } from "@/data/types";
-import { CREDIT_LABEL } from "@/engine/types";
+import { CREDIT_LABEL } from "@/shared/types";
 import type { Lens, TenantRead } from "./read";
 
 export const LENSES: { key: Lens; label: string; hint: string }[] = [

@@ -11,7 +11,8 @@
  * calendar does. It reads; nothing on it can be moved.
  */
 import { useMemo } from "react";
-import { START_YEAR, monthLabel } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import type { JobRead } from "./job";
 
 interface Mark { m: number; label: string; detail: string; tone: "work" | "debt" | "late" }

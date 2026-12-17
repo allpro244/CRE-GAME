@@ -1,7 +1,7 @@
 import { useStore } from "@/state/store";
 import { districtLabelOf } from "@/engine/mix";
 import { portfolioIndustries } from "@/engine/comps";
-import { INDUSTRY_LABEL, SECTORS } from "@/engine/market";
+import { INDUSTRY_LABEL, SECTORS } from "@/shared/market";
 import { resolveRec } from "@/engine/value";
 import { monthLabel } from "@/engine/types";
 import type { GameState } from "@/engine/types";

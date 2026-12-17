@@ -1,3 +1,5 @@
+import { JV_MINORITY_DISCOUNT, JV_SHARES } from "../shared/jv";
+export { JV_MINORITY_DISCOUNT, JV_SHARES };
 // A PARTNER IN ONE BUILDING — sell a minority stake, keep control.
 //
 // The fund is how a sponsor brings in partners across a book; this is the
@@ -31,17 +33,8 @@ import { ownedHoldingValueFromRec, resolveRec } from "./value";
 import { fundCashNeed, fundableNow } from "./credit";
 import { CAP_GAINS_RATE, RECAPTURE_RATE } from "./actions";
 import { transferTaxRate } from "./citygov";
-
-/**
- * Lack of control and marketability on a minority stake — see the note above.
- * [S~: minority discounts on interests in real-estate holding entities run
- * 10-25% (Marcum and Marks Paneth valuation notes, drawing on the Partnership
- * Profiles re-sale discount survey); 12% is the shallow end.]
- */
-export const JV_MINORITY_DISCOUNT = 0.12;
 /** Counsel on the operating agreement, both ways. About a point. */
 export const JV_DEAL_COST = 0.01;
-export const JV_SHARES = [0.25, 0.49];
 const PARTNERS = ["Ashgrove Family Office", "Northbridge Pension", "Calloway Private Capital", "Merrow Endowment"];
 
 // The consent refusal lives with the ownership layer (vehicles.ts), which must

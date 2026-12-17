@@ -1,8 +1,10 @@
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import type { GameState, Rival } from "@/engine/types";
-import { START_YEAR, monthLabel } from "@/engine/types";
-import { headliners, ARC_LABEL, ROLE_LABEL, type Arc } from "@/engine/storyline";
+import { monthLabel } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
+import { headliners, type Arc } from "@/engine/storyline";
+import { ARC_LABEL, ROLE_LABEL } from "@/shared/storyline";
 import { LineChart } from "@/ui/Chart";
 import { mindOf, planWord } from "@/engine/firmMind";
 import { movesOf, streetMoves } from "@/engine/firmLog";

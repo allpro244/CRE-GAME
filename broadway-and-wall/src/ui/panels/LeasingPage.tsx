@@ -8,7 +8,8 @@ import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import type { Holding, LOI, Tenant } from "@/engine/types";
 import type { ParcelRecord } from "@/data/types";
-import { monthLabel, CREDIT_LABEL, autoLeaseOnClose, serviceSpec, planSpec } from "@/engine/types";
+import { monthLabel, autoLeaseOnClose, planSpec } from "@/engine/types";
+import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
 import {
   isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash,
@@ -18,7 +19,7 @@ import {
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/engine/mix";
 import { portfolioIndustries } from "@/engine/comps";
-import { INDUSTRY_LABEL } from "@/engine/market";
+import { INDUSTRY_LABEL } from "@/shared/market";
 import { usd, sf } from "@/ui/format";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
 import { LoiGrid } from "@/ui/panels/DealsPage";

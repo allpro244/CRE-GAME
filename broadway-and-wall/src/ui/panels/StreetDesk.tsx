@@ -32,7 +32,7 @@ import Fold from "@/ui/Fold";
 export { rivalEquity } from "@/engine/standing";
 import { rivalEquity } from "@/engine/standing";
 import { targetCapital } from "@/engine/lenders";
-import { NOTICE_M, FORECLOSE_M } from "@/engine/workout";
+import { NOTICE_M, FORECLOSE_M } from "@/shared/workout";
 
 /** `q` filters the table by firm or principal name (City → Players' search
  *  box); the league-table summary above it always counts everyone. */

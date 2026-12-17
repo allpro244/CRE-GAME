@@ -33,7 +33,7 @@ import { useEffect, useState } from "react";
 import type { BuiltClass, EconHistoryPoint, GameState } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import { SECTOR_LABEL } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import { availability, deliverySchedule } from "@/engine/space";
 import { resolveRec, landRead, marketRentPsfYr } from "@/engine/value";
 import { landPencils } from "@/engine/buybox";

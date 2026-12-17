@@ -13,7 +13,7 @@ import { mergeLotFeatures } from "./real/siteRing";
 import { lensValues } from "@/ui/next/lensData";
 import { condIdxOf, liveDemand, resolveRec, useOccupancy } from "@/engine/value";
 import { useSf } from "@/engine/mix";
-import { START_YEAR } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import type { BuildingDesign, GameState } from "@/engine/types";
 import { cityVisualState } from "./cityVisuals";
 import { ownerIndex } from "@/engine/ownership";

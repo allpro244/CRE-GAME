@@ -5,16 +5,15 @@
 import { useState } from "react";
 import Slider from "@/ui/Slider";
 import type { GameState, LOI } from "@/engine/types";
-import { CREDIT_LABEL, monthLabel } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
+import { CREDIT_LABEL } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { marketRentFor, type RentBasis } from "@/engine/leasing";
 import { dominantUse } from "@/engine/mix";
 import { useStore } from "@/state/store";
-import {
-  bumpOf, DEFAULT_BUMP_PCT, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf,
-  termBandM, termPushBands, letterView,
-} from "@/engine/leasing";
+import { bumpOf, loiSigningCost, loiSigningCash, depositAtSigning, netEffectivePsf, termBandM, termPushBands, letterView } from "@/engine/leasing";
+import { DEFAULT_BUMP_PCT } from "@/shared/leasing";
 import { freeCeilM } from "@/engine/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";

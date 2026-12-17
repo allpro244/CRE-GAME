@@ -19,14 +19,12 @@
 import { useMemo, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass, Condition } from "@/engine/types";
-import { CREDIT_LABEL, START_YEAR, monthLabel } from "@/engine/types";
+import { monthLabel } from "@/engine/types";
+import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import {
-  initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines,
-  remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf,
-  useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, DEV_MARGIN, recoveryOf,
-} from "@/engine/value";
+import { initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/engine/value";
+import { DEV_MARGIN } from "@/shared/value";
 import { farMaxFor, maxBuildable, replacementCost } from "@/engine/dev";
 import { ownReadOf, streetReader } from "@/engine/plans";
 import { bidRound } from "@/engine/propmarket";
@@ -37,7 +35,8 @@ import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline } from "@/engine/history";
 import { syndicateView } from "@/engine/syndicate";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixName, USE_WORD, dominantUse, districtLabel } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from "@/engine/mix";
+import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/engine/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";

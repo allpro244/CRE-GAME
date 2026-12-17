@@ -1,3 +1,5 @@
+import { PRIVATE_CASH_RESERVE } from "../shared/privateCredit";
+export { PRIVATE_CASH_RESERVE };
 // PRIVATE CREDIT — you are the expensive yes.
 //
 // Distressed notes let you BUY paper. This lets you WRITE it. Rivals who cannot
@@ -29,9 +31,6 @@ import { money } from "./money";
 
 const clone = (s: GameState): GameState => cloneState(s);
 const cl = (lo: number, hi: number, x: number) => Math.max(lo, Math.min(hi, x));
-
-/** Leave this much cash after funding — G&A and a bad month. */
-export const PRIVATE_CASH_RESERVE = 500_000;
 /** Outstanding private-originated face ≤ this share of net worth. */
 export const PRIVATE_BOOK_NW = 0.35;
 /** Purchased + originated credit claims ≤ this share of NW (Phase C rail). */

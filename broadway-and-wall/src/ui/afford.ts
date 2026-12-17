@@ -12,7 +12,8 @@
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { buyQuote } from "@/engine/actions";
-import { PRODUCTS, onIncome } from "@/engine/debt";
+import { onIncome } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { resolveRec, inPlace } from "@/engine/value";
 import { spendable } from "@/engine/credit";
 import { usd } from "@/ui/format";

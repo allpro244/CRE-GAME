@@ -98,7 +98,11 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
         job["product"] = serde_json::json!(crate::land::products::PRODUCTS[i].key);
         if let Some(d) = draw { job["draw"] = serde_json::json!(d); }
     }
-    let job: GameStateCityJobsItem = serde_json::from_value(job).expect("breakGround: the job");
+    let mut job: GameStateCityJobsItem = serde_json::from_value(job).expect("breakGround: the job");
+    // the mix as the plan wrote it, in its order: a `json!` object sorts its keys, so an office over shops came out
+    // office first where TypeScript keeps retail first, and the block's footfall summed its uses in another order
+    // (seed 12007 m155, TS_RETIRE_PLAN.md)
+    job.mix = Some(plan.mix.clone());
     s.cityJobs.as_mut().unwrap().push(job);
     let ji = s.cityJobs.as_ref().unwrap().len() - 1;
     sign_firm_contract(s, ji, plan.bid.as_ref());

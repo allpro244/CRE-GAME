@@ -2733,7 +2733,7 @@ const PROP_DETAILED := 1500     # triangles: a part above this gets a simplified
 var near_props_w: Array = []    # the detailed props' near copies (their range is PROP_NEAR, not the tier's)
 var _far_cache := {}
 
-const PROP_LIGHT := 200          # triangles: a part this light is batched over PROP_SUPER x PROP_SUPER cells
+const PROP_LIGHT := 1500         # triangles: a part this light is batched over PROP_SUPER x PROP_SUPER cells
 const PROP_SUPER := 4
 
 func _tris(m: Mesh) -> int:

@@ -2728,7 +2728,7 @@ func _proc_props() -> void:
 
 
 var props_baked := false
-const PROP_NEAR := 150.0        # metres: detailed props (lamps, air-con units) whole inside, simplified beyond
+const PROP_NEAR := 260.0        # metres to a 150 m cell's centre: detailed props whole inside (so whole to >= 150 m), simplified beyond
 const PROP_DETAILED := 1500     # triangles: a part above this gets a simplified far copy
 var near_props_w: Array = []    # the detailed props' near copies (their range is PROP_NEAR, not the tier's)
 var _far_cache := {}

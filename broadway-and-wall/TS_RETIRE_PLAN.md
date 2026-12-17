@@ -220,3 +220,14 @@ households' savings different in one case (seed 550991 month 2). Fix in engine-r
 | the panels' reads (~420 wrapped functions, synchronous in React) | the native engine cannot answer synchronously. Plan: each panel's reads become one batched async query when the panel opens and when `game` changes (a `useEngine(read, args)` hook that shows the last answer, then the new one), the month's state still parsed on the page until every panel reads this way |
 | the flag on by default | once every action is on the path and a Godot "does it work" run passes |
 | month, save and new game | already in Rust on the desktop (month), or JSON (saves); new game runs in the town worker in TypeScript: give the worker the native engine's `creation_json` (openGame) through the page |
+
+### The load path on the native engine (2026-12-17)
+
+`?native-load=1` (or localStorage `bw.nativeLoad`): a save's resume (save.ts prepareSaveForResume) runs in Rust
+(`src/state/nativeLoad.ts`, `iface/runtime.ts nativeResume`; Rust's arm `actions/creation.rs`, `creation/load.rs
+load_save`). `test/native-load.mjs`: 40 saves (seeds 550991, 12007; months 0 to 12; the refusals) resumed byte for
+byte as TypeScript resumes them. Still TypeScript: a save older than version 40 (its shape migrations, save.ts
+migrateSaveState; Rust refuses it and the page falls back), migrateHolderIds before holder ids v2, and the setup
+screen's price preview (platWorker.ts: a worker holds no typed engine; Rust's openingPriceLevel/openingEcon pieces are
+there for when the preview moves to the page). Deleting src/engine/ means refusing saves older than version 40, or
+porting their migrations: the owner's call.

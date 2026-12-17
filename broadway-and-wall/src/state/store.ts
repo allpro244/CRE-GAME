@@ -46,6 +46,7 @@ import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/engine/setup";
 import { prepareSaveForResume } from "@/engine/save";
+import { prepareResume } from "@/state/nativeLoad";
 import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, type SaveMeta } from "@/state/saves";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
@@ -2632,7 +2633,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
     const raw = await loadGame(slot);
     if (!raw || !parcels) { toast("That save wouldn't open.", "err"); return; }
-    const prepared = prepareSaveForResume(raw);
+    const prepared = await prepareResume(raw);
     if (!prepared.ok) {
       toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save can't be opened — ${prepared.reason}.`, "err");
       return;
@@ -2849,7 +2850,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     await painted();
     try {
       const raw = await loadGame(r.slot);
-      const prepared = raw ? prepareSaveForResume(raw) : null;
+      const prepared = raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null, resume: null });
         toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That campaign is from an older build and can't be opened.", "err");
@@ -2958,7 +2959,7 @@ async function retireSavesIfNewBuild(): Promise<void> {
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
   const raw = await loadGame(slot);
   if (!raw) return null;
-  const prepared = prepareSaveForResume(raw);
+  const prepared = prepareSaveForResume(raw);   // a peek at its town only: the load itself resumes it (prepareResume)
   if (!prepared.ok) return null;
   const g = prepared.state;
   return {

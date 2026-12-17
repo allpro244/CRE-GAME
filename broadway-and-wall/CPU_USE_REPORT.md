@@ -130,10 +130,10 @@ thread is safe today with no change to the engine.
 | # | fix | expected gain | cost | behaviour change? |
 |---|---|---|---|---|
 | 1 | **Cap the city's frame rate at the screen's refresh** outside the benchmark (**done in this PR**, `shell.gd _apply_pause`) | idle city view: from 221-1,032 fps to the monitor's rate; a core and most GPU power freed. Months are unchanged (already 12 fps) | 0.1 day | none (the benchmark stays uncapped) |
-| 2 | **Play the next month ahead natively**: a second engine thread (`bw-engine-ahead`) starts the month after the settled state; Advance on the same state takes its answer | Advance after a normal read: ~8.5 s to near 0. Proven safe above (two engines, identical months) | 2-3 days | none |
+| 2 | **Play the next month ahead natively** (**done**, section 9): a second engine thread (`bw-engine-ahead`) starts the month after the settled state; Advance on the same state takes its answer | Advance after a normal read: ~8.5 s to near 0. Proven safe above (two engines, identical months) | 2-3 days | none |
 | 3 | **Fix the two slow native steps** (**done**, section 8: month 8.4 s to 4.7 s) (`tickHouseholdRegister`, `tickOffTape`): profile, find the memo or index TypeScript keeps and the port rebuilds | ~2 s of 8.5 s, ~24% of every month and span | 2-4 days | none (rs-step / rs-drive prove it) |
-| 4 | **Stop the JSON-in-JSON on Godot's main thread**: `engine_link.gd` hands the page's raw message to `BwEngine`, which parses it and writes the answer message on the engine thread; and `pcb.note_out` measures the length once | ~0.8 s of Godot main-thread stalls a month gone (two frozen frames), ~0.45 s more under the benchmark | 1 day | none |
-| 5 | **Keep the state held across months**: skip `state_hold` when the page's state is the one the engine returned (no action since); in spans, play month after month on the held state and send out only what the stop rule reads | ~0.7 s a month (page stringify, wrap, Godot parse, hold); more in Year and Skip | 1-2 days | none |
+| 4 | **Stop the JSON-in-JSON on Godot's main thread** (**done**, section 9): `engine_link.gd` hands the page's raw message to `BwEngine`, which parses it and writes the answer message on the engine thread; and `pcb.note_out` measures the length once | ~0.8 s of Godot main-thread stalls a month gone (two frozen frames), ~0.45 s more under the benchmark | 1 day | none |
+| 5 | **Keep the state held across months** (**done**, section 9): skip `state_hold` when the page's state is the one the engine returned (no action since); in spans, play month after month on the held state and send out only what the stop rule reads | ~0.7 s a month (page stringify, wrap, Godot parse, hold); more in Year and Skip | 1-2 days | none |
 | 6 | **Land prices on helper engine threads** (the browser's option 2 step 1, natively): N threads with the town and the land market price their share of lots as the firms' turn opens | ~10-15% a month (the browser's measured -14%) | 2-3 days | none (`helpers-determinism` style check) |
 | 7 | **Households' search in parallel**: 36% of the month. If the scoring of flats is read-only and the choices are applied in a fixed order afterwards, the scoring can split across threads with identical results | up to ~25-30% of the month; unknown until the step is read | 3-5 days to find out and build | none if the split is exact |
 | 8 | **Traffic and people off the main thread** (`WorkerThreadPool` for `traffic._step` / `people._step`, or a compiled step) | unknown until the PC benchmark's `life` / `traffic` / `people` passes come back | 2-4 days | none |
@@ -187,3 +187,33 @@ Callgrind on the native month showed both steps spent their time looking things 
 
 Same months: `test/rs-step.mjs` (the two steps against TypeScript, 12 months, two seeds) and `test/rs-drive.mjs
 --held` (whole held months against TypeScript, 6 months, two seeds).
+
+## 9. Fixes 2, 4 and 5 done (2026-12-17)
+
+**2. The month ahead.** engine-gd now runs a second engine thread (lane 1, `bw-engine-1`), with its own town and
+held state. Once the game settles, the page (`simClient.ts primeNativeAhead`) has it play the next month and keeps
+only the text. A Month click on that same state uses it (`where` reads `native-ahead`). Any change to the state
+throws the guess away, and with it lane 1's town, because a thrown-away month may have cut lots that no real month
+cut. Nothing on the page changes until a guess is used. With a typical read longer than a month (4.7 s), Advance
+answers at once.
+
+**4. The state's JSON off Godot's main thread.** The page's `{t:"eng"}` message goes to the engine thread
+unparsed (`engine_link.gd handle_raw`, engine-gd `submit_raw`). It is parsed there, and the whole `{t:"eng-r"}`
+answer is written there, so Godot's main thread only forwards strings. That removes the ~0.35 s and ~0.45 s frozen
+frames. The benchmark now stringifies each outgoing message once.
+
+**5. The state stays held.** A month played from the very object the last native month returned (no action since)
+skips sending the state in again: the page's stringify (~0.26 s), the message wrap (~0.2 s) and the engine's parse
+(~0.16 s). Every month of a Year or Skip gets this too.
+
+Same months, proved against TypeScript:
+
+| proof | what | result |
+|---|---|---|
+| `test/native-month.mjs --ahead` | 24 months played ahead on a second engine instance and used, 12 guesses from other states played and thrown away between | 0 differ |
+| `test/native-month.mjs --chain` | 24 months, each from the state the engine still held (sent in once a seed, not once a month) | 0 differ |
+| `test/native-month.mjs` | 24 months and 4 spans (1 stopped early on an LOI) | 0 differ |
+| `tools/engine-gd-test.mjs` | headless Godot: 29 calls through the raw path, lane 0 and a whole month on lane 1 | byte for byte as WebAssembly |
+
+Not measured here: the real gain on the owner's PC (WebView2, Windows). The next `bench.ps1` run shows it: the
+months' `eng-month` lines carry `ahead`, and the `eng` messages' Godot handling time drops to near zero.

@@ -52,7 +52,7 @@ func _ready() -> void:
 	add_child(owned_mi)
 	# the month runs in Rust natively by default (RUST_PORT_PLAN.md phase 5: conservation, identical months, browser math
 	# and speed passed; the owner saw it on Windows 2026-12-16); --ts-engine plays it in the page's TypeScript as before
-	eng = preload("res://engine_link.gd").new(_send, not _flag("--ts-engine"))
+	eng = preload("res://engine_link.gd").new(_send, not _flag("--ts-engine"), _send_raw)
 	if _flag("--pcbench"):
 		pcb = preload("res://bench.gd").new(self)
 		add_child(pcb)
@@ -126,13 +126,28 @@ func _flag(name: String) -> bool:
 	return OS.get_cmdline_user_args().has(name) or OS.get_cmdline_args().has(name)
 
 
-func _send(m: Dictionary) -> void:
+# A message already written as JSON (the engine thread's {t:"eng-r"} answers): posted as it is.
+func _send_raw(s: String) -> void:
 	if pcb:
-		pcb.note_out(str(m.get("t", "")), JSON.stringify(m).length())
+		pcb.note_out("eng-r", s.length())
 	if web:
-		web.call("post_message", JSON.stringify(m))
+		web.call("post_message", s)
 		if _flag("--ipc-log"):
-			print("GODOT> ", JSON.stringify(m))
+			print("GODOT> ", s.left(160))
+	# DEV BRIDGE
+	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws_peer.send_text(s)
+	# END DEV BRIDGE
+
+
+func _send(m: Dictionary) -> void:
+	var s := JSON.stringify(m)
+	if pcb:
+		pcb.note_out(str(m.get("t", "")), s.length())
+	if web:
+		web.call("post_message", s)
+		if _flag("--ipc-log"):
+			print("GODOT> ", s)
 	# DEV BRIDGE
 	elif ws_peer and ws_peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws_peer.send_text(JSON.stringify(m))
@@ -170,6 +185,11 @@ func _ws_shot(m: Dictionary) -> void:
 
 func _on_ipc(msg: String) -> void:
 	var t0 := Time.get_ticks_usec()
+	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
+	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
+		if pcb:
+			pcb.note_in("eng", msg.length(), (Time.get_ticks_usec() - t0) / 1000.0)
+		return
 	var m = JSON.parse_string(msg)
 	if typeof(m) != TYPE_DICTIONARY:
 		return

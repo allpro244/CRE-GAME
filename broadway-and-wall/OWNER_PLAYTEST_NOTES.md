@@ -20,7 +20,7 @@ is not what any of this was measured on. Anybody reading a finding here and
 picturing real Manhattan geography, real rents or real absorption is reading it
 wrong, and any conclusion drawn on that basis is invalid.
 
-This belongs at the top of `PLAYTEST_2026-08.md`, `PLAYTEST_FIX_PLAN.md`,
+This belongs at the top of `archive/PLAYTEST_2026-08.md`, `PLAYTEST_FIX_PLAN.md`,
 `PLAYTEST_PRINCIPAL.md`, `CENTURY_REPORT.md`, `ECONOMY.md` and any future
 playtest write-up — one line, same wording, so it cannot be missed.
 

@@ -365,7 +365,7 @@ patient-principal bot, with the residual gap explained by fees, not by clamps.
   per-parcel stream inside `genRentRoll`. Never add or remove draws on the
   shared world stream in a patch you claim is behaviour-preserving — a changed
   draw count re-rolls the century (the glut study's placebo moved ±30pp; see
-  `GLUT_FINDINGS_2026-08.md`). Phase 1 is the one sanctioned re-roll.
+  `archive/GLUT_FINDINGS_2026-08.md`). Phase 1 is the one sanctioned re-roll.
 - **Ledger discipline.** Demise capex, merge make-ready, TI, commissions:
   every `s.cash` write pairs with `logBooks`. Run `pnpm conserve` after every
   money-touching commit.

@@ -1,7 +1,7 @@
 // ONE 50-YEAR PLAYTHROUGH FROM $1M, played as a human pressing "Yr ▸▸".
 // Logs every clock stop by cause, every principal decision by type, what the
 // docket held at each stop, and why a leasing desk referred letters back.
-// PLAYTHROUGH_2026-10-06.md is the report it produced.
+// archive/PLAYTHROUGH_2026-10-06.md is the report it produced.
 //   pnpm engine && node tools/play1m.mjs        (SEED=4242 YEARS=50 DELEGATE=auto|never|auto-lease)
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

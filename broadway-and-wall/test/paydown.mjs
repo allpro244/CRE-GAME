@@ -5,7 +5,7 @@
 //
 //   pnpm engine && node test/paydown.mjs
 //
-// Found in PLAYTHROUGH_2026-09.md ("a loan cannot be paid down in part"):
+// Found in archive/PLAYTHROUGH_2026-09.md ("a loan cannot be paid down in part"):
 // payOffLoan was all or nothing, so an owner facing a DSCR test had to find
 // the whole balance or let the sweep take it out of the building.
 import { assertFreshBundle } from "./fresh.mjs";

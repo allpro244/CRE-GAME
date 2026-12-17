@@ -1,6 +1,6 @@
 # Fable 5 plan — wait for Grok
 
-**Do not start this plan until every box in `GROK_QUEUE.md` “Done checklist”
+**Do not start this plan until every box in `archive/GROK_QUEUE.md` “Done checklist”
 is checked.** Grok is clearing UI splits, safe playtest balances, and thin
 harnesses so Fable’s big systems land on a clean tip.
 
@@ -16,8 +16,8 @@ is after Grok PRs merge (or after Grok branches are merged into that tip).
 ## Standing brief (paste into every Fable session)
 
 ```
-Read broadway-and-wall/CLAUDE.md, HANDOFF.md, GROK_QUEUE.md (must be complete),
-and this FABLE5_PLAN.md.
+Read broadway-and-wall/CLAUDE.md, HANDOFF.md, archive/GROK_QUEUE.md (must be complete),
+and this archive/FABLE5_PLAN.md.
 
 Work only under broadway-and-wall/.
 One phase per PR. Branch: cursor/<slug>-d634 off the current tip.

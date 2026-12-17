@@ -29,7 +29,7 @@
 //   A3 retail TI 1.0-3.0 $/sf/yr; industrial 0.3-1.0 $/sf/yr (second gen)
 //   A4 how often a market is in glut: concession dial above 0.5 well under
 //      half the time over a long run — a market that lives in a glut is a
-//      market-balance fault, not a leasing one (GLUT_FINDINGS_2026-08.md).
+//      market-balance fault, not a leasing one (archive/GLUT_FINDINGS_2026-08.md).
 //
 // The second-generation split is the point. The engine records `fitM` on a
 // tenant (when the suite was last fitted). When a tenant leaves, this probe

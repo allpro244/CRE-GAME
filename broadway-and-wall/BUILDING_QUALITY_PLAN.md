@@ -5,7 +5,7 @@ causes and effects; say what exists, what is easy, what is hard, what is too
 complicated, what deserves simplicity and what deserves dynamics. Not married
 to the current service or capital plan.
 
-Absorbs `CAPEX_WORKS_PLAN.md`. The first pass of this plan (six parts, six
+Absorbs `archive/CAPEX_WORKS_PLAN.md`. The first pass of this plan (six parts, six
 readings, weather, facade law) was cut down in this pass; the cuts and why
 are in §3.
 

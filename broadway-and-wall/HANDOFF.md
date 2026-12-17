@@ -84,7 +84,7 @@ Recent additions worth knowing about:
 | `pnpm delivered-condition` | ~60s | a ground-up delivery opens at the top of the condition scale and rents like it; a conversion keeps its bones. In `pnpm check`. |
 | `pnpm balloon-holdover` | ~20s | a serviced balloon file is extended once by a desk with capital or filed on; never extended twice; a receiver files. In `pnpm check`. |
 | `pnpm insolvency-sale` | ~15s | at the twelfth insolvent month with no line and nothing unfiled left, a filed building is sold through the waterfall and the run continues; the line is drawn first; an unfiled building goes first. In `pnpm check`. |
-| `pnpm deepplay` | ~4 min/seed | a thirty-year playthrough through every desk's own action, invariants and a non-finite walk every month, ratios every year, every refusal counted in the engine's words. Report, not gate; `PLAYTHROUGH_2026-09.md` is what it found first. |
+| `pnpm deepplay` | ~4 min/seed | a thirty-year playthrough through every desk's own action, invariants and a non-finite walk every month, ratios every year, every refusal counted in the engine's words. Report, not gate; `archive/PLAYTHROUGH_2026-09.md` is what it found first. |
 | `pnpm glut` | ~90s | the pencil reads vacancy; a local slump does not bleed jobs; seed 20603 keeps its people. In `pnpm check`. |
 | `pnpm appraisal` | ~60s | one appraisal: continuous condition, taxed vessels, the tape/desk/lender/deed agree, flats' income turns over. In `pnpm check`. |
 | `pnpm advance` | ~15s | the sheet moves: standards, class, condition, your file, the fund's own margin. In `pnpm check`. |
@@ -224,7 +224,7 @@ another. Grep before you add another.
   ground lease, variance, conversion), invariants and a non-finite walk
   every month, ratios every year; plus a twelve-year campaign in the
   playable with every desk photographed and the DOM scanned. Report:
-  `PLAYTHROUGH_2026-09.md`. Fixed: (1) every ground-up delivery was clamped
+  `archive/PLAYTHROUGH_2026-09.md`. Fixed: (1) every ground-up delivery was clamped
   to condIdx 0.58 for life — `condCeiling` read the STATIC land record's
   `yearBuilt 0` — while the word said "good" and the plan had priced the
   scheme at "good"; delivery now reads the record it just wrote (a
@@ -696,7 +696,7 @@ downtime — exactly what `leaseUpMarkAt` does inside a building's first
 lease-up (38 months commercial, 19 residential) and stops doing after. The
 cut is to let that mark apply to any building with a hole in it, compared
 against the blend, and it moves every standing value in BASELINE.json; do it
-as its own measured commit. See `PLAYTHROUGH_2026-09.md` §5.
+as its own measured commit. See `archive/PLAYTHROUGH_2026-09.md` §5.
 
 **0k. TI cannot be amortised into rent; a loan cannot be paid down in part
 (Sep 2026).** The two walls a principal hits that the engine does not offer
@@ -704,7 +704,7 @@ a door for. 189 letters in three campaigns were refused for want of the
 fit-out cheque; in life the tenant repays it over the term. `respondLOI`'s
 counter wants an `amortizeTi` flag; `payOffLoan` wants a partial-paydown
 sibling (the covenant cure already computes the number). Both small; both
-listed in `PLAYTHROUGH_2026-09.md` with the rest of the limitations.
+listed in `archive/PLAYTHROUGH_2026-09.md` with the rest of the limitations.
 
 **0h. The retail / industrial roll seam — measured, left alone (Sep 2026).**
 Generated rolls against the market model on three seeds' whole built stock,
@@ -851,7 +851,7 @@ trusting any "CLOSED" below.** This entry said CLOSED and `BASELINE.json` said
 `rail.vac.industrial.lo = 0.7267` — the floor binding 73% of months — for an
 unknown number of commits. `pnpm vacdist` agreed with the baseline, not with
 this file. The Aug-2026 playtest found the disagreement; see
-`PLAYTEST_2026-08.md` §1.6.
+`archive/PLAYTEST_2026-08.md` §1.6.
 
 It is much better now and it was not fixed directly: the occupancy work in
 `PLAYTEST_FIX_PLAN` steps 1-2 moved it. Measured 8 seeds x 60y, industrial on
@@ -907,7 +907,7 @@ upstream of the cap formula. `pnpm capvsrate`: in cheap money (index ≤ 2.5%,
 17.8% of the century) the office cap is 8.17% median, 8+ in 54.5% of months,
 because 62% of those months are recession/depression with office vacancy at
 33%; in the other 38% the cap is 6.67%, which is the 2013-19 record. The fix
-is §1 of `REALISM_AUDIT_2026-08.md` (standing stock has no exit) plus a credit
+is §1 of `archive/REALISM_AUDIT_2026-08.md` (standing stock has no exit) plus a credit
 crunch that heals on the lenders' clock instead of the phase table — see the
 last section of `ECONOMY.md`. Do not touch `CAP_VAC_BETA` or its +2.0 guard
 first; they are pricing the fault, not causing it.
@@ -933,10 +933,10 @@ wrong. Harness: `pnpm holder`.
 ## 7. WHAT I WOULD DO NEXT, IN ORDER
 
 **Active agent queues (Aug 2026):**
-- **Grok / Cursor:** `GROK_QUEUE.md` — UI splits, safe playtest balances, seller
+- **Grok / Cursor:** `archive/GROK_QUEUE.md` — UI splits, safe playtest balances, seller
   measurement, distress idle UX. No playtest. Do this first.
-- **Fable 5:** `FABLE5_PLAN.md` — Station, zoning depth, tenant expansion, broker
-  early look, firm entry/exit. **Do not start until `GROK_QUEUE.md` checklist is
+- **Fable 5:** `archive/FABLE5_PLAN.md` — Station, zoning depth, tenant expansion, broker
+  early look, firm entry/exit. **Do not start until `archive/GROK_QUEUE.md` checklist is
   complete.**
 
 **Longer execution plan:** `NO_PLAYTEST_PLAN.md` — phases 2–7 (CI/audits, rail
@@ -1026,7 +1026,7 @@ they dominate. Two of the last three fault reports were exactly that.
 | The Station / zoning / tenant / broker / firms | **Shipped** #94 (engine); visibility pass on desks |
 
 **Do not merge #85** as stacked — last commit breaks century firms. Use the
-balances-only PR from `GROK_QUEUE.md` G3 instead.
+balances-only PR from `archive/GROK_QUEUE.md` G3 instead.
 
 ---
 
@@ -1076,7 +1076,7 @@ moved no standing number. Do not add world-stream draws. `pAccept` and
 
 ## 11. QUIETER CLOCK, TWO-DIAL SHEET, YOUR OWN PEN (Oct 2026)
 
-Source: `PLAYTHROUGH_2026-10-06.md` (one $1M, fifty-year playthrough;
+Source: `archive/PLAYTHROUGH_2026-10-06.md` (one $1M, fifty-year playthrough;
 `tools/play1m.mjs`, `NEW=1` replays it with the tools below). Three commits.
 
 **The clock stops for decisions, not notices.**

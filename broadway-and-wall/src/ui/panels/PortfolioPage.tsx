@@ -239,6 +239,11 @@ export function PortfolioPage() {
         bySector.set(t.sector, (bySector.get(t.sector) ?? 0) + annual);
         if (t.endM - game.month <= 24) rollNext24 += annual;
       }
+      // THE FLATS ARE RENT TOO (readMemo's read): no one tenant and no trade, so
+      // they join no row, but a shop under an apartment house is not "100% of
+      // rent" (playtest 2026-12-17: one clothier at 100% beside $289K of roll).
+      const flatsLet = useRentableSf(rec, "multifamily") * (h.occ ?? 0);
+      if (flatsLet > 0) roll += flatsLet * flatsRollPsf(rec, game.econ, h);
       const l = h.loan;
       if (!l) continue;
       debtTot += l.balance;

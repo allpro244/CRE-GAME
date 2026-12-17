@@ -20,7 +20,7 @@ import { payOffDue, dscr } from "@/engine/debt";
 import { portfolioQuote, portfolioSettlement, onFundBook } from "@/engine/portfolio";
 import { taxAppealQuote } from "@/engine/tax";
 import type { PortfolioQuote, PortfolioSettlement } from "@/engine/portfolio";
-import { FACILITY_MIN_ASSETS } from "@/engine/facility";
+import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { usd, sf, usdSigned, pctSigned, cover as coverFmt, coverTitle } from "@/ui/format";
 import { ListSection, GroundLeaseSection, describeInstructions } from "@/ui/panels/AcquireDesk";
 import { RefiSection } from "@/ui/panels/RefiDesk";

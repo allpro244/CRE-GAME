@@ -7,17 +7,15 @@ import type { ParcelTable, Adjacency } from "@/data/types";
 import { ownedHoldingValue, resolveRec, landPsfNow, landRead, plateEfficiency } from "@/engine/value";
 import { workoutMood } from "@/engine/workout";
 import { fundableNow, locAvailable } from "@/engine/credit";
-import { SECTOR_LABEL } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import { LineChart } from "@/ui/Chart";
 import Slider from "@/ui/Slider";
-import { USE_WORD } from "@/engine/mix";
+import { USE_WORD } from "@/shared/mix";
 import { specSuiteQuote, blendExtendQuote, useVacantSf, leasableUses, minLettableSf } from "@/engine/leasing";
 import { useRentableSf, managedRentPsfYr, useRentPsfYr } from "@/engine/value";
 import { lookingFor } from "@/engine/streetRolls";
-import {
-  groundLeaseExpenseBreakdown, groundLeaseQuote, GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
-  mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff,
-} from "@/engine/actions";
+import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff } from "@/engine/actions";
+import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
 import type { GroundReview } from "@/engine/types";
 import { varianceQuote, varianceUse, varianceFindings, findingsLine, approvalChance } from "@/engine/zoning";
 import { bareLandRec, leasedFeeValue } from "@/engine/value";

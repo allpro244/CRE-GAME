@@ -12,7 +12,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { viewerCity } from "@/ui/panels/viewerCity";
 import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { useStore, type DesignPreview } from "@/state/store";
-import { START_YEAR } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 
 const FLOOR_M = 3.55;   // the storey the map draws player stock at (MapView)
 

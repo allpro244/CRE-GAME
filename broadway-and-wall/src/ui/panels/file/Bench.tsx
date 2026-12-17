@@ -19,29 +19,28 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass } from "@/engine/types";
-import { OPS_SERVICE, OPS_PLAN, planSpec, SVC_START, monthLabel } from "@/engine/types";
+import { planSpec, monthLabel } from "@/engine/types";
+import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import {
-  askPctOfStance, askStanceOfPct, ASK_MIN_PCT, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo,
-  renovationCost, RENO_MONTHS, condScore100, landValue, physicalOcc, useRentPsfYr, useRentableSf, BUYOUT_PREMIUM, propertyTaxYr, grossTaxYr,
-} from "@/engine/value";
+import { askPctOfStance, askStanceOfPct, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, condScore100, landValue, physicalOcc, useRentPsfYr, useRentableSf, propertyTaxYr, grossTaxYr } from "@/engine/value";
+import { ASK_MIN_PCT, RENO_MONTHS, BUYOUT_PREMIUM } from "@/shared/value";
 import { taxAppealQuote } from "@/engine/tax";
 import { currentAskPsfYr, currentPackage } from "@/engine/absorption";
-import {
-  isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt,
-  marketedAgeM, exclusiveGainM, EXCLUSIVE_FEE, TENANT_REP_FEE,
-} from "@/engine/leasing";
-import { LEASE_TERM_M } from "@/engine/market";
+import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt, marketedAgeM, exclusiveGainM } from "@/engine/leasing";
+import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
+import { LEASE_TERM_M } from "@/shared/market";
 import { leaseUpMonthsOf } from "@/engine/proforma";
-import { PROGRAMS, programCost, programEffect, partGrades, demolitionCost, replacementCost } from "@/engine/dev";
+import { programCost, programEffect, partGrades, demolitionCost, replacementCost } from "@/engine/dev";
+import { PROGRAMS } from "@/shared/dev";
 import { partSchedule } from "@/engine/capplan";
 import { spendable } from "@/engine/credit";
 import type { AutoCaps } from "@/engine/leasing";
 import { marketRentFor } from "@/engine/leasing";
 import { FreeCapStepper, TiCapStepper } from "../AutoCapStepper";
 import { dscr } from "@/engine/debt";
-import { uses as usesOf, useSf, USE_WORD } from "@/engine/mix";
+import { uses as usesOf, useSf } from "@/engine/mix";
+import { USE_WORD } from "@/shared/mix";
 import { rentExposure, shortInd } from "@/ui/econView";
 import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";

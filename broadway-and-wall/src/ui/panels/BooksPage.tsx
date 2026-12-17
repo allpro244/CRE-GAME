@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import Fold from "@/ui/Fold";
-import { monthLabel, START_YEAR, sweepApy, MMF_EXPENSE_PCT } from "@/engine/types";
+import { monthLabel, sweepApy } from "@/engine/types";
+import { START_YEAR, MMF_EXPENSE_PCT } from "@/shared/types";
 import type { BooksYear } from "@/engine/types";
-import { MILESTONES } from "@/engine/sim";
+import { MILESTONES } from "@/shared/sim";
 import { depositsHeld } from "@/engine/leasing";
 import { resolveRec } from "@/engine/value";
 import { deedMark } from "@/ui/deedMarks";
@@ -12,7 +13,8 @@ import {
   balanceSnapshotView, buildBalanceSheet, booksMonthAsYear, pnlView,
   type BalanceSheetView, type PnlView,
 } from "@/engine/books";
-import { taxAppealQuote, INCOME_TAX_RATE, NOL_SHELTER_CAP } from "@/engine/tax";
+import { taxAppealQuote } from "@/engine/tax";
+import { INCOME_TAX_RATE, NOL_SHELTER_CAP } from "@/shared/tax";
 import { compFlows } from "@/engine/comps";
 import { usd, pct } from "@/ui/format";
 import { syndicateView } from "@/engine/syndicate";

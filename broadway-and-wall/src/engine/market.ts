@@ -1,3 +1,5 @@
+import { LEASE_TERM_M, SECTORS, INDUSTRY_LABEL, CITY_STOCK, SECTOR_LABEL } from "../shared/market";
+export { LEASE_TERM_M, SECTORS, INDUSTRY_LABEL, CITY_STOCK, SECTOR_LABEL };
 // The market: mean-reverting rate walk, rate-linked cap rates, cyclical
 // rents, and a phase machine whose turns are rumored before they land.
 // Randomness creates situations, never verdicts.
@@ -320,15 +322,6 @@ export const MOVE_IN_M: Record<BuiltClass, number> = { office: 6, retail: 4, ind
  *  year's office give-back near 0.35 of the payroll drop, a ~24-month time
  *  constant. Shops and sheds run shorter terms; a renter gives notice. */
 export const MOVE_OUT_M: Record<BuiltClass, number> = { office: 24, retail: 18, industrial: 18, multifamily: 3 };
-
-/** The typical lease term by class, months — eight years of office paper,
- *  seven of retail, six of industrial, one of housing.
- *  [S~] Office: Avison Young, US office leases 2023 averaged 74 months new /
- *  60 renewal nationally; CompStak gateway-market renewals 94.1 months
- *  (Q2 2024) — 96 sits at the gateway end, which is this city. Industrial:
- *  CompStak, deals of 200k+ sf averaged 80.2 months (Q1 2026). Retail is
- *  still a judgement; twelve months is the standard residential lease. */
-export const LEASE_TERM_M: Record<BuiltClass, number> = { office: 96, retail: 84, industrial: 72, multifamily: 12 };
 /** The share of a class's leases that roll in a month: what the in-place rent moves at. [D: 1 / LEASE_TERM_M] */
 export const LEASE_ROLL: Record<BuiltClass, number> = {
   office: 1 / LEASE_TERM_M.office,
@@ -405,40 +398,6 @@ export const HEADSHIP_JOBS = 0.5;
 // The nation's payroll growth a year: the trades' 1990-2019 mean less the
 // labour-force slowdown (LABOUR_FORCE_SLOWDOWN, below).
 export const NAT_JOB_TREND = 0.003;
-
-
-/**
- * INDUSTRIAL EMPLOYMENT SHARE — SECULAR DECLINE.
- *
- * New York, San Francisco and London each lost roughly half their manufacturing
- * floor space between 1970 and 2010. That is ≈ −1.72%/yr, or a monthly factor of
- * 0.5^(1/480). The demand driver for sheds reads `jobIdx * industComp`, so total
- * jobs can still grow while the industrial claim on them shrinks.
- *
- * Sized from that historical record, not from a vacancy target. Where test F
- * (industrial vacancy rails) lands after this is a MEASUREMENT, not a knob.
- *
- * The floor is the residual logistics / last-mile / food-distribution share a
- * dense city keeps after manufacturing has left — not a balance rail. Without
- * it the index drifts toward zero over a long century and the class vanishes
- * as a modelling artefact rather than as a city that still needs warehouses.
- */
-// INDUST_COMP_MONTH retired: the -1.72%/yr exodus rate lives on as one era in
-// the secular menu (see the SECULAR DEMAND ERAS block), no longer a constant.
-
-/**
- * HOW HARD EACH TRADE SWINGS.
- *
- * Not every industry has the same cycle. Technology and media boom and bust on
- * a five-year clock and take their landlords with them; insurance and medical
- * barely notice a recession. This single number scales both the depth of an
- * industry's cycle and how often it turns — which is what makes a rent roll of
- * law firms a bond and a rent roll of startups a bet.
- */
-export const SECTORS: Sector[] = [
-  "finance", "law", "tech", "media", "insurance",
-  "logistics", "apparel", "food", "medical", "design",
-];
 /**
  * [K: relative cyclicality by trade is a judgement.]
  * [S≠ BLS CES via FRED, 1990-2019: SD of the 12-month log change in payroll
@@ -454,11 +413,6 @@ export const SECTORS: Sector[] = [
 export const INDUSTRY_VOL: Record<Sector, number> = {
   tech: 2.0, media: 1.6, finance: 1.4, apparel: 1.3, design: 1.2,
   logistics: 1.05, food: 0.8, law: 0.7, medical: 0.6, insurance: 0.5,
-};
-export const INDUSTRY_LABEL: Record<Sector, string> = {
-  finance: "Finance", law: "The law firms", tech: "Technology", media: "Media",
-  insurance: "Insurance", logistics: "Shipping and logistics", apparel: "Apparel and retail trade",
-  food: "Food and hospitality", medical: "Medical", design: "Architecture and design",
 };
 
 /**
@@ -661,17 +615,6 @@ export function tickCapitulation(e: Econ, k: BuiltClass): void {
  */
 export const PKG_EASE = 0.025;
 
-
-// Rough citywide inventory by class, in sf — the denominator that turns other
-// people's construction into a rent effect you can feel.
-// Fallback only. The real inventory is COUNTED off the parcels at newGame —
-// see stockFromParcels. These numbers described a city seven times the size of
-// the one that exists, which meant a 200,000 sf tower you delivered moved
-// citywide office vacancy by seven hundredths of a point: "your building is
-// supply too" was true in the code and invisible in the game.
-// [K: a fallback, no source.]
-export const CITY_STOCK = { office: 5e6, retail: 2e6, multifamily: 7e6, industrial: 1.5e6 } as const;
-
 /**
  * THE MARKET'S INVENTORY IS THE CITY'S INVENTORY.
  *
@@ -725,7 +668,6 @@ export function stockFromParcels(parcels: ParcelTable): Record<BuiltClass, numbe
   for (const k of BUILT_CLASSES) out[k] = Math.max(floor, Math.round(out[k]));
   return out;
 }
-export const SECTOR_LABEL = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial" } as const;
 /**
  * WHAT A SQUARE FOOT RENTS FOR IN THE NATION, $/sf/yr, each class on the basis
  * its leases are written on (value.ts LEASE_BASIS): office full-service gross,

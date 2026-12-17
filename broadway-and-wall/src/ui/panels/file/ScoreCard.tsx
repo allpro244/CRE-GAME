@@ -7,9 +7,11 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/engine/types";
-import { OPS_SERVICE, SVC_START } from "@/engine/types";
-import { scoreCard, buildTier, BUILDING_WEIGHTS, condScore100, PART_IDS, PART_LABEL, PART_WEIGHT, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/engine/value";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { OPS_SERVICE, SVC_START } from "@/shared/types";
+import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/engine/value";
+import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
+import { monthLabel } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 

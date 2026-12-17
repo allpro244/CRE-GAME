@@ -1,3 +1,5 @@
+import { AUTO_CAP_MAX, EXCLUSIVE_FEE, TENANT_REP_FEE, DEFAULT_BUMP_PCT } from "../shared/leasing";
+export { AUTO_CAP_MAX, EXCLUSIVE_FEE, TENANT_REP_FEE, DEFAULT_BUMP_PCT };
 // Leasing: named tenants, inbound LOIs scaled by demand and the cycle,
 // counters, TI/LC signing costs, renewals where the incumbent weighs the
 // market against moving costs, and rollover risk that clusters.
@@ -2878,7 +2880,6 @@ export function autoAcceptToday(s: GameState, rec: ParcelRecord, h: Holding, use
  * more is referred to you, as a major lease always is.
  */
 export interface AutoCaps { free?: number; ti?: number; mkt?: boolean; maxSf?: number }
-export const AUTO_CAP_MAX = 2;
 const capOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 /** The caps that bind on this building: its own where set, else the firm's. */
 export function autoCapsOf(s: GameState, h: Holding): AutoCaps {
@@ -3277,12 +3278,6 @@ export function loiNeedsPrincipal(s: GameState, l: LOI): boolean {
   if (l.kind === "prelease" ? preleaseOnAuto(s, l.bbl) : h?.autoLease) return !!l.referred;
   return true;
 }
-
-// What a listing exclusive is paid on every new lease signed while it holds the file.
-// [S~] Leasing commissions run ~4-6% of aggregate base rent over the term
-// (A.CRE glossary "Leasing Commissions"; cove.is glossary, citing CBRE); an
-// exclusive agent at 6% is the top of that range.
-export const EXCLUSIVE_FEE = 0.06;
 /**
  * WHAT THE SIX POINTS BUY: REACH (2026-12-11).
  *
@@ -3388,8 +3383,6 @@ export function exclusiveGainM(ageM: number, monthsToLet: number): number {
 export function exclusivePays(ageM: number, monthsToLet: number, termM: number): boolean {
   return exclusiveGainM(ageM, monthsToLet) > (EXCLUSIVE_FEE - TENANT_REP_FEE) * termM;
 }
-/** The tenant's broker's commission on a new lease, which the landlord pays [S~: the bottom of the 4-6% of aggregate base rent above, A.CRE / CBRE]. */
-export const TENANT_REP_FEE = 0.04;
 
 /**
  * WHAT A LEASING EXCLUSIVE COSTS, AND WHEN.
@@ -3672,18 +3665,6 @@ export function blendExtend(
  * respondLOI for what it is and why it is not one.
  */
 export const TI_VALUE = 0.75;
-
-/**
- * MARKET-STANDARD ANNUAL BUMP. Every lease used to escalate at this rate in
- * silence. It stays the baseline so putting bumps on the letter does not
- * rewrite every mandate score overnight — only a bump ABOVE or BELOW 2.5%
- * moves net effective.
- * [S~] Fixed bumps of 2-3% a year are the most common office/industrial
- * escalation; Manhattan brokers quote ~3% typical (Metro Manhattan Office
- * Space, "How New York City landlords calculate annual commercial rent
- * increases"). 2.5% is mid-range.
- */
-export const DEFAULT_BUMP_PCT = 2.5;
 
 export function bumpOf(t: { bumpPct?: number } | null | undefined): number {
   const b = t?.bumpPct;

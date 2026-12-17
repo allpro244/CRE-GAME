@@ -1,8 +1,10 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/engine/types";
 import { ffAvailable, syndicateView } from "@/engine/syndicate";
-import { reputationNow, rankStreet, playerTerms, termsLine, bandIdx, BANDS, nextBandNeeds, scaleMult } from "@/engine/reputation";
-import { INVESTOR_TYPES, cityAttractiveness, EQUITY_PER_HEAD, committedTotal } from "@/engine/investors";
+import { reputationNow, rankStreet, playerTerms, termsLine, bandIdx, nextBandNeeds, scaleMult } from "@/engine/reputation";
+import { BANDS } from "@/shared/reputation";
+import { cityAttractiveness, committedTotal } from "@/engine/investors";
+import { INVESTOR_TYPES, EQUITY_PER_HEAD } from "@/shared/investors";
 import { resolveRec } from "@/engine/value";
 import { usd } from "@/ui/format";
 

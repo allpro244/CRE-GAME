@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/engine/types";
-import { START_YEAR } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import { cityList, cityName } from "@/citygen/index.mjs";
 import { goalDef } from "@/engine/goals";
-import { describeSetup } from "@/engine/setup";
+import { describeSetup } from "@/shared/setup";
 
 /**
  * YOUR RUNS, KEPT ACROSS RUNS. A hundred-year town has no win screen and a

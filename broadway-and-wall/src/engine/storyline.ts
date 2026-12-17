@@ -1,3 +1,5 @@
+import { ROLE_LABEL, ARC_LABEL } from "../shared/storyline";
+export { ROLE_LABEL, ARC_LABEL };
 // THE STORY LAYER — COMPETITORS_PLAN.md §6.
 //
 // Thirty-five firms in a league table is a spreadsheet. A city worth watching
@@ -19,30 +21,9 @@ import { money } from "./money";
 
 export type Role = "nemesis" | "neighbour" | "highFlyer" | "circling" | "upstart";
 
-export const ROLE_LABEL: Record<Role, string> = {
-  nemesis: "Nemesis",
-  neighbour: "Neighbour",
-  highFlyer: "High-flyer",
-  circling: "Circling",
-  upstart: "Upstart",
-};
-
 export type Arc =
   | "raising" | "deploying" | "overreaching" | "strained" | "crisis"
   | "rescued" | "fireSale" | "foreclosed" | "takenOver" | "steady";
-
-export const ARC_LABEL: Record<Arc, string> = {
-  raising: "Raising",
-  deploying: "Deploying",
-  overreaching: "Overreaching",
-  strained: "Strained",
-  crisis: "Crisis",
-  rescued: "Rescued",
-  fireSale: "Fire sale",
-  foreclosed: "Foreclosed",
-  takenOver: "Taken over",
-  steady: "Steady",
-};
 
 /** Where a firm is in its story, from signals the engine already keeps. */
 export function arcOf(s: GameState, r: Rival, ltv: number): Arc {

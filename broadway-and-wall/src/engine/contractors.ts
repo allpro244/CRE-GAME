@@ -1,3 +1,5 @@
+import { OUT_OF_TOWN } from "../shared/contractors";
+export { OUT_OF_TOWN };
 // NAMED GENERAL CONTRACTORS (ONE_ECONOMY_PLAN.md step 8; FORMULA_LEDGER item 16).
 //
 // The construction cost index was inputs x (1 + a bid premium), and the
@@ -139,8 +141,6 @@ export const TRAVEL = 0.45 * PER_DIEM_DAY;
  * for a corner shop, and this is why.
  */
 export const SITE_TEAM_TRAVEL = 0.10 * PER_DIEM_DAY;
-/** The out-of-town builder's id on a job (`gc`), and its name. The town's own contractors are numbered from 1. */
-export const OUT_OF_TOWN = -1;
 export const OUT_OF_TOWN_NAME = "Continental Builders (out of town)";
 const OUTSIDER: Contractor = Object.freeze({ id: OUT_OF_TOWN, name: OUT_OF_TOWN_NAME, share: 0, cash: 0, foundedM: 0, won: 0 });
 /** The out-of-town builder's bid on a job of `load` typical jobs: overhead and profit, its crews' travel, its site team's travel spread over the job, and its own estimate's error. */

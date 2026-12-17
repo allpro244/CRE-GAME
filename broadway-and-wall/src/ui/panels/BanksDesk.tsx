@@ -7,9 +7,11 @@ import { lenderHealth, capitalRatio, lenderBlurb, targetCapital, cashSplit, depo
 import { bankRatePct } from "@/engine/pricing";
 import { shortIndexOf } from "@/engine/market";
 import { relDiscount, lenderRelOf, productSpread, onIncome } from "@/engine/debt";
-import { sweepApy, MMF_EXPENSE_PCT } from "@/engine/types";
-import { INCOME_TAX_RATE } from "@/engine/tax";
-import { PRODUCTS, statedLtv, underwritingStandards, standardsWord } from "@/engine/debt";
+import { sweepApy } from "@/engine/types";
+import { MMF_EXPENSE_PCT } from "@/shared/types";
+import { INCOME_TAX_RATE } from "@/shared/tax";
+import { statedLtv, underwritingStandards, standardsWord } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { LineChart } from "@/ui/Chart";
 import { usd } from "@/ui/format";
 import { bankStatement, CapSpark } from "@/ui/panels/NotesPage";

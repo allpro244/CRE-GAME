@@ -1,3 +1,5 @@
+import { PLATFORM_LABEL, PLATFORM_PARTY } from "../shared/citygov";
+export { PLATFORM_LABEL, PLATFORM_PARTY };
 // CITY HALL (2026-10-28).
 //
 // The owner: "add a city politics system that has taxes and other policies
@@ -258,8 +260,6 @@ const U_NORM = 0.057;
 
 // ---------------------------------------------------------------- types
 export type Platform = "growth" | "populist" | "austerity";
-export const PLATFORM_LABEL: Record<Platform, string> = { growth: "pro-growth", populist: "populist", austerity: "austerity" };
-export const PLATFORM_PARTY: Record<Platform, string> = { growth: "Civic Alliance", populist: "Labor-Tenants", austerity: "Taxpayers' League" };
 export interface CityBond { face: number; coupon: number; matM: number; kind: "bond" | "note" | "state" }
 export interface BudgetLines {
   rev: { property: number; payroll: number; sales: number; transfer: number; fees: number; aid: number; interest: number };

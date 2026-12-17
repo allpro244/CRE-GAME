@@ -1,3 +1,5 @@
+import { USE_WORD } from "../shared/mix";
+export { USE_WORD };
 // USE MIX.
 //
 // "Mixed-use" was an asset class, which is wrong and was quietly costing the
@@ -239,13 +241,6 @@ export function commercialShare(rec: ParcelRecord): number {
   const m = mixOf(rec);
   return (m.office ?? 0) + (m.retail ?? 0) + (m.industrial ?? 0);
 }
-
-export const USE_WORD: Record<BuiltClass, string> = {
-  office: "office",
-  retail: "retail",
-  multifamily: "apartments",
-  industrial: "industrial",
-};
 
 /** "58% office · 27% apartments · 15% retail" — the label a broker would use. */
 export function mixLabel(rec: ParcelRecord): string {

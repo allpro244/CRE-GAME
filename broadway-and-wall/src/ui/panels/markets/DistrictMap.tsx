@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuiltClass } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
-import { SECTOR_LABEL } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import type { Submarket } from "@/engine/space";
 import { legVacancy, legRent, legDemand, blockKey } from "@/engine/space";
 

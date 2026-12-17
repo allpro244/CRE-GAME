@@ -1,4 +1,5 @@
-import { ASK_STEP, askStanceOfPct, askPctOfStance } from "@/engine/value";
+import { askStanceOfPct, askPctOfStance } from "@/engine/value";
+import { ASK_STEP } from "@/shared/value";
 
 /**
  * THE ASKING RENT, AS FAR OVER OR UNDER THE MARKET AS YOU LIKE. It was three

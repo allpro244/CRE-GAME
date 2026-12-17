@@ -12,7 +12,8 @@
  * so the drawing names the share and no storey.
  */
 import { useMemo, type ReactNode } from "react";
-import { START_YEAR, type Development, type DevUse } from "@/engine/types";
+import { type Development, type DevUse } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
 import { dominantOf } from "@/engine/proforma";

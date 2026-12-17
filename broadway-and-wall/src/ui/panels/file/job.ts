@@ -10,7 +10,7 @@
 import type { Development, DevSetback, GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
-import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/engine/dev";
+import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/shared/dev";
 import { contractorName } from "@/engine/contractors";
 
 export interface JobRead {

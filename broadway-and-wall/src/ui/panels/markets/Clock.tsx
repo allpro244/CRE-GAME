@@ -15,7 +15,7 @@ import { useState } from "react";
 import type { BuiltClass, EconHistoryPoint, GameState } from "@/engine/types";
 import { monthLabel } from "@/engine/types";
 import { marketBalance } from "@/engine/space";
-import { SECTOR_LABEL } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];

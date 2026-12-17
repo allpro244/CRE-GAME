@@ -1,3 +1,5 @@
+import { EARLY_FEES, EARLY_WINDOW_M } from "../shared/broker";
+export { EARLY_FEES, EARLY_WINDOW_M };
 // THE BROKER WHO CALLS YOU FIRST.
 //
 // Every fee in this town is paid to somebody with a name, and the somebody
@@ -23,14 +25,6 @@
 // a save-scummer cannot reroll whose phone rings.
 import type { GameState, Listing } from "./types";
 import { money } from "./money";
-
-/** Closings through one shop before the first looks start. Aligned with the
- * #33 seller-relationship work, where one closing (relOf.deals > 0) opens the
- * private pools — a listing shown to nobody else is a bigger favour, so it
- * costs three. */
-export const EARLY_FEES = 3;
-/** How long a first look stays yours alone, in months. */
-export const EARLY_WINDOW_M = 2;
 /** No fee for this long and the shop starts forgetting you. */
 const FADE_M = 72;
 

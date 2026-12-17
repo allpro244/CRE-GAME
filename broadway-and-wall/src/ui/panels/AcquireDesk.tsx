@@ -36,7 +36,7 @@ import { fundSplitOf } from "@/engine/fund";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/engine/streetRolls";
-import { useVacantSf } from "@/engine/leasing";
+import { useVacantSf, minLettableSf } from "@/engine/leasing";
 import { usd, sf, termLeft, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine } from "@/ui/afford";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
@@ -1048,8 +1048,12 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
               the disclosed roll before you own it rather than after. */}
           {ip?.h && rec && rec.class !== "land" && (() => {
             const use = rec.class as BuiltClass;
-            const avail = useVacantSf(rec, ip.h, use, game.month);
-            if (!(avail > 0)) return null;
+            // Flats are let by occupancy, not by lease (the buying file's own read,
+            // Buy.tsx): the lease roll alone called a full apartment house empty.
+            const flats = use === "multifamily";
+            const avail = flats ? useRentableSf(rec, use) * Math.max(0, 1 - (ip.h.occ ?? 0)) : useVacantSf(rec, ip.h, use, game.month);
+            if (!(avail >= minLettableSf(rec, use))) return null;
+            if (flats) return <Row k="Leasing outlook" v={`${Math.round(avail).toLocaleString()} sf of flats empty`} />;
             const look = lookingFor(game, use);
             return (
               <Row k="Leasing outlook" v={`${Math.round(avail).toLocaleString()} sf vacant · ${look.firms} firms looking for ${use} space in town (${Math.round(look.sf / 1000).toLocaleString()}k sf)`} bad={look.firms === 0} />

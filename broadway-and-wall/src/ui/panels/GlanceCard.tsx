@@ -14,7 +14,7 @@
 import type { GameState, Holding } from "@/engine/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/engine/types";
-import { inPlace, landRead, marketRentPsfYr, initialCondition } from "@/engine/value";
+import { inPlace, landRead } from "@/engine/value";
 import { maxBuildable } from "@/engine/dev";
 import { dscr } from "@/engine/debt";
 import { walt } from "@/engine/leasing";
@@ -23,6 +23,7 @@ import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
+import { readMemo } from "@/ui/panels/PropertyOverview";
 
 function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
   return (
@@ -64,10 +65,12 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
 
   // THE AVERAGE RENT A FOOT, off the roll in place (yours, or the one the
   // seller disclosed), against the market for this corner.
-  const roll = ip.h?.tenants ?? [];
-  const letSf = roll.reduce((a, t) => a + t.sf, 0);
-  const avgRent = letSf > 0 ? roll.reduce((a, t) => a + t.sf * t.rentPsf, 0) / letSf : null;
-  const mktRent = !dirt ? marketRentPsfYr(rec, game.econ, ip.h?.condition ?? initialCondition(rec)) : 0;
+  // The file header's own read (readMemo), so the flats count: averaging the
+  // lease roll alone priced an apartment building at its shop's rent
+  // (playtest 2026-12-17: header $16.11/sf, this line $11.70/sf).
+  const memo = !dirt ? readMemo(game, parcels, rec, bbl) : null;
+  const avgRent = memo?.inPlaceRent ?? null;
+  const mktRent = memo ? (memo.marketOnLet ?? memo.marketRent) : 0;
 
   const facts: string[] = [];
   if (!dirt) facts.push(`${sf(rec.bldgArea)} · ${rec.floors} fl · ${rec.yearBuilt}`);

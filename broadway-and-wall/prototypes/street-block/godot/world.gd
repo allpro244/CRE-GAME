@@ -1207,6 +1207,41 @@ func _props_follow_dyn(bbls: Array) -> void:
 var rust_by_bbl: Dictionary = {}   # bbl -> [[a, b, c, d, n, height, fh]] (rust.gdshader under fire escapes)
 var rust_mat: ShaderMaterial
 
+# Occlusion culling (as open-world games do): the walls of a cell's standing buildings, as one invisible
+# occluder, so the renderer skips what they hide (a street's far side, the blocks behind). A child of the
+# cell's mesh, so it is rebuilt with it when a lot changes. Low and small buildings are left out.
+const OCC_MIN_H := 8.0
+func _cell_occluder(key: String, parent: Node3D) -> void:
+	var vs := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for b in vols_by_cell.get(key, []):
+		var bbl := str(b.get("bbl", ""))
+		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
+			continue
+		var y0 := float(b["base"])
+		var y1 := float(b["height"])
+		if y1 - y0 < OCC_MIN_H:
+			continue
+		var r: PackedVector2Array = b["r2"]
+		var n := r.size()
+		for k in n:
+			var a := r[k]
+			var c := r[(k + 1) % n]
+			if a.distance_squared_to(c) < 1.0:
+				continue
+			var o := vs.size()
+			vs.append_array([Vector3(a.x, y0, -a.y), Vector3(c.x, y0, -c.y), Vector3(c.x, y1, -c.y), Vector3(a.x, y1, -a.y)])
+			ix.append_array([o, o + 1, o + 2, o, o + 2, o + 3])
+	if ix.is_empty():
+		return
+	var occ := ArrayOccluder3D.new()
+	occ.set_arrays(vs, ix)
+	var oi := OccluderInstance3D.new()
+	oi.occluder = occ
+	parent.add_child(oi)
+	oi.global_transform = Transform3D.IDENTITY
+
+
 func _build_cell(key: String) -> void:
 	if chunks.has(key):
 		chunks[key].queue_free()
@@ -1251,6 +1286,7 @@ func _build_cell(key: String) -> void:
 	mi.mesh = mb.commit()
 	add_child(mi)
 	chunks[key] = mi
+	_cell_occluder(key, mi)
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it
 	for kind in cur_corbels:
@@ -2719,6 +2755,7 @@ func _proc_props() -> void:
 				_kit_keep.append(old)
 				var nm := old.resource_name if old else ""
 				var one := ArrayMesh.new()
+				one.resource_name = kind + "_" + nm   # names the part in the --shot-tris report
 				one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(s))
 				parts.append([one, part[1], mats.get(nm, old)])
 		if not parts.is_empty():
@@ -2735,6 +2772,8 @@ var _far_cache := {}
 
 const PROP_LIGHT := 1500         # triangles: a part this light is batched over PROP_SUPER x PROP_SUPER cells
 const PROP_SUPER := 4
+const THIN := ["balcony_steel", "fire_escape_steel", "fire_escape_low_steel"]
+const THIN_END := 600.0          # metres: thin steel (rails, fire escapes) is not drawn past this
 
 func _tris(m: Mesh) -> int:
 	if m == null:
@@ -2789,8 +2828,28 @@ func _props_merged(kind: String, part: Array) -> void:
 		mmi.position = c
 		if part.size() > 2 and part[2] != null:
 			mmi.material_override = part[2]
+		# balcony rails and fire escapes are bars a few cm thick: from the air they were 3.4M of the
+		# 11M triangles in view (balcony steel 552 triangles x ~5,000, drawn out to 3 km), yet past
+		# THIN_END a bar is far under a pixel. The range is to the group's centre: add its half-diagonal.
+		if part[0].resource_name in THIN:
+			mmi.set_meta("end_cap", THIN_END + PROP_CELL * PROP_SUPER * 0.71)
+			mmi.visibility_range_end = mmi.get_meta("end_cap")
 		add_child(mmi)
 		props.append(mmi)
+
+
+const NEAR_BUDGET := 4000       # triangles: a street piece denser than this is simplified even up close
+var _near_cache := {}
+
+func _near_prop(m: Mesh) -> Mesh:
+	if m == null or _tris(m) <= NEAR_BUDGET:
+		return m
+	if _near_cache.has(m):
+		return _near_cache[m]
+	var sz := m.get_aabb().size
+	var out: Mesh = preload("res://flow.gd").far_mesh(m, maxf(maxf(sz.x, sz.y), sz.z) / 80.0)
+	_near_cache[m] = out
+	return out
 
 
 func _far_prop(m: Mesh) -> Mesh:
@@ -2873,7 +2932,7 @@ func _build_props() -> void:
 			for part in heavy:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.mesh = part[0]
+				mm.mesh = _near_prop(part[0])   # a lamp post is ~30,000 triangles: simplified to the budget
 				mm.instance_count = xs.size()
 				var own: Array = prop_own.get(kind, {}).get(cell, [])
 				for i in xs.size():

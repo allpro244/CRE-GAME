@@ -1154,6 +1154,19 @@ func _tri_report() -> void:
 			k = n.multimesh.visible_instance_count if n.multimesh.visible_instance_count >= 0 else n.multimesh.instance_count
 		if mesh == null or not (n as Node3D).is_visible_in_tree():
 			continue
+		# only what this frame draws: inside the view and the node's draw distance
+		var gi := n as GeometryInstance3D
+		var box: AABB = gi.global_transform * gi.get_aabb()
+		var d := cam.global_position.distance_to(box.get_center())
+		if (gi.visibility_range_end > 0.0 and d > gi.visibility_range_end) or d < gi.visibility_range_begin:
+			continue
+		var inside := true
+		for pl in cam.get_frustum():
+			if pl.distance_to(box.get_support(-pl.normal)) > 0.0:
+				inside = false
+				break
+		if not inside:
+			continue
 		var t := 0
 		for si in mesh.get_surface_count():
 			var a := mesh.surface_get_arrays(si)

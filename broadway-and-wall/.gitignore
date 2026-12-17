@@ -14,6 +14,7 @@ test/.entry*.ts
 test/.engine*.mjs
 # The one harness that renders React writes its own entry and bundle.
 test/.leasing-page.*
+test/.glance-flats.*
 *.png
 
 # Throwaway diagnostic probes. These are scratch: written to answer one

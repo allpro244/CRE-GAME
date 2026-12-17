@@ -1632,6 +1632,7 @@ const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 
 const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
 const TREES := ["tree_plane", "tree_plane_y", "tree_locust", "tree_locust_y", "tree_pear", "tree_pear_y"]
 const TREE_SHADOW := 450.0       # metres: LOD trees cast shadows inside, not beyond
+const TREE_FAR := 700.0          # metres: beyond, a tree draws its coarse far copy
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
@@ -2266,6 +2267,81 @@ func _commit(kit: Dictionary) -> void:
 				add_child(mmi)
 
 
+var _far_trees := {}
+
+# A far tree is one closed blob a surface (crown, trunk...), fitted to that surface's box and
+# carrying its material, average vertex colour and UV: leaf cards collapse under vertex
+# clustering, so a simplified tree vanished from the air; a blob keeps its mass and colour
+func _far_tree(m: Mesh) -> Mesh:
+	if m == null:
+		return null
+	if _far_trees.has(m):
+		return _far_trees[m]
+	var out := ArrayMesh.new()
+	for si in m.get_surface_count():
+		var a: Array = m.surface_get_arrays(si)
+		var vx: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		if vx.is_empty():
+			continue
+		var box := AABB(vx[0], Vector3.ZERO)
+		for v in vx: box = box.expand(v)
+		var col := Color(0, 0, 0, 0)
+		if a[Mesh.ARRAY_COLOR] != null:
+			for c in a[Mesh.ARRAY_COLOR]: col += c
+			col /= float(vx.size())
+		else:
+			col = Color.WHITE
+		var uv := Vector2.ZERO
+		if a[Mesh.ARRAY_TEX_UV] != null:
+			for u in a[Mesh.ARRAY_TEX_UV]: uv += u
+			uv /= float(vx.size())
+		# an eight-sided double cone: a ring at mid height, a point top and bottom
+		var cx := box.get_center()
+		var h := box.size * 0.5
+		var ring := PackedVector3Array()
+		for k in 8:
+			var t := TAU * k / 8.0
+			ring.append(cx + Vector3(cos(t) * h.x, 0.0, sin(t) * h.z))
+		var top := cx + Vector3(0, h.y, 0)
+		var bot := cx - Vector3(0, h.y, 0)
+		var pv := PackedVector3Array()
+		var pn := PackedVector3Array()
+		for k in 8:
+			var r0 := ring[k]
+			var r1 := ring[(k + 1) % 8]
+			for tri in [[top, r1, r0], [bot, r0, r1]]:
+				# normals bent to the sky: a crown of leaves is lit from above, a cone's flanks were too dark
+				var n: Vector3 = ((tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized() + Vector3.UP * 1.5).normalized()
+				for q in tri:
+					pv.append(q)
+					pn.append(n)
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pv
+		arr[Mesh.ARRAY_NORMAL] = pn
+		var pc := PackedColorArray()
+		pc.resize(pv.size())
+		pc.fill(col)
+		arr[Mesh.ARRAY_COLOR] = pc
+		var pu := PackedVector2Array()
+		pu.resize(pv.size())
+		pu.fill(uv)
+		arr[Mesh.ARRAY_TEX_UV] = pu
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, m.surface_get_material(si))
+	print("TREE far ", _tris_of(m), " -> ", _tris_of(out))
+	_far_trees[m] = out
+	return out
+
+
+static func _tris_of(m: Mesh) -> int:
+	var n := 0
+	for i in m.get_surface_count():
+		var a: Array = m.surface_get_arrays(i)
+		n += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+	return n
+
+
 # One kind's instances (one cell) as MultiMeshInstance3Ds, one per surface of its kit part.
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
@@ -2285,11 +2361,18 @@ func _batch(kind: String, xs: Array) -> Array:
 		# shadows off took Great City fly-low at ultra from 18.8 to 22.7 fps, 2,655 -> 998 draw calls)
 		var lod := _merged(kind + "_lod")
 		sets.append([lod, TREE_NEAR, TREE_SHADOW, true])
-		sets.append([lod, TREE_SHADOW, 1500.0, false])
+		# past TREE_FAR a tree is a few pixels: a coarse copy of the LOD (~10,000 triangles) is enough
+		sets.append([lod, TREE_SHADOW, TREE_FAR, false])
+		sets.append([_far_tree(lod), TREE_FAR, 1500.0, false])
 	else:
 		sets.append([_merged(kind), 0.0, 0.0, true])
 	for st in sets:
 		var mesh: Mesh = st[0]
+		# some kit pieces are far denser than their size needs (a hydrant 43,158 triangles, a manhole
+		# cover 6,301, a parked car ~10,000; ~1,200 hydrants in a city): above NEAR_BUDGET they are
+		# simplified once at load, fine enough to look the same up close (world.gd _near_prop)
+		if not kind in TREES:
+			mesh = W._near_prop(mesh)
 		if mesh == null:
 			continue
 		var mm := MultiMesh.new()

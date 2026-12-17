@@ -453,6 +453,8 @@ func apply_tier(t: int) -> void:
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	for mi in prop_mm:
 		mi.visibility_range_end = prop_end + CELL * 0.7   # measured to the cell's centre
+		if mi.has_meta("end_cap"):   # thin steel (world.gd THIN_END): never past its own cap
+			mi.visibility_range_end = minf(mi.visibility_range_end, float(mi.get_meta("end_cap")))
 	var vp := get_viewport()
 	vp.use_taa = t >= 1
 	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X

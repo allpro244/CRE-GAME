@@ -40,6 +40,12 @@ expected time. Never hand the owner something you could do yourself.
   jobs are not the gate.
 
 
+**Every PC, average to powerful (owner, 2026-12-17):** the same game on every PC, only
+faster or slower. A month is byte-for-byte the same on any core count; waste comes out
+on one core before threading; parallel work uses a pool sized to the machine and keeps
+a core for Godot and one for the panels; graphics scale, the simulation never does.
+Before engine, month, app or graphics work: `broadway-and-wall/CPU_SCALING_PLAN.md`.
+
 **This repository is Broadway & Wall only.**
 
 **The desktop app is the game; Godot 4 draws the city** (owner, 2026-12-15:

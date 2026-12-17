@@ -12,6 +12,8 @@
 import { createRequire } from "node:module";
 import { ACTIONS, E, EARLIER, appWhere, bbls, adjacency, city, parcels, rand, replacer, reseed, reviver } from "./rs-action/common.mjs";
 
+// a non-finite number as Rust's answer writes it (actions/mod.rs jn): a marked string where JSON would write null
+const FIN = (_k, v) => typeof v === "number" && !Number.isFinite(v) ? `\u0000${v}` : v;
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
 const HELD = process.argv.includes("--held");
@@ -183,8 +185,8 @@ for (const seed of SEEDS) {
             const h = JSON.parse(head);
             if (!A.read && (err ?? null) !== (h.err ?? null)) out.push(`err: ${JSON.stringify(err)} vs ${JSON.stringify(h.err)}`);
             if ((msg ?? null) !== (h.msg ?? null)) out.push(`msg: ${JSON.stringify(msg)} vs ${JSON.stringify(h.msg)}`);
-            if (A.read) diff(JSON.parse(JSON.stringify(rest.read) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
-            else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null)), JSON.parse(ret, noNegZero), "return", out);
+            if (A.read) diff(JSON.parse(JSON.stringify(rest.read, FIN) ?? "null"), JSON.parse(ret, noNegZero), "return", out);
+            else if (Object.keys(rest).length || ret !== "null") diff(JSON.parse(JSON.stringify(Object.keys(rest).length ? rest : null, FIN)), JSON.parse(ret, noNegZero), "return", out);
             checked++;
             // refused: an err, or (an action that returns the state alone) the state as it was handed
             const same = !A.read && !err && JSON.stringify({ ...after, monthReserve: undefined }, replacer) === JSON.stringify({ ...JSON.parse(text1, reviver), monthReserve: undefined }, replacer);

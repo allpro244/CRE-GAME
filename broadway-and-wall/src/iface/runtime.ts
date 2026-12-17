@@ -35,6 +35,8 @@ export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" |
   | "econslot"
   /** a firm of the state's, as its id; a listing of the state's, as its bbl */
   | "rival" | "listing"
+  /** the player's own street reader, built again by the arm */
+  | "you"
   /** an optional argument the arm takes as present or not (a town given, a state given) */
   | "flag"
   /** one field of the object (`field:name`), or the object's place in a list of the state's (`index:pnl`) */
@@ -179,7 +181,10 @@ function b64(u8: Uint8Array): string {
 const replacer = (_k: string, v: unknown): unknown =>
   ArrayBuffer.isView(v) && !(v instanceof DataView)
     ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+// NaN and the infinities in a read's answer, which JSON cannot write (engine-rs actions/mod.rs jn)
+const NONFINITE: Record<string, number> = { "\u0000NaN": NaN, "\u0000Infinity": Infinity, "\u0000-Infinity": -Infinity };
 const reviver = (_k: string, v: unknown): unknown => {
+  if (typeof v === "string") return v.charCodeAt(0) === 0 && v in NONFINITE ? NONFINITE[v] : v;
   const t = v as { __ta?: unknown; b64?: unknown } | null;
   if (!t || typeof t !== "object" || typeof t.__ta !== "string" || typeof t.b64 !== "string") return v;
   const bin = atob(t.b64); const u8 = new Uint8Array(bin.length);
@@ -272,6 +277,12 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
         break;
       case "unsent": if (v != null) return "an argument Rust does not take"; break;
       case "derived": break;
+      // the player's own street reader (plans.ts streetReader("you", the firm's short name)), which the arm builds itself
+      case "you": {
+        const r = v as { id?: string; name?: string; aum?: unknown } | null;
+        if (!r || r.id !== "you" || r.name !== (s.firm?.short ?? "you") || r.aum !== undefined) return "a reader not the player's";
+        break;
+      }
       case "rival": {
         const r = v as { id?: string } | null;
         if (!r || !(s.rivals ?? []).includes(r as never)) return "a firm not the state's";

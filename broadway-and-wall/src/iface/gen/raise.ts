@@ -5,3 +5,4 @@ import * as T from "@/engine/raise";
 import { via } from "../runtime";
 
 export const cancelRaise: typeof T.cancelRaise = via("cancelRaise", T.cancelRaise, {"ret":"act","args":["state","bbl"]});
+export const closeRaiseNow: typeof T.closeRaiseNow = via("closeRaiseNow", T.closeRaiseNow, {"ret":"act","args":["state","parcels","bbl"]});

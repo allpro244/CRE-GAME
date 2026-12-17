@@ -9,7 +9,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import type { GameState } from "@/engine/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
-import { heldByRaises } from "@/engine/raise";
+import { heldByRaises } from "@/engine/investors";
 import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/engine/dev";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";

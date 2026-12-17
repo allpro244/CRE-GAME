@@ -220,7 +220,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let cond: Option<&'static str> = a.get(2).and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
             let cond_idx = a.get(3).and_then(Value::as_f64);
             let reader = crate::month::firmplans::street_reader("you", s.firm.as_ref().map(|f| f.short.as_str()));
-            json!(lots::with_parcels(|p| {
+            super::jn(lots::with_parcels(|p| {
                 let town = crate::month::maturities::Town::new(s, p);
                 match town.rec(s, bbl) {
                     Some(rec) => town.read(s, |lp, _, _| crate::month::sellerread::own_read_of(s, lp, &reader, &rec, bbl, arg_num(a, 1), cond, cond_idx, None)),

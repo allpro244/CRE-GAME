@@ -39,6 +39,8 @@ fn own(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             Some(r) => serde_json::json!(r.committed.0.iter().fold(0.0, |t, (_, v)| t + v.0)),
             None => Value::Null,
         },
+        // investors.ts heldByRaises(s, except?): the reserves the open raises hold back, but the excepted deed's
+        "heldByRaises" => serde_json::json!(crate::month::buy::held_by_raises(s, a.first().and_then(Value::as_str))),
         _ => return None,
     })
 }

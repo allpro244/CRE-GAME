@@ -11,4 +11,5 @@ export const livingRivals: typeof T.livingRivals = via("livingRivals", T.livingR
 export const markRival: typeof T.markRival = via("markRival", T.markRival, {"ret":"read","args":["state","parcels","rival"]});
 export const marketAppetite: typeof T.marketAppetite = via("marketAppetite", T.marketAppetite, {"ret":"read","args":["state"]});
 export const ownerOf: typeof T.ownerOf = via("ownerOf", T.ownerOf, {"ret":"read","args":["state","bbl"]});
+export const positionOf: typeof T.positionOf = via("positionOf", T.positionOf, {"ret":"read","args":["state","flag","rival"]});
 export const rivalCondition: typeof T.rivalCondition = via("rivalCondition", T.rivalCondition, {"ret":"read","args":["rival"]});

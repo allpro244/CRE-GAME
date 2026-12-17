@@ -34,6 +34,7 @@ export const pullGroundOffer: typeof T.pullGroundOffer = via("pullGroundOffer", 
 export const quietFeeRate: typeof T.quietFeeRate = via("quietFeeRate", T.quietFeeRate, {"ret":"read","args":["state"]});
 export const repriceListing: typeof T.repriceListing = via("repriceListing", T.repriceListing, {"ret":"act","args":["state","parcels","bbl","json"]});
 export const saleClosesIntoExchange: typeof T.saleClosesIntoExchange = via("saleClosesIntoExchange", T.saleClosesIntoExchange, {"ret":"read","args":["state","holding","json"]});
+export const saleExchangeLadder: typeof T.saleExchangeLadder = via("saleExchangeLadder", T.saleExchangeLadder, {"ret":"read","args":["state","parcels","holding","json"]});
 export const saleExchangeNote: typeof T.saleExchangeNote = via("saleExchangeNote", T.saleExchangeNote, {"ret":"read","args":["state","parcels","holding","json"]});
 export const saleFeeRate: typeof T.saleFeeRate = via("saleFeeRate", T.saleFeeRate, {"ret":"read","args":["holding","state"]});
 export const saleProceedsToSeller: typeof T.saleProceedsToSeller = via("saleProceedsToSeller", T.saleProceedsToSeller, {"ret":"read","args":["state","parcels","holding","json"]});

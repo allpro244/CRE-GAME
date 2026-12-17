@@ -148,3 +148,19 @@ Next: steps 2 to 4 above, with `pnpm conserve:rs` as the proof before each.
 Left in the first kind, and why each is not a field fix-up like this one: landRead (`option.beta` may be Infinity
 or NaN, and both cross as null), economyByIndustry (a margin may be NaN or Infinity), landPricesFor (a typed array
 answer), ownerIndex (Maps), portfolioQuote (a function), planDevelopment (Rust answers a subset of the plan).
+
+### Baseline and regression on Rust (2026-12-17)
+
+| PR | what |
+|---|---|
+| #1554 | `tools/baseline.mjs` runs the month on Rust with `RS_TYPED=<dir>`; a stale concession memo fixed |
+| #1555 | step 4: `engine-rs/tests/regress.rs` replays five saved months natively and checks Rust's state hash (CI's rust job) |
+| #1557 | two more stale TypeScript memos (a deed's basis month; the land price's crew index) |
+
+**Step 3 done.** `pnpm baseline` on TypeScript and on Rust, six seeds × 300 months, on main e6b16c3:
+**0 of 52 standing numbers differ** on any seed.
+
+Step 2, next batch: non-finite numbers now cross as a marked string (`actions/mod.rs jn`, decoded by the switch's
+reviver), which wraps landRead and economyByIndustry; positionOf and heldByRaises (Rust already had both; the UI
+imported them through re-exports the generator does not follow); new arms for streetView, saleExchangeLadder;
+ownReadOf wrapped for the player's own reader (`you`).

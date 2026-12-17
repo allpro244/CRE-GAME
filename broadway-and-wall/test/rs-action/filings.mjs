@@ -2,6 +2,7 @@
 // contested (engine-rs actions/filings.rs): this module's entries in test/rs-action.mjs's ACTIONS, with their states'
 // preps.
 import { ACTIONS, E, filingsState, ownSome, parcels, rand } from "./common.mjs";
+import { offPrep } from "./offmarket.mjs";
 
 /**
  * States for the zoning filings: the player's buildings calendared for landmarking (one already contested, one held
@@ -31,6 +32,16 @@ export default {
   // THE PLAYER'S FILINGS (actions/filings.rs): a raise withdrawn; a tax appeal filed (the line pays the fee)
   cancelRaise: { ts: (s, a) => E.cancelRaise(s, ...a), prep: filingsState,
     cases: (s) => [...Object.keys(s.raises ?? {}).slice(0, 2).map((b) => [b]), ["9999999999"]] },
+  // a raise closed early: half in or not, the groundbreaking refused (a building standing) or taken
+  closeRaiseNow: { ts: (s, a) => E.closeRaiseNow(s, parcels, ...a),
+    prep: (x) => { filingsState(x); for (const r of Object.values(x.raises ?? {})) r.committed = rand() < 0.3 ? { local: 1e6 } : { local: 4e6, ff: Math.round(4e6 * rand()) };
+      // one raise on bare dirt (the groundbreaking can go ahead), the other on a standing building (refused)
+      const b = Object.keys(x.raises ?? {})[0]; if (b) x.built[b] = { class: "land", bldgArea: 0, floors: 0, yearBuilt: 0 }; },
+    cases: (s) => [...Object.keys(s.raises ?? {}).map((b) => [b]), ["9999999999"]] },
+  // an owner's call hung up on: inbound with an ask, refused, outbound, no ask
+  hangUpOnCall: { noWhy: true, ts: (s, a) => ({ s: E.hangUpOnCall(s, ...a) }),
+    prep: (x) => { offPrep(x); for (const a of Object.values(x.approaches ?? {})) { const v = rand(); if (v < 0.5) { a.inbound = true; a.ask ??= 2e6; } else if (v < 0.6) { a.inbound = true; delete a.ask; } } },
+    cases: (s) => [...Object.keys(s.approaches ?? {}).slice(0, 6).map((b) => [b]), ["9999999999"]] },
   fileTaxAppeal: { ts: (s, a) => E.fileTaxAppeal(s, parcels, ...a), prep: filingsState,
     cases: (s) => [...ownSome(s).map((b) => [b]), ["9999999999"]] },
   // zoning.ts: a variance applied for (the envelope asked, or the default), and a landmarking contested

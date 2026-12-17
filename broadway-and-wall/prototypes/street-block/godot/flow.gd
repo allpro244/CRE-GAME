@@ -29,6 +29,8 @@ const STEP := 2.0
 const ROUTE_W := 4096
 const INST_W := 3072                 # 3 texels a car; a multiple of 3
 const FAR := 1600.0
+const COARSE_CELL := 0.7            # metres: the corners merged for chunks past FLOW_MID
+const FLOW_MID := 550.0             # metres to a chunk's centre: its cars drawn coarse beyond
 const FAR_CELL := 0.22              # metres: far cars' corners merged on this grid (far_mesh)
 const TURN_MAX := 0.6                # radians: what still counts as straight on
 const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
@@ -51,6 +53,7 @@ var route_tex: ImageTexture
 var inst_tex: ImageTexture
 var mmi: Array = []                  # every chunk's MultiMeshInstance3Ds (rebuilt by _deal)
 var meshes: Array = []               # each model's far mesh
+var coarse: Array = []               # each model's mesh past FLOW_MID: a few pixels there, ~100 vertices
 const CHUNK := 300.0                 # routes are drawn in chunks of the town this size: the engine culls the chunks out of view
 var mats: Array = []
 var counts: Array = []
@@ -71,6 +74,7 @@ func build(P: Dictionary) -> void:
 		var mesh: Mesh = _load_mesh("res://life/%s_lo.glb" % m)
 		if mesh == null:
 			mesh = _load_mesh("res://life/%s.glb" % m)
+		coarse.append(far_mesh(mesh, COARSE_CELL) if mesh != null else null)
 		if mesh != null:
 			mesh = far_mesh(mesh, FAR_CELL)
 		var mat := ShaderMaterial.new()
@@ -353,10 +357,29 @@ func _deal() -> void:
 		# geometry round the camera as it moves; 14,304 shader-driven cars cost ~27 ms a frame at ultra on the PC
 		# benchmark, 2026-12-17). They are still lit by it.
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mi.visibility_range_end = FAR + box.size.length() * 0.5
 		mi.set_instance_shader_parameter("inst_base", run[1])
 		add_child(mi)
 		mmi.append(mi)
+		var cm: Mesh = coarse[key.z]
+		if cm == null:
+			mi.visibility_range_end = FAR + box.size.length() * 0.5
+			continue
+		# past FLOW_MID the chunk's cars are the coarse mesh (the same instances, shader and data)
+		mi.visibility_range_end = FLOW_MID
+		var cmm: MultiMesh = mm.duplicate()
+		cmm.mesh = cm
+		var ci := MultiMeshInstance3D.new()
+		ci.multimesh = cmm
+		ci.material_override = mi.material_override
+		ci.position = c
+		ci.custom_aabb = mi.custom_aabb
+		ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ci.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		ci.visibility_range_begin = FLOW_MID
+		ci.visibility_range_end = FAR + box.size.length() * 0.5
+		ci.set_instance_shader_parameter("inst_base", run[1])
+		add_child(ci)
+		mmi.append(ci)
 
 
 func _pick(wide: bool, lane: int, dem: float) -> int:

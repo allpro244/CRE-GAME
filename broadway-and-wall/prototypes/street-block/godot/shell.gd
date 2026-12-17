@@ -876,6 +876,15 @@ func _one_shot(out: String) -> void:
 	if img:   # headless runs (--trace) have no picture
 		img.save_png(out)
 		print("SHOT saved ", out)
+	if OS.get_cmdline_user_args().has("--shot-tris"):
+		_tri_report()
+	# what the frame cost to draw, counted (not timed): the same on any machine
+	print("SHOT draw calls %d, objects %d, primitives %d, static memory %d MB, video memory %d MB" % [
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
+		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0)])
 	get_tree().quit()
 
 
@@ -1125,3 +1134,40 @@ func _fit_window(nudge := false) -> void:
 		display, DisplayServer.window_get_mode(), os_size, DisplayServer.window_get_position(), win.size,
 		vp.get_visible_rect().size, DisplayServer.screen_get_size(scr), DisplayServer.screen_get_scale(scr),
 		DisplayServer.screen_get_dpi(scr), win.content_scale_size, win.content_scale_factor, vp.scaling_3d_scale])
+
+
+# --shot-tris: the triangles the scene holds, by owner (the script of the nearest scripted parent)
+# and kind, counting a MultiMesh's instances; a check of what a frame has to draw
+func _tri_report() -> void:
+	var by := {}
+	var stack: Array = [get_tree().root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		var mesh: Mesh = null
+		var k := 1
+		if n is MeshInstance3D:
+			mesh = n.mesh
+		elif n is MultiMeshInstance3D and n.multimesh:
+			mesh = n.multimesh.mesh
+			k = n.multimesh.visible_instance_count if n.multimesh.visible_instance_count >= 0 else n.multimesh.instance_count
+		if mesh == null or not (n as Node3D).is_visible_in_tree():
+			continue
+		var t := 0
+		for si in mesh.get_surface_count():
+			var a := mesh.surface_get_arrays(si)
+			t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+		var p := n.get_parent()
+		while p and p.get_script() == null:
+			p = p.get_parent()
+		var who: String = (p.get_script().resource_path.get_file() if p else "?") + ":" + n.get_class() + ":" + (mesh.resource_name if mesh.resource_name != "" else "%d tris" % t)
+		if not by.has(who):
+			by[who] = [0, 0, 0.0]
+		by[who][0] += 1
+		by[who][1] += t * k
+		by[who][2] = maxf(by[who][2], n.visibility_range_end)
+	var keys := by.keys()
+	keys.sort_custom(func(a, b): return by[a][1] > by[b][1])
+	for key in keys:
+		print("TRIS %-40s nodes %6d  triangles %10d  range_end %.0f" % [key, by[key][0], by[key][1], by[key][2]])

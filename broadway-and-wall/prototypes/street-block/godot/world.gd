@@ -2728,6 +2728,26 @@ func _proc_props() -> void:
 
 
 var props_baked := false
+const PROP_NEAR := 150.0        # metres: detailed props (lamps, air-con units) whole inside, simplified beyond
+const PROP_DETAILED := 1500     # triangles: a part above this gets a simplified far copy
+var near_props_w: Array = []    # the detailed props' near copies (their range is PROP_NEAR, not the tier's)
+var _far_cache := {}
+
+func _far_prop(m: Mesh) -> Mesh:
+	if m == null:
+		return null
+	if _far_cache.has(m):
+		return _far_cache[m]
+	var t := 0
+	for si in m.get_surface_count():
+		var a := m.surface_get_arrays(si)
+		t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+	var out: Mesh = null
+	if t > PROP_DETAILED:
+		var sz := m.get_aabb().size
+		out = preload("res://flow.gd").far_mesh(m, maxf(maxf(sz.x, sz.y), sz.z) / 30.0)
+	_far_cache[m] = out
+	return out
 
 func _build_props() -> void:
 	props_baked = true
@@ -2797,11 +2817,30 @@ func _build_props() -> void:
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]   # the kit's shared material (_proc_props)
 				add_child(mmi)
-				props.append(mmi)
 				var pk: String = kind + "|" + cell
 				if not prop_mmis.has(pk):
 					prop_mmis[pk] = []
 				prop_mmis[pk].append([mm, c, part[1]])
+				# a detailed part (the lamp post is thousands of triangles, drawn out to 3 km: 87 million
+				# triangles in the scene) is drawn whole only near; past PROP_NEAR a simplified copy
+				# (flow.gd far_mesh) without a shadow. Both MultiMeshes are kept in step (prop_mmis).
+				var far: Mesh = _far_prop(part[0])
+				if far == null:
+					props.append(mmi)
+					continue
+				mmi.visibility_range_end = PROP_NEAR
+				near_props_w.append(mmi)
+				var fmm: MultiMesh = mm.duplicate()
+				fmm.mesh = far
+				var fmi := MultiMeshInstance3D.new()
+				fmi.multimesh = fmm
+				fmi.position = c
+				fmi.material_override = mmi.material_override
+				fmi.visibility_range_begin = PROP_NEAR
+				fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(fmi)
+				props.append(fmi)
+				prop_mmis[pk].append([fmm, c, part[1]])
 	streets.build_furniture(self)
 
 

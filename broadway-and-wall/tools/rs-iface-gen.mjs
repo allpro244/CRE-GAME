@@ -88,7 +88,9 @@ const HAND = {
   "actions:counterTakeOdds": { args: ["state", "derived", "json", "json", "json"] },
   "plans:bestPlan": { args: ["state", "parcels", "rival", "rec", "unsent", "unsent"] },
   // answers JSON cannot carry: Infinity or NaN in the answer, a typed array, Maps
-  "leasing:autoLeaseYear": { skip: "its answer can hold Infinity (worst), which JSON cannot carry" },
+  // `worst` is a min over the year's signings, Infinity when there are none (every signing's ne is finite), which
+  // JSON writes as null: the switch reads that null back as Infinity (runtime.ts Spec.inf)
+  "leasing:autoLeaseYear": { inf: ["worst"] },
   "value:landRead": { skip: "its answer can hold Infinity (option.beta), which JSON cannot carry" },
   "economy:economyByIndustry": { skip: "its answer can hold NaN (a margin), which JSON cannot carry" },
   "value:landPricesFor": { skip: "it answers a Float64Array" },
@@ -219,7 +221,7 @@ for (const key of wrapped) {
     undef = parts.some((u) => u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) && !parts.some((u) => u.flags & ts.TypeFlags.Null) || undefined;
   }
   if (!specs.has(mod)) specs.set(mod, []);
-  specs.get(mod).push([name, undef ? { ret, args, undef } : { ret, args }]);
+  specs.get(mod).push([name, { ret, args, ...(undef ? { undef } : {}), ...(hand.inf ? { inf: hand.inf } : {}) }]);
 }
 if (problems.length) { console.error("rs-iface-gen: cannot place\n  " + problems.join("\n  ")); process.exit(1); }
 

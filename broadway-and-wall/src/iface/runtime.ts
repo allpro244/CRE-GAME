@@ -52,6 +52,9 @@ export interface Spec {
   args: ArgKind[];
   /** the read answers undefined, never null: Rust's JSON null is its undefined */
   undef?: boolean;
+  /** fields of a read's answer that JSON writes as null where TypeScript's answer is Infinity (a min over none): each
+   *  such field is a number, never null, and Rust's null in it is that Infinity (tools/rs-iface-gen.mjs HAND) */
+  inf?: string[];
 }
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
@@ -371,6 +374,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (spec.ret === "read") {
     const st = (r as { state?: GameState } | null)?.state;
     if (st && typeof st === "object" && "econ" in st) landed(st);
+    if (spec.inf && r && typeof r === "object") for (const k of spec.inf) if ((r as Record<string, unknown>)[k] === null) (r as Record<string, unknown>)[k] = Infinity;
     return { v: r === null && spec.undef ? undefined : r };
   }
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back

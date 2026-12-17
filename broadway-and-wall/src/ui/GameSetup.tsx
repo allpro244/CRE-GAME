@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useStore, pendingGoal } from "@/state/store";
 import { START_CASH_CHOICES } from "@/shared/types";
-import { competitorOpeningRange } from "@/engine/rivals";
+import { competitorOpeningTable } from "@/engine/rivals";
+import { openingRank } from "@/shared/rivals";
 import { type GameSetup, type FieldChoice, type HomeChoice, type RivalCapital } from "@/engine/setup";
 import { DEFAULT_SETUP, FIELDS, HOME_OPTIONS, RIVAL_CAPITAL, CLOCK_OPTIONS, CASH_MIN, CASH_MAX, SANDBOX_CASH } from "@/shared/setup";
 import { generateFirmName } from "@/engine/firm";
@@ -161,8 +162,9 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const devIdx = Math.max(0, devs.findIndex((x) => x.id === d.dev));
   const devName = devs[devIdx]?.name;
   const opening = d.sandbox ? SANDBOX_CASH : d.cash0;
-  const cr = competitorOpeningRange(d.size, d.field, d.rivalCapital);
-  const rank = cr.rankOf(opening);
+  // the table Rust answers (rivals.ts competitorOpeningTable, through the switch), ranked as competitorOpeningRange does
+  const { rankBy, ...cr } = competitorOpeningTable(d.size, d.field, d.rivalCapital);
+  const rank = openingRank(rankBy, opening);
 
   const summary = [
     d.field !== "standard" ? "before the opportunity funds" : null,

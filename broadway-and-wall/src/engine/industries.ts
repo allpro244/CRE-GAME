@@ -82,12 +82,11 @@
 //    error cancels and a mix error does not.
 //  - offFloor, remote, natTrend, cycleBeta: see OFF_FLOOR, NAT_TREND below.
 import type { Sector } from "./types";
-import { RAW, IO_RAW, INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId } from "./industryData";
+import { RAW, INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId } from "./industryData";
 export { INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId };
-import { INDUSTRY_INDEX, INDUSTRIES, TENANT_TYPES, NAT_TREND, type Industry, type SpaceType, type BuyerType, type Where } from "@/shared/industries";
-export { INDUSTRY_INDEX, INDUSTRIES, TENANT_TYPES, NAT_TREND, type Industry, type SpaceType, type BuyerType, type Where };
+import { N_IND, IO_A, INDUSTRY_INDEX, INDUSTRIES, TENANT_TYPES, NAT_TREND, type Industry, type SpaceType, type BuyerType, type Where } from "@/shared/industries";
+export { N_IND, IO_A, INDUSTRY_INDEX, INDUSTRIES, TENANT_TYPES, NAT_TREND, type Industry, type SpaceType, type BuyerType, type Where };
 
-export const N_IND = INDUSTRY_IDS.length;
 
 /** The BEA summary industries summed into each (the IO table's columns and rows). */
 export const BEA_CODES: Record<IndustryId, readonly string[]> = Object.fromEntries(INDUSTRY_IDS.map((k) => [k, RAW[k].bea])) as Record<IndustryId, readonly string[]>;
@@ -95,8 +94,6 @@ export const BEA_CODES: Record<IndustryId, readonly string[]> = Object.fromEntri
 export const BUYER_TYPES: readonly BuyerType[] = ["households", "firms", "government", "construction", "exports"];
 
 
-/** IO_A[i][j]: what industry i buys from industry j per dollar of i's output (INDUSTRY_IDS order). */
-export const IO_A: Record<IndustryId, readonly number[]> = IO_RAW;
 /** Household purchases at producer prices, 2023, $bn (BEA Use table column F010). The within-category mix of the household budget. [S] */
 export const PCE_2023_BN: Record<IndustryId, number> = Object.fromEntries(INDUSTRY_IDS.map((k) => [k, RAW[k].pceBn])) as Record<IndustryId, number>;
 

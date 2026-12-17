@@ -2309,7 +2309,17 @@ func _batch(kind: String, xs: Array) -> Array:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tree_mmis.append(mmi)
 		elif kind in FAR:
+			# far props (parked cars, signals, shelters, boats...) are drawn out to the tier's prop range
+			# (3 km): only the copy inside TREE_SHADOW casts a shadow, so the sun's far shadow splits do not
+			# draw every one of them again. Both copies share the one MultiMesh.
+			mmi.visibility_range_begin = TREE_SHADOW
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			W.props.append(mmi)
+			var near_mmi := MultiMeshInstance3D.new()
+			near_mmi.multimesh = mm
+			near_mmi.position = c
+			near_mmi.visibility_range_end = TREE_SHADOW
+			out.append(near_mmi)
 		else:
 			mmi.visibility_range_end = SMALL_RANGE
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

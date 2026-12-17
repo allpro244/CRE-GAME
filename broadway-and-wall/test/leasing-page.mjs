@@ -151,7 +151,7 @@ try {
     entryPoints: [ENTRY], bundle: true, format: "esm", platform: "node", jsx: "automatic", logLevel: "warning",
     alias: { "@": join(APP, "src") }, loader: { ".css": "empty" },
     external: ["react", "react-dom", "zustand", "maplibre-gl", "three", "pmtiles"],
-    banner: { js: "globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {} };" },
+    banner: { js: "globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {} }; globalThis.location ??= { search: \"\", href: \"\", hash: \"\" };" },
     outfile: OUT,
     plugins: [{
       name: "vite-worker-stub",

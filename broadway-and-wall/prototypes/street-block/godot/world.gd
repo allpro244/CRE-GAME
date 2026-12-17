@@ -1201,7 +1201,7 @@ func _props_follow_dyn(bbls: Array) -> void:
 			for i in xs.size():
 				var x: Transform3D = xs[i]
 				var gone: bool = own[i] != "" and dyn.has(own[i])
-				mm.set_instance_transform(i, Transform3D(x.basis.scaled(Vector3.ZERO) if gone else x.basis, x.origin - c) * e[2])
+				mm.set_instance_transform(i + (int(e[3]) if e.size() > 3 else 0), Transform3D(x.basis.scaled(Vector3.ZERO) if gone else x.basis, x.origin - c) * e[2])
 
 
 var rust_by_bbl: Dictionary = {}   # bbl -> [[a, b, c, d, n, height, fh]] (rust.gdshader under fire escapes)
@@ -2733,6 +2733,66 @@ const PROP_DETAILED := 1500     # triangles: a part above this gets a simplified
 var near_props_w: Array = []    # the detailed props' near copies (their range is PROP_NEAR, not the tier's)
 var _far_cache := {}
 
+const PROP_LIGHT := 200          # triangles: a part this light is batched over PROP_SUPER x PROP_SUPER cells
+const PROP_SUPER := 4
+
+func _tris(m: Mesh) -> int:
+	if m == null:
+		return 0
+	var t := 0
+	for si in m.get_surface_count():
+		var a := m.surface_get_arrays(si)
+		t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+	return t
+
+
+# one MultiMesh of a light part for every PROP_SUPER x PROP_SUPER cells; each cell's instances sit at an
+# offset in it, recorded in prop_mmis (the 4th field) so a demolished lot's props still hide
+func _props_merged(kind: String, part: Array) -> void:
+	var groups := {}
+	for cell in prop_xf[kind]:
+		var ij: PackedStringArray = cell.split(",")
+		var g := Vector2i(floori(int(ij[0]) / float(PROP_SUPER)), floori(int(ij[1]) / float(PROP_SUPER)))
+		if not groups.has(g):
+			groups[g] = []
+		groups[g].append(cell)
+	for g in groups:
+		var cells: Array = groups[g]
+		var n := 0
+		var c := Vector3.ZERO
+		for cell in cells:
+			for x in prop_xf[kind][cell]:
+				c += x.origin
+				n += 1
+		if n == 0:
+			continue
+		c /= n
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = part[0]
+		mm.instance_count = n
+		var o := 0
+		for cell in cells:
+			var xs: Array = prop_xf[kind][cell]
+			var own: Array = prop_own.get(kind, {}).get(cell, [])
+			for i in xs.size():
+				var x: Transform3D = xs[i]
+				var gone: bool = i < own.size() and own[i] != "" and dyn.has(own[i])
+				mm.set_instance_transform(o + i, Transform3D(x.basis.scaled(Vector3.ZERO) if gone else x.basis, x.origin - c) * part[1])
+			var pk: String = kind + "|" + cell
+			if not prop_mmis.has(pk):
+				prop_mmis[pk] = []
+			prop_mmis[pk].append([mm, c, part[1], o])
+			o += xs.size()
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = c
+		if part.size() > 2 and part[2] != null:
+			mmi.material_override = part[2]
+		add_child(mmi)
+		props.append(mmi)
+
+
 func _far_prop(m: Mesh) -> Mesh:
 	if m == null:
 		return null
@@ -2796,12 +2856,21 @@ func _build_props() -> void:
 			acc = s - L
 	for kind in prop_xf:
 		var parts: Array = prop_meshes.get(kind, [])
+		# a light part (a few dozen triangles: rooftop vents, small kit pieces) is drawn a MultiMesh per
+		# PROP_SUPER x PROP_SUPER cells, not per cell: each MultiMesh is a draw call, and the overview drew
+		# ~1,000 MultiMeshes of a 12-triangle part. Culling by the larger square costs nothing at that size.
+		var heavy: Array = []
+		for part in parts:
+			if _tris(part[0]) > PROP_LIGHT:
+				heavy.append(part)
+			else:
+				_props_merged(kind, part)
 		for cell in prop_xf[kind]:
 			var xs: Array = prop_xf[kind][cell]
 			var c := Vector3.ZERO
 			for x in xs: c += x.origin
 			c /= xs.size()
-			for part in parts:
+			for part in heavy:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.mesh = part[0]

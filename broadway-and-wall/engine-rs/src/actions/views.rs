@@ -78,6 +78,12 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         }
         "fundReserve" => json!(fund::fund_reserve(s)),
         "fundCanBuy" => json!(the_fund(s).is_some_and(|f| f.settled != Some(true) && m <= f.investEndM.0 && f.cash.0 + f.uncalled.0 > 0.0)),
+        // successorBar(f, month): the fund itself (`s.fund`), at the month asked (the state's when none is sent)
+        "successorBar" => match the_fund(s) {
+            Some(f) => { let at = a.get(1).and_then(Value::as_f64).unwrap_or(m);
+                super::fund::successor_bar(f, at).map_or(Value::Null, Value::String) }
+            None => Value::Null,
+        },
         // the rest read the fund itself (`s.fund`); TypeScript's answer with no fund is not asked
         "waterfall" | "gpInterestInFund" | "fundDeployment" | "lpWouldEndPeriod" | "fundAdvanceCap" => {
             let Some(f) = the_fund(s) else { return Some(Value::Null) };

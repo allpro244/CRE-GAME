@@ -64,7 +64,16 @@ export function patchInto<T>(dst: T, src: unknown): T {
   }
   const d = dst as Obj, s = src as Obj;
   for (const k of Object.keys(d)) if (!(k in s)) delete d[k];
-  for (const k of Object.keys(s)) d[k] = patchValue(d[k], s[k]);
+  const ks = Object.keys(s);
+  for (const k of ks) d[k] = patchValue(d[k], s[k]);
+  // THE KEYS IN THE RESULT'S ORDER (TS_RETIRE_PLAN.md, 2026-12-17). A key already there kept its old place, so a map
+  // whose keys came back in another order (a swan's trades: apparel, food... after food, apparel...) was summed in
+  // its old order by the next read, and a sum differed in its last digit (seed 12007, month 190, economy.swanInd).
+  // Each value keeps its identity; only the order is written.
+  const kd = Object.keys(d);
+  let same = kd.length === ks.length;
+  for (let i = 0; same && i < ks.length; i++) same = kd[i] === ks[i];
+  if (!same) { const vals = ks.map((k) => d[k]); for (const k of ks) delete d[k]; for (let i = 0; i < ks.length; i++) d[ks[i]] = vals[i]; }
   return dst;
 }
 function patchValue(a: unknown, b: unknown): unknown {

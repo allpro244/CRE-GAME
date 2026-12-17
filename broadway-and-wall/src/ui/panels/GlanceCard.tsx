@@ -11,9 +11,9 @@
  * appraisal, same in-place NOI, same lettable-feet occupancy, same DSCR), so
  * the card and the file cannot disagree.
  */
-import type { GameState, Holding } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { inPlace, landRead } from "@/engine/value";
 import { maxBuildable } from "@/engine/dev";
 import { dscr } from "@/engine/debt";

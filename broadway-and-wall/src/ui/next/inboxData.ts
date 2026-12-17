@@ -7,9 +7,9 @@
  * store action. None of the docket's coaching rows come across (R6). Sweeps
  * and self-renewing balloons fold, as the docket folds them.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { attentionItems, type AttentionItem } from "@/engine/sim";
 import { loanLender } from "@/engine/debt";
 import { loiSigningCost } from "@/engine/leasing";

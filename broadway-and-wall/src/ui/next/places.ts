@@ -4,7 +4,7 @@
  * Each tab names the classic page it hosts until a later step replaces it.
  * `jump` scrolls the hosted page to a section by its heading.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 
 export type PlaceId = "inbox" | "holdings" | "pipeline" | "leasing" | "market" | "capital" | "markets" | "city";

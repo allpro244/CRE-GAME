@@ -1,5 +1,5 @@
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 
 /**
  * Signature of everything a property desk needs for one BBL.

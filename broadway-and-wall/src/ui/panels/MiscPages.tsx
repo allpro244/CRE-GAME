@@ -4,14 +4,15 @@ import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
 import { BuyingPreset } from "@/ui/next/InterfaceSwitch";
 import { useStore, rewindPrefix } from "@/state/store";
-import { monthLabel } from "@/engine/types";
-import type { GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import type { GameState } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
-import { CLOCK_OPTIONS, describeSetup, isIronman } from "@/engine/setup";
+import { isIronman } from "@/engine/setup";
+import { CLOCK_OPTIONS, describeSetup } from "@/shared/setup";
 
 export function PrimerPage() {
   const game = useStore((s) => s.game)!;

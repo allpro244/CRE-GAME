@@ -24,18 +24,22 @@
  */
 import { useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, type GameState, type Holding, type SaleInstructions } from "@/engine/types";
+import { type GameState, type Holding, type SaleInstructions } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc, GROUND_FMV_RESET_M } from "@/engine/value";
+import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/engine/value";
+import { GROUND_FMV_RESET_M } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/engine/actions";
 import { bestPlan } from "@/engine/plans";
 import { holdVsSell } from "@/engine/holdSell";
 import { unitStatus } from "@/engine/leasing";
 import { fundableNow } from "@/engine/credit";
-import { stakeQuote, buyoutCost, JV_SHARES, JV_MINORITY_DISCOUNT } from "@/engine/jv";
+import { stakeQuote, buyoutCost } from "@/engine/jv";
+import { JV_SHARES, JV_MINORITY_DISCOUNT } from "@/shared/jv";
 import { syndicateView } from "@/engine/syndicate";
 import { recapQuote } from "@/engine/recap";
-import { leaseholdQuote, landBuybackCost, LEASEHOLD_STEP } from "@/engine/leasehold";
+import { leaseholdQuote, landBuybackCost } from "@/engine/leasehold";
+import { LEASEHOLD_STEP } from "@/shared/leasehold";
 import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";

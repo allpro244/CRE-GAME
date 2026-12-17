@@ -1,3 +1,5 @@
+import { REV_RING } from "../shared/economy";
+export { REV_RING };
 // THE CITY'S FIRM BOOKS — ONE ECONOMY, STEPS 1 AND 2 (2026-10-28).
 //
 // Every named firm in town — each tenant with a firm id in the street's
@@ -133,8 +135,6 @@ const F64 = ["hc", "z", "eq", "rev", "wages", "inputs", "rent", "prodTax", "inte
   "xo", "xo12",
   // its quality against its kind's (log; `tickQuality`)
   "q"] as const;
-/** Revenue history columns, indexed by month mod 12. */
-export const REV_RING = ["h0", "h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8", "h9", "h10", "h11"] as const;
 type F64Name = typeof F64[number];
 export type FirmColumns = { [K in F64Name]: Float64Array } & {
   /** A named firm's id (Tenant.fid, >= 0), or an off-map firm's (< 0). */

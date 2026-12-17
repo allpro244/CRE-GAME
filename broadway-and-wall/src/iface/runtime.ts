@@ -23,7 +23,7 @@ import { resolveRec } from "@/engine/value";
 import { migrateNegs } from "@/engine/acquire";
 import { loanBookTouched } from "@/engine/rivalDebt";
 import { rustAsked } from "@/engine/rustSetting";
-import type { GameState, Holding } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 export type Mode = "ts" | "rs" | "shadow";

@@ -1,3 +1,5 @@
+import { NOTICE_M, FORECLOSE_M } from "../shared/workout";
+export { NOTICE_M, FORECLOSE_M };
 // BEING IN TROUBLE, AS A PROCESS.
 //
 // A default used to be an event. The balloon came due, you had no cash and no
@@ -53,21 +55,7 @@ const clone = (s: GameState): GameState => cloneState(s);
  */
 function cureAllowsLoc(_cause: Workout["cause"]): boolean {
   return true;
-}
-
-/**
- * How long they let it run before the auction, by stage.
- *
- * EXPORTED BECAUSE THE STREET RUNS ON THE SAME CALENDAR. A firm on this street
- * that stops paying is not on a different clock from the player who stops
- * paying — the notice period is a statute and the filing calendar is a court's,
- * and neither one asks whose name is on the mortgage. `rivals.ts` reads the sum
- * of these two as the months a delinquent firm gets before the desks take the
- * book, so there is one answer to "how long from a missed payment to losing the
- * building" rather than one for you and an invented one for them.
- */
-export const NOTICE_M = 6;        // the cure period
-export const FORECLOSE_M = 14;    // once they have filed: 6 + 14 = 20 months from the missed payment to the deed [S] Trepp: CMBS delinquency to REO averaged 19.5 months from 2010 on (reconciled 2026-11-11; was 8, i.e. 14 months); judicial foreclosure alone 12-18+ months (Goulston & Storrs, Alston & Bird)
+}    // once they have filed: 6 + 14 = 20 months from the missed payment to the deed [S] Trepp: CMBS delinquency to REO averaged 19.5 months from 2010 on (reconciled 2026-11-11; was 8, i.e. 14 months); judicial foreclosure alone 12-18+ months (Goulston & Storrs, Alston & Bird)
 
 /**
  * HOW MUCH TIME AN EXTENSION ACTUALLY BUYS, in months.

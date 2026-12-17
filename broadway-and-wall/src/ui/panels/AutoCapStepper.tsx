@@ -1,7 +1,8 @@
 // THE AUTO-LEASE CONCESSION CAPS, AS TWO STEPPERS (owner, 2026-12-08): free
 // rent and fit-out, each in months of rent per year of term, 0-2 in tenths.
 // Off means net effective alone decides (engine/leasing.ts AutoCaps).
-import { AUTO_CAP_MAX, type AutoCaps } from "@/engine/leasing";
+import { type AutoCaps } from "@/engine/leasing";
+import { AUTO_CAP_MAX } from "@/shared/leasing";
 
 /** The size limits the policy offers, in sf (a menu, not a number the engine reads). */
 const AUTO_SF_STEPS = [2_500, 5_000, 10_000, 25_000, 50_000];

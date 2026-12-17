@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useStore } from "@/state/store";
-import { OPS_SERVICE, OPS_PLAN } from "@/engine/types";
+import { OPS_SERVICE, OPS_PLAN } from "@/shared/types";
 import { resolveRec } from "@/engine/value";
 import { isCommercial } from "@/engine/leasing";
 import { AskNudge } from "./AskNudge";

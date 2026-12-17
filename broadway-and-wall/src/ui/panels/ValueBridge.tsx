@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { BridgeKey, ValueBridge as Bridge } from "@/engine/value";
+import type { BridgeKey, ValueBridge as Bridge } from "@/shared/engineTypes";
 import { usd, usdSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 

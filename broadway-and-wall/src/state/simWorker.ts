@@ -21,11 +21,12 @@
  * test/worker-determinism.mjs runs this file under Node's worker_threads and
  * checks 24 months against the same months on one thread, byte for byte.
  */
-import { advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, helperShards, type MonthHelpers } from "@/engine/sim";
+import { advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, type MonthHelpers } from "@/engine/sim";
+import { helperShards } from "@/shared/sim";
 import { landPricesFor } from "@/engine/value";
 import { engineRs, useRustEngine } from "@/engine/landRs";
 import { engineSwitch } from "@/engine/engineSwitch";
-import type { Econ, GameState } from "@/engine/types";
+import type { Econ, GameState } from "@/shared/engineTypes";
 import { installRsDrive, type RsDrive } from "@/engine/rsDrive";
 import { loadTypedEngine, type TypedEngine } from "@/engine-rs/typed";
 import type { ParcelRecord, ParcelTable } from "@/data/types";

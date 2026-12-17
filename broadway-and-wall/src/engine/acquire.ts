@@ -1,3 +1,5 @@
+import { DEPOSIT_PCT } from "../shared/acquire";
+export { DEPOSIT_PCT };
 // ACQUISITION, AS A NEGOTIATION.
 //
 // Buying was a dice roll. You named a price, an invisible seller rolled
@@ -665,13 +667,6 @@ export function approachLive(a: { q: number; refused: boolean; ask?: number; ask
 export function approachLastM(a: { q: number; askM?: number }): number {
   return (a.askM ?? a.q) + CLOSE_WINDOW_M - 1;
 }
-/**
- * EARNEST MONEY, HARD ON SIGNATURE. One and a half per cent, which is what a
- * deposit on a building of this size actually is. Credited at closing; kept by
- * the seller if the clock runs out. [S~: commercial earnest money runs 1-3%
- * of price, going hard after diligence (broker and M&A deal guides).]
- */
-export const DEPOSIT_PCT = 0.015;
 /** auction.ts exports a DEPOSIT_PCT of its own, so the engine bundle keeps neither: this one under a name of its own (tools/rs-tables.mjs). */
 export const PSA_DEPOSIT_PCT = DEPOSIT_PCT;
 

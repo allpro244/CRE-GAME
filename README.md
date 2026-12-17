@@ -27,7 +27,7 @@ pnpm gate           # conservation / invariant gates
 - [`broadway-and-wall/HANDOFF.md`](broadway-and-wall/HANDOFF.md) — traps, open faults, current state
 - [`broadway-and-wall/CLAUDE.md`](broadway-and-wall/CLAUDE.md) — economy / engine rules
 - [`broadway-and-wall/AGENTS.md`](broadway-and-wall/AGENTS.md) — agent brief
-- [`broadway-and-wall-spec-v2.md`](broadway-and-wall-spec-v2.md) — design reference
+- [`broadway-and-wall-spec-v2.md`](broadway-and-wall/archive/broadway-and-wall-spec-v2.md): the original design spec (history)
 
 ## Agents
 

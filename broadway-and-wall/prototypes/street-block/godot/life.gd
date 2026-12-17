@@ -64,9 +64,9 @@ func build(P: Dictionary) -> void:
 
 
 var doors_last: Array = []
-func set_signs(items: Array) -> void:
+func set_signs(items: Array, changed = null) -> void:
 	var t0 := Time.get_ticks_msec()
-	signs.set_signs(items)
+	signs.set_signs(items, changed)
 	var t1 := Time.get_ticks_msec()
 	# the doors follow the signs: walked again only when they moved (on the Great City this took
 	# ~285 ms every month, for doors that had not changed; PC benchmark 2026-12-17)

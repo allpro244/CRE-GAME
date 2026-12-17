@@ -3,7 +3,7 @@
 // writes, and the LPs' view of the allocation. The engine reads the same
 // numbers (fund.ts fundSplitOf / splitCheques / fundEntitlement), so the
 // desk cannot show a split the closing would refuse.
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import { fundSplitOf, splitCheques } from "@/engine/fund";

@@ -5,10 +5,11 @@
  * classic BuyButtons stack prints (AcquireDesk.tsx): equity from `buyQuote`,
  * first-year debt service from the product's terms, NOI in place.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { buyQuote } from "@/engine/actions";
-import { PRODUCTS, onIncome } from "@/engine/debt";
+import { onIncome } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { inPlace, resolveRec } from "@/engine/value";
 import { annualPayment } from "@/ui/panels/shared";
 import type { BuyPreset } from "./nextStore";

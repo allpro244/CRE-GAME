@@ -12,10 +12,10 @@
  * (FirmTimeline). A second click opens the market. Hover only shows figures.
  */
 import { useState } from "react";
-import type { BuiltClass, EconHistoryPoint, GameState } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { BuiltClass, EconHistoryPoint, GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { marketBalance } from "@/engine/space";
-import { SECTOR_LABEL } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];

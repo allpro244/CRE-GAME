@@ -12,8 +12,8 @@
  * game, heldGame.ts), never per frame: hovering, scrubbing the calendar and
  * switching the lens only re-colour what is already here.
  */
-import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/engine/value";
 import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";

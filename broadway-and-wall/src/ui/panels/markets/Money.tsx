@@ -18,13 +18,16 @@
  *                    private owners
  */
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState } from "@/engine/types";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { SECTOR_LABEL, shortIndexOf } from "@/engine/market";
+import { shortIndexOf } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import { stayingPower, lenderBlurb } from "@/engine/lenders";
 import { bankRatePct } from "@/engine/pricing";
-import { PRODUCTS, statedLtv, onIncome, productSpread, relDiscount, lenderRelOf } from "@/engine/debt";
+import { statedLtv, onIncome, productSpread, relDiscount, lenderRelOf } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { cityLoanBook } from "@/engine/loanbook";
 import { LineChart } from "@/ui/Chart";
 import { derive } from "@/ui/derive";

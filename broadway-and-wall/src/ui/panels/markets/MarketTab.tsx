@@ -27,16 +27,19 @@
  */
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState } from "@/engine/types";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { SECTOR_LABEL, CITY_STOCK } from "@/engine/market";
+import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";
 import { availability, deliverySchedule, monthsOfSupply, marketBalance } from "@/engine/space";
-import { LEASE_BASIS, resolveRec, marketRentPsfYr, initialCondition, scoreParts, buildingGrade } from "@/engine/value";
+import { resolveRec, marketRentPsfYr, initialCondition, scoreParts, buildingGrade } from "@/engine/value";
+import { LEASE_BASIS } from "@/shared/value";
 import { marketTiPsfYr } from "@/engine/leasing";
 import { salesYear } from "@/engine/comps";
 import { cityLoanBook } from "@/engine/loanbook";
-import { PRODUCTS, statedLtv, onIncome } from "@/engine/debt";
+import { statedLtv, onIncome } from "@/engine/debt";
+import { PRODUCTS } from "@/shared/debt";
 import { stayingPower } from "@/engine/lenders";
 import { capReadLine } from "@/engine/propmarket";
 import { LineChart, BarChart, type BarGroup } from "@/ui/Chart";

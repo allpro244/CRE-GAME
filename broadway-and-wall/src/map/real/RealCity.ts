@@ -19,7 +19,7 @@ import { detailOf, paintDetail, revealDepth } from "./facadeDetail";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import maplibregl from "maplibre-gl";
 import type { BuildingVolume } from "../volume";
-import type { BuildingDesign } from "@/engine/types";
+import type { BuildingDesign } from "@/shared/engineTypes";
 import type { CityCtx, PlayerItem } from "./ctx";
 import { siteOutline, ringCentroid } from "./siteRing";
 import { PostFX } from "./post";

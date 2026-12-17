@@ -6,7 +6,7 @@
  * are 0-100 (pencils 0-200: builder's bid over price, ×100); "owners" is the
  * owning firm's index in `game.rivals` (-1 for you, -2 for a private holder).
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Lens } from "@/state/store";
 import { landRead, liveDemand, occupancy, physicalOcc, resolveRec } from "@/engine/value";

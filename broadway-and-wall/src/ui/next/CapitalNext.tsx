@@ -6,9 +6,10 @@
  */
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import { dscr, ltv, payOffDue } from "@/engine/debt";
 import { locLimit, locRate } from "@/engine/credit";
 import { resolveRec } from "@/engine/value";

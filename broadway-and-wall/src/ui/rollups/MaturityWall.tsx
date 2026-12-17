@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import { dscr } from "@/engine/debt";
 import { facilityMetrics } from "@/engine/facility";
 import { resolveRec } from "@/engine/value";

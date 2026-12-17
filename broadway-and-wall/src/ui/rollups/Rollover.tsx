@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
-import { START_YEAR } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import { resolveRec } from "@/engine/value";
 import { usd, sf } from "@/ui/format";
 import "./rollups.css";

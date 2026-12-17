@@ -12,7 +12,7 @@ import { platPreviewSVG } from "@/citygen/platPreview.mjs";
 import { initEcon, openingPriceLevel } from "@/engine/market";
 import { assetValue, initialCondition } from "@/engine/value";
 import { normalizeParcels } from "@/engine/mix";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 
 export type PlatRequest = { island: string; seed: number; size: string; dev: string; parks?: string; streets?: string };

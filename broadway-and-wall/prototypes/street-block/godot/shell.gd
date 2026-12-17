@@ -300,6 +300,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"signs":
 			sign_items = m.get("items", [])
 			if life: life.set_signs(sign_items)
+		"signs-d":
+			# only the buildings whose signs changed (lifeItems.ts signMessage): the rest are kept as they were
+			_signs_delta(m)
 		"market":
 			market = m
 			if life: life.set_market(market)
@@ -717,6 +720,33 @@ func _apply_city(payload: Dictionary) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+
+
+# {t:"signs-d"}: set the changed buildings' items, drop the gone ones, take the page's order when it moved
+func _signs_delta(m: Dictionary) -> void:
+	var by := {}
+	for it in sign_items:
+		by[str(it.get("bbl", ""))] = it
+	var changed := {}
+	for it in m.get("set", []):
+		var b := str(it.get("bbl", ""))
+		changed[b] = true
+		if not by.has(b):
+			sign_items.append(it)
+		by[b] = it
+	for b in m.get("drop", []):
+		by.erase(str(b))
+	if m.has("order"):
+		sign_items = []
+		for b in m["order"]:
+			if by.has(str(b)): sign_items.append(by[str(b)])
+	else:
+		var kept := []
+		for it in sign_items:
+			var b := str(it.get("bbl", ""))
+			if by.has(b): kept.append(by[b])
+		sign_items = kept
+	if life: life.set_signs(sign_items, changed)
 
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)

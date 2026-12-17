@@ -205,12 +205,13 @@ argument encoding and landing) and `src/state/nativeActions.ts runAction` (the f
 default: `?native-actions=1` or localStorage `bw-native-actions` = "1". With it off, the store calls TypeScript
 synchronously exactly as before.
 
-On it now: cancelRaise, closeDeal, offer (negotiate), acceptCounter, walkAway, appealTax (fileTaxAppeal). Proof:
-`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): 661 actions as
+On it now: cancelRaise, closeRaiseNow, closeDeal, offer (negotiate), acceptCounter, walkAway, appealTax (fileTaxAppeal). Proof:
+`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): 668 actions as
 TypeScript answers them, and each result held for the next action with no crossing.
 
-Left on TypeScript: closeRaiseNow. Rust's raise close (a legacy save's raise; new games cannot open one) leaves the
-households' savings different in one case (seed 550991 month 2). Fix in engine-rs month/raise.rs before moving it.
+closeRaiseNow's one difference (households' savings, seed 550991 month 2) was the test's, not Rust's: the harness
+handed TypeScript its state without the reviver, so the savers' typed arrays read as `{__ta, b64}` objects and
+TypeScript found no money to commit. Read back whole, both engines take the same local cheques.
 
 **What 2b still needs**
 

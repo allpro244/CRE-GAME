@@ -18,7 +18,7 @@ if (!process.env.RS_ACTION_E) {
   const r = spawnSync(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, RS_ACTION_E: IFACE_BUNDLE, BW_IFACE: "ts" } });
   process.exit(r.status ?? 1);
 }
-const { ACTIONS, E, parcels, bbls, adjacency, appWhere, city, reseed, replacer } = await import("./rs-action/common.mjs");
+const { ACTIONS, E, parcels, bbls, adjacency, appWhere, city, reseed, replacer, reviver } = await import("./rs-action/common.mjs");
 for (const m of ["buy", "filings"]) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
 const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 
@@ -45,7 +45,7 @@ const lane = {
 };
 
 // the store's actions on this path (state/store.ts), each with its rs-action cases and preps
-const NAMES = ["cancelRaise", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal"];
+const NAMES = ["cancelRaise", "closeRaiseNow", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal"];
 const FN = { cancelRaise: E.cancelRaise, closeRaiseNow: E.closeRaiseNow, closeDeal: E.closeDeal, negotiate: E.negotiate, acceptCounter: E.acceptCounter, walkAway: E.walkAway, fileTaxAppeal: E.fileTaxAppeal };
 const ARGS = { cancelRaise: (s, a) => [s, ...a], closeRaiseNow: (s, a) => [s, parcels, ...a], closeDeal: (s, a) => [s, parcels, ...a],
   negotiate: (s, a) => [s, parcels, ...a], acceptCounter: (s, a) => [s, parcels, ...a], walkAway: (s, a) => [s, parcels, ...a], fileTaxAppeal: (s, a) => [s, parcels, ...a] };
@@ -88,10 +88,12 @@ for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
     for (const name of NAMES) {
       const A = ACTIONS[name];
       { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
-      const x = JSON.parse(base); if (A.prep) A.prep(x);
+      const x = JSON.parse(base, reviver); if (A.prep) A.prep(x);
       const text = JSON.stringify(x, replacer);
-      for (const a of A.cases(JSON.parse(text))) {
-        const tsIn = JSON.parse(text), rsIn = JSON.parse(text);
+      for (const a of A.cases(JSON.parse(text, reviver))) {
+        // the states as a save reads them back (reviver: the households' typed arrays whole), or TypeScript reads
+        // the savers' accounts as {__ta, b64} objects and finds no money in them
+        const tsIn = JSON.parse(text, reviver), rsIn = JSON.parse(text, reviver);
         const want = FN[name](...ARGS[name](tsIn, a));
         const got = await E.nativeAnswer(FN[name], ARGS[name](rsIn, a), parcels, adjacency ?? null, call, lane);
         n++;

@@ -223,8 +223,8 @@ export function startGodotBridge() {
       if (bbls.length) send({ t: "fit", bbls, off: panelOffset() });
     }
     if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
-    if (p && s.game && s.parcels && (s.mapFilter !== p.mapFilter || s.mapFirm !== p.mapFirm)) {
-      const mm = marksMessage(s.game, s.parcels, s.mapFilter, s.mapFirm);
+    if (p && s.game && s.parcels && (s.mapFilter !== p.mapFilter || s.mapFirm !== p.mapFirm || s.lens !== p.lens)) {
+      const mm = marksMessage(s.game, s.parcels, s.mapFilter, s.mapFirm, s.lens === "listings");
       const mk = JSON.stringify(mm);
       if (mk !== marksKey) { marksKey = mk; send(mm); }
     }
@@ -271,7 +271,7 @@ export function startGodotBridge() {
       if (k !== ownedKey) { ownedKey = k; send(om); }
       // the map's pins and filter (mapMarks.ts): what is for sale, and Book / Cranes / one firm
       if (s.parcels) {
-        const mm = benchTime("marks", () => marksMessage(s.game!, s.parcels!, s.mapFilter, s.mapFirm));
+        const mm = benchTime("marks", () => marksMessage(s.game!, s.parcels!, s.mapFilter, s.mapFirm, s.lens === "listings"));
         const mk = benchTime("marks", () => JSON.stringify(mm));
         if (mk !== marksKey) { marksKey = mk; send(mm); }
       }

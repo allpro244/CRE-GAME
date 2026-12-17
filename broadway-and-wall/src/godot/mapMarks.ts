@@ -26,8 +26,9 @@ export interface MarksMessage {
   dim: number;
 }
 
-export function marksMessage(game: GameState, parcels: ParcelTable, filter: MapFilter, firmId: string | null | undefined): MarksMessage {
-  const sale = game.listings.map((l): [string, "built" | "land" | "offmkt"] =>
+export function marksMessage(game: GameState, parcels: ParcelTable, filter: MapFilter, firmId: string | null | undefined, showSale = true): MarksMessage {
+  // the red for-sale pins only while the bar's For sale lens is on (owner, 2026-12-17: always on, no way off)
+  const sale = !showSale ? [] : game.listings.map((l): [string, "built" | "land" | "offmkt"] =>
     [l.bbl, l.distress ? "offmkt" : parcels[l.bbl]?.class === "land" ? "land" : "built"]);
   const firm = filter === "firm" ? game.rivals.find((r) => r.id === firmId) : undefined;
   const pins: [string, "deed" | "crane"][] = firm ? [

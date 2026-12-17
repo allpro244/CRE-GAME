@@ -18,6 +18,7 @@ const KERB_H := 0.15
 const CELL := 150.0
 const WEAR_RANGE := 600.0       # metres: tyre and oil wear fades out past this (a few pixels wide there)
 const GROUND_TILE := 250.0      # metres: the ground mesh is cut into squares this size (culled each)
+const FURN_NEAR := 80.0         # metres: detailed furniture whole inside, simplified beyond
 const SMALL_RANGE := 260.0       # small furniture fades out past this (metres to the cell centre)
 
 var W                            # world.gd (helpers: g3, MB, _std, _flat, _load_prop)
@@ -2337,6 +2338,12 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.visibility_range_begin = TREE_SHADOW
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			W.props.append(mmi)
+			# beyond TREE_SHADOW a detailed kind draws a simplified mesh (world.gd _far_prop)
+			var far: Mesh = W._far_prop(mesh)
+			if far != null:
+				var fmm: MultiMesh = mm.duplicate()
+				fmm.mesh = far
+				mmi.multimesh = fmm
 			var near_mmi := MultiMeshInstance3D.new()
 			near_mmi.multimesh = mm
 			near_mmi.position = c
@@ -2346,6 +2353,20 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.visibility_range_end = SMALL_RANGE
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
+			# a detailed piece (some are 43,000 triangles) whole only inside FURN_NEAR, simplified to SMALL_RANGE
+			var ffar: Mesh = W._far_prop(mesh)
+			if ffar != null and kind != "chainlink":
+				mmi.visibility_range_end = FURN_NEAR
+				var fmm: MultiMesh = mm.duplicate()
+				fmm.mesh = ffar
+				var fmi := MultiMeshInstance3D.new()
+				fmi.multimesh = fmm
+				fmi.position = c
+				fmi.visibility_range_begin = FURN_NEAR
+				fmi.visibility_range_end = SMALL_RANGE
+				fmi.cast_shadow = mmi.cast_shadow
+				near_props.append(fmi)
+				out.append(fmi)
 		out.append(mmi)
 		if kind == "chainlink":
 			# the blended mesh casts no shadow: a cut-out copy throws the fence's dappled

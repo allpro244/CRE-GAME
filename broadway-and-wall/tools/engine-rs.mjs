@@ -33,7 +33,7 @@ const argv = process.argv.slice(2);
  * action does not touch the stamp, and parallel ports stop conflicting on it
  * (2026-12-15). Read off lib.rs, so a new gated module is left out too.
  */
-const GATED = new Set(["src/bin"]);
+const GATED = new Set(["src/bin", "tests"]);   // never in the shipped build (tests/: cargo test alone)
 for (const m of readFileSync(join(CRATE, "src", "lib.rs"), "utf8").matchAll(/#\[cfg\(feature = "typed-state"\)\]\s*pub mod (\w+);/g)) GATED.add(`src/${m[1]}`);
 function sources(dir = CRATE) {
   const out = [];

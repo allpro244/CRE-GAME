@@ -1,0 +1,169 @@
+# CPU use in the desktop app: measured (2026-12-17)
+
+Question (owner): when the desktop app plays a month and draws the city, does it use the PC's cores well, or do
+cores sit idle, work run twice, or work block other work?
+
+**Short answer: no.** A month runs on one core. The desktop app uses fewer cores than the browser build did: it lost
+the land-price helper cores (about -14% a month in the browser) and the month played ahead while the player reads.
+Each month the 36 MB state is encoded, sent and parsed six times between the page, Godot and the engine, and about
+0.8 s of that runs on Godot's main thread. Two steps run slower in native Rust than in TypeScript.
+
+Test case: Great City (giant) x Metropolis, 6,254 lots, the harnesses' reference map seed (`test/city.mjs`), economy seed 777, a
+state after 12 months (164 firms, ~600 listings, 36.2 MB of JSON). Machine: this cloud container, 4 cores of an
+Intel Xeon at 2.1 GHz. The owner's PC (Ryzen 7 9800X3D, 8 cores / 16 threads) will be faster per core; the shares
+should hold. Godot was used here only for CPU timings (JSON), never for frame rate.
+
+## 1. What runs on which thread
+
+### During a month (native engine on, the default)
+
+| thread | process | what it does | busy? |
+|---|---|---|---|
+| `bw-engine` | Godot | the whole month: every step, one after another (`engine-gd/src/lib.rs`) | 100% for the month |
+| Godot main | Godot | draws at 12 fps (the page sends `pause` while the clock runs, `bridge.ts`); parses the page's `state_hold` message and stringifies the `state_held` answer (`shell.gd _on_ipc`, `_send`) | light, plus two long stalls (below) |
+| Godot render / workers | Godot | the renderer at 12 fps | light |
+| page main | WebView2 | stringifies the state, wraps it in a message, parses the answer twice, holds it again in its own WebAssembly engine (`nativeMonth.ts`, `adoptInPage`) | ~0.7-1 s a month |
+| sim workers, helpers | WebView2 | **none start**: `primeAhead` and `monthCore` skip them when the native engine is on (`simClient.ts`) | idle |
+| everything else | | | idle |
+
+On a 16-thread 9800X3D that leaves **about 14 of 16 hardware threads idle** for the whole month. The browser build
+on the same PC uses the month's worker, up to 7 helper workers for land prices, and a second worker closing the next
+month ahead.
+
+Confirmed in code: `engine-rs` and `engine-gd` start no threads besides `bw-engine` (no rayon, no
+`std::thread` outside `engine-gd`); the engine's state is 24 `thread_local!`s in `engine-rs/src`.
+
+### During a frame (city view, no month running)
+
+Godot main thread, every frame: `shell.gd _process` (engine poll, label projection, hover pick), `city.gd`,
+`life.gd` driving `traffic.gd` and `people.gd` (cars and walkers stepped in GDScript, the lane queues re-sorted every
+frame), `streets.gd`, `atmosphere.gd`. Nothing uses `WorkerThreadPool` or `Thread`. The renderer is Forward+ with
+TAA and an 8192 px shadow map. **V-sync is off in `project.godot` and `Engine.max_fps` was 0**, so an idle city
+view drew as many frames as the machine allows: 221-1,032 fps on the owner's PC (CITY_TEST.md), one core and the
+GPU at full load to show a still picture.
+
+What each part of the frame costs on the PC is already measured by the benchmark's "parts off" passes (BENCH.md);
+no PC run has been sent back yet, so this report has no per-part frame numbers.
+
+## 2. Measured time for each part
+
+### A native month, entry by entry (`tools/native-bench`, 2 runs, identical states both times)
+
+Whole month: **8.4-8.5 s** natively. TypeScript on the same state: 10.5 s (Node, one core).
+
+| step | native ms | share | TypeScript ms (profile) |
+|---|---|---|---|
+| tickHouseholdRegister | 3,080 | 36% | 2,046 |
+| tickOffTape | 1,861 | 22% | 900 |
+| tickRivals | 1,225 | 14% | 1,946 |
+| reviewTape | 989 | 12% | 1,459 |
+| refreshListings | 441 | 5% | 433 |
+| tickStreetRolls | 342 | 4% | 732 |
+| tickCityGrowth | 145 | 2% | 401 |
+| the other ~90 steps | 384 | 5% | |
+| garbage collection | none | | 1,500 |
+
+TypeScript times are from a V8 CPU profile (inclusive, with the profiler's overhead), for comparison only.
+**`tickHouseholdRegister` is 1.5x slower natively and `tickOffTape` 2.1x slower** than in TypeScript: about 2 s a
+month that is a port problem, not a language one (RUST_PORT_PLAN.md already flagged `tickOffTape` and `reviewTape` on
+the small town; `reviewTape` has since become faster natively).
+
+### The state's trips each month
+
+| where | what | ms |
+|---|---|---|
+| page main | `JSON.stringify(state)` | 260 |
+| page main | the state wrapped in the `{t:"eng"}` message (escaped again) | 199 |
+| Godot main | `JSON.parse_string` of that 38.7 MB message | **347** |
+| bw-engine | `state_hold` (parse into Rust) | 157 |
+| bw-engine | the month | 8,450 |
+| bw-engine | `state_held` (out) | 90 |
+| Godot main | `JSON.stringify` of the `{t:"eng-r"}` answer | **451** |
+| Godot main, benchmark only | the same stringify again for its size (`pcb.note_out`) | ~450 |
+| page main | parse the answer message | 93 |
+| page main | `JSON.parse(state, rsReviver)` | 214 |
+| page main | the same text held again in the page's WebAssembly (`ifaceAdopt`) | not measured here; ~160+ (native `state_hold` is 157) |
+
+About **1.6 s of CPU a month goes to moving the state**, ~0.8 s of it on Godot's main thread in two single frames
+(the city freezes for ~0.35 s and ~0.45 s). In a Year or Skip span this repeats every month: `nativeSpan` sends the
+state in and out for each month, though the engine already holds the month it just played.
+
+Town load (`parcels_load` + `adjacency_load`, only when lots are cut): 15 ms natively.
+
+### Can more engine threads run? (`tools/native-bench`, THREADS=1,2,3)
+
+Each thread loads its own town and state (the `thread_local!`s isolate them) and plays the same month:
+
+| engine threads | wall | every thread's month identical, byte for byte, to one thread's |
+|---|---|---|
+| 1 | 9,066 ms | yes |
+| 2 | 9,213 ms | yes |
+| 3 | 9,502 ms | yes |
+
+They scale almost perfectly (+5% at 3 threads on 4 cores): memory bandwidth is not the limit, and a second engine
+thread is safe today with no change to the engine.
+
+## 3. Cores idle
+
+- During a month: ~14 of 16 hardware threads on the owner's PC (1 engine thread, Godot and the page nearly idle
+  apart from the state's trips).
+- Between months, while the player reads: all but Godot's main thread. The browser build used this time to close the
+  next month ahead; the desktop app does not (`primeAhead` returns when the native engine is on).
+- In the city view: the opposite fault. Godot's main thread ran flat out for frames nobody needs (fixed, see 5).
+
+## 4. Work done twice
+
+1. **The state is held twice**: natively (the month) and in the page's WebAssembly (`?iface=rs`, the screens'
+   synchronous reads). Two copies of a 36 MB state, and a second parse every month. Known and by design for now
+   (RUST_PORT_PLAN.md phase 6, item 3), but it costs ~0.2 s a month and the memory.
+2. **The state is JSON-encoded inside JSON** both ways, and parsed on Godot's main thread only to pull one string out.
+3. **The state is sent in again each month** although the engine still holds the state it returned, unless the
+   player acted in between.
+4. **The engine's code is loaded twice**: native (engine-gd) and the 13 MB typed WebAssembly on the page. From the
+   code, a *second* WebAssembly load in the page happens only if a sim worker starts (a month the native engine could
+   not play, or `primeAhead` firing before `eng-ready` arrives); each such worker, and each helper, fetches its own
+   13 MB copy. Not reproduced here (no WebView2). The benchmark now records it (see 6).
+5. The benchmark stringifies every outgoing message twice (`pcb.note_out`), inflating its own month times by ~0.45 s.
+
+## 5. Fixes, ranked by gain per day of work
+
+| # | fix | expected gain | cost | behaviour change? |
+|---|---|---|---|---|
+| 1 | **Cap the city's frame rate at the screen's refresh** outside the benchmark (**done in this PR**, `shell.gd _apply_pause`) | idle city view: from 221-1,032 fps to the monitor's rate; a core and most GPU power freed. Months are unchanged (already 12 fps) | 0.1 day | none (the benchmark stays uncapped) |
+| 2 | **Play the next month ahead natively**: a second engine thread (`bw-engine-ahead`) starts the month after the settled state; Advance on the same state takes its answer | Advance after a normal read: ~8.5 s to near 0. Proven safe above (two engines, identical months) | 2-3 days | none |
+| 3 | **Fix the two slow native steps** (`tickHouseholdRegister`, `tickOffTape`): profile, find the memo or index TypeScript keeps and the port rebuilds | ~2 s of 8.5 s, ~24% of every month and span | 2-4 days | none (rs-step / rs-drive prove it) |
+| 4 | **Stop the JSON-in-JSON on Godot's main thread**: `engine_link.gd` hands the page's raw message to `BwEngine`, which parses it and writes the answer message on the engine thread; and `pcb.note_out` measures the length once | ~0.8 s of Godot main-thread stalls a month gone (two frozen frames), ~0.45 s more under the benchmark | 1 day | none |
+| 5 | **Keep the state held across months**: skip `state_hold` when the page's state is the one the engine returned (no action since); in spans, play month after month on the held state and send out only what the stop rule reads | ~0.7 s a month (page stringify, wrap, Godot parse, hold); more in Year and Skip | 1-2 days | none |
+| 6 | **Land prices on helper engine threads** (the browser's option 2 step 1, natively): N threads with the town and the land market price their share of lots as the firms' turn opens | ~10-15% a month (the browser's measured -14%) | 2-3 days | none (`helpers-determinism` style check) |
+| 7 | **Households' search in parallel**: 36% of the month. If the scoring of flats is read-only and the choices are applied in a fixed order afterwards, the scoring can split across threads with identical results | up to ~25-30% of the month; unknown until the step is read | 3-5 days to find out and build | none if the split is exact |
+| 8 | **Traffic and people off the main thread** (`WorkerThreadPool` for `traffic._step` / `people._step`, or a compiled step) | unknown until the PC benchmark's `life` / `traffic` / `people` passes come back | 2-4 days | none |
+| 9 | **Firms decide at the same time** (ENGINE_SPEED_OPTIONS.md option 2) | firms' steps are ~48% of the native month; ~1.5x on a late month | weeks | **yes, needs the owner's approval** |
+
+Suggested order: 2, 3, 4, 5 (all exact, together about a week, and a month click would go from ~10 s of wall time to
+near instant when the player reads, and to ~6 s when they do not), then 6 and 7, then the PC frame data for 8.
+
+## 6. What this PR changes
+
+- `shell.gd`: the frame cap (fix 1).
+- `engine-rs/src/month/runner.rs`: an opt-in timer for each entry of the month (`profile_start` / `profile_take`).
+  Off unless a bench turns it on; it only reads the clock. The shipped WebAssembly does not include it (the month
+  module is behind `typed-state`, so the pkg stamp is unchanged).
+- `tools/native-bench`: brought up to date (the runner has no `firmsYield` entry any more) and now times a whole
+  month entry by entry and runs 1..k engines side by side with a byte-for-byte check.
+- `src/godot/bench.ts`: the start-up record now carries `page_cores`, `sim_helpers` (sim workers started, 0 expected
+  under the native engine) and `page_wasm_fetches` (how many times the page fetched the typed WebAssembly).
+
+## 7. For the owner
+
+One PC benchmark run would fill in the frame side: `bench.ps1 -Quick` (30-40 min, BENCH.md), then send the zip.
+It gives the cost of traffic, people and every other part of the frame on the real machine, and the new start-up
+fields answer whether the WebAssembly loads twice there.
+
+## How to repeat
+
+```
+pnpm engine
+mkdir -p out/g12 && OUT=out BW_SIZE=giant BW_DENSITY=metropolis node --max-old-space-size=8000 tools/native-bench/dump-giant.mjs 12
+cargo build --release --manifest-path tools/native-bench/Cargo.toml
+THREADS=1,2,3 tools/native-bench/target/release/native_bench out/g12 '["<bbl>", ...]'
+```

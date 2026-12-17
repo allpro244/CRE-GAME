@@ -461,7 +461,10 @@ var fps_t := 0.0
 func _apply_pause() -> void:
 	if life:
 		life.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
-	Engine.max_fps = 12 if paused else 0
+	# live city: no faster than the screen (CPU_USE_REPORT.md: v-sync is off, so an idle city drew 200-1,000 frames a
+	# second and kept Godot's thread busy beside the engine thread and the web view); the PC benchmark stays uncapped
+	var hz := int(round(DisplayServer.screen_get_refresh_rate()))
+	Engine.max_fps = 12 if paused else (0 if pcb or hz <= 0 else hz)
 
 
 func _process(delta: float) -> void:

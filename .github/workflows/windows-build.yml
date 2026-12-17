@@ -82,6 +82,18 @@ jobs:
           (cd broadway-and-wall/engine-rs && (rustup show active-toolchain || rustup toolchain install))
           (cd broadway-and-wall/engine-gd && (rustup show active-toolchain || rustup toolchain install))
           (cd broadway-and-wall/engine-rs && (wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force))
+      # the last build's outputs (owner, 2026-12-16: builds too slow): release.sh skips each step whose inputs
+      # are unchanged (its .stamp-* files), and Godot's import cache in out/proj reimports only what changed
+      - uses: actions/cache@v4
+        with:
+          path: |
+            broadway-and-wall/prototypes/street-block/assets
+            broadway-and-wall/prototypes/street-block/.stamp-*
+            broadway-and-wall/public/engine-rs-typed
+            broadway-and-wall/dist
+            ${{ runner.temp }}/out/proj
+          key: winbuild-out-${{ github.sha }}
+          restore-keys: winbuild-out-
       - name: the release build (tools/release.sh)
         run: bash broadway-and-wall/prototypes/street-block/tools/release.sh "$RUNNER_TEMP/out"
       - name: the logs, when it fails

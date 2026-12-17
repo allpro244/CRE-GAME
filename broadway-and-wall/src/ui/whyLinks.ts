@@ -3,7 +3,7 @@
 // market.ts `market.rent`, propmarket.ts `market.cap`, citygov.ts); these read
 // the marks, and write the one line a screen puts on top of the chain: how
 // its own number is made from the market's. Pure reads.
-import type { BuiltClass, GameState } from "@/engine/types";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import { whyAt, whyGet, whyLatest } from "@/engine/why";
 import { lenderByName } from "@/engine/lenders";
 

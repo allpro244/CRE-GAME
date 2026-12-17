@@ -1,14 +1,15 @@
 import { AskNudge } from "./AskNudge";
 import { marketRentFor } from "@/engine/leasing";
 import { dominantUse } from "@/engine/mix";
-import type { BuiltClass } from "@/engine/types";
+import type { BuiltClass } from "@/shared/engineTypes";
 import { askPctOfStance } from "@/engine/value";
 import { useState } from "react";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import type { Holding, LOI, Tenant } from "@/engine/types";
+import type { Holding, LOI, Tenant } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { monthLabel, autoLeaseOnClose, planSpec } from "@/engine/types";
+import { autoLeaseOnClose, planSpec } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
 import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
 import {

@@ -8,9 +8,9 @@
  */
 import { useState } from "react";
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { inPlace, resolveRec } from "@/engine/value";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { usd } from "@/ui/format";

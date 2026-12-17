@@ -3,7 +3,7 @@
 // off the same records MapView reads: a sale instruction (listed; an unsolicited approach is
 // somebody else's idea, not a listing), a covenant sweep on its senior or mezz paper (1), a
 // workout file open with the lender (2). The map bar's Mine (ownedMark) off: nothing is marked.
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 
 export interface OwnedStatus { listed?: boolean; distress?: 1 | 2 }
 export interface OwnedMessage { t: "owned"; bbls: string[]; status: Record<string, OwnedStatus> }

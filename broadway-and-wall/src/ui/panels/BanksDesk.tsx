@@ -1,7 +1,7 @@
 import { useState, Fragment } from "react";
 import { districtLabelOf } from "@/engine/mix";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/engine/value";
 import { lenderHealth, capitalRatio, lenderBlurb, targetCapital, cashSplit, depositApy, insuredLimit, stayingPower } from "@/engine/lenders";
 import { bankRatePct } from "@/engine/pricing";

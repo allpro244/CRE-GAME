@@ -38,7 +38,7 @@
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { derive } from "@/ui/derive";
-import type { BuiltClass, EconHistoryPoint, GameState } from "@/engine/types";
+import type { BuiltClass, EconHistoryPoint, GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { netEquivalentRent, resolveRec, landRead, rentableFromSpec, flatsRollPsf, useRentableSf } from "@/engine/value";

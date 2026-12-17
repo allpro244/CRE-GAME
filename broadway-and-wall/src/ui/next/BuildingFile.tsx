@@ -6,9 +6,9 @@
 import { LandDesk } from "@/ui/panels/PropertyDesks";
 import { useEffect, useState } from "react";
 import { useStore, type PropertyTab } from "@/state/store";
-import type { GameState, Holding } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import {
   initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, ownedHoldingNoiYrFromRec, resolveRec,
 } from "@/engine/value";

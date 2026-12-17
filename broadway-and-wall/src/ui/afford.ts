@@ -9,7 +9,7 @@
  * open product will write, and all cash is price plus closing. Market's
  * "Within reach" filter and the buy file both read this one function.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { buyQuote } from "@/engine/actions";
 import { onIncome } from "@/engine/debt";

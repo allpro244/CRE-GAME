@@ -15,7 +15,7 @@
  * the car park in front, the open ground on the street. The engine prices areas and
  * counts, not a drawing, so nothing here claims the lot's real outline.
  */
-import type { ProductSite } from "@/engine/products";
+import type { ProductSite } from "@/shared/engineTypes";
 import { sf } from "@/ui/format";
 
 export type PlanKind = "excess" | "court" | "building" | "parking" | "open";

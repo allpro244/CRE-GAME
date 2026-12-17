@@ -16,7 +16,7 @@
  *
  * READ ONLY: no state, no dice.
  */
-import type { BuiltClass, BuiltRecord, GameState } from "@/engine/types";
+import type { BuiltClass, BuiltRecord, GameState } from "@/shared/engineTypes";
 import { BUILT_CLASSES } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { flatsRollPsf, heldOccupancy, ownedHoldingValue, resolveRec, useRentableSf } from "@/engine/value";

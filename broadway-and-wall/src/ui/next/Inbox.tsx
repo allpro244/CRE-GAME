@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { usd } from "@/ui/format";
 import { useNext } from "./nextStore";
 import { buildInbox, snooze, type InboxItem, type InboxVerb } from "./inboxData";

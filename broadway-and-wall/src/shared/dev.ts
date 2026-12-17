@@ -1,6 +1,6 @@
 // Moved from src/engine/dev.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { CapProgram } from "../engine/dev";
+import type { CapProgram } from "@/shared/engineTypes";
 
 /**
  * THE TERM YOU SHOP. Build-to-suit paper runs long because the building is

@@ -40,6 +40,7 @@
  * 2011) — the same comparator the town's price level reads.
  */
 import PEERS from "@/data/peerCities.json";
+import { PEER_SOURCES } from "../shared/peers";
 import type { GameState } from "./types";
 import { START_YEAR } from "./types";
 import { RENT_BASE } from "./market";
@@ -166,4 +167,4 @@ export function cityRankings(s: GameState, townName: string): { year: number; re
   return { year, recordEnds: lastYear(DATA.cities[0].pop), rows };
 }
 
-export const PEER_SOURCES = DATA.sources;
+export { PEER_SOURCES };

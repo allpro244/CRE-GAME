@@ -7,7 +7,7 @@
 // table alone.
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState, Tenant } from "@/engine/types";
+import type { BuiltClass, GameState, Tenant } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { INDUSTRIES, INDUSTRY_IDS } from "@/engine/industries";

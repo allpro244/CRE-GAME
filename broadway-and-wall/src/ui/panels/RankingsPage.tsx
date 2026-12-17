@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { cityRankings, PEER_SOURCES, type RankRow } from "@/engine/peers";
+import { cityRankings, type RankRow } from "@/engine/peers";
+import { PEER_SOURCES } from "@/shared/peers";
 
 /**
  * THE LEAGUE TABLE. Your town against thirty-two real US cities of its era —

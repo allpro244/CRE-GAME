@@ -164,3 +164,18 @@ Step 2, next batch: non-finite numbers now cross as a marked string (`actions/mo
 reviver), which wraps landRead and economyByIndustry; positionOf and heldByRaises (Rust already had both; the UI
 imported them through re-exports the generator does not follow); new arms for streetView, saleExchangeLadder;
 ownReadOf wrapped for the player's own reader (`you`).
+
+### Step 5 groundwork: what the app still imports from the engine
+
+`node tools/no-engine-imports.mjs` counts the app's imports of `src/engine` (outside the engine, its Rust bridge and
+the switch's wrappers). At this PR: **600 imports of values in 130 files, 16 type-only in 16 files** (before: 688
+and 145).
+
+| moved | where |
+|---|---|
+| every type-only import of the app (56 types from 18 modules) | `src/shared/engineTypes.ts`, one file of `export type` lines; the declarations move into it when `src/engine/` goes |
+| the product catalogue, whole (productOf, productsForUse, PRODUCT_TYPES, ...) | `src/shared/products.ts`; `engine/products.ts` re-exports it (the interface generator follows that) |
+| monthLabel, negId, partyKey, TAX_RATE, MILL_RATE, PEER_SOURCES | `src/shared/{types,negotiation,value,peers}.ts`, verbatim |
+
+Left in the engine on purpose: successorBar (reads the fund's ledger, fundDeployment), the industries tables (built
+by code, not literals).

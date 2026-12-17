@@ -27,8 +27,8 @@
  */
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";

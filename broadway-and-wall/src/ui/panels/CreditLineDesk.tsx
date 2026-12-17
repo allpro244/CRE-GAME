@@ -2,7 +2,7 @@ import { useState } from "react";
 import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { lineCovenant, locRate, locAvailable, spendable, lineLender } from "@/engine/credit";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { usd, pct } from "@/ui/format";
 import { Big } from "@/ui/panels/shared";

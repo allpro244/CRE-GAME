@@ -1,7 +1,7 @@
 // Moved from src/engine/value.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { GradeKey, PartId } from "../engine/value";
-import type { BuiltClass } from "../engine/types";
+import type { GradeKey, PartId } from "@/shared/engineTypes";
+import type { BuiltClass } from "@/shared/engineTypes";
 
   // held against change orders; unspent is yours
 
@@ -224,3 +224,7 @@ export const GROUND_FMV_RESET_M = 240;
 
 // [K: renovation time is a judgement, no schedule survey checked.]
 export const RENO_MONTHS = 6;
+
+export const MILL_RATE = COMMERCIAL_EFFECTIVE / ASSESS_RATIO;
+/** The bill per dollar of ROLL value at the adopted rate: mill rate x assessment ratio [D]. */
+export const TAX_RATE = MILL_RATE * ASSESS_RATIO;

@@ -10,9 +10,9 @@
  */
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import type { GameState, LOI } from "@/engine/types";
+import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import { initialCondition, marketRentPsfYr, resolveRec } from "@/engine/value";
 import { blendExtendQuote, exclusiveFeeRate, loiSigningCash, occupancyRead, vacantSf } from "@/engine/leasing";

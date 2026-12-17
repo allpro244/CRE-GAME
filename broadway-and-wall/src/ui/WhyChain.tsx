@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { whyChain } from "@/engine/why";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import "./why.css";
 
 /**

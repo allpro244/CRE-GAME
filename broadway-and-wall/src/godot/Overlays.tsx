@@ -7,7 +7,7 @@
 // (10 px down), a pop's bottom 26 px up.
 import { useEffect, useRef } from "react";
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import { badgeSig, cachedBadges, calloutFor, routeTo, popsFor, LIFE_MS } from "@/ui/mapFacts";
 import { projection, screenAt } from "./projection";
 import "@/map/badges.css";

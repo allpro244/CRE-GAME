@@ -1,5 +1,5 @@
 /** UI re-export — routing logic lives in engine for harness coverage. */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import {
   routeAttention as routeAttentionEngine,

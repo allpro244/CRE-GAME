@@ -15,7 +15,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 
 type Run = { t0: number; m0: number; cap: number };
 let run: Run | null = null;

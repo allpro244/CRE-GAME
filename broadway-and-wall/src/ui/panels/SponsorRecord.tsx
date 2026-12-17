@@ -1,5 +1,5 @@
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { sponsorStanding } from "@/engine/sponsor";
 
 // What the lending market remembers about you. Only shown once there is

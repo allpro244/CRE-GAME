@@ -1,14 +1,14 @@
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/engine/value";
 import {
   lenderHealth, capitalRatio, lenderBlurb, stayingPower, lenderConstitution, lenderPressure, marketDepositRate,
 } from "@/engine/lenders";
-import type { Lender } from "@/engine/lenders";
+import type { Lender } from "@/shared/engineTypes";
 import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, singleNameCap, lenderRelOf, relDiscount, creditDiscount, relAdvance, underwritingStandards, standardsWord, productSpread, onIncome } from "@/engine/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { bankRatePct, lossClassOf, costFloor } from "@/engine/pricing";
-import type { LossClass } from "@/engine/pricing";
+import type { LossClass } from "@/shared/engineTypes";
 import { shortIndexOf } from "@/engine/market";
 import { cityLoanBook } from "@/engine/loanbook";
 import { lineLender } from "@/engine/credit";

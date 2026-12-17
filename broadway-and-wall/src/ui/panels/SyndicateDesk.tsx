@@ -1,5 +1,5 @@
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { ffAvailable, syndicateView } from "@/engine/syndicate";
 import { reputationNow, rankStreet, playerTerms, termsLine, bandIdx, nextBandNeeds, scaleMult } from "@/engine/reputation";
 import { BANDS } from "@/shared/reputation";

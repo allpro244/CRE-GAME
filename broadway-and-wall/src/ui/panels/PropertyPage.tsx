@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { returnsToDate } from "@/engine/standing";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { initialCondition, initialCondIdx, marketAppraisal, marketValueBridge, ownedHoldingNoiYr, resolveRec, operatingStatement, remainingAbatement, inPlace, assetValue, landValue } from "@/engine/value";
 import { DEV_MARGIN } from "@/shared/value";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";

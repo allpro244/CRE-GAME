@@ -4,8 +4,8 @@
 // the single desk.
 import { useState } from "react";
 import Slider from "@/ui/Slider";
-import type { GameState, LOI } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, LOI } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";

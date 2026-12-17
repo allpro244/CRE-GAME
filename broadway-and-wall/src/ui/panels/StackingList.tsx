@@ -1,6 +1,6 @@
 // FLOORPLATE STACKING — a list, not a diagram. Tenant / vacant block per floor.
-import { monthLabel } from "@/engine/types";
-import type { GameState, Holding, Tenant } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
 import { BizLink } from "@/ui/BizSheet";
 import type { ParcelRecord } from "@/data/types";
 import { assignTenantFloors, blocksOf, stacksOf } from "@/engine/plates";

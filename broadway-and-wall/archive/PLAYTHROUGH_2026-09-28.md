@@ -3,7 +3,7 @@
 **No playtest in this repository is based on Manhattan. Every number here is on a
 generated city.**
 
-The September deep playthrough (`PLAYTHROUGH_2026-09.md`) played the engine
+The September deep playthrough (`archive/PLAYTHROUGH_2026-09.md`) played the engine
 the way a principal would and drove the UI to scan it for `NaN`s. This one sat
 in the chair of somebody who has never seen the game: start a town, read the
 screen, believe what it says, buy something, and see whether the next screen

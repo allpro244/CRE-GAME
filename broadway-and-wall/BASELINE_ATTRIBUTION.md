@@ -349,7 +349,7 @@ propping up, not a reason to revert the correction.
 
 ## Previous ruler: the realism batch — exits, sheds, sweep rate, recessions, land floors (SAVE_VERSION unchanged)
 
-Six mechanisms landed between this ruler and the last (see REALISM_AUDIT_2026-08.md
+Six mechanisms landed between this ruler and the last (see archive/REALISM_AUDIT_2026-08.md
 "WHAT WAS FIXED"): the per-class surplus-exit valve, light industrial on fringe C
 corridors, street retail reading the retail gap, the policy-linked sweep rate with
 taxed deposit interest, recession-sized natPull, effective-rent reads in

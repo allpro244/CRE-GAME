@@ -1,0 +1,34 @@
+# Docs index: which plan to read for which task
+
+Read only the entry that matches your task. Finished reports live in `broadway-and-wall/archive/` (history, not instructions).
+
+- Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`
+  (the loan book, the price law, and the handoff for rival per-loan debt).
+- Lenders' appraisals (a refinance reads January's value; one appraisal per loan date; desks differ in terms, not values) and the missing credit cycle: `broadway-and-wall/LENDER_APPRAISAL_PLAN.md` (plan for the owner, 2026-12-12; findings in `PLAYTEST_ECONOMY.md`).
+- Empty buildings selling like let ones / lease-up risk / a premium for signed leases / core money buying vacancy: `broadway-and-wall/LEASE_RISK_PLAN.md` (owner, 2026-12-14; measured with `tools/mdga/empty-flip.mjs` and `tools/mdga/lease-risk.mjs`).
+- Banks' margins / spreads too wide / making lenders compete deal by deal: `broadway-and-wall/BANKING_COMPETITION_PLAN.md`.
+- Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player): `broadway-and-wall/FIRM_CHARACTER_PLAN.md`; measured with `tools/firm-variety.mjs`.
+- Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
+- Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
+- Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
+- Rents by asset class collapsing (50-year runs, find the cause): `broadway-and-wall/RENT_COLLAPSE_HANDOFF.md`.
+- Buyers all think alike / selling negotiation feels scripted / builder firms as buyers: `broadway-and-wall/BUYERS_HANDOFF.md`.
+- The competitor rebuild (what the new system does, what is removed, what is kept, the order): `broadway-and-wall/COMPETITORS_REBUILD_PLAN.md`.
+- Its step 1 data model (firm, plan library, negotiation, holders; for the owner to approve before engine code): `broadway-and-wall/COMPETITORS_DATA_MODEL.md`.
+- Its step 5 design (one negotiation rulebook: holders' floors, then alternating offers with deadlines and no dice; 13 small PRs): `broadway-and-wall/COMPETITORS_STEP5_NEGOTIATION.md`.
+- Its step 6 design (the firm's month: position, team, deadlines, reviews, capital; 25 PRs in order): `broadway-and-wall/COMPETITORS_STEP6_FIRM_MONTH.md`.
+- Building quality / score / condition / capital plan / one-off works redesign: `broadway-and-wall/BUILDING_QUALITY_PLAN.md` (absorbs `archive/CAPEX_WORKS_PLAN.md`; plan for the owner, 2026-12-14).
+- Apartments / flats leasing (the player's flats let by households, lease by lease; the flats card; the ask): `broadway-and-wall/FLATS_LEASING_PLAN.md`.
+- How renters find and choose a flat (the +5-10% wall, instant fill at market, renters' search, tastes, deadlines, renewals against the street): `broadway-and-wall/FLATS_SEARCH_PLAN.md` (plan for the owner, 2026-12-14).
+- Leasing broker / exclusive (it buys reach: every tenant rep hears of the space at once; `reachOf`): `broadway-and-wall/LEASING_BROKER_PLAN.md`.
+- Speed / "the game gets slower every year": `broadway-and-wall/OPTIMIZATION_HANDOFF.md`.
+- More cores / firms deciding at the same time / rewriting the engine in Rust or C++ (measured kernels): `broadway-and-wall/ENGINE_SPEED_OPTIONS.md`.
+- Moving the engine to Rust (WebAssembly; the phases, the parity traps, the trial and its gate): `broadway-and-wall/RUST_PORT_PLAN.md` (phases 0–1 approved 2026-12-12; the desktop app is the destination).
+- Firms underwrite every listing / buyer screen and team reads / the listing-pricing share of a month: `broadway-and-wall/BUYER_SCREEN_PLAN.md` (approved and landed 2026-12-11).
+- UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
+- Fixing playtest 3's UI findings (one answer per number, silent events, ask gaps, Portfolio speed; ~30 PRs in order): `ui-revamp/PLAYTEST_UI_FIX_PLAN.md`, evidence in `ui-revamp/PLAYTEST_UI.md`.
+- City → Markets revamp (Today page, market clock, build spread, money strip, one market's page): `ui-revamp/MARKETS_PLAN.md`.
+- Build desk / build studio (the showpiece: one drawing you shape, a market study with evidence, the job after ground breaks; measured findings and PRs in order): `ui-revamp/BUILD_DESK_PLAN.md`.
+- The studio's design feels overwhelming / shape, look, facade, steps, landmark in one place (the Design panel under the drawing): `ui-revamp/DESIGN_PANEL_PLAN.md`.
+- Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
+  instruments in `broadway-and-wall/tools/mdga/`.

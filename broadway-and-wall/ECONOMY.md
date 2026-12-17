@@ -922,7 +922,7 @@ caps of 8-8.4 on a 3% ten-year — and then healed in three years as vacancy
 came off 17.5% and credit reopened. The engine's glut does not heal: office
 vacancy sits at **23.4% in the median cheap-money month** and 33% in the
 depression ones, against a US national peak of ~19.5% (1991, 2024). That is
-`REALISM_AUDIT_2026-08.md` §1 — standing stock has no exit, so a glut cannot
+`archive/REALISM_AUDIT_2026-08.md` §1 — standing stock has no exit, so a glut cannot
 clear — read through the cap rate. The cap is pricing the vacancy honestly;
 the vacancy is the fake number.
 
@@ -978,7 +978,7 @@ central bank's aggressiveness and not the cap's to fix.
 
 Two upstream faults, both named before, both larger than a cap-rate change:
 
-1. **The glut has no exit** (`REALISM_AUDIT_2026-08.md` §1). Office vacancy
+1. **The glut has no exit** (`archive/REALISM_AUDIT_2026-08.md` §1). Office vacancy
    runs 17.6% at the century median and 33% in a depression, because no class
    but industrial can mothball, demolish or convert. Until standing stock can
    leave, `vacRisk` will price a vacancy no real market has had, and the +2.0
@@ -1527,7 +1527,7 @@ counter prints the same band the tape does, with the phase named.
 
 Four places where a desk printed one number and the world ran on another,
 found by playing thirty years three times through the engine's own actions
-(`PLAYTHROUGH_2026-09.md`). None of them is a coefficient; each is a reader
+(`archive/PLAYTHROUGH_2026-09.md`). None of them is a coefficient; each is a reader
 that had two answers.
 
 ## A delivered building's condition

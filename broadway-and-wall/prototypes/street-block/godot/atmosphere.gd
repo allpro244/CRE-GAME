@@ -64,6 +64,8 @@ var _wet := 0.0
 var _snow := 0.0
 var _cover := 0.35
 var _haze := 1.0
+var view_dist := 0.0            # the map camera's distance (city.gd); 0 at street level and walking
+var _fog_street: Array = []     # the weather's haze as seen from the street: begin, end, density, height density
 var _sat := 1.0
 var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
@@ -384,8 +386,9 @@ func _update() -> void:
 	# which went lavender), warmer at low sun
 	var hl := hor.get_luminance()
 	var fog_col := Color(0.66, 0.74, 0.86).lerp(Color(0.95, 0.8, 0.62), low_sun * 0.3) * clampf(hl * 1.1, 0.4, 1.0)
-	# under cloud the haze is lit by a grey sky, not the sun: darker, so the street keeps its contrast
-	env.fog_light_color = fog_col.lerp(grey, dull) * (1.0 - dull * 0.3)
+	# under cloud the haze is lit by a grey sky, not the sun: a little darker, so the street keeps its
+	# contrast, but never a dark grey wash (from above the haze is what the whole city sits in)
+	env.fog_light_color = fog_col.lerp(grey, dull * 0.6) * (1.0 - dull * 0.12)
 	env.fog_light_energy = 1.0
 	# depth haze: clear for the first ~1.2 km (the town reads crisp), then thickening to
 	# the horizon; a fair day's visibility (~30 km) sets how far it goes
@@ -408,6 +411,8 @@ func _update() -> void:
 	env.fog_sun_scatter = 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
+	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]
+	_view_fog()
 
 	# exposure and grading: rich and warm, never grey; golden hour richer still
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
@@ -1011,3 +1016,24 @@ func _physics_process(_d: float) -> void:
 				rain.global_position = Vector3(c.x, maxf(c.y, 2.0) + 25.0, c.z)
 				pm.emission_box_extents = Vector3(half, 1.0, half)
 			rain.visibility_aabb = AABB(Vector3(-half - 5, -60, -half - 5), Vector3(half * 2 + 10, 90, half * 2 + 10))
+
+
+# The weather's haze is set for a person in the street: in snow a street 600 m off is gone. From the map
+# camera high above, that same haze greys out the whole city (owner, 2026-12-17: "grey and gloomy from
+# afar"). The further out the camera, the further the clear air reaches, so the city stays readable and the
+# haze still softens the far edge and the horizon.
+func set_view_dist(d: float) -> void:
+	if absf(d - view_dist) < maxf(view_dist, 1.0) * 0.05:
+		return
+	view_dist = d
+	_view_fog()
+
+
+func _view_fog() -> void:
+	if _fog_street.is_empty():
+		return
+	var k := smoothstep(120.0, 1200.0, view_dist)   # 0 in the street, 1 looking down on the city
+	env.fog_depth_begin = lerpf(_fog_street[0], maxf(_fog_street[0], view_dist * 0.9), k)
+	env.fog_depth_end = lerpf(_fog_street[1], maxf(_fog_street[1], view_dist * 4.0), k)
+	env.fog_density = lerpf(_fog_street[2], _fog_street[2] * 0.65, k)
+	env.fog_height_density = lerpf(_fog_street[3], 0.0, k)

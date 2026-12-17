@@ -75,8 +75,10 @@ jobs:
             ~/.rustup/toolchains
             broadway-and-wall/engine-rs/target
             broadway-and-wall/engine-gd/target
-          key: winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}
-          restore-keys: winbuild-rust-
+          key: winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}-
+            winbuild-rust-
       - name: Rust toolchains and wasm-bindgen
         run: |
           (cd broadway-and-wall/engine-rs && (rustup show active-toolchain || rustup toolchain install))
@@ -95,6 +97,10 @@ jobs:
           key: winbuild-out-${{ github.sha }}
           restore-keys: winbuild-out-
       - name: the release build (tools/release.sh)
+        # QUICK: the Windows build only (no Linux library, export or smoke test: the owner plays on Windows);
+        # the export is still checked for script errors
+        env:
+          QUICK: "1"
         run: bash broadway-and-wall/prototypes/street-block/tools/release.sh "$RUNNER_TEMP/out"
       - name: the logs, when it fails
         if: failure()

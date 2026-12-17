@@ -1608,6 +1608,7 @@ const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 
 # car shader: one car kit for the moving and the parked
 const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
 const TREES := ["tree_plane", "tree_plane_y", "tree_locust", "tree_locust_y", "tree_pear", "tree_pear_y"]
+const TREE_SHADOW := 450.0       # metres: LOD trees cast shadows inside, not beyond
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
@@ -2255,10 +2256,15 @@ func _batch(kind: String, xs: Array) -> Array:
 	# draws it with one MultiMesh: a MultiMesh a surface made 7,200 of them for 33,000 props
 	var sets := []
 	if kind in TREES:
-		sets.append([_merged(kind), 0.0, TREE_NEAR])
-		sets.append([_merged(kind + "_lod"), TREE_NEAR, 1500.0])
+		sets.append([_merged(kind), 0.0, TREE_NEAR, true])
+		# the LOD casts a shadow only to TREE_SHADOW: past it a tree's shadow is a few pixels in the far
+		# shadow splits, yet every LOD tree out to 1.5 km was drawn again into each split (the PC benchmark:
+		# shadows off took Great City fly-low at ultra from 18.8 to 22.7 fps, 2,655 -> 998 draw calls)
+		var lod := _merged(kind + "_lod")
+		sets.append([lod, TREE_NEAR, TREE_SHADOW, true])
+		sets.append([lod, TREE_SHADOW, 1500.0, false])
 	else:
-		sets.append([_merged(kind), 0.0, 0.0])
+		sets.append([_merged(kind), 0.0, 0.0, true])
 	for st in sets:
 		var mesh: Mesh = st[0]
 		if mesh == null:
@@ -2299,9 +2305,21 @@ func _batch(kind: String, xs: Array) -> Array:
 			# trees read from the air: their own ranges, not the props' tier range
 			mmi.visibility_range_begin = st[1]
 			mmi.visibility_range_end = st[2]
+			if not st[3]:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tree_mmis.append(mmi)
 		elif kind in FAR:
+			# far props (parked cars, signals, shelters, boats...) are drawn out to the tier's prop range
+			# (3 km): only the copy inside TREE_SHADOW casts a shadow, so the sun's far shadow splits do not
+			# draw every one of them again. Both copies share the one MultiMesh.
+			mmi.visibility_range_begin = TREE_SHADOW
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			W.props.append(mmi)
+			var near_mmi := MultiMeshInstance3D.new()
+			near_mmi.multimesh = mm
+			near_mmi.position = c
+			near_mmi.visibility_range_end = TREE_SHADOW
+			out.append(near_mmi)
 		else:
 			mmi.visibility_range_end = SMALL_RANGE
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

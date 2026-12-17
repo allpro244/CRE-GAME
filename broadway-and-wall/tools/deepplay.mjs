@@ -18,7 +18,7 @@
 // spreads, live LTV, lease terms, TI, free rent, development yields, the
 // rent index path, every holding's yearly trace) so a realism call can be
 // argued with. The bot is deliberately reckless (max proceeds, a thin
-// reserve); its net worth is not a finding. PLAYTHROUGH_2026-09.md is the
+// reserve); its net worth is not a finding. archive/PLAYTHROUGH_2026-09.md is the
 // first report it produced. ~4 minutes a seed.
 import { dirname, join as pjoin } from "node:path";
 import { fileURLToPath } from "node:url";

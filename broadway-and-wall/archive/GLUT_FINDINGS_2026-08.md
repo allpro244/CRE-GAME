@@ -242,5 +242,5 @@ market tier, and whether the landlord cohort was financially intact.
 pile into growing vs declining seeds and injects a jobs shock as the inverse
 of this file's building dump. The clauses are a report, not a gate — they
 print FAIL on the current engine. Findings and the four causes are in
-`SHORTAGE_FINDINGS_2026-08.md`. Do not silence a clause by retuning a
+`archive/SHORTAGE_FINDINGS_2026-08.md`. Do not silence a clause by retuning a
 coefficient.

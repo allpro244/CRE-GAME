@@ -29,7 +29,7 @@ import {
 } from "@/engine/value";
 import { farMaxFor, maxBuildable, replacementCost } from "@/engine/dev";
 import { ownReadOf, streetReader } from "@/engine/plans";
-import { bidRound } from "@/engine/propmarket";
+import { streetBestBid } from "@/engine/propmarket";
 import { dscr, ltv, ltvTested, loanLender } from "@/engine/debt";
 import { demandNow, blockReport } from "@/engine/demand";
 import { walt, unitStatus, avgUnitSf, unlettableRemainderSf } from "@/engine/leasing";
@@ -160,8 +160,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
     const read = ownReadOf(game, you, rec, bbl, m.price, m.cond, m.condIdx);
     let best = 0;
     try {
-      const rd = bidRound(game, parcels, rec, { bbl, ask: m.price, reserve: 0, cond: m.cond, condIdx: m.condIdx });
-      best = rd.bids[0]?.bid ?? 0;
+      best = streetBestBid(game, parcels, rec, { bbl, ask: m.price, cond: m.cond, condIdx: m.condIdx });
     } catch { best = 0; }
     return { read, best };
   }, [game, parcels, rec, bbl, m.price, m.cond, m.condIdx]);

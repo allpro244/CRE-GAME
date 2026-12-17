@@ -206,6 +206,20 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 json!({ "bids": bids, "n": n })
             })
         }
+        // propmarket.ts streetBestBid(s, parcels, rec, { bbl, ask, cond?, condIdx? }): the round's top bid, 0 where none
+        "streetBestBid" => {
+            let bbl = arg_str(a, 0).to_string();
+            let o = a.get(1).cloned().unwrap_or(Value::Null);
+            const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
+            let cond: Option<&'static str> = o.get("cond").and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied());
+            let li = crate::month::bidround::RoundListing { bbl: bbl.clone(), ask: o.get("ask").and_then(Value::as_f64).unwrap_or(f64::NAN), reserve: Some(0.0), cond, cond_idx: o.get("condIdx").and_then(Value::as_f64), ..Default::default() };
+            lots::with_parcels(|p| {
+                let town = crate::month::maturities::Town::new(s, p);
+                let Some(rec) = town.rec(s, &bbl) else { return json!(0) };
+                let (bids, _, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); crate::month::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None) });
+                super::jn(bids.first().map_or(0.0, |b| b.bid))
+            })
+        }
         // streetReader(id, name?): the reader's record as TypeScript builds it (id, name, mind, quirks: no more)
         "streetReader" => {
             let r = crate::month::firmplans::street_reader(arg_str(a, 0), a.get(1).and_then(Value::as_str));

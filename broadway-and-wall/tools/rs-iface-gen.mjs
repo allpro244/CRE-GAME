@@ -100,8 +100,6 @@ const HAND = {
   // Rust's answer is not the whole of TypeScript's: rs-action compares 43 of the plan's fields, the screens read more
   // (capToday, bid, ...); a port gap, not an adapter
   "dev:planDevelopment": { skip: "Rust answers a subset of the plan (capToday, bid, ... missing)" },
-  // its arm takes a listing's ask, cond and condIdx; a screen's listing carries more (reserve, distress, floor)
-  "propmarket:bidRound": { skip: "its arm takes the listing's ask and condition only; a screen's listing carries more" },
   // capAtAsk is a function: the switch makes one that asks the arm again for each ask (its arm takes the ask after the deeds)
   "portfolio:portfolioQuote": { post: "portfolioQuote" },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve

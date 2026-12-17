@@ -628,6 +628,14 @@ export function equityNeed(s: Pick<GameState, "seed" | "month">, v: Pick<DealVie
 }
 
 /** `afford`: the most the firm can fund at the table (affordable) — with `max`, its walk-away is the lower of the two. */
+/**
+ * THE STREET'S BEST BID TODAY (the property file's key figure): the top bid of a round at the ask, as a number, 0 where
+ * no firm has one. The file reads only this of the round, so the interface asks Rust for the number, not for the
+ * firms' whole records and underwriting.
+ */
+export function streetBestBid(s: GameState, parcels: ParcelTable, rec: ParcelRecord, li: { bbl: string; ask: number; cond?: Condition; condIdx?: number }): number {
+  return bidRound(s, parcels, rec, { bbl: li.bbl, ask: li.ask, reserve: 0, cond: li.cond, condIdx: li.condIdx }).bids[0]?.bid ?? 0;
+}
 export interface Bid { r: Rival; max: number; bid: number; uw: Underwriting; afford?: number; /** its plan, as it says on the bid (plans.ts) */ plan?: string; /** ...and which plan it is */ kind?: PlanKind }
 /** A bid priced as income (plans.ts INCOME_PLANS): only these are evidence of what a building's rent is worth. */
 const incomeBid = (b: Bid) => !b.kind || INCOME_PLANS.has(b.kind);

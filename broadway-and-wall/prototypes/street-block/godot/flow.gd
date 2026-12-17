@@ -346,6 +346,10 @@ func _deal() -> void:
 		mi.custom_aabb = AABB(box.position - c - Vector3(6, 2, 6), box.size + Vector3(12, 8, 12))
 		# far cars cast no shadows: the near traffic (traffic.gd) does
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# moving: never part of the global illumination's static scene (SDFGI, max quality and up, re-scans static
+		# geometry round the camera as it moves; 14,304 shader-driven cars cost ~27 ms a frame at ultra on the PC
+		# benchmark, 2026-12-17). They are still lit by it.
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mi.visibility_range_end = FAR + box.size.length() * 0.5
 		mi.set_instance_shader_parameter("inst_base", run[1])
 		add_child(mi)

@@ -1059,6 +1059,7 @@ func _load_crowd(path: String) -> bool:
 			mi.multimesh = mm
 			mi.material_override = mats[kind]
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED   # moving: not in the GI's static scene (flow.gd)
 			add_child(mi)
 			row_mi.append(mi)
 			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)

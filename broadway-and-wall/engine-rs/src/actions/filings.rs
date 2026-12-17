@@ -64,7 +64,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let open = s.approaches.get(&bbl).is_some_and(|a| a.inbound == Some(true) && !a.refused && a.ask.is_some_and(|x| x.0 != 0.0 && !x.0.is_nan()));
             if !open { return Some(Outcome { keep: true, ..Outcome::default() }) }
             s.approaches.remove(&bbl);
-            Outcome::ok()
+            Outcome { keep: true, ..Outcome::default() }
         }
         // raise.ts closeRaiseNow(s, parcels, bbl): the raise closed early with what is circled, if half the target is in
         "closeRaiseNow" => {

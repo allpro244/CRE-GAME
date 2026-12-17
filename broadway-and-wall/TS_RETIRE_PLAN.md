@@ -117,7 +117,7 @@ Checked one by one, the 31 "actions and reads without Rust" are three kinds:
 
 | kind | examples | what to do |
 |---|---|---|
-| Rust arm exists; the wrapper is skipped because the answer holds Infinity, NaN, a Map or a function, which JSON cannot carry | autoLeaseYear, landRead, economyByIndustry, ownerIndex, portfolioQuote, planDevelopment (subset), bidRound | carry those values across (a JSON form for Infinity/NaN; Maps as pairs), then wrap |
+| Rust arm exists; the wrapper is skipped because the answer holds Infinity, NaN, a Map or a function, which JSON cannot carry | landRead, economyByIndustry, ownerIndex, portfolioQuote, planDevelopment (subset), bidRound | carry those values across (a JSON form for Infinity/NaN; Maps as pairs), then wrap |
 | one-line pure helpers (no game state) | condScore100, monthLabel, negId | nothing: they move with the types to a small shared module in step 5 |
 | no Rust arm | closeDeal, closeRaiseNow, applySplitFeatures, hangUpOnCall, streetView, devMix, capPremiumOn, productOf, productsForUse, serviceSpec, successorBar, zoneUseBar, saleExchangeLadder, maxRetailShare, heldByRaises, loanBookTouched | port, each with an rs-action replay |
 
@@ -138,3 +138,13 @@ Lessons for the port: a memo must be invalidated by what it reads, never by a co
 object lives for one step; a `json!` object sorts its keys, so a map built through one loses JavaScript's order.
 
 Next: steps 2 to 4 above, with `pnpm conserve:rs` as the proof before each.
+
+### Step 2 progress
+
+| PR | moved to Rust | how | unwrapped left |
+|---|---|---|---|
+| #1556 | autoLeaseYear | its `worst` is Infinity only when the year has no signing; JSON writes it null, and the switch reads it back (`Spec.inf`, tools/rs-iface-gen.mjs HAND) | 61 of 62 |
+
+Left in the first kind, and why each is not a field fix-up like this one: landRead (`option.beta` may be Infinity
+or NaN, and both cross as null), economyByIndustry (a margin may be NaN or Infinity), landPricesFor (a typed array
+answer), ownerIndex (Maps), portfolioQuote (a function), planDevelopment (Rust answers a subset of the plan).

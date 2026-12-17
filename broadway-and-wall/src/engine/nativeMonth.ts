@@ -34,6 +34,22 @@ export function forgetLaneTown(lane: number): void { towns.delete(lane); laneGen
  */
 let heldPage: GameState | null = null;
 let table: [string, string, string][] | null = null;
+/**
+ * THE PAGE'S ACTIONS ON LANE 0 (TS_RETIRE_PLAN.md step 2b, iface/runtime.ts nativeAnswer): an action answered by the
+ * native engine holds the state it acts on, and leaves the state it made held, so the next month (or action) from
+ * that object sends nothing in again.
+ */
+export const nativeHeld = { get: (): GameState | null => heldPage, set: (s: GameState | null): void => { heldPage = s; } };
+/** Lane 0's town loaded as a month loads it (playText), for a call between months. */
+export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall): Promise<void> {
+  const town = towns.get(0), gen = laneGen.get(0) ?? 0;
+  if (town && town.table === parcels && town.adj === adjacency && town.cuts === cuts && town.gen === gen) return;
+  towns.delete(0);
+  heldPage = null;
+  await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
+  await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
+  towns.set(0, { table: parcels, adj: adjacency, cuts, gen });
+}
 
 async function ok(p: Promise<string>, what: string): Promise<string> {
   const r = await p;

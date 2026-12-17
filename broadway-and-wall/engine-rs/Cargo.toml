@@ -58,3 +58,9 @@ path = "src/bin/json-check.rs"
 # engine-rs/tests/regress.rs reads the saved games (TS_RETIRE_PLAN.md step 4), kept gzipped
 [dev-dependencies]
 flate2 = "1"
+
+# Rust's own regression games read the typed state: a plain `cargo test --release` skips them (built without the
+# feature, the test would compile the crate a second time under the test harness's unwind strategy)
+[[test]]
+name = "regress"
+required-features = ["typed-state"]

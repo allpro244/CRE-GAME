@@ -2290,6 +2290,11 @@ func _batch(kind: String, xs: Array) -> Array:
 		sets.append([_merged(kind), 0.0, 0.0, true])
 	for st in sets:
 		var mesh: Mesh = st[0]
+		# some kit pieces are far denser than their size needs (a hydrant 43,158 triangles, a manhole
+		# cover 6,301, a parked car ~10,000; ~1,200 hydrants in a city): above NEAR_BUDGET they are
+		# simplified once at load, fine enough to look the same up close (world.gd _near_prop)
+		if not kind in TREES:
+			mesh = W._near_prop(mesh)
 		if mesh == null:
 			continue
 		var mm := MultiMesh.new()

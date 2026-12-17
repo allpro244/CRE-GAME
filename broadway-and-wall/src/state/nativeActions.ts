@@ -1,0 +1,51 @@
+/**
+ * THE PLAYER'S ACTIONS ON THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b). On the desktop, engine-rs runs in Godot's
+ * process (godot/engineClient.ts); with the flag on, a store action asks it (iface/runtime.ts nativeAnswer) and waits,
+ * instead of running TypeScript's function on the page. Off by default: `?native-actions=1`, or localStorage
+ * `bw-native-actions` = "1". Anything the native path cannot answer (no engine, an argument that cannot cross) runs
+ * TypeScript's function, as before.
+ *
+ * One action at a time: a second click while one waits is refused (runAction answers null), so the store never
+ * replaces `game` with the answer to a stale state.
+ */
+import { nativeAnswer, type NativeLane } from "@/iface/runtime";
+import { nativeHeld, nativeLaneTown } from "@/engine/nativeMonth";
+import { engineLog, nativeEngine } from "@/godot/engineClient";
+import type { ParcelTable } from "@/data/types";
+
+export function nativeActionsOn(): boolean {
+  try {
+    if (new URLSearchParams(location.search).get("native-actions") === "1") return true;
+    return localStorage.getItem("bw-native-actions") === "1";
+  } catch { return false; }
+}
+
+const LANE: NativeLane = {
+  town: (parcels, adjacency, cuts) => nativeLaneTown(parcels, adjacency, cuts, (c, a, b, n) => nativeEngine.call(c, a, b, n)),
+  held: () => nativeHeld.get(),
+  setHeld: (s) => nativeHeld.set(s),
+};
+
+let busy = false;
+/** Whether an action is waiting on the native engine. */
+export function actionWaiting(): boolean { return busy; }
+
+/**
+ * `fn(...args)`, answered by the native engine when the flag is on and it is there, else by TypeScript. Null while
+ * another action is still waiting (the click is refused).
+ */
+export function runAction<R>(fn: (...a: any[]) => R, args: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null): R | Promise<R | null> {
+  // flag off (the default): TypeScript's function, synchronously, exactly as the store called it before
+  if (!nativeActionsOn() || !nativeEngine.ready()) return fn(...args);
+  if (busy) return Promise.resolve(null);
+  return native(fn, args, parcels, adjacency);
+}
+async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null): Promise<R | null> {
+  busy = true;
+  try {
+    const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
+    if ("v" in r) return r.v as R;
+    engineLog({ t: "native-action-fell", why: r.why });
+    return fn(...args);
+  } finally { busy = false; }
+}

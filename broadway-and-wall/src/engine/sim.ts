@@ -1882,7 +1882,9 @@ function viaRs<T>(name: string, s: GameState, run: () => T, args?: () => unknown
   // per step): a view built by an earlier step of the month and reused by a later one read the half-finished month's
   // street, so the same state gave two answers (seed 12007 m72 annualAppraisals: a renewal's odds 0.7467 against a
   // fresh read's 0.7487).
+  // The firms' location context likewise (tenantMarket.ts locCtx; seed 22 m156, a renewal's odds).
   forgetStreetViews(s);
+  forgetLocCtx(s);
   return monthStepHook.on ? (monthStepHook.on(name, s, run, args) as T) : run();
 }
 

@@ -46,6 +46,8 @@ on one core before threading; parallel work uses a pool sized to the machine and
 a core for Godot and one for the panels; graphics scale, the simulation never does.
 Before engine, month, app or graphics work: `broadway-and-wall/CPU_SCALING_PLAN.md`.
 
+**Retiring the TypeScript engine** (2026-12-17): `broadway-and-wall/TS_RETIRE_PLAN.md`. Steps 1-4 by small PRs; retiring the browser build or deleting `src/engine/` needs the owner's approval.
+
 **This repository is Broadway & Wall only.**
 
 **The desktop app is the game; Godot 4 draws the city** (owner, 2026-12-15:

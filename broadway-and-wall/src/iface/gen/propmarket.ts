@@ -5,3 +5,4 @@ import * as T from "@/engine/propmarket";
 import { via } from "../runtime";
 
 export const capReadLine: typeof T.capReadLine = via("capReadLine", T.capReadLine, {"ret":"read","args":["econ","json"]});
+export const streetBestBid: typeof T.streetBestBid = via("streetBestBid", T.streetBestBid, {"ret":"read","args":["state","parcels","rec","json"]});

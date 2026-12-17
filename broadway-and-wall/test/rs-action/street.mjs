@@ -64,6 +64,9 @@ export default {
     const rd = E.bidRound(s, parcels, rec, { bbl: b, ask, reserve: 0, cond: c, condIdx: i });
     return { bids: rd.bids.map((x) => ({ firm: x.r.id, max: x.max, bid: x.bid, afford: x.afford, plan: x.plan, kind: x.kind })), n: rd.n };
   }, cases: (s) => [...held(s), ...s.listings.slice(0, 3).map((l) => l.bbl), "0-none"].flatMap((b) => { const p = s.holdings[b]?.costBasis ?? s.listings.find((l) => l.bbl === b)?.ask ?? 2e6; return [[b, p], [b, p * 1.3, "worn", 0.5]]; }) },
+  // the property file's best bid: the round's top bid, 0 where no firm has a number
+  streetBestBid: { read: true, refused: (r) => !(r > 0), ts: (s, [b, li]) => { const rec = E.resolveRec(parcels, s, b); return rec ? E.streetBestBid(s, parcels, rec, li) : 0; },
+    cases: (s) => ACTIONS.bidRound.cases(s).map(([b, ask, cond, condIdx]) => [b, { bbl: b, ask, ...(cond ? { cond, condIdx } : {}) }]) },
   bestPlan: { read: true, refused: (r) => r === null, ts: (s, [id, b]) => { const r = s.rivals.find((x) => x.id === id), rec = E.resolveRec(parcels, s, b); return r && rec ? E.bestPlan(s, parcels, r, rec) : null; },
     cases: (s) => (s.rivals ?? []).filter((r) => r.failedM === undefined).slice(0, 4).flatMap((r) => [...held(s).slice(0, 2), ...s.listings.slice(0, 3).map((l) => l.bbl), ...OTHER].map((b) => [r.id, b])) },
   leaseOutlook: { read: true, refused: (r) => r === null, ts: (s, [b, u]) => E.leaseOutlook(s, parcels, b, u),

@@ -1878,6 +1878,11 @@ export function liquidityNotice(s: GameState, parcels: ParcelTable): void {
 export const monthStepHook: { on: null | ((name: string, s: GameState, run: () => unknown, args?: () => unknown) => unknown) } = { on: null };
 /** `args`: what a step is handed besides the state (a deed, its month's income), asked for only while the hook is on. */
 function viaRs<T>(name: string, s: GameState, run: () => T, args?: () => unknown): T {
+  // THE STREET'S VIEWS LIVE FOR ONE STEP (TS_RETIRE_PLAN.md, 2026-12-17), as engine-rs scopes them (DeskViews, made
+  // per step): a view built by an earlier step of the month and reused by a later one read the half-finished month's
+  // street, so the same state gave two answers (seed 12007 m72 annualAppraisals: a renewal's odds 0.7467 against a
+  // fresh read's 0.7487).
+  forgetStreetViews(s);
   return monthStepHook.on ? (monthStepHook.on(name, s, run, args) as T) : run();
 }
 

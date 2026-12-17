@@ -59,7 +59,7 @@ export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" |
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
 /** The desktop app's window (Settings, Display; src/godot/bridge.ts sends it to Godot's shell.gd set_display). */
-export type DisplayMode = "windowed" | "borderless" | "exclusive";
+export type DisplayMode = "windowed" | "fullscreen";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
 export interface DesignPreview {
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
@@ -1106,7 +1106,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   display: (() => {
     try {
       const d = localStorage.getItem("bw:display");
-      if (d === "windowed" || d === "borderless" || d === "exclusive") return d;
+      if (d === "windowed") return d;
+      // "borderless" and "exclusive" were the two old fullscreens (removed 2026-12-17): both mean fullscreen now
+      if (d === "fullscreen" || d === "borderless" || d === "exclusive") return "fullscreen";
     } catch { /* private mode */ }
     return "windowed";
   })() as DisplayMode,

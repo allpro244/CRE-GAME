@@ -291,7 +291,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
 			apply_graphics(str(m.get("q", "")))
 		"display":
-			# the game's Display setting: windowed, borderless or exclusive fullscreen (DISPLAY, below)
+			# the game's Display setting: windowed or fullscreen (DISPLAY, below)
 			set_display(str(m.get("mode", "")))
 		"vacancy":
 			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
@@ -1060,54 +1060,46 @@ func _size_pins() -> void:
 		fill.set_instance_color(k, c_f)
 
 
-# DISPLAY: windowed, borderless fullscreen, exclusive fullscreen (the game's Settings, {t:"display",mode};
-# F11 toggles windowed and borderless). Godot's own WINDOW_MODE_FULLSCREEN is not used for borderless: on
-# the owner's Windows PC (2026-12-16) it left the 3D city drawn in a box of about half the screen at the
-# top left, twice, while a plain window drew right. Borderless is therefore a plain window without its
-# frame, placed over the whole screen it is on. After every change (and any resize) the root window is
-# given the size the OS reports and the 3D buffers are rebuilt; the WINDOW line logs every size involved.
+# DISPLAY: windowed or fullscreen (the game's Settings, {t:"display",mode}; F11 toggles them). Rebuilt
+# 2026-12-17: the owner found both earlier fullscreens (a hand-placed frameless window, and Godot's exclusive
+# fullscreen) broken in different ways, so there is one fullscreen, Godot's own WINDOW_MODE_FULLSCREEN: on
+# Windows a borderless window over the whole screen, one pixel taller so Windows does not turn it into an
+# exclusive surface. After every change (and any resize) _fit_window gives the root window the size the OS
+# reports and rebuilds the 3D buffers (the city once drew in a box of half the screen without it); the
+# WINDOW line logs every size involved. Old saved values ("borderless", "exclusive") mean fullscreen.
 var display := "windowed"
 var windowed_rect := Rect2i()
 var display_at := -100000
 func set_display(mode: String) -> void:
-	if not ["windowed", "borderless", "exclusive"].has(mode):
+	if mode == "borderless" or mode == "exclusive":
+		mode = "fullscreen"
+	if not ["windowed", "fullscreen"].has(mode):
 		return
-	# the owner's PC (2026-12-16, after #1516): fullscreen flickered in and out and the panels went missing.
-	# A mode already on is not applied again (the page re-sends its setting when it reloads), and a
-	# change within half a second of the last one is dropped (one F11 can arrive twice: the window's
-	# own key and the web view's forwarded copy, so it went in and straight back out)
+	# a mode already on is not applied again (the page re-sends its setting when it reloads), and a change
+	# within half a second of the last is dropped (one F11 can arrive twice: the window's own key and the
+	# web view's forwarded copy)
 	var now := Time.get_ticks_msec()
 	if mode == display or now - display_at < 500:
 		print("WINDOW %s ignored (now %s, %d ms after the last change)" % [mode, display, now - display_at])
 		return
 	display_at = now
-	var scr := DisplayServer.window_get_current_screen()
-	if display == "windowed" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
-		windowed_rect = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+	if mode == "fullscreen":
+		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+			windowed_rect = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+		if windowed_rect.size.x > 0:
+			DisplayServer.window_set_size(windowed_rect.size)
+			DisplayServer.window_set_position(windowed_rect.position)
 	display = mode
-	match mode:
-		"windowed":
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-			if windowed_rect.size.x > 0:
-				DisplayServer.window_set_size(windowed_rect.size)
-				DisplayServer.window_set_position(windowed_rect.position)
-		"borderless":
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
-			DisplayServer.window_set_position(DisplayServer.screen_get_position(scr))
-			# one pixel taller than the screen, as Godot's own fullscreen does on Windows: a frameless window
-			# exactly the screen's size is taken over by Windows as an exclusive fullscreen surface, which
-			# flickers and can hide the web view's panels
-			DisplayServer.window_set_size(DisplayServer.screen_get_size(scr) + Vector2i(0, 1))
-		"exclusive":
-			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 	_fit_window(true)
 
 
 func toggle_fullscreen() -> void:
-	set_display("windowed" if display != "windowed" else "borderless")
+	set_display("windowed" if display != "windowed" else "fullscreen")
 
 
 var fitting := false

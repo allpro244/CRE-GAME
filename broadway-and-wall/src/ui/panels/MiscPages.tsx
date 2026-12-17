@@ -328,8 +328,7 @@ export function SettingsPage() {
         <div className="btn-row">
           {([
             ["windowed", "Windowed", "A window you can move and resize."],
-            ["borderless", "Fullscreen", "The whole screen, without a frame; other windows can still come in front (F11)."],
-            ["exclusive", "Exclusive fullscreen", "The whole screen, owned by the game: can give smoother frames, but switching away takes a moment."],
+            ["fullscreen", "Fullscreen", "The whole screen, without a frame; Alt+Tab to other windows works as usual (F11)."],
           ] as const).map(([d, label, tip]) => (
             <button key={d} type="button" className={"btn" + (display === d ? " btn-on" : "")} title={tip} onClick={() => setDisplay(d)}>{label}</button>
           ))}

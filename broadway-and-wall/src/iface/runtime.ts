@@ -578,3 +578,25 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
 
 if (typeof window !== "undefined" && MODE !== "ts")
   (window as unknown as { __iface?: object }).__iface = { mode: ifaceMode, report: ifaceReport, reset: ifaceReset, totals: ifaceTotals };
+
+/**
+ * A SAVE RESUMED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b, the load path): save.ts prepareSaveForResume on
+ * engine-rs (actions/creation.rs, creation/load.rs load_save), the saved state held and read once. Rust answers a
+ * save of this version; an older one (or anything Rust refuses) answers `why`, and the caller migrates it in
+ * TypeScript. The lane holds nothing after (the next action holds the state the store keeps).
+ */
+export async function nativeResume(raw: GameState, call: NativeCall, lane: NativeLane):
+  Promise<{ v: { ok: true; state: GameState } | { ok: false; reason: string } } | { why: string }> {
+  try {
+    lane.setHeld(null);
+    const h = await call("state_hold", JSON.stringify(raw, replacer));
+    if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    const got = await call("iface_call", "prepareSaveForResume", "[]", 0, true);
+    if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
+    const r = JSON.parse(got.split("\u0001")[1], reviver) as { ok: true; state: GameState } | { ok: false; reason: string };
+    if (r.ok) landed(r.state);
+    return { v: r };
+  } catch (e) {
+    return { why: `native: ${String((e as Error)?.message ?? e).slice(0, 60)}` };
+  } finally { lane.setHeld(null); }
+}

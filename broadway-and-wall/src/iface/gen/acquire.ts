@@ -7,6 +7,7 @@ import { via } from "../runtime";
 export const acceptCounter: typeof T.acceptCounter = via("acceptCounter", T.acceptCounter, {"ret":"act","args":["state","parcels","bbl"]});
 export const approachLastM: typeof T.approachLastM = via("approachLastM", T.approachLastM, {"ret":"read","args":["json"]});
 export const approachLive: typeof T.approachLive = via("approachLive", T.approachLive, {"ret":"read","args":["json","json"]});
+export const closeDeal: typeof T.closeDeal = via("closeDeal", T.closeDeal, {"ret":"act","args":["state","parcels","bbl","json","json"]});
 export const lastMonthOf: typeof T.lastMonthOf = via("lastMonthOf", T.lastMonthOf, {"ret":"read","args":["state","listing"]});
 export const negotiate: typeof T.negotiate = via("negotiate", T.negotiate, {"ret":"act","args":["state","parcels","bbl","json","json"]});
 export const sellerOf: typeof T.sellerOf = via("sellerOf", T.sellerOf, {"ret":"read","args":["state","parcels","bbl"]});

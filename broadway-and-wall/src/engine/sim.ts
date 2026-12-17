@@ -970,31 +970,18 @@ function holderWorks(s: GameState, parcels: ParcelTable, h: { id: string; name: 
  * WHEN AN OWNER REVIEWS A DEED (a lot, 8.17; a building, 8.05): the anniversary of its basis month — the
  * month it last traded, else the month its holder's basis was set
  * (holderLife.ts livesOf basis.m) [S law: §1222's one-year holding period
- * and the annual tax-bill cycle an owner reviews a holding on]. The holder's
- * basis is read once and kept, keyed by everything that can change it (a
- * trade, a pin to a retired firm's family, a sale's salt, a new generation,
- * the lives' anchor), so it is the same on a loaded game as on the one that
- * was saved, and a pure function of the state (the Rust port's replays read
- * states whose anchor differs within one process).
+ * and the annual tax-bill cycle an owner reviews a holding on]. A pure function of the state.
  */
-// Kept per parcel table (2026-12-15): two towns share seeds, deed ids and holder ids, and a key with no town in it
-// served the second town the first one's months (a hamlet then a city on one seed in one process: a city opening
-// with four buildings on its tape that it would not have listed alone, and two it would; test/rs-newgame.mjs).
-const DEED_BASIS = new WeakMap<ParcelTable, Map<string, { hid: string; gen: number; m: number }>>();
+// READ EVERY TIME, AS ENGINE-RS READS IT (TS_RETIRE_PLAN.md, the baseline town, seed 4242 month 40). It was kept per
+// parcel table, keyed on the deed's own trade, pin, salt and holder generation; the holder a deed resolves to
+// (owners.ts holderOf) and that holder's basis (holderLife.ts livesOf: a firm's anchor is the earliest of ALL its
+// deeds' pins) move with things the key did not name, and a kept answer listed a lot the read would not. Reading it
+// fresh costs ~4% of a month (48 months of the baseline town: 46 s kept, 48 s read).
 function deedBasisMonth(s: GameState, parcels: ParcelTable, bbl: string): number | null {
   const traded = s.lastTradeM?.[bbl];
   if (traded !== undefined) return traded;
-  const key = `${s.seed}|${s.lifeAnchorM ?? ""}|${bbl}|${s.deedSalt?.[bbl] ?? ""}|${s.deedHolder?.[bbl]?.id ?? ""}`;
-  let memo = DEED_BASIS.get(parcels);
-  if (!memo) DEED_BASIS.set(parcels, memo = new Map());
-  const got = memo.get(key);
-  if (got && (s.holderLife?.[got.hid]?.gen ?? 0) === got.gen) return got.m;
   const h = holderOf(s, parcels, bbl);
-  if (!h) return null;
-  const m = holderBasisMonth(s, h, bbl);
-  if (memo.size > 200_000) memo.clear();
-  memo.set(key, { hid: h.id, gen: s.holderLife?.[h.id]?.gen ?? 0, m });
-  return m;
+  return h ? holderBasisMonth(s, h, bbl) : null;
 }
 const mod12 = (x: number) => ((x % 12) + 12) % 12;
 export function landSales(s: GameState, parcels: ParcelTable, bbls: string[], listed: Set<string>) {

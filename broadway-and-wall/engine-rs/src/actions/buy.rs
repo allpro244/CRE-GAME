@@ -214,6 +214,30 @@ fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     })().unwrap_or_else(Outcome::err)
 }
 
+/// acquire.ts closeDeal (closeAgreed): the agreed price funded and the deed taken; the deposit, posted at the
+/// handshake, is part of the price (credited before the funding test, and off the acquisitions line after).
+fn close_deal(s: &mut GameState, p: &P, bbl: &str, product: &str, lev: f64) -> Outcome {
+    let Some(t) = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned() else { return Outcome::err("Nothing is under contract.") };
+    let Some(px) = t.agreedPrice.filter(|_| t.agreed == Some(true)).map(|v| v.0) else { return Outcome::err("Nothing is under contract.") };
+    let Some(rec) = ({ let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &t.bbl) }) else { return Outcome::err("Unknown parcel.") };
+    // TS answers on a clone, which carries no noted reserves
+    s.monthReserve = None;
+    let b = t.bbl.clone();
+    let dep = t.deposit.map_or(0.0, |v| v.0);
+    if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); }
+    if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, false, lev, &super::purchase::Opts::default()) {
+        if dep > 0.0 { s.cash = JsNum(s.cash.0 - dep); }
+        return Outcome { err: Some(e), keep: true, ..Outcome::default() };
+    }
+    if dep > 0.0 { crate::month::fund::log_books(s, "bought", -dep); }
+    if s.talks.as_ref().and_then(|x| x.get(&b)).is_some_and(|x| x.agreed == Some(true)) { talks::note_psa(s, "player", false); }
+    s.listings.retain(|l| l.bbl != b);
+    if let Some(tk) = s.talks.as_mut() { tk.remove(&b); if tk.is_empty() { s.talks = None; } }
+    let text = format!("{} has bought {} from {} at {}.", crate::month::buy::describe_firm(s, false), rec.address, t.sellerName, fmt_m(px));
+    s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
+    msg(format!("Bought at {}.", fmt_m(px)))
+}
+
 /// acquire.ts walkAway: leave the table (a signed contract's deposit is the seller's).
 fn walk_away(s: &mut GameState, p: &P, bbl: &str) -> Option<Outcome> {
     let t = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned()?;
@@ -244,6 +268,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     let bbl = text(a, 0);
     Some(match name {
         "negotiate" => lots::with_parcels(|p| negotiate(s, p, &bbl, num(a, 1), arg(a, 2).as_bool().unwrap_or(false))),
+        "closeDeal" => lots::with_parcels(|p| close_deal(s, p, &bbl, &text(a, 1), num(a, 2))),
         "acceptCounter" => lots::with_parcels(|p| accept_counter(s, p, &bbl)),
         // walkAway answers `{ s }` alone where there is no talk
         "walkAway" => lots::with_parcels(|p| walk_away(s, p, &bbl)).unwrap_or(Outcome { keep: true, ..Outcome::default() }),

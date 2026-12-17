@@ -13,7 +13,7 @@ import { whyLatest } from "@/engine/why";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { economyByIndustry } from "@/engine/economy";
-import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, TENANT_TYPES, NAT_TREND, type IndustryId } from "@/engine/industries";
+import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, TENANT_TYPES, NAT_TREND, type IndustryId } from "@/shared/industries";
 import type { Holding } from "@/shared/engineTypes";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { BizLink, Spark, goIndustry } from "@/ui/BizSheet";

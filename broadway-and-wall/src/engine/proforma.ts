@@ -1,5 +1,5 @@
-import { MIN_COVERAGE } from "../shared/proforma";
-export { MIN_COVERAGE };
+import { MIN_COVERAGE, maxRetailShare } from "../shared/proforma";
+export { MIN_COVERAGE, maxRetailShare };
 // ONE DEVELOPMENT PRO FORMA.
 //
 // The land residual (value.ts `residualScheme`, which `landRead` prices every
@@ -486,20 +486,6 @@ export function farMaxFor(rec: { farMaxComm: number; farMaxRes: number; zoneDist
   return Math.max(rec.farMaxComm, rec.farMaxRes, 2);
 }
 
-/**
- * THE SAME CAP, STATED AS A SHARE, so the dial and the planner cannot hold
- * two opinions about it. Two floor plates of shops is the whole allowance, so
- * in a building of any height the shops are 2/n of it — a quarter of an eight
- * storey stack, eight per cent of a twenty-five storey one. `capRetail`
- * enforces it on the programme after the fact; the development card reads it
- * to bound the dial before the fact, because a slider that offered 95% shops
- * on a twenty-five storey stack was describing a building — 88,730 sf of
- * retail on a 4,218 sf lot, twenty-one FAR of shops — that the planner then
- * quietly rebuilt as 7,472 sf under an office tower.
- */
-export function maxRetailShare(floors: number): number {
-  return floors > 0 ? Math.min(1, RETAIL_FLOORS_MAX / floors) : 1;
-}
 
 /**
  * THE GROUND FLOOR IS SHOPS, AND THAT IS WHERE URBAN RETAIL COMES FROM.

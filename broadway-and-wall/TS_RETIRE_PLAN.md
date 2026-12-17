@@ -78,3 +78,45 @@ Total before step 5: about 3 to 4 weeks of sessions.
 | the browser build drifts from the desktop | it keeps the wasm switch until step 5 |
 | shelved `src/ui/next/` (274 imports) blocks deletion | decide with the owner in step 5: port its reused tables, drop the rest |
 | the old map (`src/map/`, 20 imports) | frozen; goes with the browser build in step 5 |
+
+## 4. Progress
+
+### Step 3, conserve on Rust (2026-12-17)
+
+`pnpm conserve:rs` (`tools/conserve-rs.mjs`) runs conserve on TypeScript and on the game on Rust (the month held in
+Rust, the bot's calls answered by Rust) on the same seeds, and fails unless both reconcile every dollar and each
+seed ends in the same game (`HASH=save`). `HASH_DUMP=<prefix>` writes the end states to diff.
+
+| seed (20 years, the bot playing) | both engines reconcile every dollar | same end state? |
+|---|---|---|
+| 550991 | yes | **same game** |
+| 22 | yes | **different** from game month 37 |
+| 12007 | yes | **different** |
+
+**The first difference (seed 22).** Reproduced from one saved state, so it is a calculation, not leftover memory:
+`RS_TYPED=<dir> SEED=22 AT=36 node tools/rs-month-probe.mjs`. In month 37 the brokers' survey
+(`propmarket.ts tickBrokerSurvey -> surveyClass`, Rust `month/surveys.rs survey_class`) prints one multifamily
+cap at 9.6 in TypeScript and 9.576 in Rust (bbl 1000880005), and the multifamily cap index moves with it. Everything
+after follows from that. (Also listed by the probe and harmless: `economy.servedM` holes, which a save writes as
+null either way.) The likely place is the second best firm's price (`firm_limit`) for that building; not fixed yet.
+
+**Why the existing proofs miss it.** rs-step, rs-drive and native-month replay games with no player, a few months
+long. The conserve bot buys, borrows and sells for years, which reaches states they never see. So `pnpm conserve:rs`
+is a needed proof in its own right, and **the desktop game today can drift from the TypeScript game after about
+three years** on some seeds. Both stay internally consistent (every dollar booked).
+
+**Consequence for the plan.** Steps 2b, 3 (switching conserve over) and 4 (Rust's own expected results) wait until
+`pnpm conserve:rs` says "same game" on all three seeds: snapshots taken now would freeze a difference as the answer.
+
+Not yet on Rust: `pnpm baseline` (it imports one engine bundle; the month there is still TypeScript). Next: give it
+the same RS_TYPED drive conserve has.
+
+### What step 2a really holds
+
+Checked one by one, the 31 "actions and reads without Rust" are three kinds:
+
+| kind | examples | what to do |
+|---|---|---|
+| Rust arm exists; the wrapper is skipped because the answer holds Infinity, NaN, a Map or a function, which JSON cannot carry | autoLeaseYear, landRead, economyByIndustry, ownerIndex, portfolioQuote, planDevelopment (subset), bidRound | carry those values across (a JSON form for Infinity/NaN; Maps as pairs), then wrap |
+| one-line pure helpers (no game state) | condScore100, monthLabel, negId | nothing: they move with the types to a small shared module in step 5 |
+| no Rust arm | closeDeal, closeRaiseNow, applySplitFeatures, hangUpOnCall, streetView, devMix, capPremiumOn, productOf, productsForUse, serviceSpec, successorBar, zoneUseBar, saleExchangeLadder, maxRetailShare, heldByRaises, loanBookTouched | port, each with an rs-action replay |

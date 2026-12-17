@@ -175,13 +175,17 @@ async function runSeed(seed) {
   funded += bot.funded;
   for (const k of [...IN, ...OUT]) coverage[k] += Math.abs(bookTotals(g)[k] ?? 0);
   // HASH=1: the end state's fingerprint, for proving a refactor changed nothing. HASH=canon: with every object's keys
-  // sorted and Infinity, -0 and NaN told apart, so a state Rust wrote (its own key order) hashes as TypeScript's
+  // sorted and Infinity, -0 and NaN told apart, so a state Rust wrote (its own key order) hashes as TypeScript's.
+  // HASH=save: canon, but -0 is 0, as a saved game writes it (TS_RETIRE_PLAN.md: the only TS/Rust difference seen in
+  // 60 months was one -0). HASH_DUMP=<prefix>: also write the canonical state to <prefix>-<seed>.json, to diff two runs.
   if (process.env.HASH) {
     const { createHash } = await import("node:crypto");
-    const canon = (x) => typeof x === "number" ? (Number.isFinite(x) ? (Object.is(x, -0) ? "#-0" : x) : `#${x}`)
+    const signed = process.env.HASH !== "save";
+    const canon = (x) => typeof x === "number" ? (Number.isFinite(x) ? (signed && Object.is(x, -0) ? "#-0" : x) : `#${x}`)
       : !x || typeof x !== "object" ? x : ArrayBuffer.isView(x) ? [x.constructor.name, ...x]
       : Array.isArray(x) ? x.map(canon) : Object.fromEntries(Object.keys(x).filter((k) => x[k] !== undefined).sort().map((k) => [k, canon(x[k])]));
-    const text = process.env.HASH === "canon" ? JSON.stringify(canon(g)) : JSON.stringify(g);
+    const text = process.env.HASH === "canon" || process.env.HASH === "save" ? JSON.stringify(canon(g)) : JSON.stringify(g);
+    if (process.env.HASH_DUMP) (await import("node:fs")).writeFileSync(`${process.env.HASH_DUMP}-${seed}.json`, JSON.stringify(canon(g), null, 1));
     console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`);
   }
   // the bot's calls through the switch: how many Rust answered, and why the rest fell through to TypeScript

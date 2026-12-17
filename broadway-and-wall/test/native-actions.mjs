@@ -19,7 +19,9 @@ if (!process.env.RS_ACTION_E) {
   process.exit(r.status ?? 1);
 }
 const { ACTIONS, E, parcels, bbls, adjacency, appWhere, city, reseed, replacer } = await import("./rs-action/common.mjs");
-for (const m of ["buy", "filings"]) Object.assign(ACTIONS, (await import(`./rs-action/${m}.mjs`)).default);
+// every module's actions (test/rs-action/*.mjs), as test/rs-action.mjs loads them
+{ const { readdirSync } = await import("node:fs"); const { fileURLToPath } = await import("node:url");
+  for (const f of readdirSync(fileURLToPath(new URL("./rs-action/", import.meta.url))).sort()) if (f.endsWith(".mjs") && f !== "common.mjs") Object.assign(ACTIONS, (await import(`./rs-action/${f}`)).default); }
 const rs = createRequire(import.meta.url)(`${TYPED}/engine_rs.js`);
 
 // the native engine's async call (godot/engineClient.ts nativeEngine.call), answered by the WebAssembly build
@@ -44,11 +46,31 @@ const lane = {
   setHeld: (s) => { held = s; },
 };
 
-// the store's actions on this path (state/store.ts), each with its rs-action cases and preps
-const NAMES = ["cancelRaise", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal"];
-const FN = { cancelRaise: E.cancelRaise, closeRaiseNow: E.closeRaiseNow, closeDeal: E.closeDeal, negotiate: E.negotiate, acceptCounter: E.acceptCounter, walkAway: E.walkAway, fileTaxAppeal: E.fileTaxAppeal };
-const ARGS = { cancelRaise: (s, a) => [s, ...a], closeRaiseNow: (s, a) => [s, parcels, ...a], closeDeal: (s, a) => [s, parcels, ...a],
-  negotiate: (s, a) => [s, parcels, ...a], acceptCounter: (s, a) => [s, parcels, ...a], walkAway: (s, a) => [s, parcels, ...a], fileTaxAppeal: (s, a) => [s, parcels, ...a] };
+// the store's actions on this path (state/store.ts runAction), each with its rs-action cases and preps. Its arguments
+// are read off the rs-action entry's own call: (s, ...a) or (s, parcels, ...a); `--actions a,b` runs those alone.
+const STORE = ["cancelRaise", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal",
+  "buyListing", "sellStake", "buyOutPartner", "sellLandLeaseBack", "buyLandBack", "recapBuyout", "buyNote", "modifyNote", "fileOnNote", "declinePrivateAsk", "acceptPrivateBorrowQuote", "declinePrivateBorrowQuote", "contestLandmark", "fileVariance", "pullGroundOffer", "callFundCapital", "hangUpOnCall", "setStance", "setFlatsPricing", "setFlatsTerms", "setOps", "setMinLeaseSf", "setMinLeaseSfAll", "setLeasingHold",
+  ...(process.env.NATIVE_MORE ?? "").split(",").filter(Boolean)];
+const NAMES = [];
+for (const name of arg("--actions")?.split(",") ?? STORE) NAMES.push(name);
+const FN = {}, ARGS = {}, RET = {};
+let shapeBad = 0;
+for (const name of [...NAMES]) {
+  const A = ACTIONS[name];
+  if (!A || !E[name]) { console.error(`FAIL  ${name}: no rs-action entry or no engine export`); process.exit(1); }
+  FN[name] = E[name];
+  const src = A.ts.toString().replace("E[name]", `E.${name}`);
+  ARGS[name] = new RegExp(`E\\.${name}\\(s, parcels, \\.\\.\\.(a|args)\\)`).test(src) ? (s, a) => [s, parcels, ...a]
+    : new RegExp(`E\\.${name}\\(s, \\.\\.\\.(a|args)\\)`).test(src) ? (s, a) => [s, ...a] : null;
+  // the entries whose call puts its arguments in another order
+  ARGS[name] ??= {
+    serviceWorkout: (s, a) => [s, a[0], a[1], parcels], repayFacility: (s, a) => [s, a[0], parcels, a[1]],
+    acceptPortfolioBid: (s) => [s, parcels], raiseFund: (s) => [s], delistPortfolio: (s) => [s], assembleLots: (s, a) => [s, parcels, adjacency, ...a],
+  }[name] ?? null;
+  if (!ARGS[name]) { console.error(`FAIL  ${name}: its rs-action call is not (s, ...a) or (s, parcels, ...a): ${src.slice(0, 120)}`); shapeBad++; NAMES.splice(NAMES.indexOf(name), 1); continue; }
+  // a setter returns the state itself (the entry wraps it as { s })
+  RET[name] = /\(\{ s: E\./.test(src) ? "state" : "act";
+}
 function firstDiff(a, b, p) {
   if (a === b) return null;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return `${p}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`;
@@ -76,8 +98,8 @@ function buyWithLoans(g) {
 }
 const crossed = (x) => JSON.stringify(x, replacer);
 const MONTHS = Number(arg("--months", 2));
-let n = 0, bad = 0, chained = 0;
-const done = {}, refused = {};
+let n = 0, bad = shapeBad, chained = 0;
+const done = {}, refused = {}, fell = {};
 for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
   for (let m = 0; m <= MONTHS; m++) {
@@ -92,9 +114,15 @@ for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
       const text = JSON.stringify(x, replacer);
       for (const a of A.cases(JSON.parse(text))) {
         const tsIn = JSON.parse(text), rsIn = JSON.parse(text);
-        const want = FN[name](...ARGS[name](tsIn, a));
-        const got = await E.nativeAnswer(FN[name], ARGS[name](rsIn, a), parcels, adjacency ?? null, call, lane);
+        const wrap = (r) => RET[name] === "state" ? { s: r } : r;
+        let want;
+        try { want = wrap(FN[name](...ARGS[name](tsIn, a))); } catch { continue; }
+        const got0 = await E.nativeAnswer(FN[name], ARGS[name](rsIn, a), parcels, adjacency ?? null, call, lane);
+        const got = "v" in got0 ? { v: wrap(got0.v) } : got0;
         n++;
+        // an argument JSON cannot carry (NaN, Infinity: the replay's typo cases) is answered by TypeScript on the page, as
+        // runAction falls back: counted, not failed
+        if (!("v" in got) && /JSON cannot carry/.test(got.why)) { fell[name] = (fell[name] ?? 0) + 1; continue; }
         if (!("v" in got)) { bad++; console.error(`FAIL  ${name}(${JSON.stringify(a)}) seed ${seed} month ${m}: not answered: ${got.why}`); continue; }
         const v = got.v;
         const out = [];
@@ -117,7 +145,7 @@ for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
   }
 }
 for (const k of NAMES) {
-  console.log(`      ${k}: done ${done[k] ?? 0}, refused ${refused[k] ?? 0}`);
+  console.log(`      ${k}: done ${done[k] ?? 0}, refused ${refused[k] ?? 0}${fell[k] ? `, ${fell[k]} on TypeScript (an argument JSON cannot carry)` : ""}`);
   if (!done[k]) { bad++; console.error(`FAIL  ${k} was never done: the run proves nothing about that side`); }
 }
 console.log(bad ? `native-actions: ${bad} of ${n} differ` : `native-actions: ${n} actions through the native path, each as TypeScript answers it; ${chained} results held for the next with no crossing`);

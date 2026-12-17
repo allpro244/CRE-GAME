@@ -5,7 +5,7 @@
 //   pnpm engine:rs --verify   build, and fail if the bytes differ from the committed ones
 //
 // The built WebAssembly and its glue are COMMITTED (src/engine-rs/pkg/), like
-// the playable: the game, the harness bundle (test/.engine.mjs) and the
+// the generated wrappers: the game, the harness bundle (test/.engine.mjs) and the
 // one-file HTML import them as plain modules, so nothing but this script needs
 // a Rust toolchain. The WebAssembly goes in as base64 text (wasm.ts) so the one
 // file inlines it the way it inlines the sim worker. STAMP is a hash of the

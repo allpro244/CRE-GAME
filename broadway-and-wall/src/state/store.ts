@@ -46,7 +46,7 @@ import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/engine/setup";
 import { prepareSaveForResume } from "@/engine/save";
-import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, type SaveMeta } from "@/state/saves";
+import { loadGame, saveGame, listSaves, deleteSave, type SaveMeta } from "@/state/saves";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
@@ -2929,32 +2929,6 @@ export async function fetchGzJson(url: string) {
  * Booting costs one IndexedDB read and generates nothing. Continue is offered
  * from the newest autosave or named snapshot.
  */
-const SAVE_GEN_KEY = "bw:saveGen";
-
-/**
- * EACH PLAYABLE BUILD RETIRES THE PREVIOUS CAMPAIGN.
- *
- * `pnpm package` writes `build.json` with a fresh `saveGen`. Same origin
- * (localhost from the launcher) would otherwise keep IndexedDB saves from the
- * last zip under different rules. When the stamp changes, wipe every slot once
- * and remember the new stamp. Dev servers with no `build.json` leave saves alone.
- */
-async function retireSavesIfNewBuild(): Promise<void> {
-  try {
-    const r = await fetch(new URL("build.json", document.baseURI), { cache: "no-store" });
-    if (!r.ok) return;
-    const body = (await r.json()) as { saveGen?: string };
-    if (!body.saveGen) return;
-    let prev: string | null = null;
-    try { prev = localStorage.getItem(SAVE_GEN_KEY); } catch { /* private mode */ }
-    if (prev === body.saveGen) return;
-    await clearAllSaves();
-    try { localStorage.setItem(SAVE_GEN_KEY, body.saveGen); } catch { /* private mode */ }
-  } catch {
-    /* no stamp or no IDB: keep whatever is there */
-  }
-}
-
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
   const raw = await loadGame(slot);
   if (!raw) return null;
@@ -2975,8 +2949,6 @@ async function resumeFromSlot(slot: string): Promise<Resume | null> {
 }
 
 export async function bootMenu() {
-  await retireSavesIfNewBuild();
-
   let resume: Resume | null = null;
   // A save store that will not open is a reason to offer a new town, never a
   // reason to sit on "looking for a game in progress" forever. Private-mode

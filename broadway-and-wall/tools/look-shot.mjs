@@ -6,10 +6,10 @@
 //   node tools/look-shot.mjs --sig flatiron,shard        landmarks
 //   node tools/look-shot.mjs --fac deco,decobrick        facades (a mid-rise)
 //   node tools/look-shot.mjs --looks 'gambrel={"roof":"gambrel","facade":"brick","floors":4}'
-//   ... --out dir  --floors 60  --views 2  --bbl <lot>  --html playable/broadway-and-wall.html
+//   ... --out dir  --floors 60  --views 2  --bbl <lot>  --html dist/broadway-and-wall.html
 //
 // One game, one lot, one camera for every shot, so two shots differ only by
-// what was drawn. Uses the built playable (pnpm package:playable first).
+// what was drawn. Uses the one-file page (pnpm package:onefile first).
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 import { mkdirSync, existsSync } from "node:fs";
@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; };
 const out = resolve(flag("out", "dist-looks"));
-const html = resolve(flag("html", "playable/broadway-and-wall.html"));
+const html = resolve(flag("html", "dist/broadway-and-wall.html"));
 const views = Number(flag("views", 2));
 const sigArg = flag("sig", ""), facArg = flag("fac", "");
 const fixedBbl = flag("bbl", "");

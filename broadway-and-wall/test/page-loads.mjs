@@ -1,14 +1,16 @@
-// THE COMMITTED PLAYABLE MUST OPEN.
+// THE DESKTOP APP'S PAGE MUST OPEN.
 //
 // From 3a1da0c (2026-10-28) to #557 the one-file playable threw on load —
 // "Cannot set properties of undefined (setting 'read')", a module cycle the
 // browser bundle initialised out of order — and every check stayed green,
 // because none of them opened the page: the engine harnesses load
 // test/.engine.mjs, which bundles the same modules in a different order.
-// This opens playable/broadway-and-wall.html in headless Chrome, waits for the
-// setup screen, presses "Break ground", and fails on any uncaught exception.
+// This opens dist/broadway-and-wall.html — the one-file page the Godot window loads
+// (pnpm package:onefile; CI builds it first) — in headless Chrome as the Godot
+// window does (`?godot`: no browser map), waits for the setup screen, presses
+// "Break ground", and fails on any uncaught exception.
 //
-//   node test/playable-loads.mjs          # BW_CHROME=<path> to pick a browser
+//   node test/page-loads.mjs          # BW_CHROME=<path> to pick a browser
 //
 // Exit 0 clean, 1 on a page exception or no setup screen, 2 when no browser.
 import { spawn } from "node:child_process";
@@ -18,7 +20,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PLAYABLE = join(HERE, "..", "playable", "broadway-and-wall.html");
+const PAGE = join(HERE, "..", "dist", "broadway-and-wall.html");
+if (!existsSync(PAGE)) { console.log("page-loads: no dist/broadway-and-wall.html; run pnpm package:onefile"); process.exit(1); }
 const WAIT_MS = Number(process.env.WAIT_MS ?? 20_000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,7 +37,7 @@ const CHROME = process.env.BW_CHROME ?? [
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
 ].find((p) => existsSync(p));
-if (!CHROME) { console.log("playable-loads: no Chrome found; set BW_CHROME"); process.exit(2); }
+if (!CHROME) { console.log("page-loads: no Chrome found; set BW_CHROME"); process.exit(2); }
 
 const profile = mkdtempSync(join(tmpdir(), "bw-load-"));
 const port = 9900 + Math.floor(Math.random() * 90);
@@ -53,7 +56,7 @@ for (let i = 0; i < 400 && !wsUrl; i++) {
   try { wsUrl = (await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json())).find((t) => t.type === "page")?.webSocketDebuggerUrl; } catch { /* not up */ }
   if (!wsUrl) await sleep(150);
 }
-if (!wsUrl) done(2, "playable-loads: the browser never opened its DevTools port");
+if (!wsUrl) done(2, "page-loads: the browser never opened its DevTools port");
 const ws = new WebSocket(wsUrl);
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 let id = 0;
@@ -76,21 +79,17 @@ const text = async () => (await send("Runtime.evaluate", { expression: "document
 await send("Runtime.enable");
 await send("Page.enable");
 
-// BOTH INTERFACES (UI clean-up, 2026-11). This only ever opened ?ui=next, the
-// shelved shell, while every player gets Classic — so the interface
-// people actually play was never opened by CI. Classic first, then next.
+// Classic, the interface players get (the shelved ?ui=next shell is retired)
 const results = [];
-for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", Math.min(WAIT_MS, 8000), ".nx-rail"]]) {
+for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"]]) {
   errors.length = 0;
   // a fresh start each time: the first run's autosave turns the setup screen into Continue
   await send("Page.navigate", { url: "about:blank" });
   await send("Storage.clearDataForOrigin", { origin: "file://", storageTypes: "all" });
   await sleep(300);
-  // (both legs run on Rust, the page's default since RUST_DEFAULT = true, engine/rustSetting.ts: the test
-  // checks what players get)
-  // classic opens with two helper cores (state/simClient.ts helpersFor; option 2 step 1);
-  // next with the Rust engine switched on (?engine=rs, RUST_PORT_PLAN.md: the WebAssembly loads in the sim workers)
-  await send("Page.navigate", { url: pathToFileURL(PLAYABLE).href + "?ui=" + ui + (ui === "classic" ? "&helpers=2" : "&engine=rs") });
+  // as the Godot window opens it (?godot), with no native engine attached, so the month falls back to the sim
+  // worker; two helper cores (state/simClient.ts helpersFor; option 2 step 1)
+  await send("Page.navigate", { url: pathToFileURL(PAGE).href + "?godot&helpers=2" });
 
   // the setup screen, then a new game started on it
   const t0 = Date.now();
@@ -99,18 +98,18 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
     if (/Break ground/.test(await text())) { setup = true; break; }
     await sleep(250);
   }
-  if (errors.length) done(1, `playable-loads: FAIL (${ui}) — the page threw on load:\n  ${errors.join("\n  ")}`);
-  if (!setup) done(1, `playable-loads: FAIL (${ui}) — no setup screen after ${WAIT_MS / 1000} s`);
+  if (errors.length) done(1, `page-loads: FAIL (${ui}) — the page threw on load:\n  ${errors.join("\n  ")}`);
+  if (!setup) done(1, `page-loads: FAIL (${ui}) — no setup screen after ${WAIT_MS / 1000} s`);
   const setupS = ((Date.now() - t0) / 1000).toFixed(1);
   await send("Runtime.evaluate", { expression: `[...document.querySelectorAll("button")].find((b) => /Break ground/.test(b.textContent))?.click()` });
   const t1 = Date.now();
   while (Date.now() - t1 < idleMs && !errors.length) await sleep(250);
-  if (errors.length) done(1, `playable-loads: FAIL (${ui}) — the page threw after Break ground:\n  ${errors.join("\n  ")}`);
+  if (errors.length) done(1, `page-loads: FAIL (${ui}) — the page threw after Break ground:\n  ${errors.join("\n  ")}`);
   let drawn = false;
   for (const t3 = Date.now(); !drawn && Date.now() - t3 < WAIT_MS; await sleep(250)) {
     drawn = !!(await send("Runtime.evaluate", { expression: `!!document.querySelector(${JSON.stringify(shell)})`, returnByValue: true }))?.result?.value;
   }
-  if (!drawn) done(1, `playable-loads: FAIL (${ui}) — no ${shell} after a new game: the interface did not draw`);
+  if (!drawn) done(1, `page-loads: FAIL (${ui}) — no ${shell} after a new game: the interface did not draw`);
   // THE MONTH RUNS OFF THE PAGE'S THREAD (2026-11-08). After #678 both web
   // workers threw on load (a module cycle read in its temporal dead zone) and
   // the page quietly ran every month itself: the game froze while the clock ran
@@ -123,25 +122,25 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"], ["next", M
     if (where !== "none") break;
     await sleep(250);
   }
-  if (errors.length) done(1, `playable-loads: FAIL (${ui}) — after a month:\n  ${errors.join("\n  ")}`);
+  if (errors.length) done(1, `page-loads: FAIL (${ui}) — after a month:\n  ${errors.join("\n  ")}`);
   // "ahead": the month was closed in the second sim worker while the page sat
   // (state/simClient.ts, #846) — off the page's thread all the same.
-  if (where !== "worker" && where !== "ahead") done(1, `playable-loads: FAIL (${ui}) — the month ran on the ${where === "page" ? "page's thread (the sim worker failed)" : "page: no month closed"}`);
+  if (where !== "worker" && where !== "ahead") done(1, `page-loads: FAIL (${ui}) — the month ran on the ${where === "page" ? "page's thread (the sim worker failed)" : "page: no month closed"}`);
   // THE HELPERS STARTED, AND THE MONTH CLOSED WITH THEM (option 2 step 1): a
   // helper that failed to load or a month that waited on one that never
   // answered would show here as no helpers or no month
-  if (ui === "classic") {
+  {
     const helpers = (await send("Runtime.evaluate", { expression: "window.__sim?.helpers?.() ?? -1", returnByValue: true }))?.result?.value ?? -1;
-    if (helpers !== 2) done(1, `playable-loads: FAIL (${ui}) — asked for two helper cores, the page has ${helpers}`);
+    if (helpers !== 2) done(1, `page-loads: FAIL (${ui}) — asked for two helper cores, the page has ${helpers}`);
     const helped = (await send("Runtime.evaluate", { expression: "window.__sim?.helped?.() ?? 0", returnByValue: true }))?.result?.value ?? 0;
-    if (!(helped >= 2)) done(1, `playable-loads: FAIL (${ui}) — the helpers started but answered ${helped} shard(s) of the month's land prices`);
+    if (!(helped >= 2)) done(1, `page-loads: FAIL (${ui}) — the helpers started but answered ${helped} shard(s) of the month's land prices`);
   }
   // THE ENGINE THE MONTH RAN ON: Rust's WebAssembly in the sim worker, the
   // default since #1504 (src/engine/rustSetting.ts RUST_DEFAULT) and asked for
   // outright under ?engine=rs (a worker whose WebAssembly failed to load would
   // have failed the month above)
   const engine = (await send("Runtime.evaluate", { expression: "window.__sim?.engine?.() ?? 'none'", returnByValue: true }))?.result?.value ?? "none";
-  if (!/^rs \d/.test(engine)) done(1, `playable-loads: FAIL (${ui}) — the month's worker runs engine "${engine}"`);
+  if (!/^rs \d/.test(engine)) done(1, `page-loads: FAIL (${ui}) — the month's worker runs engine "${engine}"`);
   results.push(`${ui}: setup in ${setupS} s, engine ${engine}`);
 }
-done(0, `playable-loads: ok — ${results.join(", ")}; no exception through a new game in either interface, the month ran in the sim worker (classic: with two helper cores; both with the Rust engine loaded)`);
+done(0, `page-loads: ok — ${results.join(", ")}; no exception through a new game, the month ran in the sim worker with two helper cores`);

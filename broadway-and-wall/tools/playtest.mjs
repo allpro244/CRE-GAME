@@ -1,13 +1,12 @@
 // THE UI PLAYTEST BOT. Engine tests pass while real screens break: a lot
 // valuation once printed $5.3M of phantom net worth on the land desk and was
-// only found by hand-clicking it. This drives the single-file playable in
+// only found by hand-clicking it. This drives the one-file page (the desktop app's UI) in
 // headless Edge (or Chromium) over the DevTools protocol, the way a player
 // does, clicking the real buttons where that is practical and calling a store
 // action only where the UI path is not (a map click, a canvas). Every step is
 // screenshotted to broadway-and-wall/shots/playtest/ and every screen is checked.
 //
-//   pnpm playtest                       # build a fresh one-file playable from src, then play it
-//   node tools/playtest.mjs --playable  # the committed playable/ instead of a fresh build
+//   pnpm playtest                       # build a fresh one-file page from src, then play it
 //   node tools/playtest.mjs --only pages,island  # some flows
 //   node tools/playtest.mjs --url http://127.0.0.1:8780/broadway-and-wall.html   # a server you run
 //
@@ -81,16 +80,13 @@ process.on("unhandledRejection", (e) => bail(2, "bot crashed: " + (e?.stack ?? e
 // THE WHOLE RUN HAS A DEADLINE: a hung page must not hang the bot.
 setTimeout(() => { if (!finished) { report(); bail(2, `OVER BUDGET: still running after ${BUDGET_S + 60} s`); } }, (BUDGET_S + 60) * 1000).unref();
 
-// a fresh one-file playable from src (seconds), or the committed one
+// a fresh one-file page from src (seconds)
 let url = flag("url", "");
 if (!url) {
-  let dir = join(APP, "playable");
-  if (!has("playable")) {
-    log("building a fresh one-file playable from src …");
-    execSync("pnpm -s exec vite build --logLevel error" + (has("no-minify") ? " --minify false" : ""), { cwd: APP, stdio: "inherit", timeout: 240000 });
-    execFileSync("node", ["package/build-onefile.mjs"], { cwd: APP, stdio: "ignore", timeout: 60000 });
-    dir = join(APP, "dist");
-  }
+  log("building a fresh one-file page from src …");
+  execSync("pnpm -s exec vite build --logLevel error" + (has("no-minify") ? " --minify false" : ""), { cwd: APP, stdio: "inherit", timeout: 240000 });
+  execFileSync("node", ["package/build-onefile.mjs"], { cwd: APP, stdio: "ignore", timeout: 60000 });
+  const dir = join(APP, "dist");
   const port = 8700 + Math.floor(Math.random() * 90);
   const srv = spawn(process.execPath, [join(HERE, "serve.mjs"), dir, String(port)], { stdio: "ignore" });
   kids.push(srv);

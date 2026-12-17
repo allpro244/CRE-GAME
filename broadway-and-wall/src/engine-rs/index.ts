@@ -8,7 +8,7 @@
  * worker itself. It is instantiated synchronously, on first use, which a
  * browser allows only off the page's thread: only the sim workers call it.
  *
- * Off by default. `?engine=rs` (the page) or `BW_ENGINE=rs` (Node) turns the
+ * Off by default. `BW_ENGINE=rs` (Node) turns the
  * switch on (`engineSwitch`, engine/engineSwitch.ts); nothing reads the Rust
  * engine unless it is on.
  */

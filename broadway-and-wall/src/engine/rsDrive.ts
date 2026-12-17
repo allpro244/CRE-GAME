@@ -2,10 +2,11 @@
  * THE MONTH DRIVEN BY RUST (RUST_PORT_PLAN.md phase 4, the switch-on). At every month step that has a Rust port
  * (sim.ts viaRs) the state is handed to the Rust engine and the game continues on what comes back; between
  * consecutive ported steps the state stays in Rust (held) and comes back only where TypeScript runs (sim.ts viaTs
- * and monthMark). One copy, shared by test/rs-drive.mjs, test/conserve.mjs (RS_TYPED) and the game (?engine=rs):
+ * and monthMark). One copy, shared by test/rs-drive.mjs, test/conserve.mjs (RS_TYPED) and the
+ * other parity harnesses (the page's ?engine=rs went with the browser build, 2026-12-17):
  * it takes the Rust module as an argument, so it reads no file, no clock and no random draw.
  *
- * OFF BY DEFAULT: nothing installs it unless a harness or the URL asks.
+ * OFF BY DEFAULT: nothing installs it unless a harness asks.
  */
 import type { GameState } from "./types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";

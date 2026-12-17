@@ -135,12 +135,6 @@ for (const [ui, idleMs, shell] of [["classic", WAIT_MS, ".siderail"]]) {
     const helped = (await send("Runtime.evaluate", { expression: "window.__sim?.helped?.() ?? 0", returnByValue: true }))?.result?.value ?? 0;
     if (!(helped >= 2)) done(1, `page-loads: FAIL (${ui}) — the helpers started but answered ${helped} shard(s) of the month's land prices`);
   }
-  // THE ENGINE THE MONTH RAN ON: Rust's WebAssembly in the sim worker, the
-  // default since #1504 (src/engine/rustSetting.ts RUST_DEFAULT) and asked for
-  // outright under ?engine=rs (a worker whose WebAssembly failed to load would
-  // have failed the month above)
-  const engine = (await send("Runtime.evaluate", { expression: "window.__sim?.engine?.() ?? 'none'", returnByValue: true }))?.result?.value ?? "none";
-  if (!/^rs \d/.test(engine)) done(1, `page-loads: FAIL (${ui}) — the month's worker runs engine "${engine}"`);
-  results.push(`${ui}: setup in ${setupS} s, engine ${engine}`);
+  results.push(`${ui}: setup in ${setupS} s`);
 }
 done(0, `page-loads: ok — ${results.join(", ")}; no exception through a new game, the month ran in the sim worker with two helper cores`);

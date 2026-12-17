@@ -513,6 +513,8 @@ func _place_map_camera() -> void:
 	cam.look_at_from_position(focus + dir * dist, focus, Vector3.UP)
 	# shadows reach as far as the view needs: a street up close, the city from above
 	sun.directional_shadow_max_distance = clamp(dist * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
+	if atmo:
+		atmo.set_view_dist(dist)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -641,6 +643,8 @@ func set_walking(on: bool) -> void:
 		walk_pos = _walk_free(walk_pos)
 		cam.near = 0.05
 		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
+		if atmo:
+			atmo.set_view_dist(0.0)
 		if third_person and ResourceLoader.exists("res://hero.gd"):
 			if not hero:
 				hero = load("res://hero.gd").new()

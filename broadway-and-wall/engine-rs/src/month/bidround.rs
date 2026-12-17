@@ -69,7 +69,7 @@ pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &
 /// beliefs.ts hearsOfListing: past the premarket every firm hears; inside it only the listing broker's own clients.
 pub fn hears_of_listing(s: &GameState, id: &str, bbl: &str, listed_m: Option<f64>) -> bool {
     match listed_m { None => return true, Some(m) if s.month.0 - m >= T::PREMARKET_M => return true, _ => {} }
-    beliefs::shop_of(s, id) == beliefs::broker_id_for(s, bbl)
+    beliefs::broker_is(s, bbl, &beliefs::shop_of(s, id))
 }
 
 /// rivals.ts ownerOf: the first firm whose book lists the deed.

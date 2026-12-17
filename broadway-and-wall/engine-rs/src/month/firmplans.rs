@@ -283,7 +283,7 @@ pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> O
     for p in tape.iter().rev() {
         if month - p.m.0 > COMP_WINDOW_M { break; }
         if p.k.as_str() != k || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
-        if beliefs::broker_id_for(s, &p.bbl) != shop && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) { continue; }
+        if !beliefs::broker_is(s, &p.bbl, &shop) && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) { continue; }
         let base = (p.c.0 - p.lp.map_or(0.0, |x| x.0)) * exp(-grid_adj(b, [p.x.0 .0, p.x.1 .0, p.x.2 .0]));
         if !(base > 0.0) { continue; }
         let w = p.w.0 * pow(0.5, (month - p.m.0) / T::SURVEY_LAG_M);

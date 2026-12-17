@@ -16,7 +16,10 @@
 //! panic.
 #![allow(non_snake_case)]
 
-use std::collections::{HashMap, HashSet};
+// FxHash instead of SipHash: these maps are read by key; std's maps iterate in a random order per run, so nothing
+// here can depend on their order, and the faster hash cannot change a result (CPU_USE_REPORT.md).
+type HashMap<K, V> = std::collections::HashMap<K, V, crate::fxhash::FxBuild>;
+type HashSet<K> = std::collections::HashSet<K, crate::fxhash::FxBuild>;
 use crate::fmath::{cos, exp, log, pow};
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
@@ -462,7 +465,7 @@ fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block],
     let at = |bbl: &str| -> Option<(f64, f64)> { parcels.get(bbl).map(|p| ((p.centroid.0.0 - c0x) * km_lon, (p.centroid.1.0 - c0y) * km_lat)) };
     // each firm's building: the largest floor it holds (ties: the lower lot code), in the order first seen
     let mut best: Vec<(i64, f64, String)> = Vec::new();
-    let mut best_ix: HashMap<i64, usize> = HashMap::new();
+    let mut best_ix: HashMap<i64, usize> = HashMap::default();
     let mut see = |bbl: &str, ts: &[Tenant]| {
         for t in ts {
             let Some(fid) = t.fid else { continue };
@@ -486,7 +489,7 @@ fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block],
     let mut w_f = 0.0;
     for b in list { let cap = b.cap_u.unwrap_or(0.0); if (b.street || b.mine) && cap > 0.0 && bx[b.idx].is_finite() { flats.push((b.idx, cap)); w_f += cap; } }
     if !(w_f > 0.0) { return None; }
-    let mut fpos: HashMap<i64, (f64, f64, f64)> = HashMap::new();
+    let mut fpos: HashMap<i64, (f64, f64, f64)> = HashMap::default();
     for &(fid, fx, fy) in &firms {
         let mut d = 0.0;
         for &(k, w) in &flats { d += w * km_apart(bx[k], by[k], fx, fy); }
@@ -494,7 +497,7 @@ fn job_geo(s: &GameState, parcels: &P, r: &Reg, a: &Cols, x: &X, list: &[Block],
     }
     // the renters' trips, by firm, in the order the register first names each firm
     let mut trips: Vec<(i64, f64)> = Vec::new();
-    let mut trips_ix: HashMap<i64, usize> = HashMap::new();
+    let mut trips_ix: HashMap<i64, usize> = HashMap::default();
     let mut hh = 0.0;
     for i in 0..n_of(r) {
         if a.ten.get(i) != TEN_RENT { continue; }
@@ -1630,8 +1633,8 @@ fn read_demand(s: &GameState) -> Option<Demand> {
     let f = &E.f;
     let n = E.L.slot.n.0 as usize;
     let mut lists: Vec<Vec<(f64, f64)>> = vec![Vec::new(); N_IND];
-    let mut live = HashSet::new();
-    let (mut hc, mut hc_ix, mut rel) = (Vec::new(), HashMap::new(), HashMap::new());
+    let mut live = HashSet::default();
+    let (mut hc, mut hc_ix, mut rel) = (Vec::new(), HashMap::default(), HashMap::default());
     let post = E.posted.as_ref().map(|p| &p.payIdx);
     for k in 0..n {
         let id = f.id.get(k);
@@ -2143,7 +2146,7 @@ fn held_flats_door(s: &GameState, rec: &ParcelRecord, h: &Holding, cap: f64) -> 
 }
 struct Blocks { list: Vec<Block>, by_idx: HashMap<usize, usize>, psf_avg: f64 }
 fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
-    let mut ix: HashMap<String, usize> = HashMap::new();
+    let mut ix: HashMap<String, usize> = HashMap::default();
     for (i, b) in r.blocks.iter().enumerate() { ix.insert(b.clone(), i); }
     let mut memo = r.unitMemo.take().unwrap_or_default();
     let (raw, psf_avg) = raw_blocks(s, parcels, &mut memo, by_hh);
@@ -2154,7 +2157,7 @@ fn read_blocks(s: &GameState, parcels: &P, r: &mut Reg, by_hh: bool) -> Blocks {
         if let Some(i) = ix.get(bbl) { return *i; }
         let i = r.blocks.len(); r.blocks.push(bbl.to_string()); ix.insert(bbl.to_string(), i); i
     };
-    let (mut list, mut by_idx) = (Vec::new(), HashMap::new());
+    let (mut list, mut by_idx) = (Vec::new(), HashMap::default());
     let (mut cum, mut done) = (0.0, 0.0);
     let wI = r.wIsland.0;
     for x in raw {
@@ -2301,9 +2304,9 @@ fn flat_comps(s: &GameState, m: f64) -> Option<f64> {
 // ---------------------------------------------------------------- what the month writes back
 fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w: f64) {
     let m = s.month.0;
-    let mut cohorts: HashMap<usize, (Vec<String>, HashMap<String, (f64, f64, f64)>)> = HashMap::new();
+    let mut cohorts: HashMap<usize, (Vec<String>, HashMap<String, (f64, f64, f64)>)> = HashMap::default();
     let (mut street, mut mine): (Vec<&Block>, Vec<&Block>) = (Vec::new(), Vec::new());
-    let (mut by_idx, mut mine_ix): (HashMap<usize, &Block>, HashMap<usize, &Block>) = (HashMap::new(), HashMap::new());
+    let (mut by_idx, mut mine_ix): (HashMap<usize, &Block>, HashMap<usize, &Block>) = (HashMap::default(), HashMap::default());
     for b in &B.list {
         // a Map's set: a key already there keeps its place and takes the new value
         if b.street { if by_idx.insert(b.idx, b).is_none() { street.push(b); } else { for x in street.iter_mut() { if x.idx == b.idx { *x = b; } } } }
@@ -2315,7 +2318,7 @@ fn write_rolls(mo: &Mo, s: &mut GameState, r: &Reg, a: &Cols, B: &Blocks, seek_w
         let Some(b) = by_idx.get(&bi).or(mine_ix.get(&bi)) else { continue };
         let rent = fixed((12.0 * a.rent.get(i)) / b.unit_sf, 2);
         let key = format!("{}|{}", number_to_string(a.leaseEnd.get(i)), number_to_string(rent));
-        let c = cohorts.entry(b.idx).or_insert_with(|| (Vec::new(), HashMap::new()));
+        let c = cohorts.entry(b.idx).or_insert_with(|| (Vec::new(), HashMap::default()));
         match c.1.get_mut(&key) {
             Some(x) => x.0 += a.wt.get(i) * b.unit_sf,
             None => { c.0.push(key.clone()); c.1.insert(key, (a.wt.get(i) * b.unit_sf, rent, a.leaseEnd.get(i))); }
@@ -2438,7 +2441,7 @@ fn consolidate(r: &mut Reg, a: &mut Cols) {
     let mut gone = Marks::new(n);
     let lq = |x: f64| if x > 1.0 { round(4.0 * log(x)) } else { -99.0 };
     let mut order: Vec<String> = Vec::new();
-    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::default();
     let ns = number_to_string;
     for i in 0..n {
         if a.ten.get(i) == TEN_RENT { continue; }
@@ -2563,9 +2566,9 @@ pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
     let mut r: Reg = serde_json::from_str(&text).expect("the opening's register");
     let mut a: Cols = crate::creation::load::household_arrays(0);
     let mut mo = Mo {
-        R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: HashMap::new(), held: None,
-        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::new())), doors: None, guard: false,
-        own_move_yr: own_move_yr(), freed: HashMap::new(),
+        R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: HashMap::default(), held: None,
+        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::default())), doors: None, guard: false,
+        own_move_yr: own_move_yr(), freed: HashMap::default(),
     };
     let u0 = mo.x.unemployment.unwrap_or(0.05);
     let mut B = read_blocks(s, parcels, &mut r, false);
@@ -2679,9 +2682,9 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     let x = X::of(s);
     let m = s.month.0;
     let mut mo = Mo {
-        R: Rand::of(s), x, settling: false, ctx: None, qby: HashMap::new(), held: None,
-        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::new())), doors: None, guard: false,
-        own_move_yr: own_move_yr(), freed: HashMap::new(),
+        R: Rand::of(s), x, settling: false, ctx: None, qby: HashMap::default(), held: None,
+        mine: s.holdings.0.iter().map(|(k, _)| k.clone()).collect(), outs: Some((Vec::new(), HashMap::default())), doors: None, guard: false,
+        own_move_yr: own_move_yr(), freed: HashMap::default(),
     };
     let D = read_demand(s);
     let by_hh = D.is_some() && r.locMu.is_some() && s.econ.flatRolls.as_ref().is_some_and(|f| !f.0.is_empty());
@@ -2763,12 +2766,12 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     if r.mood0.is_none() { r.mood0 = Some(JsNum(mood)); }
     let mood_x = exp(mood - r.mood0.unwrap().0);
     let H = home_market(&mo.x);
-    let mut at_start: HashMap<i64, f64> = HashMap::new();
+    let mut at_start: HashMap<i64, f64> = HashMap::default();
     for i in 0..n1 { if a.ten.get(i) == TEN_RENT { *at_start.entry(a.blk.get(i) as i64).or_insert(0.0) += a.wt.get(i); } }
     let (mut let_sum, mut let_n) = (0.0, 0.0);
     for b in &B.list { let_sum += b.target * b.let_; let_n += b.target; }
     let let_avg = if let_n > 0.0 { let_sum / let_n } else { r.mainRent.0 };
-    mo.qby = HashMap::new();
+    mo.qby = HashMap::default();
     for b in &B.list { if let Some(q) = b.q { mo.qby.insert(b.idx, q); } }
     mo.ctx = Some(let_avg);
     tick_mainland(&mut mo, &mut r, &mut a, cost, s.econ.capRate.get("multifamily").map_or(1.0, |v| v.0), m);
@@ -2967,7 +2970,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     {
         let over: Vec<usize> = (0..B.list.len()).filter(|k| B.list[*k].mine && B.list[*k].cut.is_some()).collect();
         if !over.is_empty() {
-            let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+            let mut members: HashMap<usize, Vec<usize>> = HashMap::default();
             for &k in &over { members.insert(B.list[k].idx, Vec::new()); }
             for i in 0..n1 { if a.ten.get(i) == TEN_RENT && !gone.get(i) { let bi = a.blk.get(i); if bi >= 0.0 { if let Some(l) = members.get_mut(&(bi as usize)) { l.push(i); } } } }
             for &k in &over {
@@ -2994,7 +2997,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         if !(b.street || b.mine) || b.lim_u == Some(0.0) { continue; }
         let room = b.cap_u.unwrap_or(0.0).floor() - at_start.get(&(b.idx as i64)).copied().unwrap_or(0.0);
         if room > 0.0 { street0.push((bk, room, room / r.wIsland.0)); } } }
-    let mut in_block: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut in_block: HashMap<usize, Vec<usize>> = HashMap::default();
     let mut resid_movers: Vec<usize> = Vec::new();
     for i in 0..n1 {
         if a.ten.get(i) != TEN_RENT || gone.get(i) { continue; }
@@ -3117,7 +3120,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     if !rooms.is_empty() {
         let list_w = |x: &RoomX| x.bw * max(0.0, x.free);
         let mut order = Vec::new();
-        let mut doors = HashMap::new();
+        let mut doors = HashMap::default();
         for x in &rooms {
             let b = &B.list[x.bk];
             if !doors.contains_key(&b.idx) { order.push(b.idx); }
@@ -3297,7 +3300,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
     }
     {
-        let mut let_by_id: HashMap<usize, f64> = HashMap::new();
+        let mut let_by_id: HashMap<usize, f64> = HashMap::default();
         for b in &B.list { let_by_id.insert(b.idx, b.let_); }
         // (q_of, with the month's map held apart from `mo`)
         let (qby, has_ctx) = (mo.qby.clone(), mo.ctx.is_some());
@@ -3351,8 +3354,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
 /// A month's context read outside the month's tick (no CTX: an island renter's flat reads 1).
 fn mo_outside(s: &GameState) -> Mo {
     Mo {
-        R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: HashMap::new(), held: None,
-        mine: HashSet::new(), outs: None, doors: None, guard: false, own_move_yr: own_move_yr(), freed: HashMap::new(),
+        R: Rand::of(s), x: X::of(s), settling: false, ctx: None, qby: HashMap::default(), held: None,
+        mine: HashSet::default(), outs: None, doors: None, guard: false, own_move_yr: own_move_yr(), freed: HashMap::default(),
     }
 }
 /// households.ts goalOf: what a household keeps back (its buffer of permanent income, and its deposit if it plans to buy).

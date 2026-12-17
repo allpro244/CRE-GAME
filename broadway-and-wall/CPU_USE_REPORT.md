@@ -217,3 +217,38 @@ Same months, proved against TypeScript:
 
 Not measured here: the real gain on the owner's PC (WebView2, Windows). The next `bench.ps1` run shows it: the
 months' `eng-month` lines carry `ahead`, and the `eng` messages' Godot handling time drops to near zero.
+
+## 10. Round 3 (2026-12-17): a late game, and two cheap fixes
+
+Great City x Metropolis, seed 777, states saved by `tools/native-bench/dump-giant.mjs 12 60 120`, timed with
+`tools/native-bench` (4-core cloud host; compare rows measured back to back only).
+
+| state | native month | biggest steps |
+|---|---|---|
+| month 12 | 5.05 s | rivals 1.20, review tape 0.91, off tape 0.88, households 0.74 s |
+| month 60 | 5.68 s | rivals 1.37, review tape 1.04, households 0.97, off tape 0.84 s |
+| month 120 | 5.62 s | rivals 1.17, households 1.05, off tape 1.04, review tape 1.00 s |
+
+The native month grows ~12% from year 1 to year 5 and then holds: the growth the owner's PC showed (7 to 8.4 s) is
+mostly outside it (the state's trips and copies, fixes 4 and 5). The held state grows 36 to 53 MB, so hold and out
+(150 to 230 ms, 94 to 133 ms) grow with it.
+
+Fixes (month 60, four months each, back to back):
+
+| change | month |
+|---|---|
+| main | 5.52 s |
+| a lot's house broker remembered (a pure function of seed and lot, 7% of the month in callgrind) | 5.40 s |
+| and the households step's maps on FxHash instead of SipHash (922 to 705 ms) | 5.08 s (-8%) |
+
+Neither can change a result: the broker is the same function, remembered per seed; std's maps already iterate in a
+random order per run, so nothing could depend on their order.
+
+Left, by callgrind on month 60: `min_equity` / `deployable` 9% (already remembered in a scope that mirrors the
+TypeScript; widening it needs proof the state did not change between calls), `bills_of` 9% (marks every loan near
+maturity on each call), string compares 10% (`holder_of`, `desk_sums` and `rows_of` scan every city loan per firm:
+an index by obligor would serve all three), `pow`/`exp`/`log` 9%.
+
+Proofs: `test/rs-step.mjs --steps tickHouseholdRegister,tickRivals,reviewTape,tickOffTape --months 12`, 936 replays,
+every value as TypeScript; `test/rs-drive.mjs --held --months 6 --seeds 550991,12007`, the months Rust drives are
+the months TypeScript plays.

@@ -189,7 +189,9 @@ var by_bbl: Dictionary = {}     # bbl -> [item text, [sign dicts], [board transf
 var cur_signs: Array = []       # the building being worked out: its signs (_add_sign)
 
 
-func set_signs(items: Array) -> void:
+# changed: null = check every item against its kept text; else the bbls known to have changed ({t:"signs-d"}), and
+# every other building with a kept result reuses it without turning its item into text again
+func set_signs(items: Array, changed = null) -> void:
 	last_items = items
 	signs = []
 	sign_cells = {}
@@ -202,9 +204,11 @@ func set_signs(items: Array) -> void:
 	var kept := {}
 	for it in items:
 		var bbl0 := str(it.get("bbl", ""))
-		var key := JSON.stringify(it)
 		var c: Array = by_bbl.get(bbl0, [])
-		if c.is_empty() or c[0] != key:
+		var key = null
+		if changed == null or changed.has(bbl0) or c.is_empty():
+			key = JSON.stringify(it)
+		if c.is_empty() or (key != null and c[0] != key):
 			cur_signs = []
 			var bx := []
 			_signs_of(it, bx)

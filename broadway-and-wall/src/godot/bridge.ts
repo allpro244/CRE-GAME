@@ -9,7 +9,7 @@
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems, type LotRings } from "./dynItems";
-import { lifeSync } from "./lifeItems";
+import { lifeSync, resetLife } from "./lifeItems";
 import { lensData } from "./lensItems";
 import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
@@ -255,6 +255,7 @@ export function startGodotBridge() {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
       send({ t: "city", city });
+      resetLife();   // Godot drops the old signs with the old city: the next sync sends them whole
       cityBuild = { phase: "building" };   // Godot builds it as the message lands; its next frame says it is up
       const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
       namesKey = JSON.stringify(nm); send(nm);

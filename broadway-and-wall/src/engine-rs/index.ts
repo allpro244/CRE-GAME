@@ -4,7 +4,7 @@
  * The engine's WebAssembly (engine-rs/, built by `pnpm engine:rs` into
  * ./pkg) loads in three places, all through this one function: the sim
  * worker (state/simWorker.ts), Node (test/.engine.mjs, for test/ and tools/)
- * and the one-file playable, where it is inlined as base64 like the sim
+ * and the one-file page, where it is inlined as base64 like the sim
  * worker itself. It is instantiated synchronously, on first use, which a
  * browser allows only off the page's thread: only the sim workers call it.
  *

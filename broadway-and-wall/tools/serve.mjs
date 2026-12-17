@@ -1,6 +1,6 @@
-// Tiny static server for the playable, so the page gets a real origin and
+// Tiny static server for the one-file page (dist/, pnpm package:onefile), so the page gets a real origin and
 // IndexedDB saves work (tools/playtest.mjs starts one):
-//   node tools/serve.mjs playable 8765
+//   node tools/serve.mjs dist 8765
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";

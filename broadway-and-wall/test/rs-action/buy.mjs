@@ -55,5 +55,8 @@ export default {
     prep: (x) => buyPrep(x),
   },
   acceptCounter: { ts: (s, a) => E.acceptCounter(s, parcels, ...a), cases: (s) => buyCases(s).map((b) => [b]), prep: (x) => buyPrep(x) },
+  // an agreed deal funded: in cash or on a loan product, flush or short; a talk not agreed (refused)
+  closeDeal: { ts: (s, a) => E.closeDeal(s, parcels, ...a), cases: (s) => buyCases(s).flatMap((b) => [[b, "cash", 1], [b, E.PRODUCTS[0].id, 0.6]]),
+    prep: (x) => { buyPrep(x); const c = rand(); if (c < 0.3) x.cash = 1e4; else if (c < 0.6) x.cash = 5e8; } },
   walkAway: { ts: (s, a) => E.walkAway(s, parcels, ...a), cases: (s) => buyCases(s).map((b) => [b]), prep: (x) => buyPrep(x), noWhy: true },
 };

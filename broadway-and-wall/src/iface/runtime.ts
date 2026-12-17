@@ -57,6 +57,10 @@ export interface Spec {
   /** fields of a read's answer that JSON writes as null where TypeScript's answer is Infinity (a min over none): each
    *  such field is a number, never null, and Rust's null in it is that Infinity (tools/rs-iface-gen.mjs HAND) */
   inf?: string[];
+  /** an answer JSON cannot carry as TypeScript returns it, rebuilt from what Rust's arm writes (tools/rs-iface-gen.mjs
+   *  HAND): "ownerIndex" (Maps, written as pairs and the firms' ids), "portfolioQuote" (its capAtAsk, a function: each
+   *  call asks the arm again with the ask) */
+  post?: "ownerIndex" | "portfolioQuote";
 }
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
@@ -346,7 +350,7 @@ type Answer = { v: unknown } | { why: string };
  */
 function landed(s: GameState): GameState { migrateNegs(s); loanBookTouched(); return s; }
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
-function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
+function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count, fn?: (...a: unknown[]) => unknown): Answer {
   if (!engine) return { why: "no engine" };
   // A CALL THAT MAKES A STATE (newGame): none is held before it, and the one it makes is held after it, so the
   // calls on it that follow (firstListings, the screens' reads) do not cross
@@ -386,6 +390,20 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
     const st = (r as { state?: GameState } | null)?.state;
     if (st && typeof st === "object" && "econ" in st) landed(st);
     if (spec.inf && r && typeof r === "object") for (const k of spec.inf) if ((r as Record<string, unknown>)[k] === null) (r as Record<string, unknown>)[k] = Infinity;
+    if (spec.post === "ownerIndex" && r) {
+      const o = r as { books: [string, string[]][]; rivals: string[] };
+      const byId = new Map((s.rivals ?? []).map((x) => [x.id, x] as const));
+      return { v: { books: new Map(o.books), rivals: new Map(o.rivals.map((id) => [id, byId.get(id)])) } };
+    }
+    if (spec.post === "portfolioQuote" && r) {
+      // the arm answers capAtAsk for one ask: each call asks again (with the ask after the deeds), else TypeScript's
+      const one: Spec = { ...spec, post: undefined, args: [...spec.args, "json"] };
+      (r as { capAtAsk: (k: number) => number }).capAtAsk = (k: number) => {
+        const got = rustAnswer(name, one, [...a, k], c);
+        if ("v" in got) return (got.v as { capAtAsk: number }).capAtAsk;
+        return (fn!(...a) as { capAtAsk: (k: number) => number }).capAtAsk(k);
+      };
+    }
     return { v: r === null && spec.undef ? undefined : r };
   }
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
@@ -461,7 +479,7 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     if (!engine) { fell(c, "no engine"); return fn(...a); }
     if (MODE === "rs") {
       const t = now();
-      const r = rustAnswer(name, spec, a, c);
+      const r = rustAnswer(name, spec, a, c, fn);
       if ("v" in r) { c.rs++; c.rsMs += now() - t; return r.v; }
       fell(c, r.why);
       const t2 = now(); const v = fn(...a); c.tsMs += now() - t2;
@@ -471,7 +489,7 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
     const before = s ? JSON.stringify(s, replacer) : null;
     const t = now();
-    const r = rustAnswer(name, spec, a, c);
+    const r = rustAnswer(name, spec, a, c, fn);
     c.rsMs += now() - t;
     const t2 = now(); const v = fn(...a); c.tsMs += now() - t2;
     // a read (or an action on its input) that changed the state it was handed: the #1382 kind

@@ -92,12 +92,16 @@ const HAND = {
   // `worst` is a min over the year's signings, Infinity when there are none (every signing's ne is finite), which
   // JSON writes as null: the switch reads that null back as Infinity (runtime.ts Spec.inf)
   "leasing:autoLeaseYear": { inf: ["worst"] },
-  "value:landPricesFor": { skip: "it answers a Float64Array" },
-  "ownership:ownerIndex": { skip: "it answers Maps" },
+  // its one caller (state/simWorker.ts) runs in a worker with no held state, on records and an econ it was posted,
+  // and already has its own Rust route (engineSwitch.landPrices): a wrapper there could never answer
+  "value:landPricesFor": { skip: "its caller is the worker, which holds no state and has its own Rust route" },
+  // Maps: the arm writes the books as [id, deeds] pairs and the firms as their ids; the switch rebuilds both
+  "ownership:ownerIndex": { post: "ownerIndex" },
   // Rust's answer is not the whole of TypeScript's: rs-action compares 43 of the plan's fields, the screens read more
   // (capToday, bid, ...); a port gap, not an adapter
   "dev:planDevelopment": { skip: "Rust answers a subset of the plan (capToday, bid, ... missing)" },
-  "portfolio:portfolioQuote": { skip: "it returns a function (capAtAsk), which JSON cannot carry; its arm answers one ask at a time" },
+  // capAtAsk is a function: the switch makes one that asks the arm again for each ask (its arm takes the ask after the deeds)
+  "portfolio:portfolioQuote": { post: "portfolioQuote" },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
@@ -218,7 +222,7 @@ for (const key of wrapped) {
     undef = parts.some((u) => u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) && !parts.some((u) => u.flags & ts.TypeFlags.Null) || undefined;
   }
   if (!specs.has(mod)) specs.set(mod, []);
-  specs.get(mod).push([name, { ret, args, ...(undef ? { undef } : {}), ...(hand.inf ? { inf: hand.inf } : {}) }]);
+  specs.get(mod).push([name, { ret, args, ...(undef ? { undef } : {}), ...(hand.inf ? { inf: hand.inf } : {}), ...(hand.post ? { post: hand.post } : {}) }]);
 }
 if (problems.length) { console.error("rs-iface-gen: cannot place\n  " + problems.join("\n  ")); process.exit(1); }
 

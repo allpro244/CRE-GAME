@@ -142,9 +142,10 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
     if by_district.is_empty() { return out; }
     let t = s.month.0;
     let leads = public_leads(s);
-    let listed: Vec<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
-    let building: Vec<String> = s.cityJobs.as_deref().unwrap_or(&[]).iter().map(|j| j.bbl.clone()).collect();
-    let mut reads: Vec<(String, Option<DeedRead>)> = Vec::new();
+    // read only by key (CPU_USE_REPORT.md: walked lists made the desks' pass quadratic in its candidates)
+    let listed: std::collections::HashSet<String, crate::fxhash::FxBuild> = s.listings.iter().map(|l| l.bbl.clone()).collect();
+    let building: std::collections::HashSet<String, crate::fxhash::FxBuild> = s.cityJobs.as_deref().unwrap_or(&[]).iter().map(|j| j.bbl.clone()).collect();
+    let mut reads: crate::fxhash::FxMap<String, Option<DeedRead>> = Default::default();
     let street = firmplans::street_reader("street", None);
     let lead_district: Vec<(String, Option<String>)> = { let town = Town::new(s, p); leads.iter().map(|l| (l.0.clone(), town.rec(s, &l.0).map(|r| r.district))).collect() };
     // the pass's market: no step below writes the econ, so every town it reads is on this one (Town::with_market)
@@ -162,9 +163,10 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let mut present: Vec<(String, f64)> = Vec::new();
         { let town = Town::with_market(s, p, mk.clone()); for b in &own { if let Some(rec) = town.rec(s, b) { if !rec.district.is_empty() { match present.iter_mut().find(|x| x.0 == rec.district) { Some(x) => x.1 += 1.0, None => present.push((rec.district.clone(), 1.0)) } } } } }
         let shut = |s: &GameState, bbl: &str| s.rivals[i].doors.as_ref().and_then(|d| d.get(bbl)).map_or(0.0, |v| v.0) > t && s.rivals[i].namedAsk.as_ref().and_then(|n| n.get(bbl)).is_none();
-        let mut seen: Vec<String> = Vec::new();
+        let own_set: std::collections::HashSet<&str, crate::fxhash::FxBuild> = own.iter().map(|x| x.as_str()).collect();
+        let mut seen: std::collections::HashSet<String, crate::fxhash::FxBuild> = Default::default();
         let mut cand: Vec<String> = Vec::new();
-        let add = |seen: &mut Vec<String>, cand: &mut Vec<String>, bbl: String| { if seen.contains(&bbl) || own.contains(&bbl) { return; } seen.push(bbl.clone()); cand.push(bbl); };
+        let add = |seen: &mut std::collections::HashSet<String, crate::fxhash::FxBuild>, cand: &mut Vec<String>, bbl: String| { if seen.contains(&bbl) || own_set.contains(bbl.as_str()) { return; } seen.insert(bbl.clone()); cand.push(bbl); };
         if let Some(adj) = crate::state::ADJACENCY.with(|a| a.borrow().clone()) {
             let town = Town::with_market(s, p, mk.clone());
             for b in &own {
@@ -193,13 +195,13 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let plans: Vec<String> = m.r#box.plans.iter().map(|x| serde_json::to_value(x).unwrap().as_str().unwrap_or("").to_string()).collect();
         let let_up = plans.iter().any(|x| x == "lease_up_hold" || x == "lease_up_sell");
         let mut napkins: Vec<(String, f64)> = Vec::new();
-        let screen = |s: &mut GameState, reads: &mut Vec<(String, Option<DeedRead>)>, bbl: &str| -> Option<f64> {
+        let screen = |s: &mut GameState, reads: &mut crate::fxhash::FxMap<String, Option<DeedRead>>, bbl: &str| -> Option<f64> {
             if shut(s, bbl) { return None; }
             // readOf, remembered for the month's every firm
-            if !reads.iter().any(|x| x.0 == bbl) {
+            if !reads.contains_key(bbl) {
                 let mut d = None;
-                let free = !owner_firm(s, bbl) && !is_civic_land(s, bbl) && !listed.iter().any(|x| x == bbl) && s.developments.get(bbl).is_none()
-                    && !building.iter().any(|x| x == bbl) && t - s.lastTradeM.as_ref().and_then(|m| m.get(bbl)).map_or(-999.0, |v| v.0) >= 24.0;
+                let free = !owner_firm(s, bbl) && !is_civic_land(s, bbl) && !listed.contains(bbl) && s.developments.get(bbl).is_none()
+                    && !building.contains(bbl) && t - s.lastTradeM.as_ref().and_then(|m| m.get(bbl)).map_or(-999.0, |v| v.0) >= 24.0;
                 if free {
                     let town = Town::with_market(s, p, mk.clone());
                     if let Some(rec) = town.rec(s, bbl) {
@@ -214,19 +216,18 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
                         }
                     }
                 }
-                reads.push((bbl.to_string(), d));
+                reads.insert(bbl.to_string(), d);
             }
-            let k = reads.iter().position(|x| x.0 == bbl).unwrap();
-            let Some(d) = reads[k].1.as_ref() else { return None };
+            let Some(d) = reads[bbl].as_ref() else { return None };
             if d.ask < ticket || d.ask * (1.0 + T::BUY_CLOSING - lev) > deployable { return None; }
             let id = negotiation::neg_id(bbl, &negotiation::party_key("firm", Some(&s.rivals[i].id)));
             if s.negs.as_ref().and_then(|n| n.get(&id)).is_some_and(|n| n.state.as_str() == "open") { return None; }
             if !d.land && d.view.is_none() {
                 let lp = value::LandPx::new(&s.econ, mk.as_ref());
                 let v = dealview::deal_view(s, &lp, &d.rec, bbl, d.ask, Some(d.grade), None, false, false, true, false);
-                reads[k].1.as_mut().unwrap().view = Some(v);
+                reads.get_mut(bbl).unwrap().as_mut().unwrap().view = Some(v);
             }
-            let d = reads[k].1.as_ref().unwrap();
+            let d = reads[bbl].as_ref().unwrap();
             let o = firmplans::PlanOpts::default();
             let admits = if d.land { firmplans::box_admits(s, &s.rivals[i], &d.rec, None, &o) } else {
                 match d.view.as_ref().unwrap() { Some(v) => firmplans::box_admits(s, &s.rivals[i], &d.rec, Some(v), &o), None => false }
@@ -252,8 +253,8 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
                 while k < by_district.len() - 1 && u >= w[k] { u -= w[k]; k += 1; }
                 let pool = &by_district[k].1;
                 let bbl = pool[min((pool.len() - 1) as f64, ((u / w[k]) * pool.len() as f64).floor()) as usize].clone();
-                if seen.contains(&bbl) || own.contains(&bbl) { continue; }
-                seen.push(bbl.clone());
+                if seen.contains(&bbl) || own_set.contains(bbl.as_str()) { continue; }
+                seen.insert(bbl.clone());
                 if let Some(n) = screen(s, &mut reads, &bbl) { napkins.push((bbl, n)); }
             }
         }
@@ -261,7 +262,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         super::firmops::js_sort_by(&mut napkins, |a, b| { let d = b.1 - a.1; if d != 0.0 && !d.is_nan() { d } else if a.0 < b.0 { -1.0 } else { 1.0 } });
         let mut valued: Vec<(String, f64, f64, f64)> = Vec::new();
         for (bbl, _) in napkins.iter().take(l as usize) {
-            let d = reads.iter().find(|x| &x.0 == bbl).unwrap().1.as_ref().unwrap();
+            let d = reads[bbl].as_ref().unwrap();
             let (rec, ask) = (d.rec.clone(), d.ask);
             let lim = { let town = Town::with_market(s, p, mk.clone()); town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, &s.rivals[i], &rec, None, &firmplans::PlanOpts::default(), lot.as_ref()) }) };
             let max_ = lim.as_ref().map_or(0.0, |l| l.max);
@@ -281,7 +282,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
             if !(room_left > 0.0) { break; }
             let eq = ask * (1.0 + T::BUY_CLOSING - lev);
             if eq > free { continue; }
-            let d = reads.iter().find(|x| x.0 == bbl).unwrap().1.as_ref().unwrap();
+            let d = reads[bbl.as_str()].as_ref().unwrap();
             out.push(DeskCall { r: i, rec: d.rec.clone(), held: d.held.clone(), max: max_, keep });
             free -= eq;
             room_left -= 1.0;

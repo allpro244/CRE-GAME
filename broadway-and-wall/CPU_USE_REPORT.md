@@ -131,7 +131,7 @@ thread is safe today with no change to the engine.
 |---|---|---|---|---|
 | 1 | **Cap the city's frame rate at the screen's refresh** outside the benchmark (**done in this PR**, `shell.gd _apply_pause`) | idle city view: from 221-1,032 fps to the monitor's rate; a core and most GPU power freed. Months are unchanged (already 12 fps) | 0.1 day | none (the benchmark stays uncapped) |
 | 2 | **Play the next month ahead natively**: a second engine thread (`bw-engine-ahead`) starts the month after the settled state; Advance on the same state takes its answer | Advance after a normal read: ~8.5 s to near 0. Proven safe above (two engines, identical months) | 2-3 days | none |
-| 3 | **Fix the two slow native steps** (`tickHouseholdRegister`, `tickOffTape`): profile, find the memo or index TypeScript keeps and the port rebuilds | ~2 s of 8.5 s, ~24% of every month and span | 2-4 days | none (rs-step / rs-drive prove it) |
+| 3 | **Fix the two slow native steps** (**done**, section 8: month 8.4 s to 4.7 s) (`tickHouseholdRegister`, `tickOffTape`): profile, find the memo or index TypeScript keeps and the port rebuilds | ~2 s of 8.5 s, ~24% of every month and span | 2-4 days | none (rs-step / rs-drive prove it) |
 | 4 | **Stop the JSON-in-JSON on Godot's main thread**: `engine_link.gd` hands the page's raw message to `BwEngine`, which parses it and writes the answer message on the engine thread; and `pcb.note_out` measures the length once | ~0.8 s of Godot main-thread stalls a month gone (two frozen frames), ~0.45 s more under the benchmark | 1 day | none |
 | 5 | **Keep the state held across months**: skip `state_hold` when the page's state is the one the engine returned (no action since); in spans, play month after month on the held state and send out only what the stop rule reads | ~0.7 s a month (page stringify, wrap, Godot parse, hold); more in Year and Skip | 1-2 days | none |
 | 6 | **Land prices on helper engine threads** (the browser's option 2 step 1, natively): N threads with the town and the land market price their share of lots as the firms' turn opens | ~10-15% a month (the browser's measured -14%) | 2-3 days | none (`helpers-determinism` style check) |
@@ -167,3 +167,23 @@ mkdir -p out/g12 && OUT=out BW_SIZE=giant BW_DENSITY=metropolis node --max-old-s
 cargo build --release --manifest-path tools/native-bench/Cargo.toml
 THREADS=1,2,3 tools/native-bench/target/release/native_bench out/g12 '["<bbl>", ...]'
 ```
+
+## 8. Fix 3 done (2026-12-17): the two slow native steps
+
+Callgrind on the native month showed both steps spent their time looking things up, not computing:
+
+- **`JsMap::set` with a numeric key** (households' `match_jobs`): JavaScript keeps integer keys first, so the entry
+  is inserted in place, and the map's key index was then thrown away. The next lookup rebuilt it, cloning every key.
+  That was 47% of the two steps. Now the index is updated in place (`state/mod.rs`).
+- **The desks' calls** (`deskcalls.rs`, inside `tickOffTape`): the candidates seen, the firm's own deeds, the
+  month's deed reads, the listed and building lots were plain lists searched end to end, ~146,000 times a month.
+  They are now hash sets and maps. Nothing walks them in order, so the answers are the same.
+
+| step | before | after | TypeScript |
+|---|---|---|---|
+| tickHouseholdRegister | 3,080 ms | 812 ms | 2,046 ms |
+| tickOffTape | 1,861 ms | 985 ms | 900 ms |
+| **a whole native month** | **8.4 s** | **4.7 s (-44%)** | 10.5 s |
+
+Same months: `test/rs-step.mjs` (the two steps against TypeScript, 12 months, two seeds) and `test/rs-drive.mjs
+--held` (whole held months against TypeScript, 6 months, two seeds).

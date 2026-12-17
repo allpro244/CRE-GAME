@@ -85,8 +85,7 @@ const HAND = {
   "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
   // the arm reads as the player: "you" accepts only the player's own street reader (another reader answers in TypeScript)
   "plans:ownReadOf": { args: ["state", "you", "rec", "bbl", "json", "json", "json", "unsent"] },
-  // counterTakeOdds' adjacency is unused (`_adjacency`); bestPlan's firm by id, its view and options not taken
-  "actions:counterTakeOdds": { args: ["state", "derived", "json", "json", "json"] },
+  // bestPlan's firm by id, its view and options not taken
   "plans:bestPlan": { args: ["state", "parcels", "rival", "rec", "unsent", "unsent"] },
   // answers JSON cannot carry: Infinity or NaN in the answer, a typed array, Maps
   // `worst` is a min over the year's signings, Infinity when there are none (every signing's ne is finite), which

@@ -52,7 +52,6 @@ export const occupancy: typeof T.occupancy = via("occupancy", T.occupancy, {"ret
 export const operatingStatement: typeof T.operatingStatement = via("operatingStatement", T.operatingStatement, {"ret":"read","args":["rec","econ","holding","json"]});
 export const ownedContractNoiYr: typeof T.ownedContractNoiYr = via("ownedContractNoiYr", T.ownedContractNoiYr, {"ret":"read","args":["state","parcels","holding"]});
 export const ownedHoldingNoiYr: typeof T.ownedHoldingNoiYr = via("ownedHoldingNoiYr", T.ownedHoldingNoiYr, {"ret":"read","args":["state","parcels","holding"]});
-export const ownedHoldingNoiYrFromRec: typeof T.ownedHoldingNoiYrFromRec = via("ownedHoldingNoiYrFromRec", T.ownedHoldingNoiYrFromRec, {"ret":"read","args":["state","rec","holding"]});
 export const ownedHoldingValue: typeof T.ownedHoldingValue = via("ownedHoldingValue", T.ownedHoldingValue, {"ret":"read","args":["state","parcels","holding"]});
 export const ownedMonthlyNoi: typeof T.ownedMonthlyNoi = via("ownedMonthlyNoi", T.ownedMonthlyNoi, {"ret":"read","args":["state","parcels","holding"]});
 export const partDueM: typeof T.partDueM = via("partDueM", T.partDueM, {"ret":"read","args":["rec","json","json","json"]});

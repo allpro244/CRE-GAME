@@ -576,7 +576,9 @@ fn player_ask(args: &[Value]) -> crate::month::devplan::Ask {
     let c = |k: &str| custom.get(k).cloned().unwrap_or(Value::Null);
     let opt = |v: &Value| v.as_f64();
     crate::month::devplan::Ask {
-        use_: super::text(args, 1), floors: num(args, 2), coverage: opt(arg(args, 3)).unwrap_or(0.6), cost_mult: None, bts: None,
+        use_: super::text(args, 1), floors: num(args, 2), coverage: opt(arg(args, 3)).unwrap_or(0.6), cost_mult: None,
+        // custom.bts, as the pro forma reads it (proposedBts; a product's anchors take its place)
+        bts: serde_json::from_value::<BtsCommitment>(c("bts")).ok().map(|b| crate::land::Bts { use_: crate::month::devplan::class_ix(b.r#use.as_str()), credit: b.credit.0, sf: b.sf.0, rent_psf: b.rentPsf.0, term_m: b.termM.0, ti_psf: b.tiPsf.0 }),
         land_basis: opt(arg(args, 9)), lead_m: opt(&c("leadM")).unwrap_or(0.0), ltc_wanted: opt(arg(args, 5)),
         product: c("product").as_str().map(String::from), spec: opt(arg(args, 8)).unwrap_or(0.5),
         grades: serde_json::from_value(c("grades")).ok(), mix: super::ordered_mix(6, &["mix"]), shell: c("shell").as_bool() == Some(true),
@@ -607,7 +609,81 @@ fn plan_json(x: &crate::month::devplan::Plan) -> Value {
     Value::Object(o)
 }
 fn plan_development_q(s: &GameState, p: &JsMap<ParcelRecord>, args: &[Value]) -> Value {
-    crate::month::devplan::plan_development(s, p, &super::text(args, 0), &player_ask(args)).map_or(Value::Null, |x| plan_json(&x))
+    crate::month::devplan::plan_development(s, p, &super::text(args, 0), &player_ask(args)).map_or(Value::Null, |x| plan_whole_json(s, args, &x))
+}
+/// dev.ts planDevelopment's whole DevPlan, as JSON.stringify writes it (the screens read every field): plan_json's
+/// numbers and the rest.
+fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Plan) -> Value {
+    use crate::fmt::to_fixed;
+    use crate::land::value as lv;
+    use serde_json::json;
+    let jn = super::jn;
+    let mut o = match plan_json(x) { Value::Object(m) => m, _ => unreachable!() };
+    let custom = arg(args, 6);
+    o.insert("use".into(), Value::String(super::text(args, 1)));
+    o.insert("contract".into(), Value::String(arg(args, 4).as_str().unwrap_or("gmp").to_string()));
+    if let Some((gc, name, markup)) = &x.bid { o.insert("bid".into(), json!({ "gc": jn(*gc), "name": name, "markup": jn(*markup) })); }
+    // useLines: each use of the scheme as built, its feet, operating cost, recovery and today's street rent
+    if let Some(b) = &x.built {
+        let mk = crate::month::land::market_of(&s.econ).unwrap_or_else(|| panic!("planDevelopment: the land market cannot be read here"));
+        let own = crate::land::market::Rents::of(&mk);
+        let mut ul = serde_json::Map::new();
+        for (k, v) in x.mix.0.iter() {
+            if !(v.0 > 0.0) { continue; }
+            let u = crate::month::devplan::class_ix(k);
+            let sf = lv::use_rentable_sf(b, u);
+            ul.insert(k.clone(), json!({ "sf": jn(sf), "opex": jn(sf * lv::opex_psf(u, &mk) * lv::loc_opex_mult(b.loc(), &mk, u)),
+                "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(lv::use_rent_psf_yr(b, &mk, &own, u, x.open_idx)) }));
+        }
+        o.insert("useLines".into(), Value::Object(ul));
+    }
+    let l = &x.noi_lines;
+    o.insert("noiLines".into(), json!({ "rentable": jn(l[0]), "gpr": jn(l[1]), "vacancy": jn(l[2]), "recovered": jn(l[3]), "egi": jn(l[4]), "opex": jn(l[5]), "mgmt": jn(l[6]), "noi": jn(l[7]) }));
+    o.insert("taxAbate".into(), x.abate.map_or(Value::Null, |(pct, years)| json!({ "pct": jn(pct), "years": jn(years) })));
+    o.insert("marketCap".into(), jn(x.market_cap));
+    o.insert("capToday".into(), jn(x.cap_today));
+    o.insert("ltcSizedBy".into(), match x.ltc_sized_by {
+        1 => json!({ "test": "value", "value": jn(x.sized_value) }),
+        2 => json!({ "test": "takeout", "letShare": jn(x.let_at_takeout), "leaseUpM": jn(x.lease_up_tau_m), "afterM": 24, "dscr": 1.25 }),
+        3 => json!({ "test": "lease" }),
+        _ => json!({ "test": "cost" }),
+    });
+    if custom.get("grades").is_some_and(|g| !g.is_null()) { o.insert("grades".into(), custom.get("grades").cloned().unwrap()); }
+    // bts: the commitment the scheme was drawn around, its feet held to the use's share
+    if let (Some(sf), Some(Value::Object(b))) = (x.bts_sf, custom.get("bts")) {
+        if x.product.is_none_or(|(i, _)| crate::land::products::PRODUCTS[i].anchors.is_empty()) {
+            let mut b = b.clone();
+            b.insert("sf".into(), jn(sf));
+            o.insert("bts".into(), Value::Object(b));
+        }
+    }
+    // lenderNote: why the desk will not lend, or why the scheme falls short of the hurdle
+    let note = if x.ltc == 0.0 { Some("No construction lender funds spec commercial in a recession. Pre-lease it or fund it all with equity.".to_string()) }
+        else if x.hurdle_ratio < 1.0 {
+            let tail = if x.hurdle_ratio * (1.0 + lv::DEV_MARGIN) >= 1.0 {
+                format!("Finished, it would be worth {}% more than it cost \u{2014} short of the {}% developer margin.", to_fixed((x.hurdle_ratio * (1.0 + lv::DEV_MARGIN) - 1.0) * 100.0, 0), to_fixed(lv::DEV_MARGIN * 100.0, 0))
+            } else { "Cost exceeds completed value.".to_string() };
+            Some(format!("Yield on cost is {}% against a {}% required yield ({}% exit cap plus {}% property tax = {}%, plus the developer margin). {tail}",
+                to_fixed(x.yield_on_cost, 2), to_fixed(x.required_yield, 2), to_fixed(x.market_cap, 2), to_fixed(x.exit_yield - x.market_cap, 2), to_fixed(x.exit_yield, 2)))
+        } else { None };
+    if let Some(n) = note { o.insert("lenderNote".into(), Value::String(n)); }
+    // product: the product, its site plan, its anchors (unnamed until the close), the trade draw
+    if let (Some((i, draw)), Some(site)) = (x.product, &x.site) {
+        let pt = &crate::land::products::PRODUCTS[i];
+        let use_ = crate::month::land::class_of(pt.use_);
+        let anchors: Vec<Value> = x.anchors.iter().map(|a| json!({
+            "name": "", "sector": if use_ == "industrial" { "logistics" } else if a.label == "big box" { "apparel" } else { "food" },
+            "credit": jn(a.credit), "use": use_, "sf": jn(a.sf), "rentPsf": jn(a.rent_psf), "termM": jn(a.term_m), "tiPsf": jn(a.ti_psf),
+            "recovery": "nnn", "signedM": jn(s.econ.m.map_or(0.0, |v| v.0)), "bumpPct": jn(a.bump_pct), "floors": 1, "coverage": jn(site.coverage),
+        })).collect();
+        let mut pr = json!({ "key": pt.key, "site": { "gsf": jn(site.gsf), "coverage": jn(site.coverage), "pavedSf": jn(site.paved_sf), "parkingSf": jn(site.parking_sf),
+            "courtSf": jn(site.court_sf), "openSf": jn(site.open_sf), "excessSf": jn(site.excess_sf), "stalls": jn(site.stalls), "doors": jn(site.doors) }, "anchors": anchors });
+        if let Some(d) = draw { pr["draw"] = jn(d); }
+        o.insert("product".into(), pr);
+    }
+    let u = &x.upkeep;
+    o.insert("upkeep".into(), json!({ "leaseShare": jn(u.lease_share), "load": jn(u.load), "locG": jn(u.loc_g), "cx": jn(x.upkeep_cx) }));
+    Value::Object(o)
 }
 
 /// dev.ts designShaped: a design with a chosen form, or a signature stacked in more than one piece.

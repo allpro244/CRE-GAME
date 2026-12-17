@@ -63,11 +63,17 @@ func build(P: Dictionary) -> void:
 	print("LIFE built (ms): ", ", ".join(tl))
 
 
+var doors_last: Array = []
 func set_signs(items: Array) -> void:
 	var t0 := Time.get_ticks_msec()
 	signs.set_signs(items)
 	var t1 := Time.get_ticks_msec()
-	people.set_doors(signs.door_points())
+	# the doors follow the signs: walked again only when they moved (on the Great City this took
+	# ~285 ms every month, for doors that had not changed; PC benchmark 2026-12-17)
+	var pts: Array = signs.door_points()
+	if pts != doors_last:
+		doors_last = pts
+		people.set_doors(pts)
 	print("LIFE signs set in %d ms, doors in %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
 
 

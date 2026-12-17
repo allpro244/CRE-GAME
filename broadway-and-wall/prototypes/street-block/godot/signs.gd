@@ -181,6 +181,14 @@ func _basis_out(nrm: Vector2) -> Basis:
 	return Basis(Vector3.UP.cross(z), Vector3.UP, z)
 
 
+# ONLY THE BUILDINGS WHOSE SIGNS CHANGED ARE WORKED OUT AGAIN (PC benchmark, 2026-12-17: the page sends every
+# building's signs each month, and placing them all again took ~195 ms of Godot's main thread on the Great City,
+# a visible freeze every month). A building's signs depend only on its item and its volumes (fixed at build), so
+# each building's result is kept under its item's text and reused while that text is the same.
+var by_bbl: Dictionary = {}     # bbl -> [item text, [sign dicts], [board transforms and colours]]
+var cur_signs: Array = []       # the building being worked out: its signs (_add_sign)
+
+
 func set_signs(items: Array) -> void:
 	last_items = items
 	signs = []
@@ -188,12 +196,35 @@ func set_signs(items: Array) -> void:
 	var xs := []
 	shop_let = {}
 	for it in items:
+		var bbl0 := str(it.get("bbl", ""))
+		if it.has("let"):
+			shop_let[bbl0] = float(it["let"])
+	var kept := {}
+	for it in items:
+		var bbl0 := str(it.get("bbl", ""))
+		var key := JSON.stringify(it)
+		var c: Array = by_bbl.get(bbl0, [])
+		if c.is_empty() or c[0] != key:
+			cur_signs = []
+			var bx := []
+			_signs_of(it, bx)
+			c = [key, cur_signs, bx]
+		kept[bbl0] = c
+		for sg in c[1]:
+			_add_sign(sg)
+		xs.append_array(c[2])
+	by_bbl = kept
+	_fill(boards, xs)
+	dirty = true
+	_sign_views()
+
+
+# one building's signs into cur_signs (and its blade boards into xs)
+func _signs_of(it: Dictionary, xs: Array) -> void:
 		var bbl := str(it.get("bbl", ""))
 		var names: Array = it.get("names", [])
-		if it.has("let"):
-			shop_let[bbl] = float(it["let"])
 		if not vols.has(bbl) or names.is_empty():
-			continue
+			return
 		var vs: Array = vols[bbl]
 		var ground = null
 		var tall = null
@@ -203,7 +234,7 @@ func set_signs(items: Array) -> void:
 			if tall == null or v["top"] > tall["top"]:
 				tall = v
 		if ground == null:
-			continue
+			return
 		var shops := int(it.get("shops", 0))
 		var cls := str(ground["cls"])
 		if shops == 0 and cls in ["retail", "mixed", "hotel"]:
@@ -252,7 +283,7 @@ func set_signs(items: Array) -> void:
 						cu += float(lets[gi]) + 0.5
 					var mid := p.lerp(q, cu / span / ns) + nrm * 0.035
 					var pos := g3(mid.x, mid.y, (y0 + fh) * 0.5)
-					_add_sign({"pos": pos, "basis": bas, "w": minf(sb * span * 0.7, sb * 0.62 + 2.0), "h": (fh - y0) * 0.5, "text": text,
+					cur_signs.append({"pos": pos, "basis": bas, "w": minf(sb * span * 0.7, sb * 0.62 + 2.0), "h": (fh - y0) * 0.5, "text": text,
 						"ink": INK_SETS[int(th * 97.0) % INK_SETS.size()], "font": int(th * 13.0) % fonts.size(), "raised": th > 0.35})
 					# a blade sign out over the pavement at the bay's edge, for some shops
 					if fmod(th * 7.0, 1.0) < 0.3 and sb > 3.0:
@@ -268,7 +299,7 @@ func set_signs(items: Array) -> void:
 						var ink: Color = INKS[int(th * 31.0) % BOARDS.size()]
 						for dir in [1.0, -1.0]:
 							var bb := _basis_out(nrm.rotated(PI * 0.5) * dir)
-							_add_sign({"pos": bpos + bb.z * 0.035, "basis": bb, "w": bw * 0.8, "h": 0.16, "text": text, "ink": ink,
+							cur_signs.append({"pos": bpos + bb.z * 0.035, "basis": bb, "w": bw * 0.8, "h": 0.16, "text": text, "ink": ink,
 								"font": int(th * 13.0) % fonts.size(), "raised": false})
 				k += nt
 		# the anchor office tenant's name high on a tower
@@ -279,9 +310,10 @@ func set_signs(items: Array) -> void:
 				var p: Vector2 = fr2[0][0]; var q: Vector2 = fr2[0][1]; var nrm: Vector2 = fr2[0][2]
 				var mid := (p + q) * 0.5 + nrm * 0.08
 				var w := minf(p.distance_to(q) * 0.75, 2.0 + str(office[0]).length() * 0.9)
-				_add_sign({"pos": g3(mid.x, mid.y, tall["top"] - 2.6), "basis": _basis_out(nrm), "w": w, "h": 1.5, "text": str(office[0]).to_upper(), "ink": Color(0.95, 0.95, 0.92), "crown": true})
-	_fill(boards, xs)
-	dirty = true
+				cur_signs.append({"pos": g3(mid.x, mid.y, tall["top"] - 2.6), "basis": _basis_out(nrm), "w": w, "h": 1.5, "text": str(office[0]).to_upper(), "ink": Color(0.95, 0.95, 0.92), "crown": true})
+
+
+func _sign_views() -> void:
 	if OS.get_environment("LIFE_SIGN_VIEWS") != "":
 		# for pictures: a view onto each of the first shop signs (shot.sh --view=x,y,dist,yaw)
 		var n := 0

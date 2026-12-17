@@ -432,10 +432,27 @@ func _standing(i: int, yes: bool) -> void:
 
 # shop doors (payload frame) from signs.gd: each filed on the kerb path in front of it,
 # with how far in from the kerb it is
+# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so it is
+# kept under its point and only new doors are worked out (PC benchmark 2026-12-17: walking every door again
+# took ~285 ms each month on the Great City, when a few signs had changed).
+var door_cache: Dictionary = {}   # door point -> [path, distance along it, distance off it] (path -1: none near)
+
+
 func set_doors(pts: Array) -> void:
 	for path in paths:
 		path[6] = []
+	var keep := {}
 	for q in pts:
+		var r: Array = door_cache.get(q, [])
+		if r.is_empty():
+			r = _door_on(q)
+		keep[q] = r
+		if r[0] >= 0:
+			paths[r[0]][6].append([r[1], r[2]])
+	door_cache = keep
+
+
+func _door_on(q: Vector2) -> Array:
 		var door: Vector2 = q
 		var best := -1; var bd := 9.0; var bs := 0.0
 		var key := Vector2i(floori(door.x / CELL), floori(door.y / CELL))
@@ -451,7 +468,8 @@ func set_doors(pts: Array) -> void:
 						if d < bd:
 							bd = d; best = id; bs = cum[g] + ab.length() * t
 		if best >= 0 and bd > 1.5:
-			paths[best][6].append([bs, bd - 0.3])
+			return [best, bs, bd - 0.3]
+		return [-1, 0.0, 0.0]
 
 
 # the streets' benches and bus shelters (streets.gd xf: kind -> cell -> [[Transform3D, col]]),

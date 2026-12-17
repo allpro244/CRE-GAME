@@ -95,6 +95,9 @@ const FILE = join(ROOT, "BASELINE.json");
 const E = await import(pathToFileURL(process.env.ENGINE ?? join(ROOT, "test", ".engine.mjs")).href);   // file URLs: Windows paths are not import specifiers
 const { makeCity } = await import(pathToFileURL(join(ROOT, "src", "citygen", "index.mjs")).href);
 const { appWhere } = await import(pathToFileURL(join(ROOT, "test", "city.mjs")).href);
+// RS_TYPED=<dir>: the month played by the Rust engine, held in Rust between steps, as conserve does
+// (TS_RETIRE_PLAN.md step 3; build <dir> with node tools/engine-rs.mjs --typed-state <dir>).
+const RS = process.env.RS_TYPED ? (await import("node:module")).createRequire(import.meta.url)(join(process.env.RS_TYPED, "engine_rs.js")) : null;
 
 const med = (a) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
 const pct = (a, p) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor(p * (s.length - 1))] : NaN; };
@@ -382,6 +385,7 @@ function measure() {
     const samples = {};
     const railAcc = {};
     const start = { floor: city(g, base)["city.floorAreaM"], jobs: g.econ.jobs ?? 0 };
+    const drive = RS ? E.installRsDrive(RS, { parcels: () => base.parcels, bbls: () => base.bbls }, base.adjacency, { held: true }) : null;
     for (let m = 0; m < MONTHS; m++) {
       g = E.advanceQuarter(g, base.parcels, base.bbls, base.adjacency);
       // every month, not annually — a rail that binds for a quarter and lets go
@@ -399,6 +403,7 @@ function measure() {
         for (const [k, v] of Object.entries(row)) (samples[k] ??= []).push(v);
       }
     }
+    if (drive) { drive.release(g); drive.uninstall(); }
     // cyclical quantities: the mean of their own trajectory. stocks: the end.
     const row = {};
     for (const [k, vals] of Object.entries(samples)) {

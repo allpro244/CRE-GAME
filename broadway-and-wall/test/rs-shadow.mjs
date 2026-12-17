@@ -18,6 +18,8 @@
 //
 // --max n: stop after n differing steps (default 3); each is listed with its first differences.
 //
+// --baseline: pnpm baseline's game (its generated town, a new game's opening cash).
+//
 // --bot AT: pnpm conserve's game instead (its opening, its bot buying, borrowing and selling), played in TypeScript
 // alone for AT months, then shadowed for --months more with the bot still playing. A new game's opening never
 // reaches what years of a player's deals do (TS_RETIRE_PLAN.md: seed 22 split in month 37).
@@ -83,7 +85,13 @@ function diff(a, b, path, out, max = 12) {
   for (const k of Object.keys(b)) if (!(k in a)) out.push(`${path}.${k}: only in Rust`);
 }
 
-const city = loadCity(0, E.normalizeParcels);
+// --baseline: pnpm baseline's game (tools/baseline.mjs): the generated town "somewhere", the opening cash as a new game's
+const BASELINE = process.argv.includes("--baseline");
+const city = BASELINE ? await (async () => {
+  const { makeCity } = await import("../src/citygen/index.mjs");
+  const b = makeCity("somewhere", 1, {}); E.normalizeParcels(b.parcels);
+  return { size: b.size, parcels: b.parcels, adjacency: b.adjacency, bbls: Object.keys(b.parcels) };
+})() : loadCity(0, E.normalizeParcels);
 const { adjacency } = city;
 const PARCELS_TEXT = JSON.stringify(city.parcels);
 // a split writes the parcel table (outside the state): each seed plays on its own copy of it and of the BBL list,
@@ -165,7 +173,7 @@ for (seed of SEEDS) {
   parcels = JSON.parse(PARCELS_TEXT); bbls = [...city.bbls];
   const BOT_AT = arg("--bot") ? Number(arg("--bot")) : null;
   let g = BOT_AT !== null ? E.firstListings(E.newGame(seed, parcels, undefined, undefined), parcels, bbls)
-    : fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
+    : fileSplit(E.firstListings(E.newGame(seed, parcels, BASELINE ? undefined : 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
   let bot = null;
   if (BOT_AT !== null) {
     const { makeConserveBot } = await import("./conserve-bot.mjs");

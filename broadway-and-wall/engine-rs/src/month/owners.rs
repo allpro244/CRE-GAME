@@ -195,6 +195,11 @@ pub fn firm_owned(s: &GameState, bbl: &str) -> bool {
 /// holderOf for a resolved record.
 pub fn holder_of_rec(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord) -> Option<Holder> {
     if firm_owned(s, bbl) { return None; }
+    holder_of_unowned(s, parcels, bbl, rec)
+}
+/// holderOf for a record the caller has already found on no firm's or the player's books (`firm_owned` false): the
+/// same answer without walking every firm's deeds again (CPU_USE_REPORT.md).
+pub fn holder_of_unowned(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord) -> Option<Holder> {
     if s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return None; }
     if let Some(pin) = s.deedHolder.as_ref().and_then(|d| d.get(bbl)) {
         let last = s.lastTradeM.as_ref().and_then(|l| l.get(bbl)).map_or(-1.0, |v| v.0);

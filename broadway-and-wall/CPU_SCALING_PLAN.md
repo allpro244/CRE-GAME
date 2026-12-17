@@ -33,11 +33,34 @@ Graphics may scale freely: they are pictures, not the game.
 | step | state |
 |---|---|
 | Fixes 1-5 of `CPU_USE_REPORT.md` (frame cap, two slow steps, month ahead, JSON off Godot's thread, state kept held) | done, PR #1528 |
-| Single-core clean-up round 2: string compares (~14% of the month) and `JsMap::set`'s index walk (~8%) | in progress |
+| Single-core clean-up round 2: string compares (~14% of the month) and `JsMap::set`'s index walk (~8%) | done: ~8% off the month (desks' lead districts and owner set, `JsMap::set` place by binary search) |
+| Round 3: profile a late state (year 10; the month grows with the game's age), then `pow`/`exp`/`log` ~11%, allocation ~12%, SipHash maps ~4% | next |
 | Worker pool sized to the machine, first parallel step with its 1-vs-N proof | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |
+
+## Measured on the owner's PC (9800X3D, RTX 5070 Ti; bench.ps1, 2026-12-17; before PR #1528's fixes)
+
+Great City x Metropolis, native engine, run seed 777. **The month slows as the game ages:**
+
+| stretch | per month |
+|---|---|
+| first months | 10.0, 7.1, 7.0 s |
+| a year (7 months) | ~6.8 s |
+| a 36-month skip | ~7.0 s |
+| the next two years | ~8.0 then ~8.4 s, still climbing |
+
+- While a month runs the city draws at 11-15 fps; the worst frames were 450-630 ms a month (1,585 ms in the year
+  run): the state's JSON on Godot's thread, removed by PR #1528 (fix 4).
+- The page's `signs` message grows with the buildings and shops: 22-29 ms of Godot's time at first, 58 ms after a
+  year, 124 ms after the skip.
+- WebView2 memory climbs from ~0.5 GB to 4-5 GB within a few months, then garbage collection drops it to ~1.3-1.6 GB,
+  and it climbs again: the page's per-month state copies (cut by fix 5, the state kept held).
+- Godot's process: ~7.5 GB once the city is built, 10-10.8 GB at ultra, steady during months.
+
+So the costs that grow with the game's age come first: profile a late state (year 10+), not only year 1, and re-run
+`bench.ps1` after PR #1528 to see what fixes 2, 4 and 5 removed.
 
 ## Not done, and why
 

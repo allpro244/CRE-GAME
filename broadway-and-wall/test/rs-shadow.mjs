@@ -18,7 +18,7 @@
 //
 // --max n: stop after n differing steps (default 3); each is listed with its first differences.
 //
-// --baseline: pnpm baseline's game (its generated town, a new game's opening cash).
+// --baseline: pnpm baseline's game (its generated town, a new game's opening cash). --at N: shadow from month N.
 //
 // --bot AT: pnpm conserve's game instead (its opening, its bot buying, borrowing and selling), played in TypeScript
 // alone for AT months, then shadowed for --months more with the bot still playing. A new game's opening never
@@ -186,6 +186,13 @@ for (seed of SEEDS) {
   }
   // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
   if (process.argv.includes("--levered")) g = leverPlayer(E, g, parcels);
+  // --at N (not with --bot): the months before N in TypeScript alone, then shadowed from there
+  if (BOT_AT === null && arg("--at")) {
+    const hook = E.monthStepHook.on; E.monthStepHook.on = null;
+    for (let m = 0; m < Number(arg("--at")); m++) g = E.advanceQuarter(g, parcels, bbls, adjacency);
+    E.monthStepHook.on = hook;
+    rs.parcels_load(JSON.stringify(parcels));
+  }
   for (let m = 1; m <= MONTHS && fails < MAX; m++) {
     month = g.month + 1;
     if (bot) { g = E.advanceQuarter(g, parcels, bbls, adjacency); g = bot.step(g, parcels, BOT_AT + m - 1); }

@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { useNext } from "@/ui/next/nextStore";
 import { firmBooks, firmLinks } from "@/engine/economy";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import { INDUSTRY_INDEX } from "@/engine/industries";
 import { usd, sf, pctSigned } from "@/ui/format";

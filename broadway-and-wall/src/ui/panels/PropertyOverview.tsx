@@ -18,8 +18,8 @@
  */
 import { useMemo, type ReactNode } from "react";
 import { useStore } from "@/state/store";
-import type { GameState, Holding, BuiltClass, Condition } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, Holding, BuiltClass, Condition } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";

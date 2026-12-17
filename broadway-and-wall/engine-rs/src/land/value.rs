@@ -459,7 +459,7 @@ pub fn market_rent_psf_yr(b: &Built, m: &Market, rents: &Rents, cond_idx: f64) -
     over_mix(&b.mix, |u| market_leg_rent(b, m, rents, u, cond_idx) * spec_rent_mult(b.build_spec, u)) * cond_mult_at(cond_idx)
 }
 
-fn use_rent_psf_yr(b: &Built, m: &Market, rents: &Rents, u: usize, cond_idx: f64) -> f64 {
+pub fn use_rent_psf_yr(b: &Built, m: &Market, rents: &Rents, u: usize, cond_idx: f64) -> f64 {
     market_leg_rent(b, m, rents, u, cond_idx) * cond_mult_at(cond_idx) * spec_rent_mult(b.build_spec, u)
 }
 
@@ -533,11 +533,14 @@ pub fn cap_rate_for(b: &Built, m: &Market, q: f64) -> f64 {
     clamp(base * exp(adj) + risk, 2.0, 20.0)
 }
 
-pub struct NoiTriple { pub uw: f64, pub bank: f64, pub spec: f64 }
+pub struct NoiTriple { pub uw: f64, pub bank: f64, pub spec: f64,
+    /// the underwritten stack, line by line (value.ts noiLines): rentable, gpr, vacancy, recovered, egi, opex, mgmt, noi
+    pub lines: [f64; 8] }
 
 /// devNoiTriple (value.ts)
 pub fn dev_noi_triple(b: &Built, m: &Market, uw: &Rents, own: &Rents, occ_of: &mut dyn FnMut(usize) -> f64, lender_occ: &mut dyn FnMut(usize) -> f64, cond_idx: f64) -> NoiTriple {
     let (mut rent_u, mut rec_u, mut rent_b, mut rec_b, mut rent_s, mut rec_s, mut opex) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let (mut gpr, mut rentable) = (0.0, 0.0);
     let (list, n) = uses(&b.mix);
     for &u in &list[..n] {
         let sf = use_rentable_sf(b, u);
@@ -549,11 +552,13 @@ pub fn dev_noi_triple(b: &Built, m: &Market, uw: &Rents, own: &Rents, occ_of: &m
         let full_u = sf * use_rent_psf_yr(b, m, uw, u, cond_idx);
         let full_b = sf * use_rent_psf_yr(b, m, own, u, cond_idx);
         rent_u += full_u * occ; rent_b += full_b * occ; rent_s += full_b * occ_l;
-        opex += op;
+        gpr += full_u; rentable += sf; opex += op;
         rec_u += op * occ * RECOVERY_RATE[u]; rec_b += op * occ * RECOVERY_RATE[u]; rec_s += op * occ_l * RECOVERY_RATE[u];
     }
     let (egi_u, egi_b, egi_s) = (rent_u + rec_u, rent_b + rec_b, rent_s + rec_s);
-    NoiTriple { uw: egi_u - opex - egi_u * MGMT_FEE, bank: egi_b - opex - egi_b * MGMT_FEE, spec: egi_s - opex - egi_s * MGMT_FEE }
+    let mgmt = egi_u * MGMT_FEE;
+    NoiTriple { uw: egi_u - opex - egi_u * MGMT_FEE, bank: egi_b - opex - egi_b * MGMT_FEE, spec: egi_s - opex - egi_s * MGMT_FEE,
+        lines: [rentable, gpr, gpr - rent_u, rec_u, egi_u, opex, mgmt, egi_u - opex - mgmt] }
 }
 
 pub fn package_of(m: &Market, k: usize) -> f64 {

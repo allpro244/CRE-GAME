@@ -1,10 +1,10 @@
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useMemo, useState } from "react";
-import type { GameState, LOI } from "@/engine/types";
+import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
 import { approachLastM } from "@/engine/acquire";

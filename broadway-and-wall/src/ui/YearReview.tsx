@@ -3,7 +3,7 @@ import { useStore } from "@/state/store";
 import { yearReview, ordinal, positiveLeverage } from "@/engine/standing";
 import { MILESTONES } from "@/shared/sim";
 import { goalProgress, goalDef, goalsOpen } from "@/engine/goals";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";
 import { usd, pctSigned } from "@/ui/format";

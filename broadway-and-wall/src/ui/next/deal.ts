@@ -16,7 +16,7 @@ import { approachLive } from "@/engine/acquire";
  * and the odds at your price. A "make me an offer" owner shows none, by
  * design (types.ts Approach.reserve).
  */
-import type { GameState, Talks } from "@/engine/types";
+import type { GameState, Talks } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Adjacency } from "@/data/types";
 import { counterTakeOdds } from "@/engine/actions";

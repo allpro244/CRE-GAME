@@ -13,13 +13,13 @@ import { districtLabel } from "@/engine/mix";
 import { useStore, type Lens, type Page } from "@/state/store";
 import { onScreen } from "@/ui/onScreen";
 import { openViewOn } from "@/ui/deskView";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import { CLASS_LABEL, type ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { livingRivals } from "@/engine/rivals";
 import { labelOf } from "@/engine/storyline";
 import { attentionItems } from "@/engine/sim";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { usd } from "@/ui/format";
 import "./palette.css";
 

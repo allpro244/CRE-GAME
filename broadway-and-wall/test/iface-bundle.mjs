@@ -23,7 +23,7 @@ export function buildIfaceBundle() {
     `import * as RAW from "./.entry";`,
     `export { RAW as __ts };`,
     ...wrapped,
-    `export { ifaceMode, ifaceReport, ifaceReset, ifaceBypass, ifaceState, ifaceAdopt, install, shown, via } from "../src/iface/runtime";`,
+    `export { ifaceMode, ifaceReport, ifaceReset, ifaceBypass, ifaceState, ifaceAdopt, install, shown, via, nativeAnswer } from "../src/iface/runtime";`,
     "",
   ].join("\n"));
   const WIN = process.platform === "win32";

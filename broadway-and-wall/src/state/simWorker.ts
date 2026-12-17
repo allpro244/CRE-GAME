@@ -26,7 +26,7 @@ import { helperShards } from "@/shared/sim";
 import { landPricesFor } from "@/engine/value";
 import { engineRs, useRustEngine } from "@/engine/landRs";
 import { engineSwitch } from "@/engine/engineSwitch";
-import type { Econ, GameState } from "@/engine/types";
+import type { Econ, GameState } from "@/shared/engineTypes";
 import { installRsDrive, type RsDrive } from "@/engine/rsDrive";
 import { loadTypedEngine, type TypedEngine } from "@/engine-rs/typed";
 import type { ParcelRecord, ParcelTable } from "@/data/types";

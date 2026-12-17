@@ -183,3 +183,40 @@ What the UI still imports from `src/engine/` that is not a Rust answer (`tools/l
 | saves | save saveGame, loadGame, listSaves, deleteSave, clearAllSaves, exportSaveText, importSaveText | `state_held` (the save's text) and `state_hold` (a loaded save); listing and deleting saves is storage, page side |
 | pure helpers (no state) | monthLabel, productOf, productsForUse, serviceSpec, negId, successorBar, describeSetup, reviveEconomy | none: move with the types to a UI module in step 5 |
 | geometry | applySplitFeatures | none: UI module in step 5 |
+
+### Step 5 groundwork: what the app still imports from the engine
+
+`node tools/no-engine-imports.mjs` counts the app's imports of `src/engine` (outside the engine, its Rust bridge and
+the switch's wrappers). At this PR: **600 imports of values in 130 files, 16 type-only in 16 files** (before: 688
+and 145).
+
+| moved | where |
+|---|---|
+| every type-only import of the app (56 types from 18 modules) | `src/shared/engineTypes.ts`, one file of `export type` lines; the declarations move into it when `src/engine/` goes |
+| the product catalogue, whole (productOf, productsForUse, PRODUCT_TYPES, ...) | `src/shared/products.ts`; `engine/products.ts` re-exports it (the interface generator follows that) |
+| monthLabel, negId, partyKey, TAX_RATE, MILL_RATE, PEER_SOURCES | `src/shared/{types,negotiation,value,peers}.ts`, verbatim |
+
+Left in the engine on purpose: successorBar (reads the fund's ledger, fundDeployment), the industries tables (built
+by code, not literals).
+### Step 2b started: actions on the native engine (2026-12-17)
+
+The async path is built once: `src/iface/runtime.ts nativeAnswer` (the async counterpart of `rustAnswer`, the same
+argument encoding and landing) and `src/state/nativeActions.ts runAction` (the flag, one action at a time). Off by
+default: `?native-actions=1` or localStorage `bw-native-actions` = "1". With it off, the store calls TypeScript
+synchronously exactly as before.
+
+On it now: cancelRaise, closeDeal, offer (negotiate), acceptCounter, walkAway, appealTax (fileTaxAppeal). Proof:
+`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): 661 actions as
+TypeScript answers them, and each result held for the next action with no crossing.
+
+Left on TypeScript: closeRaiseNow. Rust's raise close (a legacy save's raise; new games cannot open one) leaves the
+households' savings different in one case (seed 550991 month 2). Fix in engine-rs month/raise.rs before moving it.
+
+**What 2b still needs**
+
+| piece | plan |
+|---|---|
+| the other store actions (~120) | the same `runAction` call, a batch a PR, each added to test/native-actions.mjs |
+| the panels' reads (~420 wrapped functions, synchronous in React) | the native engine cannot answer synchronously. Plan: each panel's reads become one batched async query when the panel opens and when `game` changes (a `useEngine(read, args)` hook that shows the last answer, then the new one), the month's state still parsed on the page until every panel reads this way |
+| the flag on by default | once every action is on the path and a Godot "does it work" run passes |
+| month, save and new game | already in Rust on the desktop (month), or JSON (saves); new game runs in the town worker in TypeScript: give the worker the native engine's `creation_json` (openGame) through the page |

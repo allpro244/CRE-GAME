@@ -14,8 +14,8 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { FirmPage } from "@/ui/panels/CompetitorCards";
-import type { BuiltClass, EconHistoryPoint, GameState, NewsItem } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { BuiltClass, EconHistoryPoint, GameState, NewsItem } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { cityValueToReplacement } from "@/engine/dev";

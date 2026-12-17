@@ -1,7 +1,7 @@
 // PROTOTYPE: the city's life as Godot draws it (godot/life.gd): the names over
 // the shopfronts and the buildings on the market. Read from the game's own
 // leases (the player's rent rolls and the street rolls) and its listings.
-import type { GameState, Tenant } from "@/engine/types";
+import type { GameState, Tenant } from "@/shared/engineTypes";
 
 /** A building's signs: its tenants' names, shops first (those go over the shopfronts), and
  *  `let`: the share of its shop floor under lease (let retail feet against let + empty ones,
@@ -59,24 +59,49 @@ export function marketItem(game: GameState): MarketItem {
 /** Empty shop floor by building, for the buildings step's empty shopfronts (world.gd
  *  set_shop_vacancy): vacant = the share of its retail feet with no tenant, from the same
  *  rolls as the signs. Unlisted = fully let. */
-export function vacancyItems(game: GameState): { bbl: string; vacant: number }[] {
+export function vacancyItems(game: GameState, signs: SignItem[] = signItems(game)): { bbl: string; vacant: number }[] {
   const out: { bbl: string; vacant: number }[] = [];
-  for (const it of signItems(game)) {
+  for (const it of signs) {
     if (it.let !== undefined && it.let < 1) out.push({ bbl: it.bbl, vacant: Math.round((1 - it.let) * 100) / 100 });
   }
   return out;
 }
 
-let signKey = "";
+/** What Godot holds: each building's signs as text, in the page's order. Sent whole once (and again after the
+ *  city is sent, when Godot clears them); after that only the buildings that changed ({t:"signs-d"}). The whole
+ *  list grew with the city and cost Godot 22-124 ms a month to take in (PC benchmark 2026-12-17). */
+let signHeld: Map<string, string> | null = null;
+let signOrder = "";
 let vacKey = "";
 let marketKey = "";
+/** Godot is building a new city and drops what it held: the next sync sends everything whole. */
+export function resetLife() { signHeld = null; signOrder = ""; vacKey = ""; marketKey = ""; }
+
+/** The signs to send: the whole list, the buildings that changed, or nothing. */
+export function signMessage(items: SignItem[]): object | null {
+  const now = new Map<string, string>();
+  for (const it of items) now.set(it.bbl, JSON.stringify(it));
+  const order = [...now.keys()].join("|");
+  if (!signHeld) { signHeld = now; signOrder = order; return { t: "signs", items }; }
+  const set: SignItem[] = [];
+  for (const it of items) if (signHeld.get(it.bbl) !== now.get(it.bbl)) set.push(it);
+  const drop: string[] = [];
+  for (const b of signHeld.keys()) if (!now.has(b)) drop.push(b);
+  const reorder = order !== signOrder;
+  signHeld = now;
+  if (!set.length && !drop.length && order === signOrder) return null;
+  const m: { t: string; set: SignItem[]; drop: string[]; order?: string[] } = { t: "signs-d", set, drop };
+  if (reorder) { m.order = [...now.keys()]; signOrder = order; }
+  return m;
+}
+
 /** The bridge's hook: send the signs and the market when they change (cheap keys; only on a new game state). */
 export function lifeSync(game: GameState | null | undefined, prev: GameState | null | undefined, send: (m: object) => void) {
   if (!game || game === prev) return;
   const items = signItems(game);
-  const sk = JSON.stringify(items);
-  if (sk !== signKey) { signKey = sk; send({ t: "signs", items }); }
-  const vac = vacancyItems(game);
+  const sm = signMessage(items);
+  if (sm) send(sm);
+  const vac = vacancyItems(game, items);
   const vk = JSON.stringify(vac);
   if (vk !== vacKey) { vacKey = vk; send({ t: "vacancy", items: vac }); }
   const mk = marketItem(game);

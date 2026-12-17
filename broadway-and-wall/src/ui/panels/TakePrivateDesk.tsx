@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
-import type { GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import type { GameState } from "@/shared/engineTypes";
 import { takePrivateQuote, takePrivateTerms, type TakePrivateTerms } from "@/engine/takeprivate";
 import { productById } from "@/engine/debt";
 import { usd, sf } from "@/ui/format";

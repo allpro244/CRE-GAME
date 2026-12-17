@@ -5,7 +5,7 @@
 // paint, and into the rings/points the 3D layer lays turf and a head-house on.
 // Nothing here moves money.
 import type { ParcelTable } from "@/data/types";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 
 const M_PER_DEG_LAT = 111_320;
 

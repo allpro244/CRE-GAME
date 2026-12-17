@@ -12,7 +12,8 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, type Holding, type Loan } from "@/engine/types";
+import { type Holding, type Loan } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import {
   dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote,
   capPremiumOn, ltvTested, type RefiQuote,

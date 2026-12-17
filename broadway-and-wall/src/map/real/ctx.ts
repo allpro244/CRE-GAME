@@ -1,7 +1,7 @@
 // What the map hands the 3D city besides the building volumes: the town's
 // ground furniture, water and crossings, and the per-lot outlines. Lifted out
 // of the retired classic renderer (ThreeBuildings), which defined it first.
-import type { BuildingDesign } from "@/engine/types";
+import type { BuildingDesign } from "@/shared/engineTypes";
 
 /** Street furniture arrives with a baked bearing. */
 export interface Oriented { p: [number, number]; r: number }

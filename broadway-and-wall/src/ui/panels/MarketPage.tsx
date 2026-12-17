@@ -1,12 +1,12 @@
 import { marketAppraisal } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { GameState, Holding } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/engine/leasing";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, type ScoreParts } from "@/engine/value";
 import { buyBoxSet, inBuyBox, landPencils, type BuyBox } from "@/engine/buybox";
 import { spendable } from "@/engine/credit";

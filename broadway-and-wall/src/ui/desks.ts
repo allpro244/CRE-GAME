@@ -1,5 +1,5 @@
 import { debtBook } from "@/ui/next/derive";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/engine/leasing";
 import { liveBrokerCalls } from "@/ui/panels/broker";

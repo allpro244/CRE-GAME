@@ -1,4 +1,4 @@
-import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS } from "../shared/value";
+import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, MILL_RATE, TAX_RATE } from "../shared/value";
 export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS };
 // Valuation: honest economics, legible causality. Value = NOI ÷ cap rate;
 // land = lot area × evolved land $/sf. Every number here is traceable from
@@ -4695,9 +4695,7 @@ export function recoveryFor(
   return { opex: total * share, tax: total * (1 - share) };
 }
 /** The statutory rate on the taxable assessment (2.584%, 25.84 mills) — derived, not chosen [D]. */
-export const MILL_RATE = COMMERCIAL_EFFECTIVE / ASSESS_RATIO;
-/** The bill per dollar of ROLL value at the adopted rate: mill rate x assessment ratio [D]. */
-export const TAX_RATE = MILL_RATE * ASSESS_RATIO;
+export { MILL_RATE, TAX_RATE };
 /**
  * IS THIS JANUARY A REVALUATION? Every REVAL_YEARS years from the town's
  * founding (which opens on a fresh roll). One schedule for the whole town:

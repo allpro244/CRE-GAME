@@ -18,8 +18,9 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
-import type { GameState, Holding, BuiltClass } from "@/engine/types";
-import { planSpec, monthLabel } from "@/engine/types";
+import type { GameState, Holding, BuiltClass } from "@/shared/engineTypes";
+import { planSpec } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
@@ -35,7 +36,7 @@ import { programCost, programEffect, partGrades, demolitionCost, replacementCost
 import { PROGRAMS } from "@/shared/dev";
 import { partSchedule } from "@/engine/capplan";
 import { spendable } from "@/engine/credit";
-import type { AutoCaps } from "@/engine/leasing";
+import type { AutoCaps } from "@/shared/engineTypes";
 import { marketRentFor } from "@/engine/leasing";
 import { FreeCapStepper, TiCapStepper } from "../AutoCapStepper";
 import { dscr } from "@/engine/debt";

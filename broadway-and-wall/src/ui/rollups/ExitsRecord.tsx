@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { usd, pctSigned } from "@/ui/format";
 import "./rollups.css";
 

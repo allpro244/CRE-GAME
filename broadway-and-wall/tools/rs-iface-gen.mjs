@@ -97,9 +97,6 @@ const HAND = {
   "value:landPricesFor": { skip: "its caller is the worker, which holds no state and has its own Rust route" },
   // Maps: the arm writes the books as [id, deeds] pairs and the firms as their ids; the switch rebuilds both
   "ownership:ownerIndex": { post: "ownerIndex" },
-  // Rust's answer is not the whole of TypeScript's: rs-action compares 43 of the plan's fields, the screens read more
-  // (capToday, bid, ...); a port gap, not an adapter
-  "dev:planDevelopment": { skip: "Rust answers a subset of the plan (capToday, bid, ... missing)" },
   // capAtAsk is a function: the switch makes one that asks the arm again for each ask (its arm takes the ask after the deeds)
   "portfolio:portfolioQuote": { post: "portfolioQuote" },
   // blockKey's arm reads the record itself (its district and block), not a lot to resolve

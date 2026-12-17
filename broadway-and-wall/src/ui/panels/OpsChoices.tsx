@@ -1,7 +1,7 @@
 import { useStore } from "@/state/store";
 import { planSpec } from "@/engine/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
-import type { Holding } from "@/engine/types";
+import type { Holding } from "@/shared/engineTypes";
 import { scoreCard, condScore100, resolveRec, holdingNOIYr, condWear, capPlanBillMo } from "@/engine/value";
 import { usd } from "@/ui/format";
 import { replacementCost } from "@/engine/dev";

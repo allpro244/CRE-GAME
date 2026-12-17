@@ -23,7 +23,7 @@ import { resolveRec } from "@/engine/value";
 import { migrateNegs } from "@/engine/acquire";
 import { loanBookTouched } from "@/engine/rivalDebt";
 import { rustAsked } from "@/engine/rustSetting";
-import type { GameState, Holding } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 export type Mode = "ts" | "rs" | "shadow";
@@ -136,6 +136,7 @@ export function ifaceTotals(): { engine: boolean; calls: number; rs: number; sam
 // ---- the engine, the town and the held state ----
 let engine: IfaceEngine | null = null;
 let town: IfaceTown | null = null;
+const installedTown = (): IfaceTown | null => town;
 let townAt: { table: unknown; adj: unknown; cuts: number } | null = null;
 /** The state object Rust holds a copy of. */
 let heldObj: GameState | null = null;
@@ -226,7 +227,7 @@ function hold(s: GameState, c: Count): string | null {
 /** An argument the TypeScript call left undefined (a trailing one is not sent at all). */
 const UNDEF = Symbol("undefined");
 /** The arguments as Rust's arm takes them (actions/mod.rs: after the state and the town), or why they cannot cross. */
-function rustArgs(spec: Spec, a: unknown[], s: GameState): unknown[] | string {
+function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null = installedTown()): unknown[] | string {
   const out: unknown[] = [];
   let lastRef: string | null = null; // a record and its holding side by side cross as one bbl
   for (let i = 0; i < spec.args.length; i++) {
@@ -469,9 +470,62 @@ const now = () => globalThis.performance?.now() ?? Date.now();
  * TypeScript where it cannot; under `shadow` both run and TypeScript's answer is returned.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** Each wrapped function (the engine's, and its wrapper) to its arm's name and spec: the native path finds them here. */
+const SPECS = new Map<Function, { name: string; spec: Spec; fn: (...a: any[]) => any }>();
+
+/** One call on the native engine (godot/engineClient.ts nativeEngine.call): the call, its strings, number and read flag. */
+export type NativeCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
+/** The native engine's lane 0 between months (engine/nativeMonth.ts): its town, and the state it holds. */
+export interface NativeLane {
+  town(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number): Promise<void>;
+  held(): GameState | null;
+  setHeld(s: GameState | null): void;
+}
+/**
+ * AN ACTION ANSWERED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b): the async counterpart of rustAnswer for the
+ * desktop, where engine-rs runs in Godot's process and the page reaches it by message. `fn` is the action the store
+ * imports (the engine's function or its wrapper); `a` its arguments, the state among them. The state crosses only
+ * when lane 0 does not already hold it (the month it played, or the last action's result). Returns the action's
+ * result as TypeScript returns it, or why not (the caller then runs TypeScript's).
+ */
+export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null,
+  call: NativeCall, lane: NativeLane): Promise<{ v: unknown } | { why: string }> {
+  const w = SPECS.get(fn);
+  if (!w) return { why: "not a wrapped function" };
+  const { name, spec } = w;
+  if (spec.ret === "read") return { why: "a read (the native path takes actions)" };
+  if (!spec.args.includes("state")) return { why: "no state" };
+  const s = a[spec.args.indexOf("state")] as GameState;
+  const t: IfaceTown = { parcels: () => parcels, adjacency: () => adjacency, cuts: () => s.cutOrder?.length ?? 0 };
+  const args = rustArgs(spec, a, s, t);
+  if (typeof args === "string") return { why: args };
+  try {
+    await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
+    if (lane.held() !== s) {
+      lane.setHeld(null);
+      const r = await call("state_hold", JSON.stringify(s, replacer));
+      if (r) return { why: `hold: ${r.slice(0, 60)}` };
+      lane.setHeld(s);
+    }
+    const got = await call("iface_call", name, JSON.stringify(args, replacer), 0, false);
+    if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
+    const [head, ret, after] = got.split("\u0001");
+    const h = JSON.parse(head) as { err?: string; msg?: string };
+    const r = JSON.parse(ret, reviver) as unknown;
+    let next = s;
+    if (after) { next = landed(JSON.parse(after, reviver) as GameState); lane.setHeld(next); }
+    if (spec.ret === "state") return { v: next };
+    return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
+  } catch (e) {
+    lane.setHeld(null);
+    return { why: `native: ${String((e as Error)?.message ?? e).slice(0, 60)}` };
+  }
+}
+
 export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: Spec): F {
+  SPECS.set(fn, { name, spec, fn });
   if (MODE === "ts") return fn;
-  return ((...a: Parameters<F>) => {
+  const w = ((...a: Parameters<F>) => {
     if (bypass) return fn(...a);
     const c = countOf(name);
     c.calls++;
@@ -518,6 +572,8 @@ export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: S
     }
     return v;
   }) as F;
+  SPECS.set(w, { name, spec, fn });
+  return w;
 }
 
 if (typeof window !== "undefined" && MODE !== "ts")

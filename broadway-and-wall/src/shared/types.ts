@@ -1,6 +1,6 @@
 // Moved from src/engine/types.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { BuiltClass, StartCash } from "../engine/types";
+import type { BuiltClass, StartCash } from "@/shared/engineTypes";
 
 export const BUILT_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
@@ -128,3 +128,8 @@ export const OPS_PLAN = [
 
 /** Where a building's service index starts: OPS_SERVICE's Market aim. [K: judgement — equal to that aim, itself a judgement.] */
 export const SVC_START = 0.55;
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export function monthLabel(m: number): string {
+  return `${MONTH_NAMES[((m % 12) + 12) % 12]} ${START_YEAR + Math.floor(m / 12)}`;
+}

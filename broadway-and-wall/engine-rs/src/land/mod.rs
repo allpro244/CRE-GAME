@@ -60,6 +60,16 @@ pub struct ProForma {
     pub bts_share: f64,
     /// the build-to-suit as the scheme takes it (its feet held to the use's share)
     pub bts_sf: Option<f64>,
+    /// the market part's stack, line by line (ProForma.noiLines: rentable, gpr, vacancy, recovered, egi, opex, mgmt, noi)
+    pub noi_lines: [f64; 8],
+    /// what the value test sized the advance on (LtcSizedBy.value), and the share let at the takeout (LtcSizedBy.letShare)
+    pub sized_value: f64, pub let_at_takeout: f64,
+    /// the abatement in force (ProForma.abate): (pct, years)
+    pub abate: Option<(f64, f64)>,
+    /// a product's site plan (ProForma.product.site)
+    pub site: Option<products::Site>,
+    /// the opening condition index the rents are read at (proforma.ts openIdx)
+    pub open_idx: f64,
 }
 
 /// A build-to-suit lease a scheme is drawn around (BtsCommitment, as developmentProForma reads it).
@@ -367,6 +377,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     let cq = match x.quote { Some(f) => f(&mix, pre_reserve), None => construction_quote(m, &mix) };
     let mut ltc_max = if cq.open { cq.ltc_max } else { 0.0 };
     let mut sized_by = 0u8;
+    let (mut sized_value, mut let_at_takeout_v) = (0.0, 0.0);
     let contracted = max(if bts.is_some() && bts_share > 0.0 { bts_share } else { 0.0 }, anchor_sf / max(1.0, rentable));
     let bank_market_noi = noi3.bank;
     let lender_floor_binds = mix.get(MULTIFAMILY).is_some() && !(stab_occ_of(MULTIFAMILY) <= 1.0 - LENDER_MIN_UW_VACANCY);
@@ -374,13 +385,13 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
     let loan_noi = (stab_noi - market_stab_noi) + bank_market_noi - (bank_market_noi - bank_spec_noi) * (1.0 - contracted);
     if pre_reserve > 0.0 && exit_yield_pct > 0.0 {
         let ltv_cap = 0.75 * (loan_noi / (exit_yield_pct / 100.0)) / pre_reserve;
-        if ltv_cap < ltc_max { sized_by = 1; }
+        if ltv_cap < ltc_max { sized_by = 1; sized_value = loan_noi / (exit_yield_pct / 100.0); }
         ltc_max = max(0.0, min(ltc_max, ltv_cap));
     }
     if pre_reserve > 0.0 && cq.rate_pct > 0.0 {
         let let_at_takeout = contracted + (1.0 - contracted) * (1.0 - crate::fmath::exp(-TAKEOUT_LEASE_M / max(1.0, lease_up_clock)));
         let takeout_cap = (loan_noi * let_at_takeout) / (DSCR_TAKEOUT * cq.rate_pct / 100.0) / pre_reserve;
-        if takeout_cap < ltc_max { sized_by = 2; }
+        if takeout_cap < ltc_max { sized_by = 2; let_at_takeout_v = let_at_takeout; }
         ltc_max = max(0.0, min(ltc_max, takeout_cap));
     }
     if let Some(b) = bts.as_ref().filter(|b| b.credit >= 1.0) {
@@ -452,6 +463,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
         hard_cost, soft_cost, demo, lease_up, cost_total, commitment, interest_reserve, points_cost,
         rentable, contingency, anchor_cost, ltc, ltc_max, ltc_sized_by: sized_by, rate_pct, points: cq.points, market_share,
         lease_up_covered: round((carry + deficit) * (1.0 - bts_share)), lease_up_tau_m: lease_up_clock, tax_yr1, bts_share, bts_sf: bts.as_ref().map(|b| b.sf),
+        noi_lines: noi3.lines, sized_value, let_at_takeout: let_at_takeout_v, abate: m.abate.as_ref().map(|a| (a.pct, a.years)), site, open_idx,
     })
 }
 

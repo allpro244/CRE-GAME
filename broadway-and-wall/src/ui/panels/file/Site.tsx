@@ -28,7 +28,8 @@
  */
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, type GameState, type GroundReview } from "@/engine/types";
+import { type GameState, type GroundReview } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
 import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/engine/value";
 import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/engine/actions";

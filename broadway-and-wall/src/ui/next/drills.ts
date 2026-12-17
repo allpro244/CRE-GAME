@@ -5,9 +5,9 @@
  * engine functions the figure itself came from. If the engine does not
  * compute a line, the line is not here.
  */
-import type { BuiltClass, GameState, Holding } from "@/engine/types";
+import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import {
   appraise, capRateFor, incomeValueAsIs, initialCondition, inPlace, landRead, marketAppraisal,
   marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec,

@@ -89,6 +89,7 @@ pub fn fit_coverage(p: &Product, lot_sf: f64) -> f64 {
     max(0.0, (1.0 - p.open_share - p.fixed_paved_sf / lot_sf) / (1.0 + paved_per_sf(p)))
 }
 
+#[derive(Clone, Debug)]
 pub struct Site { pub gsf: f64, pub coverage: f64, pub paved_sf: f64, pub open_sf: f64,
     /// ProductSite's other fields (the desk's site plan): parking and truck court, stalls and doors, land left over
     pub parking_sf: f64, pub court_sf: f64, pub stalls: f64, pub doors: f64, pub excess_sf: f64 }

@@ -2,7 +2,7 @@
  * SHARED READS FOR THE NEW SHELL, once per game state (ui/derive.ts cache).
  * Every figure is an engine function's answer; this file only gathers them.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { derive, nwOf, standingOf } from "@/ui/derive";
 import { firmOverheadMonthly, portfolioMonthlyCF } from "@/engine/sim";

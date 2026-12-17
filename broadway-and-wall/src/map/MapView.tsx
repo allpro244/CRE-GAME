@@ -14,7 +14,7 @@ import { lensValues } from "@/ui/next/lensData";
 import { condIdxOf, liveDemand, resolveRec, useOccupancy } from "@/engine/value";
 import { useSf } from "@/engine/mix";
 import { START_YEAR } from "@/shared/types";
-import type { BuildingDesign, GameState } from "@/engine/types";
+import type { BuildingDesign, GameState } from "@/shared/engineTypes";
 import { cityVisualState } from "./cityVisuals";
 import { ownerIndex } from "@/engine/ownership";
 import { holderOf } from "@/engine/owners";

@@ -7,7 +7,7 @@
  * or a difference of two of them; nothing is estimated and nothing looks
  * ahead. A read of the game; it changes nothing.
  */
-import type { Development, DevSetback, GameState } from "@/engine/types";
+import type { Development, DevSetback, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/shared/dev";

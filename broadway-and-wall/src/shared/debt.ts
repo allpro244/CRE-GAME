@@ -1,6 +1,6 @@
 // Moved from src/engine/debt.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { LoanProduct } from "../engine/debt";
+import type { LoanProduct } from "@/shared/engineTypes";
 
 export const PRODUCTS: LoanProduct[] = [
   {

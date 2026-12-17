@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import MapView from "@/map/MapView";
 import TopBar from "@/ui/TopBar";
 import RightPanel from "@/ui/RightPanel";
 import StartMenu from "@/ui/StartMenu";
@@ -17,7 +16,6 @@ import PrimerOffer from "@/ui/PrimerOffer";
 import { bootMenu, useStore } from "@/state/store";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
-import MapBoundary from "@/ui/MapBoundary";
 import "@/ui/kit/kit.css";
 import { GODOT, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
@@ -28,8 +26,7 @@ export default function App() {
   const loadError = useStore((s) => s.loadError);
   // THE GAME NO LONGER STARTS ITSELF. Mounting used to generate a city and
   // drop the player into it; it now checks for a named save and stops, and the
-  // start screen decides what gets built. MapView stays mounted throughout —
-  // it waits on `city`, which is null until somebody breaks ground.
+  // start screen decides what gets built; the Godot window draws the city.
   const playing = useStore((s) => s.phase === "playing");
   const photoFrame = useStore((s) => s.photoFrame);
   // ONE CARD AT A TIME. The year's review, a goal verdict, an exit and a
@@ -77,7 +74,6 @@ export default function App() {
   }, [photoFrame]);
   return (
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
-      {!GODOT && <MapBoundary><MapView /></MapBoundary>}
       {GODOT && playing && !photoFrame && <GodotHoverCard />}
       {GODOT && playing && <GodotBadges />}
       {GODOT && playing && <GodotEventPops />}

@@ -1,7 +1,7 @@
 // PROTOTYPE: the city's life as Godot draws it (godot/life.gd): the names over
 // the shopfronts and the buildings on the market. Read from the game's own
 // leases (the player's rent rolls and the street rolls) and its listings.
-import type { GameState, Tenant } from "@/engine/types";
+import type { GameState, Tenant } from "@/shared/engineTypes";
 
 /** A building's signs: its tenants' names, shops first (those go over the shopfronts), and
  *  `let`: the share of its shop floor under lease (let retail feet against let + empty ones,

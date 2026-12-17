@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import { cityList, cityName } from "@/citygen/index.mjs";
 import { goalDef } from "@/engine/goals";

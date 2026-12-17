@@ -1,7 +1,7 @@
 // Moved from src/engine/setup.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { RivalCapital, GameSetup, FieldChoice, HomeChoice } from "../engine/setup";
-import type { CapitalSource } from "../engine/firmMind";
+import type { RivalCapital, GameSetup, FieldChoice, HomeChoice } from "@/shared/engineTypes";
+import type { CapitalSource } from "@/shared/engineTypes";
 
 export const RIVAL_CAPITAL: { id: RivalCapital; label: string; mult: number; note: string }[] = [
   { id: "vlow", label: "Very low", mult: 0.35, note: "Their dry powder: very little cash beside their books. Who owns what is the same." },

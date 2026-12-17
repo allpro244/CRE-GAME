@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import maplibregl from "maplibre-gl";
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import { LIFE_MS, popsFor } from "@/ui/mapFacts";
 export { popsFor } from "@/ui/mapFacts";
 import "./badges.css";

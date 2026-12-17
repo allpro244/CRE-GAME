@@ -1,6 +1,6 @@
 // Moved from src/engine/sim.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { GameState } from "../engine/types";
+import type { GameState } from "@/shared/engineTypes";
 
 /** Shards the helpers have answered in this thread (display and checks only: state/simWorker.ts reports it). */
 export const helperShards = { answered: 0 };

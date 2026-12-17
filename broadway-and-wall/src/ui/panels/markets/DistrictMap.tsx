@@ -10,10 +10,10 @@
  * from the same legs, so the comparison is like for like.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BuiltClass } from "@/engine/types";
+import type { BuiltClass } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
-import type { Submarket } from "@/engine/space";
+import type { Submarket } from "@/shared/engineTypes";
 import { legVacancy, legRent, legDemand, blockKey } from "@/engine/space";
 
 const W = 560, H = 300, PAD = 8;

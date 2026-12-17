@@ -22,7 +22,7 @@
  * does not import the MapLibre map; change one, change the other. MapView
  * stays the browser game's frozen backup.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Lens } from "@/state/store";
 import { liveDemand } from "@/engine/value";

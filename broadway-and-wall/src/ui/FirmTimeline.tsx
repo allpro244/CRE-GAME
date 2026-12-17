@@ -13,8 +13,8 @@
 // papering over it.
 import { useId, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import type { GameState } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { MILESTONES } from "@/shared/sim";

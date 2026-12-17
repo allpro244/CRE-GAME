@@ -30,7 +30,7 @@
  */
 import SimWorker from "./simWorker?worker&inline";
 import { advanceMonth, advanceUntilAttention } from "@/engine/sim";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
 import { finishNativeMonth, forgetLaneTown, nativeMonth, nativeMonthAhead, nativeSpan } from "@/engine/nativeMonth";

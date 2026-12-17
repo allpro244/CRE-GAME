@@ -1,6 +1,6 @@
 // Moved from src/engine/market.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { BuiltClass, Sector } from "../engine/types";
+import type { BuiltClass, Sector } from "@/shared/engineTypes";
 
 /** The typical lease term by class, months — eight years of office paper,
  *  seven of retail, six of industrial, one of housing.

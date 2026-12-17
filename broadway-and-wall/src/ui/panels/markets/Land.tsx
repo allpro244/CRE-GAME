@@ -19,8 +19,8 @@
  *                       dropped, so the series starts at month 1
  */
 import { useStore } from "@/state/store";
-import type { BuiltClass, GameState } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
 import { resolveRec, landRead } from "@/engine/value";

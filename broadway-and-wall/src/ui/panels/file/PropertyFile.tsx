@@ -31,8 +31,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import type { GameState, BuiltClass } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, BuiltClass } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR, BUILT_CLASSES } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";

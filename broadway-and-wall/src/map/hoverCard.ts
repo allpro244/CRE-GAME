@@ -7,12 +7,13 @@
 // only when the owner has shown a rent roll (or it is yours), otherwise the
 // market's estimate — a glance must not leak what a buyer cannot know.
 import { jobTrouble } from "@/engine/jobTrouble";
-import { monthLabel, type GameState } from "@/engine/types";
+import { type GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { initialCondition, marketAppraisal, resolveRec } from "@/engine/value";
 import { demandNow } from "@/engine/demand";
 import { mixOf } from "@/engine/mix";
-import { productOf } from "@/engine/products";
+import { productOf } from "@/shared/products";
 import { goingIn, occRead } from "@/ui/panels/shared";
 import { usd } from "@/ui/format";
 

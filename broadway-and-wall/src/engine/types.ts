@@ -6404,10 +6404,7 @@ export const SVC_SPEED = 0.022;
 // pass, and the ledger closes when you lose it or choose to stop.
 export const CENTURY_MONTHS = 1200; // Jan 2000 to Jan 2100
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export function monthLabel(m: number): string {
-  return `${MONTH_NAMES[((m % 12) + 12) % 12]} ${START_YEAR + Math.floor(m / 12)}`;
-}
+export { monthLabel } from "../shared/types";
 
 /**
  * The first July at least `minGap` months after `m`. Foreclosure sales do not

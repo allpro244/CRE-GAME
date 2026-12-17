@@ -32,8 +32,8 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import type { GameState, BuiltClass, Approach, Talks } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, BuiltClass, Approach, Talks } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import {
@@ -48,7 +48,7 @@ import { FirmLink } from "@/ui/FirmLink";
 import { sellerOf, sellerText, lastMonthOf, approachLive, approachLastM, settleRead } from "@/engine/acquire";
 import { DEPOSIT_PCT } from "@/shared/acquire";
 type SettleRead = ReturnType<typeof settleRead>;
-import { negId } from "@/engine/negotiation";
+import { negId } from "@/shared/negotiation";
 import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";

@@ -28,7 +28,8 @@
  */
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
+import { type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { BUILT_CLASSES, START_YEAR } from "@/shared/types";
 import { yourProForma, studyMissing, usesOf, vacOf, type YourStudy } from "@/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";

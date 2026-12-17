@@ -11,7 +11,7 @@
  *   lit     the firm filter lights its buildings orange and yours gold
  *   dim     how far the rest is dimmed (0.55, or 0.42 with one firm lit)
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { MapFilter } from "@/state/store";
 import type { GeneratedCity } from "@/citygen/index.mjs";

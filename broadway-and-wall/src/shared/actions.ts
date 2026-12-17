@@ -1,6 +1,6 @@
 // Moved from src/engine/actions.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { GroundReview } from "../engine/types";
+import type { GroundReview } from "@/shared/engineTypes";
 
 /**
  * GRANT A GROUND LEASE ON A LOT YOU ARE NOT GOING TO BUILD ON.

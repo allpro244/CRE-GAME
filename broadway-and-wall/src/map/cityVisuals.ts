@@ -1,4 +1,4 @@
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 
 export type WeatherKind = "clear" | "overcast" | "rain" | "snow";
 

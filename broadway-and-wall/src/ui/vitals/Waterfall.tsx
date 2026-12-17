@@ -10,8 +10,8 @@
 import { useDeferredValue } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
-import type { BooksMonth, GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import type { BooksMonth, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { ownedHoldingValue, resolveRec } from "@/engine/value";
 import { depositsHeld } from "@/engine/leasing";

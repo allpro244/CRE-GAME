@@ -1,7 +1,7 @@
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import type { GameState, Rival } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, Rival } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { headliners, type Arc } from "@/engine/storyline";
 import { ARC_LABEL, ROLE_LABEL } from "@/shared/storyline";

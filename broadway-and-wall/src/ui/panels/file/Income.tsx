@@ -7,7 +7,8 @@
  * expiries are the roll's own leases, year by year, at their contract rent.
  */
 import { useState } from "react";
-import { monthLabel, type GameState } from "@/engine/types";
+import { type GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { LineChart, BarChart } from "@/ui/Chart";
 import { usd, sf } from "@/ui/format";

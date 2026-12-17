@@ -2,7 +2,7 @@
  * Owned sites where a builder residual still pencils — discovery for the map HUD
  * and parcel banner. Uses the same landRead the engine prices dirt with.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { landRead, resolveRec, marketAppraisal, initialCondition } from "@/engine/value";
 import { farMaxFor } from "@/engine/dev";

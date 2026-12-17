@@ -6,9 +6,9 @@ import { useState } from "react";
 import Slider, { widePriceBounds, counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import type { Approach, BuiltClass, GroundReview, SaleInstructions } from "@/engine/types";
+import type { Approach, BuiltClass, GroundReview, SaleInstructions } from "@/shared/engineTypes";
 import {
   assetValue, marketAppraisal, initialCondition, resolveRec, useRentPsfYr, operatingStatement,
   recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf,
@@ -19,7 +19,7 @@ import { buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleClosesIntoE
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
 import { sellerOf, sellerText, lastMonthOf } from "@/engine/acquire";
 import { DEPOSIT_PCT } from "@/shared/acquire";
-import { negId } from "@/engine/negotiation";
+import { negId } from "@/shared/negotiation";
 import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";

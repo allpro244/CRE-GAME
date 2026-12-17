@@ -5,7 +5,7 @@
 // trend; who an industry buys from and sells to, in dollars; and how much of
 // a player's rent rests on which tenant industry and on whose spending.
 // Nothing here writes the state.
-import type { GameState, Holding, Tenant } from "@/engine/types";
+import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
 import { reviveEconomy } from "@/engine/economy";
 import { REV_RING } from "@/shared/economy";
 import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, IO_A, N_IND, type IndustryId } from "@/engine/industries";

@@ -24,7 +24,8 @@
  */
 import { useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel, type GameState, type Holding, type SaleInstructions } from "@/engine/types";
+import { type GameState, type Holding, type SaleInstructions } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/engine/value";
 import { GROUND_FMV_RESET_M } from "@/shared/value";

@@ -5,7 +5,7 @@
  * was signed. Raw, as a broker's comp sheet: no average, no suggested rent.
  * A read of the game's rolls; it changes nothing.
  */
-import type { BuiltClass, GameState } from "@/engine/types";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { buildingScore, resolveRec, streetLetShare, useRentableSf, type BuildingGrade } from "@/engine/value";
 import { farMaxFor } from "@/engine/proforma";

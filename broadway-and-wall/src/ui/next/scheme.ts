@@ -15,7 +15,7 @@
  * groundbreakPurse, siteDebtAtGroundbreak, takeoutHedge*. Nothing is
  * re-derived.
  */
-import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/engine/types";
+import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import {
   planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, zoningEnvelope, maxRetailShare, zoneUseBar, devMix,
@@ -26,7 +26,8 @@ import {
 import { landRead, resolveRec, specOfGrades } from "@/engine/value";
 import { DEV_MARGIN, BUILD_TIERS } from "@/shared/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
-import { productOf, productsForUse, layoutProduct, type ProductKey, type ProductType } from "@/engine/products";
+import { productOf, productsForUse, type ProductKey, type ProductType } from "@/shared/products";
+import { layoutProduct } from "@/engine/products";
 import { heldByRaises } from "@/engine/investors";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];

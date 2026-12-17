@@ -1,7 +1,7 @@
 // Moved from src/engine/investors.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
-import type { InvestorSource } from "../engine/investors";
-import type { Band } from "../engine/reputation";
+import type { InvestorSource } from "@/shared/engineTypes";
+import type { Band } from "@/shared/engineTypes";
 
 /** Private real-estate equity raised a year per head, in today's dollars. Calibration (see header). */
 export const EQUITY_PER_HEAD = 1500;

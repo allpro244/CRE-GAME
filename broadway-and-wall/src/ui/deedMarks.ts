@@ -1,4 +1,4 @@
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { ownedHoldingValue, ownedContractNoiYr } from "@/engine/value";
 import { allocatedAmount } from "@/engine/facility";

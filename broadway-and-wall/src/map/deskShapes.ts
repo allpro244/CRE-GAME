@@ -19,9 +19,9 @@ import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";
 import { FAMILY_SPECS, VARIANTS, familyFor } from "@/design/facades";
 // the pattern book's elevations join the catalogue (FAMILY_SPECS) only once this has run
 import "@/map/real/patternbook/register";
-import type { BuildingDesign } from "@/engine/types";
+import type { BuildingDesign } from "@/shared/engineTypes";
 import type { GeneratedCity } from "@/citygen/index.mjs";
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 
 type P2 = [number, number];
 

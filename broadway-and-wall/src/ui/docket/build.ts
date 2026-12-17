@@ -12,8 +12,8 @@
  * balance read straight off the loan — nothing here re-derives a number a
  * desk would quote differently.
  */
-import type { GameState, Loan } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, Loan } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/engine/sim";
 import { loiSigningCost } from "@/engine/leasing";

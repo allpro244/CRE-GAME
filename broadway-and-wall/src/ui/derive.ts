@@ -17,7 +17,7 @@
  * pre-advance snapshot); the cached value is reused only while every one of
  * them is the same object as when it was computed.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { netWorth } from "@/engine/value";
 import { streetStanding, type Standing } from "@/engine/standing";

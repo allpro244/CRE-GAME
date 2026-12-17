@@ -5,16 +5,16 @@ import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import { CLASS_LABEL } from "@/data/types";
 import type { ParcelRecord } from "@/data/types";
-import type { GameState, Holding } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import { resolveRec, appraise, physicalOcc as physicalOccupancy, inPlace } from "@/engine/value";
 import { occupancyRead } from "@/engine/leasing";
-import type { OccRead } from "@/engine/leasing";
+import type { OccRead } from "@/shared/engineTypes";
 import { blockReport } from "@/engine/demand";
 import { overShops, readsMixed, uses as usesOf } from "@/engine/mix";
 import { usd, sf } from "@/ui/format";
 import { locDrawFor } from "@/engine/credit";
-import type { LoanProduct } from "@/engine/debt";
+import type { LoanProduct } from "@/shared/engineTypes";
 
 /** What to call a building: its dominant use, or "Mixed-Use" when it has none. */
 export function useLabel(rec: { class: string; bbl: string; floors: number; unitsRes: number; bldgArea: number; mix?: Record<string, number> }): string {

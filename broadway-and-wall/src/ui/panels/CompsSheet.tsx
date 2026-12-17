@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { CLASS_LABEL } from "@/data/types";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { firmShort } from "@/engine/firm";
 import { resolveRec } from "@/engine/value";

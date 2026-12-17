@@ -8,7 +8,7 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, type ReactElement } from "react";
 import "./next.css";
 import { useStore, type Page } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { BizSheet } from "@/ui/BizSheet";
 import { Industries } from "@/ui/panels/IndustriesView";
 import Palette from "@/ui/Palette";

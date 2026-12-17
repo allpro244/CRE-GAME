@@ -183,3 +183,18 @@ What the UI still imports from `src/engine/` that is not a Rust answer (`tools/l
 | saves | save saveGame, loadGame, listSaves, deleteSave, clearAllSaves, exportSaveText, importSaveText | `state_held` (the save's text) and `state_hold` (a loaded save); listing and deleting saves is storage, page side |
 | pure helpers (no state) | monthLabel, productOf, productsForUse, serviceSpec, negId, successorBar, describeSetup, reviveEconomy | none: move with the types to a UI module in step 5 |
 | geometry | applySplitFeatures | none: UI module in step 5 |
+
+### Step 5 groundwork: what the app still imports from the engine
+
+`node tools/no-engine-imports.mjs` counts the app's imports of `src/engine` (outside the engine, its Rust bridge and
+the switch's wrappers). At this PR: **600 imports of values in 130 files, 16 type-only in 16 files** (before: 688
+and 145).
+
+| moved | where |
+|---|---|
+| every type-only import of the app (56 types from 18 modules) | `src/shared/engineTypes.ts`, one file of `export type` lines; the declarations move into it when `src/engine/` goes |
+| the product catalogue, whole (productOf, productsForUse, PRODUCT_TYPES, ...) | `src/shared/products.ts`; `engine/products.ts` re-exports it (the interface generator follows that) |
+| monthLabel, negId, partyKey, TAX_RATE, MILL_RATE, PEER_SOURCES | `src/shared/{types,negotiation,value,peers}.ts`, verbatim |
+
+Left in the engine on purpose: successorBar (reads the fund's ledger, fundDeployment), the industries tables (built
+by code, not literals).

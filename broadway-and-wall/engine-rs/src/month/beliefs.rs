@@ -18,7 +18,26 @@ fn js_str(x: f64) -> String { if x.is_nan() { "null".into() } else { number_to_s
 
 use super::demand::hash01;
 /// broker.ts brokerIdFor: the house broker a parcel lists with.
-pub fn broker_id_for(s: &GameState, bbl: &str) -> String { format!("b{}", number_to_string((hash01(&format!("bkof:{}:{bbl}", js_str(s.seed.0))) * 3.0).floor())) }
+pub fn broker_id_for(s: &GameState, bbl: &str) -> String { format!("b{}", broker_ix(s, bbl)) }
+thread_local! {
+    /// brokerIdFor is a pure function of (seed, parcel), read millions of times a month: each parcel's answer is
+    /// kept here. The seed is part of the key, so a different game never reads another's (CPU_USE_REPORT.md).
+    static BROKER_OF: std::cell::RefCell<(u64, crate::fxhash::FxMap<String, u8>)> = Default::default();
+}
+/// brokerIdFor's number: the house broker a parcel lists with is "b" and this (0, 1 or 2).
+pub fn broker_ix(s: &GameState, bbl: &str) -> u8 {
+    BROKER_OF.with(|c| {
+        let mut c = c.borrow_mut();
+        let seed = s.seed.0.to_bits();
+        if c.0 != seed || c.1.is_empty() { c.1.clear(); c.0 = seed; }
+        if let Some(&i) = c.1.get(bbl) { return i; }
+        let i = (hash01(&format!("bkof:{}:{bbl}", js_str(s.seed.0))) * 3.0).floor() as u8;
+        c.1.insert(bbl.to_string(), i);
+        i
+    })
+}
+/// brokerIdFor(s, bbl) === shop, without building the string.
+pub fn broker_is(s: &GameState, bbl: &str, shop: &str) -> bool { let b = shop.as_bytes(); b.len() == 2 && b[0] == b'b' && b[1] == b'0' + broker_ix(s, bbl) }
 /// shopOf: the house broker a firm hears through.
 pub fn shop_of(s: &GameState, id: &str) -> String { format!("b{}", number_to_string((hash01(&format!("bkcl:{}:{id}", js_str(s.seed.0))) * 3.0).floor())) }
 
@@ -174,7 +193,7 @@ fn cred_of(s: &GameState, k: &str, own: bool) -> f64 {
 fn shop_cap(s: &GameState, shop: &str, k: &str) -> Option<f64> {
     let t = s.capTape.as_deref().unwrap_or(&[]);
     for p in t.iter().rev() {
-        if p.k.as_str() != k || p.kind.as_str() != "t" || broker_id_for(s, &p.bbl) != shop { continue; }
+        if p.k.as_str() != k || p.kind.as_str() != "t" || !broker_is(s, &p.bbl, &shop) { continue; }
         let back = s.month.0 - p.m.0;
         let h = &s.econ.history;
         if h.is_empty() { return None; }

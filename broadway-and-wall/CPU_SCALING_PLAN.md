@@ -34,7 +34,8 @@ Graphics may scale freely: they are pictures, not the game.
 |---|---|
 | Fixes 1-5 of `CPU_USE_REPORT.md` (frame cap, two slow steps, month ahead, JSON off Godot's thread, state kept held) | done, PR #1528 |
 | Single-core clean-up round 2: string compares (~14% of the month) and `JsMap::set`'s index walk (~8%) | done: ~8% off the month (desks' lead districts and owner set, `JsMap::set` place by binary search) |
-| Round 3: profile a late state (year 10; the month grows with the game's age), then `pow`/`exp`/`log` ~11%, allocation ~12%, SipHash maps ~4% | next |
+| Round 3: a late state profiled (the native month holds from year 5); broker remembered, households on FxHash | done, ~8% (report section 10) |
+| Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | next |
 | Worker pool sized to the machine, first parallel step with its 1-vs-N proof | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

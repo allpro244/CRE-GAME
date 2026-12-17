@@ -29,6 +29,7 @@ const STEP := 2.0
 const ROUTE_W := 4096
 const INST_W := 3072                 # 3 texels a car; a multiple of 3
 const FAR := 1600.0
+const FAR_CELL := 0.22              # metres: far cars' corners merged on this grid (far_mesh)
 const TURN_MAX := 0.6                # radians: what still counts as straight on
 const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
 const PAINTS := [
@@ -70,6 +71,8 @@ func build(P: Dictionary) -> void:
 		var mesh: Mesh = _load_mesh("res://life/%s_lo.glb" % m)
 		if mesh == null:
 			mesh = _load_mesh("res://life/%s.glb" % m)
+		if mesh != null:
+			mesh = far_mesh(mesh, FAR_CELL)
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
 		mat.set_shader_parameter("route_tex", route_tex)
@@ -367,6 +370,87 @@ func _pick(wide: bool, lane: int, dem: float) -> int:
 		if r <= 0.0:
 			return int(x[0])
 	return 0
+
+
+# A far car is a few pixels, yet the light models are ~4,700 vertices (trucks and mixers, which have no
+# light model, ~13,000), and the shader places every vertex of 14,304 cars each frame: ~10 ms a frame
+# at ultra on the PC benchmark (2026-12-17, fly-low 28.9 -> 40.7 fps with them off). The corners within
+# `cell` metres of each other and of the same colour are merged (vertex clustering), so the paint, the
+# glass, the lights and the wheels keep their colours and places; triangles that collapse are dropped.
+static func far_mesh(src: Mesh, cell: float) -> Mesh:
+	var out := ArrayMesh.new()
+	var before := 0
+	var after := 0
+	for si in src.get_surface_count():
+		var a: Array = src.surface_get_arrays(si)
+		var vx: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nx: PackedVector3Array = a[Mesh.ARRAY_NORMAL] if a[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var cx: PackedColorArray = a[Mesh.ARRAY_COLOR] if a[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var ux: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if ix.is_empty():
+			ix.resize(vx.size())
+			for i in vx.size():
+				ix[i] = i
+		before += vx.size()
+		var key_of := {}
+		var remap := PackedInt32Array()
+		remap.resize(vx.size())
+		var pos := PackedVector3Array()
+		var nor := PackedVector3Array()
+		var col := PackedColorArray()
+		var uv := PackedVector2Array()
+		var cnt := PackedFloat32Array()
+		for i in vx.size():
+			var q := Vector3i((vx[i] / cell).floor())
+			var c: Color = cx[i] if not cx.is_empty() else Color.WHITE
+			var k := [q, c.to_rgba32()]
+			var j: int = key_of.get(k, -1)
+			if j < 0:
+				j = pos.size()
+				key_of[k] = j
+				pos.append(Vector3.ZERO)
+				nor.append(Vector3.ZERO)
+				col.append(c)
+				uv.append(ux[i] if not ux.is_empty() else Vector2.ZERO)
+				cnt.append(0.0)
+			pos[j] += vx[i]
+			cnt[j] += 1.0
+			if not nx.is_empty():
+				nor[j] += nx[i]
+			remap[i] = j
+		for j in pos.size():
+			pos[j] /= cnt[j]
+			nor[j] = nor[j].normalized() if nor[j].length_squared() > 1e-8 else Vector3.UP
+		var idx := PackedInt32Array()
+		var seen := {}
+		for t in range(0, ix.size() - 2, 3):
+			var i0 := remap[ix[t]]
+			var i1 := remap[ix[t + 1]]
+			var i2 := remap[ix[t + 2]]
+			if i0 == i1 or i1 == i2 or i0 == i2:
+				continue
+			var tk := Vector3i(i0, i1, i2)
+			if seen.has(tk):
+				continue
+			seen[tk] = true
+			idx.append_array([i0, i1, i2])
+		after += pos.size()
+		var na := []
+		na.resize(Mesh.ARRAY_MAX)
+		na[Mesh.ARRAY_VERTEX] = pos
+		na[Mesh.ARRAY_NORMAL] = nor
+		na[Mesh.ARRAY_INDEX] = idx
+		if not cx.is_empty():
+			na[Mesh.ARRAY_COLOR] = col
+		if not ux.is_empty():
+			na[Mesh.ARRAY_TEX_UV] = uv
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, na)
+		var m := src.surface_get_material(si)
+		if m != null:
+			out.surface_set_material(out.get_surface_count() - 1, m)
+	print("FLOW far mesh %d -> %d vertices" % [before, after])
+	return out
 
 
 static func _load_mesh(path: String) -> Mesh:

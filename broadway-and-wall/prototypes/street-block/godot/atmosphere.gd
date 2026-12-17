@@ -157,7 +157,12 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.5
 	env.sdfgi_use_occlusion = true
-	env.sdfgi_cascades = 6
+	# 5 cascades (was 6): the sixth only lit the far distance the haze covers. Probe rays 32 (Godot's default
+	# 64) and the light re-gathered every 16 frames: the city's light changes with the hour, not per frame.
+	# The PC benchmark measured SDFGI at ~7 ms a frame at ultra (2026-12-17: 28.9 -> 36.8 fps with it off).
+	env.sdfgi_cascades = 5
+	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_32)
+	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_16_FRAMES)
 	env.sdfgi_min_cell_size = 0.4
 	env.sdfgi_energy = 0.8
 	sun.shadow_enabled = true

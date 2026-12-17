@@ -9,5 +9,6 @@ export const counterPortfolio: typeof T.counterPortfolio = via("counterPortfolio
 export const delistPortfolio: typeof T.delistPortfolio = via("delistPortfolio", T.delistPortfolio, {"ret":"state","args":["state"]});
 export const listPortfolio: typeof T.listPortfolio = via("listPortfolio", T.listPortfolio, {"ret":"act","args":["state","parcels","json","json"]});
 export const onFundBook: typeof T.onFundBook = via("onFundBook", T.onFundBook, {"ret":"read","args":["state","bbl"]});
+export const portfolioQuote: typeof T.portfolioQuote = via("portfolioQuote", T.portfolioQuote, {"ret":"read","args":["state","parcels","json"],"post":"portfolioQuote"});
 export const portfolioSettlement: typeof T.portfolioSettlement = via("portfolioSettlement", T.portfolioSettlement, {"ret":"read","args":["state","parcels","json","json"]});
 export const repricePortfolio: typeof T.repricePortfolio = via("repricePortfolio", T.repricePortfolio, {"ret":"act","args":["state","json"]});

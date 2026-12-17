@@ -2755,6 +2755,7 @@ func _proc_props() -> void:
 				_kit_keep.append(old)
 				var nm := old.resource_name if old else ""
 				var one := ArrayMesh.new()
+				one.resource_name = kind + "_" + nm   # names the part in the --shot-tris report
 				one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(s))
 				parts.append([one, part[1], mats.get(nm, old)])
 		if not parts.is_empty():
@@ -2771,6 +2772,8 @@ var _far_cache := {}
 
 const PROP_LIGHT := 1500         # triangles: a part this light is batched over PROP_SUPER x PROP_SUPER cells
 const PROP_SUPER := 4
+const THIN := ["balcony_steel", "fire_escape_steel", "fire_escape_low_steel"]
+const THIN_END := 600.0          # metres: thin steel (rails, fire escapes) is not drawn past this
 
 func _tris(m: Mesh) -> int:
 	if m == null:
@@ -2825,6 +2828,12 @@ func _props_merged(kind: String, part: Array) -> void:
 		mmi.position = c
 		if part.size() > 2 and part[2] != null:
 			mmi.material_override = part[2]
+		# balcony rails and fire escapes are bars a few cm thick: from the air they were 3.4M of the
+		# 11M triangles in view (balcony steel 552 triangles x ~5,000, drawn out to 3 km), yet past
+		# THIN_END a bar is far under a pixel. The range is to the group's centre: add its half-diagonal.
+		if part[0].resource_name in THIN:
+			mmi.set_meta("end_cap", THIN_END + PROP_CELL * PROP_SUPER * 0.71)
+			mmi.visibility_range_end = mmi.get_meta("end_cap")
 		add_child(mmi)
 		props.append(mmi)
 

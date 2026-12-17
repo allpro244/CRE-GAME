@@ -71,7 +71,7 @@ moves the camera and times every frame. Each step is timed as a stretch of frame
   The 10 worst frames of each pass are kept with the camera position and the messages that landed in them.
 - **What each system costs.** Three passes (flylow and pan at ultra, flylow at high) are flown again with
   one part switched off each time: `life`, `traffic`, `flow`, `people`, `signs`, `marks`, `labels`,
-  `shadows`, `props`, `streets` (and inside it `trees` and `furniture`), `landmarks`, `buildings` and `webview`, and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
+  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings` and `webview`, and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
   the full picture flown before and after it, and those two full-picture passes also show the noise.
 - **Hero mode.** Running and swinging round downtown at high and ultra.
 - **Months.** At years 1, 10 and 20, each of these is timed from the click until it is done:

@@ -252,6 +252,9 @@ func _parts(name: String) -> Array:
 		# inside the streets: the trees, and the small furniture (benches, bins, posts, hydrants...)
 		"trees": return w.streets.tree_mmis if w and w.streets else []
 		"furniture": return w.streets.near_props if w and w.streets else []
+		# the ground (road, walks, kerbs, markings) and the wheel and oil wear over the lanes
+		"ground": return w.streets.ground_mis if w and w.streets else []
+		"wear": return w.streets.wear_mis if w and w.streets else []
 		"landmarks":
 			var out := []
 			if w:

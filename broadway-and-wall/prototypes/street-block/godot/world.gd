@@ -97,17 +97,65 @@ func _make_materials() -> void:
 
 class MB:
 	# triangles grouped by material; winding fixed from the intended normal
-	var surf := {}   # material -> {v, n, uv, uv2, c}
+	var surf := {}   # material (or [material, tile] when tiled) -> {v, n, uv, uv2, c}
+	# tile > 0: triangles are grouped by the square of this size their first corner is in, and
+	# commit_tiles() gives a mesh a square, so the renderer skips the squares out of view (the
+	# streets' ground was one mesh for the whole city, drawn whole every frame)
+	var tile := 0.0
+	var _cur := {}
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
 			surf[mat] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array()}
 		return surf[mat]
 
+	func _sp(mat, p: Vector3) -> Dictionary:
+		if tile <= 0.0:
+			return _s(mat)
+		return _s([mat, Vector2i(floori(p.x / tile), floori(p.z / tile))])
+
+	func commit_tiles() -> Array:
+		var by := {}
+		for key in surf:
+			var t: Vector2i = key[1] if key is Array else Vector2i.ZERO
+			if not by.has(t):
+				by[t] = MB.new()
+			by[t].surf[key[0] if key is Array else key] = surf[key]
+		var out := []
+		for t in by:
+			out.append(by[t].commit())
+		return out
+
+	# the same squares, each moved to its own centre: [mesh, centre]. For meshes given a draw distance
+	# (visibility_range_*), so the distance is measured to the square, not the city's origin.
+	func commit_tiles_centred() -> Array:
+		var out := []
+		for t in _tile_keys():
+			var c := Vector3((t.x + 0.5) * tile, 0.0, (t.y + 0.5) * tile)
+			var one := MB.new()
+			for key in surf:
+				if key is Array and key[1] == t:
+					var src: Dictionary = surf[key]
+					var d := src.duplicate()
+					var v: PackedVector3Array = src["v"].duplicate()
+					for i in v.size():
+						v[i] -= c
+					d["v"] = v
+					one.surf[key[0]] = d
+			out.append([one.commit(), c])
+		return out
+
+	func _tile_keys() -> Array:
+		var ks := {}
+		for key in surf:
+			if key is Array:
+				ks[key[1]] = true
+		return ks.keys()
+
 	# a wall quad: also carries the building's family, ground floor, door, seed (c0) and trim, wear (c1)
 	func wquad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv: Array, uv2: Vector2, col: Color, c0: Color, c1: Color) -> void:
 		quad(mat, a, b, c, d, n, uv, uv2, col)
-		var s := _s(mat)
+		var s := _cur
 		var a0: PackedFloat32Array = s["c0"]
 		var a1: PackedFloat32Array = s["c1"]
 		for i in 6:
@@ -115,7 +163,7 @@ class MB:
 			a1.push_back(c1.r); a1.push_back(c1.g); a1.push_back(c1.b); a1.push_back(c1.a)
 
 	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
-		var s := _s(mat)
+		var s := _sp(mat, a)
 		# Godot's front faces wind clockwise: the cross product points away from the viewer
 		if (b - a).cross(c - a).dot(n) > 0.0:
 			var t := b; b = c; c = t
@@ -135,7 +183,8 @@ class MB:
 	# a quad as two triangles: the winding is checked once for both (they share the plane), and
 	# the six corners pushed directly (the cells stage builds ~half a million of these)
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
-		var s := _s(mat)
+		var s := _sp(mat, a)
+		_cur = s
 		var v: PackedVector3Array = s["v"]
 		var vn: PackedVector3Array = s["n"]
 		var vu: PackedVector2Array = s["uv"]

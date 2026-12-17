@@ -16,11 +16,15 @@ extends Node3D
 
 const KERB_H := 0.15
 const CELL := 150.0
+const WEAR_RANGE := 600.0       # metres: tyre and oil wear fades out past this (a few pixels wide there)
+const GROUND_TILE := 250.0      # metres: the ground mesh is cut into squares this size (culled each)
 const SMALL_RANGE := 260.0       # small furniture fades out past this (metres to the cell centre)
 
 var W                            # world.gd (helpers: g3, MB, _std, _flat, _load_prop)
 var P: Dictionary
 var near_props: Array = []       # small furniture: fixed draw distance
+var ground_mis: Array = []      # the ground, kerbs and markings, a mesh a GROUND_TILE square
+var wear_mis: Array = []        # the wheel tracks and oil down the lanes (see-through), a mesh a square
 var tree_mmis: Array = []        # the street trees, near and far meshes (the PC benchmark times them apart: bench.gd)
 var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway polygons
 var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
@@ -317,6 +321,7 @@ func build_ground(world) -> void:
 	var R := 20000.0      # out past the haze: a 4 km sea ended in a pale strip short of the horizon
 	sea.quad(water_mat, g3(-R, -R, -0.7), g3(R, -R, -0.7), g3(R, R, -0.7), g3(-R, R, -0.7), Vector3.UP)
 	var mb = W.get_script().MB.new()
+	mb.tile = GROUND_TILE
 	# the generator's "shallows" are not drawn as a raised sheet (its hard edge read as a step
 	# in the water): the water's own shore field shades the shelf, and the shore slopes in
 	# under the water (_shoreline), so the waterline follows the coast
@@ -358,7 +363,18 @@ func build_ground(world) -> void:
 	_lap("kerbs")
 	_markings(mb, M)
 	_lap("markings")
-	_wear(mb)
+	# the wheel tracks and oil are see-through layers over every lane: their own squares, drawn to WEAR_RANGE
+	var wmb = W.get_script().MB.new()
+	wmb.tile = GROUND_TILE
+	_wear(wmb)
+	for mc in wmb.commit_tiles_centred():
+		var wmi := MeshInstance3D.new()
+		wmi.mesh = mc[0]
+		wmi.position = mc[1]
+		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wmi.visibility_range_end = WEAR_RANGE
+		add_child(wmi)
+		wear_mis.append(wmi)
 	_lanes(mb, M)
 	_lap("wear")
 	_plan_trees()
@@ -382,11 +398,17 @@ func build_ground(world) -> void:
 	_lap("piers")
 	_shoreline(mb, M["sand"], M["kerb"], _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2))
 	_lap("shore_parks_paths")
-	for m in [sea, mb]:
+	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
+	# off screen. The PC benchmark (2026-12-17, Great City, ultra, fly-low): streets off 40.4 -> 59.4 fps,
+	# of which trees and furniture ~2 ms; the ground, kerbs, markings and wear the rest.
+	var ground_meshes: Array = [sea.commit()]
+	ground_meshes.append_array(mb.commit_tiles())
+	for m in ground_meshes:
 		var mi := MeshInstance3D.new()
-		mi.mesh = m.commit()
+		mi.mesh = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+		ground_mis.append(mi)
 	_lap("ground_mesh")
 
 

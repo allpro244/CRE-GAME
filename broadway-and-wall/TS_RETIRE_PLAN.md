@@ -120,3 +120,21 @@ Checked one by one, the 31 "actions and reads without Rust" are three kinds:
 | Rust arm exists; the wrapper is skipped because the answer holds Infinity, NaN, a Map or a function, which JSON cannot carry | autoLeaseYear, landRead, economyByIndustry, ownerIndex, portfolioQuote, planDevelopment (subset), bidRound | carry those values across (a JSON form for Infinity/NaN; Maps as pairs), then wrap |
 | one-line pure helpers (no game state) | condScore100, monthLabel, negId | nothing: they move with the types to a small shared module in step 5 |
 | no Rust arm | closeDeal, closeRaiseNow, applySplitFeatures, hangUpOnCall, streetView, devMix, capPremiumOn, productOf, productsForUse, serviceSpec, successorBar, zoneUseBar, saleExchangeLadder, maxRetailShare, heldByRaises, loanBookTouched | port, each with an rs-action replay |
+
+### Parity reached (2026-12-17)
+
+`pnpm conserve:rs`: seeds 550991, 22 and 12007, twenty years with the bot, **the same game on both engines** and
+every dollar reconciled. The fixes, each found by the probes (`rs-shadow --bot`, `tools/rs-month-probe.mjs`):
+
+| PR | the fault | where |
+|---|---|---|
+| #1549 | firms' comps read: a memo keyed on a full tape's length and last BBL | TypeScript |
+| #1550 | the street's views kept for the whole month, reused by later steps | TypeScript |
+| #1551 | the firms' location context, the same | TypeScript |
+| #1552 | a new job's mix stored in sorted key order (`json!`) | Rust |
+| this | the drive's copy-back kept old key order, so a later sum ran in another order | the test and browser drive (`rsDrive.ts`); the desktop reads the state fresh |
+
+Lessons for the port: a memo must be invalidated by what it reads, never by a count; a cache keyed on the state
+object lives for one step; a `json!` object sorts its keys, so a map built through one loses JavaScript's order.
+
+Next: steps 2 to 4 above, with `pnpm conserve:rs` as the proof before each.

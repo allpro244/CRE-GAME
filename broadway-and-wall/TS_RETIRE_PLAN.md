@@ -220,3 +220,21 @@ households' savings different in one case (seed 550991 month 2). Fix in engine-r
 | the panels' reads (~420 wrapped functions, synchronous in React) | the native engine cannot answer synchronously. Plan: each panel's reads become one batched async query when the panel opens and when `game` changes (a `useEngine(read, args)` hook that shows the last answer, then the new one), the month's state still parsed on the page until every panel reads this way |
 | the flag on by default | once every action is on the path and a Godot "does it work" run passes |
 | month, save and new game | already in Rust on the desktop (month), or JSON (saves); new game runs in the town worker in TypeScript: give the worker the native engine's `creation_json` (openGame) through the page |
+
+
+### Step 5a: the browser build retired (owner, 2026-12-17)
+
+| PR | removed | kept, and why |
+|---|---|---|
+| #1572 | `playable/` (committed HTML and zips), the browser zip and its launchers, `pnpm package` / `package:playable`, `test/playable-fresh.mjs` | `pnpm package:onefile`: the Godot window's page. CI builds it and opens it as Godot does (`test/page-loads.mjs`, `?godot`) |
+| #1573 | the shelved shell `src/ui/next` (`?ui=next`): Shell and the pages only it drew | the tables Classic reuses, moved to `src/ui/kit/` |
+| #1574 | the browser map's view: `src/map/MapView.tsx`, style, sea, parkWalks, Badges, EventPops, `src/ui/MapBoundary.tsx` | `src/map` data helpers the Godot bridge reads; `src/map/real` (RealCity), which builds the models of the property file's and Build desk's 3D views in the Godot window |
+| #1579 | `?engine=rs` in the page's sim workers (the worker now plays the TypeScript month, the desktop's fallback) | `engineSwitch`, `landRs`, `rsDrive`: the parity tests drive them from Node |
+
+**What still needs `src/engine/` before it can be deleted:**
+
+- the page imports about 600 values from it (`node tools/no-engine-imports.mjs`), the panels most of all; each needs a Rust answer through `src/iface` or a move to `src/shared`;
+- the month's fallback: when the desktop's native engine cannot play a month, the page's sim worker (or the page) plays it in TypeScript (`state/simClient.ts`, `simWorker.ts`); deleting the engine means no fallback, or a wasm one;
+- a new game, saves and load (`engine/save.ts`, `newGame`): partly in Rust (`creation_json`, `state_hold`) but driven from TypeScript;
+- the parity proofs (rs-step, rs-drive, rs-action, rs-iface, native-month, conserve:rs) use TypeScript as the answer key; step 4's own Rust regression tests (`engine-rs/tests/regress.rs`) are the replacement and must cover what they check first;
+- `src/map/real` (RealCity) for the 3D views: needs a replacement or the owner's call to drop those views (it does not import the engine much, but it is the last three.js/MapLibre code).

@@ -40,8 +40,8 @@ import {
   resolveRec, marketAppraisal, operatingStatement, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr,
   ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork,
 } from "@/engine/value";
-import { farMaxFor, maxBuildable } from "@/engine/dev";
-import { maxFloorsFor } from "@/engine/proforma";
+import { maxBuildable } from "@/engine/dev";
+import { farMaxFor, maxFloorsFor } from "@/engine/proforma";
 import { MIN_COVERAGE } from "@/shared/proforma";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";

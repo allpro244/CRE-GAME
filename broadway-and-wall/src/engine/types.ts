@@ -1,13 +1,11 @@
-import { BUILT_CLASSES, CREDIT_LABEL, START_CASH_CHOICES, DEFAULT_START_CASH, START_YEAR, MMF_EXPENSE_PCT, OPS_SERVICE, serviceSpec, OPS_PLAN, SVC_START } from "../shared/types";
-export { BUILT_CLASSES, CREDIT_LABEL, START_CASH_CHOICES, DEFAULT_START_CASH, START_YEAR, MMF_EXPENSE_PCT, OPS_SERVICE, serviceSpec, OPS_PLAN, SVC_START };
+import { BUILT_CLASSES, CREDIT_LABEL, START_CASH_CHOICES, DEFAULT_START_CASH, START_YEAR, MMF_EXPENSE_PCT, OPS_SERVICE, serviceSpec, OPS_PLAN, SVC_START, CONSTRUCTION_LENDER } from "../shared/types";
+export { BUILT_CLASSES, CREDIT_LABEL, START_CASH_CHOICES, DEFAULT_START_CASH, START_YEAR, MMF_EXPENSE_PCT, OPS_SERVICE, serviceSpec, OPS_PLAN, SVC_START, CONSTRUCTION_LENDER };
 // The simulation state. Everything the game knows that isn't static parcel
 // data lives here, and it must stay JSON-serializable — saves are snapshots.
 import type { AssetClass, BuildGrades } from "@/data/types";
 import type { Lender } from "./lenders";
 import type { LandlordAsk } from "./tenantMarket";
 
-/** Who writes construction paper in this town — the volume desk (lenders.ts re-exports it). */
-export const CONSTRUCTION_LENDER = "Alden Savings & Trust";
 
 /**
  * THE CYCLE THE PLAYER READS ON THE HUD.

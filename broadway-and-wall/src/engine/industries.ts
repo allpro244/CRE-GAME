@@ -84,57 +84,16 @@
 import type { Sector } from "./types";
 import { RAW, IO_RAW, INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId } from "./industryData";
 export { INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId };
+import { INDUSTRY_INDEX, INDUSTRIES, TENANT_TYPES, NAT_TREND, type Industry, type SpaceType, type BuyerType, type Where } from "@/shared/industries";
+export { INDUSTRY_INDEX, INDUSTRIES, TENANT_TYPES, NAT_TREND, type Industry, type SpaceType, type BuyerType, type Where };
 
 export const N_IND = INDUSTRY_IDS.length;
-export const INDUSTRY_INDEX: Record<IndustryId, number> = Object.fromEntries(INDUSTRY_IDS.map((k, i) => [k, i])) as Record<IndustryId, number>;
 
 /** The BEA summary industries summed into each (the IO table's columns and rows). */
 export const BEA_CODES: Record<IndustryId, readonly string[]> = Object.fromEntries(INDUSTRY_IDS.map((k) => [k, RAW[k].bea])) as Record<IndustryId, readonly string[]>;
 
-export type SpaceType = "office" | "industrial-mfg" | "industrial-warehouse" | "retail" | "special";
-export type BuyerType = "households" | "firms" | "government" | "construction" | "exports";
 export const BUYER_TYPES: readonly BuyerType[] = ["households", "firms", "government", "construction", "exports"];
-export type Where = "local" | "regional" | "outside";
 
-export interface Industry {
-  id: IndustryId;
-  label: string;
-  /** The tenant type the screens group it under (about twenty). */
-  type: string;
-  group: "making" | "moving" | "selling" | "office" | "other";
-  space: SpaceType;
-  /** Where its firms are (see the header). */
-  where: Where;
-  /** Square feet a worker takes [S~]; see the header. */
-  sfPerWorker: number;
-  /** US employment, thousands (CES 2023) [S~]. */
-  empK: number;
-  /** Gross output per worker, $k of 2023 [D]. */
-  outPerWorkerK: number;
-  /** Compensation per worker over the all-industry average (COMP_PER_WORKER_2023) [D]. */
-  wageRel: number;
-  /** Per $ of output: compensation, taxes on production, gross operating surplus, rent, primary inputs [D]. */
-  comp: number; prodTax: number; gos: number; rent: number; primary: number;
-  /** Foreign import share of supply, and export share of output, of its commodity [D]. */
-  foreignImport: number; foreignExport: number;
-  /** Who buys its commodity, shares of all uses [D]. */
-  buyers: Record<BuyerType, number>;
-  /** What moves it, 0..1 [D]. */
-  exposure: { oil: number; credit: number; construction: number; world: number };
-}
-
-export const INDUSTRIES: Record<IndustryId, Industry> = Object.fromEntries(INDUSTRY_IDS.map((id) => {
-  const r = RAW[id];
-  const outPerWorkerK = r.outM / r.empK;
-  return [id, {
-    id, label: r.label, type: r.type, group: r.group, space: r.space, where: r.where,
-    sfPerWorker: r.sfPerWorker, empK: r.empK,
-    outPerWorkerK, wageRel: (r.comp * outPerWorkerK * 1000) / COMP_PER_WORKER_2023,
-    comp: r.comp, prodTax: r.prodTax, gos: r.gos, rent: r.rent, primary: r.primary,
-    foreignImport: r.foreignImport, foreignExport: r.foreignExport,
-    buyers: r.buyers, exposure: r.exposure,
-  } satisfies Industry];
-})) as Record<IndustryId, Industry>;
 
 /** IO_A[i][j]: what industry i buys from industry j per dollar of i's output (INDUSTRY_IDS order). */
 export const IO_A: Record<IndustryId, readonly number[]> = IO_RAW;
@@ -151,8 +110,6 @@ export const NAT_EMP_SHARE: Record<IndustryId, number> = (() => {
 export const IO_ROW_SUM: Record<IndustryId, number> = Object.fromEntries(
   INDUSTRY_IDS.map((k) => [k, IO_A[k].reduce((a, x) => a + x, 0)])) as Record<IndustryId, number>;
 
-/** The tenant types the screens group the industries under, in the order they list them. */
-export const TENANT_TYPES: readonly string[] = [...new Set(INDUSTRY_IDS.map((k) => INDUSTRIES[k].type))];
 
 // ---------------------------------------------------------------- the roles the books give some of them
 /** State and local government: its heads follow the register's people (economy.ts `staff`); its output is the city's provision. */
@@ -489,7 +446,6 @@ export const OFF_FLOOR_SHARE_NAT = (() => {
  * projects; it holds there.
  */
 export const NAT_LABOUR_FORCE_GROWTH = 0.0035;
-export const NAT_TREND: Record<IndustryId, number> = Object.fromEntries(INDUSTRY_IDS.map((k) => [k, RAW[k].natTrend])) as Record<IndustryId, number>;
 export const CYCLE_BETA: Record<IndustryId, number> = Object.fromEntries(INDUSTRY_IDS.map((k) => [k, RAW[k].cycleBeta])) as Record<IndustryId, number>;
 
 /**

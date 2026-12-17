@@ -9,7 +9,7 @@ import { useNext } from "@/ui/next/nextStore";
 import { firmBooks, firmLinks } from "@/engine/economy";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { INDUSTRY_INDEX } from "@/engine/industries";
+import { INDUSTRY_INDEX } from "@/shared/industries";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { WhyButton } from "@/ui/WhyChain";
 import { bizPlaces, bizRevHist, bizWhy, supplyChain } from "@/ui/econView";

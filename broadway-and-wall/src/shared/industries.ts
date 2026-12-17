@@ -1,7 +1,11 @@
 // Moved from src/engine/industries.ts (TS_RETIRE_PLAN.md step 5): the industries' tables the screens read, built from
 // the BEA data (industryData.ts) and nothing else. The engine module re-exports them; nothing here reads a game state.
-import { RAW, INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId } from "./industryData";
+import { RAW, IO_RAW, INDUSTRY_IDS, COMP_PER_WORKER_2023, type IndustryId } from "./industryData";
 export { INDUSTRY_IDS, type IndustryId };
+
+export const N_IND = INDUSTRY_IDS.length;
+/** IO_A[i][j]: what industry i buys from industry j per dollar of i's output (INDUSTRY_IDS order). */
+export const IO_A: Record<IndustryId, readonly number[]> = IO_RAW;
 
 export const INDUSTRY_INDEX: Record<IndustryId, number> = Object.fromEntries(INDUSTRY_IDS.map((k, i) => [k, i])) as Record<IndustryId, number>;
 

@@ -8,7 +8,7 @@
 import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
 import { reviveEconomy } from "@/shared/economyCols";
 import { REV_RING } from "@/shared/economy";
-import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, IO_A, N_IND, type IndustryId } from "@/engine/industries";
+import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, IO_A, N_IND, type IndustryId } from "@/shared/industries";
 
 export interface BizPlace { t: Tenant; bbl?: string; own: boolean; looking: boolean }
 

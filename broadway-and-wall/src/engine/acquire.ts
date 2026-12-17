@@ -757,6 +757,9 @@ export function noteConcession(s: GameState, seller: string, ask0: number, price
   rec.cN = (rec.cN ?? 0) + 1;
   rec.cSum = (rec.cSum ?? 0) + c;
   rec.cSq = (rec.cSq ?? 0) + c * c;
+  // the street's read (concessionRead) is the record as it stands: a concession struck this month counts in the
+  // talks after it, as engine-rs reads it (TS_RETIRE_PLAN.md: the baseline town, seed 550991 month 4)
+  CONC.delete(s);
 }
 
 /** Whose record a seller's concession goes on: the firm that holds the deed, else its named holder, else the street at large. */
@@ -776,7 +779,7 @@ const CONC = new WeakMap<GameState, { m: number; k: number; mean: number; n: num
  * Bühlmann & Straub 1970]. `c` is undefined while the street has no
  * concession on record; Z is 0 for a seller with none of its own. Feeds only
  * the buyer's opening (its read R̂ of the floor and the spread of that read);
- * it never moves the buyer's own bound. Cached per month. Read only.
+ * it never moves the buyer's own bound. Cached until the record next changes (noteConcession). Read only.
  */
 export function concessionRead(s: GameState, seller: string): { c: number | undefined; Z: number } {
   let st = CONC.get(s);

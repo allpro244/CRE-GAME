@@ -57,6 +57,7 @@
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
 import { mleg } from "./types";
+import { money } from "./money";
 import { openRecord } from "./firmRecord";
 import { register, holdingsOf, type Holder } from "./owners";
 import {
@@ -410,7 +411,7 @@ function levyEstate(
   if (total > 0 || sold.length) {
     s.news.unshift({
       q: s.month, kind: "event",
-      text: `${h.name}: the executors put the estate's tax at ${Math.round(total / 1e5) / 10}M`
+      text: `${h.name}: the executors put the estate's tax at ${money(total)}`
         + (borrowed > 0 ? `, borrow against the buildings` : "")
         + (sold.length ? ` and sell ${sold.length === 1 ? "one building" : `${sold.length} buildings`} to pay it` : "") + ".",
     });

@@ -31,11 +31,13 @@ let t0 = performance.now();
 // dice are gone, and holderExit now carries the books a death or a buyout
 // sends to market whole, holderEvents.ts listAll / fundBuyout)
 const exitsBy = { event: 0, dice: [] };
+const taxLines = [];   // the executors' news lines, read as a player reads them
 for (let m = 0; m < MONTHS; m++) {
   const exit0 = { ...(g.holderExit ?? {}) };
   const life0 = JSON.stringify(g.holderLife ?? {});
   const lifeOf0 = JSON.parse(life0);
   g = E.advanceMonth(g, P, loaded.bbls);
+  for (const n of g.news) if (n.q === g.month && n.text.includes("estate's tax at")) taxLines.push(n.text);
   for (const [id, em] of Object.entries(g.holderExit ?? {})) {
     if (exit0[id] === em) continue;
     const h = E.register(g, P).find((x) => x.id === id);
@@ -154,6 +156,10 @@ check(exitsBy.dice.length === 0, `no family or estate exits by the dice (${exits
     }
   }
 }
+
+// THE NEWS PRINTS THE TAX AS MONEY (playtest 2026-12-17: "the estate's tax at 0M").
+console.log(`  estate-tax news: ${taxLines.length ? taxLines[0] : "(none in this run)"}`);
+check(taxLines.every((t) => /tax at \$\d/.test(t)), `every estate-tax news line prints a dollar figure (${taxLines.length} lines)`);
 
 console.log(bad ? `\nFAIL — ${bad}` : "\nPASS");
 process.exit(bad ? 1 : 0);

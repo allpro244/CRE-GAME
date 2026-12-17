@@ -243,8 +243,8 @@ fn levy_estate(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[S
     levy.extendedM = extended_m.map(JsNum);
     life_state(s, &h.id).levy = Some(levy);
     if total > 0.0 || !sold.is_empty() {
-        let m = crate::fmt::number_to_string(round(total / 1e5) / 10.0);
-        let mut t = format!("{}: the executors put the estate's tax at {m}M", h.name);
+        let m = super::demand::money(total);
+        let mut t = format!("{}: the executors put the estate's tax at {m}", h.name);
         if borrowed > 0.0 { t += ", borrow against the buildings"; }
         if !sold.is_empty() { t += &format!(" and sell {} to pay it", if sold.len() == 1 { "one building".to_string() } else { format!("{} buildings", sold.len()) }); }
         t += ".";

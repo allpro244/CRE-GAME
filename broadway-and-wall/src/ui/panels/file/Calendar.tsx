@@ -8,7 +8,8 @@
  * leases as signed and nothing else. It does not guess who renews.
  */
 import { memo, useMemo, useRef, type PointerEvent as RPointerEvent } from "react";
-import { START_YEAR, monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import { usd, sf } from "@/ui/format";
 import type { FileRead, Lens, Pick } from "./read";
 import { tenantFill, inkOn } from "./colors";

@@ -3,8 +3,8 @@
 // overlays (src/godot) and the old map draw the same chips from the same code; nothing here
 // imports a map library.
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
-import type { GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import type { GameState } from "@/shared/engineTypes";
 import { loiNeedsPrincipal } from "@/engine/leasing";
 import { usd } from "@/ui/format";
 import type { ParcelTable, Adjacency } from "@/data/types";

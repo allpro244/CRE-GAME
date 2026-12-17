@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import "@/ui/cleanup-city.css";
 import { useMasonry } from "@/ui/useMasonry";
-import type { Econ } from "@/engine/types";
+import type { Econ } from "@/shared/engineTypes";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { mindOf } from "@/engine/firmMind";
-import type { BuiltClass, EconHistoryPoint } from "@/engine/types";
-import { SECTOR_LABEL, chairStance } from "@/engine/market";
+import type { BuiltClass, EconHistoryPoint } from "@/shared/engineTypes";
+import { chairStance } from "@/engine/market";
+import { SECTOR_LABEL } from "@/shared/market";
 import { submarkets } from "@/engine/space";
 import { LineChart } from "@/ui/Chart";
 import { pctSigned } from "@/ui/format";

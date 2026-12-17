@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
-import type { NewsItem } from "@/engine/types";
+import type { NewsItem } from "@/shared/engineTypes";
 
 type Card = NonNullable<NewsItem["lease"]> & { id: number };
 const SHOW_MS = 7000;

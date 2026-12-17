@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { yearReview, ordinal, positiveLeverage } from "@/engine/standing";
-import { MILESTONES } from "@/engine/sim";
+import { MILESTONES } from "@/shared/sim";
 import { goalProgress, goalDef, goalsOpen } from "@/engine/goals";
-import { START_YEAR, monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";
 import { usd, pctSigned } from "@/ui/format";
 

@@ -1,3 +1,5 @@
+import { PROPERTY_HISTORY_CAP } from "../shared/history";
+export { PROPERTY_HISTORY_CAP };
 // THE DEED REMEMBERS.
 //
 // News is intentionally a short rolling wire. Property history is sparse,
@@ -6,8 +8,6 @@
 import type { GameState, PropertyEvent, TenantMove } from "./types";
 import { monthLabel } from "./types";
 import { money } from "./money";
-
-export const PROPERTY_HISTORY_CAP = 24;
 
 export function recordPropertyEvent(
   s: GameState, bbl: string, event: Omit<PropertyEvent, "m"> & { m?: number },

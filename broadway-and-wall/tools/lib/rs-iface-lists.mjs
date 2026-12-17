@@ -18,7 +18,9 @@ export function interfaceCalls() {
   const kind = new Map();
   for (const f of walk(join(SRC, "engine"))) {
     const mod = relative(join(SRC, "engine"), f).replace(/\.(ts|tsx)$/, "");
-    const t = readFileSync(f, "utf8");
+    let t = readFileSync(f, "utf8");
+    // a module moved to src/shared whole (`export * from "@/shared/products"`): its exports are still the engine module's
+    for (const m of [...t.matchAll(/^export\s+\*\s+from\s+["']@\/shared\/([\w/]+)["']/gm)]) t += "\n" + readFileSync(join(SRC, "shared", `${m[1]}.ts`), "utf8");
     for (const m of t.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)) kind.set(`${mod}:${m[1]}`, "fn");
     for (const m of t.matchAll(/^export\s+const\s+(\w+)\s*(?::[^=]+)?=\s*(\(|async\s*\(|function|\w+\s*=>)/gm)) kind.set(`${mod}:${m[1]}`, "fn");
     for (const m of t.matchAll(/^export\s+(?:const|let|var|enum|class)\s+(\w+)/gm)) if (!kind.has(`${mod}:${m[1]}`)) kind.set(`${mod}:${m[1]}`, "value");

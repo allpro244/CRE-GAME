@@ -31,8 +31,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import type { GameState, BuiltClass } from "@/engine/types";
-import { CREDIT_LABEL, START_YEAR, monthLabel, BUILT_CLASSES } from "@/engine/types";
+import type { GameState, BuiltClass } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
+import { CREDIT_LABEL, START_YEAR, BUILT_CLASSES } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import {
@@ -40,7 +41,8 @@ import {
   ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork,
 } from "@/engine/value";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
-import { maxFloorsFor, MIN_COVERAGE } from "@/engine/proforma";
+import { maxFloorsFor } from "@/engine/proforma";
+import { MIN_COVERAGE } from "@/shared/proforma";
 import { loanLender } from "@/engine/debt";
 import { blockReport } from "@/engine/demand";
 import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/engine/leasing";

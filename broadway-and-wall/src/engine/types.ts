@@ -1,3 +1,5 @@
+import { BUILT_CLASSES, CREDIT_LABEL, START_CASH_CHOICES, DEFAULT_START_CASH, START_YEAR, MMF_EXPENSE_PCT, OPS_SERVICE, serviceSpec, OPS_PLAN, SVC_START } from "../shared/types";
+export { BUILT_CLASSES, CREDIT_LABEL, START_CASH_CHOICES, DEFAULT_START_CASH, START_YEAR, MMF_EXPENSE_PCT, OPS_SERVICE, serviceSpec, OPS_PLAN, SVC_START };
 // The simulation state. Everything the game knows that isn't static parcel
 // data lives here, and it must stay JSON-serializable — saves are snapshots.
 import type { AssetClass, BuildGrades } from "@/data/types";
@@ -43,7 +45,6 @@ export interface SupplyProject {
   /** Known to the market but not yet in the ground: counted as a start in its startM (supply.ts breakDueStarts). */
   awaiting?: true;
 }
-export const BUILT_CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
 /**
  * FOUR GRADES, NOT THREE, because three had a floor and a floor is a free lunch.
@@ -73,8 +74,7 @@ export type Sector =
   | "finance" | "law" | "tech" | "media" | "insurance"
   | "logistics" | "apparel" | "food" | "medical" | "design";
 
-export type Credit = 0 | 1 | 2; // C, B, A
-export const CREDIT_LABEL = ["C", "B", "A"];
+export type Credit = 0 | 1 | 2;
 
 /** One trade's accounts, real terms, opening month's sales = 1. */
 /** The money loop's month, as the engine reads it (Econ.eco; economy.ts `economyToEngine`). */
@@ -6267,66 +6267,9 @@ export interface Talks {
   /** Struck on an off-market approach, not a listing — there is no tape entry to keep alive. */
   offMarket?: boolean;
 }
-
-/**
- * WHAT YOU START WITH, AND IT IS A CHOICE NOW.
- *
- * The game shipped one number, $6M, which made the opening the same opening
- * every time. These three are different games rather than three difficulty
- * settings, which is the distinction CLAUDE.md draws: the money does not scale
- * anything, it decides how many mistakes you get before overhead eats you.
- *
- * The scale that makes them mean something: firm overhead measured $57K/yr at
- * the start and $131K by year seventeen, and a small building trades around
- * $0.5-2.5M. So $1M is one building outright or two levered with almost no
- * reserve; $5M is a real first fund with room to be wrong once. $10M and $20M
- * are institutional openings: enough to begin with a diversified book, but
- * still finite capital rather than a sandbox. An idle firm with $6M went
- * insolvent in year fifteen on overhead alone — at $1M it has closer to five,
- * which is why this is a starting choice and not a slider.
- *
- * [K: judgement, no source found — the player's opening bankroll is a game
- * setup choice, not a fact about the world.]
- */
-export const START_CASH_CHOICES = [
-  1_000_000,
-  2_500_000,
-  5_000_000,
-  10_000_000,
-  20_000_000,
-] as const;
 export type StartCash = (typeof START_CASH_CHOICES)[number];
-/** [K: judgement, no source found — the default of the game setup choice above.] */
-export const DEFAULT_START_CASH: StartCash = 2_500_000;
 /** @deprecated the opening bankroll is chosen — see START_CASH_CHOICES. */
 export const START_CASH = DEFAULT_START_CASH;
-/**
- * THE CALENDAR HAS TO AGREE WITH THE PRICE TABLE.
- *
- * Reported: office rents reaching $2,000/sf by 2060. Measured over five seeds
- * at year 60 the quoted office rent runs $258-721 median and $386-1,122 at the
- * top — so $2,000 is the tail rather than the middle, but the direction of the
- * complaint is right and the reason is not the rent model.
- *
- * IN REAL TERMS THE MODEL IS CORRECT. Deflated by the engine's own CPI, the
- * dearest office in town at year 60 runs $111-220/sf across those seeds, which
- * is exactly where prime office sits in life. Real growth is about 1.2% a year
- * and inflation is 2-3%. Neither is aggressive; sixty years of compounding is.
- *
- * Every constant in this engine is calibrated against OBSERVED 2024 data and
- * says so — RENT_BASE cites JLL 2024 and Providence Class A asks, HARD_COST
- * cites current build costs. The campaign clock nevertheless opens in January
- * 2000: that is the fiction the game is written in (a century from the
- * millennium, the package README, the century harnesses). Nominal dollars are
- * therefore today's market wearing a 2000 date — a known labelling tension,
- * kept because the owner wants the century to read 2000→2100 and every stray
- * `2000 + month/12` copy in the tree agrees. Age maths and the month label
- * both read this single constant.
- *
- * Saved games carry a month index, not a year, so they reopen fine — the same
- * month simply prints against whatever START_YEAR is now.
- */
-export const START_YEAR = 2000;
 /**
  * WHAT A BANK BALANCE EARNS — the sweep rate, and it reads the policy rate.
  *
@@ -6367,8 +6310,6 @@ export const START_YEAR = 2000;
  */
 /** 3-month Treasury bill less effective fed funds: FRED TB3SMFFM monthly mean -0.11pp over 2000-2026 (median -0.14pp over 1954-2026; the 1954-2026 mean, -0.38pp, carries the Volcker-era gaps), computed 2026-11-27 [S]. */
 export const BILL_FUNDS_GAP_PCT = 0.10;
-/** Money-market fund expense ratio: 0.22%, the asset-weighted average for 2023 (ICI Research Perspective vol. 30 no. 2, "Trends in the Expenses and Fees of Funds, 2023", March 2024; 10th-90th percentile 0.12-0.70%) [S]. */
-export const MMF_EXPENSE_PCT = 0.22;
 /** What a 3-month Treasury bill yields, % a year, given the policy rate (floored at zero: no negative bill yields in this engine). */
 export function billYield(policyPct: number): number {
   return Math.max(0, policyPct - BILL_FUNDS_GAP_PCT);
@@ -6452,68 +6393,10 @@ export function firmOverheadAnnual(costIdx: number, gav: number): number {
  * spend; the programmes buy grades on top of this plan.]
  */
 export const CAP_PLAN_RATE = 0.0042;
-
-/**
- * THE SERVICE LEVEL, and why it is a decision rather than a chore.
- *
- * One choice per building, never asked about again. `opex` multiplies the
- * CONTROLLABLE half of the operating bill only — the fixed half (insurance,
- * the rates, the lift contract) does not care how well you run the place.
- * Measured against the actual owned book that is -1.2% of NOI at Lean and
- * +2.1% at Institutional: almost nothing.
- *
- * `aim` is where svcIdx settles, and svcIdx is where the money actually goes —
- * into whether tenants renew. A landlord who takes a point of NOI back off the
- * cleaning contract and loses a floor to it has made the oldest mistake in
- * this business, and until now the game could not represent it.
- *
- * [K: judgement, no source found — the opex multipliers and the service aims
- * are set by eye; Market at 1.00 is the definition of the sheet.]
- */
-export const OPS_SERVICE = [
-  { key: -1 as const, label: "Lean", opex: 0.90, aim: 0.22,
-    blurb: "the lease minimum and no more — a point of NOI back, and the tenants notice within three years" },
-  { key: 0 as const, label: "Market", opex: 1.00, aim: 0.55,
-    blurb: "what a competent third-party manager delivers" },
-  { key: 1 as const, label: "Institutional", opex: 1.12, aim: 0.90,
-    blurb: "staffed, answered and immaculate — two points of NOI, and it keeps the covenants you want" },
-];
-export function serviceSpec(v?: -1 | 0 | 1) { return OPS_SERVICE[(v ?? 0) + 1]; }
-
-/**
- * UPKEEP: MAINTAIN OR DEFER (BUILDING_QUALITY_PLAN.md §4.3, PR 6).
- *
- * Two settings, one meaning each. MAINTAIN pays the reserve (CAP_PLAN_RATE,
- * sourced) and each of the four parts ages at its rated life (value.ts
- * PART_LIFE_Y, which is a life UNDER routine upkeep: that is how useful-life
- * tables are written). DEFER pays nothing and the parts age at the building's
- * full wear (condWear), which on the town's stock comes to roughly twice the
- * rated pace: a deferred roof lasts about half as long. Nothing in either
- * setting raises a part; putting quality back is what works are for (dev.ts
- * PROGRAMS).
- *
- * The three-way dial this replaced (Defer / Fund / Reposition) carried two
- * lift multipliers set by eye ([K] 1.15 and 1.75 of the month's wear);
- * they are gone. A save on Reposition loads as Maintain (save.ts).
- *
- * Deferring is free and sometimes right: a three-year flip, a building you
- * are emptying to knock down, a month when the bank is on you. Over a long
- * hold it is ruinous. *
- * [D: definitions. Defer spends nothing; Maintain spends the sourced reserve;
- * what each does to the parts is read from the sourced lives and the wear.]
- */
-export const OPS_PLAN = [
-  { key: 0 as const, label: "Defer", mult: 0,
-    blurb: "no upkeep: cash today, and every part wears out about twice as fast" },
-  { key: 1 as const, label: "Maintain", mult: 1,
-    blurb: "routine upkeep: each part lasts its rated life" },
-];
 export function planSpec(v?: 0 | 1) { return OPS_PLAN[v === 0 ? 0 : 1]; }
 
 /** How fast tenants notice a change of service. 0.022/month is a 31-month half-life. [K: judgement, no source found for the half-life.] */
 export const SVC_SPEED = 0.022;
-/** Where a building's service index starts: OPS_SERVICE's Market aim. [K: judgement — equal to that aim, itself a judgement.] */
-export const SVC_START = 0.55;
 // The century is a MILESTONE, not a wall. A hundred years used to end the run
 // on the spot, which turned the back half of a good campaign into a countdown
 // and threw away the most interesting book in the game the moment it was
@@ -6521,10 +6404,7 @@ export const SVC_START = 0.55;
 // pass, and the ledger closes when you lose it or choose to stop.
 export const CENTURY_MONTHS = 1200; // Jan 2000 to Jan 2100
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export function monthLabel(m: number): string {
-  return `${MONTH_NAMES[((m % 12) + 12) % 12]} ${START_YEAR + Math.floor(m / 12)}`;
-}
+export { monthLabel } from "../shared/types";
 
 /**
  * The first July at least `minGap` months after `m`. Foreclosure sales do not

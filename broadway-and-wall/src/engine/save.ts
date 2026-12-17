@@ -1,3 +1,5 @@
+import { REGION_SAVE_REFUSAL } from "../shared/save";
+export { REGION_SAVE_REFUSAL };
 // IndexedDB saves: named snapshots plus one debounced `auto` crash-protection
 // slot. A save is just GameState — parcels/adjacency are deterministic city data.
 import { migrateFirmMinds, legacySource } from "./mindMigrate";
@@ -280,14 +282,6 @@ const GROUND_MOVED_AT: Record<string, number> = {
  * depend on the generator.
  */
 const KNOWN_ISLANDS = new Set([PROCEDURAL_ISLAND, "manhattan"]);
-
-/**
- * THE REGION MAP IS GONE (owner, 2026-12-08: "REGION GENERATOR NEEDS TO BE
- * TAKEN OUT OF THE GAME"). A campaign saved on it names island "region"; it is
- * refused, in these words, before anything else reads it — its farms, plats
- * and houses are state no part of this build knows how to run.
- */
-export const REGION_SAVE_REFUSAL = "This save is on the region map, which has been removed from the game.";
 
 /**
  * FLOATING PAPER MOVES TO THE SHORT INDEX (Oct 2026). A loan written before

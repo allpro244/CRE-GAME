@@ -3,7 +3,7 @@
 // second opinion about a figure already on the card, never an instruction.
 // Every function here returns null when there is nothing worth saying,
 // because a desk that talks on every card is a desk nobody listens to.
-import type { GameState, Holding, LOI, Workout } from "@/engine/types";
+import type { GameState, Holding, LOI, Workout } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { bumpOf, netEffectivePsf } from "@/engine/leasing";
 import { ownedHoldingValue } from "@/engine/value";

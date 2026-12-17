@@ -18,11 +18,12 @@
  * propertyTimeline, returnsToDate.
  */
 import { createContext, useContext, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { monthLabel, type GameState } from "@/engine/types";
+import { type GameState } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { propertyTimeline, describePropertyEvent } from "@/engine/history";
 import { returnsToDate } from "@/engine/standing";
-import type { PropertyEvent } from "@/engine/types";
+import type { PropertyEvent } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import type { FileRead } from "./read";
 import { Effect } from "./Bench";

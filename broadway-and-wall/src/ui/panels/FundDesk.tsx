@@ -1,9 +1,10 @@
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
-import { fundRaiseQuote, fundCanBuy, successorBar, FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundSplitOf } from "@/engine/fund";
+import { monthLabel } from "@/shared/types";
+import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundSplitOf } from "@/engine/fund";
+import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
 import { fundShareOf } from "@/engine/vehicles";
 import { locRate } from "@/engine/credit";
-import { RAISE_M } from "@/engine/rivals";
+import { RAISE_M } from "@/shared/rivals";
 import { ownedHoldingValue, resolveRec } from "@/engine/value";
 import { usd } from "@/ui/format";
 import { Big, Row } from "@/ui/panels/shared";

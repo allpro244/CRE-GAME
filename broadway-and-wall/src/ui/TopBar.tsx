@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { currentCity, currentSeed } from "@/state/city";
 import { locLimit, locRate } from "@/engine/credit";
 import { lineBasis } from "@/ui/panels/CreditLineDesk";

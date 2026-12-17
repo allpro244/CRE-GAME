@@ -4,14 +4,14 @@
  */
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { usd } from "@/ui/format";
 import { useNext } from "./nextStore";
 import { buildInbox, snooze, type InboxItem, type InboxVerb } from "./inboxData";
 import { derive } from "@/ui/derive";
 import { yearReview } from "@/engine/standing";
-import { MILESTONES } from "@/engine/sim";
-import { START_YEAR } from "@/engine/types";
+import { MILESTONES } from "@/shared/sim";
+import { START_YEAR } from "@/shared/types";
 import { pctSigned } from "@/ui/format";
 import { Drawer, VerbButton } from "./Drawer";
 

@@ -164,3 +164,37 @@ Step 2, next batch: non-finite numbers now cross as a marked string (`actions/mo
 reviver), which wraps landRead and economyByIndustry; positionOf and heldByRaises (Rust already had both; the UI
 imported them through re-exports the generator does not follow); new arms for streetView, saleExchangeLadder;
 ownReadOf wrapped for the player's own reader (`you`).
+
+### Step 2: the bid round, the split drawing, and what the UI still runs in TypeScript (2026-12-17)
+
+- **bidRound.** The property file read one number of the round (the top bid). It now calls `propmarket.ts
+  streetBestBid`, which Rust answers (`actions/street.rs streetBestBid`); rs-action: 400 replays match. No screen
+  calls bidRound itself, so its HAND skip is gone.
+- **applySplitFeatures** (`lotsplitGeom.ts`) is geometry on the map's features (polygons cut along a split's lines),
+  with no game state: it stays TypeScript and moves with the UI in step 5.
+
+What the UI still imports from `src/engine/` that is not a Rust answer (`tools/lib/rs-iface-lists.mjs`), by kind:
+
+| kind | functions | Rust entry that replaces it |
+|---|---|---|
+| the month | sim advanceMonth, advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, restoreCutsHere, stopRule; nativeMonth nativeMonth, nativeMonthAhead, nativeSpan, finishNativeMonth, forgetLaneTown | `month_run_held` (wasm and engine-gd), with `attention_json` for the stop rule; the TS path is the browser build's |
+| the switch's own plumbing | rsDrive installRsDrive, landRs useRustEngine, engineSwitch, rustSetting rustAsked | none: deleted with the TS month (they choose between the engines) |
+| a new game | market initEcon, openingPriceLevel, openingVac; mix normalizeParcels; rivals competitorOpeningRange; holderIds migrateHolderIds | `creation_json` (engine-rs creation/, proven by test/rs-newgame.mjs); normalizeParcels and migrateHolderIds by `parcels_load` and `state_hold` on load |
+| saves | save saveGame, loadGame, listSaves, deleteSave, clearAllSaves, exportSaveText, importSaveText | `state_held` (the save's text) and `state_hold` (a loaded save); listing and deleting saves is storage, page side |
+| pure helpers (no state) | monthLabel, productOf, productsForUse, serviceSpec, negId, successorBar, describeSetup, reviveEconomy | none: move with the types to a UI module in step 5 |
+| geometry | applySplitFeatures | none: UI module in step 5 |
+
+### Step 5 groundwork: what the app still imports from the engine
+
+`node tools/no-engine-imports.mjs` counts the app's imports of `src/engine` (outside the engine, its Rust bridge and
+the switch's wrappers). At this PR: **600 imports of values in 130 files, 16 type-only in 16 files** (before: 688
+and 145).
+
+| moved | where |
+|---|---|
+| every type-only import of the app (56 types from 18 modules) | `src/shared/engineTypes.ts`, one file of `export type` lines; the declarations move into it when `src/engine/` goes |
+| the product catalogue, whole (productOf, productsForUse, PRODUCT_TYPES, ...) | `src/shared/products.ts`; `engine/products.ts` re-exports it (the interface generator follows that) |
+| monthLabel, negId, partyKey, TAX_RATE, MILL_RATE, PEER_SOURCES | `src/shared/{types,negotiation,value,peers}.ts`, verbatim |
+
+Left in the engine on purpose: successorBar (reads the fund's ledger, fundDeployment), the industries tables (built
+by code, not literals).

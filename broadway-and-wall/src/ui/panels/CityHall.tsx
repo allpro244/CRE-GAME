@@ -1,7 +1,10 @@
 import { useStore } from "@/state/store";
-import { monthLabel, START_YEAR } from "@/engine/types";
-import { PLATFORM_LABEL, PLATFORM_PARTY, revTotal, opSpend, cityDebt, type BudgetLines } from "@/engine/citygov";
-import { TAX_RATE, ASSESS_RATIO, REVAL_YEARS } from "@/engine/value";
+import { monthLabel } from "@/shared/types";
+import { START_YEAR } from "@/shared/types";
+import { revTotal, opSpend, cityDebt, type BudgetLines } from "@/engine/citygov";
+import { PLATFORM_LABEL, PLATFORM_PARTY } from "@/shared/citygov";
+import { TAX_RATE } from "@/shared/value";
+import { ASSESS_RATIO, REVAL_YEARS } from "@/shared/value";
 import { Row } from "@/ui/panels/shared";
 
 const M = (v: number) => `${v < 0 ? "−" : ""}$${(Math.abs(v) / 1e6).toFixed(1)}M`;

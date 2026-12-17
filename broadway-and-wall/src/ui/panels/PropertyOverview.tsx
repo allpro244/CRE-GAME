@@ -18,18 +18,16 @@
  */
 import { useMemo, type ReactNode } from "react";
 import { useStore } from "@/state/store";
-import type { GameState, Holding, BuiltClass, Condition } from "@/engine/types";
-import { CREDIT_LABEL, START_YEAR, monthLabel } from "@/engine/types";
+import type { GameState, Holding, BuiltClass, Condition } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
+import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import {
-  initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines,
-  remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf,
-  useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, DEV_MARGIN, recoveryOf,
-} from "@/engine/value";
+import { initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/engine/value";
+import { DEV_MARGIN } from "@/shared/value";
 import { farMaxFor, maxBuildable, replacementCost } from "@/engine/dev";
 import { ownReadOf, streetReader } from "@/engine/plans";
-import { bidRound } from "@/engine/propmarket";
+import { streetBestBid } from "@/engine/propmarket";
 import { dscr, ltv, ltvTested, loanLender } from "@/engine/debt";
 import { demandNow, blockReport } from "@/engine/demand";
 import { walt, unitStatus, avgUnitSf, unlettableRemainderSf } from "@/engine/leasing";
@@ -37,7 +35,8 @@ import { returnsToDate } from "@/engine/standing";
 import { propertyTimeline } from "@/engine/history";
 import { syndicateView } from "@/engine/syndicate";
 import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixName, USE_WORD, dominantUse, districtLabel } from "@/engine/mix";
+import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from "@/engine/mix";
+import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/engine/plates";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { bridgeTitle } from "@/ui/panels/ValueBridge";
@@ -160,8 +159,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
     const read = ownReadOf(game, you, rec, bbl, m.price, m.cond, m.condIdx);
     let best = 0;
     try {
-      const rd = bidRound(game, parcels, rec, { bbl, ask: m.price, reserve: 0, cond: m.cond, condIdx: m.condIdx });
-      best = rd.bids[0]?.bid ?? 0;
+      best = streetBestBid(game, parcels, rec, { bbl, ask: m.price, cond: m.cond, condIdx: m.condIdx });
     } catch { best = 0; }
     return { read, best };
   }, [game, parcels, rec, bbl, m.price, m.cond, m.condIdx]);

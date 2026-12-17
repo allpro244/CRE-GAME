@@ -6,25 +6,26 @@ import { useState } from "react";
 import Slider, { widePriceBounds, counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import { monthLabel, CREDIT_LABEL } from "@/engine/types";
-import type { Approach, BuiltClass, GroundReview, SaleInstructions } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import { CREDIT_LABEL } from "@/shared/types";
+import type { Approach, BuiltClass, GroundReview, SaleInstructions } from "@/shared/engineTypes";
 import {
   assetValue, marketAppraisal, initialCondition, resolveRec, useRentPsfYr, operatingStatement,
   recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf,
   contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/engine/value";
 import { demolitionCost } from "@/engine/dev";
 import { bestPlan } from "@/engine/plans";
-import {
-  buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, groundLeaseQuote, counterFrom,
-  GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN,
-} from "@/engine/actions";
-import { sellerOf, sellerText, lastMonthOf, DEPOSIT_PCT } from "@/engine/acquire";
-import { negId } from "@/engine/negotiation";
+import { buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/engine/actions";
+import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
+import { sellerOf, sellerText, lastMonthOf } from "@/engine/acquire";
+import { DEPOSIT_PCT } from "@/shared/acquire";
+import { negId } from "@/shared/negotiation";
 import { streetView } from "@/engine/firmDeals";
 import { situationCard } from "@/engine/holderFloor";
 import { ownerAt } from "@/engine/ownership";
 import { unitStatus, buyoutQuote, BUYOUT_PREMIUM } from "@/engine/leasing";
-import { PRODUCTS, deskAdvice, onIncome, STAB_LTV } from "@/engine/debt";
+import { deskAdvice, onIncome } from "@/engine/debt";
+import { PRODUCTS, STAB_LTV } from "@/shared/debt";
 import { stayingPower, lenderByName } from "@/engine/lenders";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";

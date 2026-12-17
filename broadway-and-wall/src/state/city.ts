@@ -17,7 +17,7 @@
 // Nothing below knows which kind of island it is holding an id for, and nothing
 // below should.
 import { randomSeed, PROCEDURAL, MANHATTAN, DEFAULT_EXTENT } from "@/citygen/index.mjs";
-import { START_CASH_CHOICES, DEFAULT_START_CASH } from "@/engine/types";
+import { START_CASH_CHOICES, DEFAULT_START_CASH } from "@/shared/types";
 
 export interface CityInfo { id: string; name: string; tagline: string; lots: number }
 

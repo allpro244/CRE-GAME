@@ -1,3 +1,5 @@
+import { BANDS } from "../shared/reputation";
+export { BANDS };
 /**
  * INVESTOR REPUTATION — how the people who write equity cheques read a
  * sponsor (CAPITAL_RAISING_PLAN.md §3.4).
@@ -26,7 +28,6 @@ import type { Econ, GameState, Rival } from "./types";
 import { mindOf, poolOf } from "./firmMind";
 
 export type Band = "Toxic" | "Questioned" | "Unknown" | "Emerging" | "Proven" | "Institutional" | "Blue-chip";
-export const BANDS: Band[] = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
 export const bandIdx = (b: Band) => BANDS.indexOf(b);
 
 /** The reference deal: ~$2M of equity in opening-year dollars, carried at inflation. Shape parameter. */

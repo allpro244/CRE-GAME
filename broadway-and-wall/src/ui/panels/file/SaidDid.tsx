@@ -6,8 +6,8 @@
  * hold it.
  */
 import { useMemo } from "react";
-import type { BuiltRecord, GameState } from "@/engine/types";
-import { monthLabel } from "@/engine/types";
+import type { BuiltRecord, GameState } from "@/shared/engineTypes";
+import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { builderRecord, saidDid, saidLines } from "./said";
 import { useStore } from "@/state/store";

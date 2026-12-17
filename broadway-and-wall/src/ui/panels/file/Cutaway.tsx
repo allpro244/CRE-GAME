@@ -11,8 +11,8 @@
  * compass points); how MUCH of it they hold is the lease.
  */
 import { memo, useMemo, type ReactNode } from "react";
-import { monthLabel } from "@/engine/types";
-import type { BuiltClass } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
+import type { BuiltClass } from "@/shared/engineTypes";
 import { farMaxFor, maxBuildable } from "@/engine/dev";
 import { sf } from "@/ui/format";
 import type { FileRead, Lens, Pick, Seg, TenantRead } from "./read";

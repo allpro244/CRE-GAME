@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { CUSTOM_FORM, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
-import type { BuildingDesign } from "@/engine/types";
+import type { BuildingDesign } from "@/shared/engineTypes";
 import { Chip } from "./LookPicker";
 import { lotsNow } from "@/ui/deskMeasure";
 import { formsOn, stackOn } from "@/map/deskShapes";

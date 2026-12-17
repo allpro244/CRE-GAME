@@ -6,7 +6,7 @@
 // beat but should not wait a season.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/state/store";
-import { monthLabel } from "@/engine/types";
+import { monthLabel } from "@/shared/types";
 import { buildDocket, SNOOZE_MONTHS, type DocketCat, type DocketItem } from "@/ui/docket/build";
 import "./docket.css";
 

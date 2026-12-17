@@ -1,3 +1,5 @@
+import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, MILL_RATE, TAX_RATE } from "../shared/value";
+export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS };
 // Valuation: honest economics, legible causality. Value = NOI ÷ cap rate;
 // land = lot area × evolved land $/sf. Every number here is traceable from
 // the parcel record and the market state — no hidden multipliers.
@@ -539,18 +541,7 @@ export const SOFT_COST = 0.16;    // design, legal, permits, insurance, financin
 // [S~] Hard-cost contingency: most commercial projects carry 5-10% of hard cost,
 // 5-8% with complete documents and a bid GC contract (Terrapin, "Commercial
 // Construction Contingency by Project Type", 2026).
-export const CONTINGENCY = 0.06;  // held against change orders; unspent is yours
-
-/**
- * THE DEVELOPER'S MARGIN — what the trade requires to take the risk, as a
- * share of cost. 15-20% on cost is the standard hurdle a lender underwrites
- * to and a developer will not go below; below it, nobody breaks ground.
- * [S~] RICS Land Journal, "Approaches to developer returns in appraisals": the
- * margin most small and medium developers required was 15-20%; NSW Local
- * Government Housing Kit, Module 4: developer's margin on total project cost
- * typically 15-20%. 0.17 sits inside both.
- */
-export const DEV_MARGIN = 0.17;
+export const CONTINGENCY = 0.06;
 
 /** One mathematical hurdle for class orders, parcel plans and land residuals. */
 export function developmentHurdle(yieldOnCost: number, exitCap: number): {
@@ -2511,22 +2502,6 @@ export function landValue(rec: ParcelRecord, econ: Econ): number {
 }
 
 /**
- * BUYING A BUILDING EMPTY.
- *
- * There is no legal way to knock down an occupied building, and waiting out a
- * rent roll takes a decade. So you buy the leases: every sitting tenant is
- * offered the whole remaining value of their contract, plus a quarter again on
- * top for the inconvenience of moving a business they did not want to move.
- *
- * The premium is what makes this a decision rather than a button. A building
- * full of leases with eight years to run costs a fortune to empty, which is
- * precisely why the site under a well-let building is worth less than the site
- * under a half-empty one — and why the buildings that get redeveloped in real
- * cities are the ones whose leases were about to roll anyway.
- */
-export const BUYOUT_PREMIUM = 1.25;
-
-/**
  * WHAT IT COSTS TO HAND OVER A STANDING BUILDING AS A CLEAR SITE: the leases
  * bought out (the remaining rent on each and the premium, leasing.ts
  * buyOutTenants) and the flats emptied (a year of their rent at the same
@@ -2621,23 +2596,6 @@ export function specRentMult(spec = 0.5, use?: BuiltClass): number {
  *    [K: unchanged pending a source].
  */
 export const SPEC_RENT_SLOPE: Record<BuiltClass, number> = { office: 0.44, multifamily: 0.40, industrial: 0.27, retail: 0.30 };
-
-/**
- * THE FOUR WAYS TO BUILD. The spec number stays 0..1 underneath — saves,
- * gut renovations and every reader keep working on it — and the desk offers
- * four named points on it. Cost is `specCostMult` at each point, untouched.
- * BUILD_CLASS_PLAN.md. [K: the four points are a design choice.]
- */
-export const BUILD_TIERS = [
-  { key: "value" as const, label: "Value", spec: 0.15,
-    blurb: "value-engineered box — cheapest to build, short-life plant, the weakest covenants" },
-  { key: "standard" as const, label: "Standard", spec: 0.5,
-    blurb: "what the street builds" },
-  { key: "premium" as const, label: "Premium", spec: 0.75,
-    blurb: "institutional grade — better skin, plant and lobby; long paper and the life company" },
-  { key: "trophy" as const, label: "Trophy", spec: 0.95,
-    blurb: "name-on-the-building — holds its tenants when the rest of the street empties" },
-];
 export type BuildTierKey = (typeof BUILD_TIERS)[number]["key"];
 /** The tier a spec reads as — the nearest named point, so an odd saved spec still has a word. */
 export function buildTier(spec = 0.5): (typeof BUILD_TIERS)[number] {
@@ -2763,15 +2721,6 @@ export interface ScoreParts {
   score: number; location: number; locWeight: number;
   building: BuildingScore | null;
 }
-/**
- * THE SCORE CARD, EVERY LINE OUT OF 100 (BUILDING_QUALITY_PLAN.md §4.1). The
- * same arithmetic as `overallScore` and `buildingScore`, read so a player can
- * follow it: each line 0-100 beside its weight. Bones 0-40, condition 0-35 and
- * newness 0-25 points are the same numbers as 0-100 x 40/35/25%. Nothing here
- * is a second opinion; the weights are the score's own.
- * [D: buildingScore's 40 / 35 / 25 points over 100.]
- */
-export const BUILDING_WEIGHTS = { bones: 0.40, condition: 0.35, newness: 0.25 } as const;
 export interface ScoreCard {
   overall: number;
   location: number; locWeight: number;
@@ -2983,19 +2932,7 @@ export function capPlanBillMo(repl: number, wear: number, mult: number): number 
 
 /** Where each grade begins. Condition is a READING of condIdx, not a state. */
 export const COND_BANDS: [Condition, number][] = [["good", 0.78], ["standard", 0.52], ["worn", 0.34], ["obsolete", 0]];
-/**
- * WHAT A BUILDING'S HARD COST BUYS, BY PART (BUILDING_QUALITY_PLAN.md phase
- * 5): the bones (substructure, frame, floors, core, the site and general
- * conditions with them), the roof, the facade (exterior enclosure), the
- * mechanicals (conveying, plumbing, HVAC, fire, electrical) and the lobby and
- * common-area interiors. UNIFORMAT II level-1 splits of RSMeans square-foot
- * models for a mid-rise office run about 37 / 3 / 16 / 32 / 12 [S~]. They are
- * the weights a building's one spec is read from when its parts were built to
- * different grades (specOfGrades), and how its hard cost divides by part.
- */
-export const GRADE_KEYS = ["bones", "roof", "facade", "mech", "lobby"] as const;
-export type GradeKey = (typeof GRADE_KEYS)[number];
-export const GRADE_SHARE: Record<GradeKey, number> = { bones: 0.37, roof: 0.03, facade: 0.16, mech: 0.32, lobby: 0.12 }; // [S~] UNIFORMAT II / RSMeans office model
+export type GradeKey = (typeof GRADE_KEYS)[number]; // [S~] UNIFORMAT II / RSMeans office model
 /** One spec for a building built part by part: the grades at their hard-cost shares. Five equal grades are that grade exactly. */
 export function specOfGrades(g: BuildGrades): number {
   if (g.bones === g.roof && g.roof === g.facade && g.facade === g.mech && g.mech === g.lobby) return g.bones;
@@ -3020,20 +2957,7 @@ export function partWear(rec: { buildSpec?: number; grades?: BuildGrades }, k: P
   const ps = partSpec(rec, k), bs = rec.buildSpec ?? 0.5;
   return ps === bs ? wear * PART_WEAR[k] : wear * PART_WEAR[k] * specWearMult(ps) / specWearMult(bs);
 }
-
-/**
- * THE FOUR PARTS AND WHAT EACH WEIGHS IN CONDITION (BUILDING_QUALITY_PLAN.md
- * §4.2). Mechanicals carry the most because they are what the tenants in the
- * building live with every day (heat, cooling, lifts); the facade and the
- * lobby are the two first impressions; the roof is the one tenants rarely
- * see, and what it does is protect the other three.
- * [K: owner-approved weights, 2026-12-14; no hedonic source found that
- * splits a building's condition by system.]
- */
-export const PART_IDS = ["roof", "facade", "mech", "lobby"] as const;
 export type PartId = (typeof PART_IDS)[number];
-export const PART_WEIGHT: Record<PartId, number> = { roof: 0.15, facade: 0.25, mech: 0.35, lobby: 0.25 };
-export const PART_LABEL: Record<PartId, string> = { roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
 /**
  * HOW LONG EACH PART LASTS at standard specification, in years: roof 20-25,
  * curtain wall and masonry facade 30-50 (sealants 15-20), HVAC plant and
@@ -4261,15 +4185,6 @@ export function stanceOf(h: Pick<Holding, "stance" | "stanceBy">, use?: BuiltCla
 export function askPremium(h: Pick<Holding, "stance" | "stanceBy" | "landmarked">, use?: BuiltClass): number {
   return (1 + ASK_STEP * stanceOf(h, use)) * (h.landmarked ? 1.07 : 1);
 }
-/**
- * One unit of `Holding.stance` on the ask: 8%. The stance was Fill / Market /
- * Push (−1 / 0 / +1) and is now any number — the owner's ask over or under
- * the market, as far as they like — kept in the old unit so a save's Push is
- * still +8%. [M: a unit, not a quantity.]
- */
-export const ASK_STEP = 0.08;
-/** The lowest ask an owner can post, in points against the market: −99, all but free (owner, 2026-12-07: "100% on each side"). Not −100: a tenant bids as a share of the post (leasing.ts offerForPlayer/tourOpen), so a $0 post draws no letter at all — a lease is a rent. [M: a definition, not a rail: nothing rests on it.] */
-export const ASK_MIN_PCT = -99;
 /** A stance as whole points of ask against the market (+3 = 3% over). */
 export function askPctOfStance(stance: number | undefined): number {
   return Math.round((stance ?? 0) * ASK_STEP * 100);
@@ -4697,60 +4612,6 @@ export const OPEX_LOC_ELASTICITY = 0.5;
 export function locOpexMult(rec: ParcelRecord, econ: Econ | undefined, cls: BuiltClass): number {
   return Math.pow(locationRentMult(rec, econ, cls), OPEX_LOC_ELASTICITY);
 }
-
-// THE LEGACY FLAT TABLE IS GONE. It was "kept for compatibility with anything
-// still asking the old question", and the thing still asking was multifamily —
-// which billed $10.00/sf while planDevelopment, the land residual and every
-// other class read opexPsf() at $8.22. A compatibility shim with one caller is
-// not a shim, it is a second answer, and this one was worth 22% of an
-// apartment building's operating cost. Deleted so it cannot come back: there
-// is one operating-cost model and opexPsf is it.
-
-/**
- * What share of the expense stack a TYPICAL roll of each class bills back.
- *
- * These are not free parameters — they fall out of the lease basis each class
- * is written on (leasing.ts leaseBasis, one per class, owner 2026-11-18).
- * Shops and sheds are triple-net: the tenants pay the whole bill on what they
- * occupy. Office is full-service with a base-year stop, which recovers only the
- * growth above each lease's stop: across a roll whose leases are spread over
- * an 84-month term, at 2.5% a year, the recovered share of today's bill is the
- * mean over lease ages a in [0, 7] of 1 - 1.025^-a, about 8%. Apartments
- * recover nothing: a residential lease is gross, always.
- *
- * This exists so that the income quoted on the tape is the income the
- * building earns. Ignore recoveries and a triple-net retail building looks a
- * third poorer than it is; assume full recovery and a gross office building
- * looks richer. Either way the number on the screen is a lie, and the loan
- * sized against it is a lie too.
- * [D: triple-net 1; base-year 1 - (1 - 1.025^-7)/(7 ln 1.025) = 0.08; gross 0.
- * The mix it replaced — office 30% NNN, 58% base-year, 12% gross — read the
- * base-year leases as recovering a third, which they do only after decades of
- * inflation, and gave office 0.50.]
- */
-export const RECOVERY_RATE: Record<BuiltClass, number> = {
-  retail: 1, industrial: 1, office: 0.08, multifamily: 0,
-};
-
-/**
- * WHAT A CLASS'S RENT IS QUOTED ON, and the same rent on a net basis (2026-11-18).
- * The class rent indices are the face of the leases that signed, and a class's
- * leases are each written on one basis (leasing.ts leaseBasis): office full-service with a
- * base-year stop (the landlord pays the bills, the tenant only their growth),
- * shops and sheds triple-net, flats gross. So an office's $25 and a
- * shop's $14 are not the same kind of number, and set side by side they read
- * as office at nearly twice the shop. The net-equivalent takes out what the
- * landlord pays and does not recover: the class's unrecovered share
- * (1 - RECOVERY_RATE, the class's basis) of the market operating bill and
- * of the tax on an average building of the class (its value read as the NOI
- * at the class cap; tax left out of that NOI, a one-pass estimate) [D].
- */
-export const LEASE_BASIS: Record<BuiltClass, { short: string; long: string }> = {
-  office: { short: "full-service", long: "full-service with a base-year stop: the rent covers operating costs and tax; the tenant pays only their growth over the year it signed" },
-  retail: { short: "NNN", long: "triple-net: the tenant pays its share of operating costs and tax on top of the rent" },
-  industrial: { short: "NNN", long: "triple-net: the tenant pays its share of operating costs and tax on top of the rent" },
-  multifamily: { short: "gross", long: "gross: the landlord pays operating costs and tax" },
-};
 /**
  * THE CLASS'S AVERAGE BILL, $/sf a year: the market operating bill for the
  * class and the tax on an average building of it (its value read as the NOI
@@ -4833,61 +4694,8 @@ export function recoveryFor(
   const share = opexNowPsf + taxNowPsf > 0 ? opexNowPsf / (opexNowPsf + taxNowPsf) : 1;
   return { opex: total * share, tax: total * (1 - share) };
 }
-
-// PROPERTY TAX, BILLED THE WAY A TOWN BILLS IT. On net leases the tenant
-// reimburses it; the landlord eats the share on vacant space and gross leases.
-//
-//   bill = roll value x ASSESS_RATIO x MILL_RATE x taxMult
-//
-// `h.assessed` (and citygov's `g.assessed`) is the ROLL VALUE — the assessor's
-// fair market value as of the last revaluation, not today's price. The taxable
-// assessment is a statutory fraction of it, and the mill rate is levied on
-// that. This is the formula the Lincoln Institute / Minnesota Center for
-// Fiscal Excellence study computes every city's bill with: "Net Tax Bill =
-// [(Market Value x Sales Ratio) - Exemptions] x Assessment Ratio x Tax Rate"
-// (50-State Property Tax Comparison Study for Taxes Paid in 2023, July 2024,
-// p. 8). The sales ratio is not a constant here: it is the roll's lag behind
-// the market, produced by the revaluation cycle below.
-//
-// THE CONVENTION IS CONNECTICUT'S, because one state's whole rulebook is
-// coherent where a pick of numbers from several is not:
-//   - ASSESS_RATIO: real property is assessed at 70% of its fair market value
-//     at the last revaluation (CGS §12-62a(b); CT OPM, "Phase-In Revaluation
-//     Overview": "70% of the property's revalued fair market value") [S].
-//   - REVAL_YEARS: "Each municipality shall implement a revaluation not later
-//     than the first day of October and every five years thereafter" (CGS
-//     §12-62(b); CT OPM, Revaluation Date by Municipality) [S]. Between
-//     revaluations the grand list does not follow the market.
-//   - Not modelled: the local-option phase-in of increases over up to five
-//     years (CGS §12-62c) — a town that adopts none bills the full new value
-//     at once, which is what is built.
-//   - WHERE THIS DEPARTS FROM CONNECTICUT: a SALE re-marks the deed at the
-//     price (actions.ts executePurchase, `asIfOwned` below, every buyer's
-//     quote). Connecticut does not reassess on sale; that is California's rule
-//     (a change in ownership sets a new base-year value, Cal. Const. art. XIII
-//     A §2, R&T Code §110.1). It stays because changing it reaches the
-//     closing, the comps and every quote — recorded as a follow-up in
-//     REAL_ECONOMY_PLAN.md, not hidden.
-//
-// THE LEVEL: the effective tax on a $1M commercial property averaged 1.809%
-// of market value across the largest city in each state (53 cities) in 2023
-// (median of the 53: 1.79%) (Lincoln Institute / MCFE, same study, p. 26)
-// [S]. COMMERCIAL_EFFECTIVE is that figure on a FRESH roll (sales ratio 1,
-// the level an IAAO ratio study targets); the study's cities carry their own
-// sales ratios, so the bill this town actually levies on market value runs
-// below it by exactly as much as its roll lags — which is the point. (This
-// was 1.1%, tagged as disputed: its only source was NAHB's 0.89% on owner-occupied
-// homes, not commercial property.)
-/** Assessed at 70% of fair market value (CGS §12-62a(b); CT OPM) [S]. */
-export const ASSESS_RATIO = 0.70;
-/** A revaluation every five years (CGS §12-62(b); CT OPM) [S]. */
-export const REVAL_YEARS = 5;
-/** Commercial effective rate, $1M property, 53 largest cities, 2023: 1.809% (Lincoln Institute / MCFE 50-State Study, 2024) [S]. */
-export const COMMERCIAL_EFFECTIVE = 0.01809;
 /** The statutory rate on the taxable assessment (2.584%, 25.84 mills) — derived, not chosen [D]. */
-export const MILL_RATE = COMMERCIAL_EFFECTIVE / ASSESS_RATIO;
-/** The bill per dollar of ROLL value at the adopted rate: mill rate x assessment ratio [D]. */
-export const TAX_RATE = MILL_RATE * ASSESS_RATIO;
+export { MILL_RATE, TAX_RATE };
 /**
  * IS THIS JANUARY A REVALUATION? Every REVAL_YEARS years from the town's
  * founding (which opens on a fresh roll). One schedule for the whole town:
@@ -6823,22 +6631,6 @@ export function cpiGroundStep(econ: Econ): number {
   return Math.max(0.02, Math.min(0.04, econ.inflExp ?? econ.nat?.inflExp ?? 0.025));
 }
 
-/**
- * HOW OFTEN A LONG GROUND LEASE RESETS TO MARKET: every twenty years, upward
- * only. Fair-market ground-rent reappraisals come "generally after 10-20
- * years" (UNC School of Government CED, "On Borrowed Ground: A Ground Lease
- * Primer, Part 2", 2018); a clause resetting every 25 years to 6% of the
- * land's fair market value is in Paul Weiss, NYLJ 30 Dec 2009 [S~]. Twenty is
- * the middle of that range and was already this engine's FMV review interval.
- * The reset never cuts the rent — the standard no-decrease clause in
- * value-based resets (Morrison Cohen, "Value Based Rent Resets") — and the
- * land is valued as if vacant and unencumbered, the basis the NYLJ (2019,
- * "Considerations for ground rent reset provisions") calls the main point of
- * dispute. One interval for the city's FMV paper and the sale-leaseback's own
- * lease.
- */
-export const GROUND_FMV_RESET_M = 240;
-
 /** What a ground lease's valuation needs to know, read off whichever record carries it. */
 export interface GroundTerms {
   /** The rent in force. */
@@ -7729,8 +7521,6 @@ export function monthlyNOI(rec: ParcelRecord, econ: Econ, h: Holding, currentQ: 
 // (Atlanta, swivl cost guide); $210 sits between [S~]. Retail, flats and
 // industrial are still judgements [K].
 export const RENO_COST_PSF: Record<BuiltClass, number> = { office: 210, retail: 150, multifamily: 165, industrial: 90 };
-// [K: renovation time is a judgement, no schedule survey checked.]
-export const RENO_MONTHS = 6;
 
 export function renovationCost(rec: ParcelRecord, econ: Econ): number {
   if (rec.class === "land" || !rec.bldgArea) return 0;

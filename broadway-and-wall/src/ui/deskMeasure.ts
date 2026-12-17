@@ -10,7 +10,7 @@
  */
 import { useStore } from "@/state/store";
 import { deskLots, formsOn, lotsFrom, previewFits, stackOn, type DeskLots, type PreviewItem } from "@/map/deskShapes";
-import { START_YEAR } from "@/engine/types";
+import { START_YEAR } from "@/shared/types";
 import { facadeThumb } from "@/map/real/RealCity";
 import type { StackTier } from "@/citygen/forms.mjs";
 

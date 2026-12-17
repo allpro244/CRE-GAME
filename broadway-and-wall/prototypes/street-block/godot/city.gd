@@ -493,6 +493,11 @@ func apply_graphics(q: String) -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if float(g[1]) > 1.0 else Viewport.ANISOTROPY_4X
 	RenderingServer.directional_shadow_atlas_set_size(int(g[2]), true)
+	# supersampled (extreme, ultra) the picture is drawn at 1.5-2x and averaged down, which already softens
+	# the shadow edges: the soft-shadow filter (its samples run per drawn pixel, 2.25-4x as many) drops one
+	# step there. Shadows cost ~7 ms a frame at ultra on the PC benchmark (2026-12-17).
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW if float(g[1]) > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	if atmo and atmo.sun:
 		atmo.sun.shadow_enabled = q != "low"
 # --- end step 4

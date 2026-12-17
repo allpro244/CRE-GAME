@@ -2,7 +2,7 @@
 //
 //   pnpm engine && node test/quiet-clock.mjs
 //
-// Three things the fifty-year $1M playthrough (PLAYTHROUGH_2026-10-06.md)
+// Three things the fifty-year $1M playthrough (archive/PLAYTHROUGH_2026-10-06.md)
 // found stopping the clock with nothing to decide:
 //   1. a balloon any desk would renew — the tick already rolls it, so the
 //      notice is soft; one that would NOT roll still stops the clock;

@@ -6,7 +6,7 @@
 //
 //   pnpm engine && node test/insolvency-sale.mjs
 //
-// Found by the playable campaign in PLAYTHROUGH_2026-09.md: a firm ended on
+// Found by the playable campaign in archive/PLAYTHROUGH_2026-09.md: a firm ended on
 // "the creditors took everything, and it wasn't enough" with one building
 // still owned at $3.14M of appraisal and $887K of net worth on the same card,
 // because a covenant file kept the building off the seizure list.

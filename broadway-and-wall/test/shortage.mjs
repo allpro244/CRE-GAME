@@ -377,5 +377,5 @@ console.log(`  Next mechanisms, in this order, are what turn them green:`);
 console.log(`    2. land answers industrial shortage (zonePermits residual / tickZoning reads industrial)`);
 console.log(`    3. frictional vacancy as residence time, not a clamp`);
 console.log(`    4. starts underwrite rentExp at delivery, not spot effRentIdx`);
-console.log(`  See SHORTAGE_FINDINGS_2026-08.md. Do not retune a coefficient to silence a clause.`);
+console.log(`  See archive/SHORTAGE_FINDINGS_2026-08.md. Do not retune a coefficient to silence a clause.`);
 process.exit(0);

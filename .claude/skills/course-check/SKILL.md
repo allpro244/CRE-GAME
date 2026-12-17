@@ -1,6 +1,6 @@
 ---
 name: course-check
-description: Stop and check you are working on the right thing in the fastest way. Run it before starting a task, before waiting on anything, every ~30 minutes of work, after any surprise, and before reporting done.
+description: Stop and check you are working on the right thing in the fastest way. Run it at the start of a task, after any surprise, and before reporting done.
 ---
 
 # Course check
@@ -50,8 +50,6 @@ what they turn up.
     ask about real decisions or things only they can do.
 
 ## When to run it
-- Before starting any task, and before splitting work out to agents.
-- Before starting anything slow (tests, CI, renders, packaging, long runs).
-- Every ~30 minutes of continuous work, and each time an agent reports back.
+- At the start of a task.
 - After any surprise: a failure, a number that looks wrong, a blocked action.
 - Before telling the owner something is done.

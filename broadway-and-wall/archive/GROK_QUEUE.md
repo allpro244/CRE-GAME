@@ -5,7 +5,7 @@ agents to keep stacking PRs. Each item is harness-backed or move-only UI.
 
 **Base tip:** `claude/realestate-game-claude-code-32bppd` (post-#84).  
 **Do not start Fable 5** until the checklist at the bottom is all done (see
-`FABLE5_PLAN.md`).
+`archive/FABLE5_PLAN.md`).
 
 **Out of scope here:** #85 as stacked (broken firms test); ground-up cost/rent
 retune (`e64b048`); graphics taste; onboarding polish.
@@ -105,4 +105,4 @@ overhaul · District silhouettes · Diversification investigation (#7)
 [x] #85 marked superseded
 ```
 
-When all boxes are checked, start `FABLE5_PLAN.md`.
+When all boxes are checked, start `archive/FABLE5_PLAN.md`.

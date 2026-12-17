@@ -2,7 +2,7 @@
 
 **No playtest in this repository is based on Manhattan. Every playtest, every harness run and every number quoted in any of these documents is on a GENERATED city.** The Manhattan pipeline exists (`pnpm pipeline:manhattan`) and is not what any of this was measured on.
 
-Companion to `PLAYTEST_2026-08.md`. That document measured the faults; this one
+Companion to `archive/PLAYTEST_2026-08.md`. That document measured the faults; this one
 says what to do about them, in what order, and what measurement closes each
 step. Every ordering decision here is downstream of one finding: **most of the
 occupancy gap is a single arithmetic bug**, and several things that look like
@@ -352,7 +352,7 @@ wrong and are marked as such; the measurements are the record either way.
    controlled against the pre-change engine with an explicit rebuild. Nobody had
    written that down.
 
-## Two corrections to `PLAYTEST_2026-08.md`
+## Two corrections to `archive/PLAYTEST_2026-08.md`
 
 **The report's section A used an instrument that could not answer its own
 question.** It divided the ask by `assetValue` and read 0.99x flat across every

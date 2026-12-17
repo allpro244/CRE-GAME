@@ -2,7 +2,7 @@
 
 Demand growth is not overpowered. Supply cannot overshoot in a growing city,
 so growth ⇒ permanent shortage. This is the glut file's missing half:
-`GLUT_FINDINGS_2026-08.md` finding 2 and `REALISM_AUDIT_2026-08.md` finding 2
+`archive/GLUT_FINDINGS_2026-08.md` finding 2 and `archive/REALISM_AUDIT_2026-08.md` finding 2
 already named the floor; nobody had split the seeds or injected the jobs.
 
 Harness: `pnpm shortage` (`test/shortage.mjs`). Report, not a gate.

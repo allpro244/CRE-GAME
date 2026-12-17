@@ -10,7 +10,7 @@ import type { BuildingVolume } from "./volume";
 import { RealCityLayer } from "./real/RealCity";
 import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "./demandTiers";
 import { mergeLotFeatures } from "./real/siteRing";
-import { lensValues } from "@/ui/next/lensData";
+import { lensValues } from "@/ui/kit/lensData";
 import { condIdxOf, liveDemand, resolveRec, useOccupancy } from "@/engine/value";
 import { useSf } from "@/engine/mix";
 import { START_YEAR } from "@/shared/types";

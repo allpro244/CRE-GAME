@@ -2,7 +2,7 @@ import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
-import { BuyingPreset } from "@/ui/next/InterfaceSwitch";
+import { BuyingPreset } from "@/ui/kit/InterfaceSwitch";
 import { useStore, rewindPrefix } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
@@ -223,7 +223,6 @@ export function SettingsPage() {
   const clockMode = !game.clockStops || game.clockStops === "money" ? "decisions" : game.clockStops;
   return (
     <div>
-      {/* the new shell is shelved (owner): no switch in Settings; ?ui=next still opens it */}
       <BuyingPreset />
       <ThemePicker />
       <Toggle

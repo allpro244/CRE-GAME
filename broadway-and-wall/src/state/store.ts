@@ -1,4 +1,3 @@
-import { useNext } from "@/ui/next/nextStore";
 import { startTransition } from "react";
 import { recapBuyout } from "@/engine/recap";
 import { cancelRaise, closeRaiseNow } from "@/engine/raise";
@@ -176,7 +175,7 @@ interface AppState {
   building: string | null;
   setData: (d: { parcels: ParcelTable; adjacency: Adjacency; manifest: DataManifest; city?: GeneratedCity }) => void;
   /** Select it; from anywhere but the map itself the camera goes there too (owner). */
-  select: (bbl: string | null, fromMap?: boolean) => void;
+  select: (bbl: string | null) => void;
   hover: (bbl: string | null) => void;
   /** Select it AND take the camera there. */
   focus: (bbl: string, closePanel?: boolean) => void;
@@ -1156,7 +1155,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   building: null,
   slots: [],
   setData: (d) => set({ ...d, bbls: Object.keys(d.parcels) }),
-  select: (bbl0, fromMap = false) => {
+  select: (bbl0) => {
     // Keep the map click snappy: close overlays immediately, paint the heavy
     // parcel desk as a transition so React can yield to the pointer first.
     const st = get();
@@ -1166,13 +1165,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const bbl = bbl0 ? (st.game?.merged?.[bbl0] ?? bbl0) : bbl0;
     const page = bbl && st.page !== "property" ? "none" as const : st.page;
     const nav = pushNav(st, page, bbl);
-    // a click on a building in any list puts the camera on it; a click on the map already is there
-    // (the new shell only: the classic interface keeps its own behaviour — owner)
-    const fly = bbl && !fromMap && useNext.getState().uiShell === "next" ? { flyTo: { bbl, n: (st.flyTo?.n ?? 0) + 1 } } : {};
     if (bbl !== st.selectedBBL) {
-      startTransition(() => set({ selectedBBL: bbl, page, ...fly, ...(nav ?? {}) }));
+      startTransition(() => set({ selectedBBL: bbl, page, ...(nav ?? {}) }));
     } else {
-      set({ selectedBBL: bbl, page, ...fly, ...(nav ?? {}) });
+      set({ selectedBBL: bbl, page, ...(nav ?? {}) });
     }
   },
   hover: (bbl) => {

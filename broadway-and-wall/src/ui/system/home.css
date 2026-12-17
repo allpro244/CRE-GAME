@@ -1,6 +1,6 @@
 /* THE START SCREEN AND THE SETUP PAGE (StartMenu.tsx, GameSetup.tsx), revamped
    2026-10-22: paper panels on the night-blue start background, dense rows,
-   the same type as the in-game shell (ui/next/next.css). */
+   the same type as the in-game shell (ui/kit/kit.css). */
 
 /* ---------------------------------------------------------------- home */
 .hm { overflow-y: auto; }

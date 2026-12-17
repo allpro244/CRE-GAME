@@ -47,14 +47,14 @@ import { gradesCostMult, specCostMult } from "@/engine/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/engine/investors";
 import { heldByRaises } from "@/engine/investors";
-import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/next/LookPicker";
+import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/kit/LookPicker";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
-  type StackSite, type StackMeasure, type LotForm } from "@/ui/next/StackEditor";
+  type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, type DeskScheme } from "@/ui/next/scheme";
-import { breakGround, BuildSplit } from "@/ui/next/BuildDesk";
+import { deskScheme, coverFor, type DeskScheme } from "@/ui/kit/scheme";
+import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
 import type { LeverKey } from "./read";

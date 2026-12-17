@@ -5426,7 +5426,7 @@ function firmDevReview(
 }
 /**
  * WHAT A SCHEME MAKES ITS DEVELOPER — the build desk's profit line
- * (ui/next/scheme.ts deskScheme reads this): the finished building's value
+ * (ui/kit/scheme.ts deskScheme reads this): the finished building's value
  * at the exit yield (its stabilised NOI capitalised, as the plan's lender and
  * land residual read it) less the money that goes in, land and all, and the
  * income it forgoes while it lets. A firm ranks one site's tiers on it.

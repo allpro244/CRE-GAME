@@ -29,7 +29,7 @@ import { liveDemand } from "@/engine/value";
 import { ownerIndex } from "@/engine/ownership";
 import { holderOf } from "@/engine/owners";
 import { holdersUnderPressure } from "@/engine/holderLife";
-import { lensValues } from "@/ui/next/lensData";
+import { lensValues } from "@/ui/kit/lensData";
 import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "@/map/demandTiers";
 
 export interface LensData {

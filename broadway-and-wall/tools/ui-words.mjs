@@ -1,6 +1,6 @@
 // THE WORD BUDGET, ENFORCED (ui-revamp PLAN R1, BUILD_SPEC 1b).
 //
-// Every ui/next/**/*.tsx file is parsed with the TypeScript compiler and two
+// Every ui/kit/**/*.tsx file is parsed with the TypeScript compiler and two
 // things fail the run:
 //   - a JSX text node of more than 3 words;
 //   - a string literal given to a `label`, `title`, `heading` or `chip` prop
@@ -11,7 +11,7 @@
 // the screen into the tooltip on the label it explains (ui-revamp/CLEANUP_PLAN
 // §3, "Hover"), and a 3-word tooltip explains nothing; and anything a file marks
 // with a `// words-ok` comment on the same line (data, not copy: headlines,
-// tenant names). Inbox facts and toasts are checked at runtime (ui/next/words.ts).
+// tenant names). Inbox facts and toasts are checked at runtime (retired with the new shell).
 //
 // Usage: node tools/ui-words.mjs   (exit 1 on any breach)
 import fs from "node:fs";
@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "../src/ui/next");
+const root = path.resolve(here, "../src/ui/kit");
 const PROPS = new Set(["label", "title", "heading", "chip"]);
 const MAX = 3;
 const TIP_MAX = 40;
@@ -77,4 +77,4 @@ if (bad.length) {
   for (const b of bad) console.error("  " + b);
   process.exit(1);
 }
-console.log(`ui-words: ${scanned} file${scanned === 1 ? "" : "s"} in ui/next, all within ${MAX} words.`);
+console.log(`ui-words: ${scanned} file${scanned === 1 ? "" : "s"} in ui/kit, all within ${MAX} words.`);

@@ -1,4 +1,4 @@
-import { debtBook } from "@/ui/next/derive";
+import { debtBook } from "@/ui/kit/derive";
 import type { GameState } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/engine/leasing";

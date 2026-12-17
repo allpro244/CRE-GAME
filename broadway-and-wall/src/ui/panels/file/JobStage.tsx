@@ -18,7 +18,7 @@ import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
 import { dominantOf } from "@/engine/proforma";
 import { fitStack } from "@/citygen/forms.mjs";
-import { measureStack } from "@/ui/next/StackEditor";
+import { measureStack } from "@/ui/kit/StackEditor";
 import { devUseLabel } from "@/ui/panels/shared";
 import { sf } from "@/ui/format";
 import type { DesignPreview } from "@/state/store";

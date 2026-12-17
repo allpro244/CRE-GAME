@@ -30,8 +30,8 @@ import { WhyButton } from "@/ui/WhyChain";
 import { whyGet } from "@/engine/why";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import { BizLink } from "@/ui/BizSheet";
-import { DataTable, rollTone, type Col } from "@/ui/next/DataTable";
-import { LeasingExpiring } from "@/ui/next/LeasingNext";
+import { DataTable, rollTone, type Col } from "@/ui/kit/DataTable";
+import { LeasingExpiring } from "@/ui/kit/LeasingNext";
 import "@/ui/cleanup-leasing.css";
 
 /**

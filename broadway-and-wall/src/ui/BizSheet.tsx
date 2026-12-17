@@ -5,7 +5,6 @@
 // written. Lines are last month's, shown a year at that rate.
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
-import { useNext } from "@/ui/next/nextStore";
 import { firmBooks, firmLinks } from "@/engine/economy";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
@@ -28,9 +27,8 @@ export function Spark({ pts, w = 120, h = 28 }: { pts: number[]; w?: number; h?:
   );
 }
 
-/** Open Markets → Industries on one industry's supply chain (the new shell's tab too). */
+/** Open Markets → Industries on one industry's supply chain. */
 export function goIndustry(id: string | null) {
-  if (id) useNext.getState().setPlaceTab("markets", "industries");
   useStore.getState().openIndustry(id);
 }
 

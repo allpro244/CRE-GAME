@@ -3,6 +3,8 @@
 // (dev.ts, proforma.ts, capplan.ts, products.ts layoutProduct). This module's entries in test/rs-action.mjs's
 // ACTIONS, with their states' preps.
 import { ACTIONS, E, H, OTHER, USES, bbls, held, parcels, pick, rand, rec, someBbls } from "./common.mjs";
+/** Lots of every size a product is laid out on: one per band, from an acre to forty. */
+const PRODUCT_LOTS = [[3e4, 8e4], [8e4, 2e5], [2e5, 6e5], [6e5, 2e6]].map(([lo, hi]) => bbls.find((b) => parcels[b].lotArea >= lo && parcels[b].lotArea < hi)).filter(Boolean);
 
 /** The town's four largest lots by area (startDevelopment's products need the room). */
 const BIG = [...bbls].sort((a, b) => (parcels[b].lotArea ?? 0) - (parcels[a].lotArea ?? 0)).slice(0, 4);
@@ -275,15 +277,11 @@ export default {
   // a spec, grades, a land basis; a size that does not fit
   planDevelopment: {
     read: true, noWhy: true,
-    ts: (s, a) => {
-      const p = E.planDevelopment(s, parcels, ...a);
-      if (!p) return null;
-      const keys = ["sf", "rentable", "floors", "coverage", "far", "farMax", "hardCost", "softCost", "contingency", "demo", "leaseUp", "leaseUpForgone", "leaseUpTauM",
-        "marketShare", "leaseUpCovered", "costTotal", "landBasis", "landCarry", "basisTotal", "stabNoi", "exitYield", "taxYr1", "taxLoadPct", "ltc", "ltcMax",
-        "commitment", "interestReserve", "ratePct", "points", "pointsCost", "equity", "equityAtClose", "months", "yieldOnCost", "yieldOnCostExLand", "exitCap",
-        "requiredYield", "hurdleRatio", "spec", "btsShare", "lender", "mix"];
-      return Object.fromEntries(keys.map((k) => [k, p[k]]));
-    },
+    // the whole plan, as the screens read it
+    ts: (s, a) => E.planDevelopment(s, parcels, ...a),
+    // the city abating new buildings' tax on some states
+    prep: (x) => { if (x.econ.gov?.policy && rand() < 0.4) x.econ.gov.policy.abate = { pct: 0.5 + 0.4 * rand(), years: 10 }; },
+    tag: (r) => (r ? [r.product ? "a product" : r.bts ? "a build-to-suit" : "plain", r.lenderNote ? "a lender's note" : "", r.taxAbate ? "abated" : "", r.ltcSizedBy?.test].filter(Boolean).join(", ") : "null"),
     cases: (s) => someBbls(s).flatMap((b) => [
       [b, "office", 8], [b, "retail", 1], [b, "industrial", 2, 0.5], [b, "multifamily", 12, 0.5, "costplus"],
       [b, "mixed", 6, 0.6, "gmp", undefined, { mix: { office: 0.5, multifamily: 0.5 }, groundRetail: "on" }],
@@ -293,6 +291,12 @@ export default {
       [b, "office", 6, 0.6, "gmp", 0.5], [b, "multifamily", 6, 0.6, "costplus", 0.7, undefined, "Cordage Debt Partners", 0.8],
       [b, "office", 6, 0.6, "gmp", undefined, { grades: { bones: 0.75, roof: 0.5, facade: 0.95, mech: 0.75, lobby: 0.95 } }],
       [b, "retail", 1, 0.4, "gmp", undefined, undefined, undefined, 0.5, 2e6], [b, "office", 0.2, 0.01],
-    ]),
+      // a build-to-suit drawn around (an office user, and housing, which no build-to-suit takes); a product on its site
+      [b, "office", 8, 0.6, "gmp", undefined, { bts: { name: "Acme", sector: "finance", credit: 2, use: "office", sf: 4e4, rentPsf: 48, termM: 180, tiPsf: 90, recovery: "base", signedM: s.month } }],
+      [b, "multifamily", 8, 0.6, "gmp", undefined, { bts: { name: "Acme", sector: "finance", credit: 1, use: "multifamily", sf: 4e4, rentPsf: 30, termM: 120, tiPsf: 20, recovery: "gross", signedM: s.month } }],
+    ]).concat(
+      // each product on dirt of the sizes it is laid out on (a pad's acre to a power centre's forty)
+      PRODUCT_LOTS.flatMap((b) => ["pad", "strip", "community", "power", "flex", "shallowbay"].map((k) => [b, k === "flex" || k === "shallowbay" ? "industrial" : "retail", 1, 0.4, "gmp", undefined, { product: k }])),
+    ),
   },
 };

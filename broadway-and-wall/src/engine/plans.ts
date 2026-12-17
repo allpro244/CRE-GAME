@@ -516,7 +516,10 @@ export const COMP_WINDOW_M = 12;
 const compHalfM = (): number => SURVEY_LAG_M;
 
 interface CompsCap { n: number; mean: number; varMean: number }
-const compsMemo = new WeakMap<object, Map<string, CompsCap | null>>();
+/** The memo's entry and what it was read from: the tape and the comps sheet by identity and length (a print pushed
+ *  grows the array; the tape's trim replaces it), and the class's grid row by identity (replaced, never edited). */
+interface CompsMemo { tape: readonly unknown[]; len: number; last: unknown; comps: readonly unknown[] | undefined; compsLen: number; compsLast: unknown; fit: unknown; out: CompsCap | null }
+const compsMemo = new WeakMap<object, Map<string, CompsMemo>>();
 
 /** The hedonic grid's adjustment for features x, off the class's reference building (value.ts capRateFor's own law). */
 function gridAdj(b: readonly [number, number, number] | undefined, x: readonly [number, number, number]): number {
@@ -534,8 +537,14 @@ export function compsCapRead(s: GameState, who: Pick<Rival, "id"> & { name?: str
   const tape = s.capTape ?? [];
   let memo = compsMemo.get(s);
   if (!memo) { memo = new Map(); compsMemo.set(s, memo); }
-  const key = `${who.id}|${k}|${s.month}|${tape.length}|${tape.length ? tape[tape.length - 1].bbl : ""}`;
-  if (memo.has(key) && !memoCheck.on) return memo.get(key)!;
+  // STALE KEY FIXED (TS_RETIRE_PLAN.md, 2026-12-17): the key was the tape's length and last BBL, and a full tape
+  // (TAPE_MAX) trimmed from the front keeps both while its prints change, so a firm read comps that had aged out
+  // (seed 22, month 37). Engine-rs reads afresh every call; this now answers the same.
+  const key = `${who.id}|${who.name ?? ""}|${k}|${s.month}`;
+  const comps = s.comps, fit = s.econ.capFit?.[k];
+  const hit = memo.get(key);
+  if (hit && !memoCheck.on && hit.tape === tape && hit.len === tape.length && hit.last === tape[tape.length - 1]
+    && hit.comps === comps && hit.compsLen === (comps?.length ?? 0) && hit.compsLast === comps?.[comps.length - 1] && hit.fit === fit) return hit.out;
   const shop = shopOf(s, who.id);
   // its own trades: the comps sheet names the parties
   const mine = new Set<string>();
@@ -559,7 +568,7 @@ export function compsCapRead(s: GameState, who: Pick<Rival, "id"> & { name?: str
     const v = Math.max(0, SS / W - mean * mean) * n / Math.max(1, n - 1);
     out = { n, mean, varMean: v / n };
   }
-  memo.set(key, out);
+  memo.set(key, { tape, len: tape.length, last: tape[tape.length - 1], comps, compsLen: comps?.length ?? 0, compsLast: comps?.[comps.length - 1], fit, out });
   return out;
 }
 

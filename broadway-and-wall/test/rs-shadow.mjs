@@ -17,6 +17,10 @@
 // (tickLoan, once a deed); a new game's player owns none.
 //
 // --max n: stop after n differing steps (default 3); each is listed with its first differences.
+//
+// --bot AT: pnpm conserve's game instead (its opening, its bot buying, borrowing and selling), played in TypeScript
+// alone for AT months, then shadowed for --months more with the bot still playing. A new game's opening never
+// reaches what years of a player's deals do (TS_RETIRE_PLAN.md: seed 22 split in month 37).
 import { assertFreshBundle } from "./fresh.mjs";
 import { createRequire } from "node:module";
 import { leverPlayer } from "./rs-player.mjs";
@@ -159,12 +163,25 @@ E.monthStepHook.on = (name, s, run, args) => {
 for (seed of SEEDS) {
   E.monthStepHook.on && load();
   parcels = JSON.parse(PARCELS_TEXT); bbls = [...city.bbls];
-  let g = fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
+  const BOT_AT = arg("--bot") ? Number(arg("--bot")) : null;
+  let g = BOT_AT !== null ? E.firstListings(E.newGame(seed, parcels, undefined, undefined), parcels, bbls)
+    : fileSplit(E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls), parcels);
+  let bot = null;
+  if (BOT_AT !== null) {
+    const { makeConserveBot } = await import("./conserve-bot.mjs");
+    bot = makeConserveBot(E, { seed, START: g.cash });
+    const hook = E.monthStepHook.on; E.monthStepHook.on = null;
+    for (let m = 0; m < BOT_AT; m++) { g = E.advanceQuarter(g, parcels, bbls, adjacency); g = bot.step(g, parcels, m); }
+    E.monthStepHook.on = hook;
+    rs.parcels_load(JSON.stringify(parcels));   // the table as the bot's years left it
+    if (process.env.RS_FAILDUMP) { const fs = createRequire(import.meta.url)("node:fs"); fs.mkdirSync(process.env.RS_FAILDUMP, { recursive: true }); fs.writeFileSync(`${process.env.RS_FAILDUMP}/parcels.json`, JSON.stringify(parcels)); fs.writeFileSync(`${process.env.RS_FAILDUMP}/adjacency.json`, ADJ_TEXT); }
+  }
   // --levered: the player with loans (test/rs-player.mjs), so the holdings loop's steps meet a book
   if (process.argv.includes("--levered")) g = leverPlayer(E, g, parcels);
   for (let m = 1; m <= MONTHS && fails < MAX; m++) {
     month = g.month + 1;
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    if (bot) { g = E.advanceQuarter(g, parcels, bbls, adjacency); g = bot.step(g, parcels, BOT_AT + m - 1); }
+    else g = E.advanceMonth(g, parcels, bbls, adjacency);
   }
   if (process.argv.includes("--split")) for (const sp of g.splits ?? []) console.log(`      --split: ${sp.parent} ${sp.done ? "recorded" : sp.lapsed ? `lapsed (${sp.lapsed})` : "pending"}, ${sp.pieces.filter((q) => parcels[q.bbl]).length} of ${sp.pieces.length} pieces in the table`);
   console.log(`      seed ${seed}: ${MONTHS} month(s)`);

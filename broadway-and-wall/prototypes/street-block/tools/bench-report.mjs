@@ -71,7 +71,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   if (cams.length) {
     say("## Camera passes"); say();
     const plain = cams.filter((c) => !c.off?.length && c.pass !== "hero");
-    say(table(["pass", "quality", "fps", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "scripts ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
+    say(table(["pass", "quality", "fps", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "TIME_PROCESS ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
       plain.map((c) => { const g = c.godot, w = win(g); return [c.pass, c.q, f1(g.fps), f1(g.p95_ms), f1(g.p99_ms), f1(g.max_ms), g.over_33ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.cpu_render_avg_ms), f1(g.process_avg_ms), f0(g.draw_calls_avg), f1(g.triangles_avg_m), f0(w?.gpu), f0(w?.game), f0(w?.web)]; })));
     say();
     // ablations: each part off against the full picture around it
@@ -90,15 +90,15 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
       const bm = (f) => ref.reduce((t, c) => t + f(c.godot), 0) / Math.max(1, ref.length);
       const b = { ms: bm((g) => g.avg_ms), gpu: bm((g) => g.gpu_avg_ms), cpu: bm((g) => g.cpu_render_avg_ms), proc: bm((g) => g.process_avg_ms), calls: bm((g) => g.draw_calls_avg) };
       say(`### What each part costs: ${k}`); say();
-      say(`Full picture: ${f1(b.ms)} ms a frame (${f1(1000 / b.ms)} fps), GPU ${f1(b.gpu)} ms, CPU render ${f1(b.cpu)} ms, scripts ${f1(b.proc)} ms; the ${ref.length} full-picture passes read ${ref.map((c) => f1(c.godot.avg_ms)).join(" and ")} ms (the noise).`); say();
-      say(table(["switched off", "frame ms", "saves ms", "GPU saves", "CPU render saves", "scripts save", "draw calls saved", "worst ms"],
+      say(`Full picture: ${f1(b.ms)} ms a frame (${f1(1000 / b.ms)} fps), GPU ${f1(b.gpu)} ms, CPU render ${f1(b.cpu)} ms, TIME_PROCESS ${f1(b.proc)} ms; the ${ref.length} full-picture passes read ${ref.map((c) => f1(c.godot.avg_ms)).join(" and ")} ms (the noise).`); say();
+      say(table(["switched off", "frame ms", "saves ms", "GPU saves", "CPU render saves", "TIME_PROCESS saves", "draw calls saved", "worst ms"],
         offs.map((c) => { const g = c.godot; return [c.off.join(","), f1(g.avg_ms), f1(b.ms - g.avg_ms), f1(b.gpu - g.gpu_avg_ms), f1(b.cpu - g.cpu_render_avg_ms), f1(b.proc - g.process_avg_ms), f0(b.calls - g.draw_calls_avg), f1(g.max_ms)]; })));
       say();
     }
     const hero = cams.filter((c) => c.pass === "hero");
     if (hero.length) {
       say("### Hero mode"); say();
-      say(table(["quality", "fps", "p99 ms", "worst ms", "GPU ms", "scripts ms"], hero.map((c) => [c.q, f1(c.godot.fps), f1(c.godot.p99_ms), f1(c.godot.max_ms), f1(c.godot.gpu_avg_ms), f1(c.godot.process_avg_ms)])));
+      say(table(["quality", "fps", "p99 ms", "worst ms", "GPU ms", "TIME_PROCESS ms"], hero.map((c) => [c.q, f1(c.godot.fps), f1(c.godot.p99_ms), f1(c.godot.max_ms), f1(c.godot.gpu_avg_ms), f1(c.godot.process_avg_ms)])));
       say();
     }
     // the worst frames overall
@@ -125,7 +125,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
         f1(Object.values(p.page?.bridge_work ?? {}).reduce((t, r) => t + r.ms, 0))])));
     say();
     if (c.camera?.length) {
-      say(table(["late camera pass", "quality", "fps", "p99 ms", "worst ms", "GPU ms", "scripts ms", "draw calls"],
+      say(table(["late camera pass", "quality", "fps", "p99 ms", "worst ms", "GPU ms", "TIME_PROCESS ms", "draw calls"],
         c.camera.filter((x) => x.godot).map((x) => [x.pass, x.q, f1(x.godot.fps), f1(x.godot.p99_ms), f1(x.godot.max_ms), f1(x.godot.gpu_avg_ms), f1(x.godot.process_avg_ms), f0(x.godot.draw_calls_avg)])));
       say();
     }

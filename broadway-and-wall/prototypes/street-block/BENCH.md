@@ -64,7 +64,7 @@ moves the camera and times every frame. Each step is timed as a stretch of frame
   Each frame records:
   - wall time;
   - GPU time and CPU render time, from Godot's measured render times;
-  - script time (`TIME_PROCESS`);
+  - Godot's `TIME_PROCESS` (on the PC it ran above the frame time, so it is not script time alone);
   - draw calls, triangles and objects;
   - the time spent parsing and handling page messages.
 

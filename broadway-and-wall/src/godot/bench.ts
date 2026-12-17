@@ -105,8 +105,21 @@ async function settled(quietMs: number, maxMs: number, t0: number): Promise<numb
   return Math.round(last - t0);
 }
 
+// THE GAME'S POP-UPS STAY OUT OF A BENCHMARK (owner, 2026-12-17: "pop ups ruin it"): the cards, toasts, the
+// year review, milestone flashes, the primer offer and the chips over buildings would cover the city mid-pass
+// and land in the frame times. Hidden for the run only; the desks being timed are not touched.
+const QUIET = [".milestone-flash", ".delivery-ceremony", ".primer-offer", ".card-queue", ".lease-toasts", ".at-risk",
+  ".toast-stack", ".map-pop", ".godot-hover-tip"];
+function quietPopups(): void {
+  const st = document.createElement("style");
+  st.id = "bench-quiet";
+  st.textContent = `${QUIET.join(", ")} { display: none !important; }`;
+  document.head.appendChild(st);
+}
+
 export function runBench(send: (m: object) => void): void {
   if (!BENCH) return;
+  quietPopups();
   document.addEventListener("message", onGodot);
   watchPage();
   void script(send).catch((e) => {
@@ -128,6 +141,15 @@ async function script(send: (m: object) => void): Promise<void> {
   const say = (s: string) => { out.log.push(`${Math.round((performance.now() - T) / 1000)}s ${s}`); console.log("BENCH", s); };
   window.addEventListener("error", (e) => (out.errors as string[]).push(String(e.message)));
   const overBudget = () => (performance.now() - T) / 60000 > cfg.maxMin;
+  // SAVED AS IT GOES (the owner's first PC run stopped in year 1 and left no file): at most every 20 s, between
+  // two measured stretches, so the writing never lands in one
+  let lastSave = performance.now();
+  const saveSoFar = () => {
+    if (performance.now() - lastSave < 20000) return;
+    lastSave = performance.now();
+    out.total_min = Math.round((performance.now() - T) / 6000) / 10;
+    send({ t: "bench-save", page: out, partial: true });
+  };
   const st = () => useStore.getState();
   let segId = 0;
   const seg = async (name: string, body: () => Promise<Record<string, unknown>>) => {
@@ -139,7 +161,9 @@ async function script(send: (m: object) => void): Promise<void> {
     const g = await done;
     if (!g) say(`no frames from Godot for ${name}`);
     say(`${name}: ${JSON.stringify(r).slice(0, 160)}`);
-    return { name, ...r, page: close(w), godot: g?.stats ?? null, ...heap() };
+    const res = { name, ...r, page: close(w), godot: g?.stats ?? null, ...heap() };
+    setTimeout(saveSoFar, 0);
+    return res;
   };
   const cam = async (pass: string, q: string, secs: number, off: string[] = []) => {
     calm();
@@ -149,14 +173,16 @@ async function script(send: (m: object) => void): Promise<void> {
     const done = waitFor((m) => m.t === "bench-done" && m.id === id, (secs + 60) * 1000);
     send({ t: "bench-cam", id, pass, q, secs, off });
     const g = await done;
-    return { pass, q, off, page: close(w), godot: g?.stats ?? null };
+    const res = { pass, q, off, page: close(w), godot: g?.stats ?? null };
+    setTimeout(saveSoFar, 0);
+    return res;
   };
   // nothing over the city: no desk, no card, no clock running (the city pauses its life under a desk)
   const calm = () => {
     const s = st();
     if (s.page !== "none") s.setPage("none");
     if (s.autoplay) s.setAutoplay(0);
-    useStore.setState({ yearReviewY: null, yearReviewOpen: false, deliveryCeremony: null });
+    useStore.setState({ yearReviewY: null, yearReviewOpen: false, deliveryCeremony: null, milestoneFlash: null });
   };
 
   // ---------------------------------------------------------------- 1. start-up
@@ -186,6 +212,8 @@ async function script(send: (m: object) => void): Promise<void> {
   out.startup = startup;
   say(`playable in ${(startup as unknown as { break_ground_to_playable_ms: number }).break_ground_to_playable_ms} ms`);
   if (!st().game) { send({ t: "bench-save", page: out }); return; }
+  // no cards for the run (a new game turns them back on: store.ts startRun)
+  st().setAlertsOff(true);
   calm();
   await sleep(4000);
   out.idle = await seg("idle-city", async () => { await sleep(10000); return {}; });
@@ -256,7 +284,9 @@ async function script(send: (m: object) => void): Promise<void> {
     say(`checkpoint ${label}`);
     const r: Record<string, unknown> = { year: yearOf(), month: st().game!.month, firms: st().game!.rivals?.length ?? null,
       holdings: Object.keys(st().game!.holdings ?? {}).length, target_year: target, ...heap() };
+    checkpoints.push(r);   // in the file from the start, filled as it runs
     const months: unknown[] = [];
+    r.months = months;
     for (let i = 0; i < 3; i++) {
       calm(); await sleep(1000);
       months.push(await seg(`month:1mo:${label}`, async () => {
@@ -270,8 +300,8 @@ async function script(send: (m: object) => void): Promise<void> {
     months.push(await seg(`month:1yr:${label}`, async () => ({ kind: "1yr", ...(await span("year")) })));
     calm(); await sleep(1000);
     months.push(await seg(`month:skip:${label}`, async () => ({ kind: "skip", ...(await span("skip")) })));
-    r.months = months;
     const panels: unknown[] = [];
+    r.panels = panels;
     for (const pass of ["cold", "warm"]) {
       for (const [name, go] of PAGES) {
         calm(); await sleep(800);
@@ -284,13 +314,11 @@ async function script(send: (m: object) => void): Promise<void> {
       }
     }
     calm();
-    r.panels = panels;
-    if (cfg.cam !== "none" && checkpoints.length > 0) {
+    if (cfg.cam !== "none" && checkpoints.length > 1) {
       // the same city later on: is it heavier to draw?
       const secs = Math.max(8, Math.round(cfg.secs / 2));
       r.camera = [await cam("pan", "high", secs), await cam("flylow", "high", secs), await cam("flylow", "ultra", secs)];
     }
-    checkpoints.push(r);
   };
   let stuck = 0;
   for (const y of cfg.years) {

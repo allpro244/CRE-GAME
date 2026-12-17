@@ -249,6 +249,9 @@ func _parts(name: String) -> Array:
 		"buildings": return w.chunks.values() if w else []
 		"props": return w.props if w else []
 		"streets": return [w.streets] if w and w.streets else []
+		# inside the streets: the trees, and the small furniture (benches, bins, posts, hydrants...)
+		"trees": return w.streets.tree_mmis if w and w.streets else []
+		"furniture": return w.streets.near_props if w and w.streets else []
 		"landmarks":
 			var out := []
 			if w:
@@ -265,6 +268,13 @@ func _switch_off(names: Array) -> void:
 			"labels": s.captions_off = true
 			"shadows": if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = false
 			"webview": if s.web: s.web.visible = false
+			"sdfgi", "volfog", "ssil", "ssr", "ssao", "glow":
+				var prop: String = {"sdfgi": "sdfgi_enabled", "volfog": "volumetric_fog_enabled", "ssil": "ssil_enabled",
+					"ssr": "ssr_enabled", "ssao": "ssao_enabled", "glow": "glow_enabled"}[str(nm)]
+				var e: Environment = s.env
+				if e:
+					env_was.append([prop, e.get(prop)])
+					e.set(prop, false)
 			_:
 				for nd in _parts(str(nm)):
 					if nd == null: continue
@@ -273,7 +283,11 @@ func _switch_off(names: Array) -> void:
 					nd.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+var env_was: Array = []    # [[Environment property, value]] switched off for a pass
 func _switch_on() -> void:
+	for ev in env_was:
+		if s.env: s.env.set(ev[0], ev[1])
+	env_was = []
 	for h in switched:
 		if is_instance_valid(h[0]):
 			h[0].visible = h[1]; h[0].process_mode = h[2]

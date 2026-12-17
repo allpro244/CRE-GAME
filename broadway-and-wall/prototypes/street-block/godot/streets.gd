@@ -21,6 +21,7 @@ const SMALL_RANGE := 260.0       # small furniture fades out past this (metres t
 var W                            # world.gd (helpers: g3, MB, _std, _flat, _load_prop)
 var P: Dictionary
 var near_props: Array = []       # small furniture: fixed draw distance
+var tree_mmis: Array = []        # the street trees, near and far meshes (the PC benchmark times them apart: bench.gd)
 var sw_cells: Dictionary = {}    # 40 m cell -> [[outer, holes...]] footway polygons
 var xf: Dictionary = {}          # kind -> cell -> [[Transform3D, Color]]
 var water_mat: ShaderMaterial
@@ -2298,6 +2299,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			# trees read from the air: their own ranges, not the props' tier range
 			mmi.visibility_range_begin = st[1]
 			mmi.visibility_range_end = st[2]
+			tree_mmis.append(mmi)
 		elif kind in FAR:
 			W.props.append(mmi)
 		else:

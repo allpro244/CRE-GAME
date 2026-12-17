@@ -144,6 +144,19 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         // read only: the docket (sim.ts attentionItems)
         "attentionItems" => { let v = with_town(s, super::attention::attention_items); ret(v) }
+        // read only: what stops the clock (sim.ts stopRuleData, stopAt; the month's own rule, attention.rs): the rule
+        // at a run's start (args: seen, a list of keys, or null), and what stops it in a later month (args: the rule).
+        // A `seen` that is not a list (a Set crosses JSON as {}) answers in TypeScript
+        "stopRuleData" => {
+            let seen = match args.first() { None | Some(Value::Null) => None, Some(v) => match serde_json::from_value::<Vec<String>>(v.clone()) { Ok(x) => Some(x), Err(_) => return Some(super::unported("a seen that is not a list")) } };
+            let r = lots::with_parcels(|p| crate::attention::stop_rule(s, Some(p), seen));
+            ret(serde_json::to_value(r).unwrap_or(Value::Null))
+        }
+        "stopAt" => {
+            let Ok(rule) = serde_json::from_value::<crate::attention::StopRule>(args.first().cloned().unwrap_or_default()) else { return Some(super::unported("a rule Rust cannot read")) };
+            let it = lots::with_parcels(|p| crate::attention::stop_at(&rule, s, Some(p)));
+            ret(serde_json::to_value(it).unwrap_or(Value::Null))
+        }
         "buyRateCap" => buy_rate_cap(s, &text(args, 0)),
         "placeMezz" => place_mezz(s, &text(args, 0)),
         // read only: the quote the mezz panel shows

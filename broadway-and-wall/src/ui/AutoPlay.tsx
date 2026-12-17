@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { onScreen } from "@/ui/onScreen";
-import { stopRule } from "@/engine/sim";
+import { stopAt, stopRuleData } from "@/engine/sim";
 import { beatsBetween } from "@/engine/storyline";
 
 /** Headline stops spent this quarter — the pacing cap for a spectator. */
@@ -13,7 +13,7 @@ const PACE: Record<1 | 2, number> = { 1: 1000, 2: 330 };
 /**
  * THE CLOCK, RUNNING. No UI of its own — the Play button in the top bar sets
  * `autoplay`, and this advances a month at a time while it is on. It pauses on
- * exactly what Yr ▸▸ would stop on (the same stopRule), on any card that wants
+ * exactly what Yr ▸▸ would stop on (the same stop rule: stopRuleData, stopAt), on any card that wants
  * an answer (a decision modal, the year review, a delivery or exit card), and
  * when the run ends. A paused clock says why.
  */
@@ -46,7 +46,8 @@ export default function AutoPlay() {
         return;
       }
       const prev = st.game;
-      const stop = stopRule(prev, st.parcels, st.cardSeen);
+      // the rule as data (Rust answers both calls through the interface switch); stopAt reads it on the next month
+      const parcels = st.parcels, rule = stopRuleData(prev, parcels, st.cardSeen);
       // The month closes in the sim worker; the map keeps drawing meanwhile.
       // The pace runs from the moment the month is on screen, so a slow tick
       // shortens the wait rather than stacking on top of it.
@@ -56,7 +57,7 @@ export default function AutoPlay() {
         const next = useStore.getState().game;
         if (next && next !== prev) {
           // A spectator is not at the desk: nothing of the player's stops the clock.
-          const why = next.spectator ? undefined : stop(next);
+          const why = next.spectator ? undefined : stopAt(rule, next, parcels);
           if (why) { pause(why.label, why.key, why.critical); return; }
           // BUT THE CITY'S STORY DOES (COMPETITORS_PLAN.md §7): a spectator's
           // clock stops on a headline beat — a firm going under, falling into

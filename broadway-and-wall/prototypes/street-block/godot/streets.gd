@@ -18,7 +18,7 @@ const KERB_H := 0.15
 const CELL := 150.0
 const WEAR_RANGE := 600.0       # metres: tyre and oil wear fades out past this (a few pixels wide there)
 const GROUND_TILE := 250.0      # metres: the ground mesh is cut into squares this size (culled each)
-const FURN_NEAR := 80.0         # metres: detailed furniture whole inside, simplified beyond
+const FURN_NEAR := 190.0        # metres to a 150 m cell's centre: detailed furniture whole inside (so to >= 85 m), simplified beyond
 const SMALL_RANGE := 260.0       # small furniture fades out past this (metres to the cell centre)
 
 var W                            # world.gd (helpers: g3, MB, _std, _flat, _load_prop)

@@ -30,7 +30,7 @@ const ROUTE_W := 4096
 const INST_W := 3072                 # 3 texels a car; a multiple of 3
 const FAR := 1600.0
 const COARSE_CELL := 0.7            # metres: the corners merged for chunks past FLOW_MID
-const FLOW_MID := 550.0             # metres to a chunk's centre: its cars drawn coarse beyond
+const FLOW_MID := 700.0             # metres to a 300 m chunk's centre: its cars drawn coarse beyond (so whole to >= 490 m)
 const FAR_CELL := 0.22              # metres: far cars' corners merged on this grid (far_mesh)
 const TURN_MAX := 0.6                # radians: what still counts as straight on
 const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]

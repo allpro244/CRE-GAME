@@ -5,6 +5,7 @@ import * as T from "@/engine/rivals";
 import { via } from "../runtime";
 
 export const assetGrade: typeof T.assetGrade = via("assetGrade", T.assetGrade, {"ret":"read","args":["rival","rec"]});
+export const competitorOpeningTable: typeof T.competitorOpeningTable = via("competitorOpeningTable", T.competitorOpeningTable, {"ret":"read","args":["json","json","json"]});
 export const firmEntryPitch: typeof T.firmEntryPitch = via("firmEntryPitch", T.firmEntryPitch, {"ret":"read","args":["state"]});
 export const gradeOf: typeof T.gradeOf = via("gradeOf", T.gradeOf, {"ret":"read","args":["state","rec"]});
 export const livingRivals: typeof T.livingRivals = via("livingRivals", T.livingRivals, {"ret":"read","args":["state"]});

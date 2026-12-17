@@ -38,6 +38,7 @@ var ipc_out := {}          # type -> [count, bytes]
 var built: Array = []      # the city builds: [{ms, at}]
 var restore_q := ""
 var restore_vsync := 0
+var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")   # one file name for the run
 
 const DOWNTOWN_N := 40     # the most valuable lots: their middle is downtown
 
@@ -107,7 +108,7 @@ func handle(m: Dictionary) -> void:
 		"bench-cam":
 			_start_cam(m)
 		"bench-save":
-			_save(m.get("page", {}))
+			_save(m.get("page", {}), bool(m.get("partial", false)))
 
 
 func city_built(ms: float) -> void:
@@ -366,8 +367,8 @@ func _system() -> Dictionary:
 	}
 
 
-func _save(page) -> void:
-	if not cur.is_empty():
+func _save(page, partial := false) -> void:
+	if not partial and not cur.is_empty():
 		segs.append(_end())
 	var ii := {}
 	for k in ipc_in:
@@ -378,7 +379,7 @@ func _save(page) -> void:
 		oo[k] = {"n": ipc_out[k][0], "kb": snappedf(ipc_out[k][1] / 1024.0, 0.1)}
 	var out := {"bench": 1, "started_unix": t0_unix, "cfg": cfg, "system": _system(), "city_builds": built,
 		"segments": segs, "ipc_in": ii, "ipc_out": oo, "mem_end": _mem(), "page": page}
-	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	out["finished"] = not partial
 	var path := str(cfg["out"])
 	if path == "":
 		path = OS.get_executable_path().get_base_dir().path_join("bench_%s.json" % stamp)
@@ -389,6 +390,8 @@ func _save(page) -> void:
 	if f:
 		f.store_string(JSON.stringify(out, " "))
 		f.close()
+	if partial:
+		return   # saved so far; the run goes on
 	print("BENCH saved to ", path)
 	s._send({"t": "bench-saved", "path": path})
 	if restore_q != "": s.apply_graphics(restore_q)

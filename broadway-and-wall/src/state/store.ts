@@ -45,13 +45,15 @@ import { generateFirmName } from "@/engine/firm";
 import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/engine/setup";
-import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, prepareSaveForResume, type SaveMeta } from "@/engine/save";
+import { prepareSaveForResume } from "@/engine/save";
+import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, type SaveMeta } from "@/state/saves";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
 import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
+import { nativeNewGame, nativeNewGameOn } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
@@ -790,7 +792,15 @@ function painted(): Promise<void> {
  * the page for tens of seconds.
  */
 async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string) {
-  const { built, game } = await cutTownOffThread({ island, seed, size, dev, plan, deal, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined });
+  const req = { island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined };
+  // the desktop's native engine deals the opening market when asked (state/nativeNewGame.ts); else the worker does
+  if (deal && nativeNewGameOn()) {
+    const { built } = await cutTownOffThread(req);
+    const parcels = built.parcels as ParcelTable;
+    const game = await nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+    if (game) return { built, parcels, game };
+  }
+  const { built, game } = await cutTownOffThread({ ...req, deal });
   // normalised in the worker, in place: the table is built.parcels
   return { built, parcels: built.parcels as ParcelTable, game };
 }

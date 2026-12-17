@@ -54,3 +54,7 @@ required-features = ["typed-state"]
 [[bin]]
 name = "json-check"
 path = "src/bin/json-check.rs"
+
+# engine-rs/tests/regress.rs reads the saved games (TS_RETIRE_PLAN.md step 4), kept gzipped
+[dev-dependencies]
+flate2 = "1"

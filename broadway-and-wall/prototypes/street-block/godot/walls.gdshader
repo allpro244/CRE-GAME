@@ -2427,13 +2427,23 @@ void fragment() {
 		float pane_avg = curtain ? smoothstep(0.33,0.74,pixel_x/FD.w) : avg;
 		// Curtain pressure caps are composited once, after the spandrel.
 		float mask = mix(curtain ? wy : wx * wy, cover, avg);
-		// On oblique stone elevations the bays compress horizontally long
-		// before floors merge. Integrate each axis independently.
-		if (c.kind == K_CONTEMP && c.shape == W_RECT) {
+		// A foreshortened bay can cover less than one pixel while a floor
+		// still spans ten. Preserve each resolved axis independently.
+		bool fluted = c.kind == K_DECO || c.kind == K_TERRA;
+		float column = 0.0;
+		if (!curtain && c.kind != K_MIDC && c.kind != K_METAL && c.kind != K_RIBBON && c.shape == W_RECT) {
 			float bay_avg = smoothstep(0.25,0.6,pixel_x/c.b);
 			float floor_avg = smoothstep(0.25,0.6,pixel_y/c.fh);
-			mask = mix(wx,clamp(2.0*c.hw/c.b,0.0,1.0),bay_avg)
-				* mix(wy,clamp((c.y1-c.y0)/c.fh,0.0,1.0),floor_avg);
+			float width = mix(wx,clamp(2.0*c.hw/c.b,0.0,1.0),bay_avg);
+			mask = width * mix(wy,clamp((c.y1-c.y0)/c.fh,0.0,1.0),floor_avg);
+			if (fluted) {
+				// Match detail()'s 120 mm returns. Glass occupies part of
+				// this recess. Only the remaining area is opaque spandrel.
+				float radius = c.hw + 0.12;
+				column = mix(strip_coverage(c.px,radius,pixel_x),min(1.0,2.0*radius/c.b),bay_avg);
+			}
+		} else if (c.kind == K_METAL) {
+			mask = mix(wy,cover,smoothstep(0.25,0.6,pixel_y/c.fh));
 		}
 		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
@@ -2462,7 +2472,13 @@ void fragment() {
 			room_light = transmitted(c,vec3(mix(0.12,0.55,blind)),light_share);
 			g = FD.rgb * mix(0.25,0.15,blind);
 		}
-		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
+		vec3 wavg = (c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
+		if (fluted && c.shape == W_RECT) {
+			float opaque_share = clamp((column-mask)/max(1.0-mask,0.001),0.0,1.0);
+			// Average the close ornament's 24% raised chevron coverage.
+			vec3 spandrel = c.accent * (1.084 * (c.kind == K_TERRA ? 1.1 : 0.9));
+			wavg = mix(mix(c.wall,c.tr,0.25),spandrel,opaque_share);
+		}
 		if (!curtain) {
 			// weathering that reads from afar: dirt tails under each window, the top floors sun-faded
 			float sd = c.y0 - c.py;
@@ -2474,6 +2490,9 @@ void fragment() {
 			g *= mix(1.0,backing_gain(c,pixel_x),slab_filter(c,pixel_y));
 		}
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
+		if (fluted && c.shape == W_RECT) {
+			F.rough = mix(c.kind == K_TERRA ? mix(0.30,0.35,column) : 0.70,0.10,mask);
+		}
 		F.metal = 0.0;
 		F.spec = mix(0.5, 0.7, mask);
 		F.emi = mask * room_light;

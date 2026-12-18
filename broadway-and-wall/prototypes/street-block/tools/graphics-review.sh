@@ -6,12 +6,17 @@ project=$(realpath "${1:?usage: graphics-review.sh PROJECT PAYLOAD NEW_OUTPUT_DI
 payload=$(realpath "${2:?missing city payload}")
 out=$(realpath -m "${3:?missing fresh output path}")
 test -f "$project/project.godot" && test -s "$payload" || exit 2
+profile=${4:-rookwich}
+case "$profile" in
+  rookwich|metropolis) ;;
+  *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
+esac
 mkdir "$out"
 exec > >(tee "$out/report.txt") 2>&1
 git -C "$tools" rev-parse HEAD
 git -C "$tools" status --short
 godot --version
-echo "SETTINGS renderer=gl_compatibility graphics=max resolution=1220x1080 weather=fair frames=3 LIFE_HIDE=traffic,flow names=off"
+echo "SETTINGS renderer=gl_compatibility graphics=max resolution=1220x1080 weather=fair month=9 frames=3 LIFE_HIDE=traffic,flow names=off"
 sha256sum "$payload"
 printf '[{"t":"names","on":false}]\n' > "$out/names.json"
 for test in "$tools"/check-*.gd; do
@@ -27,11 +32,17 @@ capture() {
   LIFE_HIDE=traffic,flow timeout 420 xvfb-run -a -s '-screen 0 1800x1800x24' godot \
     --path "$project" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1220x1080 -- \
     --shot="$out/$name.png" --frames=3 --payload-file="$payload" --msgs="$out/names.json" \
-    --eye="$eye" --graphics=max --time="$hour" --weather=fair > "$out/$name.log" 2>&1
+    --eye="$eye" --graphics=max --month=9 --time="$hour" --weather=fair > "$out/$name.log" 2>&1
   if grep 'ERROR:' "$out/$name.log"; then exit 1; fi
   test -s "$out/$name.png"
   grep 'SHOT draw calls' "$out/$name.log"
 }
-capture district -320,390,205,0,0,20 17.2
-capture courtyard -265,172,36,-235,131,10 13
+case "$profile" in
+  rookwich)
+    capture district -320,390,205,0,0,20 17.2
+    capture courtyard -265,172,36,-235,131,10 13 ;;
+  metropolis)
+    capture skyline -320,165,152,-51.784,-79.707,88 17.65
+    capture approach 165,-315,65,-51.784,-79.707,76 16 ;;
+esac
 echo 'Ready for visual review'

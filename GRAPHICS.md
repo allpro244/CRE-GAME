@@ -35,3 +35,12 @@ The district and courtyard views are calibrated to that map. The report captures
 - Check mesh bounds, shader loading, camera metadata and geometry counters before spending a full render. Serialize full city renders on software machines.
 - Compare small matched views first. Inspect native resolution for fine features, shimmer or artifacts. Keep a control and one candidate per hypothesis.
 - Pause changes whose benefit cannot be demonstrated here. Separate hardware-only work from software checks. Record rejected attempts to prevent repeated tuning.
+
+## Real high-rise test
+With the app dependencies installed, use the unmodified Sedgwick Reach generator for aerial and approach comparisons. Run from street-block. Use a new output directory for each revision.
+
+    bash tools/payload.sh 20261216 classic city metropolis /tmp/sedgwick.json
+    tools/graphics-review.sh PROJECT /tmp/sedgwick.json NEW_OUTPUT_DIRECTORY metropolis
+    python3 tools/compare-graphics.py OLD_OUTPUT_DIRECTORY NEW_OUTPUT_DIRECTORY
+
+The seed produced 13 properties taller than 80 m within 150 m of the camera target during development. Treat any staged tower scene separately. Fixed shots disable labels and moving traffic and use Compatibility, fair September weather, and max graphics. Check moving views and Forward+ separately.

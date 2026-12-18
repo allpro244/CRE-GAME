@@ -11,6 +11,7 @@ exec > >(tee "$out/report.txt") 2>&1
 git -C "$tools" rev-parse HEAD
 git -C "$tools" status --short
 godot --version
+echo "SETTINGS renderer=gl_compatibility graphics=max resolution=1220x1080 weather=fair frames=3 LIFE_HIDE=traffic,flow names=off"
 sha256sum "$payload"
 printf '[{"t":"names","on":false}]\n' > "$out/names.json"
 for test in "$tools"/check-*.gd; do

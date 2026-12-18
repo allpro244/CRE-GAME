@@ -972,7 +972,8 @@ Surf ground_floor(Ctx c, Surf S) {
 		float li = floor(c.m.x / lbb);
 		float lx = (fract(c.m.x / lbb) - 0.5) * lbb;
 		float ax = abs(lx);
-		bool dock = hash(vec2(li, c.seed * 7.0)) < 0.55 && li > 0.0 && li < ln - 1.0;
+		bool occupied = c.door_at < -1.5 ? mod(li,3.0) != 0.0 : hash(vec2(li,c.seed*7.0)) < 0.55;
+		bool dock = occupied && li > 0.0 && li < ln - 1.0;
 		float dtop = min(4.0, fh - 0.45);
 		const float DH = 1.2;   // the dock's height
 		if (dock) {
@@ -2265,7 +2266,7 @@ void fragment() {
 			g = mix(wv, g * 0.8 + vec3(0.08, 0.09, 0.1) * 0.35, avg);
 		}
 		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
-		if (c.kind == K_GRID || c.kind == K_CONTEMP) {
+		if (c.kind == K_GRID || c.kind == K_CONTEMP || c.kind == K_MIDC || c.kind == K_RIBBON) {
 			// Keep blinds behind the reveal, in shade even on a sunny face.
 			g = mix(FD.rgb * 0.52, g, 0.25);
 		}

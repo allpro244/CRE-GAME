@@ -1,7 +1,10 @@
 // The desktop's two Three.js viewers have their own painters. Keep the saved
 // Godot key intact and use the generated swatch for each named elevation.
 import { FACADE_STYLES } from "@/godot/facades";
-import { panelWall, brickWall, brownWallC, decoWallC, rockFaced, stoneWallC, type FamilySpec } from "@/design/facades";
+import {
+  TILE, boardFormed, brickWall, brownWallC, concreteFrame, decoWallC, enamelPanel,
+  glazedBrick, metalSeam, panelWall, rockFaced, stoneWallC, type FamilySpec, type Painter,
+} from "@/design/facades";
 
 type Elevation = Partial<FamilySpec> & { base: string };
 type Paint = (rgb: [number, number, number], alternate: boolean) => Elevation;
@@ -12,7 +15,70 @@ function tower(rgb: [number, number, number], base: string, bayW: number, glassC
     mullions: [base === "grid" ? 1 : 2, 1], reveal: w < 1 ? 0.48 : 0.1, lintel: "none" };
 }
 
+// Keep the opening dimensions aligned with the 3.6 m residential and office
+// grid and the 4.5 m factory grid. Industrial sills and heads are in metres.
+function postwar(width: number, height: number) {
+  return { x0: (1 - width) / 2, x1: (1 + width) / 2, y0: 0.52 - height / 2, y1: 0.52 + height / 2 };
+}
+function factory(width: number, sill: number, head: number) {
+  return { x0: (1 - width / 4.5) / 2, x1: (1 + width / 4.5) / 2, y0: sill / 3.55, y1: head / 3.55 };
+}
+
+const balcony: Painter = (g, w, h, _rnd, pc) => {
+  for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE * 2) {
+    const sill = y + TILE * 0.875;
+    g.fillStyle = "#30393e";
+    g.fillRect(x + 6, sill - 36, TILE - 12, 3);
+    for (let i = 0; i <= 19; i++) g.fillRect(x + 6 + i * 6, sill - 34, 2, 34);
+    g.fillStyle = "#ada89c";
+    g.fillRect(x + 4, sill, TILE - 8, 7);
+    g.fillStyle = "rgba(25,27,29,0.42)";
+    g.fillRect(x + 4, sill + 7, TILE - 8, 5);
+    if (pc) { pc.hg.fillStyle = "#ffffff"; pc.hg.fillRect(x + 4, sill, TILE - 8, 7); }
+  }
+};
+
 const painters: Record<string, Paint> = {
+  stuy: (rgb, alt) => ({
+    base: "whitebrick", wall: brickWall(rgb), bayW: 3.6, win: postwar(0.54, 0.56), mullions: [2, 2],
+    glassCol: alt ? "#475965" : "#52646a", frameCol: alt ? "#565c5e" : "#666864", lintel: "none",
+  }),
+  sutton: (rgb, alt) => ({
+    base: "whitebrick", wall: glazedBrick(rgb), bayW: 3.6, win: postwar(0.74, 0.79), mullions: [3, 1], over: balcony,
+    glassCol: alt ? "#465a67" : "#546775", frameCol: alt ? "#3c4147" : "#454b50", lintel: "none",
+  }),
+  avenue: (rgb, alt) => ({
+    base: "ribbon", wall: enamelPanel(alt ? [114,129,135] : [146,155,156], rgb), bayW: 3.6, win: postwar(0.96, 0.59),
+    mullions: [3, 1], glassCol: alt ? "#3f5564" : "#536976", frameCol: alt ? "#728187" : "#929b9c",
+  }),
+  madison: (rgb, alt) => ({
+    base: "midcentury", wall: enamelPanel(alt ? [73,62,52] : [40,45,50], rgb), bayW: 3.6, win: postwar(0.88, 0.76),
+    mullions: [2, 1], glassCol: alt ? "#544d48" : "#424e56", frameCol: alt ? "#493e34" : "#282d32", pier: [0.045, 0.17],
+  }),
+  waffle: (rgb, alt) => ({
+    base: "precast", wall: concreteFrame(rgb), bayW: 3.6, win: postwar(0.68, 0.64), mullions: [2, 1],
+    glassCol: alt ? "#374856" : "#415361", frameCol: alt ? "#3a4248" : "#5a534b", pop: [1, 0.28],
+  }),
+  breuer: (rgb, alt) => ({
+    base: "brutalist", wall: boardFormed(rgb), bayW: 3.6, win: postwar(0.74, 0.46), mullions: [3, 1],
+    glassCol: alt ? "#354658" : "#39444d", frameCol: alt ? "#33393c" : "#424644", brow: [1, 0.72],
+  }),
+  ind1: (rgb, alt) => ({
+    base: "industrial", wall: brickWall(rgb), bayW: 4.5, win: factory(2.7, 0.70, 2.85), mullions: [6, 4],
+    glassCol: alt ? "#49575a" : "#46575c", frameCol: alt ? "#3e4241" : "#393839", lintel: "hood", winStyle: "rect",
+  }),
+  ind2: (rgb, alt) => ({
+    base: "daylight", wall: concreteFrame(rgb), bayW: 4.5, win: factory(3.96, 0.48, 3.08), mullions: [8, 4],
+    glassCol: alt ? "#585e5d" : "#52676d", frameCol: alt ? "#4d4a40" : "#41484a", pier: [0.06, 0.22],
+  }),
+  ind3: (rgb, alt) => ({
+    base: "metalpanel", wall: metalSeam(rgb, 16), bayW: 4.5, win: factory(3.48, 0.63, 2.97), mullions: [6, 4],
+    glassCol: alt ? "#536975" : "#485966", frameCol: alt ? "#454f54" : "#34383a", winJitter: 0, pop: undefined, pier: [0.05, 0.18],
+  }),
+  ind4: (rgb, alt) => ({
+    base: "metalpanel", wall: metalSeam(rgb, 9), bayW: 4.5, win: factory(3.94, 1.94, 2.97), mullions: [5, 2],
+    glassCol: alt ? "#394d5c" : "#435968", frameCol: alt ? "#35424b" : "#495257", winJitter: 0, pop: undefined, brow: [1, 0.38],
+  }),
   terraces: (rgb, alt) => tower(rgb, "glass", 3.3, alt ? "#456170" : "#6e8996", alt ? "#26353e" : "#534639", 1, 0.8),
   recessed: (rgb, alt) => tower(rgb, "grid", 3.65, alt ? "#364550" : "#455869", alt ? "#353d43" : "#677379", 0.72, 0.73),
   parkstone: (rgb, alt) => tower(rgb, "stone", 3.15, alt ? "#394858" : "#475866", alt ? "#30393f" : "#54463a", 0.63, 0.7),
@@ -62,7 +128,7 @@ const painters: Record<string, Paint> = {
 export const deskFacades = new Map<string, Elevation>();
 for (const style of FACADE_STYLES) {
   const paint = painters[style.key];
-  if (!paint) continue;
+  if (!paint) throw new Error(`Missing desk preview for ${style.key}`);
   for (const v of style.variants) {
     const hex = parseInt(v.wall.slice(1), 16);
     const elevation = paint([hex >> 16, (hex >> 8) & 255, hex & 255], v.key !== style.key);

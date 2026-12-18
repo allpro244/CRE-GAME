@@ -207,15 +207,26 @@ jobs:
           path: ${{ runner.temp }}/typed-wasm
           retention-days: 1
 
-  # THE STANDING CHECKS ON RUST ALONE (TS_DELETE_MAP.md section 3): what each keeps proving once src/engine/ is
-  # deleted. No `pnpm engine` here on purpose: these harnesses load the typed Rust build through test/rs-engine.mjs and
-  # no TypeScript engine at all, so a step that still needs it fails here first. Runs where typed-build does (pushes to
-  # main), as the replays do; each harness's pull request carries its TypeScript-against-Rust proof.
-  # - conserve: three seeds, twenty years, the bot playing; every dollar reconciled (~6 min)
+  # THE STANDING CHECKS ON RUST ALONE (TS_DELETE_MAP.md sections 3 and 6): what each keeps proving once src/engine/
+  # is deleted. No `pnpm engine` here on purpose: these harnesses load the typed Rust build through test/rs-engine.mjs
+  # (ENGINE=rs) and no TypeScript engine at all, so a step that still needs it fails here first. Runs where typed-build
+  # does (pushes to main), as the replays do; each harness's pull request carries its TypeScript-against-Rust proof.
+  # One job a harness, side by side.
   rust-only:
     needs: typed-build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # three seeds, twenty years, the bot playing; every dollar reconciled (~6 min)
+          - part: conserve
+            cmd: node test/conserve.mjs
+          # pnpm gate's extension records: none outlives its building (one seed of the gate's two, 25 years; ~7 min)
+          - part: extleak
+            cmd: SEEDS=550991 HZ=300 node test/extleak.mjs
+    name: rust only (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -230,9 +241,11 @@ jobs:
         with:
           name: typed-wasm
           path: ${{ runner.temp }}/typed-wasm
-      - name: conserve on Rust alone (every dollar from somewhere; no TypeScript engine loaded)
+      - name: ${{ matrix.part }} on Rust alone (no TypeScript engine loaded)
         working-directory: broadway-and-wall
-        run: ENGINE=rs RS_TYPED="$RUNNER_TEMP/typed-wasm" node test/conserve.mjs
+        env:
+          ENGINE: rs
+        run: RS_TYPED="$RUNNER_TEMP/typed-wasm" ${{ matrix.cmd }}
 
   rust-steps:
     needs: typed-build

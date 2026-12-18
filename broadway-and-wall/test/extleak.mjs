@@ -2,6 +2,7 @@
 //
 //   node test/extleak.mjs            five seeds, fifty years
 //   SEEDS=11,22 HZ=1200 node ...
+//   ENGINE=rs node test/extleak.mjs  the game on Rust alone (test/rs-engine.mjs; no TypeScript engine loaded)
 //
 // `tickMaturities` files an extension under a prefixed key on `heldSince`, and
 // `tickRivals` reads "does this firm have ANY extended paper" to decide whether
@@ -13,13 +14,9 @@
 // the other five leave behind, and — the number that matters — how many
 // firm-months are swept by a record that does not correspond to any building
 // the firm still owns.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
-const { loadCity } = await import(join(HERE, "city.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+import { loadCity } from "./city.mjs";
+const E = await harnessEngine();
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22").split(",").map(Number);

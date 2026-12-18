@@ -2074,8 +2074,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			# Bronze ventilation grilles in the solid spandrel between
 			# office floors. Stay within the 1.7 m clear masonry zone.
 			if office and vid>=0 and not player_windows and bbl!="" and si.kind==FAC.K_BRUTAL and float(top_of_bbl.get(bbl,top))>=65.0 and roundi(f/fh2)%14==0 and f>base+0.9:
-				_band(mb,ring,street,f-0.73,f+0.75,0.35,_lin("40444a"),6)
-				_band(mb,ring,street,f+0.75,f+0.88,0.43,bc,4)
+				_band(mb,ring,street,f-0.36,f+0.38,0.32,bc.lerp(_lin("858991"),0.36),6)
+				_band(mb,ring,street,f+0.38,f+0.56,0.39,bc*1.1,4)
 			else:
 				_band(mb, ring, street, f - 0.12, f + 0.18, 0.16 if si["kind"] != FAC.K_BRUTAL else 0.3, bc * 1.02, 4)
 			f += fh2

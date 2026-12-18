@@ -94,7 +94,9 @@ for sign in [-1,1]:
 profile(0,0,[(1.83,14,14,shadow),(11.8,14,14,shadow),(13.6,11.2,12.2,zinc),
              (14.12,11.2,12.2,face)])
 for sign in [-1,1]:
-    for x in [-6.35,-3.4,3.4,6.35]:
+    for x in [-3.4,3.4]:
+        box(x,sign*7.07,1.8,.83,1.54,10.05,face)
+    for x in [-6.35,6.35]:
         profile(x,sign*7.07,[(1.8,.83,1.54,face),(11.85,.83,1.54,face),
                               (13.56,.64,.87,stone)])
 profile(0,0,[(14.11,9.6,9.8,grate),(18.6,9.6,9.8,grate),(18.6,10.3,10.5,bronze),
@@ -106,6 +108,9 @@ box(0,0,19.5,6.6,7.2,1.24,grate)
 # Offset communications mast with two changes in diameter.
 profile(-1.7,0,[(20.7,.83,.83,grate),(22,.83,.83,grate),(22.1,.31,.31,zinc),
                 (27.3,.26,.26,zinc),(27.4,.14,.14,shadow),(29,.14,.14,shadow)])
+# Through-louvres cover both recessed centre panels between the uprights.
+for j in range(4):
+    box(0,0,3.35+2.08*j,6.18,14.55,.34,zinc)
 emit('BreuerSummit')
 
 # Compact, asymmetric roof for smaller office blocks. The plant deck is

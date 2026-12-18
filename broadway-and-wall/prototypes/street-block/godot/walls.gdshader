@@ -27,6 +27,7 @@ uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divid
 uniform ivec2 revival_ids;
 uniform ivec4 screen_ids;
 uniform ivec2 district_range;
+uniform float room_gain = 0.09;
 uniform ivec4 ornate_base;
 uniform ivec4 ornate_alt;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
@@ -175,7 +176,7 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	if (!lit) inside *= mix(1.0, 0.35, dark);
 	float near = 0.0;   // 1 where a blind or curtain hangs right behind the glass, in daylight
 	if (blinds) {
-		// a roller blind or venetian at its own height in every window, a few right down, many up
+		// Office openings receive a shared suite seed. Homes retain individual blinds.
 		float bl = roller_fraction(r);
 		vec3 blc = mix(vec3(0.80, 0.76, 0.66), vec3(0.64, 0.66, 0.68), step(0.5, fract(r * 23.0)));
 		if (g.y > hi.y - bl * gs.y) {
@@ -204,7 +205,7 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 		}
 	}
 	// a lower sash pushed up for air: no glass there, the room seen straight, the meeting rails doubled
-	if (!office && blinds && fract(r * 67.0) < 0.1 && gs.y > 0.9) {
+	if (!office && blinds && fract(r * 67.0) < 0.045 && gs.y > 0.9) {
 		float op = gs.y * (0.25 + 0.2 * fract(r * 71.0));
 		if (gl.y < op) {
 			if (gl.y > op - 0.05) { s.alb = frame; s.rough = 0.5; s.metal = 0.2; s.emi = vec3(0.0); return s; }
@@ -224,8 +225,8 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	s.spec = 0.5;
 	s.emi = inside * (1.0 - fres * 0.8) * mix(0.1, 0.28, near) * (1.0 - cov);
 	if (!lit && dark < 0.5 && fract(r * 71.0) > 0.86 && near < 0.5) s.emi += vec3(0.05, 0.035, 0.015) * smoothstep(0.6, 0.0, length(vec2(g.x - (lo.x + hi.x) * 0.5, (g.y - lo.y) - gs.y * 0.3)));   // a lamp left on
-	s.alb *= mix(1.0, 0.6, near);   // less of the street mirrored where the blind is right behind it
-	s.spec = 0.5 * (0.35 + 0.65 * rec);
+	s.alb *= mix(1.0, office ? 0.90 : 0.76, near);
+	s.spec = mix((office ? 0.73 : 0.55) * (0.55 + 0.45 * rec), 0.5, cov);
 	s.alb = mix(s.alb, frame, cov);
 	s.rough = mix(s.rough, 0.5, cov);
 	return s;
@@ -1843,7 +1844,7 @@ Surf storey(Ctx c, Surf S) {
 		return s;
 	}
 	bool lit = c.r < c.occ && c.lit_floor;
-	bool office = c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL;
+	bool office = c.office_use || (c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL);
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
 	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
@@ -2253,6 +2254,9 @@ void fragment() {
 	c.wear = v_c1.a;
 	vec3 trim_in = v_c1.rgb;
 	if (fam_fixed >= 0) { c.gk = 0; c.door_at = -1.0; c.seed = fract(top * 0.137); c.wear = 0.3; trim_in = vec3(0.75, 0.72, 0.66); }
+	// One coating per building. Keep the family palette, with a small
+	// neutral-to-cool manufacturing variation shared by every elevation.
+	FD.rgb *= mix(vec3(1.06,1.01,0.94),vec3(0.91,1.00,1.08),c.seed);
 	c.fh = FB.x; c.FB = FB; c.FD = FD;
 	c.frame = FE.rgb; c.rustic = FE.a; c.accent = FG.rgb; c.pier = FG.a;
 	c.shutters = c.seed < FC.w;
@@ -2388,7 +2392,10 @@ void fragment() {
 	}
 	c.cell = floor(m.x / c.b);
 	c.px = (fract(m.x / c.b) - 0.5) * c.b;
-	c.r = hash(vec2(c.cell + c.seed * 91.0, c.fl + top));
+	// Shared electrical circuits and blinds across whole structural
+	// bays. Use a single deterministic ID on both sides of the LOD blend.
+	float room_cell = c.office_use ? floor(c.cell/3.0) : c.cell;
+	c.r = hash(vec2(room_cell + c.seed * 91.0, c.fl + top));
 	c.jit = FF.w * c.b * (hash(vec2(c.cell * 3.1 + c.seed, c.fl * 1.7)) - 0.5);
 	c.hw = c.b * FA.y * 0.5;
 	float wcen = FA.w * c.fh;
@@ -2497,8 +2504,7 @@ void fragment() {
 			// Madison has smoked glass across a continuous office floor.
 			// Keep daylight reflections in the dielectric response. A blind
 			// changes only the faint transmitted colour behind the glazing.
-			float suite = hash(vec2(floor(c.cell/3.0)+c.seed*13.0,c.fl+top));
-			float shade = mix(0.8*suite+0.2*c.r,0.5,avg);
+			float shade = mix(c.r,0.5,avg);
 			g = FD.rgb * mix(0.065,0.20,shade);
 		} else if (!curtain) {
 			// The glass reflects the actual sky. A blind behind it contributes
@@ -2510,7 +2516,7 @@ void fragment() {
 			float lit_room = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
 			float light_share = mix(lit_room,c.occ*(0.55+0.4*c.occ),avg);
 			room_light = transmitted(c,vec3(mix(0.12,0.55,blind)),light_share);
-			g = FD.rgb * mix(0.25,0.15,blind);
+			g = FD.rgb * mix(0.25,c.office_use ? 0.225 : 0.18,blind);
 		}
 		vec3 wavg = (c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
 		if (fluted && c.shape == W_RECT) {
@@ -2534,23 +2540,23 @@ void fragment() {
 			F.rough = mix(c.kind == K_TERRA ? mix(0.30,0.35,column) : 0.70,0.10,mask);
 		}
 		F.metal = 0.0;
-		F.spec = mix(0.5, 0.7, mask);
+		F.spec = mix(0.5, c.office_use ? 0.75 : 0.64, mask);
 		F.emi = mask * room_light;
 		if (c.kind == K_PRECAST) {
 			// PW5 has a 62 mm divider and a 253 mm splayed reveal.
 			// Group blinds by suite. Unresolved panes converge to the
 			// stack's mean instead of flickering between unrelated rooms.
-			float suite = suite_id(c);
+			float suite = c.r;
 			float resolved = 1.0-smoothstep(0.24,0.63,max(pixel_x/c.b,pixel_y/c.fh));
-			float shade = mix(0.32,shade_drop(c,suite),resolved);
+			float shade = mix(0.4,roller_fraction(suite),resolved);
 			float depth = backing_gain(c,pixel_x);
-			vec3 lite = FD.rgb * (0.13 + 0.34*shade) * depth;
+			vec3 lite = FD.rgb * (0.15 + 0.15*shade) * depth;
 			float reveal = strip_coverage(c.py-c.y1+0.12,0.12,pixel_y);
 			lite *= 1.0 - 0.38*reveal*resolved;
 			F.alb = mix(wavg,lite,mask);
 			F.spec = mix(0.5,0.84,mask);
 			F.rough = mix(0.79,mix(0.17,0.12,resolved),mask);
-			F.nm.xy += (vec2(suite,c.r)-0.5)*0.012*mask*resolved;
+			F.nm.xy += (vec2(hash(vec2(c.cell,c.fl)),suite)-0.5)*0.012*mask*resolved;
 			F.emi *= mix(0.64,1.0,shade);
 		}
 		if (c.kind == K_MIDC) {
@@ -2563,7 +2569,7 @@ void fragment() {
 			float vision = mix(wy,(c.y1-c.y0)/c.fh,floor_avg);
 			float pane_resolved = 1.0-smoothstep(0.35,0.8,pixel_x/(0.5*c.b));
 			float sash_id = hash(vec2(2.0*c.cell+step(0.0,c.px)+c.seed*23.0,c.fl+top));
-			float roller = mix(roller_fraction(suite_id(c)),roller_fraction(sash_id),0.18);
+			float roller = mix(roller_fraction(c.r),roller_fraction(sash_id),0.08);
 			float edge = mix(c.y1,c.y0,roller);
 			float blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,c.py-edge),0.32,avg);
 			// Slight differences in glazing alignment change the specular
@@ -2686,6 +2692,12 @@ void fragment() {
 			R.rough = mix(R.rough, 0.75, sn);
 			R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), sn);
 		}
+	}
+	// Upper-storey interiors only. Keep lobby lights, storefronts and
+	// signs at their authored brightness. Reflections use the exterior
+	// radiance independently of occupancy, weather and roller position.
+	if (c.body && m.y >= gfh) {
+		R.emi *= room_gain * (c.office_use ? 0.82 : 1.18);
 	}
 	RADIANCE = vec4(0.0);
 	if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && c.body && top>24.0

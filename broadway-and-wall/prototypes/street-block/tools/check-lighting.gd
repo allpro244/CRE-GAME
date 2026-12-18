@@ -152,6 +152,20 @@ func run() -> void:
 	scene._on_ipc('{"t":"graphics","q":"ultra"}')
 	expect(is_equal_approx(root.scaling_3d_scale, 2.0) and scene.sun.shadow_enabled and scene.env.sdfgi_enabled
 		and scene.env.ssr_enabled and scene.env.glow_enabled and scene.env.volumetric_fog_enabled, "reset overrides")
+	# Office and apartment windows share the daylight signal. Lights
+	# become legible as the sun falls toward the 4-degree evening limit.
+	scene.atmo.set_season(9)
+	scene.atmo.set_weather("fair")
+	var previous_gain := -1.0
+	for hour in [13.0,16.0,17.65,18.5,19.0]:
+		scene.atmo.set_time_of_day(hour)
+		var gain: float = walls.get_shader_parameter("room_gain")
+		expect(gain >= previous_gain-0.001 and gain<=0.49, "daylight fade %s" % hour)
+		expect(is_equal_approx(gain,scene.world.wall_mats["test"].get_shader_parameter("room_gain")), "landmark daylight")
+		if hour==13.0: expect(gain<=0.12 and gain>=0.05,"subdued midday windows")
+		if hour==19.0: expect(gain>0.4,"late light returns")
+		print("WINDOW hour=",hour," elevation=",scene.atmo.sun_el," gain=",gain)
+		previous_gain = gain
 	# Clear July afternoon, above the existing golden-hour adjustment.
 	scene.apply_graphics("high")
 	scene.atmo.set_season(7)

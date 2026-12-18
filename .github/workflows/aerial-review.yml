@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [metropolis, daylight]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -36,19 +40,19 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images
-          git fetch --depth=1 origin 54a46d15289b8b3464b73722ef4d6a62274de07d
+          git fetch --depth=1 origin e21f28521c70b438f9b657369c1b861342346ea0
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their version-specific assertions around the imported assets.
           inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,city.gd,shell.gd} tools/check-lighting.gd tools/check-skyline.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control metropolis
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
           git restore --source=HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate metropolis
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
           python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: aerial-review
+          name: aerial-review-${{ matrix.profile }}
           path: |
             /tmp/images/*/*.png
             /tmp/images/*/*.txt

@@ -366,8 +366,12 @@ func _update() -> void:
 	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
 		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
 		var blend := (0.5 if probes_enabled else 0.88) if detailed else 0.0
+		# The game clock stops at a 4 degree sun. Fade the light behind
+		# upper glazing continuously as exterior illumination falls.
+		var room_gain := lerpf(0.48, 0.09, smoothstep(4.0, 19.0, el)) * (1.0 + 0.36*dull)
 		var fixed: Dictionary = world.get("wall_mats")
 		for walls in [world.get("wall_mat")] + fixed.values():
+			walls.set_shader_parameter("room_gain", room_gain)
 			walls.set_shader_parameter("district_horizon", hor)
 			walls.set_shader_parameter("district_sun", sd)
 			walls.set_shader_parameter("district_clear", 1.0 - dull)

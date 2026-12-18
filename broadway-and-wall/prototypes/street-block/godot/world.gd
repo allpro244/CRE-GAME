@@ -2640,6 +2640,7 @@ func _build_cell(key: String) -> void:
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
 		var profile: Dictionary = skyline_roofs.get(bbl, {})
 		var crowned := is_same(profile.get("volume"), b)
+		var office := str(b["cls"]) == "office"
 		var cp := {} if crowned else _crown_plan(b, fam)
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
 		var b0 := float(b["base"])
@@ -2647,7 +2648,7 @@ func _build_cell(key: String) -> void:
 		if not ar.is_empty():
 			# the colonnade: the ground floor set back behind columns, the tower carried over it
 			cover_skip = key2
-			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2)
+			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2, -1, true, false, false, office)
 			cover_skip = ""
 			_arcade(mb, b["r2"], ar, _tint(key2), fam)
 			b0 = ar["h"] - 0.4
@@ -2657,12 +2658,12 @@ func _build_cell(key: String) -> void:
 		if pitch!="":
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, false, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
 		if crowned:
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
 		elif not cp.is_empty():
-			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
+			_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
 		for rq in rust_by_bbl.get(bbl, []):
 			if rust_mat == null:
 				rust_mat = ShaderMaterial.new()
@@ -2894,14 +2895,14 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	return {}
 
 
-func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void:
+func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office := false) -> void:
 	var deco: bool = style_info.get(fam, {}).get("kind", -1) == FAC.K_DECO
 	var nt: int = cp["tiers"].size()
 	for k in nt:
 		var t: Array = cp["tiers"][k]
 		# The index still contains the uncut upper storeys. Exclude just that
 		# volume from the setback's neighbour test, retaining adjoining wings.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid)
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, true, false, false, office)
 	if deco and nt > 0:
 		var tc: Color = style_info[fam]["trim"]
 		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
@@ -3401,7 +3402,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		var si: Dictionary = style_info.get(fam, style_info["brick"])
 		var fh: float = si["fh"]
 		var balconies: bool = "balconies" == str(d.get("depth", "")) or (d.get("depthAdd") is Array and (d["depthAdd"] as Array).has("balconies"))
-		var office := str(it["cls"])=="office" and fam.get_slice("#",0) in TOWERS
+		var office := str(it["cls"])=="office"
 		var top_ring: PackedVector2Array = spans[spans.size() - 1][0]
 		if roof=="sawtooth":
 			var plate := _cornered(top_ring,corner)
@@ -3416,11 +3417,11 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 				# THE BASE THEY CHOSE: a rusticated stone ground floor, or the lobby set back behind columns
 				var bh: float = fh * (2.0 if base_k == "columns" else 1.0)
 				if base_k == "stone":
-					_volume(mb, tr, 0.0, fh, "stone", tint, (gk & 15) == G_SHOP, false, false, gk, year, bbl)
+					_volume(mb, tr, 0.0, fh, "stone", tint, (gk & 15) == G_SHOP, false, false, gk, year, bbl, -1, true, false, false, office)
 				else:
 					var inner := Geometry2D.offset_polygon(tr, -3.0)
 					if not inner.is_empty():
-						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl)
+						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl, -1, true, false, false, office)
 						_arcade(mb, tr, {"inset": _ccw(inner[0]), "h": bh, "fh": fh}, tint, fam)
 				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"])
 			else:

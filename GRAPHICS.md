@@ -46,3 +46,32 @@ With the app dependencies installed, use the unmodified Sedgwick Reach generator
 The seed produced 13 properties taller than 80 m within 150 m of the camera target during development. Treat any staged tower scene separately. Fixed shots disable labels and moving traffic and use Compatibility, fair September weather, and max graphics. Check moving views and Forward+ separately.
 
 For a Forward+ High check, prefix the capture command with `REVIEW_RENDERER=forward_plus`. It allows ten frames for temporal history. Compare identical renderer profiles only. If Pillow is installed, the comparison also counts pixels whose brightest RGB channel is below 5/255. This is a daylight diagnostic only. Inspect the affected geometry before attributing changes to a shader. Dark interiors, deep shadows and intentional silhouettes are valid.
+
+## Aerial review, 18 December 2026
+
+The first control was `fix/city-facade-mix` at `eca24dc`. It already has a height field for district reflections, cloud shadows, AgX, metered exposure, high-detail Blender parts and multiple distance filters. The remaining skyline problem cuts across those systems. An oblique facade could lose entire floors when one bay compressed, and authored stonework could cover almost all of a wall shader. The 196.8 m precast tower on Sedgwick Reach lot 1001360002 is a useful test.
+
+- [Compatibility study](https://github.com/allpro244/CRE-GAME/actions/runs/50339477462) and [Forward+ High study](https://github.com/allpro244/CRE-GAME/actions/runs/50340372835) isolate the wall shader. Independent visual review found clearer Art Deco recesses and little change to the dominant precast tower. Clouds moved between captures. Compare facade crops only for these two runs.
+- [Integrated comparison](https://github.com/allpro244/CRE-GAME/actions/runs/50341140394) uses a fixed 60 Hz simulation step for both captures. It includes the original renderer and the revised renderer with updated precast panels, glazing and distance haze. The ten-frame warmup is for temporal history. The fixed step cannot measure throughput.
+- Reproduce with the metropolis profile above, seed 20261216, classic streets, September, fair weather, 1220 × 1080. The skyline camera is 152 m high at 17:39, the approach is 65 m high at 16:00. Payload SHA-256 is `bf4eba2e78b862c111437c688738c98c7c5dac613f9ee007825713a2d109ba3f`. Each run's aerial-review artifact contains the original PNGs, reports and logs.
+
+### Rendering and cost
+
+The six presets map to three lighting tiers. Max, Extreme and Ultra share the top lighting tier. Ultra draws four times the native pixels and retains large tower details to 850 m plus the batch radius. Advanced graphics can keep those meshes while changing the internal resolution. Compare Ultra Auto, Ultra 125% and Max on the same Windows route before recommending a target resolution. Use BENCH.md for stock presets. Bench mode intentionally ignores saved custom settings, so inspect customized settings separately in normal play.
+
+The screen-space and height-field reflections have different jobs. The height field estimates nearby massing and misses fine facade detail. Reflected water farther from shore relies on the procedural sky. Check reflections on a moving approach and while panning over the harbour. Check tree transitions at 120, 450 and 700 m, and street wear at 600 m. Review the first few frames after a zoom for temporal ghosting. These static studies do not test motion, Ultra GPU time or the Windows overlay.
+
+### Integration decision
+
+[HighPlant study](https://github.com/allpro244/CRE-GAME/actions/runs/50343884684) compares the original seed on the facade branch with a stepped Blender mechanical enclosure. Use the tower profile at revision `1d2f4ce` to repeat it. The new 780-triangle enclosure replaces the 788-triangle one only on sufficiently broad precast towers at least 170 m tall. The roof camera at 231 m shows the cooling banks, the skyline camera shows the silhouette. Both versions stayed at 1,408 roof-view draw calls. The shaft still repeats.
+
+[Current comparison](https://github.com/allpro244/CRE-GAME/actions/runs/50344410338) uses main `54a46d1` as the control and `d24a5fc` as the candidate. The additional district styles on main cause the generator to assign Breuer to the same lot. Compare only within each pair. No renderer changes were made to the generator's family selection.
+
+| Forward+ High, software Vulkan | Draw calls | Primitives | Reported video memory |
+| --- | ---: | ---: | ---: |
+| Skyline, both versions | 5,447 | 32,756,607 | 1,245 MB |
+| Approach, both versions | 5,054 | 35,274,496 | 1,245 MB |
+
+The shader can take three extra height samples for smooth district reflections. Equal geometry counts do not demonstrate equal GPU cost. Profile that change in motion on hardware. Software rendering disables the live reflection probes. No RTX timings have been obtained for these revisions.
+
+Keep this work under review. The Manhattan references have more varied silhouettes and distinct layers of sunlit and shaded glass. The main remaining issues are repetitive tall shafts, broad flat rooftop surfaces and weak directional variation in glazing. Use a second seed with more exposed curtain wall before changing glass response again.

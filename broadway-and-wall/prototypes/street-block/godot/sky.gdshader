@@ -43,7 +43,7 @@ vec3 air_light(float h, float mu, vec3 sun, vec3 beam) {
 	float path = inversesqrt(h*h + 0.008);
 	float sun_path = inversesqrt(sun.y*sun.y + 0.008);
 	vec3 rayleigh = vec3(0.052,0.118,0.268);
-	float g = 0.74;
+	float g = 0.81;
 	float mie_phase = (1.0-g*g)*pow(max(0.05,1.0+g*g-2.0*g*mu),-1.5);
 	float ray_phase = 0.75*(1.0 + mu*mu);
 	vec3 tau = rayleigh + vec3(aerosol_depth);
@@ -113,7 +113,10 @@ void sky() {
 	// Keep the palette at the waterline and in dense overcast. The
 	// cubemap uses the same phase response as the background.
 	float clear_air = 1.0-smoothstep(0.42,0.91,cover);
-	float phase_mix = 0.54*clear_air*smoothstep(-0.015,0.09,h);
+	// The authored solar aureole already carries the tight forward peak.
+	// Limit the additional path radiance near the disc and at low sun.
+	float phase_mix = mix(0.25,0.46,smoothstep(0.12,0.53,sd.y))*clear_air*smoothstep(-0.015,0.09,h);
+	phase_mix *= 1.0-0.68*smoothstep(0.84,1.0,mu);
 	col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
 	// below the horizon: the far ground and sea in haze
 	col = mix(col, ground_col, smoothstep(0.0, 0.14, -h));
@@ -152,7 +155,7 @@ void sky() {
 		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover);
 		// Open patches between cloud banks. Widen the optical transition
 		// at shallow angles so distant clouds resolve into a receding layer.
-		dens -= 0.036 * clear_air;
+		dens -= 0.016 * clear_air;
 		float c = smoothstep(-0.046, 0.098, dens);
 		float thick = smoothstep(0.015, 0.17, dens);
 		// Look toward the light for self-shadowing. Leave a cool underside
@@ -177,8 +180,8 @@ void sky() {
 		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
 		// Blend the lower cloud deck into the illuminated air above the shore.
-		float fade = smoothstep(0.008, 0.21, h);
-		cc = mix(col,cc,0.52+0.48*smoothstep(0.035,0.32,h));
+		float fade = smoothstep(0.008, 0.135, h);
+		cc = mix(col,cc,0.68+0.32*smoothstep(0.035,0.24,h));
 		occlusion = fade * c * (0.42 + 0.56 * thick);
 		col = mix(col, cc, c * fade * 0.97);
 		// overcast: the whole sky flattens to grey

@@ -470,8 +470,8 @@ func _update() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 240.0 / _haze
 	# At grazing light, separate the far blocks without moving the clear foreground boundary.
-	env.fog_depth_end = lerpf(4350.0, 2450.0, raking_sun) / _haze
-	env.fog_depth_curve = 0.75 if weather == "fog" else lerpf(1.04,0.86,raking_sun)
+	env.fog_depth_end = lerpf(4350.0, 2750.0, raking_sun) / _haze
+	env.fog_depth_curve = 0.75 if weather == "fog" else lerpf(1.04,1.12,raking_sun)
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
 	env.fog_aerial_perspective = 0.32 + 0.16*dull
 	if weather in ["rain", "snow"]:
@@ -482,7 +482,7 @@ func _update() -> void:
 		env.fog_depth_curve = 0.83 if weather == "rain" else 0.68
 		env.fog_density = 0.9
 		env.fog_aerial_perspective = 0.2
-	env.fog_sun_scatter = 0.28 * late_light + 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
+	env.fog_sun_scatter = 0.18 * late_light + 0.49 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]

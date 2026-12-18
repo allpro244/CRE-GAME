@@ -252,6 +252,36 @@ func run() -> void:
 		expect(depth>clear_depth and depth<=0.191,kind+" optical depth")
 		expect(scene.env.fog_depth_begin<scene.env.fog_depth_end,kind+" visibility")
 		if kind=="rain": expect(scene.env.volumetric_fog_anisotropy<0.36, "diffuse wet atmosphere")
+	check_visibility(scene)
 	bench.free()
 	print("LIGHT failures=", failures)
 	quit(1 if failures else 0)
+
+
+# Zoom, time and weather can all change independently. Ultra reaches
+# farther into the scene without increasing total volumetric extinction.
+func check_visibility(scene) -> void:
+	var checked := 0
+	var depths := {}
+	for quality in ["low","medium","high","max","extreme","ultra"]:
+		scene.apply_graphics(quality)
+		for month in [1,4,7,10]:
+			scene.atmo.set_season(month)
+			for weather in ["clear","fair","overcast","rain","snow","fog"]:
+				scene.atmo.set_weather(weather)
+				for hour in [7.0,13.0,17.65,18.42,19.0]:
+					scene.atmo.set_time_of_day(hour)
+					var e: Environment = scene.env
+					var key := [month,weather,hour]
+					var depth := e.volumetric_fog_length*e.volumetric_fog_density
+					var label: String = quality + " " + str(key)
+					if quality=="max": depths[key]=depth
+					if quality=="ultra": expect(absf(depths[key]-depth)<0.0001,label+" optical depth")
+					expect(depth>=0.0 and depth<0.5,label+" volume")
+					expect(scene.sun.light_energy>0.0 and is_finite(scene.sun.light_energy),label+" direct sun")
+					for dist in [0.0,180.0,380.0,650.0,1600.0]:
+						scene.atmo.set_view_dist(dist)
+						expect(e.fog_depth_begin>=0.0 and e.fog_depth_end>e.fog_depth_begin,label+" range "+str(dist))
+						expect(e.fog_density<=1.0 and e.fog_density>=0.0,label+" density "+str(dist))
+						checked+=1
+	print("Visibility cases ",checked)

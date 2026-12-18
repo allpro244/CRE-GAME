@@ -49,6 +49,16 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINE = join(ROOT, "src", "engine");
 const BASE = join(ROOT, "MECHANISM_BASELINE.json");
+// THE ENGINE'S SOURCE INCLUDES WHAT MOVED OUT OF IT (TS_RETIRE_PLAN.md step 5): the pure tables and helpers moved to
+// src/shared are still the engine's numbers (it re-exports them), so the audit reads them too, as "shared/<file>".
+const SHARED = join(ROOT, "src", "shared");
+const sources = () => [
+  ...readdirSync(ENGINE).filter((x) => x.endsWith(".ts")).sort(),
+  ...readdirSync(SHARED).filter((x) => x.endsWith(".ts")).sort().map((x) => `shared/${x}`),
+];
+const read = (f) => readFileSync(f.startsWith("shared/") ? join(SHARED, f.slice(7)) : join(ENGINE, f), "utf8");
+/** Where a file is, from the app's root. */
+const at = (f) => (f.startsWith("shared/") ? `src/${f}` : `src/engine/${f}`);
 
 /** Files that ARE the outside world (the nation's cycle, black swans, weather, and life and death: life.ts, step 8). */
 const OUTSIDE_FILES = new Set(["blackswans.ts", "swans.ts", "nation.ts", "weather.ts", "opening.ts", "life.ts"]);
@@ -92,9 +102,9 @@ function classify(file, code) {
 
 function scanDice() {
   const sites = [];
-  for (const f of readdirSync(ENGINE).filter((x) => x.endsWith(".ts")).sort()) {
+  for (const f of sources()) {
     if (SKIP_FILES.has(f)) continue;
-    const lines = readFileSync(join(ENGINE, f), "utf8").split("\n");
+    const lines = read(f).split("\n");
     let inBlock = false;
     lines.forEach((raw, i) => {
       let line = raw;
@@ -132,9 +142,9 @@ const TRIVIAL = /^(0|1|-1|2|12|100|1000|1e3|1e6|1_000_000|1_000|24|60|365|0\.5)$
 
 function scanConstants() {
   const out = [];
-  for (const f of readdirSync(ENGINE).filter((x) => x.endsWith(".ts")).sort()) {
+  for (const f of sources()) {
     if (SKIP_FILES.has(f)) continue;
-    const lines = readFileSync(join(ENGINE, f), "utf8").split("\n");
+    const lines = read(f).split("\n");
     for (let i = 0; i < lines.length; i++) {
       const m = lines[i].match(/^(?:export\s+)?const\s+([A-Z][A-Z0-9_]{2,})\s*(?::[^=]+)?=\s*(.*)$/);
       if (!m) continue;
@@ -202,8 +212,8 @@ const strayReach = dice.filter((x) => x.file !== "offmarket.ts" && /["']reach["'
 const args = process.argv.slice(2);
 if (args[0] === "--list") {
   const kind = args[1] ?? "coin";
-  const rows = kind === "unsourced" ? consts.filter((c) => !c.sourced).map((c) => `src/engine/${c.file}:${c.line}  ${c.name} = ${c.value}`)
-    : dice.filter((x) => x.kind === kind).map((x) => `src/engine/${x.file}:${x.line}  ${x.code}`);
+  const rows = kind === "unsourced" ? consts.filter((c) => !c.sourced).map((c) => `${at(c.file)}:${c.line}  ${c.name} = ${c.value}`)
+    : dice.filter((x) => x.kind === kind).map((x) => `${at(x.file)}:${x.line}  ${x.code}`);
   console.log(rows.join("\n"));
   console.log(`\n${rows.length} ${kind}`);
   process.exit(0);
@@ -233,7 +243,7 @@ lines.push("## Where they are (coins weighted ×3)");
 lines.push("");
 lines.push("| file | coins | draws | unsourced constants |");
 lines.push("|---|---|---|---|");
-for (const [f, r] of worst) lines.push(`| src/engine/${f} | ${r.coin} | ${r.draw} | ${r.unsourced} |`);
+for (const [f, r] of worst) lines.push(`| ${at(f)} | ${r.coin} | ${r.draw} | ${r.unsourced} |`);
 lines.push("");
 lines.push("Every site: `node tools/mechanism-audit.mjs --list coin` (or `draw`, `unsourced`). The classification is by the shape of the code and can be wrong at the margin — check a site before acting on it.");
 const md = lines.join("\n") + "\n";

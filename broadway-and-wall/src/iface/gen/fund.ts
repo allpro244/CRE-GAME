@@ -16,4 +16,5 @@ export const gpInterestInFund: typeof T.gpInterestInFund = via("gpInterestInFund
 export const lpWouldEndPeriod: typeof T.lpWouldEndPeriod = via("lpWouldEndPeriod", T.lpWouldEndPeriod, {"ret":"read","args":["json","json"]});
 export const raiseFund: typeof T.raiseFund = via("raiseFund", T.raiseFund, {"ret":"act","args":["state"]});
 export const splitCheques: typeof T.splitCheques = via("splitCheques", T.splitCheques, {"ret":"read","args":["state","json","json","json"]});
+export const successorBar: typeof T.successorBar = via("successorBar", T.successorBar, {"ret":"read","args":["json","json"]});
 export const waterfall: typeof T.waterfall = via("waterfall", T.waterfall, {"ret":"read","args":["json","json"]});

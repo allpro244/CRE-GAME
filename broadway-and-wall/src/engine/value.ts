@@ -1,5 +1,5 @@
-import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, MILL_RATE, TAX_RATE } from "../shared/value";
-export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS };
+import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, MILL_RATE, TAX_RATE, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX } from "../shared/value";
+export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX };
 // Valuation: honest economics, legible causality. Value = NOI ÷ cap rate;
 // land = lot area × evolved land $/sf. Every number here is traceable from
 // the parcel record and the market state — no hidden multipliers.
@@ -643,20 +643,6 @@ function optionValue(v: number, k: number, beta: number): { f: number; vStar: nu
   return { f: Math.pow(v / vStar, beta) * (vStar - k), vStar, exercise: false };
 }
 
-/**
- * THE SHAPE EACH USE HAS. Shops and sheds are flat — two floor plates is the
- * whole allowance, for the same reason in both cases: the use has a shape.
- * dev.ts re-exports these; they live here because the residual has to know
- * them or it prices a fringe lot as thirty storeys of shops.
- *
- * Getting this wrong was the first draft's biggest error and it is worth
- * writing down: the residual took the best use over the FULL envelope, so a
- * 15.7-FAR lot was priced as fifteen floor-plates of retail at $865/sf
- * against retail rents. That produced a land price nothing could pay, and
- * measurably: zero jobs pencilled anywhere in the city.
- */
-export const RETAIL_FLOORS_MAX = 2;
-export const INDUSTRIAL_FLOORS_MAX = 2;
 
 /** The four things anybody would consider building here. */
 const RESIDUAL_USES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];

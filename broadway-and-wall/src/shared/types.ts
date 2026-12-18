@@ -133,3 +133,6 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 export function monthLabel(m: number): string {
   return `${MONTH_NAMES[((m % 12) + 12) % 12]} ${START_YEAR + Math.floor(m / 12)}`;
 }
+
+/** Who writes construction paper in this town — the volume desk (lenders.ts re-exports it). */
+export const CONSTRUCTION_LENDER = "Alden Savings & Trust";

@@ -13,3 +13,5 @@ export const monthCashBit: typeof T.monthCashBit = via("monthCashBit", T.monthCa
 export const newGame: typeof T.newGame = via("newGame", T.newGame, {"ret":"state","args":["json","parcels","json","json","json"]});
 export const opportunitiesStop: typeof T.opportunitiesStop = via("opportunitiesStop", T.opportunitiesStop, {"ret":"read","args":["state"]});
 export const portfolioMonthlyCF: typeof T.portfolioMonthlyCF = via("portfolioMonthlyCF", T.portfolioMonthlyCF, {"ret":"read","args":["state","parcels"]});
+export const stopAt: typeof T.stopAt = via("stopAt", T.stopAt, {"ret":"read","args":["json","state","parcels"],"undef":true});
+export const stopRuleData: typeof T.stopRuleData = via("stopRuleData", T.stopRuleData, {"ret":"read","args":["state","parcels","json"]});

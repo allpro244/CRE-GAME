@@ -27,6 +27,9 @@ export default {
   gpInterestInFund: { read: true, noWhy: true, ts: (s, [nav]) => s.fund ? E.gpInterestInFund(s.fund, nav) : null, prep: viewState, cases: () => [[-1], [2e6], [3e7], [1e8]] },
   fundDeployment: { read: true, noWhy: true, ts: (s) => s.fund ? E.fundDeployment(s.fund, s.month) : null, prep: viewState, cases: () => [[]] },
   lpWouldEndPeriod: { read: true, noWhy: true, ts: (s) => s.fund ? E.lpWouldEndPeriod(s.fund, s.month) : null, prep: viewState, cases: () => [[]] },
+  // the month asked: the state's, before the fund was raised, and after its investment period
+  successorBar: { read: true, noWhy: true, ts: (s, [, m]) => s.fund ? E.successorBar(s.fund, m) : null, prep: viewState,
+    cases: (s) => [[null, s.month], [null, s.month - 30], [null, (s.fund?.investEndM ?? s.month) + 1]] },
   fundAdvanceCap: { read: true, noWhy: true, ts: (s) => s.fund ? E.fundAdvanceCap(s.fund) : null, prep: viewState, cases: () => [[]] },
   saleTaxQuote: { read: true, noWhy: true, ts: (s, [b, p]) => s.holdings[b] ? E.saleTaxQuote(s.holdings[b], p, s) : null, prep: taxState,
     cases: (s) => Object.keys(s.holdings ?? {}).slice(0, 3).flatMap((b) => [5e5, 4e6, 3e7].map((p) => [b, p])) },

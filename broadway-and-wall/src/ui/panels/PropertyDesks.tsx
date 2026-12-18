@@ -21,6 +21,8 @@ import { varianceQuote, varianceUse, varianceFindings, findingsLine, approvalCha
 import { bareLandRec, leasedFeeValue } from "@/engine/value";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 type AssembleCand = {
   bbl: string;
@@ -66,7 +68,7 @@ export function useAssembleCandidates(
     };
     // When there is nothing to assemble, `touch` is false and `game` is not a
     // dependency — Advance/news/cash must not rewalk. When there is, `game` is.
-  }, [touch, touch ? game : null, adjacency, bbl, parcels]);
+  }, [nativeReadsVersion(), touch, touch ? game : null, adjacency, bbl, parcels]);
 }
 
 /**
@@ -85,6 +87,7 @@ export function useAssembleCandidates(
  * and the cash statement can never disagree about a month that has happened.
  */
 export function AssetHistory({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const h = game.holdings[bbl];
   const rows = h?.hist ?? [];
@@ -177,6 +180,7 @@ export function AssetHistory({ bbl }: { bbl: string }) {
  * Doing nothing is also a choice, and it is the most expensive one.
  */
 export function WorkoutDesk({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const { cureDefault, askForbearance, handBackKeys } = useStore.getState();
@@ -282,6 +286,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
  * stranded. Commercial space only: flats let by the unit.
  */
 export function MinDealSize({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const h = game.holdings[bbl];
@@ -331,6 +336,7 @@ export function MinDealSize({ bbl }: { bbl: string }) {
  * of space now, and what you ask against the market.
  */
 export function LettingOdds({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const h = game.holdings[bbl];
@@ -369,6 +375,7 @@ export function LettingOdds({ bbl }: { bbl: string }) {
 }
 
 export function LeasingDesk({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const { prebuild, extendLease } = useStore.getState();
@@ -483,6 +490,7 @@ export function LeasingDesk({ bbl }: { bbl: string }) {
  * or not, because the read matters most BEFORE the money moves.
  */
 export function ResidualRead({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = resolveRec(parcels, game, bbl);
@@ -531,6 +539,7 @@ export function AssembleSection({
   /** Inside the Land desk — skip the outer deal chrome. */
   embedded?: boolean;
 }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const adjacency = useStore((s) => s.adjacency);
@@ -674,6 +683,7 @@ export function AssembleSection({
  * now says so on its overview, and opens the assembly there.
  */
 export function AssembleCard({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const adjacency = useStore((s) => s.adjacency);
   const [open, setOpen] = useState(false);
@@ -707,6 +717,7 @@ export function LandDesk({ bbl }: { bbl: string }) {
 }
 
 function LandDeskLive({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const adjacency = useStore((s) => s.adjacency);

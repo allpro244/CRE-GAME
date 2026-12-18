@@ -13,6 +13,7 @@ import { viewerCity } from "@/ui/panels/viewerCity";
 import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { useStore, type DesignPreview } from "@/state/store";
 import { START_YEAR } from "@/shared/types";
+import { useNativeReads } from "@/state/nativeReads";
 
 const FLOOR_M = 3.55;   // the storey the map draws player stock at (MapView)
 
@@ -26,6 +27,7 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
   /** the building to show instead of the studio's scheme: a job's, read from its record (file/JobStage.tsx) */
   scheme?: DesignPreview;
 }) {
+  useNativeReads();
   const kept = useStore((s) => s.designPreview);
   const p = scheme ?? kept;
   const month = useStore((s) => s.game?.month ?? 0);

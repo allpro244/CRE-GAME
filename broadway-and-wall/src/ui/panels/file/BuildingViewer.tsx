@@ -22,6 +22,7 @@ import { CLASS_COLOR } from "@/data/types";
 import { FLAT_LET, tenantFill } from "./colors";
 import type { FileRead, Lens, Pick, Seg } from "./read";
 import { pickKey } from "./Cutaway";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** Can this page draw the real building? (Only once the map's 3D city is up.) */
 export const canShowBuilding = (): boolean => !!viewerCity();
@@ -113,6 +114,7 @@ export interface ViewerProps {
 }
 
 export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, onFail }: ViewerProps) {
+  useNativeReads();
   const box = useRef<HTMLDivElement | null>(null);
   const rig = useRef<Rig | null>(null);
   const [spin, setSpin] = useState(false);

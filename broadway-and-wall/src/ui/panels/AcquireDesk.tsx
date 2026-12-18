@@ -1215,6 +1215,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
    *  override). Blind "make me an offer" bids no longer come through here. */
   bid?: number;
 }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const { buyOff } = useStore.getState();

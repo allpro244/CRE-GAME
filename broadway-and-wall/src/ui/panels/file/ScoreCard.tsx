@@ -13,6 +13,7 @@ import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, r
 import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
@@ -39,6 +40,7 @@ function newerNote(game: GameState, parcels: ParcelTable | null, rec: ParcelReco
 }
 
 export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding; game: GameState }) {
+  useNativeReads();
   const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;

@@ -66,7 +66,8 @@ def save(number, family=""):
     width, ceiling, spacing, offset = {
         "": (3.6,3.55,4,0), "Lobby": (6.5,3.35,7,8), "Roof": (3.6,1.85,4,16),
         "Loggia": (3.6,1.13,4,20), "Curve": (3.6,1.13,4,28), "Garden": (3.6,1.25,4,24),
-        "Sash": (3.6,3.55,4,28), "AC": (3.6,3.55,4,32)
+        "Sash": (3.6,3.55,4,28), "AC": (3.6,3.55,4,32),
+        "CityDeck": (3.6,1.35,4,36)
     }[family]
     assert all(abs(x)<=width*.5+1e-6 and 0<=z<=ceiling+1e-6 for x,y,z in verts)
     if family=="Lobby":
@@ -78,6 +79,7 @@ def save(number, family=""):
     verts.clear()
     faces.clear()
     slots.clear()
+    return mesh
 
 mid = .52*3.55
 def opening(ww,wh):
@@ -552,6 +554,47 @@ section(0,3.598,[(.008,.447),(.661,1.082),(.661,1.481),(.008,1.481)],"cement")
 box(0,.027,1.561,3.598,.199,.162,"iron")
 box(0,.007,1.738,3.598,.799,.202,"cement")
 save(6,"Roof")
+
+# Generated apartment towers. The light, unbroken slab edge at 200
+# Central Park South contrasts with the recess behind the rail. Share
+# the same opaque material across slab, smoked infill and metalwork
+# so every city cell needs just one surface for all its balcony bays.
+finish("citydeck", (1,1,1), .43, .14)
+deck_material = palette["citydeck"]
+nodes = deck_material.node_tree
+pigment = nodes.nodes.new("ShaderNodeVertexColor")
+pigment.layer_name = "Color"
+nodes.links.new(pigment.outputs["Color"],nodes.nodes["Principled BSDF"].inputs["Base Color"])
+deck_material.use_backface_culling = True
+
+# Sloping underside, broad fascia, easing at the upper edge. The guard
+# and handrail meet the next bay flush. Returns are fitted at runtime.
+section(0,3.6,[(0,0),(1.235,0),(1.35,.048),(1.35,.196),
+                (1.326,.22),(0,.22)],"citydeck")
+guard_start = len(verts)
+box(0,1.236,.766,3.6,.036,1.002,"citydeck")
+cap_start = len(verts)
+box(0,1.202,1.308,3.6,.104,.084,"citydeck")
+post_start = len(verts)
+box(0,1.218,.745,.046,.073,1.056,"citydeck")
+deck = save(1,"CityDeck")
+deck.calc_loop_triangles()
+assert len(deck.loop_triangles)<=60 and len(deck.materials)==1
+assert min(v.co.y for v in deck.vertices)>=-1.35001 and max(v.co.y for v in deck.vertices)==0
+paint = deck.color_attributes.new(name="Color",type="BYTE_COLOR",domain="CORNER")
+for poly in deck.polygons:
+    start = min(poly.vertices)
+    if start<guard_start:
+        rgb = "d3ccbf" if poly.normal.z>-.1 else "aca59c"
+    elif start<cap_start:
+        rgb = "36434a"
+    elif start<post_start:
+        rgb = "afafb0"
+    else:
+        rgb = "807b74"
+    value = tuple(n/255 for n in bytes.fromhex(rgb))+(1,)
+    for i in poly.loop_indices:
+        paint.data[i].color_srgb = value
 
 out = Path(__file__).resolve().parents[1]/"assets/kit/postwar.glb"
 bpy.ops.export_scene.gltf(filepath=str(out),export_format="GLB",export_animations=False,export_yup=True)

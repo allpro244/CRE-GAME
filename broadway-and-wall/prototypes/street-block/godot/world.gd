@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+	if part in ["PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1049,7 +1049,7 @@ func _finish_cell(chunk: MeshInstance3D) -> void:
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if child.name=="PW5":
+				if child.name in ["PW5","PWCityDeck1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -1651,6 +1651,52 @@ func _avenue_bays(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 		mb.tri(band_mat,g3(a.x,a.y,lo),g3(b.x,b.y,lo),g3(tip.x,tip.y,lo),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,cap)
 
 
+# Park South apartments in the generated city. Keep a vertical stack on
+# one side of an elevation so the other panes can reflect the skyline.
+func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: int, flip: bool) -> void:
+	var bays := floori(e.length()/3.6)
+	if bays<4: return
+	var axis := e.normalized()
+	var outward := Vector2(axis.y,-axis.x)
+	var count := clampi(floori(bays*0.54),2,4)
+	var span := e.length()/bays
+	var inset := 1 if flip else bays-count-1
+	var start := p+axis*span*inset
+	var end := start+axis*count*span
+	var first := maxi(2,ceili((base+0.3)/FLOOR_M))
+	var last := floori((top-2.8)/FLOOR_M)
+	if last<first: return
+	# The normal wall cover test allows partial obstructions. A balcony
+	# must clear its entire depth, including oblique neighboring wings.
+	var footprint := PackedVector2Array([start+outward*0.01,end+outward*0.01,end+outward*1.4,start+outward*1.4])
+	var bounds := Rect2(footprint[0],Vector2.ZERO)
+	for point in footprint: bounds=bounds.expand(point)
+	for x in range(floori(bounds.position.x/30),floori(bounds.end.x/30)+1):
+		for y in range(floori(bounds.position.y/30),floori(bounds.end.y/30)+1):
+			for other in bidx.get(Vector2i(x,y),[]):
+				if other[5]==vid or other[1]>=top or other[2]<first*FLOOR_M or not bounds.intersects(other[4]): continue
+				if not Geometry2D.intersect_polygons(footprint,other[0]).is_empty():
+					first=maxi(first,ceili((float(other[2])+0.3)/FLOOR_M))
+	var rail := _lin("54616a")
+	var coping := _lin("afafb0")
+	for floor_index in range(first,last+1):
+		var z := floor_index*FLOOR_M
+		for i in count:
+			var at := start+axis*span*(i+0.5)
+			_finish("PWCityDeck1",g3(at.x,at.y,z),axis,span/3.6)
+		for side in [-1,1]:
+			var a := start if side<0 else end
+			var b := a+outward*1.254
+			var n := Vector3(axis.x,0,-axis.y)*float(side)
+			var foot := g3(a.x,a.y,z+0.22)
+			var tip := g3(b.x,b.y,z+0.22)
+			# Return the same 84 mm silver coping as the Blender panel.
+			var up := Vector3.UP*1.046
+			var cap := up+Vector3.UP*0.084
+			for sign_ in [-1,1]:
+				mb.quad(pier_metal,foot,tip,tip+up,foot+up,n*float(sign_),ZUV,Vector2.ZERO,rail)
+				mb.quad(pier_metal,foot+up,tip+up,tip+cap,foot+cap,n*float(sign_),ZUV,Vector2.ZERO,coping)
+
 func _has_gallery(b: Dictionary, fam: String) -> bool:
 	return str(b["cls"]) in ["multifamily","mixed","residential"] and str(b["deco"])=="" \
 		and float(b["base"])<0.5 and absf(float(b["height"])-_top_of(b))<0.1 \
@@ -1887,6 +1933,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_shaft_piers(p,e,base,top,fam,tower)
 			if tower and style_key=="avenue":
 				_avenue_bays(mb,p,e,base,top,fam,col,Color(fid,G_NONE,-1,wall_seed),c1,bc)
+		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] and style_key=="parksouth" and float(top_of_bbl.get(bbl,top))>45.0:
+			_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]

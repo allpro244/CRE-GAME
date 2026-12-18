@@ -252,3 +252,24 @@ an index by obligor would serve all three), `pow`/`exp`/`log` 9%.
 Proofs: `test/rs-step.mjs --steps tickHouseholdRegister,tickRivals,reviewTape,tickOffTape --months 12`, 936 replays,
 every value as TypeScript; `test/rs-drive.mjs --held --months 6 --seeds 550991,12007`, the months Rust drives are
 the months TypeScript plays.
+
+## 11. What can run side by side (2026-12-17, map only, nothing changed)
+
+From the month-60 callgrind profile (section 10). The rule: a month byte for byte the same on 1 core or many.
+
+| step | share of month | random draws | side by side? |
+|---|---|---|---|
+| households | ~17% | one stream, 170 draw sites, household by household | no, not without a stream per household (plays differently: owner's call) |
+| bid rounds (`bid_round`: every firm's bid on a listing; called from the firms step and the review tape) | ~21% | none | **yes**: each firm's room, ticket, limit and bid only read the state; the bids are then sorted, which fixes the order |
+| firms step, outside its bid rounds | ~10% | some | later, case by case |
+| review tape, outside its bid rounds | ~8% | some | later |
+| off-tape deals | ~12% | some | later |
+| desk calls (one closure, 300,000 calls) | ~5% | none seen | candidate after the bid rounds |
+
+What stands in the way of the bid rounds, all in engine-rs's per-thread data (25 `thread_local!`s):
+- loaded data a worker thread would not have: the town's geometry (`lots.rs GEO`), the land markets (`land/mod.rs MARKETS`), the owners' register (`owners.rs REG`), held as `Rc` (one thread only); they need `Arc` or a copy per worker;
+- one flag that changes results: `dealview.rs OUTSIDE` (a scope counter read by the bids) must be passed to the workers;
+- caches that are safe to rebuild per worker (same values, only cost): `ROOM_MEMO`, `FOUND`, `BROKER_OF`, `LAND_PSF`, `KERNELS`, `POWS`, `LOC_MEMO`, the town snapshot;
+- `looks` (the tape look book) is written per firm inside the loop: its writes must be gathered and applied in firm order afterwards.
+
+Plan: a pool sized to the machine (cores minus one for Godot, minus one for the panels), first used for the per-firm part of `bid_round` with the results put back in firm order, proved by running every month with 1 worker and with N and comparing the state byte for byte (`native-bench THREADS` already compares months). Expected: the ~21% shrinks toward 21%/workers, so at most ~15-18% off the month on 8 cores, plus whatever the next candidates give.

@@ -11,12 +11,17 @@ case "$profile" in
   rookwich|metropolis) ;;
   *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
 esac
+case "${REVIEW_RENDERER:-gl_compatibility}" in
+  gl_compatibility) renderer=gl_compatibility; frames=3; quality=max ;;
+  forward_plus) renderer=forward_plus; frames=10; quality=high ;;
+  *) echo "Expected gl_compatibility or forward_plus" >&2; exit 2 ;;
+esac
 mkdir "$out"
 exec > >(tee "$out/report.txt") 2>&1
 git -C "$tools" rev-parse HEAD
 git -C "$tools" status --short
 godot --version
-echo "SETTINGS renderer=gl_compatibility graphics=max resolution=1220x1080 weather=fair month=9 frames=3 LIFE_HIDE=traffic,flow names=off"
+echo "SETTINGS renderer=$renderer graphics=$quality resolution=1220x1080 weather=fair month=9 frames=$frames LIFE_HIDE=traffic,flow names=off"
 sha256sum "$payload"
 printf '[{"t":"names","on":false}]\n' > "$out/names.json"
 for test in "$tools"/check-*.gd; do
@@ -30,9 +35,9 @@ capture() {
   local name=$1 eye=$2 hour=$3
   echo "$name $eye $hour"
   LIFE_HIDE=traffic,flow timeout 420 xvfb-run -a -s '-screen 0 1800x1800x24' godot \
-    --path "$project" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1220x1080 -- \
-    --shot="$out/$name.png" --frames=3 --payload-file="$payload" --msgs="$out/names.json" \
-    --eye="$eye" --graphics=max --month=9 --time="$hour" --weather=fair > "$out/$name.log" 2>&1
+    --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution 1220x1080 -- \
+    --shot="$out/$name.png" --frames="$frames" --payload-file="$payload" --msgs="$out/names.json" \
+    --eye="$eye" --graphics="$quality" --month=9 --time="$hour" --weather=fair > "$out/$name.log" 2>&1
   if grep 'ERROR:' "$out/$name.log"; then exit 1; fi
   test -s "$out/$name.png"
   grep 'SHOT draw calls' "$out/$name.log"

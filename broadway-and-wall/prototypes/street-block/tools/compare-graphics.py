@@ -30,7 +30,7 @@ def capture_settings(folder, name):
     log = folder / (name + ".log")
     if log.is_file():
         for line in log.read_text().splitlines():
-            if "Using Device:" in line:
+            if "Using Device:" in line or "Using Device #" in line:
                 facts[name + " renderer"] = line
             if "ERROR:" in line:
                 raise ValueError(f"{log} contains {line}")
@@ -78,6 +78,21 @@ def read_report(path):
     return settings, counts
 
 
+def near_black(folder, name):
+    """Optional visual warning for daylight shots. Real shadows are also dark."""
+    try:
+        from PIL import Image, ImageChops
+    except ImportError:
+        return None
+    path = (folder if folder.is_dir() else folder.parent) / (name + ".png")
+    if not path.is_file():
+        return None
+    with Image.open(path) as image:
+        r, g, b = image.convert("RGB").split()
+        brightest = ImageChops.lighter(r, ImageChops.lighter(g, b))
+        return sum(brightest.histogram()[:5])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
@@ -105,6 +120,10 @@ def main():
     failed = False
     for name, initial in before.items():
         print(name)
+        dark_a = near_black(args.baseline, name)
+        dark_b = near_black(args.candidate, name)
+        if dark_a is not None and dark_b is not None:
+            print(f"  Near-black pixels (inspect visually) {dark_a:,} -> {dark_b:,}")
         for field, old, new in zip(FIELDS, initial, after[name]):
             delta = new - old
             rate = f"{100*delta/old:+.2f}%" if old else "n/a"

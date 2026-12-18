@@ -44,3 +44,5 @@ With the app dependencies installed, use the unmodified Sedgwick Reach generator
     python3 tools/compare-graphics.py OLD_OUTPUT_DIRECTORY NEW_OUTPUT_DIRECTORY
 
 The seed produced 13 properties taller than 80 m within 150 m of the camera target during development. Treat any staged tower scene separately. Fixed shots disable labels and moving traffic and use Compatibility, fair September weather, and max graphics. Check moving views and Forward+ separately.
+
+For a Forward+ High check, prefix the capture command with `REVIEW_RENDERER=forward_plus`. It allows ten frames for temporal history. Compare identical renderer profiles only. If Pillow is installed, the comparison also counts pixels whose brightest RGB channel is below 5/255. This is a daylight diagnostic only. Inspect the affected geometry before attributing changes to a shader. Dark interiors, deep shadows and intentional silhouettes are valid.

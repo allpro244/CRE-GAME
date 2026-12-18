@@ -257,7 +257,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			set_time_of_day(hours - 0.5)
 
 
-func set_tier(t: int) -> void:
+func set_tier(t: int, disabled: Array = []) -> void:
 	tier = t
 	var vp := get_viewport()
 	# Tier 2 glass gets a finer environment map. Reuse it across changes
@@ -265,20 +265,20 @@ func set_tier(t: int) -> void:
 	var radiance := Sky.RADIANCE_SIZE_256 if t==2 else Sky.RADIANCE_SIZE_128
 	if env.sky and env.sky.radiance_size!=radiance:
 		env.sky.radiance_size=radiance
-	env.ssao_enabled = t >= 1
-	env.ssil_enabled = t == 2
+	env.ssao_enabled = t >= 1 and "ao" not in disabled
+	env.ssil_enabled = t == 2 and "gi" not in disabled
 	sky_mat.set_shader_parameter("volume_enabled", t == 2 and not OS.get_cmdline_user_args().has("--flat-clouds"))
 	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
-	env.ssr_enabled = t >= 1
+	env.ssr_enabled = t >= 1 and "ssr" not in disabled
 	env.ssr_max_steps = 32 if t == 1 else 64
-	env.sdfgi_enabled = t == 2
+	env.sdfgi_enabled = t == 2 and "gi" not in disabled
 	# light shafts (sun through volumetric haze) on high only: they cost a froxel pass
-	env.volumetric_fog_enabled = t == 2
+	env.volumetric_fog_enabled = t == 2 and "fog" not in disabled
 	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_anisotropy = 0.7          # forward-scattering: beams toward the sun
 	env.volumetric_fog_sky_affect = 0.0
-	env.glow_enabled = true
+	env.glow_enabled = "glow" not in disabled
 	for i in 7:
 		env.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.3, 0.0][i] if (t >= 1 or i < 5) else 0.0)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS

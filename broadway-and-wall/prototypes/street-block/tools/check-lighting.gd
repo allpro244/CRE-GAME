@@ -133,6 +133,25 @@ func run() -> void:
 			expect(img != null and not img.is_empty(), q + " readback")
 			if img != null:
 				img.save_png("user://lighting-" + q + ".png")
+	# Exercise the desktop JSON path, including the tier reapplication on town rebuild.
+	scene._on_ipc(JSON.stringify({"t":"graphics", "q":"ultra", "overrides":{
+		"scale":125, "aa":"fxaa", "disabled":["shadows","gi","fog","ao","ssr","glow","exposure"]}}))
+	scene.apply_tier(scene.tier)
+	expect(is_equal_approx(root.scaling_3d_scale, 1.25), "custom scale")
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		expect(root.msaa_3d == Viewport.MSAA_2X and not root.use_taa, "Compatibility AA fallback")
+	else:
+		expect(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and not root.use_taa, "FXAA only")
+	expect(not scene.sun.shadow_enabled and scene.cam.attributes == null, "custom shadows and exposure")
+	expect(not scene.env.sdfgi_enabled and not scene.env.ssil_enabled, "custom GI")
+	expect(not scene.env.ssr_enabled and not scene.env.ssao_enabled, "custom screen effects")
+	expect(not scene.env.volumetric_fog_enabled and not scene.env.glow_enabled, "custom fog and glow")
+	scene.apply_graphics("medium", {"aa":"off"})
+	expect(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED and root.msaa_3d == Viewport.MSAA_DISABLED
+		and not root.use_taa and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "AA off")
+	scene._on_ipc('{"t":"graphics","q":"ultra"}')
+	expect(is_equal_approx(root.scaling_3d_scale, 2.0) and scene.sun.shadow_enabled and scene.env.sdfgi_enabled
+		and scene.env.ssr_enabled and scene.env.glow_enabled and scene.env.volumetric_fog_enabled, "reset overrides")
 	# Clear July afternoon, above the existing golden-hour adjustment.
 	scene.apply_graphics("high")
 	scene.atmo.set_season(7)

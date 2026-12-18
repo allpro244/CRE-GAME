@@ -293,7 +293,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				atmo.set_sky(m)
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
-			apply_graphics(str(m.get("q", "")))
+			apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
 		"display":
 			# the game's Display setting: windowed or fullscreen (DISPLAY, below)
 			set_display(str(m.get("mode", "")))

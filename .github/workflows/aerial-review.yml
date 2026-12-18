@@ -31,6 +31,8 @@ jobs:
           sh tools/fetch-assets.sh
           bash tools/shell-dev.sh /tmp/dev
       - name: Matched facade control and candidate
+        env:
+          REVIEW_RENDERER: forward_plus
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images

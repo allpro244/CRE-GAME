@@ -1433,6 +1433,7 @@ Surf storey(Ctx c, Surf S) {
 	// windows at the pavement, iron grilles over the ground-floor glass on most of them
 	bool walkup_gf = c.gk == G_DOOR && c.fl == 0.0 && (c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_ROMAN || c.kind == K_CLAP || c.kind == K_STUCCO || c.kind == K_TUDOR);
 	if (walkup_gf) {
+		if (abs(c.m.x - c.px - c.door_at) < 0.01) return S;
 		y0 = max(y0, 1.15);
 		y1 = max(y1, y0 + 1.3);
 		float bq = abs(c.px - c.jit);
@@ -1460,6 +1461,16 @@ Surf storey(Ctx c, Surf S) {
 	if (shape == W_TRIPLE) { float tw = 2.0 * hw / 3.0; sub = clamp(round(q.x / tw), -1.0, 1.0) * tw; q.x -= sub; hw = tw * 0.5 - 0.06; shape = W_RECT; }
 	if (shape == W_CHICAGO) shape = W_RECT;
 	bool in_open = in_shape(q, hw, y0, y1, shape);
+	// Twin lancets and an oculus under the main pointed arch.
+	if (shape == W_POINT && in_open && c.fl >= 1.0) {
+		vec2 tracery = vec2(abs(q.x), q.y-y1) / hw;
+		float eye = length(tracery - vec2(0.0,-0.55));
+		float head = length(vec2(abs(tracery.x-0.5)+0.25, max(0.0,tracery.y+1.47)));
+		if (abs(eye-0.245)<0.045 || (tracery.y > -1.47 && abs(head-0.72)<0.045)
+				|| (tracery.y < -1.4 && tracery.x<0.055)) {
+			return flat_surf(c.tr * (eye < 0.24 ? 0.65 : 0.94),0.72);
+		}
+	}
 	// a window box on the sill of the odd apartment: a painted or terra-cotta trough, and what grows
 	// in it spilling over the lower glass (geraniums, ivy)
 	bool homey = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_STUCCO || c.kind == K_CLAP || c.kind == K_ROMAN || c.kind == K_TUDOR || c.kind == K_MODERNE;
@@ -1507,7 +1518,7 @@ Surf storey(Ctx c, Surf S) {
 			if (abs(qx) < ow + 0.18 && c.py > y1 + arc - 0.02 && c.py < y1 + arc + 0.26) { W.alb = c.tr * (c.py < y1 + arc + 0.05 ? 0.7 : 1.0); W.nm = flatn; }
 			if (abs(abs(qx) - ow - 0.12) < 0.07 && c.py > y1 - 0.3 && c.py < y1 + 0.1) { W.alb = c.tr * 0.85; W.nm = flatn; }   // the ears
 		}
-		if (c.kind == K_STONE && abs(qx) < ow + 0.16 && c.py > y0 - 0.1 && c.py < y1 + 0.16) { W.alb = c.tr * (abs(qx) < ow + 0.04 && c.py < y1 + 0.04 ? 0.82 : 1.0); W.nm = flatn; }   // the architrave
+		if (c.kind == K_STONE && shape != W_POINT && abs(qx) < ow + 0.16 && c.py > y0 - 0.1 && c.py < y1 + 0.16) { W.alb = c.tr * (abs(qx) < ow + 0.04 && c.py < y1 + 0.04 ? 0.82 : 1.0); W.nm = flatn; }   // the architrave
 		if (shape == W_ARCH && c.kind != K_STUCCO) {
 			// voussoirs round the arch
 			float yc = y1 - hw;
@@ -1962,6 +1973,8 @@ void fragment() {
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
 	c.n = max(1.0, floor(len / bay));
+	// Reserve a complete central bay for a residential portal, including basement glazing.
+	if (c.gk == G_DOOR && c.fl == 0.0 && abs(c.door_at - len*0.5) < 0.01 && mod(c.n,2.0) == 0.0) c.n += 1.0;
 	c.b = len / c.n;
 	c.cell = floor(m.x / c.b);
 	c.px = (fract(m.x / c.b) - 0.5) * c.b;
@@ -1976,7 +1989,7 @@ void fragment() {
 	// ground floor (taller windows, a pediment), a squat attic storey under the cornice
 	bool tiered = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_STUCCO || c.kind == K_CASTIRON;
 	float attic = floor((top - 1.05) / c.fh);
-	if (tiered && len > 12.0) {
+	if (tiered && c.shape != W_POINT && !(c.kind == K_ROMAN && FA.x > 3.5) && len > 12.0) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
 		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }

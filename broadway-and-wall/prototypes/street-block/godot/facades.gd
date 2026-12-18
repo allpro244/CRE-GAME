@@ -37,6 +37,18 @@ const FAMS := {
 	"brick": {"pal": ["a15337"], "trim": "ddc8a7", "frame": "35403c", "acc": "373636", "corn": "stone",
 		"ww": 0.49, "wh": 0.61, "rev": 0.31, "px": 2.0, "py": 3.0, "rust": 1.0},
 	"brick#tan": {"pal": ["c6a581"], "trim": "f2dfbb", "frame": "614137", "acc": "72373a"},
+	"roman": {"k": K_ROMAN, "tex": T_BROWN, "pal": ["803d32"], "trim": "ca996c", "acc": "41342d", "frame": "41342d",
+		"bay": 3.55, "ww": 0.67, "wh": 0.69, "wc": 0.49, "shape": W_ARCH, "lint": L_NONE, "px": 3.0, "py": 3.0, "rev": 0.38, "corn": "corbel", "para": 0.52},
+	"roman#buff": {"pal": ["c29a6d"], "trim": "e6d2ad", "acc": "424a3c", "frame": "424a3c"},
+	"beaux": {"k": K_STONE, "tex": T_COURSED, "ts": 2.6, "pal": ["d9cfb8"], "trim": "f1e7d1", "frame": "42675e", "acc": "42675e",
+		"bay": 2.86, "ww": 0.48, "wh": 0.64, "lint": L_PED, "rust": 1.0, "px": 2.0, "py": 4.0, "rev": 0.32, "corn": "stone", "para": 0.28},
+	"beaux#park": {"pal": ["a59c90"], "trim": "ded0b8", "frame": "303336", "acc": "303336"},
+	"gothic": {"k": K_STONE, "tex": T_COURSED, "ts": 2.2, "pal": ["878c8b"], "trim": "c5c6bf", "acc": "303639", "frame": "303639",
+		"bay": 2.35, "ww": 0.58, "wh": 0.78, "wc": 0.48, "shape": W_POINT, "lint": L_NONE, "px": 2.0, "py": 4.0, "rev": 0.36, "corn": "coping", "para": 0.62},
+	"gothic#red": {"tex": T_RED, "ts": 1.0, "pal": ["904736"], "trim": "d7c6a1", "acc": "263f37", "frame": "263f37"},
+	"artdeco": {"k": K_DECO, "tex": T_CLEANBRICK, "pal": ["d2b88a"], "trim": "b18d52", "frame": "2d3030", "acc": "2d3030",
+		"bay": 2.36, "ww": 0.59, "wh": 0.70, "shape": W_RECT, "lint": L_NONE, "px": 2.0, "py": 3.0, "corn": "deco", "para": 0.66},
+	"artdeco#midnight": {"pal": ["45494b"], "trim": "c5a064", "frame": "282d33", "acc": "599486"},
 	# a job site's slab and the unknown
 	"concrete": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "rc": 0.0, "pal": ["c8c8c8"], "lint": L_NONE, "corn": "coping", "para": 0.0, "awn": 0.0},
 }

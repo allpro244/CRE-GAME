@@ -676,10 +676,154 @@ func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
 		mb.quad(awning_mat, a + e1, b + e1, b + e0, a + e0, sd[0].normalized(), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col)
 
 
+const ORNATE := ["roman", "beaux", "gothic", "artdeco"]
+
+# Square-section mouldings in the local coordinates of one exposed elevation.
+func _relief(mb: MB, origin: Vector2, t: Vector2, x: float, width: float, low: float, high: float, depth: float, color: Color, profile := 0) -> void:
+	if high <= low: return
+	var at := origin + t*x
+	_band(mb, PackedVector2Array([at-t*width*0.5,at+t*width*0.5]), [true,false], low, high, depth, color, profile)
+
+# Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
+func _arch(mb: MB, at: Vector2, t: Vector2, spring: float, radius: float, pointed: bool, trim: Color) -> void:
+	var n := Vector3(t.y,0,t.x)
+	var center := g3(at.x,at.y,spring)
+	var u := Vector3(t.x,0,-t.y)
+	var limit := acos(1.0/3.0) if pointed else PI*0.5
+	for sign_x in [-1.0,1.0]:
+		var axis := u*float(sign_x)
+		var r := radius*(1.5 if pointed else 1.0)
+		var foot := center-axis*(r-radius)
+		for j in 8:
+			var a := limit*j/8.0
+			var b := limit*(j+1)/8.0
+			var va := axis*cos(a)+Vector3.UP*sin(a)
+			var vb := axis*cos(b)+Vector3.UP*sin(b)
+			var ext := n*(0.22 if j==7 else 0.16)
+			var inner := foot+va*r
+			var end := foot+vb*r
+			var thick := 0.13 if pointed else 0.21
+			var outer := inner+va*thick
+			var tip := end+vb*thick
+			var shade := trim*(0.84 if j%2 else 1.0)
+			mb.quad(band_mat, inner+ext,end+ext,tip+ext,outer+ext,n,ZUV,Vector2.ZERO,shade)
+			mb.quad(band_mat, inner,end,end+ext,inner+ext,-va,ZUV,Vector2.ZERO,shade*0.72)
+			mb.quad(band_mat, outer,tip,tip+ext,outer+ext,va,ZUV,Vector2.ZERO,shade)
+
+func _ornament(mb: MB, p: Vector2, e: Vector2, base: float, top: float, roofed: bool, fam: String, si: Dictionary, trim: Color, wall: Color) -> void:
+	var style := fam.get_slice("#",0)
+	var length := e.length()
+	var t := e/length
+	var count := maxi(1,floori(length/float(si["bay"])))
+	var span := length/count
+	var start := maxf(base,FLOOR_M)
+	var accent := _lin(FAC.row(fam)["acc"])
+	accent.a = 0.0  # plain metal for _bar
+	var mid := length*0.5
+	if top-start < 1.0: return
+	for j in count+1:
+		var edge := j==0 or j==count
+		var x := clampf(j*span,0.24,length-0.24)
+		var rank := mini(j,count-j)
+		match style:
+			"roman":
+				_relief(mb,p,t,x,0.45,start,top-0.55,0.18,wall)
+				for y in range(ceili(start/FLOOR_M),floori(top/FLOOR_M)):
+					var spring := (y+0.835)*FLOOR_M-span*0.335
+					_relief(mb,p,t,x,0.67,spring-0.23,spring,0.29,trim,2)
+					if j<count and span<4.8:
+						_arch(mb,p+t*span*(j+0.5),t,spring,span*0.335,false,trim)
+			"beaux":
+				for offset in [-0.15,0.15]:
+					_relief(mb,p,t,x+offset,0.235,start,top-1.0,0.23,trim)
+				_relief(mb,p,t,x,0.72,start,start+0.4,0.37,trim,1)
+				_relief(mb,p,t,x,0.77,top-1.52,top-1.03,0.4,trim,3)
+				if roofed:
+					_relief(mb,p,t,x,0.46,top+0.18,top+1.02,0.24,trim)
+					for k in 1 if edge else 2:
+						_relief(mb,p,t,x+0.25*k,0.14,start+0.25,top-1.45,0.26,wall)
+			"gothic":
+				var h := top+(1.29 if edge or j%3==0 else 0.56) if roofed else top-0.3
+				_relief(mb,p,t,x,0.39,start,h,0.32,trim)
+				_relief(mb,p,t,x,0.16,start,h,0.44,wall)
+				_relief(mb,p,t,x,0.49,h-0.21,h,0.48,trim,2)
+				if roofed:
+					for k in 4:
+						_relief(mb,p,t,x,0.39-0.09*k,h+k*0.16,h+(k+1)*0.16,0.39-k*0.06,trim)
+				if j<count and span<3.5:
+					var y := floori(top/FLOOR_M)-1
+					if y*FLOOR_M>=start:
+						_arch(mb,p+t*span*(j+0.5),t,(y+0.87)*FLOOR_M-span*0.29*1.3,span*0.29,true,trim)
+			"artdeco":
+				var h := top+0.83+minf(rank,3.0)*0.56 if roofed else top-0.1
+				_relief(mb,p,t,x,0.48,start,h,0.28,wall)
+				_relief(mb,p,t,x,0.22,start,h,0.37,trim)
+				_relief(mb,p,t,x,0.08,start,h-0.32,0.41,accent)
+				if roofed:
+					_relief(mb,p,t,x,0.53,h-0.21,h,0.42,trim,2)
+					if j<count:
+						var cap := top+0.7+mini(3,mini(j,count-j-1))*0.56
+						_relief(mb,p,t,(j+0.5)*span,span,top+0.14,cap,0.13,accent)
+						_relief(mb,p,t,(j+0.5)*span,span,cap-0.18,cap,0.21,trim)
+						# Bronze chevrons climb the stepped parapet.
+						var normal := Vector3(t.y,0,t.x)
+						var axis := Vector3(t.x,0,-t.y)
+						var ridge := g3(p.x,p.y,cap-0.26)+axis*(j+0.5)*span+normal*0.19
+						for k in mini(4,mini(j,count-j-1)+1):
+							var point := ridge-Vector3.UP*k*0.29
+							for side in [-1.0,1.0]:
+								var foot := point+axis*float(side)*(span*0.5-0.18)-Vector3.UP*0.44
+								mb.quad(band_mat,point,foot,foot-Vector3.UP*0.10,point-Vector3.UP*0.10,normal,ZUV,Vector2.ZERO,trim)
+	if style=="beaux" and roofed:
+		var posts := ceili(length/0.39)
+		for j in posts:
+			_relief(mb,p,t,(j+0.5)*length/posts,0.14,top+0.26,top+0.89,0.14,trim)
+		_relief(mb,p,t,mid,length,top+0.85,top+1.0,0.27,trim,2)
+		# Project the central pavilion above the balustrade, with a recessed tympanum.
+		var half := minf(length*0.43,span*1.42)
+		var axis := Vector3(t.x,0,-t.y)
+		var normal := Vector3(t.y,0,t.x)
+		var center := g3(p.x,p.y,top+0.60)+axis*mid+normal*0.46
+		var apex := center+Vector3.UP*half*0.34
+		mb.tri(band_mat, center-axis*half,center+axis*half,apex,normal,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,wall*0.75)
+		_relief(mb,p,t,mid,half*2,top+0.14,top+0.66,0.53,trim,2)
+		for side in [-1.0,1.0]:
+			var foot := center+axis*half*float(side)
+			var rise := Vector3.UP*0.18
+			mb.quad(band_mat,foot,apex,apex+rise,foot+rise,normal,ZUV,Vector2.ZERO,trim)
+			mb.quad(band_mat,foot+rise,apex+rise,apex+rise-normal*0.57,foot+rise-normal*0.57,Vector3.UP,ZUV,Vector2.ZERO,trim)
+		# Fan of carved stone rays and a central boss.
+		for k in 13:
+			var angle := PI*(k+1)/14.0
+			var ray := axis*cos(angle)+Vector3.UP*sin(angle)
+			var root := center+normal*0.03+Vector3.UP*0.09
+			var tip := root+ray*half*0.24
+			mb.tri(band_mat,root,tip-axis*0.07,tip+axis*0.07,normal,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
+		if base<0.5 and top>3.0*FLOOR_M and length>4.0:
+			# A piano nobile balcony with an iron rail above the shop or entry.
+			var width := minf(length-0.6,span*3.0)
+			var level := FLOOR_M+0.43
+			_relief(mb,p,t,mid,width,level-0.21,level,0.84,trim,2)
+			var left := center+normal*0.32-axis*width*0.5
+			left.y = level
+			var bars := ceili(width/0.17)
+			for k in bars+1:
+				var post := left+axis*width*k/bars
+				_bar(mb,post,post+Vector3.UP*0.93,0.036,accent)
+			for height in [0.13,0.78,0.93]:
+				var rail := left+Vector3.UP*float(height)
+				_bar(mb,rail,rail+axis*width,0.055,accent)
+				for end in [rail,rail+axis*width]:
+					_bar(mb,end,end-normal*0.78,0.055,accent)
+
+
 # Projected trim around the residential door. Dimensions follow the shader's
 # 1.24 m opening and 0.68 m stoop. Shopfronts retain their own surround.
 func _portal(mb: MB, at: Vector2, t: Vector2, fam: String, trim: Color) -> void:
 	var style := fam.get_slice("#",0)
+	if style in ["roman","gothic"]:
+		_arch(mb,at,t,2.28 if style=="roman" else 2.10,0.79,style=="gothic",trim)
+	if style=="beaux": style="italianate"
 	var paint := _lin(FAC.row(fam)["acc"])
 	var mask := [true, false]
 	for side in [-1.0, 1.0]:
@@ -784,9 +928,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			g = (gk & 15) if i == door_wall else (gk >> 4)
 			if i == door_wall and (g == G_LOBBY or g == G_DOOR):
 				door_at = L * 0.5
-				if g == G_DOOR and L > 9.0:
+				if g == G_DOOR and L > 9.0 and fam.get_slice("#",0) not in ORNATE:
 					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
-		if door_at >= 0.0 and g == G_DOOR and top >= 3.5 and fam.get_slice("#",0) in ["italianate","queenanne","federal","brick"]:
+		if door_at >= 0.0 and g == G_DOOR and top >= 3.5 and fam.get_slice("#",0) in ["italianate","queenanne","federal","brick"] + ORNATE:
 			_portal(mb,p+e*(door_at/L),e/L,fam,bc)
 		# corners: 16 if the wall before this one also faces the street (a street corner at the
 		# wall's start), 128 if the wall after it does (at its end)
@@ -843,6 +987,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				var lip := Vector3.UP * 0.17
 				mb.quad(band_mat,foot,apex,apex+lip,foot+lip,n,ZUV,Vector2.ZERO,bc)
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
+		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
+			_ornament(mb,p,e,base,top,is_roof,fam,si,bc,wc)
 		if para > 0.25:
 			# the parapet's inner face, seen from the roof and from above
 			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
@@ -1215,7 +1361,7 @@ func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, y
 		var length: float = opens[0][0]
 		var t := (ring[(i+1)%ring.size()]-ring[i]).normalized()
 		var normal := Vector2(t.y,-t.x)
-		var frac := 0.5 if length <= 9.0 else (0.25 if _tint(bbl).b < 0.5 else 0.75)
+		var frac := 0.5 if length <= 9.0 or fam.get_slice("#",0) in ORNATE else (0.25 if _tint(bbl).b < 0.5 else 0.75)
 		var at := ring[i]+t*length*frac+normal*0.02
 		sink.append(["steps", g3(at.x,at.y,KERB_H-0.05), atan2(normal.x,-normal.y)])
 	dyn_props[bbl] = sink
@@ -1953,7 +2099,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		if bool(it.get("shops", false)):
 			gk = G_SHOP | (G_SHOP << 4)
 		elif str(it["cls"]) in ["multifamily", "residential", "mixed"]:
-			gk = G_DOOR
+			gk = G_LOBBY if fam.begins_with("artdeco") else G_DOOR
 		elif it.has("shops"):
 			gk = G_LOBBY if (gk & 15) == G_SHOP else (gk & 15)
 		if it.get("fp") is Array and (it["fp"] as Array).size() >= 3:

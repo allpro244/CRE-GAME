@@ -9,5 +9,13 @@ export const GODOT_FACADE_ROWS: readonly { key: string; wall: string; trim: stri
   { key: "queenanne#gold", wall: "#d4a45a", trim: "#f1dcb0" },
   { key: "brick", wall: "#a15337", trim: "#ddc8a7" },
   { key: "brick#tan", wall: "#c6a581", trim: "#f2dfbb" },
+  { key: "roman", wall: "#803d32", trim: "#ca996c" },
+  { key: "roman#buff", wall: "#c29a6d", trim: "#e6d2ad" },
+  { key: "beaux", wall: "#d9cfb8", trim: "#f1e7d1" },
+  { key: "beaux#park", wall: "#a59c90", trim: "#ded0b8" },
+  { key: "gothic", wall: "#878c8b", trim: "#c5c6bf" },
+  { key: "gothic#red", wall: "#904736", trim: "#d7c6a1" },
+  { key: "artdeco", wall: "#d2b88a", trim: "#b18d52" },
+  { key: "artdeco#midnight", wall: "#45494b", trim: "#c5a064" },
   { key: "concrete", wall: "#c8c8c8", trim: "#d8cfbc" },
 ];

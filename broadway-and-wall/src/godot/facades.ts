@@ -10,7 +10,7 @@ import { GODOT_FACADE_ROWS } from "./facades.gen";
 
 export const FACADE_GROUPS = [
   { key: "street", name: "Row house & walk-up" },
-  { key: "ornament", name: "Pre-war ornament" },
+  { key: "ornament", name: "Ornate Masonry" },
   { key: "works", name: "Industrial" },
   { key: "postwar", name: "Post-war" },
   { key: "glass", name: "Glass" },
@@ -30,6 +30,10 @@ const BOOK: Record<string, Entry> = {
   federal: ["street", "Federal Townhouse", "1790–1850", 6, "Beacon Hill", { ivory: "West Village" }],
   queenanne: ["street", "Queen Anne Victorian", "1880–1910", 7, "Brooklyn Heritage", { gold: "Back Bay Gold" }],
   brick: ["street", "Renaissance Revival", "1890–1930", 12, "SoHo Russet", { tan: "Upper West Side" }],
+  roman: ["ornament", "Romanesque Revival", "Round arches and carved stone", Infinity, "Oxblood", { buff: "Buff Sandstone" }],
+  beaux: ["ornament", "Beaux-Arts", "Paired pilasters and balustrades", Infinity, "Parisian Ivory", { park: "Park Avenue" }],
+  gothic: ["ornament", "Gothic Revival", "Pointed arches and pinnacles", Infinity, "Cathedral Gray", { red: "Collegiate Red" }],
+  artdeco: ["ornament", "Art Deco", "Fluted piers and stepped crown", Infinity, "Champagne", { midnight: "Midnight" }],
 };
 
 const rowOf = new Map(GODOT_FACADE_ROWS.map((r) => [r.key, r]));

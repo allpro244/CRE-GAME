@@ -21,7 +21,7 @@ import type { ParcelTable } from "@/data/types";
 import { cityValueToReplacement } from "@/iface/gen/dev";
 import { standardsWord, underwritingStandards } from "@/iface/gen/debt";
 import { shortIndexOf } from "@/iface/gen/market";
-import { openingVac } from "@/engine/market";
+import { openingVac } from "@/shared/market";
 import { CITY_STOCK, SECTOR_LABEL } from "@/shared/market";
 import { availability, deliverySchedule, legDemand, legRent, legVacancy, marketBalance, monthsOfSupply, submarkets } from "@/iface/gen/space";
 import { resolveRec, portfolioMark } from "@/iface/gen/value";

@@ -75,8 +75,6 @@ const HAND = {
   "cycleDigest:deliveriesThisMonth": { args: ["part:developments", "state"] },
   "cycleDigest:cityDeliveriesThisMonth": { args: ["part:cityJobs", "state"] },
   "cycleDigest:cycleDigest": { args: ["state", "part:econ.capRate,econ.cityVac,econ.indexRate"] },
-  // the state typed by its part (setup); the arm reads the held state's
-  "setup:isIronman": { args: ["state"] },
   // newGoal's arm takes whether a state was given
   "goals:newGoal": { args: ["json", "json", "flag"] },
   // a listing as its bbl, a holder's name, a building's condition index, a row of the books by its place

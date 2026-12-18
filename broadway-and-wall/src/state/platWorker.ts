@@ -9,11 +9,6 @@
  */
 import { makeCity } from "@/citygen/index.mjs";
 import { platPreviewSVG } from "@/citygen/platPreview.mjs";
-import { initEcon, openingPriceLevel } from "@/engine/market";
-import { assetValue, initialCondition } from "@/iface/gen/value";
-import { normalizeParcels } from "@/engine/mix";
-import type { GameState } from "@/shared/engineTypes";
-import type { ParcelTable } from "@/data/types";
 
 export type PlatRequest = { island: string; seed: number; size: string; dev: string; parks?: string; streets?: string };
 /** This town's opening prices at one price level: office rent $/sf a year, and the median built lot at the street's value. */
@@ -37,48 +32,11 @@ export function drawPlat(r: PlatRequest, withPrices = false): PlatReply {
 function cutPlat(r: PlatRequest): { reply: PlatReply; prices: () => PlatReply["prices"] } {
   const city = makeCity(r.island, r.seed, { size: r.size, density: r.dev, parks: r.parks, streets: r.streets });
   const reply: PlatReply = platPreviewSVG(city);
-  // the map still stands without its prices
-  const prices = () => { try { return townPrices(normalizeParcels(city.parcels as ParcelTable)); } catch { return undefined; } };
+  // THE TOWN'S OPENING PRICES (the engine's initEcon at three run seeds, priced by assetValue) were TypeScript's,
+  // run here in the worker; the worker holds no engine now (TS_RETIRE_PLAN.md step 5), so the setup screen shows the
+  // map without them until Rust's opening pieces (openingPriceLevel, openingEcon) answer on the page
+  const prices = (): PlatReply["prices"] => undefined;
   return { reply, prices };
-}
-
-/**
- * WHAT THE OPENING CHEQUE BUYS IN THIS TOWN (setup screen, 2026-11-20).
- *
- * The town's price level is `openingPriceLevel(runSeed)`, and the run's seed
- * is drawn fresh at Break ground (state/store.ts startRun), so the setup page
- * cannot know the exact dollar — only this town's prices at each dollar. So
- * the engine's own opening (`initEcon` on this very parcel table) is run at
- * three run seeds: the ones whose price level sits at the 10th, 50th and 90th
- * percentile of the engine's own draw, found by sampling it. Nothing here is
- * a number of the page's: rent is the opening office rent index, the building
- * is the median `assetValue` of the town's built lots on opening day.
- */
-export function townPrices(parcels: ParcelTable): { lo: TownPrices; mid: TownPrices; hi: TownPrices } {
-  const at = (seed: number): TownPrices => {
-    const e = initEcon({ seed } as GameState, parcels);
-    const v: number[] = [];
-    for (const k in parcels) {
-      const rec = parcels[k];
-      if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-      const x = assetValue(rec, e, initialCondition(rec));
-      if (x > 0 && Number.isFinite(x)) v.push(x);
-    }
-    v.sort((a, b) => a - b);
-    return { officePsf: e.rentIdx.office, building: v.length ? v[v.length >> 1] : 0 };
-  };
-  const [lo, mid, hi] = priceLevelSeeds();
-  return { lo: at(lo), mid: at(mid), hi: at(hi) };
-}
-
-let quantileSeeds: [number, number, number] | null = null;
-/** Run seeds whose price level sits at the 10th, 50th and 90th percentile of openingPriceLevel over 2,001 seeds. */
-function priceLevelSeeds(): [number, number, number] {
-  if (quantileSeeds) return quantileSeeds;
-  const n = 2001;
-  const xs = Array.from({ length: n }, (_, i) => ({ seed: i + 1, p: openingPriceLevel(i + 1) })).sort((a, b) => a.p - b.p);
-  const q = (f: number) => xs[Math.round(f * (n - 1))]!.seed;
-  return (quantileSeeds = [q(0.1), q(0.5), q(0.9)]);
 }
 
 if (typeof document === "undefined" && typeof self !== "undefined") {

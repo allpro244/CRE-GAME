@@ -29,3 +29,21 @@ export const MIN_COVERAGE = 0.6;
 export function maxRetailShare(floors: number): number {
   return floors > 0 ? Math.min(1, RETAIL_FLOORS_MAX / floors) : 1;
 }
+
+/** The mixed programme's default stack (moved from engine/proforma.ts MIXED_STACK). */
+const MIXED_STACK_SHARED: import("@/shared/engineTypes").UseMix = { retail: 0.15, office: 0.45, multifamily: 0.40 };
+/**
+ * A programme's mix (moved from engine/proforma.ts devMix and normalizeMix, no game state): one use is a mix of one;
+ * "mixed" is the custom split, normalised and floored (a leg under 3% is a lobby, not a use), or the default stack.
+ */
+export function devMix(use: import("@/shared/engineTypes").DevUse, custom?: import("@/shared/engineTypes").UseMix): import("@/shared/engineTypes").UseMix {
+  if (use !== "mixed") return { [use]: 1 };
+  if (!custom) return { ...MIXED_STACK_SHARED };
+  type K = keyof typeof custom;
+  const keys = (Object.keys(custom) as K[]).filter((k) => (custom[k] ?? 0) >= 0.03);
+  const tot = keys.reduce((a, k) => a + (custom[k] ?? 0), 0);
+  if (!keys.length || tot <= 0) return { ...MIXED_STACK_SHARED };
+  const out: typeof custom = {};
+  for (const k of keys) out[k] = +((custom[k] ?? 0) / tot).toFixed(4);
+  return out;
+}

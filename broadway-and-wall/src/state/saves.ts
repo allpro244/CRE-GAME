@@ -1,11 +1,12 @@
 /**
  * THE SAVES ON DISK (TS_RETIRE_PLAN.md step 5: storage is the page's, not the engine's). IndexedDB, the saves list's
- * records, and a save as a file. What a save holds and how an old one is read back (packSaveState, migrateSaveState,
- * prepareSaveForResume) stays with the engine's save.ts; this file only writes and reads it. Moved verbatim.
+ * records, and a save as a file. A save is the state as the game holds it (typed columns unpacked; IndexedDB clones
+ * them, a file carries them as base64); reading one back (households' columns, the firm ledger's rows, a save's
+ * version) is the engine's: Rust's load_save (creation/load.rs), through prepareSaveForResume (state/nativeLoad.ts).
+ * The TypeScript engine's packing (save.ts packSaveState) went with it; Rust reads both packed and unpacked saves.
  */
 import type { GameState } from "@/shared/types/engine/types";
 import { describeSetup } from "@/shared/setup";
-import { packSaveState, migrateSaveState } from "@/engine/save";
 const DB = "broadway-and-wall";
 const STORE = "saves";
 /**
@@ -81,7 +82,7 @@ export async function saveGame(slot: string, state: GameState): Promise<SaveCost
   let syncMs = 0;
   await txn([STORE, META], "readwrite", (t) => {
     const t1 = Date.now();
-    putSave(t, slot, packSaveState(state), Date.now());
+    putSave(t, slot, state, Date.now());
     syncMs = Date.now() - t1;
   });
   return { syncMs, totalMs: Date.now() - t0 };
@@ -91,7 +92,7 @@ export async function loadGame(slot: string): Promise<GameState | null> {
   try {
     const rec = await tx<{ state: GameState } | undefined>("readonly", (s) => s.get(slot) as IDBRequest<{ state: GameState } | undefined>);
     if (!rec?.state) return null;
-    return migrateSaveState(rec.state);
+    return rec.state;
   } catch {
     return null;
   }
@@ -161,7 +162,7 @@ function b64Of(u8: Uint8Array): string {
   return btoa(s);
 }
 export function exportSaveText(state: GameState): string {
-  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state: packSaveState(state) }, (_k, val) => {
+  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state }, (_k, val) => {
     if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
       const v = val as unknown as { constructor: { name: string }; buffer: ArrayBuffer; byteOffset: number; byteLength: number };
       return { __ta: v.constructor.name, b64: b64Of(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };

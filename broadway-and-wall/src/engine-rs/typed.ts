@@ -7,7 +7,7 @@
  *
  * Null when it is not there or will not load: the month then runs in TypeScript, as it does without the switch.
  */
-import type { RsEngine } from "@/engine/rsDrive";
+import type { RsEngine } from "@/shared/types/engine/rsDrive";
 
 /** Where the typed build is served from, beside the page. */
 export function typedEngineBase(): string {

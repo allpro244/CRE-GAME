@@ -87,10 +87,12 @@ jobs:
           (cd broadway-and-wall/engine-rs && (wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force))
       # the last build's outputs (owner, 2026-12-16: builds too slow): release.sh skips each step whose inputs
       # are unchanged (its .stamp-* files), and Godot's import cache in out/proj reimports only what changed
+      # The building kit comes from this checkout. Never restore an older GLB over it.
       - uses: actions/cache@v4
         with:
           path: |
             broadway-and-wall/prototypes/street-block/assets
+            !broadway-and-wall/prototypes/street-block/assets/kit/**
             broadway-and-wall/prototypes/street-block/.stamp-*
             broadway-and-wall/public/engine-rs-typed
             broadway-and-wall/dist

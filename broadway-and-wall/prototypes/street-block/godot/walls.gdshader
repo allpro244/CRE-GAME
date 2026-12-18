@@ -1350,7 +1350,10 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	// Keep a finite GGX lobe even on resolved units. Once individual
 	// panes merge, transfer the spread of their normals to roughness.
 	Surf s = flat_surf(tint, mix(0.155,0.11 + 0.018 * tilt.y,resolved));
-	s.nm.xy += (tilt * 0.012 + bow * 0.010) * (0.5 * resolved / depth_scale);
+	// Float glass on a unitized curtain wall can catch a narrow sun
+	// reflection on one panel while the adjacent panel misses it.
+	float alignment = c.kind == K_CURTAIN && !bronze_wall(c) ? 0.030 : 0.012;
+	s.nm.xy += (tilt * alignment + bow * 0.010) * (0.5 * resolved / depth_scale);
 	// Dielectric outer lite. Leave reflections entirely to the renderer
 	// (probes, SSR or future traced rays). Only interior light uses emission.
 	s.alb *= mix(0.47, 0.32, coating);

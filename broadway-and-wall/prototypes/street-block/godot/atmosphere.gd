@@ -387,6 +387,14 @@ func _update() -> void:
 	sky_mat.set_shader_parameter("sun_col", beam)
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("cover", _cover)
+	# Bound the optical depth for the sky independently of ground visibility.
+	sky_mat.set_shader_parameter("aerosol_depth", clampf(0.085 * sqrt(_haze),0.045,0.19))
+	var ultra_air: bool = tier == 2 and is_instance_valid(world) and world.get("finish_quality") == "ultra"
+	sky_mat.set_shader_parameter("cloud_steps",10 if ultra_air else 6)
+	# The sampling coordinates move against the wind. Keep the sky and
+	# water drifting east/north with the ground shadows.
+	var drift := Vector2(-CLOUD_WIND.x,CLOUD_WIND.y)/1500.0
+	sky_mat.set_shader_parameter("wind",drift)
 	sky_mat.set_shader_parameter("cloud_dark", 1.0 if weather == "rain" else 0.0)
 	var lit := beam.lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
 	sky_mat.set_shader_parameter("cloud_lit", lit * (1.0 - dull * 0.35))
@@ -400,20 +408,20 @@ func _update() -> void:
 	# the sun (never below MIN_SUN_EL)
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
 	# Preserve pale gold on the lit side of masonry at low elevations.
-	var late_light := (1.0 - smoothstep(9.0, 19.0, el)) * (1.0 - dull)
-	sun.light_color = beam.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
+	var late_light := (1.0 - smoothstep(8.0, 24.0, el)) * (1.0 - dull)
+	sun.light_color = beam.lerp(Color(1.0, 0.81, 0.55), late_light * 0.64)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
 	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
 	# Compensate only the energy lost to the warmer tint in linear light.
 	# Keep the camera meter and AgX curve independent of sun colour.
 	if daylight > 0.0:
-		var reference := sunlight.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
+		var reference := sunlight.lerp(Color(1.0, 0.81, 0.55), late_light * 0.64)
 		sun.light_energy *= reference.srgb_to_linear().get_luminance() / sun.light_color.srgb_to_linear().get_luminance()
 	# Keep direct light distinct from the sky fill between late afternoon
 	# and sunset. Do not boost the diffuse sky or brighten overcast days.
 	var raking_sun := (1.0 - smoothstep(13.0, 26.0, el)) * (1.0 - dull)
-	sun.light_energy *= 1.0 + 0.85 * raking_sun
+	sun.light_energy *= 1.0 + 1.05 * raking_sun
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -431,7 +439,10 @@ func _update() -> void:
 	# A little more sky fill on the shaded face, without lifting black levels.
 	fill = fill.lerp(Color(0.56, 0.66, 0.79), daylight * 0.48)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
-	env.ambient_light_color = fill.lerp(bounce, lerpf(0.28, 0.18, low_sun) * (1.0 - winter * 0.5))
+	var bounce_share := lerpf(0.26, 0.16, low_sun) * (1.0 - winter * 0.5) * (1.0 - dull)
+	if tier == 2 and env.sdfgi_enabled:
+		bounce_share *= 0.38
+	env.ambient_light_color = fill.lerp(bounce, bounce_share)
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
@@ -440,7 +451,7 @@ func _update() -> void:
 	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)
-	env.ambient_light_energy *= 1.0 - 0.24 * raking_sun
+	env.ambient_light_energy *= 1.0 - 0.17 * raking_sun
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -459,16 +470,16 @@ func _update() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 240.0 / _haze
 	# At grazing light, separate the far blocks without moving the clear foreground boundary.
-	env.fog_depth_end = lerpf(5000.0, 2650.0, late_light) / _haze
-	env.fog_depth_curve = 0.75 if weather == "fog" else 1.18
+	env.fog_depth_end = lerpf(4350.0, 2450.0, raking_sun) / _haze
+	env.fog_depth_curve = 0.75 if weather == "fog" else lerpf(1.04,0.86,raking_sun)
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
-	env.fog_aerial_perspective = 0.5
+	env.fog_aerial_perspective = 0.32 + 0.16*dull
 	if weather in ["rain", "snow"]:
 		# falling rain or snow is a veil from a few metres out: visibility ~1.5 km in rain,
 		# ~0.6 km in snow, so a street 100 m off is already softened
 		env.fog_depth_begin = 15.0
 		env.fog_depth_end = 600.0 if weather == "snow" else 1500.0
-		env.fog_depth_curve = 0.6
+		env.fog_depth_curve = 0.83 if weather == "rain" else 0.68
 		env.fog_density = 0.9
 		env.fog_aerial_perspective = 0.2
 	env.fog_sun_scatter = 0.28 * late_light + 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
@@ -480,13 +491,13 @@ func _update() -> void:
 	# Keep daylight neutral so the sun, rather than the grade, warms lit faces.
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.03 + golden * 0.03 - dull * 0.06 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.02
+	_sat = 0.99 + golden * 0.02 - dull * 0.06 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.02
 	env.adjustment_saturation = _sat
 	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
 	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
 	# Linear contrast clips dim windows and clouds before the LUT. Put
 	# midtone contrast into a bounded curve, preserving both endpoints.
-	var contrast := 0.1 + raking_sun * 0.14 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	var contrast := 0.11 + raking_sun * 0.09 + golden * 0.025 + dull * 0.04 - precip * 0.08
 	env.adjustment_contrast = 1.0
 	# under a grey sky there are no sun shadows: the form has to come from contact shadow
 	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes
@@ -507,10 +518,14 @@ func _update() -> void:
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
 	_season_look()
 	# golden-hour shafts: a thin warm haze the low sun cuts into beams down the cross streets
-	env.volumetric_fog_density = 0.002 * (0.08 + 0.92 * low_sun) * (1.0 - dull * 0.7)
+	# Keep the integrated optical depth stable when Ultra extends the
+	# froxel volume. Use tighter forward scatter only with direct sun.
+	env.volumetric_fog_length = 420.0 if ultra_air else 260.0
+	env.volumetric_fog_anisotropy = lerpf(0.32,0.72,(1.0-dull)*(0.58+0.42*low_sun))
+	env.volumetric_fog_density = (0.038 + 0.24 * low_sun) * (1.0 - dull * 0.7) / env.volumetric_fog_length
 	# Broad sky fill in cloud and precipitation, with directional shafts
 	# reserved for breaks of sun. Keep the clear foreground nearly transparent.
-	env.volumetric_fog_density += 0.00042 * precip
+	env.volumetric_fog_density += 0.11 * precip / env.volumetric_fog_length
 	env.volumetric_fog_albedo = Color(1.0, 0.94, 0.86).lerp(Color(0.81, 0.89, 1.0), maxf(dull, winter * 0.6))
 	env.volumetric_fog_ambient_inject = 0.12 + 0.18 * dull
 	env.volumetric_fog_gi_inject = 0.35
@@ -527,6 +542,7 @@ func _update() -> void:
 	for m in water_mats:
 		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.26))
 		m.set_shader_parameter("cloud_cover", _cover)
+		m.set_shader_parameter("wind",drift)
 		m.set_shader_parameter("local_reflections", env.ssr_enabled)
 		m.set_shader_parameter("sun_direction", sd)
 		m.set_shader_parameter("horizon", hor)
@@ -856,12 +872,12 @@ func _cloud_shadow_look(dull: float) -> void:
 	var cov := clampf(_cover, 0.0, 1.0)
 	var g := nt.color_ramp
 	var edge := lerpf(0.68, 0.3, cov)
-	g.set_offset(0, edge - 0.08)
+	g.set_offset(0, edge - 0.14)
 	g.set_color(0, Color(1, 1, 1, 0))
-	g.set_offset(1, edge + 0.08)
+	g.set_offset(1, edge + 0.14)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.35 * smoothstep(0.08, 0.25, cov) * (1.0 - dull)
+	clouds.albedo_mix = 0.41 * smoothstep(0.12, 0.37, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 

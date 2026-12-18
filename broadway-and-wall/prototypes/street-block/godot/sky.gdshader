@@ -33,6 +33,27 @@ uniform vec3 shore_col : source_color = vec3(0.32, 0.36, 0.36);   // the near ri
 #include "res://harbor_clouds.gdshaderinc"
 
 uniform bool volume_enabled = false;
+uniform float aerosol_depth = 0.095;
+uniform int cloud_steps = 6;
+
+// Single scattering in a homogeneous air column. Limit the optical
+// path at grazing angles to approximate the curvature of the atmosphere.
+// Phase functions are relative to isotropic scattering.
+vec3 air_light(float h, float mu, vec3 sun, vec3 beam) {
+	float path = inversesqrt(h*h + 0.008);
+	float sun_path = inversesqrt(sun.y*sun.y + 0.008);
+	vec3 rayleigh = vec3(0.052,0.118,0.268);
+	float g = 0.74;
+	float mie_phase = (1.0-g*g)*pow(max(0.05,1.0+g*g-2.0*g*mu),-1.5);
+	float ray_phase = 0.75*(1.0 + mu*mu);
+	vec3 tau = rayleigh + vec3(aerosol_depth);
+	vec3 incident = exp(-0.46 * sun_path * tau);
+	vec3 scatter = (rayleigh*ray_phase + vec3(aerosol_depth*mie_phase))/tau;
+	vec3 transmittance = exp(-tau*path);
+	vec3 single = incident * scatter * (1.0-transmittance);
+	// Broad indirect sky light fills the shadow of the low sun.
+	return 0.85*single + horizon_col*(1.0-transmittance)*0.31 + 0.07*beam*max(mu,0.0);
+}
 
 // Sample a thin layer between two heights above the camera. Height-dependent
 // shear and erosion keep the lower and upper surfaces from being identical.
@@ -48,17 +69,21 @@ float cloud_density(vec2 xz, float z, float bias) {
 // The cubemap retains the cheap approximation to bound reflection cost.
 vec2 cloud_volume(vec2 uv, vec3 ray, vec3 sun, float bias) {
 	vec2 travel = ray.xz * (0.32 / (ray.y + 0.135));
-	float extinction = 0.36 / (ray.y + 0.36);
+	float extinction = 2.16 / (float(cloud_steps) * (ray.y + 0.36));
 	float transmission = 1.0;
 	float light = 0.0;
-	for (int i = 0; i < 6; i++) {
-		float z = (float(i) + 0.5) / 6.0;
+	for (int i = 0; i < cloud_steps; i++) {
+		float z = (float(i) + 0.5) / float(cloud_steps);
 		vec2 p = uv + travel * (z - 0.5);
 		float density = cloud_density(p, z, bias);
 		if (density > 0.001) {
 			float opacity = 1.0 - exp(-density * extinction);
 			float blocker = cloud_density(p + sun.xz * 0.19, min(1.0, z + sun.y * 0.48), bias);
-			light += transmission * opacity * (0.18 + 0.82 * exp(-1.65 * blocker));
+			if (cloud_steps > 6) {
+				float outer = cloud_density(p + sun.xz*0.42,min(1.0,z+sun.y*0.94),bias);
+				blocker += 0.55 * outer;
+			}
+			light += transmission * opacity * (0.16 + 0.84 * exp(-1.76 * blocker));
 			transmission *= 1.0 - opacity;
 		}
 	}
@@ -69,7 +94,7 @@ void sky() {
 	vec3 d = normalize(EYEDIR);
 	float h = d.y;
 	vec3 sd = normalize(sun_dir);
-	float mu = dot(d, sd);
+	float mu = clamp(dot(d, sd),-1.0,1.0);
 	float sun_up = clamp(sd.y * 4.0 + 0.6, 0.0, 1.0);
 
 	// sky: horizon to zenith, the horizon band thickening as it nears the ground
@@ -85,6 +110,11 @@ void sky() {
 	float low = exp(-max(h, 0.0) * 8.0);
 	col += glow_col * glow_amt * az_glow * low;
 	col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
+	// Keep the palette at the waterline and in dense overcast. The
+	// cubemap uses the same phase response as the background.
+	float clear_air = 1.0-smoothstep(0.42,0.91,cover);
+	float phase_mix = 0.54*clear_air*smoothstep(-0.015,0.09,h);
+	col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
 	// below the horizon: the far ground and sea in haze
 	col = mix(col, ground_col, smoothstep(0.0, 0.14, -h));
 
@@ -120,7 +150,10 @@ void sky() {
 		float n = fbm(billow, oct);
 		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 6.0 + w * 2.0, 3);
 		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover);
-		float c = smoothstep(-0.025, 0.085, dens);
+		// Open patches between cloud banks. Widen the optical transition
+		// at shallow angles so distant clouds resolve into a receding layer.
+		dens -= 0.036 * clear_air;
+		float c = smoothstep(-0.046, 0.098, dens);
 		float thick = smoothstep(0.015, 0.17, dens);
 		// Look toward the light for self-shadowing. Leave a cool underside
 		// under dense patches even when the sun is high.
@@ -136,11 +169,16 @@ void sky() {
 		// so a low sun never turns the whole sky peach
 		vec3 c_lit = mix(vec3(dot(cloud_lit, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 0.98, 1.0),
 				cloud_lit, smoothstep(0.45, 0.95, mu));
-		vec3 cc = mix(cloud_shade * 0.82, c_lit * 1.22, lit);
+		float rim = smoothstep(0.0,0.11,dens)*(1.0-smoothstep(0.09,0.20,dens));
+		vec3 underside = cloud_shade * mix(0.86,0.58,thick);
+		vec3 cc = mix(underside,c_lit*1.16,lit);
+		cc += c_lit*rim*(0.12 + 0.32*pow(max(mu,0.0),5.0))*clear_air;
 		cc = mix(cc, c_lit, (1.0 - thick) * 0.36);   // thin edges catch the light
 		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
-		float fade = smoothstep(0.014, 0.085, h);
+		// Blend the lower cloud deck into the illuminated air above the shore.
+		float fade = smoothstep(0.008, 0.21, h);
+		cc = mix(col,cc,0.52+0.48*smoothstep(0.035,0.32,h));
 		occlusion = fade * c * (0.42 + 0.56 * thick);
 		col = mix(col, cc, c * fade * 0.97);
 		// overcast: the whole sky flattens to grey

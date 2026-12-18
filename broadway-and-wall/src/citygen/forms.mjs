@@ -25,35 +25,64 @@ import { massingStack, tierStands } from "./massing.mjs";
 import { polygonArea, centroid, insetConvex, insetRingPerp, isConvex, longestEdgeAngle, extentAlong } from "./geom.mjs";
 
 export const PLAYER_FORMS = [
+  { key: "twinbays", family: "twinbays", name: "Twin projecting bays", blurb: "Two faceted bays frame a recessed center from the ground to the roof", minFloors: 1 },
   { key: "base", family: "base", name: "Tower on a base", blurb: "a base on the whole footprint with a slimmer tower set back above it", minFloors: 10 },
   { key: "step", family: "step", name: "Contextual setback", blurb: "a street wall to the cornice line, the upper floors set back behind it", minFloors: 7 },
   { key: "cake", family: "cake", name: "Setbacks (wedding cake)", blurb: "steps back as it rises under the sky exposure plane; terraces on every step", minFloors: 10 },
   { key: "terrace", family: "terrace", name: "Penthouse terraces", blurb: "the top floors pulled in for terraced penthouses", minFloors: 7 },
-  // the rest of the generator's own families (massing.mjs), so a player can
-  // build every shape the city builds. The corner campanile is left out: its
-  // tower rises above the height the player chose, so it would add floors the
-  // desk did not price.
-  { key: "loft", family: "loft", name: "Loft step", blurb: "a full block with one shallow setback for the top floor", minFloors: 5 },
-  { key: "crest", family: "crest", name: "Raised parapet", blurb: "a deco crest: one band of the roofline carried up past the rest", minFloors: 4 },
-  { key: "mech", family: "mech", name: "Mid-rise setback", blurb: "one setback half-way up, the upper floors a little narrower", minFloors: 8 },
-  { key: "taper", family: "taper", name: "Taper", blurb: "two or three gentle setbacks near the top", minFloors: 10 },
-  { key: "shifted", family: "shifted", name: "Shifted stack", blurb: "each block slides sideways off the one below: an overhang and a terrace at every stage", minFloors: 8 },
   { key: "zigzag", family: "zigzag", name: "Deco ziggurat", blurb: "setbacks off the street sides only, stepped to the sky exposure plane", minFloors: 12 },
   { key: "ferriss", family: "ferriss", name: "Tower with wings", blurb: "a central tower carried up out of stepped wings", minFloors: 20 },
   { key: "chamfertaper", family: "chamfertaper", name: "Chamfered taper", blurb: "the corners cut back deeper at each stage, an octagon by the top", minFloors: 20 },
   { key: "twist", family: "twist", name: "Twisting tower", blurb: "every few floors turn on the ones below, so the corners spiral up", minFloors: 20 },
   { key: "quarter", family: "quarter", name: "Tower on a quarter", blurb: "the 1916 tower exemption: a slim shaft on a quarter of the plate, over a stepped base", minFloors: 25 },
-  // more shapes drawn for the player only (massing.mjs, owner 2026-12-08; the
-  // podium, retail base, telescoping slab and every plan shape were removed
-  // 2026-12-14 by the owner)
   { key: "stepterrace", family: "stepterrace", name: "Terraced front", blurb: "a sheer back wall, the front stepping back every few floors with a garden on each step", minFloors: 5 },
-  { key: "skislope", family: "skislope", name: "Ski slope", blurb: "the roof steps down the long way, tall at one end and low at the other", minFloors: 8 },
-  { key: "pedestal", family: "pedestal", name: "On a pedestal", blurb: "the lobby storeys pulled in under the full plate, so the building hovers", minFloors: 8 },
   { key: "jenga", family: "jenga", name: "Jenga stack", blurb: "blocks of three or four floors, each slid off the one below: all cantilevers and corner balconies", minFloors: 12 },
   { key: "obelisk", family: "obelisk", name: "Tapering tower", blurb: "the plate narrows a little at every stage, leaning in on all four sides", minFloors: 20 },
+];
+
+// Retired designs can still be reconstructed and remeasured when a save opens.
+const legacyForms = [
+  { key: "loft", family: "loft", name: "Loft step", blurb: "a full block with one shallow setback for the top floor", minFloors: 5 },
+  { key: "crest", family: "crest", name: "Raised parapet", blurb: "a deco crest: one band of the roofline carried up past the rest", minFloors: 4 },
+  { key: "mech", family: "mech", name: "Mid-rise setback", blurb: "one setback half-way up, the upper floors a little narrower", minFloors: 8 },
+  { key: "taper", family: "taper", name: "Taper", blurb: "two or three gentle setbacks near the top", minFloors: 10 },
+  { key: "shifted", family: "shifted", name: "Shifted stack", blurb: "each block slides sideways off the one below: an overhang and a terrace at every stage", minFloors: 8 },
+  { key: "skislope", family: "skislope", name: "Ski slope", blurb: "the roof steps down the long way, tall at one end and low at the other", minFloors: 8 },
+  { key: "pedestal", family: "pedestal", name: "On a pedestal", blurb: "the lobby storeys pulled in under the full plate, so the building hovers", minFloors: 8 },
   { key: "hourglass", family: "hourglass", name: "Hourglass", blurb: "the plate pinches in at the middle and swells back out at the top", minFloors: 20 },
   { key: "turned", family: "turned", name: "Turned tower", blurb: "a square shaft turned 45 degrees on a street-wall podium: a prow at every corner, sun on four faces", minFloors: 15 },
 ];
+const allForms = [...PLAYER_FORMS, ...legacyForms];
+
+// Use the longest uninterrupted edge as the frontage in the absence of a
+// street graph. Cut back the wall inside the envelope, keeping the bay tips
+// on the original line. Interpolate along the returns to follow skewed lots.
+function twinBays(fp) {
+  if (!isConvex(fp)) return null;
+  const n = fp.length;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const lengths = fp.map((p, i) => dist(p, fp[(i + 1) % n]));
+  const width = Math.max(...lengths);
+  const i = lengths.findIndex(w => w >= width - 1e-6);
+  const at = k => fp[(i + k + n) % n];
+  const a = at(0), b = at(1);
+  const depth = p => Math.abs((b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0])) / width;
+  const rise = Math.min(2.4, width * 0.07, depth(at(-1)) * 0.22, depth(at(2)) * 0.22);
+  if (!(rise > 0.1)) return null;
+  const mix = (p, q, t) => p.map((v, j) => v + (q[j] - v) * t);
+  const left = mix(a, at(-1), rise / depth(at(-1)));
+  const right = mix(b, at(2), rise / depth(at(2)));
+  if (Math.max(dist(a, left), dist(b, right)) > width * 0.13) return null;
+  const bay = Math.min(8 / width, 0.24);
+  const profile = [[0,1], [0.16,0.28], [0.5,0], [0.84,0.28], [1,1]];
+  const point = (u, v) => mix(mix(a,b,u), mix(left,right,u), v);
+  return [
+    ...profile.map(([u,v]) => point(u*bay, v)),
+    ...profile.map(([u,v]) => point(1-bay+u*bay, v)),
+    ...Array.from({length:n-2}, (_,j) => at(j+2)),
+  ];
+}
+
 
 /** A stable [0,1) draw for a lot (the form's proportions), so the desk and the city solve the same building. */
 function hashU(bbl, k) {
@@ -161,7 +190,13 @@ function heldIn(tiers, footprint, klass) {
 export function formTiers({ bbl, footprint, lotRing, hM, year, klass, form, stack }) {
   if (!footprint || footprint.length < 3) return null;
   if (form === CUSTOM_FORM) return stack ? stackTiers({ footprint, hM, stack }) : null;
-  const f = PLAYER_FORMS.find((x) => x.key === form);
+  if (form === "twinbays") {
+    const ring = twinBays(footprint);
+    if (!ring || (sfOf(ring) < STACK_MIN_SF && sfOf(footprint) >= STACK_MIN_SF)) return null;
+    const tiers = [{ ring, base: 0, top: hM }];
+    return stack?.length > 1 ? applyStack(tiers, hM, stack).tiers : tiers;
+  }
+  const f = allForms.find((x) => x.key === form);
   if (!f) return null;
   const r = massingStack({ ring: footprint, lotRing, hM, year, klass, u: (k) => hashU(bbl, k), families: [f.family] });
   if (!(r && r.tiers.length >= 2)) return null;
@@ -188,9 +223,10 @@ export function formMetrics(footprint, tiers, hM) {
 }
 
 /** The forms that fit this lot, with their measured numbers. */
-export function formsFor({ bbl, footprint, lotRing, hM, year, klass, floors }) {
+export function formsFor({ bbl, footprint, lotRing, hM, year, klass, floors, savedForm }) {
   const out = [];
-  for (const f of PLAYER_FORMS) {
+  for (const f of savedForm ? allForms : PLAYER_FORMS) {
+    if (savedForm && f.key !== savedForm) continue;
     if (floors < f.minFloors) continue;
     const tiers = formTiers({ bbl, footprint, lotRing, hM, year, klass, form: f.key });
     if (!tiers) continue;

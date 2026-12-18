@@ -25,18 +25,30 @@ const BASE := {"k": K_BRICK, "tex": T_RED, "bay": 2.8, "ww": 0.44, "wh": 0.55, "
 
 const FAMS := {
 	# The first entry defines the architecture. Its alternate inherits it in row().
-	"italianate": {"k": K_STONE, "tex": T_COURSED, "ts": 2.4, "pal": ["784937"], "trim": "c28e69", "frame": "392721",
+	"italianate": {"k": K_STONE, "tex": T_COURSED, "ts": 2.4, "pal": ["73584a"], "trim": "947963", "frame": "392721",
 		"acc": "48261e", "bay": 2.72, "ww": 0.48, "wh": 0.63, "rev": 0.34, "shape": W_SEG, "lint": L_HOOD, "rust": 1.0, "para": 0.46},
-	"italianate#limestone": {"pal": ["d5c7ae"], "trim": "eee1c9", "acc": "254637", "frame": "423b32"},
-	"federal": {"pal": ["914334"], "trim": "eee4cb", "frame": "f5e9cf", "acc": "1d2927", "bay": 2.6,
+	"italianate#limestone": {"pal": ["b4a693"], "trim": "c9bda8", "acc": "254637", "frame": "423b32"},
+	"federal": {"pal": ["844e40"], "trim": "c6ba9f", "frame": "f5e9cf", "acc": "1d2927", "bay": 2.6,
 		"ww": 0.4, "wh": 0.54, "px": 3.0, "py": 4.0, "shut": 1.0, "corn": "corbel", "para": 0.28},
-	"federal#ivory": {"pal": ["e3deca"], "tex": T_PAINTED, "trim": "c3b394", "frame": "f1ebdd", "acc": "658275"},
-	"queenanne": {"k": K_ROMAN, "tex": T_BROWN, "pal": ["803438"], "trim": "d39b61", "frame": "426960", "acc": "478573",
+	"federal#ivory": {"pal": ["bbb5a5"], "tex": T_PAINTED, "trim": "a79a81", "frame": "f1ebdd", "acc": "658275"},
+	"queenanne": {"k": K_ROMAN, "tex": T_BROWN, "pal": ["754446"], "trim": "ab8565", "frame": "426960", "acc": "478573",
 		"bay": 2.75, "shape": W_ARCH, "lint": L_NONE, "ww": 0.57, "wh": 0.64, "rev": 0.29, "px": 2.0, "py": 3.0, "corn": "corbel", "para": 0.38},
-	"queenanne#gold": {"pal": ["d4a45a"], "trim": "f1dcb0", "frame": "213446", "acc": "354959"},
-	"brick": {"pal": ["a15337"], "trim": "ddc8a7", "frame": "35403c", "acc": "373636", "corn": "stone",
+	"queenanne#gold": {"pal": ["b48b61"], "trim": "ccb592", "frame": "213446", "acc": "354959"},
+	"brick": {"pal": ["905543"], "trim": "bda989", "frame": "35403c", "acc": "373636", "corn": "stone",
 		"ww": 0.49, "wh": 0.61, "rev": 0.31, "px": 2.0, "py": 3.0, "rust": 1.0},
-	"brick#tan": {"pal": ["c6a581"], "trim": "f2dfbb", "frame": "614137", "acc": "72373a"},
+	"brick#tan": {"pal": ["b29878"], "trim": "d0bda2", "frame": "614137", "acc": "72373a"},
+	"roman": {"k": K_ROMAN, "tex": T_BROWN, "pal": ["753f33"], "trim": "ca996c", "acc": "41342d", "frame": "41342d",
+		"bay": 3.55, "ww": 0.67, "wh": 0.69, "wc": 0.49, "shape": W_ARCH, "lint": L_NONE, "px": 3.0, "py": 3.0, "rev": 0.38, "corn": "corbel", "para": 0.52},
+	"roman#buff": {"pal": ["ac825c"], "trim": "e6d2ad", "acc": "424a3c", "frame": "424a3c"},
+	"beaux": {"k": K_STONE, "tex": T_COURSED, "ts": 2.6, "pal": ["c5b69c"], "trim": "deceb4", "frame": "42675e", "acc": "42675e",
+		"bay": 2.78, "ww": 0.53, "wh": 0.74, "lint": L_PED, "rust": 1.0, "px": 2.0, "py": 4.0, "rev": 0.32, "corn": "stone", "para": 0.28},
+	"beaux#park": {"pal": ["908982"], "trim": "ded0b8", "frame": "303336", "acc": "303336"},
+	"gothic": {"k": K_STONE, "tex": T_COURSED, "ts": 2.2, "pal": ["827e76"], "trim": "b4ad9c", "acc": "303639", "frame": "303639",
+		"bay": 2.35, "ww": 0.58, "wh": 0.78, "wc": 0.48, "shape": W_POINT, "lint": L_NONE, "px": 2.0, "py": 4.0, "rev": 0.36, "corn": "coping", "para": 0.62},
+	"gothic#red": {"tex": T_RED, "ts": 1.0, "pal": ["713d34"], "trim": "b2997d", "acc": "263f37", "frame": "263f37"},
+	"artdeco": {"k": K_DECO, "tex": T_COURSED, "ts": 2.2, "pal": ["d6cab4"], "trim": "e4d8bd", "frame": "2d3030", "acc": "466e68",
+		"bay": 2.64, "ww": 0.64, "wh": 0.62, "shape": W_RECT, "lint": L_NONE, "px": 2.0, "py": 3.0, "corn": "deco", "para": 0.66},
+	"artdeco#midnight": {"pal": ["45494b"], "trim": "c5a064", "frame": "282d33", "acc": "599486"},
 	# a job site's slab and the unknown
 	"concrete": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "rc": 0.0, "pal": ["c8c8c8"], "lint": L_NONE, "corn": "coping", "para": 0.0, "awn": 0.0},
 }
@@ -172,6 +184,8 @@ static func build_material() -> Dictionary:
 			pal.append(sc.srgb_to_linear())
 		info[name] = {"pal": pal, "trim": lin(r["trim"]), "para": r["para"], "corn": r["corn"], "awn": r["awn"],
 			"curtain": r["k"] in [K_CURTAIN, K_FINS, K_DIAGRID], "bay": r["bay"], "kind": r["k"], "fh": r["fh"]}
+	m.set_shader_parameter("ornate_base", Vector4i(ids["roman"],ids["beaux"],ids["gothic"],ids["artdeco"]))
+	m.set_shader_parameter("ornate_alt", Vector4i(ids["roman#buff"],ids["beaux#park"],ids["gothic#red"],ids["artdeco#midnight"]))
 	m.set_shader_parameter("revival_ids", Vector2i(ids["brick"], ids["brick#tan"]))
 	for k in cols:
 		while cols[k].size() < 64:

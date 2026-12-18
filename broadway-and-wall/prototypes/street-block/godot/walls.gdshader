@@ -6,7 +6,7 @@
 //   UV2     = (length of this wall segment, height of the volume's roof)
 //   COLOR   = the building's wall colour (linear); a = flags: bit 6 party wall (no windows),
 //             bit 5 the wall looks onto the street, bit 4 a corner building
-//   CUSTOM0 = (family id, ground floor kind, door position along the wall in m or -1, seed 0..1)
+//   CUSTOM0 = (family id, ground floor kind, door position along the wall in m or -1, seed 0..1 plus 2 for Blender surrounds)
 //   CUSTOM1 = (trim colour rgb, wear 0..1)
 // and the family's numbers sit in the uniform tables fam_* (world.gd FAMS fills them), so a new
 // family is a row in world.gd, not a new material.
@@ -25,6 +25,8 @@ uniform sampler2DArray tex_arm : hint_default_white, filter_linear_mipmap_anisot
 uniform sampler2D tex_shutter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divides by it)
 uniform ivec2 revival_ids;
+uniform ivec4 ornate_base;
+uniform ivec4 ornate_alt;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
@@ -278,6 +280,8 @@ vec4 graffiti(vec2 p, float seed) {
 // Everything a fragment of wall needs to know, worked out once in fragment().
 struct Ctx {
 	bool revival;
+	bool fitted;
+	int ornament;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1; bool quoins;
@@ -1433,6 +1437,7 @@ Surf storey(Ctx c, Surf S) {
 	// windows at the pavement, iron grilles over the ground-floor glass on most of them
 	bool walkup_gf = c.gk == G_DOOR && c.fl == 0.0 && (c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_ROMAN || c.kind == K_CLAP || c.kind == K_STUCCO || c.kind == K_TUDOR);
 	if (walkup_gf) {
+		if (abs(c.m.x - c.px - c.door_at) < 0.01) return S;
 		y0 = max(y0, 1.15);
 		y1 = max(y1, y0 + 1.3);
 		float bq = abs(c.px - c.jit);
@@ -1460,10 +1465,20 @@ Surf storey(Ctx c, Surf S) {
 	if (shape == W_TRIPLE) { float tw = 2.0 * hw / 3.0; sub = clamp(round(q.x / tw), -1.0, 1.0) * tw; q.x -= sub; hw = tw * 0.5 - 0.06; shape = W_RECT; }
 	if (shape == W_CHICAGO) shape = W_RECT;
 	bool in_open = in_shape(q, hw, y0, y1, shape);
+	// Twin lancets and an oculus under the main pointed arch.
+	if (shape == W_POINT && in_open && c.fl >= 1.0) {
+		vec2 tracery = vec2(abs(q.x), q.y-y1) / hw;
+		float eye = length(tracery - vec2(0.0,-0.55));
+		float head = length(vec2(abs(tracery.x-0.5)+0.25, max(0.0,tracery.y+1.47)));
+		if (abs(eye-0.245)<0.045 || (tracery.y > -1.47 && abs(head-0.72)<0.045)
+				|| (tracery.y < -1.4 && tracery.x<0.055)) {
+			return flat_surf(c.tr * (eye < 0.24 ? 0.65 : 0.94),0.72);
+		}
+	}
 	// a window box on the sill of the odd apartment: a painted or terra-cotta trough, and what grows
 	// in it spilling over the lower glass (geraniums, ivy)
 	bool homey = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_STUCCO || c.kind == K_CLAP || c.kind == K_ROMAN || c.kind == K_TUDOR || c.kind == K_MODERNE;
-	if (homey && c.fl >= 1.0 && hash(vec2(c.cell * 1.3 + c.seed * 11.0, c.fl * 3.7)) < 0.09 && abs(c.px - c.jit) < c.hw + 0.06 && c.py > y0 - 0.12 && c.py < y0 + 0.36) {
+	if (homey && !(c.fitted && c.kind == K_STONE) && c.fl >= 1.0 && hash(vec2(c.cell * 1.3 + c.seed * 11.0, c.fl * 3.7)) < 0.09 && abs(c.px - c.jit) < c.hw + 0.06 && c.py > y0 - 0.12 && c.py < y0 + 0.36) {
 		float bk = hash(vec2(c.cell, c.fl + c.seed));
 		if (c.py < y0 + 0.12) {
 			vec3 bc = bk < 0.4 ? vec3(0.42, 0.18, 0.1) : (bk < 0.7 ? vec3(0.025, 0.06, 0.035) : vec3(0.16, 0.16, 0.15));
@@ -1507,8 +1522,8 @@ Surf storey(Ctx c, Surf S) {
 			if (abs(qx) < ow + 0.18 && c.py > y1 + arc - 0.02 && c.py < y1 + arc + 0.26) { W.alb = c.tr * (c.py < y1 + arc + 0.05 ? 0.7 : 1.0); W.nm = flatn; }
 			if (abs(abs(qx) - ow - 0.12) < 0.07 && c.py > y1 - 0.3 && c.py < y1 + 0.1) { W.alb = c.tr * 0.85; W.nm = flatn; }   // the ears
 		}
-		if (c.kind == K_STONE && abs(qx) < ow + 0.16 && c.py > y0 - 0.1 && c.py < y1 + 0.16) { W.alb = c.tr * (abs(qx) < ow + 0.04 && c.py < y1 + 0.04 ? 0.82 : 1.0); W.nm = flatn; }   // the architrave
-		if (shape == W_ARCH && c.kind != K_STUCCO) {
+		if (!c.fitted && c.kind == K_STONE && shape != W_POINT && abs(qx) < ow + 0.16 && c.py > y0 - 0.1 && c.py < y1 + 0.16) { W.alb = c.tr * (abs(qx) < ow + 0.04 && c.py < y1 + 0.04 ? 0.82 : 1.0); W.nm = flatn; }   // the architrave
+		if (!c.fitted && shape == W_ARCH && c.kind != K_STUCCO) {
 			// voussoirs round the arch
 			float yc = y1 - hw;
 			float rr = length(vec2(q.x, c.py - yc));
@@ -1519,7 +1534,7 @@ Surf storey(Ctx c, Surf S) {
 			if (abs(q.x) < hw + 0.06 && c.py > ya && c.py < ya + 0.24) { W.alb = c.wall * 0.88 * (fract(q.x * 9.0) < 0.15 ? 0.7 : 1.0); }   // a brick arch, headers on end
 		}
 		// Renaissance Revival: limestone drip caps over recessed lintels and paired sill consoles.
-		if (c.revival && c.fl >= 1.0) {
+		if (!c.fitted && c.revival && c.fl >= 1.0) {
 			float x = abs(qx);
 			float h = c.py - y1;
 			float drop = y0 - c.py;
@@ -1589,6 +1604,18 @@ Surf storey(Ctx c, Surf S) {
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
 	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
+	if (c.ornament>0 && c.fl>=1.0) {
+		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
+		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
+		float rail=abs(uv.y-0.63);
+		float jamb=min(uv.x,1.0-uv.x);
+		if (rail<0.013 || jamb<0.035 || abs(g.x)<0.028) {
+			s.alb=c.frame*(rail<0.005 ? 1.4 : 0.74); s.emi=vec3(0.0);
+		} else {
+			s.alb+=vec3(0.035,0.060,0.079)*smoothstep(0.19,1.0,uv.y);
+			s.alb*=mix(0.84,1.07,hash(vec2(c.cell,c.fl)));
+		}
+	}
 	if (shape == W_ARCH) {
 		float yc = y1 - hw;
 		if (g.y > yc && length(vec2(g.x, g.y - yc)) > hw - 0.06) { s.alb = c.frame; s.emi = vec3(0.0); s.metal = 0.2; s.rough = 0.5; }
@@ -1865,10 +1892,15 @@ void fragment() {
 	vec4 FE = fam_e[fid]; vec4 FF = fam_f[fid]; vec4 FG = fam_g[fid];
 
 	Ctx c;
+	c.ornament = 0;
+	for (int oi=0; oi<4; oi++) {
+		if (fid==ornate_base[oi] || fid==ornate_alt[oi]) c.ornament=oi+1;
+	}
 	c.revival = fid == revival_ids.x || fid == revival_ids.y;
 	c.m = m; c.len = len; c.top = top;
 	c.kind = int(FC.x); c.shape = int(FC.y); c.lint = int(FC.z);
-	c.gk = int(round(v_c0.y)); c.door_at = v_c0.z; c.seed = v_c0.w;
+	c.gk = int(round(v_c0.y)); c.door_at = v_c0.z; c.fitted = fam_fixed < 0 && v_c0.w > 1.5;
+	c.seed = v_c0.w - (c.fitted ? 2.0 : 0.0);
 	c.wear = v_c1.a;
 	vec3 trim_in = v_c1.rgb;
 	if (fam_fixed >= 0) { c.gk = 0; c.door_at = -1.0; c.seed = fract(top * 0.137); c.wear = 0.3; trim_in = vec3(0.75, 0.72, 0.66); }
@@ -1914,11 +1946,19 @@ void fragment() {
 		float bl = bayw / (mod(crs, 2.0) < 1.0 ? 2.0 : 3.0);
 		float bx = (m.x + (mod(crs, 2.0) < 1.0 ? 0.0 : bl * 0.5)) / bl;
 		float bid = hash(vec2(floor(bx), crs) + c.seed * 13.0);
-		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), 0.25);   // the family's stone, the photo's grain only faintly
+		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), c.fitted ? 0.07 : 0.25);   // the family's stone, the photo's grain only faintly
 		base *= 0.96 + 0.08 * bid;   // ±4% block to block
 		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / ch), 1.0 - fract(m.y / ch)) * ch;
 		float j = min(jx, jy);
-		if (j < 0.008) base *= 0.6;
+		if (c.fitted) {
+			// Honed stone with flush, colour-matched mortar. Integrate the
+			// narrow joint across a screen pixel before it becomes subpixel.
+			vec2 pixel = max(fwidth(m), vec2(0.001));
+			vec2 radius = 0.5 * pixel;
+			vec2 d = vec2(jx,jy);
+			vec2 joint = clamp((min(d+radius,vec2(0.003))-max(d-radius,vec2(-0.003)))/pixel,vec2(0.0),vec2(1.0));
+			base *= 1.0 - max(0.085 * joint.x, 0.14 * joint.y);
+		} else if (j < 0.008) base *= 0.6;
 		else if (j < 0.02 && jy < jx && fract(m.y / ch) < 0.5) base *= 1.06;   // the arris under each joint catches the sky
 	}
 	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
@@ -1935,12 +1975,23 @@ void fragment() {
 	float shed_k = (int(FC.x) == K_MIDC || int(FC.x) == K_RIBBON || int(FC.x) == K_METAL || int(FC.x) == K_CONTEMP) ? 0.33 : 1.0;   // panels shed streaks
 	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
 		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
+	if (c.fitted && li != 7) {
+		// Temper colour cast from the original brick photograph.
+		base = mix(COLOR.rgb * clamp(lum(base)/max(lum(COLOR.rgb),0.01),0.68,1.32), base, 0.42);
+	}
 	c.wall = base * (0.88 + 0.24 * big) * (1.0 - dirt);
 	c.tr = trim_in * (0.9 + 0.2 * big) * (1.0 - dirt * 0.7);
 
 	Surf S;
 	S.alb = c.wall; S.emi = vec3(0.0); S.rough = arm.g; S.metal = 0.0; S.spec = 0.5;
 	S.nm = texture(tex_nor, tuv).rgb; S.ao = arm.r;
+	if (c.fitted) {
+		// Smooth dressed stone retains fine grain without a second set of
+		// horizontal grooves from the source texture's normal and AO maps.
+		float strength = li == 7 ? 0.065 : 0.52;
+		S.nm = mix(vec3(0.5,0.5,1.0), S.nm, strength);
+		S.ao = mix(1.0, S.ao, strength);
+	}
 
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 tw = normalize(cross(vec3(0.0, 1.0, 0.0), w_n + vec3(1e-4, 0.0, 0.0)));
@@ -1957,11 +2008,13 @@ void fragment() {
 	c.body = len > 1.6 && m.y < top - 1.0 && !party;
 	c.party = party;
 	c.corner0 = (flags & 16) != 0; c.corner1 = (flags & 128) != 0;   // street corners at the wall's start and end
-	c.quoins = quoined(c);   // judged on the family's own lintels, before a piano nobile keys its floor's
+	c.quoins = !c.fitted && c.ornament==0 && quoined(c);   // judged on the family's own lintels, before a piano nobile keys its floor's
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
 	c.n = max(1.0, floor(len / bay));
+	// Reserve a complete central bay for a residential portal, including basement glazing.
+	if (c.gk == G_DOOR && c.fl == 0.0 && abs(c.door_at - len*0.5) < 0.01 && mod(c.n,2.0) == 0.0) c.n += 1.0;
 	c.b = len / c.n;
 	c.cell = floor(m.x / c.b);
 	c.px = (fract(m.x / c.b) - 0.5) * c.b;
@@ -1976,13 +2029,37 @@ void fragment() {
 	// ground floor (taller windows, a pediment), a squat attic storey under the cornice
 	bool tiered = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_STUCCO || c.kind == K_CASTIRON;
 	float attic = floor((top - 1.05) / c.fh);
-	if (tiered && len > 12.0) {
+	// A tall first residential level, quieter middle storeys and a distinct attic.
+	if (c.ornament>0 && c.fl>=1.0) {
+		c.frame = mix(c.frame,c.tr,0.18);
+		if (c.ornament==3 && c.fl!=attic) {
+			c.shape=W_RECT;
+			c.y0=0.70; c.y1=2.96;
+			c.hw*=0.90;
+			c.lint=L_FLAT;
+		}
+		if (c.ornament==1 && c.fl!=attic && c.fl>1.0) {
+			c.shape=W_SEG; c.y0=0.76; c.y1=2.97;
+			c.hw*=0.84;
+		}
+		if (c.ornament==2) {
+			c.lint=L_NONE;
+			if (c.fl==attic) { c.y0=0.32; c.y1=2.35; }
+			else if (c.fl==1.0) { c.y0=0.34; c.y1=3.0; c.shape=W_ARCH; }
+		}
+	}
+	if (tiered && c.ornament==0 && len > 12.0) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
 		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
 	}
 
 	Surf R = S;
+	// Blender supplies the sill, arch stones and lintel. Match _row_windows.
+	if (c.fitted && c.fl >= 1.0) {
+		c.lint = L_NONE;
+		if (c.fl == attic && attic >= 2.0) { c.y0 = 0.47; c.y1 = c.fh - 1.37; }
+	}
 	float gfh = (c.gk == G_LOBBY && MODERN_LOBBY(c.kind) && top > 4.0 * c.fh) ? 2.0 * c.fh : c.fh;   // a modern lobby is double height
 	if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	else if (party && len > 3.0) R = party_wall(c, S);   // a ghost sign and a demolished neighbour's outline read from far off

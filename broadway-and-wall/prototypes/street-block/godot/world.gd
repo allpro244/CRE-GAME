@@ -676,10 +676,222 @@ func _bar(mb: MB, a: Vector3, b: Vector3, w: float, col: Color) -> void:
 		mb.quad(awning_mat, a + e1, b + e1, b + e0, a + e0, sd[0].normalized(), [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], Vector2.ZERO, col)
 
 
+const ORNATE := ["roman", "beaux", "gothic", "artdeco"]
+
+# Square-section mouldings in the local coordinates of one exposed elevation.
+func _relief(mb: MB, origin: Vector2, t: Vector2, x: float, width: float, low: float, high: float, depth: float, color: Color, profile := 0) -> void:
+	if high <= low: return
+	var at := origin + t*x
+	_band(mb, PackedVector2Array([at-t*width*0.5,at+t*width*0.5]), [true,false], low, high, depth, color, profile)
+
+# Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
+func _arch(mb: MB, at: Vector2, t: Vector2, spring: float, radius: float, pointed: bool, trim: Color) -> void:
+	var n := Vector3(t.y,0,t.x)
+	var center := g3(at.x,at.y,spring)
+	var u := Vector3(t.x,0,-t.y)
+	var limit := acos(1.0/3.0) if pointed else PI*0.5
+	for sign_x in [-1.0,1.0]:
+		var axis := u*float(sign_x)
+		var r := radius*(1.5 if pointed else 1.0)
+		var foot := center-axis*(r-radius)
+		for j in 8:
+			var a := limit*j/8.0
+			var b := limit*(j+1)/8.0
+			var va := axis*cos(a)+Vector3.UP*sin(a)
+			var vb := axis*cos(b)+Vector3.UP*sin(b)
+			var ext := n*(0.22 if j==7 else 0.16)
+			var inner := foot+va*r
+			var end := foot+vb*r
+			var thick := 0.13 if pointed else 0.21
+			var outer := inner+va*thick
+			var tip := end+vb*thick
+			var shade := trim*(0.84 if j%2 else 1.0)
+			mb.quad(band_mat, inner+ext,end+ext,tip+ext,outer+ext,n,ZUV,Vector2.ZERO,shade)
+			mb.quad(band_mat, inner,end,end+ext,inner+ext,-va,ZUV,Vector2.ZERO,shade*0.72)
+			mb.quad(band_mat, outer,tip,tip+ext,outer+ext,va,ZUV,Vector2.ZERO,shade)
+
+func _ornament(mb: MB, p: Vector2, e: Vector2, base: float, top: float, roofed: bool, fam: String, si: Dictionary, trim: Color, wall: Color) -> void:
+	var style := fam.get_slice("#",0)
+	var length := e.length()
+	var t := e/length
+	var count := maxi(1,floori(length/float(si["bay"])))
+	var span := length/count
+	var start := maxf(base,FLOOR_M)
+	var accent := _lin(FAC.row(fam)["acc"])
+	accent.a = 0.0  # plain metal for _bar
+	var mid := length*0.5
+	if top-start < 1.0: return
+	if style=="artdeco":
+		_metropolitan(mb,p,t,length,count,start,top,wall,trim,accent,roofed)
+		return
+	if style=="beaux":
+		_boulevard(mb,p,t,length,count,start,top,wall,trim,roofed,fam)
+		return
+	for j in count+1:
+		var edge := j==0 or j==count
+		var x := clampf(j*span,0.24,length-0.24)
+		var rank := mini(j,count-j)
+		match style:
+			"roman":
+				if j<count:
+					var at := (j+0.5)*span
+					for y in range(ceili(start/FLOOR_M),roundi(top/FLOOR_M)):
+						var z := y*FLOOR_M
+						var arched := y==1 or y==roundi(top/FLOOR_M)-1
+						var sill := z+(0.51 if arched else 0.76)
+						_relief(mb,p,t,at,span*(0.78 if arched else 0.65),sill-0.17,sill,0.19,trim,1)
+						if arched and span<4.8:
+							var spring := z+0.835*FLOOR_M-span*0.335
+							_arch(mb,p+t*at,t,spring,span*0.335,false,trim)
+							_relief(mb,p,t,at,0.24,z+2.92,z+3.28,0.27,trim,1)
+							for side in [-1.0,1.0]:
+								var pier := at+float(side)*(span*0.335+0.10)
+								_relief(mb,p,t,pier,0.17,sill,spring,0.13,wall)
+								_relief(mb,p,t,pier,0.31,spring-0.18,spring,0.22,trim,2)
+						else:
+							for side in [-1.0,1.0]:
+								_relief(mb,p,t,at+float(side)*span*0.22,0.16,sill-0.4,sill-0.17,0.15,trim,1)
+			"gothic":
+				if j<count:
+					var at := (j+0.5)*span
+					for y in range(ceili(start/FLOOR_M),floori(top/FLOOR_M)):
+						var z := y*FLOOR_M
+						if y==floori(top/FLOOR_M)-1:
+							if span<3.5:
+								_arch(mb,p+t*at,t,z+0.87*FLOOR_M-span*0.29*1.3,span*0.29,true,trim)
+						else:
+							_relief(mb,p,t,at,span*0.65,z+0.58,z+0.70,0.14,trim,1)
+							_relief(mb,p,t,at,span*0.63,z+2.98,z+3.10,0.12,trim,2)
+				if edge:
+					_relief(mb,p,t,x,0.35,start,top+0.62,0.16,wall)
+					if roofed:
+						_relief(mb,p,t,x,0.53,top+0.56,top+0.78,0.26,trim,2)
+	if roofed and top-start>FLOOR_M:
+		var ledge := top-FLOOR_M
+		if style!="artdeco":
+			_relief(mb,p,t,mid,length,ledge-0.16,ledge+0.02,0.23,trim,2)
+			_relief(mb,p,t,mid,length,ledge-0.33,ledge-0.25,0.11,trim)
+		if style=="gothic" or style=="roman":
+			# Recessed parapet panels between stone courses.
+			_relief(mb,p,t,mid,length,top-0.28,top-0.11,0.28,trim,2)
+			_relief(mb,p,t,mid,length,top+0.56,top+0.74,0.26,trim,1)
+			var openings := maxi(2,roundi(length/0.56))
+			var pitch := length/openings
+			for j in openings:
+				var x := (j+0.5)*pitch
+				_relief(mb,p,t,x,pitch*0.68,top+0.01,top+0.49,0.14,wall*0.42)
+				_relief(mb,p,t,x,pitch*0.43,top+0.08,top+0.40,0.17,trim,3)
+
+func _metropolitan(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: float,top: float,wall: Color,trim: Color,metal: Color,crown: bool) -> void:
+	var b := width/count
+	var brass := _lin("bc9863")
+	# Glazed spandrels link the steel windows into continuous vertical strips.
+	for j in count:
+		var x := b*(j+0.5)
+		for y in range(ceili(start/FLOOR_M)+1,roundi(top/FLOOR_M)):
+			var h := y*FLOOR_M
+			_relief(mb,p,t,x,b*0.64,h-0.52,h+0.56,0.055,metal)
+			for k in range(-2,3):
+				var lift := absf(k)*0.13
+				_relief(mb,p,t,x+k*b*0.105,0.055,h-0.44+lift,h+0.48-lift,0.085,metal*1.65)
+			_relief(mb,p,t,x,b*0.66,h+0.56,h+0.64,0.12,trim)
+	# Frame the outside bays and let the inner piers recede.
+	for j in count+1:
+		var edge := mini(j,count-j)
+		if edge>1: continue
+		var x := clampf(j*b,0.25,width-0.25)
+		var h := top+(0.82 if edge==0 else 0.52)
+		_relief(mb,p,t,x,0.46,start,h,0.21,wall*1.1)
+		for k in [-1,1]:
+			_relief(mb,p,t,x+k*0.14,0.085,start,h,0.26,trim)
+		_relief(mb,p,t,x,0.48,h-0.08,h,0.28,brass)
+	_relief(mb,p,t,width/2,width,top+0.56,top+0.71,0.16,trim,1)
+	if start==FLOOR_M:
+		_relief(mb,p,t,width/2,width,start,start+0.32,0.24,metal,3)
+	if crown and width>5.0:
+		# Stepped limestone crest with inset oxidized metal grilles.
+		var pitch := minf(width/10.0,1.05)
+		for k in range(-3,4):
+			var x := width/2+k*pitch
+			var h := top+3.2-absf(k)*0.72
+			_relief(mb,p,t,x,pitch,top-0.32,h,0.29,wall)
+			_relief(mb,p,t,x,pitch*0.63,top+0.05,h-0.24,0.32,metal)
+			for i in [-1,0,1]:
+				_relief(mb,p,t,x+i*pitch*0.19,0.045,top+0.05,h-0.24,0.38,brass)
+			_relief(mb,p,t,x,pitch,h-0.14,h,0.39,trim,1)
+
+func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: float,top: float,wall: Color,trim: Color,roofed: bool,fam: String) -> void:
+	var axis := Vector3(t.x,0,-t.y)
+	var n := Vector3(t.y,0,t.x)
+	var b := width/count
+	var iron := _lin("222726")
+	iron.a=0.0
+	var slate := _lin("638881" if fam=="beaux" else "374054")
+	for y in range(ceili(start/FLOOR_M),roundi(top/FLOOR_M)):
+		var z := y*FLOOR_M
+		var full := y==1 or z+FLOOR_M>=top-0.1
+		for j in count:
+			var x := (j+0.5)*b
+			var sill := z+(0.30 if full else 0.49)
+			var w := b if full else b*0.69
+			var depth := 1.03 if full else 0.38
+			_relief(mb,p,t,x,w,sill-0.20,sill,depth,trim,2)
+			for side in [-1.0,1.0]:
+				var bracket := x+float(side)*b*0.24
+				_relief(mb,p,t,bracket,0.18,sill-0.39,sill-0.20,depth*0.65,trim,1)
+			var left := g3(p.x,p.y,sill)+n*(depth-0.06)+axis*(x-w*0.5)
+			for h in [0.10,0.73,0.91]:
+				var rail := left+Vector3.UP*float(h)
+				_bar(mb,rail,rail+axis*w,0.045,iron)
+				if not full or j==0: _bar(mb,rail,rail-n*depth,0.04,iron)
+				if not full or j==count-1: _bar(mb,rail+axis*w,rail+axis*w-n*depth,0.04,iron)
+			var posts := maxi(2,roundi(w/0.22))
+			for k in posts+1:
+				var post := left+axis*(w*k/posts)
+				_bar(mb,post,post+Vector3.UP*0.92,0.033,iron)
+				if k<posts and full:
+					var r := axis*w/(2.0*posts)
+					_bar(mb,post+Vector3.UP*0.4,post+r+Vector3.UP*0.72,0.025,iron)
+					_bar(mb,post+2*r+Vector3.UP*0.4,post+r+Vector3.UP*0.72,0.025,iron)
+			if y==1:
+				_arch(mb,p+t*x,t,z+3.0-b*0.265,b*0.265,false,trim)
+			elif not full:
+				_relief(mb,p,t,x,b*0.68,z+3.17,z+3.32,0.25,trim,2)
+				_relief(mb,p,t,x,0.29,z+3.02,z+3.33,0.28,trim,1)
+	if not roofed: return
+	for j in count:
+		var x := (j+0.5)*b
+		var a := p+t*x
+		var c := g3(a.x,a.y,top)+n*0.09
+		var up := Vector3.UP
+		# Projecting zinc cheeks, glazed French dormer and a rounded hood.
+		_relief(mb,p,t,x,1.37,top+0.28,top+2.04,0.12,trim)
+		_relief(mb,p,t,x,1.07,top+0.44,top+1.91,0.15,_lin("536875"))
+		_relief(mb,p,t,x,0.048,top+0.44,top+1.91,0.17,trim)
+		_relief(mb,p,t,x,1.07,top+1.28,top+1.33,0.17,trim)
+		for side in [-1.0,1.0]:
+			var l := c+axis*0.68*float(side)
+			mb.quad(band_mat,l,l+up*2.0,l+up*2.0-n,l-n,axis*float(side),ZUV,Vector2.ZERO,slate)
+		var center := c+up*2.02
+		for k in 12:
+			var theta := k*PI/12
+			var d := axis*cos(theta)*0.81+up*sin(theta)*0.58
+			var e := axis*cos(theta+PI/12)*0.81+up*sin(theta+PI/12)*0.58
+			mb.tri(band_mat,center,center+d,center+e,n,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
+			mb.quad(band_mat,center+d,center+e,center+e-n*1.29,center+d-n*1.29,d.normalized(),ZUV,Vector2.ZERO,slate)
+			_bar(mb,center+d+n*0.06,center+e+n*0.06,0.078,iron)
+		if j>0:
+			var seam := c-axis*b*0.5
+			_bar(mb,seam,seam+up*3.7-n*1.52,0.048,iron)
+
+
 # Projected trim around the residential door. Dimensions follow the shader's
 # 1.24 m opening and 0.68 m stoop. Shopfronts retain their own surround.
 func _portal(mb: MB, at: Vector2, t: Vector2, fam: String, trim: Color) -> void:
 	var style := fam.get_slice("#",0)
+	if style in ["roman","gothic"]:
+		_arch(mb,at,t,2.28 if style=="roman" else 2.10,0.79,style=="gothic",trim)
+	if style=="beaux": style="italianate"
 	var paint := _lin(FAC.row(fam)["acc"])
 	var mask := [true, false]
 	for side in [-1.0, 1.0]:
@@ -716,7 +928,192 @@ func _portal(mb: MB, at: Vector2, t: Vector2, fam: String, trim: Color) -> void:
 # One volume: walls (the shader draws windows, surrounds, ground floors and wear), then real depth
 # where it reads: parapet coping and its inner face, a cornice on the street sides, a base course,
 # awnings, the roof. gk: the ground floor on the door wall (low 4 bits) and the other street walls.
-func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1) -> void:
+# One shared Blender mesh per component, batched per city cell. Positions
+# are rebuilt with the cell. Quality changes only affect visibility.
+var finish_meshes := {}
+var finish_batch := {}
+var finish_quality := "high"
+var finish_winter := false
+
+func _finish(part: String, at: Vector3, t: Vector2, width := 1.0, height := 1.0, tint := Color.WHITE) -> void:
+	var basis := Basis(Vector3(t.x,0,-t.y)*width, Vector3.UP*height, Vector3(t.y,0,t.x))
+	if not finish_batch.has(part): finish_batch[part]=[]
+	finish_batch[part].append([Transform3D(basis,at),tint])
+
+func _finish_range(node: MultiMeshInstance3D) -> void:
+	var part: String = node.get_meta("italianate")
+	var garden := part.begins_with("Garden")
+	var fine := part in ["Scroll","Carving","Dentils"] or garden
+	var reach: float = {"low":0.0,"medium":0.0,"high":62.0,"max":85.0,"extreme":105.0,"ultra":130.0}.get(finish_quality,62.0)
+	node.visible = reach>0.0 and not (garden and finish_winter)
+	node.visibility_range_end = maxf(1.0,reach*(0.62 if fine else 1.0))
+	node.visibility_range_end_margin = 3.0
+
+func set_finish_quality(quality: String, winter: bool) -> void:
+	if quality==finish_quality and winter==finish_winter: return
+	finish_quality=quality
+	finish_winter=winter
+	for chunk in chunks.values():
+		for node in chunk.get_children():
+			if node.has_meta("italianate"): _finish_range(node)
+
+func _finish_cell(chunk: MeshInstance3D) -> void:
+	if finish_batch.is_empty(): return
+	if finish_meshes.is_empty():
+		var scene := load("res://kit/italianate.glb") as PackedScene
+		if not scene: return
+		var model := scene.instantiate()
+		for child in model.find_children("*","MeshInstance3D",true,false):
+			finish_meshes[str(child.name)]=child.mesh
+		model.free()
+	for part in finish_batch:
+		var instances: Array = finish_batch[part]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = finish_meshes[part]
+		mm.instance_count = instances.size()
+		for j in instances.size():
+			mm.set_instance_transform(j,instances[j][0])
+			mm.set_instance_color(j,instances[j][1])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh=mm
+		node.set_meta("italianate",part)
+		_finish_range(node)
+		chunk.add_child(node)
+	finish_batch.clear()
+
+# Visual divisions only. Keep one footprint and one development record.
+func _fronts(length: float, fam: String) -> int:
+	return maxi(1,roundi(length/7.6)) if fam.begins_with("italianate") else 1
+
+# Place the opening and the four-riser stoop on the same bay center.
+func _door_fraction(length: float, fam: String, seed: float, p: Vector2, t: Vector2) -> float:
+	if (length<=9.0 and not fam.begins_with("italianate")) or fam.get_slice("#",0) in ORNATE: return 0.5
+	if fam.begins_with("italianate"):
+		var count := maxi(1,floori(length/float(style_info[fam].bay)))
+		var start := floori(count*0.25)
+		var preferred := start if seed<0.5 else count-1-start
+		var fallback := (preferred+0.5)/count
+		if streets==null: return fallback
+		var normal := Vector2(t.y,-t.x)
+		for offset in count:
+			var index := posmod(preferred+offset*(1 if seed<0.5 else -1),count)
+			var fraction := (index+0.5)/count
+			if streets.stoop_fits(p+t*length*fraction+normal,t): return fraction
+		return fallback
+	return 0.25 if seed<0.5 else 0.75
+
+const ROW_WINDOWS := preload("res://rowhouse_windows.gd").PARTS
+
+# A shallow iron guard with returned ends and two consoles. Its stone bed
+# runs beneath the actual window sill, including a widened central opening.
+func _row_guard(mb: MB, p: Vector2, t: Vector2, x: float, sill: float, hw: float, trim: Color) -> void:
+	var half := hw + 0.19
+	var iron := _lin("292f30")
+	iron.a = 0.0
+	var axis := Vector3(t.x,0,-t.y)
+	var n := Vector3(t.y,0,t.x)
+	var at := p+t*x
+	var rear := g3(at.x,at.y,sill-0.10)
+	var front := rear+n*0.51
+	_relief(mb,p,t,x,half*2.0+0.12,sill-0.225,sill-0.11,0.57,trim)
+	for side in [-1,1]:
+		var off := axis*half*float(side)
+		_relief(mb,p,t,x+float(side)*hw*0.85,0.14,sill-0.44,sill-0.225,0.36,trim,1)
+		for i in 4:
+			var a := rear+off+n*(i*0.1275)
+			_bar(mb,a,a+Vector3.UP*0.87,0.027,iron)
+		for h in [0.09,0.87]:
+			var lift := Vector3.UP*float(h)
+			_bar(mb,rear+off+lift,front+off+lift,0.044,iron)
+	var intervals := ceili(2.0*half/0.125)
+	for i in intervals+1:
+		var foot := front+axis*half*(2.0*i/intervals-1.0)
+		_bar(mb,foot,foot+Vector3.UP*0.87,0.027,iron)
+	for h in [0.09,0.74,0.87]:
+		var center := front+Vector3.UP*float(h)
+		_bar(mb,center-axis*half,center+axis*half,0.046 if h==0.87 else 0.03,iron)
+
+# Blender X runs along the wall, -Y projects out and Z rises from the sill.
+# Mirror the masonry opening adjustments in walls.gdshader, leaving grade to
+# the existing residential portals and the player's storefronts.
+func _row_windows(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
+		seed: float, trim: Color, wall: Color, oriel: bool, balconies: bool) -> void:
+	var style := fam.get_slice("#",0)
+	var row := FAC.row(fam)
+	var length := e.length()
+	var count := maxi(1, floori(length / float(row.bay)))
+	var span := length / count
+	var t := e / length
+	var axis := Vector3(t.x,0,-t.y)
+	var outward := Vector3(t.y,0,t.x)
+	var attic := floori((top - 1.05) / FLOOR_M)
+	# Keep cut stone in the same family as the wall. The concrete
+	# material multiplies its vertex colour by a dark texture.
+	var dressed := trim.lerp(wall,0.24)*1.32
+	var carving := trim.linear_to_srgb()
+	var sash := Color.WHITE
+	if fam=="italianate#limestone":
+		# Neutralize the warm cast of the concrete texture and carved stone.
+		dressed = Color(0.55,0.63,0.72)*trim.get_luminance()*1.85
+		carving = Color(0.64,0.72,0.81)
+		sash = Color(0.57,0.77,0.91)
+	var colors := [dressed, dressed*0.85, wall*1.2, _lin(row.frame)]
+	var coords: Array = ROW_WINDOWS[style][0]
+	var faces: Array = ROW_WINDOWS[style][1]
+	var points := PackedVector3Array()
+	points.resize(coords.size()/3)
+	for j in count:
+		var x := (j+0.5)*span
+		var hw := span*float(row.ww)*0.5
+		if length>12.0 and count>=5 and count%2==1 and j==count/2:
+			hw = minf(hw*1.35,span*0.36)
+		if oriel and absf(x-length*0.5)<minf(1.95,length*0.38)+hw: continue
+		for level in range(maxi(1,ceili(base/FLOOR_M)),attic+1):
+			var low := (float(row.wc)-float(row.wh)*0.5)*FLOOR_M
+			var high := low+float(row.wh)*FLOOR_M
+			if length>12.0:
+				if level==1 and top>4.0*FLOOR_M and seed>0.3: high+=0.22
+			# Drop attic heads clear of the projecting cornice.
+			if level==attic and attic>=2:
+				high=FLOOR_M-1.37
+				low=0.47
+			var sill := level*FLOOR_M+low
+			if sill-0.25<base or level*FLOOR_M+high>top: continue
+			var pos := p+t*x
+			var origin := g3(pos.x,pos.y,sill)
+			if style=="italianate":
+				_finish("Sash",origin,t,hw/0.7,(high-low)/2.1,sash)
+				_finish("Carving",g3(pos.x,pos.y,level*FLOOR_M+high-2.1),t,hw/0.7,1.0,carving)
+				# Stable positions across graphics changes, with uncluttered
+				# attic windows and no planters through balcony rails.
+				if not balconies and level<attic and (j+2*level+int(seed*7))%4==0:
+					var variant := str((j+level+int(seed*13))%2)
+					var w := minf(1.28,hw/0.7)
+					_finish("Box"+variant,origin,t,w)
+					_finish("Garden"+variant,origin,t,w)
+			var center_bay := absf(x-length*0.5)<span*0.51
+			if oriel: center_bay = absf(x-length*0.5)<minf(1.95,length*0.38)+hw+span
+			var parlor := style=="brick" and level==1 and count>=3
+			if center_bay and (parlor or balconies) and level<attic and sill-0.44>=base:
+				_row_guard(mb,p,t,x,sill,hw,dressed)
+			# A semicircular head keeps its radius even on a shorter attic sash.
+			var spring := 1.39 if style=="queenanne" else 2.1
+			var head := minf(hw, (high-low)*0.82) if style=="queenanne" else 0.0
+			var scale_z := (high-low-head)/spring
+			for k in points.size():
+				var z: float = coords[k*3+2]
+				var rise := minf(z,spring)*scale_z + maxf(0.0,z-spring)*(head/0.71 if head>0.0 else 1.0)
+				points[k]=origin+axis*(float(coords[k*3])*hw/0.7)-outward*float(coords[k*3+1])+Vector3.UP*rise
+			for k in range(0,faces.size(),4):
+				var a := points[faces[k]]
+				var b := points[faces[k+1]]
+				var c := points[faces[k+2]]
+				var normal := (b-a).cross(c-a).normalized()
+				mb.tri(band_mat,a,b,c,normal,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,colors[faces[k+3]])
+
+func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false) -> void:
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
@@ -784,10 +1181,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			g = (gk & 15) if i == door_wall else (gk >> 4)
 			if i == door_wall and (g == G_LOBBY or g == G_DOOR):
 				door_at = L * 0.5
-				if g == G_DOOR and L > 9.0:
-					door_at = L * (0.25 if tint.b < 0.5 else 0.75)
-		if door_at >= 0.0 and g == G_DOOR and top >= 3.5 and fam.get_slice("#",0) in ["italianate","queenanne","federal","brick"]:
-			_portal(mb,p+e*(door_at/L),e/L,fam,bc)
+				if g == G_DOOR and L > 9.0 and fam.get_slice("#",0) not in ORNATE:
+					door_at = L * _door_fraction(L,fam,tint.b,p,e/L)
 		# corners: 16 if the wall before this one also faces the street (a street corner at the
 		# wall's start), 128 if the wall after it does (at its end)
 		var cf0 := 16 if open[(i - 1 + N) % N] and lens[(i - 1 + N) % N] > 2.0 else 0
@@ -796,9 +1191,31 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
-		mb.wquad(wall_mat, g3(p.x, p.y, base), g3(q.x, q.y, base), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
-			[Vector2(0, base), Vector2(L, base), Vector2(L, y1), Vector2(0, y1)], Vector2(L, top), col,
-			Color(fid, float(g), door_at, tint.a), c1)
+		var fitted: bool = player_windows and street[i] and not party[i] and L>=2.0 and ROW_WINDOWS.has(fam.get_slice("#",0))
+		# Seeds are in [0,1]. Offset marks walls with actual Blender surrounds.
+		var wall_seed := tint.a + (2.0 if fitted else 0.0)
+		var fronts := _fronts(L,fam) if player_windows and door_at>=0 and g==G_DOOR else 1
+		var width := L/fronts
+		var tangent_dir := e/L
+		for j in fronts:
+			var start_pt := p.lerp(q,float(j)/fronts)
+			var end_pt := p.lerp(q,float(j+1)/fronts)
+			if player_windows and door_at>=0 and g==G_DOOR and fam.begins_with("italianate"):
+				door_at = width*_door_fraction(width,fam,tint.b,start_pt,tangent_dir)
+			if j>0 and is_roof:
+				var joint := PackedVector2Array([start_pt-tangent_dir*0.10,start_pt+tangent_dir*0.10])
+				_band(mb,joint,[true,false],top-1.03,top+0.16,1.05,bc,2)
+			if door_at >= 0.0 and g == G_DOOR and top >= 3.5 and fam.get_slice("#",0) in ["italianate","queenanne","federal","brick"] + ORNATE:
+				_portal(mb,start_pt+tangent_dir*door_at,tangent_dir,fam,bc)
+				if player_windows and fam.begins_with("italianate"):
+					var at := start_pt+tangent_dir*door_at
+					_finish("Portal",g3(at.x,at.y,0.0),tangent_dir)
+					_finish("Scroll",g3(at.x,at.y,KERB_H-0.05),tangent_dir)
+			mb.wquad(wall_mat, g3(start_pt.x, start_pt.y, base), g3(end_pt.x, end_pt.y, base), g3(end_pt.x, end_pt.y, y1), g3(start_pt.x, start_pt.y, y1), n,
+				[Vector2(0, base), Vector2(width, base), Vector2(width, y1), Vector2(0, y1)], Vector2(width, top), col,
+				Color(fid, float(g), door_at, wall_seed), c1)
+			if fitted:
+				_row_windows(mb,start_pt,end_pt-start_pt,base,top,fam,tint.a,bc,wc,i==door_wall and is_roof and fam.begins_with("queenanne"),balconies)
 		if i == door_wall and is_roof and fam.begins_with("queenanne") and top >= 2.0 * FLOOR_M:
 			# A canted oriel over the entrance. Align the glass with the main floor grid.
 			var mid := (p + q) * 0.5
@@ -843,6 +1260,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				var lip := Vector3.UP * 0.17
 				mb.quad(band_mat,foot,apex,apex+lip,foot+lip,n,ZUV,Vector2.ZERO,bc)
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
+		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
+			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)
 		if para > 0.25:
 			# the parapet's inner face, seen from the roof and from above
 			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
@@ -855,16 +1274,27 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			cap = _lin("9aa0a4")   # aluminium flashing
 		_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.12, cap)
 	if is_roof:
-		var pc := bc if fam.begins_with("italianate") else _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
+		var pc := wc.lerp(bc,0.42) if fam.begins_with("italianate") else _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
 		match si["corn"]:
 			"bracket":
 				# a pressed-metal cornice, painted: frieze, bed moulding, deep corona, a cap
 				# (a tenement's sheet-metal cornice projects 0.6-1.0 m on scroll brackets every bay)
-				_band(mb, ring, street, top - 1.0, top - 0.6, 0.12, pc, 3)
-				_band(mb, ring, street, top - 0.6, top - 0.45, 0.3, pc, 1)
-				_corbels(mb, ring, street, top - 0.45, 0.85, 0.8, 0.3, 0.22, 1.4, pc)   # scroll brackets
-				_band(mb, ring, street, top - 0.45, top - 0.08, 0.9, pc, 2)
-				_band(mb, ring, street, top - 0.08, top + 0.1, 1.0, pc * 0.9, 4)
+				# Terminate the projecting hood at each frontage. A full mitre
+				# extends a metre onto the next house and flickers at equal heights.
+				for i in N:
+					if not street[i]: continue
+					var edge := PackedVector2Array([ring[i],ring[(i+1)%N]])
+					if player_windows and fam.begins_with("italianate") and lens[i]>1.3:
+						var count := maxi(1,roundi(float(lens[i])/1.35))
+						for j in count:
+							var at := edge[0].lerp(edge[1],(j+0.5)/count)
+							_finish("Dentils",g3(at.x,at.y,top),(edge[1]-edge[0]).normalized(),float(lens[i])/count/1.35,1.0,pc.linear_to_srgb())
+					var face := [true,false]
+					_band(mb, edge, face, top - 1.0, top - 0.6, 0.12, pc, 3)
+					_band(mb, edge, face, top - 0.6, top - 0.45, 0.3, pc, 1)
+					_band(mb, edge, face, top - 0.45, top - 0.08, 0.9, pc, 2)
+					_band(mb, edge, face, top - 0.08, top + 0.1, 1.0, pc * 0.9, 4)
+				_corbels(mb, ring, street, top - 0.45, 0.85, 0.8, 0.3, 0.22, 1.4, pc)
 			"loft":
 				_band(mb, ring, street, top - 1.3, top - 0.9, 0.22, pc, 3)
 				_band(mb, ring, street, top - 0.9, top - 0.75, 0.45, pc, 1)
@@ -1208,16 +1638,22 @@ func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, y
 	opens.sort_custom(func(a, c): return a[0] > c[0])
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var sink := []
-	_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
-		fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
+	# Historic balconies are fitted to individual openings by _row_windows.
+	if not ROW_WINDOWS.has(fam.get_slice("#",0)):
+		_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
+			fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
 	if (gk & 15) == G_DOOR and not opens.is_empty() and opens[0][0] > 3.5 and si["kind"] in STOOP_KINDS:
 		var i: int = opens[0][1]
 		var length: float = opens[0][0]
 		var t := (ring[(i+1)%ring.size()]-ring[i]).normalized()
 		var normal := Vector2(t.y,-t.x)
-		var frac := 0.5 if length <= 9.0 else (0.25 if _tint(bbl).b < 0.5 else 0.75)
-		var at := ring[i]+t*length*frac+normal*0.02
-		sink.append(["steps", g3(at.x,at.y,KERB_H-0.05), atan2(normal.x,-normal.y)])
+		var fronts := _fronts(length,fam)
+		var width := length/fronts
+		for j in fronts:
+			var start_pt := ring[i]+t*width*j
+			var frac := _door_fraction(width,fam,_tint(bbl).b,start_pt,t)
+			var at := start_pt+t*width*frac+normal*0.02
+			sink.append(["steps", g3(at.x,at.y,KERB_H-0.05), atan2(normal.x,-normal.y)])
 	dyn_props[bbl] = sink
 	_dyn_props_queue()
 
@@ -1336,6 +1772,7 @@ func _build_cell(key: String) -> void:
 		chunks.erase(key)
 	var mb := MB.new()
 	cur_corbels = {}
+	finish_batch.clear()
 	for b in vols_by_cell.get(key, []):
 		var bbl := str(b["bbl"])
 		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
@@ -1374,6 +1811,7 @@ func _build_cell(key: String) -> void:
 	mi.mesh = mb.commit()
 	add_child(mi)
 	chunks[key] = mi
+	_finish_cell(mi)
 	_cell_occluder(key, mi)
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it
@@ -1953,7 +2391,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		if bool(it.get("shops", false)):
 			gk = G_SHOP | (G_SHOP << 4)
 		elif str(it["cls"]) in ["multifamily", "residential", "mixed"]:
-			gk = G_DOOR
+			gk = G_LOBBY if fam.begins_with("artdeco") else G_DOOR
 		elif it.has("shops"):
 			gk = G_LOBBY if (gk & 15) == G_SHOP else (gk & 15)
 		if it.get("fp") is Array and (it["fp"] as Array).size() >= 3:
@@ -1985,6 +2423,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			spans.append([ring, 0.0, h])
 		var si: Dictionary = style_info.get(fam, style_info["brick"])
 		var fh: float = si["fh"]
+		var balconies: bool = "balconies" == str(d.get("depth", "")) or (d.get("depthAdd") is Array and (d["depthAdd"] as Array).has("balconies"))
 		var top_ring: PackedVector2Array = spans[spans.size() - 1][0]
 		for k in spans.size():
 			var tr: PackedVector2Array = _cornered(spans[k][0], corner)
@@ -2002,24 +2441,26 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 					if not inner.is_empty():
 						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl)
 						_arcade(mb, tr, {"inset": _ccw(inner[0]), "h": bh, "fh": fh}, tint, fam)
-				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl)
+				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies)
 			else:
-				_volume(mb, tr, z0, z1, fam, tint, false, false, roofed, gk if z0 < 0.5 else G_NONE, year, bbl)
+				_volume(mb, tr, z0, z1, fam, tint, false, false, roofed, gk if z0 < 0.5 else G_NONE, year, bbl, -1, last, true, balconies)
 			_depth(mb, tr, z0, z1, fh, d, fam, tint, year, bbl)
 			if z0 < 0.5 and d.get("second") is Dictionary:
 				_second(mb, tr, z1, fh, d["second"], fam, tint, year, bbl)
 			top_ring = tr
 		if corner == "tower":
 			_corner_tower(mb, top_ring, spans[0][2], fh, fam, tint, year, bbl)
+		if not pitched and roof=="" and fam.begins_with("beaux") and str(d.get("crown",""))=="":
+			_mansard(mb,top_ring,h,3.7,1.52,_lin("638881" if fam=="beaux" else "374054"))
 		if pitched:
 			_pitched(mb, top_ring, h, roof, fh, tint)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
-		_dyn_kit(it, ring, fam, h, year, gk, "balconies" == str(d.get("depth", "")) or (d.get("depthAdd") is Array and (d["depthAdd"] as Array).has("balconies")))
+		_dyn_kit(it, ring, fam, h, year, gk, balconies)
 		var crown := str(d.get("crown", ""))
 		if crown != "" and crown != "none" and not pitched:
 			_named_crown(mb, crown, top_ring, h, fam, tint, year)
-		elif floors >= 4 and not pitched:
+		elif floors >= 4 and not pitched and not fam.begins_with("beaux"):
 			var c := _centroid(top_ring)
 			if Geometry2D.is_point_in_polygon(c, top_ring):
 				_box(mb, band_mat, Vector3(c.x, h, c.y), Vector2(3.4, 4.0), 2.9)   # the stair bulkhead (props are not rebuilt per lot)

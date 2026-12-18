@@ -1222,6 +1222,23 @@ func _lot_at(p: Vector2) -> String:
 	return ""
 
 
+# The street was furnished before the player chose a brownstone.
+# Test its 2.24 x 1.87 m stair against nearby furniture in the placement grid.
+func stoop_fits(center: Vector2, tangent: Vector2) -> bool:
+	var c := Vector2i(floori(center.x/CELL),floori(-center.y/CELL))
+	for kind in ["bench","treepit","planter","mailbox","hydrant","wirebin","meter"]:
+		var radius: float = OBSTACLE_R.get(kind,0.35)
+		var cells: Dictionary = xf.get(kind,{})
+		for dx in range(-1,2):
+			for dy in range(-1,2):
+				for entry in cells.get(c+Vector2i(dx,dy),[]):
+					var at: Vector3 = entry[0].origin
+					var delta := Vector2(at.x,-at.z)-center
+					if absf(delta.dot(tangent))<1.12+radius and absf(delta.cross(tangent))<0.94+radius:
+						return false
+	return true
+
+
 func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true

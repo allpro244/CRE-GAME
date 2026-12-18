@@ -1,12 +1,28 @@
 // The desktop's two Three.js viewers have their own painters. Keep the saved
 // Godot key intact and use the generated swatch for each named elevation.
 import { FACADE_STYLES } from "@/godot/facades";
-import { brickWall, brownWallC, type FamilySpec } from "@/design/facades";
+import { brickWall, brownWallC, decoWallC, rockFaced, stoneWallC, type FamilySpec } from "@/design/facades";
 
 type Elevation = Partial<FamilySpec> & { base: string };
 type Paint = (rgb: [number, number, number], alternate: boolean) => Elevation;
 
 const painters: Record<string, Paint> = {
+  roman: (rgb, alt) => ({
+    base: "romanesque", wall: rockFaced(rgb), bayW: 3.55, winStyle: "arch", mullions: [3, 3],
+    win: { x0: 0.165, x1: 0.835, y0: 0.145, y1: 0.835 }, frameCol: alt ? "#424a3c" : "#41342d",
+  }),
+  beaux: (rgb, alt) => ({
+    base: "stone", wall: stoneWallC(rgb), bayW: 2.78, lintel: "none", mullions: [2, 4],
+    pier: [0.08, 0.25], frameCol: alt ? "#303336" : "#42675e",
+  }),
+  gothic: (rgb, alt) => ({
+    base: "gothic", wall: alt ? brickWall(rgb) : stoneWallC(rgb), bayW: 2.35, winStyle: "pointed",
+    win: { x0: 0.21, x1: 0.79, y0: 0.09, y1: 0.87 }, pier: [0.07, 0.32], frameCol: alt ? "#263f37" : "#303639",
+  }),
+  artdeco: (rgb, alt) => ({
+    base: "deco", bayW: 2.64, wall: decoWallC("rgb(" + rgb.join(",") + ")", alt ? "#599486" : "#466e68", alt ? "#c5a064" : "#e4d8bd"),
+    frameCol: alt ? "#282d33" : "#2d3030", pier: [0.10, 0.28],
+  }),
   italianate: (rgb, alt) => ({
     base: "brownstone", wall: brownWallC(rgb), bayW: 2.72, winStyle: "segment", lintel: "hood",
     frameCol: alt ? "#423b32" : "#392721",

@@ -18,5 +18,5 @@ declare module "@/citygen/forms.mjs" {
   export function floorSpans(footprint: Ring, tiers: MassingTier[] | ((z: number) => Ring[]), hM: number, floors: number): FloorSpan[];
   export function fitStack(stack: StackTier[], floors: number): StackTier[];
   export function formMetrics(footprint: Ring, tiers: MassingTier[], hM: number): { retained: number; skin: number };
-  export function formsFor(o: FormIn & { floors: number }): (PlayerForm & { tiers: MassingTier[]; retained: number; skin: number })[];
+  export function formsFor(o: FormIn & { floors: number; savedForm?: string }): (PlayerForm & { tiers: MassingTier[]; retained: number; skin: number })[];
 }

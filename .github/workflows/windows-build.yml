@@ -75,6 +75,7 @@ jobs:
             ~/.rustup/toolchains
             broadway-and-wall/engine-rs/target
             broadway-and-wall/engine-gd/target
+            broadway-and-wall/engine-gd/Cargo.lock
           key: winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
             winbuild-rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-gd/Cargo.lock', 'broadway-and-wall/engine-*/rust-toolchain.toml') }}-

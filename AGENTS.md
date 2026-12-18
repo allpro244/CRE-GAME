@@ -6,6 +6,8 @@ Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches
 
 ## Owner's standing rules
 
+- **Reuse unchanged Windows engine builds.** Keep automatic Windows releases after merges. UI, facade and asset edits should reuse a verified cached native DLL when engine inputs match. Keep the input list in package-engine-gd.sh current, including files Rust embeds from outside the crates. Rebuild on missing or mismatched inputs or outputs. Reserve FULL=1 for deliberate clean builds. Never skip packaging the updated UI and Godot content.
+
 - **Course check** (`course-check` skill) at the start, after a surprise, and before saying done. Act on every "no".
 - **Don't make the owner wait.** Never leave a job past ~2x its expected time; tell the owner when you pass it, with what is left. Never hand the owner something you could do yourself.
 - **Check the machine first.** "On my PC", "my graphics card", Windows: a cloud container can't do it. Say so in the first reply. The PC benchmark exists: `broadway-and-wall/prototypes/street-block/BENCH.md`.

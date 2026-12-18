@@ -46,7 +46,7 @@ on one core before threading; parallel work uses a pool sized to the machine and
 a core for Godot and one for the panels; graphics scale, the simulation never does.
 Before engine, month, app or graphics work: `broadway-and-wall/CPU_SCALING_PLAN.md`.
 
-**Retiring the TypeScript engine** (2026-12-17): `broadway-and-wall/TS_RETIRE_PLAN.md`. Steps 1-4 by small PRs; retiring the browser build or deleting `src/engine/` needs the owner's approval.
+**Retiring the TypeScript engine** (2026-12-17): `broadway-and-wall/TS_RETIRE_PLAN.md`. The browser build is retired (owner, 2026-12-17); deleting `src/engine/` is the next step and needs the owner's go-ahead.
 
 **This repository is Broadway & Wall only.**
 
@@ -60,27 +60,30 @@ plan is `SWAP_PLAN.md`, the release build `tools/release.sh` and `RELEASE_CHECK.
 No other game engine: Unreal was removed (2026-12-02) and Bevy is not used. The
 engine is being ported to Rust to use the player's whole PC (owner, 2026-12-12;
 plan: `broadway-and-wall/RUST_PORT_PLAN.md`).
-**The old browser map is the frozen backup** (MapLibre + three.js, `src/map/`,
-`src/map/real/`; its last state is marked by the branch `claude/browser-map-final`).
-It still ships in the one-file browser build but is kept, not developed: do not
-polish its drawing. `src/godot/` must not need it (`test/godot-decoupled.mjs` in the
+**The browser build is retired** (owner, 2026-12-17): no committed `playable/`, no browser
+map view, no `?ui=next`, no `?engine=rs`. The old map's last state is the branch
+`claude/browser-map-final`. What is left in `src/map/` is what the desktop reads: data
+helpers for the Godot bridge (cityVisuals, civic, demandTiers, hoverCard, volume,
+deskShapes) and `src/map/real/` (RealCity), which builds the models the property file's
+and Build desk's 3D views show (`src/ui/panels/viewerCity.ts`). Do not polish its city
+drawing. `src/godot/` must not need `src/map/real` (`test/godot-decoupled.mjs` in the
 CI gate). Catalogue and Build desk decisions (which forms, landmarks, facades, roofs
 and crowns exist; `BuildingDesign` fields) carry over to Godot and are still worth
-doing. The React app in `broadway-and-wall/` holds the game and its panels
-and is shipped as one HTML file (`playable/`). **Classic is the
+doing. The React app in `broadway-and-wall/` holds the game and its panels;
+`pnpm package:onefile` folds it into one HTML file (`dist/`), the Godot window's page. **Classic is the
 interface players get** (rail in `src/ui/TopBar.tsx`, desks in `src/ui/desks.ts`,
 pages in `src/ui/panels/`; a deed you own opens the property file in
 `src/ui/panels/file/`, the classic property file for owned deeds was removed
 2026-12-03; a building or lot you do not own opens the buying file,
-`src/ui/panels/file/Buy.tsx`, and only houses keep `PropertyPage`); the new shell in `src/ui/next/` is shelved (owner,
-2026-10-23) and opens only with `?ui=next` — its tables are reused inside Classic.
+`src/ui/panels/file/Buy.tsx`, and only houses keep `PropertyPage`); the shelved new shell was removed 2026-12-17; the tables
+Classic reused from it live in `src/ui/kit/`.
 UI rules and the clean-up record: `ui-revamp/CLEANUP_PLAN.md`. The engine (`src/engine/`), the city
 generator (`src/citygen/`; the region map was removed 2026-12-08) and the UI are all
 actively developed. Land work as small PRs to main. The CI gate is a ~35 s smoke test
-(.github/workflows/check.yml: tsc, fresh bundle, rng discipline, playable,
-rng audit); the full suite (`pnpm check`, 1-2 h) runs nightly as a report
-(full.yml). Before a PR run targeted tests; `tools/start-probe.mjs` times a
-real browser start.
+(.github/workflows/check.yml: tsc, fresh bundle, rng discipline, the desktop
+page built and opened (`test/page-loads.mjs`), rng audit, the Rust interface checks); the full suite (`pnpm check`, 1-2 h) runs nightly as a report
+(full.yml). Before a PR run targeted tests; `tools/start-probe.mjs` times the
+page's start in a browser.
 
 - The game code is in **`broadway-and-wall/`**.
 - Do **not** create, restore, or work on Groundwork. That product is gone.

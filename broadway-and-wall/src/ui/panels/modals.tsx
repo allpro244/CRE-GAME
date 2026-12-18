@@ -701,8 +701,8 @@ function DecisionBody({
     // from the desk, so a double click is harmless — and a latch that only
     // cleared when the state changed was locking the whole modal any time an
     // action came back with an error instead of a new state.
-    const act = (a: "accept" | "decline") => {
-      const r = respondLoi(loi.id, a, short > 0);
+    const act = async (a: "accept" | "decline") => {
+      const r = await respondLoi(loi.id, a, short > 0);
       // Turning a letter away is your answer, not theirs: it already toasts
       // "Passed.", and a blocking card titled "Their answer" over the word
       // "Passed." read as the tenant walking. Only acceptances (and errors)
@@ -798,8 +798,8 @@ function DecisionBody({
               market={market}
               feeRate={fee}
               fundShort={short > 0}
-              onSend={(c) => {
-                const r = respondLoi(loi.id, "counter", short > 0, c);
+              onSend={async (c) => {
+                const r = await respondLoi(loi.id, "counter", short > 0, c);
                 if (r.msg) setOutcome({ text: r.msg, ok: r.ok });
                 setModalCounter(false);
               }}

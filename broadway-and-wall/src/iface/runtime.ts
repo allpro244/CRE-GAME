@@ -41,6 +41,9 @@ export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" |
   | "flag"
   /** one field of the object (`field:name`), or the object's place in a list of the state's (`index:pnl`) */
   | `field:${string}` | `index:${string}`
+  /** the state's own field (`is:fund`, `is:month`), which the arm reads from the held state: checked, not sent (a value
+   * that is not the state's, or none, answers in TypeScript) */
+  | `is:${string}`
   /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
   | "unsent"
   /** an optional cache of the state (a lookup the TypeScript call can be handed) the Rust arm builds from the held state: not sent */
@@ -323,6 +326,11 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
           out.push(part);
           lastRef = null; break;
         }
+        if (kind.startsWith("is:")) {
+          const own = (s as unknown as Record<string, unknown>)[kind.slice(3)];
+          if (v == null || v !== own) return `not the state's ${kind.slice(3)}`;
+          lastRef = null; break;
+        }
         if (kind.startsWith("field:")) { out.push(v == null ? null : (v as Record<string, unknown>)[kind.slice(6)] ?? null); lastRef = null; break; }
         if (kind.startsWith("index:")) {
           const list = (s as unknown as Record<string, unknown[] | undefined>)[kind.slice(6)] ?? [];
@@ -557,7 +565,11 @@ const nr = {
   hits: 0, misses: 0, filled: 0, version: 0,
   subs: new Set<() => void>(),
   filler: null as null | ((s: GameState) => void),
+  /** the fills Rust refused, by read and its first words (a read always answered in TypeScript says why) */
+  refused: new Map<string, string>(),
 };
+/** Why the native engine refused a read when filling (test/native-reads.mjs reports it). */
+export const nativeReadsRefused = (): Map<string, string> => nr.refused;
 export const nativeReadsOn = (): boolean => NATIVE_READS;
 /** What the cache has done: answers served, misses (answered in TypeScript), reads filled, fills (its version). */
 export function nativeReadsStats(): { hits: number; misses: number; filled: number; version: number; wanted: number; cached: number } {
@@ -617,7 +629,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       if (nr.answers.has(key)) continue;
       if (nr.s !== s || lane.held() !== s) break;
       const got = await call("iface_call", w.name, w.argText, 0, true);
-      if (got.startsWith("error: ")) { nr.want.delete(key); continue; }
+      if (got.startsWith("error: ")) { nr.want.delete(key); if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90)); continue; }
       // the second part is the read's answer (readValue parses it, as rustAnswer does)
       if (nr.s === s) { nr.answers.set(key, got.split("\u0001")[1]); n++; }
     }

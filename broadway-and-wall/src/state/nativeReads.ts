@@ -6,7 +6,7 @@
  * or with no native engine, nothing here runs and every read answers in TypeScript as before.
  */
 import { useEffect, useReducer } from "react";
-import { nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, type NativeLane } from "@/iface/runtime";
+import { ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/engine/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { useStore } from "@/state/store";
@@ -45,7 +45,11 @@ export function startNativeReads(): void {
     if (st.parcels) nativeReadsTown(st.parcels, (st.adjacency ?? null) as Record<string, string[]> | null, () => useStore.getState().game?.cutOrder?.length ?? 0);
   };
   town(useStore.getState());
+  // the state on screen: a read that takes no state (its arguments a lender, an econ, a record of the state's) is
+  // read on it; without this every such read answered in TypeScript ("no state")
+  ifaceState(useStore.getState().game);
   useStore.subscribe((st, prev) => {
+    if (st.game !== prev.game) ifaceState(st.game);
     if (st.parcels !== prev.parcels || st.adjacency !== prev.adjacency) town(st);
     if (on() && st.game && st.game !== prev.game) fill(st.game);
   });

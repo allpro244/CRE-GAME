@@ -1,28 +1,30 @@
-import { marketAppraisal } from "@/engine/value";
-import { demandNow } from "@/engine/demand";
+import { marketAppraisal } from "@/iface/gen/value";
+import { demandNow } from "@/iface/gen/demand";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
-import { walt } from "@/engine/leasing";
+import { walt } from "@/iface/gen/leasing";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, type ScoreParts } from "@/engine/value";
-import { buyBoxSet, inBuyBox, landPencils, type BuyBox } from "@/engine/buybox";
-import { spendable } from "@/engine/credit";
-import { streetBookStats } from "@/engine/portfoliosale";
-import { ownerAt } from "@/engine/ownership";
+import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf } from "@/iface/gen/value";
+import type { ScoreParts } from "@/shared/types/engine/value";
+import { buyBoxSet, inBuyBox, landPencils } from "@/iface/gen/buybox";
+import type { BuyBox } from "@/shared/types/engine/buybox";
+import { spendable } from "@/iface/gen/credit";
+import { streetBookStats } from "@/iface/gen/portfoliosale";
+import { ownerAt } from "@/iface/gen/ownership";
 import { LineChart } from "@/ui/Chart";
-import { marketAppetite, gradeOf } from "@/engine/rivals";
-import { houseBrokerName, brokerScore } from "@/engine/broker";
+import { marketAppetite, gradeOf } from "@/iface/gen/rivals";
+import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
 import { BrokerCalls, liveBrokerCalls } from "@/ui/panels/broker";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
 import { readMemo } from "@/ui/panels/PropertyOverview";
-import { buyQuote } from "@/engine/actions";
-import { districtLabel } from "@/engine/mix";
+import { buyQuote } from "@/iface/gen/actions";
+import { districtLabel } from "@/iface/gen/mix";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
 import "@/ui/cleanup-market.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -304,7 +306,7 @@ function scoreTitle(sp: ScoreParts): string {
 // (value.ts flatsRollPsf, the figure the operating statement bills), so its
 // leased feet enter the average at that rent beside any commercial leases.
 // WALT is the commercial roll's alone; the flats sign annual leases.
-function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: number, rec?: ParcelRecord | null, econ?: import("@/engine/types").Econ): { rent: number; walt: number | null } | null {
+function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: number, rec?: ParcelRecord | null, econ?: import("@/shared/types/engine/types").Econ): { rent: number; walt: number | null } | null {
   const t = ip?.disclosed ? ip.h?.tenants ?? [] : [];
   const comSf = t.reduce((a, x) => a + x.sf, 0);
   let sf = comSf, rent = t.reduce((a, x) => a + x.rentPsf * x.sf, 0);

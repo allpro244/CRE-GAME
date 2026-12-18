@@ -1,10 +1,10 @@
 import { useStore } from "@/state/store";
-import { planSpec } from "@/engine/types";
+import { planSpec } from "@/iface/gen/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { Holding } from "@/shared/engineTypes";
-import { scoreCard, condScore100, resolveRec, holdingNOIYr, condWear, capPlanBillMo } from "@/engine/value";
+import { scoreCard, condScore100, resolveRec, holdingNOIYr, condWear, capPlanBillMo } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
-import { replacementCost } from "@/engine/dev";
+import { replacementCost } from "@/iface/gen/dev";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** "+$12K/yr" dearer, "−$9K/yr" cheaper — against what the building runs on now. */

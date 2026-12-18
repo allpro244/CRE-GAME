@@ -34,10 +34,10 @@ import type { BuiltClass, EconHistoryPoint, GameState } from "@/shared/engineTyp
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
-import { availability, deliverySchedule } from "@/engine/space";
-import { resolveRec, landRead, marketRentPsfYr } from "@/engine/value";
-import { landPencils } from "@/engine/buybox";
-import { leaseUpMonthsOf } from "@/engine/proforma";
+import { availability, deliverySchedule } from "@/iface/gen/space";
+import { resolveRec, landRead, marketRentPsfYr } from "@/iface/gen/value";
+import { landPencils } from "@/iface/gen/buybox";
+import { leaseUpMonthsOf } from "@/iface/gen/proforma";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";

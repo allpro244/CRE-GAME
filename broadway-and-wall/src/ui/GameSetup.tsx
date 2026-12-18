@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useStore, pendingGoal } from "@/state/store";
 import { START_CASH_CHOICES } from "@/shared/types";
-import { competitorOpeningTable } from "@/engine/rivals";
+import { competitorOpeningTable } from "@/iface/gen/rivals";
 import { openingRank } from "@/shared/rivals";
-import { type GameSetup, type FieldChoice, type HomeChoice, type RivalCapital } from "@/engine/setup";
+import type { GameSetup, FieldChoice, HomeChoice, RivalCapital } from "@/shared/types/engine/setup";
 import { DEFAULT_SETUP, FIELDS, HOME_OPTIONS, RIVAL_CAPITAL, CLOCK_OPTIONS, CASH_MIN, CASH_MAX, SANDBOX_CASH } from "@/shared/setup";
-import { generateFirmName } from "@/engine/firm";
+import { generateFirmName } from "@/iface/gen/firm";
 import { setupCity, currentSize, currentDev, currentCash0 } from "@/state/city";
 import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
 import { drawPlatOffThread } from "@/state/platClient";

@@ -27,7 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
-import { demandNow } from "@/engine/demand";
+import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -38,21 +38,18 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR, BUILT_CLASSES } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import {
-  resolveRec, marketAppraisal, operatingStatement, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr,
-  ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork,
-} from "@/engine/value";
-import { maxBuildable } from "@/engine/dev";
-import { farMaxFor, maxFloorsFor } from "@/engine/proforma";
+import { resolveRec, marketAppraisal, operatingStatement, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
+import { maxBuildable } from "@/iface/gen/dev";
+import { farMaxFor, maxFloorsFor } from "@/iface/gen/proforma";
 import { MIN_COVERAGE } from "@/shared/proforma";
-import { loanLender } from "@/engine/debt";
-import { blockReport } from "@/engine/demand";
-import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/engine/leasing";
-import { supportableOcc } from "@/engine/absorption";
-import { returnsToDate } from "@/engine/standing";
-import { propertyTimeline, describePropertyEvent } from "@/engine/history";
-import { submarkets, legVacancy, legRent, availability } from "@/engine/space";
-import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/engine/mix";
+import { loanLender } from "@/iface/gen/debt";
+import { blockReport } from "@/iface/gen/demand";
+import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/iface/gen/leasing";
+import { supportableOcc } from "@/iface/gen/absorption";
+import { returnsToDate } from "@/iface/gen/standing";
+import { propertyTimeline, describePropertyEvent } from "@/iface/gen/history";
+import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
+import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
 import { usd, sf, cover } from "@/ui/format";
 import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";

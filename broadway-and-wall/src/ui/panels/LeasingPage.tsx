@@ -1,25 +1,21 @@
 import { AskNudge } from "./AskNudge";
-import { marketRentFor } from "@/engine/leasing";
-import { dominantUse } from "@/engine/mix";
+import { marketRentFor } from "@/iface/gen/leasing";
+import { dominantUse } from "@/iface/gen/mix";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { askPctOfStance } from "@/engine/value";
+import { askPctOfStance } from "@/iface/gen/value";
 import { useState } from "react";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import type { Holding, LOI, Tenant } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { autoLeaseOnClose, planSpec } from "@/engine/types";
+import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
-import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/engine/value";
-import {
-  isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash,
-  loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule,
-  autoLeaseYear,
-} from "@/engine/leasing";
+import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/iface/gen/value";
+import { isCommercial, walt, notReadySf, vacantSf, exclusiveFeeRate, loiSigningCash, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
-import { useSf } from "@/engine/mix";
-import { portfolioIndustries } from "@/engine/comps";
+import { useSf } from "@/iface/gen/mix";
+import { portfolioIndustries } from "@/iface/gen/comps";
 import { INDUSTRY_LABEL } from "@/shared/market";
 import { usd, sf } from "@/ui/format";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
@@ -27,7 +23,7 @@ import { LoiGrid } from "@/ui/panels/DealsPage";
 import { useLabel, occRead, occLabel, occTitle, Big, ViewSwitch, useDeskView } from "@/ui/panels/shared";
 import { Rollover } from "@/ui/rollups/Rollover";
 import { WhyButton } from "@/ui/WhyChain";
-import { whyGet } from "@/engine/why";
+import { whyGet } from "@/iface/gen/why";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import { BizLink } from "@/ui/BizSheet";
 import { DataTable, rollTone, type Col } from "@/ui/next/DataTable";

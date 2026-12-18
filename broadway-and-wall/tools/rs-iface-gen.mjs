@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // THE INTERFACE SWITCH'S WRAPPERS (RUST_PORT_PLAN.md, the interface switch): writes src/iface/gen/<module>.ts for
-// each engine module the interface imports a Rust-answered function from. Each file re-exports the engine module
-// whole and overrides the functions Rust's action entry answers with `via(...)` (src/iface/runtime.ts), so every
-// other export falls through to TypeScript untouched. The Vite plugin (vite.config.ts) points the interface's
-// `@/engine/<module>` imports at these files.
+// each engine module the interface imports a Rust-answered function from. RUST ONLY (TS_RETIRE_PLAN.md step 5):
+// a wrapper imports no TypeScript function; it is `via(name, spec)` (src/iface/runtime.ts), which asks the Rust
+// engine (the native engine on the desktop, the typed WebAssembly build in tests and under `?iface=rs`) and, with no
+// engine or no answer, gives the spec's safe empty value (`none`, made here from the return type) or, for an action,
+// the state unchanged. Each file also re-exports its module's types (src/shared/types/engine/<module>.d.ts), so the
+// app imports a module's calls and types from one place: `@/iface/gen/<module>`.
 //
-// Each wrapped function's spec (what its arguments are, what it returns) is read from its TypeScript signature
-// with the compiler's checker, not written by hand:
+// Each wrapped function's spec (what its arguments are, what it returns) is read from its declared signature
+// (src/shared/types/engine/<module>.d.ts) with the compiler's checker, not written by hand:
 //   arguments: (HAND only: "part:k1,k2" sends those fields of an earlier state) the first GameState "state" (a second one crosses as "json"), ParcelTable "parcels", Adjacency "adj",
 //              Econ "econ", ParcelRecord "rec" (also a parameter named rec that a ParcelRecord can be passed to: the
 //              engine's `rec: { bldgArea; floors }` subsets), Holding "holding", Tenant "tenant", a string named bbl
@@ -108,9 +110,6 @@ const HAND = {
   // `worst` is a min over the year's signings, Infinity when there are none (every signing's ne is finite), which
   // JSON writes as null: the switch reads that null back as Infinity (runtime.ts Spec.inf)
   "leasing:autoLeaseYear": { inf: ["worst"] },
-  // its one caller (state/simWorker.ts) runs in a worker with no held state, on records and an econ it was posted,
-  // and already has its own Rust route (engineSwitch.landPrices): a wrapper there could never answer
-  "value:landPricesFor": { skip: "its caller is the worker, which holds no state and has its own Rust route" },
   // Maps: the arm writes the books as [id, deeds] pairs and the firms as their ids; the switch rebuilds both
   "ownership:ownerIndex": { post: "ownerIndex" },
   // capAtAsk is a function: the switch makes one that asks the arm again for each ask (its arm takes the ask after the deeds)
@@ -152,7 +151,8 @@ if (CHECK) {
 }
 
 const ts = (await import("typescript")).default;
-const fileOf = (mod) => [".ts", ".tsx"].map((x) => join(SRC, "engine", mod + x)).find(existsSync);
+const DECL = join(SRC, "shared", "types", "engine");
+const fileOf = (mod) => join(DECL, mod + ".d.ts");
 const mods = [...new Set(wrapped.map((k) => k.split(":")[0]))];
 const program = ts.createProgram([...mods.map(fileOf), join(SRC, "data", "types.ts")], {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -182,6 +182,51 @@ function notJson(t, seen = new Set()) {
   if (["Map", "Set", "WeakMap", "WeakSet", "Date", "Promise"].includes(n)) return `a ${n}`;
   if (t.getSymbol()?.flags & ts.SymbolFlags.Class) return `a class instance (${n})`;
   return null;
+}
+
+/**
+ * A SAFE EMPTY ANSWER for a read no engine answered: the return type's zero (0, "", false, [], an object of its
+ * required fields' zeros, the first literal of a union of literals), null or undefined where the type allows it.
+ * Null when there is none worth giving (a function, a Map, a value too deep or too large): the call then throws.
+ */
+function zeroOf(t, depth = 0, seen = new Set()) {
+  const F = ts.TypeFlags;
+  if (t.flags & (F.Any | F.Unknown | F.Void | F.Undefined)) return { v: undefined };
+  if (t.flags & F.Null) return { v: null };
+  if (t.isUnion()) {
+    if (t.types.some((u) => u.flags & (F.Undefined | F.Void))) return { v: undefined };
+    if (t.types.some((u) => u.flags & F.Null)) return { v: null };
+    if (t.flags & F.Boolean || t.types.every((u) => u.flags & F.BooleanLiteral)) return { v: false };
+    for (const u of t.types) { const z = zeroOf(u, depth, seen); if (z) return z; }
+    return null;
+  }
+  if (t.flags & (F.Number | F.NumberLike)) return { v: t.isNumberLiteral?.() ? t.value : 0 };
+  if (t.flags & F.StringLiteral) return { v: t.value };
+  if (t.flags & (F.String | F.TemplateLiteral | F.StringMapping)) return { v: "" };
+  if (t.flags & (F.Boolean | F.BooleanLiteral)) return { v: t.flags & F.BooleanLiteral ? t.intrinsicName === "true" : false };
+  if (t.flags & F.BigIntLike) return null;
+  if (checker.isArrayType(t)) return { v: [] };
+  if (checker.isTupleType(t)) {
+    const out = [];
+    for (const e of checker.getTypeArguments(t)) { const z = zeroOf(e, depth + 1, seen); if (!z) return null; out.push(z.v ?? null); }
+    return { v: out };
+  }
+  if (!(t.flags & F.Object) || t.getCallSignatures().length || notJson(t)) return null;
+  // a whole game state is no empty answer (a save resumed into an empty state would be a game)
+  if (named(t) === "GameState") return null;
+  if (depth > 6 || seen.has(t)) return { v: null };
+  seen.add(t);
+  // an index signature alone (Record<string, X>): an empty record
+  const out = {};
+  for (const p of t.getProperties()) {
+    if (p.flags & ts.SymbolFlags.Optional) continue;
+    const pt = checker.getTypeOfSymbol(p);
+    const z = zeroOf(pt, depth + 1, seen);
+    if (!z) { seen.delete(t); return null; }
+    if (z.v !== undefined) out[p.getName()] = z.v;
+  }
+  seen.delete(t);
+  return { v: out };
 }
 
 const specs = new Map(); // module -> [[name, spec]]
@@ -234,8 +279,14 @@ for (const key of wrapped) {
     const parts = r.isUnion() ? r.types : [r];
     undef = parts.some((u) => u.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void)) && !parts.some((u) => u.flags & ts.TypeFlags.Null) || undefined;
   }
+  // the safe empty answer of a read (an action's is the state it was handed)
+  let none;
+  if (ret === "read" && !undef && !hand.post) {
+    const z = zeroOf(sig.getReturnType());
+    if (z && z.v !== undefined && JSON.stringify(z.v).length <= 4000) none = z.v;
+  }
   if (!specs.has(mod)) specs.set(mod, []);
-  specs.get(mod).push([name, { ret, args, ...(undef ? { undef } : {}), ...(hand.inf ? { inf: hand.inf } : {}), ...(hand.post ? { post: hand.post } : {}) }]);
+  specs.get(mod).push([name, { ret, args, ...(undef ? { undef } : {}), ...(hand.inf ? { inf: hand.inf } : {}), ...(hand.post ? { post: hand.post } : {}), ...(none !== undefined ? { none } : {}) }]);
 }
 if (problems.length) { console.error("rs-iface-gen: cannot place\n  " + problems.join("\n  ")); process.exit(1); }
 
@@ -243,13 +294,13 @@ const files = new Map();
 for (const [mod, fns] of [...specs].sort()) {
   const up = "../".repeat(mod.split("/").length);
   files.set(`${mod}.ts`, [
-    "// GENERATED by tools/rs-iface-gen.mjs from the engine's signatures and engine-rs/src/actions: do not edit.",
-    `// The interface's \`@/engine/${mod}\` (vite.config.ts): the module whole, and the functions Rust answers through the switch.`,
-    `export * from "@/engine/${mod}";`,
-    `import * as T from "@/engine/${mod}";`,
+    "// GENERATED by tools/rs-iface-gen.mjs from the declared signatures and engine-rs/src/actions: do not edit.",
+    `// \`${mod}\`'s types, and the calls the Rust engine answers (src/iface/runtime.ts via): no TypeScript runs here.`,
+    `export type * from "@/shared/types/engine/${mod}";`,
+    `import type * as T from "@/shared/types/engine/${mod}";`,
     `import { via } from "${up}runtime";`,
     "",
-    ...fns.map(([name, spec]) => `export const ${name}: typeof T.${name} = via("${name}", T.${name}, ${JSON.stringify(spec)});`),
+    ...fns.map(([name, spec]) => `export const ${name}: typeof T.${name} = via("${name}", ${JSON.stringify(spec)});`),
     "",
   ].join("\n"));
 }

@@ -10,9 +10,10 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { attentionItems, type AttentionItem } from "@/engine/sim";
-import { loanLender } from "@/engine/debt";
-import { loiSigningCost } from "@/engine/leasing";
+import { attentionItems } from "@/iface/gen/sim";
+import type { AttentionItem } from "@/shared/types/engine/sim";
+import { loanLender } from "@/iface/gen/debt";
+import { loiSigningCost } from "@/iface/gen/leasing";
 import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { routeAttention } from "@/ui/attentionRoute";
 import { useStore } from "@/state/store";

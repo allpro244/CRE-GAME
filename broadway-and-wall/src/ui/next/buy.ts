@@ -7,10 +7,10 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { buyQuote } from "@/engine/actions";
-import { onIncome } from "@/engine/debt";
+import { buyQuote } from "@/iface/gen/actions";
+import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
-import { inPlace, resolveRec } from "@/engine/value";
+import { inPlace, resolveRec } from "@/iface/gen/value";
 import { annualPayment } from "@/ui/panels/shared";
 import type { BuyPreset } from "./nextStore";
 

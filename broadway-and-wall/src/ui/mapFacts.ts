@@ -5,7 +5,7 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
-import { loiNeedsPrincipal } from "@/engine/leasing";
+import { loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { usd } from "@/ui/format";
 import type { ParcelTable, Adjacency } from "@/data/types";
 

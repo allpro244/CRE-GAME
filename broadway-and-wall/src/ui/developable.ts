@@ -4,8 +4,8 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { landRead, resolveRec, marketAppraisal, initialCondition } from "@/engine/value";
-import { farMaxFor } from "@/engine/proforma";
+import { landRead, resolveRec, marketAppraisal, initialCondition } from "@/iface/gen/value";
+import { farMaxFor } from "@/iface/gen/proforma";
 
 export type DevelopableSite = {
   bbl: string;

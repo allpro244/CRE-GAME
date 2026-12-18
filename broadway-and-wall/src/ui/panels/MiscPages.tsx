@@ -11,7 +11,7 @@ import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
 import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
-import { isIronman } from "@/engine/setup";
+import { isIronman } from "@/iface/gen/setup";
 import { CLOCK_OPTIONS, describeSetup } from "@/shared/setup";
 import { useNativeReads } from "@/state/nativeReads";
 

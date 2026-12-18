@@ -4,13 +4,13 @@
  * `inPlace` and `marketAppraisal` the building file prints. Click a row for
  * its file; Pay ask on the row.
  */
-import { demandNow } from "@/engine/demand";
+import { demandNow } from "@/iface/gen/demand";
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { initialCondition, inPlace, marketAppraisal, resolveRec } from "@/engine/value";
+import { initialCondition, inPlace, marketAppraisal, resolveRec } from "@/iface/gen/value";
 import { derive } from "@/ui/derive";
 import { usd } from "@/ui/format";
 import { Chips, DataTable, Stat, StatStrip, type Col } from "./DataTable";

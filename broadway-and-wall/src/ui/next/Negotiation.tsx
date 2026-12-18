@@ -11,7 +11,7 @@ import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { inPlace, resolveRec } from "@/engine/value";
+import { inPlace, resolveRec } from "@/iface/gen/value";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { usd } from "@/ui/format";
 import { ActionFooter, type Verb } from "./Drawer";

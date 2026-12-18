@@ -28,18 +28,18 @@
  */
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { useStore } from "@/state/store";
-import { type GameState, type GroundReview } from "@/engine/types";
+import type { GameState, GroundReview } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord, Adjacency } from "@/data/types";
-import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/engine/value";
-import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/engine/actions";
+import { resolveRec, landRead, landPsfNow, plateEfficiency, bareLandRec, leasedFeeValue } from "@/iface/gen/value";
+import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN } from "@/shared/actions";
-import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship, approvalChance } from "@/engine/zoning";
-import { ownerOf } from "@/engine/rivals";
-import { holderOf } from "@/engine/owners";
+import { varianceQuote, varianceUse, varianceFindings, findingsLine, landmarkHardship, approvalChance } from "@/iface/gen/zoning";
+import { ownerOf } from "@/iface/gen/rivals";
+import { holderOf } from "@/iface/gen/owners";
 import { LandComps } from "./LandComps";
-import { isCivicLand } from "@/engine/demand";
-import { blockReport } from "@/engine/demand";
+import { isCivicLand } from "@/iface/gen/demand";
+import { blockReport } from "@/iface/gen/demand";
 import { usd, sf } from "@/ui/format";
 import { useLabel } from "@/ui/panels/shared";
 import { useAssembleCandidates } from "@/ui/panels/PropertyDesks";

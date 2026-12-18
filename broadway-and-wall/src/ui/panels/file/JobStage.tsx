@@ -12,11 +12,11 @@
  * so the drawing names the share and no storey.
  */
 import { useMemo, type ReactNode } from "react";
-import { type Development, type DevUse } from "@/engine/types";
+import type { Development, DevUse } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { dominantOf } from "@/engine/proforma";
+import { dominantOf } from "@/iface/gen/proforma";
 import { fitStack } from "@/citygen/forms.mjs";
 import { measureStack } from "@/ui/next/StackEditor";
 import { devUseLabel } from "@/ui/panels/shared";

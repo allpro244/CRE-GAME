@@ -1,14 +1,14 @@
 // Permanent debt desk for a single deed — refinance / mezz / payoff.
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
-import { consentFor } from "@/engine/vehicles";
+import { consentFor } from "@/iface/gen/vehicles";
 import { useState } from "react";
 import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import { type GameState, type Holding } from "@/engine/types";
+import type { GameState, Holding } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
-import { resolveRec, isVacantLandLoanCollateral, physicalOcc } from "@/engine/value";
-import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, deskAdvice } from "@/engine/debt";
+import { resolveRec, isVacantLandLoanCollateral, physicalOcc } from "@/iface/gen/value";
+import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, deskAdvice } from "@/iface/gen/debt";
 import { capPremiumOn } from "@/shared/debt";
 import { usd, pct } from "@/ui/format";
 import { annualPayment, ltvCeilingWord, Row, Verdict } from "@/ui/panels/shared";

@@ -15,15 +15,17 @@
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/engine/value";
-import { stacksOf, assignTenantFloors, blocksOf, type CommercialUse, type SpaceBlock } from "@/engine/plates";
-import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/engine/leasing";
-import { currentAskPsfYr } from "@/engine/absorption";
-import { lookingFor, leaseOutlook, type LeaseOutlook } from "@/engine/streetRolls";
-import { uses as usesOf, dominantUse } from "@/engine/mix";
-import { dscr, ltv, ltvTested, lenderValue, covenantTestMonth, equityCureNeed } from "@/engine/debt";
-import { marketRentFor, askNetFor } from "@/engine/leasing";
-import { taxAppealQuote } from "@/engine/tax";
+import { useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/iface/gen/value";
+import { stacksOf, assignTenantFloors, blocksOf } from "@/iface/gen/plates";
+import type { CommercialUse, SpaceBlock } from "@/shared/types/engine/plates";
+import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/iface/gen/leasing";
+import { currentAskPsfYr } from "@/iface/gen/absorption";
+import { lookingFor, leaseOutlook } from "@/iface/gen/streetRolls";
+import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
+import { uses as usesOf, dominantUse } from "@/iface/gen/mix";
+import { dscr, ltv, ltvTested, lenderValue, covenantTestMonth, equityCureNeed } from "@/iface/gen/debt";
+import { marketRentFor, askNetFor } from "@/iface/gen/leasing";
+import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { usd, sf } from "@/ui/format";
 

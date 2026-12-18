@@ -1,23 +1,23 @@
 import { useState, Fragment } from "react";
-import { districtLabelOf } from "@/engine/mix";
+import { districtLabelOf } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { resolveRec } from "@/engine/value";
-import { lenderHealth, capitalRatio, lenderBlurb, targetCapital, cashSplit, depositApy, insuredLimit, stayingPower } from "@/engine/lenders";
-import { bankRatePct } from "@/engine/pricing";
-import { shortIndexOf } from "@/engine/market";
-import { relDiscount, lenderRelOf, productSpread, onIncome } from "@/engine/debt";
-import { sweepApy } from "@/engine/types";
+import { resolveRec } from "@/iface/gen/value";
+import { lenderHealth, capitalRatio, lenderBlurb, targetCapital, cashSplit, depositApy, insuredLimit, stayingPower } from "@/iface/gen/lenders";
+import { bankRatePct } from "@/iface/gen/pricing";
+import { shortIndexOf } from "@/iface/gen/market";
+import { relDiscount, lenderRelOf, productSpread, onIncome } from "@/iface/gen/debt";
+import { sweepApy } from "@/iface/gen/types";
 import { MMF_EXPENSE_PCT } from "@/shared/types";
 import { INCOME_TAX_RATE } from "@/shared/tax";
-import { statedLtv, underwritingStandards, standardsWord } from "@/engine/debt";
+import { statedLtv, underwritingStandards, standardsWord } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { LineChart } from "@/ui/Chart";
 import { usd } from "@/ui/format";
 import { bankStatement, CapSpark } from "@/ui/panels/NotesPage";
-import { lineLender } from "@/engine/credit";
+import { lineLender } from "@/iface/gen/credit";
 import { BankLink } from "@/ui/panels/BankProfile";
-import { appetiteAdvance } from "@/engine/pricing";
+import { appetiteAdvance } from "@/iface/gen/pricing";
 import { useNativeReads } from "@/state/nativeReads";
 
 export function TheBanks() {

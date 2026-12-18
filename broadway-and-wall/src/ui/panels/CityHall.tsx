@@ -1,7 +1,8 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { revTotal, opSpend, cityDebt, type BudgetLines } from "@/engine/citygov";
+import { revTotal, opSpend, cityDebt } from "@/iface/gen/citygov";
+import type { BudgetLines } from "@/shared/types/engine/citygov";
 import { PLATFORM_LABEL, PLATFORM_PARTY } from "@/shared/citygov";
 import { TAX_RATE } from "@/shared/value";
 import { ASSESS_RATIO, REVAL_YEARS } from "@/shared/value";

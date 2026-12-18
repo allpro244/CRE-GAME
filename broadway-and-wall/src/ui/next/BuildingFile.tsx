@@ -9,14 +9,12 @@ import { useStore, type PropertyTab } from "@/state/store";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import {
-  initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, ownedHoldingNoiYrFromRec, resolveRec,
-} from "@/engine/value";
-import { replacementCost } from "@/engine/dev";
-import { occupancyRead, walt } from "@/engine/leasing";
-import { dscr as dscrOf, ltv as ltvOf, loanLender } from "@/engine/debt";
-import { demandNow } from "@/engine/demand";
-import { describePropertyEvent, propertyTimeline } from "@/engine/history";
+import { initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, ownedHoldingNoiYrFromRec, resolveRec } from "@/iface/gen/value";
+import { replacementCost } from "@/iface/gen/dev";
+import { occupancyRead, walt } from "@/iface/gen/leasing";
+import { dscr as dscrOf, ltv as ltvOf, loanLender } from "@/iface/gen/debt";
+import { demandNow } from "@/iface/gen/demand";
+import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { BuildDesk, breakGround, schemeName } from "./BuildDesk";
 import { deskScheme } from "./scheme";

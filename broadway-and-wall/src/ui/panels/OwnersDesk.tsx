@@ -2,14 +2,14 @@ import { Fragment, useMemo, useState } from "react";
 import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
-import { holdersUnderPressure } from "@/engine/holderLife";
+import { holdersUnderPressure } from "@/iface/gen/holderLife";
 const WHY = { estate: "in probate", buyout: "a buyout owed", maturity: "a balloon this year", dissolved: "partnership dissolved", retired: "its owner retiring", divorce: "a divorce" } as const;
-import { resolveRec } from "@/engine/value";
-import { allOwners } from "@/engine/ownership";
+import { resolveRec } from "@/iface/gen/value";
+import { allOwners } from "@/iface/gen/ownership";
 import type { OwnerView } from "@/shared/engineTypes";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
-import { capitalLabel } from "@/engine/firmMind";
+import { capitalLabel } from "@/iface/gen/firmMind";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 

@@ -3,10 +3,10 @@ import { useStore } from "@/state/store";
 import { CLASS_LABEL } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { firmShort } from "@/engine/firm";
-import { resolveRec } from "@/engine/value";
+import { firmShort } from "@/iface/gen/firm";
+import { resolveRec } from "@/iface/gen/value";
 import { LineChart } from "@/ui/Chart";
-import { compFlows, compStats } from "@/engine/comps";
+import { compFlows, compStats } from "@/iface/gen/comps";
 import { usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 

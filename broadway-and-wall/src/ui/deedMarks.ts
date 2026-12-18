@@ -1,7 +1,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { ownedHoldingValue, ownedContractNoiYr } from "@/engine/value";
-import { allocatedAmount } from "@/engine/facility";
+import { ownedHoldingValue, ownedContractNoiYr } from "@/iface/gen/value";
+import { allocatedAmount } from "@/iface/gen/facility";
 
 /**
  * ONE APPRAISAL PER DEED PER STATE. The Portfolio and Books tables re-ran a

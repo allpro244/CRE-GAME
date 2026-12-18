@@ -1,6 +1,6 @@
 // The selection as Godot draws it (lot_marks.gd): the whole assembled site in gold and the lots
 // touching it in teal, as MapView outlines them (siteDeeds; the store's adjacency).
-import { siteDeeds } from "@/engine/actions";
+import { siteDeeds } from "@/iface/gen/actions";
 import type { GameState } from "@/shared/engineTypes";
 
 export interface SelMessage { t: "sel"; bbl: string | null; site: string[]; nbrs: string[] }

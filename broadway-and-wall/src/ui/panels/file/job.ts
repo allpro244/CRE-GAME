@@ -9,9 +9,9 @@
  */
 import type { Development, DevSetback, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { resolveRec } from "@/engine/value";
+import { resolveRec } from "@/iface/gen/value";
 import { MINI_PERM_IO_M, MINI_PERM_TERM_M } from "@/shared/dev";
-import { contractorName } from "@/engine/contractors";
+import { contractorName } from "@/iface/gen/contractors";
 
 export interface JobRead {
   d: Development;

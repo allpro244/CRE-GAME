@@ -36,7 +36,12 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --dir broadway-and-wall conserve
+      - name: Build the Node module outside the ES module package
+        working-directory: broadway-and-wall
+        run: node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm"
+      - name: Check financial conservation
+        working-directory: broadway-and-wall
+        run: RS_TYPED="$RUNNER_TEMP/typed-wasm" pnpm conserve
   desk-save:
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -17,7 +17,7 @@ static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: Stri
 	var stop := floori(top / floor_h + 0.001)
 	var tint := Color.WHITE
 	if "#" in fam:
-		tint = Color("bddad0") if terra else Color("55766c")
+		tint = Color("d2cbc5") if terra else Color("62666c")
 	if entrance and g == w.G_LOBBY and base < 0.5 and e.length() >= 6.0:
 		var door := p + e * 0.5
 		w._finish("ORNCanopy", w.g3(door.x, door.y, 0.0), axis)

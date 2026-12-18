@@ -40,11 +40,11 @@ const balcony: Painter = (g, w, h, _rnd, pc) => {
 
 const painters: Record<string, Paint> = {
   bayard: (rgb, alt) => ({
-    ...tower(rgb, "stone", 4.44, alt ? "#374f54" : "#465563", alt ? "#233e3c" : "#3e3936", 0.84, 0.65),
+    ...tower(rgb, "stone", 4.44, alt ? "#414c55" : "#465563", alt ? "#393735" : "#3e3936", 0.84, 0.65),
     wall: stoneWallC(rgb), mullions: [1, 2], pier: [0.09, 0.32],
   }),
   haughwout: (rgb, alt) => ({
-    ...tower(rgb, "stone", 2.85, alt ? "#435660" : "#384955", alt ? "#1f302d" : "#403b33", 0.68, 0.68),
+    ...tower(rgb, "stone", 2.85, alt ? "#435660" : "#384955", alt ? "#24272a" : "#403b33", 0.68, 0.68),
     wall: stoneWallC(rgb), winStyle: "arch", mullions: [2, 3],
   }),
   lincoln: (rgb, alt) => tower(rgb, "grid", 4.2, alt ? "#375065" : "#465661", alt ? "#313c43" : "#49443d", 0.82, 0.8),

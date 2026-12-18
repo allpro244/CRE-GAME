@@ -26,8 +26,8 @@ export const NOT_ON_DESK = new Set(["concrete"]);
 
 type Entry = [group: FacadeGroup, name: string, era: string, maxFloors: number, base: string, variants?: Record<string, string>];
 const BOOK: Record<string, Entry> = {
-  bayard: ["ornament", "Sullivan Terracotta", "Paired windows and glazed floral reliefs", Infinity, "Ivory Glaze", { celadon: "Celadon" }],
-  haughwout: ["ornament", "SoHo Cast Iron", "Round arches and fluted iron columns", Infinity, "Warm Cream", { iron: "Bottle Green" }],
+  bayard: ["ornament", "Sullivan Terracotta", "Paired windows and glazed floral reliefs", Infinity, "Ivory Glaze", { celadon: "Warm Gray" }],
+  haughwout: ["ornament", "SoHo Cast Iron", "Round arches and fluted iron columns", Infinity, "Warm Cream", { iron: "Charcoal Iron" }],
   lincoln: ["postwar", "Lincoln Colonnade", "Paired stone fins and bronze reveals", Infinity, "Ivory Travertine", { pewter: "Pewter Limestone" }],
   rivercourt: ["postwar", "River Court", "Brick with double-height loggias", Infinity, "Hudson Brick", { buff: "Buff Brick" }],
   screen: ["glass", "Ceramic Screen", "Suspended porcelain sunshades", Infinity, "Porcelain White", { graphite: "Graphite Mist" }],

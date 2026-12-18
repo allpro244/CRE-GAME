@@ -37,8 +37,8 @@ function OfferCard({ game, parcels, loi }: { game: GameState; parcels: ParcelTab
   const vs = market > 0 ? loi.rentPsf / market - 1 : 0;
   const verdict = vs > 0.02 ? "Above market" : vs < -0.05 ? "Below market" : "At market";
   const tone = vs > 0.02 ? "pos" : vs < -0.05 ? "neg" : "";
-  const respond = (a: "accept" | "decline") => {
-    const r = useStore.getState().respondLoi(loi.id, a, short > 0);
+  const respond = async (a: "accept" | "decline") => {
+    const r = await useStore.getState().respondLoi(loi.id, a, short > 0);
     if (r.msg) setSaid({ text: r.msg, ok: r.ok });
   };
   const years = loi.termM / 12;
@@ -71,7 +71,7 @@ function OfferCard({ game, parcels, loi }: { game: GameState; parcels: ParcelTab
         <div className={"ls-said " + (said.ok ? "pos" : "neg")}>{said.text}</div>
       ) : countering ? (
         <LoiCounterDraft loi={loi} market={market} feeRate={fee} fundShort={short > 0}
-          onSend={(c) => { const r = useStore.getState().respondLoi(loi.id, "counter", short > 0, c); if (r.msg) setSaid({ text: r.msg, ok: r.ok }); setCountering(false); }}
+          onSend={async (c) => { const r = await useStore.getState().respondLoi(loi.id, "counter", short > 0, c); if (r.msg) setSaid({ text: r.msg, ok: r.ok }); setCountering(false); }}
           onBack={() => setCountering(false)} />
       ) : (
         <div className="ls-acts">

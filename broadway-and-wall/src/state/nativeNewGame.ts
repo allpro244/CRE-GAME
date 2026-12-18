@@ -14,8 +14,9 @@ import { loanBookTouched } from "@/engine/rivalDebt";
 export function nativeNewGameOn(): boolean {
   if (typeof window === "undefined" || !nativeEngine.ready()) return false;
   try {
-    if (new URLSearchParams(window.location.search).get("native-newgame") === "1") return true;
-    return window.localStorage?.getItem("bw.nativeNewGame") === "1";
+    // on by default (owner, 2026-12-18); `?native-newgame=0` or localStorage "0" turns it off
+    if (new URLSearchParams(window.location.search).get("native-newgame") === "0") return false;
+    return window.localStorage?.getItem("bw.nativeNewGame") !== "0";
   } catch { return false; }
 }
 

@@ -13,8 +13,9 @@ import { engineLog, nativeEngine } from "@/godot/engineClient";
 export function nativeLoadOn(): boolean {
   if (typeof window === "undefined" || !nativeEngine.ready()) return false;
   try {
-    if (new URLSearchParams(window.location.search).get("native-load") === "1") return true;
-    return window.localStorage?.getItem("bw.nativeLoad") === "1";
+    // on by default (owner, 2026-12-18); `?native-load=0` or localStorage "0" turns it off
+    if (new URLSearchParams(window.location.search).get("native-load") === "0") return false;
+    return window.localStorage?.getItem("bw.nativeLoad") !== "0";
   } catch { return false; }
 }
 

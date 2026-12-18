@@ -37,6 +37,7 @@ import { signaturePlan } from "@/godot/signature/plan";
 import { turretRing, formsOn as deskFormsOn, stackOn as deskStackOn, sigCapture, type DeskLots, type SigCapture } from "@/map/deskShapes";
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
+import { deskFacades } from "./deskFacades";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
 export type { CityCtx, PlayerItem };
 
@@ -1146,7 +1147,7 @@ function louvreWall(frame: string): Painter {
   };
 }
 
-function makeFamilies(seed: number, onBuild?: (f: Family) => void): Record<string, Family> {
+function makeFamilies(seed: number, onBuild?: (f: Family) => void, desk = false): Record<string, Family> {
   const specs = new Map<string, () => Family>();
   const specOf = new Map<string, FamilySpec>();
   FAMILY_SPECS.forEach((f, i) => {
@@ -1159,6 +1160,14 @@ function makeFamilies(seed: number, onBuild?: (f: Family) => void): Record<strin
       specs.set(key, () => ({ ...buildFamily({ ...f, ...v, key }, (seed * 31 + i * 977 + (j + 1) * 7919) % 2147483646 + 1), key: f.key }));
     });
   });
+  // Named desk variants are separate from the random street variant pool.
+  if (desk) for (const { base, ...v } of deskFacades.values()) {
+    const family = specOf.get(base);
+    if (!family || !v.key) continue;
+    const spec = { ...family, ...v, key: v.key };
+    specOf.set(spec.key, spec);
+    specs.set(spec.key, () => ({ ...buildFamily(spec, seed), key: base }));
+  }
   // the derived tops, on demand: "brick#2@attic", "glass@screen"
   const derive = (k: string) => {
     const [base, mod] = k.split("@");
@@ -2494,7 +2503,7 @@ export class RealCityLayer {
   startModels(): void {
     this.modelsOnly = true;
     const sky = new THREE.Texture();   // a stand-in: the viewers swap any envMap for their own sky
-    this.families = makeFamilies(this.seed || 1, (f) => { if (f.glass || f.key === "ribbon") f.mat.envMap = sky; });
+    this.families = makeFamilies(this.seed || 1, (f) => { if (f.glass || f.key === "ribbon") f.mat.envMap = sky; }, true);
   }
   /** The game's own buildings, for standingModel (models only: nothing is built from them). */
   setModelItems(items: PlayerItem[]): void { this.lastItems = items; }
@@ -10405,8 +10414,10 @@ export class RealCityLayer {
     const formKey = d?.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;
     let variant: string | undefined;
     if (d?.facade) {
+      const named = this.modelsOnly && deskFacades.get(d.facade);
       const base = d.facade.split("#")[0];
-      if (this.families[base]) { fam = base; variant = this.families[d.facade] ? d.facade : base; }
+      if (named && named.key && this.families[named.key]) { fam = named.base; variant = named.key; }
+      else if (this.families[base]) { fam = base; variant = this.families[d.facade] ? d.facade : base; }
     }
     // a design counts as the player's only where they chose something, and
     // only in what they chose (VolumeOv): a roof, a crown or a corner keeps

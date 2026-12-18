@@ -407,21 +407,21 @@ func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco:
 		elif year<1880: pool=["federal","italianate"]
 		else: pool=["italianate","queenanne","brick","brick","roman"]
 	elif year<1946:
-		if year<1900: pool=["roman","beaux","gothic"]
+		if year<1900: pool=["roman","beaux","gothic","haughwout"]
 		elif levels>12: pool=["gothic","artdeco","artdeco","beaux"]
-		else: pool=["beaux","roman","gothic","artdeco"]
+		else: pool=["beaux","roman","gothic","artdeco","bayard"]
 	elif year<1980:
-		if home: pool=["sutton","sutton","waffle","brick"] if levels<7 else ["sutton","parksouth","waffle"]
+		if home: pool=["sutton","sutton","waffle","brick"] if levels<7 else ["sutton","parksouth","waffle","rivercourt"]
 		elif levels<=4: pool=["breuer","waffle","avenue"]
-		else: pool=["madison","avenue","waffle","breuer","exchange"]
+		else: pool=["madison","avenue","waffle","breuer","exchange","lincoln"]
 	elif home:
-		pool=["sutton","terraces","recessed","parkstone","petal","vault"]
-		if levels>=8: pool.append_array(["parksouth","harbor","sculpted"])
+		pool=["sutton","terraces","recessed","parkstone","petal","vault","kent"]
+		if levels>=8: pool.append_array(["parksouth","harbor","sculpted","brooklyntower"])
 	elif levels<=4:
 		pool=["veil","recessed","vault","avenue","waffle"]
 	else:
-		pool=["exchange","harbor","facet","fluted","parkstone","madison","avenue"]
-		if levels>=12: pool.append_array(["prism","sculpted","facet","exchange"])
+		pool=["exchange","harbor","facet","fluted","parkstone","madison","avenue","screen"]
+		if levels>=12: pool.append_array(["prism","sculpted","facet","exchange","outrigger"])
 	var family: String = pool[floori(_h(bbl+":front")*pool.size())]
 	return _alternates.get(family,family) if _h(bbl+":palette")<0.5 else family
 
@@ -970,6 +970,26 @@ func _portal(mb: MB, at: Vector2, t: Vector2, fam: String, trim: Color) -> void:
 # One shared Blender mesh per component, batched per city cell. Positions
 # are rebuilt with the cell. Quality changes only affect visibility.
 var finish_meshes := {}
+const DISTRICT := {
+	"bayard": preload("res://extraorn.gd"),
+	"haughwout": preload("res://extraorn.gd"),
+	"lincoln": preload("res://extrapost.gd"),
+	"rivercourt": preload("res://extrapost.gd"),
+	"screen": preload("res://extraglass.gd"),
+	"outrigger": preload("res://extraglass.gd"),
+	"brooklyntower": preload("res://extranew.gd"),
+	"kent": preload("res://extranew.gd"),
+}
+const DISTRICT_PARTS := [
+	"ORNBayardTracery", "ORNIronArch", "ORNIronGallery",
+	"PWCrown7", "PWCrown8", "PWPlanter8", "PWGallery8",
+	"ScreenGraphite", "ScreenBlade", "ScreenCrest", "OutriggerTitanium", "OutriggerNode", "OutriggerLantern",
+	"BKCrestDark", "BKCrestLight", "BKSkyLoggia", "KentPenthouse", "KentSunDeck", "KentCoping", "DistrictPier",
+	"ORNBayardPier", "ORNBayardPanel", "ORNBayardCrest", "ORNIronShaft", "ORNIronCapital", "ORNIronBelt", "ORNIronCrown", "ORNCanopy",
+	"PW7", "PW8", "PWLintel7", "PWLoggia8", "PWLobby7", "PWLobby8",
+	"ScreenPier", "ScreenShade", "OutriggerPier", "OutriggerTruss", "OutriggerBelt", "GlassPortal",
+	"BKObsidian", "BKPearl", "BKSpandrel", "BKMarquee", "KentSteel", "KentSteelSingle", "KentNickel", "KentNickelSingle", "KentPortal",
+]
 const POSTWAR := {"parksouth":"PW1","sutton":"PW2","avenue":"PW3","madison":"PW4","waffle":"PW5","breuer":"PW6"}
 const WORKS := {"ind1":"IND1","ind2":"IND2","ind3":"IND3","ind4":"IND4"}
 const TOWER_PARTS := ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill",
@@ -988,7 +1008,11 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+	if part in ["BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
+			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
+			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
+			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -998,7 +1022,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	# Millimetre hardware can disappear earlier than a full bay. Extend
 	# tower ranges for wide shots and account for the batch centre being
 	# halfway up a tall building when the camera is at the kerb.
-	var period := part.begins_with("PW") or part.begins_with("IND")
+	var period := part in DISTRICT_PARTS or part.begins_with("PW") or part.begins_with("IND")
 	if reach>0.0 and (period or part in TOWER_PARTS):
 		var large := period or part in ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill","FoldEdge","DiagridNode","FacetFin","RoofFins","RoofVent","HarborTransom","BronzeCap","StoneMarquee","CableMarquee"]
 		reach = {"high":550.0,"max":650.0,"extreme":750.0,"ultra":850.0}.get(finish_quality,550.0)
@@ -1044,12 +1068,12 @@ void fragment() {
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","high_plant"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if child.name in ["PW5","PWCityDeck1"]:
+				if library=="district" or child.name in ["PW5","PWCityDeck1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -1951,7 +1975,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
-		if (player_windows or folded_skin or prism) and street[i] and not party[i] and style_key in TOWERS:
+		if street[i] and not party[i] and style_key in DISTRICT:
+			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
+		elif (player_windows or folded_skin or prism) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
@@ -2342,7 +2368,7 @@ func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, y
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var sink := []
 	# Historic balconies are fitted to individual openings by _row_windows.
-	if not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
+	if not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and fam.get_slice("#",0) not in DISTRICT and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
 		_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
 			fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
 	if (gk & 15) == G_DOOR and not opens.is_empty() and opens[0][0] > 3.5 and si["kind"] in STOOP_KINDS:
@@ -3336,7 +3362,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			gk = G_SHOP | (G_SHOP << 4)
 		elif fam.get_slice("#",0) in WORKS:
 			gk = G_LOADING | (G_LOADING << 4)
-		elif fam.get_slice("#",0) in TOWERS or fam.get_slice("#",0) in POSTWAR:
+		elif fam.get_slice("#",0) in DISTRICT or fam.get_slice("#",0) in TOWERS or fam.get_slice("#",0) in POSTWAR:
 			gk = G_LOBBY | (G_LOBBY << 4)
 		elif str(it["cls"]) in ["multifamily", "residential", "mixed"]:
 			gk = G_LOBBY if fam.begins_with("artdeco") else G_DOOR

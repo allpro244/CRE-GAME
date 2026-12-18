@@ -39,6 +39,26 @@ const balcony: Painter = (g, w, h, _rnd, pc) => {
 };
 
 const painters: Record<string, Paint> = {
+  bayard: (rgb, alt) => ({
+    ...tower(rgb, "stone", 4.44, alt ? "#414c55" : "#465563", alt ? "#393735" : "#3e3936", 0.84, 0.65),
+    wall: stoneWallC(rgb), mullions: [1, 2], pier: [0.09, 0.32],
+  }),
+  haughwout: (rgb, alt) => ({
+    ...tower(rgb, "stone", 2.85, alt ? "#435660" : "#384955", alt ? "#24272a" : "#403b33", 0.68, 0.68),
+    wall: stoneWallC(rgb), winStyle: "arch", mullions: [2, 3],
+  }),
+  lincoln: (rgb, alt) => tower(rgb, "grid", 4.2, alt ? "#375065" : "#465661", alt ? "#313c43" : "#49443d", 0.82, 0.8),
+  rivercourt: (rgb, alt) => ({
+    ...tower(rgb, "grid", 4.0, alt ? "#4b6269" : "#445562", alt ? "#454338" : "#393f41", 0.67, 0.76),
+    wall: brickWall(rgb), mullions: [3, 1],
+  }),
+  screen: (rgb, alt) => tower(rgb, "glass", 3.05, alt ? "#455b6a" : "#71939b", alt ? "#343e49" : "#51646a", 1, 0.8),
+  outrigger: (rgb, alt) => tower(rgb, "glass", 3.4, alt ? "#324757" : "#4c6d8c", alt ? "#233441" : "#344b62", 1, 0.8),
+  brooklyntower: (rgb, alt) => tower(rgb, "grid", 2.8, alt ? "#637782" : "#46545c", alt ? "#424e53" : "#39332d", 0.60, 0.81),
+  kent: (rgb, alt) => ({
+    ...tower(rgb, "grid", 3.9, alt ? "#596771" : "#4d606a", alt ? "#373e43" : "#30393a", 0.77, 0.74),
+    wall: brickWall(rgb), mullions: [3, 2],
+  }),
   parksouth: (rgb, alt) => ({
     ...tower(rgb, "glass", 3.6, alt ? "#496b7e" : "#6e6860", alt ? "#263741" : "#46392f", 1, 0.83),
     over: balcony,

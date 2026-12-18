@@ -36,14 +36,14 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images
-          git fetch --depth=1 origin eca24dce0077a137845b5efff1b9c6ac0cf2c3ca
+          git fetch --depth=1 origin 54a46d15289b8b3464b73722ef4d6a62274de07d
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their version-specific assertions around the imported assets.
           inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,city.gd,shell.gd} tools/check-lighting.gd tools/check-skyline.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control tower
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control metropolis
           git restore --source=HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate tower
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate metropolis
           python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate
       - uses: actions/upload-artifact@v4
         if: always()

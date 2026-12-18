@@ -25,18 +25,20 @@ uniform sampler2DArray tex_arm : hint_default_white, filter_linear_mipmap_anisot
 uniform sampler2D tex_shutter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divides by it)
 uniform ivec2 revival_ids;
+uniform ivec4 screen_ids;
+uniform ivec2 district_range;
 uniform ivec4 ornate_base;
 uniform ivec4 ornate_alt;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
-uniform vec4 fam_a[64];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
-uniform vec4 fam_b[64];   // floor height, panes across, panes down, reveal depth
-uniform vec4 fam_c[64];   // kind, window shape, lintel, shutters (share of buildings)
-uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain walls)
-uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
-uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
-uniform vec4 fam_g[64];
+uniform vec4 fam_a[96];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
+uniform vec4 fam_b[96];   // floor height, panes across, panes down, reveal depth
+uniform vec4 fam_c[96];   // kind, window shape, lintel, shutters (share of buildings)
+uniform vec4 fam_d[96];   // glass colour rgb (linear), mullion spacing (curtain walls)
+uniform vec4 fam_e[96];   // frame colour rgb (linear), rusticated base (0/1)
+uniform vec4 fam_f[96];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
+uniform vec4 fam_g[96];
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
 const float GHOST_W[64] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.829, 0.575, 0.469, 0.775, 0.760, 0.883, 0.630, 0.946, 0.299, 0.601, 0.330, 0.675, 0.906, 0.737, 0.655, 0.381, 0.861, 0.741, 0.555, 0.397, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556, 0.575, 0.369, 0.322, 0.508, 0.518, 0.592, 0.431, 0.656, 0.205, 0.428, 0.229, 0.457, 0.611, 0.512, 0.442, 0.261, 0.578, 0.512, 0.389, 0.269);
 const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trades, 12-19 window lettering, 20-31 shop signs
@@ -286,6 +288,9 @@ vec4 graffiti(vec2 p, float seed) {
 // Everything a fragment of wall needs to know, worked out once in fragment().
 struct Ctx {
 	bool revival;
+	bool unobstructed;
+	bool clear_lite;
+	bool smoked_lite;
 	bool fitted;
 	bool office_use;
 	int ornament;
@@ -1361,6 +1366,13 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	// F0 = 0.16 * spec^2 for a dielectric. This gives 12.7–14.7%
 	// normal reflectance for the coated assembly, independent of blinds.
 	s.spec = mix(0.89, 0.96, coating);
+	// A clear outer lite over silver backing and a low-reflectance smoked
+	// unit. Apply identical optics to the resolved and filtered pane.
+	if (c.clear_lite || c.smoked_lite) {
+		s.alb = c.FD.rgb * (c.clear_lite ? 0.34 : 0.15);
+		s.spec = c.clear_lite ? 0.98 : 0.68;
+		s.nm.xy = mix(vec2(0.5), s.nm.xy, 0.52);
+	}
 	return s;
 }
 
@@ -1433,10 +1445,10 @@ vec3 suite_interior(Ctx c, vec2 g, float id, bool lit) {
 	// A blind is just inside the glass and occludes the deeper furniture.
 	vec2 blind = g + ray * 0.07;
 	float rail = c.fh - 0.35 - shade_drop(c,id) * (c.fh - 1.0);
-	if (blind.y > rail) {
+	if (!c.unobstructed && blind.y > rail) {
 		float slat = 0.94 + c.aa * 0.06 * step(0.5, fract(blind.y * 12.0));
 		inside = vec3(0.62,0.61,0.57) * slat * smoothstep(0.0,0.035,blind.y-rail);
-	} else if (!c.office_use && fract(id*8.9)>0.42 && abs(blind.x)>w*(0.28+id*0.16)) {
+	} else if (!c.unobstructed && !c.office_use && fract(id*8.9)>0.42 && abs(blind.x)>w*(0.28+id*0.16)) {
 		inside = vec3(0.52,0.46,0.39) * (0.92+0.08*c.aa*sin(blind.x*36.0));
 	}
 	return inside;
@@ -1476,7 +1488,7 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	float mean_lit = c.occ * (c.office_use ? 0.55+0.4*c.occ : 0.52);
 	float drop = shade_drop(c,id);
 	float blind = smoothstep(-dy,dy,c.py-c.fh+0.35+drop*(c.fh-1.0));
-	blind = mix(blind,drop,soft);
+	blind = c.unobstructed ? 0.0 : mix(blind,drop,soft);
 	vec3 inside = vec3(mix(0.12+0.12*id+0.24*blind,0.22,avg));
 	if (far_mix < 1.0) {
 		vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy/c.d.z*0.11;
@@ -1558,6 +1570,7 @@ Surf curtain_wall(Ctx c, Surf S) {
 	vec3 inside = suite_interior(c,g,id,lit);
 	s.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,lum(inside)));
 	s.emi = transmitted(c,inside,lit ? 1.0 : 0.0);
+	if (c.smoked_lite) s.emi *= 0.48;
 	return s;
 }
 
@@ -1833,7 +1846,7 @@ Surf storey(Ctx c, Surf S) {
 	bool office = c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL;
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
-	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
+	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
 	if (c.ornament>0 && c.fl>=1.0) {
 		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
 		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
@@ -2227,6 +2240,9 @@ void fragment() {
 	for (int oi=0; oi<4; oi++) {
 		if (fid==ornate_base[oi] || fid==ornate_alt[oi]) c.ornament=oi+1;
 	}
+	c.unobstructed = fid >= district_range.x && fid <= district_range.y;
+	c.clear_lite = fid == screen_ids.x || fid == screen_ids.z;
+	c.smoked_lite = fid == screen_ids.y || fid == screen_ids.w;
 	c.revival = fid == revival_ids.x || fid == revival_ids.y;
 	c.m = m; c.len = len; c.top = top;
 	c.kind = int(FC.x); c.shape = int(FC.y); c.lint = int(FC.z);
@@ -2403,7 +2419,8 @@ void fragment() {
 			else if (c.fl==1.0) { c.y0=0.34; c.y1=3.0; c.shape=W_ARCH; }
 		}
 	}
-	if (tiered && c.ornament==0 && len > 12.0 && !period_brick) {
+	// The cast iron archivolts and paired terra-cotta reveals fit fixed openings.
+	if (tiered && c.kind != K_CASTIRON && c.kind != K_TERRA && c.ornament==0 && len > 12.0 && !period_brick) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
 		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
@@ -2486,10 +2503,10 @@ void fragment() {
 		} else if (!curtain) {
 			// The glass reflects the actual sky. A blind behind it contributes
 			// transmitted light only, never a white diffuse reflection patch.
-			float drop = roller_fraction(c.r);
+			float drop = c.unobstructed ? 0.0 : roller_fraction(c.r);
 			float edge = mix(c.y1,c.y0,drop);
 			float blind = step(0.001,drop)*smoothstep(-0.5*pixel_y,0.5*pixel_y,c.py-edge);
-			blind = mix(blind,0.4,avg);
+			blind = c.unobstructed ? 0.0 : mix(blind,0.4,avg);
 			float lit_room = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
 			float light_share = mix(lit_room,c.occ*(0.55+0.4*c.occ),avg);
 			room_light = transmitted(c,vec3(mix(0.12,0.55,blind)),light_share);
@@ -2602,15 +2619,16 @@ void fragment() {
 			float litk = mix(suite_lit(c,id) ? 1.0 : 0.0,mean_lit,max(suite_avg,0.47*soft));
 			float drop = shade_drop(c,id);
 			float blind = smoothstep(-pixel_y,pixel_y,c.py+0.19*c.d.y/c.d.z-c.fh+0.35+drop*(c.fh-1.0));
-			blind = mix(blind,drop,soft);
+			blind = c.unobstructed ? 0.0 : mix(blind,drop,soft);
 			float interior = mix(0.10+0.16*id+0.36*blind,0.25,suite_avg);
 			// Restore the backing color lost when the frame and shade merge.
 			// Keep the dielectric highlight and reflected sky neutral.
-			if (!bronze_wall(c)) {
+			if (!bronze_wall(c) && !c.smoked_lite && !c.clear_lite) {
 				F.alb = mix(F.alb,FD.rgb*0.255+vec3(0.009),0.72*soft);
 			}
 			F.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,interior));
 			F.emi = transmitted(c,vec3(interior),litk*(1.0-0.45*soft)) * mask * (1.0-framing);
+			if (c.smoked_lite) F.emi *= 0.48;
 			F.alb *= mix(1.0,backing_gain(c,pixel_x),soft);
 			back = mix(back,F.alb,0.83*soft);
 			F.alb = mix(mix(back, F.alb, mask), trim, framing);

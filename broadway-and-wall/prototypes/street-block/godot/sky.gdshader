@@ -2,7 +2,7 @@
 // A sky gradient that follows the sun (deep blue at noon, warm horizon at golden hour),
 // the sun's disc and haze, drifting clouds lit from the sun's side, the far shore.
 // Daylight only: the game has no night (owner, 2026-12-15).
-// Cheap: no ray marching. The radiance (reflections, ambient) is drawn from the same
+// The high tier integrates a short cloud volume. Radiance uses the same
 // function at low resolution; the sun's sharp disc only in the visible sky.
 shader_type sky;
 render_mode use_debanding;
@@ -31,6 +31,39 @@ uniform vec3 shore_col : source_color = vec3(0.32, 0.36, 0.36);   // the near ri
 
 
 #include "res://harbor_clouds.gdshaderinc"
+
+uniform bool volume_enabled = false;
+
+// Sample a thin layer between two heights above the camera. Height-dependent
+// shear and erosion keep the lower and upper surfaces from being identical.
+float cloud_density(vec2 xz, float z, float bias) {
+	float profile = 4.0 * z * (1.0 - z);
+	vec2 p = xz * 1.15 + vec2(0.18, -0.12) * z;
+	float shape = mix(fbm(p, 3), cloud_bank(xz), 0.38);
+	float erosion = vnoise(p * 5.0 + vec2(z * 1.9, -z)) - 0.5;
+	return smoothstep(-0.05, 0.1, shape + erosion * 0.11 - bias - 0.085 * (1.0 - profile)) * profile;
+}
+
+// Front-to-back transmittance and sunlight integrated through the layer.
+// The cubemap retains the cheap approximation to bound reflection cost.
+vec2 cloud_volume(vec2 uv, vec3 ray, vec3 sun, float bias) {
+	vec2 travel = ray.xz * (0.32 / (ray.y + 0.135));
+	float extinction = 0.36 / (ray.y + 0.36);
+	float transmission = 1.0;
+	float light = 0.0;
+	for (int i = 0; i < 6; i++) {
+		float z = (float(i) + 0.5) / 6.0;
+		vec2 p = uv + travel * (z - 0.5);
+		float density = cloud_density(p, z, bias);
+		if (density > 0.001) {
+			float opacity = 1.0 - exp(-density * extinction);
+			float blocker = cloud_density(p + sun.xz * 0.19, min(1.0, z + sun.y * 0.48), bias);
+			light += transmission * opacity * (0.18 + 0.82 * exp(-1.65 * blocker));
+			transmission *= 1.0 - opacity;
+		}
+	}
+	return vec2(1.0 - transmission, light / max(0.001, 1.0 - transmission));
+}
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -93,6 +126,12 @@ void sky() {
 		// under dense patches even when the sun is high.
 		float toward_sun = fbm(billow + sd.xz * 0.28, oct);
 		float lit = clamp(0.73 - thick * 0.55 + (n - toward_sun) * 2.2, 0.0, 1.0);
+		if (volume_enabled && !AT_CUBEMAP_PASS && h > 0.014) {
+			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover));
+			c = mix(c, volume.x, 0.72);
+			lit = mix(lit, volume.y, smoothstep(0.04, 0.55, volume.x) * 0.67);
+			thick = mix(thick, volume.x, 0.65);
+		}
 		// golden-hour colour on clouds only toward the sun; elsewhere they stay near white,
 		// so a low sun never turns the whole sky peach
 		vec3 c_lit = mix(vec3(dot(cloud_lit, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 0.98, 1.0),

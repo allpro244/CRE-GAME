@@ -19,6 +19,7 @@ var C: Dictionary
 var V: Dictionary
 var tier := 2
 var cam: Camera3D
+var daylight_meter := CameraAttributesPractical.new()
 var sun: DirectionalLight3D
 var env: Environment
 var atmo: Node3D                 # atmosphere.gd: time of day, sky, weather
@@ -149,8 +150,7 @@ func _ready() -> void:
 	# --- step 4 (light): on a software renderer (llvmpipe, lavapipe, SwiftShader) start on
 	# the low tier so pictures finish; tier 2 there spends minutes compiling and drawing.
 	# An explicit --tier=N still wins (shell.gd applies it after this).
-	var adapter := RenderingServer.get_video_adapter_name().to_lower()
-	if adapter.contains("llvmpipe") or adapter.contains("lavapipe") or adapter.contains("swiftshader"):
+	if atmo.software_renderer:
 		tier = 0
 	# --- end step 4
 	apply_tier(tier)
@@ -456,17 +456,40 @@ func apply_tier(t: int) -> void:
 		if mi.has_meta("end_cap"):   # thin steel (world.gd THIN_END): never past its own cap
 			mi.visibility_range_end = minf(mi.visibility_range_end, float(mi.get_meta("end_cap")))
 	var vp := get_viewport()
-	vp.use_taa = t >= 1
+	# Reapply the chosen preset when the shell rebuilds a town. A direct tier
+	# override (benchmark or keyboard) still gets the tier's own defaults.
+	var selected := GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == t
+	var scale_3d := float(GRAPHICS[graphics][1]) if selected else float([0.75, 1.0, 1.0][t])
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var temporal := forward and t == 1 and scale_3d < 1.0 and not OS.get_cmdline_user_args().has("--no-fsr2")
+	# FSR2 owns jitter and history. Never run a separate TAA pass over it.
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.use_taa = t >= 1 and not temporal
 	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
-	vp.scaling_3d_scale = [0.75, 1.0, 1.0][t]
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][t], true)
+	vp.scaling_3d_scale = scale_3d
+	if temporal:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		vp.fsr_sharpness = 0.35
+	var atlas := int(GRAPHICS[graphics][2]) if selected else int([2048, 4096, 8192][t])
+	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
+	# Meter only the 3D camera. Constrain adaptation so snow stays bright
+	# and a turn into a shaded street cannot wash out the sky.
+	if forward and t == 2 and not OS.get_cmdline_user_args().has("--fixed-exposure"):
+		daylight_meter.auto_exposure_min_sensitivity = 120.0
+		daylight_meter.auto_exposure_max_sensitivity = 164.0
+		daylight_meter.auto_exposure_scale = 0.18
+		daylight_meter.auto_exposure_speed = 1.6
+		daylight_meter.auto_exposure_enabled = true
+		cam.attributes = daylight_meter
+	elif cam.attributes == daylight_meter:
+		cam.attributes = null
 	# lighting per tier (SSAO, SSIL, SSR, SDFGI, glow, shadow splits, lamp lights, probe): atmosphere.gd
 	var w = get("world")
 	if w != null:
 		atmo.attach_world(w)
 		if w.has_method("set_finish_quality"):
-			w.set_finish_quality(graphics if graphics!="" else ["low","high","ultra"][t],w.finish_winter)
+			w.set_finish_quality(graphics if selected else ["low","high","ultra"][t],w.finish_winter)
 	atmo.set_tier(t)
 	frame_ms.clear()
 
@@ -492,11 +515,7 @@ func apply_graphics(q: String) -> void:
 	var g: Array = GRAPHICS[q]
 	apply_tier(int(g[0]))
 	var vp := get_viewport()
-	vp.scaling_3d_scale = float(g[1])
-	# above 1x the picture is supersampled: FSR off, plain bilinear down to the screen
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if float(g[1]) > 1.0 else Viewport.ANISOTROPY_4X
-	RenderingServer.directional_shadow_atlas_set_size(int(g[2]), true)
 	# supersampled (extreme, ultra) the picture is drawn at 1.5-2x and averaged down, which already softens
 	# the shadow edges: the soft-shadow filter (its samples run per drawn pixel, 2.25-4x as many) drops one
 	# step there. Shadows cost ~7 ms a frame at ultra on the PC benchmark (2026-12-17).

@@ -25,6 +25,7 @@ uniform float ice_snow = 0.0;     // snow lying on the ice
 varying vec3 wpos;
 
 #include "res://harbor_clouds.gdshaderinc"
+uniform bool local_reflections = false;
 uniform float cloud_cover = 0.15;
 uniform vec3 sun_direction;
 
@@ -124,7 +125,8 @@ void fragment() {
 		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, frozen));
 	}
 	METALLIC = 0.0;
-	SPECULAR = 0.4;
+	// Water F0 is about 0.02 (Godot uses 0.08 * specular squared).
+	SPECULAR = mix(0.5, 0.35, foam);
 	// Keep local reflections, but blend out the finite city probe before its box
 	// boundary. At grazing angles the pale horizon otherwise fills the entire sea.
 	float grazing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -137,7 +139,10 @@ void fragment() {
 	float sky_light = smoothstep(0.48, 0.68, bank + cloud_cover * 0.11);
 	vec3 reflected = mix(sky_tint * 0.68, horizon * 0.75, sky_light);
 	reflected *= 0.72 + gust * 0.5 + wave * (0.09 + detail * 0.67);
-	RADIANCE = vec4(reflected, max(0.86 * sheen, smoothstep(700.0, 3200.0, dist)));
+	// Leave the quayside probe visible under the screen-space reflection.
+	float local = local_reflections ? 1.0 - smoothstep(40.0, 380.0, dist) : 0.0;
+	float sky_weight = max(0.86 * sheen, smoothstep(700.0, 3200.0, dist));
+	RADIANCE = vec4(reflected, sky_weight * (1.0 - 0.78 * local) * (1.0 - frozen));
 	// Narrow path of light on the sunward facets, extinguished under cloud.
 	float glint = pow(clamp(dot(reflect(ray, n_world), sun_direction), 0.0, 1.0), 420.0);
 	EMISSION = vec3(1.0, 0.87, 0.66) * glint * (1.0 - smoothstep(0.3, 0.8, cloud_cover)) * detail * (1.0 - foam) * (1.0 - frozen);

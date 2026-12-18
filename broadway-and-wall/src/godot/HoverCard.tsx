@@ -7,6 +7,7 @@ import { useStore } from "@/state/store";
 import { resolveRec } from "@/iface/gen/value";
 import { esc, tipHtml } from "@/map/hoverCard";
 import { overUi } from "./bridge";
+import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
 
 export function GodotHoverCard() {
   const tipRef = useRef<HTMLDivElement>(null);
@@ -25,7 +26,7 @@ export function GodotHoverCard() {
       const rec = at && hoveredBBL && hoveredBBL !== selectedBBL && table
         ? (g ? resolveRec(table, g, hoveredBBL) : null) ?? table[hoveredBBL] : null;
       if (!rec || !at) { tip.style.display = "none"; tipKey = ""; return; }
-      const key = `${rec.bbl}|${g?.month}|${g?.holdings?.[rec.bbl] ? 1 : 0}|${g?.listings?.length}`;
+      const key = `${rec.bbl}|${g?.month}|${g?.holdings?.[rec.bbl] ? 1 : 0}|${g?.listings?.length}|${nativeReadsVersion()}`;
       if (key !== tipKey) { tipKey = key; tip.innerHTML = g ? tipHtml(g, table!, rec) : esc(rec.address); }
       tip.style.display = "block";
       // keep it in the window: flip left / up near the far edges
@@ -44,7 +45,10 @@ export function GodotHoverCard() {
     const unsub = useStore.subscribe((s, p) => {
       if (s.hoveredBBL !== p.hoveredBBL || s.game !== p.game || s.selectedBBL !== p.selectedBBL) draw();
     });
+    // the engine's answers land after the first draw: draw again with them
+    const unReads = nativeReadsSubscribe(draw);
     return () => {
+      unReads();
       window.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       unsub();

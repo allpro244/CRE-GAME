@@ -371,7 +371,6 @@ func _update() -> void:
 			walls.set_shader_parameter("district_horizon", hor)
 			walls.set_shader_parameter("district_sun", sd)
 			walls.set_shader_parameter("district_clear", 1.0 - dull)
-			walls.set_shader_parameter("district_zenith", zen)
 			walls.set_shader_parameter("district_mix", blend)
 	glow = glow * (1.0 - dull * 0.85)
 	sky_mat.set_shader_parameter("zenith_col", zen)

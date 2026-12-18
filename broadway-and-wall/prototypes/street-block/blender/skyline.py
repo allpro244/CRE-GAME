@@ -1,5 +1,5 @@
 """Blender -b -t 2 -P skyline.py
-Two 20 m square roof modules and the narrower 16 m × 7 m Avenue lantern.
+Two 20 m square roof modules, a 16 × 7 m lantern and a 40 × 20 m plant room.
 Coordinates in Blender metres, Z up. glTF exports Y up, origin at roof centre.
 """
 from pathlib import Path
@@ -67,7 +67,7 @@ def rib(side,rows):
         rings.append([(u*cos(a)-v*sin(a),v*cos(a)+u*sin(a),z) for u,v in points])
     sweep(rings,[r[-1] for r in rows[1:]])
 
-def save(name,top):
+def save(name,top,half_x=10,half_y=10):
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(vertices,[],faces)
     keys=sorted(set(slots))
@@ -86,7 +86,8 @@ def save(name,top):
     assert tris<=800
     assert abs(max(z for x,y,z in vertices)-top)<.001
     assert min(z for x,y,z in vertices)==0
-    assert max(max(abs(x),abs(y)) for x,y,z in vertices)<=10.00001
+    assert abs(max(abs(x) for x,y,z in vertices)-half_x)<.00001
+    assert abs(max(abs(y) for x,y,z in vertices)-half_y)<.00001
     ob=bpy.data.objects.new(name,mesh)
     bpy.context.collection.objects.link(ob)
     vertices.clear(); faces.clear(); slots.clear()
@@ -199,7 +200,50 @@ for side in (1,3):
                   (top,0,depth,.49,.602,'Champagne')])
 assert max(abs(x) for x,y,z in vertices)<=8.00001
 assert max(abs(y) for x,y,z in vertices)<=3.50001
-save("AvenueLantern",14)
+save("AvenueLantern",14,8,3.5)
+
+# One New York Plaza, Manhattan: a single broad vented storey with a
+# projecting pale frame and a pair of exposed flues above the coping.
+# Carry the waffle piers into deep open reveals, leaving the grilles
+# far enough behind them to read as a dark register at skyline distance.
+material('Precast',(.525,.500,.455),0,.78)
+rectangular_shell([(0,18.58,8.58,None),(.63,18.58,8.58,'Iron'),
+                   (1.12,20,10,'Precast'),(1.75,20,10,'Precast'),
+                   (1.86,19.89,9.89,'Precast')])
+rows=[(1.84,18.31,8.31,None)]
+for j in range(6):
+    z=2.32+j*.947
+    rows.extend([(z,18.31,8.31,'Iron'),
+                 (z-.164,18.81,8.81,'Iron'),
+                 (z-.042,18.81,8.81,'Patina'),
+                 (z+.183,18.31,8.31,'Patina')])
+rows.append((7.81,18.31,8.31,'Iron'))
+rectangular_shell(rows)
+for side in range(4):
+    # A row of cast fins flares at the upper edge below the fascia.
+    count,depth = (8,9.95) if side%2==0 else (4,19.95)
+    for j in range(1,count):
+        x=(j-count*.5)*4.84
+        rib(side,[(1.79,x,depth,.57,1.67,None),
+                  (7.88,x,depth,.83,1.67,'Precast')])
+for side in (0,2):
+    for sign in (-1,1):
+        x=19.215*sign
+        rib(side,[(1.79,x,9.95,1.459,1.70,None),
+                  (7.89,x,9.95,1.459,1.70,'Precast')])
+# Closed parapet with a narrow double step and recessed dark roof deck.
+rectangular_shell([(7.77,19.97,9.97,None),(8.66,19.97,9.97,'Precast'),
+                   (8.72,20,10,'Precast'),(9,20,10,'Patina'),
+                   (9,19.59,9.59,'Patina'),(8.51,19.59,9.59,'Iron')])
+# Paired stainless exhaust risers. Fold the lip around a recessed throat
+# so a high camera sees a real well rather than a cap painted black.
+for x in (-9.68,9.68):
+    rings=[]
+    for h,r in ((8.49,1.242),(8.77,1.242),(8.95,.878),
+                (11.34,.878),(11.50,.967),(11.50,.79),(10.36,.79)):
+        rings.append([(x+r*cos(i*pi/4),r*sin(i*pi/4),h) for i in range(8)])
+    sweep(rings,['Iron','Patina','Patina','Patina','Patina','Iron'])
+save("WafflePenthouse",11.5,20,10)
 
 bpy.ops.export_scene.gltf(filepath=str(kit/"skyline.glb"),export_format="GLB",
                           export_animations=False,export_yup=True)

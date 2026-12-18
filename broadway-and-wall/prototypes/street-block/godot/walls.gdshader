@@ -1458,8 +1458,12 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	// color, but very little direct diffuse light returns through the pane.
 	lite.alb *= vec3(0.17,0.32,0.46);
 	Surf panel = lite;
-	panel.alb = mix(c.accent*0.19,panel.alb,0.90*soft)*gain;
-	panel.rough = 0.19;
+	// Once the enamel spans only a few pixels, its dark backing and the
+	// vision panel share the outer pane's specular lobe. Keep the joints
+	// legible without turning a 40 cm fascia into a bright full-width stripe.
+	float unified = smoothstep(0.055,0.23,dy/c.fh);
+	panel.alb = mix(c.accent*0.14,lite.alb*1.2,unified)*gain;
+	panel.rough = mix(0.19,lite.rough,0.6*unified);
 	if (band <= 0.0) return panel;
 
 	float id = suite_id(c);
@@ -1482,7 +1486,8 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
 	float cap = mix(strip_coverage(joint,0.024,dx),0.192/c.b,pane_avg);
 	float rail = mix(strip_coverage(c.py-c.y0-0.44,0.021,dy),0.042/h,floor_avg);
-	pane = clad(pane,cap+(1.0-cap)*rail,c.frame*0.48,vec2(0.0),0.31);
+	pane = clad(pane,rail,c.frame*0.22,vec2(0.0),0.31);
+	pane = clad(pane,cap,c.frame*0.52,vec2(0.0),0.31);
 	pane.alb = mix(panel.alb,pane.alb,band);
 	pane.metal = mix(panel.metal,pane.metal,band);
 	pane.spec = mix(panel.spec,pane.spec,band);
@@ -2103,54 +2108,72 @@ uniform vec4 field_bounds = vec4(0.0);
 uniform vec2 field_texel = vec2(2.0);
 uniform vec3 district_horizon : source_color = vec3(0.75,0.8,0.9);
 uniform vec3 district_sun = vec3(0.0,1.0,0.0);
-uniform vec3 district_zenith : source_color = vec3(0.15,0.33,0.6);
 uniform float district_clear = 0.0;
 uniform float district_mix = 0.0;
 
 vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	vec2 extent = field_bounds.zw;
 	vec2 axis = vec2(ray.x,-ray.z);
-	vec2 origin = vec2(pos.x,-pos.z) + vec2(normal.x,-normal.z)*max(field_texel.x,field_texel.y)*1.2;
+	float horizontal = max(length(axis),0.001);
+	vec2 along = axis/horizontal;
+	vec2 across = vec2(-along.y,along.x);
+	float cell = max(field_texel.x,field_texel.y);
+	vec2 origin = vec2(pos.x,-pos.z) + vec2(normal.x,-normal.z)*cell*1.2;
 	float weight = 0.0;
 	float distance_m = 10.0;
+	float previous = 0.0;
+	float previous_roof = 0.0;
+	float strongest = 0.0;
 	float reach = 0.0;
-	// Test the opposite street wall first, then widen spacing. A soft
-	// roof threshold absorbs the height field's finite resolution.
-	for (int j=0; j<10; j++) {
+	float spread = 0.0;
+	float summit = 0.0;
+	float roof_share = 0.0;
+	// Eight visibility taps, then two lateral taps for the dominant
+	// obstruction. Keep partial skyline coverage soft across a roof edge.
+	for (int j=0; j<8; j++) {
 		vec2 st = (origin + distance_m*axis-field_bounds.xy)/extent;
 		float h = pos.y + ray.y*distance_m;
 		if (h<0.0 || any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) break;
 		float roof = textureLod(city_heights,st,0.0).r;
 		float blur = 1.5+distance_m*rough*rough;
 		float hit = smoothstep(-blur,blur,roof-h)*smoothstep(3.0,10.0,roof);
-		reach += distance_m*hit*(1.0-weight);
-		weight += hit*(1.0-weight);
+		float contribution = hit*(1.0-weight);
+		if (contribution>strongest) {
+			strongest = contribution;
+			// Crossing a level roof from above differs from entering a
+			// taller vertical wall. Estimate the crossing inside the step.
+			float gap = max(0.0,pos.y+ray.y*previous-previous_roof);
+			float t = gap/max(0.001,gap+max(0.0,roof-h));
+			reach = mix(previous,distance_m,clamp(t,0.25,0.95));
+			spread = max(cell,(distance_m-previous)*horizontal*0.45);
+			summit = roof;
+			roof_share = smoothstep(0.02,0.22,-ray.y)*(1.0-smoothstep(1.0,5.0,abs(roof-previous_roof)));
+		}
+		weight += contribution;
 		if (weight>0.98) break;
-		distance_m = distance_m*1.25+4.0;
+		previous = distance_m;
+		previous_roof = roof;
+		distance_m = distance_m*1.35+4.5;
 	}
-	// Approximate the opposite wall as vertical. Looking down from a
-	// higher floor cannot make that wall tip up toward the sun.
-	vec2 outward = -ray.xz / max(length(ray.xz),0.001);
-	float lit = max(dot(outward,district_sun.xz),0.0);
-	vec3 shade = district_horizon * vec3(0.055,0.08,0.12);
-	// Direct light on the opposite facade is strongest above its
-	// street canyon. Bound the effect to the actual hit height.
-	float hit_height = max(0.0,pos.y + ray.y*reach/max(weight,0.001));
-	float exposure = smoothstep(4.0,60.0,hit_height);
-	vec3 facade = shade + vec3(0.50,0.40,0.29)*lit*district_clear*mix(0.24,1.0,exposure);
-	facade = mix(facade,district_horizon*0.58,smoothstep(40.0,300.0,reach));
-	// The open horizon is brighter than the streets below it. The warm
-	// circumsolar sky narrows around the real sun as the weather clears.
-	float sky_fraction = smoothstep(-0.16,0.08,ray.y);
-	vec3 sky = mix(district_horizon,district_zenith,smoothstep(0.0,0.55,ray.y));
-	float alignment = max(0.0,dot(ray,district_sun));
-	float aureole = pow(alignment,32.0)*district_clear*sky_fraction;
-	vec3 open_air = mix(district_horizon*vec3(0.22,0.26,0.34),sky*2.2,sky_fraction);
-	open_air += vec3(4.0,3.10,1.90)*aureole;
-	// The sky already contains cloud structure and a compact solar disc.
-	// Let it dominate open views and replace it only for an obstruction.
-	float clear_view = (1.0-weight)*sky_fraction;
-	return vec4(mix(open_air,facade,weight), district_mix*(1.0-0.94*clear_view));
+	// A miss leaves Godot's own sun, sky and street reflections intact.
+	if (weight<=0.0) return vec4(0.0);
+	vec2 uv = (origin+axis*reach-field_bounds.xy)/extent;
+	vec2 offset = across*spread/extent;
+	float left_h = textureLod(city_heights,uv-offset,0.0).r;
+	float right_h = textureLod(city_heights,uv+offset,0.0).r;
+	// A taller neighbour on the right turns the exposed face left.
+	// The field holds height only, so estimate orientation, never windows.
+	float slope = clamp((right_h-left_h)/max(summit,10.0),-1.0,1.0);
+	vec2 outward = (-along-across*slope)*inversesqrt(1.0+slope*slope);
+	vec2 sun = vec2(district_sun.x,-district_sun.z);
+	float diffuse = mix(max(dot(outward,sun),0.0),max(district_sun.y,0.0),roof_share);
+	float hit_y = max(0.0,pos.y+ray.y*reach);
+	float exposure = smoothstep(4.0,60.0,hit_y);
+	float openness = 1.0-smoothstep(0.0,50.0,min(left_h,right_h)-hit_y);
+	vec3 fill = district_horizon*mix(vec3(0.055,0.08,0.12),vec3(0.15,0.18,0.22),openness);
+	vec3 daylight = vec3(0.50,0.40,0.29)*district_clear*diffuse*mix(0.24,1.0,exposure);
+	vec3 reflected = mix(fill+daylight,district_horizon*0.58,smoothstep(40.0,300.0,reach));
+	return vec4(reflected,district_mix*weight);
 }
 
 void vertex() {
@@ -2390,7 +2413,10 @@ void fragment() {
 		if (curtain) {
 			float mx = abs(fract(m.x / FD.w) - 0.5) * FD.w;
 			wx = 1.0 - strip_coverage(FD.w * 0.5 - mx,0.05,pixel_x);
-			wy = clamp((c.py - c.fh * 0.22) / pixel_y + 0.5, 0.0, 1.0) * clamp((c.fh - c.py) / pixel_y + 0.5, 0.0, 1.0);
+			// Integrate the opaque strip on a repeating floor. A pixel
+			// straddling the slab also sees glass from the floor below.
+			float slab_offset = (fract(c.fv + 0.39) - 0.5) * c.fh;
+			wy = 1.0 - strip_coverage(slab_offset,0.11*c.fh,pixel_y);
 		}
 		// A floor is still legible after its individual panes disappear.
 		float avg = curtain ? smoothstep(0.34,0.72,pixel_y/c.fh) : smoothstep(0.25,0.6,fw/min(c.b,c.fh));

@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin"]:
+	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -2541,8 +2541,8 @@ func _build_cell(key: String) -> void:
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
 		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, false, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
 		if crowned:
-			# _finish uses the tangent for both horizontal basis vectors.
-			_finish(profile.part, profile.at, profile.axis * profile.factor, 1.0, profile.factor)
+			# Fit the footprint without stretching the service floor vertically.
+			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
 		elif not cp.is_empty():
 			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
 		for rq in rust_by_bbl.get(bbl, []):
@@ -2939,9 +2939,12 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		return {}
 	var key := fam.get_slice("#", 0)
 	var historic := key in ["artdeco", "gothic"]
-	if not historic and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
+	# Broad precast towers carry a full mechanical storey instead of the
+	# smaller rooftop screen. Narrow plates retain the original roof kit.
+	var precast := key=="waffle" and h>=100.0
+	if not historic and not precast and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}
-	if _h(bbl + ":skyline") >= (0.19 if historic else 0.15):
+	if not precast and _h(bbl + ":skyline") >= (0.19 if historic else 0.15):
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -2959,22 +2962,29 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	var axis := edge.normalized()
 	var part := "SkylineCrown" if historic else "SkylineLantern"
 	var factor := minf(1.0,h/120.0)
-	if key=="avenue":
-		# The long, narrow 16 x 7 m lantern fits slab towers. Project its
-		# half-extents onto each roof edge normal, retaining 1 m of walkway.
-		part = "AvenueLantern"
+	var aspect := 1.0
+	if key=="avenue" or precast:
+		# Fit the 16 x 7 m lantern or 40 x 20 m plant room. Project each
+		# half-extent onto every roof normal, retaining 1 m of walkway.
+		part = "WafflePenthouse" if precast else "AvenueLantern"
+		var half_span := Vector2(8.0,3.5)
+		if precast:
+			if radius<8.0 or edge.length()<30.0: return {}
+			aspect = clampf(edge.length()/(4.0*radius),0.9,1.5)
+			half_span = Vector2(20.0*aspect,10.0)
+			factor = minf(1.25,h/120.0)
 		var roof := _ccw(ring)
 		for i in roof.size():
 			var e := roof[(i+1)%roof.size()]-roof[i]
 			if e.length_squared()<0.0001: continue
 			var n := Vector2(e.y,-e.x).normalized()
-			var reach := 8.0*absf(axis.dot(n))+3.5*absf(axis.cross(n))
+			var reach := half_span.x*absf(axis.dot(n))+half_span.y*absf(axis.cross(n))
 			factor = minf(factor,((roof[i]-c).dot(n)-1.0)/reach)
 		if factor<0.7: return {}
 	else:
 		factor = minf(factor,(radius-1.0)/sqrt(200.0))
 		if factor<0.45: return {}
-	return {"volume":b, "part":part, "at":g3(c.x,c.y,h), "axis":axis, "factor":factor}
+	return {"volume":b, "part":part, "at":g3(c.x,c.y,h), "axis":axis, "factor":factor, "aspect":aspect}
 
 
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:

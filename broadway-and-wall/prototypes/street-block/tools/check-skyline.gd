@@ -51,6 +51,25 @@ func run() -> void:
 		assert(count>0 and count<230)
 		print("Selected ",count,"/1024 seeded ",year," 40-floor offices")
 	assert(selected.size()==3)
+	# A broad, slightly skewed postwar roof. Find a generated precast tower
+	# independent of the city seed and leave lower levels and narrow roofs alone.
+	for i in 256:
+		var b := volume(str(2000000000+i),1978,45)
+		var fam: String = world._family("office",1978,40,0,b.bbl,"",b.height)
+		if fam.get_slice("#",0)!="waffle": continue
+		b.ring=[[44,58],[108,61],[105,88],[43,85]]
+		var plate := World._ring2(b.ring)
+		var fit: Dictionary = world._skyline_profile(b,plate,fam)
+		assert(fit.part=="WafflePenthouse" and fit.aspect>1.0)
+		assert(fit==world._skyline_profile(b,plate,"waffle#ash"))
+		assert(world._skyline_profile(b,World._ring2([[0,0],[40,0],[40,15],[0,15]]),fam).is_empty())
+		var low := b.duplicate()
+		low.height=80.0
+		assert(world._skyline_profile(low,plate,fam).is_empty())
+		selected[fit.part]=b.bbl
+		world.P.buildings.append(b)
+		break
+	assert(selected.size()==4)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
@@ -144,8 +163,8 @@ func run() -> void:
 		var id: String = selected[part]
 		var profile: Dictionary = world.skyline_roofs[id]
 		var ring: PackedVector2Array = profile.volume.r2
-		var xf := Transform3D(Basis(Vector3(profile.axis.x,0,-profile.axis.y),Vector3.UP,
-			Vector3(profile.axis.y,0,profile.axis.x)).scaled(Vector3.ONE*profile.factor),profile.at)
+		var xf := Transform3D(Basis(Vector3(profile.axis.x,0,-profile.axis.y)*profile.factor*profile.aspect,
+			Vector3.UP*minf(profile.factor,1.0),Vector3(profile.axis.y,0,profile.axis.x)*profile.factor),profile.at)
 		# The dummy headless driver returns zero bounds. GL gives real instance transforms.
 		if node.multimesh.get_aabb().has_volume():
 			assert(node.multimesh.get_instance_transform(0).is_equal_approx(xf))
@@ -159,10 +178,16 @@ func run() -> void:
 			for v in arr[Mesh.ARRAY_VERTEX]:
 				var pt: Vector3 = xf*v
 				assert(pt.is_finite() and pt.y>=141.99)
-				assert(Geometry2D.is_point_in_polygon(Vector2(pt.x,-pt.z),ring))
+				var point := Vector2(pt.x,-pt.z)
+				assert(Geometry2D.is_point_in_polygon(point,ring))
+				if part=="WafflePenthouse":
+					for j in ring.size():
+						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
+						assert(nearest.distance_to(point)>=0.999)
 				peak=maxf(peak,pt.y-142)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
 		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
+		if part=="WafflePenthouse": assert(absf(peak-11.5)<0.01)
 		for quality in ["low","medium","high","max","extreme","ultra"]:
 			world.set_finish_quality(quality,false)
 			assert(node.is_visible_in_tree() and node.visibility_range_end==0.0)

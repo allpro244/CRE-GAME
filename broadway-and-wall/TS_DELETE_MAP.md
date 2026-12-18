@@ -89,7 +89,7 @@ groundwork already moved them all.
 `src/ui/next`'s own imports, so the owner decides: delete it, or move the reused tables into Classic first (each
 then becomes group A).
 
-## 3. Tests and tools (567 scripts, plus `tools/conserve-rs.mjs`)
+## 3. Tests and tools (567 scripts, plus `tools/conserve-rs.mjs`; each one sorted in section 6)
 
 | group | scripts | what they become |
 |---|---|---|
@@ -191,3 +191,97 @@ them with the engine.
 5. conserve, baseline and the gate on a Node harness over the Rust build. Switch or retire the 222 suite harnesses.
 6. Owner: `src/ui/next/` and the browser build (D). Then delete `src/engine/`, the bundle plumbing, the parity tools
    and the CI steps above, in one PR.
+
+## 6. The scripts sorted: KEEP on Rust, RETIRE with TypeScript, DELETE (2026-12-18)
+
+Every one of the 567 scripts of section 3 (on main c5c1b5f77), sorted by what it is for. Made by
+reading where each is wired (`pnpm gate`, `pnpm check`, a package script, check.yml, full.yml), which scripts import it,
+which engine functions it calls and whether Rust answers each (`test/rs-engine.mjs`: a wrapper in `src/iface/gen`, or
+a constant in `src/shared`), and by running each for 20 s on main to find the ones already broken.
+
+| group | scripts | what happens to them |
+|---|---|---|
+| **KEEP, the gate and the standing checks** | **21** | ported to the Rust build one harness a PR (`ENGINE=rs`, `test/rs-engine.mjs`), each proved to print what its TypeScript run prints |
+| **KEEP, the suite** (`pnpm check`, package scripts, CI) | **206** | ported in batches as the harness answers their calls: 48 of them already call only functions Rust answers |
+| **RETIRE with TypeScript: parity tools** | **88** | prove Rust equal to TypeScript; nothing to compare once it is gone (their agreeing states become `engine-rs/tests` fixtures first) |
+| **RETIRE with TypeScript: its own plumbing and bookkeeping** | **7** | the bundle, its freshness check, counts of the app's TS imports |
+| **RETIRE with TypeScript: loose probes** | **240** | one-off probes, playtests and instruments in no gate, suite, script or CI; rebuilt on `rs-engine.mjs` if a question needs them again |
+| **DELETE now** (stale) | **5** | already broken on main: they call engine functions or files that no longer exist |
+| total | 567 | |
+
+### KEEP: the gate and the standing checks (21), in porting order
+
+| script | what it is | Rust answers its calls? | on Rust |
+|---|---|---|---|
+| test/conserve | pnpm conserve / conserve:full (gate, check) | every call has a Rust answer | #1607 (same end-state hash, 3 seeds x 20 years) |
+| test/extleak | pnpm gate | every call has a Rust answer | #1611 (same report, the gate run) |
+| tools/qualitytest | pnpm quality | every call has a Rust answer | #1617 (same table, 3 seeds x 20 years) |
+| test/city-accept | pnpm gate, pnpm report | every call has a Rust answer | #1615 (same report, 2 towns x 10 years) |
+| test/invariants | pnpm gate | needs 4: checkInvariants, holdingValue, saleTaxQuote, noiYr |  |
+| test/vehicles | pnpm gate | needs 6: vehicleOf, purseOf, routeProceeds, ownersShareOfProceeds, jvConsent, checkInvariants |  |
+| tools/baseline | pnpm baseline / baseline:check (BASELINE.json, check) | needs 4: genRentRoll, residenceVac, liveSpread, PRODUCTS |  |
+| test/econ-accept | pnpm report | needs 1: addStock |  |
+| test/sim-accept | pnpm report | needs 1: addStock |  |
+| tools/econaudit-core | pnpm audit (its core) | every call has a Rust answer |  |
+| tools/econaudit | pnpm audit | needs 1: addStock |  |
+| tools/econstress | pnpm stress | needs 2: holdingValue, noiAfterTaxYr |  |
+| tools/exploit-bots | pnpm exploits | needs 8: capitalRow, conveyedGrade, SALE_BROKERAGE, playerDebtOn, CHASE_M, moneyProbe, ... |  |
+| tools/proof | tools/proof.mjs (smoke alarm) | needs 2: householdStats, realPayRel |  |
+| tools/competitor-proof | full.yml century | needs 9: mindFlat, BELIEF_ALPHA, BUILT_CLASSES, forecastLambda, devTeamOf, devScheme, ... |  |
+| test/money-audit | pnpm money-audit (check) | needs 5: moneyProbe, mcut, mancestry, ledgerSum, ledgerGross |  |
+| test/run | pnpm test (the suite runner: rewritten over the Rust build) | runs the suite: rewritten over the ported harnesses |  |
+| tools/mechanism-audit | pnpm mechanism, CI smoke (retarget to engine-rs/src) | reads source, not the engine: retarget to engine-rs/src |  |
+| tools/rng-audit | pnpm rng-audit, CI smoke (retarget to engine-rs/src) | reads source, not the engine: retarget to engine-rs/src |  |
+| test/rng-discipline | CI smoke (retarget to engine-rs/src) | reads source, not the engine: retarget to engine-rs/src |  |
+| tools/floor-demand | generates src/citygen/floorDemand.mjs (read src/shared) | reads src/engine/industries.ts: read src/shared instead |  |
+
+money-audit is the one that needs Rust itself to change: it traps every balance write in the TypeScript month
+(`moneyProbe`, property setters) and every `mleg`. Rust needs the same probe (legs and writes recorded behind a
+feature) before it can be ported. tools/exploit-bots uses the same probe.
+
+**How a harness is ported** (the four above): `const E = await harnessEngine()` (test/rs-engine.mjs) in place of the
+bundle's import; every edit the harness makes to a state in place is followed by `E.touched?.(g)` (`{ town: true }` when it
+edits the parcel table); run once with `RS_VERIFY=1 ENGINE=rs` for a few months (it fails naming any unmarked edit); then the
+TypeScript run and `ENGINE=rs` must print the same report; add the harness to check.yml's `rust-only` matrix and an
+`<name>:rust` package script. A function with no Rust answer reads as undefined and is named on stderr: give it an arm
+(a wrapper, or `EXTRA` in rs-engine.mjs for an arm the page never calls) first.
+
+### KEEP: the suite (206)
+
+Listed with what Rust does not answer yet (blank: ready to switch to `harnessEngine()` now).
+
+**test/** (196): abatement-bid (asOutsider, dealView, firmLimit +1), advance (quote, conveyedGrade, conditionOk +2), appraisal (holdingValue, condGrade, rawMarketAppraisal +3), approach-floor (rng, holderView, holderFloor +1), assemble-build (siteRoot, advanceUntilAttention), assemble (siteRoot, resolveRecBare), attention-route, auto-wait (scoreVacOf, overallScore, autoWaitMonths), autolease-market-floor (autoMarketFloor), autolease-size-limit (isMajorLease), balloon-holdover (openWorkout, checkInvariants, reinstateFundedForeclosures +2), bank-seizure (bankOf, tickLenders, tickReceivership), best-and-final (standingTop, sellerNeeds, PRICE_TICK), bid-counter (CHASE_M, forgoneOf), breakeven (residualScheme), broker-later (signLoi), broker-reach (reachOf, LISTED_REACH, exclusivePays +1), brokercall, bts (btsRentRead, BTS_START_WINDOW_M, BTS_TERM_DEFAULT_Y +1), build-class-arms (BUILD_TIERS, openingCondIdx, condCeiling +6), build-grades (BUILD_TIERS, condCeiling, partSpec +2), build-spec-arms (condCeiling, openingCondIdx, condGrade +3), builder-firms, buybox (creditBrokerFee), casualty-rebuild (BUILD_MONTHS, casualtyLoss), cheap-buy-loan (PRODUCTS, quote, monthlyPayment +2), cityclass-rents (cityFloorIntensity, cityClassFactor, REF_CITY_FAR), class-race, closing-gates (dealView, firmLimit, hasPlanAt +2), concessions (typicalSuiteSf, genRentRoll, clearRivalClaims +3), contract-listing (checkInvariants, reconcileContracts), contract-price (tenderQuote, siteSeason, takeoverPrice +2), covenant-ltv (LOC_LTV), covenant-t12 (COVENANT_TRAIL_M), covenant, credibility (credibilityK, varianceRatioK, credWeight), crews, cycle-dev, dark-ask (reviewAsk, darkCostStep), dead-letters (checkInvariants, withdrawDeadLetters), deal-room (teamOf, ensureTeams, dealRoom +9), dealt-opening (FIRM_KINDS, openingProbe, openingBuilders +9), deed-goes, deedledger (deedIrr, deedCfProbe, openWorkout +2), delivered-condition (condGrade, overallScore, checkInvariants +1), delivery-appraisal (landAppraisalFloor, wreckCost, vacantPossessionCost +2), delivery-notice, demise (blockIdentity, genRentRoll, matchBlock +1), design, drawdown (OPENING_VAC), econ-shape, economy (mulberry32Step, economyStreamStep, ledgerSum +11), empty-room (rowOn, duressOffer, syncDebt +5), entry-kind (sourceOf, firmCeiling, investorSeats +2), exchange-boot (applyExchangeReplacement, rivalCanClose, EXCHANGE_WINDOW_M), facility, firm-capital (legacySource, sourceOf, foundMind +4), firm-mind (foundMind, capitalRow, sourceOf +21), firm-position (CLOSES_PER_PRO, DEAL_WORK_M, LOOKS_PER_CLOSE +3), firm-tax (capitalRow, capitalTaxStatus, legacySource +19), firms, flat-comps-window, floating (expectedPolicyAvg, shortIndexFor, quote +4), foreclosure-credit-bid (courthouseBid, foreclosureSale, depositsOn +2), free-listing, fund-builds (checkInvariants), fund-clock (capitalRow, rowsOf, horizonOf +4), fund-default (depositsOn, tickFund, fundAdvanceRoom +3), fund-endgame (windDownFund, depositsOn, checkMilestones), fund-plumbing (packageCanClose, gpCapitalShare, saleTaxQuote +10), fund-save-migration (migrateSaveState, chargeFundEquity), fund-size (proRataFill, chungSlope, recordReturn +4), fund (totalLiquidity, poolLeft, openSources +13), fundsheet, glut (devPencils, forwardVacancy), goals, godot-dyn, godot-owned, godot-sel, ground-retail (maxRetailShare), gut-reno (condCeiling, condGrade), holder-alloc (eqIndex, ALLOC_REVIEW_MONTH, rebalanceSales), holder-ids (register, migrateHolderIds), holder-listing (holdingsOf, offend, isCold), holder-lives (kappaOf, survival, deathAgeAfter +12), housebroker (brokerIdFor, creditBrokerFee), households (packHouseholds, packHouseholdsForSave, mulberry32Step +9), inflation, insolvency-sale (openWorkout, checkInvariants), invariant-play (couponFundable, tickWorkouts, checkInvariants +1), jv-pool (sponsorShareOf, dealPartners, investorPool), jv (JV_DEAL_COST, saleTaxQuote, raiseLegalCost), keep-value (conveyedValue, dealView, deedHeldM +2), land-queue-curve (queueFactor), land-queue-monthly, land-scatter-recent (printLandTrade, landPrintScatter, tickLandRead), land-survey-monthly, land, leadlag (BUILD_MONTHS, ENTITLE_MONTHS, CONSTRUCTION_CLOSE_M), lease-shape (FREE_MAX_YR, leaseShape, paidShare +1), leasehold (groundRentRate, groundYieldPct, stackPayoff +3), leaseup-mark (stabilisedOccupancy, holdingValue, landAppraisalFloor +2), legmatch, let-edge (credibilityK, credibilityFromSums), levered-close (PRODUCTS), liquidity (holdingValue), listing-terms (voluntaryAtReserve, tickListingAbsorption, LISTING_TERM_M +1), loanbook (deskTotals, priceDesks, deskWillExtend +1), loc-draw, loc-pays-note (fundCashNeed), ltvdist (lenderAppetite), mandate-leverage (dealLtvCap, rowsOf, syncDebt +1), maturity-window (rowsOf, conveyedValue, dealView +6), memo-purity (memoCheck, rolloverReserve, conveyedValue +1), mezz-coupon, mezz-cure (openWorkout, depositsOn, settleForeclosures), min-lease-all, mixmatch, mortality, no-delivery-land-bump, no-purse-bids (bidRound, landBidRound, purseFloor +1), offmarket (stampApproach, holderView, holderFloor +6), one-envelope (townMaturity, cityInfillCap), one-suite-leg (seasonPlan, PLAN_CREDIT_M, PLAN_FADE_M +1), opening-land-survey, opening-notes (holderMind), orderbook, own-pools (OWN_POOLS, sourceOf, checkInvariants), ownership (register, holderMind), pay-ask (firmOffersOn, sellerWalkAway, listingReserve +3), paydown, peers (peerPop), pencils (HARD_COST_PSF, RENT_BASE), pipe-share (COMPLETION_SHARE, BUILD_MONTHS, refPipeShare), plates-blocks (genRentRoll, blockIdentity), playtest (genRentRoll), playthrough (checkInvariants, holdingValue, PRODUCTS), pnl, pool-entry (investorPool), principal-deaths (ensureMinds, principalDiesM, survival +1), products (PRODUCT_KEYS, PRODUCT_TYPES, projectCostMult +4), property-market (CAP_BASE, dealView, maxPrice +5), quality-arms (condGrade, opexPsf, recoverableService), quiet-clock (genRentRoll, clearRivalClaims, stopRule +1), quiet-treaty (conveyedValue, sellerTerms, bidRound +3), rate-stress, realism, refi-bind (debtCollateral, quote), refi-pledged (refiFacilityRelease), refi-strong (collateralHaircut, lenderAppetite, quote +4), relief-ask-once (autoLeaseDesk), rent-chart (addStock), rentable (REF_PLATE_SF, noiYr), rentexp-pencils (developerOptimism, devPencils), reo-books (openReoPortfolio, bookReservation), reo-package-payee (moneyProbe, mancestry, openReoPortfolio), repudiate, reputation (outcomeEvidence, sizeWeight, scoreOf +6), residual-recon (PLAN_LEAD_M), revealed-premium (holderView, holderFloor, streetSaleCost +8), rival-assembly (checkInvariants), rival-capital (lpNetIrr, BAND_TERMS, outcomeEvidence +5), rival-husks (FUND_INVEST_M), said-did, sale-instructions (applySaleInstructions), score-card (BUILDING_WEIGHTS, partNew, PROGRAMS +9), scoreboard, seizure-shortfall (stackPayoff, depositsOn, checkInvariants), seller-stats (bidRound, landBidRound, listingReserve +1), setup (DEFAULT_SETUP, simulateHistory, sourceOf +2), shortage (OPENING_VAC, residenceVac), small-lot-rungs (envelopeRealisation, zonePermits, MAX_COVERAGE +1), span-months (advanceUntilAttention), spec-rent (specRentMult, dealView, valueTo +2), standing (MILESTONES), station (demandModel), stories, stream-partition (RNG_CHANNELS, initStreams, migrateSaveState +3), streetrolls, succession (ensureMinds, RETIRE_AGE, eqOf +11), suite-occ (blockIdentity, typicalSuiteSf, stackForUse), swanfork (industryStress), take-private (conveyedValue, sellerTerms, conveyedDeed +2), tape, tenantmoves (signLoi), ti-probe (concessionPressure), tour-bargain (bargain, tourOpen, letterTerms +3), town-mix (cbpRate, cbpFirms, empShare +22), unsolicited-portfolio (tickPortfolio), unzoned (zonePermits), vac-tape (residenceVac), vacdist (OPENING_VAC, residenceVac), vactails (OPENING_VAC), variance-findings (checkInvariants), visible-buyers (portfolioBuyerDepth), year-on-record
+
+**tools/** (6): deepplay (checkInvariants, replacementCostPsf, locationRentMult), economy (INDUSTRY_IDS, tickFirms, tickHouseholdRegister +4), households (tickHouseholdRegister, householdStats, islandRenterHouseholds +1), rail-audit, rails, scoreboard
+
+**tools/mdga/** (4): feasibility (MAX_COVERAGE), growth, landtape (MAX_COVERAGE), plan-vs-delivered (MAX_COVERAGE, holdingValue, noiYr)
+
+### RETIRE with TypeScript (335)
+
+Parity tools (88): test/desk-parity, test/helpers-determinism, test/land-fast, test/lender-file-parity, test/loc-parity, test/native-actions, test/native-load, test/native-month, test/natswans, test/rival-parity, test/rs-action, test/rs-action/acquire, test/rs-action/assembly, test/rs-action/buy, test/rs-action/buybox, test/rs-action/buying, test/rs-action/city, test/rs-action/common, test/rs-action/comps, test/rs-action/creation, test/rs-action/credit, test/rs-action/debt, test/rs-action/debtreads, test/rs-action/deskreads, test/rs-action/dev, test/rs-action/filings, test/rs-action/firmreads, test/rs-action/fund, test/rs-action/groundlease, test/rs-action/jv, test/rs-action/leasehold, test/rs-action/leasereads, test/rs-action/leasing, test/rs-action/lendersreads, test/rs-action/loanbook, test/rs-action/mix, test/rs-action/offmarket, test/rs-action/opening, test/rs-action/owners, test/rs-action/paper, test/rs-action/peers, test/rs-action/portfolio, test/rs-action/purchase, test/rs-action/queries, test/rs-action/reads, test/rs-action/recap, test/rs-action/renovation, test/rs-action/sell, test/rs-action/settings, test/rs-action/sitegeo, test/rs-action/standing, test/rs-action/stories, test/rs-action/storyline, test/rs-action/street, test/rs-action/study, test/rs-action/takeprivate, test/rs-action/valuereads, test/rs-action/views, test/rs-action/zoning, test/rs-arms, test/rs-browser, test/rs-drive, test/rs-gaps, test/rs-iface, test/rs-land, test/rs-load, test/rs-math, test/rs-month, test/rs-newgame, test/rs-parity, test/rs-runner, test/rs-shadow, test/rs-state, test/rs-step, test/rs-stop, test/worker-determinism, tools/engine-gd-test, tools/lib/rs-iface-lists, tools/math-args, tools/native-bench/dump-giant, tools/native-bench/dump, tools/perf-identical, tools/rs-iface-gen, tools/rs-month-probe, tools/rs-regress, tools/rs-tables, tools/rs-types, tools/value-parity
+
+Plumbing and bookkeeping (7): test/.entry-ops (the bundle's module list), test/entry (the bundle's module list), test/fresh (bundle freshness (passes vacuously with no sources)), test/mkengine (pnpm engine), tools/no-engine-imports (counts app imports of src/engine (zero by definition)), tools/runner-table (sim.ts against runner.rs (runner.rs is the month)), tools/ts-engine-uses (same)
+
+Loose probes, **test/** (116): _band-vol, _ind-band, _split-probe, _start, _tier-buyers, _tier-choice, _tier-probe, _tier-probe2, approach-toast, assemble-razed, attention-load, attention, audit, auto-lease, banks-compete, banks, belief-cycle, blind-bid, books, bts-listing, build-years, buildout, capital-plan-cash, city-anonymous-capital, citygov, coinvest, continue-path, deed-leaves, deep-bugs, delivery-networth, dev-scheme, dev-team, devyield, dry-powder, econ, economy-honesty, economy-plausibility, facility-renew, filed-plans, firm-record, flip, forecast-record, foreclose-funded, friction-residence, fund-end, giant-perf, glut-transmission, godot-signs, great-city-perf, groundlease, holder-events, holder-floor, holders-stream, industrial-exit, land-appraisal-check, land-approach, land-contract, landshare, late-densify, lease-outlook, lease-up-cost, leaseup-reserve, leaseup, loan-payoff, loc-auto-paydown, loc-coverage-trail, loc-defends-deed, loc-keeps-alive, loc-pays-loans, loi-counter, loi-fund-sign, memory, merchant-exit, mezz-sale, neg-migrate, negotiation, opening-firm-reviews, opening-plans, parent-capital, play50, playdev, portfolio-sale, prelet-delivery, principal-ages, private-borrow, private-credit, private-mezz, property-history, refi-broken, rent-anchor, rent-why, reuse, rival-builders, rival-builds-probe, rival-deedledger, rival-loans, rival-smart, sale-keeps-listing, sale-offers-surface, save-firm-minds, save-migration, save-resume, settle-read, stats, street-grade, supply-answers, supplyqueue, talk-room, tape-looks-gate, tax-appeal, tenant-dark-alert, tenantmarket, title-transfer, underwriting, vacant-lease, why
+
+Loose probes, **test/stress/** (3): 33-determinism, A-null-player, B-capital-markets
+
+Loose probes, **tools/** (59): appraisal-ask-probe, ask-extremes, ask-response, bankplay, billion-2050, broker-draw, build-cycle, buyer-variety, century-play, century-report, century, centuryfork, claim-gates, constants-probe, constants, coverage-move, demand-top, devprobe, economy-century, envelope-move, envelope-seam, firm-flows, firm-iq, firm-tax-probe, firm-variety, flats-ask, flats-search, holder-floors, holders-report, households-life, land-tape, loan-competition, market-vs-ceiling, office-capacity, one-answer, perf-engine, plan-library, plate-move, play100-developer, play100-story, play1m, play50-frontier, playdev1, private-credit-play, projection-error, pt-econ, red-team-tape, rent-collapse, repudiate, reserve-sources, retail-letters, rival-dev, save-size, scoreboard-world, sell-haggle-probe, smalllot-lines, smalllot-size, smalllot, tender-size
+
+Loose probes, **tools/econprobe/** (12): curve, demand, firmtiming, identities, industrial, nation-peg, nation, pencil, pinned, rings, series, supply
+
+Loose probes, **tools/mdga/** (13): auto-lease-audit, cap-location, cap-spread, capreads, century-dev, citybuild, empty-flip, flat-bands, flat-incomes, floor-scan, lease-risk, office-vs-mf, ti-vs-rent
+
+Loose probes, **tools/playtest/** (24): ask-mark-probe, bank-rails, blend-probe, buy-mark-probe, cashout-why, cost-decomp, credit-why, desk-terms, econ-run, exploits, firm-health-probe, land-decomp, lease-mark-probe, ltv-origin, mark-swing-probe, market-rent-check, one-value, rent-components, rent-neighbours, seller-read-probe, sizing-why, strategies, supply-why, tape-cap
+
+Loose probes, **tools/probes/** (13): aprobe, assessprobe, bprobe, cprobe, dark, finprobe, landoption, mprobe2, nprobe, popprobe, pvprobe, tapeprobe, vprobe2
+
+### DELETE now: already broken on main (5)
+
+| script | what breaks |
+|---|---|
+| test/stress/C-leasing | TypeError: E.marketRequirement is not a function |
+| tools/capvsrate | E.CAP_VAC_BETA and E.capFlowsOf are gone: TypeError reading 'office' of undefined (its package script `pnpm capvsrate` goes too) |
+| tools/negotiation-probe | TypeError: E.walkOf is not a function |
+| tools/playtest/foot-premium | stops: "ENGINE must export __deskView" |
+| tools/town-mix | TypeError: E.openingTrade is not a function (builderTarget is gone too) |

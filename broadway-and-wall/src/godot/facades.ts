@@ -50,3 +50,12 @@ export function styleOf(facade: string | undefined) {
 }
 /** Whether Godot draws this exact facade key. */
 export const drawn = (facade: string) => rowOf.has(facade);
+
+/** Use the selected project use, even when the preview has a different dominant tenant. */
+export function groupsForUse(use: string) {
+  return FACADE_GROUPS.filter((g) => g.key !== "works" || use === "industrial");
+}
+
+export function facadeAllowed(key: string | undefined, use: string) {
+  return use === "industrial" || styleOf(key)?.group !== "works";
+}

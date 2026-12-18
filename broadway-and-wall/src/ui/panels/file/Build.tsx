@@ -827,7 +827,7 @@ function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month
       <div className="pf-design-note">{note[now]}</div>
       {now === "shape"
         ? shape ?? <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no form: raise the roof on the drawing first." : "The forms load with the city."}</div>
-        : <LookPicker part={now} bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
+        : <LookPicker projectUse={d.use} part={now} bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
             year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={prod} onDesign={(design) => st.set({ design })} groundTop={now === "sky" ? shops : undefined} />}
     </div>
   );

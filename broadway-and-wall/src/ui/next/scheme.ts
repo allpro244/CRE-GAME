@@ -17,6 +17,7 @@
  */
 import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
+import { facadeAllowed } from "@/godot/facades";
 import { planDevelopment, devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
@@ -136,7 +137,17 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const grades = draft.grades;
   const spec = grades ? specOfGrades(grades) : draft.spec ?? 0.5;
   const ltcWant = draft.ltcWant ?? 1;
-  const design: BuildingDesign = draft.design ?? {};
+  // Keep the stored draft intact while preventing an industrial front from
+  // reaching a different use's preview or groundbreak arguments.
+  let design: BuildingDesign = draft.design ?? {};
+  if (!facadeAllowed(design.facade, use)) {
+    const { facade, kit, kitColour, ground, top, bays, ...rest } = design;
+    design = rest;
+  }
+  if (!facadeAllowed(design.second?.facade, use)) {
+    const { second, ...rest } = design;
+    design = rest;
+  }
   const bank = draft.bank || CONSTRUCTION_LENDER;
   const groundRetail = draft.groundRetail ?? "auto";
   const prospect = game.btsProspects?.[bbl];

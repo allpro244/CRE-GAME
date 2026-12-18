@@ -3,12 +3,12 @@
  *
  * Off by default: the TypeScript engine runs everything. On, the pieces that
  * have been ported to Rust and proved identical run there instead
- * (engine-rs/, loaded through src/engine-rs/index.ts). The page turns it on
- * with `?engine=rs` (state/simClient.ts tells each sim worker); Node with
- * `BW_ENGINE=rs`. A piece only reads it once its parity proof has landed.
+ * (engine-rs/, loaded through src/engine-rs/index.ts). Node turns it on with
+ * `BW_ENGINE=rs` (the parity tests); the page's `?engine=rs` went with the
+ * browser build (2026-12-17). A piece only reads it once its parity proof has landed.
  *
  * The ported pieces hang here as hooks, set by engine/landRs.ts when the
- * switch is on (in the sim worker, the helper cores and Node), so the engine
+ * switch is on (in Node), so the engine
  * reads a hook and never imports the Rust build itself: the page's own
  * bundle, which never runs a month, does not carry the WebAssembly.
  */

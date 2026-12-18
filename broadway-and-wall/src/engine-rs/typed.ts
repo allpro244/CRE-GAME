@@ -1,9 +1,9 @@
 /**
  * THE TYPED RUST ENGINE FOR THE PAGE (RUST_PORT_PLAN.md phase 4, the switch-on). The month's ported steps need the
  * build with the game state's types (engine-rs, cargo feature typed-state), about 13 MB of WebAssembly: too big to
- * inline like the phase-1 pkg (./pkg), so the sim worker fetches it at run time from beside the page
+ * inline like the phase-1 pkg (./pkg), so the page fetches it at run time from beside itself
  * (`pnpm engine:rs --typed-web` writes it to public/engine-rs-typed/; it is never committed and no shipped build
- * carries it). Only a sim worker under `?engine=rs` calls this.
+ * carries it). The interface switch calls this (iface/page.ts).
  *
  * Null when it is not there or will not load: the month then runs in TypeScript, as it does without the switch.
  */

@@ -34,7 +34,6 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { SimReply, SimRequest } from "./simWorker";
 import { finishNativeMonth, forgetLaneTown, nativeMonth, nativeMonthAhead, nativeSpan } from "@/engine/nativeMonth";
-import { rustAsked } from "@/engine/rustSetting";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import { ifaceAdopt, ifaceMode } from "@/iface/runtime";
 
@@ -46,29 +45,14 @@ let where: "worker" | "ahead" | "page" | "native" | "native-ahead" | "none" = "n
 let waited = 0;
 /** Helper shards the month's workers report answered (state/simWorker.ts `helped`), the most any lane has said. */
 let helped = 0;
-/** Which engine the month's worker says it runs: "ts", or "rs <version>" under `?engine=rs` (RUST_PORT_PLAN.md). */
-let engineName = "ts";
 /** Where the last month was closed: in the sim worker, ahead of time in the second worker, on the page, or none yet. */
 export const simWhere = () => where;
-if (typeof window !== "undefined") (window as unknown as { __sim?: { where: () => string; waited: () => number; helpers: () => number; helped: () => number; engine: () => string } }).__sim = { where: simWhere, waited: () => waited, helpers: () => helperPool?.length ?? 0, helped: () => helped, engine: () => engineName };
+if (typeof window !== "undefined") (window as unknown as { __sim?: { where: () => string; waited: () => number; helpers: () => number; helped: () => number } }).__sim = { where: simWhere, waited: () => waited, helpers: () => helperPool?.length ?? 0, helped: () => helped };
 
 function flagOff(name: string): boolean {
   try { return new URLSearchParams(location.search).get(name) === "off"; } catch { return false; }
 }
 const workerOff = () => flagOff("simworker");
-/** `?engine=rs`: the sim workers run the ported pieces in the Rust engine (off by default; engine/engineSwitch.ts). */
-function engineRsAsked(): boolean {
-  // `?engine=rs|ts` where given; else the one setting (engine/rustSetting.ts)
-  let e: string | null = null;
-  try { e = new URLSearchParams(location.search).get("engine"); } catch { e = null; }
-  return e === "rs" || (e !== "ts" && rustAsked());
-}
-/** A sim worker, told which engine to run before anything else. */
-function newSimWorker(): Worker {
-  const w = new SimWorker();
-  if (engineRsAsked()) w.postMessage({ type: "engine", rs: true } satisfies SimRequest);
-  return w;
-}
 let seq = 0;
 // which parcel table a worker holds, by identity; a new town re-sends it
 const towns = new WeakMap<ParcelTable, number>();
@@ -111,7 +95,7 @@ function helpersFor(w: Worker): void {
     const n = helperCount();
     for (let i = 0; i < n; i++) {
       try {
-        const h = newSimWorker();
+        const h = new SimWorker();
         // a helper that fails is simply not there: the month's worker stops asking it when it goes quiet
         h.onerror = (e) => { e.preventDefault?.(); };
         helperPool.push(h);
@@ -132,13 +116,12 @@ function getWorker(lane: Lane = main): Worker | null {
   if (lane.w !== undefined) return lane.w;
   if (typeof Worker === "undefined" || workerOff() || (lane === ahead && flagOff("simahead"))) { lane.w = null; return null; }
   try {
-    const w = newSimWorker();
+    const w = new SimWorker();
     w.onmessage = (e: MessageEvent<SimReply>) => {
       const p = lane.waiting.get(e.data.id);
       if (!p) return;
       lane.waiting.delete(e.data.id);
       if (e.data.helped !== undefined) helped = Math.max(helped, e.data.helped);
-      if (e.data.engine !== undefined) engineName = e.data.engine;
       if (e.data.err) p.fail(new Error(e.data.err));
       else p.ok(e.data);
     };
@@ -167,8 +150,6 @@ function send(lane: Lane, w: Worker, parcels: ParcelTable, bbls: string[], adjac
   });
 }
 
-/** Rust's own text of a state a worker played (SimReply.text), for the page's engine to hold without a stringify. */
-const rustText = new WeakMap<GameState, string>();
 /** The month being closed ahead: from which state, on which town. */
 let next: { from: GameState; parcels: ParcelTable; p: Promise<GameState | null> } | null = null;
 
@@ -179,7 +160,7 @@ function closeAhead(s: GameState, parcels: ParcelTable, bbls: string[], adjacenc
   const w = getWorker(ahead);
   if (!w) return;
   const p = send(ahead, w, parcels, bbls, adjacency, (town, id) => ({ type: "month", id, town, s }))
-    .then((r) => { if (r.s && r.text) rustText.set(r.s, r.text); return r.s ?? null; }, () => null);
+    .then((r) => r.s ?? null, () => null);
   next = { from: s, parcels, p };
 }
 
@@ -273,13 +254,13 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
   next = null;
   if (ready) {
     const r = await ready;
-    if (r) { where = "ahead"; const text = rustText.get(r); if (text) adoptInPage(r, text); return r; }
+    if (r) { where = "ahead"; return r; }
   }
   const w = getWorker();
   if (w) {
     try {
       const r = await send(main, w, parcels, bbls, adjacency, (town, id) => ({ type: "month", id, town, s }));
-      if (r.s) { where = "worker"; if (r.text) adoptInPage(r.s, r.text); return r.s; }
+      if (r.s) { where = "worker"; return r.s; }
     } catch (e) { console.warn("Sim worker failed; this month runs on the page:", String((e as Error)?.message ?? e)); }
   }
   where = "page";
@@ -306,7 +287,7 @@ export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: st
   if (w) {
     try {
       const r = await send(main, w, parcels, bbls, adjacency, (town, id) => ({ type: "span", id, town, s, cap, seen }));
-      if (r.span) { where = "worker"; if (r.text && r.span.s) adoptInPage(r.span.s, r.text); return r.span; }
+      if (r.span) { where = "worker"; return r.span; }
     } catch { /* fall through */ }
   }
   where = "page";

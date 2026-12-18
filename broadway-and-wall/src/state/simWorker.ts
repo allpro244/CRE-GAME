@@ -24,11 +24,7 @@
 import { advanceMonthWith, advanceUntilAttention, advanceUntilAttentionWith, type MonthHelpers } from "@/engine/sim";
 import { helperShards } from "@/shared/sim";
 import { landPricesFor } from "@/engine/value";
-import { engineRs, useRustEngine } from "@/engine/landRs";
-import { engineSwitch } from "@/engine/engineSwitch";
 import type { Econ, GameState } from "@/shared/engineTypes";
-import { installRsDrive, type RsDrive } from "@/engine/rsDrive";
-import { loadTypedEngine, type TypedEngine } from "@/engine-rs/typed";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
 type Town = { id: number; parcels: ParcelTable; bbls: string[]; adjacency: Record<string, string[]> | null };
@@ -39,37 +35,13 @@ export type SimRequest =
   /** this worker is a helper: answer land-price asks on `port` (ENGINE_SPEED_OPTIONS.md, option 2 step 1) */
   | { type: "helper"; port: MessagePort }
   /** this worker closes months: these ports are helpers it may ask */
-  | { type: "helpers"; ports: MessagePort[] }
-  /** `?engine=rs`: the ported pieces run in the Rust engine (RUST_PORT_PLAN.md); sent before anything else */
-  | { type: "engine"; rs: boolean };
+  | { type: "helpers"; ports: MessagePort[] };
 type HelperAsk = { id: number; recs: ParcelRecord[]; econ: Econ };
 type HelperReply = { id: number; psf: Float64Array | null };
 /** `helped`: helper shards answered in this worker so far (option 2 step 1; the page shows it as __sim.helped()) */
-/** `engine`: the Rust engine's version once it has loaded here, "ts" while the switch is off (the page shows it as __sim.engine()) */
-/** `text`: Rust's own text of the month's state where the month ended held in Rust (`?engine=rs`): the page's engine
- *  holds it as it is (iface/runtime.ts ifaceAdopt), with no stringify of the state on the page's thread. */
-export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; text?: string; err?: string; helped?: number; engine?: string };
+export type SimReply = { id: number; s?: GameState; span?: ReturnType<typeof advanceUntilAttention>; err?: string; helped?: number };
 
 let town: Town | null = null;
-/**
- * `?engine=rs`'s month (RUST_PORT_PLAN.md phase 4): the typed Rust engine, fetched once, drives every ported step
- * with the state held in Rust between them (engine/rsDrive.ts), installed for the town this worker plays. Without
- * the typed build beside the page the month stays TypeScript and says so (`engineName`).
- */
-let typed: Promise<TypedEngine | null> | null = null;
-let drive: RsDrive | null = null;
-let driveTown: number | null = null;
-async function driveFor(t: Town): Promise<RsDrive | null> {
-  if (!typed) return null;
-  const te = await typed;
-  if (!te) return null;
-  if (drive && driveTown === t.id) return drive;
-  drive?.uninstall();
-  drive = installRsDrive(te.rs, { parcels: () => t.parcels, bbls: () => t.bbls }, t.adjacency, { held: true });
-  driveTown = t.id;
-  return drive;
-}
-
 /** The buffers behind the state's register columns, each once. */
 export function registerBuffers(s: GameState | undefined): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>();
@@ -87,8 +59,7 @@ export function registerBuffers(s: GameState | undefined): ArrayBuffer[] {
   return [...out];
 }
 
-let engineName = "ts";
-const post = (r: SimReply) => (self as unknown as Worker).postMessage({ ...r, helped: helperShards.answered, engine: engineName }, registerBuffers(r.s ?? r.span?.s));
+const post = (r: SimReply) => (self as unknown as Worker).postMessage({ ...r, helped: helperShards.answered }, registerBuffers(r.s ?? r.span?.s));
 
 /**
  * HELPERS: the cores beside this one (option 2 step 1). The page starts a few
@@ -130,23 +101,13 @@ function helpersOver(ports: MessagePort[]): MonthHelpers | null {
 function serveAsHelper(port: MessagePort) {
   port.onmessage = (e: MessageEvent<HelperAsk>) => {
     let psf: Float64Array | null = null;
-    try { psf = (engineSwitch.landPrices ?? landPricesFor)(e.data.recs, e.data.econ); } catch { psf = null; }
+    try { psf = landPricesFor(e.data.recs, e.data.econ); } catch { psf = null; }
     port.postMessage({ id: e.data.id, psf } satisfies HelperReply, psf ? [psf.buffer] : []);
   };
 }
 
 self.onmessage = async (e: MessageEvent<SimRequest>) => {
   const m = e.data;
-  if (m.type === "engine") {
-    useRustEngine(m.rs);
-    // loaded now, so a WebAssembly that fails shows at once (the month then fails with it, as a broken worker does)
-    engineName = m.rs ? "rs " + engineRs().version() : "ts";
-    if (m.rs && !typed) {
-      typed = loadTypedEngine();
-      void typed.then((te) => { engineName += te ? `, month in Rust (typed ${(te.bytes / 1e6).toFixed(1)} MB)` : ", month in TypeScript (no typed build)"; });
-    }
-    return;
-  }
   if (m.type === "town") { town = m.town; return; }
   if (m.type === "helper") { serveAsHelper(m.port); return; }
   if (m.type === "helpers") { helpers = helpersOver(m.ports); return; }
@@ -155,15 +116,12 @@ self.onmessage = async (e: MessageEvent<SimRequest>) => {
   try {
     // `m.s` is this worker's own copy, fresh off postMessage and never read
     // again: the month runs on it in place (`owned`), not on a copy of it
-    const d = await driveFor(t);
     if (m.type === "month") {
       const s = await advanceMonthWith(m.s, t.parcels, t.bbls, t.adjacency, helpers, true);
-      const text = d?.release(s);
-      post({ id: m.id, s, text });
+      post({ id: m.id, s });
     } else {
       const span = await advanceUntilAttentionWith(m.s, t.parcels, t.bbls, t.adjacency, m.cap, m.seen, helpers, true);
-      const text = span?.s ? d?.release(span.s) : undefined;
-      post({ id: m.id, span, text });
+      post({ id: m.id, span });
     }
   } catch (err) {
     post({ id: m.id, err: String((err as Error)?.stack ?? err) });

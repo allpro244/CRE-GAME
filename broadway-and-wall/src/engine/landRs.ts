@@ -3,7 +3,7 @@
 // `landPricesFor` (value.ts) prices a run of lots against one market in
 // TypeScript. This hands the same lots and market to the Rust engine
 // (engine-rs/src/land), which computes the same numbers bit for bit. It is
-// off unless `engineSwitch.rs` is on (`?engine=rs`, BW_ENGINE=rs).
+// off unless `engineSwitch.rs` is on (BW_ENGINE=rs, in Node: the parity tests).
 //
 // What crosses: the market's fields the land path reads, as JSON (about
 // 45 KB on the giant map, read once a call), and each lot as REC_STRIDE

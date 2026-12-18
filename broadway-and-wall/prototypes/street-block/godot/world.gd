@@ -1796,7 +1796,6 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
-	if _capture_field and top > 0.0: _field_plates.append([ring,top])
 	if not style_info.has(fam):
 		fam = FAC.DEFAULT_FAMILY
 	var si: Dictionary = style_info[fam]
@@ -1807,6 +1806,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
 	var warm := 0.94 + 0.12 * tint.b
 	wc = Color(wc.r * k * warm, wc.g * k, wc.b * k / warm)
+	if _capture_field and top > 0.0:
+		# Average the actual wall finish and glass in linear light.
+		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
+		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
 	var tc: Color = si["trim"]
 	var bc := Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
@@ -2511,7 +2514,7 @@ class ReflectionField:
 		bounds = rect
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
 		texel = rect.size / Vector2(pixels)
-		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RH)
+		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBAH)
 
 	func replace(key: String, plates: Array) -> void:
 		if cells.has(key):
@@ -2532,7 +2535,11 @@ class ReflectionField:
 			var lo := Vector2i(box.position.floor())
 			var clip := Rect2i(lo,Vector2i(box.end.ceil())-lo).intersection(frame)
 			if not clip.has_area(): continue
-			var entry := [ring,plate[1],clip]
+			# Premultiply by elevation so bilinear samples along a lot edge
+			# preserve its material even when the adjacent texel is empty.
+			var c: Color = plate[2] if plate.size()>2 else Color(0.25,0.23,0.21)
+			var h: float = plate[1]
+			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b)]
 			var start := clip.position / TILE
 			var last := (clip.end - Vector2i.ONE) / TILE
 			for y in range(start.y,last.y+1):
@@ -2547,9 +2554,8 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	func paint(points: PackedVector2Array, height: float, clip: Rect2i) -> void:
+	func paint(points: PackedVector2Array, color: Color, clip: Rect2i) -> void:
 		var xs := []
-		var color := Color(height,0,0)
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
 			var line := y + 0.5
@@ -2568,11 +2574,11 @@ class ReflectionField:
 		if dirty.is_empty() and texture != null: return
 		for tile in dirty:
 			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
-			image.fill_rect(clip,Color.BLACK)
+			image.fill_rect(clip,Color(0,0,0,0))
 			var layers := []
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
-			for layer in layers: paint(layer[0],layer[1],clip.intersection(layer[2]))
+			for layer in layers: paint(layer[0],layer[3],clip.intersection(layer[2]))
 		dirty.clear()
 		if texture == null: texture = ImageTexture.create_from_image(image)
 		else: texture.update(image)

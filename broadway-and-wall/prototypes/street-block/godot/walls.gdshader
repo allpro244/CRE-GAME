@@ -2132,6 +2132,7 @@ uniform vec3 district_horizon : source_color = vec3(0.75,0.8,0.9);
 uniform vec3 district_sun = vec3(0.0,1.0,0.0);
 uniform float district_clear = 0.0;
 uniform float district_mix = 0.0;
+uniform int district_steps = 8;
 
 vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	vec2 extent = field_bounds.zw;
@@ -2149,16 +2150,18 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	float reach = 0.0;
 	float spread = 0.0;
 	float summit = 0.0;
+	vec3 finish = vec3(0.0);
 	float interval = 0.0;
 	float step_end = 0.0;
 	float roof_share = 0.0;
-	// Eight visibility taps, then two lateral taps for the dominant
+	// Eight to sixteen visibility taps, then two lateral taps for the dominant
 	// obstruction. Keep partial skyline coverage soft across a roof edge.
-	for (int j=0; j<8; j++) {
+	for (int j=0; j<district_steps; j++) {
 		vec2 st = (origin + distance_m*axis-field_bounds.xy)/extent;
 		float h = pos.y + ray.y*distance_m;
 		if (h<0.0 || any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) break;
-		float roof = textureLod(city_heights,st,0.0).r;
+		vec4 surface = textureLod(city_heights,st,0.0);
+		float roof = surface.r;
 		float blur = 1.5+distance_m*rough*rough;
 		float hit = smoothstep(-blur,blur,roof-h)*smoothstep(3.0,10.0,roof);
 		float contribution = hit*(1.0-weight);
@@ -2171,6 +2174,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 			reach = mix(previous,distance_m,clamp(t,0.25,0.95));
 			spread = max(cell,(distance_m-previous)*horizontal*0.45);
 			summit = roof;
+			finish = surface.gba;
 			interval = distance_m - previous;
 			step_end = distance_m;
 			roof_share = smoothstep(0.02,0.22,-ray.y)*(1.0-smoothstep(1.0,5.0,abs(roof-previous_roof)));
@@ -2180,7 +2184,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 		previous = distance_m;
 		previous_roof = roof;
 		// Limit the last blind interval to 36 m while preserving the first two taps.
-		distance_m += j == 0 ? 8.0 : 12.0 + 4.0*float(j);
+		distance_m += j == 0 ? 8.0 : min(36.0,12.0 + 4.0*float(j));
 	}
 	// A miss leaves Godot's own sun, sky and street reflections intact.
 	if (weight<=0.0) return vec4(0.0);
@@ -2193,8 +2197,12 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 		for (int j=0; j<3; j++) {
 			float mid = (lo+hi)*0.5;
 			vec2 test_uv = (origin+axis*mid-field_bounds.xy)/extent;
-			float elevation = textureLod(city_heights,test_uv,0.0).r;
-			if (elevation > max(3.0,pos.y+ray.y*mid)) hi = mid;
+			vec4 edge = textureLod(city_heights,test_uv,0.0);
+			if (edge.r > max(3.0,pos.y+ray.y*mid)) {
+				hi = mid;
+				finish = edge.gba;
+				summit = edge.r;
+			}
 			else lo = mid;
 		}
 		reach = hi;
@@ -2205,7 +2213,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	float left_h = textureLod(city_heights,uv-offset,0.0).r;
 	float right_h = textureLod(city_heights,uv+offset,0.0).r;
 	// A taller neighbour on the right turns the exposed face left.
-	// The field holds height only, so estimate orientation, never windows.
+	// Approximate the face orientation from the local height gradient.
 	float slope = clamp((right_h-left_h)/max(summit,10.0),-1.0,1.0);
 	vec2 outward = (-along-across*slope)*inversesqrt(1.0+slope*slope);
 	vec2 sun = vec2(district_sun.x,-district_sun.z);
@@ -2213,11 +2221,15 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	float hit_y = max(0.0,pos.y+ray.y*reach);
 	float exposure = smoothstep(4.0,60.0,hit_y);
 	float openness = 1.0-smoothstep(0.0,50.0,min(left_h,right_h)-hit_y);
-	vec3 fill = district_horizon*mix(vec3(0.055,0.08,0.12),vec3(0.15,0.18,0.22),openness);
-	vec3 daylight = vec3(0.50,0.40,0.29)*district_clear*diffuse*mix(0.24,1.0,exposure);
-	// Reflected towers share the direct view's atmospheric depth.
-	// Avoid washing the far half of the field into a uniform sky tint.
-	float veil = 1.0-exp(-0.00055*reach);
+	// Recover the adjacent facade's linear palette from its filtered
+	// height-weighted color. Rooftops are more neutral than masonry.
+	vec3 wall = clamp(finish/max(summit,0.01),vec3(0.025),vec3(0.85));
+	vec3 albedo = mix(wall,vec3(0.28,0.27,0.255),roof_share);
+	float lit = district_clear*diffuse*mix(0.16,1.0,exposure);
+	vec3 fill = district_horizon * (0.055 + 0.68*albedo) * mix(0.38,1.0,openness);
+	vec3 sunlight = mix(vec3(1.0,0.66,0.39),vec3(1.0,0.94,0.85),smoothstep(0.04,0.58,district_sun.y));
+	vec3 daylight = 2.05*sunlight*lit*albedo;
+	float veil = 1.0-exp(-0.00085*reach);
 	vec3 reflected = mix(fill+daylight,district_horizon,veil);
 	return vec4(reflected,district_mix*weight);
 }
@@ -2701,16 +2713,40 @@ void fragment() {
 		}
 	}
 	RADIANCE = vec4(0.0);
-	if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && c.body && top>24.0
-			&& R.rough<0.3 && R.spec>0.55 && fw>0.05) {
-		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
-		// Sample the district along the same bowed pane as the sky.
-		vec2 bend = R.nm.xy*2.0-1.0;
-		vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
-		vec3 reflected = reflect(-vw,pane_normal);
-		vec4 local = district_reflection(wp,reflected,face_normal,R.rough);
-		local.a *= smoothstep(24.0,36.0,top)*smoothstep(0.05,0.17,fw)*smoothstep(0.55,0.8,R.spec);
-		RADIANCE = local;
+	// Smooth the outer pane independently of interior blinds. Exclude
+	// metal caps, stonework and doors. Filter the bow as panes merge.
+	if (c.body && R.rough<0.32 && R.spec>0.53 && R.metal<0.5 && m.y>=gfh) {
+		float glass = smoothstep(0.53,0.69,R.spec)*(1.0-smoothstep(0.17,0.32,R.rough));
+		float resolved = 1.0-smoothstep(0.25,0.75,max(pixel_x/c.b,pixel_y/c.fh));
+		bool sheet = c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_MIDC || c.kind==K_RIBBON;
+		float polish = sheet ? 1.0 : (c.office_use ? 0.72 : 0.30);
+		float coat = (c.smoked_lite ? 0.25 : polish) * glass;
+		// A coherent coating across the whole elevation. A warmer oxide
+		// layer on bronze units and cooler silver on low-iron glass.
+		vec3 oxide = bronze_wall(c) ? vec3(0.34,0.215,0.125) : mix(vec3(0.18,0.27,0.34),vec3(0.31,0.32,0.31),c.seed);
+		R.alb = mix(R.alb,oxide,0.12*coat);
+		R.metal = mix(R.metal,0.24,coat);
+		R.spec = mix(R.spec,0.99,coat);
+		R.rough = mix(R.rough,mix(0.155,0.088,resolved)+0.028*c.wear,coat);
+		vec2 bow = vec2(c.px/c.b,c.fv-0.5);
+		R.nm.xy += bow*vec2(0.009,0.005)*resolved*coat;
+		if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && top>14.0) {
+			vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
+			vec2 bend = (R.nm.xy*2.0-1.0)*mix(1.8,1.0,far);
+			vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
+			vec3 reflected = reflect(-vw,pane_normal);
+			vec4 local = district_reflection(wp,reflected,face_normal,R.rough);
+			// Preserve a broad highlight from the same sky as the main
+			// camera on misses. The directional light supplies the sun disc.
+			float near_horizon = exp(-abs(reflected.y)*7.0);
+			float glint = pow(max(dot(reflected,district_sun),0.0),96.0);
+			vec3 haze = district_horizon * (1.04+0.4*near_horizon);
+			haze += vec3(1.0,0.80,0.56)*glint*district_clear*2.4;
+			float sky_share = (0.26*near_horizon+0.46*glint*district_clear)*coat*district_mix;
+			float weight = local.a + sky_share*(1.0-local.a);
+			vec3 incident = mix(haze,local.rgb,local.a/max(weight,0.0001));
+			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,28.0,top));
+		}
 	}
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(R.alb, vec3(0.0)), vec3(1.0 / 2.2)) : R.alb;
 	EMISSION = R.emi;

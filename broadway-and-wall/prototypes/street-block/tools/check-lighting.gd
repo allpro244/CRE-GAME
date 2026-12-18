@@ -134,6 +134,7 @@ func run() -> void:
 		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
 		for wall in [walls, scene.world.wall_mats["test"]]:
 			var strength: float = wall.get_shader_parameter("district_mix")
+			expect(wall.get_shader_parameter("district_steps")=={"max":10,"extreme":12,"ultra":16}.get(q,8),q+" district reach")
 			expect((strength > 0.0) == (q not in ["low","medium"]), q + " district reflections")
 		var top := tier == 2
 		var fsr: bool = forward and q == "medium" and not args.has("--no-fsr2")

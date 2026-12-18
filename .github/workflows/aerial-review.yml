@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [metropolis, daylight]
+        profile: [overlook, oblique, glazing]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -40,15 +40,15 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images
-          git fetch --depth=1 origin e21f28521c70b438f9b657369c1b861342346ea0
+          git fetch --depth=1 origin 3f0e7e8da2042b3bb72cfc3ea32c0722a5cd5c90
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their version-specific assertions around the imported assets.
-          inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,city.gd,shell.gd} tools/check-lighting.gd tools/check-skyline.gd)
+          inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,facades.gd} tools/check-lighting.gd tools/check-reflection-field.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
           git restore --source=HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
-          python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate
+          python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --field-mb 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:

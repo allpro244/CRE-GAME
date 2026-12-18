@@ -365,7 +365,8 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
 		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
-		var blend := (0.5 if probes_enabled else 0.88) if detailed else 0.0
+		var blend := (0.56 if probes_enabled else 0.92) if detailed else 0.0
+		var steps: int = {"ultra":16, "extreme":12, "max":10}.get(str(world.get("finish_quality")),8)
 		# The game clock stops at a 4 degree sun. Fade the light behind
 		# upper glazing continuously as exterior illumination falls.
 		var room_gain := lerpf(0.91, 0.09 + 0.04*dull, smoothstep(4.0, 25.0, el))
@@ -376,6 +377,7 @@ func _update() -> void:
 			walls.set_shader_parameter("district_sun", sd)
 			walls.set_shader_parameter("district_clear", 1.0 - dull)
 			walls.set_shader_parameter("district_mix", blend)
+			walls.set_shader_parameter("district_steps", steps)
 	glow = glow * (1.0 - dull * 0.85)
 	sky_mat.set_shader_parameter("zenith_col", zen)
 	sky_mat.set_shader_parameter("horizon_col", hor)

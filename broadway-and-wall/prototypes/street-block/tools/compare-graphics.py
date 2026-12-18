@@ -99,6 +99,8 @@ def main():
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--tolerance", type=float, default=0, metavar="PERCENT",
                         help="allowed increase per counter per shot (default 0)")
+    parser.add_argument("--field-mb", type=int, default=0, choices=range(7),
+                        help="extra MB for the RGB16F reflection field, up to 1024 squared")
     args = parser.parse_args()
     if not math.isfinite(args.tolerance) or args.tolerance < 0:
         parser.error("tolerance must be a finite nonnegative percentage")
@@ -127,7 +129,8 @@ def main():
         for field, old, new in zip(FIELDS, initial, after[name]):
             delta = new - old
             rate = f"{100*delta/old:+.2f}%" if old else "n/a"
-            over = 100 * delta > args.tolerance * old
+            allowance = args.field_mb if field in ("static MB", "video MB") else 0
+            over = 100 * (delta - allowance) > args.tolerance * old
             failed |= over
             print(f"  {field:12} {old:11,} -> {new:11,}  {delta:+11,}  {rate:>9}"
                   + ("  REGRESSION" if over else ""))

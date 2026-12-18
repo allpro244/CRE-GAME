@@ -105,7 +105,9 @@ jobs:
   # Beside the smoke job, not in it: the toolchain and the build are cached.
   rust:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    # (owner, 2026-12-18: merges queued behind the Rust jobs) a pull request merges on smoke; the Rust jobs run on
+    # main after each merge, where a newer push cancels an older run (concurrency above)
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -170,7 +172,7 @@ jobs:
   # every open pull request (about 20 runners at once). main keeps smoke and the rust job; full.yml runs nightly.
   typed-build:
     needs: changes
-    if: needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

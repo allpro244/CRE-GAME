@@ -62,6 +62,45 @@ func run() -> void:
 			assert(box.position.z>=-43.21 and box.end.z<=0.0)
 			assert(box.end.x>0.39)
 		world.finish_batch.clear()
+	# Exchange fins are shaft-scale only. They sit on the glass pressure
+	# caps and never double up on the player's per-storey BronzeCap kit.
+	var fin: Mesh = world.finish_meshes["ExchangeFin"]
+	assert(fin.get_surface_count()==1 and fin.get_faces().size()<=300)
+	var bounds: AABB = fin.get_aabb()
+	assert(is_equal_approx(bounds.size.y,1.0) and bounds.size.x<=0.35)
+	for family in ["exchange","exchange#carbon"]:
+		for length in [8.0,36.49,240.0]:
+			world._shaft_piers(Vector2.ZERO,Vector2(0,length),15.0,96.0,family)
+			var fins: Array = world.finish_batch.get("ExchangeFin",[])
+			assert(fins.size()==(0 if length<10 else (5 if length<100 else 8)))
+			var panes := 2*floori(length/3.04)
+			var previous := 0
+			for instance in fins:
+				var box: AABB = instance[0]*bounds
+				assert(box.position.y>=14.99 and box.end.y<96.0)
+				assert(box.end.x>0.5 and box.end.x<0.52)
+				var pane: float = -instance[0].origin.z*panes/length
+				assert(is_equal_approx(pane,roundf(pane)) and pane>previous and pane<panes)
+				previous=roundi(pane)
+			world.finish_batch.clear()
+		var ring := World._ring2([[300,100],[336.49,100],[336.49,124],[300,124]])
+		for player in [false,true]:
+			var mb = World.MB.new()
+			world._volume(mb,ring,0,96,family,Color.WHITE,false,false,true,World.G_LOBBY,2026,"fin",100,true,player)
+			assert(world.finish_batch.has("ExchangeFin")!=player)
+			assert(world.finish_batch.has("BronzeCap")==player)
+			if not player:
+				var cell := MeshInstance3D.new()
+				world._finish_cell(cell)
+				assert(cell.get_child_count()==1)
+				var batch = cell.get_child(0)
+				for quality in ["low","medium","high","max","extreme","ultra"]:
+					world.finish_quality=quality
+					world._finish_range(batch)
+					assert(batch.visible and batch.visibility_range_end==0)
+				cell.free()
+			world.finish_batch.clear()
+	print("PASS generated Exchange fins, width cap, preset visibility and player separation")
 	var chunk = world.chunks["0,0"]
 	var seen := {}
 	for node in chunk.get_children():

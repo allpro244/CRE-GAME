@@ -405,6 +405,10 @@ func _update() -> void:
 	if daylight > 0.0:
 		var reference := sunlight.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
 		sun.light_energy *= reference.srgb_to_linear().get_luminance() / sun.light_color.srgb_to_linear().get_luminance()
+	# Keep direct light distinct from the sky fill between late afternoon
+	# and sunset. Do not boost the diffuse sky or brighten overcast days.
+	var raking_sun := (1.0 - smoothstep(10.0, 24.0, el)) * (1.0 - dull)
+	sun.light_energy *= 1.0 + 0.34 * raking_sun
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,

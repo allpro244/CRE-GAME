@@ -25,6 +25,15 @@ func run() -> void:
 		expect(not scene.atmo.probes_enabled, "reflection probe fallback")
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var draw := args.has("--draw")
+	# Test preset changes on both generic walls and fixed landmark materials.
+	# Supply just the materials so the harness can skip building an entire map.
+	scene.world = preload("res://world.gd").new()
+	scene.add_child(scene.world)
+	scene.atmo.world = scene.world
+	var walls := ShaderMaterial.new()
+	walls.shader = load("res://walls.gdshader")
+	scene.world.wall_mat = walls
+	scene.world.wall_mats["test"] = walls.duplicate()
 	var water := ShaderMaterial.new()
 	water.shader = load("res://water.gdshader")
 	scene.atmo.water_mats.append(water)
@@ -48,6 +57,9 @@ func run() -> void:
 		scene.apply_graphics(q)
 		var tier: int = scene.tier
 		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
+		for wall in [walls, scene.world.wall_mats["test"]]:
+			var strength: float = wall.get_shader_parameter("district_mix")
+			expect((strength > 0.0) == (q not in ["low","medium"]), q + " district reflections")
 		var top := tier == 2
 		var fsr: bool = forward and q == "medium" and not args.has("--no-fsr2")
 		expect(is_equal_approx(root.scaling_3d_scale, float(scene.GRAPHICS[q][1])), q + " scale")

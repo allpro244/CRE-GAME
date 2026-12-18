@@ -154,8 +154,11 @@ static func tex_arrays() -> Dictionary:
 				sig.append(src)
 			else:
 				sig.append([src, f.get_length(), FileAccess.get_modified_time(src)])
+	# The headless dummy renderer cannot read back texture layers for ResourceSaver.
+	# Never let a test run replace the real renderer cache with empty arrays.
+	var cacheable := DisplayServer.get_name() != "headless"
 	var tag := "user://wall_tex_v3_%d" % hash(sig)
-	if FileAccess.file_exists(tag + "_avg.var"):
+	if cacheable and FileAccess.file_exists(tag + "_avg.var"):
 		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
 		var got := {"avg": f.get_var()}
 		for suf in ["diff", "nor", "arm"]:
@@ -209,7 +212,7 @@ static func tex_arrays() -> Dictionary:
 		out[suf] = arr
 	while out["avg"].size() < 16:
 		out["avg"].append(Vector3.ONE * 0.5)
-	if not complete:
+	if not complete or not cacheable:
 		return out
 	for suf in ["diff", "nor", "arm"]:
 		ResourceSaver.save(out[suf], tag + "_" + suf + ".res")

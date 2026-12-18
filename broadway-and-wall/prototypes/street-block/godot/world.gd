@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern", "AvenuePier", "WafflePier"]:
+	if part in ["SkylineCrown", "SkylineLantern", "AvenuePier", "WafflePier", "ExchangeFin"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1549,9 +1549,19 @@ func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String) 
 	var key := fam.get_slice("#",0)
 	var bays := floori(e.length()/style_info[fam].bay)
 	if bays<4: return
+	var axis := e.normalized()
+	if key=="exchange":
+		# Bronze glass has two panes per bay. Use only mullion lines, leaving
+		# a pane clear at both corners. At most eight fins per tier face.
+		var panes := 2*bays
+		var spans := clampi(roundi((panes-2)/5.0),1,7)
+		for i in range(spans+1):
+			var pane := 1+roundi(float(i)*(panes-2)/spans)
+			var at := p+e*(float(pane)/panes)-Vector2(axis.y,-axis.x)*0.01
+			_finish("ExchangeFin",g3(at.x,at.y,foot),axis,1.0,top-foot-0.12)
+		return
 	var groups := maxi(2,roundi(bays/3.0))
 	var part := "AvenuePier" if key=="avenue" else "WafflePier"
-	var axis := e.normalized()
 	for i in range(groups+1):
 		var bay := roundi(float(i)*bays/groups)
 		var offset := clampf(e.length()*bay/bays,0.45,e.length()-0.45)
@@ -1786,7 +1796,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				mb.quad(band_mat,foot,apex,apex+lip,foot+lip,n,ZUV,Vector2.ZERO,bc)
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
-				and float(top_of_bbl.get(bbl,top))>=42.0 and fam.get_slice("#",0) in ["avenue","waffle"]:
+				and float(top_of_bbl.get(bbl,top))>=42.0 and fam.get_slice("#",0) in ["avenue","waffle","exchange"]:
 			_shaft_piers(p,e,base,top,fam)
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)

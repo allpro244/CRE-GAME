@@ -76,5 +76,17 @@ extrude('WafflePier',[
     (.156,.392,0),(.148,.40,0),(.064,.40,0)
 ],(stone,reveal),.74,.40)
 
+# Park Avenue bronze curtain wall. As on the Seagram Building, a thin
+# web casts the shadow while a wide front flange catches raking light.
+# Keep the slightly folded flange, inset centre and mounting shoe in
+# one extrusion so the full-height shaft uses a single opaque surface.
+patinated=material('Satin architectural bronze',(.141,.116,.089),.355,.69)
+extrude('ExchangeFin',[
+    (.170,0,0),(.170,.054,0),(.148,.072,0),
+    (.047,.072,0),(.030,.089,0),(.030,.427,0),
+    (.046,.443,0),(.141,.456,0),(.141,.497,0),
+    (.118,.520,0),(.077,.520,0),(.068,.509,0)
+],(patinated,),.34,.52)
+
 bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1] / 'assets/kit/piers.glb'),
                           export_format='GLB',export_animations=False,export_yup=True)

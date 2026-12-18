@@ -2121,9 +2121,16 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 		if (weight>0.98) break;
 		distance_m = distance_m*1.25+4.0;
 	}
-	float lit = max(dot(-ray,district_sun),0.0);
+	// Approximate the opposite wall as vertical. Looking down from a
+	// higher floor cannot make that wall tip up toward the sun.
+	vec2 outward = -ray.xz / max(length(ray.xz),0.001);
+	float lit = max(dot(outward,district_sun.xz),0.0);
 	vec3 shade = district_horizon * vec3(0.055,0.08,0.12);
-	vec3 facade = shade + vec3(0.22,0.19,0.16)*lit*district_clear;
+	// Direct light on the opposite facade is strongest above its
+	// street canyon. Bound the effect to the actual hit height.
+	float hit_height = max(0.0,pos.y + ray.y*reach/max(weight,0.001));
+	float exposure = smoothstep(4.0,60.0,hit_height);
+	vec3 facade = shade + vec3(0.50,0.40,0.29)*lit*district_clear*mix(0.24,1.0,exposure);
 	facade = mix(facade,district_horizon*0.58,smoothstep(40.0,300.0,reach));
 	// The open horizon is brighter than the streets below it. The warm
 	// circumsolar sky narrows around the real sun as the weather clears.

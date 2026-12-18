@@ -2226,10 +2226,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // A RECEIVER'S BOOK — or a fund winding down. Lives on Marketplace; the
   // engine always put packages on game.portfolios, but nothing ever called
   // buyPortfolio from the UI, so the seizure alert had nowhere to go.
-  buyStreetBook: (id) => {
-    const { game, parcels } = get();
+  buyStreetBook: async (id) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = buyPortfolio(game, parcels, id);
+    const r0 = runAction(buyPortfolio, [game, parcels, id], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
     toast(r.msg ?? "Bought the book.");
@@ -2258,10 +2260,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(r.msg ?? "Done.", r.refused ? "err" : "ok");
     void persist(r.s);
   },
-  acceptStreetBook: (id) => {
-    const { game, parcels } = get();
+  acceptStreetBook: async (id) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = acceptStreetBook(game, parcels, id);
+    const r0 = runAction(acceptStreetBook, [game, parcels, id], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
     toast(r.msg ?? "Bought the book.");

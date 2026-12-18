@@ -1025,8 +1025,7 @@ func set_shop_vacancy(items: Array) -> void:
 			touched[cell_of_bbl.get(bbl, "")] = true
 	shop_vac = nv
 	for key in touched:
-		if key != "":
-			_build_cell(key)
+		_queue_cell(key)
 
 func _top_of(b: Dictionary) -> float:
 	return float(top_of_bbl.get(str(b["bbl"]), b["height"]))
@@ -1243,6 +1242,9 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 
 
 func _build_cell(key: String) -> void:
+	if cells_due_set.has(key):
+		cells_due_set.erase(key)
+		cells_due.erase(key)
 	if chunks.has(key):
 		chunks[key].queue_free()
 		chunks.erase(key)
@@ -3131,8 +3133,42 @@ func set_dyn(items: Array) -> void:
 		if not old.has(bbl):
 			touched[cell_of_bbl.get(bbl, "")] = true
 	for key in touched:
-		if key != "":
-			_build_cell(key)
+		_queue_cell(key)
+
+
+# CELLS REBUILT A FEW A FRAME. A month's empty shops and the player's buildings each touch many cells, and
+# rebuilding them all in one frame froze the city up to 1.2 s a month (PC benchmark 2026-12-17: vacancy 1,241 ms,
+# dyn 784 ms worst). They are queued and built in order, within CELL_BUDGET_MS a frame (at least one), so the city
+# looks the same a few frames later, with no freeze.
+const CELL_BUDGET_MS := 4.0
+var cells_due: Array = []
+var cells_due_set: Dictionary = {}
+var cells_run := [0, 0, 0.0]   # this run of queued cells: built, frames, worst frame ms (printed when it drains)
+
+
+func _queue_cell(key: String) -> void:
+	if key == "" or cells_due_set.has(key):
+		return
+	cells_due_set[key] = true
+	cells_due.append(key)
+
+
+func _process(_delta: float) -> void:
+	if cells_due.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	while not cells_due.is_empty():
+		var key: String = cells_due.pop_front()
+		cells_due_set.erase(key)
+		_build_cell(key)
+		cells_run[0] += 1
+		if (Time.get_ticks_usec() - t0) / 1000.0 >= CELL_BUDGET_MS:
+			break
+	cells_run[1] += 1
+	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
+	if cells_due.is_empty():
+		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
+		cells_run = [0, 0, 0.0]
 
 
 # ------------------------------------------------------------------ water (step 4, light: atmosphere.gd drives it)

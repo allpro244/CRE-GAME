@@ -8,7 +8,7 @@ out=$(realpath -m "${3:?missing fresh output path}")
 test -f "$project/project.godot" && test -s "$payload" || exit 2
 profile=${4:-rookwich}
 case "$profile" in
-  rookwich|metropolis) resolution=1220x1080 ;;
+  rookwich|metropolis|tower) resolution=1220x1080 ;;
   staged) resolution=1280x800 ;;
   *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
 esac
@@ -50,7 +50,10 @@ case "$profile" in
   staged)
     capture skyline -320,390,205,0,0,132 17.65
     capture approach -320,390,80,0,0,132 17.65 ;;
-  metropolis)
+  metropolis|tower)
+    if [[ "$profile" == tower ]]; then
+      capture crown -65,-124,231,-29.8,-164.6,203 16
+    fi
     capture skyline -320,165,152,-51.784,-79.707,88 17.65
     capture approach 165,-315,65,-51.784,-79.707,76 16 ;;
 esac

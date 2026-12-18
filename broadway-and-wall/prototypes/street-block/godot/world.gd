@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+	if part in ["PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1044,7 +1044,7 @@ void fragment() {
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","high_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -3075,6 +3075,9 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		var half_span := Vector2(8.0,3.5)
 		if precast:
 			if radius<8.0 or edge.length()<30.0: return {}
+			# Taller shafts get a separate central lift overrun. Both
+			# enclosures use the same 40 × 20 m clearance envelope.
+			if h>=170.0: part = "HighPlant"
 			aspect = clampf(edge.length()/(4.0*radius),0.9,1.5)
 			half_span = Vector2(20.0*aspect,10.0)
 			factor = minf(1.25,h/120.0)

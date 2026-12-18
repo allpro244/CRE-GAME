@@ -2130,6 +2130,8 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	float reach = 0.0;
 	float spread = 0.0;
 	float summit = 0.0;
+	float interval = 0.0;
+	float step_end = 0.0;
 	float roof_share = 0.0;
 	// Eight visibility taps, then two lateral taps for the dominant
 	// obstruction. Keep partial skyline coverage soft across a roof edge.
@@ -2150,6 +2152,8 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 			reach = mix(previous,distance_m,clamp(t,0.25,0.95));
 			spread = max(cell,(distance_m-previous)*horizontal*0.45);
 			summit = roof;
+			interval = distance_m - previous;
+			step_end = distance_m;
 			roof_share = smoothstep(0.02,0.22,-ray.y)*(1.0-smoothstep(1.0,5.0,abs(roof-previous_roof)));
 		}
 		weight += contribution;
@@ -2161,6 +2165,22 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	}
 	// A miss leaves Godot's own sun, sky and street reflections intact.
 	if (weight<=0.0) return vec4(0.0);
+	// A coarse step can land 36 m behind the facade. Locate the
+	// first edge before estimating orientation, otherwise alternating
+	// roof and road samples make a flat wall swivel as the camera pans.
+	if (roof_share < 0.5 && interval > 2.0*cell && rough < 0.2) {
+		float lo = step_end-interval;
+		float hi = step_end;
+		for (int j=0; j<3; j++) {
+			float mid = (lo+hi)*0.5;
+			vec2 test_uv = (origin+axis*mid-field_bounds.xy)/extent;
+			float elevation = textureLod(city_heights,test_uv,0.0).r;
+			if (elevation > max(3.0,pos.y+ray.y*mid)) hi = mid;
+			else lo = mid;
+		}
+		reach = hi;
+		spread = max(cell,(hi-lo)*horizontal);
+	}
 	vec2 uv = (origin+axis*reach-field_bounds.xy)/extent;
 	vec2 offset = across*spread/extent;
 	float left_h = textureLod(city_heights,uv-offset,0.0).r;
@@ -2176,7 +2196,10 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	float openness = 1.0-smoothstep(0.0,50.0,min(left_h,right_h)-hit_y);
 	vec3 fill = district_horizon*mix(vec3(0.055,0.08,0.12),vec3(0.15,0.18,0.22),openness);
 	vec3 daylight = vec3(0.50,0.40,0.29)*district_clear*diffuse*mix(0.24,1.0,exposure);
-	vec3 reflected = mix(fill+daylight,district_horizon*0.58,smoothstep(40.0,300.0,reach));
+	// Reflected towers share the direct view's atmospheric depth.
+	// Avoid washing the far half of the field into a uniform sky tint.
+	float veil = 1.0-exp(-0.00055*reach);
+	vec3 reflected = mix(fill+daylight,district_horizon,veil);
 	return vec4(reflected,district_mix*weight);
 }
 

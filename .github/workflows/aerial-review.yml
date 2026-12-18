@@ -39,11 +39,11 @@ jobs:
           git fetch --depth=1 origin eca24dce0077a137845b5efff1b9c6ac0cf2c3ca
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their version-specific assertions around the imported assets.
-          inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,city.gd,shell.gd} tools/check-lighting.gd)
+          inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,city.gd,shell.gd} tools/check-lighting.gd tools/check-skyline.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control metropolis
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control tower
           git restore --source=HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate metropolis
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate tower
           python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate
       - uses: actions/upload-artifact@v4
         if: always()

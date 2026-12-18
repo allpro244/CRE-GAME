@@ -60,8 +60,8 @@ export type LotForm = { key: string; name: string; blurb: string; retained: numb
   /** its plan from above at six tenths of its height, and the footprint it stands on (m, the lot's frame) */
   plan?: number[][][]; foot?: number[][] };
 /** The forms this lot takes at this height, each measured against the plain block (deskShapes formsOn); none with no town. */
-export function lotForms(site: StackSite): LotForm[] {
-  try { const L = lotsNow(); return L ? formsOn(L, site.bbl, site.floors, site.cov, site.cls, site.year) : []; } catch { return []; }
+export function lotForms(site: StackSite, savedForm?: string): LotForm[] {
+  try { const L = lotsNow(); return L ? formsOn(L, site.bbl, site.floors, site.cov, site.cls, site.year, savedForm) : []; } catch { return []; }
 }
 
 /** The deepest whole-foot setback tier i takes with the rest of the stack as it is (binary search on the lot). */
@@ -133,7 +133,7 @@ export function refit(site: StackSite, design: BuildingDesign): BuildingDesign |
   if (!design.form) return null;
   // the block with its steps taken away is the block
   if (design.form === CUSTOM_FORM) return withStack(design, [], null);
-  const now = lotForms(site).find((f) => f.key === design.form);
+  const now = lotForms(site, design.form).find((f) => f.key === design.form);
   if (!now) { const { form: _f, formRetained: _r, formSkin: _k, ...rest } = design; return rest; }
   return Math.abs((design.formRetained ?? 1) - now.retained) > 0.005 || Math.abs((design.formSkin ?? 1) - now.skin) > 0.005
     ? { ...design, formRetained: now.retained, formSkin: now.skin } : null;

@@ -31,9 +31,9 @@ const BOOK: Record<string, Entry> = {
   queenanne: ["street", "Queen Anne Victorian", "1880–1910", 7, "Brooklyn Heritage", { gold: "Back Bay Gold" }],
   brick: ["street", "Renaissance Revival", "1890–1930", 12, "SoHo Russet", { tan: "Upper West Side" }],
   roman: ["ornament", "Romanesque Revival", "Round arches and carved stone", Infinity, "Oxblood", { buff: "Buff Sandstone" }],
-  beaux: ["ornament", "Beaux-Arts", "Paired pilasters and balustrades", Infinity, "Parisian Ivory", { park: "Park Avenue" }],
+  beaux: ["ornament", "Beaux-Arts", "Iron balconies and mansard dormers", Infinity, "Parisian Ivory", { park: "Park Avenue" }],
   gothic: ["ornament", "Gothic Revival", "Pointed arches and tracery", Infinity, "Cathedral Gray", { red: "Collegiate Red" }],
-  artdeco: ["ornament", "Art Deco", "Fluted piers and stepped crown", Infinity, "Champagne", { midnight: "Midnight" }],
+  artdeco: ["ornament", "Art Deco", "Fluted piers and stepped metal grilles", Infinity, "Champagne", { midnight: "Midnight" }],
 };
 
 const rowOf = new Map(GODOT_FACADE_ROWS.map((r) => [r.key, r]));

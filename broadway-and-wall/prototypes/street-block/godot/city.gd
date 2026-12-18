@@ -465,6 +465,8 @@ func apply_tier(t: int) -> void:
 	var w = get("world")
 	if w != null:
 		atmo.attach_world(w)
+		if w.has_method("set_finish_quality"):
+			w.set_finish_quality(graphics if graphics!="" else ["low","high","ultra"][t],w.finish_winter)
 	atmo.set_tier(t)
 	frame_ms.clear()
 

@@ -986,9 +986,9 @@ func _finish(part: String, at: Vector3, t: Vector2, width := 1.0, height := 1.0,
 
 func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
-	# These two low-poly roof profiles define the silhouette. Keep them with
+	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern"]:
+	if part in ["SkylineCrown", "SkylineLantern", "AvenuePier", "WafflePier"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1044,7 +1044,7 @@ void fragment() {
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -1541,6 +1541,24 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 			mb.tri(pier_metal,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,metal)
 
 
+# Group the continuous window grid into structural bays. Fit whole groups
+# symmetrically to the shader grid, with an uninterrupted double-height base.
+func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String) -> void:
+	var foot := maxf(base,2.0*FLOOR_M)
+	if top-foot<2.0*FLOOR_M: return
+	var key := fam.get_slice("#",0)
+	var bays := floori(e.length()/style_info[fam].bay)
+	if bays<4: return
+	var groups := maxi(2,roundi(bays/3.0))
+	var part := "AvenuePier" if key=="avenue" else "WafflePier"
+	var axis := e.normalized()
+	for i in range(groups+1):
+		var bay := roundi(float(i)*bays/groups)
+		var offset := clampf(e.length()*bay/bays,0.45,e.length()-0.45)
+		var at := p+axis*offset
+		_finish(part,g3(at.x,at.y,foot),axis,1.0,top-foot-0.12)
+
+
 func _has_gallery(b: Dictionary, fam: String) -> bool:
 	return str(b["cls"]) in ["multifamily","mixed","residential"] and str(b["deco"])=="" \
 		and float(b["base"])<0.5 and absf(float(b["height"])-_top_of(b))<0.1 \
@@ -1766,6 +1784,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				var lip := Vector3.UP * 0.17
 				mb.quad(band_mat,foot,apex,apex+lip,foot+lip,n,ZUV,Vector2.ZERO,bc)
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
+		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
+				and float(top_of_bbl.get(bbl,top))>=42.0 and fam.get_slice("#",0) in ["avenue","waffle"]:
+			_shaft_piers(p,e,base,top,fam)
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)
 		if player_windows and street[i] and not party[i] and fam.get_slice("#",0) in TOWERS:

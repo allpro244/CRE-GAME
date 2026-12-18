@@ -47,6 +47,21 @@ func run() -> void:
 	world.landmark_bbls[lm.bbl]=true
 	world._build_buildings()
 	assert(world.skyline_roofs.size()==2)
+	# The same lightweight pier serves every floor. Check a rotated
+	# twelve-bay wall including the double-height lobby and cap clearance.
+	for family in ["avenue","waffle#ash"]:
+		var part := "AvenuePier" if family=="avenue" else "WafflePier"
+		assert(part in world.finish_meshes)
+		var bounds: AABB = world.finish_meshes[part].get_aabb()
+		assert(is_equal_approx(bounds.size.y,1.0) and bounds.size.z<0.5)
+		world._shaft_piers(Vector2.ZERO,Vector2(0,43.21),0.0,70.0,family)
+		assert(world.finish_batch[part].size()==5)
+		for instance in world.finish_batch[part]:
+			var box: AABB = instance[0]*bounds
+			assert(box.position.y>=7.09 and box.end.y<70.0)
+			assert(box.position.z>=-43.21 and box.end.z<=0.0)
+			assert(box.end.x>0.39)
+		world.finish_batch.clear()
 	var chunk = world.chunks["0,0"]
 	var seen := {}
 	for node in chunk.get_children():

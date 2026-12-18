@@ -118,28 +118,35 @@ void sky() {
 	float phase_mix = mix(0.25,0.46,smoothstep(0.12,0.53,sd.y))*clear_air*smoothstep(-0.015,0.09,h);
 	phase_mix *= 1.0-0.68*smoothstep(0.84,1.0,mu);
 	col = mix(col, air_light(max(0.0,h),mu,sd,sun_col),phase_mix);
-	// below the horizon: the far ground and sea in haze
-	col = mix(col, ground_col, smoothstep(0.0, 0.14, -h));
-
-	// the far shore, in front of the sky (also in the radiance, so the sea reflects it)
-	if (shore_amt > 0.0 && h > -0.02 && h < 0.06) {
-		float az = atan(d.x, -d.z);
-		vec2 ring = vec2(cos(az), sin(az));
-		// Low headlands continue around the bay, with open channels between them.
-		float land = smoothstep(0.24, 0.58, fbm(ring * 2.7 + shore_seed, 3)) * shore_amt;
-		// fbm sits near 0.5; stretch it so the hills rise and fall rather than run level
-		float n1 = clamp((fbm(ring * 3.0 + shore_seed, 5) - 0.32) * 2.6, 0.0, 1.0);
-		float n2 = clamp((fbm(ring * 8.0 + shore_seed * 1.7, 5) - 0.3) * 2.4, 0.0, 1.0);
-		float far_r = (0.008 + 0.032 * n1 * n1) * land;
-		float near_r = (0.0025 + 0.016 * n2 * n2) * smoothstep(-0.8, 0.45, cos(az - shore_az)) * shore_amt;
-		float aa = 0.0012;
-		// the far ridge is mostly haze; the near one keeps a little of its own colour
-		vec3 far_c = mix(col, shore_col, 0.35);
-		vec3 near_c = mix(col, shore_col, 0.6);
-		col = mix(col, far_c, (1.0 - smoothstep(far_r - aa, far_r + aa, h)) * smoothstep(0.0, 0.004, far_r) * smoothstep(-0.012, -0.003, h));
-		float in_near = (1.0 - smoothstep(near_r - aa, near_r + aa, h)) * smoothstep(0.0, 0.003, near_r) * smoothstep(-0.012, -0.003, h);
-		col = mix(col, near_c, in_near);
+	// Below the visible waterline the sky continues the sea past the
+	// camera clip. Preserve the ground color deeper in the radiance map.
+	vec3 sea = sea_at_distance(d,sd);
+	col = mix(col,ground_col,smoothstep(0.035,0.16,-h));
+	// The shore is 11 km away, beyond the camera's 9 km far plane.
+	// Project its base downward with altitude so the exposed continuation
+	// of the ocean never grows into a horizontal stripe at map zoom.
+	float elevation = max(POSITION.y+0.7,0.0);
+	float coast_h = h + elevation*inversesqrt(121000000.0+elevation*elevation);
+	if (shore_amt>0.0 && coast_h>-0.005 && coast_h<0.065) {
+		float az = atan(d.x,-d.z);
+		vec2 ring = vec2(cos(az),sin(az));
+		vec2 coast = ring*2.7 + shore_seed;
+		float land = smoothstep(0.26,0.58,fbm(coast,3))*shore_amt;
+		float inland = smoothstep(-0.65,0.55,cos(az-shore_az))*shore_amt;
+		float n1 = clamp((fbm(ring*3.0+shore_seed,5)-0.32)*2.6,0.0,1.0);
+		float n2 = clamp((fbm(ring*8.0+shore_seed,5)-0.30)*2.4,0.0,1.0);
+		// Break the long smooth ridgelines at a smaller angular scale.
+		float detail = fbm(ring*48.0+shore_seed,3)-0.5;
+		float far_r = (0.011+0.036*n1*n1+0.009*detail)*land;
+		float near_r = (0.006+0.020*n2*n2+0.007*detail)*inland;
+		float aa = AT_CUBEMAP_PASS ? 0.004 : 0.00085;
+		float haze = smoothstep(0.40,0.95,cover);
+		float far_mask = (1.0-smoothstep(far_r-aa,far_r+aa,coast_h))*smoothstep(0.0,0.004,far_r);
+		float near_mask = (1.0-smoothstep(near_r-aa,near_r+aa,coast_h))*smoothstep(0.0,0.003,near_r);
+		col = mix(col,shore_col,far_mask*mix(0.41,0.20,haze));
+		col = mix(col,shore_col*(0.88+detail*0.24),near_mask*mix(0.69,0.34,haze));
 	}
+	col = mix(col,sea,(1.0-smoothstep(-0.0015,0.0010,coast_h))*(1.0-smoothstep(0.05,0.16,-coast_h)));
 
 	// Broad banks with finer wisps on the edges. Compress the projection near
 	// the horizon so a low gameplay camera still sees the shape of each bank.

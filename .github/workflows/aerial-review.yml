@@ -1,7 +1,7 @@
 name: Aerial review
 on:
   push:
-    branches: [review/architecture]
+    branches: [review/architecture, review/harbor-water]
     paths: ['.github/workflows/aerial-review.yml', 'broadway-and-wall/prototypes/street-block/godot/**']
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [overlook, glazing, plant, overhead]
+        profile: [overlook, glazing, plant, overhead, golden, quay, channel]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -65,7 +65,7 @@ jobs:
           git fetch --depth=1 origin 9c2c5bd9cb219f52dff7a7aaeb17db300668af5f
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their version-specific assertions around the imported assets.
-          inputs=(godot/world.gd tools/check-skyline.gd)
+          inputs=(godot/{world.gd,sky.gdshader,atmosphere.gd,water.gdshader,harbor_clouds.gdshaderinc} tools/{check-skyline,check-lighting}.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
           git restore --source=HEAD --worktree -- "${inputs[@]}"

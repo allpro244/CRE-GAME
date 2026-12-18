@@ -22,10 +22,13 @@ import { syndicateView } from "@/engine/syndicate";
 import { NWChart, Big } from "@/ui/panels/shared";
 import { CompsSheet } from "@/ui/panels/CompsSheet";
 import Waterfall from "@/ui/vitals/Waterfall";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 type BooksTab = "balance" | "pnl" | "cash";
 
 export function BooksPage() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.focus);
@@ -238,6 +241,7 @@ function Row({ k, v, sub, strong, rule, note, bad }: {
  * December of each year is frozen so you can reopen last year's close.
  */
 function BalanceSheet() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
@@ -547,6 +551,7 @@ function IncomeStatementTab() {
  * month, so a loud December does not hide inside a quiet year.
  */
 export function IncomeStatement() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const books = game.books ?? [];
   const months = game.booksMonthly ?? [];
@@ -740,10 +745,11 @@ export function IncomeStatement() {
  * that shows a heavy re-letting year as the expensive year it was.
  */
 function ProfitAndLoss() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const years = useMemo(
     () => [...(game.pnl ?? [])].sort((a, b) => b.yr - a.yr).slice(0, 4).map((e) => pnlView(game, e)),
-    [game],
+    [nativeReadsVersion(), game],
   );
   if (!years.length) {
     return (

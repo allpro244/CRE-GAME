@@ -7,6 +7,7 @@ import type { ParcelTable } from "@/data/types";
 import { usd, pct } from "@/ui/format";
 import { Big } from "@/ui/panels/shared";
 import { SponsorRecord } from "@/ui/panels/SponsorRecord";
+import { useNativeReads } from "@/state/nativeReads";
 
 // The revolving line: what is left under the total-leverage covenant — every
 // mortgage, the facility and the line within 60% of gross asset value
@@ -40,6 +41,7 @@ export function lineBasis(game: GameState, parcels: ParcelTable): { short: strin
 }
 
 export function CreditLine() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const lineBank = lineLender(game);

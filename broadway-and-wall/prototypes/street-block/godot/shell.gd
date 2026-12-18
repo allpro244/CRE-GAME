@@ -225,6 +225,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			photo = bool(m.get("on", false))
 			captions_off = photo
 			status.visible = not photo
+			if not photo:
+				_photo_lens(false)
+		"photoLens":
+			_photo_lens(bool(m.get("tele", false)))
 		"watch":
 			# the lots the page pins chips to (Badges, the callout, EventPops): their places on
 			# screen come back as {t:"proj"} whenever the camera moves
@@ -480,6 +484,18 @@ func _project(delta: float) -> void:
 
 var paused := false
 var photo := false
+var _pre_photo_fov := 0.0
+
+func _photo_lens(tele: bool) -> void:
+	proj_key = ""  # The projection changes even when the camera stays still.
+	if tele and photo and not walking:
+		if _pre_photo_fov == 0.0:
+			_pre_photo_fov = cam.fov
+		cam.fov = 38.0
+	elif _pre_photo_fov > 0.0:
+		cam.fov = _pre_photo_fov
+		_pre_photo_fov = 0.0
+
 var fps_t := 0.0
 func _apply_pause() -> void:
 	if life:
@@ -541,6 +557,7 @@ func _process(delta: float) -> void:
 
 
 func _walk_changed(on: bool) -> void:
+	if on: _photo_lens(false)
 	_send({"t": "walk", "on": on})
 
 

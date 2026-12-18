@@ -70,3 +70,15 @@ double edges on bright fins, delayed changes at the horizon and loss of window
 contrast. Compare the same preset, weather, yaw and field of view between
 revisions. A nonzero difference can also result from changing reflections or
 exposure. The last frame is a reference, with no guarantee of full recovery.
+
+### Photo frame lenses
+
+Press P in the city. In Godot's overhead view, the button next to the exit hint switches between the standard 72° horizontal field of view and 38° for distant skylines. Pull the camera back to frame a wider district with the longer lens. Switching lenses does not move the camera. Leaving Photo frame restores the previous field of view.
+
+For repeatable skyline captures, include these messages in the array passed to `--msgs` before `--eye`.
+
+```json
+[{"t":"names","on":false},{"t":"photo","on":true},{"t":"photoLens","tele":true}]
+```
+
+For the staged district with September fair weather at 18.15, compare `--eye=-690,730,84,0,0,130` at 38° with `--eye=-336,356,108,0,0,130` at 72°. This pair compares composition at similar subject scale. For material regressions keep both the lens and the eye identical.

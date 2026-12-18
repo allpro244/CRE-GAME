@@ -55,6 +55,7 @@
     "conserve": "node test/conserve.mjs",
     "conserve:full": "CONSERVE_FULL=1 node test/conserve.mjs",
     "conserve:rs": "node tools/conserve-rs.mjs",
+    "conserve:rust": "ENGINE=rs node test/conserve.mjs",
     "money-audit": "node test/money-audit.mjs",
     "realism": "node test/realism.mjs",
     "worker:determinism": "node test/worker-determinism.mjs",

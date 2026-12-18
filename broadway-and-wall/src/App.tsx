@@ -18,6 +18,7 @@ import { bootMenu, useStore } from "@/state/store";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
 import MapBoundary from "@/ui/MapBoundary";
+import ReadsBoundary from "@/ui/ReadsBoundary";
 import { useNext } from "@/ui/next/nextStore";
 import { toastFact } from "@/ui/next/words";
 import Shell from "@/ui/next/Shell";
@@ -84,27 +85,27 @@ export default function App() {
   return (
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
       {!GODOT && <MapBoundary><MapView /></MapBoundary>}
-      {GODOT && playing && !photoFrame && <GodotHoverCard />}
-      {GODOT && playing && <GodotBadges />}
-      {GODOT && playing && <GodotEventPops />}
-      {playing && !photoFrame && next && <Shell />}
-      {playing && !photoFrame && !next && <TopBar />}
-      {playing && !photoFrame && !next && <MapRail />}
-      {playing && !photoFrame && !next && <MapControls />}
-      {!photoFrame && !(next && playing) && <RightPanel />}
-      {!photoFrame && (card === "delivery" && !next || !playing) && <DeliveryCeremony />}
-      {playing && !photoFrame && !next && card === "year" && <YearReview />}
+      {GODOT && playing && !photoFrame && <ReadsBoundary><GodotHoverCard /></ReadsBoundary>}
+      {GODOT && playing && <ReadsBoundary><GodotBadges /></ReadsBoundary>}
+      {GODOT && playing && <ReadsBoundary><GodotEventPops /></ReadsBoundary>}
+      {playing && !photoFrame && next && <ReadsBoundary><Shell /></ReadsBoundary>}
+      {playing && !photoFrame && !next && <ReadsBoundary><TopBar /></ReadsBoundary>}
+      {playing && !photoFrame && !next && <ReadsBoundary><MapRail /></ReadsBoundary>}
+      {playing && !photoFrame && !next && <ReadsBoundary><MapControls /></ReadsBoundary>}
+      {!photoFrame && !(next && playing) && <ReadsBoundary><RightPanel /></ReadsBoundary>}
+      {!photoFrame && (card === "delivery" && !next || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
+      {playing && !photoFrame && !next && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
       {playing && !photoFrame && !next && <MilestoneFlash />}
-      {playing && !photoFrame && !next && card === "exit" && <ExitCard />}
-      {playing && !photoFrame && !next && card === "goal" && <GoalCard />}
+      {playing && !photoFrame && !next && card === "exit" && <ReadsBoundary><ExitCard /></ReadsBoundary>}
+      {playing && !photoFrame && !next && card === "goal" && <ReadsBoundary><GoalCard /></ReadsBoundary>}
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}
       {playing && <LeaseToasts />}
       {playing && !photoFrame && <PerfPanel />}
       {playing && <Sounds />}
       {playing && <RunRecorder />}
-      {playing && !photoFrame && !next && <PrimerOffer />}
-      {playing && !photoFrame && !next && <CardQueue extra={momentsWaiting} />}
+      {playing && !photoFrame && !next && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}
+      {playing && !photoFrame && !next && <ReadsBoundary><CardQueue extra={momentsWaiting} /></ReadsBoundary>}
       {photoFrame && <PhotoFrameHint />}
       <Toast />
       {!playing && <StartMenu />}

@@ -48,3 +48,25 @@ The staged profile captures 1280 × 800 frames with fair September weather
 and `--time=17.65`. The skyline camera uses `--eye=-320,390,205,0,0,132`.
 The approach uses `--eye=-320,390,80,0,0,132`. Compare the same renderer,
 resolution, graphics preset and frame count on both sides. Software GPU counters describe workload only.
+
+## Motion and recovery
+
+Use the same staged payload in a shell development project without WebView.
+Run on a desktop with a working Forward+ renderer. On a Linux worker without
+a display, prepend `xvfb-run -a` to Godot. Pick a new output directory per run.
+
+```bash
+LIFE_HIDE=traffic,flow godot --path "$PROJECT" --script "$PWD/tools/skyline-pan.gd" \
+  --rendering-method forward_plus --audio-driver Dummy --resolution 1280x800 --fixed-fps 60 -- \
+  --shot-pan="$work/pan" --pan-city="$work/staged.json" --graphics=high \
+  --month=9 --time=17.65 --weather=fair --no-fit
+python3 tools/compare-pan.py "$work/pan"
+```
+
+The fixed timestep controls animation. It does not measure frame rate. The
+diagnostic needs Pillow 9.1 or newer. Inspect frames 006 through 011 at native
+resolution. These share a pose, starting with the last moving frame. Look for
+double edges on bright fins, delayed changes at the horizon and loss of window
+contrast. Compare the same preset, weather, yaw and field of view between
+revisions. A nonzero difference can also result from changing reflections or
+exposure. The last frame is a reference, with no guarantee of full recovery.

@@ -1012,7 +1012,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
-			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1068,7 +1068,7 @@ void fragment() {
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -1274,16 +1274,25 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			_band(mb,edge,[true,false],start*FLOOR_M,top,0.27 if steel else 0.35,paint,0,steel)
 	if not detailed: return
 	var span := length/count
-	var tone := Color("aaaeb4") if fam=="waffle#ash" else Color.WHITE
+	# PW5 is a complete Blender stone cassette. Its original white tint
+	# obscured the wall material at every distance where the kit draws.
+	var tone := Color("aaaeb4") if fam=="waffle#ash" else Color("deddd9") if key=="waffle" else Color.WHITE
 	for j in count:
 		var center := p+e*((j+0.5)/count)
 		if roof and not industrial:
 			_finish("PWRoof"+number,g3(center.x,center.y,top),axis,length/count/bay)
 		var terrace := mini(j,count-1-j)==(1 if count>=6 else 0)
+		# Keep corner stacks light. Group the infill between the projecting
+		# piers by casting run, with one tint over the entire stack.
+		var stack := tone
+		if key=="waffle" and count>=6 and j>0 and j<count-1:
+			var group := floori(float(j)*maxi(2,roundi(count/3.0))/count)
+			var batch := 0.82 + 0.15 * _h("cast:%d:%d" % [group,roundi(length*10.0)])
+			stack = Color(tone.r*batch,tone.g*batch,tone.b*batch)
 		var module := "PWSash2" if key=="sutton" and not terrace else part
 		for floor_index in range(start,floori(top/FLOOR_M+0.001)):
 			var origin := g3(center.x,center.y,floor_index*FLOOR_M)
-			_finish(module,origin,axis,span/bay,1,tone)
+			_finish(module,origin,axis,span/bay,1,stack)
 			if module=="PWSash2" and (j*7+floor_index*11)%17==3:
 				_finish("PWAC2",origin,axis,span/bay)
 
@@ -1787,7 +1796,6 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
-	if _capture_field and top > 0.0: _field_plates.append([ring,top])
 	if not style_info.has(fam):
 		fam = FAC.DEFAULT_FAMILY
 	var si: Dictionary = style_info[fam]
@@ -1798,6 +1806,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
 	var warm := 0.94 + 0.12 * tint.b
 	wc = Color(wc.r * k * warm, wc.g * k, wc.b * k / warm)
+	if _capture_field and top > 0.0:
+		# Average the actual wall finish and glass in linear light.
+		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
+		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
 	var tc: Color = si["trim"]
 	var bc := Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
@@ -2502,7 +2514,7 @@ class ReflectionField:
 		bounds = rect
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
 		texel = rect.size / Vector2(pixels)
-		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RH)
+		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBAH)
 
 	func replace(key: String, plates: Array) -> void:
 		if cells.has(key):
@@ -2523,7 +2535,11 @@ class ReflectionField:
 			var lo := Vector2i(box.position.floor())
 			var clip := Rect2i(lo,Vector2i(box.end.ceil())-lo).intersection(frame)
 			if not clip.has_area(): continue
-			var entry := [ring,plate[1],clip]
+			# Premultiply by elevation so bilinear samples along a lot edge
+			# preserve its material even when the adjacent texel is empty.
+			var c: Color = plate[2] if plate.size()>2 else Color(0.25,0.23,0.21)
+			var h: float = plate[1]
+			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b)]
 			var start := clip.position / TILE
 			var last := (clip.end - Vector2i.ONE) / TILE
 			for y in range(start.y,last.y+1):
@@ -2538,9 +2554,8 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	func paint(points: PackedVector2Array, height: float, clip: Rect2i) -> void:
+	func paint(points: PackedVector2Array, color: Color, clip: Rect2i) -> void:
 		var xs := []
-		var color := Color(height,0,0)
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
 			var line := y + 0.5
@@ -2559,11 +2574,11 @@ class ReflectionField:
 		if dirty.is_empty() and texture != null: return
 		for tile in dirty:
 			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
-			image.fill_rect(clip,Color.BLACK)
+			image.fill_rect(clip,Color(0,0,0,0))
 			var layers := []
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
-			for layer in layers: paint(layer[0],layer[1],clip.intersection(layer[2]))
+			for layer in layers: paint(layer[0],layer[3],clip.intersection(layer[2]))
 		dirty.clear()
 		if texture == null: texture = ImageTexture.create_from_image(image)
 		else: texture.update(image)
@@ -2631,6 +2646,7 @@ func _build_cell(key: String) -> void:
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
 		var profile: Dictionary = skyline_roofs.get(bbl, {})
 		var crowned := is_same(profile.get("volume"), b)
+		var office := str(b["cls"]) == "office"
 		var cp := {} if crowned else _crown_plan(b, fam)
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
 		var b0 := float(b["base"])
@@ -2638,7 +2654,7 @@ func _build_cell(key: String) -> void:
 		if not ar.is_empty():
 			# the colonnade: the ground floor set back behind columns, the tower carried over it
 			cover_skip = key2
-			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2)
+			_volume(mb, ar["inset"], 0.0, ar["h"], fam, _tint(key2), false, false, false, gk, int(b["year"]), key2, -1, true, false, false, office)
 			cover_skip = ""
 			_arcade(mb, b["r2"], ar, _tint(key2), fam)
 			b0 = ar["h"] - 0.4
@@ -2648,12 +2664,12 @@ func _build_cell(key: String) -> void:
 		if pitch!="":
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, false, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
 		if crowned:
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
 		elif not cp.is_empty():
-			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
+			_crown(mb, cp, fam, _tint(key2), int(b["year"]), office)
 		for rq in rust_by_bbl.get(bbl, []):
 			if rust_mat == null:
 				rust_mat = ShaderMaterial.new()
@@ -2885,14 +2901,14 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	return {}
 
 
-func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void:
+func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office := false) -> void:
 	var deco: bool = style_info.get(fam, {}).get("kind", -1) == FAC.K_DECO
 	var nt: int = cp["tiers"].size()
 	for k in nt:
 		var t: Array = cp["tiers"][k]
 		# The index still contains the uncut upper storeys. Exclude just that
 		# volume from the setback's neighbour test, retaining adjoining wings.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid)
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, true, false, false, office)
 	if deco and nt > 0:
 		var tc: Color = style_info[fam]["trim"]
 		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
@@ -3092,6 +3108,9 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		var half_span := Vector2(8.0,3.5)
 		if precast:
 			if radius<8.0 or edge.length()<30.0: return {}
+			# Taller shafts get a separate central lift overrun. Both
+			# enclosures use the same 40 × 20 m clearance envelope.
+			if h>=170.0: part = "HighPlant"
 			aspect = clampf(edge.length()/(4.0*radius),0.9,1.5)
 			half_span = Vector2(20.0*aspect,10.0)
 			factor = minf(1.25,h/120.0)
@@ -3389,7 +3408,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		var si: Dictionary = style_info.get(fam, style_info["brick"])
 		var fh: float = si["fh"]
 		var balconies: bool = "balconies" == str(d.get("depth", "")) or (d.get("depthAdd") is Array and (d["depthAdd"] as Array).has("balconies"))
-		var office := str(it["cls"])=="office" and fam.get_slice("#",0) in TOWERS
+		var office := str(it["cls"])=="office"
 		var top_ring: PackedVector2Array = spans[spans.size() - 1][0]
 		if roof=="sawtooth":
 			var plate := _cornered(top_ring,corner)
@@ -3404,11 +3423,11 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 				# THE BASE THEY CHOSE: a rusticated stone ground floor, or the lobby set back behind columns
 				var bh: float = fh * (2.0 if base_k == "columns" else 1.0)
 				if base_k == "stone":
-					_volume(mb, tr, 0.0, fh, "stone", tint, (gk & 15) == G_SHOP, false, false, gk, year, bbl)
+					_volume(mb, tr, 0.0, fh, "stone", tint, (gk & 15) == G_SHOP, false, false, gk, year, bbl, -1, true, false, false, office)
 				else:
 					var inner := Geometry2D.offset_polygon(tr, -3.0)
 					if not inner.is_empty():
-						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl)
+						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl, -1, true, false, false, office)
 						_arcade(mb, tr, {"inset": _ccw(inner[0]), "h": bh, "fh": fh}, tint, fam)
 				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"])
 			else:

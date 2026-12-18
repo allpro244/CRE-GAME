@@ -61,6 +61,24 @@ export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" |
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
+export const renderScales = [0, 85, 100, 125, 150, 200] as const;
+export const graphicsEffects = ["shadows", "ao", "ssr", "gi", "fog", "exposure", "glow"] as const;
+export type GraphicsOverrides = {
+  scale: typeof renderScales[number]; // 0 follows the preset
+  aa: "auto" | "fxaa" | "off";
+  disabled: (typeof graphicsEffects[number])[];
+};
+const presetDefaults: GraphicsOverrides = { scale: 0, aa: "auto", disabled: [] };
+function readGraphicsOverrides(): GraphicsOverrides {
+  try {
+    const v = JSON.parse(localStorage.getItem("bw:graphics-overrides") ?? "{}");
+    return {
+      scale: renderScales.includes(v.scale) ? v.scale : 0,
+      aa: v.aa === "fxaa" || v.aa === "off" ? v.aa : "auto",
+      disabled: graphicsEffects.filter((id) => Array.isArray(v.disabled) && v.disabled.includes(id)),
+    };
+  } catch { return presetDefaults; }
+}
 /** The desktop app's window (Settings, Display; src/godot/bridge.ts sends it to Godot's shell.gd set_display). */
 export type DisplayMode = "windowed" | "fullscreen";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
@@ -321,6 +339,8 @@ interface AppState {
   preferFps: boolean;
   /** Graphics quality (Settings -> Display). preferFps is derived: anything below High. */
   graphics: GraphicsQuality;
+  graphicsOverrides: GraphicsOverrides;
+  setGraphicsOverrides: (v: GraphicsOverrides) => void;
   setGraphics: (q: GraphicsQuality) => void;
   display: DisplayMode;
   setDisplay: (d: DisplayMode) => void;
@@ -1131,6 +1151,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       return localStorage.getItem("bw:prefer-fps") === "on" ? "medium" : "high";
     } catch { return "high"; }
   })() as GraphicsQuality,
+  graphicsOverrides: readGraphicsOverrides(),
   display: (() => {
     try {
       const d = localStorage.getItem("bw:display");
@@ -1556,8 +1577,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ preferFps: v });
   },
   setGraphics: (q) => {
-    try { localStorage.setItem("bw:graphics", q); } catch { /* private mode */ }
-    set({ graphics: q, preferFps: q === "low" || q === "medium" });
+    try {
+      localStorage.removeItem("bw:graphics-overrides");
+      localStorage.setItem("bw:graphics", q);
+    } catch { /* private mode */ }
+    set({ graphics: q, graphicsOverrides: presetDefaults, preferFps: q === "low" || q === "medium" });
+  },
+  setGraphicsOverrides: (graphicsOverrides) => {
+    try { localStorage.setItem("bw:graphics-overrides", JSON.stringify(graphicsOverrides)); } catch { /* private mode */ }
+    set({ graphicsOverrides });
   },
   setDisplay: (d) => {
     try { localStorage.setItem("bw:display", d); } catch { /* private mode */ }

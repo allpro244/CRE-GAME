@@ -237,7 +237,9 @@ export function startGodotBridge() {
       if (nk !== namesKey) { namesKey = nk; send(nm); }
     }
     // step 4 (light): the Graphics setting picks Godot's look (city.gd apply_graphics)
-    if (!p || s.graphics !== p.graphics) send({ t: "graphics", q: s.graphics });
+    if (!p || s.graphics !== p.graphics || s.graphicsOverrides !== p.graphicsOverrides) {
+      send({ t: "graphics", q: s.graphics, overrides: BENCH ? {} : s.graphicsOverrides });
+    }
     // the Display setting: windowed or fullscreen (shell.gd set_display)
     if (!p || s.display !== p.display) send({ t: "display", mode: s.display });
     // the active lens's colours, lot by lot (lensItems.ts), only when they change

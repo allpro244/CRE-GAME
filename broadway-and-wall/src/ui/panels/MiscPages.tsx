@@ -3,7 +3,7 @@ import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/stat
 import { useEffect, useState } from "react";
 import "@/ui/cleanup-leasing.css";
 import { BuyingPreset } from "@/ui/kit/InterfaceSwitch";
-import { useStore, rewindPrefix } from "@/state/store";
+import { useStore, rewindPrefix, renderScales, graphicsEffects } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
@@ -214,6 +214,12 @@ export function SettingsPage() {
   const fpsOn = useStore((s) => s.fpsOn);
   const setFpsOn = useStore((s) => s.setFpsOn);
   const graphics = useStore((s) => s.graphics);
+  const options = useStore((s) => s.graphicsOverrides);
+  const customize = useStore((s) => s.setGraphicsOverrides);
+  const custom = options.scale !== 0 || options.aa !== "auto" || options.disabled.length > 0;
+  const renderPercent = options.scale || { low: 75, medium: 85, high: 100, max: 100, extreme: 150, ultra: 200 }[graphics];
+  const autoAA = graphics === "low" ? "2× MSAA" : renderPercent < 100 ? "FSR 2" : "TAA";
+  const topTier = graphics === "ultra" || graphics === "extreme" || graphics === "max";
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
   const setGraphics = useStore((s) => s.setGraphics);
@@ -309,25 +315,65 @@ export function SettingsPage() {
         label="Frame counter"
         detail="A frames-per-second readout in the top bar. It is an instrument for looking at the renderer, not part of the game, and it is off unless you want it."
       />
+      {!GODOT && (<>
       <div className="page-section" style={{ marginTop: 10 }}>Look</div>
       <div className="btn-row">
         <button type="button" className={"btn" + (diorama ? " btn-on" : "")} title="A toy city: bright colours, soft blue shadows, a miniature blur." onClick={() => setDiorama(true)}>Diorama</button>
         <button type="button" className={"btn" + (!diorama ? " btn-on" : "")} title="The earlier, plainer grade." onClick={() => setDiorama(false)}>Classic</button>
       </div>
+      </>)}
       <div className="page-section" style={{ marginTop: 10 }} title="Looks only — the city, its numbers and your save are the same at every setting. If the map stutters, step down one.">Graphics</div>
       <div className="btn-row">
         {([
-          ["ultra", "Ultra", "For an RTX 5070 Ti class card: everything on Extreme, and the city drawn into a frame of its own before it reaches the screen: shading in every corner from real depth, glints that glow, focus by distance, the sky and the far shore at the horizon. Step down to Extreme if the map stutters."],
-          ["extreme", "Extreme", "For an RTX 4070 / 5070 Ti class card: everything on Max, drawn at 2x your screen's pixels, 16x texture filtering, sharper reflections, the city drawn further out. Step down to Max if the map stutters."],
-          ["max", "Max", "For a strong graphics card: drawn at 1.5x your screen's pixels and scaled down, the sharpest sun shadows, props drawn twice as far."],
-          ["high", "High", "The full picture: sharp shadows, native pixel density, every prop and passer-by."],
-          ["medium", "Medium", "Softer shadows, capped pixel density, fewer people and cars; small props drop out sooner as you zoom out."],
-          ["low", "Low", "For laptops without a graphics card: no shadows, standard pixel density, a light crowd, small props only up close, no falling rain or snow."],
+          ["ultra", "Ultra", "200% render scale per axis, four times native pixels. Longest facade detail range. Lower the render scale under Advanced to keep the detail at a lower cost."],
+          ["extreme", "Extreme", "150% render scale, 16× texture filtering and extended facade detail."],
+          ["max", "Max", "Native resolution with global illumination, volumetric fog, adaptive exposure and 8192 px sun shadows."],
+          ["high", "High", "Native resolution with temporal anti-aliasing, screen space reflections and 4096 px sun shadows."],
+          ["medium", "Medium", "85% render scale with FSR 2 upscaling and 2048 px sun shadows."],
+          ["low", "Low", "75% render scale, 2× MSAA, no sun shadows or screen space reflections."],
         ] as const).map(([q, label, tip]) => (
-          <button key={q} type="button" className={"btn" + (graphics === q ? " btn-on" : "")} title={tip} onClick={() => setGraphics(q)}>{label}</button>
+          <button key={q} type="button" aria-pressed={graphics === q} className={"btn" + (graphics === q ? " btn-on" : "")} title={tip} onClick={() => setGraphics(q)}>{label}</button>
         ))}
       </div>
       {GODOT && (<>
+        <div className="hint" aria-live="polite">
+          {renderPercent}% scale · {Number(((renderPercent / 100) ** 2).toFixed(2))}× native pixels · {options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
+          {custom && <> · <button type="button" className="linkish" onClick={() => setGraphics(graphics)}>Restore preset</button></>}
+        </div>
+        <details style={{ marginTop: 10 }}>
+          <summary style={{ cursor: "pointer" }}>Advanced graphics{custom ? " · Custom" : ""}</summary>
+          <div className="hint">Lower render scale to keep the same building detail at a lower pixel count. The interface stays at native resolution.</div>
+          <div className="page-section">Render scale</div>
+          <div className="btn-row">
+            {renderScales.map((scale) => (
+              <button key={scale} type="button" className={"btn" + (options.scale === scale ? " btn-on" : "")}
+                aria-pressed={options.scale === scale} onClick={() => customize({ ...options, scale })}>{scale ? scale + "%" : "Auto"}</button>
+            ))}
+          </div>
+          <div className="page-section">Anti-aliasing</div>
+          <div className="btn-row">
+            {(["auto", "fxaa", "off"] as const).map((aa) => (
+              <button key={aa} type="button" className={"btn" + (options.aa === aa ? " btn-on" : "")}
+                aria-pressed={options.aa === aa} onClick={() => customize({ ...options, aa })}>
+                {aa === "auto" ? "Auto" : aa === "fxaa" ? "FXAA" : "Off"}
+              </button>
+            ))}
+          </div>
+          <div className="hint">Auto uses {autoAA} in Forward+. {renderPercent !== 100 && "FXAA and Off use bilinear scaling."}</div>
+          {graphicsEffects.map((id) => {
+            const [label, detail, available] = ({
+              shadows: ["Sun shadows", "Cast directional shadows from buildings and street objects.", graphics !== "low"],
+              ao: ["Ambient occlusion", "Darken recesses and contact points.", graphics !== "low"],
+              ssr: ["Screen space reflections", "Reflect visible surfaces in the harbour and glass.", graphics !== "low"],
+              gi: ["Global illumination", "Use distance fields and screen space bounce lighting.", topTier],
+              fog: ["Volumetric fog", "Add shafts of sunlight in haze. Distance haze remains visible when disabled.", topTier],
+              exposure: ["Adaptive exposure", "Adjust brightness as the camera moves between sun and shade.", topTier],
+              glow: ["Glow", "Soften bright highlights.", true],
+            } as const)[id];
+            return available && <Toggle key={id} label={label} detail={detail} on={!options.disabled.includes(id)}
+              set={(on) => customize({ ...options, disabled: on ? options.disabled.filter((v) => v !== id) : [...options.disabled, id] })} />;
+          })}
+        </details>
         <div className="page-section" style={{ marginTop: 10 }} title="The desktop app's window. F11 switches between Windowed and Fullscreen.">Display</div>
         <div className="btn-row">
           {([

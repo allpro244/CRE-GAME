@@ -461,15 +461,24 @@ func apply_tier(t: int) -> void:
 	var selected := GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == t
 	var scale_3d := float(GRAPHICS[graphics][1]) if selected else float([0.75, 1.0, 1.0][t])
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
-	var temporal := forward and t == 1 and scale_3d < 1.0 and not OS.get_cmdline_user_args().has("--no-fsr2")
+	var overrides: Dictionary = graphics_overrides if selected else {}
+	var percent := int(overrides.get("scale", 0))
+	if percent in [85, 100, 125, 150, 200]:
+		scale_3d = float(percent) / 100.0
+	var disabled: Array = overrides.get("disabled", [])
+	var aa := str(overrides.get("aa", "auto"))
+	var temporal := aa == "auto" and forward and t >= 1 and scale_3d < 1.0 and not OS.get_cmdline_user_args().has("--no-fsr2")
 	# FSR2 owns jitter and history. Never run a separate TAA pass over it.
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	vp.use_taa = t >= 1 and not temporal
+	# Compatibility has no FXAA pass. Use edge multisampling for that override.
+	var compat_fxaa := aa == "fxaa" and RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" and not compat_fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa = aa == "auto" and t >= 1 and not temporal
 	# Offset the half-mip bias TAA applies to mipmaps when drawing at native
 	# resolution. Reset on every tier switch so FSR2 and supersampling retain
 	# their own filtering. Compatibility does not run temporal AA.
 	vp.texture_mipmap_bias = 0.5 if forward and vp.use_taa and is_equal_approx(scale_3d, 1.0) else 0.0
-	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
+	vp.msaa_3d = Viewport.MSAA_2X if (t == 0 and aa == "auto") or compat_fxaa else Viewport.MSAA_DISABLED
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
 	if temporal:
@@ -479,7 +488,7 @@ func apply_tier(t: int) -> void:
 	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
 	# Meter only the 3D camera. Constrain adaptation so snow stays bright
 	# and a turn into a shaded street cannot wash out the sky.
-	if forward and t == 2 and not OS.get_cmdline_user_args().has("--fixed-exposure"):
+	if forward and t == 2 and "exposure" not in disabled and not OS.get_cmdline_user_args().has("--fixed-exposure"):
 		daylight_meter.auto_exposure_min_sensitivity = 120.0
 		daylight_meter.auto_exposure_max_sensitivity = 164.0
 		daylight_meter.auto_exposure_scale = 0.18
@@ -494,7 +503,11 @@ func apply_tier(t: int) -> void:
 		atmo.attach_world(w)
 		if w.has_method("set_finish_quality"):
 			w.set_finish_quality(graphics if selected else ["low","high","ultra"][t],w.finish_winter)
-	atmo.set_tier(t)
+	atmo.set_tier(t, disabled)
+	atmo.sun.shadow_enabled = t > 0 and "shadows" not in disabled
+	# Pick filter cost from the actual draw scale, including custom overrides.
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW if scale_3d > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	frame_ms.clear()
 
 
@@ -512,23 +525,18 @@ const GRAPHICS := {
 	"max": [2, 1.0, 8192], "extreme": [2, 1.5, 8192], "ultra": [2, 2.0, 8192],
 }
 var graphics := ""
-func apply_graphics(q: String) -> void:
+var graphics_overrides := {}
+func apply_graphics(q: String, overrides: Dictionary = {}) -> void:
 	if not GRAPHICS.has(q):
 		return
 	graphics = q
+	graphics_overrides = overrides
 	var g: Array = GRAPHICS[q]
 	apply_tier(int(g[0]))
 	var vp := get_viewport()
 	# Preserve oblique masonry and road markings at native resolution too.
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if tier==2 else (
 		Viewport.ANISOTROPY_8X if q=="high" else Viewport.ANISOTROPY_4X)
-	# supersampled (extreme, ultra) the picture is drawn at 1.5-2x and averaged down, which already softens
-	# the shadow edges: the soft-shadow filter (its samples run per drawn pixel, 2.25-4x as many) drops one
-	# step there. Shadows cost ~7 ms a frame at ultra on the PC benchmark (2026-12-17).
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		RenderingServer.SHADOW_QUALITY_SOFT_LOW if float(g[1]) > 1.0 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
-	if atmo and atmo.sun:
-		atmo.sun.shadow_enabled = q != "low"
 # --- end step 4
 
 

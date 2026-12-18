@@ -8,7 +8,7 @@ out=$(realpath -m "${3:?missing fresh output path}")
 test -f "$project/project.godot" && test -s "$payload" || exit 2
 profile=${4:-rookwich}
 case "$profile" in
-  rookwich|metropolis) resolution=1220x1080 ;;
+  rookwich|metropolis|tower|daylight|overlook|oblique|glazing) resolution=1220x1080 ;;
   staged) resolution=1280x800 ;;
   *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
 esac
@@ -36,7 +36,7 @@ capture() {
   local name=$1 eye=$2 hour=$3
   echo "$name $eye $hour"
   LIFE_HIDE=traffic,flow timeout 420 xvfb-run -a -s '-screen 0 1800x1800x24' godot \
-    --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution "$resolution" -- \
+    --fixed-fps 60 --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution "$resolution" -- \
     --shot="$out/$name.png" --frames="$frames" --payload-file="$payload" --msgs="$out/names.json" \
     --eye="$eye" --graphics="$quality" --month=9 --time="$hour" --weather=fair > "$out/$name.log" 2>&1
   if grep 'ERROR:' "$out/$name.log"; then exit 1; fi
@@ -50,7 +50,16 @@ case "$profile" in
   staged)
     capture skyline -320,390,205,0,0,132 17.65
     capture approach -320,390,80,0,0,132 17.65 ;;
-  metropolis)
+  overlook) capture skyline -320,165,152,-51.784,-79.707,88 17.65 ;;
+  oblique) capture bronze -166,-34,104,-51,-135,76 16.5 ;;
+  glazing) capture approach 165,-315,65,-51.784,-79.707,76 16 ;;
+  daylight)
+    capture noon 165,-315,65,-51.784,-79.707,76 13
+    capture evening 165,-315,65,-51.784,-79.707,76 19 ;;
+  metropolis|tower)
+    if [[ "$profile" == tower ]]; then
+      capture crown -65,-124,231,-29.8,-164.6,203 16
+    fi
     capture skyline -320,165,152,-51.784,-79.707,88 17.65
     capture approach 165,-315,65,-51.784,-79.707,76 16 ;;
 esac

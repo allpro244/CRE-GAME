@@ -257,7 +257,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			set_time_of_day(hours - 0.5)
 
 
-func set_tier(t: int) -> void:
+func set_tier(t: int, disabled: Array = []) -> void:
 	tier = t
 	var vp := get_viewport()
 	# Tier 2 glass gets a finer environment map. Reuse it across changes
@@ -265,20 +265,20 @@ func set_tier(t: int) -> void:
 	var radiance := Sky.RADIANCE_SIZE_256 if t==2 else Sky.RADIANCE_SIZE_128
 	if env.sky and env.sky.radiance_size!=radiance:
 		env.sky.radiance_size=radiance
-	env.ssao_enabled = t >= 1
-	env.ssil_enabled = t == 2
+	env.ssao_enabled = t >= 1 and "ao" not in disabled
+	env.ssil_enabled = t == 2 and "gi" not in disabled
 	sky_mat.set_shader_parameter("volume_enabled", t == 2 and not OS.get_cmdline_user_args().has("--flat-clouds"))
 	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
-	env.ssr_enabled = t >= 1
+	env.ssr_enabled = t >= 1 and "ssr" not in disabled
 	env.ssr_max_steps = 32 if t == 1 else 64
-	env.sdfgi_enabled = t == 2
+	env.sdfgi_enabled = t == 2 and "gi" not in disabled
 	# light shafts (sun through volumetric haze) on high only: they cost a froxel pass
-	env.volumetric_fog_enabled = t == 2
+	env.volumetric_fog_enabled = t == 2 and "fog" not in disabled
 	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_anisotropy = 0.7          # forward-scattering: beams toward the sun
 	env.volumetric_fog_sky_affect = 0.0
-	env.glow_enabled = true
+	env.glow_enabled = "glow" not in disabled
 	for i in 7:
 		env.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.3, 0.0][i] if (t >= 1 or i < 5) else 0.0)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if t == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -365,13 +365,19 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
 		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
-		var blend := (0.5 if probes_enabled else 0.88) if detailed else 0.0
+		var blend := (0.56 if probes_enabled else 0.92) if detailed else 0.0
+		var steps: int = {"ultra":16, "extreme":12, "max":10}.get(str(world.get("finish_quality")),8)
+		# The game clock stops at a 4 degree sun. Fade the light behind
+		# upper glazing continuously as exterior illumination falls.
+		var room_gain := lerpf(0.91, 0.09 + 0.04*dull, smoothstep(4.0, 25.0, el))
 		var fixed: Dictionary = world.get("wall_mats")
 		for walls in [world.get("wall_mat")] + fixed.values():
+			walls.set_shader_parameter("room_gain", room_gain)
 			walls.set_shader_parameter("district_horizon", hor)
 			walls.set_shader_parameter("district_sun", sd)
 			walls.set_shader_parameter("district_clear", 1.0 - dull)
 			walls.set_shader_parameter("district_mix", blend)
+			walls.set_shader_parameter("district_steps", steps)
 	glow = glow * (1.0 - dull * 0.85)
 	sky_mat.set_shader_parameter("zenith_col", zen)
 	sky_mat.set_shader_parameter("horizon_col", hor)
@@ -1129,7 +1135,16 @@ func _view_fog() -> void:
 	if _fog_street.is_empty():
 		return
 	var k := smoothstep(120.0, 1200.0, view_dist)   # 0 in the street, 1 looking down on the city
-	env.fog_depth_begin = lerpf(_fog_street[0], maxf(_fog_street[0], view_dist * 0.9), k)
-	env.fog_depth_end = lerpf(_fog_street[1], maxf(_fog_street[1], view_dist * 4.0), k)
+	# On a clear approach the entire district used to fit inside the
+	# clear zone. Start scattering behind the foreground block, then
+	# stretch the range again as the player zooms out to the whole map.
+	var start: float = _fog_street[0]
+	var end: float = _fog_street[1]
+	var aerial := smoothstep(75.0, 300.0, view_dist)
+	if weather in ["fair", "clear"]:
+		start = lerpf(start, minf(start, maxf(80.0, view_dist * 0.32)), aerial)
+		end = lerpf(end, minf(end, maxf(end * 0.54, view_dist * 4.0)), aerial)
+	env.fog_depth_begin = lerpf(start, maxf(start, view_dist * 0.9), k)
+	env.fog_depth_end = lerpf(end, maxf(end, view_dist * 4.0), k)
 	env.fog_density = lerpf(_fog_street[2], _fog_street[2] * 0.65, k)
 	env.fog_height_density = lerpf(_fog_street[3], 0.0, k)

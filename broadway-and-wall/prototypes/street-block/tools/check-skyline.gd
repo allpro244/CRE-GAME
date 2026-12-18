@@ -88,6 +88,19 @@ func run() -> void:
 		world.P.buildings.append(b)
 		break
 	assert(selected.size()==5)
+	for i in 256:
+		var tower := volume(str(3000000000+i),1978,44)
+		tower.height = 196.8
+		tower.floors = 55
+		tower.ring=[[42,94],[106,95],[105,119],[41,118]]
+		var style: String = world._family("office",1978,55,0,tower.bbl,"",tower.height)
+		if style.get_slice("#",0)!="waffle": continue
+		var roof := World._ring2(tower.ring)
+		assert(world._skyline_profile(tower,roof,style).part=="HighPlant")
+		selected["HighPlant"]=tower.bbl
+		world.P.buildings.append(tower)
+		break
+	assert(selected.size()==6)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
@@ -195,17 +208,18 @@ func run() -> void:
 			triangles+=arr[Mesh.ARRAY_INDEX].size()/3
 			for v in arr[Mesh.ARRAY_VERTEX]:
 				var pt: Vector3 = xf*v
-				assert(pt.is_finite() and pt.y>=141.99)
+				assert(pt.is_finite() and pt.y>=profile.at.y-0.01)
 				var point := Vector2(pt.x,-pt.z)
 				assert(Geometry2D.is_point_in_polygon(point,ring))
-				if part in ["WafflePenthouse","HarborCrown"]:
+				if part in ["WafflePenthouse","HighPlant","HarborCrown"]:
 					for j in ring.size():
 						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
 						assert(nearest.distance_to(point)>=0.999)
-				peak=maxf(peak,pt.y-142)
+				peak=maxf(peak,pt.y-profile.at.y)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
 		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)
 		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
+		if part=="HighPlant": assert(absf(peak-20.0*minf(profile.factor,1.0))<0.01)
 		if part=="WafflePenthouse": assert(absf(peak-11.5)<0.01)
 		for quality in ["low","medium","high","max","extreme","ultra"]:
 			world.set_finish_quality(quality,false)

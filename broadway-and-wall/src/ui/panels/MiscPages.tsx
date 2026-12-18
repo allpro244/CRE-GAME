@@ -217,6 +217,8 @@ export function SettingsPage() {
   const options = useStore((s) => s.graphicsOverrides);
   const customize = useStore((s) => s.setGraphicsOverrides);
   const custom = options.scale !== 0 || options.aa !== "auto" || options.disabled.length > 0;
+  const renderPercent = options.scale || { low: 75, medium: 85, high: 100, max: 100, extreme: 150, ultra: 200 }[graphics];
+  const autoAA = graphics === "low" ? "2× MSAA" : renderPercent < 100 ? "FSR 2" : "TAA";
   const topTier = graphics === "ultra" || graphics === "extreme" || graphics === "max";
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
@@ -330,13 +332,17 @@ export function SettingsPage() {
           ["medium", "Medium", "85% render scale with FSR 2 upscaling and 2048 px sun shadows."],
           ["low", "Low", "75% render scale, 2× MSAA, no sun shadows or screen space reflections."],
         ] as const).map(([q, label, tip]) => (
-          <button key={q} type="button" className={"btn" + (graphics === q ? " btn-on" : "")} title={tip} onClick={() => setGraphics(q)}>{label}</button>
+          <button key={q} type="button" aria-pressed={graphics === q} className={"btn" + (graphics === q ? " btn-on" : "")} title={tip} onClick={() => setGraphics(q)}>{label}</button>
         ))}
       </div>
       {GODOT && (<>
+        <div className="hint" aria-live="polite">
+          {renderPercent}% scale · {Number(((renderPercent / 100) ** 2).toFixed(2))}× native pixels · {options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
+          {custom && <> · <button type="button" className="linkish" onClick={() => setGraphics(graphics)}>Restore preset</button></>}
+        </div>
         <details style={{ marginTop: 10 }}>
           <summary style={{ cursor: "pointer" }}>Advanced graphics{custom ? " · Custom" : ""}</summary>
-          <div className="hint">Choose any preset to reset these controls. Render scale changes only the city. Effects available depend on the preset.</div>
+          <div className="hint">Lower render scale to keep the same building detail at a lower pixel count. The interface stays at native resolution.</div>
           <div className="page-section">Render scale</div>
           <div className="btn-row">
             {renderScales.map((scale) => (
@@ -353,7 +359,7 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
-          <div className="hint">Auto uses {graphics === "low" ? "2× MSAA" : (options.scale || (graphics === "medium" ? 85 : 100)) < 100 ? "FSR 2" : "TAA"}. FXAA and Off use bilinear scaling.</div>
+          <div className="hint">Auto uses {autoAA} in Forward+. {renderPercent !== 100 && "FXAA and Off use bilinear scaling."}</div>
           {graphicsEffects.map((id) => {
             const [label, detail, available] = ({
               shadows: ["Sun shadows", "Cast directional shadows from buildings and street objects.", graphics !== "low"],

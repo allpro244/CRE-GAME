@@ -152,7 +152,7 @@ float roller_fraction(float r) {
 	return step(0.25, fract(r * 3.7)) * (bh < 0.3 ? 0.08 + bh : (bh < 0.8 ? 0.3 + 0.5 * bh : 0.95));
 }
 
-Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa) {
+Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa) {
 	Surf s;
 	s.nm = vec3(0.5, 0.5, 1.0); s.ao = 1.0;
 	vec2 gl = g - lo;
@@ -210,7 +210,7 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 		if (gl.y < op) {
 			if (gl.y > op - 0.05) { s.alb = frame; s.rough = 0.5; s.metal = 0.2; s.emi = vec3(0.0); return s; }
 			s.alb = vec3(0.0); s.rough = 1.0; s.metal = 0.0; s.spec = 0.0;
-			s.emi = inside * 0.35;
+			s.emi = inside * mix(0.065, 0.35, lamp_share);
 			return s;
 		}
 		if (abs(gl.y - gs.y * 0.5 - op * 0.5) < 0.03) { s.alb = frame; s.rough = 0.5; s.metal = 0.2; s.emi = vec3(0.0); return s; }
@@ -225,6 +225,9 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	s.spec = 0.5;
 	s.emi = inside * (1.0 - fres * 0.8) * mix(0.1, 0.28, near) * (1.0 - cov);
 	if (!lit && dark < 0.5 && fract(r * 71.0) > 0.86 && near < 0.5) s.emi += vec3(0.05, 0.035, 0.015) * smoothstep(0.6, 0.0, length(vec2(g.x - (lo.x + hi.x) * 0.5, (g.y - lo.y) - gs.y * 0.3)));   // a lamp left on
+	// Daylight reaches the roller even with the room circuit off.
+	vec3 bounce = vec3(0.085,0.098,0.112) * mix(0.11 + 0.08*r,0.56,near);
+	s.emi = mix(bounce * (1.0 - fres) * (1.0 - cov) * (0.5 + 0.5*rec), s.emi, lamp_share);
 	s.alb *= mix(1.0, office ? 0.90 : 0.76, near);
 	s.spec = mix((office ? 0.73 : 0.55) * (0.55 + 0.45 * rec), 0.5, cov);
 	s.alb = mix(s.alb, frame, cov);
@@ -294,6 +297,7 @@ struct Ctx {
 	bool smoked_lite;
 	bool fitted;
 	bool office_use;
+	float lamp_share;
 	int ornament;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
@@ -1416,8 +1420,9 @@ float backing_gain(Ctx c, float dx) {
 }
 
 vec3 transmitted(Ctx c, vec3 inside, float lit) {
-	vec3 lamp = c.office_use ? vec3(0.27,0.257,0.22) : vec3(0.36,0.234,0.135);
-	vec3 light = mix(vec3(0.068,0.077,0.083), lamp, lit);
+	vec3 lamp = c.office_use ? vec3(0.30,0.243,0.172) : vec3(0.36,0.234,0.135);
+	// The room box and roller still catch cool skylight when lamps fade.
+	vec3 light = mix(vec3(0.085,0.098,0.112), mix(vec3(0.068,0.077,0.083), lamp, lit), c.lamp_share);
 	return light * inside * (1.0 - c.fres);
 }
 
@@ -1847,7 +1852,7 @@ Surf storey(Ctx c, Surf S) {
 	bool office = c.office_use || (c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL);
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
-	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
+	Surf s = glass_pane(c.lamp_share, g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
 	if (c.ornament>0 && c.fl>=1.0) {
 		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
 		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
@@ -2111,7 +2116,7 @@ Surf detail(Ctx c, Surf S) {
 			float mx = (fract(c.m.x / mu) - 0.5) * mu;
 			vec2 g = vec2(mx, c.py) + c.d.xy / c.d.z * 0.1;
 			bool lit = hash(vec2(floor(c.m.x / 3.0) + c.seed * 9.0, c.fl)) < c.occ && c.lit_floor;
-			return glass_pane(g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa);
+			return glass_pane(c.lamp_share, g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa);
 		}
 		return wall_between(c, S, vec2(c.px, c.py));
 	}
@@ -2440,6 +2445,8 @@ void fragment() {
 		if (c.fl == attic && attic >= 2.0) { c.y0 = 0.47; c.y1 = c.fh - 1.37; }
 	}
 	float gfh = (c.gk == G_LOBBY && MODERN_LOBBY(c.kind) && top > 4.0 * c.fh) ? 2.0 * c.fh : c.fh;   // a modern lobby is double height
+	// Keep double-height lobbies and ground-floor glazing at authored strength.
+	c.lamp_share = c.body && m.y >= gfh ? min(1.0, room_gain * (c.office_use ? 0.92 : 1.12)) : 1.0;
 	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
 	if (avenue) R = avenue_band(c,pixel_x,pixel_y,far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
@@ -2692,12 +2699,6 @@ void fragment() {
 			R.rough = mix(R.rough, 0.75, sn);
 			R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), sn);
 		}
-	}
-	// Upper-storey interiors only. Keep lobby lights, storefronts and
-	// signs at their authored brightness. Reflections use the exterior
-	// radiance independently of occupancy, weather and roller position.
-	if (c.body && m.y >= gfh) {
-		R.emi *= room_gain * (c.office_use ? 0.82 : 1.18);
 	}
 	RADIANCE = vec4(0.0);
 	if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && c.body && top>24.0

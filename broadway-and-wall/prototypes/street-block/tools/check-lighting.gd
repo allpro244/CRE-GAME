@@ -46,8 +46,49 @@ func check_probe_box() -> void:
 	light.free()
 
 
+# Verify actual vertex data. A missing office flag silently gives a generated
+# tower residential lighting, even if the material library itself is correct.
+func check_window_data(data: PackedFloat32Array, office: bool, label: String) -> void:
+	assert(data.size() > 0 and data.size()%4 == 0, label)
+	for i in range(3, data.size(), 4):
+		assert((data[i] > 3.5) == office, label)
+		var seed := data[i] - (4.0 if office else 0.0)
+		if seed > 1.5: seed -= 2.0
+		assert(seed >= 0 and seed <= 1, label)
+
+func check_window_use() -> void:
+	const World = preload("res://world.gd")
+	var world = World.new()
+	root.add_child(world)
+	world.P = {"buildings": [], "parcels": []}
+	world._make_materials()
+	for i in 3:
+		var x := i*120+10
+		world.P.buildings.append({"bbl":str(100010+i), "cls":["office","multifamily","hotel"][i],
+			"year":1974,"tone":0,"roof":1,"deco":"","height":56.8,"base":0,"floors":16,
+			"ring":[[x,10],[x+36,10],[x+36,39],[x,39]]})
+	world._build_buildings()
+	for i in 3:
+		var label := str(world.P.buildings[i].cls)
+		var mesh: ArrayMesh = world.chunks["%d,0" % i].mesh
+		var found := false
+		for surface in mesh.get_surface_count():
+			if mesh.surface_get_material(surface) == world.wall_mat:
+				check_window_data(mesh.surface_get_arrays(surface)[Mesh.ARRAY_CUSTOM0],i==0,label)
+				found = true
+		assert(found, label)
+		var mb = World.MB.new()
+		world.lot_ring["design"] = World._ring2(world.P.buildings[i].ring)
+		world._dyn_building(mb,{"bbl":"design","cls":label,"design":{"facade":"breuer"},
+			"year":2026,"h":56.8,"floors":16,"shops":false,"cov":1.0})
+		check_window_data(mb.surf[world.wall_mat].c0,i==0,"design "+label)
+	print("PASS generated and player office, apartment and hotel window flags")
+	world.free()
+
+
 func run() -> void:
 	check_probe_box()
+	check_window_use()
 	var scene = load("res://shell.tscn").instantiate()
 	root.add_child(scene)
 	scene.set_process(false)
@@ -160,10 +201,11 @@ func run() -> void:
 	for hour in [13.0,16.0,17.65,18.5,19.0]:
 		scene.atmo.set_time_of_day(hour)
 		var gain: float = walls.get_shader_parameter("room_gain")
-		expect(gain >= previous_gain-0.001 and gain<=0.49, "daylight fade %s" % hour)
+		expect(gain >= previous_gain-0.001 and gain<=0.92, "daylight fade %s" % hour)
 		expect(is_equal_approx(gain,scene.world.wall_mats["test"].get_shader_parameter("room_gain")), "landmark daylight")
 		if hour==13.0: expect(gain<=0.12 and gain>=0.05,"subdued midday windows")
-		if hour==19.0: expect(gain>0.4,"late light returns")
+		if hour==17.65: expect(gain>0.2 and gain<0.4,"warmth before sunset")
+		if hour==19.0: expect(gain>0.85,"late light returns")
 		print("WINDOW hour=",hour," elevation=",scene.atmo.sun_el," gain=",gain)
 		previous_gain = gain
 	# Clear July afternoon, above the existing golden-hour adjustment.

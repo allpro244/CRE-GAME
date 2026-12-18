@@ -368,7 +368,7 @@ func _update() -> void:
 		var blend := (0.5 if probes_enabled else 0.88) if detailed else 0.0
 		# The game clock stops at a 4 degree sun. Fade the light behind
 		# upper glazing continuously as exterior illumination falls.
-		var room_gain := lerpf(0.48, 0.09, smoothstep(4.0, 19.0, el)) * (1.0 + 0.36*dull)
+		var room_gain := lerpf(0.91, 0.09 + 0.04*dull, smoothstep(4.0, 25.0, el))
 		var fixed: Dictionary = world.get("wall_mats")
 		for walls in [world.get("wall_mat")] + fixed.values():
 			walls.set_shader_parameter("room_gain", room_gain)

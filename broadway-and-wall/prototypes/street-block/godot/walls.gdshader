@@ -2445,7 +2445,7 @@ void fragment() {
 			// changes only the faint transmitted colour behind the glazing.
 			float suite = hash(vec2(floor(c.cell/3.0)+c.seed*13.0,c.fl+top));
 			float shade = mix(0.8*suite+0.2*c.r,0.5,avg);
-			g = FD.rgb * mix(0.38,0.54,shade);
+			g = FD.rgb * mix(0.065,0.20,shade);
 		} else if (!curtain) {
 			// The glass reflects the actual sky. A blind behind it contributes
 			// transmitted light only, never a white diffuse reflection patch.
@@ -2478,12 +2478,29 @@ void fragment() {
 		F.spec = mix(0.5, 0.7, mask);
 		F.emi = mask * room_light;
 		if (c.kind == K_MIDC) {
+			// Continue the Blender sash at 1.8 m centers. Composite the
+			// shadowed bronze cap once over both panes in each bay.
+			float bar = mix(strip_coverage(c.px,0.047,pixel_x),0.094/c.b,avg);
+			float clear = mask*(1.0-bar);
+			float pane_resolved = 1.0-smoothstep(0.35,0.8,pixel_x/(0.5*c.b));
+			float sash_id = hash(vec2(2.0*c.cell+step(0.0,c.px)+c.seed*23.0,c.fl+top));
+			float roller = mix(roller_fraction(suite_id(c)),roller_fraction(sash_id),0.18);
+			float edge = mix(c.y1,c.y0,roller);
+			float blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,c.py-edge),0.32,avg);
+			// Slight differences in glazing alignment change the specular
+			// direction. Limit the spread to the projected pane footprint.
+			F.nm.xy += (vec2(sash_id,c.r)-0.5)*0.014*clear*pane_resolved;
+			F.alb = mix(wavg*0.53,g,clear);
+			F.alb = mix(F.alb,c.frame,bar*mask);
+			F.metal = 0.54*(1.0-clear);
+			F.spec = mix(0.5,0.87,clear);
+			F.rough = mix(0.36,0.125,clear);
 			// Match the close pane's floor circuit and occupancy at distance.
 			float occupied = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
 			float mean = c.occ * (0.55 + 0.4*c.occ);
 			float soft = slab_filter(c,pixel_y);
 			float occupancy = mix(occupied,mean,max(avg,0.47*soft));
-			F.emi = mask * transmitted(c,vec3(0.18),occupancy*(1.0-0.45*soft));
+			F.emi = clear * transmitted(c,vec3(0.07+0.055*c.r+0.18*blind),occupancy*(1.0-0.45*soft));
 		}
 		if (curtain) {
 			F = coated_pane(c, 1.0 - pane_avg, 1.0);

@@ -1853,18 +1853,22 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				var lip := Vector3.UP * 0.17
 				mb.quad(band_mat,foot,apex,apex+lip,foot+lip,n,ZUV,Vector2.ZERO,bc)
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
+		var style_key := fam.get_slice("#",0)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
-				and float(top_of_bbl.get(bbl,top))>=42.0 and fam.get_slice("#",0) in ["avenue","waffle","exchange"]:
+				and float(top_of_bbl.get(bbl,top))>=42.0 and style_key in ["avenue","waffle","exchange"]:
 			var tower := float(top_of_bbl.get(bbl,top))>=85.0
 			_shaft_piers(p,e,base,top,fam,tower)
-			if tower and fam.get_slice("#",0)=="avenue":
+			if tower and style_key=="avenue":
 				_avenue_bays(mb,p,e,base,top,fam,col,Color(fid,G_NONE,-1,wall_seed),c1,bc)
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)
-		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and fam.get_slice("#",0) in ["facet","sculpted"]
-		if (player_windows or folded_skin) and street[i] and not party[i] and fam.get_slice("#",0) in TOWERS:
+		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
+		if (player_windows or folded_skin) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
-		elif street[i] and not party[i] and ((player_windows and fam.get_slice("#",0) in POSTWAR) or fam.get_slice("#",0) in WORKS):
+		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
+				or style_key in WORKS or (vid>=0 and style_key=="madison")):
+			# Generated Madison walls use only continuous metal piers. The
+			# Blender suite and lobby modules remain on player projects.
 			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
 			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)

@@ -97,7 +97,7 @@ const FAMS := {
 	"avenue#blue": {"pal": ["536977"], "trim": "a4afb3", "glass": "3f5564", "frame": "728187", "acc": "465e70"},
 	"madison": {"k": K_MIDC, "tex": T_METAL, "ts": 3.6, "bay": 3.6, "ww": 0.88, "wh": 0.76, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
 		"rev": 0.17, "px": 2.0, "py": 1.0, "pal": ["34383c"], "trim": "606569", "glass": "424e56", "frame": "282d32", "acc": "393f43"},
-	"madison#bronze": {"pal": ["635447"], "trim": "97846b", "glass": "544d48", "frame": "493e34", "acc": "655648"},
+	"madison#bronze": {"pal": ["453f39"], "trim": "726960", "glass": "384853", "frame": "3c3734", "acc": "49433e"},
 	"waffle": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 3.6, "bay": 3.6, "ww": 0.68, "wh": 0.64, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
 		"rev": 0.39, "px": 2.0, "py": 1.0, "pal": ["c1b6a3"], "trim": "d0c6b5", "glass": "415361", "frame": "5a534b", "acc": "978f82"},
 	"waffle#ash": {"pal": ["898780"], "trim": "a8a49a", "glass": "374856", "frame": "3a4248", "acc": "75736f"},

@@ -25,6 +25,8 @@ import { buyQuote } from "@/engine/actions";
 import { districtLabel } from "@/engine/mix";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
 import "@/ui/cleanup-market.css";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 type DbBase = { bbl: string; addr: string; cls: string; sf: number; fl: number; yr: number; owner: string; dmd: number };
 type DbFull = { occ: number; known: boolean; rent: number; noi: number; val: number; psf: number };
@@ -124,7 +126,7 @@ export function BuildingDatabase() {
       const av = a[k], bv = b[k];
       return (typeof av === "string" ? (av as string).localeCompare(bv as string) : (av as number) - (bv as number)) * dir;
     });
-  }, [rows, sortK, dir, cls, q, game, parcels]);
+  }, [nativeReadsVersion(), rows, sortK, dir, cls, q, game, parcels]);
   const H = ({ k, label, num, title }: { k: string; label: string; num?: boolean; title?: string }) => (
     <th className={num ? "num" : undefined} style={{ cursor: "pointer", whiteSpace: "nowrap" }} title={title}
         onClick={() => { if (sortK === k) setDir((d) => (d === 1 ? -1 : 1)); else { setSortK(k); setDir(-1); } setPg(0); }}>
@@ -315,6 +317,7 @@ function rollRead(ip: { h: Holding | null; disclosed: boolean } | null, month: n
 }
 
 export function MarketPage() {
+  useNativeReads();
   const phoneLive = useStore((s) => (s.game ? liveBrokerCalls(s.game).length > 0 : false));
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
@@ -697,6 +700,7 @@ export function MarketPage() {
 
 /** The three house brokerages and their ledger on you (broker.ts brokerScore). */
 function BrokerShops() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
 
         const shops = ["b0", "b1", "b2"].map((id, i) => {
@@ -777,6 +781,7 @@ export function BrokersPage() {
  * of that was visible either.
  */
 export function LandValueChart() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const h = game.econ.history ?? [];
@@ -879,6 +884,7 @@ export function LandValueChart() {
  */
 
 function BuyBoxEditor() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const box: BuyBox = game.buyBox ?? {};
   const set = (b: BuyBox) => useStore.getState().setBuyBox(buyBoxSet(b) ? b : undefined);
@@ -1000,10 +1006,11 @@ function readTape(game: GameState, parcels: ParcelTable, mine: Mine[]) {
  * render, and twice more to sort.
  */
 function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: ParcelTable; mine: Mine[]; live: number; go: (bbl: string) => void }) {
+  useNativeReads();
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [F, setF0] = useState<Filters>(loadFilters);
   const setF = (patch: Partial<Filters>) => setF0((f) => { const n = { ...f, ...patch }; saveFilters(n); return n; });
-  const rows = useMemo(() => readTape(game, parcels, mine), [game, parcels, mine]);
+  const rows = useMemo(() => readTape(game, parcels, mine), [nativeReadsVersion(), game, parcels, mine]);
   // ONLY THE ROWS IN VIEW ARE DRAWN (rule 8): every row is ROW_H tall, so the
   // scroll offset says which ones show; padding rows keep the scrollbar honest.
   const [top, setTop] = useState(0);
@@ -1037,7 +1044,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
       m.set(r.li.bbl, ((F.reach === "bridge" ? c.loan : c.usual ?? c.loan) ?? Infinity) <= purse);
     }
     return { m, purse };
-  }, [F.reach, rows, game, parcels]);
+  }, [nativeReadsVersion(), F.reach, rows, game, parcels]);
   const hoods = useMemo(() => [...new Set(rows.map((r) => r.hood))].sort(), [rows]);
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.rec.class] = (counts[r.rec.class] ?? 0) + 1;
@@ -1163,6 +1170,7 @@ type TapeRead = ReturnType<typeof readTape>[number];
 /** One line of the tape. Memoised on its read and the month, so a filter that
  *  keeps a row on screen does not draw it again. */
 const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRead; game: GameState; go: (bbl: string) => void; onHover: (bbl: string | null) => void; lit: boolean }) {
+        useNativeReads();
         const { li, rec, built, ip, noi, goingIn, yours } = r;
         const h = yours ? game.holdings[li.bbl] : null;
         const held = r.held;
@@ -1429,11 +1437,12 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
  * lenders' (cashToClose), the same ones the buy file shows.
  */
 function Compare({ game, parcels, rows, go, close }: { game: GameState; parcels: ParcelTable; rows: TapeRead[]; go: (b: string) => void; close: () => void }) {
+  useNativeReads();
   const cols = useMemo(() => rows.map((r) => {
     const m = readMemo(game, parcels, r.rec, r.li.bbl);
     const c = cashToClose(game, parcels, r.li.bbl, r.li.ask);
     return { r, m, c };
-  }), [rows, game, parcels]);
+  }), [nativeReadsVersion(), rows, game, parcels]);
   type Line = { k: string; v: (x: typeof cols[number]) => number | null; f: (n: number) => string; best: 1 | -1 | 0; title?: string };
   const lines: Line[] = [
     { k: "Ask", v: (x) => x.r.li.ask, f: usd, best: -1 },

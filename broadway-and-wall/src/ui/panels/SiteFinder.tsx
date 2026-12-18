@@ -20,6 +20,7 @@ import { sitesThatPencil, isOpenSite } from "@/engine/buybox";
 import { demandNow } from "@/engine/demand";
 import { spendable } from "@/engine/credit";
 import { usd, sf } from "@/ui/format";
+import { useNativeReads } from "@/state/nativeReads";
 
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; scheme: string; owner?: string; dmd: number };
 
@@ -28,6 +29,7 @@ export const schemeLabel = (use: string, floors: number) => `${USE_LABEL[use] ??
 const SHOW = 8;
 
 export function SiteFinder() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const month = game.month;

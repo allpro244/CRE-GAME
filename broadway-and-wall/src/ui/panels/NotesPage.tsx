@@ -14,6 +14,7 @@ import { PRIVATE_CASH_RESERVE } from "@/shared/privateCredit";
 import { firmShort } from "@/engine/firm";
 import { assetGrade } from "@/engine/rivals";
 import { usd } from "@/ui/format";
+import { useNativeReads } from "@/state/nativeReads";
 
 export type StatementRow = {
   bbl: string; borrower: string; yours: boolean; dev: boolean;
@@ -125,6 +126,7 @@ export function CapSpark({ hist, target }: { hist?: number[]; target: number }) 
  * it: a desk at the top of this table is where the next offer comes from.
  */
 export function NoteSellers() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const lenders = [...(game.lenders ?? [])]
     .map((l) => ({ l, p: lenderPressure(l), cap: capitalRatio(l) }))
@@ -165,6 +167,7 @@ export function NoteSellers() {
 }
 
 export function NotesPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);

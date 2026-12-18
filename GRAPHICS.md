@@ -75,3 +75,13 @@ The screen-space and height-field reflections have different jobs. The height fi
 The shader can take three extra height samples for smooth district reflections. Equal geometry counts do not demonstrate equal GPU cost. Profile that change in motion on hardware. Software rendering disables the live reflection probes. No RTX timings have been obtained for these revisions.
 
 Keep this work under review. The Manhattan references have more varied silhouettes and distinct layers of sunlit and shaded glass. The main remaining issues are repetitive tall shafts, broad flat rooftop surfaces and weak directional variation in glazing. Use a second seed with more exposed curtain wall before changing glass response again.
+
+### Window lighting study
+
+[Initial glass study](https://github.com/allpro244/CRE-GAME/actions/runs/50348388191) and [revised daylight study](https://github.com/allpro244/CRE-GAME/actions/runs/50350581705) use the same control, `e21f285`. Use the metropolis profile for the 16:00 approach and 17:39 skyline. The daylight profile repeats the approach at 13:00 and 19:00. Both profiles use the same city and Forward+ High settings as the integrated comparison.
+
+Independent review rejected the first pass because dimming the entire interior also removed the light caught by shades. Revision `100aa1b` separates a cool skylight approximation behind the glass from the warmer contribution of room lights. The mix depends on solar elevation and cloud cover. At 19:00 the sun is still four degrees above the horizon. This study covers daylight through golden hour.
+
+Generated and player offices now carry the office flag into the wall mesh. Ordinary office windows share a circuit and roller setting across three bays. Curtain walls retain six-pane office suites. Homes retain individual variation, with open sashes limited to a small subset of eligible windows. Occupancy is a deterministic visual approximation, independent of tenant and lease state. The lighting test checks the mesh flag for offices, apartments and hotels and the daylight transition on shared and fixed materials.
+
+At 16:00 the revised blinds are visible in the square windows of the white mid-rise. Independent review recommended retaining the revision for review while flagging the tallest tower as flat at skyline distance. The 16:00 and 17:39 captures retained the draw counts, primitive counts and reported video memory in the table above. The eleven headless checks passed. These results do not measure shader time on hardware.

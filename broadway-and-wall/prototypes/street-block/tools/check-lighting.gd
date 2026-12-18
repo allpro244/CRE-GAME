@@ -13,7 +13,41 @@ func expect(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+# Probe placement and weight checks work on a dummy renderer too. Never
+# override the live scene's software-renderer fallback to run this test.
+func check_probe_box() -> void:
+	var light = preload("res://atmosphere.gd").new()
+	root.add_child(light)
+	light.env = Environment.new()
+	light.probes_enabled = false
+	light._ensure_city_probe()
+	expect(light.probe == null, "disabled city probe")
+	light.probes_enabled = true
+	light._ensure_city_probe()
+	var probe: ReflectionProbe = light.probe
+	expect(probe.size == Vector3(12000,600,12000), "city probe bounds")
+	expect(probe.origin_offset == Vector3(0,70,0), "city capture offset")
+	expect(probe.blend_distance == 300.0 and not probe.box_projection, "city probe fade")
+	for i in 3:
+		var previous := probe.global_position
+		light._refresh_probe()
+		var origin := probe.to_global(probe.origin_offset)
+		expect(probe.global_position != previous and absf(origin.y-70.0)<0.01, "stable city capture on refresh")
+		# Godot 4.8 Forward+ reflection_process(), inside the horizontal plateau.
+		for sample in [[0.0,0.9], [100.0,0.4], [200.0,0.1], [300.0,0.0]]:
+			var distance := probe.size.y*0.5 - absf(sample[0]-probe.global_position.y)
+			var weight := probe.intensity * pow(clampf(distance/probe.blend_distance,0,1),2)
+			expect(absf(weight-sample[1])<0.0001, "probe weight at %s m" % sample[0])
+	light._wet = 1.0
+	light._street_probe_step(Vector3.ZERO)
+	var street: ReflectionProbe = light.street_probe
+	expect(street.visible and street.box_projection and street.blend_distance==30.0, "wet street probe")
+	expect(street.to_global(street.origin_offset).y==2.0, "street capture at eye height")
+	light.free()
+
+
 func run() -> void:
+	check_probe_box()
 	var scene = load("res://shell.tscn").instantiate()
 	root.add_child(scene)
 	scene.set_process(false)
@@ -25,6 +59,15 @@ func run() -> void:
 		expect(not scene.atmo.probes_enabled, "reflection probe fallback")
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var draw := args.has("--draw")
+	# Test preset changes on both generic walls and fixed landmark materials.
+	# Supply just the materials so the harness can skip building an entire map.
+	scene.world = preload("res://world.gd").new()
+	scene.add_child(scene.world)
+	scene.atmo.world = scene.world
+	var walls := ShaderMaterial.new()
+	walls.shader = load("res://walls.gdshader")
+	scene.world.wall_mat = walls
+	scene.world.wall_mats["test"] = walls.duplicate()
 	var water := ShaderMaterial.new()
 	water.shader = load("res://water.gdshader")
 	scene.atmo.water_mats.append(water)
@@ -48,11 +91,20 @@ func run() -> void:
 		scene.apply_graphics(q)
 		var tier: int = scene.tier
 		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
+		for wall in [walls, scene.world.wall_mats["test"]]:
+			var strength: float = wall.get_shader_parameter("district_mix")
+			expect((strength > 0.0) == (q not in ["low","medium"]), q + " district reflections")
 		var top := tier == 2
 		var fsr: bool = forward and q == "medium" and not args.has("--no-fsr2")
 		expect(is_equal_approx(root.scaling_3d_scale, float(scene.GRAPHICS[q][1])), q + " scale")
 		expect((root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2) == fsr, q + " FSR2")
+		var expected_filter := Viewport.ANISOTROPY_16X if tier==2 else (
+			Viewport.ANISOTROPY_8X if q=="high" else Viewport.ANISOTROPY_4X)
+		expect(root.anisotropic_filtering_level == expected_filter, q+" filtering")
+		expect(scene.env.sky.radiance_size == (Sky.RADIANCE_SIZE_256 if tier==2 else Sky.RADIANCE_SIZE_128), q+" radiance")
 		expect(root.use_taa == (tier > 0 and not fsr), q + " TAA")
+		var native_aa: bool = forward and q in ["high", "max"]
+		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")
 		expect(scene.env.sdfgi_enabled == top and scene.env.ssil_enabled == top, q + " GI")
 		expect(scene.env.volumetric_fog_enabled == top, q + " fog")
 		expect(scene.atmo.sky_mat.get_shader_parameter("volume_enabled") == (top and not args.has("--flat-clouds")), q + " clouds")
@@ -81,6 +133,31 @@ func run() -> void:
 			expect(img != null and not img.is_empty(), q + " readback")
 			if img != null:
 				img.save_png("user://lighting-" + q + ".png")
+	# Clear July afternoon, above the existing golden-hour adjustment.
+	scene.apply_graphics("high")
+	scene.atmo.set_season(7)
+	scene.atmo.set_time_of_day(17.0)
+	scene.atmo.set_weather("clear")
+	var reference: Color = scene.atmo._pal(scene.atmo.SUNCOL, scene.atmo.sun_el)
+	var direct: Color = scene.sun.light_color
+	var fill: Color = scene.env.ambient_light_color
+	expect(direct.b < reference.b and fill.b > fill.r, "warm direct and cool shade")
+	var luminance: float = direct.srgb_to_linear().get_luminance() * scene.sun.light_energy
+	expect(is_equal_approx(luminance, 1.6 * reference.srgb_to_linear().get_luminance()), "preserve direct luminance")
+	# Avoid flat black and white intervals at either end of the grade.
+	for gold in [0.0, 0.5, 1.0]:
+		for cloud in [0.0, 1.0]:
+			for contrast in [0.06, 0.18, 0.28]:
+				scene.atmo._grade(gold,cloud,contrast)
+				var curve: Gradient = scene.env.adjustment_color_correction.gradient
+				var previous := curve.sample(0.0)
+				for i in range(1,256):
+					var value := curve.sample(i/255.0)
+					expect(value.r>previous.r and value.g>previous.g and value.b>previous.b, "monotone film curve")
+					previous=value
+	for kind in ["overcast", "rain", "snow", "fog"]:
+		scene.atmo.set_weather(kind)
+		expect(scene.sun.light_color.is_equal_approx(reference), kind + " keeps sun palette")
 	bench.free()
 	print("LIGHT failures=", failures)
 	quit(1 if failures else 0)

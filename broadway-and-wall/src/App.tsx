@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import TopBar from "@/ui/TopBar";
 import RightPanel from "@/ui/RightPanel";
 import StartMenu from "@/ui/StartMenu";
@@ -18,7 +18,7 @@ import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
 import ReadsBoundary from "@/ui/ReadsBoundary";
 import "@/ui/kit/kit.css";
-import { GODOT, startGodotBridge } from "@/godot/bridge";
+import { GODOT, godotSend, godotWalk, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
 import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
 import "@/godot/godot.css";
@@ -107,15 +107,26 @@ export default function App() {
 
 function PhotoFrameHint() {
   const setPhotoFrame = useStore((s) => s.setPhotoFrame);
+  const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
+  const [tele, setTele] = useState(false);
+  useEffect(() => {
+    if (walking) setTele(false);
+  }, [walking]);
   return (
-    <button
-      type="button"
-      className="photo-frame-hint"
-      onClick={() => setPhotoFrame(false)}
-      title="Exit photo frame (P or Escape)"
-    >
-      Photo frame · P / Esc to exit
-    </button>
+    <div className="photo-frame-hint">
+      {GODOT && !walking && (
+        <button type="button" aria-pressed={tele} title="Toggle between wide and skyline lenses"
+          onClick={() => {
+            godotSend({ t: "photoLens", tele: !tele });
+            setTele(!tele);
+          }}>
+          {tele ? "Skyline 38°" : "Wide 72°"}
+        </button>
+      )}
+      <button type="button" onClick={() => setPhotoFrame(false)} title="Exit photo frame (P or Escape)">
+        Photo frame · P / Esc to exit
+      </button>
+    </div>
   );
 }
 

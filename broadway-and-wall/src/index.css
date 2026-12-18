@@ -2135,6 +2135,11 @@ html, body, #root { overflow-x: hidden; }
   bottom: 14px;
   transform: translateX(-50%);
   z-index: 80;
+  display: flex;
+  white-space: nowrap;
+}
+.photo-frame-hint button {
+  border-radius: 0;
   font-family: var(--mono);
   font-size: 10px;
   letter-spacing: 0.6px;
@@ -2145,7 +2150,9 @@ html, body, #root { overflow-x: hidden; }
   cursor: pointer;
   pointer-events: auto;
 }
-.photo-frame-hint:hover { background: color-mix(in srgb, #1a1814 72%, transparent); }
+.photo-frame-hint button:first-child { border-start-start-radius: inherit; border-end-start-radius: inherit; }
+.photo-frame-hint button:last-child { border-start-end-radius: inherit; border-end-end-radius: inherit; }
+.photo-frame-hint button:hover, .photo-frame-hint button[aria-pressed="true"] { background: color-mix(in srgb, #1a1814 72%, transparent); }
 
 .cycle-digest {
   position: absolute;

@@ -260,6 +260,11 @@ func _unhandled_input(e: InputEvent) -> void:
 func set_tier(t: int) -> void:
 	tier = t
 	var vp := get_viewport()
+	# Tier 2 glass gets a finer environment map. Reuse it across changes
+	# between Max, Extreme and Ultra so the sky filter need not restart.
+	var radiance := Sky.RADIANCE_SIZE_256 if t==2 else Sky.RADIANCE_SIZE_128
+	if env.sky and env.sky.radiance_size!=radiance:
+		env.sky.radiance_size=radiance
 	env.ssao_enabled = t >= 1
 	env.ssil_enabled = t == 2
 	sky_mat.set_shader_parameter("volume_enabled", t == 2 and not OS.get_cmdline_user_args().has("--flat-clouds"))
@@ -342,6 +347,15 @@ func _update() -> void:
 		world.set_finish_quality(world.finish_quality, _snow>0.1 or month in [12,1,2])
 	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
 
+	# Warm the direct daylight between golden hour and high noon. Leave
+	# overcast and precipitation palettes intact, including bridge weather.
+	var daylight := smoothstep(16.0, 25.0, el) * (1.0 - smoothstep(36.0, 58.0, el))
+	daylight *= (1.0 - smoothstep(0.4, 0.72, _cover)) * (1.0 - 0.5 * winter)
+	if weather not in ["clear", "fair"]:
+		daylight = 0.0
+	var sunlight := _pal(SUNCOL, el)
+	var beam := sunlight * Color(1.0, 1.0 - 0.028 * daylight, 1.0 - 0.082 * daylight)
+
 	# sky
 	var zen := _pal(ZENITH, el)
 	var hor := _pal(HORIZON, el)
@@ -349,17 +363,26 @@ func _update() -> void:
 	var grey := Color(0.5, 0.53, 0.58) * clampf(smoothstep(-10.0, 15.0, el) * 1.1 + 0.03, 0.0, 1.0)
 	zen = zen.lerp(grey * 0.85, dull * 0.8)
 	hor = hor.lerp(grey, dull * 0.75)
+	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
+		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
+		var blend := (0.5 if probes_enabled else 0.88) if detailed else 0.0
+		var fixed: Dictionary = world.get("wall_mats")
+		for walls in [world.get("wall_mat")] + fixed.values():
+			walls.set_shader_parameter("district_horizon", hor)
+			walls.set_shader_parameter("district_sun", sd)
+			walls.set_shader_parameter("district_clear", 1.0 - dull)
+			walls.set_shader_parameter("district_mix", blend)
 	glow = glow * (1.0 - dull * 0.85)
 	sky_mat.set_shader_parameter("zenith_col", zen)
 	sky_mat.set_shader_parameter("horizon_col", hor)
 	sky_mat.set_shader_parameter("glow_col", glow)
 	sky_mat.set_shader_parameter("glow_amt", lerpf(0.25, 1.0, 1.0 - smoothstep(4.0, 30.0, el)))
 	sky_mat.set_shader_parameter("ground_col", hor * 0.55)
-	sky_mat.set_shader_parameter("sun_col", _pal(SUNCOL, el))
+	sky_mat.set_shader_parameter("sun_col", beam)
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("cover", _cover)
 	sky_mat.set_shader_parameter("cloud_dark", 1.0 if weather == "rain" else 0.0)
-	var lit := _pal(SUNCOL, el).lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
+	var lit := beam.lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
 	sky_mat.set_shader_parameter("cloud_lit", lit * (1.0 - dull * 0.35))
 	# the far shore: green or brown land by season, white under snow, greyed by the air
 	var land := Color(0.30, 0.34, 0.30).lerp(Color(0.38, 0.33, 0.27), winter) * smoothstep(-6.0, 12.0, el) * 0.8
@@ -372,10 +395,19 @@ func _update() -> void:
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
 	# Preserve pale gold on the lit side of masonry at low elevations.
 	var late_light := (1.0 - smoothstep(9.0, 19.0, el)) * (1.0 - dull)
-	sun.light_color = _pal(SUNCOL, el).lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
+	sun.light_color = beam.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
 	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
+	# Compensate only the energy lost to the warmer tint in linear light.
+	# Keep the camera meter and AgX curve independent of sun colour.
+	if daylight > 0.0:
+		var reference := sunlight.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
+		sun.light_energy *= reference.srgb_to_linear().get_luminance() / sun.light_color.srgb_to_linear().get_luminance()
+	# Keep direct light distinct from the sky fill between late afternoon
+	# and sunset. Do not boost the diffuse sky or brighten overcast days.
+	var raking_sun := (1.0 - smoothstep(13.0, 26.0, el)) * (1.0 - dull)
+	sun.light_energy *= 1.0 + 0.85 * raking_sun
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -385,11 +417,13 @@ func _update() -> void:
 	# Plus the light bounced off sunlit walls and paving into the shade: warm, and the
 	# reason a shaded street is never ink-blue. SDFGI (tier 2) computes it; below that this
 	# stands in for it (sunlit masonry reflects ~30% of a warm sun).
-	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
+	var bounce := sunlight * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
 	# the shade's sky fill, bluer at golden hour so warm sun and cool shade pull apart
 	var fill := Color(0.58, 0.65, 0.74).lerp(Color(0.5, 0.58, 0.74), low_sun * 0.8).lerp(grey, dull)
+	# A little more sky fill on the shaded face, without lifting black levels.
+	fill = fill.lerp(Color(0.56, 0.66, 0.79), daylight * 0.48)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
 	env.ambient_light_color = fill.lerp(bounce, lerpf(0.28, 0.18, low_sun) * (1.0 - winter * 0.5))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
@@ -400,6 +434,7 @@ func _update() -> void:
 	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)
+	env.ambient_light_energy *= 1.0 - 0.24 * raking_sun
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -443,7 +478,10 @@ func _update() -> void:
 	env.adjustment_saturation = _sat
 	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
 	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
-	env.adjustment_contrast = 1.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	# Linear contrast clips dim windows and clouds before the LUT. Put
+	# midtone contrast into a bounded curve, preserving both endpoints.
+	var contrast := 0.1 + raking_sun * 0.14 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	env.adjustment_contrast = 1.0
 	# under a grey sky there are no sun shadows: the form has to come from contact shadow
 	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes
 	# Keep the occlusion radius local on GI tiers to avoid a second dark
@@ -453,7 +491,7 @@ func _update() -> void:
 	sun.light_angular_distance = lerpf(0.53, 1.1, dull) if tier == 2 else 0.0
 	env.ssao_light_affect = 0.3 + 0.3 * dull
 	env.adjustment_brightness = 1.0
-	_grade(golden * (1.0 - dull), dull)
+	_grade(golden * (1.0 - dull), dull, contrast)
 	# a soft warm bloom off sunlit facades as the sun goes golden
 	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
@@ -547,9 +585,9 @@ func _dev_off() -> void:
 # The colour grade, after tone mapping: a split tone, highlights a little warm and
 # shadows a little cool (the look of a sunny afternoon on film), warmer at golden hour,
 # flatter under cloud. Rebuilt only when it changes.
-var _grade_key := Vector2(-1, -1)
-func _grade(gold: float, dull: float) -> void:
-	var k := Vector2(snappedf(gold, 0.05), snappedf(dull, 0.05))
+var _grade_key := Vector3(-1, -1, -1)
+func _grade(gold: float, dull: float, contrast: float) -> void:
+	var k := Vector3(snappedf(gold, 0.05), snappedf(dull, 0.05), snappedf(contrast, 0.005))
 	if k == _grade_key:
 		return
 	_grade_key = k
@@ -558,8 +596,13 @@ func _grade(gold: float, dull: float) -> void:
 	var g := Gradient.new()
 	g.set_color(0, Color(0.0, 0.0, cool * 0.5))
 	g.set_color(1, Color(1.0, 1.0 - warm * 0.4, 1.0 - warm * 1.6))
-	g.add_point(0.25, Color(0.25 - cool * 0.5, 0.25, 0.25 + cool))
-	g.add_point(0.7, Color(0.7 + warm * 0.5, 0.7 + warm * 0.1, 0.7 - warm))
+	for i in range(1,32):
+		var x := i/32.0
+		var y := x + k.z * x * (1.0-x) * (4.0*x-2.0)
+		var shade := cool * (1.0-smoothstep(0.18,0.56,x))
+		var light := warm * smoothstep(0.46,0.92,x)
+		g.add_point(x,Color(y - shade*x*0.5 + light*(1.0-x),
+				y - light*0.4*x, y + shade*(0.5+x) - light*1.6*x))
 	var t := GradientTexture1D.new()
 	t.gradient = g
 	t.width = 256
@@ -613,7 +656,7 @@ func _refresh_probe() -> void:
 	_probe_hours = hours
 	# A tiny alternating offset invalidates UPDATE_ONCE when a new
 	# building goes up while the camera stays stationary.
-	probe.global_position = c + Vector3(0, 70.01 if probe.global_position.y<=70.0 else 70.0, 0)
+	probe.global_position = c + Vector3(0, 0.005 if probe.global_position.y<=0.0 else -0.005, 0)
 	# moving the probe re-renders it once (UPDATE_ONCE)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 
@@ -661,10 +704,20 @@ func _take_water() -> void:
 	_take_leaves()
 	_snow_on_roofs()
 	_make_cloud_shadows()
+	_ensure_city_probe()
+	_refresh_probe()
+	_make_rain()
+
+
+func _ensure_city_probe() -> void:
 	if probes_enabled and probe == null:
 		probe = ReflectionProbe.new()
-		# far bigger than any view, so its box edge never shows as a square on the sea
-		probe.size = Vector3(12000, 800, 12000)
+		# Forward+ squares the box fade. Keep full coverage over the harbour
+		# while returning the upper windows to the sky and district reflections.
+		# The capture stays at 70 m independently of the sea-level box centre.
+		probe.size = Vector3(12000, 600, 12000)
+		probe.origin_offset = Vector3(0, 70, 0)
+		probe.blend_distance = 300.0
 		probe.max_distance = 8000.0
 		probe.box_projection = false
 		probe.interior = false
@@ -678,8 +731,6 @@ func _take_water() -> void:
 		probe.cull_mask = 1
 		add_child(probe)
 		probe.visible = tier >= 1
-	_refresh_probe()
-	_make_rain()
 
 
 # The shore, for the water's foam and shallows: the island ("land" rings and the

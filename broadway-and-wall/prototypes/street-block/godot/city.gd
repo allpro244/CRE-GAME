@@ -465,6 +465,10 @@ func apply_tier(t: int) -> void:
 	# FSR2 owns jitter and history. Never run a separate TAA pass over it.
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.use_taa = t >= 1 and not temporal
+	# Offset the half-mip bias TAA applies to mipmaps when drawing at native
+	# resolution. Reset on every tier switch so FSR2 and supersampling retain
+	# their own filtering. Compatibility does not run temporal AA.
+	vp.texture_mipmap_bias = 0.5 if forward and vp.use_taa and is_equal_approx(scale_3d, 1.0) else 0.0
 	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
@@ -515,7 +519,9 @@ func apply_graphics(q: String) -> void:
 	var g: Array = GRAPHICS[q]
 	apply_tier(int(g[0]))
 	var vp := get_viewport()
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if float(g[1]) > 1.0 else Viewport.ANISOTROPY_4X
+	# Preserve oblique masonry and road markings at native resolution too.
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if tier==2 else (
+		Viewport.ANISOTROPY_8X if q=="high" else Viewport.ANISOTROPY_4X)
 	# supersampled (extreme, ultra) the picture is drawn at 1.5-2x and averaged down, which already softens
 	# the shadow edges: the soft-shadow filter (its samples run per drawn pixel, 2.25-4x as many) drops one
 	# step there. Shadows cost ~7 ms a frame at ultra on the PC benchmark (2026-12-17).
@@ -539,10 +545,14 @@ func _place_map_camera() -> void:
 	focus.y = lerp(float(V["camera"]["eye"]), 0.0, s)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	cam.look_at_from_position(focus + dir * dist, focus, Vector3.UP)
-	# shadows reach as far as the view needs: a street up close, the city from above
-	sun.directional_shadow_max_distance = clamp(dist * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
+	_set_map_lighting_range(dist)
+
+
+# A fixed review camera and an orbit camera must share shadow and fog ranges.
+func _set_map_lighting_range(distance_m: float) -> void:
+	sun.directional_shadow_max_distance = clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
 	if atmo:
-		atmo.set_view_dist(dist)
+		atmo.set_view_dist(distance_m)
 
 
 func _unhandled_input(e: InputEvent) -> void:

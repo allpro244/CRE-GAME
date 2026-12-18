@@ -225,6 +225,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			photo = bool(m.get("on", false))
 			captions_off = photo
 			status.visible = not photo
+			if not photo:
+				_photo_lens(false)
+		"photoLens":
+			_photo_lens(bool(m.get("tele", false)))
 		"watch":
 			# the lots the page pins chips to (Badges, the callout, EventPops): their places on
 			# screen come back as {t:"proj"} whenever the camera moves
@@ -480,6 +484,18 @@ func _project(delta: float) -> void:
 
 var paused := false
 var photo := false
+var _pre_photo_fov := 0.0
+
+func _photo_lens(tele: bool) -> void:
+	proj_key = ""  # The projection changes even when the camera stays still.
+	if tele and photo and not walking:
+		if _pre_photo_fov == 0.0:
+			_pre_photo_fov = cam.fov
+		cam.fov = 38.0
+	elif _pre_photo_fov > 0.0:
+		cam.fov = _pre_photo_fov
+		_pre_photo_fov = 0.0
+
 var fps_t := 0.0
 func _apply_pause() -> void:
 	if life:
@@ -541,6 +557,7 @@ func _process(delta: float) -> void:
 
 
 func _walk_changed(on: bool) -> void:
+	if on: _photo_lens(false)
 	_send({"t": "walk", "on": on})
 
 
@@ -844,6 +861,7 @@ func _rebuild_pick() -> void:
 func _one_shot(out: String) -> void:
 	status.text = ""
 	var frames := 12
+	var eye_range := -1.0
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() < 2:
@@ -865,10 +883,10 @@ func _one_shot(out: String) -> void:
 				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
 				var v := kv[1].split(",")
 				set_process(false)
-				for l in district_labels + near_labels + badges:
+				for l in district_labels + near_labels + badges + place_labels + civic_labels:
 					l.visible = false
 				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
-				sun.directional_shadow_max_distance = 400.0
+				eye_range = cam.global_position.distance_to(Vector3(float(v[3]), float(v[5]), -float(v[4])))
 			"--walk":   # --walk=x,y,yaw_deg[,pitch_deg]: stand on the street there
 				var w := kv[1].split(",")
 				focus = Vector3(float(w[0]), 0, -float(w[1]))
@@ -906,6 +924,8 @@ func _one_shot(out: String) -> void:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
 				pass
+	if eye_range > 0.0:
+		_set_map_lighting_range(eye_range)
 	_hero_shot()
 	# A staged district can span more dirty cells than --frames. Finish
 	# those meshes before the shot without changing the live frame budget.

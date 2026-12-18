@@ -41,3 +41,6 @@ Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches
 | `node broadway-and-wall/tools/start-probe.mjs` | | times a real browser start |
 
 CI gate is the `smoke` job in `.github/workflows/check.yml`: tsc, the page built as the release builds it (`package:onefile`) and opened in headless Chrome (`test/page-loads.mjs`), the wrappers' Rust arms, and engine-rs `cargo test`. A Stop hook runs its fast checks on changed game code before an agent finishes. Use the `verify` skill to see a change working.
+
+### Ongoing graphics work
+For Broadway & Wall visual changes follow [the graphics review process](GRAPHICS.md). Read the current priorities, coordinate file ownership, and carry the highest-impact unresolved issue into the next review. Keep the owner's gameplay camera in the comparison.

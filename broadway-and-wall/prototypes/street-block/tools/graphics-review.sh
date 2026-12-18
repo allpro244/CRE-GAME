@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Run on Linux with Godot 4.8, Xvfb and an imported development project.
+set -euo pipefail
+tools=$(cd "$(dirname "$0")" && pwd)
+project=$(realpath "${1:?usage: graphics-review.sh PROJECT PAYLOAD NEW_OUTPUT_DIR}")
+payload=$(realpath "${2:?missing city payload}")
+out=$(realpath -m "${3:?missing fresh output path}")
+test -f "$project/project.godot" && test -s "$payload" || exit 2
+profile=${4:-rookwich}
+case "$profile" in
+  rookwich|metropolis) resolution=1220x1080 ;;
+  staged) resolution=1280x800 ;;
+  *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
+esac
+case "${REVIEW_RENDERER:-gl_compatibility}" in
+  gl_compatibility) renderer=gl_compatibility; frames=3; quality=max ;;
+  forward_plus) renderer=forward_plus; frames=10; quality=high ;;
+  *) echo "Expected gl_compatibility or forward_plus" >&2; exit 2 ;;
+esac
+mkdir "$out"
+exec > >(tee "$out/report.txt") 2>&1
+git -C "$tools" rev-parse HEAD
+git -C "$tools" status --short
+godot --version
+echo "SETTINGS renderer=$renderer graphics=$quality resolution=$resolution weather=fair month=9 frames=$frames LIFE_HIDE=traffic,flow names=off"
+sha256sum "$payload"
+printf '[{"t":"names","on":false}]\n' > "$out/names.json"
+for test in "$tools"/check-*.gd; do
+  name=$(basename "$test" .gd)
+  echo "$name"
+  XDG_DATA_HOME="$out/headless-data" timeout 90 godot --headless --path "$project" --script "$test" > "$out/$name.log" 2>&1
+  if grep -E 'ERROR:|Assertion failed|failures=[1-9]|errors=[1-9]' "$out/$name.log"; then exit 1; fi
+  tail -2 "$out/$name.log"
+done
+capture() {
+  local name=$1 eye=$2 hour=$3
+  echo "$name $eye $hour"
+  LIFE_HIDE=traffic,flow timeout 420 xvfb-run -a -s '-screen 0 1800x1800x24' godot \
+    --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution "$resolution" -- \
+    --shot="$out/$name.png" --frames="$frames" --payload-file="$payload" --msgs="$out/names.json" \
+    --eye="$eye" --graphics="$quality" --month=9 --time="$hour" --weather=fair > "$out/$name.log" 2>&1
+  if grep 'ERROR:' "$out/$name.log"; then exit 1; fi
+  test -s "$out/$name.png"
+  grep 'SHOT draw calls' "$out/$name.log"
+}
+case "$profile" in
+  rookwich)
+    capture district -320,390,205,0,0,20 17.2
+    capture courtyard -265,172,36,-235,131,10 13 ;;
+  staged)
+    capture skyline -320,390,205,0,0,132 17.65
+    capture approach -320,390,80,0,0,132 17.65 ;;
+  metropolis)
+    capture skyline -320,165,152,-51.784,-79.707,88 17.65
+    capture approach 165,-315,65,-51.784,-79.707,76 16 ;;
+esac
+echo 'Ready for visual review'

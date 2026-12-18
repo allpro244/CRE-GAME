@@ -20,8 +20,15 @@ cp -L "$G/city_view.json" "$G/shell.tscn" "$P/"
 for f in "$G"/*.gd "$G"/*.gdshader "$G"/*.gdshaderinc; do
   case "$(basename "$f")" in main.gd|perf.gd) ;; *) cp -L "$f" "$P/" ;; esac
 done
-# Blender kits the steps generate (assets/kit, assets/life, ...), when present
-for k in kit life street hero; do [ -d "$HERE/assets/$k" ] && mkdir -p "$P/$k" && cp -rLpu "$HERE/assets/$k/." "$P/$k/"; done
+# A restored project can have newer timestamps than the checked-out kit.
+# Preserve imported data for identical files, but always replace changed GLBs.
+mkdir -p "$P/kit"
+for model in "$HERE"/assets/kit/*.glb; do
+  target="$P/kit/${model##*/}"
+  cmp -s "$model" "$target" || cp -L "$model" "$target"
+done
+# Blender kits the steps generate (assets/life, ...), when present
+for k in life street hero; do [ -d "$HERE/assets/$k" ] && mkdir -p "$P/$k" && cp -rLpu "$HERE/assets/$k/." "$P/$k/"; done
 # the walk-mode hero (blender/hero_kit.py -> assets/hero/hero.glb)
 [ -s "$HERE/assets/hero/hero.glb" ] || echo "WARNING: assets/hero/hero.glb missing (blender -b -P blender/hero_kit.py -- assets/hero/hero.glb): no hero in walk mode"
 # the crowd (life): people.bin and people_tex/ are generated (bootstrap.sh: fetch-people.sh + people_kit.py)

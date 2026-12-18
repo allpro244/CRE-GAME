@@ -93,6 +93,44 @@ func run() -> void:
 		var normal: Vector3 = skin.n[i]
 		if absf(normal.z)>0.99:
 			assert(normal.z*(skin.v[i].z+6.0)>0)
+	# A generated residential slab with a shallow neighboring wing
+	# touching only one corner of the proposed run.
+	var part_name := "PWCityDeck1"
+	world.finish_batch.clear()
+	var deck = World.MB.new()
+	var ob := World._ring2([[4,-2],[5,-2],[5,-1],[4,-1]])
+	world.bidx = {Vector2i(0,-1):[[ob,0.0,10.6,"other",Rect2(4,-2,1,1),2]]}
+	world._city_decks(deck,Vector2.ZERO,Vector2(18,0),0,53.25,1,true)
+	assert(world.finish_batch[part_name].size()==22)
+	assert(deck.surf.has(world.band_mat) and not deck.surf.has(world.pier_metal))
+	for item in world.finish_batch[part_name]:
+		var xf: Transform3D = item[0]
+		assert(xf.origin.y>10.9 and xf.origin.y+1.35<53.25)
+		assert(xf.origin.x>=5.39 and xf.origin.x<=9.01)
+	var cell := MeshInstance3D.new()
+	world._finish_cell(cell)
+	var panel: Mesh = world.finish_meshes[part_name]
+	assert(panel.get_surface_count()==1 and panel.surface_get_material(0).vertex_color_use_as_albedo)
+	var bounds := panel.get_aabb()
+	assert(bounds.size.is_equal_approx(Vector3(3.6,1.35,1.35)))
+	assert(bounds.position.is_equal_approx(Vector3(-1.8,0,0)))
+	assert(panel.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()<=60*3)
+	cell.free()
+	world.finish_batch.clear()
+	world._city_decks(deck,Vector2.ZERO,Vector2(7,0),0,53.25,1,false)
+	assert(world.finish_batch.is_empty())
+	# A podium blocks the base of a street wall but leaves the upper
+	# apartment floors clear. Detect regressions in the _volume gate.
+	var lot := World._ring2([[0,0],[18,0],[18,18],[0,18]])
+	var podium := World._ring2([[-2,-2],[20,-2],[20,20],[-2,20]])
+	var neighbor := [podium,0.0,8.0,"podium",Rect2(-2,-2,22,22),2]
+	for x in [-1,0]:
+		for y in [-1,0]:
+			world.bidx[Vector2i(x,y)] = [neighbor]
+	world._volume(World.MB.new(),lot,0,53.25,"parksouth",Color.WHITE,false,false,true,World.G_SHOP,1999,"tower",1)
+	assert(world.finish_batch.has(part_name))
+	for item in world.finish_batch[part_name]:
+		assert(item[0].origin.y>8.0)
 	assert(cases == 80)
 	print("PASS ",cases," postwar and industrial facade cases")
 	quit()

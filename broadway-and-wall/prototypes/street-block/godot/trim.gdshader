@@ -6,12 +6,15 @@
 //   3 brackets: scrolled brackets standing on the frieze, panels between
 //   4 mouldings: fillets and a bead, horizontal lines across the face
 //   5 corbels: a brick corbel table, alternate headers stepping out
+//   6 and 7 plant screens: horizontal louvers or vertical fins
 // Faces and soffits are told apart by the normal; the top is plain. Detail fades with distance.
 shader_type spatial;
 #include "res://snow.gdshaderinc"
 render_mode cull_back;
 
-uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Thin cornices have nearly degenerate UV gradients at map distance.
+// Trilinear mip filtering keeps the grain without black anisotropic samples on Vulkan.
+uniform sampler2D tex_diff : source_color, filter_linear_mipmap, repeat_enable;
 
 varying vec3 w_n;
 
@@ -25,6 +28,7 @@ void fragment() {
 	vec3 col = COLOR.rgb;
 	float tx = texture(tex_diff, u / 2.5).r;
 	float fw = max(length(vec2(dFdx(u.x), dFdy(u.x))), 0.0005);
+	float fy = max(length(vec2(dFdx(u.y), dFdy(u.y))), 0.0005);
 	float k = 1.0 - smoothstep(0.02, 0.08, fw);   // carving fades when it is a pixel wide
 	bool soffit = w_n.y < -0.5;
 	bool face = abs(w_n.y) < 0.5;
@@ -58,5 +62,22 @@ void fragment() {
 	shade = mix(mix(1.0, 0.9, float(prof > 0)), shade, k);
 	ALBEDO = col * shade * (0.85 + 0.3 * tx);
 	ROUGHNESS = 0.75;
+	if (prof == 6 || prof == 7) {
+		// Match the Blender RoofVent and RoofFins sections without
+		// instancing twelve beveled blades per 2 m bay across a city.
+		bool fins = prof == 7;
+		float pitch = fins ? 0.154 : 0.244;
+		float run = fins ? u.x : u.y;
+		float width = fins ? fw : fy;
+		float blade = smoothstep(0.13,0.25,fract(run/pitch))*(1.0-smoothstep(0.54,0.65,fract(run/pitch)));
+		blade = mix(blade,0.405,smoothstep(0.24,0.65,width/pitch));
+		float seam = abs(fract(u.x*0.5+0.5)-0.5)*2.0;
+		float rail = clamp((0.06-seam)/fw+0.5,0.0,1.0)-clamp((-0.06-seam)/fw+0.5,0.0,1.0);
+		rail = mix(rail,0.06,smoothstep(0.6,1.3,fw));
+		float value = face ? mix(0.22+0.65*blade,1.20,rail) : 0.83;
+		ALBEDO = col*value;
+		METALLIC = 0.48;
+		ROUGHNESS = 0.41;
+	}
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
 }

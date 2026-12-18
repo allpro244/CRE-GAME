@@ -1,0 +1,230 @@
+# Run against an imported project. Exercises generated lots with no city capture.
+extends SceneTree
+const World = preload("res://world.gd")
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func volume(id: String, year: int, x: float) -> Dictionary:
+	return {"bbl":id,"cls":"office","year":year,"tone":0,"roof":1,"deco":"",
+		"base":0.0,"height":142.0,"floors":40,
+		"ring":[[x,5],[x+32,7],[x+30,34],[x-2,32]]}
+
+func run() -> void:
+	var world = World.new()
+	root.add_child(world)
+	world.P = {"buildings":[],"parcels":[]}
+	world._make_materials()
+	# Both equipment screen profiles share the cornice material. The
+	# cover must not extend the height of the original plant enclosure.
+	for family in ["parksouth#slate","madison#bronze"]:
+		var equipment = World.MB.new()
+		var ring := World._ring2([[0,0],[18,0],[18,14],[0,14]])
+		var screen := {"tiers":[],"mansard":[],"screen":[ring,80.0,84.5]}
+		world._crown(equipment,screen,family,Color.WHITE,1998)
+		assert(equipment.surf.size()==1)
+		var surface = equipment.surf[world.cornice_mat]
+		var expected := 7 if family=="parksouth#slate" else 6
+		var profiles := {}
+		for i in surface.v.size():
+			var profile := roundi(surface.c[i].a*255)
+			profiles[profile] = true
+			assert(surface.v[i].y>=80.0 and surface.v[i].y<=84.5)
+		assert(profiles.has(expected) and profiles.has(6) and profiles.has(4))
+	var selected := {}
+	for year in [1930, 1998]:
+		var count := 0
+		for i in 1024:
+			var id := str(1000000000+i+year*10000)
+			var b := volume(id,year,7 if year==1930 else 65)
+			var fam: String = world._family("office",year,40,0,id,"",b.height)
+			if fam.get_slice("#",0)=="harbor":
+				b.ring = [[100,5],[132,7],[130,34],[98,32]]
+			if fam.get_slice("#",0)=="avenue":
+				# A rotated 18.5 x 10 m slab. A square crown cannot fit here.
+				b.ring = [[10,62],[16,54],[30.8,65.1],[24.8,73.1]]
+			var ring := World._ring2(b.ring)
+			var fit: Dictionary = world._skyline_profile(b,ring,fam)
+			assert(fit==world._skyline_profile(b,ring,fam))
+			if fit.is_empty(): continue
+			count+=1
+			if selected.has(fit.part): continue
+			if fit.part=="AvenueLantern":
+				assert(is_equal_approx(fit.factor,1.0))
+				assert(world._skyline_profile(b,World._ring2([[0,0],[20,0],[20,6],[0,6]]),fam).is_empty())
+			selected[fit.part]=id
+			world.P.buildings.append(b)
+			assert(world._skyline_profile(b,ring,"ind4").is_empty())
+			var narrow: Dictionary = world._skyline_profile(b,World._ring2([[0,0],[8,0],[8,50],[0,50]]),fam)
+			if fit.part=="AvenueLantern":
+				assert(is_equal_approx(narrow.factor,6.0/7.0))
+			else: assert(narrow.is_empty())
+			assert(world._skyline_profile(b,World._ring2([[0,0],[30,0],[30,30],[18,30],[18,4],[12,4],[12,30],[0,30]]),fam).is_empty())
+			var lower := b.duplicate()
+			lower.height=60.0
+			assert(world._skyline_profile(lower,ring,fam).is_empty())
+			world.top_of_bbl[id]=180.0
+			assert(world._skyline_profile(b,ring,fam).is_empty())
+			world.top_of_bbl.erase(id)
+		assert(count>0 and count<230)
+		print("Selected ",count,"/1024 seeded ",year," 40-floor offices")
+	assert(selected.size()==4 and selected.has("HarborCrown"))
+	# A broad, slightly skewed postwar roof. Find a generated precast tower
+	# independent of the city seed and leave lower levels and narrow roofs alone.
+	for i in 256:
+		var b := volume(str(2000000000+i),1978,45)
+		var fam: String = world._family("office",1978,40,0,b.bbl,"",b.height)
+		if fam.get_slice("#",0)!="waffle": continue
+		b.ring=[[44,58],[108,61],[105,88],[43,85]]
+		var plate := World._ring2(b.ring)
+		var fit: Dictionary = world._skyline_profile(b,plate,fam)
+		assert(fit.part=="WafflePenthouse" and fit.aspect>1.0)
+		assert(fit==world._skyline_profile(b,plate,"waffle#ash"))
+		assert(world._skyline_profile(b,World._ring2([[0,0],[40,0],[40,15],[0,15]]),fam).is_empty())
+		var low := b.duplicate()
+		low.height=80.0
+		assert(world._skyline_profile(low,plate,fam).is_empty())
+		selected[fit.part]=b.bbl
+		world.P.buildings.append(b)
+		break
+	assert(selected.size()==5)
+	var lm := volume("landmark",1930,136)
+	world.P.buildings.append(lm)
+	world.landmark_bbls[lm.bbl]=true
+	world._build_buildings()
+	assert(world.skyline_roofs.size()==selected.size())
+	# The same lightweight pier serves every floor. Check a rotated
+	# twelve-bay wall including the double-height lobby and cap clearance.
+	for family in ["avenue","waffle#ash"]:
+		var part := "AvenuePier" if family=="avenue" else "WafflePier"
+		assert(part in world.finish_meshes)
+		var bounds: AABB = world.finish_meshes[part].get_aabb()
+		assert(is_equal_approx(bounds.size.y,1.0) and bounds.size.z<0.5)
+		world._shaft_piers(Vector2.ZERO,Vector2(0,43.21),0.0,70.0,family)
+		assert(world.finish_batch[part].size()==5)
+		for instance in world.finish_batch[part]:
+			var box: AABB = instance[0]*bounds
+			assert(box.position.y>=7.09 and box.end.y<70.0)
+			assert(box.position.z>=-43.21 and box.end.z<=0.0)
+			assert(box.end.x>0.39)
+		world.finish_batch.clear()
+	# Concentric setbacks retain two central axes and symmetric outer bays.
+	for width in [14.5,18.4,25.5,33.6,39.0,47.2,54.2,125.0]:
+		var axes: PackedFloat32Array = world._avenue_axes(width)
+		assert(axes.size()%2==0)
+		for i in range(axes.size()):
+			assert(is_equal_approx(axes[i]+axes[-i-1],width))
+			if i>0: assert(axes[i]-axes[i-1]>2.5)
+		if width>20.0:
+			assert(absf(axes[axes.size()>>1]-width*0.5-6.3)<0.001)
+	# Test the paired planes at a right angle to the default wall axis.
+	for family in ["avenue","avenue#blue"]:
+		var face := World.MB.new()
+		var edge := Vector2(0,43.21)
+		world._shaft_piers(Vector2.ZERO,edge,0.0,96.0,family,true)
+		var spine: AABB = world.finish_meshes["AvenueSpine"].get_aabb()
+		assert(world.finish_batch["AvenueSpine"].size()==4)
+		for instance in world.finish_batch["AvenueSpine"]:
+			var box: AABB = instance[0]*spine
+			assert(box.position.z>-43.21 and box.end.z<0 and box.end.x>0.85)
+		world.finish_batch.clear()
+		world._avenue_bays(face,Vector2.ZERO,edge,0.0,96.0,family,Color.WHITE,Color.WHITE,Color.WHITE,Color.WHITE)
+		var glass: Dictionary = face.surf[world.wall_mat]
+		assert(glass.v.size()==24)
+		for point in glass.v:
+			assert(point.y>=7.09 and point.y<96.0 and point.x>=0.0 and point.x<=0.83)
+		assert(glass.n[0].z*glass.n[6].z<0.0)
+	# Exchange fins are shaft-scale only. They sit on the glass pressure
+	# caps and never double up on the player's per-storey BronzeCap kit.
+	var fin: Mesh = world.finish_meshes["ExchangeFin"]
+	assert(fin.get_surface_count()==1 and fin.get_faces().size()<=300)
+	var bounds: AABB = fin.get_aabb()
+	assert(is_equal_approx(bounds.size.y,1.0) and bounds.size.x<=0.35)
+	for family in ["exchange","exchange#carbon"]:
+		for length in [8.0,36.49,240.0]:
+			world._shaft_piers(Vector2.ZERO,Vector2(0,length),15.0,96.0,family)
+			var fins: Array = world.finish_batch.get("ExchangeFin",[])
+			assert(fins.size()==(0 if length<10 else (5 if length<100 else 8)))
+			var panes := 2*floori(length/3.04)
+			var previous := 0
+			for instance in fins:
+				var box: AABB = instance[0]*bounds
+				assert(box.position.y>=14.99 and box.end.y<96.0)
+				assert(box.end.x>0.5 and box.end.x<0.52)
+				var pane: float = -instance[0].origin.z*panes/length
+				assert(is_equal_approx(pane,roundf(pane)) and pane>previous and pane<panes)
+				previous=roundi(pane)
+			world.finish_batch.clear()
+		var ring := World._ring2([[300,100],[336.49,100],[336.49,124],[300,124]])
+		for player in [false,true]:
+			var mb = World.MB.new()
+			world._volume(mb,ring,0,96,family,Color.WHITE,false,false,true,World.G_LOBBY,2026,"fin",100,true,player)
+			assert(world.finish_batch.has("ExchangeFin")!=player)
+			assert(world.finish_batch.has("BronzeCap")==player)
+			if not player:
+				var cell := MeshInstance3D.new()
+				world._finish_cell(cell)
+				assert(cell.get_child_count()==1)
+				var batch = cell.get_child(0)
+				for quality in ["low","medium","high","max","extreme","ultra"]:
+					world.finish_quality=quality
+					world._finish_range(batch)
+					assert(batch.visible and batch.visibility_range_end==0)
+				cell.free()
+			world.finish_batch.clear()
+	print("PASS generated Exchange fins, width cap, preset visibility and player separation")
+	var chunk = world.chunks["0,0"]
+	var seen := {}
+	for node in chunk.get_children():
+		var part: String = node.get_meta("italianate","")
+		if not part in selected: continue
+		var id: String = selected[part]
+		var profile: Dictionary = world.skyline_roofs[id]
+		var ring: PackedVector2Array = profile.volume.r2
+		var xf := Transform3D(Basis(Vector3(profile.axis.x,0,-profile.axis.y)*profile.factor*profile.aspect,
+			Vector3.UP*minf(profile.factor,1.0),Vector3(profile.axis.y,0,profile.axis.x)*profile.factor),profile.at)
+		# The dummy headless driver returns zero bounds. GL gives real instance transforms.
+		if node.multimesh.get_aabb().has_volume():
+			assert(node.multimesh.get_instance_transform(0).is_equal_approx(xf))
+		assert(node.multimesh.instance_count==1)
+		var mesh: Mesh = node.multimesh.mesh
+		var triangles := 0
+		var peak := 0.0
+		for i in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(i)
+			triangles+=arr[Mesh.ARRAY_INDEX].size()/3
+			for v in arr[Mesh.ARRAY_VERTEX]:
+				var pt: Vector3 = xf*v
+				assert(pt.is_finite() and pt.y>=141.99)
+				var point := Vector2(pt.x,-pt.z)
+				assert(Geometry2D.is_point_in_polygon(point,ring))
+				if part in ["WafflePenthouse","HarborCrown"]:
+					for j in ring.size():
+						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
+						assert(nearest.distance_to(point)>=0.999)
+				peak=maxf(peak,pt.y-142)
+		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)
+		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
+		if part=="WafflePenthouse": assert(absf(peak-11.5)<0.01)
+		for quality in ["low","medium","high","max","extreme","ultra"]:
+			world.set_finish_quality(quality,false)
+			assert(node.is_visible_in_tree() and node.visibility_range_end==0.0)
+		for kind in ["machine_room","rtu","cooling_tower","tank","deck_planter","deck_pergola","deck_umbrella"]:
+			for owners in world.prop_own.get(kind,{}).values():
+				assert(not id in owners)
+		print(part," triangles=",triangles," surfaces=",mesh.get_surface_count()," height=",peak)
+		seen[part]=true
+	assert(seen.size()==selected.size())
+	for id in selected.values(): world.dyn[id]={"bbl":id,"h":0.0}
+	world._build_cell("0,0")
+	for node in world.chunks["0,0"].get_children():
+		assert(not node.get_meta("italianate","") in selected)
+	world.dyn.clear()
+	world._build_cell("0,0")
+	var rebuilt := 0
+	for node in world.chunks["0,0"].get_children():
+		if node.get_meta("italianate","") in selected: rebuilt+=node.multimesh.instance_count
+	assert(rebuilt==selected.size())
+	print("PASS skyline coverage, roof fit, equipment, visibility, replacement and rebuild")
+	quit()

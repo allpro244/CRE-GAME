@@ -564,8 +564,11 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
  * `bw-native-reads` = "1", or BW_NATIVE_READS=1 (Node).
  */
 function nativeReadsAsked(): boolean {
-  try { if (new URLSearchParams(globalThis.location?.search ?? "").get("native-reads") === "1") return true; } catch { /* no location */ }
-  try { if (globalThis.localStorage?.getItem("bw-native-reads") === "1") return true; } catch { /* no storage */ }
+  // on by default in the page (owner, 2026-12-18); `?native-reads=0` or localStorage "0" turns it off. Node (tests)
+  // keeps it off unless BW_NATIVE_READS=1. It answers only where the native engine is there (the desktop app).
+  try { if (new URLSearchParams(globalThis.location?.search ?? "").get("native-reads") === "0") return false; } catch { /* no location */ }
+  try { if (globalThis.localStorage?.getItem("bw-native-reads") === "0") return false; } catch { /* no storage */ }
+  if (typeof (globalThis as { document?: unknown }).document !== "undefined") return true;
   return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_NATIVE_READS === "1";
 }
 const NATIVE_READS = nativeReadsAsked();

@@ -4,7 +4,7 @@ import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
 import { developableSites } from "@/ui/developable";
 import { sf } from "@/ui/format";
-import { FIRM_TINT, HOLDER_TINT } from "@/map/MapView";
+import { FIRM_TINT, HOLDER_TINT } from "@/ui/ownerTints";
 import "./mapHudLegend.css";
 
 /**

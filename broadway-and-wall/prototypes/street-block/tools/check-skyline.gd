@@ -15,6 +15,22 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
+	# Both equipment screen profiles share the cornice material. The
+	# cover must not extend the height of the original plant enclosure.
+	for family in ["parksouth#slate","madison#bronze"]:
+		var equipment = World.MB.new()
+		var ring := World._ring2([[0,0],[18,0],[18,14],[0,14]])
+		var screen := {"tiers":[],"mansard":[],"screen":[ring,80.0,84.5]}
+		world._crown(equipment,screen,family,Color.WHITE,1998)
+		assert(equipment.surf.size()==1)
+		var surface = equipment.surf[world.cornice_mat]
+		var expected := 7 if family=="parksouth#slate" else 6
+		var profiles := {}
+		for i in surface.v.size():
+			var profile := roundi(surface.c[i].a*255)
+			profiles[profile] = true
+			assert(surface.v[i].y>=80.0 and surface.v[i].y<=84.5)
+		assert(profiles.has(expected) and profiles.has(6) and profiles.has(4))
 	var selected := {}
 	for year in [1930, 1998]:
 		var count := 0

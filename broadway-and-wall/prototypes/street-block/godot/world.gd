@@ -2888,7 +2888,14 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void
 		var all := []
 		for v in sc[0]: all.append(true)
 		var lc: Color = style_info.get(fam, {}).get("trim", _lin("9a9c9c"))
-		_band(mb, sc[0], all, sc[1], sc[2], 0.05, lc * 0.75, 4)
+		var profile := 7 if style_info[fam].curtain else 6
+		# The recessed exhaust band remains legible when the blades
+		# are too small to resolve. Keep the cap within the old height.
+		var hood: float = sc[2]-0.12
+		var grille := hood-minf(0.86,(sc[2]-sc[1])*0.23)
+		_band(mb,sc[0],all,sc[1],grille,0.14,lc,profile)
+		_band(mb,sc[0],all,grille,hood,0.04,lc*0.34,6)
+		_band(mb,sc[0],all,hood,sc[2],0.23,lc,4)
 
 
 # Piers at `spacing` along every edge of a ring from y0 to y1, standing `d` proud, each topped by a

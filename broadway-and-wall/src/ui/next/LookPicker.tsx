@@ -14,8 +14,8 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { deskFacadeThumb } from "@/ui/deskMeasure";
-import { FACADE_STYLES, OFF_THE_DESK, FACADE_GROUPS, TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor, type FacadeGroup } from "@/map/real/RealCity";
+import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor } from "@/map/real/RealCity";
+import { FACADE_STYLES, FACADE_GROUPS, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/shared/engineTypes";
@@ -95,12 +95,10 @@ export function Sec({ title, note, children }: { title: string; note?: React.Rea
   );
 }
 
-/** A facade's picture from the pattern book, in this town's paint (RealCity facadeThumb, no map needed). */
-function thumbOf(key: string): string | null {
-  try { return deskFacadeThumb(key); } catch { return null; }
-}
+/** A facade's swatch: the wall paint Godot draws it in, banded with its trim. */
+const swatchOf = (v: { wall: string; trim: string }) => ({ background: `linear-gradient(${v.wall} 0 72%, ${v.trim} 72% 82%, ${v.wall} 82%)` });
 /** Whether a chosen facade is a curtain wall (glass group); false for "Fits the street". */
-const glassFrontOf = (facade: string | undefined) => FACADE_STYLES.find((f) => f.key === facade?.split("#")[0])?.group === "glass";
+const glassFrontOf = (facade: string | undefined) => styleOf(facade)?.group === "glass";
 /** A trim paint as the swatch shows it: the paint's tint over a stone base. */
 const paintCss = (rgb: number[]) => `rgb(${[214, 206, 190].map((b, i) => Math.round(Math.min(255, b * (rgb[i] ?? 1)))).join(",")})`;
 
@@ -206,13 +204,13 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
 
   // the web catalogue is ~100 facades: one family at a time (owner, Oct 2026: "right now its crazy")
   // the near duplicates are off the menu, unless this design already wears one
-  const onDesk = (f: { key: string }) => !OFF_THE_DESK.has(f.key) || f.key === design.facade?.split("#")[0];
-  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors && onDesk(f));
+  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
   const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
-  const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0])?.group ?? "street");
+  const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => styleOf(design.facade)?.group ?? "street");
   const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
-  const styleNow = FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0]);
-  const variantNow = +(design.facade?.split("#")[1] ?? 0);
+  const styleNow = styleOf(design.facade);
+  // a facade saved before the desk matched Godot ("brick#3") is drawn as its family
+  const variantNow = design.facade && drawn(design.facade) ? design.facade : styleNow?.key;
   // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02): "Fits the street" keeps it shut
   const [picking, setPicking] = useState(() => !!design.facade);
   const showCatalogue = picking || !!design.facade;
@@ -262,13 +260,13 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   // the map will draw: none on a curtain wall
   const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? design.facade?.split("#")[0];
   const glassFront = fits ? fits.includes("front:glass") : glassFrontOf(famNow);
-  const secondMats = famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"];
+  const secondMats = (famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"]).filter(drawn);
   const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
   const secondShown = design.second && !secondMats.includes(design.second.facade) ? [...secondMats, design.second.facade] : secondMats;
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
-  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow && onDesk(f));
+  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
 
   return (
     <div className="build-desk bd-look">
@@ -297,26 +295,25 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           </div>
           <div className="bd-cards">
             {allStyles.map((f) => {
-              const on = design.facade?.split("#")[0] === f.key, tall = f.maxFloors < floors, th = thumbOf(f.key);
+              const on = styleNow?.key === f.key, tall = f.maxFloors < floors;
               return (
                 <button key={f.key} type="button" className={"bd-card" + (on ? " on" : "")} aria-pressed={on} disabled={tall}
                   title={tall ? `${f.era} · up to ${f.maxFloors} floors` : f.era} onClick={() => pickFacade(f.key)}>
-                  <span className={"bd-card-img" + (th ? "" : " none")} style={th ? { backgroundImage: `url(${th})` } : undefined} aria-hidden />
+                  <span className="bd-card-img" style={swatchOf(f.variants[0])} aria-hidden />
                   <span className="bd-card-name">{f.name}</span>
                   <span className="bd-card-era">{tall ? `Up to ${f.maxFloors} floors` : f.era}</span>
                 </button>);
             })}
           </div>
           {styleNow && !product && styleNow.variants.length > 1 && <>
-            <div className="bd-sub-h">Colourway</div>
+            <div className="bd-sub-h">Variant</div>
             <div className="bd-swatches">
-              {styleNow.variants.map((v, i) => {
-                const k = i ? `${styleNow.key}#${i}` : styleNow.key, th = thumbOf(k);
+              {styleNow.variants.map((v) => {
                 return (
-                  <button key={v} type="button" className={"bd-sw" + (variantNow === i ? " on" : "")} aria-pressed={variantNow === i} title={v}
-                    onClick={() => setDesign({ facade: i ? k : styleNow.key })}>
-                    <span className={"bd-sw-img" + (th ? "" : " none")} style={th ? { backgroundImage: `url(${th})` } : undefined} aria-hidden />
-                    <span className="bd-sw-name">{v}</span>
+                  <button key={v.key} type="button" className={"bd-sw" + (variantNow === v.key ? " on" : "")} aria-pressed={variantNow === v.key} title={v.name}
+                    onClick={() => setDesign({ facade: v.key })}>
+                    <span className="bd-sw-img" style={swatchOf(v)} aria-hidden />
+                    <span className="bd-sw-name">{v.name}</span>
                   </button>);
               })}
             </div>

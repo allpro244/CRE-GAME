@@ -115,7 +115,7 @@ function centreOf(L: DeskLots, bbl: string, lot: P2[]): P2 {
 export type LotForm = { key: string; name: string; blurb: string; retained: number; skin: number; plan: number[][][]; foot: number[][] };
 
 /** The forms this lot takes at this height, measured against the plain block (the Build desk's Form row). */
-export function formsOn(L: DeskLots, bbl: string, floors: number, cov: number, cls: string, year: number): LotForm[] {
+export function formsOn(L: DeskLots, bbl: string, floors: number, cov: number, cls: string, year: number, savedForm?: string): LotForm[] {
   const lot = L.ring(bbl);
   if (!lot) return [];
   const footprint = schemeFootprint(lot, cov, centreOf(L, bbl, lot)) as P2[];
@@ -125,7 +125,7 @@ export function formsOn(L: DeskLots, bbl: string, floors: number, cov: number, c
   // towers read as what they are; a side view draws them as the block
   const r2 = (r: P2[]) => r.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
   type T = { ring: P2[]; base: number; top: number };
-  return formsFor({ bbl, footprint, lotRing: lot, hM, year, klass: cls, floors })
+  return formsFor({ bbl, footprint, lotRing: lot, hM, year, klass: cls, floors, savedForm })
     .map((f: { key: string; name: string; blurb: string; retained: number; skin: number; tiers: T[] }) => {
       const z = hM * 0.6;
       let at = f.tiers.filter((t) => t.base <= z && t.top > z);

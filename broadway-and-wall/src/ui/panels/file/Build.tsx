@@ -575,6 +575,14 @@ const areaOf = (retained: number) => { const cut = Math.round((1 - Math.min(1, r
 const oneStep = (floors: number): StackTier[] => { const up = Math.max(1, Math.round(floors / 3)); return [{ floors: floors - up, insetFt: 0 }, { floors: up, insetFt: 10 }]; };
 const sfShort = (x: number) => x >= 10000 ? `${Math.round(x / 1000)}k sf` : `${(Math.round(x / 100) * 100).toLocaleString()} sf`;
 
+function BayPlan({ ring }: { ring: number[][] }) {
+  const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return <svg className="pf-shape-sil" aria-hidden viewBox={`${x-1} ${y-1} ${Math.max(...xs)-x+2} ${Math.max(...ys)-y+2}`}>
+    <polygon fill="currentColor" points={ring.map(p => p.join(",")).join(" ")} />
+  </svg>;
+}
+
 /** A building's outline from the city's floor-by-floor measure, fitted to a small box (the Shape row's pictures). */
 function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
   const w = 40, h = 40;
@@ -595,13 +603,13 @@ function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
   );
 }
 
-/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, or its sculpture. Plan shapes were removed (owner, 2026-12-14). */
+/** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, or its sculpture. Show the bays in plan so the recess is visible. */
 type FormGroup = "setbacks" | "sculpted" | "landmarks";
-const SCULPTED_FORMS = new Set(["shifted", "twist", "pedestal", "jenga", "turned"]);
+const SCULPTED_FORMS = new Set(["twinbays", "twist", "jenga"]);
 const groupOf = (k: string): FormGroup => (SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
 const GROUPS: { key: FormGroup; name: string; blurb: string }[] = [
   { key: "setbacks", name: "Setbacks", blurb: "The building steps in as it rises. Drawn from the side." },
-  { key: "sculpted", name: "Sculpted", blurb: "Blocks slid, turned or lifted off the ground. Drawn from the side." },
+  { key: "sculpted", name: "Sculpted", blurb: "Projecting bays, twisting towers and offset floors." },
   { key: "landmarks", name: "Landmarks", blurb: "A signature tower of its year, with its own top. It is priced as the plain block; your steps on it are priced." },
 ];
 /** the group last looked at, so the Shape tab opens where the player left it */
@@ -721,7 +729,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
           {group === "landmarks"
             ? sigs.map(({ f, m: lm, no }) => card(f.key, onKey === `sig:${f.key}`, <Silhouette m={lm} floors={site.floors} />, f.name, "as the block", landmarked(f.key), () => act(["sig", f.key]), f.blurb, no))
             : inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
-              <Silhouette m={fm} floors={site.floors} />,
+              f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
               f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
         </div>
       </div>

@@ -329,6 +329,8 @@ func _update() -> void:
 		_haze = 0.6 + oc * 1.5 + pr * (5.0 if weather == "snow" else 3.0)
 		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
 		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
+	if is_instance_valid(world) and world.has_method("set_finish_quality"):
+		world.set_finish_quality(world.finish_quality, _snow>0.1 or month in [12,1,2])
 	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
 
 	# sky

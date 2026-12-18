@@ -539,10 +539,14 @@ func _place_map_camera() -> void:
 	focus.y = lerp(float(V["camera"]["eye"]), 0.0, s)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	cam.look_at_from_position(focus + dir * dist, focus, Vector3.UP)
-	# shadows reach as far as the view needs: a street up close, the city from above
-	sun.directional_shadow_max_distance = clamp(dist * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
+	_set_map_lighting_range(dist)
+
+
+# A fixed review camera and an orbit camera must share shadow and fog ranges.
+func _set_map_lighting_range(distance_m: float) -> void:
+	sun.directional_shadow_max_distance = clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
 	if atmo:
-		atmo.set_view_dist(dist)
+		atmo.set_view_dist(distance_m)
 
 
 func _unhandled_input(e: InputEvent) -> void:

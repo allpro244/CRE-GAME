@@ -844,6 +844,7 @@ func _rebuild_pick() -> void:
 func _one_shot(out: String) -> void:
 	status.text = ""
 	var frames := 12
+	var eye_range := -1.0
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() < 2:
@@ -868,7 +869,7 @@ func _one_shot(out: String) -> void:
 				for l in district_labels + near_labels + badges:
 					l.visible = false
 				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
-				sun.directional_shadow_max_distance = 400.0
+				eye_range = cam.global_position.distance_to(Vector3(float(v[3]), float(v[5]), -float(v[4])))
 			"--walk":   # --walk=x,y,yaw_deg[,pitch_deg]: stand on the street there
 				var w := kv[1].split(",")
 				focus = Vector3(float(w[0]), 0, -float(w[1]))
@@ -906,6 +907,8 @@ func _one_shot(out: String) -> void:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
 				pass
+	if eye_range > 0.0:
+		_set_map_lighting_range(eye_range)
 	_hero_shot()
 	# A staged district can span more dirty cells than --frames. Finish
 	# those meshes before the shot without changing the live frame budget.

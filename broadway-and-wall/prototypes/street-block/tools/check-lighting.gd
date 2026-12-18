@@ -113,7 +113,7 @@ func run() -> void:
 	# Avoid flat black and white intervals at either end of the grade.
 	for gold in [0.0, 0.5, 1.0]:
 		for cloud in [0.0, 1.0]:
-			for contrast in [0.06, 0.18]:
+			for contrast in [0.06, 0.18, 0.28]:
 				scene.atmo._grade(gold,cloud,contrast)
 				var curve: Gradient = scene.env.adjustment_color_correction.gradient
 				var previous := curve.sample(0.0)

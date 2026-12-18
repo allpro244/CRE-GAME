@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern", "AvenuePier", "WafflePier", "ExchangeFin"]:
+	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "AvenuePier", "WafflePier", "ExchangeFin"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1470,10 +1470,13 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 				var y := maxf(lo,f*FLOOR_M)
 				var z := minf(top,(f+step)*FLOOR_M)
 				for j in folds:
-					var a := p+e*(float(j)/folds)
-					var b := p+e*(float(j+1)/folds)
+					# Leave a full-height flat strip between the raised glass
+					# bays. It reflects a different angle from either return.
+					var reveal := 0.0 if detailed else (0.14 if folded else 0.18)
+					var a := p+e*((float(j)+reveal)/folds)
+					var b := p+e*((float(j+1)-reveal)/folds)
 					var phase := sin(j*1.9+f*0.57)
-					var tip := a.lerp(b,0.5+0.19*phase)+n*minf(length/folds*0.16,1.55 if folded else 0.68)
+					var tip := a.lerp(b,0.5+0.19*phase)+n*minf(length/folds*0.16,1.55 if folded else 0.68)*(1.0-2.0*reveal)
 					if folded and detailed:
 						for level in range(f,last):
 							_finish("FacetFin",g3(tip.x,tip.y,level*FLOOR_M),t)
@@ -2878,15 +2881,15 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		return {}
 	var key := fam.get_slice("#", 0)
 	var historic := key in ["artdeco", "gothic"]
-	if not historic and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil"]:
+	if not historic and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}
 	if _h(bbl + ":skyline") >= (0.19 if historic else 0.15):
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
 		return {}
-	# Both Blender meshes are 20 m square. Fit the entire circumscribed
-	# circle, including on irregular roofs, and clear the parapet by 1 m.
+	# Orient the enclosure along the longest edge. Square crowns must fit
+	# their full 20 m base inside a circle with 1 m parapet clearance.
 	var radius := INF
 	var edge := Vector2.ZERO
 	for i in ring.size():
@@ -2895,11 +2898,25 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		if (q-p).length_squared() > edge.length_squared():
 			edge = q-p
 		radius = minf(radius, c.distance_to(Geometry2D.get_closest_point_to_segment(c,p,q)))
-	var factor := minf((radius-1.0)/sqrt(200.0), minf(1.0,h/120.0))
-	if factor < 0.45:
-		return {}
-	return {"volume":b, "part":"SkylineCrown" if historic else "SkylineLantern",
-		"at":g3(c.x,c.y,h), "axis":edge.normalized(), "factor":factor}
+	var axis := edge.normalized()
+	var part := "SkylineCrown" if historic else "SkylineLantern"
+	var factor := minf(1.0,h/120.0)
+	if key=="avenue":
+		# The long, narrow 16 x 7 m lantern fits slab towers. Project its
+		# half-extents onto each roof edge normal, retaining 1 m of walkway.
+		part = "AvenueLantern"
+		var roof := _ccw(ring)
+		for i in roof.size():
+			var e := roof[(i+1)%roof.size()]-roof[i]
+			if e.length_squared()<0.0001: continue
+			var n := Vector2(e.y,-e.x).normalized()
+			var reach := 8.0*absf(axis.dot(n))+3.5*absf(axis.cross(n))
+			factor = minf(factor,((roof[i]-c).dot(n)-1.0)/reach)
+		if factor<0.7: return {}
+	else:
+		factor = minf(factor,(radius-1.0)/sqrt(200.0))
+		if factor<0.45: return {}
+	return {"volume":b, "part":part, "at":g3(c.x,c.y,h), "axis":axis, "factor":factor}
 
 
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:

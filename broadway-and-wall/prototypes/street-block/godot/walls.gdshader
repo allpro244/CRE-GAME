@@ -1451,8 +1451,12 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	band = mix(band,h/c.fh,floor_avg);
 	float soft = slab_filter(c,dy);
 	float gain = mix(1.0,backing_gain(c,dx),soft);
-	Surf panel = flat_surf(mix(c.accent*0.86,c.FD.rgb*0.46,0.45*soft)*gain,0.35);
-	panel.metal = 0.4;
+	// Enamel sits behind the same outer lite as the vision glass.
+	// Preserve the coating across the floor edge, including unresolved bands.
+	Surf lite = coated_pane(c,1.0-pane_avg,mix(1.8,1.0,far_mix));
+	Surf panel = lite;
+	panel.alb = mix(c.accent*0.42,panel.alb,0.72*soft)*gain;
+	panel.rough = 0.19;
 	if (band <= 0.0) return panel;
 
 	float id = suite_id(c);
@@ -1468,7 +1472,7 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 		vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy/c.d.z*0.11;
 		inside = mix(suite_interior(c,g,id,lit),inside,far_mix);
 	}
-	Surf pane = coated_pane(c,1.0-pane_avg,mix(1.8,1.0,far_mix));
+	Surf pane = lite;
 	float occupancy = mix(lit ? 1.0 : 0.0,mean_lit,max(avg,0.47*soft));
 	pane.emi = transmitted(c,inside,occupancy*(1.0-0.45*soft));
 	pane.alb *= gain*(0.69+0.27*smoothstep(0.0,0.65,lum(inside)));
@@ -2140,7 +2144,10 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	float aureole = pow(alignment,32.0)*district_clear*sky_fraction;
 	vec3 open_air = mix(district_horizon*vec3(0.22,0.26,0.34),sky*2.2,sky_fraction);
 	open_air += vec3(4.0,3.10,1.90)*aureole;
-	return vec4(mix(open_air,facade,weight), district_mix);
+	// The sky already contains cloud structure and a compact solar disc.
+	// Let it dominate open views and replace it only for an obstruction.
+	float clear_view = (1.0-weight)*sky_fraction;
+	return vec4(mix(open_air,facade,weight), district_mix*(1.0-0.94*clear_view));
 }
 
 void vertex() {

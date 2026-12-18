@@ -407,8 +407,8 @@ func _update() -> void:
 		sun.light_energy *= reference.srgb_to_linear().get_luminance() / sun.light_color.srgb_to_linear().get_luminance()
 	# Keep direct light distinct from the sky fill between late afternoon
 	# and sunset. Do not boost the diffuse sky or brighten overcast days.
-	var raking_sun := (1.0 - smoothstep(10.0, 24.0, el)) * (1.0 - dull)
-	sun.light_energy *= 1.0 + 0.34 * raking_sun
+	var raking_sun := (1.0 - smoothstep(13.0, 26.0, el)) * (1.0 - dull)
+	sun.light_energy *= 1.0 + 0.85 * raking_sun
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -435,6 +435,7 @@ func _update() -> void:
 	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)
+	env.ambient_light_energy *= 1.0 - 0.24 * raking_sun
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -480,7 +481,7 @@ func _update() -> void:
 	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
 	# Linear contrast clips dim windows and clouds before the LUT. Put
 	# midtone contrast into a bounded curve, preserving both endpoints.
-	var contrast := 0.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	var contrast := 0.1 + raking_sun * 0.14 + golden * 0.04 + dull * 0.04 - precip * 0.08
 	env.adjustment_contrast = 1.0
 	# under a grey sky there are no sun shadows: the form has to come from contact shadow
 	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes

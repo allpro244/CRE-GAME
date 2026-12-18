@@ -1,5 +1,5 @@
 """Blender -b -t 2 -P skyline.py
-Two original roof silhouettes with a common 20 m square mounting envelope.
+Two 20 m square roof modules and the narrower 16 m × 7 m Avenue lantern.
 Coordinates in Blender metres, Z up. glTF exports Y up, origin at roof centre.
 """
 from pathlib import Path
@@ -142,6 +142,64 @@ for s in range(4):
         rib(s,[(1.11,x,9.927,w,1.04,None),(6.96,x,9.927,w,1.04,'Aluminum'),
                (h,x,9.686,w,.55,'Aluminum')])
 save("SkylineLantern",12)
+
+# Avenue. Manhattan office crown with a two-stage intake screen and a
+# narrow roof monitor. Horizontal cooling blades turn the corners in
+# one continuous shell. At skyline distance their interrupted rhythm
+# and paired upright ribs distinguish it from the inclined glass lantern.
+material('Champagne',(.538,.463,.366),.83,.305)
+
+def rectangular_shell(rows):
+    # Successive rectangular rings, each shaded from the preceding ring.
+    sweep([[(-x,-y,z),(x,-y,z),(x,y,z),(-x,y,z)] for z,x,y,_ in rows],
+          [r[-1] for r in rows[1:]])
+
+def louver_stage(z,half_x,half_y,step):
+    # A dark plenum, four projecting blades with inclined returns, then
+    # a weather lip. Use the matte iron in the recesses to contrast the steel edges.
+    rows=[(z,half_x,half_y,None)]
+    for j in range(4):
+        h=z+(j+.72)*step
+        rows.extend([(h,half_x,half_y,'Iron'),
+                     (h-.135,half_x+.237,half_y+.237,'Iron'),
+                     (h+.012,half_x+.237,half_y+.237,'Champagne'),
+                     (h+.153,half_x,half_y,'Champagne')])
+    rows.append((z+4*step,half_x,half_y,'Iron'))
+    rectangular_shell(rows)
+
+rectangular_shell([(0,8,3.5,None),(.43,8,3.5,'Champagne'),
+                   (.49,7.88,3.38,'Champagne')])
+louver_stage(.49,7.41,2.91,1.26)
+rectangular_shell([(5.53,7.83,3.33,None),(5.85,7.83,3.33,'Champagne'),
+                   (6.14,6.95,3.05,'Champagne')])
+louver_stage(6.14,4.23,2.02,1.035)
+rectangular_shell([(10.28,4.59,2.38,None),(10.56,4.59,2.38,'Champagne'),
+                   (10.92,3.76,1.96,'Champagne'),
+                   (10.92,1.85,1.18,'Iron'),(13.35,1.85,1.18,'Spandrel'),
+                   (13.35,2.04,1.32,'Iron'),(13.80,2.04,1.32,'Champagne'),
+                   (14,1.80,1.08,'Champagne')])
+for side in (0,2):
+    for sign in (-1,1):
+        # These fold over the shoulder, framing the upper screen and
+        # continuing the satin flanges on the Avenue piers below.
+        rib(side,[(.43,sign*4.27,3.49,.408,.694,None),
+                  (5.68,sign*4.27,3.49,.408,.694,'Champagne'),
+                  (6.51,sign*4.27,2.56,.408,.694,'Champagne'),
+                  (10.66,sign*4.27,2.56,.408,.694,'Champagne')])
+        for x in (7.41,1.57):
+            rib(side,[(.43,sign*x,3.446,.306,.614,None),
+                      (5.85,sign*x,3.446,.306,.614,'Champagne')])
+        rib(side,[(6.04,sign*1.57,2.497,.291,.535,None),
+                  (10.48,sign*1.57,2.497,.291,.535,'Champagne')])
+        rib(side,[(10.84,sign*1.57,1.321,.246,.215,None),
+                  (13.55,sign*1.57,1.321,.246,.215,'Champagne')])
+for side in (1,3):
+    for base,top,depth in ((.43,5.83,7.96),(6.04,10.5,4.75)):
+        rib(side,[(base,0,depth,.49,.602,None),
+                  (top,0,depth,.49,.602,'Champagne')])
+assert max(abs(x) for x,y,z in vertices)<=8.00001
+assert max(abs(y) for x,y,z in vertices)<=3.50001
+save("AvenueLantern",14)
 
 bpy.ops.export_scene.gltf(filepath=str(kit/"skyline.glb"),export_format="GLB",
                           export_animations=False,export_yup=True)

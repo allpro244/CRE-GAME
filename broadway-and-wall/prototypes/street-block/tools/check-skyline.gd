@@ -21,17 +21,26 @@ func run() -> void:
 		for i in 1024:
 			var id := str(1000000000+i+year*10000)
 			var b := volume(id,year,7 if year==1930 else 65)
-			var ring := World._ring2(b.ring)
 			var fam: String = world._family("office",year,40,0,id,"",b.height)
+			if fam.get_slice("#",0)=="avenue":
+				# A rotated 18.5 x 10 m slab. A square crown cannot fit here.
+				b.ring = [[10,62],[16,54],[30.8,65.1],[24.8,73.1]]
+			var ring := World._ring2(b.ring)
 			var fit: Dictionary = world._skyline_profile(b,ring,fam)
 			assert(fit==world._skyline_profile(b,ring,fam))
 			if fit.is_empty(): continue
 			count+=1
 			if selected.has(fit.part): continue
+			if fit.part=="AvenueLantern":
+				assert(is_equal_approx(fit.factor,1.0))
+				assert(world._skyline_profile(b,World._ring2([[0,0],[20,0],[20,6],[0,6]]),fam).is_empty())
 			selected[fit.part]=id
 			world.P.buildings.append(b)
 			assert(world._skyline_profile(b,ring,"ind4").is_empty())
-			assert(world._skyline_profile(b,World._ring2([[0,0],[8,0],[8,50],[0,50]]),fam).is_empty())
+			var narrow: Dictionary = world._skyline_profile(b,World._ring2([[0,0],[8,0],[8,50],[0,50]]),fam)
+			if fit.part=="AvenueLantern":
+				assert(is_equal_approx(narrow.factor,6.0/7.0))
+			else: assert(narrow.is_empty())
 			assert(world._skyline_profile(b,World._ring2([[0,0],[30,0],[30,30],[18,30],[18,4],[12,4],[12,30],[0,30]]),fam).is_empty())
 			var lower := b.duplicate()
 			lower.height=60.0
@@ -41,12 +50,12 @@ func run() -> void:
 			world.top_of_bbl.erase(id)
 		assert(count>0 and count<230)
 		print("Selected ",count,"/1024 seeded ",year," 40-floor offices")
-	assert(selected.size()==2)
+	assert(selected.size()==3)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
 	world._build_buildings()
-	assert(world.skyline_roofs.size()==2)
+	assert(world.skyline_roofs.size()==selected.size())
 	# The same lightweight pier serves every floor. Check a rotated
 	# twelve-bay wall including the double-height lobby and cap clearance.
 	for family in ["avenue","waffle#ash"]:
@@ -127,6 +136,7 @@ func run() -> void:
 				assert(Geometry2D.is_point_in_polygon(Vector2(pt.x,-pt.z),ring))
 				peak=maxf(peak,pt.y-142)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
 		for quality in ["low","medium","high","max","extreme","ultra"]:
 			world.set_finish_quality(quality,false)
 			assert(node.is_visible_in_tree() and node.visibility_range_end==0.0)
@@ -135,7 +145,7 @@ func run() -> void:
 				assert(not id in owners)
 		print(part," triangles=",triangles," surfaces=",mesh.get_surface_count()," height=",peak)
 		seen[part]=true
-	assert(seen.size()==2)
+	assert(seen.size()==selected.size())
 	for id in selected.values(): world.dyn[id]={"bbl":id,"h":0.0}
 	world._build_cell("0,0")
 	for node in world.chunks["0,0"].get_children():
@@ -145,6 +155,6 @@ func run() -> void:
 	var rebuilt := 0
 	for node in world.chunks["0,0"].get_children():
 		if node.get_meta("italianate","") in selected: rebuilt+=node.multimesh.instance_count
-	assert(rebuilt==2)
+	assert(rebuilt==selected.size())
 	print("PASS skyline coverage, roof fit, equipment, visibility, replacement and rebuild")
 	quit()

@@ -32,3 +32,13 @@ vec2 cloud_plane(vec3 ray, float seconds) {
 float cloud_bank(vec2 uv) {
 	return fbm(uv * 0.42 + 7.0, 3);
 }
+
+// Shared endpoint for the sea mesh and the strip of sky below the far shore.
+// The camera clips the sea at 9 km. Both paths must return the same radiance
+// there, including the low sun's reflection and weather-dependent extinction.
+uniform vec3 distant_sea : source_color = vec3(0.42,0.50,0.56);
+uniform float sea_glare = 0.0;
+vec3 sea_at_distance(vec3 direction, vec3 sun) {
+	float forward = max(0.0,dot(direction.xz,sun.xz));
+	return distant_sea + sea_glare*vec3(1.0,0.79,0.52)*pow(forward,54.0);
+}

@@ -1133,16 +1133,28 @@ func toggle_fullscreen() -> void:
 
 
 var fitting := false
+var fit_again := false
+var fit_tries := 0
 func _fit_window(nudge := false) -> void:
+	# a resize that lands while one is being fitted is not dropped: it is fitted after (owner's PC,
+	# 2026-12-18: maximised or fullscreen, the city stayed drawn at the old 1280x720 in the top-left
+	# corner; Windows can finish a mode change several frames late, after the size was read)
 	if fitting:
+		fit_again = true
 		return
 	fitting = true
-	for i in 3:
-		await get_tree().process_frame
+	fit_again = false
 	var win := get_window()
 	var os_size := DisplayServer.window_get_size()
-	# (the one-pixel nudge after a Display change, #1516, is gone: on the owner's PC every nudge resized a
-	# screen-sized window and the web view twice more, and fullscreen flickered)
+	# wait until the OS size has held still for 3 frames (up to ~1 s), then fit to it
+	var still := 0
+	for i in 60:
+		await get_tree().process_frame
+		var now_size := DisplayServer.window_get_size()
+		still = still + 1 if now_size == os_size else 0
+		os_size = now_size
+		if still >= 3:
+			break
 	if win.size != os_size:
 		win.size = os_size
 	var vp := get_viewport()
@@ -1151,6 +1163,11 @@ func _fit_window(nudge := false) -> void:
 	await get_tree().process_frame
 	vp.scaling_3d_scale = sc
 	fitting = false
+	var off := DisplayServer.window_get_size() != os_size or Vector2i(vp.get_visible_rect().size) != os_size
+	fit_tries = fit_tries + 1 if off else 0
+	if (fit_again or off) and fit_tries < 5:
+		print("WINDOW fit again: os %s, viewport %s" % [DisplayServer.window_get_size(), vp.get_visible_rect().size])
+		_fit_window.call_deferred()
 	var scr := DisplayServer.window_get_current_screen()
 	print("WINDOW %s mode %d: os window %s at %s, Window %s, viewport %s, screen %s scale %.2f dpi %d, content scale %s/%s, 3D scale %.2f" % [
 		display, DisplayServer.window_get_mode(), os_size, DisplayServer.window_get_position(), win.size,

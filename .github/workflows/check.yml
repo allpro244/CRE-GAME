@@ -184,9 +184,9 @@ jobs:
           retention-days: 1
 
   # THE STANDING CHECKS ON RUST ALONE (TS_DELETE_MAP.md sections 3 and 6): what each keeps proving once src/engine/
-  # is deleted. No `pnpm engine` here on purpose: these harnesses load the typed Rust build through test/rs-engine.mjs
-  # (ENGINE=rs) and no TypeScript engine at all, so a step that still needs it fails here first. Runs where typed-build
-  # does (pushes to main), as the replays do; each harness's pull request carries its TypeScript-against-Rust proof.
+  # is deleted. These harnesses load the typed Rust build through test/rs-engine.mjs (there is no TypeScript engine). Runs where typed-build
+  # does (pushes to main). Each harness moved before the TypeScript engine was deleted carries its TypeScript-against-Rust
+  # proof in its pull request.
   # One job a harness, side by side.
   rust-only:
     needs: typed-build
@@ -219,6 +219,4 @@ jobs:
           path: ${{ runner.temp }}/typed-wasm
       - name: ${{ matrix.part }} on Rust alone (no TypeScript engine loaded)
         working-directory: broadway-and-wall
-        env:
-          ENGINE: rs
         run: RS_TYPED="$RUNNER_TEMP/typed-wasm" ${{ matrix.cmd }}

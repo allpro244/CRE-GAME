@@ -53,6 +53,14 @@ export function wrapperSpecs() {
 const EXTRA = {
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)
   executePurchase: { ret: "act", args: ["state", "parcels", "bbl", "json", "json", "json", "json", "json"] },
+  // arms whose wrappers left src/iface/gen when the page stopped calling them (#1616, #1618: a new game is dealt
+  // natively), with the signatures their wrappers had
+  newGame: { ret: "state", args: ["json", "parcels", "json", "json", "json"] },
+  firstListings: { ret: "state", args: ["state", "parcels", "json"] },
+  assignTenantFloors: { ret: "read", args: ["rec", "json"], undef: true },
+  isIronman: { ret: "read", args: ["state"] },
+  recastPayment: { ret: "read", args: ["json", "json"] },
+  siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
 };
 /** One-line helpers with no game state (TS_RETIRE_PLAN.md: they move with the types), as the engine writes them. */
 const PURE = {
@@ -109,7 +117,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
   let at = dir;
   if (copy) { at = mkdtempSync(join(tmpdir(), "rs-engine-")); cpSync(dir, at, { recursive: true }); }
   const rs = createRequire(import.meta.url)(join(at, "engine_rs.js"));
-  const specs = { ...wrapperSpecs(), ...EXTRA };
+  const specs = { ...EXTRA, ...wrapperSpecs() };
   const consts = sharedConstants();
   let town = null;        // { parcels, adjacency }
   let heldObj = null;     // the JS object whose copy Rust holds
@@ -312,12 +320,9 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
 }
 
 /**
- * THE ENGINE A STANDING HARNESS RUNS ON: the TypeScript bundle (test/.engine.mjs, checked fresh) by default, the game
- * on Rust alone with ENGINE=rs. One line in each harness ported to Rust (TS_DELETE_MAP.md section 3); when src/engine/
- * is deleted the default becomes Rust and the first branch goes.
+ * THE ENGINE A STANDING HARNESS RUNS ON: the game on Rust (the TypeScript engine is deleted, TS_RETIRE_PLAN.md step
+ * 5). Kept as the one entry the harnesses import, so a harness reads `const E = await harnessEngine()`.
  */
 export async function harnessEngine() {
-  if (process.env.ENGINE === "rs") return rsEngine();
-  (await import("./fresh.mjs")).assertFreshBundle();
-  return import(new URL("./.engine.mjs", import.meta.url).href);
+  return rsEngine();
 }

@@ -1,5 +1,5 @@
 // Moved from engine/negotiation.ts (TS_RETIRE_PLAN.md step 5): pure, no game state.
-import type { PartyRef } from "@/engine/types";
+import type { PartyRef } from "@/shared/types/engine/types";
 
 /** One key per party, for ids and lookups. */
 export function partyKey(p: PartyRef): string {

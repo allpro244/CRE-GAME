@@ -15,8 +15,9 @@ import type { ParcelTable } from "@/data/types";
 
 export function nativeActionsOn(): boolean {
   try {
-    if (new URLSearchParams(location.search).get("native-actions") === "1") return true;
-    return localStorage.getItem("bw-native-actions") === "1";
+    // on by default (owner, 2026-12-18); `?native-actions=0` or localStorage "0" turns it off
+    if (new URLSearchParams(location.search).get("native-actions") === "0") return false;
+    return localStorage.getItem("bw-native-actions") !== "0";
   } catch { return false; }
 }
 

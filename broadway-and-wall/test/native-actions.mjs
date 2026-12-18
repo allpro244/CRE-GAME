@@ -50,7 +50,10 @@ const lane = {
 // are read off the rs-action entry's own call: (s, ...a) or (s, parcels, ...a); `--actions a,b` runs those alone.
 const STORE = ["cancelRaise", "closeRaiseNow", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal",
   "buyListing", "sellStake", "buyOutPartner", "sellLandLeaseBack", "buyLandBack", "recapBuyout", "buyNote", "modifyNote", "fileOnNote", "declinePrivateAsk", "acceptPrivateBorrowQuote", "declinePrivateBorrowQuote", "contestLandmark", "fileVariance", "pullGroundOffer", "callFundCapital", "hangUpOnCall", "setStance", "setFlatsPricing", "setFlatsTerms", "setOps", "setMinLeaseSf", "setMinLeaseSfAll", "setLeasingHold",
-  "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "clearBuildToSuit", "delistPortfolio", "refinance", "placeMezz", "paydownLoan", "payOffLoan", "proposeBuildToSuit", "startProgram", "setOpsPolicy", "setSaleInstructions", "repricePortfolio", "serviceWorkout", "sellNote", "offerStreetBook", "offerTakePrivate", "discountedPayoff", "respondLOI", "fundTakesSiteShare", "distributeFund", "acceptSaleOffer", "acceptStreetBook", "buyPortfolio",
+  "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "clearBuildToSuit", "delistPortfolio", "refinance", "placeMezz", "paydownLoan", "payOffLoan", "proposeBuildToSuit", "startProgram", "setOpsPolicy", "setSaleInstructions", "repricePortfolio", "serviceWorkout", "sellNote", "offerStreetBook", "offerTakePrivate", "discountedPayoff",
+  // store actions M to Z, second batch (respondLoi .. repayCredit; rateCap is above)
+  "fundTakesSiteShare", "distributeFund", "acceptSaleOffer", "acceptStreetBook", "buyPortfolio",
+  "respondLOI", "repriceListing", "startRenovation", "openFacility", "refinanceFacility", "repayFacility", "releaseFromFacility", "raiseFund", "repayLoc",
   ...(process.env.NATIVE_MORE ?? "").split(",").filter(Boolean)];
 const NAMES = [];
 for (const name of arg("--actions")?.split(",") ?? STORE) NAMES.push(name);
@@ -100,9 +103,10 @@ function buyWithLoans(g) {
 const crossed = (x) => JSON.stringify(x, replacer);
 const MONTHS = Number(arg("--months", 2));
 const FUZZ = Number(arg("--fuzz", 0));
-// actions a short run only sees refused (a note sold to a bidder, a defaulted senior paid off below par): with no
+// actions a short run only sees refused (a note sold to a bidder, a defaulted senior paid off below par, the facility
+// repaid or a deed released from it, the line repaid): with no
 // --months or --seeds given, these also run on more seeds and months, so the default run sees each done
-const WIDE = { sellNote: 1, discountedPayoff: 1 };
+const WIDE = { sellNote: 1, discountedPayoff: 1, repayFacility: 1, releaseFromFacility: 1, repayLoc: 1 };
 const wideOn = !arg("--months") && !arg("--seeds") && NAMES.some((k) => WIDE[k]);
 const WIDE_SEEDS = [550991, 12007, 22], WIDE_MONTHS = 8;
 let n = 0, bad = shapeBad, chained = 0;

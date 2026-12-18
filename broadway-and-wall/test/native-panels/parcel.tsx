@@ -18,7 +18,6 @@ export default [
   ...each("Parcel panel", () => <ParcelPanel />),
   ...(["summary", "leasing", "money", "ops", "deal", "build", "history"] as const).map((tab) => ({
     ...at(`Parcel panel deed 0 ${tab}`, (c) => c.own[0], () => <ParcelPanel tab={tab} />),
-    ...(tab === "deal" ? { known: "asIfOwned: the Rust arm (actions/queries.rs) ignores the disclosure the screen passes and reads disclosure_for, null on your own deed; the Sale section's contractNoiYr then throws on the cached null" } : {}),
   })),
   at("House page", (c) => c.house, () => <PropertyPage />),
   ...each("Property desks", (b) => <><AssetHistory bbl={b} /><WorkoutDesk bbl={b} /><MinDealSize bbl={b} /><LettingOdds bbl={b} /><LeasingDesk bbl={b} /><ResidualRead bbl={b} /><AssembleCard bbl={b} /><LandDesk bbl={b} /></>),

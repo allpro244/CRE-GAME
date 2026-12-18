@@ -217,6 +217,12 @@ Store actions M to Z, first batch (20): refi, placeMezz, paydownLoan, payOffLoan
 setSaleInstructions, runBestAndFinal, takeBid, prebuild, sellPortfolio, repricePortfolioSale, pullPortfolio,
 serviceWorkout, offloadNote, offerStreetBook, takePrivate, payOffAtDiscount. sellNote and discountedPayoff are only
 refused in a 3-month run, so native-actions' default run also plays them on seeds 550991, 12007, 22 to month 8.
+Second batch (9; rateCap came in the A to L batch): respondLoi (now answers a promise; its three callers await it), reprice, renovate,
+openFacility, refiFacility, repayFacility, releaseFacility, raiseFund, repayCredit; repayFacility, releaseFromFacility
+and repayLoc join the wide run. Not moved, and why: closeRaiseNow (moved by #1587, not here); setGoal (newGoal is
+a read that builds the goal, not an action on the state); setBuyBox, toggleWatch, setNoUnsolicited, setAutoCure,
+setDepositBank, setCashMgmt, setDebtPolicy, setFundSplit (the page writes one field of `game`; no engine function);
+the rest of M to Z are page settings (no `game`).
 
 
 **What 2b still needs**

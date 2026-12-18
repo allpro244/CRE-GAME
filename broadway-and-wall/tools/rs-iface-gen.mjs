@@ -84,6 +84,20 @@ const HAND = {
   // its arm reads the quote afresh from the firm's id (the screen's quote is takePrivateQuote on the same state)
   "takeprivate:takePrivateTerms": { args: ["state", "parcels", "field:firmId", "json", "json"] },
   "books:pnlView": { args: ["state", "index:pnl"] },
+  // views.rs reads the fund and the month from the held state, and takes a balance snapshot or an exchange by its
+  // place in the state's list: the wrappers sent the objects whole, which the arms read as a number (a wrong answer
+  // from the native reads cache, test/native-reads.mjs)
+  "books:balanceSnapshotView": { args: ["index:balanceHistory"] },
+  "actions:exchangeTaxAtRisk": { args: ["index:exchanges"] },
+  "fund:waterfall": { args: ["is:fund", "json"] },
+  "fund:gpInterestInFund": { args: ["is:fund", "json"] },
+  "fund:fundDeployment": { args: ["is:fund", "is:month"] },
+  "fund:lpWouldEndPeriod": { args: ["is:fund", "is:month"] },
+  "fund:fundAdvanceCap": { args: ["is:fund"] },
+  // city.rs takes the budget lines by their name in econ.gov, and the government itself from the held state
+  "citygov:revTotal": { args: ["key:econ.gov"] },
+  "citygov:opSpend": { args: ["key:econ.gov"] },
+  "citygov:cityDebt": { args: ["is:econ.gov", "json"] },
   "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
   // the arm reads as the player: "you" accepts only the player's own street reader (another reader answers in TypeScript)
   "plans:ownReadOf": { args: ["state", "you", "rec", "bbl", "json", "json", "json", "unsent"] },

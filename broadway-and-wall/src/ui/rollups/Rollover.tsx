@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { START_YEAR } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
@@ -46,7 +47,7 @@ export function Rollover() {
     }
     const max = Math.max(1, ...years.map((y) => y.rent));
     return { years, totRent, beyondRent, hasMf, max };
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
 
   if (!roll || roll.totRent <= 0) return null;
   const { setPage } = useStore.getState();

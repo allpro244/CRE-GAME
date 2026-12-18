@@ -5,6 +5,7 @@
  * building's Money tab, where the refinance quotes are.
  */
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -64,7 +65,7 @@ const openLoan = (r: LoanRow) => { if (r.bbl) useStore.getState().openProperty(r
 export function CapitalLoans() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const rows = useMemo(() => loanRows(game, parcels), [game, parcels]);
+  const rows = useMemo(() => loanRows(game, parcels), [nativeReadsVersion(), game, parcels]);
   return (
     <div className="nx-place">
       <DataTable id="capital-loans" cols={cols} rows={rows} rowKey={(r) => r.key} onRow={openLoan} initialSort={{ col: "left", dir: 1 }} empty="No debt"
@@ -76,9 +77,9 @@ export function CapitalLoans() {
 export function CapitalOverview() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const rows = useMemo(() => loanRows(game, parcels), [game, parcels]);
+  const rows = useMemo(() => loanRows(game, parcels), [nativeReadsVersion(), game, parcels]);
   const book = debtBook(game);
-  const lim = useMemo(() => locLimit(game, parcels), [game, parcels]);
+  const lim = useMemo(() => locLimit(game, parcels), [nativeReadsVersion(), game, parcels]);
   const bal = rows.reduce((a, r) => a + r.balance, 0);
   const wRate = bal > 0 ? rows.reduce((a, r) => a + r.balance * r.rate, 0) / bal : null;
   const dated = rows.filter((r) => r.monthsLeft !== null);

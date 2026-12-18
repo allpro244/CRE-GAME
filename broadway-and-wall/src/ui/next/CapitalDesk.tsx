@@ -8,6 +8,7 @@
  * engine (engine/capplan.ts runs the tick's own step forward).
  */
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -63,7 +64,7 @@ export function CapitalDesk({ game, parcels, bbl, h }: { game: GameState; parcel
     const gav = ownedHoldingValue(game, parcels, h);
     const idx = h.condIdx ?? 0.6;
     return { gav, now: capRead(game, rec, idx), paths: capPaths(game, rec, h, gav, YEARS), progs: programRows(game, rec, h, gav, YEARS) };
-  }, [game, parcels, h, rec]);
+  }, [nativeReadsVersion(), game, parcels, h, rec]);
   // tenant pull only where the engine prices it (bands.ts returns 1 for a class it has no bands for)
   const pull = [now, ...paths.map((p) => p.end), ...progs.map((p) => p.end)].some((r) => Math.abs(r.draw - 1) > 1e-6);
   const plan = h.plan ?? 1;

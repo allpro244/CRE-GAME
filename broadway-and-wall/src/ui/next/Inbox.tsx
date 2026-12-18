@@ -3,6 +3,7 @@
  * that answer it on the row. Row body opens the thing.
  */
 import { useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { usd } from "@/ui/format";
@@ -25,7 +26,7 @@ export function useInbox(): { needs: InboxItem[]; later: InboxItem[] } {
     const all = derive(game, "next.inbox", () => buildInbox(game, parcels), [parcels]);
     const isLater = (i: InboxItem) => !i.pinned && (snoozed[i.key] ?? -1) > game.month;
     return { needs: [...all.filter((i) => !isLater(i)), ...moments], later: all.filter(isLater) };
-  }, [game, parcels, snoozed, moments]);
+  }, [nativeReadsVersion(), game, parcels, snoozed, moments]);
 }
 
 /**
@@ -74,7 +75,7 @@ function useMoments(): InboxItem[] {
         verbs: [{ label: "OK", run: () => useStore.setState({ milestoneFlash: null }) }] });
     }
     return out;
-  }, [y, goal, exit, dlv, flash, game]);
+  }, [nativeReadsVersion(), y, goal, exit, dlv, flash, game]);
 }
 
 export function inboxBadge(needs: InboxItem[]): number {

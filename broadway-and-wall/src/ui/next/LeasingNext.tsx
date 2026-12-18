@@ -9,6 +9,7 @@
  * building's empty space with its auto-lease rule beside it.
  */
 import { useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -111,7 +112,7 @@ interface RollRow { key: string; bbl: string; addr: string; name: string; fid?: 
 export function LeasingExpiring() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const ext = useMemo(() => new Map<string, ReturnType<typeof blendExtendQuote>>(), [game, parcels]);
+  const ext = useMemo(() => new Map<string, ReturnType<typeof blendExtendQuote>>(), [nativeReadsVersion(), game, parcels]);
   const rows = useMemo(() => {
     const out: RollRow[] = [];
     for (const h of Object.values(game.holdings)) {
@@ -127,7 +128,7 @@ export function LeasingExpiring() {
       });
     }
     return out;
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
   // WHAT GOING TO THE TENANT EARLY WOULD COST, ON THE ROW (owner, 2026-11-13:
   // "when a tenant is 1.5 years out, reach out and ask if they want to
   // extend"). The button was there with no terms beside it and answered an

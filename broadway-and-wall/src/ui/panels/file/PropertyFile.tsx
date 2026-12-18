@@ -272,7 +272,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     const m = new Map<number, number>();
     for (const x of f.tenants) if (x.extend) m.set(x.idx, x.extend.newEndM);
     return m;
-  }, [f, showGhosts]);
+  }, [nativeReadsVersion(), f, showGhosts]);
 
   if (!rec || !f) return <div className="hint">Nothing to show for this lot.</div>;
   const doMove = (m: Move) => {

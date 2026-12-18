@@ -11,11 +11,14 @@ import { allocatedAmount } from "@/iface/gen/facility";
  * object is exactly the mark the engine would compute; a new month is a new
  * state and a fresh read.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 const cache = new WeakMap<GameState, Map<string, { v: number; noi: number }>>();
 
 export function deedMark(s: GameState, parcels: ParcelTable, bbl: string): { v: number; noi: number } {
   let m = cache.get(s);
-  if (!m) { m = new Map(); cache.set(s, m); }
+  // a fill of the desktop engine's answers drops what was read before it (an empty value)
+  if (m && (m as unknown as { ver?: number }).ver !== nativeReadsVersion()) m = undefined;
+  if (!m) { m = new Map(); (m as unknown as { ver?: number }).ver = nativeReadsVersion(); cache.set(s, m); }
   let r = m.get(bbl);
   if (!r) {
     const h = s.holdings[bbl];

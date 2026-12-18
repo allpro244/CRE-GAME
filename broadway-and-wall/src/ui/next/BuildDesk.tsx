@@ -16,6 +16,7 @@
  * building itself (SchemeViewer), redrawn on every choice.
  */
 import { useEffect, useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import Slider from "@/ui/Slider";
@@ -87,7 +88,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lenderKey]);
+  }, [nativeReadsVersion(), lenderKey]);
 
   // the starting points: the best three schemes on the lot
   const starts = useMemo(() => {

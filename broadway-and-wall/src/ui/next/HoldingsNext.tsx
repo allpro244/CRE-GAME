@@ -5,6 +5,7 @@
  * (`ownedHoldingNoiYr`, `ownedHoldingValue`, `dscr`, `occupancyRead`, `walt`).
  */
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -68,8 +69,8 @@ const bcols: Col<BldgRow>[] = [
 export function HoldingsBuildings() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const rows = useMemo(() => bldgRows(game, parcels), [game, parcels]);
-  const occ = useMemo(() => portfolioOccupancy(game, parcels), [game, parcels]);
+  const rows = useMemo(() => bldgRows(game, parcels), [nativeReadsVersion(), game, parcels]);
+  const occ = useMemo(() => portfolioOccupancy(game, parcels), [nativeReadsVersion(), game, parcels]);
   const value = rows.reduce((a, r) => a + r.value, 0);
   const noi = rows.reduce((a, r) => a + r.noi, 0);
   const debt = debtBook(game).secured;

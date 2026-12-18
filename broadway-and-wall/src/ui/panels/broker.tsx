@@ -1,4 +1,5 @@
 import { marketAppraisal } from "@/iface/gen/value";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { demandNow } from "@/iface/gen/demand";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
@@ -79,7 +80,7 @@ export function BrokerCalls() {
   // sitting open is not in the snapshot either, so it arrives marked, which is
   // the moment a mark is worth the most.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const seenAtOpen = useMemo(() => new Set(brokerCallsSeen), []);
+  const seenAtOpen = useMemo(() => new Set(brokerCallsSeen), [nativeReadsVersion(), ]);
   useEffect(() => {
     for (const c of calls) brokerCallsSeen.add(c.bbl);
     // A file that has lapsed is not coming back, and its bbl must not sit in

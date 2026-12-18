@@ -12,6 +12,7 @@
 // entries — and where that truncation can bite, the page says so instead of
 // papering over it.
 import { useId, useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -443,7 +444,7 @@ export default function FirmTimeline() {
     return [...byYear.entries()]
       .sort((a, b) => b[0] - a[0])
       .map(([y, rs]) => ({ y, rows: rs.sort((a, b) => b.m - a.m) }));
-  }, [rows]);
+  }, [nativeReadsVersion(), rows]);
 
   const review = useMemo(() => {
     if (!game) return null;
@@ -487,7 +488,7 @@ export default function FirmTimeline() {
       boughtN, soldN: soldExits.length, forcedN, sfDelivered, biggest,
       spark: nw.slice(Math.max(0, nw.length - 13)),
     };
-  }, [game, parcels, rows]);
+  }, [nativeReadsVersion(), game, parcels, rows]);
 
   if (!game || !parcels || !review) return null;
 

@@ -18,6 +18,7 @@
  * them is the same object as when it was computed.
  */
 import type { GameState } from "@/shared/engineTypes";
+import { nativeReadsVersion } from "@/iface/runtime";
 import type { ParcelTable } from "@/data/types";
 import { netWorth } from "@/iface/gen/value";
 import { streetStanding } from "@/iface/gen/standing";
@@ -36,10 +37,12 @@ const same = (a: readonly unknown[], b: readonly unknown[]) =>
 export function derive<T>(game: object, key: string, fn: () => T, deps: readonly unknown[] = []): T {
   let m = cache.get(game);
   if (!m) { m = new Map(); cache.set(game, m); }
+  // the desktop engine's answers land after a first read gave its empty value: a fill is one more input
+  const all = [...deps, nativeReadsVersion()];
   const hit = m.get(key);
-  if (hit && same(hit.deps, deps)) return hit.value as T;
+  if (hit && same(hit.deps, all)) return hit.value as T;
   const value = fn();
-  m.set(key, { deps, value });
+  m.set(key, { deps: all, value });
   return value;
 }
 

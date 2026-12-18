@@ -5,6 +5,7 @@
  * its file; Pay ask on the row.
  */
 import { demandNow } from "@/iface/gen/demand";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
@@ -52,7 +53,7 @@ export function MarketForSale() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const sel = useStore((s) => s.selectedBBL);
-  const rows = useMemo(() => listingRows(game, parcels), [game, parcels]);
+  const rows = useMemo(() => listingRows(game, parcels), [nativeReadsVersion(), game, parcels]);
   const [f, setF] = useState<F[]>([]);
   const tests: Record<F, (r: ListingRow) => boolean> = {
     y8: (r) => (r.yld ?? 0) >= 0.08,

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -105,7 +106,7 @@ export function MaturityWall() {
     for (const y of years) y.segs.sort((a, b) => a.matM - b.matM);
     const max = Math.max(1, ...years.map((y) => y.total));
     return { years, total, beyond, max, month: game.month };
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
 
   if (!wall || wall.total <= 0) return null;
   const { focus, setPage } = useStore.getState();

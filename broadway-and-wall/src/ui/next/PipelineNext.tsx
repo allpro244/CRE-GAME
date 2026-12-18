@@ -8,6 +8,7 @@
  * are. Every figure is read off the engine's own records.
  */
 import { useMemo, type ReactNode } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -157,7 +158,7 @@ function usePipe() {
   return useMemo(() => ({
     game, parcels,
     buy: buyRows(game, parcels), build: buildRows(game, parcels), sell: sellRows(game, parcels),
-  }), [game, parcels]);
+  }), [nativeReadsVersion(), game, parcels]);
 }
 
 // ---------------------------------------------------------------- board

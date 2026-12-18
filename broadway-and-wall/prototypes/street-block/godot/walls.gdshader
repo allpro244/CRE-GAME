@@ -972,7 +972,8 @@ Surf ground_floor(Ctx c, Surf S) {
 		float li = floor(c.m.x / lbb);
 		float lx = (fract(c.m.x / lbb) - 0.5) * lbb;
 		float ax = abs(lx);
-		bool dock = hash(vec2(li, c.seed * 7.0)) < 0.55 && li > 0.0 && li < ln - 1.0;
+		bool occupied = c.door_at < -1.5 ? mod(li,3.0) != 0.0 : hash(vec2(li,c.seed*7.0)) < 0.55;
+		bool dock = occupied && li > 0.0 && li < ln - 1.0;
 		float dtop = min(4.0, fh - 0.45);
 		const float DH = 1.2;   // the dock's height
 		if (dock) {
@@ -1410,6 +1411,48 @@ vec3 suite_interior(Ctx c, vec2 g, float id, bool lit) {
 		inside = vec3(0.52,0.46,0.39) * (0.92+0.08*c.aa*sin(blind.x*36.0));
 	}
 	return inside;
+}
+
+// PW3 has three lites per bay and a rail 44 cm above the sill.
+// Keep suite coordinates continuous through adjacent modules.
+Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
+	Ctx c = facade;
+	c.FD.w = c.b / 3.0;
+	float pane_avg = smoothstep(0.32,0.72,dx/c.FD.w);
+	float floor_avg = smoothstep(0.32,0.72,dy/c.fh);
+	float h = c.y1-c.y0;
+	float band = strip_coverage(c.py-c.y0-0.5*h,0.5*h,dy);
+	band = mix(band,h/c.fh,floor_avg);
+	Surf panel = flat_surf(c.accent * 0.86,0.35);
+	panel.metal = 0.4;
+	if (band <= 0.0) return panel;
+
+	float id = suite_id(c);
+	bool lit = suite_lit(c,id);
+	float w = room_width(c);
+	float avg = max(floor_avg,smoothstep(0.3,0.7,dx/w));
+	float mean_lit = c.occ * (c.office_use ? 0.55+0.4*c.occ : 0.52);
+	float drop = shade_drop(c,id);
+	float blind = smoothstep(-dy,dy,c.py-c.fh+0.35+drop*(c.fh-1.0));
+	vec3 inside = vec3(mix(0.12+0.12*id+0.29*blind,0.23,avg));
+	if (far_mix < 1.0) {
+		vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy/c.d.z*0.11;
+		inside = mix(suite_interior(c,g,id,lit),inside,far_mix);
+	}
+	Surf pane = coated_pane(c,1.0-pane_avg,1.4);
+	pane.emi = transmitted(c,inside,mix(lit ? 1.0 : 0.0,mean_lit,avg));
+	pane.alb *= 0.69+0.27*smoothstep(0.0,0.65,lum(inside));
+	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
+	float cap = mix(strip_coverage(joint,0.024,dx),0.192/c.b,pane_avg);
+	float rail = mix(strip_coverage(c.py-c.y0-0.44,0.021,dy),0.042/h,floor_avg);
+	pane = clad(pane,cap+(1.0-cap)*rail,c.frame,vec2(0.0),0.31);
+	pane.alb = mix(panel.alb,pane.alb,band);
+	pane.metal = mix(panel.metal,pane.metal,band);
+	pane.spec = mix(panel.spec,pane.spec,band);
+	pane.rough = mix(panel.rough,pane.rough,band);
+	pane.nm = mix(panel.nm,pane.nm,band);
+	pane.emi *= band;
+	return pane;
 }
 
 // A glass wall: mullions, spandrels at each slab, the floors behind; fins and a diagrid in front.
@@ -2185,6 +2228,7 @@ void fragment() {
 	if (c.kind == K_MODERNE && (c.cell == 0.0 || c.cell == c.n - 1.0)) { c.hw = c.b * 0.5; c.px = (c.cell == 0.0 ? c.px + c.b * 0.25 : c.px - c.b * 0.25); }   // corner windows
 	// the elevation's hierarchy on masonry fronts: a wider centre bay, a piano nobile over the
 	// ground floor (taller windows, a pediment), a squat attic storey under the cornice
+	bool period_brick = c.kind == K_BRICK && abs(FA.x-3.6)<0.001;
 	bool tiered = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_STUCCO || c.kind == K_CASTIRON;
 	float attic = floor((top - 1.05) / c.fh);
 	// A tall first residential level, quieter middle storeys and a distinct attic.
@@ -2206,7 +2250,7 @@ void fragment() {
 			else if (c.fl==1.0) { c.y0=0.34; c.y1=3.0; c.shape=W_ARCH; }
 		}
 	}
-	if (tiered && c.ornament==0 && len > 12.0) {
+	if (tiered && c.ornament==0 && len > 12.0 && !period_brick) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
 		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
@@ -2219,9 +2263,11 @@ void fragment() {
 		if (c.fl == attic && attic >= 2.0) { c.y0 = 0.47; c.y1 = c.fh - 1.37; }
 	}
 	float gfh = (c.gk == G_LOBBY && MODERN_LOBBY(c.kind) && top > 4.0 * c.fh) ? 2.0 * c.fh : c.fh;   // a modern lobby is double height
-	if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
+	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
+	if (avenue) R = avenue_band(c,pixel_x,pixel_y,far);
+	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	else if (party && len > 3.0) R = party_wall(c, S);   // a ghost sign and a demolished neighbour's outline read from far off
-	if (far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
+	if (!avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average
 		bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
@@ -2248,16 +2294,31 @@ void fragment() {
 		float pane_avg = curtain ? smoothstep(0.33,0.74,pixel_x/FD.w) : avg;
 		// Curtain pressure caps are composited once, after the spandrel.
 		float mask = mix(curtain ? wy : wx * wy, cover, avg);
+		// On oblique stone elevations the bays compress horizontally long
+		// before floors merge. Integrate each axis independently.
+		if (c.kind == K_CONTEMP && c.shape == W_RECT) {
+			float bay_avg = smoothstep(0.25,0.6,pixel_x/c.b);
+			float floor_avg = smoothstep(0.25,0.6,pixel_y/c.fh);
+			mask = mix(wx,clamp(2.0*c.hw/c.b,0.0,1.0),bay_avg)
+				* mix(wy,clamp((c.y1-c.y0)/c.fh,0.0,1.0),floor_avg);
+		}
 		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
 		// each window its own state from far off: blinds down, the sky caught in it, or dark
-		if (!curtain) {
+		if (c.kind == K_MIDC) {
+			// Madison has smoked glass across a continuous office floor.
+			// Keep daylight reflections in the dielectric response. A blind
+			// changes only the faint transmitted colour behind the glazing.
+			float suite = hash(vec2(floor(c.cell/3.0)+c.seed*13.0,c.fl+top));
+			float shade = mix(0.8*suite+0.2*c.r,0.5,avg);
+			g = FD.rgb * mix(0.38,0.54,shade);
+		} else if (!curtain) {
 			float ws = hash(vec2(c.cell * 1.7 + c.seed * 13.0, c.fl * 2.3 + top));
 			vec3 wv = ws < 0.22 ? vec3(0.62, 0.58, 0.5) : (ws < 0.42 ? vec3(0.42, 0.5, 0.58) : (ws < 0.5 ? vec3(0.03) : g));
 			g = mix(wv, g * 0.8 + vec3(0.08, 0.09, 0.1) * 0.35, avg);
 		}
 		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
-		if (c.kind == K_GRID || c.kind == K_CONTEMP) {
+		if (c.kind == K_GRID || c.kind == K_CONTEMP || c.kind == K_RIBBON) {
 			// Keep blinds behind the reveal, in shade even on a sunny face.
 			g = mix(FD.rgb * 0.52, g, 0.25);
 		}
@@ -2272,6 +2333,12 @@ void fragment() {
 		F.metal = 0.0;
 		F.spec = mix(0.5, 0.7, mask);
 		F.emi = mask * vec3(0.03) * (1.0 + c.seed);
+		if (c.kind == K_MIDC) {
+			// Match the close pane's floor circuit and occupancy at distance.
+			float occupied = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
+			float mean = c.occ * (0.55 + 0.4*c.occ);
+			F.emi = mask * transmitted(c,vec3(0.18),mix(occupied,mean,avg));
+		}
 		if (curtain) {
 			F = coated_pane(c, 1.0 - pane_avg, 1.0);
 			// Filter the spandrel, pressure cap and fins separately so the

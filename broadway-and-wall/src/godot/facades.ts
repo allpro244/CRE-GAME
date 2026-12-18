@@ -26,6 +26,16 @@ export const NOT_ON_DESK = new Set(["concrete"]);
 
 type Entry = [group: FacadeGroup, name: string, era: string, maxFloors: number, base: string, variants?: Record<string, string>];
 const BOOK: Record<string, Entry> = {
+  parksouth: ["postwar", "Park South Terraces", "Curved wraparound balconies", Infinity, "Travertine & Bronze", { slate: "Slate & Nickel" }],
+  sutton: ["postwar", "Sutton House", "Brick with projecting balconies", Infinity, "White Brick", { slate: "Slate Brick" }],
+  avenue: ["postwar", "Sixth Avenue Ribbon", "Continuous aluminum window bands", Infinity, "Satin Silver", { blue: "Blue Enamel" }],
+  madison: ["postwar", "Madison Plaza", "Exposed steel mullions", Infinity, "Black Steel", { bronze: "Bronze Aluminum" }],
+  waffle: ["postwar", "Sculpted Precast", "Chamfered concrete surrounds", Infinity, "Pale Aggregate", { ash: "Ash Gray" }],
+  breuer: ["postwar", "Board-Form Concrete", "Deep horizontal sunshades", Infinity, "Natural Cement", { graphite: "Graphite" }],
+  ind1: ["works", "DUMBO Warehouse", "Segmental brick hoods", Infinity, "Fired Red", { umber: "Weathered Umber" }],
+  ind2: ["works", "Bush Terminal", "Daylight factory windows", Infinity, "Portland Gray", { sand: "Sand Aggregate" }],
+  ind3: ["works", "Navy Yard Workshop", "Riveted steel frames", Infinity, "Oxidized Steel", { zinc: "Zinc Panels" }],
+  ind4: ["works", "Hunts Point Depot", "High clerestory bands", Infinity, "Silver Cladding", { blue: "Marine Blue" }],
   terraces: ["new", "Stacked Terraces", "Cantilevered glass balconies", Infinity, "Concrete & Oak", { zinc: "Charcoal & Zinc" }],
   recessed: ["new", "Recessed Grid", "Deep square openings", Infinity, "Chalk & Silver", { basalt: "Basalt & Pewter" }],
   parkstone: ["new", "Park Avenue Limestone", "Paired lights and stone beltcourses", Infinity, "Ivory & Bronze", { pearl: "Pearl & Graphite" }],

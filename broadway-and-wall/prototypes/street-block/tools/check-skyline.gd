@@ -301,6 +301,14 @@ func run() -> void:
 			else: finished=xf
 			var box: AABB = xf*world.finish_meshes[part].get_aabb()
 			assert(box.position.x>=2.59 and box.end.x<=48.41 and box.position.z>=-27.41 and box.end.z<=-2.59)
+	# The average of these corners lies over the missing quadrant.
+	var elbow := World._ring2([[0,0],[48,0],[48,14],[16,14],[16,44],[0,44]])
+	world.finish_batch.clear()
+	world._desk_crown("breuerSummit",elbow,142.0)
+	var fit_xf: Transform3D = world.finish_batch.BreuerSummit[0][0]
+	for v in world.finish_meshes.BreuerSummit.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var q: Vector3 = fit_xf*v
+		assert(Geometry2D.is_point_in_polygon(Vector2(q.x,-q.z),elbow))
 	item.cons=false
 	design.crown="none"
 	for roof in World.DESK_DECKS:

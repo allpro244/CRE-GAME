@@ -3781,7 +3781,25 @@ func _desk_crown(crown: String, ring: PackedVector2Array, top: float) -> void:
 		var n := Vector2(e.y,-e.x).normalized()
 		var reach := half_span.x*absf(axis.dot(n))+half_span.y*absf(axis.cross(n))
 		factor=minf(factor,((plate[i]-center).dot(n)-0.6)/reach)
-	if factor<=0.0: return
+	# For a concave roof the average corner may be over empty space.
+	# Search for a clear circle on a wing, with the same grid as the desk.
+	if factor<=0.0:
+		var bounds := Rect2(plate[0],Vector2.ZERO)
+		for p in plate: bounds=bounds.expand(p)
+		var best := 0.6
+		for y in 11:
+			for x in 11:
+				var point := bounds.position+bounds.size*Vector2(x+0.5,y+0.5)/11.0
+				if not Geometry2D.is_point_in_polygon(point,plate): continue
+				var radius := INF
+				for i in plate.size():
+					var q := Geometry2D.get_closest_point_to_segment(point,plate[i],plate[(i+1)%plate.size()])
+					radius=minf(radius,point.distance_to(q))
+				if radius>best+0.001:
+					best=radius
+					center=point
+		if best<=0.6: return
+		factor=minf(1.0,(best-0.6)/half_span.length())
 	_load_finish_meshes()
 	if not finish_meshes.has(spec[0]): return
 	var mesh: Mesh = finish_meshes[spec[0]]

@@ -3305,7 +3305,27 @@ export class RealCityLayer {
         const reach = kit.halfX * Math.abs(ux * nx + uy * ny) + kit.halfY * Math.abs(ux * ny - uy * nx);
         scale = Math.min(scale, ((x - cx) * nx + (y - cy) * ny - 0.6) / reach);
       }
-      if (scale <= 0) return;
+      // Match Godot's clear-circle fallback on concave top floors.
+      if (scale <= 0) {
+        const xs = plate.map(p => p[0]), ys = plate.map(p => p[1]);
+        const left = Math.min(...xs), bottom = Math.min(...ys);
+        const dx = (Math.max(...xs)-left)/11, dy = (Math.max(...ys)-bottom)/11;
+        let best = 0.6;
+        for (let j = 0; j < 11; j++) for (let i = 0; i < 11; i++) {
+          const x = left + (i+0.5)*dx, y = bottom + (j+0.5)*dy;
+          let inside = false, radius = Infinity;
+          for (let v = 0; v < plate.length; v++) {
+            const [ax, ay] = plate[v], [bx, by] = plate[(v+1)%plate.length];
+            const ex = bx-ax, ey = by-ay;
+            if ((ay > y) !== (by > y) && x < ax + ex*(y-ay)/ey) inside = !inside;
+            const u = Math.max(0, Math.min(1, ((x-ax)*ex+(y-ay)*ey)/((ex*ex+ey*ey)||1)));
+            radius = Math.min(radius, Math.hypot(x-ax-u*ex,y-ay-u*ey));
+          }
+          if (inside && radius > best + 0.001) { best = radius; cx = x; cy = y; }
+        }
+        if (best <= 0.6) return;
+        scale = Math.min(1, top*0.28 / Math.max(...points.map(p => p[2])), (best-0.6)/Math.hypot(kit.halfX,kit.halfY));
+      }
       const verts = points.map(([x, y, z]) => [cx + scale * (ux*x - uy*y), cy + scale * (uy*x + ux*y), top + z*scale]);
       const trim = this.buf("trim"), start = trim.count;
       for (let i = 0; i < triangles.length; i += 4) {

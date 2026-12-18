@@ -11,7 +11,9 @@ shader_type spatial;
 #include "res://snow.gdshaderinc"
 render_mode cull_back;
 
-uniform sampler2D tex_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Thin cornices have nearly degenerate UV gradients at map distance.
+// Trilinear mip filtering keeps the grain without black anisotropic samples on Vulkan.
+uniform sampler2D tex_diff : source_color, filter_linear_mipmap, repeat_enable;
 
 varying vec3 w_n;
 

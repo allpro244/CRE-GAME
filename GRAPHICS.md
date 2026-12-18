@@ -116,3 +116,17 @@ Use the September metropolis payload and Forward+ High as above. Run the followi
 | rain | 152 m | 15:00 | Rain | Near roofs and distant visibility |
 
 All four revised pairs matched their controls in draw calls, primitive counts and reported static and video memory. In the golden camera, the upper tower crop (x 446–518, y 324–469) had an 8-bit Rec.709 luma standard deviation of 16.0 in the control, 9.7 in the first pass and 14.9 in the revision. This is a local contrast check for the loss of window detail, not a scene-wide score. Fixed-step software Vulkan captures do not measure RTX frame rates, motion stability or Ultra image quality.
+
+### Harbor water and far shore
+
+The original sea spans 40 km, but the camera's far plane is 9 km away. From a 152 m camera that exposes nearly a degree of sky beneath the distant hills. [First study](https://github.com/allpro244/CRE-GAME/actions/runs/50366135720) matched the far water and lower sky colors and removed the white gap. The flat strip that remained was most visible at sunset. The channel job in that run failed during Blender setup.
+
+[Revised study](https://github.com/allpro244/CRE-GAME/actions/runs/50367800947) compares `10660bf` with merged main `9c2c5bd`. The sky projects the shore at an assumed distance of 11 km, adjusting the waterline with camera height. The horizon is a procedural backdrop. The actual coastline, buildable land and camera clip are unchanged.
+
+The water filters wave slopes by projected pixel footprint and transfers unresolved variation to roughness. Low through High use four swell directions. Max, Extreme and Ultra add two longer wave trains. The local reflections setting still controls how the harbor falls back to the sky. The lighting tests verify sky and water color and glare agreement in the 3,600 visibility cases.
+
+Use the same Sedgwick Reach payload and High settings as the lighting study. In addition to overlook and golden, use quay (16 m at 16:00, looking toward the docks) and channel (124 m at 15:00, looking along the waterfront). Keep sky and water in the same revision as harbor_clouds.gdshaderinc.
+
+[Final comparison](https://github.com/allpro244/CRE-GAME/actions/runs/50369633064) uses the same control and revision `2d126c5`. Five scales of wind ripple fade independently. The previous cutoff left oversized swells through the middle of the channel. Independent review found a more natural scale transition and retained shoreline reflections. A soft blue band still appears at the far shore.
+
+In the overlook crop at x 100–239, mean 8-bit luma in six-row strips starting at y 390, 403 and 426 changed from 156, 192, 109 to 172, 132, 115. This local test detects the bright stripe between the hills and water. The golden view has 5,415 pixels above luma 240 in the sun path (x 460–799, y 446–509), down from 6,449. All four pairs matched in draw calls, primitive counts and reported static and video memory. These fixed-step High captures do not test temporal aliasing, Ultra swell or hardware frame times.

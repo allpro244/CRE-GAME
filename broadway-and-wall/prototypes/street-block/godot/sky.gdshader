@@ -19,7 +19,6 @@ uniform float cloud_dark = 0.0;        // rain clouds
 uniform vec3 cloud_lit : source_color = vec3(1.0, 0.97, 0.92);
 uniform vec3 cloud_shade : source_color = vec3(0.55, 0.6, 0.7);
 uniform float intensity = 1.0;
-uniform vec2 wind = vec2(0.004, 0.0015);
 // the sky as reflections and ambient see it (the radiance cubemap) is less saturated than
 // the sky you look at: a rough road or wall reflects the whole bright dome, which averages
 // toward white, not the deep zenith blue (a saturated cubemap turned every street navy)
@@ -31,29 +30,7 @@ uniform float shore_amt = 1.0;         // 0 open sea all round
 uniform vec3 shore_col : source_color = vec3(0.32, 0.36, 0.36);   // the near ridge's colour in this light
 
 
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
-}
-
-float fbm(vec2 p, int oct) {
-	float a = 0.5, s = 0.0;
-	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-	for (int i = 0; i < oct; i++) {
-		s += a * vnoise(p);
-		p = r * p * 2.03 + 11.7;
-		a *= 0.5;
-	}
-	return s;
-}
+#include "res://harbor_clouds.gdshaderinc"
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -63,8 +40,8 @@ void sky() {
 	float sun_up = clamp(sd.y * 4.0 + 0.6, 0.0, 1.0);
 
 	// sky: horizon to zenith, the horizon band thickening as it nears the ground
-	float t = pow(clamp(h, 0.0, 1.0), 0.42);
-	vec3 col = mix(horizon_col, zenith_col, t);
+	float t = 1.0 - exp(-max(h, 0.0) * 6.4);
+	vec3 col = mix(horizon_col, zenith_col, t * 0.89);
 	// a pale band hugging the horizon (the long path through the air), and a deeper zenith
 	col = mix(col, horizon_col * 1.08, exp(-max(h, 0.0) * 22.0) * 0.6);
 	col *= mix(1.0, 0.94, smoothstep(0.35, 1.0, h));
@@ -76,69 +53,69 @@ void sky() {
 	col += glow_col * glow_amt * az_glow * low;
 	col += glow_col * glow_amt * 0.6 * pow(max(mu, 0.0), 24.0) * sun_up;
 	// below the horizon: the far ground and sea in haze
-	col = mix(col, ground_col, smoothstep(0.0, -0.08, h));
+	col = mix(col, ground_col, smoothstep(0.0, 0.14, -h));
 
 	// the far shore, in front of the sky (also in the radiance, so the sea reflects it)
 	if (shore_amt > 0.0 && h > -0.02 && h < 0.06) {
 		float az = atan(d.x, -d.z);
 		vec2 ring = vec2(cos(az), sin(az));
-		float land = smoothstep(-0.25, 0.35, cos(az - shore_az)) * shore_amt;
+		// Low headlands continue around the bay, with open channels between them.
+		float land = smoothstep(0.24, 0.58, fbm(ring * 2.7 + shore_seed, 3)) * shore_amt;
 		// fbm sits near 0.5; stretch it so the hills rise and fall rather than run level
 		float n1 = clamp((fbm(ring * 3.0 + shore_seed, 5) - 0.32) * 2.6, 0.0, 1.0);
 		float n2 = clamp((fbm(ring * 8.0 + shore_seed * 1.7, 5) - 0.3) * 2.4, 0.0, 1.0);
-		float far_r = (0.004 + 0.034 * n1 * n1) * land;
-		float near_r = (0.0025 + 0.016 * n2 * n2) * smoothstep(0.1, 0.6, cos(az - shore_az)) * shore_amt;
+		float far_r = (0.008 + 0.032 * n1 * n1) * land;
+		float near_r = (0.0025 + 0.016 * n2 * n2) * smoothstep(-0.8, 0.45, cos(az - shore_az)) * shore_amt;
 		float aa = 0.0012;
 		// the far ridge is mostly haze; the near one keeps a little of its own colour
 		vec3 far_c = mix(col, shore_col, 0.35);
 		vec3 near_c = mix(col, shore_col, 0.6);
-		col = mix(col, far_c, smoothstep(far_r + aa, far_r - aa, h) * step(0.0005, far_r));
-		float in_near = smoothstep(near_r + aa, near_r - aa, h) * step(0.0005, near_r);
+		col = mix(col, far_c, (1.0 - smoothstep(far_r - aa, far_r + aa, h)) * smoothstep(0.0, 0.004, far_r) * smoothstep(-0.012, -0.003, h));
+		float in_near = (1.0 - smoothstep(near_r - aa, near_r + aa, h)) * smoothstep(0.0, 0.003, near_r) * smoothstep(-0.012, -0.003, h);
 		col = mix(col, near_c, in_near);
 	}
 
-	// clouds on a plane above the city: fair-weather cumulus. Warped noise gives puffy heaps
-	// rather than streaks; a coverage threshold from `cover`; sunlit tops (sampled a step
-	// toward the sun), flat grey bases, bright thin edges, a silver lining near the sun.
+	// Broad banks with finer wisps on the edges. Compress the projection near
+	// the horizon so a low gameplay camera still sees the shape of each bank.
+	float occlusion = 0.0;
 	if (h > 0.0 && cover > 0.01) {
 		int oct = AT_CUBEMAP_PASS ? 3 : 5;
-		vec2 drift = wind * TIME;
-		// clouds on a plane ~2 km up: features small enough that even straight overhead a
-		// cloud is a cloud, not one magnified blur filling the view
-		vec2 uv = d.xz / (h + 0.1) * 2.4 + drift;
+		vec2 uv = cloud_plane(d, TIME);
 		vec2 w = vec2(fbm(uv * 0.6 + 3.1, 3), fbm(uv * 0.6 - 1.7, 3)) - 0.5;
-		float big = fbm(uv * 0.22 + 7.0, 2);
-		float n = fbm(uv * 1.3 + w * 1.6, oct);
-		float bias = mix(0.7, 0.3, cover);                  // fair (0.38): heaps over a third of the sky
-		// fine billows on the edges and inside: overhead a cloud shows its lumps, not a smear
-		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 5.5 + w * 2.0, 4);
-		float dens = n * 0.65 + big * 0.55 - bias + (fine - 0.5) * 0.22;
-		float c = smoothstep(0.0, 0.05, dens);              // crisp, billowing edges
-		float thick = smoothstep(0.0, 0.35, dens);
-		float n2 = fbm(uv * 1.3 + w * 1.6 + sd.xz * 0.25, oct) * 0.65 + big * 0.55 - bias;
-		float lit = clamp(0.62 + (dens - n2) * 5.0 + (fine - 0.5) * 0.6, 0.0, 1.0);
+		float bank = cloud_bank(uv);
+		vec2 billow = uv * 1.15 + w * 1.2;
+		float n = fbm(billow, oct);
+		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 6.0 + w * 2.0, 3);
+		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover);
+		float c = smoothstep(-0.025, 0.085, dens);
+		float thick = smoothstep(0.015, 0.17, dens);
+		// Look toward the light for self-shadowing. Leave a cool underside
+		// under dense patches even when the sun is high.
+		float toward_sun = fbm(billow + sd.xz * 0.28, oct);
+		float lit = clamp(0.73 - thick * 0.55 + (n - toward_sun) * 2.2, 0.0, 1.0);
 		// golden-hour colour on clouds only toward the sun; elsewhere they stay near white,
 		// so a low sun never turns the whole sky peach
 		vec3 c_lit = mix(vec3(dot(cloud_lit, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.97, 0.98, 1.0),
 				cloud_lit, smoothstep(0.45, 0.95, mu));
-		vec3 cc = mix(cloud_shade, c_lit, lit);
-		cc = mix(cc, c_lit * 1.05, (1.0 - thick) * 0.6);   // thin edges catch the light
+		vec3 cc = mix(cloud_shade * 0.82, c_lit * 1.22, lit);
+		cc = mix(cc, c_lit, (1.0 - thick) * 0.36);   // thin edges catch the light
 		cc += glow_col * glow_amt * 0.9 * pow(max(mu, 0.0), 6.0) * (1.0 - thick * 0.6);   // silver lining
 		cc *= 1.0 - cloud_dark * 0.55;
-		float fade = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.75, 1.0, h) * 0.3);
+		float fade = smoothstep(0.014, 0.085, h);
+		occlusion = fade * c * (0.42 + 0.56 * thick);
 		col = mix(col, cc, c * fade * 0.97);
 		// overcast: the whole sky flattens to grey
-		col = mix(col, cloud_shade * (0.8 + 0.4 * t), smoothstep(0.6, 1.0, cover) * 0.7);
+		col = mix(col, cloud_shade * (0.8 + 0.4 * t), smoothstep(0.6, 1.0, cover) * 0.34 * fade);
 	}
 
 	if (!AT_CUBEMAP_PASS) {
-		float clear = 1.0 - smoothstep(0.3, 0.8, cover);
+		float clear = (1.0 - occlusion) * (1.0 - smoothstep(0.3, 0.8, cover));
 		// the sun: a warm, blinding disc (bright enough to bloom) in a warm glare that fills
 		// the sky round it at any height, so it can never read as a pale moon
 		float disc = smoothstep(0.99985, 0.99993, mu);
 		vec3 warm = sun_col * vec3(1.0, 0.9, 0.72);
 		float m = max(mu, 0.0);
-		col += warm * (disc * 60.0 + pow(m, 1800.0) * 4.0 + pow(m, 64.0) * 0.9 + pow(m, 8.0) * 0.25) * sun_up * clear * smoothstep(-0.02, 0.02, h);
+		col += warm * (disc * 60.0 + pow(m, 1800.0) * 4.0 + pow(m, 64.0) * 0.9 + pow(m, 8.0) * 0.12) * sun_up * clear * smoothstep(-0.02, 0.02, h);
 	}
 	if (AT_CUBEMAP_PASS) {
 		col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, radiance_sat);

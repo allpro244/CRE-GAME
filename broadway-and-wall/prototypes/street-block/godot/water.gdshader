@@ -4,8 +4,10 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform vec3 deep_col : source_color = vec3(0.11, 0.16, 0.16);   // slate grey-green harbour water
-uniform vec3 shallow_col : source_color = vec3(0.12, 0.2, 0.19);
+uniform vec3 deep_col : source_color = vec3(0.105, 0.205, 0.245);
+uniform vec3 shallow_col : source_color = vec3(0.175, 0.285, 0.295);
+uniform vec3 sky_tint : source_color = vec3(0.32, 0.46, 0.66);
+uniform vec3 horizon : source_color = vec3(0.66, 0.78, 0.92);
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;
 uniform float chop = 0.55;        // wave strength (wind)
@@ -22,18 +24,9 @@ uniform float ice_snow = 0.0;     // snow lying on the ice
 
 varying vec3 wpos;
 
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
-}
+#include "res://harbor_clouds.gdshaderinc"
+uniform float cloud_cover = 0.15;
+uniform vec3 sun_direction;
 
 float waves(vec2 p) {
 	// ripples only (in units of wave_m): the swell is analytic, below
@@ -68,15 +61,24 @@ void fragment() {
 	float e = 0.02;
 	float dist = length(wpos - CAMERA_POSITION_WORLD);
 	// ripples on top of the swell, soft and fading with distance (far water reads calm, no mottling)
-	float h0 = waves(p);
-	float hx = waves(p + vec2(e, 0.0));
-	float hz = waves(p + vec2(0.0, e));
 	float rk = chop * 0.35 * mix(0.5, 1.0, smoothstep(30.0, 200.0, dist)) * (1.0 - smoothstep(60.0, 600.0, dist));   // gentle up close
 	// the swell fades out with distance (a pixel there spans whole wavelengths: it would
 	// alias into stripes); far water gets rougher instead, so it keeps a soft sheen
-	float far_w = smoothstep(120.0, 700.0, dist);
+	float far_w = smoothstep(180.0, 1100.0, dist);
+	// Beyond the small waves, groups of wind ripples break up the reflection.
+	// Filter their slopes as the pixel footprint grows toward the horizon.
+	vec2 q = wpos.xz * vec2(0.032, 0.11) + TIME * vec2(0.042, -0.1);
+	float gust = vnoise(wpos.xz * 0.005 + TIME * 0.012);
+	float wave = vnoise(q + gust * 2.0) - 0.5;
+	float detail = 1.0 - smoothstep(0.45, 2.8, length(fwidth(q)));
 	vec2 slope = swell(wpos.xz) * chop * 1.6 * (1.0 - far_w * 0.9);
-	slope += vec2((hx - h0) / e, (hz - h0) / e) * rk / wave_m * 4.0;
+	if (rk > 0.0) {
+		float h0 = waves(p);
+		float hx = waves(p + vec2(e, 0.0));
+		float hz = waves(p + vec2(0.0, e));
+		slope += vec2(hx - h0, hz - h0) * (rk * 4.0 / (wave_m * e));
+	}
+	slope += chop * far_w * vec2(wave, vnoise(q.yx * 0.56) - 0.5) * (0.045 + 0.305 * detail);
 	vec3 n_world = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// payload metres (x east, y north) from world (x east, z south)
@@ -101,25 +103,44 @@ void fragment() {
 	float foam = max(surf, line * 0.7);
 	foam *= 1.0 - smoothstep(600.0, 2000.0, dist);
 	ALBEDO = mix(base, foam_col, foam * 0.85);
-	ROUGHNESS = mix(rough + 0.12 * far_w, 0.6, foam);
+	ROUGHNESS = mix(rough + 0.15 * far_w, 0.6, foam);
 	// ice. Ponds and the stream (shallow) freeze from the edges in, in irregular sheets;
 	// the harbour only grows shelf ice over the flats along soft shores (beach, marsh) in
 	// the hardest weeks, never against a sea wall where the tide keeps it broken
+	float frozen = 0.0;
 	if (ice > 0.001) {
 		float blot = vnoise(wpos.xz * 0.08) * 0.6 + vnoise(wpos.xz * 0.5) * 0.3 + vnoise(wpos.xz * 2.1) * 0.1;
 		float pond = step(0.5, shallow) * smoothstep(1.05 - ice, 1.15 - ice, blot + 0.25);
 		float shelf = (1.0 - step(0.5, shallow)) * soft * smoothstep(0.6, 1.0, ice)
 				* smoothstep(0.6, 0.9, band * 1.6 + blot * 0.5 - (1.0 - ice) * 0.6);
-		float fz = max(pond, shelf);
+		frozen = max(pond, shelf);
 		// grey-green clear ice with white cracks and frost, and snow on it where snow lies
 		float crack = smoothstep(0.02, 0.0, abs(vnoise(wpos.xz * 0.9) - 0.5)) * 0.6;
 		vec3 ice_c = mix(vec3(0.2, 0.25, 0.26), vec3(0.42, 0.47, 0.48), blot) + crack * 0.3;   // dark clear ice, paler where frosted
 		float sn = ice_snow * smoothstep(0.35, 0.6, blot + ice_snow * 0.3);
 		ice_c = mix(ice_c, vec3(0.86, 0.88, 0.92), sn);
-		ALBEDO = mix(ALBEDO, ice_c, fz);
-		ROUGHNESS = mix(ROUGHNESS, mix(0.3, 0.8, sn), fz);
-		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, fz));
+		ALBEDO = mix(ALBEDO, ice_c, frozen);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.3, 0.8, sn), frozen);
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, frozen));
 	}
 	METALLIC = 0.0;
-	SPECULAR = 0.45;   // less of the blue sky: harbour water reads slate, not navy
+	SPECULAR = 0.4;
+	// Keep local reflections, but blend out the finite city probe before its box
+	// boundary. At grazing angles the pale horizon otherwise fills the entire sea.
+	float grazing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float sheen = smoothstep(0.55, 1.0, grazing);
+	// Rough reflection samples the large cloud shapes, with fine detail dispersed by waves.
+	vec3 ray = normalize(wpos - CAMERA_POSITION_WORLD);
+	vec3 r = reflect(ray, n_world);
+	r.y = abs(r.y) + 0.07 + 0.16 * gust;
+	float bank = cloud_bank(cloud_plane(r, TIME));
+	float sky_light = smoothstep(0.48, 0.68, bank + cloud_cover * 0.11);
+	vec3 reflected = mix(sky_tint * 0.68, horizon * 0.75, sky_light);
+	reflected *= 0.72 + gust * 0.5 + wave * (0.09 + detail * 0.67);
+	RADIANCE = vec4(reflected, max(0.86 * sheen, smoothstep(700.0, 3200.0, dist)));
+	// Narrow path of light on the sunward facets, extinguished under cloud.
+	float glint = pow(clamp(dot(reflect(ray, n_world), sun_direction), 0.0, 1.0), 420.0);
+	EMISSION = vec3(1.0, 0.87, 0.66) * glint * (1.0 - smoothstep(0.3, 0.8, cloud_cover)) * detail * (1.0 - foam) * (1.0 - frozen);
+	// Hide the map camera's 9 km clip while keeping a defined waterline.
+	FOG = vec4(horizon, smoothstep(5200.0, 8850.0, dist));
 }

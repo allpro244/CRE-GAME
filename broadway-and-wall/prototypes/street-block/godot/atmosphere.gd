@@ -656,7 +656,7 @@ func _refresh_probe() -> void:
 	_probe_hours = hours
 	# A tiny alternating offset invalidates UPDATE_ONCE when a new
 	# building goes up while the camera stays stationary.
-	probe.global_position = c + Vector3(0, 70.01 if probe.global_position.y<=70.0 else 70.0, 0)
+	probe.global_position = c + Vector3(0, 0.005 if probe.global_position.y<=0.0 else -0.005, 0)
 	# moving the probe re-renders it once (UPDATE_ONCE)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 
@@ -704,10 +704,20 @@ func _take_water() -> void:
 	_take_leaves()
 	_snow_on_roofs()
 	_make_cloud_shadows()
+	_ensure_city_probe()
+	_refresh_probe()
+	_make_rain()
+
+
+func _ensure_city_probe() -> void:
 	if probes_enabled and probe == null:
 		probe = ReflectionProbe.new()
-		# far bigger than any view, so its box edge never shows as a square on the sea
-		probe.size = Vector3(12000, 800, 12000)
+		# Forward+ squares the box fade. Keep full coverage over the harbour
+		# while returning the upper windows to the sky and district reflections.
+		# The capture stays at 70 m independently of the sea-level box centre.
+		probe.size = Vector3(12000, 600, 12000)
+		probe.origin_offset = Vector3(0, 70, 0)
+		probe.blend_distance = 300.0
 		probe.max_distance = 8000.0
 		probe.box_projection = false
 		probe.interior = false
@@ -721,8 +731,6 @@ func _take_water() -> void:
 		probe.cull_mask = 1
 		add_child(probe)
 		probe.visible = tier >= 1
-	_refresh_probe()
-	_make_rain()
 
 
 # The shore, for the water's foam and shallows: the island ("land" rings and the

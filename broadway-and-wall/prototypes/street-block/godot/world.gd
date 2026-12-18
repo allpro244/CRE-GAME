@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin"]:
+	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1306,6 +1306,29 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 				var center := corner+normal*0.755
 				_finish("PWCurve1",g3(center.x,center.y,z+0.09),normal,1.51/3.6)
 
+# Use the same half-diamond spacing as walls.gdshader. Clip the line just
+# inside the roof so a flush upper wall has no coping across its glazing.
+func _prism_coping(p: Vector2, e: Vector2, top: float, uppers: Array) -> void:
+	var t := e.normalized()
+	var inset := Vector2(-t.y,t.x)*0.1
+	var runs := [PackedVector2Array([p+inset,p+e+inset])]
+	for upper in uppers:
+		var next := []
+		for run in runs:
+			next.append_array(Geometry2D.clip_polyline_with_polygon(run,upper))
+		runs = next
+	var pitch := e.length()/maxi(1,roundi(e.length()/18.24))
+	for run in runs:
+		var a := minf(t.dot(run[0]-p),t.dot(run[-1]-p))
+		var length: float = run[0].distance_to(run[-1])
+		if length<0.5: continue
+		var count := maxi(1,roundi(length*2.0/pitch))
+		var span := length/count
+		for j in count:
+			var at := p+t*(a+(j+0.5)*span)
+			_finish("PrismCoping",g3(at.x,at.y,top),t,span)
+
+
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
 		trim: Color, col: Color, data: Color, finish: Color, detailed := true) -> void:
 	var key := fam.get_slice("#",0)
@@ -1338,7 +1361,8 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 			var diamonds := maxi(1,roundi(length/18.24))
 			var pitch := length/diamonds
 			if pitch>5.0:
-				for row in range(ceili((lo+1.0)/(4*FLOOR_M)),ceili((top-1.0)/(4*FLOOR_M))):
+				var clearance := 1.0 if detailed else 1.35  # allow for the coping drip edge
+				for row in range(ceili((lo+1.0)/(4*FLOOR_M)),ceili((top-clearance)/(4*FLOOR_M))):
 					for j in diamonds:
 						var along := (j+0.5*(row%2))*pitch
 						if along<0.65: continue
@@ -1712,6 +1736,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
 	var slab := top - base < 1.0         # a job site's floor slab: no trim
 	var para: float = 0.0 if slab else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45))
+	var prism := vid>=0 and not player_windows and not slab and fam.get_slice("#",0)=="prism" and float(top_of_bbl.get(bbl,top))>=42.0
+	var prism_uppers := _uppers(ring,top,bbl,vid) if prism else []
+	if prism: para = 0.0  # the metal profile replaces both stock cap bands
 	var N := ring.size()
 	var street := []    # this wall looks onto the street (or a lower roof): cornices go here
 	var open := []      # nothing at all against it: shopfronts, doors and awnings go here
@@ -1863,7 +1890,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
-		if (player_windows or folded_skin) and street[i] and not party[i] and style_key in TOWERS:
+		if prism and street[i] and not party[i]:
+			_prism_coping(p,e,top,prism_uppers)
+		if (player_windows or folded_skin or prism) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
@@ -1929,7 +1958,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			"tile":
 				_band(mb, ring, street, top - 0.25, top + 0.05, 0.45, _lin("a4502e") * (0.85 + 0.3 * tint.g))
 			"cap":
-				if fam!="fluted#steel":
+				if fam!="fluted#steel" and not prism:
 					_band(mb, ring, all, top - 0.1, top + 0.45, 0.12, _lin("6a6e72") if si["curtain"] else bc * 0.9)
 	# expressed slab edges on post-war frames: a concrete lip at every floor, the shadow line under it
 	if si["kind"] in [FAC.K_PRECAST, FAC.K_GRID, FAC.K_BRUTAL, FAC.K_MIDC] and top - base > 6.0:

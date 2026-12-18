@@ -2514,8 +2514,13 @@ void fragment() {
 			vec3 trim = c.frame * mix(1.0,0.54,slab_filter(c,pixel_y));
 			if (c.kind == K_FINS) {
 				float fin = strip_coverage(c.b * 0.5 - abs(c.px),0.09,pixel_x);
-				framing = max(framing, fin * (1.0 - avg));
-				trim = mix(trim, c.accent, fin);
+				// A projecting fin covers a pressure cap, including on an
+				// elevation seen edge-on. Integrate across the bay, not the floor.
+				float fin_avg = smoothstep(0.34,0.78,pixel_x/c.b);
+				fin = mix(fin,0.18/c.b,fin_avg);
+				float under = mix(min(fin,framing),0.10/c.b,fin_avg);
+				framing = min(1.0,framing + fin - under);
+				trim = mix(trim,c.accent,min(1.0,fin/max(framing,0.001)));
 			}
 			float id = suite_id(c);
 			float mean_lit = c.occ * (c.office_use ? 0.55+0.4*c.occ : 0.52);
@@ -2528,6 +2533,11 @@ void fragment() {
 			float blind = smoothstep(-pixel_y,pixel_y,c.py+0.19*c.d.y/c.d.z-c.fh+0.35+drop*(c.fh-1.0));
 			blind = mix(blind,drop,soft);
 			float interior = mix(0.10+0.16*id+0.36*blind,0.25,suite_avg);
+			// Restore the backing color lost when the frame and shade merge.
+			// Keep the dielectric highlight and reflected sky neutral.
+			if (!bronze_wall(c)) {
+				F.alb = mix(F.alb,FD.rgb*0.255+vec3(0.009),0.72*soft);
+			}
 			F.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,interior));
 			F.emi = transmitted(c,vec3(interior),litk*(1.0-0.45*soft)) * mask * (1.0-framing);
 			F.alb *= mix(1.0,backing_gain(c,pixel_x),soft);

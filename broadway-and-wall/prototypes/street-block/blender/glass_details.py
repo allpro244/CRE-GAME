@@ -116,6 +116,40 @@ extrusion(.032,.056,.370,.010,"75838e",bright,.003,3.547)
 extrusion(.045,.370,.413,.014,steel,bright,.003,3.547)
 finish("FacetFin",.27,.67)
 
+# Prism. The silver perimeter on Manhattan's Hearst Tower provides a
+# quiet horizontal stop for the diagrid. A single folded section turns
+# down into a broad steel fascia below the recessed intake blades.
+# Scale only X to the local half-diamond span (typically 9.12 m).
+# Each (depth, height, finish) describes the edge ending at that point.
+profile=[(.002,-.34,shadow),(.002,1.24,shadow),(.416,1.24,bright),
+         (.49,1.181,steel),(.49,.988,bright),(.447,.942,steel),
+         (.156,.942,shadow)]
+for h in (.804,.602,.400):
+    profile.extend([(.156,h,rubber),(.317,h-.063,"6b7983"),
+                    (.317,h-.101,steel),(.156,h-.061,shadow)])
+profile.extend([(.156,.192,rubber),(.377,.192,steel),(.464,.113,bright),
+                (.464,-.176,"a8b3b9"),(.365,-.292,steel),(.122,-.34,shadow)])
+left,right=[[(x,d,z) for d,z,_ in profile] for x in (-.5,.5)]
+sleeve(left,right,[paint for _,_,paint in profile])
+face(left[::-1],shadow)
+face(right,shadow)
+
+# Three tapered stiffeners align to the three curtain-wall bays. Split
+# the end supports between neighbouring modules to avoid double-width
+# joints. Keep relief behind the projecting drip edge.
+for x in (-.5,-1/6,1/6,.5):
+    def cheek(z,w,d):
+        lo=max(-.5,x-w)
+        hi=min(.5,x+w)
+        return [(lo,.15,z),(lo,d,z),(hi,d,z),(hi,.15,z)]
+    foot=cheek(.186,.011,.373)
+    head=cheek(.950,.006,.401)
+    sleeve(foot,head,[rubber,shadow,steel,shadow])
+    face(foot[::-1],shadow)
+    face(head,steel)
+assert all(abs(x)<=.5 and -.49<=y<0 and -.34<=z<=1.24 for x,y,z in verts)
+finish("PrismCoping",.34,.60)
+
 out=Path(__file__).resolve().parents[1]/"assets/kit/glass_details.glb"
 bpy.ops.export_scene.gltf(filepath=str(out),export_format="GLB",export_cameras=False,
                           export_animations=False,export_yup=True)

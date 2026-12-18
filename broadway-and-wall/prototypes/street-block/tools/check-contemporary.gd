@@ -62,5 +62,52 @@ func run() -> void:
 				chunk.free()
 				cases += 1
 	assert(cases==96)
+	_check_prism(world)
 	print("PASS ",cases," contemporary and glass tower cases")
 	quit()
+
+# A half-width upper volume leaves two half-ledges and one full ledge.
+# The other side is flush and must have no metal belt across its windows.
+func _check_prism(world) -> void:
+	var lower := PackedVector2Array([Vector2.ZERO,Vector2(36.48,0),Vector2(36.48,18.24),Vector2(0,18.24)])
+	var upper := PackedVector2Array([Vector2.ZERO,Vector2(18.24,0),Vector2(18.24,18.24),Vector2(0,18.24)])
+	world.P.buildings = [{"r2":lower,"base":0,"height":35.5,"bbl":"p"},
+		{"r2":upper,"base":35.5,"height":85.2,"bbl":"p"}]
+	world.bidx.clear()
+	world.top_of_bbl["p"] = 85.2
+	for key in ["prism","prism#ink"]:
+		var mb = World.MB.new()
+		for i in 2:
+			var b = world.P.buildings[i]
+			world._volume(mb,b.r2,b.base,b.height,key,Color.WHITE,false,false,i==1,0,2025,"p",i)
+		var caps: Array = world.finish_batch.PrismCoping
+		var nodes: Array = world.finish_batch.DiagridNode
+		assert(caps.size()==14 and nodes.size()==16)
+		var seen := {}
+		for entry in caps+nodes:
+			var xf: Transform3D = entry[0]
+			var p := xf.origin
+			assert(not seen.has(p))
+			seen[p] = true
+			if xf.basis.x.length()>2.0:
+				assert(absf(xf.basis.x.length()-9.12)<0.001)
+				assert(is_equal_approx(p.y,85.2) or (is_equal_approx(p.y,35.5) and p.x>18.24))
+			else:
+				# Lattice phase stays anchored to grade after each setback.
+				var row := roundi(p.y/14.2)
+				assert(absf(p.y-row*14.2)<0.001)
+				var u := p.dot(xf.basis.x.normalized())/18.24-row%2*0.5
+				assert(absf(u-roundf(u))<0.001)
+		var chunk := MeshInstance3D.new()
+		world._finish_cell(chunk)
+		assert(chunk.get_child_count()==2)
+		for instance in chunk.get_children():
+			var coping: bool = instance.get_meta("italianate")=="PrismCoping"
+			for quality in ["low","medium","high","max","extreme","ultra"]:
+				world.finish_quality = quality
+				world._finish_range(instance)
+				assert(instance.visible==(coping or quality not in ["low","medium"]))
+				if coping: assert(instance.visibility_range_end==0.0)
+				elif instance.visible: assert(instance.visibility_range_end>=550.0)
+		chunk.free()
+	print("PASS generated Prism coping and lattice on stepped roofs")

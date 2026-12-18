@@ -13,7 +13,41 @@ func expect(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+# Probe placement and weight checks work on a dummy renderer too. Never
+# override the live scene's software-renderer fallback to run this test.
+func check_probe_box() -> void:
+	var light = preload("res://atmosphere.gd").new()
+	root.add_child(light)
+	light.env = Environment.new()
+	light.probes_enabled = false
+	light._ensure_city_probe()
+	expect(light.probe == null, "disabled city probe")
+	light.probes_enabled = true
+	light._ensure_city_probe()
+	var probe: ReflectionProbe = light.probe
+	expect(probe.size == Vector3(12000,600,12000), "city probe bounds")
+	expect(probe.origin_offset == Vector3(0,70,0), "city capture offset")
+	expect(probe.blend_distance == 300.0 and not probe.box_projection, "city probe fade")
+	for i in 3:
+		var previous := probe.global_position
+		light._refresh_probe()
+		var origin := probe.to_global(probe.origin_offset)
+		expect(probe.global_position != previous and absf(origin.y-70.0)<0.01, "stable city capture on refresh")
+		# Godot 4.8 Forward+ reflection_process(), inside the horizontal plateau.
+		for sample in [[0.0,0.9], [100.0,0.4], [200.0,0.1], [300.0,0.0]]:
+			var distance := probe.size.y*0.5 - absf(sample[0]-probe.global_position.y)
+			var weight := probe.intensity * pow(clampf(distance/probe.blend_distance,0,1),2)
+			expect(absf(weight-sample[1])<0.0001, "probe weight at %s m" % sample[0])
+	light._wet = 1.0
+	light._street_probe_step(Vector3.ZERO)
+	var street: ReflectionProbe = light.street_probe
+	expect(street.visible and street.box_projection and street.blend_distance==30.0, "wet street probe")
+	expect(street.to_global(street.origin_offset).y==2.0, "street capture at eye height")
+	light.free()
+
+
 func run() -> void:
+	check_probe_box()
 	var scene = load("res://shell.tscn").instantiate()
 	root.add_child(scene)
 	scene.set_process(false)

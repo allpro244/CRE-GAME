@@ -363,6 +363,16 @@ func _update() -> void:
 	var grey := Color(0.5, 0.53, 0.58) * clampf(smoothstep(-10.0, 15.0, el) * 1.1 + 0.03, 0.0, 1.0)
 	zen = zen.lerp(grey * 0.85, dull * 0.8)
 	hor = hor.lerp(grey, dull * 0.75)
+	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
+		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
+		var blend := (0.5 if probes_enabled else 0.88) if detailed else 0.0
+		var fixed: Dictionary = world.get("wall_mats")
+		for walls in [world.get("wall_mat")] + fixed.values():
+			walls.set_shader_parameter("district_horizon", hor)
+			walls.set_shader_parameter("district_sun", sd)
+			walls.set_shader_parameter("district_clear", 1.0 - dull)
+			walls.set_shader_parameter("district_zenith", zen)
+			walls.set_shader_parameter("district_mix", blend)
 	glow = glow * (1.0 - dull * 0.85)
 	sky_mat.set_shader_parameter("zenith_col", zen)
 	sky_mat.set_shader_parameter("horizon_col", hor)

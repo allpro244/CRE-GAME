@@ -1307,7 +1307,7 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 				_finish("PWCurve1",g3(center.x,center.y,z+0.09),normal,1.51/3.6)
 
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
-		trim: Color, col: Color, data: Color, finish: Color) -> void:
+		trim: Color, col: Color, data: Color, finish: Color, detailed := true) -> void:
 	var key := fam.get_slice("#",0)
 	var length := e.length()
 	var t := e/length
@@ -1474,7 +1474,7 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 					var b := p+e*(float(j+1)/folds)
 					var phase := sin(j*1.9+f*0.57)
 					var tip := a.lerp(b,0.5+0.19*phase)+n*minf(length/folds*0.16,1.55 if folded else 0.68)
-					if folded:
+					if folded and detailed:
 						for level in range(f,last):
 							_finish("FacetFin",g3(tip.x,tip.y,level*FLOOR_M),t)
 					for side in 2:
@@ -1486,7 +1486,7 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 							[Vector2(0,y),Vector2(d,y),Vector2(d,z),Vector2(0,z)],Vector2(d,top),col,data,finish)
 						if not folded:
 							var joint := (u+v)*0.5
-							_finish("FoldEdge",g3(joint.x,joint.y,y),(v-u)/d,d,1,trim.linear_to_srgb())
+							if detailed: _finish("FoldEdge",g3(joint.x,joint.y,y),(v-u)/d,d,1,trim.linear_to_srgb())
 							_band(mb,PackedVector2Array([u,v]),mask,y,y+0.31,0.09,trim)
 					mb.tri(band_mat,g3(a.x,a.y,z),g3(tip.x,tip.y,z),g3(b.x,b.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 					mb.tri(band_mat,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(tip.x,tip.y,y),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
@@ -1623,6 +1623,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
+	if _capture_field and top > 0.0: _field_plates.append([ring,top])
 	if not style_info.has(fam):
 		fam = FAC.DEFAULT_FAMILY
 	var si: Dictionary = style_info[fam]
@@ -1789,8 +1790,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_shaft_piers(p,e,base,top,fam)
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)
-		if player_windows and street[i] and not party[i] and fam.get_slice("#",0) in TOWERS:
-			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1)
+		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and fam.get_slice("#",0) in ["facet","sculpted"]
+		if (player_windows or folded_skin) and street[i] and not party[i] and fam.get_slice("#",0) in TOWERS:
+			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
 		elif street[i] and not party[i] and ((player_windows and fam.get_slice("#",0) in POSTWAR) or fam.get_slice("#",0) in WORKS):
 			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
@@ -2301,7 +2303,136 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 	oi.global_transform = Transform3D.IDENTITY
 
 
+# Top surface in payload metres (+east,+north, i.e. world x,-z). Collect
+# actual plates as the cell is meshed so setbacks, corner cuts and replacement
+# buildings agree with the visible city. A tile can have several owners.
+class ReflectionField:
+	const TILE := 64
+	var image: Image
+	var texture: ImageTexture
+	var bounds: Rect2
+	var texel: Vector2
+	var cells := {}
+	var owners := {}
+	var dirty := {}
+	var changed := {}
+	var uploads := 0
+
+	func _init(rect: Rect2) -> void:
+		bounds = rect
+		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
+		texel = rect.size / Vector2(pixels)
+		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RH)
+
+	func replace(key: String, plates: Array) -> void:
+		if cells.has(key):
+			if cells[key].plates == plates: return
+			for tile in cells[key].tiles:
+				owners[tile].erase(key)
+				dirty[tile] = true
+		var tiles := {}
+		var frame := Rect2i(Vector2i.ZERO, image.get_size())
+		for plate in plates:
+			if plate[0].size()<3 or plate[1]<=0.0: continue
+			var ring: PackedVector2Array = plate[0].duplicate()
+			var box := Rect2()
+			for i in ring.size():
+				ring[i] = (ring[i]-bounds.position)/texel
+				if i == 0: box.position = ring[i]
+				else: box = box.expand(ring[i])
+			var lo := Vector2i(box.position.floor())
+			var clip := Rect2i(lo,Vector2i(box.end.ceil())-lo).intersection(frame)
+			if not clip.has_area(): continue
+			var entry := [ring,plate[1],clip]
+			var start := clip.position / TILE
+			var last := (clip.end - Vector2i.ONE) / TILE
+			for y in range(start.y,last.y+1):
+				for x in range(start.x,last.x+1):
+					var tile := Vector2i(x,y)
+					if not owners.has(tile): owners[tile] = {}
+					if not owners[tile].has(key): owners[tile][key] = []
+					owners[tile][key].append(entry)
+					tiles[tile] = true
+					dirty[tile] = true
+		cells[key] = {"plates":plates,"tiles":tiles}
+
+	# Paint in ascending absolute height. Scanline spans avoid per-pixel
+	# script calls and preserve concave footprints and the gaps between lots.
+	func paint(points: PackedVector2Array, height: float, clip: Rect2i) -> void:
+		var xs := []
+		var color := Color(height,0,0)
+		for y in range(clip.position.y,clip.end.y):
+			xs.clear()
+			var line := y + 0.5
+			var a := points[-1]
+			for b in points:
+				if (a.y <= line) != (b.y <= line):
+					xs.append(a.x + (line-a.y)*(b.x-a.x)/(b.y-a.y))
+				a = b
+			xs.sort()
+			for j in range(0,xs.size()-1,2):
+				var x0 := maxi(clip.position.x,ceili(xs[j]-0.5))
+				var x1 := mini(clip.end.x,ceili(xs[j+1]-0.5))
+				if x1 > x0: image.fill_rect(Rect2i(x0,y,x1-x0,1),color)
+
+	func flush() -> void:
+		if dirty.is_empty() and texture != null: return
+		for tile in dirty:
+			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
+			image.fill_rect(clip,Color.BLACK)
+			var layers := []
+			for entries in owners[tile].values(): layers.append_array(entries)
+			layers.sort_custom(func(a,b): return a[1]<b[1])
+			for layer in layers: paint(layer[0],layer[1],clip.intersection(layer[2]))
+		dirty.clear()
+		if texture == null: texture = ImageTexture.create_from_image(image)
+		else: texture.update(image)
+		uploads += 1
+
+var reflection_field: ReflectionField
+var _capture_field := false
+var _field_plates := []
+
+func _start_field() -> void:
+	reflection_field = null
+	if not P.get("source") is Dictionary: return
+	var extent = P.source.get("extent",[])
+	if not extent is Array or extent.size()!=4: return
+	for v in extent:
+		if typeof(v) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(v): return
+	var origin := Vector2(extent[0],extent[1])
+	var size := Vector2(extent[2],extent[3])-origin
+	if not size.is_finite() or size.x<=0 or size.y<=0: return
+	reflection_field = ReflectionField.new(Rect2(origin,size))
+
+# Landmark lofts bypass _volume. Sample each section at its own elevation.
+# Dynamic landmarks already submit their solid parts through _volume.
+func _field_landmark(lm: Dictionary, include_solids: bool) -> void:
+	for part in lm.get("parts",[]):
+		if part.t == "vol" and include_solids:
+			_field_plates.append([_ring2(part.r),float(part.z1)])
+		elif part.t == "loft":
+			for section in part.secs:
+				_field_plates.append([_ring2(section.r),float(section.z)])
+
+
+func _bind_field() -> void:
+	if not reflection_field: return
+	for lm in P.get("landmarks",[]):
+		_field_landmark(lm,true)
+	if not _field_plates.is_empty():
+		reflection_field.replace("landmarks",_field_plates)
+		_field_plates = []
+	reflection_field.flush()
+	var r := reflection_field.bounds
+	for mat in [wall_mat] + wall_mats.values():
+		mat.set_shader_parameter("city_heights",reflection_field.texture)
+		mat.set_shader_parameter("field_bounds",Vector4(r.position.x,r.position.y,r.size.x,r.size.y))
+		mat.set_shader_parameter("field_texel",reflection_field.texel)
+
+
 func _build_cell(key: String) -> void:
+	_capture_field = reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))
 	if cells_due_set.has(key):
 		cells_due_set.erase(key)
 		cells_due.erase(key)
@@ -2354,6 +2485,10 @@ func _build_cell(key: String) -> void:
 	for bbl in dyn:
 		if cell_of_bbl.get(bbl, "") == key:
 			_dyn_building(mb, dyn[bbl])
+	if _capture_field:
+		reflection_field.replace(key,_field_plates)
+		_field_plates = []
+		_capture_field = false
 	var mi := MeshInstance3D.new()
 	mi.mesh = mb.commit()
 	add_child(mi)
@@ -2383,6 +2518,7 @@ func _build_cell(key: String) -> void:
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 
 func _build_buildings() -> void:
+	_start_field()
 	skyline_roofs.clear()
 	var t := Time.get_ticks_usec()
 	for p in P["parcels"]:
@@ -2413,6 +2549,7 @@ func _build_buildings() -> void:
 	bt["wallkit"] = (Time.get_ticks_usec() - t) / 1000; t = Time.get_ticks_usec()
 	for key in vols_by_cell:
 		_build_cell(key)
+	_bind_field()
 	bt["cells"] = (Time.get_ticks_usec() - t) / 1000
 
 
@@ -3007,6 +3144,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 		var tint := _tint(bbl)
 		# a landmark form the player picked: its parts in place of the block (landmarks.gd)
 		if it.get("sig") is Dictionary:
+			if _capture_field: _field_landmark(it["sig"],false)
 			if lm_parts == null:
 				lm_parts = preload("res://landmarks.gd").new()
 			lm_parts.parts_into(self, mb, it["sig"])
@@ -3595,6 +3733,10 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var tiers := _tiers_of(it)
 	var n_up := int(floor(up / FLOOR_M))
 	var deck_to := n_up if not steel else maxi(0, n_up - 2)
+	if _capture_field and deck_to>0:
+		for tier in (tiers if not tiers.is_empty() else [[ring,0.0,h]]):
+			var deck_top := minf(tier[2],deck_to*FLOOR_M)
+			if deck_top>tier[1]: _field_plates.append([tier[0],deck_top])
 	for f in n_up + 1:
 		var y := f * FLOOR_M
 		if y > up + 0.01:
@@ -4330,6 +4472,7 @@ func set_dyn(items: Array) -> void:
 			touched[cell_of_bbl.get(bbl, "")] = true
 	if not touched.is_empty(): reflection_revision += 1
 	for key in touched:
+		if reflection_field and key != "": reflection_field.changed[key] = true
 		_queue_cell(key)
 
 
@@ -4368,6 +4511,7 @@ func rebuild_due_cells(budgeted: bool) -> void:
 	cells_run[1] += 1
 	cells_run[2] = maxf(cells_run[2], (Time.get_ticks_usec() - t0) / 1000.0)
 	if cells_due.is_empty():
+		if reflection_field: reflection_field.flush()
 		print("CELLS rebuilt %d over %d frames, worst frame %.1f ms" % cells_run)
 		cells_run = [0, 0, 0.0]
 

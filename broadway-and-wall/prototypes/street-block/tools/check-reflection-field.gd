@@ -1,0 +1,67 @@
+# godot --headless --path <imported project> --script <absolute path to this file>
+extends SceneTree
+const World = preload("res://world.gd")
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func sample(field, east: float, north: float) -> float:
+	var px := Vector2i((Vector2(east,north)-field.bounds.position)/field.texel)
+	return field.image.get_pixelv(px).r
+
+func run() -> void:
+	var w = World.new()
+	root.add_child(w)
+	for source in [null,{},{"extent":[]},{"extent":[0,0,0,30]},{"extent":[1,2,null,8]}]:
+		w.P = {"source":source}
+		w._start_field()
+		assert(w.reflection_field==null)
+	var large = World.ReflectionField.new(Rect2(0,0,6000,2400))
+	assert(large.image.get_size()==Vector2i(1024,1024))
+	assert(large.texel==Vector2(6000.0/1024,2400.0/1024))
+	var a := [[98,18],[126,18],[126,44],[98,44]]
+	var b := [[120,20],[144,20],[144,42],[120,42]]
+	var l := [[-112,94],[-76,94],[-76,104],[-102,104],[-102,120],[-112,120]]
+	w.P={"source":{"extent":[-128,-64,256,192]},"buildings":[],"parcels":[]}
+	for row in [["a",a,24.5],["b",b,11.0],["l",l,16.0]]:
+		w.P.parcels.append({"bbl":row[0],"ring":row[1]})
+		w.P.buildings.append({"bbl":row[0],"cls":"office","deco":"","year":1988,"tone":0,
+			"base":0,"height":row[2],"floors":6,"roof":1,"ring":row[1]})
+	w.P.landmarks=[{"parts":[{"t":"vol","r":[8,8,32,8,32,32,8,32],"z1":24.0},
+		{"t":"loft","secs":[{"r":[12,12,24,12,24,24,12,24],"z":82.0}]}]}]
+	w._make_materials()
+	w._build_buildings()
+	var f = w.reflection_field
+	assert(f.image.get_format()==Image.FORMAT_RH and f.image.get_size()==Vector2i(192,128))
+	assert(f.uploads==1)
+	assert(sample(f,15,15)==82.0 and sample(f,29,29)==24.0)
+	for mat in [w.wall_mat]+w.wall_mats.values():
+		assert(mat.get_shader_parameter("city_heights")==f.texture)
+		assert(mat.get_shader_parameter("field_bounds")==Vector4(-128,-64,384,256))
+		assert(mat.get_shader_parameter("field_texel")==Vector2(2,2))
+	assert(sample(f,-107,113)==16 and sample(f,-83,113)==0 and sample(f,-83,99)==16)
+	assert(sample(f,123,29)==24.5 and sample(f,131,29)==11)
+	assert(w.cell_of_bbl.a!=w.cell_of_bbl.b)
+	w.set_shop_vacancy([{"bbl":"a","vacant":1}])
+	w.rebuild_due_cells(false)
+	assert(f.uploads==1)
+	var player := {"bbl":"a","cls":"office","h":71.0,"floors":20,"year":2026,"cov":1,
+		"design":{"facade":"avenue"},"tiers":[{"ring":a,"base":0,"top":14.0},
+		{"ring":[[102,22],[114,22],[114,34],[102,34]],"base":14,"top":71.0}]}
+	w.set_dyn([player])
+	w.rebuild_due_cells(false)
+	assert(f.uploads==2 and sample(f,107,29)==71 and sample(f,123,29)==14)
+	var paint_only := player.duplicate(true)
+	paint_only.design.facade="avenue#blue"
+	w.set_dyn([paint_only])
+	w.rebuild_due_cells(false)
+	assert(f.uploads==2)
+	w.set_dyn([{"bbl":"a","cls":"office","h":0,"floors":0}])
+	w.rebuild_due_cells(false)
+	assert(f.uploads==3 and sample(f,107,29)==0 and sample(f,123,29)==11)
+	w.set_dyn([])
+	w.rebuild_due_cells(false)
+	assert(f.uploads==4 and sample(f,107,29)==24.5 and sample(f,123,29)==24.5)
+	assert(sample(f,-107,113)==16)
+	print("PASS reflection field bounds, orientation, concavity, material bindings, overlap, player tiers, vacancy, demolition and restoration")
+	quit()

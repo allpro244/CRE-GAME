@@ -9,7 +9,8 @@ Pick the row for what changed. Run it; report what you saw, not what you expect.
 
 | Changed | Run (from `broadway-and-wall/`) | Pass looks like |
 |---|---|---|
-| anything | `pnpm engine` first | bundle rebuilt |
+| anything | `pnpm --dir broadway-and-wall exec tsc -b` and `exec vite build` | no errors |
+| engine (engine-rs) | `cargo test --release` in `engine-rs/` | all pass |
 | money (cash, ledger, loans) | `pnpm conserve` (~7 min, background it) | "reconciled", coverage line has no dead categories |
 | engine, city | `pnpm gate` | exit 0 |
 | panels, UI | `pnpm build` the playable, serve it, `node test/playable-loads.mjs` | page opens, no console errors |

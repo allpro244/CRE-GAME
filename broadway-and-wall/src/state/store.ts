@@ -1079,6 +1079,15 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
   };
 }
 
+/** An action on the native engine (runAction), awaited: the desktop answers by message. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function runNow<R>(fn: (...a: any[]) => R, args: unknown[]): Promise<R> {
+  const { parcels, adjacency } = useStore.getState();
+  const r0 = runAction(fn, args, parcels as never, adjacency as never);
+  const r = r0 instanceof Promise ? await r0 : r0;
+  return (r ?? { s: args[0], err: "Another action is still running." }) as R;
+}
+
 export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   parcels: null,
   bbls: [],
@@ -1417,10 +1426,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     })();
   },
 
-  counterOff: (bbl, px) => {
+  counterOff: async (bbl, px) => {
     const { game, parcels, adjacency } = get();
     if (!game || !parcels || !adjacency) return;
-    const r = counterOffMarket(game, parcels, adjacency, bbl, px);
+    const r = await runNow(counterOffMarket, [game, parcels, adjacency, bbl, px]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     if (r.msg) toast(r.msg);
@@ -1456,20 +1465,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  bidBlind: (bbl, bid) => {
+  bidBlind: async (bbl, bid) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = submitBlindBid(game, parcels, bbl, bid);
+    const r = await runNow(submitBlindBid, [game, parcels, bbl, bid]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Bid in.");
     void persist(r.s);
   },
 
-  approach: (bbl) => {
+  approach: async (bbl) => {
     const { game, parcels, adjacency } = get();
     if (!game || !parcels || !adjacency) return;
-    const r = approachOwner(game, parcels, adjacency, bbl);
+    const r = await runNow(approachOwner, [game, parcels, adjacency, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     // Match the panel: a "make me an offer" conversation has no ask on the
@@ -1790,7 +1799,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       if (t.err) { toast(t.err, "err"); return; }
       base = t.s;
     }
-    const r = startDevelopment(base, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec);
+    const r = await runNow(startDevelopment, [base, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -1860,10 +1869,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  convertUse: (bbl, target, mix) => {
+  convertUse: async (bbl, target, mix) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = startAdaptiveReuse(game, parcels, bbl, target, mix);
+    const r = await runNow(startAdaptiveReuse, [game, parcels, bbl, target, mix]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -1984,10 +1993,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  brokerAll: (on) => {
+  brokerAll: async (on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = setBrokerAll(game, parcels, on);
+    const r = await runNow(setBrokerAll, [game, parcels, on]);
     if (r.err) { toast(r.err, "err"); return; }
     const next = r.s;
     set({ game: next });
@@ -2168,10 +2177,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  askForbearance: (bbl) => {
+  askForbearance: async (bbl) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = requestForbearance(game, parcels, bbl);
+    const r = await runNow(requestForbearance, [game, parcels, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Asked.");
@@ -2216,10 +2225,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); toast(r.msg ?? "Sold."); void persist(r.s);
   },
-  fundPrivateAsk: (id) => {
+  fundPrivateAsk: async (id) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = fundPrivateAsk(game, parcels, id);
+    const r = await runNow(fundPrivateAsk, [game, parcels, id]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); toast(r.msg ?? "Funded."); void persist(r.s);
   },
@@ -2338,11 +2347,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  autoLease: (bbl, on) => {
+  autoLease: async (bbl, on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
     let next = game;
-    for (const b of Array.isArray(bbl) ? bbl : [bbl]) next = setAutoLease(next, parcels, b, on);
+    for (const b of Array.isArray(bbl) ? bbl : [bbl]) next = await runNow(setAutoLease, [next, parcels, b, on]);
     if (next === game) return;
     set({ game: next });
     toast(on
@@ -2378,19 +2387,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  autoCaps: (caps) => {
+  autoCaps: async (caps) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = setAutoCaps(game, parcels, caps);
+    const next = await runNow(setAutoCaps, [game, parcels, caps]);
     if (next === game) return;
     set({ game: next });
     void persist(next);
   },
 
-  buildingAutoCaps: (bbl, caps) => {
+  buildingAutoCaps: async (bbl, caps) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = setBuildingAutoCaps(game, parcels, bbl, caps);
+    const next = await runNow(setBuildingAutoCaps, [game, parcels, bbl, caps]);
     if (next === game) return;
     set({ game: next });
     void persist(next);
@@ -2504,10 +2513,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  groundLease: (bbl, years, review = "fixed") => {
+  groundLease: async (bbl, years, review = "fixed") => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = offerGroundLease(game, parcels, bbl, years, review);
+    const r = await runNow(offerGroundLease, [game, parcels, bbl, years, review]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Offered.");
@@ -2614,10 +2623,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  broker: (bbl, on) => {
+  broker: async (bbl, on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = setBroker(game, parcels, bbl, on);
+    const r = await runNow(setBroker, [game, parcels, bbl, on]);
     if (r.err) { toast(r.err, "err"); return; }
     const next = r.s;
     set({ game: next });

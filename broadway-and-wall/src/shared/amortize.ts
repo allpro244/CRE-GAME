@@ -56,4 +56,4 @@ export function recastPayment(loan: Amortising, month: number): number {
   return loan.monthlyPmt;
 }
 
-// the cap's price moved to src/shared/debt.ts (TS_RETIRE_PLAN.md step 5); re-exported here
+// the cap's price lives in src/shared/debt.ts

@@ -4,6 +4,5 @@ export type * from "@/shared/types/engine/plates";
 import type * as T from "@/shared/types/engine/plates";
 import { via } from "../runtime";
 
-export const assignTenantFloors: typeof T.assignTenantFloors = via("assignTenantFloors", {"ret":"read","args":["rec","json"],"undef":true});
 export const blocksOf: typeof T.blocksOf = via("blocksOf", {"ret":"read","args":["rec","holding"],"none":[]});
 export const stacksOf: typeof T.stacksOf = via("stacksOf", {"ret":"read","args":["rec"],"none":[]});

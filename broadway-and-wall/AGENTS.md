@@ -24,12 +24,12 @@ Do not open pull requests unless the owner asks.
 
 ```bash
 pnpm install
-pnpm engine          # writes test/.entry.ts + test/.engine.mjs
 pnpm gate            # conserve + extleak + city invariants
-pnpm check           # fresh + conserve + baseline:check
+pnpm check           # the nightly suite (many harnesses still need porting to Rust)
 ```
 
-Never probe with a stale `test/.engine.mjs`. `test/fresh.mjs` guards this.
+The TypeScript engine and its bundle (`test/.engine.mjs`, `pnpm engine`) are gone (TS_RETIRE_PLAN.md step 5):
+harnesses run on the typed Rust build through `test/rs-engine.mjs` (`ENGINE=rs RS_TYPED=<dir>`).
 
 ## Ownership
 

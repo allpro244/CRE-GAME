@@ -3,7 +3,8 @@ import { monthLabel } from "@/shared/types";
 import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
 import { BizLink } from "@/ui/BizSheet";
 import type { ParcelRecord } from "@/data/types";
-import { assignTenantFloors, blocksOf, stacksOf } from "@/iface/gen/plates";
+import { blocksOf, stacksOf } from "@/iface/gen/plates";
+import { assignTenantFloors } from "@/ui/panels/plates";
 import { sf } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 

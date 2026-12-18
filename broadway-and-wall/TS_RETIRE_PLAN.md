@@ -63,7 +63,7 @@ Busiest modules: value 382 imports, types 159, leasing 149, debt 145, dev 86, ac
 | 2b | desktop: actions and reads go to the native engine (`{t:"eng"}`, async store actions, module by module behind a flag); the page keeps only what the open panel needs, not the whole state each month | same, plus a short Godot "does it work" run | 1 to 2 weeks, ~10 PRs |
 | 3 | `pnpm conserve` and `pnpm baseline` run on Rust: make `RS_IFACE=1` the default for conserve, add `ENGINE=rs` to baseline, compare one run of each against today's TypeScript numbers | the two runs match exactly | 2 to 3 days, 2 PRs |
 | 4 | Rust regression tests: saved states (start, year 1, year 5, year 10, a bankruptcy, a crash) plus Rust's own expected hashes and numbers, checked in; `cargo test` and CI read them, no TypeScript needed | the snapshots are made while TypeScript and Rust still agree | 3 to 4 days, 2 to 3 PRs |
-| 5 | **stop and ask the owner**: retire the one-file browser build, then delete `src/engine/` (types move to a small `src/types/`) | owner's decision | n/a |
+| 5 | **done 2026-12-18** (owner approved): `src/engine/` deleted; types in `src/shared/types/engine/` | see "Step 5 done" below | 4 PRs |
 
 Total before step 5: about 3 to 4 weeks of sessions.
 
@@ -287,3 +287,29 @@ served from the cache and still answered in TypeScript (an argument not the stat
 
 Left: the first render after a new state still answers in TypeScript (the fill lands after it); reads whose arguments
 cannot cross yet (the 116 names the test lists) answer in TypeScript; then the flag on by default.
+
+## Step 5 done: the TypeScript engine is deleted (2026-12-18)
+
+The owner approved the delete ("It's fine if the engine breaks, just get it done"); saves older than version 40 are
+refused. Four PRs:
+
+| PR | what |
+|---|---|
+| #1613 | the engine's declarations, emitted by the compiler, checked in as `src/shared/types/engine/*.d.ts`; `src/shared/engineTypes.ts` reads them |
+| #1616 | Rust-only wrappers: `tools/rs-iface-gen.mjs` writes `via(name, spec)` from the declarations, no TypeScript import; no engine answer gives an action's state unchanged or a read's safe empty value (`spec.none`, the return type's zero; 15 reads have none and throw). The app imports `@/iface/gen/<m>`; the vite redirect is gone. The month is native only (`src/state/nativeMonth.ts`; cut lots read back from the engine's table, spans stop on Rust's stop rule); `simWorker.ts` deleted |
+| #1618 | the last app imports: new game dealt only natively; saves stored as held (Rust's `load_save` unpacks and refuses before v40); cuts on load natively; pure helpers (lotsplitGeom, isIronman, devMix, openingVac, normalizeParcels) to `src/shared`; the setup screen's price preview dropped |
+| this | `src/engine/` deleted (134 files), with the bundle plumbing (`pnpm engine`, `test/mkengine.mjs`, `entry.mjs`, `fresh.mjs`) and the TypeScript-against-Rust parity tools (rs-step, rs-shadow, rs-drive, rs-action and its modules, rs-newgame, rs-land, rs-month, rs-state, rs-load, rs-stop, rs-runner, rs-player, rs-math, rs-parity, rs-gaps, rs-browser, native-month/actions/load/reads, natswans, desk/lender-file/loc/rival-parity, helpers/worker-determinism, land-fast, conserve-rs, rs-types, rs-tables, runner-table, value-parity, perf-identical, math-args, rs-month-probe, rs-regress, engine-gd-test, native-bench, ts-engine-uses, no-engine-imports). CI smoke: tsc, the page's vite build, godot-decoupled, godot-facades, old-readers, rs-iface-gen --check, rs-arms, engine-rs --check, engine-rs `cargo test`. The rust job keeps cargo test, `--verify` and Rust's own regression games; the replay job is gone |
+
+**Left (not done here):**
+
+- **Harnesses on the TypeScript bundle** (~450 scripts in test/ and tools/, most of `pnpm check`, `pnpm gate`'s
+  city-accept/invariants/vehicles, baseline, the MDGA instruments): each fails until it is moved to the typed Rust
+  build (`test/rs-engine.mjs`, as conserve and extleak were) or retired. The nightly full suite will be red until then.
+- **Source audits that read `src/engine`**: rng-discipline, rng-audit, mechanism-audit (and `pnpm mechanism`'s ratchet,
+  MECHANISM_BASELINE.json): out of smoke; retarget to `engine-rs/src`.
+- **The one-file browser build** (`playable/`, test/playable-*): out of smoke; it plays no month without the native
+  engine. Its retirement is #1572's.
+- **Not yet tried in the desktop app**: the native-only month (cuts, spans), load, new game and the safe empty
+  values. Expect breakage to surface in play; `window.__iface.totals()` counts the calls that got no answer
+  (`fell`).
+- The setup screen's opening-price preview (needs Rust's openingPriceLevel/openingEcon on the page).

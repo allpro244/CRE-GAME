@@ -47,6 +47,8 @@ async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: Parce
     const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
     if ("v" in r) return r.v as R;
     engineLog({ t: "native-action-fell", why: r.why });
-    return fn(...args);
+    // there is no other engine: say why the native one did not answer (the store shows err as a refusal)
+    const s = args[0];
+    return { s, err: `engine: ${r.why}`, msg: `The engine did not answer (${r.why}).` } as R;
   } finally { busy = false; }
 }

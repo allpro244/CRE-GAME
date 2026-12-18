@@ -28,7 +28,7 @@ import { buildTier } from "@/engine/value";
 import { BUILD_TIERS, COMMERCIAL_EFFECTIVE, RECOVERY_RATE } from "@/shared/value";
 import { type DevDraft, type DevUse } from "@/engine/types";
 import { START_YEAR } from "@/shared/types";
-import { FACADE_STYLES } from "@/map/real/RealCity";
+import { styleOf } from "@/godot/facades";
 import { Chip, FormChips, StepsRow, LookPicker, useLotForms } from "./LookPicker";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
@@ -110,7 +110,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   // THE FORMS THIS LOT TAKES at this height (the 3D city solves them on the lot's ring)
   const forms = useLotForms(bbl, floors, cov, cls, year, !!d.product, design, (nd) => set({ design: nd }));
   const tier = buildTier(d.spec);
-  const lookName = FACADE_STYLES.find((f) => f.key === design.facade?.split("#")[0])?.name;
+  const lookName = styleOf(design.facade)?.name;
   // the widest footprint that still carries these floors; narrower is a slimmer building
   const covMax = Math.max(MIN_COVERAGE, coverFor(rec, use, floors));
   const legalNow = [...new Set([...d.legal, use])];

@@ -66,6 +66,9 @@ jobs:
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs
+      - name: the Build desk offers the facades Godot draws (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node tools/godot-facades.mjs --check
       - name: rng audit
         working-directory: broadway-and-wall
         run: node tools/rng-audit.mjs

@@ -28,3 +28,10 @@ The district and courtyard views are calibrated to that map. The report captures
 1. Compare the repeated low-rise apartment slabs in Rookwich. Check lift enclosures, balcony guards, intersections with roof props and identical spacing across adjacent buildings.
 2. Check whether generated buildings preserve the Blender-authored identities of the Build desk previews across distances. Test a second city before generalizing.
 3. Inspect glass under changing sky and at night, then test moving railings and thin mullions in Forward+.
+
+## Keep the review efficient
+- Start from one visible defect and state the expected difference. Reuse unchanged captures by project revision, payload hash and settings.
+- Assign only relevant specialists. Ask for a short conclusion, evidence path, risk and next decision. Keep long logs in files and inspect failures first.
+- Check mesh bounds, shader loading, camera metadata and geometry counters before spending a full render. Serialize full city renders on software machines.
+- Compare small matched views first. Inspect native resolution for fine features, shimmer or artifacts. Keep a control and one candidate per hypothesis.
+- Pause changes whose benefit cannot be demonstrated here. Separate hardware-only work from software checks. Record rejected attempts to prevent repeated tuning.

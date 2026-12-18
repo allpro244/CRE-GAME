@@ -866,7 +866,7 @@ func _one_shot(out: String) -> void:
 				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
 				var v := kv[1].split(",")
 				set_process(false)
-				for l in district_labels + near_labels + badges:
+				for l in district_labels + near_labels + badges + place_labels + civic_labels:
 					l.visible = false
 				cam.look_at_from_position(Vector3(float(v[0]), float(v[2]), -float(v[1])), Vector3(float(v[3]), float(v[5]), -float(v[4])), Vector3.UP)
 				eye_range = cam.global_position.distance_to(Vector3(float(v[3]), float(v[5]), -float(v[4])))

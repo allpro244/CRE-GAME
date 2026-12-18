@@ -1221,14 +1221,18 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 		var center := p+e*((j+0.5)/count)
 		if roof and not industrial:
 			_finish("PWRoof"+number,g3(center.x,center.y,top),axis,length/count/bay)
-		if key=="sutton" and j%2==1: continue
+		var terrace := mini(j,count-1-j)==(1 if count>=6 else 0)
+		var module := "PWSash2" if key=="sutton" and not terrace else part
 		for floor_index in range(start,floori(top/FLOOR_M+0.001)):
-			_finish(part,g3(center.x,center.y,floor_index*FLOOR_M),axis,span/bay,1,tone)
+			var origin := g3(center.x,center.y,floor_index*FLOOR_M)
+			_finish(module,origin,axis,span/bay,1,tone)
+			if module=="PWSash2" and (j*7+floor_index*11)%17==3:
+				_finish("PWAC2",origin,axis,span/bay)
 
 # Continuous park-front balconies. The railing follows the same mitered
 # perimeter as the slab, including the short segments at curved corners.
 func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
-		base: float, top: float, fam: String, lobby: bool) -> void:
+		base: float, top: float, fam: String, lobby: bool, final_tier: bool) -> void:
 	var n := ring.size()
 	var mask := []
 	var normals := PackedVector2Array()
@@ -1245,7 +1249,8 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 		_band(mb,ring,mask,z-0.29,z-0.21,1.54,shade)
 		_band(mb,ring,mask,z-0.21,z+0.055,1.65,edge)
 		_band(mb,ring,mask,z+0.055,z+0.09,1.59,shade)
-		if f==last: continue
+		# At a setback the lower plate owns the exposed terrace guard.
+		if (f==last and final_tier) or (base>0.0 and absf(z-base)<0.01): continue
 		for i in n:
 			if not mask[i]: continue
 			var prev := (i+n-1)%n
@@ -1257,7 +1262,7 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 			var panels := maxi(1,roundi(run/3.6))
 			for j in panels:
 				var mid := a.lerp(b,(j+0.5)/panels)
-				_finish("PWLoggia1",g3(mid.x,mid.y,z+0.09),(b-a).normalized(),run/panels/3.6)
+				_finish("PWCurve1" if run/panels<2.0 else "PWLoggia1",g3(mid.x,mid.y,z+0.09),(b-a).normalized(),run/panels/3.6)
 				if run>7.0 and (j*7+f*3+i)%11<2:
 					var seat := mid-normal*1.47
 					_finish("PWGarden1",g3(seat.x,seat.y,z+0.09),(b-a).normalized(),run/panels/3.6)
@@ -1265,7 +1270,7 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 				if mask[end]: continue
 				var corner := ring[i] if end==prev else ring[next]
 				var center := corner+normal*0.755
-				_finish("PWLoggia1",g3(center.x,center.y,z+0.09),normal,1.51/3.6)
+				_finish("PWCurve1",g3(center.x,center.y,z+0.09),normal,1.51/3.6)
 
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
 		trim: Color, col: Color, data: Color, finish: Color) -> void:
@@ -1551,7 +1556,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		street.append(cv < top - 1.0 and not h_)
 		open.append(cv <= 0.0 and not h_)
 	if player_windows and fam.get_slice("#",0)=="parksouth" and not slab:
-		_park_decks(mb,ring,street,party,base,top,fam,(gk & 15)==G_LOBBY)
+		_park_decks(mb,ring,street,party,base,top,fam,(gk & 15)==G_LOBBY,final_tier)
 	# the door goes in the middle of the longest open wall (a row house's to one side)
 	var door_wall := -1
 	if base < 0.5:

@@ -89,7 +89,7 @@ const FAMS := {
 	"parksouth": {"k": K_CURTAIN, "tex": T_CONCRETE, "ts": 3.6, "bay": 3.6, "ww": 1.0, "wh": 0.83, "wc": 0.5, "lint": L_NONE, "corn": "cap", "para": 0.85,
 		"mull": 1.2, "rev": 0.32, "px": 1.0, "py": 1.0, "pal": ["87705b"], "trim": "d4c4a9", "glass": "6e6860", "frame": "46392f", "acc": "ad997a"},
 	"parksouth#slate": {"pal": ["50616b"], "trim": "8d9da4", "glass": "496b7e", "frame": "263741", "acc": "9daeb1"},
-	"sutton": {"k": K_BRICK, "tex": T_PAINTED, "ts": 1.2, "bay": 3.6, "ww": 0.74, "wh": 0.79, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
+	"sutton": {"k": K_BRICK, "tex": T_CLEANBRICK, "ts": 1.2, "bay": 3.6, "ww": 0.74, "wh": 0.79, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
 		"rev": 0.22, "px": 3.0, "py": 1.0, "pal": ["c8c3b8"], "trim": "b2ab9e", "glass": "546775", "frame": "454b50", "acc": "394349"},
 	"sutton#slate": {"pal": ["626970"], "trim": "a9a7a1", "glass": "465a67", "frame": "3c4147", "acc": "343f45"},
 	"avenue": {"k": K_RIBBON, "tex": T_METAL, "ts": 3.6, "bay": 3.6, "ww": 0.96, "wh": 0.59, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,

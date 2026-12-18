@@ -65,7 +65,8 @@ def save(number, family=""):
     assert not mesh.validate()
     width, ceiling, spacing, offset = {
         "": (3.6,3.55,4,0), "Lobby": (6.5,3.35,7,8), "Roof": (3.6,1.85,4,16),
-        "Loggia": (3.6,1.13,4,20), "Garden": (3.6,1.25,4,24)
+        "Loggia": (3.6,1.13,4,20), "Curve": (3.6,1.13,4,28), "Garden": (3.6,1.25,4,24),
+        "Sash": (3.6,3.55,4,28), "AC": (3.6,3.55,4,32)
     }[family]
     assert all(abs(x)<=width*.5+1e-6 and 0<=z<=ceiling+1e-6 for x,y,z in verts)
     if family=="Lobby":
@@ -113,6 +114,18 @@ box(0,-.018,1.021,3.60,.036,.032,"darkbronze")
 box(0,-.035,1.105,3.60,.07,.05,"darkbronze")
 save(1,"Loggia")
 
+# Short returns around radiused corners retain a physical picket pitch
+# close to the long bays instead of packing 30 bars into a metre.
+for x,w in ((-1.787,.026),(0,.048),(1.787,.026)):
+    box(x,-.024,.565,w,.048,1.05,"darkbronze")
+    box(x,-.034,.065,w,.068,.05,"darkbronze")
+for j in range(-5,6):
+    if j: box(j*.3,-.009,.573,.042,.018,.918,"darkbronze")
+box(0,-.016,.125,3.60,.032,.036,"darkbronze")
+box(0,-.018,1.021,3.60,.036,.032,"darkbronze")
+box(0,-.035,1.105,3.60,.07,.05,"darkbronze")
+save(1,"Curve")
+
 # Freestanding apartment terrace furniture. Slatted teak lounge frame,
 # upholstered pad, raked backrest and a dark, low planted trough.
 for s in (-1,1):
@@ -141,52 +154,138 @@ for i in range(15):
          "yew" if i%3 else "boxwood")
 save(1,"Garden")
 
-# Sutton Place apartment terrace, cantilevered concrete with chamfered
-# fascia and dark painted steel rail, returned at each end of the deck.
+# Sutton study. Manhattan House's broad fixed centre light between
+# two pairs of steel casements over hopper vents. Painted frame, folded
+# stainless sill and narrow lintel. The centre panel becomes a sliding
+# door where a terrace is present. Keep its threshold flush with the slab.
+finish("ivory", (.568,.554,.50), .51, .07)
+finish("pewter", (.157,.193,.205), .54, .23)
+finish("pearl", (.603,.58,.525), .81)
 w,b,t = opening(.74,.79)
-section(0,3.18,[(0,.107),(1.14,.107),(1.2,.16),(1.2,.309),
-                (1.17,.329),(0,.329)],"cast")
-box(0,1.2,.204,3.15,.009,.023,"iron")
-for sign in (-1,1):
-    box(sign*w/3,.009,mid,.046,.088,t-b,"iron")
-    box(sign*1.515,.015,1.406,.05,1.13,.053,"iron")
-    box(sign*1.515,.01,.443,.033,1.11,.032,"iron")
-    for i in range(9):
-        box(sign*1.515,.045+i*.117,.912,.021,.022,.912,"iron")
-for i in range(28):
-    post = i%9 == 0
-    size = .044 if post else .019
-    box((i-13.5)*3.03/27,1.12-size*.5,.858 if post else .912,
-        size,size,1.06 if post else .93,"iron")
-box(0,1.101,.443,3.06,.038,.032,"iron")
-box(0,1.09,1.406,3.09,.06,.053,"iron")
+
+def casements(terrace):
+    for side in (-1,1):
+        box(side*w,0,mid,.062,.089,t-b,"ivory")
+        box(side*w/3,.002,mid,.054,.112,t-b,"ivory")
+        box(side*w*2/3,.007,mid+.261,.038,.071,t-b-.522,"ivory")
+        box(side*w*2/3,.005,b+.522,w*2/3,.084,.041,"ivory")
+        # Slim kickplate on each operable sidelight.
+        box(side*w*2/3,.008,b+.075,w*2/3-.067,.052,.104,"pewter")
+    box(0,.002,t-.029,2*w,.101,.058,"ivory")
+    section(0,2*w+.119,[(0,t+.087),(.178,t+.072),(.178,t+.019),(0,t+.019)],"pearl")
+    box(0,.004,b+.037,2*w,.093,.074,"ivory")
+    if terrace:
+        box(0,.095,b-.033,2*w/3,.09,.073,"pewter")
+        box(.389,.121,1.464,.025,.038,.318,"pewter")
+        for z in (1.324,1.601):
+            box(.389,.045,z,.029,.08,.022,"pewter")
+    else:
+        # Weathering sill and undercut drip.
+        section(0,2*w+.095,[(0,b+.001),(.182,b-.02),(.182,b-.096),
+                              (.128,b-.096),(.128,b-.071),(0,b-.071)],"pearl")
+
+casements(False)
+save(2,"Sash")
+
+# Optional through-window air conditioner. Place only on occasional
+# non-terrace bays, sharing the window's mounting origin.
+box(-.882,.015,b+.284,.749,.397,.437,"ivory")
+box(-.882,.412,b+.286,.673,.022,.347,"pewter")
+for j in range(7):
+    z=b+.146+j*.047
+    section(-.882,.628,[(.434,z),(.471,z-.014),(.471,z+.007),(.434,z+.02)],"ivory")
+for x in (-1.114,-.65):
+    section(x,.043,[(.007,b-.277),(.321,b+.064),(.251,b+.064),(.007,b-.212)],"pewter")
+save(2,"AC")
+
+# White glazed-brick slab ends carry deep rectangular terraces with a
+# darker soffit, offset drip edge, and framed inset privacy panels.
+casements(True)
+section(0,3.401,[(0,.177),(1.508,.177),(1.552,.208),(1.552,.398),
+                 (1.529,.422),(0,.422)],"pearl")
+box(0,.029,.165,3.253,1.419,.031,"pewter")
+box(0,1.552,.238,3.372,.009,.016,"ivory")
+# A pair of broad, smoky inset panels and open safety pickets on the
+# returns make the railing recognizable from the opposite sidewalk.
+for side in (-1,1):
+    cx=side*1.615
+    box(cx,.002,1.503,.058,1.499,.055,"ivory")
+    box(cx,.009,.501,.035,1.466,.038,"ivory")
+    for j in range(14):
+        size=.039 if j in (0,7,13) else .017
+        box(cx,.012+j*.111,.979,size,size,1.002 if size<.03 else 1.112,"ivory")
+    for x in (1.283,1.616):
+        box(side*x,1.451,.971,.039,.043,1.105,"ivory")
+    for x in (1.392,1.504):
+        box(side*x,1.458,.988,.019,.022,.968,"ivory")
+    box(.642*side,1.459,.987,1.238,.018,.79,"pewter")
+    for z in (.585,1.39):
+        box(.642*side,1.446,z,1.282,.044,.027,"ivory")
+box(0,1.444,.971,.039,.049,1.105,"ivory")
+box(0,1.44,1.505,3.29,.063,.052,"ivory")
+box(0,1.452,.501,3.269,.036,.038,"ivory")
 save(2)
 
-# Sixth Avenue. A continuous folded aluminum brow with shadow kerf and
-# a two-part pressure cap on each third of the ribbon.
+# Sixth Avenue. Anodized extrusions over the existing enamel spandrel.
+# The runtime supplies the 110 mm main mullion at each shared bay boundary.
 w,b,t = opening(.96,.59)
-section(0,3.598,[(0,t+.27),(.315,t+.188),(.315,t+.018),(.278,t),(.03,t+.067),(0,t+.067)],"anodized")
-box(0,.315,t+.065,3.598,.008,.018,"gasket")
-section(0,3.598,[(0,b+.016),(.145,b-.007),(.145,b-.091),(0,b-.091)],"anodized")
-for x in (-w,-w/3,w/3,w):
-    box(x,.003,mid,.091,.052,t-b,"gasket")
-    box(x,.055,mid,.048,.08,t-b,"anodized")
-box(0,.006,b+.44,2*w,.034,.042,"anodized")
+# Recessed shadow behind a three-blade ventilation strip below the nose.
+box(0,.009,b-.232,3.438,.028,.260,"gasket")
+for k in range(3):
+    z=b-.154-.078*k
+    section(0,3.438,[(.037,z),(.127,z-.038),(.127,z-.018),(.037,z+.023)],"anodized")
+# Three folded sill trays. The return lips line up with the glass lights.
+for x in (-2*w/3,0,2*w/3):
+    section(x,2*w/3-.015,[(.005,b),(.237,b-.029),(.246,b-.048),
+                           (.246,b-.106),(.196,b-.119),(.005,b-.092)],"anodized")
+# Deep heads contrast with the light edge of the aluminum rain cap.
+section(0,3.45,[(.002,t+.003),(.184,t+.003),(.224,t+.062),
+                (.224,t+.135),(.002,t+.135)],"gasket")
+section(0,3.454,[(.002,t+.255),(.247,t+.215),(.271,t+.186),
+                 (.271,t+.073),(.219,t+.073),(.219,t+.137),(.002,t+.137)],"anodized")
+# Tall twin ribs reinforce the vertical scale at distance. Stop clear of
+# the shared boundary and leave the tinted central spandrel exposed.
+for s in (-1,1):
+    box(s*w,.003,1.775,.055,.277,3.546,"gasket")
+    box(s*1.717,.28,1.775,.058,.076,3.546,"anodized")
+    x=s*w/3
+    box(x,.003,mid,.082,.064,t-b,"gasket")
+    box(x,.067,mid,.048,.099,t-b,"anodized")
+    box(x,.166,mid,.068,.021,t-b,"anodized")
+    box(x,.005,(b-.363)/2,.032,.052,b-.363,"anodized")
+    box(x,.005,(3.55+t+.247)/2,.032,.052,3.55-t-.247,"anodized")
+box(0,.004,b+.442,2*w,.038,.036,"anodized")
 save(3)
 
-# Madison Avenue. Projecting flanged bronze I mullions at half-bay
-# centres and edges. Paired half flanges close the joints between modules.
+# Madison Avenue. Each 3.60 m bay is split at 1.80 m centres.
+# Rolled bronze profile, filleted web feet, eased noses, folded louvers in
+# a shadow rebate. Edge half caps wrap the 110 x 270 mm procedural piers.
 w,b,t = opening(.88,.76)
 for s in (-1,1):
-    box(s*1.746,.003,1.775,.108,.048,3.546,"gunmetal")
-    box(s*1.789,.051,1.775,.022,.221,3.546,"gunmetal")
-    box(s*1.762,.272,1.775,.076,.029,3.546,"gunmetal")
-    box(s*w,.004,mid,.068,.085,t-b,"gunmetal")
+    box(s*1.706,.003,1.775,.184,.061,3.548,"darkbronze")
+    box(s*w,.004,mid,.067,.079,t-b,"gunmetal")
+    edge = [(1.799,.271),(1.799,.314),(1.714,.314),
+            (1.705,.305),(1.705,.288),(1.713,.28),(1.728,.271)]
+    loft(*[[(s*x,-d,z) for x,d in edge] for z in (.001,3.549)],"gunmetal")
 for z in (b,t):
-    box(0,.005,z,2*w,.084,.052,"gunmetal")
-box(0,.004,1.775,.127,.058,3.546,"gunmetal")
-box(0,.062,1.775,.029,.126,3.546,"gunmetal")
-box(0,.188,1.775,.092,.022,3.546,"gunmetal")
+    box(0,.005,z,3.23,.081,.051,"gunmetal")
+# The grille is a pressed sheet. The folded profile casts real shadows
+# without stacking separate closed boxes for each blade.
+for low,high,steps in [(.006,b-.032,5),(t+.032,3.544,4)]:
+    pitch = (high-low)/steps
+    fold = [(.003,low),(.047,low)]
+    for j in range(steps):
+        z = low+j*pitch
+        fold.extend([(.047,z+.16*pitch),(.016,z+.73*pitch),(.016,z+pitch)])
+        if j+1<steps: fold.append((.047,z+pitch))
+    fold.append((.003,high))
+    section(0,3.225,fold,"darkbronze")
+# A continuous folded drip clear of the grille, with a dark underside.
+section(0,3.227,[(.003,b-.071),(.117,b-.071),(.117,b-.044),(.003,b-.021)],"gunmetal")
+half = [(.086,.049),(.086,.076),(.032,.076),(.016,.092),(.016,.234),
+        (.031,.249),(.075,.249),(.075,.275),(.066,.284)]
+profile = half + [(-x,d) for x,d in reversed(half)]
+loft(*[[(x,-d,z) for x,d in profile] for z in (.001,3.549)],"gunmetal")
 save(4)
 
 # Sculptural precast frame. Splayed stone reveals around a recessed
@@ -273,64 +372,103 @@ for i in range(11):
                 for j in range(12)] for y in (z,z+h)],m)
 save(1,"Lobby")
 
-# Sutton. A canvas barrel marquee on a light bronze frame, with
-# individual seam battens, external standards and a roll-down valance.
+# Restrained apartment entrance with paired round standards, a
+# travertine portal and slender luminous reveals in a floating slab.
 for s in (-1,1):
-    box(s*2.94,.002,1.54,.577,.201,3.08,"cast")
-    box(s*2.817,1.891,1.375,.078,.078,2.75,"bronze")
-    box(s*2.817,1.86,.152,.14,.14,.304,"bronze")
-    box(s*2.817,0,2.743,.109,2.113,.122,"bronze")
-sconces(2.94,.203,1.894,"bronze")
-def barrel(i,off):
-    a=pi*(i/16-.5)
-    return (3.24*sin(a),2.812+.47*cos(a)+off)
-for i in range(16):
-    elevation([barrel(i,0),barrel(i+1,0),barrel(i+1,.045),barrel(i,.045)],0,2.18,"spruce")
-    if i%2:
-        x,z=barrel(i,.047)
-        box(x,.006,z,.032,2.163,.026,"spruce")
-    x,z=barrel(i,.032)
-    x2,z2=barrel(i+1,.032)
-    elevation([(x,2.685),(x2,2.685),(x2,z2),(x,z)],2.135,.045,"spruce")
-box(0,2.137,2.689,6.48,.063,.038,"bronze")
-for d in (.49,1.742):
-    box(0,d,2.833,5.71,.083,.069,"bronze")
-    lamps([-1.72,0,1.72],d+.041,2.799,"bronze")
+    box(s*2.921,.003,1.474,.578,.305,2.948,"pearl")
+    box(s*2.921,.308,.111,.578,.056,.222,"pewter")
+    for x in (2.697,3.143):
+        box(s*x,.308,1.577,.025,.027,2.694,"bronze")
+    for x in (2.749,3.027):
+        for z1,z2,r,m in [(0,.111,.077,"bronze"),(.111,2.842,.047,"pewter"),
+                          (2.842,2.951,.073,"bronze")]:
+            loft(*[[(s*x+r*cos(k*pi/6),-1.945+r*sin(k*pi/6),z) for k in range(12)]
+                   for z in (z1,z2)],m)
+sconces(2.922,.309,1.789,"bronze")
+box(0,0,3.086,6.5,2.327,.297,"pearl")
+box(0,2.327,3.081,6.486,.023,.041,"pewter")
+box(0,.042,2.909,6.236,2.183,.061,"pewter")
+for d in (.347,1.771):
+    box(0,d,2.869,5.11,.082,.021,"opal")
+for j in range(-10,11):
+    box(j*.241,.497,2.857,.115,1.21,.043,"teak")
 save(2,"Lobby")
 
-# Sixth Avenue. Upswept aluminum aircraft wing, tension tiebacks,
-# a concealed light trough and paired slim jamb caps.
-section(0,6.5,[(0,2.65),(1.942,2.845),(2.04,2.944),(2.04,3.005),
-               (1.954,3.035),(0,2.978)],"anodized")
-box(0,2.04,2.974,6.489,.012,.034,"iron")
+# Sixth Avenue. An airfoil canopy with folded edges, two banks of
+# recessed downlights and four fork-ended steel ties.
+def pendant(x,d,z,r,h,mat):
+    loft(*[[(x+r*cos(i*pi/6),-d+r*sin(i*pi/6),y)
+           for i in range(12)] for y in (z,z+h)],mat)
+
+# Shadowed perimeter return and two satin lips, with a recessed light line.
+section(0,6.49,[(.005,2.537),(2.46,2.634),(2.46,2.814),
+                (2.348,2.864),(.005,2.811)],"iron")
+section(0,6.50,[(.005,2.813),(2.358,2.865),(2.46,2.818),(2.505,2.817),
+                (2.505,2.892),(2.356,2.936),(.005,2.881)],"anodized")
+section(0,6.495,[(2.312,2.615),(2.51,2.615),(2.51,2.689),
+                 (2.46,2.708),(2.46,2.637),(2.312,2.631)],"anodized")
+box(0,2.46,2.755,6.272,.009,.028,"opal")
 for s in (-1,1):
-    for x in (2.688,3.159):
-        box(s*x,0,1.4,.102,.24,2.8,"anodized")
-    box(s*2.927,0,1.338,.368,.112,2.676,"iron")
-    for x in (.819,2.784):
-        section(s*x,.047,[(0,3.28),(1.77,2.995),(1.77,3.04),(0,3.327)],"iron")
-        box(s*x,0,3.24,.135,.148,.216,"anodized")
-sconces(2.927,.112,1.81,"anodized")
-for d in (.417,.95,1.476):
-    box(0,d,2.645+d*.10,5.248,.12,.063,"iron")
-    for x in (-1.684,0,1.684):
-        box(x,d+.016,2.606+d*.10,1.638,.087,.021,"opal")
+    # Ribbed jamb, integral illuminated address panel and kick plate.
+    box(s*2.92,.002,1.304,.608,.177,2.608,"iron")
+    for x in (2.662,2.763,3.077,3.178):
+        box(s*x,.179,1.308,.053,.097,2.616,"anodized")
+    box(s*2.92,.18,.104,.614,.118,.208,"anodized")
+    box(s*2.92,.179,1.704,.193,.073,1.195,"anodized")
+    box(s*2.92,.252,1.704,.131,.019,1.077,"opal")
+    # Side fascia edge with a returned wing tip.
+    section(s*3.207,.075,[(.005,2.508),(2.458,2.605),(2.458,2.889),
+                           (2.36,2.913),(.005,2.853)],"anodized")
+    for xx in (1.036,2.924):
+        x=s*xx
+        box(x,.001,3.204,.183,.127,.272,"anodized")
+        box(x,.128,3.239,.093,.162,.143,"iron")
+        box(x,2.085,2.978,.167,.198,.104,"anodized")
+        section(x,.044,[(.214,3.217),(2.198,2.951),(2.198,2.998),(.214,3.264)],"iron")
+        for d,z in ((.255,3.235),(2.15,2.983)):
+            for sign in (-1,1):
+                box(x+sign*.037,d-.079,z,.027,.158,.106,"anodized")
+            box(x,d-.028,z,.131,.056,.056,"iron")
+# Individual sloped soffit cassettes with negative joints and downlights.
+for i in range(-3,4):
+    x=i*.896
+    section(x,.873,[(.013,2.503),(2.31,2.594),(2.31,2.627),(.013,2.536)],"anodized")
+    for d in (.608,1.89):
+        z=2.502+.0396*d
+        pendant(x,d,z-.029,.119,.036,"iron")
+        pendant(x,d,z-.043,.082,.016,"opal")
 save(3,"Lobby")
 
-# Madison. Bronze return walls and a bright coffered underside,
-# framed by a deep perimeter beam with a narrow gold-toned reveal.
+# Madison Plaza. Recessed travertine jambs behind freestanding cruciform
+# bronze posts. Deep shadow fascia, return fins and warm luminous ceiling.
 for s in (-1,1):
-    box(s*2.918,0,1.411,.612,.268,2.822,"gunmetal")
-    for j in range(5):
-        box(s*(2.679+.116*j),.268,1.445,.047,.118,2.795,"bronze")
-    box(s*2.918,.269,.09,.624,.151,.18,"gunmetal")
-sconces(2.916,.387,1.872,"gunmetal")
-box(0,0,3.005,6.5,2.09,.408,"gunmetal")
-box(0,2.09,2.874,6.5,.039,.035,"bronze")
-for d in (.36,.934,1.508):
-    for j in range(-4,5):
-        box(.654*j,d,2.777,.64,.555,.049,"bronze")
-        box(.654*j,d+.043,2.747,.554,.469,.017,"opal")
+    box(s*2.929,.003,1.406,.621,.089,2.812,"cast")
+    for z in (.112,1.01,1.908,2.806):
+        box(s*2.929,.092,z,.621,.011,.015,"darkbronze")
+    for x in (2.645,3.213):
+        box(s*x,.066,1.415,.066,.164,2.83,"gunmetal")
+    # Wrapped steel column with narrow corner shadow lines and shoe.
+    x = s*2.934
+    plan = [(-.19,-.174),(-.16,-.174),(-.16,-.198),(.16,-.198),
+            (.16,-.174),(.19,-.174),(.19,.174),(.16,.174),
+            (.16,.198),(-.16,.198),(-.16,.174),(-.19,.174)]
+    loft(*[[(x+dx,-1.668-d,z) for dx,d in plan] for z in (.09,2.836)],"darkbronze")
+    box(x,1.46,.062,.396,.416,.124,"gunmetal")
+    box(x,1.866,1.44,.061,.043,2.632,"gunmetal")
+    box(x,1.432,2.763,.42,.471,.114,"gunmetal")
+sconces(2.934,.103,1.614,"gunmetal")
+section(0,6.498,[(0,2.819),(2.107,2.819),(2.107,3.139),(0,3.203)],"darkbronze")
+for z in (2.836,3.124):
+    box(0,2.107,z,6.498,.047,.037,"gunmetal")
+# Continue the slender vertical grid onto the transom and flank returns.
+for j in range(-4,5):
+    box(j*.794,2.107,2.979,.038,.062,.248,"gunmetal")
+for j in range(-3,4):
+    x=j*.783
+    box(x,.008,2.802,.751,2.073,.041,"gunmetal")
+    for d in (.117,1.096):
+        box(x,d,2.778,.659,.875,.016,"opal")
+    box(x,1.008,2.77,.732,.063,.037,"darkbronze")
 save(4,"Lobby")
 
 # Precast. Splayed portal with chamfered upper corners, deep sculpted
@@ -376,12 +514,10 @@ for x in (-1.767,1.767):
 section(0,3.6,[(-.224,1.632),(.234,1.632),(.234,1.719),(-.224,1.759)],"cast")
 save(1,"Roof")
 
-# Sutton: a slim roof garden balustrade above a cast fascia.
-box(0,.026,.769,3.597,.264,.365,"cast")
-box(0,.029,.978,3.6,.327,.069,"iron")
-for j in range(12):
-    box(-1.65+j*.3,.121,1.257,.032,.034,.509,"iron")
-box(0,.104,1.536,3.6,.078,.062,"iron")
+# Plain white brick parapet with a thin continuous charcoal coping.
+box(0,.009,.871,3.599,.123,.488,"pearl")
+box(0,.132,1.071,3.599,.072,.081,"pearl")
+section(0,3.6,[(-.274,1.116),(.217,1.116),(.217,1.172),(-.274,1.201)],"pewter")
 save(2,"Roof")
 
 # Aluminum ribbon: deep louver screen with a matching wing profile.

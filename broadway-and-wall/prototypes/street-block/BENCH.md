@@ -73,6 +73,9 @@ moves the camera and times every frame. Each step is timed as a stretch of frame
   one part switched off each time: `life`, `traffic`, `flow`, `people`, `signs`, `marks`, `labels`,
   `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings` and `webview`, and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
   the full picture flown before and after it, and those two full-picture passes also show the noise.
+- **[Lighting comparisons](LIGHTING_PLAN.md).** When the parts pass runs at Max, Extreme or Ultra, it also
+  measures `cloudvolume` and `exposure` separately. At Medium it compares `fsr2` with bilinear scaling
+  and TAA at the same pixel count. Use `--pcbench-q=medium` to include that comparison.
 - **Hero mode.** Running and swinging round downtown at high and ultra.
 - **Months.** At years 1, 10 and 20, each of these is timed from the click until it is done:
   - Advance 1 mo, three times;

@@ -217,7 +217,9 @@ void fragment() {
 	if (city_wet > 0.001 && grass < 0.5 && lawn < 0.5 && sand < 0.5) {
 		float soak = city_wet * (road > 0.5 ? 1.0 : 0.85);
 		col *= 1.0 - 0.38 * soak;
-		rough = mix(rough, 0.12, soak * 0.9);   // [city-light] wet asphalt mirrors the sky and facades
+		// Damp aggregate retains its grain. Only standing water has a smooth film.
+		float wet_rough = mix(0.23, 0.41, n3);
+		rough = mix(rough, wet_rough, soak * 0.9);
 		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5, 0.5, 1.0), soak * 0.5);   // [city-light] water fills the grain
 		float low = texture(noise, wp.xz / 14.0 + 0.19).r * 0.7 + n3 * 0.3;
 		float puddle = smoothstep(1.0 - city_wet * 0.5, 1.04 - city_wet * 0.5, low) * (road > 0.5 || footway > 0.5 ? 1.0 : 0.0);
@@ -227,7 +229,7 @@ void fragment() {
 		}
 		// [city-light] standing water: a dark, flat mirror (no grain of the asphalt under it)
 		col = mix(col, col * 0.2, puddle);
-		rough = mix(rough, 0.02, puddle);
+		rough = mix(rough, 0.065, puddle);
 		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5, 0.5, 1.0), puddle * 0.9);
 		// rain rings on the puddles (and in the gutters' film of water)
 		vec2 rc = floor(wp.xz / 0.6);
@@ -264,6 +266,6 @@ void fragment() {
 		rough = mix(rough, 0.75, cover);
 	}
 	ALBEDO = col;
-	ROUGHNESS = rough;
+	ROUGHNESS = clamp(rough, 0.045, 1.0);
 	AO = ao;
 }

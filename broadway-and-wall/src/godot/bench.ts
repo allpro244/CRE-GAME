@@ -248,7 +248,8 @@ async function script(send: (m: object) => void): Promise<void> {
     if (cfg.qs.length) sets = quick ? [[top, "flylow"]] : [[top, "flylow"], [top, "pan"]];
     for (const [q, p] of sets) {
       cams.push(await cam(p, q, half));
-      for (const part of PARTS) { say(`camera ${p} at ${q} without ${part}`); cams.push(await cam(p, q, half, [part])); }
+      const lighting = q === "medium" ? ["fsr2"] : ["max", "extreme", "ultra"].includes(q) ? ["cloudvolume", "exposure"] : [];
+      for (const part of [...PARTS, ...lighting]) { say(`camera ${p} at ${q} without ${part}`); cams.push(await cam(p, q, half, [part])); }
       cams.push(await cam(p, q, half));
     }
     for (const q of cfg.qs.length ? [top] : quick ? ["ultra"] : ["high", "ultra"]) { say(`hero at ${q}`); cams.push(await cam("hero", q, secs)); }

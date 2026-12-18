@@ -264,6 +264,7 @@ func _parts(name: String) -> Array:
 	return []
 
 
+var lighting_was := {}
 var switched: Array = []   # [[node, visible, process_mode]]
 func _switch_off(names: Array) -> void:
 	for nm in names:
@@ -271,6 +272,18 @@ func _switch_off(names: Array) -> void:
 			"labels": s.captions_off = true
 			"shadows": if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = false
 			"webview": if s.web: s.web.visible = false
+			"cloudvolume":
+				lighting_was.clouds = s.atmo.sky_mat.get_shader_parameter("volume_enabled")
+				s.atmo.sky_mat.set_shader_parameter("volume_enabled", false)
+			"exposure":
+				lighting_was.meter = s.cam.attributes
+				s.cam.attributes = null
+			"fsr2":
+				var vp: Viewport = s.get_viewport()
+				lighting_was.mode = vp.scaling_3d_mode
+				lighting_was.taa = vp.use_taa
+				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				vp.use_taa = true
 			"sdfgi", "volfog", "ssil", "ssr", "ssao", "glow":
 				var prop: String = {"sdfgi": "sdfgi_enabled", "volfog": "volumetric_fog_enabled", "ssil": "ssil_enabled",
 					"ssr": "ssr_enabled", "ssao": "ssao_enabled", "glow": "glow_enabled"}[str(nm)]
@@ -288,6 +301,15 @@ func _switch_off(names: Array) -> void:
 
 var env_was: Array = []    # [[Environment property, value]] switched off for a pass
 func _switch_on() -> void:
+	if lighting_was.has("clouds"):
+		s.atmo.sky_mat.set_shader_parameter("volume_enabled", lighting_was.clouds)
+	if lighting_was.has("meter"):
+		s.cam.attributes = lighting_was.meter
+	if lighting_was.has("mode"):
+		var vp: Viewport = s.get_viewport()
+		vp.use_taa = lighting_was.taa
+		vp.scaling_3d_mode = lighting_was.mode
+	lighting_was.clear()
 	for ev in env_was:
 		if s.env: s.env.set(ev[0], ev[1])
 	env_was = []

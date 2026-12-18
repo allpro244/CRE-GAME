@@ -34,7 +34,7 @@
 #   1 medium  + SSAO, SSR (32 steps), 4 splits to 1000 m,
 #             one reflection probe (city in the glass, updated when time/place move)
 #   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
-#             shadows to 1600 m
+#             shadows, volumetric clouds, light shafts and bounded auto-exposure
 #
 # Shared with other shaders: global uniforms city_season (0 spring green, 0.25 summer,
 # 0.6 autumn colour, 0.75 falling, 1 bare winter), city_wet (0..1),
@@ -52,6 +52,8 @@ var env: Environment
 var sky_mat: ShaderMaterial
 var world: Node3D
 var tier := 2
+var software_renderer := false
+var probes_enabled := true
 
 var hours := 15.5
 var month := 5
@@ -108,6 +110,11 @@ static func _pal(tab: Array, el: float) -> Color:
 # ------------------------------------------------------------------ set-up
 
 func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
+	# On llvmpipe a populated city probe turns the whole harbor black.
+	# Keep the procedural sky and SSR there. Hardware retains both probes.
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	software_renderer = adapter.contains("llvmpipe") or adapter.contains("lavapipe") or adapter.contains("swiftshader")
+	probes_enabled = not software_renderer and not OS.get_cmdline_user_args().has("--no-reflection-probes")
 	sun = p_sun
 	env = p_env
 	# the shared globals, guarded by metas that streets.gd and life.gd use too ("city_globals":
@@ -253,6 +260,7 @@ func set_tier(t: int) -> void:
 	var vp := get_viewport()
 	env.ssao_enabled = t >= 1
 	env.ssil_enabled = t == 2
+	sky_mat.set_shader_parameter("volume_enabled", t == 2 and not OS.get_cmdline_user_args().has("--flat-clouds"))
 	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
 	env.ssr_enabled = t >= 1
 	env.ssr_max_steps = 32 if t == 1 else 64
@@ -262,7 +270,6 @@ func set_tier(t: int) -> void:
 	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_anisotropy = 0.7          # forward-scattering: beams toward the sun
-	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_sky_affect = 0.0
 	env.glow_enabled = true
 	for i in 7:
@@ -272,13 +279,13 @@ func set_tier(t: int) -> void:
 	sun.directional_shadow_split_2 = 0.18
 	sun.directional_shadow_split_3 = 0.45
 	sun.shadow_blur = [0.8, 1.2, 1.5][t]
-	# soft contact-hardening sun shadows (PCSS) only on high
-	sun.light_angular_distance = 0.5 if t == 2 else 0.0
 	if vp:
 		vp.positional_shadow_atlas_size = 0
 	_probe_hours = -100.0
 	if probe:
 		probe.visible = t >= 1
+	if street_probe and t == 0:
+		street_probe.visible = false
 	_update()
 
 
@@ -322,14 +329,16 @@ func _update() -> void:
 		var oc := clampf(float(game_sky.get("overcast", 0.0)), 0.0, 1.0)
 		var pr := clampf(float(game_sky.get("precipitation", 0.0)), 0.0, 1.0)
 		_cover = clampf(0.15 + oc * 1.15, 0.0, 0.98)
+		# The desktop sends 0.16 on dry overcast days, below the cloud dimming threshold.
+		if weather == "overcast":
+			_cover = maxf(_cover, 0.88)
 		dull = smoothstep(0.55, 0.95, _cover)
-		_haze = 0.8 + oc * 1.2 + pr * (5.0 if weather == "snow" else 3.0)
+		_haze = 0.6 + oc * 1.5 + pr * (5.0 if weather == "snow" else 3.0)
 		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
 		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
 	if is_instance_valid(world) and world.has_method("set_finish_quality"):
 		world.set_finish_quality(world.finish_quality, _snow>0.1 or month in [12,1,2])
 	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
-	var summer := 1.0 if month in [6, 7, 8] else (0.4 if month in [5, 9] else 0.0)
 
 	# sky
 	var zen := _pal(ZENITH, el)
@@ -359,7 +368,9 @@ func _update() -> void:
 
 	# the sun (never below MIN_SUN_EL)
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
-	sun.light_color = _pal(SUNCOL, el)
+	# Preserve pale gold on the lit side of masonry at low elevations.
+	var late_light := (1.0 - smoothstep(9.0, 19.0, el)) * (1.0 - dull)
+	sun.light_color = _pal(SUNCOL, el).lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
 	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
@@ -376,13 +387,17 @@ func _update() -> void:
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
 	# the shade's sky fill, bluer at golden hour so warm sun and cool shade pull apart
-	var fill := Color(0.6, 0.62, 0.65).lerp(Color(0.5, 0.58, 0.74), low_sun * 0.8).lerp(grey, dull)
+	var fill := Color(0.58, 0.65, 0.74).lerp(Color(0.5, 0.58, 0.74), low_sun * 0.8).lerp(grey, dull)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
-	env.ambient_light_color = fill.lerp(bounce, lerpf(0.5, 0.3, low_sun))
+	env.ambient_light_color = fill.lerp(bounce, lerpf(0.28, 0.18, low_sun) * (1.0 - winter * 0.5))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
-	env.ambient_light_energy = 2.0 * (1.0 + dull * 0.2) * (1.0 + 0.2 * low_sun)
+	# SDFGI supplies some of the bounce otherwise approximated by sky fill.
+	var indirect := tier == 2 and env.sdfgi_enabled
+	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
+	env.ssil_intensity = 0.62 + 0.18 * dull
+	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -397,14 +412,12 @@ func _update() -> void:
 	# contrast, but never a dark grey wash (from above the haze is what the whole city sits in)
 	env.fog_light_color = fog_col.lerp(grey, dull * 0.6) * (1.0 - dull * 0.12)
 	env.fog_light_energy = 1.0
-	# depth haze: clear for the first ~1.2 km (the town reads crisp), then thickening to
-	# the horizon; a fair day's visibility (~30 km) sets how far it goes
+	# Delay the clear-day veil until well beyond the foreground blocks.
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	# aerial perspective: from ~600 m the air starts to show, and by 2-3 km buildings have
-	# faded well toward the horizon (fog blends to the sky's own colour behind them)
-	env.fog_depth_begin = 80.0 / sqrt(_haze)
-	env.fog_depth_end = 5000.0 / _haze
-	env.fog_depth_curve = 0.75
+	env.fog_depth_begin = 240.0 / _haze
+	# At grazing light, separate the far blocks without moving the clear foreground boundary.
+	env.fog_depth_end = lerpf(5000.0, 2650.0, late_light) / _haze
+	env.fog_depth_curve = 0.75 if weather == "fog" else 1.18
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
 	env.fog_aerial_perspective = 0.5
 	if weather in ["rain", "snow"]:
@@ -415,28 +428,32 @@ func _update() -> void:
 		env.fog_depth_curve = 0.6
 		env.fog_density = 0.9
 		env.fog_aerial_perspective = 0.2
-	env.fog_sun_scatter = 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
+	env.fog_sun_scatter = 0.28 * late_light + 0.6 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]
 	_view_fog()
 
-	# exposure and grading: rich and warm, never grey; golden hour richer still
-	env.tonemap_exposure = (1.0 + 0.25 * low_sun) * (1.0 + dull * 0.32)
+	# Keep daylight neutral so the sun, rather than the grade, warms lit faces.
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
-	_sat = 1.12 + golden * 0.03 - dull * 0.1 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.05 + summer * 0.04
+	_sat = 1.03 + golden * 0.03 - dull * 0.06 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.02
 	env.adjustment_saturation = _sat
 	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
 	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
 	env.adjustment_contrast = 1.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
 	# under a grey sky there are no sun shadows: the form has to come from contact shadow
 	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes
-	env.ssao_intensity = 3.0 + 2.0 * dull
+	# Keep the occlusion radius local on GI tiers to avoid a second dark
+	# halo around parapets. Narrower sun penumbra under clear skies.
+	env.ssao_radius = 0.72 if tier == 2 else 1.2
+	env.ssao_intensity = (2.3 + 1.5 * dull) if tier == 2 else (3.0 + 2.0 * dull)
+	sun.light_angular_distance = lerpf(0.53, 1.1, dull) if tier == 2 else 0.0
 	env.ssao_light_affect = 0.3 + 0.3 * dull
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull)
 	# a soft warm bloom off sunlit facades as the sun goes golden
-	env.glow_intensity = 0.35 + 0.25 * low_sun * (1.0 - dull)
+	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
 	env.glow_hdr_threshold = 1.0 - 0.25 * low_sun
 
@@ -444,9 +461,14 @@ func _update() -> void:
 	RenderingServer.global_shader_parameter_set("city_snow", _snow)
 	_season_look()
 	# golden-hour shafts: a thin warm haze the low sun cuts into beams down the cross streets
-	env.volumetric_fog_density = 0.004 * (0.25 + 0.75 * low_sun) * (1.0 - dull * 0.7)
-	env.volumetric_fog_albedo = Color(1.0, 0.92, 0.82)
-	sun.light_volumetric_fog_energy = 1.0 + 1.5 * low_sun
+	env.volumetric_fog_density = 0.002 * (0.08 + 0.92 * low_sun) * (1.0 - dull * 0.7)
+	# Broad sky fill in cloud and precipitation, with directional shafts
+	# reserved for breaks of sun. Keep the clear foreground nearly transparent.
+	env.volumetric_fog_density += 0.00042 * precip
+	env.volumetric_fog_albedo = Color(1.0, 0.94, 0.86).lerp(Color(0.81, 0.89, 1.0), maxf(dull, winter * 0.6))
+	env.volumetric_fog_ambient_inject = 0.12 + 0.18 * dull
+	env.volumetric_fog_gi_inject = 0.35
+	sun.light_volumetric_fog_energy = (1.0 + 1.5 * low_sun) * (1.0 - 0.7 * dull)
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
@@ -457,6 +479,11 @@ func _update() -> void:
 	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
 	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
 	for m in water_mats:
+		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.26))
+		m.set_shader_parameter("cloud_cover", _cover)
+		m.set_shader_parameter("local_reflections", env.ssr_enabled)
+		m.set_shader_parameter("sun_direction", sd)
+		m.set_shader_parameter("horizon", hor)
 		m.set_shader_parameter("ice", ice)
 		m.set_shader_parameter("ice_snow", _snow if ice > 0.3 else 0.0)
 		m.set_shader_parameter("chop", 0.9 if weather == "rain" else (0.35 if weather == "fog" else 0.55))
@@ -524,7 +551,7 @@ func _grade(gold: float, dull: float) -> void:
 	if k == _grade_key:
 		return
 	_grade_key = k
-	var warm := (0.04 + 0.04 * k.x) * (1.0 - k.y * 0.7)
+	var warm := (0.006 + 0.026 * k.x) * (1.0 - k.y * 0.7)
 	var cool := 0.02 * (1.0 - k.y * 0.5)
 	var g := Gradient.new()
 	g.set_color(0, Color(0.0, 0.0, cool * 0.5))
@@ -623,7 +650,7 @@ func _take_water() -> void:
 	_take_leaves()
 	_snow_on_roofs()
 	_make_cloud_shadows()
-	if probe == null:
+	if probes_enabled and probe == null:
 		probe = ReflectionProbe.new()
 		# far bigger than any view, so its box edge never shows as a square on the sea
 		probe.size = Vector3(12000, 800, 12000)

@@ -1,0 +1,86 @@
+# Run from street-block with a shell-dev project, e.g.
+# godot --headless --path /tmp/gw --script "$PWD/tools/check-lighting.gd"
+# Add -- --draw on a Forward+ desktop (omit --headless) to exercise GPU passes.
+extends SceneTree
+
+var failures := 0
+
+func expect(ok: bool, label: String) -> void:
+	if not ok:
+		push_error(label)
+		failures += 1
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var scene = load("res://shell.tscn").instantiate()
+	root.add_child(scene)
+	scene.set_process(false)
+	scene.status.visible = false
+	var bench = load("res://bench.gd").new(scene)
+	scene.cam.look_at_from_position(Vector3(0, 5, 14), Vector3(0, 3, 0))
+	var args := OS.get_cmdline_user_args()
+	if args.has("--no-reflection-probes") or scene.atmo.software_renderer:
+		expect(not scene.atmo.probes_enabled, "reflection probe fallback")
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var draw := args.has("--draw")
+	var water := ShaderMaterial.new()
+	water.shader = load("res://water.gdshader")
+	scene.atmo.water_mats.append(water)
+	# A small sunlit block, a strip of pavement and open water for GPU checks.
+	for i in 3:
+		var mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = [Vector3(4, 7, 4), Vector3(15, 0.2, 16), Vector3(20000, 0.1, 20000)][i]
+		mesh.mesh = box
+		mesh.position = [Vector3(-3, 3.5, 0), Vector3(-5, 0, 2), Vector3(0, -0.2, 0)][i]
+		if i == 1:
+			var ground := ShaderMaterial.new()
+			ground.shader = load("res://ground.gdshader")
+			ground.set_shader_parameter("road", 1.0)
+			mesh.material_override = ground
+		if i == 2:
+			mesh.material_override = water
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		scene.add_child(mesh)
+	for q in ["low", "medium", "high", "max", "extreme", "ultra", "medium", "low"]:
+		scene.apply_graphics(q)
+		var tier: int = scene.tier
+		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
+		var top := tier == 2
+		var fsr: bool = forward and q == "medium" and not args.has("--no-fsr2")
+		expect(is_equal_approx(root.scaling_3d_scale, float(scene.GRAPHICS[q][1])), q + " scale")
+		expect((root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2) == fsr, q + " FSR2")
+		expect(root.use_taa == (tier > 0 and not fsr), q + " TAA")
+		expect(scene.env.sdfgi_enabled == top and scene.env.ssil_enabled == top, q + " GI")
+		expect(scene.env.volumetric_fog_enabled == top, q + " fog")
+		expect(scene.atmo.sky_mat.get_shader_parameter("volume_enabled") == (top and not args.has("--flat-clouds")), q + " clouds")
+		expect((scene.cam.attributes != null) == (forward and top and not args.has("--fixed-exposure")), q + " meter")
+		expect(scene.sun.shadow_enabled == (tier > 0), q + " shadows")
+		for weather in ["rain", "snow", "clear"]:
+			scene.atmo.set_weather(weather)
+			expect(water.get_shader_parameter("local_reflections") == (tier > 0), q + " reflections")
+			expect((scene.sun.light_angular_distance > 0.0) == top, q + " penumbra")
+		if top:
+			var meter = scene.cam.attributes
+			bench._switch_off(["cloudvolume", "exposure"])
+			expect(scene.cam.attributes == null and not scene.atmo.sky_mat.get_shader_parameter("volume_enabled"), "disable atmosphere")
+			bench._switch_on()
+			expect(scene.cam.attributes == meter and scene.atmo.sky_mat.get_shader_parameter("volume_enabled") == (not args.has("--flat-clouds")), "restore atmosphere")
+		if fsr:
+			bench._switch_off(["fsr2"])
+			expect(root.use_taa and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "FSR2 comparison")
+			bench._switch_on()
+			expect(not root.use_taa and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2, "restore FSR2")
+		print("LIGHT ", q, " forward=", forward, " fsr=", fsr, " meter=", scene.cam.attributes != null)
+		if draw and q in ["medium", "max", "low"]:
+			for frame in 4:
+				await RenderingServer.frame_post_draw
+			var img := root.get_texture().get_image()
+			expect(img != null and not img.is_empty(), q + " readback")
+			if img != null:
+				img.save_png("user://lighting-" + q + ".png")
+	bench.free()
+	print("LIGHT failures=", failures)
+	quit(1 if failures else 0)

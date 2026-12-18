@@ -66,6 +66,8 @@ import { programmeSf, queueSupplyProject, rescheduleSupplyProject, stallSupplyPr
 import { recordPropertyEvent, noteTenantMove } from "./history";
 import { sizeAreaScale } from "./cityscale";
 import OPENING_FIRMS from "@/data/openingFirms.json";
+import { openingRank } from "@/shared/rivals";
+export { openingRank };
 import { money } from "./money";
 import { FUND_EXTENSION_M, FUND_INVEST_M, FUND_MGMT_FEE, FUND_PREF, FUND_PROMOTE, FUND_LP_REVIEW_M, deploymentPace, lpWouldEndPace } from "./fund";
 import { logFirm, milestone } from "./firmLog";
@@ -1966,10 +1968,6 @@ export function competitorOpeningTable(citySize: string, field?: FieldChoice, ca
   };
 }
 
-/** Where `cash` would rank among the opening firms (competitorOpeningTable's rankBy): one more than the firms over it. */
-export function openingRank(rankBy: number[], cash: number): number {
-  return rankBy.filter((v) => v > cash).length + 1;
-}
 /** competitorOpeningTable with `rankOf` (the setup screen's), read off the table's ranked stakes. */
 export function competitorOpeningRange(citySize: string, field?: FieldChoice, capital?: RivalCapital): {
   lo: number; hi: number; typical: number; firms: number; rankOf: (cash: number) => number;

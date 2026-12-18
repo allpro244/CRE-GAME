@@ -19,3 +19,5 @@ export type { Submarket } from "@/engine/space";
 export type { Arc, Role } from "@/engine/storyline";
 export type { Approach, BooksMonth, BooksYear, BtsCommitment, BuildingDesign, BuiltClass, BuiltRecord, Condition, Contract, DevDraft, DevSetback, DevUse, Development, Econ, EconHistoryPoint, GameState, GroundReview, Holding, LOI, Loan, NewsItem, PropertyEvent, Rival, SaleInstructions, Sector, StartCash, Talks, Tenant, UseMix, Workout } from "@/engine/types";
 export type { BridgeKey, GradeKey, PartId, ValueBridge } from "@/engine/value";
+export type { EconomyState, FirmColumns, Links } from "@/engine/economy";
+export type { Ledger } from "@/engine/sfc";

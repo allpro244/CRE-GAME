@@ -293,6 +293,14 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
         }
         // the parcel table's JSON (a string), normalized
         "normalizeParcels" => match load::normalize_parcels(arg(args, 0).as_str().unwrap_or("")) { Ok(x) => Value::from(x), Err(e) => return Some(Err(e)) },
+        // market.ts openingPriceLevel(seed): the town's price level at the opening (the setup screen's draw)
+        "openingPriceLevel" => Value::from(econ::opening_price_level(arg(args, 0).as_f64().unwrap_or(f64::NAN))),
+        // the opening economy for a run seed on the loaded table (platWorker.ts townPrices: market.ts initEcon), as text
+        "openingEcon" => {
+            let seed = arg(args, 0).as_f64().unwrap_or(f64::NAN);
+            let r = crate::state::PARCELS.with(|p| open_game(seed, 0.0, None, None, p.borrow().as_ref()));
+            match r { Ok(s) => Value::from(serde_json::to_string(&s.econ).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
+        }
         "stockFromParcels" => {
             let m = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(stock_from_parcels));
             let Some(m) = m else { return Some(Err("no parcels loaded".into())) };

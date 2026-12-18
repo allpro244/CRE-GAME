@@ -40,7 +40,8 @@ import {
   resolveRec, marketValueBridge, capRateFor, inPlace, appraise,
   ownedHoldingValue, ownedHoldingNoiYr, type ValueBridge,
 } from "@/engine/value";
-import { farMaxFor, takeoverEquityNeed } from "@/engine/dev";
+import { takeoverEquityNeed } from "@/engine/dev";
+import { farMaxFor } from "@/engine/proforma";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { gradeOf, ownerOf } from "@/engine/rivals";

@@ -228,3 +228,18 @@ export const RENO_MONTHS = 6;
 export const MILL_RATE = COMMERCIAL_EFFECTIVE / ASSESS_RATIO;
 /** The bill per dollar of ROLL value at the adopted rate: mill rate x assessment ratio [D]. */
 export const TAX_RATE = MILL_RATE * ASSESS_RATIO;
+
+/**
+ * THE SHAPE EACH USE HAS. Shops and sheds are flat — two floor plates is the
+ * whole allowance, for the same reason in both cases: the use has a shape.
+ * dev.ts re-exports these; they live here because the residual has to know
+ * them or it prices a fringe lot as thirty storeys of shops.
+ *
+ * Getting this wrong was the first draft's biggest error and it is worth
+ * writing down: the residual took the best use over the FULL envelope, so a
+ * 15.7-FAR lot was priced as fifteen floor-plates of retail at $865/sf
+ * against retail rents. That produced a land price nothing could pay, and
+ * measurably: zero jobs pencilled anywhere in the city.
+ */
+export const RETAIL_FLOORS_MAX = 2;
+export const INDUSTRIAL_FLOORS_MAX = 2;

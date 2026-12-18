@@ -211,6 +211,16 @@ for (const size of SIZES) {
   PARCELS_TEXT = JSON.stringify(parcels);
   { const n = rs.parcels_load(PARCELS_TEXT); if (String(n).startsWith("error")) { console.error(`rs-newgame: parcels_load: ${n}`); process.exit(1); } }
   piece("stockFromParcels", [], E.stockFromParcels(parcels));
+  // the setup screen's prices (state/platWorker.ts townPrices): the town's price level for a run seed, and the
+  // opening economy initEcon makes for it on this table, each as Rust's creation piece answers them
+  for (const seed of SEEDS) {
+    piece("openingPriceLevel", [seed], E.openingPriceLevel(seed));
+    const want = E.initEcon({ seed }, parcels);
+    const out = [];
+    diff(JSON.parse(JSON.stringify(want, replacer)), JSON.parse(call("openingEcon", [seed]).ret), "econ", out);
+    checked++; ran.openingEcon = (ran.openingEcon ?? 0) + 1; moved.openingEcon = (moved.openingEcon ?? 0) + 1;
+    if (out.length) fail(`${size} seed ${seed} openingEcon`, out);
+  }
   const where = { citySize: city.size, cityLots: Object.keys(parcels).length };
   for (const seed of SEEDS) for (const name of SETUP_NAMES) open(seed, parcels, name, where);
   // the load path's restoreCuts: a game whose firms recorded two lot splits (cut in that order, a third filed and not

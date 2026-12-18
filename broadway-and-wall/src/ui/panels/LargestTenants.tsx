@@ -10,7 +10,7 @@ import { useStore } from "@/state/store";
 import type { BuiltClass, GameState, Tenant } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
 import { resolveRec } from "@/engine/value";
-import { INDUSTRIES, INDUSTRY_IDS } from "@/engine/industries";
+import { INDUSTRIES, INDUSTRY_IDS } from "@/shared/industries";
 import { bizIndustry } from "@/ui/econView";
 
 const CREDIT = ["C", "B", "A"];

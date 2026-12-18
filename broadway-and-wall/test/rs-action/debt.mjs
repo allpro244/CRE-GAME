@@ -381,4 +381,29 @@ export default {
       if (x.fund && !x.fund.settled && rand() < 0.5) { x.fund.raisedM = x.month - 10; x.fund.investEndM = x.month + 30; x.fund.flows = { call: 6e6, purchase: 0 }; delete x.fund.deployUnmeasured; delete x.fund.lpEndedM; }
     },
   },
+  // read only: what stops the clock (sim.ts stopRuleData, stopAt; AutoPlay reads them through the switch), on the
+  // docket's states, with each stop mode and swans or the Fed's alerts raised. The rule with nothing seen, an empty
+  // list, and some of the docket's keys seen
+  stopRuleData: {
+    read: true, oneSided: true, refused: (r) => !r.before.length,
+    ts: (s, a) => E.stopRuleData(s, parcels, a[0] ?? undefined),
+    cases: (s) => [[null], [[]], [E.attentionItems(s, parcels).slice(0, 3).map((x) => x.key)]],
+    prep: (x) => {
+      ACTIONS.attentionItems.prep(x);
+      const v = rand(); if (v < 0.25) x.clockStops = "opportunities"; else if (v < 0.5) x.clockStops = "everything"; else if (v < 0.6) x.clockStops = "money";
+      if (rand() < 0.4) x.alerts = [...(x.alerts ?? []), { id: 900001, q: x.month, kind: pick(["swan", "fed", "bank"]), tone: "bad", title: "Test", body: "test", ...(rand() < 0.3 ? { stops: true } : {}) }];
+    },
+  },
+  // stopAt on the rule a run began with, and on rules that make the docket new (nothing before it, nothing due at the
+  // start, some keys seen, no swans before, each mode): the item that stops the run, or none
+  stopAt: {
+    read: true, refused: (r) => r === undefined,
+    ts: (s, a) => E.stopAt(a[0], s, parcels),
+    cases: (s) => {
+      const r = E.stopRuleData(s, parcels);
+      return [[r], [{ ...r, before: [] }], [{ ...r, before: [], dueAtStart: [] }], [{ ...r, before: [], seen: r.before.slice(0, 2) }],
+        [{ ...r, swansBefore: [] }], [{ ...r, before: [], mode: "opportunities" }], [{ ...r, before: [], dueAtStart: [], mode: "everything" }]];
+    },
+    prep: (x) => ACTIONS.stopRuleData.prep(x),
+  },
 };

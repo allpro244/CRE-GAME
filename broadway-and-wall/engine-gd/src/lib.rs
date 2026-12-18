@@ -57,7 +57,9 @@ fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
         let (tx, rx) = channel::<Job>();
         let dtx = p.dtx.clone();
         let name = if p.tx.is_empty() { "bw-engine".to_string() } else { format!("bw-engine-{}", p.tx.len()) };
+        let lane_no = p.tx.len();
         std::thread::Builder::new().name(name).spawn(move || {
+            lower_priority(lane_no);
             for j in rx {
                 let out = if j.raw { run_raw(&j.a) } else { run(&j) };
                 if dtx.send((j.id, out, j.raw)).is_err() { break; }
@@ -66,6 +68,26 @@ fn lane_tx(p: &mut Pool, lane: usize) -> Sender<Job> {
         p.tx.push(tx);
     }
     p.tx[lane].clone()
+}
+/// The engine yields to Godot (CPU_SCALING_PLAN.md: a core is kept for Godot and one for the panels): when the
+/// PC is busy, the frame is drawn first and the month waits. The month played ahead (lane 1) is a guess and
+/// yields to everything. Only the scheduler's order changes, never what a month computes.
+fn lower_priority(lane: usize) {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" { fn GetCurrentThread() -> isize; fn SetThreadPriority(h: isize, p: i32) -> i32; }
+        // THREAD_PRIORITY_BELOW_NORMAL = -1, THREAD_PRIORITY_LOWEST = -2
+        unsafe { SetThreadPriority(GetCurrentThread(), if lane == 0 { -1 } else { -2 }); }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        extern "C" { fn setpriority(which: i32, who: u32, prio: i32) -> i32; fn gettid() -> i32; }
+        // PRIO_PROCESS with a thread id sets that thread's nice value on Linux
+        unsafe { setpriority(0, gettid() as u32, if lane == 0 { 5 } else { 10 }); }
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let _ = lane;
 }
 /// One job, on the engine thread: the WebAssembly build's call of the same name.
 fn run(j: &Job) -> String {

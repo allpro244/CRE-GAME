@@ -31,7 +31,7 @@ fn raise_legal_cost(s: &GameState, target: f64) -> f64 {
 }
 
 /// fund.ts successorBar: a live fund holds its successor until it is mostly invested or its period ends.
-fn successor_bar(f: &PlayerFund, month: f64) -> Option<String> {
+pub(crate) fn successor_bar(f: &PlayerFund, month: f64) -> Option<String> {
     if f.settled == Some(true) || month > f.investEndM.0 { return None; }
     let fl = |k: &str| f.flows.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0);
     let deployed = max(0.0, -fl("purchase") - fl("build") + f.deedInvested.map_or(0.0, |v| v.0));

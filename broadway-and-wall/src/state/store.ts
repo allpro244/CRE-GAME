@@ -1767,7 +1767,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast("Raise closed. Ground broken.");
     void persist(r.s);
   },
-  develop: (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
+  develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
     // THE SPLIT ON A JOB (coinvest): on a lot the sponsor owns alone, a fund
@@ -1778,7 +1778,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const split = fundSplitOf(game);
     const h0 = game.holdings[bbl];
     if (split > 0 && h0 && !h0.fundOwned && !h0.fundShare && !h0.jv && !game.syndications?.[bbl] && !(custom?.syndicate?.outside)) {
-      const t = fundTakesSiteShare(game, parcels, bbl, split);
+      const t0 = runAction(fundTakesSiteShare, [game, parcels, bbl, split], parcels as never, get().adjacency as never);
+      const t = t0 instanceof Promise ? await t0 : t0;
+      if (!t || get().game !== game) return;
       if (t.err) { toast(t.err, "err"); return; }
       base = t.s;
     }
@@ -2245,10 +2247,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   // A RECEIVER'S BOOK — or a fund winding down. Lives on Marketplace; the
   // engine always put packages on game.portfolios, but nothing ever called
   // buyPortfolio from the UI, so the seizure alert had nowhere to go.
-  buyStreetBook: (id) => {
-    const { game, parcels } = get();
+  buyStreetBook: async (id) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = buyPortfolio(game, parcels, id);
+    const r0 = runAction(buyPortfolio, [game, parcels, id], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
     toast(r.msg ?? "Bought the book.");
@@ -2281,10 +2285,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(r.msg ?? "Done.", r.refused ? "err" : "ok");
     void persist(r.s);
   },
-  acceptStreetBook: (id) => {
-    const { game, parcels } = get();
+  acceptStreetBook: async (id) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = acceptStreetBook(game, parcels, id);
+    const r0 = runAction(acceptStreetBook, [game, parcels, id], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s, page: "portfolio" });
     toast(r.msg ?? "Bought the book.");
@@ -2525,10 +2531,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  acceptOffer: (bbl) => {
-    const { game, parcels } = get();
+  acceptOffer: async (bbl) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = acceptSaleOffer(game, parcels, bbl);
+    const r0 = runAction(acceptSaleOffer, [game, parcels, bbl], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const n = r.s.exits?.length ?? 0;
@@ -2693,10 +2701,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  distributeFund: (amount) => {
-    const { game } = get();
-    if (!game) return;
-    const r = distributeFund(game, amount);
+  distributeFund: async (amount) => {
+    const { game, parcels, adjacency } = get();
+    if (!game || !parcels) return;
+    const r0 = runAction(distributeFund, [game, amount], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast("Distribution struck.");

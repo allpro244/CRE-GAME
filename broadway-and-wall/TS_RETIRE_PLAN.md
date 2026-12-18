@@ -206,7 +206,7 @@ default: `?native-actions=1` or localStorage `bw-native-actions` = "1". With it 
 synchronously exactly as before.
 
 On it now: cancelRaise, closeRaiseNow, closeDeal, offer (negotiate), acceptCounter, walkAway, appealTax (fileTaxAppeal). Proof:
-`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): 668 actions as
+`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): the store actions on the native path (999+ proven; test/native-actions.mjs) as
 TypeScript answers them, and each result held for the next action with no crossing.
 
 closeRaiseNow's one difference (households' savings, seed 550991 month 2) was the test's, not Rust's: the harness

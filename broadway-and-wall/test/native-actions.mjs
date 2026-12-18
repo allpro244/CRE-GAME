@@ -52,6 +52,7 @@ const STORE = ["cancelRaise", "closeRaiseNow", "closeDeal", "negotiate", "accept
   "buyListing", "sellStake", "buyOutPartner", "sellLandLeaseBack", "buyLandBack", "recapBuyout", "buyNote", "modifyNote", "fileOnNote", "declinePrivateAsk", "acceptPrivateBorrowQuote", "declinePrivateBorrowQuote", "contestLandmark", "fileVariance", "pullGroundOffer", "callFundCapital", "hangUpOnCall", "setStance", "setFlatsPricing", "setFlatsTerms", "setOps", "setMinLeaseSf", "setMinLeaseSfAll", "setLeasingHold",
   "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "clearBuildToSuit", "delistPortfolio", "refinance", "placeMezz", "paydownLoan", "payOffLoan", "proposeBuildToSuit", "startProgram", "setOpsPolicy", "setSaleInstructions", "repricePortfolio", "serviceWorkout", "sellNote", "offerStreetBook", "offerTakePrivate", "discountedPayoff",
   // store actions M to Z, second batch (respondLoi .. repayCredit; rateCap is above)
+  "fundTakesSiteShare", "distributeFund", "acceptSaleOffer", "acceptStreetBook", "buyPortfolio",
   "respondLOI", "repriceListing", "startRenovation", "openFacility", "refinanceFacility", "repayFacility", "releaseFromFacility", "raiseFund", "repayLoc",
   ...(process.env.NATIVE_MORE ?? "").split(",").filter(Boolean)];
 const NAMES = [];
@@ -101,6 +102,7 @@ function buyWithLoans(g) {
 }
 const crossed = (x) => JSON.stringify(x, replacer);
 const MONTHS = Number(arg("--months", 2));
+const FUZZ = Number(arg("--fuzz", 0));
 // actions a short run only sees refused (a note sold to a bidder, a defaulted senior paid off below par, the facility
 // repaid or a deed released from it, the line repaid): with no
 // --months or --seeds given, these also run on more seeds and months, so the default run sees each done
@@ -117,10 +119,12 @@ for (const seed of wideOn ? [...new Set([...SEEDS, ...WIDE_SEEDS])] : SEEDS) {
     if (g.gameOver) g = { ...g, gameOver: null };
     if (m > 0 && Object.keys(g.holdings).length < 3) g = buyWithLoans(g);
     const base = JSON.stringify(g, replacer);
-    for (const name of NAMES) {
+    // `--fuzz N`: each action also on N more copies, each prepared afresh (an action whose preps rarely leave it
+    // anything to do: a fund with cash, a loan in default, a live offer)
+    for (const name of NAMES) for (let f = 0; f <= FUZZ; f++) {
       if ((!SEEDS.includes(seed) || m > MONTHS) && !(wideOn && WIDE[name])) continue;
       const A = ACTIONS[name];
-      { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
+      { let h = 0x811c9dc5; for (const c of f ? `${name}|${seed}|${m}|${f}` : `${name}|${seed}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       const x = JSON.parse(base, reviver); if (A.prep) A.prep(x);
       const text = JSON.stringify(x, replacer);
       for (const a of A.cases(JSON.parse(text, reviver))) {

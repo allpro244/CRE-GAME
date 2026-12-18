@@ -20,8 +20,8 @@ Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches
 
 - **The desktop app is the game; Godot 4 draws the city** from Blender assets, with the React panels on top in a web view (godot_wry), talking through `src/godot/bridge.ts`. Godot code, kits and tools: `broadway-and-wall/prototypes/street-block/` (`SWAP_PLAN.md`, `tools/release.sh`, `RELEASE_CHECK.md`). No other engine (Unreal removed, Bevy unused).
 - **The engine is Rust** (`broadway-and-wall/engine-rs/`; native in the desktop app through engine-gd): `RUST_PORT_PLAN.md`. The TypeScript engine (`src/engine/`) is **deleted** (owner, 2026-12-18; `TS_RETIRE_PLAN.md` step 5). The page calls the engine through generated wrappers, `src/iface/gen/<module>` (`tools/rs-iface-gen.mjs`, from the declarations in `src/shared/types/engine/*.d.ts`); its types are `src/shared/engineTypes.ts`. A call no engine answers gives a safe empty value. Saves before version 40 are refused.
-- **The old browser map is a frozen backup** (`src/map/`, branch `claude/browser-map-final`): kept, not developed. `src/godot/` must not need it. Catalogue and Build desk decisions still carry over to Godot.
-- **Classic is the interface players get** (rail `src/ui/TopBar.tsx`, desks `src/ui/desks.ts`, pages `src/ui/panels/`). An owned deed opens `src/ui/panels/file/`; a building you don't own opens `file/Buy.tsx`; only houses keep `PropertyPage`. `src/ui/next/` is shelved (`?ui=next` only). UI rules: `ui-revamp/CLEANUP_PLAN.md`.
+- **The browser build is retired** (owner, 2026-12-17): no committed `playable/`, no browser map view, no `?ui=next`. The old map's last state is the branch `claude/browser-map-final`. What is left in `src/map/` is what the desktop reads: data helpers for the Godot bridge and `src/map/real/` (RealCity), which builds the models of the property file's and Build desk's 3D views (`src/ui/panels/viewerCity.ts`); do not polish its city drawing. `src/godot/` must not need `src/map/real`. Catalogue and Build desk decisions still carry over to Godot.
+- **Classic is the interface players get** (rail `src/ui/TopBar.tsx`, desks `src/ui/desks.ts`, pages `src/ui/panels/`). An owned deed opens `src/ui/panels/file/`; a building you don't own opens `file/Buy.tsx`; only houses keep `PropertyPage`. The tables Classic reused from the retired new shell live in `src/ui/kit/`. UI rules: `ui-revamp/CLEANUP_PLAN.md`.
 
 ## Before you work
 
@@ -39,4 +39,4 @@ Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches
 | `pnpm check` | 1-2 h | nightly only; never unless asked |
 | `node broadway-and-wall/tools/start-probe.mjs` | | times a real browser start |
 
-CI gate is the `smoke` job in `.github/workflows/check.yml`: tsc, the page's vite build, the wrappers' Rust arms, and engine-rs `cargo test`. A Stop hook runs its fast checks on changed game code before an agent finishes. Use the `verify` skill to see a change working.
+CI gate is the `smoke` job in `.github/workflows/check.yml`: tsc, the page built as the release builds it (`package:onefile`) and opened in headless Chrome (`test/page-loads.mjs`), the wrappers' Rust arms, and engine-rs `cargo test`. A Stop hook runs its fast checks on changed game code before an agent finishes. Use the `verify` skill to see a change working.

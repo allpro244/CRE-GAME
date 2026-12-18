@@ -82,7 +82,13 @@ function modeAsked(): Mode {
   let m: string | null | undefined;
   try { m = new URLSearchParams(globalThis.location?.search ?? "").get("iface"); } catch { m = null; }
   m ??= (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_IFACE;
-  return m === "rs" ? "rs" : "native";
+  if (m === "rs") return "rs";
+  if (m === "native") return "native";
+  // the desktop (godot_wry's window.ipc): the page runs the typed Rust build itself, shipped beside it (ui/engine-rs-typed),
+  // so the screens' reads answer at once instead of a message to the native engine each (owner, 2026-12-18: "get rid
+  // of all delays"); the month and the actions stay on the native engine. ?iface=native turns it off
+  try { if ((globalThis as { ipc?: unknown }).ipc) return "rs"; } catch { /* not a page */ }
+  return "native";
 }
 /** Read once: whether the page loads its own typed engine (main.tsx, iface/page.ts). */
 const MODE: Mode = modeAsked();

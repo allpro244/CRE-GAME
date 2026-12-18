@@ -117,6 +117,30 @@ const FAMS := {
 	"ind4": {"k": K_METAL, "tex": T_METAL, "ts": 3.5, "bay": 4.5, "ww": 0.87556, "wh": 0.29014, "wc": 0.69155, "lint": L_NONE, "corn": "cap", "para": 0.85,
 		"rev": 0.13, "px": 5.0, "py": 2.0, "pal": ["a9adae"], "trim": "575f68", "glass": "435968", "frame": "495257", "acc": "606e76"},
 	"ind4#blue": {"pal": ["455e71"], "trim": "a5abab", "glass": "394d5c", "frame": "35424b", "acc": "344957"},
+	"bayard": {"k": K_TERRA, "tex": T_PLASTER, "ts": 2.25, "bay": 4.44, "ww": 0.84, "wh": 0.65, "wc": 0.51, "shape": W_PAIR,
+		"lint": L_NONE, "corn": "coping", "para": 0.64, "px": 1.0, "py": 2.0, "rev": 0.41, "pal": ["c9bdaa"], "trim": "e0d5bf", "frame": "3e3936", "glass": "465563", "acc": "968575"},
+	"bayard#celadon": {"pal": ["8d9f95"], "trim": "becabd", "frame": "233e3c", "glass": "374f54", "acc": "667f75"},
+	"haughwout": {"k": K_CASTIRON, "tex": T_PLASTER, "ts": 2.0, "bay": 2.85, "ww": 0.68, "wh": 0.68, "wc": 0.475, "shape": W_ARCH,
+		"lint": L_NONE, "corn": "coping", "para": 0.53, "px": 2.0, "py": 3.0, "rev": 0.35, "pal": ["bdb19b"], "trim": "d9ceb9", "frame": "403b33", "glass": "384955", "acc": "706855"},
+	"haughwout#iron": {"pal": ["354a43"], "trim": "708279", "frame": "1f302d", "glass": "435660", "acc": "273936"},
+	"lincoln": {"k": K_GRID, "tex": T_CONCRETE, "ts": 4.2, "bay": 4.2, "ww": 0.82, "wh": 0.8, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
+		"rev": 0.34, "px": 3.0, "py": 1.0, "pal": ["bcb39e"], "trim": "d4c9b4", "glass": "465661", "frame": "49443d", "acc": "827665"},
+	"lincoln#pewter": {"pal": ["84898a"], "trim": "a7afb0", "glass": "375065", "frame": "313c43", "acc": "606d73"},
+	"rivercourt": {"k": K_BRICK, "tex": T_CLEANBRICK, "ts": 1.2, "bay": 4.0, "ww": 0.67, "wh": 0.76, "wc": 0.50, "lint": L_NONE, "corn": "cap", "para": 0.72,
+		"rev": 0.24, "px": 3.0, "py": 1.0, "pal": ["825547"], "trim": "b4a594", "glass": "445562", "frame": "393f41", "acc": "484644"},
+	"rivercourt#buff": {"pal": ["ad976e"], "trim": "c9bca3", "glass": "4b6269", "frame": "454338", "acc": "58574d"},
+	"screen": {"k": K_CURTAIN, "tex": T_METAL, "ts": 3.6, "bay": 3.05, "ww": 1, "wh": 0.8, "lint": L_NONE, "corn": "cap", "para": 0.95,
+		"mull": 1.525, "rev": 0.38, "px": 2.0, "py": 1.0, "pal": ["87a3a7"], "trim": "c5c6bf", "glass": "71939b", "frame": "51646a", "acc": "a2b1af"},
+	"screen#graphite": {"pal": ["52616b"], "trim": "92989b", "glass": "455b6a", "frame": "343e49", "acc": "7c898f"},
+	"outrigger": {"k": K_CURTAIN, "tex": T_METAL, "ts": 4.0, "bay": 3.4, "ww": 1, "wh": 0.8, "lint": L_NONE, "corn": "cap", "para": 1.1,
+		"mull": 1.7, "rev": 0.46, "px": 2.0, "py": 1.0, "pal": ["557491"], "trim": "bcc1c4", "glass": "4c6d8c", "frame": "344b62", "acc": "9dabb5"},
+	"outrigger#titanium": {"pal": ["354552"], "trim": "8394a1", "glass": "324757", "frame": "233441", "acc": "778e9c"},
+	"brooklyntower": {"k": K_CONTEMP, "tex": T_CONCRETE, "ts": 3.4, "bay": 2.8, "ww": 0.60, "wh": 0.81, "wc": 0.5, "lint": L_NONE, "corn": "cap", "para": 0.85,
+		"rev": 0.47, "px": 2.0, "py": 1.0, "pal": ["393839"], "trim": "706458", "glass": "46545c", "frame": "39332d", "acc": "716457"},
+	"brooklyntower#pearl": {"pal": ["b3ada2"], "trim": "d1cec6", "glass": "637782", "frame": "424e53", "acc": "818b91"},
+	"kent": {"k": K_CONTEMP, "tex": T_CLEANBRICK, "ts": 1.15, "bay": 3.9, "ww": 0.77, "wh": 0.74, "wc": 0.5, "lint": L_NONE, "corn": "cap", "para": 0.85,
+		"rev": 0.34, "px": 3.0, "py": 2.0, "pal": ["875743"], "trim": "665044", "glass": "4d606a", "frame": "30393a", "acc": "5b4a40"},
+	"kent#smoke": {"tex": T_DARK, "pal": ["575657"], "trim": "737978", "glass": "596771", "frame": "373e43", "acc": "727673"},
 	# a job site's slab and the unknown
 	"concrete": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "rc": 0.0, "pal": ["c8c8c8"], "lint": L_NONE, "corn": "coping", "para": 0.0, "awn": 0.0},
 }
@@ -259,7 +283,8 @@ static func build_material() -> Dictionary:
 	m.set_shader_parameter("ornate_alt", Vector4i(ids["roman#buff"],ids["beaux#park"],ids["gothic#red"],ids["artdeco#midnight"]))
 	m.set_shader_parameter("revival_ids", Vector2i(ids["brick"], ids["brick#tan"]))
 	for k in cols:
-		while cols[k].size() < 64:
+		assert(cols[k].size() <= 96) # Match fam_a through fam_g in walls.gdshader.
+		while cols[k].size() < 96:
 			cols[k].append(Vector4.ZERO)
 		m.set_shader_parameter("fam_" + k, cols[k])
 	# the ghost signs' painted words (tools/bake-ghost-words.py)

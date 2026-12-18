@@ -30,13 +30,13 @@ uniform ivec4 ornate_alt;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
-uniform vec4 fam_a[64];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
-uniform vec4 fam_b[64];   // floor height, panes across, panes down, reveal depth
-uniform vec4 fam_c[64];   // kind, window shape, lintel, shutters (share of buildings)
-uniform vec4 fam_d[64];   // glass colour rgb (linear), mullion spacing (curtain walls)
-uniform vec4 fam_e[64];   // frame colour rgb (linear), rusticated base (0/1)
-uniform vec4 fam_f[64];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
-uniform vec4 fam_g[64];
+uniform vec4 fam_a[96];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
+uniform vec4 fam_b[96];   // floor height, panes across, panes down, reveal depth
+uniform vec4 fam_c[96];   // kind, window shape, lintel, shutters (share of buildings)
+uniform vec4 fam_d[96];   // glass colour rgb (linear), mullion spacing (curtain walls)
+uniform vec4 fam_e[96];   // frame colour rgb (linear), rusticated base (0/1)
+uniform vec4 fam_f[96];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
+uniform vec4 fam_g[96];
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
 const float GHOST_W[64] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.829, 0.575, 0.469, 0.775, 0.760, 0.883, 0.630, 0.946, 0.299, 0.601, 0.330, 0.675, 0.906, 0.737, 0.655, 0.381, 0.861, 0.741, 0.555, 0.397, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556, 0.575, 0.369, 0.322, 0.508, 0.518, 0.592, 0.431, 0.656, 0.205, 0.428, 0.229, 0.457, 0.611, 0.512, 0.442, 0.261, 0.578, 0.512, 0.389, 0.269);
 const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trades, 12-19 window lettering, 20-31 shop signs

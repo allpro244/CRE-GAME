@@ -2503,6 +2503,13 @@ void fragment() {
 			float soft = slab_filter(c,pixel_y);
 			float occupancy = mix(occupied,mean,max(avg,0.47*soft));
 			F.emi = lite*vision*transmitted(c,vec3(0.06+0.04*c.r+0.115*blind),occupancy*(1.0-0.52*soft));
+			// Match postwar.py PW4. Integrate the 51 mm head and the sill
+			// with its folded drip over the pixel. Fade to their true area
+			// before individual floor edges fall below sampling resolution.
+			float rail = strip_coverage(c.py-c.y1,0.0255,pixel_y)
+				+ strip_coverage(c.py-c.y0+0.023,0.048,pixel_y);
+			rail = mix(rail,0.147/c.fh,floor_avg);
+			F = clad(F,rail*lite,c.frame*0.54,vec2(0.0,0.065),0.34);
 		}
 		if (curtain) {
 			F = coated_pane(c, 1.0 - pane_avg, 1.0);

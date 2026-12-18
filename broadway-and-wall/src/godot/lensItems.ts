@@ -29,7 +29,7 @@ import type { Lens } from "@/state/store";
 import { ownerIndex } from "@/iface/gen/ownership";
 import { holderOf } from "@/iface/gen/owners";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
-import { lensValues } from "@/ui/next/lensData";
+import { lensValues } from "@/ui/kit/lensData";
 import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "@/map/demandTiers";
 
 export interface LensData {

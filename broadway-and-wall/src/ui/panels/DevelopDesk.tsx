@@ -1,8 +1,8 @@
 // Ground-up development and adaptive reuse desks.
-// The Build desk itself is ui/next/BuildDesk.tsx (shelved, ?ui=next);
+// The Build desk itself is ui/kit/BuildDesk.tsx;
 // this file routes a lot to it (or to the land desk, or to adaptive reuse) and
 // gives the map card its one-line answer. Every scheme is read by
-// ui/next/scheme.ts deskScheme, so the card, the desk and the footer agree.
+// ui/kit/scheme.ts deskScheme, so the card, the desk and the footer agree.
 import { useNativeReads } from "@/state/nativeReads";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
@@ -14,8 +14,8 @@ import { heldByRaises } from "@/iface/gen/investors";
 import { adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
-import { BuildDesk, schemeName } from "@/ui/next/BuildDesk";
-import { deskScheme } from "@/ui/next/scheme";
+import { BuildDesk, schemeName } from "@/ui/kit/BuildDesk";
+import { deskScheme } from "@/ui/kit/scheme";
 
 export function ReuseSection({ bbl }: { bbl: string }) {
   useNativeReads();

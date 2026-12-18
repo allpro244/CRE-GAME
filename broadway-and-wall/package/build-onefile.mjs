@@ -2,12 +2,10 @@
 //
 //   pnpm package:onefile        -> dist/broadway-and-wall.html
 //
-// The zip in build-zip.mjs exists because a Vite build is a set of files with
-// absolute asset paths, and opening index.html off a file:// URL therefore does
-// nothing at all — hence the little Python server and the three launchers. This
-// is the other answer to the same problem: inline the CSS and the module, and
-// the whole game is a single document you can double-click, email, or drop on
-// any static host. No install, no server, no network.
+// This is the desktop app's page: the Godot window's web view loads it
+// (prototypes/street-block/tools/export-shell-godot.sh copies it to ui/index.html).
+// A Vite build is a set of files with absolute asset paths, which a file:// URL
+// cannot open; inlining the CSS and the module makes the page one document.
 //
 // THE ONE TRAP, and it cost a build that came out three times too big. String
 // replacement in JS treats `$&`, `$'` and `$\`` in the REPLACEMENT as capture

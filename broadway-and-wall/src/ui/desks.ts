@@ -1,4 +1,4 @@
-import { debtBook } from "@/ui/next/derive";
+import { debtBook } from "@/ui/kit/derive";
 import type { GameState } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/iface/gen/leasing";
@@ -158,7 +158,7 @@ export function tabCounts(g: GameState): TabCounts {
   const notes = (g.noteOffers?.length ?? 0)
     + (g.privateAsks?.length ?? 0)
     + (g.notes ?? []).filter((n) => n.perf === "nonperforming" && n.filedM === undefined).length;
-  // One debt list for the whole UI (ui/next/derive.ts debtBook), so the badge
+  // One debt list for the whole UI (ui/kit/derive.ts debtBook), so the badge
   // and the new HUD cannot disagree about what is owed.
   const book = debtBook(g);
   const debtBal = book.secured, debtWall = book.wall;

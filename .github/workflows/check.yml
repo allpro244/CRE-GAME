@@ -1,7 +1,7 @@
 name: check
 
 # THE GATE IS A SMOKE TEST, minutes not hours: the types check, the desktop app's
-# page builds, the interface's wrappers each have their Rust arm, and the Rust
+# page builds and opens in a browser, the interface's wrappers each have their Rust arm, and the Rust
 # engine's own tests pass (the TypeScript engine is gone: TS_RETIRE_PLAN.md step 5).
 # The whole suite (`pnpm check`, 1-2 h) is a report, not a gate (owner's
 # decision, Oct 2026): it runs nightly and on demand in full.yml, and its
@@ -20,8 +20,8 @@ jobs:
   # WHICH CHECKS A PULL REQUEST NEEDS (owner, 2026-12-16: CI took too long for Godot-only work). The Rust jobs
   # below (rust, typed-build, rust-steps: about twenty runners) are skipped when every file the pull request
   # changes is one the Rust engine never reads: the Godot app (prototypes/), the page's Godot side (src/godot/),
-  # the interface (src/ui/), the frozen browser map (src/map/), the one-file build (playable/) and its tests
-  # (test/playable-*, test/godot-*), the Windows build's workflow, pictures and
+  # the interface (src/ui/), the frozen browser map (src/map/), the page's
+  # open test (test/page-loads.mjs), test/godot-*, the Windows build's workflow, pictures and
   # notes. Anything else, and every push to main, runs them all.
   changes:
     runs-on: ubuntu-latest
@@ -37,7 +37,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           echo "$files"
-          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|playable/|test/playable-|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|package/|test/page-loads|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
           if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
           echo "files the Rust jobs must see: ${other:-none}"
 
@@ -65,8 +65,12 @@ jobs:
       - run: pnpm install
       - name: types
         run: pnpm --dir broadway-and-wall exec tsc -b
-      - name: the desktop app's page builds (vite)
-        run: pnpm --dir broadway-and-wall exec vite build
+      - name: the desktop app's page, built as the release builds it (vite build + build-onefile, ~10 s)
+        working-directory: broadway-and-wall
+        run: pnpm exec vite build --logLevel warn && node package/build-onefile.mjs
+      - name: the desktop app's page opens, as the Godot window opens it (headless Chrome, ~25 s)
+        working-directory: broadway-and-wall
+        run: node test/page-loads.mjs
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs

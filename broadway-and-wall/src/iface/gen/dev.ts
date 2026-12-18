@@ -6,7 +6,6 @@ import { via } from "../runtime";
 
 export const adaptiveReuseEligibility: typeof T.adaptiveReuseEligibility = via("adaptiveReuseEligibility", {"ret":"read","args":["state","parcels","bbl"],"none":{"ok":false}});
 export const btsTermY: typeof T.btsTermY = via("btsTermY", {"ret":"read","args":["json"],"none":0});
-export const cityValueToReplacement: typeof T.cityValueToReplacement = via("cityValueToReplacement", {"ret":"read","args":["state"],"none":0});
 export const classBuildCostPsf: typeof T.classBuildCostPsf = via("classBuildCostPsf", {"ret":"read","args":["json","json"],"none":0});
 export const clearBuildToSuit: typeof T.clearBuildToSuit = via("clearBuildToSuit", {"ret":"state","args":["state","bbl"]});
 export const constructionQuotes: typeof T.constructionQuotes = via("constructionQuotes", {"ret":"read","args":["state","json","json"],"none":[]});

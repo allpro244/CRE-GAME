@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import MapView from "@/map/MapView";
 import TopBar from "@/ui/TopBar";
 import RightPanel from "@/ui/RightPanel";
 import StartMenu from "@/ui/StartMenu";
@@ -17,11 +16,8 @@ import PrimerOffer from "@/ui/PrimerOffer";
 import { bootMenu, useStore } from "@/state/store";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
-import MapBoundary from "@/ui/MapBoundary";
 import ReadsBoundary from "@/ui/ReadsBoundary";
-import { useNext } from "@/ui/next/nextStore";
-import { toastFact } from "@/ui/next/words";
-import Shell from "@/ui/next/Shell";
+import "@/ui/kit/kit.css";
 import { GODOT, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
 import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
@@ -31,14 +27,9 @@ export default function App() {
   const loadError = useStore((s) => s.loadError);
   // THE GAME NO LONGER STARTS ITSELF. Mounting used to generate a city and
   // drop the player into it; it now checks for a named save and stops, and the
-  // start screen decides what gets built. MapView stays mounted throughout —
-  // it waits on `city`, which is null until somebody breaks ground.
+  // start screen decides what gets built; the Godot window draws the city.
   const playing = useStore((s) => s.phase === "playing");
   const photoFrame = useStore((s) => s.photoFrame);
-  // THE NEW INTERFACE (ui-revamp), behind Settings › Interface. It replaces the
-  // top bar, the desks, the map rail and the map controls; the moments are
-  // not mounted in it (PLAN R6) and their events still reach the news.
-  const next = useNext((s) => s.uiShell === "next");
   // ONE CARD AT A TIME. The year's review, a goal verdict, an exit and a
   // delivery are each a moment, and one advance can produce all four — they
   // used to arrive stacked on top of each other. They queue now, in the order
@@ -84,28 +75,26 @@ export default function App() {
   }, [photoFrame]);
   return (
     <div className={"app" + (photoFrame ? " photo-frame" : "")}>
-      {!GODOT && <MapBoundary><MapView /></MapBoundary>}
       {GODOT && playing && !photoFrame && <ReadsBoundary><GodotHoverCard /></ReadsBoundary>}
       {GODOT && playing && <ReadsBoundary><GodotBadges /></ReadsBoundary>}
       {GODOT && playing && <ReadsBoundary><GodotEventPops /></ReadsBoundary>}
-      {playing && !photoFrame && next && <ReadsBoundary><Shell /></ReadsBoundary>}
-      {playing && !photoFrame && !next && <ReadsBoundary><TopBar /></ReadsBoundary>}
-      {playing && !photoFrame && !next && <ReadsBoundary><MapRail /></ReadsBoundary>}
-      {playing && !photoFrame && !next && <ReadsBoundary><MapControls /></ReadsBoundary>}
-      {!photoFrame && !(next && playing) && <ReadsBoundary><RightPanel /></ReadsBoundary>}
-      {!photoFrame && (card === "delivery" && !next || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
-      {playing && !photoFrame && !next && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
-      {playing && !photoFrame && !next && <MilestoneFlash />}
-      {playing && !photoFrame && !next && card === "exit" && <ReadsBoundary><ExitCard /></ReadsBoundary>}
-      {playing && !photoFrame && !next && card === "goal" && <ReadsBoundary><GoalCard /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><TopBar /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><MapRail /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><MapControls /></ReadsBoundary>}
+      {!photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
+      {!photoFrame && (card === "delivery" || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
+      {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
+      {playing && !photoFrame && <MilestoneFlash />}
+      {playing && !photoFrame && card === "exit" && <ReadsBoundary><ExitCard /></ReadsBoundary>}
+      {playing && !photoFrame && card === "goal" && <ReadsBoundary><GoalCard /></ReadsBoundary>}
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}
       {playing && <LeaseToasts />}
       {playing && !photoFrame && <PerfPanel />}
       {playing && <Sounds />}
       {playing && <RunRecorder />}
-      {playing && !photoFrame && !next && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}
-      {playing && !photoFrame && !next && <ReadsBoundary><CardQueue extra={momentsWaiting} /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><CardQueue extra={momentsWaiting} /></ReadsBoundary>}
       {photoFrame && <PhotoFrameHint />}
       <Toast />
       {!playing && <StartMenu />}
@@ -156,11 +145,10 @@ function Toast() {
     setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), ms);
   }, [toast]);
   const playing = useStore((s) => s.phase === "playing" && !s.photoFrame);
-  const next = useNext((s) => s.uiShell === "next");
   if (!items.length && !playing) return null;
   return (
     <div className="toast-stack">
-      {playing && !next && <AtRiskBanner />}
+      {playing && <AtRiskBanner />}
       {items.map((t) => (
         <div
           key={t.id}
@@ -177,7 +165,7 @@ function Toast() {
           }}
         >
           {t.kind === "critical" && <span className="toast-alarm" aria-hidden="true">⚠ </span>}
-          {next ? toastFact(t.text) : t.text}
+          {t.text}
           {(t.attnKey || t.yearReview) && <span className="toast-go" aria-hidden="true"> Open →</span>}
         </div>
       ))}

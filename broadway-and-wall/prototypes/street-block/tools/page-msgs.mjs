@@ -5,7 +5,7 @@
 //   node tools/page-msgs.mjs <out dir> [months=12] [lens,lens,...]
 // Writes <out>/city.json (the city the page sent) and <out>/<lens>.json: the latest sky, dyn,
 // owned, lens and lensdata messages.
-// Needs playable/broadway-and-wall.html (pnpm package:playable).
+// Needs dist/broadway-and-wall.html (pnpm package:onefile).
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -23,7 +23,7 @@ await page.addInitScript(() => {
   window.__msgs = [];
   window.ipc = { postMessage: (s) => window.__msgs.push(JSON.parse(s)) };
 });
-await page.goto("file://" + join(APP, "playable/broadway-and-wall.html"));
+await page.goto("file://" + join(APP, "dist/broadway-and-wall.html"));
 await page.waitForFunction(() => window.__store?.getState().phase === "playing", null, { timeout: 180000 });
 console.log("playing");
 for (let i = 0; i < Number(months); i++) {

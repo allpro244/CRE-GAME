@@ -1,4 +1,3 @@
-import { useNext } from "@/ui/next/nextStore";
 import { startTransition } from "react";
 import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
@@ -44,7 +43,7 @@ import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
-import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, type SaveMeta } from "@/state/saves";
+import { loadGame, saveGame, listSaves, deleteSave, type SaveMeta } from "@/state/saves";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
@@ -174,7 +173,7 @@ interface AppState {
   building: string | null;
   setData: (d: { parcels: ParcelTable; adjacency: Adjacency; manifest: DataManifest; city?: GeneratedCity }) => void;
   /** Select it; from anywhere but the map itself the camera goes there too (owner). */
-  select: (bbl: string | null, fromMap?: boolean) => void;
+  select: (bbl: string | null) => void;
   hover: (bbl: string | null) => void;
   /** Select it AND take the camera there. */
   focus: (bbl: string, closePanel?: boolean) => void;
@@ -1171,7 +1170,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   building: null,
   slots: [],
   setData: (d) => set({ ...d, bbls: Object.keys(d.parcels) }),
-  select: (bbl0, fromMap = false) => {
+  select: (bbl0) => {
     // Keep the map click snappy: close overlays immediately, paint the heavy
     // parcel desk as a transition so React can yield to the pointer first.
     const st = get();
@@ -1181,13 +1180,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const bbl = bbl0 ? (st.game?.merged?.[bbl0] ?? bbl0) : bbl0;
     const page = bbl && st.page !== "property" ? "none" as const : st.page;
     const nav = pushNav(st, page, bbl);
-    // a click on a building in any list puts the camera on it; a click on the map already is there
-    // (the new shell only: the classic interface keeps its own behaviour — owner)
-    const fly = bbl && !fromMap && useNext.getState().uiShell === "next" ? { flyTo: { bbl, n: (st.flyTo?.n ?? 0) + 1 } } : {};
     if (bbl !== st.selectedBBL) {
-      startTransition(() => set({ selectedBBL: bbl, page, ...fly, ...(nav ?? {}) }));
+      startTransition(() => set({ selectedBBL: bbl, page, ...(nav ?? {}) }));
     } else {
-      set({ selectedBBL: bbl, page, ...fly, ...(nav ?? {}) });
+      set({ selectedBBL: bbl, page, ...(nav ?? {}) });
     }
   },
   hover: (bbl) => {
@@ -3092,32 +3088,6 @@ export async function fetchGzJson(url: string) {
  * Booting costs one IndexedDB read and generates nothing. Continue is offered
  * from the newest autosave or named snapshot.
  */
-const SAVE_GEN_KEY = "bw:saveGen";
-
-/**
- * EACH PLAYABLE BUILD RETIRES THE PREVIOUS CAMPAIGN.
- *
- * `pnpm package` writes `build.json` with a fresh `saveGen`. Same origin
- * (localhost from the launcher) would otherwise keep IndexedDB saves from the
- * last zip under different rules. When the stamp changes, wipe every slot once
- * and remember the new stamp. Dev servers with no `build.json` leave saves alone.
- */
-async function retireSavesIfNewBuild(): Promise<void> {
-  try {
-    const r = await fetch(new URL("build.json", document.baseURI), { cache: "no-store" });
-    if (!r.ok) return;
-    const body = (await r.json()) as { saveGen?: string };
-    if (!body.saveGen) return;
-    let prev: string | null = null;
-    try { prev = localStorage.getItem(SAVE_GEN_KEY); } catch { /* private mode */ }
-    if (prev === body.saveGen) return;
-    await clearAllSaves();
-    try { localStorage.setItem(SAVE_GEN_KEY, body.saveGen); } catch { /* private mode */ }
-  } catch {
-    /* no stamp or no IDB: keep whatever is there */
-  }
-}
-
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
   const raw = await loadGame(slot);
   if (!raw) return null;
@@ -3138,8 +3108,6 @@ async function resumeFromSlot(slot: string): Promise<Resume | null> {
 }
 
 export async function bootMenu() {
-  await retireSavesIfNewBuild();
-
   let resume: Resume | null = null;
   // A save store that will not open is a reason to offer a new town, never a
   // reason to sit on "looking for a game in progress" forever. Private-mode

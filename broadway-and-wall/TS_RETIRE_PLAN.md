@@ -313,3 +313,12 @@ refused. Four PRs:
   values. Expect breakage to surface in play; `window.__iface.totals()` counts the calls that got no answer
   (`fell`).
 - The setup screen's opening-price preview (needs Rust's openingPriceLevel/openingEcon on the page).
+
+## The browser build retired (owner, 2026-12-17)
+
+| what | removed | kept, and why |
+|---|---|---|
+| the one-file browser build | `playable/` (committed HTML and zips), the browser zip and its launchers, `pnpm package` / `package:playable`, `test/playable-fresh.mjs` | `pnpm package:onefile`, the Godot window's page. CI builds it and opens it as Godot does (`test/page-loads.mjs`, `?godot`): with no native engine the page must refuse a new game and say why, and throw nothing |
+| the shelved new shell (`?ui=next`) | `src/ui/next`: Shell and the pages only it drew | the tables Classic reuses, in `src/ui/kit/` |
+| the browser map | `src/map/MapView.tsx`, style, sea, parkWalks, Badges, EventPops, `src/ui/MapBoundary.tsx` | the `src/map` data helpers the Godot bridge reads; `src/map/real` (RealCity), which builds the models of the property file's and Build desk's 3D views in the Godot window. Retiring it means a Godot render for those views or dropping them: the owner's call |
+| `?engine=rs` | went with the TypeScript month (#1616, #1620) | |

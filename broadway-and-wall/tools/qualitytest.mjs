@@ -1,6 +1,7 @@
 // WHAT IS QUALITY ACTUALLY WORTH?
 //
 //   pnpm quality
+//   (the game on Rust: test/rs-engine.mjs)
 //
 // The owner's question, and it is the right one to ask before adding a slider
 // that lets you buy quality: does the condition of a building move the rent it
@@ -14,7 +15,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, "..", "test", ".engine.mjs"));
+const E = await (await import("../test/rs-engine.mjs")).harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
@@ -70,6 +71,7 @@ for (const seed of SEEDS) {
     const rec = E.resolveRec(parcels, g, b);
     const px = E.assetValue(rec, g.econ, "standard");
     g.cash = 5e9;
+    E.touched?.(g);   // an edit in place: a Rust engine holding the state reads it again
     const r = E.executePurchase(g, parcels, b, Math.round(px), "cash", true, 1);
     if (r.err) { console.log("buy failed", b, r.err); continue; }
     g = r.s;
@@ -81,6 +83,7 @@ for (const seed of SEEDS) {
       h.condition = GRADES[i];
       h.condIdx = [0.20, 0.42, 0.64, 0.90][i];
     }
+    E.touched?.(g);
   };
   pin();
   const acc = lots.map(() => ({ rent: [], occ: [], val: [], letters: 0, leased: 0 }));

@@ -20,6 +20,7 @@ export function ordinal(n: number): string {
 }
 
 import { Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * OUTSIDE EQUITY, DEAL BY DEAL (syndicate.ts). The friends-and-family network:
@@ -27,6 +28,7 @@ import { Row } from "@/ui/panels/shared";
  * paid it back — the record anyone you ask for money next will read.
  */
 export function SyndicateDesk() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const cap = game.ffNetwork?.cap ?? Math.max(0, Math.round(game.nwHistory?.[0] ?? 0));

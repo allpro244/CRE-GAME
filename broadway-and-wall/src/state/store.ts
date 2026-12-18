@@ -1747,11 +1747,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     void persist(r.s);
   },
-  closeRaiseNow: (bbl) => {
-    const { game, parcels } = get();
+  closeRaiseNow: async (bbl) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    // TypeScript's still: Rust's raise close differs in the households' savings (test/native-actions.mjs)
-    const r = closeRaiseNow(game, parcels, bbl);
+    const r0 = runAction(closeRaiseNow, [game, parcels, bbl], parcels, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast("Raise closed. Ground broken.");

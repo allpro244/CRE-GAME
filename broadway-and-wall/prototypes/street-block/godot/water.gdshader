@@ -125,7 +125,7 @@ void fragment() {
 	foam *= 1.0 - smoothstep(600.0, 2000.0, dist);
 	ALBEDO = mix(base, foam_col, foam * 0.85);
 	float unresolved = smoothstep(0.45,12.0,length(footprint));
-	ROUGHNESS = mix(rough + 0.055*far_w + 0.105*unresolved + 0.042*gust,0.6,foam);
+	ROUGHNESS = mix(rough + 0.048*far_w + 0.062*unresolved + 0.046*gust,0.6,foam);
 	// ice. Ponds and the stream (shallow) freeze from the edges in, in irregular sheets;
 	// the harbour only grows shelf ice over the flats along soft shores (beach, marsh) in
 	// the hardest weeks, never against a sea wall where the tide keeps it broken
@@ -170,5 +170,5 @@ void fragment() {
 	float glint = pow(clamp(dot(reflect(ray, n_world), sun_direction), 0.0, 1.0), 420.0);
 	EMISSION = sun_tint * 0.46 * glint * (1.0 - smoothstep(0.3, 0.8, cloud_cover)) * detail * (1.0 - foam) * (1.0 - frozen);
 	// Hide the map camera's 9 km clip while keeping a defined waterline.
-	FOG = vec4(distant,smoothstep(1850.0,8050.0,dist));
+	FOG = vec4(distant,smoothstep(2450.0,8200.0,dist));
 }

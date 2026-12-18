@@ -122,7 +122,12 @@ void sky() {
 	// camera clip. Preserve the ground color deeper in the radiance map.
 	vec3 sea = sea_at_distance(d,sd);
 	col = mix(col,ground_col,smoothstep(0.035,0.16,-h));
-	if (shore_amt>0.0 && h>-0.012 && h<0.065) {
+	// The shore is 11 km away, beyond the camera's 9 km far plane.
+	// Project its base downward with altitude so the exposed continuation
+	// of the ocean never grows into a horizontal stripe at map zoom.
+	float elevation = max(POSITION.y+0.7,0.0);
+	float coast_h = h + elevation*inversesqrt(121000000.0+elevation*elevation);
+	if (shore_amt>0.0 && coast_h>-0.005 && coast_h<0.065) {
 		float az = atan(d.x,-d.z);
 		vec2 ring = vec2(cos(az),sin(az));
 		vec2 coast = ring*2.7 + shore_seed;
@@ -132,16 +137,16 @@ void sky() {
 		float n2 = clamp((fbm(ring*8.0+shore_seed,5)-0.30)*2.4,0.0,1.0);
 		// Break the long smooth ridgelines at a smaller angular scale.
 		float detail = fbm(ring*48.0+shore_seed,3)-0.5;
-		float far_r = (0.008+0.032*n1*n1+0.009*detail)*land;
-		float near_r = (0.004+0.016*n2*n2+0.007*detail)*inland;
+		float far_r = (0.011+0.036*n1*n1+0.009*detail)*land;
+		float near_r = (0.006+0.020*n2*n2+0.007*detail)*inland;
 		float aa = AT_CUBEMAP_PASS ? 0.004 : 0.00085;
 		float haze = smoothstep(0.40,0.95,cover);
-		float far_mask = (1.0-smoothstep(far_r-aa,far_r+aa,h))*smoothstep(0.0,0.004,far_r);
-		float near_mask = (1.0-smoothstep(near_r-aa,near_r+aa,h))*smoothstep(0.0,0.003,near_r);
+		float far_mask = (1.0-smoothstep(far_r-aa,far_r+aa,coast_h))*smoothstep(0.0,0.004,far_r);
+		float near_mask = (1.0-smoothstep(near_r-aa,near_r+aa,coast_h))*smoothstep(0.0,0.003,near_r);
 		col = mix(col,shore_col,far_mask*mix(0.41,0.20,haze));
 		col = mix(col,shore_col*(0.88+detail*0.24),near_mask*mix(0.69,0.34,haze));
 	}
-	col = mix(col,sea,(1.0-smoothstep(-0.0025,0.0005,h))*(1.0-smoothstep(0.038,0.15,-h)));
+	col = mix(col,sea,(1.0-smoothstep(-0.0015,0.0010,coast_h))*(1.0-smoothstep(0.05,0.16,-coast_h)));
 
 	// Broad banks with finer wisps on the edges. Compress the projection near
 	// the horizon so a low gameplay camera still sees the shape of each bank.

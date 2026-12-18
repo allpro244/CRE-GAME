@@ -149,6 +149,8 @@ func run() -> void:
 		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")
 		expect(scene.env.sdfgi_enabled == top and scene.env.ssil_enabled == top, q + " GI")
 		expect(scene.env.volumetric_fog_enabled == top, q + " fog")
+		expect(scene.atmo.sky_mat.get_shader_parameter("cloud_steps") == (10 if q=="ultra" else 6), q+" cloud integration")
+		expect(scene.env.volumetric_fog_length == (420.0 if q=="ultra" else 260.0),q+" shaft reach")
 		expect(scene.atmo.sky_mat.get_shader_parameter("volume_enabled") == (top and not args.has("--flat-clouds")), q + " clouds")
 		expect((scene.cam.attributes != null) == (forward and top and not args.has("--fixed-exposure")), q + " meter")
 		expect(scene.sun.shadow_enabled == (tier > 0), q + " shadows")
@@ -240,9 +242,46 @@ func run() -> void:
 					var value := curve.sample(i/255.0)
 					expect(value.r>previous.r and value.g>previous.g and value.b>previous.b, "monotone film curve")
 					previous=value
+	var clear_depth: float = scene.atmo.sky_mat.get_shader_parameter("aerosol_depth")
+	var wind: Vector2 = scene.atmo.sky_mat.get_shader_parameter("wind")
+	expect(wind.x<0 and wind.y>0,"cloud sampling follows east and north shadow motion")
 	for kind in ["overcast", "rain", "snow", "fog"]:
 		scene.atmo.set_weather(kind)
 		expect(scene.sun.light_color.is_equal_approx(reference), kind + " keeps sun palette")
+		var depth: float = scene.atmo.sky_mat.get_shader_parameter("aerosol_depth")
+		expect(depth>clear_depth and depth<=0.191,kind+" optical depth")
+		expect(scene.env.fog_depth_begin<scene.env.fog_depth_end,kind+" visibility")
+		if kind=="rain": expect(scene.env.volumetric_fog_anisotropy<0.36, "diffuse wet atmosphere")
+	check_visibility(scene)
 	bench.free()
 	print("LIGHT failures=", failures)
 	quit(1 if failures else 0)
+
+
+# Zoom, time and weather can all change independently. Ultra reaches
+# farther into the scene without increasing total volumetric extinction.
+func check_visibility(scene) -> void:
+	var checked := 0
+	var depths := {}
+	for quality in ["low","medium","high","max","extreme","ultra"]:
+		scene.apply_graphics(quality)
+		for month in [1,4,7,10]:
+			scene.atmo.set_season(month)
+			for weather in ["clear","fair","overcast","rain","snow","fog"]:
+				scene.atmo.set_weather(weather)
+				for hour in [7.0,13.0,17.65,18.42,19.0]:
+					scene.atmo.set_time_of_day(hour)
+					var e: Environment = scene.env
+					var key := [month,weather,hour]
+					var depth := e.volumetric_fog_length*e.volumetric_fog_density
+					var label: String = quality + " " + str(key)
+					if quality=="max": depths[key]=depth
+					if quality=="ultra": expect(absf(depths[key]-depth)<0.0001,label+" optical depth")
+					expect(depth>=0.0 and depth<0.5,label+" volume")
+					expect(scene.sun.light_energy>0.0 and is_finite(scene.sun.light_energy),label+" direct sun")
+					for dist in [0.0,180.0,380.0,650.0,1600.0]:
+						scene.atmo.set_view_dist(dist)
+						expect(e.fog_depth_begin>=0.0 and e.fog_depth_end>e.fog_depth_begin,label+" range "+str(dist))
+						expect(e.fog_density<=1.0 and e.fog_density>=0.0,label+" density "+str(dist))
+						checked+=1
+	print("Visibility cases ",checked)

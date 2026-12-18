@@ -1,7 +1,7 @@
 name: Aerial review
 on:
   push:
-    branches: [review/aerial-rendering]
+    branches: [review/sky-and-light]
     paths: ['.github/workflows/aerial-review.yml', 'broadway-and-wall/prototypes/street-block/godot/**']
 permissions:
   contents: read
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [overlook, oblique, glazing]
+        profile: [overlook, golden, overhead, rain]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -40,15 +40,15 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images
-          git fetch --depth=1 origin 3f0e7e8da2042b3bb72cfc3ea32c0722a5cd5c90
+          git fetch --depth=1 origin cc75f1ae967419a10cdd2e390363a30a09f060e6
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their version-specific assertions around the imported assets.
-          inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,facades.gd} tools/check-lighting.gd tools/check-reflection-field.gd)
+          inputs=(godot/{sky.gdshader,atmosphere.gd} tools/check-lighting.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
           git restore --source=HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
-          python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --field-mb 4
+          python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+	if part in ["SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -2975,9 +2975,14 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	# Broad precast towers carry a full mechanical storey instead of the
 	# smaller rooftop screen. Narrow plates retain the original roof kit.
 	var precast := key=="waffle" and h>=100.0
-	if not historic and not precast and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
+	# Reserve the sloping plant screen for tall Harbor towers. Lower
+	# examples retain the flat roof and individual mechanical units.
+	var harbor := key=="harbor" and h>=110.0
+	if not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}
-	if not precast and _h(bbl + ":skyline") >= (0.19 if historic else 0.15):
+	var chance := 0.19 if historic else 0.15
+	if harbor: chance = 0.4 + 0.6*smoothstep(145.0,190.0,h)
+	if not precast and _h(bbl + ":skyline") >= chance:
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -2994,6 +2999,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		radius = minf(radius, c.distance_to(Geometry2D.get_closest_point_to_segment(c,p,q)))
 	var axis := edge.normalized()
 	var part := "SkylineCrown" if historic else "SkylineLantern"
+	if harbor: part = "HarborCrown"
 	var factor := minf(1.0,h/120.0)
 	var aspect := 1.0
 	if key=="avenue" or precast:

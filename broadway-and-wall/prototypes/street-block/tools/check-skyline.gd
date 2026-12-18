@@ -22,6 +22,8 @@ func run() -> void:
 			var id := str(1000000000+i+year*10000)
 			var b := volume(id,year,7 if year==1930 else 65)
 			var fam: String = world._family("office",year,40,0,id,"",b.height)
+			if fam.get_slice("#",0)=="harbor":
+				b.ring = [[100,5],[132,7],[130,34],[98,32]]
 			if fam.get_slice("#",0)=="avenue":
 				# A rotated 18.5 x 10 m slab. A square crown cannot fit here.
 				b.ring = [[10,62],[16,54],[30.8,65.1],[24.8,73.1]]
@@ -50,7 +52,7 @@ func run() -> void:
 			world.top_of_bbl.erase(id)
 		assert(count>0 and count<230)
 		print("Selected ",count,"/1024 seeded ",year," 40-floor offices")
-	assert(selected.size()==3)
+	assert(selected.size()==4 and selected.has("HarborCrown"))
 	# A broad, slightly skewed postwar roof. Find a generated precast tower
 	# independent of the city seed and leave lower levels and narrow roofs alone.
 	for i in 256:
@@ -69,7 +71,7 @@ func run() -> void:
 		selected[fit.part]=b.bbl
 		world.P.buildings.append(b)
 		break
-	assert(selected.size()==4)
+	assert(selected.size()==5)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
@@ -180,12 +182,13 @@ func run() -> void:
 				assert(pt.is_finite() and pt.y>=141.99)
 				var point := Vector2(pt.x,-pt.z)
 				assert(Geometry2D.is_point_in_polygon(point,ring))
-				if part=="WafflePenthouse":
+				if part in ["WafflePenthouse","HarborCrown"]:
 					for j in ring.size():
 						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
 						assert(nearest.distance_to(point)>=0.999)
 				peak=maxf(peak,pt.y-142)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)
 		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
 		if part=="WafflePenthouse": assert(absf(peak-11.5)<0.01)
 		for quality in ["low","medium","high","max","extreme","ultra"]:

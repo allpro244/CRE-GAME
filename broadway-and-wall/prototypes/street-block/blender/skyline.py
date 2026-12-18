@@ -1,5 +1,5 @@
 """Blender -b -t 2 -P skyline.py
-Two 20 m square roof modules, a 16 × 7 m lantern and a 40 × 20 m plant room.
+Three 20 m square roof modules, a 16 × 7 m lantern and a 40 × 20 m plant room.
 Coordinates in Blender metres, Z up. glTF exports Y up, origin at roof centre.
 """
 from pathlib import Path
@@ -244,6 +244,62 @@ for x in (-9.68,9.68):
         rings.append([(x+r*cos(i*pi/4),r*sin(i*pi/4),h) for i in range(8)])
     sweep(rings,['Iron','Patina','Patina','Patina','Patina','Iron'])
 save("WafflePenthouse",11.5,20,10)
+
+# Harbor. The split roofline at 35 Hudson Yards and the oblique silver
+# bands at One Vanderbilt suggest two offset glazed plant screens. Their
+# inclined coping follows the same fall across a recessed service slot.
+material('Silver frit',(.235,.336,.403),.15,.195)
+shell([(0,10,1.80,None),(.31,10,1.80,'Aluminum'),
+       (.47,9.43,1.37,'Iron'),(1.68,9.43,1.37,'Iron'),
+       (1.76,9.84,1.68,'Aluminum'),(1.95,9.84,1.68,'Aluminum')])
+
+def harbor_wing(side):
+    # The outer corners are cut back more than the corners facing the
+    # service channel. Keep the cut surfaces flat to reflect the actual sky.
+    def level(x,y):
+        return 11.906+.48*x-.225*y-(2.0 if side>0 else 0.0)
+
+    def ring(inset,drop=None):
+        r=9.80-inset
+        c=1.40-inset*.54
+        k=.625+inset
+        points=[(-r,k+.57),(-r+.57,k),(r-.57,k),(r,k+.57),
+                (r,r-c),(r-c,r),(-r+c,r),(-r,r-c)]
+        if side<0: points.reverse()
+        return [(x,side*y,1.94 if drop is None else level(x,side*y)-drop)
+                for x,y in points]
+
+    # Glass, a silver drip, then a shadow line separating the dark
+    # ventilation strip from the angled folded-aluminum parapet.
+    sweep([ring(.238),ring(.238,.99),ring(.131,.91),ring(.131,.79),
+           ring(.231,.745),ring(.231,.35),ring(0,.30),ring(0,0),
+           ring(.322,0),ring(.322,.44)],
+          ['Silver frit','Aluminum','Aluminum','Iron','Iron',
+           'Aluminum','Aluminum','Aluminum','Iron'])
+
+    # Project the blade legs into the plenum, scribing their heads to
+    # the inclined drip. Wider jambs at each end frame the long view.
+    def blade(x,y,w,d):
+        p=[(x-w/2,y-d/2),(x+w/2,y-d/2),(x+w/2,y+d/2),(x-w/2,y+d/2)]
+        sweep([[(u,v,1.94) for u,v in p],
+               [(u,v,level(u,v)-.836) for u,v in p]],['Aluminum'])
+
+    # Two upstands on each recessed roof screen divide the sloping
+    # weatherproof covers into three service panels in aerial views.
+    for x in (-4.64,4.64):
+        corners=[(x+dx,side*y) for dx,y in
+                 ((-.068,.917),(.068,.917),(.068,9.51),(-.068,9.51))]
+        sweep([[(u,v,level(u,v)-drop) for u,v in corners]
+               for drop in (.482,.197)],['Aluminum'])
+    for j in range(8):
+        blade((j-3.5)*2.32,side*9.633,.18 if j in (0,7) else .10,.318)
+    for end in (-1,1):
+        for y in (1.72,4.72,7.72):
+            blade(end*9.633,side*y,.318,.133)
+
+for side in (-1,1):
+    harbor_wing(side)
+save("HarborCrown",18.5)
 
 bpy.ops.export_scene.gltf(filepath=str(kit/"skyline.glb"),export_format="GLB",
                           export_animations=False,export_yup=True)

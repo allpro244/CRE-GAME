@@ -1,8 +1,8 @@
 name: check
 
-# THE GATE IS A SMOKE TEST, minutes not hours: the bundle builds, the types
-# check, nothing draws randomness it should not, the playable is current and
-# opens in a browser.
+# THE GATE IS A SMOKE TEST, minutes not hours: the types check, the desktop app's
+# page builds, the interface's wrappers each have their Rust arm, and the Rust
+# engine's own tests pass (the TypeScript engine is gone: TS_RETIRE_PLAN.md step 5).
 # The whole suite (`pnpm check`, 1-2 h) is a report, not a gate (owner's
 # decision, Oct 2026): it runs nightly and on demand in full.yml, and its
 # failures are fixed as they surface rather than holding every merge.
@@ -43,7 +43,7 @@ jobs:
 
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -53,55 +53,45 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target
+          key: rust-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-rs/rust-toolchain.toml') }}
+          restore-keys: rust-
       - run: pnpm install
-      - run: pnpm engine
       - name: types
         run: pnpm --dir broadway-and-wall exec tsc -b
-      - name: fresh bundle, rng discipline, playable current
-        working-directory: broadway-and-wall
-        run: node test/fresh.mjs && node test/rng-discipline.mjs && node test/land-fast.mjs && node test/playable-fresh.mjs
-      - name: the playable opens (headless Chrome, ~25 s)
-        working-directory: broadway-and-wall
-        run: node test/playable-loads.mjs
+      - name: the desktop app's page builds (vite)
+        run: pnpm --dir broadway-and-wall exec vite build
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs
       - name: the Build desk offers the facades Godot draws (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/godot-facades.mjs --check
-      - name: rng audit
-        working-directory: broadway-and-wall
-        run: node tools/rng-audit.mjs
-      - name: mechanism audit (no new coins, draws, unsourced constants or ledger rows)
-        working-directory: broadway-and-wall
-        run: node tools/mechanism-audit.mjs --check
       - name: old readers (step 10 ratchet, no file reads the old firm traits more than it did)
         working-directory: broadway-and-wall
         run: node tools/old-readers.mjs --check
-      - name: the game state's Rust types are what types.ts says (phase 2; ~2 s)
-        working-directory: broadway-and-wall
-        run: node tools/rs-types.mjs --check
-      - name: the engine's tables in Rust are what the engine holds (phase 3; ~1 s)
-        working-directory: broadway-and-wall
-        run: node tools/rs-tables.mjs --check
-      - name: every interface switch wrapper still has its Rust arm (a new arm with no wrapper yet is counted, not failed; ~0.1 s)
+      - name: every interface wrapper still has its Rust arm (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-iface-gen.mjs --check
       - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/rs-arms.mjs
-      - name: the Rust month's runner table is sim.ts's month (phase 4; a flipped viaRs flips its runner.rs entry; ~0.1 s)
-        working-directory: broadway-and-wall
-        run: node tools/runner-table.mjs --check
       - name: the committed Rust engine build matches its sources (no Rust needed; the rust job rebuilds it)
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --check
-      - name: the Rust engine's math is V8's, bit for bit (RUST_PORT_PLAN.md phase 0; ~1 s)
-        working-directory: broadway-and-wall
-        run: node test/rs-math.mjs --n 100000
-      - name: the Rust engine's random streams, key order and number formatting are the TypeScript's (phase 0; ~3 s)
-        working-directory: broadway-and-wall
-        run: node test/rs-parity.mjs --n 50000
+      # THE ENGINE IS RUST (TS_RETIRE_PLAN.md step 5): its own tests are the smoke test's proof of the game's rules
+      - name: toolchain (engine-rs/rust-toolchain.toml)
+        working-directory: broadway-and-wall/engine-rs
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: cargo test (engine-rs)
+        working-directory: broadway-and-wall/engine-rs
+        run: cargo test --release --locked
 
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).
@@ -143,25 +133,8 @@ jobs:
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --verify
-      - name: land prices, Rust against TypeScript on every lot, WebAssembly and native (phase 1; ~30 s)
-        run: |
-          pnpm install
-          pnpm engine
-          (cd broadway-and-wall && node test/rs-land.mjs --months 1 --dump "$RUNNER_TEMP/towns")
-          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin land-check -- "$RUNNER_TEMP/towns")
-      - name: months with the Rust land price on, every price struck again in TypeScript (~15 s)
-        run: (cd broadway-and-wall && BW_ENGINE=rs node test/rs-month.mjs --months 1)
-      - name: the game state typed in Rust and back, every value, WebAssembly and native (phase 2; ~3 min with its build)
-        run: |
-          (cd broadway-and-wall && node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/typed-wasm")
-          (cd broadway-and-wall && node test/rs-state.mjs --typed "$RUNNER_TEMP/typed-wasm" --months 1 --dump "$RUNNER_TEMP/typed")
-          (cd broadway-and-wall/engine-rs && cargo run --profile typed --locked --features typed-state --bin state-check -- "$RUNNER_TEMP/typed")
       - name: Rust's own regression games, saved months played natively, no TypeScript (TS_RETIRE_PLAN.md step 4)
         run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress -- --nocapture)
-      - name: the game state through Rust and back, byte for byte, WebAssembly and native (phase 2; ~20 s)
-        run: |
-          (cd broadway-and-wall && node test/rs-state.mjs --months 1 --dump "$RUNNER_TEMP/states")
-          (cd broadway-and-wall/engine-rs && cargo run --release --locked --bin json-check -- "$RUNNER_TEMP/states")
 
   # The month's steps in Rust, proved by replay on real and jittered states (phase 3), as parallel jobs so the
   # replay grows with the port without one job outgrowing its limit (RUST_PORT_PLAN.md, "Rules while the port
@@ -249,112 +222,3 @@ jobs:
         env:
           ENGINE: rs
         run: RS_TYPED="$RUNNER_TEMP/typed-wasm" ${{ matrix.cmd }}
-
-  rust-steps:
-    needs: typed-build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - part: steps 1 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 0/8
-          - part: steps 2 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 1/8
-          - part: steps 3 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 2/8
-          - part: steps 4 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 3/8
-          - part: steps 5 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 4/8
-          - part: steps 6 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 5/8
-          - part: steps 7 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 6/8
-          - part: steps 8 of 8
-            args: --months 6 --seeds 550991 --fuzz 3 --skip $READERS --shard 7/8
-          - part: the whole-town readers
-            args: --months 2 --seeds 550991 --fuzz 2 --steps $READERS
-          # every ported step in Rust inside real months, on the state the step meets there (test/rs-shadow.mjs; ~2 min)
-          - part: the month itself
-            test: rs-shadow.mjs
-            args: --months 3 --seeds 550991,12007 --split
-          # (--split: a firm's lot split recorded in month 2, so the parcel table changes in the month)
-          # the month played with Rust's result in place of TypeScript's at every ported step, against the month
-          # TypeScript plays alone (test/rs-drive.mjs; what the switch-on will do, and the crossing's save and load).
-          # --held: the state stays in Rust across consecutive steps and crosses back only where TypeScript runs
-          # (sim.ts viaTs / monthMark), as the switch-on will hold it
-          - part: the month driven by Rust
-            test: rs-drive.mjs
-            args: --months 3 --seeds 550991,12007 --held --split
-          # the player's actions (engine-rs month/actions/, action_json): each action and read-only quote the interface
-          # calls, TypeScript's and Rust's on the same states, the whole state, the refusal, the message and the answer
-          # compared; each must be seen both done and refused (test/rs-action.mjs; a few cases a state, in five parts)
-          - part: the player's actions 1 of 5
-            test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 0/5
-          - part: the player's actions 2 of 5
-            test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 1/5
-          - part: the player's actions 3 of 5
-            test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 2/5
-          - part: the player's actions 4 of 5
-            test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 3/5
-          - part: the player's actions 5 of 5
-            test: rs-action.mjs
-            args: --months 2 --seeds 550991 --fuzz 1 --cases 3 --shard 4/5
-          # a new game (engine-rs creation/): each of newGame's and firstListings' ported steps replayed in Rust on the
-          # state TypeScript handed it, every setup the start page sends, two city sizes (test/rs-newgame.mjs; ~6 min)
-          - part: a new game
-            test: rs-newgame.mjs
-            args: --sizes hamlet,city --seeds 550991
-          # THE SHORT REPLAYS IN ONE JOB (owner, 2026-12-16: checks too slow). Each takes ~1 min of a job that spends
-          # ~1.5 min setting up, so five jobs held five runners for ~13 min; one runs them in turn in ~7.
-          # - the player's loans: the two above with the player opening on levered deeds (test/rs-player.mjs), so
-          #   the holdings loop runs on the player's deeds and debt (the street's rolls are proved above, not here)
-          # - the month's runner (engine-rs month/runner.rs): every stretch of the month outside TypeScript run by
-          #   tick_month from TypeScript's state, against the month TypeScript plays (test/rs-runner.mjs)
-          # - a save read back (engine-rs creation/load.rs): each month saved and read back by save.ts
-          #   migrateSaveState and by Rust, the whole state compared (test/rs-load.mjs)
-          # - the stop rule as data (engine-rs attention.rs; test/rs-stop.mjs)
-          - part: the loans, the runner, a save, the stop rule
-            cmds: |
-              rs-shadow.mjs --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
-              rs-drive.mjs --months 3 --seeds 550991,12007 --levered --only holdingsMonth,debtClaims,tickFacility,tickWorkouts,tickLoc,maybeSellYourLoan,tickNotes
-              rs-runner.mjs --months 12 --seeds 550991
-              rs-load.mjs --months 3 --seeds 550991
-              rs-stop.mjs --months 30 --seeds 550991
-    name: rust replay (${{ matrix.part }})
-    env:
-      READERS: resolveRecAll,resolveRecBareAll,rentAll,landAll,valueAll,syncStreetRolls,holdersAll,dealViewAll,valueToAll,appraiseAll,markAll,billsAll,planIncome,planUse,residualAll,roomAll,limitAll,ticketAll,bidAll,tapeAll,landBidAll,holderLifeAll,holderBooksAll,holderTaxAll,holderViewAll,holderFloorAll,streetShopAll,tenantMarketAll,leaseReadsAll,locCtxAll
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-      - uses: actions/download-artifact@v4
-        with:
-          name: typed-wasm
-          path: ${{ runner.temp }}/typed-wasm
-      - name: the engine bundle
-        run: |
-          pnpm install
-          pnpm engine
-      - name: the month's steps in Rust, proved by replay (${{ matrix.part }})
-        env:
-          CMDS: ${{ matrix.cmds }}
-        run: |
-          cd broadway-and-wall
-          if [ -z "$CMDS" ]; then exec node test/${{ matrix.test || 'rs-step.mjs' }} --typed "$RUNNER_TEMP/typed-wasm" ${{ matrix.args }}; fi
-          while read -r t rest; do
-            [ -z "$t" ] && continue
-            echo "== $t $rest"
-            node test/$t --typed "$RUNNER_TEMP/typed-wasm" $rest < /dev/null || exit 1
-          done <<< "$CMDS"

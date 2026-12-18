@@ -10,8 +10,8 @@ changed=$( { git diff --name-only HEAD; git diff --name-only origin/main...HEAD 
   | grep -E '^broadway-and-wall/(src|test|tools)/.*\.(ts|tsx|mjs|js)$' | sort -u)
 [ -z "$changed" ] && exit 0
 cd broadway-and-wall || exit 0
-out=$( { pnpm exec tsc -b && node test/rng-discipline.mjs && node tools/mechanism-audit.mjs --check \
-  && node test/godot-decoupled.mjs && node tools/rs-types.mjs --check; } 2>&1 )
+out=$( { pnpm exec tsc -b && node test/godot-decoupled.mjs && node tools/rs-iface-gen.mjs --check \
+  && node test/rs-arms.mjs; } 2>&1 )
 if [ $? -ne 0 ]; then
   echo "Fast CI checks fail on your changes; fix before finishing:" >&2
   echo "$out" | tail -30 >&2

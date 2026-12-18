@@ -69,9 +69,5 @@ if ! sha256sum --check --status "$hashes" 2>/dev/null; then
     say "WARNING: 'pnpm install' failed; run it by hand."
   fi
 fi
-if pnpm engine >/dev/null 2>&1; then
-  say "engine bundle rebuilt (broadway-and-wall/test/.engine.mjs)."
-else
-  say "WARNING: 'pnpm engine' failed; rebuild the bundle before running any probe."
-fi
+# (no TypeScript engine bundle to rebuild: the engine is Rust, TS_RETIRE_PLAN.md step 5)
 exit 0

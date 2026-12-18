@@ -1454,8 +1454,11 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	// Enamel sits behind the same outer lite as the vision glass.
 	// Preserve the coating across the floor edge, including unresolved bands.
 	Surf lite = coated_pane(c,1.0-pane_avg,mix(1.8,1.0,far_mix));
+	// Neutral silver-blue low-e backing. The sun still reflects at its own
+	// color, but very little direct diffuse light returns through the pane.
+	lite.alb *= vec3(0.17,0.32,0.46);
 	Surf panel = lite;
-	panel.alb = mix(c.accent*0.42,panel.alb,0.72*soft)*gain;
+	panel.alb = mix(c.accent*0.19,panel.alb,0.90*soft)*gain;
 	panel.rough = 0.19;
 	if (band <= 0.0) return panel;
 
@@ -1474,12 +1477,12 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	}
 	Surf pane = lite;
 	float occupancy = mix(lit ? 1.0 : 0.0,mean_lit,max(avg,0.47*soft));
-	pane.emi = transmitted(c,inside,occupancy*(1.0-0.45*soft));
+	pane.emi = transmitted(c,inside,occupancy*(1.0-0.65*soft))*vec3(0.56,0.68,0.82);
 	pane.alb *= gain*(0.69+0.27*smoothstep(0.0,0.65,lum(inside)));
 	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
 	float cap = mix(strip_coverage(joint,0.024,dx),0.192/c.b,pane_avg);
 	float rail = mix(strip_coverage(c.py-c.y0-0.44,0.021,dy),0.042/h,floor_avg);
-	pane = clad(pane,cap+(1.0-cap)*rail,c.frame,vec2(0.0),0.31);
+	pane = clad(pane,cap+(1.0-cap)*rail,c.frame*0.48,vec2(0.0),0.31);
 	pane.alb = mix(panel.alb,pane.alb,band);
 	pane.metal = mix(panel.metal,pane.metal,band);
 	pane.spec = mix(panel.spec,pane.spec,band);

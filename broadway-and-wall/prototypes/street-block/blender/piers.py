@@ -88,5 +88,18 @@ extrude('ExchangeFin',[
     (.118,.520,0),(.077,.520,0),(.068,.509,0)
 ],(patinated,),.34,.52)
 
+# Avenue. Twin folded aluminum box sections with deep, graphite-lined
+# returns. A projecting cheek hides the anchors behind each edge. Broad
+# nose planes and the 340 mm central slot carry the rhythm at city scale.
+aluminum=material('Brushed light aluminum',(.678,.703,.726),.385,.76)
+graphite=material('Graphite channel',(.034,.043,.052),.56,.33)
+extrude('AvenueSpine',[
+    (.525,0,1),(.525,.146,1),(.410,.190,1),
+    (.410,.394,1),(.502,.440,0),(.502,.806,0),
+    (.432,.900,0),(.194,.900,0),(.170,.876,0),
+    (.170,.723,0),(.213,.701,1),(.213,.364,1),
+    (.116,.364,1),(.116,.266,1)
+],(aluminum,graphite),1.05,.90)
+
 bpy.ops.export_scene.gltf(filepath=str(Path(__file__).resolve().parents[1] / 'assets/kit/piers.glb'),
                           export_format='GLB',export_animations=False,export_yup=True)

@@ -71,6 +71,32 @@ func run() -> void:
 			assert(box.position.z>=-43.21 and box.end.z<=0.0)
 			assert(box.end.x>0.39)
 		world.finish_batch.clear()
+	# Concentric setbacks retain two central axes and symmetric outer bays.
+	for width in [14.5,18.4,25.5,33.6,39.0,47.2,54.2,125.0]:
+		var axes: PackedFloat32Array = world._avenue_axes(width)
+		assert(axes.size()%2==0)
+		for i in range(axes.size()):
+			assert(is_equal_approx(axes[i]+axes[-i-1],width))
+			if i>0: assert(axes[i]-axes[i-1]>2.5)
+		if width>20.0:
+			assert(absf(axes[axes.size()>>1]-width*0.5-6.3)<0.001)
+	# Test the paired planes at a right angle to the default wall axis.
+	for family in ["avenue","avenue#blue"]:
+		var face := World.MB.new()
+		var edge := Vector2(0,43.21)
+		world._shaft_piers(Vector2.ZERO,edge,0.0,96.0,family,true)
+		var spine: AABB = world.finish_meshes["AvenueSpine"].get_aabb()
+		assert(world.finish_batch["AvenueSpine"].size()==4)
+		for instance in world.finish_batch["AvenueSpine"]:
+			var box: AABB = instance[0]*spine
+			assert(box.position.z>-43.21 and box.end.z<0 and box.end.x>0.85)
+		world.finish_batch.clear()
+		world._avenue_bays(face,Vector2.ZERO,edge,0.0,96.0,family,Color.WHITE,Color.WHITE,Color.WHITE,Color.WHITE)
+		var glass: Dictionary = face.surf[world.wall_mat]
+		assert(glass.v.size()==24)
+		for point in glass.v:
+			assert(point.y>=7.09 and point.y<96.0 and point.x>=0.0 and point.x<=0.83)
+		assert(glass.n[0].z*glass.n[6].z<0.0)
 	# Exchange fins are shaft-scale only. They sit on the glass pressure
 	# caps and never double up on the player's per-storey BronzeCap kit.
 	var fin: Mesh = world.finish_meshes["ExchangeFin"]

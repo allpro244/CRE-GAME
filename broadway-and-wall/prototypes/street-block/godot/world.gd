@@ -988,7 +988,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "AvenuePier", "WafflePier", "ExchangeFin"]:
+	if part in ["SkylineCrown", "SkylineLantern", "AvenueLantern", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1544,9 +1544,23 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 			mb.tri(pier_metal,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,metal)
 
 
+# Keep the central pair of spines aligned on concentric setbacks.
+# Compress the center only on narrow returns. Split broad wings evenly.
+func _avenue_axes(length: float) -> PackedFloat32Array:
+	var half := length*0.5
+	var span := minf(6.3,half-3.4)
+	var wings := maxi(1,roundi((half-span-0.65)/10.8))
+	var axes := PackedFloat32Array()
+	for i in range(wings+1):
+		axes.append(lerpf(0.65,half-span,float(i)/wings))
+	for i in range(wings,-1,-1):
+		axes.append(length-axes[i])
+	return axes
+
+
 # Group the continuous window grid into structural bays. Fit whole groups
 # symmetrically to the shader grid, with an uninterrupted double-height base.
-func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String) -> void:
+func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String, tower := false) -> void:
 	var foot := maxf(base,2.0*FLOOR_M)
 	if top-foot<2.0*FLOOR_M: return
 	var key := fam.get_slice("#",0)
@@ -1565,11 +1579,52 @@ func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String) 
 		return
 	var groups := maxi(2,roundi(bays/3.0))
 	var part := "AvenuePier" if key=="avenue" else "WafflePier"
+	if tower and key=="avenue":
+		var axes := _avenue_axes(e.length())
+		for i in axes.size():
+			var at := p+axis*axes[i]
+			var central := absi(2*i+1-axes.size())==1
+			_finish("AvenueSpine",g3(at.x,at.y,foot),axis,1.65 if central else 1.0,top-foot-0.12)
+		return
+	var inset := 0.45
 	for i in range(groups+1):
 		var bay := roundi(float(i)*bays/groups)
-		var offset := clampf(e.length()*bay/bays,0.45,e.length()-0.45)
+		var offset := clampf(e.length()*bay/bays,inset,e.length()-inset)
 		var at := p+axis*offset
 		_finish(part,g3(at.x,at.y,foot),axis,1.0,top-foot-0.12)
+
+
+# A shallow pair of canted lites between each set of full-height fins.
+# Each outward plane meets the original backing at its pier. Carry the
+# original wall coordinates through the fold to avoid resetting the blinds.
+func _avenue_bays(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, col: Color, data: Color, finish: Color, cap: Color) -> void:
+	var lo := maxf(base,2.0*FLOOR_M)
+	var length := e.length()
+	var bays := floori(length/style_info[fam].bay)
+	if bays<4 or top-lo<2.0*FLOOR_M: return
+	var axes := _avenue_axes(length)
+	var t := e/length
+	var out := Vector2(t.y,-t.x)
+	var hi := top-0.12
+	for i in range(axes.size()-1):
+		# The center stays on the original recessed wall plane.
+		if 2*(i+1)==axes.size(): continue
+		var x0 := axes[i]
+		var x1 := axes[i+1]
+		var xm := 0.5*(x0+x1)
+		var a := p+t*x0
+		var b := p+t*x1
+		var tip := p+t*xm+out*minf(0.82,(x1-x0)*0.08)
+		for side in 2:
+			var u := a if side==0 else tip
+			var v := tip if side==0 else b
+			var left := x0 if side==0 else xm
+			var right := xm if side==0 else x1
+			var normal := Vector3(v.y-u.y,0,v.x-u.x).normalized()
+			mb.wquad(wall_mat,g3(u.x,u.y,lo),g3(v.x,v.y,lo),g3(v.x,v.y,hi),g3(u.x,u.y,hi),normal,
+				[Vector2(left,lo),Vector2(right,lo),Vector2(right,hi),Vector2(left,hi)],Vector2(length,top),col,data,finish)
+		mb.tri(band_mat,g3(a.x,a.y,hi),g3(tip.x,tip.y,hi),g3(b.x,b.y,hi),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,cap)
+		mb.tri(band_mat,g3(a.x,a.y,lo),g3(b.x,b.y,lo),g3(tip.x,tip.y,lo),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,cap)
 
 
 func _has_gallery(b: Dictionary, fam: String) -> bool:
@@ -1800,7 +1855,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
 				and float(top_of_bbl.get(bbl,top))>=42.0 and fam.get_slice("#",0) in ["avenue","waffle","exchange"]:
-			_shaft_piers(p,e,base,top,fam)
+			var tower := float(top_of_bbl.get(bbl,top))>=85.0
+			_shaft_piers(p,e,base,top,fam,tower)
+			if tower and fam.get_slice("#",0)=="avenue":
+				_avenue_bays(mb,p,e,base,top,fam,col,Color(fid,G_NONE,-1,wall_seed),c1,bc)
 		if gallery and open[i]:
 			_gallery(mb,p,e,top,fam,tint)
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and fam.get_slice("#",0) in ["facet","sculpted"]

@@ -94,6 +94,17 @@ func run() -> void:
 	expect(direct.b < reference.b and fill.b > fill.r, "warm direct and cool shade")
 	var luminance: float = direct.srgb_to_linear().get_luminance() * scene.sun.light_energy
 	expect(is_equal_approx(luminance, 1.6 * reference.srgb_to_linear().get_luminance()), "preserve direct luminance")
+	# Avoid flat black and white intervals at either end of the grade.
+	for gold in [0.0, 0.5, 1.0]:
+		for cloud in [0.0, 1.0]:
+			for contrast in [0.06, 0.18]:
+				scene.atmo._grade(gold,cloud,contrast)
+				var curve: Gradient = scene.env.adjustment_color_correction.gradient
+				var previous := curve.sample(0.0)
+				for i in range(1,256):
+					var value := curve.sample(i/255.0)
+					expect(value.r>previous.r and value.g>previous.g and value.b>previous.b, "monotone film curve")
+					previous=value
 	for kind in ["overcast", "rain", "snow", "fog"]:
 		scene.atmo.set_weather(kind)
 		expect(scene.sun.light_color.is_equal_approx(reference), kind + " keeps sun palette")

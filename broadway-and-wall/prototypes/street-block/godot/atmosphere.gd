@@ -459,7 +459,10 @@ func _update() -> void:
 	env.adjustment_saturation = _sat
 	# falling rain or snow: softer contrast and colour, so the weather reads at a glance
 	var precip := 1.0 if weather in ["rain", "snow"] else 0.0
-	env.adjustment_contrast = 1.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	# Linear contrast clips dim windows and clouds before the LUT. Put
+	# midtone contrast into a bounded curve, preserving both endpoints.
+	var contrast := 0.1 + golden * 0.04 + dull * 0.04 - precip * 0.08
+	env.adjustment_contrast = 1.0
 	# under a grey sky there are no sun shadows: the form has to come from contact shadow
 	# (doorways, cornices, under cars), so ambient occlusion deepens as the cloud closes
 	# Keep the occlusion radius local on GI tiers to avoid a second dark
@@ -469,7 +472,7 @@ func _update() -> void:
 	sun.light_angular_distance = lerpf(0.53, 1.1, dull) if tier == 2 else 0.0
 	env.ssao_light_affect = 0.3 + 0.3 * dull
 	env.adjustment_brightness = 1.0
-	_grade(golden * (1.0 - dull), dull)
+	_grade(golden * (1.0 - dull), dull, contrast)
 	# a soft warm bloom off sunlit facades as the sun goes golden
 	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)
@@ -563,9 +566,9 @@ func _dev_off() -> void:
 # The colour grade, after tone mapping: a split tone, highlights a little warm and
 # shadows a little cool (the look of a sunny afternoon on film), warmer at golden hour,
 # flatter under cloud. Rebuilt only when it changes.
-var _grade_key := Vector2(-1, -1)
-func _grade(gold: float, dull: float) -> void:
-	var k := Vector2(snappedf(gold, 0.05), snappedf(dull, 0.05))
+var _grade_key := Vector3(-1, -1, -1)
+func _grade(gold: float, dull: float, contrast: float) -> void:
+	var k := Vector3(snappedf(gold, 0.05), snappedf(dull, 0.05), snappedf(contrast, 0.005))
 	if k == _grade_key:
 		return
 	_grade_key = k
@@ -574,8 +577,13 @@ func _grade(gold: float, dull: float) -> void:
 	var g := Gradient.new()
 	g.set_color(0, Color(0.0, 0.0, cool * 0.5))
 	g.set_color(1, Color(1.0, 1.0 - warm * 0.4, 1.0 - warm * 1.6))
-	g.add_point(0.25, Color(0.25 - cool * 0.5, 0.25, 0.25 + cool))
-	g.add_point(0.7, Color(0.7 + warm * 0.5, 0.7 + warm * 0.1, 0.7 - warm))
+	for i in range(1,32):
+		var x := i/32.0
+		var y := x + k.z * x * (1.0-x) * (4.0*x-2.0)
+		var shade := cool * (1.0-smoothstep(0.18,0.56,x))
+		var light := warm * smoothstep(0.46,0.92,x)
+		g.add_point(x,Color(y - shade*x*0.5 + light*(1.0-x),
+				y - light*0.4*x, y + shade*(0.5+x) - light*1.6*x))
 	var t := GradientTexture1D.new()
 	t.gradient = g
 	t.width = 256

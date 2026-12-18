@@ -1,4 +1,4 @@
-import { isIronman } from "@/iface/gen/setup";
+import { isIronman } from "@/shared/setup";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD, askGapWord } from "@/ui/panels/file/read";

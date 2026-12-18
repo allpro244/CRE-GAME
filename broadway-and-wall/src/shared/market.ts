@@ -61,3 +61,12 @@ export const INDUSTRY_LABEL: Record<Sector, string> = {
 export const CITY_STOCK = { office: 5e6, retail: 2e6, multifamily: 7e6, industrial: 1.5e6 } as const;
 
 export const SECTOR_LABEL = { office: "Office", retail: "Retail", multifamily: "Apartments", industrial: "Industrial" } as const;
+
+/**
+ * WHERE A TOWN'S MARKETS OPEN (moved from engine/market.ts): availability by class as US markets have run it over the
+ * long run (CBRE / CoStar national series: office ~11.5%, shops ~8.5%, flats ~4.5%, sheds ~7%) [S]. An initial
+ * condition, never a yardstick.
+ */
+export const OPENING_VAC = { office: 0.115, retail: 0.085, multifamily: 0.045, industrial: 0.07 } as const;
+/** The opening state for a class whose measured vacancy is not yet on the record. */
+export function openingVac(k: BuiltClass): number { return OPENING_VAC[k]; }

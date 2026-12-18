@@ -67,3 +67,6 @@ export function describeSetup(s: GameSetup | undefined): string {
   if (s.ironman) bits.push("ironman");
   return bits.join(" · ");
 }
+
+/** An ironman campaign (one save, no past), unless it is a sandbox (moved from engine/setup.ts: no game state read). */
+export const isIronman = (g: { setup?: Partial<GameSetup> | null } | null | undefined): boolean => !!g?.setup?.ironman && !g.setup.sandbox;

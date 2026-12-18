@@ -6,9 +6,9 @@ import { create, type StateCreator } from "zustand";
 import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/shared/engineTypes";
 import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
-import { restoreCutsHere } from "@/engine/sim";
+import { nativeRestoreCuts } from "@/state/nativeMonth";
+import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
-import { migrateHolderIds } from "@/engine/holderIds";
 import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { monthLabel } from "@/shared/types";
@@ -42,16 +42,14 @@ import { generateFirmName } from "@/iface/gen/firm";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
 import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
-import { isIronman } from "@/iface/gen/setup";
-import { prepareSaveForResume } from "@/iface/gen/save";
+import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
 import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, type SaveMeta } from "@/state/saves";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
 import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
-import { siteGeometry } from "@/iface/gen/lotsplitGeom";
-import { applySplitFeatures } from "@/engine/lotsplitGeom";
+import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
 import { nativeNewGame, nativeNewGameOn } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
@@ -791,18 +789,26 @@ function painted(): Promise<void> {
  * dealt there too when `deal` asks for it: on a big map the two together held
  * the page for tens of seconds.
  */
+/**
+ * A LOADED SAVE'S CUT LOTS INTO THE PAGE'S TABLE (sim.ts restoreCuts, by the native engine: state/nativeMonth.ts
+ * nativeRestoreCuts). With no native engine nothing is cut, and a save with split lots will not fit the town.
+ */
+async function cutsHere(s: GameState, parcels: ParcelTable, bbls: string[] = []): Promise<string[]> {
+  if (!nativeEngine.ready()) return [];
+  try { return await nativeRestoreCuts(s, parcels, bbls, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read)); }
+  catch (e) { console.warn("The native engine could not cut the save's lots:", String((e as Error)?.message ?? e)); return []; }
+}
 async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string) {
   const req = { island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined };
-  // the desktop's native engine deals the opening market when asked (state/nativeNewGame.ts); else the worker does
-  if (deal && nativeNewGameOn()) {
-    const { built } = await cutTownOffThread(req);
-    const parcels = built.parcels as ParcelTable;
-    const game = await nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
-    if (game) return { built, parcels, game };
-  }
-  const { built, game } = await cutTownOffThread({ ...req, deal });
-  // normalised in the worker, in place: the table is built.parcels
-  return { built, parcels: built.parcels as ParcelTable, game };
+  // the town in the worker (normalised there, in place: the table is built.parcels); the opening market is dealt by
+  // the desktop's native engine (state/nativeNewGame.ts), the only engine there is
+  const { built } = await cutTownOffThread(req);
+  const parcels = built.parcels as ParcelTable;
+  if (!deal) return { built, parcels, game: undefined };
+  if (!nativeNewGameOn()) throw new Error("no engine: a new game is dealt by the desktop app's native engine");
+  const game = await nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  if (!game) throw new Error("the native engine could not deal the game");
+  return { built, parcels, game };
 }
 /**
  * AUTOSAVE WITHOUT PUTTING INDEXEDDB BACK ON THE CLICK PATH.
@@ -2815,7 +2821,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // save with two holdings can pass it.
     if (savedSeed === undefined) {
       // recorded splits are deeds: put their lots in the table before asking (engine/lotsplit.ts)
-      restoreCutsHere(saved, parcels);
+      await cutsHere(saved, parcels);
       const fits = Object.keys(saved.holdings).every((b) => parcels[b])
         && saved.listings.every((l) => parcels[l.bbl]);
       if (!fits) { toast("That save was made on a different city — it can't be loaded here.", "err"); return; }
@@ -2824,8 +2830,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // load — a waterfall diffed across two campaigns would be fiction. The
     // docket snoozes go with it: they are absolute months, and a snooze set
     // at month 100 would sit on a loaded month-50 save for four game years.
-    // an older save's register ids, split by tier (engine/holderIds.ts): it needs the town
-    migrateHolderIds(saved, parcels);
     set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
     // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
     // belong to a run that no longer exists; the next game-over card must not
@@ -3007,7 +3011,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // generator does not cut, and its listings and deeds name them. Asked before they were
       // put back, the gate below would refuse a campaign with a split lot on the tape.
       // In the order they were cut, because that order is the order the engine walks the town.
-      restoreCutsHere(saved, parcels);
+      await cutsHere(saved, parcels);
       // A save only fits if every deed in it exists in THIS town. It should,
       // because the town was rebuilt from the save's own three fields — this
       // catches a generator change that moved the lot lines under an old
@@ -3026,7 +3030,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         manifest: built.manifest as DataManifest,
         city: built,
       });
-      migrateHolderIds(saved, parcels);   // an older save's register ids (engine/holderIds.ts)
       set({ game: saved, phase: "playing", building: null, yearReviewY: null });
     } catch (e) {
       set({ phase: "menu", building: null });
@@ -3099,9 +3102,9 @@ async function retireSavesIfNewBuild(): Promise<void> {
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
   const raw = await loadGame(slot);
   if (!raw) return null;
-  const prepared = prepareSaveForResume(raw);   // a peek at its town only: the load itself resumes it (prepareResume)
-  if (!prepared.ok) return null;
-  const g = prepared.state;
+  // a peek at its town only (the save as stored): the load itself resumes it (prepareResume)
+  const g = raw;
+  if (!g || typeof g !== "object" || g.citySeed === undefined) return null;
   return {
     slot,
     island: g.cityIsland ?? currentCity(),
@@ -3178,17 +3181,19 @@ useStore.subscribe((st, prev) => {
   }, 300);
 });
 
-// LOTS SPLIT MID-GAME (engine/lotsplit.ts). A recorded split's lots go into the page's parcel table and
-// BBL list (the worker's own table did this at the top of the month), its rings replace the parent's
+// LOTS SPLIT MID-GAME (engine/lotsplit.ts). A recorded split's lots are already in the page's parcel table and
+// BBL list (the native month copies them in: state/nativeMonth.ts adoptCuts); here its rings replace the parent's
 // on the map — cut from the parent's ring by the recipe's lines, in the order recorded — and the map is
 // handed the new city. Per split, once; a reload redraws them all.
+let bblsSeen = -1;
 useStore.subscribe((st) => {
   const g = st.game, parcels = st.parcels, city = st.city as (GeneratedCity & { splitsDrawn?: number[] }) | null;
   if (!g?.splits?.length || !parcels || !city) return;
-  const added = restoreCutsHere(g, parcels, st.bbls);
+  const added = st.bbls.length !== bblsSeen;
+  bblsSeen = st.bbls.length;
   const drawn = new Set(city.splitsDrawn ?? []);
   const todo = g.splits.filter((sp) => sp.done && !drawn.has(sp.id));
-  if (!todo.length) { if (added.length) useStore.setState({ bbls: [...st.bbls] }); return; }
+  if (!todo.length) { if (added) useStore.setState({ bbls: [...st.bbls] }); return; }
   const fc = city.parcelFeatures as GeoJSON.FeatureCollection;
   const props = (b: string) => {
     const r = parcels[b];

@@ -23,7 +23,7 @@ import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { dominantOf } from "@/iface/gen/proforma";
 import { planDevelopment, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
-import { maxRetailShare, MIN_COVERAGE } from "@/engine/dev";
+import { maxRetailShare, MIN_COVERAGE } from "@/shared/proforma";
 import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y } from "@/shared/dev";
 import { committedTotal } from "@/iface/gen/investors";
 import { buildTier } from "@/iface/gen/value";

@@ -14,8 +14,7 @@
  * structured copy is dealing the same market. See state/townClient.ts.
  */
 import { makeCity, setManhattanPlat, type GeneratedCity } from "@/citygen/index.mjs";
-import { normalizeParcels } from "@/engine/mix";
-import { newGame, firstListings } from "@/iface/gen/sim";
+import { normalizeParcels } from "@/shared/parcels";
 import type { GameState } from "@/shared/engineTypes";
 import type { GameSetup } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -28,25 +27,18 @@ export type TownRequest = {
   streets?: string;
   /** Manhattan's plat, when the island needs it: the worker cannot fetch it from the single-file build. */
   plat?: unknown;
-  /** Deal a new campaign on the town as well (Break ground); absent for a Continue. */
+  /** A new campaign's terms (Break ground): dealt by the native engine (state/nativeNewGame.ts), not here. */
   deal?: { runSeed: number; money: number; setup: Partial<GameSetup> };
 };
 export type TownReply = { built?: GeneratedCity; game?: GameState; err?: string };
 
-/** The town and, if asked, its opening market. Shared by the worker and the page's fallback. */
+/** The town (the opening market is the native engine's: state/nativeNewGame.ts). Shared by the worker and the page's fallback. */
 export function cutTown(r: TownRequest): { built: GeneratedCity; game?: GameState } {
   const built = makeCity(r.island, r.seed, { size: r.size, density: r.dev, planV: r.plan, parks: r.parks, streets: r.streets });
   // Any record the pipeline still files as "mixed" becomes its dominant use
   // plus an explicit mix, once, at the door. In place: built.parcels is the table.
-  const parcels = normalizeParcels(built.parcels as ParcelTable);
-  const game = r.deal
-    ? firstListings(newGame(r.deal.runSeed, parcels, r.deal.money, r.deal.setup,
-        { citySize: r.size, cityLots: Object.keys(parcels).length }), parcels, Object.keys(parcels))
-    : undefined;
-  // (The market-rent floor for auto-lease, 2026-11-19, went with the old
-  // desk, 2026-12-08: auto-lease now holds to the owner's own ask and lets go
-  // of it only as far as waiting costs more — engine/leasing.ts autoAccept.)
-  return { built, game };
+  normalizeParcels(built.parcels as ParcelTable);
+  return { built };
 }
 
 // only when loaded as a worker: the page imports cutTown from here too

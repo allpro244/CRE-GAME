@@ -563,6 +563,8 @@ const nr = {
   filler: null as null | ((s: GameState) => void),
   /** the fills Rust refused, by read and its first words (a read always answered in TypeScript says why) */
   refused: new Map<string, string>(),
+  /** each read's latest answer, whatever its arguments */
+  byName: new Map<string, string>(),
 };
 /** Why the native engine refused a read when filling (test/native-reads.mjs reports it). */
 export const nativeReadsRefused = (): Map<string, string> => nr.refused;
@@ -603,6 +605,10 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer 
   // a render that missed asks for a fill once it is over (one at a time; the fill itself asks only what is new)
   if (nr.filler && !refill) { refill = true; queueMicrotask(() => { refill = false; if (nr.filler) nr.filler(s); }); }
   if (last !== undefined) return { v: readValue(name, spec, last, a, s, c), stale: true } as Answer;
+  // a read asked with new arguments (a slider dragged, a lot hovered): the same read's latest answer stands in until
+  // the fill answers this one, so the screen holds its last picture instead of falling to the empty value
+  const near = nr.byName.get(name);
+  if (near !== undefined) return { v: readValue(name, spec, near, a, s, c), stale: true } as Answer;
   return { why: nr.s === s ? "not filled" : "another state" };
 }
 /**
@@ -632,7 +638,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       const got = gots[i];
       if (got.startsWith("error: ")) { nr.want.delete(key); if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90)); return; }
       // the second part is the read's answer (readValue parses it, as rustAnswer does)
-      if (nr.s === s && lane.held() === s) { const v = got.split("\u0001")[1]; nr.answers.set(key, v); nr.last.set(key, v); n++; }
+      if (nr.s === s && lane.held() === s) { const v = got.split("\u0001")[1]; nr.answers.set(key, v); nr.last.set(key, v); nr.byName.set(w.name, v); n++; }
     });
   } catch { lane.setHeld(null); }
   nr.filled += n;

@@ -981,6 +981,10 @@ const DISTRICT := {
 	"kent": preload("res://extranew.gd"),
 }
 const DISTRICT_PARTS := [
+	"ORNBayardTracery", "ORNIronArch", "ORNIronGallery",
+	"PWCrown7", "PWCrown8", "PWPlanter8", "PWGallery8",
+	"ScreenGraphite", "ScreenBlade", "ScreenCrest", "OutriggerTitanium", "OutriggerNode", "OutriggerLantern",
+	"BKCrestDark", "BKCrestLight", "BKSkyLoggia", "KentPenthouse", "KentSunDeck", "KentCoping", "DistrictPier",
 	"ORNBayardPier", "ORNBayardPanel", "ORNBayardCrest", "ORNIronShaft", "ORNIronCapital", "ORNIronBelt", "ORNIronCrown", "ORNCanopy",
 	"PW7", "PW8", "PWLintel7", "PWLoggia8", "PWLobby7", "PWLobby8",
 	"ScreenPier", "ScreenShade", "OutriggerPier", "OutriggerTruss", "OutriggerBelt", "GlassPortal",
@@ -1004,7 +1008,9 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
+	if part in ["BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
+			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
 			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
@@ -1961,7 +1967,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
 		if street[i] and not party[i] and style_key in DISTRICT:
-			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0)
+			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
 		elif (player_windows or folded_skin or prism) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \

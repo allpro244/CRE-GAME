@@ -281,6 +281,8 @@ static func build_material() -> Dictionary:
 			"curtain": r["k"] in [K_CURTAIN, K_FINS, K_DIAGRID], "bay": r["bay"], "kind": r["k"], "fh": r["fh"]}
 	m.set_shader_parameter("ornate_base", Vector4i(ids["roman"],ids["beaux"],ids["gothic"],ids["artdeco"]))
 	m.set_shader_parameter("ornate_alt", Vector4i(ids["roman#buff"],ids["beaux#park"],ids["gothic#red"],ids["artdeco#midnight"]))
+	m.set_shader_parameter("district_range", Vector2i(ids["bayard"], ids["kent#smoke"]))
+	m.set_shader_parameter("screen_ids", Vector4i(ids["screen"], ids["screen#graphite"], ids["outrigger"], ids["outrigger#titanium"]))
 	m.set_shader_parameter("revival_ids", Vector2i(ids["brick"], ids["brick#tan"]))
 	for k in cols:
 		assert(cols[k].size() <= 96) # Match fam_a through fam_g in walls.gdshader.

@@ -3,7 +3,7 @@ extends RefCounted
 # Modules follow the wall shader's floor and bay grid. Lincoln Center's
 # stone colonnade and Roosevelt Island's deep duplex bays inform the two
 # rhythms. Leave the ground floor available to the existing shop kit.
-static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool) -> void:
+static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, crown := true) -> void:
 	var lincoln := fam.get_slice("#",0)=="lincoln"
 	var bay: float = w.style_info[fam].bay
 	var length := e.length()
@@ -30,14 +30,25 @@ static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: Stri
 			w._finish("PW7",w.g3(at.x,at.y,start),axis,scale,top-start,tint)
 			for floor_index in range(first,last,4):
 				var height := floor_index*fh
-				if height-start>0.7 and top-height>1.0:
+				if height-start>1.7 and top-height>2.0:
 					w._finish("PWLintel7",w.g3(at.x,at.y,height),axis,scale,1,tint)
-			w._finish("PWLintel7",w.g3(at.x,at.y,top),axis,scale,1,tint)
+			if top-start>=1.7:
+				w._finish("PWLintel7",w.g3(at.x,at.y,top),axis,scale,1,tint)
+			if crown:
+				w._finish("PWCrown7",w.g3(at.x,at.y,top),axis,scale,1,tint)
 		else:
-			# Keep a full bay of masonry between loggia stacks. The
-			# shared deck replaces the sill at every second floor.
-			var stack := (j%3==1) if count>=3 else j==0
+			# Frame each end of the elevation, leaving a run of brick
+			# between the deep duplex stacks. Single-storey galleries
+			# group the middle bays at intervals along the shaft.
+			var edge := mini(j,count-1-j)
+			var stack := edge==1 if count>=5 else (edge==0 if count>=3 else j==0)
 			for floor_index in range(first,last):
 				var deck := stack and floor_index%2==1 and floor_index+2<=last
-				var part := "PWLoggia8" if deck else "PW8"
-				w._finish(part,w.g3(at.x,at.y,floor_index*fh),axis,scale)
+				var gallery := not stack and (floor_index+floori(edge/3.0))%4==2
+				var part := "PWLoggia8" if deck else ("PWGallery8" if gallery else "PW8")
+				var origin: Vector3 = w.g3(at.x,at.y,floor_index*fh)
+				w._finish(part,origin,axis,scale)
+				if deck and (floor_index+j*5)%7<3:
+					w._finish("PWPlanter8",origin+Vector3(axis.x,0,-axis.y)*0.31*scale,axis,scale)
+			if crown:
+				w._finish("PWCrown8",w.g3(at.x,at.y,top),axis,scale)

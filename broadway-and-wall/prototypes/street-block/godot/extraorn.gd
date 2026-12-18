@@ -3,7 +3,7 @@ extends RefCounted
 # Bayard-Condict's unbroken terra-cotta piers contrast with the repeated
 # cast-iron arcades of the Haughwout Building. Keep the bay count aligned
 # with walls.gdshader, including the offset of a tier above the street.
-static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool) -> void:
+static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, final_tier: bool = true) -> void:
 	var key := fam.get_slice("#", 0)
 	if key not in ["bayard", "haughwout"] or e.length() < 1.5:
 		return
@@ -26,8 +26,18 @@ static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: Stri
 		for f in range(first, stop):
 			var at := Vector3(center.x, floor_h * f, -center.y)
 			w._finish("ORNBayardPanel" if terra else "ORNIronBelt", at, axis, width / bay, 1.0, tint)
-		var crest := Vector3(center.x, top, -center.y)
-		w._finish("ORNBayardCrest" if terra else "ORNIronCrown", crest, axis, width / bay, 1.0, tint)
+			if terra:
+				if final_tier and f == stop - 1:
+					w._finish("ORNBayardTracery", at, axis, width / bay, 1.0, tint)
+			else:
+				var r := width * 0.34
+				var spring := maxf(0.87, floor_h * 0.815 - r)
+				w._finish("ORNIronArch", at + Vector3.UP * spring, axis, r, floor_h * 0.815 - spring, tint)
+				if f == 1 and stop >= 4:
+					w._finish("ORNIronGallery", at, axis, width / bay, 1.0, tint)
+		if final_tier:
+			var crest := Vector3(center.x, top, -center.y)
+			w._finish("ORNBayardCrest" if terra else "ORNIronCrown", crest, axis, width / bay, 1.0, tint)
 	if stop <= first:
 		return
 	for j in range(count + 1):

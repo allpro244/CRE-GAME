@@ -10,10 +10,25 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings": [], "parcels": []}
 	world._make_materials()
+	# The wall shader suppresses the blind, curtain and AC overlays only
+	# for the new families. Catch edits that break their contiguous range.
+	var ids: Vector2i = world.wall_mat.get_shader_parameter("district_range")
+	for name in world.fam_id:
+		var id: int = world.fam_id[name]
+		assert((id>=ids.x and id<=ids.y)==(name.get_slice("#",0) in World.DISTRICT),name)
 	var used := {}
 	var cases := 0
 	for key in world.style_info:
 		if key.get_slice("#",0) not in World.DISTRICT: continue
+		# A setback needs the same window details as a roof tier, but
+		# should never carry a second skyline screen through the next floor.
+		var style: String = key.get_slice("#",0)
+		World.DISTRICT[style].detail(world,Vector2.ZERO,Vector2(36,0),0.0,71.0,key,World.G_LOBBY,true,false)
+		assert(not world.finish_batch.is_empty(),key)
+		for part in ["ORNBayardCrest","ORNIronCrown","PWCrown7","PWCrown8","ScreenCrest",
+				"OutriggerLantern","BKCrestLight","BKCrestDark","KentPenthouse","KentCoping"]:
+			assert(not world.finish_batch.has(part),key+" intermediate "+part)
+		world.finish_batch.clear()
 		for size in [Vector2(12,7),Vector2(46,36)]:
 			world.lot_ring["test"] = PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),
 				Vector2(size.x,24),Vector2(0,24)])
@@ -51,6 +66,11 @@ func run() -> void:
 				cases += 1
 	for part in World.DISTRICT_PARTS:
 		assert(used.has(part), part)
+	# Verify the exported material properties survived Blender's glTF export.
+	var ceramic = world.finish_meshes["ORNBayardPier"].surface_get_material(0)
+	var stone = world.finish_meshes["PW7"].surface_get_material(0)
+	var steel = world.finish_meshes["OutriggerPier"].surface_get_material(0)
+	assert(stone.roughness>ceramic.roughness and steel.metallic>stone.metallic)
 	print("PASS ",cases," district facade cases")
 	world.queue_free()
 	quit()

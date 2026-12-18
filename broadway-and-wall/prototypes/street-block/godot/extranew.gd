@@ -1,7 +1,7 @@
 # Contemporary infill. The shader owns glass, masonry and storefronts.
 extends RefCounted
 
-static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool) -> void:
+static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof := true) -> void:
 	var length := e.length()
 	if length < 1.6: return
 	var brooklyn := fam.get_slice("#",0) == "brooklyntower"
@@ -17,25 +17,48 @@ static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: Stri
 		if entrance and length>=6.6:
 			var entry := p+e*0.5
 			w._finish("BKMarquee" if brooklyn else "KentPortal",w.g3(entry.x,entry.y,0.0),axis)
+		# Continue the structural rhythm across the double-height lobby,
+		# leaving a full 6.5 m opening for the canopy and doors.
+		for j in range(1,count):
+			if entrance and absf((float(j)/count-0.5)*length)<3.55: continue
+			var at := p+e*(float(j)/count)
+			w._finish("DistrictPier",w.g3(at.x,at.y,0),axis,1.0,minf(top,first*floor_h))
 	var last := floori(top/floor_h+0.001)
 	if last<=first: return
 	for i in count:
 		var mid := p+e*((i+0.5)/count)
+		var edge := mini(i,count-1-i)
 		if brooklyn:
-			# Continuous ceramic shafts span the tier. Raised pairs gather
-			# toward its centre, leaving the window glass deeply recessed.
-			var pos := 1.0-absf(2.0*(i+0.5)/count-1.0)
-			var step := clampf((top-first*floor_h)*0.05,0.45,3.2)
-			var crest := step*(0.25+0.25*floorf(pos*3.1))
+			# The long paired spines line up with the crown above.
+			# The central mechanical enclosure rises out of offset screens.
 			var z := first*floor_h
-			w._finish("BKPearl" if alt else "BKObsidian",w.g3(mid.x,mid.y,z),axis,width,top-z+crest)
+			var at: Vector3 = w.g3(mid.x,mid.y,z)
+			var module := "BKPearl" if alt else "BKObsidian"
+			w._finish(module,at,axis,width,top-z)
+			if roof:
+				var core := (edge+0.5)*2.0/count
+				var scale := clampf(top*0.084,1.25,14.0)
+				var height := scale*(1.0 if core>=0.73 else (0.64 if core>=0.38 else 0.29))
+				w._finish("BKCrestLight" if alt else "BKCrestDark",w.g3(mid.x,mid.y,top),axis,width,height)
 			for floor_index in range(first,last):
-				w._finish("BKSpandrel",w.g3(mid.x,mid.y,floor_index*floor_h),axis,width)
+				var pt: Vector3 = w.g3(mid.x,mid.y,floor_index*floor_h)
+				w._finish("BKSpandrel",pt,axis,width)
+				if floor_index>first and ((last-floor_index)%13==3 or floor_index==last-1):
+					w._finish("BKSkyLoggia",pt,axis,width)
 		else:
-			# Pair storeys with a recessed steel apron. Leave the last bay
-			# single if the setback or parapet interrupts the pair.
+			# Pair storeys with a recessed steel apron. Space deeper winter
+			# gardens in staggered pairs and keep corner sightlines open.
 			for floor_index in range(first,last,2):
 				var pair := floor_index+1<last
 				var module := "KentNickel" if alt else "KentSteel"
 				if not pair: module += "Single"
-				w._finish(module,w.g3(mid.x,mid.y,floor_index*floor_h),axis,width)
+				var pt: Vector3 = w.g3(mid.x,mid.y,floor_index*floor_h)
+				w._finish(module,pt,axis,width)
+				if floor_index>first and (floori(edge*0.5)+floori(floor_index*0.5))%3==0:
+					w._finish("KentSunDeck",pt,axis,width)
+			if roof:
+				var pt: Vector3 = w.g3(mid.x,mid.y,top)
+				w._finish("KentCoping",pt,axis,width)
+				if edge>=1:
+					var step := 1.0 if edge>=2 else 0.76
+					w._finish("KentPenthouse",pt,axis,width,step)

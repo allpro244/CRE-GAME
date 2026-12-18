@@ -33,6 +33,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { DataTable, rollTone, type Col } from "@/ui/next/DataTable";
 import { LeasingExpiring } from "@/ui/next/LeasingNext";
 import "@/ui/cleanup-leasing.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * LEASING: THE BOOK FIRST (ui-revamp/CLEANUP_PLAN.md §3). The page opens on
@@ -56,6 +57,7 @@ interface LeaseRow {
 const stanceWord = (v: number) => { const p = askPctOfStance(v); return p > 0 ? `+${p}% on the market ask` : p < 0 ? `−${-p}% on the market ask` : "the market ask"; };
 
 export function LeasingPage() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const select = useStore((s) => s.select);
@@ -209,6 +211,7 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
   leases: LeaseRow[]; game: NonNullable<ReturnType<typeof useStore.getState>["game"]>; q: number;
   go: (bbl: string) => void; counter: (id: number) => void; empty: string;
 }) {
+  useNativeReads();
   const vs = (r: LeaseRow) => (r.mkt > 0 ? r.t.rentPsf / r.mkt - 1 : null);
   const cols: Col<LeaseRow>[] = [
     {
@@ -251,6 +254,7 @@ function RentRoll({ leases, game, q, go, counter, empty }: {
 }
 
 function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; rentYr: number; endM: number }; rec: ParcelRecord | null | undefined }[]; go: (bbl: string) => void }) {
+  useNativeReads();
   if (!fees.length) return null;
   return (
     <div className="page-section">
@@ -276,6 +280,7 @@ function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; re
 
 /** Each building: occupancy, empty space, rent in place against market. */
 function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const q = game.month;
   const avg = (r: BookRow) => (r.leased > 0 ? r.rentRoll / r.leased : 0);
@@ -342,6 +347,7 @@ function Opt({ label, title, children }: { label: string; title?: string; childr
 }
 
 function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const book = rows.filter((r) => r.commercial);
   const on = book.filter((r) => r.h.autoLease).length;
@@ -423,6 +429,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
  * from the "Override…" menu.
  */
 function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const [extra, setExtra] = useState<string[]>([]);
   const house = game.opsPolicy ?? { service: 0 as const, plan: 1 as const, stance: 0 as const };

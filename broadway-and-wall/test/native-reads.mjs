@@ -7,6 +7,11 @@
 //
 //   node tools/engine-rs.mjs --typed-state <dir>
 //   node test/native-reads.mjs --typed <dir> [--months 1] [--seeds 550991] [--cases 3] [--actions a,b]
+//
+// --panels [group,group]: open each Classic panel listed in test/native-panels/*.tsx on the cache instead
+// (test/native-panels/run.tsx): its markup from the cache must be TypeScript's, and the reads it still answers in
+// TypeScript are counted per panel.
+//   node test/native-reads.mjs --typed <dir> --panels
 import { createRequire } from "node:module";
 import { readdirSync } from "node:fs";
 import { buildIfaceBundle, IFACE_BUNDLE } from "./iface-bundle.mjs";
@@ -14,6 +19,7 @@ import { buildIfaceBundle, IFACE_BUNDLE } from "./iface-bundle.mjs";
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const TYPED = arg("--typed");
 if (!TYPED) { console.error("native-reads: --typed <dir>"); process.exit(2); }
+if (process.argv.includes("--panels")) process.exit(await panels());
 if (!process.env.RS_ACTION_E) {
   if (!buildIfaceBundle()) process.exit(1);
   const { spawnSync } = await import("node:child_process");
@@ -112,3 +118,58 @@ console.log(`      cache: ${served} served after a fill, ${missed} still answere
 if (!served) { bad++; console.error("FAIL  the cache served nothing: the run proves nothing"); }
 console.log(bad ? `native-reads: ${bad} of ${n} differ` : `native-reads: ${n} reads after a fill, ${served} served by the native cache and ${missed} by TypeScript, each as TypeScript answers it`);
 process.exit(bad ? 1 : 0);
+
+/**
+ * The panels' run: bundle test/native-panels/run.tsx with the listed groups as the app is built (react, the store,
+ * and a module outside src/engine importing `@/engine/<m>` gets src/iface/gen/<m>.ts, vite.config.ts ifaceSwitch),
+ * then run it with the flag on and the typed build as the native engine.
+ */
+async function panels() {
+  const { existsSync, writeFileSync } = await import("node:fs");
+  const { dirname, join, resolve, sep } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { spawnSync } = await import("node:child_process");
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const APP = join(HERE, "..");
+  const DIR = join(HERE, "native-panels");
+  const want = arg("--panels")?.startsWith("--") ? null : arg("--panels")?.split(",");
+  const groups = readdirSync(DIR).filter((f) => f.endsWith(".tsx") && f !== "run.tsx").map((f) => f.replace(/\.tsx$/, ""))
+    .filter((g) => !want || want.includes(g)).sort();
+  const ENTRY = join(HERE, ".native-panels.tsx");
+  const OUT = join(HERE, ".native-panels.mjs");
+  writeFileSync(ENTRY, [
+    `import { run } from "./native-panels/run";`,
+    ...groups.map((g, i) => `import g${i} from "./native-panels/${g}";`),
+    `process.exit(await run({ ${groups.map((g, i) => `${JSON.stringify(g)}: g${i}`).join(", ")} }));`, "",
+  ].join("\n"));
+  const src = resolve(APP, "src") + sep, engine = src + "engine" + sep;
+  const own = ["engine", "engine-rs", "iface"].map((d) => src + d + sep);
+  const { build } = await import("esbuild");
+  try {
+    await build({
+      entryPoints: [ENTRY], bundle: true, format: "esm", platform: "node", jsx: "automatic", logLevel: "error",
+      alias: { "@": join(APP, "src") }, loader: { ".css": "empty" },
+      external: ["react", "react-dom", "zustand", "maplibre-gl", "three", "pmtiles"],
+      banner: { js: "import { createRequire as __cr } from 'node:module'; globalThis.require ??= __cr(import.meta.url); globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {}, documentElement: { getAttribute: () => null, setAttribute() {}, style: {}, dataset: {} } }; globalThis.location ??= { search: \"\", href: \"\", hash: \"\" };" },
+      outfile: OUT,
+      plugins: [{
+        name: "iface-switch",
+        setup(b) {
+          b.onResolve({ filter: /\?worker/ }, (a) => ({ path: a.path, namespace: "worker-stub" }));
+          b.onLoad({ filter: /.*/, namespace: "worker-stub" }, () => ({ contents: "export default class {}", loader: "js" }));
+          b.onResolve({ filter: /^react$/ }, (a) => (resolve(a.importer).startsWith(src) ? { path: join(DIR, "react.ts") } : null));
+          b.onResolve({ filter: /engine/ }, (a) => {
+            const from = resolve(a.importer);
+            if (!from.startsWith(src) || own.some((d) => from.startsWith(d))) return null;
+            const abs = a.path.startsWith("@/engine/") ? src + a.path.slice(2) : a.path.startsWith(".") ? resolve(dirname(from), a.path) : null;
+            if (!abs || !abs.startsWith(engine)) return null;
+            const gen = join(src, "iface", "gen", abs.slice(engine.length).replace(/\.(tsx?|mjs|js)$/, "") + ".ts");
+            return existsSync(gen) ? { path: gen } : null;
+          });
+        },
+      }],
+    });
+  } catch { return 1; }
+  const r = spawnSync(process.execPath, [OUT], { stdio: "inherit", cwd: APP, env: { ...process.env, BW_IFACE: "ts", BW_NATIVE_READS: "1", BW_TYPED: resolve(TYPED) } });
+  return r.status ?? 1;
+}

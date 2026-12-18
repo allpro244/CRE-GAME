@@ -49,6 +49,7 @@ import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
 import { LineChart } from "@/ui/Chart";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const vsAp = (v: number, mid: number) => {
@@ -193,6 +194,7 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
  * prices left to right. Below zero the closing asks you for a cheque.
  */
 function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; parcels: ParcelTable; h: Holding; lo: number; hi: number; at: number; atLabel: string }) {
+  useNativeReads();
   const N = 41;
   const prices = useMemo(() => Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1)), [lo, hi]);
   const nets = useMemo(() => prices.map((px) => sellerCashAtClose(game, parcels, h, px)), [nativeReadsVersion(), game, parcels, h, prices]);
@@ -214,6 +216,7 @@ function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; 
 
 /** The price as one bar: costs of sale, the lender, the tax, partners, and what reaches you. */
 function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: ParcelTable; h: Holding; price: number }) {
+  useNativeReads();
   const p = saleProceedsToSeller(game, parcels, h, price);
   const yours = sellerCashAtClose(game, parcels, h, price);
   const exchange = saleClosesIntoExchange(game, h, p.tax);
@@ -249,6 +252,7 @@ function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: Pa
  * against what the close puts in your account at this price. engine/holdSell.ts.
  */
 function HoldOrSell({ game, parcels, f, h, price }: { game: GameState; parcels: ParcelTable; f: P["f"]; h: Holding; price: number }) {
+  useNativeReads();
   // h: the holding as the sale would run (asMode: marketed or off-market), the same one "Where it goes" reads
   const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, f.rec, h, price]);
   if (!v || !(v.keep > 0) || !(price > 0)) return null;
@@ -311,6 +315,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
 // ---------------------------------------------------------------- step 1: price it and list it
 
 function PriceStep({ f, game, parcels, value }: P & { value: number }) {
+  useNativeReads();
   const { h, bbl } = f;
   const ap = appraise(bbl, value);
   const mid = ap.mid;
@@ -377,6 +382,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
 // ---------------------------------------------------------------- steps 2-4: listed
 
 function ListedStep({ f, game, parcels, value }: P & { value: number }) {
+  useNativeReads();
   const { h, bbl } = f;
   const sale = h.sale!;
   const st = useStore.getState();
@@ -591,6 +597,7 @@ function CounterBox({ to, their, ask, mid, value, bounds, net, onChange, onSend,
 // ---------------------------------------------------------------- side levers: a stake, the land
 
 function StakeLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { h, bbl } = f;
   const [share, setShare] = useState(JV_SHARES[0]);
   const room = fundableNow(game, parcels);
@@ -652,6 +659,7 @@ function StakeLever({ f, game, parcels }: P) {
 }
 
 function LandLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { h, bbl } = f;
   const g = h.groundRentOut;
   if (g) {
@@ -692,6 +700,7 @@ function LandLever({ f, game, parcels }: P) {
 // ---------------------------------------------------------------- the panel
 
 export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void }) {
+  useNativeReads();
   const { h, rec, bbl } = f;
   const p: P = { f, game, parcels };
   const value = f.memo?.value ?? marketAppraisal(game, rec, bbl, h.condition, parcels);
@@ -721,6 +730,7 @@ export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: Le
  * dollars: nothing bought, the point deferral starts, halfway, the full price.
  */
 function ExchangeLadder({ game, parcels, h, price }: { game: GameState; parcels: ParcelTable; h: Holding; price: number }) {
+  useNativeReads();
   const L = useMemo(() => { try { return saleExchangeLadder(game, parcels, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, h, price]);
   if (!L) return null;
   return (

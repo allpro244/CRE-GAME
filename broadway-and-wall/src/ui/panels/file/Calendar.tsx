@@ -14,6 +14,7 @@ import { usd, sf } from "@/ui/format";
 import type { FileRead, Lens, Pick } from "./read";
 import { tenantFill, inkOn } from "./colors";
 import { pickKey } from "./Cutaway";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** How far the calendar runs: past the last lease and the loan, within five to fifteen years. */
 export function calendarSpan(f: FileRead): number {
@@ -26,6 +27,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
   /** leases sketched out to a later end (tenant index → month): an extension on offer, not yet signed */
   ghosts?: Map<number, number> | null;
 }) {
+  useNativeReads();
   const span = calendarSpan(f);
   const now = f.month;
   const track = useRef<HTMLDivElement | null>(null);

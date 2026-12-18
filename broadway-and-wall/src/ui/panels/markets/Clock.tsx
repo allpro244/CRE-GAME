@@ -17,6 +17,7 @@ import { monthLabel } from "@/shared/types";
 import { marketBalance } from "@/engine/space";
 import { SECTOR_LABEL } from "@/shared/market";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
+import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const W = 260, H = 164, PAD = 12;
@@ -33,6 +34,7 @@ function changesAt(h: EconHistoryPoint[], i: number, k: BuiltClass): { x: number
 }
 
 export function MarketClock({ game, openClass }: { game: GameState; openClass: (k: BuiltClass) => void }) {
+  useNativeReads();
   const [sel, setSel] = useState<BuiltClass | null>(null);
   const e = game.econ, h = e.history ?? [];
   if (h.length <= 12) {

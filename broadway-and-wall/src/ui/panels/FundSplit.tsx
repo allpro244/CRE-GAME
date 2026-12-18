@@ -9,6 +9,7 @@ import { useStore } from "@/state/store";
 import { fundSplitOf, splitCheques } from "@/engine/fund";
 import { fundableNow } from "@/engine/credit";
 import { usd } from "@/ui/format";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** True when the fund can take a share of a new deal: live and investing. */
 export function splitOffered(game: GameState): boolean {
@@ -17,6 +18,7 @@ export function splitOffered(game: GameState): boolean {
 }
 
 export function FundSplit({ game, parcels, equity, what = "deal" }: { game: GameState; parcels: ParcelTable; equity: number; what?: string }) {
+  useNativeReads();
   if (!splitOffered(game) || !(equity > 0)) return null;
   const split = fundSplitOf(game);
   const pct = Math.round(split * 100);

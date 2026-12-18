@@ -10,6 +10,8 @@ import type { OwnerView } from "@/shared/engineTypes";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { capitalLabel } from "@/engine/firmMind";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 /**
  * THE REGISTER OF DEEDS — everybody who owns anything in this town, on one
@@ -39,6 +41,7 @@ import { capitalLabel } from "@/engine/firmMind";
 /** `only` and `q`, when given, come from City → Players' own filter strip
  *  and search box, and the register's buttons stand down. */
 export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "private"; q?: string } = {}) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
@@ -53,14 +56,14 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
       for (const b of o.book) area += resolveRec(parcels, game, b)?.bldgArea ?? 0;
       return { o, sf: area };
     });
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
 
   const shown = rows.filter((r) => (only === "all" || (only === "firms" ? r.o.operator : !r.o.operator))
     && (!needle || r.o.name.toLowerCase().includes(needle)));
   const totAssets = rows.reduce((a, r) => a + r.o.sheet.assets, 0);
   const top10 = rows.slice(0, 10).reduce((a, r) => a + r.o.sheet.assets, 0);
   const firms = rows.filter((r) => r.o.operator).length;
-  const likely = useMemo(() => holdersUnderPressure(game, parcels), [game, parcels]);
+  const likely = useMemo(() => holdersUnderPressure(game, parcels), [nativeReadsVersion(), game, parcels]);
 
   return (
     <div>
@@ -174,6 +177,7 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
   /** ...and below them: what a firm has in the ground, and what it has taken out. */
   extraLate?: ReactNode;
 }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const i = o.income;

@@ -4,6 +4,7 @@ import { OPS_SERVICE, OPS_PLAN } from "@/shared/types";
 import { resolveRec } from "@/engine/value";
 import { isCommercial } from "@/engine/leasing";
 import { AskNudge } from "./AskNudge";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * THE HOUSE POLICY, AS A BLOCK OF CONTROLS. Labels and choices only; what each
@@ -13,6 +14,7 @@ import { AskNudge } from "./AskNudge";
  * override.
  */
 export function HousePolicy() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const { opsPolicy } = useStore.getState();
   const cur = game.opsPolicy ?? { service: 0 as const, plan: 1 as const, stance: 0 as const };

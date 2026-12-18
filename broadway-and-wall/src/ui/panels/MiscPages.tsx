@@ -13,6 +13,7 @@ import { Row } from "@/ui/panels/shared";
 import { themePref, setThemePref, type ThemePref } from "@/ui/theme";
 import { isIronman } from "@/engine/setup";
 import { CLOCK_OPTIONS, describeSetup } from "@/shared/setup";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function PrimerPage() {
   const game = useStore((s) => s.game)!;
@@ -111,6 +112,7 @@ export function PrimerPage() {
  * It now lands here, on the entry, lit for a moment.
  */
 function PrimerGlossary() {
+  useNativeReads();
   const [lit, setLit] = useState<string | null>(null);
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | null = null;
@@ -171,6 +173,7 @@ function Toggle({ on, set, label, detail, more }: { on: boolean; set: (v: boolea
 }
 
 function ThemePicker() {
+  useNativeReads();
   const [pref, setPref] = useState<ThemePref>(themePref());
   const opts: [ThemePref, string][] = [["light", "Light"], ["dark", "Dark"], ["system", "Match system"]];
   return (
@@ -197,6 +200,7 @@ function ThemePicker() {
 }
 
 export function SettingsPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const popupsOff = useStore((s) => s.popupsOff);
   const hoverCard = useStore((s) => s.hoverCard);
@@ -356,6 +360,7 @@ export function SettingsPage() {
 }
 
 export function SavesPage() {
+  useNativeReads();
   const devGrant = useStore((s) => s.devGrant);
   const game = useStore((s) => s.game);
   if (isIronman(game)) return <IronmanSaves />;
@@ -379,6 +384,7 @@ export function SavesPage() {
  * No naming, no loading, no export, no testing money (engine/setup.ts).
  */
 function IronmanSaves() {
+  useNativeReads();
   const auto = useStore((s) => s.autosave);
   return (
     <div className="page-section">
@@ -399,6 +405,7 @@ function IronmanSaves() {
  * everything since, so it asks first.
  */
 function YearlySaves() {
+  useNativeReads();
   const game = useStore((s) => s.game);
   const seed = game?.seed;
   const month = game?.month ?? 0;
@@ -441,6 +448,7 @@ function YearlySaves() {
 // Named saves are deliberate snapshots; the live campaign is also protected by
 // a debounced idle autosave that stays out of this list.
 export function SaveSlots() {
+  useNativeReads();
   const slots = useStore((s) => s.slots);
   const thisRun = useStore((s) => s.game);
   const { saveTo, loadFrom, dropSave, refreshSlots } = useStore.getState();

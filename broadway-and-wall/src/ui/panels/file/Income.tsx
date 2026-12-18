@@ -14,10 +14,12 @@ import { LineChart, BarChart } from "@/ui/Chart";
 import { usd, sf } from "@/ui/format";
 import type { FileRead } from "./read";
 import { OnStage } from "./Stage";
+import { useNativeReads } from "@/state/nativeReads";
 
 const psf2 = (v: number) => `$${v.toFixed(2)}`;
 
 export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState; onRenew?: () => void }) {
+  useNativeReads();
   const [yr, setYr] = useState<number | null>(null);
   const m = f.memo;
   const hist = (f.h.hist ?? []).filter((r) => r[0] <= game.month);
@@ -70,6 +72,7 @@ export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState
 
 /** The leases a bar is made of: who, how much, when, and the door to talk renewals. */
 function Ending({ f, game, y, onRenew }: { f: FileRead; game: GameState; y: number; onRenew?: () => void }) {
+  useNativeReads();
   const rows = f.tenants
     .filter((t) => START_YEAR + Math.floor((game.month + t.monthsLeft) / 12) === y)
     .sort((a, b) => b.rentYr - a.rentYr);

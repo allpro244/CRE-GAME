@@ -16,6 +16,8 @@ import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding, visibleTabs
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 /** What to call each room in the Back button. Built from the nav itself so a
  *  renamed desk cannot drift out of sync with the label on the way back. */
@@ -88,6 +90,7 @@ function BackButton() {
 }
 
 export default function TopBar() {
+  useNativeReads();
   const [armNewRun, setArmNewRun] = useState(false);
   // Icons-only rail. Until the player chooses, it follows the window: labels
   // from 1360px up, icons below (at 1280 the labelled rail took a sixth of
@@ -233,7 +236,7 @@ export default function TopBar() {
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
       dNw, nwSpark, dCf, dCfSince, dRateBp,
     };
-  }, [deferredGame, deferredPrev]);
+  }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
     nw, cf, occ, vacDpp, line, counts, linePrev, lineWhy, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
   } = vitals;

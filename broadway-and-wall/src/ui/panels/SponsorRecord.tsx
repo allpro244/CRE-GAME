@@ -1,11 +1,13 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { sponsorStanding } from "@/engine/sponsor";
+import { useNativeReads } from "@/state/nativeReads";
 
 // What the lending market remembers about you. Only shown once there is
 // something to remember — a clean sponsor does not need to be told they are
 // clean, and an empty panel is noise.
 export function SponsorRecord() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const st = sponsorStanding(game);
   const events = (game.sponsor?.events ?? []).filter((e) => game.month - e.m < 120);

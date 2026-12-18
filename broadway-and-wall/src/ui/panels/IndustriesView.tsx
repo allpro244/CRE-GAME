@@ -21,10 +21,12 @@ import {
   bizPlaces, industryFirms, industryTrend, rentExposure, shortInd, supplyChain, yourTenantsByIndustry, type Flow,
 } from "@/ui/econView";
 import "@/ui/biz.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const k = (v: number) => (v >= 1e4 ? `${Math.round(v / 1000)}k` : Math.round(v).toLocaleString());
 
 export function Industries() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.industryFocus) as IndustryId | null;
   const open = goIndustry;
@@ -111,6 +113,7 @@ export function Industries() {
 }
 
 function FlowList({ flows, total, out, max = 8 }: { flows: Flow[]; total: number; out?: boolean; max?: number }) {
+  useNativeReads();
   const open = goIndustry;
   const top = flows.slice(0, max);
   const big = top[0]?.v || 1;
@@ -138,6 +141,7 @@ function FlowList({ flows, total, out, max = 8 }: { flows: Flow[]; total: number
 }
 
 function SupplyChain({ id }: { id: IndustryId }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const i = INDUSTRY_INDEX[id];
   const sc = supplyChain(game, i);
@@ -193,6 +197,7 @@ function SupplyChain({ id }: { id: IndustryId }) {
  * households · 12% on Machinery".
  */
 export function RentExposure({ holding }: { holding: Holding }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const ex = rentExposure(game, holding);
   if (!ex || !ex.byInd.length) return null;

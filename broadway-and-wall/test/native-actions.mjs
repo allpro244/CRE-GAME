@@ -50,6 +50,7 @@ const lane = {
 // are read off the rs-action entry's own call: (s, ...a) or (s, parcels, ...a); `--actions a,b` runs those alone.
 const STORE = ["cancelRaise", "closeRaiseNow", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal",
   "buyListing", "sellStake", "buyOutPartner", "sellLandLeaseBack", "buyLandBack", "recapBuyout", "buyNote", "modifyNote", "fileOnNote", "declinePrivateAsk", "acceptPrivateBorrowQuote", "declinePrivateBorrowQuote", "contestLandmark", "fileVariance", "pullGroundOffer", "callFundCapital", "hangUpOnCall", "setStance", "setFlatsPricing", "setFlatsTerms", "setOps", "setMinLeaseSf", "setMinLeaseSfAll", "setLeasingHold",
+  "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "clearBuildToSuit", "delistPortfolio", "refinance", "placeMezz", "paydownLoan", "payOffLoan", "proposeBuildToSuit", "startProgram", "setOpsPolicy", "setSaleInstructions", "repricePortfolio", "serviceWorkout", "sellNote", "offerStreetBook", "offerTakePrivate", "discountedPayoff",
   ...(process.env.NATIVE_MORE ?? "").split(",").filter(Boolean)];
 const NAMES = [];
 for (const name of arg("--actions")?.split(",") ?? STORE) NAMES.push(name);
@@ -98,16 +99,23 @@ function buyWithLoans(g) {
 }
 const crossed = (x) => JSON.stringify(x, replacer);
 const MONTHS = Number(arg("--months", 2));
+// actions a short run only sees refused (a note sold to a bidder, a defaulted senior paid off below par): with no
+// --months or --seeds given, these also run on more seeds and months, so the default run sees each done
+const WIDE = { sellNote: 1, discountedPayoff: 1 };
+const wideOn = !arg("--months") && !arg("--seeds") && NAMES.some((k) => WIDE[k]);
+const WIDE_SEEDS = [550991, 12007, 22], WIDE_MONTHS = 8;
 let n = 0, bad = shapeBad, chained = 0;
 const done = {}, refused = {}, fell = {};
-for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
+const SEEDS = arg("--seeds", "550991").split(",").map(Number);
+for (const seed of wideOn ? [...new Set([...SEEDS, ...WIDE_SEEDS])] : SEEDS) {
   let g = E.firstListings(E.newGame(seed, parcels, 40_000_000, undefined, appWhere(city)), parcels, bbls);
-  for (let m = 0; m <= MONTHS; m++) {
+  for (let m = 0; m <= (wideOn ? Math.max(MONTHS, WIDE_MONTHS) : MONTHS); m++) {
     if (m > 0) g = E.advanceMonth(g, parcels, bbls, adjacency);
     if (g.gameOver) g = { ...g, gameOver: null };
     if (m > 0 && Object.keys(g.holdings).length < 3) g = buyWithLoans(g);
     const base = JSON.stringify(g, replacer);
     for (const name of NAMES) {
+      if ((!SEEDS.includes(seed) || m > MONTHS) && !(wideOn && WIDE[name])) continue;
       const A = ACTIONS[name];
       { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       const x = JSON.parse(base, reviver); if (A.prep) A.prep(x);

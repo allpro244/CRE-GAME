@@ -8,12 +8,14 @@ import { RAISE_M } from "@/shared/rivals";
 import { ownedHoldingValue, resolveRec } from "@/engine/value";
 import { usd } from "@/ui/format";
 import { Big, Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * THE FUND — optional second cash account. Balance-sheet path stays default;
  * this panel is how you raise, call, distribute, and choose which purse buys.
  */
 export function FundDesk() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { raiseFund, callFundCapital, distributeFund } = useStore.getState();

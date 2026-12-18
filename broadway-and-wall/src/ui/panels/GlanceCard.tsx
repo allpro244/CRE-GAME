@@ -24,6 +24,7 @@ import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
 import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
+import { useNativeReads } from "@/state/nativeReads";
 
 function Fig({ k, v, bad, warn, title }: { k: string; v: string; bad?: boolean; warn?: boolean; title?: string }) {
   return (
@@ -54,6 +55,7 @@ function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: strin
 export function GlanceCard({ game, parcels, rec, bbl, value }: {
   game: GameState; parcels: ParcelTable; rec: ParcelRecord; bbl: string; value: number;
 }) {
+  useNativeReads();
   const st = useStore.getState();
   const h = game.holdings[bbl];
   const listing = game.listings.find((l) => l.bbl === bbl);

@@ -8,6 +8,7 @@ import { resolveRec } from "@/engine/value";
 import { LineChart } from "@/ui/Chart";
 import { compFlows, compStats } from "@/engine/comps";
 import { usd } from "@/ui/format";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * WHAT HAS ACTUALLY TRADED.
@@ -19,6 +20,7 @@ import { usd } from "@/ui/format";
  * is most of the job, and there was no way to do it.
  */
 export function CompsSheet() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const select = useStore((s) => s.select);

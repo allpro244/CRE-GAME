@@ -47,6 +47,7 @@ import { derive } from "@/ui/derive";
 import { landByClass, spreadOf } from "./Today";
 import { yourClass, startsAtFigure } from "./Today";
 import "./today.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const sf = (v: number) => {
   const a = Math.abs(v);
@@ -100,6 +101,7 @@ function gradeRents(game: GameState, parcels: ParcelTable, k: BuiltClass) {
 export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: {
   k: BuiltClass; all?: boolean; openIndustries: () => void; openPortfolio: () => void; openBanks: () => void;
 }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);

@@ -56,6 +56,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { capWhy, rentWhy, valueLead, rentLead, taxWhy, landWhy } from "@/ui/whyLinks";
+import { useNativeReads } from "@/state/nativeReads";
 
 // Re-exports so Portfolio / Debt / older imports keep a stable path.
 export {
@@ -80,6 +81,7 @@ function ParcelPanelShell({ embedded = false, tab, memo = false }: { embedded?: 
 function ParcelPanelInner({
   embedded = false, tab, memo = false, selectedBBL,
 }: { embedded?: boolean; tab?: PropTab; memo?: boolean; selectedBBL: string }) {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels);
   const adjacency = useStore((s) => s.adjacency);
   const select = useStore((s) => s.select);
@@ -1435,6 +1437,7 @@ function ParcelPanelInner({
  * desk itself is on screen, so the price is never shown twice at once.
  */
 function BuyCta({ bbl, ask, built }: { bbl: string; ask: number; built: boolean }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const [hidden, setHidden] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -1474,6 +1477,7 @@ export const ParcelPanel = memo(ParcelPanelShell);
  * the sweep would take out of the building on its own.
  */
 function PaydownRow({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const h = game.holdings[bbl];
@@ -1521,6 +1525,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
  * On a leasehold: the rent in force and what buying the land back costs today.
  */
 function LeaseholdSection({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const h = game.holdings[bbl];
@@ -1589,6 +1594,7 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 
 function StakeSection({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const [share, setShare] = useState(JV_SHARES[0]);

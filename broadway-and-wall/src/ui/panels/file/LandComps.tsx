@@ -11,8 +11,10 @@ import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { usd, sf } from "@/ui/format";
 import { landSaleComps, LAND_COMP_WINDOW_M } from "./comps";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
+  useNativeReads();
   const rows = useMemo(() => landSaleComps(game, parcels, bbl), [nativeReadsVersion(), game.month, game.comps?.length, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pf-comps pf-land-comps">

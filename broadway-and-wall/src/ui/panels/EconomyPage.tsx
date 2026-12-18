@@ -25,6 +25,8 @@ import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 /** The cycle in a sentence. Read by City → Pulse, which leads with it. */
 export const PHASE_BLURB: Record<string, string> = {
@@ -70,6 +72,7 @@ export function realRentYoy(e: Econ, k: BuiltClass): number {
  * build cost is on Money. The mainland housing tables are on Apartments.
  */
 export function TownView({ tail, spanYrs }: { tail: EconHistoryPoint[]; spanYrs: number }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const e = game.econ;
   const h = e.history ?? [];
@@ -175,9 +178,10 @@ export function MainlandHousing() {
  * (`mainlandStats`), so the page shows the builders' own numbers.
  */
 function MainlandFigures() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   // a pass over the register: once a month, not every render
-  const m = useMemo(() => mainlandStats(game), [game.month, game.households]); // eslint-disable-line react-hooks/exhaustive-deps
+  const m = useMemo(() => mainlandStats(game), [nativeReadsVersion(), game.month, game.households]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!m) return null;
   const n = (x: number) => Math.round(x).toLocaleString();
   const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
@@ -232,6 +236,7 @@ function MainlandFigures() {
  * believes the target. A chair change is also announced in the news.
  */
 export function CentralBankBox() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const n = game.econ.nat;
   if (!n) return null;
@@ -298,6 +303,7 @@ const STANCES: readonly Stance[] = ["today", ...CLASSES_ALL, "land", "money", "t
  * instead of drawing a fake level before it existed.
  */
 function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
+  useNativeReads();
   const cell = (
     title: string,
     color: string,
@@ -339,6 +345,7 @@ function MacroCharts({ hist }: { hist: EconHistoryPoint[] }) {
 }
 
 export function EconomyPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);
@@ -668,6 +675,7 @@ export function EconomyPage() {
 
 /** Block-level demand drift and the civic works, under Town › Districts. */
 function TownWorks() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   return (() => {
         const emergent = Object.values(game.blockE ?? {});

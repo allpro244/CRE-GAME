@@ -28,6 +28,7 @@ import type { PropertyEvent } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import type { FileRead } from "./read";
 import { Effect } from "./Bench";
+import { useNativeReads } from "@/state/nativeReads";
 
 type Metric = "noi" | "occ" | "rent";
 const METRICS: { key: Metric; label: string; i: number; fmt: (v: number) => string }[] = [
@@ -50,6 +51,7 @@ export function useHistSel() {
 }
 
 export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {
+  useNativeReads();
   const ctx = useContext(HistCtx);
   const { h, bbl } = f;
   const rows = h.hist ?? [];
@@ -131,6 +133,7 @@ export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {
 }
 
 export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const ctx = useContext(HistCtx);
   const { h, bbl } = f;
   const events = useMemo(() => propertyTimeline(game, bbl), [nativeReadsVersion(), game, bbl]);

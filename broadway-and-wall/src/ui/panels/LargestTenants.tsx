@@ -12,6 +12,8 @@ import type { ParcelRecord } from "@/data/types";
 import { resolveRec } from "@/engine/value";
 import { INDUSTRIES, INDUSTRY_IDS } from "@/shared/industries";
 import { bizIndustry } from "@/ui/econView";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 const CREDIT = ["C", "B", "A"];
 
@@ -41,10 +43,11 @@ export function largestTenants(g: GameState, parcels: Record<string, ParcelRecor
 }
 
 export function LargestTenants({ use, label, n: n0 = 15 }: { use: BuiltClass; label: string; n?: number }) {
+  useNativeReads();
   const [all, setAll] = useState(false);
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const { rows, total } = useMemo(() => largestTenants(game, parcels, use), [game, parcels, use]);
+  const { rows, total } = useMemo(() => largestTenants(game, parcels, use), [nativeReadsVersion(), game, parcels, use]);
   if (!rows.length) return null;
   const n = all ? rows.length : n0;
   return (

@@ -31,6 +31,8 @@ import {
 
 import { DESKS, deskOf, deskLanding, rememberTab, tabCounts, visibleTabs, type Desk } from "@/ui/desks";
 import { onScreen } from "@/ui/onScreen";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 export { liveBrokerCalls } from "@/ui/panels/broker";
 
@@ -308,9 +310,10 @@ function nudgeCard(card: HTMLElement) {
  * wants you.
  */
 function DeskTabs({ desk, page }: { desk: Desk; page: Page }) {
+  useNativeReads();
   const game = useStore((s) => s.game);
   const setPage = useStore((s) => s.setPage);
-  const counts = useMemo(() => (game ? tabCounts(game) : {}), [game]);
+  const counts = useMemo(() => (game ? tabCounts(game) : {}), [nativeReadsVersion(), game]);
   const tabs = visibleTabs(desk, game, page);
   if (tabs.length < 2) return null;
   return (

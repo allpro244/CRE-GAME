@@ -18,8 +18,10 @@ import { bankStatement, CapSpark } from "@/ui/panels/NotesPage";
 import { lineLender } from "@/engine/credit";
 import { BankLink } from "@/ui/panels/BankProfile";
 import { appetiteAdvance } from "@/engine/pricing";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function TheBanks() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
@@ -308,6 +310,7 @@ export function TheBanks() {
  * what the capital chart below is for.
  */
 export function YourCash() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const cs = cashSplit(game);
   const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
@@ -342,6 +345,7 @@ function Row2({ k, v, bad }: { k: string; v: React.ReactNode; bad?: boolean }) {
  * power with its capital and its bad loans, standing with your history.
  */
 export function LenderCards() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const lenders = (game.lenders ?? []);
   if (!lenders.length) return null;

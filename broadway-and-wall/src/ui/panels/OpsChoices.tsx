@@ -5,6 +5,7 @@ import type { Holding } from "@/shared/engineTypes";
 import { scoreCard, condScore100, resolveRec, holdingNOIYr, condWear, capPlanBillMo } from "@/engine/value";
 import { usd } from "@/ui/format";
 import { replacementCost } from "@/engine/dev";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** "+$12K/yr" dearer, "−$9K/yr" cheaper — against what the building runs on now. */
 function Delta({ d, on }: { d: number; on: boolean }) {
@@ -21,6 +22,7 @@ function Delta({ d, on }: { d: number; on: boolean }) {
  * with a "|" between them).
  */
 export function OpsChoices({ bbl, h, compact = false }: { bbl: string; h: Holding; compact?: boolean }) {
+  useNativeReads();
   // COMPACT, for a row in a list of buildings (Leasing): the choices and the
   // two numbers out of 100 — service as tenants read it, condition — with the
   // costs on hover and no building-score line. The property page keeps the lot.

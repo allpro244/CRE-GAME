@@ -54,6 +54,8 @@ const HAND = {
   "firmCard:beliefRows": { args: ["state", "rival"] },
   "firmCard:cardLines": { args: ["state", "rival"] },
   // latestPlan's arm takes whether the town was given (its plans' addresses), then the firm
+  // the arm takes the job's place in the state's cityJobs (queries.rs), not the job
+  "jobTrouble:jobTrouble": { args: ["state", "index:cityJobs"] },
   "firmCard:latestPlan": { args: ["state", "flag", "rival"] },
   "rivals:positionOf": { args: ["state", "flag", "rival"] },
   "storyline:labelOf": { args: ["state", "rival"] },

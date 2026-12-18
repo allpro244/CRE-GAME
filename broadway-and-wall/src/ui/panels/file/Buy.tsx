@@ -28,6 +28,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
@@ -259,12 +260,12 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   adjacency: ReturnType<typeof useStore.getState>["adjacency"];
 }) {
   const listing = game.listings.find((l) => l.bbl === bbl);
-  const memo = useMemo(() => readMemo(game, parcels, rec, bbl), [game, parcels, rec, bbl]);
+  const memo = useMemo(() => readMemo(game, parcels, rec, bbl), [nativeReadsVersion(), game, parcels, rec, bbl]);
   const value = memo.value;
   const ap = appraise(bbl, value);
   const anchor = anchorOf(phase, listing?.ask, ap.mid);
   const grade = gradeOf(game, rec);
-  const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [game, rec, bbl, grade, parcels, built]);
+  const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [nativeReadsVersion(), game, rec, bbl, grade, parcels, built]);
   const seller = sellerOf(game, parcels, bbl);
   const [lever, setLever] = useState<BuyLeverKey>(null);
   const openSeller = useCallback(() => {
@@ -276,7 +277,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // scatter and the offer button all read it. It follows the conversation:
   // each time a round lands it starts from what you last said.
   const talks = phase.k === "talks" ? phase.t : null;
-  const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [game, parcels, bbl, listing, phase.k]);
+  const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [nativeReadsVersion(), game, parcels, bbl, listing, phase.k]);
   const blindMode = phase.k === "blind";
   const namedMode = phase.k === "named";
   const start = talks ? Math.round(talks.yourPrice)
@@ -461,7 +462,7 @@ function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
   const far = farMaxFor(rec);
   const at = anchor / Math.max(1, rec.lotArea);
   const parcels = useStore((s) => s.parcels);
-  const near = useMemo(() => (parcels ? landSaleComps(game, parcels, rec.bbl, 1)[0] : undefined), [game.month, game.comps?.length, rec.bbl, parcels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const near = useMemo(() => (parcels ? landSaleComps(game, parcels, rec.bbl, 1)[0] : undefined), [nativeReadsVersion(), game.month, game.comps?.length, rec.bbl, parcels]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pf-vitals pf-vitals-4">
       <PriceTile phase={phase} listingAsk={listingAsk} ap={ap} anchor={anchor} />
@@ -603,7 +604,7 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
 }) {
   const purse = spendable(game, parcels).total;
   // the lenders' own quotes at this price (ui/afford.ts), not a flat share of it
-  const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [game, parcels, rec.bbl, px]);
+  const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [nativeReadsVersion(), game, parcels, rec.bbl, px]);
   const outright = ctc.cash;
   // the bar leads with the cheque the close button will ask for (the cheapest
   // money, pickBuyProduct); the least any desk will take is a second mark

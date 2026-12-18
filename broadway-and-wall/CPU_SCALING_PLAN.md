@@ -36,7 +36,7 @@ Graphics may scale freely: they are pictures, not the game.
 | Single-core clean-up round 2: string compares (~14% of the month) and `JsMap::set`'s index walk (~8%) | done: ~8% off the month (desks' lead districts and owner set, `JsMap::set` place by binary search) |
 | Round 3: a late state profiled (the native month holds from year 5); broker remembered, households on FxHash | done, ~8% (report section 10) |
 | Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | next |
-| Worker pool sized to the machine, first parallel step with its 1-vs-N proof | next |
+| Worker pool sized to the machine, first parallel step with its 1-vs-N proof: mapped (report section 11); first target the per-firm bids in `bid_round` (~21%, no draws) | next |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |

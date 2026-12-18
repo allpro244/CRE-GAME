@@ -10,6 +10,7 @@
  * engine's own paydown does), refiQuotes for the lenders, mezzQuote for the
  * second loan. Every button is the store's own action.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { type Holding, type Loan } from "@/engine/types";
@@ -229,7 +230,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
 /** Refinance, or borrow against a building owned free and clear: the lenders, the amount, the stack after. */
 function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
   const { h, bbl } = f;
-  const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [game, parcels, bbl]);
+  const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
   const live = quotes.filter((q) => q.available && q.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct);
@@ -343,7 +344,7 @@ function CapLever({ f, game }: P) {
 /** A second loan behind the bank's, and any private lender's offer. */
 function SecondLever({ f, game, parcels }: P) {
   const { bbl, h } = f;
-  const mq = useMemo(() => mezzQuote(game, parcels, bbl), [game, parcels, bbl]);
+  const mq = useMemo(() => mezzQuote(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
   const jv = consentFor(game, h, "debt");
   const payoff = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
@@ -462,7 +463,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const p: P = { f, game, parcels };
   const [then, setThen] = useState<Stack | null>(null);
   const toggle = (k: LeverKey) => { const n = lever === k ? null : k; setLever(n); setThen(null); };
-  const value = useMemo(() => (l ? lenderValue(game, rec, h, parcels) : refiQuotes(game, parcels, f.bbl).value), [game, rec, h, parcels, l, f.bbl]);
+  const value = useMemo(() => (l ? lenderValue(game, rec, h, parcels) : refiQuotes(game, parcels, f.bbl).value), [nativeReadsVersion(), game, rec, h, parcels, l, f.bbl]);
   const now: Stack = { value, senior: l?.balance ?? 0, mezz: h.mezz?.balance ?? 0, limit: l && ltvTested(l) ? l.maxLTV : null };
   const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === f.bbl).length;
   const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, o?: { sub?: ReactNode; tone?: "bad" | "warn" }) => (

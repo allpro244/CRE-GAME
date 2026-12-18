@@ -150,7 +150,7 @@ fn land_tier_of(rec: &ParcelRecord, r: f64) -> HolderTier {
 pub struct Reg { pub holders: Vec<Holder>, all: [Vec<usize>; 3], dirt: [Vec<usize>; 3] }
 
 thread_local! {
-    static REG: RefCell<Option<(String, std::rc::Rc<Reg>)>> = const { RefCell::new(None) };
+    static REG: RefCell<Option<(Vec<u64>, std::rc::Rc<Reg>)>> = const { RefCell::new(None) };
 }
 
 /// registerMix as the game froze it (s.registerMix). A state with none is not one the month makes.
@@ -163,8 +163,12 @@ fn frozen_mix(s: &GameState) -> [Vec<f64>; 3] {
 pub fn base_register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> std::rc::Rc<Reg> {
     let mix = frozen_mix(s);
     let built = parcels.0.iter().filter(|(_, p)| is_building(p)).count();
-    let key = format!("{}|{}|{}|{}", number_to_string(s.seed.0), parcels.0.len(), built,
-        mix.iter().map(|r| r.iter().map(|x| number_to_string(*x)).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join("|"));
+    // the key: the seed, the lots, the buildings and the mix, as numbers. It was these as text, formatted at every
+    // call (~3% of a late month; CPU_USE_REPORT.md). Two numbers JavaScript prints alike are alike here: -0 as 0,
+    // every NaN as one, so the memo answers exactly when the text key did.
+    let canon = |x: f64| if x == 0.0 { 0 } else if x.is_nan() { f64::NAN.to_bits() } else { x.to_bits() };
+    let mut key: Vec<u64> = vec![canon(s.seed.0), parcels.0.len() as u64, built as u64];
+    for r in &mix { key.push(r.len() as u64); key.extend(r.iter().map(|x| canon(*x))); }
     REG.with(|c| {
         if let Some((k, r)) = c.borrow().as_ref() { if *k == key { return r.clone(); } }
         let holders = build_register(parcels, s.seed.0, &mix);

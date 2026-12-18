@@ -205,12 +205,13 @@ argument encoding and landing) and `src/state/nativeActions.ts runAction` (the f
 default: `?native-actions=1` or localStorage `bw-native-actions` = "1". With it off, the store calls TypeScript
 synchronously exactly as before.
 
-On it now: cancelRaise, closeDeal, offer (negotiate), acceptCounter, walkAway, appealTax (fileTaxAppeal). Proof:
-`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): 661 actions as
+On it now: cancelRaise, closeRaiseNow, closeDeal, offer (negotiate), acceptCounter, walkAway, appealTax (fileTaxAppeal). Proof:
+`node test/native-actions.mjs --typed <dir>` (the typed WebAssembly build behind the same async call): 668 actions as
 TypeScript answers them, and each result held for the next action with no crossing.
 
-Left on TypeScript: closeRaiseNow. Rust's raise close (a legacy save's raise; new games cannot open one) leaves the
-households' savings different in one case (seed 550991 month 2). Fix in engine-rs month/raise.rs before moving it.
+closeRaiseNow's one difference (households' savings, seed 550991 month 2) was the test's, not Rust's: the harness
+handed TypeScript its state without the reviver, so the savers' typed arrays read as `{__ta, b64}` objects and
+TypeScript found no money to commit. Read back whole, both engines take the same local cheques.
 
 **What 2b still needs**
 
@@ -231,3 +232,41 @@ migrateSaveState; Rust refuses it and the page falls back), migrateHolderIds bef
 screen's price preview (platWorker.ts: a worker holds no typed engine; Rust's openingPriceLevel/openingEcon pieces are
 there for when the preview moves to the page). Deleting src/engine/ means refusing saves older than version 40, or
 porting their migrations: the owner's call.
+
+### The app's reads outside the panels and the store (2026-12-17)
+
+Every value `src/ui/` (outside `panels/`), `src/godot/`, `src/map/` and `src/data/` imports from the engine, checked
+one by one against Rust's arms (`tools/lib/rs-iface-lists.mjs`): all but six were already wrapped by the switch.
+
+| PR | the call | what |
+|---|---|---|
+| #1575 | AutoPlay's `stopRule` (a closure) | split into `stopRuleData` + `stopAt`; Rust arms (`actions/debt.rs`, on `attention.rs`'s stop rule), wrapped, rs-action replays |
+| #1576 | econView / BizSheet's industries tables; developable's `farMaxFor` | `N_IND` and `IO_A` join the tables #1571 moved to `src/shared/industries.ts`; `farMaxFor` imported from proforma, where it is wrapped. `tools/mechanism-audit.mjs` now reads `src/shared` too (198 unsourced, the honest count) |
+| #1578 | econView's `reviveEconomy`; GameSetup's `competitorOpeningRange` (a closure) | `reviveEconomy` and its column layout to `src/shared/economyCols.ts`; GameSetup calls the wrapped `competitorOpeningTable` and `openingRank` (`src/shared/rivals.ts`) |
+
+Value imports of the engine in these folders (`src/ui/next` and `src/map` apart): **79 before, 76 after**; the 76
+left are calls the switch wraps (Rust answers them) and import from `@/engine` until the wrappers become the import
+path in step 5. Left here on purpose: `src/iface/runtime.ts` (the switch itself: resolveRec, migrateNegs, loanBookTouched,
+rustAsked) goes with the TypeScript engine.
+
+**For the browser-build retirement session** (frozen or shelved code, not ported):
+
+- `src/map/` (old browser map, 3 files): 14 engine functions, every one wrapped by the switch. Nothing to port; it
+  goes with the browser build.
+- `src/ui/next/` (shelved shell, 22 files): 141 engine functions; 140 wrapped. Not wrapped: `market.openingVac`
+  (CityNext; part of a new game, `creation_json` answers it in Rust). Imported through `dev.ts`'s re-exports, which
+  the generator does not follow: `maxRetailShare`, `MIN_COVERAGE`, `maxFloorsFor`, `maxCoverageFor`,
+  `zoningEnvelope`, `zoneUseBar`, `devMix` (BuildDesk, scheme.ts), and `lenders.CONSTRUCTION_LENDER`. Port what
+  Classic reuses (its tables), drop the rest (step 5, the owner's decision).
+### Step 2b, the screens' reads on the native engine (2026-12-18)
+
+`?native-reads=1` (localStorage `bw-native-reads`): the page keeps a cache of the native engine's answers for the
+state on screen (`iface/runtime.ts nativeReadsFill`, `state/nativeReads.ts`). A wrapped read is served from it when the
+same read was answered on this state, else TypeScript answers and the read is noted; after each new state and after a
+render that missed, the page asks the engine for every noted read and the screens that call `useNativeReads()` (the
+property file, the Build and Acquire desks, the competitor cards) render again. Their memos key on
+`nativeReadsVersion()`. `test/native-reads.mjs`: 1292 reads after a fill, 860 from the cache, every one as TypeScript
+answers it. Found on the way: `jobTrouble`'s wrapper sent the job where the arm takes its index (fixed).
+
+Left: the first render after a new state still answers in TypeScript (the fill lands after it); reads whose arguments
+cannot cross yet (the 116 names the test lists) answer in TypeScript; then the flag on by default.

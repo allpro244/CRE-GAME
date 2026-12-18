@@ -30,8 +30,11 @@ import { useLabel, devUseLabel, occRead, occLabel, occTitle, Big, Row } from "@/
 import { Concentration } from "@/ui/rollups/Concentration";
 import { ExitsRecord } from "@/ui/rollups/ExitsRecord";
 import "@/ui/cleanup-portfolio.css";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 export function PortfolioPage() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const adjacency = useStore((s) => s.adjacency);
@@ -40,7 +43,7 @@ export function PortfolioPage() {
   // separate assets. Show the site once, under the parent.
   const holdings = Object.values(game.holdings).filter((h) => !game.merged?.[h.bbl]);
   const snooze = useStore((s) => s.docketSnooze);
-  const docket = useMemo(() => buildDocket(game, parcels, snooze, true), [game, parcels, snooze]);
+  const docket = useMemo(() => buildDocket(game, parcels, snooze, true), [nativeReadsVersion(), game, parcels, snooze]);
   const { delistSale, focus } = useStore.getState();
   // A ROW IS A PLACE: clicking one puts the camera on the building and shows
   // it, as a click on the map does (playtest 2026-12-07: the row opened the
@@ -943,6 +946,7 @@ function RowMenu({ items }: { items: RowMenuItem[] }) {
  * what offices trade at.
  */
 export function PortfolioCap({ q, ask, bbls }: { q: PortfolioQuote; ask: number; bbls: string[] }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const cap = q.capAtAsk(ask);
@@ -974,6 +978,7 @@ export function PortfolioCap({ q, ask, bbls }: { q: PortfolioQuote; ask: number;
  * runs: there is no second waterfall on this page.
  */
 export function PortfolioLegList({ book, caption }: { book: PortfolioSettlement; caption?: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   return (
@@ -1038,6 +1043,7 @@ export function PortfolioBidActions({
   /** The card wants modal-sized buttons; the desk wants desk-sized ones. */
   rowClass?: string;
 }) {
+  useNativeReads();
   const { counterPortfolioBid, acceptPortfolio } = useStore.getState();
   const [countering, setCountering] = useState(false);
   const [counter, setCounter] = useState(0);
@@ -1079,6 +1085,7 @@ export function PortfolioBidActions({
 }
 
 export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: () => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { sellPortfolio, repricePortfolioSale, pullPortfolio } = useStore.getState();
@@ -1262,6 +1269,7 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
  * selling costs). Under a year held, no IRR — a few months annualise into noise.
  */
 function ReturnsToDate() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const rows = derive(game, "portfolio.returnsToDate", () => returnsToDate(game, parcels), [parcels]);
@@ -1299,6 +1307,7 @@ function ReturnsToDate() {
 
 /** A row's trend over the hold, from Holding.hist ([month, occ×1000, rent×100, NOI/yr]); hover reads first and last. */
 function Trend({ h, i, label, fmt }: { h: Holding; i: number; label: string; fmt: (x: number) => string }) {
+  useNativeReads();
   const rows = (h.hist ?? []).slice(-24);
   if (rows.length < 3) return null;
   const v = rows.map((r) => r[i]);
@@ -1337,6 +1346,7 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
 
 /** Where the value sits by type, drawn: one stacked bar, a legend with each share (§5). */
 function ExposureBar({ rows }: { rows: { h: Holding; rec?: ParcelRecord | null; v: number }[] }) {
+  useNativeReads();
   const by = new Map<string, number>();
   for (const r of rows) {
     const k = r.h.groundLeased ? "Leased fee" : r.rec ? useLabel(r.rec) : "Other";

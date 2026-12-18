@@ -27,6 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { demandNow } from "@/engine/demand";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -612,8 +613,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       )}
-      <Vital q={b ? "Building" : "Location"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
-        title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(f.memo?.demand ?? rec.demandScore ?? 0)}/100.`}
+      <Vital q={b ? "Building" : "Demand"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "live demand, as on the map"} v={b ? `${sp.score}` : `${Math.round(demandNow(game, rec))}`}
+        title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(demandNow(game, rec))}/100 (the map's Demand lens and hover read the same).`}
         sub={Math.abs(drift) >= 0.5
           ? <><span className={drift > 0 ? "pf-good" : "pf-warn"}>{drift > 0 ? "▲" : "▼"} {Math.abs(drift).toFixed(0)} demand</span> since {START_YEAR}</>
           : `demand steady since ${START_YEAR}`}>
@@ -1205,7 +1206,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
           <Bar k="Condition" v={card.building?.condition ?? 0} of={100} />
           <Bar k="Newness" v={card.building?.newness ?? 0} of={100} />
         </>}
-        <Bar k="Location" v={sp.location} of={100} />
+        <Bar k={`Location (${START_YEAR})`} v={sp.location} of={100} />
         <Bar k="Demand now" v={demand} of={100} />
       </div>
       {br && (

@@ -213,6 +213,12 @@ closeRaiseNow's one difference (households' savings, seed 550991 month 2) was th
 handed TypeScript its state without the reviver, so the savers' typed arrays read as `{__ta, b64}` objects and
 TypeScript found no money to commit. Read back whole, both engines take the same local cheques.
 
+Store actions M to Z, first batch (20): refi, placeMezz, paydownLoan, payOffLoan, proposeBts, raze, program, opsPolicy,
+setSaleInstructions, runBestAndFinal, takeBid, prebuild, sellPortfolio, repricePortfolioSale, pullPortfolio,
+serviceWorkout, offloadNote, offerStreetBook, takePrivate, payOffAtDiscount. sellNote and discountedPayoff are only
+refused in a 3-month run, so native-actions' default run also plays them on seeds 550991, 12007, 22 to month 8.
+
+
 **What 2b still needs**
 
 | piece | plan |
@@ -267,6 +273,11 @@ render that missed, the page asks the engine for every noted read and the screen
 property file, the Build and Acquire desks, the competitor cards) render again. Their memos key on
 `nativeReadsVersion()`. `test/native-reads.mjs`: 1292 reads after a fill, 860 from the cache, every one as TypeScript
 answers it. Found on the way: `jobTrouble`'s wrapper sent the job where the arm takes its index (fixed).
+
+The rest of Classic's panels move onto the cache the same way, a few desks a PR (`useNativeReads()` in each component
+that reads, `nativeReadsVersion()` in each memo over a read). `test/native-reads.mjs --panels` opens each panel listed in
+`test/native-panels/*.tsx` on one game: its markup after the fills must be TypeScript's byte for byte, and the reads it
+served from the cache and still answered in TypeScript (an argument not the state's) are counted per panel.
 
 Left: the first render after a new state still answers in TypeScript (the fill lands after it); reads whose arguments
 cannot cross yet (the 116 names the test lists) answer in TypeScript; then the flag on by default.

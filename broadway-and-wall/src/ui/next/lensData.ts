@@ -6,10 +6,11 @@
  * are 0-100 (pencils 0-200: builder's bid over price, ×100); "owners" is the
  * owning firm's index in `game.rivals` (-1 for you, -2 for a private holder).
  */
+import { liveDemand } from "@/shared/liveDemand";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Lens } from "@/state/store";
-import { landRead, liveDemand, occupancy, physicalOcc, resolveRec } from "@/iface/gen/value";
+import { landRead, lensValues as lensAll, resolveRec } from "@/iface/gen/value";
 import { ownerOf } from "@/iface/gen/rivals";
 import { derive } from "@/ui/derive";
 
@@ -32,29 +33,10 @@ function compute(g: GameState, p: ParcelTable, lens: Lens): Map<string, number> 
       }
       break;
     }
-    case "land": {
-      let top = 0;
-      const raw = new Map<string, number>();
-      for (const bbl of Object.keys(p)) {
-        const rec = resolveRec(p, g, bbl);
-        if (!rec || !rec.lotArea) continue;
-        const v = landRead(rec, g.econ).psf;
-        raw.set(bbl, v);
-        if (v > top) top = v;
-      }
-      for (const [b, v] of raw) next.set(b, top > 0 ? Math.round((100 * v) / top) : 0);
-      break;
-    }
+    case "land":
     case "zoning":
-      // the unused share of the resolved envelope; landmarked lots have none
-      for (const bbl of Object.keys(p)) {
-        const rec = resolveRec(p, g, bbl);
-        if (!rec || !rec.lotArea) continue;
-        const far = Math.max(rec.farMaxComm, rec.farMaxRes);
-        if (!(far > 0)) { next.set(bbl, 0); continue; }
-        const used = rec.bldgArea / (rec.lotArea * far);
-        next.set(bbl, Math.round(100 * Math.max(0, Math.min(1, 1 - used))));
-      }
+      // every lot in one engine call (thousands of lots: one at a time is a message each on the desktop)
+      for (const [b, v] of Object.entries(lensAll(g, lens) ?? {})) next.set(b, v);
       break;
     case "leases":
       // months to the next expiry on your deeds: 0-24 months as 100-0
@@ -70,14 +52,7 @@ function compute(g: GameState, p: ParcelTable, lens: Lens): Map<string, number> 
       }
       break;
     case "vacancy":
-      // per cent occupied: your roll on your deeds, the market's elsewhere
-      for (const bbl of Object.keys(p)) {
-        const rec = resolveRec(p, g, bbl);
-        if (!rec || rec.class === "land" || !rec.bldgArea) continue;
-        const h = g.holdings[bbl];
-        const occ = h && !h.groundLeased ? physicalOcc(rec, h) : occupancy(rec, g.econ);
-        next.set(bbl, Math.round(100 * Math.max(0, Math.min(1, occ))));
-      }
+      for (const [b, v] of Object.entries(lensAll(g, lens) ?? {})) next.set(b, v);
       break;
     case "pencils": {
       // a builder's bid for the dirt over its price: the ask when listed, else the market

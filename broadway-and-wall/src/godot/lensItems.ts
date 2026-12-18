@@ -22,10 +22,10 @@
  * does not import the MapLibre map; change one, change the other. MapView
  * stays the browser game's frozen backup.
  */
+import { liveDemand } from "@/shared/liveDemand";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Lens } from "@/state/store";
-import { liveDemand } from "@/iface/gen/value";
 import { ownerIndex } from "@/iface/gen/ownership";
 import { holderOf } from "@/iface/gen/owners";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";

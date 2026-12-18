@@ -65,7 +65,6 @@ const HAND = {
   // rivalEquity's mark is markRival(s, parcels, r), which the arm takes again from the firm
   "standing:rivalEquity": { args: ["derived", "rival"] },
   // a state parameter typed by its parts, not GameState
-  "value:liveDemand": { args: ["state", "json", "json"] },
   "value:siteAtWork": { args: ["state", "bbl"] },
   // (a, b): the earlier state first, the later one is the state (its arm reads the earlier from the argument)
   "standing:periodRecap": { args: ["json", "state"] },

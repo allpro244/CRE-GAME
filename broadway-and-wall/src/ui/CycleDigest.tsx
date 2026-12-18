@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { cycleDigest } from "@/engine/cycleDigest";
+import { cycleDigest } from "@/iface/gen/cycleDigest";
 
 const LS_KEY = "bw-digest-collapsed";
 

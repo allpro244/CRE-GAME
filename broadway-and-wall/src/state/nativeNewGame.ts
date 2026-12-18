@@ -5,11 +5,10 @@
  * TypeScript's newGame and firstListings) rather than in the town worker. Off by default; any failure answers null
  * and the caller deals the game in TypeScript as before.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { nativeEngine } from "@/godot/engineClient";
-import { migrateNegs } from "@/engine/acquire";
-import { loanBookTouched } from "@/engine/rivalDebt";
+import { landed } from "@/iface/runtime";
 
 export function nativeNewGameOn(): boolean {
   if (typeof window === "undefined" || !nativeEngine.ready()) return false;
@@ -36,10 +35,7 @@ export async function nativeNewGame(parcels: ParcelTable, runSeed: number, money
     const [, made] = split(await call("creation_json", `newGame\u0001${JSON.stringify([runSeed, money, setup ?? null, where ?? null, true])}`, "null"));
     const [state] = split(await call("creation_json", "firstListings\u0001[]", JSON.parse(made) as string));
     // a state back from Rust is a save read back (iface/runtime.ts landed)
-    const s = JSON.parse(state) as GameState;
-    migrateNegs(s);
-    loanBookTouched();
-    return s;
+    return landed(JSON.parse(state) as GameState);
   } catch (e) {
     console.warn(`The native engine could not deal the game; dealing it on the page instead. ${String((e as Error)?.message ?? e).slice(0, 120)}`);
     return null;

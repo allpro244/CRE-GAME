@@ -2,23 +2,21 @@ import { useMemo, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import Fold from "@/ui/Fold";
-import { sweepApy } from "@/engine/types";
+import { sweepApy } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR, MMF_EXPENSE_PCT } from "@/shared/types";
 import type { BooksYear } from "@/shared/engineTypes";
 import { MILESTONES } from "@/shared/sim";
-import { depositsHeld } from "@/engine/leasing";
-import { resolveRec } from "@/engine/value";
+import { depositsHeld } from "@/iface/gen/leasing";
+import { resolveRec } from "@/iface/gen/value";
 import { deedMark } from "@/ui/deedMarks";
-import {
-  balanceSnapshotView, buildBalanceSheet, booksMonthAsYear, pnlView,
-  type BalanceSheetView, type PnlView,
-} from "@/engine/books";
-import { taxAppealQuote } from "@/engine/tax";
+import { balanceSnapshotView, buildBalanceSheet, booksMonthAsYear, pnlView } from "@/iface/gen/books";
+import type { BalanceSheetView, PnlView } from "@/shared/types/engine/books";
+import { taxAppealQuote } from "@/iface/gen/tax";
 import { INCOME_TAX_RATE, NOL_SHELTER_CAP } from "@/shared/tax";
-import { compFlows } from "@/engine/comps";
+import { compFlows } from "@/iface/gen/comps";
 import { usd, pct } from "@/ui/format";
-import { syndicateView } from "@/engine/syndicate";
+import { syndicateView } from "@/iface/gen/syndicate";
 import { NWChart, Big } from "@/ui/panels/shared";
 import { CompsSheet } from "@/ui/panels/CompsSheet";
 import Waterfall from "@/ui/vitals/Waterfall";

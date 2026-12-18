@@ -4,12 +4,12 @@
  * Read off engine/value.ts scoreCard; this file does no arithmetic of its own
  * beyond showing the weights.
  */
-import { demandNow } from "@/engine/demand";
+import { demandNow } from "@/iface/gen/demand";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/shared/engineTypes";
 import { OPS_SERVICE, SVC_START } from "@/shared/types";
-import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/engine/value";
+import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, roofLeaking, newerStock } from "@/iface/gen/value";
 import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";

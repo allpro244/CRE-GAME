@@ -15,7 +15,7 @@
  *
  * Red still means weak and blue strong; the top 1% is magenta, above the blues.
  */
-import { liveDemand } from "@/engine/value";
+import { liveDemand } from "@/iface/gen/value";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 

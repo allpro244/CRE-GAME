@@ -13,15 +13,14 @@
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
-import { type Holding, type Loan } from "@/engine/types";
+import type { Holding, Loan } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
-import {
-  dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote,
-  capPremiumOn, ltvTested, type RefiQuote,
-} from "@/engine/debt";
-import { recastPayment } from "@/engine/amortize";
-import { fundableNow } from "@/engine/credit";
-import { consentFor } from "@/engine/vehicles";
+import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
+import type { RefiQuote } from "@/shared/types/engine/debt";
+import { capPremiumOn } from "@/engine/debt";
+import { recastPayment } from "@/iface/gen/amortize";
+import { fundableNow } from "@/iface/gen/credit";
+import { consentFor } from "@/iface/gen/vehicles";
 import { annualPayment } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy } from "@/ui/whyLinks";

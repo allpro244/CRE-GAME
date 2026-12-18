@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
-import { yearReview, ordinal, positiveLeverage } from "@/engine/standing";
+import { yearReview, ordinal, positiveLeverage } from "@/iface/gen/standing";
 import { MILESTONES } from "@/shared/sim";
-import { goalProgress, goalDef, goalsOpen } from "@/engine/goals";
+import { goalProgress, goalDef, goalsOpen } from "@/iface/gen/goals";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { openViewOn } from "@/ui/panels/shared";

@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import { type Rival } from "@/engine/types";
+import type { Rival } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { DataTable, type Col } from "@/ui/next/DataTable";
-import { distressTally } from "@/engine/history";
-import { resolveRec, portfolioMark } from "@/engine/value";
-import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/engine/rivals";
-import { ownerById } from "@/engine/ownership";
+import { distressTally } from "@/iface/gen/history";
+import { resolveRec, portfolioMark } from "@/iface/gen/value";
+import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/iface/gen/rivals";
+import { ownerById } from "@/iface/gen/ownership";
 import { OwnerStatement } from "@/ui/panels/OwnersDesk";
-import { firmName } from "@/engine/firm";
+import { firmName } from "@/iface/gen/firm";
 import { usd, sf } from "@/ui/format";
 import { Row, CONDITION_WORD } from "@/ui/panels/shared";
 import { TakePrivateDesk, TakenPrivateRecord } from "@/ui/panels/TakePrivateDesk";
 import { HeadlinerStrip, RaceChart, FirmPage, StreetTicker } from "@/ui/panels/CompetitorCards";
-import { labelOf } from "@/engine/storyline";
-import { mindOf } from "@/engine/firmMind";
+import { labelOf } from "@/iface/gen/storyline";
+import { mindOf } from "@/iface/gen/firmMind";
 import Fold from "@/ui/Fold";
 
 // THE STREET. Who else is buying, what they own, and how much rope they have
@@ -30,9 +30,9 @@ import Fold from "@/ui/Fold";
  * way. Written down here because three places on this page print it and one
  * quantity does not get three expressions.
  */
-export { rivalEquity } from "@/engine/standing";
-import { rivalEquity } from "@/engine/standing";
-import { targetCapital } from "@/engine/lenders";
+export { rivalEquity } from "@/iface/gen/standing";
+import { rivalEquity } from "@/iface/gen/standing";
+import { targetCapital } from "@/iface/gen/lenders";
 import { NOTICE_M, FORECLOSE_M } from "@/shared/workout";
 import { useNativeReads } from "@/state/nativeReads";
 

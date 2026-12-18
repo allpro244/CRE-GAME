@@ -13,24 +13,26 @@ const walk = (d) => readdirSync(d).flatMap((n) => {
   return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
 });
 
-/** `kind`: "module:name" -> "fn" | "value" for each export of src/engine; `used`: "module:name" -> the files outside it importing it. */
+/** The engine's declarations (TS_RETIRE_PLAN.md step 5): one .d.ts per engine module. */
+export const DECL = join(SRC, "shared", "types", "engine");
+/** `kind`: "module:name" -> "fn" | "value" for each export of an engine module (its declaration); `used`: "module:name" -> the files outside it importing it. */
 export function interfaceCalls() {
   const kind = new Map();
-  for (const f of walk(join(SRC, "engine"))) {
-    const mod = relative(join(SRC, "engine"), f).replace(/\.(ts|tsx)$/, "");
+  for (const f of readdirSync(DECL).filter((n) => n.endsWith(".d.ts")).map((n) => join(DECL, n))) {
+    const mod = relative(DECL, f).replace(/\.d\.ts$/, "");
     let t = readFileSync(f, "utf8");
     // a module moved to src/shared whole (`export * from "@/shared/products"`): its exports are still the engine module's
     for (const m of [...t.matchAll(/^export\s+\*\s+from\s+["']@\/shared\/([\w/]+)["']/gm)]) t += "\n" + readFileSync(join(SRC, "shared", `${m[1]}.ts`), "utf8");
-    for (const m of t.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)) kind.set(`${mod}:${m[1]}`, "fn");
-    for (const m of t.matchAll(/^export\s+const\s+(\w+)\s*(?::[^=]+)?=\s*(\(|async\s*\(|function|\w+\s*=>)/gm)) kind.set(`${mod}:${m[1]}`, "fn");
-    for (const m of t.matchAll(/^export\s+(?:const|let|var|enum|class)\s+(\w+)/gm)) if (!kind.has(`${mod}:${m[1]}`)) kind.set(`${mod}:${m[1]}`, "value");
+    for (const m of t.matchAll(/^export\s+(?:declare\s+)?(?:async\s+)?function\s+(\w+)/gm)) kind.set(`${mod}:${m[1]}`, "fn");
+    for (const m of t.matchAll(/^export\s+(?:declare\s+)?const\s+(\w+)\s*(?::\s*(?:\(|<)[^=]*=>|(?::[^=]+)?=\s*(\(|async\s*\(|function|\w+\s*=>))/gm)) kind.set(`${mod}:${m[1]}`, "fn");
+    for (const m of t.matchAll(/^export\s+(?:declare\s+)?(?:const|let|var|enum|class)\s+(\w+)/gm)) if (!kind.has(`${mod}:${m[1]}`)) kind.set(`${mod}:${m[1]}`, "value");
   }
   const used = new Map();
   const skip = ["engine", "engine-rs", "iface"].map((d) => join(SRC, d) + "/");
   for (const f of walk(SRC)) {
     if (skip.some((d) => f.startsWith(d))) continue;
     const t = readFileSync(f, "utf8");
-    for (const m of t.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+["'](?:@\/engine\/|(?:\.\.\/)+engine\/)([\w/]+)["']/g)) {
+    for (const m of t.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+from\s+["'](?:@\/engine\/|@\/iface\/gen\/|(?:\.\.\/)+engine\/)([\w/]+)["']/g)) {
       if (m[1]) continue;
       for (let part of m[2].split(",")) {
         part = part.trim();

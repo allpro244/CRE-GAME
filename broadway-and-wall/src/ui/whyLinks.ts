@@ -4,8 +4,8 @@
 // the marks, and write the one line a screen puts on top of the chain: how
 // its own number is made from the market's. Pure reads.
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
-import { whyAt, whyGet, whyLatest } from "@/engine/why";
-import { lenderByName } from "@/engine/lenders";
+import { whyAt, whyGet, whyLatest } from "@/iface/gen/why";
+import { lenderByName } from "@/iface/gen/lenders";
 
 const pc = (x: number, d = 2) => `${(x * 100).toFixed(d)}%`;
 const m$ = (x: number) => Math.abs(x) >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : `$${Math.round(x / 1000)}k`;

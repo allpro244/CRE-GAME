@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { dscr } from "@/engine/debt";
-import { facilityMetrics } from "@/engine/facility";
-import { resolveRec } from "@/engine/value";
+import { dscr } from "@/iface/gen/debt";
+import { facilityMetrics } from "@/iface/gen/facility";
+import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import "./rollups.css";
 

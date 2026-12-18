@@ -19,11 +19,12 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { netWorth } from "@/engine/value";
-import { streetStanding, type Standing } from "@/engine/standing";
-import { ownerOf } from "@/engine/rivals";
-import { holderOf } from "@/engine/owners";
-import { ownerAt } from "@/engine/ownership";
+import { netWorth } from "@/iface/gen/value";
+import { streetStanding } from "@/iface/gen/standing";
+import type { Standing } from "@/shared/types/engine/standing";
+import { ownerOf } from "@/iface/gen/rivals";
+import { holderOf } from "@/iface/gen/owners";
+import { ownerAt } from "@/iface/gen/ownership";
 
 type Entry = { deps: readonly unknown[]; value: unknown };
 

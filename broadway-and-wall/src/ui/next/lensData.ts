@@ -9,8 +9,8 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Lens } from "@/state/store";
-import { landRead, liveDemand, occupancy, physicalOcc, resolveRec } from "@/engine/value";
-import { ownerOf } from "@/engine/rivals";
+import { landRead, liveDemand, occupancy, physicalOcc, resolveRec } from "@/iface/gen/value";
+import { ownerOf } from "@/iface/gen/rivals";
 import { derive } from "@/ui/derive";
 
 export function lensValues(g: GameState, p: ParcelTable, lens: Lens): Map<string, number> {

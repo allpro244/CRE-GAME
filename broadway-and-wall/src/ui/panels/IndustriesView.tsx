@@ -9,10 +9,10 @@
 // Numbers first. Reads only.
 import { WhyButton } from "@/ui/WhyChain";
 import { industryWhy } from "@/ui/whyLinks";
-import { whyLatest } from "@/engine/why";
+import { whyLatest } from "@/iface/gen/why";
 import { useState } from "react";
 import { useStore } from "@/state/store";
-import { economyByIndustry } from "@/engine/economy";
+import { economyByIndustry } from "@/iface/gen/economy";
 import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, TENANT_TYPES, NAT_TREND, type IndustryId } from "@/shared/industries";
 import type { Holding } from "@/shared/engineTypes";
 import { usd, sf, pctSigned } from "@/ui/format";

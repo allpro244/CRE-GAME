@@ -9,16 +9,16 @@
 // that is almost always shut.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DESKS as DESK_TABLE } from "@/ui/desks";
-import { districtLabel } from "@/engine/mix";
+import { districtLabel } from "@/iface/gen/mix";
 import { useStore, type Lens, type Page } from "@/state/store";
 import { onScreen } from "@/ui/onScreen";
 import { openViewOn } from "@/ui/deskView";
 import type { GameState } from "@/shared/engineTypes";
 import { CLASS_LABEL, type ParcelTable } from "@/data/types";
-import { resolveRec } from "@/engine/value";
-import { livingRivals } from "@/engine/rivals";
-import { labelOf } from "@/engine/storyline";
-import { attentionItems } from "@/engine/sim";
+import { resolveRec } from "@/iface/gen/value";
+import { livingRivals } from "@/iface/gen/rivals";
+import { labelOf } from "@/iface/gen/storyline";
+import { attentionItems } from "@/iface/gen/sim";
 import { monthLabel } from "@/shared/types";
 import { usd } from "@/ui/format";
 import "./palette.css";

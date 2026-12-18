@@ -10,7 +10,7 @@
 import { makeCity } from "@/citygen/index.mjs";
 import { platPreviewSVG } from "@/citygen/platPreview.mjs";
 import { initEcon, openingPriceLevel } from "@/engine/market";
-import { assetValue, initialCondition } from "@/engine/value";
+import { assetValue, initialCondition } from "@/iface/gen/value";
 import { normalizeParcels } from "@/engine/mix";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";

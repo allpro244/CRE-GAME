@@ -25,10 +25,10 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Lens } from "@/state/store";
-import { liveDemand } from "@/engine/value";
-import { ownerIndex } from "@/engine/ownership";
-import { holderOf } from "@/engine/owners";
-import { holdersUnderPressure } from "@/engine/holderLife";
+import { liveDemand } from "@/iface/gen/value";
+import { ownerIndex } from "@/iface/gen/ownership";
+import { holderOf } from "@/iface/gen/owners";
+import { holdersUnderPressure } from "@/iface/gen/holderLife";
 import { lensValues } from "@/ui/next/lensData";
 import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "@/map/demandTiers";
 

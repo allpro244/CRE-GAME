@@ -1,4 +1,4 @@
-import { approachLive } from "@/engine/acquire";
+import { approachLive } from "@/iface/gen/acquire";
 /**
  * THE NEGOTIATION, READ ONCE (owner, 2026-10-22: "the bidding approach on a
  * property could use a more interactive, feel-good UI"). Every buy path — a
@@ -19,9 +19,9 @@ import { approachLive } from "@/engine/acquire";
 import type { GameState, Talks } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { Adjacency } from "@/data/types";
-import { counterTakeOdds } from "@/engine/actions";
-import { lastMonthOf, sellerOf, sellerText } from "@/engine/acquire";
-import { initialCondition, marketAppraisal, resolveRec } from "@/engine/value";
+import { counterTakeOdds } from "@/iface/gen/actions";
+import { lastMonthOf, sellerOf, sellerText } from "@/iface/gen/acquire";
+import { initialCondition, marketAppraisal, resolveRec } from "@/iface/gen/value";
 import { useStore } from "@/state/store";
 import { useNext, type DealLine } from "./nextStore";
 

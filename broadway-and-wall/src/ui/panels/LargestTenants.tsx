@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import type { BuiltClass, GameState, Tenant } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { resolveRec } from "@/engine/value";
+import { resolveRec } from "@/iface/gen/value";
 import { INDUSTRIES, INDUSTRY_IDS } from "@/shared/industries";
 import { bizIndustry } from "@/ui/econView";
 import { useNativeReads } from "@/state/nativeReads";

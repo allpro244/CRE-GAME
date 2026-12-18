@@ -5,10 +5,10 @@
 // because a desk that talks on every card is a desk nobody listens to.
 import type { GameState, Holding, LOI, Workout } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { bumpOf, netEffectivePsf } from "@/engine/leasing";
-import { ownedHoldingValue } from "@/engine/value";
-import { saleClosesIntoExchange, saleProceedsToSeller } from "@/engine/actions";
-import { fundableNow, locAvailable } from "@/engine/credit";
+import { bumpOf, netEffectivePsf } from "@/iface/gen/leasing";
+import { ownedHoldingValue } from "@/iface/gen/value";
+import { saleClosesIntoExchange, saleProceedsToSeller } from "@/iface/gen/actions";
+import { fundableNow, locAvailable } from "@/iface/gen/credit";
 import { loiMarketPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { usd } from "@/ui/format";
 import "./advisor.css";

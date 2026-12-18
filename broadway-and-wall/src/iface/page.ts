@@ -1,6 +1,6 @@
 /**
  * THE INTERFACE SWITCH ON THE PAGE (RUST_PORT_PLAN.md, the interface switch, PR 4). Loaded only under
- * `?iface=rs|shadow` (main.tsx starts it only then; it is bundled, the typed engine is not): the typed Rust engine
+ * `?iface=rs` (main.tsx starts it only then; it is bundled, the typed engine is not): the typed Rust engine
  * is fetched from beside the page (`pnpm engine:rs --typed-web`, never shipped) and instantiated asynchronously,
  * which the page's own thread allows; until it is ready, and if it is not there, every call answers in TypeScript.
  * The switch follows the store's `game` and answers on its town.
@@ -11,7 +11,7 @@ import { engineLog } from "@/godot/engineClient";
 import { useStore } from "@/state/store";
 
 export async function startIface(): Promise<void> {
-  if (ifaceMode() === "ts") return;
+  if (ifaceMode() !== "rs") return;
   ifaceState(useStore.getState().game);
   useStore.subscribe((st) => ifaceState(st.game));
   const t0 = performance.now();

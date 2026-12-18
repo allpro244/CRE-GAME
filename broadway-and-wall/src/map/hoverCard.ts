@@ -6,13 +6,13 @@
 // card alone. Occupancy is labelled the way the panel labels it: "in place"
 // only when the owner has shown a rent roll (or it is yours), otherwise the
 // market's estimate — a glance must not leak what a buyer cannot know.
-import { jobTrouble } from "@/engine/jobTrouble";
-import { type GameState } from "@/engine/types";
+import { jobTrouble } from "@/iface/gen/jobTrouble";
+import type { GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
-import { initialCondition, marketAppraisal, resolveRec } from "@/engine/value";
-import { demandNow } from "@/engine/demand";
-import { mixOf } from "@/engine/mix";
+import { initialCondition, marketAppraisal, resolveRec } from "@/iface/gen/value";
+import { demandNow } from "@/iface/gen/demand";
+import { mixOf } from "@/iface/gen/mix";
 import { productOf } from "@/shared/products";
 import { goingIn, occRead } from "@/ui/panels/shared";
 import { usd } from "@/ui/format";

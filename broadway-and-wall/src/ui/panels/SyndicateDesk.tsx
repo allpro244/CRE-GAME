@@ -1,11 +1,11 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { ffAvailable, syndicateView } from "@/engine/syndicate";
-import { reputationNow, rankStreet, playerTerms, termsLine, bandIdx, nextBandNeeds, scaleMult } from "@/engine/reputation";
+import { ffAvailable, syndicateView } from "@/iface/gen/syndicate";
+import { reputationNow, rankStreet, playerTerms, termsLine, bandIdx, nextBandNeeds, scaleMult } from "@/iface/gen/reputation";
 import { BANDS } from "@/shared/reputation";
-import { cityAttractiveness, committedTotal } from "@/engine/investors";
+import { cityAttractiveness, committedTotal } from "@/iface/gen/investors";
 import { INVESTOR_TYPES, EQUITY_PER_HEAD } from "@/shared/investors";
-import { resolveRec } from "@/engine/value";
+import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 
 /** A fraction as a whole percent. */

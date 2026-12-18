@@ -1,6 +1,6 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { sponsorStanding } from "@/engine/sponsor";
+import { sponsorStanding } from "@/iface/gen/sponsor";
 import { useNativeReads } from "@/state/nativeReads";
 
 // What the lending market remembers about you. Only shown once there is

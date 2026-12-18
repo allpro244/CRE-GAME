@@ -10,7 +10,7 @@
 import { RealCityLayer, activeCity } from "@/map/real/RealCity";
 import { GODOT } from "@/godot/bridge";
 import { useStore } from "@/state/store";
-import { type GameState } from "@/engine/types";
+import type { GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import type { PlayerItem } from "@/map/real/ctx";
 import type { BuildingVolume } from "@/map/volume";

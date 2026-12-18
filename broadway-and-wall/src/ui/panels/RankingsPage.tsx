@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { cityRankings, type RankRow } from "@/engine/peers";
+import { cityRankings } from "@/iface/gen/peers";
+import type { RankRow } from "@/shared/types/engine/peers";
 import { PEER_SOURCES } from "@/shared/peers";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";

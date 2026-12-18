@@ -14,7 +14,7 @@
 import { useState } from "react";
 import type { BuiltClass, EconHistoryPoint, GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import { marketBalance } from "@/engine/space";
+import { marketBalance } from "@/iface/gen/space";
 import { SECTOR_LABEL } from "@/shared/market";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
 import { useNativeReads } from "@/state/nativeReads";

@@ -4,15 +4,17 @@ import { useStore } from "@/state/store";
 import type { GameState, Rival } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { headliners, type Arc } from "@/engine/storyline";
+import { headliners } from "@/iface/gen/storyline";
+import type { Arc } from "@/shared/types/engine/storyline";
 import { ARC_LABEL, ROLE_LABEL } from "@/shared/storyline";
 import { LineChart } from "@/ui/Chart";
-import { mindOf, planWord } from "@/engine/firmMind";
-import { movesOf, streetMoves } from "@/engine/firmLog";
+import { mindOf, planWord } from "@/iface/gen/firmMind";
+import { movesOf, streetMoves } from "@/iface/gen/firmLog";
 import { usd } from "@/ui/format";
-import { resolveRec } from "@/engine/value";
-import { positionOf } from "@/engine/rivals";
-import { beliefRows, cardLines, latestPlan, type Deadline } from "@/engine/firmCard";
+import { resolveRec } from "@/iface/gen/value";
+import { positionOf } from "@/iface/gen/rivals";
+import { beliefRows, cardLines, latestPlan } from "@/iface/gen/firmCard";
+import type { Deadline } from "@/shared/types/engine/firmCard";
 
 // THE CAST — COMPETITORS_PLAN.md §6–§7. Who matters right now, what each is in
 // the middle of, and what is about to happen to it. Everything here reads the

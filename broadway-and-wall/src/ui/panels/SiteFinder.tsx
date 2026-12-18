@@ -15,10 +15,10 @@
 import { useState } from "react";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
-import { landRead, resolveRec } from "@/engine/value";
-import { sitesThatPencil, isOpenSite } from "@/engine/buybox";
-import { demandNow } from "@/engine/demand";
-import { spendable } from "@/engine/credit";
+import { landRead, resolveRec } from "@/iface/gen/value";
+import { sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
+import { demandNow } from "@/iface/gen/demand";
+import { spendable } from "@/iface/gen/credit";
 import { usd, sf } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 

@@ -13,8 +13,8 @@
 import { memo, useMemo, type ReactNode } from "react";
 import { monthLabel } from "@/shared/types";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { maxBuildable } from "@/engine/dev";
-import { farMaxFor } from "@/engine/proforma";
+import { maxBuildable } from "@/iface/gen/dev";
+import { farMaxFor } from "@/iface/gen/proforma";
 import { sf } from "@/ui/format";
 import type { FileRead, Lens, Pick, Seg, TenantRead } from "./read";
 import { tenantFill, inkOn, FLAT_LET } from "./colors";

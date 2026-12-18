@@ -1,11 +1,11 @@
-import { marketAppraisal } from "@/engine/value";
-import { demandNow } from "@/engine/demand";
+import { marketAppraisal } from "@/iface/gen/value";
+import { demandNow } from "@/iface/gen/demand";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { Approach, GameState } from "@/shared/engineTypes";
-import { initialCondition, resolveRec, inPlace, proFormaNOIYr } from "@/engine/value";
-import { approachLastM } from "@/engine/acquire";
+import { initialCondition, resolveRec, inPlace, proFormaNOIYr } from "@/iface/gen/value";
+import { approachLastM } from "@/iface/gen/acquire";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";

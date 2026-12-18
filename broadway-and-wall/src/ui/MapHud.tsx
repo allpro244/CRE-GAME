@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { goalProgress, goalDef } from "@/engine/goals";
+import { goalProgress, goalDef } from "@/iface/gen/goals";
 import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
 import { developableSites } from "@/ui/developable";

@@ -15,14 +15,14 @@
 import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { attentionItems } from "@/engine/sim";
-import { loiSigningCost } from "@/engine/leasing";
+import { attentionItems } from "@/iface/gen/sim";
+import { loiSigningCost } from "@/iface/gen/leasing";
 import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
-import { currentAskPsfYr } from "@/engine/absorption";
-import { dominantUse } from "@/engine/mix";
+import { currentAskPsfYr } from "@/iface/gen/absorption";
+import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
-import { covenantTestMonth, equityCureNeed, dscr } from "@/engine/debt";
-import { buyBoxSet, suggestBuyBox } from "@/engine/buybox";
+import { covenantTestMonth, equityCureNeed, dscr } from "@/iface/gen/debt";
+import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { usd } from "@/ui/format";
 import type { Page } from "@/state/store";
 
@@ -55,7 +55,7 @@ export interface DocketItem {
    */
   askFix?: string;
   /** A one-click fix the row offers — the rail's Apply button. */
-  apply?: { label: string; buyBox?: import("@/engine/buybox").BuyBox };
+  apply?: { label: string; buyBox?: import("@/shared/types/engine/buybox").BuyBox };
 }
 
 /** How many rows the rail shows before folding the rest into a tail line. */

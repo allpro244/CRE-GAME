@@ -1,18 +1,18 @@
-import { fundableNow } from "@/engine/credit";
+import { fundableNow } from "@/iface/gen/credit";
 import { useStore } from "@/state/store";
-import { districtLabel } from "@/engine/mix";
+import { districtLabel } from "@/iface/gen/mix";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel, CONSTRUCTION_LENDER } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
-import { assetValue, ownedHoldingValue, resolveRec, collateralAsIs } from "@/engine/value";
+import { assetValue, ownedHoldingValue, resolveRec, collateralAsIs } from "@/iface/gen/value";
 import { PRODUCTS } from "@/shared/debt";
-import { capitalRatio, lenderPressure } from "@/engine/lenders";
-import { noteBid } from "@/engine/notes";
-import { creditBookRoom } from "@/engine/privateCredit";
-import { privateBookFace, privateSleeveCapacity } from "@/engine/privateCredit";
+import { capitalRatio, lenderPressure } from "@/iface/gen/lenders";
+import { noteBid } from "@/iface/gen/notes";
+import { creditBookRoom } from "@/iface/gen/privateCredit";
+import { privateBookFace, privateSleeveCapacity } from "@/iface/gen/privateCredit";
 import { PRIVATE_CASH_RESERVE } from "@/shared/privateCredit";
-import { firmShort } from "@/engine/firm";
-import { assetGrade } from "@/engine/rivals";
+import { firmShort } from "@/iface/gen/firm";
+import { assetGrade } from "@/iface/gen/rivals";
 import { usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 

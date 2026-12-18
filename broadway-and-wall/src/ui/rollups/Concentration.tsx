@@ -1,10 +1,10 @@
 import { useMemo } from "react";
-import { districtLabel } from "@/engine/mix";
+import { districtLabel } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
 import { CLASS_COLOR } from "@/data/types";
 import { useLabel } from "@/ui/panels/shared";
 import type { AssetClass } from "@/data/types";
-import { resolveRec, ownedHoldingValue } from "@/engine/value";
+import { resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import "./rollups.css";
 

@@ -3,7 +3,7 @@
  * records, and a save as a file. What a save holds and how an old one is read back (packSaveState, migrateSaveState,
  * prepareSaveForResume) stays with the engine's save.ts; this file only writes and reads it. Moved verbatim.
  */
-import type { GameState } from "@/engine/types";
+import type { GameState } from "@/shared/types/engine/types";
 import { describeSetup } from "@/shared/setup";
 import { packSaveState, migrateSaveState } from "@/engine/save";
 const DB = "broadway-and-wall";

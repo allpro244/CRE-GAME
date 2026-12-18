@@ -1,5 +1,5 @@
 import { useStore } from "@/state/store";
-import { firmCapital, firmMilestonesHit, nextFirmMilestone } from "@/engine/firmCapital";
+import { firmCapital, firmMilestonesHit, nextFirmMilestone } from "@/iface/gen/firmCapital";
 
 /**
  * The firm's standing — institutional record, not XP. Pillars are quantities

@@ -3,7 +3,7 @@ import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import { cityList, cityName } from "@/citygen/index.mjs";
-import { goalDef } from "@/engine/goals";
+import { goalDef } from "@/iface/gen/goals";
 import { describeSetup } from "@/shared/setup";
 
 /**

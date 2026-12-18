@@ -5,10 +5,10 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { derive, nwOf, standingOf } from "@/ui/derive";
-import { firmOverheadMonthly, portfolioMonthlyCF } from "@/engine/sim";
-import { portfolioOccupancy } from "@/engine/leasing";
-import { loanLender } from "@/engine/debt";
-import { locRate } from "@/engine/credit";
+import { firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
+import { portfolioOccupancy } from "@/iface/gen/leasing";
+import { loanLender } from "@/iface/gen/debt";
+import { locRate } from "@/iface/gen/credit";
 import { usablePrev } from "@/ui/vitals/Waterfall";
 
 export type DebtKind = "mortgage" | "mezz" | "facility" | "line";

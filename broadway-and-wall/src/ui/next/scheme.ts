@@ -17,18 +17,15 @@
  */
 import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import {
-  planDevelopment, maxFloorsFor, maxCoverageFor, MIN_COVERAGE, zoningEnvelope, maxRetailShare, zoneUseBar, devMix,
-  devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes,
-  townBuilderRead, tierProfit, type DevPlan,
-  designShaped,
-} from "@/engine/dev";
-import { landRead, resolveRec, specOfGrades } from "@/engine/value";
+import { planDevelopment, devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
+import type { DevPlan } from "@/shared/types/engine/dev";
+import { maxFloorsFor, maxCoverageFor, MIN_COVERAGE, zoningEnvelope, maxRetailShare, zoneUseBar, devMix } from "@/engine/dev";
+import { landRead, resolveRec, specOfGrades } from "@/iface/gen/value";
 import { DEV_MARGIN, BUILD_TIERS } from "@/shared/value";
 import { CONSTRUCTION_LENDER } from "@/engine/lenders";
 import { productOf, productsForUse, type ProductKey, type ProductType } from "@/shared/products";
-import { layoutProduct } from "@/engine/products";
-import { heldByRaises } from "@/engine/investors";
+import { layoutProduct } from "@/iface/gen/products";
+import { heldByRaises } from "@/iface/gen/investors";
 
 export const DESK_USES: DevUse[] = ["office", "multifamily", "mixed", "retail", "industrial"];
 /** The mixed stack the desk builds: shops at grade, offices, flats (capped by the two-storey retail rule). */

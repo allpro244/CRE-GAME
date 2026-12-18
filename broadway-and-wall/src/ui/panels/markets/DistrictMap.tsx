@@ -14,7 +14,7 @@ import type { BuiltClass } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
 import type { Submarket } from "@/shared/engineTypes";
-import { legVacancy, legRent, legDemand, blockKey } from "@/engine/space";
+import { legVacancy, legRent, legDemand, blockKey } from "@/iface/gen/space";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 

@@ -15,7 +15,7 @@
  */
 import { makeCity, setManhattanPlat, type GeneratedCity } from "@/citygen/index.mjs";
 import { normalizeParcels } from "@/engine/mix";
-import { newGame, firstListings } from "@/engine/sim";
+import { newGame, firstListings } from "@/iface/gen/sim";
 import type { GameState } from "@/shared/engineTypes";
 import type { GameSetup } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";

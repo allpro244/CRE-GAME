@@ -19,11 +19,11 @@
  */
 import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, useContext, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { type GameState } from "@/engine/types";
+import type { GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { propertyTimeline, describePropertyEvent } from "@/engine/history";
-import { returnsToDate } from "@/engine/standing";
+import { propertyTimeline, describePropertyEvent } from "@/iface/gen/history";
+import { returnsToDate } from "@/iface/gen/standing";
 import type { PropertyEvent } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import type { FileRead } from "./read";

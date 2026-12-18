@@ -5,7 +5,7 @@ import { cityList, cityName, sizeList, developmentList } from "@/citygen/index.m
 import { BUILD_STAMP } from "@/buildStamp";
 import { usd } from "./format";
 import { loadRuns } from "./RunRecords";
-import { ordinal } from "@/engine/standing";
+import { ordinal } from "@/iface/gen/standing";
 import GameSetup from "./GameSetup";
 
 /**

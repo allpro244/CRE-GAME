@@ -1,4 +1,4 @@
-import { askStanceOfPct, askPctOfStance } from "@/engine/value";
+import { askStanceOfPct, askPctOfStance } from "@/iface/gen/value";
 import { ASK_STEP } from "@/shared/value";
 import { useNativeReads } from "@/state/nativeReads";
 

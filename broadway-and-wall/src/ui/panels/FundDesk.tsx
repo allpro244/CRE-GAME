@@ -1,11 +1,11 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundSplitOf } from "@/engine/fund";
+import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundSplitOf } from "@/iface/gen/fund";
 import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
-import { fundShareOf } from "@/engine/vehicles";
-import { locRate } from "@/engine/credit";
+import { fundShareOf } from "@/iface/gen/vehicles";
+import { locRate } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
-import { ownedHoldingValue, resolveRec } from "@/engine/value";
+import { ownedHoldingValue, resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import { Big, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";

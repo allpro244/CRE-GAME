@@ -13,8 +13,8 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { BooksMonth, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { ownedHoldingValue, resolveRec } from "@/engine/value";
-import { depositsHeld } from "@/engine/leasing";
+import { ownedHoldingValue, resolveRec } from "@/iface/gen/value";
+import { depositsHeld } from "@/iface/gen/leasing";
 import { usd } from "@/ui/format";
 import "./vitals.css";
 

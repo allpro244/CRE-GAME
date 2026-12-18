@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { onScreen } from "@/ui/onScreen";
-import { stopAt, stopRuleData } from "@/engine/sim";
-import { beatsBetween } from "@/engine/storyline";
+import { stopAt, stopRuleData } from "@/iface/gen/sim";
+import { beatsBetween } from "@/iface/gen/storyline";
 
 /** Headline stops spent this quarter — the pacing cap for a spectator. */
 const beatBudget = { q: -1, n: 0 };

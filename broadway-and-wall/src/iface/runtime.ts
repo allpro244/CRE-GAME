@@ -1,32 +1,28 @@
 /**
- * THE INTERFACE SWITCH (RUST_PORT_PLAN.md, the interface switch): the screens' calls into the engine, answered by
- * Rust's action entry or by TypeScript.
+ * THE INTERFACE (RUST_PORT_PLAN.md, the interface switch; TS_RETIRE_PLAN.md step 5): the screens' calls into the
+ * engine, answered by Rust. There is no TypeScript engine: a call no engine answers gives its safe empty value (the
+ * spec's `none`, made by tools/rs-iface-gen.mjs from the return type), an action the state unchanged.
  *
- * `?iface=ts|rs|shadow` on the page, `BW_IFACE` in Node; `ts` by default:
- *   ts      every call is TypeScript's own function: `via` hands back the function itself, so off costs nothing;
- *   rs      a call Rust answers goes to Rust, the rest to TypeScript;
- *   shadow  both run, the game takes TypeScript's answer, and every difference is reported.
+ * Where the answer comes from:
+ *   the native engine (the desktop: engine-rs in Godot's process): actions through `nativeAnswer` (state/nativeActions),
+ *     the screens' reads from the cache `nativeReadsFill` keeps for the state on screen;
+ *   the typed WebAssembly build, installed (`install`): synchronously, in tests (`BW_IFACE=rs`) and under `?iface=rs`.
  *
- * The wrappers are generated (src/iface/gen, tools/rs-iface-gen.mjs) and the interface reaches them through
- * vite.config.ts's plugin, so no screen imports this file. The Rust module is handed in (`install`), never
- * imported: the page bundle carries no WebAssembly.
+ * The wrappers are generated (src/iface/gen, tools/rs-iface-gen.mjs) and the app imports them as `@/iface/gen/<m>`.
+ * The Rust module is handed in (`install`), never imported: the page bundle carries no WebAssembly.
  *
  * THE STATE CROSSES ONCE. Rust holds a copy of one state object (`state_hold`, the slot the month's held steps and
  * runner use: one copy for the screens and the month). A call on that object does not cross; a call on another
  * holds it first. An action Rust answers leaves its after-state held, and the object handed back to the game is
  * that state, so the next read does not cross either. The store replaces `game` and never edits it, which is what
  * makes identity enough. A reference into the state (its econ, a holding, a tenant, a lot's record) crosses as its
- * bbl, and only when it IS the held state's own (a record: the one resolveRec gives for it); anything else, a
- * what-if the screen built, falls through to TypeScript.
+ * bbl (a record: when it is a lot of the town's), and anything else that is not the state's gets no answer.
  */
-import { resolveRec } from "@/engine/value";
-import { migrateNegs } from "@/engine/acquire";
-import { loanBookTouched } from "@/engine/rivalDebt";
-import { rustAsked } from "@/engine/rustSetting";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
-export type Mode = "ts" | "rs" | "shadow";
+/** "rs": the page's typed WebAssembly engine (`?iface=rs`, BW_IFACE=rs); "native": the desktop's native engine. */
+export type Mode = "rs" | "native";
 /** How an argument crosses: the held state, the town (Rust holds it), a reference into the held state, or JSON. */
 export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" | "tenant" | "bbl" | "json"
   /** a lender of the state's (as its name), a desk's prices of the state's (as its key in econ.deskPx) */
@@ -66,6 +62,8 @@ export interface Spec {
    *  HAND): "ownerIndex" (Maps, written as pairs and the firms' ids), "portfolioQuote" (its capAtAsk, a function: each
    *  call asks the arm again with the ask) */
   post?: "ownerIndex" | "portfolioQuote";
+  /** a read's safe empty answer when no engine answers (tools/rs-iface-gen.mjs, from the return type); none: it throws */
+  none?: unknown;
 }
 /** The typed Rust engine's calls the switch uses (engine-rs/src/lib.rs). */
 export interface IfaceEngine {
@@ -84,11 +82,9 @@ function modeAsked(): Mode {
   let m: string | null | undefined;
   try { m = new URLSearchParams(globalThis.location?.search ?? "").get("iface"); } catch { m = null; }
   m ??= (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_IFACE;
-  if (m === "rs" || m === "shadow" || m === "ts") return m;
-  // not named: the one setting (engine/rustSetting.ts) turns it on
-  return rustAsked() ? "rs" : "ts";
+  return m === "rs" ? "rs" : "native";
 }
-/** Read once, when the wrappers are made: `ts` makes them the engine's own functions. */
+/** Read once: whether the page loads its own typed engine (main.tsx, iface/page.ts). */
 const MODE: Mode = modeAsked();
 export const ifaceMode = (): Mode => MODE;
 
@@ -177,10 +173,6 @@ export function ifaceAdopt(s: GameState, text: string): boolean {
 /** The state the game is on (the store calls this when `game` changes). */
 export function ifaceState(s: GameState | null): void { current = s; }
 
-/** test/rs-iface.mjs: every wrapper calls the engine's function directly (TypeScript's answer, on the same engine). */
-let bypass = false;
-export function ifaceBypass(on: boolean): void { bypass = on; }
-
 // typed columns cross as base64 with their kind (engine/rsDrive.ts's replacer, kept here so the page's bundle
 // does not pull the month driver in)
 function b64(u8: Uint8Array): string {
@@ -188,12 +180,12 @@ function b64(u8: Uint8Array): string {
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
 }
-const replacer = (_k: string, v: unknown): unknown =>
+export const replacer = (_k: string, v: unknown): unknown =>
   ArrayBuffer.isView(v) && !(v instanceof DataView)
     ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
 // NaN and the infinities in a read's answer, which JSON cannot write (engine-rs actions/mod.rs jn)
 const NONFINITE: Record<string, number> = { "\u0000NaN": NaN, "\u0000Infinity": Infinity, "\u0000-Infinity": -Infinity };
-const reviver = (_k: string, v: unknown): unknown => {
+export const reviver = (_k: string, v: unknown): unknown => {
   if (typeof v === "string") return v.charCodeAt(0) === 0 && v in NONFINITE ? NONFINITE[v] : v;
   const t = v as { __ta?: unknown; b64?: unknown } | null;
   if (!t || typeof t !== "object" || typeof t.__ta !== "string" || typeof t.b64 !== "string") return v;
@@ -271,9 +263,8 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
       case "rec": {
         if (v == null) { out.push(null); lastRef = null; break; }
         const r = v as ParcelRecord;
-        const own = town ? resolveRec(town.parcels(), s, r.bbl) : null;
-        // the same record, compared as the screen sees it (a record Rust answered has its keys in another order)
-        if (!own || (own !== r && shown(own) !== shown(r))) return "a record not the state's";
+        // a lot of the town's (the arm resolves it on the held state itself)
+        if (!r.bbl || !town?.parcels()[r.bbl]) return "a record not the town's";
         if (lastRef !== r.bbl) out.push(r.bbl);
         lastRef = r.bbl;
         break;
@@ -374,9 +365,16 @@ type Answer = { v: unknown } | { why: string };
  * makes it whole; and the loan book is a new object under TypeScript's loan index, so its revision moves
  * (rivalDebt.ts loanBookTouched). Every state the switch takes from Rust goes through it.
  */
-function landed(s: GameState): GameState { migrateNegs(s); loanBookTouched(); return s; }
+export function landed(s: GameState): GameState {
+  // acquire.ts migrateNegs: an approached owner's open-ended clock is Infinity, which JSON writes as null
+  for (const n of Object.values(s.negs ?? {})) {
+    if ((n.T === null || n.T === undefined) && n.clock === "owner") n.T = Infinity;
+  }
+  for (const r of s.rivals ?? []) delete (r as { coldHolders?: unknown }).coldHolders;
+  return s;
+}
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
-function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count, fn?: (...a: unknown[]) => unknown): unknown {
+function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
   const r = JSON.parse(ret, reviver) as unknown;
   // a read that hands back a whole state (save.ts prepareSaveForResume: `{ ok, state }`)
   const st = (r as { state?: GameState } | null)?.state;
@@ -388,18 +386,17 @@ function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameS
     return { books: new Map(o.books), rivals: new Map(o.rivals.map((id) => [id, byId.get(id)])) };
   }
   if (spec.post === "portfolioQuote" && r) {
-    // the arm answers capAtAsk for one ask: each call asks again (with the ask after the deeds), else TypeScript's
+    // the arm answers capAtAsk for one ask: each call asks again (with the ask after the deeds); NaN with no answer
     const one: Spec = { ...spec, post: undefined, args: [...spec.args, "json"] };
     (r as { capAtAsk: (k: number) => number }).capAtAsk = (k: number) => {
       const got = rustAnswer(name, one, [...a, k], c);
-      if ("v" in got) return (got.v as { capAtAsk: number }).capAtAsk;
-      return (fn!(...a) as { capAtAsk: (k: number) => number }).capAtAsk(k);
+      return "v" in got ? (got.v as { capAtAsk: number }).capAtAsk : NaN;
     };
   }
   return r === null && spec.undef ? undefined : r;
 }
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
-function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count, fn?: (...a: unknown[]) => unknown): Answer {
+function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!engine) return { why: "no engine" };
   // A CALL THAT MAKES A STATE (newGame): none is held before it, and the one it makes is held after it, so the
   // calls on it that follow (firstListings, the screens' reads) do not cross
@@ -433,7 +430,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count, fn?: (...a
   if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
   const [head, ret, after] = got.split("\u0001");
   const h = JSON.parse(head) as { err?: string; msg?: string };
-  if (spec.ret === "read") return { v: readValue(name, spec, ret, a, s, c, fn) };
+  if (spec.ret === "read") return { v: readValue(name, spec, ret, a, s, c) };
   const r = JSON.parse(ret, reviver) as unknown;
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
@@ -461,45 +458,10 @@ export function shown(v: unknown): string {
   };
   return JSON.stringify(norm(v)) ?? "#undefined";
 }
-/**
- * Within 4 units in the last place. The browser's V8 does not compute Math.exp, log, pow, sin, cos, cbrt, ... as Node's
- * does (measured 2026-12-15: Chromium 158 against Node 22's V8 12.4, 1-10% of inputs differ in the last bits; sqrt and
- * hypot agree). Rust's math is Node's V8's, bit for bit (fmath; test/rs-math.mjs), so in a browser a number computed
- * through them can differ in its last bits. That is the browser, not the port: counted as `ulp`, apart from `differ`.
- */
-// Only in a browser: in Node (every CI and harness proof) Rust's numbers are V8's, and any difference is a difference.
-const BROWSER_MATH = typeof window !== "undefined" && !(globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node;
-function nearUlp(a: number, b: number): boolean {
-  if (!BROWSER_MATH || !Number.isFinite(a) || !Number.isFinite(b) || Math.sign(a) !== Math.sign(b)) return false;
-  const f = new Float64Array([a, b]), i = new BigInt64Array(f.buffer);
-  const d = i[0] - i[1];
-  return (d < 0n ? -d : d) <= 4n;
-}
-/** The first place two values differ, with each side there; `ulp` when every difference is within 4 ulp. */
-function firstDiff(a: unknown, b: unknown, path = "$"): (Diff & { ulp?: boolean }) | null {
-  if (shown(a) === shown(b)) return null;
-  if (typeof a === "number" && typeof b === "number" && nearUlp(a, b)) return { path, ts: String(a), rs: String(b), ulp: true };
-  if (a && b && typeof a === "object" && typeof b === "object" && !ArrayBuffer.isView(a) && !ArrayBuffer.isView(b)) {
-    const ka = Object.keys(a as object), kb = Object.keys(b as object);
-    let near: (Diff & { ulp?: boolean }) | null = null;
-    for (const k of [...new Set([...ka, ...kb])].sort()) {
-      const d = firstDiff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
-      if (d && !d.ulp) return d;
-      near ??= d;
-    }
-    if (near) return near;
-  }
-  return { path, ts: shown(a).slice(0, 120), rs: shown(b).slice(0, 120) };
-}
 const now = () => globalThis.performance?.now() ?? Date.now();
 
-/**
- * THE WRAPPER: the engine's own function under `ts`. Under `rs` a call goes to Rust where it can and to
- * TypeScript where it cannot; under `shadow` both run and TypeScript's answer is returned.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-/** Each wrapped function (the engine's, and its wrapper) to its arm's name and spec: the native path finds them here. */
-const SPECS = new Map<Function, { name: string; spec: Spec; fn: (...a: any[]) => any }>();
+/** Each wrapper to its arm's name and spec: the native path finds them here. */
+const SPECS = new Map<Function, { name: string; spec: Spec }>();
 
 /** One call on the native engine (godot/engineClient.ts nativeEngine.call): the call, its strings, number and read flag. */
 export type NativeCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
@@ -514,7 +476,7 @@ export interface NativeLane {
  * desktop, where engine-rs runs in Godot's process and the page reaches it by message. `fn` is the action the store
  * imports (the engine's function or its wrapper); `a` its arguments, the state among them. The state crosses only
  * when lane 0 does not already hold it (the month it played, or the last action's result). Returns the action's
- * result as TypeScript returns it, or why not (the caller then runs TypeScript's).
+ * result as the wrapper returns it, or why not (the caller then has no answer: state/nativeActions.ts).
  */
 export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null,
   call: NativeCall, lane: NativeLane): Promise<{ v: unknown } | { why: string }> {
@@ -579,6 +541,8 @@ const nr = {
   s: null as GameState | null,
   town: null as IfaceTown | null,
   answers: new Map<string, string>(),
+  /** every read's latest answer, on whichever state (shown until the fill answers it on the state on screen) */
+  last: new Map<string, string>(),
   want: new Map<string, { name: string; argText: string }>(),
   /** wanted since the last fill began */
   fresh: 0,
@@ -595,7 +559,7 @@ export const nativeReadsOn = (): boolean => NATIVE_READS;
 export function nativeReadsStats(): { hits: number; misses: number; filled: number; version: number; wanted: number; cached: number } {
   return { hits: nr.hits, misses: nr.misses, filled: nr.filled, version: nr.version, wanted: nr.want.size, cached: nr.answers.size };
 }
-export function nativeReadsReset(): void { nr.s = null; nr.answers.clear(); nr.want.clear(); nr.hits = nr.misses = nr.filled = nr.fresh = 0; }
+export function nativeReadsReset(): void { nr.s = null; nr.answers.clear(); nr.last.clear(); nr.want.clear(); nr.hits = nr.misses = nr.filled = nr.fresh = 0; }
 /** Calls `f` each time a fill lands; returns the unsubscribe. */
 export function nativeReadsSubscribe(f: () => void): () => void { nr.subs.add(f); return () => { nr.subs.delete(f); }; }
 export const nativeReadsVersion = (): number => nr.version;
@@ -607,7 +571,7 @@ export function nativeReadsTown(parcels: ParcelTable, adjacency: Record<string, 
 export function nativeReadsFiller(f: ((s: GameState) => void) | null): void { nr.filler = f; }
 let refill = false;
 /** A read on `s` from the cache, or why not (the read is then noted as wanted). */
-function nativeCached(name: string, spec: Spec, a: unknown[], c: Count, fn: (...a: unknown[]) => unknown): Answer {
+function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
   if (!s) return { why: "no state" };
   if (!nr.town) return { why: "no town" };
@@ -616,14 +580,17 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count, fn: (...
   const argText = JSON.stringify(args, replacer);
   const key = `${name}\u0001${argText}`;
   const got = nr.s === s ? nr.answers.get(key) : undefined;
-  if (got !== undefined) { nr.hits++; return { v: readValue(name, spec, got, a, s, c, fn) }; }
+  if (got !== undefined) { nr.hits++; return { v: readValue(name, spec, got, a, s, c) }; }
   nr.misses++;
+  // the same read's answer on the state before (a month or an action ago) until the fill answers it on this one
+  const last = nr.last.get(key);
   if (nr.want.has(key)) nr.want.delete(key);
   else nr.fresh++;
   nr.want.set(key, { name, argText });
   if (nr.want.size > WANT_MAX) nr.want.delete(nr.want.keys().next().value as string);
   // a render that missed asks for a fill once it is over (one at a time; the fill itself asks only what is new)
   if (nr.filler && !refill) { refill = true; queueMicrotask(() => { refill = false; if (nr.filler) nr.filler(s); }); }
+  if (last !== undefined) return { v: readValue(name, spec, last, a, s, c), stale: true } as Answer;
   return { why: nr.s === s ? "not filled" : "another state" };
 }
 /**
@@ -651,7 +618,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       const got = await call("iface_call", w.name, w.argText, 0, true);
       if (got.startsWith("error: ")) { nr.want.delete(key); if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90)); continue; }
       // the second part is the read's answer (readValue parses it, as rustAnswer does)
-      if (nr.s === s) { nr.answers.set(key, got.split("\u0001")[1]); n++; }
+      if (nr.s === s) { const v = got.split("\u0001")[1]; nr.answers.set(key, v); nr.last.set(key, v); n++; }
     }
   } catch { lane.setHeld(null); }
   nr.filled += n;
@@ -659,69 +626,50 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
   return n;
 }
 
-export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: Spec): F {
-  SPECS.set(fn, { name, spec, fn });
-  if (MODE === "ts" && !(NATIVE_READS && spec.ret === "read")) return fn;
+/**
+ * NO ANSWER: an action leaves the state as it was (a refusal the store shows), a read gives its safe empty value
+ * (`none`), and a read with none throws: the screen asking it needs the engine.
+ */
+function noAnswer(name: string, spec: Spec, a: unknown[], why: string): unknown {
+  const s = spec.args.includes("state") ? a[spec.args.indexOf("state")] as GameState : null;
+  if (spec.ret === "state") return s;
+  if (spec.ret === "act") return { s, err: `no engine answer (${why})`, msg: `The engine did not answer (${why}).` };
+  if (spec.undef) return undefined;
+  if ("none" in spec) return structuredClone(spec.none);
+  throw new Error(`${name}: no engine answer (${why})`);
+}
+
+/**
+ * THE WRAPPER (src/iface/gen): the call answered by the installed engine (the typed WebAssembly build, synchronous),
+ * else by the native engine's read cache, else no answer (`noAnswer`).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function via<F extends (...a: any[]) => any>(name: string, spec: Spec): F {
   const w = ((...a: Parameters<F>) => {
-    if (bypass) return fn(...a);
     const c = countOf(name);
     c.calls++;
-    // the desktop's native engine: the screens' reads from its cache (nativeReadsFill), TypeScript on a miss
-    if (NATIVE_READS && !engine && spec.ret === "read") {
-      const r = nativeCached(name, spec, a, c, fn as (...a: unknown[]) => unknown);
-      if ("v" in r) { c.rs++; return r.v; }
-      fell(c, r.why);
-      return fn(...a);
-    }
-    if (MODE === "ts") return fn(...a);
-    // no engine yet (the page is still fetching it) or none at all: TypeScript, with nothing else done
-    if (!engine) { fell(c, "no engine"); return fn(...a); }
-    if (MODE === "rs") {
+    if (engine) {
       const t = now();
-      const r = rustAnswer(name, spec, a, c, fn);
+      const r = rustAnswer(name, spec, a, c);
       if ("v" in r) { c.rs++; c.rsMs += now() - t; return r.v; }
       fell(c, r.why);
-      const t2 = now(); const v = fn(...a); c.tsMs += now() - t2;
-      return v;
+      return noAnswer(name, spec, a, r.why);
     }
-    // shadow: Rust first, on the state as it is before TypeScript touches it
-    const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
-    const before = s ? JSON.stringify(s, replacer) : null;
-    const t = now();
-    const r = rustAnswer(name, spec, a, c, fn);
-    c.rsMs += now() - t;
-    const t2 = now(); const v = fn(...a); c.tsMs += now() - t2;
-    // a read (or an action on its input) that changed the state it was handed: the #1382 kind
-    if (s && before !== null) {
-      const after = JSON.stringify(s, replacer);
-      if (after !== before) {
-        c.wrote++;
-        if (c.diffs.length < 4) c.diffs.push({ path: `wrote ${firstDiff(JSON.parse(before), JSON.parse(after))?.path ?? "$"}`, ts: "", rs: "" });
-        if (heldObj === s) setHeld(null); // Rust's copy is the state before the write
-      }
+    // the desktop's native engine: the screens' reads from its cache (nativeReadsFill)
+    if (NATIVE_READS && spec.ret === "read") {
+      const r = nativeCached(name, spec, a, c);
+      if ("v" in r) { c.rs++; return r.v; }
+      fell(c, r.why);
+      return noAnswer(name, spec, a, r.why);
     }
-    if (!("v" in r)) { fell(c, r.why); return v; }
-    c.rs++;
-    // a state compares as it crosses (as a save exported as text holds it): JSON has no -0 and no Infinity, so a state
-    // back from Rust reads 0 where TypeScript's has -0 (a firm's mind, r2 of a small negative), and its owners' open
-    // clocks are made whole by landed(); a read is compared as the screen sees it, -0 apart
-    const asCrossed = (x: unknown) => (spec.ret === "read" ? x : JSON.parse(JSON.stringify(x, replacer) ?? "null"));
-    const d = firstDiff(asCrossed(v), asCrossed(r.v));
-    if (d?.ulp) { c.ulp++; if (c.ulp === 1 && c.diffs.length < 4) c.diffs.push({ path: `ulp ${d.path}`, ts: d.ts, rs: d.rs }); }
-    else if (d) { c.differ++; if (c.diffs.length < 4) c.diffs.push(d); if (c.differ === 1) console.warn(`iface shadow: ${name} differs at ${d.path}: ts ${d.ts} rs ${d.rs}`); }
-    else {
-      c.same++;
-      // the action's result is the state Rust holds: the game goes on with TypeScript's object, the same state
-      const ns = spec.ret === "state" ? v : spec.ret === "act" ? (v as { s?: unknown })?.s : null;
-      if (ns && heldObj === (spec.ret === "state" ? r.v : (r.v as { s?: unknown }).s)) heldObj = ns as GameState;
-    }
-    return v;
+    fell(c, "no engine");
+    return noAnswer(name, spec, a, "no engine");
   }) as F;
-  SPECS.set(w, { name, spec, fn });
+  SPECS.set(w, { name, spec });
   return w;
 }
 
-if (typeof window !== "undefined" && MODE !== "ts")
+if (typeof window !== "undefined")
   (window as unknown as { __iface?: object }).__iface = { mode: ifaceMode, report: ifaceReport, reset: ifaceReset, totals: ifaceTotals };
 
 /**

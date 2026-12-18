@@ -14,11 +14,11 @@
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { inPlace, landRead } from "@/engine/value";
-import { maxBuildable } from "@/engine/dev";
-import { dscr } from "@/engine/debt";
-import { walt } from "@/engine/leasing";
-import { ownerAt } from "@/engine/ownership";
+import { inPlace, landRead } from "@/iface/gen/value";
+import { maxBuildable } from "@/iface/gen/dev";
+import { dscr } from "@/iface/gen/debt";
+import { walt } from "@/iface/gen/leasing";
+import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";

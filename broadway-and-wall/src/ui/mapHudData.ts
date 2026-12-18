@@ -2,11 +2,11 @@
  * Pure snapshot for the map HUD — deliveries, balloons, attention count.
  * Reads game state only; no store, no DOM.
  */
-import { attentionItems } from "@/engine/sim";
+import { attentionItems } from "@/iface/gen/sim";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { resolveRec } from "@/engine/value";
+import { resolveRec } from "@/iface/gen/value";
 
 export type HudDelivery = { bbl: string; address: string; deliverM: number; label: string };
 export type HudBalloon = { bbl: string; address: string; maturityM: number; months: number; label: string };

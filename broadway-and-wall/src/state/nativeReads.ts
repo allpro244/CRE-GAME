@@ -7,7 +7,7 @@
  */
 import { useEffect, useReducer } from "react";
 import { ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, type NativeLane } from "@/iface/runtime";
-import { nativeHeld, nativeLaneTown } from "@/engine/nativeMonth";
+import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";

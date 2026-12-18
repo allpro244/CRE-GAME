@@ -27,7 +27,7 @@ applyTheme();
 // engine/rustSetting.ts), starts it. It is imported statically,
 // because the one-file build (pnpm package:onefile, the desktop app's page) takes exactly one JS chunk; the typed engine
 // it loads is fetched from beside the page, never bundled.
-if (ifaceMode() !== "ts") void startIface();
+if (ifaceMode() === "rs") void startIface();
 
 // the desktop's native engine answers the screens' reads, with ?native-reads=1 (state/nativeReads.ts)
 startNativeReads();

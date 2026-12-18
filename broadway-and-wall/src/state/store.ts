@@ -1,58 +1,57 @@
 import { useNext } from "@/ui/next/nextStore";
 import { startTransition } from "react";
-import { recapBuyout } from "@/engine/recap";
-import { cancelRaise, closeRaiseNow } from "@/engine/raise";
+import { recapBuyout } from "@/iface/gen/recap";
+import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
 import { create, type StateCreator } from "zustand";
 import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/shared/engineTypes";
-import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit, restoreCutsHere } from "@/engine/sim";
+import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
+import { restoreCutsHere } from "@/engine/sim";
 import { MILESTONES } from "@/shared/sim";
 import { migrateHolderIds } from "@/engine/holderIds";
-import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/engine/cycleDigest";
-import { deliveryWorthCeremony } from "@/engine/deliveryNotice";
+import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
+import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { routeAttention } from "@/ui/attentionRoute";
 import { openViewOn } from "@/ui/deskView";
-import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation,  setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid, type BuyProduct } from "@/engine/actions";
-import { negotiate, acceptCounter, walkAway, closeDeal } from "@/engine/acquire";
-import {
-  respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps,
-  type LOIAction,
-} from "@/engine/leasing";
-import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/engine/workout";
-import { fileTaxAppeal } from "@/engine/tax";
-import { buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff } from "@/engine/notes";
-import {
-  fundPrivateAsk, declinePrivateAsk,
-  acceptPrivateBorrowQuote, declinePrivateBorrowQuote,
-} from "@/engine/privateCredit";
-import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/engine/portfolio";
-import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/engine/portfoliosale";
-import { offerTakePrivate } from "@/engine/takeprivate";
-import { fileVariance, contestLandmark } from "@/engine/zoning";
-import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/engine/debt";
-import { sellLandLeaseBack, buyLandBack } from "@/engine/leasehold";
-import { sellStake, buyOutPartner, fundTakesSiteShare } from "@/engine/jv";
-import { drawLoc, repayLoc } from "@/engine/credit";
-import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/engine/facility";
-import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/engine/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/engine/dev";
-import { netWorth, resolveRec, ownedHoldingValue } from "@/engine/value";
+import { buyListing, buyOffMarket, submitBlindBid, approachOwner, counterOffMarket, listForSale, delist, acceptSaleOffer, declineSaleOffer, setSaleInstructions, counterSale, counterBid, repriceListing, startRenovation, setBroker, setBrokerAll, assembleLots, offerGroundLease, pullGroundOffer, bestAndFinal, acceptBid } from "@/iface/gen/actions";
+import type { BuyProduct } from "@/shared/types/engine/actions";
+import { negotiate, acceptCounter, walkAway, closeDeal } from "@/iface/gen/acquire";
+import { respondLOI, answerAsk, loiNeedsPrincipal, buildSpecSuites, blendExtend, buyOutTenants, setLeasingHold, setMinLeaseSf, setMinLeaseSfAll, setAutoLease, setAutoCaps, setBuildingAutoCaps } from "@/iface/gen/leasing";
+import type { LOIAction } from "@/shared/types/engine/leasing";
+import { cureWorkout, requestForbearance, deedInLieu, serviceWorkout } from "@/iface/gen/workout";
+import { fileTaxAppeal } from "@/iface/gen/tax";
+import { buyNote, modifyNote, fileOnNote, sellNote, discountedPayoff } from "@/iface/gen/notes";
+import { fundPrivateAsk, declinePrivateAsk, acceptPrivateBorrowQuote, declinePrivateBorrowQuote } from "@/iface/gen/privateCredit";
+import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, delistPortfolio } from "@/iface/gen/portfolio";
+import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
+import { offerTakePrivate } from "@/iface/gen/takeprivate";
+import { fileVariance, contestLandmark } from "@/iface/gen/zoning";
+import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
+import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
+import { sellStake, buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
+import { drawLoc, repayLoc } from "@/iface/gen/credit";
+import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
+import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
+import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { usd as usdShort, usdSigned } from "@/ui/format";
-import { periodRecap, firmTier, yearReview } from "@/engine/standing";
-import { generateFirmName } from "@/engine/firm";
-import { newGoal, goalVerdict, type GoalId } from "@/engine/goals";
+import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
+import { generateFirmName } from "@/iface/gen/firm";
+import { newGoal, goalVerdict } from "@/iface/gen/goals";
+import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
-import { isIronman } from "@/engine/setup";
-import { prepareSaveForResume } from "@/engine/save";
+import { isIronman } from "@/iface/gen/setup";
+import { prepareSaveForResume } from "@/iface/gen/save";
 import { prepareResume } from "@/state/nativeLoad";
 import { loadGame, saveGame, listSaves, deleteSave, clearAllSaves, type SaveMeta } from "@/state/saves";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
 import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
-import { siteGeometry, applySplitFeatures } from "@/engine/lotsplitGeom";
+import { siteGeometry } from "@/iface/gen/lotsplitGeom";
+import { applySplitFeatures } from "@/engine/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
 import { nativeNewGame, nativeNewGameOn } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
@@ -241,7 +240,7 @@ interface AppState {
    */
   autosave: { month: number | null; err: string | null };
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
-  setBuyBox: (b: import("@/engine/buybox").BuyBox | undefined) => void;
+  setBuyBox: (b: import("@/shared/types/engine/buybox").BuyBox | undefined) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
   setGoal: (id: GoalId) => void;
   /** Star / unstar a building to follow: the docket says when it lists. */
@@ -393,7 +392,7 @@ interface AppState {
   recapBuyout: (bbl: string) => void;
   cancelRaise: (bbl: string) => void;
   closeRaiseNow: (bbl: string) => void;
-  develop: (bbl: string, use: DevUse, floors: number, coverage: number, contract: Contract, ltcWanted?: number, custom?: { mix?: UseMix; suites?: Partial<Record<BuiltClass, number>>; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off"; design?: BuildingDesign; takeout?: "float" | "cap" | "fixed"; syndicate?: { outside: number }; product?: import("@/engine/products").ProductKey; grades?: import("@/data/types").BuildGrades }, lender?: string, spec?: number) => void;
+  develop: (bbl: string, use: DevUse, floors: number, coverage: number, contract: Contract, ltcWanted?: number, custom?: { mix?: UseMix; suites?: Partial<Record<BuiltClass, number>>; bts?: BtsCommitment; groundRetail?: "auto" | "on" | "off"; design?: BuildingDesign; takeout?: "float" | "cap" | "fixed"; syndicate?: { outside: number }; product?: import("@/shared/types/engine/products").ProductKey; grades?: import("@/data/types").BuildGrades }, lender?: string, spec?: number) => void;
   /** The scheme on the Build desk, drawn on its lot in the 3D city while you design it. */
   designPreview: DesignPreview | null;
   /** The landmark forms the previewed lot can hold, as the 3D city drew it (null until it has). */
@@ -474,9 +473,9 @@ interface AppState {
   /** Auto-lease: the deed answers its own letters by its rent stance. A list sets many at once. */
   autoLease: (bbl: string | string[], on: boolean) => void;
   /** Auto-lease concession caps, firm-wide (months of rent per year of term; undefined lifts one). */
-  autoCaps: (caps: import("@/engine/leasing").AutoCaps) => void;
+  autoCaps: (caps: import("@/shared/types/engine/leasing").AutoCaps) => void;
   /** One building's auto-lease caps; undefined falls back to the firm's. */
-  buildingAutoCaps: (bbl: string, caps: import("@/engine/leasing").AutoCaps) => void;
+  buildingAutoCaps: (bbl: string, caps: import("@/shared/types/engine/leasing").AutoCaps) => void;
   /** Buildings you buy from here close on auto-lease (on) or off it. */
   autoLeaseNew: (on: boolean) => void;
   setNoUnsolicited: (on: boolean) => void;
@@ -493,7 +492,7 @@ interface AppState {
   setDebtPolicy: (p: { rollMaxJumpBp?: number }) => void;
   /** Fold contiguous owned lots into one site; `payoff` retires the loans on them at the filing. */
   assemble: (bbls: string[], opts?: { payoff?: boolean }) => void;
-  groundLease: (bbl: string, years: number, review?: import("@/engine/types").GroundReview) => void;
+  groundLease: (bbl: string, years: number, review?: import("@/shared/types/engine/types").GroundReview) => void;
   pullGroundOffer: (bbl: string) => void;
   delistSale: (bbl: string) => void;
   acceptOffer: (bbl: string) => void;

@@ -11,11 +11,11 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { buyQuote } from "@/engine/actions";
-import { onIncome } from "@/engine/debt";
+import { buyQuote } from "@/iface/gen/actions";
+import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
-import { resolveRec, inPlace } from "@/engine/value";
-import { spendable } from "@/engine/credit";
+import { resolveRec, inPlace } from "@/iface/gen/value";
+import { spendable } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
 
 export interface CashToClose {

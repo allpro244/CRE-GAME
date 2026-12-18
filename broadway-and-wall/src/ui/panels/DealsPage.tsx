@@ -6,10 +6,10 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/engine/value";
-import { approachLastM } from "@/engine/acquire";
-import { leasableUses, minLettableSf, useVacantSf, bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/engine/leasing";
-import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/engine/actions";
+import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
+import { approachLastM } from "@/iface/gen/acquire";
+import { leasableUses, minLettableSf, useVacantSf, bumpOf, loiSigningCash, loiSigningCost, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
+import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/iface/gen/actions";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
@@ -108,7 +108,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
   );
 }
 
-export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; go: (bbl: string) => void; best?: Set<string> }) {
+export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/types").LOI; go: (bbl: string) => void; best?: Set<string> }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;

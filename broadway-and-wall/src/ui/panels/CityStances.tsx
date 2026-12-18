@@ -1,12 +1,12 @@
 import { useStore } from "@/state/store";
-import { districtLabelOf } from "@/engine/mix";
-import { portfolioIndustries } from "@/engine/comps";
+import { districtLabelOf } from "@/iface/gen/mix";
+import { portfolioIndustries } from "@/iface/gen/comps";
 import { INDUSTRY_LABEL, SECTORS } from "@/shared/market";
-import { resolveRec } from "@/engine/value";
+import { resolveRec } from "@/iface/gen/value";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { varianceFindings, findingsLine } from "@/engine/zoning";
+import { varianceFindings, findingsLine } from "@/iface/gen/zoning";
 import { Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 

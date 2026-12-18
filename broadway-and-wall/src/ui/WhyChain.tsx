@@ -4,7 +4,7 @@
 // the place it happened when there is one.
 import { useState } from "react";
 import { useStore } from "@/state/store";
-import { whyChain } from "@/engine/why";
+import { whyChain } from "@/iface/gen/why";
 import { monthLabel } from "@/shared/types";
 import "./why.css";
 

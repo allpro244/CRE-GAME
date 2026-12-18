@@ -19,8 +19,8 @@
 import type { BuiltClass, BuiltRecord, GameState } from "@/shared/engineTypes";
 import { BUILT_CLASSES } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { flatsRollPsf, heldOccupancy, ownedHoldingValue, resolveRec, useRentableSf } from "@/engine/value";
-import { firmShort } from "@/engine/firm";
+import { flatsRollPsf, heldOccupancy, ownedHoldingValue, resolveRec, useRentableSf } from "@/iface/gen/value";
+import { firmShort } from "@/iface/gen/firm";
 
 /** The share let the study's "months to let" is read as reaching (yourStudy.ts: about 95%). */
 export const LET_MARK = 0.95;

@@ -7,13 +7,13 @@ import { CLASS_LABEL } from "@/data/types";
 import type { ParcelRecord } from "@/data/types";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import { resolveRec, appraise, physicalOcc as physicalOccupancy, inPlace } from "@/engine/value";
-import { occupancyRead } from "@/engine/leasing";
+import { resolveRec, appraise, physicalOcc as physicalOccupancy, inPlace } from "@/iface/gen/value";
+import { occupancyRead } from "@/iface/gen/leasing";
 import type { OccRead } from "@/shared/engineTypes";
-import { blockReport } from "@/engine/demand";
-import { overShops, readsMixed, uses as usesOf } from "@/engine/mix";
+import { blockReport } from "@/iface/gen/demand";
+import { overShops, readsMixed, uses as usesOf } from "@/iface/gen/mix";
 import { usd, sf } from "@/ui/format";
-import { locDrawFor } from "@/engine/credit";
+import { locDrawFor } from "@/iface/gen/credit";
 import type { LoanProduct } from "@/shared/engineTypes";
 import { useNativeReads } from "@/state/nativeReads";
 

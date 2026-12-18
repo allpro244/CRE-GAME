@@ -4,7 +4,7 @@
 // over a panel, in photo frame, with the Stats toggle off, and on the selected lot.
 import { useEffect, useRef } from "react";
 import { useStore } from "@/state/store";
-import { resolveRec } from "@/engine/value";
+import { resolveRec } from "@/iface/gen/value";
 import { esc, tipHtml } from "@/map/hoverCard";
 import { overUi } from "./bridge";
 

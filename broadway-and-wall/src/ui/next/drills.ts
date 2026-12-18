@@ -8,16 +8,13 @@
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import {
-  appraise, capRateFor, incomeValueAsIs, initialCondition, inPlace, landRead, marketAppraisal,
-  marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec,
-} from "@/engine/value";
-import { replacementCost } from "@/engine/dev";
-import { capReadLine } from "@/engine/propmarket";
-import { buildBalanceSheet } from "@/engine/books";
-import { firmOverheadMonthly, portfolioMonthlyCF } from "@/engine/sim";
-import { occupancyRead, portfolioOccupancy } from "@/engine/leasing";
-import { dscr as dscrOf, covenantNoiYr } from "@/engine/debt";
+import { appraise, capRateFor, incomeValueAsIs, initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec } from "@/iface/gen/value";
+import { replacementCost } from "@/iface/gen/dev";
+import { capReadLine } from "@/iface/gen/propmarket";
+import { buildBalanceSheet } from "@/iface/gen/books";
+import { firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
+import { occupancyRead, portfolioOccupancy } from "@/iface/gen/leasing";
+import { dscr as dscrOf, covenantNoiYr } from "@/iface/gen/debt";
 import { standingOf } from "@/ui/derive";
 import { buildModel } from "@/ui/vitals/Waterfall";
 import { useStore } from "@/state/store";

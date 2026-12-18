@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
-import { attentionItems } from "@/engine/sim";
+import { attentionItems } from "@/iface/gen/sim";
 
 /**
  * AT RISK. A lender filing on a building, a missed payment, a balloon with no

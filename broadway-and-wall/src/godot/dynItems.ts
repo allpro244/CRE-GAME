@@ -7,8 +7,8 @@
 // here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
-import { jobTrouble } from "@/engine/jobTrouble";
-import { type BuildingDesign, type GameState } from "@/engine/types";
+import { jobTrouble } from "@/iface/gen/jobTrouble";
+import type { BuildingDesign, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
 import { signatureParts, type Landmark } from "./landmarks";

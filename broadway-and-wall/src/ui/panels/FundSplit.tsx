@@ -6,8 +6,8 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
-import { fundSplitOf, splitCheques } from "@/engine/fund";
-import { fundableNow } from "@/engine/credit";
+import { fundSplitOf, splitCheques } from "@/iface/gen/fund";
+import { fundableNow } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 

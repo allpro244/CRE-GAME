@@ -209,7 +209,8 @@ jobs:
 
   # THE STANDING CHECKS ON RUST ALONE (TS_DELETE_MAP.md section 3): what each keeps proving once src/engine/ is
   # deleted. No `pnpm engine` here on purpose: these harnesses load the typed Rust build through test/rs-engine.mjs and
-  # no TypeScript engine at all, so a step that still needs it fails here first.
+  # no TypeScript engine at all, so a step that still needs it fails here first. Runs where typed-build does (pushes to
+  # main), as the replays do; each harness's pull request carries its TypeScript-against-Rust proof.
   # - conserve: three seeds, twenty years, the bot playing; every dollar reconciled (~6 min)
   rust-only:
     needs: typed-build

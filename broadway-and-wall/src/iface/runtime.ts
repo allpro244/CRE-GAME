@@ -225,6 +225,13 @@ function hold(s: GameState, c: Count): string | null {
 const UNDEF = Symbol("undefined");
 /** The arguments as Rust's arm takes them (actions/mod.rs: after the state and the town), or why they cannot cross. */
 /** Whether a screen's copy holds what the state's object holds (key order aside: a spread keeps it). */
+/** Arguments for Rust with the copies of deeds a read was handed (rustArgs "holding"), keyed by bbl. */
+type Over = unknown[] & { over?: Record<string, unknown> };
+/** The read's argument text: the plain list, or `{over: {holdings}, args}` where a copy of a deed stands in. */
+function argTextOf(args: unknown[]): string {
+  const o = (args as Over).over;
+  return o ? JSON.stringify({ over: { holdings: o }, args: [...args] }, replacer) : JSON.stringify(args, replacer);
+}
 function sameContent(a: unknown, b: unknown): boolean { return JSON.stringify(a, replacer) === JSON.stringify(b, replacer); }
 function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null = installedTown()): unknown[] | string {
   const out: unknown[] = [];
@@ -255,7 +262,12 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
         const h = v as Holding;
         // the state's own holding, or a copy of it the screen made (the same content: it crosses as the deed)
         const own = s.holdings[h.bbl];
-        if (own !== h && (!own || sameContent(own, h) === false)) return "a holding not the state's";
+        if (own !== h && (!own || sameContent(own, h) === false)) {
+          // a read on the screen's own changed copy: the copy crosses whole and stands in the deed's place for that
+          // read alone (engine-rs actions/mod.rs call_held, "over"); an action on one gets no answer
+          if (spec.ret !== "read" || typeof h.bbl !== "string") return "a holding not the state's";
+          ((out as Over).over ??= {})[h.bbl] = h;
+        }
         if (lastRef !== h.bbl) out.push(h.bbl);
         lastRef = h.bbl;
         break;
@@ -355,7 +367,7 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
   }
   // an argument the call left out is not sent: an arm can tell a bid not given from a bid given as null (buyListing)
   while (out.length && out[out.length - 1] === UNDEF) out.pop();
-  return out.map((x) => (x === UNDEF ? null : x));
+  return Object.assign(out.map((x) => (x === UNDEF ? null : x)), { over: (out as Over).over }) as Over;
 }
 
 type Answer = { v: unknown } | { why: string };
@@ -421,7 +433,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   const why = hold(s, c);
   if (why) return { why };
   let got: string;
-  const argText = JSON.stringify(args, replacer);
+  const argText = argTextOf(args);
   const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
   const known = key === null ? undefined : readMemo.get(key);
   if (known !== undefined) { c.memo++; got = known; }
@@ -577,7 +589,7 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer 
   if (!nr.town) return { why: "no town" };
   const args = rustArgs(spec, a, s, nr.town);
   if (typeof args === "string") return { why: args };
-  const argText = JSON.stringify(args, replacer);
+  const argText = argTextOf(args);
   const key = `${name}\u0001${argText}`;
   const got = nr.s === s ? nr.answers.get(key) : undefined;
   if (got !== undefined) { nr.hits++; return { v: readValue(name, spec, got, a, s, c) }; }

@@ -27,7 +27,8 @@ import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/iface/gen
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, useVacantSf, walt, notReadySf, unitStatus, unitCount, suiteSf, avgUnitSf, renewalIntent, minLettableSf, unlettableRemainderSf, autoLeaseRule, suiteFit } from "@/iface/gen/leasing";
 import { StackingList } from "@/ui/panels/StackingList";
-import { assignTenantFloors, stacksOf } from "@/iface/gen/plates";
+import { stacksOf } from "@/iface/gen/plates";
+import { assignTenantFloors } from "@/ui/panels/plates";
 import { supportableOcc } from "@/iface/gen/absorption";
 import { dscr, ltv, payOffDue, rateCapCost, capStrikeFor, prepayPenalty, equityCureNeed, ltvTested } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";

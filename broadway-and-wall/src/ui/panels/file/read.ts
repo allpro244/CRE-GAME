@@ -16,7 +16,8 @@ import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engin
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useRentableSf, flatsRollPsf, flatsAskPsf, plateOf, remainingAbatement } from "@/iface/gen/value";
-import { stacksOf, assignTenantFloors, blocksOf } from "@/iface/gen/plates";
+import { stacksOf, blocksOf } from "@/iface/gen/plates";
+import { assignTenantFloors } from "@/ui/panels/plates";
 import type { CommercialUse, SpaceBlock } from "@/shared/types/engine/plates";
 import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/iface/gen/leasing";
 import { currentAskPsfYr } from "@/iface/gen/absorption";

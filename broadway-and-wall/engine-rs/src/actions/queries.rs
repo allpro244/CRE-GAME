@@ -70,7 +70,17 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         "operatingStatement" => {
             let m = num(args, 1);
-            or_null(with_held(s, &b, |rec, h| serde_json::to_value(holding::operating_statement(rec, &s.econ, &holding::HoldView::of(h), m)).unwrap()))
+            // each line through jn: a NaN or an infinity (a building with no rentable area) crosses as the marked
+            // string the switch reads back as the number, where serde would write null
+            or_null(with_held(s, &b, |rec, h| {
+                let o = holding::operating_statement(rec, &s.econ, &holding::HoldView::of(h), m);
+                let mut v = serde_json::Map::new();
+                for (k, x) in [("baseRent", o.base_rent), ("freeRent", o.free_rent), ("recoveredOpex", o.recoveredOpex),
+                    ("recoveredTax", o.recoveredTax), ("egi", o.egi), ("opex", o.opex), ("mgmt", o.mgmt), ("reserve", o.reserve),
+                    ("tax", o.tax), ("noi", o.noi), ("groundRent", o.groundRent), ("leasedSf", o.leasedSf), ("vacantSf", o.vacantSf),
+                    ("leakage", o.leakage), ("opexPsf", o.opexPsf), ("taxPsf", o.taxPsf)] { v.insert(k.into(), super::jn(x)); }
+                Value::Object(v)
+            }))
         }
         // (t): the holding's tenant at the index
         "recoveryOf" => {

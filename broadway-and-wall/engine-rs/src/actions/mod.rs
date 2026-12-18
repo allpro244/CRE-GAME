@@ -294,7 +294,30 @@ pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
         // a read answers on the held state itself, with no copy: rs-action --held proves every read arm leaves the
         // state as it was (each later case finds the held state the first one left); a copy per read cost the page
         // ~5 ms a call on a 2-month state (tools/iface-probe.mjs)
-        if read { return answer_read(name, s, args); }
+        if read {
+            // A READ ON A SCREEN'S OWN COPY OF A DEED (src/iface/runtime.ts "holding", a copy whose content is not the
+            // state's): `{"over": {"holdings": {bbl: holding}}, "args": [...]}`. The copy stands in the deed's place for
+            // this one read and the state's own deed is put back after, its views dropped both times (new_hold), so the
+            // read sees exactly what TypeScript's call on the copy saw.
+            if args.starts_with('{') {
+                let v: Value = serde_json::from_str(args).map_err(|e| format!("args: {e}"))?;
+                let inner = serde_json::to_string(v.get("args").unwrap_or(&Value::Null)).map_err(|e| e.to_string())?;
+                let mut put: Vec<(String, Option<crate::state::types::Holding>)> = Vec::new();
+                if let Some(over) = v.get("over").and_then(|o| o.get("holdings")).and_then(Value::as_object) {
+                    for (b, h) in over {
+                        let h: crate::state::types::Holding = serde_json::from_value(h.clone()).map_err(|e| format!("holding {b}: {e}"))?;
+                        put.push((b.clone(), s.holdings.get(b).cloned()));
+                        s.holdings.set(b, h);
+                    }
+                }
+                crate::month::heldviews::new_hold();
+                let out = answer_read(name, s, &inner);
+                for (b, was) in put.into_iter().rev() { match was { Some(h) => s.holdings.set(&b, h), None => { s.holdings.remove(&b); } } }
+                crate::month::heldviews::new_hold();
+                return out;
+            }
+            return answer_read(name, s, args);
+        }
         let before = serde_json::to_string(&*s).map_err(|e| format!("write: {e}"))?;
         // an action works on TypeScript's fresh copy (cloneState), whose views start empty: so do the held state's
         // (month/heldviews.rs), and again after it if it changed the state, which is then a new object to the page

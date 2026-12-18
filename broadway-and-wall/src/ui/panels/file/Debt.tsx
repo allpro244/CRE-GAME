@@ -19,7 +19,7 @@ import {
   dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote,
   capPremiumOn, ltvTested, type RefiQuote,
 } from "@/engine/debt";
-import { recastPayment } from "@/engine/amortize";
+import { recastPayment } from "@/shared/amortize";
 import { fundableNow } from "@/engine/credit";
 import { consentFor } from "@/engine/vehicles";
 import { annualPayment } from "@/ui/panels/shared";

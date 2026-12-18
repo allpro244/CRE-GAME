@@ -145,7 +145,8 @@ if (CHECK) {
   const onDisk = !existsSync(GEN) ? [] : readdirSync(GEN, { recursive: true }).filter((p) => String(p).endsWith(".ts"));
   const have = onDisk.flatMap((p) => [...readFileSync(join(GEN, String(p)), "utf8").matchAll(/^export const (\w+):/gm)].map((m) => m[1]));
   const gone = have.filter((n) => !arms.has(n));
-  const notYet = wrapped.filter((k) => !have.includes(k.split(":")[1]));
+  // (an arm HAND skips on purpose, with its reason, is not one waiting for a regeneration)
+  const notYet = wrapped.filter((k) => !have.includes(k.split(":")[1]) && !HAND[k]?.skip);
   if (gone.length) { console.error(`rs-iface-gen: wrappers whose Rust arm is gone: ${gone.join(", ")} (node tools/rs-iface-gen.mjs)`); process.exit(1); }
   console.log(`rs-iface-gen: ${have.length} wrappers, each with its Rust arm; ${notYet.length} arms not yet wrapped (they answer in TypeScript until gen/ is regenerated)`);
   process.exit(0);

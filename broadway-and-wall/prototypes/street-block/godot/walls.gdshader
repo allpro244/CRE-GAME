@@ -24,6 +24,7 @@ uniform sampler2DArray tex_nor : hint_normal, filter_linear_mipmap_anisotropic, 
 uniform sampler2DArray tex_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_shutter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divides by it)
+uniform ivec2 revival_ids;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
@@ -276,6 +277,7 @@ vec4 graffiti(vec2 p, float seed) {
 
 // Everything a fragment of wall needs to know, worked out once in fragment().
 struct Ctx {
+	bool revival;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1; bool quoins;
@@ -1144,6 +1146,18 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (c.gk == G_DOOR) {
 				// a panelled door (a pair on a wide stoop), the upper panels glazed, a transom light above
 				float tz = dh - 0.5;
+				// Federal fanlight, Queen Anne leaded glass and paired brownstone doors.
+				if (c.kind == K_BRICK && !c.revival && g.y > tz) {
+					vec2 fan = vec2(g.x / dw, (g.y - tz) / 0.5);
+					if (length(fan) > 0.91 || fan.y < 0.08 || abs(sin(6.0 * atan(fan.y,fan.x))) < 0.09) return flat_surf(c.tr,0.5);
+					return flat_surf(c.FD.rgb,0.12);
+				}
+				if (c.kind == K_ROMAN && g.y > tz) {
+					vec2 pane = vec2(g.x,g.y-tz)*4.0;
+					float lead = abs(fract(pane.x+pane.y)-0.5)+abs(fract(pane.x-pane.y)-0.5);
+					return flat_surf(lead < 0.44 ? c.accent : (lead < 0.54 ? c.frame : c.tr*0.6),0.23);
+				}
+				if (c.kind == K_STONE && abs(g.x)<0.035 && g.y<tz) return flat_surf(c.frame*0.6,0.65);
 				if (g.y > tz) {
 					if (abs(g.y - tz) < 0.05 || abs(g.x) > dw - 0.05 || g.y > dh - 0.05) return flat_surf(c.frame * 1.2 + 0.05, 0.5);
 					if (abs(fract(g.x / (dw * 0.5)) - 0.5) > 0.46) return flat_surf(c.frame * 1.2 + 0.05, 0.5);   // the transom's bars
@@ -1504,6 +1518,31 @@ Surf storey(Ctx c, Surf S) {
 			float ya = y1 - 0.22 * hw * (q.x / hw) * (q.x / hw);
 			if (abs(q.x) < hw + 0.06 && c.py > ya && c.py < ya + 0.24) { W.alb = c.wall * 0.88 * (fract(q.x * 9.0) < 0.15 ? 0.7 : 1.0); }   // a brick arch, headers on end
 		}
+		// Renaissance Revival: limestone drip caps over recessed lintels and paired sill consoles.
+		if (c.revival && c.fl >= 1.0) {
+			float x = abs(qx);
+			float h = c.py - y1;
+			float drop = y0 - c.py;
+			vec3 stone = c.tr * vec3(1.0, 0.93, 0.81);
+			if (h > 0.0 && h < 0.36 && x < ow + 0.19) {
+				float edge = ow + 0.19 - x;
+				if (h > 0.26) {
+					W = flat_surf(stone * (h > 0.33 ? 1.2 : (h < 0.29 ? 0.36 : 0.93)), 0.73);
+				} else if (edge > 0.05) {
+					float inset = min(edge - 0.05, min(h, 0.26 - h));
+					float relief = inset < 0.035 ? 0.59 : (inset < 0.07 ? 0.94 : 0.68);
+					if (x < 0.09 + h * 0.22) relief = 1.03;
+					W = flat_surf(stone * relief, 0.8);
+				}
+			}
+			if (drop > 0.09 && drop < 0.32 && abs(x - ow + 0.09) < 0.09 - drop * 0.12) {
+				W = flat_surf(stone * (drop < 0.15 ? 0.38 : 0.75), 0.8);
+			}
+			// String course above the stone base, with a shadow below the lip.
+			if (c.fl == 1.0 && c.py < 0.18) {
+				W = flat_surf(stone * (c.py < 0.04 ? 0.34 : (c.py > 0.145 ? 1.15 : 0.82)), 0.78);
+			}
+		}
 		// shutters either side of the window
 		if (c.shutters && c.py > y0 && c.py < y1 && abs(qx) > ow + 0.04 && abs(qx) < ow * 1.95) {
 			W.alb = c.accent * (fract(c.py / 0.07) < 0.3 ? 0.65 : 1.0) * (abs(abs(qx) - ow * 1.5) < 0.02 ? 0.6 : 1.0);
@@ -1826,6 +1865,7 @@ void fragment() {
 	vec4 FE = fam_e[fid]; vec4 FF = fam_f[fid]; vec4 FG = fam_g[fid];
 
 	Ctx c;
+	c.revival = fid == revival_ids.x || fid == revival_ids.y;
 	c.m = m; c.len = len; c.top = top;
 	c.kind = int(FC.x); c.shape = int(FC.y); c.lint = int(FC.z);
 	c.gk = int(round(v_c0.y)); c.door_at = v_c0.z; c.seed = v_c0.w;
@@ -1848,12 +1888,16 @@ void fragment() {
 	vec3 broad = vec3(1.0);
 	if (render_l) {
 		vec3 bl = textureLod(tex_diff, tuv, 4.0).rgb;
+		if (OUTPUT_IS_SRGB) bl = pow(bl, vec3(2.2));
 		// render's broad patchiness up to 25%; stone panels (layer 7) only 5%, they come from one quarry
 		float bk = int(layer) == 7 ? 0.05 : 0.25;
 		broad = vec3(clamp(lum(bl) / max(lum(tex_avg[int(layer)]), 0.04), 1.0 - bk, 1.0 + bk));
 		tuv.xy *= 4.0;
 	}
-	vec3 tex = texture(tex_diff, tuv).rgb * broad;
+	vec3 tex = texture(tex_diff, tuv).rgb;
+	// Compatibility samples sRGB directly. Match the linear texture averages and palette.
+	if (OUTPUT_IS_SRGB) tex = pow(tex, vec3(2.2));
+	tex *= broad;
 	vec3 avg = tex_avg[int(layer)];
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
 	vec3 arm = texture(tex_arm, tuv).rgb;
@@ -2026,7 +2070,7 @@ void fragment() {
 			R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), sn);
 		}
 	}
-	ALBEDO = R.alb;
+	ALBEDO = OUTPUT_IS_SRGB ? pow(max(R.alb, vec3(0.0)), vec3(1.0 / 2.2)) : R.alb;
 	EMISSION = R.emi;
 	ROUGHNESS = R.rough;
 	METALLIC = R.metal;

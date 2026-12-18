@@ -10,7 +10,7 @@ Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches
 - **Don't make the owner wait.** Never leave a job past ~2x its expected time; tell the owner when you pass it, with what is left. Never hand the owner something you could do yourself.
 - **Check the machine first.** "On my PC", "my graphics card", Windows: a cloud container can't do it. Say so in the first reply. The PC benchmark exists: `broadway-and-wall/prototypes/street-block/BENCH.md`.
 - **Godot in the cloud is for "does it work", never "how fast"** (software rendering, ~0.5 fps). Smallest town, one or two short runs (`tools/bootstrap.sh`, then `tools/godot-web.mjs`).
-- **"Merge" means merge** once the `smoke` CI job is green; the Rust replay jobs are not the gate.
+- **Agents merge their own PRs; the owner does not merge.** "Merge" means merge once the `smoke` CI job is green; the Rust replay jobs are not the gate.
 - **Every PC, average to powerful:** same game, only faster or slower. A month is byte-identical on any core count; graphics scale, the simulation never does. Before engine, month, app or graphics work: `broadway-and-wall/CPU_SCALING_PLAN.md`.
 - **Save tokens:** read only what the task needs (`docs/INDEX.md` names one plan per topic; never `archive/` unless asked); Grep or `sed -n` ranges over whole large docs; pipe long output through `tail`; subagents only for parallel work; long-lived facts go in repo files, not Claude memory; one task per session.
 

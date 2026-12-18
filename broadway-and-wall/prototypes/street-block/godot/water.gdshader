@@ -1,5 +1,5 @@
 // Harbour water (world.gd's sea and shallows; atmosphere.gd sets wind and colour).
-// One flat quad: the waves are normals only, two scrolling noise layers in world
+// One flat quad: analytic swell and wind ripples perturb the normal in world
 // space, so the sky, the sun's glitter and (tier 2) the city in SSR ride on them.
 shader_type spatial;
 render_mode cull_back;
@@ -11,7 +11,7 @@ uniform vec3 horizon : source_color = vec3(0.66, 0.78, 0.92);
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;
 uniform float chop = 0.55;        // wave strength (wind)
-uniform float wave_m = 9.0;       // metres per large wave
+uniform float wave_m = 9.0;       // reference scale for the ripple spectrum
 // the shore (atmosphere.gd _shore_field): R near (~8 m), G far (~30 m), B soft shore, A tight (~4 m)
 uniform sampler2D shore_near : hint_default_black, filter_linear, repeat_disable;
 uniform sampler2D shore_far : hint_default_black, filter_linear, repeat_disable;
@@ -31,12 +31,20 @@ uniform vec3 sun_direction;
 uniform vec3 sun_tint : source_color = vec3(1.0,0.94,0.83);
 uniform bool cross_swell = false;
 
-float waves(vec2 p) {
-	// ripples only (in units of wave_m): the swell is analytic, below
-	float t = TIME;
-	return vnoise(p * 2.3 - vec2(t * 0.11, -t * 0.21)) * 0.5
-		+ vnoise(p * 5.1 + vec2(-t * 0.3, t * 0.25)) * 0.3
-		+ vnoise(p * 11.7 + vec2(t * 0.45, -t * 0.38)) * 0.2;
+// Analytic gradient of a smooth noise cell. Each band costs four hashes
+// instead of evaluating the full height field three times per normal.
+vec2 ripple_slope(vec2 p, float span) {
+	float keep = 1.0-smoothstep(0.24,1.35,span);
+	if (keep<=0.0) return vec2(0.0);
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f*f*(3.0-2.0*f);
+	float a = hash12(i);
+	float b = hash12(i+vec2(1.0,0.0));
+	float c = hash12(i+vec2(0.0,1.0));
+	float d = hash12(i+vec2(1.0));
+	vec2 delta = vec2(mix(b-a,d-c,u.y),mix(c-a,d-b,u.x));
+	return keep*delta*6.0*f*(1.0-f);
 }
 
 // Long, soft swell: four sine trains (x, z in metres) with deep-water speeds
@@ -72,13 +80,13 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz / wave_m;
-	float e = 0.02;
+	vec2 dx = dFdx(p);
+	vec2 dy = dFdy(p);
 	float dist = length(wpos - CAMERA_POSITION_WORLD);
-	// ripples on top of the swell, soft and fading with distance (far water reads calm, no mottling)
+	// Use the longest projected edge of a pixel. The near capillary
+	// waves fade first, while broader wind ripples still break up swell.
 	vec2 footprint = fwidth(wpos.xz);
-	float rk = (1.0-smoothstep(0.12,1.4,length(footprint))) * chop * 0.35 * mix(0.5, 1.0, smoothstep(30.0, 200.0, dist)) * (1.0 - smoothstep(60.0, 600.0, dist));   // gentle up close
-	// the swell fades out with distance (a pixel there spans whole wavelengths: it would
-	// alias into stripes); far water gets rougher instead, so it keeps a soft sheen
+	float span = max(length(dx),length(dy));
 	float far_w = smoothstep(180.0, 1100.0, dist);
 	// Beyond the small waves, groups of wind ripples break up the reflection.
 	// Filter their slopes as the pixel footprint grows toward the horizon.
@@ -88,14 +96,17 @@ void fragment() {
 	float wave = vnoise(q + gust * 2.0) - 0.5;
 	float detail = 1.0 - smoothstep(0.45, 2.8, length(fwidth(q)));
 	float wind_strength = 0.72+0.56*gust;
-	vec2 slope = swell(wpos.xz,footprint)*chop*wind_strength*1.42;
-	if (rk > 0.0) {
-		float h0 = waves(p);
-		float hx = waves(p + vec2(e, 0.0));
-		float hz = waves(p + vec2(0.0, e));
-		slope += vec2(hx - h0, hz - h0) * (rk * 4.0 / (wave_m * e));
-	}
-	slope += chop * far_w * vec2(wave, vnoise(q.yx * 0.56) - 0.5) * (0.19 * detail);
+	vec2 slope = swell(wpos.xz,footprint)*chop*wind_strength*mix(1.23,0.84,far_w);
+	vec2 ripple = ripple_slope(p*11.7+vec2(0.45,-0.38)*TIME,span*11.7)*0.18;
+	ripple += ripple_slope(p*5.1+vec2(-0.30,0.25)*TIME,span*5.1)*0.15;
+	ripple += ripple_slope(p*2.3-vec2(0.11,-0.21)*TIME,span*2.3)*0.12;
+	// Rotate the longer band so its crests do not follow the grid.
+	mat2 turn = mat2(vec2(0.8,-0.6),vec2(0.6,0.8));
+	vec2 drift = vec2(0.135,-0.063)*TIME;
+	ripple += transpose(turn)*ripple_slope(turn*p*1.13-drift,span*1.13)*0.082;
+	ripple += ripple_slope(p*0.54-drift*0.65,span*0.54)*0.047;
+	slope += ripple*wind_strength*chop*mix(0.55,0.88,smoothstep(32.0,190.0,dist));
+	slope += chop*far_w*vec2(wave,vnoise(q.yx*0.56)-0.5)*(0.115*detail);
 	vec3 n_world = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// payload metres (x east, y north) from world (x east, z south)
@@ -159,7 +170,7 @@ void fragment() {
 	float bank = cloud_bank(cloud_plane(r, TIME));
 	float sky_light = smoothstep(0.48, 0.68, bank + cloud_cover * 0.11);
 	vec3 reflected = mix(sky_tint*0.67,horizon*0.78,sky_light);
-	reflected *= 0.84 + gust*0.32 + wave*detail*0.39;
+	reflected *= 0.88 + gust*0.24 + wave*detail*0.23;
 	vec3 distant = sea_at_distance(ray,sun_direction);
 	reflected = mix(reflected,distant,smoothstep(0.72,1.0,grazing)*0.60);
 	// Leave the quayside probe visible under the screen-space reflection.
@@ -170,5 +181,7 @@ void fragment() {
 	float glint = pow(clamp(dot(reflect(ray, n_world), sun_direction), 0.0, 1.0), 420.0);
 	EMISSION = sun_tint * 0.46 * glint * (1.0 - smoothstep(0.3, 0.8, cloud_cover)) * detail * (1.0 - foam) * (1.0 - frozen);
 	// Hide the map camera's 9 km clip while keeping a defined waterline.
-	FOG = vec4(distant,smoothstep(2450.0,8200.0,dist));
+	// Feather the transition through wind patches before the far clip.
+	float path = dist*(1.0+0.24*(gust-0.5));
+	FOG = vec4(distant,smoothstep(1150.0,7700.0,path));
 }

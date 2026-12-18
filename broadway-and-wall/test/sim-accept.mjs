@@ -34,8 +34,10 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeSuite } from "./accept-lib.mjs";
+import { harnessEngine } from "./rs-engine.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+// the game on Rust (test/rs-engine.mjs)
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
@@ -108,6 +110,7 @@ function keepAlive(g) {
   g.cash = 50_000_000;
   g.insolventMs = 0;
   g.gameOver = null;
+  E.touched?.(g);   // an edit in place: a Rust engine holding the state reads it again
   return g;
 }
 
@@ -369,7 +372,8 @@ function macroRunRaw(seed, months) {
     const walk = (g, glut) => {
       const p = JSON.parse(JSON.stringify(parcels));
       let s2 = JSON.parse(JSON.stringify(g));
-      if (glut) E.addStock(s2.econ, "office", 4_000_000);
+      // a copy no call has seen: name it as the state addStock's econ belongs to (the engine edits that state's econ)
+      if (glut) { E.use?.(s2); E.addStock(s2.econ, "office", 4_000_000); }
       const t = [];
       for (let m = 0; m < 144; m++) {
         s2 = keepAlive(E.advanceQuarter(s2, p, bbls, adjacency));

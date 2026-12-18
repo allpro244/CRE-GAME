@@ -25,8 +25,10 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeSuite } from "./accept-lib.mjs";
+import { harnessEngine } from "./rs-engine.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+// the game on Rust (test/rs-engine.mjs)
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
@@ -83,6 +85,7 @@ const rollOf = (g, bbl) => {
       g.holdings[bbl].tenants = [];
       g.holdings[bbl].makeReady = [];
       g.holdings[bbl].broker = true;
+      E.touched?.(g);
     }
     const MO = 144;
     const to80 = { [lo.bbl]: null, [hi.bbl]: null };
@@ -138,6 +141,7 @@ const rollOf = (g, bbl) => {
   g.built[site.bbl] = { class: "office", mix: { office: 1 }, bldgArea: addSf, floors: 20, yearBuilt: 2002 };
   g.holdings[site.bbl].tenants = [];
   g.holdings[site.bbl].broker = true;
+  E.touched?.(g);   // edits in place: a Rust engine holding the state reads it again
   E.addStock(g.econ, "office", addSf);
   // occupancy of the standing office stock around it, before
   const nbhood = bbls.map((b) => E.resolveRec(parcels, g, b))
@@ -412,6 +416,7 @@ const rollOf = (g, bbl) => {
       g.holdings[bbl].tenants = [];
       g.holdings[bbl].makeReady = [];
       g.holdings[bbl].broker = true;
+      E.touched?.(g);
     }
     const seen = { [mid30.bbl]: new Set(), [mid70.bbl]: new Set() };
     for (let m = 0; m < 48; m++) {

@@ -18,6 +18,7 @@ import { usd } from "@/ui/format";
 import { bankStatement } from "@/ui/panels/NotesPage";
 import { useDeskView, openViewOn } from "@/ui/deskView";
 import "@/ui/cleanup-capital.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * EVERY LENDER, ON THE RECORD, AT ANY TIME.
@@ -71,6 +72,7 @@ function Section({ title, children, note, tip }: { title: string; children: Reac
 }
 
 export function BanksPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const lenders = game.lenders ?? [];
   const names = lenders.map((l) => l.name);
@@ -135,6 +137,7 @@ export function BanksPage() {
 }
 
 function BankFile({ l }: { l: Lender }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);

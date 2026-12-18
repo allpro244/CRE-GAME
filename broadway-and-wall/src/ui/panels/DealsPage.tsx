@@ -20,6 +20,8 @@ import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { leasingDeskName, loiRead, saleOfferRead } from "@/ui/advisor";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 /** The card's figures, one read per letter, shared by the card and the side-by-side marks. */
 export function loiFigures(game: GameState, parcels: ParcelTable, loi: LOI) {
@@ -54,6 +56,7 @@ function leasableLettable(rec: import("@/data/types").ParcelRecord, loi: LOI): n
  * cost to sign), only where the letters differ.
  */
 export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const sorted = [...lois].sort((a, b) => (b.referred ? 1 : 0) - (a.referred ? 1 : 0)
@@ -106,6 +109,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
 }
 
 export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; go: (bbl: string) => void; best?: Set<string> }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const loiFocusId = useStore((s) => s.loiFocusId);
@@ -132,7 +136,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
   const theirNe = openingNe(loi);
   const bump = bumpOf(loi);
   const nowNe = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bump);
-  const F = useMemo(() => loiFigures(game, parcels, loi), [game, parcels, loi]);
+  const F = useMemo(() => loiFigures(game, parcels, loi), [nativeReadsVersion(), game, parcels, loi]);
   // WHO ELSE IS CHASING THIS SPACE. The entire point of a tour is that you can
   // only have one of them, so the card has to say so before you press Accept.
   const rivalsOnTour = loi.tourId === undefined ? 0
@@ -274,6 +278,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/engine/types").LOI; 
  * once. That third button is the whole of selling well.
  */
 export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: (bbl: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const { acceptOffer, declineOffer, counterSale, takeBid } = useStore.getState();
@@ -445,6 +450,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
 }
 
 export function DealsPage() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.focus);
@@ -744,6 +750,7 @@ export function DealsPage() {
  * reads the new shell's Pipeline › Building table makes.
  */
 function DevJobs({ go }: { go: (bbl: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   // one read of a job, shared with the property file's job bench (file/job.ts): the two cannot disagree

@@ -52,6 +52,7 @@ import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
 import { ScoreBreakdown } from "./ScoreCard";
+import { useNativeReads } from "@/state/nativeReads";
 
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
 // ONE MARKET RENT (playtest 2026-12-07: the card said "market $19.80" and this
@@ -182,6 +183,7 @@ function PctSlider({ v, set, label }: { v: number; set: (n: number) => void; lab
 }
 
 function AskLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const uses = usesOf(rec) as BuiltClass[];
   const saved = uses.map((u) => askPctOfStance(stanceOf(h, u)));
@@ -273,6 +275,7 @@ function AskLever({ f, game, parcels }: P) {
 }
 
 function LettersLever({ f, game }: P) {
+  useNativeReads();
   const { h, bbl } = f;
   const own = h.autoCaps ?? {};
   const firm = game.autoCaps ?? {};
@@ -343,6 +346,7 @@ function MinSizeLever({ f }: P) {
 }
 
 function BrokerLever({ f, game }: P) {
+  useNativeReads();
   const { h, bbl } = f;
   // THE SAME SUM EVERY FIRM ON THE STREET DOES (leasing.ts exclusivePays): how
   // many months sooner a house would let the biggest empty leg, against what
@@ -383,6 +387,7 @@ function specLeg(f: FileRead) {
 }
 
 function SpecLever({ f, game }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const spec = h.specSuites;
   const leg = specLeg(f);
@@ -437,6 +442,7 @@ function FloorsLever({ f }: P) {
 }
 
 function RenewLever({ f, game }: P) {
+  useNativeReads();
   const { h, bbl } = f;
   const rows = f.tenants.filter((x) => x.extend).sort((a, b) => (b.extend!.current - b.extend!.market) - (a.extend!.current - a.extend!.market));
   const w0 = walt(h, game.month);
@@ -467,6 +473,7 @@ function RenewLever({ f, game }: P) {
 }
 
 function EmptyLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const [ask, setAsk] = useState(false);
   useEffect(() => setAsk(false), [bbl]);
@@ -540,6 +547,7 @@ function EmptyLever({ f, game, parcels }: P) {
 const perYr = (d: number) => (Math.round(d) === 0 ? "same cost" : d > 0 ? `${usd(d)}/yr more` : `${usd(-d)}/yr less`);
 
 function ServiceLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const saved = (h.service ?? 0) as -1 | 0 | 1;
   const [d, setD] = useState(saved);
@@ -565,6 +573,7 @@ function ServiceLever({ f, game, parcels }: P) {
 }
 
 function PlanLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const saved = (h.plan ?? 1) as 0 | 1;
   const [d, setD] = useState(saved);
@@ -600,6 +609,7 @@ function PlanLever({ f, game, parcels }: P) {
 
 /** THE NEXT TEN YEARS (BUILDING_QUALITY_PLAN.md §4.6): each part's due date and its job at today's price, on the upkeep shown (capplan.ts partSchedule). */
 function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const rows = partSchedule(game, rec, { ...h, plan }, gav, 10);
   const total = rows.reduce((a, r) => a + r.cost, 0);
@@ -625,6 +635,7 @@ function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
 }
 
 export function WorksLever({ f, game }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   // the grade each part would be replaced at: like for like unless picked (PR 14)
   const [pick, setPick] = useState<Record<string, number>>({});
@@ -668,6 +679,7 @@ export function WorksLever({ f, game }: P) {
 }
 
 function GutLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const cost = renovationCost(rec, game.econ);
   const purse = spendable(game, parcels).total;
@@ -691,6 +703,7 @@ function GutLever({ f, game, parcels }: P) {
 }
 
 function TaxLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   // the bill, and the owner's share of it once tenants have reimbursed theirs: the engine's own two figures
   const bill = grossTaxYr(rec, h, game.econ), mine = propertyTaxYr(rec, h, game.econ);
@@ -729,6 +742,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
   mode: Exclude<BenchMode, "todo">; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; setLens: (l: Lens) => void;
   onBench?: (mode: BenchMode, lever?: LeverKey) => void;
 }) {
+  useNativeReads();
   if (mode === "debt") return <DebtBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   if (mode === "sale") return <SaleBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} />;
   const { rec, h, bbl } = f;

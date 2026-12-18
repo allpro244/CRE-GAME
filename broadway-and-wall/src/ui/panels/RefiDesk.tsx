@@ -14,6 +14,7 @@ import { usd, pct } from "@/ui/format";
 import { annualPayment, ltvCeilingWord, Row, Verdict } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** Both liens' prepayment penalties at today's rates — what `refinance` adds to the fee. */
 function breakCost(game: GameState, h: Holding | undefined): number {
@@ -23,6 +24,7 @@ function breakCost(game: GameState, h: Holding | undefined): number {
 }
 
 export function RefiSection({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const { refi, placeMezz, acceptPrivateBorrowQuote, declinePrivateBorrowQuote } = useStore.getState();
@@ -487,6 +489,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
  * advances most.
  */
 export function RefiGlance({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const holding = game.holdings[bbl];

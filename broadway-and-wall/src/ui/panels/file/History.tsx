@@ -17,6 +17,7 @@
  * Every figure is the engine's own record: h.hist (stamped each quarter),
  * propertyTimeline, returnsToDate.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, useContext, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { type GameState } from "@/engine/types";
 import { monthLabel } from "@/shared/types";
@@ -27,6 +28,7 @@ import type { PropertyEvent } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import type { FileRead } from "./read";
 import { Effect } from "./Bench";
+import { useNativeReads } from "@/state/nativeReads";
 
 type Metric = "noi" | "occ" | "rent";
 const METRICS: { key: Metric; label: string; i: number; fmt: (v: number) => string }[] = [
@@ -49,10 +51,11 @@ export function useHistSel() {
 }
 
 export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {
+  useNativeReads();
   const ctx = useContext(HistCtx);
   const { h, bbl } = f;
   const rows = h.hist ?? [];
-  const events = useMemo(() => propertyTimeline(game, bbl), [game, bbl]);
+  const events = useMemo(() => propertyTimeline(game, bbl), [nativeReadsVersion(), game, bbl]);
   const [metric, setMetric] = useState<Metric>(f.built ? "noi" : "noi");
   const [at, setAt] = useState<number | null>(null);
   const svg = useRef<SVGSVGElement | null>(null);
@@ -130,10 +133,11 @@ export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {
 }
 
 export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const ctx = useContext(HistCtx);
   const { h, bbl } = f;
-  const events = useMemo(() => propertyTimeline(game, bbl), [game, bbl]);
-  const ret = useMemo(() => returnsToDate(game, parcels).find((r) => r.bbl === bbl) ?? null, [game, parcels, bbl]);
+  const events = useMemo(() => propertyTimeline(game, bbl), [nativeReadsVersion(), game, bbl]);
+  const ret = useMemo(() => returnsToDate(game, parcels).find((r) => r.bbl === bbl) ?? null, [nativeReadsVersion(), game, parcels, bbl]);
   const rows = h.hist ?? [];
   const first = rows[0], last = rows[rows.length - 1];
   const yrs = first && last ? Math.max(0.25, (last[0] - first[0]) / 12) : 0;

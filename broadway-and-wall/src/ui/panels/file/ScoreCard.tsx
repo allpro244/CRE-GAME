@@ -4,6 +4,7 @@
  * Read off engine/value.ts scoreCard; this file does no arithmetic of its own
  * beyond showing the weights.
  */
+import { demandNow } from "@/engine/demand";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
 import type { Holding, GameState } from "@/shared/engineTypes";
@@ -12,6 +13,7 @@ import { scoreCard, buildTier, condScore100, partDueM, partLifeM, partEffAgeM, r
 import { BUILDING_WEIGHTS, PART_IDS, PART_LABEL, PART_WEIGHT } from "@/shared/value";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pct = (w: number) => `${Math.round(w * 100)}%`;
 
@@ -38,6 +40,7 @@ function newerNote(game: GameState, parcels: ParcelTable | null, rec: ParcelReco
 }
 
 export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding; game: GameState }) {
+  useNativeReads();
   const parcels = useStore((st) => st.parcels);
   const c = scoreCard(rec, game.econ, undefined, h.condIdx);
   const b = c.building;
@@ -49,7 +52,7 @@ export function ScoreBreakdown({ rec, h, game }: { rec: ParcelRecord; h: Holding
         Overall <b>{c.overall}</b>
         <span className="pf-sc-hint">what tenants shop on</span>
       </div>
-      <Line k="Location" v={c.location} w={c.locWeight} note="the address" />
+      <Line k="Location" v={c.location} w={c.locWeight} note={`the address as tenants rank it${rec.class === "retail" ? " (its walk-in draw)" : ""}; live demand here is ${Math.round(demandNow(game, rec))}, as on the map`} />
       {b && <>
         <Line k="Building" v={b.score} w={1 - c.locWeight} note={b.grade === "Trophy" ? "a Trophy building" : `a Class ${b.grade} building`} />
         <Line sub k="Bones" v={b.bones} w={BUILDING_WEIGHTS.bones} note={`${buildTier(rec.buildSpec).label} build: plates, height, structure (permanent)`} />

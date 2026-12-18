@@ -28,6 +28,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
@@ -85,6 +86,7 @@ import { AssetHistory } from "@/ui/panels/PropertyDesks";
 import { Vital } from "./PropertyFile";
 import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number, d = 2) => `${(x * 100).toFixed(d)}%`;
 const signedPc = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`;
@@ -136,10 +138,11 @@ const STEPS = ["Look", "Offer", "Under contract", "Close"];
 // ---------------------------------------------------------------- the file
 
 export function BuyFile({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const adjacency = useStore((s) => s.adjacency);
-  const rec = useMemo(() => resolveRec(parcels, game, bbl), [parcels, game, bbl]);
+  const rec = useMemo(() => resolveRec(parcels, game, bbl), [nativeReadsVersion(), parcels, game, bbl]);
   const siteSel = useSiteSel();
   const [drawer, setDrawer] = useState<"memo" | "history" | null>(null);
   if (!rec) return <div className="hint">Nothing to show for this lot.</div>;
@@ -162,6 +165,7 @@ export function BuyFile({ bbl }: { bbl: string }) {
 function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
   rec: ParcelRecord; bbl: string; game: GameState; phase: Phase; listed: boolean; onDrawer: (t: "memo" | "history") => void;
 }) {
+  useNativeReads();
   const watching = !!game.watch?.includes(bbl);
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
@@ -205,6 +209,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
  * A building the commission has calendared says when it votes.
  */
 function LandmarkBanner({ bbl, game, parcels }: { bbl: string; game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const designated = game.landmarks?.[bbl] !== undefined;
   const cal = game.landmarkCalendar?.[bbl];
   if (!designated && !cal) return null;
@@ -244,6 +249,7 @@ const SellerOpen = createContext<() => void>(() => {});
 type BuyLeverKey = "seller" | "roll" | null;
 
 function OwnerName({ seller, game, bbl }: { seller: Seller; game: GameState; bbl: string }) {
+  useNativeReads();
   const openSeller = useContext(SellerOpen);
   const firm = ownerOf(game, bbl);
   if (firm && firm.failedM === undefined) {
@@ -258,13 +264,14 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   rec: ParcelRecord; bbl: string; game: GameState; parcels: ParcelTable; built: boolean; phase: Phase;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"];
 }) {
+  useNativeReads();
   const listing = game.listings.find((l) => l.bbl === bbl);
-  const memo = useMemo(() => readMemo(game, parcels, rec, bbl), [game, parcels, rec, bbl]);
+  const memo = useMemo(() => readMemo(game, parcels, rec, bbl), [nativeReadsVersion(), game, parcels, rec, bbl]);
   const value = memo.value;
   const ap = appraise(bbl, value);
   const anchor = anchorOf(phase, listing?.ask, ap.mid);
   const grade = gradeOf(game, rec);
-  const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [game, rec, bbl, grade, parcels, built]);
+  const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [nativeReadsVersion(), game, rec, bbl, grade, parcels, built]);
   const seller = sellerOf(game, parcels, bbl);
   const [lever, setLever] = useState<BuyLeverKey>(null);
   const openSeller = useCallback(() => {
@@ -276,7 +283,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // scatter and the offer button all read it. It follows the conversation:
   // each time a round lands it starts from what you last said.
   const talks = phase.k === "talks" ? phase.t : null;
-  const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [game, parcels, bbl, listing, phase.k]);
+  const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [nativeReadsVersion(), game, parcels, bbl, listing, phase.k]);
   const blindMode = phase.k === "blind";
   const namedMode = phase.k === "named";
   const start = talks ? Math.round(talks.yourPrice)
@@ -307,7 +314,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const step = blindMode ? 1000 : nicePriceStep(anchor);
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid));
 
-  const ip = useMemo(() => inPlace(rec, game, bbl, px), [rec, game, bbl, px]);
+  const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
 
   return (
@@ -372,6 +379,7 @@ function Tag({ known }: { known: boolean }) {
 }
 
 function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bbl: string }) {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const o = ownerAt(game, parcels, bbl);
   const prof = sellerText(seller.kind);
@@ -386,6 +394,7 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
   memo: ReturnType<typeof readMemo>; ip: ReturnType<typeof inPlace>; px: number; mktCap: number; seller: Seller;
   anchor: number; phase: Phase; listingAsk?: number; ap: Ap; rec: ParcelRecord;
 }) {
+  useNativeReads();
   const game = useHeldGame(memo.bbl);
   const known = memo.disclosed;
   const rentVs = memo.inPlaceRent !== null && memo.marketOnLet ? memo.inPlaceRent / memo.marketOnLet - 1 : null;
@@ -405,7 +414,7 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
     const resLet = useRentableSf(rec, "multifamily") * (roll.occ ?? 0);
     const flats = resLet > 0 ? flatsRollPsf(rec, game.econ, roll) / Math.max(0.01, flatsMarkPsf(rec, game.econ, roll)) - 1 : null;
     return { comm: sfC > 0 && mktC > 0 ? rentC / mktC - 1 : null, flats };
-  }, [roll, parcels, game.econ, rec]);
+  }, [nativeReadsVersion(), roll, parcels, game.econ, rec]);
   // A LEASE WORTH MORE THAN A TENTH OF THE RENT THAT ENDS WITHIN THREE
   // MONTHS (playtest M6): the buyer is buying that renewal. Its odds are the
   // owned file's own (renewalIntent), read on the seller's disclosed roll.
@@ -420,7 +429,7 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
         const mk = marketRentFor(game.econ, rec, roll, use, "effective");
         return { t, share: t.sf * t.rentPsf / total, vs: mk > 0 ? t.rentPsf / mk - 1 : null, p: renewalIntent(game, rec, roll, t, parcels).p };
       });
-  }, [roll, parcels, memo.disclosed, game, rec]);
+  }, [nativeReadsVersion(), roll, parcels, memo.disclosed, game, rec]);
   return (
     <div className="pf-vitals">
       <PriceTile phase={phase} listingAsk={listingAsk} ap={ap} anchor={anchor} />
@@ -457,11 +466,12 @@ function BuiltTiles({ memo, ip, px, mktCap, seller, anchor, phase, listingAsk, a
 function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
   rec: ParcelRecord; anchor: number; phase: Phase; listingAsk?: number; ap: Ap; seller: Seller;
 }) {
+  useNativeReads();
   const game = useHeldGame(rec.bbl);
   const far = farMaxFor(rec);
   const at = anchor / Math.max(1, rec.lotArea);
   const parcels = useStore((s) => s.parcels);
-  const near = useMemo(() => (parcels ? landSaleComps(game, parcels, rec.bbl, 1)[0] : undefined), [game.month, game.comps?.length, rec.bbl, parcels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const near = useMemo(() => (parcels ? landSaleComps(game, parcels, rec.bbl, 1)[0] : undefined), [nativeReadsVersion(), game.month, game.comps?.length, rec.bbl, parcels]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pf-vitals pf-vitals-4">
       <PriceTile phase={phase} listingAsk={listingAsk} ap={ap} anchor={anchor} />
@@ -497,6 +507,7 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trai
   ap: Ap; ask: number | null; their: number | null; settle?: SettleRead | null;
   trail: { by: string; price: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
 }) {
+  useNativeReads();
   const svg = useRef<SVGSVGElement | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   // the scale shows everything on the table, not only the handle's reach
@@ -601,9 +612,10 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trai
 function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
   game: GameState; parcels: ParcelTable; rec: ParcelRecord; built: boolean; px: number; ip: ReturnType<typeof inPlace>; mktCap: number;
 }) {
+  useNativeReads();
   const purse = spendable(game, parcels).total;
   // the lenders' own quotes at this price (ui/afford.ts), not a flat share of it
-  const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [game, parcels, rec.bbl, px]);
+  const ctc = useMemo(() => cashToClose(game, parcels, rec.bbl, px), [nativeReadsVersion(), game, parcels, rec.bbl, px]);
   const outright = ctc.cash;
   // the bar leads with the cheque the close button will ask for (the cheapest
   // money, pickBuyProduct); the least any desk will take is a second mark
@@ -646,6 +658,7 @@ function Readout({ game, parcels, rec, built, px, ip, mktCap }: {
  * (locDrawFor: cash first, then the line), and what is left of each after.
  */
 function AfterClose({ game, parcels, ways }: { game: GameState; parcels: ParcelTable; ways: { k: string; need: number }[] }) {
+  useNativeReads();
   const sp = spendable(game, parcels);
   const cap = Math.max(1, sp.total);
   return (
@@ -675,6 +688,7 @@ function AfterClose({ game, parcels, ways }: { game: GameState; parcels: ParcelT
 function Futures({ rec, game, px, ip }: {
   rec: ParcelRecord; game: GameState; px: number; ip: ReturnType<typeof inPlace>;
 }) {
+  useNativeReads();
   const hold = px > 0 ? ip.noi / px : 0;
   // EMPTY SPACE, BY LEG. Shops and offices are empty where no lease covers
   // them (useVacantSf); flats are let by occupancy, not by lease, so their
@@ -715,6 +729,7 @@ function Futures({ rec, game, px, ip }: {
 
 
 function Waterfall({ br, px }: { br: ValueBridge; px: number }) {
+  useNativeReads();
   const [hot, setHot] = useState<number | null>(null);
   // running total after each step
   const rows: { label: string; tip: string; from: number; to: number; level: boolean }[] = [];
@@ -753,6 +768,7 @@ function Waterfall({ br, px }: { br: ValueBridge; px: number }) {
 }
 
 function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; px: number; noi: number }) {
+  useNativeReads();
   const [hot, setHot] = useState<string | null>(null);
   const pts = useMemo(() => {
     const out: { bbl: string; name: string; psf: number; cap: number }[] = [];
@@ -765,7 +781,7 @@ function Scatter({ game, parcels, rec, px, noi }: { game: GameState; parcels: Pa
       out.push({ bbl: h.bbl, name: r.address ?? h.bbl, psf: v / r.bldgArea, cap: n / v });
     }
     return out;
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
   // nothing owned, nothing to compare: no empty chart (playtest P4)
   if (pts.length === 0) return null;
   const me = { psf: px / Math.max(1, rec.bldgArea), cap: px > 0 ? noi / px : 0 };
@@ -848,6 +864,7 @@ function BuyLever({ k, on, set, title, v, children }: { k: "seller" | "roll"; on
 }
 
 function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameState; parcels: ParcelTable; seller: Seller }) {
+  useNativeReads();
   const o = ownerAt(game, parcels, bbl);
   const prof = sellerText(seller.kind);
   if (o?.publicOwner) return <div className="pf-lever-text">{o.note}</div>;
@@ -878,6 +895,7 @@ function SellerBlock({ bbl, game, parcels, seller }: { bbl: string; game: GameSt
 function Notices({ bbl, game, parcels, listing, phase, others }: {
   bbl: string; game: GameState; parcels: ParcelTable; listing: GameState["listings"][number] | undefined; phase: Phase; others: Talks[];
 }) {
+  useNativeReads();
   const out: ReactNode[] = [];
   const earlyLeft = listing && listing.earlyUntilM !== undefined && game.month < listing.earlyUntilM ? listing.earlyUntilM - game.month : 0;
   if (earlyLeft > 0 && listing) {
@@ -928,6 +946,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
   listing: GameState["listings"][number] | undefined; seller: Seller;
   adjacency: ReturnType<typeof useStore.getState>["adjacency"]; ap: Ap;
 }) {
+  useNativeReads();
   const st = useStore.getState;
   const [isFinal, setIsFinal] = useState(false);
   const prof = sellerText(seller.kind);
@@ -945,7 +964,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
   const shortKey = [...new Set(agreeAt)].join(",");
   const shorts = useMemo(() => (shortKey ? shortKey.split(",").map(Number) : [])
     .map((x) => ({ x, c: closeShort(game, parcels, bbl, x) })).filter((r) => r.c.short > 0),
-  [game, parcels, bbl, shortKey]);
+  [nativeReadsVersion(), game, parcels, bbl, shortKey]);
   const shortNote = shorts.length > 0 && (
     <div className="pf-buy-small pf-bad" role="alert">{shorts.map((r) => <div key={r.x}><b>Cash short.</b> {closeShortLine(r.c, r.x)}</div>)}</div>
   );
@@ -1092,6 +1111,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
 
 /** The capital stack against an agreed price. The same math as AcquireDesk's BuyButtons, drawn as a bar. */
 function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; off: boolean; closeLabel?: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const isLand = (resolveRec(parcels, game, bbl) ?? parcels[bbl])?.class === "land";
@@ -1247,6 +1267,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
 // ---------------------------------------------------------------- the facts drawer
 
 function BuyDrawer({ bbl, built, game, tab, onTab, onClose }: { bbl: string; built: boolean; game: GameState; tab: "memo" | "history"; onTab: (t: "memo" | "history") => void; onClose: () => void }) {
+  useNativeReads();
   const timeline = tab === "history" ? propertyTimeline(game, bbl) : [];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

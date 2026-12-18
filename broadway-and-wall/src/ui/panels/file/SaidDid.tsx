@@ -5,15 +5,18 @@
  * out. Shown on the file of a building the player built, for as long as they
  * hold it.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo } from "react";
 import type { BuiltRecord, GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { builderRecord, saidDid, saidLines } from "./said";
 import { useStore } from "@/state/store";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function SaidDidStrip({ game, parcels, r }: { game: GameState; parcels: ParcelTable; r: BuiltRecord }) {
-  const lines = useMemo(() => saidLines(saidDid(game, parcels, r), monthLabel), [game, parcels, r]);
+  useNativeReads();
+  const lines = useMemo(() => saidLines(saidDid(game, parcels, r), monthLabel), [nativeReadsVersion(), game, parcels, r]);
   return (
     <div className="pf-card pf-said">
       <div className="pf-h">You said, it did<span className="pf-h-note">what you wrote when ground broke in {monthLabel(r.said.startM)}, against the building since it opened in {monthLabel(r.openedM)}</span></div>
@@ -40,7 +43,8 @@ const pct = (x: number) => `${Math.abs(Math.round(x * 100))}%`;
  * two. Nothing shows until a building has opened.
  */
 export function BuilderRecordSection({ game, parcels }: { game: GameState; parcels: ParcelTable }) {
-  const rec = useMemo(() => builderRecord(game, parcels, monthLabel), [game, parcels]);
+  useNativeReads();
+  const rec = useMemo(() => builderRecord(game, parcels, monthLabel), [nativeReadsVersion(), game, parcels]);
   if (rec.rows.length === 0) return null;
   const s = rec.sum;
   const heads = ["Cost", "Time to build", "Rent", "95% let", "Worth"];

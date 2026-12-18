@@ -8,6 +8,7 @@ import { initialCondition, resolveRec, inPlace, proFormaNOIYr } from "@/engine/v
 import { approachLastM } from "@/engine/acquire";
 import { usd, sf } from "@/ui/format";
 import { useLabel, Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * EVERY OFF-MARKET FILE A BROKER IS CURRENTLY SHOPPING TO YOU, soonest to
@@ -61,6 +62,7 @@ export const brokerCallsAside = new Set<string>();
  * the countdown rides on the row, both of them the engine's own number.
  */
 export function BrokerCalls() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const focus = useStore((s) => s.focus);

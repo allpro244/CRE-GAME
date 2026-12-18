@@ -37,7 +37,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           echo "$files"
-          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|playable/|test/playable-|test/godot-)|^\.github/workflows/windows-build\.yml$|\.(md|png|jpg|jpeg|webp)$' || true)
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|playable/|test/playable-|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
           if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
           echo "files the Rust jobs must see: ${other:-none}"
 
@@ -105,7 +105,9 @@ jobs:
   # Beside the smoke job, not in it: the toolchain and the build are cached.
   rust:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    # (owner, 2026-12-18: merges queued behind the Rust jobs) a pull request merges on smoke; the Rust jobs run on
+    # main after each merge, where a newer push cancels an older run (concurrency above)
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -170,7 +172,7 @@ jobs:
   # every open pull request (about 20 runners at once). main keeps smoke and the rust job; full.yml runs nightly.
   typed-build:
     needs: changes
-    if: needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -204,6 +206,32 @@ jobs:
           name: typed-wasm
           path: ${{ runner.temp }}/typed-wasm
           retention-days: 1
+
+  # THE STANDING CHECKS ON RUST ALONE (TS_DELETE_MAP.md section 3): what each keeps proving once src/engine/ is
+  # deleted. No `pnpm engine` here on purpose: these harnesses load the typed Rust build through test/rs-engine.mjs and
+  # no TypeScript engine at all, so a step that still needs it fails here first.
+  # - conserve: three seeds, twenty years, the bot playing; every dollar reconciled (~6 min)
+  rust-only:
+    needs: typed-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install
+      - uses: actions/download-artifact@v4
+        with:
+          name: typed-wasm
+          path: ${{ runner.temp }}/typed-wasm
+      - name: conserve on Rust alone (every dollar from somewhere; no TypeScript engine loaded)
+        working-directory: broadway-and-wall
+        run: ENGINE=rs RS_TYPED="$RUNNER_TEMP/typed-wasm" node test/conserve.mjs
 
   rust-steps:
     needs: typed-build

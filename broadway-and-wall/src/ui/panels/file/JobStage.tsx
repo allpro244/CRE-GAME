@@ -23,6 +23,8 @@ import { devUseLabel } from "@/ui/panels/shared";
 import { sf } from "@/ui/format";
 import type { DesignPreview } from "@/state/store";
 import { floorUsesOf, useCityUp } from "./Build";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 // the studio's own drawing (Build.tsx Section): same box, same ground line
 const H = 380, G = 340, CX = 320, HALF = 150, VX = 150, VW = 420;
@@ -44,8 +46,9 @@ export function JobStage({ dev, rec, done, model }: {
   /** the finished building in 3D, stood beside the section */
   model?: ReactNode;
 }) {
+  useNativeReads();
   const cityUp = useCityUp();
-  const p = useMemo(() => jobScheme(dev, rec), [dev, rec]);
+  const p = useMemo(() => jobScheme(dev, rec), [nativeReadsVersion(), dev, rec]);
   const floors = Math.max(1, dev.floors);
   const stack = useMemo(() => fitStack(p.design.stack ?? [{ floors, insetFt: 0 }], floors), [p.design.stack, floors]);
   const shaped = stack.length > 1 || !!p.design.form || !!p.design.signature;

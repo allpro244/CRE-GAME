@@ -10,6 +10,7 @@
  * engine's own paydown does), refiQuotes for the lenders, mezzQuote for the
  * second loan. Every button is the store's own action.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { type Holding, type Loan } from "@/engine/types";
@@ -29,6 +30,7 @@ import type { LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx, type P } from "./Bench";
 import { OnStage } from "./Stage";
 import { LineChart } from "@/ui/Chart";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const x2 = (x: number | null) => cover(x);
@@ -140,6 +142,7 @@ export function covenantRead(f: P["f"], game: P["game"]): { text: string; bad: b
 
 /** The loan as it stands: every term the old Debt box printed. */
 function LoanLever({ f, game }: P) {
+  useNativeReads();
   const { h } = f;
   const l = h.loan!;
   const d = f.debt;
@@ -166,6 +169,7 @@ function LoanLever({ f, game }: P) {
 
 /** Pay down or pay off: one slider, the cure and the payoff as marks on it. */
 function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const l = h.loan!;
   const bal = Math.round(l.balance);
@@ -228,8 +232,9 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
 
 /** Refinance, or borrow against a building owned free and clear: the lenders, the amount, the stack after. */
 function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
+  useNativeReads();
   const { h, bbl } = f;
-  const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [game, parcels, bbl]);
+  const { quotes, value, payoff } = useMemo(() => refiQuotes(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
   const live = quotes.filter((q) => q.available && q.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct);
@@ -326,6 +331,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
 
 /** A rate cap on floating paper. */
 function CapLever({ f, game }: P) {
+  useNativeReads();
   const l = f.h.loan!;
   const strike = capStrikeFor(game, l), cost = rateCapCost(l);
   const base = game.econ.shortIndex ?? game.econ.indexRate;
@@ -342,8 +348,9 @@ function CapLever({ f, game }: P) {
 
 /** A second loan behind the bank's, and any private lender's offer. */
 function SecondLever({ f, game, parcels }: P) {
+  useNativeReads();
   const { bbl, h } = f;
-  const mq = useMemo(() => mezzQuote(game, parcels, bbl), [game, parcels, bbl]);
+  const mq = useMemo(() => mezzQuote(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
   const jv = consentFor(game, h, "debt");
   const payoff = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
@@ -386,6 +393,7 @@ function SecondLever({ f, game, parcels }: P) {
  * on today's payment, against the line it is tested at.
  */
 function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["game"]; value: number; then: Stack | null; lever: LeverKey | null; go: (k: LeverKey) => void }) {
+  useNativeReads();
   const { h } = f;
   const l = h.loan;
   const path = useMemo(() => {
@@ -400,7 +408,7 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
       out.push(x.balance);
     }
     return out;
-  }, [l, game.month]);
+  }, [nativeReadsVersion(), l, game.month]);
   const ds = l ? l.monthlyPmt * 12 : 0;
   const hist = (h.hist ?? []).filter((r) => r[0] <= game.month);
   // what the test reads: the trailing year (the last four quarters' NOI), and where this quarter's pace is taking it
@@ -457,12 +465,13 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
 }
 
 export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void }) {
+  useNativeReads();
   const { h, rec } = f;
   const l = h.loan;
   const p: P = { f, game, parcels };
   const [then, setThen] = useState<Stack | null>(null);
   const toggle = (k: LeverKey) => { const n = lever === k ? null : k; setLever(n); setThen(null); };
-  const value = useMemo(() => (l ? lenderValue(game, rec, h, parcels) : refiQuotes(game, parcels, f.bbl).value), [game, rec, h, parcels, l, f.bbl]);
+  const value = useMemo(() => (l ? lenderValue(game, rec, h, parcels) : refiQuotes(game, parcels, f.bbl).value), [nativeReadsVersion(), game, rec, h, parcels, l, f.bbl]);
   const now: Stack = { value, senior: l?.balance ?? 0, mezz: h.mezz?.balance ?? 0, limit: l && ltvTested(l) ? l.maxLTV : null };
   const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === f.bbl).length;
   const L = (k: LeverKey, label: string, v: ReactNode, body: ReactNode, o?: { sub?: ReactNode; tone?: "bad" | "warn" }) => (

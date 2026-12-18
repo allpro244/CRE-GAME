@@ -26,6 +26,7 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import { type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
@@ -60,6 +61,7 @@ import { usd, sf } from "@/ui/format";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
 import { Effect, Lever, Acts, Choice, type P } from "./Bench";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
@@ -116,7 +118,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     const nd = site ? refit(site, d.design) : null;
     return nd ? deskScheme(game, parcels, bbl, { ...(eff ?? {}), design: nd }, !live) : d;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, game, parcels, bbl, draft, live, cityUp]);
+  }, [nativeReadsVersion(), on, game, parcels, bbl, draft, live, cityUp]);
   // a kept scheme whose design was re-fitted is saved as fitted
   const fitted = d && !live && draft?.design && d.design !== draft.design ? d.design : null;
   useEffect(() => { if (fitted) useStore.getState().setDevDraft(bbl, { design: fitted }); }, [fitted, bbl]);
@@ -186,6 +188,7 @@ function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
  * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
  */
 function UsePicker({ st }: { st: Studio }) {
+  useNativeReads();
   const { rec, legal } = st.d;
   const envs = legal.map((u) => ({ u, env: zoningEnvelope(rec, u) }));
   const tallest = Math.max(4, ...envs.flatMap((x) => x.env.map((e) => e.f)));
@@ -265,6 +268,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
 function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: ReactNode }) {
+  useNativeReads();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<Grab | null>(null);
   // the tier picked (-1: the top one), and how many steps a pyramid is asked for
@@ -613,6 +617,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   st: Studio; site: StackSite; cityUp: boolean; stack: StackTier[]; m: StackMeasure | null; cur: number; setSel: (i: number) => void;
   steps: number; setSteps: (f: (n: number) => number) => void; why: string | null; setWhy: (s: string | null) => void; sfAt: number; maxHere: number;
 }) {
+  useNativeReads();
   const { design } = st.d;
   const stepped = stack.length > 1;
   const block = !design.form || design.form === CUSTOM_FORM;
@@ -852,6 +857,7 @@ function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; g
 function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: YourStudy; put: (patch: YourStudy) => void; game: GameState; parcels: ParcelTable; bbl: string;
   /** the yield and the profit stand on the studio's pinned strip: the form shows the two figures the strip does not */
   strip?: boolean }) {
+  useNativeReads();
   const uses = usesOf(p);
   // the use with the most floor area: its leases are the sheet that opens with the form
   const main = uses.reduce<BuiltClass | undefined>((a, u) => (a === undefined || (p.useLines?.[u]?.sf ?? 0) > (p.useLines?.[a]?.sf ?? 0) ? u : a), undefined);
@@ -944,10 +950,12 @@ const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerC
 
 /** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use, so the evidence is on the page before the first guess. */
 function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass; start?: boolean }) {
+  useNativeReads();
   return <Fold title={`${devUseLabel(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
 }
 function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
-  const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
+  useNativeReads();
+  const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [nativeReadsVersion(), game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.length === 0) return <div className="pf-fx-note">No {devUseLabel(use).toLowerCase()} leases signed near here in the last two years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Sq ft</th><th>Signed</th><th>Quality</th><th title="The location's demand, out of 100">Demand</th></tr></thead>
@@ -974,7 +982,8 @@ function Opened({ game, parcels, bbl, uses }: { game: GameState; parcels: Parcel
   return <Fold title="New buildings nearby, and how much of each is let">{() => <OpenedRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
 }
 function OpenedRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
-  const rows = useMemo(() => newBuildings(game, parcels, bbl, uses), [game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useNativeReads();
+  const rows = useMemo(() => newBuildings(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building has opened in this city in the last five years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab pf-opened-tab"><thead><tr><th>Building</th><th>Sq ft</th><th>Opened</th><th>Open for</th><th>Let today</th></tr></thead>
@@ -999,7 +1008,8 @@ function Sold({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTa
   return <Fold title="Buildings sold nearby, and the cap each sold at">{() => <SoldRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
 }
 function SoldRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
-  const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useNativeReads();
+  const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building is on the city's sheet of recent sales.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab pf-sold-tab"><thead><tr><th>Building</th><th title="The buyer's first-year income after tax, on the roll it bought, over the price it paid">Cap</th><th>Price</th><th>A foot</th><th>Sold</th></tr></thead>
@@ -1046,6 +1056,7 @@ function perFoot(v: number, feet: number): string {
  * profit on the gross feet.
  */
 function YourProFormaTable({ d }: { d: DeskScheme }) {
+  useNativeReads();
   const p = d.plan!;
   const y = yourProForma(p, d.draft.study);
   const gross = p.sf;
@@ -1206,9 +1217,10 @@ function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
 }
 
 function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
+  useNativeReads();
   const { d } = st;
   const p = d.plan;
-  const now = useMemo(() => figuresOf(d), [d]);
+  const now = useMemo(() => figuresOf(d), [nativeReadsVersion(), d]);
   const rcpt = useReceipt(now, st.trying);
   const fig = stripFig;
   const ask = <button type="button" className="pf-link" onClick={onStudy}>your study</button>;
@@ -1258,6 +1270,7 @@ function Cheque({ d }: { d: DeskScheme }) {
 
 
 function UseLever({ st }: { st: Studio }) {
+  useNativeReads();
   const { d } = st;
   const legal = [...new Set([...d.legal, d.use])];
   const split = d.draft.split ?? { retail: 15, office: 45, multifamily: 40 };
@@ -1310,10 +1323,11 @@ function UseLever({ st }: { st: Studio }) {
 function useKept<T>(make: () => T, deps: unknown[], trying: boolean): T {
   const kept = useRef<{ v: T } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => { if (!trying || !kept.current) kept.current = { v: make() }; return kept.current.v; }, [...deps, trying]);
+  return useMemo(() => { if (!trying || !kept.current) kept.current = { v: make() }; return kept.current.v; }, [nativeReadsVersion(), ...deps, trying]);
 }
 
 function QualityLever({ st }: { st: Studio }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { d } = st;
@@ -1355,6 +1369,7 @@ function QualityLever({ st }: { st: Studio }) {
  * scheme's own reading above (the cheque, the yield, the pro forma).
  */
 function GradePickers({ st, grades }: { st: Studio; grades: BuildGrades }) {
+  useNativeReads();
   const plan = st.d.plan;
   // the hard cost of this scheme at Standard throughout, so each part reads in dollars
   const base = plan ? plan.hardCost / gradesCostMult(grades) : 0;
@@ -1388,6 +1403,7 @@ const bidWord = (m: number) => `${(Math.abs(m) * 100).toFixed(1)}% ${m < 0 ? "un
 function LoanLever({ st, index }: { st: Studio;
   /** the town's average winning bid (the cost index's markup), for the builder's bid to be read against */
   index?: number }) {
+  useNativeReads();
   const { d } = st;
   const plan = d.plan;
   return (
@@ -1440,6 +1456,7 @@ function LoanLever({ st, index }: { st: Studio;
  * (deskScheme with that bank), so it is the number Break ground would ask.
  */
 function LenderLadder({ st }: { st: Studio }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { d } = st;
@@ -1471,6 +1488,7 @@ function LenderLadder({ st }: { st: Studio }) {
 }
 
 function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameState }) {
+  useNativeReads();
   const { d } = st;
   const held = game.holdings[bbl];
   const offer = held?.btsOffer;
@@ -1551,6 +1569,7 @@ export function setbackLine(x: DevSetback): string {
 }
 
 function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTable; dev: Development }) {
+  useNativeReads();
   const j = jobRead(game, parcels, dev);
   const d = j.d;
   const tk = d.takeout;
@@ -1635,6 +1654,7 @@ function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTabl
 }
 
 export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void }) {
+  useNativeReads();
   const st = useStudioCtx();
   const { bbl } = f;
   const dev = game.developments[bbl];
@@ -1677,6 +1697,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
 
 /** The first choice on a lot nothing is drawn on: the uses the district hosts here, none picked. */
 function FirstUse({ st }: { st: Studio }) {
+  useNativeReads();
   const { rec, legal } = st.d;
   return (
     <>
@@ -1698,6 +1719,7 @@ function FirstUse({ st }: { st: Studio }) {
  * (dev.ts planAdaptiveReuse) and yourStudy's on it.
  */
 function ConvertBench({ f, game, parcels }: P) {
+  useNativeReads();
   const { bbl, rec } = f;
   const saved = game.holdings[bbl]?.devDraft?.reuseTarget;
   const [target, setTarget] = useState<"multifamily" | "mixed">(saved ?? "multifamily");

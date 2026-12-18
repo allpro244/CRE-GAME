@@ -45,6 +45,8 @@ import { useLabel } from "@/ui/panels/shared";
 import { useAssembleCandidates } from "@/ui/panels/PropertyDesks";
 import type { FileRead, LeverKey } from "./read";
 import { Effect, Lever, Acts, Choice, type Fx } from "./Bench";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 // ---------------------------------------------------------------- shared state
 
@@ -144,7 +146,7 @@ export function useNextDoorLots(game: GameState, parcels: ParcelTable, bbl: stri
       out.push({ bbl: root, rec: r, who: whoOwns(game, parcels, root), vacant: r.class === "land" || !(r.bldgArea > 0) });
     }
     return out;
-  }, [adjacency, game, parcels, bbl]);
+  }, [nativeReadsVersion(), adjacency, game, parcels, bbl]);
 }
 
 /**
@@ -152,6 +154,7 @@ export function useNextDoorLots(game: GameState, parcels: ParcelTable, bbl: stri
  * what stands in the way, and one button to the Assemble lever.
  */
 export function AssembleHint({ bbl, game, parcels, onOpen }: { bbl: string; game: GameState; parcels: ParcelTable; onOpen: () => void }) {
+  useNativeReads();
   const ctx = useContext(SiteCtx);
   const adjacency = useStore((s) => s.adjacency);
   const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, bbl);
@@ -263,7 +266,7 @@ function useBlock(game: GameState, parcels: ParcelTable, bbl: string) {
     }).filter((l) => !!l.rec);
     return { lots, W, H, mPerPx: 1 / s };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [city, adjacency, deeds.join(","), owners, parcels, game.merged, game.econ, game.rivals]);
+  }, [nativeReadsVersion(), city, adjacency, deeds.join(","), owners, parcels, game.merged, game.econ, game.rivals]);
 }
 
 function step(v: number, lo: number, hi: number): number {
@@ -274,6 +277,7 @@ function step(v: number, lo: number, hi: number): number {
 // ---------------------------------------------------------------- the stage
 
 export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; game: GameState; parcels: ParcelTable; mine?: boolean }) {
+  useNativeReads();
   const ctx = useContext(SiteCtx)!;
   const block = useBlock(game, parcels, bbl);
   const [hot, setHot] = useState<string | null>(null);
@@ -379,6 +383,7 @@ export function SiteLensCtl() {
 export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
   f: FileRead; game: GameState; parcels: ParcelTable; lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void;
 }) {
+  useNativeReads();
   const ctx = useContext(SiteCtx)!;
   const { bbl, h } = f;
   const rec = resolveRec(parcels, game, bbl) ?? f.rec;
@@ -431,6 +436,7 @@ export function SiteBench({ f, game, parcels, lever, setLever, onDesk }: {
 
 /** The lot picked on the plan. */
 function NextDoor({ b, game, parcels, siteBbl }: { b: string; game: GameState; parcels: ParcelTable; siteBbl: string }) {
+  useNativeReads();
   const ctx = useContext(SiteCtx)!;
   const adjacency = useStore((s) => s.adjacency);
   const { eligible, blocked } = useAssembleCandidates(game, parcels, adjacency, siteBbl);
@@ -458,6 +464,7 @@ function NextDoor({ b, game, parcels, siteBbl }: { b: string; game: GameState; p
 }
 
 function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
+  useNativeReads();
   const ctx = useContext(SiteCtx)!;
   const adjacency = useStore((s) => s.adjacency);
   const { bbl, h } = f;
@@ -550,6 +557,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
 const WHY: Record<string, string> = { need: "no hardship", neighbourhood: "out of character", prior: "earlier relief unbuilt" };
 
 function ZoningLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
+  useNativeReads();
   const { bbl } = f;
   const rec = resolveRec(parcels, game, bbl) ?? f.rec;
   const currentFar = Math.max(rec.farMaxComm, rec.farMaxRes, 2);
@@ -698,6 +706,7 @@ function FarRuler({ vq, built, target, setTarget }: {
 }
 
 function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: GameState; parcels: ParcelTable; open: boolean; onToggle: () => void }) {
+  useNativeReads();
   const { bbl, h } = f;
   const [years, setYears] = useState(GROUND_TERM_MIN + 30);
   const [review, setReview] = useState<GroundReview>("fixed");
@@ -750,6 +759,7 @@ function GroundLever({ f, game, parcels, open, onToggle }: { f: FileRead; game: 
 
 /** A leased fee: the land under someone else's building. */
 function LeasedFee({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const gl = game.groundLeases![f.bbl];
   const rev: GroundReview = gl.review ?? "fixed";
   const bare = bareLandRec(parcels, game, f.bbl);
@@ -778,6 +788,7 @@ function LeasedFee({ f, game, parcels }: { f: FileRead; game: GameState; parcels
 }
 
 function HoodLever({ game, parcels, rec, bbl, open, onToggle }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; bbl: string; open: boolean; onToggle: () => void }) {
+  useNativeReads();
   const r = rec.block ? blockReport(game, parcels, rec.block) : null;
   if (!r) return null;
   const n = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v));

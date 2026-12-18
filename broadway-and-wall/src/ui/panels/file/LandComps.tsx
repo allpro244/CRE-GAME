@@ -4,15 +4,18 @@
  * average, no suggested price, no "best use". What the lot can carry is the
  * player's own study, in the build studio once the deed is theirs.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { usd, sf } from "@/ui/format";
 import { landSaleComps, LAND_COMP_WINDOW_M } from "./comps";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: ParcelTable; bbl: string }) {
-  const rows = useMemo(() => landSaleComps(game, parcels, bbl), [game.month, game.comps?.length, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
+  useNativeReads();
+  const rows = useMemo(() => landSaleComps(game, parcels, bbl), [nativeReadsVersion(), game.month, game.comps?.length, bbl]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pf-comps pf-land-comps">
       <div className="pf-h">Lots sold nearby</div>

@@ -5,6 +5,7 @@ import { BizLink } from "@/ui/BizSheet";
 import type { ParcelRecord } from "@/data/types";
 import { assignTenantFloors, blocksOf, stacksOf } from "@/engine/plates";
 import { sf } from "@/ui/format";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function StackingList({
   rec, holding, vacantOnly,
@@ -15,6 +16,7 @@ export function StackingList({
   holding: Holding;
   game: GameState;
 }) {
+  useNativeReads();
   // the floors and the empty blocks on a copy of the roll: a screen must never stamp the store (plates.ts blocksRead)
   const fl = holding.tenants.map((t) => ({ ...t }));
   assignTenantFloors(rec, fl);

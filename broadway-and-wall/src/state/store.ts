@@ -1641,19 +1641,23 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  refi: (bbl, product, lev) => {
-    const { game, parcels } = get();
+  refi: async (bbl, product, lev) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = refinance(game, parcels, bbl, product, lev);
+    const r0 = runAction(refinance, [game, parcels, bbl, product, lev], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast("Repriced. New paper, new clock.");
     void persist(r.s);
   },
-  placeMezz: (bbl) => {
-    const { game, parcels } = get();
+  placeMezz: async (bbl) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = placeMezz(game, parcels, bbl);
+    const r0 = runAction(placeMezz, [game, parcels, bbl], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Mezz closed.");
@@ -1708,20 +1712,24 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  paydownLoan: (bbl, amount) => {
-    const { game, parcels } = get();
+  paydownLoan: async (bbl, amount) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = paydownLoan(game, parcels, bbl, amount);
+    const r0 = runAction(paydownLoan, [game, parcels, bbl, amount], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Paid down.");
     void persist(r.s);
   },
 
-  payOffLoan: (bbl) => {
-    const { game, parcels } = get();
+  payOffLoan: async (bbl) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = payOffLoan(game, parcels, bbl);
+    const r0 = runAction(payOffLoan, [game, parcels, bbl], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Paid off.");
@@ -1823,10 +1831,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  proposeBts: (bbl, use, floors, coverage, termY) => {
-    const { game, parcels } = get();
+  proposeBts: async (bbl, use, floors, coverage, termY) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = proposeBuildToSuit(game, parcels, bbl, use, floors, coverage, termY);
+    const r0 = runAction(proposeBuildToSuit, [game, parcels, bbl, use, floors, coverage, termY], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Listed for build-to-suit.");
@@ -1917,10 +1927,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  program: (bbl, id, grade) => {
-    const { game, parcels } = get();
+  program: async (bbl, id, grade) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = startProgram(game, parcels, bbl, id, grade);
+    const r0 = runAction(startProgram, [game, parcels, bbl, id, grade], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast("Program funded.");
@@ -1979,10 +1991,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  opsPolicy: (v) => {
-    const { game } = get();
+  opsPolicy: async (v) => {
+    const { game, parcels, adjacency } = get();
     if (!game) return;
-    const next = setOpsPolicy(game, v);
+    const next0 = runAction(setOpsPolicy, [game, v], parcels as never, adjacency as never);
+    const next = next0 instanceof Promise ? await next0 : next0;
+    if (!next || get().game !== game) return;
     set({ game: next });
     toast("House policy set.");
     void persist(next);
@@ -2000,10 +2014,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  setSaleInstructions: (bbl, instructions) => {
-    const { game } = get();
+  setSaleInstructions: async (bbl, instructions) => {
+    const { game, parcels, adjacency } = get();
     if (!game) return;
-    const r = setSaleInstructions(game, bbl, instructions);
+    const r0 = runAction(setSaleInstructions, [game, bbl, instructions], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.s.holdings[bbl]?.sale?.instructions ? "The broker has your numbers." : "Instructions withdrawn — every call comes to you.");
@@ -2074,10 +2090,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  repricePortfolioSale: (ask) => {
-    const { game } = get();
+  repricePortfolioSale: async (ask) => {
+    const { game, parcels, adjacency } = get();
     if (!game) return;
-    const r = repricePortfolio(game, ask);
+    const r0 = runAction(repricePortfolio, [game, ask], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Repriced.");
@@ -2121,10 +2139,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   // Elect to carry a defaulted loan out of the rest of the book. See
   // engine/workout.ts — the money is charged in tickWorkouts, not here.
-  serviceWorkout: (bbl, on) => {
-    const { game, parcels } = get();
+  serviceWorkout: async (bbl, on) => {
+    const { game, parcels, adjacency } = get();
     if (!game) return;
-    const r = serviceWorkout(game, bbl, on, parcels ?? undefined);
+    const r0 = runAction(serviceWorkout, [game, bbl, on, parcels ?? undefined], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Done.");
@@ -2182,10 +2202,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); toast(r.msg ?? "Filed."); void persist(r.s);
   },
-  offloadNote: (id) => {
-    const { game, parcels } = get();
+  offloadNote: async (id) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = sellNote(game, parcels, id);
+    const r0 = runAction(sellNote, [game, parcels, id], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s }); toast(r.msg ?? "Sold."); void persist(r.s);
   },
@@ -2237,10 +2259,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     toast(r.msg ?? "Bought the book.");
     void persist(r.s);
   },
-  offerStreetBook: (id, price) => {
-    const { game, parcels } = get();
+  offerStreetBook: async (id, price) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = offerStreetBook(game, parcels, id, price);
+    const r0 = runAction(offerStreetBook, [game, parcels, id, price], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     if ((r.s.portfolios ?? []).some((x) => x.id === id)) {
       set({ game: r.s });
@@ -2251,10 +2275,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     }
     void persist(r.s);
   },
-  takePrivate: (firmId, price, financing) => {
-    const { game, parcels } = get();
+  takePrivate: async (firmId, price, financing) => {
+    const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r = offerTakePrivate(game, parcels, firmId, price, financing);
+    const r0 = runAction(offerTakePrivate, [game, parcels, firmId, price, financing], parcels as never, adjacency as never);
+    const r = r0 instanceof Promise ? await r0 : r0;
+    if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Done.", r.refused ? "err" : "ok");

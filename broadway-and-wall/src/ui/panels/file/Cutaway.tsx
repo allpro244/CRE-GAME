@@ -18,6 +18,8 @@ import { farMaxFor } from "@/engine/proforma";
 import { sf } from "@/ui/format";
 import type { FileRead, Lens, Pick, Seg, TenantRead } from "./read";
 import { tenantFill, inkOn, FLAT_LET } from "./colors";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 const C = Math.cos(Math.PI / 6), S = 0.5;
 const VW = 560, VH = 420;
@@ -87,6 +89,7 @@ function Ground({ g, lotRatio }: { g: Geo; lotRatio: number }) {
 export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
   f: FileRead; lens: Lens; asOf: number | null; pick: Pick | null;
 }) {
+  useNativeReads();
   const g = useMemo(() => {
     const { aFt, bFt } = footprint(f);
     const storeys = f.floors.map((fl) => {
@@ -94,7 +97,7 @@ export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
       return STOREY_FT[big.use] ?? 12;
     });
     return frame(aFt, bFt, storeys);
-  }, [f]);
+  }, [nativeReadsVersion(), f]);
   const byIdx = useMemo(() => new Map<number, TenantRead>(f.tenants.map((x) => [x.idx, x])), [f]);
   const sel = pickKey(pick);
   const n = f.floors.length;
@@ -251,6 +254,7 @@ export const LotView = memo(function LotView({ f, lessee }: {
   f: FileRead;
   lessee: { floors: number; sf: number } | null;
 }) {
+  useNativeReads();
   const rec = f.rec;
   const mb = maxBuildable(rec);
   const shown = lessee ? { ...lessee, use: "office", progress: 1 } : null;

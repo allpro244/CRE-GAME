@@ -27,6 +27,8 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { demandNow } from "@/engine/demand";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
@@ -74,6 +76,7 @@ import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
@@ -113,13 +116,14 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {
+  useNativeReads();
   useStore((s) => benchSig(s.game, bbl));
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
-  const rec = useMemo(() => resolveRec(parcels, game, bbl), [parcels, game, bbl]);
+  const rec = useMemo(() => resolveRec(parcels, game, bbl), [nativeReadsVersion(), parcels, game, bbl]);
   // THE WHOLE READ, ONCE PER CHANGE TO THIS DEED. `game` here is the held game:
   // it only changes when this building's picture (or the month) does.
-  const f = useMemo(() => (rec ? readFile(game, parcels, rec, bbl) : null), [game, parcels, rec, bbl]);
+  const f = useMemo(() => (rec ? readFile(game, parcels, rec, bbl) : null), [nativeReadsVersion(), game, parcels, rec, bbl]);
   const [lens, setLens] = useState<Lens>("use");
   const [pick, setPick] = useState<Pick | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
@@ -426,6 +430,7 @@ function tipFor(f: FileRead | null, k: string): [string, string, string] | null 
 // ---------------------------------------------------------------- the header
 
 function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
+  useNativeReads();
   const { rec, h, bbl } = f;
   const year = START_YEAR + Math.floor(game.month / 12);
   const facts: string[] = [];
@@ -512,6 +517,7 @@ export function Vital({ q, k, v, sub, bad, warn, title, children, onClick, door,
 function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void; onBench: OpenBench; bench: BenchMode;
 }) {
+  useNativeReads();
   // a second click on the open answer puts the card back to the list of things to do
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
@@ -611,8 +617,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       )}
-      <Vital q={b ? "Building" : "Location"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "location score"} v={`${sp.score}`}
-        title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(f.memo?.demand ?? rec.demandScore ?? 0)}/100.`}
+      <Vital q={b ? "Building" : "Demand"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined} k={b ? `Class ${b.grade} · ${h.condition}` : "live demand, as on the map"} v={b ? `${sp.score}` : `${Math.round(demandNow(game, rec))}`}
+        title={`Tenant score ${sp.score}/100: location ${sp.location}${b ? `, building ${b.score}` : ""}. Demand at this address ${Math.round(demandNow(game, rec))}/100 (the map's Demand lens and hover read the same).`}
         sub={Math.abs(drift) >= 0.5
           ? <><span className={drift > 0 ? "pf-good" : "pf-warn"}>{drift > 0 ? "▲" : "▼"} {Math.abs(drift).toFixed(0)} demand</span> since {START_YEAR}</>
           : `demand steady since ${START_YEAR}`}>
@@ -652,11 +658,12 @@ const ROSTER_SORT: Record<RosterSort, (a: FileRead["tenants"][number], b: FileRe
   end: (a, b) => a.monthsLeft - b.monthsLeft,
 };
 const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; lens: Lens; pick: Pick | null; onClick: (e: RMouseEvent) => void }) {
+  useNativeReads();
   const [sort, setSort] = useState<{ k: RosterSort; flip: boolean }>({ k: "rent", flip: false });
   const rows = useMemo(() => {
     const cmp = ROSTER_SORT[sort.k];
     return [...f.tenants].sort((a, b) => (sort.flip ? -1 : 1) * (cmp(a, b) || b.rentYr - a.rentYr));
-  }, [f, sort]);
+  }, [nativeReadsVersion(), f, sort]);
   const head = (k: RosterSort, label: string, title: string) => {
     const up = (k === "name" || k === "end") !== sort.flip; // name and expiry read up from the top by default
     return (
@@ -757,6 +764,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
 }
 
 function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; idx: number; back: ReactNode; onBench: OpenBench }) {
+  useNativeReads();
   const x = f.tenants[idx];
   const t = x.t;
   const month = game.month;
@@ -821,6 +829,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
 }
 
 function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][number]; back: ReactNode; onBench: OpenBench }) {
+  useNativeReads();
   const over = v.mkt > 0 ? v.ask / v.mkt - 1 : 0;
   const month = f.month;
   return (
@@ -869,6 +878,7 @@ function VacantCard({ f, v, back, onBench }: { f: FileRead; v: FileRead["vac"][n
 }
 
 export function FlatsCard({ f, game, back, onBench }: { f: FileRead; game: GameState; back: ReactNode; onBench: OpenBench }) {
+  useNativeReads();
   const fl = f.flats!;
   const perMo = fl.roll * fl.unitSf / 12, markMo = fl.mark * fl.unitSf / 12;
   const vs = fl.mark > 0 ? fl.roll / fl.mark - 1 : 0;
@@ -1004,6 +1014,7 @@ function FlatsTerms({ f, fl, markMo }: { f: FileRead; fl: NonNullable<FileRead["
 // ---------------------------------------------------------------- the three ledgers
 
 function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const { rec, h, memo: m, debt } = f;
   if (!m) {
     const gl = game.groundLeases?.[f.bbl];
@@ -1094,11 +1105,12 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
 }
 
 function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; onBench: OpenBench }) {
+  useNativeReads();
   const { h, debt, memo: m, rec, bbl } = f;
   const loan = h.loan;
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   // one walk of the book's ledgers, when this deed changes
-  const ret = useMemo(() => returnsToDate(game, parcels).find((x) => x.bbl === bbl), [game, parcels, bbl]);
+  const ret = useMemo(() => returnsToDate(game, parcels).find((x) => x.bbl === bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const jv = h.jv?.share ?? 0;
   const job = game.developments[bbl];
   const equity = (value - debt.balance - debt.mezz) * (1 - jv);
@@ -1170,6 +1182,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
 }
 
 function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const { rec, h } = f;
   const district = rec.district;
   // the district's stock, class by class: one walk of its parcels a month (space.ts submarkets, the Markets page's reader)
@@ -1177,7 +1190,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
     const bbls = Object.keys(parcels).filter((b) => parcels[b]?.district === district);
     return submarkets(game, parcels, bbls)[0] ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parcels, district, game.month]);
+  }, [nativeReadsVersion(), parcels, district, game.month]);
   const br = blockReport(game, parcels, rec.block);
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
   const b = f.built ? (sp.building ?? buildingScore(rec, { condIdx: h.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage })) : null;
@@ -1204,7 +1217,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
           <Bar k="Condition" v={card.building?.condition ?? 0} of={100} />
           <Bar k="Newness" v={card.building?.newness ?? 0} of={100} />
         </>}
-        <Bar k="Location" v={sp.location} of={100} />
+        <Bar k={`Location (${START_YEAR})`} v={sp.location} of={100} />
         <Bar k="Demand now" v={demand} of={100} />
       </div>
       {br && (
@@ -1254,6 +1267,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
 function DeskDrawer({ bbl, tab, game, onClose, onTab, f }: {
   bbl: string; tab: DeskTab; game: GameState; onClose: () => void; onTab: (t: DeskTab) => void; f: FileRead;
 }) {
+  useNativeReads();
   // the debt is on the page now (the Debt tile); a ground-leased fee keeps its statement in the drawer
   const tabs: DeskTab[] = (f.built ? ["money", "deal", "build", "summary", "history"] as DeskTab[] : ["summary", "build", "money", "deal", "history"] as DeskTab[])
     // (a running job is read on the file's job bench, not in a drawer: BUILD_DESK_PLAN 4.2)

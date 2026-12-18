@@ -3,6 +3,7 @@
 // this file routes a lot to it (or to the land desk, or to adaptive reuse) and
 // gives the map card its one-line answer. Every scheme is read by
 // ui/next/scheme.ts deskScheme, so the card, the desk and the footer agree.
+import { useNativeReads } from "@/state/nativeReads";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -17,6 +18,7 @@ import { BuildDesk, schemeName } from "@/ui/next/BuildDesk";
 import { deskScheme } from "@/ui/next/scheme";
 
 export function ReuseSection({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = resolveRec(parcels, game, bbl);
@@ -85,6 +87,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
 }
 
 export function DevelopSection({ bbl }: { bbl: string }) {
+  useNativeReads();
   return <DevelopSectionLive bbl={bbl} />;
 }
 
@@ -103,6 +106,7 @@ export function heldScheme(game: GameState, parcels: ParcelTable, bbl: string) {
 
 /** THE BUILD DESK, FROM THE MAP CARD: the scheme's cost and a door (its returns are the player's own study, owner 2026-12-08). */
 export function DevelopGlance({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const d = deskScheme(game, parcels, bbl);

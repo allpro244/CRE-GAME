@@ -20,6 +20,7 @@ import { MaturityWall } from "@/ui/rollups/MaturityWall";
 import { YourCash } from "@/ui/panels/BanksDesk";
 import { tabCounts } from "@/ui/desks";
 import "@/ui/cleanup-capital.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 
 /**
@@ -80,6 +81,7 @@ import "@/ui/cleanup-capital.css";
  * function, so the card and the lender cannot disagree.
  */
 function DrawTerms({ qt, draw }: { qt: FacilityQuote; draw: number }) {
+  useNativeReads();
   const t = facilityDrawTerms(draw, qt.ratePct, qt.ioM, qt.amortYears, qt.quality.noi, qt.quality.value);
   return (
     <>
@@ -115,6 +117,7 @@ function drawHint(qt: FacilityQuote, draw: number): string {
 }
 
 export function DebtPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const { releaseFacility, repayFacility: payFac } = useStore.getState();

@@ -6,6 +6,8 @@ import { takePrivateQuote, takePrivateTerms, type TakePrivateTerms } from "@/eng
 import { productById } from "@/engine/debt";
 import { usd, sf } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 // THE ENTITY DESK. Buying a competitor whole — their book, their tenants and
 // their cash, their paper paid off at the table. Everything on this card is
@@ -22,11 +24,12 @@ const SIT_WORD = {
 } as const;
 
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
   const takePrivate = useStore((s) => s.takePrivate);
-  const q = useMemo(() => takePrivateQuote(game, parcels, firmId), [game, parcels, firmId]);
+  const q = useMemo(() => takePrivateQuote(game, parcels, firmId), [nativeReadsVersion(), game, parcels, firmId]);
   const [open, setOpen] = useState(false);
   const [financing, setFinancing] = useState<"cash" | "debt">("debt");
   const [offer, setOffer] = useState<number | null>(null);
@@ -130,6 +133,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
 }
 
 function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
+  useNativeReads();
   const desks = new Map<string, number>();
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
   return (
@@ -155,6 +159,7 @@ function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
 
 /** The closings on record — the entity desk's exit card. */
 export function TakenPrivateRecord() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const done = game.takePrivate?.done ?? [];
   if (!done.length) return null;

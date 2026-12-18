@@ -1,5 +1,6 @@
 import { askStanceOfPct, askPctOfStance } from "@/engine/value";
 import { ASK_STEP } from "@/shared/value";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * THE ASKING RENT, AS FAR OVER OR UNDER THE MARKET AS YOU LIKE. It was three
@@ -10,6 +11,7 @@ import { ASK_STEP } from "@/shared/value";
  */
 const STEPS = [-5, -1, 1, 5] as const;
 export function AskNudge({ stance, set, small, label }: { stance: number; set: (stance: number) => void; small?: boolean; label: string }) {
+  useNativeReads();
   const pct = askPctOfStance(stance);
   const btn = "btn" + (small ? " btn-sm" : "");
   // Zero is the street's asking rent (absorption.ts currentAskPsfYr), not the

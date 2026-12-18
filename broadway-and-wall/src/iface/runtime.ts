@@ -350,6 +350,29 @@ type Answer = { v: unknown } | { why: string };
  * (rivalDebt.ts loanBookTouched). Every state the switch takes from Rust goes through it.
  */
 function landed(s: GameState): GameState { migrateNegs(s); loanBookTouched(); return s; }
+/** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
+function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count, fn?: (...a: unknown[]) => unknown): unknown {
+  const r = JSON.parse(ret, reviver) as unknown;
+  // a read that hands back a whole state (save.ts prepareSaveForResume: `{ ok, state }`)
+  const st = (r as { state?: GameState } | null)?.state;
+  if (st && typeof st === "object" && "econ" in st) landed(st);
+  if (spec.inf && r && typeof r === "object") for (const k of spec.inf) if ((r as Record<string, unknown>)[k] === null) (r as Record<string, unknown>)[k] = Infinity;
+  if (spec.post === "ownerIndex" && r) {
+    const o = r as { books: [string, string[]][]; rivals: string[] };
+    const byId = new Map((s.rivals ?? []).map((x) => [x.id, x] as const));
+    return { books: new Map(o.books), rivals: new Map(o.rivals.map((id) => [id, byId.get(id)])) };
+  }
+  if (spec.post === "portfolioQuote" && r) {
+    // the arm answers capAtAsk for one ask: each call asks again (with the ask after the deeds), else TypeScript's
+    const one: Spec = { ...spec, post: undefined, args: [...spec.args, "json"] };
+    (r as { capAtAsk: (k: number) => number }).capAtAsk = (k: number) => {
+      const got = rustAnswer(name, one, [...a, k], c);
+      if ("v" in got) return (got.v as { capAtAsk: number }).capAtAsk;
+      return (fn!(...a) as { capAtAsk: (k: number) => number }).capAtAsk(k);
+    };
+  }
+  return r === null && spec.undef ? undefined : r;
+}
 /** The call answered by Rust on `s` (held first), as TypeScript would return it, or why not. */
 function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count, fn?: (...a: unknown[]) => unknown): Answer {
   if (!engine) return { why: "no engine" };
@@ -385,28 +408,8 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count, fn?: (...a
   if (got.startsWith("error: ")) return { why: got.startsWith("error: no action") ? "rust: no action" : `rust: ${got.slice(7, 60)}` };
   const [head, ret, after] = got.split("\u0001");
   const h = JSON.parse(head) as { err?: string; msg?: string };
+  if (spec.ret === "read") return { v: readValue(name, spec, ret, a, s, c, fn) };
   const r = JSON.parse(ret, reviver) as unknown;
-  // a read that hands back a whole state (save.ts prepareSaveForResume: `{ ok, state }`)
-  if (spec.ret === "read") {
-    const st = (r as { state?: GameState } | null)?.state;
-    if (st && typeof st === "object" && "econ" in st) landed(st);
-    if (spec.inf && r && typeof r === "object") for (const k of spec.inf) if ((r as Record<string, unknown>)[k] === null) (r as Record<string, unknown>)[k] = Infinity;
-    if (spec.post === "ownerIndex" && r) {
-      const o = r as { books: [string, string[]][]; rivals: string[] };
-      const byId = new Map((s.rivals ?? []).map((x) => [x.id, x] as const));
-      return { v: { books: new Map(o.books), rivals: new Map(o.rivals.map((id) => [id, byId.get(id)])) } };
-    }
-    if (spec.post === "portfolioQuote" && r) {
-      // the arm answers capAtAsk for one ask: each call asks again (with the ask after the deeds), else TypeScript's
-      const one: Spec = { ...spec, post: undefined, args: [...spec.args, "json"] };
-      (r as { capAtAsk: (k: number) => number }).capAtAsk = (k: number) => {
-        const got = rustAnswer(name, one, [...a, k], c);
-        if ("v" in got) return (got.v as { capAtAsk: number }).capAtAsk;
-        return (fn!(...a) as { capAtAsk: (k: number) => number }).capAtAsk(k);
-      };
-    }
-    return { v: r === null && spec.undef ? undefined : r };
-  }
   // an action: the state it was given where Rust's is as it was (a refusal, or nothing to do: TypeScript hands back
   // that very object), else the state Rust now holds
   let next = s;
@@ -522,13 +525,123 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
   }
 }
 
+
+// ---- the screens' reads, answered by the native engine (TS_RETIRE_PLAN.md step 2b, reads) ----
+/**
+ * THE SCREENS' READS ON THE NATIVE ENGINE. The screens read synchronously while they render; the native engine
+ * (engine-rs in Godot's process) answers by message. So the page keeps a cache of its answers for the state on
+ * screen: a wrapped read is served from it when the same read (name and arguments as they cross) was answered on
+ * this state, and otherwise answers in TypeScript as before, the read noted as wanted. After the state changes (a
+ * month, an action) and after a render that missed, `nativeReadsFill` asks the native engine for every wanted read on
+ * the new state in turn and calls the subscribers, and a screen that subscribed renders again, now from the cache.
+ * The answer is the same either way (Rust's arms are TypeScript's to the byte, proven by test/rs-action.mjs and
+ * test/native-reads.mjs); what moves is where it is computed. Off unless asked: `?native-reads=1`, localStorage
+ * `bw-native-reads` = "1", or BW_NATIVE_READS=1 (Node).
+ */
+function nativeReadsAsked(): boolean {
+  try { if (new URLSearchParams(globalThis.location?.search ?? "").get("native-reads") === "1") return true; } catch { /* no location */ }
+  try { if (globalThis.localStorage?.getItem("bw-native-reads") === "1") return true; } catch { /* no storage */ }
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_NATIVE_READS === "1";
+}
+const NATIVE_READS = nativeReadsAsked();
+/** The reads the screens asked lately, most recent last: each fill asks for these (at most WANT_MAX). */
+const WANT_MAX = 4000;
+const nr = {
+  /** the state the cache answers for */
+  s: null as GameState | null,
+  town: null as IfaceTown | null,
+  answers: new Map<string, string>(),
+  want: new Map<string, { name: string; argText: string }>(),
+  /** wanted since the last fill began */
+  fresh: 0,
+  hits: 0, misses: 0, filled: 0, version: 0,
+  subs: new Set<() => void>(),
+  filler: null as null | ((s: GameState) => void),
+};
+export const nativeReadsOn = (): boolean => NATIVE_READS;
+/** What the cache has done: answers served, misses (answered in TypeScript), reads filled, fills (its version). */
+export function nativeReadsStats(): { hits: number; misses: number; filled: number; version: number; wanted: number; cached: number } {
+  return { hits: nr.hits, misses: nr.misses, filled: nr.filled, version: nr.version, wanted: nr.want.size, cached: nr.answers.size };
+}
+export function nativeReadsReset(): void { nr.s = null; nr.answers.clear(); nr.want.clear(); nr.hits = nr.misses = nr.filled = nr.fresh = 0; }
+/** Calls `f` each time a fill lands; returns the unsubscribe. */
+export function nativeReadsSubscribe(f: () => void): () => void { nr.subs.add(f); return () => { nr.subs.delete(f); }; }
+export const nativeReadsVersion = (): number => nr.version;
+/** The town the reads cross on (its parcel table and adjacency): set when the page has it, so a first miss is noted. */
+export function nativeReadsTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: () => number): void {
+  nr.town = { parcels: () => parcels, adjacency: () => adjacency, cuts };
+}
+/** The page's filler (state/nativeReads.ts): asked to fill for a state after a render that missed. */
+export function nativeReadsFiller(f: ((s: GameState) => void) | null): void { nr.filler = f; }
+let refill = false;
+/** A read on `s` from the cache, or why not (the read is then noted as wanted). */
+function nativeCached(name: string, spec: Spec, a: unknown[], c: Count, fn: (...a: unknown[]) => unknown): Answer {
+  const s = (spec.args.includes("state") ? a[spec.args.indexOf("state")] : current) as GameState | null;
+  if (!s) return { why: "no state" };
+  if (!nr.town) return { why: "no town" };
+  const args = rustArgs(spec, a, s, nr.town);
+  if (typeof args === "string") return { why: args };
+  const argText = JSON.stringify(args, replacer);
+  const key = `${name}\u0001${argText}`;
+  const got = nr.s === s ? nr.answers.get(key) : undefined;
+  if (got !== undefined) { nr.hits++; return { v: readValue(name, spec, got, a, s, c, fn) }; }
+  nr.misses++;
+  if (nr.want.has(key)) nr.want.delete(key);
+  else nr.fresh++;
+  nr.want.set(key, { name, argText });
+  if (nr.want.size > WANT_MAX) nr.want.delete(nr.want.keys().next().value as string);
+  // a render that missed asks for a fill once it is over (one at a time; the fill itself asks only what is new)
+  if (nr.filler && !refill) { refill = true; queueMicrotask(() => { refill = false; if (nr.filler) nr.filler(s); }); }
+  return { why: nr.s === s ? "not filled" : "another state" };
+}
+/**
+ * Ask the native engine for every wanted read on `s` (held on lane 0 first, unless it is already), keep the answers,
+ * and tell the subscribers. Stops early when the lane or the state moves on (the next fill starts again). Resolves to
+ * the reads answered.
+ */
+export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null,
+  call: NativeCall, lane: NativeLane): Promise<number> {
+  nr.town = { parcels: () => parcels, adjacency: () => adjacency, cuts: () => s.cutOrder?.length ?? 0 };
+  if (nr.s !== s) { nr.s = s; nr.answers = new Map(); }
+  nr.fresh = 0;
+  let n = 0;
+  try {
+    await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
+    if (lane.held() !== s) {
+      lane.setHeld(null);
+      const r = await call("state_hold", JSON.stringify(s, replacer));
+      if (r) return 0;
+      lane.setHeld(s);
+    }
+    for (const [key, w] of [...nr.want]) {
+      if (nr.answers.has(key)) continue;
+      if (nr.s !== s || lane.held() !== s) break;
+      const got = await call("iface_call", w.name, w.argText, 0, true);
+      if (got.startsWith("error: ")) { nr.want.delete(key); continue; }
+      // the second part is the read's answer (readValue parses it, as rustAnswer does)
+      if (nr.s === s) { nr.answers.set(key, got.split("\u0001")[1]); n++; }
+    }
+  } catch { lane.setHeld(null); }
+  nr.filled += n;
+  if (n) { nr.version++; nr.subs.forEach((f) => f()); }
+  return n;
+}
+
 export function via<F extends (...a: any[]) => any>(name: string, fn: F, spec: Spec): F {
   SPECS.set(fn, { name, spec, fn });
-  if (MODE === "ts") return fn;
+  if (MODE === "ts" && !(NATIVE_READS && spec.ret === "read")) return fn;
   const w = ((...a: Parameters<F>) => {
     if (bypass) return fn(...a);
     const c = countOf(name);
     c.calls++;
+    // the desktop's native engine: the screens' reads from its cache (nativeReadsFill), TypeScript on a miss
+    if (NATIVE_READS && !engine && spec.ret === "read") {
+      const r = nativeCached(name, spec, a, c, fn as (...a: unknown[]) => unknown);
+      if ("v" in r) { c.rs++; return r.v; }
+      fell(c, r.why);
+      return fn(...a);
+    }
+    if (MODE === "ts") return fn(...a);
     // no engine yet (the page is still fetching it) or none at all: TypeScript, with nothing else done
     if (!engine) { fell(c, "no engine"); return fn(...a); }
     if (MODE === "rs") {

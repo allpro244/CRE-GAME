@@ -5,6 +5,7 @@
  * (PropertyPage.tsx). The classic file for owned deeds and its switch were
  * removed (owner, 2026-12-03).
  */
+import { useNativeReads } from "@/state/nativeReads";
 import { useLayoutEffect, useRef } from "react";
 import { useStore } from "@/state/store";
 import { PropertyPage } from "@/ui/panels/PropertyPage";
@@ -12,6 +13,7 @@ import { PropertyFile } from "./PropertyFile";
 import { BuyFile } from "./Buy";
 
 export function PropertyFileSwitch() {
+  useNativeReads();
   // a folded lot reads as its site
   const bbl = useStore((s) => (s.selectedBBL ? s.game?.merged?.[s.selectedBBL] ?? s.selectedBBL : null));
   const house = useStore((s) => !!bbl && s.parcels?.[bbl]?.class === "house");

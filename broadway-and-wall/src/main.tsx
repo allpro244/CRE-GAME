@@ -19,6 +19,7 @@ import "./ui/hud.css";
 import { applyTheme } from "./ui/theme";
 import { startIface } from "./iface/page";
 import { ifaceMode } from "./iface/runtime";
+import { startNativeReads } from "./state/nativeReads";
 
 applyTheme();
 
@@ -28,6 +29,8 @@ applyTheme();
 // it loads is fetched from beside the page, never bundled.
 if (ifaceMode() !== "ts") void startIface();
 
+// the desktop's native engine answers the screens' reads, with ?native-reads=1 (state/nativeReads.ts)
+startNativeReads();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

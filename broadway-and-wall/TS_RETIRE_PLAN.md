@@ -258,3 +258,15 @@ rustAsked) goes with the TypeScript engine.
   the generator does not follow: `maxRetailShare`, `MIN_COVERAGE`, `maxFloorsFor`, `maxCoverageFor`,
   `zoningEnvelope`, `zoneUseBar`, `devMix` (BuildDesk, scheme.ts), and `lenders.CONSTRUCTION_LENDER`. Port what
   Classic reuses (its tables), drop the rest (step 5, the owner's decision).
+### Step 2b, the screens' reads on the native engine (2026-12-18)
+
+`?native-reads=1` (localStorage `bw-native-reads`): the page keeps a cache of the native engine's answers for the
+state on screen (`iface/runtime.ts nativeReadsFill`, `state/nativeReads.ts`). A wrapped read is served from it when the
+same read was answered on this state, else TypeScript answers and the read is noted; after each new state and after a
+render that missed, the page asks the engine for every noted read and the screens that call `useNativeReads()` (the
+property file, the Build and Acquire desks, the competitor cards) render again. Their memos key on
+`nativeReadsVersion()`. `test/native-reads.mjs`: 1292 reads after a fill, 860 from the cache, every one as TypeScript
+answers it. Found on the way: `jobTrouble`'s wrapper sent the job where the arm takes its index (fixed).
+
+Left: the first render after a new state still answers in TypeScript (the fill lands after it); reads whose arguments
+cannot cross yet (the 116 names the test lists) answer in TypeScript; then the flag on by default.

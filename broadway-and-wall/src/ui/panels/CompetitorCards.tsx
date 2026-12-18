@@ -1,4 +1,5 @@
 import { derive } from "@/ui/derive";
+import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import type { GameState, Rival } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -34,6 +35,7 @@ function mindGlance(game: GameState, r: Rival): { k: string; v: string }[] {
 }
 
 export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const cast = derive(game, "street.headliners", () => headliners(game, parcels), [parcels]);
@@ -78,6 +80,7 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
  * are the year marks the league table already keeps.
  */
 export function RaceChart() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 5), [parcels]);
@@ -138,6 +141,7 @@ function townShape(parcels: Record<string, { centroid?: [number, number] }>) {
  * can see where you are up against them. Click to see it on the big map.
  */
 export function FirmMiniMap({ r, width = 300, height = 210 }: { r: Rival; width?: number; height?: number }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const showFirmOnMap = useStore((s) => s.showFirmOnMap);
@@ -168,6 +172,7 @@ export function FirmMiniMap({ r, width = 300, height = 210 }: { r: Rival; width?
 
 /** What it has done lately, newest first. */
 export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const focus = useStore((s) => s.focus);
@@ -191,6 +196,7 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
 
 /** A firm in one glance: its map, its record, then what it is (its mind) and what it did. */
 export function FirmPage({ r }: { r: Rival }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const showFirmOnMap = useStore((s) => s.showFirmOnMap);
   const born = START_YEAR + Math.floor(Math.max(0, r.bornM ?? 0) / 12);
@@ -236,6 +242,7 @@ function districtName(parcels: Record<string, { district?: string; districtName?
 
 /** What the whole street did lately — a ticker at the top of the page. */
 export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   // ONE TRADE, ONE LINE. A firm-to-firm sale is logged twice (rivals.ts: the
@@ -302,6 +309,7 @@ function deadlineText(d: Deadline, parcels: Record<string, { address?: string }>
  * deal is never shown.
  */
 export function FirmMindCard({ r }: { r: Rival }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const lines = cardLines(game, r);

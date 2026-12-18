@@ -1,4 +1,5 @@
 import { approachLive, approachLastM } from "@/engine/acquire";
+import { useNativeReads } from "@/state/nativeReads";
 import { FirmLink } from "@/ui/FirmLink";
 // Buy, sell, list, ground lease, disclosed roll, vacant possession.
 // Extracted from ParcelDesk so the property shell stays readable.
@@ -55,6 +56,7 @@ import { ValueBridgeFold, priceVerdict } from "@/ui/panels/ValueBridge";
  * the site under a half-empty one.
  */
 export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => void }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const h = game.holdings[bbl];
@@ -154,6 +156,7 @@ export function VacantPossession({ bbl, onRaze }: { bbl: string; onRaze: () => v
  * being asked to have a view about.
  */
 export function DisclosedRoll({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const rec = resolveRec(parcels, game, bbl);
@@ -303,6 +306,7 @@ export function describeInstructions(ins: SaleInstructions | undefined): string 
 }
 
 export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const { listSale, delistSale, acceptOffer, declineOffer, counterSale, runBestAndFinal, takeBid } = useStore.getState();
@@ -729,6 +733,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
 // quote by the principal component.
 
 export function OffMarketCounter({ bbl, ask }: { bbl: string; ask: number }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const [frac, setFrac] = useState(0.88);
@@ -781,6 +786,7 @@ export function OffMarketCounter({ bbl, ask }: { bbl: string; ask: number }) {
  * path already does out loud at up to 5.86x.
  */
 export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach; value: number }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   // Live record — the prop can lag a tick behind a bid that just moved probes
   // or drew an ask out; the desk signature now watches those fields, and we
@@ -895,6 +901,7 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
  * The capital stack does not appear until there is something to fund.
  */
 export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; price: number; distress?: boolean; loanBasis?: number }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const mid = apMid(bbl, price);
@@ -1595,6 +1602,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
  * trip through Property → Build.
  */
 export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () => void }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
   const { groundLease, pullGroundOffer } = useStore.getState();
@@ -1694,6 +1702,7 @@ export function GroundLeaseSection({ bbl, onDone }: { bbl: string; onDone?: () =
 }
 
 export function ListSection({ bbl, appraisal, onDone }: { bbl: string; appraisal: number; onDone: () => void }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const listSale = useStore((s) => s.listSale);
   const [ask, setAsk] = useState(Math.round(appraisal * 1.02));

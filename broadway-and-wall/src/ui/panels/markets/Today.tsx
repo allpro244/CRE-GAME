@@ -59,6 +59,7 @@ import { MarketClock } from "./Clock";
 import { SinceLooked, ActOn } from "./SinceAndAct";
 import { openViewOn } from "@/ui/deskView";
 import "./today.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
@@ -211,6 +212,7 @@ function lendingNow(game: GameState) {
 export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
   openClass: (k: BuiltClass) => void; openRates: () => void; openCity: () => void; openBanks: () => void;
 }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);

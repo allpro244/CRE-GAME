@@ -33,6 +33,7 @@ import { LineChart } from "@/ui/Chart";
 import { derive } from "@/ui/derive";
 import { BankLink } from "@/ui/panels/BankProfile";
 import "./today.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`);
@@ -64,6 +65,7 @@ function bookRead(game: GameState, parcels: ParcelTable) {
 }
 
 export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital: () => void }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const e = game.econ;

@@ -8,6 +8,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { varianceFindings, findingsLine } from "@/engine/zoning";
 import { Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * TWO STANCES OF CITY → MARKETS that used to be Research tabs.
@@ -54,6 +55,7 @@ export function boardClimate(game: GameState) {
 }
 
 export function Districts() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const apps = pendingHearings(game);

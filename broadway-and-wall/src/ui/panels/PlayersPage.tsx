@@ -3,6 +3,7 @@ import { useStore } from "@/state/store";
 import { TheStreet } from "@/ui/panels/StreetDesk";
 import { Owners } from "@/ui/panels/OwnersDesk";
 import { ViewSwitch, useDeskView } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 type PlayersView = "street" | "private" | "owners";
 const VIEWS: readonly PlayersView[] = ["street", "private", "owners"];
@@ -25,6 +26,7 @@ const VIEWS: readonly PlayersView[] = ["street", "private", "owners"];
  * by its name or by its principal's.
  */
 export function PlayersPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const setLens = useStore((s) => s.setLens);
   const setPage = useStore((s) => s.setPage);

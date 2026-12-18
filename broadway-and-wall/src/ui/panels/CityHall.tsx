@@ -6,6 +6,7 @@ import { PLATFORM_LABEL, PLATFORM_PARTY } from "@/shared/citygov";
 import { TAX_RATE } from "@/shared/value";
 import { ASSESS_RATIO, REVAL_YEARS } from "@/shared/value";
 import { Row } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 const M = (v: number) => `${v < 0 ? "−" : ""}$${(Math.abs(v) / 1e6).toFixed(1)}M`;
 const P = (v: number, d = 2) => `${(v * 100).toFixed(d)}%`;
@@ -16,6 +17,7 @@ const P = (v: number, d = 2) => `${(v * 100).toFixed(d)}%`;
  * market charges the city for it, the policies in force, and who is mayor.
  */
 export function CityHallBox({ open = false, record = true }: { open?: boolean; record?: boolean }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const g = game.econ.gov;
   if (!g) return null;
@@ -96,6 +98,7 @@ export function CityHallBox({ open = false, record = true }: { open?: boolean; r
 
 /** City Hall's record, newest first — Markets → Record carries it on its own. */
 export function CityHallRecord() {
+  useNativeReads();
   const g = useStore((s) => s.game?.econ.gov);
   if (!g) return null;
   return (

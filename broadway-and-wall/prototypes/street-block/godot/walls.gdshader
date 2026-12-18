@@ -1347,13 +1347,17 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	// blue diffuse veil. Roughness integrates the unresolved pane tilt.
 	vec3 tint = c.FD.rgb * 0.46 + vec3(0.052);
 	if (bronze_wall(c)) tint = c.FD.rgb * 0.73 + vec3(0.060,0.047,0.036);
-	Surf s = flat_surf(tint, 0.074 + 0.032 * tilt.y * resolved + 0.050 * (1.0 - resolved));
+	// Keep a finite GGX lobe even on resolved units. Once individual
+	// panes merge, transfer the spread of their normals to roughness.
+	Surf s = flat_surf(tint, mix(0.155,0.11 + 0.018 * tilt.y,resolved));
 	s.nm.xy += (tilt * 0.012 + bow * 0.010) * (0.5 * resolved / depth_scale);
 	// Dielectric outer lite. Leave reflections entirely to the renderer
 	// (probes, SSR or future traced rays). Only interior light uses emission.
 	s.alb *= mix(0.47, 0.32, coating);
 	s.metal = 0.0;
-	s.spec = mix(0.80, 0.93, coating);
+	// F0 = 0.16 * spec^2 for a dielectric. This gives 12.7–14.7%
+	// normal reflectance for the coated assembly, independent of blinds.
+	s.spec = mix(0.89, 0.96, coating);
 	return s;
 }
 
@@ -1447,7 +1451,7 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 		vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy/c.d.z*0.11;
 		inside = mix(suite_interior(c,g,id,lit),inside,far_mix);
 	}
-	Surf pane = coated_pane(c,1.0-pane_avg,1.4);
+	Surf pane = coated_pane(c,1.0-pane_avg,mix(1.8,1.0,far_mix));
 	pane.emi = transmitted(c,inside,mix(lit ? 1.0 : 0.0,mean_lit,avg));
 	pane.alb *= 0.69+0.27*smoothstep(0.0,0.65,lum(inside));
 	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
@@ -1501,12 +1505,17 @@ Surf curtain_wall(Ctx c, Surf S) {
 		Surf s = flat_surf(c.frame * (cap_top && c.d.y > 0.0 ? 0.45 : 0.7), 0.35); s.metal = 0.6;
 		return s;
 	}
-	if (mull || span) {
-		// The insulated shadow box is behind the same exterior lite.
-		Surf s = flat_surf(mull ? c.frame : mix(glass, c.frame, 0.38) * 0.24, mull ? 0.31 : 0.17);
-		s.metal = mull ? 0.6 : 0.0;
-		s.spec = mull ? 0.5 : 0.77;
-		if (span && abs(c.fv - 0.21) < 0.008) s.alb = c.frame;
+	if (mull) {
+		Surf cap = flat_surf(c.frame,0.31);
+		cap.metal = 0.6;
+		return cap;
+	}
+	// The shadow box changes the backing, not the exposed pane normal.
+	Surf s = coated_pane(c,1.0,1.8);
+	if (span) {
+		s.alb = mix(glass,c.frame,0.38) * 0.24;
+		s.rough = 0.17;
+		if (abs(c.fv - 0.21) < 0.008) s.alb = c.frame;
 		return s;
 	}
 	float id = suite_id(c);
@@ -1514,7 +1523,6 @@ Surf curtain_wall(Ctx c, Surf S) {
 	float w = room_width(c);
 	vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy / c.d.z * 0.12;
 	vec3 inside = suite_interior(c,g,id,lit);
-	Surf s = coated_pane(c,1.0,1.8);
 	s.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,lum(inside)));
 	s.emi = transmitted(c,inside,lit ? 1.0 : 0.0);
 	return s;
@@ -2387,9 +2395,9 @@ void fragment() {
 			F.emi = transmitted(c, vec3(interior), litk) * mask * (1.0 - framing);
 			F.alb = mix(mix(back, F.alb, mask), trim, framing);
 			F.metal = mix(mix(0.0, F.metal, mask), 0.6, framing);
-			F.spec = mix(mix(0.77, F.spec, mask), 0.5, framing);
+			F.spec = mix(F.spec, 0.5, framing);
 			F.rough = mix(mix(0.17, F.rough, mask), 0.31, framing);
-			F.nm.xy = mix(vec2(0.5), F.nm.xy, mask * (1.0 - framing));
+			F.nm.xy = mix(vec2(0.5), F.nm.xy, 1.0 - framing);
 		}
 		R.alb = mix(R.alb, F.alb, far); R.emi = mix(R.emi, F.emi, far); R.rough = mix(R.rough, F.rough, far);
 		R.metal = mix(R.metal, F.metal, far); R.nm = mix(R.nm, F.nm, far); R.ao = mix(R.ao, 1.0, far); R.spec = mix(R.spec, F.spec, far);

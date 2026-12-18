@@ -25,6 +25,8 @@ uniform sampler2DArray tex_arm : hint_default_white, filter_linear_mipmap_anisot
 uniform sampler2D tex_shutter : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 tex_avg[16];         // each layer's mean colour (recolouring divides by it)
 uniform ivec2 revival_ids;
+uniform ivec4 ornate_base;
+uniform ivec4 ornate_alt;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
@@ -278,6 +280,7 @@ vec4 graffiti(vec2 p, float seed) {
 // Everything a fragment of wall needs to know, worked out once in fragment().
 struct Ctx {
 	bool revival;
+	int ornament;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
 	int kind; int shape; int lint; int gk; float door_at; bool shutters; bool body; bool street; bool lit_floor; float occ; bool corner0; bool corner1; bool quoins;
@@ -1600,6 +1603,18 @@ Surf storey(Ctx c, Surf S) {
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
 	Surf s = glass_pane(g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
+	if (c.ornament>0 && c.fl>=1.0) {
+		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
+		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
+		float rail=abs(uv.y-0.63);
+		float jamb=min(uv.x,1.0-uv.x);
+		if (rail<0.013 || jamb<0.035 || abs(g.x)<0.028) {
+			s.alb=c.frame*(rail<0.005 ? 1.4 : 0.74); s.emi=vec3(0.0);
+		} else {
+			s.alb+=vec3(0.035,0.060,0.079)*smoothstep(0.19,1.0,uv.y);
+			s.alb*=mix(0.84,1.07,hash(vec2(c.cell,c.fl)));
+		}
+	}
 	if (shape == W_ARCH) {
 		float yc = y1 - hw;
 		if (g.y > yc && length(vec2(g.x, g.y - yc)) > hw - 0.06) { s.alb = c.frame; s.emi = vec3(0.0); s.metal = 0.2; s.rough = 0.5; }
@@ -1876,6 +1891,10 @@ void fragment() {
 	vec4 FE = fam_e[fid]; vec4 FF = fam_f[fid]; vec4 FG = fam_g[fid];
 
 	Ctx c;
+	c.ornament = 0;
+	for (int oi=0; oi<4; oi++) {
+		if (fid==ornate_base[oi] || fid==ornate_alt[oi]) c.ornament=oi+1;
+	}
 	c.revival = fid == revival_ids.x || fid == revival_ids.y;
 	c.m = m; c.len = len; c.top = top;
 	c.kind = int(FC.x); c.shape = int(FC.y); c.lint = int(FC.z);
@@ -1968,7 +1987,7 @@ void fragment() {
 	c.body = len > 1.6 && m.y < top - 1.0 && !party;
 	c.party = party;
 	c.corner0 = (flags & 16) != 0; c.corner1 = (flags & 128) != 0;   // street corners at the wall's start and end
-	c.quoins = quoined(c);   // judged on the family's own lintels, before a piano nobile keys its floor's
+	c.quoins = c.ornament==0 && quoined(c);   // judged on the family's own lintels, before a piano nobile keys its floor's
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
@@ -1989,7 +2008,26 @@ void fragment() {
 	// ground floor (taller windows, a pediment), a squat attic storey under the cornice
 	bool tiered = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_STUCCO || c.kind == K_CASTIRON;
 	float attic = floor((top - 1.05) / c.fh);
-	if (tiered && c.shape != W_POINT && !(c.kind == K_ROMAN && FA.x > 3.5) && len > 12.0) {
+	// A tall first residential level, quieter middle storeys and a distinct attic.
+	if (c.ornament>0 && c.fl>=1.0) {
+		c.frame = mix(c.frame,c.tr,0.18);
+		if (c.ornament==3 && c.fl!=attic) {
+			c.shape=W_RECT;
+			c.y0=0.70; c.y1=2.96;
+			c.hw*=0.90;
+			c.lint=L_FLAT;
+		}
+		if (c.ornament==1 && c.fl!=attic && c.fl>1.0) {
+			c.shape=W_SEG; c.y0=0.76; c.y1=2.97;
+			c.hw*=0.84;
+		}
+		if (c.ornament==2) {
+			c.lint=c.fl==1.0 ? L_PED : L_FLAT;
+			if (c.fl==attic) { c.y0=0.47; c.y1=2.12; }
+			else if (c.fl==1.0) { c.y0=0.42; c.y1=2.92; }
+		}
+	}
+	if (tiered && c.ornament==0 && len > 12.0) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
 		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }

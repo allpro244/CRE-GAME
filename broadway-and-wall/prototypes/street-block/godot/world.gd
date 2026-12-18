@@ -727,38 +727,58 @@ func _ornament(mb: MB, p: Vector2, e: Vector2, base: float, top: float, roofed: 
 		var rank := mini(j,count-j)
 		match style:
 			"roman":
-				_relief(mb,p,t,x,0.45,start,top-0.55,0.18,wall)
-				for y in range(ceili(start/FLOOR_M),floori(top/FLOOR_M)):
-					var spring := (y+0.835)*FLOOR_M-span*0.335
-					_relief(mb,p,t,x,0.67,spring-0.23,spring,0.29,trim,2)
-					if j<count and span<4.8:
-						_arch(mb,p+t*span*(j+0.5),t,spring,span*0.335,false,trim)
+				if j<count:
+					var at := (j+0.5)*span
+					for y in range(ceili(start/FLOOR_M),roundi(top/FLOOR_M)):
+						var z := y*FLOOR_M
+						var arched := y==1 or y==roundi(top/FLOOR_M)-1
+						var sill := z+(0.51 if arched else 0.76)
+						_relief(mb,p,t,at,span*(0.78 if arched else 0.65),sill-0.17,sill,0.19,trim,1)
+						if arched and span<4.8:
+							var spring := z+0.835*FLOOR_M-span*0.335
+							_arch(mb,p+t*at,t,spring,span*0.335,false,trim)
+							_relief(mb,p,t,at,0.24,z+2.92,z+3.28,0.27,trim,1)
+							for side in [-1.0,1.0]:
+								var pier := at+float(side)*(span*0.335+0.10)
+								_relief(mb,p,t,pier,0.17,sill,spring,0.13,wall)
+								_relief(mb,p,t,pier,0.31,spring-0.18,spring,0.22,trim,2)
+						else:
+							for side in [-1.0,1.0]:
+								_relief(mb,p,t,at+float(side)*span*0.22,0.16,sill-0.4,sill-0.17,0.15,trim,1)
 			"beaux":
-				for offset in [-0.15,0.15]:
-					_relief(mb,p,t,x+offset,0.235,start,top-1.0,0.23,trim)
-				_relief(mb,p,t,x,0.72,start,start+0.4,0.37,trim,1)
-				_relief(mb,p,t,x,0.77,top-1.52,top-1.03,0.4,trim,3)
 				if roofed:
 					_relief(mb,p,t,x,0.46,top+0.18,top+1.02,0.24,trim)
-					for k in 1 if edge else 2:
-						_relief(mb,p,t,x+0.25*k,0.14,start+0.25,top-1.45,0.26,wall)
+				if edge or absf(x-mid)<span*0.95:
+					var capital := top-FLOOR_M-0.16
+					for offset in [-0.14,0.14]:
+						_relief(mb,p,t,x+offset,0.24,start,capital,0.23,trim)
+						_relief(mb,p,t,x+offset,0.13,start+0.35,capital-0.28,0.26,wall)
+					_relief(mb,p,t,x,0.72,start,start+0.4,0.37,trim,1)
+					_relief(mb,p,t,x,0.77,capital-0.28,capital,0.4,trim,3)
+				if j<count:
+					for y in range(ceili(start/FLOOR_M),floori(top/FLOOR_M)-1):
+						var z := FLOOR_M*y
+						_relief(mb,p,t,(j+0.5)*span,span*0.61,z+2.98,z+3.12,0.20,trim,2)
 			"gothic":
-				var h := top+(1.29 if edge or j%3==0 else 0.56) if roofed else top-0.3
-				_relief(mb,p,t,x,0.39,start,h,0.32,trim)
-				_relief(mb,p,t,x,0.16,start,h,0.44,wall)
-				_relief(mb,p,t,x,0.49,h-0.21,h,0.48,trim,2)
-				if roofed:
-					for k in 4:
-						_relief(mb,p,t,x,0.39-0.09*k,h+k*0.16,h+(k+1)*0.16,0.39-k*0.06,trim)
-				if j<count and span<3.5:
-					var y := floori(top/FLOOR_M)-1
-					if y*FLOOR_M>=start:
-						_arch(mb,p+t*span*(j+0.5),t,(y+0.87)*FLOOR_M-span*0.29*1.3,span*0.29,true,trim)
+				if j<count:
+					var at := (j+0.5)*span
+					for y in range(ceili(start/FLOOR_M),floori(top/FLOOR_M)):
+						var z := y*FLOOR_M
+						if y==floori(top/FLOOR_M)-1:
+							if span<3.5:
+								_arch(mb,p+t*at,t,z+0.87*FLOOR_M-span*0.29*1.3,span*0.29,true,trim)
+						else:
+							_relief(mb,p,t,at,span*0.65,z+0.58,z+0.70,0.14,trim,1)
+							_relief(mb,p,t,at,span*0.63,z+2.98,z+3.10,0.12,trim,2)
+				if edge:
+					_relief(mb,p,t,x,0.35,start,top+0.62,0.16,wall)
+					if roofed:
+						_relief(mb,p,t,x,0.53,top+0.56,top+0.78,0.26,trim,2)
 			"artdeco":
 				var h := top+0.83+minf(rank,3.0)*0.56 if roofed else top-0.1
-				_relief(mb,p,t,x,0.48,start,h,0.28,wall)
-				_relief(mb,p,t,x,0.22,start,h,0.37,trim)
-				_relief(mb,p,t,x,0.08,start,h-0.32,0.41,accent)
+				_relief(mb,p,t,x,0.36,start,h,0.16,wall)
+				_relief(mb,p,t,x,0.095,start,h,0.24,trim)
+				_relief(mb,p,t,x,0.04,start,h-0.32,0.26,accent)
 				if roofed:
 					_relief(mb,p,t,x,0.53,h-0.21,h,0.42,trim,2)
 					if j<count:
@@ -774,6 +794,37 @@ func _ornament(mb: MB, p: Vector2, e: Vector2, base: float, top: float, roofed: 
 							for side in [-1.0,1.0]:
 								var foot := point+axis*float(side)*(span*0.5-0.18)-Vector3.UP*0.44
 								mb.quad(band_mat,point,foot,foot-Vector3.UP*0.10,point-Vector3.UP*0.10,normal,ZUV,Vector2.ZERO,trim)
+	if roofed and top-start>FLOOR_M:
+		var ledge := top-FLOOR_M
+		if style!="artdeco":
+			_relief(mb,p,t,mid,length,ledge-0.16,ledge+0.02,0.23,trim,2)
+			_relief(mb,p,t,mid,length,ledge-0.33,ledge-0.25,0.11,trim)
+		if style=="gothic" or style=="roman":
+			# Recessed parapet panels between stone courses.
+			_relief(mb,p,t,mid,length,top-0.28,top-0.11,0.28,trim,2)
+			_relief(mb,p,t,mid,length,top+0.56,top+0.74,0.26,trim,1)
+			var openings := maxi(2,roundi(length/0.56))
+			var pitch := length/openings
+			for j in openings:
+				var x := (j+0.5)*pitch
+				_relief(mb,p,t,x,pitch*0.68,top+0.01,top+0.49,0.14,wall*0.42)
+				_relief(mb,p,t,x,pitch*0.43,top+0.08,top+0.40,0.17,trim,3)
+		if style=="artdeco" and count>=4:
+			# Raised centre panel and a fan of individually tapered bronze rays.
+			var axis := Vector3(t.x,0,-t.y)
+			var normal := Vector3(t.y,0,t.x)
+			var half := minf(2.2,length*0.19)
+			var z := top+1.05
+			_relief(mb,p,t,mid,half*2.2,z-0.24,z+half,0.46,wall)
+			_relief(mb,p,t,mid,half*2,z,z+half-0.08,0.51,accent)
+			_relief(mb,p,t,mid,half*2.25,z+half-0.06,z+half+0.09,0.56,trim)
+			var center := g3(p.x,p.y,z)+axis*mid+normal*0.54
+			for j in 21:
+				var a := PI*(j+0.5)/21.0
+				var ray := axis*cos(a)+Vector3.UP*sin(a)
+				var across := axis*sin(a)-Vector3.UP*cos(a)
+				var tip := center+ray*half*(0.92 if j%2==0 else 0.70)
+				mb.tri(band_mat,center,tip-across*0.06,tip+across*0.06,normal,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 	if style=="beaux" and roofed:
 		var posts := ceili(length/0.39)
 		for j in posts:

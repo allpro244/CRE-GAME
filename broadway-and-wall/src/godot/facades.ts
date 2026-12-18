@@ -32,7 +32,7 @@ const BOOK: Record<string, Entry> = {
   brick: ["street", "Renaissance Revival", "1890–1930", 12, "SoHo Russet", { tan: "Upper West Side" }],
   roman: ["ornament", "Romanesque Revival", "Round arches and carved stone", Infinity, "Oxblood", { buff: "Buff Sandstone" }],
   beaux: ["ornament", "Beaux-Arts", "Paired pilasters and balustrades", Infinity, "Parisian Ivory", { park: "Park Avenue" }],
-  gothic: ["ornament", "Gothic Revival", "Pointed arches and pinnacles", Infinity, "Cathedral Gray", { red: "Collegiate Red" }],
+  gothic: ["ornament", "Gothic Revival", "Pointed arches and tracery", Infinity, "Cathedral Gray", { red: "Collegiate Red" }],
   artdeco: ["ornament", "Art Deco", "Fluted piers and stepped crown", Infinity, "Champagne", { midnight: "Midnight" }],
 };
 

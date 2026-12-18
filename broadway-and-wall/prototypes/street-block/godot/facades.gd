@@ -86,9 +86,9 @@ const FAMS := {
 		"pier": 0.0, "mull": 1.52, "rev": 0.55, "px": 2.0, "py": 1.0, "pal": ["62849a"], "trim": "c4cace", "glass": "62849a", "frame": "414e57", "acc": "c4cace"},
 	"prism#ink": {"pal": ["364e60"], "trim": "98a4ad", "glass": "364e60", "frame": "293741", "acc": "98a4ad"},
 	# Post-war, 3.6 m structural grid.
-	"stuy": {"k": K_BRICK, "tex": T_CLEANBRICK, "ts": 1.15, "bay": 3.6, "ww": 0.54, "wh": 0.56, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
-		"rev": 0.19, "px": 2.0, "py": 2.0, "pal": ["b09372"], "trim": "bdb19a", "glass": "52646a", "frame": "666864", "acc": "817560"},
-	"stuy#russet": {"pal": ["874f40"], "trim": "a3927c", "glass": "475965", "frame": "565c5e", "acc": "574539"},
+	"stuy": {"k": K_BRICK, "tex": T_CLEANBRICK, "ts": 1.15, "bay": 3.6, "ww": 0.68, "wh": 0.62, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
+		"rev": 0.19, "px": 1.0, "py": 1.0, "pal": ["92775c"], "trim": "bdb19a", "glass": "52646a", "frame": "403b35", "acc": "817560"},
+	"stuy#russet": {"pal": ["713d34"], "trim": "a3927c", "glass": "475965", "frame": "373331", "acc": "574539"},
 	"sutton": {"k": K_BRICK, "tex": T_PAINTED, "ts": 1.2, "bay": 3.6, "ww": 0.74, "wh": 0.79, "wc": 0.52, "lint": L_NONE, "corn": "cap", "para": 0.85,
 		"rev": 0.22, "px": 3.0, "py": 1.0, "pal": ["c8c3b8"], "trim": "b2ab9e", "glass": "546775", "frame": "454b50", "acc": "394349"},
 	"sutton#slate": {"pal": ["626970"], "trim": "a9a7a1", "glass": "465a67", "frame": "3c4147", "acc": "343f45"},

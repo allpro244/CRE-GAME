@@ -64,7 +64,8 @@ def save(number, family=""):
     bm.free()
     assert not mesh.validate()
     width, ceiling, spacing, offset = {
-        "": (3.6,3.55,4,0), "Lobby": (6.5,3.35,7,8), "Roof": (3.6,1.85,4,16)
+        "": (3.6,3.55,4,0), "Lobby": (6.5,3.35,7,8), "Roof": (3.6,1.85,4,16),
+        "Loggia": (3.6,3.55,4,20)
     }[family]
     assert all(abs(x)<=width*.5+1e-6 and 0<=z<=ceiling+1e-6 for x,y,z in verts)
     if family=="Lobby":
@@ -81,20 +82,85 @@ mid = .52*3.55
 def opening(ww,wh):
     return 1.8*ww, mid-1.775*wh, mid+1.775*wh
 
-# Stuyvesant Town. Cast wash sill with a sloping top and undercut drip.
-# Joined double hung sashes, stepped meeting rails, metal head flashing.
-w,b,t = opening(.54,.56)
-section(0,2*w+.23,[(0,b+.027),(.21,b-.004),(.21,b-.103),(.165,b-.103),
-                    (.165,b-.083),(0,b-.083)],"cast")
+# Park-side apartments. Full-height picture light with narrower operable
+# sidelights and a projecting wash sill over a through-wall convector.
+finish("darkbronze", (.073,.054,.038), .39, .64)
+finish("sage", (.085,.147,.111), .56, .13)
+finish("leaf", (.071,.15,.043), .76)
+finish("olive", (.159,.221,.071), .75)
+w,b,t = opening(.68,.62)
+section(0,2*w+.226,[(0,b+.018),(.232,b-.009),(.232,b-.105),(.178,b-.105),
+                    (.178,b-.084),(0,b-.084)],"cast")
 for sign in (-1,1):
-    box(sign*w,.006,mid,.064,.079,t-b,"enamel")
-    box(sign*w/2,.015,mid,w-.065,.085,.054,"enamel")
-    box(sign*w/2,.006,b+.066,w-.065,.053,.067,"enamel")
-box(0,.004,mid,.104,.102,t-b,"enamel")
-box(0,.106,mid,.05,.025,t-b,"enamel")
-section(0,2*w+.07,[(.002,t+.023),(.121,t+.008),(.121,t-.045),
-                   (.092,t-.045),(.092,t-.018),(.002,t-.01)],"enamel")
+    box(sign*w,.006,mid,.061,.078,t-b,"darkbronze")
+    box(sign*w*.5,.005,mid,.069,.116,t-b,"darkbronze")
+    box(sign*w*.75,.01,b+.653,w*.5-.061,.087,.041,"darkbronze")
+    # Raised weather seal along the opening edge of the sidelight.
+    box(sign*(w-.056),.006,mid,.019,.058,t-b-.096,"darkbronze")
+for z in (b+.039,t-.029):
+    box(0,.005,z,w*2,.079,.057,"darkbronze")
+section(0,2*w+.089,[(.002,t+.025),(.126,t+.01),(.126,t-.023),
+                   (.099,t-.023),(.099,t-.014),(.002,t-.009)],"darkbronze")
+box(0,.004,.438,1.138,.041,.306,"darkbronze")
+for i in range(5):
+    z=.318+i*.058
+    section(0,1.073,[(.045,z),(.098,z-.021),(.098,z+.002),(.045,z+.023)],"enamel")
+box(0,.045,.437,.024,.054,.304,"darkbronze")
 save(1)
+
+# Rounded patio. The edge, rail and balusters follow the same two
+# tangent quarter-circles, leaving space between neighbouring terraces.
+def terrace_path(inset):
+    r=.427-inset
+    right=[(1.70-inset,0)]
+    for i in range(6):
+        a=i*pi/10
+        right.append((1.273+r*cos(a),.923+r*sin(a)))
+    return right+[(-x,d) for x,d in reversed(right)]
+
+def plate(path,low,high,mat):
+    loft(*[[(x,-d,z) for x,d in path] for z in (low,high)],mat)
+
+def rail(inset,width,low,high,mat):
+    outside=terrace_path(inset)
+    inside=terrace_path(inset+width)
+    for j in range(len(outside)-1):
+        plate([outside[j],outside[j+1],inside[j+1],inside[j]],low,high,mat)
+
+plate(terrace_path(.036),.047,.197,"cast")
+plate(terrace_path(0),.128,.23,"cast")
+rail(.061,.047,1.249,1.30,"iron")
+rail(.071,.027,.312,.345,"iron")
+posts = terrace_path(.0845)
+for x,d in posts:
+    box(x,max(0,d-.021),.741,.042,.042,1.044,"iron")
+for s in (-1,1):
+    for j in range(1,8):
+        box(s*1.6155,j*.923/8-.009,.794,.018,.018,.924,"iron")
+for j in range(1,23):
+    box((j-11)*2.546/23,1.2565,.794,.018,.018,.924,"iron")
+
+# A tapered powder-coated planter just inside the rail. Offset leaf
+# clusters use low-poly spear profiles in two muted greens.
+loft(*[[(-.977+sx*hw,-.952+sy*hd,z) for sx,sy in
+       ((-1,-1),(1,-1),(1,1),(-1,1))]
+       for hw,hd,z in ((.482,.135,.23),(.537,.18,.754))],"sage")
+box(-.977,.756,.771,1.106,.392,.054,"sage")
+box(-.977,.787,.802,1.042,.33,.011,"darkbronze")
+for i in range(25):
+    x=-1.436+i*.038
+    d=.963+.079*sin(2.17*i)
+    a=i*2.399
+    h=.194+.084*sin(i*1.57)+.073*cos(i*2.8)
+    length=.115+.048*cos(i*2.57)
+    dx,dy=length*cos(a),length*sin(a)
+    side=.058+.014*sin(i*1.78)
+    points=[(x,-d,.798),
+            (x+dx*.56-side*sin(a),-d+dy*.56+side*cos(a),.82+h*.69),
+            (x+dx,-d+dy,.825+h),
+            (x+dx*.56+side*sin(a),-d+dy*.56-side*cos(a),.82+h*.69)]
+    loft(points,[(u,v,z+.009) for u,v,z in points],"olive" if i%3==0 else "leaf")
+save(1,"Loggia")
 
 # Sutton Place apartment terrace, cantilevered concrete with chamfered
 # fascia and dark painted steel rail, returned at each end of the deck.

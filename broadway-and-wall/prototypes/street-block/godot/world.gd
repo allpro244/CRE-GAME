@@ -1182,7 +1182,7 @@ var pier_metal: StandardMaterial3D
 # projecting work, clear of the storefront or two-storey lobby below.
 # One Blender module per shader bay. Skip occupied ground floors and
 # double-height office entrances, keeping the floor grid through setbacks.
-func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof: bool) -> void:
+func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof: bool, wall: Color, data: Color, finish: Color) -> void:
 	var key := fam.get_slice("#",0)
 	var industrial := WORKS.has(key)
 	var part: String = WORKS[key] if industrial else POSTWAR[key]
@@ -1202,20 +1202,64 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 	elif base<0.5 and not industrial and entrance and g==G_LOBBY and length>=6.6:
 		var mid := p+e*0.5
 		_finish("PWLobby"+number,g3(mid.x,mid.y,0),axis)
+	if key=="stuy" and base<0.5 and g==G_LOBBY:
+		# Bronze sash bars and continuous stone sill below the apartments.
+		var trim: Color = style_info[fam].trim
+		var metal := _lin("423c35")
+		var out := Vector3(axis.y,0,axis.x)
+		for j in count:
+			var width := length/count
+			var mid := p+axis*((j+0.5)*width)
+			if entrance and absf((j+0.5)*width-length/2.0)<3.25: continue
+			var sill := PackedVector2Array([mid-axis*(width/2-0.33),mid+axis*(width/2-0.33)])
+			_band(mb,sill,[true,false],0.60,0.76,0.18,trim,3)
+			for split in [-1,0,1]:
+				var at: Vector2 = mid+axis*((width/2-0.45)*split)
+				var foot := g3(at.x,at.y,0.75)+out*0.055
+				_bar(mb,foot,foot+Vector3.UP*2.31,0.081,metal)
+		_band(mb,PackedVector2Array([p,p+e]),[true,false],3.31,3.54,0.42,trim,3)
 	var start := maxi(1,ceili(base/FLOOR_M-0.001))
 	if g==G_LOBBY and top>4*FLOOR_M and key in ["avenue","madison","waffle","breuer"]:
 		start=maxi(start,2)
 	# Project masonry piers between groups of paired windows and carry
 	# the steel mullions past the spandrels on the office slab.
-	if key in ["stuy","avenue","madison","ind1","ind2"] and top>start*FLOOR_M:
+	if key in ["avenue","madison","ind1","ind2"] and top>start*FLOOR_M:
 		var steel := key in ["avenue","madison"]
 		var paint: Color = style_info[fam].trim if steel else style_info[fam].pal[0]
-		var half := 0.055 if steel else (0.25 if key=="stuy" else 0.17)
+		var half := 0.055 if steel else 0.17
 		for j in range(1,count):
-			if key=="stuy" and j%3!=0: continue
 			var at := p+e*(float(j)/count)
 			var edge := PackedVector2Array([at-axis*half,at+axis*half])
 			_band(mb,edge,[true,false],start*FLOOR_M,top,0.27 if steel else 0.35,paint,0,steel)
+	# Paired projecting brick wings flank inset terrace stacks. The
+	# penthouse returns to the lot line above a continuous coping.
+	var span := length/count
+	var depth := Vector2(axis.y,-axis.x)*1.08
+	var wing := mini(3,maxi(1,count/4)) if key=="stuy" and count>=5 else 0
+	var last := floori(top/FLOOR_M+0.001)
+	var stop := last-1 if roof and last-start>=5 else last
+	if wing>0 and stop>start:
+		var lo := start*FLOOR_M
+		var hi := stop*FLOOR_M
+		for j in [0,count-wing]:
+			var u := float(j)*span
+			var v := u+wing*span
+			var a := p+axis*u
+			var b := p+axis*v
+			var left := g3(a.x,a.y,lo)
+			var right := g3(b.x,b.y,lo)
+			var off := g3(depth.x,depth.y,0)
+			var rise := Vector3.UP*(hi-lo)
+			mb.wquad(wall_mat,left+off,right+off,right+off+rise,left+off+rise,off.normalized(),
+				[Vector2(u,lo),Vector2(v,lo),Vector2(v,hi),Vector2(u,hi)],Vector2(length,top),wall,data,finish)
+			var side := (right-left).normalized()
+			for end in [left,right]:
+				mb.quad(band_mat,end,end+off,end+off+rise,end+rise,-side if end==left else side,ZUV,Vector2.ZERO,style_info[fam].pal[0])
+			mb.quad(band_mat,left,right,right+off,left+off,Vector3.DOWN,ZUV,Vector2.ZERO,style_info[fam].trim)
+			mb.quad(band_mat,left+rise,right+rise,right+rise+off,left+rise+off,Vector3.UP,ZUV,Vector2.ZERO,style_info[fam].trim)
+			var ledge := PackedVector2Array([a,a+depth,b+depth,b])
+			for z in [lo,hi]:
+				_band(mb,ledge,[true,true,true,false],z-0.16,z+0.07,0.13,style_info[fam].trim,3)
 	var tone := Color("aaaeb4") if fam=="waffle#ash" else Color.WHITE
 	for j in count:
 		var center := p+e*((j+0.5)/count)
@@ -1223,7 +1267,13 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			_finish("PWRoof"+number,g3(center.x,center.y,top),axis,length/count/bay)
 		if key=="sutton" and j%2==1: continue
 		for floor_index in range(start,floori(top/FLOOR_M+0.001)):
-			_finish(part,g3(center.x,center.y,floor_index*FLOOR_M),e/length,length/count/bay,1,tone)
+			var pos := center
+			if wing>0 and floor_index<stop:
+				var index := mini(j,count-1-j)
+				if index<wing: pos+=depth
+				elif index==wing:
+					_finish("PWLoggia1",g3(pos.x,pos.y,floor_index*FLOOR_M),axis,span/bay)
+			_finish(part,g3(pos.x,pos.y,floor_index*FLOOR_M),axis,span/bay,1,tone)
 
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
 		trim: Color, col: Color, data: Color, finish: Color) -> void:
@@ -1522,7 +1572,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var door_at := -1.0
 		if base < 0.5 and open[i] and not slab:
 			g = (gk & 15) if i == door_wall else (gk >> 4)
-			if i == door_wall and (g == G_LOBBY or g == G_DOOR):
+			# A through lobby serves both equally long, exposed elevations.
+			var through := player_windows and g==G_LOBBY and fam.get_slice("#",0) in POSTWAR and door_wall>=0 and absf(L-lens[door_wall])<0.02 and e.dot(ring[(door_wall+1)%N]-ring[door_wall])<0
+			if (i==door_wall or through) and (g == G_LOBBY or g == G_DOOR):
 				door_at = L * 0.5
 				if g == G_DOOR and L > 9.0 and fam.get_slice("#",0) not in ORNATE:
 					door_at = L * _door_fraction(L,fam,tint.b,p,e/L)
@@ -1620,7 +1672,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if player_windows and street[i] and not party[i] and fam.get_slice("#",0) in TOWERS:
 			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1)
 		elif player_windows and street[i] and not party[i] and (fam.get_slice("#",0) in POSTWAR or fam.get_slice("#",0) in WORKS):
-			_period_face(mb,p,e,base,top,fam,g,i==door_wall,is_roof and final_tier)
+			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,col,Color(fid,G_NONE,-1,wall_seed),c1)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
 			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)
 		if para > 0.25:

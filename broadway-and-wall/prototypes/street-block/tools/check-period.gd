@@ -64,6 +64,8 @@ func run() -> void:
 					else:
 						assert(world.finish_batch.has("PWLobby"+suffix)==(not shops),label)
 						assert(world.finish_batch.has("PWRoof"+suffix),label)
+						if style=="stuy" and width==46:
+							assert(world.finish_batch.has("PWLoggia1"),label)
 					var chunk := MeshInstance3D.new()
 					var batches: int = world.finish_batch.size()
 					world._finish_cell(chunk)

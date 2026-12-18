@@ -2186,6 +2186,7 @@ void fragment() {
 	if (c.kind == K_MODERNE && (c.cell == 0.0 || c.cell == c.n - 1.0)) { c.hw = c.b * 0.5; c.px = (c.cell == 0.0 ? c.px + c.b * 0.25 : c.px - c.b * 0.25); }   // corner windows
 	// the elevation's hierarchy on masonry fronts: a wider centre bay, a piano nobile over the
 	// ground floor (taller windows, a pediment), a squat attic storey under the cornice
+	bool period_brick = c.kind == K_BRICK && abs(FA.x-3.6)<0.001;
 	bool tiered = c.kind == K_BRICK || c.kind == K_STONE || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_STUCCO || c.kind == K_CASTIRON;
 	float attic = floor((top - 1.05) / c.fh);
 	// A tall first residential level, quieter middle storeys and a distinct attic.
@@ -2207,7 +2208,7 @@ void fragment() {
 			else if (c.fl==1.0) { c.y0=0.34; c.y1=3.0; c.shape=W_ARCH; }
 		}
 	}
-	if (tiered && c.ornament==0 && len > 12.0) {
+	if (tiered && c.ornament==0 && len > 12.0 && !period_brick) {
 		if (c.n >= 5.0 && mod(c.n, 2.0) == 1.0 && c.cell == floor(c.n * 0.5)) c.hw = min(c.hw * 1.35, c.b * 0.36);
 		if (c.fl == 1.0 && top > c.fh * 4.0 && c.seed > 0.3) { c.y1 += 0.22; if (c.lint == L_FLAT) c.lint = L_KEY; }
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }

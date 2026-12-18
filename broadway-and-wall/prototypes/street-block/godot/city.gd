@@ -465,6 +465,10 @@ func apply_tier(t: int) -> void:
 	# FSR2 owns jitter and history. Never run a separate TAA pass over it.
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.use_taa = t >= 1 and not temporal
+	# Offset the half-mip bias TAA applies to mipmaps when drawing at native
+	# resolution. Reset on every tier switch so FSR2 and supersampling retain
+	# their own filtering. Compatibility does not run temporal AA.
+	vp.texture_mipmap_bias = 0.5 if forward and vp.use_taa and is_equal_approx(scale_3d, 1.0) else 0.0
 	vp.msaa_3d = Viewport.MSAA_DISABLED if t >= 1 else Viewport.MSAA_2X
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d

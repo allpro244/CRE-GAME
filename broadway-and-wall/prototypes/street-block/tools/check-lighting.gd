@@ -53,6 +53,8 @@ func run() -> void:
 		expect(is_equal_approx(root.scaling_3d_scale, float(scene.GRAPHICS[q][1])), q + " scale")
 		expect((root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2) == fsr, q + " FSR2")
 		expect(root.use_taa == (tier > 0 and not fsr), q + " TAA")
+		var native_aa: bool = forward and q in ["high", "max"]
+		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")
 		expect(scene.env.sdfgi_enabled == top and scene.env.ssil_enabled == top, q + " GI")
 		expect(scene.env.volumetric_fog_enabled == top, q + " fog")
 		expect(scene.atmo.sky_mat.get_shader_parameter("volume_enabled") == (top and not args.has("--flat-clouds")), q + " clouds")
@@ -81,6 +83,20 @@ func run() -> void:
 			expect(img != null and not img.is_empty(), q + " readback")
 			if img != null:
 				img.save_png("user://lighting-" + q + ".png")
+	# Clear July afternoon, above the existing golden-hour adjustment.
+	scene.apply_graphics("high")
+	scene.atmo.set_season(7)
+	scene.atmo.set_time_of_day(17.0)
+	scene.atmo.set_weather("clear")
+	var reference: Color = scene.atmo._pal(scene.atmo.SUNCOL, scene.atmo.sun_el)
+	var direct: Color = scene.sun.light_color
+	var fill: Color = scene.env.ambient_light_color
+	expect(direct.b < reference.b and fill.b > fill.r, "warm direct and cool shade")
+	var luminance: float = direct.srgb_to_linear().get_luminance() * scene.sun.light_energy
+	expect(is_equal_approx(luminance, 1.6 * reference.srgb_to_linear().get_luminance()), "preserve direct luminance")
+	for kind in ["overcast", "rain", "snow", "fog"]:
+		scene.atmo.set_weather(kind)
+		expect(scene.sun.light_color.is_equal_approx(reference), kind + " keeps sun palette")
 	bench.free()
 	print("LIGHT failures=", failures)
 	quit(1 if failures else 0)

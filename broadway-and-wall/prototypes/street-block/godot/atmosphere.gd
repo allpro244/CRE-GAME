@@ -342,6 +342,15 @@ func _update() -> void:
 		world.set_finish_quality(world.finish_quality, _snow>0.1 or month in [12,1,2])
 	var winter := 1.0 if month in [12, 1, 2] else (0.4 if month in [3, 11] else 0.0)
 
+	# Warm the direct daylight between golden hour and high noon. Leave
+	# overcast and precipitation palettes intact, including bridge weather.
+	var daylight := smoothstep(16.0, 25.0, el) * (1.0 - smoothstep(36.0, 58.0, el))
+	daylight *= (1.0 - smoothstep(0.4, 0.72, _cover)) * (1.0 - 0.5 * winter)
+	if weather not in ["clear", "fair"]:
+		daylight = 0.0
+	var sunlight := _pal(SUNCOL, el)
+	var beam := sunlight * Color(1.0, 1.0 - 0.028 * daylight, 1.0 - 0.082 * daylight)
+
 	# sky
 	var zen := _pal(ZENITH, el)
 	var hor := _pal(HORIZON, el)
@@ -355,11 +364,11 @@ func _update() -> void:
 	sky_mat.set_shader_parameter("glow_col", glow)
 	sky_mat.set_shader_parameter("glow_amt", lerpf(0.25, 1.0, 1.0 - smoothstep(4.0, 30.0, el)))
 	sky_mat.set_shader_parameter("ground_col", hor * 0.55)
-	sky_mat.set_shader_parameter("sun_col", _pal(SUNCOL, el))
+	sky_mat.set_shader_parameter("sun_col", beam)
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("cover", _cover)
 	sky_mat.set_shader_parameter("cloud_dark", 1.0 if weather == "rain" else 0.0)
-	var lit := _pal(SUNCOL, el).lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
+	var lit := beam.lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))
 	sky_mat.set_shader_parameter("cloud_lit", lit * (1.0 - dull * 0.35))
 	# the far shore: green or brown land by season, white under snow, greyed by the air
 	var land := Color(0.30, 0.34, 0.30).lerp(Color(0.38, 0.33, 0.27), winter) * smoothstep(-6.0, 12.0, el) * 0.8
@@ -372,10 +381,15 @@ func _update() -> void:
 	sun.look_at_from_position(Vector3.ZERO, -sd, Vector3.UP if absf(el) < 89.0 else Vector3.FORWARD)
 	# Preserve pale gold on the lit side of masonry at low elevations.
 	var late_light := (1.0 - smoothstep(9.0, 19.0, el)) * (1.0 - dull)
-	sun.light_color = _pal(SUNCOL, el).lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
+	sun.light_color = beam.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
 	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
+	# Compensate only the energy lost to the warmer tint in linear light.
+	# Keep the camera meter and AgX curve independent of sun colour.
+	if daylight > 0.0:
+		var reference := sunlight.lerp(Color(1.0, 0.84, 0.65), late_light * 0.58)
+		sun.light_energy *= reference.srgb_to_linear().get_luminance() / sun.light_color.srgb_to_linear().get_luminance()
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -385,11 +399,13 @@ func _update() -> void:
 	# Plus the light bounced off sunlit walls and paving into the shade: warm, and the
 	# reason a shaded street is never ink-blue. SDFGI (tier 2) computes it; below that this
 	# stands in for it (sunlit masonry reflects ~30% of a warm sun).
-	var bounce := _pal(SUNCOL, el) * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
+	var bounce := sunlight * Color(0.62, 0.56, 0.5) * (1.0 - dull * 0.6)
 	# the open sky's share is kept small: a large sky term flattens lit and shaded faces
 	# into one colour. The rest is a neutral daylight fill plus the warm bounce.
 	# the shade's sky fill, bluer at golden hour so warm sun and cool shade pull apart
 	var fill := Color(0.58, 0.65, 0.74).lerp(Color(0.5, 0.58, 0.74), low_sun * 0.8).lerp(grey, dull)
+	# A little more sky fill on the shaded face, without lifting black levels.
+	fill = fill.lerp(Color(0.56, 0.66, 0.79), daylight * 0.48)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
 	env.ambient_light_color = fill.lerp(bounce, lerpf(0.28, 0.18, low_sun) * (1.0 - winter * 0.5))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun

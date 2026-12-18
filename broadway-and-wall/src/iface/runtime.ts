@@ -41,6 +41,11 @@ export type ArgKind = "state" | "parcels" | "adj" | "econ" | "rec" | "holding" |
   | "flag"
   /** one field of the object (`field:name`), or the object's place in a list of the state's (`index:pnl`) */
   | `field:${string}` | `index:${string}`
+  /** the state's own field (`is:fund`, `is:month`), which the arm reads from the held state: checked, not sent (a value
+   * that is not the state's, or none, answers in TypeScript) */
+  | `is:${string}`
+  /** an object that is one of the state's map's values (`key:econ.gov`): sent as its key */
+  | `key:${string}`
   /** an argument Rust's arm does not take: a call that passes one answers in TypeScript */
   | "unsent"
   /** an optional cache of the state (a lookup the TypeScript call can be handed) the Rust arm builds from the held state: not sent */
@@ -227,6 +232,8 @@ function hold(s: GameState, c: Count): string | null {
 /** An argument the TypeScript call left undefined (a trailing one is not sent at all). */
 const UNDEF = Symbol("undefined");
 /** The arguments as Rust's arm takes them (actions/mod.rs: after the state and the town), or why they cannot cross. */
+/** Whether a screen's copy holds what the state's object holds (key order aside: a spread keeps it). */
+function sameContent(a: unknown, b: unknown): boolean { return JSON.stringify(a, replacer) === JSON.stringify(b, replacer); }
 function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null = installedTown()): unknown[] | string {
   const out: unknown[] = [];
   let lastRef: string | null = null; // a record and its holding side by side cross as one bbl
@@ -254,7 +261,9 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
       case "holding": {
         if (v == null) { out.push(null); lastRef = null; break; }
         const h = v as Holding;
-        if (s.holdings[h.bbl] !== h) return "a holding not the state's";
+        // the state's own holding, or a copy of it the screen made (the same content: it crosses as the deed)
+        const own = s.holdings[h.bbl];
+        if (own !== h && (!own || sameContent(own, h) === false)) return "a holding not the state's";
         if (lastRef !== h.bbl) out.push(h.bbl);
         lastRef = h.bbl;
         break;
@@ -272,6 +281,11 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
       case "tenant": {
         let at: [string, number] | null = null;
         for (const [b, h] of Object.entries(s.holdings)) { const k = h.tenants.indexOf(v as never); if (k >= 0) { at = [b, k]; break; } }
+        // a copy of one of the state's tenants (the same content), found where it sits
+        if (!at && v && typeof v === "object") {
+          const want = JSON.stringify(v, replacer);
+          for (const [b, h] of Object.entries(s.holdings)) { const k = h.tenants.findIndex((t) => JSON.stringify(t, replacer) === want); if (k >= 0) { at = [b, k]; break; } }
+        }
         if (!at) return "a tenant not the state's";
         out.push(at[0], at[1]); lastRef = null;
         break;
@@ -321,6 +335,17 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
             }
           }
           out.push(part);
+          lastRef = null; break;
+        }
+        if (kind.startsWith("key:")) {
+          const map = kind.slice(4).split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | null | undefined)?.[k], s) as Record<string, unknown> | null | undefined;
+          const k = map && v != null ? Object.keys(map).find((x) => map[x] === v) : undefined;
+          if (k === undefined) return `not one of the state's ${kind.slice(4)}`;
+          out.push(k); lastRef = null; break;
+        }
+        if (kind.startsWith("is:")) {
+          const own = kind.slice(3).split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | null | undefined)?.[k], s);
+          if (v == null || v !== own) return `not the state's ${kind.slice(3)}`;
           lastRef = null; break;
         }
         if (kind.startsWith("field:")) { out.push(v == null ? null : (v as Record<string, unknown>)[kind.slice(6)] ?? null); lastRef = null; break; }
@@ -557,7 +582,11 @@ const nr = {
   hits: 0, misses: 0, filled: 0, version: 0,
   subs: new Set<() => void>(),
   filler: null as null | ((s: GameState) => void),
+  /** the fills Rust refused, by read and its first words (a read always answered in TypeScript says why) */
+  refused: new Map<string, string>(),
 };
+/** Why the native engine refused a read when filling (test/native-reads.mjs reports it). */
+export const nativeReadsRefused = (): Map<string, string> => nr.refused;
 export const nativeReadsOn = (): boolean => NATIVE_READS;
 /** What the cache has done: answers served, misses (answered in TypeScript), reads filled, fills (its version). */
 export function nativeReadsStats(): { hits: number; misses: number; filled: number; version: number; wanted: number; cached: number } {
@@ -617,7 +646,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       if (nr.answers.has(key)) continue;
       if (nr.s !== s || lane.held() !== s) break;
       const got = await call("iface_call", w.name, w.argText, 0, true);
-      if (got.startsWith("error: ")) { nr.want.delete(key); continue; }
+      if (got.startsWith("error: ")) { nr.want.delete(key); if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90)); continue; }
       // the second part is the read's answer (readValue parses it, as rustAnswer does)
       if (nr.s === s) { nr.answers.set(key, got.split("\u0001")[1]); n++; }
     }

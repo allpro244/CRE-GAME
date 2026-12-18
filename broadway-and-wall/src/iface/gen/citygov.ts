@@ -4,6 +4,6 @@ export * from "@/engine/citygov";
 import * as T from "@/engine/citygov";
 import { via } from "../runtime";
 
-export const cityDebt: typeof T.cityDebt = via("cityDebt", T.cityDebt, {"ret":"read","args":["json","json"]});
-export const opSpend: typeof T.opSpend = via("opSpend", T.opSpend, {"ret":"read","args":["json"]});
-export const revTotal: typeof T.revTotal = via("revTotal", T.revTotal, {"ret":"read","args":["json"]});
+export const cityDebt: typeof T.cityDebt = via("cityDebt", T.cityDebt, {"ret":"read","args":["is:econ.gov","json"]});
+export const opSpend: typeof T.opSpend = via("opSpend", T.opSpend, {"ret":"read","args":["key:econ.gov"]});
+export const revTotal: typeof T.revTotal = via("revTotal", T.revTotal, {"ret":"read","args":["key:econ.gov"]});

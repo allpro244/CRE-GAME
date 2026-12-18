@@ -84,6 +84,8 @@ for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
       const x = JSON.parse(JSON.stringify(x0, replacer), reviver);
       // each replay's state is its own screen: the reads noted for another state are not this one's
       E.nativeReadsReset();
+      // the state on screen (src/state/nativeReads.ts startNativeReads): a read with no state argument reads on it
+      E.ifaceState(x);
       const before = JSON.stringify(x, replacer);
       let cs;
       try { cs = A.cases(x).slice(0, CASES); } catch { continue; }
@@ -113,6 +115,18 @@ for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
   }
 }
 const never = Object.entries(byName).filter(([, c]) => !c.hit).map(([k]) => k);
+// why each never came from the cache: no wrapped call (the read's TypeScript ran outside the switch), an argument the
+// switch would not send, or Rust refused it at the fill
+if (process.argv.includes("--why")) {
+  const rep = E.ifaceReport(), refused = E.nativeReadsRefused();
+  const why = {};
+  for (const k of never) {
+    const c = rep[k];
+    const r = !c || !c.calls ? "not called through a wrapper" : refused.has(k) ? `rust refused: ${refused.get(k)}` : Object.entries(c.fell).sort((a, b) => b[1] - a[1]).map(([w]) => w).filter((w) => w !== "not filled" && w !== "another state")[0] ?? "noted, never filled";
+    (why[r] ??= []).push(k);
+  }
+  for (const [r, ks] of Object.entries(why).sort((a, b) => b[1].length - a[1].length)) console.log(`      ${ks.length}  ${r}: ${ks.join(", ")}`);
+}
 console.log(`      reads always answered in TypeScript (an argument that cannot cross, or the arm refused): ${never.length}${never.length ? ` (${never.slice(0, 30).join(", ")}${never.length > 30 ? ", ..." : ""})` : ""}`);
 console.log(`      cache: ${served} served after a fill, ${missed} still answered in TypeScript`);
 if (!served) { bad++; console.error("FAIL  the cache served nothing: the run proves nothing"); }

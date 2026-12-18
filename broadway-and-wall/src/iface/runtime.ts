@@ -376,7 +376,7 @@ function rustArgs(spec: Spec, a: unknown[], s: GameState, town: IfaceTown | null
   }
   // an argument the call left out is not sent: an arm can tell a bid not given from a bid given as null (buyListing)
   while (out.length && out[out.length - 1] === UNDEF) out.pop();
-  return out.map((x) => (x === UNDEF ? null : x));
+  return Object.assign(out.map((x) => (x === UNDEF ? null : x)), { over: (out as Over).over }) as Over;
 }
 
 type Answer = { v: unknown } | { why: string };

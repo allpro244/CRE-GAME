@@ -17,12 +17,12 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ACT = join(APP, "engine-rs", "src", "actions");
 const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : []; });
 
-// every function src/engine exports
+// every function the engine declares (src/shared/types/engine/*.d.ts, the declarations src/engine left behind)
 const fns = new Set();
-for (const f of walk(join(APP, "src", "engine"))) {
+for (const f of walk(join(APP, "src", "shared", "types", "engine"))) {
   const t = readFileSync(f, "utf8");
-  for (const m of t.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)) fns.add(m[1]);
-  for (const m of t.matchAll(/^export\s+const\s+(\w+)\s*(?::[^=]+)?=\s*(\(|async\s*\(|function|\w+\s*=>)/gm)) fns.add(m[1]);
+  for (const m of t.matchAll(/^export\s+(?:declare\s+)?(?:async\s+)?function\s+(\w+)/gm)) fns.add(m[1]);
+  for (const m of t.matchAll(/^export\s+(?:declare\s+)?const\s+(\w+)\s*:\s*(?:\(|<)/gm)) fns.add(m[1]);
 }
 const armsIn = (text) => [
   ...[...text.matchAll(/^\s*((?:"\w+"\s*\|\s*)*"\w+")\s*=>/gm)].flatMap((m) => [...m[1].matchAll(/"(\w+)"/g)].map((q) => q[1])),

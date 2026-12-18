@@ -73,9 +73,9 @@ Progress is measured on the mechanism:
 | `pnpm check` | 1-2 h | everything; nightly only |
 | `pnpm quality` · `rates` · `devyield` · `playdev` | | single channels end to end |
 
-`pnpm engine` rebuilds `test/.engine.mjs` (gitignored). Do it before any probe;
-`test/fresh.mjs` refuses a stale bundle. A stale bundle once made a stash-and-rerun
-control "confirm" faults in code that no longer existed.
+The engine is Rust (engine-rs); the TypeScript engine and its bundle (`pnpm engine`,
+`test/.engine.mjs`) were deleted (TS_RETIRE_PLAN.md step 5). Harnesses run on the typed
+Rust build (`test/rs-engine.mjs`, `ENGINE=rs RS_TYPED=<dir>`); one not yet ported fails.
 
 **BASELINE.json** (~31 standing numbers) is a report, not a gate: movement is not
 failure, but nobody moves a number without noticing. Regenerate with

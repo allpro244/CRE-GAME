@@ -194,6 +194,14 @@ them with the engine.
 
 ## 6. The scripts sorted: KEEP on Rust, RETIRE with TypeScript, DELETE (2026-12-18)
 
+**Status after #1620** (src/engine/ deleted): 85 of the 88 parity tools and all 7 pieces of plumbing are gone; the
+other three parity tools stay in Rust-only form (test/rs-arms, tools/rs-iface-gen, tools/lib/rs-iface-lists, as
+section 3 said). test/entry-kind went with them. The harnesses run on Rust by default (`harnessEngine()` in
+test/rs-engine.mjs); each KEEP script that still imports the bundle fails until it is moved. Every KEEP script moved
+before the delete carries a TypeScript-against-Rust proof in its PR; one moved after it is checked against the
+last commit with the TypeScript engine (b19bcea^), or, where TypeScript's answer was a stale memo, the difference is
+explained.
+
 Every one of the 567 scripts of section 3 (on main c5c1b5f77), sorted by what it is for. Made by
 reading where each is wired (`pnpm gate`, `pnpm check`, a package script, check.yml, full.yml), which scripts import it,
 which engine functions it calls and whether Rust answers each (`test/rs-engine.mjs`: a wrapper in `src/iface/gen`, or
@@ -203,8 +211,8 @@ a constant in `src/shared`), and by running each for 20 s on main to find the on
 |---|---|---|
 | **KEEP, the gate and the standing checks** | **21** | ported to the Rust build one harness a PR (`ENGINE=rs`, `test/rs-engine.mjs`), each proved to print what its TypeScript run prints |
 | **KEEP, the suite** (`pnpm check`, package scripts, CI) | **206** | ported in batches as the harness answers their calls: 48 of them already call only functions Rust answers |
-| **RETIRE with TypeScript: parity tools** | **88** | prove Rust equal to TypeScript; nothing to compare once it is gone (their agreeing states become `engine-rs/tests` fixtures first) |
-| **RETIRE with TypeScript: its own plumbing and bookkeeping** | **7** | the bundle, its freshness check, counts of the app's TS imports |
+| **RETIRE with TypeScript: parity tools** | **88** | prove Rust equal to TypeScript; nothing to compare once it is gone. **85 deleted in #1620**; rs-arms, rs-iface-gen and rs-iface-lists kept, Rust-only |
+| **RETIRE with TypeScript: its own plumbing and bookkeeping** | **7** | the bundle, its freshness check, counts of the app's TS imports. **All deleted in #1620** |
 | **RETIRE with TypeScript: loose probes** | **240** | one-off probes, playtests and instruments in no gate, suite, script or CI; rebuilt on `rs-engine.mjs` if a question needs them again |
 | **DELETE now** (stale) | **5** | already broken on main: they call engine functions or files that no longer exist |
 | total | 567 | |

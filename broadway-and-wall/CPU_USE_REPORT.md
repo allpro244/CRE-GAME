@@ -273,3 +273,18 @@ What stands in the way of the bid rounds, all in engine-rs's per-thread data (25
 - `looks` (the tape look book) is written per firm inside the loop: its writes must be gathered and applied in firm order afterwards.
 
 Plan: a pool sized to the machine (cores minus one for Godot, minus one for the panels), first used for the per-firm part of `bid_round` with the results put back in firm order, proved by running every month with 1 worker and with N and comparing the state byte for byte (`native-bench THREADS` already compares months). Expected: the ~21% shrinks toward 21%/workers, so at most ~15-18% off the month on 8 cores, plus whatever the next candidates give.
+
+## 12. Round 4 (2026-12-18): three lookups done once
+
+Exact counts (callgrind, the month at month 60, instructions): main 77.43 G, after 73.96 G (-4.5%). Wall-clock
+timing on the cloud host swings ±5%, so rounds this size are measured by instruction count from now on.
+
+- `base_register`'s memo key: numbers compared, not formatted into text at every call (-2.4%).
+- the flats step: the deeds' owners indexed once, not found by a walk per flat.
+- the land listings: the firms' deeds gathered once, not walked for every lot in the town.
+
+Proofs: rs-step tickStreetFlats, refreshListings, tickOffTape, reviewTape (936 replays) and rs-drive --held
+(2 seeds, 6 months) match TypeScript.
+
+Left: `desk_sums` / `rows_of` and `holder_of`'s `firm_owned` scan every firm or loan per call (~5%); a shared
+index needs to know when the loans or deeds change, which nothing tracks yet.

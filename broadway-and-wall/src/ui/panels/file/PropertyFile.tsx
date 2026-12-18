@@ -28,6 +28,7 @@
  * another screen.
  */
 import { demandNow } from "@/engine/demand";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
@@ -120,7 +121,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const rec = useMemo(() => resolveRec(parcels, game, bbl), [parcels, game, bbl]);
   // THE WHOLE READ, ONCE PER CHANGE TO THIS DEED. `game` here is the held game:
   // it only changes when this building's picture (or the month) does.
-  const f = useMemo(() => (rec ? readFile(game, parcels, rec, bbl) : null), [game, parcels, rec, bbl]);
+  const f = useMemo(() => (rec ? readFile(game, parcels, rec, bbl) : null), [nativeReadsVersion(), game, parcels, rec, bbl]);
   const [lens, setLens] = useState<Lens>("use");
   const [pick, setPick] = useState<Pick | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
@@ -1099,7 +1100,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
   const loan = h.loan;
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   // one walk of the book's ledgers, when this deed changes
-  const ret = useMemo(() => returnsToDate(game, parcels).find((x) => x.bbl === bbl), [game, parcels, bbl]);
+  const ret = useMemo(() => returnsToDate(game, parcels).find((x) => x.bbl === bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const jv = h.jv?.share ?? 0;
   const job = game.developments[bbl];
   const equity = (value - debt.balance - debt.mezz) * (1 - jv);

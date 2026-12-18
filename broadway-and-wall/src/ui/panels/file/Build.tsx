@@ -26,6 +26,7 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import { type BuildingDesign, type BuiltClass, type DevDraft, type Development, type DevSetback, type DevUse, type GameState } from "@/engine/types";
@@ -947,7 +948,7 @@ function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: P
   return <Fold title={`${devUseLabel(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
 }
 function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
-  const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [nativeReadsVersion(), game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.length === 0) return <div className="pf-fx-note">No {devUseLabel(use).toLowerCase()} leases signed near here in the last two years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Sq ft</th><th>Signed</th><th>Quality</th><th title="The location's demand, out of 100">Demand</th></tr></thead>
@@ -974,7 +975,7 @@ function Opened({ game, parcels, bbl, uses }: { game: GameState; parcels: Parcel
   return <Fold title="New buildings nearby, and how much of each is let">{() => <OpenedRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
 }
 function OpenedRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
-  const rows = useMemo(() => newBuildings(game, parcels, bbl, uses), [game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => newBuildings(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building has opened in this city in the last five years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab pf-opened-tab"><thead><tr><th>Building</th><th>Sq ft</th><th>Opened</th><th>Open for</th><th>Let today</th></tr></thead>
@@ -999,7 +1000,7 @@ function Sold({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTa
   return <Fold title="Buildings sold nearby, and the cap each sold at">{() => <SoldRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
 }
 function SoldRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
-  const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building is on the city's sheet of recent sales.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab pf-sold-tab"><thead><tr><th>Building</th><th title="The buyer's first-year income after tax, on the roll it bought, over the price it paid">Cap</th><th>Price</th><th>A foot</th><th>Sold</th></tr></thead>

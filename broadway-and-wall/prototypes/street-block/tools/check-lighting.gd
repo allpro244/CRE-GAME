@@ -137,6 +137,9 @@ func run() -> void:
 			expect(wall.get_shader_parameter("district_steps")=={"max":10,"extreme":12,"ultra":16}.get(q,8),q+" district reach")
 			expect((strength > 0.0) == (q not in ["low","medium"]), q + " district reflections")
 		var top := tier == 2
+		expect(water.get_shader_parameter("cross_swell")==top,q+" additional swell")
+		expect(water.get_shader_parameter("distant_sea") is Color,q+" sea tint")
+		expect(water.get_shader_parameter("distant_sea")==scene.atmo.sky_mat.get_shader_parameter("distant_sea"),q+" matching horizon")
 		var fsr: bool = forward and q == "medium" and not args.has("--no-fsr2")
 		expect(is_equal_approx(root.scaling_3d_scale, float(scene.GRAPHICS[q][1])), q + " scale")
 		expect((root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2) == fsr, q + " FSR2")
@@ -274,6 +277,13 @@ func check_visibility(scene) -> void:
 					var e: Environment = scene.env
 					var key := [month,weather,hour]
 					var depth := e.volumetric_fog_length*e.volumetric_fog_density
+					var sea: Color = scene.atmo.sky_mat.get_shader_parameter("distant_sea")
+					var glare: float = scene.atmo.sky_mat.get_shader_parameter("sea_glare")
+					expect(sea.get_luminance()>0.0 and sea.get_luminance()<1.0,"bounded sea")
+					expect(glare>=0.0 and glare<=0.541,"bounded sea glare")
+					if weather=="rain": expect(glare<0.001,"rain cuts sea glare")
+					for mat in scene.atmo.water_mats:
+						expect(mat.get_shader_parameter("distant_sea")==sea and is_equal_approx(mat.get_shader_parameter("sea_glare"),glare),"sky and sea agree")
 					var label: String = quality + " " + str(key)
 					if quality=="max": depths[key]=depth
 					if quality=="ultra": expect(absf(depths[key]-depth)<0.0001,label+" optical depth")

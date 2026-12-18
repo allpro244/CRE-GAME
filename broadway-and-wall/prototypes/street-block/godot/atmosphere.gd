@@ -384,6 +384,12 @@ func _update() -> void:
 	sky_mat.set_shader_parameter("glow_col", glow)
 	sky_mat.set_shader_parameter("glow_amt", lerpf(0.25, 1.0, 1.0 - smoothstep(4.0, 30.0, el)))
 	sky_mat.set_shader_parameter("ground_col", hor * 0.55)
+	# Match the far ocean to the sky continuation at the clip plane.
+	var sea_color := hor.lerp(zen,0.32).lerp(Color(0.30,0.40,0.44),0.39)
+	sea_color = sea_color.lerp(grey,0.65*dull)
+	var sea_glare := 0.54*(1.0-smoothstep(5.0,26.0,el))*(1.0-dull)
+	sky_mat.set_shader_parameter("distant_sea",sea_color)
+	sky_mat.set_shader_parameter("sea_glare",sea_glare)
 	sky_mat.set_shader_parameter("sun_col", beam)
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("cover", _cover)
@@ -482,7 +488,7 @@ func _update() -> void:
 		env.fog_depth_curve = 0.83 if weather == "rain" else 0.68
 		env.fog_density = 0.9
 		env.fog_aerial_perspective = 0.2
-	env.fog_sun_scatter = 0.18 * late_light + 0.49 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
+	env.fog_sun_scatter = 0.10 * late_light + 0.38 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
 	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]
@@ -540,7 +546,11 @@ func _update() -> void:
 	var ice_m: float = {12: 0.45, 1: 1.0, 2: 0.9, 3: 0.15}.get(month, 0.0)
 	var ice := clampf(ice_m + 0.3 * _snow, 0.0, 1.0) if ice_m > 0.0 else 0.0
 	for m in water_mats:
-		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.26))
+		m.set_shader_parameter("sky_tint", zen.lerp(hor, 0.34))
+		m.set_shader_parameter("distant_sea",sea_color)
+		m.set_shader_parameter("sea_glare",sea_glare)
+		m.set_shader_parameter("cross_swell",tier==2)
+		m.set_shader_parameter("sun_tint",beam)
 		m.set_shader_parameter("cloud_cover", _cover)
 		m.set_shader_parameter("wind",drift)
 		m.set_shader_parameter("local_reflections", env.ssr_enabled)

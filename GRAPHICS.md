@@ -116,3 +116,32 @@ Use the September metropolis payload and Forward+ High as above. Run the followi
 | rain | 152 m | 15:00 | Rain | Near roofs and distant visibility |
 
 All four revised pairs matched their controls in draw calls, primitive counts and reported static and video memory. In the golden camera, the upper tower crop (x 446–518, y 324–469) had an 8-bit Rec.709 luma standard deviation of 16.0 in the control, 9.7 in the first pass and 14.9 in the revision. This is a local contrast check for the loss of window detail, not a scene-wide score. Fixed-step software Vulkan captures do not measure RTX frame rates, motion stability or Ultra image quality.
+
+## Postwar office architecture review, December 18
+
+Compare main 9c2c5bd9 with 04df29d2 in [the matched run](https://github.com/allpro244/CRE-GAME/actions/runs/50383557985). Each JPEG shows the control above the revision. These are crops of the same fixed Godot 4.8 Forward+ High camera at 1220 × 1080, seed 20261216, fair September weather, traffic and names hidden.
+
+| View | Draw calls before → after | Primitive change |
+| --- | ---: | ---: |
+| [152 m skyline](broadway-and-wall/prototypes/street-block/shots/architecture/skyline.jpg) | 5447 → 5465 | +11006 |
+| [342 m aerial](broadway-and-wall/prototypes/street-block/shots/architecture/overhead.jpg) | 4696 → 4716 | +12582 |
+| [65 m approach](broadway-and-wall/prototypes/street-block/shots/architecture/approach.jpg) | 5054 → 5078 | +11456 |
+| [241 m roof detail](broadway-and-wall/prototypes/street-block/shots/architecture/crown.jpg) | 1551 → 1523 | −115076 |
+
+Generated Breuer offices use paired vertical ribs aligned with window bays. The 54-storey tower on 1001360002 replaces its equipment screen with a stepped lift house and cooling galleries. Two smaller offices on 1001030001 and 1000210002 use an offset plant room. The fit test reserves a metre around the perimeter. Rebuild the single-surface parts with Blender in background mode using blender/terraced_plant.py and run tools/check-skyline.gd after reimport.
+
+The first pass had two dark stripes that read as missing floors. The revision halves their height on the facade and adds four louvres to the blank central panel. The check allows 1% extra counters for the added geometry. Reported video memory stayed at 1248 MB and static memory rose by at most 1 MB. These software-rendered frames do not establish Ultra performance, camera-motion stability or RTX frame times.
+
+### Harbor water and far shore
+
+The original sea spans 40 km, but the camera's far plane is 9 km away. From a 152 m camera that exposes nearly a degree of sky beneath the distant hills. [First study](https://github.com/allpro244/CRE-GAME/actions/runs/50366135720) matched the far water and lower sky colors and removed the white gap. The flat strip that remained was most visible at sunset. The channel job in that run failed during Blender setup.
+
+[Revised study](https://github.com/allpro244/CRE-GAME/actions/runs/50367800947) compares `10660bf` with merged main `9c2c5bd`. The sky projects the shore at an assumed distance of 11 km, adjusting the waterline with camera height. The horizon is a procedural backdrop. The actual coastline, buildable land and camera clip are unchanged.
+
+The water filters wave slopes by projected pixel footprint and transfers unresolved variation to roughness. Low through High use four swell directions. Max, Extreme and Ultra add two longer wave trains. The local reflections setting still controls how the harbor falls back to the sky. The lighting tests verify sky and water color and glare agreement in the 3,600 visibility cases.
+
+Use the same Sedgwick Reach payload and High settings as the lighting study. In addition to overlook and golden, use quay (16 m at 16:00, looking toward the docks) and channel (124 m at 15:00, looking along the waterfront). Keep sky and water in the same revision as harbor_clouds.gdshaderinc.
+
+[Final comparison](https://github.com/allpro244/CRE-GAME/actions/runs/50369633064) uses the same control and revision `2d126c5`. Five scales of wind ripple fade independently. The previous cutoff left oversized swells through the middle of the channel. Independent review found a more natural scale transition and retained shoreline reflections. A soft blue band still appears at the far shore.
+
+In the overlook crop at x 100–239, mean 8-bit luma in six-row strips starting at y 390, 403 and 426 changed from 156, 192, 109 to 172, 132, 115. This local test detects the bright stripe between the hills and water. The golden view has 5,415 pixels above luma 240 in the sun path (x 460–799, y 446–509), down from 6,449. All four pairs matched in draw calls, primitive counts and reported static and video memory. These fixed-step High captures do not test temporal aliasing, Ultra swell or hardware frame times.

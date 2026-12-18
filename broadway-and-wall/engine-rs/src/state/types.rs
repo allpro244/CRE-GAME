@@ -3746,6 +3746,11 @@ pub struct BuildingDesign {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuildingDesignRoof {
     #[serde(rename = "flat")] Flat,
+    #[serde(rename = "pavers")] Pavers,
+    #[serde(rename = "green")] Green,
+    #[serde(rename = "tar")] Tar,
+    #[serde(rename = "gravel")] Gravel,
+    #[serde(rename = "membrane")] Membrane,
     #[serde(rename = "gable")] Gable,
     #[serde(rename = "gambrel")] Gambrel,
     #[serde(rename = "hip")] Hip,
@@ -3757,6 +3762,11 @@ impl BuildingDesignRoof {
     pub fn as_str(&self) -> &'static str {
         match self {
             BuildingDesignRoof::Flat => "flat",
+            BuildingDesignRoof::Pavers => "pavers",
+            BuildingDesignRoof::Green => "green",
+            BuildingDesignRoof::Tar => "tar",
+            BuildingDesignRoof::Gravel => "gravel",
+            BuildingDesignRoof::Membrane => "membrane",
             BuildingDesignRoof::Gable => "gable",
             BuildingDesignRoof::Gambrel => "gambrel",
             BuildingDesignRoof::Hip => "hip",
@@ -3769,6 +3779,11 @@ impl BuildingDesignRoof {
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
             "flat" => Some(BuildingDesignRoof::Flat),
+            "pavers" => Some(BuildingDesignRoof::Pavers),
+            "green" => Some(BuildingDesignRoof::Green),
+            "tar" => Some(BuildingDesignRoof::Tar),
+            "gravel" => Some(BuildingDesignRoof::Gravel),
+            "membrane" => Some(BuildingDesignRoof::Membrane),
             "gable" => Some(BuildingDesignRoof::Gable),
             "gambrel" => Some(BuildingDesignRoof::Gambrel),
             "hip" => Some(BuildingDesignRoof::Hip),
@@ -3819,6 +3834,14 @@ pub enum BuildingDesignCrown {
     #[serde(rename = "mast")] Mast,
     #[serde(rename = "none")] None,
     #[serde(rename = "pinnacles")] Pinnacles,
+    #[serde(rename = "skylineLantern")] SkylineLantern,
+    #[serde(rename = "skylineCrown")] SkylineCrown,
+    #[serde(rename = "avenueLantern")] AvenueLantern,
+    #[serde(rename = "harborCrown")] HarborCrown,
+    #[serde(rename = "wafflePenthouse")] WafflePenthouse,
+    #[serde(rename = "highPlant")] HighPlant,
+    #[serde(rename = "offsetPlant")] OffsetPlant,
+    #[serde(rename = "breuerSummit")] BreuerSummit,
     #[serde(rename = "setback")] Setback,
     #[serde(rename = "slant")] Slant,
     #[serde(rename = "spire")] Spire,
@@ -3833,6 +3856,14 @@ impl BuildingDesignCrown {
             BuildingDesignCrown::Mast => "mast",
             BuildingDesignCrown::None => "none",
             BuildingDesignCrown::Pinnacles => "pinnacles",
+            BuildingDesignCrown::SkylineLantern => "skylineLantern",
+            BuildingDesignCrown::SkylineCrown => "skylineCrown",
+            BuildingDesignCrown::AvenueLantern => "avenueLantern",
+            BuildingDesignCrown::HarborCrown => "harborCrown",
+            BuildingDesignCrown::WafflePenthouse => "wafflePenthouse",
+            BuildingDesignCrown::HighPlant => "highPlant",
+            BuildingDesignCrown::OffsetPlant => "offsetPlant",
+            BuildingDesignCrown::BreuerSummit => "breuerSummit",
             BuildingDesignCrown::Setback => "setback",
             BuildingDesignCrown::Slant => "slant",
             BuildingDesignCrown::Spire => "spire",
@@ -3848,6 +3879,14 @@ impl BuildingDesignCrown {
             "mast" => Some(BuildingDesignCrown::Mast),
             "none" => Some(BuildingDesignCrown::None),
             "pinnacles" => Some(BuildingDesignCrown::Pinnacles),
+            "skylineLantern" => Some(BuildingDesignCrown::SkylineLantern),
+            "skylineCrown" => Some(BuildingDesignCrown::SkylineCrown),
+            "avenueLantern" => Some(BuildingDesignCrown::AvenueLantern),
+            "harborCrown" => Some(BuildingDesignCrown::HarborCrown),
+            "wafflePenthouse" => Some(BuildingDesignCrown::WafflePenthouse),
+            "highPlant" => Some(BuildingDesignCrown::HighPlant),
+            "offsetPlant" => Some(BuildingDesignCrown::OffsetPlant),
+            "breuerSummit" => Some(BuildingDesignCrown::BreuerSummit),
             "setback" => Some(BuildingDesignCrown::Setback),
             "slant" => Some(BuildingDesignCrown::Slant),
             "spire" => Some(BuildingDesignCrown::Spire),
@@ -8772,4 +8811,19 @@ pub struct ParcelRecordSiteAt {
     pub m: JsNum,
     pub seed: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ground: Option<JsNum>,
+}
+
+#[test]
+fn desk_roof_and_crown_round_trip() {
+    for crown in ["none", "spire", "breuerSummit", "offsetPlant", "highPlant", "wafflePenthouse", "harborCrown", "avenueLantern", "skylineCrown", "skylineLantern"] {
+        assert_eq!(BuildingDesignCrown::from_js(crown).unwrap().as_str(), crown);
+        for roof in ["flat", "membrane", "gravel", "tar", "green", "pavers"] {
+            assert_eq!(BuildingDesignRoof::from_js(roof).unwrap().as_str(), roof);
+            let value = serde_json::json!({"roof": roof, "crown": crown, "facade": "breuer"});
+            let design: BuildingDesign = serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(serde_json::to_value(design).unwrap(), value);
+        }
+    }
+    let default: BuildingDesign = serde_json::from_str("{}").unwrap();
+    assert!(default.crown.is_none() && default.roof.is_none());
 }

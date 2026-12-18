@@ -1154,7 +1154,7 @@ export interface BuildingDesign {
     facade?: string;
     /** index into the renderer's trim paints (stone, green, black, terracotta, grey) */
     trim?: number;
-    roof?: "flat" | "gable" | "hip" | "mansard" | "gambrel" | "shed" | "sawtooth";
+    roof?: "flat" | "pavers" | "green" | "tar" | "gravel" | "membrane" | "gable" | "hip" | "mansard" | "gambrel" | "shed" | "sawtooth";
     /**
      * the ground storey: a double-height glass lobby, a rusticated stone base,
      * columns (pilotis) with the lobby set back, an arcade, or the facade run
@@ -1163,7 +1163,7 @@ export interface BuildingDesign {
      */
     base?: "lobby" | "stone" | "columns" | "arcade" | "plain";
     /** how a tall building finishes */
-    crown?: "none" | "setback" | "spire" | "mast" | "lantern" | "slant" | "helipad" | "ziggurat" | "chateau" | "pinnacles";
+    crown?: "none" | "skylineLantern" | "skylineCrown" | "avenueLantern" | "harborCrown" | "wafflePenthouse" | "highPlant" | "offsetPlant" | "breuerSummit" | "setback" | "spire" | "mast" | "lantern" | "slant" | "helipad" | "ziggurat" | "chateau" | "pinnacles";
     /**
      * THE FRONT'S DEPTH: what stands out of the wall. Floor bands (slab edges
      * run out as white ledges), window frames (a box round every window),

@@ -101,6 +101,27 @@ func run() -> void:
 		world.P.buildings.append(tower)
 		break
 	assert(selected.size()==6)
+	for summit in [true,false]:
+		for i in 256:
+			var b := volume(str((4000000000 if summit else 5000000000)+i),1978,44)
+			b.height=196.8 if summit else 84.2
+			b.floors=54 if summit else 23
+			var y := 38 if summit else 89
+			b.ring=[[4,y],[28,y],[28,y+48],[4,y+48]]
+			var style: String = world._family("office",1978,b.floors,0,b.bbl,"",b.height)
+			if style.get_slice("#",0)!="breuer": continue
+			var plate := World._ring2(b.ring)
+			var fit: Dictionary = world._skyline_profile(b,plate,style)
+			if fit.is_empty(): continue
+			assert(fit.part==("BreuerSummit" if summit else "OffsetPlant"))
+			assert(world._skyline_profile(b,World._ring2([[0,0],[40,0],[40,7],[0,7]]),style).is_empty())
+			var residential := b.duplicate()
+			residential.cls="residential"
+			assert(world._skyline_profile(residential,plate,style).is_empty())
+			selected[fit.part]=b.bbl
+			world.P.buildings.append(b)
+			break
+	assert(selected.size()==8)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
@@ -121,6 +142,19 @@ func run() -> void:
 			assert(box.position.z>=-43.21 and box.end.z<=0.0)
 			assert(box.end.x>0.39)
 		world.finish_batch.clear()
+	var rib: Mesh = world.finish_meshes["BreuerRib"]
+	assert(rib.get_surface_count()==1 and rib.surface_get_arrays(0)[Mesh.ARRAY_COLOR]!=null)
+	world._shaft_piers(Vector2.ZERO,Vector2(0,43.21),0,96,"breuer#graphite",true)
+	var bays := {}
+	for instance in world.finish_batch["BreuerRib"]:
+		var box: AABB = instance[0]*rib.get_aabb()
+		var bay: float = -instance[0].origin.z*12/43.21
+		assert(absf(bay-roundf(bay))<0.001 and box.size.z<0.936)
+		assert(box.position.y>=7.09 and box.end.y<96.0)
+		bays[roundi(bay)]=true
+	assert(bays.size()==4)
+	for bay in bays: assert(12-bay in bays)
+	world.finish_batch.clear()
 	# Concentric setbacks retain two central axes and symmetric outer bays.
 	for width in [14.5,18.4,25.5,33.6,39.0,47.2,54.2,125.0]:
 		var axes: PackedFloat32Array = world._avenue_axes(width)
@@ -211,12 +245,14 @@ func run() -> void:
 				assert(pt.is_finite() and pt.y>=profile.at.y-0.01)
 				var point := Vector2(pt.x,-pt.z)
 				assert(Geometry2D.is_point_in_polygon(point,ring))
-				if part in ["WafflePenthouse","HighPlant","HarborCrown"]:
+				if part in ["WafflePenthouse","HighPlant","HarborCrown","BreuerSummit","OffsetPlant"]:
 					for j in ring.size():
 						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
 						assert(nearest.distance_to(point)>=0.999)
 				peak=maxf(peak,pt.y-profile.at.y)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		if part=="BreuerSummit": assert(absf(peak-29.0*profile.factor)<0.01)
+		if part=="OffsetPlant": assert(absf(peak-8.81*profile.factor)<0.01)
 		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)
 		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
 		if part=="HighPlant": assert(absf(peak-20.0*minf(profile.factor,1.0))<0.01)
@@ -241,4 +277,52 @@ func run() -> void:
 		if node.get_meta("italianate","") in selected: rebuilt+=node.multimesh.instance_count
 	assert(rebuilt==selected.size())
 	print("PASS skyline coverage, roof fit, equipment, visibility, replacement and rebuild")
+	# The Build Desk may pick any skyline piece independently of facade.
+	# A lower wing listed last must never steal the crown or deck finish.
+	world.lot_ring["desk"]=World._ring2([[0,0],[80,0],[80,45],[0,45]])
+	var design := {"facade":"breuer","roof":"green","crown":"none"}
+	var item := {"bbl":"desk","cls":"office","year":2026,"h":142.0,"floors":40,"cov":1.0,
+		"design":design,"tiers":[{"ring":[[2,2],[49,2],[49,28],[2,28]],"base":0,"top":142},
+		{"ring":[[50,2],[72,2],[72,20],[50,20]],"base":0,"top":32}]}
+	assert(World.DESK_CROWNS.size()==8 and World.DESK_DECKS.size()==5)
+	for key in World.DESK_CROWNS:
+		var part: String = World.DESK_CROWNS[key][0]
+		design.crown=key
+		var finished: Transform3D
+		for building in [false,true]:
+			world.finish_batch.clear()
+			item.cons=building
+			item.prog=0.98
+			world._dyn_building(World.MB.new(),JSON.parse_string(JSON.stringify(item)))
+			assert(world.finish_batch[part].size()==1)
+			var xf: Transform3D = world.finish_batch[part][0][0]
+			assert(xf.origin.is_equal_approx(Vector3(25.5,142,-15)))
+			if building: assert(xf.is_equal_approx(finished))
+			else: finished=xf
+			var box: AABB = xf*world.finish_meshes[part].get_aabb()
+			assert(box.position.x>=2.59 and box.end.x<=48.41 and box.position.z>=-27.41 and box.end.z<=-2.59)
+	# The average of these corners lies over the missing quadrant.
+	var elbow := World._ring2([[0,0],[48,0],[48,14],[16,14],[16,44],[0,44]])
+	world.finish_batch.clear()
+	world._desk_crown("breuerSummit",elbow,142.0)
+	var fit_xf: Transform3D = world.finish_batch.BreuerSummit[0][0]
+	for v in world.finish_meshes.BreuerSummit.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var q: Vector3 = fit_xf*v
+		assert(Geometry2D.is_point_in_polygon(Vector2(q.x,-q.z),elbow))
+	item.cons=false
+	design.crown="none"
+	for roof in World.DESK_DECKS:
+		design.roof=roof
+		world.finish_batch.clear()
+		var mb = World.MB.new()
+		world._dyn_building(mb,item)
+		var deck: Dictionary = mb.surf[world.roofs_mat]
+		var checked := 0
+		for i in deck.v.size():
+			if deck.v[i].y<141.99: continue
+			assert(roundi(deck.c[i].a*255)==World.DESK_DECKS[roof])
+			checked+=1
+		assert(checked>0)
+		for spec in World.DESK_CROWNS.values(): assert(not world.finish_batch.has(spec[0]))
+	print("PASS Build Desk crowns at topping out and delivery, all deck finishes and no crown")
 	quit()

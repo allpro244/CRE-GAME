@@ -14,7 +14,7 @@
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor } from "@/map/real/RealCity";
+import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck, secondChoicesFor } from "@/map/real/RealCity";
 import { FACADE_STYLES, groupsForUse, facadeAllowed, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
@@ -239,13 +239,14 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   };
   const depthNote = [wallDepth ? DEPTH_WALLS.find((d) => d.key === wallDepth)?.blurb : "The wall as the facade's period makes it",
     ...adds.map((a) => DEPTH_ADDS.find((d) => d.key === a)?.name.toLowerCase())].filter(Boolean).join(", plus ");
+  const flat = isDeck(design.roof) || design.roof === "flat";
   const tops = [
     ...ROOF_CHOICES.map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined, signature: undefined } as Partial<BuildingDesign>,
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
         : streetLandmark ? landmarkWhy
         : r.key === "mansard" && !masonryFront ? "A mansard is slate over a masonry front: choose a brick or stone facade for one"
         : r.key !== "flat" && r.key !== "mansard" && fits && !fits.includes(`roof:${r.key}`) ? "A pitched roof needs a four-sided top, and this one isn't" : undefined })),
-    ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: undefined, signature: undefined } as Partial<BuildingDesign>,
+    ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: flat ? design.roof : undefined, signature: undefined } as Partial<BuildingDesign>,
       why: floors < c.minFloors ? `From ${c.minFloors} floors`
         : streetLandmark ? landmarkWhy
         : layout === "court" ? "This block stands round a court: it has no one top to crown"
@@ -253,8 +254,8 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   ];
   // a crown the desk no longer offers (the wedding cake, now the Setbacks
   // form) reads as the street's top, as the map draws it
-  const crownOk = !design.crown || CROWN_CHOICES.some((c) => c.key === design.crown);
-  useEffect(() => { if (!crownOk) setDesign({ crown: undefined }); });
+  const crownOk = !design.crown || CROWN_CHOICES.some((c) => c.key === design.crown && floors >= c.minFloors);
+  useEffect(() => { if (floors > 0 && !crownOk) setDesign({ crown: undefined }); });
   // THE FRONT THE MAP DRAWS (RealCity onPreviewFits "fam:"), "Fits the street"
   // included, so the second materials offered are the ones it pairs with and
   // the map will draw: none on a curtain wall
@@ -264,6 +265,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
+  const topNote = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find(o => o.id === topNow)?.name].filter(Boolean).join(" · ");
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
   const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
 
@@ -375,20 +377,33 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
               return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
           </div>
         </Sec>}
-        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : tops.find((o) => o.id === topNow)?.name ?? (design.signature ? "Set by the landmark" : undefined)}>
+        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : topNote || (design.signature ? "Set by the landmark" : undefined)}>
           <div className="bd-pair">
             <span className="bd-pair-k">Roof</span>
             <div className="bd-opts">
               <Chip on={topNow === "auto"} onClick={() => setDesign({ roof: undefined, crown: undefined, signature: undefined })}>{STREETS}</Chip>
-              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={o.id === "roof:flat" ? flat : topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
             </div>
           </div>
           <div className="bd-pair">
-            <span className="bd-pair-k">Crown</span>
+            <span className="bd-pair-k">Flat finish</span>
             <div className="bd-opts">
-              {tops.filter((o) => o.id.startsWith("crown:")).map((o) => <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
+              {(Object.keys(DECKS) as (keyof typeof DECKS)[]).map(roof =>
+                <Chip key={roof} on={design.roof === roof} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined}
+                  onClick={() => setDesign({ roof, signature: undefined })}>{DECKS[roof]}</Chip>)}
             </div>
           </div>
+          {["Skyline", "Crown"].map(group => <div key={group} className="bd-pair">
+            <span className="bd-pair-k">{group}</span>
+            <div className="bd-opts">
+              {tops.filter(o => o.id.startsWith("crown:") &&
+                SKYLINE.some(c => o.id === `crown:${c.key}`) === (group === "Skyline")).map(o =>
+                <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>
+                  {o.name}{o.why?.startsWith("From ") && <span className="bd-sub"> · {o.why}</span>}
+                </Chip>)}
+            </div>
+          </div>)}
+          <div className="bd-sub">A flat finish can carry a crown. A pitched roof replaces it. Choose Flat to clear both.</div>
         </Sec>}
         {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (

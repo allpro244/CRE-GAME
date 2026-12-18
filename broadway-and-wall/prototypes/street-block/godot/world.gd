@@ -483,7 +483,7 @@ func _bidx_build() -> void:
 # How high the neighbours stand against wall p->q (CCW ring): 0 if any part of it looks onto open air.
 var cover_skip := ""   # a lot whose own volumes do not count as neighbours (an arcade's set-back wall)
 
-func _cover(p: Vector2, q: Vector2, base: float) -> float:
+func _cover(p: Vector2, q: Vector2, base: float, source_vid := -1) -> float:
 	if bidx.is_empty():
 		_bidx_build()
 	var e := q - p
@@ -496,7 +496,7 @@ func _cover(p: Vector2, q: Vector2, base: float) -> float:
 		for it in bidx.get(Vector2i(floori(s.x / 30.0), floori(s.y / 30.0)), []):
 			if it[1] > base + 2.0 or it[2] < base + 2.0 or it[2] <= best or dyn.has(it[3]) or it[3] == cover_skip:
 				continue
-			if (it[4] as Rect2).has_point(s) and Geometry2D.is_point_in_polygon(s, it[0]):
+			if it[5] != source_vid and (it[4] as Rect2).has_point(s) and Geometry2D.is_point_in_polygon(s, it[0]):
 				best = it[2]
 		cov = min(cov, best)
 		if cov <= 0.0:
@@ -1641,7 +1641,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if L < 0.05:
 			street.append(false); open.append(false); party.append(true); hid.append(true)
 			continue
-		var cv := 0.0 if slab else _cover(p, q, base)
+		var cv := 0.0 if slab else _cover(p, q, base, vid)
 		# a lot-line wall: blank where a neighbour stands against it, judged on the whole building's height
 		var htop: float = max(top, float(top_of_bbl.get(bbl, top)))
 		party.append(cv > 0.0 and (htop < 45.0 or cv > htop * 0.6))
@@ -2489,7 +2489,7 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	var side := sqrt(_area(ring))
 	var r := _h(bbl + "crown")
 	var tiers := []
-	var plan := {"tiers": tiers, "mansard": [], "screen": []}
+	var plan := {"tiers": tiers, "mansard": [], "screen": [], "source_vid": b.get("_i", -1)}
 	if kind in [FAC.K_DECO, FAC.K_TERRA] or (kind == FAC.K_STONE and r < 0.45):
 		# tiers of two floors, each set back from the one below
 		var n := 2 + int(r * 2.0) if kind == FAC.K_DECO else 1
@@ -2552,8 +2552,9 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int) -> void
 	var nt: int = cp["tiers"].size()
 	for k in nt:
 		var t: Array = cp["tiers"][k]
-		# Carry the selected palette through the crown.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year)
+		# The index still contains the uncut upper storeys. Exclude just that
+		# volume from the setback's neighbour test, retaining adjoining wings.
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid)
 	if deco and nt > 0:
 		var tc: Color = style_info[fam]["trim"]
 		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze

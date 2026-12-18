@@ -624,14 +624,16 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       if (r) return 0;
       lane.setHeld(s);
     }
-    for (const [key, w] of [...nr.want]) {
-      if (nr.answers.has(key)) continue;
-      if (nr.s !== s || lane.held() !== s) break;
-      const got = await call("iface_call", w.name, w.argText, 0, true);
-      if (got.startsWith("error: ")) { nr.want.delete(key); if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90)); continue; }
+    // every wanted read sent at once: the engine thread answers them in order, and the page waits one round trip
+    // for all of them, not one per read (a screen asks dozens; each round trip waits on Godot's frame)
+    const asks = [...nr.want].filter(([key]) => !nr.answers.has(key));
+    const gots = await Promise.all(asks.map(([, w]) => call("iface_call", w.name, w.argText, 0, true).catch((e) => `error: ${String(e)}`)));
+    asks.forEach(([key, w], i) => {
+      const got = gots[i];
+      if (got.startsWith("error: ")) { nr.want.delete(key); if (!nr.refused.has(w.name)) nr.refused.set(w.name, got.slice(7, 90)); return; }
       // the second part is the read's answer (readValue parses it, as rustAnswer does)
-      if (nr.s === s) { const v = got.split("\u0001")[1]; nr.answers.set(key, v); nr.last.set(key, v); n++; }
-    }
+      if (nr.s === s && lane.held() === s) { const v = got.split("\u0001")[1]; nr.answers.set(key, v); nr.last.set(key, v); n++; }
+    });
   } catch { lane.setHeld(null); }
   nr.filled += n;
   if (n) { nr.version++; nr.subs.forEach((f) => f()); }

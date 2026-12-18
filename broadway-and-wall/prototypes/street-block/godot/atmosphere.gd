@@ -69,6 +69,8 @@ var _haze := 1.0
 var view_dist := 0.0            # the map camera's distance (city.gd); 0 at street level and walking
 var _fog_street: Array = []     # the weather's haze as seen from the street: begin, end, density, height density
 var _sat := 1.0
+var _captured_revision := -1
+var _probe_refresh_ms := 0
 var _probe_hours := -100.0
 var _probe_at := Vector3(INF, 0, INF)
 
@@ -588,7 +590,11 @@ func _process(delta: float) -> void:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			var f := Vector3(cam.global_position.x, 0, cam.global_position.z)
-			if f.distance_to(_probe_at) > 350.0:
+			# Capture nearby construction only once its meshes have settled.
+			# Keep the water's shared probe on the original vertical datum.
+			var rebuilt: bool = is_instance_valid(world) and world.get("reflection_revision") != null and int(world.reflection_revision)!=_captured_revision and world.cells_due.is_empty()
+			var moved := f.distance_to(_probe_at) > (150.0 if tier==2 else 350.0)
+			if (rebuilt or moved) and Time.get_ticks_msec()>=_probe_refresh_ms:
 				_refresh_probe()
 			_street_probe_step(f)
 
@@ -601,8 +607,13 @@ func _refresh_probe() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var c := Vector3.ZERO if cam == null else Vector3(cam.global_position.x, 0, cam.global_position.z)
 	_probe_at = c
+	_probe_refresh_ms = Time.get_ticks_msec()+1500
+	if is_instance_valid(world) and world.get("reflection_revision") != null and world.cells_due.is_empty():
+		_captured_revision = world.reflection_revision
 	_probe_hours = hours
-	probe.global_position = c + Vector3(0, 70, 0)
+	# A tiny alternating offset invalidates UPDATE_ONCE when a new
+	# building goes up while the camera stays stationary.
+	probe.global_position = c + Vector3(0, 70.01 if probe.global_position.y<=70.0 else 70.0, 0)
 	# moving the probe re-renders it once (UPDATE_ONCE)
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 

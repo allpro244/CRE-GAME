@@ -5,6 +5,7 @@ If your checkout lacks that folder, you are on the wrong ref: check out `main`.
 Groundwork, New Amsterdam, Meridian, a root-level `src/` and `cursor/*` branches are dead history.
 
 ## Owner's standing rules
+- Before presenting a facade as final, thoughtfully detail it in Blender, integrate those parts in the game and inspect the result in Godot at close range and skyline scale. Label earlier images as studies.
 
 - **Reuse unchanged Windows engine builds.** Keep automatic Windows releases after merges. UI, facade and asset edits should reuse a verified cached native DLL when engine inputs match. Keep the input list in package-engine-gd.sh current, including files Rust embeds from outside the crates. Rebuild on missing or mismatched inputs or outputs. Reserve FULL=1 for deliberate clean builds. Never skip packaging the updated UI and Godot content.
 

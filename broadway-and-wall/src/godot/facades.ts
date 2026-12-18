@@ -26,6 +26,18 @@ export const NOT_ON_DESK = new Set(["concrete"]);
 
 type Entry = [group: FacadeGroup, name: string, era: string, maxFloors: number, base: string, variants?: Record<string, string>];
 const BOOK: Record<string, Entry> = {
+  terraces: ["new", "Stacked Terraces", "Cantilevered glass balconies", Infinity, "Concrete & Oak", { zinc: "Charcoal & Zinc" }],
+  recessed: ["new", "Recessed Grid", "Deep square openings", Infinity, "Chalk & Silver", { basalt: "Basalt & Pewter" }],
+  parkstone: ["new", "Park Avenue Limestone", "Paired lights and stone beltcourses", Infinity, "Ivory & Bronze", { pearl: "Pearl & Graphite" }],
+  fluted: ["new", "Fluted Piers", "Bundled vertical fins", Infinity, "Bone & Bronze", { steel: "Graphite & Brushed Steel" }],
+  sculpted: ["new", "Sculpted Bays", "Shifting folded window bays", Infinity, "Silver & Slate", { porcelain: "Porcelain & Blue" }],
+  harbor: ["glass", "Rounded Curtain Wall", "Curved corners and ribbon glazing", Infinity, "Harbor & Platinum", { smoke: "Smoke & Champagne" }],
+  veil: ["new", "Metal Screens", "Suspended brise soleil", Infinity, "Copper & Iron", { aluminum: "Aluminum & Coal" }],
+  facet: ["glass", "Faceted Glass", "Folded planes and knife edges", Infinity, "Sky & Steel", { pewter: "Pewter & Graphite" }],
+  vault: ["new", "William Street Arches", "Rounded reveals in cast stone", Infinity, "Charcoal & Bronze", { ash: "Pumice & Nickel" }],
+  petal: ["new", "Porcelain Oriel", "Folded glazed terracotta surrounds", Infinity, "Porcelain & Pewter", { jade: "Celadon & Zinc" }],
+  exchange: ["glass", "Park Avenue Bronze", "Recessed glass and bronze mullions", Infinity, "Smoked Bronze", { carbon: "Carbon & Nickel" }],
+  prism: ["glass", "Diamond Lattice", "Eight-storey steel diagrid", Infinity, "Silver & Glacier", { ink: "Pewter & Ink" }],
   italianate: ["street", "Italianate Brownstone", "1850–1890", 7, "Chestnut", { limestone: "Limestone" }],
   federal: ["street", "Federal Townhouse", "1790–1850", 6, "Beacon Hill", { ivory: "West Village" }],
   queenanne: ["street", "Queen Anne Victorian", "1880–1910", 7, "Brooklyn Heritage", { gold: "Back Bay Gold" }],

@@ -907,6 +907,10 @@ func _one_shot(out: String) -> void:
 			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
 				pass
 	_hero_shot()
+	# A staged district can span more dirty cells than --frames. Finish
+	# those meshes before the shot without changing the live frame budget.
+	if world:
+		world.rebuild_due_cells(false)
 	for i in frames:
 		await get_tree().process_frame
 	# --- buildings step: never shoot from inside a building (world.eye_outside warns and nudges)

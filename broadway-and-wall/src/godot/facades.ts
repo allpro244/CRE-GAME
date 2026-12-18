@@ -26,7 +26,7 @@ export const NOT_ON_DESK = new Set(["concrete"]);
 
 type Entry = [group: FacadeGroup, name: string, era: string, maxFloors: number, base: string, variants?: Record<string, string>];
 const BOOK: Record<string, Entry> = {
-  stuy: ["postwar", "Stuyvesant Brick", "Projecting brick bays and planted terraces", Infinity, "Sandstone Brick", { russet: "Russet Brick" }],
+  parksouth: ["postwar", "Park South Terraces", "Curved wraparound balconies", Infinity, "Travertine & Bronze", { slate: "Slate & Nickel" }],
   sutton: ["postwar", "Sutton House", "Brick with projecting balconies", Infinity, "White Brick", { slate: "Slate Brick" }],
   avenue: ["postwar", "Sixth Avenue Ribbon", "Continuous aluminum window bands", Infinity, "Satin Silver", { blue: "Blue Enamel" }],
   madison: ["postwar", "Madison Plaza", "Exposed steel mullions", Infinity, "Black Steel", { bronze: "Bronze Aluminum" }],

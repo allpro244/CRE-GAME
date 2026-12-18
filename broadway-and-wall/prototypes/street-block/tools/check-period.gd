@@ -2,7 +2,7 @@
 extends SceneTree
 const World = preload("res://world.gd")
 const PARTS := {
-	"stuy":"PW1", "sutton":"PW2", "avenue":"PW3", "madison":"PW4",
+	"parksouth":"PW1", "sutton":"PW2", "avenue":"PW3", "madison":"PW4",
 	"waffle":"PW5", "breuer":"PW6", "ind1":"IND1", "ind2":"IND2",
 	"ind3":"IND3", "ind4":"IND4",
 }
@@ -25,7 +25,7 @@ func run() -> void:
 		assert(world.fam_id[keys[0]] != world.fam_id[keys[1]], style)
 		var industrial: bool = style.begins_with("ind")
 		var floors := 4 if industrial else 16
-		var residential: bool = style in ["stuy","sutton"]
+		var residential: bool = style in ["parksouth","sutton"]
 		var use := "industrial" if industrial else ("multifamily" if residential else "office")
 		for key in keys:
 			if industrial:
@@ -64,7 +64,7 @@ func run() -> void:
 					else:
 						assert(world.finish_batch.has("PWLobby"+suffix)==(not shops),label)
 						assert(world.finish_batch.has("PWRoof"+suffix),label)
-						if style=="stuy" and width==46:
+						if style=="parksouth" and width==46:
 							assert(world.finish_batch.has("PWLoggia1"),label)
 					var chunk := MeshInstance3D.new()
 					var batches: int = world.finish_batch.size()

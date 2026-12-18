@@ -943,7 +943,7 @@ func _portal(mb: MB, at: Vector2, t: Vector2, fam: String, trim: Color) -> void:
 # One shared Blender mesh per component, batched per city cell. Positions
 # are rebuilt with the cell. Quality changes only affect visibility.
 var finish_meshes := {}
-const POSTWAR := {"stuy":"PW1","sutton":"PW2","avenue":"PW3","madison":"PW4","waffle":"PW5","breuer":"PW6"}
+const POSTWAR := {"parksouth":"PW1","sutton":"PW2","avenue":"PW3","madison":"PW4","waffle":"PW5","breuer":"PW6"}
 const WORKS := {"ind1":"IND1","ind2":"IND2","ind3":"IND3","ind4":"IND4"}
 const TOWER_PARTS := ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill",
 	"FoldEdge","DiagridNode","FacetFin","ScreenFixing","BladeJoint","RailClamp",
@@ -1182,7 +1182,7 @@ var pier_metal: StandardMaterial3D
 # projecting work, clear of the storefront or two-storey lobby below.
 # One Blender module per shader bay. Skip occupied ground floors and
 # double-height office entrances, keeping the floor grid through setbacks.
-func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof: bool, wall: Color, data: Color, finish: Color) -> void:
+func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof: bool) -> void:
 	var key := fam.get_slice("#",0)
 	var industrial := WORKS.has(key)
 	var part: String = WORKS[key] if industrial else POSTWAR[key]
@@ -1202,24 +1202,8 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 	elif base<0.5 and not industrial and entrance and g==G_LOBBY and length>=6.6:
 		var mid := p+e*0.5
 		_finish("PWLobby"+number,g3(mid.x,mid.y,0),axis)
-	if key=="stuy" and base<0.5 and g==G_LOBBY:
-		# Bronze sash bars and continuous stone sill below the apartments.
-		var trim: Color = style_info[fam].trim
-		var metal := _lin("423c35")
-		var out := Vector3(axis.y,0,axis.x)
-		for j in count:
-			var width := length/count
-			var mid := p+axis*((j+0.5)*width)
-			if entrance and absf((j+0.5)*width-length/2.0)<3.25: continue
-			var sill := PackedVector2Array([mid-axis*(width/2-0.33),mid+axis*(width/2-0.33)])
-			_band(mb,sill,[true,false],0.60,0.76,0.18,trim,3)
-			for split in [-1,0,1]:
-				var at: Vector2 = mid+axis*((width/2-0.45)*split)
-				var foot := g3(at.x,at.y,0.75)+out*0.055
-				_bar(mb,foot,foot+Vector3.UP*2.31,0.081,metal)
-		_band(mb,PackedVector2Array([p,p+e]),[true,false],3.31,3.54,0.42,trim,3)
 	var start := maxi(1,ceili(base/FLOOR_M-0.001))
-	if g==G_LOBBY and top>4*FLOOR_M and key in ["avenue","madison","waffle","breuer"]:
+	if g==G_LOBBY and top>4*FLOOR_M and key in ["parksouth","avenue","madison","waffle","breuer"]:
 		start=maxi(start,2)
 	# Project masonry piers between groups of paired windows and carry
 	# the steel mullions past the spandrels on the office slab.
@@ -1231,35 +1215,7 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			var at := p+e*(float(j)/count)
 			var edge := PackedVector2Array([at-axis*half,at+axis*half])
 			_band(mb,edge,[true,false],start*FLOOR_M,top,0.27 if steel else 0.35,paint,0,steel)
-	# Paired projecting brick wings flank inset terrace stacks. The
-	# penthouse returns to the lot line above a continuous coping.
 	var span := length/count
-	var depth := Vector2(axis.y,-axis.x)*1.08
-	var wing := mini(3,maxi(1,count/4)) if key=="stuy" and count>=5 else 0
-	var last := floori(top/FLOOR_M+0.001)
-	var stop := last-1 if roof and last-start>=5 else last
-	if wing>0 and stop>start:
-		var lo := start*FLOOR_M
-		var hi := stop*FLOOR_M
-		for j in [0,count-wing]:
-			var u := float(j)*span
-			var v := u+wing*span
-			var a := p+axis*u
-			var b := p+axis*v
-			var left := g3(a.x,a.y,lo)
-			var right := g3(b.x,b.y,lo)
-			var off := g3(depth.x,depth.y,0)
-			var rise := Vector3.UP*(hi-lo)
-			mb.wquad(wall_mat,left+off,right+off,right+off+rise,left+off+rise,off.normalized(),
-				[Vector2(u,lo),Vector2(v,lo),Vector2(v,hi),Vector2(u,hi)],Vector2(length,top),wall,data,finish)
-			var side := (right-left).normalized()
-			for end in [left,right]:
-				mb.quad(band_mat,end,end+off,end+off+rise,end+rise,-side if end==left else side,ZUV,Vector2.ZERO,style_info[fam].pal[0])
-			mb.quad(band_mat,left,right,right+off,left+off,Vector3.DOWN,ZUV,Vector2.ZERO,style_info[fam].trim)
-			mb.quad(band_mat,left+rise,right+rise,right+rise+off,left+rise+off,Vector3.UP,ZUV,Vector2.ZERO,style_info[fam].trim)
-			var ledge := PackedVector2Array([a,a+depth,b+depth,b])
-			for z in [lo,hi]:
-				_band(mb,ledge,[true,true,true,false],z-0.16,z+0.07,0.13,style_info[fam].trim,3)
 	var tone := Color("aaaeb4") if fam=="waffle#ash" else Color.WHITE
 	for j in count:
 		var center := p+e*((j+0.5)/count)
@@ -1267,13 +1223,49 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			_finish("PWRoof"+number,g3(center.x,center.y,top),axis,length/count/bay)
 		if key=="sutton" and j%2==1: continue
 		for floor_index in range(start,floori(top/FLOOR_M+0.001)):
-			var pos := center
-			if wing>0 and floor_index<stop:
-				var index := mini(j,count-1-j)
-				if index<wing: pos+=depth
-				elif index==wing:
-					_finish("PWLoggia1",g3(pos.x,pos.y,floor_index*FLOOR_M),axis,span/bay)
-			_finish(part,g3(pos.x,pos.y,floor_index*FLOOR_M),axis,span/bay,1,tone)
+			_finish(part,g3(center.x,center.y,floor_index*FLOOR_M),axis,span/bay,1,tone)
+
+# Continuous park-front balconies. The railing follows the same mitered
+# perimeter as the slab, including the short segments at curved corners.
+func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
+		base: float, top: float, fam: String, lobby: bool) -> void:
+	var n := ring.size()
+	var mask := []
+	var normals := PackedVector2Array()
+	for i in n:
+		var e := ring[(i+1)%n]-ring[i]
+		mask.append(street[i] and not party[i] and e.length()>0.05)
+		normals.append(Vector2(e.y,-e.x).normalized())
+	var edge: Color = style_info[fam].trim
+	var shade := _lin("40352c" if fam=="parksouth" else "29353b")
+	var first := maxi(ceili(base/FLOOR_M-0.001),2 if lobby and top>4*FLOOR_M else 1)
+	var last := floori(top/FLOOR_M+0.001)
+	for f in range(first,last+1):
+		var z := f*FLOOR_M
+		_band(mb,ring,mask,z-0.29,z-0.21,1.54,shade)
+		_band(mb,ring,mask,z-0.21,z+0.055,1.65,edge)
+		_band(mb,ring,mask,z+0.055,z+0.09,1.59,shade)
+		if f==last: continue
+		for i in n:
+			if not mask[i]: continue
+			var prev := (i+n-1)%n
+			var next := (i+1)%n
+			var normal := normals[i]
+			var a := ring[i]+1.51*(_miter(normals[prev],normal) if mask[prev] else normal)
+			var b := ring[next]+1.51*(_miter(normal,normals[next]) if mask[next] else normal)
+			var run := a.distance_to(b)
+			var panels := maxi(1,roundi(run/3.6))
+			for j in panels:
+				var mid := a.lerp(b,(j+0.5)/panels)
+				_finish("PWLoggia1",g3(mid.x,mid.y,z+0.09),(b-a).normalized(),run/panels/3.6)
+				if run>7.0 and (j*7+f*3+i)%11<2:
+					var seat := mid-normal*1.47
+					_finish("PWGarden1",g3(seat.x,seat.y,z+0.09),(b-a).normalized(),run/panels/3.6)
+			for end in [prev,next]:
+				if mask[end]: continue
+				var corner := ring[i] if end==prev else ring[next]
+				var center := corner+normal*0.755
+				_finish("PWLoggia1",g3(center.x,center.y,z+0.09),normal,1.51/3.6)
 
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
 		trim: Color, col: Color, data: Color, finish: Color) -> void:
@@ -1472,6 +1464,9 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 	var width := sqrt(_area(ring))
 	var trim: Color = style_info[fam].trim
 	var metal := _lin("30353b" if "#" in fam else "726f65")
+	if key=="parksouth":
+		trim = _lin("574b40" if fam=="parksouth" else "374550")
+		metal = trim
 	var z := h
 	for stage in stages:
 		var inset: float = [0.055,0.145,0.25][stage] if key=="fluted" else [0.15,0.27][stage]
@@ -1480,6 +1475,7 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 		var r := _ccw(offset[0])
 		var rise: float = minf(h*0.046,width*0.43)*[1.0,0.68,0.48][stage]
 		if key!="fluted": rise = clampf(width*0.17,2.7,5.4)*(1.0 if stage==0 else 0.68)
+		if key=="parksouth": rise = minf(rise,2.65)
 		var mask := []
 		for i in r.size(): mask.append(true)
 		_band(mb,r,mask,z,z+rise,0.04,metal*0.42,0,true)
@@ -1554,6 +1550,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		hid.append(h_)
 		street.append(cv < top - 1.0 and not h_)
 		open.append(cv <= 0.0 and not h_)
+	if player_windows and fam.get_slice("#",0)=="parksouth" and not slab:
+		_park_decks(mb,ring,street,party,base,top,fam,(gk & 15)==G_LOBBY)
 	# the door goes in the middle of the longest open wall (a row house's to one side)
 	var door_wall := -1
 	if base < 0.5:
@@ -1672,7 +1670,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if player_windows and street[i] and not party[i] and fam.get_slice("#",0) in TOWERS:
 			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1)
 		elif player_windows and street[i] and not party[i] and (fam.get_slice("#",0) in POSTWAR or fam.get_slice("#",0) in WORKS):
-			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,col,Color(fid,G_NONE,-1,wall_seed),c1)
+			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
 			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)
 		if para > 0.25:
@@ -2057,7 +2055,7 @@ func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, y
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var sink := []
 	# Historic balconies are fitted to individual openings by _row_windows.
-	if not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0)!="sutton" and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
+	if not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
 		_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
 			fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
 	if (gk & 15) == G_DOOR and not opens.is_empty() and opens[0][0] > 3.5 and si["kind"] in STOOP_KINDS:
@@ -2832,6 +2830,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			gk = G_NONE
 		var corner := str(d.get("corner", ""))
 		if corner=="" and fam.get_slice("#",0)=="harbor": corner="round"
+		if corner=="" and fam.get_slice("#",0)=="parksouth": corner="park_round"
 		var roof := str(d.get("roof", ""))
 		var pitched := roof in ["gable", "hip", "shed", "gambrel", "mansard"]
 		var spans := []   # [ring, z0, z1] from the ground up
@@ -2863,9 +2862,9 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 					if not inner.is_empty():
 						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl)
 						_arcade(mb, tr, {"inset": _ccw(inner[0]), "h": bh, "fh": fh}, tint, fam)
-				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies, office, corner=="round" and fam.get_slice("#",0)=="harbor")
+				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"])
 			else:
-				_volume(mb, tr, z0, z1, fam, tint, false, false, roofed, gk if z0 < 0.5 else G_NONE, year, bbl, -1, last, true, balconies, office, corner=="round" and fam.get_slice("#",0)=="harbor")
+				_volume(mb, tr, z0, z1, fam, tint, false, false, roofed, gk if z0 < 0.5 else G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"])
 			_depth(mb, tr, z0, z1, fh, d, fam, tint, year, bbl)
 			if z0 < 0.5 and d.get("second") is Dictionary:
 				_second(mb, tr, z1, fh, d["second"], fam, tint, year, bbl)
@@ -2895,7 +2894,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 # THE CORNERS THEY CHOSE (BuildingDesign.corner): every right-ish corner cut on the diagonal, or
 # rounded in four steps (a corner tower is a volume of its own: _corner_tower)
 func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
-	if corner != "chamfer" and corner != "round":
+	if corner not in ["chamfer","round","park_round"]:
 		return ring
 	var r := _ccw(ring)
 	var N := r.size()
@@ -2903,7 +2902,7 @@ func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
 	for i in N:
 		var a := r[(i - 1 + N) % N]; var b := r[i]; var c := r[(i + 1) % N]
 		var u := (a - b); var v := (c - b)
-		var cut: float = minf(2.6, minf(u.length(), v.length()) * 0.3)
+		var cut: float = minf(5.8 if corner=="park_round" else 2.6, minf(u.length(), v.length()) * 0.3)
 		if u.length() < 1.0 or v.length() < 1.0 or absf(u.normalized().dot(v.normalized())) > 0.5:
 			out.append(b)
 			continue
@@ -2912,8 +2911,9 @@ func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
 		if corner == "chamfer":
 			out.append(p); out.append(q)
 		else:
-			for k in 5:   # a quarter round: quadratic Bezier from p to q round b
-				var t := k / 4.0
+			var segments := 8 if corner=="park_round" else 4
+			for k in range(segments+1):   # a quarter round: quadratic Bezier from p to q round b
+				var t := float(k)/segments
 				out.append(p.lerp(b, t).lerp(b.lerp(q, t), t))
 	return out
 

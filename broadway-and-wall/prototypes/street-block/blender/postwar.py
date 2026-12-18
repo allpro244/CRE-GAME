@@ -65,7 +65,7 @@ def save(number, family=""):
     assert not mesh.validate()
     width, ceiling, spacing, offset = {
         "": (3.6,3.55,4,0), "Lobby": (6.5,3.35,7,8), "Roof": (3.6,1.85,4,16),
-        "Loggia": (3.6,3.55,4,20)
+        "Loggia": (3.6,1.13,4,20), "Garden": (3.6,1.25,4,24)
     }[family]
     assert all(abs(x)<=width*.5+1e-6 and 0<=z<=ceiling+1e-6 for x,y,z in verts)
     if family=="Lobby":
@@ -82,85 +82,64 @@ mid = .52*3.55
 def opening(ww,wh):
     return 1.8*ww, mid-1.775*wh, mid+1.775*wh
 
-# Park-side apartments. Full-height picture light with narrower operable
-# sidelights and a projecting wash sill over a through-wall convector.
-finish("darkbronze", (.073,.054,.038), .39, .64)
-finish("sage", (.085,.147,.111), .56, .13)
-finish("leaf", (.071,.15,.043), .76)
-finish("olive", (.159,.221,.071), .75)
-w,b,t = opening(.68,.62)
-section(0,2*w+.226,[(0,b+.018),(.232,b-.009),(.232,b-.105),(.178,b-.105),
-                    (.178,b-.084),(0,b-.084)],"cast")
-for sign in (-1,1):
-    box(sign*w,.006,mid,.061,.078,t-b,"darkbronze")
-    box(sign*w*.5,.005,mid,.069,.116,t-b,"darkbronze")
-    box(sign*w*.75,.01,b+.653,w*.5-.061,.087,.041,"darkbronze")
-    # Raised weather seal along the opening edge of the sidelight.
-    box(sign*(w-.056),.006,mid,.019,.058,t-b-.096,"darkbronze")
-for z in (b+.039,t-.029):
-    box(0,.005,z,w*2,.079,.057,"darkbronze")
-section(0,2*w+.089,[(.002,t+.025),(.126,t+.01),(.126,t-.023),
-                   (.099,t-.023),(.099,t-.014),(.002,t-.009)],"darkbronze")
-box(0,.004,.438,1.138,.041,.306,"darkbronze")
-for i in range(5):
-    z=.318+i*.058
-    section(0,1.073,[(.045,z),(.098,z-.021),(.098,z+.002),(.045,z+.023)],"enamel")
-box(0,.045,.437,.024,.054,.304,"darkbronze")
+# Central Park South. Three sliding lights per bay, recessed gaskets,
+# offset interlocks on the active leaf, low sill and a slim pull.
+finish("darkbronze", (.066,.05,.038), .39, .64)
+finish("linen", (.56,.524,.429), .89)
+finish("teak", (.221,.131,.069), .69)
+finish("yew", (.029,.067,.037), .73)
+finish("boxwood", (.057,.108,.041), .76)
+for s in (-1,1):
+    box(s*1.769,0,1.755,.062,.095,2.95,"darkbronze")
+    box(s*.6,.002,1.755,.049,.078,2.95,"darkbronze")
+    box(s*.558,.078,1.755,.041,.038,2.95,"darkbronze")
+box(0,0,3.193,3.596,.129,.074,"darkbronze")
+box(0,.001,.314,3.596,.152,.068,"darkbronze")
+box(0,.075,.358,1.16,.046,.024,"darkbronze")
+for z in (1.17,1.531):
+    box(.533,.103,z,.038,.082,.032,"darkbronze")
+box(.533,.164,1.35,.035,.031,.39,"darkbronze")
 save(1)
 
-# Rounded patio. The edge, rail and balusters follow the same two
-# tangent quarter-circles, leaving space between neighbouring terraces.
-def terrace_path(inset):
-    r=.427-inset
-    right=[(1.70-inset,0)]
-    for i in range(6):
-        a=i*pi/10
-        right.append((1.273+r*cos(a),.923+r*sin(a)))
-    return right+[(-x,d) for x,d in reversed(right)]
-
-def plate(path,low,high,mat):
-    loft(*[[(x,-d,z) for x,d in path] for z in (low,high)],mat)
-
-def rail(inset,width,low,high,mat):
-    outside=terrace_path(inset)
-    inside=terrace_path(inset+width)
-    for j in range(len(outside)-1):
-        plate([outside[j],outside[j+1],inside[j+1],inside[j]],low,high,mat)
-
-plate(terrace_path(.036),.047,.197,"cast")
-plate(terrace_path(0),.128,.23,"cast")
-rail(.061,.047,1.249,1.30,"iron")
-rail(.071,.027,.312,.345,"iron")
-posts = terrace_path(.0845)
-for x,d in posts:
-    box(x,max(0,d-.021),.741,.042,.042,1.044,"iron")
-for s in (-1,1):
-    for j in range(1,8):
-        box(s*1.6155,j*.923/8-.009,.794,.018,.018,.924,"iron")
-for j in range(1,23):
-    box((j-11)*2.546/23,1.2565,.794,.018,.018,.924,"iron")
-
-# A tapered powder-coated planter just inside the rail. Offset leaf
-# clusters use low-poly spear profiles in two muted greens.
-loft(*[[(-.977+sx*hw,-.952+sy*hd,z) for sx,sy in
-       ((-1,-1),(1,-1),(1,1),(-1,1))]
-       for hw,hd,z in ((.482,.135,.23),(.537,.18,.754))],"sage")
-box(-.977,.756,.771,1.106,.392,.054,"sage")
-box(-.977,.787,.802,1.042,.33,.011,"darkbronze")
-for i in range(25):
-    x=-1.436+i*.038
-    d=.963+.079*sin(2.17*i)
-    a=i*2.399
-    h=.194+.084*sin(i*1.57)+.073*cos(i*2.8)
-    length=.115+.048*cos(i*2.57)
-    dx,dy=length*cos(a),length*sin(a)
-    side=.058+.014*sin(i*1.78)
-    points=[(x,-d,.798),
-            (x+dx*.56-side*sin(a),-d+dy*.56+side*cos(a),.82+h*.69),
-            (x+dx,-d+dy,.825+h),
-            (x+dx*.56+side*sin(a),-d+dy*.56-side*cos(a),.82+h*.69)]
-    loft(points,[(u,v,z+.009) for u,v,z in points],"olive" if i%3==0 else "leaf")
+# The game bends the deck. Each separate straight railing is tangent to
+# the local deck edge. Split terminal posts join adjacent bays.
+for x,w in ((-1.787,.026),(0,.048),(1.787,.026)):
+    box(x,-.024,.565,w,.048,1.05,"darkbronze")
+    box(x,-.034,.065,w,.068,.05,"darkbronze")
+for j in range(-15,16):
+    if j: box(j*.1125,-.009,.573,.016,.018,.918,"darkbronze")
+box(0,-.016,.125,3.60,.032,.036,"darkbronze")
+box(0,-.018,1.021,3.60,.036,.032,"darkbronze")
+box(0,-.035,1.105,3.60,.07,.05,"darkbronze")
 save(1,"Loggia")
+
+# Freestanding apartment terrace furniture. Slatted teak lounge frame,
+# upholstered pad, raked backrest and a dark, low planted trough.
+for s in (-1,1):
+    x=.888+s*.352
+    for d in (.316,.963):
+        section(x,.047,[(d-.045,0),(d+.018,0),(d+.072,.354),(d+.011,.354)],"teak")
+    box(x,.233,.352,.061,.852,.072,"teak")
+    box(x,.414,.571,.066,.565,.042,"teak")
+    box(x,.905,.478,.04,.042,.169,"teak")
+for j in range(5):
+    box(.888,.288+j*.154,.363,.705,.11,.032,"teak")
+section(.888,.641,[(.35,.388),(1.067,.388),(1.067,.445),(.994,.475),(.35,.464)],"linen")
+section(.888,.637,[(.345,.428),(.452,.452),(.239,.948),(.143,.925)],"linen")
+loft(*[[(-.971+sx*hw,-.948+sy*hd,z) for sx,sy in
+       ((-1,-1),(1,-1),(1,1),(-1,1))]
+       for hw,hd,z in ((.521,.153,0),(.566,.206,.397))],"darkbronze")
+box(-.971,.733,.411,1.164,.43,.041,"darkbronze")
+for i in range(15):
+    x=-1.436+i*.067
+    d=.945+.075*sin(i*2.93)
+    h=.23+.111*cos(i*1.48)+.047*sin(i*3.36)
+    # Offset crown and tilt leaf clusters to avoid a repeated top line.
+    loft(*[[(x+r*cos(a)+shift,-d+r*sin(a),z+.039*cos(a+i))
+            for a in (j*pi/3 for j in range(6))]
+           for r,z,shift in ((.127,.416,0),(.084,h+.449,.038*sin(i)))],
+         "yew" if i%3 else "boxwood")
+save(1,"Garden")
 
 # Sutton Place apartment terrace, cantilevered concrete with chamfered
 # fascia and dark painted steel rail, returned at each end of the deck.
@@ -261,20 +240,37 @@ def sconces(x,d,z,mat):
         for dz in (-.333,.333):
             box(s*x,d+.105,z+dz,.202,.122,.052,mat)
 
-# Stuyvesant. Recessed fluted travertine, integrated vertical lanterns
-# and a copper-edged canopy with a ribbed underside.
+# Curved porte cochere, with a floating bullnose, concentric soffit
+# rings and trumpet capitals. The ellipse is clipped at the facade.
+def canopy(rx,ry,low,high,mat):
+    loft(*[[(rx*cos(i*pi/32),-ry*sin(i*pi/32),z)
+            for i in range(33)] for z in (low,high)],mat)
+
+canopy(3.25,2.784,3.011,3.226,"cast")
+canopy(3.233,2.757,3.226,3.265,"bronze")
+canopy(3.20,2.713,3.265,3.317,"cast")
+canopy(3.176,2.701,2.958,3.011,"darkbronze")
+canopy(3.106,2.649,2.925,2.958,"opal")
+canopy(3.071,2.608,2.889,2.925,"darkbronze")
+canopy(2.612,2.189,2.847,2.889,"bronze")
+canopy(2.572,2.152,2.824,2.847,"darkbronze")
 for s in (-1,1):
-    box(s*2.916,0,1.48,.596,.35,2.96,"cast")
-    box(s*2.916,.35,.14,.629,.086,.28,"gunmetal")
-    for x in (2.662,2.718,3.113,3.168):
-        box(s*x,.35,1.566,.028,.048,2.566,"cast")
-sconces(2.914,.35,1.861,"gunmetal")
-box(0,0,3.084,6.5,.49,.399,"cast")
-section(0,6.277,[(0,2.75),(1.49,2.75),(1.49,2.968),(.01,3.023)],"gunmetal")
-box(0,1.49,2.927,6.285,.06,.042,"bronze")
-for j in range(-9,10):
-    box(j*.286,.045,2.725,.05,1.409,.05,"bronze")
-lamps([-.715,.715,-2.145,2.145],.812,2.75,"gunmetal")
+    # Individual courses subtly flare toward the canopy edge.
+    rings=[(0,.231,.249,2.866),(.149,.231,.249,2.866),(.214,.201,.222,2.866),
+           (1.865,.201,.222,2.866),(2.174,.214,.253,2.866),
+           (2.416,.252,.309,2.866),(2.61,.298,.389,2.83),
+           (2.761,.39,.499,2.742),(2.966,.618,.691,2.522)]
+    for j in range(len(rings)-1):
+        loft(*[[(s*cx+rx*cos(i*pi/8),-.702+ry*sin(i*pi/8),z)
+               for i in range(16)] for z,rx,ry,cx in rings[j:j+2]],
+             "cast" if j else "bronze")
+    box(s*2.71,.002,1.451,.088,.149,2.901,"bronze")
+    box(s*2.71,.151,1.646,.046,.012,1.194,"opal")
+for i in range(11):
+    a=(i+1)*pi/12
+    for r,z,h,m in [(.086,2.81,.016,"bronze"),(.062,2.794,.017,"opal")]:
+        loft(*[[(2.14*cos(a)+r*cos(j*pi/6),-1.795*sin(a)+r*sin(j*pi/6),y)
+                for j in range(12)] for y in (z,z+h)],m)
 save(1,"Lobby")
 
 # Sutton. A canvas barrel marquee on a light bronze frame, with
@@ -368,12 +364,16 @@ for d in (.545,1.505):
 save(6,"Lobby")
 
 # Parapets. Front aprons wrap past the existing 850 mm roof upstand.
-# Stuyvesant: stepped stone coping, copper cap and a central vent screen.
-box(0,.015,.959,3.598,.199,.644,"cast")
-box(0,.214,1.051,1.618,.016,.27,"gunmetal")
-for z in (.963,1.049,1.135):
-    box(0,.23,z,1.621,.065,.025,"gunmetal")
-section(0,3.6,[(-.26,1.26),(.312,1.26),(.312,1.324),(-.26,1.362)],"gunmetal")
+# Fine horizontal penthouse blades, dark backing and a restrained
+# limestone sill and cap which continue around the rounded corners.
+box(0,-.115,1.248,3.6,.152,.891,"darkbronze")
+box(0,.005,.813,3.6,.232,.128,"cast")
+for j in range(7):
+    z=.941+j*.104
+    section(0,3.598,[(.034,z),(.19,z-.041),(.19,z-.01),(.034,z+.03)],"enamel")
+for x in (-1.767,1.767):
+    box(x,.036,1.251,.034,.168,.748,"darkbronze")
+section(0,3.6,[(-.224,1.632),(.234,1.632),(.234,1.719),(-.224,1.759)],"cast")
 save(1,"Roof")
 
 # Sutton: a slim roof garden balustrade above a cast fascia.

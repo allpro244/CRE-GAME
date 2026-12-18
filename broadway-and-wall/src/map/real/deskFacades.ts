@@ -39,9 +39,9 @@ const balcony: Painter = (g, w, h, _rnd, pc) => {
 };
 
 const painters: Record<string, Paint> = {
-  stuy: (rgb, alt) => ({
-    base: "whitebrick", wall: brickWall(rgb), bayW: 3.6, win: postwar(0.68, 0.62), mullions: [3, 1],
-    glassCol: alt ? "#475965" : "#52646a", frameCol: alt ? "#373331" : "#403b35", lintel: "none",
+  parksouth: (rgb, alt) => ({
+    ...tower(rgb, "glass", 3.6, alt ? "#496b7e" : "#6e6860", alt ? "#263741" : "#46392f", 1, 0.83),
+    over: balcony,
   }),
   sutton: (rgb, alt) => ({
     base: "whitebrick", wall: glazedBrick(rgb), bayW: 3.6, win: postwar(0.74, 0.79), mullions: [3, 1], over: balcony,

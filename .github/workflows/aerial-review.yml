@@ -6,6 +6,14 @@ on:
 permissions:
   contents: read
 jobs:
+  desk-save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Round-trip Build Desk selections through the native save format
+        working-directory: broadway-and-wall/engine-rs
+        run: cargo test --locked --lib --features typed-state desk_roof_and_crown_round_trip
   compare:
     strategy:
       fail-fast: false

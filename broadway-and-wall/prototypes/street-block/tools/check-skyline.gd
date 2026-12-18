@@ -277,4 +277,44 @@ func run() -> void:
 		if node.get_meta("italianate","") in selected: rebuilt+=node.multimesh.instance_count
 	assert(rebuilt==selected.size())
 	print("PASS skyline coverage, roof fit, equipment, visibility, replacement and rebuild")
+	# The Build Desk may pick any skyline piece independently of facade.
+	# A lower wing listed last must never steal the crown or deck finish.
+	world.lot_ring["desk"]=World._ring2([[0,0],[80,0],[80,45],[0,45]])
+	var design := {"facade":"breuer","roof":"green","crown":"none"}
+	var item := {"bbl":"desk","cls":"office","year":2026,"h":142.0,"floors":40,"cov":1.0,
+		"design":design,"tiers":[{"ring":[[2,2],[49,2],[49,28],[2,28]],"base":0,"top":142},
+		{"ring":[[50,2],[72,2],[72,20],[50,20]],"base":0,"top":32}]}
+	assert(World.DESK_CROWNS.size()==8 and World.DESK_DECKS.size()==5)
+	for key in World.DESK_CROWNS:
+		var part: String = World.DESK_CROWNS[key][0]
+		design.crown=key
+		var finished: Transform3D
+		for building in [false,true]:
+			world.finish_batch.clear()
+			item.cons=building
+			item.prog=0.98
+			world._dyn_building(World.MB.new(),JSON.parse_string(JSON.stringify(item)))
+			assert(world.finish_batch[part].size()==1)
+			var xf: Transform3D = world.finish_batch[part][0][0]
+			assert(xf.origin.is_equal_approx(Vector3(25.5,142,-15)))
+			if building: assert(xf.is_equal_approx(finished))
+			else: finished=xf
+			var box: AABB = xf*world.finish_meshes[part].get_aabb()
+			assert(box.position.x>=2.59 and box.end.x<=48.41 and box.position.z>=-27.41 and box.end.z<=-2.59)
+	item.cons=false
+	design.crown="none"
+	for roof in World.DESK_DECKS:
+		design.roof=roof
+		world.finish_batch.clear()
+		var mb = World.MB.new()
+		world._dyn_building(mb,item)
+		var deck: Dictionary = mb.surf[world.roofs_mat]
+		var checked := 0
+		for i in deck.v.size():
+			if deck.v[i].y<141.99: continue
+			assert(roundi(deck.c[i].a*255)==World.DESK_DECKS[roof])
+			checked+=1
+		assert(checked>0)
+		for spec in World.DESK_CROWNS.values(): assert(not world.finish_batch.has(spec[0]))
+	print("PASS Build Desk crowns at topping out and delivery, all deck finishes and no crown")
 	quit()

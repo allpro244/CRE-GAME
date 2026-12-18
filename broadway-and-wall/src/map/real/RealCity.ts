@@ -38,6 +38,7 @@ import { turretRing, formsOn as deskFormsOn, stackOn as deskStackOn, sigCapture,
 import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
 import { deskFacades } from "./deskFacades";
+import deskCrowns from "./deskCrowns.json";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
 export type { CityCtx, PlayerItem };
 
@@ -1569,6 +1570,28 @@ export const FACADE_STYLES: FacadeStyle[] = [
 // and mansion blocks, mansards on 18-20 storey Beaux-Arts hotels (the Plaza,
 // 1907, 19 storeys), and a penthouse setback, a mast or a spire on a mid-rise
 // deco or office block. Looks only: nothing priced reads a roof or a crown.
+// The turntable uses the Blender triangles shipped with the desktop game.
+// Regenerate deskCrowns.json with blender/desk_crowns.py after a kit change.
+export const DECKS = {
+  membrane: "White membrane",
+  gravel: "Gravel",
+  tar: "Dark tar",
+  green: "Green roof",
+  pavers: "Terrace pavers",
+} as const;
+export const isDeck = (roof: BuildingDesign["roof"]): roof is keyof typeof DECKS =>
+  !!roof && Object.hasOwn(DECKS, roof);
+export const SKYLINE = [
+  { key: "breuerSummit", part: "BreuerSummit", name: "Stepped summit", minFloors: 18, halfX: 20, halfY: 8 },
+  { key: "offsetPlant", part: "OffsetPlant", name: "Offset lift house", minFloors: 4, halfX: 12, halfY: 5.5 },
+  { key: "highPlant", part: "HighPlant", name: "Twin cooling decks", minFloors: 12, halfX: 20, halfY: 10 },
+  { key: "wafflePenthouse", part: "WafflePenthouse", name: "Precast penthouse", minFloors: 8, halfX: 20, halfY: 10 },
+  { key: "harborCrown", part: "HarborCrown", name: "Harbor screen", minFloors: 10, halfX: 10, halfY: 10 },
+  { key: "avenueLantern", part: "AvenueLantern", name: "Slender lantern", minFloors: 8, halfX: 8, halfY: 3.5 },
+  { key: "skylineCrown", part: "SkylineCrown", name: "Deco pinnacle", minFloors: 12, halfX: 10, halfY: 10 },
+  { key: "skylineLantern", part: "SkylineLantern", name: "Square lantern", minFloors: 8, halfX: 10, halfY: 10 },
+] as const;
+
 export const ROOF_CHOICES: { key: NonNullable<BuildingDesign["roof"]>; name: string; maxFloors: number }[] = [
   { key: "flat", name: "Flat", maxFloors: 999 },
   { key: "gable", name: "Gable", maxFloors: 8 },
@@ -1582,7 +1605,8 @@ export const ROOF_CHOICES: { key: NonNullable<BuildingDesign["roof"]>; name: str
   { key: "sawtooth", name: "Sawtooth", maxFloors: 6 },
 ];
 export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string; minFloors: number }[] = [
-  { key: "none", name: "Flat top", minFloors: 6 },
+  ...SKYLINE,
+  { key: "none", name: "None", minFloors: 1 },
   { key: "setback", name: "Setback", minFloors: 6 },
   { key: "mast", name: "Crown and mast", minFloors: 6 },
   { key: "spire", name: "Spire", minFloors: 8 },
@@ -3249,7 +3273,7 @@ export class RealCityLayer {
    * is the period's choice; the player's design can name one instead.
    */
   private towerTop(ring: P2[], z1: number, top: number, fam: string, t: number[], bbl: string, k: number,
-    kind: "auto" | "none" | "setback" | "spire" | "mast" | "lantern" | "slant" | "helipad" | "ziggurat" | "chateau" | "pinnacles", ov?: VolumeOv) {
+    kind: "auto" | NonNullable<BuildingDesign["crown"]>, ov?: VolumeOv) {
     // a crown is not the body: no second material repeated on it
     ov = partOv(ov);
     const fb = baseOf(fam);
@@ -3267,6 +3291,31 @@ export class RealCityLayer {
     for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > ll) { ll = L; li = i; } }
     const bear = Math.atan2(ring[(li + 1) % ring.length][1] - ring[li][1], ring[(li + 1) % ring.length][0] - ring[li][0]);
     const note = (c: string) => { const sg = this.lookSig.get(bbl); if (sg && !sg.includes("|c:")) this.lookSig.set(bbl, `${sg}|c:${c}`); };
+    const kit = SKYLINE.find((choice) => choice.key === kind);
+    if (kit) {
+      const { points, colors, triangles } = deskCrowns[kit.part];
+      const ux = Math.cos(bear), uy = Math.sin(bear);
+      let scale = Math.min(1, top * 0.28 / Math.max(...points.map(p => p[2])));
+      const plate = ringArea(ring) < 0 ? ring.slice().reverse() : ring;
+      for (let i = 0; i < plate.length; i++) {
+        const [x, y] = plate[i], [xx, yy] = plate[(i + 1) % plate.length];
+        const len = Math.hypot(xx - x, yy - y);
+        if (len < 0.0001) continue;
+        const nx = (yy - y) / len, ny = (x - xx) / len;
+        const reach = kit.halfX * Math.abs(ux * nx + uy * ny) + kit.halfY * Math.abs(ux * ny - uy * nx);
+        scale = Math.min(scale, ((x - cx) * nx + (y - cy) * ny - 0.6) / reach);
+      }
+      if (scale <= 0) return;
+      const verts = points.map(([x, y, z]) => [cx + scale * (ux*x - uy*y), cy + scale * (uy*x + ux*y), top + z*scale]);
+      const trim = this.buf("trim"), start = trim.count;
+      for (let i = 0; i < triangles.length; i += 4) {
+        const a = verts[triangles[i]], b = verts[triangles[i+1]], c = verts[triangles[i+2]];
+        trim.face([a,b,c], [0,0,0], colors[triangles[i+3]], () => [0,0]);
+      }
+      this.note(bbl, "trim", start);
+      note(kit.key);
+      return;
+    }
     // A MAST IS THE EXCEPTION (owner, 2026-12-11: "too many buildings spawning
     // with spires"). Counted in a generated town, 26 of the 55 tops over 45 m
     // carried a mast or a spire: half the glass crowns took a full 28 m mast
@@ -5421,7 +5470,9 @@ export class RealCityLayer {
     const r0 = R.count;
     // a mansard the player named is slate, now and then copper gone green
     // (it took a pitched roof's tone, which is as often terracotta tile)
-    const rc = mans && ov?.roof === "mansard" ? (() => { const r = hash01(seedK ^ 0x3a6, 7); return r < 0.7 ? [0.42, 0.43, 0.47] : r < 0.88 ? [0.33, 0.34, 0.37] : [0.5, 0.68, 0.6]; })()
+    const deck = isDeck(ov?.roof) ? ov.roof : undefined;
+    const rc = deck ? { membrane: [0.93,0.93,0.9], gravel: [0.56,0.55,0.52], tar: [0.26,0.25,0.24], green: [0.38,0.49,0.29], pavers: [0.72,0.66,0.59] }[deck]
+      : mans && ov?.roof === "mansard" ? (() => { const r = hash01(seedK ^ 0x3a6, 7); return r < 0.7 ? [0.42, 0.43, 0.47] : r < 0.88 ? [0.33, 0.34, 0.37] : [0.5, 0.68, 0.6]; })()
       : roofTone(famKey, cls, pitched || mans, seedK);
     // the long side of a four-sided footprint, for the gable, hip and sawtooth
     const longSide = () => {
@@ -5581,7 +5632,7 @@ export class RealCityLayer {
       let tris: number[][] = [];
       try { tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), []); } catch { tris = []; }
       // the deck in its own roofing's texture (the membrane's is "roof")
-      const kind = roofKind(famKey, cls, false, seedK), dn = kind === "membrane" ? "roof" : "roof:" + kind;
+      const kind = deck === "green" || deck === "pavers" ? "cap" : deck ?? roofKind(famKey, cls, false, seedK), dn = kind === "membrane" ? "roof" : "roof:" + kind;
       const RD = this.buf(dn), d0 = RD.count;
       for (const t of tris) {
         const p = t.map((i) => [ring[i][0], ring[i][1], z1]);
@@ -5794,7 +5845,7 @@ export class RealCityLayer {
     // pre-war walk-up or loft over six storeys needs a wooden water tank on
     // legs — city mains only lift water about that high — beside the stair
     // bulkhead; a modern block carries condensers; a shed, rows of skylights.
-    if (plant && crown && !pitched && !mans && !saw) {
+    if (plant && crown && !pitched && !mans && !saw && !ov?.roof) {
       let cx = 0, cy = 0;
       for (const [x, y] of ring) { cx += x; cy += y; }
       cx /= ring.length; cy /= ring.length;
@@ -10423,7 +10474,7 @@ export class RealCityLayer {
     // only in what they chose (VolumeOv): a roof, a crown or a corner keeps
     // the street's massing, style shape, layout, paint and base; only a
     // facade or a trim repaints, and only a form reshapes
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.base || d.depth || d.depthAdd?.length || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof, base: d.base, depth: d.depth, depthAdd: d.depthAdd?.length ? d.depthAdd : undefined, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.crown || d.base || d.depth || d.depthAdd?.length || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof ?? (d.crown ? "flat" : undefined), base: d.base, depth: d.depth, depthAdd: d.depthAdd?.length ? d.depthAdd : undefined, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip" || d.roof === "gambrel" || d.roof === "shed") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];
@@ -10443,7 +10494,7 @@ export class RealCityLayer {
       const yr = it.year && it.year > 1800 ? it.year : 2000;
       const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
       let sigKey: SignatureKey | null = named && formFits(named, h) ? named.key
-        : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist" ? this.autoSignature(it.bbl, ring, h, fam, k, yr, true) : null;
+        : !formKey && !d?.signature && !d?.roof && !d?.crown && TOWER_FAMS.has(fam) && fam !== "brutalist" ? this.autoSignature(it.bbl, ring, h, fam, k, yr, true) : null;
       if (sigKey && !named) { if (this.siteSigs.has(sigKey)) sigKey = null; else this.siteSigs.add(sigKey); }
       let sig: { plansAt: (z: number) => P2[][]; skin: (zc: number) => void } | undefined;
       if (sigKey) {
@@ -10474,7 +10525,7 @@ export class RealCityLayer {
     // the lot as drawn and tells the desk which fit, so it can say so.
     const named = d?.signature ? SIGNATURE_BY_KEY.get(d.signature as SignatureKey) : undefined;
     const sigKey = named && formFits(named, h) ? named.key
-      : !formKey && !d?.signature && TOWER_FAMS.has(fam) && fam !== "brutalist"
+      : !formKey && !d?.signature && !d?.roof && !d?.crown && TOWER_FAMS.has(fam) && fam !== "brutalist"
         ? this.autoSignature(it.bbl, ring, h, fam, k, it.year && it.year > 1800 ? it.year : 2000, this.sandbox || it.bbl === this.preview?.bbl) : null;
     // what the desk is told, once the building is drawn (the layout it took is known then)
     let previewFits: string[] | null = null;
@@ -10514,7 +10565,7 @@ export class RealCityLayer {
     // extra windowed storeys (a spire was three) that no floor count held;
     // now its tiers are the top floors themselves, set back. A mast's plant
     // box is not a storey: it is louvred, not windowed, on the roof.
-    const crownKind = d?.roof ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as NonNullable<BuildingDesign["crown"]> : "auto";
+    const crownKind = d?.roof && d.roof !== "flat" && !isDeck(d.roof) ? "none" : d?.crown && crownFits(d.crown, it.floors) ? d.crown as NonNullable<BuildingDesign["crown"]> : d?.roof ? "none" : "auto";
     const storey = h / Math.max(1, it.floors);
     const crownFl = crownKind === "setback" ? (it.floors >= 20 ? 2 : 1) : crownKind === "spire" ? (it.floors >= 30 ? 5 : 3) : 0;
     let take = crownFl * storey;

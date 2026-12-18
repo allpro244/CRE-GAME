@@ -2,7 +2,6 @@
 //
 //   node test/extleak.mjs            five seeds, fifty years
 //   SEEDS=11,22 HZ=1200 node ...
-//   ENGINE=rs node test/extleak.mjs  the game on Rust alone (test/rs-engine.mjs; no TypeScript engine loaded)
 //
 // `tickMaturities` files an extension under a prefixed key on `heldSince`, and
 // `tickRivals` reads "does this firm have ANY extended paper" to decide whether

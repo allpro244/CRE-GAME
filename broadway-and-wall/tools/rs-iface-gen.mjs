@@ -94,6 +94,10 @@ const HAND = {
   "fund:fundDeployment": { args: ["is:fund", "is:month"] },
   "fund:lpWouldEndPeriod": { args: ["is:fund", "is:month"] },
   "fund:fundAdvanceCap": { args: ["is:fund"] },
+  // city.rs takes the budget lines by their name in econ.gov, and the government itself from the held state
+  "citygov:revTotal": { args: ["key:econ.gov"] },
+  "citygov:opSpend": { args: ["key:econ.gov"] },
+  "citygov:cityDebt": { args: ["is:econ.gov", "json"] },
   "books:booksMonthAsYear": { args: ["index:booksMonthly"] },
   // the arm reads as the player: "you" accepts only the player's own street reader (another reader answers in TypeScript)
   "plans:ownReadOf": { args: ["state", "you", "rec", "bbl", "json", "json", "json", "unsent"] },

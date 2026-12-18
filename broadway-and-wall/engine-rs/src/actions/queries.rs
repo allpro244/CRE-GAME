@@ -368,7 +368,18 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "proFormaNOIYr" => { let (c, px) = (text(args, 1), num(args, 2)); or_null(with_rec(s, &b, |rec, _| n(value::pro_forma_noi_yr(rec, &s.econ, &c, px)))) }
         "asIfOwned" => {
             let px = num(args, 1);
-            or_null(with_rec(s, &b, |rec, _| crate::month::holding::disclosure_for(s, &b).map_or(Value::Null, |d| screens::as_if_owned_json(s, &b, px, &d, rec))))
+            // the disclosure the screen hands (a listing's, a talk's, or one it built for a deed of its own); none: the deed's own
+            let given = arg(args, 2);
+            let roll: Option<Vec<Tenant>> = given.get("roll").and_then(|r| serde_json::from_value(r.clone()).ok());
+            const CONDS: [&str; 4] = ["obsolete", "worn", "standard", "good"];
+            or_null(with_rec(s, &b, |rec, _| {
+                let d = if given.is_object() {
+                    Some(holding::Disclosure { roll: roll.as_deref(), occ: given.get("occ").and_then(Value::as_f64),
+                        cond: given.get("cond").and_then(Value::as_str).and_then(|c| CONDS.iter().find(|x| **x == c).copied()),
+                        cond_idx: given.get("condIdx").and_then(Value::as_f64), res_rent_psf: given.get("resRentPsf").and_then(Value::as_f64) })
+                } else { crate::month::holding::disclosure_for(s, &b) };
+                d.map_or(Value::Null, |d| screens::as_if_owned_json(s, &b, px, &d, rec))
+            }))
         }
         "contractNoiYr" => { let m = num(args, 1); or_null(with_held(s, &b, |rec, h| n(holding::contract_noi_yr(rec, &s.econ, &holding::HoldView::of(h), m)))) }
         // ---- batch 5: value.ts's ask, flats, occupancy and income reads (the existing ports; screens.rs for two)

@@ -62,6 +62,21 @@ const PURE = {
   zoneUseBar: () => null,
 };
 
+/**
+ * The engine's plain constants that live in src/shared (numbers and strings written as literals: START_YEAR,
+ * STAB_LTV, ...), read off the source so a harness's `E.START_YEAR` keeps its value with no engine loaded.
+ */
+export function sharedConstants() {
+  const out = {};
+  const dir = join(APP, "src", "shared");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts")).sort()) {
+    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/^export const ([A-Z][A-Z0-9_]*)(?::\s*[\w ]+)?\s*=\s*(-?[\d_.]+(?:e-?\d+)?|"[^"\\]*")\s*;/gm)) {
+      out[m[1]] ??= m[2].startsWith('"') ? JSON.parse(m[2]) : Number(m[2].replaceAll("_", ""));
+    }
+  }
+  return out;
+}
+
 // typed columns cross as base64 with their kind (engine/rsDrive.ts rsReplacer), NaN and the infinities as marked
 // strings (engine-rs actions/mod.rs jn; iface/runtime.ts reviver)
 export const replacer = (_k, v) => ArrayBuffer.isView(v) && !(v instanceof DataView)
@@ -95,6 +110,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
   if (copy) { at = mkdtempSync(join(tmpdir(), "rs-engine-")); cpSync(dir, at, { recursive: true }); }
   const rs = createRequire(import.meta.url)(join(at, "engine_rs.js"));
   const specs = { ...wrapperSpecs(), ...EXTRA };
+  const consts = sharedConstants();
   let town = null;        // { parcels, adjacency }
   let heldObj = null;     // the JS object whose copy Rust holds
   let lastSeen = null;    // the last state a call was handed or answered with (a call handed only a record reads it)
@@ -282,11 +298,26 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     get(t, k) {
       if (k in t || typeof k !== "string" || k === "then") return t[k];   // not a thenable: `await rsEngine()` resolves to it
       if (PURE[k]) return PURE[k];
+      if (k in consts) return consts[k];
       const spec = specs[k];
-      if (!spec) return () => fail(k, "no Rust answer (no wrapper in src/iface/gen and none in rs-engine.mjs EXTRA)");
+      const none = "no Rust answer (no wrapper in src/iface/gen, none in rs-engine.mjs EXTRA, no constant in src/shared)";
+      // a constant's name fails as it is read (a function standing in for a number would make a NaN in silence)
+      if (!spec && /^[A-Z][A-Z0-9_]*$/.test(k)) fail(k, none);
+      if (!spec) return () => fail(k, none);
       const fn = (...a) => call(k, spec, a, cur);
       t[k] = fn;
       return fn;
     },
   });
+}
+
+/**
+ * THE ENGINE A STANDING HARNESS RUNS ON: the TypeScript bundle (test/.engine.mjs, checked fresh) by default, the game
+ * on Rust alone with ENGINE=rs. One line in each harness ported to Rust (TS_DELETE_MAP.md section 3); when src/engine/
+ * is deleted the default becomes Rust and the first branch goes.
+ */
+export async function harnessEngine() {
+  if (process.env.ENGINE === "rs") return rsEngine();
+  (await import("./fresh.mjs")).assertFreshBundle();
+  return import(new URL("./.engine.mjs", import.meta.url).href);
 }

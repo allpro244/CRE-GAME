@@ -698,7 +698,7 @@ function DecisionBody({
     // cleared when the state changed was locking the whole modal any time an
     // action came back with an error instead of a new state.
     const act = (a: "accept" | "decline") => {
-      const r = respondLoi(loi.id, a, short > 0);
+      void respondLoi(loi.id, a, short > 0).then((r) => {
       // Turning a letter away is your answer, not theirs: it already toasts
       // "Passed.", and a blocking card titled "Their answer" over the word
       // "Passed." read as the tenant walking. Only acceptances (and errors)
@@ -707,6 +707,7 @@ function DecisionBody({
       // OK button (playtest F3). A failure still takes the card.
       // (the store's respondLoi has already toasted it).
       if (r.msg && !r.ok) setOutcome({ text: r.msg, ok: r.ok });
+      });
     };
     const isFinal = loi.stage === "countered";
     // FAR UNDER MARKET (playtest M5): the letter follows the building's ask,
@@ -795,8 +796,7 @@ function DecisionBody({
               feeRate={fee}
               fundShort={short > 0}
               onSend={(c) => {
-                const r = respondLoi(loi.id, "counter", short > 0, c);
-                if (r.msg) setOutcome({ text: r.msg, ok: r.ok });
+                void respondLoi(loi.id, "counter", short > 0, c).then((r) => { if (r.msg) setOutcome({ text: r.msg, ok: r.ok }); });
                 setModalCounter(false);
               }}
               onBack={() => setModalCounter(false)}

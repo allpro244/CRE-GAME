@@ -50,7 +50,7 @@ const lane = {
 // are read off the rs-action entry's own call: (s, ...a) or (s, parcels, ...a); `--actions a,b` runs those alone.
 const STORE = ["cancelRaise", "closeRaiseNow", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal",
   "buyListing", "sellStake", "buyOutPartner", "sellLandLeaseBack", "buyLandBack", "recapBuyout", "buyNote", "modifyNote", "fileOnNote", "declinePrivateAsk", "acceptPrivateBorrowQuote", "declinePrivateBorrowQuote", "contestLandmark", "fileVariance", "pullGroundOffer", "callFundCapital", "hangUpOnCall", "setStance", "setFlatsPricing", "setFlatsTerms", "setOps", "setMinLeaseSf", "setMinLeaseSfAll", "setLeasingHold",
-  "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "clearBuildToSuit", "delistPortfolio",
+  "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "respondLOI", "fundTakesSiteShare", "distributeFund", "discountedPayoff", "acceptSaleOffer", "clearBuildToSuit", "delistPortfolio",
   ...(process.env.NATIVE_MORE ?? "").split(",").filter(Boolean)];
 const NAMES = [];
 for (const name of arg("--actions")?.split(",") ?? STORE) NAMES.push(name);
@@ -99,6 +99,7 @@ function buyWithLoans(g) {
 }
 const crossed = (x) => JSON.stringify(x, replacer);
 const MONTHS = Number(arg("--months", 2));
+const FUZZ = Number(arg("--fuzz", 0));
 let n = 0, bad = shapeBad, chained = 0;
 const done = {}, refused = {}, fell = {};
 for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
@@ -108,9 +109,11 @@ for (const seed of arg("--seeds", "550991").split(",").map(Number)) {
     if (g.gameOver) g = { ...g, gameOver: null };
     if (m > 0 && Object.keys(g.holdings).length < 3) g = buyWithLoans(g);
     const base = JSON.stringify(g, replacer);
-    for (const name of NAMES) {
+    // `--fuzz N`: each action also on N more copies, each prepared afresh (an action whose preps rarely leave it
+    // anything to do: a fund with cash, a loan in default, a live offer)
+    for (const name of NAMES) for (let f = 0; f <= FUZZ; f++) {
       const A = ACTIONS[name];
-      { let h = 0x811c9dc5; for (const c of `${name}|${seed}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
+      { let h = 0x811c9dc5; for (const c of f ? `${name}|${seed}|${m}|${f}` : `${name}|${seed}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; reseed(h); }
       const x = JSON.parse(base, reviver); if (A.prep) A.prep(x);
       const text = JSON.stringify(x, replacer);
       for (const a of A.cases(JSON.parse(text, reviver))) {

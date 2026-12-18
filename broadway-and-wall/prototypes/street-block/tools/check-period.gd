@@ -102,6 +102,7 @@ func run() -> void:
 	world.bidx = {Vector2i(0,-1):[[ob,0.0,10.6,"other",Rect2(4,-2,1,1),2]]}
 	world._city_decks(deck,Vector2.ZERO,Vector2(18,0),0,53.25,1,true)
 	assert(world.finish_batch[part_name].size()==22)
+	assert(deck.surf.has(world.band_mat) and not deck.surf.has(world.pier_metal))
 	for item in world.finish_batch[part_name]:
 		var xf: Transform3D = item[0]
 		assert(xf.origin.y>10.9 and xf.origin.y+1.35<53.25)

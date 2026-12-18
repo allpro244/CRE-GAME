@@ -1677,8 +1677,10 @@ func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: i
 				if other[5]==vid or other[1]>=top or other[2]<first*FLOOR_M or not bounds.intersects(other[4]): continue
 				if not Geometry2D.intersect_polygons(footprint,other[0]).is_empty():
 					first=maxi(first,ceili((float(other[2])+0.3)/FLOOR_M))
-	var rail := _lin("54616a")
-	var coping := _lin("afafb0")
+	# Batch returns with existing trim. Offset the warm gray texture
+	# to match the cool gray guard and pale coping on the Blender bay.
+	var rail := _lin("99b7db")
+	var coping := _lin("fffcff")
 	for floor_index in range(first,last+1):
 		var z := floor_index*FLOOR_M
 		for i in count:
@@ -1694,8 +1696,8 @@ func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: i
 			var up := Vector3.UP*1.046
 			var cap := up+Vector3.UP*0.084
 			for sign_ in [-1,1]:
-				mb.quad(pier_metal,foot,tip,tip+up,foot+up,n*float(sign_),ZUV,Vector2.ZERO,rail)
-				mb.quad(pier_metal,foot+up,tip+up,tip+cap,foot+cap,n*float(sign_),ZUV,Vector2.ZERO,coping)
+				mb.quad(band_mat,foot,tip,tip+up,foot+up,n*float(sign_),ZUV,Vector2.ZERO,rail)
+				mb.quad(band_mat,foot+up,tip+up,tip+cap,foot+cap,n*float(sign_),ZUV,Vector2.ZERO,coping)
 
 func _has_gallery(b: Dictionary, fam: String) -> bool:
 	return str(b["cls"]) in ["multifamily","mixed","residential"] and str(b["deco"])=="" \

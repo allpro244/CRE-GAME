@@ -97,3 +97,22 @@ High, Max, Extreme and Ultra trace up to 8, 10, 12 and 16 coarse samples respect
 The field approximates massing, finish and illumination. It cannot reproduce an individual reflected window or a gap below a skybridge. The existing sky, reflection probes and screen-space paths still provide other reflections. Hardware ray tracing would require a separate acceleration structure, ray pipeline, denoising and device fallback. There is no hardware ray tracing switch in this study.
 
 All three Forward+ High pairs passed. The skyline, oblique and approach kept 5,447, 3,278 and 5,054 draw calls respectively. Primitive counts were identical within each pair. Reported static and video memory each increased by 3 MB. Independent visual review found the bronze tower reflected adjacent buildings at both distances, with soft, blocky edges and a repetitive window grid on the white tower. Check those edges in motion on hardware before approval. These screenshots use software Vulkan without live probes and do not establish GPU frame time.
+
+### Sky and lighting study
+
+Compare [the first pass](https://github.com/allpro244/CRE-GAME/actions/runs/50358427741) and [the revised pass](https://github.com/allpro244/CRE-GAME/actions/runs/50360277308) to the same merged control `cc75f1a`. The first pass lost tower and cloud contrast toward the low sun. Revision `10bf5cd` reduces forward scattering near the existing solar glow, shortens the cloud fade near the horizon, and preserves more clear air before the haze builds up.
+
+The sky approximates single scattering with wavelength-dependent Rayleigh coefficients and a forward aerosol phase function. It blends with the existing solar palette, with less influence under overcast. The water and sky share the direction of the ground shadows. The decal and sky still use different noise fields, so individual cloud shadows will not line up exactly.
+
+The High review uses the filtered cloud layer. Max and Extreme integrate six samples through the volume, Ultra ten with a second sunward density sample. Ultra extends the volumetric lighting range from 260 to 420 m at equal integrated extinction. These are quality choices that need moving-camera GPU measurements. The visibility sweep checks settings and numeric ranges in 3,600 cases across six quality presets, six weather states, four months, five times and five camera distances.
+
+Use the September metropolis payload and Forward+ High as above. Run the following profiles with tools/graphics-review.sh.
+
+| Profile | Camera height | Hour | Weather | Inspect |
+| --- | ---: | ---: | --- | --- |
+| overhead | 342 m | 17:39 | Fair | Lot boundaries and rooftop contrast |
+| overlook | 152 m | 17:39 | Fair | Shaded walls and shoreline |
+| golden | 152 m | 18:25 | Fair | Tower silhouette against the low sun |
+| rain | 152 m | 15:00 | Rain | Near roofs and distant visibility |
+
+All four revised pairs matched their controls in draw calls, primitive counts and reported static and video memory. In the golden camera, the upper tower crop (x 446–518, y 324–469) had an 8-bit Rec.709 luma standard deviation of 16.0 in the control, 9.7 in the first pass and 14.9 in the revision. This is a local contrast check for the loss of window detail, not a scene-wide score. Fixed-step software Vulkan captures do not measure RTX frame rates, motion stability or Ultra image quality.

@@ -1,3 +1,4 @@
+import { liveDemand } from "@/shared/liveDemand";
 import { dressedContext } from "./parkWalks";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { RealCityLayer } from "./real/RealCity";
 import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "./demandTiers";
 import { mergeLotFeatures } from "./real/siteRing";
 import { lensValues } from "@/ui/next/lensData";
-import { condIdxOf, liveDemand, resolveRec, useOccupancy } from "@/iface/gen/value";
+import { condIdxOf, resolveRec, useOccupancy } from "@/iface/gen/value";
 import { useSf } from "@/iface/gen/mix";
 import { START_YEAR } from "@/shared/types";
 import type { BuildingDesign, GameState } from "@/shared/engineTypes";

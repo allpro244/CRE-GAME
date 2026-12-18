@@ -6,6 +6,7 @@
 //                 {t:"graphics",q} (Settings → Graphics: low … ultra)
 //                 {t:"lensdata",lens,ramp,step,vals,rest,alpha} (the active lens, lot by lot: lensItems.ts)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
+import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { dynItems, type LotRings } from "./dynItems";
@@ -206,6 +207,7 @@ export function startGodotBridge() {
   setCityBuildSource(() => cityBuild);
   watchDeskFits();
   let lotRings: LotRings | undefined;
+  let lensVer = -1;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
     // outlines them (gold and teal); resent when the site or the adjacency changes under it
@@ -239,7 +241,8 @@ export function startGodotBridge() {
     // the Display setting: windowed or fullscreen (shell.gd set_display)
     if (!p || s.display !== p.display) send({ t: "display", mode: s.display });
     // the active lens's colours, lot by lot (lensItems.ts), only when they change
-    if (!p || s.lens !== p.lens || s.game !== p.game || s.parcels !== p.parcels) {
+    if (!p || s.lens !== p.lens || s.game !== p.game || s.parcels !== p.parcels || lensVer !== nativeReadsVersion()) {
+      lensVer = nativeReadsVersion();
       const ld = benchTime("lensdata", () => lensData(s.game, s.parcels, s.lens));
       const lk = benchTime("lensdata", () => (ld ? JSON.stringify(ld) : "none"));
       if (lk !== lensKey) { lensKey = lk; send(ld ?? { t: "lensdata", lens: "none", ramp: [], step: true, vals: {}, rest: null, alpha: 0 }); }
@@ -296,6 +299,8 @@ export function startGodotBridge() {
   useStore.subscribe((s) => quiet(s));
   quiet(useStore.getState());
   useStore.subscribe((s, p) => benchTime("sync(all)", () => sync(s, p)));
+  // the engine's answers land after the lens was painted at its empty values: paint it again
+  nativeReadsSubscribe(() => { const s = useStore.getState(); sync(s, s); });
   useStore.subscribe((s, p) => benchTime("life(signs,vacancy,market)", () => lifeSync(s.game, p?.game, send)));
 
   // The start flow is the game's own (menu, new game, continue, save slots): Godot draws

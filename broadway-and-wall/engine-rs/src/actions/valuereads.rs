@@ -113,6 +113,50 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "rentableFromSpec" => ans(n(crate::month::supply::rentable_from_spec(num(args, 0), num(args, 1)))),
         // ---- the land, the marks and the net worth
         // (parcels, s, bbl)
+        // (lens): a map lens's value for every lot at once (src/ui/next/lensData.ts compute, land/zoning/vacancy): one
+        // call, where a lot at a time is thousands of messages to the desktop's native engine
+        "lensValues" => {
+            let lens = text(args, 0);
+            let out = lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                let mut raw: Vec<(String, f64)> = Vec::new();
+                let keys: Vec<String> = p.keys().map(String::from).collect();
+                for bbl in keys {
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
+                    let lot = rec.lotArea.0;
+                    match lens.as_str() {
+                        "land" => {
+                            if !(lot > 0.0) { continue; }
+                            if let Some(v) = land_read_json(s, &rec).and_then(|j| j.get("psf").and_then(Value::as_f64)) { raw.push((bbl, v)); }
+                        }
+                        "zoning" => {
+                            if !(lot > 0.0) { continue; }
+                            let far = max(rec.farMaxComm.0, rec.farMaxRes.0);
+                            if !(far > 0.0) { raw.push((bbl, 0.0)); continue; }
+                            let used = rec.bldgArea.0 / (lot * far);
+                            raw.push((bbl, round(100.0 * max(0.0, min(1.0, 1.0 - used)))));
+                        }
+                        "vacancy" => {
+                            if matches!(rec.class, AssetClass::Land) || !(rec.bldgArea.0 > 0.0) { continue; }
+                            let occ = match s.holdings.get(&bbl) {
+                                Some(h) if h.groundLeased != Some(true) => crate::month::holding::physical_occ(&rec, &crate::month::holding::HoldView::of(h)),
+                                _ => value::occupancy(&rec, &s.econ),
+                            };
+                            raw.push((bbl, round(100.0 * max(0.0, min(1.0, occ)))));
+                        }
+                        _ => {}
+                    }
+                }
+                if lens == "land" {
+                    let top = raw.iter().fold(0.0_f64, |a, (_, v)| if *v > a { *v } else { a });
+                    for e in raw.iter_mut() { e.1 = if top > 0.0 { round(100.0 * e.1 / top) } else { 0.0 }; }
+                }
+                raw
+            });
+            let mut m = serde_json::Map::new();
+            for (b, v) in out { m.insert(b, jn(v)); }
+            ans(Value::Object(m))
+        }
         "resolveRec" => { let b = text(args, 0); or_null(with_rec(s, &b, |rec| serde_json::to_value(rec).unwrap_or(Value::Null))) }
         "bareLandRec" => {
             let b = text(args, 0);

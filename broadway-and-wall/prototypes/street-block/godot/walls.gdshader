@@ -2153,7 +2153,8 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 		if (weight>0.98) break;
 		previous = distance_m;
 		previous_roof = roof;
-		distance_m = distance_m*1.35+4.5;
+		// Limit the last blind interval to 36 m while preserving the first two taps.
+		distance_m += j == 0 ? 8.0 : 12.0 + 4.0*float(j);
 	}
 	// A miss leaves Godot's own sun, sky and street reflections intact.
 	if (weight<=0.0) return vec4(0.0);
@@ -2467,11 +2468,7 @@ void fragment() {
 			wavg *= (1.0 - 0.28 * (0.3 + c.wear) * mix(tail, 0.25, avg)) * (1.0 + 0.1 * smoothstep(top - 9.0, top - 1.0, m.y));
 		}
 		if (c.kind == K_MIDC) {
-			// Ease enamel only along slab lines, leaving jambs at full contrast.
-			float soft = slab_filter(c,pixel_y);
-			float gain = mix(1.0,backing_gain(c,pixel_x),soft);
-			g *= gain;
-			wavg = mix(wavg,g,0.32*soft*wx);
+			g *= mix(1.0,backing_gain(c,pixel_x),slab_filter(c,pixel_y));
 		}
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
 		F.metal = 0.0;
@@ -2480,8 +2477,11 @@ void fragment() {
 		if (c.kind == K_MIDC) {
 			// Continue the Blender sash at 1.8 m centers. Composite the
 			// shadowed bronze cap once over both panes in each bay.
-			float bar = mix(strip_coverage(c.px,0.047,pixel_x),0.094/c.b,avg);
-			float clear = mask*(1.0-bar);
+			float bay_avg = smoothstep(0.25,0.6,pixel_x/c.b);
+			float floor_avg = smoothstep(0.25,0.6,pixel_y/c.fh);
+			float bar = mix(strip_coverage(c.px,0.047,pixel_x),0.094/c.b,bay_avg);
+			float lite = clamp(mix(wx,2.0*c.hw/c.b,bay_avg)-bar,0.0,1.0);
+			float vision = mix(wy,(c.y1-c.y0)/c.fh,floor_avg);
 			float pane_resolved = 1.0-smoothstep(0.35,0.8,pixel_x/(0.5*c.b));
 			float sash_id = hash(vec2(2.0*c.cell+step(0.0,c.px)+c.seed*23.0,c.fl+top));
 			float roller = mix(roller_fraction(suite_id(c)),roller_fraction(sash_id),0.18);
@@ -2489,18 +2489,20 @@ void fragment() {
 			float blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,c.py-edge),0.32,avg);
 			// Slight differences in glazing alignment change the specular
 			// direction. Limit the spread to the projected pane footprint.
-			F.nm.xy += (vec2(sash_id,c.r)-0.5)*0.014*clear*pane_resolved;
-			F.alb = mix(wavg*0.53,g,clear);
-			F.alb = mix(F.alb,c.frame,bar*mask);
-			F.metal = 0.54*(1.0-clear);
-			F.spec = mix(0.5,0.87,clear);
-			F.rough = mix(0.36,0.125,clear);
+			// The enamel is a backing behind the outer lite. Only the
+			// aluminum jamb and pressure cap interrupt its reflection.
+			vec3 backing = mix(g,c.accent*0.18,0.42);
+			F.nm.xy += (vec2(sash_id,c.r)-0.5)*0.009*lite*pane_resolved;
+			F.alb = mix(c.frame*0.68,mix(backing,g,vision),lite);
+			F.metal = 0.54*(1.0-lite);
+			F.spec = mix(0.5,0.92,lite);
+			F.rough = mix(0.36,mix(0.15,0.115,pane_resolved),lite);
 			// Match the close pane's floor circuit and occupancy at distance.
 			float occupied = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
 			float mean = c.occ * (0.55 + 0.4*c.occ);
 			float soft = slab_filter(c,pixel_y);
 			float occupancy = mix(occupied,mean,max(avg,0.47*soft));
-			F.emi = clear * transmitted(c,vec3(0.07+0.055*c.r+0.18*blind),occupancy*(1.0-0.45*soft));
+			F.emi = lite*vision*transmitted(c,vec3(0.06+0.04*c.r+0.115*blind),occupancy*(1.0-0.52*soft));
 		}
 		if (curtain) {
 			F = coated_pane(c, 1.0 - pane_avg, 1.0);
@@ -2602,7 +2604,10 @@ void fragment() {
 	if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && c.body && top>24.0
 			&& R.rough<0.3 && R.spec>0.55 && fw>0.05) {
 		vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
-		vec3 reflected = reflect(-vw,face_normal);
+		// Sample the district along the same bowed pane as the sky.
+		vec2 bend = R.nm.xy*2.0-1.0;
+		vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
+		vec3 reflected = reflect(-vw,pane_normal);
 		vec4 local = district_reflection(wp,reflected,face_normal,R.rough);
 		local.a *= smoothstep(24.0,36.0,top)*smoothstep(0.05,0.17,fw)*smoothstep(0.55,0.8,R.spec);
 		RADIANCE = local;

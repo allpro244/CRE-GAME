@@ -274,5 +274,10 @@ property file, the Build and Acquire desks, the competitor cards) render again. 
 `nativeReadsVersion()`. `test/native-reads.mjs`: 1292 reads after a fill, 860 from the cache, every one as TypeScript
 answers it. Found on the way: `jobTrouble`'s wrapper sent the job where the arm takes its index (fixed).
 
+The rest of Classic's panels move onto the cache the same way, a few desks a PR (`useNativeReads()` in each component
+that reads, `nativeReadsVersion()` in each memo over a read). `test/native-reads.mjs --panels` opens each panel listed in
+`test/native-panels/*.tsx` on one game: its markup after the fills must be TypeScript's byte for byte, and the reads it
+served from the cache and still answered in TypeScript (an argument not the state's) are counted per panel.
+
 Left: the first render after a new state still answers in TypeScript (the fill lands after it); reads whose arguments
 cannot cross yet (the 116 names the test lists) answer in TypeScript; then the flag on by default.

@@ -18,6 +18,7 @@ import { freeCeilM } from "@/engine/tenantMarket";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function loiMarketPsf(
   game: GameState, parcels: ParcelTable, loi: LOI, basis: RentBasis = "face",
@@ -105,6 +106,7 @@ export function LoiCounterDraft({
   /** Open the dials somewhere other than the default — "Counter to my terms". */
   initial?: { rentPsf?: number; tiPsf?: number; freeM?: number; bumpPct?: number; termM?: number };
 }) {
+  useNativeReads();
   // THE DIALS OPEN ON WHAT THE TENANT OFFERED (owner, 2026-12-01: "the sliders
   // should start on what the tenant offered"). Rent opened 5% over their number,
   // a counter the card made for you; every dial now starts on their paper.
@@ -307,6 +309,7 @@ export function LoiTermsGrid({
   market: number;
   feeRate?: number;
 }) {
+  useNativeReads();
   const h = game.holdings[loi.bbl];
   const annual = loi.rentPsf * loi.sf;
   const cost = loiSigningCash(loi, feeRate);

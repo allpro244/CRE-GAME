@@ -3,7 +3,7 @@ import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import type { Rival } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
-import { DataTable, type Col } from "@/ui/next/DataTable";
+import { DataTable, type Col } from "@/ui/kit/DataTable";
 import { distressTally } from "@/iface/gen/history";
 import { resolveRec, portfolioMark } from "@/iface/gen/value";
 import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/iface/gen/rivals";

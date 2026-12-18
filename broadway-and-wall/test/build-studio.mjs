@@ -61,14 +61,14 @@ import { builderRecord, builtRecordOf, saidDid, saidLines } from "@/ui/panels/fi
 import { SitePlan, sitePlanOf, stallMarks } from "@/ui/panels/file/SitePlan";
 import { layoutProduct, productsForUse } from "@/engine/products";
 import { firmShort } from "@/engine/firm";
-import { deskScheme, legalUses, productsHere, topFloors } from "@/ui/next/scheme";
+import { deskScheme, legalUses, productsHere, topFloors } from "@/ui/kit/scheme";
 import { newGame, firstListings } from "@/engine/sim";
 import { normalizeParcels } from "@/engine/mix";
 import { resolveRec, lotStatementYr, ownedHoldingNoiYrFromRec, siteAtWork, useRentableSf } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
 import { applyStack, floorSpans, formMetrics, formTiers, formsFor, schemeFootprint, CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { zoningEnvelope } from "@/engine/proforma";
-import { presetOn } from "@/ui/next/StackEditor";
+import { presetOn } from "@/ui/kit/StackEditor";
 
 const built = makeCity(PROCEDURAL, REFERENCE_SEED, {});
 normalizeParcels(built.parcels);

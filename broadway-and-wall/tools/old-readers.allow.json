@@ -18,12 +18,6 @@
    "reason": "The bank's own rate sheet: BanksDesk defines a local sheetOf(name) over the lender's quote, and reads sh.sheet.why / sh.sheet.ltv from it."
   },
   {
-   "name": ".sheet",
-   "files": ["src/ui/next/CapitalMore.tsx"],
-   "before": "(?<![\\w$.])x",
-   "reason": "CapitalMore's lender table: x.sheet is the sheet LTV column of a lender quote."
-  },
-  {
    "name": ["STYLE_OF", ".style"],
    "files": ["src/map/real/", "src/design/facades.ts"],
    "reason": "The map's architecture: facades.ts STYLE_OF and patternbook entries' style are a building family's architectural style, not a firm's style."

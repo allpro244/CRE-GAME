@@ -1,7 +1,7 @@
 /**
  * Settings row for the default financing a Confirm closes on (BUILD_SPEC 4.3),
- * drawn in the classic Settings too. The interface switch that lived here was
- * rendered by nothing once the new shell was shelved; ?ui=next opens it.
+ * drawn in the classic Settings. (The new shell's interface switch that lived
+ * here went with the shell, 2026-12-17.)
  */
 import { useNext } from "./nextStore";
 import { buyDesks } from "./buy";

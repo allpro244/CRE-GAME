@@ -19,7 +19,6 @@ export const counterBid: typeof T.counterBid = via("counterBid", {"ret":"act","a
 export const counterFrom: typeof T.counterFrom = via("counterFrom", {"ret":"read","args":["json","json"],"none":0});
 export const counterOffMarket: typeof T.counterOffMarket = via("counterOffMarket", {"ret":"act","args":["state","parcels","adj","bbl","json"]});
 export const counterSale: typeof T.counterSale = via("counterSale", {"ret":"act","args":["state","parcels","bbl","json"]});
-export const counterTakeOdds: typeof T.counterTakeOdds = via("counterTakeOdds", {"ret":"read","args":["state","derived","json","json","json"],"none":0});
 export const declineSaleOffer: typeof T.declineSaleOffer = via("declineSaleOffer", {"ret":"state","args":["state","bbl"]});
 export const delist: typeof T.delist = via("delist", {"ret":"state","args":["state","bbl"]});
 export const exchangeTaxAtRisk: typeof T.exchangeTaxAtRisk = via("exchangeTaxAtRisk", {"ret":"read","args":["index:exchanges"],"none":0});

@@ -142,6 +142,13 @@ bool in_shape(vec2 q, float hw, float y0, float y1, int shape) {
 	return q.y < y1;
 }
 
+// Shared by the room ray and skyline approximation. About 40% of the
+// opening is shaded on average, used when a floor is below pixel resolution.
+float roller_fraction(float r) {
+	float bh = fract(r * 13.3);
+	return step(0.25, fract(r * 3.7)) * (bh < 0.3 ? 0.08 + bh : (bh < 0.8 ? 0.3 + 0.5 * bh : 0.95));
+}
+
 Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa) {
 	Surf s;
 	s.nm = vec3(0.5, 0.5, 1.0); s.ao = 1.0;
@@ -167,8 +174,7 @@ Surf glass_pane(vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, b
 	float near = 0.0;   // 1 where a blind or curtain hangs right behind the glass, in daylight
 	if (blinds) {
 		// a roller blind or venetian at its own height in every window, a few right down, many up
-		float bh = fract(r * 13.3);
-		float bl = step(0.25, fract(r * 3.7)) * (bh < 0.3 ? 0.08 + bh : (bh < 0.8 ? 0.3 + 0.5 * bh : 0.95));
+		float bl = roller_fraction(r);
 		vec3 blc = mix(vec3(0.80, 0.76, 0.66), vec3(0.64, 0.66, 0.68), step(0.5, fract(r * 23.0)));
 		if (g.y > hi.y - bl * gs.y) {
 			float slat = office ? 0.85 + 0.15 * step(0.3, fract(g.y / 0.05)) : 1.0;
@@ -1337,15 +1343,17 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	vec2 tilt = vec2(hash(pid), hash(pid + 11.7)) - 0.5;
 	vec2 bow = fract(grid) - 0.5;
 	float coating = smoothstep(0.04, 0.34, lum(c.FD.rgb));
-	vec3 tint = c.FD.rgb * 0.52 + vec3(0.072, 0.083, 0.09);
+	// Keep the coating neutral enough to reflect low sun without a
+	// blue diffuse veil. Roughness integrates the unresolved pane tilt.
+	vec3 tint = c.FD.rgb * 0.46 + vec3(0.052);
 	if (bronze_wall(c)) tint = c.FD.rgb * 0.73 + vec3(0.060,0.047,0.036);
-	Surf s = flat_surf(tint, 0.067 + 0.043 * tilt.y * resolved + 0.073 * (1.0 - resolved));
+	Surf s = flat_surf(tint, 0.074 + 0.032 * tilt.y * resolved + 0.050 * (1.0 - resolved));
 	s.nm.xy += (tilt * 0.012 + bow * 0.010) * (0.5 * resolved / depth_scale);
 	// Dielectric outer lite. Leave reflections entirely to the renderer
 	// (probes, SSR or future traced rays). Only interior light uses emission.
 	s.alb *= mix(0.47, 0.32, coating);
 	s.metal = 0.0;
-	s.spec = mix(0.76, 0.93, coating);
+	s.spec = mix(0.80, 0.93, coating);
 	return s;
 }
 
@@ -2117,6 +2125,11 @@ void fragment() {
 	tex *= broad;
 	vec3 avg = tex_avg[int(layer)];
 	vec3 base = mix(tex, tex / max(avg, vec3(0.04)) * COLOR.rgb, FF.z);
+	bool factory = int(FC.x)==K_MILL || int(FC.x)==K_SHED || int(FC.x)==K_DAYLIGHT || int(FC.x)==K_METAL;
+	if (factory) {
+		float grain = clamp(lum(tex)/max(lum(avg),0.04),0.65,1.35);
+		base = mix(base,COLOR.rgb*grain,0.85);
+	}
 	vec3 arm = texture(tex_arm, tuv).rgb;
 	int li = int(layer);
 	if (li == 7) {
@@ -2304,8 +2317,13 @@ void fragment() {
 		}
 		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
-		// each window its own state from far off: blinds down, the sky caught in it, or dark
-		if (c.kind == K_MIDC) {
+		vec3 room_light = vec3(0.03) * (1.0 + c.seed);
+		if (factory) {
+			// Steel sash and transoms replace residential blinds in distant workshops.
+			float sash = strip_coverage(c.px-c.jit,0.055,pixel_x);
+			float rail = strip_coverage(c.py-mix(c.y0,c.y1,0.68),0.055,pixel_y);
+			g = mix(FD.rgb*mix(0.42,0.8,c.r),c.frame,max(sash,rail));
+		} else if (c.kind == K_MIDC) {
 			// Madison has smoked glass across a continuous office floor.
 			// Keep daylight reflections in the dielectric response. A blind
 			// changes only the faint transmitted colour behind the glazing.
@@ -2313,15 +2331,18 @@ void fragment() {
 			float shade = mix(0.8*suite+0.2*c.r,0.5,avg);
 			g = FD.rgb * mix(0.38,0.54,shade);
 		} else if (!curtain) {
-			float ws = hash(vec2(c.cell * 1.7 + c.seed * 13.0, c.fl * 2.3 + top));
-			vec3 wv = ws < 0.22 ? vec3(0.62, 0.58, 0.5) : (ws < 0.42 ? vec3(0.42, 0.5, 0.58) : (ws < 0.5 ? vec3(0.03) : g));
-			g = mix(wv, g * 0.8 + vec3(0.08, 0.09, 0.1) * 0.35, avg);
+			// The glass reflects the actual sky. A blind behind it contributes
+			// transmitted light only, never a white diffuse reflection patch.
+			float drop = roller_fraction(c.r);
+			float edge = mix(c.y1,c.y0,drop);
+			float blind = step(0.001,drop)*smoothstep(-0.5*pixel_y,0.5*pixel_y,c.py-edge);
+			blind = mix(blind,0.4,avg);
+			float lit_room = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
+			float light_share = mix(lit_room,c.occ*(0.55+0.4*c.occ),avg);
+			room_light = transmitted(c,vec3(mix(0.12,0.55,blind)),light_share);
+			g = FD.rgb * mix(0.25,0.15,blind);
 		}
 		vec3 wavg = (c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
-		if (c.kind == K_GRID || c.kind == K_CONTEMP || c.kind == K_RIBBON) {
-			// Keep blinds behind the reveal, in shade even on a sunny face.
-			g = mix(FD.rgb * 0.52, g, 0.25);
-		}
 		if (!curtain) {
 			// weathering that reads from afar: dirt tails under each window, the top floors sun-faded
 			float sd = c.y0 - c.py;
@@ -2332,7 +2353,7 @@ void fragment() {
 		Surf F = flat_surf(mix(wavg, g, mask), mix(arm.g, 0.1, mask));
 		F.metal = 0.0;
 		F.spec = mix(0.5, 0.7, mask);
-		F.emi = mask * vec3(0.03) * (1.0 + c.seed);
+		F.emi = mask * room_light;
 		if (c.kind == K_MIDC) {
 			// Match the close pane's floor circuit and occupancy at distance.
 			float occupied = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
@@ -2356,9 +2377,12 @@ void fragment() {
 			}
 			float id = suite_id(c);
 			float mean_lit = c.occ * (c.office_use ? 0.55+0.4*c.occ : 0.52);
-			float litk = mix(suite_lit(c,id) ? 1.0 : 0.0,mean_lit,avg);
+			// Office suites span several panes. Average the room only when
+			// its own width or the floor height becomes unresolved.
+			float suite_avg = max(avg,smoothstep(0.33,0.74,pixel_x/room_width(c)));
+			float litk = mix(suite_lit(c,id) ? 1.0 : 0.0,mean_lit,suite_avg);
 			float blind = smoothstep(-pixel_y,pixel_y,c.py+0.19*c.d.y/c.d.z-c.fh+0.35+shade_drop(c,id)*(c.fh-1.0));
-			float interior = mix(0.10+0.16*id+0.36*blind,0.26,avg);
+			float interior = mix(0.10+0.16*id+0.36*blind,0.26,suite_avg);
 			F.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,interior));
 			F.emi = transmitted(c, vec3(interior), litk) * mask * (1.0 - framing);
 			F.alb = mix(mix(back, F.alb, mask), trim, framing);

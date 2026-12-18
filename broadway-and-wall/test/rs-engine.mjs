@@ -15,11 +15,12 @@
 // on another holds it first, and an action's after-state is held and handed back. A harness that edits a state in
 // place after Rust holds it says so with `E.touched(g)` (the next call holds it again).
 //
-// RS_VERIFY=1 checks that promise: every time a call reuses the held state, the object is compared with a copy taken
-// when Rust took it, and a difference fails naming its path (an edit in place that was not marked). Slow; run a port
-// with it once, over a few months.
+// RS_VERIFY=1 checks that promise: when a month or an action (and one read in 200) reuses the held state, the object
+// is compared with a copy taken when Rust took it, and a difference fails naming its path (an edit in place that was
+// not marked). Slow; run a port with it once, over a few months.
 //
-// A function with no Rust answer throws `rs-engine: no Rust answer for <name>` (never a silent TypeScript fallback).
+// A name with no Rust answer reads as undefined, as a name the bundle did not export, and is named once on stderr
+// (`rs-engine: no Rust answer for <name>`).
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -155,9 +156,12 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     heldObj = null;
   };
   let snap = null;   // RS_VERIFY: the held state as Rust took it
-  const hold = (s) => {
+  let reads = 0;
+  const hold = (s, read = false) => {
     if (s === heldObj) {
-      if (VERIFY) { const d = firstDiff(s, snap); if (d) fail("RS_VERIFY", `the state was edited in place after Rust held it (first at ${d}): call E.touched(g) after the edit`); }
+      // every month and action is checked; a read one time in 200 (a check costs a walk of the whole state, and a
+      // harness reading every lot every month asks thousands of reads a month)
+      if (VERIFY && (!read || ++reads % 200 === 0)) { const d = firstDiff(s, snap); if (d) fail("RS_VERIFY", `the state was edited in place after Rust held it (first at ${d}): call E.touched(g) after the edit`); }
       return;
     }
     const r = rs.state_hold(JSON.stringify(s, replacer));
@@ -253,8 +257,10 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     // AN EDIT IN PLACE (addStock): TypeScript changes the econ it is handed and returns nothing. Rust's arm changes the
     // held state; its econ is written back into the caller's, and the caller's state is the one held again
     if (spec.ret === "inplace") {
-      const s = cur();
-      if (!s || a[0] !== s.econ) fail(name, "an econ not the current state's (pass g.econ of the state last used)");
+      // the state whose econ it is: the one named by E.use (for a state no call has seen yet, a copy), else the last one
+      const s = [current, lastSeen].find((x) => x && x.econ === a[0]);
+      if (!s) fail(name, "an econ of no state the engine has seen (call E.use(s) with its state first)");
+      if (s === current) current = null;
       hold(s);
       const got = rs.iface_call(name, JSON.stringify(args, replacer), false);
       if (got.startsWith("error: ")) fail(name, got);
@@ -270,7 +276,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     }
     const s = given ?? cur();
     if (!s) fail(name, "no state (pass one, or call E.use(g) first)");
-    hold(s);
+    hold(s, spec.ret === "read");
     const got = rs.iface_call(name, JSON.stringify(args, replacer), spec.ret === "read");
     if (got.startsWith("error: ")) fail(name, got.startsWith("error: no action") ? "no Rust answer" : got);
     const [head, ret, after] = got.split("\u0001");
@@ -354,16 +360,20 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
       else if (JSON.stringify(parcels[b]) !== JSON.stringify(r)) parcels[b] = r;
     }
   }
+  const warned = new Set();
   return new Proxy(E, {
     get(t, k) {
       if (k in t || typeof k !== "string" || k === "then") return t[k];   // not a thenable: `await rsEngine()` resolves to it
       if (PURE[k]) return PURE[k];
       if (k in consts) return consts[k];
       const spec = specs[k];
-      const none = "no Rust answer (no wrapper in src/iface/gen, none in rs-engine.mjs EXTRA, no constant in src/shared)";
-      // a constant's name fails as it is read (a function standing in for a number would make a NaN in silence)
-      if (!spec && /^[A-Z][A-Z0-9_]*$/.test(k)) fail(k, none);
-      if (!spec) return () => fail(k, none);
+      // NO ANSWER IS UNDEFINED, as a name the TypeScript bundle did not export was (a test that checks a function is
+      // gone, `E.applyEra === undefined`, still can), and it is said once on stderr, so a NaN or "is not a function"
+      // downstream has its cause printed beside it
+      if (!spec) {
+        if (!warned.has(k)) { warned.add(k); console.error(`rs-engine: no Rust answer for ${k} (no wrapper in src/iface/gen, none in rs-engine.mjs EXTRA, no constant in src/shared): undefined`); }
+        return undefined;
+      }
       const fn = (...a) => call(k, spec, a, cur);
       t[k] = fn;
       return fn;

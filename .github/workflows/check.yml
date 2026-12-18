@@ -191,7 +191,7 @@ jobs:
   rust-only:
     needs: typed-build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -209,6 +209,9 @@ jobs:
           # pnpm quality: four twin buildings held at four conditions; what each condition earns (three seeds, ten years; ~8 min)
           - part: quality
             cmd: YEARS=10 node tools/qualitytest.mjs
+          # pnpm audit's construction cost shock and its control (one seed, 25 years; ~20 min)
+          - part: audit
+            cmd: SEEDS=1 HORIZON=300 AUDIT_OUT="$RUNNER_TEMP/audit.md" node tools/econaudit.mjs --only=5
     name: rust only (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4

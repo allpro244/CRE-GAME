@@ -18,7 +18,7 @@ import { monthLabel } from "@/shared/types";
 import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { capPremiumOn } from "@/shared/debt";
-import { recastPayment } from "@/iface/gen/amortize";
+import { recastPayment } from "@/shared/amortize";
 import { fundableNow } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
 import { annualPayment } from "@/ui/panels/shared";

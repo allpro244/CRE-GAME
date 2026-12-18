@@ -52,6 +52,10 @@ func run() -> void:
 		var fsr: bool = forward and q == "medium" and not args.has("--no-fsr2")
 		expect(is_equal_approx(root.scaling_3d_scale, float(scene.GRAPHICS[q][1])), q + " scale")
 		expect((root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2) == fsr, q + " FSR2")
+		var expected_filter := Viewport.ANISOTROPY_16X if tier==2 else (
+			Viewport.ANISOTROPY_8X if q=="high" else Viewport.ANISOTROPY_4X)
+		expect(root.anisotropic_filtering_level == expected_filter, q+" filtering")
+		expect(scene.env.sky.radiance_size == (Sky.RADIANCE_SIZE_256 if tier==2 else Sky.RADIANCE_SIZE_128), q+" radiance")
 		expect(root.use_taa == (tier > 0 and not fsr), q + " TAA")
 		var native_aa: bool = forward and q in ["high", "max"]
 		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")

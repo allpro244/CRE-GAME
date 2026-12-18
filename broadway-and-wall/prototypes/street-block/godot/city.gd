@@ -519,7 +519,9 @@ func apply_graphics(q: String) -> void:
 	var g: Array = GRAPHICS[q]
 	apply_tier(int(g[0]))
 	var vp := get_viewport()
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if float(g[1]) > 1.0 else Viewport.ANISOTROPY_4X
+	# Preserve oblique masonry and road markings at native resolution too.
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if tier==2 else (
+		Viewport.ANISOTROPY_8X if q=="high" else Viewport.ANISOTROPY_4X)
 	# supersampled (extreme, ultra) the picture is drawn at 1.5-2x and averaged down, which already softens
 	# the shadow edges: the soft-shadow filter (its samples run per drawn pixel, 2.25-4x as many) drops one
 	# step there. Shadows cost ~7 ms a frame at ultra on the PC benchmark (2026-12-17).

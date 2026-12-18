@@ -260,6 +260,11 @@ func _unhandled_input(e: InputEvent) -> void:
 func set_tier(t: int) -> void:
 	tier = t
 	var vp := get_viewport()
+	# Tier 2 glass gets a finer environment map. Reuse it across changes
+	# between Max, Extreme and Ultra so the sky filter need not restart.
+	var radiance := Sky.RADIANCE_SIZE_256 if t==2 else Sky.RADIANCE_SIZE_128
+	if env.sky and env.sky.radiance_size!=radiance:
+		env.sky.radiance_size=radiance
 	env.ssao_enabled = t >= 1
 	env.ssil_enabled = t == 2
 	sky_mat.set_shader_parameter("volume_enabled", t == 2 and not OS.get_cmdline_user_args().has("--flat-clouds"))

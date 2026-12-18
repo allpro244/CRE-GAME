@@ -10,7 +10,7 @@ profile=${4:-rookwich}
 weather=fair
 if [[ $profile == rain ]]; then weather=rain; fi
 case "$profile" in
-  golden|rain|overhead|rookwich|metropolis|tower|daylight|overlook|oblique|glazing) resolution=1220x1080 ;;
+  golden|rain|overhead|rookwich|metropolis|tower|daylight|overlook|oblique|plant|glazing) resolution=1220x1080 ;;
   staged) resolution=1280x800 ;;
   *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
 esac
@@ -57,6 +57,7 @@ case "$profile" in
   overhead) capture overhead -205,76,342,-51,-114,20 17.65 ;;
   overlook) capture skyline -320,165,152,-51.784,-79.707,88 17.65 ;;
   oblique) capture bronze -166,-34,104,-51,-135,76 16.5 ;;
+  plant) capture crown -75,-109,241,-29.8,-164.6,207 16 ;;
   glazing) capture approach 165,-315,65,-51.784,-79.707,76 16 ;;
   daylight)
     capture noon 165,-315,65,-51.784,-79.707,76 13

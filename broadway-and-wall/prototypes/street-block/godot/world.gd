@@ -1012,7 +1012,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
-			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1068,12 +1068,12 @@ void fragment() {
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if library=="district" or child.name in ["PW5","PWCityDeck1"]:
+				if library in ["district","terraced_plant"] or child.name in ["PW5","PWCityDeck1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -1634,6 +1634,21 @@ func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String, 
 			var at := p+e*(float(pane)/panes)-Vector2(axis.y,-axis.x)*0.01
 			_finish("ExchangeFin",g3(at.x,at.y,foot),axis,1.0,top-foot-0.12)
 		return
+	if key=="breuer":
+		# Paired fins stop at the head of each section. Mirror the bay
+		# boundaries about the centre so even and odd grids both fit.
+		var spacing := 3 if fam.ends_with("#graphite") else 4
+		var ribs := {1:true,bays-1:true}
+		for i in range(1+spacing,bays/2+1,spacing):
+			if 2*i==bays-1: break
+			ribs[i]=true
+			ribs[bays-i]=true
+		for i in ribs:
+			var point := p+e*(float(i)/bays)
+			var width := 1.0 if tower or i==1 or i==bays-1 else 0.76
+			var shade := Color(0.66,0.71,0.8) if fam.ends_with("#graphite") else Color.WHITE
+			_finish("BreuerRib",g3(point.x,point.y,foot),axis,width,top-foot-0.12,shade)
+		return
 	var groups := maxi(2,roundi(bays/3.0))
 	var part := "AvenuePier" if key=="avenue" else "WafflePier"
 	if tower and key=="avenue":
@@ -1966,7 +1981,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
 		var style_key := fam.get_slice("#",0)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
-				and float(top_of_bbl.get(bbl,top))>=42.0 and style_key in ["avenue","waffle","exchange"]:
+				and float(top_of_bbl.get(bbl,top))>=42.0 and (style_key in ["avenue","waffle","exchange"] or (style_key=="breuer" and office and bbl!="")):
 			var tower := float(top_of_bbl.get(bbl,top))>=85.0
 			_shaft_piers(p,e,base,top,fam,tower)
 			if tower and style_key=="avenue":
@@ -2056,7 +2071,13 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if base < 0.5 and ((gk & 15) == G_LOBBY or (gk >> 4) == G_LOBBY) and top > 4.0 * fh2:
 			f = maxf(f, 2.0 * fh2)
 		while f < top - 1.2:
-			_band(mb, ring, street, f - 0.12, f + 0.18, 0.16 if si["kind"] != FAC.K_BRUTAL else 0.3, bc * 1.02, 4)
+			# Bronze ventilation grilles in the solid spandrel between
+			# office floors. Stay within the 1.7 m clear masonry zone.
+			if office and vid>=0 and not player_windows and bbl!="" and si.kind==FAC.K_BRUTAL and float(top_of_bbl.get(bbl,top))>=65.0 and roundi(f/fh2)%14==0 and f>base+0.9:
+				_band(mb,ring,street,f-0.73,f+0.75,0.35,_lin("40444a"),6)
+				_band(mb,ring,street,f+0.75,f+0.88,0.43,bc,4)
+			else:
+				_band(mb, ring, street, f - 0.12, f + 0.18, 0.16 if si["kind"] != FAC.K_BRUTAL else 0.3, bc * 1.02, 4)
 			f += fh2
 	# a base course over the ground floor on masonry styles
 	if base < 0.5 and top > FLOOR_M * 2.0 and si["kind"] in [FAC.K_STONE, FAC.K_CASTIRON, FAC.K_DECO, FAC.K_TERRA, FAC.K_MILL, FAC.K_ROMAN]:
@@ -3071,17 +3092,20 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		return {}
 	var key := fam.get_slice("#", 0)
 	var historic := key in ["artdeco", "gothic"]
+	var office := str(b.get("cls",""))=="office"
+	var summit := office and key=="breuer" and h>=130.0
+	var offset := office and h<100.0 and key in ["waffle","breuer","madison"] and _h(bbl+":plant")<0.48
 	# Broad precast towers carry a full mechanical storey instead of the
 	# smaller rooftop screen. Narrow plates retain the original roof kit.
 	var precast := key=="waffle" and h>=100.0
 	# Reserve the sloping plant screen for tall Harbor towers. Lower
 	# examples retain the flat roof and individual mechanical units.
 	var harbor := key=="harbor" and h>=110.0
-	if not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
+	if not summit and not offset and not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}
 	var chance := 0.19 if historic else 0.15
 	if harbor: chance = 0.4 + 0.6*smoothstep(145.0,190.0,h)
-	if not precast and _h(bbl + ":skyline") >= chance:
+	if not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -3101,11 +3125,21 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	if harbor: part = "HarborCrown"
 	var factor := minf(1.0,h/120.0)
 	var aspect := 1.0
-	if key=="avenue" or precast:
+	if key=="avenue" or precast or summit or offset:
 		# Fit the 16 x 7 m lantern or 40 x 20 m plant room. Project each
 		# half-extent onto every roof normal, retaining 1 m of walkway.
 		part = "WafflePenthouse" if precast else "AvenueLantern"
 		var half_span := Vector2(8.0,3.5)
+		if offset:
+			part = "OffsetPlant"
+			half_span = Vector2(12.0,5.5)
+			factor = minf(1.0,h/82.0)
+		if summit:
+			if radius<7.5 or edge.length()<30.0: return {}
+			part = "BreuerSummit"
+			aspect = clampf(edge.length()/48.0,0.9,1.4)
+			half_span = Vector2(20.0*aspect,8.0)
+			factor = minf(1.0,h/170.0)
 		if precast:
 			if radius<8.0 or edge.length()<30.0: return {}
 			# Taller shafts get a separate central lift overrun. Both

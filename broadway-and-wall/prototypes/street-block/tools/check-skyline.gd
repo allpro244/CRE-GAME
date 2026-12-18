@@ -101,6 +101,27 @@ func run() -> void:
 		world.P.buildings.append(tower)
 		break
 	assert(selected.size()==6)
+	for summit in [true,false]:
+		for i in 256:
+			var b := volume(str((4000000000 if summit else 5000000000)+i),1978,44)
+			b.height=196.8 if summit else 84.2
+			b.floors=54 if summit else 23
+			var y := 38 if summit else 89
+			b.ring=[[4,y],[28,y],[28,y+48],[4,y+48]]
+			var style: String = world._family("office",1978,b.floors,0,b.bbl,"",b.height)
+			if style.get_slice("#",0)!="breuer": continue
+			var plate := World._ring2(b.ring)
+			var fit: Dictionary = world._skyline_profile(b,plate,style)
+			if fit.is_empty(): continue
+			assert(fit.part==("BreuerSummit" if summit else "OffsetPlant"))
+			assert(world._skyline_profile(b,World._ring2([[0,0],[40,0],[40,7],[0,7]]),style).is_empty())
+			var residential := b.duplicate()
+			residential.cls="residential"
+			assert(world._skyline_profile(residential,plate,style).is_empty())
+			selected[fit.part]=b.bbl
+			world.P.buildings.append(b)
+			break
+	assert(selected.size()==8)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
@@ -121,6 +142,19 @@ func run() -> void:
 			assert(box.position.z>=-43.21 and box.end.z<=0.0)
 			assert(box.end.x>0.39)
 		world.finish_batch.clear()
+	var rib: Mesh = world.finish_meshes["BreuerRib"]
+	assert(rib.get_surface_count()==1 and rib.surface_get_arrays(0)[Mesh.ARRAY_COLOR]!=null)
+	world._shaft_piers(Vector2.ZERO,Vector2(0,43.21),0,96,"breuer#graphite",true)
+	var bays := {}
+	for instance in world.finish_batch["BreuerRib"]:
+		var box: AABB = instance[0]*rib.get_aabb()
+		var bay: float = -instance[0].origin.z*12/43.21
+		assert(absf(bay-roundf(bay))<0.001 and box.size.z<0.936)
+		assert(box.position.y>=7.09 and box.end.y<96.0)
+		bays[roundi(bay)]=true
+	assert(bays.size()==4)
+	for bay in bays: assert(12-bay in bays)
+	world.finish_batch.clear()
 	# Concentric setbacks retain two central axes and symmetric outer bays.
 	for width in [14.5,18.4,25.5,33.6,39.0,47.2,54.2,125.0]:
 		var axes: PackedFloat32Array = world._avenue_axes(width)
@@ -211,12 +245,14 @@ func run() -> void:
 				assert(pt.is_finite() and pt.y>=profile.at.y-0.01)
 				var point := Vector2(pt.x,-pt.z)
 				assert(Geometry2D.is_point_in_polygon(point,ring))
-				if part in ["WafflePenthouse","HighPlant","HarborCrown"]:
+				if part in ["WafflePenthouse","HighPlant","HarborCrown","BreuerSummit","OffsetPlant"]:
 					for j in ring.size():
 						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
 						assert(nearest.distance_to(point)>=0.999)
 				peak=maxf(peak,pt.y-profile.at.y)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		if part=="BreuerSummit": assert(absf(peak-29.0*profile.factor)<0.01)
+		if part=="OffsetPlant": assert(absf(peak-8.81*profile.factor)<0.01)
 		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)
 		if part=="AvenueLantern": assert(absf(peak-14.0)<0.01)
 		if part=="HighPlant": assert(absf(peak-20.0*minf(profile.factor,1.0))<0.01)

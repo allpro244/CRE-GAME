@@ -2248,6 +2248,14 @@ void fragment() {
 		float pane_avg = curtain ? smoothstep(0.33,0.74,pixel_x/FD.w) : avg;
 		// Curtain pressure caps are composited once, after the spandrel.
 		float mask = mix(curtain ? wy : wx * wy, cover, avg);
+		// On oblique stone elevations the bays compress horizontally long
+		// before floors merge. Integrate each axis independently.
+		if (c.kind == K_CONTEMP && c.shape == W_RECT) {
+			float bay_avg = smoothstep(0.25,0.6,pixel_x/c.b);
+			float floor_avg = smoothstep(0.25,0.6,pixel_y/c.fh);
+			mask = mix(wx,clamp(2.0*c.hw/c.b,0.0,1.0),bay_avg)
+				* mix(wy,clamp((c.y1-c.y0)/c.fh,0.0,1.0),floor_avg);
+		}
 		vec3 g = FD.rgb * (curtain ? 0.7 : 0.3) + vec3(0.008);
 		if (lum(FD.rgb) > 0.2) g = FD.rgb * 0.55;
 		// each window its own state from far off: blinds down, the sky caught in it, or dark

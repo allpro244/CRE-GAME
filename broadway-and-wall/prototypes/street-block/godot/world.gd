@@ -1293,11 +1293,12 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 					var center := p+t*(j+0.5)*span
 					for f in range(first,last):
 						if key=="parkstone":
-							_finish("ParkCase",g3(center.x,center.y,f*FLOOR_M),t,span/3.15,1,trim.linear_to_srgb())
+							_finish("ParkCase",g3(center.x,center.y,f*FLOOR_M),t,span/3.15,1,trim.lerp(col,0.65).linear_to_srgb())
 						else:
 							_finish("GridReveal",g3(center.x,center.y,f*FLOOR_M),t,span/3.65)
 				var middle := p+t*clampf(j*span,0.33,length-0.33)
-				var w := 0.28 if key=="recessed" else 0.16
+				# Keep the limestone reveals legible in grazing light.
+				var w := 0.28 if key=="recessed" else (0.11 if key=="parkstone" else 0.16)
 				_band(mb,PackedVector2Array([middle-t*w,middle+t*w]),mask,lo,top,0.22,trim,0,key=="fluted")
 				if key=="fluted":
 					if j%3==0 or j==count:

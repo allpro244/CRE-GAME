@@ -197,7 +197,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           )}
 
           <Step n={3} title="Look" sum={lookName ?? "Fits the street"}>
-            <LookPicker bbl={bbl} design={design} floors={floors} cov={cov} cls={cls} shops={shops} year={year} product={!!d.product} onDesign={(nd) => set({ design: nd })} />
+            <LookPicker projectUse={d.use} bbl={bbl} design={design} floors={floors} cov={cov} cls={cls} shops={shops} year={year} product={!!d.product} onDesign={(nd) => set({ design: nd })} />
           </Step>
 
           <Step n={4} title="Contract and loan" sum={plan ? (plan.commitment > 0 ? `${plan.lender} · ${Math.round(plan.ltc * 100)}% LTC` : "All equity") : "—"}>

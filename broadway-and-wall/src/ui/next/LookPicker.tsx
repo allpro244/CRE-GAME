@@ -15,7 +15,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, secondChoicesFor } from "@/map/real/RealCity";
-import { FACADE_STYLES, FACADE_GROUPS, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
+import { FACADE_STYLES, groupsForUse, facadeAllowed, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/shared/engineTypes";
@@ -177,8 +177,9 @@ export function StepsRow({ site, design, setDesign, product }: { site: StackSite
   );
 }
 
-export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false, part, groundTop }: {
+export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false, part, groundTop }: {
   bbl: string; design: BuildingDesign; floors: number; cov: number; cls: string; shops: boolean; year: number;
+  projectUse: string;
   /** a product (warehouse, strip centre…) takes a facade only */
   product: boolean;
   onDesign: (d: BuildingDesign) => void;
@@ -202,9 +203,9 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   };
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
-  // the web catalogue is ~100 facades: one family at a time (owner, Oct 2026: "right now its crazy")
+  const availableGroups = groupsForUse(projectUse);
   const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
-  const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
+  const groups = availableGroups.filter((g) => styles.some((f) => f.group === g.key));
   const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => styleOf(design.facade)?.group ?? "street");
   const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
   const styleNow = styleOf(design.facade);
@@ -259,7 +260,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   // the map will draw: none on a curtain wall
   const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? styleNow?.key;
   const glassFront = fits ? fits.includes("front:glass") : glassFrontOf(famNow);
-  const secondMats = (famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"]).filter(drawn);
+  const secondMats = (famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"]).filter((key) => drawn(key) && facadeAllowed(key, projectUse));
   const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
@@ -282,7 +283,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
         </div>
         {showCatalogue && <>
           <div className="bd-tabs" role="tablist" aria-label="Family">
-            {FACADE_GROUPS.map((g) => {
+            {availableGroups.map((g) => {
               const n = styles.filter((f) => f.group === g.key).length;
               return (
                 <button key={g.key} type="button" role="tab" aria-selected={groupNow === g.key} className={"bd-tab" + (groupNow === g.key ? " on" : "")}

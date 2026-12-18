@@ -7,6 +7,7 @@
  * click away under "Desk", the classic desk hosted unchanged.
  */
 import { AskNudge } from "@/ui/panels/AskNudge";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
@@ -172,7 +173,7 @@ export function quotesFor(g: GameState, p: ParcelTable, bbl: string) {
 
 /** The desks that will write a new loan today, cheapest first; a click takes one. */
 export function RefiTable({ game, parcels, bbl, max = 8 }: { game: GameState; parcels: ParcelTable; bbl: string; max?: number }) {
-  const { live, payoff, value } = useMemo(() => quotesFor(game, parcels, bbl), [game, parcels, bbl]);
+  const { live, payoff, value } = useMemo(() => quotesFor(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const [ask, setAsk] = useState<string | null>(null);
   // how much of each desk's maximum to draw, and which kind of paper (owner: a slider and options)
   const [lev, setLev] = useState(1);

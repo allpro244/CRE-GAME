@@ -292,8 +292,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const pv = siteOf(d, bbl, month);
   const siteKey = pv ? `${pv.bbl}|${pv.floors}|${pv.cov}|${pv.year}|${pv.cls}` : "";
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const site = useMemo(() => pv, [siteKey]);
-  const stack = useMemo(() => fitStack(design.stack ?? [{ floors: d.floors, insetFt: 0 }], d.floors), [design.stack, d.floors]);
+  const site = useMemo(() => pv, [nativeReadsVersion(), siteKey]);
+  const stack = useMemo(() => fitStack(design.stack ?? [{ floors: d.floors, insetFt: 0 }], d.floors), [nativeReadsVersion(), design.stack, d.floors]);
   const stepped = stack.length > 1 && !prod;
   const shaped = stepped || !!design.form || !!design.signature;
   const m = useMemo(() => (site && cityUp && shaped ? measureStack(site, design, stack) : null),

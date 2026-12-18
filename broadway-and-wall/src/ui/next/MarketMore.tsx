@@ -9,6 +9,7 @@
  * for sale, underwritten by `streetBookStats`.
  */
 import { useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -61,8 +62,8 @@ export function MarketSites() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const sel = useStore((s) => s.selectedBBL);
-  const { rows, vacant, pencil } = useMemo(() => siteRows(game, parcels), [game, parcels]);
-  const purse = useMemo(() => spendable(game, parcels).total, [game, parcels]);
+  const { rows, vacant, pencil } = useMemo(() => siteRows(game, parcels), [nativeReadsVersion(), game, parcels]);
+  const purse = useMemo(() => spendable(game, parcels).total, [nativeReadsVersion(), game, parcels]);
   const [f, setF] = useState<SF[]>([]);
   const tests: Record<SF, (r: SiteRow) => boolean> = {
     listed: (r) => r.listed, off: (r) => !r.listed, pencil: (r) => (r.ratio ?? 0) >= 1, afford: (r) => r.price <= purse,
@@ -134,7 +135,7 @@ function distressRows(g: GameState, p: ParcelTable): DRow[] {
 export function MarketDistressed() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const rows = useMemo(() => distressRows(game, parcels), [game, parcels]);
+  const rows = useMemo(() => distressRows(game, parcels), [nativeReadsVersion(), game, parcels]);
   const [f, setF] = useState<DKind[]>([]);
   const shown = f.length ? rows.filter((r) => f.includes(r.kind)) : rows;
   const n = (k: DKind) => rows.filter((r) => r.kind === k).length;
@@ -190,11 +191,11 @@ function bookRows(g: GameState, p: ParcelTable): BookRow[] {
 export function MarketBooks() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const rows = useMemo(() => bookRows(game, parcels), [game, parcels]);
-  const purse = useMemo(() => spendable(game, parcels).total, [game, parcels]);
+  const rows = useMemo(() => bookRows(game, parcels), [nativeReadsVersion(), game, parcels]);
+  const purse = useMemo(() => spendable(game, parcels).total, [nativeReadsVersion(), game, parcels]);
   const [open, setOpen] = useState<string | null>(null);
   const book = open ? (game.portfolios ?? []).find((b) => b.id === open) : undefined;
-  const assets = useMemo(() => (book ? streetBookStats(game, parcels, book).assets : []), [book, game, parcels]);
+  const assets = useMemo(() => (book ? streetBookStats(game, parcels, book).assets : []), [nativeReadsVersion(), book, game, parcels]);
   const cols: Col<BookRow>[] = [
     { id: "seller", label: "Seller", get: (r) => r.seller, cell: (r) => <span className="nx-strong-cell">{r.seller}{r.reo ? <span className="nx-chip nx-chip-red">REO</span> : null}</span> },
     { id: "n", label: "Deeds", get: (r) => r.n, fmt: "n" },

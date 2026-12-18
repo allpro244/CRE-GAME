@@ -12,6 +12,7 @@
  * from the same state FirmTimeline reads.
  */
 import { useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { FirmPage } from "@/ui/panels/CompetitorCards";
 import type { BuiltClass, EconHistoryPoint, GameState, NewsItem } from "@/shared/engineTypes";
@@ -263,11 +264,11 @@ export function CityMarkets({ part }: { part: MarketsPart }) {
   const bbls = useStore((s) => s.bbls);
   const [f, setF] = useState<BuiltClass[]>([]);
   const e = game.econ;
-  const classes = useMemo(() => classRows(game), [game]);
-  const series = useMemo(() => seriesRows(game), [game]);
-  const subs = useMemo(() => subRows(game, parcels, bbls), [game, parcels, bbls]);
-  const pipe = useMemo(() => pipeRows(game, parcels), [game, parcels]);
-  const trades = useMemo(() => tradeRows(game), [game]);
+  const classes = useMemo(() => classRows(game), [nativeReadsVersion(), game]);
+  const series = useMemo(() => seriesRows(game), [nativeReadsVersion(), game]);
+  const subs = useMemo(() => subRows(game, parcels, bbls), [nativeReadsVersion(), game, parcels, bbls]);
+  const pipe = useMemo(() => pipeRows(game, parcels), [nativeReadsVersion(), game, parcels]);
+  const trades = useMemo(() => tradeRows(game), [nativeReadsVersion(), game]);
   const hearings = pendingHearings(game);
   const climate = boardClimate(game);
   const uw = underwritingStandards(game);
@@ -343,7 +344,7 @@ const BAL_TONE: Record<string, string> = { "acute shortage": "pos", "landlord's 
  */
 export function MarketsOverview() {
   const game = useStore((s) => s.game)!;
-  const classes = useMemo(() => classRows(game), [game]);
+  const classes = useMemo(() => classRows(game), [nativeReadsVersion(), game]);
   const e = game.econ;
   const tail = (e.history ?? []).slice(-SPAN_M);
   if (tail.length < 2) return <div className="nx-place"><div className="hint">History: few months</div></div>;
@@ -452,7 +453,7 @@ export function CityNews() {
   const parcels = useStore((s) => s.parcels)!;
   const [f, setF] = useState<NK[]>([]);
   const news = game.news ?? [];
-  const mine = useMemo(() => new Set([...Object.keys(game.holdings), ...(game.exits ?? []).map((x) => x.bbl), ...(game.watch ?? [])]), [game.holdings, game.exits, game.watch]);
+  const mine = useMemo(() => new Set([...Object.keys(game.holdings), ...(game.exits ?? []).map((x) => x.bbl), ...(game.watch ?? [])]), [nativeReadsVersion(), game.holdings, game.exits, game.watch]);
   const isMine = (n: NewsItem) => !!n.bbl && mine.has(n.bbl);
   const rows = useMemo(() => {
     const pass = (n: NewsItem) => !f.length || f.some((k) => (k === "mine" ? isMine(n) : n.kind === k));
@@ -469,7 +470,7 @@ export function CityNews() {
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [news, f, mine, parcels]);
+  }, [nativeReadsVersion(), news, f, mine, parcels]);
   const count = (k: NK) => news.filter((n) => (k === "mine" ? isMine(n) : n.kind === k)).length;
   const now = news.filter((n) => n.q === game.month);
   const prints12 = (game.comps ?? []).filter((c) => c.m >= game.month - 12).length;
@@ -625,7 +626,7 @@ function CityPlayersList() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const [view, setView] = useState<PV>("firms");
-  const firms = useMemo(() => firmRows(game, parcels), [game, parcels]);
+  const firms = useMemo(() => firmRows(game, parcels), [nativeReadsVersion(), game, parcels]);
   const owners = useMemo(() => derive(game, "next.city.owners", () => {
     const likely = new Set(holdersUnderPressure(game, parcels).map((x) => x.h.id));
     return allOwners(game, parcels).map((o): OwnerRow => {
@@ -633,7 +634,7 @@ function CityPlayersList() {
       for (const b of o.book) area += resolveRec(parcels, game, b)?.bldgArea ?? 0;
       return { o, sf: area, likely: likely.has(o.id) };
     });
-  }, [parcels]), [game, parcels]);
+  }, [parcels]), [nativeReadsVersion(), game, parcels]);
   const st = standingOf(game, parcels);
   const yr = distressTally(game, 12);
   const live = (game.rivals ?? []).filter((r) => r.failedM === undefined).length;
@@ -719,7 +720,7 @@ export function CityRankings() {
   const game = useStore((s) => s.game)!;
   const manifest = useStore((s) => s.manifest);
   const town = manifest?.city ?? "Your town";
-  const table = useMemo(() => cityRankings(game, town), [game, town]);
+  const table = useMemo(() => cityRankings(game, town), [nativeReadsVersion(), game, town]);
   const keyOf = (r: RankRow) => r.name + "|" + r.state;
   const you = table.rows.find((r) => r.you);
   const rankOf = (k: RK) => {
@@ -850,7 +851,7 @@ export function CityRecord() {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const [f, setF] = useState<RecF[]>([]);
-  const rows = useMemo(() => recordRows(game, parcels), [game, parcels]);
+  const rows = useMemo(() => recordRows(game, parcels), [nativeReadsVersion(), game, parcels]);
   const fc = firmCapital(game);
   const hit = firmMilestonesHit(game);
   const next = nextFirmMilestone(game);

@@ -98,7 +98,7 @@ export const Cutaway = memo(function Cutaway({ f, lens, asOf, pick }: {
     });
     return frame(aFt, bFt, storeys);
   }, [nativeReadsVersion(), f]);
-  const byIdx = useMemo(() => new Map<number, TenantRead>(f.tenants.map((x) => [x.idx, x])), [f]);
+  const byIdx = useMemo(() => new Map<number, TenantRead>(f.tenants.map((x) => [x.idx, x])), [nativeReadsVersion(), f]);
   const sel = pickKey(pick);
   const n = f.floors.length;
   const top = g.z[n];

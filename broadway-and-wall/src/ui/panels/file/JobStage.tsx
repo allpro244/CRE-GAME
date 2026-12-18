@@ -50,7 +50,7 @@ export function JobStage({ dev, rec, done, model }: {
   const cityUp = useCityUp();
   const p = useMemo(() => jobScheme(dev, rec), [nativeReadsVersion(), dev, rec]);
   const floors = Math.max(1, dev.floors);
-  const stack = useMemo(() => fitStack(p.design.stack ?? [{ floors, insetFt: 0 }], floors), [p.design.stack, floors]);
+  const stack = useMemo(() => fitStack(p.design.stack ?? [{ floors, insetFt: 0 }], floors), [nativeReadsVersion(), p.design.stack, floors]);
   const shaped = stack.length > 1 || !!p.design.form || !!p.design.signature;
   const m = useMemo(() => (cityUp && shaped ? measureStack({ bbl: p.bbl, floors, cov: p.cov, year: p.year!, cls: p.cls! }, p.design, stack) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps

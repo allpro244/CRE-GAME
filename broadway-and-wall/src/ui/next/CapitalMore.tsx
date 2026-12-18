@@ -9,6 +9,7 @@
  * Books: balance sheet, income statement and cash flow, line by year.
  */
 import { useMemo, useState, type ReactNode } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
@@ -80,7 +81,7 @@ function lenderRows(g: GameState): LRow[] {
 
 export function CapitalLenders() {
   const game = useStore((s) => s.game)!;
-  const rows = useMemo(() => lenderRows(game), [game]);
+  const rows = useMemo(() => lenderRows(game), [nativeReadsVersion(), game]);
   const [sel, setSel] = useState<string | null>(null);
   const st = underwritingStandards(game);
   const pick = rows.find((r) => r.l.id === sel) ?? null;
@@ -201,7 +202,7 @@ export function CapitalInvestors() {
   const terms = playerTerms(game);
   const cap = game.ffNetwork?.cap ?? Math.max(0, Math.round(game.nwHistory?.[0] ?? 0));
   const avail = ffAvailable(game);
-  const street = useMemo(() => rankStreet(game), [game]);
+  const street = useMemo(() => rankStreet(game), [nativeReadsVersion(), game]);
   const nb = bandIdx(terms.band) < BANDS.length - 1 ? nextBandNeeds(game) : null;
   const yr = Math.floor(game.month / 12);
   const pool = game.investorPool && game.investorPool.yr === yr ? game.investorPool : null;
@@ -389,13 +390,13 @@ export function CapitalBooks() {
   const sheets: BalanceSheetView[] = useMemo(() => [
     buildBalanceSheet(game, parcels),
     ...(game.balanceHistory ?? []).slice(-4).reverse().map(balanceSnapshotView),
-  ], [game, parcels]);
-  const pnls = useMemo(() => (game.pnl ?? []).slice(-5).reverse().map((e) => pnlView(game, e)), [game]);
+  ], [nativeReadsVersion(), game, parcels]);
+  const pnls = useMemo(() => (game.pnl ?? []).slice(-5).reverse().map((e) => pnlView(game, e)), [nativeReadsVersion(), game]);
   const years = (game.books ?? []).slice(-5).reverse();
   const appeals = useMemo(() => Object.values(game.holdings).flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     return q ? [{ bbl: h.bbl, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl, ...q }] : [];
-  }), [game, parcels]);
+  }), [nativeReadsVersion(), game, parcels]);
   const pending = Object.values(game.holdings).filter((h) => h.taxAppeal);
   const b = (f: (s: BalanceSheetView) => number | undefined) => (i: number) => f(sheets[i]) ?? null;
   const p = (f: (s: (typeof pnls)[number]) => number) => (i: number) => f(pnls[i]);

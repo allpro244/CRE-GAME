@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { districtLabel } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
 import { CLASS_COLOR } from "@/data/types";
@@ -106,7 +107,7 @@ export function Concentration() {
       dist: shares(byDistrict, (_, i) => CYCLE[i % CYCLE.length]),
       sect: shares(bySector, (_, i) => CYCLE[i % CYCLE.length]),
     };
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
 
   if (!conc || (conc.totV <= 0 && conc.totRent <= 0)) return null;
   const top = (l: Share[], tot: number) =>

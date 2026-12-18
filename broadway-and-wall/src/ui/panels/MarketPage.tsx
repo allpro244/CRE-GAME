@@ -225,7 +225,7 @@ export function NewsText({ text }: { text: string }) {
       if (rec?.address) m.set(rec.address, bbl);
     }
     return m;
-  }, [parcels]);
+  }, [nativeReadsVersion(), parcels]);
 
   const out: React.ReactNode[] = [];
   // A house number, then one to four words — the shape every address in this
@@ -338,7 +338,7 @@ export function MarketPage() {
   // could not see your own ask sitting next to the competition's.
   const mine = useMemo(() => Object.values(game.holdings)
     .filter((h) => h.sale)
-    .map((h) => ({ bbl: h.bbl, ask: h.sale!.ask, mine: true as const, distress: false, reason: undefined, sale: h.sale! })), [game.holdings]);
+    .map((h) => ({ bbl: h.bbl, ask: h.sale!.ask, mine: true as const, distress: false, reason: undefined, sale: h.sale! })), [nativeReadsVersion(), game.holdings]);
   const live = game.listings.length + mine.length;
   const distress = game.listings.filter((l) => l.distress).length;
   const frames = game.listings.filter((l) => l.halfBuilt).length;
@@ -1047,7 +1047,7 @@ function ForSale({ game, parcels, mine, live, go }: { game: GameState; parcels: 
     }
     return { m, purse };
   }, [nativeReadsVersion(), F.reach, rows, game, parcels]);
-  const hoods = useMemo(() => [...new Set(rows.map((r) => r.hood))].sort(), [rows]);
+  const hoods = useMemo(() => [...new Set(rows.map((r) => r.hood))].sort(), [nativeReadsVersion(), rows]);
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.rec.class] = (counts[r.rec.class] ?? 0) + 1;
   const shown = rows.filter((r) =>
@@ -1375,13 +1375,13 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
     // north up: screen y runs the other way to latitude
     const at = (c: [number, number]): [number, number] => [ox + (c[0] - x0) * k, MAP_H - (oy + (c[1] - y0) * k)];
     return { at, pts: all.map((r) => at(r.centroid)) };
-  }, [parcels]);
+  }, [nativeReadsVersion(), parcels]);
   // the colours are read once per theme (getComputedStyle forced a style
   // recalc on every filter click), and the faint ground of every parcel is
   // drawn once per theme into its own canvas and stamped, not redrawn
   const theme = document.documentElement.getAttribute("data-theme") ?? "";
   const ground = useRef<{ key: unknown; theme: string; dpr: number; c: HTMLCanvasElement; ink: { teal: string; gold: string; ring: string } } | null>(null);
-  const dots = useMemo(() => shown.map((r) => ({ bbl: r.li.bbl, p: base.at(r.rec.centroid) })), [shown, base]);
+  const dots = useMemo(() => shown.map((r) => ({ bbl: r.li.bbl, p: base.at(r.rec.centroid) })), [nativeReadsVersion(), shown, base]);
   useEffect(() => {
     const c = ref.current; if (!c) return;
     const dpr = window.devicePixelRatio || 1;

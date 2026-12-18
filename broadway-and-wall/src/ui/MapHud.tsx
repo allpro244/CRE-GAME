@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { goalProgress, goalDef } from "@/iface/gen/goals";
 import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
@@ -55,12 +56,12 @@ export default function MapHud() {
   const snap = useMemo(() => {
     if (!game || game.gameOver) return null;
     return mapHudSnapshot(game, parcels);
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
 
   const ready = useMemo(() => {
     if (!game || !parcels || game.gameOver) return [];
     return developableSites(game, parcels).filter((s) => s.pencils).slice(0, 2);
-  }, [game, parcels]);
+  }, [nativeReadsVersion(), game, parcels]);
   // BEFORE THE FIRST DEED, BUILDINGS — NOT DIRT. "Sites ready · pencils" from
   // month 0 pointed a newcomer at development, the hardest path in the game,
   // before they owned anything. Until the first deed the block stays quiet;
@@ -99,7 +100,7 @@ export default function MapHud() {
       color: tintCss(FIRM_TINT[slot]),
       ...v,
     }));
-  }, [lens, game]);
+  }, [nativeReadsVersion(), lens, game]);
 
   if (!snap) return null;
   // Nothing about the city to say yet — no card at all, rather than a heading

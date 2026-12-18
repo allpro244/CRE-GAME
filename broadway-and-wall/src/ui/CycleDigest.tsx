@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { cycleDigest } from "@/iface/gen/cycleDigest";
 
@@ -27,7 +28,7 @@ export default function CycleDigest() {
   const dig = useMemo(() => {
     if (!game || game.gameOver) return null;
     return cycleDigest(game, prevEcon);
-  }, [game, prevEcon]);
+  }, [nativeReadsVersion(), game, prevEcon]);
 
   useEffect(() => {
     try { localStorage.setItem(LS_KEY, collapsed ? "1" : "0"); } catch { /* */ }

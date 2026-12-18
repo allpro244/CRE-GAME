@@ -47,7 +47,7 @@ const KIND: Record<string, { c: string; w: string }> = {
 export const HistCtx = createContext<{ sel: number | null; setSel: (i: number | null) => void } | null>(null);
 export function useHistSel() {
   const [sel, setSel] = useState<number | null>(null);
-  return useMemo(() => ({ sel, setSel }), [sel]);
+  return useMemo(() => ({ sel, setSel }), [nativeReadsVersion(), sel]);
 }
 
 export function HistoryStage({ f, game }: { f: FileRead; game: GameState }) {

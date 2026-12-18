@@ -61,7 +61,7 @@ export function useSiteSel() {
   const [pick, setPick] = useState<string | null>(null);
   const [joins, setJoins] = useState<string[]>([]);
   const [lens, setLens] = useState<SiteLens>("owner");
-  return useMemo(() => ({ pick, setPick, joins, setJoins, lens, setLens }), [pick, joins, lens]);
+  return useMemo(() => ({ pick, setPick, joins, setJoins, lens, setLens }), [nativeReadsVersion(), pick, joins, lens]);
 }
 
 

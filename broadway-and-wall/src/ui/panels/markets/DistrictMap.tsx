@@ -33,7 +33,7 @@ export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: Parc
     let sf = 0, occ = 0;
     for (const m of subs) { sf += m.legs[k].sf; occ += m.legs[k].occSf; }
     return sf > 0 ? 1 - occ / sf : 0;
-  }, [subs, k]);
+  }, [nativeReadsVersion(), subs, k]);
   const byDist = useMemo(() => {
     const out = new Map<string, { m: Submarket; v: number; tone: Tone }>();
     for (const m of subs) {

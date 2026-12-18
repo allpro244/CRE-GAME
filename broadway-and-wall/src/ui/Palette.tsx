@@ -8,6 +8,7 @@
 // opens and thrown away when it closes, never kept warm behind a surface
 // that is almost always shut.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { DESKS as DESK_TABLE } from "@/ui/desks";
 import { districtLabel } from "@/iface/gen/mix";
 import { useStore, type Lens, type Page } from "@/state/store";
@@ -276,7 +277,7 @@ function PaletteBody() {
       || a.e.label.length - b.e.label.length
       || a.e.label.localeCompare(b.e.label));
     return { list: scored.slice(0, CAP).map((x) => x.e), total: scored.length };
-  }, [entries, q]);
+  }, [nativeReadsVersion(), entries, q]);
 
   // Rows render grouped under tiny kickers. Group order is order of first
   // appearance in the ranked list, so the strongest match's company leads and
@@ -296,8 +297,8 @@ function PaletteBody() {
     let i = 0;
     for (const g of order) for (const it of g.items) it.i = i++;
     return order;
-  }, [list]);
-  const flat = useMemo(() => grouped.flatMap((g) => g.items.map((it) => it.e)), [grouped]);
+  }, [nativeReadsVersion(), list]);
+  const flat = useMemo(() => grouped.flatMap((g) => g.items.map((it) => it.e)), [nativeReadsVersion(), grouped]);
 
   const selIdx = flat.length ? Math.min(sel, flat.length - 1) : -1;
 

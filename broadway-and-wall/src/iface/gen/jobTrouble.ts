@@ -4,4 +4,4 @@ export * from "@/engine/jobTrouble";
 import * as T from "@/engine/jobTrouble";
 import { via } from "../runtime";
 
-export const jobTrouble: typeof T.jobTrouble = via("jobTrouble", T.jobTrouble, {"ret":"read","args":["state","json"]});
+export const jobTrouble: typeof T.jobTrouble = via("jobTrouble", T.jobTrouble, {"ret":"read","args":["state","index:cityJobs"]});

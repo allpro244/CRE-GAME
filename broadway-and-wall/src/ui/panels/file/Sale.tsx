@@ -22,6 +22,7 @@
  * contractNoiYr on asIfOwned at the price, capRateFor, stakeQuote,
  * leaseholdQuote...). Every button is the store's own action.
  */
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import { type GameState, type Holding, type SaleInstructions } from "@/engine/types";
@@ -194,7 +195,7 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
 function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; parcels: ParcelTable; h: Holding; lo: number; hi: number; at: number; atLabel: string }) {
   const N = 41;
   const prices = useMemo(() => Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1)), [lo, hi]);
-  const nets = useMemo(() => prices.map((px) => sellerCashAtClose(game, parcels, h, px)), [game, parcels, h, prices]);
+  const nets = useMemo(() => prices.map((px) => sellerCashAtClose(game, parcels, h, px)), [nativeReadsVersion(), game, parcels, h, prices]);
   const here = sellerCashAtClose(game, parcels, h, at);
   return (
     <div className="pf-net">
@@ -249,7 +250,7 @@ function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: Pa
  */
 function HoldOrSell({ game, parcels, f, h, price }: { game: GameState; parcels: ParcelTable; f: P["f"]; h: Holding; price: number }) {
   // h: the holding as the sale would run (asMode: marketed or off-market), the same one "Where it goes" reads
-  const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [game, parcels, f.rec, h, price]);
+  const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, f.rec, h, price]);
   if (!v || !(v.keep > 0) || !(price > 0)) return null;
   const close = Math.abs(v.edge) < price * 0.02;
   return (
@@ -323,7 +324,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const [ask, setAsk] = useState(Math.round(mid / step) * step);
   const [mode, setMode] = useState<"marketed" | "quiet">("marketed");
   const I = useInstructions(undefined, ask, mid);
-  const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [game, parcels, h, mode, hi]);
+  const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
   const c = capAt(game, parcels, f, ask);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
@@ -396,7 +397,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const top = Math.max(sale.ask, ...bids.map((b) => b.price), offer?.price ?? 0);
   const hi = Math.round(Math.max(mid * 2, top * 1.12));
   const lo = Math.round(Math.min(mid * 0.6, ...bids.map((b) => b.price * 0.95), (offer?.price ?? mid) * 0.95));
-  const cheque = useMemo(() => chequeLine(game, parcels, h, hi), [game, parcels, h, hi]);
+  const cheque = useMemo(() => chequeLine(game, parcels, h, hi), [nativeReadsVersion(), game, parcels, h, hi]);
   const planOf = (firmId?: string) => {
     const r = firmId ? game.rivals?.find((x) => x.id === firmId) : undefined;
     return r ? (bestPlan(game, parcels, r, f.rec)?.label ?? "") : "";
@@ -720,7 +721,7 @@ export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: Le
  * dollars: nothing bought, the point deferral starts, halfway, the full price.
  */
 function ExchangeLadder({ game, parcels, h, price }: { game: GameState; parcels: ParcelTable; h: Holding; price: number }) {
-  const L = useMemo(() => { try { return saleExchangeLadder(game, parcels, h, price); } catch { return null; } }, [game, parcels, h, price]);
+  const L = useMemo(() => { try { return saleExchangeLadder(game, parcels, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, h, price]);
   if (!L) return null;
   return (
     <table className="tbl pf-fx-ladder">

@@ -50,8 +50,7 @@ const lane = {
 // are read off the rs-action entry's own call: (s, ...a) or (s, parcels, ...a); `--actions a,b` runs those alone.
 const STORE = ["cancelRaise", "closeRaiseNow", "closeDeal", "negotiate", "acceptCounter", "walkAway", "fileTaxAppeal",
   "buyListing", "sellStake", "buyOutPartner", "sellLandLeaseBack", "buyLandBack", "recapBuyout", "buyNote", "modifyNote", "fileOnNote", "declinePrivateAsk", "acceptPrivateBorrowQuote", "declinePrivateBorrowQuote", "contestLandmark", "fileVariance", "pullGroundOffer", "callFundCapital", "hangUpOnCall", "setStance", "setFlatsPricing", "setFlatsTerms", "setOps", "setMinLeaseSf", "setMinLeaseSfAll", "setLeasingHold",
-  // store actions M to Z (refi .. takePrivate)
-  "refinance", "placeMezz", "paydownLoan", "payOffLoan", "proposeBuildToSuit", "demolish", "startProgram", "setOpsPolicy", "setSaleInstructions", "bestAndFinal", "acceptBid", "buildSpecSuites", "listPortfolio", "repricePortfolio", "delistPortfolio", "serviceWorkout", "sellNote", "offerStreetBook", "offerTakePrivate", "discountedPayoff",
+  "delist", "declineSaleOffer", "buyOffMarket", "answerAsk", "demolish", "listForSale", "bestAndFinal", "acceptBid", "buildSpecSuites", "blendExtend", "listPortfolio", "counterPortfolio", "acceptPortfolioBid", "cureWorkout", "deedInLieu", "buyOutTenants", "assembleLots", "counterBid", "counterSale", "buyRateCap", "drawLoc", "clearBuildToSuit", "delistPortfolio", "refinance", "placeMezz", "paydownLoan", "payOffLoan", "proposeBuildToSuit", "startProgram", "setOpsPolicy", "setSaleInstructions", "repricePortfolio", "serviceWorkout", "sellNote", "offerStreetBook", "offerTakePrivate", "discountedPayoff",
   ...(process.env.NATIVE_MORE ?? "").split(",").filter(Boolean)];
 const NAMES = [];
 for (const name of arg("--actions")?.split(",") ?? STORE) NAMES.push(name);

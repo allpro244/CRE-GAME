@@ -74,10 +74,12 @@ pub fn land_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
     let jobs: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.clone()).collect();
     let mut vacant: Vec<String> = Vec::new();
+    // the firms' deeds, once (owned_by_firm walked every firm's deeds for every lot in the town)
+    let firm_deeds: HashSet<&str> = s.rivals.iter().flat_map(|r| r.bbls.iter().map(|b| b.as_str())).collect();
     for bbl in &bbls {
         if listed.contains(bbl) || s.holdings.get(bbl).is_some() || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || is_civic_land(s, bbl) { continue; }
         if jobs.contains(bbl) { continue; }
-        if owned_by_firm(s, bbl) { continue; }
+        if firm_deeds.contains(bbl.as_str()) { continue; }
         if let Some(t) = s.lastTradeM.as_ref().and_then(|m| m.get(bbl)) { if s.month.0 - t.0 < 24.0 { continue; } }
         let Some(rec) = lots::resolve_rec_only(p, s, bbl) else { continue };
         if rec.class != AssetClass::Land || !(rec.lotArea.0 > 0.0) { continue; }

@@ -213,6 +213,12 @@ closeRaiseNow's one difference (households' savings, seed 550991 month 2) was th
 handed TypeScript its state without the reviver, so the savers' typed arrays read as `{__ta, b64}` objects and
 TypeScript found no money to commit. Read back whole, both engines take the same local cheques.
 
+Store actions M to Z, first batch (20): refi, placeMezz, paydownLoan, payOffLoan, proposeBts, raze, program, opsPolicy,
+setSaleInstructions, runBestAndFinal, takeBid, prebuild, sellPortfolio, repricePortfolioSale, pullPortfolio,
+serviceWorkout, offloadNote, offerStreetBook, takePrivate, payOffAtDiscount. sellNote and discountedPayoff are only
+refused in a 3-month run, so native-actions' default run also plays them on seeds 550991, 12007, 22 to month 8.
+
+
 **What 2b still needs**
 
 | piece | plan |

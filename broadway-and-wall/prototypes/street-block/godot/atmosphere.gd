@@ -1129,7 +1129,16 @@ func _view_fog() -> void:
 	if _fog_street.is_empty():
 		return
 	var k := smoothstep(120.0, 1200.0, view_dist)   # 0 in the street, 1 looking down on the city
-	env.fog_depth_begin = lerpf(_fog_street[0], maxf(_fog_street[0], view_dist * 0.9), k)
-	env.fog_depth_end = lerpf(_fog_street[1], maxf(_fog_street[1], view_dist * 4.0), k)
+	# On a clear approach the entire district used to fit inside the
+	# clear zone. Start scattering behind the foreground block, then
+	# stretch the range again as the player zooms out to the whole map.
+	var start: float = _fog_street[0]
+	var end: float = _fog_street[1]
+	var aerial := smoothstep(75.0, 300.0, view_dist)
+	if weather in ["fair", "clear"]:
+		start = lerpf(start, minf(start, maxf(80.0, view_dist * 0.32)), aerial)
+		end = lerpf(end, minf(end, maxf(end * 0.54, view_dist * 4.0)), aerial)
+	env.fog_depth_begin = lerpf(start, maxf(start, view_dist * 0.9), k)
+	env.fog_depth_end = lerpf(end, maxf(end, view_dist * 4.0), k)
 	env.fog_density = lerpf(_fog_street[2], _fog_street[2] * 0.65, k)
 	env.fog_height_density = lerpf(_fog_street[3], 0.0, k)

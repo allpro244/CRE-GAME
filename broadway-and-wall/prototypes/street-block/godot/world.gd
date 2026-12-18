@@ -1250,16 +1250,25 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			_band(mb,edge,[true,false],start*FLOOR_M,top,0.27 if steel else 0.35,paint,0,steel)
 	if not detailed: return
 	var span := length/count
-	var tone := Color("aaaeb4") if fam=="waffle#ash" else Color.WHITE
+	# PW5 is a complete Blender stone cassette. Its original white tint
+	# obscured the wall material at every distance where the kit draws.
+	var tone := Color("aaaeb4") if fam=="waffle#ash" else Color("deddd9") if key=="waffle" else Color.WHITE
 	for j in count:
 		var center := p+e*((j+0.5)/count)
 		if roof and not industrial:
 			_finish("PWRoof"+number,g3(center.x,center.y,top),axis,length/count/bay)
 		var terrace := mini(j,count-1-j)==(1 if count>=6 else 0)
+		# Keep corner stacks light. Group the infill between the projecting
+		# piers by casting run, with one tint over the entire stack.
+		var stack := tone
+		if key=="waffle" and count>=6 and j>0 and j<count-1:
+			var group := floori(float(j)*maxi(2,roundi(count/3.0))/count)
+			var batch := 0.82 + 0.15 * _h("cast:%d:%d" % [group,roundi(length*10.0)])
+			stack = Color(tone.r*batch,tone.g*batch,tone.b*batch)
 		var module := "PWSash2" if key=="sutton" and not terrace else part
 		for floor_index in range(start,floori(top/FLOOR_M+0.001)):
 			var origin := g3(center.x,center.y,floor_index*FLOOR_M)
-			_finish(module,origin,axis,span/bay,1,tone)
+			_finish(module,origin,axis,span/bay,1,stack)
 			if module=="PWSash2" and (j*7+floor_index*11)%17==3:
 				_finish("PWAC2",origin,axis,span/bay)
 

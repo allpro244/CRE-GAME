@@ -157,6 +157,15 @@ func run() -> void:
 	scene.atmo.set_season(7)
 	scene.atmo.set_time_of_day(17.0)
 	scene.atmo.set_weather("clear")
+	scene.atmo.set_view_dist(30.0)
+	var street_start: float = scene.env.fog_depth_begin
+	var street_end: float = scene.env.fog_depth_end
+	scene.atmo.set_view_dist(360.0)
+	expect(scene.env.fog_depth_begin < 200.0 and scene.env.fog_depth_end < street_end, "aerial depth separation")
+	scene.atmo.set_view_dist(1600.0)
+	expect(scene.env.fog_depth_begin >= 1400.0 and scene.env.fog_depth_end >= 6300.0, "map legibility")
+	scene.atmo.set_view_dist(30.0)
+	expect(is_equal_approx(scene.env.fog_depth_begin,street_start) and is_equal_approx(scene.env.fog_depth_end,street_end), "street haze restored")
 	var reference: Color = scene.atmo._pal(scene.atmo.SUNCOL, scene.atmo.sun_el)
 	var direct: Color = scene.sun.light_color
 	var fill: Color = scene.env.ambient_light_color

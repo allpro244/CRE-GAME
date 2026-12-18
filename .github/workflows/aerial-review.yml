@@ -30,17 +30,19 @@ jobs:
           /tmp/blender-*/blender -b --python-exit-code 1 --python blender/street_kit.py
           sh tools/fetch-assets.sh
           bash tools/shell-dev.sh /tmp/dev
-      - name: Matched facade control and candidate
+      - name: Matched aerial control and candidate
         env:
           REVIEW_RENDERER: forward_plus
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images
           git fetch --depth=1 origin eca24dce0077a137845b5efff1b9c6ac0cf2c3ca
-          git show FETCH_HEAD:broadway-and-wall/prototypes/street-block/godot/walls.gdshader > /tmp/control.gdshader
-          ln -sfn /tmp/control.gdshader /tmp/dev/walls.gdshader
+          # Keep capture tooling identical. Swap all changed renderer inputs
+          # and their version-specific assertions around the imported assets.
+          inputs=(godot/{walls.gdshader,world.gd,atmosphere.gd,city.gd,shell.gd} tools/check-lighting.gd)
+          git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control metropolis
-          ln -sfn "$PWD/godot/walls.gdshader" /tmp/dev/walls.gdshader
+          git restore --source=HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate metropolis
           python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate
       - uses: actions/upload-artifact@v4

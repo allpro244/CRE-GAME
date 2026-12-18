@@ -2496,6 +2496,23 @@ void fragment() {
 		F.metal = 0.0;
 		F.spec = mix(0.5, 0.7, mask);
 		F.emi = mask * room_light;
+		if (c.kind == K_PRECAST) {
+			// PW5 has a 62 mm divider and a 253 mm splayed reveal.
+			// Group blinds by suite. Unresolved panes converge to the
+			// stack's mean instead of flickering between unrelated rooms.
+			float suite = suite_id(c);
+			float resolved = 1.0-smoothstep(0.24,0.63,max(pixel_x/c.b,pixel_y/c.fh));
+			float shade = mix(0.32,shade_drop(c,suite),resolved);
+			float depth = backing_gain(c,pixel_x);
+			vec3 lite = FD.rgb * (0.13 + 0.34*shade) * depth;
+			float reveal = strip_coverage(c.py-c.y1+0.12,0.12,pixel_y);
+			lite *= 1.0 - 0.38*reveal*resolved;
+			F.alb = mix(wavg,lite,mask);
+			F.spec = mix(0.5,0.84,mask);
+			F.rough = mix(0.79,mix(0.17,0.12,resolved),mask);
+			F.nm.xy += (vec2(suite,c.r)-0.5)*0.012*mask*resolved;
+			F.emi *= mix(0.64,1.0,shade);
+		}
 		if (c.kind == K_MIDC) {
 			// Continue the Blender sash at 1.8 m centers. Composite the
 			// shadowed bronze cap once over both panes in each bay.

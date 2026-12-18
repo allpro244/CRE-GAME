@@ -36,7 +36,7 @@ capture() {
   local name=$1 eye=$2 hour=$3
   echo "$name $eye $hour"
   LIFE_HIDE=traffic,flow timeout 420 xvfb-run -a -s '-screen 0 1800x1800x24' godot \
-    --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution "$resolution" -- \
+    --fixed-fps 60 --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution "$resolution" -- \
     --shot="$out/$name.png" --frames="$frames" --payload-file="$payload" --msgs="$out/names.json" \
     --eye="$eye" --graphics="$quality" --month=9 --time="$hour" --weather=fair > "$out/$name.log" 2>&1
   if grep 'ERROR:' "$out/$name.log"; then exit 1; fi

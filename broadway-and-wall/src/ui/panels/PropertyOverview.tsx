@@ -46,6 +46,8 @@ import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
 import { Neighbourhood, occRead, occLabel, occTitle, useLabel, band } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
 const pc1 = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -129,6 +131,7 @@ function KeyFig({ label, value, sub, title, bad, warn, est, why }: {
 
 /** THE SIX FIGURES. The page header on every tab of a standing building. */
 export function KeyFigures({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const rec = parcels ? resolveRec(parcels, game, bbl) : null;
@@ -138,6 +141,7 @@ export function KeyFigures({ bbl }: { bbl: string }) {
 }
 
 export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels: ParcelTable; m: MemoRead }) {
+  useNativeReads();
   const { rec, bbl } = m;
   const use = dominantUse(rec);
   const cap = m.price > 0 ? m.noi / m.price : 0;
@@ -163,7 +167,7 @@ export function KeyFigureStrip({ game, parcels, m }: { game: GameState; parcels:
       best = streetBestBid(game, parcels, rec, { bbl, ask: m.price, cond: m.cond, condIdx: m.condIdx });
     } catch { best = 0; }
     return { read, best };
-  }, [game, parcels, rec, bbl, m.price, m.cond, m.condIdx]);
+  }, [nativeReadsVersion(), game, parcels, rec, bbl, m.price, m.cond, m.condIdx]);
   return (
     <div className="stat-strip key-figs">
       <KeyFig label="Appraised value" value={usd(m.value)}
@@ -245,6 +249,7 @@ function Section({ n, title, note, wide, children }: { n: number; title: string;
 
 /** THE SIX SECTIONS — the Overview tab of a standing building. */
 export function PropertyMemo({ bbl }: { bbl: string }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const rec = parcels ? resolveRec(parcels, game, bbl) : null;
@@ -257,7 +262,7 @@ export function PropertyMemo({ bbl }: { bbl: string }) {
     return submarkets(game, parcels, bbls)[0] ?? null;
     // the district's legs move with the month, not with every store write
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parcels, district, game.month]);
+  }, [nativeReadsVersion(), parcels, district, game.month]);
   if (!rec) return null;
   const m = readMemo(game, parcels, rec, bbl);
   return (
@@ -276,6 +281,7 @@ export function PropertyMemo({ bbl }: { bbl: string }) {
 }
 
 function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
+  useNativeReads();
   const { rec, h } = m;
   const sp = scoreParts(rec, game.econ, undefined, m.condIdx);
   // The building's own score (value.ts buildingScore) even before the market's
@@ -321,6 +327,7 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
 }
 
 function LocationSection({ game, m, sub }: { game: GameState; m: MemoRead; sub: ReturnType<typeof submarkets>[number] | null }) {
+  useNativeReads();
   const { rec } = m;
   const sp = scoreParts(rec, game.econ, undefined, m.condIdx);
   const prem = rec.locPremium ?? 1;
@@ -361,6 +368,7 @@ function LocationSection({ game, m, sub }: { game: GameState; m: MemoRead; sub: 
 }
 
 function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
+  useNativeReads();
   const { rec, roll } = m;
   if (!roll) {
     return (
@@ -455,6 +463,7 @@ function TenantSection({ game, m }: { game: GameState; m: MemoRead }) {
 }
 
 function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
+  useNativeReads();
   const { rec, roll } = m;
   const rsf = Math.max(1, m.rentable);
   type L = { k: ReactNode; v: number; strong?: boolean; rule?: boolean; title?: string };
@@ -522,6 +531,7 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
 }
 
 function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTable; m: MemoRead }) {
+  useNativeReads();
   const { rec, h } = m;
   if (!h) return null;
   const loan = h.loan;
@@ -558,6 +568,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
 }
 
 function ValuationSection({ game, m }: { game: GameState; m: MemoRead }) {
+  useNativeReads();
   const { rec, h, bbl } = m;
   const costNew = replacementCost(rec as never, game.econ) + landValue(rec, game.econ);
   const atMarket = assetValue(rec, game.econ, m.cond, m.condIdx ?? initialCondIdx(rec, game.month, m.cond));

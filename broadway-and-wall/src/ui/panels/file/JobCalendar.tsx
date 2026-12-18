@@ -14,6 +14,7 @@ import { useMemo } from "react";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { JobRead } from "./job";
+import { useNativeReads } from "@/state/nativeReads";
 
 interface Mark { m: number; label: string; detail: string; tone: "work" | "debt" | "late" }
 
@@ -27,6 +28,7 @@ export function jobMarks(j: JobRead): Mark[] {
 }
 
 export function JobCalendar({ j, month }: { j: JobRead; month: number }) {
+  useNativeReads();
   const marks = useMemo(() => jobMarks(j), [j]);
   const from = j.startM, to = Math.max(month, ...marks.map((x) => x.m)) + 6;
   const span = Math.max(1, to - from);

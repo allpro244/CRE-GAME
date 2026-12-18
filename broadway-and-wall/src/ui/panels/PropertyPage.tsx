@@ -22,6 +22,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { capWhy, valueLead } from "@/ui/whyLinks";
 import { dominantUse } from "@/engine/mix";
 import { useLabel, band, PropTab, Big, Row, occRead, occLabel, occTitle, ShortBy } from "@/ui/panels/shared";
+import { useNativeReads } from "@/state/nativeReads";
 
 /**
  * WHAT CAN ACTUALLY STAND ON THE LOT. Zoning's envelope is lot x FAR, but a
@@ -39,6 +40,7 @@ function buildableLine(rec: Parameters<typeof maxBuildable>[0]): string {
 }
 
 export function PropertyPage() {
+  useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
   const adjacency = useStore((s) => s.adjacency);

@@ -12,8 +12,10 @@ import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { builderRecord, saidDid, saidLines } from "./said";
 import { useStore } from "@/state/store";
+import { useNativeReads } from "@/state/nativeReads";
 
 export function SaidDidStrip({ game, parcels, r }: { game: GameState; parcels: ParcelTable; r: BuiltRecord }) {
+  useNativeReads();
   const lines = useMemo(() => saidLines(saidDid(game, parcels, r), monthLabel), [nativeReadsVersion(), game, parcels, r]);
   return (
     <div className="pf-card pf-said">
@@ -41,6 +43,7 @@ const pct = (x: number) => `${Math.abs(Math.round(x * 100))}%`;
  * two. Nothing shows until a building has opened.
  */
 export function BuilderRecordSection({ game, parcels }: { game: GameState; parcels: ParcelTable }) {
+  useNativeReads();
   const rec = useMemo(() => builderRecord(game, parcels, monthLabel), [nativeReadsVersion(), game, parcels]);
   if (rec.rows.length === 0) return null;
   const s = rec.sum;

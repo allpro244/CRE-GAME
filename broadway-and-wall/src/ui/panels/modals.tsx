@@ -24,6 +24,7 @@ import { LoiCounterDraft, LoiTermsGrid, loiMarketPsf } from "@/ui/panels/LoiNego
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 
 import { leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
 const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail", industrial: "Industrial", multifamily: "Residential" };
@@ -75,6 +76,7 @@ function DefaultNoticeBody({
   seen: Record<string, boolean>;
   setSeen: (s: Record<string, boolean>) => void;
 }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const setPage = useStore((s) => s.setPage);
@@ -267,6 +269,7 @@ function alertTakesScreen(g: NonNullable<ReturnType<typeof useStore.getState>["g
 }
 
 function AlertBody() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const dismissAlert = useStore((s) => s.dismissAlert);
   const setPage = useStore((s) => s.setPage);
@@ -528,6 +531,7 @@ function DecisionBody({
   deferred: Set<number | string>;
   setDeferred: (f: (d: Set<number | string>) => Set<number | string>) => void;
 }) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid } = useStore.getState();
@@ -950,6 +954,7 @@ function DecisionBody({
 }
 
 export function GameOverPage() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const over = game.gameOver!;
   const peak = Math.max(...game.nwHistory);
@@ -1017,6 +1022,7 @@ export function GameOverPage() {
  * on two unlet deliveries reads as exactly that.
  */
 function PostMortem() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const yrs = (game.books ?? []).slice(-5);
   const lo = (yrs[0]?.yr ?? 0) * 12;
@@ -1095,6 +1101,7 @@ function PostMortem() {
  * January before it than read about on this card.
  */
 function RewindRow({ seed, month }: { seed: number; month: number }) {
+  useNativeReads();
   const [points, setPoints] = useState<SaveMeta[]>([]);
   useEffect(() => {
     let live = true;

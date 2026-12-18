@@ -15,6 +15,7 @@ import { overShops, readsMixed, uses as usesOf } from "@/engine/mix";
 import { usd, sf } from "@/ui/format";
 import { locDrawFor } from "@/engine/credit";
 import type { LoanProduct } from "@/shared/engineTypes";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** What to call a building: its dominant use, or "Mixed-Use" when it has none. */
 export function useLabel(rec: { class: string; bbl: string; floors: number; unitsRes: number; bldgArea: number; mix?: Record<string, number> }): string {
@@ -121,6 +122,7 @@ export function apMid(bbl: string, value: number): number {
  * the first and last month, and a hover that names any month on the line.
  */
 export function NWChart({ data, height = 120 }: { data: number[]; height?: number }) {
+  useNativeReads();
   if (!data || data.length < 2) return null;
   const step = Math.max(1, Math.floor(data.length / 360));
   const pts: number[] = [];
@@ -234,6 +236,7 @@ export function ViewSwitch<T extends string>({ views, on, set, label }: {
 }
 
 export function Big({ label, value, bad, warn, title, why }: { label: string; value: string; bad?: boolean; warn?: boolean; title?: string; why?: ReactNode }) {
+  useNativeReads();
   const gloss = title ? undefined : glossFor(label);
   return (
     <div className="big-stat" title={title ?? gloss}>
@@ -260,6 +263,7 @@ export const WANTS_LABEL: Record<string, string> = {
   mixed: "Best use for block: Mixed use",
 };
 export function Neighbourhood({ bbl, block }: { bbl: string; block: string }) {
+  useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels);
   // block drift moves without touching the holding — keep this readout live
@@ -323,6 +327,7 @@ export function Row({ k, v, strong, bad, warn, title, why }: {
   /** a WhyButton: the chain behind the number, beside its label */
   why?: ReactNode;
 }) {
+  useNativeReads();
   // A sentence of a value ("$4.15M total · $1.83M drawn as it rises over ~35
   // mo") wrapped to three ragged lines in the map card's right-hand column.
   // Past a line's worth it is marked long; the narrow card drops it under its
@@ -372,6 +377,7 @@ export function LocSplitHint({
   parcels: import("@/data/types").ParcelTable;
   allowLoc?: boolean;
 }) {
+  useNativeReads();
   const split = locDrawFor(game, parcels, need, { allowLoc });
   if (split.draw <= 0 && split.short <= 0) return null;
   const text = split.short > 0

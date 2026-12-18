@@ -11,21 +11,7 @@ var metal := {}
 
 func _fam(f: String) -> String:
 	var k := f.split("#")[0].split("@")[0]
-	var mats: Dictionary = W.wall_mats
-	var want := "stone"
-	if k in ["glass", "silverglass", "blackglass", "diagrid", "fins", "pixel", "grid", "ribbon", "curtain"]:
-		want = "glass"
-	elif k in ["blueglass", "greenglass"]:
-		want = "teal"
-	elif k in ["precast", "modern", "midcentury", "metalpanel", "rainscreen", "concrete"]:
-		want = "concrete"
-	elif k in ["brick", "decobrick", "stackbrick", "romanesque", "georgian"]:
-		want = "brown"
-	elif k in ["deco", "terracotta", "gothic", "stone", "buff", "moderne"]:
-		want = "stone"
-	if mats.has(want):
-		return want
-	return mats.keys()[0]
+	return k if W.wall_mats.has(k) else W.FAC.DEFAULT_FAMILY
 
 
 func _metal(col) -> StandardMaterial3D:

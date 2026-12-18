@@ -203,7 +203,6 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
   // the web catalogue is ~100 facades: one family at a time (owner, Oct 2026: "right now its crazy")
-  // the near duplicates are off the menu, unless this design already wears one
   const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
   const groups = FACADE_GROUPS.filter((g) => styles.some((f) => f.group === g.key));
   const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => styleOf(design.facade)?.group ?? "street");
@@ -258,11 +257,10 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
   // THE FRONT THE MAP DRAWS (RealCity onPreviewFits "fam:"), "Fits the street"
   // included, so the second materials offered are the ones it pairs with and
   // the map will draw: none on a curtain wall
-  const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? design.facade?.split("#")[0];
+  const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? styleNow?.key;
   const glassFront = fits ? fits.includes("front:glass") : glassFrontOf(famNow);
   const secondMats = (famNow ? secondChoicesFor(famNow) : ["glass", "metalpanel", "stackbrick"]).filter(drawn);
   const secondMat = design.second && secondMats.includes(design.second.facade) ? design.second.facade : secondMats[0];
-  const secondShown = design.second && !secondMats.includes(design.second.facade) ? [...secondMats, design.second.facade] : secondMats;
   const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
@@ -276,10 +274,10 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={onDesign} product={product} />
         </Sec>
       )}
-      {show("facade") && <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Chosen by the period and the block"}>
+      {show("facade") && <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Default facade"}>
         <div className="bd-seg" role="radiogroup" aria-label="Facade">
           <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
-            title="Period and block" onClick={() => { setPicking(false); pickFacade(undefined); }}>{STREETS}</button>
+            title="Default facade" onClick={() => { setPicking(false); pickFacade(undefined); }}>{STREETS}</button>
           <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
         </div>
         {showCatalogue && <>
@@ -288,7 +286,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
               const n = styles.filter((f) => f.group === g.key).length;
               return (
                 <button key={g.key} type="button" role="tab" aria-selected={groupNow === g.key} className={"bd-tab" + (groupNow === g.key ? " on" : "")}
-                  disabled={!n} title={n ? undefined : `None of these go to ${floors} floors`} onClick={() => setLookGroup(g.key)}>
+                  disabled={!n} title={n ? undefined : FACADE_STYLES.some((f) => f.group === g.key) ? `None of these go to ${floors} floors` : "No facades yet"} onClick={() => setLookGroup(g.key)}>
                   {g.name}<span className="bd-tab-n">{n}</span>
                 </button>);
             })}
@@ -346,7 +344,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
             })}
           </div>
         </Sec>}
-        {show("details") && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
+        {show("details") && secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
           <div className="bd-pair">
             <span className="bd-pair-k">Where</span>
             <div className="bd-opts">
@@ -362,7 +360,7 @@ export function LookPicker({ bbl, design, floors, cov, cls, shops, year, product
           {design.second && !glassFront && <div className="bd-pair">
             <span className="bd-pair-k">In</span>
             <div className="bd-opts">
-              {secondShown.map((m) => <Chip key={m} on={design.second!.facade === m} onClick={() => setDesign({ second: { ...design.second!, facade: m } })}>{matName(m)}</Chip>)}
+              {secondMats.map((m) => <Chip key={m} on={design.second!.facade === m} onClick={() => setDesign({ second: { ...design.second!, facade: m } })}>{matName(m)}</Chip>)}
             </div>
           </div>}
         </Sec>}

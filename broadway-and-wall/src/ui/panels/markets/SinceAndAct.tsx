@@ -40,6 +40,7 @@ import { landPencils } from "@/engine/buybox";
 import { leaseUpMonthsOf } from "@/engine/proforma";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
+import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const SEEN_KEY = (seed: number) => `bw.markets.seen.${seed}`;
@@ -91,6 +92,7 @@ export function movesOver(h: EconHistoryPoint[], w: number): Move[] {
 export function SinceLooked({ game, openClass, openRates, openCity }: {
   game: GameState; openClass: (k: BuiltClass) => void; openRates: () => void; openCity: () => void;
 }) {
+  useNativeReads();
   // read once on mount; the visit is recorded when the player leaves Today
   const [seen] = useState<number | null>(() => {
     try { const v = Number(localStorage.getItem(SEEN_KEY(game.seed))); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
@@ -178,6 +180,7 @@ export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeas
   quotedRate: number | null;
   openMarket: (k: BuiltClass, loan: boolean) => void; openLeasing: () => void; openLand: () => void;
 }) {
+  useNativeReads();
   const e = game.econ;
   const pencils = pencilsByClass(game, parcels);
   const roll = rollAhead(game, parcels);

@@ -33,6 +33,7 @@ import { landWhy } from "@/ui/whyLinks";
 import { boardClimate } from "@/ui/panels/CityStances";
 import { landByClass } from "@/ui/panels/markets/Today";
 import "./today.css";
+import { useNativeReads } from "@/state/nativeReads";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const money = (v: number) => (Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}K`);
@@ -70,6 +71,7 @@ function openLandListings() {
 }
 
 export function MarketsLand() {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const bbls = useStore((s) => s.bbls);

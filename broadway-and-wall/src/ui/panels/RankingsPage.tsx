@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { cityRankings, type RankRow } from "@/engine/peers";
 import { PEER_SOURCES } from "@/shared/peers";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 /**
  * THE LEAGUE TABLE. Your town against thirty-two real US cities of its era —
@@ -33,11 +35,12 @@ function fmt(k: Key, v: number | null): string {
 }
 
 export function RankingsPage() {
+  useNativeReads();
   const game = useStore((s) => s.game);
   const manifest = useStore((s) => s.manifest);
   const [sortBy, setSortBy] = useState<Key>("pop");
   const town = manifest?.city ?? "Your town";
-  const table = useMemo(() => (game ? cityRankings(game, town) : null), [game, town]);
+  const table = useMemo(() => (game ? cityRankings(game, town) : null), [nativeReadsVersion(), game, town]);
   if (!game || !table) return null;
   const col = COLS.find((c) => c.key === sortBy)!;
   const sorted = [...table.rows].sort((a, b) => {

@@ -34,10 +34,12 @@ export { rivalEquity } from "@/engine/standing";
 import { rivalEquity } from "@/engine/standing";
 import { targetCapital } from "@/engine/lenders";
 import { NOTICE_M, FORECLOSE_M } from "@/shared/workout";
+import { useNativeReads } from "@/state/nativeReads";
 
 /** `q` filters the table by firm or principal name (City → Players' search
  *  box); the league-table summary above it always counts everyone. */
 export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou?: number } = {}) {
+  useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);

@@ -15,6 +15,8 @@ import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL } from "@/shared/market";
 import type { Submarket } from "@/shared/engineTypes";
 import { legVacancy, legRent, legDemand, blockKey } from "@/engine/space";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion } from "@/iface/runtime";
 
 const W = 560, H = 300, PAD = 8;
 const MIN_SF = 20_000;   // below this a block's vacancy is one building's [K: display threshold]
@@ -22,6 +24,7 @@ const BAND = 0.02;       // ± 2 points of vacancy reads as level [K: display th
 type Tone = "tight" | "level" | "loose" | "thin";
 
 export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: ParcelTable; subs: Submarket[] }) {
+  useNativeReads();
   const ref = useRef<HTMLCanvasElement | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -39,7 +42,7 @@ export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: Parc
       out.set(m.district, { m, v, tone });
     }
     return out;
-  }, [subs, k, town]);
+  }, [nativeReadsVersion(), subs, k, town]);
 
   // the town's extent, north up
   const base = useMemo(() => {
@@ -49,7 +52,7 @@ export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: Parc
     const s = Math.min((W - 2 * PAD) / Math.max(1e-9, x1 - x0), (H - 2 * PAD) / Math.max(1e-9, y1 - y0));
     const ox = (W - s * (x1 - x0)) / 2, oy = (H - s * (y1 - y0)) / 2;
     return all.map(([, r]) => ({ d: blockKey(r), p: [ox + (r.centroid[0] - x0) * s, H - (oy + (r.centroid[1] - y0) * s)] as [number, number] }));
-  }, [parcels]);
+  }, [nativeReadsVersion(), parcels]);
 
   const theme = document.documentElement.getAttribute("data-theme") ?? "";
   const on = pick ?? hover;

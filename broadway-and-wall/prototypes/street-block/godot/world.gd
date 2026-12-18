@@ -986,6 +986,12 @@ func _finish(part: String, at: Vector3, t: Vector2, width := 1.0, height := 1.0,
 
 func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
+	# These two low-poly roof profiles define the silhouette. Keep them with
+	# the building in every preset, including when fine kit is out of range.
+	if part in ["SkylineCrown", "SkylineLantern"]:
+		node.visible = true
+		node.visibility_range_end = 0.0
+		return
 	var garden := part.begins_with("Garden")
 	var fine := part in ["Scroll","Carving","Dentils"] or garden
 	var reach: float = {"low":0.0,"medium":0.0,"high":62.0,"max":85.0,"extreme":105.0,"ultra":130.0}.get(finish_quality,62.0)
@@ -1038,7 +1044,7 @@ void fragment() {
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -1953,7 +1959,7 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	var uppers := _uppers(ring, top, bbl, vid)
 	if not uppers.is_empty() and _h(bbl + "terr" + str(vid)) < 0.65:
 		kind = 4
-	if kind == 4:
+	if kind == 4 and not (skyline_roofs.has(bbl) and absf(top - top_of_bbl[bbl]) < 0.1):
 		_deck_dress(ring, top, bbl, vid, uppers)
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
@@ -2291,7 +2297,9 @@ func _build_cell(key: String) -> void:
 		var key2 := bbl if bbl != "" else str(b["ring"][0])
 		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
-		var cp := _crown_plan(b, fam)
+		var profile: Dictionary = skyline_roofs.get(bbl, {})
+		var crowned := is_same(profile.get("volume"), b)
+		var cp := {} if crowned else _crown_plan(b, fam)
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
 		var b0 := float(b["base"])
 		var ar := _arcade_plan(b, fam)
@@ -2309,7 +2317,10 @@ func _build_cell(key: String) -> void:
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
 		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, false, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
-		if not cp.is_empty():
+		if crowned:
+			# _finish uses the tangent for both horizontal basis vectors.
+			_finish(profile.part, profile.at, profile.axis * profile.factor, 1.0, profile.factor)
+		elif not cp.is_empty():
 			_crown(mb, cp, fam, _tint(key2), int(b["year"]))
 		for rq in rust_by_bbl.get(bbl, []):
 			if rust_mat == null:
@@ -2351,6 +2362,7 @@ func _build_cell(key: String) -> void:
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 
 func _build_buildings() -> void:
+	skyline_roofs.clear()
 	var t := Time.get_ticks_usec()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
@@ -2686,6 +2698,41 @@ func _works_roof(b: Dictionary, fam: String) -> String:
 		return "factory_gable"
 	return ""
 
+# One architectural plant enclosure per selected lot. Cache the actual top
+# volume so equal-height wings do not each get a spire when cells rebuild.
+var skyline_roofs := {}
+
+func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
+	var bbl := str(b["bbl"])
+	var h := float(b["height"])
+	if bbl == "" or h < 65.0 or h != _top_of(b) or bbl in skyline_roofs:
+		return {}
+	var key := fam.get_slice("#", 0)
+	var historic := key in ["artdeco", "gothic"]
+	if not historic and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil"]:
+		return {}
+	if _h(bbl + ":skyline") >= (0.19 if historic else 0.15):
+		return {}
+	var c := _centroid(ring)
+	if not Geometry2D.is_point_in_polygon(c, ring):
+		return {}
+	# Both Blender meshes are 20 m square. Fit the entire circumscribed
+	# circle, including on irregular roofs, and clear the parapet by 1 m.
+	var radius := INF
+	var edge := Vector2.ZERO
+	for i in ring.size():
+		var p := ring[i]
+		var q := ring[(i+1)%ring.size()]
+		if (q-p).length_squared() > edge.length_squared():
+			edge = q-p
+		radius = minf(radius, c.distance_to(Geometry2D.get_closest_point_to_segment(c,p,q)))
+	var factor := minf((radius-1.0)/sqrt(200.0), minf(1.0,h/120.0))
+	if factor < 0.45:
+		return {}
+	return {"volume":b, "part":"SkylineCrown" if historic else "SkylineLantern",
+		"at":g3(c.x,c.y,h), "axis":edge.normalized(), "factor":factor}
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -2693,6 +2740,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var year := int(b["year"])
 	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
 	if _works_roof(b,fam)!="": return
+	var profile := _skyline_profile(b, r, fam)
+	if not profile.is_empty():
+		skyline_roofs[bbl] = profile
+		return  # The enclosure replaces the exposed plant and original crown.
 	var ring := _ccw(r)
 	var cp := _crown_plan(b, fam)
 	if not cp.is_empty():

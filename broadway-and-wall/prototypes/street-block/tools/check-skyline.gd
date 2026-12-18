@@ -1,0 +1,96 @@
+# Run against an imported project. Exercises generated lots with no city capture.
+extends SceneTree
+const World = preload("res://world.gd")
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func volume(id: String, year: int, x: float) -> Dictionary:
+	return {"bbl":id,"cls":"office","year":year,"tone":0,"roof":1,"deco":"",
+		"base":0.0,"height":142.0,"floors":40,
+		"ring":[[x,5],[x+32,7],[x+30,34],[x-2,32]]}
+
+func run() -> void:
+	var world = World.new()
+	root.add_child(world)
+	world.P = {"buildings":[],"parcels":[]}
+	world._make_materials()
+	var selected := {}
+	for year in [1930, 1998]:
+		var count := 0
+		for i in 1024:
+			var id := str(1000000000+i+year*10000)
+			var b := volume(id,year,7 if year==1930 else 65)
+			var ring := World._ring2(b.ring)
+			var fam: String = world._family("office",year,40,0,id,"",b.height)
+			var fit: Dictionary = world._skyline_profile(b,ring,fam)
+			assert(fit==world._skyline_profile(b,ring,fam))
+			if fit.is_empty(): continue
+			count+=1
+			if selected.has(fit.part): continue
+			selected[fit.part]=id
+			world.P.buildings.append(b)
+			assert(world._skyline_profile(b,ring,"ind4").is_empty())
+			assert(world._skyline_profile(b,World._ring2([[0,0],[8,0],[8,50],[0,50]]),fam).is_empty())
+			assert(world._skyline_profile(b,World._ring2([[0,0],[30,0],[30,30],[18,30],[18,4],[12,4],[12,30],[0,30]]),fam).is_empty())
+			var lower := b.duplicate()
+			lower.height=60.0
+			assert(world._skyline_profile(lower,ring,fam).is_empty())
+			world.top_of_bbl[id]=180.0
+			assert(world._skyline_profile(b,ring,fam).is_empty())
+			world.top_of_bbl.erase(id)
+		assert(count>0 and count<230)
+		print("Selected ",count,"/1024 seeded ",year," 40-floor offices")
+	assert(selected.size()==2)
+	var lm := volume("landmark",1930,136)
+	world.P.buildings.append(lm)
+	world.landmark_bbls[lm.bbl]=true
+	world._build_buildings()
+	assert(world.skyline_roofs.size()==2)
+	var chunk = world.chunks["0,0"]
+	var seen := {}
+	for node in chunk.get_children():
+		var part: String = node.get_meta("italianate","")
+		if not part in selected: continue
+		var id: String = selected[part]
+		var profile: Dictionary = world.skyline_roofs[id]
+		var ring: PackedVector2Array = profile.volume.r2
+		var xf := Transform3D(Basis(Vector3(profile.axis.x,0,-profile.axis.y),Vector3.UP,
+			Vector3(profile.axis.y,0,profile.axis.x)).scaled(Vector3.ONE*profile.factor),profile.at)
+		# The dummy headless driver returns zero bounds. GL gives real instance transforms.
+		if node.multimesh.get_aabb().has_volume():
+			assert(node.multimesh.get_instance_transform(0).is_equal_approx(xf))
+		assert(node.multimesh.instance_count==1)
+		var mesh: Mesh = node.multimesh.mesh
+		var triangles := 0
+		var peak := 0.0
+		for i in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(i)
+			triangles+=arr[Mesh.ARRAY_INDEX].size()/3
+			for v in arr[Mesh.ARRAY_VERTEX]:
+				var pt: Vector3 = xf*v
+				assert(pt.is_finite() and pt.y>=141.99)
+				assert(Geometry2D.is_point_in_polygon(Vector2(pt.x,-pt.z),ring))
+				peak=maxf(peak,pt.y-142)
+		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		for quality in ["low","medium","high","max","extreme","ultra"]:
+			world.set_finish_quality(quality,false)
+			assert(node.is_visible_in_tree() and node.visibility_range_end==0.0)
+		for kind in ["machine_room","rtu","cooling_tower","tank","deck_planter","deck_pergola","deck_umbrella"]:
+			for owners in world.prop_own.get(kind,{}).values():
+				assert(not id in owners)
+		print(part," triangles=",triangles," surfaces=",mesh.get_surface_count()," height=",peak)
+		seen[part]=true
+	assert(seen.size()==2)
+	for id in selected.values(): world.dyn[id]={"bbl":id,"h":0.0}
+	world._build_cell("0,0")
+	for node in world.chunks["0,0"].get_children():
+		assert(not node.get_meta("italianate","") in selected)
+	world.dyn.clear()
+	world._build_cell("0,0")
+	var rebuilt := 0
+	for node in world.chunks["0,0"].get_children():
+		if node.get_meta("italianate","") in selected: rebuilt+=node.multimesh.instance_count
+	assert(rebuilt==2)
+	print("PASS skyline coverage, roof fit, equipment, visibility, replacement and rebuild")
+	quit()

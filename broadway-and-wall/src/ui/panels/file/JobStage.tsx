@@ -32,7 +32,7 @@ const H = 380, G = 340, CX = 320, HALF = 150, VX = 150, VW = 420;
 /** The job as the scheme the 3D model draws: the building the engine will record at delivery. */
 export function jobScheme(dev: Development, rec: ParcelRecord): DesignPreview {
   return {
-    bbl: dev.bbl, use: dev.use, floors: dev.floors,
+    bbl: dev.bbl, use: dev.use, floors: dev.floors, spec: dev.spec, grades: dev.grades,
     cov: dev.coverage ?? Math.max(0.05, Math.min(1, dev.sf / Math.max(1, dev.floors) / Math.max(1, rec.lotArea))),
     design: dev.design ?? {}, cls: dominantOf(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
     year: START_YEAR + Math.floor(dev.deliverM / 12),

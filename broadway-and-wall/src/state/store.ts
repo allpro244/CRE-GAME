@@ -84,6 +84,7 @@ function readGraphicsOverrides(): GraphicsOverrides {
 export type DisplayMode = "windowed" | "fullscreen";
 /** A scheme being designed: drawn finished, on its lot, in the 3D city. */
 export interface DesignPreview {
+  spec?: number; grades?: import("@/data/types").BuildGrades;
   bbl: string; use: DevUse; floors: number; cov: number; design: BuildingDesign;
   /** what the engine will record at delivery: the class the mix makes it, ground-floor trade, the year it completes */
   cls?: string; shops?: boolean; year?: number;

@@ -34,6 +34,7 @@ func _close_desk() -> void:
 var world: Node3D
 var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
+var finish_items: Array = []
 var vacancy_items: Array = []
 var sign_items: Array = []
 var market: Dictionary = {}      # lifeItems.ts marketItem: how busy the streets are
@@ -316,6 +317,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"display":
 			# the game's Display setting: windowed or fullscreen (DISPLAY, below)
 			set_display(str(m.get("mode", "")))
+		"finishes":
+			finish_items = m.get("items", [])
+			if world: world.set_finishes(finish_items)
 		"vacancy":
 			# the game's empty shop units, building by building (step 2: world.set_shop_vacancy)
 			vacancy_items = m.get("items", [])
@@ -740,6 +744,8 @@ func _apply_city(payload: Dictionary) -> void:
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
+	if not finish_items.is_empty():
+		world.set_finishes(finish_items)
 	if not vacancy_items.is_empty():
 		world.set_shop_vacancy(vacancy_items)
 	_attach_life(payload)
@@ -818,7 +824,7 @@ func _clear_city() -> void:
 	_build_marks()
 	B = []
 	by_bbl = {}
-	dyn_items = []; vacancy_items = []; sign_items = []; owned_list = []
+	dyn_items = []; finish_items = []; vacancy_items = []; sign_items = []; owned_list = []
 	market = {}
 	placed_key = ""
 	parcel_mid = {}

@@ -1545,27 +1545,13 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 							mb.tri(mat,a,sill,sill+lip,Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
 							mb.tri(mat,b,head,head+lip,Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
 		"terraces":
-			if terrace_glass == null: terrace_glass = _railglass()
 			for f in range(first,last):
 				var y := f*FLOOR_M
 				var shift := sin(f*1.73+p.x)
 				var reach := 1.55+0.48*cos(f*1.27+p.y)
 				var a := p+e*(0.14+shift*0.13)
 				var b := p+e*(0.86+shift*0.13)
-				_band(mb,PackedVector2Array([a,b]),mask,y-0.20,y+0.08,reach,col)
-				var panels := maxi(1,roundi(a.distance_to(b)/1.35))
-				for j in panels:
-					var clamp_at := a.lerp(b,(j+0.5)/panels)+n*(reach-0.08)
-					_finish("RailClamp",g3(clamp_at.x,clamp_at.y,y+0.08),t,a.distance_to(b)/panels)
-				var rail := [a,a+n*(reach-0.08),b+n*(reach-0.08),b]
-				for j in 3:
-					var u: Vector2 = rail[j]
-					var v: Vector2 = rail[j+1]
-					var l := g3(u.x,u.y,y+0.08)
-					var r := g3(v.x,v.y,y+0.08)
-					var h := Vector3.UP*1.06
-					mb.quad(terrace_glass,l,r,r+h,l+h,(r-l).cross(h).normalized())
-					_bar(mb,l+h,r+h,0.047,trim)
+				_glass_deck(mb,a,b,y,reach,col,trim)
 		"fluted","parkstone","recessed":
 			for j in range(count+1):
 				if key!="fluted" and j<count and span>2.3:
@@ -1885,6 +1871,43 @@ func _has_gallery(b: Dictionary, fam: String) -> bool:
 		and float(b["base"])<0.5 and absf(float(b["height"])-_top_of(b))<0.1 \
 		and float(b["height"])<=45 and fam.get_slice("#",0) in ["sutton","parksouth","waffle","petal","terraces","recessed"]
 
+# The same glass, returns and Blender fixings as the Build Desk terrace.
+func _glass_deck(mb: MB, a: Vector2, b: Vector2, y: float, reach: float, col: Color, trim: Color) -> void:
+	if terrace_glass == null: terrace_glass = _railglass()
+	var t := (b-a).normalized()
+	var n := Vector2(t.y,-t.x)
+	_band(mb,PackedVector2Array([a,b]),[true,false],y-0.20,y+0.08,reach,col)
+	var panels := maxi(1,roundi(a.distance_to(b)/1.35))
+	for j in panels:
+		var clamp_at := a.lerp(b,(j+0.5)/panels)+n*(reach-0.08)
+		_finish("RailClamp",g3(clamp_at.x,clamp_at.y,y+0.08),t,a.distance_to(b)/panels)
+	var rail := [a,a+n*(reach-0.08),b+n*(reach-0.08),b]
+	for j in 3:
+		var u: Vector2 = rail[j]
+		var v: Vector2 = rail[j+1]
+		var l := g3(u.x,u.y,y+0.08)
+		var r := g3(v.x,v.y,y+0.08)
+		var h := Vector3.UP*1.06
+		mb.quad(terrace_glass,l,r,r+h,l+h,(r-l).cross(h).normalized())
+		_bar(mb,l+h,r+h,0.047,trim)
+
+
+# Alternate whole window bays in pairs of storeys. Broad slabs can take
+# two apartment stacks with a clear central bay for daylight.
+func _city_terraces(mb: MB, p: Vector2, step: Vector2, bays: int, top: float, tint: Color, trim: Color) -> void:
+	var split := bays>=8 and tint.g<0.5
+	var slab := trim.lerp(_lin("e5e1d8"),0.65)
+	var width := maxi(2,floori((bays-2)/3.0)) if split else ceili(bays*0.56)
+	for f in range(2,floori((top-2.4)/FLOOR_M)+1):
+		var offset := (floori(f/2.0)+int(tint.b*2))%2
+		var start := 1 if split else floori((bays-width-1)*0.5)+offset
+		var end := start+width
+		var depth := 1.32+0.32*offset
+		_glass_deck(mb,p+step*start,p+step*end,f*FLOOR_M,depth,slab,trim)
+		if split:
+			_glass_deck(mb,p+step*(bays-end),p+step*(bays-start),f*FLOOR_M,2.96-depth,slab,trim)
+
+
 # Street-facing gallery stacks for generated apartment slabs. Fit the lift
 # enclosures to the same integer bay grid as the windows, leaving shops clear.
 func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Color) -> void:
@@ -1894,19 +1917,9 @@ func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Col
 	var step := e/bays
 	var outward := Vector2(step.y,-step.x).normalized()
 	var key := fam.get_slice("#",0)
-	var masonry := key in ["sutton","waffle"]
-	var core := _lin(("804939" if tint.g<0.6 else "57443b") if masonry else "364751")
-	var coping := _lin("b9b4a5" if masonry else "b8c1c3")
+	var core := _lin("804939" if tint.g<0.6 else "57443b")
+	var coping := _lin("b9b4a5")
 	var steel := _lin("263136")
-	if not masonry:
-		# Continuous pale gallery edges and recessed smoked-glass guards.
-		var ribbon := PackedVector2Array([p+step*0.6,p+e-step*0.6])
-		for floor_no in range(1,floori((top-1.2)/FLOOR_M)+1):
-			var level := floor_no*FLOOR_M
-			_band(mb,ribbon,[true,false],level-0.31,level,1.68,coping)
-			_band(mb,ribbon,[true,false],level,level+0.96,1.48,_lin("506976"))
-		_band(mb,ribbon,[true,false],top-0.28,top+0.1,1.78,coping)
-		return
 	var groups := maxi(1,roundi(bays/(10.0 if key=="waffle" else 7.0)))
 	var mask := [true,false]
 	for j in groups:
@@ -2139,13 +2152,28 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] and style_key=="parksouth" and float(top_of_bbl.get(bbl,top))>45.0:
 			_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
 		if gallery and open[i]:
-			_gallery(mb,p,e,top,fam,tint)
+			# Keep the family chosen for this lot visible above the shops.
+			var bays := floori(L/si.bay)
+			if style_key=="parksouth":
+				_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
+			elif style_key=="terraces" and bays>=4:
+				_city_terraces(mb,p,e/bays,bays,top,tint,bc)
+			elif style_key in ["recessed","petal"] and bays>=3:
+				_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,false)
+			elif style_key=="waffle" and tint.b<0.5 and bays>=4:
+				_shaft_piers(p,e,base,top,fam)
+				for level in range(2,floori(top/FLOOR_M),2):
+					var z := level*FLOOR_M
+					_band(mb,PackedVector2Array([p,q]),[true,false],z-0.22,z+0.15,0.32,bc)
+			elif style_key in ["sutton","waffle"]:
+				_gallery(mb,p,e,top,fam,tint)
+		var stone_bays: bool = vid>=0 and not player_windows and not slab and open[i] and style_key=="parkstone" and top>=17 and float(top_of_bbl.get(bbl,top))<=45 and L>=9.5
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
 		if street[i] and not party[i] and style_key in DISTRICT:
 			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
-		elif (player_windows or folded_skin or prism) and street[i] and not party[i] and style_key in TOWERS:
+		elif (player_windows or folded_skin or prism or stone_bays) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,y1 if continuous else top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,rake if continuous else {})
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):

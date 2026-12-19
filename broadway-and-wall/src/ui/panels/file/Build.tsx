@@ -26,6 +26,9 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { fitPlate, isDeck } from "@/godot/designFit";
+import { previewFits } from "@/map/deskShapes";
+import { lotsNow } from "@/ui/deskMeasure";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
@@ -118,7 +121,17 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     // drag, another use), so the floor area priced is the shape drawn; a form
     // the lot no longer takes goes. One more read, only where the shape moved.
     const site = siteOf(d, bbl, game.month);
-    const nd = site ? refit(site, d.design) : null;
+    let nd = site ? refit(site, d.design) : null;
+    const skin = nd ?? d.design;
+    if (site && !live && (skin.second || skin.corner === "tower" ||
+        (skin.roof && skin.roof !== "flat" && !isDeck(skin.roof)))) {
+      const lots = lotsNow();
+      const fits = lots && previewFits(lots, { ...site, heightM: site.floors * 3.55, design: skin }, false);
+      if (fits) {
+        const fitted = fitPlate(skin, fits);
+        if (fitted !== skin) nd = fitted;
+      }
+    }
     return nd ? deskScheme(game, parcels, bbl, { ...(eff ?? {}), design: nd }, !live) : d;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nativeReadsVersion(), on, game, parcels, bbl, draft, live, cityUp]);

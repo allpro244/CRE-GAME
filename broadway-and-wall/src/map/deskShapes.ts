@@ -16,6 +16,7 @@ import { siteOutline, ringCentroid } from "@/map/real/siteRing";
 import { SIGNATURE_BY_KEY, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan, type SigPlan } from "@/godot/signature/plan";
 import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";
+import { drawn, styleOf } from "@/godot/facades";
 import { FAMILY_SPECS, VARIANTS, familyFor } from "@/design/facades";
 // the pattern book's elevations join the catalogue (FAMILY_SPECS) only once this has run
 import "@/map/real/patternbook/register";
@@ -262,7 +263,7 @@ export type PreviewItem = { bbl: string; cls: string; heightM: number; cov?: num
  * landmarks the rest of town has claimed) and the massing layout it took
  * ("layout:", decided while it is drawn).
  */
-export function previewFits(L: DeskLots, it: PreviewItem): string[] | null {
+export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true): string[] | null {
   if (!(it.heightM > 0) || it.cls === "land") return null;
   const lot = L.ring(it.bbl);
   if (!lot) return null;
@@ -276,17 +277,31 @@ export function previewFits(L: DeskLots, it: PreviewItem): string[] | null {
   let variant: string | undefined;
   if (d?.facade) {
     const base = d.facade.split("#")[0];
-    if (familyExists(base)) { fam = base; variant = familyExists(d.facade) ? d.facade : base; }
+    if (drawn(base) || familyExists(base)) { fam = base; variant = drawn(d.facade) || familyExists(d.facade) ? d.facade : base; }
   }
-  const fitsNow = SIGNATURE_FORMS.filter((f) => formFits(f, h) && !!signaturePlan(ring, h, fam, k, f.key, { seed: L.seed, variant, dry: true, stack: d?.stack })).map((f) => f.key as string);
-  const topNow = formKey ? (formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year, klass: it.cls, form: formKey, stack: d?.stack }) as { ring: P2[] }[] | null)?.at(-1)?.ring ?? ring : ring;
-  if (topNow.length === 4) fitsNow.push("roof:gable", "roof:hip", "roof:gambrel", "roof:shed", "roof:sawtooth");
+  const fitsNow = !checkLandmarks ? [] : SIGNATURE_FORMS.filter((f) => formFits(f, h) && !!signaturePlan(ring, h, fam, k, f.key, { seed: L.seed, variant, dry: true, stack: d?.stack })).map((f) => f.key as string);
+  const tiers = formKey ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year, klass: it.cls, form: formKey, stack: d?.stack }) : null;
+  // Match world.gd _highest_tier, including separate wings with equal heights.
+  let highest = tiers?.at(-1);
+  for (const tier of tiers ?? []) if (highest && tier.top > highest.top + 0.01) highest = tier;
+  const topNow = (highest?.ring ?? ring) as P2[];
+  const corners = topNow.map(([x,y], i) => {
+    const [a,b] = topNow[(i+topNow.length-1)%topNow.length], [c,d] = topNow[(i+1)%topNow.length];
+    const l = Math.hypot(a-x,b-y), r = Math.hypot(c-x,d-y);
+    return { l, r, dot: Math.abs((a-x)*(c-x)+(b-y)*(d-y))/(l*r) };
+  });
+  const corner = d?.corner ?? (fam === "harbor" || fam === "parksouth" ? "round" : "square");
+  const cut = (corner === "chamfer" || corner === "round") && corners.some(c => c.l >= 1 && c.r >= 1 && c.dot <= 0.5);
+  if (topNow.length === 4 && !cut) {
+    fitsNow.push("roof:gable", "roof:hip", "roof:gambrel", "roof:shed");
+    if (Math.abs(ringArea(topNow)) > 120) fitsNow.push("roof:sawtooth");
+  }
   fitsNow.push(`fam:${fam}`);
   const spec = FAMILY_SPECS.find((f) => f.key === fam);
-  const bw = spec?.bayW ?? 3;
-  if (ring.some((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / bw) >= 3; })) fitsNow.push("second:bays");
-  if (spec?.glass) fitsNow.push("front:glass");
-  if (spec?.masonry) fitsNow.push("front:masonry");
-  if (turretRing(ringArea(ring) < 0 ? ring.slice().reverse() : ring)) fitsNow.push("corner:tower");
+  const group = drawn(fam) ? styleOf(fam)?.group : undefined;
+  if (ring.some((p, i) => { const q = ring[(i + 1) % ring.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) >= 6; })) fitsNow.push("second:bays");
+  if (group ? group === "glass" : spec?.glass) fitsNow.push("front:glass");
+  if (group ? group === "street" || group === "ornament" || ["parkstone","kent","brooklyntower","rivercourt","sutton","ind1"].includes(fam) : spec?.masonry) fitsNow.push("front:masonry");
+  if (corners.some(c => c.l > 6 && c.r > 6 && c.dot < 1)) fitsNow.push("corner:tower");
   return fitsNow;
 }

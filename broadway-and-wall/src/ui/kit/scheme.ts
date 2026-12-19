@@ -15,9 +15,9 @@
  * groundbreakPurse, siteDebtAtGroundbreak, takeoutHedge*. Nothing is
  * re-derived.
  */
-import type { BuildingDesign, Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
+import type { Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import { facadeAllowed } from "@/godot/facades";
+import { fitFinishes } from "@/godot/designFit";
 import { planDevelopment, devFundingNeed, groundbreakPurseForDesk, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
@@ -137,17 +137,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const grades = draft.grades;
   const spec = grades ? specOfGrades(grades) : draft.spec ?? 0.5;
   const ltcWant = draft.ltcWant ?? 1;
-  // Keep the stored draft intact while preventing an industrial front from
-  // reaching a different use's preview or groundbreak arguments.
-  let design: BuildingDesign = draft.design ?? {};
-  if (!facadeAllowed(design.facade, use)) {
-    const { facade, kit, kitColour, ground, top, bays, ...rest } = design;
-    design = rest;
-  }
-  if (!facadeAllowed(design.second?.facade, use)) {
-    const { second, ...rest } = design;
-    design = rest;
-  }
+  let design = fitFinishes(draft.design ?? {}, use, floors, !!product);
   const bank = draft.bank || CONSTRUCTION_LENDER;
   const groundRetail = draft.groundRetail ?? "auto";
   const prospect = game.btsProspects?.[bbl];
@@ -191,6 +181,10 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
     : game.raises?.[bbl] ? "A raise is open on this lot"
     : short > 0 ? `Short ${Math.round(short / 1000).toLocaleString()}K`
     : null;
+  if (plan && (plan.mix.retail ?? 0) > 0.001 && design.base && design.base !== "arcade") {
+    design = { ...design };
+    delete design.base;
+  }
   const commitArgs = [use, floors, cov, contract, ltc, { ...custom, design, takeout }, plan?.lender ?? bank, spec] as const;
   // WOULD THE TOWN BUILD IT: the same scheme at the desk's full advance, which
   // is what a builder on the desk's money underwrites (planMax).

@@ -7,6 +7,8 @@
 // here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
+import { secondaryFacade } from "./facades";
+import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import type { BuildingDesign, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
@@ -45,7 +47,11 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   if (d.base) pick.base = d.base;
   if (d.depth) pick.depth = d.depth;
   if (d.depthAdd?.length) pick.depthAdd = d.depthAdd;
-  if (d.second) pick.second = d.second;
+  if (d.trim !== undefined) pick.trim = d.trim;
+  if (d.second) {
+    const facade = secondaryFacade(d.second.facade);
+    if (facade) pick.second = { ...d.second, facade };
+  }
   if (d.corner) pick.corner = d.corner;
   if (Object.keys(pick).length) it.design = pick;
   const lot = lots?.get(it.bbl);
@@ -68,6 +74,14 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
     }
   }
   return it;
+}
+
+/** Same shape solver and design serialization as a delivered building. */
+export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: number): DynItem {
+  const cls = p.cls ?? p.use;
+  return designed({ bbl: p.bbl, cls, floors: p.floors, h: p.floors * FLOOR_M,
+    year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, shops: p.shops },
+    p.design, lots, p.cov, cls, seed);
 }
 
 export function dynItems(game: GameState, lots?: LotRings): DynItem[] {

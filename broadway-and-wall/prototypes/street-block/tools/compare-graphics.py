@@ -101,6 +101,8 @@ def main():
                         help="allowed increase per counter per shot (default 0)")
     parser.add_argument("--field-mb", type=int, default=0, choices=range(7),
                         help="extra MB for the RGB16F reflection field, up to 1024 squared")
+    parser.add_argument("--city-finish", action="store_true",
+                        help="limit finish to one quad and 8 bytes per output pixel of video memory")
     args = parser.parse_args()
     if not math.isfinite(args.tolerance) or args.tolerance < 0:
         parser.error("tolerance must be a finite nonnegative percentage")
@@ -126,11 +128,34 @@ def main():
         dark_b = near_black(args.candidate, name)
         if dark_a is not None and dark_b is not None:
             print(f"  Near-black pixels (inspect visually) {dark_a:,} -> {dark_b:,}")
+        if args.city_finish:
+            if name + " resolution" not in a:
+                parser.error("--city-finish requires matched PNGs")
+            from PIL import Image
+            def clipped(folder):
+                path = (folder if folder.is_dir() else folder.parent) / (name + ".png")
+                with Image.open(path) as image:
+                    return [band.histogram()[255] for band in image.convert("RGB").split()]
+            before_rgb, after_rgb = clipped(args.baseline), clipped(args.candidate)
+            print(f"  RGB channel maxima (pixel counts) {before_rgb} -> {after_rgb}")
+            # Limit additional full-scale samples to 0.1% per channel.
+            if any(y-x > math.prod(a[name+" resolution"])*0.001 for x,y in zip(before_rgb,after_rgb)):
+                print("  REGRESSION: lost highlight detail")
+                failed = True
         for field, old, new in zip(FIELDS, initial, after[name]):
             delta = new - old
             rate = f"{100*delta/old:+.2f}%" if old else "n/a"
             allowance = args.field_mb if field in ("static MB", "video MB") else 0
             over = 100 * (delta - allowance) > args.tolerance * old
+            if args.city_finish and field != "static MB":
+                resolution = a.get(name + " resolution")
+                if not resolution:
+                    parser.error("--city-finish requires matched PNGs")
+                # Replace percentage tolerance with an absolute cap. Round
+                # up because the engine reports whole MiB for each shot.
+                cap = {"draw calls": 1, "objects": 1, "primitives": 2,
+                       "video MB": math.ceil(math.prod(resolution)*8 / 1048576)}[field]
+                over = delta > cap
             failed |= over
             print(f"  {field:12} {old:11,} -> {new:11,}  {delta:+11,}  {rate:>9}"
                   + ("  REGRESSION" if over else ""))

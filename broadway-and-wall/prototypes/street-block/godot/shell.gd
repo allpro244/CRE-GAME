@@ -24,6 +24,13 @@ var fly_to := {}
 var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
+var desk_view: SubViewport
+
+func _close_desk() -> void:
+	if desk_view:
+		desk_view.queue_free()
+		desk_view = null
+
 var world: Node3D
 var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
@@ -203,6 +210,17 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
 	match str(m.get("t", "")):
+		"deskClose":
+			_close_desk()
+		"deskPreview":
+			if not world:
+				_send({"t":"deskFrame","id":m.id})
+				return
+			if not desk_view:
+				desk_view = preload("res://desk_preview.gd").new()
+				add_child(desk_view)
+				desk_view.setup(world,env)
+			desk_view.capture(m,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
@@ -706,6 +724,7 @@ func _load_world() -> void:
 
 
 func _apply_city(payload: Dictionary) -> void:
+	_close_desk()
 	if world:
 		world.queue_free()
 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
@@ -785,6 +804,7 @@ func _signs_delta(m: Dictionary) -> void:
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
 func _clear_city() -> void:
+	_close_desk()
 	if world:
 		world.queue_free()
 		world = null
@@ -861,6 +881,7 @@ func _rebuild_pick() -> void:
 func _one_shot(out: String) -> void:
 	status.text = ""
 	var frames := 12
+	var motion := ""
 	var eye_range := -1.0
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
@@ -879,6 +900,8 @@ func _one_shot(out: String) -> void:
 				apply_graphics(kv[1])   # step 4: low|medium|high|max|extreme|ultra, as the game's setting
 			"--frames":
 				frames = int(kv[1])
+			"--motion":
+				motion=kv[1]
 			"--eye":
 				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
 				var v := kv[1].split(",")
@@ -924,6 +947,7 @@ func _one_shot(out: String) -> void:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
 				pass
+	print("SHOT resolve mode=",get_viewport().scaling_3d_mode," taa=",get_viewport().use_taa," scale=",get_viewport().scaling_3d_scale)
 	if eye_range > 0.0:
 		_set_map_lighting_range(eye_range)
 	_hero_shot()
@@ -956,6 +980,18 @@ func _one_shot(out: String) -> void:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
 		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0)])
+	if motion in ["pan","push"]:
+		# Move before the next render, then wait for that exact frame.
+		# Keep TAA history alive across samples. No simulated traffic.
+		var origin := cam.global_transform
+		var step := origin.basis.x*0.23 if motion=="pan" else -origin.basis.z*1.35
+		for i in 13:
+			cam.global_position=origin.origin+step*i
+			await RenderingServer.frame_post_draw
+			var path := out.get_basename()+"-%02d.png"%i
+			if get_viewport().get_texture().get_image().save_png(path)!=OK:
+				push_error("Motion capture failed "+path)
+			print("MOTION ",motion," ",i," ",cam.global_position," fov=",cam.fov)
 	get_tree().quit()
 
 

@@ -63,6 +63,7 @@ import { SaidDidStrip } from "./SaidDid";
 import { WhyButton } from "@/ui/WhyChain";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
+import { GODOT } from "@/godot/bridge";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import { Cutaway, LotView } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
@@ -322,7 +323,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           ) : studio && bench === "build" ? (
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The scheme</span></div>
-              <BuildStage game={game} parcels={parcels} bbl={bbl} model={can3d ? <SchemeViewer height="100%" hold={studio.trying} /> : undefined} />
+              <BuildStage game={game} parcels={parcels} bbl={bbl} model={GODOT || can3d ? <SchemeViewer height="100%" hold={studio.trying} /> : undefined} />
             </>
           ) : f.built ? (
             <div className={"pf-stage-keep" + (staged ? " pf-stage-hid" : "")} aria-hidden={staged || undefined}>
@@ -359,7 +360,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
             <>
               <div className="pf-stage-bar"><span className="pf-stage-t">The building</span></div>
               <JobStage dev={dev} rec={rec} done={jobRead(game, parcels, dev).done}
-                model={can3d ? <SchemeViewer height="100%" scheme={jobScheme(dev, rec)} /> : undefined} />
+                model={GODOT || can3d ? <SchemeViewer height="100%" scheme={jobScheme(dev, rec)} /> : undefined} />
             </>
           ) : (
             <LotView f={f} lessee={lesseeBuilt > 0 && gl ? { floors: gl.floors ?? game.built?.[bbl]?.floors ?? 1, sf: lesseeBuilt } : null} />

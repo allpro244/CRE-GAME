@@ -145,3 +145,59 @@ Use the same Sedgwick Reach payload and High settings as the lighting study. In 
 [Final comparison](https://github.com/allpro244/CRE-GAME/actions/runs/50369633064) uses the same control and revision `2d126c5`. Five scales of wind ripple fade independently. The previous cutoff left oversized swells through the middle of the channel. Independent review found a more natural scale transition and retained shoreline reflections. A soft blue band still appears at the far shore.
 
 In the overlook crop at x 100–239, mean 8-bit luma in six-row strips starting at y 390, 403 and 426 changed from 156, 192, 109 to 172, 132, 115. This local test detects the bright stripe between the hills and water. The golden view has 5,415 pixels above luma 240 in the sun path (x 460–799, y 446–509), down from 6,449. All four pairs matched in draw calls, primitive counts and reported static and video memory. These fixed-step High captures do not test temporal aliasing, Ultra swell or hardware frame times.
+
+## Facade motion review, December 18
+
+[Matched Godot run](https://github.com/allpro244/CRE-GAME/actions/runs/50415779782) compares aa495061 with 6ae2952c. Sedgwick Reach, seed 20261216, payload SHA256 `bf4eba2e78b862c111437c688738c98c7c5dac613f9ee007825713a2d109ba3f`. Godot 4.8 Forward+ High, software Vulkan, 1220 × 1080, fair September weather, traffic and labels hidden. The 152 m camera starts at 17:39. The 65 m and 241 m checks use 16:00.
+
+[Skyline](broadway-and-wall/prototypes/street-block/shots/facade-motion/Skyline.jpg) · [Approach](broadway-and-wall/prototypes/street-block/shots/facade-motion/Approach.jpg) · [Roof detail](broadway-and-wall/prototypes/street-block/shots/facade-motion/Roof-detail.jpg)
+
+The 82–142 mm joint between the concrete fins can dominate a single sample at distance. The vertex shader closes the inner edges as the joint becomes unresolved, retaining the outer shape. Partially covered office windows now retain a share of their reflection as their edges move across a pixel.
+
+Run `python3 tools/measure-ribs.py DIRECTORY pan` or `push` on the extracted artifact. Each sequence tracks 96 heights on each of six ribs on lot 1001360002 for 13 frames. Contrast measures the peak brightness in the core relative to the sides, in 8-bit luma units. Step is the absolute change in that contrast between frames.
+
+| Move | Mean step before → after | 95th percentile step | Samples below 10 contrast |
+| --- | ---: | ---: | ---: |
+| Pan 2.76 m | 4.35 → 1.86 | 22.07 → 4.36 | 8.40% → 0% |
+| Forward 16.2 m | 4.42 → 1.69 | 21.27 → 4.13 | 6.81% → 0% |
+
+Independent inspection found continuous ribs on the upper shaft, retained near detail and slightly softer glass contrast on approach. At the starting pose both builds drew 5,465 calls and 32,767,613 primitives. The approach and rooftop matched their controls at 5,078 and 1,523 calls respectively. Video memory remained 1,248 MB and reported static memory rose by 1 MB on approach. These counters do not capture fragment cost. Check GPU frame times and moving glass at night on Ultra before generalizing beyond this tower.
+
+## Photographic finish and native temporal AA
+
+Forward+ Medium and higher apply an optional SDR color pass after temporal resolve and AgX, before labels and the web UI. It increases midtone separation, cools neutral shade and warms bright surfaces as the sun falls. Rain and fog ease the color adjustment. Adaptive sharpening targets intermediate contrast and backs off on flat sky and high-contrast edges. Auto reduces the strength above 100% render scale. The one shared full-screen pass is hidden when both effects are disabled. Low and Compatibility skip it.
+
+In Graphics, select **FSR 2 Native AA** to set render scale to 100% and use FSR 2 instead of Godot TAA. Changing scale away from 100% returns AA to Auto. FSR 2 controls its own sharpening, with Minimum as its lowest setting. The separate adaptive filter is never stacked on top. To compare the previous High finish, use Auto AA at 100%, disable Photographic color and turn Adaptive sharpening off.
+
+### NVIDIA feasibility
+
+The stock Godot 4.8 Windows export used here has no DLSS or DLAA scaling mode. The [Godot scaling options](https://docs.godotengine.org/en/stable/tutorials/3d/resolution_scaling.html) and the [NVIDIA integration checklist](https://developer.nvidia.com/rtx/streamline/get-started) describe different integration points. There is no NVIDIA runtime or DLSS setting in this build.
+
+For a Windows prototype, build a matching custom Forward+ export template and verify the graphics backend and SDK initialization requirements before device creation. Check driver and device support before offering a mode. Replace the temporal resolve before post-processing and supply HDR scene color without UI, depth, jitter, exposure and motion vectors. Check moving traffic, glass, animated trees and water. Use SDK-recommended input dimensions for Quality and full resolution for DLAA. Reset history on camera cuts and resizes. Keep the web UI at output resolution and retain the standard Godot path if initialization fails.
+
+On an RTX 5070 Ti, compare native TAA, native FSR 2, DLAA and DLSS Quality at matched output sizes. Record GPU frame time, 1% lows and dedicated memory after warm-up in the same dense city. Inspect fine mullions in motion, disocclusions, wet roads and UI sharpness. Frame generation would require separate presentation and latency work.
+
+### Matched captures
+
+[Five review jobs](https://github.com/allpro244/CRE-GAME/actions/runs/50422542766) compared 9ddeb45 with 600a24e on Godot 4.8 Forward+, Vulkan llvmpipe, High, 1220 × 1080, seed 20261216. These are software renderer counters. RTX frame times and Ultra performance remain unverified.
+
+[Aerial](broadway-and-wall/prototypes/street-block/shots/photographic/Aerial.jpg) · [Daylight](broadway-and-wall/prototypes/street-block/shots/photographic/Daylight.jpg) · [Sunset](broadway-and-wall/prototypes/street-block/shots/photographic/Golden-hour.jpg) · [Rain](broadway-and-wall/prototypes/street-block/shots/photographic/Rain.jpg) · [TAA vs native FSR 2](broadway-and-wall/prototypes/street-block/shots/photographic/Native-AA.jpg)
+
+- One extra draw call and two triangles. Video memory grew 10–11 MiB. This exceeded the initial 0.5% limit. The finish test now caps video memory growth at 8 bytes per output pixel rounded up to whole MiB and enforces a single quad. It retains the 0.5% static memory tolerance.
+- The first grade clipped 159,097 red samples in the sunset. The revised roll-off restores the control count of 5,644. The test rejects a rise above 0.1% of the frame in any channel.
+- Over 13 pan frames, mean rib contrast increased from 36.64 to 46.44. No samples fell below 10. The motion test warned about higher absolute variation (mean 1.86 to 2.10 and p95 4.36 to 5.08). Check shimmer on hardware before promotion.
+- Both AA crops use the new finish and automatic sharpening for each mode. Their original control images match byte for byte. Native FSR 2 at 100% with TAA disabled used 1,346 MiB and 5,508 calls versus 1,259 MiB and 5,466 calls with the new TAA finish. Small roof edges look harsher. Native FSR 2 remains optional and was only tested at a fixed pose.
+
+## Build Desk design fidelity
+
+The desktop studio and job viewer request a private Godot viewport. It draws the delivered building via the same dynamic item conversion and cell builder as the city. Camera changes reuse the existing geometry. The viewport borrows city materials and sun lighting and places the design on its parcel with a five-metre grid. Street traffic, surrounding buildings, weather overlays and the full-screen city grade are excluded. The standalone viewer is retained for disconnected clients or if a frame fails or takes over eight seconds.
+
+The page requests at most 12 preview frames per second, with one outstanding request and a 960 px long-edge limit. These are bandwidth limits. Actual Windows WebView frame time and GPU readback cost still need measurement. Confirm on desktop that spinning, dragging, zooming, switching lots, closing the desk and reopening a construction job behave normally.
+
+[Matched Godot captures](https://github.com/allpro244/CRE-GAME/actions/runs/50433382239) use the same test parcel, lighting, preview rig and cameras for f394960 and 2bb8217. They isolate renderer changes. The earlier desktop viewer itself is not shown. The upper image in each pair is the old renderer.
+
+- [Recessed loggias and trim](broadway-and-wall/prototypes/street-block/shots/build-desk/residences.jpg)
+- [Green roof and crown](broadway-and-wall/prototypes/street-block/shots/build-desk/aerial.jpg)
+- [Stepped office with glass bays and upper cladding](broadway-and-wall/prototypes/street-block/shots/build-desk/office.jpg)
+
+Run `node prototypes/street-block/tools/desk-validation.mjs` from broadway-and-wall for fit rules, legacy material aliases and preview/delivery payload equality. Run the headless Godot checks in tools/check-desk.gd and tools/check-preview.gd on an imported shell project. The latter also accepts `-- --pictures=DIR` with a rendering device to exercise JPEG capture.

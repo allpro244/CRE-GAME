@@ -7,9 +7,9 @@
 //                 {t:"lensdata",lens,ramp,step,vals,rest,alpha} (the active lens, lot by lot: lensItems.ts)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
 import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
-import { useStore } from "@/state/store";
+import { useStore, type DesignPreview } from "@/state/store";
 import { cityPayload } from "./cityPayload";
-import { dynItems, type LotRings } from "./dynItems";
+import { deskItem, dynItems, type LotRings } from "./dynItems";
 import { lifeSync, resetLife } from "./lifeItems";
 import { lensData } from "./lensItems";
 import { landmarks } from "./landmarks";
@@ -56,6 +56,35 @@ const send = (m: object) => {
 };
 /** A message to Godot (src/godot/engineClient.ts sends the native engine's calls through it). */
 export const godotSend = send;
+
+let lotRings: LotRings | undefined;
+let deskId = 0;
+let cachedScheme = "";
+const deskReplies = new Map<number, (jpeg: string | null) => void>();
+export function closeDeskPreview() {
+  cachedScheme = "";
+  deskReplies.clear();
+  send({ t: "deskClose" });
+}
+
+export function requestDeskPreview(p: DesignPreview,
+  view: { az: number; el: number; zoom: number; width: number; height: number; tier?: [number, number] },
+  callback: (jpeg: string | null) => void): () => void {
+  const id = ++deskId;
+  const game = useStore.getState().game;
+  const key = JSON.stringify([p, game?.citySeed, game?.month]);
+  if (!lotRings?.has(p.bbl) || !game) {
+    queueMicrotask(() => callback(null));
+    return () => {};
+  }
+  const item = key === cachedScheme ? undefined : deskItem(p, lotRings, game.citySeed ?? 1, game.month);
+  deskReplies.set(id, jpeg => {
+    cachedScheme = jpeg ? key : "";
+    callback(jpeg);
+  });
+  send({ t: "deskPreview", id, item, view });
+  return () => { deskReplies.delete(id); };
+}
 
 // HERO: walk mode (the third-person hero, godot/hero.gd). Godot owns the state and reports
 // it ({t:"walk",on}) whether F2 or the map's Walk button changed it; the button asks.
@@ -182,6 +211,13 @@ export function startGodotBridge() {
       const d = (ev as CustomEvent).detail;
       m = typeof d === "string" ? JSON.parse(d) : d;
     } catch { return; }
+    if (m.t === "deskFrame") {
+      const { id, jpeg } = m as { id: number; jpeg?: string };
+      const reply = deskReplies.get(id);
+      deskReplies.delete(id);
+      reply?.(jpeg || null);
+      return;
+    }
     if (m.t === "walk") { setWalkState(!!m.on); return; }   // HERO: hotkey bench above, Walk button
     if (m.t === "proj") { projection.update(m as unknown as Proj); return; }   // the overlays' places on screen
     // Godot's frame rate, once a second; the store only hears it while the readout is on
@@ -206,7 +242,7 @@ export function startGodotBridge() {
   let cityBuild: CityBuildState | undefined;
   setCityBuildSource(() => cityBuild);
   watchDeskFits();
-  let lotRings: LotRings | undefined;
+
   let lensVer = -1;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
@@ -255,6 +291,7 @@ export function startGodotBridge() {
       const t0 = performance.now();
       const city = benchTime("city", () => cityPayload(s.city!));
       origin = city.source.origin;
+      cachedScheme = "";
       lotRings = new Map(city.parcels.map((pp) => [pp.bbl, pp.ring as [number, number][]]));   // the player's forms are solved on these (dynItems)
       try {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);

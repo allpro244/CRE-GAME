@@ -39,6 +39,9 @@ import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
 import { deskFacades } from "./deskFacades";
 import deskCrowns from "./deskCrowns.json";
+import { SKYLINE, isDeck, crownFits } from "@/godot/designFit";
+export { DECKS, isDeck, SKYLINE, ROOF_CHOICES, CROWN_CHOICES, CROWN_MIN_FLOORS, crownFits } from "@/godot/designFit";
+import { previewSecondaryFacade } from "@/godot/facades";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
 export type { CityCtx, PlayerItem };
 
@@ -1563,73 +1566,9 @@ export const FACADE_STYLES: FacadeStyle[] = [
   { key: "pixel", group: "glass", name: "Fritted glass", era: "2010-today", maxFloors: 99, variants: ["White frit", "Grey", "Pale blue"] },
   ...BOOK_PICKER,
 ];
-// THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
-// work really any time"). They used to be gable and hip to 4 floors, mansard to
-// 12 and every crown from 15, which left a 5-14 storey building with Auto, Flat
-// and Mansard. Built practice is wider: pitched roofs on 6-8 storey walk-ups
-// and mansion blocks, mansards on 18-20 storey Beaux-Arts hotels (the Plaza,
-// 1907, 19 storeys), and a penthouse setback, a mast or a spire on a mid-rise
-// deco or office block. Looks only: nothing priced reads a roof or a crown.
-// The turntable uses the Blender triangles shipped with the desktop game.
-// Regenerate deskCrowns.json with blender/desk_crowns.py after a kit change.
-export const DECKS = {
-  membrane: "White membrane",
-  gravel: "Gravel",
-  tar: "Dark tar",
-  green: "Green roof",
-  pavers: "Terrace pavers",
-} as const;
-export const isDeck = (roof: BuildingDesign["roof"]): roof is keyof typeof DECKS =>
-  !!roof && Object.hasOwn(DECKS, roof);
-export const SKYLINE = [
-  { key: "breuerSummit", part: "BreuerSummit", name: "Stepped summit", minFloors: 18, halfX: 20, halfY: 8 },
-  { key: "offsetPlant", part: "OffsetPlant", name: "Offset lift house", minFloors: 4, halfX: 12, halfY: 5.5 },
-  { key: "highPlant", part: "HighPlant", name: "Twin cooling decks", minFloors: 12, halfX: 20, halfY: 10 },
-  { key: "wafflePenthouse", part: "WafflePenthouse", name: "Precast penthouse", minFloors: 8, halfX: 20, halfY: 10 },
-  { key: "harborCrown", part: "HarborCrown", name: "Harbor screen", minFloors: 10, halfX: 10, halfY: 10 },
-  { key: "avenueLantern", part: "AvenueLantern", name: "Slender lantern", minFloors: 8, halfX: 8, halfY: 3.5 },
-  { key: "skylineCrown", part: "SkylineCrown", name: "Deco pinnacle", minFloors: 12, halfX: 10, halfY: 10 },
-  { key: "skylineLantern", part: "SkylineLantern", name: "Square lantern", minFloors: 8, halfX: 10, halfY: 10 },
-] as const;
-
-export const ROOF_CHOICES: { key: NonNullable<BuildingDesign["roof"]>; name: string; maxFloors: number }[] = [
-  { key: "flat", name: "Flat", maxFloors: 999 },
-  { key: "gable", name: "Gable", maxFloors: 8 },
-  { key: "hip", name: "Hipped", maxFloors: 8 },
-  { key: "mansard", name: "Mansard", maxFloors: 20 },
-  // (owner, 2026-12-15: "a few more roof styles") the barn and Dutch Colonial
-  // gambrel, the lean-to shed of a modern house or a mill, and the factory's
-  // north-light sawtooth, which the city already drew on its own mills
-  { key: "gambrel", name: "Gambrel", maxFloors: 6 },
-  { key: "shed", name: "Shed (single slope)", maxFloors: 8 },
-  { key: "sawtooth", name: "Sawtooth", maxFloors: 6 },
-];
-export const CROWN_CHOICES: { key: NonNullable<BuildingDesign["crown"]>; name: string; minFloors: number }[] = [
-  ...SKYLINE,
-  { key: "none", name: "None", minFloors: 1 },
-  { key: "setback", name: "Setback", minFloors: 6 },
-  { key: "mast", name: "Crown and mast", minFloors: 6 },
-  { key: "spire", name: "Spire", minFloors: 8 },
-  // the crowns the city draws on its own towers (towerTop), named: above the
-  // priced height, as the street's own crowns stand
-  { key: "lantern", name: "Glass lantern", minFloors: 10 },
-  { key: "slant", name: "Sloped top", minFloors: 12 },
-  { key: "helipad", name: "Helipad", minFloors: 20 },
-  { key: "ziggurat", name: "Stepped ziggurat", minFloors: 10 },
-  { key: "chateau", name: "Château roof", minFloors: 8 },
-  { key: "pinnacles", name: "Gothic pinnacles", minFloors: 8 },
-];
 /** The crowns of towerTop's own repertoire a player can name, by the branch that draws them. */
 const NAMED_GLASS_CROWNS = new Set(["lantern", "slant", "helipad"]);
 const NAMED_MASONRY_CROWNS = new Set(["ziggurat", "chateau", "pinnacles"]);
-/** The fewest floors any crown is offered from. */
-export const CROWN_MIN_FLOORS = Math.min(...CROWN_CHOICES.map((c) => c.minFloors));
-/** Whether a building of `floors` takes the named crown. */
-export const crownFits = (crown: string | undefined, floors: number) => {
-  const c = CROWN_CHOICES.find((x) => x.key === crown);
-  return !!c && floors >= c.minFloors;
-};
-
 /**
  * WHAT THE PLAYER NAMED, FIELD BY FIELD (owner, 2026-12-11: "once you make a
  * change or two in the build desk they dont do anything"). Each field
@@ -10494,7 +10433,7 @@ export class RealCityLayer {
     // only in what they chose (VolumeOv): a roof, a crown or a corner keeps
     // the street's massing, style shape, layout, paint and base; only a
     // facade or a trim repaints, and only a form reshapes
-    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.crown || d.base || d.depth || d.depthAdd?.length || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof ?? (d.crown ? "flat" : undefined), base: d.base, depth: d.depth, depthAdd: d.depthAdd?.length ? d.depthAdd : undefined, second: d.second, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
+    const ov: VolumeOv | undefined = d && (d.facade || d.trim !== undefined || d.roof || d.crown || d.base || d.depth || d.depthAdd?.length || d.second || d.corner) ? { variant, trim: d.trim, roof: d.roof ?? (d.crown ? "flat" : undefined), base: d.base, depth: d.depth, depthAdd: d.depthAdd?.length ? d.depthAdd : undefined, second: d.second && { ...d.second, facade: previewSecondaryFacade(d.second.facade) }, corner: d.corner, paint: !!(d.facade || d.trim !== undefined) } : undefined;
     const pitched = !!d && (d.roof === "gable" || d.roof === "hip" || d.roof === "gambrel" || d.roof === "shed") && ring.length === 4;
     const tints = TINTS[fam];
     const tint = d?.facade ? [1, 1, 1] : tints[Math.floor(hash01(k, this.seed) * tints.length)];

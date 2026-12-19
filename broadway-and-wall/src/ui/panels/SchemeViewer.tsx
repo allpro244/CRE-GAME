@@ -1,11 +1,5 @@
-// THE MODEL ON THE DESK. While you design a building on the Build desk, this
-// is the building — not a sketch of it. The 3D city builds it with the same
-// code that will draw it on the map the day it delivers (RealCityLayer.
-// schemeModel → buildItem): the elevation, the paint, the style's shape, the
-// crown, the roof plant, the shopfronts, standing on its own lot among its
-// real neighbours (as plain massing, for scale) under the month's sun. It
-// re-draws on every change to the design or the dials. Drag to turn it,
-// scroll to zoom; it turns slowly on its own until you take hold of it.
+// Prefer the city renderer for the Build desk and job record. Keep the
+// standalone Three.js model for disconnected sessions and older shells.
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -14,19 +8,30 @@ import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/
 import { useStore, type DesignPreview } from "@/state/store";
 import { START_YEAR } from "@/shared/types";
 import { useNativeReads } from "@/state/nativeReads";
+import { GODOT } from "@/godot/bridge";
+import NativeSchemeViewer, { SchemeControls } from "./NativeSchemeViewer";
 
 const FLOOR_M = 3.55;   // the storey the map draws player stock at (MapView)
 
 interface View { az: number; el: number; dist: number; spin: boolean }
 
-export default function SchemeViewer({ height = 300, hold = false, scheme }: {
+interface SchemeViewerProps {
   /** pixels, or "100%" to fill the box it is put in */
   height?: number | string;
   /** stand still (no turntable) while something else has the hand: a drag in the drawing beside it */
   hold?: boolean;
   /** the building to show instead of the studio's scheme: a job's, read from its record (file/JobStage.tsx) */
   scheme?: DesignPreview;
-}) {
+}
+
+export default function SchemeViewer(props: SchemeViewerProps) {
+  const [failed, setFailed] = useState(false);
+  return GODOT && !failed
+    ? <NativeSchemeViewer {...props} onFailure={() => setFailed(true)} />
+    : <StandaloneSchemeViewer {...props} />;
+}
+
+function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeViewerProps) {
   useNativeReads();
   const kept = useStore((s) => s.designPreview);
   const p = scheme ?? kept;
@@ -239,12 +244,7 @@ export default function SchemeViewer({ height = 300, hold = false, scheme }: {
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)" }}>
         {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(H || p.floors * FLOOR_M)} m · delivers ${year}` : "Choose a use and floors to see the building"}
       </div>
-      <div className="btn-row" style={{ position: "absolute", right: 6, bottom: 6, gap: 4 }}>
-        <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title="Turntable" onClick={() => go({ spin: !spin })}>{spin ? "■" : "▶"}</button>
-        <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.06 })}>Street</button>
-        <button type="button" className="btn btn-sm" title="From above" onClick={() => go({ el: 1.1 })}>Aerial</button>
-        <button type="button" className="btn btn-sm" title="Back to the framed view" onClick={() => go({ el: 0.42, az: -0.9 })}>Reset</button>
-      </div>
+      <SchemeControls spin={spin} go={go} />
     </div>
   );
 }

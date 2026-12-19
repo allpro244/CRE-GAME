@@ -148,6 +148,14 @@ func run() -> void:
 		expect(root.anisotropic_filtering_level == expected_filter, q+" filtering")
 		expect(scene.env.sky.radiance_size == (Sky.RADIANCE_SIZE_256 if tier==2 else Sky.RADIANCE_SIZE_128), q+" radiance")
 		expect(root.use_taa == (tier > 0 and not fsr), q + " TAA")
+		var post: bool = forward and tier>=1
+		expect(scene.atmo.photo_grade==post,q+" photographic grade")
+		expect((scene.atmo.photo_clarity>0)==(post and q!="medium"),q+" no double sharpening")
+		if post:
+			expect(scene.atmo.photo_pass.visible and scene.atmo.photo_pass.get_parent().layer<0,q+" behind HUD")
+			expect(scene.atmo.photo_pass.mouse_filter==Control.MOUSE_FILTER_IGNORE,q+" keeps map input")
+		else:
+			expect(scene.atmo.photo_pass==null or not scene.atmo.photo_pass.visible,q+" skip screen copy")
 		var native_aa: bool = forward and q in ["high", "max"]
 		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")
 		expect(scene.env.sdfgi_enabled == top and scene.env.ssil_enabled == top, q + " GI")
@@ -180,6 +188,30 @@ func run() -> void:
 			expect(img != null and not img.is_empty(), q + " readback")
 			if img != null:
 				img.save_png("user://lighting-" + q + ".png")
+	# The native override must survive tier reapplication and cannot
+	# leave temporal AA stacked or add a second sharpener.
+	scene._on_ipc('{"t":"graphics","q":"ultra","overrides":{"scale":100,"aa":"fsr2","sharpness":"soft"}}')
+	scene.apply_tier(scene.tier)
+	var native: bool = forward and not args.has("--no-fsr2")
+	expect(is_equal_approx(root.scaling_3d_scale,1.0),"native AA scale")
+	expect((root.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2)==native and root.use_taa!=native,"native AA history")
+	if native:
+		expect(is_zero_approx(scene.atmo.photo_clarity) and is_equal_approx(root.fsr_sharpness,1.0),"FSR filter")
+	scene.apply_graphics("high",{"aa":"fsr2","scale":150})
+	expect(root.use_taa and root.scaling_3d_mode==Viewport.SCALING_3D_MODE_BILINEAR,"supersample fallback")
+	scene.apply_graphics("high",{"disabled":["grade"],"sharpness":"off"})
+	expect(scene.atmo.photo_pass==null or not scene.atmo.photo_pass.visible,"skip inactive finish")
+	scene.apply_graphics("high",{"sharpness":"strong"})
+	if forward:
+		var mat: ShaderMaterial = scene.atmo.photo_mat
+		scene.atmo.set_weather("clear")
+		var clear_grade: float = mat.get_shader_parameter("grade")
+		var amount: float = mat.get_shader_parameter("clarity")
+		scene.atmo.set_weather("rain")
+		expect(amount>0.8 and mat.get_shader_parameter("clarity")<amount,"rain restraint")
+		expect(clear_grade>0.8 and mat.get_shader_parameter("grade")<clear_grade,"weather response")
+		scene.apply_graphics("high",{"disabled":["grade"],"sharpness":"soft"})
+		expect(is_zero_approx(mat.get_shader_parameter("grade")) and mat.get_shader_parameter("clarity")>0.0,"separate finish controls")
 	# Exercise the desktop JSON path, including the tier reapplication on town rebuild.
 	scene._on_ipc(JSON.stringify({"t":"graphics", "q":"ultra", "overrides":{
 		"scale":125, "aa":"fxaa", "disabled":["shadows","gi","fog","ao","ssr","glow","exposure"]}}))

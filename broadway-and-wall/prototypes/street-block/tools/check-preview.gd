@@ -1,0 +1,85 @@
+# Run headless for geometry and isolation. Use -- --pictures=DIR with a GPU
+# to exercise the exact JPEG path that feeds the desktop Build Desk.
+extends SceneTree
+const World = preload("res://world.gd")
+const Preview = preload("res://desk_preview.gd")
+var reply := {}
+func _initialize() -> void:
+	run.call_deferred()
+
+func received(m: Dictionary) -> void:
+	reply = m
+
+func run() -> void:
+	var folder := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--pictures="): folder = arg.trim_prefix("--pictures=")
+	var city := World.new()
+	root.add_child(city)
+	city.P = {"buildings":[],"parcels":[]}
+	city._make_materials()
+	city._proc_props()
+	city.lot_ring["office"] = World._ring2([[0,0],[48,0],[48,36],[0,36]])
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = ProceduralSkyMaterial.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.68
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40,-35,0)
+	sun.light_energy = 1.6
+	sun.shadow_enabled = true
+	root.add_child(sun)
+	var desk := Preview.new()
+	root.add_child(desk)
+	desk.setup(city,env)
+	var view := {"width":800,"height":720,"az":-0.67,"el":0.38,"zoom":1.0}
+	var item := {"bbl":"office","cls":"office","h":56.8,"floors":16,"year":2026,"cov":0.75,
+		"tiers":[{"ring":[[2,2],[46,2],[46,34],[2,34]],"base":0,"top":14.2},
+		{"ring":[[7,5],[41,5],[41,31],[7,31]],"base":14.2,"top":56.8}],
+		"design":{"facade":"brick","trim":2,"depth":"loggias","roof":"green","crown":"skylineCrown"}}
+	var previous: MeshInstance3D
+	for key in ["residences","aerial","office"]:
+		var msg := {"id":1,"view":view}
+		if key=="aerial":
+			view.el = 1.04
+		else:
+			if key=="office":
+				view.el = 0.33
+				item.design = {"facade":"breuer","depthAdd":["bays"],"roof":"gravel","trim":3,"second":{"at":"top","facade":"harbor"}}
+			msg.item = item.duplicate(true)
+		if folder.is_empty():
+			if msg.has("item"): assert(desk.rebuild(city,msg.item))
+			desk.frame(view,sun)
+		else:
+			reply = {}
+			if msg.has("item"):
+				assert(desk.rebuild(city,msg.item))
+				msg.erase("item")
+			# Identical lot and camera bounds across different roof/trim variants.
+			desk.bounds = AABB(Vector3(0,0,-36),Vector3(48,60 if key=="office" else 73,36))
+			await desk.capture(msg,city,sun,received)
+			assert(reply.id==1 and reply.jpeg.length()>1000)
+			var file := FileAccess.open(folder.path_join(key+".jpg"),FileAccess.WRITE)
+			file.store_buffer(Marshalls.base64_to_raw(reply.jpeg))
+			file.close()
+		var chunk: MeshInstance3D = desk.model.chunks.desk
+		assert(chunk.mesh.get_surface_count()>0 and desk.bounds.size.y>=56.7)
+		if key=="aerial": assert(chunk==previous)
+		if key=="office": assert(not is_instance_valid(previous) or chunk!=previous)
+		previous = chunk
+		assert(city.dyn.is_empty() and city.chunks.is_empty() and city.dyn_props.is_empty())
+		assert(desk.model.wall_mat==city.wall_mat and desk.camera.environment!=env)
+		print("PREVIEW ",key," ",desk.bounds)
+	desk.highlight([0.0,0.25])
+	assert(desk.selection.mesh!=null)
+	desk.highlight([])
+	assert(desk.selection.mesh==null)
+	desk.queue_free()
+	city.queue_free()
+	sun.queue_free()
+	await process_frame
+	print("PASS desk preview isolation, orbit, roof framing and design replacement")
+	quit()

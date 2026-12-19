@@ -145,3 +145,20 @@ Use the same Sedgwick Reach payload and High settings as the lighting study. In 
 [Final comparison](https://github.com/allpro244/CRE-GAME/actions/runs/50369633064) uses the same control and revision `2d126c5`. Five scales of wind ripple fade independently. The previous cutoff left oversized swells through the middle of the channel. Independent review found a more natural scale transition and retained shoreline reflections. A soft blue band still appears at the far shore.
 
 In the overlook crop at x 100–239, mean 8-bit luma in six-row strips starting at y 390, 403 and 426 changed from 156, 192, 109 to 172, 132, 115. This local test detects the bright stripe between the hills and water. The golden view has 5,415 pixels above luma 240 in the sun path (x 460–799, y 446–509), down from 6,449. All four pairs matched in draw calls, primitive counts and reported static and video memory. These fixed-step High captures do not test temporal aliasing, Ultra swell or hardware frame times.
+
+## Facade motion review, December 18
+
+[Matched Godot run](https://github.com/allpro244/CRE-GAME/actions/runs/50415779782) compares aa495061 with 6ae2952c. Sedgwick Reach, seed 20261216, payload SHA256 `bf4eba2e78b862c111437c688738c98c7c5dac613f9ee007825713a2d109ba3f`. Godot 4.8 Forward+ High, software Vulkan, 1220 × 1080, fair September weather, traffic and labels hidden. The 152 m camera starts at 17:39. The 65 m and 241 m checks use 16:00.
+
+[Skyline](broadway-and-wall/prototypes/street-block/shots/facade-motion/Skyline.jpg) · [Approach](broadway-and-wall/prototypes/street-block/shots/facade-motion/Approach.jpg) · [Roof detail](broadway-and-wall/prototypes/street-block/shots/facade-motion/Roof-detail.jpg)
+
+The 82–142 mm joint between the concrete fins can dominate a single sample at distance. The vertex shader closes the inner edges as the joint becomes unresolved, retaining the outer shape. Partially covered office windows now retain a share of their reflection as their edges move across a pixel.
+
+Run `python3 tools/measure-ribs.py DIRECTORY pan` or `push` on the extracted artifact. Each sequence tracks 96 heights on each of six ribs on lot 1001360002 for 13 frames. Contrast measures the peak brightness in the core relative to the sides, in 8-bit luma units. Step is the absolute change in that contrast between frames.
+
+| Move | Mean step before → after | 95th percentile step | Samples below 10 contrast |
+| --- | ---: | ---: | ---: |
+| Pan 2.76 m | 4.35 → 1.86 | 22.07 → 4.36 | 8.40% → 0% |
+| Forward 16.2 m | 4.42 → 1.69 | 21.27 → 4.13 | 6.81% → 0% |
+
+Independent inspection found continuous ribs on the upper shaft, retained near detail and slightly softer glass contrast on approach. At the starting pose both builds drew 5,465 calls and 32,767,613 primitives. The approach and rooftop matched their controls at 5,078 and 1,523 calls respectively. Video memory remained 1,248 MB and reported static memory rose by 1 MB on approach. These counters do not capture fragment cost. Check GPU frame times and moving glass at night on Ultra before generalizing beyond this tower.

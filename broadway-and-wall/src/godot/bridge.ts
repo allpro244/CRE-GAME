@@ -10,6 +10,7 @@ import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
 import { useStore, type DesignPreview } from "@/state/store";
 import { cityPayload } from "./cityPayload";
 import { deskItem, dynItems, type LotRings } from "./dynItems";
+import { finishItems } from "./finishes";
 import { lifeSync, resetLife } from "./lifeItems";
 import { lensData } from "./lensItems";
 import { landmarks } from "./landmarks";
@@ -243,6 +244,7 @@ export function startGodotBridge() {
   setCityBuildSource(() => cityBuild);
   watchDeskFits();
 
+  let finishKey = "", finishVer = -1;
   let lensVer = -1;
   const sync = (s: ReturnType<typeof useStore.getState>, p?: ReturnType<typeof useStore.getState>) => {
     // the selection: the whole assembled site (siteDeeds) and the lots touching it, as MapView
@@ -297,6 +299,7 @@ export function startGodotBridge() {
         (city as unknown as { landmarks: unknown }).landmarks = landmarks(s.city.buildings3d as BuildingVolume[], city.source.origin, s.city.seed);
       } catch (e) { console.warn("godot: landmarks failed", e); }
       send({ t: "city", city });
+      finishKey = ""; dynKey = "";
       resetLife();   // Godot drops the old signs with the old city: the next sync sends them whole
       cityBuild = { phase: "building" };   // Godot builds it as the message lands; its next frame says it is up
       const nm = namesMessage(s.game, s.parcels, s.city, origin, s.placeNames);
@@ -304,7 +307,13 @@ export function startGodotBridge() {
       projection.reset();
       console.log(`godot: city sent in ${Math.round(performance.now() - t0)} ms`);
     }
-    if (s.game && (!p || s.game !== p.game || s.ownedMark !== p.ownedMark)) {
+    if (s.game && s.parcels && (!p || s.game !== p.game || s.parcels !== p.parcels || s.city !== p.city || finishVer !== nativeReadsVersion())) {
+      finishVer = nativeReadsVersion();
+      const items = finishItems(s.game, s.parcels);
+      const key = JSON.stringify(items);
+      if (key !== finishKey) { finishKey = key; send({ t: "finishes", items }); }
+    }
+    if (s.game && (!p || s.game !== p.game || s.city !== p.city || s.ownedMark !== p.ownedMark)) {
       const items = benchTime("dyn", () => dynItems(s.game!, lotRings));
       const dk = benchTime("dyn", () => JSON.stringify(items));
       if (dk !== dynKey) { dynKey = dk; send({ t: "dyn", items }); }

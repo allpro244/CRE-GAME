@@ -28,6 +28,7 @@ var trim_mat: StandardMaterial3D
 var roof_mat: StandardMaterial3D
 var site_mat: StandardMaterial3D
 var crane_mat: StandardMaterial3D
+var cell_boxes := {}
 var eye_boxes: Array = []   # [footprint, y_lo, y_hi]: awnings and canopies the camera must not sit in or under (eye_outside)
 var prop_meshes: Dictionary = {}
 var prop_xf: Dictionary = {}    # kind -> {cell -> [Transform3D]}
@@ -96,6 +97,7 @@ func _make_materials() -> void:
 # ------------------------------------------------------------------ mesh helpers
 
 class MB:
+	var desk_finish := {}
 	var desk_trim := Color.TRANSPARENT
 	# triangles grouped by material; winding fixed from the intended normal
 	var surf := {}   # material (or [material, tile] when tiled) -> {v, n, uv, uv2, c}
@@ -2067,8 +2069,61 @@ func _drum_fits(bbl: String, mid: Vector2, t: Vector2) -> bool:
 	return true
 
 
-func _lobby_entry(mb: MB, mid: Vector2, t: Vector2, bbl: String, office: bool, year: int, trim: Color, fh: float) -> void:
-	var drum := office and year>=1946 and _drum_fits(bbl,mid,t)
+# The desk supplies a proposal directly. A live building gets its last
+# completed finishes, not the grades on an in-progress capital program.
+var finishes := {}
+
+func _finish_changed(bbl: String) -> void:
+	var key: String = cell_of_bbl.get(bbl,"")
+	if key=="": return
+	if reflection_field: reflection_field.changed[key]=true
+	reflection_revision+=1
+	_queue_cell(key)
+
+
+func set_finishes(items: Array) -> void:
+	var next := {}
+	for item in items:
+		next[str(item.bbl)] = item
+	for bbl in finishes:
+		if not next.has(bbl): _finish_changed(bbl)
+	for bbl in next:
+		if finishes.get(bbl)!=next[bbl]: _finish_changed(bbl)
+	finishes=next
+
+
+func _entry_finish(mb: MB, mid: Vector2, t: Vector2, head: float, finish: Dictionary, trim: Color, year: int) -> void:
+	var spec := float(finish.get("lobby",0.5))
+	var condition := float(finish.get("lobbyCondition",0.9))
+	var metal := Color(0.47,0.29,0.12) if year<1980 else Color(0.44,0.48,0.51)
+	var casing := trim.lerp(metal,0.5)*lerpf(0.52,1.0,condition)
+	# The class controls the address surround, never the component grade.
+	var letter: String = finish.get("grade","")
+	var depth: float = {"Trophy":0.44,"A":0.38,"B":0.30,"C":0.21}.get(letter,0.30)
+	if letter=="C": casing=casing.lerp(trim*0.6,0.55)
+	var width := 0.30 if letter=="Trophy" else (0.21 if letter=="A" else 0.16)
+	for side in [-1,1]:
+		var x: float = side*3.0
+		_relief(mb,mid,t,x,width,0.0,head,depth,casing)
+		_relief(mb,mid,t,x,width+0.07,0.0,0.54,depth+0.06,casing*0.64)
+		if spec>=0.7:
+			# Tall opal sconces with a bronze back plate and end caps.
+			_relief(mb,mid,t,x,0.19,1.21,2.42,depth+0.045,metal)
+			var at := mid+t*x+Vector2(t.y,-t.x)*(depth+0.052)
+			var a := at-t*0.045
+			var b := at+t*0.045
+			mb.quad(lamp_mat,g3(a.x,a.y,1.29),g3(b.x,b.y,1.29),g3(b.x,b.y,2.34),g3(a.x,a.y,2.34),Vector3(t.y,0,t.x))
+	_relief(mb,mid,t,0,6.3,head,head+0.22,depth+0.03,casing)
+	if spec>=0.7:
+		# A shallow bronze valance and a slatted underside, below the canopy.
+		var projection := 1.46 if spec>=0.9 else 0.94
+		_relief(mb,mid,t,0,6.36,head+0.20,head+0.29,projection,casing)
+		for j in (7 if spec>=0.9 else 4):
+			_relief(mb,mid+Vector2(t.y,-t.x)*(0.39+j*0.15),t,0,5.80,head+0.13,head+0.20,0.105,Color(0.31,0.16,0.071)*condition)
+
+
+func _lobby_entry(mb: MB, mid: Vector2, t: Vector2, bbl: String, office: bool, year: int, trim: Color, fh: float, finish: Dictionary) -> void:
+	var drum := office and float(finish.get("lobby",0.5))>=0.4 and year>=1946 and _drum_fits(bbl,mid,t)
 	_finish("LobbyDrum" if drum else "LobbyPair",g3(mid.x,mid.y,0),t)
 	if drum:
 		var a := mid-t*1.25
@@ -2077,10 +2132,7 @@ func _lobby_entry(mb: MB, mid: Vector2, t: Vector2, bbl: String, office: bool, y
 		eye_boxes.append([PackedVector2Array([a,b,b+reach,a+reach]),0.0,2.68])
 	# Return the facade trim over the head and down the outer jambs.
 	var head := minf(fh*0.86,3.4)
-	for side in [-1,1]:
-		_relief(mb,mid,t,side*3.0,0.18,0.0,head,0.26,trim)
-		_relief(mb,mid,t,side*3.0,0.25,0.0,0.54,0.32,trim*0.64)
-	_relief(mb,mid,t,0,6.2,head,head+0.22,0.32,trim)
+	_entry_finish(mb,mid,t,head,finish,trim,year)
 
 
 func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false) -> void:
@@ -2097,15 +2149,29 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
 	var warm := 0.94 + 0.12 * tint.b
 	wc = Color(wc.r * k * warm, wc.g * k, wc.b * k / warm)
-	if _capture_field and top > 0.0:
-		# Average the actual wall finish and glass in linear light.
-		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
-		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
 	var tc: Color = si["trim"]
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
 	if old:
 		wear = max(wear, 0.6)
+	var shop_trim := bc
+	var finish: Dictionary = mb.desk_finish if not mb.desk_finish.is_empty() else finishes.get(bbl,{})
+	if not finish.is_empty():
+		# Weather the skin independently of the lobby, roof and equipment.
+		if base<0.5 and top>3.5 and cover_skip=="" and finish.get("scaffold",false):
+			_reno_scaffold(mb,ring,top,bbl)
+		var skin := float(finish.get("facade",0.5))
+		if finish.has("facadeCondition"):
+			wear=clampf((1.0-float(finish.facadeCondition))*1.35,0.04,1.0)
+		elif not mb.desk_finish.is_empty():
+			wear=0.05
+		wear=clampf(wear*(1.24-0.48*skin),0.03,1.0)
+		shop_trim=bc.lerp(Color(0.32,0.29,0.22),0.38*skin)*(1.0-0.38*wear)
+		wc*=lerpf(0.81,1.03,skin)*(1.0-0.12*wear)
+	if _capture_field and top > 0.0:
+		# Average the actual wall finish and glass in linear light.
+		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
+		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
 	var c1 := Color(bc.r, bc.g, bc.b, wear)
 	if gk < 0:
 		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
@@ -2174,7 +2240,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if g==G_LOBBY and door_at>=0 and L>=7.0 and cover_skip=="":
 			_landing(mb,(p+q)*0.5,e/L,bbl,bc)
 		if g==G_LOBBY and door_at>=0 and L>=7.0 and top>=4.0 and cover_skip=="" and si.kind not in GRAND_KINDS and entry_style not in DISTRICT and not (player_windows and entry_style in POSTWAR):
-			_lobby_entry(mb,(p+q)*0.5,e/L,bbl,office,year,bc,si.fh)
+			_lobby_entry(mb,(p+q)*0.5,e/L,bbl,office,year,bc,si.fh,finish)
 		if player_windows and g==G_LOBBY and i==door_wall and top>4.0*FLOOR_M and L>=6.0 and fam.get_slice("#",0) in TOWERS:
 			var mid := (p+q)*0.5
 			var classic := fam.get_slice("#",0) in ["vault","parkstone","recessed","petal"]
@@ -2420,7 +2486,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
-				_shop_front(mb, ring[i], ring[(i + 1) % N], si, bc, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
+				_shop_front(mb, ring[i], ring[(i + 1) % N], si, shop_trim, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
 	if continuous:
 		_raked_lid(mb,rake.rim)
 	else:
@@ -3001,6 +3067,8 @@ func _bind_field() -> void:
 
 
 func _build_cell(key: String) -> void:
+	# Replace guards with the geometry so renovations cannot leave stale obstacles.
+	eye_boxes = []
 	_capture_field = reflection_field != null and (reflection_field.texture == null or reflection_field.changed.erase(key))
 	if cells_due_set.has(key):
 		cells_due_set.erase(key)
@@ -3062,6 +3130,7 @@ func _build_cell(key: String) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mb.commit()
 	add_child(mi)
+	cell_boxes[key] = eye_boxes
 	chunks[key] = mi
 	_finish_cell(mi)
 	_cell_occluder(key, mi)
@@ -3866,7 +3935,9 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	var paint = design.get("trim") if design is Dictionary else null
 	if (paint is int or paint is float) and paint>=0 and paint<DESK_TRIM.size() and paint==floorf(paint):
 		mb.desk_trim = _lin(DESK_TRIM[int(paint)])
+	mb.desk_finish = it.get("finish",{})
 	_draw_dyn_building(mb,it)
+	mb.desk_finish = {}
 	mb.desk_trim = Color.TRANSPARENT
 
 
@@ -4474,7 +4545,7 @@ func _site_mat(key: String) -> Material:
 # one is under facade work if it is pre-war masonry and its seed says so: about one in 80.
 func _renovating(b: Dictionary, fam: String) -> bool:
 	var bbl := str(b["bbl"])
-	if bbl == "" or landmark_bbls.has(bbl) or str(b["deco"]) != "":
+	if bbl == "" or landmark_bbls.has(bbl) or str(b["deco"]) != "" or finishes.has(bbl):
 		return false
 	var k: int = style_info.get(fam, {}).get("kind", -1)
 	return int(b["year"]) < 1940 and k in [FAC.K_BRICK, FAC.K_STONE, FAC.K_CASTIRON, FAC.K_ROMAN, FAC.K_TERRA] \
@@ -5267,10 +5338,11 @@ func eye_outside(eye: Vector3, fwd := Vector3.ZERO) -> Vector3:
 # (each instance's mesh bounds, placed), only those whose top is below 6 m and above the eye - 0.3
 func _eye_boxes_near(pt: Vector2, ey: float) -> Array:
 	var out := []
-	for bx in eye_boxes:
-		var fp: PackedVector2Array = bx[0]
-		if fp[0].distance_to(pt) < 25.0 and ey < float(bx[2]) + 0.3 and ey > float(bx[1]) - 3.0:
-			out.append([fp, bx[1], bx[2], "an awning"])
+	for boxes in cell_boxes.values():
+		for bx in boxes:
+			var fp: PackedVector2Array = bx[0]
+			if fp[0].distance_to(pt) < 25.0 and ey < float(bx[2]) + 0.3 and ey > float(bx[1]) - 3.0:
+				out.append([fp, bx[1], bx[2], "a frontage"])
 	var at := Vector3(pt.x, ey, -pt.y)
 	for kind in prop_xf:
 		var parts: Array = prop_meshes.get(kind, [])

@@ -103,9 +103,9 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   const cls = plan ? dominantOf(plan.mix) : use === "mixed" ? "office" : use;
   const shops = plan ? (plan.mix.retail ?? 0) > 0.001 : use === "retail";
   const cov = plan?.coverage ?? d.cov;
-  const previewKey = JSON.stringify([bbl, use, floors, cov, design, cls, shops, year, !!plan]);
+  const previewKey = JSON.stringify([bbl, use, floors, cov, design, cls, shops, year, d.spec, d.grades, !!plan]);
   useEffect(() => {
-    useStore.getState().setDesignPreview(plan && floors >= 1 ? { bbl, use, floors, cov, design, cls, shops, year } : null);
+    useStore.getState().setDesignPreview(plan && floors >= 1 ? { bbl, use, floors, cov, design, cls, shops, year, spec: d.spec, grades: d.grades } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey]);
   useEffect(() => () => { if (!useStore.getState().designPeek) useStore.getState().setDesignPreview(null); }, []);

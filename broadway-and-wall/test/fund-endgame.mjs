@@ -1,7 +1,6 @@
 // THE FUND'S END GAME — what the GP is owed when the vehicle winds down in
 // kind, and who pays a vehicle deed's leases.
-//   pnpm engine && node test/fund-endgame.mjs
-//   (ENGINE=/abs/path/to/old/.engine.mjs to aim it at another build)
+//   node test/fund-endgame.mjs
 //
 // Two faults, each measured on the old engine before it was fixed:
 //   1. IN KIND WIPED THE GP. A sponsor who could not buy the vehicle's deeds
@@ -18,12 +17,11 @@
 //      its uncalled commitments — so 736 letters were refused on one run and
 //      the fund's occupancy went 0.76 → 0.15. The signing is the vehicle's
 //      cost and settles through the vehicle (settleVehicleDeedFlow).
-import { assertFreshBundle } from "./fresh.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-if (!process.env.ENGINE) assertFreshBundle();
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 

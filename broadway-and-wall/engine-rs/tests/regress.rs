@@ -30,7 +30,7 @@ fn ok(r: String, what: &str) -> String {
     r
 }
 
-#[test]
+#[cfg_attr(test, test)]
 fn saved_months_play_the_same() {
     let expected: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir().join("expected.json")).unwrap()).unwrap();
     let games = expected.as_object().unwrap();
@@ -45,6 +45,10 @@ fn saved_months_play_the_same() {
         assert!(run["at"].is_null(), "{name}: the runner stops at entry {}", run["at"]);
         let out = ok(engine_rs::state_held(), "state_held");
         let got = fnv(&out);
+        if let Some(dir) = std::env::var_os("BW_REPLAY_DIR") {
+            assert!(name.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c)));
+            std::fs::write(PathBuf::from(dir).join(format!("{name}.json")), out.as_bytes()).unwrap();
+        }
         let o: serde_json::Value = serde_json::from_str(&out).unwrap();
         let line = format!("{name}: month {} cash {} fnv {got}", o["month"], o["cash"]);
         if got != want["fnv"].as_str().unwrap() {
@@ -55,3 +59,9 @@ fn saved_months_play_the_same() {
     }
     assert!(bad.is_empty(), "a saved month plays differently:\n  {}", bad.join("\n  "));
 }
+
+
+// A low-memory runner can link this same test to the already compiled
+// panic=abort desktop library, without a second unwind build of the engine.
+#[cfg(not(test))]
+fn main() { saved_months_play_the_same(); }

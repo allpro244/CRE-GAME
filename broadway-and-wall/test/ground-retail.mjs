@@ -7,12 +7,11 @@
 // and the owner had no say. DevDraft.groundRetail: "auto" is the street's
 // call as before, "on" programmes the ground floor as shops whatever the
 // street says, "off" is a lobby.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import {creditEngine} from "./credit-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 let fails = 0;
@@ -28,7 +27,7 @@ for (const { b } of lots) {
     const off = E.planDevelopment(g, parcels, b, use, 6, 0.6, "gmp", undefined, { groundRetail: "off" });
     if (!auto || !on || !off) continue;
     tested++;
-    const want = Math.min(E.maxRetailShare(6), 1.25 / 6);
+    const want = Math.min(Math.min(1,E.qaRead("retailFloors")/6), 1.25 / 6);
     ok((off.mix.retail ?? 0) === 0, `${use} on ${b}: "off" programmes no shops (${((off.mix.retail ?? 0) * 100).toFixed(1)}%)`);
     ok(Math.abs((on.mix.retail ?? 0) - want) < 0.005, `${use} on ${b}: "on" programmes the geometry's share, ${((on.mix.retail ?? 0) * 100).toFixed(1)}% (one tall floor of six)`);
     ok((auto.mix.retail ?? 0) <= (on.mix.retail ?? 0) + 1e-9 && (auto.mix.retail ?? 0) >= 0, `${use} on ${b}: "auto" is the street's call, ${((auto.mix.retail ?? 0) * 100).toFixed(1)}%`);

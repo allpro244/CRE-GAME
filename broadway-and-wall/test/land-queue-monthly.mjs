@@ -10,12 +10,11 @@
 // Here: between two mid-year months the queue's cutoffs must follow the
 // residuals (re-measured), not sit at January's dollars with only the take-up
 // refreshed. Over a stretch with no January in it they must move.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 let bad = 0;

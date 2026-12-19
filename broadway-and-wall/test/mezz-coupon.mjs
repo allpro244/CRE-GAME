@@ -8,12 +8,11 @@
 // coupons, once each.
 //
 //   pnpm engine && node test/mezz-coupon.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
@@ -42,6 +41,7 @@ for (let seed = 12007; seed < 12007 + 30 && !placedOk; seed++) {
       sweep: false, cleanQs: 0, originM: gg.month - 12, origValue: asIs,
       prepay: "open", prepayUntilM: gg.month - 1,
     };
+    E.touched(gg);
     const placed = E.placeMezz(gg, parcels, listing.bbl);
     if (placed.err) continue;
     g = placed.s; bbl = listing.bbl; placedOk = true;

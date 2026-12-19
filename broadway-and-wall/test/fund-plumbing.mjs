@@ -1,5 +1,5 @@
 // THE FUND'S PLUMBING — whose purse each dollar on a vehicle deed goes through.
-//   pnpm engine && node test/fund-plumbing.mjs
+//   node test/fund-plumbing.mjs
 //
 // Three faults, each measured on the old code before it was fixed:
 //   1. A portfolio sale of fund deeds paid every leg to the SPONSOR — four fund
@@ -10,12 +10,11 @@
 //      ~20% of the vehicle's NOI (measured $0.490M over 24 months on 8 deeds).
 //   3. Nothing distributed on its own: proceeds sat in fund.cash for years past
 //      the investment period while the pref accrued on them.
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;
@@ -77,6 +76,10 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
   if (!l.err) {
     const g = l.s;
     const price = Math.round(q.indicative);
+    // A zero gain cannot test the tax allocation. Use fully written-down
+    // basis on these disposable deeds and retain the real closing price.
+    for(const b of fund) {g.holdings[b].costBasis=0; g.holdings[b].deprTaken=0;}
+    E.touched(g);
     // The bidder has to be a living firm that can fund the book — an anonymous
     // "Test Buyer" is refused at the table since the firms'-books rewrite (and
     // the 1031 refusal below then passed on the wrong error). Fund the firm so
@@ -99,7 +102,7 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
       // share of the gain, and nothing else, from its own account.
       const share = E.gpCapitalShare(g.fund);
       const fullTax = book.legs.reduce((a2, leg) => a2 + E.saleTaxQuote(g.holdings[leg.bbl], leg.price, g).tax, 0);
-      ok("the sponsor's tax is its co-invest share of the vehicle's gain", share > 0 && share < 0.1 && Math.abs(book.tax - fullTax * share) <= book.legs.length,
+      ok("the sponsor's tax is its co-invest share of the vehicle's gain", fullTax>0 && book.tax>0 && share > 0 && share < 0.1 && Math.abs(book.tax - fullTax * share) <= book.legs.length,
         `${M(book.tax)} = ${(share * 100).toFixed(1)}% of ${M(fullTax)}`);
       ok("sponsor cash does not take the fund's proceeds — only its own tax leaves it", Math.abs(dCash + book.tax) < 1, `Δcash ${M(dCash)} vs tax ${M(-book.tax)}`);
       ok("the vehicle receives the proceeds net of deposits, and pays no entity tax",
@@ -136,22 +139,36 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     const byClass = {};
     for (const b of book) (byClass[E.resolveRec(parcels, g0, b).class] ??= []).push(b);
     console.log(`      probe book by class (seed ${seed}):`, Object.entries(byClass).map(([k, v]) => `${k} ${v.length}`).join(", "));
-    for (const [pass, cut] of [["A", Math.floor], ["B", Math.ceil]]) {
+    for (const [pass, cut] of [["A", Math.floor], ["B", Math.ceil], ["mirror",Math.floor]]) {
       const t = structuredClone(g0);
-      for (const arr of Object.values(byClass)) arr.slice(0, cut(arr.length / 2)).forEach((b) => { t.holdings[b].fundOwned = true; });
-      const r = E.livingRivals(t).find((x) => !x.bbls.length && !(t.cityJobs ?? []).some((j) => j.firmId === x.id && !j.orphaned));
-      if (!r) { ringerOk = false; console.log(`      seed ${seed} pass ${pass}: no living empty-book rival`); continue; }
-      r.uncalled = r.uncalled ?? 5e6;
-      r.fundSize = r.fundSize ?? 10e6;
-      r.fundDeployed = 0;
-      delete r.fundEndM;
-      delete r.rangPlayerM;
-      r.cash += 1e9;
-      for (let age = 0; age < E.FUND_INVEST_M; age++) {
-        r.fundM = t.month - age;
-        if (E.deployRamp(t, r) >= E.RING_RAMP) break;
+      for (const arr of Object.values(byClass)) (pass==="mirror" ? arr.slice(cut(arr.length/2)) : arr.slice(0, cut(arr.length / 2))).forEach((b) => { t.holdings[b].fundOwned = true; });
+      // Existing firms can all hold deeds. Create a distinct empty
+      // entrant in this copy so none of their titles or debt are deleted.
+      const model=E.livingRivals(t).find(x=>x.mind);
+      if(!model) throw Error("no investor model for the portfolio probe");
+      const r=structuredClone(model);
+      r.id="qa-fund-"+seed+pass; r.name="QA acquisition fund";
+      if(t.rivals.some(x=>x.id===r.id)) throw Error("duplicate fixture");
+      Object.assign(r,{bbls:[],debt:0,lineBal:0,revolver:0,cash:1e9,aum:0,uncalled:5e6,
+        fundSize:10e6,fundDeployed:0,stressMs:0,heldSince:{},jvs:{},deedCf:{}});
+      for(const key of ["fundEndM","rangPlayerM","failedM","estate","extendedTo"]) delete r[key];
+      r.mind.capital="value_add_fund";
+      t.rivals.push(r);
+      for(let age=0;age<E.FUND_INVEST_M;age++){
+        r.fundM=t.month-age;
+        if(E.deployRamp(t,r)>=E.RING_RAMP)break;
       }
-      if (!(E.deployRamp(t, r) >= E.RING_RAMP)) { ringerOk = false; continue; }
+      if(!(E.deployRamp(t,r)>=E.RING_RAMP)){ringerOk=false;continue;}
+      // Keep the town's actual investment mandates in the room. A single
+      // arbitrary model can reject the entire package on asset class.
+      const mandates=E.livingRivals(g0).filter(x=>x.mind && x.id!==model.id);
+      for(const other of mandates){
+        const extra=structuredClone(r);
+        extra.id+="-"+other.id;
+        extra.name+=" "+other.id;
+        extra.mind={...structuredClone(other.mind),capital:r.mind.capital};
+        t.rivals.push(extra);
+      }
       E.tickPortfolio(t, parcels);
       const ps = t.portfolioSale;
       if (ps?.unsolicited) {
@@ -165,7 +182,7 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
   }
   ok("setup: a living empty-book rival can be made a pressed fund on every probe", ringerOk);
   ok("unsolicited approaches arrive in the probe", seen > 0, `${seen} approaches`);
-  ok("no unsolicited approach names a mix of fund and sponsor deeds", mixedSeen === 0, `${mixedSeen} of ${seen} mixed`);
+  ok("no unsolicited approach names a mix of fund and sponsor deeds", seen>0 && mixedSeen === 0, `${mixedSeen} of ${seen} mixed`);
   ok("an unsolicited approach can name the fund's own book", fundSeen > 0, `${fundSeen} of ${seen} on the fund's book`);
 }
 
@@ -234,18 +251,26 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     const dep0 = fundDeps(g0);
     ok("setup: the fund deeds carry tenant deposits", dep0 > 0, M(dep0));
     // A single fund-deed sale: the deposits leave from fund.cash, never GP cash.
-    const b = fund.find((x) => (g0.holdings[x]?.tenants ?? []).some((t) => (t.deposit ?? 0) > 0)) ?? fund[0];
-    const l = E.listForSale(g0, parcels, b, 1, "quiet");
-    if (!l.err) {
-      const t = l.s;
-      // The buyer has to be a living firm that can fund the close today —
-      // acceptSaleOffer no longer lets an anonymous "X" take the deed (the
-      // firms'-books rewrite). Give the firm the cash so the close is about
-      // the deposits, not about whether this firm happens to be liquid.
-      const rec = E.resolveRec(parcels, t, b);
-      const firm = E.livingRivals(t).find((r) => !r.stressMs && E.rivalCanClose(t, parcels, { ...r, cash: r.cash + 1e8 }, rec, 2_000_000));
-      if (firm) firm.cash += 1e8;
-      t.holdings[b].sale.offer = { price: 2_000_000, expiresM: t.month + 2, from: firm?.name ?? "X" };
+    let sale;
+    // Keep the original debt fixture. Also look on the cash-funded books
+    // for a tenant deposit with an eligible buyer at the same price.
+    for(const seed of [9103,9101,9104]){
+      const source=seed===9103?{g:g0,fund}:setup(seed,4,0);
+      for(const b of source.fund){
+        if(!(E.depositsOn(source.g.holdings[b])>0))continue;
+        const l=E.listForSale(source.g,parcels,b,1,"quiet");
+        if(l.err)continue;
+        const t=l.s, rec=E.resolveRec(parcels,t,b);
+        const firm=E.livingRivals(t).find(r=>!r.stressMs && E.rivalCanClose(t,parcels,{...r,cash:r.cash+1e8},rec,2_000_000));
+        if(firm){sale={b,t,firm};console.log("deposit sale fixture",seed,b);break;}
+      }
+      if(sale)break;
+    }
+    ok("a real buyer underwrote a deed carrying deposits at $2M",!!sale);
+    if(sale){
+      const {b,t,firm}=sale;
+      firm.cash+=1e8;
+      t.holdings[b].sale.offer={price:2_000_000,expiresM:t.month+2,from:firm.name};
       const px = E.saleProceedsToSeller(t, parcels, t.holdings[b], 2_000_000);
       const dep = E.depositsOn(t.holdings[b]);
       const a = E.acceptSaleOffer(t, parcels, b);
@@ -256,6 +281,8 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     // In kind to the liquidating trust: an underwater deed at the end of the
     // extension leaves with its deposits paid out of the vehicle's cash.
     if (E.windDownFund) {
+      const b=fund.find(x=>E.depositsOn(g0.holdings[x])>0);
+      if(!b)throw Error("no deposits for in-kind distribution");
       const t = structuredClone(g0);
       for (const x of fund) { if (x !== b) delete t.holdings[x]; }
       const h = t.holdings[b];

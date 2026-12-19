@@ -7,12 +7,11 @@
 // land level stood exactly still in 72-82% of months and every lot in town
 // repriced at once in the month after the survey, by as much as x2.17. The
 // panel is now read two lots a month at the same weight.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 let bad = 0;

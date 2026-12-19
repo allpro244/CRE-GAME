@@ -23,7 +23,7 @@ import { makeCity, PROCEDURAL } from "../src/citygen/index.mjs";
 import { leaseAtMarket } from "../test/leasepolicy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, "..", "ECONOMY_STRESS.md");
+const OUT = process.env.STRESS_OUT ?? join(HERE, "..", "ECONOMY_STRESS.md");
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const SEEDS = Number(process.env.SEEDS ?? 6);
 const MARKET_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210, 313, 777, 2468].slice(0, SEEDS);
@@ -44,6 +44,7 @@ const say = (s) => md.push(s);
 const log = (...a) => console.log(...a);
 const RESULTS = [];
 const report = (id, title, verdict, lines) => {
+  if (verdict === "BROKEN") process.exitCode=1;
   RESULTS.push({ id, title, verdict, lines });
   log(`\n[${id}] ${title}: ${verdict}`);
   for (const l of lines) log("   " + l);
@@ -92,22 +93,12 @@ function scan(tag, g, parcels) {
 if (want(33)) {
   const lines = [];
   let identical = 0, differed = 0;
-  const fingerprint = (g) => {
-    const e = g.econ;
-    return JSON.stringify([
-      +e.indexRate.toFixed(6), +e.cpi.toFixed(6), +e.wageIdx.toFixed(6), +e.costIdx.toFixed(6),
-      e.population, e.jobs, +e.unemployment.toFixed(6), e.phase, +e.creditIdx.toFixed(6),
-      USES.map((u) => [+e.rentIdx[u].toFixed(6), +e.cityVac[u].toFixed(6), Math.round(e.stock[u])]),
-      (g.rivals ?? []).map((r) => [r.id, r.bbls.length, Math.round(r.cash), Math.round(r.debt)]),
-      (g.lenders ?? []).map((l) => [l.name, Math.round(l.capital), Math.round(l.book)]),
-      g.news.length, g.listings.length, Math.round(g.cash),
-    ]);
-  };
   for (const ms of MARKET_SEEDS.slice(0, 3)) {
     const a = run(CITY_SEED, ms, { sampleEvery: 999999 });
+    const fa = E.checkpoint(a.end);
     const b = run(CITY_SEED, ms, { sampleEvery: 999999 });
-    const fa = fingerprint(a.end), fb = fingerprint(b.end);
-    if (fa === fb) identical++; else { differed++; lines.push(`seed ${ms}: DIVERGED at year 50`); }
+    const fb = E.checkpoint(b.end);
+    if (fa === fb) identical++; else { differed++; lines.push(`seed ${ms}: DIVERGED at M${MONTHS}`); }
   }
   lines.unshift(`${identical}/${identical + differed} seeds reproduced bit-for-bit over ${MONTHS / 12} years`);
 
@@ -119,15 +110,19 @@ if (want(33)) {
     const parcels = JSON.parse(JSON.stringify(base.parcels));
     let g = E.firstListings(newGame(MARKET_SEEDS[0], parcels), parcels, base.bbls);
     for (let m = 0; m < 180; m++) g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
-    const snapshot = JSON.parse(JSON.stringify(g));
-    const pSnap = JSON.parse(JSON.stringify(parcels));
-    let straight = g, loaded = snapshot;
-    const pStraight = parcels, pLoaded = pSnap;
-    for (let m = 0; m < 120; m++) {
-      straight = E.advanceQuarter(straight, pStraight, base.bbls, base.adjacency);
-      loaded = E.advanceQuarter(loaded, pLoaded, base.bbls, base.adjacency);
+    const {rsEngine}=await import("../test/rs-engine.mjs");
+    const {qaDir}=await import("../test/qa-engine.mjs");
+    const other=await rsEngine(qaDir(),{copy:true});
+    const pLoaded=structuredClone(parcels), bLoaded=[...base.bbls];
+    other.loadTown(pLoaded,base.adjacency);
+    let straight=g, loaded=other.restoreCheckpoint(E.checkpoint(g)), same=true;
+    for(let m=0;m<120;m++){
+      straight=E.advanceQuarter(straight,parcels,base.bbls,base.adjacency);
+      loaded=other.advanceQuarter(loaded,pLoaded,bLoaded,base.adjacency);
+      if(straight.month!==181+m || loaded.month!==straight.month || E.heldText()!==other.heldText()){
+        same=false; lines.push(`first mismatch or stopped clock M${181+m}`); break;
+      }
     }
-    const same = fingerprint(straight) === fingerprint(loaded);
     lines.push(`save/load round trip after 15 years, then 10 more: ${same ? "identical" : "DIVERGED — a save is not the same universe"}`);
     if (!same) differed++;
   }
@@ -359,7 +354,7 @@ function playStrategy(name, ms, base = city(CITY_SEED)) {
         const worth = rec.class === "land" ? E.landValue(rec, e)
           : E.assetValue?.(rec, e, E.initialCondition(rec)) ?? li.ask;
         if (li.ask > worth * st.maxPrice) continue;
-        const prod = st.ltv <= 0.01 ? "cash" : "senior";
+        const prod = st.ltv <= 0.01 ? "cash" : "harbor";
         const lev = st.ltv <= 0.01 ? 1 : st.ltv / 0.65;
         // THE BOT PAYS CASH FOR ITS EQUITY, OR IT DOES NOT BUY. `executePurchase`
         // closes off the balance sheet since c415d2c — cash AND the revolver —
@@ -581,7 +576,7 @@ if (want("B")) {
     const arm = (whale) => {
       const parcels = JSON.parse(JSON.stringify(base.parcels));
       let g = E.firstListings(newGame(ms, parcels), parcels, base.bbls);
-      if (whale) { g = JSON.parse(JSON.stringify(g)); g.cash = 400e6; }
+      if (whale) { g = structuredClone(g); g.cash = 400e6; }
       let bought = 0;
       for (let m = 0; m < 300; m++) {
         g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
@@ -703,7 +698,7 @@ if (want("D")) {
     let g = E.firstListings(newGame(ms, parcels), parcels, base.bbls);
     let trades = 0;
     for (let m = 0; m < MONTHS; m++) {
-      g.econ.creditIdx = credit;                      // a plain write; draws no random numbers
+      g.econ.creditIdx = credit; E.touched(g);                      // a plain write; draws no random numbers
       const before = new Set(g.listings.map((l) => l.bbl));
       g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
       const after = new Set(g.listings.map((l) => l.bbl));
@@ -760,7 +755,7 @@ if (want("E")) {
       for (const li of [...g.listings].slice(0, 4)) {
         const rec = E.resolveRec(parcels, g, li.bbl);
         if (!rec || rec.class === "land" || g.holdings[li.bbl]) continue;
-        const r = E.executePurchase(g, parcels, li.bbl, li.ask, "senior", false, 0.85 / 0.65);
+        const r = E.executePurchase(g, parcels, li.bbl, li.ask, "harbor", false, 0.85 / 0.65);
         if (!r.err) { g = r.s; break; }
       }
       for (const h of Object.values(g.holdings)) {
@@ -964,7 +959,7 @@ if (want(29)) {
     const parcels = JSON.parse(JSON.stringify(base.parcels));
     let g = E.firstListings(newGame(MARKET_SEEDS[0], parcels), parcels, base.bbls);
     for (let m = 0; m < 24; m++) g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
-    g = JSON.parse(JSON.stringify(g)); g.cash = cash;
+    g = structuredClone(g); g.cash = cash;
     return { g, parcels };
   };
 
@@ -1042,7 +1037,7 @@ if (want(29)) {
     const li = [...g.listings].find((l) => E.resolveRec(parcels, g, l.bbl)?.class !== "land");
     let per = NaN, n = 0;
     if (li) {
-      const r = E.executePurchase(g, parcels, li.bbl, li.ask, "senior", false, 1);
+      const r = E.executePurchase(g, parcels, li.bbl, li.ask, "harbor", false, 1);
       if (!r.err) {
         g = r.s;
         const before = E.netWorth(g, parcels);
@@ -1099,8 +1094,10 @@ if (want(30)) {
     let err = null, bad = 0;
     try {
       for (let m = 0; m < 60; m++) {
-        inject(g);
+        inject(g); E.touched(g);
+        const before=g.month;
         g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
+        if(g.month!==before+1) throw Error("stopped clock M"+before);
         if (m % 12 === 0) bad += scan(`bound:${label}`, g, parcels);
       }
     } catch (e) { err = e.message; }
@@ -1139,7 +1136,7 @@ if (want(31)) {
     const cond = E.initialCondition(rec);
     const appraisal = E.assetValue(rec, g.econ, cond);
     if (!(appraisal > 0)) continue;
-    const q = E.buyQuote(g, parcels, b, Math.round(appraisal), "senior", 1);
+    const q = E.buyQuote(g, parcels, b, Math.round(appraisal), "harbor", 1);
     const debt = q?.principal ?? 0;
     const noi = E.noiAfterTaxYr(rec, g.econ, cond, appraisal);
     binds[q?.bind ?? "?"] = (binds[q?.bind ?? "?"] ?? 0) + 1;
@@ -1152,12 +1149,15 @@ if (want(31)) {
   // hundred unlike buildings measures the kink, not the agreement. What has to
   // hold is the ORDER: a building an appraiser ranks above another must not
   // borrow less than it, other things equal.
-  const rank = (a) => { const idx = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]); const r = new Array(a.length); idx.forEach(([, i], k) => { r[i] = k; }); return r; };
+  const rank = (a) => { const idx = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]); const r = new Array(a.length); for(let i=0,j;i<idx.length;i=j){
+    j=i+1; while(j<idx.length && idx[j][0]===idx[i][0]) j++;
+    for(let k=i;k<j;k++) r[idx[k][1]]=(i+j-1)/2;
+  } return r; };
   const corr = (xs, ys) => {
     const mx = mean(xs), my = mean(ys);
     let a = 0, bb = 0, cc = 0;
     for (let i = 0; i < xs.length; i++) { const dx = xs[i] - mx, dy = ys[i] - my; a += dx * dy; bb += dx * dx; cc += dy * dy; }
-    return a / Math.max(1e-9, Math.sqrt(bb * cc));
+    return bb && cc ? a/Math.sqrt(bb*cc) : NaN;
   };
   const spearman = (xs, ys) => corr(rank(xs), rank(ys));
   const rLoan = pairs.length > 2 ? spearman(pairs.map((p) => p.appraisal), pairs.map((p) => p.debt)) : NaN;
@@ -1171,6 +1171,7 @@ if (want(31)) {
     const v = rec.class === "land" ? E.landValue(rec, g.econ) : E.assetValue(rec, g.econ, E.initialCondition(rec));
     return v > 0 ? l.ask / v : null;
   }).filter((x) => x !== null);
+  if(!ltvs.length) throw Error("no funded Harbor quote in stress 31");
   lines.push(`sampled ${pairs.length} standing buildings at year 10`);
   lines.push(`rank corr(appraisal, senior advance):  ${rLoan.toFixed(3)}   (need >= 0.6 — the desk and the appraiser read the same building)`);
   lines.push(`rank corr(income,    senior advance):  ${rNoi.toFixed(3)}   (a loan is sized on income, so this should be the tighter of the two)`);
@@ -1180,7 +1181,7 @@ if (want(31)) {
   lines.push(`which test actually capped the loan: ${Object.entries(binds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(" · ")}`);
   lines.push(`   (a desk where one test binds every time is a desk with two decorative tests)`);
   lines.push(`the tape against the appraisal: median ${med(asks).toFixed(2)}x over ${asks.length} live listings`);
-  const liveBinds = Object.entries(binds).filter(([k, v]) => k !== "?" && k !== "none" && v > 0).length;
+  const liveBinds = Object.entries(binds).filter(([k, v]) => k !== "?" && k !== "none" && k !== "closed" && v > 0).length;
   const ok = [rLoan >= 0.6, overAdvance.length === 0, Math.abs(med(asks) - 1) <= 0.15, liveBinds >= 2].filter(Boolean).length;
   report(31, "THE FOUR QUOTES AGREE", ok >= 4 ? "WIRED" : ok >= 3 ? "WEAK" : "BROKEN", lines);
 }
@@ -1240,7 +1241,7 @@ if (want(35)) {
           const rec = E.resolveRec(parcels, g, li.bbl);
           if (!rec || rec.class === "land" || g.holdings[li.bbl]) continue;
           if (li.ask > E.assetValue(rec, g.econ, E.initialCondition(rec))) continue;
-          const r = E.executePurchase(g, parcels, li.bbl, li.ask, "senior", false, 1);
+          const r = E.executePurchase(g, parcels, li.bbl, li.ask, "harbor", false, 1);
           if (!r.err) { g = r.s; break; }
         }
       }
@@ -1310,7 +1311,8 @@ if (HYGIENE.length || want(32)) {
   // is a record of a FULL battery or it is not a record.
   if (only.length) {
     log(`\n--only= run: ${OUT} left alone. Run \`pnpm stress\` for the full battery to rewrite it.`);
-    process.exit(0);
+    if (!RESULTS.length) throw Error("no stress section selected");
+    process.exit(process.exitCode ?? 0);
   }
   writeFileSync(OUT, md.join("\n") + "\n");
   log(`\nwrote ${OUT}`);

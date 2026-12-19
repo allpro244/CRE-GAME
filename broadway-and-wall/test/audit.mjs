@@ -16,9 +16,11 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Cities live in per-city dirs now; the harness runs against one of them.
 // BW_CITY picks which island (default somewhere — generated).
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: B0, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+let parcels, bbls;
 const M = (n) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : `${(n / 1e6).toFixed(0)}M`);
 
 // --- the four archetypes ----------------------------------------------------
@@ -38,11 +40,14 @@ const STRATS = {
 
 function run(stratName, seed) {
   const S = STRATS[stratName];
+  parcels=structuredClone(P0); bbls=[...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
+  const startNW=E.netWorth(g,parcels);
   const st = { bought: 0, built: 0, sold: 0, leases: 0, lois: 0, passed: 0, defaults: 0, forced: 0,
     minNW: Infinity, maxNW: 0, negCash: 0, recap: 0, tax: 0, deadEnd: 0 };
   let lastNews = 0;
   const HORIZON = Number(process.env.HORIZON ?? 1200);
+  if(!Number.isSafeInteger(HORIZON)||HORIZON<1) throw Error("invalid horizon");
   for (let m = 0; m < HORIZON; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     for (const n of g.news.slice(0, 6)) {
@@ -153,20 +158,28 @@ function run(stratName, seed) {
     return { l: a.l + leased, t: a.t + rec.bldgArea };
   }, { l: 0, t: 0 });
   const walts = Object.entries(g.holdings).map(([b, h]) => E.walt(h, g.month)).filter((w) => w > 0);
-  return { ...st, nw, holdings: Object.keys(g.holdings).length, over: g.gameOver ?? false,
+  return { ...st, nw,startNW,months:g.month, holdings: Object.keys(g.holdings).length, over: g.gameOver ?? false,
     occ: occ.t ? occ.l / occ.t : 0, walt: walts.length ? walts.reduce((a, b) => a + b, 0) / walts.length : 0 };
 }
 
 const pct = (a, p) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
-console.log("strategy    n   NW p10      NW med      NW p90    CAGR   occ   WALT  wipeouts  defaults  forced  passes  deadEnd");
+console.log("strategy    n   NW p10      NW med      NW p90    CAGR   occ   WALT  below$6M  defaults  forced  passes  deadEnd");
 const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
 const N = Number(process.env.N ?? 20);
+if (![N].every(x=>Number.isSafeInteger(x) && x>0)) throw Error("invalid test sample");
+if (![N,Number(process.env.HORIZON??1200)].every(x=>Number.isSafeInteger(x)&&x>0) || ONLY?.some(k=>!(k in STRATS))) throw Error("invalid strategy sample");
 for (const name of Object.keys(STRATS).filter((k) => !ONLY || ONLY.includes(k))) {
   const runs = [];
   for (let i = 0; i < N; i++) runs.push(run(name, 1000 + i * 37));
   const nws = runs.map((r) => r.nw);
-  const YRS = Number(process.env.HORIZON ?? 1200) / 12;
-  const cagr = (v) => (Math.pow(Math.max(1, v) / 6e6, 1 / YRS) - 1) * 100;
+  if(!runs.every(r=>r.startNW>0 && r.months>0 && Number.isFinite(r.nw))) throw Error("invalid return sample");
+  const rates = runs.map(r=>(Math.pow(Math.max(0,r.nw)/r.startNW,12/r.months)-1)*100);
+  const activity=Object.fromEntries(["bought","built","sold","leases"].map(k=>[k,runs.reduce((v,r)=>v+r[k],0)]));
+  console.log(name,activity,"game overs",runs.filter(r=>r.over).length);
+  if(!activity.bought || (name==="developer" && !activity.built)){
+    console.error("Incomplete transaction coverage",name);
+    process.exitCode=1;
+  }
   const wipe = runs.filter((r) => r.nw < 6e6).length;
   const avg = (f) => runs.reduce((a, r) => a + f(r), 0) / runs.length;
   process.stdout.write([
@@ -175,7 +188,7 @@ for (const name of Object.keys(STRATS).filter((k) => !ONLY || ONLY.includes(k)))
     M(pct(nws, 0.1)).padStart(9),
     M(pct(nws, 0.5)).padStart(11),
     M(pct(nws, 0.9)).padStart(11),
-    (cagr(pct(nws, 0.5)).toFixed(1) + "%").padStart(6),
+    (pct(rates,0.5).toFixed(1) + "%").padStart(6),
     ((avg((r) => r.occ) * 100).toFixed(0) + "%").padStart(5),
     avg((r) => r.walt).toFixed(1).padStart(6),
     String(wipe).padStart(9),

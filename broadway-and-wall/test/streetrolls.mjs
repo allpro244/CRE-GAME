@@ -7,12 +7,11 @@
 // occupancy, a building's as-is occupancy IS its roll, a buyer closes on the
 // tenants who were there, a building the player sells carries its tenants
 // back to the street, and the tenants' books stay finite.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);

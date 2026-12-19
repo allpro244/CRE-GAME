@@ -6,14 +6,17 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { makeCity, PROCEDURAL, REFERENCE_SEED } = await import(join(HERE, "../src/citygen/index.mjs"));
+process.env.BW_IFACE = "rs";
 const SM = await (async () => {
-  const out = buildSync({ entryPoints: [join(HERE, "../src/godot/selMessage.ts")], bundle: true, format: "esm", write: false, platform: "node", alias: { "@": join(HERE, "../src") }, loader: { ".css": "empty" }, logLevel: "error" });
+  const out = buildSync({ stdin: {
+    contents: 'export {selMessage} from "@/godot/selMessage"; export {install,ifaceState,ifaceTotals} from "@/iface/runtime";',
+    resolveDir: HERE, loader:"ts"
+  }, bundle: true, format: "esm", write: false, platform: "node", alias: { "@": join(HERE, "../src") }, loader: { ".css": "empty" }, logLevel: "error" });
   return import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 })();
 
@@ -37,12 +40,15 @@ for (const bbl of pair) {
   const price = Math.round(E.landValue(parcels[bbl], g.econ) * 1.02);
   g = structuredClone(g);
   g.cash -= price;
-  g.holdings[bbl] = { bbl, boughtM: 0, costBasis: price, condition: "average", tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55, service: 0, stance: 0, plan: 1, cfHistory: [] };
+  g.holdings[bbl] = { bbl, boughtM: 0, costBasis: price, condition: "standard", tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55, service: 0, stance: 0, plan: 1, cfHistory: [] };
 }
+E.loadTown(parcels, adjacency);
 const r = E.assembleLots(g, parcels, adjacency, pair);
 if (r.err) { console.error("assemble failed:", r.err); process.exit(1); }
 g = r.s;
 
+SM.install(E.rs,{parcels:()=>parcels,adjacency:()=>adjacency,cuts:()=>g.cutOrder?.length??0});
+SM.ifaceState(g);
 const none = SM.selMessage(g, adjacency, null);
 if (none.bbl !== null || none.site.length || none.nbrs.length) fail("no selection should send an empty site", none);
 

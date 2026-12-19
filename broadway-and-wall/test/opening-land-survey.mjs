@@ -7,12 +7,11 @@
 // it to what the street's builders and land funds would bid: across twelve
 // towns it opened at 1.55 against a survey of 0.71, and the town's land fell
 // 57% peak to trough in five years. The opening now runs the same survey.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 let bad = 0;

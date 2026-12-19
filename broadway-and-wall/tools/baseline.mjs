@@ -78,7 +78,7 @@
 // If you are chasing a move in rentIdx or land after a commit that touched
 // anything stochastic, RE-ROLL BEFORE YOU DIAGNOSE. Run both builds over a
 // wider seed set and compare the distributions, not the medians.
-import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { unlinkSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execSync, spawn } from "node:child_process";
@@ -88,16 +88,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 const FILE = join(ROOT, "BASELINE.json");
 
-// PAIRED ATTRIBUTION. `ENGINE=/abs/.engine.mjs` measures another build and
+// PAIRED ATTRIBUTION. `RS_QA=/abs/qa-build` measures another build and
 // `SEEDS=a,b,...` another seed set; `DUMP=out.json` writes every seed's row
 // rather than the median, and neither touches BASELINE.json. Two dumps on the
 // same seeds are what tools/baseline-paired.mjs compares.
-const E = await import(pathToFileURL(process.env.ENGINE ?? join(ROOT, "test", ".engine.mjs")).href);   // file URLs: Windows paths are not import specifiers
+import { qaEngine } from "../test/qa-engine.mjs";
+const E = await qaEngine();
 const { makeCity } = await import(pathToFileURL(join(ROOT, "src", "citygen", "index.mjs")).href);
 const { appWhere } = await import(pathToFileURL(join(ROOT, "test", "city.mjs")).href);
-// RS_TYPED=<dir>: the month played by the Rust engine, held in Rust between steps, as conserve does
-// (TS_RETIRE_PLAN.md step 3; build <dir> with node tools/engine-rs.mjs --typed-state <dir>).
-const RS = process.env.RS_TYPED ? (await import("node:module")).createRequire(import.meta.url)(join(process.env.RS_TYPED, "engine_rs.js")) : null;
+// Build RS_QA with node tools/engine-rs.mjs --typed-state <dir> --qa.
 
 const med = (a) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
 const pct = (a, p) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor(p * (s.length - 1))] : NaN; };
@@ -329,7 +328,7 @@ function rails(g, acc) {
     if (!px) continue;
     acc.__desk = (acc.__desk ?? 0) + 1;
     const p = E.PRODUCTS.find((x) => x.lender === l.name && E.lossClassOf(x) === "income");
-    if (p && incomeSpread(px, p) <= E.costFloor(px, "income") + 1e-9) acc["rail.bank.floor"] = (acc["rail.bank.floor"] ?? 0) + 1;
+    if (p && incomeSpread(px, p, l.name) <= E.costFloor(px, "income") + 1e-9) acc["rail.bank.floor"] = (acc["rail.bank.floor"] ?? 0) + 1;
   }
   acc.__n = (acc.__n ?? 0) + 1;
 }
@@ -343,8 +342,8 @@ function rails(g, acc) {
  * run against an engine from before badb235d still has the sheet and the
  * old shape, so it is called that way there.
  */
-function incomeSpread(px, p) {
-  return p.spread !== undefined ? E.liveSpread(px, p.spread, "income") : E.liveSpread(px, "income");
+function incomeSpread(px, p, key) {
+  return p.spread !== undefined ? E.liveSpread(key, p.spread, "income") : E.liveSpread(key, "income");
 }
 
 /**
@@ -360,7 +359,7 @@ function banks(g) {
   for (const l of live) {
     const p = E.PRODUCTS.find((x) => x.lender === l.name && E.lossClassOf(x) === "income" && !x.floating);
     if (!p) continue;
-    w += Math.max(1, l.book); sp += Math.max(1, l.book) * incomeSpread(g.econ.deskPx[l.name], p);
+    w += Math.max(1, l.book); sp += Math.max(1, l.book) * incomeSpread(g.econ.deskPx[l.name], p, l.name);
   }
   const book = (g.lenders ?? []).reduce((a, l) => a + Math.max(0, l.book), 0);
   const co = (g.lenders ?? []).reduce((a, l) => a + (l.incPrevYr?.chargeOffs ?? 0), 0);
@@ -383,11 +382,16 @@ function measure() {
     // the standard city, where passing its size changes nothing; WHERE=0 skips it.
     let g = E.firstListings(E.newGame(seed, base.parcels, undefined, undefined, appWhere(base)), base.parcels, base.bbls);
     const samples = {};
+    let failures=0, bankNet=0;
+    const failed=new Set();
     const railAcc = {};
     const start = { floor: city(g, base)["city.floorAreaM"], jobs: g.econ.jobs ?? 0 };
-    const drive = RS ? E.installRsDrive(RS, { parcels: () => base.parcels, bbls: () => base.bbls }, base.adjacency, { held: true }) : null;
     for (let m = 0; m < MONTHS; m++) {
       g = E.advanceQuarter(g, base.parcels, base.bbls, base.adjacency);
+      if(g.month!==m+1) throw Error(`seed ${seed} frozen at ${g.month}`);
+      if(g.gameOver) failures++;
+      for(const r of g.rivals) if(r.failedM!=null) failed.add(r.id);
+      if(g.month%12===11) for(const bank of g.lenders) bankNet+=bank.netIncomeYr;
       // every month, not annually — a rail that binds for a quarter and lets go
       // is exactly the thing an annual sample would miss
       rails(g, railAcc);
@@ -403,13 +407,17 @@ function measure() {
         for (const [k, v] of Object.entries(row)) (samples[k] ??= []).push(v);
       }
     }
-    if (drive) { drive.release(g); drive.uninstall(); }
     // cyclical quantities: the mean of their own trajectory. stocks: the end.
     const row = {};
     for (const [k, vals] of Object.entries(samples)) {
       row[k] = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
     }
     Object.assign(row, city(g, base));
+    row["player.terminalEvents"]=failures;
+    row["firms.failed"]=failed.size;
+    row["firms.debt"]=g.rivals.reduce((t,r)=>t+r.debt,0);
+    row["bank.netIncomeThroughNovember"]=bankNet;
+    row["construction.open"]=g.cityJobs?.length??0;
     // rails as a SHARE OF MONTHS, and every rail we watch is reported even when
     // it never bound — a metric that only appears once it goes wrong is a
     // metric nobody can see going wrong.
@@ -430,7 +438,10 @@ function measure() {
     // while its floor area grows 20% is queueing tenants, not housing them.
     row["city.floorGrowth"] = +(row["city.floorAreaM"] / Math.max(1e-9, start.floor)).toFixed(4);
     row["city.jobGrowth"] = +((g.econ.jobs ?? 0) / Math.max(1, start.jobs)).toFixed(4);
-    for (const [k, v] of Object.entries(row)) (out[k] ??= []).push(v);
+    for (const [k, v] of Object.entries(row)) {
+      if(!Number.isFinite(v)) throw Error(`invalid baseline metric ${k}, seed ${seed}`);
+      (out[k] ??= []).push(v);
+    }
   }
   return out;
 }
@@ -443,7 +454,7 @@ function measure() {
  */
 async function measureAll() {
   if (process.env.BASELINE_CHILD || SEEDS.length < 2) return measure();
-  const jobs = Math.max(1, Math.min(SEEDS.length, Number(process.env.BASELINE_JOBS ?? (availableParallelism?.() ?? cpus().length))));
+  const jobs = Math.max(1, Math.min(SEEDS.length, Number(process.env.BASELINE_JOBS ?? Math.min(2,availableParallelism?.() ?? cpus().length))));
   const self = fileURLToPath(import.meta.url);
   const dumps = SEEDS.map((seed) => join(tmpdir(), `baseline-${process.pid}-${seed}.json`));
   const t0 = Date.now();
@@ -458,8 +469,8 @@ async function measureAll() {
       env: { ...process.env, SEEDS: String(SEEDS[i]), DUMP: dumps[i], BASELINE_CHILD: "1" },
     });
     child.on("error", reject);
-    child.on("exit", (code) => {
-      if (code !== 0) return reject(new Error(`seed ${SEEDS[i]} exited ${code}`));
+    child.on("exit", (code,signal) => {
+      if (code !== 0) return reject(new Error(`seed ${SEEDS[i]} exited ${signal ?? code}`));
       console.log(`  seed ${SEEDS[i]} done in ${((Date.now() - t1) / 60000).toFixed(1)} min`);
       one().then(resolve, reject);
     });
@@ -468,15 +479,19 @@ async function measureAll() {
   const out = {};
   for (const f of dumps) {
     const { rows } = JSON.parse(readFileSync(f, "utf8"));
+    unlinkSync(f);
     for (const [k, v] of Object.entries(rows)) (out[k] ??= []).push(...v);
   }
   console.log(`  measured in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
   return out;
 }
 
+if(!Number.isSafeInteger(MONTHS)||MONTHS<1||new Set(SEEDS).size!==SEEDS.length||SEEDS.some(x=>!Number.isInteger(x)||x<=0||x>0xffffffff)) throw Error("invalid horizon or seeds");
+if(process.env.BASELINE_JOBS && !(Number.isSafeInteger(+process.env.BASELINE_JOBS)&&+process.env.BASELINE_JOBS>0)) throw Error("invalid BASELINE_JOBS");
 const rows = await measureAll();
+if(!Object.keys(rows).length || Object.values(rows).some(a=>a.length!==SEEDS.length||!a.every(Number.isFinite))) throw Error("incomplete measurements");
 if (process.env.DUMP) {
-  writeFileSync(process.env.DUMP, JSON.stringify({ seeds: SEEDS, rows }) + "\n");
+  writeFileSync(process.env.DUMP, JSON.stringify({ seeds: SEEDS, scenario:{city:CITY,citySeed:CITY_SEED,plan:PLAN??null,months:MONTHS,where:process.env.WHERE!=="0"}, rows }) + "\n");
   if (!process.env.BASELINE_CHILD) console.log(`  wrote ${process.env.DUMP}`);
   process.exit(0);
 }
@@ -488,7 +503,9 @@ let commit = "unknown";
 try { commit = execSync("git rev-parse --short HEAD", { cwd: ROOT }).toString().trim(); } catch { /* not a repo */ }
 
 if (mode === "write") {
-  writeFileSync(FILE, JSON.stringify({ commit, city: CITY, citySeed: CITY_SEED, seeds: SEEDS, months: 300, metrics: now }, null, 2) + "\n");
+  if(process.argv.length>2 || process.env.SEEDS || process.env.MONTHS || process.env.PLAN || process.env.CITY_SEED) throw Error("custom runs must use DUMP or --check");
+  if (existsSync(FILE)) throw Error("historical baseline protected. Export a separate DUMP for review");
+  writeFileSync(FILE, JSON.stringify({ commit, city: CITY, citySeed: CITY_SEED, seeds: SEEDS, months: MONTHS, metrics: now }, null, 2) + "\n");
   console.log(`\n  wrote BASELINE.json at ${commit} — ${Object.keys(now).length} metrics\n`);
   for (const [k, v] of Object.entries(now)) console.log(`  ${k.padEnd(28)}${String(v).padStart(14)}`);
   console.log("");
@@ -500,13 +517,16 @@ if (!existsSync(FILE)) {
   process.exit(1);
 }
 const was = JSON.parse(readFileSync(FILE, "utf8"));
+const comparable=was.months===MONTHS && was.citySeed===CITY_SEED && was.city===CITY && !PLAN && JSON.stringify(SEEDS)===JSON.stringify(was.seeds);
+if(!comparable || process.env.WHERE==="0") { console.warn("DIAGNOSTIC ONLY: inputs differ from historical baseline"); process.exitCode=1; }
 console.log(`\n  BASELINE ${was.commit} -> now ${commit}\n`);
 console.log(`  ${"metric".padEnd(28)}${"baseline".padStart(14)}${"now".padStart(14)}${"change".padStart(11)}`);
 const moved = [];
 for (const k of Object.keys({ ...was.metrics, ...now })) {
   const a = was.metrics[k], b = now[k];
   if (a === undefined) { console.log(`  ${k.padEnd(28)}${"—".padStart(14)}${String(b).padStart(14)}${"NEW".padStart(11)}`); continue; }
-  if (b === undefined) { console.log(`  ${k.padEnd(28)}${String(a).padStart(14)}${"—".padStart(14)}${"GONE".padStart(11)}`); moved.push(k); continue; }
+  if (b === undefined) { process.exitCode=1; console.log(`  ${k.padEnd(28)}${String(a).padStart(14)}${"—".padStart(14)}${"GONE".padStart(11)}`); moved.push(k); continue; }
+  if(!Number.isFinite(a)) throw Error("invalid historical observation "+k);
   const d = a === 0 ? (b === 0 ? 0 : Infinity) : (b - a) / Math.abs(a);
   const flag = Math.abs(d) < 0.005 ? "" : `${(d * 100).toFixed(1)}%`;
   console.log(`  ${k.padEnd(28)}${String(a).padStart(14)}${String(b).padStart(14)}${flag.padStart(11)}`);

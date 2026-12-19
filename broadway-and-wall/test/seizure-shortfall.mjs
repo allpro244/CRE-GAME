@@ -1,6 +1,6 @@
 // A SEIZURE THAT DOES NOT COVER THE MORTGAGE — who pays the difference.
 //
-//   pnpm engine && node test/seizure-shortfall.mjs
+//   node test/seizure-shortfall.mjs
 //
 // The creditors' sale (sim.ts, the insolvency waterfall) states its own rule:
 // what the sale does not cover is "the lender's loss on non-recourse paper
@@ -23,19 +23,18 @@
 //                  lender charges off nothing
 //   with a mezz    the junior writes off its whole claim before the senior
 //                  loses a dollar (the July sale's waterfall, auction.ts)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const K = (x) => `${x < 0 ? "-" : ""}$${Math.round(Math.abs(x) / 1000)}K`;
-const clone = (x) => JSON.parse(JSON.stringify(x));
+const clone = (x) => structuredClone(x);
 const TOL = 2;   // rounding at the edge of a dollar
 
 // One let building bought with a note, then the note written up to well over
@@ -66,7 +65,7 @@ function run(g0, bbl, { recourse, seize, mezz = 0 }) {
   // A mezz behind the senior: Cordage's note, on the senior's own terms.
   if (mezz > 0) g.holdings[bbl].mezz = { ...g.holdings[bbl].loan, holder: "Cordage Debt Partners", balance: mezz, principal: mezz, recourse: false, monthlyPmt: Math.round(mezz * 0.01) };
   const mezzOff0 = E.lenderByName(g, "Cordage Debt Partners")?.chargeOffsTotal ?? 0;
-  const claim = mezz > 0 ? E.stackPayoff(g.holdings[bbl], g.month + 1, g.econ) : null;
+  const claim = mezz > 0 ? E.mezzPayoff(g,bbl,g.month+1) : null;
   g.insolventMs = seize ? 11 : 0; g.underwaterMs = seize ? 11 : 0;
   const lender = g.holdings[bbl].loan.holder ?? E.productById(g.holdings[bbl].loan.product).lender;
   const deposits = E.depositsOn(g.holdings[bbl]);
@@ -127,6 +126,7 @@ for (const seed of (process.env.SEEDS ?? "4242,11").split(",").map(Number)) {
   // mezz smaller than the net walked away whole while the bank ate its share.
   const mzRun = run(g, bbl, { recourse: false, seize: true, mezz: 300_000 });
   mzRun.chargedOff -= ctl.chargedOff; mzRun.mezzOff -= ctl.mezzOff;
+  check(!!mzRun.ex,"the mezzanine seizure reached a forced exit");
   if (mzRun.ex) {
     const mzClaim = mzRun.claim.mezzBal + mzRun.claim.mezzPenalty;
     const hole = mzRun.chargedOff + mzRun.mezzOff;

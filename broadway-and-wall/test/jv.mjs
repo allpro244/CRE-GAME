@@ -7,16 +7,19 @@
 // the capital, and only then the promote — and the sponsor's net worth holds
 // what that waterfall would pay them, not the vehicle's buildings at 100%.
 //
-//   pnpm engine && node test/jv.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/jv.mjs
+import {creditEngine} from "./credit-engine.mjs";
+import {readFileSync} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
+const rules=readFileSync(new URL("../engine-rs/src/actions/jv.rs",import.meta.url),"utf8");
+const terms=Object.fromEntries([...rules.matchAll(/^const (JV_DEAL_COST|JV_MINORITY_DISCOUNT): f64 = ([0-9.]+);/gm)].map(m=>[m[1],Number(m[2])]));
+if(Object.keys(terms).length!==2)throw Error("missing Rust JV terms");
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const K = (x) => `$${Math.round(x / 1e3).toLocaleString()}K`;
@@ -41,7 +44,7 @@ for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 
 const q = E.stakeQuote(g, parcels, bbl, 0.25);
 check(q.ok, `a quote on 25%: equity ${K(q.equity)}, they pay ${K(q.price)}, tax ${K(q.tax)}${q.why ? " — " + q.why : ""}`);
-check(Math.abs(q.price - q.equity * 0.25 * (1 - E.JV_MINORITY_DISCOUNT) * (1 - E.JV_DEAL_COST)) < 2, "priced at the pro-rata equity less the minority discount and counsel");
+check(Math.abs(q.price - q.equity * 0.25 * (1 - terms.JV_MINORITY_DISCOUNT) * (1 - terms.JV_DEAL_COST)) < 2, "priced at the pro-rata equity less the minority discount and counsel");
 check(!E.stakeQuote(g, parcels, bbl, 0.6).ok, "a controlling stake is not on offer");
 const nw0 = E.netWorth(g, parcels), cash0 = g.cash, led0 = ledger(g);
 const r = E.sellStake(g, parcels, bbl, 0.25);
@@ -50,6 +53,15 @@ const g1 = r.s;
 check(Math.abs((g1.cash - cash0) - q.toOwner) < 2 && Math.abs((ledger(g1) - led0) - (g1.cash - cash0)) < 2, `cash rises by the quote (${K(g1.cash - cash0)}) and it is on the ledger`);
 const give = q.equity * 0.25 - q.price;
 const dNw = E.netWorth(g1, parcels) - nw0;
+// Selling an interest changes the owner's basis. It should not also
+// reprice the entire building when computing the remaining equity.
+const mark0=E.ownedHoldingValue(g,parcels,g.holdings[bbl]);
+const mark1=E.ownedHoldingValue(g1,parcels,g1.holdings[bbl]);
+console.log("JV attribution",JSON.stringify({seed:12007,bbl,month:g.month,
+  basisBefore:g.holdings[bbl].costBasis,basisAfter:g1.holdings[bbl].costBasis,
+  appraisalYear:g.holdings[bbl].yrApprY??null,mark0,mark1,loan:g.holdings[bbl].loan.balance,
+  equity:q.equity,price:q.price,tax:q.tax,netWorthChange:dNw,expected:-give-q.tax,
+  retainedMarkChange:(mark1-mark0)*0.75}));
 check(Math.abs(dNw + give + q.tax) < Math.max(5_000, 0.02 * (give + q.tax)), `net worth moves by the discount, counsel and tax: ${K(dNw)} against ${K(give + q.tax)}`);
 
 // guards
@@ -65,6 +77,7 @@ const dist0 = book(g1, "lpDistributed"), call0 = book(g1, "lpCalled");
 for (let m = 0; m < 24; m++) {
   const p0 = pos(g2), l0 = ledger(g2);
   g2 = E.advanceMonth(g2, parcels, bbls, adjacency);
+  if(g2.month!==g1.month+m+1) throw Error("JV clock stopped");
   drift = Math.max(drift, Math.abs((pos(g2) - p0) - (ledger(g2) - l0)));
 }
 check(drift < 5, `24 months reconcile to the ledger (worst month $${drift.toFixed(2)})`);
@@ -88,7 +101,7 @@ check(Math.abs((ledger(rb.s) - ledger(g2)) - (pos(rb.s) - pos(g2))) < 2, "the bu
 check(!E.paydownLoan(rb.s, parcels, bbl, 1000).err, "and the decisions are yours again");
 
 console.log("\nTHE FUND'S WATERFALL\n");
-const f = { called: 10_000_000, gpCommit: 300_000, prefAccrued: 400_000, capReturned: 0, promote: 0.2 };
+const f = { raisedM:0, size:10_000_000, uncalled:0, cash:0, distributed:0, promotePaid:0, investEndM:60, lifeEndM:120, pref:0.08, called: 10_000_000, gpCommit: 300_000, prefAccrued: 400_000, capReturned: 0, promote: 0.2 };
 const w1 = E.waterfall(f, 5_000_000);
 check(w1.pref === 400_000 && w1.capital === 4_600_000 && w1.promote === 0, `$5M out of a $10M fund: pref ${K(w1.pref)}, capital ${K(w1.capital)}, promote ${K(w1.promote)} — no promote before the capital is back`);
 const w2 = E.waterfall(f, 12_000_000);

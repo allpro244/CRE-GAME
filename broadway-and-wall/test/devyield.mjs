@@ -22,9 +22,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: B0, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+let parcels, bbls;
 const M = (n) => `$${(n / 1e6).toFixed(1)}M`;
 
 const USES = (process.env.USE ?? "office,multifamily,retail,industrial").split(",");
@@ -33,6 +35,7 @@ const HOLD_Y = Number(process.env.HOLDY ?? 20);
 const PCTS = [0.0, 0.25, 0.5, 0.75];
 
 function base() {
+  parcels=structuredClone(P0); bbls=[...B0];
   let g = E.firstListings(E.newGame(SEED, parcels), parcels, bbls);
   return { ...g, cash: g.cash + 400e6 };
 }

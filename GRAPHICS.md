@@ -187,3 +187,17 @@ On an RTX 5070 Ti, compare native TAA, native FSR 2, DLAA and DLSS Quality at ma
 - The first grade clipped 159,097 red samples in the sunset. The revised roll-off restores the control count of 5,644. The test rejects a rise above 0.1% of the frame in any channel.
 - Over 13 pan frames, mean rib contrast increased from 36.64 to 46.44. No samples fell below 10. The motion test warned about higher absolute variation (mean 1.86 to 2.10 and p95 4.36 to 5.08). Check shimmer on hardware before promotion.
 - Both AA crops use the new finish and automatic sharpening for each mode. Their original control images match byte for byte. Native FSR 2 at 100% with TAA disabled used 1,346 MiB and 5,508 calls versus 1,259 MiB and 5,466 calls with the new TAA finish. Small roof edges look harsher. Native FSR 2 remains optional and was only tested at a fixed pose.
+
+## Build Desk design fidelity
+
+The desktop studio and job viewer request a private Godot viewport. It draws the delivered building via the same dynamic item conversion and cell builder as the city. Camera changes reuse the existing geometry. The viewport borrows city materials and sun lighting and places the design on its parcel with a five-metre grid. Street traffic, surrounding buildings, weather overlays and the full-screen city grade are excluded. The standalone viewer is retained for disconnected clients or if a frame fails or takes over eight seconds.
+
+The page requests at most 12 preview frames per second, with one outstanding request and a 960 px long-edge limit. These are bandwidth limits. Actual Windows WebView frame time and GPU readback cost still need measurement. Confirm on desktop that spinning, dragging, zooming, switching lots, closing the desk and reopening a construction job behave normally.
+
+[Matched Godot captures](https://github.com/allpro244/CRE-GAME/actions/runs/50433382239) use the same test parcel, lighting, preview rig and cameras for f394960 and 2bb8217. They isolate renderer changes. The earlier desktop viewer itself is not shown. The upper image in each pair is the old renderer.
+
+- [Recessed loggias and trim](broadway-and-wall/prototypes/street-block/shots/build-desk/residences.jpg)
+- [Green roof and crown](broadway-and-wall/prototypes/street-block/shots/build-desk/aerial.jpg)
+- [Stepped office with glass bays and upper cladding](broadway-and-wall/prototypes/street-block/shots/build-desk/office.jpg)
+
+Run `node prototypes/street-block/tools/desk-validation.mjs` from broadway-and-wall for fit rules, legacy material aliases and preview/delivery payload equality. Run the headless Godot checks in tools/check-desk.gd and tools/check-preview.gd on an imported shell project. The latter also accepts `-- --pictures=DIR` with a rendering device to exercise JPEG capture.

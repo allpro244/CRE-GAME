@@ -1,4 +1,4 @@
-name: Facade motion review
+name: Build Desk review
 on:
   push:
     branches: [review/facade-motion]
@@ -7,10 +7,6 @@ permissions:
   contents: read
 jobs:
   compare:
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [pan, golden, rain, glazing, native]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -38,9 +34,6 @@ jobs:
             unzip -qo /tmp/g.zip -d ~/tools
           fi
           sudo install ~/tools/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
-          npm install --prefix /tmp/libs esbuild@0.28.1 earcut@3.2.3
-          NODE_PATH=/tmp/libs/node_modules /tmp/libs/node_modules/.bin/esbuild tools/payload-cli.ts --bundle --platform=node --format=esm --alias:@="$PWD/../../src" --outfile=/tmp/payload.mjs
-          node /tmp/payload.mjs 20261216 classic city metropolis /tmp/city.json
           if [ ! -x ~/tools/blender-5.3.1-linux-x64/blender ]; then
             curl -fLsS --retry 3 --retry-all-errors https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz -o /tmp/b.tar.xz
             tar xJf /tmp/b.tar.xz -C ~/tools
@@ -48,36 +41,30 @@ jobs:
           ~/tools/blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python blender/street_kit.py
           sh tools/fetch-assets.sh
           bash tools/shell-dev.sh /tmp/dev
-      - name: Matched motion control and candidate
-        env:
-          REVIEW_RENDERER: forward_plus
+      - name: Matched Godot desk previews and design checks
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
-          mkdir /tmp/images
-          git fetch --depth=1 origin 9ddeb45f31301afa7d68e9f9c9a277063a1a2d55
-          # Keep capture tooling identical. Swap all changed renderer inputs
-          # and their assertions around the imported assets.
-          inputs=(godot/{city.gd,atmosphere.gd} tools/check-lighting.gd)
-          git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
-          git restore --source=HEAD --worktree -- "${inputs[@]}"
-          REVIEW_NATIVE=1 bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
-          # Native FSR2 allocates its own temporal history. Record its
-          # counters separately from the native TAA finish budget.
-          if [[ "${{ matrix.profile }}" == native ]]; then
-            grep -F "SHOT resolve mode=0 taa=true scale=1" /tmp/images/control/native.log
-            grep -F "SHOT resolve mode=2 taa=false scale=1" /tmp/images/candidate/native.log
-          else
-            python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --city-finish --tolerance 0.5
-          fi
-          case "${{ matrix.profile }}" in
-            pan|push) /usr/bin/python3 tools/measure-ribs.py /tmp/images "${{ matrix.profile }}" ;;
-          esac
+          mkdir -p /tmp/images/{control,candidate}
+          git fetch --depth=1 origin f394960461831f4e6c4379f8cdd5bfd7a385f2bc
+          for test in check-desk check-preview check-skyline check-lighting; do
+            timeout 80 godot --headless --path /tmp/dev --script "$PWD/tools/$test.gd" 2>&1 | tee "/tmp/images/$test.log"
+            ! grep -E 'ERROR:|failures=[1-9]' "/tmp/images/$test.log" || exit 1
+          done
+          # Use the new capture harness on both revisions to isolate the
+          # renderer's interpretation of exactly the same player choices.
+          for side in control candidate; do
+            revision=HEAD
+            if [[ $side == control ]]; then revision=FETCH_HEAD; fi
+            git restore --source="$revision" --worktree -- godot/world.gd
+            timeout 480 xvfb-run -a godot --path /tmp/dev --rendering-method forward_plus --audio-driver Dummy --resolution 800x720 --script "$PWD/tools/check-preview.gd" -- --pictures=/tmp/images/$side 2>&1 | tee /tmp/images/$side.log
+            ! grep 'ERROR:' /tmp/images/$side.log || exit 1
+            for name in residences aerial office; do test -s /tmp/images/$side/$name.jpg; done
+          done
+          for name in residences aerial office; do
+            if cmp -s /tmp/images/{control,candidate}/$name.jpg; then exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: facade-motion-${{ matrix.profile }}
-          path: |
-            /tmp/images/*/*.png
-            /tmp/images/*/*.txt
-            /tmp/images/*/*.log
+          name: build-desk
+          path: /tmp/images/

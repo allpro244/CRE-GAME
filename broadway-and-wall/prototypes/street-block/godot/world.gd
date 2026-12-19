@@ -96,6 +96,7 @@ func _make_materials() -> void:
 # ------------------------------------------------------------------ mesh helpers
 
 class MB:
+	var desk_trim := Color.TRANSPARENT
 	# triangles grouped by material; winding fixed from the intended normal
 	var surf := {}   # material (or [material, tile] when tiled) -> {v, n, uv, uv2, c}
 	# tile > 0: triangles are grouped by the square of this size their first corner is in, and
@@ -1845,7 +1846,7 @@ func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Col
 				_band(mb,guard,[true,true,true,false],z,z+0.92,0.06,steel)
 				_band(mb,guard,[true,true,true,false],z+0.92,z+1.01,0.09,coping)
 
-func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1) -> void:
+func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false) -> void:
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
@@ -1864,7 +1865,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
 		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
 	var tc: Color = si["trim"]
-	var bc := Color(tc.r * k, tc.g * k, tc.b * k)
+	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
 	if old:
 		wear = max(wear, 0.6)
@@ -1900,7 +1901,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		hid.append(h_)
 		street.append(cv < top - 1.0 and not h_)
 		open.append(cv <= 0.0 and not h_)
-	if player_windows and fam.get_slice("#",0)=="parksouth" and not slab:
+	if player_windows and fam.get_slice("#",0)=="parksouth" and not slab and not loggias:
 		_park_decks(mb,ring,street,party,base,top,fam,(gk & 15)==G_LOBBY,final_tier)
 	# the door goes in the middle of the longest open wall (a row house's to one side)
 	var door_wall := -1
@@ -1938,13 +1939,14 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
 		var y1 := top + para
-		var fitted: bool = player_windows and street[i] and not party[i] and L>=2.0 and ROW_WINDOWS.has(fam.get_slice("#",0))
+		var recessed: bool = loggias and street[i] and not party[i] and L>=3.0*si.bay and top-maxf(base,2.0*si.fh)>=si.fh-0.01
+		var fitted: bool = not recessed and player_windows and street[i] and not party[i] and L>=2.0 and ROW_WINDOWS.has(fam.get_slice("#",0))
 		# Seeds are in [0,1]. Offset marks walls with actual Blender surrounds.
 		var wall_seed := tint.a + (2.0 if fitted else 0.0) + (4.0 if office else 0.0)
 		# Loading walls have no entrance coordinate. Reserve -2 for kit docks.
 		if player_windows and g==G_LOADING and fam.get_slice("#",0) in WORKS:
 			door_at=-2.0
-		var fronts := _fronts(L,fam) if player_windows and door_at>=0 and g==G_DOOR else 1
+		var fronts := _fronts(L,fam) if not recessed and player_windows and door_at>=0 and g==G_DOOR else 1
 		var width := L/fronts
 		var tangent_dir := e/L
 		for j in fronts:
@@ -1961,6 +1963,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					var at := start_pt+tangent_dir*door_at
 					_finish("Portal",g3(at.x,at.y,0.0),tangent_dir)
 					_finish("Scroll",g3(at.x,at.y,KERB_H-0.05),tangent_dir)
+			if recessed:
+				_loggia_wall(mb,ring,start_pt,tangent_dir,width,base,top,y1,si,col,Color(fid,float(g),door_at,wall_seed),c1,bc)
+				continue
 			mb.wquad(wall_mat, g3(start_pt.x, start_pt.y, base), g3(end_pt.x, end_pt.y, base), g3(end_pt.x, end_pt.y, y1), g3(start_pt.x, start_pt.y, y1), n,
 				[Vector2(0, base), Vector2(width, base), Vector2(width, y1), Vector2(0, y1)], Vector2(width, top), col,
 				Color(fid, float(g), door_at, wall_seed), c1)
@@ -1973,6 +1978,11 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					nb if lens[(i+1)%N]>=1.65 else (nb+n).normalized())
 			if fitted:
 				_row_windows(mb,start_pt,end_pt-start_pt,base,top,fam,tint.a,bc,wc,i==door_wall and is_roof and fam.begins_with("queenanne"),balconies)
+		if recessed:
+			# Applied kit would span the opening.
+			if para>0.25:
+				mb.quad(band_mat,g3(p.x,p.y,top),g3(q.x,q.y,top),g3(q.x,q.y,y1),g3(p.x,p.y,y1),-n,ZUV,Vector2.ZERO,wc*0.8)
+			continue
 		if i == door_wall and is_roof and fam.begins_with("queenanne") and top >= 2.0 * FLOOR_M:
 			# A canted oriel over the entrance. Align the glass with the main floor grid.
 			var mid := (p + q) * 0.5
@@ -2052,12 +2062,14 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var cap := _lin("cfcac0") if wc.get_luminance() < 0.35 else _lin("6c7074")   # the coping stands out from the wall
 		if si["kind"] in [FAC.K_PRECAST, FAC.K_CONTEMP, FAC.K_METAL, FAC.K_MIDC, FAC.K_RIBBON, FAC.K_GRID]:
 			cap = _lin("9aa0a4")   # aluminium flashing
+		if mb.desk_trim.a>0: cap = bc
 		if fam=="fluted#steel":
 			_band(mb,ring,all,top-0.12,top+para+0.06,0.12,bc,0,true)
 		else:
 			_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.12, cap)
 	if is_roof:
 		var pc := wc.lerp(bc,0.42) if fam.begins_with("italianate") else _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
+		if mb.desk_trim.a>0: pc = bc
 		match si["corn"]:
 			"bracket":
 				# a pressed-metal cornice, painted: frieze, bed moulding, deep corona, a cap
@@ -2418,7 +2430,7 @@ var dyn_props: Dictionary = {}    # bbl -> [[kind, at, yaw]]
 var dyn_prop_mmis: Dictionary = {}   # kind -> [MultiMeshInstance3D per part]
 var dyn_props_dirty := false
 
-func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, year: int, gk: int, force_balc := false) -> void:
+func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, year: int, gk: int, force_balc := false, loggias := false) -> void:
 	var bbl := str(it["bbl"])
 	ring = _ccw(ring)
 	var opens := []
@@ -2431,7 +2443,7 @@ func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, y
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var sink := []
 	# Historic balconies are fitted to individual openings by _row_windows.
-	if not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and fam.get_slice("#",0) not in DISTRICT and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
+	if not loggias and not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and fam.get_slice("#",0) not in DISTRICT and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
 		_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
 			fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
 	if (gk & 15) == G_DOOR and not opens.is_empty() and opens[0][0] > 3.5 and si["kind"] in STOOP_KINDS:
@@ -3402,8 +3414,21 @@ func _wall_kit(b: Dictionary) -> void:
 			k += 1
 
 
-# A building the game changed: a job site (prog < 1) or a finished building, on the lot's footprint.
+# Match LookPicker.paintCss, including Stone at index zero. The mesh builder
+# can contain many lots. Keep overrides scoped to a single job and its kit.
+const DESK_TRIM := ["d6cebe", "5a7156", "403e3d", "d2885f", "aba598"]
+
 func _dyn_building(mb: MB, it: Dictionary) -> void:
+	var design = it.get("design")
+	var paint = design.get("trim") if design is Dictionary else null
+	if (paint is int or paint is float) and paint>=0 and paint<DESK_TRIM.size() and paint==floorf(paint):
+		mb.desk_trim = _lin(DESK_TRIM[int(paint)])
+	_draw_dyn_building(mb,it)
+	mb.desk_trim = Color.TRANSPARENT
+
+
+# A building the game changed: a job site (prog < 1) or a finished building, on the lot's footprint.
+func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	var bbl := str(it["bbl"])
 	var lot: PackedVector2Array = lot_ring.get(bbl, PackedVector2Array())
 	if lot.size() < 3:
@@ -3480,7 +3505,11 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			spans.append([ring, 0.0, h])
 		var si: Dictionary = style_info.get(fam, style_info["brick"])
 		var fh: float = si["fh"]
-		var balconies: bool = "balconies" == str(d.get("depth", "")) or (d.get("depthAdd") is Array and (d["depthAdd"] as Array).has("balconies"))
+		var loggias: bool = d.get("depth") == "loggias"
+		var balconies: bool = not loggias and (d.get("depth") == "balconies" or (d.get("depthAdd") is Array and (d["depthAdd"] as Array).has("balconies")))
+		var second: Dictionary = d.second if d.get("second") is Dictionary else {}
+		var other := str(second.get("facade",""))
+		if not style_info.has(other): other = fam
 		var office := str(it["cls"])=="office"
 		var highest := _highest_tier(spans)
 		var top_ring: PackedVector2Array = spans[highest][0]
@@ -3494,32 +3523,45 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 			var z1: float = spans[k][2]
 			var last: bool = k == highest
 			var roofed: bool = not (last and pitched)
-			if z0 < 0.5 and base_k in ["stone", "columns", "arcade"] and z1 > fh * 2.0:
+			# Replace the highest two storeys in place. A second shell would
+			# overlap the primary roof and leave window surrounds poking through.
+			if last and second.get("at")=="top" and other!=fam:
+				var cut := maxf(maxf(z0,fh),z1-2.0*fh)
+				if z0<0.5 and base_k=="columns": cut = maxf(cut,3.0*fh)
+				_volume(mb,tr,cut,z1,other,tint,false,false,roofed,G_NONE,year,bbl,-1,true,true,balconies,office,false,false,deck,loggias)
+				top_ring = tr
+				_depth(mb,tr,cut,z1,fh,d,other,tint,year,bbl)
+				if cut<=z0+0.01:
+					continue
+				z1 = cut
+				roofed = false
+				last = false
+			if z0 < 0.5 and base_k in ["stone", "columns", "arcade"] and z1 >= fh * 2.0 - 0.01 and (base_k!="columns" or z1>fh*2.0+0.01):
 				# THE BASE THEY CHOSE: a rusticated stone ground floor, or the lobby set back behind columns
 				var bh: float = fh * (2.0 if base_k == "columns" else 1.0)
 				if base_k == "stone":
-					_volume(mb, tr, 0.0, fh, "stone", tint, (gk & 15) == G_SHOP, false, false, gk, year, bbl, -1, true, false, false, office)
+					_volume(mb, tr, 0.0, fh, "beaux", tint, (gk & 15) == G_SHOP, false, false, gk, year, bbl, -1, true, false, false, office)
 				else:
 					var inner := Geometry2D.offset_polygon(tr, -3.0)
 					if not inner.is_empty():
 						_volume(mb, _ccw(inner[0]), 0.0, bh, fam, tint, false, false, false, gk, year, bbl, -1, true, false, false, office)
 						_arcade(mb, tr, {"inset": _ccw(inner[0]), "h": bh, "fh": fh}, tint, fam)
-				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"], false, deck if last else -1)
+				_volume(mb, tr, bh if base_k != "stone" else fh, z1, fam, tint, false, false, roofed, G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"], false, deck if last else -1, loggias)
 			else:
-				_volume(mb, tr, z0, z1, fam, tint, false, false, roofed, gk if z0 < 0.5 else G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"], false, deck if last else -1)
+				_volume(mb, tr, z0, z1, fam, tint, false, false, roofed, gk if z0 < 0.5 else G_NONE, year, bbl, -1, last, true, balconies, office, corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"], false, deck if last else -1, loggias)
 			_depth(mb, tr, z0, z1, fh, d, fam, tint, year, bbl)
-			if z0 < 0.5 and d.get("second") is Dictionary:
-				_second(mb, tr, z1, fh, d["second"], fam, tint, year, bbl)
+			if z0 < 0.5 and not second.is_empty() and second.get("at")!="top":
+				_second(mb, tr, z1, fh, second, fam, tint, year, bbl)
 			if last: top_ring = tr
 		if corner == "tower":
-			_corner_tower(mb, top_ring, spans[0][2], fh, fam, tint, year, bbl)
+			_corner_tower(mb, top_ring, spans[highest][1], spans[highest][2], fh, other, tint, year, bbl, office)
 		if not pitched and roof=="" and fam.begins_with("beaux") and str(d.get("crown",""))=="":
 			_mansard(mb,top_ring,h,3.7,1.52,_lin("638881" if fam=="beaux" else "374054"))
 		if pitched:
 			_pitched(mb, top_ring, h, roof, fh, tint)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
-		_dyn_kit(it, ring, fam, h, year, gk, balconies)
+		_dyn_kit(it, ring, fam, h, year, gk, balconies, loggias)
 		var crown := str(d.get("crown", ""))
 		if crown != "" and crown != "none" and not pitched:
 			_named_crown(mb, crown, top_ring, h, fam, tint, year)
@@ -3562,7 +3604,7 @@ func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
 
 # A CORNER TOWER: a square volume standing proud of both fronts at the most right-angled street
 # corner, rising a storey and a half over the roof
-func _corner_tower(mb: MB, ring: PackedVector2Array, top: float, fh: float, fam: String, tint: Color, year: int, bbl: String) -> void:
+func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh: float, fam: String, tint: Color, year: int, bbl: String, office: bool) -> void:
 	var r := _ccw(ring)
 	var N := r.size()
 	var best := -1
@@ -3579,7 +3621,7 @@ func _corner_tower(mb: MB, ring: PackedVector2Array, top: float, fh: float, fam:
 	var s: float = clampf(sqrt(_area(r)) * 0.22, 4.0, 8.0)
 	var o := -(u + v).normalized() * 0.6   # proud of both fronts
 	var sq := PackedVector2Array([b + o, b + o + v * s, b + o + v * s + u * s, b + o + u * s])
-	_volume(mb, _ccw(sq), 0.0, top + fh * 1.5, fam, tint, false, false, true, G_NONE, year, bbl)
+	_volume(mb, _ccw(sq), base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office)
 
 
 # Factory north lights. Divide the long edge evenly to avoid a thin
@@ -3658,14 +3700,14 @@ func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: fl
 
 # THE FRONT'S DEPTH (BuildingDesign.depth and depthAdd): floor bands (white slab-edge ledges), a
 # deep grid (piers and bands: an egg-crate), window frames (a finer grid), pop-out bays (glass boxes
-# up the street fronts); balconies and loggias are the wall kit's balconies (_dyn_kit: forced)
+# up the street fronts). Loggias cut into the wall itself in _loggia_wall.
 func _depth(mb: MB, ring: PackedVector2Array, z0: float, z1: float, fh: float, d: Dictionary, fam: String, tint: Color, year: int, bbl: String) -> void:
 	var depth := str(d.get("depth", ""))
 	var adds: Array = d.get("depthAdd", []) if d.get("depthAdd") is Array else []
 	var all := []
 	for v in ring: all.append(true)
-	var white := _lin("e8e6e0")
-	var trim: Color = style_info.get(fam, style_info["brick"])["trim"]
+	var white := mb.desk_trim if mb.desk_trim.a>0 else _lin("e8e6e0")
+	var trim: Color = mb.desk_trim if mb.desk_trim.a>0 else style_info.get(fam, style_info["brick"])["trim"]
 	var y := ceilf((z0 + 0.5) / fh) * fh
 	if depth in ["bands", "grid", "frames"] or adds.has("bands"):
 		var t: float = 0.3 if depth == "grid" else (0.12 if depth == "frames" else 0.22)
@@ -3680,20 +3722,22 @@ func _depth(mb: MB, ring: PackedVector2Array, z0: float, z1: float, fh: float, d
 		for i in r.size():
 			var p := r[i]; var q := r[(i + 1) % r.size()]
 			var L := p.distance_to(q)
-			if L < 8.0 or _cover(p, q, 0.0) > 0.0:
+			if L < 8.0 or _cover(p, q, z0) > 0.0:
 				continue
 			var t := (q - p) / L
 			var n := Vector2(t.y, -t.x)
-			var k := int(L / 7.0)
-			for j in k:
-				var mid := p + t * (L * (j + 0.5) / k)
-				var box := PackedVector2Array([mid - t * 1.2, mid + t * 1.2, mid + t * 1.2 + n * 0.9, mid - t * 1.2 + n * 0.9])
-				_volume(mb, _ccw(box), maxf(z0, fh), z1 - fh * 0.5, "glass", tint, false, false, true, G_NONE, year)
+			var loggias: bool = depth=="loggias"
+			var count := floori(L/style_info[fam].bay) if loggias else int(L/7.0)
+			for j in range(0,count,2 if loggias else 1):
+				var mid := p + t * (L * (j + 0.5) / count)
+				var half := t*minf(1.2,0.42*L/count)
+				var box := PackedVector2Array([mid-half,mid+half,mid+half+n*0.9,mid-half+n*0.9])
+				_volume(mb, _ccw(box), maxf(z0, fh), z1 - fh, "harbor", tint, false, false, true, G_NONE, year, bbl)
 
 
 # A SECOND MATERIAL (BuildingDesign.second): whole bays of the street fronts clad in another facade,
 # standing a little proud: the bays at each corner, a centre section, alternate pairs as stripes, or
-# the top floors
+# the top floors (split in _draw_dyn_building)
 func _second(mb: MB, ring: PackedVector2Array, top: float, fh: float, sec: Dictionary, fam: String, tint: Color, year: int, bbl: String) -> void:
 	var f2 := str(sec.get("facade", ""))
 	if not style_info.has(f2):
@@ -3701,12 +3745,6 @@ func _second(mb: MB, ring: PackedVector2Array, top: float, fh: float, sec: Dicti
 	if not style_info.has(f2) or f2 == fam:
 		return
 	var at := str(sec.get("at", "corners"))
-	if at == "top":
-		var off := Geometry2D.offset_polygon(_ccw(ring), 0.15)
-		var z0: float = maxf(fh, top - maxf(2.0, roundf((top / fh) * 0.25)) * fh)
-		if not off.is_empty():
-			_volume(mb, _ccw(off[0]), z0, top, f2, tint, false, false, true, G_NONE, year)
-		return
 	var r := _ccw(ring)
 	for i in r.size():
 		var p := r[i]; var q := r[(i + 1) % r.size()]
@@ -3848,7 +3886,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 		return
 	var si: Dictionary = style_info.get(fam, {})
 	var fh: float = si.get("fh", 3.5)
-	var trim: Color = si.get("trim", _lin("d8d2c4"))
+	var trim: Color = mb.desk_trim if mb.desk_trim.a>0 else si.get("trim", _lin("d8d2c4"))
 	var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
 	var side := sqrt(_area(ring))
 	var c := _centroid(ring)
@@ -3875,7 +3913,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 			# a glazed box set back on the roof, lit from inside
 			var off := Geometry2D.offset_polygon(ring, -clamp(side * 0.22, 2.0, 6.0))
 			if not off.is_empty():
-				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "glass", tint, false, false, true, G_NONE, year)
+				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "harbor", tint, false, false, true, G_NONE, year)
 		"chateau":
 			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "5f8f7e"][int(tint.g * 2.0) % 2]))
 		"pinnacles":
@@ -4914,3 +4952,50 @@ func _water_mat(shallow: float) -> ShaderMaterial:
 
 func water_materials() -> Array:
 	return water_mats
+
+
+# Recess alternate bays without restarting the facade texture or window grid.
+# Keep corners, the lobby and the roof edge clear.
+func _loggia_wall(mb: MB, ring: PackedVector2Array, p: Vector2, t: Vector2, width: float,
+		base: float, top: float, cap: float, si: Dictionary, wall: Color, data: Color, finish: Color, trim: Color) -> void:
+	var n := Vector2(t.y,-t.x)
+	var normal := Vector3(n.x,0,-n.y)
+	var tangent := Vector3(t.x,0,-t.y)
+	var fh: float = si.fh
+	var start := maxf(base,2.0*fh)
+	var bays := floori(width/si.bay)
+	var span := width/bays
+	var patch := func(x0: float,x1: float,y0: float,y1: float,depth: float):
+		if y1<=y0 or x1<=x0: return
+		var a := p+t*x0-n*depth
+		var b := p+t*x1-n*depth
+		mb.wquad(wall_mat,g3(a.x,a.y,y0),g3(b.x,b.y,y0),g3(b.x,b.y,y1),g3(a.x,a.y,y1),normal,
+			[Vector2(x0,y0),Vector2(x1,y0),Vector2(x1,y1),Vector2(x0,y1)],Vector2(width,top),wall,data,finish)
+	patch.call(0,width,base,start,0)
+	patch.call(0,width,top,cap,0)
+	var cursor := 0.0
+	for j in range(1,bays-1,2):
+		var x0 := (j+0.08)*span
+		var x1 := (j+0.92)*span
+		var a := p+t*x0
+		var b := p+t*x1
+		if not Geometry2D.is_point_in_polygon(a-n*1.5,ring) or not Geometry2D.is_point_in_polygon(b-n*1.5,ring): continue
+		patch.call(cursor,x0,start,top,0)
+		patch.call(x0,x1,start,top,1.35)
+		cursor = x1
+		for v in [a,b]:
+			var inside: Vector2 = v-n*1.35
+			mb.quad(band_mat,g3(v.x,v.y,start),g3(inside.x,inside.y,start),g3(inside.x,inside.y,top),g3(v.x,v.y,top),
+				tangent if v==a else -tangent,ZUV,Vector2.ZERO,trim*0.7)
+		var y := start
+		var left := a-n*0.14
+		var right := b-n*0.14
+		while y < top-0.2:
+			_relief(mb,a-n*1.35,t,(x1-x0)*0.5,x1-x0,y,y+0.16,1.35,trim)
+			var rail_top := minf(y+1.2,top)
+			_relief(mb,left,t,(x1-x0)*0.5,x1-x0,y+0.16,rail_top,0.16,trim)
+			mb.quad(band_mat,g3(left.x,left.y,y+0.16),g3(right.x,right.y,y+0.16),
+				g3(right.x,right.y,rail_top),g3(left.x,left.y,rail_top),-normal,ZUV,Vector2.ZERO,trim)
+			y += fh
+		_relief(mb,a-n*1.35,t,(x1-x0)*0.5,x1-x0,top-0.18,top,1.35,trim)
+	patch.call(cursor,width,start,top,0)

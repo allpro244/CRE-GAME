@@ -24,6 +24,13 @@ var fly_to := {}
 var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
+var desk_view: SubViewport
+
+func _close_desk() -> void:
+	if desk_view:
+		desk_view.queue_free()
+		desk_view = null
+
 var world: Node3D
 var dyn_items: Array = []
 var life: Node3D                 # traffic, people, signs (life.gd), under the world
@@ -203,6 +210,17 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
 	match str(m.get("t", "")):
+		"deskClose":
+			_close_desk()
+		"deskPreview":
+			if not world:
+				_send({"t":"deskFrame","id":m.id})
+				return
+			if not desk_view:
+				desk_view = preload("res://desk_preview.gd").new()
+				add_child(desk_view)
+				desk_view.setup(world,env)
+			desk_view.capture(m,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
@@ -706,6 +724,7 @@ func _load_world() -> void:
 
 
 func _apply_city(payload: Dictionary) -> void:
+	_close_desk()
 	if world:
 		world.queue_free()
 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
@@ -785,6 +804,7 @@ func _signs_delta(m: Dictionary) -> void:
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
 func _clear_city() -> void:
+	_close_desk()
 	if world:
 		world.queue_free()
 		world = null

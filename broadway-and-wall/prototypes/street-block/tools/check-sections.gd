@@ -63,7 +63,7 @@ func inspect(surface: Dictionary, site: bool) -> void:
 	assert(is_equal_approx(upper.x,42.6) and upper.y>50.0)
 	if not site: assert(upper.y>=71.0)
 
-func check_kits() -> void:
+func check_kits() -> bool:
 	var row := {"facade":"italianate","corner":"round","crown":"none"}
 	var wall: Dictionary = draw(row,[],false,true).surf[world.wall_mat]
 	var doors := []
@@ -91,8 +91,9 @@ func check_kits() -> void:
 		assert(pos.y>=42.59 and pos.x>=5.98 and pos.x<=30.02 and pos.z>=-20.02 and pos.z<=-3.98)
 		balconies+=1
 	assert(balconies>0)
+	return true
 
-func check_site() -> void:
+func check_site() -> bool:
 	var site = draw({"facade":"harbor","crown":"lantern"},PLATES,true)
 	var deck: Dictionary = site.surf[world._site_mat("deck")]
 	var wing := false
@@ -108,14 +109,21 @@ func check_site() -> void:
 		assert(wall.v[i].y<71.0)  # no floating lantern one floor before top-out
 		assert(wall.c0[i*4+3]>=4.0 and wall.c1[i*4+3]<0.1)  # office, 2026
 		assert(wall.v[i].distance_to(Vector3.ZERO)>0.5)
+	return true
 
 func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[],"lines":{}}
 	world._make_materials()
 	world.lot_ring.lot = World._ring2(LOT)
-	check_kits()
-	check_site()
+	if not check_kits() or not check_site():
+		world.free()
+		quit(1)
+		return
+	var repeated := {"design":{"sections":[{"facade":"exchange","end":5,"glass":GLASS},
+		{"facade":"exchange","end":12,"glass":GLASS},{"facade":"exchange","end":20,"glass":GLASS}]}}
+	assert(world._finish_spans(repeated,[[World._ring2(LOT),0.0,71.0]],"exchange").size()==1)
+	assert(repeated.design.sections.size()==3)
 	var plain = draw({"facade":"parkstone","crown":"none"},PLATES)
 	# Exercise the number representation arriving over the JSON bridge.
 	var mb = draw(JSON.parse_string(JSON.stringify(DESIGN)),PLATES)

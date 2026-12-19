@@ -3503,7 +3503,14 @@ func _finish_spans(it: Dictionary, spans: Array, fam: String) -> Array:
 			var key := str(zone.get("facade",""))
 			if not style_info.has(key) or (key.get_slice("#",0) in WORKS and it.cls!="industrial"):
 				key = fam
-			zones.append({"end":end,"family":key,"paint":_desk_paint(zone.get("trim")),"glass":_glass_code(zone.get("glass"))})
+			# A copied finish stays independently editable in the desk, but the
+			# renderer should not break a pier, balcony or cornice at a no-op split.
+			var paint := _desk_paint(zone.get("trim"))
+			var glass := _glass_code(zone.get("glass"))
+			if not zones.is_empty() and zones.back().family==key and zones.back().paint==paint and zones.back().glass==glass:
+				zones.back().end = end
+			else:
+				zones.append({"end":end,"family":key,"paint":paint,"glass":glass})
 			start = end
 	if zones.is_empty():
 		zones.append({"family":fam,"paint":_desk_paint(d.get("trim")),"glass":_glass_code(d.get("glass"))})
@@ -4324,8 +4331,11 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	if tiers.is_empty(): tiers.append([ring,0.0,h])
 	for tier in tiers: tier[0] = _cornered(tier[0],corner)
 	var highest := _highest_tier(tiers)
-	var n_up := floori((up+0.001)/FLOOR_M)
-	var deck_to := n_up if not steel else maxi(0, n_up - 2)
+	# Once the cranes leave, finish the supporting deck before installing
+	# the crown. Earlier stages retain their open steel frame.
+	var topped := prog>=0.97
+	var n_up := floors if topped else floori((up+0.001)/FLOOR_M)
+	var deck_to := n_up if topped or not steel else maxi(0, n_up - 2)
 	# A setback slab belongs to the plate below. Separate wings can each
 	# have a slab at the same elevation. Only plates at grade own a foundation.
 	for tier in tiers:
@@ -4387,7 +4397,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var roof_glass := 0
 	var shop_site: bool = bool(it["shops"]) if it.has("shops") else str(it["cls"]) in ["retail", "office", "mixed"]
 	if prog > 0.3 and n_up > 3:
-		clad = (n_up - 3) * FLOOR_M
+		clad = h if topped else (n_up - 3) * FLOOR_M
 		var roof_paint := mb.desk_trim
 		for run in _finish_spans(it,tiers,fam):
 			var t: Array = tiers[run.tier]

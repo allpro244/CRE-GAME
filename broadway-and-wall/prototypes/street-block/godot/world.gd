@@ -1066,12 +1066,14 @@ void vertex() {
 	VERTEX.y *= profile * clamp(1.03/max(px,0.01),1.0,1.55);
 	VERTEX.z *= profile;
 	vec3 front = vec3(0.0,0.0,1.0);
-	if (NORMAL.z>=0.0) NORMAL = normalize(mix(front,NORMAL,resolved));
+	// Imported side normals can have a small negative Z after mesh compression.
+	if (NORMAL.z > -0.5) NORMAL = normalize(mix(front,NORMAL,resolved));
 }
 void fragment() {
 	ALBEDO = mix(vec3(0.105,0.138,0.162),COLOR.rgb,resolved);
-	METALLIC = mix(0.32,0.55,resolved);
-	ROUGHNESS = mix(0.55,0.38,resolved);
+	SPECULAR = mix(0.22,0.5,resolved);
+	METALLIC = mix(0.18,0.55,resolved);
+	ROUGHNESS = mix(0.66,0.38,resolved);
 }
 """
 		mullion_material = ShaderMaterial.new()

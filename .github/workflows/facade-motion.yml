@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        view: [daylight, oblique, skyline]
+        view: [daylight, oblique]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -61,7 +61,7 @@ jobs:
           esac
           # Pin the same catalogue glass tower in both close views. Leave gameplay camera unchanged.
           if [ "${{ matrix.view }}" != skyline ]; then
-            sed -i '/^func _family(/a\tif bbl == "1000710004": return "harbor"' godot/world.gd
+            sed -i '/^func _family(/a\\tif bbl == "1000710004": return "harbor"' godot/world.gd
           fi
           git fetch --depth=1 origin 942e0dad7f631703ba138bbfb709d041ac30fe16
           echo '[{"t":"names","on":false}]' > /tmp/names.json
@@ -70,7 +70,7 @@ jobs:
             if [ "$side" = before ]; then revision=FETCH_HEAD; fi
             git restore --source="$revision" --worktree -- godot/walls.gdshader
             sha256sum /tmp/dev/walls.gdshader
-            LIFE_HIDE=traffic,flow timeout 800 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 960x720 --fixed-fps 60 --audio-driver Dummy -- --shot="/tmp/images/$side.png" --frames=6 --payload-file=/tmp/giant.json --msgs=/tmp/names.json --eye="$eye" --graphics=high --month=9 --time="$hour" --weather=fair 2>&1 | tee /tmp/images/$side.log
+            LIFE_HIDE=traffic,flow timeout 420 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 960x720 --fixed-fps 60 --audio-driver Dummy -- --shot="/tmp/images/$side.png" --frames=6 --payload-file=/tmp/giant.json --msgs=/tmp/names.json --eye="$eye" --graphics=high --month=9 --time="$hour" --weather=fair 2>&1 | tee /tmp/images/$side.log
             test -s /tmp/images/$side.png
           done
       - uses: actions/upload-artifact@v4

@@ -15,7 +15,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const E = await import(join(HERE, "..", "test", ".engine.mjs"));
+// the game on Rust (test/rs-engine.mjs)
+export const E = await (await import("../test/rs-engine.mjs")).harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 export const USES = ["office", "retail", "multifamily", "industrial"];
@@ -240,7 +241,15 @@ export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, grou
   let prev = null;
   for (let m = 0; m < MONTHS; m++) {
     g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
-    if (inject) inject(g, parcels, m, base);
+    if (inject) {
+      inject(g, parcels, m, base);
+      // an injector edits the state and the parcel table in place: the engine reads both again. (On the TypeScript
+      // engine a map edit was half seen: demand.ts kept its demand model per table version, and an injector never
+      // bumped it, so the shocks that plant buildings or move demand scores (1, 3, 7, 11's parcel knobs) ran on the
+      // pre-shock model. Rust's table is loaded again, so those read differently from the TypeScript audits; the
+      // econ-only shocks read the same: experiment 5, byte for byte, 2026-12-18.)
+      E.touched?.(g, { town: true });
+    }
     if (m % sampleEvery === 0 || m === MONTHS - 1) {
       const row = record(g, parcels, dmap, prev);
       series.push(row); prev = row;

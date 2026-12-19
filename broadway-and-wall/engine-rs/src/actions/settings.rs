@@ -1,6 +1,6 @@
 //! The player's settings on its own buildings and its sale book: the ask stance, operations, the flats' terms,
 //! the smallest suite, a leasing hold, a pulled listing, a declined offer, a withdrawn ground-lease offer.
-//! Each as the TypeScript action (dev.ts, leasing.ts, actions.ts) does it. A setting that does not apply (a lot
+//! Each as the TypeScript action (dev.ts, leasing.ts, actions.ts) does it; and market.ts addStock, a shock's feet. A setting that does not apply (a lot
 //! not held, a fee leased out) changes nothing and refuses nothing, as in TypeScript.
 use serde_json::Value;
 use crate::jsnum::{max, min, round};
@@ -130,6 +130,14 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             cloned(s);
             if let Some(h) = s.holdings.get_mut(&bbl) { h.groundOffer = None; }
             return Some(Outcome { msg: Some("Ground lease offer withdrawn.".into()), ..Outcome::ok() });
+        }
+        // market.ts addStock(econ, use, sf): feet added to (or taken off) the city's stock of a use, in place on the
+        // state's econ (the econ crosses as an empty place: iface/runtime.ts "econslot"). No player action calls it;
+        // the economy audit's and the reports' shocks do (tools/econaudit.mjs, test/econ-accept.mjs through
+        // test/rs-engine.mjs), on Rust alone
+        "addStock" => {
+            crate::month::devmonth::add_stock(&mut s.econ, arg_str(a, 1), arg_num(a, 2).unwrap_or(f64::NAN));
+            return Some(kept());
         }
         _ => return None,
     }

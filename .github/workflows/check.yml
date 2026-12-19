@@ -195,7 +195,7 @@ jobs:
   rust-only:
     needs: typed-build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -206,6 +206,16 @@ jobs:
           # pnpm gate's extension records: none outlives its building (one seed of the gate's two, 25 years; ~7 min)
           - part: extleak
             cmd: SEEDS=550991 HZ=300 node test/extleak.mjs
+          # pnpm gate's city identities (M) and the city report's bands, on a generated town other than the reference
+          # one; two towns of the gate's five, ten years (~8 min)
+          - part: city-accept
+            cmd: CITY_SEEDS=1 SEEDS=2 YEARS=10 node test/city-accept.mjs
+          # pnpm quality: four twin buildings held at four conditions; what each condition earns (three seeds, ten years; ~8 min)
+          - part: quality
+            cmd: YEARS=10 node tools/qualitytest.mjs
+          # pnpm audit's construction cost shock and its control (one seed, 25 years; ~20 min)
+          - part: audit
+            cmd: SEEDS=1 HORIZON=300 AUDIT_OUT="$RUNNER_TEMP/audit.md" node tools/econaudit.mjs --only=5
     name: rust only (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4

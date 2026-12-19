@@ -4,6 +4,7 @@
 //   pnpm audit --only=4,5,13      a subset, by experiment number
 //   SEEDS=5 pnpm audit            more seeds
 //   AUDIT_JOBS=6 pnpm audit       parallelism across worker processes
+//   (the game on Rust: test/rs-engine.mjs)
 //
 // The brief this answers: prove the simulation is intertwined, or show exactly
 // where it is not. Every experiment is a CONTROL and a TREATMENT on the same
@@ -25,7 +26,7 @@ import {
 } from "./econaudit-core.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, "..", "ECONOMY_AUDIT.md");
+const OUT = process.env.AUDIT_OUT ?? join(HERE, "..", "ECONOMY_AUDIT.md");   // AUDIT_OUT=<file>: write elsewhere (two runs side by side)
 const SEEDS = Number(process.env.SEEDS ?? 3);
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const MARKET_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210].slice(0, SEEDS);

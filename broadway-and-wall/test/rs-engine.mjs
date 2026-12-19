@@ -15,7 +15,12 @@
 // on another holds it first, and an action's after-state is held and handed back. A harness that edits a state in
 // place after Rust holds it says so with `E.touched(g)` (the next call holds it again).
 //
-// A function with no Rust answer throws `rs-engine: no Rust answer for <name>` (never a silent TypeScript fallback).
+// RS_VERIFY=1 checks that promise: when a month or an action (and one read in 200) reuses the held state, the object
+// is compared with a copy taken when Rust took it, and a difference fails naming its path (an edit in place that was
+// not marked). Slow; run a port with it once, over a few months.
+//
+// A name with no Rust answer reads as undefined, as a name the bundle did not export, and is named once on stderr
+// (`rs-engine: no Rust answer for <name>`).
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -61,6 +66,8 @@ const EXTRA = {
   isIronman: { ret: "read", args: ["state"] },
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
+  // actions/settings.rs: market.ts addStock(econ, use, sf), which edits the econ it is handed (a shock's feet)
+  addStock: { ret: "inplace", args: ["econslot", "json", "json"] },
 };
 /** One-line helpers with no game state (TS_RETIRE_PLAN.md: they move with the types), as the engine writes them. */
 const PURE = {
@@ -107,6 +114,21 @@ function landed(s) {
   for (const r of s.rivals ?? []) delete r.coldHolders;
   return s;
 }
+/** The first path where two values differ (typed columns compared element by element), or null. */
+function firstDiff(a, b, path = "") {
+  if (Object.is(a, b) || (typeof a === "number" && typeof b === "number" && a === b)) return null;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return path || "(root)";
+  if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
+    if (!ArrayBuffer.isView(a) || !ArrayBuffer.isView(b) || a.length !== b.length) return path;
+    for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return `${path}[${i}]`;
+    return null;
+  }
+  const ka = Object.keys(a).filter((k) => a[k] !== undefined), kb = Object.keys(b).filter((k) => b[k] !== undefined);
+  if (ka.length !== kb.length) return `${path} (keys ${ka.length} against ${kb.length})`;
+  for (const k of ka) { const d = firstDiff(a[k], b[k], `${path}.${k}`); if (d) return d; }
+  return null;
+}
+const VERIFY = process.env.RS_VERIFY === "1";
 const fail = (what, got) => { throw new Error(`rs-engine: ${what}: ${String(got).slice(0, 300)}`); };
 
 /**
@@ -125,7 +147,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
   const stats = { calls: 0, crossings: 0, months: 0 };
 
   const loadTown = (parcels, adjacency) => {
-    if (town && town.parcels === parcels && town.adjacency === (adjacency ?? null)) return;
+    if (town && !town.dirty && town.parcels === parcels && town.adjacency === (adjacency ?? null)) return;
     const p = rs.parcels_load(JSON.stringify(parcels));
     if (String(p).startsWith("error")) fail("parcels_load", p);
     const a = rs.adjacency_load(JSON.stringify(adjacency ?? null));
@@ -133,13 +155,25 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     town = { parcels, adjacency: adjacency ?? null };
     heldObj = null;
   };
-  const hold = (s) => {
-    if (s === heldObj) return;
+  let snap = null;   // RS_VERIFY: the held state as Rust took it
+  let reads = 0;
+  const hold = (s, read = false) => {
+    if (s === heldObj) {
+      // every month and action is checked; a read one time in 200 (a check costs a walk of the whole state, and a
+      // harness reading every lot every month asks thousands of reads a month)
+      if (VERIFY && (!read || ++reads % 200 === 0)) { const d = firstDiff(s, snap); if (d) fail("RS_VERIFY", `the state was edited in place after Rust held it (first at ${d}): call E.touched(g) after the edit`); }
+      return;
+    }
     const r = rs.state_hold(JSON.stringify(s, replacer));
     if (r) fail("state_hold", r);
     heldObj = s; lastSeen = s; stats.crossings++;
+    if (VERIFY) snap = structuredClone(s);
   };
-  const adopt = (text) => { const s = landed(JSON.parse(text, reviver)); heldObj = s; lastSeen = s; return s; };
+  const adopt = (text) => {
+    const s = landed(JSON.parse(text, reviver)); heldObj = s; lastSeen = s;
+    if (VERIFY) snap = structuredClone(s);
+    return s;
+  };
 
   /** The arguments as Rust's arm takes them (iface/runtime.ts rustArgs), the state and town checked, not sent. */
   function argsFor(name, spec, a) {
@@ -150,7 +184,10 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
       const v = a[i], kind = spec.args[i];
       switch (kind) {
         case "state": s = v; break;
-        case "parcels": if (v && town && v !== town.parcels) fail(name, "called on another town than the one loaded"); break;
+        case "parcels":
+          if (v && town?.dirty) loadTown(v, town.adjacency);   // edited in place since it was loaded (E.touched)
+          if (v && town && v !== town.parcels) fail(name, "called on another town than the one loaded");
+          break;
         case "adj": break;
         case "econ": break;
         case "econslot": out.push(null); lastRef = null; break;
@@ -217,9 +254,29 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
       return adopt(got.slice(got.indexOf("\u0001") + 1));
     }
     const { s: given, args } = argsFor(name, spec, a);
+    // AN EDIT IN PLACE (addStock): TypeScript changes the econ it is handed and returns nothing. Rust's arm changes the
+    // held state; its econ is written back into the caller's, and the caller's state is the one held again
+    if (spec.ret === "inplace") {
+      // the state whose econ it is: the one named by E.use (for a state no call has seen yet, a copy), else the last one
+      const s = [current, lastSeen].find((x) => x && x.econ === a[0]);
+      if (!s) fail(name, "an econ of no state the engine has seen (call E.use(s) with its state first)");
+      if (s === current) current = null;
+      hold(s);
+      const got = rs.iface_call(name, JSON.stringify(args, replacer), false);
+      if (got.startsWith("error: ")) fail(name, got);
+      const after = got.split("\u0001")[2];
+      if (after) {
+        const n = landed(JSON.parse(after, reviver));
+        for (const k of Object.keys(s.econ)) if (!(k in n.econ)) delete s.econ[k];
+        Object.assign(s.econ, n.econ);
+        heldObj = s; lastSeen = s;
+        if (VERIFY) snap = structuredClone(s);
+      }
+      return undefined;
+    }
     const s = given ?? cur();
     if (!s) fail(name, "no state (pass one, or call E.use(g) first)");
-    hold(s);
+    hold(s, spec.ret === "read");
     const got = rs.iface_call(name, JSON.stringify(args, replacer), spec.ret === "read");
     if (got.startsWith("error: ")) fail(name, got.startsWith("error: no action") ? "no Rust answer" : got);
     const [head, ret, after] = got.split("\u0001");
@@ -252,8 +309,9 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     loadTown,
     /** the state a call handed only a piece of it (a record, a holding) is answered on; by default the last one seen */
     use: (g) => { current = g; },
-    /** a state edited in place after Rust held it: the next call holds it again */
-    touched: (g) => { if (g === heldObj) heldObj = null; },
+    /** a state edited in place after Rust held it: the next call holds it again; `town`: the parcel table was edited
+     *  in place too, and is loaded again */
+    touched: (g, { town: t = false } = {}) => { if (g === heldObj) heldObj = null; if (t && town) town.dirty = true; },
     /** mix.ts normalizeParcels: each "mixed" lot given its derived mix, in place (creation/load.rs) */
     normalizeParcels(parcels) {
       const got = rs.creation_json("normalizeParcels", JSON.stringify([JSON.stringify(parcels)]), "null");
@@ -310,16 +368,20 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
       else if (JSON.stringify(parcels[b]) !== JSON.stringify(r)) parcels[b] = r;
     }
   }
+  const warned = new Set();
   return new Proxy(E, {
     get(t, k) {
       if (k in t || typeof k !== "string" || k === "then") return t[k];   // not a thenable: `await rsEngine()` resolves to it
       if (PURE[k]) return PURE[k];
       if (k in consts) return consts[k];
       const spec = specs[k];
-      const none = "no Rust answer (no wrapper in src/iface/gen, none in rs-engine.mjs EXTRA, no constant in src/shared)";
-      // a constant's name fails as it is read (a function standing in for a number would make a NaN in silence)
-      if (!spec && /^[A-Z][A-Z0-9_]*$/.test(k)) fail(k, none);
-      if (!spec) return () => fail(k, none);
+      // NO ANSWER IS UNDEFINED, as a name the TypeScript bundle did not export was (a test that checks a function is
+      // gone, `E.applyEra === undefined`, still can), and it is said once on stderr, so a NaN or "is not a function"
+      // downstream has its cause printed beside it
+      if (!spec) {
+        if (!warned.has(k)) { warned.add(k); console.error(`rs-engine: no Rust answer for ${k} (no wrapper in src/iface/gen, none in rs-engine.mjs EXTRA, no constant in src/shared): undefined`); }
+        return undefined;
+      }
       const fn = (...a) => call(k, spec, a, cur);
       t[k] = fn;
       return fn;

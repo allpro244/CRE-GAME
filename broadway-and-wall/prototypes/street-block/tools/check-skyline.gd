@@ -10,7 +10,37 @@ func volume(id: String, year: int, x: float) -> Dictionary:
 		"base":0.0,"height":142.0,"floors":40,
 		"ring":[[x,5],[x+32,7],[x+30,34],[x-2,32]]}
 
+func check_midrise() -> void:
+	var world = World.new()
+	root.add_child(world)
+	world.P = {"buildings":[],"parcels":[]}
+	world._make_materials()
+	# Open generated apartment walls should retain their own family details.
+	var block := World._ring2([[0,0],[36,0],[36,22],[0,22]])
+	for family in ["terraces#zinc","recessed","petal","parksouth","waffle","parkstone"]:
+		world.finish_batch.clear()
+		var front = World.MB.new()
+		world._volume(front,block,0,28.4,family,Color(0.2,0.3,0.4,0.5),false,false,true,World.G_LOBBY,1984,"apartments",0,true,false,false,false,false,family!="parkstone")
+		var part: String = {"terraces#zinc":"RailClamp","recessed":"GridReveal","petal":"PetalSill",
+			"parksouth":"PWCityDeck1","waffle":"WafflePier","parkstone":"ParkCase"}[family]
+		assert(world.finish_batch.has(part))
+		for item in world.finish_batch[part]:
+			assert(item[0].origin.y>=2*World.FLOOR_M-0.01 and item[0].origin.y<28.4)
+	for split in [true,false]:
+		var decks = World.MB.new()
+		var seed := Color(0.1,0.2 if split else 0.7,0.1)
+		world._city_terraces(decks,Vector2.ZERO,Vector2(3.4,0),10,28.4,seed,Color.WHITE)
+		var guards = decks.surf[world.terrace_glass].v
+		assert(guards.size()==6*3*6*(2 if split else 1))
+		for point in guards:
+			assert(point.x>=3.39 and point.x<=30.61)
+			assert(point.y>7 and point.y<28.4)
+	world.finish_batch.clear()
+	print("PASS mid-rise family details, ground clearance and both terrace layouts")
+	world.free()
+
 func run() -> void:
+	check_midrise()
 	var world = World.new()
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}

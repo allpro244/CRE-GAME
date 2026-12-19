@@ -485,11 +485,11 @@ func apply_tier(t: int) -> void:
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
 	var sharp := str(overrides.get("sharpness","auto"))
-	var strength := float({"off":0.0,"soft":0.30,"strong":0.85}.get(sharp,0.56 if scale_3d<=1.0 else 0.34))
+	var strength := float({"off":0.0,"soft":0.30,"strong":0.85}.get(sharp,0.42 if scale_3d<=1.0 else 0.28))
 	if temporal:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 		# FSR sharpness is inverse. Never stack the canvas filter on RCAS.
-		vp.fsr_sharpness = float({"off":2.0,"soft":1.0,"strong":0.0}.get(sharp,0.35))
+		vp.fsr_sharpness = float({"off":2.0,"soft":1.0,"strong":0.0}.get(sharp,0.85 if native_fsr else 0.35))
 	var finish := forward and t>=1
 	atmo.set_post(finish and "grade" not in disabled, strength if finish and not temporal and scale_3d>=1.0 else 0.0)
 	var atlas := int(GRAPHICS[graphics][2]) if selected else int([2048, 4096, 8192][t])

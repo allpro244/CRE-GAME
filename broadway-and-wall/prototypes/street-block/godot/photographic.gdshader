@@ -38,7 +38,8 @@ void fragment() {
 	// Split by brightness instead of applying curves to individual
 	// channels. Keep dark shop fronts, bright clouds and saturated signs.
 	float mid = 4.0*y*(1.0-y);
-	float tone = 0.23*mid*(y-0.405);
+	float shoulder = 1.0-0.68*smoothstep(0.63,0.94,y);
+	float tone = 0.23*mid*(y-0.405)*shoulder;
 	float chroma = 1.0-ceiling-headroom;
 	float neutral = 1.0-smoothstep(0.10,0.42,chroma);
 	float shade = 1.0-smoothstep(0.16,0.53,y);
@@ -51,6 +52,13 @@ void fragment() {
 	// Scale all channels together at gamut limits to avoid hue shifts.
 	float down = max(0.0001,-min(delta.r,min(delta.g,delta.b)));
 	float up = max(0.0001,max(delta.r,max(delta.g,delta.b)));
-	float safe = clamp(min(headroom/down,ceiling/up),0.0,1.0);
+	// Roll off before any one channel hits its limit. A hard clamp
+	// flattens the red channel across sunlit clouds.
+	float room = max(0.0,min((headroom-0.003)/down,(ceiling-0.003)/up));
+	float safe = 1.0;
+	if (room < 2.5) {
+		float excess = 1.0 - 0.4*room;
+		safe = room*(0.4 + 0.5*excess/(excess + 0.5*room));
+	}
 	COLOR = vec4(rgb+safe*delta,source.a);
 }

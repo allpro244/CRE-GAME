@@ -68,7 +68,7 @@ jobs:
             grep -F "SHOT resolve mode=0 taa=true scale=1" /tmp/images/control/native.log
             grep -F "SHOT resolve mode=2 taa=false scale=1" /tmp/images/candidate/native.log
           else
-            python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --tolerance 0.5
+            python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --city-finish --tolerance 0.5
           fi
           case "${{ matrix.profile }}" in
             pan|push) /usr/bin/python3 tools/measure-ribs.py /tmp/images "${{ matrix.profile }}" ;;

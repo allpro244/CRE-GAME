@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        view: [daylight, oblique]
+        view: [corner]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -56,7 +56,7 @@ jobs:
           echo "limits/global_shader_variables/buffer_size=262144" >> /tmp/dev/project.godot
           case ${{ matrix.view }} in
             daylight) eye=8,-218,95,-64,-156,117; hour=13 ;;
-            oblique) eye=-151,-192,112,-64,-156,113; hour=17.3 ;;
+            corner) eye=-118,-111,95,-64,-156,116; hour=17.3 ;;
             skyline) eye=-320,-450,235,-60,-120,45; hour=15.3 ;;
           esac
           # Pin the same catalogue glass tower in both close views. Leave gameplay camera unchanged.

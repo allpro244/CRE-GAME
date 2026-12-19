@@ -2450,6 +2450,9 @@ void fragment() {
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
 	}
 
+	// Retain filtered glass area. Recovering it from mixed roughness
+	// below rejects partially covered lites along the edges of a pier.
+	float punched_glass = 0.0;
 	Surf R = S;
 	// Blender supplies the sill, arch stones and lintel. Match _row_windows.
 	if (c.fitted && c.fl >= 1.0) {
@@ -2502,6 +2505,9 @@ void fragment() {
 			float floor_avg = smoothstep(0.25,0.6,pixel_y/c.fh);
 			float width = mix(wx,clamp(2.0*c.hw/c.b,0.0,1.0),bay_avg);
 			mask = width * mix(wy,clamp((c.y1-c.y0)/c.fh,0.0,1.0),floor_avg);
+			if (c.office_use && (c.kind == K_BRUTAL || c.kind == K_PRECAST || c.kind == K_GRID)) {
+				punched_glass = mask * far;
+			}
 			if (fluted) {
 				// Match detail()'s 120 mm returns. Glass occupies part of
 				// this recess. Only the remaining area is opaque spandrel.
@@ -2715,8 +2721,10 @@ void fragment() {
 	RADIANCE = vec4(0.0);
 	// Smooth the outer pane independently of interior blinds. Exclude
 	// metal caps, stonework and doors. Filter the bow as panes merge.
-	if (c.body && R.rough<0.32 && R.spec>0.53 && R.metal<0.5 && m.y>=gfh) {
+	if (c.body && ((R.rough<0.32 && R.spec>0.53) || punched_glass>0.04) && R.metal<0.5 && m.y>=gfh) {
 		float glass = smoothstep(0.53,0.69,R.spec)*(1.0-smoothstep(0.17,0.32,R.rough));
+		// Ease in at the noise floor, then use linear area coverage.
+		glass = max(glass, punched_glass*smoothstep(0.04,0.16,punched_glass));
 		float resolved = 1.0-smoothstep(0.25,0.75,max(pixel_x/c.b,pixel_y/c.fh));
 		bool sheet = c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_MIDC || c.kind==K_RIBBON;
 		float polish = sheet ? 1.0 : (c.office_use ? 0.72 : 0.30);

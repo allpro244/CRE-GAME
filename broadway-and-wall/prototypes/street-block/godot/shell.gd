@@ -861,6 +861,7 @@ func _rebuild_pick() -> void:
 func _one_shot(out: String) -> void:
 	status.text = ""
 	var frames := 12
+	var motion := ""
 	var eye_range := -1.0
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
@@ -879,6 +880,8 @@ func _one_shot(out: String) -> void:
 				apply_graphics(kv[1])   # step 4: low|medium|high|max|extreme|ultra, as the game's setting
 			"--frames":
 				frames = int(kv[1])
+			"--motion":
+				motion=kv[1]
 			"--eye":
 				# --eye=x,y,h,look_x,look_y,look_h (payload metres): an exact camera, no labels
 				var v := kv[1].split(",")
@@ -956,6 +959,18 @@ func _one_shot(out: String) -> void:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
 		int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0)])
+	if motion in ["pan","push"]:
+		# Move before the next render, then wait for that exact frame.
+		# Keep TAA history alive across samples. No simulated traffic.
+		var origin := cam.global_transform
+		var step := origin.basis.x*0.23 if motion=="pan" else -origin.basis.z*1.35
+		for i in 13:
+			cam.global_position=origin.origin+step*i
+			await RenderingServer.frame_post_draw
+			var path := out.get_basename()+"-%02d.png"%i
+			if get_viewport().get_texture().get_image().save_png(path)!=OK:
+				push_error("Motion capture failed "+path)
+			print("MOTION ",motion," ",i," ",cam.global_position," fov=",cam.fov)
 	get_tree().quit()
 
 

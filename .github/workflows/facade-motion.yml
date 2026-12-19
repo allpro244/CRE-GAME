@@ -1,0 +1,77 @@
+name: Facade motion review
+on:
+  push:
+    branches: [review/facade-motion]
+    paths: ['.github/workflows/facade-motion.yml', 'broadway-and-wall/prototypes/street-block/godot/**']
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [pan, push, plant, glazing]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            broadway-and-wall/src
+            broadway-and-wall/prototypes/street-block
+      # Read the pinned tools already used by the Windows build. This
+      # avoids four simultaneous Blender downloads on a matrix run.
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/tools
+            ~/.local/share/godot/export_templates
+          key: godot-4.8-blender-5.3.1-v1
+      - name: Prepare fixed city
+        working-directory: broadway-and-wall/prototypes/street-block
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1 mesa-vulkan-drivers python3-pil python3-numpy
+          mkdir -p ~/tools
+          if [ ! -x ~/tools/Godot_v4.8-stable_linux.x86_64 ]; then
+            curl -fLsS --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/g.zip
+            unzip -qo /tmp/g.zip -d ~/tools
+          fi
+          sudo install ~/tools/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          npm install --prefix /tmp/libs esbuild@0.28.1 earcut@3.2.3
+          NODE_PATH=/tmp/libs/node_modules /tmp/libs/node_modules/.bin/esbuild tools/payload-cli.ts --bundle --platform=node --format=esm --alias:@="$PWD/../../src" --outfile=/tmp/payload.mjs
+          node /tmp/payload.mjs 20261216 classic city metropolis /tmp/city.json
+          if [ ! -x ~/tools/blender-5.3.1-linux-x64/blender ]; then
+            curl -fLsS --retry 3 --retry-all-errors https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz -o /tmp/b.tar.xz
+            tar xJf /tmp/b.tar.xz -C ~/tools
+          fi
+          ~/tools/blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python blender/street_kit.py
+          sh tools/fetch-assets.sh
+          bash tools/shell-dev.sh /tmp/dev
+      - name: Matched motion control and candidate
+        env:
+          REVIEW_RENDERER: forward_plus
+        working-directory: broadway-and-wall/prototypes/street-block
+        run: |
+          mkdir /tmp/images
+          git fetch --depth=1 origin aa495061acaffc48d0f03e6bd92fcc96963d27b5
+          # Keep capture tooling identical. Swap all changed renderer inputs
+          # and their assertions around the imported assets.
+          inputs=(godot/{world.gd,walls.gdshader} tools/check-skyline.gd)
+          git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
+          git restore --source=HEAD --worktree -- "${inputs[@]}"
+          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
+          # Allow 0.5% for memory rounding and retained rib triangles.
+          python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --tolerance 0.5
+          case "${{ matrix.profile }}" in
+            pan|push) /usr/bin/python3 tools/measure-ribs.py /tmp/images "${{ matrix.profile }}" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: facade-motion-${{ matrix.profile }}
+          path: |
+            /tmp/images/*/*.png
+            /tmp/images/*/*.txt
+            /tmp/images/*/*.log

@@ -153,6 +153,13 @@ func run() -> void:
 		assert(box.position.y>=7.09 and box.end.y<96.0)
 		bays[roundi(bay)]=true
 	assert(bays.size()==4)
+	var tower_cell := MeshInstance3D.new()
+	world._finish_cell(tower_cell)
+	var batch_rib: MultiMeshInstance3D = tower_cell.get_child(0)
+	assert(batch_rib.multimesh.instance_count==4 and batch_rib.lod_bias>=32.0)
+	assert(batch_rib.material_override==world._rib_material())
+	assert(batch_rib.visible and batch_rib.visibility_range_end==0.0)
+	tower_cell.free()
 	for bay in bays: assert(12-bay in bays)
 	world.finish_batch.clear()
 	# Concentric setbacks retain two central axes and symmetric outer bays.

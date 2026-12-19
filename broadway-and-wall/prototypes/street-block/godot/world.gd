@@ -1065,6 +1065,36 @@ void fragment() {
 		transom_material.shader = shader
 	return transom_material
 
+var rib_material: ShaderMaterial
+
+func _rib_material() -> ShaderMaterial:
+	if rib_material == null:
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	// BreuerRib has a deep 82-142 mm slot. Merge its inner lips once
+	// the opening falls below a pixel, retaining the outer silhouette.
+	float depth = max(0.01,-(MODELVIEW_MATRIX * vec4(VERTEX,1.0)).z);
+	float px = 0.5 * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) * length(MODEL_MATRIX[0].xyz) / depth;
+	float detail = smoothstep(0.45,1.45,0.11*px);
+	if (abs(VERTEX.x)<0.1) {
+		VERTEX.x *= detail;
+	}
+	// Integrate the occluded seam into the distant concrete.
+	COLOR.rgb *= mix(0.87,1.0,detail);
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.61;
+}
+"""
+		rib_material=ShaderMaterial.new()
+		rib_material.shader=shader
+	return rib_material
+
+
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
 		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
@@ -1095,6 +1125,11 @@ func _finish_cell(chunk: MeshInstance3D) -> void:
 			mm.set_instance_color(j,instances[j][1])
 		var node := MultiMeshInstance3D.new()
 		node.multimesh=mm
+		if part=="BreuerRib":
+			node.material_override=_rib_material()
+			# Unit-height geometry stretches across many floors. Simplifying
+			# the tiny lip triangles creates metre-wide holes after scaling.
+			node.lod_bias=32.0
 		if part=="HarborTransom":
 			node.material_override=_transom_material()
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

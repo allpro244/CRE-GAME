@@ -15,6 +15,15 @@ func check_midrise() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
+	# No double-booked service space or bridging a narrow light court.
+	var taken := []
+	var slot := World._ring2([[0,0],[30,0],[30,18],[16,18],[16,6],[14,6],[14,18],[0,18]])
+	assert(not world._roof_slot(Vector2(15,12),Vector2(3,2),slot,taken))
+	assert(world._roof_slot(Vector2(5,8),Vector2(2,3),slot,taken))
+	assert(not world._roof_slot(Vector2(9.2,8),Vector2(2,3),slot,taken))
+	assert(world._roof_slot(Vector2(10,8),Vector2(2,3),slot,taken))
+	assert(taken.size()==2)
+	print("PASS roof clearances and concave light court")
 	# Open generated apartment walls should retain their own family details.
 	var block := World._ring2([[0,0],[36,0],[36,22],[0,22]])
 	for family in ["terraces#zinc","recessed","petal","parksouth","waffle","parkstone"]:

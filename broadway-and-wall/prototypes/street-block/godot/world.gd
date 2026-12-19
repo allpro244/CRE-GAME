@@ -995,7 +995,7 @@ const POSTWAR := {"parksouth":"PW1","sutton":"PW2","avenue":"PW3","madison":"PW4
 const WORKS := {"ind1":"IND1","ind2":"IND2","ind3":"IND3","ind4":"IND4"}
 const TOWER_PARTS := ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill",
 	"FoldEdge","DiagridNode","FacetFin","ScreenFixing","BladeJoint","RailClamp",
-	"HarborTransom","BronzeCap","RoofFins","RoofVent","CableMarquee","StoneMarquee"]
+	"HarborTransom","HarborMullion","BronzeCap","RoofFins","RoofVent","CableMarquee","StoneMarquee"]
 var finish_batch := {}
 var finish_quality := "high"
 var finish_winter := false
@@ -1044,6 +1044,42 @@ func set_finish_quality(quality: String, winter: bool) -> void:
 # The wall shader also draws the filtered 80 mm cap. Retire the projecting
 # profile per module as it approaches one pixel, including on tall batches.
 var transom_material: ShaderMaterial
+var mullion_material: ShaderMaterial
+
+# Reuse the Blender pressure-cap profile vertically. Its X axis runs the
+# length of the extrusion. Close the horizontal module's 3 mm end joint
+# before stretching it up a tier. Keep the gasket behind the metal face.
+func _mullion_material() -> ShaderMaterial:
+	if mullion_material == null:
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+varying float resolved;
+void vertex() {
+	if (abs(VERTEX.x)>0.49) VERTEX.x = sign(VERTEX.x)*0.5;
+	float depth = max(0.01,-(MODELVIEW_MATRIX*vec4(VERTEX,1.0)).z);
+	float px = 0.086*length(MODEL_MATRIX[1].xyz)*0.5*VIEWPORT_SIZE.y*abs(PROJECTION_MATRIX[1][1])/depth;
+	// Average the silver bevel, dark seal and metal web before they
+	// collapse into alternating bright and dark samples on a single line.
+	resolved = smoothstep(1.3,3.4,px);
+	float profile = smoothstep(0.24,0.56,px);
+	VERTEX.y *= profile * clamp(1.03/max(px,0.01),1.0,1.55);
+	VERTEX.z *= profile;
+	vec3 front = vec3(0.0,0.0,1.0);
+	// Imported side normals can have a small negative Z after mesh compression.
+	if (NORMAL.z > -0.5) NORMAL = normalize(mix(front,NORMAL,resolved));
+}
+void fragment() {
+	ALBEDO = mix(vec3(0.105,0.138,0.162),COLOR.rgb,resolved);
+	SPECULAR = mix(0.22,0.5,resolved);
+	METALLIC = mix(0.18,0.55,resolved);
+	ROUGHNESS = mix(0.66,0.38,resolved);
+}
+"""
+		mullion_material = ShaderMaterial.new()
+		mullion_material.shader = shader
+	return mullion_material
+
 
 func _transom_material() -> ShaderMaterial:
 	if transom_material == null:
@@ -1109,6 +1145,8 @@ func _load_finish_meshes() -> void:
 						if stone: stone.vertex_color_use_as_albedo=true
 				finish_meshes[str(child.name)]=child.mesh
 			model.free()
+		if finish_meshes.has("HarborTransom"):
+			finish_meshes["HarborMullion"] = finish_meshes["HarborTransom"]
 
 func _finish_cell(chunk: MeshInstance3D) -> void:
 	if finish_batch.is_empty(): return
@@ -1130,6 +1168,9 @@ func _finish_cell(chunk: MeshInstance3D) -> void:
 			node.material_override=_rib_material()
 			# Unit-height geometry stretches across many floors. Simplifying
 			# the tiny lip triangles creates metre-wide holes after scaling.
+			node.lod_bias=32.0
+		if part=="HarborMullion":
+			node.material_override=_mullion_material()
 			node.lod_bias=32.0
 		if part=="HarborTransom":
 			node.material_override=_transom_material()
@@ -1654,6 +1695,33 @@ func _avenue_axes(length: float) -> PackedFloat32Array:
 	return axes
 
 
+# Harbor has a flush vertical grid between the transoms. Pick whole
+# joints from the same pane count as walls.gdshader, working inwards
+# from both ends so a shorter last bay never crowds a glass corner.
+func _harbor_mullions(p: Vector2, e: Vector2, base: float, top: float, fam: String) -> void:
+	var foot := maxf(base,2.0*FLOOR_M)
+	var head := top-0.12
+	var pitch := float(FAC.row(fam)["mull"])
+	var panes := roundi(e.length()/pitch)
+	if panes<5 or head-foot<2.0*FLOOR_M: return
+	var axis := e.normalized()
+	var along := Vector3(axis.x,0,-axis.y)
+	var outward := Vector3(axis.y,0,axis.x)
+	var smoked := fam=="harbor#smoke"
+	var scale_w := 0.90 if smoked else 1.0
+	var scale_d := 0.83 if smoked else 1.13
+	var frame := Basis(Vector3.UP*(head-foot),-along*scale_w,outward*scale_d)
+	var tint := Color("b5aaa0") if smoked else Color("d1dfe7")
+	var stride := 3 if smoked else 2
+	var count := maxi(1,roundi(float(panes-2)/stride))
+	if not finish_batch.has("HarborMullion"): finish_batch["HarborMullion"]=[]
+	for j in range(count+1):
+		var joint := 1+roundi(float(j)*(panes-2)/count)
+		var at := p+e*(float(joint)/panes)
+		var center := g3(at.x,at.y,0.5*(foot+head))-outward*0.004
+		finish_batch["HarborMullion"].append([Transform3D(frame,center),tint])
+
+
 # Group the continuous window grid into structural bays. Fit whole groups
 # symmetrically to the shader grid, with an uninterrupted double-height base.
 func _shaft_piers(p: Vector2, e: Vector2, base: float, top: float, fam: String, tower := false) -> void:
@@ -2028,6 +2096,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				mb.quad(band_mat,foot,apex,apex+lip,foot+lip,n,ZUV,Vector2.ZERO,bc)
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
 		var style_key := fam.get_slice("#",0)
+		# Both generated and player-built Harbor walls. Recessed sections
+		# have already returned above. Skip party walls and balcony fronts.
+		if style_key=="harbor" and street[i] and not party[i] and not gallery and not balconies and (vid>=0 or player_windows):
+			_harbor_mullions(p,e,base,top,fam)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
 				and float(top_of_bbl.get(bbl,top))>=42.0 and (style_key in ["avenue","waffle","exchange"] or (style_key=="breuer" and office and bbl!="")):
 			var tower := float(top_of_bbl.get(bbl,top))>=85.0

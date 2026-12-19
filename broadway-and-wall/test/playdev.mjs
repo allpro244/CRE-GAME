@@ -20,19 +20,20 @@
 // building and sign a lease on it, or it exits 1 naming the dead stages and
 // what the site screen saw (conserve's rule: an identity is only worth the
 // question it was asked, and a bot's second failure mode is stopping).
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: B0, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+let parcels, bbls;
 const CITY = process.env.BW_CITY ?? "somewhere";
 
 const SEEDS = Number(process.env.SEEDS ?? 1);
 const MONTHS = Number(process.env.HORIZON ?? 600);
+if (![SEEDS,MONTHS].every(x=>Number.isSafeInteger(x) && x>0)) throw Error("invalid test sample");
 const HOLD = process.env.HOLD === "1";
 const M = (n) => (Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : `$${(n / 1e6).toFixed(1)}M`);
 const NAT = { office: 0.115, retail: 0.085, multifamily: 0.045, industrial: 0.07 };
@@ -74,7 +75,7 @@ const CHANGE_ORDERS = 0.06;
 // market's own: hurdleRatio >= 1, the rule underwriteDevelopment gives the
 // city's crane. No threshold was moved to make a number look better.
 const covsFor = (use) => {
-  const top = E.MAX_COVERAGE[use] ?? 0.7;
+  const top = E.maxCoverageFor(use);
   return [...new Set([0.4, 0.55, 0.7, top].filter((c) => c <= top + 1e-9))];
 };
 function bestScheme(g, bbl, landBasis, budget) {
@@ -119,6 +120,7 @@ function bestScheme(g, bbl, landBasis, budget) {
 }
 
 function play(seed, verbose) {
+  parcels=structuredClone(P0); bbls=[...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   // GRANT separates two different questions. At $6M the question is whether a
   // developer can bootstrap; with capital handed to them it is whether ground
@@ -406,13 +408,15 @@ function play(seed, verbose) {
 const out = [];
 for (let i = 1; i <= SEEDS; i++) {
   const r = play(i * 7919, SEEDS === 1 || i === 1);
+  if(!Number.isFinite(r.nw)||(!r.g.gameOver && r.g.month!==MONTHS)) throw Error("incomplete career "+(i*7919));
+  console.log("months played",r.g.month);
   out.push(r);
   if (r.trace?.length) console.log("\n" + r.trace.slice(0, 14).join("\n"));
   if (r.log.length) {
-    console.log(`\n=== ${CITY} · DEVELOPER ONLY${HOLD ? " (hold)" : " (merchant)"} · seed ${i} · ${MONTHS / 12} years ===`);
+    console.log(`\n=== ${CITY} · DEVELOPER ONLY${HOLD ? " (hold)" : " (merchant)"} · seed ${i*7919} · ${MONTHS / 12} years ===`);
     console.log(r.log.join("\n"));
   }
-  console.log(`\nseed ${i}: net worth ${M(r.nw)}  (peak ${M(r.peakNW)}, drawdown ${(r.drawdown * 100).toFixed(0)}%)` +
+  console.log(`\nseed ${i*7919}: net worth ${M(r.nw)}  (peak ${M(r.peakNW)}, drawdown ${(r.drawdown * 100).toFixed(0)}%)` +
     `  ${r.st.land} sites · ${r.st.built} built · ${r.st.sold} sold · ${r.st.leases} leases · ${r.st.refis} refis` +
     (r.g.gameOver ? `  — RUN ENDED: ${r.g.gameOver.cause}` : "") +
     `\n         street: ${r.rank} of ${r.field} · biggest ${r.top.name} ${M(r.top.eq)}` +

@@ -1,11 +1,10 @@
 // THE FUND — must work AND bite (facility's standard).
-//   pnpm engine && node test/fund.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+//   node test/fund.mjs
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;
@@ -347,7 +346,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   // Year two, a sliver invested, buildings held: the period ends, the vehicle runs on.
   let k = E.newGame(4249, parcels);
   k.fund = sized({ raisedM: -24, investEndM: 36, lifeEndM: 96, flows: { call: 681_250, fee: -306_250, purchase: -375_000 }, cash: 0 });
-  k.holdings["fake-deed"] = { bbl: "fake-deed", fundOwned: true, tenants: [] };
+  k.holdings["fake-deed"] = { bbl:"fake-deed", fundOwned:true, tenants:[], boughtM:k.month, costBasis:0, loan:null, condition:"standard", cfHistory:[] };
   ok("year two at 15% invested is a year behind an even pace", E.lpWouldEndPeriod(k.fund, k.month), `behind ${E.fundDeployment(k.fund, k.month).behindM.toFixed(1)} months`);
   E.tickFund(k);
   delete k.holdings["fake-deed"];
@@ -360,7 +359,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   // all the same, and a fund building out its commitments is not idle.
   let c = E.newGame(4249, parcels);
   c.fund = sized({ cash: 2_000_000, flows: { call: 681_250, fee: -81_250, build: -300_000 }, deedInvested: 0 });
-  c.holdings["fake-deed"] = { bbl: "fake-deed", fundOwned: true, tenants: [] };
+  c.holdings["fake-deed"] = { bbl:"fake-deed", fundOwned:true, tenants:[], boughtM:c.month, costBasis:0, loan:null, condition:"standard", cfHistory:[] };
   const d0 = E.fundDeployment(c.fund, c.month).deployed;
   E.logBooks(c, "dev", 400_000, "fake-deed");
   E.logBooks(c, "noi", 50_000, "fake-deed"); // a rent cheque is not deployment

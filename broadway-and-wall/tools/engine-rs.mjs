@@ -83,10 +83,42 @@ if (TYPED >= 0 || TYPED_WEB >= 0) {
   const given = argv[(web ? TYPED_WEB : TYPED) + 1];
   const out = given && !given.startsWith("--") ? given : web ? join(APP, "public", "engine-rs-typed") : "";
   if (!out) throw new Error("engine-rs: --typed-state <dir>");
-  execFileSync("cargo", ["build", "--profile", "typed", "--locked", "--lib", "--features", "typed-state", "--target", "wasm32-unknown-unknown"], { cwd: CRATE, stdio: "inherit", env });
-  const raw = join(CRATE, "target", "wasm32-unknown-unknown", "typed", `${NAME}.wasm`);
+  const qa = argv.includes("--qa");
+  const target = "wasm32-unknown-unknown";
+  const build = ["build","--profile","typed","--locked","--lib","--features","typed-state","--target",target];
+  const targetRoot=qa?join(CRATE,"target","observer"):join(CRATE,"target");
+  const dir = join(targetRoot,target,"typed");
+  let raw = join(dir, NAME + ".wasm");
+  if (!qa) execFileSync("cargo", build, {cwd:CRATE,stdio:"inherit",env});
+  else {
+    // Use Cargo's exact artifacts, including the host-side proc macros. Do not
+    // guess hashes from a target directory containing several Rust versions.
+    mkdirSync(targetRoot,{recursive:true});
+    const root=mkdtempSync(join(targetRoot,"source-"));
+    const {prepareQA}=await import("./qa-observer.mjs");
+    process.on("exit",()=>rmSync(root,{recursive:true,force:true}));
+    const cwd=prepareQA(APP,root);
+    const output = execFileSync("cargo", [...build,"--target-dir",targetRoot,"--message-format=json-render-diagnostics"],
+      {cwd,env,encoding:"utf8",maxBuffer:16*1024*1024});
+    const libs = new Map();
+    for (const line of output.trim().split("\n")) {
+      const row = JSON.parse(line);
+      for (const f of row.filenames ?? []) if (f.endsWith(".rlib") && f.startsWith(dir))
+        libs.set(row.target.name, f);
+    }
+    raw = join(dir,"qa.wasm");
+    const extern = ["engine_rs","wasm_bindgen","serde_json"].flatMap(name=>{
+      if (!libs.has(name)) throw Error("missing Cargo artifact " + name);
+      return ["--extern",name+"="+libs.get(name)];
+    });
+    execFileSync("rustc",["--target",target,"--edition","2021","--crate-type","cdylib",
+      "-C","panic=abort","-C","opt-level=2","-L","dependency="+join(targetRoot,"typed/deps"),"-L","dependency="+join(dir,"deps"),
+      ...extern,"../test/qa.rs","-o",raw],{cwd:CRATE,stdio:"inherit",env:{...env,
+      CARGO_MANIFEST_DIR:CRATE,CARGO_PKG_NAME:"qa",CARGO_PKG_VERSION:"0.1.0"}});
+  }
   mkdirSync(out, { recursive: true });
-  execFileSync("wasm-bindgen", ["--target", web ? "web" : "nodejs", "--out-dir", out, raw], { stdio: "inherit" });
+  execFileSync("wasm-bindgen", ["--target", web ? "web" : "nodejs", "--out-dir", out, "--out-name", NAME, raw], { stdio: "inherit" });
+  if (!web) writeFileSync(join(out, "package.json"), JSON.stringify({ type: "commonjs" }) + "\n");
   const size = statSync(join(out, `${NAME}_bg.wasm`)).size;
   console.log(`engine-rs: the build with the typed state${web ? " for the page" : ""} (${size} bytes) -> ${out}`);
   process.exit(0);

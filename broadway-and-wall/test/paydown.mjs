@@ -8,12 +8,11 @@
 // Found in archive/PLAYTHROUGH_2026-09.md ("a loan cannot be paid down in part"):
 // payOffLoan was all or nothing, so an owner facing a DSCR test had to find
 // the whole balance or let the sweep take it out of the building.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -87,6 +86,7 @@ check(!rs.err && Math.abs(stepPen - amt * 0.03) < 2, `a step-down note charges 3
 const brk = structuredClone(g);
 const rec = E.resolveRec(parcels, brk, bbl);
 brk.holdings[bbl].loan.minDSCR = (E.dscr(rec, brk, brk.holdings[bbl]) ?? 1) * 1.25;
+E.touched(brk);  // minDSCR was edited after the DSCR read
 const need = E.equityCureNeed(rec, brk, brk.holdings[bbl], parcels);
 const rc = E.paydownLoan(brk, parcels, bbl, need);
 const d2 = rc.err ? 0 : E.dscr(rec, rc.s, rc.s.holdings[bbl]);

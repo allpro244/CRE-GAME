@@ -1,0 +1,187 @@
+// Only used for --qa. Match each posting site exactly once or refuse to build.
+// The source checkout is never written. Cargo builds the disposable crate.
+import {cpSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {join} from "node:path";
+export function prepareQA(app,root){
+ const source=join(app,"engine-rs"), dest=join(root,"engine-rs");
+ mkdirSync(dest,{recursive:true});
+ for(const name of ["src","tests/regress.rs","Cargo.toml","Cargo.lock","rust-toolchain.toml"])
+   cpSync(join(source,name),join(dest,name),{recursive:true});
+ cpSync(join(app,"src/data/peerCities.json"),join(root,"src/data/peerCities.json"));
+ cpSync(join(app,"test/journal.rs"),join(dest,"src/journal.rs"));
+ const lib=join(dest,"src/lib.rs");
+ writeFileSync(lib,readFileSync(lib,"utf8")+"\npub mod journal;\n");
+ function edit(file,anchor,added,replace=false){
+   const path=join(dest,"src/month",file+".rs"), code=readFileSync(path,"utf8");
+   if(code.split(anchor).length!==2) throw Error("QA posting site changed: "+file+" "+anchor);
+   writeFileSync(path,code.replace(anchor,()=>added+(replace?"":"\n"+anchor)));
+ }
+ for(const [file,signature] of [["lenders","fn tick_receivership("],["maturities","fn courthouse_bid("]])
+   edit(file,signature,"pub "+signature,true);
+ edit("streetloans","let (interest, amort) = svc[j];",`
+   let who=format!("holder:{}",id); let bank=format!("bank:{}",x.lender);
+   if missed[j] {
+      crate::journal::post(&who,"debt","capitalizedInterest",&bank,round(x.balance.0+svc[j].0)-x.balance.0,&x.bbl);
+   } else {
+      crate::journal::post(&who,"cash","interest",&bank,-svc[j].0,&x.bbl);
+      crate::journal::post(&who,"cash","amort",&bank,-svc[j].1,&x.bbl);
+      crate::journal::post(&who,"debt","principalRounding",&bank,max(0.0,round(x.balance.0-svc[j].1))-x.balance.0+svc[j].1,&x.bbl);
+   }`);
+ edit("streetloans","s.holderCash.as_mut().unwrap().set(id, JsNum(round(max(0.0, min(c, cap)))));",`
+   let who=format!("holder:{}",id);
+   crate::journal::post(&who,"cash","operations","x:property",flow.map_or(0.0,|f|f.0/12.0),"");
+   crate::journal::post(&who,"cash","capSweep","x:unverifiedSweep",min(c,cap)-c,"");
+   crate::journal::post(&who,"cash","floor","x:none",max(0.0,min(c,cap))-min(c,cap),"");
+   crate::journal::post(&who,"cash","round","x:round",round(max(0.0,min(c,cap)))-max(0.0,min(c,cap)),"");`);
+ edit("streetloans","let c = round(cash_of(s, &x.holderId) - gap);",`
+   crate::journal::post(&format!("holder:{}",x.holderId),"cash","repay",&format!("bank:{}",x.lender),-gap,&x.bbl);`);
+ edit("streetloans","payoff = min(x.balance.0, px - costs);",`
+   let paid=min(x.balance.0,px-costs);
+   let bank=format!("bank:{}",x.lender); let who=format!("holder:{}",seller_id);
+   crate::journal::post(&who,"cash","notePayoff",&bank,-paid,bbl);
+   crate::journal::post(&who,"debt","shortSale",&bank,paid-x.balance.0,bbl);`);
+ edit("streetloans","cash.set(seller_id, JsNum(round(was + px - costs - payoff - penalty - tax)));",`
+   for (cat,cp,d) in [("sale","x:unverifiedBuyer",px),("closing","x:fees",-costs),("prepay","x:lender",-penalty),("tax","x:tax",-tax)] {
+     crate::journal::post(&format!("holder:{}",seller_id),"cash",cat,cp,d,bbl);
+   }`);
+ edit("rivalbook","s.rivals[i].cash = JsNum(cash0 + moved);",`
+   let who=format!("rival:{}",id);
+   for (cat,d) in [("operations",mk.cash/12.0),("deposit",on_deposit),("round",moved-(mk.cash/12.0-interest-amort+on_deposit))] {
+     crate::journal::post(&who,"cash",cat,"x:operations",d,"");
+   }
+   let mut coupon=0.0;
+   for x in super::firmbills::rows_of(s,&id) {
+     let bank=format!("bank:{}",x.lender);
+     let amt=x.balance.0*x.ratePct.0/100.0/12.0;
+     coupon+=amt;
+     crate::journal::post(&who,"cash","interest",&bank,-amt,&x.bbl);
+     crate::journal::post(&who,"cash","amort",&bank,-super::firmbills::row_principal(x,s.month.0,x.ratePct.0),&x.bbl);
+   }
+   crate::journal::post(&who,"cash","lineInterest","x:facility",coupon-interest,"");`);
+ for(const [file,anchor,cat,d,cp] of [
+   ["firmend","r.cash = JsNum(r.cash.0 - ga_mo);","overhead","-ga_mo","payroll"],
+   ["firmend","r.cash = JsNum(r.cash.0 - tax);","tax","-tax","tax"],
+   ["cityjobs","r.cash = JsNum(r.cash.0 + lp);","call","lp","investors"],
+   ["cityjobs","r.cash = JsNum(r.cash.0 - (spend + carry));","construction","-(spend+carry)","jobs"],
+   ["cityjobs","r.cash = JsNum(r.cash.0 - cash_need);","construction","-cash_need","jobs"],
+   ["cityjobs","r.cash = JsNum(r.cash.0 - cash_interest);","carry","-cash_interest","jobs"],
+   ["assetmgmt","r.cash = JsNum(r.cash.0 - bill);","capex","-bill","property"],
+   ["rivaldebt","r.cash = JsNum(r.cash.0 + draw);","draw","draw","facility"]
+ ]) edit(file,anchor,`crate::journal::post(&format!("rival:{}",r.id),"cash","${cat}","x:${cp}",${d},"");`);
+ edit("contractors","f.cash.0 += profit * unit;",`
+   let who=format!("gc:{}",f.id.0);
+   crate::journal::post(&who,"cash","construction","x:jobs",booked_of(&work,f.id.0).unwrap_or(0.0)*unit,"");
+   crate::journal::post(&who,"cash","maintenance","x:property",tb::MAINT_NET*f.share.0*crew_steady*unit,"");`);
+ edit("lenders","l.capital = JsNum(round(l.capital.0 + net + losses));",`
+   let who=format!("bank:{}",l.name);
+   for (cat,cp,d) in [("interest","x:loanBook",interest),("funding","x:funders",-funding),("opex","x:overhead",-opex),("tax","x:tax",net-pre),("round","x:round",round(l.capital.0+net+losses)-(l.capital.0+net+losses))] {
+      crate::journal::post(&who,"capital",cat,cp,d,"");
+   }`);
+ edit("lenders","l.capital = JsNum(l.capital.0 - div);",'crate::journal::post(&format!("bank:{}",l.name),"capital","dividend","x:equity",-div,"");');
+ edit("lenders","l.capital = JsNum(l.capital.0 + want);",'crate::journal::post(&format!("bank:{}",l.name),"capital","call","x:parent",want,"");');
+ edit("fund","f.cash = JsNum(f.cash.0 + amt);",`
+   if kind!="dist" {crate::journal::post("fund","cash",kind,match kind {"call"=>"x:subscribers","advRepay"=>"player",_=>"x:unverifiedFund"},amt,"");}`);
+ edit("fund",'move_fund_cash(f, -want, "dist");',`
+   crate::journal::post("fund","cash","dist","player",-w.to_gp-w.promote,"");
+   crate::journal::post("fund","cash","dist","x:LP",-w.to_lp,"");`);
+ edit("fund","s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));",'crate::journal::post("player","cash","dist","fund",w.promote+w.to_gp,"");');
+ // Export the actual internal functions in the disposable copy only.
+ for(const [file,signature] of [
+   ["fund","apply_distribute"],["fund","move_fund_cash"],["fund","waterfall"],["fund","fund_reserve"],
+   ["fund","deployed_of"],["fund","lp_would_end_period"],["portfolio","on_fund_book"],
+   ["deedexit","deposits_on"]
+ ]) edit(file,"pub(crate) fn "+signature+"(","pub fn "+signature+"(",true);
+ edit("fund","pub(crate) struct Fall","pub struct Fall",true);
+ for(const name of ["pro_rata_fill","downs_flow","trailing_return","core_flow_factors"])
+   edit("firmentry","fn "+name+"(","pub fn "+name+"(",true);
+ edit("corporate","pub(super) fn chung_slope(","pub fn chung_slope(",true);
+ edit("citygov","g.cash.0 += face;",'crate::journal::post("city","cash","borrow","x:bondholders",face,"");');
+ edit("citygov","g.cash.0 -= face;",'crate::journal::post("city","cash","maturity","x:bondholders",-face,"");');
+ edit("citygov","g.cash.0 += rev_total(&l.rev) - spend_total(&l.spend);",`
+    let r=&l.rev; let x=&l.spend;
+    for (cat,d) in [("property",r.property.0),("payroll",r.payroll.0),("sales",r.sales.0),("transfer",r.transfer.0),("fees",r.fees.0),("aid",r.aid.0),("deposit",r.interest.0),("services",-x.services.0),("schools",-x.schools.0),("pensions",-x.pensions.0),("interest",-x.interest.0),("capital",-x.capital.0)] {
+        crate::journal::post("city","cash",cat,"x:budget",d,"");
+    }`);
+ edit("rivalbook","x.balance = JsNum(max(0.0, round(x.balance.0 - p)));",`
+   crate::journal::post(&format!("rival:{}",id),"debt","principalRounding",&format!("bank:{}",x.lender),max(0.0,round(x.balance.0-p))-x.balance.0+p,&x.bbl);`);
+ edit("rivaldebt","r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + draw));",'crate::journal::post(&format!("rival:{}",r.id),"line","draw","x:facility",draw,"");');
+ edit("rivaldebt","r.lineBal = Some(JsNum(lb - from_line));",'crate::journal::post(&format!("rival:{}",r.id),"line","repay","x:facility",-from_line,"");');
+ edit("deadfirm","r.cash = JsNum(r.cash.0 - from_line);",`
+   for f in ["cash","line"] { crate::journal::post(&format!("rival:{}",r.id),f,"repay","x:facility",-from_line,""); }`);
+ edit("deadfirm","r.cash = JsNum(r.cash.0 - amt);",'crate::journal::post(&format!("rival:{}",r.id),"cash","estate",&format!("bank:{}",name),-amt,"");');
+ for(const [file,sign,d,cat] of [["deadfirm","+","amt","recovery"],["rivaldebt","-","borne","loss"]]){
+   const term="if l.kind == LenderKind::Bank { "+d+" * T::BANK_CRE_SHARE } else { "+d+" }";
+   edit(file,"l.capital = JsNum(round(l.capital.0 "+sign+" "+term+"));",`
+      let exposure=${term};
+      let expected=round(l.capital.0 ${sign} exposure);
+      crate::journal::post(&format!("bank:{}",l.name),"capital","${cat}","x:credit",expected-l.capital.0,"");`);
+ }
+ edit("firmentry","r.uncalled = Some(JsNum(max(0.0, r.uncalled.map_or(0.0, |v| v.0)) + uncalled));",'crate::journal::post(&format!("rival:{}",r.id),"uncalled","commit","x:investors",uncalled,"");');
+ edit("fund","f.cash = JsNum(f.cash.0 + amt);",'if kind=="call" { crate::journal::post("fund","uncalled","call","x:subscribers",-amt,""); }');
+ edit("signing","s.cash = JsNum(s.cash.0 - adv);",'crate::journal::post("player","cash","protectiveAdvance","fund",-adv,"");');
+ edit("fund","s.cash = JsNum(s.cash.0 + adv);",'crate::journal::post("player","cash","advRepay","fund",adv,"");');
+ for(const [file,sig] of [
+   ["fund","pub(super) fn settle_fund("],["fund","pub(crate) fn behind_m("],
+   ["playernotes","pub(crate) fn move_deposit_of("],["fundraise","pub(crate) fn player_sources("],
+   ["fundraise","const FUND_GP_COINVEST:"],["portfolio","const RING_RAMP:"],
+   ["../actions/fund","fn raise_legal_cost("],["../actions/fund","pub(crate) fn successor_bar("]
+ ]) edit(file,sig,"pub "+sig.replace(/^pub\(\w+\) /,""),true);
+ edit("lenders","if before > 0.0 { l.capital = JsNum(round(max(floor, l.capital.0 * after / before))); }",`
+   if before>0.0 {
+      let target=round(max(floor,l.capital.0*after/before));
+      crate::journal::post(&format!("bank:{}",l.name),"capital","namedBookReset","x:bookConversion",target-l.capital.0,"");
+   }`);
+ edit("lenders","l.capital = JsNum(round(c + (l.book.0 * target - max(c, 0.0)) / 12.0 + max(0.0, -c) / 12.0));",`
+   crate::journal::post(&format!("bank:{}",l.name),"capital","conduitRaise","x:equity",round(c+(l.book.0*target-max(c,0.0))/12.0+max(0.0,-c)/12.0)-c,"");`);
+ edit("stress","let mut loss_by: Vec<(String, f64)> = Vec::new();",'let account=format!("rival:{}",s.rivals[i].id);');
+ for(const [anchor,field] of [
+   ["r.lineBal = Some(JsNum(lb - cut));","line"],
+   ["x.balance = JsNum(x.balance.0 - cut);","row"],
+   ["j.debt = Some(JsNum(j.debt.map_or(0.0, |v| v.0) - cut));","job"]
+ ]) edit("stress",anchor,`
+    crate::journal::post(&account,"debt","chargedOff",&format!("bank:{}",c.lender),-cut,c.bbl.as_deref().unwrap_or(""));
+    ${field==="line"?'crate::journal::post(&account,"line","chargedOff",&format!("bank:{}",c.lender),-cut,"");':""}`);
+ edit("firmend","r.cash = JsNum(0.0);",'crate::journal::post(&format!("rival:{}",r.id),"cash","dist","x:investors",-r.cash.0,"");');
+ edit("firmend","r.uncalled = Some(JsNum(0.0));",'crate::journal::post(&format!("rival:{}",r.id),"uncalled","release","x:investors",-r.uncalled.unwrap().0,"");');
+ edit("fund","f.uncalled = JsNum(0.0);",'crate::journal::post("fund","uncalled","release","x:subscribers",-f.uncalled.0,"");');
+ edit("rivaldebt","r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + amt));",'for f in ["line","debt"] {crate::journal::post(&format!("rival:{}",r.id),f,"nonCashLine","x:facility",amt,"");}');
+ edit("rivaldebt","r.lineBal = Some(JsNum(max(0.0, r.lineBal.map_or(0.0, |v| v.0) - from_line)));",'crate::journal::post(&format!("rival:{}",r.id),"line","saleRelief","x:facility",-from_line,"");');
+ for(const [file,anchor] of [["rivalsmonth","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);"],["payout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);"]]){
+    const path=join(dest,"src/month",file+".rs"), code=readFileSync(path,"utf8");
+    if(code.split(anchor).length!==(file==="payout"?3:2)) throw Error("repayment hooks changed");
+    writeFileSync(path,code.replaceAll(anchor,'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","repay","x:credit",-paid,""); '+anchor));
+ }
+ edit("payout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);",'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","dist","x:investors",-out,"");');
+ // The buyer identifies the payee before the register is cleared. Seller
+ // receipts come independently from owner_closes or firm_sells.
+ edit("buying",'if payee_key == "x:owner" { transfer::owner_sells(s, p, &bbl, price); }',`
+   crate::journal::begin_close(rk(&s.rivals[bi]),&bbl);
+   let qa_payee=if payee_key=="x:owner" {
+     transfer::owner_sells(s,p,&bbl,price)
+   } else {payee_key.clone()};`,true);
+ edit("buying","r.cash = JsNum(r.cash.0 - (fin.equity + closing));",`
+   crate::journal::post(&rk(r),"cash","purchase",&qa_payee,-price,&bbl);
+   crate::journal::post(&rk(r),"cash","draw","x:acquisitionLoan",fin.debt,&bbl);
+   crate::journal::post(&rk(r),"cash","closing","x:fees",-closing,&bbl);`);
+ edit("buying","r.cash = JsNum(r.cash.0 - cost);",`
+   crate::journal::post(&rk(r),"cash","loanFee",&format!("bank:{}",row.lender),-cost,&bbl);`);
+ edit("buying","r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price + closing)));","crate::journal::end_close();");
+ edit("transfer","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));",`
+   for (cat,cp,d) in [("sale","x:unverifiedBuyer",price),("closing","x:fees",-costs),
+      ("tax","x:tax",-tax),("notePayoff","x:credit",-relief),("jvShare","x:partners",-partners_out)] {
+     crate::journal::post(&format!("rival:{}",id),"cash",cat,cp,d,bbl);
+   }
+   crate::journal::post(&format!("rival:{}",id),"debt","saleDeficiency","x:credit",price.min(row_debt)-row_debt,bbl);`);
+ edit("streetloans","if cash.get(id).is_none() { cash.set(id, JsNum(round(cap))); }",`
+   if cash.get(id).is_none(){crate::journal::post(&format!("holder:{}",id),"cash","initialReserve","x:unverifiedReserve",round(cap),"");}`);
+ edit("streetloans","for k in drop { cash.remove(&k); }",`
+   for k in &drop {crate::journal::post(&format!("holder:{}",k),"cash","exit","x:unverifiedExit",-cash.get(k).unwrap().0,"");}`);
+ for(const indent of [8,12]) edit("streetloans","let term = loan.maturityM.0 - loan.originM.0;\n"+" ".repeat(indent)+"s.streetLoans.as_mut().unwrap().set(&d.bbl, loan);",`
+   crate::journal::post(&format!("holder:{}",loan.holderId),"debt","openingLoan",&format!("bank:{}",loan.lender),loan.balance.0,&d.bbl);`);
+ edit("streetloans","cash.set(&x.holderId, JsNum(round(was + take - cost)));",`
+   let who=format!("holder:{}",x.holderId); let bank=format!("bank:{}",x.lender);
+   crate::journal::post(&who,"cash","draw",&bank,take,bbl);
+   crate::journal::post(&who,"cash","loanFee",&bank,-cost,bbl);
+   crate::journal::post(&who,"cash","round","x:round",round(was+take-cost)-(was+take-cost),bbl);`);
+ return dest;
+}

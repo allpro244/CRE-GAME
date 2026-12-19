@@ -1,17 +1,17 @@
 // Order book composition — useForZone fills startOwed, not a clamped mirror.
 //   pnpm engine && pnpm orderbook
 // Faster gate-friendly subset of mixmatch.mjs with pass/fail thresholds.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const N = +(process.env.N ?? 6);
 const HZ = +(process.env.HZ ?? 360);
 const WIN = +(process.env.WIN ?? 12);
+if (![N,HZ,WIN].every(x=>Number.isSafeInteger(x) && x>0)) throw Error("invalid test sample");
 const OFF = +(process.env.OFF ?? 0);
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 

@@ -1,11 +1,10 @@
 // A GOAL IS DECIDED ONCE, FROM NUMBERS THE GAME ALREADY KEEPS.
 //   pnpm engine && node test/goals.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
@@ -25,9 +24,11 @@ const st = { ...g0, goal: E.newGoal("street", 0), yearMarks: [{ y: 3, m: 47, nw:
 check(E.goalVerdict(st) === "done", "first on a year mark meets Top of the street");
 // A GOAL SET MID-RUN COUNTS FROM WHEN IT WAS SET.
 const late = { ...g0, month: 240, delivered: 7 };
+E.checkpoint(late); // newGoal reads the optional delivery baseline from the held state
 const dev = { ...late, goal: E.newGoal("developer", 240, late) };
 check(E.goalVerdict(dev) === null && E.goalProgress(dev).text === "0 of 15 delivered", `Developer set with 7 on the record starts at 0 (${E.goalProgress(dev).text})`);
 check(E.goalVerdict({ ...dev, delivered: 22 }) === "done", "fifteen more meet it");
+E.checkpoint(late);
 const bld = { ...late, goal: E.newGoal("builder", 240, late) };
 check(E.goalVerdict(bld) === null, "Builder set late is not met by deliveries already made");
 // Which goals are open: a firm already worth $120M is not offered $100M.

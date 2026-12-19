@@ -9,14 +9,25 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
-await import(join(HERE, "fresh.mjs"));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
+function priceDesks(s){
+  E.touched(s); E.checkpoint(s);
+  s.econ.deskPx=Object.fromEntries(E.qaRead("prices"));
+  for(const l of s.lenders) l.px=s.econ.deskPx[l.name];
+  E.touched(s);
+}
+function extend(s,name,rel){
+  E.touched(s); E.checkpoint(s);
+  return E.qaRead("extend",name,rel);
+}
+let borrowed;
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
-const clone = (x) => JSON.parse(JSON.stringify(x));
+const clone = (x) => structuredClone(x);
 console.log("\nLOAN BOOK — every named loan on a real desk, one price law\n");
 
 let g = E.firstListings(E.newGame(4242, parcels, 6_000_000), parcels, bbls);
@@ -33,8 +44,8 @@ check(street.length > 0, `the street's mortgages are on the book (${street.lengt
 // no desk opens the game below its own capital target by more than a rounding
 for (const l of g.lenders) {
   if (l.failedM !== undefined) continue;
-  check(l.capital / l.book >= E.targetCapital(l.name) * 0.85,
-    `${l.name} opens near its own target: ${(100 * l.capital / l.book).toFixed(1)}% vs ${(100 * E.targetCapital(l.name)).toFixed(1)}%`);
+  check(Number.isFinite(l.book) && l.book >= 0 && Number.isFinite(l.capital) && l.capital >= l.book * E.targetCapital(l.name) * 0.85,
+    `${l.name} opens near its own target: ${l.book === 0 ? "no exposure" : (100 * l.capital / l.book).toFixed(1)+"%"} vs ${(100 * E.targetCapital(l.name)).toFixed(1)}%`);
 }
 
 // ---- the player's liens, all of them, under the right holder ------------
@@ -53,8 +64,9 @@ for (const l of g.lenders) {
     check(kinds.has("senior") && kinds.has("mezz") && kinds.has("line"), `senior, mezz and the line are all on the book (${[...kinds].join(", ")})`);
     check(mine.find((x) => x.kind === "senior")?.holder === "First Harbor Bank", "the senior sits with First Harbor");
     check(mine.find((x) => x.kind === "line")?.holder === E.lineLender(s)?.name, `the line sits with its bank (${E.lineLender(s)?.name})`);
-    const by = E.deskTotals(E.cityLoanBook(s));
-    check((by["Cordage Debt Partners"]?.yours ?? 0) >= 100_000, "the mezz counts toward Cordage's single-name exposure to you");
+    borrowed=s;
+    const by = Object.fromEntries(E.qaRead("exposure"));
+    check((by["Cordage Debt Partners"] ?? 0) >= 100_000, "the mezz counts toward Cordage's single-name exposure to you");
   }
 }
 
@@ -80,7 +92,7 @@ for (const l of g.lenders) {
   const lb = burnt.lenders.find((l) => l.id === E.lineLender(burnt).id);
   lb.balEw = { ...(lb.balEw ?? {}), junior: Math.max(lb.balEw?.junior ?? 0, lb.book * 0.2) };
   lb.lossEw = { ...(lb.lossEw ?? {}), junior: lb.balEw.junior * 0.06 };
-  E.priceDesks(burnt);
+  priceDesks(burnt);
   check(lr(burnt) > lr(open), `the line reprices with its bank's losses: ${lr(open).toFixed(2)}% → ${lr(burnt).toFixed(2)}%`);
   // The line needs a borrowing base (credit.ts locLimit: income after the
   // mortgages, or land) — a firm that owns nothing has no line to cut. Own
@@ -89,13 +101,14 @@ for (const l of g.lenders) {
     .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 6000 && x.l.ask < 4_000_000)
     .sort((a, b) => b.l.ask - a.l.ask)[0];
   const owned = E.executePurchase(g, parcels, li.l.bbl, li.l.ask, "cash", false, 1);
-  const base = owned.err ? g : owned.s;
+  if(owned.err) throw Error(owned.err);
+  const base = owned.s;
   const weak = clone(base);
   const bank = E.lineLender(weak);
   const flush = clone(base);
   weak.lenders.find((l) => l.id === bank.id).appetite = 0.2;
   flush.lenders.find((l) => l.id === bank.id).appetite = 1.0;
-  E.priceDesks(weak); E.priceDesks(flush);
+  priceDesks(weak); priceDesks(flush);
   check(E.locRate(weak) > E.locRate(flush), `a line at a rationing bank costs more: ${E.locRate(flush).toFixed(2)}% vs ${E.locRate(weak).toFixed(2)}%`);
   check(E.locLimit(weak, parcels) < E.locLimit(flush, parcels), "and advances less");
   const failed = clone(g);
@@ -109,12 +122,15 @@ for (const l of g.lenders) {
   const s = clone(g);
   const conduit = s.lenders.find((l) => l.kind === "conduit");
   conduit.capital = conduit.book * E.targetCapital(conduit.name) * 1.0; conduit.delinquent = 0.01; delete conduit.failedM;
-  check(E.deskWillExtend(s, conduit.name, 20), "a healthy conduit's special servicer will modify (it never could)");
+  check(extend(s, conduit.name, 20), "a healthy conduit's special servicer will modify (it never could)");
   const life = s.lenders.find((l) => l.kind === "life");
   life.capital = life.book * E.targetCapital(life.name) * 0.5; life.delinquent = 0.01;
-  check(!E.deskWillExtend(s, life.name, 20), "a life company at half its own target is not 'healthy' for a stranger");
-  check(E.isPrivatePaper({ product: "private", holder: "Anyone" }) && E.isPrivatePaper({ product: "cordage", holder: "Some Rival LP" })
-    && !E.isPrivatePaper({ product: "cordage", holder: "Alden Savings & Trust" }) && !E.isPrivatePaper({ product: "miniperm", holder: "Alden Savings & Trust" }),
+  check(!extend(s, life.name, 20), "a life company at half its own target is not 'healthy' for a stranger");
+  if(!borrowed) throw Error("private paper needs a closed loan");
+  E.checkpoint(borrowed);
+  const isPrivatePaper = l=>E.qaRead("paper",l.product,l.holder);
+  check(isPrivatePaper({ product: "private", holder: "Anyone" }) && isPrivatePaper({ product: "cordage", holder: "Some Rival LP" })
+    && !isPrivatePaper({ product: "cordage", holder: "Alden Savings & Trust" }) && !isPrivatePaper({ product: "miniperm", holder: "Alden Savings & Trust" }),
     "a bank-held mini-perm is not private paper; a firm's note is");
 }
 

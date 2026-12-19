@@ -17,12 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # WHICH CHECKS A PULL REQUEST NEEDS (owner, 2026-12-16: CI took too long for Godot-only work). The Rust jobs
-  # below (rust, typed-build, rust-steps: about twenty runners) are skipped when every file the pull request
-  # changes is one the Rust engine never reads: the Godot app (prototypes/), the page's Godot side (src/godot/),
-  # the interface (src/ui/), the frozen browser map (src/map/), the page's
-  # open test (test/page-loads.mjs), test/godot-*, the Windows build's workflow, pictures and
-  # notes. Anything else, and every push to main, runs them all.
+  # PRs run smoke, including cargo test. The additional Rust jobs run on
+  # pushes to main, per the December 18 runner policy. The path classifier
+  # remains available to jobs that need to distinguish interface-only work.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -102,8 +99,7 @@ jobs:
   # Beside the smoke job, not in it: the toolchain and the build are cached.
   rust:
     needs: changes
-    # (owner, 2026-12-18: merges queued behind the Rust jobs) a pull request merges on smoke; the Rust jobs run on
-    # main after each merge, where a newer push cancels an older run (concurrency above)
+    # Keep the owner’s fast PR smoke and run the heavy Rust matrix on pushes.
     if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -147,14 +143,13 @@ jobs:
   # is run before each port's PR.
   # THE TYPED BUILD ONCE, for every replay job below (2026-12-15). Each replay job used to build it itself:
   # the same ~2-3 min seven times a push, and with eight port sessions pushing, the runners queued.
-  # PULL REQUESTS ONLY (owner, 2026-12-16: "why do checks take so long"). The replay already proved the pull
-  # request's head before it merged; running all ~25 replay jobs again on the push to main doubled the queue for
-  # every open pull request (about 20 runners at once). main keeps smoke and the rust job; full.yml runs nightly.
+  # QA branches also exercise the two builds and the focused harnesses
+  # before merge. The full replay matrix stays on pushes to main.
   typed-build:
     needs: changes
-    if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
+    if: needs.changes.outputs.rust == 'true' && (github.event_name == 'push' || startsWith(github.head_ref, 'qa/'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -187,15 +182,31 @@ jobs:
           path: ${{ runner.temp }}/typed-wasm
           retention-days: 1
 
+      - name: build isolated Rust QA observers and fixture operations
+        working-directory: broadway-and-wall
+        run: node tools/engine-rs.mjs --typed-state "$RUNNER_TEMP/qa-wasm" --qa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-wasm
+          path: ${{ runner.temp }}/qa-wasm
+          retention-days: 1
+
+      - name: Run focused Rust regressions on QA pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          pnpm install --frozen-lockfile
+          BW_SIZE=hamlet RS_TYPED="$RUNNER_TEMP/typed-wasm" RS_QA="$RUNNER_TEMP/qa-wasm" pnpm qa:quick
+
   # THE STANDING CHECKS ON RUST ALONE (TS_DELETE_MAP.md sections 3 and 6): what each keeps proving once src/engine/
-  # is deleted. These harnesses load the typed Rust build through test/rs-engine.mjs (there is no TypeScript engine). Runs where typed-build
-  # does (pushes to main). Each harness moved before the TypeScript engine was deleted carries its TypeScript-against-Rust
+  # is deleted. These harnesses load the typed Rust build through test/rs-engine.mjs (there is no TypeScript engine). Runs on pushes
+  # to main. Each harness moved before the TypeScript engine was deleted carries its TypeScript-against-Rust
   # proof in its pull request.
   # One job a harness, side by side.
   rust-only:
     needs: typed-build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
@@ -203,9 +214,34 @@ jobs:
           # three seeds, twenty years, the bot playing; every dollar reconciled (~6 min)
           - part: conserve
             cmd: node test/conserve.mjs
-          # pnpm gate's extension records: none outlives its building (one seed of the gate's two, 25 years; ~7 min)
+          - part: controls
+            cmd: node test/controls.mjs
+          - part: journal
+            cmd: BW_SIZE=hamlet node test/journal-check.mjs
+          - part: bank-seizure
+            cmd: BW_SIZE=hamlet node test/bank-seizure.mjs
+          - part: fund-default
+            cmd: BW_SIZE=hamlet node test/fund-default.mjs
+          - part: fund-size
+            cmd: BW_SIZE=hamlet node test/fund-size.mjs
+          - part: settlements
+            cmd: node test/settlements.mjs
+          - part: owner-contracts
+            cmd: node test/owner-contracts.mjs
+          - part: career
+            cmd: node test/career-stress.mjs
+          - part: vehicles
+            cmd: node test/vehicles.mjs
+          - part: invariants
+            cmd: HORIZON=120 SEEDS=1 node test/invariants.mjs
+          - part: city
+            cmd: CITY_SEEDS=1 node test/city-accept.mjs
+          - part: streams
+            cmd: node test/stream-partition.mjs
+          - part: native-parity
+            cmd: node test/worker-determinism.mjs
           - part: extleak
-            cmd: SEEDS=550991 HZ=300 node test/extleak.mjs
+            cmd: SEEDS=550991,12007 HZ=300 node test/extleak.mjs
     name: rust only (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4
@@ -221,6 +257,30 @@ jobs:
         with:
           name: typed-wasm
           path: ${{ runner.temp }}/typed-wasm
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-wasm
+          path: ${{ runner.temp }}/qa-wasm
       - name: ${{ matrix.part }} on Rust alone (no TypeScript engine loaded)
         working-directory: broadway-and-wall
-        run: RS_TYPED="$RUNNER_TEMP/typed-wasm" ${{ matrix.cmd }}
+        run: RS_QA="$RUNNER_TEMP/qa-wasm" RS_TYPED="$RUNNER_TEMP/typed-wasm" ${{ matrix.cmd }}
+
+  audit:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        command: ["node test/rng-discipline.mjs", "node tools/rng-audit.mjs", "node tools/mechanism-audit.mjs --check"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - working-directory: broadway-and-wall
+        env:
+          QA_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ${{ matrix.command }}

@@ -35,10 +35,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeSuite } from "./accept-lib.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "../test/qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: initialBbls } = loadCity(0, E.normalizeParcels);
 const clone = () => JSON.parse(JSON.stringify(P0));
 const { report, verdict } = makeSuite();
 // TWENTY SEEDS, NOT SEVEN, AND THE OLD NOTE HERE WAS WRONG.
@@ -107,7 +108,7 @@ const corr = (xs, ys) => {
 function keepAlive(g) {
   g.cash = 50_000_000;
   g.insolventMs = 0;
-  g.gameOver = null;
+  g.gameOver = null; E.touched(g);
   return g;
 }
 
@@ -116,21 +117,24 @@ const MACRO_CACHE = new Map();
 function macroRun(seed, months = 600) {
   const key = seed + ":" + months;
   if (MACRO_CACHE.has(key)) return MACRO_CACHE.get(key);
-  const out = macroRunRaw(seed, months);
+  const out = validateSeries(macroRunRaw(seed, months),seed);
   MACRO_CACHE.set(key, out);
   return out;
 }
 
 function macroRunRaw(seed, months) {
-  const parcels = clone();
+  const parcels = clone(), bbls=[...initialBbls];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   const t = [];
   let prevCpi = g.econ?.cpi ?? 1;
   for (let m = 0; m < months; m++) {
     g = keepAlive(E.advanceQuarter(g, parcels, bbls, adjacency));
     const e = g.econ;
+    const pipe=CLASSES.reduce((v,k)=>v+(e.pipeline?.[k]??0),0);
+    const stock=CLASSES.reduce((v,k)=>v+e.stock[k],0);
+    if(!(stock>0)) throw Error("empty city "+seed+" M"+g.month);
     t.push({
-      m: g.month,
+      build:pipe/stock, m: g.month,
       rent: e.rentIdx.office, eff: e.effRentIdx?.office ?? e.rentIdx.office,
       // ALL FOUR MARKETS, because the anchor is a claim about rent and there
       // are four rents. See F.
@@ -150,6 +154,45 @@ function macroRunRaw(seed, months) {
   }
   return t;
 }
+
+// The F/G and I cohorts overlap. Keep all 40 seeds and all 600 months,
+// including all five I trajectories. Workers only write inputs. A worker
+// success is never an acceptance verdict.
+function validateSeries(t,seed) {
+  if(!Array.isArray(t)||t.length!==600) throw Error("incomplete macro series "+seed);
+  for(const [m,x] of t.entries()){
+    if(x.m!==m+1 || typeof x.phase!=="string" ||
+        ![x.rent,x.eff,x.cpi,x.wage,x.cost,x.rate,x.unemp,x.policy,x.inflMo,x.vac,x.jobs,x.build,
+          ...CLASSES.map(k=>x.rents?.[k])].every(Number.isFinite))
+      throw Error("bad macro observation "+seed+" M"+(m+1));
+  }
+  return t;
+}
+if(process.env.MACRO_OUT || process.env.MACRO_IN){
+  const {readFileSync,writeFileSync,mkdirSync}=await import("node:fs");
+  const {createHash}=await import("node:crypto");
+  const {qaDir}=await import("./qa-engine.mjs");
+  const run=createHash("sha256").update(readFileSync(join(qaDir(),"engine_rs_bg.wasm")))
+    .update(readFileSync(fileURLToPath(import.meta.url))).update(JSON.stringify([P0,adjacency])).digest("hex");
+  if(process.env.MACRO_OUT){
+    const i=Number(process.env.MACRO_SHARD), n=Number(process.env.MACRO_COUNT);
+    if(process.env.MACRO_IN || !Number.isInteger(n)||n<1||n>SEEDS.length||
+       !Number.isInteger(i)||i<0||i>=n) throw Error("invalid macro shard");
+    mkdirSync(process.env.MACRO_OUT,{recursive:true});
+    for(const seed of SEEDS.filter((_,k)=>k%n===i)){
+      const t=macroRun(seed);
+      writeFileSync(join(process.env.MACRO_OUT,seed+".json"),JSON.stringify({run,seed,t}),{flag:"wx"});
+      console.log("macro input only",seed,t.length,"months");
+    }
+    process.exit(0);
+  }
+  for(const seed of SEEDS){
+    const data=JSON.parse(readFileSync(join(process.env.MACRO_IN,seed+".json"),"utf8"));
+    if(data.seed!==seed || data.run!==run) throw Error("wrong macro build, city or seed "+seed);
+    MACRO_CACHE.set(seed+":600",validateSeries(data.t,seed));
+  }
+}
+
 
 // ---------------------------------------------------------------------------
 // F. THE INCOME ANCHOR — the $1,000/sf test
@@ -363,16 +406,17 @@ function macroRunRaw(seed, months) {
   // same reason: the only honest way to measure what a shock did is against
   // the city that did not receive it.
   const runs = GLUTS.map((seed) => {
-    const parcels = clone();
+    const parcels = clone(), bbls=[...initialBbls];
     let g0 = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     for (let m = 0; m < 36; m++) g0 = keepAlive(E.advanceQuarter(g0, parcels, bbls, adjacency));
     const walk = (g, glut) => {
-      const p = JSON.parse(JSON.stringify(parcels));
-      let s2 = JSON.parse(JSON.stringify(g));
-      if (glut) E.addStock(s2.econ, "office", 4_000_000);
+      const p = structuredClone(parcels), branchBbls=[...bbls];
+      let s2 = structuredClone(g);
+      E.reloadTown(p,adjacency);
+      if (glut) E.addStock(s2, "office", 4_000_000);
       const t = [];
       for (let m = 0; m < 144; m++) {
-        s2 = keepAlive(E.advanceQuarter(s2, p, bbls, adjacency));
+        s2 = keepAlive(E.advanceQuarter(s2, p, branchBbls, adjacency));
         const policy = s2.econ.nat?.policy ?? s2.econ.indexRate;
         const loan = s2.econ.indexRate;
         t.push({
@@ -465,17 +509,7 @@ function macroRunRaw(seed, months) {
 // the only thing stopping a boom is a number somebody typed.
 {
   const runs = [550991, 12007, 73303, 11, 22].map((seed) => {
-    const t = [];
-    const parcels = clone();
-    let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-    for (let m = 0; m < 600; m++) {
-      g = keepAlive(E.advanceQuarter(g, parcels, bbls, adjacency));
-      const e = g.econ;
-      const pipe = (e.pipeline?.office ?? 0) + (e.pipeline?.multifamily ?? 0)
-        + (e.pipeline?.retail ?? 0) + (e.pipeline?.industrial ?? 0);
-      const stock = e.stock.office + e.stock.multifamily + e.stock.retail + e.stock.industrial;
-      t.push({ build: stock > 0 ? pipe / stock : 0, cost: e.costIdx, cpi: e.cpi ?? 1 });
-    }
+    const t = macroRun(seed);
     // real construction cost (over CPI) against how much is under way, annually
     const bs = [], cs = [];
     for (let i = 60; i + 12 < t.length; i += 6) {

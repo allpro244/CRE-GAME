@@ -1,6 +1,6 @@
 // THE COVERAGE COVENANT READS THE LAST TWELVE MONTHS, AT EACH QUARTER END.
 //
-//   pnpm engine && node test/covenant-t12.mjs        (~1 min)
+//   node test/covenant-t12.mjs        (~1 min)
 //
 // A playtest replay (seed 12007, a Harbor loan on 1000790004, auto-lease) paid
 // four covenant cures in four consecutive months — $115K, $247K, $8K, $6K —
@@ -21,26 +21,23 @@
 //         principal repaid;
 //   (v)   a swept loan whose year recovers is released after two passing
 //         quarter-end tests — about six months, never two.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+import { harnessEngine } from "./rs-engine.mjs";
+import { readFileSync } from "node:fs";
+const E = await harnessEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const K = (x) => `$${Math.round(x / 1e3)}K`;
-const parcels = JSON.parse(JSON.stringify(P0));
+const parcels = structuredClone(P0);
 const adv = (g) => E.advanceMonth(g, parcels, bbls, adjacency);
 const isQ = (m) => E.covenantTestMonth(m);
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-
-check(E.COVENANT_TRAIL_M === 12 && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].some(isQ),
-  "the test is the trailing twelve months, struck in Mar / Jun / Sep / Dec");
 
 // p4's purchase: a Harbor loan on a let commercial building whose lease roll
 // trips the coverage test. The replay's building (1000790004) is no longer on
@@ -50,6 +47,11 @@ check(E.COVENANT_TRAIL_M === 12 && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].som
 // within 27 months. The claim is about the covenant, not about one lot.
 let g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 g0 = adv(g0);
+check(["credit","holdingsmonth"].every(mod=>
+    /const COVENANT_TRAIL_M: usize = 12;/.test(readFileSync(join(HERE,"../engine-rs/src/month",mod+".rs"),"utf8"))) && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].some(isQ),
+  "the test is the trailing twelve months, struck in Mar / Jun / Sep / Dec");
+
+
 const candidates = g0.listings.filter((li) => {
   const r = E.resolveRec(parcels, g0, li.bbl);
   return r && ["retail", "industrial", "office"].includes(r.class) && r.bldgArea > 0 && li.roll && !li.distress && !li.halfBuilt;
@@ -123,6 +125,7 @@ function beforeQuarterEnd(s0) {
   const L = s.holdings[B].loan;
   L.holidayUntilM = s.month;
   L.maxLTV = 0.99;
+  E.touched(s);
   return s;
 }
 
@@ -131,12 +134,14 @@ console.log("\n(ii) — one empty month inside a passing year does not breach\n"
   const s = beforeQuarterEnd(g);
   const h = s.holdings[B], L = h.loan, R = E.resolveRec(parcels, s, B);
   L.sweep = false; L.cleanQs = 0; L.breachMs = 0; delete L.dscrFail;
+  E.touched(s);
   const spotMo = E.ownedHoldingNoiYr(s, parcels, h) / 12;
   const x = Math.max(spotMo, 1000) * 1.4;
   h.noi12 = [x, x, x, x, x, 0, x, x, x, x, x, x];   // one month of nothing in the middle
   const spot = spotMo * 12 / (12 * L.monthlyPmt);
   L.minDSCR = +(Math.max(spot, 0.2) * 1.1).toFixed(3);   // a covenant this month's rent roll alone would fail
   const bal0 = L.balance;
+  E.touched(s);
   const s1 = adv(s);
   const h1 = s1.holdings[B], L1 = h1.loan;
   const d1 = E.dscr(R, s1, h1);
@@ -152,6 +157,7 @@ console.log("\n(v) — the trap lifts after two passing quarters, not two months
   const s = beforeQuarterEnd(g);
   s.noAutoCure = true;
   const h = s.holdings[B], L = h.loan;
+  E.touched(s);
   const spotMo = E.ownedHoldingNoiYr(s, parcels, h) / 12;
   L.minDSCR = 1.2;
   // in breach on the record and swept; the year now covers its debt twice over
@@ -160,6 +166,7 @@ console.log("\n(v) — the trap lifts after two passing quarters, not two months
   let cur = s, lift = null, tests = 0;
   const m0 = s.month;
   for (let i = 0; i < 9 && lift === null; i++) {
+    E.touched(cur);
     cur = adv(cur);
     const Lc = cur.holdings[B].loan;
     // keep the year passing whatever the roll does this month
@@ -186,6 +193,7 @@ console.log("\n(vi) — a hand-written cure follows the same rule as the automat
     L.sweep = true; L.breachMs = 2; L.cleanQs = 0;
     if (dscrFail) L.dscrFail = true; else delete L.dscrFail;
     L.prepay = "open"; L.prepayUntilM = s.month - 1;
+    E.touched(s);
     const r = E.paydownLoan(s, parcels, B, Math.ceil(L.balance * 0.25));
     const h1 = r.s.holdings[B];
     return { err: r.err, sweep: h1.loan.sweep, ltvOk: (E.ltv(R, r.s, h1, parcels) ?? 1) <= L.maxLTV };

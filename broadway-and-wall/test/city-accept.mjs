@@ -41,13 +41,12 @@
 // There is no calibration in it to be too strict about — it is the same shape
 // as `pnpm conserve`, an identity rather than a band, and it is the only
 // letter that still fails a build. That is why `pnpm gate` runs this file.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeSuite } from "./accept-lib.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "../test/rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { report, verdict } = makeSuite();
@@ -61,6 +60,7 @@ const pct = (n) => (n * 100).toFixed(1) + "%";
 // misses. loadCity honours CITY_SEEDS=1 to vary the town per run index.
 const SEEDS = Number(process.env.SEEDS ?? 5);
 const YEARS = Number(process.env.YEARS ?? 50);
+if (![SEEDS,YEARS].every(x=>Number.isSafeInteger(x)&&x>0)) throw Error("invalid city sample");
 
 // ---------------------------------------------------------------- the runs
 // NO PLAYER AT ALL. Every question here is about whether the city is alive on
@@ -82,7 +82,7 @@ for (let i = 0; i < SEEDS; i++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     // The observer is kept solvent and alive. It owns nothing and does
     // nothing; this only stops an insolvency clock ending the run early.
-    g.cash = 50_000_000; g.insolventMs = 0; g.gameOver = null;
+    g.cash = 50_000_000; g.insolventMs = 0; g.gameOver = null; E.touched(g);
   }
 
   const yr = E.START_YEAR + Math.floor(g.month / 12);

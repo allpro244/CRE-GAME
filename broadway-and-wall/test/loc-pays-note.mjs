@@ -1,7 +1,7 @@
 // THE LINE PAYS THE NOTE — an overdrawn account with an open revolver is not
 // a missed payment.
 //
-//   pnpm engine && node test/loc-pays-note.mjs
+//   node test/loc-pays-note.mjs
 //
 // fundCashNeed drew exactly the payment into an account that was already
 // overdrawn, left it overdrawn, and paid nothing. The facility then reported
@@ -9,14 +9,21 @@
 // line, until month-end coverCashShortfall filled the hole and the clock reset.
 // The owner's report: "when you have plenty of LOC you get a notification,
 // typically for 2 months only, that you haven't paid your note."
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
+function pay(s,amount){
+  E.checkpoint(s);
+  const r=E.qaRead("linePayment","",amount);
+  s.cash=r.cash;
+  s.loc=r.loc;
+  E.touched(s);
+  return r.paid;
+}
 let bad = 0;
 const check = (ok, msg) => {
   console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`);
@@ -40,10 +47,10 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
     if (!r.err) s = r.s;
   }
   s.cash = g.cash;
-  s.loc = g.loc;
+  s.loc = g.loc; E.touched(s);
   const room = E.locAvailable(s, parcels);
   check(room > 1_000_000, `line has room ($${(room / 1e6).toFixed(2)}M)`);
-  const paid = E.fundCashNeed(s, parcels, 100_000);
+  const paid = pay(s,100_000);
   check(paid === 100_000, `overdrawn account pays the note from the line (paid $${paid})`);
   check(s.cash >= 0, `the draw also fills the hole (cash $${Math.round(s.cash)})`);
 
@@ -52,12 +59,14 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   s.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
   // The limit reads net worth, which the balance itself moves, so walk the
   // balance up until about 150K of room is left.
+  E.touched(s);
   let room2 = E.locAvailable(s, parcels);
   for (let i = 0; i < 40 && room2 > 200_000; i++) {
     s.loc.balance += Math.round((room2 - 150_000) * 0.5);
+    E.touched(s);
     room2 = E.locAvailable(s, parcels);
   }
-  const paid2 = E.fundCashNeed(s, parcels, 100_000);
+  const paid2 = pay(s,100_000);
   check(room2 >= 100_000 && paid2 === 100_000, `a thin line pays the note before the hole (room $${Math.round(room2)}, paid $${paid2})`);
 }
 
@@ -112,6 +121,7 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   // Read at a zero balance: the account opens flush, which reads as room the
   // overdraft below takes straight back.
   const hole = Math.min(300_000, Math.round(E.locAvailable({ ...g, cash: 0 }, parcels) / 8));
+  check(hole>0,"real funding shortfall");
   let tested = 0;
   for (let m = 0; m < 4; m++) {
     // "while the line has room": a month the line opens without room for the

@@ -19,13 +19,20 @@
 //       founded by the anonymous raise is the same firm whatever the firms'
 //       behaviour streams hold.
 //
-// Run: pnpm engine && node test/stream-partition.mjs   (about half a minute)
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+// Run: node test/stream-partition.mjs   (about half a minute)
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+import { replacer, reviver } from "./rs-engine.mjs";
+const E = await qaEngine();
+function crossing(text) {
+  if(text.startsWith("error")) throw Error(text.slice(0,400));
+  return JSON.parse(text.split("\u0001")[0],reviver);
+}
+const load = g => crossing(E.rs.creation_json("loadSave","[]",JSON.stringify(g,replacer)));
+const initial = seed => Object.fromEntries(E.rs.rng_replay(seed,false,"").trim().split("\n")
+  .map(l=>l.split("=")).filter(([k])=>k!=="rng").map(([k,v])=>[k,Number(v)]));
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -46,14 +53,14 @@ const P = () => JSON.parse(JSON.stringify(parcels));
 {
   const p = P();
   const g = E.newGame(SEED, p);
-  for (const ch of NEW) ok(E.RNG_CHANNELS.includes(ch), `"${ch}" is a channel a new game seeds`);
-  const init = E.initStreams(SEED);
+  for (const ch of NEW) ok(Object.keys(initial(SEED)).includes(ch), `"${ch}" is a channel a new game seeds`);
+  const init = initial(SEED);
   for (const ch of NEW) ok(init[ch] === fnv(SEED, ch), `initStreams seeds "${ch}" from the campaign seed (${init[ch]})`);
   // newGame may already have drawn on a channel by the time it returns; a
   // channel it has not touched is still at its seed
   const fresh = NEW.filter((ch) => g.streams[ch] === fnv(SEED, ch));
   ok(NEW.every((ch) => typeof g.streams[ch] === "number"), `a new game's streams carry all four (${NEW.map((ch) => `${ch} ${g.streams[ch]}`).join(", ")}; at seed: ${fresh.join(", ") || "none"})`);
-  ok(E.RNG_CHANNELS.filter((ch) => ch !== "econ").every((ch) => init[ch] === fnv(SEED, ch)) && init.econ === SEED,
+  ok(Object.keys(initial(SEED)).filter((ch) => ch !== "econ").every((ch) => init[ch] === fnv(SEED, ch)) && init.econ === SEED,
     "every other channel is seeded the same way, and econ is the seed itself");
 }
 
@@ -65,22 +72,25 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
   const old = structuredClone(g);
   for (const ch of NEW) delete old.streams[ch];
   const before = { ...old.streams }, rng0 = old.rng;
-  const m = E.migrateSaveState(structuredClone(old));
+  const m = load(structuredClone(old));
   for (const ch of NEW) ok(m.streams[ch] === fnv(m.seed, ch), `an old save is given "${ch}" from its campaign seed on load (${m.streams[ch]})`);
   ok(m.rng === rng0 && Object.keys(before).every((k) => m.streams[k] === before[k]),
     "econ, s.rng and every stream the save had are exactly as saved");
-  const again = E.migrateSaveState(structuredClone(g));
+  const again = load(structuredClone(g));
   ok(JSON.stringify(again.streams) === JSON.stringify(g.streams), "a save that has the channels loads with its streams untouched");
   // a state that never went through the migration draws from the same seed
   const raw = structuredClone(old);
-  const u = E.rng(raw, "calls");
-  const want = E.mulberry32Step(fnv(raw.seed, "calls"));
+  E.checkpoint(raw);
+  const [u,rng,streams] = E.qaRead("draw","calls");
+  Object.assign(raw,{rng,streams});
+  const seed0 = fnv(raw.seed,"calls");
+  const want = {value:E.rs.rng_draws(seed0,1)[0], state:(seed0 + 0x6d2b79f5)|0};
   ok(u === want.value && raw.streams.calls === want.state, "an unmigrated state's first draw on a missing channel starts at its seed");
   ok(raw.rng === rng0 && raw.streams.econ === before.econ && raw.streams.owners === before.owners,
     "and it never reads or moves econ's or the owners' state");
   // a save from before named streams keeps its single walk
   const single = structuredClone(old); delete single.streams;
-  const ms = E.migrateSaveState(single);
+  const ms = load(single);
   ok(ms.streams === undefined, "a save with no streams keeps its single walk (no streams invented)");
 }
 
@@ -89,7 +99,7 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
   const c = structuredClone(g);
   const before = { ...c.streams };
   let tries = 0;
-  for (; tries < 12 && c.streams.calls === before.calls; tries++) E.tickOffTape(c, p0, adjacency);
+  for (; tries < 12 && c.streams.calls === before.calls; tries++) Object.assign(c,crossing(E.rs.state_step("tickOffTape",JSON.stringify(c,replacer))));
   const moved = Object.keys(c.streams).filter((k) => c.streams[k] !== before[k]);
   ok(c.streams.reach !== before.reach, `firms' desks knock on doors on "reach" (${tries} desk rounds)`);
   ok(c.streams.calls !== before.calls, `owners answer firms' calls on "calls"`);

@@ -62,19 +62,21 @@ export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" |
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
 export const renderScales = [0, 85, 100, 125, 150, 200] as const;
-export const graphicsEffects = ["shadows", "ao", "ssr", "gi", "fog", "exposure", "glow"] as const;
+export const graphicsEffects = ["shadows", "ao", "ssr", "gi", "fog", "exposure", "glow", "grade"] as const;
 export type GraphicsOverrides = {
   scale: typeof renderScales[number]; // 0 follows the preset
-  aa: "auto" | "fxaa" | "off";
+  aa: "auto" | "fsr2" | "fxaa" | "off";
+  sharpness: "auto" | "off" | "soft" | "strong";
   disabled: (typeof graphicsEffects[number])[];
 };
-const presetDefaults: GraphicsOverrides = { scale: 0, aa: "auto", disabled: [] };
+const presetDefaults: GraphicsOverrides = { scale: 0, aa: "auto", sharpness: "auto", disabled: [] };
 function readGraphicsOverrides(): GraphicsOverrides {
   try {
     const v = JSON.parse(localStorage.getItem("bw:graphics-overrides") ?? "{}");
     return {
       scale: renderScales.includes(v.scale) ? v.scale : 0,
-      aa: v.aa === "fxaa" || v.aa === "off" ? v.aa : "auto",
+      aa: v.aa === "fxaa" || v.aa === "off" || (v.aa === "fsr2" && v.scale === 100) ? v.aa : "auto",
+      sharpness: ["soft", "off", "strong"].includes(v.sharpness) ? v.sharpness : "auto",
       disabled: graphicsEffects.filter((id) => Array.isArray(v.disabled) && v.disabled.includes(id)),
     };
   } catch { return presetDefaults; }

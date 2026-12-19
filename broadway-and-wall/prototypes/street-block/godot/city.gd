@@ -467,7 +467,10 @@ func apply_tier(t: int) -> void:
 		scale_3d = float(percent) / 100.0
 	var disabled: Array = overrides.get("disabled", [])
 	var aa := str(overrides.get("aa", "auto"))
-	var temporal := aa == "auto" and forward and t >= 1 and scale_3d < 1.0 and not OS.get_cmdline_user_args().has("--no-fsr2")
+	# Native FSR2 is opt-in. A change to supersampling restores automatic AA.
+	var native_fsr := aa=="fsr2" and is_equal_approx(scale_3d,1.0)
+	if aa=="fsr2": aa="auto"
+	var temporal := aa=="auto" and forward and t>=1 and (scale_3d<1.0 or native_fsr) and not OS.get_cmdline_user_args().has("--no-fsr2")
 	# FSR2 owns jitter and history. Never run a separate TAA pass over it.
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	# Compatibility has no FXAA pass. Use edge multisampling for that override.
@@ -481,9 +484,14 @@ func apply_tier(t: int) -> void:
 	vp.msaa_3d = Viewport.MSAA_2X if (t == 0 and aa == "auto") or compat_fxaa else Viewport.MSAA_DISABLED
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
+	var sharp := str(overrides.get("sharpness","auto"))
+	var strength := float({"off":0.0,"soft":0.30,"strong":0.85}.get(sharp,0.56 if scale_3d<=1.0 else 0.34))
 	if temporal:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
-		vp.fsr_sharpness = 0.35
+		# FSR sharpness is inverse. Never stack the canvas filter on RCAS.
+		vp.fsr_sharpness = float({"off":2.0,"soft":1.0,"strong":0.0}.get(sharp,0.35))
+	var finish := forward and t>=1
+	atmo.set_post(finish and "grade" not in disabled, strength if finish and not temporal and scale_3d>=1.0 else 0.0)
 	var atlas := int(GRAPHICS[graphics][2]) if selected else int([2048, 4096, 8192][t])
 	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
 	# Meter only the 3D camera. Constrain adaptation so snow stays bright

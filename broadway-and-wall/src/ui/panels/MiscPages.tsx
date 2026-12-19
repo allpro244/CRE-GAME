@@ -216,9 +216,11 @@ export function SettingsPage() {
   const graphics = useStore((s) => s.graphics);
   const options = useStore((s) => s.graphicsOverrides);
   const customize = useStore((s) => s.setGraphicsOverrides);
-  const custom = options.scale !== 0 || options.aa !== "auto" || options.disabled.length > 0;
+  const custom = options.scale !== 0 || options.aa !== "auto" || options.sharpness !== "auto" || options.disabled.length > 0;
   const renderPercent = options.scale || { low: 75, medium: 85, high: 100, max: 100, extreme: 150, ultra: 200 }[graphics];
   const autoAA = graphics === "low" ? "2× MSAA" : renderPercent < 100 ? "FSR 2" : "TAA";
+  const nativeFsr = graphics !== "low" && options.aa === "fsr2" && renderPercent === 100;
+  const fsr = nativeFsr || (options.aa === "auto" && autoAA === "FSR 2");
   const topTier = graphics === "ultra" || graphics === "extreme" || graphics === "max";
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
@@ -337,7 +339,7 @@ export function SettingsPage() {
       </div>
       {GODOT && (<>
         <div className="hint" aria-live="polite">
-          {renderPercent}% scale · {Number(((renderPercent / 100) ** 2).toFixed(2))}× native pixels · {options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
+          {renderPercent}% scale · {Number(((renderPercent / 100) ** 2).toFixed(2))}× native pixels · {nativeFsr ? "FSR 2 Native AA" : options.aa === "auto" ? autoAA : options.aa === "fxaa" ? "FXAA" : "AA off"}
           {custom && <> · <button type="button" className="linkish" onClick={() => setGraphics(graphics)}>Restore preset</button></>}
         </div>
         <details style={{ marginTop: 10 }}>
@@ -347,19 +349,33 @@ export function SettingsPage() {
           <div className="btn-row">
             {renderScales.map((scale) => (
               <button key={scale} type="button" className={"btn" + (options.scale === scale ? " btn-on" : "")}
-                aria-pressed={options.scale === scale} onClick={() => customize({ ...options, scale })}>{scale ? scale + "%" : "Auto"}</button>
+                aria-pressed={options.scale === scale} onClick={() => customize({ ...options, scale, aa: options.aa === "fsr2" && scale !== 100 ? "auto" : options.aa })}>{scale ? scale + "%" : "Auto"}</button>
             ))}
           </div>
           <div className="page-section">Anti-aliasing</div>
           <div className="btn-row">
-            {(["auto", "fxaa", "off"] as const).map((aa) => (
+            {(["auto", "fsr2", "fxaa", "off"] as const).map((aa) => aa === "fsr2" && graphics === "low" ? null : (
               <button key={aa} type="button" className={"btn" + (options.aa === aa ? " btn-on" : "")}
-                aria-pressed={options.aa === aa} onClick={() => customize({ ...options, aa })}>
-                {aa === "auto" ? "Auto" : aa === "fxaa" ? "FXAA" : "Off"}
+                aria-pressed={options.aa === aa} onClick={() => customize({ ...options, aa, scale: aa === "fsr2" ? 100 : options.scale })}>
+                {aa === "auto" ? "Auto" : aa === "fsr2" ? "FSR 2 Native AA" : aa === "fxaa" ? "FXAA" : "Off"}
               </button>
             ))}
           </div>
           <div className="hint">Auto uses {autoAA} in Forward+. {renderPercent !== 100 && "FXAA and Off use bilinear scaling."}</div>
+          {graphics !== "low" && <>
+            <div className="hint">FSR 2 Native AA sets the render scale to 100% and uses temporal anti-aliasing at full resolution.</div>
+            {(fsr || renderPercent >= 100) && <>
+              <div className="page-section">{fsr ? "FSR 2 sharpening" : "Adaptive sharpening"}</div>
+              <div className="btn-row">
+                {(["auto", "off", "soft", "strong"] as const).map(sharpness =>
+                  <button key={sharpness} type="button" className={"btn" + (options.sharpness === sharpness ? " btn-on" : "")}
+                    aria-pressed={options.sharpness === sharpness} onClick={() => customize({ ...options, sharpness })}>
+                    {sharpness === "off" && fsr ? "Minimum" : sharpness[0].toUpperCase() + sharpness.slice(1)}
+                  </button>)}
+              </div>
+              <div className="hint">{fsr ? "FSR 2 handles sharpening internally." : "Bring out facade detail while limiting halos along the skyline."}</div>
+            </>}
+          </>}
           {graphicsEffects.map((id) => {
             const [label, detail, available] = ({
               shadows: ["Sun shadows", "Cast directional shadows from buildings and street objects.", graphics !== "low"],
@@ -368,6 +384,7 @@ export function SettingsPage() {
               gi: ["Global illumination", "Use distance fields and screen space bounce lighting.", topTier],
               fog: ["Volumetric fog", "Add shafts of sunlight in haze. Distance haze remains visible when disabled.", topTier],
               exposure: ["Adaptive exposure", "Adjust brightness as the camera moves between sun and shade.", topTier],
+              grade: ["Photographic color", "Deepen midtone contrast with cooler shade and warm highlights. Softens in fog and rain.", graphics !== "low"],
               glow: ["Glow", "Soften bright highlights.", true],
             } as const)[id];
             return available && <Toggle key={id} label={label} detail={detail} on={!options.disabled.includes(id)}

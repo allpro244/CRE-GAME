@@ -10,7 +10,7 @@ profile=${4:-rookwich}
 weather=fair
 if [[ $profile == rain ]]; then weather=rain; fi
 case "$profile" in
-  pan|push|quay|channel|golden|rain|overhead|rookwich|metropolis|tower|daylight|overlook|oblique|plant|glazing) resolution=1220x1080 ;;
+  native|pan|push|quay|channel|golden|rain|overhead|rookwich|metropolis|tower|daylight|overlook|oblique|plant|glazing) resolution=1220x1080 ;;
   staged) resolution=1280x800 ;;
   *) echo "Unknown camera profile $profile" >&2; exit 2 ;;
 esac
@@ -39,13 +39,17 @@ capture() {
   echo "$name $eye $hour"
   local -a extra=()
   if [[ $profile == pan || $profile == push ]]; then extra+=("--motion=$profile"); fi
+  if [[ ${REVIEW_NATIVE:-0} == 1 && $profile == native ]]; then
+    printf '[{"t":"graphics","q":"high","overrides":{"aa":"fsr2","scale":100}}]\n' > "$out/native-aa.json"
+    extra+=("--msgs=$out/native-aa.json")
+  fi
   LIFE_HIDE=traffic,flow timeout 900 xvfb-run -a -s '-screen 0 1800x1800x24' godot \
     --fixed-fps 60 --path "$project" --rendering-method "$renderer" --audio-driver Dummy --resolution "$resolution" -- \
     --shot="$out/$name.png" --frames="$frames" --payload-file="$payload" --msgs="$out/names.json" \
     --eye="$eye" --graphics="$quality" --month=9 --time="$hour" --weather="$weather" "${extra[@]}" > "$out/$name.log" 2>&1
   if grep 'ERROR:' "$out/$name.log"; then exit 1; fi
   test -s "$out/$name.png"
-  if (( ${#extra[@]} )); then
+  if [[ $profile == pan || $profile == push ]]; then
     for i in {00..12}; do test -s "$out/$name-$i.png"; done
   fi
   grep 'SHOT draw calls' "$out/$name.log"
@@ -62,6 +66,7 @@ case "$profile" in
   golden) capture golden 321,-34,152,-52,-111,98 18.42 ;;
   rain) capture rain -320,165,152,-51.784,-79.707,88 15 ;;
   overhead) capture overhead -205,76,342,-51,-114,20 17.65 ;;
+  native) capture native -320,165,152,-51.784,-79.707,88 17.65 ;;
   pan) capture pan -320,165,152,-51.784,-79.707,88 17.65 ;;
   push) capture push -320,165,152,-51.784,-79.707,88 17.65 ;;
   overlook) capture skyline -320,165,152,-51.784,-79.707,88 17.65 ;;

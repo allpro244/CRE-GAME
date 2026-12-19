@@ -927,6 +927,7 @@ func _one_shot(out: String) -> void:
 					_on_ipc(JSON.stringify({"t": "dyn", "items": j}))
 			"--pose", "--sim", "--cam":   # the hero (hero.gd): see _hero_shot
 				pass
+	print("SHOT resolve mode=",get_viewport().scaling_3d_mode," taa=",get_viewport().use_taa," scale=",get_viewport().scaling_3d_scale)
 	if eye_range > 0.0:
 		_set_map_lighting_range(eye_range)
 	_hero_shot()

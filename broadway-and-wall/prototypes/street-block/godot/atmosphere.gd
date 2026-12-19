@@ -257,6 +257,33 @@ func _unhandled_input(e: InputEvent) -> void:
 			set_time_of_day(hours - 0.5)
 
 
+# Canvas layer -1 is above the 3D viewport and below weather overlays,
+# native labels and the webview. Keep it hidden when both effects are off
+# so the renderer can skip the screen copy entirely.
+var photo_pass: ColorRect
+var photo_mat: ShaderMaterial
+var photo_grade := false
+var photo_clarity := 0.0
+
+func set_post(graded: bool, strength: float) -> void:
+	photo_grade = graded
+	photo_clarity = clampf(strength,0.0,1.0)
+	var active := graded or photo_clarity>0.0
+	if active and photo_pass == null:
+		var layer := CanvasLayer.new()
+		layer.name = "CityFinish"
+		layer.layer = -1
+		add_child(layer)
+		photo_pass = ColorRect.new()
+		photo_pass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		photo_pass.set_anchors_preset(Control.PRESET_FULL_RECT)
+		photo_mat = ShaderMaterial.new()
+		photo_mat.shader = preload("res://photographic.gdshader")
+		photo_pass.material = photo_mat
+		layer.add_child(photo_pass)
+	if photo_pass != null:
+		photo_pass.visible = active
+
 func set_tier(t: int, disabled: Array = []) -> void:
 	tier = t
 	var vp := get_viewport()
@@ -515,6 +542,12 @@ func _update() -> void:
 	env.ssao_light_affect = 0.3 + 0.3 * dull
 	env.adjustment_brightness = 1.0
 	_grade(golden * (1.0 - dull), dull, contrast)
+	if photo_pass != null and photo_pass.visible:
+		var visibility := (1.0-0.42*dull)*(1.0-0.30*precip)
+		if weather=="fog": visibility*=0.45
+		photo_mat.set_shader_parameter("clarity",photo_clarity*(1.0-precip*0.45))
+		photo_mat.set_shader_parameter("grade",visibility if photo_grade else 0.0)
+		photo_mat.set_shader_parameter("warm_light",golden*(1.0-dull))
 	# a soft warm bloom off sunlit facades as the sun goes golden
 	env.glow_intensity = 0.24 + 0.16 * low_sun * (1.0 - dull)
 	env.glow_bloom = 0.02 + 0.04 * low_sun * (1.0 - dull)

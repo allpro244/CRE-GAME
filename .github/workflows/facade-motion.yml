@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [pan, push, plant, glazing]
+        profile: [pan, golden, rain, glazing, native]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -54,16 +54,22 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir /tmp/images
-          git fetch --depth=1 origin aa495061acaffc48d0f03e6bd92fcc96963d27b5
+          git fetch --depth=1 origin 9ddeb45f31301afa7d68e9f9c9a277063a1a2d55
           # Keep capture tooling identical. Swap all changed renderer inputs
           # and their assertions around the imported assets.
-          inputs=(godot/{world.gd,walls.gdshader} tools/check-skyline.gd)
+          inputs=(godot/{city.gd,atmosphere.gd} tools/check-lighting.gd)
           git restore --source=FETCH_HEAD --worktree -- "${inputs[@]}"
           bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/control ${{ matrix.profile }}
           git restore --source=HEAD --worktree -- "${inputs[@]}"
-          bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
-          # Allow 0.5% for memory rounding and retained rib triangles.
-          python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --tolerance 0.5
+          REVIEW_NATIVE=1 bash tools/graphics-review.sh /tmp/dev /tmp/city.json /tmp/images/candidate ${{ matrix.profile }}
+          # Native FSR2 allocates its own temporal history. Record its
+          # counters separately from the native TAA finish budget.
+          if [[ "${{ matrix.profile }}" == native ]]; then
+            grep -F "SHOT resolve mode=0 taa=true scale=1" /tmp/images/control/native.log
+            grep -F "SHOT resolve mode=2 taa=false scale=1" /tmp/images/candidate/native.log
+          else
+            python3 tools/compare-graphics.py /tmp/images/control /tmp/images/candidate --tolerance 0.5
+          fi
           case "${{ matrix.profile }}" in
             pan|push) /usr/bin/python3 tools/measure-ribs.py /tmp/images "${{ matrix.profile }}" ;;
           esac

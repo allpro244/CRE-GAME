@@ -42,8 +42,12 @@ pub fn execute_purchase(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
 
 #[allow(clippy::too_many_arguments)]
 fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, product: &str, off_market: bool, lev: f64, o: &Opts) -> Result<GameState, String> {
-    // actions.ts: a price that is not a finite number is not a price (refused before anything is read)
-    if !price.is_finite() { return Err("That price is not a number. Nothing closed.".into()); }
+    if !price.is_finite() || price <= 0.0 { return Err("Enter a positive purchase price.".into()); }
+    let financing = if product == "cash" { None } else {
+        let Some(prod) = qt::product_by_id(product) else { return Err("Choose an available lender.".into()) };
+        if prod.mezz { return Err("Mezz is subordinate. Use Place mezz after closing.".into()); }
+        Some(prod)
+    };
     let entity = o.entity;
     if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Err("That land is under a ground lease. Not for sale as freehold.".into()); }
     if crate::month::listings::is_civic_land(s, bbl) { return Err("The city took that lot for a public project. Not for sale.".into()); }
@@ -56,8 +60,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let split = if entity { 0.0 } else { buy::fund_split_of(s) };
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
-    if product != "cash" && !(bq.principal > 0.0) {
-        let prod = qt::product_by_id(product).unwrap_or_else(|| qt::products().next().unwrap());
+    if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
         let mn = qt::loan_min(s, &prod);
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
@@ -147,12 +150,9 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     let mut holding: Holding = serde_json::from_value(hj).expect("a holding");
     // the numbers on the struct, not through JSON (a NaN stays a number, as TypeScript keeps it)
     holding.condIdx = Some(JsNum(cond_idx0));
-    // the price's own fields too: at a NaN price TypeScript keeps `assessed` (null in its JSON), where the json! above
-    // would read it back as absent
     holding.costBasis = JsNum(price + round(price * T::BUY_CLOSING));
     holding.assessed = Some(JsNum(price));
-    if product != "cash" && bq.principal > 0.0 {
-        let prod = qt::product_by_id(product).unwrap_or_else(|| qt::products().next().unwrap());
+    if let Some(prod) = financing {
         let uw_basis = bq.uw_basis;
         let grade = buy::conveyed_grade(s, &rec, bbl);
         let stab = crate::month::balloon::stab_view_for(&rec, &n.econ, grade, uw_basis, None);

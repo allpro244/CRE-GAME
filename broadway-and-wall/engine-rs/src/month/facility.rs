@@ -119,7 +119,13 @@ pub struct FQuote { pub lender: &'static str, pub product_id: &'static str, pub 
     pub payoff: f64, pub penalties: f64, pub why: Option<String>, pub quality_why: String,
     pub label: &'static str, pub binding: &'static str, pub spread_cut: f64, pub max_ltv: f64, pub pmt_per_dollar: f64, pub fees: f64, pub quality: PoolQ }
 /// facility.ts facilityQuotes, sorted by what reaches the borrower
+pub fn duplicate_collateral(bbls: &[String]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    bbls.iter().any(|b| !seen.insert(b))
+}
+
 pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbls: &[String]) -> Vec<FQuote> {
+    if duplicate_collateral(bbls) { return Vec::new(); }
     let quality = pool_quality_full(s, dv, p, snap, bbls);
     let (score, value, noi, quality_why) = (quality.score, quality.value, quality.noi, quality.why.clone());
     let (mut payoff, mut penalties) = (0.0, 0.0);

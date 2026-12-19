@@ -21,7 +21,8 @@ import { loiMarketPsf } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
-import { covenantTestMonth, equityCureNeed, dscr } from "@/iface/gen/debt";
+import { equityCureNeed, dscr } from "@/iface/gen/debt";
+import { nextCovenantTestMonth } from "@/shared/debt";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { usd } from "@/ui/format";
 import type { Page } from "@/state/store";
@@ -227,8 +228,7 @@ export function buildDocket(
   // is more than 5% of cash, the docket says so ahead of time. 5% is a
   // display threshold: a cheque a principal would want to hear about first.
   if (parcels && !game.noAutoCure) {
-    let testM = month;
-    while (!covenantTestMonth(testM)) testM++;
+    const testM = nextCovenantTestMonth(month);
     for (const [bbl, h] of Object.entries(game.holdings)) {
       const loan = h.loan;
       const rec = loan ? parcels[bbl] : undefined;

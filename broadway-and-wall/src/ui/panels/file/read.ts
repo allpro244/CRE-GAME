@@ -24,7 +24,8 @@ import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { lookingFor, leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
 import { uses as usesOf, dominantUse } from "@/iface/gen/mix";
-import { dscr, ltv, ltvTested, lenderValue, covenantTestMonth, equityCureNeed } from "@/iface/gen/debt";
+import { dscr, ltv, ltvTested, lenderValue, equityCureNeed } from "@/iface/gen/debt";
+import { nextCovenantTestMonth } from "@/shared/debt";
 import { marketRentFor, askNetFor } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
@@ -521,8 +522,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       // how much, or what the next test would take. Both, from the engine:
       // `curedPaid` and the same sizing the cure uses (`equityCureNeed`).
       const loan = h.loan!;
-      let testM = month;
-      while (!covenantTestMonth(testM)) testM++;
+      const testM = nextCovenantTestMonth(month);
       const next = debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
       const cured = loan.curedPaid ?? 0;
       const record = cured > 0 ? ` Automatic cures have paid ${usd(cured)} of principal here.` : "";

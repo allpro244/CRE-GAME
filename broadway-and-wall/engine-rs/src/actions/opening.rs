@@ -12,7 +12,7 @@ use super::{arg, Outcome};
 fn size_area(k: &str) -> f64 { T::get(T::SIZE_AREA_SCALE, k).unwrap_or(1.0) }
 
 /// rivals.ts competitorOpeningTable.
-fn table(city_size: &str, field: Option<&str>, capital: Option<&str>) -> Value {
+pub(crate) fn table(city_size: &str, field: Option<&str>, capital: Option<&str>) -> Value {
     let mut keys: Vec<&str> = Vec::new();
     for r in T::OPENING_ROWS { if !keys.contains(&r.0) { keys.push(r.0); } }
     // a size the table does not name reads the measured size nearest it in area (in logs)

@@ -250,11 +250,16 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
     else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
+    Ok(encode_answer(o))
+}
+
+// Both reads and actions may supply ordered JSON directly, notably a resumed save.
+fn encode_answer(o: Outcome) -> String {
     let mut head = serde_json::Map::new();
     if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
     if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
     let ret = match o.ret_text { Some(t) => t, None => o.ret.map_or("null".to_string(), |v| v.to_string()) };
-    Ok(format!("{}\u{1}{ret}", Value::Object(head)))
+    format!("{}\u{1}{ret}", Value::Object(head))
 }
 
 /// A read on `s` in place: `answer` without the copy it keeps to undo a refused action.
@@ -266,11 +271,7 @@ fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, Stri
     crate::month::credit::loc_memo_clear();
     let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
-    let mut head = serde_json::Map::new();
-    if let Some(e) = o.err { head.insert("err".into(), Value::String(e)); }
-    if let Some(m) = o.msg { head.insert("msg".into(), Value::String(m)); }
-    let ret = o.ret.map_or("null".to_string(), |v| v.to_string());
-    Ok(format!("{}\u{1}{ret}", Value::Object(head)))
+    Ok(encode_answer(o))
 }
 
 /// THE INTERFACE'S CALL ON THE HELD STATE (src/iface, RUST_PORT_PLAN.md phase 5 prep): `name` with `args` on the state

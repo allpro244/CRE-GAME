@@ -15,9 +15,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { Holding, Loan } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
-import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, covenantTestMonth, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
+import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
-import { capPremiumOn } from "@/shared/debt";
+import { capPremiumOn, nextCovenantTestMonth } from "@/shared/debt";
 import { recastPayment } from "@/shared/amortize";
 import { fundableNow } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
@@ -116,8 +116,7 @@ export function covenantRead(f: P["f"], game: P["game"]): { text: string; bad: b
   if (!l || !(l.minDSCR > 0) || !(l.monthlyPmt > 0)) return null;
   const noi = covenantNoiYr(game, rec, h);
   const need = l.minDSCR * l.monthlyPmt * 12;
-  let next = game.month;
-  while (!covenantTestMonth(next)) next++;
+  const next = nextCovenantTestMonth(game.month);
   const when = monthLabel(next);
   if (l.sweep) {
     const last = h.noi12?.length ? h.noi12[h.noi12.length - 1] : noi / 12;

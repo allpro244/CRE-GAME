@@ -266,6 +266,10 @@ pub fn first_listings(s: &mut GameState) -> Result<(), String> {
 fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
     Some(Ok(match name {
         "normalizeSetup" => normalize_setup(arg(args, 0)),
+        // Setup has no held game yet. Use the same opening table as in-game reads.
+        "competitorOpeningTable" => crate::actions::opening::table(
+            arg(args, 0).as_str().unwrap_or(""), arg(args, 1).as_str(), arg(args, 2).as_str(),
+        ),
         "generateFirmName" => {
             let (name, short) = generate_firm_name(arg(args, 0).as_f64().unwrap_or(f64::NAN));
             serde_json::json!({ "name": name, "short": short })

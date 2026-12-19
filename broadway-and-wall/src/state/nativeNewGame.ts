@@ -26,6 +26,12 @@ function split(out: string): [string, string] {
   return [out.slice(0, i), out.slice(i + 1)];
 }
 
+/** Setup is visible before there is a held state for the regular read cache. */
+export async function setupRead<T>(name: "generateFirmName" | "competitorOpeningTable", args: unknown[]): Promise<T> {
+  const [, value] = split(await nativeEngine.call("creation_json", name + "\u0001" + JSON.stringify(args), "null"));
+  return JSON.parse(value) as T;
+}
+
 /** newGame(runSeed, parcels, money, setup, where) then firstListings, in the native engine; null when it cannot. */
 export async function nativeNewGame(parcels: ParcelTable, runSeed: number, money: number, setup: unknown, where: { citySize?: string; cityLots?: number }): Promise<GameState | null> {
   try {

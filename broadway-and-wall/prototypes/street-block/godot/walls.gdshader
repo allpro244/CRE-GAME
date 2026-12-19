@@ -40,6 +40,10 @@ uniform vec4 fam_d[96];   // glass colour rgb (linear), mullion spacing (curtain
 uniform vec4 fam_e[96];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[96];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[96];
+uniform vec4 fam_optics[96];
+uniform vec4 fam_coating[96];
+uniform vec4 frost_optics;
+uniform vec3 frost_tint;
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
 const float GHOST_W[64] = float[](0.743, 0.597, 0.429, 0.696, 0.494, 0.525, 0.476, 0.401, 0.675, 0.707, 0.546, 0.804, 0.829, 0.575, 0.469, 0.775, 0.760, 0.883, 0.630, 0.946, 0.299, 0.601, 0.330, 0.675, 0.906, 0.737, 0.655, 0.381, 0.861, 0.741, 0.555, 0.397, 0.504, 0.413, 0.287, 0.502, 0.346, 0.360, 0.348, 0.274, 0.466, 0.501, 0.366, 0.556, 0.575, 0.369, 0.322, 0.508, 0.518, 0.592, 0.431, 0.656, 0.205, 0.428, 0.229, 0.457, 0.611, 0.512, 0.442, 0.261, 0.578, 0.512, 0.389, 0.269);
 const float GHOST_ROWS = 64.0;   // 32 words a face: 0-11 the ghost signs' trades, 12-19 window lettering, 20-31 shop signs
@@ -1363,7 +1367,14 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	// Float glass on a unitized curtain wall can catch a narrow sun
 	// reflection on one panel while the adjacent panel misses it.
 	float alignment = (c.kind == K_FINS || c.kind == K_DIAGRID || bronze_wall(c)) ? 0.008 : 0.012;
-	s.nm.xy += (tilt * alignment + bow * 0.010) * (0.5 * resolved / depth_scale);
+	// The slope of a pressure-loaded pane vanishes at its centre and
+	// corners. The two axes share one load per panel, fixed in wall space.
+	vec2 uv_panel = 2.0*bow;
+	vec2 edge = 1.0-uv_panel*uv_panel;
+	float load_bow = mix(-0.006,0.010,hash(pid+45.1));
+	vec2 slope = uv_panel*edge.yx*vec2(1.0,min(mu/c.fh,1.0));
+	vec2 normal_delta = tilt*alignment*0.64 + slope*load_bow;
+	s.nm.xy += normal_delta * (0.5 * resolved / depth_scale);
 	// Dielectric outer lite. Leave reflections entirely to the renderer
 	// (probes, SSR or future traced rays). Only interior light uses emission.
 	s.alb *= mix(0.47, 0.32, coating);
@@ -2160,7 +2171,7 @@ uniform float district_clear = 0.0;
 uniform float district_mix = 0.0;
 uniform int district_steps = 8;
 
-vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
+vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float footprint, bool detailed) {
 	vec2 extent = field_bounds.zw;
 	vec2 axis = vec2(ray.x,-ray.z);
 	float horizontal = max(length(axis),0.001);
@@ -2189,6 +2200,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 		vec4 surface = textureLod(city_heights,st,0.0);
 		float roof = surface.r;
 		float blur = 1.5+distance_m*rough*rough;
+		if (detailed) blur = max(0.85,0.32*cell + 0.5*footprint) + distance_m*rough*rough;
 		float hit = smoothstep(-blur,blur,roof-h)*smoothstep(3.0,10.0,roof);
 		float contribution = hit*(1.0-weight);
 		if (contribution>strongest) {
@@ -2220,18 +2232,30 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	if (roof_share < 0.5 && interval > 2.0*cell && rough < 0.2) {
 		float lo = step_end-interval;
 		float hi = step_end;
-		for (int j=0; j<3; j++) {
+		float low_gap = 0.0;
+		float high_gap = summit - max(3.0,pos.y+ray.y*hi);
+		int refinements = detailed && district_steps>=10 ? 5 : 3;
+		for (int j=0; j<refinements; j++) {
 			float mid = (lo+hi)*0.5;
 			vec2 test_uv = (origin+axis*mid-field_bounds.xy)/extent;
 			vec4 edge = textureLod(city_heights,test_uv,0.0);
-			if (edge.r > max(3.0,pos.y+ray.y*mid)) {
+			float gap_at_mid = edge.r - max(3.0,pos.y+ray.y*mid);
+			if (gap_at_mid>0.0) {
+				high_gap = gap_at_mid;
 				hi = mid;
 				finish = edge.gba;
 				summit = edge.r;
 			}
-			else lo = mid;
+			else {
+				lo = mid;
+				low_gap = gap_at_mid;
+			}
 		}
+		// Sub-step crossing avoids a stair-step in reflected floor lines.
 		reach = hi;
+		if (detailed && low_gap<0.0 && high_gap>0.0) {
+			reach = mix(lo,hi,-low_gap/(high_gap-low_gap));
+		}
 		spread = max(cell,(hi-lo)*horizontal);
 	}
 	vec2 uv = (origin+axis*reach-field_bounds.xy)/extent;
@@ -2255,6 +2279,25 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	vec3 fill = district_horizon * (0.055 + 0.68*albedo) * mix(0.38,1.0,openness);
 	vec3 sunlight = mix(vec3(1.0,0.66,0.39),vec3(1.0,0.94,0.85),smoothstep(0.04,0.58,district_sun.y));
 	vec3 daylight = 2.05*sunlight*lit*albedo;
+	// Keep facade detail in the reflected world, independent of the
+	// receiving pane. The field stores height and colour, so use a filtered
+	// approximation of window bays only where a wall was actually hit.
+	if (detailed && roof_share<1.0) {
+		float blur_m = footprint + reach*rough*rough;
+		float detail = (1.0-smoothstep(0.45,2.4,blur_m))*(1.0-roof_share);
+		vec2 hit = origin+axis*reach;
+		float floor_pitch = 3.55;
+		float row = abs(fract(hit_y/floor_pitch)-0.53)*floor_pitch;
+		// Blend both world axes to avoid UV jumps when the estimated
+		// hit normal changes near a corner or at a field tile boundary.
+		vec2 bay = abs(fract(hit/3.2)-0.5)*3.2;
+		float w = clamp(0.25+0.35*blur_m,0.25,0.85);
+		vec2 lights = 1.0-smoothstep(vec2(1.06-w),vec2(1.06+w),bay);
+		float window = (1.0-smoothstep(1.04-w,1.04+w,row))*dot(lights,outward.yx*outward.yx);
+		vec3 reflected_window = district_horizon*mix(0.09,0.34,exposure);
+		daylight *= 1.0-0.77*window*detail;
+		fill = mix(fill,reflected_window,0.68*window*detail);
+	}
 	float veil = 1.0-exp(-0.00085*reach);
 	vec3 reflected = mix(fill+daylight,district_horizon,veil);
 	return vec4(reflected,district_mix*weight);
@@ -2761,20 +2804,27 @@ void fragment() {
 		bool sheet = unitized || c.kind==K_MIDC || c.kind==K_RIBBON;
 		float polish = sheet ? 1.0 : (c.office_use ? 0.72 : 0.30);
 		float coat = (c.smoked_lite ? 0.25 : polish) * glass;
+		vec3 coating_tint = vec3(1.0);
 		if (unitized) {
-			// The colour sits behind a dielectric pane. Preserve the existing
-			// bronze and smoked backing, and let the sky dominate at grazing angles.
-			bool bronze = bronze_wall(c);
+			vec4 optics = fam_optics[fid];
+			vec4 coating = fam_coating[fid];
 			float pane = 1.0-smoothstep(0.33,0.74,pixel_x/c.FD.w);
 			float polish_lod = min(pane,resolved);
-			float polish_rough = c.smoked_lite ? 0.125 : (bronze ? 0.095 : 0.065);
-			float pane_spec = c.smoked_lite ? 0.68 : (bronze ? 0.87 : (c.clear_lite ? 0.99 : 0.96));
-			float backing = (bronze || c.smoked_lite) ? 1.0 : (c.clear_lite ? 0.50 : 0.72);
-			R.alb *= mix(1.0,backing*(1.0-c.fres),glass);
-			R.spec = mix(R.spec,pane_spec,glass);
-			R.rough = mix(R.rough,mix(0.16,polish_rough,polish_lod)+0.028*c.wear,glass);
-			// coated_pane already bends each lite. A second bay-wide bend
-			// would split a single reflected silhouette across multiple panes.
+			float frost = 0.0;
+			if (coating.a>0.0 && !c.office_use) {
+				// A 55 cm privacy apron immediately above the spandrel.
+				float apron = strip_coverage(c.py-0.22*c.fh-0.275,0.275,pixel_y);
+				frost = mix(apron,0.55/c.fh,slab_filter(c,pixel_y));
+				optics = mix(optics,frost_optics,frost);
+			}
+			coating_tint = mix(mix(coating.rgb,frost_tint,frost),vec3(1.0),c.fres);
+			float weather = clamp(c.wear,0.0,1.0);
+			float width = mix(max(0.15,optics.y),optics.y,polish_lod);
+			R.spec = mix(R.spec,optics.x,glass);
+			R.rough = mix(R.rough,width+weather*0.032,glass);
+			vec3 backing = mix(R.alb,vec3(0.19,0.21,0.22),frost);
+			R.alb = mix(R.alb,backing*coating_tint*optics.w*(1.0-c.fres),glass);
+			R.emi *= mix(vec3(1.0),optics.z*coating_tint,glass);
 		} else {
 			// Retain the existing finish on punched windows and ribbon glazing.
 			vec3 oxide = mix(vec3(0.18,0.27,0.34),vec3(0.31,0.32,0.31),c.seed);
@@ -2790,7 +2840,14 @@ void fragment() {
 			vec2 bend = (R.nm.xy*2.0-1.0)*mix(1.8,1.0,far);
 			vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
 			vec3 reflected = reflect(-vw,pane_normal);
-			vec4 local = district_reflection(wp,reflected,face_normal,R.rough);
+			float footprint = max(pixel_x,pixel_y);
+			vec4 local = district_reflection(wp,reflected,face_normal,R.rough,footprint,unitized);
+			// Broad etched areas scatter the skyline into the native rough
+			// environment. Preserve the existing SSR and probe mix on misses.
+			if (unitized) {
+				local.rgb *= coating_tint;
+				local.a *= 1.0-smoothstep(0.17,0.38,R.rough);
+			}
 			// On a miss, let Godot sample the weather cubemap and probes
 			// without laying a second, flat horizon over the curtain wall.
 			float weight = local.a;

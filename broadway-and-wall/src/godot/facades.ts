@@ -53,7 +53,7 @@ const BOOK: Record<string, Entry> = {
   veil: ["new", "Metal Screens", "Suspended brise soleil", Infinity, "Copper & Iron", { aluminum: "Aluminum & Coal" }],
   facet: ["glass", "Faceted Glass", "Folded planes and knife edges", Infinity, "Sky & Steel", { pewter: "Pewter & Graphite" }],
   vault: ["new", "William Street Arches", "Rounded reveals in cast stone", Infinity, "Charcoal & Bronze", { ash: "Pumice & Nickel" }],
-  petal: ["new", "Porcelain Oriel", "Folded glazed terracotta surrounds", Infinity, "Porcelain & Pewter", { jade: "Celadon & Zinc" }],
+  petal: ["new", "Porcelain Oriel", "Folded glazed terracotta surrounds", Infinity, "Porcelain & Pewter", { jade: "Pewter & Zinc" }],
   exchange: ["glass", "Park Avenue Bronze", "Recessed glass and bronze mullions", Infinity, "Smoked Bronze", { carbon: "Carbon & Nickel" }],
   prism: ["glass", "Diamond Lattice", "Eight-storey steel diagrid", Infinity, "Silver & Glacier", { ink: "Pewter & Ink" }],
   italianate: ["street", "Italianate Brownstone", "1850–1890", 7, "Chestnut", { limestone: "Limestone" }],
@@ -62,7 +62,7 @@ const BOOK: Record<string, Entry> = {
   brick: ["street", "Renaissance Revival", "1890–1930", 12, "SoHo Russet", { tan: "Upper West Side" }],
   roman: ["ornament", "Romanesque Revival", "Round arches and carved stone", Infinity, "Oxblood", { buff: "Buff Sandstone" }],
   beaux: ["ornament", "Beaux-Arts", "Iron balconies and mansard dormers", Infinity, "Parisian Ivory", { park: "Park Avenue" }],
-  gothic: ["ornament", "Gothic Revival", "Pointed arches and tracery", Infinity, "Cathedral Gray", { red: "Collegiate Red" }],
+  gothic: ["ornament", "Gothic Revival", "Pointed arches and tracery", Infinity, "Cathedral Gray", { red: "Chestnut & Stone" }],
   artdeco: ["ornament", "Art Deco", "Fluted piers and stepped metal grilles", Infinity, "Champagne", { midnight: "Midnight" }],
 };
 

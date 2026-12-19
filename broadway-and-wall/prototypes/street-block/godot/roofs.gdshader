@@ -78,14 +78,16 @@ void fragment() {
 		// (linear albedo, as the rest of this shader) sedum: mottled green, red-brown where it is stressed, grey-green, each tray a little different
 		float s1 = fbm(p * 0.9);
 		float tray = hash(floor(pr / 0.6));
-		vec3 sedum = mix(vec3(0.022, 0.045, 0.012), vec3(0.05, 0.068, 0.02), s1);
-		sedum = mix(sedum, vec3(0.075, 0.03, 0.02), smoothstep(0.62, 0.8, fbm(p * 0.45 + 5.0)));   // red-brown
+		vec3 sedum = mix(vec3(0.042, 0.057, 0.034), vec3(0.085, 0.098, 0.064), s1);
+		sedum = mix(sedum, vec3(0.087, 0.065, 0.045), smoothstep(0.62, 0.8, fbm(p * 0.45 + 5.0)));   // red-brown
 		sedum = mix(sedum, vec3(0.05, 0.06, 0.045), smoothstep(0.6, 0.78, fbm(p * 0.7 + 19.0)));  // grey-green
-		sedum *= 0.85 + 0.3 * mix(0.5, tray, fine) * (0.8 + 0.4 * hash(floor(p * 14.0)));
+		sedum *= 0.85 + 0.3 * mix(0.5, tray, fine) * (mix(1.0, 0.8 + 0.4 * hash(floor(p * 14.0)), fine));
 		vec2 pv = fract(pr / 0.6);
 		vec3 pavers = vec3(0.22, 0.21, 0.19) * (0.92 + 0.12 * hash(floor(pr / 0.6) + 3.0)) * mix(1.0, (min(pv.x, pv.y) < 0.04 ? 0.6 : 1.0), fine);
 		vec3 grav = vec3(0.17, 0.17, 0.16) * (0.85 + 0.3 * mix(0.5, hash(floor(p * 25.0)), fine));
 		vec3 deck = UV.y < 0.9 ? grav : pavers;
+		// Blend to average planted coverage once the paths become subpixel.
+		bed = mix(0.59 * smoothstep(0.55, 0.9, UV.y), bed, mid);
 		c = mix(deck, sedum, bed);
 		rough = 0.95;
 	} else if (kind == 5) {
@@ -106,6 +108,7 @@ void fragment() {
 		vec2 t = fract(p / 0.6);
 		float j = step(min(t.x, t.y), 0.03) * fine;
 		c = tone * (1.0 - 0.35 * j) * (0.92 + 0.16 * mix(0.5, hash(floor(p / 0.6)), mid));
+		c *= 0.89 + 0.19 * blot;
 		rough = 0.8;
 	}
 	// every roof's own drains (a dark ring, a stain spreading round it), from its seed (UV2)

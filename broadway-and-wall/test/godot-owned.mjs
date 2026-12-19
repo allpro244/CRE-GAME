@@ -6,11 +6,10 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { makeCity, PROCEDURAL, REFERENCE_SEED } = await import(join(HERE, "../src/citygen/index.mjs"));
 const OM = await (async () => {
   const out = buildSync({ entryPoints: [join(HERE, "../src/godot/ownedMessage.ts")], bundle: true, format: "esm", write: false, platform: "node", alias: { "@": join(HERE, "../src") }, logLevel: "error" });
@@ -37,8 +36,9 @@ for (const bbl of [...pair, ...others]) {
   const price = Math.round(E.landValue(parcels[bbl], g.econ) * 1.02);
   g = structuredClone(g);
   g.cash -= price;
-  g.holdings[bbl] = { bbl, boughtM: 0, costBasis: price, condition: "average", tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55, service: 0, stance: 0, plan: 1, cfHistory: [] };
+  g.holdings[bbl] = { bbl, boughtM: 0, costBasis: price, condition: "standard", tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55, service: 0, stance: 0, plan: 1, cfHistory: [] };
 }
+E.loadTown(parcels, adjacency);
 const r = E.assembleLots(g, parcels, adjacency, pair);
 if (r.err) { console.error("assemble failed:", r.err); process.exit(1); }
 g = structuredClone(r.s);

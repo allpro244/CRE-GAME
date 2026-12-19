@@ -1,3 +1,4 @@
+import { checkInvariants } from "./state-checks.mjs";
 // THE RIGHT PURSE — every vehicle dollar where it belongs, every month.
 //   pnpm engine && node test/vehicles.mjs
 //   SEEDS=9201 HZ=60 node test/vehicles.mjs
@@ -15,18 +16,18 @@
 // month. It also asserts its own COVERAGE: every kind of vehicle flow must
 // have moved, or the run proved nothing (CLAUDE.md, "an identity is only worth
 // the question it was asked").
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "../test/qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, bbls: B0, adjacency } = loadCity(0, E.normalizeParcels);
 
 const SEEDS = (process.env.SEEDS ?? "9201,9202,9203").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 150);
+if (![HZ,...SEEDS].every(x=>Number.isSafeInteger(x)&&x>0) || new Set(SEEDS).size!==SEEDS.length) throw Error("invalid horizon or repeated seed");
 const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
 const KINDS = ["call", "dist", "deed", "purchase", "sale", "deposit", "buyIn"];
 // Seeds each kind must move on. The buy-in is the one path a single seed's
@@ -48,9 +49,9 @@ const freshFund = (m, size) => ({
 });
 
 for (const seed of SEEDS) {
-  const parcels = JSON.parse(JSON.stringify(P0));
+  const parcels = structuredClone(P0), bbls = [...B0];
   let g = E.firstListings(E.newGame(seed, parcels, 60_000_000), parcels, bbls);
-  g.fund = freshFund(0, 60_000_000);
+  g.fund = freshFund(0, 60_000_000); E.touched(g);
   const fundDeeds = [], own = [];
   let stake = null, refis = 0, sales = 0, months = 0, firstBad = null;
 
@@ -63,12 +64,12 @@ for (const seed of SEEDS) {
         if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || L.ask < 300_000 || L.ask > 9_000_000) continue;
         const toFund = g.month <= g.fund.investEndM && fundDeeds.length < 6;
         if (!toFund && own.length >= 2) break;
-        g.fundSplit = toFund ? 1 : 0;
+        g.fundSplit = toFund ? 1 : 0; E.touched(g);
         // Half the vehicle's deeds levered, so debt service, refis and balloons run through it.
         const lev = toFund && fundDeeds.length % 2 === 1;
         let r = E.executePurchase(g, parcels, L.bbl, L.ask, lev ? "harbor" : "cash", false, lev ? 0.6 : 1);
         if (r.err && lev) r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
-        g.fundSplit = 0;
+        g.fundSplit = 0; E.touched(g);
         if (r.err || !r.s.holdings[L.bbl]) continue;
         g = r.s;
         (toFund ? fundDeeds : own).push(L.bbl);
@@ -147,17 +148,17 @@ for (const seed of SEEDS) {
     // any disagreement is a bug in the move.
     for (const h of Object.values(g.holdings)) {
       const fundLive = !!(h.fundOwned && g.fund && !g.fund.settled);
-      const v = E.vehicleOf(g, h);
+      const x = 1_000_000;
+      const [kind, fundPurse, sponsor, vehicle, partner] = E.qaRead("vehicle",h.bbl,x);
       const want = fundLive ? "fund" : h.jv ? "jv" : "none";
-      const got = v ? v.kind : "none";
+      const got = kind;
       const disagree = [];
       if (got !== want) disagree.push(`vehicleOf ${got} vs ${want}`);
-      if (E.purseOf(g, h) !== (fundLive ? "fund" : "sponsor")) disagree.push("purseOf");
-      const x = 1_000_000;
-      const r = E.routeProceeds(g, h, x);
-      const legacy = fundLive ? 0 : E.ownersShareOfProceeds(h, x);
-      if (r.toSponsor !== legacy) disagree.push(`routeProceeds ${r.toSponsor} vs ${legacy}`);
-      if (h.jv && E.consentFor(g, h, "debt") !== E.jvConsent(h)) disagree.push("consentFor");
+      if (fundPurse !== fundLive) disagree.push("purseOf");
+      const share = Math.round(x * (h.jv?.share ?? 0));
+      if (sponsor !== (fundLive ? 0 : x-share) || vehicle !== (fundLive ? x : 0) || partner !== share)
+        disagree.push(`routeProceeds ${sponsor}/${vehicle}/${partner}`);
+      if (h.jv && E.consentFor(g,h,"debt") !== "Your partner has consent on that — buy them out first.") disagree.push("consentFor");
       if (disagree.length) {
         const k = "layer: " + disagree.join(", ").replace(/-?\d[\d,.]*/g, "N");
         violations[k] = (violations[k] ?? 0) + 1;
@@ -179,13 +180,14 @@ for (const seed of SEEDS) {
       console.log("  books", JSON.stringify(g.booksMonthly?.at(-1)));
       for (const n of (g.news ?? []).filter((x) => x.q >= g.month - 1).slice(0, 6)) console.log("  news", n.text.slice(0, 160));
     }
-    for (const v of E.checkInvariants(g, parcels, prev)) {
+    for (const v of checkInvariants(E, g, parcels, prev)) {
       if (v.code !== "vehicle") continue;
       const k = v.detail.replace(/-?\d[\d,.]*/g, "N").slice(0, 90);
       violations[k] = (violations[k] ?? 0) + 1;
       if (!firstBad) firstBad = `seed ${seed} m${g.month}: ${v.detail}`;
     }
   }
+  if(months!==HZ || !stake || !sales || !refis) { console.error("incomplete vehicle exercise", {seed,months,stake,sales,refis}); fails++; }
   // HASH=1: the end state's fingerprint, for proving a refactor changed nothing.
   if (process.env.HASH) console.log(`HASH vehicles seed ${seed} ${createHash("sha256").update(JSON.stringify(g)).digest("hex").slice(0, 16)}`);
   const fl = g.fund?.flows ?? {};

@@ -11,17 +11,21 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: B0, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+let parcels, bbls;
 const CITY = process.env.BW_CITY ?? "somewhere";
 
 const SEEDS = Number(process.env.SEEDS ?? 1);
 const MONTHS = Number(process.env.HORIZON ?? 600);
+if (![SEEDS,MONTHS].every(x=>Number.isSafeInteger(x) && x>0)) throw Error("invalid test sample");
 const M = (n) => (Math.abs(n) >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : `$${(n / 1e6).toFixed(1)}M`);
 const NAT = { office: 0.115, retail: 0.085, multifamily: 0.045, industrial: 0.07 };
 
 function play(seed, verbose) {
+  parcels=structuredClone(P0); bbls=[...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   // Capture the opening cheque once. A hard-coded $2.5M reserve equalled
   // DEFAULT_START_CASH, so `cash > reserve` was false from month one on the
@@ -182,12 +186,14 @@ function play(seed, verbose) {
 const results = [];
 for (let i = 1; i <= SEEDS; i++) {
   const r = play(i * 7919, SEEDS === 1 || i === 1);
+  if(!Number.isFinite(r.nw)||(!r.g.gameOver && r.g.month!==MONTHS)) throw Error("incomplete career "+(i*7919));
+  console.log("months played",r.g.month);
   results.push(r);
   if (r.log.length) {
-    console.log(`\n=== ${CITY} · seed ${i} · ${MONTHS / 12} years ===`);
+    console.log(`\n=== ${CITY} · seed ${i*7919} · ${MONTHS / 12} years ===`);
     console.log(r.log.join("\n"));
   }
-  console.log(`\nseed ${i}: net worth ${M(r.nw)}  (peak ${M(r.peakNW)}, worst drawdown ${(r.drawdown * 100).toFixed(0)}%)` +
+  console.log(`\nseed ${i*7919}: net worth ${M(r.nw)}  (peak ${M(r.peakNW)}, worst drawdown ${(r.drawdown * 100).toFixed(0)}%)` +
     `  ${r.stat.bought} bought · ${r.stat.built} built · ${r.stat.sold} sold · ${r.stat.leases} leases` +
     (r.g.gameOver ? `  — RUN ENDED: ${r.g.gameOver.cause.slice(0, 60)}` : "") +
     `\n         street: ${r.rank} of ${r.field} by net worth · biggest ${r.top.name} ${M(r.top.eq)} · ${r.dead} firms failed`);
@@ -199,3 +205,5 @@ if (SEEDS > 1) {
     `  ·  ${results.filter((r) => r.g.gameOver).length} failed`);
 }
 console.log("");
+
+if(!results.some(r=>r.stat.bought || r.stat.built)) throw Error("no purchase or development exercised");

@@ -15,7 +15,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const E = await import(join(HERE, "..", "test", ".engine.mjs"));
+import { qaEngine } from "../test/qa-engine.mjs";
+export const E = await qaEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 export const USES = ["office", "retail", "multifamily", "industrial"];
@@ -28,7 +29,7 @@ const cityCache = new Map();
 export function city(citySeed) {
   const key = String(citySeed);
   if (!cityCache.has(key)) {
-    const built = makeCity(process.env.BW_CITY ?? "somewhere", citySeed);
+    const built = makeCity(process.env.BW_CITY ?? "somewhere", citySeed, {size:process.env.BW_SIZE || undefined});
     E.normalizeParcels(built.parcels);
     cityCache.set(key, { parcels: built.parcels, adjacency: built.adjacency, bbls: Object.keys(built.parcels) });
   }
@@ -232,7 +233,8 @@ function record(g, parcels, dmap, prev) {
  * the citywide series is always monthly.
  */
 export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, groups = null } = {}) {
-  const base = city(citySeed);
+  const source = city(citySeed);
+  const base = {...source,bbls:[...source.bbls]};
   const parcels = clone(base.parcels);
   let g = E.firstListings(E.newGame(marketSeed, parcels), parcels, base.bbls);
   const dmap = groups ? groups(parcels, base) : districtsOf(parcels, base.bbls);
@@ -240,7 +242,14 @@ export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, grou
   let prev = null;
   for (let m = 0; m < MONTHS; m++) {
     g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
-    if (inject) inject(g, parcels, m, base);
+    if (g.month !== m + 1) throw Error(`frozen market ${marketSeed} city ${citySeed} at ${g.month}`);
+    if (inject) {
+      inject(g, parcels, m, base);
+      // The experiments can change demand scores or add a whole building.
+      // Reload that table as well as the state before observing a response.
+      E.reloadTown(parcels,base.adjacency);
+      E.checkpoint(g);
+    }
     if (m % sampleEvery === 0 || m === MONTHS - 1) {
       const row = record(g, parcels, dmap, prev);
       series.push(row); prev = row;
@@ -271,13 +280,14 @@ export const path = (series, get) => series.map(get);
  */
 export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 } = {}) {
   const c = path(ctrl, get), t = path(treat, get);
-  const n = Math.min(c.length, t.length);
+  if (c.length!==t.length || c.length<=from) throw Error("unpaired or empty response window");
+  const n=c.length;
   let peak = 0, lag = 0, firstMove = -1;
   const hi = Math.min(n, from + window);
   const scale = Math.max(1e-9, Math.abs(mean(c.slice(from, hi))));
   const rels = [];
   for (let i = from; i < hi; i++) {
-    if (!Number.isFinite(c[i]) || !Number.isFinite(t[i])) { rels.push(NaN); continue; }
+    if (!Number.isFinite(c[i]) || !Number.isFinite(t[i])) throw Error("nonfinite shock observation at "+i);
     const rel = (t[i] - c[i]) / scale;
     rels.push(rel);
     if (firstMove < 0 && Math.abs(rel) > 0.01) firstMove = i - from;
@@ -322,4 +332,4 @@ export function verdict(d, expectSign, { weak = 0.02, strong = 0.06 } = {}) {
 export const fmtDiv = (d) => `impact(0-3y) ${d.early >= 0 ? "+" : ""}${(d.early * 100).toFixed(1)}%` +
   ` · peak ${d.peak >= 0 ? "+" : ""}${(d.peak * 100).toFixed(1)}% @ ${d.lag}mo` +
   (d.firstMove >= 0 ? ` (first move ${d.firstMove}mo)` : " (never moved)") +
-  ` · 50y ${d.endRel >= 0 ? "+" : ""}${(d.endRel * 100).toFixed(1)}%` + (d.thin ? "  [control near zero — ratio unreliable]" : "");
+  ` · ${MONTHS/12}y ${d.endRel >= 0 ? "+" : ""}${(d.endRel * 100).toFixed(1)}%` + (d.thin ? "  [control near zero — ratio unreliable]" : "");

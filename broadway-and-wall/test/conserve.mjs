@@ -51,15 +51,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await (await import("./rs-engine.mjs")).harnessEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls:B0 } = loadCity(0, E.normalizeParcels);
 const FULL = !!process.env.CONSERVE_FULL;
 const SEEDS = (process.env.SEEDS ?? (FULL ? "550991,12007,73303,11,22,33,4242" : "550991,12007,22")).split(",").map(Number);
 const HZ = Number(process.env.HZ ?? (FULL ? 600 : 240));
+if (![HZ,...SEEDS].every(x=>Number.isSafeInteger(x) && x>0) || new Set(SEEDS).size!==SEEDS.length || SEEDS.some(x=>x>0xffffffff)) throw Error("invalid test sample");
 // a child runs one seed and hands its result back to the parent as JSON
 const CHILD = !!process.env.CONSERVE_CHILD;
 // A dollar is a dollar. The tolerance exists only for the rounding the engine
 // does at the edges of a cent, not to give a real leak somewhere to hide.
-const TOL = 1000;
+import {cashBreak} from "./ledger.mjs";
 // SETUP_JSON='{"inherit":3}' runs the same bot on a setup-page world (engine/setup.ts).
 const SETUP = process.env.SETUP_JSON ? JSON.parse(process.env.SETUP_JSON) : undefined;
 
@@ -95,34 +96,41 @@ let totalBreaks = 0, months = 0, funded = 0;
 // does nothing, and this file spent a stretch proving exactly that. Every
 // category the bot is supposed to exercise has to move, or the run is not a
 // test of anything and says so.
-const coverage = {};
+const coverage = {fundFees:0};
 for (const k of [...IN, ...OUT]) coverage[k] = 0;
 
 async function runSeed(seed) {
-  const parcels = JSON.parse(JSON.stringify(P0));
+  const parcels = structuredClone(P0), bbls=[...B0];
   E.loadTown(parcels, adjacency);
   let g = E.firstListings(E.newGame(seed, parcels, undefined, SETUP), parcels, bbls);
   const START = g.cash;
   const bot = makeConserveBot(E, { seed, START });
   let prev = { cash: liquidity(g), books: bookTotals(g), loc: g.loc?.balance ?? 0, dep: depositsHeld(g) };
   const breaks = [];
-  let worst = 0, cum = 0;
+  let worst = 0, cum = 0, broken = 0;
   const t0 = performance.now();
 
   for (let m = 0; m < HZ; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     g = bot.step(g, parcels, m);
 
+    // Management fees transfer from the fund to the sponsor and cancel
+    // in consolidated liquidity. Observe them separately from outside fees.
+    if(g.fund?.flows?.fee < 0) coverage.fundFees++;
     const nb = bookTotals(g), nl = g.loc?.balance ?? 0, nd = depositsHeld(g);
     let inflow = 0, outflow = 0;
     for (const k of IN) inflow += nb[k] - prev.books[k];
     for (const k of OUT) outflow += nb[k] - prev.books[k];
+    for (const k of [...IN, ...OUT]) coverage[k] += Math.abs(nb[k]-prev.books[k]);
     const explained = inflow - outflow + (nl - prev.loc) + (nd - prev.dep);
     const resid = (liquidity(g) - prev.cash) - explained;
+    if (Math.abs(resid)>Math.abs(worst)) worst=resid;
     cum += resid;
     months++;
-    if (Math.abs(resid) > TOL) {
-      if (Math.abs(resid) > Math.abs(worst)) worst = resid;
+    if (!Number.isFinite(resid)) throw Error("nonfinite cash residual at seed "+seed+" M"+g.month);
+    if (cashBreak(resid)) {
+      broken++;
+
       if (breaks.length < 6) {
         // WHICH COMPONENT MOVED. A residual says a dollar has no entry; it does
         // not say which line it should have been on. These are the raw deltas
@@ -131,7 +139,7 @@ async function runSeed(seed) {
         const parts = {};
         for (const k of [...IN, ...OUT]) { const d = nb[k] - prev.books[k]; if (d) parts[k] = Math.round(d); }
         breaks.push({
-          m, resid,
+          m:g.month, resid,
           dCash: Math.round(liquidity(g) - prev.cash),
           dLoc: Math.round(nl - prev.loc),
           dDep: Math.round(nd - prev.dep),
@@ -144,9 +152,9 @@ async function runSeed(seed) {
     if (g.gameOver) break;
   }
   const ms = performance.now() - t0;
-  totalBreaks += breaks.length;
+  totalBreaks += broken;
   funded += bot.funded;
-  for (const k of [...IN, ...OUT]) coverage[k] += Math.abs(bookTotals(g)[k] ?? 0);
+
   // HASH=1: the end state's fingerprint, for proving a refactor changed nothing. HASH=canon: with every object's keys
   // sorted and Infinity, -0 and NaN told apart, so a state Rust wrote (its own key order) hashes as TypeScript's.
   // HASH=save: canon, but -0 is 0, as a saved game writes it (TS_RETIRE_PLAN.md: the only TS/Rust difference seen in
@@ -161,7 +169,7 @@ async function runSeed(seed) {
     if (process.env.HASH_DUMP) (await import("node:fs")).writeFileSync(`${process.env.HASH_DUMP}-${seed}.json`, JSON.stringify(canon(g), null, 1));
     console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`);
   }
-  rows.push({ seed, breaks, worst, cum, ms });
+  rows.push({ seed, breaks, broken, worst, cum, ms });
 }
 
 if (CHILD || SEEDS.length === 1) {
@@ -175,11 +183,18 @@ if (CHILD || SEEDS.length === 1) {
     const ch = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, SEEDS: String(seed), HZ: String(HZ), CONSERVE_CHILD: "1" }, stdio: ["ignore", "pipe", "inherit"] });
     let out = "";
     ch.stdout.on("data", (d) => { out += d; });
-    ch.on("close", (code) => {
+    ch.on("error", rej);
+    ch.on("close", (code,signal) => {
+      if (code!==0) return rej(new Error("conservation seed "+seed+" exited "+(signal??code)));
       const line = out.split("\n").find((l) => l.startsWith("CONSERVE_RESULT "));
       if (!line) { process.stdout.write(out); rej(new Error(`seed ${seed} exited ${code} with no result`)); return; }
       for (const l of out.split("\n")) if (l.startsWith("HASH ")) console.log(l);
-      res(JSON.parse(line.slice(16)));
+      try {
+        const result=JSON.parse(line.slice(16));
+        if(result.rows.length!==1 || result.rows[0].seed!==seed || result.months!==HZ ||
+           result.totalBreaks!==result.rows[0].broken) throw Error("incomplete conservation child "+seed);
+        res(result);
+      } catch(error){rej(error);}
     });
   });
   const queue = [...SEEDS], got = new Map();
@@ -197,7 +212,8 @@ console.log(`\nCONSERVATION — does every dollar come from somewhere?`);
 console.log(`${SEEDS.length} seeds x ${HZ} months, a player leasing at market and buying on a clock\n`);
 console.log(`seed        out of balance   worst single month   cumulative unexplained   time   (the game on Rust)`);
 for (const r of rows) {
-  console.log(`${String(r.seed).padEnd(12)}${String(r.breaks.length ? ">=" + r.breaks.length : "none").padEnd(17)}${M(r.worst).padStart(14)}${M(r.cum).padStart(24)}${`${(r.ms / 1000).toFixed(1)} s`.padStart(9)}`);
+  console.log(`${String(r.seed).padEnd(12)}${String(r.broken || "none").padEnd(17)}${M(r.worst).padStart(14)}${M(r.cum).padStart(24)}${`${(r.ms / 1000).toFixed(1)} s`.padStart(9)}`);
+  console.log("  worst and cumulative residuals in dollars",r.worst,r.cum);
   for (const b of r.breaks) {
     console.log(`   m${String(b.m).padStart(3)}  unexplained ${M(b.resid)}${b.resid > 0 ? "   (money APPEARED — a liability released with no entry)" : "   (money VANISHED — a payment nobody booked)"}`);
     console.log(`         dCash ${b.dCash}  dLoc ${b.dLoc}  dDeposits ${b.dDep}  books ${JSON.stringify(b.parts)}`);
@@ -217,24 +233,31 @@ console.log(`\n${"=".repeat(64)}`);
 // run total's magnitude, so repayments alone can exercise it — still a real
 // principal movement through the identity. `sold` stays exempt — the bot only
 // lists when it is short.
+// The current sponsor bot raises funds. Only legacy syndications book
+// separate fees in BooksYear. Require those entries in an isolated contract
+// and keep their amounts out of the campaign totals printed below.
+const {contracts}=await import("./contract-probes.mjs");
+await contracts();
 const REQUIRED = ["noi", "interest", "borrowed", "debtSvc", "leasing", "capex", "taxes", "bought", "dev", "ga", "lpCalled", "lpDistributed"];
 const dead = REQUIRED.filter((k) => coverage[k] === 0);
-console.log(`ledger exercised: ${[...IN, ...OUT].map((k) => `${k} ${coverage[k] ? "yes" : "NO"}`).join("  ")}`);
-console.log(`funds raised: ${funded} (LP calls, fees and distributions settled through this identity)`);
+console.log(`campaign ledger exercised: ${[...IN, ...OUT].map((k) => `${k} ${coverage[k] ? "yes" : "NO"}`).join("  ")}`);
+console.log(`funds raised: ${funded}, months with cumulative internal management fees: ${coverage.fundFees}`);
+if (months!==HZ*SEEDS.length || months===0) throw Error("incomplete player history");
 if (!funded && SEEDS.some((x) => x % 2 === 1)) {
   console.log(`\nFAIL  no odd seed raised a fund — the vehicle's flows went untested.`);
   process.exit(1);
 }
 if (dead.length) {
-  console.log(`\nFAIL  the bot never moved ${dead.join(", ")} — this run proved nothing.`);
+  console.log(`\nFAIL  missing campaign coverage for ${dead.join(", ")}.`);
   console.log(`      An identity holds trivially for a player who does not transact. Check the`);
   console.log(`      bot's cash thresholds against the opening bankroll before reading anything`);
   console.log(`      else in this file: that is exactly how it broke last time.`);
   process.exit(1);
 }
 
+if(rows.some(r=>cashBreak(r.cum))) throw Error("cumulative player cash did not reconcile to the cent");
 if (totalBreaks === 0) {
-  console.log(`${months.toLocaleString()} months reconciled. Every dollar came from somewhere.`);
+  console.log(`${months.toLocaleString()} player months reconciled against the recorded flows.`);
 } else {
   console.log(`${totalBreaks} month(s) do not balance across ${months.toLocaleString()} reconciled.`);
   console.log(`A residual is not a rounding error — it is a cash movement with no entry behind it.`);

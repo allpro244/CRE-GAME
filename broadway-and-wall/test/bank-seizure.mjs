@@ -16,7 +16,8 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels } = loadCity(0, E.normalizeParcels);
 let fail = 0;
@@ -30,13 +31,15 @@ const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fa
   const split = E.cashSplit(s);
   ok(split.exposed === 0 && split.atBank <= E.insuredLimit(s) && split.inBills > 229_000_000,
     `$${(split.inBills / 1e6).toFixed(1)}M in Treasury bills, $${(split.atBank / 1e3).toFixed(0)}K operating, nothing exposed`);
-  const bank = E.bankOf(s);
+  let bank = E.bankOf(s);
   const yr = () => s.books?.find((b) => b.yr === Math.floor(s.month / 12)) ?? { ga: 0, bought: 0 };
   const nw0 = E.netWorth(s, parcels), cash0 = s.cash, b0 = { ...yr() };
   const m0 = s.month;
   for (let i = 0; i < 400 && bank.failedM === undefined; i++) {
+    bank = E.lenderByName(s, bank.name);
     bank.capital = -1;
     E.tickLenders(s);
+    bank = E.lenderByName(s,bank.name);
     if (bank.failedM === undefined) s.month++;
   }
   ok(bank.failedM !== undefined && bank.failedM - m0 <= 3,

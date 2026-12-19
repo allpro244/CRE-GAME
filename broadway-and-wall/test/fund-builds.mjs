@@ -1,3 +1,4 @@
+import { checkInvariants } from "./state-checks.mjs";
 // A FUND BUILDS ON ITS OWN DIRT, WITH ITS OWN MONEY (CAPITAL_RAISING_PLAN.md §0.5, step 4).
 //   pnpm engine && node test/fund-builds.mjs
 //
@@ -13,12 +14,11 @@
 // cash does not move at close, the fund's falls by exactly the close cheque,
 // the delivered building is still the fund's, and the vehicle identities
 // (invariants.ts) hold every month.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
@@ -32,14 +32,15 @@ for (const seed of SEEDS) {
   let g = E.firstListings(E.newGame(seed, parcels, 2_500_000), parcels, bbls);
   g.fund = { raisedM: 0, size: 6e7, uncalled: 3e7, cash: 3e7, called: 3e7, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 36, lifeEndM: 84, pref: 0.08, promote: 0.2, gpCommit: 1.8e6, flows: { call: 3e7 }, deedTagged: 0, deedSettled: 0 };
+  E.touched(g);
   let lot = null;
   for (let m = 0; m < 24 && !lot; m++) {
     for (const L of g.listings) {
       const rec = E.resolveRec(parcels, g, L.bbl);
       if (!rec || rec.class !== "land" || L.ask > 2e6 || rec.lotArea < 4000) continue;
-      g.fundSplit = 1;
+      g.fundSplit = 1; E.touched(g);
       const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
-      g.fundSplit = 0;
+      g.fundSplit = 0; E.touched(g);
       if (!r.err && r.s.holdings[L.bbl]) { g = r.s; lot = L.bbl; break; }
     }
     if (!lot) g = E.advanceMonth(g, parcels, bbls, adjacency);
@@ -70,7 +71,7 @@ for (const seed of SEEDS) {
   for (let m = 0; m < 48 && !g.gameOver; m++) {
     const prev = g;
     g = E.advanceMonth(g, parcels, bbls, adjacency);
-    for (const v of E.checkInvariants(g, parcels, prev)) if (v.code === "vehicle") { viol++; first ??= `m${g.month}: ${v.detail}`; }
+    for (const v of checkInvariants(E, g, parcels, prev)) if (v.code === "vehicle") { viol++; first ??= `m${g.month}: ${v.detail}`; }
   }
   const stillBuilding = !!g.developments?.[lot];
   const h = g.holdings[lot];

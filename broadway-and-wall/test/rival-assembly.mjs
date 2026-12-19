@@ -1,3 +1,4 @@
+import { checkInvariants } from "./state-checks.mjs";
 // THE STREET ASSEMBLES SITES (owner, Oct 2026: "I definitely do want rivals
 // to have the ability to assemble lots"). A builder firm that redevelops an
 // old building, or builds on empty dirt, can buy the unowned lots beside it
@@ -11,12 +12,11 @@
 //   - the merge invariants hold.
 //
 //   pnpm engine && node test/rival-assembly.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -57,7 +57,7 @@ if (site) {
   check(Math.abs(area - sum) <= 1, `the site's land is its lots' land (${Math.round(area)} vs ${Math.round(sum)})`);
 }
 check(!listedKid, `no folded lot is ever put on the sales tape${listedKid ? ` (${listedKid})` : ""}`);
-const merges = E.checkInvariants(g, parcels).filter((v) => v.kind === "merge");
+const merges = checkInvariants(E, g, parcels).filter((v) => v.code === "merge");
 check(merges.length === 0, `merge invariants hold${merges.length ? `: ${merges[0].msg}` : ""}`);
 
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

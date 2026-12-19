@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 // THE LOOK IS YOURS, AND IT IS ONLY A LOOK.
 //
 //   pnpm engine && node test/design.mjs
@@ -8,12 +9,11 @@
 //   - nothing priced reads it: the same scheme with and without a design runs
 //     to the same state, month for month, apart from the design itself.
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -29,13 +29,23 @@ check(lots.length > 0, `a lot on the tape (${lots.length})`);
 const { l, rec } = lots[0];
 g = E.executePurchase(g, parcels, l.bbl, l.ask, "cash", false, 1).s;
 const use = permittedUse(E, E.resolveRec(parcels, g, l.bbl), g.econ, ["office", "multifamily"]);
-const fl = Math.max(2, Math.round(E.maxFloorsFor(rec, 0.6, use) * 0.8));
+let fl = Math.max(2, Math.round(E.maxFloorsFor(rec, 0.6, use) * 0.8));
 const design = { facade: "decobrick#3", trim: 3, roof: "mansard", crown: "spire" };
 
-const plain = E.startDevelopment(g, parcels, l.bbl, use, fl, 0.6, "gmp");
+// The current build checks completion liquidity as well as the deposit.
+// Find the tallest affordable fixture up to the original target. Never
+// select on the output of the styled run.
+let plain;
+for (;fl>=2;fl--) {
+  plain = E.startDevelopment(g, parcels, l.bbl, use, fl, 0.6, "gmp");
+  if(!plain.err) break;
+  if(!plain.err.startsWith("Equity short")) throw Error(plain.err);
+}
+if(plain.err) throw Error(plain.err);
+console.log("testing",fl,"floors");
 const styled = E.startDevelopment(g, parcels, l.bbl, use, fl, 0.6, "gmp", undefined, { design });
 check(!plain.err && !styled.err, `ground breaks both ways${plain.err || styled.err ? `: ${plain.err ?? styled.err}` : ""}`);
-check(JSON.stringify(styled.s.developments[l.bbl].design) === JSON.stringify(design), "the job carries the design");
+check(isDeepStrictEqual(styled.s.developments[l.bbl].design,design), "the job carries the design");
 check(plain.s.developments[l.bbl].design === undefined, "and a job built without one carries none");
 
 // Strip the design and the two worlds must be the same world, every month.
@@ -55,7 +65,7 @@ for (let m = 0; m < 72; m++) {
 }
 check(deliveredAt >= 0, `delivered (${deliveredAt + 1} months)`);
 check(same, "with and without a design, the state is identical month for month — nothing priced reads the look");
-check(JSON.stringify(b.built?.[l.bbl]?.design) === JSON.stringify(design), "the finished building carries the design the map draws");
+check(isDeepStrictEqual(b.built?.[l.bbl]?.design,design), "the finished building carries the design the map draws");
 check(a.built?.[l.bbl] && a.built[l.bbl].design === undefined, "the undesigned one leaves the look to the street");
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall clear\n");

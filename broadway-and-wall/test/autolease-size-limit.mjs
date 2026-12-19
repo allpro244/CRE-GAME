@@ -12,13 +12,12 @@
 //   2. a year on auto with a 5,000 sf limit: no lease of 5,000 sf or more is
 //      signed by the team, and some smaller ones are (so the run can fail).
 //
-//   pnpm engine && node test/autolease-size-limit.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/autolease-size-limit.mjs
+import {creditEngine} from "./credit-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
@@ -34,15 +33,17 @@ for (const run of [0, 1, 2]) {
   const { parcels, bbls, adjacency, seed } = loadCity(run, E.normalizeParcels);
   let g = E.newGame(seed, parcels);
   g = E.firstListings(g, parcels, bbls);
-  g.cash = 5e8;
+  g.cash = 5e8; E.touched(g);
   const held = [];
   for (const l of [...g.listings]) {
     const r = E.resolveRec(parcels, g, l.bbl);
     if (!r || !["office", "retail", "industrial"].includes(r.class) || held.length >= 8) continue;
     const b = E.buyListing(g, parcels, l.bbl, "cash", 1);
-    if (!b.err) { g = b.s; held.push(l.bbl); }
+    if (!b.err && b.s.holdings[l.bbl]) { g = b.s; held.push(l.bbl); }
   }
   for (const bbl of held) { const h = g.holdings[bbl]; h.tenants = []; if (h.occ !== undefined) h.occ = 0; }
+  if(!held.length) throw Error("no leases to test for "+seed);
+  E.touched(g);
 
   // 1. each letter, limit at its size and just above it
   for (let m = 0; m < 12; m++) {
@@ -59,7 +60,7 @@ for (const run of [0, 1, 2]) {
         const ref = !!t.lois.find((l) => l.id === loi.id)?.referred;
         const got = fresh(before, t, loi.bbl).length;
         if (at) { atRef += ref ? 1 : 0; atSigned += got; }
-        else if (ref) { if (E.isMajorLease(rec, loi)) aboveMajor++; else aboveRef++; }
+        else if (ref) { if (E.qaRead("majorLease",rec.bbl,loi)) aboveMajor++; else aboveRef++; }
       }
       letters++;
     }

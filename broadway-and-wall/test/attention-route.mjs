@@ -1,18 +1,18 @@
 // Every attentionItems key must route to a desk — no orphan inbox rows.
 //   pnpm engine && pnpm attention
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const SEEDS = Number(process.env.SEEDS ?? 4);
 const MONTHS = Number(process.env.HZ ?? 360);
+if (![SEEDS,MONTHS].every(x=>Number.isSafeInteger(x) && x>0)) throw Error("invalid test sample");
 
-let fails = 0;
+let fails = 0, orphans = 0;
 const ok = (name, cond, detail = "") => {
   if (!cond) { fails++; console.log(`FAIL  ${name}${detail ? " — " + detail : ""}`); }
   else console.log(`PASS  ${name}${detail ? " — " + detail : ""}`);
@@ -29,6 +29,7 @@ for (let si = 0; si < SEEDS; si++) {
       seen.add(item.key);
       const route = E.routeAttention(item.key, g);
       if (!routed(route)) {
+        orphans++;
         fails++;
         console.log(`FAIL  orphan key ${item.key} (${item.label.slice(0, 60)})`);
       }
@@ -49,7 +50,7 @@ for (let si = 0; si < SEEDS; si++) {
 }
 
 ok("collected attention keys from bot runs", seen.size > 20, `${seen.size} distinct keys`);
-ok("every seen key routes", fails === 0, fails ? `${fails} orphan(s)` : `${seen.size} keys`);
+ok("every seen key routes", orphans === 0, orphans ? `${orphans} orphan(s)` : `${seen.size} keys`);
 
 {
   // Inbox copy must name the building, not the file number. Planted so the
@@ -74,7 +75,10 @@ ok("every seen key routes", fails === 0, fails ? `${fails} orphan(s)` : `${seen.
     if (h.tenants[0]) h.tenants[0].nonRenewM = g.month;
     g.developments[L.bbl] = {
       bbl: L.bbl, use: "office", sf: rec.bldgArea || 20000, floors: rec.floors || 4,
-      startM: g.month, deliverM: g.month + 18, costTotal: 1e6, drawn: 0, equity: 1e6,
+      startM: g.month, deliverM: g.month + 18, costTotal: 1e6, drawn: 0, mix: { office: 1 },
+      hardCost: 1e6, contract: "gmp", contingency: 0, contingencyUsed: 0, commitment: 0,
+      loanBalance: 0, interestReserve: 0, reserveUsed: 0, equityBudget: 1e6, equitySpent: 0,
+      ratePct: 0, baseMonths: 18, events: 0,
       lastCapitalCallM: g.month, lastCapitalCall: 250_000,
     };
     g.workouts = {
@@ -83,6 +87,7 @@ ok("every seen key routes", fails === 0, fails ? `${fails} orphan(s)` : `${seen.
         cause: "covenant", cure: 80_000, decideM: g.month + 6, asks: 0, missedMs: 0,
       },
     };
+    E.touched(g);
     const items = E.attentionItems(g, parcels);
     const want = ["sale-bids", "capital-plan", "capital-call", "workout"];
     if (h.tenants[0]) want.push("nonrenew");

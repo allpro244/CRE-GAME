@@ -7,11 +7,10 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const F = await import(join(HERE, "../src/citygen/forms.mjs"));
 const { makeCity, PROCEDURAL, REFERENCE_SEED } = await import(join(HERE, "../src/citygen/index.mjs"));
 const DI = await (async () => {
@@ -43,7 +42,7 @@ g.holdings[B] = { bbl: B, deliveredM: g.month - 9 };
 const items = DI.dynItems(g, lots);
 const a = items.find((i) => i.bbl === A), b = items.find((i) => i.bbl === B), c = items.find((i) => i.bbl === C);
 if (!a || !b || !c) { console.error("missing items"); process.exit(1); }
-if (a.design?.facade !== "blueglass" || a.design?.crown !== "spire" || "trim" in a.design) fail("A's design should carry the facade and crown it named, nothing else", a.design);
+if (a.design?.facade !== "blueglass" || a.design?.crown !== "spire" || a.design?.trim !== 2 || Object.keys(a.design).length !== 3) fail("Expected exactly the chosen facade, crown and trim (DynDesign, #1646)", a.design);
 if (!a.fresh) fail("delivered last month: bunting");
 if (b.fresh) fail("delivered nine months ago: no bunting");
 if (a.shops !== false || b.shops !== true) fail("shops follow the retail share", a.shops, b.shops);

@@ -51,6 +51,8 @@ export function wrapperSpecs() {
  * TypeScript function's signature, in the switch's terms (the Rust arm's file in the comment).
  */
 const EXTRA = {
+  occupancy: { ret: "read", args: ["rec", "econ"] },
+  useOccupancy: { ret: "read", args: ["rec","econ","json","json"] },
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)
   executePurchase: { ret: "act", args: ["state", "parcels", "bbl", "json", "json", "json", "json", "json"] },
   // arms whose wrappers left src/iface/gen when the page stopped calling them (#1616, #1618: a new game is dealt
@@ -156,7 +158,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
         case "econslot": out.push(null); lastRef = null; break;
         case "lender": out.push(v?.name ?? null); lastRef = null; break;
         case "deskpx": {
-          const px = s?.econ?.deskPx ?? {};
+          const px = (s ?? cur())?.econ?.deskPx ?? {};
           const k = Object.keys(px).find((x) => px[x] === v);
           if (k === undefined) fail(name, "a desk's prices not the state's");
           out.push(k); lastRef = null; break;
@@ -250,6 +252,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
     rs, stats,
     /** the town Rust answers on (a new game loads it too) */
     loadTown,
+    reloadTown(parcels,adjacency){ town=null; loadTown(parcels,adjacency); },
     /** the state a call handed only a piece of it (a record, a holding) is answered on; by default the last one seen */
     use: (g) => { current = g; },
     /** a state edited in place after Rust held it: the next call holds it again */
@@ -284,6 +287,7 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
       if (text.startsWith("error")) fail("state_held", text);
       stats.months++;
       const s = adopt(text);
+      if (s.month !== g.month + 1) fail("month", `seed ${g.seed} M${g.month} -> ${s.month}`);
       if ((s.cutOrder?.length ?? 0) !== cuts && parcels) adoptCuts(parcels, bbls);
       if (current === g) current = s;
       return s;

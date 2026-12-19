@@ -1,16 +1,16 @@
 // cycleDev must not pin on hard rails — spring-loaded drift stays inside [-1,1].
 //   pnpm engine && pnpm cycle-dev
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const SEEDS = Number(process.env.SEEDS ?? 4);
 const MONTHS = Number(process.env.HZ ?? 1200);
+if (![SEEDS,MONTHS].every(x=>Number.isSafeInteger(x) && x>0)) throw Error("invalid test sample");
 
 let fails = 0;
 const ok = (name, cond, detail = "") => {

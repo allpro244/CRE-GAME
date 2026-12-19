@@ -10,7 +10,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
 
@@ -31,7 +32,10 @@ const MONTHS = Number(process.env.HORIZON ?? 1200);
 let fail = 0;
 const say = (ok, msg) => { if (!ok) { fail++; console.log("  FAIL " + msg); } else console.log("  ok   " + msg); };
 
+if (![SEEDS,MONTHS].every(x=>Number.isSafeInteger(x)&&x>0)) throw Error("invalid sample");
+const initialParcels=parcels, initialBbls=bbls;
 for (let seed = 1; seed <= SEEDS; seed++) {
+  const parcels=structuredClone(initialParcels), bbls=[...initialBbls];
   let g = E.firstListings(E.newGame(seed * 7919, parcels), parcels, bbls);
   const track = {};
   for (const k of CLASSES) track[k] = { min: 1, max: 0, pegLo: 0, pegHi: 0, above: 0, below: 0, starts: 0 };
@@ -41,7 +45,9 @@ for (let seed = 1; seed <= SEEDS; seed++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     const e = g.econ;
     for (const k of CLASSES) {
-      const v = e.cityVac?.[k] ?? NAT[k];
+      const v = e.cityVac[k];
+      if(g.month!==m+1 || ![v,e.starts[k],e.capRate[k],e.rentIdx[k],e.indexRate].every(Number.isFinite))
+        throw Error("missing economic sample at seed "+seed*7919+" M"+(m+1)+" "+k);
       const t = track[k];
       if (v < t.min) t.min = v;
       if (v > t.max) t.max = v;

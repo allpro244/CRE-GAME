@@ -4,63 +4,39 @@
 //   SEEDS=11 HZ=36 node test/money-audit.mjs  a quick pass
 //   VERBOSE=1 ...                             every unexplained month, not the first few
 //
-// `conserve` reconciles the PLAYER's cash against the books every month and
-// fails on one unexplained dollar. Nothing did that for anybody else: the
-// firms on the street (their cash, their partners' undrawn commitments, their
-// revolver), the banks (their capital), the private owners, the builders
-// (the builder firms), the general
-// contractors, City Hall and the fund vehicle. A firm's cash could move with
-// nothing behind it and no harness in the repo would see it.
-//
-// This is that harness. Every write to one of those balances books a LEG
-// (types.ts `mleg`: whose balance, which one, by how much, what for, and who
-// was on the other side). Each month, for every agent and every balance:
-//
-//   1. RECONCILE.  Dbalance == the legs booked against it. A residual is a
-//      dollar that moved without saying why. The harness puts an accessor on
-//      every tracked balance for the month, so a residual names the write
-//      that caused it — file, function, line — not just the agent.
-//   2. NET.  A payment between two agents the audit tracks must leave one
-//      and reach the other in the same amount: what a firm pays the player
-//      for a building is what the player receives, what one firm pays
-//      another is what the other gets.
-//   3. LOANS.  What a firm draws is what it owes: its cash legs for loan
-//      principal must equal the change in the loans on the record against it.
-//
-// And it prints, per agent class and year, where money entered the city and
-// where it left (the legs whose other side is "x:", outside the city).
-//
-// The households and the tenant firms already keep a stock-flow-consistent
-// ledger (economy.ts / sfc.ts: `transfer` is the only way money moves there);
-// this file asserts its identity (the balances sum to zero) and prints its
-// flows across the city line alongside the rest.
-//
-// It is a MEASUREMENT, off in the game: the probe is one branch on a flag.
-import { assertFreshBundle } from "./fresh.mjs";
-import { makeConserveBot } from "./conserve-bot.mjs";
-assertFreshBundle();
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-const HERE = dirname(fileURLToPath(import.meta.url));
-const BUNDLE = join(HERE, ".engine.mjs");
-const E = await import(pathToFileURL(BUNDLE).href);
-const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
+// Rust omitted the per-counterparty probe. Retain the historical netting,
+// debt, estate and coverage rules. Surface uncovered movements separately
+// from proven violations. A missing journal MUST fail this command.
+import {openSync,writeSync,closeSync} from "node:fs";
+import {makeConserveBot} from "./conserve-bot.mjs";
+import {qaEngine} from "./qa-engine.mjs";
+import {observe,distributionChecks,checkClosings} from "./journal.mjs";
+import {loadCity} from "./city.mjs";
+import {ledgerTotal,residual,fundEntries} from "./ledger.mjs";
+import {audit} from "./month-audit.mjs";
+const E=await qaEngine();
+const errors=new Map();
+const missingCP=new Map();
+const exportFile=process.env.JOURNAL_OUT?openSync(process.env.JOURNAL_OUT,"wx"):null;
+let postedActions=0, dropped=0, actionsWithoutTrace=0;
+const uncovered=new Map();
+const count=id=>uncovered.set(id,(uncovered.get(id)??0)+1);
 
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls:B0 } = loadCity(0, E.normalizeParcels);
 const SEEDS = (process.env.SEEDS ?? "11,22").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 120);
+if (![HZ,...SEEDS].every(x=>Number.isSafeInteger(x) && x>0) || new Set(SEEDS).size!==SEEDS.length || SEEDS.some(x=>x>0xffffffff)) throw Error("invalid test sample");
 const VERBOSE = !!process.env.VERBOSE;
 const DROP_LEG = process.env.DROP_LEG ?? null;
 // A dollar is a dollar: the tolerance is the engine's own rounding at the edge
 // of a cent (Math.round on a balance), never room for a leak to hide in.
-const TOL = 2;
+const TOL = 0.005; // half-cent threshold
 const M = (n) => `${n < 0 ? "-" : ""}$${(Math.abs(n) / 1e6).toFixed(3)}M`;
 const K = (n) => `${n < 0 ? "-" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 
 // ------------------------------------------------------------------ accounts
 // Every balance the audit tracks: [owner key, object, property, leg field].
-// The owner key and field are what `mleg` calls name.
+// The owner key and field match the Rust observer.
 function accounts(s) {
   const out = [];
   for (const r of s.rivals ?? []) {
@@ -86,7 +62,7 @@ const classOf = (key) => key.split(":")[0];
 // balances (rivalDebt.ts syncDebt's sum, read from the rows).
 function debts(s) {
   const m = new Map(), rows = new Map();
-  const add = (k, v) => m.set(k, (m.get(k) ?? 0) + (Number(v) || 0));
+  const add = (k, v) => m.set(k, (m.get(k) ?? 0) + (v ?? 0));
   for (const r of s.rivals ?? []) add(`rival:${r.id}|debt`, r.lineBal ?? 0);
   for (const x of Object.values(s.cityLoans ?? {})) { add(`rival:${x.obligorId}|debt`, x.balance); rows.set(`rival:${x.obligorId}|debt`, (rows.get(`rival:${x.obligorId}|debt`) ?? 0) + 1); }
   for (const j of s.cityJobs ?? []) if (j.firmId) add(`rival:${j.firmId}|debt`, j.debt ?? 0);
@@ -100,85 +76,18 @@ function snapshot(s) {
   const m = new Map();
   for (const [k, o, p, f] of accounts(s)) {
     const id = `${k}|${f}`;
-    m.set(id, (m.get(id) ?? 0) + (Number(o[p]) || 0));
+    m.set(id, (m.get(id) ?? 0) + (o[p] ?? 0));
   }
   for (const [id, v] of holderBalances(s)) m.set(id, v);
   return m;
 }
 
-// ------------------------------------------------------------------ call sites
-// A trapped write's stack names a line of the bundle; the bundle keeps each
-// module's path in a comment above it, and its statements read as the
-// source's do, so the line is found again in the source file by its text.
-const BLINES = readFileSync(BUNDLE, "utf8").split("\n");
-const MODS = [];
-BLINES.forEach((t, i) => { const m = /^\/\/ (src\/\S+\.tsx?)$/.exec(t); if (m) MODS.push([i + 1, m[1]]); });
-const srcCache = new Map();
-const siteCache = new Map();
-function siteOfLine(n) {
-  if (siteCache.has(n)) return siteCache.get(n);
-  let mod = "?";
-  for (const [ln, p] of MODS) { if (ln <= n) mod = p; else break; }
-  let where = `${mod.replace("src/engine/", "")}:?`;
-  const text = (BLINES[n - 1] ?? "").trim();
-  if (mod !== "?" && text) {
-    if (!srcCache.has(mod)) { try { srcCache.set(mod, readFileSync(join(HERE, "..", mod), "utf8").split("\n").map((x) => x.trim())); } catch { srcCache.set(mod, []); } }
-    const src = srcCache.get(mod);
-    const hits = [];
-    src.forEach((t, i) => { if (t === text) hits.push(i + 1); });
-    if (!hits.length) {
-      // esbuild re-spaces some statements: compare without whitespace or quote style
-      const norm = (x) => x.replace(/\s+/g, "").replace(/'/g, '"').replace(/;$/, "");
-      const nt = norm(text);
-      src.forEach((t, i) => { if (norm(t) === nt) hits.push(i + 1); });
-      if (!hits.length && nt.length > 12) src.forEach((t, i) => { const ns = norm(t); if (ns.length > 12 && (ns.includes(nt.slice(0, 40)) || nt.includes(ns.slice(0, 40)))) hits.push(i + 1); });
-    }
-    if (hits.length) where = `${mod.replace("src/engine/", "")}:${hits.slice(0, 3).join("|")}`;
-  }
-  siteCache.set(n, where);
-  return where;
-}
-function callSite(stack) {
-  for (const f of stack.split("\n").slice(2)) {
-    const m = /(?:at ([\w$.<>]+) \()?[^()]*\.engine\.mjs:(\d+):\d+\)?$/.exec(f.trim());
-    if (m) return `${siteOfLine(Number(m[2]))} ${(m[1] ?? "").split(".").pop()}`.trim();
-  }
-  return "?";
-}
-
-// ------------------------------------------------------------------ the month
-let writes = [];          // trapped writes this month: {id, d, seq, site}
-let monthState = null, startFund = null;
-E.moneyProbe.on = true;
-E.moneyProbe.onMonth = (s) => {
-  monthState = s;
-  startFund = s.fund ?? null;
-  E.mcut(s);
-  writes = [];
-  for (const [k, o, p, f] of accounts(s)) {
-    // A balance the object does not carry yet (a firm's first line draw) gets
-    // the accessor too, reading undefined as before: nothing in the engine
-    // tests these keys with `in` (checked: grep), so the read is unchanged.
-    const desc = Object.getOwnPropertyDescriptor(o, p);
-    if (desc && !("value" in desc)) continue;
-    let v = desc ? desc.value : undefined;
-    const id = `${k}|${f}`;
-    Object.defineProperty(o, p, {
-      configurable: true, enumerable: true,
-      get() { return v; },
-      set(x) {
-        const d = (Number(x) || 0) - (Number(v) || 0);
-        if (d !== 0 || !Number.isFinite(x)) writes.push({ id, d, seq: E.moneyProbe.seq++, site: callSite(new Error().stack ?? ""), bad: !Number.isFinite(x) && x !== undefined });
-        v = x;
-      },
-    });
-  }
-};
-
 // ------------------------------------------------------------------ the run
 const unexplained = [];             // {seed, m, id, resid, suspects}
 const bySite = new Map();           // site -> {n, abs, agents:Set}
 const netBreaks = [];
+let pairsChecked=0, matchedClosings=0,externalClosings=0;
+const badClosings=[];
 const loanBreaks = [];
 // THE ESTATE (rivals.ts settleEstate): a failed firm's receiver proceeds go
 // to its creditors before anybody else. A failed firm that ends a month with
@@ -221,28 +130,36 @@ const addFlow = (cls, yr, key, d) => {
 };
 
 for (const seed of SEEDS) {
-  const parcels = JSON.parse(JSON.stringify(P0));
+  const parcels = structuredClone(P0), bbls=[...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   const bot = makeConserveBot(E, { seed, START: g.cash });
   for (let m = 0; m < HZ; m++) {
-    if (g.gameOver) g = { ...g, gameOver: null, cash: Math.max(g.cash, 6e6) };
+    if (g.gameOver) throw Error("money audit stopped at seed "+seed+" M"+g.month);
     const before = snapshot(g);
     const debt0 = debts(g);
     const deadBefore = new Set((g.rivals ?? []).filter((r) => r.failedM !== undefined).map((r) => `rival:${r.id}`));
-    E.moneyProbe.legs = [];
-    g = E.advanceQuarter(g, parcels, bbls, adjacency);
-    if (g !== monthState) { E.moneyProbe.legs = []; continue; }   // the game was over: nothing ran
-    // The legs of the state the month ended on and of every copy it descends
-    // from or absorbed (types.ts mancestry), and their fund vehicles'
-    // (moveFundCash is handed the vehicle, not the state). A copy an action
-    // threw away — a quote, a trial close — took its legs with it.
-    const valid = E.mancestry(g);
-    const vehicles = new Set([...valid].map((x) => x.fund).filter(Boolean));
-    if (startFund) vehicles.add(startFund);
-    // DROP_LEG=<cat>: the harness's own control — throw away every leg of one
-    // category and the audit must fail, naming it (a test that cannot fail is a fake).
-    const legs = E.moneyProbe.legs.filter((l) => (valid.has(l.s) || vehicles.has(l.s)) && l.cat !== DROP_LEG);
-    E.moneyProbe.legs = [];
+    const prev=g;
+    const observed=observe(E,seed+"/"+(m+1),()=>E.advanceQuarter(g,parcels,bbls,adjacency));
+    g=observed.value;
+    for(const problem of audit(g,prev,parcels)) if(!errors.has(problem)) errors.set(problem,{seed,month:g.month});
+    const legs=observed.legs.filter(l=>l.cat!==DROP_LEG);
+    dropped+=observed.legs.length-legs.length;
+    if(exportFile!=null) writeSync(exportFile,JSON.stringify({seed,month:g.month,phase:"month",legs})+"\n");
+    for(const l of legs) if(l.cp.startsWith("x:unverified")) missingCP.set(l.cp,(missingCP.get(l.cp)??0)+1);
+    if(!legs.length) throw Error("empty journal "+seed+" M"+g.month);
+    distributionChecks(legs);
+    const trades=checkClosings(legs);
+    matchedClosings+=trades.matched;
+    externalClosings+=trades.external;
+    badClosings.push(...trades.violations);
+    // A fund flow is an independent cross-check, not an extra payment.
+    if(g.fund && prev.fund && g.fund.raisedM===prev.fund.raisedM){
+      const gaps=new Map(fundEntries(prev,g).map(l=>[l.cat,l.d]));
+      for(const l of legs) if(l.a==="fund" && l.f==="cash") gaps.set(l.cat,(gaps.get(l.cat)??0)-l.d);
+      for(const [cat,gap] of gaps) if(!Number.isFinite(gap)||Math.abs(gap)>=0.005)
+        errors.set("fund flow "+cat,{seed,month:g.month,gap});
+    }
+    const writes=[];
     const after = snapshot(g);
     monthsAudited++;
     legsSeen += legs.length; writesSeen += writes.length;
@@ -267,8 +184,9 @@ for (const seed of SEEDS) {
       balancesChecked++;
       const d = (after.get(id) ?? 0) - (before.get(id) ?? 0);
       const L = legSum.get(id) ?? 0;
-      const resid = d - L;
-      if (!Number.isFinite(resid) || Math.abs(resid) > TOL) {
+      const resid = residual(before.get(id)??0,after.get(id)??0,L);
+      if (!legSum.has(id) && d!==0) count(classOf(id.split("|")[0])+"|"+id.split("|")[1]);
+      if (!Number.isFinite(resid) || Math.abs(resid) >= 0.005) {
         // WHICH WRITE. Walk this balance's writes and legs in the order they
         // happened; a stretch where the writes and the legs stop agreeing and
         // never agree again is where the unexplained money moved.
@@ -286,7 +204,7 @@ for (const seed of SEEDS) {
         }
         const rec = { seed, m, id, resid, d, L, suspects: suspects.map((e) => `${e.site} ${K(e.w)}`), untracked, cats: [...new Set(ev.filter((e) => e.cat).map((e) => e.cat))] };
         unexplained.push(rec);
-        const sites = suspects.length ? suspects.map((e) => e.site) : [untracked ? `(no trapped write: ${tracked.has(id) ? "object made or replaced this month" : "legs on a balance that does not exist"})` : "(legs disagree with writes)"];
+        const sites = suspects.length ? suspects.map((e) => e.site) : [untracked ? "(no Rust write trace)" : "(legs disagree with writes)"];
         for (const st of new Set(sites)) {
           const b = bySite.get(st) ?? { n: 0, abs: 0, agents: new Set(), cls: new Set() };
           b.n++; b.abs += Math.abs(resid); b.agents.add(id); b.cls.add(classOf(id)); bySite.set(st, b);
@@ -315,9 +233,9 @@ for (const seed of SEEDS) {
         if (!/^(rival|holder):/.test(id)) continue;
         const d = (debt1.m.get(id) ?? 0) - (debt0.m.get(id) ?? 0);
         const e = implied.get(id) ?? { v: 0, cats: new Map() };
-        const tol = TOL + 0.5 * Math.max(debt0.rows.get(id) ?? 0, debt1.rows.get(id) ?? 0);   // amortisation rounds each row to the dollar
+        const tol = 0.005; // sub-cent arithmetic only
         debtChecked++;
-        if (Math.abs(d - e.v) > tol) {
+        if (!Number.isFinite(d-e.v) || Math.abs(d - e.v) >= tol) {
           loanBreaks.push({ seed, m, id, off: d - e.v, why: `owes ${K(d)} more on the record, legs say ${K(e.v)}`,
             cats: [...e.cats.entries()].map(([k, v]) => `${k} ${K(v)}`).join(", ") });
         }
@@ -338,7 +256,8 @@ for (const seed of SEEDS) {
       const p = pair.get(k) ?? { sum: 0, cats: new Set() };
       p.sum += l.d; p.cats.add(`${l.a.split(":")[0]}:${l.cat}`); pair.set(k, p);
     }
-    for (const [k, p] of pair) if (Math.abs(p.sum) > TOL) netBreaks.push({ seed, m, k, sum: p.sum, cats: [...p.cats] });
+    pairsChecked+=pair.size;
+    for (const [k, p] of pair) if (!Number.isFinite(p.sum) || Math.abs(p.sum) >= TOL) netBreaks.push({ seed, m, k, sum: p.sum, cats: [...p.cats] });
 
     for (const l of legs) {
       if (l.a.startsWith("bank:") && l.cat === "interest") interestBooked.set(yr, (interestBooked.get(yr) ?? 0) + l.d);
@@ -358,7 +277,8 @@ for (const seed of SEEDS) {
     const L = g.economy?.L;
     if (L) {
       ecoMonths++;
-      const sum = E.ledgerSum(L), gross = E.ledgerGross(L);
+      const {sum,gross} = ledgerTotal(L);
+      if (!(gross>0) || Math.abs(sum)>=TOL) errors.set("economy ledger",{seed,m,sum,gross});
       if (gross > 0) ecoWorst = Math.max(ecoWorst, Math.abs(sum));
       let t = ecoFlow.get(yr); if (!t) ecoFlow.set(yr, (t = new Map()));
       for (const [fk, v] of Object.entries(L.flow ?? {})) t.set(fk, (t.get(fk) ?? 0) + v);
@@ -381,10 +301,17 @@ for (const seed of SEEDS) {
         let charged = 0;
         for (const ln of g.lenders ?? []) for (const e of ln.lossLog ?? []) if (e.m === g.month && e.id === r.id && e.how === "firm failed") charged += e.amount;
         const cut = -legs.filter((l) => l.a === `rival:${r.id}` && l.f === "debt" && l.cat === "chargedOff").reduce((a, l) => a + l.d, 0);
-        if (charged > cut + TOL) estateBreaks.push({ seed, m, id: `rival:${r.id}`, why: `failed: its desks charged off ${K(charged)} and its record still owes ${K(charged - cut)} of it at par` });
+        if (charged > cut + TOL) estateBreaks.push({ seed, m, id: `rival:${r.id}`, why: `failed: its desks charged off ${K(charged)} but ${K(charged - cut)} lacks a matching borrower write-down` });
       }
     }
-    g = bot.step(g, parcels, m);
+    // Player actions execute after the month. Separate even a failed quote's
+    // probes from the next interval. Multiple calls can run inside one bot
+    // step, so these entries cannot establish per-action netting.
+    const actions=observe(E,seed+"/"+g.month+"/bot",()=>bot.step(g,parcels,m));
+    if(actions.value!==g && actions.legs.length===0) actionsWithoutTrace++;
+    postedActions+=actions.legs.length;
+    if(exportFile!=null) writeSync(exportFile,JSON.stringify({seed,month:g.month,phase:"bot",legs:actions.legs})+"\n");
+    g=actions.value;
   }
   // MONEY ON THE DEAD. A balance left on an agent that has stopped existing is
   // not a leak the identity sees (it never moves again), but it is money no
@@ -398,8 +325,14 @@ for (const seed of SEEDS) {
 }
 
 // ------------------------------------------------------------------ report
+if(exportFile!=null) closeSync(exportFile);
+if(DROP_LEG && !dropped) throw Error("no matching journal entry to drop "+DROP_LEG);
+console.log({postedActions,actionsWithoutTrace,dropped,unverifiedCounterparties:Object.fromEntries(missingCP)});
+console.log("Unfunded private-owner cash floors",forbidden.filter(l=>l.cat==="floor").length,
+  "dollars",forbidden.filter(l=>l.cat==="floor").reduce((x,l)=>x+l.d,0));
+console.error("INCOMPLETE: Partial Rust journal. External pools and unverified counterparties are not proof of settlement. Residuals are evidence gaps, not confirmed leaks.");
 console.log(`\nTHE MONEY AUDIT — does every dollar in the city come from somewhere?`);
-console.log(`${SEEDS.length} seeds x ${HZ} months · ${monthsAudited} months audited · ${balancesChecked.toLocaleString()} balance-months · ${legsSeen.toLocaleString()} legs · ${writesSeen.toLocaleString()} trapped writes\n`);
+console.log(`${SEEDS.length} seeds x ${HZ} months · ${monthsAudited} months audited · ${balancesChecked.toLocaleString()} balance-months · ${legsSeen.toLocaleString()} legs · write traps unavailable on Rust\n`);
 
 console.log(`legs booked, by agent class and balance:`);
 console.log("  " + [...coverage.entries()].sort().map(([k, n]) => `${k} ${n}`).join("  "));
@@ -428,10 +361,10 @@ if (ecoMonths) {
   console.log(`    ledger identity (balances sum to zero): worst month ${K(ecoWorst)} over ${ecoMonths} months`);
 }
 
-console.log(`\nTWO ANSWERS (measured, not failed):`);
-console.log(`  interest the banks booked on their books vs interest the borrowers this audit tracks paid them ($M/yr; the player's coupons are in the first, not the second):`);
+console.log("\nPartial journal. Borrower interest, bilateral netting, sources and uses, and owner payments remain incompletely verified.");
+console.log(`  interest the banks booked on their books vs interest the borrowers this audit tracks paid them ($M/yr per seed; the player's coupons are in the first, not the second):`);
 console.log(`    booked ${yrs.map((y) => ((interestBooked.get(y) ?? 0) / 1e6 / SEEDS.length).toFixed(2).padStart(8)).join("")}`);
-console.log(`    paid   ${yrs.map((y) => ((interestPaid.get(y) ?? 0) / 1e6 / SEEDS.length).toFixed(2).padStart(8)).join("")}`);
+console.log(`    paid   ${yrs.map(y=>interestPaid.has(y)?(interestPaid.get(y)/1e6/SEEDS.length).toFixed(2).padStart(8):"     n/a").join("")} (partial)`);
 console.log(`  bank deposits (lenders.ts tickDeposits, sized to the books' funding need) vs the cash the city's tracked agents hold, year end ($M):`);
 for (const sd of SEEDS) {
   const rows = depositsVsCash.filter((x) => x.seed === sd);
@@ -455,14 +388,18 @@ if (bySite.size) {
   }
   console.log(`\n  first cases:`);
   for (const u of unexplained.slice(0, VERBOSE ? 400 : 12)) {
-    console.log(`    seed ${u.seed} m${u.m}  ${u.id}  moved ${K(u.d)}  legs ${K(u.L)}  unexplained ${K(u.resid)}${u.resid > 0 ? " (money APPEARED)" : " (money VANISHED)"}`);
+    console.log(`    seed ${u.seed} M${u.m+1}  ${u.id}  moved ${K(u.d)}  legs ${K(u.L)}  unexplained ${K(u.resid)}`);
     for (const st of u.suspects.slice(0, 4)) console.log(`        write ${st}`);
     if (u.untracked) console.log(`        part moved on an object made or replaced this month (no trap)`);
     if (u.cats.length) console.log(`        legs booked: ${u.cats.join(", ")}`);
   }
 }
-console.log(`\nNETTING — payments between two tracked agents that do not net: ${netBreaks.length}`);
-for (const b of netBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${b.seed} m${b.m}  ${b.k}  off by ${K(b.sum)}  (${b.cats.join(", ")})`);
+console.log(`\nNETTING — ${pairsChecked} eligible account pairs across monthly journals, ${netBreaks.length} out of balance`);
+console.log({matchedClosings,externalClosings,failedClosings:badClosings.length});
+if(!matchedClosings) console.error("FAIL  no independently verified Rust closings");
+for(const entry of badClosings.slice(0,VERBOSE?400:12))console.error("FAIL closing",entry);
+if(!pairsChecked) console.error("FAIL  no bilateral cash pairs exercised");
+for (const b of netBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${b.seed} M${b.m+1}  ${b.k}  off by ${K(b.sum)}  (${b.cats.join(", ")})`);
 
 console.log(`\nLOANS — borrower-months whose debt on the record the legs do not explain: ${loanBreaks.length} (of ${debtChecked.toLocaleString()})`);
 {
@@ -470,7 +407,7 @@ console.log(`\nLOANS — borrower-months whose debt on the record the legs do no
   for (const b of loanBreaks) { const k = classOf(b.id); const e = by.get(k) ?? { n: 0, abs: 0 }; e.n++; e.abs += Math.abs(b.off); by.set(k, e); }
   for (const [k, e] of by) console.log(`    ${k.padEnd(12)} ${String(e.n).padStart(5)} borrower-months  ${M(e.abs)} unexplained`);
 }
-for (const b of loanBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${b.seed} m${b.m}  ${b.id}  ${b.why}  off ${K(b.off)}${b.cats ? `  (legs: ${b.cats})` : ""}`);
+for (const b of loanBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${b.seed} M${b.m+1}  ${b.id}  ${b.why}  off ${K(b.off)}${b.cats ? `  (legs: ${b.cats})` : ""}`);
 
 // DID THE RUN ASK THE QUESTION (conserve's rule): an identity nothing
 // exercises passes for free. Every class of agent the map runs must have
@@ -482,10 +419,13 @@ if (dead.length) console.log(`\nFAIL  no legs at all for ${dead.join(", ")} — 
 
 // THE OWNERS' CLOSURE: no private owner's money moves against nobody.
 console.log(`\nOWNERS — legs whose other side is nobody (x:none), an owner off the books (x:owner), a closing never recorded (x:unrecorded) or a note retired unpaid: ${forbidden.length}`);
-for (const f of forbidden.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${f.seed} m${f.m}  ${f.a}  ${f.cat} ${f.cp}  ${K(f.d)}`);
+for (const f of forbidden.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${f.seed} M${f.m+1}  ${f.a}  ${f.cat} ${f.cp}  ${K(f.d)}`);
 console.log(`\nESTATES — failed firms holding their creditors' money, or charged twice for the same collateral: ${estateBreaks.length}`);
-for (const f of estateBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${f.seed} m${f.m}  ${f.id}  ${f.why}`);
+for (const f of estateBreaks.slice(0, VERBOSE ? 400 : 12)) console.log(`    seed ${f.seed} M${f.m+1}  ${f.id}  ${f.why}`);
 if (estateFlow.size) console.log(`  what the failed firms' estates paid out, over the run ($M): ` + [...estateFlow].sort((a, b) => a[1] - b[1]).map(([k, v]) => `${k} ${(v / 1e6).toFixed(3)}`).join(" · "));
-const fails = unexplained.length + netBreaks.length + loanBreaks.length + dead.length + forbidden.length + estateBreaks.length;
-console.log(`\n${fails === 0 ? `${monthsAudited} months: every balance moved by exactly the legs booked against it, and every payment between agents netted.` : `FAIL  ${unexplained.length} unexplained balance-month(s), ${netBreaks.length} payment(s) that do not net, ${loanBreaks.length} loan(s) off the record.`}`);
+console.log("Independent account checks:",Object.fromEntries(errors));
+console.log("Balance changes without journal coverage:",Object.fromEntries(uncovered));
+console.error("INCOMPLETE: journal coverage excludes some transfers, player actions and book-level bank counterparties. Unexplained changes are unaudited, not proof of a leak.");
+const fails = Number(!matchedClosings) + badClosings.length + Number(!pairsChecked) + Number(!postedActions) + missingCP.size + actionsWithoutTrace + errors.size + Number(ecoMonths!==monthsAudited || !monthsAudited) + uncovered.size + unexplained.length + netBreaks.length + loanBreaks.length + dead.length + forbidden.length + estateBreaks.length;
+console.log(`\n${fails === 0 ? `${monthsAudited} months: recorded legs reconciled for the measured scope. No citywide certification.` : `FAIL  ${unexplained.length} unexplained balance-month(s), ${netBreaks.length} of ${pairsChecked} bilateral pairs out of balance, ${loanBreaks.length} loan movement(s) without matching journal evidence.`}`);
 process.exit(fails === 0 ? 0 : 1);

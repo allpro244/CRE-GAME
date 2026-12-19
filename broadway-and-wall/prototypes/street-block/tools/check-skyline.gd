@@ -147,7 +147,15 @@ func run() -> void:
 	assert(style=="sculpted#porcelain")
 	var plate := World._ring2(folded.ring)
 	var tested: Dictionary = world._skyline_profile(folded,plate,style)
-	assert(tested.part=="FoldedPlant")
+	assert(tested.part=="RakedGlass")
+	assert(tested.rim.size()==plate.size())
+	var plane := Plane(tested.rim[0],tested.rim[1],tested.rim[2])
+	assert(absf(plane.distance_to(tested.rim[3]))<0.001)
+	for p in tested.rim:
+		assert(Geometry2D.is_point_in_polygon(Vector2(p.x,-p.z),plate))
+		assert(p.y>tested.shoulder and p.y<folded.height+14.0)
+	var reverse_pitch := world._skyline_profile(folded,plate,"facet") as Dictionary
+	assert(reverse_pitch.part=="RakedGlass" and reverse_pitch.rim!=tested.rim)
 	assert(world._skyline_profile(folded,plate,"sculpted")==tested)
 	assert(world._skyline_profile(folded,World._ring2([[0,0],[62,0],[62,12],[0,12]]),style).is_empty())
 	var excluded := folded.duplicate()
@@ -156,13 +164,44 @@ func run() -> void:
 	excluded.cls="office"
 	excluded.height=129.0
 	assert(world._skyline_profile(excluded,plate,style).is_empty())
-	selected[tested.part]=folded.bbl
+	# A shallow top volume must never taper through a setback below it.
+	excluded.height=folded.height
+	excluded.base=folded.height-10
+	assert(world._skyline_profile(excluded,plate,style).is_empty())
 	world.P.buildings.append(folded)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
 	world._build_buildings()
-	assert(world.skyline_roofs.size()==selected.size())
+	assert(world.skyline_roofs.size()==selected.size()+1)
+	var actual: Dictionary = world.skyline_roofs[folded.bbl]
+	var mb_top = World.MB.new()
+	world.finish_batch.clear()
+	world._volume(mb_top,plate,0,folded.height,style,world._tint(folded.bbl),false,false,true,World.G_LOBBY,1983,folded.bbl,folded._i,true,false,false,true)
+	var panels: Dictionary = mb_top.surf[world.wall_mat]
+	assert(not mb_top.surf.has(world.roofs_mat))
+	assert(world.finish_batch["FoldEdge"].size()==4)
+	# Projecting bays must continue beyond the shoulder as well as the backing wall.
+	var folds_at_rim := 0
+	for point in panels.v:
+		if point.y>actual.shoulder+1.0:
+			assert(absf(plane.distance_to(point))<0.002)
+			folds_at_rim+=1
+	assert(folds_at_rim>16)
+	for i in 4:
+		var at := World.g3(plate[i].x,plate[i].y,actual.shoulder)
+		var joined := 0
+		var upper := 0
+		for j in panels.v.size():
+			if panels.v[j].is_equal_approx(at):
+				joined += 1
+				assert(is_equal_approx(panels.uv[j].y,actual.shoulder))
+			if panels.v[j].is_equal_approx(actual.rim[i]):
+				assert(panels.c0[j*4]==world.fam_id[style])
+				upper += 1
+		assert(joined>=4 and upper>=2)
+	world.finish_batch.clear()
+	print("PASS continuous glazing, four joined corners, coplanar roof and no intermediate slab")
 	# The same lightweight pier serves every floor. Check a rotated
 	# twelve-bay wall including the double-height lobby and cap clearance.
 	for family in ["avenue","waffle#ash"]:
@@ -288,13 +327,12 @@ func run() -> void:
 				assert(pt.is_finite() and pt.y>=profile.at.y-0.01)
 				var point := Vector2(pt.x,-pt.z)
 				assert(Geometry2D.is_point_in_polygon(point,ring))
-				if part in ["WafflePenthouse","HighPlant","HarborCrown","BreuerSummit","OffsetPlant","FoldedPlant"]:
+				if part in ["WafflePenthouse","HighPlant","HarborCrown","BreuerSummit","OffsetPlant"]:
 					for j in ring.size():
 						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
 						assert(nearest.distance_to(point)>=0.999)
 				peak=maxf(peak,pt.y-profile.at.y)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
-		if part=="FoldedPlant": assert(absf(peak-11.42*minf(profile.factor,1.0))<0.01)
 		if part=="BreuerSummit": assert(absf(peak-29.0*profile.factor)<0.01)
 		if part=="OffsetPlant": assert(absf(peak-8.81*profile.factor)<0.01)
 		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)

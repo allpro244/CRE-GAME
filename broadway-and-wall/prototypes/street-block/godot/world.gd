@@ -1012,7 +1012,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
-			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "FoldedPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1133,7 +1133,7 @@ void fragment() {
 
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","folded_plant"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -1442,7 +1442,7 @@ func _prism_coping(p: Vector2, e: Vector2, top: float, uppers: Array) -> void:
 
 
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
-		trim: Color, col: Color, data: Color, finish: Color, detailed := true) -> void:
+		trim: Color, col: Color, data: Color, finish: Color, detailed := true, rake := {}) -> void:
 	var key := fam.get_slice("#",0)
 	var length := e.length()
 	var t := e/length
@@ -1622,7 +1622,15 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 						var d := u.distance_to(v)
 						var normal := Vector3(v.y-u.y,0,v.x-u.x)/d
 						mb.wquad(wall_mat,g3(u.x,u.y,y),g3(v.x,v.y,y),g3(v.x,v.y,z),g3(u.x,u.y,z),normal,
-							[Vector2(0,y),Vector2(d,y),Vector2(d,z),Vector2(0,z)],Vector2(d,top),col,data,finish)
+							[Vector2(0,y),Vector2(d,y),Vector2(d,z),Vector2(0,z)],Vector2(d,top if rake.is_empty() else rake.peak),col,data,finish)
+						if not rake.is_empty() and f+step>=last:
+							# Carry the last folded bay all the way to the inclined coping.
+							var high_u := _rim_point(u,rake)
+							var high_v := _rim_point(v,rake)
+							var foot := g3(u.x,u.y,z)
+							var upper_normal := (g3(v.x,v.y,z)-foot).cross(high_u-foot).normalized()
+							mb.wquad(wall_mat,foot,g3(v.x,v.y,z),high_v,high_u,upper_normal,
+								[Vector2(0,z),Vector2(d,z),Vector2(d,high_v.y),Vector2(0,high_u.y)],Vector2(d,rake.peak),col,data,finish)
 						if not folded:
 							var joint := (u+v)*0.5
 							if detailed: _finish("FoldEdge",g3(joint.x,joint.y,y),(v-u)/d,d,1,trim.linear_to_srgb())
@@ -1632,7 +1640,10 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 								_band(mb,PackedVector2Array([u,v]),mask,y,y+0.31,0.09,trim)
 							else:
 								_band(mb,PackedVector2Array([u,v]),mask,y,y+0.16,0.065,trim,0,true)
-					mb.tri(band_mat,g3(a.x,a.y,z),g3(tip.x,tip.y,z),g3(b.x,b.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
+					if not rake.is_empty() and f+step>=last:
+						mb.tri(band_mat,_rim_point(a,rake),_rim_point(tip,rake),_rim_point(b,rake),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
+					else:
+						mb.tri(band_mat,g3(a.x,a.y,z),g3(tip.x,tip.y,z),g3(b.x,b.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 					mb.tri(band_mat,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(tip.x,tip.y,y),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 
 
@@ -1944,8 +1955,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	var c1 := Color(bc.r, bc.g, bc.b, wear)
 	if gk < 0:
 		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
+	var rake: Dictionary = skyline_roofs.get(bbl,{}) if vid>=0 and not player_windows else {}
+	var continuous: bool = rake.get("part","")=="RakedGlass" and int(rake.volume.get("_i",-1))==vid
 	var slab := top - base < 1.0         # a job site's floor slab: no trim
-	var para: float = 0.0 if slab else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45))
+	var para: float = 0.0 if slab or continuous else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45))
 	var prism := vid>=0 and not player_windows and not slab and fam.get_slice("#",0)=="prism" and float(top_of_bbl.get(bbl,top))>=42.0
 	var prism_uppers := _uppers(ring,top,bbl,vid) if prism else []
 	if prism: para = 0.0  # the metal profile replaces both stock cap bands
@@ -2010,7 +2023,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var flags := (64 if party[i] else 0) | (32 if street[i] else 0) | cf0 | cf1 | clampi(roundi(float(shop_vac.get(bbl, 0.0)) * 15.0), 0, 15)
 		var col := Color(wc.r, wc.g, wc.b, flags / 255.0)
 		var n := Vector3(e.y, 0, e.x) / L
-		var y1 := top + para
+		var y1: float = rake.shoulder if continuous else top + para
 		var recessed: bool = loggias and street[i] and not party[i] and L>=3.0*si.bay and top-maxf(base,2.0*si.fh)>=si.fh-0.01
 		var fitted: bool = not recessed and player_windows and street[i] and not party[i] and L>=2.0 and ROW_WINDOWS.has(fam.get_slice("#",0))
 		# Seeds are in [0,1]. Offset marks walls with actual Blender surrounds.
@@ -2039,8 +2052,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				_loggia_wall(mb,ring,start_pt,tangent_dir,width,base,top,y1,si,col,Color(fid,float(g),door_at,wall_seed),c1,bc)
 				continue
 			mb.wquad(wall_mat, g3(start_pt.x, start_pt.y, base), g3(end_pt.x, end_pt.y, base), g3(end_pt.x, end_pt.y, y1), g3(start_pt.x, start_pt.y, y1), n,
-				[Vector2(0, base), Vector2(width, base), Vector2(width, y1), Vector2(0, y1)], Vector2(width, top), col,
+				[Vector2(0, base), Vector2(width, base), Vector2(width, y1), Vector2(0, y1)], Vector2(width, rake.peak if continuous else top), col,
 				Color(fid, float(g), door_at, wall_seed), c1)
+			if continuous:
+				_raked_face(mb,p,q,rake,i,col,Color(fid,G_NONE,-1,wall_seed),c1)
 			if rounded and L<1.65:
 				var left := (p-ring[(i+N-1)%N]).normalized()
 				var right := (ring[(i+2)%N]-q).normalized()
@@ -2120,7 +2135,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if street[i] and not party[i] and style_key in DISTRICT:
 			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
 		elif (player_windows or folded_skin or prism) and street[i] and not party[i] and style_key in TOWERS:
-			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
+			_tower_face(mb,p,e,base,y1 if continuous else top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,rake if continuous else {})
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
 			# Generated Madison walls use only continuous metal piers. The
@@ -2143,7 +2158,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_band(mb,ring,all,top-0.12,top+para+0.06,0.12,bc,0,true)
 		else:
 			_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.12, cap)
-	if is_roof:
+	if is_roof and not continuous:
 		var pc := wc.lerp(bc,0.42) if fam.begins_with("italianate") else _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
 		if mb.desk_trim.a>0: pc = bc
 		match si["corn"]:
@@ -2226,7 +2241,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
 				_shop_front(mb, ring[i], ring[(i + 1) % N], si, bc, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
-	_roof(mb, ring, top, tint, fam, year, bbl, vid, deck)
+	if continuous:
+		_raked_lid(mb,rake.rim)
+	else:
+		_roof(mb, ring, top, tint, fam, year, bbl, vid, deck)
 
 
 # The rings of the same building's taller volumes standing on this roof (a setback's tower).
@@ -2814,7 +2832,7 @@ func _build_cell(key: String) -> void:
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
 		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty(), false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
-		if crowned:
+		if crowned and profile.part!="RakedGlass":
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
 		elif not cp.is_empty():
@@ -3217,6 +3235,68 @@ func _works_roof(b: Dictionary, fam: String) -> String:
 # volume so equal-height wings do not each get a spire when cells rebuild.
 var skyline_roofs := {}
 
+# Intersect a tapered extrusion with a single inclined plane. Every
+# corner moves toward the same apex, so the panes and cap stay planar.
+func _raked_profile(b: Dictionary, ring: PackedVector2Array, key: String) -> Dictionary:
+	if ring.size()!=4: return {}
+	var center := _centroid(ring)
+	var axis := Vector2.ZERO
+	for i in ring.size():
+		var e := ring[(i+1)%ring.size()]-ring[i]
+		if e.length()<16.0 or e.cross(ring[(i+2)%ring.size()]-ring[(i+1)%ring.size()])<=0.0: return {}
+		if e.length_squared()>axis.length_squared(): axis=e
+	var length := axis.length()
+	if length<40.0 or length>130.0: return {}
+	axis /= length
+	var h := float(b.height)
+	var shoulder := floorf((h-22.0)/FLOOR_M)*FLOOR_M
+	var pitch := minf(0.22,13.0/length) * (1.0 if key=="sculpted" else -0.75)
+	var profile := {"volume":b,"part":"RakedGlass","shoulder":shoulder,"center":center,
+		"gradient":axis*pitch,"taper":minf(0.0025,0.18/length),"peak":h+14.0}
+	var rim := PackedVector3Array()
+	for p in ring:
+		var point := _rim_point(p,profile)
+		if point.y-shoulder<10.0 or point.y-shoulder>40.0: return {}
+		rim.append(point)
+	profile.rim = rim
+	return profile
+
+
+func _rim_point(p: Vector2, profile: Dictionary) -> Vector3:
+	var rise := (p-Vector2(profile.center)).dot(profile.gradient)
+	var dy: float = (profile.volume.height+4.5-profile.shoulder+rise)/(1.0+rise*profile.taper)
+	var corner := p.lerp(profile.center,dy*profile.taper)
+	return g3(corner.x,corner.y,profile.shoulder+dy)
+
+
+# Reuse the shaft's wall material, coating, office seed and unbroken UV grid.
+# The folded stainless Blender profile follows each edge of the sloping cap.
+func _raked_face(mb: MB, p: Vector2, q: Vector2, profile: Dictionary, i: int, col: Color, data: Color, finish: Color) -> void:
+	var y: float = profile.shoulder
+	var a := g3(p.x,p.y,y)
+	var b := g3(q.x,q.y,y)
+	var c: Vector3 = profile.rim[(i+1)%4]
+	var d: Vector3 = profile.rim[i]
+	var length := a.distance_to(b)
+	var normal := (b-a).cross(d-a).normalized()
+	var peak: float = profile.peak
+	mb.wquad(wall_mat,a,b,c,d,normal,
+		[Vector2(0,y),Vector2(length,y),Vector2(length,c.y),Vector2(0,d.y)],
+		Vector2(length,peak),col,data,finish)
+	var rail := c-d
+	var up := normal.cross(rail).normalized()
+	if not finish_batch.has("FoldEdge"): finish_batch["FoldEdge"]=[]
+	var xf := Transform3D(Basis(rail,up,normal),(c+d)*0.5-up*0.26)
+	finish_batch["FoldEdge"].append([xf,Color.WHITE])
+	# Thin continuous edge even when close-range metalwork is culled.
+	mb.quad(pier_metal,d-up*0.22+normal*0.025,c-up*0.22+normal*0.025,c,d,normal,ZUV,Vector2.ZERO,finish)
+
+
+func _raked_lid(mb: MB, rim: PackedVector3Array) -> void:
+	var n := (rim[1]-rim[0]).cross(rim[3]-rim[0]).normalized()
+	mb.quad(pier_metal,rim[0],rim[1],rim[2],rim[3],n,ZUV,Vector2.ZERO,_lin("54626c"))
+
+
 func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var bbl := str(b["bbl"])
 	var h := float(b["height"])
@@ -3225,9 +3305,10 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	var key := fam.get_slice("#", 0)
 	var historic := key in ["artdeco", "gothic"]
 	var office := str(b.get("cls",""))=="office"
-	# The sloping screen is for broad generated offices only. Keep
-	# the default plant on residential, shorter and narrow roofs.
-	var folded := office and key=="sculpted" and h>=130.0
+	# Continue the shaft on broad office plates. This profile is generated
+	# with the walls, so it replaces the separate rooftop equipment kit.
+	if office and key in ["sculpted","facet"] and h>=130.0 and h-float(b.base)>=36.0:
+		return _raked_profile(b,_ccw(ring),key)
 	var summit := office and key=="breuer" and h>=130.0
 	var offset := office and h<100.0 and key in ["waffle","breuer","madison"] and _h(bbl+":plant")<0.48
 	# Broad precast towers carry a full mechanical storey instead of the
@@ -3236,11 +3317,11 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	# Reserve the sloping plant screen for tall Harbor towers. Lower
 	# examples retain the flat roof and individual mechanical units.
 	var harbor := key=="harbor" and h>=110.0
-	if not folded and not summit and not offset and not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
+	if not summit and not offset and not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}
 	var chance := 0.19 if historic else 0.15
 	if harbor: chance = 0.4 + 0.6*smoothstep(145.0,190.0,h)
-	if not folded and not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
+	if not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -3260,7 +3341,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	if harbor: part = "HarborCrown"
 	var factor := minf(1.0,h/120.0)
 	var aspect := 1.0
-	if key=="avenue" or precast or summit or offset or folded:
+	if key=="avenue" or precast or summit or offset:
 		# Fit the 16 x 7 m lantern or 40 x 20 m plant room. Project each
 		# half-extent onto every roof normal, retaining 1 m of walkway.
 		part = "WafflePenthouse" if precast else "AvenueLantern"
@@ -3275,13 +3356,6 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 			aspect = clampf(edge.length()/48.0,0.9,1.4)
 			half_span = Vector2(20.0*aspect,8.0)
 			factor = minf(1.0,h/170.0)
-		if folded:
-			if radius<8.0 or edge.length()<40.0: return {}
-			part = "FoldedPlant"
-			aspect = clampf(edge.length()/58.0,0.83,1.36)
-			# Include the projecting cap and corner posts in the fit.
-			half_span = Vector2(25.32*aspect,8.55)
-			factor = minf(1.20,h/145.0)
 		if precast:
 			if radius<8.0 or edge.length()<30.0: return {}
 			# Taller shafts get a separate central lift overrun. Both

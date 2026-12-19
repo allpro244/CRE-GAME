@@ -1054,17 +1054,24 @@ func _mullion_material() -> ShaderMaterial:
 		var shader := Shader.new()
 		shader.code = """
 shader_type spatial;
+varying float resolved;
 void vertex() {
 	if (abs(VERTEX.x)>0.49) VERTEX.x = sign(VERTEX.x)*0.5;
 	float depth = max(0.01,-(MODELVIEW_MATRIX*vec4(VERTEX,1.0)).z);
 	float px = 0.086*length(MODEL_MATRIX[1].xyz)*0.5*VIEWPORT_SIZE.y*abs(PROJECTION_MATRIX[1][1])/depth;
-	// Let the wall's filtered joint take over below a pixel.
-	VERTEX.yz *= smoothstep(0.18,0.65,px);
+	// Average the silver bevel, dark seal and metal web before they
+	// collapse into alternating bright and dark samples on a single line.
+	resolved = smoothstep(1.3,3.4,px);
+	float profile = smoothstep(0.24,0.56,px);
+	VERTEX.y *= profile * clamp(1.03/max(px,0.01),1.0,1.55);
+	VERTEX.z *= profile;
+	vec3 front = vec3(0.0,0.0,1.0);
+	if (NORMAL.z>=0.0) NORMAL = normalize(mix(front,NORMAL,resolved));
 }
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	METALLIC = 0.55;
-	ROUGHNESS = 0.38;
+	ALBEDO = mix(vec3(0.105,0.138,0.162),COLOR.rgb,resolved);
+	METALLIC = mix(0.32,0.55,resolved);
+	ROUGHNESS = mix(0.55,0.38,resolved);
 }
 """
 		mullion_material = ShaderMaterial.new()

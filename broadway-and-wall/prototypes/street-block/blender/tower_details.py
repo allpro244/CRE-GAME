@@ -167,6 +167,60 @@ for vertical in (True,False):
     bar(0,.04,2.96,2,.34,.08,'Nickel',.01)
     save('RoofFins' if vertical else 'RoofVent',-2 if vertical else 2,12)
 
+# Framed pair, 1.3 m leaves. Clear lights use the actual lobby shader
+# behind the frame, so the interior and reflections survive at night.
+for side in (-1,1):
+    for x in (1.30,2.60):
+        bar(side*x,0,1.31,.085,.135,2.62,'Graphite',.012)
+        bar(side*x,.135,1.31,.034,.012,2.62,'Nickel')
+    bar(side*.65,.02,.25,1.24,.085,.20,'Bronze',.009)
+    for z in (.81,1.54):
+        bar(side*.155,.045,z,.042,.20,.042,'Nickel',.008)
+    bar(side*.155,.21,1.17,.045,.045,.94,'Nickel',.01)
+    # Fluted sidelights flank the doors.
+    for i in range(4):
+        bar(side*(2.68+i*.076),0,1.36,.048,.22,2.72,'Bronze',.01)
+bar(0,0,1.21,.065,.10,2.42,'Graphite',.008)
+bar(0,0,2.42,5.26,.16,.105,'Graphite',.012)
+bar(0,0,2.55,5.26,.18,.16,'Bronze',.01)
+save('LobbyPair',-6,16)
+
+# Half of a revolving door drum projects beyond the glass line. Leave
+# the middle arc open, with two straight bypass leaves at the sides.
+def rail(a,b,z,h,w,mat):
+    x,y=a; dx=b[0]-x; dy=b[1]-y
+    length=(dx*dx+dy*dy)**.5
+    verts=[bm.verts.new((x+i*dx-j*dy*w/length,-y-i*dy-j*dx*w/length,z+k*h))
+           for k in (-.5,.5) for i,j in ((0,-.5),(1,-.5),(1,.5),(0,.5))]
+    for ids in [(0,1,2,3),(4,5,6,7)]+[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)]:
+        f=bm.faces.new([verts[i] for i in ids])
+        f.material_index=list(materials).index(mat)
+        f.tag=True
+
+arc=[(1.23*cos(i*pi/20),.06+1.23*sin(i*pi/20)) for i in range(21)]
+for i,(a,b) in enumerate(zip(arc,arc[1:])):
+    rail(a,b,2.54,.24,.095,'Bronze')
+    rail(a,b,2.41,.035,.11,'Nickel')
+    if i<6 or i>=14:
+        rail(a,b,.21,.12,.068,'Graphite')
+        rail(a,b,1.04,.038,.042,'Bronze')
+for z in (2.425,2.64):
+    face=bm.faces.new([bm.verts.new((x,-y,z)) for x,y in arc])
+    face.material_index=list(materials).index("Graphite")
+    face.tag=True
+for i in (0,3,6,14,17,20):
+    bar(arc[i][0],arc[i][1]-.03,1.27,.06,.06,2.36,'Nickel')
+bar(0,0,1.25,.105,.14,2.5,'Bronze',.018)
+for side in (-1,1):
+    tip=(side*.81,.87)
+    for z in (.25,1.05,2.30):
+        rail((0,.065),tip,z,.07,.06,'Bronze')
+    bar(*tip,1.26,.053,.05,2.19,'Nickel')
+    bar(side*2.56,0,1.28,.115,.13,2.56,'Graphite',.014)
+    bar(side*1.9,0,2.50,1.38,.17,.19,'Bronze',.008)
+    bar(side*1.47,.035,1.15,.042,.08,.85,'Nickel',.008)
+save('LobbyDrum',4,16)
+
 out=Path(__file__).resolve().parents[1]/'assets/kit/tower_details.glb'
 bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_animations=False,export_yup=True)
 if '--' in sys.argv:

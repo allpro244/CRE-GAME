@@ -1,16 +1,12 @@
-name: Curtain glass study
+name: Build Desk review
 on:
   push:
-    branches: [review/curtain-glass-optics]
+    branches: [review/facade-motion]
     paths: ['.github/workflows/facade-motion.yml', 'broadway-and-wall/prototypes/street-block/godot/**']
 permissions:
   contents: read
 jobs:
   compare:
-    strategy:
-      fail-fast: false
-      matrix:
-        view: [daylight, corner, skyline]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -45,33 +41,30 @@ jobs:
           ~/tools/blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python blender/street_kit.py
           sh tools/fetch-assets.sh
           bash tools/shell-dev.sh /tmp/dev
-      - name: Compare only the glass shader
+      - name: Matched Godot desk previews and design checks
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
-          mkdir /tmp/images
-          npm install --prefix /tmp/sky esbuild@0.28.1 earcut@3.2.3 --no-audit --no-fund
-          NODE_PATH=/tmp/sky/node_modules /tmp/sky/node_modules/.bin/esbuild tools/payload-cli.ts --bundle --platform=node --format=esm --alias:@="$PWD/../../src" --outfile=/tmp/city.mjs
-          node /tmp/city.mjs 2026 classic giant metropolis /tmp/giant.json
-          echo 'c71197317d5ad31fcc074f36f73116fd84f74de8c5571b8f29dc35ec29dcc26b  /tmp/giant.json' | sha256sum -c -
-          echo "limits/global_shader_variables/buffer_size=262144" >> /tmp/dev/project.godot
-          case ${{ matrix.view }} in
-            daylight) eye=8,-218,95,-64,-156,117; hour=13 ;;
-            corner) eye=-118,-111,95,-64,-156,116; hour=17.3 ;;
-            skyline) eye=-320,-450,235,-60,-120,45; hour=15.3 ;;
-          esac
-          # Pin the same catalogue glass tower in both close views. Leave gameplay camera unchanged.
-          if [ "${{ matrix.view }}" != skyline ]; then
-            sed -i '/^func _family(/a\\tif bbl == "1000710004": return "harbor"' godot/world.gd
-          fi
-          echo '[{"t":"names","on":false}]' > /tmp/names.json
-          for side in after; do
-            sha256sum /tmp/dev/walls.gdshader
-            LIFE_HIDE=traffic,flow timeout 1100 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 960x720 --fixed-fps 60 --audio-driver Dummy -- --shot="/tmp/images/$side.png" --frames=6 --payload-file=/tmp/giant.json --msgs=/tmp/names.json --eye="$eye" --graphics=high --month=9 --time="$hour" --weather=fair 2>&1 | tee /tmp/images/$side.log
-            test -s /tmp/images/$side.png
-            ! grep -E "SHADER ERROR|SCRIPT ERROR|ERROR:" /tmp/images/$side.log || exit 1
+          mkdir -p /tmp/images/{control,candidate}
+          git fetch --depth=1 origin f394960461831f4e6c4379f8cdd5bfd7a385f2bc
+          for test in check-desk check-preview check-skyline check-lighting; do
+            timeout 80 godot --headless --path /tmp/dev --script "$PWD/tools/$test.gd" 2>&1 | tee "/tmp/images/$test.log"
+            ! grep -E 'ERROR:|failures=[1-9]' "/tmp/images/$test.log" || exit 1
+          done
+          # Use the new capture harness on both revisions to isolate the
+          # renderer's interpretation of exactly the same player choices.
+          for side in control candidate; do
+            revision=HEAD
+            if [[ $side == control ]]; then revision=FETCH_HEAD; fi
+            git restore --source="$revision" --worktree -- godot/world.gd godot/roofs.gdshader
+            timeout 480 xvfb-run -a godot --path /tmp/dev --rendering-method forward_plus --audio-driver Dummy --resolution 800x720 --script "$PWD/tools/check-preview.gd" -- --pictures=/tmp/images/$side 2>&1 | tee /tmp/images/$side.log
+            ! grep 'ERROR:' /tmp/images/$side.log || exit 1
+            for name in residences aerial office; do test -s /tmp/images/$side/$name.jpg; done
+          done
+          for name in residences aerial office; do
+            if cmp -s /tmp/images/{control,candidate}/$name.jpg; then exit 1; fi
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: optics-${{ matrix.view }}
+          name: build-desk
           path: /tmp/images/

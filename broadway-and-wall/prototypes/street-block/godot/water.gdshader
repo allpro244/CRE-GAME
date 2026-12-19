@@ -120,6 +120,10 @@ void fragment() {
 	float broken = vnoise(wpos.xz * 0.35 + vec2(TIME * 0.15, 0.0)) * 0.6 + vnoise(wpos.xz * 1.3 - TIME * 0.2) * 0.4;
 	// surf only on soft shores (beach, rock, marsh): a broken band lapping in and out
 	float soft = smoothstep(0.005, 0.06, sh.b);   // beach strips are thin: any trace of one nearby counts
+	// Suspended sediment over a soft shelf. Fade again at the wet
+	// edge and leave deep water and quay shadows alone.
+	float silt = soft * shelf_depth * (1.0 - smoothstep(0.08, 0.44, sh.r));
+	base = mix(base, shallow_col * vec3(1.26, 1.04, 0.76), silt * (0.22 + 0.38 * broken));
 	float band = max(sh.r, sh.g * 0.6);                  // a beach's surf zone is wider than a wall's
 	// broken lines of white water rolling in: the noise decides where, the band how far out
 	float rollers = 0.5 + 0.5 * sin(TIME * 0.9 - band * 30.0 + broken * 3.0);

@@ -184,7 +184,7 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 		float bl = roller_fraction(r);
 		vec3 blc = mix(vec3(0.80, 0.76, 0.66), vec3(0.64, 0.66, 0.68), step(0.5, fract(r * 23.0)));
 		if (g.y > hi.y - bl * gs.y) {
-			float slat = office ? 0.85 + 0.15 * step(0.3, fract(g.y / 0.05)) : 1.0;
+			float slat = office ? mix(0.955, 0.85 + 0.15 * step(0.3, fract(g.y / 0.05)), aa) : 1.0;
 			inside = blc * 0.75 * slat * (lit ? 1.3 : 1.0);
 			if (abs(g.y - (hi.y - bl * gs.y)) < 0.025) inside *= 0.6;   // the blind's bottom rail
 			near = 1.0;
@@ -230,7 +230,11 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 	s.emi = inside * (1.0 - fres * 0.8) * mix(0.1, 0.28, near) * (1.0 - cov);
 	if (!lit && dark < 0.5 && fract(r * 71.0) > 0.86 && near < 0.5) s.emi += vec3(0.05, 0.035, 0.015) * smoothstep(0.6, 0.0, length(vec2(g.x - (lo.x + hi.x) * 0.5, (g.y - lo.y) - gs.y * 0.3)));   // a lamp left on
 	// Daylight reaches the roller even with the room circuit off.
-	vec3 bounce = vec3(0.085,0.098,0.112) * mix(0.11 + 0.08*r,0.56,near);
+	// Keep the colour and parallax of resolved rooms in daylight.
+	// Unresolved bays use the same mean response as the distant facade.
+	vec3 daylight = vec3(mix(0.11 + 0.08*r, 0.56, near));
+	vec3 backing = min(inside, vec3(0.78)) * mix(0.62, 1.0, near);
+	vec3 bounce = vec3(0.085,0.098,0.112) * mix(daylight, backing, 0.72 * aa);
 	s.emi = mix(bounce * (1.0 - fres) * (1.0 - cov) * (0.5 + 0.5*rec), s.emi, lamp_share);
 	s.alb *= mix(1.0, office ? 0.90 : 0.76, near);
 	s.spec = mix((office ? 0.73 : 0.55) * (0.55 + 0.45 * rec), 0.5, cov);
@@ -483,7 +487,26 @@ vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
 		if (q.y > 2.15 && q.y < 2.4 && abs(lx) < 0.16 * (q.y - 2.1) / 0.3) { c = vec3(2.4, 1.7, 0.9) * (q.y < 2.2 ? 1.0 : 0.35); t = tl * 0.2; }
 		else if (q.y > 2.4 && abs(lx) < 0.01) { c = vec3(0.05); t = tl; }
 	}
-	vec3 light = vec3(1.0, 0.82, 0.6) * (lit ? 1.0 : 0.35);
+	// A shallow display ledge behind the glass, clipped by the first
+	// interior hit. Keep the entrance path and vacant bays clear.
+	float display_t = 0.48 / d.z;
+	if (display_t < t && w > 4.4 && (kind == 0 || kind == 2)) {
+		vec3 display_p = o + d * display_t;
+		if (abs(display_p.x) < min(1.3, w * 0.5 - 1.7)) {
+			float shelf = kind == 0 ? 0.84 : 0.68;
+			float u = display_p.y - shelf;
+			if (u > -0.16 && u < 0.0) {
+				c = u > -0.035 ? vec3(0.62,0.48,0.30) : vec3(0.16,0.09,0.055);
+				t = display_t;
+			} else if (u >= 0.0 && kind == 0 && u < 0.32) {
+				c = item_tex(display_p.xy, r);
+				t = display_t;
+			}
+		}
+	}
+	// Warm dining rooms, neutral merchandise lighting and cool service counters.
+	vec3 light = tables ? vec3(1.0,0.78,0.52) : (kind == 2 ? vec3(1.0,0.91,0.79) : vec3(0.87,0.94,1.0));
+	light *= lit ? 1.0 : 0.35;
 	return c * light * exp(-t * 0.07);
 }
 
@@ -981,7 +1004,11 @@ Surf ground_floor(Ctx c, Surf S) {
 			if ((abs(cp.x) < 0.1 && abs(cp.y) < 0.3) || (abs(cp.y) < 0.1 && abs(cp.x) < 0.3)) { Surf s = flat_surf(vec3(0.05, 0.5, 0.15), 0.4); s.emi = vec3(0.05, 0.6, 0.15) * 0.8; return s; }
 		}
 		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, fr, lit);
-		s.emi = inside * (1.0 - c.fres * 0.8) * 0.9;
+		// The head and jambs shade the perimeter of display glazing.
+		float reveal = min(top_g - py, sb * 0.5 - 0.42 - abs(sx));
+		float exposure = smoothstep(0.04, 0.30, reveal);
+		s.alb *= mix(0.58, 1.0, exposure);
+		s.emi = inside * (1.0 - c.fres * 0.8) * mix(0.58, 0.90, exposure);
 		return s;
 	}
 	if (c.gk == G_LOADING) {
@@ -1448,9 +1475,9 @@ float shade_rail(Ctx c, float drop) {
 
 vec3 glazed_room(Ctx c, vec3 inside, float soft) {
 	if (!c.office_use) return inside;
-	// Maintain the average transmitted daylight. Reduce contrast by 70%
-	// in daylight and let the interior show through as office lamps rise.
-	float contrast = mix(0.30,1.0,smoothstep(0.16,0.8,c.lamp_share));
+	// Let close office shades and partitions read through the coating.
+	// Return to the original daylight average as floors merge.
+	float contrast = mix(mix(0.54,0.30,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
 	return mix(vec3(0.20),inside,contrast*(1.0-0.85*soft));
 }
 

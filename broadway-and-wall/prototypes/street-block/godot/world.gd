@@ -2313,6 +2313,11 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 		return
 	ring = _ccw(ring)
 	var free := func(pt: Vector2, rad: float) -> bool:
+		for plan in roof_clearance.get(bbl,[]):
+			if not is_equal_approx(top,plan[0]): continue
+			var pos: Vector2 = plan[1]*pt
+			for rect in plan[2]:
+				if rect.grow(rad).has_point(pos): return false
 		for o in [Vector2.ZERO, Vector2(rad, 0), Vector2(-rad, 0), Vector2(0, rad), Vector2(0, -rad)]:
 			if not Geometry2D.is_point_in_polygon(pt + o, ring):
 				return false
@@ -2922,6 +2927,7 @@ var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 func _build_buildings() -> void:
 	_start_field()
 	skyline_roofs.clear()
+	roof_clearance.clear()
 	var t := Time.get_ticks_usec()
 	for p in P["parcels"]:
 		var r := _ring2(p["ring"])
@@ -3418,6 +3424,25 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	return {"volume":b, "part":part, "at":g3(c.x,c.y,h), "axis":axis, "factor":factor, "aspect":aspect}
 
 
+# Layout in roof-local metres. Reserve service clearances around both
+# the access core and the aligned plant before decorating a paved roof.
+var roof_clearance := {}
+
+func _roof_slot(at: Vector2, half_size: Vector2, ring: PackedVector2Array, taken: Array) -> bool:
+	var rect := Rect2(at-half_size,2.0*half_size).grow(0.32)
+	for other in taken:
+		if rect.intersects(other): return false
+	var corners := [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
+	for corner in corners:
+		if not Geometry2D.is_point_in_polygon(corner,ring): return false
+	# A concave light court can cut the rectangle between valid corners.
+	for i in ring.size():
+		for j in 4:
+			if Geometry2D.segment_intersects_segment(ring[i],ring[(i+1)%ring.size()],corners[j],corners[(j+1)%4])!=null: return false
+	taken.append(rect)
+	return true
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -3450,7 +3475,17 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var v := Vector2(-u.y, u.x)
 	var yaw := atan2(u.y, u.x)
 	var area := _area(ring)
-	var placed: Array = []   # [centre, radius]
+	var placed: Array = []
+	var local := PackedVector2Array()
+	var frame := Transform2D(u,v,c)
+	var inverse := frame.affine_inverse()
+	for point in ring: local.append(inverse*point)
+	var limits := Rect2(local[0],Vector2.ZERO)
+	for point in local: limits=limits.expand(point)
+	var residential := str(b.cls) in ["multifamily","residential","mixed"]
+	var compact := residential and year>=1961 and floors<12 and _h(bbl+":lift")<0.62
+	var end := -1.0 if _h(bbl+":core")<0.5 else 1.0
+	var lane := -1.0 if _h(bbl+":service")<0.5 else 1.0
 	var curtain := fam in ["glass", "teal", "darkglass"]
 	var prewar := year < 1946 and not curtain
 	var want: Array = []     # [kind, half size (along u, along v)]
@@ -3458,7 +3493,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		want.append(["tank", Vector2(2.1, 2.1)])
 		if area > 900.0 and _h(bbl + "w2") < 0.5:
 			want.append(["tank", Vector2(2.1, 2.1)])
-	if floors >= 7:
+	if floors >= 7 and not compact:
 		want.append(["machine_room", Vector2(2.5, 2.9)])
 	elif floors >= 4:
 		want.append(["bulkhead", Vector2(1.9, 2.2)])
@@ -3471,7 +3506,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		if area > 300.0 and _h(bbl + "r2") < 0.6:
 			want.append(["rtu", Vector2(1.8, 1.0)])
 		if _h(bbl + "v2") < 0.5:
-			want.append(["vents", Vector2(1.0, 0.8)])
+			want.append(["vents", Vector2(1.85, 0.8)])
 	if curtain or (str(b["cls"]) == "office" and floors >= 8 and year >= 1946):
 		want.append(["cooling_tower", Vector2(2.8, 1.9)])
 	if not prewar or str(b["cls"]) in ["retail", "office", "industrial"]:
@@ -3479,31 +3514,38 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		for k in n_rtu:
 			want.append(["rtu", Vector2(1.8, 1.0)])
 	if _h(bbl + "v") < 0.75:
-		want.append(["vents", Vector2(1.0, 0.8)])
+		want.append(["vents", Vector2(1.85, 0.8)])
 	if prewar and floors <= 6 and _h(bbl + "a") < 0.5:
 		want.append(["ac", Vector2(0.6, 0.5)])
+	# Prefer one service run along a parapet. Keep the other side free
+	# for residents. On irregular plates fall back to fitted individual units.
+	var core := Vector2(end*limits.size.x*0.19,0)
+	var row := lane*maxf(0.0,limits.size.y*0.5-3.4)
+	var index := 0
 	var tries := 0
 	for w in want:
 		var hs: Vector2 = w[1]
-		for t in 10:
-			tries += 1
-			var o := Vector2(_h(bbl + str(tries) + "x") - 0.5, _h(bbl + str(tries) + "y") - 0.5) * sqrt(area) * 0.7
-			if t == 0 and w[0] in ["tank", "machine_room", "cooling_tower"]:
-				o *= 0.3
-			var at := c + u * o.x + v * o.y
-			var ok := true
-			for cx in [-1.0, 1.0]:
-				for cy in [-1.0, 1.0]:
-					if not Geometry2D.is_point_in_polygon(at + u * hs.x * cx * 1.15 + v * hs.y * cy * 1.15, ring):
-						ok = false
-			for pl in placed:
-				if at.distance_to(pl[0]) < pl[1] + hs.length():
-					ok = false
-			if ok:
-				placed.append([at, hs.length()])
-				var turn := PI if _h(bbl + str(tries) + "t") < 0.5 else 0.0
-				_add_prop(w[0], g3(at.x, at.y, top), yaw + turn)
-				break
+		var preferred := core
+		match w[0]:
+			"rtu":
+				preferred = Vector2(end*(index*4.65-limits.size.x*0.5+3.5),row)
+				index+=1
+			"cooling_tower","tank": preferred = -core
+			"vents": preferred = core+Vector2(0,lane*4.6)
+			"hatch": preferred = core+Vector2(-end*5.2,0)
+		for t in 12:
+			tries+=1
+			var offset := preferred
+			if t==1: offset=Vector2.ZERO
+			elif t>1:
+				offset = Vector2(_h(bbl+str(tries)+"x")-0.5,_h(bbl+str(tries)+"y")-0.5)*limits.size*0.85
+			if not _roof_slot(offset,hs,local,placed): continue
+			var at := frame*offset
+			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
+			_add_prop(w[0],g3(at.x,at.y,top),yaw+turn)
+			break
+	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
+	roof_clearance[bbl].append([top,inverse,placed])
 
 
 # The kit on a building's walls, from the same data that drew them: fire escapes up the front of

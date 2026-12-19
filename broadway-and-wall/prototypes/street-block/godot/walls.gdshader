@@ -2932,6 +2932,13 @@ void fragment() {
 			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,28.0,top));
 		}
 	}
+	// Soft daylight reflected from paving and opposite walls. Preserve
+	// reveals and the material grain, fading out on sun-facing elevations.
+	float shade = 1.0-smoothstep(-0.24,0.35,dot(face_normal,district_sun));
+	float daylight = smoothstep(0.06,0.52,district_sun.y);
+	float diffuse = (1.0-R.metal)*smoothstep(0.13,0.44,R.rough);
+	vec3 bounce = mix(vec3(0.96,0.85,0.73),district_horizon,0.38);
+	R.emi += R.alb*bounce*(0.32*shade*daylight*diffuse*R.ao*district_mix);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(R.alb, vec3(0.0)), vec3(1.0 / 2.2)) : R.alb;
 	EMISSION = R.emi;
 	ROUGHNESS = R.rough;

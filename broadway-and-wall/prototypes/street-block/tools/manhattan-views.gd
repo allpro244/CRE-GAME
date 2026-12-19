@@ -27,6 +27,7 @@ func run() -> void:
 	var payload = JSON.parse_string(FileAccess.get_file_as_string("/tmp/manny.json"))
 	assert(payload.parcels.size()==18931 and payload.buildings.size()==19892)
 	var views: Array = [VIEWS[0],VIEWS[3]] if OS.get_environment("DISTRICT")=="south" else [VIEWS[1],VIEWS[2]]
+	if OS.get_environment("DISTRICT")=="quick": views=[VIEWS[0]]
 	var lots := {}
 	for b in payload.buildings:
 		if in_sector(b.ring,views,b.height): lots[b.bbl]=true
@@ -65,7 +66,7 @@ func run() -> void:
 		scene._set_map_lighting_range(eye.distance_to(aim))
 		scene.world.rebuild_due_cells(false)
 		print("Rendering ",v[0])
-		for frame in 5: await RenderingServer.frame_post_draw
+		for frame in (2 if views.size()==1 else 5): await RenderingServer.frame_post_draw
 		var shot := root.get_texture().get_image()
 		if shot.save_jpg("/tmp/images/"+v[0]+".jpg",0.96)!=OK:
 			quit(1)

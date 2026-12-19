@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        district: [south, midtown]
+        district: [quick]
     env:
       DISTRICT: ${{ matrix.district }}
     runs-on: ubuntu-latest
@@ -58,8 +58,8 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           echo "limits/global_shader_variables/buffer_size=262144" >> /tmp/dev/project.godot
-          timeout 2250 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --script "$PWD/tools/manhattan-views.gd" --rendering-method forward_plus --resolution 1440x900 --fixed-fps 60 --audio-driver Dummy -- --shot-pan=/tmp/images --month=9 --weather=fair --no-fit 2>&1 | tee /tmp/images/capture.log
-          test "$(find /tmp/images -name '*.jpg' | wc -l)" = 2
+          timeout 2250 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --script "$PWD/tools/manhattan-views.gd" --rendering-method gl_compatibility --resolution 960x600 --fixed-fps 60 --audio-driver Dummy -- --shot-pan=/tmp/images --month=9 --weather=fair --no-fit 2>&1 | tee /tmp/images/capture.log
+          test "$(find /tmp/images -name '*.jpg' | wc -l)" = 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

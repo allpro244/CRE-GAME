@@ -4990,12 +4990,12 @@ func _loggia_wall(mb: MB, ring: PackedVector2Array, p: Vector2, t: Vector2, widt
 		var y := start
 		var left := a-n*0.14
 		var right := b-n*0.14
-		while y < top-0.2:
+		while y < top-0.42:
 			_relief(mb,a-n*1.35,t,(x1-x0)*0.5,x1-x0,y,y+0.16,1.35,trim)
-			var rail_top := minf(y+1.2,top)
+			var rail_top := minf(y+1.2,top-0.22)
 			_relief(mb,left,t,(x1-x0)*0.5,x1-x0,y+0.16,rail_top,0.16,trim)
 			mb.quad(band_mat,g3(left.x,left.y,y+0.16),g3(right.x,right.y,y+0.16),
 				g3(right.x,right.y,rail_top),g3(left.x,left.y,rail_top),-normal,ZUV,Vector2.ZERO,trim)
 			y += fh
-		_relief(mb,a-n*1.35,t,(x1-x0)*0.5,x1-x0,top-0.18,top,1.35,trim)
+		_relief(mb,a-n*1.35,t,(x1-x0)*0.5,x1-x0,top-0.22,top-0.04,1.35,trim)
 	patch.call(cursor,width,start,top,0)

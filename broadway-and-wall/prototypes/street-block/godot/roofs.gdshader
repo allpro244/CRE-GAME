@@ -17,6 +17,9 @@ shader_type spatial;
 render_mode cull_back;
 
 varying vec3 wpos;
+// Seed and heading are constant per roof. Interpolation noise in the seed
+// changes the hash inside a single planting bed, producing scan lines.
+varying flat vec2 roof_params;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -29,6 +32,7 @@ float vnoise(vec2 p) {
 float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 3.1) + 0.2 * vnoise(p * 4.3 + 7.7); }
 
 void vertex() {
+	roof_params = UV2;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -63,13 +67,13 @@ void fragment() {
 	} else if (kind == 3) {
 		// a sedum roof covers part of the deck only: trays in beds between paver walkways (the service
 		// paths to the drains and the plant), a gravel border along the parapet for the fire code
-		float ca = cos(UV2.y * 6.2831853), sa = sin(UV2.y * 6.2831853);
+		float ca = cos(roof_params.y * 6.2831853), sa = sin(roof_params.y * 6.2831853);
 		vec2 pr = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);   // along and across the roof
 		// rectangular beds of trays, 6 m by 4 m, a 0.8 m paver path between them; one in five left
 		// out for the plant and the hatch
 		vec2 bc = pr / vec2(6.8, 4.8);
 		vec2 bf = abs(fract(bc) - 0.5) * vec2(6.8, 4.8);
-		float bed = step(bf.x, 3.0) * step(bf.y, 2.0) * step(0.2, hash(floor(bc) + UV2.x * 13.0));
+		float bed = step(bf.x, 3.0) * step(bf.y, 2.0) * step(0.2, hash(floor(bc) + roof_params.x * 13.0));
 		bed *= smoothstep(0.55, 0.9, UV.y);
 		// (linear albedo, as the rest of this shader) sedum: mottled green, red-brown where it is stressed, grey-green, each tray a little different
 		float s1 = fbm(p * 0.9);
@@ -105,7 +109,7 @@ void fragment() {
 		rough = 0.8;
 	}
 	// every roof's own drains (a dark ring, a stain spreading round it), from its seed (UV2)
-	vec2 sd = vec2(UV2.x, fract(UV2.x * 7.31)) * 97.0;
+	vec2 sd = vec2(roof_params.x, fract(roof_params.x * 7.31)) * 97.0;
 	if (kind != 3 && kind != 4) {
 		vec2 dg = (fract((p + sd * 13.0) / 11.0) - 0.5) * 11.0;
 		float dr = length(dg);

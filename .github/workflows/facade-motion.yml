@@ -16,7 +16,7 @@ jobs:
             broadway-and-wall/src
             broadway-and-wall/prototypes/street-block
       # Read the pinned tools already used by the Windows build. This
-      # avoids four simultaneous Blender downloads on a matrix run.
+      # avoids downloading Blender again for every comparison.
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -55,7 +55,7 @@ jobs:
           for side in control candidate; do
             revision=HEAD
             if [[ $side == control ]]; then revision=FETCH_HEAD; fi
-            git restore --source="$revision" --worktree -- godot/world.gd
+            git restore --source="$revision" --worktree -- godot/world.gd godot/roofs.gdshader
             timeout 480 xvfb-run -a godot --path /tmp/dev --rendering-method forward_plus --audio-driver Dummy --resolution 800x720 --script "$PWD/tools/check-preview.gd" -- --pictures=/tmp/images/$side 2>&1 | tee /tmp/images/$side.log
             ! grep 'ERROR:' /tmp/images/$side.log || exit 1
             for name in residences aerial office; do test -s /tmp/images/$side/$name.jpg; done

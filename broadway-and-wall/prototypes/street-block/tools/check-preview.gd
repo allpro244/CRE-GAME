@@ -55,6 +55,11 @@ func run() -> void:
 			desk.frame(view,sun)
 		else:
 			reply = {}
+			if msg.has("item"):
+				assert(desk.rebuild(city,msg.item))
+				msg.erase("item")
+			# Identical lot and camera bounds across different roof/trim variants.
+			desk.bounds = AABB(Vector3(0,0,-36),Vector3(48,60 if key=="office" else 73,36))
 			await desk.capture(msg,city,sun,received)
 			assert(reply.id==1 and reply.jpeg.length()>1000)
 			var file := FileAccess.open(folder.path_join(key+".jpg"),FileAccess.WRITE)

@@ -7,6 +7,7 @@ var model := World.new()
 var camera := Camera3D.new()
 var light := DirectionalLight3D.new()
 var stage := MeshInstance3D.new()
+var parcel := MeshInstance3D.new()
 var selection := MeshInstance3D.new()
 var bounds := AABB()
 var item := {}
@@ -27,14 +28,35 @@ func setup(city: Node3D, environment: Environment) -> void:
 	add_child(camera)
 	camera.fov = 32
 	camera.environment = environment.duplicate()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.background_color = Color("a5b5c3")
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	camera.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	camera.environment.fog_enabled = false
 	camera.environment.volumetric_fog_enabled = false
 	add_child(light)
 	add_child(stage)
+	add_child(parcel)
 	add_child(selection)
 	selection.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var floor_mesh := PlaneMesh.new()
-	floor_mesh.material = model._flat(Color(0.39,0.42,0.45),0.92)
+	# Subtle five-metre grid for scale. Fade the lines before they alias.
+	var material := ShaderMaterial.new()
+	material.shader = Shader.new()
+	material.shader.code = """
+shader_type spatial;
+varying vec2 metres;
+void vertex() { metres = VERTEX.xz; }
+void fragment() {
+	vec2 p = metres / 5.0;
+	vec2 w = max(fwidth(p), vec2(0.0001));
+	vec2 d = abs(fract(p + 0.5) - 0.5) / w;
+	float line = (1.0 - smoothstep(0.0, 1.15, min(d.x,d.y))) * (1.0 - smoothstep(0.03,0.14,max(w.x,w.y)));
+	ALBEDO = vec3(0.40,0.45,0.50)*(1.0-0.14*line);
+	ROUGHNESS = 1.0;
+}
+"""
+	floor_mesh.material = material
 	stage.mesh = floor_mesh
 
 func rebuild(city: Node3D, next: Dictionary) -> bool:
@@ -62,7 +84,17 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 				bounds = bounds.merge(mm.get_instance_transform(i)*box)
 	var center := bounds.get_center()
 	stage.position = Vector3(center.x,-0.04,center.z)
-	stage.mesh.size = Vector2.ONE * maxf(120.0,bounds.size.length()*6.0)
+	stage.mesh.size = Vector2.ONE * maxf(600.0,bounds.size.length()*60.0)
+	var plate := World.MB.new()
+	var paving := model._flat(Color(0.54,0.53,0.50),0.9)
+	var ring: PackedVector2Array = city.lot_ring[bbl]
+	var tris := Geometry2D.triangulate_polygon(ring)
+	for i in range(0,tris.size(),3):
+		var a := ring[tris[i]]
+		var b := ring[tris[i+1]]
+		var c := ring[tris[i+2]]
+		plate.tri(paving,Vector3(a.x,0,-a.y),Vector3(b.x,0,-b.y),Vector3(c.x,0,-c.y),Vector3.UP)
+	parcel.mesh = plate.commit()
 	return true
 
 # Keep the selected storeys visible on the actual setbacks.
@@ -108,7 +140,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> void:
 		var p := basis_view.inverse()*(bounds.get_endpoint(i)-center)
 		distance = maxf(distance,p.z+1.2*maxf(absf(p.x)/tan_x,absf(p.y)/tan_y))
 	distance /= clampf(float(view.zoom),0.55,3.5)
-	camera.far = distance + bounds.size.length()*5.0+100.0
+	camera.far = distance + bounds.size.length()*25.0+100.0
 	camera.near = maxf(0.05,distance*0.0005)
 	camera.look_at_from_position(center+axis*distance,center)
 	light.directional_shadow_max_distance = distance+bounds.size.length()

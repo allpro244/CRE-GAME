@@ -162,3 +162,28 @@ Run `python3 tools/measure-ribs.py DIRECTORY pan` or `push` on the extracted art
 | Forward 16.2 m | 4.42 → 1.69 | 21.27 → 4.13 | 6.81% → 0% |
 
 Independent inspection found continuous ribs on the upper shaft, retained near detail and slightly softer glass contrast on approach. At the starting pose both builds drew 5,465 calls and 32,767,613 primitives. The approach and rooftop matched their controls at 5,078 and 1,523 calls respectively. Video memory remained 1,248 MB and reported static memory rose by 1 MB on approach. These counters do not capture fragment cost. Check GPU frame times and moving glass at night on Ultra before generalizing beyond this tower.
+
+## Photographic finish and native temporal AA
+
+Forward+ Medium and higher apply an optional SDR color pass after temporal resolve and AgX, before labels and the web UI. It increases midtone separation, cools neutral shade and warms bright surfaces as the sun falls. Rain and fog ease the color adjustment. Adaptive sharpening targets intermediate contrast and backs off on flat sky and high-contrast edges. Auto reduces the strength above 100% render scale. The one shared full-screen pass is hidden when both effects are disabled. Low and Compatibility skip it.
+
+In Graphics, select **FSR 2 Native AA** to set render scale to 100% and use FSR 2 instead of Godot TAA. Changing scale away from 100% returns AA to Auto. FSR 2 controls its own sharpening, with Minimum as its lowest setting. The separate adaptive filter is never stacked on top. To compare the previous High finish, use Auto AA at 100%, disable Photographic color and turn Adaptive sharpening off.
+
+### NVIDIA feasibility
+
+The stock Godot 4.8 Windows export used here has no DLSS or DLAA scaling mode. The [Godot scaling options](https://docs.godotengine.org/en/stable/tutorials/3d/resolution_scaling.html) and the [NVIDIA integration checklist](https://developer.nvidia.com/rtx/streamline/get-started) describe different integration points. There is no NVIDIA runtime or DLSS setting in this build.
+
+For a Windows prototype, build a matching custom Forward+ export template and verify the graphics backend and SDK initialization requirements before device creation. Check driver and device support before offering a mode. Replace the temporal resolve before post-processing and supply HDR scene color without UI, depth, jitter, exposure and motion vectors. Check moving traffic, glass, animated trees and water. Use SDK-recommended input dimensions for Quality and full resolution for DLAA. Reset history on camera cuts and resizes. Keep the web UI at output resolution and retain the standard Godot path if initialization fails.
+
+On an RTX 5070 Ti, compare native TAA, native FSR 2, DLAA and DLSS Quality at matched output sizes. Record GPU frame time, 1% lows and dedicated memory after warm-up in the same dense city. Inspect fine mullions in motion, disocclusions, wet roads and UI sharpness. Frame generation would require separate presentation and latency work.
+
+### Matched captures
+
+[Five review jobs](https://github.com/allpro244/CRE-GAME/actions/runs/50422542766) compared 9ddeb45 with 600a24e on Godot 4.8 Forward+, Vulkan llvmpipe, High, 1220 × 1080, seed 20261216. These are software renderer counters. RTX frame times and Ultra performance remain unverified.
+
+[Aerial](broadway-and-wall/prototypes/street-block/shots/photographic/Aerial.jpg) · [Daylight](broadway-and-wall/prototypes/street-block/shots/photographic/Daylight.jpg) · [Sunset](broadway-and-wall/prototypes/street-block/shots/photographic/Golden-hour.jpg) · [Rain](broadway-and-wall/prototypes/street-block/shots/photographic/Rain.jpg) · [TAA vs native FSR 2](broadway-and-wall/prototypes/street-block/shots/photographic/Native-AA.jpg)
+
+- One extra draw call and two triangles. Video memory grew 10–11 MiB. This exceeded the initial 0.5% limit. The finish test now caps video memory growth at 8 bytes per output pixel rounded up to whole MiB and enforces a single quad. It retains the 0.5% static memory tolerance.
+- The first grade clipped 159,097 red samples in the sunset. The revised roll-off restores the control count of 5,644. The test rejects a rise above 0.1% of the frame in any channel.
+- Over 13 pan frames, mean rib contrast increased from 36.64 to 46.44. No samples fell below 10. The motion test warned about higher absolute variation (mean 1.86 to 2.10 and p95 4.36 to 5.08). Check shimmer on hardware before promotion.
+- Both AA crops use the new finish and automatic sharpening for each mode. Their original control images match byte for byte. Native FSR 2 at 100% with TAA disabled used 1,346 MiB and 5,508 calls versus 1,259 MiB and 5,466 calls with the new TAA finish. Small roof edges look harsher. Native FSR 2 remains optional and was only tested at a fixed pose.

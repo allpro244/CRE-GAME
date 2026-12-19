@@ -137,6 +137,27 @@ func run() -> void:
 			world.P.buildings.append(b)
 			break
 	assert(selected.size()==8)
+	# The 48-storey Sculpted office from Langwick Point. Translate
+	# the rotated plate into this test cell without changing its shape.
+	var folded := volume("1000550002",1983,0)
+	folded.height = 174.5
+	folded.floors = 48
+	folded.ring = [[16.27,21.22],[40.85,7.51],[77.25,71.51],[52.67,85.33]]
+	var style: String = world._family("office",1983,48,0,folded.bbl,"",folded.height)
+	assert(style=="sculpted#porcelain")
+	var plate := World._ring2(folded.ring)
+	var tested: Dictionary = world._skyline_profile(folded,plate,style)
+	assert(tested.part=="FoldedPlant")
+	assert(world._skyline_profile(folded,plate,"sculpted")==tested)
+	assert(world._skyline_profile(folded,World._ring2([[0,0],[62,0],[62,12],[0,12]]),style).is_empty())
+	var excluded := folded.duplicate()
+	excluded.cls="multifamily"
+	assert(world._skyline_profile(excluded,plate,style).is_empty())
+	excluded.cls="office"
+	excluded.height=129.0
+	assert(world._skyline_profile(excluded,plate,style).is_empty())
+	selected[tested.part]=folded.bbl
+	world.P.buildings.append(folded)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
@@ -267,12 +288,13 @@ func run() -> void:
 				assert(pt.is_finite() and pt.y>=profile.at.y-0.01)
 				var point := Vector2(pt.x,-pt.z)
 				assert(Geometry2D.is_point_in_polygon(point,ring))
-				if part in ["WafflePenthouse","HighPlant","HarborCrown","BreuerSummit","OffsetPlant"]:
+				if part in ["WafflePenthouse","HighPlant","HarborCrown","BreuerSummit","OffsetPlant","FoldedPlant"]:
 					for j in ring.size():
 						var nearest := Geometry2D.get_closest_point_to_segment(point,ring[j],ring[(j+1)%ring.size()])
 						assert(nearest.distance_to(point)>=0.999)
 				peak=maxf(peak,pt.y-profile.at.y)
 		assert(triangles>0 and triangles<=800 and peak>4.0 and peak<=30.01)
+		if part=="FoldedPlant": assert(absf(peak-11.42*minf(profile.factor,1.0))<0.01)
 		if part=="BreuerSummit": assert(absf(peak-29.0*profile.factor)<0.01)
 		if part=="OffsetPlant": assert(absf(peak-8.81*profile.factor)<0.01)
 		if part=="HarborCrown": assert(absf(peak-18.5*profile.factor)<0.01)

@@ -390,6 +390,7 @@ func _update() -> void:
 	var grey := Color(0.5, 0.53, 0.58) * clampf(smoothstep(-10.0, 15.0, el) * 1.1 + 0.03, 0.0, 1.0)
 	zen = zen.lerp(grey * 0.85, dull * 0.8)
 	hor = hor.lerp(grey, dull * 0.75)
+	var drift := Vector2(-CLOUD_WIND.x,CLOUD_WIND.y)/1500.0
 	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
 		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
 		var blend := (0.56 if probes_enabled else 0.92) if detailed else 0.0
@@ -401,6 +402,9 @@ func _update() -> void:
 		for walls in [world.get("wall_mat")] + fixed.values():
 			walls.set_shader_parameter("room_gain", room_gain)
 			walls.set_shader_parameter("district_horizon", hor)
+			walls.set_shader_parameter("district_zenith", zen)
+			walls.set_shader_parameter("district_cover", _cover)
+			walls.set_shader_parameter("wind", drift)
 			walls.set_shader_parameter("district_sun", sd)
 			walls.set_shader_parameter("district_clear", 1.0 - dull)
 			walls.set_shader_parameter("district_mix", blend)
@@ -426,7 +430,6 @@ func _update() -> void:
 	sky_mat.set_shader_parameter("cloud_steps",10 if ultra_air else 6)
 	# The sampling coordinates move against the wind. Keep the sky and
 	# water drifting east/north with the ground shadows.
-	var drift := Vector2(-CLOUD_WIND.x,CLOUD_WIND.y)/1500.0
 	sky_mat.set_shader_parameter("wind",drift)
 	sky_mat.set_shader_parameter("cloud_dark", 1.0 if weather == "rain" else 0.0)
 	var lit := beam.lerp(Color(1, 1, 1), 0.35) * (0.25 + 0.95 * smoothstep(-6.0, 6.0, el))

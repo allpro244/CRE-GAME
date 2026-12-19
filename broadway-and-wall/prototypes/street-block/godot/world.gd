@@ -1012,7 +1012,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
-			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "FoldedPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1133,7 +1133,7 @@ void fragment() {
 
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
+		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","folded_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -1626,7 +1626,12 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 						if not folded:
 							var joint := (u+v)*0.5
 							if detailed: _finish("FoldEdge",g3(joint.x,joint.y,y),(v-u)/d,d,1,trim.linear_to_srgb())
-							_band(mb,PackedVector2Array([u,v]),mask,y,y+0.31,0.09,trim)
+							# Carry a thin cool metal seam across the projecting
+							# bays instead of a heavy concrete stripe every two floors.
+							if detailed:
+								_band(mb,PackedVector2Array([u,v]),mask,y,y+0.31,0.09,trim)
+							else:
+								_band(mb,PackedVector2Array([u,v]),mask,y,y+0.16,0.065,trim,0,true)
 					mb.tri(band_mat,g3(a.x,a.y,z),g3(tip.x,tip.y,z),g3(b.x,b.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 					mb.tri(band_mat,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(tip.x,tip.y,y),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 
@@ -3220,6 +3225,9 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	var key := fam.get_slice("#", 0)
 	var historic := key in ["artdeco", "gothic"]
 	var office := str(b.get("cls",""))=="office"
+	# The sloping screen is for broad generated offices only. Keep
+	# the default plant on residential, shorter and narrow roofs.
+	var folded := office and key=="sculpted" and h>=130.0
 	var summit := office and key=="breuer" and h>=130.0
 	var offset := office and h<100.0 and key in ["waffle","breuer","madison"] and _h(bbl+":plant")<0.48
 	# Broad precast towers carry a full mechanical storey instead of the
@@ -3228,11 +3236,11 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	# Reserve the sloping plant screen for tall Harbor towers. Lower
 	# examples retain the flat roof and individual mechanical units.
 	var harbor := key=="harbor" and h>=110.0
-	if not summit and not offset and not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
+	if not folded and not summit and not offset and not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}
 	var chance := 0.19 if historic else 0.15
 	if harbor: chance = 0.4 + 0.6*smoothstep(145.0,190.0,h)
-	if not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
+	if not folded and not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -3252,7 +3260,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	if harbor: part = "HarborCrown"
 	var factor := minf(1.0,h/120.0)
 	var aspect := 1.0
-	if key=="avenue" or precast or summit or offset:
+	if key=="avenue" or precast or summit or offset or folded:
 		# Fit the 16 x 7 m lantern or 40 x 20 m plant room. Project each
 		# half-extent onto every roof normal, retaining 1 m of walkway.
 		part = "WafflePenthouse" if precast else "AvenueLantern"
@@ -3267,6 +3275,13 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 			aspect = clampf(edge.length()/48.0,0.9,1.4)
 			half_span = Vector2(20.0*aspect,8.0)
 			factor = minf(1.0,h/170.0)
+		if folded:
+			if radius<8.0 or edge.length()<40.0: return {}
+			part = "FoldedPlant"
+			aspect = clampf(edge.length()/58.0,0.83,1.36)
+			# Include the projecting cap and corner posts in the fit.
+			half_span = Vector2(25.32*aspect,8.55)
+			factor = minf(1.20,h/145.0)
 		if precast:
 			if radius<8.0 or edge.length()<30.0: return {}
 			# Taller shafts get a separate central lift overrun. Both

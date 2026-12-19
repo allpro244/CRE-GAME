@@ -93,3 +93,21 @@ export function groupsForUse(use: string) {
 export function facadeAllowed(key: string | undefined, use: string) {
   return use === "industrial" || styleOf(key)?.group !== "works";
 }
+
+// Old saves named the turntable material. New designs name the actual city
+// elevation, including its colourway. Keep the reverse lookup for the viewer.
+export const SECONDARY_MATERIALS = [
+  { legacy: "glass", key: "harbor", name: "Blue glass" },
+  { legacy: "blackglass", key: "exchange#carbon", name: "Dark glass" },
+  { legacy: "metalpanel", key: "veil#aluminum", name: "Aluminum" },
+  { legacy: "stackbrick", key: "kent", name: "Brick" },
+  { legacy: "newstone", key: "parkstone", name: "Limestone" },
+  { legacy: "timber", key: "terraces", name: "Concrete and oak" },
+  { legacy: "fibercement", key: "recessed", name: "Recessed panels" },
+];
+export function secondaryFacade(key: string): string | undefined {
+  return drawn(key) ? key : SECONDARY_MATERIALS.find(m => m.legacy === key)?.key;
+}
+export function previewSecondaryFacade(key: string): string {
+  return SECONDARY_MATERIALS.find(m => m.key === key)?.legacy ?? key;
+}

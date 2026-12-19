@@ -97,7 +97,7 @@ struct Surf { vec3 alb; vec3 emi; float rough; float metal; float spec; vec3 nm;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
-float vnoise(vec2 p) {
+float wall_noise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
@@ -262,10 +262,10 @@ vec3 enamel(vec3 a, vec2 m, float seed) {
 	float pn = hash(floor(m / vec2(1.5, 1.2)) + seed);
 	vec3 g = mix(a, vec3(lum(a)), 0.4 + 0.15 * pn);
 	g = mix(g, vec3(0.5, 0.5, 0.48), 0.12 + 0.12 * pn);   // chalking
-	g *= 0.92 + 0.12 * vnoise(m * vec2(4.0, 1.0) + seed);
+	g *= 0.92 + 0.12 * wall_noise(m * vec2(4.0, 1.0) + seed);
 	// most buildings keep their panels clean; the odd neglected one shows rust from its fixings
 	float neglect = step(0.75, fract(seed * 13.7));
-	return mix(g, vec3(0.22, 0.13, 0.08), 0.08 * neglect * smoothstep(0.75, 0.95, vnoise(vec2(m.x * 6.0, m.y * 0.4) + seed * 3.0)));
+	return mix(g, vec3(0.22, 0.13, 0.08), 0.08 * neglect * smoothstep(0.75, 0.95, wall_noise(vec2(m.x * 6.0, m.y * 0.4) + seed * 3.0)));
 }
 
 // Graffiti on a closed roll-down gate: bubble-letter tags drawn from the iso-lines of a noise
@@ -283,7 +283,7 @@ vec4 graffiti(vec2 p, float seed) {
 	float hh = 0.42;   // half the letters' height
 	if (sh < 0.25 || sx > len || abs(p.y - yc) > hh * 1.4) {
 		// thin hand-style scribbles elsewhere on the gate
-		float sc = abs(vnoise(p * vec2(5.0, 3.2) + seed * 11.0) - 0.5);
+		float sc = abs(wall_noise(p * vec2(5.0, 3.2) + seed * 11.0) - 0.5);
 		if (sc < 0.012 && p.y > 0.5 && p.y < 2.0 && hash(vec2(floor(p.x / 1.5), seed + 3.0)) < 0.5) return vec4(vec3(0.05), 0.9);
 		return vec4(0.0);
 	}
@@ -389,7 +389,7 @@ vec3 rest_wall(vec2 p, float r, bool back) {
 	if (abs(fx) < 0.36 && p.y > 1.35 && p.y < 2.05) {   // a picture in a gilt frame
 		if (abs(fx) > 0.31 || p.y < 1.4 || p.y > 2.0) return vec3(0.8, 0.6, 0.25);
 		float ph = hash(vec2(floor(p.x / 1.8), r));
-		return mix(vec3(0.15, 0.12, 0.08), vec3(0.35, 0.3, 0.2) + 0.2 * vec3(ph, fract(ph * 7.0), 0.3), 0.5 + 0.5 * vnoise(p * 9.0));
+		return mix(vec3(0.15, 0.12, 0.08), vec3(0.35, 0.3, 0.2) + 0.2 * vec3(ph, fract(ph * 7.0), 0.3), 0.5 + 0.5 * wall_noise(p * 9.0));
 	}
 	float sx = abs(fract(p.x / 1.8 + 0.5) * 1.8 - 0.9);
 	float glow = exp(-dot(vec2(sx, p.y - 1.95), vec2(sx, p.y - 1.95)) / 0.08);   // the sconce's pool of light
@@ -598,7 +598,7 @@ Surf grand_lobby(Ctx c, Surf S, float py, float fh) {
 			return flat_surf(stone * (fract(ang * (at_door ? 2.6 : 1.9) + 0.5) < 0.07 ? 0.55 : 1.0), 0.7);
 		}
 		if (py < 0.55) {   // the granite plinth, polished, a lit top edge
-			Surf s = flat_surf(vec3(0.1, 0.095, 0.095) * (0.85 + 0.3 * vnoise(c.m * 7.0)), 0.12);
+			Surf s = flat_surf(vec3(0.1, 0.095, 0.095) * (0.85 + 0.3 * wall_noise(c.m * 7.0)), 0.12);
 			if (py > 0.5) s.alb = stone;
 			return s;
 		}
@@ -709,7 +709,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (trade == 1) sc = c.tr * 1.05;   // a bank: a stone frieze, nothing painted on it
 			if (trade == 4) sc = vec3(0.6, 0.62, 0.6);
 			if (pier && masonry) return flat_surf(c.kind == K_CASTIRON ? c.frame : mix(c.wall, c.tr, 0.4), 0.8);
-			if (vacant) sc = mix(c.wall, vec3(0.5, 0.49, 0.47), 0.6) * (0.85 + 0.15 * vnoise(c.m * vec2(3.0, 9.0)));   // the last tenant's board, painted out
+			if (vacant) sc = mix(c.wall, vec3(0.5, 0.49, 0.47), 0.6) * (0.85 + 0.15 * wall_noise(c.m * vec2(3.0, 9.0)));   // the last tenant's board, painted out
 			// a blank painted board (the tenant's name is the life step's): a moulded frame top and
 			// bottom, a fillet inside it, the paint a little glossy and a little sun-faded at the top
 			Surf s = flat_surf(sc * (0.92 + 0.12 * smoothstep(sy0, fh, py)), 0.35);
@@ -851,7 +851,7 @@ Surf ground_floor(Ctx c, Surf S) {
 				s.alb = fc * (field ? (abs(py - rh + 0.17) < 0.02 ? 0.5 : 0.9) : 1.15);
 			}
 			if (sty == 1) s.alb = fc * 0.9;
-			if (sty == 4) { s.alb = vec3(0.09, 0.08, 0.08) * (0.9 + 0.2 * vnoise(c.m * 9.0)); s.rough = 0.15; if (abs(py - rh + 0.06) < 0.03) s.alb = c.tr; }
+			if (sty == 4) { s.alb = vec3(0.09, 0.08, 0.08) * (0.9 + 0.2 * wall_noise(c.m * 9.0)); s.rough = 0.15; if (abs(py - rh + 0.06) < 0.03) s.alb = c.tr; }
 			if (abs(py - rh + 0.08) < 0.03 && sty == 0) s.alb *= 1.5;
 			return s;
 		}
@@ -935,7 +935,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			if (sty == 1 || sty == 5) {   // a pull bar down the leaf's free edge
 				if (abs(lx - (sr > 0.5 ? -0.32 : 0.32)) < 0.02 && abs(h.y - 1.1) < 0.35) { Surf s = flat_surf(vec3(0.75), 0.2); s.metal = 0.9; return s; }
 			} else if (abs(h.y - 1.05) < 0.035 && ax > st) { Surf s = flat_surf(vec3(0.62, 0.48, 0.22), 0.25); s.metal = 1.0; return s; }   // a brass push bar
-			if (vacant) return flat_surf(vec3(0.7, 0.7, 0.66) * (0.8 + 0.2 * vnoise(h * vec2(2.5, 0.6) + si * 7.0)), 0.75);   // whitewashed
+			if (vacant) return flat_surf(vec3(0.7, 0.7, 0.66) * (0.8 + 0.2 * wall_noise(h * vec2(2.5, 0.6) + si * 7.0)), 0.75);   // whitewashed
 			g = h;   // the door's glass: the shop seen through it, as through its window
 		}
 		float tz = fh * 0.66;
@@ -958,8 +958,8 @@ Surf ground_floor(Ctx c, Surf S) {
 		}
 		if (vacant && vk < 0.6) {
 			// whitewashed glass, brushed on unevenly
-			float br = vnoise(vec2(c.m.x * 2.5, py * 0.6) + si * 7.0);
-			return flat_surf(vec3(0.78, 0.78, 0.74) * (0.78 + 0.25 * br) * (0.9 + 0.1 * vnoise(c.m * 12.0)), 0.75);
+			float br = wall_noise(vec2(c.m.x * 2.5, py * 0.6) + si * 7.0);
+			return flat_surf(vec3(0.78, 0.78, 0.74) * (0.78 + 0.25 * br) * (0.9 + 0.1 * wall_noise(c.m * 12.0)), 0.75);
 		}
 		if (vacant && vk < 0.8) {
 			// brown paper taped inside the glass, sheet by sheet
@@ -967,7 +967,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			float sheet = hash(floor(sh) + si);
 			vec3 pc = vec3(0.55, 0.43, 0.3) * (0.85 + 0.25 * sheet);
 			if (min(fract(sh.x), fract(sh.y)) < 0.03) pc *= 0.75;   // the overlaps
-			return flat_surf(pc * (0.9 + 0.1 * vnoise(c.m * 20.0)), 0.85);
+			return flat_surf(pc * (0.9 + 0.1 * wall_noise(c.m * 20.0)), 0.85);
 		}
 		if (sty == 2 && !vacant && py > 1.0 && py < top_g - 0.2) {
 			// the bodega's window: posters and price cards stuck inside the glass
@@ -1082,7 +1082,7 @@ Surf ground_floor(Ctx c, Surf S) {
 				s.metal = 0.5;
 				s.alb *= sp < 0.1 ? 0.45 : (sp > 0.82 ? 1.3 : 0.92 + 0.1 * sp);
 				s.nm = vec3(0.5, clamp(0.5 + 0.38 * cos(sp * 6.2832), 0.0, 1.0), 1.0);
-				s.alb *= 0.9 + 0.15 * vnoise(vec2(lx * 0.8, py * 0.5) + li * 5.0);   // dented, dirtier low down
+				s.alb *= 0.9 + 0.15 * wall_noise(vec2(lx * 0.8, py * 0.5) + li * 5.0);   // dented, dirtier low down
 				if (vp < 0.8) s.alb *= 0.8 + 0.25 * vp;
 				if (hash(vec2(li, c.seed * 17.0)) < 0.6 && vp > 1.35 && vp < 1.6 && abs(fract(lx / 0.68) - 0.5) < 0.38) { s.alb = vec3(0.04, 0.05, 0.06); s.rough = 0.1; s.metal = 0.0; s.spec = 0.6; }
 				s.alb *= 0.85 + 0.15 * smoothstep(dtop, dtop - 0.4, py);   // in the head's shadow at the top
@@ -1096,13 +1096,13 @@ Surf ground_floor(Ctx c, Surf S) {
 			}
 			// steel jamb guards, painted safety yellow (scuffed where trucks have backed in)
 			if (ax > 1.7 && ax < 1.84 && py > DH && py < dtop + 0.08) {
-				vec3 gc = vec3(0.82, 0.66, 0.12) * (0.75 + 0.25 * vnoise(c.m * vec2(4.0, 1.5)));
-				if (py < DH + 1.2 && vnoise(c.m * vec2(9.0, 3.0)) > 0.62) gc = vec3(0.3, 0.27, 0.22);
+				vec3 gc = vec3(0.82, 0.66, 0.12) * (0.75 + 0.25 * wall_noise(c.m * vec2(4.0, 1.5)));
+				if (py < DH + 1.2 && wall_noise(c.m * vec2(9.0, 3.0)) > 0.62) gc = vec3(0.3, 0.27, 0.22);
 				Surf s = flat_surf(gc, 0.6); s.metal = 0.3; return s;
 			}
 			if (ax < 1.9 && py > dtop - 0.02 && py < dtop + 0.42) {
 				// the hood: the steel box the curtain rolls up into, its lip lit, its foot in shadow
-				Surf s = flat_surf(mix(vec3(0.5, 0.51, 0.5), doorc, 0.4) * (py > dtop + 0.38 ? 1.3 : (py < dtop + 0.05 ? 0.4 : 0.95 + 0.1 * vnoise(c.m * 3.0))), 0.4);
+				Surf s = flat_surf(mix(vec3(0.5, 0.51, 0.5), doorc, 0.4) * (py > dtop + 0.38 ? 1.3 : (py < dtop + 0.05 ? 0.4 : 0.95 + 0.1 * wall_noise(c.m * 3.0))), 0.4);
 				s.metal = 0.7;
 				if (ax > 1.86) s.alb *= 0.6;   // its end plates
 				return s;
@@ -1130,16 +1130,16 @@ Surf ground_floor(Ctx c, Surf S) {
 				// the dock face: rubber bumpers either side, the leveler's steel lip, a yellow edge
 				if (ax > 1.1 && ax < 1.42 && py > 0.72 && py < 1.12) {
 					// the bumpers: laminated rubber, the faces worn grey where tailgates strike
-					float wear = smoothstep(0.4, 0.8, vnoise(vec2(lx * 9.0, py * 14.0) + li));
+					float wear = smoothstep(0.4, 0.8, wall_noise(vec2(lx * 9.0, py * 14.0) + li));
 					return flat_surf(mix(vec3(0.035), vec3(0.16, 0.155, 0.15), wear * 0.7) * (fract(py / 0.05) < 0.2 ? 0.6 : 1.0), 0.85);
 				}
 				if (ax < 1.1 && py > 1.08) { Surf s = flat_surf(vec3(0.3, 0.31, 0.31), 0.45); s.metal = 0.8; if (fract(lx / 0.06) < 0.3) s.alb *= 0.7; return s; }
 				if (py > 1.13) return flat_surf(vec3(0.82, 0.66, 0.12), 0.6);
-				float scuff = smoothstep(0.6, 0.85, vnoise(vec2(lx * 4.0, py * 10.0) + li * 3.0)) * step(ax, 1.5) * step(0.35, py);
+				float scuff = smoothstep(0.6, 0.85, wall_noise(vec2(lx * 4.0, py * 10.0) + li * 3.0)) * step(ax, 1.5) * step(0.35, py);
 				// rust and grease run down from the leveler's lip; black rubber smeared round the bumpers
-				float stain = ax < 1.2 ? smoothstep(0.45, 0.75, vnoise(vec2(lx * 7.0, py * 0.6) + li * 2.0)) * smoothstep(0.2, 1.05, py) : 0.0;
-				float tyre = smoothstep(0.55, 0.9, vnoise(vec2(lx * 3.0, py * 11.0) + li * 7.0)) * step(0.95, ax) * step(ax, 1.7) * step(0.55, py);
-				vec3 dc = vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (1.0 - 0.25 * scuff) * (py < 0.15 ? 0.7 : 1.0);
+				float stain = ax < 1.2 ? smoothstep(0.45, 0.75, wall_noise(vec2(lx * 7.0, py * 0.6) + li * 2.0)) * smoothstep(0.2, 1.05, py) : 0.0;
+				float tyre = smoothstep(0.55, 0.9, wall_noise(vec2(lx * 3.0, py * 11.0) + li * 7.0)) * step(0.95, ax) * step(ax, 1.7) * step(0.55, py);
+				vec3 dc = vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * wall_noise(c.m * 5.0)) * (1.0 - 0.25 * scuff) * (py < 0.15 ? 0.7 : 1.0);
 				dc = mix(dc, vec3(0.22, 0.15, 0.09), stain * 0.6);
 				dc = mix(dc, vec3(0.05), tyre * 0.7);
 				return flat_surf(dc, 0.9);
@@ -1165,7 +1165,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		if (solid_wall && py > 2.44 && py < 2.5 && ax < lbb * 0.3 + 0.05) return flat_surf(c.tr * 0.9, 0.7);   // the sill
 		if (py < DH && li > 0.0 && li < ln - 1.0) {   // the dock platform runs on under the bays between the doors
 			if (py > 1.13) return flat_surf(vec3(0.82, 0.66, 0.12) * 0.9, 0.6);
-			return flat_surf(vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * vnoise(c.m * 5.0)) * (py < 0.15 ? 0.7 : 1.0), 0.9);
+			return flat_surf(vec3(0.36, 0.35, 0.33) * (0.9 + 0.15 * wall_noise(c.m * 5.0)) * (py < 0.15 ? 0.7 : 1.0), 0.9);
 		}
 		return S;   // other bays: the floor above's windows carry on
 	}
@@ -1268,7 +1268,7 @@ Surf ground_floor(Ctx c, Surf S) {
 					if (abs(lx) < lw - 0.16 && g.y > tz * 0.5 && rl > 0.15 && rl < tz * 0.5 - 0.13) { s.alb = c.FD.rgb * 0.2; s.rough = 0.05; s.spec = 0.5; }   // glass in the upper panels
 				}
 				if (abs(g.x - (pair ? 0.06 : dw - 0.1)) < 0.025 && abs(g.y - 1.0) < 0.04) { s.alb = vec3(0.6, 0.5, 0.25); s.metal = 0.9; s.rough = 0.3; }   // the knob
-				if (g.y < 0.25 && g.y > 0.03 && lx < lw - 0.03) { s.alb = vec3(0.55, 0.42, 0.2) * (0.85 + 0.2 * vnoise(g * 30.0)); s.metal = 0.9; s.rough = 0.35; }   // the brass kick plate
+				if (g.y < 0.25 && g.y > 0.03 && lx < lw - 0.03) { s.alb = vec3(0.55, 0.42, 0.2) * (0.85 + 0.2 * wall_noise(g * 30.0)); s.metal = 0.9; s.rough = 0.35; }   // the brass kick plate
 				return s;
 			}
 			// the lobby: bright, a stone floor, a desk; doors in the glass
@@ -1296,7 +1296,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			float pn = max(1.0, floor(c.len / pb));
 			float pw = c.len / pn;
 			float lx = (fract(c.m.x / pw) - 0.5) * pw;
-			vec3 granite = mix(vec3(0.16, 0.15, 0.15), c.tr * 0.55, 0.35) * (0.9 + 0.2 * vnoise(c.m * 6.0));
+			vec3 granite = mix(vec3(0.16, 0.15, 0.15), c.tr * 0.55, 0.35) * (0.9 + 0.2 * wall_noise(c.m * 6.0));
 			float wy0 = 0.75, wy1 = fh * 0.86;
 			float whw = pw * 0.5 - 0.45;
 			if (py < 0.45 || py > fh - 0.25) return flat_surf(granite * (py < 0.45 ? 0.8 : 1.15), 0.25);
@@ -1734,7 +1734,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		float u = tx / pw;
 		float vv = clamp((py - c.y1 - 0.1) / max(0.01, c.fh - c.y1 - 0.1), 0.0, 1.0);
 		bool brace = mod(pi, 2.0) < 1.0 && py < c.y0 - 0.1 && abs(u - py / max(0.3, c.y0 - 0.1)) < 0.12;
-		S.alb = (post || rail || brace) ? vec3(0.13, 0.09, 0.07) : vec3(0.86, 0.82, 0.72) * (0.92 + 0.08 * vnoise(c.m * 3.0));
+		S.alb = (post || rail || brace) ? vec3(0.13, 0.09, 0.07) : vec3(0.86, 0.82, 0.72) * (0.92 + 0.08 * wall_noise(c.m * 3.0));
 		S.nm = vec3(0.5, 0.5, 1.0);
 		S.rough = 0.85;
 	} else if (c.kind == K_MILL) {
@@ -1750,7 +1750,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 			if (abs(py - (c.y1 + 0.18 + float(k) * 0.16)) < 0.035) S.alb = c.accent;
 		}
 	} else if (c.kind == K_ROMAN) {
-		float rk = vnoise(c.m * 4.0 + c.seed * 9.0);
+		float rk = wall_noise(c.m * 4.0 + c.seed * 9.0);
 		S.alb = c.wall * (0.75 + 0.45 * rk) * (fract(c.m.y / 0.5) < 0.06 ? 0.6 : 1.0);
 	} else if (c.kind == K_BRICK && c.seed > 0.55 && c.fl == 1.0 && fv > 0.95) {
 		S.alb = c.tr; S.nm = vec3(0.5, 0.5, 1.0);   // a belt course over the first floor
@@ -1819,8 +1819,8 @@ Surf storey(Ctx c, Surf S) {
 			Surf s = flat_surf(bc * (c.py > y0 + 0.09 ? 1.2 : (c.py < y0 - 0.09 ? 0.6 : 1.0)), 0.7);
 			return s;
 		}
-		float lv = vnoise(vec2(c.m.x * 14.0, c.py * 14.0) + c.cell * 5.0);
-		float top_ = y0 + 0.2 + 0.22 * vnoise(vec2(c.m.x * 5.0, c.fl) + c.seed);
+		float lv = wall_noise(vec2(c.m.x * 14.0, c.py * 14.0) + c.cell * 5.0);
+		float top_ = y0 + 0.2 + 0.22 * wall_noise(vec2(c.m.x * 5.0, c.fl) + c.seed);
 		if (c.py < top_ && lv > 0.22) {
 			vec3 leaf = mix(vec3(0.05, 0.14, 0.04), vec3(0.12, 0.25, 0.06), lv);
 			if (bk > 0.3 && hash(floor(vec2(c.m.x, c.py) * 18.0)) > 0.7) leaf = bk > 0.65 ? vec3(0.6, 0.06, 0.05) : vec3(0.75, 0.35, 0.5);   // the flowers
@@ -1901,7 +1901,7 @@ Surf storey(Ctx c, Surf S) {
 		float sd = y0 - 0.1 - c.py;
 		if (sd < 0.0) sd += fh;
 		float tail = exp(-sd * 0.75) * smoothstep(ow + 0.15, ow * 0.2, abs(qx));
-		float stripe = smoothstep(0.35, 0.85, vnoise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
+		float stripe = smoothstep(0.35, 0.85, wall_noise(vec2(qx * 7.0 + c.cell * 13.0 + c.seed * 31.0, sd * 0.35 + c.fl * 3.1)));
 		// painted metal and glazed panels shed the rain clean: a third of masonry's staining
 		float shed = (c.kind == K_MIDC || c.kind == K_RIBBON || c.kind == K_METAL || c.kind == K_CURTAIN || c.kind == K_CONTEMP) ? 0.33 : 1.0;
 		W.alb *= 1.0 - (0.22 + 0.45 * stripe) * (0.35 + c.wear) * tail * shed;
@@ -1999,10 +1999,10 @@ Surf party_wall(Ctx c, Surf S) {
 		bool gable = h1 < 0.2;
 		float u = x / max(c.len, 1.0);
 		float prof = gable ? hn + 2.2 * (1.0 - abs(2.0 * u - 1.0)) : hn + (abs(u - 0.5) < 0.48 ? 0.0 : 0.0);
-		if (y < prof + 0.08 && y > prof - 0.12) { S.alb = vec3(0.05, 0.05, 0.05) * (0.8 + 0.4 * vnoise(vec2(x * 3.0, y))); S.rough = 0.4; S.nm = vec3(0.5, 0.5, 1.0); return S; }   // tar flashing
+		if (y < prof + 0.08 && y > prof - 0.12) { S.alb = vec3(0.05, 0.05, 0.05) * (0.8 + 0.4 * wall_noise(vec2(x * 3.0, y))); S.rough = 0.4; S.nm = vec3(0.5, 0.5, 1.0); return S; }   // tar flashing
 		if (y < prof - 0.12) {
 			// the rooms that were here: parged and plastered, patches of paint, the floors' lines
-			float pl = vnoise(vec2(x * 0.7, y * 0.5) + c.seed * 9.0);
+			float pl = wall_noise(vec2(x * 0.7, y * 0.5) + c.seed * 9.0);
 			vec3 room = mix(vec3(0.55, 0.53, 0.5), mix(vec3(0.6, 0.52, 0.42), vec3(0.42, 0.5, 0.5), step(0.5, hash(vec2(floor(x / 4.0), floor(y / c.fh))))), 0.35);
 			// a thin wash of the old rooms' plaster and paint over the brick, uneven but never in blobs
 			S.alb = mix(S.alb, mix(S.alb, room, 0.6) * (0.9 + 0.15 * pl), 0.3 + 0.25 * smoothstep(0.3, 0.8, pl));
@@ -2010,7 +2010,7 @@ Surf party_wall(Ctx c, Surf S) {
 			if (fy < 0.25 && abs(fract(x / 0.41) - 0.5) < 0.18) S.alb *= 0.45;   // joist pockets
 			if (abs(fy - 0.26) < 0.03) S.alb *= 0.8;
 			float fx = c.len * (0.3 + 0.4 * hash(vec2(c.seed, 4.0)));
-			if (abs(x - fx) < 0.3) S.alb *= 0.55 + 0.25 * vnoise(vec2(x * 4.0, y * 2.0));   // the flue's soot
+			if (abs(x - fx) < 0.3) S.alb *= 0.55 + 0.25 * wall_noise(vec2(x * 4.0, y * 2.0));   // the flue's soot
 			S.nm = mix(S.nm, vec3(0.5, 0.5, 1.0), 0.6);
 		}
 	}
@@ -2064,8 +2064,8 @@ Surf party_wall(Ctx c, Surf S) {
 			vec2 bc = vec2(x / 0.215 + 0.5 * mod(floor(y / 0.067), 2.0), y / 0.067);
 			vec2 bf = fract(bc);
 			bool mortar = bf.x < 0.05 || bf.y < 0.14;
-			float flake = smoothstep(0.3, 0.5, vnoise(vec2(x * 3.5, y * 3.5) + c.seed * 5.0) * 0.55 + vnoise(vec2(x * 16.0, y * 16.0)) * 0.45);
-			float keep = (mortar ? 0.15 : 1.0) * flake * smoothstep(0.0, 0.45, v) * (0.55 + 0.25 * vnoise(vec2(x * 0.4, y * 0.15)));
+			float flake = smoothstep(0.3, 0.5, wall_noise(vec2(x * 3.5, y * 3.5) + c.seed * 5.0) * 0.55 + wall_noise(vec2(x * 16.0, y * 16.0)) * 0.45);
+			float keep = (mortar ? 0.15 : 1.0) * flake * smoothstep(0.0, 0.45, v) * (0.55 + 0.25 * wall_noise(vec2(x * 0.4, y * 0.15)));
 			vec3 brick_tone = S.alb / max(lum(c.wall), 0.05);
 			S.alb = mix(S.alb, col * clamp(lum(brick_tone), 0.6, 1.2), clamp(keep, 0.0, 0.85));
 		}
@@ -2218,6 +2218,9 @@ uniform vec3 district_sun = vec3(0.0,1.0,0.0);
 uniform float district_clear = 0.0;
 uniform float district_mix = 0.0;
 uniform int district_steps = 8;
+uniform vec3 district_zenith : source_color = vec3(0.16,0.38,0.8);
+uniform float district_cover = 0.0;
+#include "res://harbor_clouds.gdshaderinc"
 
 vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float footprint, bool detailed) {
 	vec2 extent = field_bounds.zw;
@@ -2460,10 +2463,10 @@ void fragment() {
 		base *= vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
 	}
 	float grime = 0.3 + 0.6 * c.wear;
-	float big = vnoise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
-	float streak = vnoise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
+	float big = wall_noise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
+	float streak = wall_noise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
 	// grime: splash at the foot (darkest in the first half metre), long streaks, soot under the cornice
-	float soot = vnoise(vec2(m.x * 0.9 + c.seed * 7.0, m.y * 0.25));
+	float soot = wall_noise(vec2(m.x * 0.9 + c.seed * 7.0, m.y * 0.25));
 	float shed_k = (int(FC.x) == K_MIDC || int(FC.x) == K_RIBBON || int(FC.x) == K_METAL || int(FC.x) == K_CONTEMP) ? 0.33 : 1.0;   // panels shed streaks
 	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
 		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
@@ -2809,7 +2812,7 @@ void fragment() {
 		bool glassy = R.rough < 0.12 && R.metal > 0.2 || R.spec > 0.75;
 		if (!glassy) {
 			float sd = fract(m.y / max(c.fh, 1.0));
-			float wstreak = smoothstep(0.45, 0.8, vnoise(vec2(m.x * 3.5 + c.seed * 17.0, m.y * 0.18))) * (exp(-(1.0 - sd) * 4.0) + smoothstep(top - 3.0, top - 0.3, m.y));
+			float wstreak = smoothstep(0.45, 0.8, wall_noise(vec2(m.x * 3.5 + c.seed * 17.0, m.y * 0.18))) * (exp(-(1.0 - sd) * 4.0) + smoothstep(top - 3.0, top - 0.3, m.y));
 			R.alb *= mix(1.0, 0.75, w) * (1.0 - 0.18 * w * wstreak);
 			R.rough *= mix(1.0, 0.6, w) * (1.0 - 0.25 * w * wstreak);
 		} else if (far < 0.5) {
@@ -2896,10 +2899,27 @@ void fragment() {
 				local.rgb *= coating_tint;
 				local.a *= 1.0-smoothstep(0.17,0.38,R.rough);
 			}
-			// On a miss, let Godot sample the weather cubemap and probes
-			// without laying a second, flat horizon over the curtain wall.
+			// Retain the native probe for the street and near the horizon.
+			// On exposed lites restore the sky colour lost when the ambient
+			// cubemap is desaturated for rough materials.
 			float weight = local.a;
 			vec3 incident = local.rgb;
+			if (unitized && reflected.y>0.0 && local.a<0.99 && R.rough<0.24) {
+				float up = smoothstep(0.0,0.64,reflected.y);
+				vec3 dome = mix(district_horizon,district_zenith,sqrt(up));
+				// Three octaves from the sky's drifting cloud field, no
+				// second volume march. Frosted glass keeps the native blur.
+				if (district_cover>0.01 && district_steps>=10) {
+					float bank = cloud_bank(cloud_plane(reflected,TIME));
+					float bias = mix(0.535,0.27,district_cover);
+					float cloud = smoothstep(bias-0.09,bias+0.12,bank);
+					dome = mix(dome,district_horizon*1.12,cloud*up);
+				}
+				float clear = 1.0-smoothstep(0.095,0.24,R.rough);
+				float share = (1.0-local.a)*district_mix*clear*smoothstep(0.0,0.12,reflected.y);
+				weight += share;
+				incident = mix(local.rgb,dome*coating_tint*1.6,share/max(weight,0.0001));
+			}
 			if (!unitized) {
 				float near_horizon = exp(-abs(reflected.y)*7.0);
 				float glint = pow(max(dot(reflected,district_sun),0.0),96.0);

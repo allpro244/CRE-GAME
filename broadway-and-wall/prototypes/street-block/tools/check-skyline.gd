@@ -137,11 +137,71 @@ func run() -> void:
 			world.P.buildings.append(b)
 			break
 	assert(selected.size()==8)
+	# The 48-storey Sculpted office from Langwick Point. Translate
+	# the rotated plate into this test cell without changing its shape.
+	var folded := volume("1000550002",1983,0)
+	folded.height = 174.5
+	folded.floors = 48
+	folded.ring = [[16.27,21.22],[40.85,7.51],[77.25,71.51],[52.67,85.33]]
+	var style: String = world._family("office",1983,48,0,folded.bbl,"",folded.height)
+	assert(style=="sculpted#porcelain")
+	var plate := World._ring2(folded.ring)
+	var tested: Dictionary = world._skyline_profile(folded,plate,style)
+	assert(tested.part=="RakedGlass")
+	assert(tested.rim.size()==plate.size())
+	var plane := Plane(tested.rim[0],tested.rim[1],tested.rim[2])
+	assert(absf(plane.distance_to(tested.rim[3]))<0.001)
+	for p in tested.rim:
+		assert(Geometry2D.is_point_in_polygon(Vector2(p.x,-p.z),plate))
+		assert(p.y>tested.shoulder and p.y<folded.height+14.0)
+	var reverse_pitch := world._skyline_profile(folded,plate,"facet") as Dictionary
+	assert(reverse_pitch.part=="RakedGlass" and reverse_pitch.rim!=tested.rim)
+	assert(world._skyline_profile(folded,plate,"sculpted")==tested)
+	assert(world._skyline_profile(folded,World._ring2([[0,0],[62,0],[62,12],[0,12]]),style).is_empty())
+	var excluded := folded.duplicate()
+	excluded.cls="multifamily"
+	assert(world._skyline_profile(excluded,plate,style).is_empty())
+	excluded.cls="office"
+	excluded.height=129.0
+	assert(world._skyline_profile(excluded,plate,style).is_empty())
+	# A shallow top volume must never taper through a setback below it.
+	excluded.height=folded.height
+	excluded.base=folded.height-10
+	assert(world._skyline_profile(excluded,plate,style).is_empty())
+	world.P.buildings.append(folded)
 	var lm := volume("landmark",1930,136)
 	world.P.buildings.append(lm)
 	world.landmark_bbls[lm.bbl]=true
 	world._build_buildings()
-	assert(world.skyline_roofs.size()==selected.size())
+	assert(world.skyline_roofs.size()==selected.size()+1)
+	var actual: Dictionary = world.skyline_roofs[folded.bbl]
+	var mb_top = World.MB.new()
+	world.finish_batch.clear()
+	world._volume(mb_top,plate,0,folded.height,style,world._tint(folded.bbl),false,false,true,World.G_LOBBY,1983,folded.bbl,folded._i,true,false,false,true)
+	var panels: Dictionary = mb_top.surf[world.wall_mat]
+	assert(not mb_top.surf.has(world.roofs_mat))
+	assert(world.finish_batch["FoldEdge"].size()==4)
+	# Projecting bays must continue beyond the shoulder as well as the backing wall.
+	var folds_at_rim := 0
+	for point in panels.v:
+		if point.y>actual.shoulder+1.0:
+			assert(absf(plane.distance_to(point))<0.002)
+			folds_at_rim+=1
+	assert(folds_at_rim>16)
+	for i in 4:
+		var at := World.g3(plate[i].x,plate[i].y,actual.shoulder)
+		var joined := 0
+		var upper := 0
+		for j in panels.v.size():
+			if panels.v[j].is_equal_approx(at):
+				joined += 1
+				assert(is_equal_approx(panels.uv[j].y,actual.shoulder))
+			if panels.v[j].is_equal_approx(actual.rim[i]):
+				assert(panels.c0[j*4]==world.fam_id[style])
+				upper += 1
+		assert(joined>=4 and upper>=2)
+	world.finish_batch.clear()
+	print("PASS continuous glazing, four joined corners, coplanar roof and no intermediate slab")
 	# The same lightweight pier serves every floor. Check a rotated
 	# twelve-bay wall including the double-height lobby and cap clearance.
 	for family in ["avenue","waffle#ash"]:

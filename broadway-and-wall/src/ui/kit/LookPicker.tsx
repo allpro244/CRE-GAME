@@ -1,3 +1,4 @@
+import { readKit, withKit } from "@/godot/architecture";
 /**
  * THE LOOK, EVERY PART (owner, 2026-12-07: "you still can't edit the facade and
  * looks with the same freedom you used to"). One picker, used by the full Build
@@ -196,7 +197,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // a new facade drops the kit and its parts, which belong to the old one
   const pickFacade = (facade: string | undefined) => {
     const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
-    onDesign(facade ? { ...rest, facade } : rest);
+    onDesign(facade ? withKit({ ...rest, facade }, { sections: [], glass: readKit(design).glass }) : rest);
   };
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
@@ -220,6 +221,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // up front instead of doing nothing: a tower the street gives a landmark
   // form keeps that form and its top; a row of houses or a block round a
   // court has no one top to crown; a mansard is slate over masonry.
+  const sectioned = readKit(design).sections.length > 1;
   const streetLandmark = !!design.signature || !!fits?.includes("street:landmark");
   const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
   const masonryFront = fits ? fits.includes("front:masonry") : !glassFrontOf(design.facade);
@@ -352,7 +354,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
             })}
           </div>
         </Sec>}
-        {!streetLandmark && show("details") && secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
+        {!sectioned && !streetLandmark && show("details") && secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
           <div className="bd-pair">
             <span className="bd-pair-k">Where</span>
             <div className="bd-opts">
@@ -421,7 +423,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
             </div>
           ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
         </Sec>}
-        {!streetLandmark && show("details") && <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
+        {!sectioned && !streetLandmark && show("details") && <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
           <div className="bd-paints" role="radiogroup" aria-label="Trim">
             <button type="button" role="radio" aria-checked={design.trim === undefined} className={"bd-paint auto" + (design.trim === undefined ? " on" : "")} title="Matches the facade" onClick={() => setDesign({ trim: undefined })}>
               <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">{STREETS}</span>

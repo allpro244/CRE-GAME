@@ -54,6 +54,9 @@ import { gradesCostMult, specCostMult } from "@/iface/gen/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/iface/gen/investors";
 import { heldByRaises } from "@/iface/gen/investors";
+import Architecture from "@/ui/kit/Architecture";
+import { DesignTools, useDesignSession } from "@/ui/kit/DesignTools";
+import { readKit } from "@/godot/architecture";
 import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/kit/LookPicker";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
@@ -269,7 +272,7 @@ export function BuildStage({ game, bbl, model }: { game: GameState; parcels: Par
   const st = useStudioCtx();
   if (!st) return null;
   if (st.fresh) return <UsePicker st={st} />;
-  return <Section st={st} bbl={bbl} month={game.month} model={model} />;
+  return <Section key={JSON.stringify([bbl,st.d.use,st.d.product?.key])} st={st} bbl={bbl} month={game.month} model={model} />;
 }
 
 /** What a hand is on: the roof, the footprint's side, the step line over tier i, or tier i's side. */
@@ -283,7 +286,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
-function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: ReactNode }) {
+function Section({ st: parent, bbl, month, model }: { st: Studio; bbl: string; month: number; model?: ReactNode }) {
+  const session = useDesignSession(parent);
+  const { st } = session;
   useNativeReads();
   const svg = useRef<SVGSVGElement | null>(null);
   const [drag, setDrag] = useState<Grab | null>(null);
@@ -479,7 +484,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   const tierLab = tb ? `⇔ back ${tb.t.insetFt} ft` : "";
 
   return (
-    <div className="pf-studio">
+    <div className={"pf-studio" + (!prod && session.expanded && model ? " bw-wide" : "") + (!prod && session.comparing ? " bw-comparing" : "")}>
+      {!prod && <DesignTools session={session} preview={previewOf(d,bbl,month)} month={month} />}
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
       {prodSite ? (
         <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
@@ -557,7 +563,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         {prod && <text x={CX} y={y(d.floors) - 9} textAnchor="middle" className="pf-st-note">{d.product!.short}: one storey on its own site plan</text>}
       </svg>
       )}
-      {model && <div className="pf-studio-model">{model}</div>}
+      {model && !session.comparing && <div className="pf-studio-model">{model}</div>}
       </div>
       <div className="pf-studio-foot">
         <div className="pf-studio-read">
@@ -797,7 +803,7 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
 }
 
 /** The design's tabs, under the drawing (DESIGN_PANEL_PLAN D3). */
-type DesignTab = "shape" | LookPart;
+type DesignTab = "shape" | "concept" | "sections" | "glass" | LookPart;
 let tabKept: DesignTab = "shape";
 
 /** Shops or not at street level: priced (the ground floor's area is let as shops or to the main use). */
@@ -824,7 +830,14 @@ function GroundShops({ st }: { st: Studio }) {
 function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month: number; shape: ReactNode | null }) {
   const { d } = st;
   const prod = !!d.product;
-  const tabs: [DesignTab, string][] = prod ? [["facade", "Facade"]] : [["shape", "Shape"], ["facade", "Facade"], ["sky", "Street and sky"], ["details", "Details"]];
+  const zoned = !prod && readKit(d.design).sections.length > 1;
+  const tabs: [DesignTab, string][] = prod ? [["facade", "Facade"]] : [["shape", "Shape"]];
+  if (!prod) {
+    if (!d.design.signature) tabs.push(["concept","Concepts"], ["sections","Sections"]);
+    if (!zoned) tabs.push(["facade","Facade"]);
+    if (!d.design.signature) tabs.push(["glass","Glass"]);
+    tabs.push(["sky","Street and sky"], ["details","Details"]);
+  }
   const [tab, setTab] = useState<DesignTab>(tabKept);
   const now = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   const pv = previewOf(d, bbl, month);
@@ -832,10 +845,13 @@ function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month
   const shops = !prod && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : null;
   const priced = <b className="pf-tag pf-tag-priced">priced</b>, looks = <b className="pf-tag">looks only</b>;
   const note: Record<DesignTab, ReactNode> = {
+    concept: <>{looks} Start with a coordinated design. Your footprint and setbacks stay in place.</>,
+    sections: <>{looks} Set floor ranges, materials and trim for up to four sections.</>,
+    glass: <>{looks} Tune the curtain wall for the selected floors.</>,
     shape: <>{priced} A form or a step gives up floor area and adds facade, and the cost moves with them. The height and the footprint are dragged on the drawing.</>,
     facade: <>{looks} The price does not read the facade; the 3D model beside the drawing shows it.</>,
     sky: shops ? <>{priced} Shops or not at street level. {looks} The ground floor's look, the roof and the crown.</> : <>{looks} The ground floor's look, the roof and the crown.</>,
-    details: <>{looks} Depth, a second material, the corners and the trim. The street chooses each until you do.</>,
+    details: zoned ? <>{looks} Choose trim and materials under Sections.</> : <>{looks} Depth, a second material, the corners and the trim. The street chooses each until you do.</>,
   };
   return (
     <div className="pf-design">
@@ -848,6 +864,8 @@ function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month
       <div className="pf-design-note">{note[now]}</div>
       {now === "shape"
         ? shape ?? <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no form: raise the roof on the drawing first." : "The forms load with the city."}</div>
+        : now === "concept" || now === "sections" || now === "glass"
+        ? <Architecture part={now} design={d.design} floors={d.floors} use={d.use} onDesign={design => st.set({design})} />
         : <LookPicker projectUse={d.use} part={now} bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
             year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={prod} onDesign={(design) => st.set({ design })} groundTop={now === "sky" ? shops : undefined} />}
     </div>

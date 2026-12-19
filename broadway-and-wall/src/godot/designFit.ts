@@ -1,4 +1,5 @@
 import type { BuildingDesign } from "@/shared/engineTypes";
+import { readKit, resizeKit } from "./architecture";
 import { styleOf, secondaryFacade, facadeAllowed } from "./facades";
 
 // THE HEIGHTS A TOP IS OFFERED AT (owner, 2026-12-08: "a lot of these don't
@@ -68,9 +69,11 @@ export const crownFits = (crown: string | undefined, floors: number) => {
 // This pass touches only unpriced finishes. Preserve object identity when
 // nothing changed because the studio persists refitted designs by reference.
 export function fitFinishes(input: BuildingDesign, use: string, floors: number, product: boolean): BuildingDesign {
-  const d = { ...input };
+  const resized = resizeKit(input, floors, use, product);
+  const d = { ...resized };
+  const zones = readKit(d).sections;
   const style = styleOf(d.facade);
-  if (!facadeAllowed(d.facade, use) || (style && floors > style.maxFloors)) {
+  if (!facadeAllowed(d.facade, use) || (style && !zones.length && floors > style.maxFloors)) {
     delete d.facade;
     delete d.kit;
     delete d.kitColour;
@@ -115,7 +118,7 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
     if (!adds.length) delete d.depthAdd;
     else if (adds.length !== d.depthAdd.length) d.depthAdd = adds;
   }
-  return (Object.keys(input) as (keyof BuildingDesign)[]).some(key => d[key] !== input[key]) ? d : input;
+  return resized !== input || (Object.keys(input) as (keyof BuildingDesign)[]).some(key => d[key] !== input[key]) ? d : input;
 }
 
 // Check the final plate after setbacks, including when the player is on Shape

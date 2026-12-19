@@ -6,6 +6,7 @@ import { useStore, type DesignPreview } from "@/state/store";
 const framed = { el: 0.42, az: -0.9, zoom: 1 };
 type Camera = typeof framed & { spin: boolean };
 type Move = (change: Partial<Camera>) => void;
+const lights = { city: "City light", morning: "Morning", afternoon: "Afternoon", sunset: "Sunset", night: "Night" };
 
 export function SchemeControls({ spin, go }: { spin: boolean; go: Move }) {
   return (
@@ -33,16 +34,18 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const move = useRef<Move>(() => {});
   const [spin, setSpin] = useState(true);
   const [image, setImage] = useState<string>();
-  const inputs = useRef({ p, tier, hold, onFailure });
+  const [light, setLight] = useState<keyof typeof lights>("city");
+  const [context, setContext] = useState(false);
+  const inputs = useRef({ p, tier, hold, light, context, onFailure });
   // A job record can reconstruct the same scheme on every parent render.
   const signature = JSON.stringify([p, tier, month]);
   useLayoutEffect(() => {
-    inputs.current = { p, tier, hold, onFailure };
+    inputs.current = { p, tier, hold, light, context, onFailure };
   });
   useLayoutEffect(() => {
     if (!p) setImage(undefined);
     move.current({});
-  }, [signature, hold]);
+  }, [signature, hold, light, context]);
 
   useEffect(() => {
     const host = box.current!;
@@ -67,7 +70,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
     };
     const draw = () => {
       next = 0;
-      const { p, hold, tier } = inputs.current;
+      const { p, hold, tier, light, context } = inputs.current;
       const w = host.clientWidth, h = host.clientHeight;
       if (!p || !w || !h || document.hidden || stopped) return;
       const scale = Math.min(window.devicePixelRatio || 1, 960 / Math.max(w, h));
@@ -79,7 +82,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       timeout = window.setTimeout(fail, 8000);
       try {
         cancel = requestDeskPreview(p, {
-          az: camera.az, el: camera.el, zoom: camera.zoom,
+          az: camera.az, el: camera.el, zoom: camera.zoom, light, context,
           width: Math.max(64, Math.round(w * scale)), height: Math.max(64, Math.round(h * scale)),
           tier: tier ? [tier.f0, tier.f1] : undefined,
         }, (jpeg) => {
@@ -150,6 +153,14 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       </div>
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
         {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55)} m · delivers ${year}` : "Choose a use and floors to see the building"}
+      </div>
+      <div className="btn-row" style={{ position: "absolute", left: 6, top: 23, marginTop: 0, gap: 4 }}>
+        <select className="btn btn-sm" aria-label="Preview lighting" title="Study this design without changing the city's light"
+          value={light} onChange={e => setLight(e.target.value as keyof typeof lights)} style={{ width: "auto" }}>
+          {Object.entries(lights).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        <button type="button" className={"btn btn-sm" + (context ? " btn-on" : "")}
+          title="Show nearby buildings for scale" aria-pressed={context} onClick={() => setContext(!context)}>Neighbours</button>
       </div>
       <SchemeControls spin={spin} go={(change) => move.current(change)} />
     </div>

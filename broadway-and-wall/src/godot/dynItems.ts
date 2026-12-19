@@ -7,6 +7,7 @@
 // here, with the Build desk's own measure (citygen/forms.mjs schemeFootprint + formTiers, the
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
+import { readKit, type Glass, type Section } from "./architecture";
 import { secondaryFacade } from "./facades";
 import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
@@ -18,7 +19,7 @@ import { signatureParts, type Landmark } from "./landmarks";
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
 type LL = [number, number];
 /** The design fields Godot reads (world.gd _dyn_building). */
-export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim">;
+export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim"> & { sections?: Section[]; glass?: Glass };
 export interface DynItem {
   bbl: string; cls: string; h: number; floors: number; year: number;
   cons?: boolean; prog?: number; stopped?: boolean; cov?: number;
@@ -41,6 +42,9 @@ export type LotRings = Map<string, LL[]>;
 function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | undefined, cov: number | undefined, klass: string, seed: number): DynItem {
   if (!d) return it;
   const pick: DynDesign = {};
+  const kit = readKit(d);
+  if (kit.sections.length) pick.sections = kit.sections;
+  if (kit.glass) pick.glass = kit.glass;
   if (d.facade) pick.facade = d.facade;
   if (d.roof) pick.roof = d.roof;
   if (d.crown) pick.crown = d.crown;

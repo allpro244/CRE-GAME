@@ -36,3 +36,30 @@ for (const trim of [0,1,2,3,4]) {
 }
 console.log("PASS preview and delivery payload equality including all five trims and a custom setback");
 assert.deepEqual(fitPlate({roof:"sawtooth"},fits(12,10)),{});
+
+import {readKit,withKit,defaultGlass} from "@/godot/architecture";
+const stack = [{floors:4,insetFt:0},{floors:12,insetFt:10}];
+const plate = {form:"custom",stack,formRetained:.82,formSkin:1.15};
+const zones = [{end:4,facade:"parkstone",trim:0},
+  {end:13,facade:"exchange#carbon",glass:{...defaultGlass,tint:3,fins:2}},
+  {end:16,facade:"harbor",trim:3}];
+const skin = JSON.parse(JSON.stringify(withKit(plate,{sections:zones})));
+const fit = floors => fitFinishes(skin,"office",floors,false);
+assert.equal(fit(16),skin);
+assert.deepEqual(JSON.parse(JSON.stringify(readKit(skin).sections)),zones);
+assert.deepEqual(readKit(fit(22)).sections.map(s=>s.end),[4,13,22]);
+assert.deepEqual(readKit(fit(10)).sections.map(s=>s.end),[4,10]);
+assert.equal(fit(4).kit,undefined);
+assert.equal(fit(4).facade,"parkstone");
+for(const k of Object.keys(plate)) assert.deepEqual(fit(22)[k],plate[k]);
+const legacy = {kit:"prewar"};
+assert.equal(fitFinishes(legacy,"office",10,false),legacy);
+assert.deepEqual(readKit({kit:"bw:skin:1:{"}).sections,[]);
+const project = {bbl:"x",use:"office",floors:16,year:2026,cov:.75,shops:false,design:skin};
+const planned = deskItem(project,lots,1,1);
+const [building] = dynItems({month:5,citySeed:1,holdings:{},developments:{x:{...project,startM:0,deliverM:10,coverage:.75}}},lots);
+const [complete] = dynItems({month:11,citySeed:1,holdings:{},built:{x:{...project,class:"office",yearBuilt:2026,mix:{retail:0}}}},lots);
+assert.deepEqual(planned.design.sections,readKit(skin).sections);
+assert.deepEqual(building.design,planned.design);
+assert.deepEqual(complete,planned);
+console.log("PASS section resizing, saved kit, legacy fallback and preview/construction/completion parity");

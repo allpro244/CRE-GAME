@@ -92,7 +92,15 @@ void fragment() {
 		vec2 sz = vec2(0.25 + 0.6 * hash(id + 3.1), 0.25 + 0.6 * hash(id + 7.7));
 		vec2 o = vec2(hash(id + 1.3), hash(id + 2.9)) * (1.0 - sz);
 		vec2 e = min(f - o, o + sz - f);
-		float inside = step(0.0, min(e.x, e.y));
+		// Filter the tar seam in metres, including at oblique angles.
+		float edge_m = min(e.x * 9.0, e.y * 5.5);
+		float px = max(0.006, length(fwidth(wp.xz)) * 0.5);
+		float inside = smoothstep(-px, px, edge_m);
+		if (h < 0.15) {
+			float seal = (1.0 - smoothstep(0.015, 0.04 + px, abs(edge_m))) * min(1.0, 0.04 / px);
+			col *= 1.0 - 0.38 * seal;
+			rough = mix(rough, 0.52, seal);
+		}
 		if (h < 0.1) { col = mix(col, col * 0.8, inside); rough = mix(rough, 0.7, inside); }
 		else if (h < 0.15) { col = mix(col, col * 1.07 + 0.01, inside); }
 		// sealed cracks: thin dark lines along noise iso-lines
@@ -123,7 +131,12 @@ void fragment() {
 		vec2 cell = floor(fu);
 		vec2 f = fract(fu);
 		float jd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 1.5;
-		float joint = 1.0 - smoothstep(0.004, 0.014, jd);
+		float footprint_m = max(0.004, length(fwidth(UV)) * 0.5);
+		float joint = (1.0 - smoothstep(0.004, 0.014 + footprint_m, jd)) * min(1.0, 0.014 / footprint_m);
+		// Rain collects fines along panel edges. Keep the broad stain
+		// visible a little longer than the narrow expansion joint.
+		float fines = (1.0 - smoothstep(0.0, 0.14, jd)) * smoothstep(0.24, 0.72, n3);
+		col *= 1.0 - vec3(0.14, 0.16, 0.19) * fines * (1.0 - smoothstep(0.06, 0.32, footprint_m));
 		float margin = smoothstep(0.02, 0.05, jd) * (1.0 - smoothstep(0.05, 0.09, jd));
 		float age = hash(cell);
 		col *= age > 0.88 ? 1.13 : (age < 0.1 ? 0.88 : 0.96 + 0.08 * hash(cell + 2.1));
@@ -133,7 +146,7 @@ void fragment() {
 			col *= 1.0 - (1.0 - smoothstep(0.0, 0.012, cr)) * 0.5;
 		}
 		if (hash(cell + 9.7) < 0.1) {
-			col *= 1.0 - 0.18 * smoothstep(0.5, 0.0, length(f - vec2(hash(cell + 1.0), hash(cell + 2.0))));
+			col *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.5, length(f - vec2(hash(cell + 1.0), hash(cell + 2.0)))));
 		}
 		col *= 1.0 - joint * 0.5;
 		rough = mix(rough, 0.92, joint);

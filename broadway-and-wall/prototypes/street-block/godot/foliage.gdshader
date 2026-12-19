@@ -34,14 +34,19 @@ void fragment() {
 			vec2 d = g - o;
 			d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * d;
 			// a leaf: an ellipse pointed at both ends
-			float e = length(d / vec2(0.62, 0.3));
+			float e = length(d / vec2(0.69, 0.365));
 			float pt = abs(d.x) / 0.62;
 			float inside = 1.0 - smoothstep(0.85, 1.0, e + pt * pt * 0.25);
 			if (inside > best) { best = inside; shade = r; }
 		}
 	}
 	// clumps thin toward the rim of the card
-	float keep = step(rim, 0.95 - 0.35 * h1(id * 1.3));
+	float keep = step(rim, 0.98 - 0.26 * h1(id * 1.3));
+	// Resolve distant leaves as clusters. Leave gaps at the edges and
+	// let the seasonal mask strip the whole cluster in winter.
+	float cluster = smoothstep(0.38, 1.25, length(fwidth(g)));
+	float core = 1.0 - smoothstep(0.38, 0.82, rim);
+	best = max(best, cluster * core * 0.78);
 	// winter strips the crown leaf by leaf: the leaves whose shade is under the fall go first
 	float fall = smoothstep(0.62, 0.95, city_season);
 	keep *= step(fall * 1.05, shade);
@@ -64,12 +69,13 @@ void fragment() {
 	float leafa = best * keep;
 	ALPHA = max(leafa, twig * fall);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	vec3 col = leaf.rgb * tint * (0.75 + 0.5 * shade);
+	float sunlit = mix(shade, 0.5, cluster);
+	vec3 col = leaf.rgb * tint * (0.78 + 0.42 * sunlit) * (1.0 - 0.18 * core);
 	// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
 	col = mix(col * vec3(1.05, 1.15, 0.7), col, smoothstep(0.0, 0.22, city_season));
-	float turn = smoothstep(0.35, 0.62, city_season + (shade - 0.5) * 0.25);
-	vec3 autumn = mix(vec3(0.75, 0.52, 0.1), vec3(0.62, 0.2, 0.06), h1(id * 2.1 + shade));
-	col = mix(col, autumn * (0.8 + 0.3 * shade), turn);
+	float turn = smoothstep(0.35, 0.62, city_season + (sunlit - 0.5) * 0.16);
+	vec3 autumn = mix(vec3(0.75, 0.52, 0.1), vec3(0.62, 0.2, 0.06), mix(h1(id * 2.1 + shade), 0.46, cluster));
+	col = mix(col, autumn * tint * (0.73 + 0.25 * sunlit) * (1.0 - 0.2 * core), turn);
 	// the lower, inner side of the crown is in its own shade
 	col *= mix(0.7, 1.05, clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
 	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * fall);   // bare wood, grey-brown

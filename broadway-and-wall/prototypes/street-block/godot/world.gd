@@ -621,44 +621,43 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 			mb.quad(mat, g3(q.x, q.y, y0), g3(oq.x, oq.y, y0), g3(oq.x, oq.y, y1), g3(q.x, q.y, y1), Vector3(t.x, 0, -t.y), ZUV, Vector2.ZERO, col)
 
 
-# Shop awnings along one street wall: one per shopfront unit (or one long one), canvas on a frame:
-# from the wall below the sign band out ~1.4 m and down, sagging a little between the arms, a
-# valance hanging from the front edge. Pattern by tenant: plain, striped, striped and scalloped.
-func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bool, fh := FLOOR_M, vac := 0.0, seed := 0.0) -> void:
-	if long and vac > 0.5:
-		return
+# Follow the shop grid in ground_floor(). Permanent pilasters
+# stay in place between leases.
+func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, vac: float, seed: float) -> void:
 	var e := q - p
 	var L := e.length()
+	if L < 3.5:
+		return
 	var t := e / L
 	var n := Vector2(e.y, -e.x) / L
-	var nb: float = max(1.0, floor(L / bay_m))
-	long = long and nb <= 1.0   # one canvas across many tenants never happens: one per shop unless a single unit
+	var nb := unit_count(L)
 	var b := L / nb
-	var yi := fh * 0.77
-	var dep := 1.45
-	var drop := 0.7
-	var val := 0.3
-	var spans := []
-	if long:
-		spans.append(Vector2(0.3, L - 0.3))
-	else:
-		for k in int(nb):
-			# inside the unit's own opening: walls.gdshader puts the shopfront's frame 0.42 m in from
-			# each unit edge, so the canvas stops short of it and never crosses a pier or mullion
-			spans.append(Vector2(k * b + 0.5, (k + 1) * b - 0.5))
+	var fh: float = si.fh
+	# Stop the pilasters under the lower moulding. The sign band
+	# remains uninterrupted for tenants spanning multiple bays.
+	for j in range(1,nb):
+		_relief(mb,p,t,j*b,0.22,0.0,fh*0.775,0.11,trim)
+	# Shorter shopfronts take a shallower canopy. The hem stays above
+	# the sidewalk and the brackets stay above the door opening.
+	var yi := fh * 0.775 - 0.045
+	var room := yi - 2.36
+	if room < 0.25 or si.awn <= 0.0:
+		return
+	var val := minf(0.24, room*0.38)
+	var drop := minf(0.58, room-val)
 	var n3 := Vector3(n.x, 0, -n.y)
 	var t3 := Vector3(t.x, 0, -t.y)
-	for si_ in spans.size():
-		var sp: Vector2 = spans[si_]
-		var pat := 0 if _h("%.1f,%.1f" % [p.x, p.y]) < 0.5 else 1
-		if not long:
-			if _unit_vacant(vac, seed, si_):
-				continue   # an empty unit (walls.gdshader draws it with the same rule)
-			var hk := _h("%d,awn,%.1f,%.1f" % [si_, p.x, p.y])   # the unit first: String.hash of strings differing only at the end barely differs
-			if hk < 0.22:
-				continue   # this tenant has no awning
-			col = _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
-			pat = 0 if hk < 0.55 else (1 if hk < 0.8 else 2)
+	for si_ in nb:
+		if _unit_vacant(vac,seed,si_):
+			continue
+		var key := "%d,awn,%.1f,%.1f" % [si_,p.x,p.y]
+		if _h(key) >= float(si.awn):
+			continue
+		var hk := _h("cloth,"+key)
+		var col := _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
+		var pat := 0 if hk<0.63 else (1 if hk<0.88 else 2)
+		var dep := minf(1.5,0.76+1.5*drop)*(0.85+0.15*_h("reach,"+key))
+		var sp := Vector2(si_*b+0.5,(si_+1)*b-0.5)
 		var cc := Color(col.r, col.g, col.b, pat / 255.0)
 		var w := sp.y - sp.x
 		# the camera guard's boxes (eye_outside): the canvas from the wall out to its valance
@@ -693,7 +692,7 @@ func _awnings(mb: MB, p: Vector2, q: Vector2, bay_m: float, col: Color, long: bo
 		_bar(mb, g3(w0.x, w0.y, yi + 0.02) + n3 * 0.03, g3(w1.x, w1.y, yi + 0.02) + n3 * 0.03, 0.035, iron)
 		_bar(mb, g3(w0.x + n.x * dep, w0.y + n.y * dep, yi - drop - 0.02), g3(w1.x + n.x * dep, w1.y + n.y * dep, yi - drop - 0.02), 0.03, iron)
 		for wa: Vector2 in [w0, w1]:
-			_bar(mb, g3(wa.x, wa.y, yi - 0.55) + n3 * 0.02, g3(wa.x + n.x * dep, wa.y + n.y * dep, yi - drop - 0.02), 0.025, iron)   # the folding arm, from a bracket below
+			_bar(mb, g3(wa.x, wa.y, yi - drop * 0.70) + n3 * 0.02, g3(wa.x + n.x * dep, wa.y + n.y * dep, yi - drop - 0.02), 0.025, iron)   # the folding arm, from a bracket below
 		# the side cheeks
 		for side in [0, 1]:
 			var a := p + t * (sp.x if side == 0 else sp.y)
@@ -2215,14 +2214,13 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if any:
 			_band(mb, ring, shopw, si["fh"] * 0.98, si["fh"] * 0.98 + 0.32, 0.22, bc * 0.95, 4)
 			# the fascia's lower moulding: a small ledge between the sign board and the glass
-			_band(mb, ring, shopw, si["fh"] * 0.775, si["fh"] * 0.79, 0.09, bc * 0.85, 4)
+			_band(mb, ring, shopw, si["fh"] * 0.775, si["fh"] * 0.79, 0.14, bc.lerp(Color(0.035,0.042,0.048),0.64), 0, true)
 	# shop awnings on the shopfront walls
-	if base < 0.5 and top > FLOOR_M * 1.4 and tint.b < si["awn"]:
-		var ac := _lin(AWNINGS[int(tint.r * 97.0) % AWNINGS.size()])
+	if base < 0.5 and top > FLOOR_M * 1.4 and top >= float(si.fh):
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
-				_awnings(mb, ring[i], ring[(i + 1) % N], 5.6, ac, fposmod(tint.g * 7.0, 1.0) < 0.3, si["fh"], roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
+				_shop_front(mb, ring[i], ring[(i + 1) % N], si, bc, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
 	_roof(mb, ring, top, tint, fam, year, bbl, vid, deck)
 
 
@@ -2364,12 +2362,14 @@ var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty 
 # the building's shop units that have no tenant. Empty units draw papered, whitewashed or shuttered
 # glass or a bare room, a painted-out fascia and no awning; only the lots that changed are rebuilt.
 # THE rule for which shop units stand empty, shared by walls.gdshader (the same arithmetic on the
-# vertex flag), _awnings, and signs.gd: units are numbered along each street wall, unit_count() of
+# vertex flag), _shop_front, and signs.gd: units are numbered along each street wall, unit_count() of
 # them; unit si is empty when fract((si + 1) * 0.618034 + seed) < the building's vacant share.
 const SHOP_UNIT_M := 5.6
 
 static func unit_count(wall_len: float) -> int:
-	return maxi(1, floori(wall_len / SHOP_UNIT_M))
+	# Vector2 length is single precision. Allow a millimetre at exact
+	# multiples (11.2 m rounds down), as in walls.gdshader.
+	return maxi(1, floori((wall_len + 0.001) / SHOP_UNIT_M))
 
 
 static func _unit_vacant(vac: float, seed: float, si: int) -> bool:

@@ -41,7 +41,7 @@ var fonts: Array = []
 # fh * 0.79 to fh, fh the family's ground-floor height); the names are lettered on it, one per
 # shopfront bay (the wall split into bays of ~5.6 m), centred.
 const BAND_LO := 0.79
-const BAY_M := 5.6
+const World = preload("res://world.gd")
 const G_SHOP := 1
 const INK_SETS := [Color(0.93, 0.8, 0.45), Color(0.97, 0.95, 0.9), Color(0.92, 0.88, 0.72), Color(0.82, 0.62, 0.28), Color(0.96, 0.96, 0.96)]
 var last_items: Array = []
@@ -263,7 +263,7 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				var g := (gk & 15) if L >= longest - 0.01 else (gk >> 4)
 				if g != G_SHOP or L < 3.5:
 					continue
-				var ns := maxi(1, int(floor(L / BAY_M)))
+				var ns := World.unit_count(L)
 				var sb := L / ns
 				var bas := _basis_out(nrm)
 				var y0 := fh * BAND_LO

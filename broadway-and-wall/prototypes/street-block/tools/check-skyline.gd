@@ -188,6 +188,11 @@ func run() -> void:
 			assert(absf(plane.distance_to(point))<0.002)
 			folds_at_rim+=1
 	assert(folds_at_rim>16)
+	for j in panels.v.size():
+		if is_equal_approx(panels.v[j].y,actual.shoulder):
+			assert(absf(panels.n[j].y)<0.0001)
+		elif panels.v[j].y>actual.shoulder+1.0:
+			assert(panels.n[j].y>0.0)
 	for i in 4:
 		var at := World.g3(plate[i].x,plate[i].y,actual.shoulder)
 		var joined := 0

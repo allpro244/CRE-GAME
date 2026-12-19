@@ -202,6 +202,16 @@ class MB:
 		for k in 6:
 			vn.push_back(n); vu2.push_back(uv2); vc.push_back(col)
 
+	# Match the shaft at the bottom of the last wall quad. Interpolation
+	# then brings in the roof tilt gradually, preserving each bay's azimuth.
+	func shoulder_normals(y: float) -> void:
+		var normals: PackedVector3Array = _cur["n"]
+		var uv: PackedVector2Array = _cur["uv"]
+		for i in range(normals.size()-6,normals.size()):
+			if is_equal_approx(uv[i].y,y):
+				var n := normals[i]
+				normals[i] = Vector3(n.x,0,n.z).normalized()
+
 	# Only smooth the four-segment curve created by _cornered. Leave
 	# the long panes planar and preserve the creases of faceted walls.
 	func curve_normals(left: Vector3, right: Vector3) -> void:
@@ -1631,6 +1641,7 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 							var upper_normal := (g3(v.x,v.y,z)-foot).cross(high_u-foot).normalized()
 							mb.wquad(wall_mat,foot,g3(v.x,v.y,z),high_v,high_u,upper_normal,
 								[Vector2(0,z),Vector2(d,z),Vector2(d,high_v.y),Vector2(0,high_u.y)],Vector2(d,rake.peak),col,data,finish)
+						mb.shoulder_normals(z)
 						if not folded:
 							var joint := (u+v)*0.5
 							if detailed: _finish("FoldEdge",g3(joint.x,joint.y,y),(v-u)/d,d,1,trim.linear_to_srgb())
@@ -3283,6 +3294,7 @@ func _raked_face(mb: MB, p: Vector2, q: Vector2, profile: Dictionary, i: int, co
 	mb.wquad(wall_mat,a,b,c,d,normal,
 		[Vector2(0,y),Vector2(length,y),Vector2(length,c.y),Vector2(0,d.y)],
 		Vector2(length,peak),col,data,finish)
+	mb.shoulder_normals(y)
 	var rail := c-d
 	var up := normal.cross(rail).normalized()
 	if not finish_batch.has("FoldEdge"): finish_batch["FoldEdge"]=[]

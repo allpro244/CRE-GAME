@@ -255,3 +255,9 @@ export const STAB_LTV = 0.65;
 // the rate's level and volatility, which this constant does not — open.]
 export const CAP_PREMIUM_PCT = 0.0125;
 export const capPremiumOn = (notional: number): number => Math.round(notional * CAP_PREMIUM_PCT);
+
+/** Inclusive quarter end, matching playerloans::covenant_test_month (January = 0).
+ * Rendering cannot loop on a native read. A cache miss returns false until the page yields. */
+export function nextCovenantTestMonth(month: number): number {
+  return month + 2 - month % 3;
+}

@@ -2,6 +2,11 @@
 
 Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?ui=next`).
 
+## Career stress follow-up (2026-12-18)
+
+- [ ] Replay a full century on the patched desktop build. Compare rival acquisition prices with underwriting and review defaults, auctions and foreclosures. The automated ownership check covers player and rival portfolios only.
+- [ ] Exercise a fund that charges fees and verify its fee entries against both sides of the ledger. Confirm native UI save recovery under load and check frame time and memory on Windows.
+
 ## Standing numbers moved while nobody was running the report (2026-12-09)
 `pnpm baseline:check` had not been run to the end for ~111 PRs (it took 50+ min; now ~17 min in parallel). Against the old record (19657cfb, 6 seeds x 300 months), main at 2110ba8 moved these; BASELINE.json was then regenerated so the next move shows. Each is unexplained until someone measures it:
 - [ ] Two rails now bind: industrial vacancy at its floor 8.3% of months (was 1%), industrial occupancy at its cap 11.7% (was 1.3%). A rail that binds in normal play is fake number five: find the mechanism it stands in for.

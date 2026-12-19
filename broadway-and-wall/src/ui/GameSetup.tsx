@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useStore, pendingGoal } from "@/state/store";
 import { START_CASH_CHOICES } from "@/shared/types";
-import { competitorOpeningTable } from "@/iface/gen/rivals";
+import type { competitorOpeningTable } from "@/iface/gen/rivals";
 import { openingRank } from "@/shared/rivals";
 import type { GameSetup, FieldChoice, HomeChoice, RivalCapital } from "@/shared/types/engine/setup";
 import { DEFAULT_SETUP, FIELDS, HOME_OPTIONS, RIVAL_CAPITAL, CLOCK_OPTIONS, CASH_MIN, CASH_MAX, SANDBOX_CASH } from "@/shared/setup";
-import { generateFirmName } from "@/iface/gen/firm";
+import { nativeEngine } from "@/godot/engineClient";
+import { setupRead } from "@/state/nativeNewGame";
 import { setupCity, currentSize, currentDev, currentCash0 } from "@/state/city";
 import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
 import { drawPlatOffThread } from "@/state/platClient";
@@ -92,6 +93,35 @@ interface Draft {
   firmName: string; sandbox: boolean; ironman: boolean; clock: NonNullable<GameSetup["clock"]>; seed: number;
 }
 
+function useSetupRead<T>(name: Parameters<typeof setupRead>[0], args: unknown[]) {
+  const key = JSON.stringify(args);
+  const [reply, setReply] = useState<{ key: string; value: T }>();
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (!nativeEngine.ready()) return;
+      void setupRead<T>(name, JSON.parse(key)).then(value => {
+        if (active) setReply({ key, value });
+      }).catch(error => console.warn("Setup read failed", name, error));
+    };
+    const unsubscribe = nativeEngine.subscribe(refresh);
+    refresh();
+    return () => { active = false; unsubscribe(); };
+  }, [key, name]);
+  return reply?.key === key ? reply.value : undefined;
+}
+
+function capitalFromText(text: string) {
+  const match = /^\$?\s*(\d+\.?\d*|\.\d+)\s*m?$/i.exec(text.trim());
+  const dollars = match ? Number(match[1]) * 1e6 : NaN;
+  return dollars >= CASH_MIN && dollars <= CASH_MAX ? Math.round(dollars / 50_000) * 50_000 : null;
+}
+
+function seedFromText(text: string) {
+  const n = Number(text);
+  return /^\d+$/.test(text.trim()) && n > 0 && n <= 0xffffffff ? n : null;
+}
+
 export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const phase = useStore((s) => s.phase);
   const startRun = useStore((s) => s.startRun);
@@ -114,7 +144,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const isWritten = !!cities.find((c) => c.id === d.island)?.extents;
   const pickIsland = (id: string) => up({ island: id, size: currentSize(id), dev: currentDev(id) });
 
-  const [cashText, setCashText] = useState("");
+  const [cashText, setCashText] = useState<string | null>(null);
   const [seedText, setSeedText] = useState(String(d.seed));
   useEffect(() => setSeedText(String(d.seed)), [d.seed]);
 
@@ -136,6 +166,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const platFresh = plat?.key === platKey;
   const customCash = !START_CASH_CHOICES.includes(d.cash0 as never);
 
+  const badSeed = seedFromText(seedText) === null;
+  const badCash = !d.sandbox && cashText !== null && capitalFromText(cashText) === null;
   const randomiseAll = () => {
     const r = Math.random;
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
@@ -152,19 +184,19 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
       seed: randomSeed(),
       sandbox: false,
     });
-    setCashText("");
+    setCashText(null);
   };
 
   const islandWord = cityName(d.island, d.seed) || cities.find((c) => c.id === d.island)?.name || "the island";
-  const firmPlaceholder = generateFirmName(d.seed).name;
+  const firmPlaceholder = useSetupRead<{ name: string }>("generateFirmName", [d.seed])?.name ?? "";
   const extents = extentList();
   const sizeName = isWritten ? extents.find((e) => e.id === d.size)?.name : sizes.find((s) => s.id === d.size)?.name;
   const devIdx = Math.max(0, devs.findIndex((x) => x.id === d.dev));
   const devName = devs[devIdx]?.name;
   const opening = d.sandbox ? SANDBOX_CASH : d.cash0;
   // the table Rust answers (rivals.ts competitorOpeningTable, through the switch), ranked as competitorOpeningRange does
-  const { rankBy, ...cr } = competitorOpeningTable(d.size, d.field, d.rivalCapital);
-  const rank = openingRank(rankBy, opening);
+  const cr = useSetupRead<ReturnType<typeof competitorOpeningTable>>("competitorOpeningTable", [d.size, d.field, d.rivalCapital]);
+  const rank = cr ? openingRank(cr.rankBy, opening) : 0;
 
   const summary = [
     d.field !== "standard" ? "before the opportunity funds" : null,
@@ -174,13 +206,14 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   ].filter(Boolean).join(" · ");
 
   const breakGround = () => {
+    if (badCash || badSeed) return;
     pendingGoal.id = null;
     const setup: Partial<GameSetup> = {
       field: d.field, inherit: d.inherit, home: d.home,
       rivalCapital: d.rivalCapital === "medium" ? undefined : d.rivalCapital,
       // a written-down city's parks are real: the choice only applies to a generated island
       parks: d.parks === "medium" || isWritten ? undefined : d.parks,
-      firmName: d.firmName.trim() || undefined, sandbox: d.sandbox, clock: d.clock,
+      firmName: d.firmName.trim() || firmPlaceholder || undefined, sandbox: d.sandbox, clock: d.clock,
       ironman: d.ironman && !d.sandbox ? true : undefined,
     };
     void startRun(d.island, d.size, d.dev, d.cash0, setup, d.seed);
@@ -252,17 +285,20 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           ))}
           {row("Capital", (
             <div className="hs-inline">
-              {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(""); }, "Opening capital")}
+              {seg(START_CASH_CHOICES.map((v) => ({ id: v, label: shortUsd(v), disabled: d.sandbox })), customCash || d.sandbox ? -1 : d.cash0, (v) => { up({ cash0: v }); setCashText(null); }, "Opening capital")}
               <input id="setup-cash" className={"hs-input mono" + (customCash ? " on" : "")} inputMode="decimal" disabled={d.sandbox}
                 placeholder={`$${CASH_MIN / 1e6}–${CASH_MAX / 1e6}M`} aria-label="Custom capital in $M"
-                value={cashText} onChange={(e) => {
+                aria-invalid={badCash} value={cashText ?? ""} onChange={(e) => {
                   setCashText(e.target.value);
-                  const m = Number(e.target.value.replace(/[$,m\s]/gi, ""));
-                  if (Number.isFinite(m) && m > 0) up({ cash0: Math.round(Math.max(CASH_MIN, Math.min(CASH_MAX, m * 1e6)) / 50_000) * 50_000 });
+                  const cash0 = capitalFromText(e.target.value);
+                  if (cash0 !== null) up({ cash0 });
+                }}
+                onBlur={() => {
+                  if (cashText !== null && !badCash) setCashText(String(d.cash0 / 1e6));
                 }} />
             </div>
           ), <>
-            {d.sandbox ? `Sandbox: ${usd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `${usd(d.cash0)}.`}
+            {badCash ? `Enter ${CASH_MIN / 1e6}–${CASH_MAX / 1e6} million or choose a preset.` : d.sandbox ? `Sandbox: ${usd(SANDBOX_CASH)}.` : CASH_NOTE[d.cash0] ?? `${usd(d.cash0)}.`}
             {!isWritten && platFresh && plat?.prices ? <> A typical building here is about <b>{usd(plat.prices.mid.building)}</b>.</> : null}
           </>)}
           {row("Family book", (
@@ -277,7 +313,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <div className="hs-sec">The street</div>
           {row("Rivals", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "The incumbents"), FIELD_LINE[d.field])}
           {row("Their cash", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their cash"),
-            <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1} firms</b>. In play, Size rank counts every owner on the street: the firms, and the families, funds and institutions besides.</span>)}
+            cr ? <span id="setup-mix">{cr.firms} property firms in town. A typical one brings {usd(cr.typical)}; you open <b>{nth(rank)} of {cr.firms + 1} firms</b>. In play, Size rank counts every owner on the street: the firms, and the families, funds and institutions besides.</span> : "Waiting for the opening market…")}
 
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>
@@ -318,23 +354,23 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                   <dt>Firm</dt><dd>{d.firmName.trim() || firmPlaceholder}</dd>
                   <dt>Capital</dt><dd className="mono">{shortUsd(opening)}</dd>
                   <dt>Family book</dt><dd>{d.inherit ? `${d.inherit} buildings · ${HOME_LABEL[d.home].toLowerCase()}` : "none"}</dd>
-                  <dt>Rivals</dt><dd>{cr.firms} firms · you open {nth(rank)}</dd>
+                  <dt>Rivals</dt><dd>{cr ? <>{cr.firms} firms · you open {nth(rank)}</> : "—"}</dd>
                 </dl>
                 <div className="hs-card-rule" />
                 <div className="hs-card-k">Seed</div>
                 <div className="hs-inline">
-                  <input id="setup-seed-in" className="hs-input mono" inputMode="numeric" value={seedText} aria-label="Seed"
+                  <input id="setup-seed-in" className="hs-input mono" inputMode="numeric" aria-invalid={badSeed} value={seedText} aria-label="Seed"
                     onChange={(e) => {
                       setSeedText(e.target.value);
-                      const n = Number(e.target.value.replace(/\D/g, ""));
-                      if (Number.isFinite(n) && n > 0 && n <= 0xffffffff) setD((x) => ({ ...x, seed: n >>> 0 }));
+                      const seed = seedFromText(e.target.value);
+                      if (seed !== null) up({ seed });
                     }} />
                   <button type="button" className="hs-btn" onClick={() => up({ seed: randomSeed() })}>New</button>
-                  <button type="button" className="hs-btn" onClick={() => { try { void navigator.clipboard?.writeText(String(d.seed)); } catch { /* no clipboard */ } }}>Copy</button>
+                  <button type="button" className="hs-btn" disabled={badSeed} onClick={() => { try { void navigator.clipboard?.writeText(String(d.seed)); } catch { /* no clipboard */ } }}>Copy</button>
                 </div>
                 {/* playtest P9: the seed draws the map only; the market is dealt fresh each game
                     (owner, Oct 2026: "the economy random every single time"; store.ts startRun) */}
-                <div className="hs-card-note">The same seed draws the same town. The market in it is new each game.</div>
+                <div className="hs-card-note">{badSeed ? "Enter a whole number from 1 to 4294967295." : "The same seed draws the same town. The market in it is new each game."}</div>
               </div>
         </aside>
       </div>
@@ -351,9 +387,9 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           </span>
         </div>
         <div className="setup-foot-act">
-          <button type="button" className="setup-btn" onClick={() => { setD(fresh()); setCashText(""); }}>Standard game</button>
+          <button type="button" className="setup-btn" onClick={() => { setD(fresh()); setCashText(null); }}>Standard game</button>
           <button type="button" className="setup-btn" onClick={randomiseAll}>Randomise</button>
-          <button className="start-go" disabled={phase !== "menu"} onClick={breakGround}>Break ground ▸</button>
+          <button className="start-go" disabled={phase !== "menu" || badSeed || badCash} onClick={breakGround}>Break ground ▸</button>
         </div>
       </div>
     </div>

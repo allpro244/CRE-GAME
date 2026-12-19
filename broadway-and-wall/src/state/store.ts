@@ -37,7 +37,6 @@ import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopm
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { usd as usdShort, usdSigned } from "@/ui/format";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
-import { generateFirmName } from "@/iface/gen/firm";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
 import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
@@ -50,7 +49,7 @@ import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, se
 import { cityList, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
-import { nativeNewGame, nativeNewGameOn } from "@/state/nativeNewGame";
+import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
@@ -2977,7 +2976,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // replayed seed is the same town in a world nobody has seen (owner,
       // Oct 2026: the economy random every single time). The firm keeps the
       // name the setup page showed for this seed.
-      if (!setup.firmName) setup.firmName = generateFirmName(seed).name;
+      if (!setup.firmName && nativeEngine.ready()) setup.firmName = (await setupRead<{ name: string }>("generateFirmName", [seed])).name;
       // (the PC benchmark pins it, so its months are the same months every run: src/godot/bench.ts)
       const runSeed = benchRunSeed() ?? ((crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0);
       // the town and its opening market, dealt together off the page's thread

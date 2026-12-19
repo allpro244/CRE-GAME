@@ -149,7 +149,7 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let deposits = incoming_deposits(s, bbl);
     let base = BuyQuote { equity: price + closing - deposits, deposits, bind: "none", uw_basis: price, ..Default::default() };
     let Some(rec) = rec.filter(|_| product != "cash") else { return base };
-    let prod = qt::product_by_id(product).unwrap_or_else(|| qt::products().next().unwrap());
+    let Some(prod) = qt::product_by_id(product).filter(|p| !p.mezz) else { return BuyQuote { bind: "closed", ..base }; };
     let grade = conveyed_grade(s, &rec, bbl);
     let ltv0 = |s: &GameState| pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0);
     let no_loan = |s: &GameState, bind: &'static str, rate: f64| BuyQuote { rate_pct: rate, bind, ltv_cap: ltv0(s), ..base.clone() };

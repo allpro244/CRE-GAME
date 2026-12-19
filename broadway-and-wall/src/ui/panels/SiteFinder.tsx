@@ -40,9 +40,11 @@ export function SiteFinder() {
     const asks = new Map(game.listings.map((l) => [l.bbl, l.ask] as const));
     const listed: Row[] = [];
     let vacant = 0, pencilAtMarket = 0, pencilListed = 0, pencilTalks = 0;
-    const jobs = new Set((game.cityJobs ?? []).filter((j) => !j.orphaned).map((j) => j.bbl));
+    // Rust checks active jobs on the held state. Passing a JS Set here
+    // prevents the native call entirely (the optional argument is unsent).
     for (const bbl of Object.keys(parcels)) {
-      if (!isOpenSite(game, parcels, bbl, jobs)) continue;
+      const raw = parcels[bbl];
+      if (raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, bbl)) continue;
       const rec = resolveRec(parcels, game, bbl);
       if (!rec || rec.class !== "land" || rec.bldgArea > 0 || !(rec.lotArea > 0)) continue;
       vacant++;

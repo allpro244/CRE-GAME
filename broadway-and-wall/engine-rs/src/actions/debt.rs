@@ -438,7 +438,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     use crate::month::{balloon, playerquote as pq, quote as qt, refi, networth, playerloans, demand::money};
     let (Some(h), Some(rec)) = (s.holdings.get(bbl).cloned(), lots::resolve_rec(p, s, snap, bbl)) else { return Outcome::err("You don't own that.") };
     let release = refi::release(s, dv, p, snap, bbl);
-    let product = qt::product_by_id(product_id).unwrap_or_else(|| qt::products().next().unwrap());
+    let Some(product) = qt::product_by_id(product_id) else { return Outcome::err("Choose an available lender.") };
     let label = crate::month::tables::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == product.id).map_or("", |x| x.1);
     if product.mezz { return Outcome::err("Mezz is subordinate. Use Place mezz instead."); }
     if !pq::product_open(s, &product) {
@@ -530,7 +530,9 @@ fn lender_of(id: &str) -> &'static str {
 pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: f64) -> Outcome {
     use crate::month::{facility as fy, demand::money};
     with_town(s, |s, dv, p, snap| {
-        let pool: Vec<String> = bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+        if fy::duplicate_collateral(bbls) { return Outcome::err("Each deed can only be pledged once."); }
+        if bbls.iter().any(|b| s.holdings.get(b).is_none()) { return Outcome::err("You must own every pledged building."); }
+        let pool = bbls.to_vec();
         if pool.len() < 2 { return Outcome::err("Pledge at least 2 buildings."); }
         let quotes = fy::facility_quotes(s, dv, p, snap, &pool);
         let Some(q) = quotes.into_iter().find(|x| x.product_id == product_id) else { return Outcome::err("That lender does not offer facilities.") };

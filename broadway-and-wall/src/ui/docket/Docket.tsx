@@ -5,6 +5,7 @@
 // cards (ui/panels/modals.tsx); this rail is for everything that can wait a
 // beat but should not wait a season.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { buildDocket, SNOOZE_MONTHS, type DocketCat, type DocketItem } from "@/ui/docket/build";
@@ -38,10 +39,11 @@ export default function Docket() {
   const [showAll, setShowAll] = useState(false);
   const prevRef = useRef<{ month: number; keys: Set<string> } | null>(null);
 
+  const reads = useNativeReads();
   const items = useMemo<DocketItem[]>(() => {
     if (!game || game.gameOver) return [];
     return buildDocket(game, parcels, snooze, showAll);
-  }, [game, parcels, snooze, showAll]);
+  }, [reads, game, parcels, snooze, showAll]);
 
   // Pulse the header once when an advance lands a month that brought
   // something new — a snooze expiring or a re-render does not qualify.

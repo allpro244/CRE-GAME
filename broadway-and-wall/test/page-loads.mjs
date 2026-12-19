@@ -102,6 +102,27 @@ for (const ui of ["classic"]) {
   if (errors.length) done(1, `page-loads: FAIL (${ui}) — the page threw on load:\n  ${errors.join("\n  ")}`);
   if (!setup) done(1, `page-loads: FAIL (${ui}) — no setup screen after ${WAIT_MS / 1000} s`);
   const setupS = ((Date.now() - t0) / 1000).toFixed(1);
+  // Exercise React's input handlers. An invalid edit used to leave the previous value
+  // active, so Break ground could start a different town or bankroll than the one shown.
+  const edit = async (id, value, blocked) => {
+    const response = await send("Runtime.evaluate", { returnByValue: true, awaitPromise: true, expression: `(async () => {
+      const input = document.getElementById(${JSON.stringify(id)});
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return document.querySelector(".start-go").disabled;
+    })()` });
+    if (response?.result?.value !== blocked) done(1, `page-loads: FAIL — ${id}=${value}, expected blocked=${blocked}`);
+  };
+  await edit("setup-cash", "7.35", false);
+  await edit("setup-cash", "-2", true);
+  await edit("setup-seed-in", "0", true);
+  await edit("setup-cash", "0.5", true);
+  await edit("setup-seed-in", "4294967296", true);
+  await edit("setup-seed-in", "1.2", true);
+  await edit("setup-seed-in", "4294967295", false);
+  await edit("setup-cash", "", true);
+  await edit("setup-cash", "20", false);
   await send("Runtime.evaluate", { expression: `[...document.querySelectorAll("button")].find((b) => /Break ground/.test(b.textContent))?.click()` });
   let st = null;
   for (const t1 = Date.now(); Date.now() - t1 < WAIT_MS && !errors.length; await sleep(250)) {

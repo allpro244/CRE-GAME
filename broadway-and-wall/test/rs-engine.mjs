@@ -288,6 +288,14 @@ export async function rsEngine(dir = typedDir(), { copy = false } = {}) {
       if (current === g) current = s;
       return s;
     },
+    /** Round-trip the exact native payload. Parsing through JS first changes
+     * decimal tokens in untyped fields and invalidates byte-level comparisons. */
+    checkpoint(s) { hold(s); return rs.state_held(); },
+    restoreCheckpoint(text) {
+      const err = rs.state_hold(text);
+      if (err) fail("restoreCheckpoint", err);
+      return adopt(rs.state_held());
+    },
     /** the held state's text (a save writes it) */
     heldText: () => rs.state_held(),
   };

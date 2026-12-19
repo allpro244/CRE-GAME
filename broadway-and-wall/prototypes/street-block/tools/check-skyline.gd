@@ -31,6 +31,21 @@ func run() -> void:
 			profiles[profile] = true
 			assert(surface.v[i].y>=80.0 and surface.v[i].y<=84.5)
 		assert(profiles.has(expected) and profiles.has(6) and profiles.has(4))
+	# The planner may run out of room for an inset. Never lower the tower.
+	var counts := [0,0,0,0]
+	for i in 256:
+		var sample := volume("deco-"+str(i),1930,0)
+		for width in [9,36]:
+			sample.r2 = World._ring2([[0,0],[width,0],[width,36],[0,36]])
+			var plan: Dictionary = world._crown_plan(sample,"artdeco#midnight")
+			var tiers: Array = plan.get("tiers",[])
+			if width==36: counts[tiers.size()]+=1
+			else: assert(tiers.size()<=1)
+			if tiers.is_empty(): continue
+			assert(is_equal_approx(plan.cut,tiers[0][1]))
+			assert(is_equal_approx(tiers.back()[2],sample.height))
+	assert(counts.min()>0 and counts[2]+counts[3]<128)
+	print("PASS Art Deco height and setback distribution ",counts)
 	var selected := {}
 	for year in [1930, 1998]:
 		var count := 0

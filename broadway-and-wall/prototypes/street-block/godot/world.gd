@@ -824,7 +824,7 @@ func _ornament(mb: MB, p: Vector2, e: Vector2, base: float, top: float, roofed: 
 
 func _metropolitan(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: float,top: float,wall: Color,trim: Color,metal: Color,crown: bool) -> void:
 	var b := width/count
-	var brass := _lin("bc9863")
+	var brass := _lin("928574")
 	# Glazed spandrels link the steel windows into continuous vertical strips.
 	for j in count:
 		var x := b*(j+0.5)
@@ -2294,7 +2294,7 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 # 2 black tar with patched seams, 3 green roof, 4 terrace pavers, 5 aluminium-coated tar,
 # 6 black EPDM, 7 dark standing-seam metal (sheds). Tones kept apart so neighbours differ.
 const ROOF_TONES := {0: ["eceae4", "e2e2dc", "d6d8d6"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
-	3: ["ffffff"], 4: ["a8a090", "9c968c", "b4aa96"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["38393b", "404143"], 7: ["3e4246", "4a4e52", "34383c"]}
+	3: ["ffffff"], 4: ["a5a39d", "999894", "afaca5"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["515356", "57595b"], 7: ["3e4246", "4a4e52", "34383c"]}
 
 func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950, bbl := "", vid := -1, deck := -1) -> void:
 	var r := fposmod(tint.a * 13.7, 1.0)
@@ -2808,7 +2808,7 @@ func _build_cell(key: String) -> void:
 		if pitch!="":
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty(), false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
 		if crowned:
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
@@ -2990,7 +2990,12 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	var plan := {"tiers": tiers, "mansard": [], "screen": [], "source_vid": b.get("_i", -1)}
 	if kind in [FAC.K_DECO, FAC.K_TERRA] or (kind == FAC.K_STONE and r < 0.45):
 		# tiers of two floors, each set back from the one below
-		var n := 2 + int(r * 2.0) if kind == FAC.K_DECO else 1
+		var n := 1
+		# Reserve multiple setbacks for taller, broader Art Deco roofs.
+		if kind == FAC.K_DECO:
+			if r >= 0.64: return {}
+			if top >= 60.0 and side >= 18.0 and r < 0.28:
+				n = 3 if top >= 100.0 and side >= 28.0 and r < 0.08 else 2
 		var step: float = clamp(side * 0.09, 1.6, 3.2)
 		var cut := top - n * 2.0 * fh
 		if cut < top * 0.55:
@@ -3002,11 +3007,19 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 			var off := Geometry2D.offset_polygon(ring, -inset)
 			if off.is_empty() or _area(off[0]) < _area(ring) * 0.2:
 				break
+			# Long, narrow lots can pass the area test with no room for a usable floor.
+			if kind == FAC.K_DECO and Geometry2D.offset_polygon(off[0], -2.5).is_empty():
+				break
 			tiers.append([_ccw(off[0]), z, z + 2.0 * fh])
 			z += 2.0 * fh
 		if tiers.is_empty():
 			return {}
-		plan["cut"] = cut
+		# A narrow plate may only take the first inset. Keep its original roof elevation.
+		var lift := top - z
+		for tier in tiers:
+			tier[1] += lift
+			tier[2] += lift
+		plan["cut"] = cut + lift
 		if kind != FAC.K_DECO and r < 0.3:
 			plan["mansard"] = [tiers[tiers.size() - 1][0], z, 4.5, 2.0]
 		return plan
@@ -3046,41 +3059,32 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 
 
 func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office := false) -> void:
-	var deco: bool = style_info.get(fam, {}).get("kind", -1) == FAC.K_DECO
 	var nt: int = cp["tiers"].size()
 	for k in nt:
 		var t: Array = cp["tiers"][k]
 		# The index still contains the uncut upper storeys. Exclude just that
 		# volume from the setback's neighbour test, retaining adjoining wings.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, true, false, false, office)
-	if deco and nt > 0:
-		var tc: Color = style_info[fam]["trim"]
-		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
-		# piers rising past each setback's parapet, a finial on each, and the crown's spire or mast
-		for k in nt:
-			var t: Array = cp["tiers"][k]
-			_piers(mb, t[0], t[2] - 7.0, t[2] + 2.2, 4.8, 0.55, 0.35, tc * 1.05, metal)
-		var last: Array = cp["tiers"][nt - 1]
-		var c := _centroid(last[0])
-		if Geometry2D.is_point_in_polygon(c, last[0]) and tint.g < 0.65:
-			var side := sqrt(_area(last[0]))
-			_spire(mb, c, last[2], clamp(side * 0.35, 3.0, 7.0), clamp(side * 1.1, 10.0, 24.0), metal, tc * 1.05)
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, k == nt - 1, false, false, office)
 	if not cp["mansard"].is_empty():
 		var m: Array = cp["mansard"]
-		var col := _lin(["4a5058", "3e434a", "5f8f7e", "6b9a88"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
+		var col := _lin(["4a5058", "3e434a", "65736e", "78827b"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
 		_mansard(mb, m[0], m[1], m[2], m[3], col)
 	if not cp["screen"].is_empty():
 		var sc: Array = cp["screen"]
 		var all := []
 		for v in sc[0]: all.append(true)
 		var lc: Color = style_info.get(fam, {}).get("trim", _lin("9a9c9c"))
+		# Zinc plant rooms pick up a hint of the facade trim.
+		lc = _lin("abb0b3").lerp(lc, 0.22)
 		var profile := 7 if style_info[fam].curtain else 6
 		# The recessed exhaust band remains legible when the blades
 		# are too small to resolve. Keep the cap within the old height.
 		var hood: float = sc[2]-0.12
 		var grille := hood-minf(0.86,(sc[2]-sc[1])*0.23)
-		_band(mb,sc[0],all,sc[1],grille,0.14,lc,profile)
-		_band(mb,sc[0],all,grille,hood,0.04,lc*0.34,6)
+		var curb: float = sc[1]+0.28
+		_band(mb,sc[0],all,sc[1],curb,0.19,lc*0.62,4)
+		_band(mb,sc[0],all,curb,grille,0.14,lc,profile)
+		_band(mb,sc[0],all,grille,hood,0.04,lc*0.52,6)
 		_band(mb,sc[0],all,hood,sc[2],0.23,lc,4)
 
 
@@ -3978,7 +3982,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 		"spire", "mast":
 			if mid:
 				if crown == "spire":
-					_spire(mb, c, top, clamp(side * 0.3, 2.5, 6.0), clamp(side * 1.0, 9.0, 22.0), metal, trim)
+					_spire(mb, c, top, clamp(side * 0.055, 0.65, 1.55), clamp(side * 0.8, 9.0, 22.0), _lin("bbbfc1"), _lin("80878c"))
 				else:
 					_spire(mb, c, top, 0.6, clamp(side * 1.2, 14.0, 30.0), _lin("c8ccd0"), _lin("8a8e92"))
 		"lantern":
@@ -3987,7 +3991,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 			if not off.is_empty():
 				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "harbor", tint, false, false, true, G_NONE, year)
 		"chateau":
-			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "5f8f7e"][int(tint.g * 2.0) % 2]))
+			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "65736e"][int(tint.g * 2.0) % 2]))
 		"pinnacles":
 			_piers(mb, ring, top - 4.0, top + 2.6, 4.2, 0.55, 0.35, trim * 1.05, metal)
 		"helipad":

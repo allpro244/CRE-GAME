@@ -1362,7 +1362,7 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	Surf s = flat_surf(tint, mix(0.155,0.11 + 0.018 * tilt.y,resolved));
 	// Float glass on a unitized curtain wall can catch a narrow sun
 	// reflection on one panel while the adjacent panel misses it.
-	float alignment = c.kind == K_CURTAIN && !bronze_wall(c) ? 0.030 : 0.012;
+	float alignment = (c.kind == K_FINS || c.kind == K_DIAGRID || bronze_wall(c)) ? 0.008 : 0.012;
 	s.nm.xy += (tilt * alignment + bow * 0.010) * (0.5 * resolved / depth_scale);
 	// Dielectric outer lite. Leave reflections entirely to the renderer
 	// (probes, SSR or future traced rays). Only interior light uses emission.
@@ -2726,33 +2726,53 @@ void fragment() {
 		// Ease in at the noise floor, then use linear area coverage.
 		glass = max(glass, punched_glass*smoothstep(0.04,0.16,punched_glass));
 		float resolved = 1.0-smoothstep(0.25,0.75,max(pixel_x/c.b,pixel_y/c.fh));
-		bool sheet = c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || c.kind==K_MIDC || c.kind==K_RIBBON;
+		bool unitized = c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID;
+		bool sheet = unitized || c.kind==K_MIDC || c.kind==K_RIBBON;
 		float polish = sheet ? 1.0 : (c.office_use ? 0.72 : 0.30);
 		float coat = (c.smoked_lite ? 0.25 : polish) * glass;
-		// A coherent coating across the whole elevation. A warmer oxide
-		// layer on bronze units and cooler silver on low-iron glass.
-		vec3 oxide = bronze_wall(c) ? vec3(0.34,0.215,0.125) : mix(vec3(0.18,0.27,0.34),vec3(0.31,0.32,0.31),c.seed);
-		R.alb = mix(R.alb,oxide,0.12*coat);
-		R.metal = mix(R.metal,0.24,coat);
-		R.spec = mix(R.spec,0.99,coat);
-		R.rough = mix(R.rough,mix(0.155,0.088,resolved)+0.028*c.wear,coat);
-		vec2 bow = vec2(c.px/c.b,c.fv-0.5);
-		R.nm.xy += bow*vec2(0.009,0.005)*resolved*coat;
+		if (unitized) {
+			// The colour sits behind a dielectric pane. Preserve the existing
+			// bronze and smoked backing, and let the sky dominate at grazing angles.
+			bool bronze = bronze_wall(c);
+			float pane = 1.0-smoothstep(0.33,0.74,pixel_x/c.FD.w);
+			float polish_lod = min(pane,resolved);
+			float polish_rough = c.smoked_lite ? 0.125 : (bronze ? 0.095 : 0.065);
+			float pane_spec = c.smoked_lite ? 0.68 : (bronze ? 0.87 : (c.clear_lite ? 0.99 : 0.96));
+			float backing = (bronze || c.smoked_lite) ? 1.0 : (c.clear_lite ? 0.50 : 0.72);
+			R.alb *= mix(1.0,backing*(1.0-c.fres),glass);
+			R.spec = mix(R.spec,pane_spec,glass);
+			R.rough = mix(R.rough,mix(0.16,polish_rough,polish_lod)+0.028*c.wear,glass);
+			// coated_pane already bends each lite. A second bay-wide bend
+			// would split a single reflected silhouette across multiple panes.
+		} else {
+			// Retain the existing finish on punched windows and ribbon glazing.
+			vec3 oxide = mix(vec3(0.18,0.27,0.34),vec3(0.31,0.32,0.31),c.seed);
+			R.alb = mix(R.alb,oxide,0.12*coat);
+			R.metal = mix(R.metal,0.24,coat);
+			R.spec = mix(R.spec,0.99,coat);
+			R.rough = mix(R.rough,mix(0.155,0.088,resolved)+0.028*c.wear,coat);
+			vec2 bow = vec2(c.px/c.b,c.fv-0.5);
+			R.nm.xy += bow*vec2(0.009,0.005)*resolved*coat;
+		}
 		if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && top>14.0) {
 			vec3 wp = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
 			vec2 bend = (R.nm.xy*2.0-1.0)*mix(1.8,1.0,far);
 			vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
 			vec3 reflected = reflect(-vw,pane_normal);
 			vec4 local = district_reflection(wp,reflected,face_normal,R.rough);
-			// Preserve a broad highlight from the same sky as the main
-			// camera on misses. The directional light supplies the sun disc.
-			float near_horizon = exp(-abs(reflected.y)*7.0);
-			float glint = pow(max(dot(reflected,district_sun),0.0),96.0);
-			vec3 haze = district_horizon * (1.04+0.4*near_horizon);
-			haze += vec3(1.0,0.80,0.56)*glint*district_clear*2.4;
-			float sky_share = (0.26*near_horizon+0.46*glint*district_clear)*coat*district_mix;
-			float weight = local.a + sky_share*(1.0-local.a);
-			vec3 incident = mix(haze,local.rgb,local.a/max(weight,0.0001));
+			// On a miss, let Godot sample the weather cubemap and probes
+			// without laying a second, flat horizon over the curtain wall.
+			float weight = local.a;
+			vec3 incident = local.rgb;
+			if (!unitized) {
+				float near_horizon = exp(-abs(reflected.y)*7.0);
+				float glint = pow(max(dot(reflected,district_sun),0.0),96.0);
+				vec3 haze = district_horizon * (1.04+0.4*near_horizon);
+				haze += vec3(1.0,0.80,0.56)*glint*district_clear*2.4;
+				float sky_share = (0.26*near_horizon+0.46*glint*district_clear)*coat*district_mix;
+				weight += sky_share*(1.0-local.a);
+				incident = mix(haze,local.rgb,local.a/max(weight,0.0001));
+			}
 			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,28.0,top));
 		}
 	}

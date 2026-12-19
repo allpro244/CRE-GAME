@@ -1,0 +1,43 @@
+# Unedited viewport readbacks. Positions in the game payload's east/north metres.
+extends SceneTree
+const VIEWS = [
+	["downtown", -1720, -3790, 285, -1300, -3050, 52, 16.4],
+	["midtown", -1415, 1770, 193, -520, 2360, 108, 17.55],
+	["avenues", 790, 2380, 342, 490, 1810, 22, 14.5],
+	["harbor", -2220, -4020, 96, -1220, -3100, 91, 17.2],
+	["uptown", 1090, 1560, 221, 1510, 2410, 109, 17.9],
+]
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var payload = JSON.parse_string(FileAccess.get_file_as_string("/tmp/manny.json"))
+	assert(payload.parcels.size()==18931 and payload.buildings.size()==19892)
+	if DisplayServer.get_name()=="headless":
+		print("Verified Manhattan payload")
+		quit()
+		return
+	seed(18591)
+	var scene = load("res://shell.tscn").instantiate()
+	root.add_child(scene)
+	scene.set_process(false)
+	scene.status.visible = false
+	scene._apply_city(payload)
+	scene.apply_graphics("high")
+	for label in scene.district_labels + scene.near_labels + scene.badges + scene.place_labels + scene.civic_labels:
+		label.visible = false
+	for v in VIEWS:
+		var eye := Vector3(v[1],v[3],-v[2])
+		var aim := Vector3(v[4],v[6],-v[5])
+		scene.cam.look_at_from_position(eye,aim,Vector3.UP)
+		scene.atmo.set_time_of_day(v[7])
+		scene._set_map_lighting_range(eye.distance_to(aim))
+		scene.world.rebuild_due_cells(false)
+		print("Rendering ",v[0])
+		for frame in 7: await RenderingServer.frame_post_draw
+		var shot := root.get_texture().get_image()
+		if shot.save_jpg("/tmp/images/"+v[0]+".jpg",0.96)!=OK:
+			quit(1)
+			return
+		print("Captured ",v[0]," ",shot.get_size()," draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	quit()

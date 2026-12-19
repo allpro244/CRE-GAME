@@ -201,3 +201,22 @@ The page requests at most 12 preview frames per second, with one outstanding req
 - [Stepped office with glass bays and upper cladding](broadway-and-wall/prototypes/street-block/shots/build-desk/office.jpg)
 
 Run `node prototypes/street-block/tools/desk-validation.mjs` from broadway-and-wall for fit rules, legacy material aliases and preview/delivery payload equality. Run the headless Godot checks in tools/check-desk.gd and tools/check-preview.gd on an imported shell project. The latter also accepts `-- --pictures=DIR` with a rendering device to exercise JPEG capture.
+
+## Architectural designer review
+
+Use a street building in Build Desk. Concepts offers ten starting palettes subject to use and height. Sections divides the elevation into up to four finish ranges. Setbacks still determine the plates and priced area. Glass controls tune curtain walls. Storefronts, masonry windows, product sites and landmark forms keep their own rules. Street and sky still controls roof and crown.
+
+My designs keeps reusable finishes in local webview storage. Undo, redo and the pinned drawing belong to the current editing session. Comparison captures two sequential afternoon views fitted to their own bounds. Restore A applies the drawing only. Neighbours shows surrounding massing with foreground obstructions faded. Lighting studies affect only the desk model.
+
+The optional BuildingDesign.kit string carries the bw:skin:1: visual schedule. Older names remain opaque. The bridge sends decoded sections to the existing mesh builder. Floor cuts have no roof or cap of their own. Glass uses the existing wall surface with its profile packed into a vertex attribute. Fins and recesses are shaded projections. Room light is illustrative and does not report tenancy.
+
+Matched Godot 4.8 Forward+ software renders of a 16-storey test site, using the same camera and roof throughout
+
+- [Single material](broadway-and-wall/prototypes/street-block/shots/architecture-studio/standard.jpg)
+- [Three sections](broadway-and-wall/prototypes/street-block/shots/architecture-studio/sections.jpg)
+- [Customized bronze curtain wall](broadway-and-wall/prototypes/street-block/shots/architecture-studio/afternoon.jpg)
+- [Sunset](broadway-and-wall/prototypes/street-block/shots/architecture-studio/sunset.jpg)
+- [Night](broadway-and-wall/prototypes/street-block/shots/architecture-studio/night.jpg)
+- [Sample neighbouring volumes](broadway-and-wall/prototypes/street-block/shots/architecture-studio/context.jpg)
+
+Run desk-validation.mjs, check-sections.gd and check-preview.gd for payload and geometry checks. The matched render workflow also compares three older schemes against 895e21e. A local headless timing run rotated through 15 warm rebuilds per design. Median CPU rebuild times for the first three images were 4.43, 4.65 and 2.80 ms, with outliers up to 120 ms. These exclude rasterization, JPEG capture and desktop IPC. A separate 20-storey stress case showed expensive Beaux-Arts balcony geometry. Hardware frame pacing and the complete Windows save and reload flow still need testing.

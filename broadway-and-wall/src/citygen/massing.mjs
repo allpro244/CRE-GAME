@@ -29,7 +29,7 @@ export const PLAN = new Set([
   "courtyard", "lightcourt", "dumbbell", "campanile", "endtowers",
   "twins", "cruciform", "shifted", "notch",
   "chamfertaper", "twist",
-  // player-only forms (forms.mjs), owner 2026-12-08: "add more styles of building shapes"
+  // Desk forms (forms.mjs). Deep apartment plates also use stepterrace.
   "stepterrace", "skislope", "jenga", "obelisk", "hourglass", "pedestal", "turned",
 ]);
 
@@ -1254,6 +1254,33 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
   if (hM >= 40 && year >= 2008) post.push("zigzag", "telescope", "quarter");
   for (let k = hM >= 32 ? 2 : 4; k > 0; k--) post.push("slab");
   const pfam = post[Math.min(post.length - 1, Math.floor(u(19) * post.length))];
+  // Give a share of otherwise plain postwar mid-rises a profile. Only
+  // reconsider the slab draw, never an explicit Desk shortlist, podium,
+  // tower or industrial shed. Keep the building height and parcel fixed.
+  if (pfam === "slab" && hM >= 23 && hM < 46 && isConvex(ringXY) &&
+      ["multifamily", "mixed", "office", "hotel"].includes(klass) && u(231) < 0.56) {
+    const { du, dv } = plateFrame(ringXY);
+    const choices = ["step"];
+    if (klass !== "office") choices.push("terrace");
+    // Long bars can open a slot or lift both ends. Short, deep plates
+    // can instead afford the one-sided terraces of a hillside apartment.
+    if (du >= 36 && dv >= 13) choices.push("notch", "endtowers");
+    if (dv >= 23 && hM >= 28 && klass === "multifamily") choices.push("stepterrace");
+    const start = Math.floor(u(232) * choices.length);
+    for (let i = 0; i < choices.length; i++) {
+      const candidate = attempt(choices[(start + i) % choices.length]);
+      if (candidate) {
+        // Cut at a spandrel, never through the middle of a window. Snap
+        // both sides of shared joins alike and retain the exact roof.
+        const level = z => z === 0 || z === +hM.toFixed(1) ? z : +(Math.round(z / 3.55) * 3.55).toFixed(1);
+        const tiers = candidate.tiers.map(t => ({ ...t, base: level(t.base), top: level(t.top) }));
+        if (tiers.every(t => t.top <= hM + 0.05 && t.top - t.base >= 3 && fits(t))) {
+          return { name: candidate.name, tiers };
+        }
+      }
+      out.length = 0;
+    }
+  }
   if (PLAN.has(pfam)) return tryPlan(pfam);
   return trySetback(pfam);
 }

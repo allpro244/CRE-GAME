@@ -183,10 +183,14 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 		// Office openings receive a shared suite seed. Homes retain individual blinds.
 		float bl = roller_fraction(r);
 		vec3 blc = mix(vec3(0.80, 0.76, 0.66), vec3(0.64, 0.66, 0.68), step(0.5, fract(r * 23.0)));
-		if (g.y > hi.y - bl * gs.y) {
-			float slat = office ? mix(0.955, 0.85 + 0.15 * step(0.3, fract(g.y / 0.05)), aa) : 1.0;
+		// The roller is mounted behind the sash. A raised blind
+		// stays in the pocket even when seen from below.
+		float blind_y = g.y + clamp(0.085*d.y/d.z,-0.25,0.25);
+		float hem_y = hi.y - bl * gs.y;
+		if (bl > 0.0 && blind_y > hem_y) {
+			float slat = office ? mix(0.955, 0.85 + 0.15 * step(0.3, fract(blind_y / 0.05)), aa) : 1.0;
 			inside = blc * 0.75 * slat * (lit ? 1.3 : 1.0);
-			if (abs(g.y - (hi.y - bl * gs.y)) < 0.025) inside *= 0.6;   // the blind's bottom rail
+			if (abs(blind_y - hem_y) < 0.025) inside *= 0.6;   // the blind's bottom rail
 			near = 1.0;
 		}
 		// curtains drawn to the sides, or a sheer net across the lower sash of an apartment
@@ -236,6 +240,15 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 	vec3 backing = min(inside, vec3(0.78)) * mix(0.62, 1.0, near);
 	vec3 bounce = vec3(0.085,0.098,0.112) * mix(daylight, backing, 0.72 * aa);
 	s.emi = mix(bounce * (1.0 - fres) * (1.0 - cov) * (0.5 + 0.5*rec), s.emi, lamp_share);
+	// A close shade catches diffuse light. Tint the reflected pane
+	// independently, leaving metal bars, night lighting and factory glass alone.
+	float day = (1.0-lamp_share)*(1.0-fres);
+	float open_sky = smoothstep(0.08,0.96,gl.y/gs.y);
+	if (blinds) {
+		vec3 cloth = clamp(inside,vec3(0.0),vec3(0.85));
+		s.alb += day*rec*(0.105*near*cloth + vec3(0.009,0.018,0.028)*open_sky);
+		s.alb *= 1.0-0.23*day*(1.0-near)*(1.0-open_sky);
+	}
 	s.alb *= mix(1.0, office ? 0.90 : 0.76, near);
 	s.spec = mix((office ? 0.73 : 0.55) * (0.55 + 0.45 * rec), 0.5, cov);
 	s.alb = mix(s.alb, frame, cov);
@@ -384,8 +397,7 @@ vec3 rest_wall(vec2 p, float r, bool back) {
 	return pl * (0.85 + 0.9 * glow);
 }
 
-vec3 shop_inside(vec2 g, vec3 d, float w, float r, bool lit) {
-	int kind = int(floor(fract(r * 5.31) * 5.0));
+vec3 shop_inside(vec2 g, vec3 d, float w, int kind, float r, bool lit) {
 	float depth = 7.5;
 	float H = 3.3;
 	vec3 o = vec3(g, 0.0);
@@ -669,7 +681,7 @@ Surf ground_floor(Ctx c, Surf S) {
 	float py = c.m.y;
 	bool masonry = c.kind != K_CURTAIN && c.kind != K_FINS && c.kind != K_DIAGRID;
 	if (c.gk == G_SHOP) {
-		float ns = max(1.0, floor(c.len / 5.6));
+		float ns = max(1.0, floor((c.len + 0.001) / 5.6));
 		float sb = c.len / ns;
 		float si = floor(c.m.x / sb);
 		float sx = (fract(c.m.x / sb) - 0.5) * sb;
@@ -682,7 +694,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		float cpw = masonry ? 0.75 : 0.3;
 		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < (c.corner0 ? cpw : 0.4) || c.m.x > c.len - (c.corner1 ? cpw : 0.4);
 		// which units are empty: the building's vacant share, spread over its units by a fixed order
-		// (world.gd _awnings uses the same rule, so an empty unit has no awning either)
+		// (world.gd _shop_front uses the same rule, so an empty unit has no awning either)
 		bool vacant = fract((si + 1.0) * 0.618034 + c.seed) < c.vac - 0.001;
 		float vk = hash(vec2(si * 3.7, c.seed * 13.0));   // how this empty unit is closed up
 		float sy0 = fh * 0.79;
@@ -846,15 +858,15 @@ Surf ground_floor(Ctx c, Surf S) {
 		vec2 q = vec2(sx, py);
 		float rev = in_door ? (sty == 1 ? 0.25 : 1.1) : (sty == 1 ? 0.06 : 0.12);
 		vec2 g = q + c.d.xy / c.d.z * rev;
-		float fr = sr + si * 0.37;
-		if (trade == 1) fr = 4.5 / 26.55;
-		if (trade == 2) fr = 1.5 / 26.55;
-		if (trade == 4) fr = 0.5 / 26.55;
-		if (trade == 3 || trade == 5) fr = 2.5 / 26.55;
-		// the fit-out goes with the front: a bodega is a grocery, a cafe front a cafe or a restaurant
-		// (shop_inside picks kind floor(fract(r * 5.31) * 5): 0 grocery, 1 cafe, 3 restaurant)
-		if (sty == 2) fr = 0.5 / 26.55;
-		if (sty == 3) fr = 3.5 / 26.55;
+		// Trade determines furniture, not the seed. Two cafes should not
+		// have the same diners, menus and window displays.
+		float fr = hash(vec2(si+17.0, c.seed*53.0+c.len));
+		int fitout = int(floor(fr*5.0));
+		if (trade == 0 || trade == 4) fitout = 0;
+		if (trade == 1) fitout = 4;
+		if (trade == 2) fitout = 1;
+		if (trade == 3 || trade == 5) fitout = 2;
+		if (trade == 6) fitout = 3;
 		if (in_door) {
 			// the entry, traced as a box: its floor, its two side returns, a soffit, and the door
 			// at the back of it
@@ -888,7 +900,7 @@ Surf ground_floor(Ctx c, Surf S) {
 				bool glazed = (sty == 0 || sty == 3 || sty == 2) && rev > 0.5;
 				if (glazed && h.y > rh && h.y < 2.35 && zs > 0.07 && zs < rev - 0.07) {
 					Surf s = flat_surf(c.FD.rgb * 0.12, 0.04); s.spec = 0.5;
-					if (!vacant) s.emi = shop_inside(vec2(h.x, h.y), c.d, sb, fr, lit_in) * (1.0 - c.fres * 0.5) * 0.9;   // the shop through the side glass
+					if (!vacant) s.emi = shop_inside(vec2(h.x, h.y), c.d, sb, fitout, fr, lit_in) * (1.0 - c.fres * 0.5) * 0.9;   // the shop through the side glass
 					return s;
 				}
 				return flat_surf(fc * (h.y < rh ? 0.6 : 0.85), 0.45);
@@ -934,7 +946,16 @@ Surf ground_floor(Ctx c, Surf S) {
 		if (sty == 5) frame = frame || abs(fract((sx + sb) / 0.62) - 0.5) > 0.47 || abs(py - 1.0) < 0.02;   // folding glass doors, leaf by leaf
 		if (sty == 4) frame = frame || abs(fract((sx + sb) / 1.2) - 0.5) > 0.47;   // the bank's bronze bars
 		if (tran && !frame && py > tz) frame = abs(fract((sx + sb) / 0.9) - 0.5) > 0.47;   // the transom's bars
-		if (frame) return flat_surf(fc, sty == 1 ? 0.3 : 0.45);
+		if (frame) {
+			// The storefront extrusion has a narrow light-catching lip
+			// above a shadowed rubber seal.
+			float edge = min(abs(abs(sx)-(sb*0.5-0.42)),abs(py-rh-0.03));
+			if (tran) edge = min(edge,abs(py-tz));
+			float bead = 1.0-smoothstep(0.006,0.018,abs(edge-0.022));
+			Surf rail = flat_surf(fc*(0.80+0.42*bead),sty==1 ? 0.30 : 0.45);
+			rail.metal = sty==1 || sty==4 || sty==5 ? 0.55 : 0.0;
+			return rail;
+		}
 		if (vacant && vk < 0.6) {
 			// whitewashed glass, brushed on unevenly
 			float br = vnoise(vec2(c.m.x * 2.5, py * 0.6) + si * 7.0);
@@ -1003,7 +1024,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			vec2 cp = vec2(sx, py - (top_g - 0.6));
 			if ((abs(cp.x) < 0.1 && abs(cp.y) < 0.3) || (abs(cp.y) < 0.1 && abs(cp.x) < 0.3)) { Surf s = flat_surf(vec3(0.05, 0.5, 0.15), 0.4); s.emi = vec3(0.05, 0.6, 0.15) * 0.8; return s; }
 		}
-		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, fr, lit);
+		vec3 inside = shop_inside(vec2(g.x, g.y), c.d, sb, fitout, fr, lit);
 		// The head and jambs shade the perimeter of display glazing.
 		float reveal = min(top_g - py, sb * 0.5 - 0.42 - abs(sx));
 		float exposure = smoothstep(0.04, 0.30, reveal);

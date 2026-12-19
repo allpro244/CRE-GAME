@@ -12,16 +12,23 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	float x = UV.x;
 	float v = UV.y;
+	float span = fwidth(x);
+	float resolved = 1.0 - smoothstep(0.05,0.22,span);
 	if (pat >= 1) {
 		float st = fract(x / 0.3);
-		if (st < 0.5) c = mix(c, vec3(0.78, 0.76, 0.7), 0.85);   // cream stripes
+		float seam = min(st, 1.0-st);
+		float half_px = max(0.002, span/0.6);
+		float stripe = 1.0-smoothstep(0.25-half_px,0.25+half_px,seam);
+		c = mix(c, vec3(0.78,0.76,0.7), 0.85*mix(0.5,stripe,resolved));   // cream stripes
 	}
 	if (pat == 2 && v > 0.9) {
 		float sc = abs(fract(x / 0.35) - 0.5) * 2.0;
-		if (v > 0.9 + 0.1 * (1.0 - sc * sc)) discard;   // the scallops
+		float hem = mix(0.967,1.0-0.1*sc*sc,resolved);
+		if (v > hem) discard;
+		if (v > hem-0.017) c *= 0.62;   // the scallops
 	}
 	// weave and weathering: a faint grain, dust collecting toward the wall, a fold line where it sags
-	c *= 0.94 + 0.06 * hash(floor(vec2(x * 60.0, v * 40.0)));
+	c *= 0.97 + 0.06 * (hash(floor(vec2(x * 60.0, v * 40.0)))-0.5) * (1.0-smoothstep(0.006,0.025,span));
 	c *= 0.88 + 0.12 * smoothstep(0.0, 0.5, v);
 	if (abs(v - 0.78) < 0.01) c *= 0.8;
 	if (!FRONT_FACING) c *= vec3(0.6, 0.55, 0.5);

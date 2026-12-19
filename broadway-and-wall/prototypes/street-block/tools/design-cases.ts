@@ -63,3 +63,23 @@ assert.deepEqual(planned.design.sections,readKit(skin).sections);
 assert.deepEqual(building.design,planned.design);
 assert.deepEqual(complete,planned);
 console.log("PASS section resizing, saved kit, legacy fallback and preview/construction/completion parity");
+
+import {applyConcept,concepts} from "@/godot/concepts";
+import studies from "./design-studies.json";
+// The Godot gallery must exercise the actual UI selections, including the
+// compact crown fallback. Catch drift between the TS picker and captures.
+assert.equal(concepts.length,Object.keys(studies).length);
+for (const [i,{design,floors}] of Object.values(studies).entries()) {
+  const use = design.facade.startsWith("ind") ? "industrial" : "office";
+  const selected = applyConcept({...plate,second:{at:"top",facade:"harbor"},depthAdd:["bays"]},concepts[i],floors);
+  assert.equal(selected.stack,stack);
+  const result = fitFinishes(selected,use,floors,false);
+  const preview = deskItem({...project,use,floors,design:result},lots,1,1);
+  assert.deepEqual(JSON.parse(JSON.stringify(preview.design)),design,concepts[i].name);
+  for(const section of readKit(result).sections) {
+    assert.equal(section.facade,result.facade);
+    assert.equal(section.trim,result.trim);
+    assert.equal(section.glass?.pattern,design.sections[0].glass.pattern);
+  }
+}
+console.log("PASS all ten concept previews match the Godot studies and preserve the selected structure");

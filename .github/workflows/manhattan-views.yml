@@ -7,6 +7,12 @@ permissions:
   contents: read
 jobs:
   views:
+    strategy:
+      fail-fast: false
+      matrix:
+        district: [south, midtown]
+    env:
+      DISTRICT: ${{ matrix.district }}
     runs-on: ubuntu-latest
     timeout-minutes: 48
     steps:
@@ -51,10 +57,11 @@ jobs:
       - name: Capture the game viewport
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
+          echo "limits/global_shader_variables/buffer_size=262144" >> /tmp/dev/project.godot
           timeout 2250 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --script "$PWD/tools/manhattan-views.gd" --rendering-method forward_plus --resolution 1440x900 --fixed-fps 60 --audio-driver Dummy -- --shot-pan=/tmp/images --month=9 --weather=fair --no-fit 2>&1 | tee /tmp/images/capture.log
-          test -s /tmp/images/uptown.jpg
+          test "$(find /tmp/images -name '*.jpg' | wc -l)" = 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: manhattan-views
+          name: manhattan-views-${{ matrix.district }}
           path: /tmp/images/

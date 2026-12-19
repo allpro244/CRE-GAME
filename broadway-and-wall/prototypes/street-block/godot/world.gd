@@ -2276,10 +2276,22 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	if not uppers.is_empty() and _h(bbl + "terr" + str(vid)) < 0.65:
 		kind = 4
 	if deck >= 0: kind = deck
-	if deck < 0 and kind == 4 and not (skyline_roofs.has(bbl) and absf(top - top_of_bbl[bbl]) < 0.1):
-		_deck_dress(ring, top, bbl, vid, uppers)
+	# Keep tenant furniture out of mechanical courts, sloping crowns and
+	# generated setbacks. The stock prop bake never owns a desk roof (vid -1).
+	if vid>=0 and deck<0 and kind==4:
+		var source: Dictionary = P.buildings[vid]
+		if skyline_roofs.has(bbl) and absf(top-top_of_bbl[bbl])<0.1:
+			kind = 1
+		elif not _crown_plan(source,fam).is_empty():
+			kind = 1 if top>=float(source.height)-0.1 else 4
+		else:
+			_deck_dress(ring,top,bbl,vid,uppers)
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
+	if vid>=0 and deck<0 and kind in [0,5]:
+		# Broad weathered roof fields hold less glare than fresh flashing.
+		var age := clampf((2025.0-year)/70.0,0.0,1.0)
+		rc *= lerpf(0.98,0.68,0.55*age+0.45*tint.b)
 	rc.a = kind / 255.0
 	# UV2: the building's own seed (drains line up per roof) and the bearing of its longest edge, so
 	# a green roof's beds and paths run parallel to the parapets
@@ -2937,6 +2949,95 @@ func _arcade(mb: MB, ring: PackedVector2Array, ar: Dictionary, tint: Color, fam:
 # tower steps back in tiers (the 1916 zoning envelope), a stone or terra-cotta tower takes a setback
 # and a steep slate or copper mansard, a glass tower hides its plant behind a louvred screen. The
 # crown is cut from the tower's own height, never added to it. {} when the top stays flat.
+# Clip convex floor plates to a plane in lot space. Keeping the opposite
+# elevation in place lets a facade run through several setbacks. Only the
+# exposed side gains a terrace. All dimensions here are in payload metres.
+static func _trim_plate(ring: PackedVector2Array, axis: Vector2, amount: float) -> PackedVector2Array:
+	var limit := -INF
+	for p in ring: limit=maxf(limit,p.dot(axis))
+	limit-=amount
+	var out := PackedVector2Array()
+	var a := ring[-1]
+	for b in ring:
+		var da := a.dot(axis)-limit
+		var db := b.dot(axis)-limit
+		if (da>0.0)!=(db>0.0):
+			var cut := a.lerp(b,da/(da-db))
+			if out.is_empty() or out[-1].distance_to(cut)>0.05: out.append(cut)
+		if db<=0.0 and (out.is_empty() or out[-1].distance_to(b)>0.05): out.append(b)
+		a=b
+	if out.size()>1 and out[0].distance_to(out[-1])<0.05: out.resize(out.size()-1)
+	return out
+
+
+# These are visual envelopes of generated stock only. Never write a changed
+# footprint back to the tax lot, a player's project, or the simulation.
+func _terrace_plan(b: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
+	var id := str(b.bbl)
+	var h := float(b.height)
+	var base := float(b.base)
+	var year := int(b.get("year",0))
+	if id=="" or year<1900 or h<41 or h-base<25 or ring.size()<3 or ring.size()>9: return {}
+	if b.get("cls","") not in ["office","hotel","residential","multifamily","mixed"]: return {}
+	var area := _area(ring)
+	if area<245.0 or _h(id+":mass")>0.78: return {}
+	var along := Vector2.ZERO
+	for i in ring.size():
+		var e := ring[i]-ring[i-1]
+		var next := ring[(i+1)%ring.size()]-ring[i]
+		if e.cross(next)<-0.01 or e.length()<1.6: return {}
+		if e.length_squared()>along.length_squared(): along=e
+	var width := area/along.length()
+	if width<10.5: return {}
+	along=along.normalized()
+	var across := Vector2(-along.y,along.x)
+	if _h(id+":end")<0.5: along=-along
+	if _h(id+":frontage")<0.5: across=-across
+	var style := _h(id+":profile")
+	var diagonal := year>=1960 and style<0.36
+	var classical := year<1946 or style>0.78
+	var deep := h-base>=58.0
+	var fh := FLOOR_M
+	var levels := floori((h-base)/fh)
+	var setback := maxi(3,roundi(levels*(0.29+0.35*_h(id+":setback"))))
+	var cut := h-fh*setback
+	var upper := ring
+	var z := cut
+	var tiers := []
+	var count := 1
+	if deep and setback>=7: count=2 if not classical or setback<12 else 3
+	for i in count:
+		var plate: PackedVector2Array
+		if classical:
+			var inset := clampf(width*(0.062 if count>1 else 0.10),1.05,3.8)
+			var rings := Geometry2D.offset_polygon(upper,-inset,Geometry2D.JOIN_MITER)
+			if rings.size()!=1: break
+			plate=_ccw(rings[0])
+		elif diagonal:
+			var axis := (across+along*(0.58+0.4*_h(id+":angle"))).normalized()
+			plate=_trim_plate(upper,axis,minf(14.0,width*(0.37 if i==0 else 0.19)))
+		else:
+			var axis := along if style<0.60 else across
+			plate=_trim_plate(upper,axis,clampf(width*(0.22 if i==0 else 0.13),2.1,9.5))
+		var valid := plate.size()>=3 and _area(plate)>maxf(120.0,area*0.38)
+		for j in plate.size():
+			if plate[j].distance_to(plate[j-1])<1.45: valid=false
+		if not valid: break
+		var end := h-fh*roundi(float(setback)*(count-i-1)/count)
+		tiers.append([plate,z,end])
+		upper=plate
+		z=end
+	if tiers.is_empty(): return {}
+	tiers.back()[2]=h
+	var screen := []
+	if year>=1946 and _h(id+":penthouse")<0.58:
+		var inset := clampf(width*0.19,2.4,6.0)
+		var yard := Geometry2D.offset_polygon(upper,-inset,Geometry2D.JOIN_MITER)
+		if yard.size()==1 and _area(yard[0])>58.0:
+			screen=[_ccw(yard[0]),h,h+clampf(h*0.036,2.6,4.6)]
+	return {"cut":cut,"tiers":tiers,"screen":screen,"mansard":[],"source_vid":b.get("_i",-1),"lot":id}
+
+
 func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	if int(b["roof"]) != 1 or str(b["deco"]) != "":
 		return {}
@@ -2954,6 +3055,8 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	var fh: float = si["fh"]
 	var kind: int = si["kind"]
 	var ring := _ccw(b["r2"])
+	var terraces := _terrace_plan(b,ring,fam)
+	if not terraces.is_empty(): return terraces
 	var side := sqrt(_area(ring))
 	var r := _h(bbl + "crown")
 	var tiers := []
@@ -2963,7 +3066,7 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 		var n := 2 + int(r * 2.0) if kind == FAC.K_DECO else 1
 		var step: float = clamp(side * 0.09, 1.6, 3.2)
 		var cut := top - n * 2.0 * fh
-		if cut < top * 0.55:
+		if cut < maxf(base+0.5,top * 0.55):
 			return {}
 		var z := cut
 		var inset := 0.0
@@ -2974,13 +3077,13 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 				break
 			tiers.append([_ccw(off[0]), z, z + 2.0 * fh])
 			z += 2.0 * fh
-		if tiers.is_empty():
+		if tiers.size()!=n:
 			return {}
 		plan["cut"] = cut
 		if kind != FAC.K_DECO and r < 0.3:
 			plan["mansard"] = [tiers[tiers.size() - 1][0], z, 4.5, 2.0]
 		return plan
-	if kind == FAC.K_STONE or (kind == FAC.K_BRICK and floors >= 12 and r < 0.4):
+	if top-base>fh+0.5 and (kind == FAC.K_STONE or (kind == FAC.K_BRICK and floors >= 12 and r < 0.4)):
 		# a mansard over the top floor: the walls stop a storey short and a steep roof rises
 		plan["cut"] = top - fh
 		plan["mansard"] = [ring, top - fh, fh * 1.4, min(2.2, side * 0.12)]
@@ -2992,6 +3095,7 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 			return {}
 		var pr := _ccw(off[0])
 		var ph := fh * (2.0 if floors >= 25 else 1.0)
+		if top-base<ph+0.5: return {}
 		tiers.append([pr, top - ph, top])
 		plan["cut"] = maxf(top - ph, base)
 		var off2 := Geometry2D.offset_polygon(pr, -2.0)
@@ -3022,7 +3126,7 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office 
 		var t: Array = cp["tiers"][k]
 		# The index still contains the uncut upper storeys. Exclude just that
 		# volume from the setback's neighbour test, retaining adjoining wings.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, k==nt-1, false, false, office)
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, cp.get("lot",""), cp.source_vid, k==nt-1, false, false, office)
 	if deco and nt > 0:
 		var tc: Color = style_info[fam]["trim"]
 		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
@@ -3259,6 +3363,27 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	return {"volume":b, "part":part, "at":g3(c.x,c.y,h), "axis":axis, "factor":factor, "aspect":aspect}
 
 
+# Plant is grouped in service banks, with a clear perimeter aisle. Dimensions
+# include the equipment curbs. Validate whole rows against concave roof plates,
+# not just their centres. Reuse the existing instanced meshes and their LOD.
+func _plant_fits(ring: PackedVector2Array, at: Vector2, u: Vector2, half: Vector2) -> bool:
+	var x := u*half.x
+	var y := Vector2(-u.y,u.x)*half.y
+	if not (Geometry2D.is_point_in_polygon(at-x-y,ring) and Geometry2D.is_point_in_polygon(at+x-y,ring)
+			and Geometry2D.is_point_in_polygon(at+x+y,ring) and Geometry2D.is_point_in_polygon(at-x+y,ring)):
+		return false
+	# A return in an L-shaped roof can enter the rectangle between its corners.
+	if ring.size()>4:
+		var corners := [at-x-y,at+x-y,at+x+y,at-x+y]
+		for i in ring.size():
+			var a := ring[i]
+			var b := ring[(i+1)%ring.size()]
+			for j in 4:
+				if Geometry2D.segment_intersects_segment(a,b,corners[j],corners[(j+1)%4])!=null:
+					return false
+	return true
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -3272,16 +3397,18 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		return  # The enclosure replaces the exposed plant and original crown.
 	var ring := _ccw(r)
 	var cp := _crown_plan(b, fam)
+	var screened: bool = not cp.is_empty() and not cp.screen.is_empty()
 	if not cp.is_empty():
-		if not cp["mansard"].is_empty() or not cp["screen"].is_empty():
-			return
-		if not cp["tiers"].is_empty():
+		if not cp.mansard.is_empty(): return
+		if screened:
+			# The louvres enclose an open mechanical court, not a solid cap.
+			ring = cp.screen[0]
+			top = cp.screen[1]
+		elif not cp["tiers"].is_empty():
 			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
 			ring = last[0]
 			top = last[2]
 	var c := _centroid(ring)
-	if not Geometry2D.is_point_in_polygon(c, ring):
-		return
 	var best := 0.0
 	var u := Vector2.RIGHT
 	for i in ring.size():
@@ -3291,14 +3418,30 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var v := Vector2(-u.y, u.x)
 	var yaw := atan2(u.y, u.x)
 	var area := _area(ring)
-	var placed: Array = []   # [centre, radius]
+	var placed: Array[Rect2] = []  # roof-local service clearances
+	var lo := Vector2(INF,INF)
+	var hi := -lo
+	for pt in ring:
+		var p := Vector2((pt-c).dot(u),(pt-c).dot(v))
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var center := (lo+hi)*0.5
+	var span := hi-lo
+	var plant: bool = screened or (floors>=7 and area>420.0 and year>=1946)
+	var side := 1.0 if _h(bbl+"aisle")<0.5 else -1.0
+	var office := str(b.cls)=="office"
 	var curtain := bool(style_info[fam].curtain)
 	var prewar := year < 1946 and not curtain
 	var want: Array = []     # [kind, half size (along u, along v)]
-	if prewar and floors >= 5 and _h(bbl + "w") < 0.8:
+	if not screened and prewar and floors >= 5 and _h(bbl + "w") < 0.8:
 		want.append(["tank", Vector2(2.1, 2.1)])
 		if area > 900.0 and _h(bbl + "w2") < 0.5:
 			want.append(["tank", Vector2(2.1, 2.1)])
+	if plant and (office or screened or bool(style_info[fam].curtain)):
+		# Adjacent cooling cells share a service aisle and line up on their supports.
+		var cells := clampi(floori(area/360.0)+1,1,3)
+		for i in cells:
+			want.append(["cooling_tower",Vector2(2.8,1.9),Vector2((i-0.5*(cells-1))*6.3,side*minf(span.y*0.22,4.6))])
 	if floors >= 7:
 		want.append(["machine_room", Vector2(2.5, 2.9)])
 	elif floors >= 4:
@@ -3313,38 +3456,48 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			want.append(["rtu", Vector2(1.8, 1.0)])
 		if _h(bbl + "v2") < 0.5:
 			want.append(["vents", Vector2(1.0, 0.8)])
-	if curtain or (str(b["cls"]) == "office" and floors >= 8 and year >= 1946):
+	if not plant and (curtain or (office and floors>=8 and year>=1946)):
 		want.append(["cooling_tower", Vector2(2.8, 1.9)])
 	if not prewar or str(b["cls"]) in ["retail", "office", "industrial"]:
 		var n_rtu: int = clamp(int(area / 260.0), 1, 5) if (year >= 1946 or str(b["cls"]) != "multifamily") else 0
 		for k in n_rtu:
-			want.append(["rtu", Vector2(1.8, 1.0)])
+			var rack := Vector2((k-0.5*(n_rtu-1))*4.35,-side*minf(span.y*0.30,7.0))
+			want.append(["rtu",Vector2(1.8,1.0),rack])
 	if _h(bbl + "v") < 0.75:
 		want.append(["vents", Vector2(1.0, 0.8)])
 	if prewar and floors <= 6 and _h(bbl + "a") < 0.5:
 		want.append(["ac", Vector2(0.6, 0.5)])
 	var tries := 0
+	var size_seed := _h(bbl+"plant-size")
 	for w in want:
-		var hs: Vector2 = w[1]
+		var scale := 1.0
+		if w[0]=="machine_room": scale = lerpf(0.92,1.25,size_seed) if area>330.0 else 0.9
+		if w[0]=="rtu" and area>750.0: scale = 1.1
+		var hs: Vector2 = w[1]*scale + Vector2.ONE*0.30
+		if hs.x*2.0>=span.x or hs.y*2.0>=span.y: continue
 		for t in 10:
 			tries += 1
-			var o := Vector2(_h(bbl + str(tries) + "x") - 0.5, _h(bbl + str(tries) + "y") - 0.5) * sqrt(area) * 0.7
-			if t == 0 and w[0] in ["tank", "machine_room", "cooling_tower"]:
-				o *= 0.3
-			var at := c + u * o.x + v * o.y
-			var ok := true
-			for cx in [-1.0, 1.0]:
-				for cy in [-1.0, 1.0]:
-					if not Geometry2D.is_point_in_polygon(at + u * hs.x * cx * 1.15 + v * hs.y * cy * 1.15, ring):
-						ok = false
-			for pl in placed:
-				if at.distance_to(pl[0]) < pl[1] + hs.length():
-					ok = false
-			if ok:
-				placed.append([at, hs.length()])
-				var turn := PI if _h(bbl + str(tries) + "t") < 0.5 else 0.0
-				_add_prop(w[0], g3(at.x, at.y, top), yaw + turn)
-				break
+			var o := center
+			if t==0 and w.size()>2:
+				o += w[2]
+			elif t==0 and w[0]=="machine_room" and plant:
+				o.y -= side*minf(span.y*0.16,3.5)
+			elif t!=1:
+				var random_offset := Vector2(_h(bbl+str(tries)+"x")-0.5,_h(bbl+str(tries)+"y")-0.5)
+				o += random_offset*(span-hs*2.0)*0.93
+			var slot := Rect2(o-hs,hs*2.0)
+			var clear := true
+			for prev in placed:
+				if slot.intersects(prev):
+					clear = false
+					break
+			if not clear: continue
+			var at := c+u*o.x+v*o.y
+			if not _plant_fits(ring,at,u,hs): continue
+			placed.append(slot)
+			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
+			_add_prop(w[0],g3(at.x,at.y,top),yaw+turn,scale)
+			break
 
 
 # The kit on a building's walls, from the same data that drew them: fire escapes up the front of

@@ -1474,7 +1474,7 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	float gain = mix(1.0,backing_gain(c,dx),soft);
 	// Enamel sits behind the same outer lite as the vision glass.
 	// Preserve the coating across the floor edge, including unresolved bands.
-	Surf lite = coated_pane(c,1.0-pane_avg,mix(1.8,1.0,far_mix));
+	Surf lite = coated_pane(c,1.0-max(pane_avg,floor_avg),mix(1.8,1.0,far_mix));
 	// Neutral silver-blue low-e backing. The sun still reflects at its own
 	// color, but very little direct diffuse light returns through the pane.
 	lite.alb *= vec3(0.17,0.32,0.46);
@@ -2134,7 +2134,7 @@ uniform float district_clear = 0.0;
 uniform float district_mix = 0.0;
 uniform int district_steps = 8;
 
-vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
+vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float dy) {
 	vec2 extent = field_bounds.zw;
 	vec2 axis = vec2(ray.x,-ray.z);
 	float horizontal = max(length(axis),0.001);
@@ -2144,6 +2144,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	vec2 origin = vec2(pos.x,-pos.z) + vec2(normal.x,-normal.z)*cell*1.2;
 	float weight = 0.0;
 	float distance_m = 10.0;
+	float ground_reach = pos.y/max(-ray.y,0.00001);
 	float previous = 0.0;
 	float previous_roof = 0.0;
 	float strongest = 0.0;
@@ -2157,9 +2158,13 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	// Eight to sixteen visibility taps, then two lateral taps for the dominant
 	// obstruction. Keep partial skyline coverage soft across a roof edge.
 	for (int j=0; j<district_steps; j++) {
+		// At steep viewing angles the next coarse step can jump
+		// through a low roof and below grade. Sample the final visible
+		// interval before leaving the field, never the underground ray.
+		distance_m = min(distance_m,ground_reach);
 		vec2 st = (origin + distance_m*axis-field_bounds.xy)/extent;
-		float h = pos.y + ray.y*distance_m;
-		if (h<0.0 || any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) break;
+		float h = max(0.0,pos.y + ray.y*distance_m);
+		if (any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) break;
 		vec4 surface = textureLod(city_heights,st,0.0);
 		float roof = surface.r;
 		float blur = 1.5+distance_m*rough*rough;
@@ -2180,7 +2185,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 			roof_share = smoothstep(0.02,0.22,-ray.y)*(1.0-smoothstep(1.0,5.0,abs(roof-previous_roof)));
 		}
 		weight += contribution;
-		if (weight>0.98) break;
+		if (weight>0.98 || distance_m>=ground_reach) break;
 		previous = distance_m;
 		previous_roof = roof;
 		// Limit the last blind interval to 36 m while preserving the first two taps.
@@ -2224,6 +2229,15 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	// Recover the adjacent facade's linear palette from its filtered
 	// height-weighted color. Rooftops are more neutral than masonry.
 	vec3 wall = clamp(finish/max(summit,0.01),vec3(0.025),vec3(0.85));
+	// Restore a soft floor rhythm on reflected vertical faces. The
+	// field stores a mean finish, so keep this modulation zero-mean.
+	// Integrate the reflected footprint, including uncertainty in hit
+	// depth, and converge to that mean for rough or distant glazing.
+	float pitch = 3.55;
+	float footprint = dy+reach*rough*rough+abs(ray.y)*spread;
+	float resolved = 1.0-smoothstep(0.16,0.63,footprint/pitch);
+	float slab = strip_coverage((fract(hit_y/pitch+0.5)-0.5)*pitch,0.18*pitch,footprint);
+	wall *= 1.0+0.42*(slab-0.36)*resolved;
 	vec3 albedo = mix(wall,vec3(0.28,0.27,0.255),roof_share);
 	float lit = district_clear*diffuse*mix(0.16,1.0,exposure);
 	vec3 fill = district_horizon * (0.055 + 0.68*albedo) * mix(0.38,1.0,openness);
@@ -2498,8 +2512,6 @@ void fragment() {
 		}
 		if (c.kind == K_RIBBON || c.kind == K_METAL) { wx = 1.0; cover = (c.y1 - c.y0) / c.fh; }
 		if (curtain) {
-			float mx = abs(fract(m.x / FD.w) - 0.5) * FD.w;
-			wx = 1.0 - strip_coverage(FD.w * 0.5 - mx,0.05,pixel_x);
 			// Integrate the opaque strip on a repeating floor. A pixel
 			// straddling the slab also sees glass from the floor below.
 			float slab_offset = (fract(c.fv + 0.39) - 0.5) * c.fh;
@@ -2514,11 +2526,31 @@ void fragment() {
 		// still spans ten. Preserve each resolved axis independently.
 		bool fluted = c.kind == K_DECO || c.kind == K_TERRA;
 		float column = 0.0;
+		float jamb = 0.0;
+		float ledge = 0.0;
+		float blind_offset = 0.0;
 		if (!curtain && c.kind != K_MIDC && c.kind != K_METAL && c.kind != K_RIBBON && c.shape == W_RECT) {
 			float bay_avg = smoothstep(0.25,0.6,pixel_x/c.b);
 			float floor_avg = smoothstep(0.25,0.6,pixel_y/c.fh);
-			float width = mix(wx,clamp(2.0*c.hw/c.b,0.0,1.0),bay_avg);
-			mask = width * mix(wy,clamp((c.y1-c.y0)/c.fh,0.0,1.0),floor_avg);
+			// At aerial angles a recessed sash disappears behind its sill
+			// and one jamb. Intersect the front and back openings at the
+			// authored depth, then integrate each axis over the pixel.
+			vec2 size = vec2(2.0*c.hw,c.y1-c.y0);
+			vec2 shift = clamp(c.d.xy*(c.FB.w/c.d.z),-size,size);
+			vec2 half_lite = 0.5*(size-abs(shift));
+			vec2 center = vec2(qx,c.py-0.5*(c.y0+c.y1));
+			vec2 q = center+0.5*shift;
+			vec2 blend = vec2(bay_avg,floor_avg);
+			vec2 pitch = vec2(c.b,c.fh);
+			vec2 opening = mix(vec2(strip_coverage(center.x,c.hw,pixel_x),
+				strip_coverage(center.y,0.5*size.y,pixel_y)),min(size/pitch,vec2(1.0)),blend);
+			vec2 lite = mix(vec2(strip_coverage(q.x,half_lite.x,pixel_x),
+				strip_coverage(q.y,half_lite.y,pixel_y)),2.0*half_lite/pitch,blend);
+			lite = clamp(lite,vec2(0.0),opening);
+			mask = lite.x*lite.y;
+			ledge = opening.x*(opening.y-lite.y);
+			jamb = (opening.x-lite.x)*lite.y;
+			blind_offset = shift.y;
 			if (c.office_use && (c.kind == K_BRUTAL || c.kind == K_PRECAST || c.kind == K_GRID)) {
 				punched_glass = mask * far;
 			}
@@ -2550,7 +2582,13 @@ void fragment() {
 			// transmitted light only, never a white diffuse reflection patch.
 			float drop = c.unobstructed ? 0.0 : roller_fraction(c.r);
 			float edge = mix(c.y1,c.y0,drop);
-			float blind = step(0.001,drop)*smoothstep(-0.5*pixel_y,0.5*pixel_y,c.py-edge);
+			float blind = step(0.001,drop)*smoothstep(-0.5*pixel_y,0.5*pixel_y,c.py+blind_offset-edge);
+			// An unresolved roller still covers its own share of the
+			// window while the wider office suite remains visible.
+			if (c.office_use) {
+				blind = mix(blind,drop,smoothstep(0.13,0.48,pixel_y/c.fh));
+				avg = smoothstep(0.25,0.6,max(pixel_x/(3.0*c.b),pixel_y/c.fh));
+			}
 			blind = c.unobstructed ? 0.0 : mix(blind,0.4,avg);
 			float lit_room = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
 			float light_share = mix(lit_room,c.occ*(0.55+0.4*c.occ),avg);
@@ -2598,6 +2636,13 @@ void fragment() {
 			F.nm.xy += (vec2(hash(vec2(c.cell,c.fl)),suite)-0.5)*0.012*mask*resolved;
 			F.emi *= mix(0.64,1.0,shade);
 		}
+		// Match the street-level reveal: cool shaded sides, a light
+		// upward sill and a dark soffit. The glass mask excludes all three.
+		if (jamb+ledge>0.0) {
+			vec3 reveal = (fluted || c.kind==K_STONE) ? c.tr : c.wall;
+			vec3 edge_color = c.d.y<0.0 ? mix(reveal,c.tr,0.7)*1.05 : reveal*0.25;
+			F.alb = max(vec3(0.0),F.alb + jamb*(reveal*0.55-wavg) + ledge*(edge_color-wavg));
+		}
 		if (c.kind == K_MIDC) {
 			// Continue the Blender sash at 1.8 m centers. Composite the
 			// shadowed bronze cap once over both panes in each bay.
@@ -2606,7 +2651,7 @@ void fragment() {
 			float bar = mix(strip_coverage(c.px,0.047,pixel_x),0.094/c.b,bay_avg);
 			float lite = clamp(mix(wx,2.0*c.hw/c.b,bay_avg)-bar,0.0,1.0);
 			float vision = mix(wy,(c.y1-c.y0)/c.fh,floor_avg);
-			float pane_resolved = 1.0-smoothstep(0.35,0.8,pixel_x/(0.5*c.b));
+			float pane_resolved = 1.0-max(floor_avg,smoothstep(0.35,0.8,pixel_x/(0.5*c.b)));
 			float sash_id = hash(vec2(2.0*c.cell+step(0.0,c.px)+c.seed*23.0,c.fl+top));
 			float roller = mix(roller_fraction(c.r),roller_fraction(sash_id),0.08);
 			float edge = mix(c.y1,c.y0,roller);
@@ -2636,24 +2681,35 @@ void fragment() {
 			F = clad(F,rail*lite,c.frame*0.54,vec2(0.0,0.065),0.34);
 		}
 		if (curtain) {
-			F = coated_pane(c, 1.0 - pane_avg, 1.0);
+			F = coated_pane(c, 1.0 - max(pane_avg,avg), 1.0);
 			// Filter the spandrel, pressure cap and fins separately so the
 			// floor edge persists without turning an entire bay opaque.
 			vec3 back = mix(FD.rgb, c.frame, 0.38) * 0.24;
-			float framing = mix(1.0 - wx, min(0.10/FD.w,1.0), pane_avg);
-			float transom = strip_coverage(min(c.py,c.fh-c.py),0.04,pixel_y);
-			transom = mix(transom,0.08/c.fh,avg);
-			framing += (1.0 - framing) * transom;
+			// Project the same 100 mm returns as curtain_wall(). At a
+			// steep angle a transom reads as a ledge between glass floors.
+			vec2 side = clamp(-0.10*c.d.xy/c.d.z,-0.35*vec2(FD.w,c.fh),0.35*vec2(FD.w,c.fh));
+			if (c.kind==K_FINS) side = vec2(0.0);
+			float cap = unit_strip(m.x-0.5*side.x,FD.w,0.10+abs(side.x),pixel_x,pane_avg);
+			float transom = unit_strip(c.py-0.5*side.y,c.fh,0.08+abs(side.y),pixel_y,avg);
+			float framing = cap+(1.0-cap)*transom;
 			vec3 trim = c.frame * mix(1.0,0.54,slab_filter(c,pixel_y));
 			if (c.kind == K_FINS) {
-				float fin = strip_coverage(c.b * 0.5 - abs(c.px),0.09,pixel_x);
-				// A projecting fin covers a pressure cap, including on an
-				// elevation seen edge-on. Integrate across the bay, not the floor.
+				// Each 600 mm fin obscures one pressure cap and the
+				// corresponding fraction of the horizontal transom.
+				float projection = clamp(0.6*c.d.x/c.d.z,-0.40*c.b,0.40*c.b);
 				float fin_avg = smoothstep(0.34,0.78,pixel_x/c.b);
-				fin = mix(fin,0.18/c.b,fin_avg);
-				float under = mix(min(fin,framing),0.10/c.b,fin_avg);
-				framing = min(1.0,framing + fin - under);
-				trim = mix(trim,c.accent,min(1.0,fin/max(framing,0.001)));
+				float fin = unit_strip(m.x-0.5*projection,c.b,0.18+abs(projection),pixel_x,fin_avg);
+				float face = unit_strip(m.x,c.b,0.18,pixel_x,fin_avg);
+				float under = min(fin,min(cap,unit_strip(m.x,c.b,0.10,pixel_x,fin_avg)));
+				float pier = min(1.0,cap+fin-under);
+				framing = pier+(1.0-pier)*transom;
+				vec3 blade = c.accent*(0.75+0.25*face/max(fin,0.001));
+				trim = mix(trim,blade,min(1.0,fin/max(framing,0.001)));
+			} else {
+				float front = unit_strip(m.x,FD.w,0.10,pixel_x,pane_avg);
+				float rail = unit_strip(c.py,c.fh,0.08,pixel_y,avg);
+				float returns = max(0.0,framing-front-(1.0-front)*rail);
+				trim *= 1.0-0.30*returns/max(framing,0.001);
 			}
 			float id = suite_id(c);
 			float mean_lit = c.occ * (c.office_use ? 0.55+0.4*c.occ : 0.52);
@@ -2759,7 +2815,7 @@ void fragment() {
 			vec2 bend = (R.nm.xy*2.0-1.0)*mix(1.8,1.0,far);
 			vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
 			vec3 reflected = reflect(-vw,pane_normal);
-			vec4 local = district_reflection(wp,reflected,face_normal,R.rough);
+			vec4 local = district_reflection(wp,reflected,face_normal,R.rough,pixel_y);
 			// Preserve a broad highlight from the same sky as the main
 			// camera on misses. The directional light supplies the sun disc.
 			float near_horizon = exp(-abs(reflected.y)*7.0);

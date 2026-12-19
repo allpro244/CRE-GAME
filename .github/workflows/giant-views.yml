@@ -2,7 +2,7 @@ name: Caldthorpe Head matched views
 on:
   push:
     branches: [review/architectural-designer]
-    paths: ['.github/workflows/giant-views.yml', 'broadway-and-wall/prototypes/street-block/tools/giant-views.gd']
+    paths: ['.github/workflows/giant-views.yml', 'broadway-and-wall/prototypes/street-block/tools/giant-views.gd', 'broadway-and-wall/prototypes/street-block/godot/world.gd', 'broadway-and-wall/prototypes/street-block/godot/walls.gdshader']
 permissions:
   contents: read
 jobs:

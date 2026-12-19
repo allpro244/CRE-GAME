@@ -1400,7 +1400,9 @@ float shade_drop(Ctx c, float id) {
 	float drop = fract(id * 13.3);
 	if (c.office_use) {
 		float pair = hash(vec2(floor(c.m.x / (2.0*c.FD.w)), id*59.0));
-		drop = mix(drop, pair, 0.18);
+		// One roller setting per six-pane suite with a little variation
+		// between paired shades on the same track.
+		drop = mix(0.16,0.94,mix(drop,pair,0.08));
 	}
 	return step(0.47, fract(id * 3.7)) * drop * 0.84;
 }
@@ -1424,6 +1426,21 @@ vec3 transmitted(Ctx c, vec3 inside, float lit) {
 	// The room box and roller still catch cool skylight when lamps fade.
 	vec3 light = mix(vec3(0.085,0.098,0.112), mix(vec3(0.068,0.077,0.083), lamp, lit), c.lamp_share);
 	return light * inside * (1.0 - c.fres);
+}
+
+// A raised office shade is inside its pocket. Use the same rail and
+// daylight response for close rooms and their filtered representation.
+float shade_rail(Ctx c, float drop) {
+	if (c.office_use) return c.fh - drop * (0.78*c.fh);
+	return c.fh - 0.35 - drop * (c.fh - 1.0);
+}
+
+vec3 glazed_room(Ctx c, vec3 inside, float soft) {
+	if (!c.office_use) return inside;
+	// Maintain the average transmitted daylight. Reduce contrast by 70%
+	// in daylight and let the interior show through as office lamps rise.
+	float contrast = mix(0.30,1.0,smoothstep(0.16,0.8,c.lamp_share));
+	return mix(vec3(0.20),inside,contrast*(1.0-0.85*soft));
 }
 
 // Ray samples in front of the room box give desks and furniture parallax.
@@ -1450,10 +1467,12 @@ vec3 suite_interior(Ctx c, vec2 g, float id, bool lit) {
 	}
 	// A blind is just inside the glass and occludes the deeper furniture.
 	vec2 blind = g + ray * 0.07;
-	float rail = c.fh - 0.35 - shade_drop(c,id) * (c.fh - 1.0);
-	if (!c.unobstructed && blind.y > rail) {
+	float drop = shade_drop(c,id);
+	float rail = shade_rail(c,drop);
+	if (!c.unobstructed && (!c.office_use || drop>0.0) && blind.y > rail) {
 		float slat = 0.94 + c.aa * 0.06 * step(0.5, fract(blind.y * 12.0));
-		inside = vec3(0.62,0.61,0.57) * slat * smoothstep(0.0,0.035,blind.y-rail);
+		vec3 fabric = c.office_use ? vec3(0.56,0.54,0.50) : vec3(0.62,0.61,0.57);
+		inside = mix(inside,fabric*slat,smoothstep(0.0,0.035,blind.y-rail));
 	} else if (!c.unobstructed && !c.office_use && fract(id*8.9)>0.42 && abs(blind.x)>w*(0.28+id*0.16)) {
 		inside = vec3(0.52,0.46,0.39) * (0.92+0.08*c.aa*sin(blind.x*36.0));
 	}
@@ -1493,13 +1512,14 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	float avg = max(floor_avg,smoothstep(0.3,0.7,dx/w));
 	float mean_lit = c.occ * (c.office_use ? 0.55+0.4*c.occ : 0.52);
 	float drop = shade_drop(c,id);
-	float blind = smoothstep(-dy,dy,c.py-c.fh+0.35+drop*(c.fh-1.0));
-	blind = c.unobstructed ? 0.0 : mix(blind,drop,soft);
+	float blind = smoothstep(-dy,dy,c.py+0.18*c.d.y/c.d.z-shade_rail(c,drop));
+	blind = c.unobstructed || (c.office_use && drop==0.0) ? 0.0 : mix(blind,drop,soft);
 	vec3 inside = vec3(mix(0.12+0.12*id+0.24*blind,0.22,avg));
 	if (far_mix < 1.0) {
 		vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy/c.d.z*0.11;
 		inside = mix(suite_interior(c,g,id,lit),inside,far_mix);
 	}
+	inside = glazed_room(c,inside,soft);
 	Surf pane = lite;
 	float occupancy = mix(lit ? 1.0 : 0.0,mean_lit,max(avg,0.47*soft));
 	pane.emi = transmitted(c,inside,occupancy*(1.0-0.65*soft))*vec3(0.56,0.68,0.82);
@@ -1564,16 +1584,22 @@ Surf curtain_wall(Ctx c, Surf S) {
 	// The shadow box changes the backing, not the exposed pane normal.
 	Surf s = coated_pane(c,1.0,1.8);
 	if (span) {
+		// Opaque slab backing behind the same continuous outer pane.
 		s.alb = mix(glass,c.frame,0.38) * 0.24;
-		s.rough = 0.17;
-		if (abs(c.fv - 0.21) < 0.008) s.alb = c.frame;
+		if (c.office_use) {
+			s.alb = mix(s.alb,c.FD.rgb*0.09,0.60);
+			if (abs(c.fv-0.21)<0.008) s.alb *= 0.88;
+		} else {
+			s.rough = 0.17;
+			if (abs(c.fv - 0.21) < 0.008) s.alb = c.frame;
+		}
 		return s;
 	}
 	float id = suite_id(c);
 	bool lit = suite_lit(c,id);
 	float w = room_width(c);
 	vec2 g = vec2(mod(c.m.x,w)-0.5*w,c.py) + c.d.xy / c.d.z * 0.12;
-	vec3 inside = suite_interior(c,g,id,lit);
+	vec3 inside = glazed_room(c,suite_interior(c,g,id,lit),0.0);
 	s.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,lum(inside)));
 	s.emi = transmitted(c,inside,lit ? 1.0 : 0.0);
 	if (c.smoked_lite) s.emi *= 0.48;
@@ -2649,23 +2675,28 @@ void fragment() {
 			float soft = slab_filter(c,pixel_y);
 			float litk = mix(suite_lit(c,id) ? 1.0 : 0.0,mean_lit,max(suite_avg,0.47*soft));
 			float drop = shade_drop(c,id);
-			float blind = smoothstep(-pixel_y,pixel_y,c.py+0.19*c.d.y/c.d.z-c.fh+0.35+drop*(c.fh-1.0));
-			blind = c.unobstructed ? 0.0 : mix(blind,drop,soft);
-			float interior = mix(0.10+0.16*id+0.36*blind,0.25,suite_avg);
+			float blind = smoothstep(-pixel_y,pixel_y,c.py+0.19*c.d.y/c.d.z-shade_rail(c,drop));
+			blind = c.unobstructed || (c.office_use && drop==0.0) ? 0.0 : mix(blind,drop,soft);
+			vec3 room_tone = vec3(0.10+0.16*id+0.36*blind);
+			if (c.office_use) {
+				room_tone = mix(vec3(0.10+0.16*id), vec3(0.56,0.54,0.50),blind);
+			}
+			vec3 interior = glazed_room(c,mix(room_tone,vec3(0.25),suite_avg),soft);
 			// Restore the backing color lost when the frame and shade merge.
 			// Keep the dielectric highlight and reflected sky neutral.
 			if (!bronze_wall(c) && !c.smoked_lite && !c.clear_lite) {
 				F.alb = mix(F.alb,FD.rgb*0.255+vec3(0.009),0.72*soft);
 			}
-			F.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,interior));
-			F.emi = transmitted(c,vec3(interior),litk*(1.0-0.45*soft)) * mask * (1.0-framing);
+			F.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,lum(interior)));
+			F.emi = transmitted(c,interior,litk*(1.0-0.45*soft)) * mask * (1.0-framing);
 			if (c.smoked_lite) F.emi *= 0.48;
 			F.alb *= mix(1.0,backing_gain(c,pixel_x),soft);
+			if (c.office_use) back = mix(back,FD.rgb*0.09,0.60);
 			back = mix(back,F.alb,0.83*soft);
 			F.alb = mix(mix(back, F.alb, mask), trim, framing);
 			F.metal = mix(mix(0.0, F.metal, mask), 0.6, framing);
 			F.spec = mix(F.spec, 0.5, framing);
-			F.rough = mix(mix(0.17, F.rough, mask), 0.31, framing);
+			F.rough = mix(c.office_use ? F.rough : mix(0.17, F.rough, mask), 0.31, framing);
 			F.nm.xy = mix(vec2(0.5), F.nm.xy, 1.0 - framing);
 		}
 		R.alb = mix(R.alb, F.alb, far); R.emi = mix(R.emi, F.emi, far); R.rough = mix(R.rough, F.rough, far);

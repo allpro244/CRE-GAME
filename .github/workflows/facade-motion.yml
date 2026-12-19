@@ -1,7 +1,7 @@
-name: Build Desk review
+name: Architecture studio review
 on:
   push:
-    branches: [review/facade-motion]
+    branches: [review/architectural-designer]
     paths: ['.github/workflows/facade-motion.yml', 'broadway-and-wall/prototypes/street-block/godot/**']
 permissions:
   contents: read
@@ -45,8 +45,8 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir -p /tmp/images/{control,candidate}
-          git fetch --depth=1 origin f394960461831f4e6c4379f8cdd5bfd7a385f2bc
-          for test in check-desk check-preview check-skyline check-lighting; do
+          git fetch --depth=1 origin 895e21e2abf0a4565e8f0bcdc416587e643f22b5
+          for test in check-desk check-sections check-preview check-skyline check-lighting; do
             timeout 80 godot --headless --path /tmp/dev --script "$PWD/tools/$test.gd" 2>&1 | tee "/tmp/images/$test.log"
             ! grep -E 'ERROR:|failures=[1-9]' "/tmp/images/$test.log" || exit 1
           done
@@ -54,15 +54,26 @@ jobs:
           # renderer's interpretation of exactly the same player choices.
           for side in control candidate; do
             revision=HEAD
-            if [[ $side == control ]]; then revision=FETCH_HEAD; fi
-            git restore --source="$revision" --worktree -- godot/world.gd godot/roofs.gdshader
-            timeout 480 xvfb-run -a godot --path /tmp/dev --rendering-method forward_plus --audio-driver Dummy --resolution 800x720 --script "$PWD/tools/check-preview.gd" -- --pictures=/tmp/images/$side 2>&1 | tee /tmp/images/$side.log
+            extra=()
+            if [[ $side == control ]]; then revision=FETCH_HEAD; extra=(--baseline); fi
+            git restore --source="$revision" --worktree -- godot/world.gd godot/walls.gdshader
+            timeout 480 xvfb-run -a godot --path /tmp/dev --rendering-method forward_plus --audio-driver Dummy --resolution 800x720 --script "$PWD/tools/check-preview.gd" -- --pictures=/tmp/images/$side "${extra[@]}" 2>&1 | tee /tmp/images/$side.log
             ! grep 'ERROR:' /tmp/images/$side.log || exit 1
             for name in residences aerial office; do test -s /tmp/images/$side/$name.jpg; done
           done
-          for name in residences aerial office; do
-            if cmp -s /tmp/images/{control,candidate}/$name.jpg; then exit 1; fi
-          done
+          cd /tmp/images
+          python3 - <<'PY'
+          from PIL import Image, ImageChops, ImageStat
+          def compare(a,b):
+              diff = ImageChops.difference(Image.open(a+'.jpg'),Image.open(b+'.jpg'))
+              delta = sum(ImageStat.Stat(diff).mean)/3
+              print(a,b,delta)
+              return delta
+          for shot in ['residences','aerial','office']:
+              assert compare('control/'+shot,'candidate/'+shot)<0.5
+          for a,b in [('standard','sections'),('sections','afternoon'),('morning','afternoon'),('sunset','night'),('afternoon','context')]:
+              assert compare('candidate/'+a,'candidate/'+b)>0.1
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

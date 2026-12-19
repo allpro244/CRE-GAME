@@ -2234,6 +2234,8 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough) {
 	return vec4(reflected,district_mix*weight);
 }
 
+#include "res://designed_glass.gdshaderinc"
+
 void vertex() {
 	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	TANGENT = normalize(cross(vec3(0.0, 1.0, 0.0), NORMAL + vec3(1e-4, 0.0, 0.0)));
@@ -2249,7 +2251,11 @@ void fragment() {
 	float top = v_uv2.y;
 	int flags = int(round(COLOR.a * 255.0));
 	bool party = (flags & 64) != 0;
-	int fid = fam_fixed >= 0 ? fam_fixed : int(round(v_c0.x));
+	// Family plus optional packed Build Desk coating. All codes fit exactly
+	// in the 24 significant bits of the existing floating-point attribute.
+	int packed_id = fam_fixed >= 0 ? fam_fixed : int(v_c0.x);
+	int fid = packed_id % 96;
+	int coating_code = packed_id / 96 - 1;
 	vec4 FA = fam_a[fid]; vec4 FB = fam_b[fid]; vec4 FC = fam_c[fid]; vec4 FD = fam_d[fid];
 	vec4 FE = fam_e[fid]; vec4 FF = fam_f[fid]; vec4 FG = fam_g[fid];
 
@@ -2404,6 +2410,11 @@ void fragment() {
 			float halves = 2.0 * max(1.0, round(len / 18.24));
 			panes = halves * max(1.0, round(len / (halves * FD.w)));
 		}
+		if (coating_code >= 0) {
+			int pattern = (coating_code / 2592) % 3;
+			float target = pattern == 0 ? 1.55 : (pattern == 1 ? 2.65 : 4.0);
+			panes = max(1.0,round(len/target));
+		}
 		FD.w = max(len, 0.05) / panes;
 		c.FD.w = FD.w;
 	}
@@ -2463,10 +2474,13 @@ void fragment() {
 	// Keep double-height lobbies and ground-floor glazing at authored strength.
 	c.lamp_share = c.body && m.y >= gfh ? min(1.0, room_gain * (c.office_use ? 0.92 : 1.12)) : 1.0;
 	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
-	if (avenue) R = avenue_band(c,pixel_x,pixel_y,far);
+	bool custom_glass = coating_code >= 0 && (c.kind == K_CURTAIN || c.kind == K_DIAGRID || c.kind == K_FINS)
+		&& c.body && !(m.y < gfh && c.gk != 0);
+	if (custom_glass) R = designed_glass(c,coating_code,pixel_x,pixel_y,far);
+	else if (avenue) R = avenue_band(c,pixel_x,pixel_y,far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	else if (party && len > 3.0) R = party_wall(c, S);   // a ghost sign and a demolished neighbour's outline read from far off
-	if (!avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
+	if (!custom_glass && !avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average
 		bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
@@ -2674,7 +2688,7 @@ void fragment() {
 	// Evaluate the outer skin once after the near/far blend. Keep the lobby,
 	// shop fronts, blank party walls and parapets clear.
 	if (c.body && !(m.y < gfh && c.gk != 0)) {
-		if (bronze_wall(c)) R = bronze_detail(c,R,max(fw,0.001));
+		if (!custom_glass && bronze_wall(c)) R = bronze_detail(c,R,max(fw,0.001));
 		if (c.kind == K_DIAGRID) R = lattice_detail(c,R,max(fw,0.001));
 	}
 	// quoins read from any distance: over the near detail and the far average alike
@@ -2732,10 +2746,12 @@ void fragment() {
 		// A coherent coating across the whole elevation. A warmer oxide
 		// layer on bronze units and cooler silver on low-iron glass.
 		vec3 oxide = bronze_wall(c) ? vec3(0.34,0.215,0.125) : mix(vec3(0.18,0.27,0.34),vec3(0.31,0.32,0.31),c.seed);
-		R.alb = mix(R.alb,oxide,0.12*coat);
-		R.metal = mix(R.metal,0.24,coat);
-		R.spec = mix(R.spec,0.99,coat);
-		R.rough = mix(R.rough,mix(0.155,0.088,resolved)+0.028*c.wear,coat);
+		if (!custom_glass) {
+			R.alb = mix(R.alb,oxide,0.12*coat);
+			R.metal = mix(R.metal,0.24,coat);
+			R.spec = mix(R.spec,0.99,coat);
+			R.rough = mix(R.rough,mix(0.155,0.088,resolved)+0.028*c.wear,coat);
+		}
 		vec2 bow = vec2(c.px/c.b,c.fv-0.5);
 		R.nm.xy += bow*vec2(0.009,0.005)*resolved*coat;
 		if (district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0 && top>14.0) {

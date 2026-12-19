@@ -46,4 +46,23 @@ func run() -> void:
 							assert(point.y >= 2.35 and point.y < height*0.79)
 					checks += 1
 	print("PASS storefront width, clearance and tenancy in ",checks," cases")
+	# A short street wall beats the long wall facing the next lot.
+	var street = preload("res://streets.gd").new()
+	world.add_child(street)
+	world.streets=street
+	street.W=world
+	var ring := PackedVector2Array([Vector2(2,5),Vector2(18,5),Vector2(18,31),Vector2(2,31)])
+	world.lot_ring["entry"]=ring
+	street.sw_cells[Vector2i.ZERO]=[[PackedVector2Array([Vector2(0,3),Vector2(20,3),Vector2(20,5),Vector2(0,5)])]]
+	assert(world._street_lobby("entry",ring,[[26,1],[16,0]])==0)
+	assert(world._street_lobby("entry",ring,[[26,1]])==-1)
+	assert(not world._drum_fits("entry",Vector2(10,5),Vector2.RIGHT))
+	assert(world._drum_fits("entry",Vector2(10,8),Vector2.RIGHT))
+	world._approach("entry",Vector2(10,5),Vector2.RIGHT,16,0)
+	assert(not world.prop_xf.has("deck_planter"))
+	assert(street.near_door(Vector2(10,3.3)))
+	street.sw_cells[Vector2i.ZERO]=[[PackedVector2Array([Vector2(0,1),Vector2(20,1),Vector2(20,5),Vector2(0,5)])]]
+	world._approach("entry",Vector2(10,5),Vector2.RIGHT,16,0)
+	assert(world.prop_xf.deck_planter.values()[0].size()==2)
+	print("PASS sidewalk orientation, lobby drum setback, narrow and wide approaches")
 	quit()

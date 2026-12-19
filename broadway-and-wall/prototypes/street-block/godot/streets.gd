@@ -1242,6 +1242,10 @@ func stoop_fits(center: Vector2, tangent: Vector2) -> bool:
 func near_door(p: Vector2, r := 2.0) -> bool:
 	if not _doors_built:
 		_doors_built = true
+		for pt in W.approach_points:
+			var key := Vector2i(floori(pt.x/10.0),floori(pt.y/10.0))
+			if not _doors.has(key): _doors[key]=[]
+			_doors[key].append(pt)
 		for kind in ["steps", "canopy"]:
 			for cell in W.prop_xf.get(kind, {}):
 				for x in W.prop_xf[kind][cell]:
@@ -1683,6 +1687,7 @@ func build_furniture(world) -> void:
 	# sidewalk sheds first: the street trees along their runs are not planted
 	_plan_sheds()
 	_plan_vendors()
+	street_trees = street_trees.filter(func(st): return not near_door(st[0],2.65))
 	if not sheds.is_empty() or not vendors.is_empty():
 		street_trees = street_trees.filter(func(st): return not in_shed(st[0], 1.0) and not _by_vendor(st[0], 2.6))
 	# the generator's own trees (parks, squares, yards): bigger, freer, a mix of greens
@@ -2751,7 +2756,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 		var t := (b - a) / L
 		var s := 0.9
 		while s < L - 0.9:
-			if absf(s - L * 0.5) > 2.6:
+			if absf(s - L * 0.5) > 2.6 and not near_door(a+t*s-out*0.4):
 				var q := a + t * s - out * 0.4
 				items.append(["post", Transform3D(Basis(Vector3.UP, 0.0), g3(q.x, q.y, z)), Color.WHITE])
 			s += 2.2
@@ -2767,7 +2772,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 		var x := lo.x + 1.5
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if placed.size() < 4 and Geometry2D.is_point_in_polygon(p, lot) and _clear_of(p, feet, 2.0) and _edge_dist(p, lot) > 1.6 and not on_footway(p):
+			if placed.size() < 4 and not near_door(p,3.6) and Geometry2D.is_point_in_polygon(p, lot) and _clear_of(p, feet, 2.0) and _edge_dist(p, lot) > 1.6 and not on_footway(p):
 				var ok := true
 				for q in placed:
 					if p.distance_to(q) < 7.5:
@@ -2782,7 +2787,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 					var h := hsh(p.x, p.y, 122)
 					items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
 					var bq: Vector2 = p + along * (2.8 if hsh(p.y, p.x, 126) < 0.5 else -2.8)
-					if Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
+					if not near_door(bq,3.0) and Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
 						items.append(["granitebench", Transform3D(Basis(Vector3.UP, yaw), g3(bq.x, bq.y, z)), Color.WHITE])
 			x += 2.5
 		y += 2.5
@@ -2794,7 +2799,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 			var xx := lo.x + 2.0
 			while xx < hi.x:
 				var p := Vector2(xx, yy)
-				if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
+				if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
 					var d := _edge_dist(p, lot)
 					for q in placed:
 						d = minf(d, p.distance_to(q) - 2.0)
@@ -3115,7 +3120,7 @@ func _yard_items(bbl: String) -> Array:
 		var x := lo.x + 1.75
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+			if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
 				open.append(p)
 			x += 3.5
 		y += 3.5
@@ -3142,7 +3147,7 @@ func _yard_items(bbl: String) -> Array:
 			if h < 0.25:
 				var a := hsh(p.x, p.y, 93) * TAU
 				var bp: Vector2 = p + Vector2(cos(a), sin(a)) * 2.2
-				if _clear_of(bp, feet, 1.0) and Geometry2D.is_point_in_polygon(bp, lot):
+				if not near_door(bp,3.0) and _clear_of(bp, feet, 1.0) and Geometry2D.is_point_in_polygon(bp, lot):
 					items.append(["bench", Transform3D(Basis(Vector3.UP, _yaw_of(p - bp) - PI * 0.5), g3(bp.x, bp.y, z)), Color.WHITE])
 		elif h > 0.92 and kind == "plaza":
 			items.append(["planter", Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * 0.8), g3(p.x, p.y, z)), Color.WHITE])

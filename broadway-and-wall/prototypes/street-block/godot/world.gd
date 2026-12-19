@@ -2000,6 +2000,60 @@ func _street_lobby(bbl: String, ring: PackedVector2Array, opens: Array) -> int:
 	return -1
 
 
+# Front doors and the route out to the kerb need to stay clear. Sample
+# the walk as far as the last footway point, never across a traffic lane.
+var approach_points: Array[Vector2] = []
+
+func _approach(bbl: String, mid: Vector2, t: Vector2, width: float, yaw: float) -> void:
+	var depth := _walk_depth(bbl,mid,t)
+	if depth<=0.0: return
+	var n := Vector2(t.y,-t.x)
+	var d := 0.0
+	while d<depth+6.0:
+		var sample := mid+n*d
+		if d>=depth and not streets.on_footway(sample): break
+		approach_points.append(sample)
+		d+=0.85
+	# Flank a wide entrance only when a full pedestrian lane remains
+	# beyond the box. Keep both ends clear of corners and other volumes.
+	if width<12.6: return
+	for side in [-1,1]:
+		var at: Vector2 = mid+t*(side*4.55)
+		var clear := true
+		for x in [-1.35,0.0,1.35]:
+			var pt: Vector2 = at+t*x
+			if _cover(pt-t*0.1,pt+t*0.1,0.0)>0 or not streets.on_footway(pt+n*(depth+2.2)):
+				clear=false
+				break
+		if clear:
+			var center := at+n*0.65
+			_add_prop("deck_planter",g3(center.x,center.y,KERB_H),yaw)
+			approach_points.append(center)
+
+
+# Flush stone flags. Limit each approach to its own parcel and footway,
+# and let the walk narrow where a skew street clips the outer corners.
+func _landing(mb: MB, mid: Vector2, t: Vector2, bbl: String, trim: Color) -> void:
+	var depth := _walk_depth(bbl,mid,t)
+	if depth<=0.0: return
+	var n := Vector2(t.y,-t.x)
+	var lot: PackedVector2Array = lot_ring[bbl]
+	var reach := depth+0.95
+	var courses := ceili(reach/0.85)
+	var run := reach/courses
+	var stone := trim.lerp(Color(0.49,0.46,0.41),0.65)
+	for row in courses:
+		var origin := mid+n*(row*run)
+		for col in range(-3,3):
+			var x := (col+0.5)*0.91
+			var end := origin+n*run+t*(x+signf(x)*0.45)
+			if not (streets.on_footway(end) or Geometry2D.is_point_in_polygon(end,lot)): continue
+			var edge := col==-3 or col==2
+			var tint := stone*(0.43 if edge else (0.89 if (row+col)%2==0 else 1.0))
+			_relief(mb,origin,t,x,0.895,KERB_H-0.013,KERB_H+0.015,run-0.012,tint)
+	_relief(mb,mid,t,0,2.7,KERB_H+0.015,KERB_H+0.022,0.82,Color(0.052,0.059,0.062))
+
+
 # The existing lobby glass remains behind these fittings. A drum needs
 # private apron space, including both bypass lanes. Never put it in the walk.
 func _drum_fits(bbl: String, mid: Vector2, t: Vector2) -> bool:
@@ -2117,6 +2171,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					door_at = L * _door_fraction(L,fam,tint.b,p,e/L)
 		# Custom studio portals, colonnades and arched grand lobbies own their bays.
 		var entry_style := fam.get_slice("#",0)
+		if g==G_LOBBY and door_at>=0 and L>=7.0 and cover_skip=="":
+			_landing(mb,(p+q)*0.5,e/L,bbl,bc)
 		if g==G_LOBBY and door_at>=0 and L>=7.0 and top>=4.0 and cover_skip=="" and si.kind not in GRAND_KINDS and entry_style not in DISTRICT and not (player_windows and entry_style in POSTWAR):
 			_lobby_entry(mb,(p+q)*0.5,e/L,bbl,office,year,bc,si.fh)
 		if player_windows and g==G_LOBBY and i==door_wall and top>4.0*FLOOR_M and L>=6.0 and fam.get_slice("#",0) in TOWERS:
@@ -3035,6 +3091,7 @@ func _build_buildings() -> void:
 	_start_field()
 	lobby_walls.clear()
 	lobby_points.clear()
+	approach_points.clear()
 	skyline_roofs.clear()
 	roof_clearance.clear()
 	var t := Time.get_ticks_usec()
@@ -3736,6 +3793,8 @@ func _wall_kit(b: Dictionary) -> void:
 		var n := Vector2(t.y, -t.x)
 		var yaw := atan2(n.x, -n.y)
 		var at := p + t * dpos + n * 0.02
+		if (gk & 15)==G_LOBBY and _arcade_plan(b,fam).is_empty():
+			_approach(bbl,(p+q)*0.5,t,p.distance_to(q),yaw)
 		if (gk & 15) == G_LOBBY and top > 6.0 and fam.get_slice("#",0) not in DISTRICT and _arcade_plan(b, fam).is_empty() and not int(FAC.row(fam)["k"]) in GRAND_KINDS:
 			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
 		elif (gk & 15) == G_DOOR and int(FAC.row(fam)["k"]) in STOOP_KINDS:

@@ -34,32 +34,38 @@ const finish = (facade: string, paint: number, glass?: Partial<Glass>): Finish =
   ({ facade, trim: paint, ...(glass && { glass: { ...defaultGlass, ...glass } }) });
 type Concept = {
   name: string;
-  materials: Finish[];
+  material: Finish;
+  middleClarity?: number;
   roof: BuildingDesign["roof"];
   crown: NonNullable<BuildingDesign["crown"]>;
   corner?: BuildingDesign["corner"];
   minFloors?: number;
 };
+// Each concept carries one facade and trim from street to roof. A change in
+// glazing can distinguish occupied floors without changing the mullion grid.
 const concepts: Concept[] = [
-  { name: "Manhattan Trophy Office", materials: [finish("fluted", 0), finish("facet", 4, { tint: 4, reflect: 2, ratio: 3, frame: 0, fins: 1 }), finish("screen", 0, { tint: 1, metal: 0 })], roof: "membrane", crown: "skylineLantern" },
-  { name: "Park Avenue Executive", materials: [finish("parkstone", 0), finish("exchange", 2, { tint: 3, metal: 2, pattern: 0, recess: 1 })], roof: "pavers", crown: "avenueLantern" },
-  { name: "Midtown International", materials: [finish("madison", 2), finish("avenue#blue", 4)], roof: "gravel", crown: "highPlant" },
-  { name: "Tribeca Industrial", materials: [finish("ind1#umber", 2), finish("ind2", 4)], roof: "tar", crown: "none" },
-  { name: "Art Deco Revival", materials: [finish("artdeco#midnight", 2), finish("artdeco", 0), finish("brooklyntower#pearl", 0)], roof: "tar", crown: "skylineCrown" },
-  { name: "Contemporary Luxury Residential", materials: [finish("vault#ash", 4), finish("terraces", 0), finish("harbor", 4, { tint: 1, clarity: 2, reflect: 0, frame: 0 })], roof: "green", crown: "harborCrown", corner: "round" },
-  { name: "Modern Minimalist", materials: [finish("recessed", 4)], roof: "membrane", crown: "none" },
-  { name: "Boutique Commercial", materials: [finish("haughwout#iron", 2), finish("kent", 2)], roof: "pavers", crown: "none" },
-  { name: "Institutional Headquarters", materials: [finish("lincoln", 0), finish("breuer", 4)], roof: "gravel", crown: "breuerSummit" },
-  { name: "Ultra-Luxury Supertall", minFloors: 85, materials: [finish("vault", 2), finish("fluted#steel", 4), finish("prism#ink", 2, { tint: 5, reflect: 2, metal: 1, ratio: 3 }), finish("outrigger", 4, { tint: 4, reflect: 2, ratio: 3, frame: 0 })], roof: "membrane", crown: "spire" },
+  { name: "Manhattan Trophy Office", material: finish("facet", 4, { tint: 4, reflect: 2, ratio: 3, frame: 0, fins: 1 }), roof: "membrane", crown: "skylineLantern" },
+  { name: "Park Avenue Executive", material: finish("exchange#carbon", 2, {
+    tint: 0, reflect: 2, clarity: 2, ratio: 2, frame: 0, metal: 1, pattern: 0, bands: 1, fins: 1, recess: 0,
+  }), middleClarity: 1, roof: "pavers", crown: "avenueLantern" },
+  { name: "Midtown International", material: finish("avenue#blue", 4), roof: "gravel", crown: "highPlant" },
+  { name: "Tribeca Industrial", material: finish("ind1#umber", 2), roof: "tar", crown: "none" },
+  { name: "Art Deco Revival", material: finish("artdeco", 0), roof: "tar", crown: "skylineCrown" },
+  { name: "Contemporary Luxury Residential", material: finish("harbor", 4, { tint: 1, clarity: 2, reflect: 0, frame: 0 }), roof: "green", crown: "harborCrown", corner: "round" },
+  { name: "Modern Minimalist", material: finish("recessed", 4), roof: "membrane", crown: "none" },
+  { name: "Boutique Commercial", material: finish("haughwout#iron", 2), roof: "pavers", crown: "none" },
+  { name: "Institutional Headquarters", material: finish("breuer", 4), roof: "gravel", crown: "breuerSummit" },
+  { name: "Ultra-Luxury Supertall", minFloors: 85, material: finish("prism#ink", 2, { tint: 5, reflect: 2, metal: 1, ratio: 3 }), roof: "membrane", crown: "spire" },
 ];
 
 function conceptSections(c: Concept, floors: number): Section[] {
-  const ratios = [[1], [.2, 1], [.16, .88, 1], [.09, .24, .9, 1]][c.materials.length - 1];
-  let end = 0;
-  return c.materials.map((m, i) => {
-    end = Math.min(floors - ratios.length + i + 1, Math.max(end + 1, Math.round(floors * ratios[i])));
-    return { ...m, end };
-  });
+  const m = c.material;
+  if (c.middleClarity === undefined || !m.glass || floors < 3) return [{ ...m, end: floors }];
+  return [
+    { ...m, end: Math.round(floors * .25) },
+    { ...m, end: Math.min(floors - 1, Math.round(floors * .81)), glass: { ...m.glass, clarity: c.middleClarity } },
+    { ...m, end: floors },
+  ];
 }
 
 function colors(key: string) {
@@ -76,8 +82,8 @@ function Schemes({ design, use, floors, onDesign }: Props) {
       const compact = c.crown === "breuerSummit" || c.crown === "highPlant" ? "offsetPlant" : "none";
       const crown = floors >= requested.minFloors ? requested :
         CROWN_CHOICES.find(x => x.key === compact && floors >= x.minFloors);
-      const min = Math.max(c.materials.length, c.minFloors ?? 1);
-      const why = c.materials.some(m => !facadeAllowed(m.facade, use)) ? "Industrial projects only"
+      const min = c.minFloors ?? (c.middleClarity === undefined ? 1 : 3);
+      const why = !facadeAllowed(c.material.facade, use) ? "Industrial projects only"
         : floors < min ? `Needs ${min}+ floors` : undefined;
       const apply = () => {
         const next: BuildingDesign = { ...design, roof: c.roof, corner: c.corner ?? "square", crown: crown?.key ?? "none" };
@@ -85,9 +91,9 @@ function Schemes({ design, use, floors, onDesign }: Props) {
         onDesign(writeSections(next, conceptSections(c, floors)));
       };
       return <button type="button" key={c.name} className="arch-concept" disabled={!!why} onClick={apply}>
-        <span className="arch-colors" aria-hidden>{c.materials.map(m => <span key={m.facade} style={{ background: colors(m.facade)?.wall, borderBottomColor: trim[m.trim!][1] }} />)}</span>
+        <span className="arch-colors" aria-hidden><span style={{ background: colors(c.material.facade)?.wall, borderBottomColor: trim[c.material.trim!][1] }} /></span>
         <strong>{c.name}</strong>
-        <small>{why ?? c.materials.map(m => styleOf(m.facade)?.name).join(" · ")}</small>
+        <small>{why ?? styleOf(c.material.facade)?.name}</small>
         {!why && <small>{!crown || crown.key === "none" ? "Flat roof" : crown.name}</small>}
       </button>;
     })}</div>
@@ -137,6 +143,10 @@ function Sections({ design, floors, use, onDesign, part }: Props) {
   const current = styleOf(zone.facade);
   const set = (next: Section[]) => onDesign(writeSections(design, next));
   const patch = (v: Partial<Section>) => set(zones.map((z, j) => j === i ? { ...z, ...v } : z));
+  const tooTall = zones.some((z, j) => z.end - start(zones, j) + 1 > (current?.maxFloors ?? Infinity));
+  const mixed = zones.some(z => z.facade !== zone.facade || z.trim !== zone.trim);
+  const differentGlass = zones.some(z => glassFields.some(([key]) => z.glass?.[key] !== zone.glass?.[key]));
+  const match = () => set(zones.map(z => ({ ...zone, end: z.end })));
   const split = () => {
     const next = zones.slice();
     next.splice(i, 0, { ...zone, end: low - 1 + Math.ceil(count / 2) });
@@ -165,6 +175,13 @@ function Sections({ design, floors, use, onDesign, part }: Props) {
           <i style={{ background: colors(z.facade)?.wall }} /><strong>{range(zones, j)}</strong><span>{styleOf(z.facade)?.name ?? "Street default"}</span>
         </button>)}</div>
     </div>
+    {zones.length > 1 && <div className="arch-match">
+      <p>{tooTall ? `This facade fits sections up to ${current?.maxFloors} floors. Shorten longer sections to match.`
+        : mixed ? "Different materials can break the vertical lines. Match the facade, trim and glass while keeping each floor split."
+        : differentGlass ? "The facade and trim match. Matching all sections will also copy the selected glass."
+        : "All sections share the same finishes. Edit any section independently."}</p>
+      <button type="button" disabled={tooTall || (!mixed && !differentGlass)} onClick={match}>Match all to {range(zones, i).toLowerCase()}</button>
+    </div>}
     {glassOnly ? <GlassControls value={zone.glass} change={glass => patch({ glass })} /> : <>
       <div className="arch-heading"><strong>{range(zones, i)}</strong>
         {zones.length > 1 && <button type="button" onClick={remove} disabled={!canRemove} title="Extend the adjoining finish over these floors">Remove section</button>}

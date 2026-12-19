@@ -23,9 +23,12 @@ var world = World.new()
 func _initialize() -> void:
 	run.call_deferred()
 
-func draw(d: Dictionary, plates: Array, construction := false):
+func draw(d: Dictionary, plates: Array, construction := false, housing := false):
 	var it := {"bbl":"lot","cls":"office","year":2026,"floors":20,"h":71.0,"cov":1.0,
 		"fp":LOT,"tiers":plates,"design":d,"shops":true,"cons":construction,"prog":0.96}
+	if housing:
+		it.cls = "residential"
+		it.shops = false
 	var original := it.duplicate(true)
 	world.dyn.lot = it
 	world.finish_batch.clear()
@@ -60,11 +63,59 @@ func inspect(surface: Dictionary, site: bool) -> void:
 	assert(is_equal_approx(upper.x,42.6) and upper.y>50.0)
 	if not site: assert(upper.y>=71.0)
 
+func check_kits() -> void:
+	var row := {"facade":"italianate","corner":"round","crown":"none"}
+	var wall: Dictionary = draw(row,[],false,true).surf[world.wall_mat]
+	var doors := []
+	for i in range(0,wall.v.size(),6):
+		var door: float = wall.c0[i*4+2]
+		if door<0 or wall.c0[i*4+1]!=world.G_DOOR: continue
+		var along: Vector3 = Vector3.UP.cross(wall.n[i])
+		doors.append(wall.v[i]+along*door)
+	assert(doors.size()==4 and world.dyn_props.lot.size()==doors.size())
+	for i in doors.size():
+		var step: Vector3 = world.dyn_props.lot[i][1]
+		step.y = 0
+		assert(step.distance_to(doors[i])<0.03)
+	row.base = "columns"
+	draw(row,[],false,true)
+	assert(world.dyn_props.lot.is_empty())
+	# The only family accepting generic balconies starts above the setback.
+	var design := {"facade":"italianate","depth":"balconies","corner":"round","crown":"none",
+		"sections":[{"end":12,"facade":"italianate"},{"end":20,"facade":"harbor"}]}
+	draw(design,PLATES)
+	var balconies := 0
+	for prop in world.dyn_props.lot:
+		if not prop[0].begins_with("balcony"): continue
+		var pos: Vector3 = prop[1]
+		assert(pos.y>=42.59 and pos.x>=5.98 and pos.x<=30.02 and pos.z>=-20.02 and pos.z<=-3.98)
+		balconies+=1
+	assert(balconies>0)
+
+func check_site() -> void:
+	var site = draw({"facade":"harbor","crown":"lantern"},PLATES,true)
+	var deck: Dictionary = site.surf[world._site_mat("deck")]
+	var wing := false
+	var shaft := false
+	for v in deck.v:
+		if absf(v.y-31.97)>0.01: continue
+		if v.x<5.5: wing = true
+		else: shaft = true
+		assert(v.distance_to(Vector3(6,31.97,-4))>0.5)
+	assert(wing and shaft)
+	var wall: Dictionary = site.surf[world.wall_mat]
+	for i in wall.v.size():
+		assert(wall.v[i].y<71.0)  # no floating lantern one floor before top-out
+		assert(wall.c0[i*4+3]>=4.0 and wall.c1[i*4+3]<0.1)  # office, 2026
+		assert(wall.v[i].distance_to(Vector3.ZERO)>0.5)
+
 func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[],"lines":{}}
 	world._make_materials()
 	world.lot_ring.lot = World._ring2(LOT)
+	check_kits()
+	check_site()
 	var plain = draw({"facade":"parkstone","crown":"none"},PLATES)
 	# Exercise the number representation arriving over the JSON bridge.
 	var mb = draw(JSON.parse_string(JSON.stringify(DESIGN)),PLATES)
@@ -107,6 +158,6 @@ func run() -> void:
 		found = true
 	assert(found)
 	assert(draw({"facade":"exchange","sections":[]},[]).surf[world.wall_mat].c0[0]==world.fam_id.exchange)
-	print("PASS facade sections, setbacks, wing, construction, roof vertices, independent paint and packed glass")
+	print("PASS stoops, balconies, construction frame, facade sections, setbacks, wing, construction, roof vertices, independent paint and packed glass")
 	world.free()
 	quit()

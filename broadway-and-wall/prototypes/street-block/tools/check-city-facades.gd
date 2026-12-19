@@ -5,6 +5,14 @@ const World = preload("res://world.gd")
 func _initialize() -> void:
 	var w = World.new()
 	w.style_info = World.FAC.FAMS.duplicate()
+	var base := {"bbl":"stack","cls":"retail","year":1912,"tone":0,"deco":"","base":0.0,"height":14.2,"floors":4,"roof":1}
+	var shaft := {"bbl":"stack","cls":"office","year":1998,"tone":1,"deco":"","base":14.2,"height":90.0,"floors":25,"roof":1}
+	for records in [[base,shaft],[shaft,base]]:
+		w._index_elevations(records)
+		assert(w._stock_family(base,"stack")==w._stock_family(shaft,"stack"))
+		assert(w._stock_family(base,"stack")==w._family("office",1998,25,1,"stack","",90.0))
+		assert(w._crown_plan(base,w._stock_family(base,"stack")).is_empty())
+	w._index_elevations([])
 	var seen := {}
 	for use in ["multifamily","office","hotel","retail","industrial"]:
 		for year in [1830,1870,1910,1935,1965,1998]:

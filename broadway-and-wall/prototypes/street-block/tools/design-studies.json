@@ -1,0 +1,191 @@
+{
+  "trophy": {
+    "design": {
+      "roof": "membrane",
+      "crown": "skylineLantern",
+      "corner": "square",
+      "facade": "facet",
+      "trim": 4,
+      "glass": {
+        "tint": 4,
+        "reflect": 2,
+        "clarity": 1,
+        "ratio": 3,
+        "frame": 0,
+        "metal": 0,
+        "pattern": 0,
+        "bands": 1,
+        "fins": 1,
+        "recess": 0
+      }
+    },
+    "floors": 16
+  },
+  "park": {
+    "design": {
+      "roof": "pavers",
+      "crown": "avenueLantern",
+      "corner": "square",
+      "facade": "exchange#carbon",
+      "trim": 2,
+      "sections": [
+        {
+          "end": 4,
+          "facade": "exchange#carbon",
+          "trim": 2,
+          "glass": {
+            "tint": 0,
+            "reflect": 2,
+            "clarity": 2,
+            "ratio": 2,
+            "frame": 0,
+            "metal": 1,
+            "pattern": 0,
+            "bands": 1,
+            "fins": 1,
+            "recess": 0
+          }
+        },
+        {
+          "end": 13,
+          "facade": "exchange#carbon",
+          "trim": 2,
+          "glass": {
+            "tint": 0,
+            "reflect": 2,
+            "clarity": 1,
+            "ratio": 2,
+            "frame": 0,
+            "metal": 1,
+            "pattern": 0,
+            "bands": 1,
+            "fins": 1,
+            "recess": 0
+          }
+        },
+        {
+          "end": 16,
+          "facade": "exchange#carbon",
+          "trim": 2,
+          "glass": {
+            "tint": 0,
+            "reflect": 2,
+            "clarity": 2,
+            "ratio": 2,
+            "frame": 0,
+            "metal": 1,
+            "pattern": 0,
+            "bands": 1,
+            "fins": 1,
+            "recess": 0
+          }
+        }
+      ]
+    },
+    "floors": 16
+  },
+  "midtown": {
+    "design": {
+      "roof": "gravel",
+      "crown": "highPlant",
+      "corner": "square",
+      "facade": "avenue#blue",
+      "trim": 4
+    },
+    "floors": 16
+  },
+  "warehouse": {
+    "design": {
+      "roof": "tar",
+      "crown": "none",
+      "corner": "square",
+      "facade": "ind1#umber",
+      "trim": 2
+    },
+    "floors": 6
+  },
+  "deco": {
+    "design": {
+      "roof": "tar",
+      "crown": "skylineCrown",
+      "corner": "square",
+      "facade": "artdeco",
+      "trim": 0
+    },
+    "floors": 16
+  },
+  "luxury": {
+    "design": {
+      "roof": "green",
+      "crown": "harborCrown",
+      "corner": "round",
+      "facade": "harbor",
+      "trim": 4,
+      "glass": {
+        "tint": 1,
+        "reflect": 0,
+        "clarity": 2,
+        "ratio": 2,
+        "frame": 0,
+        "metal": 0,
+        "pattern": 0,
+        "bands": 1,
+        "fins": 0,
+        "recess": 0
+      }
+    },
+    "floors": 16
+  },
+  "modern": {
+    "design": {
+      "roof": "membrane",
+      "crown": "none",
+      "corner": "square",
+      "facade": "recessed",
+      "trim": 4
+    },
+    "floors": 16
+  },
+  "boutique": {
+    "design": {
+      "roof": "pavers",
+      "crown": "none",
+      "corner": "square",
+      "facade": "haughwout#iron",
+      "trim": 2
+    },
+    "floors": 7
+  },
+  "headquarters": {
+    "design": {
+      "roof": "gravel",
+      "crown": "breuerSummit",
+      "corner": "square",
+      "facade": "breuer",
+      "trim": 4
+    },
+    "floors": 20
+  },
+  "super": {
+    "design": {
+      "roof": "membrane",
+      "crown": "spire",
+      "corner": "square",
+      "facade": "prism#ink",
+      "trim": 2,
+      "glass": {
+        "tint": 5,
+        "reflect": 2,
+        "clarity": 1,
+        "ratio": 3,
+        "frame": 1,
+        "metal": 1,
+        "pattern": 0,
+        "bands": 1,
+        "fins": 0,
+        "recess": 0
+      }
+    },
+    "floors": 85
+  }
+}

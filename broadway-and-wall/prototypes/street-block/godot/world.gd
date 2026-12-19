@@ -97,6 +97,7 @@ func _make_materials() -> void:
 
 class MB:
 	var desk_trim := Color.TRANSPARENT
+	var desk_props: Variant = null   # active only while emitting finished desk walls
 	# triangles grouped by material; winding fixed from the intended normal
 	var surf := {}   # material (or [material, tile] when tiled) -> {v, n, uv, uv2, c}
 	# tile > 0: triangles are grouped by the square of this size their first corner is in, and
@@ -1306,6 +1307,7 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 	if key in ["avenue","madison","ind1","ind2"] and top>start*FLOOR_M:
 		var steel := key in ["avenue","madison"]
 		var paint: Color = style_info[fam].trim if steel else style_info[fam].pal[0]
+		if mb.desk_trim.a>0.0: paint=mb.desk_trim
 		var half := 0.055 if steel else 0.17
 		for j in range(1,count):
 			var at := p+e*(float(j)/count)
@@ -1346,7 +1348,7 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 		var e := ring[(i+1)%n]-ring[i]
 		mask.append(street[i] and not party[i] and e.length()>0.05)
 		normals.append(Vector2(e.y,-e.x).normalized())
-	var edge: Color = style_info[fam].trim
+	var edge: Color = mb.desk_trim if mb.desk_trim.a>0.0 else style_info[fam].trim
 	var shade := _lin("40352c" if fam=="parksouth" else "29353b")
 	var first := maxi(ceili(base/FLOOR_M-0.001),2 if lobby and top>4*FLOOR_M else 1)
 	var last := floori(top/FLOOR_M+0.001)
@@ -1402,7 +1404,7 @@ func _prism_coping(p: Vector2, e: Vector2, top: float, uppers: Array) -> void:
 
 
 func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String,
-		trim: Color, col: Color, data: Color, finish: Color, detailed := true) -> void:
+		trim: Color, col: Color, data: Color, finish: Color, detailed := true, plate_top := 0.0, fold_base := -1.0, continues := false) -> void:
 	var key := fam.get_slice("#",0)
 	var length := e.length()
 	var t := e/length
@@ -1416,6 +1418,8 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 	var mask := [true,false]
 	var first := ceili(lo/FLOOR_M-0.001)
 	var last := floori(top/FLOOR_M+0.001)
+	var wall_top := maxf(plate_top,top)
+	var anchor := ceili(maxf(fold_base if fold_base>=0 else base,2.0*FLOOR_M)/FLOOR_M-0.001)
 	match key:
 		"exchange":
 			# Recessed spandrels behind continuous paired bronze pressure caps.
@@ -1531,10 +1535,10 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 				_band(mb,PackedVector2Array([middle-t*w,middle+t*w]),mask,lo,top,0.22,trim,0,key=="fluted")
 				if key=="fluted":
 					if j%3==0 or j==count:
-						for f in range(first+1,last,2):
+						for f in range(first+1-(first-anchor)%2,last,2):
 							_finish("BladeJoint",g3(middle.x,middle.y,f*FLOOR_M),t)
-						_band(mb,PackedVector2Array([middle-t*0.31,middle+t*0.31]),mask,lo,top+0.72,0.54,col,0,key=="fluted")
-						_band(mb,PackedVector2Array([middle-t*0.07,middle+t*0.07]),mask,lo,top+0.86,0.68,trim,0,key=="fluted")
+						_band(mb,PackedVector2Array([middle-t*0.31,middle+t*0.31]),mask,lo,top+(0.72 if top==wall_top else 0.0),0.54,col,0,key=="fluted")
+						_band(mb,PackedVector2Array([middle-t*0.07,middle+t*0.07]),mask,lo,top+(0.86 if top==wall_top else 0.0),0.68,trim,0,key=="fluted")
 					for side in [-1.0,1.0]:
 						var axis := middle+t*float(side)*0.22
 						_band(mb,PackedVector2Array([axis-t*0.046,axis+t*0.046]),mask,lo,top,0.45,trim,0,key=="fluted")
@@ -1560,9 +1564,12 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 			# Fold glass out of the backing plane. The floor edges close the
 			# returns, and the sloping normals reflect different parts of the sky.
 			var folded := key=="facet"
+			# The two-floor folds and the full-height facets belong to the
+			# continuous skin. A paint or glazing change only clips that skin.
+			var start := first if folded else first-(first-anchor)%2
 			var step := maxi(1,last-first) if folded else 2
 			var folds := maxi(1,roundi(length/13.0)) if folded else maxi(1,roundi(length/5.5))
-			for f in range(first,last,step):
+			for f in range(start,last,step):
 				var y := maxf(lo,f*FLOOR_M)
 				var z := minf(top,(f+step)*FLOOR_M)
 				for j in folds:
@@ -1571,7 +1578,7 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 					var reveal := 0.0 if detailed else (0.14 if folded else 0.18)
 					var a := p+e*((float(j)+reveal)/folds)
 					var b := p+e*((float(j+1)-reveal)/folds)
-					var phase := sin(j*1.9+f*0.57)
+					var phase := sin(j*1.9+(anchor if folded else f)*0.57)
 					var tip := a.lerp(b,0.5+0.19*phase)+n*minf(length/folds*0.16,1.55 if folded else 0.68)*(1.0-2.0*reveal)
 					if folded and detailed:
 						for level in range(f,last):
@@ -1582,13 +1589,15 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 						var d := u.distance_to(v)
 						var normal := Vector3(v.y-u.y,0,v.x-u.x)/d
 						mb.wquad(wall_mat,g3(u.x,u.y,y),g3(v.x,v.y,y),g3(v.x,v.y,z),g3(u.x,u.y,z),normal,
-							[Vector2(0,y),Vector2(d,y),Vector2(d,z),Vector2(0,z)],Vector2(d,top),col,data,finish)
-						if not folded:
+							[Vector2(0,y),Vector2(d,y),Vector2(d,z),Vector2(0,z)],Vector2(d,wall_top),col,data,finish)
+						if not folded and f>=first:
 							var joint := (u+v)*0.5
 							if detailed: _finish("FoldEdge",g3(joint.x,joint.y,y),(v-u)/d,d,1,trim.linear_to_srgb())
 							_band(mb,PackedVector2Array([u,v]),mask,y,y+0.31,0.09,trim)
-					mb.tri(band_mat,g3(a.x,a.y,z),g3(tip.x,tip.y,z),g3(b.x,b.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
-					mb.tri(band_mat,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(tip.x,tip.y,y),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
+					if not continues or (not folded and f+step<=last):
+						mb.tri(band_mat,g3(a.x,a.y,z),g3(tip.x,tip.y,z),g3(b.x,b.y,z),Vector3.UP,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
+					if f>=first and (not folded or f==anchor):
+						mb.tri(band_mat,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(tip.x,tip.y,y),Vector3.DOWN,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,trim)
 
 
 # A ventilated plant enclosure within the upper footprint. The perimeter
@@ -1600,7 +1609,7 @@ func _tower_top(mb: MB, ring: PackedVector2Array, h: float, fam: String) -> void
 	elif key in ["parkstone","vault","facet","prism"]: stages=2
 	var vertical := key in ["fluted","vault","parkstone","prism","veil"]
 	var width := sqrt(_area(ring))
-	var trim: Color = style_info[fam].trim
+	var trim: Color = mb.desk_trim if mb.desk_trim.a>0.0 else style_info[fam].trim
 	var metal := _lin("30353b" if "#" in fam else "726f65")
 	if key=="parksouth":
 		trim = _lin("574b40" if fam=="parksouth" else "374550")
@@ -1846,7 +1855,7 @@ func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Col
 				_band(mb,guard,[true,true,true,false],z,z+0.92,0.06,steel)
 				_band(mb,guard,[true,true,true,false],z+0.92,z+1.01,0.09,coping)
 
-func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false, plate_top := 0.0, glass_code := 0) -> void:
+func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false, plate_top := 0.0, glass_code := 0, fold_base := -1.0, continues := false) -> void:
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
@@ -1869,7 +1878,15 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if _capture_field and top > 0.0:
 		# Average the actual wall finish and glass in linear light.
 		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
-		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
+		var pane: Color = si.glass
+		if custom_glass:
+			# Same linear body colors and vision coverage as designed_glass.
+			const BODY := [Color(0.058,0.081,0.089),Color(0.093,0.106,0.105),
+				Color(0.036,0.041,0.050),Color(0.104,0.063,0.038),
+				Color(0.042,0.077,0.116),Color(0.017,0.022,0.026)]
+			pane = BODY[(glass_code-1)%6]
+			glazing = 0.40+0.15*(floori((glass_code-1)/54.0)%4)
+		_field_plates.append([ring,top,wc.lerp(pane,glazing)])
 	var tc: Color = si["trim"]
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
@@ -1879,7 +1896,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if gk < 0:
 		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
 	var slab := top - base < 1.0         # a job site's floor slab: no trim
-	var para: float = 0.0 if slab or seam else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45))
+	var para: float = 0.0 if slab or seam else (0.18 if not final_tier else (si["para"] if is_roof else (0.0 if si["curtain"] else 0.45)))
 	var prism := vid>=0 and not player_windows and not slab and fam.get_slice("#",0)=="prism" and float(top_of_bbl.get(bbl,top))>=42.0
 	var prism_uppers := _uppers(ring,top,bbl,vid) if prism else []
 	if prism: para = 0.0  # the metal profile replaces both stock cap bands
@@ -1960,6 +1977,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			var end_pt := p.lerp(q,float(j+1)/fronts)
 			if player_windows and door_at>=0 and g==G_DOOR and fam.begins_with("italianate"):
 				door_at = width*_door_fraction(width,fam,tint.b,start_pt,tangent_dir)
+			# Use the exact emitted entrance, including rounded corners and divided row fronts.
+			if mb.desk_props != null and player_windows and g==G_DOOR and door_at>=0.0 and si.kind in STOOP_KINDS:
+				var at := start_pt+tangent_dir*door_at+Vector2(n.x,-n.z)*0.02
+				mb.desk_props.append(["steps",g3(at.x,at.y,KERB_H-0.05),atan2(n.x,n.z)])
 			if j>0 and is_roof:
 				var joint := PackedVector2Array([start_pt-tangent_dir*0.10,start_pt+tangent_dir*0.10])
 				_band(mb,joint,[true,false],top-1.03,top+0.16,1.05,bc,2)
@@ -2053,14 +2074,14 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				and (not custom_glass or style_key in ["facet","sculpted","prism"]):
 			# User spacing replaces the fixed-pitch mullion hardware. Retain
 			# structural folds and the diagrid that define the tower form.
-			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows)
+			_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,wall_top,fold_base,continues)
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
 			# Generated Madison walls use only continuous metal piers. The
 			# Blender suite and lobby modules remain on player projects.
 			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
-			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)
+			_ornament(mb,p,e,base,top,is_roof and final_tier,fam,si,bc,wc)
 		if para > 0.25:
 			# the parapet's inner face, seen from the roof and from above
 			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
@@ -2076,7 +2097,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_band(mb,ring,all,top-0.12,top+para+0.06,0.12,bc,0,true)
 		else:
 			_band(mb, ring, all, top + para - 0.1, top + para + 0.06, 0.12, cap)
-	if is_roof:
+	if is_roof and final_tier:
 		var pc := wc.lerp(bc,0.42) if fam.begins_with("italianate") else _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
 		if mb.desk_trim.a>0: pc = bc
 		match si["corn"]:
@@ -2294,6 +2315,32 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 
 
 var top_of_bbl: Dictionary = {}
+# Only stacked lots need a shared style. The highest occupied volume sets
+# the design period and use, even when a retail podium has older metadata.
+var stacked_facades := {}
+
+func _index_elevations(buildings: Array) -> void:
+	top_of_bbl.clear()
+	stacked_facades.clear()
+	var main := {}
+	for b in buildings:
+		var id := str(b.bbl)
+		var top := float(b.height)
+		top_of_bbl[id] = maxf(float(top_of_bbl.get(id,0.0)),top)
+		if id=="" or str(b.deco)!="": continue
+		if main.has(id):
+			stacked_facades[id] = ""
+			if float(main[id].height)>=top: continue
+		main[id] = b
+	for id in stacked_facades:
+		var b: Dictionary = main[id]
+		stacked_facades[id] = _family(str(b.cls),int(b.year),int(b.floors),int(b.tone),id,"",float(b.height))
+
+func _stock_family(b: Dictionary, key: String) -> String:
+	if str(b.deco)=="" and stacked_facades.has(key): return stacked_facades[key]
+	return _family(str(b.cls),int(b.year),int(b.floors),int(b.tone),key,str(b.deco),_top_of(b))
+
+
 var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty (set_shop_vacancy)
 
 
@@ -2382,7 +2429,7 @@ func _add_prop(kind: String, at: Vector3, yaw: float, s := 1.0) -> void:
 
 # Balconies on apartment buildings (the wall kit's, and a dyn building's: _dyn_kit): into sink as
 # [kind, at, yaw]. opens: [[length, edge index], ...] of the walls with nothing against them.
-func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: int, floors: int, top: float, fh: float, ring: PackedVector2Array, opens: Array, sink: Array, force := false) -> void:
+func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: int, floors: int, top: float, fh: float, ring: PackedVector2Array, opens: Array, sink: Array, force := false, wall_base := -1.0) -> void:
 	var bbl := str(b["bbl"])
 	var N := ring.size()
 	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
@@ -2393,7 +2440,7 @@ func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: i
 	if (force and floors >= 3) or cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and (kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] or modern_b) \
 			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < (0.66 if modern_b else 0.5):
 		var bay: float = si["bay"]
-		var cpb := _crown_plan(b, fam)
+		var cpb := _crown_plan(b, fam) if wall_base<0.0 else {}  # desk runs already follow setbacks
 		var btop: float = cpb["cut"] if not cpb.is_empty() and cpb.has("cut") and cpb["cut"] < top - 0.5 else top   # never on a set-back storey
 		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
 		for o in opens:
@@ -2416,7 +2463,7 @@ func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: i
 				var bkind := "balcony_glass" if modern_b and fposmod(hk * 7.7, 1.0) < 0.7 else "balcony"
 				var f0 := 1 + int(hk * 2.0)            # some stacks start a floor higher
 				var skip := int(fposmod(hk * 13.0, 1.0) * float(floors))   # one floor of the stack left open
-				for f in range(f0, floors):
+				for f in range(maxi(f0,ceili((wall_base-0.01)/fh)), floors):
 					var y := f * fh
 					if y > btop - 2.5:
 						break
@@ -2439,36 +2486,22 @@ var dyn_props: Dictionary = {}    # bbl -> [[kind, at, yaw]]
 var dyn_prop_mmis: Dictionary = {}   # kind -> [MultiMeshInstance3D per part]
 var dyn_props_dirty := false
 
-func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, year: int, gk: int, force_balc := false, loggias := false) -> void:
-	var bbl := str(it["bbl"])
-	ring = _ccw(ring)
+func _dyn_kit(sink: Array, it: Dictionary, ring: PackedVector2Array, fam: String, base: float, top: float, year: int, force_balc: bool, loggias: bool) -> void:
+	# Historic openings and bespoke balconies already have their own geometry.
+	var family := fam.get_slice("#",0)
+	if loggias or top-base<2.5 or ROW_WINDOWS.has(family) or family in ["sutton","parksouth"] or family in DISTRICT:
+		return
+	if not force_balc and (family in TOWERS or family in POSTWAR):
+		return
 	var opens := []
 	for i in ring.size():
-		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
-		var L := p.distance_to(q)
-		if L >= 0.5 and _cover(p, q, 0.0) <= 0.0:
-			opens.append([L, i])
-	opens.sort_custom(func(a, c): return a[0] > c[0])
-	var si: Dictionary = style_info.get(fam, style_info["brick"])
-	var sink := []
-	# Historic balconies are fitted to individual openings by _row_windows.
-	if not loggias and not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and fam.get_slice("#",0) not in DISTRICT and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
-		_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
-			fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
-	if (gk & 15) == G_DOOR and not opens.is_empty() and opens[0][0] > 3.5 and si["kind"] in STOOP_KINDS:
-		var i: int = opens[0][1]
-		var length: float = opens[0][0]
-		var t := (ring[(i+1)%ring.size()]-ring[i]).normalized()
-		var normal := Vector2(t.y,-t.x)
-		var fronts := _fronts(length,fam)
-		var width := length/fronts
-		for j in fronts:
-			var start_pt := ring[i]+t*width*j
-			var frac := _door_fraction(width,fam,_tint(bbl).b,start_pt,t)
-			var at := start_pt+t*width*frac+normal*0.02
-			sink.append(["steps", g3(at.x,at.y,KERB_H-0.05), atan2(normal.x,-normal.y)])
-	dyn_props[bbl] = sink
-	_dyn_props_queue()
+		var p := ring[i]; var q := ring[(i+1)%ring.size()]
+		var length := p.distance_to(q)
+		if length>=8.0 and _cover(p,q,base)<=0.0:
+			opens.append([length,i])
+	var si: Dictionary = style_info[fam]
+	_balconies(it,fam,si,str(it.cls),year,int(it.get("floors",1)),top,si.fh,ring,opens,sink,force_balc,base)
+
 
 func _dyn_props_queue() -> void:
 	if not dyn_props_dirty:
@@ -2723,12 +2756,13 @@ func _build_cell(key: String) -> void:
 		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
 			continue
 		var key2 := bbl if bbl != "" else str(b["ring"][0])
-		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+		var fam := _stock_family(b,key2)
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
 		var profile: Dictionary = skyline_roofs.get(bbl, {})
 		var crowned := is_same(profile.get("volume"), b)
 		var office := str(b["cls"]) == "office"
 		var cp := {} if crowned else _crown_plan(b, fam)
+		var summit := float(b["height"])>=_top_of(b)-0.1 and cp.is_empty()
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
 		var b0 := float(b["base"])
 		var ar := _arcade_plan(b, fam)
@@ -2741,11 +2775,11 @@ func _build_cell(key: String) -> void:
 			b0 = ar["h"] - 0.4
 			gk = G_NONE
 		var bt_: float = float(b["height"]) if cp.is_empty() else float(cp["cut"])
-		var pitch := _works_roof(b,fam) if cp.is_empty() else ""
+		var pitch := _works_roof(b,fam) if summit else ""
 		if pitch!="":
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), true, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), summit, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
 		if crowned:
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
@@ -2802,8 +2836,7 @@ func _build_buildings() -> void:
 		var r := _ring2(p["ring"])
 		lot_ring[str(p["bbl"])] = r
 		cell_of_bbl[str(p["bbl"])] = _cell_key(_centroid(r))
-	for b in P["buildings"]:
-		top_of_bbl[str(b["bbl"])] = max(float(top_of_bbl.get(str(b["bbl"]), 0.0)), float(b["height"]))
+	_index_elevations(P["buildings"])
 	for b in P["buildings"]:
 		var r := _ring2(b["ring"])
 		b["r2"] = r
@@ -2913,7 +2946,7 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	var bbl := str(b["bbl"])
 	# a tall tower comes as stacked volumes ~10 m each: judge it on its whole height; the crown is
 	# cut from the top volume, and where a tier reaches below it the volume beneath hides that part
-	if floors < 10 or top < 30.0 or top - base < 3.0:
+	if top < _top_of(b)-0.1 or floors < 10 or top < 30.0 or top - base < 3.0:
 		return {}
 	var si: Dictionary = style_info.get(fam, {})
 	if si.is_empty():
@@ -2989,7 +3022,7 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office 
 		var t: Array = cp["tiers"][k]
 		# The index still contains the uncut upper storeys. Exclude just that
 		# volume from the setback's neighbour test, retaining adjoining wings.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, true, false, false, office)
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, "", cp.source_vid, k==nt-1, false, false, office)
 	if deco and nt > 0:
 		var tc: Color = style_info[fam]["trim"]
 		var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
@@ -3023,7 +3056,8 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office 
 
 # Piers at `spacing` along every edge of a ring from y0 to y1, standing `d` proud, each topped by a
 # small pyramid finial in `fin`.
-func _piers(mb: MB, ring: PackedVector2Array, y0: float, y1: float, spacing: float, w: float, d: float, col: Color, fin: Color) -> void:
+func _piers(mb: MB, ring: PackedVector2Array, y0: float, y1: float, spacing: float, w: float, d: float, col: Color, fin: Color, pinnacle := true) -> void:
+	if y1<=y0: return
 	var N := ring.size()
 	for i in N:
 		var p := ring[i]
@@ -3045,6 +3079,9 @@ func _piers(mb: MB, ring: PackedVector2Array, y0: float, y1: float, spacing: flo
 				var u: Vector2 = f[1] - f[0]
 				var nn := Vector3(u.y, 0, u.x).normalized()
 				mb.quad(band_mat, g3(f[0].x, f[0].y, y0), g3(f[1].x, f[1].y, y0), g3(f[1].x, f[1].y, y1), g3(f[0].x, f[0].y, y1), nn, ZUV, Vector2.ZERO, col)
+			if not pinnacle:
+				mb.quad(band_mat,g3(a.x,a.y,y1),g3(b.x,b.y,y1),g3(c.x,c.y,y1),g3(e.x,e.y,y1),Vector3.UP,ZUV,Vector2.ZERO,col)
+				continue
 			var m := (a + b + c + e) * 0.25
 			for f in [[a, b], [b, c], [c, e], [e, a]]:
 				var u: Vector2 = f[1] - f[0]
@@ -3227,8 +3264,8 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var top := float(b["height"])
 	var floors := int(b["floors"])
 	var year := int(b["year"])
-	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
-	if _works_roof(b,fam)!="": return
+	var fam := _stock_family(b,bbl)
+	if top >= _top_of(b)-0.1 and _works_roof(b,fam)!="": return
 	var profile := _skyline_profile(b, r, fam)
 	if not profile.is_empty():
 		skyline_roofs[bbl] = profile
@@ -3236,7 +3273,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var ring := _ccw(r)
 	var cp := _crown_plan(b, fam)
 	if not cp.is_empty():
-		if not cp["mansard"].is_empty():
+		if not cp["mansard"].is_empty() or not cp["screen"].is_empty():
 			return
 		if not cp["tiers"].is_empty():
 			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
@@ -3255,7 +3292,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var yaw := atan2(u.y, u.x)
 	var area := _area(ring)
 	var placed: Array = []   # [centre, radius]
-	var curtain := fam in ["glass", "teal", "darkglass"]
+	var curtain := bool(style_info[fam].curtain)
 	var prewar := year < 1946 and not curtain
 	var want: Array = []     # [kind, half size (along u, along v)]
 	if prewar and floors >= 5 and _h(bbl + "w") < 0.8:
@@ -3325,7 +3362,7 @@ func _wall_kit(b: Dictionary) -> void:
 	var year := int(b["year"])
 	var cls := str(b["cls"])
 	var top := float(b["height"])
-	var fam := _family(cls, year, floors, int(b["tone"]), bbl, "", _top_of(b))
+	var fam := _stock_family(b,bbl)
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var fh: float = si["fh"]
 	var ring := _ccw(b["r2"])
@@ -3582,10 +3619,14 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			var plate := _cornered(top_ring,corner)
 			pitched = plate.size()==4 and absf(_area(plate))>120.0
 		var finishes := _finish_spans(it,spans,fam)
-		var ground_family := fam
+		mb.desk_props = []
 		var roof_family := fam
 		var roof_paint := mb.desk_trim
-		for run in finishes:
+		var roof_glass := 0
+		var fold_base := 0.0
+		var continues := false
+		for run_index in finishes.size():
+			var run: Dictionary = finishes[run_index]
 			var k: int = run.tier
 			var tr: PackedVector2Array = _cornered(spans[k][0], corner)
 			var z0: float = run.base
@@ -3596,9 +3637,15 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			fam = run.finish.family
 			mb.desk_trim = run.finish.paint
 			var glass: int = run.finish.glass
-			if z0<0.5: ground_family = fam
+			# Close projecting glass only where its physical profile ends.
+			if not continues: fold_base = z0
+			continues = false
+			if run_index+1<finishes.size():
+				var following: Dictionary = finishes[run_index+1]
+				continues = following.tier==k and str(following.finish.family).get_slice("#",0)==fam.get_slice("#",0)
 			if last:
 				roof_family = fam
+				roof_glass = glass
 				roof_paint = mb.desk_trim
 			# Replace the highest two storeys in place. A second shell would
 			# overlap the primary roof and leave window surrounds poking through.
@@ -3607,7 +3654,12 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 				if z0<0.5 and base_k=="columns": cut = maxf(cut,3.0*fh)
 				_volume(mb,tr,cut,z1,other,tint,false,false,roofed,G_NONE,year,bbl,-1,true,true,balconies,office,false,false,deck,loggias)
 				top_ring = tr
-				_depth(mb,tr,cut,z1,fh,d,other,tint,year,bbl)
+				_dyn_kit(mb.desk_props,it,tr,other,cut,z1,year,balconies,loggias)
+				# The glazed penthouse inherits the shaft grid. Never restart
+				# projecting bays on a two-storey cap.
+				_depth(mb,tr,cut,z1,fh,d,other,tint,year,bbl,false)
+				var frame_color: Color = style_info[fam].trim.lerp(mb.desk_trim,0.24) if mb.desk_trim.a>0 else style_info[fam].trim
+				_piers(mb,tr,cut,z1,style_info[fam].bay,0.16,0.16,frame_color,frame_color,false)
 				if cut<=z0+0.01:
 					continue
 				z1 = cut
@@ -3631,26 +3683,29 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 						wall_base = base_height
 			var rounded := corner in ["round","park_round"] and fam.get_slice("#",0) in ["harbor","parksouth"]
 			_volume(mb,tr,wall_base,z1,fam,tint,false,false,roofed,gk if wall_base<0.5 else G_NONE,year,bbl,-1,
-				last,true,balconies,office,rounded,false,deck if last else -1,loggias,plate_top,glass)
+				last,true,balconies,office,rounded,false,deck if last else -1,loggias,plate_top,glass,fold_base,continues)
+			_dyn_kit(mb.desk_props,it,tr,fam,wall_base,z1,year,balconies,loggias)
 			_depth(mb, tr, z0, z1, fh, d, fam, tint, year, bbl)
 			if z0 < 0.5 and not second.is_empty() and second.get("at")!="top":
 				_second(mb, tr, z1, fh, second, fam, tint, year, bbl)
 			if last: top_ring = tr
+		dyn_props[bbl] = mb.desk_props
+		mb.desk_props = null
+		_dyn_props_queue()
 		fam = roof_family
 		mb.desk_trim = roof_paint
 		if divided: other = roof_family
 		if corner == "tower":
-			_corner_tower(mb, top_ring, spans[highest][1], spans[highest][2], fh, other, tint, year, bbl, office)
+			_corner_tower(mb, top_ring, spans[highest][1], spans[highest][2], fh, other, tint, year, bbl, office, roof_glass if other==fam else 0)
 		if not pitched and roof=="" and fam.begins_with("beaux") and str(d.get("crown",""))=="":
 			_mansard(mb,top_ring,h,3.7,1.52,_lin("638881" if fam=="beaux" else "374054"))
 		if pitched:
 			_pitched(mb, top_ring, h, roof, fh, tint)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
-		_dyn_kit(it, ring, ground_family, h, year, gk, balconies, loggias)
 		var crown := str(d.get("crown", ""))
 		if crown != "" and crown != "none" and not pitched:
-			_named_crown(mb, crown, top_ring, h, fam, tint, year)
+			_named_crown(mb, crown, top_ring, h, fam, tint, year, roof_glass)
 		elif crown=="" and roof=="" and not pitched and ((floors>=20 and fam.get_slice("#",0) in TOWERS) or (floors>=9 and fam.get_slice("#",0) in POSTWAR)):
 			_tower_top(mb,top_ring,h,fam)
 		elif crown=="" and roof=="" and floors >= 4 and not pitched and not fam.begins_with("beaux"):
@@ -3690,7 +3745,7 @@ func _cornered(ring: PackedVector2Array, corner: String) -> PackedVector2Array:
 
 # A CORNER TOWER: a square volume standing proud of both fronts at the most right-angled street
 # corner, rising a storey and a half over the roof
-func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh: float, fam: String, tint: Color, year: int, bbl: String, office: bool) -> void:
+func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh: float, fam: String, tint: Color, year: int, bbl: String, office: bool, glass_code := 0) -> void:
 	var r := _ccw(ring)
 	var N := r.size()
 	var best := -1
@@ -3707,7 +3762,7 @@ func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh
 	var s: float = clampf(sqrt(_area(r)) * 0.22, 4.0, 8.0)
 	var o := -(u + v).normalized() * 0.6   # proud of both fronts
 	var sq := PackedVector2Array([b + o, b + o + v * s, b + o + v * s + u * s, b + o + u * s])
-	_volume(mb, _ccw(sq), base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office)
+	_volume(mb, _ccw(sq), base, top + fh, fam, tint, false, false, true, G_NONE, year, bbl, -1, true, false, false, office, false, false, -1, false, 0.0, glass_code)
 
 
 # Factory north lights. Divide the long edge evenly to avoid a thin
@@ -3787,7 +3842,7 @@ func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: fl
 # THE FRONT'S DEPTH (BuildingDesign.depth and depthAdd): floor bands (white slab-edge ledges), a
 # deep grid (piers and bands: an egg-crate), window frames (a finer grid), pop-out bays (glass boxes
 # up the street fronts). Loggias cut into the wall itself in _loggia_wall.
-func _depth(mb: MB, ring: PackedVector2Array, z0: float, z1: float, fh: float, d: Dictionary, fam: String, tint: Color, year: int, bbl: String) -> void:
+func _depth(mb: MB, ring: PackedVector2Array, z0: float, z1: float, fh: float, d: Dictionary, fam: String, tint: Color, year: int, bbl: String, project := true) -> void:
 	var depth := str(d.get("depth", ""))
 	var adds: Array = d.get("depthAdd", []) if d.get("depthAdd") is Array else []
 	var all := []
@@ -3802,23 +3857,50 @@ func _depth(mb: MB, ring: PackedVector2Array, z0: float, z1: float, fh: float, d
 			y += fh
 	if depth in ["grid", "frames"]:
 		var bay: float = style_info.get(fam, style_info["brick"])["bay"]
-		_piers(mb, ring, maxf(z0, fh), z1 - 0.3, bay * (1.0 if depth == "grid" else 0.5), 0.45 if depth == "grid" else 0.18, 0.3 if depth == "grid" else 0.1, white if depth == "grid" else trim, white if depth == "grid" else trim)
-	if depth == "bays" or adds.has("bays"):
-		var r := _ccw(ring)
-		for i in r.size():
-			var p := r[i]; var q := r[(i + 1) % r.size()]
-			var L := p.distance_to(q)
-			if L < 8.0 or _cover(p, q, z0) > 0.0:
-				continue
-			var t := (q - p) / L
-			var n := Vector2(t.y, -t.x)
-			var loggias: bool = depth=="loggias"
-			var count := floori(L/style_info[fam].bay) if loggias else int(L/7.0)
-			for j in range(0,count,2 if loggias else 1):
-				var mid := p + t * (L * (j + 0.5) / count)
-				var half := t*minf(1.2,0.42*L/count)
-				var box := PackedVector2Array([mid-half,mid+half,mid+half+n*0.9,mid-half+n*0.9])
-				_volume(mb, _ccw(box), maxf(z0, fh), z1 - fh, "harbor", tint, false, false, true, G_NONE, year, bbl)
+		_piers(mb, ring, maxf(z0, fh), z1 - 0.3, bay * (1.0 if depth == "grid" else 0.5), 0.45 if depth == "grid" else 0.18, 0.3 if depth == "grid" else 0.1, white if depth == "grid" else trim, white if depth == "grid" else trim,false)
+	if not project or not (depth=="bays" or adds.has("bays")): return
+	# Fit an oriel to an actual window module. Only the front is glazed.
+	# The narrow metal returns and soffits are attached to the primary wall.
+	var low := maxf(z0+0.10,fh)
+	var high := z1-fh if z0<0.5 else z1-0.18
+	if high-low<fh-0.01: return
+	var r := _ccw(ring)
+	var frame: Color = style_info[fam].trim.lerp(trim,0.32)
+	var glass_family: String = fam if style_info[fam].curtain else "harbor"
+	var paint := Color(frame.r,frame.g,frame.b,0.12)
+	var body := Color(0.07,0.085,0.095,32.0/255.0)
+	for i in r.size():
+		var p := r[i]
+		var e := r[(i+1)%r.size()]-p
+		var length := e.length()
+		if length<8.0 or _cover(p,p+e,z0)>0.0: continue
+		var t := e/length
+		var n := Vector2(t.y,-t.x)
+		var count := maxi(1,floori(length/style_info[fam].bay))
+		var pitch := length/count
+		var width := minf(2.6,pitch*0.78)
+		var count_bays := maxi(1,floori(count/3.0))
+		for j in count_bays:
+			var x := (0.5+floorf((j+0.5)*count/count_bays))*pitch
+			var a := p+t*(x-width*0.5)
+			var b := a+t*width
+			var left := a+n*0.58
+			var right := b+n*0.58
+			mb.wquad(wall_mat,g3(left.x,left.y,low),g3(right.x,right.y,low),g3(right.x,right.y,high),g3(left.x,left.y,high),
+				Vector3(n.x,0,-n.y),[Vector2(0,low),Vector2(width,low),Vector2(width,high),Vector2(0,high)],Vector2(width,z1),
+				body,Color(fam_id[glass_family],G_NONE,-1,tint.a),paint)
+			for sign_ in [-1.0,1.0]:
+				var u := a if sign_<0 else b
+				var v := u+n*0.58
+				mb.quad(band_mat,g3(u.x,u.y,low),g3(v.x,v.y,low),g3(v.x,v.y,high),g3(u.x,u.y,high),
+					Vector3(t.x,0,-t.y)*float(sign_),ZUV,Vector2.ZERO,frame*0.65)
+				_relief(mb,p,t,x+float(sign_)*(width*0.5-0.048),0.096,low,high,0.63,frame)
+			_relief(mb,p,t,x,width,low-0.10,low+0.03,0.65,frame)
+			_relief(mb,p,t,x,width,high-0.04,high+0.09,0.65,frame)
+			var floor_line := ceilf((low+0.2)/fh)*fh
+			while floor_line<high-0.2:
+				_relief(mb,p,t,x,width,floor_line-0.10,floor_line+0.04,0.61,frame)
+				floor_line+=fh
 
 
 # A SECOND MATERIAL (BuildingDesign.second): whole bays of the street fronts clad in another facade,
@@ -3855,7 +3937,7 @@ func _second(mb: MB, ring: PackedVector2Array, top: float, fh: float, sec: Dicti
 			var a: Vector2 = p + t * float(pr[0])
 			var b: Vector2 = p + t * float(pr[1])
 			var slab := PackedVector2Array([a, b, b + n * 0.3, a + n * 0.3])
-			_volume(mb, _ccw(slab), fh, top, f2, tint, false, false, true, G_NONE, year)
+			_volume(mb, _ccw(slab), fh, top, f2, tint, false, false, false, G_NONE, year, bbl, -1, false, false, false, false, false, false, -1, false, top+FLOOR_M)
 
 
 # A JOB GOES UP AS THE BUILDING THAT WAS DESIGNED (dynItems.ts: the design and the form's tiers on
@@ -3889,13 +3971,6 @@ func _tiers_of(it: Dictionary) -> Array:
 			if r.size() >= 3:
 				out.append([r, float(t["base"]), float(t["top"])])
 	return out
-
-
-func _ring_at(tiers: Array, y: float, ring: PackedVector2Array) -> PackedVector2Array:
-	for t in tiers:
-		if y >= float(t[1]) - 0.01 and y < float(t[2]) - 0.01:
-			return t[0]
-	return tiers[tiers.size() - 1][0] if not tiers.is_empty() and y >= float(tiers[tiers.size() - 1][1]) else ring
 
 
 # payload points [[x, y], ...] as a ring (payload metres: x east, y north)
@@ -3962,11 +4037,15 @@ func _desk_crown(crown: String, ring: PackedVector2Array, top: float) -> void:
 	_load_finish_meshes()
 	if not finish_meshes.has(spec[0]): return
 	var mesh: Mesh = finish_meshes[spec[0]]
-	factor=minf(factor,top*0.28/mesh.get_aabb().size.y)
+	# Keep service penthouses subordinate to the occupied floors.
+	var limit := 0.28
+	if crown in ["skylineLantern","avenueLantern","offsetPlant","highPlant","wafflePenthouse","harborCrown"]:
+		limit = 0.095
+	factor=minf(factor,top*limit/mesh.get_aabb().size.y)
 	_finish(spec[0],g3(center.x,center.y,top),axis*factor,1.0,factor)
 
 
-func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, fam: String, tint: Color, year: int) -> void:
+func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, fam: String, tint: Color, year: int, glass_code := 0) -> void:
 	if crown in DESK_CROWNS:
 		_desk_crown(crown,ring,top)
 		return
@@ -3987,7 +4066,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 				if off.is_empty() or _area(off[0]) < 60.0:
 					break
 				cur = _ccw(off[0])
-				_volume(mb, cur, z, z + 2.0 * fh, fam, tint, false, false, true, G_NONE, year)
+				_volume(mb, cur, z, z + 2.0 * fh, fam, tint, false, false, true, G_NONE, year, "", -1, true, false, false, false, false, false, -1, false, 0.0, glass_code)
 				z += 2.0 * fh
 		"spire", "mast":
 			if mid:
@@ -3999,7 +4078,8 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 			# a glazed box set back on the roof, lit from inside
 			var off := Geometry2D.offset_polygon(ring, -clamp(side * 0.22, 2.0, 6.0))
 			if not off.is_empty():
-				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "harbor", tint, false, false, true, G_NONE, year)
+				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "harbor", tint, false, false, true, G_NONE, year,
+					"", -1, true, false, false, false, false, false, -1, false, 0.0, glass_code if fam.get_slice("#",0)=="harbor" else 0)
 		"chateau":
 			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "5f8f7e"][int(tint.g * 2.0) % 2]))
 		"pinnacles":
@@ -4232,29 +4312,41 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	# an office or a tower of more than 12 floors goes up in steel: red-oxide columns and beams
 	# erected two floors ahead of the metal deck (the deck is concreted behind the ironworkers);
 	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
-	var steel := str(it["cls"]) == "office" or floors > 12
+	var office := str(it.cls)=="office"
+	var steel := office or floors > 12
+	var year := int(it.get("year",2000))
+	var fam := _design_fam(it,_family(str(it.cls),year,floors,0,bbl,"",h))
+	var dd: Dictionary = it.design if it.get("design") is Dictionary else {}
+	var corner := str(dd.get("corner",""))
+	if corner=="" and fam.get_slice("#",0)=="harbor": corner="round"
+	if corner=="" and fam.get_slice("#",0)=="parksouth": corner="park_round"
 	var tiers := _tiers_of(it)
-	var n_up := int(floor(up / FLOOR_M))
+	if tiers.is_empty(): tiers.append([ring,0.0,h])
+	for tier in tiers: tier[0] = _cornered(tier[0],corner)
+	var highest := _highest_tier(tiers)
+	var n_up := floori((up+0.001)/FLOOR_M)
 	var deck_to := n_up if not steel else maxi(0, n_up - 2)
-	if _capture_field and deck_to>0:
-		for tier in (tiers if not tiers.is_empty() else [[ring,0.0,h]]):
+	# A setback slab belongs to the plate below. Separate wings can each
+	# have a slab at the same elevation. Only plates at grade own a foundation.
+	for tier in tiers:
+		var fr: PackedVector2Array = tier[0]
+		var center := _centroid(fr)
+		var first := 0 if tier[1]<0.01 else floori((tier[1]+0.01)/FLOOR_M)+1
+		var last := mini(n_up,floori((tier[2]+0.01)/FLOOR_M))
+		if _capture_field and deck_to>0:
 			var deck_top := minf(tier[2],deck_to*FLOOR_M)
-			if deck_top>tier[1]: _field_plates.append([tier[0],deck_top])
-	for f in n_up + 1:
-		var y := f * FLOOR_M
-		if y > up + 0.01:
-			break
-		# each floor on its own tier's plate (the design's steps), else the footprint
-		var fr := _ring_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else ring
-		if steel and f > 0:
-			if f <= deck_to:
-				_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
-			for i in fr.size():   # the perimeter beams, every floor erected
-				var p := fr[i]; var q := fr[(i + 1) % fr.size()]
-				var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
-				_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
-		else:
-			_prism(mb, _site_mat("form" if f == n_up and f > 0 and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
+			if deck_top>tier[1]: _field_plates.append([fr,deck_top])
+		for f in range(first,last+1):
+			var y := f*FLOOR_M
+			if steel and f > 0:
+				if f <= deck_to:
+					_prism(mb, _site_mat("deck"), fr, y - 0.15, y + 0.02)
+				for i in fr.size():   # the perimeter beams, every floor erected
+					var p := fr[i]; var q := fr[(i + 1) % fr.size()]
+					var d := (center - (p + q) * 0.5).normalized() * 0.35
+					_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
+			else:
+				_prism(mb, _site_mat("form" if f == n_up and f > 0 and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
 	var top_y := n_up * FLOOR_M
 	# columns round the edge (concrete every ~6 m with starter bars above the top slab; steel every
 	# ~9 m, spliced a storey up)
@@ -4262,8 +4354,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var col_top := top_y + (FLOOR_M if not stopped else 0.0) if steel else col_h
 	# the columns stand on each tier's own edge, from its foot to the frame's top (a single tier,
 	# the footprint, without a design)
-	var spans := tiers if not tiers.is_empty() else [[ring, 0.0, INF]]
-	for t in spans:
+	for t in tiers:
 		var tr: PackedVector2Array = t[0]
 		var z0: float = t[1]
 		var z1: float = minf(float(t[2]), col_top)
@@ -4280,45 +4371,51 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 				_box(mb, _site_mat("steel" if steel else "column"), Vector3(v.x + d.x, z0, v.y + d.y), Vector2(0.4, 0.4) if steel else Vector2(0.5, 0.5), z1 - z0)
 	# the core runs a floor ahead of the slabs
 	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
-	_box(mb, _site_mat("column"), Vector3(c.x, 0, c.y), Vector2(core, core), core_h)
+	# Align the lift shaft with the tower. Clip at each setback so a
+	# displaced or narrow tower never leaves a freestanding shaft outside.
+	var shaft := _centroid(tiers[highest][0])
+	var half := core*0.5
+	var rect := PackedVector2Array([shaft+Vector2(-half,-half),shaft+Vector2(half,-half),
+		shaft+Vector2(half,half),shaft+Vector2(-half,half)])
+	for tier in tiers:
+		var cap := minf(core_h,tier[2])
+		if cap<=tier[1]: continue
+		for poly in Geometry2D.intersect_polygons(tier[0],rect):
+			_prism(mb,_site_mat("column"),_ccw(poly),tier[1],cap)
 	# the facade closes in three floors behind the frame
 	var clad := 0.0
-	var fam := _design_fam(it, _family(str(it["cls"]), int(it.get("year", 2000)), floors, 0, bbl, ""))
+	var roof_glass := 0
 	var shop_site: bool = bool(it["shops"]) if it.has("shops") else str(it["cls"]) in ["retail", "office", "mixed"]
 	if prog > 0.3 and n_up > 3:
 		clad = (n_up - 3) * FLOOR_M
-		var plates: Array = tiers if not tiers.is_empty() else [[ring,0.0,h]]
-		var highest := _highest_tier(plates)
 		var roof_paint := mb.desk_trim
-		for run in _finish_spans(it,plates,fam):
-			var t: Array = plates[run.tier]
+		for run in _finish_spans(it,tiers,fam):
+			var t: Array = tiers[run.tier]
 			if run.tier==highest and run.top==t[2]:
 				fam = run.finish.family
+				roof_glass = run.finish.glass
 				roof_paint = run.finish.paint
 			var z0: float = run.base
 			var z1 := minf(run.top,clad)
 			if z1-z0<=0.5: continue
 			mb.desk_trim = run.finish.paint
 			_volume(mb,t[0],z0,z1,run.finish.family,_tint(bbl),shop_site and z0<0.5,false,false,
-				-1,1950,"",-1,false,false,false,false,false,false,-1,false,minf(t[2],clad),run.finish.glass)
+				-1,year,bbl,-1,false,false,false,office,corner in ["round","park_round"],false,-1,false,minf(t[2],clad),run.finish.glass)
 		mb.desk_trim = roof_paint
 	# the crown goes on last, as the job tops out and the skin is finished
-	var dd: Dictionary = it.get("design", {}) if it.get("design") is Dictionary else {}
 	var crown := str(dd.get("crown", ""))
 	var roof := str(dd.get("roof", ""))
-	if prog >= 0.95 and not stopped and crown != "" and crown != "none" and (roof == "" or roof == "flat" or roof in DESK_DECKS):
-		var top_ring: PackedVector2Array = tiers[_highest_tier(tiers)][0] if not tiers.is_empty() else ring
-		var corner := str(dd.get("corner",""))
-		if corner=="" and fam.begins_with("harbor"): corner="round"
-		if corner=="" and fam.begins_with("parksouth"): corner="park_round"
-		_named_crown(mb, crown, _cornered(top_ring,corner), h, fam, _tint(bbl), int(it.get("year", 2000)))
-	# scaffold and netting up the face, from the facade's edge to above the top slab
-	var sc := Geometry2D.offset_polygon(ring, 1.1)
-	if sc.size() > 0 and top_y > 0.0:
-		var s0: float = 0.0 if floors <= 5 else max(0.0, clad - FLOOR_M)
-		var s1: float = top_y + 1.1
-		var net_to: float = s0 + (s1 - s0) * (0.75 if stopped else 0.55)
-		_prism(mb, _site_mat("scaffold"), _ccw(sc[0]), s0, s1, false, Vector2(hs, net_to))
+	if top_y >= h-0.01 and not stopped and crown != "" and crown != "none" and (roof == "" or roof == "flat" or roof in DESK_DECKS):
+		_named_crown(mb,crown,tiers[highest][0],h,fam,_tint(bbl),year,roof_glass)
+	# Netting follows the exposed working floors of each active wing.
+	for tier in tiers:
+		var s0 := maxf(tier[1],0.0 if floors<=5 else clad-FLOOR_M)
+		var s1 := minf(top_y,tier[2])
+		if s1<=s0: continue
+		if s1>=top_y-0.01: s1+=1.1
+		var net_to := lerpf(s0,s1,0.75 if stopped else 0.55)
+		for sc in Geometry2D.offset_polygon(tier[0],1.1):
+			_prism(mb,_site_mat("scaffold"),_ccw(sc),s0,s1,false,Vector2(hs,net_to))
 	# a tower crane beside the core, for jobs of four floors or more still working
 	if not stopped and floors >= 4 and prog < 0.97:
 		var dir := Vector2.from_angle(hs * TAU)
@@ -4979,6 +5076,11 @@ func set_dyn(items: Array) -> void:
 	_props_follow_dyn(moved)
 	for bbl in old:
 		if not dyn.has(bbl) or JSON.stringify(old[bbl]) != JSON.stringify(dyn[bbl]):
+			if (crane_at.has(bbl) or site_parked.has(bbl)) and not dyn.get(bbl,{}).get("cons",false):
+				crane_at.erase(bbl)
+				site_parked.erase(bbl)
+				_crane_queue()
+			if (not dyn.has(bbl) or dyn[bbl].get("cons",false) or float(dyn[bbl].get("h",0))<=0.0) and dyn_props.erase(bbl): _dyn_props_queue()
 			touched[cell_of_bbl.get(bbl, "")] = true
 	for bbl in dyn:
 		if not old.has(bbl):

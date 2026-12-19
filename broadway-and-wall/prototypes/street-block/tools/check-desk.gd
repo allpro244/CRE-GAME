@@ -58,6 +58,19 @@ func run() -> void:
 	assert(extent(bays,"harbor").x<4.0 and extent(bays,"brick").x==INF)
 	assert(extent(draw({"facade":"madison","base":"stone"}),"beaux").x==0)
 	assert(extent(draw({"facade":"madison","crown":"lantern"}),"harbor").y>42.6)
+	# A bay must have only a front pane. No secondary mini-roof or
+	# inverted boxes on the two-storey glass top of this existing office.
+	var legacy := draw({"facade":"breuer","depthAdd":["bays"],"trim":3,"second":{"at":"top","facade":"harbor"}},true)
+	var projections := 0
+	for i in legacy.v.size():
+		if legacy.c0[4*i]!=world.fam_id.harbor: continue
+		var vertex: Vector3 = legacy.v[i]
+		if vertex.y>35.51:
+			assert(vertex.x>=5.0 and vertex.x<=31.0 and vertex.z<=-5.0 and vertex.z>=-19.0)
+		if vertex.z>0:
+			assert(is_equal_approx(vertex.z,0.58))
+			projections+=1
+	assert(projections>0)
 	var top := {"facade":"brick","second":{"at":"top","facade":"exchange#carbon"}}
 	var upper := extent(draw(top,true),"exchange#carbon")
 	assert(is_equal_approx(upper.x,35.5) and upper.y>=42.6)

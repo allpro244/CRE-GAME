@@ -45,8 +45,8 @@ jobs:
         working-directory: broadway-and-wall/prototypes/street-block
         run: |
           mkdir -p /tmp/images/{control,candidate}
-          git fetch --depth=1 origin 895e21e2abf0a4565e8f0bcdc416587e643f22b5
-          for test in check-desk check-sections check-preview check-skyline check-lighting; do
+          git fetch --depth=1 origin a819aafad11bc6b29b5aad1e6c6aa9daac2ccd1a
+          for test in check-city-facades check-desk check-fold-continuity check-sections check-preview check-skyline check-lighting; do
             timeout 80 godot --headless --path /tmp/dev --script "$PWD/tools/$test.gd" 2>&1 | tee "/tmp/images/$test.log"
             ! grep -E 'ERROR:|failures=[1-9]' "/tmp/images/$test.log" || exit 1
           done
@@ -70,7 +70,12 @@ jobs:
               print(a,b,delta)
               return delta
           for shot in ['residences','aerial','office']:
-              assert compare('control/'+shot,'candidate/'+shot)<0.5
+              delta = compare('control/'+shot,'candidate/'+shot)
+              assert delta < 16, 'Unexpectedly large change outside the redesigned details'
+              if shot == 'office': assert delta > 0.1
+          assert compare('candidate/sections','candidate/park')>1
+          for name in ['park','midtown','warehouse','deco','luxury','modern','boutique','headquarters','super','trophy']:
+              assert ImageStat.Stat(Image.open('candidate/'+name+'.jpg')).stddev[0] > 6
           for a,b in [('standard','sections'),('sections','afternoon'),('morning','afternoon'),('sunset','night'),('afternoon','context')]:
               assert compare('candidate/'+a,'candidate/'+b)>0.1
           PY

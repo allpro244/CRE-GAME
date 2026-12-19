@@ -41,10 +41,13 @@ func run() -> void:
 		{"ring":[[7,5],[41,5],[41,31],[7,31]],"base":14.2,"top":56.8}],
 		"design":{"facade":"brick","trim":2,"depth":"loggias","roof":"green","crown":"skylineCrown"}}
 	var previous: MeshInstance3D
+	var file_path: String = get_script().resource_path.get_base_dir().path_join("design-studies.json")
+	var studies: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file_path))
 	var keys := ["residences","aerial","office"]
 	var baseline := "--baseline" in OS.get_cmdline_user_args()
 	if not baseline:
 		keys.append_array(["standard","sections","afternoon","morning","sunset","night","context"])
+		keys.append_array(studies.keys())
 	var original_gain = city.wall_mat.get_shader_parameter("room_gain")
 	for key in keys:
 		var msg := {"id":1,"view":view}
@@ -54,6 +57,16 @@ func run() -> void:
 			if key=="office":
 				view.el = 0.33
 				item.design = {"facade":"breuer","depthAdd":["bays"],"roof":"gravel","trim":3,"second":{"at":"top","facade":"harbor"}}
+			msg.item = item.duplicate(true)
+		elif studies.has(key):
+			view.light = "afternoon"
+			view.context = false
+			view.el = 0.33
+			item.cls = "industrial" if key=="warehouse" else ("multifamily" if key=="luxury" else "office")
+			item.floors = studies[key].floors
+			item.h = item.floors*3.55
+			item.tiers[1].top = item.h
+			item.design = studies[key].design
 			msg.item = item.duplicate(true)
 		else:
 			view.light = "afternoon" if key in ["standard","sections","context"] else key
@@ -89,14 +102,14 @@ func run() -> void:
 				assert(desk.rebuild(city,msg.item))
 				msg.erase("item")
 			# Identical lot and camera bounds across different roof/trim variants.
-			desk.bounds = AABB(Vector3(0,0,-36),Vector3(48,60 if key=="office" else 73,36))
+			if not studies.has(key) or key=="park": desk.bounds = AABB(Vector3(0,0,-36),Vector3(48,60 if key=="office" else 73,36))
 			await desk.capture(msg,city,sun,received)
 			assert(reply.id==1 and reply.jpeg.length()>1000)
 			var file := FileAccess.open(folder.path_join(key+".jpg"),FileAccess.WRITE)
 			file.store_buffer(Marshalls.base64_to_raw(reply.jpeg))
 			file.close()
 		var chunk: MeshInstance3D = desk.model.chunks.desk
-		assert(chunk.mesh.get_surface_count()>0 and desk.bounds.size.y>=56.7)
+		assert(chunk.mesh.get_surface_count()>0 and desk.bounds.size.y>=item.h-0.11)
 		if not msg.has("item") and key in ["aerial","morning","sunset","night","context"]:
 			assert(chunk==previous)
 		if key=="office": assert(not is_instance_valid(previous) or chunk!=previous)
@@ -109,7 +122,7 @@ func run() -> void:
 			for block in desk.neighbours.get_children():
 				if block.material_override: ghosted += 1
 			assert(ghosted>0 and ghosted<3)
-		else: assert(city.dyn.is_empty())
+		elif not studies.has(key): assert(city.dyn.is_empty())
 		if view.has("light"):
 			assert(desk.camera.environment.sky != env.sky and not desk.private_walls.is_empty())
 			assert(city.wall_mat.get_shader_parameter("room_gain")==original_gain)

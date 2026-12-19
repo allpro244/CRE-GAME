@@ -319,6 +319,7 @@ struct Ctx {
 	bool fitted;
 	bool office_use;
 	float lamp_share;
+	float sky_access;
 	int ornament;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
@@ -1483,7 +1484,10 @@ float backing_gain(Ctx c, float dx) {
 vec3 transmitted(Ctx c, vec3 inside, float lit) {
 	vec3 lamp = c.office_use ? vec3(0.30,0.243,0.172) : vec3(0.36,0.234,0.135);
 	// The room box and roller still catch cool skylight when lamps fade.
-	vec3 light = mix(vec3(0.085,0.098,0.112), mix(vec3(0.068,0.077,0.083), lamp, lit), c.lamp_share);
+	// Spread daylight over the same roller, desk and room samples at
+	// both detail levels. Preserve the evening circuit and grazing tint.
+	vec3 sky = vec3(0.085,0.098,0.112) + vec3(0.245,0.26,0.28)*c.sky_access;
+	vec3 light = mix(sky, mix(vec3(0.068,0.077,0.083), lamp, lit), c.lamp_share);
 	return light * inside * (1.0 - c.fres);
 }
 
@@ -1495,7 +1499,11 @@ float shade_rail(Ctx c, float drop) {
 }
 
 vec3 glazed_room(Ctx c, vec3 inside, float soft) {
-	if (!c.office_use) return inside;
+	if (!c.office_use) {
+		// Keep bright rollers behind the glazing as the room fills with sky.
+		float veil = 0.32*c.sky_access*(1.0-c.lamp_share);
+		return mix(inside,vec3(0.22),veil);
+	}
 	// Let close office shades and partitions read through the coating.
 	// Return to the original daylight average as floors merge.
 	float contrast = mix(mix(0.54,0.30,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
@@ -2493,6 +2501,22 @@ void fragment() {
 	vec3 tw = normalize(cross(vec3(0.0, 1.0, 0.0), face_normal + vec3(1e-4, 0.0, 0.0)));
 	c.d = vec3(dot(-vw, tw), -vw.y, max(0.06, dot(vw, face_normal)));
 	c.fres = pow(1.0 - clamp(dot(vw, face_normal), 0.0, 1.0), 4.0);
+	// Shade faces the open sky above the opposite roofline. Read the
+	// existing district field once, including outside the reflection path
+	// on rough surfaces. The broad transition keeps low floors sheltered.
+	float shade = 1.0-smoothstep(-0.25,0.44,dot(face_normal,district_sun));
+	float daylight = smoothstep(0.06,0.52,district_sun.y)*district_mix;
+	float exposure = smoothstep(0.0,32.0,m.y);
+	if (daylight>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0) {
+		vec3 pos = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
+		vec2 st = (vec2(pos.x,-pos.z)+22.0*vec2(face_normal.x,-face_normal.z)-field_bounds.xy)/field_bounds.zw;
+		float roof = 0.0;
+		if (all(greaterThanEqual(st,vec2(0.0))) && all(lessThanEqual(st,vec2(1.0)))) {
+			roof = textureLod(city_heights,st,0.0).r;
+		}
+		exposure = mix(exposure,smoothstep(-28.0,12.0,pos.y-roof),0.38);
+	}
+	c.sky_access = daylight*mix(0.48,1.0,exposure)*mix(0.48,1.0,shade);
 
 	// Filter along the wall and up it independently. A foreshortened
 	// side elevation still resolves the full vertical rhythm of the floors.
@@ -2932,15 +2956,14 @@ void fragment() {
 			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,28.0,top));
 		}
 	}
-	// Soft daylight reflected from paving and opposite walls. Preserve
-	// reveals and the material grain, fading out on sun-facing elevations.
-	float shade = 1.0-smoothstep(-0.24,0.35,dot(face_normal,district_sun));
-	float daylight = smoothstep(0.06,0.52,district_sun.y);
+	// The underside of a reveal catches warm paving bounce while
+	// the upper floors pick up more cool sky. Leave polished glass alone.
 	float diffuse = (1.0-R.metal)*smoothstep(0.13,0.44,R.rough);
-	vec3 bounce = mix(vec3(0.96,0.85,0.73),district_horizon,0.38);
-	R.emi += R.alb*bounce*(0.32*shade*daylight*diffuse*R.ao*district_mix);
+	vec3 bounce = mix(vec3(0.43,0.37,0.32),district_horizon*0.80,exposure);
+	float relief = clamp(1.0+0.8*(R.nm.y-0.5),0.65,1.25);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(R.alb, vec3(0.0)), vec3(1.0 / 2.2)) : R.alb;
-	EMISSION = R.emi;
+	vec3 fill = OUTPUT_IS_SRGB ? ALBEDO*0.31 : R.alb;
+	EMISSION = R.emi + fill*bounce*(shade*daylight*diffuse*R.ao*relief);
 	ROUGHNESS = R.rough;
 	METALLIC = R.metal;
 	SPECULAR = R.spec;

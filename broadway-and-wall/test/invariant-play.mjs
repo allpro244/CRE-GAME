@@ -17,17 +17,16 @@
 //            BOTH halves — a vehicle distribution is not flagged, and cash
 //            the seizure could not have released still is.
 //
-//   pnpm engine && node test/invariant-play.mjs
-//   (ENGINE=/abs/path/to/old/.engine.mjs to aim it at another build)
-import { assertFreshBundle } from "./fresh.mjs";
+//   node test/invariant-play.mjs
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-if (!process.env.ENGINE) assertFreshBundle();
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
+import {checkInvariants} from "./state-checks.mjs";
 let fails = 0;
 const ok = (name, cond, detail = "") => {
   if (!cond) { fails++; console.log(`FAIL  ${name}${detail ? " — " + detail : ""}`); }
@@ -48,7 +47,7 @@ if (pick) {
   const r = E.executePurchase(base, parcels, pick.l.bbl, pick.l.ask, "harbor", false, 1);
   ok("setup: bought on a harbor loan", !r.err && !!r.s.holdings[pick.l.bbl]?.loan, r.err);
   if (!r.err && r.s.holdings[pick.l.bbl]?.loan) {
-    const g = clone(r.s);
+    let g = clone(r.s);
     const bbl = pick.l.bbl;
     const h = g.holdings[bbl];
     h.loan.maturityM = g.month - 13;
@@ -59,14 +58,16 @@ if (pick) {
       cure: Math.round(h.loan.balance * 1.05), decideM: g.month + 5, asks: 0, missedMs: 0 } };
     g.cash = 0;
     g.loc = { ...g.loc, balance: 200_000_000 };
-    ok("setup: the coupon cannot be funded", !E.couponFundable(g, parcels, h), `fundable ${M(E.fundableNow(g, parcels))}`);
-    E.tickWorkouts(g, parcels);
+    E.checkpoint(g);
+    const probe=E.qaRead("workout",bbl,h.loan.monthlyPmt);
+    ok("setup: the coupon cannot be funded", !probe.fundable, `fundable ${M(E.fundableNow(g, parcels))}`);
+    g=E.restoreCheckpoint(probe.state);
     const w = g.workouts?.[bbl];
     const ext = (g.holdings[bbl]?.loan?.extensions ?? 0) >= 1;
     ok("a year past maturity with the coupon unfunded, the desk files (or extends) — the notice window does not outrun it",
       w?.stage === "foreclosure" || ext, `stage ${w?.stage}, decideM ${w?.decideM}, month ${g.month}`);
     // and the invariant agrees a month later
-    const inv = E.checkInvariants(g, parcels).filter((v) => v.code === "balloon");
+    const inv = checkInvariants(E,g, parcels).filter((v) => v.code === "balloon");
     ok("no balloon invariant", inv.length === 0, inv.map((v) => v.detail).join("; "));
   }
 }
@@ -97,7 +98,7 @@ if (pick) {
       s.cash = prev.cash + cashRise;
       s.fund.cash = prev.fund.cash - fundOut;
       s.booksMonthly = [...(s.booksMonthly ?? []), { m: s.month, noi: 0, debtSvc: 0, leasing: 0, capex: 0, dev: 0, taxes: 0, bought: 0, sold: released, ga: 0, interest: 0, borrowed: 0, lpCalled: 0, lpDistributed: fundOut ? toLp : 0 }];
-      return E.checkInvariants(s, parcels, prev).filter((v) => v.code === "duress");
+      return checkInvariants(E,s, parcels, prev).filter((v) => v.code === "duress");
     };
     const withFund = mk(released + toGp, toGp + toLp);
     ok("a vehicle distribution to the GP in the seizure month is not a levy pump", withFund.length === 0,

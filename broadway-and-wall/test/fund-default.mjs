@@ -1,5 +1,5 @@
 // A FUND IS FUNDED OR IT DEFAULTS (owner, F19).
-//   pnpm engine && node test/fund-default.mjs
+//   node test/fund-default.mjs
 //
 // The vehicle pays its bills from cash, then a call on uncalled commitments,
 // then a GP protective advance at the sponsor's line rate (types.ts
@@ -22,12 +22,11 @@
 //   5. a discretionary paydown on a fund deed that would cross the cap is
 //      refused with the LPA's words; one under it goes through
 //   6. interest alone crossing the cap is a default
-import { assertFreshBundle } from "./fresh.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-if (!process.env.ENGINE) assertFreshBundle();
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
@@ -172,10 +171,10 @@ const CAP = E.fundAdvanceCap(g0.fund);
   const b = fund[0];
   const h = g.holdings[b];
   const rec = E.resolveRec(parcels, g, b);
-  delete h.loan; delete h.mezz;
+  h.loan=null; delete h.mezz;
   const sunk = 3_000_000;
   g.developments[b] = { bbl: b, use: "multifamily", sf: rec.bldgArea, floors: rec.floors ?? 1, startM: g.month - 6, deliverM: g.month + 12,
-    costTotal: 6_000_000, equitySpent: sunk, drawn: 0, loanBalance: 0, lender: "the construction lender" };
+    mix:{multifamily:rec.bldgArea}, hardCost:6_000_000, contract:"gmp", contingency:0, contingencyUsed:0, commitment:0, interestReserve:0, reserveUsed:0, equityBudget:6_000_000, ratePct:0, baseMonths:18, events:0, costTotal: 6_000_000, equitySpent: sunk, drawn: 0, loanBalance: 0, lender: "the construction lender" };
   g.fund.gpAdvance = CAP + 1;
   // What the receiver's sale clears: land plus 55% of what was sunk, less 5%
   // of sale costs, less a lien of zero (sim.ts receiverTakesJob).

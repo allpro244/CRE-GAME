@@ -1,11 +1,10 @@
 // FIRM ENTRY BY GENEALOGY — proposes, and the raise can still refuse.
 //   pnpm engine && node test/firms.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;
@@ -21,6 +20,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
   const g = E.newGame(1, parcels);
   g.lastTradeM = {};
   g.cityJobs = [];
+  E.touched(g);
   const p = E.firmEntryPitch(g);
   ok("empty tape → product 0", p.product === 0, `product=${p.product}`);
   ok("empty tape → pitch 0", p.pitch === 0, `pitch=${p.pitch}`);
@@ -50,6 +50,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
     for (let t = 0; t < 120; t++) g.lastTradeM[`t${t}`] = g.month;
     g.econ.capRate = { office: 10, retail: 10, multifamily: 9, industrial: 10 };
     g.econ.indexRate = 3;
+    E.touched(g);
     const pitch = E.firmEntryPitch(g);
     g = E.advanceMonth(g, parcels, bbls, null);
     const spun = (g.rivals ?? []).find((r) => r.spawnedFrom?.firmId === parent.id && r.name.startsWith("Whitcomb"));

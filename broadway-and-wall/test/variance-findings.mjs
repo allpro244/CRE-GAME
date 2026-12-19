@@ -1,3 +1,4 @@
+import { checkInvariants } from "./state-checks.mjs";
 // THE BOARD DECIDES ON FINDINGS (2026-11-28, playtest wave 2).
 //
 // The zoning variance verdict was a coin: `rng(s) < odds`, with odds a shape
@@ -20,18 +21,17 @@
 //    the economy's stream gives one verdict; the stream after the month is the
 //    same with and without a hearing; an old save's application (odds, no
 //    target) is decided without throwing.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
-const clone = (x) => JSON.parse(JSON.stringify(x));
+const clone = structuredClone;
 
 const parcels = clone(P0);
 let g = E.firstListings(E.newGame(12007, parcels, 30_000_000), parcels, bbls);
@@ -87,6 +87,7 @@ for (const b of Object.keys(parcels)) {
   const keep = [p.farMaxComm, p.farMaxRes];
   for (const far of [2, 1]) {
     p.farMaxComm = far; p.farMaxRes = far;
+    E.reloadTown(parcels,adjacency);
     if (!E.varianceUse(g, parcels, b, 6)?.adds) continue;
     const r = E.executePurchase(g, parcels, b, Math.round(E.landValue(E.resolveRec(parcels, g, b), g.econ)), "cash", true, 1);
     if (!r.err && r.s.holdings[b]) { g = r.s; site = b; }
@@ -94,6 +95,7 @@ for (const b of Object.keys(parcels)) {
   }
   if (site) break;
   [p.farMaxComm, p.farMaxRes] = keep;
+  E.reloadTown(parcels,adjacency);
 }
 check(!!site, `a lot held back by its envelope, bought off-market (${site ? `${E.resolveRec(parcels, g, site).address} at ${env(site)} FAR` : "none found"})`);
 if (site) {
@@ -108,6 +110,7 @@ if (site) {
     if (p.bldgArea > p.lotArea) p.bldgArea = p.lotArea;
     p.farMaxComm = Math.min(p.farMaxComm, 2); p.farMaxRes = Math.min(p.farMaxRes, 2);
   }
+  E.reloadTown(parcels,adjacency);
   const low = E.varianceFindings(g, parcels, site, 6);
   check(!!low && low.need && !low.character && low.why === "neighbourhood" && !low.granted,
     `in a low area it is refused for character (${low ? E.findingsLine(low) : "no findings"})`);
@@ -124,11 +127,13 @@ if (site) {
   if (tall) {
     const keep = [tall.farMaxComm, tall.farMaxRes];
     tall.farMaxComm = 8; tall.farMaxRes = 8;
+    E.reloadTown(parcels,adjacency);
     const zoned = E.varianceFindings(g, parcels, site, 6);
     check(!!zoned && zoned.character && zoned.granted && zoned.areaZonedFar >= zoned.grantTo && zoned.areaBuiltFar < zoned.grantTo,
       `with the lot next door zoned 8 FAR and nothing dense built, it is granted (${zoned ? E.findingsLine(zoned) : "no findings"}; area zoned ${zoned?.areaZonedFar}, built ${zoned?.areaBuiltFar})`);
     // ...but not on the strength of a neighbour's own variance
     [tall.farMaxComm, tall.farMaxRes] = keep;
+    E.reloadTown(parcels,adjacency);
     const g2 = clone(g);
     g2.variance = { ...(g2.variance ?? {}), [tall.bbl]: 6 };
     const v2 = E.varianceFindings(g2, parcels, site, 6);
@@ -138,6 +143,7 @@ if (site) {
   // a denser building on the block
   if (tall) {
     tall.bldgArea = Math.round(tall.lotArea * 8);
+    E.reloadTown(parcels,adjacency);
     const hi = E.varianceFindings(g, parcels, site, 6);
     check(!!hi && hi.need && hi.character && hi.granted && hi.why === "granted",
       `with an ${(tall.bldgArea / tall.lotArea).toFixed(1)}-FAR building on the block it is granted (${hi ? E.findingsLine(hi) : "no findings"})`);
@@ -193,7 +199,9 @@ if (site) {
       // the verdict is the findings on the record as heard — which a month on
       // can differ from counsel's read at filing (the site's own building
       // cost is the month's, value.ts resolveRec: the record moves)
-      const heard = E.varianceFindings(withApp, parcels, site, 6);
+      // Use the paired month without the decision. The granted FAR in
+      // withApp would make a second request for the same relief redundant.
+      const heard = E.varianceFindings(without, parcels, site, 6);
       const before = E.resolveRec(parcels, g1, site).farMaxComm, after = E.resolveRec(parcels, withApp, site).farMaxComm;
       check(!!v && !!heard && v.why === heard.why && v.granted === heard.granted,
         `the verdict is the findings on the record as heard (${v ? `${v.granted ? "granted" : "refused"}, ${v.why}` : "none"}; recomputed: ${heard ? E.findingsLine(heard) : "none"})`);
@@ -205,7 +213,7 @@ if (site) {
       let threw = null, ov;
       try { ov = E.advanceMonth(old, parcels, bbls, adjacency).varianceLog?.[site]; } catch (e) { threw = e; }
       check(!threw && !!ov, `an old save's application (odds, no target) is decided on its findings (${threw ? threw.message : ov ? `${ov.granted ? "granted" : "refused"} +${ov.far}, ${ov.why}` : "undecided"})`);
-      const inv = E.checkInvariants(withApp, parcels);
+      const inv = checkInvariants(E, withApp, parcels);
       check(inv.length === 0, `invariants hold${inv.length ? ` — ${inv.slice(0, 2).map((x) => x.code ?? x).join("; ")}` : ""}`);
     }
   }

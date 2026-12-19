@@ -18,13 +18,12 @@
 //   4. over two years with buildings on the market, every offer, bid and
 //      portfolio indication the player ever sees names a roster firm.
 //
-//   pnpm engine && node test/visible-buyers.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/visible-buyers.mjs
+import {creditEngine} from "./credit-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
@@ -110,7 +109,7 @@ for (const seed of [4242, 1717, 9001, 31337, 777]) {
     bundle = byValue.slice(0, n); q = E.portfolioQuote(g, parcels, bundle);
   }
   // 3. a cheque bigger than every firm in town together has no buyer at all
-  check(E.portfolioBuyerDepth(g, parcels, bundle, 1e13) === 0, `seed ${seed}: a $10T book has no buyer — not a phantom one`);
+  check((E.checkpoint(g), E.qaRead("portfolioDepth","",bundle,1e13)) === 0, `seed ${seed}: a $10T book has no buyer — not a phantom one`);
   check(q.depth <= E.livingRivals(g).length, `seed ${seed}: quote depth (${q.depth}) is a count of roster firms, never more`);
   if (q.depth <= 0) { console.log(`  note  seed ${seed}: nobody in town can fund ${M(q.sumOfParts)} — no listing`); continue; }
   const L = E.listPortfolio(g, parcels, bundle, Math.round(q.indicative * 0.97));

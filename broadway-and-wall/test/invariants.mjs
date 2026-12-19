@@ -1,3 +1,4 @@
+import { checkInvariants } from "./state-checks.mjs";
 // Run the invariant checks against every month of full campaigns, across
 // strategies chosen to stress different parts of the engine. Reports the FIRST
 // month each distinct violation appears, because that is the month with the
@@ -8,9 +9,10 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Cities live in per-city dirs now; the harness runs against one of them.
 // BW_CITY picks which island (default somewhere — generated).
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import { qaEngine } from "../test/qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: B0, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
 
 const HORIZON = Number(process.env.HORIZON ?? 1200);
 const SEEDS = Number(process.env.SEEDS ?? 8);
@@ -36,6 +38,7 @@ const BOTS = {
   exotic: { buy: (c) => c.built, lev: 1, prod: (c) => (c.yield > 0.06 ? "pelican" : "cordage"), refi: true, mezz: true, sell: () => false, every: 6 },
 };
 
+if (![SEEDS,HORIZON].every(n=>Number.isSafeInteger(n)&&n>0)) throw Error("invalid invariant run");
 const firstSeen = new Map();   // code|where-kind -> {month, seed, bot, detail}
 let checks = 0;
 
@@ -46,7 +49,9 @@ function record(bot, seed, month, v) {
 
 function run(botName, seed) {
   const B = BOTS[botName];
+  const parcels = structuredClone(P0), bbls = [...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
+  let purchases=0;
   for (let m = 0; m < HORIZON; m++) {
     // The book as it stood before the tick, so the month-over-month checks —
     // the levy waterfall above all — measure the engine's own month and not
@@ -54,14 +59,14 @@ function run(botName, seed) {
     const before = g;
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     checks++;
-    for (const v of E.checkInvariants(g, parcels, before)) record(botName, seed, g.month, v);
+    for (const v of checkInvariants(E, g, parcels, before)) record(botName, seed, g.month, v);
     if (g.gameOver) break;
 
     for (const loi of [...g.lois]) {
       const r = E.respondLOI(g, parcels, loi.id, m % 7 === 0 ? "counter" : "accept", true);
       g = r.err ? E.respondLOI(g, parcels, loi.id, "decline").s : r.s;
     }
-    for (const v of E.checkInvariants(g, parcels)) record(botName, seed, g.month, v);
+    for (const v of checkInvariants(E, g, parcels)) record(botName, seed, g.month, v);
 
     // PUT SOMETHING ON THE MARKET, both ways. The bots only ever responded to
     // unsolicited approaches, so the whole sell side — campaigns, bid lists,
@@ -152,6 +157,7 @@ function run(botName, seed) {
         }).filter(B.buy);
       for (const c of cands.slice(0, 6)) {
         const r = E.buyListing(g, parcels, c.l.bbl, B.prod(c), B.lev, Math.round(c.l.ask * 0.97));
+        if (!r.err && r.s.holdings[c.l.bbl]) purchases++;
         if (!r.err) { g = r.s; break; }
       }
     }
@@ -245,8 +251,10 @@ function run(botName, seed) {
         if (!r.err) { g = r.s; break; }
       }
     }
-    for (const v of E.checkInvariants(g, parcels)) record(botName, seed, g.month, v);
+    for (const v of checkInvariants(E, g, parcels)) record(botName, seed, g.month, v);
   }
+  console.log({botName,seed,reached:g.month,purchases});
+  if (!purchases) record(botName,seed,g.month,{code:"coverage",where:"purchase",detail:"no listing acquired"});
 }
 
 const t0 = process.hrtime.bigint();

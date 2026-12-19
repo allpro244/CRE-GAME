@@ -1,6 +1,7 @@
 // WHAT IS QUALITY ACTUALLY WORTH?
 //
 //   pnpm quality
+//   (the game on Rust: test/rs-engine.mjs)
 //
 // The owner's question, and it is the right one to ask before adding a slider
 // that lets you buy quality: does the condition of a building move the rent it
@@ -9,17 +10,18 @@
 // The control is strict. TWO PARCELS with the same demand score, the same lot,
 // the same floor plate, the same use, the same year — cloned from one another
 // so that literally the only difference is what condition they are in. Then
-// the same city runs around both of them for twenty years and we read off what
+// the same city runs around both of them for twenty years by default and we read off what
 // each one achieved.
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, "..", "test", ".engine.mjs"));
+const E = await (await import("../test/rs-engine.mjs")).harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const SEEDS = [550991, 12007, 73303];
 const YEARS = Number(process.env.YEARS ?? 20);
+if(!Number.isSafeInteger(YEARS)||YEARS<1) throw Error("invalid horizon");
 const GRADES = ["obsolete", "worn", "standard", "good"];
 const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor((b.length - 1) / 2)]; };
 const pct = (x) => (x * 100).toFixed(1) + "%";
@@ -70,17 +72,19 @@ for (const seed of SEEDS) {
     const rec = E.resolveRec(parcels, g, b);
     const px = E.assetValue(rec, g.econ, "standard");
     g.cash = 5e9;
+    E.touched?.(g);   // an edit in place: a Rust engine holding the state reads it again
     const r = E.executePurchase(g, parcels, b, Math.round(px), "cash", true, 1);
-    if (r.err) { console.log("buy failed", b, r.err); continue; }
+    if (r.err || !r.s.holdings[b]) throw Error("purchase failed "+seed+" "+b+" "+r.err);
     g = r.s;
   }
   const pin = () => {
     for (let i = 0; i < lots.length; i++) {
       const h = g.holdings[lots[i]];
-      if (!h) continue;
+      if (!h) throw Error("lost control "+seed+" "+lots[i]);
       h.condition = GRADES[i];
       h.condIdx = [0.20, 0.42, 0.64, 0.90][i];
     }
+    E.touched?.(g);
   };
   pin();
   const acc = lots.map(() => ({ rent: [], occ: [], val: [], letters: 0, leased: 0 }));
@@ -98,7 +102,7 @@ for (const seed of SEEDS) {
       for (let i = 0; i < lots.length; i++) {
         const rec = E.resolveRec(parcels, g, lots[i]);
         const h = g.holdings[lots[i]];
-        if (!rec || !h) continue;
+        if (!rec || !h || !(rec.bldgArea>0)) throw Error("unmeasurable "+lots[i]);
         acc[i].rent.push(E.managedRentPsfYr(rec, g.econ, h));
         const occ = h.tenants?.length
           ? h.tenants.reduce((a, x) => a + (x.sf ?? 0), 0) / Math.max(1, rec.bldgArea) : 0;
@@ -107,12 +111,15 @@ for (const seed of SEEDS) {
       }
     }
   }
+  if (new Set(lots).size!==GRADES.length || g.month!==YEARS*12) throw Error("incomplete experiment");
+  for (const a of acc) for(const key of ["rent","occ","val"])
+    if (a[key].length!==YEARS*4 || !a[key].every(Number.isFinite)) throw Error("incomplete "+key+" seed "+seed);
   rows.push(acc);
 }
 
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-console.log(`\n${YEARS} years, ${SEEDS.length} seeds, every letter accepted at market on all four.\n`);
-console.log("grade      asking rent $/sf   occupancy achieved   letters drawn   value $/sf");
+console.log(`\n${YEARS} years, ${SEEDS.length} seeds, acceptance attempted on every letter on all four.\n`);
+console.log("grade      asking rent $/sf   occupancy achieved   letters drawn   total value");
 const out = [];
 for (let i = 0; i < GRADES.length; i++) {
   const rent = med(rows.map((r) => mean(r[i].rent)));

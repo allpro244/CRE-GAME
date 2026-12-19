@@ -25,11 +25,12 @@ import {
 } from "./econaudit-core.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, "..", "ECONOMY_AUDIT.md");
+const OUT = process.env.AUDIT_OUT ?? join(HERE, "..", "ECONOMY_AUDIT.md");
 const SEEDS = Number(process.env.SEEDS ?? 3);
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const MARKET_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210].slice(0, SEEDS);
 const INJECT_AT = 120;                     // year 10: past the opening transient
+if (!Number.isSafeInteger(SEEDS)||SEEDS<1||MARKET_SEEDS.length!==SEEDS||!Number.isSafeInteger(MONTHS)||MONTHS<=INJECT_AT) throw Error("invalid sample or shock never reached");
 const WINDOW = 180;                        // fifteen years of propagation
 const only = (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7)
   .split(",").filter(Boolean).map(Number);
@@ -44,7 +45,8 @@ const say = (s) => { md.push(s); };
 // ---------------------------------------------------------------------------
 const controls = new Map();
 function control(ms, groups) {
-  const key = ms + ":" + (groups ? "rings" : "dist");
+  if(groups) return run(CITY_SEED, ms, {sampleEvery:1,groups});
+  const key = ms;
   if (!controls.has(key)) controls.set(key, run(CITY_SEED, ms, { sampleEvery: 1, groups }));
   return controls.get(key);
 }
@@ -231,7 +233,8 @@ if (wanted(3)) {
       host.class = "office"; host.bldgArea = sf; host.floors = 40;
       host.yearBuilt = 2000 + Math.floor(m / 12); host.mix = undefined;
     }
-    E.addStock(g.econ, "office", sf);
+    if(!host) throw Error("no lot for office shock");
+    E.addStock(g, "office", sf);
   };
   const rows = paired(inject, groups);
   const lines = [];
@@ -252,17 +255,24 @@ if (wanted(3)) {
   const fq = [];
   for (const r of rows) {
     const oldOcc = { c: 0, t: 0, n: 0 }, newOcc = { c: 0, t: 0, n: 0 };
+    const occ = (parcels,g) => {
+      E.loadTown(parcels,city(CITY_SEED).adjacency);
+      E.checkpoint(g);
+      return new Map(Object.entries(parcels).filter(([,x])=>x.class==="office" && x.bldgArea)
+        .map(([b,x])=>[b,E.occupancy(x,g.econ)]));
+    };
+    const controlOcc=occ(r.cP,r.cEnd), shockOcc=occ(r.tP,r.tEnd);
     for (const bb of Object.keys(r.cP)) {
       const cr = r.cP[bb], tr = r.tP[bb];
       if (!cr || !tr || cr.class !== "office" || !cr.bldgArea || tr._shocked) continue;
       const bucket = cr.yearBuilt < 1940 ? oldOcc : cr.yearBuilt > 1985 ? newOcc : null;
       if (!bucket) continue;
-      bucket.c += E.occupancy(cr, r.cEnd.econ); bucket.t += E.occupancy(tr, r.tEnd.econ); bucket.n++;
+      bucket.c += controlOcc.get(bb); bucket.t += shockOcc.get(bb); bucket.n++;
     }
     if (oldOcc.n && newOcc.n) fq.push({ old: oldOcc.t / oldOcc.n - oldOcc.c / oldOcc.n, neu: newOcc.t / newOcc.n - newOcc.c / newOcc.n });
   }
   const oldHit = med(fq.map((x) => x.old)), newHit = med(fq.map((x) => x.neu));
-  lines.push(`flight to quality at year 50: pre-1940 stock occupancy ${(oldHit * 100).toFixed(2)}pp vs post-1985 ${(newHit * 100).toFixed(2)}pp`);
+  lines.push(`flight to quality at year ${MONTHS/12}: pre-1940 stock occupancy ${(oldHit * 100).toFixed(2)}pp vs post-1985 ${(newHit * 100).toFixed(2)}pp`);
   lines.push(`  the old stock bled more: ${oldHit < newHit ? "yes" : "NO — vintage does not decide who loses the tenant"}`);
   cell("+10% office stock", "office vacancy", dVac, +1);
   cell("+10% office stock", "office eff rent", dEff, -1);
@@ -275,11 +285,14 @@ if (wanted(3)) {
 // 4. RATE SHOCK — +300bps on the policy rate, held
 // ===========================================================================
 if (wanted(4)) {
+  let floor;
   const inject = (g, parcels, m) => {
     if (m < INJECT_AT) return;
     const n = g.econ.nat;
-    if (n) n.policy = Math.max(n.policy, (g.econ._shockFloor ??= n.policy + 3.0));
-    g.econ.indexRate = Math.max(g.econ.indexRate, (g.econ._shockFloor ?? 0) + 1.55);
+    if (!Number.isFinite(n?.policy)) throw Error("missing policy rate");
+    if(m===INJECT_AT) floor=n.policy+3;
+    n.policy=Math.max(n.policy,floor);
+    g.econ.indexRate=Math.max(g.econ.indexRate,floor+1.55);
   };
   const rows = paired(inject);
   const dRate = medDiv(rows, (r) => r.indexRate);
@@ -345,7 +358,7 @@ if (wanted(5)) {
     `construction cost ${fmtDiv(dCost)}`,
     `office starts     ${fmtDiv(dStarts)}`,
     `land index        ${fmtDiv(dLand)}   (RESIDUAL: cost up must push land down)`,
-    `parcel landPsf at year 50, treatment vs control: ${(med(landPsf) * 100).toFixed(2)}%`,
+    `parcel landPsf at year ${MONTHS/12}, treatment vs control: ${(med(landPsf) * 100).toFixed(2)}%`,
     `office stock      ${fmtDiv(dStock)}`,
     `--- the missing supply, years 7-15 ---`,
     `office vacancy    ${fmtDiv(dVacLate)}   (should tighten)`,
@@ -415,7 +428,8 @@ if (wanted(7)) {
         r.unitsRes = Math.round(r.bldgArea / 900); r.yearBuilt = 2000 + Math.floor(m / 12);
         if (++placed >= 4) break;
       }
-      E.addStock(g.econ, "multifamily", sf);
+      if(placed!==4) throw Error("could not place all four buildings");
+      E.addStock(g, "multifamily", sf);
       g.econ.population = Math.round(g.econ.population * 1.06);   // the flats get filled
     };
     const rows = paired(inject, groups);
@@ -487,7 +501,7 @@ if (wanted(8)) {
   }
   const rate = (n) => `${n} (${((n / counts.total) * 100).toFixed(2)}% of use-months)`;
   const lines = [
-    `use-months examined: ${counts.total} across ${MARKET_SEEDS.length} unshocked 50-year runs`,
+    `use-months examined: ${counts.total} across ${MARKET_SEEDS.length} unshocked ${MONTHS}-month runs`,
     `vacancy >16% AND rising AND effective rent rising yoy : ${rate(counts.vacUpRentUp)}`,
     `negative 12-month absorption AND effective rent rising: ${rate(counts.negAbsRentUp)}`,
     `construction starting into >18% local-use vacancy    : ${rate(counts.buildIntoGlut)}`,
@@ -692,15 +706,15 @@ if (wanted(13) || wanted(12)) {
     rails.push(...railed);
   }
   const lines = [
-    `real office rent growth, 50y: ${traces.map((t) => t.realOfficeRent.toFixed(2) + "%").join("  ")}  median ${med(traces.map((t) => t.realOfficeRent)).toFixed(2)}%/yr`,
+    `real office rent growth, ${MONTHS/12}y: ${traces.map((t) => t.realOfficeRent.toFixed(2) + "%").join("  ")}  median ${med(traces.map((t) => t.realOfficeRent)).toFixed(2)}%/yr`,
     `real land index growth:       ${traces.map((t) => t.realLand.toFixed(2) + "%").join("  ")}  median ${med(traces.map((t) => t.realLand)).toFixed(2)}%/yr`,
     `real construction cost:       ${traces.map((t) => t.realCost.toFixed(2) + "%").join("  ")}  median ${med(traces.map((t) => t.realCost)).toFixed(2)}%/yr`,
-    `CPI at year 50:               ${traces.map((t) => t.cpi.toFixed(2) + "x").join("  ")}`,
+    `CPI at year ${MONTHS/12}:               ${traces.map((t) => t.cpi.toFixed(2) + "x").join("  ")}`,
     `office vacancy min/mean/max:  ${traces.map((t) => `${pct(t.vacMin)}/${pct(t.vacMean)}/${pct(t.vacMax)}`).join("  ")}`,
     `office stock growth:          ${traces.map((t) => pct(t.stockGrowth)).join("  ")}`,
     `mean building age yr0 -> yr50:${traces.map((t) => `${t.ageStart.toFixed(0)}->${t.ageEnd.toFixed(0)}`).join("  ")}  (should NOT rise by ~50)`,
     `firms alive start -> end:     ${traces.map((t) => `${t.firmsStart}->${t.firmsEnd}`).join("  ")}`,
-    `lender seizures over 50y:     ${traces.map((t) => t.lendersFailed).join("  ")}`,
+    `lender seizures over ${MONTHS/12}y:     ${traces.map((t) => t.lendersFailed).join("  ")}`,
     rails.length ? `RAILS HIT: ${[...new Set(rails)].join(" · ")}` : `no variable stuck at a rail for more than 2 years`,
   ];
   const ageRise = med(traces.map((t) => t.ageEnd - t.ageStart));
@@ -830,3 +844,6 @@ if (wanted(12)) {
   writeFileSync(OUT, md.join("\n") + "\n");
   log(`\nwrote ${OUT}`);
 }
+
+if(!EXP.length || only.some(n=>!EXP.some(e=>e.n===n))) throw Error("requested experiment did not run");
+if([...EXP,...ELASTICITY].some(e=>["BROKEN","BACKWARDS"].includes(e.verdict))) process.exitCode=1;

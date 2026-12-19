@@ -26,19 +26,18 @@
 //    the balance and its costs are covered and releases the rest (a satisfied
 //    lien is discharged); an empty room means the lender takes the first deed
 //    by credit bid. Non-recourse, short: the lender charges off the shortfall.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const K = (x) => `${x < 0 ? "-" : ""}$${Math.round(Math.abs(x) / 1000)}K`;
-const clone = (x) => JSON.parse(JSON.stringify(x));
+const clone = (x) => structuredClone(x);
 const rngOf = (s) => JSON.stringify([s.rng, s.streams ?? null]);
 
 const parcels = clone(P0);
@@ -52,7 +51,7 @@ console.log("\nTHE LENDER CREDIT-BIDS — an empty room clears at the claim, not
   const g = clone(g0);
   let empty = null, bid = null;
   for (const b of Object.keys(parcels).sort()) {
-    if (empty && bid) break;
+    if (bid) break;
     const rec = E.resolveRec(parcels, g, b);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || g.holdings[b]) continue;
     const mark = E.marketAppraisal(g, rec, b, E.initialCondition(rec), parcels);
@@ -64,12 +63,18 @@ console.log("\nTHE LENDER CREDIT-BIDS — an empty room clears at the claim, not
     if (!empty && !(top.top > 0)) empty = { b, rec, mark };
     if (!bid && top.top > 0 && top.top < mark * 0.98 && top.r) bid = { b, rec, mark, px: top.top, r: top.r };
   }
+  // A populated map can attract bids on every lot. Construct the same
+  // stressed room used in the paired test and prove it has no bidder.
+  const noBids=clone(g);
+  stressAll(noBids);
+  if(!empty && bid && E.courthouseBid(noBids,parcels,bid.rec,bid.b,bid.mark,0).top===0)
+    empty={...bid,stressed:true};
   check(!!empty && !!bid, `found an empty room (${empty?.rec.address}, mark ${K(empty?.mark ?? 0)}) and a room with a bid (${bid?.rec.address}, ${K(bid?.px ?? 0)} on a ${K(bid?.mark ?? 0)} mark)`);
   const r0 = rngOf(g);
   if (empty) {
     const { b, rec, mark } = empty;
     for (const claim of [mark * 0.5, mark * 1.5]) {
-      const x = E.foreclosureSale(g, parcels, rec, b, mark, claim);
+      const x = E.foreclosureSale(empty.stressed?noBids:g, parcels, rec, b, mark, claim);
       check(x.px === Math.round(Math.min(mark, claim)) && !x.bid && !x.winner,
         `empty room, claim ${K(claim)}: the creditor takes it by credit bid at ${K(x.px)} = min(mark, claim); no bid, no buyer`);
     }
@@ -122,14 +127,33 @@ function buyLet(g, n, product) {
     .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 4000 && x.l.ask > 400_000 && x.l.ask < 4_000_000)
     .filter((x) => (x.l.roll ?? []).reduce((a, t) => a + t.sf, 0) >= 0.6 * E.useRentableSf(x.rec, x.rec.class))
     .sort((a, b) => b.l.ask - a.l.ask);
+  // Rank eligible collateral by the actual room's margin at purchase.
+  // Neither trial month has been played when the deed is chosen.
+  let best;
   for (const x of cands) {
     if (got.length >= n) break;
     if (product !== "cash" && !((E.buyQuote(g, parcels, x.l.bbl, x.l.ask, product, 1).principal ?? 0) > 0)) continue;
     const r = E.executePurchase(g, parcels, x.l.bbl, x.l.ask, product, false, 1);
     if (r.err || !r.s.holdings[x.l.bbl]) continue;
+    if(product!=="cash"){
+      // Screen the post-purchase room with the actual owned mark. Listing
+      // and occupied marks can differ by millions. The remaining inputs
+      // match the low-debt fixture, before either trial month is played.
+      const b=x.l.bbl, candidate=clone(r.s), h=candidate.holdings[b];
+      h.costBasis=Math.round(h.costBasis*3); // same tax fixture as run()
+      candidate.cash=-150_000;
+      const mark=E.ownedHoldingValue(candidate,parcels,h);
+      const claim=Math.round(0.2*mark)+150_000;
+      const room=E.courthouseBid(candidate,parcels,x.rec,b,mark,claim);
+      console.log("eligible collateral",b,"mark",mark,"bid limit",room.top,"minimum claim",claim);
+      const margin=room.top-claim;
+      if(margin>0 && (!best || margin>best.margin)) best={margin,g:r.s,b};
+      continue;
+    }
     g = r.s;
     got.push(x.l.bbl);
   }
+  if(best) return {g:best.g,got:[best.b]};
   return { g, got };
 }
 const IN = ["noi", "sold", "interest", "borrowed", "lpCalled", "fees"], OUT = ["debtSvc", "leasing", "capex", "dev", "taxes", "bought", "ga", "lpDistributed"];
@@ -171,6 +195,7 @@ const conserves = (a, b) => (b.cash - a.cash) - (bookTot(b) - bookTot(a)) - ((b.
     // (i) a small note: the room's bid is over the claim
     {
       const r = run((m) => m * 0.2);
+      if(!r.comp) console.error("missing distress comp",bbl,r.news,"listing",r.li?.receiverFor,"owner",r.x.rivals.find(x=>x.bbls.includes(bbl))?.id);
       check(!!r.c.holdings[bbl], "control: no seizure, the building is still owned");
       check(!!r.ex && !r.x.holdings[bbl], `(i) the seizure took the deed (${r.ex ? `${K(r.ex.price)} on a ${K(r.mark)} mark, ${K(r.lien)} note` : "not taken"})`);
       if (r.ex) {

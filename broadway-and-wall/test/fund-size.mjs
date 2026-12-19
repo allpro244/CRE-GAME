@@ -12,13 +12,15 @@
 //                the partners (the race chart would read 34%)
 //   street       the median counts the dead at what their partners got
 //
-//   pnpm engine && node test/fund-size.mjs
+//   node test/fund-size.mjs
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
+import {loadCity} from "./city.mjs";
+// Supply a real typed rival as a template for the hand-built records.
+E.newGame(12007,loadCity(0,E.normalizeParcels).parcels);
 
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log("FAIL " + msg); } else console.log("ok   " + msg); };

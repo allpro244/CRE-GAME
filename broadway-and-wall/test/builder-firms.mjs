@@ -6,12 +6,11 @@
 // s.rivals with the register's habits and purses: every start after the
 // opening is a named firm's, the firm owns the site and then the building,
 // and a builder between schemes is not wound up as a husk.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 

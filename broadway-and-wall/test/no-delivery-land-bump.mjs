@@ -9,12 +9,11 @@
 // (value.ts resolveBase). The only writer of landAdj left is the comps desk
 // (comps.ts), which moves a whole district together: so within a district
 // every parcel's landAdj stays the same number, however many buildings open.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {harnessEngine} from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 let bad = 0;

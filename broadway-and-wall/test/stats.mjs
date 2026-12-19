@@ -16,7 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls, seed: CITY_SEED } = loadCity(0, E.normalizeParcels);
 const CITY = process.env.BW_CITY ?? "somewhere";
@@ -51,7 +52,10 @@ const stockGrow = {}; for (const k of CLASSES) stockGrow[k] = [];
 const targGrow = {}; for (const k of CLASSES) targGrow[k] = [];
 const landEnd = [];
 
+if (![SEEDS,MONTHS].every(x=>Number.isSafeInteger(x)&&x>0)) throw Error("invalid sample");
+const initialParcels=parcels, initialBbls=bbls;
 for (let seed = 1; seed <= SEEDS; seed++) {
+  const parcels=structuredClone(initialParcels), bbls=[...initialBbls];
   let g = E.firstListings(E.newGame(seed * 7919, parcels), parcels, bbls);
   const run = {}; for (const k of CLASSES) run[k] = { glut: 0, tight: 0, gMax: 0, tMax: 0 };
   let jobsPeak = 0;
@@ -63,7 +67,9 @@ for (let seed = 1; seed <= SEEDS; seed++) {
     phaseMonths[e.phase] = (phaseMonths[e.phase] ?? 0) + 1;
     jobsPeak = Math.max(jobsPeak, (g.cityJobs ?? []).length);
     for (const k of CLASSES) {
-      const v = e.cityVac?.[k] ?? NAT[k];
+      const v = e.cityVac[k];
+      if(g.month!==m+1 || ![v,e.starts[k],e.capRate[k],e.rentIdx[k],e.indexRate].every(Number.isFinite))
+        throw Error("missing economic sample at seed "+seed*7919+" M"+(m+1)+" "+k);
       vac[k].push(v);
       caps[k].push(e.capRate[k]);
       if (e.sectorPhase?.[k]) sectorRuns[k][e.sectorPhase[k]]++;

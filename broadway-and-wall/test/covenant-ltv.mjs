@@ -1,7 +1,7 @@
 // COVENANTS TEST WHAT THE PAPER SAYS, CURES SAY WHAT THEY COST, AND THE LINE
 // OBEYS ITS OWN COVENANT (playtest 2026-11-27, findings F1, F2, F14).
 //
-//   pnpm engine && node test/covenant-ltv.mjs        (~15 s)
+//   node test/covenant-ltv.mjs        (~15 s)
 //
 // F1  - permanent paper (agency, life company, conduit) carries no LTV
 //       maintenance test; bank paper does, and its cure is sized against the
@@ -12,24 +12,27 @@
 // F2  - a same-month refinance into the desk that holds the note, for the same
 //       money at no better price, is refused; a better price still closes.
 // F14 - the revolver is what is left under total debt <= 60% of gross assets.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+import { harnessEngine } from "./rs-engine.mjs";
+import { readFileSync } from "node:fs";
+const E = await harnessEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
+const LOC_LTV=Number(readFileSync(join(HERE,"../engine-rs/src/month/tables.rs"),"utf8")
+  .match(/pub const LOC_LTV: f64 = ([0-9.]+);/)?.[1]);
+if(!Number.isFinite(LOC_LTV)) throw Error("missing Rust line covenant");
 const K = (x) => `$${Math.round(x / 1e3)}K`;
 const adv = (g, parcels) => E.advanceMonth(g, parcels, bbls, adjacency);
 const rec = (g, parcels, b) => E.resolveRec(parcels, g, b);
 const newsNow = (g, re) => g.news.filter((n) => n.q === g.month && re.test(n.text)).map((n) => n.text);
 
-const parcels = JSON.parse(JSON.stringify(P0));
+const parcels = structuredClone(P0);
 let g0 = E.firstListings(E.newGame(12007, parcels, 8_000_000), parcels, bbls);
 g0 = adv(g0, parcels);
 // A let apartment building both an agency desk and the hometown bank will write.
@@ -112,7 +115,19 @@ console.log("\nF1 — no income: the breach stands and no cheque is written\n");
 console.log("\nF2 — a refinance that changes nothing is refused\n");
 {
   const r = E.buyListing(g0, parcels, B, "harbor", 1);
-  const s = r.s;
+  // A new rent roll can cut the maximum advance at purchase. Establish
+  // a note on the actual current refi sheet before repeating that action.
+  const loan=r.s.holdings[B].loan;
+  const sheet=E.refiQuotes(r.s,parcels,B).quotes.find(q=>q.id==="harbor");
+  let s=r.s;
+  if(sheet.maxProceeds!==loan.balance || sheet.ratePct!==loan.ratePct){
+    console.log("purchase vs refinance",loan.balance,loan.ratePct,sheet.maxProceeds,sheet.ratePct);
+    const first=E.refinance(r.s,parcels,B,"harbor",1);
+    if(!first.err) s=first.s;
+    else if(!/Nothing to refinance/.test(first.err)) throw Error(first.err);
+  }
+  const same=E.refiQuotes(s,parcels,B).quotes.find(q=>q.id==="harbor");
+  console.log("repeat quote",s.holdings[B].loan.balance,s.holdings[B].loan.ratePct,same.maxProceeds,same.ratePct);
   const x = E.refinance(s, parcels, B, "harbor", 1);
   check(!!x.err && /Nothing to refinance/.test(x.err), `same desk, same month, same loan: "${(x.err ?? "closed").slice(0, 90)}…"`);
   check(x.s === s, "and nothing moved");
@@ -149,12 +164,12 @@ const live = (s) => { const t = structuredClone(s); if (t.loc) { delete t.loc.re
   const lev = live(E.buyListing(g0, parcels, B, "harbor", 1).s);
   const b = base(lev);
   const lim = E.locLimit(lev, parcels);
-  const cap = Math.max(0, E.LOC_LTV * b.gav - b.debt);
+  const cap = Math.max(0, LOC_LTV * b.gav - b.debt);
   check(lim <= cap + 1, `levered: limit ${K(lim)} <= 60% x ${K(b.gav)} - ${K(b.debt)} of debt = ${K(cap)}`);
   // the same book with its own cash spent: the deed alone is the base
   const dry = structuredClone(lev); dry.cash = 50_000;
   const bd = base(dry);
-  check(bd.debt > E.LOC_LTV * bd.gav && E.locLimit(dry, parcels) === 0,
+  check(bd.debt > LOC_LTV * bd.gav && E.locLimit(dry, parcels) === 0,
     `levered at ${(100 * bd.debt / bd.gav).toFixed(0)}% with the cash spent: no line (was 60% of net worth on top of the mortgage)`);
   const cov = E.lineCovenant(lev, parcels);
   check(Math.abs(cov.gav - b.gav) < 1 && Math.abs(cov.debt - b.debt) < 1, `the screen's covenant reads the same book (${K(cov.gav)} / ${K(cov.debt)})`);
@@ -164,12 +179,13 @@ const live = (s) => { const t = structuredClone(s); if (t.loc) { delete t.loc.re
   const bu = base(un);
   const limU = E.locLimit(un, parcels);
   check(!cashBuy.err && bu.debt === 0, "an unlevered book");
-  check(limU > 0 && limU <= E.LOC_LTV * bu.gav + 1, `unlevered: a line (${K(limU)}) within 60% of ${K(bu.gav)} of assets`);
+  check(limU > 0 && limU <= LOC_LTV * bu.gav + 1, `unlevered: a line (${K(limU)}) within 60% of ${K(bu.gav)} of assets`);
 
   // a line drawn above the new limit is called through the over-advance path
   const over = structuredClone(E.buyListing(g0, parcels, B, "harbor", 1).s);
   const limO = E.locLimit(over, parcels);
   over.loc = { ...(over.loc ?? { drawnTotal: 0, interestPaid: 0 }), balance: limO + 400_000, drawnTotal: limO + 400_000 };
+  E.touched(over);
   const o1 = adv(over, parcels);
   check(Number.isFinite(o1.cash), `month runs with the line over its limit (cash ${K(o1.cash)})`);
   check((o1.loc.balance ?? 0) < limO + 400_000 || (o1.locOverMs ?? 0) >= 1, `the bank calls it (line ${K(limO + 400_000)} → ${K(o1.loc.balance)}, over-advanced ${o1.locOverMs ?? 0} mo)`);

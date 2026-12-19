@@ -21,14 +21,12 @@
 //   - a leverage dial under the $100K minimum cheque quotes all cash;
 //   - a debt-financed take-private at a premium never makes net worth.
 //
-//   pnpm engine && node test/levered-close.mjs
-//   (ENGINE=/path/to/old/.engine.mjs node test/levered-close.mjs to aim it at another build)
-import { assertFreshBundle } from "./fresh.mjs";
+//   node test/levered-close.mjs
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-if (!process.env.ENGINE) assertFreshBundle();
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+import { qaEngine } from "./qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

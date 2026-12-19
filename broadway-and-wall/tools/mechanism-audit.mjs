@@ -1,8 +1,8 @@
 // THE MECHANISM AUDIT: HOW MUCH OF THE ECONOMY IS STILL NOT SIMULATED.
 //
-//   node tools/mechanism-audit.mjs            print the scoreboard, write MECHANISM_AUDIT.md
+//   node tools/mechanism-audit.mjs            print the scoreboard, write MECHANISM_RUST_AUDIT.md
 //   node tools/mechanism-audit.mjs --check    exit 1 if any count is above MECHANISM_BASELINE.json (CI)
-//   node tools/mechanism-audit.mjs --update   write the current counts as the new baseline
+//   Historical counts are preserved. Do not reset the limits on migration.
 //   node tools/mechanism-audit.mjs --list coin|draw|unsourced   print every site of one kind
 //
 // THE GOAL (owner, 2026-11-10): "The goal is that everything is simulated and
@@ -47,18 +47,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ENGINE = join(ROOT, "src", "engine");
+import {rustFiles,root as ENGINE,inventory,code as stripRust} from "./rust-scan.mjs";
 const BASE = join(ROOT, "MECHANISM_BASELINE.json");
 // THE ENGINE'S SOURCE INCLUDES WHAT MOVED OUT OF IT (TS_RETIRE_PLAN.md step 5): the pure tables and helpers moved to
 // src/shared are still the engine's numbers (it re-exports them), so the audit reads them too, as "shared/<file>".
 const SHARED = join(ROOT, "src", "shared");
 const sources = () => [
-  ...readdirSync(ENGINE).filter((x) => x.endsWith(".ts")).sort(),
+  ...rustFiles,
   ...readdirSync(SHARED).filter((x) => x.endsWith(".ts")).sort().map((x) => `shared/${x}`),
 ];
 const read = (f) => readFileSync(f.startsWith("shared/") ? join(SHARED, f.slice(7)) : join(ENGINE, f), "utf8");
 /** Where a file is, from the app's root. */
-const at = (f) => (f.startsWith("shared/") ? `src/${f}` : `src/engine/${f}`);
+const at = (f) => (f.startsWith("shared/") ? `src/${f}` : `engine-rs/src/${f}`);
 
 /** Files that ARE the outside world (the nation's cycle, black swans, weather, and life and death: life.ts, step 8). */
 const OUTSIDE_FILES = new Set(["blackswans.ts", "swans.ts", "nation.ts", "weather.ts", "opening.ts", "life.ts"]);
@@ -67,7 +67,7 @@ const OUTSIDE_CHANNELS = new Set(["nation", "shock"]);
 /** The random primitives themselves are defined here; their bodies are not draws. */
 const SKIP_FILES = new Set(["rng.ts"]);
 
-const DRAW = /\b(rng|rrange|hash01|hashNormal|gumbel|marketRng)\s*\(/g;
+const DRAW = /\b(draw|rng|rrange|hash01|hash_normal|gauss|mulberry32_step|hashNormal|gumbel|marketRng)\s*\(/g;
 
 function stripComment(line) {
   // drop // comments that are not inside a string (good enough for this code base)
@@ -83,20 +83,20 @@ function stripComment(line) {
 }
 
 function classify(file, code) {
-  if (OUTSIDE_FILES.has(file)) return "outside";
-  const ch = code.match(/\b(?:rng|rrange)\s*\([^)]*?["'](\w+)["']\s*\)/);
+  if (OUTSIDE_FILES.has(file.split("/").at(-1).replace(/\.rs$/,".ts"))) return "outside";
+  const ch = code.match(/\b(?:draw|rng|rrange)\s*\([^)]*?["'](\w+)["']\s*\)/);
   if (ch && OUTSIDE_CHANNELS.has(ch[1])) return "outside";
-  if (/\bvoid\s*\(?\s*(rng|rrange)\b/.test(code)) return "keeper";
+  if (/\bvoid\s*\(?\s*(draw|rng|rrange)\b/.test(code)) return "keeper";
   if (/\bgumbel\s*\(/.test(code)) return "taste";
   // WHO HEARS OF WHAT (step 6.14): an off-market desk's cold knock picks a door
-  // weighted by where the firm is, on the "reach" stream (offmarket.ts) —
+  // weighted by where the firm is, on the "reach" stream (month/deskcalls.rs) —
   // which owner a firm happens to reach is the outside world, not a decision
-  if (file === "offmarket.ts" && ch && ch[1] === "reach") return "hears";
+  if (file === "month/deskcalls.rs" && ch && ch[1] === "reach") return "hears";
   // a firm's own character, drawn once when it is founded (firmMind.ts `founding`; CLAUDE.md allows it)
   if (/\bconst\s+founding\b/.test(code)) return "taste";
   // a draw set against a threshold: rng(s) < p, p > rng(s), rng(s) >= x …
-  if (/\b(rng|rrange|marketRng|hash01)\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*[<>]=?/.test(code)
-    || /[<>]=?\s*(rng|rrange|marketRng|hash01)\s*\(/.test(code)) return "coin";
+  if (/\b(draw|rng|rrange|marketRng|hash01)\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*[<>]=?/.test(code)
+    || /[<>]=?\s*(draw|rng|rrange|marketRng|hash01)\s*\(/.test(code)) return "coin";
   return "draw";
 }
 
@@ -104,7 +104,7 @@ function scanDice() {
   const sites = [];
   for (const f of sources()) {
     if (SKIP_FILES.has(f)) continue;
-    const lines = read(f).split("\n");
+    const lines = (f.endsWith(".rs") ? stripRust(read(f)) : read(f)).split("\n");
     let inBlock = false;
     lines.forEach((raw, i) => {
       let line = raw;
@@ -113,10 +113,10 @@ function scanDice() {
       if (b >= 0 && line.indexOf("*/", b) < 0) { inBlock = true; line = line.slice(0, b); }
       // a continuation line that starts with `*` is code (step 6.15: it hid the frame pick's draw)
       const code = stripComment(line);
-      if (!DRAW.test(code)) return;
+      DRAW.lastIndex=0; if (!DRAW.test(code.replace(/fn\s+\w+\s*\(/g,"("))) return;
       DRAW.lastIndex = 0;
       // the definitions of the primitives are not draws
-      if (/\b(export\s+)?(function|const)\s+(rng|rrange|hash01|hashNormal|gumbel|marketRng)\b/.test(code)) return;
+      if (/\b(export\s+)?(function|const)\s+(draw|rng|rrange|hash01|hash_normal|gauss|mulberry32_step|hashNormal|gumbel|marketRng)\b/.test(code)) return;
       sites.push({ file: f, line: i + 1, kind: classify(f, code), code: code.trim().slice(0, 160) });
     });
   }
@@ -146,9 +146,9 @@ function scanConstants() {
     if (SKIP_FILES.has(f)) continue;
     const lines = read(f).split("\n");
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^(?:export\s+)?const\s+([A-Z][A-Z0-9_]{2,})\s*(?::[^=]+)?=\s*(.*)$/);
+      const m = lines[i].match(/^\s*(?:(?:pub(?:\([^)]*\))?|export)\s+)?const\s+([A-Z][A-Z0-9_]{2,})\s*(?::[^=]+)?=\s*(.*)$/);
       if (!m) continue;
-      const name = m[1], rhs = m[2].trim();
+      const name = m[1], rhs = m[2].trim().replace(/^&\[/,"[");
       // numbers, or a table of numbers ({ a: 1.2, b: 3 } / [1, 2]) on this line or the next few
       let body = rhs;
       for (let j = i + 1; j < Math.min(lines.length, i + 8) && !/[;}\]]\s*(as const)?;?\s*$/.test(body); j++) body += " " + lines[j].trim();
@@ -162,7 +162,7 @@ function scanConstants() {
       // ...through a run of sibling constants declared under one comment
       for (;;) {
         while (k >= 0 && /^\s*(\/\/|\*|\/\*\*?|\*\/)/.test(lines[k])) { cmt = lines[k] + "\n" + cmt; k--; }
-        if (k >= 0 && /^(?:export\s+)?const\s+[A-Z][A-Z0-9_]{2,}\b/.test(lines[k]) && cmt === "") { k--; continue; }
+        if (k >= 0 && /^\s*(?:(?:pub(?:\([^)]*\))?|export)\s+)?const\s+[A-Z][A-Z0-9_]{2,}\b/.test(lines[k]) && cmt === "") { k--; continue; }
         break;
       }
       const text = (cmt + "\n" + lines[i] + "\n" + body).replace(DATE_NOTE, "");
@@ -176,9 +176,10 @@ function scanConstants() {
 
 function ledgerOpen() {
   const p = join(ROOT, "FORMULA_LEDGER.md");
-  if (!existsSync(p)) return { open: NaN, ids: [] };
+  if (!existsSync(p)) throw Error("missing formula ledger");
   const txt = readFileSync(p, "utf8");
   const open = txt.split(/^## Open\s*$/m)[1]?.split(/^## /m)[0] ?? "";
+  if(!open) throw Error("missing Open section in formula ledger");
   const rows = open.split("\n").filter((l) => /^\|\s*\d+\s*\|/.test(l));
   return { open: rows.length, ids: rows.map((l) => Number(l.split("|")[1])) };
 }
@@ -193,7 +194,10 @@ function railsLastRun() {
 }
 
 // ------------------------------------------------------------------ report
+import {changed} from "./audit-delta.mjs";
+const sites=inventory();
 const dice = scanDice();
+if (!dice.length) throw Error("no Rust draw coverage");
 const consts = scanConstants();
 const ledger = ledgerOpen();
 const rails = railsLastRun();
@@ -207,12 +211,14 @@ const counts = {
 const allowed = { outside: by("outside").length, taste: by("taste").length, hears: by("hears").length, keepers: by("keeper").length, sourcedConstants: consts.filter((c) => c.sourced).length };
 
 // THE "reach" STREAM IS THE DESK'S KNOCK AND NOTHING ELSE (step 6.14): a draw
-// on it anywhere but offmarket.ts would be filed as a hearing and hide a fault.
-const strayReach = dice.filter((x) => x.file !== "offmarket.ts" && /["']reach["']/.test(x.code));
+// on it anywhere but month/deskcalls.rs would be filed as a hearing and hide a fault.
+const strayReach = dice.filter((x) => x.file !== "month/deskcalls.rs" && /["']reach["']/.test(x.code));
 const args = process.argv.slice(2);
 if (args[0] === "--list") {
   const kind = args[1] ?? "coin";
-  const rows = kind === "unsourced" ? consts.filter((c) => !c.sourced).map((c) => `${at(c.file)}:${c.line}  ${c.name} = ${c.value}`)
+  const rows = ["rail","coefficient","entropy","random"].includes(kind)
+    ? sites.filter(x=>x.kind===kind).map(x=>`${at(x.file)}:${x.line}  ${x.code}`)
+    : kind === "unsourced" ? consts.filter((c) => !c.sourced).map((c) => `${at(c.file)}:${c.line}  ${c.name} = ${c.value}`)
     : dice.filter((x) => x.kind === kind).map((x) => `${at(x.file)}:${x.line}  ${x.code}`);
   console.log(rows.join("\n"));
   console.log(`\n${rows.length} ${kind}`);
@@ -227,7 +233,7 @@ const worst = Object.entries(perFile).sort((a, b) => (b[1].coin * 3 + b[1].draw 
 const lines = [];
 lines.push("# Mechanism audit — how much of the economy is still not simulated");
 lines.push("");
-lines.push("Generated by `node tools/mechanism-audit.mjs`. Lower is better. The ratchet (`--check`, in CI) stops any count rising above `MECHANISM_BASELINE.json`; lower it with `--update` when a PR removes some.");
+lines.push("Generated by `node tools/mechanism-audit.mjs`. Lower is better. The ratchet (`--check`, in CI) stops any count rising above `MECHANISM_BASELINE.json`; the historical reference stays frozen until a Rust review.");
 lines.push("");
 lines.push("| fault | count | what it is |");
 lines.push("|---|---|---|");
@@ -237,7 +243,7 @@ lines.push(`| **unsourced constants** | ${counts.unsourced} | module-level numbe
 lines.push(`| **ledger rows open** | ${counts.ledger} | aggregates still set from the top (FORMULA_LEDGER.md: ${ledger.ids.map((x) => "#" + x).join(", ")}) |`);
 lines.push(`| load-bearing rails | ${rails ? rails.loadBearing : "—"} | from the last \`tools/rail-audit.mjs\` run (${rails ? rails.date : "never"}; a run takes ~15 min, so it is not re-counted here) |`);
 lines.push("");
-lines.push(`Allowed and counted: ${allowed.outside} draws of the outside world (nation, swans, weather), ${allowed.taste} taste draws (random utility), ${allowed.hears} hearing draws (which door an off-market desk reaches, offmarket.ts "reach"), ${allowed.keepers} stream keepers (\`void rng\`), ${allowed.sourcedConstants} sourced constants. Of the unsourced constants, ${consts.filter((c) => c.judgement).length} are judgements stated as such ([K]) — honest, and still to be sourced or replaced by a mechanism.`);
+lines.push(`Allowed and counted: ${allowed.outside} draws of the outside world (nation, swans, weather), ${allowed.taste} taste draws (random utility), ${allowed.hears} hearing draws (which door an off-market desk reaches, month/deskcalls.rs "reach"), ${allowed.keepers} stream keepers (\`void rng\`), ${allowed.sourcedConstants} sourced constants. Of the unsourced constants, ${consts.filter((c) => c.judgement).length} are judgements stated as such ([K]) — honest, and still to be sourced or replaced by a mechanism.`);
 lines.push("");
 lines.push("## Where they are (coins weighted ×3)");
 lines.push("");
@@ -246,28 +252,31 @@ lines.push("|---|---|---|---|");
 for (const [f, r] of worst) lines.push(`| ${at(f)} | ${r.coin} | ${r.draw} | ${r.unsourced} |`);
 lines.push("");
 lines.push("Every site: `node tools/mechanism-audit.mjs --list coin` (or `draw`, `unsourced`). The classification is by the shape of the code and can be wrong at the margin — check a site before acting on it.");
+for(const k of ["coefficient","rail","entropy"]) lines.push(`Candidate ${k} lines in Rust: ${sites.filter(x=>x.kind===k).length}. Inspect with --list ${k}.`);
 const md = lines.join("\n") + "\n";
 
 if (strayReach.length) {
-  for (const x of strayReach) console.log(`  FAIL  src/engine/${x.file}:${x.line}  draws on "reach" outside offmarket.ts: ${x.code}`);
+  for (const x of strayReach) console.log(`  FAIL  engine-rs/src/${x.file}:${x.line}  draws on "reach" outside month/deskcalls.rs: ${x.code}`);
   if (args[0] === "--check" || args[0] === "--update") process.exit(1);
 }
 if (args[0] === "--update") {
-  writeFileSync(BASE, JSON.stringify(counts, null, 2) + "\n");
-  console.log(`baseline written: ${JSON.stringify(counts)}`);
-  process.exit(0);
+  throw Error("historical TypeScript counts preserved. Rust ratchet requires owner review");
 }
 if (args[0] === "--check") {
   if (!existsSync(BASE)) { console.log("no MECHANISM_BASELINE.json — run with --update first"); process.exit(1); }
   const base = JSON.parse(readFileSync(BASE, "utf8"));
-  let bad = 0;
+  const introduced=changed(sites,["coefficient","rail","entropy"]);
+  for (const x of introduced) console.error("Review changed",x.kind,x.file,x.line,x.code);
+  let bad = introduced.length;
+  console.log("Historical TypeScript limits, Rust counts are not directly comparable");
   for (const k of Object.keys(counts)) {
     const was = base[k], now = counts[k];
-    if (Number.isFinite(was) && now > was) { console.log(`  FAIL  ${k}: ${now} > baseline ${was} — this change added ${now - was}; see --list`); bad++; }
-    else if (Number.isFinite(was) && now < was) console.log(`  down  ${k}: ${was} → ${now} — lower the baseline: node tools/mechanism-audit.mjs --update`);
+    if(!Number.isFinite(was) || !Number.isFinite(now)) throw Error("missing audit count "+k);
+    if (now > was) { console.log(`  FAIL  ${k}: ${now} > baseline ${was} — difference ${now - was}; see --list`); bad++; }
+    else if (Number.isFinite(was) && now < was) console.log(`  down  ${k}: ${was} → ${now}`);
   }
-  console.log(bad ? "\nmechanism audit: counts went up" : `mechanism audit: ok — coins ${counts.coins} · draws ${counts.draws} · unsourced ${counts.unsourced} · ledger ${counts.ledger}`);
+  console.log(bad ? "\nmechanism audit: historical limits exceeded or new sites require review" : `mechanism audit: ok — coins ${counts.coins} · draws ${counts.draws} · unsourced ${counts.unsourced} · ledger ${counts.ledger}`);
   process.exit(bad ? 1 : 0);
 }
-writeFileSync(join(ROOT, "MECHANISM_AUDIT.md"), md);
+writeFileSync(join(ROOT, "MECHANISM_RUST_AUDIT.md"), md);
 console.log(md);

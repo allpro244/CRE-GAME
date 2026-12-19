@@ -17,9 +17,10 @@ import { harnessEngine } from "./rs-engine.mjs";
 import { loadCity } from "./city.mjs";
 const E = await harnessEngine();
 
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls:B0 } = loadCity(0, E.normalizeParcels);
 const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 600);
+if (![HZ,...SEEDS].every(x=>Number.isSafeInteger(x) && x>0) || new Set(SEEDS).size!==SEEDS.length || SEEDS.some(x=>x>0xffffffff)) throw Error("invalid test sample");
 const EXT = "ext|";
 
 // A firm's extension records, split by whether the deed is still on its book.
@@ -42,7 +43,7 @@ let firmMonths = 0, sweptMonths = 0, falseSweptMonths = 0, staleRecords = 0, liv
 let firmsEndingStale = 0, firmsEnding = 0, worstStale = 0;
 
 for (const seed of SEEDS) {
-  const parcels = JSON.parse(JSON.stringify(P0));
+  const parcels = structuredClone(P0), bbls=[...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
   for (let m = 0; m < HZ; m++) {
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
@@ -93,4 +94,5 @@ if (staleRecords > 0) {
   console.log(`      Look at pruneExtensions in rivals.ts first — it is what guarantees this.`);
   process.exit(1);
 }
+if(!firmMonths || !liveRecords) throw Error("no live extension observed");
 console.log(`\nOK    every open file is about a building the firm still owns`);

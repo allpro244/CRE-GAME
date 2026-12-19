@@ -26,10 +26,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeSuite } from "./accept-lib.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { qaEngine } from "../test/qa-engine.mjs";
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels: P0, adjacency, bbls: initialBbls } = loadCity(0, E.normalizeParcels);
 const clone = () => JSON.parse(JSON.stringify(P0));
 const { report, verdict } = makeSuite();
 const med = (a) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)];
@@ -64,13 +65,14 @@ const rollOf = (g, bbl) => {
   const runs = [];
   let loD = 0, hiD = 0;
   for (const seed of [910117, 411133, 87019]) {
-    const parcels = clone();
+    const parcels = clone(), bbls=[...initialBbls];
     // two identical office buildings, cloned onto the best and worst viable
     // office blocks in town — same plate, same area, same floors, same year
     const offices = bbls.map((b) => parcels[b])
       .filter((r) => r && r.class === "office" && r.bldgArea > 30000 && r.bldgArea < 90000)
       .sort((a, b) => a.demandScore - b.demandScore);
     const lo = offices[0], hi = offices[offices.length - 1];
+    if(!lo || !hi || lo===hi) throw Error("need two distinct comparison offices");
     loD = lo.demandScore; hiD = hi.demandScore;
     const TPL = { bldgArea: 60000, floors: 8, yearBuilt: 1988, unitsRes: 0 };
     for (const r of [lo, hi]) Object.assign(parcels[r.bbl], TPL, { lotArea: 9000 });
@@ -82,7 +84,7 @@ const rollOf = (g, bbl) => {
       g = r.s;
       g.holdings[bbl].tenants = [];
       g.holdings[bbl].makeReady = [];
-      g.holdings[bbl].broker = true;
+      g.holdings[bbl].broker = true; E.touched(g);
     }
     const MO = 144;
     const to80 = { [lo.bbl]: null, [hi.bbl]: null };
@@ -94,8 +96,9 @@ const rollOf = (g, bbl) => {
       }
     }
     const L = rollOf(g, lo.bbl), H = rollOf(g, hi.bbl);
+    if(!(L.rent>0 && H.rent>0)) throw Error("empty rent comparison at seed "+seed);
     runs.push({
-      spread: L.rent > 0 ? H.rent / L.rent : Infinity,
+      spread: H.rent / L.rent,
       gap: H.sf / 60000 - L.sf / 60000,
       occL: L.sf / 60000, occH: H.sf / 60000,
       loTo80: to80[lo.bbl], hiTo80: to80[hi.bbl],
@@ -115,7 +118,7 @@ const rollOf = (g, bbl) => {
 // B. SUPPLY SHOCK
 // ---------------------------------------------------------------------------
 {
-  const parcels = clone();
+  const parcels = clone(), bbls=[...initialBbls];
   let g = E.firstListings(E.newGame(424243, parcels), parcels, bbls);
   g = { ...g, cash: 2_000_000_000 };
   const PRE = 24, POST = 120;
@@ -137,8 +140,8 @@ const rollOf = (g, bbl) => {
   g = buy.s;
   g.built[site.bbl] = { class: "office", mix: { office: 1 }, bldgArea: addSf, floors: 20, yearBuilt: 2002 };
   g.holdings[site.bbl].tenants = [];
-  g.holdings[site.bbl].broker = true;
-  E.addStock(g.econ, "office", addSf);
+  g.holdings[site.bbl].broker = true; E.touched(g);
+  E.addStock(g, "office", addSf);
   // occupancy of the standing office stock around it, before
   const nbhood = bbls.map((b) => E.resolveRec(parcels, g, b))
     .filter((r) => r && r.class === "office" && r.bbl !== site.bbl && r.bldgArea > 10000);
@@ -153,7 +156,7 @@ const rollOf = (g, bbl) => {
   // path the market would otherwise have taken, so that is what we measure:
   // the same seed, the same everything, without the building.
   const ctlPath = (() => {
-    const cp = clone();
+    const cp = clone(), bbls=[...initialBbls];
     let cg = E.firstListings(E.newGame(424243, cp), cp, bbls);
     cg = { ...cg, cash: 2_000_000_000 };
     for (let m = 0; m < PRE; m++) cg = E.advanceQuarter(cg, cp, bbls, adjacency);
@@ -268,7 +271,7 @@ const rollOf = (g, bbl) => {
   const C_SEEDS = [550991, 91117, 20603, 11, 7];
   const runs = [];
   for (const seed of C_SEEDS) {
-    const parcels = clone();
+    const parcels = clone(), bbls=[...initialBbls];
     let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     const rents = [], phases = [];
     for (let m = 0; m < 600; m++) {
@@ -279,7 +282,7 @@ const rollOf = (g, bbl) => {
       // same frozen index for ninety-four months, and both the drawdown and
       // the recession count would read it. See the note on keepAlive in
       // sim-accept.mjs, where four of seven seeds had it.
-      g.cash = 50_000_000; g.insolventMs = 0; g.gameOver = null;
+      g.cash = 50_000_000; g.insolventMs = 0; g.gameOver = null; E.touched(g);
       rents.push(g.econ.rentIdx.office);
       phases.push(g.econ.phase);
     }
@@ -333,14 +336,15 @@ const rollOf = (g, bbl) => {
   // error is small against the thing it is compared to. At n=12 the SE is
   // about 6pp against a 15pp budget on a true value near 4.
   const PAIRS = Number(process.env.CONSERVE_PAIRS ?? 12);
+  if (![PAIRS].every(x=>Number.isSafeInteger(x) && x>0) || PAIRS>16) throw Error("invalid test sample");
   const run = (seed, inject) => {
-    const parcels = clone();
+    const parcels = clone(), bbls=[...initialBbls];
     let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     let addSf = 0;
     for (let m = 0; m < 60; m++) {
       if (inject && m === 24) {
         addSf = Math.round(g.econ.stock.office * 0.12);
-        E.addStock(g.econ, "office", addSf);
+        E.addStock(g, "office", addSf);
       }
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
     }
@@ -394,7 +398,7 @@ const rollOf = (g, bbl) => {
   const SEEDS_E = [777001, 550991, 12007, 73303, 11];
   const rows = [];
   for (const seed of SEEDS_E) {
-    const parcels = clone();
+    const parcels = clone(), bbls=[...initialBbls];
     const offices = bbls.map((b) => parcels[b])
       .filter((r) => r && r.class === "office" && r.bldgArea > 30000 && r.bldgArea < 90000);
     const near = (t) => offices.slice().sort((a, b) => Math.abs(a.demandScore - t) - Math.abs(b.demandScore - t))[0];
@@ -411,7 +415,7 @@ const rollOf = (g, bbl) => {
       g = r.s;
       g.holdings[bbl].tenants = [];
       g.holdings[bbl].makeReady = [];
-      g.holdings[bbl].broker = true;
+      g.holdings[bbl].broker = true; E.touched(g);
     }
     const seen = { [mid30.bbl]: new Set(), [mid70.bbl]: new Set() };
     for (let m = 0; m < 48; m++) {

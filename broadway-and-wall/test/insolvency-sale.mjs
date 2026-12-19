@@ -4,18 +4,17 @@
 // is paid off the top, the file closes with the deed, the surplus clears the
 // hole. The run ends only when there is nothing saleable at all.
 //
-//   pnpm engine && node test/insolvency-sale.mjs
+//   node test/insolvency-sale.mjs
 //
 // Found by the playable campaign in archive/PLAYTHROUGH_2026-09.md: a firm ended on
 // "the creditors took everything, and it wasn't enough" with one building
 // still owned at $3.14M of appraisal and $887K of net worth on the same card,
 // because a covenant file kept the building off the seizure list.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import {creditEngine} from "./credit-engine.mjs";
+const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -46,7 +45,7 @@ function setUp(seed) {
   if (!li) throw new Error("no office on the tape in three years");
   const r = E.executePurchase(g, parcels, li.l.bbl, li.l.ask, "harbor", false, 1);
   if (r.err) throw new Error(r.err);
-  g = JSON.parse(JSON.stringify(r.s));
+  g = structuredClone(r.s);
   const h = g.holdings[li.l.bbl];
   // Equity in the deed: a third of the price on the note.
   h.loan.balance = h.loan.principal = Math.round(li.l.ask * 0.33);
@@ -63,7 +62,7 @@ console.log("\nINSOLVENCY SALE — a filed building is the last thing taken, not
 // ---- A: no line, nothing unfiled — the twelfth month sells the filed building
 {
   const { g: g0, bbl, price } = setUp(4242);
-  let g = JSON.parse(JSON.stringify(g0));
+  let g = structuredClone(g0);
   { const lim = E.locLimit(g, parcels); g.loc = { balance: lim, drawnTotal: lim, interestPaid: 0 }; }
   const w0 = g.workouts?.[bbl];
   check(!!w0 && w0.cause === "covenant", `a covenant file is open on the only building (${w0?.cause ?? "none"})`);
@@ -91,7 +90,7 @@ console.log("\nINSOLVENCY SALE — a filed building is the last thing taken, not
   let g0, bbl, lim = 0, g;
   for (const seed of [4242, 4243, 4244, 4245, 4246, 4247]) {
     ({ g: g0, bbl } = setUp(seed));
-    g = JSON.parse(JSON.stringify(g0));
+    g = structuredClone(g0);
     g.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
     lim = E.locLimit(g, parcels);
     if (lim > 50_000) break;
@@ -109,7 +108,7 @@ console.log("\nINSOLVENCY SALE — a filed building is the last thing taken, not
   // exhaustion and the deed went, which is the rule working. So the month is
   // run once with no hole to see what it draws on its own, and the hole is
   // half of what is left.
-  const dry = E.advanceMonth(JSON.parse(JSON.stringify({ ...g, cash: 0 })), parcels, bbls, adjacency);
+  const dry = E.advanceMonth(structuredClone({ ...g, cash: 0 }), parcels, bbls, adjacency);
   const ownNeed = Math.max(0, dry.loc?.balance ?? 0) + Math.max(0, -(dry.cash ?? 0));
   const hole = Math.round(Math.max(0, lim - ownNeed) * 0.5);
   g.cash = -hole;
@@ -122,7 +121,7 @@ console.log("\nINSOLVENCY SALE — a filed building is the last thing taken, not
 // ---- C: a filed building beside an unfiled one — the unfiled one goes first
 {
   const { g: g0, bbl } = setUp(4242);
-  let g = JSON.parse(JSON.stringify(g0));
+  let g = structuredClone(g0);
   g.cash = 6_000_000;
   // the cheapest building on the tape that can actually be bought (one with a
   // crane on it is not for sale)
@@ -134,7 +133,7 @@ console.log("\nINSOLVENCY SALE — a filed building is the last thing taken, not
     if (!r.err) { other = x; break; }
   }
   if (other) {
-    g = JSON.parse(JSON.stringify(r.s));
+    g = structuredClone(r.s);
     g.cash = -150_000; g.insolventMs = 11; g.underwaterMs = 11;
     { const lim = E.locLimit(g, parcels); g.loc = { balance: lim, drawnTotal: lim, interestPaid: 0 }; }
     g = E.advanceMonth(g, parcels, bbls, adjacency);

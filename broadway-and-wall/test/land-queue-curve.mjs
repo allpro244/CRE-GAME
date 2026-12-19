@@ -1,6 +1,6 @@
 // THE BUILD QUEUE IS A SAMPLE, READ AS A CURVE.
 //
-//   pnpm engine && node test/land-queue-curve.mjs
+//   node test/land-queue-curve.mjs
 //
 // refreshLandQueue measures the queue on a sample of lots, each standing for
 // many lots' floor area. Read as a staircase, a lot whose residual edged past
@@ -9,12 +9,11 @@
 // caps and costs unchanged). The wait is now read off the line between
 // samples: same samples, same total, same best and worst place in line, and
 // no step anywhere between.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import {creditEngine} from "./credit-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await creditEngine();
 
 let bad = 0;
 const ok = (cond, msg) => { console.log(`  ${cond ? "OK  " : "FAIL"}  ${msg}`); if (!cond) bad++; };
@@ -27,7 +26,14 @@ const q = {
   total: 2209e3, absYr: 97e3, r: 0.078,
 };
 const econ = { landQueue: { office: q, retail: undefined, multifamily: undefined, industrial: undefined }, landQueueW: 1 };
-const f = (psf) => E.queueFactor(econ, "office", psf);
+const {loadCity}=await import("./city.mjs");
+const {parcels}=loadCity(0,E.normalizeParcels);
+E.newGame(20261,parcels);
+const points=[...Array.from({length:1400},(_,i)=>i+1),2000,0.01,428.01,427.99];
+const values=E.qaRead("officeQueue","",econ.landQueue,points);
+if(values.length!==points.length || !values.every(Number.isFinite))throw Error("incomplete queue curve");
+const curve=new Map(points.map((p,i)=>[p,values[i]]));
+const f=psf=>curve.get(psf);
 const wait = (psf) => -Math.log(f(psf)) / Math.log(1 + q.r);   // years in line
 
 ok(f(2000) === 1, `the best site waits for nothing (${f(2000).toFixed(3)})`);

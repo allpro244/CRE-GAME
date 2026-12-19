@@ -10,12 +10,11 @@
 // and holds the wind-down to the continuity a buy-in at NAV implies.
 //
 //   pnpm engine && node test/fundsheet.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+import { harnessEngine } from "./rs-engine.mjs";
+const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -35,6 +34,7 @@ let g = E.firstListings(E.newGame(7919, parcels, 40_000_000), parcels, bbls);
     distributed: 0, promotePaid: 0, prefAccrued: 0, investEndM: g.month + 18, lifeEndM: g.month + 30,
     pref: 0.08, promote: 0.2, gpCommit };
 }
+E.touched(g);
 const buy = (fromFund, maxAsk) => {
   for (const li of g.listings) {
     const rec = E.resolveRec(parcels, g, li.bbl);
@@ -106,6 +106,7 @@ check(Math.abs(jump) < 0.05, `net worth moves by the GP's unearned share at the 
         u = structuredClone(u);
         const v = E.ownedHoldingValue(u, parcels, u.holdings[fb]);
         u.holdings[fb].loan.balance = Math.round(v * 1.3);
+        E.touched(u);
         nw0 = E.netWorth(u, parcels);
       }
       u = E.advanceMonth(u, parcels, bbls, adjacency);
@@ -118,7 +119,7 @@ check(Math.abs(jump) < 0.05, `net worth moves by the GP's unearned share at the 
     check(jump > -0.02, `the sponsor does not take the LPs' loss (${(jump * 100).toFixed(1)}% net worth at settlement)`);
     const ex = (u.exits ?? []).find((e) => e.bbl === fb);
     check(!!ex && ex.equityIn === undefined, "and its exit reports no equity multiple — the NAV the LPs took is not on its ledger");
-  } else console.log("  (no vehicle purchase with a loan — underwater case skipped)");
+  } else check(false,"no vehicle purchase with a loan for the underwater case");
 }
 
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

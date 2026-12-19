@@ -647,6 +647,16 @@ func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, va
 	# remains uninterrupted for tenants spanning multiple bays.
 	for j in range(1,nb):
 		_relief(mb,p,t,j*b,0.22,0.0,fh*0.775,0.11,trim)
+	# Project a reveal around the display, inside the shared pier. Keep
+	# the centre clear for doors on either hand and the tenant sign above.
+	var metal := trim.lerp(Color(0.045,0.052,0.061),0.70)
+	for j in nb:
+		var centre := (j+0.5)*b
+		for side in [-1,1]:
+			var x: float = centre+side*(b*0.5-0.24)
+			_relief(mb,p,t,x,0.16,0,fh*0.775,0.19,metal)
+			_relief(mb,p,t,x,0.25,0,0.52,0.25,trim)
+		_relief(mb,p,t,centre,b-0.32,fh*0.775-0.10,fh*0.775,0.22,metal)
 	# Shorter shopfronts take a shallower canopy. The hem stays above
 	# the sidewalk and the brackets stay above the door opening.
 	var yi := fh * 0.775 - 0.045
@@ -1004,7 +1014,7 @@ const POSTWAR := {"parksouth":"PW1","sutton":"PW2","avenue":"PW3","madison":"PW4
 const WORKS := {"ind1":"IND1","ind2":"IND2","ind3":"IND3","ind4":"IND4"}
 const TOWER_PARTS := ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill",
 	"FoldEdge","DiagridNode","FacetFin","ScreenFixing","BladeJoint","RailClamp",
-	"HarborTransom","HarborMullion","BronzeCap","RoofFins","RoofVent","CableMarquee","StoneMarquee"]
+	"HarborTransom","HarborMullion","BronzeCap","RoofFins","RoofVent","LobbyDrum","LobbyPair","CableMarquee","StoneMarquee"]
 var finish_batch := {}
 var finish_quality := "high"
 var finish_winter := false
@@ -1959,6 +1969,66 @@ func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Col
 				_band(mb,guard,[true,true,true,false],z,z+0.92,0.06,steel)
 				_band(mb,guard,[true,true,true,false],z+0.92,z+1.01,0.09,coping)
 
+# Search along the outward normal, stopping at the cadastral boundary.
+# A neighbouring parcel is not an approach, even when currently vacant.
+func _walk_depth(bbl: String, mid: Vector2, t: Vector2) -> float:
+	if streets==null or not streets.has_method("on_footway"): return 0.0
+	var lot: PackedVector2Array = lot_ring.get(bbl,PackedVector2Array())
+	if lot.size()<3: return 0.0
+	var n := Vector2(t.y,-t.x)
+	for step in 17:
+		var d := step+0.55
+		var probe := mid+n*d
+		if streets.on_footway(probe): return d
+		if not Geometry2D.is_point_in_polygon(probe,lot): break
+	return 0.0
+
+
+# Index the actual lobby once, before wall props, signs and chunks are
+# built. A podium and a second detached block can share the same parcel.
+var lobby_walls := {}
+var lobby_points := {}
+
+func _street_lobby(bbl: String, ring: PackedVector2Array, opens: Array) -> int:
+	for wall in opens:
+		if wall[0]<7.0: continue
+		var i: int = wall[1]
+		var p := ring[i]
+		var q := ring[(i+1)%ring.size()]
+		if _walk_depth(bbl,(p+q)*0.5,(q-p).normalized())>0:
+			return i
+	return -1
+
+
+# The existing lobby glass remains behind these fittings. A drum needs
+# private apron space, including both bypass lanes. Never put it in the walk.
+func _drum_fits(bbl: String, mid: Vector2, t: Vector2) -> bool:
+	var lot: PackedVector2Array = lot_ring.get(bbl, PackedVector2Array())
+	if lot.size()<3: return false
+	var n := Vector2(t.y,-t.x)
+	for x in [-1.4,0.0,1.4]:
+		var at: Vector2 = mid+t*x
+		if not Geometry2D.is_point_in_polygon(at+n*1.65,lot) or _cover(at-t*0.12,at+t*0.12,0.0)>0:
+			return false
+	return true
+
+
+func _lobby_entry(mb: MB, mid: Vector2, t: Vector2, bbl: String, office: bool, year: int, trim: Color, fh: float) -> void:
+	var drum := office and year>=1946 and _drum_fits(bbl,mid,t)
+	_finish("LobbyDrum" if drum else "LobbyPair",g3(mid.x,mid.y,0),t)
+	if drum:
+		var a := mid-t*1.25
+		var b := mid+t*1.25
+		var reach := Vector2(t.y,-t.x)*1.36
+		eye_boxes.append([PackedVector2Array([a,b,b+reach,a+reach]),0.0,2.68])
+	# Return the facade trim over the head and down the outer jambs.
+	var head := minf(fh*0.86,3.4)
+	for side in [-1,1]:
+		_relief(mb,mid,t,side*3.0,0.18,0.0,head,0.26,trim)
+		_relief(mb,mid,t,side*3.0,0.25,0.0,0.54,0.32,trim*0.64)
+	_relief(mb,mid,t,0,6.2,head,head+0.22,0.32,trim)
+
+
 func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false) -> void:
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
@@ -2025,6 +2095,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		for i in N:
 			if open[i] and lens[i] > best:
 				best = lens[i]; door_wall = i
+		if (gk & 15)==G_LOBBY and lobby_walls.has(vid):
+			var front: int = lobby_walls[vid]
+			if front<N and open[front]: door_wall=front
 	for i in N:
 		var L: float = lens[i]
 		if L < 0.05 or hid[i]:
@@ -2042,6 +2115,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				door_at = L * 0.5
 				if g == G_DOOR and L > 9.0 and fam.get_slice("#",0) not in ORNATE:
 					door_at = L * _door_fraction(L,fam,tint.b,p,e/L)
+		# Custom studio portals, colonnades and arched grand lobbies own their bays.
+		var entry_style := fam.get_slice("#",0)
+		if g==G_LOBBY and door_at>=0 and L>=7.0 and top>=4.0 and cover_skip=="" and si.kind not in GRAND_KINDS and entry_style not in DISTRICT and not (player_windows and entry_style in POSTWAR):
+			_lobby_entry(mb,(p+q)*0.5,e/L,bbl,office,year,bc,si.fh)
 		if player_windows and g==G_LOBBY and i==door_wall and top>4.0*FLOOR_M and L>=6.0 and fam.get_slice("#",0) in TOWERS:
 			var mid := (p+q)*0.5
 			var classic := fam.get_slice("#",0) in ["vault","parkstone","recessed","petal"]
@@ -2956,6 +3033,8 @@ var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 
 func _build_buildings() -> void:
 	_start_field()
+	lobby_walls.clear()
+	lobby_points.clear()
 	skyline_roofs.clear()
 	roof_clearance.clear()
 	var t := Time.get_ticks_usec()
@@ -3640,7 +3719,13 @@ func _wall_kit(b: Dictionary) -> void:
 	var dpos := 0.0
 	if not opens.is_empty() and opens[0][0] > 3.5:
 		dw = opens[0][1]
-		var L: float = opens[0][0]
+		if (gk & 15)==G_LOBBY and b.has("_i"):
+			var front := _street_lobby(bbl,ring,opens)
+			if front>=0: dw=front
+			lobby_walls[b["_i"]]=dw
+			if not lobby_points.has(bbl): lobby_points[bbl]=[]
+			lobby_points[bbl].append((ring[dw]+ring[(dw+1)%N])*0.5)
+		var L := ring[dw].distance_to(ring[(dw+1)%N])
 		dpos = L * 0.5
 		if (gk & 15) == G_DOOR and L > 9.0:
 			dpos = L * (0.25 if tint.b < 0.5 else 0.75)
@@ -3651,7 +3736,7 @@ func _wall_kit(b: Dictionary) -> void:
 		var n := Vector2(t.y, -t.x)
 		var yaw := atan2(n.x, -n.y)
 		var at := p + t * dpos + n * 0.02
-		if (gk & 15) == G_LOBBY and top > 6.0 and _arcade_plan(b, fam).is_empty() and not int(FAC.row(fam)["k"]) in GRAND_KINDS:
+		if (gk & 15) == G_LOBBY and top > 6.0 and fam.get_slice("#",0) not in DISTRICT and _arcade_plan(b, fam).is_empty() and not int(FAC.row(fam)["k"]) in GRAND_KINDS:
 			_add_prop("canopy", g3(at.x, at.y, min(fh * 0.86, 3.4) + 0.55), yaw)
 		elif (gk & 15) == G_DOOR and int(FAC.row(fam)["k"]) in STOOP_KINDS:
 			# the same rule as walls.gdshader's STOOP_KIND: the shader raises the door 0.68 m to meet it

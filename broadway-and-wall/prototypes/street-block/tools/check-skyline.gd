@@ -358,8 +358,10 @@ func run() -> void:
 			if not player:
 				var cell := MeshInstance3D.new()
 				world._finish_cell(cell)
-				assert(cell.get_child_count()==1)
-				var batch = cell.get_child(0)
+				# The lobby is batched separately from the tower fins.
+				var fins := cell.get_children().filter(func(n): return n.get_meta("italianate")=="ExchangeFin")
+				assert(fins.size()==1)
+				var batch = fins[0]
 				for quality in ["low","medium","high","max","extreme","ultra"]:
 					world.finish_quality=quality
 					world._finish_range(batch)

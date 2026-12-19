@@ -261,6 +261,12 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				var p: Vector2 = f[0]; var q: Vector2 = f[1]; var nrm: Vector2 = f[2]
 				var L := p.distance_to(q)
 				var g := (gk & 15) if L >= longest - 0.01 else (gk >> 4)
+				if W.lobby_points.has(bbl):
+					g = gk >> 4
+					for point in W.lobby_points[bbl]:
+						if point.distance_squared_to((p+q)*0.5)<0.01:
+							g = gk & 15
+							break
 				if g != G_SHOP or L < 3.5:
 					continue
 				var ns := World.unit_count(L)

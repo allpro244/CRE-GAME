@@ -2,7 +2,6 @@ name: Facade and rooftop photo comparison
 on:
   push:
     branches: [review/facade-tones-photos]
-    paths: ['.github/workflows/facade-motion.yml', 'broadway-and-wall/prototypes/street-block/godot/**']
 permissions:
   contents: read
 jobs:
@@ -66,7 +65,7 @@ jobs:
             rev=HEAD
             if [[ "$side" == before ]]; then rev=FETCH_HEAD; fi
             git restore --source="$rev" --worktree -- godot/world.gd godot/facades.gd godot/roofs.gdshader
-            sha256sum /tmp/dev/walls.gdshader
+            sha256sum /tmp/dev/{world.gd,facades.gd,roofs.gdshader,walls.gdshader}
             LIFE_HIDE=traffic,flow timeout 1100 xvfb-run -a -s '-screen 0 1600x1000x24' godot --path /tmp/dev --rendering-method forward_plus --resolution 960x720 --fixed-fps 60 --audio-driver Dummy -- --shot="/tmp/images/$side.png" --frames=6 --payload-file=/tmp/giant.json --msgs=/tmp/names.json --eye="$eye" --graphics=high --month=9 --time="$hour" --weather=fair 2>&1 | tee /tmp/images/$side.log
             test -s /tmp/images/$side.png
             ! grep -E "SHADER ERROR|SCRIPT ERROR|ERROR:" /tmp/images/$side.log || exit 1

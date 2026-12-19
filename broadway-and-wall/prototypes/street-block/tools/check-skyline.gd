@@ -15,6 +15,13 @@ func check_midrise() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
+	assert(world._core_finish("terraces#zinc",1985)=="_zinc")
+	assert(world._core_finish("recessed#basalt",1992)=="_precast")
+	assert(world._core_finish("sutton",1965)=="")
+	assert(world._core_finish("waffle",1930)=="")
+	var wings := [World._ring2([[0,0],[12,0],[12,20],[0,20]]),World._ring2([[28,0],[40,0],[40,20],[28,20]])]
+	var spans: Array = world._exposed_runs(Vector2.ZERO,Vector2(40,0),wings)
+	assert(spans.size()==1 and is_equal_approx(spans[0][0].distance_to(spans[0][-1]),16.0))
 	# No double-booked service space or bridging a narrow light court.
 	var taken := []
 	var slot := World._ring2([[0,0],[30,0],[30,18],[16,18],[16,6],[14,6],[14,18],[0,18]])

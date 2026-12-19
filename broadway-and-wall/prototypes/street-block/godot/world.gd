@@ -1430,7 +1430,7 @@ func _park_decks(mb: MB, ring: PackedVector2Array, street: Array, party: Array,
 
 # Use the same half-diamond spacing as walls.gdshader. Clip the line just
 # inside the roof so a flush upper wall has no coping across its glazing.
-func _prism_coping(p: Vector2, e: Vector2, top: float, uppers: Array) -> void:
+func _exposed_runs(p: Vector2, e: Vector2, uppers: Array) -> Array:
 	var t := e.normalized()
 	var inset := Vector2(-t.y,t.x)*0.1
 	var runs := [PackedVector2Array([p+inset,p+e+inset])]
@@ -1439,6 +1439,12 @@ func _prism_coping(p: Vector2, e: Vector2, top: float, uppers: Array) -> void:
 		for run in runs:
 			next.append_array(Geometry2D.clip_polyline_with_polygon(run,upper))
 		runs = next
+	return runs
+
+
+func _prism_coping(p: Vector2, e: Vector2, top: float, uppers: Array) -> void:
+	var t := e.normalized()
+	var runs := _exposed_runs(p,e,uppers)
 	var pitch := e.length()/maxi(1,roundi(e.length()/18.24))
 	for run in runs:
 		var a := minf(t.dot(run[0]-p),t.dot(run[-1]-p))
@@ -2151,7 +2157,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				_avenue_bays(mb,p,e,base,top,fam,col,Color(fid,G_NONE,-1,wall_seed),c1,bc)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] and style_key=="parksouth" and float(top_of_bbl.get(bbl,top))>45.0:
 			_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
-		if gallery and open[i]:
+		# Keep the terrace family on the lower floors of a stepped plate.
+		var stepped_deck: bool = vid>=0 and not player_windows and base<0.5 and style_key=="terraces" and top>=12.0 and top<float(top_of_bbl.get(bbl,top)) and float(top_of_bbl[bbl])<46
+		if (gallery or stepped_deck) and open[i]:
 			# Keep the family chosen for this lot visible above the shops.
 			var bays := floori(L/si.bay)
 			if style_key=="parksouth":
@@ -2383,6 +2391,28 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	if not uppers.is_empty() and _h(bbl + "terr" + str(vid)) < 0.65:
 		kind = 4
 	if deck >= 0: kind = deck
+	if vid>=0 and deck<0 and kind==4 and not uppers.is_empty() and top<46.0:
+		# Clip the railing to the open parts of a setback. The upper wings
+		# may meet the edge mid-bay, especially around a shared courtyard.
+		if terrace_glass==null: terrace_glass=_railglass()
+		var trim := _lin("8f9b9e")
+		for i in ring.size():
+			var p := ring[i]
+			var e := ring[(i+1)%ring.size()]-p
+			if e.length()<0.3: continue
+			for run in _exposed_runs(p,e,uppers):
+				var a: Vector2 = run[0]
+				var b: Vector2 = run[-1]
+				if a.distance_to(b)<0.2: continue
+				var l := g3(a.x,a.y,top)
+				var right := g3(b.x,b.y,top)
+				var h := Vector3.UP*1.12
+				mb.quad(terrace_glass,l,right,right+h,l+h,(right-l).cross(h).normalized())
+				_bar(mb,l+h,right+h,0.07,trim)
+				var panels := ceili(a.distance_to(b)/1.7)
+				for j in range(panels+1):
+					var post := l.lerp(right,float(j)/panels)
+					_bar(mb,post,post+h,0.048,trim)
 	if deck < 0 and kind == 4 and not (skyline_roofs.has(bbl) and absf(top - top_of_bbl[bbl]) < 0.1):
 		_deck_dress(ring, top, bbl, vid, uppers)
 	var tones: Array = ROOF_TONES[kind]
@@ -3443,6 +3473,16 @@ func _roof_slot(at: Vector2, half_size: Vector2, ring: PackedVector2Array, taken
 	return true
 
 
+# Carry the wall assembly up to the stair and elevator overrun. Reuse
+# the kit's doors, coping, exhausts and steelwork on all three finishes.
+func _core_finish(fam: String, year: int) -> String:
+	if year<1946: return ""
+	var key := fam.get_slice("#",0)
+	if key in ["waffle","breuer","parkstone","recessed","vault","petal"]: return "_precast"
+	if style_info.get(fam,{}).get("curtain",false) or key in ["parksouth","madison","avenue","exchange","terraces"]: return "_zinc"
+	return ""
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -3542,7 +3582,9 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			if not _roof_slot(offset,hs,local,placed): continue
 			var at := frame*offset
 			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
-			_add_prop(w[0],g3(at.x,at.y,top),yaw+turn)
+			var kind: String = w[0]
+			if kind in ["machine_room","bulkhead"]: kind+=_core_finish(fam,year)
+			_add_prop(kind,g3(at.x,at.y,top),yaw+turn)
 			break
 	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
 	roof_clearance[bbl].append([top,inverse,placed])
@@ -4766,6 +4808,13 @@ func _proc_props() -> void:
 				parts.append([one, part[1], mats.get(nm, old)])
 		if not parts.is_empty():
 			prop_meshes[kind] = parts
+			if kind in ["machine_room","bulkhead"]:
+				for suffix in ["_zinc","_precast"]:
+					var skin = mats.metal if suffix=="_zinc" else mats.slab
+					var clad := []
+					for piece in parts:
+						clad.append([piece[0],piece[1],skin] if piece[2]==mats.brick else piece)
+					prop_meshes[kind+suffix] = clad
 	if not prop_meshes.has("tank"):
 		push_warning("rooftop kit missing: run blender/build_kit.py")
 

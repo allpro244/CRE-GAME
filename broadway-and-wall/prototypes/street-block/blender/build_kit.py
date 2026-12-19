@@ -169,6 +169,47 @@ def bulkhead():
     return p.save()
 
 
+def stair_core(metal):
+    """A 3.4 x 4 m stair overrun, discharge facing +X. Keep within the
+    existing bulkhead slot including blade tips and canopy drip edges."""
+    p = Part("vented_stair" if metal else "daylight_stair")
+    p.box("roofing", (0, 0, .14), (3.56, 4.12, .28))
+    if metal:
+        # A zinc stair under a folded metal cap. The high end is a
+        # continuous exhaust clerestory with blades and folded jambs.
+        p.box("metal", (0, 0, 1.29), (3.34, 3.94, 2.08))
+        p.box("steel", (0, 0, 2.45), (3.28, 3.88, .4))
+        for sign in (-1, 1):
+            for j in range(7):
+                x = (j - 3) * .54
+                p.box("louvre", (x, sign * 1.99, 1.31), (.042, .06, 2.08))
+            for j in range(3):
+                p.box("metal", (0, sign * 2.0, 2.35 + j * .13), (3.5, .22, .053))
+                p.box("metal", (sign * 1.69, 0, 2.35 + j * .13), (.22, 4.1, .053))
+        p.box("metal", (0, 0, 2.7), (3.68, 4.26, .14))
+        p.box("roofing", (0, 0, 2.78), (3.46, 4.08, .04))
+        # Hood over the exhaust on the back half of the roof.
+        p.box("steel", (-.79, 0, 2.96), (1.32, 3.5, .34))
+        for j in range(4):
+            p.box("louvre", (-.79, 0, 2.85 + j * .085), (1.45, 3.58, .044))
+        p.box("metal", (-.79, 0, 3.16), (1.55, 3.71, .09))
+    else:
+        # Precast cheek walls rise past the recessed glazed stair landing.
+        p.box("slab", (0, 0, 1.29), (3.32, 3.82, 2.1))
+        p.box("glass", (0, 0, 2.75), (3.16, 3.74, .86))
+        for sign in (-1, 1):
+            p.box("slab", (sign * 1.65, 0, 1.76), (.16, 4.06, 3.12))
+            for j in range(-2, 3):
+                p.box("steel", (j * .59, sign * 1.9, 2.75), (.05, .1, .86))
+            p.box("slab", (0, sign * 1.98, 2.32), (3.42, .23, .1))
+        p.box("slab", (0, 0, 3.21), (3.58, 4.24, .16))
+        p.box("roofing", (0, 0, 3.3), (3.24, 3.94, .035))
+    p.box("door", (1.716, .44, 1.07), (.15, 1.06, 2.14))
+    p.box("metal", (1.78, .82, 1.0), (.06, .05, .39))
+    p.box("metal", (1.72, .44, 2.21), (.35, 1.32, .082))
+    return p.save()
+
+
 def machine_room():
     """the elevator machine room over the shaft: taller, louvred, a hoist beam"""
     p = Part("machine_room")
@@ -501,3 +542,6 @@ for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
               balcony_glass, bal_plant, bal_chairs, bal_bike, deck_planter, deck_umbrella, deck_pergola):
     export(build())
+
+for zinc in (True, False):
+    export(stair_core(zinc))

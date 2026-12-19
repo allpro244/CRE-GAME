@@ -3483,6 +3483,16 @@ func _core_finish(fam: String, year: int) -> String:
 	return ""
 
 
+# The stair variants share the 3.8 x 4.4 m slot and door orientation.
+# Elevator overruns still need the taller machine room and hoist beam.
+func _access_kit(kind: String, fam: String, year: int) -> String:
+	var finish := _core_finish(fam,year)
+	if kind=="bulkhead" and year>=1970:
+		if finish=="_zinc": return "vented_stair"
+		if finish=="_precast": return "daylight_stair"
+	return kind+finish
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -3583,7 +3593,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			var at := frame*offset
 			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
 			var kind: String = w[0]
-			if kind in ["machine_room","bulkhead"]: kind+=_core_finish(fam,year)
+			if kind in ["machine_room","bulkhead"]: kind=_access_kit(kind,fam,year)
 			_add_prop(kind,g3(at.x,at.y,top),yaw+turn)
 			break
 	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
@@ -4790,7 +4800,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "deck_planter", "deck_umbrella", "deck_pergola"]:
+	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh

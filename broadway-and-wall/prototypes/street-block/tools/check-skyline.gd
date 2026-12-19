@@ -19,6 +19,20 @@ func check_midrise() -> void:
 	assert(world._core_finish("recessed#basalt",1992)=="_precast")
 	assert(world._core_finish("sutton",1965)=="")
 	assert(world._core_finish("waffle",1930)=="")
+	assert(world._access_kit("bulkhead","terraces#zinc",1980)=="vented_stair")
+	assert(world._access_kit("bulkhead","vault",1984)=="daylight_stair")
+	assert(world._access_kit("machine_room","vault",1984)=="machine_room_precast")
+	assert(world._access_kit("bulkhead","waffle",1930)=="bulkhead")
+	world._proc_props()
+	for kind in ["vented_stair","daylight_stair"]:
+		var bounds := AABB()
+		for piece in world.prop_meshes[kind]:
+			var part: AABB = piece[1]*piece[0].get_aabb()
+			bounds=bounds.merge(part)
+		assert(bounds.position.x>=-1.9 and bounds.end.x<=1.9)
+		assert(bounds.position.z>=-2.2 and bounds.end.z<=2.2)
+		assert(bounds.position.y>=-0.001 and bounds.end.y>2.5)
+	print("PASS roof access models, clearances and elevator separation")
 	var wings := [World._ring2([[0,0],[12,0],[12,20],[0,20]]),World._ring2([[28,0],[40,0],[40,20],[28,20]])]
 	var spans: Array = world._exposed_runs(Vector2.ZERO,Vector2(40,0),wings)
 	assert(spans.size()==1 and is_equal_approx(spans[0][0].distance_to(spans[0][-1]),16.0))

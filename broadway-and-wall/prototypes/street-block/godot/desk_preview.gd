@@ -28,7 +28,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	context_city = weakref(city)
 	add_child(neighbours)
 	neighbours.hide()
-	ghost.albedo_color = Color(0.58,0.64,0.70,0.13)
+	ghost.albedo_color = Color(0.58,0.64,0.70,0.046)
 	ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ghost.roughness = 1.0
 	add_child(model)
@@ -154,7 +154,7 @@ const STUDIES = {
 	"morning": [23, 66, "ffe3b9", 2.1, "c1d7f0", 0.88, "ffe6cd", "709cc8", 0.13],
 	"afternoon": [48, -49, "fff2dd", 2.25, "c7d9ea", 0.85, "e1edf4", "5c95ca", 0.09],
 	"sunset": [9, -72, "ffb172", 2.5, "bac2dd", 0.71, "ffc6a0", "777da6", 0.67],
-	"night": [37, 42, "98b8f6", 0.44, "8caad6", 0.45, "3a506c", "101d39", 1.0],
+	"night": [37, 42, "a7c1ed", 0.47, "9db5dc", 0.56, "3a506c", "101d39", 1.0],
 }
 
 func lighting(key: String, sun: DirectionalLight3D) -> void:
@@ -228,7 +228,7 @@ func build_context(city: Node3D) -> void:
 			if it.get("fp") is Array and it.fp.size()>=3: lot = World._ring2(it.fp)
 			spans.append([lot,0.0,it.h])
 		volumes[id] = spans
-	var clay := model._flat(Color("9eaab3"),0.95)
+	var clay := model._flat(Color("808e9b"),0.95)
 	for id in volumes:
 		var mb := World.MB.new()
 		for span in volumes[id]:

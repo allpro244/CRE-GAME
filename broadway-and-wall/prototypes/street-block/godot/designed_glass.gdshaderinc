@@ -16,7 +16,7 @@ Surf designed_glass(Ctx c, int code, float dx, float dy, float far_mix) {
 	float ratio = 0.40 + 0.15 * float((code / 54) % 4);
 	int gauge = (code / 216) % 3;
 	int finish = (code / 648) % 4;
-	int pattern = (code / 2592) % 3;
+	// Pattern has already set c.FD.w before the pane coordinates were formed.
 	int bands = (code / 7776) % 3;
 	int fins = (code / 23328) % 3;
 	float recess = float(code / 69984);
@@ -74,11 +74,17 @@ Surf designed_glass(Ctx c, int code, float dx, float dy, float far_mix) {
 	float glow = mix(lit ? 1.0 : 0.0,c.occ*(c.office_use ? 0.55+0.4*c.occ : 0.52),avg);
 	float transmission = (0.25+0.46*clarity)*(1.0-0.14*reflectivity);
 	if (tint == 2 || tint == 5) transmission *= 0.64;
-	s.emi = transmitted(c,inside,glow)*transmission*glass;
+	// Preserve the visible roller and room groups beneath the coating.
+	// Only occupied rooms receive the evening exposure adjustment.
+	s.emi = transmitted(c,inside,glow)*transmission*glass*(1.0+1.6*glow*c.lamp_share);
 	// Less transparent spandrels still have an outer glass lite. A visible
 	// slab has a metal backing behind it. Keep both tied to the same tint.
 	vec3 backing = mix(body*0.53,metal*0.32,bands == 0 ? 0.11 : (bands == 1 ? 0.33 : 0.72));
-	s.alb = mix(backing,body*(1.0-0.12*clarity)*backing_gain(c,dx),glass);
+	// Bare glass reflects the environment. Return less diffuse color
+	// from the tint, with a lighter backing where a shade is down.
+	float shade = mix(0.32,0.87,blind);
+	vec3 vision_back = body*shade*(1.0-0.12*clarity)*backing_gain(c,dx);
+	s.alb = mix(backing,vision_back,glass);
 	s.spec = (0.615+0.185*reflectivity)*mix(0.74,1.0,glass);
 	s.rough = 0.169-0.042*reflectivity+0.045*(1.0-resolved)+0.05*(1.0-glass);
 	s.metal = 0.035+0.07*reflectivity;

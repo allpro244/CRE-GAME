@@ -2278,11 +2278,11 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 	if deck >= 0: kind = deck
 	# Keep tenant furniture out of mechanical courts, sloping crowns and
 	# generated setbacks. The stock prop bake never owns a desk roof (vid -1).
-	if vid>=0 and deck<0 and kind==4:
+	if vid>=0 and deck<0 and kind==4 and vid<P.get("buildings",[]).size():
 		var source: Dictionary = P.buildings[vid]
 		if skyline_roofs.has(bbl) and absf(top-top_of_bbl[bbl])<0.1:
 			kind = 1
-		elif not _crown_plan(source,fam).is_empty():
+		elif source.has("roof") and source.has("r2") and not _crown_plan(source,fam).is_empty():
 			kind = 1 if top>=float(source.height)-0.1 else 4
 		else:
 			_deck_dress(ring,top,bbl,vid,uppers)

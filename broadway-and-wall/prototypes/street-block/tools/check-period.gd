@@ -15,6 +15,21 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings": [], "parcels": []}
 	world._make_materials()
+	# Local paving coordinates must survive a rotated building and batching.
+	var yard = World.MB.new()
+	var start := Vector2(14,9)
+	var axis := Vector2.from_angle(0.65)
+	world._truck_court(yard,start,axis*52.0,15.0)
+	var apron: Dictionary = yard.surf[world.apron_mat]
+	assert(apron.v.size()==6)
+	for j in apron.v.size():
+		var pt: Vector3 = apron.v[j]
+		var uv: Vector2 = apron.uv[j]
+		var expected := start+axis*uv.x+axis.orthogonal()*uv.y
+		assert(expected.distance_to(Vector2(pt.x,-pt.z))<0.001)
+		assert(apron.uv2[j].distance_to(Vector2(52,15))<0.001)
+	assert(world.apron_mat.get_shader_parameter("apron")==1.0)
+	print("PASS dock paving orientation and dimensions")
 	var plate := World._ring2([[0,0],[48,0],[48,22],[0,22]])
 	var open := [true,true,true,true]
 	var large := World._ring2([[-2,-38],[50,-38],[50,60],[-2,60]])

@@ -290,7 +290,7 @@ func build_ground(world) -> void:
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
-		"plazastone": _ground_mat("granite_tile", 1.6, Color(0.84, 0.82, 0.79), 0.25, {"desat": 0.6}),
+		"plazastone": _ground_mat("granite_tile", 2.4, Color(0.92, 0.9, 0.87), 0.22, {"desat": 0.6, "plaza": 1.0}),
 		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
@@ -2664,7 +2664,11 @@ func _yard(bbl: String) -> Dictionary:
 		if not fronts.is_empty():
 			var g := _open_ground(bbl)
 			if not g.is_empty():
-				return {"sig": _sig(bbl), "items": _plaza_items(bbl, fronts), "lawn": [], "plaza": g}
+				var main := _plaza_front(fronts)
+				var t: Vector2 = (main[1]-main[0]).normalized()
+				var origin := _walk_origin(bbl,main)
+				var frame := Transform2D(t,-t.orthogonal(),origin).affine_inverse()
+				return {"sig": _sig(bbl), "items": _plaza_items(bbl, fronts), "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
 		return {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
 	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
 		var g := _vacant_ground(bbl)
@@ -2749,6 +2753,35 @@ func _open_ground(bbl: String) -> Array:
 	return out
 
 
+static func _plaza_front(fronts: Array) -> Array:
+	var main: Array = fronts[0]
+	# Work from the broadest frontage rather than filling the first corner
+	# of the world-aligned bounding box. Try both sides of the lobby first.
+	for fr in fronts:
+		if fr[0].distance_to(fr[1])>main[0].distance_to(main[1]): main=fr
+	return main
+
+
+# Use the nearest known entry on this frontage. Dynamic projects have
+# their own footprint, so do not reuse a demolished building's entrance.
+func _walk_origin(bbl: String, front: Array) -> Vector2:
+	var mid: Vector2 = (front[0]+front[1])*0.5
+	var origin := mid
+	var best := INF
+	var axis: Vector2 = (front[1]-front[0]).normalized()
+	var margin: float = front[0].distance_to(front[1])*0.5-3.0
+	if not W.dyn.has(bbl):
+		for entry in W.lobby_points.get(bbl,[]):
+			var delta: Vector2 = entry-mid
+			var depth: float = -delta.dot(front[2])
+			var shift := delta.dot(axis)
+			if depth<0 or depth>front[3]+2.0 or absf(shift)>margin: continue
+			if delta.length_squared()<best:
+				best=delta.length_squared()
+				origin=mid+axis*shift
+	return origin
+
+
 func _plaza_items(bbl: String, fronts: Array) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
 	var feet := _lot_footprints(bbl)
@@ -2759,9 +2792,10 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 		var a: Vector2 = fr[0]; var b: Vector2 = fr[1]; var out: Vector2 = fr[2]
 		var L := a.distance_to(b)
 		var t := (b - a) / L
+		var entrance := a.distance_to(_walk_origin(bbl,fr))
 		var s := 0.9
 		while s < L - 0.9:
-			if absf(s - L * 0.5) > 2.6 and not near_door(a+t*s-out*0.4):
+			if absf(s-entrance)>2.9 and not near_door(a+t*s-out*0.4):
 				var q := a + t * s - out * 0.4
 				items.append(["post", Transform3D(Basis(Vector3.UP, 0.0), g3(q.x, q.y, z)), Color.WHITE])
 			s += 2.2
@@ -2770,13 +2804,9 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 	var lo := Vector2(INF, INF); var hi := -lo
 	for v in lot:
 		lo = lo.min(v); hi = hi.max(v)
-	var main: Array = fronts[0]
-	# Work from the broadest frontage rather than filling the first corner
-	# of the world-aligned bounding box. Try both sides of the lobby first.
-	for fr in fronts:
-		if fr[0].distance_to(fr[1])>main[0].distance_to(main[1]): main=fr
+	var main := _plaza_front(fronts)
 	var along: Vector2 = (main[1]-main[0]).normalized()
-	var mid: Vector2 = (main[0]+main[1])*0.5
+	var mid := _walk_origin(bbl,main)
 	var width: float = main[0].distance_to(main[1])
 	for portion in [-0.20,0.20,-0.39,0.39,-0.30,0.30]:
 		if placed.size()>=4: break
@@ -2791,10 +2821,9 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 			if not ok: continue
 			placed.append(p)
 			var yaw := _yaw_of(along)
-			# Keep the first shade tree. Alternate low planting on larger plazas
-			# so the benches retain clear views across the pedestrian approach.
+			# Frame the walk with shade trees and keep the outer seating low.
 			var h := hsh(p.x, p.y, 122)
-			if placed.size() in [2,3]:
+			if placed.size()>2:
 				items.append(["entry_garden", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
 			else:
 				items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
@@ -2811,7 +2840,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 			var xx := lo.x + 2.0
 			while xx < hi.x:
 				var p := Vector2(xx, yy)
-				if not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
+				if absf((p-mid).dot(along))>4.0 and not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
 					var d := _edge_dist(p, lot)
 					for q in placed:
 						d = minf(d, p.distance_to(q) - 2.0)
@@ -3085,12 +3114,18 @@ func _flush_yards() -> void:
 		var any := false
 		for bbl in in_cell.get(cell, []):
 			for which in ["lawn", "vacant", "plaza"]:
+				var frame: Transform2D = yards[bbl].get("frame",Transform2D.IDENTITY)
 				var gm = _M["grass"] if which == "lawn" else (_M["vacant"] if which == "vacant" else _M["plazastone"])
 				for poly in yards[bbl].get(which, []):
 					var tri := Geometry2D.triangulate_polygon(poly)
 					for k in range(0, tri.size() - 2, 3):
 						var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
-						lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
+						if which=="plaza":
+							var y := KERB_H+0.018
+							var reach := Vector2(yards[bbl].reach,0)
+							lmb.tri(gm,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(c2.x,c2.y,y),Vector3.UP,frame*a,frame*b,frame*c2,reach)
+						else:
+							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
 						any = true
 		for bbl in in_cell.get(cell, []):
 			for pl in yards[bbl].get("paths", []):

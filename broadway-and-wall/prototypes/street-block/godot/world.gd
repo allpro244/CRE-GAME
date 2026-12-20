@@ -1389,6 +1389,8 @@ static func _loading_faces(ring: PackedVector2Array, lot: PackedVector2Array, ex
 	return faces
 
 
+var apron_mat: ShaderMaterial
+
 func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 	var length := e.length()
 	var t := e/length
@@ -1398,16 +1400,28 @@ func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 	var pitch := length/count
 	var yellow := Color(0.87,0.59,0.075)
 	var joint := Color(0.12,0.13,0.14)
-	_relief(mb,p,t,length/2,length-3,KERB_H,z,depth,Color(0.43,0.44,0.43))
-	for row in range(5,int(depth),5):
-		_relief(mb,p+n*row,t,length/2,length-3,z,z+0.005,0.04,joint)
-	for j in range(1,count):
-		_relief(mb,p,t,j*pitch,0.045,z,z+0.005,depth,joint)
-		if j==count-1 or j%3==0: continue
-		for side in [-1,1]:
-			var x: float = (j+0.5)*pitch+side*1.93
-			_relief(mb,p+n*0.8,t,x,0.13,z+0.006,z+0.015,minf(depth*0.67,15.0),yellow)
-			if depth<15:
+	# One textured surface per court replaces the raised paint and joints.
+	# The same shader handles rain and snow as on the adjoining pavement.
+	if apron_mat==null:
+		var source = streets if streets!=null else preload("res://streets.gd").new()
+		apron_mat=source._ground_mat("concrete_floor_02",5.8,Color(0.92,0.91,0.89),0.32,{"apron":1.0,"desat":0.87})
+		if streets==null: source.free()
+	var a := p+t*1.5
+	var b := p+e-t*1.5
+	var c := b+n*depth
+	var d := a+n*depth
+	mb.quad(apron_mat,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c.x,c.y,z),g3(d.x,d.y,z),Vector3.UP,
+		[Vector2(1.5,0),Vector2(length-1.5,0),Vector2(length-1.5,depth),Vector2(1.5,depth)],Vector2(length,depth))
+	for edge in [[b,c],[c,d],[d,a]]:
+		var u: Vector2 = edge[0]
+		var v: Vector2 = edge[1]
+		var normal := (v-u).normalized().orthogonal()*-1.0
+		mb.quad(band_mat,g3(u.x,u.y,KERB_H),g3(v.x,v.y,KERB_H),g3(v.x,v.y,z),g3(u.x,u.y,z),Vector3(normal.x,0,-normal.y),ZUV,Vector2.ZERO,joint)
+	if depth<15:
+		for j in range(1,count-1):
+			if j%3==0: continue
+			for side in [-1,1]:
+				var x: float = (j+0.5)*pitch+side*1.93
 				_relief(mb,p+n*0.44,t,x,0.14,z,z+1.04,0.14,yellow)
 	# Open mouth for maneuvering. Side rails end well short of the drive.
 	if depth<12: return

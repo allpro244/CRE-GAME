@@ -64,6 +64,7 @@ export const propertyTaxYr: typeof T.propertyTaxYr = via("propertyTaxYr", {"ret"
 export const recoveryOf: typeof T.recoveryOf = via("recoveryOf", {"ret":"read","args":["tenant"],"none":"nnn"});
 export const remainingAbatement: typeof T.remainingAbatement = via("remainingAbatement", {"ret":"read","args":["holding","json"],"none":0});
 export const renovationCost: typeof T.renovationCost = via("renovationCost", {"ret":"read","args":["rec","econ"],"none":0});
+export const renovationFunding: typeof T.renovationFunding = via("renovationFunding", {"ret":"read","args":["rec","state"],"none":null});
 export const rentableFromSpec: typeof T.rentableFromSpec = via("rentableFromSpec", {"ret":"read","args":["json","json"],"none":0});
 export const rentableRatio: typeof T.rentableRatio = via("rentableRatio", {"ret":"read","args":["json","json"],"none":0});
 export const rentableSf: typeof T.rentableSf = via("rentableSf", {"ret":"read","args":["rec"],"none":0});

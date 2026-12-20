@@ -24,7 +24,7 @@ import { monthLabel } from "@/shared/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { askPctOfStance, askStanceOfPct, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, condScore100, landValue, physicalOcc, useRentPsfYr, useRentableSf, propertyTaxYr, grossTaxYr } from "@/iface/gen/value";
+import { askPctOfStance, askStanceOfPct, stanceOf, flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, useRentPsfYr, useRentableSf, propertyTaxYr, grossTaxYr } from "@/iface/gen/value";
 import { ASK_MIN_PCT, RENO_MONTHS, BUYOUT_PREMIUM } from "@/shared/value";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
@@ -657,7 +657,8 @@ export function WorksLever({ f, game }: P) {
           <div className="pf-work" key={p.id}>
             <div>
               <b>{p.label}</b>
-              <span>{Math.round(condScore100(e.partFrom))} → {Math.round(condScore100(e.partTo))} · {due} · {what} · building condition {Math.round(condScore100(e.condFrom))} → {Math.round(condScore100(e.condTo))} · {p.months} months</span>
+              <span>{Math.round(e.partBefore)} → {Math.round(e.partAfter)} · {due} · {what} · building condition {Math.round(e.buildingBefore)} → {Math.round(e.buildingAfter)} · {p.months} months</span>
+              {e.state === "fresh" && <span title="Current quote grown with expected inflation and discounted at the property cap rate plus underwritten growth. Planning estimate only.">Replacement at due date · {usd(e.duePV)} in present value</span>}
               {e.state !== "running" && (
                 <span className="pf-grade-pick" title="Replace like for like, or one grade up or down. The new grade is the part's from then on: what it costs, how long it lasts and how it reads to a buyer.">
                   {grades.map((x) => (
@@ -667,7 +668,7 @@ export function WorksLever({ f, game }: P) {
                 </span>
               )}
             </div>
-            {e.state === "running" ? <em>under way to {monthLabel(h.program!.untilM)}</em>
+            {e.state === "running" ? <em>{h.program?.id === p.id ? `under way to ${monthLabel(h.program.untilM)}` : "Checking schedule…"}</em>
               : isNew ? <em className="pf-good">new</em>
               : <button type="button" className={"btn btn-sm" + (e.state === "due" ? " btn-buy" : "")} disabled={!!h.program} title={h.program ? "One job at a time" : e.state === "due" ? "Past its life: replacing it now" : "Replacing it before it falls due"}
                   onClick={() => useStore.getState().program(bbl, p.id, other)}>{other === undefined ? "Replace" : `Replace as ${grades.find((x) => x.spec === other)!.label}`} · {usd(cost)}</button>}
@@ -681,7 +682,9 @@ export function WorksLever({ f, game }: P) {
 function GutLever({ f, game, parcels }: P) {
   useNativeReads();
   const { rec, h, bbl } = f;
-  const cost = renovationCost(rec, game.econ);
+  const quote = renovationFunding(rec, game);
+  if (!quote) return <div className="hint">Calculating renovation funding…</div>;
+  const cost = quote.total;
   const purse = spendable(game, parcels).total;
   const leased = isCommercial(rec) ? h.tenants.reduce((a, t) => a + t.sf, 0) / Math.max(1, rec.bldgArea) : 0;
   const tooFull = leased > 0.35;
@@ -689,10 +692,13 @@ function GutLever({ f, game, parcels }: P) {
   return (
     <>
       <Effect rows={[
+        { k: "Construction", a: "—", b: usd(quote.work) },
+        { k: "Immediate tenant buyouts", a: "—", b: usd(quote.buyout) },
+        { k: "Return deposits", a: "—", b: usd(quote.refunds) },
         { k: "Cash and line", a: usd(purse), b: usd(purse - cost), tone: "bad" },
         { k: "NOI while crews are in", a: `${usd(f.memo?.noi ?? 0)}/yr`, b: `${usd(dark)}/yr`, tone: "bad", title: "The building is dark for the job." },
         { k: "Crews out", a: "now", b: monthLabel(game.month + RENO_MONTHS) },
-      ]} note={`Condition is ${h.condition} today. A gut takes the building back to good.`} />
+      ]} note={`Condition is ${h.condition} today. Starting the gut ends all leases immediately and restores the building to its condition ceiling.`} />
       {tooFull && <div className="pf-lever-text pf-bad">{Math.round(leased * 100)}% of the building is let. It must be under 35% before a gut can start.</div>}
       {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">Short {usd(cost - purse)} (cash and line).</div>}
       <Acts>
@@ -836,7 +842,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     rows.push(L("works", "Replace a part", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} due` : "None due", <WorksLever {...p} />, {
       sub: running ? `done ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanicals, lobby",
     }));
-    if (h.condition !== "good") rows.push(L("gut", "Gut renovation", usd(renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} months dark` }));
+    if (h.condition !== "good") rows.push(L("gut", "Gut renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} months dark` }));
   }
 
   const sc = mode === "building" && !!rec.bldgArea;

@@ -18,6 +18,13 @@ fn renovation_cost(rec: &ParcelRecord, e: &Econ) -> f64 {
     round(rec.bldgArea.0 * psf * e.costIdx.0)
 }
 
+/// Occupied buildings require a negotiated surrender before immediate possession.
+/// Refunds settle liabilities separately and must never be booked as improvement costs.
+pub(super) fn funding(rec: &ParcelRecord, s: &GameState, h: &Holding) -> (f64, f64, f64) {
+    let buyout = crate::month::holding::vacant_possession_cost(rec, &s.econ, &crate::month::holding::HoldView::of(h), s.month.0);
+    (renovation_cost(rec, &s.econ), round(buyout), crate::month::deedexit::deposits_on(h))
+}
+
 /// actions.ts startRenovationUncapped.
 fn start(s: &mut GameState, bbl: &str) -> Outcome {
     let Some(h) = s.holdings.get(bbl).cloned() else { return Outcome::err("You don't own that parcel.") };
@@ -32,23 +39,29 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
             let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
             if leased / rec.bldgArea.0 > 0.35 { return Outcome::err("Too much of the building is leased to renovate. Occupancy must fall below 35%."); }
         }
-        let cost = renovation_cost(&rec, &s.econ);
+        if h.program.is_some() { return Outcome::err("Finish the component work before a gut renovation."); }
+        let (build, buyout, dep) = funding(&rec, s, &h);
+        let cost = build + buyout;
+        let required = cost + dep;
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = streetmonth::DeskViews::new(p);
         let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
-        if total < cost {
-            return Outcome::err(format!("Renovation costs {}; available {} ({} cash, {} on the line).", money(cost), money(total), money(cash), money(line)));
+        if total < required {
+            return Outcome::err(format!("Work, tenant buyouts and deposit returns require {}. Available {} ({} cash, {} on the line).", money(required), money(total), money(cash), money(line)));
         }
         credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
         let month = s.month.0;
-        let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
+        if dep > s.cash.0 && h.fundOwned != Some(true) {
+            let short = dep - s.cash.0;
+            credit::draw_line_in_place(s, &mut dv, p, &mut snap, short);
+        }
         s.holdings.get_mut(bbl).unwrap().renovatingUntilM = Some(JsNum(month + T::RENO_MONTHS));
         crate::month::signing::move_deposit(s, bbl, -dep);
         let nh = s.holdings.get_mut(bbl).unwrap();
         nh.tenants = Vec::new();
-        if rec.class == AssetClass::Multifamily { nh.occ = Some(JsNum(0.0)); }
+        if nh.occ.is_some() || rec.class == AssetClass::Multifamily { nh.occ = Some(JsNum(0.0)); }
         s.lois.retain(|l| l.bbl != bbl);
-        let text = format!("Renovation started · {} · {} · {} quarters.", rec.address, money(cost), crate::fmt::number_to_string(T::RENO_MONTHS));
+        let text = format!("Renovation started · {} · {} · {} months.", rec.address, money(cost), crate::fmt::number_to_string(T::RENO_MONTHS));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
         Outcome::ok()
     })

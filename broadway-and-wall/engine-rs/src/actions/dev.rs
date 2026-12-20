@@ -339,6 +339,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("The ground lessee controls the building and its capital plan."); }
     if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { return Outcome::err("Nothing to improve on a vacant lot."); }
     if let Some(why) = super::consent_for(s, Some(h), super::Consent::Redevelop) { return Outcome::err(why); }
+    if h.renovatingUntilM.is_some() { return Outcome::err("A gut renovation is already running."); }
     if h.program.is_some() { return Outcome::err("A capital program is already running."); }
     let c = h.condIdx.map_or(0.6, |v| v.0);
     let now = h.parts.as_ref().map_or([c, c, c, c], parts::of);
@@ -1089,7 +1090,22 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
         let b = holding::managed_opex_psf(cls, &s.econ, holding::plant_save(&rec1, &v1), h.service.map(|v| v.0));
         opex_pct = if a > 0.0 { b / a - 1.0 } else { 0.0 };
     }
-    serde_json::json!({ "state": state, "dueM": jn(due), "partFrom": jn(from_part), "partTo": jn(to_part), "condFrom": jn(from), "condTo": jn(to),
+    // Planning amount only. Today's price grown at expected inflation, discounted
+    // at the property's required return. Ordinary wear is already in as-is income.
+    let psf = T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1;
+    let price = crate::jsnum::round(crate::month::dealview::program_area(rec, id) * psf
+        * crate::month::dealview::spec_cost_mult(grade.unwrap_or_else(|| parts::part_spec(rec, part))) * s.econ.costIdx.0);
+    let inflation = s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
+    let rate = (crate::month::value::cap_rate_for(rec, &s.econ, h.condition.as_str(), Some(from))
+        + crate::month::dealview::underwritten_growth_pct(&s.econ)) / 100.0;
+    let due_pv = if state == "running" { 0.0 } else if due <= month { price }
+        else { price * crate::fmath::pow((1.0 + inflation) / (1.0 + rate), (due - month) / 12.0) };
+    // Return display scores with the quote. A second, asynchronous read on a
+    // just-returned index could show a replacement taking condition to zero.
+    let score = super::valuereads::cond_score_100;
+    serde_json::json!({ "state": state, "dueM": jn(due), "duePV": jn(due_pv),
+        "partBefore": jn(score(from_part)), "partAfter": jn(score(to_part)),
+        "buildingBefore": jn(score(from)), "buildingAfter": jn(score(to)), "partFrom": jn(from_part), "partTo": jn(to_part), "condFrom": jn(from), "condTo": jn(to),
         "rentPct": jn(if r0 > 0.0 { r1 / r0 - 1.0 } else { 0.0 }), "opexPct": jn(opex_pct) })
 }
 

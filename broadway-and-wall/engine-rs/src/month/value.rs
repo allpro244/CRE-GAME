@@ -25,11 +25,11 @@ pub struct LandPx<'a> {
     // function of the market (fixed for this LandPx's life: it borrows it) and the lot's numbers (`rec_buf`,
     // the whole of what the kernel reads of it), so a lot whose numbers are the same bit for bit is served
     // the price already struck. A step asks the same lot many times (every appraisal floor, every mark).
-    memo: std::cell::RefCell<std::collections::HashMap<[u64; crate::land::market::REC_STRIDE], f64>>,
+    memo: std::cell::RefCell<std::collections::HashMap<[u64; land::PRICE_STRIDE], f64>>,
 }
 thread_local! {
     /// The land prices struck on the last few markets market_of made, by market (Market.gen) and the lot's numbers.
-    static LAND_PSF: std::cell::RefCell<Vec<(u64, std::collections::HashMap<[u64; crate::land::market::REC_STRIDE], f64>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static LAND_PSF: std::cell::RefCell<Vec<(u64, std::collections::HashMap<[u64; land::PRICE_STRIDE], f64>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 impl<'a> LandPx<'a> {
     pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {

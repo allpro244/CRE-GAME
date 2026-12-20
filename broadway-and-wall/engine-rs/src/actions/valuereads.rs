@@ -100,6 +100,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             Err(e) => Outcome::err(format!("specOfGrades: {e}")),
         },
         "capPlanBillMo" => ans(n(leasedesk::cap_plan_bill_mo(num(args, 0), num(args, 1), num(args, 2)))),
+        "renovationFunding" => or_null(with_rec(s, &b, |rec| {
+            let Some(h) = s.holdings.get(&b) else { return Value::Null };
+            let (work, buyout, refunds) = super::renovation::funding(rec, s, h);
+            serde_json::json!({"work":work, "buyout":buyout, "refunds":refunds, "total":work+buyout+refunds})
+        })),
         "renovationCost" => or_null(with_rec(s, &b, |rec| n(if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { 0.0 } else {
             round(rec.bldgArea.0 * T::get(T::RENO_COST_PSF, rec.class.as_str()).unwrap_or(f64::NAN) * s.econ.costIdx.0)
         }))),
@@ -301,12 +306,17 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
         raw.push(("leaseRoll", p.gapC * p.Dc));
         raw.push(("vacancy", -p.vacN * p.Dm));
     }
-    let net = p.marked - p.abate;
-    let freehold = max(p.floor, net) + p.tAbPv;
+    let net = p.marked - p.abate - p.catchUp;
+    let operating = max(net, p.runOff);
+    let freehold = max(p.floor, operating) + p.tAbPv;
     raw.push(("firstLeaseUp", p.firstUp - p.blended));
     raw.push(("vacancyFloor", p.marked - p.firstUp));
     raw.push(("freeRent", -p.abate));
-    raw.push(("landFloor", max(p.floor, net) - net));
+    raw.push(("catchUp", -p.catchUp));
+    // Show the winning alternative only. A negative residual is not land value.
+    raw.push(("noResidual", max(0.0, -net)));
+    let alternative = if p.runOff > p.floor { "runOff" } else { "landFloor" };
+    raw.push((alternative, max(0.0, max(p.runOff, p.floor) - max(0.0, net))));
     raw.push(("taxAbatement", p.tAbPv));
     raw.push(("groundRent", p.value - freehold));
     raw.push(("leaving", leaving_adj));

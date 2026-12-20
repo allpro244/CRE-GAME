@@ -2900,7 +2900,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "groundRent" | "leaving" | "rollover" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "appraiser" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;
@@ -2994,6 +2994,8 @@ export interface HoldingValueParts {
     floor: number;
     tAbPv: number;
     groundPv: number;
+    catchUp: number;
+    runOff: number;
 }
 /** What an abatement still saves the owner a year, and its present value at the building's all-in yield. */
 export declare function taxAbatementTerms(rec: ParcelRecord, econ: Econ, h: Holding, month: number): {
@@ -3003,6 +3005,7 @@ export declare function taxAbatementTerms(rec: ParcelRecord, econ: Econ, h: Hold
 export declare function monthlyNOI(rec: ParcelRecord, econ: Econ, h: Holding, currentQ: number): number;
 export declare const RENO_COST_PSF: Record<BuiltClass, number>;
 export declare function renovationCost(rec: ParcelRecord, econ: Econ): number;
+export declare function renovationFunding(rec: ParcelRecord, s: GameState): {work: number; buyout: number; refunds: number; total: number} | null;
 /**
  * WHAT A BUILDING IS WORTH THE DAY YOU TAKE IT OFF A RECEIVER — the
  * appraiser's as-is value of a worn building holding `occ` of its feet.

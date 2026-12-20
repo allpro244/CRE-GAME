@@ -3344,6 +3344,7 @@ export interface Econ {
     landMkt?: number;
     /** What owners BELIEVE that level is — it learns the market at appraisal-smoothing speed. */
     landBelief?: number;
+    parkingFill?: Record<string, number>;
     landQueue?: Partial<Record<BuiltClass, {
         psf: number[];
         ahead: number[];

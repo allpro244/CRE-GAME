@@ -153,9 +153,39 @@ const ECONOMIC_LIFE_YR: f64 = 55.0;
 fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 const LAND_QUEUE_SAMPLE: usize = 400;
 
+/// Share a district's office commuter demand across its idle, accessible lots.
+/// One car per occupied office job is an upper bound, not a guaranteed paying tenant.
+/// Paving and upkeep remain annualized in PARK_COST_YR.
+pub fn refresh_parking(s: &mut GameState) {
+    let mut districts = std::collections::BTreeMap::<String, (f64, f64)>::new();
+    super::lots::with_parcels(|parcels| {
+        for (id, _) in &parcels.0 {
+            let Some(r) = super::lots::resolve_rec_only(parcels, s, id) else { continue };
+            let (office, stalls) = districts.entry(r.district.clone()).or_default();
+            if r.class == AssetClass::Land || r.bldgArea.0 <= 0.0 {
+                if !super::mark::site_at_work(s, id) && !s.groundLeases.as_ref().is_some_and(|g| g.get(id).is_some()) {
+                    *stalls += crate::land::value::parking_stalls(r.lotArea.0, r.lotFront.map_or(0.0, |v| v.0), r.lotDepth.map_or(0.0, |v| v.0));
+                }
+            } else {
+                *office += super::lots::use_rentable_sf(&r, "office");
+            }
+        }
+    });
+    let total: f64 = districts.values().map(|v| v.0).sum();
+    let occupied = s.econ.occupied.get("office").map_or(0.0, |v| max(0.0, min(total, v.0)));
+    let per_job = super::tables::get(super::tables::SF_PER_JOB, "office").unwrap();
+    let mut fill = JsMap::new();
+    for (district, (office, stalls)) in districts {
+        let jobs = if total > 0.0 { occupied * (office / total) / per_job } else { 0.0 };
+        fill.set(&district, JsNum(if stalls > 0.0 { min(1.0, jobs / stalls) } else { 0.0 }));
+    }
+    s.econ.parkingFill = Some(fill);
+}
+
 /// value.ts refreshLandQueue (bbls: the parcel table's keys): the town's land that would build, by use, in order of
 /// what a builder would pay for it, against what each use absorbs a year; and the market's land level.
 pub fn refresh_land_queue(s: &mut GameState) {
+    refresh_parking(s);
     let e = &mut s.econ;
     if let Some(mkt) = e.landMkt {
         let lb = e.landBelief.map_or(mkt.0, |v| v.0);

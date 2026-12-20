@@ -918,6 +918,13 @@ export declare function catchUpCapex(rec: {
  * systems the controllable operating cost with and without new plant.
  */
 export interface ProgramEffect {
+    /** Planning PV of replacement at end of life, excluding prepaid jobs. */
+    duePV: number;
+    /** Scores on the property card's 0–100 scale. */
+    partBefore: number;
+    partAfter: number;
+    buildingBefore: number;
+    buildingAfter: number;
     state: "running" | "fresh" | "due";
     /** the month its part falls due (value.ts partDueM): past or now when due */
     dueM: number;

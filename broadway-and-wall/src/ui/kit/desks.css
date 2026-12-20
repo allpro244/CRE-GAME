@@ -111,7 +111,7 @@
 .bd-tab-n { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--bd-tint); font-size: 10.5px; font-family: var(--mono, ui-monospace, monospace); }
 .bd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .bd-card { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--bd-line); border-radius: 8px; background: var(--bd-chip, #fffdf7);
-  overflow: hidden; cursor: pointer; font: inherit; color: inherit; transition: border-color 0.12s, box-shadow 0.12s; }
+  overflow: hidden; cursor: pointer; font: inherit; color: inherit; }
 .bd-card:hover:not(:disabled) { border-color: var(--bd-ink); }
 .bd-card.on { border-color: var(--bd-ink); box-shadow: 0 0 0 1.5px var(--bd-ink); }
 .bd-card:disabled { opacity: 0.45; cursor: default; }

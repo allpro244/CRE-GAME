@@ -86,7 +86,8 @@
   --shadow-3: 0 8px 20px rgba(20, 18, 12, 0.10), 0 24px 64px rgba(20, 18, 12, 0.18);
   --ring: 0 0 0 3px rgba(200, 150, 46, 0.35);
 
-  --dur: 140ms;
+  /* Show control state changes on the first paint after input. */
+  --dur: 0ms;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
   /* ---- legacy names → the system (older sheets keep working) ---- */

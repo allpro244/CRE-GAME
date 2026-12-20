@@ -266,7 +266,16 @@ void fragment() {
 		vec2 r1 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wp.xz;
 		vec2 r2 = mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * wp.xz;
 		float m = texture(noise, r1 / 17.3 + 0.11).r * 0.5 + texture(noise, r2 / 6.1 + 0.43).r * 0.32 + texture(noise, wp.xz / 1.7 + 0.71).r * 0.18;
-		float w = smoothstep(0.42, 0.6, m);
+		float w = smoothstep(0.42, 0.6, m + (UV2.x < 0.5 ? 0.095 : 0.0));
+		if (UV2.x > 1.5) {
+			// Bare patches expose the original paving between grass-filled seams.
+			vec2 joint = abs(fract((UV + 0.08*dirt)/4.2 + 0.5)-0.5);
+			float seam = 1.0-smoothstep(0.003,0.02,min(joint.x,joint.y));
+			float bare = smoothstep(0.36,0.52,m);
+			vec3 base = UV2.x < 2.5 ? vec3(0.105,0.104,0.098) : vec3(0.39,0.37,0.32);
+			col = mix(col,base*(0.72+0.54*dirt)*(1.0-0.44*seam),bare*0.92);
+			w *= 0.08+0.85*seam;
+		}
 		float sz = city_season;
 		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
 		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));

@@ -2618,6 +2618,10 @@ func _lot_footprints(bbl: String) -> Array:
 	if not d.is_empty():
 		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []
+		var base := []
+		for tier in W._tiers_of(d):
+			if tier[1]<0.5: base.append(tier[0])
+		if not base.is_empty(): return base
 		if d.get("fp") is Array and d.fp.size()>=3:
 			return [W._ccw(W._pts(d.fp))]
 		var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
@@ -2635,6 +2639,7 @@ func _index_lots() -> void:
 		var k := str(b["bbl"])
 		if not _payload_feet.has(k):
 			_payload_feet[k] = []
+		if float(b.get("base",0))>=0.5: continue
 		_payload_feet[k].append(W._ring2(b["ring"]))
 	for p in P["parcels"]:
 		_lot_cls[str(p["bbl"])] = str(p["cls"])
@@ -2642,7 +2647,7 @@ func _index_lots() -> void:
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = W.dyn.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash(d.get("fp",[]))]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[])])]
 
 
 func dress_lot(bbl: String) -> void:
@@ -2663,8 +2668,101 @@ func dress_lot(bbl: String) -> void:
 # What a lot's open ground is: a built lot's garden or forecourt, or, while a "land" lot stands
 # empty (nothing of the game's on it), New York's vacant lot: gravel and weeds behind a
 # chain-link fence on its street sides, a little scrub.
+# Site details share the yard cell's mesh. Coordinates run along a parcel
+# edge, then left into the site. Heights are relative to the sidewalk.
+static func _rect(a: Vector2, t: Vector2, w: float, d: float) -> PackedVector2Array:
+	var v := -t.orthogonal()*d
+	return PackedVector2Array([a,a+t*w,a+t*w+v,a+v])
+
+func _fits(r: PackedVector2Array, lot: PackedVector2Array, feet: Array) -> bool:
+	for p in r:
+		if not Geometry2D.is_point_in_polygon(p,lot) or on_footway(p): return false
+	if not Geometry2D.clip_polygons(r,lot).is_empty(): return false
+	for f in feet:
+		if not Geometry2D.intersect_polygons(r,f).is_empty(): return false
+	return true
+
+static func _pad(parts: Array, a: Vector2, t: Vector2, w: float, d: float, z: float, mat: String, color := Color.WHITE, rise := 0.0) -> void:
+	parts.append([a,t,w,d,z,mat,color,rise])
+
+func _draw_pad(mb, part: Array) -> void:
+	var r := _rect(part[0],part[1],part[2],part[3])
+	var z: float = KERB_H+part[4]
+	if part[7]>0:
+		W._relief(mb,(r[2]+r[3])*0.5,part[1],0,part[2],z,z+part[7],part[3],part[6])
+	else:
+		var m = W.band_mat if part[5]=="" else _M[part[5]]
+		mb.quad(m,g3(r[0].x,r[0].y,z),g3(r[1].x,r[1].y,z),g3(r[2].x,r[2].y,z),g3(r[3].x,r[3].y,z),Vector3.UP,Array(r),Vector2.ZERO,part[6])
+
+func _edges(bbl: String, feet: Array) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl,PackedVector2Array()))
+	var parts := []
+	var cls: String = W.dyn.get(bbl,{}).get("cls",_lot_cls.get(bbl,""))
+	if cls=="industrial": return parts
+	var linked := false
+	for i in lot.size():
+		var a := lot[i]
+		var b := lot[(i+1)%lot.size()]
+		var length := a.distance_to(b)
+		if length<6.0: continue
+		var t := (b-a)/length
+		var v := -t.orthogonal()
+		if on_footway((a+b)*0.5-v*1.2):
+			if linked or cls!="multifamily": continue
+			var start := _walk_origin(bbl,[a,b,-v,24.0])
+			var reach := INF
+			for f in feet:
+				for j in f.size():
+					var hit = Geometry2D.segment_intersects_segment(start,start+v*24,f[j],f[(j+1)%f.size()])
+					if hit!=null: reach=minf(reach,start.distance_to(hit))
+			if reach<1.5 or reach==INF: continue
+			var p := start-t*1.25+v*0.08
+			if _fits(_rect(p,t,2.5,reach-0.18),lot,feet):
+				_pad(parts,p,t,2.5,reach-0.18,0.024,"sidewalk")
+				linked=true
+			continue
+		# Leave ends open at corners. A service passage needs 3 m clear.
+		var p := a+t*1.65+v*0.09
+		var w := length-3.3
+		if not _fits(_rect(p,t,w,0.6),lot,feet): continue
+		if cls!="multifamily" and _fits(_rect(p,t,w,3.1),lot,feet):
+			_pad(parts,p,t,w,3.1,0.023,"alley")
+		else:
+			_pad(parts,p,t,w,0.6,0.022,"grass")
+		_pad(parts,p,t,w,0.18,0.02,"",Color(0.31,0.29,0.25),0.28)
+		if cls=="multifamily":
+			_pad(parts,p-v*0.025,t,w,0.23,0.30,"",Color(0.48,0.47,0.43),0.065)
+	return parts
+
+
+# Remnants of the perimeter footing on a cleared pad, with missing sections.
+func _footing(bbl: String) -> Array:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring[bbl])
+	var parts := []
+	var c: Vector2 = W._centroid(lot)
+	var t := lot[0].direction_to(lot[1])
+	var v := -t.orthogonal()
+	var w := minf(18.0,_edge_dist(c,lot)*0.88)
+	if w<6.0: return parts
+	var ring := _rect(c-(t+v*0.65)*w,t,w*2,w*1.3)
+	if not _fits(ring,lot,[]): return parts
+	for i in 4:
+		var a := ring[i]
+		var b := ring[(i+1)%4]
+		var axis := a.direction_to(b)
+		var count := int(a.distance_to(b)/2.6)
+		var step := a.distance_to(b)/count
+		for j in count:
+			var h := hsh(a.x+j,b.y,160)
+			if h<0.24: continue
+			_pad(parts,a+axis*(step*j+0.1),axis,step-0.14,0.46,0.012,"",Color(0.34,0.31,0.27)*(0.72+h*0.32),0.06+h*0.19)
+	return parts
+
+
 func _yard(bbl: String) -> Dictionary:
-	if not _lot_footprints(bbl).is_empty():
+	var feet := _lot_footprints(bbl)
+	if not feet.is_empty():
+		var parts := _edges(bbl,feet)
 		var fronts := _tower_setback(bbl)
 		if not fronts.is_empty():
 			var g := _open_ground(bbl)
@@ -2673,13 +2771,20 @@ func _yard(bbl: String) -> Dictionary:
 				var t: Vector2 = (main[1]-main[0]).normalized()
 				var origin := _walk_origin(bbl,main)
 				var frame := Transform2D(t,-t.orthogonal(),origin).affine_inverse()
-				return {"sig": _sig(bbl), "items": _plaza_items(bbl, fronts), "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
-		return {"sig": _sig(bbl), "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
-	if _lot_cls.get(bbl, "") == "land" and not W.dyn.has(bbl):
+				return {"sig": _sig(bbl), "parts":parts, "items": _plaza_items(bbl, fronts), "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
+		return {"sig": _sig(bbl), "parts":parts, "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+	var d: Dictionary = W.dyn.get(bbl,{})
+	var cleared: bool = not d.is_empty() and not d.get("cons",false) and float(d.get("h",1))<=0.0
+	if cleared or (_lot_cls.get(bbl, "") == "land" and d.is_empty()):
 		var g := _vacant_ground(bbl)
 		if not g.is_empty():
-			var paths := _vacant_paths(bbl)
-			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths, g), "lawn": [], "vacant": g, "paths": paths}
+			# Regrowth, worn gravel, a hardstand or a cleared foundation.
+			var area: float = W._area(W.lot_ring[bbl])
+			var mode := 3 if cleared else absi(bbl.hash())%4
+			if area>1500 and mode==1: mode=3
+			if area<200 and mode>=2: mode=0
+			var paths := _vacant_paths(bbl) if mode<2 else []
+			return {"sig": _sig(bbl), "items": _vacant_items(bbl, paths, g, mode), "lawn": [], "parts":_footing(bbl) if mode==3 else [], "mode":mode, "vacant": g, "paths": paths}
 	return {}
 
 
@@ -2731,7 +2836,7 @@ func _tower_setback(bbl: String) -> Array:
 func _open_ground(bbl: String) -> Array:
 	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 	var feet := _lot_footprints(bbl)
-	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), 0.25)
+	var polys: Array = [W._ccw(lot)] if lot.size()>=3 else []
 	for f in feet:
 		var grown: Array = Geometry2D.offset_polygon(W._ccw(f), 0.15)
 		if grown.is_empty():
@@ -2893,8 +2998,8 @@ func _vacant_ground(bbl: String) -> Array:
 	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 	if lot.size() < 3:
 		return []
-	# grown past the lot line and clipped to the block edge: no slit to the ground below
-	var polys: Array = Geometry2D.offset_polygon(W._ccw(lot), 0.25)
+	# Intersect the actual parcel with the block interior.
+	var polys: Array = [W._ccw(lot)]
 	var c: Vector2 = W._centroid(lot)
 	for rings in sw_cells.get(Vector2i(floori(c.x / 40.0), floori(c.y / 40.0)), []):
 		for hi in range(1, rings.size()):
@@ -2911,7 +3016,7 @@ func _vacant_ground(bbl: String) -> Array:
 	return out
 
 
-func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
+func _vacant_items(bbl: String, paths: Array, ground: Array, mode := 1) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
 	var items := []
 	var z := KERB_H - 0.01
@@ -2937,11 +3042,16 @@ func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
 		# the fence along the street side, 0.3 m in, in 2.5 m panels; a gap for a gate now and then
 		var k := maxi(1, roundi((L - 0.6) / 2.5))
 		var step := (L - 0.6) / k
-		var gate := -1 if hsh(a.x, a.y, 94) < 0.5 else int(hsh(b.x, b.y, 95) * k)
+		var gate := int(k*0.5) if mode>=2 and k>=5 else -1
 		for j in k:
-			if j == gate:
+			if gate>=0 and j in [gate-1,gate]:
 				continue
 			var q := a + t * (0.3 + step * (j + 0.5)) - out * 0.3
+			var gap := false
+			for pl in paths:
+				for end in [pl[0],pl[-1]]:
+					if q.distance_to(end)<step*0.5+0.85: gap=true
+			if gap or not Geometry2D.is_point_in_polygon(q,lot): continue
 			var bs := Basis(Vector3.UP, _yaw_of(t)) * Basis.from_scale(Vector3(step / 2.5, 1.0, 1.0))
 			items.append(["chainlink", Transform3D(bs, g3(q.x, q.y, z)), Color.WHITE])
 	var lo := Vector2(INF, INF); var hi := -lo
@@ -2989,7 +3099,7 @@ func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
 			patch.call(a + t * s + inn * (rad * 0.8 + 0.3), rad, s)
 			s += rad * 2.0 + 1.5 + 5.0 * hsh(a.y, a.x + s, 154)
 	var area := absf(W._area(lot))
-	for k in int(clampf(area / 160.0, 2.0, 9.0)):
+	for k in (0 if mode>=2 else int(clampf(area / (80.0 if mode==0 else 160.0), 2.0, 18.0))):
 		var c := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, hi.y, 132)), lerpf(lo.y, hi.y, hsh(hi.x, lo.y + k, 133)))
 		if Geometry2D.is_point_in_polygon(c, lot) and not on_footway(c):
 			patch.call(c, 1.5 + 2.5 * hsh(c.x, c.y, 155), float(k) * 7.1)
@@ -3018,7 +3128,7 @@ func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
 			fence_sides.append([a, b])
 	var junk := ["mattress", "tyrepile", "shopcart", "pallet"]
 	fence_sides.sort_custom(func(x, y): return (x[0] as Vector2).distance_to(x[1]) > (y[0] as Vector2).distance_to(y[1]))
-	for k in mini(fence_sides.size(), 2):
+	for k in (mini(fence_sides.size(), 2) if mode==1 else 0):
 		var fs: Array = fence_sides[k]
 		var t: Vector2 = ((fs[1] as Vector2) - (fs[0] as Vector2)).normalized()
 		var p: Vector2 = (fs[0] as Vector2).lerp(fs[1], 0.2 + 0.6 * hsh(lo.x + k, hi.y, 109)) + Vector2(-t.y, t.x) * (1.6 + 2.0 * hsh(hi.x, lo.y + k, 110))
@@ -3026,7 +3136,7 @@ func _vacant_items(bbl: String, paths: Array, ground: Array) -> Array:
 			var kind: String = junk[int(hsh(p.x, p.y, 111) * junk.size()) % junk.size()]
 			items.append([kind, Transform3D(Basis(Vector3.UP, _yaw_of(t) + (hsh(p.y, p.x, 112) - 0.5) * 0.8), g3(p.x, p.y, z)), Color.WHITE])
 	# the old building's slab, broken up, in the larger lots
-	if area > 400.0 and hsh(hi.x, hi.y, 141) < 0.6:
+	if area > 400.0 and mode==3:
 		var c: Vector2 = W._centroid(lot)
 		var e0: Vector2 = lot[0]; var e1: Vector2 = lot[1]
 		if Geometry2D.is_point_in_polygon(c, lot) and _edge_dist(c, lot) > 3.5 and not on_path.call(c):
@@ -3073,7 +3183,15 @@ func _vacant_paths(bbl: String) -> Array:
 			p1 = c + (c - p0).normalized() * 4.0
 		# bend it a little through a point off the straight line
 		var mid := (p0 + p1) * 0.5 + (p1 - p0).orthogonal().normalized() * (hsh(p0.x, p1.y, 121) - 0.5) * 4.0
-		out.append([p0, mid, p1])
+		p0=p0.move_toward(mid,0.55)
+		p1=p1.move_toward(mid,0.55)
+		if not Geometry2D.clip_polyline_with_polygon(PackedVector2Array([p0,mid,p1]),lot).is_empty(): continue
+		var fits := true
+		for seg in [[p0,mid],[mid,p1]]:
+			var t: Vector2 = seg[0].direction_to(seg[1])
+			var strip := _rect(seg[0]+t.orthogonal()*0.4,t,seg[0].distance_to(seg[1]),0.8)
+			if not Geometry2D.clip_polygons(strip,lot).is_empty(): fits=false
+		if fits: out.append([p0, mid, p1])
 	return out
 
 
@@ -3122,6 +3240,9 @@ func _flush_yards() -> void:
 		var lmb = W.get_script().MB.new()
 		var any := false
 		for bbl in in_cell.get(cell, []):
+			for part in yards[bbl].get("parts",[]):
+				_draw_pad(lmb,part)
+				any=true
 			for which in ["lawn", "vacant", "plaza"]:
 				var frame: Transform2D = yards[bbl].get("frame",Transform2D.IDENTITY)
 				var gm = _M["grass"] if which == "lawn" else (_M["vacant"] if which == "vacant" else _M["plazastone"])
@@ -3134,7 +3255,7 @@ func _flush_yards() -> void:
 							var reach := Vector2(yards[bbl].reach,0)
 							lmb.tri(gm,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(c2.x,c2.y,y),Vector3.UP,frame*a,frame*b,frame*c2,reach)
 						else:
-							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
+							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP,a,b,c2,Vector2(yards[bbl].get("mode",1),0))
 						any = true
 		for bbl in in_cell.get(cell, []):
 			for pl in yards[bbl].get("paths", []):

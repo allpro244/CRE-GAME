@@ -50,7 +50,9 @@ export interface SignatureForm {
 /** One floor, as the engine counts one (FLOOR_M). Used only to turn floors into metres for eligibility. */
 const FLOOR = 3.6;
 
-export const SIGNATURE_FORMS: SignatureForm[] = [
+// Keep retired slots in the seeded shuffle and legacy footprint lookup only.
+// Removing a slot shifts the random choice for every later tower in a saved city.
+export const SIGNATURE_SLOTS: SignatureForm[] = [
   { key: "cathedral", name: "Gothic cathedral", blurb: "A terra-cotta shaft of pinnacles under a steep copper pyramid", from: 1905, until: 1935, minFloors: 25, fams: ["terracotta", "stone"] },
   { key: "sunburst", name: "Deco spire", blurb: "Setbacks, a crown of stacked rings and pinnacles, a steel needle", from: 1926, until: 1948, minFloors: 30, fams: ["deco", "decobrick", "stone"] },
   { key: "halo", name: "Halo crown", blurb: "A glass drum ringed by a crown of blades", from: 1975, minFloors: 25, fams: ["blueglass", "greenglass", "glass", "silverglass"] },
@@ -105,12 +107,14 @@ export interface MoreForm { form: SignatureForm; build: (k: FormKit) => void }
 /** The later forms, by key, for RealCity.signatureTower. */
 export const MORE_FORMS = new Map<string, MoreForm>();
 for (const m of [...MORE_FORMS_A, ...MORE_FORMS_B]) {
-  if (SIGNATURE_FORMS.some((f) => f.key === m.form.key)) throw new Error(`signature form ${m.form.key}: duplicate key`);
-  SIGNATURE_FORMS.push(m.form);
+  if (SIGNATURE_SLOTS.some((f) => f.key === m.form.key)) throw new Error(`signature form ${m.form.key}: duplicate key`);
+  SIGNATURE_SLOTS.push(m.form);
   MORE_FORMS.set(m.form.key, m);
 }
 
-export const SIGNATURE_BY_KEY = new Map(SIGNATURE_FORMS.map((f) => [f.key, f]));
+export const SIGNATURE_BY_KEY = new Map(SIGNATURE_SLOTS.map((f) => [f.key, f]));
+
+export const SIGNATURE_FORMS = SIGNATURE_SLOTS.filter(f => f.key !== "halo");
 
 /** Below this many floors the Build desk offers no signature forms at all. */
 export const SIGNATURE_MIN_FLOORS = Math.min(...SIGNATURE_FORMS.map((f) => f.minFloors));

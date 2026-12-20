@@ -25,6 +25,19 @@ const PL = await import("data:text/javascript;base64," + Buffer.from(buildSync({
 // A FORM MUST END (plan.ts MAX_OPS, "Invalid array length" on a metropolis lot seeded 1): the
 // stacked forms on an absurd height, and any form held to a tiny cap, are refused, not run away
 const lot = [[0, 0], [40, 0], [40, 30], [0, 30]];
+// Seed 1 used to give the second parcel the Halo crown. Retiring it must
+// leave both neighbours alone and allow the ordinary city building through.
+const lots = Array.from({ length: 3 }, (_, i) => ({
+  b: String(1000001000 + i), c: "office", y: 2005, z0: 0, z1: 180 - i,
+  r: [[0, 0], [0.00045, 0], [0.00045, 0.00038], [0, 0.00038]].map(([x, y]) => [x + i * 0.0007, y]),
+}));
+const cluster = L.landmarks(lots, [0, 0], 1).map(l => l.bbl + ":" + l.key);
+if (cluster.join(",") !== "1000001000:prisms,1000001002:sail") fail("retired crown or changed neighbours", cluster);
+if (known.has("halo")) fail("retired crown offered in Build Desk");
+if (L.signatureParts("old", lot, 180, "office", 2005, { signature: "halo" }, 1)) fail("legacy crown rendered");
+const legacy = PL.signaturePlan(lot, 180, "glass", 1, "halo", { seed: 1 });
+if (!legacy || legacy.ops.some(p => p.t === "inst") || legacy.ops.length !== 2) fail("legacy floor plates");
+
 for (const key of ["pencil", "jenga"]) {
   const t0 = Date.now();
   let r;

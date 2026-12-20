@@ -5,7 +5,7 @@
 // (metres from `origin`, x east, y north). No three.js: the old map is not needed to build them.
 import { familyFor } from "@/design/facades";
 import type { BuildingVolume } from "@/map/volume";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "./signature/signature";
+import { SIGNATURE_SLOTS, SIGNATURE_MIN_H, formInEra, formFits, type SignatureKey } from "./signature/signature";
 import { signaturePlan, hash01, keyOf } from "./signature/plan";
 
 type P2 = [number, number];
@@ -52,12 +52,14 @@ export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number):
     const ring = (v.r as P2[]).map(project);
     const fam = familyFor(v.c, v.y || 1950, top, hash01(k ^ 0x3c1f, seed), v.t ?? 4, nbOf(ring));
     // (RealCity chooseSignature) a stable shuffle by deed, so the same tower takes the same form on every reload
-    const forms = SIGNATURE_FORMS.filter((f) => formInEra(f, v.y || 1950) && formFits(f, top) && !claims.has(f.key));
+    const forms = SIGNATURE_SLOTS.filter((f) => formInEra(f, v.y || 1950) && formFits(f, top) && !claims.has(f.key));
     const order = forms.map((f, j) => ({ f, r: hash01(k ^ (0x51a0 + j * 31), seed) })).sort((a, c) => a.r - c.r);
     let key: SignatureKey | null = null;
     for (const { f } of order) if (signaturePlan(ring, top, fam, k, f.key, { seed, dry: true })) { key = f.key; break; }
     if (!key) return;
     claims.add(key);
+    // Reserve the old draw, but let Godot render the property's normal volumes.
+    if (key === "halo") return;
     plan.set(b, { key, base: v });
   });
   // each landmark's parts (RealCity godotLandmarks), in the payload's frame
@@ -92,7 +94,7 @@ export function landmarks(volumes: BuildingVolume[], origin: P2, seed0: number):
  */
 export function signatureParts(bbl: string, footprint: P2[], hM: number, cls: string, year: number, design: { signature?: string; facade?: string; stack?: { floors: number; insetFt: number }[] }, seed: number): Landmark | null {
   const key = design.signature as SignatureKey | undefined;
-  if (!key || footprint.length < 3 || !(hM > 0)) return null;
+  if (!key || key === "halo" || footprint.length < 3 || !(hM > 0)) return null;
   const k = keyOf(bbl);
   const fam0 = design.facade ? design.facade.split("#")[0] : familyFor(cls, year > 1800 ? year : 2000, hM, hash01(k ^ 0x3c1f, seed), 4, 0.5);
   const p = signaturePlan(footprint, hM, fam0, k, key, { seed, variant: design.facade, stack: design.stack });

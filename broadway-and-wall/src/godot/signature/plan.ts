@@ -243,13 +243,10 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
           break;
         }
         case "halo": {
-          // a drum of glass, a lantern on it, and a ring of blades standing
-          // round the rim like a crown
+          // Retired form. Preserve only the floor plates for old design measurements.
           const z1 = H * 0.9, r = R;
           vol(ellipse(36, r, r), 0, z1);
           vol(ellipse(36, r * 0.62, r * 0.62), z1, H, true, false, "silverglass");
-          const n = Math.max(12, Math.round((2 * Math.PI * r) / 2.4)), fhgt = H * 0.1 + 5;
-          for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; inst("fin", Math.cos(a) * r * 0.985, Math.sin(a) * r * 0.985, z1, 1, a + Math.PI / 2, fhgt); }
           break;
         }
         case "prisms": {

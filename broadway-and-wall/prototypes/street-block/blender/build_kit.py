@@ -502,6 +502,48 @@ def deck_planter():
     return p.save()
 
 
+def entry_garden():
+    """A stone trough with staggered low shrubs and tufts of fountain grass."""
+    p = Part("entry_garden")
+    p.box("steel", (0, 0, .07), (2.26, .51, .14))
+    p.box("coping", (0, 0, .31), (2.4, .62, .38))
+    p.box("coping", (0, 0, .51), (2.46, .66, .05))
+    p.box("roofing", (0, 0, .54), (2.31, .53, .02))
+    rand = random.Random(32)
+    for i in range(15):
+        x = (i-7)*.14
+        z = rand.uniform(.12, .29)
+        verts = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=1)["verts"]
+        for v in verts:
+            v.co = (x+.226*v.co.x, (-1)**i*.115+.19*v.co.y, .56+z*(1+v.co.z))
+        p._paint({f for v in verts for f in v.link_faces}, "foliage", (rand.uniform(.52, 1), rand.uniform(.68, 1), .65))
+    for x in (-.76, .13, .82):
+        for j in range(9):
+            a = j*2.4
+            p.beam("foliage", (x, 0, .56), (x+.2*math.cos(a), .18*math.sin(a), rand.uniform(.94, 1.27)), .027)
+    return p.save()
+
+
+def cafe_pair():
+    """Two folding chairs and a pedestal table, long axis parallel to the storefront."""
+    p = Part("cafe_pair")
+    p.cyl("steel", (0, 0, 0), .21, .17, .04)
+    p.cyl("steel", (0, 0, .04), .04, .04, .68)
+    p.cyl("timber", (0, 0, .72), .36, .36, .044)
+    p.cyl("pot", (0, 0, .764), .052, .075, .108)
+    p.cyl("foliage", (0, 0, .872), .095, .05, .115, seg=7)
+    for side in (-1, 1):
+        for y in (-.18, .18):
+            for d in (-1, 1):
+                p.beam("steel", (side*(.64-.2*d), y, 0), (side*(.64+.2*d), y, .45), .025)
+            p.beam("steel", (side*.84, y, .45), (side*.91, y, .85), .025)
+        for j in range(4):
+            p.box("timber", (side*(.49+j*.1), 0, .45), (.09, .43, .028))
+        for j in range(2):
+            p.box("timber", (side*(.855+.018*j), 0, .69+j*.107), (.03, .44, .092))
+    return p.save()
+
+
 def deck_umbrella():
     """a terrace table under a market umbrella, four chairs round it"""
     p = Part("deck_umbrella")
@@ -540,7 +582,7 @@ def deck_pergola():
 os.makedirs(OUT, exist_ok=True)
 for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
-              balcony_glass, bal_plant, bal_chairs, bal_bike, deck_planter, deck_umbrella, deck_pergola):
+              balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
     export(build())
 
 for zinc in (True, False):

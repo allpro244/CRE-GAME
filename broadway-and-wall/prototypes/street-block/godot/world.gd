@@ -635,7 +635,7 @@ func _band(mb: MB, ring: PackedVector2Array, mask: Array, y0: float, y1: float, 
 
 # Follow the shop grid in ground_floor(). Permanent pilasters
 # stay in place between leases.
-func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, vac: float, seed: float) -> void:
+func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, vac: float, seed: float, trades := -1) -> void:
 	var e := q - p
 	var L := e.length()
 	if L < 3.5:
@@ -654,6 +654,15 @@ func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, va
 	var metal := trim.lerp(Color(0.045,0.052,0.061),0.70)
 	for j in nb:
 		var centre := (j+0.5)*b
+		if trades>=0 and streets and not _unit_vacant(vac,seed,j) and b>=5.6:
+			var bay := (j+0.5)*15.0/maxi(nb,15)
+			var index := 0
+			while index<3 and bay>=((trades>>(12+4*index))&15):
+				index+=1
+			if ((trades>>(3*index))&7) in [2,6]:
+				var at := p+t*centre+n*0.84
+				if streets.on_footway(at+n*2.45-t) and streets.on_footway(at+n*2.45+t) and streets.stoop_fits(at,t) and not streets.near_door(at):
+					_finish("cafe_pair",g3(at.x,at.y,KERB_H),t)
 		for side in [-1,1]:
 			var x: float = centre+side*(b*0.5-0.24)
 			_relief(mb,p,t,x,0.16,0,fh*0.775,0.19,metal)
@@ -1155,7 +1164,7 @@ void fragment() {
 
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
-		for library in ["italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
+		for library in ["cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
@@ -2029,7 +2038,7 @@ func _approach(bbl: String, mid: Vector2, t: Vector2, width: float, yaw: float) 
 				break
 		if clear:
 			var center := at+n*0.65
-			_add_prop("deck_planter",g3(center.x,center.y,KERB_H),yaw)
+			_add_prop("entry_garden",g3(center.x,center.y,KERB_H),yaw)
 			approach_points.append(center)
 
 
@@ -2260,6 +2269,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		# Loading walls have no entrance coordinate. Reserve -2 for kit docks.
 		if player_windows and g==G_LOADING and fam.get_slice("#",0) in WORKS:
 			door_at=-2.0
+		if g==G_SHOP and shop_trades.has(bbl):
+			var packed: int = shop_trades[bbl].get((p+q)*0.5,-1)
+			if packed>=0: door_at=-1.0-packed
 		var fronts := _fronts(L,fam) if not recessed and player_windows and door_at>=0 and g==G_DOOR else 1
 		var width := L/fronts
 		var tangent_dir := e/L
@@ -2486,7 +2498,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
-				_shop_front(mb, ring[i], ring[(i + 1) % N], si, shop_trim, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a)
+				_shop_front(mb, ring[i], ring[(i + 1) % N], si, shop_trim, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a, shop_trades.get(bbl,{}).get((ring[i]+ring[(i+1)%N])*0.5,-1))
 	if continuous:
 		_raked_lid(mb,rake.rim)
 	else:
@@ -2651,6 +2663,30 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 
 
 var top_of_bbl: Dictionary = {}
+# The signs already assigned each let bay. Carry those same runs in
+# CUSTOM0.z (unused door coordinate on G_SHOP). Four 3-bit trades and
+# three 4-bit boundaries fit exactly in a flat 32-bit float. On walls
+# longer than 15 bays use proportional boundaries, reserving 15 for end.
+var shop_trades := {}
+
+static func pack_trades(runs: Array, count: int) -> int:
+	var bits := int(runs[0][1])
+	for j in range(1,4):
+		var first := 15
+		if j<runs.size():
+			first=mini(14,roundi(runs[j][0]*15.0/maxi(count,15)))
+			bits |= int(runs[j][1]) << (3*j)
+		bits |= first << (8+4*j)
+	return bits
+
+
+func set_shop_trades(bbl: String, walls: Dictionary) -> void:
+	if shop_trades.get(bbl,{})==walls: return
+	if walls.is_empty(): shop_trades.erase(bbl)
+	else: shop_trades[bbl]=walls
+	_queue_cell(cell_of_bbl.get(bbl,""))
+
+
 var shop_vac: Dictionary = {}   # bbl -> share of its shop units standing empty (set_shop_vacancy)
 
 
@@ -5015,7 +5051,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "deck_planter", "deck_umbrella", "deck_pergola"]:
+	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh

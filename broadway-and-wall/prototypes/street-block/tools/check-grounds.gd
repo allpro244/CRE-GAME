@@ -85,6 +85,28 @@ func _initialize() -> void:
 						for corner in r:
 							assert((corner.dot(axis) if right else wide-corner.dot(axis))>5.5)
 				assert(seen.size()>=3)
+	# The equipment corner is usable only in wide yards.
+	for product in ["bulk","manufacturing","flex"]:
+		for width in [8.5,11.0,15.0]:
+			for right in [false,true]:
+				var scene: Dictionary = s._storage("x",Vector2.ZERO,axis,width,14,product,right)
+				var skids := 0
+				for prop in scene.items:
+					if prop[0] not in ["genset","receiver"]: continue
+					skids+=1
+					assert(prop[0]==("receiver" if product=="manufacturing" else "genset"))
+					var pos: Vector3 = prop[1].origin
+					var pt := Vector2(pos.x,-pos.z)
+					assert((pt.dot(axis) if right else width-pt.dot(axis))>7.2)
+					assert(pt.dot(-axis.orthogonal())<3.1)
+				assert(skids==int(width==15.0 and product!="flex"))
+	var scrub := 0
+	for prop in s._vacant_items("x",[],[lot],1):
+		if prop[0]!="weedbrush": continue
+		scrub+=1
+		var at: Vector3 = prop[1].origin
+		assert(Geometry2D.is_point_in_polygon(Vector2(at.x,-at.z),lot))
+	assert(scrub>0)
 	w.free()
 	print("PASS site geometry")
 	quit()

@@ -787,7 +787,7 @@ export function buildCityData(src) {
   return {
     parcels: table,
     adjacency,
-    stations: stationPts.map((s) => ({ name: s.name, lines: s.lines, ll: s.ll })),
+    stations: stationPts.map((s) => ({ name: s.name, lines: s.lines, ll: s.ll, weight: s.w })),
     manifest: outManifest,
     tileParcels,
     tileBuildings,

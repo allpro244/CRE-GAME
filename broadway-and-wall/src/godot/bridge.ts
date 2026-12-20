@@ -6,6 +6,7 @@
 //                 {t:"graphics",q} (Settings → Graphics: low … ultra)
 //                 {t:"lensdata",lens,ramp,step,vals,rest,alpha} (the active lens, lot by lot: lensItems.ts)
 //   Godot → page  document "message" CustomEvent, detail = JSON  {t:"click"|"dbl"|"hover", bbl}
+import { godotMessage } from "./message";
 import { nativeReadsSubscribe, nativeReadsVersion } from "@/iface/runtime";
 import { useStore, type DesignPreview } from "@/state/store";
 import { cityPayload } from "./cityPayload";
@@ -231,11 +232,8 @@ export function startGodotBridge() {
   // END HERO
 
   document.addEventListener("message", (ev) => {
-    let m: { t?: string; mode?: string; bbl?: string | null; on?: boolean } = {};
-    try {
-      const d = (ev as CustomEvent).detail;
-      m = typeof d === "string" ? JSON.parse(d) : d;
-    } catch { return; }
+    const m: { t?: string; mode?: string; bbl?: string | null; on?: boolean } | null = godotMessage(ev);
+    if (!m) return;
     // F11 is handled by Godot. Keep the setting and next launch in sync.
     if (m.t === "display" && (m.mode === "fullscreen" || m.mode === "windowed")) {
       const state = useStore.getState();
@@ -368,8 +366,8 @@ export function startGodotBridge() {
   };
   projection.attach(send);
   // A DESK OVER THE CITY, OR THE CLOCK RUNNING, PAUSES ITS ANIMATION (the old map's rule):
-  // traffic and crowds stop and Godot draws only as often as changes need, so the machine's
-  // effort goes to the page or the month. Photo frame hides Godot's captions with the chrome.
+  // traffic and crowds stop and only city drawing slows. The shell keeps polling for input
+  // and engine replies at display rate. Photo frame hides Godot's captions with the chrome.
   let pauseSent: boolean | null = null, photoSent: boolean | null = null;
   const quiet = (s: ReturnType<typeof useStore.getState>) => {
     const pause = s.page !== "none" || s.ticking || s.advancing || !!s.autoplay;

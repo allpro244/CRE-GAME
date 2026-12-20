@@ -11,6 +11,7 @@
 // Page→Godot messages are counted by type and size, and the bridge's own work on each store change is timed by
 // part (benchTime in bridge.ts), so a slow click can be traced to the message rebuilt on it.
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
+import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -56,8 +57,7 @@ async function until(f: () => boolean, maxMs: number, step = 100): Promise<boole
 type Msg = { t?: string; id?: number; name?: string; stats?: unknown; ms?: number; at?: number; path?: string };
 const waiters: { f: (m: Msg) => boolean; r: (m: Msg | null) => void }[] = [];
 function onGodot(ev: Event): void {
-  let m: Msg;
-  try { const d = (ev as CustomEvent).detail; m = typeof d === "string" ? JSON.parse(d) : d; } catch { return; }
+  const m: Msg | null = godotMessage(ev);
   if (!m?.t?.startsWith("bench-")) return;
   for (const w of waiters.splice(0)) { if (w.f(m)) w.r(m); else waiters.push(w); }
 }

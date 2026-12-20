@@ -8,6 +8,7 @@ uniform vec3 deep_col : source_color = vec3(0.105, 0.205, 0.245);
 uniform vec3 shallow_col : source_color = vec3(0.175, 0.285, 0.295);
 uniform vec3 sky_tint : source_color = vec3(0.32, 0.46, 0.66);
 uniform vec3 horizon : source_color = vec3(0.66, 0.78, 0.92);
+uniform bool park_pond = false;
 uniform float shallow = 0.0;      // 1 = the lighter shallows band
 uniform float rough = 0.04;
 uniform float chop = 0.55;        // wave strength (wind)
@@ -155,6 +156,8 @@ void fragment() {
 		float crack = smoothstep(0.02, 0.0, abs(vnoise(wpos.xz * 0.9) - 0.5)) * 0.6;
 		vec3 ice_c = mix(vec3(0.2, 0.25, 0.26), vec3(0.42, 0.47, 0.48), blot) + crack * 0.3;   // dark clear ice, paler where frosted
 		float sn = ice_snow * smoothstep(0.35, 0.6, blot + ice_snow * 0.3);
+		// Shallow ponds retain a little blue-grey ice through windblown snow.
+		if (park_pond) sn *= 0.68;
 		ice_c = mix(ice_c, vec3(0.86, 0.88, 0.92), sn);
 		ALBEDO = mix(ALBEDO, ice_c, frozen);
 		ROUGHNESS = mix(ROUGHNESS, mix(0.3, 0.8, sn), frozen);

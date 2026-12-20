@@ -36,5 +36,11 @@ export function transitNetwork(stations: GeneratedCity["stations"], project: (ll
       last = next;
     }
   }
-  return { stops, edges: [...edges.values()] };
+  // The transit kernel uses relative station weights. There are no daily
+  // boarding counts. Equal weights share a rank, including at the top.
+  const info = stations.map(({ name, lines, weight }) => ({
+    name, lines,
+    rank: weight === undefined ? null : 1 + stations.filter(s => (s.weight ?? 0) > weight).length,
+  }));
+  return { stops, edges: [...edges.values()], info };
 }

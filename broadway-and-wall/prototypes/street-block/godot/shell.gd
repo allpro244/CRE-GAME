@@ -13,6 +13,7 @@
 # a panel, and the camera ignores the mouse there.
 extends "res://city.gd"
 
+var transit := preload("res://transit.gd").new()
 var web: Control
 var ui_over := false
 var typing := false
@@ -60,6 +61,8 @@ var drag_acc := 0.0
 func _ready() -> void:
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
+	transit.camera = cam
+	add_child(transit)
 	hud.visible = false
 	card.visible = false
 	owned_mi = MeshInstance3D.new()
@@ -307,6 +310,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
 		"lens":
+			transit.enabled = m.get("lens") == "demand" and m.get("transit", true)
 			lens_mode = str(m.get("lens", "none"))   # its colours follow in "lensdata"; names and seams read the mode
 		"names":
 			names_on = bool(m.get("on", true))
@@ -566,6 +570,7 @@ func _process(delta: float) -> void:
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
 	_project(delta)
+	transit.visible = not walking and not captions_off
 	# the frame rate for the game's FPS readout, once a second
 	var now := Time.get_ticks_msec() / 1000.0      # (wall time: a slow frame's delta is capped)
 	if now - fps_t >= 1.0:
@@ -754,6 +759,7 @@ func _apply_city(payload: Dictionary) -> void:
 		l.queue_free()
 	district_labels = []; near_labels = []; badges = []; place_labels = []; civic_labels = []
 	C = payload
+	transit.set_network(C.get("transit", {}))
 	parcel_mid = {}
 	proj_key = ""
 	world = preload("res://world.gd").new()
@@ -829,6 +835,7 @@ func _signs_delta(m: Dictionary) -> void:
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)
 func _clear_city() -> void:
+	transit.set_network({})
 	_close_desk()
 	if world:
 		world.queue_free()

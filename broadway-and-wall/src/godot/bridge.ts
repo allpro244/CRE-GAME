@@ -292,7 +292,9 @@ export function startGodotBridge() {
       const bbls = (firm ? firm.bbls : Object.keys(s.game.holdings)).filter((b) => !s.game!.merged?.[b]);
       if (bbls.length) send({ t: "fit", bbls, off: panelOffset() });
     }
-    if (!p || s.lens !== p.lens) send({ t: "lens", lens: s.lens });
+    if (!p || s.lens !== p.lens || s.demandTransit !== p.demandTransit) {
+      send({ t: "lens", lens: s.lens, transit: s.demandTransit });
+    }
     if (p && s.game && s.parcels && (s.mapFilter !== p.mapFilter || s.mapFirm !== p.mapFirm || s.lens !== p.lens)) {
       const mm = marksMessage(s.game, s.parcels, s.mapFilter, s.mapFirm, s.lens === "listings");
       const mk = JSON.stringify(mm);

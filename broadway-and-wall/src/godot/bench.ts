@@ -128,7 +128,9 @@ export function runBench(send: (m: object) => void): void {
   watchPage();
   void script(send).catch((e) => {
     console.error("bench failed", e);
-    send({ t: "bench-save", page: { error: String((e as Error)?.stack ?? e) } });
+    // Keep completed passes even if a later segment throws.
+    const partial = (window as unknown as { __bench?: object }).__bench;
+    send({ t: "bench-save", page: { ...partial, error: String((e as Error)?.stack ?? e) } });
   });
 }
 
@@ -211,10 +213,10 @@ async function script(send: (m: object) => void): Promise<void> {
       break_ground_to_city_built_ms: Math.round(tBuilt), godot_city_build_ms: b?.ms ?? null,
       break_ground_to_playable_ms: Math.round(performance.now() - t0), load_error: st().loadError,
       lots: st().parcels ? Object.keys(st().parcels!).length : 0, start_month: g?.month ?? null,
-      // CPU_USE_REPORT.md: the cores the page sees, the sim workers it started (none when the month runs natively),
-      // and how many times the page itself fetched the typed WebAssembly
+      // Native months use no page workers. Do not query the retired
+      // TypeScript helper pool or count this as native engine threads.
       page_cores: navigator.hardwareConcurrency ?? null,
-      sim_helpers: (window as unknown as { __sim?: { helpers: () => number } }).__sim?.helpers() ?? null,
+      sim_helpers: 0,
       page_wasm_fetches: performance.getEntriesByType("resource").filter((e) => e.name.includes("engine_rs_bg.wasm")).length,
     };
   });

@@ -22,7 +22,8 @@ $ErrorActionPreference = "Stop"
 # numbers written with a dot, whatever the PC's language (the samples are a CSV)
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 if (-not (Test-Path $Exe)) { Write-Host "GodotPanelsTest.exe is not here: run this from the game's folder." -ForegroundColor Red; exit 1 }
-$stamp = Get-Date -Format "yyyy-MM-dd_HH-mm"
+$stamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
+$script:failed = $false
 $dir = Join-Path (Get-Location) "bench-$stamp"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
@@ -102,7 +103,18 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
     $tail = Get-Content $log -Tail 1 -ErrorAction SilentlyContinue
     if ($tail) { Write-Host ("   {0,5:N0} s  {1}" -f ((Get-Date) - $t0).TotalSeconds, ($tail.Substring(0, [Math]::Min(110, $tail.Length)))) }
   }
-  if (Test-Path $json) { Write-Host "   saved $json" -ForegroundColor Green } else { Write-Host "   no results file: see $log" -ForegroundColor Yellow }
+  try {
+    $result = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($result.page.error) { throw $result.page.error }
+    if (-not $result.finished -or -not $result.page.startup -or $result.page.startup.load_error) {
+      throw "Incomplete startup or interrupted run. See $log"
+    }
+    if ($result.cfg.cam -ne "none" -and -not $result.page.camera.Count) { throw "No camera passes were recorded." }
+    Write-Host "   saved $json" -ForegroundColor Green
+  } catch {
+    $script:failed = $true
+    Write-Warning "Benchmark failed: $_"
+  }
 }
 
 $size = "--pcbench-seed=$Seed"
@@ -119,4 +131,8 @@ if ($Quick) {
 $zip = "$dir.zip"
 Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force
 Write-Host ""
+if ($script:failed) {
+  Write-Host "INCOMPLETE. Send this diagnostic zip back: $zip" -ForegroundColor Yellow
+  exit 1
+}
 Write-Host "DONE. Send this file back: $zip" -ForegroundColor Green

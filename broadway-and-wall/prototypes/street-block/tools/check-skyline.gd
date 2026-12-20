@@ -61,7 +61,7 @@ func check_midrise() -> void:
 		var seed := Color(0.1,0.2 if split else 0.7,0.1)
 		world._city_terraces(decks,Vector2.ZERO,Vector2(3.4,0),10,28.4,seed,Color.WHITE)
 		var guards = decks.surf[world.terrace_glass].v
-		assert(guards.size()==6*3*6*(2 if split else 1))
+		assert(guards.size()==6*3*4*(2 if split else 1))
 		for point in guards:
 			assert(point.x>=3.39 and point.x<=30.61)
 			assert(point.y>7 and point.y<28.4)
@@ -324,7 +324,7 @@ func run() -> void:
 		world.finish_batch.clear()
 		world._avenue_bays(face,Vector2.ZERO,edge,0.0,96.0,family,Color.WHITE,Color.WHITE,Color.WHITE,Color.WHITE)
 		var glass: Dictionary = face.surf[world.wall_mat]
-		assert(glass.v.size()==24)
+		assert(glass.v.size()==16 and glass.idx.size()==24)
 		for point in glass.v:
 			assert(point.y>=7.09 and point.y<96.0 and point.x>=0.0 and point.x<=0.83)
 		assert(glass.n[0].z*glass.n[6].z<0.0)

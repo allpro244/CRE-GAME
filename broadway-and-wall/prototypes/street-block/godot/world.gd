@@ -2275,7 +2275,15 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		# Average the actual wall finish and glass in linear light.
 		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
 		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
-	var c1 := Color(bc.r, bc.g, bc.b, wear)
+	# CUSTOM1 is float, so keep the continuous 0..1 facade wear and
+	# separate class bands two units apart. Missing grade stays neutral.
+	var band := 0
+	if base<0.5:
+		match finish.get("grade",""):
+			"C": band=1
+			"A": band=2
+			"Trophy": band=3
+	var c1 := Color(bc.r, bc.g, bc.b, wear+2.0*band)
 	if gk < 0:
 		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
 	var rake: Dictionary = skyline_roofs.get(bbl,{}) if vid>=0 and not player_windows else {}

@@ -62,6 +62,29 @@ func _initialize() -> void:
 		assert(s._fits(Streets._rect(p[0],p[1],p[2],p[3]),lot,s._lot_footprints("x")+[court]))
 	w.dyn.x.product="flex"
 	assert(s._yard("x").parts.size()<yard.parts.size())
+	# Rotated yards, both gate orientations, all widths and the smallest
+	# and largest supported runs. All cargo stays inside the fence.
+	var axis := Vector2.RIGHT.rotated(0.78)
+	for wide in [8.5,11.0,15.0]:
+		for length in [14.0,22.0,35.0]:
+			for right in [true,false]:
+				var seen := {}
+				var bounds := Streets._rect(Vector2.ZERO,axis,wide,length)
+				for product in ["flex","manufacturing","bulk","shallowbay",""]:
+					var parts := []
+					var items := []
+					s._stock(parts,items,Vector2.ZERO,axis,wide,length,product,right,33)
+					assert(not parts.is_empty())
+					var again := []
+					s._stock(again,[],Vector2.ZERO,axis,wide,length,product,right,33)
+					assert(again==parts)
+					seen[hash(parts)]=true
+					for part in parts:
+						var r := Streets._rect(part[0],part[1],part[2],part[3])
+						assert(Geometry2D.clip_polygons(r,bounds).is_empty())
+						for corner in r:
+							assert((corner.dot(axis) if right else wide-corner.dot(axis))>5.5)
+				assert(seen.size()>=3)
 	w.free()
 	print("PASS site geometry")
 	quit()

@@ -38,11 +38,6 @@ fn caps_of(c: &Value) -> (Option<f64>, Option<f64>, Option<f64>) {
     (cap_ok(&c["free"]).map(round1), cap_ok(&c["ti"]).map(round1), cap_ok(&c["maxSf"]).filter(|v| *v > 0.0).map(round))
 }
 
-/// A letter respondLOI cannot answer in Rust: a pre-lease is priced as the building it will be (development).
-fn prelease_letter(s: &GameState, id: f64) -> bool {
-    s.lois.iter().any(|l| l.id.0 == id && l.kind.as_str() == "prelease")
-}
-
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     // every arm drops monthReserve itself where TypeScript clones (`cloned`), so a success keeps the state as left
     run_arm(name, s, a).map(|o| if o.err.is_none() { Outcome { keep: true, ..o } } else { o })
@@ -53,7 +48,6 @@ fn run_arm(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // respondLOI(s, parcels, id, action, _fund, counter?)
         "respondLOI" => {
             let id = arg_num(a, 0).unwrap_or(f64::NAN);
-            if prelease_letter(s, id) { return None; }
             let action = match arg_str(a, 1) { "accept" => respond::Action::Accept, "counter" => respond::Action::Counter, _ => respond::Action::Pass };
             let c = arg_obj(a, 3);
             let counter = if c.is_object() {
@@ -285,4 +279,79 @@ fn desk(s: &mut GameState) {
         let mut snap = lots::TownSnap::new(s, p);
         autolease::auto_lease_desk(s, p, &mut snap);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn office_prelease() -> GameState {
+        let mut s = crate::creation::open_game(42.0, 100.0, None, None, None).unwrap();
+        crate::state::load_parcels(&json!({"A": {
+            "bbl":"A", "address":"36 North Front St", "borough":"1", "block":"1", "lot":"1",
+            "zoneDist":"C", "farMaxComm":10, "farMaxRes":0, "bldgClass":"V", "district":"1",
+            "class":"land", "lotArea":5000, "bldgArea":0, "floors":0, "yearBuilt":0, "unitsRes":0,
+            "assessedLand":100000, "assessedTotal":100000, "demandScore":1, "landPsf":20,
+            "landPsfHistory":[], "imputed":[], "centroid":[0,0]
+        }}).to_string()).unwrap();
+        s.holdings.set("A", serde_json::from_value(json!({
+            "bbl":"A", "boughtM":0, "costBasis":100000, "loan":null,
+            "condition":"good", "tenants":[], "cfHistory":[]
+        })).unwrap());
+        s.developments.set("A", serde_json::from_value(json!({
+            "bbl":"A", "use":"office", "mix":{"office":1}, "sf":40000, "floors":8,
+            "costTotal":10000000, "hardCost":8000000, "contract":"gmp", "contingency":0,
+            "contingencyUsed":0, "commitment":0, "drawn":0, "loanBalance":0, "interestReserve":0,
+            "reserveUsed":0, "equityBudget":10000000, "equitySpent":0, "ratePct":6,
+            "startM":0, "deliverM":12, "baseMonths":12, "events":0
+        })).unwrap());
+        s.lois.push(serde_json::from_value(json!({
+            "id":1, "bbl":"A", "kind":"prelease", "use":"office", "name":"Acme", "sector":"law",
+            "credit":1, "sf":5000, "rentPsf":60, "termM":60, "tiPsf":50, "freeM":1,
+            "net":false, "expiresM":2, "deliverM":12
+        })).unwrap());
+        s
+    }
+
+    fn respond(s: &mut GameState, args: Value) -> Value {
+        let result = super::super::answer("respondLOI", s, &args.to_string()).unwrap();
+        serde_json::from_str(result.split_once('\u{1}').unwrap().0).unwrap()
+    }
+
+    #[test]
+    fn office_prelease_records_terms_without_funding_before_delivery() {
+        for (args, rent) in [(json!([1,"accept"]), 60.0), (json!([1,"counter",false,{"rentPsf":55,"tiPsf":50}]), 55.0)] {
+            let mut s = office_prelease();
+            let (cash, debt) = (s.cash, s.loc.balance);
+            let result = respond(&mut s, args);
+            assert!(result.get("err").is_none(), "{result}");
+            if rent == 60.0 {
+                assert_eq!(result["msg"], "Pre-lease agreed — Acme moves in when 36 North Front St delivers, Jan 2001. 15% pre-leased.");
+            }
+            let signed = s.developments.get("A").unwrap().signed.as_ref().unwrap();
+            assert_eq!(signed.len(), 1);
+            assert_eq!(signed[0].loi.as_ref().unwrap().rentPsf.0, rent);
+            assert!(s.lois.is_empty());
+            assert!(s.holdings.get("A").unwrap().tenants.is_empty());
+            assert_eq!(s.cash.0, cash.0);
+            assert_eq!(s.loc.balance.0, debt.0);
+        }
+    }
+
+    #[test]
+    fn office_prelease_handles_refusal_pass_and_missing_project() {
+        let mut s = office_prelease();
+        s.lois[0].sf = JsNum(50000.0);
+        assert!(respond(&mut s, json!([1,"accept"]))["err"].as_str().unwrap().contains("still unlet"));
+        assert_eq!(s.lois.len(), 1);
+        assert_eq!(respond(&mut s, json!([1,"decline"]))["msg"], "Passed.");
+        assert!(s.lois.is_empty());
+        assert!(s.developments.get("A").unwrap().signed.is_none());
+
+        let mut s = office_prelease();
+        s.developments.remove("A");
+        assert_eq!(respond(&mut s, json!([1,"accept"]))["err"], "That building is no longer under construction.");
+        assert!(s.lois.is_empty());
+    }
 }

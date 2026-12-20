@@ -16,8 +16,8 @@ import { siteOutline, ringCentroid } from "@/map/real/siteRing";
 import { SIGNATURE_BY_KEY, type SignatureKey } from "@/godot/signature/signature";
 import { signaturePlan, type SigPlan } from "@/godot/signature/plan";
 import { SIGNATURE_FORMS, formFits } from "@/godot/signature/signature";
-import { drawn, styleOf } from "@/godot/facades";
-import { FAMILY_SPECS, VARIANTS, familyFor } from "@/design/facades";
+import { drawn, styleOf, streetFacade } from "@/godot/facades";
+import { FAMILY_SPECS, VARIANTS } from "@/design/facades";
 // the pattern book's elevations join the catalogue (FAMILY_SPECS) only once this has run
 import "@/map/real/patternbook/register";
 import type { BuildingDesign } from "@/shared/engineTypes";
@@ -270,7 +270,7 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
   const ring = schemeFootprint(lot, it.cov ?? 0, centreOf(L, it.bbl, lot)) as P2[];
   const h = Math.max(3, it.heightM);
   const year = it.year && it.year > 1800 ? it.year : 2000;
-  let fam = familyFor(it.cls, year, h, hash01(keyOf(it.bbl) ^ 0x3c1f, L.seed));
+  let fam = streetFacade(it.bbl, it.cls, year, Math.round(h / 3.55));
   const k = keyOf(it.bbl);
   const d = it.design;
   const formKey = d?.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;

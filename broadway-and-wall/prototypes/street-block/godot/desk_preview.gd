@@ -142,6 +142,8 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> void:
 	distance /= clampf(float(view.zoom),0.55,3.5)
 	camera.far = distance + bounds.size.length()*25.0+100.0
 	camera.near = maxf(0.05,distance*0.0005)
+	# Frame the original bounds first so panning never changes the zoom.
+	center.y += bounds.size.y * clampf(float(view.get("pan",0.0)),-0.5,0.5)
 	camera.look_at_from_position(center+axis*distance,center)
 	light.directional_shadow_max_distance = distance+bounds.size.length()
 	highlight(view.get("tier",[]))

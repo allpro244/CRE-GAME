@@ -230,3 +230,9 @@ went from 1,887 to 1,793 calls and 7,489,235 to 7,512,261 primitives. July fair 
 6,891,825 to 6,914,851 primitives. Distant trees use 50 triangles instead of 32 in one surface
 instead of two. The extra geometry separates branches and foliage and restores the pond edge.
 The next check is motion through 700 m on Forward+ hardware. These stills do not measure GPU time.
+
+## Build desk roof and camera studies
+
+The picker checks the facade at the roofline, including an upper band. Recheck the automatic choices in `streetFacade` when changing `world.gd`'s `_family` pools or lot hash. The two implementations agreed on 504 combinations of lot, use, era and height. The desk validation harness covers saved finishes and colorways. The skyline harness checks tint at topping out and delivery, and the preview harness checks vertical camera travel without a rebuild.
+
+Local studies in `Build-desk-studies.html` compare a 17-floor, 60.35 m office on a 20 m square footprint with Park Avenue Bronze in carbon and a green roof. Godot 4.7.2 Compatibility on llvmpipe, 416 × 470, azimuth −0.67, elevation 0.10 radians, sun rotation (−40°, −35°, 0°). The original and tinted Slender lantern each used 35 draws and 21,238 primitives. The original and tinted Square lantern each used 35 draws and 21,286 primitives. Close views used 3.2× zoom. Next check right-drag at high zoom in the Windows WebView with Forward+ and moving shadows.

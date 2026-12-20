@@ -1,10 +1,11 @@
+import { schemeDrag, schemeHint } from "./schemeDrag";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { closeDeskPreview, requestDeskPreview } from "@/godot/bridge";
 import { START_YEAR } from "@/shared/types";
 import { useStore, type DesignPreview } from "@/state/store";
 
 const PREVIEW_MAX_FPS = 240;
-const framed = { el: 0.42, az: -0.9, zoom: 1 };
+const framed = { el: 0.42, az: -0.9, zoom: 1, pan: 0 };
 type Camera = typeof framed & { spin: boolean };
 type Move = (change: Partial<Camera>) => void;
 
@@ -49,7 +50,6 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   useEffect(() => {
     const host = box.current!;
     const camera = { ...framed, spin: true };
-    let drag: { x: number; y: number; id: number } | undefined;
     let pending = false, dirty = true, stopped = false;
     let last = -Infinity, next = 0, timeout = 0;
     let cancel: (() => void) | undefined;
@@ -83,7 +83,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       timeout = window.setTimeout(fail, 8000);
       try {
         cancel = requestDeskPreview(p, {
-          az: camera.az, el: camera.el, zoom: camera.zoom,
+          az: camera.az, el: camera.el, zoom: camera.zoom, pan: camera.pan,
           width: Math.max(64, Math.round(w * scale)), height: Math.max(64, Math.round(h * scale)),
           tier: tier ? [tier.f0, tier.f1] : undefined,
         }, (jpeg) => {
@@ -107,19 +107,14 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       schedule();
     };
     move.current = go;
-    const down = (e: PointerEvent) => {
-      drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
-      host.setPointerCapture(e.pointerId);
-      go({ spin: false });
-    };
-    const orbit = (e: PointerEvent) => {
-      if (drag?.id !== e.pointerId) return;
-      go({ az: camera.az - (e.clientX - drag.x) * 0.008,
-        el: Math.max(0.03, Math.min(1.45, camera.el + (e.clientY - drag.y) * 0.006)) });
-      drag.x = e.clientX;
-      drag.y = e.clientY;
-    };
-    const up = (e: PointerEvent) => { if (drag?.id === e.pointerId) drag = undefined; };
+    const releaseDrag = schemeDrag(host, () => go({ spin: false }), (dx, dy, pan) => {
+      if (pan) {
+        const delta = 1.3 * dy / (Math.max(1, host.clientHeight) * camera.zoom);
+        go({ pan: Math.max(-0.5, Math.min(0.5, camera.pan + delta)) });
+      } else {
+        go({ az: camera.az - dx * 0.008, el: Math.max(0.03, Math.min(1.45, camera.el + dy * 0.006)) });
+      }
+    });
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       go({ zoom: Math.max(0.55, Math.min(3.5, camera.zoom * Math.exp(-e.deltaY * 0.0012))) });
@@ -128,22 +123,17 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
     const resize = new ResizeObserver(refresh);
     resize.observe(host);
     document.addEventListener("visibilitychange", refresh);
-    host.addEventListener("pointerdown", down);
-    host.addEventListener("pointermove", orbit);
-    host.addEventListener("lostpointercapture", up);
     host.addEventListener("wheel", wheel, { passive: false });
     schedule();
     return () => {
       stopped = true;
       window.clearTimeout(next);
       window.clearTimeout(timeout);
+      releaseDrag();
       cancel?.();
       closeDeskPreview();
       resize.disconnect();
       document.removeEventListener("visibilitychange", refresh);
-      host.removeEventListener("pointerdown", down);
-      host.removeEventListener("pointermove", orbit);
-      host.removeEventListener("lostpointercapture", up);
       host.removeEventListener("wheel", wheel);
     };
   }, []);
@@ -152,7 +142,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const year = p?.year ?? START_YEAR + Math.floor(month / 12);
   return (
     <div className="scheme-viewer" style={{ position: "relative", marginBottom: fill ? 0 : 8, height }}>
-      <div ref={box} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
+      <div ref={box} title={schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
           style={{ display: loaded ? "block" : "none", width: "100%", height: "100%" }} />}

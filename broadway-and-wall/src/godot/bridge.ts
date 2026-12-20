@@ -70,7 +70,7 @@ export function closeDeskPreview() {
 }
 
 export function requestDeskPreview(p: DesignPreview,
-  view: { az: number; el: number; zoom: number; width: number; height: number; tier?: [number, number] },
+  view: { az: number; el: number; zoom: number; pan: number; width: number; height: number; tier?: [number, number] },
   callback: (jpeg: string | null) => void): () => void {
   const id = ++deskId;
   const game = useStore.getState().game;

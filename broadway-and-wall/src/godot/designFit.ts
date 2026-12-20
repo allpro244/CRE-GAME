@@ -65,6 +65,53 @@ export const crownFits = (crown: string | undefined, floors: number) => {
   return !!c && floors >= c.minFloors;
 };
 
+// A top band replaces the last two floors in world.gd. Its material, not
+// a second finish at street level or between bays, meets the roof.
+export function roofFacade(d: BuildingDesign, family?: string) {
+  const front = d.facade ?? family;
+  if (d.second?.at === "top" && styleOf(front)?.group !== "glass")
+    return secondaryFacade(d.second.facade) ?? front;
+  return front;
+}
+
+// Match the city's architectural families (_skyline_profile in world.gd).
+// Until a lot resolves Street's choice, defer the style check to fitPlate.
+export function topMatches(key: string, facade?: string): boolean {
+  const style = styleOf(facade);
+  if (!style) return true;
+  const { group, key: family } = style;
+  const historic = group === "ornament" || group === "street";
+  const glazed = group === "glass" || ["fluted","sculpted","veil","madison","avenue","terraces"].includes(family);
+  switch (key) {
+    case "breuerSummit": return family === "breuer";
+    case "offsetPlant": return ["waffle","breuer","madison","avenue","lincoln","recessed"].includes(family) || group === "works";
+    case "highPlant":
+    case "wafflePenthouse": return family === "waffle" || family === "recessed";
+    case "harborCrown": return group === "glass";
+    case "avenueLantern": return family === "avenue";
+    case "skylineCrown": return ["artdeco","gothic","brooklyntower"].includes(family);
+    case "skylineLantern":
+    case "lantern":
+    case "slant": return glazed;
+    case "pinnacles": return family === "gothic" || family === "roman";
+    case "ziggurat": return ["artdeco","gothic","brooklyntower","fluted","parkstone"].includes(family);
+    case "chateau":
+    case "mansard": return historic || family === "parkstone";
+    case "gambrel": return group === "street";
+    case "gable":
+    case "hip": return historic || group === "works" || ["sutton","rivercourt","kent"].includes(family);
+    case "sawtooth": return group === "works" || family === "kent";
+    case "shed": return !historic;
+    default: return true; // Flat finishes and neutral silhouettes work across periods.
+  }
+}
+
+function fitTop(d: BuildingDesign, family?: string) {
+  const facade = roofFacade(d, family);
+  if (d.roof && !topMatches(d.roof, facade)) delete d.roof;
+  if (d.crown && !topMatches(d.crown, facade)) delete d.crown;
+}
+
 // This pass touches only unpriced finishes. Preserve object identity when
 // nothing changed because the studio persists refitted designs by reference.
 export function fitFinishes(input: BuildingDesign, use: string, floors: number, product: boolean): BuildingDesign {
@@ -107,6 +154,7 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
       || floors < (d.second.at === "top" ? 4 : 2)) delete d.second;
     else if (facade !== d.second.facade) d.second = { ...d.second, facade };
   }
+  fitTop(d);
   const minimum = { flat: 1, frames: 1, bands: 2, balconies: 2, grid: 2, loggias: 3, bays: 4 };
   if (d.depth && floors < minimum[d.depth]) delete d.depth;
   if (d.depthAdd) {
@@ -123,9 +171,10 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
 export function fitPlate(input: BuildingDesign, fits: string[]): BuildingDesign {
   const d = { ...input };
   if (d.roof && !isDeck(d.roof) && d.roof !== "flat" &&
-      !fits.includes(d.roof === "mansard" ? "front:masonry" : "roof:" + d.roof)) delete d.roof;
+      (d.roof === "mansard" ? d.second?.at !== "top" && !fits.includes("front:masonry") : !fits.includes("roof:" + d.roof))) delete d.roof;
   if (d.corner === "tower" && !fits.includes("corner:tower")) delete d.corner;
   if (d.second && (fits.includes("front:glass") ||
       (d.second.at !== "top" && !fits.includes("second:bays")))) delete d.second;
-  return d.roof === input.roof && d.corner === input.corner && d.second === input.second ? input : d;
+  fitTop(d, fits.find(f => f.startsWith("fam:"))?.slice(4));
+  return d.crown === input.crown && d.roof === input.roof && d.corner === input.corner && d.second === input.second ? input : d;
 }

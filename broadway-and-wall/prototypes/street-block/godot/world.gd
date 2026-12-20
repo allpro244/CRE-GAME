@@ -1178,7 +1178,7 @@ func _load_finish_meshes() -> void:
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if library in ["district","terraced_plant"] or child.name in ["PW5","PWCityDeck1"]:
+				if library in ["district","terraced_plant","skyline","high_plant"] or child.name in ["PW5","PWCityDeck1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -4258,7 +4258,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		_dyn_kit(it, ring, fam, h, year, gk, balconies, loggias)
 		var crown := str(d.get("crown", ""))
 		if crown != "" and crown != "none" and not pitched:
-			_named_crown(mb, crown, top_ring, h, fam, tint, year)
+			_named_crown(mb, crown, top_ring, h, other if second.get("at")=="top" else fam, tint, year)
 		elif crown=="" and roof=="" and not pitched and ((floors>=20 and fam.get_slice("#",0) in TOWERS) or (floors>=9 and fam.get_slice("#",0) in POSTWAR)):
 			_tower_top(mb,top_ring,h,fam)
 		elif crown=="" and roof=="" and floors >= 4 and not pitched and not fam.begins_with("beaux"):
@@ -4531,7 +4531,7 @@ const DESK_CROWNS := {
 }
 const DESK_DECKS := {"membrane":0,"gravel":1,"tar":2,"green":3,"pavers":4}
 
-func _desk_crown(crown: String, ring: PackedVector2Array, top: float) -> void:
+func _desk_crown(crown: String, ring: PackedVector2Array, top: float, finish := Color.WHITE) -> void:
 	var spec: Array = DESK_CROWNS[crown]
 	var half_span: Vector2 = spec[1]
 	var plate := _ccw(ring)
@@ -4571,14 +4571,18 @@ func _desk_crown(crown: String, ring: PackedVector2Array, top: float) -> void:
 	if not finish_meshes.has(spec[0]): return
 	var mesh: Mesh = finish_meshes[spec[0]]
 	factor=minf(factor,top*0.28/mesh.get_aabb().size.y)
-	_finish(spec[0],g3(center.x,center.y,top),axis*factor,1.0,factor)
+	_finish(spec[0],g3(center.x,center.y,top),axis*factor,1.0,factor,finish)
 
 
 func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, fam: String, tint: Color, year: int) -> void:
-	if crown in DESK_CROWNS:
-		_desk_crown(crown,ring,top)
-		return
 	var si: Dictionary = style_info.get(fam, {})
+	if crown in DESK_CROWNS:
+		# Modulate the Blender materials per instance. Keep highlights on the
+		# metalwork even for carbon glass and deep bronze colourways.
+		var wall: Color = si.pal[0]
+		var finish := Color.WHITE.lerp(wall,0.68).linear_to_srgb()
+		_desk_crown(crown,ring,top,finish)
+		return
 	var fh: float = si.get("fh", 3.5)
 	var trim: Color = mb.desk_trim if mb.desk_trim.a>0 else si.get("trim", _lin("d8d2c4"))
 	var metal := _lin(["b8a26a", "9aa0a4", "c8b48a"][int(tint.b * 3.0) % 3])   # gilt, stainless, bronze
@@ -4607,7 +4611,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 			# a glazed box set back on the roof, lit from inside
 			var off := Geometry2D.offset_polygon(ring, -clamp(side * 0.22, 2.0, 6.0))
 			if not off.is_empty():
-				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, "harbor", tint, false, false, true, G_NONE, year)
+				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, fam if si.curtain else "harbor", tint, false, false, true, G_NONE, year)
 		"chateau":
 			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "65736e"][int(tint.g * 2.0) % 2]))
 		"pinnacles":

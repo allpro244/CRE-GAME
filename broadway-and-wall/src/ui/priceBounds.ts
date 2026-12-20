@@ -21,6 +21,11 @@ export function nicePriceStep(anchor: number): number {
   return 5_000;
 }
 
+/** Use the submitted amount for the slider endpoints and lender quotes too. */
+export function blindBidPrice(price: number): number {
+  return Math.max(1000, Math.round(Math.round(price) / 1000) * 1000);
+}
+
 export function formatUsdExact(n: number): string {
   if (!Number.isFinite(n)) return "—";
   const sign = n < 0 ? "−\u2060$" : "$";

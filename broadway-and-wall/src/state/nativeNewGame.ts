@@ -8,7 +8,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { nativeEngine } from "@/godot/engineClient";
-import { landed } from "@/iface/runtime";
+import { decodeNativeState } from "@/iface/runtime";
 
 export function nativeNewGameOn(): boolean {
   if (typeof window === "undefined" || !nativeEngine.ready()) return false;
@@ -41,7 +41,7 @@ export async function nativeNewGame(parcels: ParcelTable, runSeed: number, money
     const [, made] = split(await call("creation_json", `newGame\u0001${JSON.stringify([runSeed, money, setup ?? null, where ?? null, true])}`, "null"));
     const [state] = split(await call("creation_json", "firstListings\u0001[]", JSON.parse(made) as string));
     // a state back from Rust is a save read back (iface/runtime.ts landed)
-    return landed(JSON.parse(state) as GameState);
+    return decodeNativeState(state);
   } catch (e) {
     console.warn(`The native engine could not deal the game; dealing it on the page instead. ${String((e as Error)?.message ?? e).slice(0, 120)}`);
     return null;

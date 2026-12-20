@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = buildSync({
-  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver} from "./src/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer} from "./src/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
-const { nativeSpan, nativeHeld, forgetLaneTown, landed, reviver } =
+const { nativeSpan, nativeMonthAhead, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 async function scenario({ cap = 3, over = false, seen, split = false, interrupt, fail, fresh } = {}) {
@@ -80,6 +80,23 @@ await assert.rejects(scenario({ fail: true }), /tick failed/);
 assert.equal(nativeHeld.get(), null);
 console.log("Span stops, exports, cuts, invalidation and error recovery passed");
 
+// Dropping an obsolete preview must not send any more work to the second
+// thread, even if its replacement has already requested a new town.
+for (const cancelAt of ["parcels_load", "adjacency_load", "state_hold", "month_run_held", null]) {
+  forgetLaneTown(1);
+  const calls = [];
+  const preview = await nativeMonthAhead({ month: 0 }, {}, null, async name => {
+    calls.push(name);
+    if (name === cancelAt) forgetLaneTown(1);
+    if (name === "month_table") return "[]";
+    if (name === "month_run_held") return '{"at":null}';
+    if (name === "state_held") return '{"month":1}';
+    return "";
+  });
+  assert.equal(calls.at(-1), cancelAt ?? "state_held");
+  assert.equal(preview, cancelAt ? null : '{"month":1}');
+}
+
 const rs = createRequire(import.meta.url)(join(typedDir(), "engine_rs.js"));
 const load = name => gunzipSync(readFileSync("engine-rs/regress/" + name)).toString();
 const p = load("town0.parcels-6a0d2a4c.json.gz"), adj = load("town0.adjacency.json.gz");
@@ -106,8 +123,18 @@ const result = await nativeSpan(decode(start), JSON.parse(p), Object.keys(JSON.p
     if (name === "state_held") count++;
     return name === "iface_call" ? rs.iface_call(a, b, read) : rs[name](a, n);
   });
+assert.deepEqual(result.s, decode(text));
 assert.equal(result.months, months);
 assert.equal(result.key, expectedStop?.key);
 assert.equal(count, 1);
 assert.ok(rs.state_held() === text, "full held state must match the per-tick export path");
 console.log("Saved Rust game matched byte for byte after", months, "months");
+
+// Reloading the engine's wire text on the background lane must produce the
+// same Rust state as sending the UI's re-encoded snapshot.
+const wire = nativeStateText(result.s);
+assert.ok(wire === text, "reuse the final export");
+assert.equal(rs.state_hold(JSON.stringify(result.s, replacer)), "");
+const reencoded = rs.state_held();
+assert.equal(rs.state_hold(wire), "");
+assert.ok(rs.state_held() === reencoded, "both transfers must load identically");

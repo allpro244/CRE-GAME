@@ -39,7 +39,7 @@ function needEngine(): void {
  * (state/store.ts calls this a moment after `game` stops changing). Nothing without a native engine.
  */
 let nativeNext: { from: GameState; parcels: ParcelTable; p: Promise<string | null> } | null = null;
-function dropNativeGuess() {
+export function dropNativeGuess() {
   if (!nativeNext) return;
   nativeNext = null;
   forgetLaneTown(1);

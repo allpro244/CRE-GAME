@@ -48,35 +48,41 @@ export interface CashToClose {
  * quote is negative leverage and the purse covers the price.
  */
 export function pickBuyProduct(game: GameState, parcels: ParcelTable, bbl: string, price: number): string {
-  const rec = resolveRec(parcels, game, bbl);
-  const land = !rec || rec.class === "land" || !(rec.bldgArea > 0);
-  const live = PRODUCTS.filter((p) => !p.mezz && (land ? !onIncome(p) : onIncome(p)))
-    .map((p) => ({ p, q: buyQuote(game, parcels, bbl, price, p.id, 1) }))
-    .filter((x) => x.q.principal > 0)
-    .sort((a, b) => a.q.allInPct - b.q.allInPct);
-  if (!live.length) return "cash";
-  const ip = rec ? inPlace(rec, game, bbl, price) : null;
-  const goingInPct = price > 0 ? ((ip?.noi ?? 0) / price) * 100 : 0;
-  const allNegLev = goingInPct > 0 && live[0].q.allInPct > goingInPct;
-  const canCash = spendable(game, parcels).total >= Math.round(price * 1.02);
-  return allNegLev && canCash ? "cash" : live[0].p.id;
+  return purchaseQuotes(game, parcels, bbl, price).usual?.p.id ?? "cash";
 }
 
-export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, price: number): CashToClose {
-  const cash = buyQuote(game, parcels, bbl, price, "cash").equity;
+// The minimum cheque and the default product use the same lender responses.
+// Keep product order for ties on both equity and all-in rate.
+function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, price: number) {
   const rec = resolveRec(parcels, game, bbl);
   const land = !rec || rec.class === "land" || !(rec.bldgArea > 0);
-  let best: CashToClose = { cash, loan: null, lender: null, label: null, bridge: false, usual: null, usualLender: null, usualLabel: null };
+  type Quote = { p: typeof PRODUCTS[number]; q: ReturnType<typeof buyQuote> };
+  let best: Quote | null = null;
+  let usual: Quote | null = null;
   for (const p of PRODUCTS) {
     if (p.mezz || (land ? onIncome(p) : !onIncome(p))) continue;
     const q = buyQuote(game, parcels, bbl, price, p.id, 1);
     if (!(q.principal > 0)) continue;
-    if (best.loan === null || q.equity < best.loan) best = { ...best, loan: q.equity, lender: p.lender, label: p.label, bridge: !!p.bridge };
+    if (!best || q.equity < best.q.equity) best = { p, q };
+    if (!usual || q.allInPct < usual.q.allInPct) usual = { p, q };
   }
-  const id = pickBuyProduct(game, parcels, bbl, price);
-  const up = id === "cash" ? null : PRODUCTS.find((p) => p.id === id) ?? null;
-  if (up) best = { ...best, usual: buyQuote(game, parcels, bbl, price, up.id, 1).equity, usualLender: up.lender, usualLabel: up.label };
-  return best;
+  if (usual) {
+    const ip = rec ? inPlace(rec, game, bbl, price) : null;
+    const goingInPct = price > 0 ? ((ip?.noi ?? 0) / price) * 100 : 0;
+    const allNegLev = goingInPct > 0 && usual.q.allInPct > goingInPct;
+    if (allNegLev && spendable(game, parcels).total >= Math.round(price * 1.02)) usual = null;
+  }
+  return { best, usual };
+}
+
+export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, price: number): CashToClose {
+  const cash = buyQuote(game, parcels, bbl, price, "cash").equity;
+  const { best, usual } = purchaseQuotes(game, parcels, bbl, price);
+  return {
+    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null,
+    bridge: !!best?.p.bridge, usual: usual?.q.equity ?? null,
+    usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null,
+  };
 }
 
 export interface CloseShort extends CashToClose {

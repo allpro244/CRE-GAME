@@ -273,6 +273,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"eng-hello":
 			# the page's engine client asks once it listens, so a missed "eng-ready" is sent again
 			_send(eng.ready_message())
+		"eng-reads":
+			eng.handle_reads(m.calls)
 		"eng":
 			eng.handle(m)
 		"eng-month", "eng-log":

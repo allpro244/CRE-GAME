@@ -12,7 +12,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { AttentionItem, StopRuleData } from "@/shared/types/engine/sim";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { landed, replacer, reviver } from "@/iface/runtime";
+import { decodeNativeState, nativeStateText, parseEngineJson, replacer } from "@/iface/runtime";
 
 /** One call on an engine lane (the lane bound by the caller: godot/engineClient.ts nativeEngine.call). */
 export type EngineCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
@@ -85,21 +85,29 @@ async function playText(
   if (prev.gameOver) return null;
   const cuts = prev.cutOrder?.length ?? 0;
   const town = towns.get(lane), gen = laneGen.get(lane) ?? 0;
+  // A player action can invalidate the speculative month at any await.
+  // Stop before the next transfer, especially the full state in either direction.
+  const obsolete = () => lane === 1 && (laneGen.get(lane) ?? 0) !== gen;
   let still = lane === 0 && heldPage === prev;
   if (lane === 0) heldPage = null;
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts || town.gen !== gen) {
     towns.delete(lane);
     still = false;
     await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
+    if (obsolete()) return null;
     await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
+    if (obsolete()) return null;
     towns.set(lane, { table: parcels, adj: adjacency, cuts, gen });
   }
   table ??= JSON.parse(await ok(call("month_table"), "month_table")) as [string, string, string][];
+  if (obsolete()) return null;
   if (!still) {
-    const held = await call("state_hold", JSON.stringify(prev, replacer));
+    const held = await call("state_hold", nativeStateText(prev));
+    if (obsolete()) return null;
     if (held) throw new Error(`native state_hold: ${held.slice(0, 200)}`);
   }
   const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {})), "month_run_held")) as { at: number | null };
+  if (obsolete()) return null;
   if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a step Rust does not play`);
   return ok(call("state_held", ""), "state_held");
 }
@@ -145,7 +153,7 @@ export async function nativeRestoreCuts(s: GameState, parcels: ParcelTable, bbls
 
 /** The page's side of a month the engine played: the state from its text, the lots it cut in the page's table. */
 export async function finishNativeMonth(text: string, prev: GameState, parcels: ParcelTable, bbls: string[], call: EngineCall, lane = 0): Promise<GameState> {
-  const out = landed(JSON.parse(text, reviver) as GameState);
+  const out = decodeNativeState(text);
   if (cutCount(out) !== cutCount(prev)) {
     await adoptCuts(out, parcels, bbls, call);
     const town = towns.get(lane);
@@ -167,7 +175,7 @@ export function nativeMonthAhead(
 /** One read on the state lane 0 holds (iface_call): its answer, or null. */
 async function heldRead(call: EngineCall, name: string, args: unknown[]): Promise<unknown> {
   const got = await ok(call("iface_call", name, JSON.stringify(args, replacer), 0, true), name);
-  return JSON.parse(got.split("\u0001")[1] ?? "null", reviver);
+  return parseEngineJson(got.split("\u0001")[1] ?? "null");
 }
 
 /**
@@ -183,7 +191,7 @@ export async function nativeSpan(
   await nativeLaneTown(parcels, adjacency, s.cutOrder?.length ?? 0, call);
   if (heldPage !== s) {
     heldPage = null;
-    await ok(call("state_hold", JSON.stringify(s, replacer)), "state_hold");
+    await ok(call("state_hold", nativeStateText(s)), "state_hold");
     heldPage = s;
   }
   const town = towns.get(0);

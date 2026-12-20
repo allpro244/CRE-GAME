@@ -300,17 +300,14 @@
   position: relative; width: 36px; height: 20px; flex: none;
   border-radius: 999px; background: var(--surface-3, #d8d2c4);
   border: 1px solid var(--border-strong, var(--border));
-  transition: background 0.15s;
 }
 .app .switch-knob {
   position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
   border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  transition: transform 0.15s;
 }
 .app .switch.on { color: var(--pos, #2e7a3f); }
 .app .switch.on .switch-track { background: var(--pos, #2e7a3f); border-color: transparent; }
 .app .switch.on .switch-knob { transform: translateX(16px); }
-@media (prefers-reduced-motion: reduce) { .app .switch-track, .app .switch-knob { transition: none; } }
 
 /* ---------- stat strips balance their rows ----------------------------
    auto-fit put seven tiles on the first row and an orphan on the second
@@ -361,14 +358,6 @@
 .app .docket-nudge .docket-title { font-weight: 600; }
 /* Section heads are flex rows, so text-align alone never centred them. */
 .app .gameover-page .page-section { justify-content: center; text-align: center; }
-
-/* Same rule for the desk rooms: index.css faded them in from opacity 0, and a
-   stalled compositor showed a half-transparent desk over the map for most of
-   a second. Redefined here (the later @keyframes of a name wins). */
-@keyframes page-arrive {
-  from { opacity: 0.85; transform: translateY(7px) scale(0.995); }
-  to { opacity: 1; transform: none; }
-}
 
 /* ---------- bad values are red, in every grid ---------------------------
    `.app .grid .v` (0,3,0) outranked `.app .v-bad` (0,2,0), so every Row
@@ -425,17 +414,9 @@
 .app .modal > .modal-actions:not(:last-child) { bottom: 0; }
 .app .tstat-of.neg { color: var(--neg); font-weight: 600; }
 
-/* ---------- nothing arrives invisible -----------------------------------
-   Every entrance in the app faded in from opacity 0. When the compositor is
-   busy (the city renderer on a slower machine) an animation can sit at its
-   first frame for a beat, and the thing the player just opened — the ⌘K
-   palette, the parcel card, a toast, the AT RISK banner, a deal stage — is
-   not there. Redefined here (the last @keyframes of a name wins) to arrive
-   by motion from a visible state. */
-@keyframes panel-arrive { from { opacity: 0.85; transform: translateX(8px); } to { opacity: 1; transform: none; } }
-@keyframes dock-arrive { from { opacity: 0.85; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+/* Keep animated notices visible even if the city renderer stalls on the
+   first frame. Desks and panels open directly in their final position. */
 @keyframes rail-arrive { from { opacity: 0.85; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes stage-fade { from { opacity: 0.85; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes palette-arrive { from { opacity: 0.85; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @keyframes at-risk-arrive { from { opacity: 0.85; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @keyframes stamp {

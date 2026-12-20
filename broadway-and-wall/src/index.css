@@ -112,8 +112,6 @@ body {
   border: 1px solid rgba(96, 76, 34, 0.22); border-radius: var(--r-sm);
   padding: 6px 10px 6px 8px; cursor: pointer;
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: background 0.13s var(--ease), color 0.13s var(--ease),
-              border-color 0.13s var(--ease), box-shadow 0.13s var(--ease), transform 0.08s var(--ease);
 }
 .nav-back:hover:not(:disabled) { color: var(--ink); border-color: var(--gold); box-shadow: var(--edge-top), var(--lift-2); }
 .nav-back:active:not(:disabled) { transform: translateY(1px); }
@@ -173,7 +171,6 @@ body {
   border: 1px solid rgba(146, 110, 40, 0.22); border-radius: var(--r-md);
   padding: 9px 11px 10px; cursor: pointer; font: inherit; color: var(--ink);
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: border-color 0.13s var(--ease), box-shadow 0.13s var(--ease), transform 0.1s var(--ease);
 }
 .mkt-card:hover { border-color: var(--gold); box-shadow: var(--edge-top), var(--lift-2); transform: translateY(-1px); }
 .mkt-card-on {
@@ -345,7 +342,6 @@ body {
   border: 1px solid #191509; border-radius: var(--r-sm);
   padding: 7px 16px; cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.16), var(--lift-2);
-  transition: background 0.13s var(--ease), box-shadow 0.13s var(--ease), transform 0.08s var(--ease);
 }
 .advance-btn:hover {
   background: linear-gradient(to bottom, #554833, #302818);
@@ -359,8 +355,6 @@ body {
   border: 1px solid rgba(96, 76, 34, 0.22); border-radius: var(--r-sm);
   padding: 6px 10px; cursor: pointer;
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: background 0.13s var(--ease), color 0.13s var(--ease),
-              border-color 0.13s var(--ease), box-shadow 0.13s var(--ease), transform 0.08s var(--ease);
 }
 .lens-btn:hover { color: var(--ink); border-color: var(--gold); box-shadow: var(--edge-top), var(--lift-2); }
 .lens-btn:active { transform: translateY(1px); }
@@ -390,8 +384,6 @@ body {
   background: linear-gradient(to bottom, rgba(255, 253, 246, 0.94), rgba(238, 231, 212, 0.88));
   color: var(--ink); cursor: pointer;
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: background 0.13s var(--ease), border-color 0.13s var(--ease),
-              box-shadow 0.13s var(--ease), transform 0.08s var(--ease);
 }
 .btn:hover {
   border-color: var(--gold);
@@ -572,8 +564,6 @@ body {
   border: 1px solid rgba(96, 76, 34, 0.26); border-radius: var(--r-sm);
   padding: 6px 14px; cursor: pointer;
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: background 0.13s var(--ease), border-color 0.13s var(--ease),
-              box-shadow 0.13s var(--ease), transform 0.08s var(--ease);
 }
 .nav-btn:hover {
   border-color: var(--gold);
@@ -602,7 +592,6 @@ body {
   overflow-y: auto;
   padding: calc(var(--topbar-h, 91px) + 12px) 24px 40px;
   pointer-events: auto;
-  animation: page-arrive 0.18s var(--ease);
 }
 /* Dock kept inert — YearRail / future glance sheets may still want it. */
 .page-dock {
@@ -625,7 +614,6 @@ body {
   max-height: 100%;
   overflow-y: auto;
   padding: 20px 22px 26px;
-  animation: dock-arrive 0.22s var(--ease);
 }
 .page {
   max-width: var(--page-room);
@@ -1239,7 +1227,6 @@ html, body, #root { overflow-x: hidden; }
    information, so a reader who has asked for stillness loses nothing. */
 @media (prefers-reduced-motion: reduce) {
   .toast { animation: none; }
-  .nav-btn, .lens-btn, .btn, .advance-btn { transition: none; }
 }
 /* ---- the desk: capacity, the shortlist, and a read you cannot sharpen ----
    Two shapes carry this page and both of them are arguments.
@@ -1413,7 +1400,6 @@ html, body, #root { overflow-x: hidden; }
   border: 1px solid rgba(146, 110, 40, 0.55);
   background: linear-gradient(to bottom, rgba(247, 231, 197, 0.95), rgba(238, 216, 170, 0.85));
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: box-shadow 0.13s var(--ease), transform 0.1s var(--ease);
 }
 .start-continue:hover { box-shadow: var(--edge-top), var(--lift-2); transform: translateY(-1px); }
 .start-continue-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1487,7 +1473,6 @@ html, body, #root { overflow-x: hidden; }
   color: #fdf8ea; border: 1px solid #6e4419;
   background: linear-gradient(to bottom, #b4831f, #8a5f14);
   box-shadow: var(--edge-top), var(--lift-1);
-  transition: box-shadow 0.13s var(--ease), transform 0.1s var(--ease);
 }
 .start-go:hover { box-shadow: var(--edge-top), var(--lift-2); transform: translateY(-1px); }
 .start-go:disabled { opacity: 0.5; cursor: default; transform: none; }
@@ -1743,7 +1728,6 @@ html, body, #root { overflow-x: hidden; }
 .page {
   max-width: var(--page-room);
   border-top: 3px solid rgba(176, 127, 30, 0.78);
-  animation: page-arrive 0.2s var(--ease);
 }
 .page-backdrop .page {
   font-size: 14px;
@@ -1780,7 +1764,6 @@ html, body, #root { overflow-x: hidden; }
   border: 1px solid rgba(96, 76, 34, 0.18);
   border-radius: 50%;
   background: rgba(255, 253, 246, 0.52);
-  transition: color 0.13s var(--ease), background 0.13s var(--ease), border-color 0.13s var(--ease);
 }
 .page-close:hover {
   color: var(--ink);
@@ -1805,7 +1788,6 @@ html, body, #root { overflow-x: hidden; }
 .tbl tbody tr:hover td { background-color: rgba(47,122,114,0.09); }
 .panel {
   border-top: 3px solid rgba(176, 127, 30, 0.72);
-  animation: panel-arrive 0.18s var(--ease);
 }
 .modal {
   background: linear-gradient(to bottom, rgba(250, 247, 238, 0.98), rgba(242, 235, 217, 0.97));
@@ -1856,14 +1838,6 @@ html, body, #root { overflow-x: hidden; }
 :where(button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid #d19a32;
   outline-offset: 2px;
-}
-@keyframes page-arrive {
-  from { opacity: 0; transform: translateY(7px) scale(0.995); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes panel-arrive {
-  from { opacity: 0; transform: translateX(8px); }
-  to { opacity: 1; transform: translateX(0); }
 }
 
 @media (max-width: 1280px) {
@@ -2009,22 +1983,13 @@ html, body, #root { overflow-x: hidden; }
   color: var(--ink);
   border-bottom-color: var(--gold);
 }
-.deal-stage { animation: stage-fade 0.16s var(--ease); }
 
 .advance-pulse {
   animation: advance-glow 0.9s var(--ease) infinite;
 }
 
-@keyframes dock-arrive {
-  from { opacity: 0; transform: translateX(14px); }
-  to { opacity: 1; transform: translateX(0); }
-}
 @keyframes rail-arrive {
   from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes stage-fade {
-  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes advance-glow {
@@ -2033,7 +1998,7 @@ html, body, #root { overflow-x: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page, .panel, .page-dock .page, .year-rail, .deal-stage { animation: none; }
+  .year-rail { animation: none; }
   .advance-pulse { animation: none; }
 }
 
@@ -2356,7 +2321,6 @@ html, body, #root { overflow-x: hidden; }
   border: 1px solid rgba(96, 76, 34, 0.2);
   background: rgba(255, 253, 246, 0.6);
   color: var(--ink-dim); cursor: pointer; white-space: nowrap;
-  transition: color 0.12s var(--ease), border-color 0.12s var(--ease), background 0.12s var(--ease);
 }
 .page-nav-chip:hover { color: var(--ink); border-color: rgba(96, 76, 34, 0.45); }
 .page-nav-chip.on {
@@ -2638,7 +2602,6 @@ html, body, #root { overflow-x: hidden; }
 .view-chip {
   font: inherit; font-size: 12.5px; color: var(--text-3);
   padding: 5px 12px; border: 0; border-radius: 7px; background: transparent; cursor: pointer;
-  transition: color 0.12s var(--ease), background 0.12s var(--ease);
 }
 .view-chip:hover { color: var(--text); }
 .view-chip.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }

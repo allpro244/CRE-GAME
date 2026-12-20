@@ -26,7 +26,6 @@
   border-right: 1px solid var(--border);
   box-shadow: var(--shadow-1);
   pointer-events: auto;
-  transition: width 180ms var(--ease);
 }
 .app .siderail-compact { width: var(--rail-w-compact); }
 
@@ -610,7 +609,6 @@
 @media (max-width: 1599px) { .app .vital-extra { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .app .siderail, .app .rail-item { transition: none; }
   .app .advance-pulse { animation: none; }
 }
 

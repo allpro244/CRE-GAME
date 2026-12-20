@@ -8,6 +8,7 @@
 // player's custom stack included), so Godot draws the tiers the pro forma priced; `fp` is the
 // footprint it stands on. A building delivered in the last three months flies opening bunting.
 import { finish } from "./finishes";
+import { siteDetails } from "./siteDetails";
 import { secondaryFacade } from "./facades";
 import type { DesignPreview } from "@/state/store";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
@@ -21,6 +22,7 @@ type LL = [number, number];
 /** The design fields Godot reads (world.gd _dyn_building). */
 export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim">;
 export interface DynItem {
+  product?: string; stalls?: number;
   finish?: ReturnType<typeof finish>;
   bbl: string; cls: string; h: number; floors: number; year: number;
   cons?: boolean; prog?: number; stopped?: boolean; cov?: number;
@@ -114,7 +116,7 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
     const dM = game.holdings[bbl]?.deliveredM;
     const fresh = dM !== undefined && game.month - dM <= 3;
     // a teardown leaves {bldgArea: 0}: an empty lot, drawn as nothing on it
-    const it: DynItem = { bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
+    const it: DynItem = { ...siteDetails(b), bbl, cls: b.class, h: (b.bldgArea ?? 1) > 0 ? b.floors * FLOOR_M : 0, floors: b.floors, year: b.yearBuilt || nowYear, cov: b.cov };
     if (fresh) it.fresh = true;
     if (b.mix) it.shops = (b.mix.retail ?? 0) > 0.001;
     out.push(it.h > 0 ? designed(it, b.design, lots, b.cov, b.class, seed) : it);

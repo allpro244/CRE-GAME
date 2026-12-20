@@ -86,6 +86,7 @@ void fragment() {
 	}
 	col *= 1.0 + (n1 - 0.5) * var_amt + (n2 - 0.5) * var_amt * 0.5;
 	if (road > 0.5) {
+		if (UV2.y < -0.5) { col *= vec3(0.42,0.46,0.52); } // parking sealcoat
 		// repair patches: a rectangle in some cells of a 9 x 5.5 m grid, fresh tar or old
 		vec2 g = wp.xz / vec2(9.0, 5.5);
 		vec2 id = floor(g);
@@ -171,6 +172,9 @@ void fragment() {
 		float border = approach*(1.0-smoothstep(0.18,0.2+px.x,abs(x-2.6)));
 		float trim = 1.0-smoothstep(0.075,0.09+px.y,abs(mod(UV.y+2.4,4.8)-2.4));
 		col *= mix(vec3(0.90,0.94,1.0),vec3(1.48,1.41,1.29),walk);
+		float wear = (1.0-clamp(UV2.y,0.0,1.0));
+		float plaza_stain = smoothstep(0.36,0.66,texture(noise,wp.xz/6.7).r);
+		col *= mix(vec3(1.08),vec3(0.63,0.57,0.48),wear*(0.35+0.65*plaza_stain));
 		col *= 0.89+0.22*hash(floor(slab));
 		col *= 1.0-0.46*max(joint.x,joint.y);
 		col *= 1.0-0.56*max(border,trim*(1.0-walk)*0.63);

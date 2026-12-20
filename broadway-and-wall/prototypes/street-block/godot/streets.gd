@@ -2633,6 +2633,7 @@ func _lot_footprints(bbl: String) -> Array:
 
 var _payload_feet: Dictionary = {}   # bbl -> [PackedVector2Array]
 var _lot_cls: Dictionary = {}
+var _sites := {}
 
 func _index_lots() -> void:
 	for b in P["buildings"]:
@@ -2643,11 +2644,52 @@ func _index_lots() -> void:
 		_payload_feet[k].append(W._ring2(b["ring"]))
 	for p in P["parcels"]:
 		_lot_cls[str(p["bbl"])] = str(p["cls"])
+		if p.has("product"): _sites[str(p.bbl)]=p
+
+
+# The class sets the layout. Actual component condition drives wear,
+# independent of class, until the next finish update.
+func _finish(bbl: String) -> Dictionary:
+	return W.finishes.get(bbl,W.dyn.get(bbl,{}).get("finish",{}))
+
+func _condition(bbl: String) -> float:
+	var f := _finish(bbl)
+	return clampf((float(f.get("lobbyCondition",0.85))+float(f.get("facadeCondition",0.85)))*0.5,0,1)
+
+func _beds(bbl: String, parts: Array, front: Array, feet: Array, items: Array) -> void:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring[bbl])
+	var t: Vector2 = front[0].direction_to(front[1])
+	var v := -t.orthogonal()
+	var start := _walk_origin(bbl,front)
+	var grade: String = _finish(bbl).get("grade","B")
+	var premium := grade in ["Trophy","A"]
+	var length := minf(front[3]-3.6,10.0 if premium else 5.0)
+	if length<2.5 or grade=="C": return
+	var width := 2.4 if premium else 1.25
+	var health := _condition(bbl)
+	for x in [-3.5-width,3.5]:
+		var p: Vector2 = start+t*x+v*1.65
+		if not _fits(_rect(p,t,width,length),lot,feet): continue
+		var clear := true
+		for item in items:
+			var pos: Vector3 = item[1].origin
+			var delta := Vector2(pos.x,-pos.z)-p
+			if delta.dot(t)>-1 and delta.dot(t)<width+1 and delta.dot(v)>-1 and delta.dot(v)<length+1:
+				clear=false
+		if not clear: continue
+		_pad(parts,p,t,width,length,0.02,"",Color(0.39,0.37,0.32),0.18)
+		_pad(parts,p+t*0.19+v*0.19,t,width-0.38,length-0.38,0.21,"grass")
+		var count := maxi(1,int(length/2.0))
+		for j in count:
+			var q := p+t*width*0.5+v*length*(j+0.5)/count
+			var rot := Basis(Vector3.UP,_yaw_of(v))
+			var kind := "entry_garden" if premium and health>0.6 else "weeds_low"
+			items.append([kind,Transform3D(rot,g3(q.x,q.y,KERB_H+0.21)),Color(1,0.72+health*0.28,0.85)])
 
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = W.dyn.get(bbl, {})
-	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[])])]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash([d.get("fp",[]),d.get("tiers",[]),_finish(bbl),d.get("cons",false),d.get("product"),d.get("stalls"),d.get("floors")])]
 
 
 func dress_lot(bbl: String) -> void:
@@ -2690,9 +2732,13 @@ func _draw_pad(mb, part: Array) -> void:
 	var z: float = KERB_H+part[4]
 	if part[7]>0:
 		W._relief(mb,(r[2]+r[3])*0.5,part[1],0,part[2],z,z+part[7],part[3],part[6])
+		# A facade relief normally sits against a wall. Close its back here.
+		var n: Vector2 = -part[1].orthogonal()
+		var top: float = z+part[7]
+		mb.quad(W.band_mat,g3(r[2].x,r[2].y,z),g3(r[3].x,r[3].y,z),g3(r[3].x,r[3].y,top),g3(r[2].x,r[2].y,top),Vector3(n.x,0,-n.y),W.ZUV,Vector2.ZERO,part[6])
 	else:
 		var m = W.band_mat if part[5]=="" else _M[part[5]]
-		mb.quad(m,g3(r[0].x,r[0].y,z),g3(r[1].x,r[1].y,z),g3(r[2].x,r[2].y,z),g3(r[3].x,r[3].y,z),Vector3.UP,Array(r),Vector2.ZERO,part[6])
+		mb.quad(m,g3(r[0].x,r[0].y,z),g3(r[1].x,r[1].y,z),g3(r[2].x,r[2].y,z),g3(r[3].x,r[3].y,z),Vector3.UP,Array(r),Vector2(0,-1) if part[5]=="asphalt" else Vector2.ZERO,part[6])
 
 func _edges(bbl: String, feet: Array) -> Array:
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl,PackedVector2Array()))
@@ -2720,6 +2766,21 @@ func _edges(bbl: String, feet: Array) -> Array:
 			if _fits(_rect(p,t,2.5,reach-0.18),lot,feet):
 				_pad(parts,p,t,2.5,reach-0.18,0.024,"sidewalk")
 				linked=true
+				# Two front gardens with capped low walls, interrupted by the
+				# actual approach. Leave the return to the building open.
+				if reach>4.5:
+					var depth := minf(7.0,reach-2.4)
+					for side in [-1,1]:
+						var span := minf(22.0,start.distance_to(a if side<0 else b)-4.6)
+						if span<3: continue
+						var bed := start+v*1.2+t*(-span-1.65 if side<0 else 1.65)
+						if not _fits(_rect(bed,t,span,depth),lot,feet): continue
+						_pad(parts,bed,t,span,depth,0.028,"grass")
+						_pad(parts,bed,t,span,0.27,0.03,"",Color(0.32,0.20,0.14),0.47)
+						_pad(parts,bed-v*0.025,t,span,0.32,0.50,"",Color(0.59,0.55,0.46),0.09)
+						for end in [0.0,span-0.45]:
+							_pad(parts,bed+t*end-v*0.09,t,0.45,0.45,0.03,"",Color(0.4,0.26,0.19),0.73)
+							_pad(parts,bed+t*(end-0.025)-v*0.115,t,0.5,0.5,0.76,"",Color(0.62,0.57,0.46),0.10)
 			continue
 		# Leave ends open at corners. A service passage needs 3 m clear.
 		var p := a+t*1.65+v*0.09
@@ -2759,11 +2820,184 @@ func _footing(bbl: String) -> Array:
 	return parts
 
 
+# One or two banks around a six metre aisle. Leave the centre open from
+# the street to the storefront. Only draw whole modules on verified ground.
+func _parking(bbl: String, feet: Array) -> Dictionary:
+	var lot: PackedVector2Array = W._ccw(W.lot_ring[bbl])
+	var site: Dictionary = W.dyn.get(bbl,_sites.get(bbl,{}))
+	var limit := int(site.get("stalls",10000))
+	var fronts := _tower_setback(bbl,true)
+	while not fronts.is_empty():
+		var fr := _plaza_front(fronts)
+		fronts.erase(fr)
+		var t: Vector2 = fr[0].direction_to(fr[1])
+		var v := -t.orthogonal()
+		var width: float = fr[0].distance_to(fr[1])
+		var origin := _walk_origin(bbl,fr)+v*0.12
+		for rows in [2,1]:
+			var depth: float = 6.4+rows*5.4
+			if fr[3]<depth+2.2: continue
+			var count := mini(10,mini(floori((width-14.6)/5.4),floori(float(limit)/(2*rows))))
+			while count>=2:
+				var half := 5.6+count*2.7
+				var a := origin-t*half
+				if _fits(_rect(a,t,half*2,depth),lot,feet):
+					return _paint_parking(bbl,a,t,half,rows,count)
+				count-=1
+	return {}
+
+# Painted wheelchair symbol in the bay next to the striped access aisle.
+func _accessible(parts: Array, p: Vector2, t: Vector2, paint: Color) -> void:
+	var v := -t.orthogonal()
+	var c := p+t*1.25+v*2.15
+	for j in range(2,12):
+		var dir := t.rotated(j*TAU/12.0)
+		_pad(parts,c+dir*0.56,dir.rotated(PI*0.5+PI/12),0.31,0.115,0.052,"",paint)
+	_pad(parts,c-t*0.08+v*0.12,t,0.15,0.8,0.052,"",paint)
+	_pad(parts,c-t*0.13+v*0.99,t,0.26,0.26,0.052,"",paint)
+	_pad(parts,c+v*0.12,t,0.65,0.15,0.052,"",paint)
+	_pad(parts,c+t*0.48+v*0.2,(t*0.42-v).normalized(),0.74,0.14,0.052,"",paint)
+
+
+func _paint_parking(bbl: String, a: Vector2, t: Vector2, half: float, rows: int, count: int) -> Dictionary:
+	var parts := []
+	var items := []
+	var v := -t.orthogonal()
+	var depth := 6.4+rows*5.4
+	var paint := Color(0.34,0.32,0.26).lerp(Color(0.92,0.91,0.82),_condition(bbl))
+	_pad(parts,a,t,half*2,depth,0.028,"asphalt")
+	var lane := 5.4 if rows==2 else 0.0
+	for side in [-1,1]:
+		var x: float = 0.0 if side<0 else half*2-1.8
+		var grate := a+t*(x+0.45)+v*(lane+2.6)
+		_pad(parts,grate,t,0.9,1.2,0.038,"",Color(0.055,0.05,0.05))
+		for j in 6:
+			_pad(parts,grate+t*(0.1+j*0.14),t,0.05,1.2,0.044,"",Color(0.22,0.21,0.2))
+	for row in rows:
+		var rear := row==rows-1
+		var start := a+v*(depth-5.4 if rear else 0.0)
+		for side in [-1,1]:
+			var island := start+t*(0.07 if side<0 else half*2-1.73)
+			_pad(parts,island,t,1.66,5.35,0.03,"",Color(0.52,0.51,0.45),0.14)
+			_pad(parts,island+t*0.16+v*0.16,t,1.34,5.03,0.18,"grass")
+			var tree := island+t*0.83+v*2.65
+			items.append(["tree_pear_y",Transform3D(Basis(Vector3.UP,half+row),g3(tree.x,tree.y,KERB_H+0.18)),Color.WHITE])
+			var base := start+t*(1.8 if side<0 else half+3.8)
+			for j in count+1:
+				var p := base+t*(2.7*j)
+				_pad(parts,p,t,0.105,5.32,0.042,"",paint)
+				if j==count: continue
+				var access: bool = rear and side>0 and j==0
+				if access:
+					for k in 8:
+						var stripe := p+t*0.2+v*(0.12+k*0.6)
+						_pad(parts,stripe,(t+v*0.36).normalized(),2.35,0.12,0.042,"",paint)
+					continue
+				if rear and side>0 and j==1:
+					_accessible(parts,p,t,paint)
+					_pad(parts,p+t*0.12,t,2.55,5.28,0.037,"",Color(0.035,0.17,0.37))
+				_pad(parts,p+t*0.49+v*(4.55 if rear else 0.65),t,1.76,0.18,0.04,"",Color(0.64,0.6,0.5),0.12)
+	# Crosswalk from the access aisle to the storefront side.
+	for j in 9:
+		_pad(parts,a+t*(half+4.12)+v*(lane+0.18+j*0.71),t,1.95,0.34,0.044,"",paint)
+	return {"sig":_sig(bbl),"items":items,"parts":parts,"lawn":[],"stalls":rows*count*2-1}
+
+
+# Keep the dock face and its manoeuvring apron free. Try a perpendicular
+# side yard, starting at the dock end, with access parallel to the wall.
+func _industrial(bbl: String, feet: Array) -> Dictionary:
+	if feet.size()!=1: return {}
+	var lot: PackedVector2Array = W._ccw(W.lot_ring[bbl])
+	var ring: PackedVector2Array = W._ccw(feet[0])
+	var exposed := []
+	for i in ring.size(): exposed.append(true)
+	var docks: Dictionary = W._loading_faces(ring,lot,exposed,true)
+	if docks.is_empty(): return {}
+	var face: int = docks.keys()[0]
+	if docks[face]<6: return {}
+	var front := ring[face].direction_to(ring[(face+1)%ring.size()])
+	var site: Dictionary = W.dyn.get(bbl,_sites.get(bbl,{}))
+	var product: String = site.get("product","")
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[(i+1)%ring.size()]
+		var axis := a.direction_to(b)
+		if absf(front.dot(axis))>0.08: continue
+		var length := minf(35,a.distance_to(b)-2.0)
+		if length<14: continue
+		var right := front.dot(axis.orthogonal())>0
+		for width in [15.0,11.0,8.5]:
+			var t := front
+			var v := -t.orthogonal()
+			var p: Vector2 = (a+t*1.0 if right else b-t*(width+1.0))+v
+			if not _fits(_rect(p,t,width,length),lot,feet): continue
+			if not _fits(_rect(p-v*6,t,width,6),lot,feet): continue
+			return _storage(bbl,p,t,width,length,product,right)
+	return {}
+
+func _fence(items: Array, p: Vector2, t: Vector2, length: float) -> void:
+	var n := maxi(1,roundi(length/2.5))
+	var step := length/n
+	for j in n:
+		var q := p+t*(j+0.5)*step
+		var bs := Basis(Vector3.UP,_yaw_of(t))*Basis.from_scale(Vector3(step/2.5,1,1))
+		items.append(["chainlink",Transform3D(bs,g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
+
+func _storage(bbl: String, p: Vector2, t: Vector2, w: float, d: float, product: String, right: bool) -> Dictionary:
+	var parts := []
+	var items := []
+	var v := -t.orthogonal()
+	var edge := w-0.17 if right else 0.17
+	_pad(parts,p,t,w,d,0.028,"alley" if product!="manufacturing" else "forecourt")
+	_fence(items,p+t*edge+v*0.16,v,d-0.32)
+	_fence(items,p+t*0.16+v*(d-0.16),t,w-0.32)
+	_fence(items,p+t*(5.8 if right else 0.16)+v*0.16,t,w-5.96)
+	# Leave a 5.6 m opening between gateposts.
+	var stop := p+t*(0.35 if right else w-5.55)
+	_pad(parts,stop+v*0.42,t,5.2,0.22,0.04,"",Color(0.79,0.69,0.39))
+	for x in [0.13,5.55]:
+		_pad(parts,stop+t*(x-0.12)+v*0.2,t,0.18,0.18,0.03,"",Color(0.78,0.48,0.06),1.2)
+	if w>=11 and product!="flex":
+		var box := p+t*(6.15 if right else w-8.35)+v*0.65
+		_pad(parts,box,t,2.2,2.6,0.03,"",Color(0.55,0.51,0.42),1.22)
+		_pad(parts,box,t,2.2,2.6,1.25,"",Color(0.085,0.16,0.19),1.03)
+		for x in [0.0,1.06,2.12]:
+			_pad(parts,box+t*x-v*0.025,t,0.08,2.65,1.25,"",Color(0.55,0.51,0.42),1.03)
+		_pad(parts,box-t*0.18-v*0.18,t,2.56,2.96,2.28,"",Color(0.22,0.23,0.22),0.23)
+	var x := w-3.05 if right else 0.6
+	var n := mini(4,int((d-4.4)/6.6))
+	for j in n:
+		var a := p+t*x+v*(d-6.6*(j+1))
+		if product=="flex" or (product=="shallowbay" and j>0):
+			for k in 3:
+				var q := a+t*1.2+v*(1.0+k*1.7)
+				items.append(["pallet",Transform3D(Basis(Vector3.UP,_yaw_of(t)),g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
+			continue
+		var colors := [Color(0.34,0.105,0.045),Color(0.06,0.16,0.23),Color(0.48,0.45,0.35)]
+		var col: Color = colors[(j+absi(bbl.hash()))%3]
+		_pad(parts,a,t,2.42,6.05,0.03,"",col,2.54)
+		for k in 14:
+			var rib := a+v*(0.17+k*0.43)
+			_pad(parts,rib-t*0.035,t,2.49,0.085,0.14,"",col*1.14,2.47)
+		for k in [0.19,1.13,1.29,2.2]:
+			_pad(parts,a+t*k-v*0.045,t,0.045,0.065,0.12,"",Color(0.42,0.43,0.41),2.35)
+	if w>=11 and product!="flex":
+		for j in 4:
+			var q := p+t*(w-4.6 if right else 4.6)+v*(d-1.6-j*1.65)
+			items.append(["pallet",Transform3D(Basis(Vector3.UP,_yaw_of(t)),g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
+	return {"sig":_sig(bbl),"items":items,"parts":parts,"lawn":[]}
+
+
 func _yard(bbl: String) -> Dictionary:
 	var feet := _lot_footprints(bbl)
 	if not feet.is_empty():
-		var parts := _edges(bbl,feet)
+		var cls: String = W.dyn.get(bbl,{}).get("cls",_lot_cls.get(bbl,""))
+		if cls=="industrial": return _industrial(bbl,feet)
+		if cls=="retail":
+			var parking := _parking(bbl,feet)
+			if not parking.is_empty(): return parking
 		var fronts := _tower_setback(bbl)
+		var parts := [] if cls=="multifamily" and not fronts.is_empty() else _edges(bbl,feet)
 		if not fronts.is_empty():
 			var g := _open_ground(bbl)
 			if not g.is_empty():
@@ -2771,8 +3005,18 @@ func _yard(bbl: String) -> Dictionary:
 				var t: Vector2 = (main[1]-main[0]).normalized()
 				var origin := _walk_origin(bbl,main)
 				var frame := Transform2D(t,-t.orthogonal(),origin).affine_inverse()
-				return {"sig": _sig(bbl), "parts":parts, "items": _plaza_items(bbl, fronts), "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
-		return {"sig": _sig(bbl), "parts":parts, "items": _yard_items(bbl), "lawn": _yard_lawn(bbl)}
+				var items := _plaza_items(bbl,fronts)
+				_beds(bbl,parts,main,feet,items)
+				return {"sig": _sig(bbl), "condition":_condition(bbl), "parts":parts, "items": items, "lawn": [], "plaza": g, "frame":frame, "reach":main[3]+1.0}
+		var garden := _yard_items(bbl)
+		if cls=="multifamily":
+			for part in parts:
+				if part[5]!="sidewalk": continue
+				var walk := _rect(part[0],part[1],part[2],part[3])
+				for j in range(garden.size()-1,-1,-1):
+					var pos: Vector3 = garden[j][1].origin
+					if not _clear_of(Vector2(pos.x,-pos.z),[walk],0.85): garden.remove_at(j)
+		return {"sig": _sig(bbl), "parts":parts, "items": garden, "lawn": _yard_lawn(bbl)}
 	var d: Dictionary = W.dyn.get(bbl,{})
 	var cleared: bool = not d.is_empty() and not d.get("cons",false) and float(d.get("h",1))<=0.0
 	if cleared or (_lot_cls.get(bbl, "") == "land" and d.is_empty()):
@@ -2790,7 +3034,7 @@ func _yard(bbl: String) -> Dictionary:
 
 # An office tower (or any of eight floors and up) standing more than 4 m back from a street
 # line has a plaza in front: its street edges [a, b, out] if so, else [].
-func _tower_setback(bbl: String) -> Array:
+func _tower_setback(bbl: String, any_use := false) -> Array:
 	var cls: String = _lot_cls.get(bbl, "")
 	var floors := int(_lot_floors.get(bbl, 0))
 	var d: Dictionary = W.dyn.get(bbl, {})
@@ -2798,7 +3042,7 @@ func _tower_setback(bbl: String) -> Array:
 	if cls=="industrial": return []
 	if d.has("floors"):
 		floors = int(d["floors"])
-	if cls != "office" and floors < 8:
+	if not any_use and cls != "office" and floors < 8:
 		return []
 	var lot: PackedVector2Array = W._ccw(W.lot_ring.get(bbl, PackedVector2Array()))
 	var feet := _lot_footprints(bbl)
@@ -2919,7 +3163,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 	var mid := _walk_origin(bbl,main)
 	var width: float = main[0].distance_to(main[1])
 	for portion in [-0.20,0.20,-0.39,0.39,-0.30,0.30]:
-		if placed.size()>=4: break
+		if placed.size()>=(2 if _finish(bbl).get("grade")=="C" else 4): break
 		var offset: float = width*portion
 		if absf(offset)<4.0: continue
 		for inset in [clampf(main[3]*0.47,2.2,9.0),2.4,4.8]:
@@ -3252,7 +3496,7 @@ func _flush_yards() -> void:
 						var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
 						if which=="plaza":
 							var y := KERB_H+0.018
-							var reach := Vector2(yards[bbl].reach,0)
+							var reach := Vector2(yards[bbl].reach,yards[bbl].condition)
 							lmb.tri(gm,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(c2.x,c2.y,y),Vector3.UP,frame*a,frame*b,frame*c2,reach)
 						else:
 							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP,a,b,c2,Vector2(yards[bbl].get("mode",1),0))

@@ -27,6 +27,28 @@ func _initialize() -> void:
 	assert(y.parts.size()>=4)
 	for p in y.parts:
 		assert(s._fits(Streets._rect(p[0],p[1],p[2],p[3]),lot,feet))
+	w.dyn.x.cls="office"
+	w.set_finishes([{"bbl":"x","grade":"C","lobbyCondition":0.3,"facadeCondition":0.5}])
+	assert(is_equal_approx(s.yards.x.condition,0.4))
+	var basic: int = s.yards.x.parts.size()
+	w.set_finishes([{"bbl":"x","grade":"A","lobbyCondition":1.0,"facadeCondition":1.0}])
+	assert(s.yards.x.condition==1 and s.yards.x.parts.size()>basic)
+	w.dyn.x.cls="retail"
+	w.dyn.x.stalls=12
+	var parking: Dictionary = s._yard("x")
+	assert(parking.stalls>0 and parking.stalls<=12)
+	for p in parking.parts:
+		assert(s._fits(Streets._rect(p[0],p[1],p[2],p[3]),lot,feet))
+	w.dyn.x.stalls=0
+	assert(not s._yard("x").has("stalls"))
+	w.dyn.x={"h":10,"cls":"industrial","fp":[[4,17],[40,17],[40,41],[4,41]],"product":"bulk"}
+	var yard: Dictionary = s._yard("x")
+	assert(yard.parts.size()>30)
+	var court := Streets._rect(Vector2(5,1),Vector2.RIGHT,34,16)
+	for p in yard.parts:
+		assert(s._fits(Streets._rect(p[0],p[1],p[2],p[3]),lot,s._lot_footprints("x")+[court]))
+	w.dyn.x.product="flex"
+	assert(s._yard("x").parts.size()<yard.parts.size())
 	w.free()
 	print("PASS site geometry")
 	quit()

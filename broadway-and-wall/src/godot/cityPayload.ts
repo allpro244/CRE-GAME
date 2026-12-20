@@ -9,6 +9,7 @@
 import earcut from "earcut";
 import type { GeneratedCity } from "@/citygen/index.mjs";
 import { seamsOf } from "./seams";
+import { siteDetails } from "./siteDetails";
 
 type LL = [number, number];
 type Feature = { properties: Record<string, unknown>; geometry: { type: string; coordinates: unknown } };
@@ -27,7 +28,7 @@ function signedArea(r: [number, number][]): number {
 
 export interface CityPayload {
   source: { name: string; seed: number; origin: LL; extent: number[] };
-  parcels: { bbl: string; block: string; address: string; cls: string; district: string; landPsf: number; demand: number; assessed: number; lotArea: number; floors: number; year: number; ring: LL[] }[];
+  parcels: { bbl: string; block: string; address: string; cls: string; district: string; landPsf: number; demand: number; assessed: number; lotArea: number; floors: number; year: number; product?: string; stalls?: number; ring: LL[] }[];
   buildings: { bbl: string; cls: string; year: number; floors: number; base: number; height: number; tone: number; roof: number; deco: string; ring: LL[] }[];
   ground: Record<string, GroundPoly[]>;
   lines: Record<string, LL[][]>;
@@ -46,7 +47,7 @@ const POLY = new Set(["land", "shallows", "beach", "seawall", "rock", "marsh", "
 const LINE = new Set(["centerline", "zebra", "curb", "parkpath", "quay", "parkkerb", "crossing"]);
 
 export function cityPayload(c: GeneratedCity): CityPayload {
-  const parcels = (Array.isArray(c.parcels) ? c.parcels : Object.values(c.parcels)) as unknown as { bbl: string | number; centroid: LL; address: string; class: string; districtName: string; landPsf: number; demandScore: number; assessedTotal: number; lotArea: number; floors: number; yearBuilt: number }[];
+  const parcels = (Array.isArray(c.parcels) ? c.parcels : Object.values(c.parcels)) as unknown as { bbl: string | number; centroid: LL; address: string; class: string; districtName: string; landPsf: number; demandScore: number; assessedTotal: number; lotArea: number; floors: number; yearBuilt: number; product?: string; bldgArea?: number }[];
   let lo = 0, la = 0;
   for (const p of parcels) { lo += p.centroid[0]; la += p.centroid[1]; }
   lo /= parcels.length; la /= parcels.length;
@@ -65,7 +66,7 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     parcels: parcels.filter((p) => pf.has(String(p.bbl))).map((p) => ({
       bbl: String(p.bbl), block: String(p.bbl).slice(0, 6), address: p.address, cls: p.class,
       district: p.districtName, landPsf: p.landPsf, demand: p.demandScore, assessed: p.assessedTotal,
-      lotArea: p.lotArea, floors: p.floors, year: p.yearBuilt,
+      lotArea: p.lotArea, floors: p.floors, year: p.yearBuilt, ...siteDetails(p),
       ring: ring((pf.get(String(p.bbl))!.geometry.coordinates as LL[][])[0]),
     })),
     buildings: [],

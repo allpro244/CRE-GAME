@@ -1491,7 +1491,7 @@ const OBSTACLE_R := {"treepit": 0.75, "hydrant": 0.3, "hydrant_aged": 0.3, "plan
 	"newsstand": 1.8, "wirebin": 0.35, "can": 0.3, "meter": 0.2, "newsboxes": 0.7, "mailbox": 0.4,
 	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12,
 	"post": 0.15, "noparking": 0.12, "oneway": 0.12, "firealarm": 0.2, "subway": 2.0, "granitebench": 1.0,
-	"plazaplanter": 1.6}
+	"entry_garden": 1.3, "plazaplanter": 1.6}
 var _obstacles: Array = []
 
 func footway_obstacles() -> Array:
@@ -1553,7 +1553,7 @@ func _clean_faces() -> void:
 # One placed item as obstacle circles: a long one (a fenced tree pit, a bench, a rack, a
 # kiosk) as 2-4 circles along its long axis, radius half its width + 0.15 m, from its mesh's
 # footprint; a round or small one as one circle.
-const LONG_OBSTACLES := ["treepit", "bench", "bikerack", "newsstand", "foodcart", "shelter", "granitebench", "plazaplanter", "newsboxes", "subway"]
+const LONG_OBSTACLES := ["treepit", "bench", "bikerack", "newsstand", "foodcart", "shelter", "granitebench", "plazaplanter", "entry_garden", "newsboxes", "subway"]
 var _foot: Dictionary = {}
 
 func _obstacle(kind: String, x: Transform3D) -> void:
@@ -1664,6 +1664,7 @@ func build_furniture(world) -> void:
 	var kit := {}
 	for k in KIT_PARTS:
 		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
+	kit["entry_garden"] = _kit_part("res://kit/entry_garden.glb")
 	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
 	# parked cars: life's own meshes from cars.bin (life_meshes.gd, no resource loader: the
 	# glb's materials compiled a shader variant at load, ~230 ms), the glb if it is missing
@@ -2783,9 +2784,14 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 				if ok:
 					placed.append(p)
 					var yaw := _yaw_of(along)
-					items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
+					# Keep the first shade tree. Alternate low planting on larger plazas
+					# so the benches retain clear views across the pedestrian approach.
 					var h := hsh(p.x, p.y, 122)
-					items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
+					if placed.size()%2==0:
+						items.append(["entry_garden", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
+					else:
+						items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
+						items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
 					var bq: Vector2 = p + along * (2.8 if hsh(p.y, p.x, 126) < 0.5 else -2.8)
 					if not near_door(bq,3.0) and Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
 						items.append(["granitebench", Transform3D(Basis(Vector3.UP, yaw), g3(bq.x, bq.y, z)), Color.WHITE])

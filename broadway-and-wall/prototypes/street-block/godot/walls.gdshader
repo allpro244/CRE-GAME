@@ -517,6 +517,31 @@ vec3 shop_inside(vec2 g, vec3 d, float w, int kind, float r, bool lit) {
 			}
 		}
 	}
+	// A window display one plane behind the glass. Preserve the sightline
+	// down either door aisle and the deeper room between displays.
+	if (display_t < t && w>4.4) {
+		vec2 dp = (o+d*display_t).xy;
+		if (abs(dp.x)<min(1.45,w*0.5-1.65)) {
+			if (kind==0 && dp.y>0.95 && dp.y<1.85) {
+				float row = fract((dp.y-0.95)/0.45);
+				float box = floor(dp.x*3.5);
+				float batch = hash(vec2(box,r+floor(dp.y*2.22)));
+				if (row<0.09) c=vec3(0.54,0.36,0.19);
+				else if (row<0.54+0.40*batch && fract(dp.x*3.5)<0.93) {
+					c=mix(vec3(0.17,0.34,0.38),vec3(0.88,0.47,0.15),batch);
+					if (row>0.30 && row<0.42) c=vec3(0.9,0.86,0.76);
+				}
+			}
+			if (kind==2) {
+				vec2 form = vec2(abs(dp.x)-0.62,dp.y-1.34);
+				float width = 0.16+0.08*smoothstep(0.03,0.35,abs(form.y));
+				if (abs(form.x)<0.025 && dp.y<1.2) c=vec3(0.35,0.28,0.19);
+				if (length(form-vec2(0.0,0.55))<0.115) c=vec3(0.83,0.75,0.61);
+				if (abs(form.x)<width && form.y > -0.38 && form.y<0.43-0.6*abs(form.x))
+					c=(dp.x<0.0 ? vec3(0.63,0.17,0.10) : vec3(0.12,0.28,0.37))*(1.0-0.28*abs(form.x)/width);
+			}
+		}
+	}
 	// Warm dining rooms, neutral merchandise lighting and cool service counters.
 	vec3 light = tables ? vec3(1.0,0.78,0.52) : (kind == 2 ? vec3(1.0,0.91,0.79) : vec3(0.87,0.94,1.0));
 	light *= lit ? 1.0 : 0.35;
@@ -690,7 +715,13 @@ Surf ground_floor(Ctx c, Surf S) {
 		float sth = hash(vec2(si * 1.7 + c.seed * 5.0, 9.1));
 		// the trade: 0 deli, 1 bank, 2 cafe, 3 dry cleaner, 4 pharmacy, 5 boutique, 6 restaurant, 7 other
 		int trade = sth < 0.16 ? 0 : (sth < 0.24 ? 1 : (sth < 0.38 ? 2 : (sth < 0.48 ? 3 : (sth < 0.58 ? 4 : (sth < 0.74 ? 5 : (sth < 0.86 ? 6 : 7))))));
-		if (trade == 1 && !masonry) trade = 4;
+		bool leased = c.door_at < -1.5;
+		if (leased) {
+			int runs = int(-c.door_at)-1;
+			float bay = (si+0.5)*15.0/max(ns,15.0);
+			int index = int(bay >= float((runs>>12)&15)) + int(bay >= float((runs>>16)&15)) + int(bay >= float((runs>>20)&15));
+			trade = (runs >> (index*3)) & 7;
+		} else if (trade == 1 && !masonry) trade = 4;
 		// a street corner carries a broad pier (the building's corner, often in stone)
 		float cpw = masonry ? 0.75 : 0.3;
 		bool pier = abs(sx) > sb * 0.5 - (masonry ? 0.32 : 0.12) || c.m.x < (c.corner0 ? cpw : 0.4) || c.m.x > c.len - (c.corner1 ? cpw : 0.4);
@@ -761,7 +792,7 @@ Surf ground_floor(Ctx c, Surf S) {
 			// the trade, sign-written along the band in gilt or white (a slab serif or a condensed
 			// grotesque), sometimes inside a painted line; the life step's tenant boards cover it
 			// where the game names the tenant (signs.gd). A bank's stone frieze stays plain.
-			if (!vacant && trade != 1 && ly > 0.14 && ly < 0.86) {
+			if (!leased && !vacant && trade != 1 && ly > 0.14 && ly < 0.86) {
 				float wh = hash(vec2(si * 7.1, c.seed * 29.0));
 				int word = trade == 0 ? (wh < 0.6 ? 20 : 21) : (trade == 2 ? (wh < 0.65 ? 22 : 5)
 					: (trade == 3 ? (wh < 0.6 ? 23 : 24) : (trade == 4 ? 25 : (trade == 5 ? (wh < 0.7 ? 26 : 31)
@@ -862,7 +893,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		// Trade determines furniture, not the seed. Two cafes should not
 		// have the same diners, menus and window displays.
 		float fr = hash(vec2(si+17.0, c.seed*53.0+c.len));
-		int fitout = int(floor(fr*5.0));
+		int fitout = 0; // General stores have shelves, never randomly assigned dining tables.
 		if (trade == 0 || trade == 4) fitout = 0;
 		if (trade == 1) fitout = 4;
 		if (trade == 2) fitout = 1;

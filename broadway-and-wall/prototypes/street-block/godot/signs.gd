@@ -28,13 +28,13 @@ var shop_let: Dictionary = {}
 
 func unit_vacant(bbl: String, si: int) -> bool:
 	var W := _world()
-	if W != null and W.has_method("is_unit_vacant"):
-		return W.is_unit_vacant(bbl, si)
+	# This message precedes the separate vacancy snapshot. Use its own
+	# share, quantized exactly like the wall being rebuilt.
 	var vacant := 1.0 - float(shop_let.get(bbl, 1.0))
 	if vacant <= 0.0:
 		return false
 	var seed: float = W._tint(bbl).a if W != null else 0.0
-	return fposmod((si + 1) * 0.618034 + seed, 1.0) < vacant
+	return World._unit_vacant(roundi(vacant*15.0)/15.0,seed,si)
              # a dark copy behind each lettering: raised letters' shadow
 var fonts: Array = []
 # The shopfront's sign band is the buildings step's moulded fascia (walls.gdshader ground_floor:
@@ -186,6 +186,7 @@ func _basis_out(nrm: Vector2) -> Basis:
 # a visible freeze every month). A building's signs depend only on its item and its volumes (fixed at build), so
 # each building's result is kept under its item's text and reused while that text is the same.
 var by_bbl: Dictionary = {}     # bbl -> [item text, [sign dicts], [board transforms and colours]]
+var cur_trades := {}
 var cur_signs: Array = []       # the building being worked out: its signs (_add_sign)
 
 
@@ -202,6 +203,7 @@ func set_signs(items: Array, changed = null) -> void:
 		if it.has("let"):
 			shop_let[bbl0] = float(it["let"])
 	var kept := {}
+	var world := _world()
 	for it in items:
 		var bbl0 := str(it.get("bbl", ""))
 		var c: Array = by_bbl.get(bbl0, [])
@@ -211,12 +213,17 @@ func set_signs(items: Array, changed = null) -> void:
 		if c.is_empty() or (key != null and c[0] != key):
 			cur_signs = []
 			var bx := []
+			cur_trades = {}
 			_signs_of(it, bx)
+			if world: world.set_shop_trades(bbl0,cur_trades)
 			c = [key, cur_signs, bx]
 		kept[bbl0] = c
 		for sg in c[1]:
 			_add_sign(sg)
 		xs.append_array(c[2])
+	if world:
+		for bbl in by_bbl:
+			if not kept.has(bbl): world.set_shop_trades(bbl,{})
 	by_bbl = kept
 	_fill(boards, xs)
 	dirty = true
@@ -281,12 +288,16 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 						lets.append(u)
 				var nl := lets.size()
 				var nt := mini(nl, shop_names.size())
+				var trades: Array = it.get("trades",[])
+				var runs := []
 				for ti in nt:
 					# each tenant takes a run of the let units, its name centred over them
 					var g0 := int(floor(float(ti) * nl / nt)); var g1 := int(floor(float(ti + 1) * nl / nt))
 					var si: int = lets[g0]
 					var span := g1 - g0
 					var text := str(shop_names[(k + ti) % shop_names.size()])
+					if trades.size()==shop_names.size():
+						runs.append([si,clampi(int(trades[(k+ti)%trades.size()]),0,7)])
 					var th := _h(text)
 					var cu := 0.0
 					for gi in range(g0, g1):
@@ -311,6 +322,7 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 							var bb := _basis_out(nrm.rotated(PI * 0.5) * dir)
 							cur_signs.append({"pos": bpos + bb.z * 0.035, "basis": bb, "w": bw * 0.8, "h": 0.16, "text": text, "ink": ink,
 								"font": int(th * 13.0) % fonts.size(), "raised": false})
+				if not runs.is_empty(): cur_trades[(p+q)*0.5]=World.pack_trades(runs,ns)
 				k += nt
 		# the anchor office tenant's name high on a tower
 		var office := names.slice(shops)

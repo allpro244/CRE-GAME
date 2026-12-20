@@ -11,6 +11,12 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
+	var trades := World.pack_trades([[0,2],[2,6],[4,4],[5,7]],6)
+	assert(PackedFloat32Array([-1.0-trades])[0]==-1.0-trades)
+	assert((trades&4095)==(2|(6<<3)|(4<<6)|(7<<9)))
+	assert((trades>>12)==0x542)
+	world._load_finish_meshes()
+	assert(world.finish_meshes.has("cafe_pair"))
 	var checks := 0
 	assert(World.unit_count(11.198) == 1)
 	assert(World.unit_count(Vector2(11.2,0).length()) == 2)
@@ -59,10 +65,10 @@ func run() -> void:
 	assert(not world._drum_fits("entry",Vector2(10,5),Vector2.RIGHT))
 	assert(world._drum_fits("entry",Vector2(10,8),Vector2.RIGHT))
 	world._approach("entry",Vector2(10,5),Vector2.RIGHT,16,0)
-	assert(not world.prop_xf.has("deck_planter"))
+	assert(not world.prop_xf.has("entry_garden"))
 	assert(street.near_door(Vector2(10,3.3)))
 	street.sw_cells[Vector2i.ZERO]=[[PackedVector2Array([Vector2(0,1),Vector2(20,1),Vector2(20,5),Vector2(0,5)])]]
 	world._approach("entry",Vector2(10,5),Vector2.RIGHT,16,0)
-	assert(world.prop_xf.deck_planter.values()[0].size()==2)
+	assert(world.prop_xf.entry_garden.values()[0].size()==2)
 	print("PASS sidewalk orientation, lobby drum setback, narrow and wide approaches")
 	quit()

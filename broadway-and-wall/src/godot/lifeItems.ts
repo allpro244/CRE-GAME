@@ -7,9 +7,22 @@ import type { GameState, Tenant } from "@/shared/engineTypes";
  *  `let`: the share of its shop floor under lease (let retail feet against let + empty ones,
  *  from the same rolls; absent = all let). Godot letters only the let bays, and the
  *  buildings step draws the rest as empty shops (signs.gd shop_let). */
-export interface SignItem { bbl: string; names: string[]; shops: number; let?: number }
+export interface SignItem { bbl: string; names: string[]; shops: number; trades?: number[]; let?: number }
 
 const MAX_NAMES = 4;
+
+// Indices match ground_floor in walls.gdshader. Prefer a named trade
+// within a broad sector. Unclassified retailers get merchandise shelving.
+function trade(t: Tenant): number {
+  const name = t.name.toLowerCase();
+  if (/\b(café|cafe|coffee|bakery|espresso|tea)(?!\p{L})/u.test(name)) return 2;
+  if (/\b(deli|grocer|grocery|market|foods)\b/.test(name)) return 0;
+  if (/\b(cleaners|laundry|laundromat)\b/.test(name)) return 3;
+  if (/\b(pharmacy|drugs)\b/.test(name)) return 4;
+  if (/\b(bank|credit union)\b/.test(name)) return 1;
+  if (/\b(pizza|grill|kitchen|restaurant|bistro)\b/.test(name)) return 6;
+  return t.sector === "food" ? 6 : t.sector === "apparel" ? 5 : 7;
+}
 
 function signOf(bbl: string, roll: Tenant[] | undefined, emptyShopSf = 0): SignItem | null {
   const live = (roll ?? []).filter((t) => t.name && !t.defaulted);
@@ -19,6 +32,7 @@ function signOf(bbl: string, roll: Tenant[] | undefined, emptyShopSf = 0): SignI
   const names = [...new Set([...shops, ...rest].map((t) => t.name))].slice(0, MAX_NAMES);
   if (!names.length && emptyShopSf <= 0) return null;
   const it: SignItem = { bbl, names, shops: Math.min(names.length, new Set(shops.map((t) => t.name)).size) };
+  if (it.shops) it.trades = names.slice(0, it.shops).map(name => trade(shops.find(t => t.name === name)!));
   const letSf = shops.reduce((a, t) => a + t.sf, 0);
   if (emptyShopSf > 0) it.let = Math.round((letSf / (letSf + emptyShopSf)) * 100) / 100;
   return it;

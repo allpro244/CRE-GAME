@@ -1,3 +1,4 @@
+import { schemeDrag, schemeHint } from "./schemeDrag";
 // Prefer the city renderer for the Build desk and job record. Keep the
 // standalone Three.js model for disconnected sessions and older shells.
 import { useEffect, useRef, useState } from "react";
@@ -8,12 +9,13 @@ import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/
 import { useStore, type DesignPreview } from "@/state/store";
 import { START_YEAR } from "@/shared/types";
 import { useNativeReads } from "@/state/nativeReads";
+import { streetFacade } from "@/godot/facades";
 import { GODOT } from "@/godot/bridge";
 import NativeSchemeViewer, { SchemeControls } from "./NativeSchemeViewer";
 
 const FLOOR_M = 3.55;   // the storey the map draws player stock at (MapView)
 
-interface View { az: number; el: number; dist: number; spin: boolean }
+interface View { az: number; el: number; dist: number; pan: number; spin: boolean }
 
 interface SchemeViewerProps {
   /** pixels, or "100%" to fill the box it is put in */
@@ -45,6 +47,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
     view: View; target: THREE.Vector3; dirty: boolean; raf: number;
     /** the building's height the camera was last framed on (m) */
     framedH?: number;
+    homeDist?: number;
   } | null>(null);
   const [status, setStatus] = useState<"ok" | "nomap" | "nolot" | "nogl">("ok");
   const [spin, setSpin] = useState(true);
@@ -90,7 +93,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
     scene.add(world, lit);
     const r: NonNullable<typeof rig.current> = {
       renderer, scene, camera, sun, hemi, skyEnv, world, lit, model: null, mats: new Map(),
-      view: { az: -0.9, el: 0.42, dist: 120, spin: true }, target: new THREE.Vector3(), dirty: true, raf: 0,
+      view: { az: -0.9, el: 0.42, dist: 120, pan: 0, spin: true }, target: new THREE.Vector3(), dirty: true, raf: 0,
     };
     rig.current = r;
     let last = performance.now();
@@ -106,36 +109,35 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
         camera.aspect = w / h; camera.updateProjectionMatrix();
       }
       const { az, el: e, dist } = r.view;
+      r.target.z = (0.42 + r.view.pan) * (r.model?.height ?? 0);
       camera.position.set(r.target.x + Math.cos(az) * Math.cos(e) * dist, r.target.y + Math.sin(az) * Math.cos(e) * dist, r.target.z + Math.sin(e) * dist);
       camera.lookAt(r.target);
       renderWithoutSnow(() => renderer.render(scene, camera));
     };
     r.raf = requestAnimationFrame(frame);
-    // turn it by hand: drag to orbit, scroll to zoom
-    let drag: { x: number; y: number } | null = null;
-    const down = (ev: PointerEvent) => { drag = { x: ev.clientX, y: ev.clientY }; el.setPointerCapture(ev.pointerId); r.view.spin = false; setSpin(false); };
-    const move = (ev: PointerEvent) => {
-      if (!drag) return;
-      r.view.az -= (ev.clientX - drag.x) * 0.008;
-      r.view.el = Math.max(0.03, Math.min(1.45, r.view.el + (ev.clientY - drag.y) * 0.006));
-      drag = { x: ev.clientX, y: ev.clientY }; r.dirty = true;
-    };
-    const up = () => { drag = null; };
+    const releaseDrag = schemeDrag(el, () => { r.view.spin = false; setSpin(false); }, (dx, dy, pan) => {
+      if (pan) {
+        const visible = 2 * r.view.dist * Math.tan(camera.fov * Math.PI / 360);
+        const delta = dy * visible / Math.max(1, el.clientHeight * (r.model?.height ?? 30));
+        r.view.pan = Math.max(-0.42, Math.min(0.58, r.view.pan + delta));
+      } else {
+        r.view.az -= dx * 0.008;
+        r.view.el = Math.max(0.03, Math.min(1.45, r.view.el + dy * 0.006));
+      }
+      r.dirty = true;
+    });
     const wheel = (ev: WheelEvent) => {
       ev.preventDefault();
       const H = r.model?.height ?? 30;
       r.view.dist = Math.max(Math.max(18, H * 0.5), Math.min(Math.max(400, H * 6), r.view.dist * Math.exp(ev.deltaY * 0.0012)));
       r.dirty = true;
     };
-    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
     el.addEventListener("wheel", wheel, { passive: false });
     const ro = new ResizeObserver(() => { r.dirty = true; });
     ro.observe(el);
     return () => {
+      releaseDrag();
       cancelAnimationFrame(r.raf); ro.disconnect();
-      el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
       el.removeEventListener("wheel", wheel);
       clearWorld(r.world); clearWorld(r.lit);
       for (const m of r.mats.values()) m.dispose();
@@ -194,7 +196,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
       sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 1; sc.far = span * 8;
       sc.updateProjectionMatrix();
       r.hemi.color.copy(m.sky.sky); r.hemi.groundColor.copy(m.sky.ground); r.hemi.intensity = m.sky.intensity;
-      r.target.set(0, 0, m.height * 0.42);
+
       // (a box taller than it is wide sees less to either side: stand further back in proportion)
       // FRAMED ON THE BUILDING, and framed again when it changes size by a
       // quarter or more: a 37-floor scheme brought down to 7 floors was left
@@ -203,6 +205,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
       if (first || !(fh > 0) || Math.abs(m.height - fh) / fh > 0.25) {
         r.view.dist = Math.max(55, m.height * 2.1 + span * 0.6) * Math.max(1, 0.85 / (r.camera.aspect || 1));
         r.framedH = m.height;
+        r.homeDist = r.view.dist;
       }
       setBuilt({ h: m.height });
       r.dirty = true;
@@ -221,9 +224,11 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
     r.dirty = true;
   }, [tierKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (v: Partial<View>) => {
+  const go = (v: Partial<View> & { zoom?: number }) => {
     const r = rig.current; if (!r) return;
-    Object.assign(r.view, v); r.dirty = true;
+    const { zoom, ...change } = v;
+    if (zoom && r.homeDist) r.view.dist = r.homeDist / zoom;
+    Object.assign(r.view, change); r.dirty = true;
     if (v.spin !== undefined) setSpin(v.spin);
   };
   const H = built?.h ?? 0;
@@ -231,7 +236,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
   const year = p?.year ?? START_YEAR + Math.floor(month / 12);
   return (
     <div className="scheme-viewer" style={{ position: "relative", marginBottom: fill ? 0 : 8, height: fill ? height : undefined }}>
-      <div ref={box} className="scheme-viewer-canvas" style={{ width: "100%", height: fill ? "100%" : height, borderRadius: 8, background: "#c9d6e2" }} />
+      <div ref={box} title={schemeHint} className="scheme-viewer-canvas" style={{ width: "100%", height: fill ? "100%" : height, borderRadius: 8, background: "#c9d6e2" }} />
       {/* the first model of a studio takes a moment to stand up: say so, on the sky it will stand in */}
       {status === "ok" && p && !built && (
         <div className="hint" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#1e2a33", pointerEvents: "none" }}>Raising the building…</div>
@@ -241,7 +246,7 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
           {status === "nomap" ? "The 3D model needs the city map to be showing." : status === "nolot" ? "No lot outline to stand the model on." : "3D is not available in this browser."}
         </div>
       )}
-      <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)" }}>
+      <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px rgba(255,255,255,0.9)", pointerEvents: "none" }}>
         {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(H || p.floors * FLOOR_M)} m · delivers ${year}` : "Choose a use and floors to see the building"}
       </div>
       <SchemeControls spin={spin} go={go} />
@@ -251,9 +256,13 @@ function StandaloneSchemeViewer({ height = 300, hold = false, scheme }: SchemeVi
 
 /** The desk's preview as the item the map draws at delivery (MapView builds the same). */
 function itemOf(p: DesignPreview, month: number) {
+  const year = p.year ?? START_YEAR + Math.floor(month / 12);
+  const cls = p.cls ?? p.use;
+  const design = p.design?.facade || p.design?.signature ? p.design
+    : { ...p.design, facade: streetFacade(p.bbl, cls, year, p.floors) };
   return {
-    bbl: p.bbl, cls: p.cls ?? p.use, heightM: p.floors * FLOOR_M, floors: p.floors, construction: false,
-    cov: p.cov, year: p.year ?? START_YEAR + Math.floor(month / 12), design: p.design, shops: p.shops,
+    bbl: p.bbl, cls, heightM: p.floors * FLOOR_M, floors: p.floors, construction: false,
+    cov: p.cov, year, design, shops: p.shops,
   };
 }
 

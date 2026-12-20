@@ -218,3 +218,9 @@ The generated district view (600, −22, 56 → 534, 26, 15) went from 2,670 cal
 Seed 12345, payload SHA-256 `115c31293aa1bbf98022aac0ca01cde561e16fc1d2dfd3b6c0cb4f71251c2c10`, eye (40, −140, 245) → (1, 9, 5), January 13:00 clear, snow cover forced to 0.55 in the capture project. Godot 4.8 Compatibility on llvmpipe, tier 0, 1280 × 720, traffic and flow hidden. Some kit meshes and surface textures were unavailable in both captures.
 
 The baseline (`square-before.png`) shows regular diagonal stripes across the oval. The revised view (`square-after.png`) shows irregular exposed grass and larger patches on roofs. Both captures used 737 draw calls, 1,737,002 primitives, 178 MB static and 440 MB video memory. Images are local to the review workspace. Check snow edges in motion on Forward+ hardware with the full asset set.
+
+## Build desk roof and camera studies
+
+The picker checks the facade at the roofline, including an upper band. Recheck the automatic choices in `streetFacade` when changing `world.gd`'s `_family` pools or lot hash. The two implementations agreed on 504 combinations of lot, use, era and height. The desk validation harness covers saved finishes and colorways. The skyline harness checks tint at topping out and delivery, and the preview harness checks vertical camera travel without a rebuild.
+
+Local studies in `Build-desk-studies.html` compare a 17-floor, 60.35 m office on a 20 m square footprint with Park Avenue Bronze in carbon and a green roof. Godot 4.7.2 Compatibility on llvmpipe, 416 × 470, azimuth −0.67, elevation 0.10 radians, sun rotation (−40°, −35°, 0°). The original and tinted Slender lantern each used 35 draws and 21,238 primitives. The original and tinted Square lantern each used 35 draws and 21,286 primitives. Close views used 3.2× zoom. Next check right-drag at high zoom in the Windows WebView with Forward+ and moving shadows.

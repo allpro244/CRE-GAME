@@ -123,7 +123,7 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
     const site = siteOf(d, bbl, game.month);
     let nd = site ? refit(site, d.design) : null;
     const skin = nd ?? d.design;
-    if (site && !live && (skin.second || skin.corner === "tower" ||
+    if (site && !live && (skin.second || (!skin.facade && skin.crown) || skin.corner === "tower" ||
         (skin.roof && skin.roof !== "flat" && !isDeck(skin.roof)))) {
       const lots = lotsNow();
       const fits = lots && previewFits(lots, { ...site, heightM: site.floors * 3.55, design: skin }, false);

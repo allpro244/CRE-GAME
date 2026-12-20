@@ -39,9 +39,9 @@ import { BOOK_PICKER } from "./patternbook/register";
 import type { FacadeGroup } from "./patternbook/types";
 import { deskFacades } from "./deskFacades";
 import deskCrowns from "./deskCrowns.json";
-import { SKYLINE, isDeck, crownFits } from "@/godot/designFit";
+import { SKYLINE, isDeck, crownFits, roofFacade } from "@/godot/designFit";
 export { DECKS, isDeck, SKYLINE, ROOF_CHOICES, CROWN_CHOICES, CROWN_MIN_FLOORS, crownFits } from "@/godot/designFit";
-import { previewSecondaryFacade } from "@/godot/facades";
+import { previewSecondaryFacade, styleOf as deskStyleOf } from "@/godot/facades";
 import { TILE, TOWER_FAMS, FAMILY_SPECS, VARIANTS, TINTS, familyFor, roofTone, roofKind, type RoofKind, shade, pick, liveryFor, baseOf, FLAT_ROOFED, GLASSY, WALKUP, TANK_FAMS, STONE_TOWER, RUSTIC_BASE, BAY_P, QUOIN_P, styleOf, type ArchStyle, NO_PAINT, type FamilySpec, type Painter, type Livery } from "./facades";
 export type { CityCtx, PlayerItem };
 
@@ -3212,7 +3212,7 @@ export class RealCityLayer {
    * is the period's choice; the player's design can name one instead.
    */
   private towerTop(ring: P2[], z1: number, top: number, fam: string, t: number[], bbl: string, k: number,
-    kind: "auto" | NonNullable<BuildingDesign["crown"]>, ov?: VolumeOv) {
+    kind: "auto" | NonNullable<BuildingDesign["crown"]>, ov?: VolumeOv, upper?: string) {
     // a crown is not the body: no second material repeated on it
     ov = partOv(ov);
     const fb = baseOf(fam);
@@ -3233,6 +3233,10 @@ export class RealCityLayer {
     const kit = SKYLINE.find((choice) => choice.key === kind);
     if (kit) {
       const { points, colors, triangles } = deskCrowns[kit.part];
+      // Same linear material modulation as world.gd _named_crown.
+      const wall = deskStyleOf(upper)?.variants.find(v => v.key === upper)?.wall;
+      const finish = new THREE.Color().lerp(new THREE.Color(wall ?? "#ffffff"), 0.68);
+      const palette = colors.map(([r,g,b]) => [r * finish.r, g * finish.g, b * finish.b]);
       const ux = Math.cos(bear), uy = Math.sin(bear);
       let scale = Math.min(1, top * 0.28 / Math.max(...points.map(p => p[2])));
       const plate = ringArea(ring) < 0 ? ring.slice().reverse() : ring;
@@ -3269,7 +3273,7 @@ export class RealCityLayer {
       const trim = this.buf("trim"), start = trim.count;
       for (let i = 0; i < triangles.length; i += 4) {
         const a = verts[triangles[i]], b = verts[triangles[i+1]], c = verts[triangles[i+2]];
-        trim.face([a,b,c], [0,0,0], colors[triangles[i+3]], () => [0,0]);
+        trim.face([a,b,c], [0,0,0], palette[triangles[i+3]], () => [0,0]);
       }
       this.note(bbl, "trim", start);
       note(kit.key);
@@ -10581,7 +10585,7 @@ export class RealCityLayer {
       // gable or a mansard was laid on each step of it).
       if (take < 0) { if (crownKind === "auto") this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, "auto", ov); }
       else if (crownKind === "setback" || crownKind === "spire" || crownKind === "mast") this.playerCrown(topRing, topZ - take, topZ, fam, tint, it.bbl, k, crownKind, ov);
-      else this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, crownKind, ov);
+      else this.towerTop(topRing, topZ, topZ, fam, tint, it.bbl, k, crownKind, ov, d && roofFacade(d));
     }
     if (previewFits) this.onPreviewFits?.(layout ? [...previewFits, `layout:${layout}`] : previewFits);
     // every deed of the site carries the building's height, so a pointer on

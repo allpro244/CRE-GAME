@@ -426,7 +426,7 @@ func run() -> void:
 		if node.get_meta("italianate","") in selected: rebuilt+=node.multimesh.instance_count
 	assert(rebuilt==selected.size())
 	print("PASS skyline coverage, roof fit, equipment, visibility, replacement and rebuild")
-	# The Build Desk may pick any skyline piece independently of facade.
+	# Old designs can still contain any skyline piece on any facade.
 	# A lower wing listed last must never steal the crown or deck finish.
 	world.lot_ring["desk"]=World._ring2([[0,0],[80,0],[80,45],[0,45]])
 	var design := {"facade":"breuer","roof":"green","crown":"none"}
@@ -444,6 +444,7 @@ func run() -> void:
 			item.prog=0.98
 			world._dyn_building(World.MB.new(),JSON.parse_string(JSON.stringify(item)))
 			assert(world.finish_batch[part].size()==1)
+			assert(world.finish_batch[part][0][1]!=Color.WHITE)
 			var xf: Transform3D = world.finish_batch[part][0][0]
 			assert(xf.origin.is_equal_approx(Vector3(25.5,142,-15)))
 			if building: assert(xf.is_equal_approx(finished))

@@ -73,6 +73,17 @@ func run() -> void:
 		assert(city.dyn.is_empty() and city.chunks.is_empty() and city.dyn_props.is_empty())
 		assert(desk.model.wall_mat==city.wall_mat and desk.camera.environment!=env)
 		print("PREVIEW ",key," ",desk.bounds)
+	# Pan with a zoomed camera. No change of orbit, distance or geometry.
+	view.zoom = 3.2
+	desk.frame(view,sun)
+	var framed := desk.camera.transform
+	for pan in [-0.5,0.5,0.0]:
+		view.pan = pan
+		desk.frame(view,sun)
+		assert(desk.camera.basis.is_equal_approx(framed.basis))
+		assert(desk.camera.position.is_equal_approx(framed.origin + Vector3.UP*pan*desk.bounds.size.y))
+		assert(desk.model.chunks.desk==previous)
+	print("PASS floor inspection and recentering")
 	desk.highlight([0.0,0.25])
 	assert(desk.selection.mesh!=null)
 	desk.highlight([])

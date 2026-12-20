@@ -48,3 +48,33 @@ for (const trim of [0,1,2,3,4]) {
 }
 console.log("PASS preview and delivery payload equality including all five trims and a custom setback");
 assert.deepEqual(fitPlate({roof:"sawtooth"},fits(12,10)),{});
+
+import { streetFacade, FACADE_STYLES } from "@/godot/facades";
+import { SKYLINE, topMatches } from "@/godot/designFit";
+// Sampled from world.gd _family. An automatic front must use the same
+// architectural rules as picking that elevation (or a colourway) manually.
+assert.equal(streetFacade("x","office",2002,17),"facet");
+assert.equal(streetFacade("1234567890","office",2002,17),"exchange");
+const refit = d => fitFinishes(d,"office",17,false);
+const green = {roof:"green",crown:"avenueLantern"};
+assert.deepEqual(refit({...green,facade:"exchange#carbon"}),{roof:"green",facade:"exchange#carbon"});
+assert.deepEqual(fitPlate(green,["fam:facet","front:glass"]),{roof:"green"});
+assert.equal(fitPlate(green,["fam:avenue"]),green);
+assert.deepEqual(refit({...green,facade:"avenue#blue"}),{...green,facade:"avenue#blue"});
+assert.equal(refit({facade:"artdeco",crown:"skylineCrown"}).crown,"skylineCrown");
+assert.equal(refit({facade:"exchange",crown:"pinnacles"}).crown,undefined);
+assert.equal(refit({facade:"gothic",crown:"pinnacles"}).crown,"pinnacles");
+assert.equal(refit({facade:"artdeco",second:{at:"top",facade:"glass"},crown:"skylineCrown"}).crown,undefined);
+assert.equal(refit({facade:"artdeco",second:{at:"top",facade:"glass"},crown:"skylineLantern"}).crown,"skylineLantern");
+assert.equal(fitFinishes({facade:"exchange",roof:"gambrel"},"office",5,false).roof,undefined);
+assert.equal(fitFinishes({facade:"ind2",roof:"sawtooth"},"industrial",5,false).roof,"sawtooth");
+for (const c of SKYLINE) {
+  const fronts = FACADE_STYLES.filter(f => topMatches(c.key,f.key) && f.maxFloors >= c.minFloors);
+  assert(fronts.length > 0,c.key);
+  for (const f of fronts) for (const v of f.variants) {
+    const d = {facade:v.key,roof:"pavers",crown:c.key};
+    assert.equal(fitFinishes(d,"industrial",c.minFloors,false),d);
+    assert.equal(fitFinishes(d,"industrial",c.minFloors-1,false).crown,undefined);
+  }
+}
+console.log("PASS facade-specific tops, automatic fronts, top bands and deck preservation");

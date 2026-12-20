@@ -111,3 +111,40 @@ export function secondaryFacade(key: string): string | undefined {
 export function previewSecondaryFacade(key: string): string {
   return SECONDARY_MATERIALS.find(m => m.key === key)?.legacy ?? key;
 }
+
+// Keep the desk's automatic selection in lockstep with world.gd _family and
+// _h. The renderer chooses a colourway separately, which does not affect fit.
+export function streetFacade(bbl: string, cls: string, year: number, floors: number): string {
+  const home = ["residential", "multifamily", "mixed"].includes(cls);
+  let pool: string[];
+  if (cls === "industrial") {
+    if (year < 1930) pool = ["ind1","ind1","ind2"];
+    else if (year < 1960) pool = ["ind1","ind2","ind3"];
+    else if (floors <= 3) pool = ["ind1","ind3","ind4","ind4"];
+    else pool = ["ind1","ind2","ind3","ind4"];
+  } else if (home && floors <= 7 && year < 1946) {
+    if (year < 1850) pool = ["federal"];
+    else if (year < 1880) pool = ["federal","italianate"];
+    else pool = ["italianate","queenanne","brick","brick","roman"];
+  } else if (year < 1946) {
+    if (year < 1900) pool = ["roman","beaux","gothic","haughwout"];
+    else if (floors > 12) pool = ["gothic","artdeco","artdeco","beaux"];
+    else pool = ["beaux","roman","gothic","artdeco","bayard"];
+  } else if (year < 1980) {
+    if (home) pool = floors < 7 ? ["sutton","sutton","waffle","brick"] : ["sutton","parksouth","waffle","rivercourt"];
+    else if (floors <= 4) pool = ["breuer","waffle","avenue"];
+    else pool = ["madison","avenue","waffle","breuer","exchange","lincoln"];
+  } else if (home) {
+    pool = ["sutton","terraces","recessed","parkstone","petal","vault","kent"];
+    if (floors >= 8) pool.push("parksouth","harbor","sculpted","brooklyntower");
+  } else if (floors <= 4) pool = ["veil","recessed","vault","avenue","waffle"];
+  else {
+    pool = ["exchange","harbor","facet","fluted","parkstone","madison","avenue","screen"];
+    if (floors >= 12) pool.push("prism","sculpted","facet","exchange","outrigger");
+  }
+  let h = 5381;
+  for (const c of bbl + ":front") h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0;
+  for (let i = 0; i < 2; i++) h = Math.imul((h >>> 16) ^ h, 0x45d9f3b);
+  const roll = (((h >>> 16) ^ h) >>> 0) % 10000 / 10000;
+  return pool[Math.floor(roll * pool.length)];
+}

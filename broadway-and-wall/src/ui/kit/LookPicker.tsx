@@ -10,10 +10,11 @@
  *   Landmark       a signature form from its year, on a tall tower
  *   Trim           a paint over the facade's own
  *
- * Every option is shown; one this building cannot take is greyed with the reason.
+ * Tops follow the facade. Height and footprint limits are shown on the remaining choices.
  * Apart from the form, nothing priced reads the look: the 3D model draws it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { roofFacade, topMatches } from "@/godot/designFit";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from "@/map/real/RealCity";
 import { FACADE_STYLES, groupsForUse, SECONDARY_MATERIALS, secondaryFacade, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
 import { useStore } from "@/state/store";
@@ -222,7 +223,8 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   // court has no one top to crown; a mansard is slate over masonry.
   const streetLandmark = !!design.signature || !!fits?.includes("street:landmark");
   const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
-  const masonryFront = fits ? fits.includes("front:masonry") : !glassFrontOf(design.facade);
+  const roofFront = roofFacade(design, fits?.find(f => f.startsWith("fam:"))?.slice(4));
+  const matches = ({ key }: { key: string }) => topMatches(key, roofFront);
   const landmarkWhy = design.signature
     ? "The landmark sets its own roof, ground floor and details. " + (part ? "Select a different form in Shape to edit them." : "Select None under Landmark tower to edit them.")
     : "This street landmark sets its own roof and details. Choose a facade to change it.";
@@ -240,14 +242,13 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
     ...adds.map((a) => DEPTH_ADDS.find((d) => d.key === a)?.name.toLowerCase())].filter(Boolean).join(", plus ");
   const flat = isDeck(design.roof) || design.roof === "flat";
   const tops = [
-    ...ROOF_CHOICES.map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined } as Partial<BuildingDesign>,
+    ...ROOF_CHOICES.filter(matches).map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined } as Partial<BuildingDesign>,
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
         : streetLandmark ? landmarkWhy
-        : r.key === "mansard" && !masonryFront ? "A mansard is slate over a masonry front: choose a brick or stone facade for one"
         : r.key !== "flat" && r.key !== "mansard" && fits && !fits.includes(`roof:${r.key}`) ? r.key === "sawtooth"
           ? "Sawtooth roofs need four straight sides and over 120 m² on the highest tier. Check the corner treatment."
           : "A pitched roof needs a four-sided top. Check the corner treatment." : undefined })),
-    ...CROWN_CHOICES.map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: flat ? design.roof : undefined } as Partial<BuildingDesign>,
+    ...CROWN_CHOICES.filter(matches).map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: flat ? design.roof : undefined } as Partial<BuildingDesign>,
       why: floors < c.minFloors ? `From ${c.minFloors} floors`
         : streetLandmark ? landmarkWhy
         : layout === "court" ? "This block stands round a court: it has no one top to crown"
@@ -255,7 +256,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   ];
   // a crown the desk no longer offers (the wedding cake, now the Setbacks
   // form) reads as the street's top, as the map draws it
-  const crownOk = !design.crown || CROWN_CHOICES.some((c) => c.key === design.crown && floors >= c.minFloors);
+  const crownOk = !design.crown || tops.some(o => o.id === `crown:${design.crown}` && !o.why);
 
   // THE FRONT THE MAP DRAWS (RealCity onPreviewFits "fam:"), "Fits the street"
   // included, so the second materials offered are the ones it pairs with and
@@ -398,7 +399,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
                   onClick={() => setDesign({ roof })}>{DECKS[roof]}</Chip>)}
             </div>
           </div>
-          {["Skyline", "Crown"].map(group => <div key={group} className="bd-pair">
+          {(SKYLINE.some(matches) ? ["Skyline", "Crown"] : ["Crown"]).map(group => <div key={group} className="bd-pair">
             <span className="bd-pair-k">{group}</span>
             <div className="bd-opts">
               {tops.filter(o => o.id.startsWith("crown:") &&
@@ -408,7 +409,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
                 </Chip>)}
             </div>
           </div>)}
-          <div className="bd-sub">A flat finish can carry a crown. A pitched roof replaces it. Rounded or cut corners replace four-sided roofs.</div>
+          <div className="bd-sub">Choices follow {styleOf(roofFront)?.name ?? "the upper facade"}. A flat finish can carry a crown. A pitched roof replaces it.</div>
         </Sec>}
         {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (

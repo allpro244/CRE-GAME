@@ -26,17 +26,11 @@ var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
 var desk_view: SubViewport
-# The city stays paused behind the desk, but the preview shares its frame
-# clock. Keep that clock awake between requests, including short IPC gaps.
-const DESK_MAX_FPS := 240
-var desk_active_until := 0
 
 func _close_desk() -> void:
 	if desk_view:
 		desk_view.queue_free()
 		desk_view = null
-		desk_active_until = 0
-		_apply_pause()
 
 var world: Node3D
 var dyn_items: Array = []
@@ -236,9 +230,6 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				desk_view = preload("res://desk_preview.gd").new()
 				add_child(desk_view)
 				desk_view.setup(world,env)
-			var waking := desk_active_until == 0
-			desk_active_until = Time.get_ticks_msec() + 250
-			if waking: _apply_pause()
 			desk_view.capture(m,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
@@ -258,8 +249,6 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"clear":
 			_clear_city()
 		"pause":
-			# a page over the city, or the clock running: the streets' life stops and the frames
-			# slow to what changes need (the old map's rule); off again when the city is back
 			paused = bool(m.get("on", false))
 			_apply_pause()
 		"photo":
@@ -550,23 +539,36 @@ func _photo_lens(tele: bool) -> void:
 		_pre_photo_fov = 0.0
 
 var fps_t := 0.0
+
+# WebView2 input and eng.poll() share the main loop. Throttling that loop to
+# 12 Hz adds up to 83 ms per round trip, sometimes several times per click.
+# Only throttle the city viewport. The Build desk has its own SubViewport.
+const UI_MAX_FPS := 240
+const PAUSED_CITY_HZ := 12
+var city_draw_due_us := 0
+
 func _apply_pause() -> void:
 	if life:
 		life.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
-	# live city: no faster than the screen (CPU_USE_REPORT.md: v-sync is off, so an idle city drew 200-1,000 frames a
-	# second and kept Godot's thread busy beside the engine thread and the web view); the PC benchmark stays uncapped
 	var hz := int(round(DisplayServer.screen_get_refresh_rate()))
 	if paused:
-		var preview_hz := mini(hz, DESK_MAX_FPS) if hz > 0 else DESK_MAX_FPS
-		Engine.max_fps = preview_hz if desk_active_until else 12
+		Engine.max_fps = mini(hz, UI_MAX_FPS) if hz > 0 else UI_MAX_FPS
+		city_draw_due_us = 0
 	else:
 		Engine.max_fps = 0 if pcb or hz <= 0 else hz
+		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
+
+
+func _update_paused_city(now_us: int) -> void:
+	if now_us < city_draw_due_us:
+		return
+	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+	city_draw_due_us = now_us + int(1000000.0 / PAUSED_CITY_HZ)
 
 
 func _process(delta: float) -> void:
-	if desk_active_until and Time.get_ticks_msec() >= desk_active_until:
-		desk_active_until = 0
-		_apply_pause()
+	if paused:
+		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
 	_project(delta)

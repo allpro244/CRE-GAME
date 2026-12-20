@@ -44,6 +44,14 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
+// Smooth, non-tiling value noise for broad changes in vacant lots.
+float field(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = smoothstep(vec2(0.0),vec2(1.0),fract(p));
+	return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+		mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+}
+
 void fragment() {
 	vec2 uv = wp.xz / tex_m;
 	float n1 = texture(noise, wp.xz / 210.0).r;
@@ -261,31 +269,43 @@ void fragment() {
 		rough = 0.95;
 	}
 	if (weeds > 0.5) {
-		// dirt where the gravel has worn through, and weeds in clumps that thicken toward
-		// the lot's edges and follow the season: green, seeding yellow, then straw
-		float dirt = smoothstep(0.55, 0.75, texture(noise, mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * wp.xz / 11.3 + 0.41).r);
-		col = mix(col, vec3(0.3, 0.25, 0.19), dirt * 0.6);
-		// clumps and drifts from three turned, unrelated scales (one scale repeats every few
-		// metres and reads as mown stripes)
-		vec2 r1 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wp.xz;
-		vec2 r2 = mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * wp.xz;
-		float m = texture(noise, r1 / 17.3 + 0.11).r * 0.5 + texture(noise, r2 / 6.1 + 0.43).r * 0.32 + texture(noise, wp.xz / 1.7 + 0.71).r * 0.18;
-		float w = smoothstep(0.42, 0.6, m + (UV2.x < 0.5 ? 0.095 : 0.0));
-		if (UV2.x > 1.5) {
-			// Bare patches expose the original paving between grass-filled seams.
-			vec2 joint = abs(fract((UV + 0.08*dirt)/4.2 + 0.5)-0.5);
-			float seam = 1.0-smoothstep(0.003,0.02,min(joint.x,joint.y));
-			float bare = smoothstep(0.36,0.52,m);
-			vec3 base = UV2.x < 2.5 ? vec3(0.105,0.104,0.098) : vec3(0.39,0.37,0.32);
-			col = mix(col,base*(0.72+0.54*dirt)*(1.0-0.44*seam),bare*0.92);
-			w *= 0.08+0.85*seam;
+		// Distances to the four main parcel edges. Noise bends the verge,
+		// never the parcel boundary. The same coordinates span every triangle.
+		float edge = min(min(UV.x,UV.y),min(UV2.x,UV2.y));
+		float mode = floor(COLOR.r*3.0+0.5);
+		vec2 p = wp.xz;
+		vec2 warp = vec2(field(p/15.7),field(p.yx/9.3+3.2))-0.5;
+		vec2 q = p+warp*3.8;
+		vec2 skew = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*q;
+		float moss = field(skew/1.87+warp);
+		float grit = field((p+warp)*2.6+0.51*moss);
+		float chip = hash(floor(p*19.0));
+		float drift = field(skew/12.9)*0.48+field(q.yx/4.7)*0.31+moss*0.21;
+		float growth = drift+0.21*(grit-0.5)+0.045*(chip-0.5);
+		float fringe = 1.0-smoothstep(0.0,0.85+5.8*growth*growth,edge);
+		float w = smoothstep(0.32,0.74,growth+0.29*fringe+(mode<0.5 ? 0.09 : -0.07));
+		col = mix(col,vec3(0.27,0.215,0.15),0.24+drift*0.38);
+		if (mode>1.5) {
+			// A continuous weathered surface with meandering fractures.
+			// The smaller branches die out a short distance from the main split.
+			float split = field(q/8.3+0.14*warp)+0.053*(grit-0.5)-0.52;
+			float hair = field(q.yx/2.83+warp*0.15)-0.46;
+			float px = max(0.004,fwidth(split));
+			float crack = (1.0-smoothstep(0.001,0.005+px,abs(split)))*min(1.0,0.009/px);
+			float fine = (1.0-smoothstep(0.0,0.012+fwidth(hair),abs(hair)))*(1.0-smoothstep(0.02,0.12,abs(split)));
+			vec3 pavement = mode<2.5 ? vec3(0.155,0.155,0.15) : vec3(0.325,0.30,0.255);
+			pavement *= 0.64+0.38*drift+0.16*grit+0.18*chip+0.13*(moss-0.5);
+			pavement *= 1.0-0.49*crack-0.22*fine;
+			float breakup = smoothstep(0.58,0.86,growth+0.41*fringe+0.12*crack);
+			col = mix(pavement,col,0.13+0.74*breakup);
+			w = smoothstep(0.52,0.91,growth+0.45*fringe)*0.94+0.22*crack*smoothstep(0.5,0.7,growth);
 		}
 		float sz = city_season;
 		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
 		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
 		// tufts and blades inside a clump: never one flat colour
 		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));
-		float tuft = texture(noise, wp.xz / 0.3 + 0.17).r;
+		float tuft = 0.5*grit+0.5*chip;
 		weed *= 0.7 + 0.45 * tuft + 0.25 * (blade - 0.5);
 		col = mix(col, weed, w * 0.92);
 		rough = 0.95;

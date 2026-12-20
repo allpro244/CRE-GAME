@@ -129,14 +129,14 @@ export function streetFacade(bbl: string, cls: string, year: number, floors: num
   const pool: string[] = [];
   let best = Infinity;
   for (const [key, [min, lo, hi, max, start, end, uses]] of Object.entries(FIT)) {
-    if (!uses.includes(cls) || specialists.has(key)) continue;
+    if (!uses.includes(cls) || !automaticUse(key, cls)) continue;
     const distance = Math.max(min - floors, floors - max, 0);
     const gap = Math.max(start - year, year - end, 0);
     const cost = distance * 10000 + Math.ceil(Math.max(0, gap - 8) / 15);
     if (cost > best) continue;
     if (cost < best) pool.length = 0;
     best = cost;
-    const weight = floors >= lo && floors <= hi ? 3 : 1;
+    const weight = floors >= lo && floors <= hi ? 4 : 1;
     for (let i = 0; i < weight; i++) pool.push(key);
   }
   const front = /^\d{10}$/.test(bbl)
@@ -155,9 +155,13 @@ export function shapeAdvice(key: string, runs?: { longest: number; row: boolean;
   if (key === "clinic" && runs.longest < 7.2) return "No 7.2 m drop-off frontage";
 }
 
+function automaticUse(key: string, use: string) {
+  return !specialists.has(key) && (key !== "streamline" || use === "retail");
+}
+
 export function preferredFacade(key: string, floors: number, use: string, year: number) {
   const [, lo, hi, , start, end, uses] = FIT[key];
-  return !specialists.has(key) && uses.includes(use) && floors >= lo && floors <= hi && year >= start && year <= end;
+  return automaticUse(key, use) && uses.includes(use) && floors >= lo && floors <= hi && year >= start && year <= end;
 }
 
 export function fitNote(key: string, floors: number, use: string, year: number) {

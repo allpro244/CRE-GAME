@@ -22,6 +22,7 @@ func _initialize() -> void:
 		item.design={"facade":"harbor#smoke"}
 		assert(w._design_fam(item,"brick")=="harbor#smoke")
 	print("PASS landmark keys, named programs and explicit finishes")
+	assert(w._family("retail",1940,1,0,"1000240008","",5.8).get_slice("#",0)=="strip")
 	var seen := {}
 	for use in ["multifamily","office","hotel","mixed","retail","industrial"]:
 		for year in [1830,1870,1910,1935,1965,1980,1998,2018]:

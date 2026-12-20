@@ -32,6 +32,13 @@ for (let i = 0; i < 64; i++) {
     assert.equal(streetFacade(lot, use, 1978, n), key);
   }
 }
+for (const [use, year, floors, expected] of [
+  ["retail", 1940, 2, "streamline"], ["retail", 1900, 3, "queenanne"],
+  ["multifamily", 1965, 10, "lincoln"], ["multifamily", 1965, 10, "breuer"],
+]) {
+  const choices = Array.from({length: 256}, (_, i) => streetFacade(String(1000300000+i), use, year, floors));
+  assert(choices.includes(expected), expected);
+}
 const site = (w,d) => lotsFrom([0,0], { A: [[0,0],[w,0],[w,d],[0,d]].map(([x,y])=>[x/111320,y/111320]) }, {}, 1);
 const run = (w,d) => facadeRuns(site(w,d), "A", 1, 3, "multifamily", 1900, {});
 assert.equal(shapeAdvice("italianate",run(8,23)), undefined);

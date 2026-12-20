@@ -1,6 +1,6 @@
 # Broadway & Wall architectural implementation plan
 
-Start from fd9a9857f. Preserve saved keys, explicit overrides, economic and legal inputs. Compare suitable and stress cases before changing a design. Hold specialist studies out of automatic stock until hardware and use review.
+Start from fd9a9857f. Preserve saved keys, explicit overrides, economic and legal inputs. Compare suitable and stress cases before changing a design. Limit specialist placement to supported uses.
 
 |Stage|Work|Exit test|
 |---|---|---|
@@ -17,7 +17,7 @@ Start from fd9a9857f. Preserve saved keys, explicit overrides, economic and lega
 
 ## Execution record
 
-**Review candidate on architecture-review.** The first release decision is whether to keep the new rules after measuring both the concentration of stock and the cost of the drawings on hardware. No economic, capacity, zoning or save schema changes. Reopening an existing town can change automatically assigned facades. Explicitly selected facade keys remain usable.
+**Revised selection and geometry.** See GRAPHICS.md for measured viewport costs and remaining hardware checks. No economic, capacity, zoning or save schema changes. Reopening an existing town can change automatically assigned facades. Explicitly selected facade keys remain usable.
 
 ### What changed
 
@@ -25,39 +25,41 @@ Start from fd9a9857f. Preserve saved keys, explicit overrides, economic and lega
 |---|---|---|
 |1. Landmark identities|Resolve legacy names at the rendering boundary. Retain an exact selected finish through signature planning and preserve concrete. Rendered all 36 studies and four natural claims.|Compare old saved landmarks inside the packaged desktop app. Test legacy numeric variants with a real save.|
 |2. Preview and delivery|Use the same fit data, aliases and named product mapping. Added nine fallback preview painters, a missing-painter build check and kit import assertions. Compared controlled gallery, bronze, curtain-wall and entrance cases.|Three.js previews approximate the native kit. Verify Harbor returns and Park South decks on occupied parcels with neighbors.|
-|3. Selection|Fit v1 stores allowed and preferred floors, dates and uses. Require use. Prefer the smallest height miss, then the closest era in 15-year bands with an eight-year transition. Prefer ideal heights three to one within a tie. Show up to three suggestions and frontage warnings from measured plate edges on the desk. Keep manual choices. Preserve existing hard limits.|Extend geometry checks to automatic stock and distinguish the public frontage from other edges. The current weight does not independently inspect lot depth.|
+|3. Selection|Fit v1 stores allowed and preferred floors, dates and uses. Require use. Prefer the smallest height miss, then the closest era in 15-year bands with an eight-year transition. Prefer ideal heights four to one within a tie. Show up to three suggestions and frontage warnings from measured plate edges on the desk. Keep manual choices. Preserve existing hard limits.|Extend geometry checks to automatic stock and distinguish the public frontage from other edges. The current weight does not independently inspect lot depth.|
 |4. Fronts|Select a footway-facing entry where available. Reuse the opening fraction for the stoop and one Italianate portal per deed. Extend the existing loading apron solver to flex and distribution.|Inspect every exposed corner on irregular infill. Where access data is missing the fallback still favors a long wall. Check truck turning space and shallow sites.|
 |5. Transfers|Fit half diamonds to each authored Prism tier. Carry the tier datum into the shader and match the Blender node spacing. Preserve continuous stock lattices. Replay all 13 solver forms with the same plate inputs.|Review slender podium ratios, crown clearances and other bracing systems. The test establishes visual alignment, not structural feasibility.|
 |6. Everyday uses|Five automatic types with native Blender profiles and two finishes each. Named strip, community, neighborhood, flex, shallow-bay and bulk projects inherit compatible defaults. Complete four manually selectable specialist studies and a non-selectable parking elevation.|Run blinded neutral-color comparisons, audit real dimensions and validate the visual program. Parking has no modeled capacity.|
 |7. Distribution|Use two stable sequences per cadastral block for family and supplier finish. Existing nonnumeric IDs keep a seeded draw. Check one additional generated town.|Add actual district rules and ownership history when supported by the same inputs on both sides. Inspect shared edges separately from nearest neighbors.|
 |8. Roofs|Reduce membrane luminance and gloss. Update the curtain-wall equipment lookup. Give access cores first claim on space and offer a central service route on broad commercial plates.|Verify rooftop clutter, screens and no overlaps through the full construction cycle and across graphics presets.|
 |9. Surface and age|Widen sharp glass highlights. Keep existing facade-condition weathering independent of lobby condition. Rendered 36 condition comparisons. See the elevation register for outstanding detailing proposals.|Inspect moving low sun, rain and restored stock. Iterate individual sills, reveals, screens and shadow depth based on those comparisons.|
-|10. Scale|Batch Beaux-Arts balcony infill separately from lasting structural rails. Reduce the reach of small dock hardware. Preserve the tested reach of large surrounds.|Run the Windows integrated and discrete GPU benchmark and check transitions while moving. Hold specialist automatic placement until that review.|
+|10. Scale|Batch Beaux-Arts balcony infill separately from lasting structural rails. Reduce the reach of small dock hardware. Preserve the tested reach of large surrounds.|Run the Windows integrated and discrete GPU benchmark and check transitions while moving. Hold further specialist automatic placement until that review.|
 
 ### What the sample supports
 
-Retain all 38 existing keys. Group Exchange as two additional Madison specifications on the desk. This gives 37 existing design groups, five everyday additions and four manual studies, or 46 selectable groups with 94 finishes. The 47th concept, a parking deck, remains outside the picker. The two other shader rows are reserved for construction concrete and the parking study. The shader table is now full at 96. Expand and profile the array before adding more keys.
+The first pass reduced adjacent repeats but concentrated assignments in a few keys. The revision allows apartments in period Romanesque, Bayard, Lincoln and Breuer buildings and shops below Queen Anne and Streamline elevations. Streamline enters automatic selection only for retail. A tall single storey can now keep its reported floor count. No additional keys were needed.
 
-|Measure on the same 9,428 deeds|Audit|Candidate|
-|---|---:|---:|
-|Outside proposed floor interval|1,195|0|
-|Inside preferred floor interval|5,204|6,452|
-|Outside literal construction period|3,803|2,517|
-|Nearest neighbor shares the base key|1,054|883|
-|Nearest neighbor shares the exact key|497|243|
-|Distinct base keys in use|37|38|
-|Effective number of equally prevalent keys|19.47|17.12|
+Retain all 38 existing keys. Group Exchange as two additional Madison specifications on the desk. This gives 37 existing design groups, five everyday additions and four specialist studies, or 46 selectable groups with 94 finishes. The 47th concept, a parking deck, remains outside the picker. The two other shader rows are reserved for construction concrete and the parking study. The shader table is now full at 96. Expand and profile the array before adding more keys.
 
-Nearest-neighbor matches count directed observations. A finish key combines the base and named colorway. Two keys can still represent the same architectural group. Effective count is one divided by the sum of squared base-key shares. The sample became more concentrated even as local repeats fell. A real cost of tightening eligibility is the dominance of Retail Parade on 762 of 983 retail lots. Most shops in these towns have two floors. Test corner stores, short multi-tenant fronts and deep anchor units as variations of the same family before authoring another type. Trade Court took 697 lots, Distribution Hall 166, Main Street Podium 373 and Garden Apartments 26.
+|Measure on the same 9,428 deeds|Audit|First pass|Revised|
+|---|---:|---:|---:|
+|Outside proposed floor interval|1,195|0|0|
+|Inside preferred floor interval|5,204|6,452|6,679|
+|Outside literal construction period|3,803|2,517|2,493|
+|Nearest neighbor shares the base key|1,054|883|734|
+|Nearest neighbor shares the exact key|497|243|223|
+|Distinct base keys in use|37|38|39|
+|Effective number of equally prevalent keys|19.47|17.12|20.01|
+
+Nearest-neighbor matches count directed observations. A finish key combines the base and named colorway. Two keys can still represent the same architectural group. Effective count is one divided by the sum of squared base-key shares. The overall mix broadened, though Marbury Point fell from 18.74 to 18.10 effective keys. Retail Parade fell from 762 to 666 of 983 retail lots. Most shops in these towns have two floors. Test corner stores, short multi-tenant fronts and deep anchor units as variations of the same family before authoring another type. Trade Court took 690 lots, Distribution Hall 160, Main Street Podium 317 and Garden Apartments 26.
 
 |Town and seed|Deeds|Height misses before → after|Exact repeats before → after|
 |---|---:|---:|---:|
 |Rookwich 12345|265|44 → 0|11 → 5|
-|Marbury Point 527|1,207|162 → 0|72 → 26|
-|Port Vanefield 831|2,170|290 → 0|131 → 74|
-|Port Harrwold 3948|5,786|699 → 0|283 → 138|
+|Marbury Point 527|1,207|162 → 0|72 → 25|
+|Port Vanefield 831|2,170|290 → 0|131 → 67|
+|Port Harrwold 3948|5,786|699 → 0|283 → 126|
 
-All 9,428 renderer families matched the desk replay using the same effective level count. The renderer uses reported floors above one when within a storey of envelope height divided by 3.55 m. Other cases follow the envelope to keep stepped volumes coherent. These figures do not establish complete geometric parity. In an additional town, New Randley 4929, 411 unique deeds with ordinary volume records used 25 base keys. None missed the recommended floor interval. Only Rookwich was rendered in full.
+All 9,428 renderer families matched the desk replay using the same effective level count. The renderer uses positive reported floors when within a storey of envelope height divided by 3.55 m. Other cases follow the envelope to keep stepped volumes coherent. These figures do not establish complete geometric parity. In an additional town, New Randley 4929, 411 unique deeds with ordinary volume records used 27 base keys. None missed the recommended floor interval. Only Rookwich was rendered in full.
 
 ### Reproduction
 

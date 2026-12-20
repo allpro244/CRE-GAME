@@ -277,3 +277,17 @@ Rookwich 12345, 381 parcels, 1280 × 720, Godot 4.8 Compatibility, software Open
 The candidate submits more primitives at all five views, especially 150 m (+27.9%). Draw calls fell across all five. The first integrated candidate submitted 1,063,434 primitives at 300 m. Eleven Beaux-Arts volumes accounted for 437,636 assembled triangles in a diagnostic of static walls. Moving small ironwork to separate batches reduced the 300 m submission to 855,810 while retaining the main rails. Check transition distance and visibility in motion before accepting. No FPS conclusion from software rendering.
 
 Visual checks cover four actual landmark claims, 36 controlled landmark plans, 13 solver forms and near, pedestrian and overhead views of the ten new studies plus seven controls. Crystal regained its blue glazing. Transfer bands now support the changing rhythm of the rotating Prism. Garden doors can sit outside the center crop. The deck study still has closed backing and must stay out of the catalog. Recheck materials under Forward+, rain and low sun. Run the PC benchmark before release.
+
+### Revised facade distribution and detail batches
+
+Repeat of the Rookwich comparison above with revised use eligibility. Continuous structural balcony rails share end posts. Smaller rails travel with the close-up grille. Only fine balcony and dock meshes use 40 m groups within the current cells, so a nearby building keeps fewer distant parts active. The period regression now checks aggregate instance counts per part across groups.
+
+|View|Revised primitives|Revised calls|
+|---|---:|---:|
+|150 m|674,870|1,825|
+|300 m|725,137|1,765|
+|600 m|713,860|1,424|
+|960 m|561,674|1,172|
+|Skyline|668,074|1,546|
+
+Both counts fell below the original audit in all five views. At 150 m the reductions were 2.5% for primitives and 30.8% for calls. Checked static closeups of the balcony, both industrial types and Streamline. Verify moving transitions and frame times on Windows hardware. Automatic selection also changed between runs.

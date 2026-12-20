@@ -104,16 +104,21 @@ func run() -> void:
 						if style=="parksouth" and width==46:
 							assert(world.finish_batch.has("PWLoggia1"),label)
 					var chunk := MeshInstance3D.new()
-					var batches: int = world.finish_batch.size()
+					var expected := {}
+					for part in world.finish_batch:
+						expected[part] = world.finish_batch[part].size()
+					var actual := {}
 					world._finish_cell(chunk)
-					assert(chunk.get_child_count() == batches,label)
 					for instance in chunk.get_children():
+						var part: String = instance.get_meta("italianate")
+						actual[part] = actual.get(part,0) + instance.multimesh.instance_count
 						assert(instance.multimesh.mesh.get_surface_count() > 0,label)
 						assert(instance.multimesh.instance_count > 0,label)
 						for quality in ["low","medium","high","max","extreme","ultra"]:
 							world.finish_quality = quality
 							world._finish_range(instance)
 							assert(instance.visible == (quality in ["high","max","extreme","ultra"]),label)
+					assert(actual == expected,label)
 					chunk.free()
 					cases += 1
 	var workshop = World.MB.new()

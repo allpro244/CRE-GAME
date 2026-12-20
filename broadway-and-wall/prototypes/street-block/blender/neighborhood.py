@@ -102,9 +102,17 @@ save("Blade")
 # Projected ironwork between the continuous structural rails. These local
 # details are instanced per balcony and may fade without losing its silhouette.
 for name, count in [("BoulevardGuard", 9), ("BoulevardChevron", 13)]:
+    # The top rail and end posts are structural, drawn by the city.
+    # Attach the two thinner rails to the close-range infill instead.
+    for height in (.10, .73):
+        box(0, -.0225, height, 2.8, .045, .045, "252c2b")
+        if count == 9:
+            for side in (-1, 1):
+                box(side*1.4, -.38, height, .04, .38, .04, "252c2b")
     for i in range(count+1):
         x = (i/count-.5)*2.8
-        box(x, -.018, .46, .034, .036, .92, "252c2b")
+        if 0 < i < count:
+            box(x, -.018, .46, .034, .036, .92, "252c2b")
         if count==13 and i<count:
             for sign in [-1, 1]:
                 left = x+1.4/count

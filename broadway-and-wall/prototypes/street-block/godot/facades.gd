@@ -166,13 +166,13 @@ const FAMS := {
 
 # Fit v1: outer and preferred floor limits, dates and programs.
 const PRODUCTS := {"strip":"strip","community":"strip","neighborhood":"strip","flex":"flex","shallowbay":"flex","bulk":"distribution"}
-const SPECIALISTS := ["motel","postmodern","clinic","streamline","deck"]
+const SPECIALISTS := ["motel","postmodern","clinic","deck"]
 const FIT := {
 	"italianate": [2, 3, 5, 6, 1850, 1895, ["multifamily", "residential"]],
 	"federal": [2, 2, 4, 5, 1790, 1860, ["multifamily", "residential"]],
-	"queenanne": [2, 3, 5, 7, 1875, 1910, ["multifamily", "residential"]],
+	"queenanne": [2, 3, 5, 7, 1875, 1910, ["multifamily", "residential", "retail"]],
 	"brick": [3, 5, 8, 12, 1880, 1940, ["multifamily", "residential", "mixed"]],
-	"roman": [2, 4, 8, 12, 1870, 1915, ["office", "mixed", "retail"]],
+	"roman": [2, 4, 8, 12, 1870, 1915, ["office", "mixed", "retail", "multifamily", "residential"]],
 	"beaux": [4, 7, 12, 20, 1890, 1930, ["hotel", "multifamily", "residential", "office"]],
 	"gothic": [6, 15, 28, 40, 1900, 1935, ["office", "hotel"]],
 	"artdeco": [5, 15, 35, 55, 1925, 1945, ["office", "hotel", "multifamily", "residential"]],
@@ -193,14 +193,14 @@ const FIT := {
 	"avenue": [3, 7, 18, 32, 1950, 1985, ["office", "medical"]],
 	"madison": [5, 12, 30, 50, 1950, 1985, ["office"]],
 	"waffle": [3, 5, 12, 22, 1960, 1985, ["office", "multifamily", "residential", "medical"]],
-	"breuer": [3, 6, 14, 26, 1960, 1985, ["office", "institutional"]],
+	"breuer": [3, 6, 14, 26, 1960, 1985, ["office", "institutional", "multifamily", "residential"]],
 	"ind1": [1, 3, 7, 10, 1870, 1940, ["industrial", "conversion"]],
 	"ind2": [1, 3, 8, 12, 1905, 1960, ["industrial", "conversion"]],
 	"ind3": [1, 1, 3, 5, 1900, 1970, ["industrial"]],
 	"ind4": [1, 1, 2, 3, 1960, 9999, ["industrial", "logistics"]],
-	"bayard": [4, 7, 13, 18, 1890, 1925, ["office", "mixed"]],
+	"bayard": [4, 7, 13, 18, 1890, 1925, ["office", "mixed", "multifamily", "residential"]],
 	"haughwout": [3, 4, 6, 8, 1850, 1900, ["retail", "office", "conversion"]],
-	"lincoln": [5, 10, 20, 32, 1955, 1980, ["office", "institutional"]],
+	"lincoln": [5, 10, 20, 32, 1955, 1980, ["office", "institutional", "multifamily", "residential"]],
 	"rivercourt": [5, 8, 16, 25, 1945, 1980, ["multifamily", "residential"]],
 	"screen": [5, 9, 20, 35, 1995, 9999, ["office", "medical"]],
 	"outrigger": [18, 30, 55, 70, 1990, 9999, ["office", "mixed"]],
@@ -214,7 +214,7 @@ const FIT := {
 	"motel": [1, 2, 3, 4, 1945, 9999, ["hotel"]],
 	"postmodern": [3, 6, 20, 40, 1975, 2000, ["office", "hotel"]],
 	"clinic": [1, 2, 6, 10, 1960, 9999, ["medical", "office"]],
-	"streamline": [2, 4, 9, 15, 1930, 1960, ["hotel", "mixed"]],
+	"streamline": [2, 4, 9, 15, 1930, 1960, ["hotel", "mixed", "retail"]],
 	"deck": [2, 3, 6, 10, 1940, 9999, ["parking"]]
 }
 

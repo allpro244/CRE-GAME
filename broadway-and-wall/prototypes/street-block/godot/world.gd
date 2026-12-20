@@ -421,7 +421,7 @@ func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco:
 	# A tall shop floor is still one occupied storey. A short wing of a
 	# stepped building follows the complete envelope.
 	var levels := maxi(1,roundi(height/FLOOR_M)) if height>0 else floors
-	if floors>1 and absi(floors-levels)<=1: levels=floors
+	if floors>0 and absi(floors-levels)<=1: levels=floors
 	var cohort := "%s/%d/%d" % [cls,year,levels]
 	if not _pools.has(cohort):
 		var choices := []
@@ -429,13 +429,16 @@ func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco:
 		for key in FAC.FIT:
 			var rule: Array = FAC.FIT[key]
 			if cls not in rule[6] or key in SPECIALISTS: continue
+			# The horizontal brows carry a period storefront. Keep the
+			# coastal hotel version a manual choice outside retail stock.
+			if key=="streamline" and cls!="retail": continue
 			var distance := maxi(0,maxi(rule[0]-levels,levels-rule[3]))
 			var gap := maxi(0,maxi(rule[4]-year,year-rule[5]))
 			var cost := distance*10000 + ceili(maxi(0,gap-8)/15.0)
 			if cost>best: continue
 			if cost<best: choices.clear()
 			best=cost
-			for j in (3 if levels>=rule[1] and levels<=rule[2] else 1):
+			for j in (4 if levels>=rule[1] and levels<=rule[2] else 1):
 				choices.append(key)
 		_pools[cohort]=choices
 	var pool: Array = _pools[cohort]
@@ -923,14 +926,22 @@ func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: floa
 				var bracket := x+float(side)*b*0.24
 				_relief(mb,p,t,bracket,0.18,sill-0.39,sill-0.20,depth*0.65,trim,1)
 			var left := g3(p.x,p.y,sill)+n*(depth-0.06)+axis*(x-w*0.5)
-			for h in [0.10,0.73,0.91]:
-				var rail := left+Vector3.UP*float(h)
-				_bar(mb,rail,rail+axis*w,0.045,iron)
-				if not full or j==0: _bar(mb,rail,rail-n*depth,0.04,iron)
-				if not full or j==count-1: _bar(mb,rail+axis*w,rail+axis*w-n*depth,0.04,iron)
-			# Keep the posts at the ends at every scale and batch the infill.
-			for end in [left,left+axis*w]:
-				_bar(mb,end,end+Vector3.UP*0.92,0.033,iron)
+			# A full balcony has one uninterrupted handrail across the facade.
+			# Keep the silhouette when the fine grille leaves view.
+			var rail := left+Vector3.UP*0.91
+			if not full or j==0:
+				_bar(mb,rail,rail+axis*(width if full else w),0.045,iron)
+				_bar(mb,rail,rail-n*depth,0.04,iron)
+				_bar(mb,left,left+Vector3.UP*0.92,0.033,iron)
+			var right := left+axis*w
+			_bar(mb,right,right+Vector3.UP*0.92,0.033,iron)
+			if not full or j==count-1:
+				_bar(mb,rail+axis*w,rail+axis*w-n*depth,0.04,iron)
+			if full and (j==0 or j==count-1):
+				for h in [0.10,0.73]:
+					var rise := Vector3.UP*float(h)
+					if j==0: _bar(mb,left+rise,left+rise-n*depth,0.04,iron)
+					if j==count-1: _bar(mb,right+rise,right+rise-n*depth,0.04,iron)
 			_finish("BoulevardChevron" if full else "BoulevardGuard",left+axis*w*0.5,t,w/2.8)
 			if y==1:
 				_arch(mb,p+t*x,t,z+3.0-b*0.265,b*0.265,false,trim)
@@ -1063,14 +1074,14 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	# tower ranges for wide shots and account for the batch centre being
 	# halfway up a tall building when the camera is at the kerb.
 	if reach>0 and part.begins_with("Boulevard"):
-		reach=reach*0.75+node.multimesh.get_aabb().size.length()*0.5
+		reach=reach*0.52+node.multimesh.get_aabb().size.length()*0.5
 	var period := part in ["RetailTray","FlexPortal","GardenPorch","DockStripe","Walkway","Brow","DropOff"] or part in DISTRICT_PARTS or part.begins_with("PW") or part.begins_with("IND")
 	if reach>0.0 and (period or part in TOWER_PARTS):
 		var large := period or part in ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill","FoldEdge","DiagridNode","FacetFin","RoofFins","RoofVent","HarborTransom","BronzeCap","StoneMarquee","CableMarquee"]
 		reach = {"high":550.0,"max":650.0,"extreme":750.0,"ultra":850.0}.get(finish_quality,550.0)
 		if not large: reach *= 0.75
 		# The shader carries dock doors, vents and warehouse windows at distance.
-		if part.begins_with("INDDock"): reach *= 0.26
+		if part.begins_with("INDDock"): reach *= 0.12
 		reach += node.multimesh.get_aabb().size.length()*0.5
 	node.visible = reach>0.0 and not (garden and finish_winter)
 	node.visibility_range_end = maxf(1.0,reach*(0.62 if fine else 1.0))
@@ -1197,33 +1208,48 @@ func _finish_cell(chunk: MeshInstance3D) -> void:
 	for part in finish_batch:
 		if not finish_meshes.has(part): continue
 		var instances: Array = finish_batch[part]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = finish_meshes[part]
-		mm.instance_count = instances.size()
-		for j in instances.size():
-			mm.set_instance_transform(j,instances[j][0])
-			mm.set_instance_color(j,instances[j][1])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh=mm
-		if part=="BreuerRib":
-			node.material_override=_rib_material()
-			# Unit-height geometry stretches across many floors. Simplifying
-			# the tiny lip triangles creates metre-wide holes after scaling.
-			node.lod_bias=32.0
-		if part=="HarborMullion":
-			node.material_override=_mullion_material()
-			node.lod_bias=32.0
-		if part=="HarborTransom":
-			node.material_override=_transom_material()
-			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if part in ["Scroll", "Carving", "Dentils", "HarborTransom", "HarborMullion"]:
-			node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		node.set_meta("italianate",part)
-		_finish_range(node)
-		chunk.add_child(node)
+		# A 120 m cell can keep several distant banks of fine hardware
+		# alive for one nearby facade. Give only these parts smaller bounds.
+		if part.begins_with("Boulevard") or part.begins_with("INDDock"):
+			var groups := {}
+			for item in instances:
+				var at: Vector3 = item[0].origin
+				var key := Vector2i(floori(at.x/40.0),floori(at.z/40.0))
+				if not groups.has(key): groups[key]=[]
+				groups[key].append(item)
+			for group in groups.values(): _finish_group(chunk,part,group)
+		else:
+			_finish_group(chunk,part,instances)
 	finish_batch.clear()
+
+
+func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = finish_meshes[part]
+	mm.instance_count = instances.size()
+	for j in instances.size():
+		mm.set_instance_transform(j,instances[j][0])
+		mm.set_instance_color(j,instances[j][1])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh=mm
+	if part=="BreuerRib":
+		node.material_override=_rib_material()
+		# Unit-height geometry stretches across many floors. Simplifying
+		# the tiny lip triangles creates metre-wide holes after scaling.
+		node.lod_bias=32.0
+	if part=="HarborMullion":
+		node.material_override=_mullion_material()
+		node.lod_bias=32.0
+	if part=="HarborTransom":
+		node.material_override=_transom_material()
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if part in ["Scroll", "Carving", "Dentils", "HarborTransom", "HarborMullion"]:
+		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	node.set_meta("italianate",part)
+	_finish_range(node)
+	chunk.add_child(node)
 
 # Place the opening and the four-riser stoop on the same bay center.
 func _door_fraction(length: float, fam: String, seed: float, p: Vector2, t: Vector2) -> float:

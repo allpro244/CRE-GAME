@@ -290,7 +290,7 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
   const h = Math.max(3, it.heightM);
   const year = it.year && it.year > 1800 ? it.year : 2000;
   const levels = Math.round(h / 3.55);
-  let fam = streetFacade(it.bbl, it.cls, year, it.floors && it.floors > 1 && Math.abs(levels - it.floors) <= 1 ? it.floors : levels, it.product);
+  let fam = streetFacade(it.bbl, it.cls, year, it.floors && it.floors > 0 && Math.abs(levels - it.floors) <= 1 ? it.floors : levels, it.product);
   const k = keyOf(it.bbl);
   const d = it.design;
   const formKey = d?.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;

@@ -308,7 +308,7 @@ func build_ground(world) -> void:
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": _shader("res://paint.gdshader", {"paint": Color(0.9, 0.9, 0.87), "noise": _noise_tex(0.08, 61)}),
 		"yellow": _shader("res://paint.gdshader", {"paint": Color(0.88, 0.68, 0.16), "noise": _noise_tex(0.08, 61)}),
-		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3),
+		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3, {"park_path": 1.0}),
 		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
 		"edging": W._flat(Color(0.16, 0.15, 0.14), 0.5, 0.6),
@@ -351,10 +351,23 @@ func build_ground(world) -> void:
 	for poly in P["ground"].get("sidewalk", []):
 		var di := int(poly.get("d", 0)) % 5
 		_ground_poly(mb, poly, walk_mats[di], 0.0, KERB_H, M["kerb"], di == 0 or di == 4)
-	W._ground(mb, "park", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
+	# Keep the aerial meadow treatment off residential and office yards.
+	var meadow: ShaderMaterial = M["grass"].duplicate()
+	meadow.set_shader_parameter("park_lawn",1.0)
+	W._ground(mb, "park", meadow, 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "median", M["grass"], 0.0, KERB_H + 0.02, M["granite"])
 	W._ground(mb, "stream", shallow_mat, -0.2)
-	W._ground(mb, "pond", shallow_mat, -0.1)
+	# The generator ends walks at pond edges but leaves the lawn continuous
+	# beneath the water. Keep the skin between turf (+2 cm) and paths (+4 cm).
+	if not P["ground"].get("pond", []).is_empty():
+		var pond: ShaderMaterial = W._water_mat(1.0)
+		pond.set_shader_parameter("park_pond",true)
+		W._ground(mb, "pond", pond, KERB_H + 0.03)
+		for poly in P["ground"]["pond"]:
+			for ring in poly["r"]:
+				var rim: PackedVector2Array = W._ring2(ring)
+				for i in rim.size():
+					_band(mb, M["granite"], rim[i-1], rim[i], 0.48, KERB_H + 0.07)
 	W._ground(mb, "seawall", M["coping"], -0.7, 0.5, M["seawall"])
 	W._ground(mb, "pier", M["deck"], 0.0, 0.6, M["seawall"])
 	_lap("ground_polys")
@@ -2299,67 +2312,77 @@ func _commit(kit: Dictionary) -> void:
 
 var _far_trees := {}
 
-# A far tree is one closed blob a surface (crown, trunk...), fitted to that surface's box and
-# carrying its material, average vertex colour and UV: leaf cards collapse under vertex
-# clustering, so a simplified tree vanished from the air; a blob keeps its mass and colour
+# At aerial distances a closed hull around the wood reads as a solid
+# diamond after leaf fall. Keep open forks inside a separate leafy crown.
 func _far_tree(m: Mesh) -> Mesh:
 	if m == null:
 		return null
 	if _far_trees.has(m):
 		return _far_trees[m]
-	var out := ArrayMesh.new()
+	var leaf := Color(0.27,0.42,0.16)
+	var box := m.get_aabb()
+	var base := box.position.y
 	for si in m.get_surface_count():
-		var a: Array = m.surface_get_arrays(si)
-		var vx: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		if vx.is_empty():
-			continue
-		var box := AABB(vx[0], Vector3.ZERO)
-		for v in vx: box = box.expand(v)
-		var col := Color(0, 0, 0, 0)
-		if a[Mesh.ARRAY_COLOR] != null:
-			for c in a[Mesh.ARRAY_COLOR]: col += c
-			col /= float(vx.size())
-		else:
-			col = Color.WHITE
-		var uv := Vector2.ZERO
-		if a[Mesh.ARRAY_TEX_UV] != null:
-			for u in a[Mesh.ARRAY_TEX_UV]: uv += u
-			uv /= float(vx.size())
-		# an eight-sided double cone: a ring at mid height, a point top and bottom
-		var cx := box.get_center()
-		var h := box.size * 0.5
-		var ring := PackedVector3Array()
-		for k in 8:
-			var t := TAU * k / 8.0
-			ring.append(cx + Vector3(cos(t) * h.x, 0.0, sin(t) * h.z))
-		var top := cx + Vector3(0, h.y, 0)
-		var bot := cx - Vector3(0, h.y, 0)
-		var pv := PackedVector3Array()
-		var pn := PackedVector3Array()
-		for k in 8:
-			var r0 := ring[k]
-			var r1 := ring[(k + 1) % 8]
-			for tri in [[top, r1, r0], [bot, r0, r1]]:
-				# normals bent to the sky: a crown of leaves is lit from above, a cone's flanks were too dark
-				var n: Vector3 = ((tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized() + Vector3.UP * 1.5).normalized()
-				for q in tri:
-					pv.append(q)
-					pn.append(n)
-		var arr := []
-		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = pv
-		arr[Mesh.ARRAY_NORMAL] = pn
-		var pc := PackedColorArray()
-		pc.resize(pv.size())
-		pc.fill(col)
-		arr[Mesh.ARRAY_COLOR] = pc
-		var pu := PackedVector2Array()
-		pu.resize(pv.size())
-		pu.fill(uv)
-		arr[Mesh.ARRAY_TEX_UV] = pu
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		out.surface_set_material(out.get_surface_count() - 1, m.surface_get_material(si))
-	print("TREE far ", _tris_of(m), " -> ", _tris_of(out))
+		var mat := m.surface_get_material(si)
+		if mat is ShaderMaterial and mat.shader == preload("res://foliage.gdshader"):
+			leaf = mat.get_shader_parameter("leaf")
+			var verts: PackedVector3Array = m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			box = AABB(verts[0],Vector3.ZERO)
+			for v in verts: box = box.expand(v)
+			break
+	var c := box.get_center()
+	var h := box.size * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var root := Vector3(0,base,0)
+	var fork := root.lerp(c,0.48)
+	var width := clampf(h.x*0.064,0.16,0.36)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2.ZERO)
+	for side in [Vector3.RIGHT,Vector3.BACK]:
+		st.add_vertex(root-side*width)
+		st.add_vertex(root+side*width)
+		st.add_vertex(fork+Vector3.UP*width)
+	# Tapered forks in different planes, rotated with each planting.
+	for k in 7:
+		var angle := k*2.39996
+		var d := Vector3(cos(angle),0,sin(angle))
+		var cross_arm := d.cross(Vector3.UP)
+		var reach := d * h * (0.69+0.19*sin(k*3.7))
+		var tip := c + reach + Vector3.UP*h.y*(0.24+0.50*cos(k*1.4))
+		var elbow := fork.lerp(tip,0.56) + cross_arm*width
+		st.set_uv(Vector2(0,0.22))
+		st.add_vertex(fork-cross_arm*width)
+		st.add_vertex(fork+cross_arm*width)
+		st.add_vertex(elbow)
+		for signum in [-1.0,1.0]:
+			st.set_uv(Vector2(0,0.75))
+			st.add_vertex(elbow-cross_arm*width*0.68)
+			st.add_vertex(elbow+cross_arm*width*0.68)
+			st.add_vertex(tip+cross_arm*signum*h.x*0.21)
+	# Two staggered, irregular rings with shared normals soften the silhouette.
+	for k in 9:
+		var t := TAU*k/9.0
+		var d := Vector3(cos(t),0,sin(t))
+		var extent := d*h*(0.82+0.14*cos(k*2.8))
+		st.set_uv(Vector2(1,0.72+0.09*sin(k*3.3)))
+		st.set_normal((Vector3.UP+d*0.72).normalized())
+		st.add_vertex(c+extent+Vector3.UP*h.y*(-0.24+0.16*sin(k*2.7)))
+		st.set_uv(Vector2(1,0.96+0.14*cos(k*3.4)))
+		st.set_normal((Vector3.UP+d*0.42).normalized())
+		st.add_vertex(c+extent.rotated(Vector3.UP,-0.32)*0.83+Vector3.UP*h.y*(0.44+0.19*cos(k*2.4)))
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(1,1.08))
+	st.add_vertex(c+Vector3.UP*h.y*0.91)
+	const FIRST := 3*(2+7*3)
+	for i in FIRST: st.add_index(i)
+	for k in 9:
+		var a := FIRST+2*k
+		var b := FIRST+2*((k+1)%9)
+		for idx in [a,b,a+1,b,b+1,a+1,a+1,b+1,FIRST+18]:
+			st.add_index(idx)
+	st.set_material(_shader("res://distant_tree.gdshader",{"leaf":leaf,"crown":c,"canopy_noise":_noise_tex(0.08,61)}))
+	var out := st.commit()
 	_far_trees[m] = out
 	return out
 

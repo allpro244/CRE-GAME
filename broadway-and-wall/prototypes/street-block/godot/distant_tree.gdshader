@@ -1,0 +1,34 @@
+// One opaque surface for the distant wood and foliage. Only the crown
+// contracts in autumn. Forks stay open against the winter sky and snow.
+shader_type spatial;
+render_mode cull_disabled;
+global uniform float city_season;
+global uniform float city_snow;
+uniform vec4 leaf : source_color;
+uniform vec3 crown;
+uniform sampler2D canopy_noise : repeat_enable, filter_linear_mipmap;
+varying vec3 shade;
+varying vec2 canopy_uv;
+
+void vertex() {
+	canopy_uv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz / 34.0;
+	if (UV.x > 0.5) {
+		float turn = smoothstep(0.35, 0.62, city_season);
+		float fall = smoothstep(0.62, 0.95, city_season);
+		VERTEX = mix(VERTEX, crown, fall);
+		vec3 green = leaf.rgb * mix(vec3(1.05,1.15,0.7), vec3(1.0), smoothstep(0.0,0.22,city_season));
+		shade = mix(green, vec3(0.69,0.37,0.08), turn) * COLOR.rgb * UV.y;
+	} else {
+		shade = mix(vec3(0.095,0.077,0.064), vec3(0.29,0.28,0.27), city_snow * UV.y);
+	}
+}
+
+void fragment() {
+	// Keep the upward lighting on both sides of thin limbs.
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+	float mottling = texture(canopy_noise, canopy_uv).r;
+	vec3 filtered = shade * vec3(0.48,0.58,0.55) * (0.68+0.60*mottling);
+	ALBEDO = mix(shade,filtered,UV.x);
+	ROUGHNESS = 0.86;
+	SPECULAR = 0.18;
+}

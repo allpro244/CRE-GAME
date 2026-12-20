@@ -232,8 +232,13 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			ui_over = bool(m["over"])
 		"ptr":
 			_page_ptr(m)
+		"walkKeys":
+			if walking and not typing:
+				walk_keys = m.get("keys", [])
 		"typing":
 			typing = bool(m["on"])
+			if typing:
+				walk_keys.clear()
 		"phase":
 			# the game's own start flow: the status text goes once play starts
 			if str(m.get("phase", "")) == "playing":
@@ -457,7 +462,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return   # drags are driven from _process
 	elif e is InputEventKey:
 		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
-		if e.pressed and e.keycode == KEY_F2 and not typing:
+		if e.pressed and not e.echo and e.keycode == KEY_F2 and not typing:
 			set_walking(not walking)
 		elif e.pressed and e.keycode == KEY_F3:
 			hud.visible = not hud.visible

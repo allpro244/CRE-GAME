@@ -47,9 +47,9 @@ reeled in until the bottom of its arc clears the street by 6 m.
 
 | | |
 |---|---|
-| WASD | move, relative to the camera; speeds up walk → run → sprint (Ctrl: walk) |
+| WASD | move, relative to the camera; Shift to sprint, Ctrl to walk |
 | Space | jump; on a wall, kick off it (with a flip) |
-| hold Shift or right mouse | cast a line to the best wall ahead and above and swing; let go to fly |
+| hold right mouse | cast a line to the best wall ahead and above and swing; let go to fly |
 | into a wall at speed | run up it; at a slant, run along it; at the top, vault onto the roof |
 | still on a roof edge | perch (turns to face the drop) |
 | drag / wheel | orbit / zoom the camera |
@@ -89,7 +89,7 @@ hero's back, turned); `--pose=<anim>,<secs>` holds one frame. Pictures: `shots/h
 
 ## Tuning (hero.gd constants, game feel — not simulation numbers)
 
-Gravity 1.7 g; run 5.2 m/s, sprint 8.6 m/s after ~3 s; jump 6.8 m/s; reel pull 26 m/s²
+Gravity 1.7 g; run 5.2 m/s, sprint 8.6 m/s with Shift; jump 6.8 m/s; reel pull 26 m/s²
 for 0.5 s; swing pump 9 m/s²; speed cap 48 m/s; climb 9→6 m/s for up to 6 s; wall run
 up to 2.2 s.
 

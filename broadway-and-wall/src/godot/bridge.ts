@@ -183,10 +183,21 @@ export function startGodotBridge() {
   window.addEventListener("contextmenu", (e) => {
     if (!overUi(document.elementFromPoint(e.clientX, e.clientY))) e.preventDefault();
   }, { capture: true });
+  // WebView2 can own the keyboard. Send the full set on changes only.
+  const walkKeys = new Set<string>();
+  const syncWalkKeys = () => send({ t: "walkKeys", keys: [...walkKeys] });
+  const releaseWalkKeys = () => {
+    if (!walkKeys.size) return;
+    walkKeys.clear();
+    syncWalkKeys();
+  };
+  window.addEventListener("blur", releaseWalkKeys);
+  walkSubs.add(releaseWalkKeys);
   // Typing in a field must not drive the camera.
   const focusMsg = () => {
     const a = document.activeElement as HTMLElement | null;
     const typing = !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+    if (typing) releaseWalkKeys();
     send({ t: "typing", on: typing });
   };
   document.addEventListener("focusin", focusMsg);
@@ -200,17 +211,22 @@ export function startGodotBridge() {
     if (!e.repeat) send({ t: "toggleFullscreen" });
   }, { capture: true });
 
-  // HERO (walk mode, godot/hero.gd): while the hero is on the street, WASD/Space/Shift/
-  // Ctrl move it, so the game's own hotkeys (Space = play/pause, letters, digits) stand
-  // down — benched in the capture phase before the desks' window listeners see them.
-  // Typing in a field is untouched. Godot reports {t:"walk",on} when F2 toggles it.
   window.addEventListener("keydown", (e) => {
-    if (!walkOn || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!walkOn || e.metaKey || e.altKey) return;
     const a = e.target as HTMLElement | null;
     if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
-    if (e.code === "Space" || /^Key[A-Z]$/.test(e.code) || /^Digit[0-9]$/.test(e.code)) {
-      e.preventDefault(); e.stopPropagation();
-    }
+    if (/^(Key[WASDQE]|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space|ShiftLeft|ShiftRight|ControlLeft|ControlRight)$/.test(e.code)) {
+      if (!e.repeat && !walkKeys.has(e.code)) {
+        walkKeys.add(e.code);
+        syncWalkKeys();
+      }
+    } else if (e.ctrlKey || !/^(Key[A-Z]|Digit[0-9])$/.test(e.code)) return;
+    // Keep movement out of the desk shortcuts and Space out of play/pause.
+    e.preventDefault();
+    e.stopPropagation();
+  }, { capture: true });
+  window.addEventListener("keyup", (e) => {
+    if (walkKeys.delete(e.code)) syncWalkKeys();
   }, { capture: true });
   // END HERO
 

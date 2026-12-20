@@ -11,7 +11,7 @@ use super::leasedesk::{bump_of, net_effective_psf};
 use super::leasereads as lr;
 use super::lots::{self, TownSnap};
 use super::streetmonth::DeskViews;
-use super::{credit, demand::money, econ::month_label, holding, signing, tenantmkt as tm, value};
+use super::{credit, demand::money, devlease, econ::month_label, holding, signing, tenantmkt as tm, value};
 
 /// leasing.ts TERM_PUSH_FSTAR / TERM_CUT_FSTAR
 const TERM_PUSH_FSTAR: f64 = 0.08;
@@ -111,7 +111,8 @@ struct Signed { drawn: f64, at_draw: Option<LOI> }
 
 /// respondLOI's `sign`: Err(why) on a refusal
 fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, fee: Option<f64>, l: &mut LOI, out: &mut Signed) -> Result<(), String> {
-    if l.kind.as_str() == "prelease" { panic!("respondLOI: a pre-lease letter is not ported (development)"); }
+    // The job holds the signed terms until delivery, when the fit-out is funded.
+    if l.kind == LOIKind::Prelease { return devlease::commit_prelease(s, l, rec); }
     let cost = signing::loi_signing_cash(l);
     let hh = s.holdings.get(&l.bbl);
     let own = if signing::vehicle_signs(s, hh) { max(0.0, cost - signing::vehicle_purse(s)) } else { max(0.0, cost - signing::lease_up_room(hh)) };
@@ -157,9 +158,17 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
     let restore = |s: &mut GameState, e: String| -> Result<String, String> { *s = orig.clone(); credit::loc_memo_clear(); Err(e) };
     let Some(idx) = s.lois.iter().position(|l| l.id.0 == id) else { return restore(s, "That LOI has expired.".into()) };
     let mut loi = s.lois[idx].clone();
-    if loi.kind.as_str() == "prelease" { panic!("respondLOI: a pre-lease letter is not ported (development)"); }
-    let rec = lots::resolve_rec(p, s, snap, &loi.bbl);
-    let (Some(h), Some(rec)) = (s.holdings.get(&loi.bbl).cloned(), rec) else { return restore(s, "You no longer control that building.".into()) };
+    let (rec, h) = if loi.kind == LOIKind::Prelease {
+        let Some(view) = devlease::letter_view(s, &loi) else {
+            remove_loi(s, id);
+            return Err("That building is no longer under construction.".into());
+        };
+        view
+    } else {
+        let rec = lots::resolve_rec(p, s, snap, &loi.bbl);
+        let (Some(rec), Some(h)) = (rec, s.holdings.get(&loi.bbl).cloned()) else { return restore(s, "You no longer control that building.".into()) };
+        (rec, h)
+    };
     if h.groundLeased == Some(true) {
         remove_loi(s, id);
         return Err("Ground-leased: the lessee leases the building.".into());
@@ -173,6 +182,11 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             if let Err(e) = sign(s, p, snap, &rec, signing::exclusive_fee_rate(Some(&h), Some(&loi)), &mut loi, &mut sg) { return restore(s, e); }
             sweep_tour(s, &loi, &address);
             remove_loi(s, id);
+            if loi.kind == LOIKind::Prelease {
+                let delivery = month_label(loi.deliverM.unwrap_or(s.month).0);
+                let pct = round(100.0 * devlease::preleased_share(s, &loi.bbl));
+                return Ok(format!("Pre-lease agreed — {} moves in when {} delivers, {}. {}% pre-leased.", loi.name, address, delivery, number_to_string(pct)));
+            }
             let q = s.month.0;
             signing::withdraw_dead_letters(s, p, snap, q, Some(&loi.bbl));
             let roll = s.holdings.get(&loi.bbl).unwrap_or(&h);

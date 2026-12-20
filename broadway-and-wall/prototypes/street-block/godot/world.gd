@@ -4106,7 +4106,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	# --- streets (step 3) dresses the lot's forecourt and courtyard: cleared while it is torn down
 	# or building, dressed again once the new building stands (safe without streets' methods)
 	if streets != null:
-		if bool(it.get("cons", false)) or h <= 0.0:
+		if bool(it.get("cons", false)):
 			if streets.has_method("clear_lot"): streets.clear_lot(bbl)
 		elif streets.has_method("dress_lot"):
 			streets.dress_lot(bbl)

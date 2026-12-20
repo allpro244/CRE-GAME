@@ -56,6 +56,7 @@
 // No random stream is read: the region radius is a hash of the seed, so
 // every earlier pass draws exactly what it drew under plan 17.
 import { FLOOR_PER_RESIDENT, HOME_SF_PER_RESIDENT, JOBS_PER_RESIDENT, OPENING_VAC } from "./floorDemand.mjs";
+import { rentableArea } from "./stock.mjs";
 import { assetClass, resolveMix } from "./build.mjs";
 import { townLQ, specSpread } from "./specialty.mjs";
 
@@ -170,12 +171,12 @@ export function regionOf(seed, density, lq = null) {
 
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 
-function legsOf(pp) {
+function legsOf(pp, area) {
   const kind = assetClass(pp.bldgclass, pp.landuse, pp.bldgarea);
   if (kind === "land") return null;
   const { mix } = resolveMix(kind, pp.numfloors, pp.unitsres ?? 0, String(pp.bbl), pp.upper);
   const out = {};
-  for (const k of CLASSES) out[k] = (mix?.[k] ?? 0) * pp.bldgarea;
+  for (const k of CLASSES) out[k] = (mix?.[k] ?? 0) * area;
   return out;
 }
 
@@ -187,6 +188,20 @@ function codesFor(lot) {
 
 /** How well a lot suits a use, 0..~1.35: the site logic the ladders encoded, kept as a ranking. */
 function fit(use, lot) {
+  if (lot.access) {
+    const { jobs, industry, transit } = lot.access;
+    // Compare the workforce a proposal must house with employment already
+    // established nearby. A station can support a new node away from the CBD.
+    const peers = jobs - industry;
+    const office = peers / (peers + lot.area / 230);
+    const mill = industry / (industry + lot.area / 550);
+    const road = Math.exp(-lot.pp.corridorm / 220);
+    if (use === "office") return (lot.h + transit + office) / 3;
+    if (use === "industrial") {
+      const waterfront = lot.flavor === "industrial" ? Math.exp(-lot.pp.shorem / 300) : 0;
+      return (1 - lot.h + mill + Math.max(road, waterfront)) / 3;
+    }
+  }
   switch (use) {
     case "office": return lot.h;
     case "retail": return lot.front;
@@ -226,20 +241,21 @@ export function balanceUses(lots, { seed, density, districts, planV = 18 }) {
     // A shop with homes over it is that: the floors above a plan-18 shopfront
     // are flats, and offices are office buildings (build.mjs resolveMix).
     if ((pp.bldgclass === "S1" || pp.bldgclass === "RM") && pp.unitsres > 0) pp.upper = "homes";
-    const legs = legsOf(pp);
+    const area = planV >= 22 ? rentableArea(pp.bldgarea, pp.numfloors) : pp.bldgarea;
+    const legs = legsOf(pp, area);
     if (!legs) continue;
     for (const k of CLASSES) stock[k] += legs[k];
     const fixed = pp.landmark || pp.bldgclass === "G1" || pp.reserved;
     if (fixed) continue;
     const it = {
-      pp, legs, h: b.h ?? 0,
+      pp, legs, area, access: b.access, h: b.h ?? 0,
       front: Math.exp(-(pp.corridorm ?? 9999) / 45) + (pp.corner ? 0.35 : 0),
       flavor: districts?.[pp.district]?.flavor ?? "core",
       moved: false,
     };
     it.options = codesFor(it).filter((c) => c !== pp.bldgclass).map((code) => {
       const rec = recordAs(pp, code);
-      return { code, rec, legs: legsOf(rec) };
+      return { code, rec, legs: legsOf(rec, area) };
     });
     items.push(it);
   }
@@ -269,7 +285,7 @@ export function balanceUses(lots, { seed, density, districts, planV = 18 }) {
   for (let n = 0; n < items.length; n++) {
     const it = items[n];
     const fit0 = fit(mainOf(it.legs), it);
-    for (const o of it.options) opts.push({ n, o, d: CLASSES.map((k) => o.legs[k] - it.legs[k]), inv: 1 / it.pp.bldgarea, fit: 0.5 * (fit(mainOf(o.legs), it) - fit0) });
+    for (const o of it.options) opts.push({ n, o, d: CLASSES.map((k) => o.legs[k] - it.legs[k]), inv: 1 / it.area, fit: 0.5 * (fit(mainOf(o.legs), it) - fit0) });
   }
   const M = opts.length;
   const D = new Float64Array(M * 4), INV = new Float64Array(M), FIT = new Float64Array(M), OWN = new Int32Array(M);

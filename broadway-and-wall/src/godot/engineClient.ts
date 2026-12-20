@@ -7,6 +7,7 @@
  * Off unless Godot says so ({t:"eng-ready", on: true} after the page's "ready"): nothing in the game calls it yet,
  * and the page keeps its own engine (TypeScript, or the WebAssembly switch) as before.
  */
+import { godotMessage } from "./message";
 import { godotSend } from "./bridge";
 
 type Answer = { out: string } | { err: string };
@@ -17,8 +18,8 @@ const readySubs = new Set<() => void>();
 
 if (typeof document !== "undefined") {
   document.addEventListener("message", (ev) => {
-    let m: { t?: string; id?: number; on?: boolean; out?: string; err?: string };
-    try { m = JSON.parse(String((ev as CustomEvent).detail)); } catch { return; }
+    const m: { t?: string; id?: number; on?: boolean; out?: string; err?: string } | null = godotMessage(ev);
+    if (!m) return;
     if (m.t === "eng-ready") { on = !!m.on; readySubs.forEach((f) => f()); }
     else if (m.t === "eng-r" && typeof m.id === "number") {
       const done = waiting.get(m.id);

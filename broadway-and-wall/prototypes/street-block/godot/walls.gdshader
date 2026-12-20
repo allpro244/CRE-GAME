@@ -1075,7 +1075,7 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool occupied = c.door_at < -1.5 ? mod(li,3.0) != 0.0 : hash(vec2(li,c.seed*7.0)) < 0.55;
 		bool dock = occupied && li > 0.0 && li < ln - 1.0;
 		float dtop = min(4.0, fh - 0.45);
-		const float DH = 1.2;   // the dock's height
+		float DH = c.door_at < -2.5 ? 0.15 : 1.2;   // grade-level roll-up or dock-high
 		if (dock) {
 			bool shelter = hash(vec2(li * 2.3, c.seed * 11.0)) < 0.35;
 			float dk = hash(vec2(li * 3.7, c.seed * 13.0));

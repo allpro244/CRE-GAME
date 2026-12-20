@@ -1349,7 +1349,81 @@ var pier_metal: StandardMaterial3D
 # projecting work, clear of the storefront or two-storey lobby below.
 # One Blender module per shader bay. Skip occupied ground floors and
 # double-height office entrances, keeping the floor grid through setbacks.
-func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof: bool, detailed := true) -> void:
+# Test the whole apron, including concave lot lines and returning wings.
+# An urban loft with no setback keeps a single street loading elevation.
+static func _loading_faces(ring: PackedVector2Array, lot: PackedVector2Array, exposed: Array, modern: bool) -> Dictionary:
+	var depths := {}
+	var best := -1
+	var score := 0.0
+	for i in ring.size():
+		var edge := ring[(i+1)%ring.size()]-ring[i]
+		var length := edge.length()
+		if not exposed[i] or length<13.8: continue
+		var t := edge/length
+		var out := Vector2(t.y,-t.x)
+		var a := ring[i]+t*1.5+out*0.05
+		var b := a+t*(length-3.0)
+		var depth := 0.0
+		if lot.size()>=3 and Geometry2D.is_point_in_polygon((a+b)*0.5,lot):
+			for reach in [36.0,30.0,24.0,18.0,15.0,12.0,9.0,6.0]:
+				var d: Vector2 = out*(reach+0.5)
+				var apron := PackedVector2Array([a,b,b+d,a+d])
+				if Geometry2D.clip_polygons(apron,lot).is_empty() and Geometry2D.intersect_polygons(apron,ring).is_empty():
+					depth=reach
+					break
+		depths[i]=depth
+		var rank := length*(1.0+depth)
+		if rank>score:
+			best=i
+			score=rank
+	if best<0: return {}
+	var faces := {}
+	faces[best]=depths[best]
+	if modern and depths[best]>=30:
+		var axis := (ring[(best+1)%ring.size()]-ring[best]).normalized()
+		for i in depths:
+			var edge := ring[(i+1)%ring.size()]-ring[i]
+			if depths[i]>=30 and edge.normalized().dot(axis)<-0.98:
+				faces[i]=depths[i]
+				break
+	return faces
+
+
+func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
+	var length := e.length()
+	var t := e/length
+	var n := Vector2(t.y,-t.x)
+	var z := KERB_H+0.055
+	var count := floori(length/4.6)
+	var pitch := length/count
+	var yellow := Color(0.87,0.59,0.075)
+	var joint := Color(0.12,0.13,0.14)
+	_relief(mb,p,t,length/2,length-3,KERB_H,z,depth,Color(0.43,0.44,0.43))
+	for row in range(5,int(depth),5):
+		_relief(mb,p+n*row,t,length/2,length-3,z,z+0.005,0.04,joint)
+	for j in range(1,count):
+		_relief(mb,p,t,j*pitch,0.045,z,z+0.005,depth,joint)
+		if j==count-1 or j%3==0: continue
+		for side in [-1,1]:
+			var x: float = (j+0.5)*pitch+side*1.93
+			_relief(mb,p+n*0.8,t,x,0.13,z+0.006,z+0.015,minf(depth*0.67,15.0),yellow)
+			if depth<15:
+				_relief(mb,p+n*0.44,t,x,0.14,z,z+1.04,0.14,yellow)
+	# Open mouth for maneuvering. Side rails end well short of the drive.
+	if depth<12: return
+	for x in [1.65,length-1.65]:
+		var start: Vector2 = p+t*x+n*1.2
+		var run := depth-4.2
+		var posts := ceili(run/2.6)
+		for j in posts+1:
+			_relief(mb,start+n*(run*j/posts),t,0,0.1,z,z+1.95,0.1,joint)
+		for y in [0.27,1.8]:
+			_relief(mb,start,t,0,0.07,z+y,z+y+0.07,run,joint)
+		for j in floori(run/0.23):
+			_relief(mb,start+n*(j*0.23),t,0,0.035,z+0.13,z+1.9,0.035,joint)
+
+
+func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, roof: bool, detailed := true, grade_level := false) -> void:
 	var key := fam.get_slice("#",0)
 	var industrial := WORKS.has(key)
 	var part: String = WORKS[key] if industrial else POSTWAR[key]
@@ -1359,7 +1433,7 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 	var count := maxi(1,floori(length/bay))
 	var axis := e/length
 	var number := part.right(1)
-	if detailed and base<0.5 and industrial and g==G_LOADING:
+	if base<0.5 and industrial and g==G_LOADING and not grade_level:
 		# Must agree with the fitted loading doors in walls.gdshader.
 		var docks := maxi(1,floori(length/4.6))
 		for j in range(1,docks-1):
@@ -2227,6 +2301,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if (gk & 15)==G_LOBBY and lobby_walls.has(vid):
 			var front: int = lobby_walls[vid]
 			if front<N and open[front]: door_wall=front
+	var loading := {}
+	var works := fam.get_slice("#",0)
+	if base<0.5 and works in WORKS and (gk>>4)==G_LOADING and not slab:
+		loading=_loading_faces(ring,lot_ring.get(bbl,PackedVector2Array()),open,works in ["ind3","ind4"])
 	for i in N:
 		var L: float = lens[i]
 		if L < 0.05 or hid[i]:
@@ -2236,8 +2314,17 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var e := q - p
 		var g := G_NONE
 		var door_at := -1.0
+		var grade_level := false
 		if base < 0.5 and open[i] and not slab:
 			g = (gk & 15) if i == door_wall else (gk >> 4)
+			if not loading.is_empty():
+				if loading.has(i):
+					g=G_LOADING
+					var depth: float = loading[i]
+					grade_level=depth>0 and depth<15
+					if depth>0: _truck_court(mb,p,e,depth)
+				elif g==G_LOADING:
+					g=G_DOOR if i==door_wall else G_NONE
 			# A through lobby serves both equally long, exposed elevations.
 			var through := player_windows and g==G_LOBBY and fam.get_slice("#",0) in POSTWAR and door_wall>=0 and absf(L-lens[door_wall])<0.02 and e.dot(ring[(door_wall+1)%N]-ring[door_wall])<0
 			if (i==door_wall or through) and (g == G_LOBBY or g == G_DOOR):
@@ -2267,8 +2354,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		# Seeds are in [0,1]. Offset marks walls with actual Blender surrounds.
 		var wall_seed := tint.a + (2.0 if fitted else 0.0) + (4.0 if office else 0.0)
 		# Loading walls have no entrance coordinate. Reserve -2 for kit docks.
-		if player_windows and g==G_LOADING and fam.get_slice("#",0) in WORKS:
-			door_at=-2.0
+		if g==G_LOADING and works in WORKS:
+			door_at=-3.0 if grade_level else -2.0
 		if g==G_SHOP and shop_trades.has(bbl):
 			var packed: int = shop_trades[bbl].get((p+q)*0.5,-1)
 			if packed>=0: door_at=-1.0-packed
@@ -2398,7 +2485,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
 			# Generated Madison walls use only continuous metal piers. The
 			# Blender suite and lobby modules remain on player projects.
-			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows)
+			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows,grade_level)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
 			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)
 		if para > 0.25:
@@ -2874,7 +2961,7 @@ func _dyn_props_refresh() -> void:
 	dyn_props_dirty = false
 	for bbl in dyn_props.keys():
 		var it = dyn.get(bbl)
-		if it == null or bool(it.get("cons", false)):
+		if it == null or _open_site(it):
 			dyn_props.erase(bbl)
 	var xs := {}
 	for bbl in dyn_props:
@@ -3978,6 +4065,12 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 
 
 # A building the game changed: a job site (prog < 1) or a finished building, on the lot's footprint.
+# Final fit-out uses the complete Desk envelope without changing the
+# simulation's construction, leasing or delivery state.
+static func _open_site(it: Dictionary) -> bool:
+	return bool(it.get("cons",false)) and float(it.get("prog",0.0))<0.95
+
+
 func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	var bbl := str(it["bbl"])
 	var lot: PackedVector2Array = lot_ring.get(bbl, PackedVector2Array())
@@ -3988,6 +4081,14 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	var off := Geometry2D.offset_polygon(_ccw(lot), inset)
 	var ring: PackedVector2Array = off[0] if off.size() > 0 else lot
 	var h := float(it["h"])
+	if bool(it.get("cons",false)) and not _open_site(it):
+		site_pit.erase(bbl)
+		crane_at.erase(bbl)
+		_crane_queue()
+		_site_trucks(bbl,lot,float(it.prog),bool(it.get("stopped",false)),int(it.get("floors",1)))
+		it=it.duplicate()
+		it.cons=false
+		it.fresh=false
 	# --- streets (step 3) dresses the lot's forecourt and courtyard: cleared while it is torn down
 	# or building, dressed again once the new building stands (safe without streets' methods)
 	if streets != null:
@@ -4646,6 +4747,17 @@ func _prism(mb: MB, mat, ring: PackedVector2Array, y0: float, y1: float, top := 
 			mb.tri(mat, g3(a.x, a.y, y1), g3(b.x, b.y, y1), g3(c.x, c.y, y1), Vector3.UP)
 
 
+# Slabs follow structural erection. The envelope can never outrun the
+# deck. Short jobs also get an enclosure phase before fit-out.
+static func _site_levels(progress: float, floors: int, steel: bool) -> Vector3i:
+	var frame := floori(floors*clampf((progress-0.14)/0.60,0,1)+0.0001)
+	var lag := mini(2,floors-1) if steel else 0
+	var deck := maxi(0,frame-roundi(lag*clampf((0.84-progress)/0.1,0,1)))
+	var catchup := roundi(floors*clampf((progress-0.74)/0.20,0,1))
+	var skin := mini(deck,maxi(frame-mini(3,ceili(floors*0.4)),catchup))
+	return Vector3i(frame,deck,skin)
+
+
 func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVector2Array, h: float) -> void:
 	var bbl := str(it["bbl"])
 	var hs := _h(bbl + "site")
@@ -4661,7 +4773,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var area := _area(ring)
 	var c := _centroid(ring)
 	var core := clampf(sqrt(area) * 0.22, 3.0, 9.0)
-	var up: float = h * prog
+	var up := h*clampf((prog-0.14)/0.60,0,1)
 	site_pit.erase(bbl)
 	if prog < 0.1:
 		# the hole: the foundations' excavation, dug down to two basements and shored, a ramp to
@@ -4689,7 +4801,19 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 			mb.quad(_site_mat("pit"), g3(cs[0].x, cs[0].y, y), g3(cs[1].x, cs[1].y, y), g3(cs[2].x, cs[2].y, y), g3(cs[3].x, cs[3].y, y), Vector3.UP,
 				uvs, Vector2(hsz.x, hsz.y), Color(depth / 20.0, hs, ang, 1.0))
 	_site_trucks(bbl, lot, prog, stopped, floors)
-	if prog < 0.1 or up < 0.5:
+	if prog>=0.1 and prog<0.14:
+		_prism(mb,_site_mat("slab"),ring,KERB_H,KERB_H+0.24)
+		for i in ring.size():
+			var a := ring[i]
+			var b := ring[(i+1)%ring.size()]
+			var n := maxi(1,ceili(a.distance_to(b)/6.0))
+			for j in n:
+				var foot := a.lerp(b,(j+0.5)/n)
+				foot+=(b-a).normalized().orthogonal()*-0.6
+				if not Geometry2D.is_point_in_polygon(foot,ring): continue
+				_box(mb,_site_mat("column"),Vector3(foot.x,KERB_H+0.24,foot.y),Vector2(1,1),0.42)
+				_box(mb,_site_mat("steel"),Vector3(foot.x,KERB_H+0.66,foot.y),Vector2(0.16,0.16),0.73)
+	if prog < 0.14:
 		crane_at.erase(bbl)
 		_crane_queue()
 		return
@@ -4698,8 +4822,9 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
 	var steel := str(it["cls"]) == "office" or floors > 12
 	var tiers := _tiers_of(it)
-	var n_up := int(floor(up / FLOOR_M))
-	var deck_to := n_up if not steel else maxi(0, n_up - 2)
+	var levels := _site_levels(prog,floors,steel)
+	var n_up := levels.x
+	var deck_to := levels.y
 	if _capture_field and deck_to>0:
 		for tier in (tiers if not tiers.is_empty() else [[ring,0.0,h]]):
 			var deck_top := minf(tier[2],deck_to*FLOOR_M)
@@ -4718,12 +4843,12 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 				var d := (_centroid(fr) - (p + q) * 0.5).normalized() * 0.35
 				_bar3(mb, _site_mat("steel"), g3(p.x + d.x, p.y + d.y, y - 0.25), g3(q.x + d.x, q.y + d.y, y - 0.25), Vector2(0.25, 0.45))
 		else:
-			_prism(mb, _site_mat("form" if f == n_up and f > 0 and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
+			_prism(mb, _site_mat("form" if f == n_up and f > 0 and f<floors and not stopped else "slab"), fr, max(y - 0.3, KERB_H), y + 0.05 if f > 0 else KERB_H + 0.12)
 	var top_y := n_up * FLOOR_M
 	# columns round the edge (concrete every ~6 m with starter bars above the top slab; steel every
 	# ~9 m, spliced a storey up)
 	var col_h := top_y + (1.2 if not stopped else 0.0)
-	var col_top := top_y + (FLOOR_M if not stopped else 0.0) if steel else col_h
+	var col_top := minf(h,top_y + (FLOOR_M if not stopped else 0.0) if steel else col_h)
 	# the columns stand on each tier's own edge, from its foot to the frame's top (a single tier,
 	# the footprint, without a design)
 	var spans := tiers if not tiers.is_empty() else [[ring, 0.0, INF]]
@@ -4745,40 +4870,29 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	# the core runs a floor ahead of the slabs
 	var core_h: float = min(h, top_y + FLOOR_M) if not stopped else top_y
 	_box(mb, _site_mat("column"), Vector3(c.x, 0, c.y), Vector2(core, core), core_h)
-	# the facade closes in three floors behind the frame
-	var clad := 0.0
-	var fam := _design_fam(it, _family(str(it["cls"]), int(it.get("year", 2000)), floors, 0, bbl, ""))
-	var shop_site: bool = bool(it["shops"]) if it.has("shops") else str(it["cls"]) in ["retail", "office", "mixed"]
-	if prog > 0.3 and n_up > 3:
-		clad = (n_up - 3) * FLOOR_M
-		if tiers.is_empty():
-			_volume(mb, ring, 0.0, clad, fam, _tint(bbl), shop_site, false, false)
-		else:
-			# the skin closes in tier by tier, each to where the cladding has reached
-			for t in tiers:
-				var z0: float = t[1]
-				var z1: float = minf(float(t[2]), clad)
-				if z1 - z0 > 0.5:
-					_volume(mb, t[0], z0, z1, fam, _tint(bbl), shop_site and z0 < 0.5, false, false)
-	# the crown goes on last, as the job tops out and the skin is finished
-	var dd: Dictionary = it.get("design", {}) if it.get("design") is Dictionary else {}
-	var crown := str(dd.get("crown", ""))
-	var roof := str(dd.get("roof", ""))
-	if prog >= 0.95 and not stopped and crown != "" and crown != "none" and (roof == "" or roof == "flat" or roof in DESK_DECKS):
-		var top_ring: PackedVector2Array = tiers[_highest_tier(tiers)][0] if not tiers.is_empty() else ring
-		var corner := str(dd.get("corner",""))
-		if corner=="" and fam.begins_with("harbor"): corner="round"
-		if corner=="" and fam.begins_with("parksouth"): corner="park_round"
-		_named_crown(mb, crown, _cornered(top_ring,corner), h, fam, _tint(bbl), int(it.get("year", 2000)))
-	# scaffold and netting up the face, from the facade's edge to above the top slab
-	var sc := Geometry2D.offset_polygon(ring, 1.1)
-	if sc.size() > 0 and top_y > 0.0:
-		var s0: float = 0.0 if floors <= 5 else max(0.0, clad - FLOOR_M)
-		var s1: float = top_y + 1.1
-		var net_to: float = s0 + (s1 - s0) * (0.75 if stopped else 0.55)
-		_prism(mb, _site_mat("scaffold"), _ccw(sc[0]), s0, s1, false, Vector2(hs, net_to))
+	var clad := minf(h,levels.z*FLOOR_M)
+	var year := int(it.get("year",2000))
+	var cls := str(it["cls"])
+	var fam := _design_fam(it,_family(cls,year,floors,0,bbl,"",h))
+	var gk := _ground_kind(cls,floors,year,bbl)
+	if it.get("shops",false): gk=G_SHOP|(G_SHOP<<4)
+	elif fam.get_slice("#",0) in WORKS: gk=G_LOADING|(G_LOADING<<4)
+	elif cls=="office": gk=G_LOBBY|(G_LOBBY<<4)
+	for tier in spans:
+		var start: float = tier[1]
+		var end := minf(tier[2],clad)
+		if end-start>0.5:
+			_volume(mb,tier[0],start,end,fam,_tint(bbl),false,false,false,gk if start<0.5 else G_NONE,year,bbl)
+		# Scaffold follows the active edge of each setback, leaving finished
+		# levels visible below and no empty cage above a lower wing.
+		var s0 := maxf(start,clad-FLOOR_M)
+		var s1 := minf(tier[2],top_y+1.1)
+		if prog<0.92 and top_y>0 and s1-s0>0.5 and clad<tier[2]:
+			var net_to := lerpf(s0,s1,0.75 if stopped else 0.55)
+			for outline in Geometry2D.offset_polygon(tier[0],1.1):
+				_prism(mb,_site_mat("scaffold"),_ccw(outline),s0,s1,false,Vector2(hs,net_to))
 	# a tower crane beside the core, for jobs of four floors or more still working
-	if not stopped and floors >= 4 and prog < 0.97:
+	if not stopped and floors >= 4 and prog < 0.9:
 		var dir := Vector2.from_angle(hs * TAU)
 		var foot := c + dir * (core * 0.5 + 2.5)
 		if not Geometry2D.is_point_in_polygon(foot, ring):

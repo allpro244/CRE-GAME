@@ -15,6 +15,28 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings": [], "parcels": []}
 	world._make_materials()
+	var plate := World._ring2([[0,0],[48,0],[48,22],[0,22]])
+	var open := [true,true,true,true]
+	var large := World._ring2([[-2,-38],[50,-38],[50,60],[-2,60]])
+	assert(World._loading_faces(plate,large,open,true)=={0:36.0,2:36.0})
+	assert(World._loading_faces(plate,large,open,false).size()==1)
+	var shallow := World._ring2([[-2,-10],[50,-10],[50,23],[-2,23]])
+	assert(World._loading_faces(plate,shallow,open,true)=={0:9.0})
+	var notched := World._ring2([[-2,-38],[7,-38],[7,-7],[8,-7],[8,-38],[50,-38],[50,23],[-2,23]])
+	assert(World._loading_faces(plate,notched,open,true)=={0:6.0})
+	assert(World._loading_faces(plate,large,[false,false,true,false],true)=={2:36.0})
+	for count in [1,2,6,12,40,85]:
+		for steel in [true,false]:
+			var prev := Vector3i.ZERO
+			for step in 95:
+				var levels := World._site_levels(step*0.01,count,steel)
+				assert(levels.x>=levels.y and levels.y>=levels.z and levels.x<=count)
+				assert(levels.x>=prev.x and levels.y>=prev.y and levels.z>=prev.z)
+				prev=levels
+			assert(prev==Vector3i.ONE*count)
+	assert(World._open_site({"cons":true,"prog":0.94}))
+	assert(not World._open_site({"cons":true,"prog":0.95}))
+	print("PASS loading walls, concave lots and 1,140 construction stages")
 	var cases := 0
 	for style in PARTS:
 		var keys := []

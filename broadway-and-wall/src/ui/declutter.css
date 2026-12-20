@@ -162,10 +162,8 @@
 }
 .app .map-key-head { font: 500 var(--fs-xs)/1.2 var(--font-ui); color: var(--text-3); margin-bottom: 5px; }
 .app .map-key-head b { color: var(--text); font-weight: 650; }
-.app .map-key-row { display: flex; gap: 2px; }
-.app .map-key-cell { display: flex; flex-direction: column; align-items: center; width: 54px; }
-.app .map-key-cell i { display: block; width: 100%; height: 12px; border-radius: 2px; }
-.app .map-key-cell:first-child i { border-radius: 6px 2px 2px 6px; }
-.app .map-key-cell:last-child i { border-radius: 2px 6px 6px 2px; }
+.app .map-key-ramp { height: 12px; border-radius: 6px; }
+.app .map-key-row { display: flex; }
+.app .map-key-cell { display: flex; flex-direction: column; align-items: center; width: 52px; }
 .app .map-key-l { margin-top: 3px; font: 600 10px/1.1 var(--font-ui); color: var(--text-2, var(--text)); }
 .app .map-key-v { font: 500 10px/1.1 var(--font-mono, monospace); color: var(--text-3); min-height: 11px; }

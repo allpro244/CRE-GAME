@@ -12,7 +12,7 @@
  *   step   false: vals are positions on [0, 1] and the colour blends between
  *          stops spaced evenly along it, the way MapLibre's `interpolate` and
  *          the three roofs (toT) both read the same ramp. true: vals are
- *          indices into ramp (demand tiers, listings, owners).
+ *          indices into ramp (listings, owners).
  *   vals   bbl -> position or index; a building with a value is painted, one
  *          without keeps its own face
  *   rest   colour for a lot with no value (the old fill's fallback), or null
@@ -30,7 +30,7 @@ import { ownerIndex } from "@/iface/gen/ownership";
 import { holderOf } from "@/iface/gen/owners";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
 import { lensValues } from "@/ui/kit/lensData";
-import { DEMAND_TIERS, demandCuts, demandTierOf, demandValues } from "@/map/demandTiers";
+import { demandScale, demandValues } from "@/map/demandTiers";
 
 export interface LensData {
   t: "lensdata";
@@ -106,10 +106,11 @@ export function lensData(game: GameState | null, parcels: ParcelTable | null, le
   switch (lens) {
     case "demand": {
       const vals = demandValues(game, parcels);
-      const cuts = demandCuts(vals.values());
-      const idx = new Map<string, number>();
-      for (const [b, v] of vals) idx.set(b, demandTierOf(v, cuts));
-      return { t: "lensdata", lens, ramp: DEMAND_TIERS.map((x) => x.color), step: true, vals: round(idx, true), rest: null, alpha: 0.82 };
+      const scale = demandScale(vals.values());
+      const stops = scale.map((point) => point.score);
+      const positions: Record<string, number> = {};
+      for (const [b, v] of vals) if (Number.isFinite(v)) positions[b] = toT(v, stops);
+      return { t: "lensdata", lens, ramp: scale.map((point) => point.color), step: false, vals: positions, rest: null, alpha: 0.82 };
     }
     case "zoning": {
       // a lot with no number is 0 on the old fill and roof alike

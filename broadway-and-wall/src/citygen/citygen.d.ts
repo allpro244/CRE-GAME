@@ -10,7 +10,7 @@ declare module "@/citygen/index.mjs" {
     name: string;
     parcels: ParcelTable;
     adjacency: Adjacency;
-    stations: { name: string; lines: string; ll: [number, number] }[];
+    stations: { name: string; lines: string; ll: [number, number]; weight?: number }[];
     manifest: DataManifest;
     /** Parcel polygons for the map, with bbl / demand / landpsf properties. */
     parcelFeatures: unknown;

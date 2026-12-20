@@ -591,7 +591,8 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	_size_pins()
 	var h := ""
-	if not ui_over:
+	var on_station := transit.hover_at(_mouse_pos() if not ui_over else Vector2(-1000, -1000))
+	if not ui_over and not on_station:
 		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
 		h = str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
@@ -759,7 +760,6 @@ func _apply_city(payload: Dictionary) -> void:
 		l.queue_free()
 	district_labels = []; near_labels = []; badges = []; place_labels = []; civic_labels = []
 	C = payload
-	transit.set_network(C.get("transit", {}))
 	parcel_mid = {}
 	proj_key = ""
 	world = preload("res://world.gd").new()
@@ -773,8 +773,13 @@ func _apply_city(payload: Dictionary) -> void:
 	if not vacancy_items.is_empty():
 		world.set_shop_vacancy(vacancy_items)
 	_attach_life(payload)
+	transit.set_network(C.get("transit", {}), life.traffic)
 	_rebuild_pick()
 	_make_labels()
+	# Match the station names to the street markers without moving the economic locations.
+	for label in place_labels:
+		if label.get_meta("kind") == "station":
+			label.position = transit.label_position(label.position)
 	apply_tier(tier)
 	# a new town (not the same one grown): the camera starts over its most valuable building
 	var key := "%s|%s" % [payload.get("source", {}).get("name", ""), payload.get("source", {}).get("seed", "")]

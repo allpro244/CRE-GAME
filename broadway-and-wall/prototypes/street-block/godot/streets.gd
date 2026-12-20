@@ -2943,6 +2943,84 @@ func _fence(items: Array, p: Vector2, t: Vector2, length: float) -> void:
 		var bs := Basis(Vector3.UP,_yaw_of(t))*Basis.from_scale(Vector3(step/2.5,1,1))
 		items.append(["chainlink",Transform3D(bs,g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
 
+# Storage modules occupy only the outside strip. Keep a clear aisle from
+# the gate and leave the truck apron on the adjacent face untouched.
+func _freight(parts: Array, a: Vector2, t: Vector2, col: Color, z: float, length: float) -> void:
+	var v := -t.orthogonal()
+	_pad(parts,a,t,2.42,length,z,"",col,2.54)
+	var ribs := roundi(length/0.43)
+	for k in ribs:
+		var rib := a+v*((k+0.5)*length/ribs)
+		_pad(parts,rib-t*0.035,t,2.49,0.085,z+0.11,"",col*1.14,2.46)
+	for k in [0.19,1.13,1.29,2.2]:
+		_pad(parts,a+t*k-v*0.045,t,0.045,0.065,z+0.09,"",Color(0.42,0.43,0.41),2.35)
+
+# Skids with banded, wrapped goods. Vary the loads, leave some skids empty.
+func _skids(parts: Array, items: Array, a: Vector2, t: Vector2, seed_: int, rows: int) -> void:
+	var v := -t.orthogonal()
+	for j in rows:
+		for k in 2:
+			var p := a+t*(k*1.28)+v*(j*1.47)
+			var h := hsh(p.x,p.y,seed_+j)
+			if h<0.19:
+				var q := p+t*0.54+v*0.57
+				items.append(["pallet",Transform3D(Basis(Vector3.UP,_yaw_of(t)),g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
+				continue
+			if h>0.89: continue
+			var height := 0.62+floorf(h*4)*0.35
+			var film := Color(0.66,0.67,0.61) if h>0.4 else Color(0.47,0.32,0.17)
+			_pad(parts,p,t,1.10,1.18,0.03,"",Color(0.36,0.23,0.11),0.15)
+			_pad(parts,p+t*0.04+v*0.04,t,1.02,1.10,0.18,"",film,height)
+			for band in [0.24,0.83]:
+				_pad(parts,p+t*band+v*0.025,t,0.045,1.13,0.18,"",Color(0.10,0.14,0.13),height+0.013)
+
+# Long stock supported by sleepers, restrained between uprights.
+func _rack(parts: Array, a: Vector2, t: Vector2, height: float, col: Color) -> void:
+	var v := -t.orthogonal()
+	var steel := Color(0.17,0.19,0.20)
+	for offset in [0.65,2.84,5.2]:
+		var p: Vector2 = a+v*offset
+		_pad(parts,p,t,2.39,0.19,0.03,"",steel,0.21)
+		for side in [0,2.26]:
+			_pad(parts,p+t*side,t,0.13,0.19,0.24,"",Color(0.76,0.36,0.045),1.65)
+	for j in 4:
+		var x := a+t*(0.17+j*0.52)
+		var h := height*(0.67+0.33*hsh(x.x,x.y,73))
+		_pad(parts,x,t,0.49,5.98,0.24,"",col,h)
+		for offset in [1.0,4.8]:
+			_pad(parts,x-t*0.01+v*offset,t,0.51,0.07,0.24,"",steel,h+0.02)
+
+func _stock(parts: Array, items: Array, p: Vector2, t: Vector2, w: float, d: float, product: String, right: bool, seed_: int) -> void:
+	var v := -t.orthogonal()
+	var n := mini(4,int((d-4.4)/6.6))
+	var colors := [Color(0.34,0.105,0.045),Color(0.06,0.16,0.23),Color(0.48,0.45,0.35),Color(0.08,0.23,0.17)]
+	var strip := p+t*(w-2.82 if right else 0.40)
+	var j := 0
+	while j<n:
+		var a := strip+v*(d-6.6*(j+1))
+		var col: Color = colors[(j+seed_)%colors.size()]
+		if product=="manufacturing" or (product=="" and j%2==1):
+			_rack(parts,a,t,1.65 if j%2==0 else 1.1,Color(0.29,0.33,0.35) if j%2==0 else Color(0.36,0.17,0.08))
+		elif product=="flex" or (product=="shallowbay" and j>0):
+			_skids(parts,items,a,t,seed_%127,2+(seed_+j)%3)
+		elif product=="bulk" and j+1<n:
+			_freight(parts,a-v*6.6,t,col,0.03,12.19)
+			if w>=11 and seed_%3!=1:
+				_freight(parts,a-v*6.6,t,colors[(seed_+j+1)%4],2.60,12.19)
+			j+=1
+		else:
+			_freight(parts,a,t,col,0.03,6.05)
+		j+=1
+	if w>=15 and product!="flex":
+		var inner := p+t*(w-5.75 if right else 3.3)+v*(d-6.6)
+		_skids(parts,items,inner,t,57,3)
+	# Mark the edge of the loading aisle, leaving a gate-width opening.
+	var line := p+t*(w-5.95 if right else 5.95)
+	if w>=15:
+		for k in int((d-5)/2.5):
+			_pad(parts,line+v*(4.5+k*2.5),t,0.13,1.6,0.042,"",Color(0.70,0.51,0.15))
+
+
 func _storage(bbl: String, p: Vector2, t: Vector2, w: float, d: float, product: String, right: bool) -> Dictionary:
 	var parts := []
 	var items := []
@@ -2964,27 +3042,7 @@ func _storage(bbl: String, p: Vector2, t: Vector2, w: float, d: float, product: 
 		for x in [0.0,1.06,2.12]:
 			_pad(parts,box+t*x-v*0.025,t,0.08,2.65,1.25,"",Color(0.55,0.51,0.42),1.03)
 		_pad(parts,box-t*0.18-v*0.18,t,2.56,2.96,2.28,"",Color(0.22,0.23,0.22),0.23)
-	var x := w-3.05 if right else 0.6
-	var n := mini(4,int((d-4.4)/6.6))
-	for j in n:
-		var a := p+t*x+v*(d-6.6*(j+1))
-		if product=="flex" or (product=="shallowbay" and j>0):
-			for k in 3:
-				var q := a+t*1.2+v*(1.0+k*1.7)
-				items.append(["pallet",Transform3D(Basis(Vector3.UP,_yaw_of(t)),g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
-			continue
-		var colors := [Color(0.34,0.105,0.045),Color(0.06,0.16,0.23),Color(0.48,0.45,0.35)]
-		var col: Color = colors[(j+absi(bbl.hash()))%3]
-		_pad(parts,a,t,2.42,6.05,0.03,"",col,2.54)
-		for k in 14:
-			var rib := a+v*(0.17+k*0.43)
-			_pad(parts,rib-t*0.035,t,2.49,0.085,0.14,"",col*1.14,2.47)
-		for k in [0.19,1.13,1.29,2.2]:
-			_pad(parts,a+t*k-v*0.045,t,0.045,0.065,0.12,"",Color(0.42,0.43,0.41),2.35)
-	if w>=11 and product!="flex":
-		for j in 4:
-			var q := p+t*(w-4.6 if right else 4.6)+v*(d-1.6-j*1.65)
-			items.append(["pallet",Transform3D(Basis(Vector3.UP,_yaw_of(t)),g3(q.x,q.y,KERB_H+0.03)),Color.WHITE])
+	_stock(parts,items,p,t,w,d,product,right,absi(bbl.hash()))
 	return {"sig":_sig(bbl),"items":items,"parts":parts,"lawn":[]}
 
 

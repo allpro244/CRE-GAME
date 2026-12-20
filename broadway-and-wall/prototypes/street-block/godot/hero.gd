@@ -2,9 +2,9 @@
 # The model and its animations come from blender/hero_kit.py (assets/hero/hero.glb).
 #
 # In walk mode (F2) this is the body the player moves, seen over the shoulder:
-#   WASD move (speeds up from a walk to a run to a sprint; Ctrl holds a walk)
+#   WASD move (Shift sprints, Ctrl walks)
 #   Space jump; on a wall, jump off it
-#   hold Shift or the right mouse button: cast a line to the wall ahead and swing; let go to fly
+#   hold the right mouse button: cast a line to the wall ahead and swing; let go to fly
 #   run into a wall at speed: run up it; along it: run along it; reach the top: vault onto the roof
 #   drag to look around, wheel to bring the camera in or out
 # Buildings are the city's own volumes (city.B: footprint ring, y0, y1); no physics engine.
@@ -35,7 +35,6 @@ var pos := Vector3.ZERO    # feet
 var vel := Vector3.ZERO
 var state := GROUND
 var facing := 0.0          # yaw the body faces (radians, Godot: 0 looks -Z)
-var move_t := 0.0          # seconds moving: walk -> run -> sprint
 var grid := {}             # Vector2i -> [volume indices]
 var acc := 0.0
 
@@ -229,6 +228,7 @@ func begin(c: Node, at: Vector3) -> void:
 	vel = Vector3.ZERO
 	state = GROUND
 	facing = city.yaw
+	_jump_was = false
 	active = true
 	visible = true
 	cam_ready = false
@@ -530,12 +530,8 @@ func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Diction
 
 # ------------------------------------------------------------------ input
 
-func _key(k: Key, name: String) -> bool:
-	if held.has(name):
-		return true
-	if city._keys_blocked():
-		return false
-	return Input.is_key_pressed(k)
+func _key(k: Key, name: String, code: String) -> bool:
+	return held.has(name) or city.walk_key(k, code)
 
 
 func _wish() -> Vector3:
@@ -543,15 +539,15 @@ func _wish() -> Vector3:
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
 	var v := Vector3.ZERO
-	if _key(KEY_W, "W") or _key(KEY_UP, "W"): v += fwd
-	if _key(KEY_S, "S") or _key(KEY_DOWN, "S"): v -= fwd
-	if _key(KEY_D, "D"): v += right
-	if _key(KEY_A, "A"): v -= right
+	if _key(KEY_W, "W", "KeyW") or _key(KEY_UP, "W", "ArrowUp"): v += fwd
+	if _key(KEY_S, "S", "KeyS") or _key(KEY_DOWN, "S", "ArrowDown"): v -= fwd
+	if _key(KEY_D, "D", "KeyD") or city.walk_key(KEY_RIGHT, "ArrowRight"): v += right
+	if _key(KEY_A, "A", "KeyA") or city.walk_key(KEY_LEFT, "ArrowLeft"): v -= right
 	return v.normalized() if v.length() > 0.01 else Vector3.ZERO
 
 
 func _swing_held() -> bool:
-	return held.has("swing") or (not city._keys_blocked() and Input.is_key_pressed(KEY_SHIFT)) or bool(city.drag_r)
+	return held.has("swing") or bool(city.drag_r)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -579,7 +575,7 @@ func step(delta: float) -> void:
 		_update_fx(delta)
 		return
 	acc += min(delta, 0.1)
-	var jump_now := _key(KEY_SPACE, "jump")
+	var jump_now := _key(KEY_SPACE, "jump", "Space")
 	while acc >= STEP:
 		acc -= STEP
 		_physics(STEP, jump_now)
@@ -612,19 +608,14 @@ func _physics(dt: float, jump_key: bool) -> void:
 	match state:
 		GROUND:
 			air_t = 0.0
-			var walk := _key(KEY_CTRL, "walk")
-			if wish != Vector3.ZERO:
-				move_t += dt
-			else:
-				move_t = max(0.0, move_t - dt * 4.0)
+			var walk: bool = _key(KEY_CTRL, "walk", "ControlLeft") or "ControlRight" in city.walk_keys
+			var sprint: bool = _key(KEY_SHIFT, "sprint", "ShiftLeft") or "ShiftRight" in city.walk_keys
 			if wish == Vector3.ZERO and perched and perch_gap > 0.75:
 				# idle near a roof's edge: walk up to the lip to crouch there
 				var f := Vector3(-sin(perch_yaw), 0, -cos(perch_yaw))
 				wish = f * 0.6
 				perch_gap -= 2.2 * 0.6 * dt
-			var top: float = 1.8 if walk else lerp(5.2, 8.6, clamp((move_t - 2.5) / 2.0, 0.0, 1.0))
-			if move_t < 0.6 and not walk:
-				top = lerp(2.2, 5.2, move_t / 0.6)
+			var top := 1.8 if walk else (8.6 if sprint else 5.2)
 			var target: Vector3 = wish * top
 			var h := Vector3(vel.x, 0, vel.z)
 			var a: float = 30.0 if target.length() > h.length() else 22.0
@@ -766,7 +757,6 @@ func _landing() -> void:
 				dust.restart()
 				dust.emitting = true
 		vel.y = 0.0
-		move_t = 3.0 if Vector3(vel.x, 0, vel.z).length() > 6.0 else min(move_t, 1.0)
 
 
 func _start_wall(n: Vector3, climb: bool) -> void:

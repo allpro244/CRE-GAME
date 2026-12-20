@@ -662,7 +662,9 @@ func set_view(focus_xz: Vector3, cam_h: float) -> void:
 	# or the whole pool packs round the walker like a crowd leaving a stadium
 	live = mini(live, maxi(60, int(0.1 * radius * radius)))
 	live = maxi(10, int(live * WALKERS))
-	live = live - live % 10
+	# Keep four per former batch of ten. The even remainder leaves at least
+	# two people in a chatting group when a partial batch is visible.
+	live = (live - live % 10) * 4 / 10
 
 
 func _demand_near(p: Vector2) -> float:
@@ -689,7 +691,6 @@ func _step(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	var r2 := radius * radius
 	var respawns := 0
-	live = live - live % 10
 	for b in cnt.size():
 		cnt[b] = [0, 0, 0]
 	# where everybody stood last frame (2 m cells): a walker steps round people too

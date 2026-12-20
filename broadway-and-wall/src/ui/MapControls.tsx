@@ -140,7 +140,7 @@ function WalkSwitch() {
           aria-pressed={walking}
           onClick={() => godotWalk.set(!walking)}
           title={walking
-            ? "Walking the street as the hero (WASD, Space to jump, Shift to swing). Click (or F2) to fly back to the map."
+            ? "Walking the street as the hero (WASD to move, Shift to sprint, Ctrl to walk, Space to jump, right mouse to swing). Click (or F2) to fly back to the map."
             : "Fly over the map. Click (or F2) to walk the street as the hero."}
         >
           <span className="map-controls-ico" aria-hidden="true">{walking ? "✈" : "🚶"}</span>

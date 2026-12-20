@@ -690,9 +690,16 @@ func _fly_step(_delta: float) -> void:
 
 # ------------------------------------------------------------------ walk mode
 
+var walk_keys: Array = []
+
+func walk_key(key: Key, code: String) -> bool:
+	return not _keys_blocked() and (code in walk_keys or Input.is_physical_key_pressed(key))
+
+
 func set_walking(on: bool) -> void:
 	if on == walking:
 		return
+	walk_keys.clear()
 	walking = on
 	if on:
 		_build_walk_grid()
@@ -774,14 +781,14 @@ func _walk_step(delta: float) -> void:
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	if not _keys_blocked():
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v += fwd
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v -= fwd
-		if Input.is_key_pressed(KEY_D): v += right
-		if Input.is_key_pressed(KEY_A): v -= right
-		if Input.is_key_pressed(KEY_LEFT): yaw += delta * 1.2   # Q/E turn in _process
-		if Input.is_key_pressed(KEY_RIGHT): yaw -= delta * 1.2
+		if walk_key(KEY_W, "KeyW") or walk_key(KEY_UP, "ArrowUp"): v += fwd
+		if walk_key(KEY_S, "KeyS") or walk_key(KEY_DOWN, "ArrowDown"): v -= fwd
+		if walk_key(KEY_D, "KeyD"): v += right
+		if walk_key(KEY_A, "KeyA"): v -= right
+		if walk_key(KEY_LEFT, "ArrowLeft"): yaw += delta * 1.2   # Q/E turn in _process
+		if walk_key(KEY_RIGHT, "ArrowRight"): yaw -= delta * 1.2
 	if v != Vector3.ZERO:
-		var speed := 6.0 if Input.is_key_pressed(KEY_SHIFT) else 1.6
+		var speed := 6.0 if walk_key(KEY_SHIFT, "ShiftLeft") or "ShiftRight" in walk_keys else 1.6
 		# small steps so a fast frame cannot tunnel through a thin wall
 		var step := v.normalized() * speed * delta
 		var n := int(ceil(step.length() / 0.25))
@@ -1020,8 +1027,8 @@ func _process(delta: float) -> void:
 		if keys and Input.is_key_pressed(KEY_S): v -= fwd
 		if keys and Input.is_key_pressed(KEY_D): v += right
 		if keys and Input.is_key_pressed(KEY_A): v -= right
-		if keys and Input.is_key_pressed(KEY_Q): yaw += delta * 1.2
-		if keys and Input.is_key_pressed(KEY_E): yaw -= delta * 1.2
+		if walk_key(KEY_Q, "KeyQ"): yaw += delta * 1.2
+		if walk_key(KEY_E, "KeyE"): yaw -= delta * 1.2
 		if not walking:
 			focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
 			_place_map_camera()

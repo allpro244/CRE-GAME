@@ -20,6 +20,8 @@ uniform float dry = 0.0;        // lawns: worn, sun-dried patches toward straw
 uniform float detile = 0.6;     // blend in a second, rotated sample where the noise says, so tiles never line up
 
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
+uniform float park_lawn = 0.0;
+uniform float park_path = 0.0;
 uniform float lawn = 0.0;
 uniform float weeds = 0.0;      // a vacant lot: gravel and bare dirt with weeds in clumps, by the season
 uniform float apron = 0.0;
@@ -254,6 +256,13 @@ void fragment() {
 		float tuft = texture(noise, wp.xz / 0.35 + 0.13).r;
 		col *= 1.0 + ((blade - 0.5) * 0.3 + (tuft - 0.5) * 0.35) * near;
 		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + (blade - 0.5) * 0.5, 0.5 + (hash(floor(wp.xz * vec2(23.0, 55.0))) - 0.5) * 0.5, 1.0), near * 0.6);
+		// Let wider patches take over from the small tiled grass at map scale.
+		if (park_lawn > 0.5) {
+			float far_lawn = smoothstep(0.08, 0.42, px);
+			float swath = texture(noise, wp.xz / 155.0 + n1 * 0.09).r;
+			vec3 turf = mix(vec3(0.115,0.18,0.055), vec3(0.26,0.32,0.105), swath);
+			col = mix(col, turf, far_lawn * 0.68);
+		}
 		vec3 spring = col * vec3(1.0, 1.1, 0.8);
 		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
 		vec3 autumn = col * vec3(1.2, 1.0, 0.58);
@@ -359,7 +368,12 @@ void fragment() {
 		} else if (gutter > 0.5) {
 			cover = max(cover, smoothstep(0.1, 0.4, city_snow));
 		}
-		col = mix(col, vec3(0.86, 0.88, 0.92), cover);
+		// Packed gravel tracks stay legible through deep snow. Broad drifts
+		// break up open lawns without repeating a texture at map scale.
+		if (park_path > 0.5) cover *= 0.58 + 0.22 * drift;
+		vec3 snow_tint = vec3(0.86, 0.88, 0.92);
+		if (park_lawn > 0.5) snow_tint *= 0.82 + 0.20 * drift;
+		col = mix(col, snow_tint, cover);
 		rough = mix(rough, 0.75, cover);
 	}
 	ALBEDO = col;

@@ -2611,8 +2611,10 @@ var _flush_queued := false
 func _lot_footprints(bbl: String) -> Array:
 	var d: Dictionary = W.dyn.get(bbl, {})
 	if not d.is_empty():
-		if bool(d.get("cons", false)) or float(d.get("h", 0.0)) <= 0.0:
+		if W._open_site(d) or float(d.get("h", 0.0)) <= 0.0:
 			return []
+		if d.get("fp") is Array and d.fp.size()>=3:
+			return [W._ccw(W._pts(d.fp))]
 		var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 		var cov: float = clamp(float(d.get("cov", 0.78)), 0.3, 1.0)
 		var off := Geometry2D.offset_polygon(W._ccw(lot), -sqrt(W._area(lot)) * (1.0 - sqrt(cov)) * 0.5)
@@ -2635,7 +2637,7 @@ func _index_lots() -> void:
 
 func _sig(bbl: String) -> String:
 	var d: Dictionary = W.dyn.get(bbl, {})
-	return "%s/%s/%s" % [d.get("h", "-"), d.get("cov", "-"), d.get("cons", "-")]
+	return "%s/%s/%s/%s/%s" % [d.get("h","-"),d.get("cov","-"),W._open_site(d),d.get("cls","-"),hash(d.get("fp",[]))]
 
 
 func dress_lot(bbl: String) -> void:
@@ -2678,6 +2680,8 @@ func _tower_setback(bbl: String) -> Array:
 	var cls: String = _lot_cls.get(bbl, "")
 	var floors := int(_lot_floors.get(bbl, 0))
 	var d: Dictionary = W.dyn.get(bbl, {})
+	cls=str(d.get("cls",cls))
+	if cls=="industrial": return []
 	if d.has("floors"):
 		floors = int(d["floors"])
 	if cls != "office" and floors < 8:
@@ -2699,7 +2703,7 @@ func _tower_setback(bbl: String) -> Array:
 		var back := 99.0
 		for fr in [0.3, 0.5, 0.7]:
 			var p: Vector2 = a + t * L * fr
-			for dd in range(1, 16):
+			for dd in range(1, 33):
 				var q: Vector2 = p - out * float(dd)
 				var inside := false
 				for f in feet:
@@ -3106,7 +3110,7 @@ func _flush_yards() -> void:
 
 
 func _yard_items(bbl: String) -> Array:
-	var cls: String = _lot_cls.get(bbl, "")
+	var cls: String = W.dyn.get(bbl,{}).get("cls",_lot_cls.get(bbl,""))
 	var kind := "plaza" if cls in ["retail", "office"] else ("garden" if cls == "multifamily" else "")
 	if kind == "":
 		return []
@@ -3163,7 +3167,7 @@ func _yard_items(bbl: String) -> Array:
 # An apartment house's garden: the lot, a metre in from its line, less the buildings and a
 # 1.5 m paved strip round them.
 func _yard_lawn(bbl: String) -> Array:
-	if _lot_cls.get(bbl, "") != "multifamily":
+	if W.dyn.get(bbl,{}).get("cls",_lot_cls.get(bbl,"")) != "multifamily":
 		return []
 	var lot: PackedVector2Array = W.lot_ring.get(bbl, PackedVector2Array())
 	var feet := _lot_footprints(bbl)

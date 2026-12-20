@@ -2,7 +2,18 @@ import { useMemo } from "react";
 import { useStore } from "@/state/store";
 import { demandScale, demandValues } from "@/map/demandTiers";
 
+export function SiteKey({ combined = false }: { combined?: boolean }) {
+  return (
+    <div className="site-key">
+      {combined && <b>Lot edges</b>}
+      <span><i className="site-empty" />Vacant</span>
+      <span><i />Built or under construction</span>
+    </div>
+  );
+}
+
 export default function DemandKey() {
+  const combined = useStore(s => s.lens === "demandSites");
   const showTransit = useStore(s => s.demandTransit);
   const hasStations = useStore(s => !!s.city?.stations.length);
   const game = useStore((s) => s.game);
@@ -32,6 +43,7 @@ export default function DemandKey() {
           </div>
         ))}
       </div>
+      {combined && <SiteKey combined />}
     </div>
   );
 }

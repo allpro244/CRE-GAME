@@ -15,7 +15,7 @@ import { GODOT, godotWalk } from "@/godot/bridge";
 export const LENSES: readonly { id: Exclude<Lens, "none">; label: string; icon: string; title: string }[] = [
   { id: "listings", label: "For sale", icon: "◉", title: "Market lens — highlight everything for sale on the map" },
   { id: "land", label: "Land", icon: "◧", title: "Land value lens — shade every lot by current land $/sf" },
-  { id: "demand", label: "Demand", icon: "◨", title: "Demand lens — transit + employment gravity, the why behind the rents" },
+  { id: "demand", label: "Demand", icon: "◨", title: "Demand lens — demand scores and transit connections" },
   { id: "zoning", label: "Zoning", icon: "◩", title: "Zoning lens — how much of the allowed envelope is still unbuilt. Bright is room to build; dark is spent, and landmarked lots go black." },
   { id: "vacancy", label: "Vacancy", icon: "◪", title: "Vacancy lens — how full every building is. Dark is empty space; light is full. Yours read off the rent roll, the rest off the market." },
 ];

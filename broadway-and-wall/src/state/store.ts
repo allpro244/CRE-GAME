@@ -143,6 +143,7 @@ interface AppState {
    */
   fitBook: number;
   lens: Lens;
+  demandTransit: boolean;
   mapFilter: MapFilter;
   setMapFilter: (f: MapFilter) => void;
   page: Page;
@@ -1122,6 +1123,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   fitBook: 0,
   mapFilter: "all",
   lens: "none",
+  demandTransit: true,
   page: "none",
   pageJump: null,
   propertyTab: null,

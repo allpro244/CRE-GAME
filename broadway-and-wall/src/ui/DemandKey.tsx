@@ -3,6 +3,8 @@ import { useStore } from "@/state/store";
 import { demandScale, demandValues } from "@/map/demandTiers";
 
 export default function DemandKey() {
+  const showTransit = useStore(s => s.demandTransit);
+  const hasStations = useStore(s => !!s.city?.stations.length);
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
   const scale = useMemo(() => parcels ? demandScale(demandValues(game, parcels).values()) : [], [game, parcels]);
@@ -13,7 +15,14 @@ export default function DemandKey() {
   const background = scale.length === 1 ? scale[0].color : `linear-gradient(to right, ${stops.join(", ")})`;
   return (
     <div className="map-key" role="note" aria-label="Demand lens key">
-      <div className="map-key-head"><b>Demand</b>{scale.length > 2 && " · rank and score in this town"}</div>
+      <div className="map-key-head">
+        <span><b>Demand</b>{scale.length > 2 && " · rank and score in this town"}</span>
+        {hasStations && <label title="Show schematic connections between stations">
+          <input type="checkbox" checked={showTransit}
+            onChange={e => useStore.setState({ demandTransit: e.target.checked })} />
+          Transit lines
+        </label>}
+      </div>
       <div className="map-key-ramp" style={{ background }} />
       <div className="map-key-row">
         {scale.map(({ label, score }) => (

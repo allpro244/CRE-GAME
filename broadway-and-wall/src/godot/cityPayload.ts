@@ -8,6 +8,7 @@
 // Godot's own triangulator cannot cut holes.
 import earcut from "earcut";
 import type { GeneratedCity } from "@/citygen/index.mjs";
+import { transitNetwork } from "@/map/transit";
 import { seamsOf } from "./seams";
 import { siteDetails } from "./siteDetails";
 
@@ -41,6 +42,7 @@ export interface CityPayload {
   labels: { kind: string; name: string; at: LL }[];
   /** District seams [x0, y0, x1, y1] (seams.ts): dashed under the market lenses. */
   seams: number[][];
+  transit: ReturnType<typeof transitNetwork>;
 }
 
 const POLY = new Set(["land", "shallows", "beach", "seawall", "rock", "marsh", "esplanade", "paveland", "park", "stream", "apron", "pavement", "crosswalk", "alley", "sidewalk", "block", "pier", "water", "median", "pond"]);
@@ -77,6 +79,7 @@ export function cityPayload(c: GeneratedCity): CityPayload {
     faces: [],
     labels: [],
     seams: [],
+    transit: transitNetwork(c.stations, P),
   };
   const cells: { d: string; r: LL[] }[] = [];
   for (const v of c.buildings3d as { b: string; c: string; y: number; t: number; f: number; z0: number; z1: number; d: number; k?: number; x?: number; dk?: string; r: LL[] }[]) {

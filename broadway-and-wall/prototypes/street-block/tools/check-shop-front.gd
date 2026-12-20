@@ -71,4 +71,22 @@ func run() -> void:
 	world._approach("entry",Vector2(10,5),Vector2.RIGHT,16,0)
 	assert(world.prop_xf.entry_garden.values()[0].size()==2)
 	print("PASS sidewalk orientation, lobby drum setback, narrow and wide approaches")
+	var lot := World._ring2([[0,0],[64,0],[64,46],[0,46]])
+	world.lot_ring["plaza"]=lot
+	world.dyn["plaza"]={"cls":"office","h":24,"fp":[[4,18],[60,18],[60,42],[4,42]],"cons":true,"prog":0.97}
+	var items: Array = street._plaza_items("plaza",[[lot[0],lot[1],Vector2.UP,18.0]])
+	var planting := [0,0]
+	for item in items:
+		if item[0] in ["entry_garden","plazaplanter","granitebench"]:
+			var center: Vector3 = item[1].origin
+			assert(absf(center.x-32)>4.0 and -center.z<18)
+			if item[0]!="granitebench": planting[int(center.x>32)]+=1
+	assert(planting==[2,2])
+	street.sw_cells[Vector2i.ZERO]=[[World._ring2([[0,9],[38,9],[38,14],[0,14]])]]
+	for code in [2,6,7]:
+		for vacancy in [0.0,1.0]:
+			world.finish_batch.clear()
+			world._shop_front(World.MB.new(),Vector2(20,14),Vector2(28,14),{"fh":3.55,"awn":0.0},Color.WHITE,vacancy,0.5,World.pack_trades([[0,code]],1))
+			assert(world.finish_batch.has("cafe_pair")==(code!=7 and vacancy==0.0))
+	print("PASS planted plaza approach and occupied cafe seating")
 	quit()

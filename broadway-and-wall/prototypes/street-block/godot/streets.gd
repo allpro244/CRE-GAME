@@ -2771,36 +2771,38 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 	for v in lot:
 		lo = lo.min(v); hi = hi.max(v)
 	var main: Array = fronts[0]
-	var along: Vector2 = ((main[1] as Vector2) - (main[0] as Vector2)).normalized()
-	var y := lo.y + 1.5
-	while y < hi.y:
-		var x := lo.x + 1.5
-		while x < hi.x:
-			var p := Vector2(x, y)
-			if placed.size() < 4 and not near_door(p,3.6) and Geometry2D.is_point_in_polygon(p, lot) and _clear_of(p, feet, 2.0) and _edge_dist(p, lot) > 1.6 and not on_footway(p):
-				var ok := true
-				for q in placed:
-					if p.distance_to(q) < 7.5:
-						ok = false
-				var d0 := p - (main[0] as Vector2)
-				if ok and absf(d0.dot(along) - (main[0] as Vector2).distance_to(main[1]) * 0.5) < 2.5:
-					ok = false       # keep the walk to the doors open
-				if ok:
-					placed.append(p)
-					var yaw := _yaw_of(along)
-					# Keep the first shade tree. Alternate low planting on larger plazas
-					# so the benches retain clear views across the pedestrian approach.
-					var h := hsh(p.x, p.y, 122)
-					if placed.size()%2==0:
-						items.append(["entry_garden", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
-					else:
-						items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
-						items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
-					var bq: Vector2 = p + along * (2.8 if hsh(p.y, p.x, 126) < 0.5 else -2.8)
-					if not near_door(bq,3.0) and Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
-						items.append(["granitebench", Transform3D(Basis(Vector3.UP, yaw), g3(bq.x, bq.y, z)), Color.WHITE])
-			x += 2.5
-		y += 2.5
+	# Work from the broadest frontage rather than filling the first corner
+	# of the world-aligned bounding box. Try both sides of the lobby first.
+	for fr in fronts:
+		if fr[0].distance_to(fr[1])>main[0].distance_to(main[1]): main=fr
+	var along: Vector2 = (main[1]-main[0]).normalized()
+	var mid: Vector2 = (main[0]+main[1])*0.5
+	var width: float = main[0].distance_to(main[1])
+	for portion in [-0.20,0.20,-0.39,0.39,-0.30,0.30]:
+		if placed.size()>=4: break
+		var offset: float = width*portion
+		if absf(offset)<4.0: continue
+		for inset in [clampf(main[3]*0.47,2.2,9.0),2.4,4.8]:
+			var p: Vector2 = mid+along*offset-main[2]*inset
+			if near_door(p,3.6) or not Geometry2D.is_point_in_polygon(p,lot) or not _clear_of(p,feet,2.0) or _edge_dist(p,lot)<=1.6 or on_footway(p): continue
+			var ok := true
+			for q in placed:
+				if p.distance_to(q)<7.5: ok=false
+			if not ok: continue
+			placed.append(p)
+			var yaw := _yaw_of(along)
+			# Keep the first shade tree. Alternate low planting on larger plazas
+			# so the benches retain clear views across the pedestrian approach.
+			var h := hsh(p.x, p.y, 122)
+			if placed.size() in [2,3]:
+				items.append(["entry_garden", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
+			else:
+				items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
+				items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
+			var bq: Vector2 = p + along * (2.8 if hsh(p.y, p.x, 126) < 0.5 else -2.8)
+			if absf((bq-mid).dot(along))>4.0 and not on_footway(bq) and not near_door(bq,3.0) and Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
+				items.append(["granitebench", Transform3D(Basis(Vector3.UP, yaw), g3(bq.x, bq.y, z)), Color.WHITE])
+			break
 	# now and then a sculpture, in the most open spot
 	if hsh(lo.x, lo.y, 123) < 0.45:
 		var best := Vector2.INF; var bd := 0.0

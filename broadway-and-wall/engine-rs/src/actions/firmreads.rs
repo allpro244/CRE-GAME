@@ -76,7 +76,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(Value::Array(out))
         }
         // ---- firmMind.ts
-        "mindOf" => ans(firm(s, &a).map_or(Value::Null, |r| json_of(&mind::mind_of(s, r)))),
+        "mindOf" => ans(firm(s, &a).map_or(Value::Null, |r| json_of(&*mind::mind_of(s, r)))),
         "capitalLabel" => ans(T::get(T::CAPITAL_LABEL, &a).map_or(Value::Null, |l| Value::String(l.into()))),
         "planWord" => ans(T::get(T::PLAN_WORD, &a).map_or(Value::Null, |l| Value::String(l.into()))),
         // (m, indexRate): the firm's id for its mind, the rate or undefined

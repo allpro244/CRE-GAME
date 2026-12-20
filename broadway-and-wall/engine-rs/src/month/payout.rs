@@ -44,6 +44,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
     let swept = swept_now(&s.rivals[i]);
     let m = mind::mind_of(s, &s.rivals[i]);
     let cap = serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string();
+    let aim = m.ltvTarget.0;
     let hz = mind::horizon_of(s, &s.rivals[i], &cap);
     let closed = hz.get("kind").and_then(|k| k.as_str()) == Some("closed_end");
     {
@@ -73,7 +74,6 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
     let committed = town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], None));
     let mut surplus = s.rivals[i].cash.0 - reserve - committed;
     let stressed = s.rivals[i].stressMs.is_some_and(|v| truthy(v.0));
-    let aim = m.ltvTarget.0;
     if surplus > 0.0 && !stressed && s.rivals[i].debt.0 > 0.0 && aum > 0.0 && lev > aim {
         let want = min(surplus, (s.rivals[i].debt.0 - aim * aum).ceil());
         let paid = rivaldebt::pay_down(s, i, want);

@@ -34,8 +34,8 @@ fn maturity_window(s: &mut GameState, p: &P, i: usize, wound: &mut Vec<String>) 
 fn ltv_aim(s: &GameState, r: &Rival) -> f64 { super::firmdebt::ltv_aim(s, r) }
 fn quiet_talk_bbls(s: &GameState) -> Vec<String> { super::quiet::quiet_talk_bbls(s) }
 fn seller_event(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: &str) -> bool {
-    let m = mind::mind_of(s, &s.rivals[i]);
-    super::quiet::seller_event(s, p, i, &m, rec, bbl)
+    let hold_years = mind::mind_of(s, &s.rivals[i]).holdYears.val().map(|v| v.0);
+    super::quiet::seller_event(s, p, i, hold_years, rec, bbl)
 }
 fn quiet_sold_news(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, buyer: usize) {
     let mut snap = super::lots::TownSnap::new(s, p);
@@ -206,7 +206,7 @@ fn leverage_cut(s: &mut GameState, p: &P, i: usize, lev: f64, aum: f64, wound: &
 /// tickRivals' own-book review: a twelfth of the held buildings a month, longest unread first (a stamped review and a
 /// seller's event ahead), each sold when the market's read beats what it is worth to the firm to keep.
 fn own_review(s: &mut GameState, p: &P, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
-    let m = mind::mind_of(s, &s.rivals[i]);
+    let build = mind::mind_of(s, &s.rivals[i]).build;
     struct Due { b: String, last: f64, ev: bool, stamped: bool }
     let mut due: Vec<Due> = Vec::new();
     let mut n = 0.0;
@@ -225,7 +225,7 @@ fn own_review(s: &mut GameState, p: &P, i: usize, wound: &[String], to_sell: &mu
         n += 1.0;
         let stamped = r.lastReviewM.as_ref().and_then(|x| x.get(&b)).is_some_and(|v| v.0 == month) && r.heldSince.as_ref().and_then(|x| x.get(&b)).map(|v| v.0) != Some(month);
         let last = if stamped { month } else { review_since(s, r, &b) };
-        let ev = !stamped && m.build == BuildMode::ToSell && seller_event(s, p, i, &rec_b, &b);
+        let ev = !stamped && build == BuildMode::ToSell && seller_event(s, p, i, &rec_b, &b);
         if !stamped && !ev && month - last < T::OWN_REVIEW_M { continue; }
         due.push(Due { b, last, ev, stamped });
     }

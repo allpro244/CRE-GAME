@@ -2308,6 +2308,18 @@ vec4 quoin(Ctx c) {
 	return vec4(c.tr * (joint ? 0.6 : 1.0 - 0.06 * hash(vec2(floor((c.m.y - y0) / 0.31), c.seed))), 1.0);
 }
 
+bool masonry_skin(int kind) {
+	return kind <= K_STONE || kind == K_DECO || kind == K_TERRA || kind == K_ROMAN || kind == K_MILL || kind == K_STUCCO;
+}
+
+Surf masonry_cap(Ctx c, Surf s) {
+	if (c.len>1.6 && c.m.y>c.top-1.05 && c.m.y<c.top-0.75) {
+		s.alb = c.tr*0.92;
+		s.nm = vec3(0.5,0.5,1.0);
+	} else if (c.party && c.len>3.0) return party_wall(c,s);
+	return s;
+}
+
 Surf detail(Ctx c, Surf S) {
 	// a leader (downpipe) down the end of a walk-up's street front: from the gutter under the
 	// cornice to a shoe at the pavement, strapped every 2 m, painted dark or gone green with copper
@@ -2336,9 +2348,7 @@ Surf detail(Ctx c, Surf S) {
 	bool curtain = c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID;
 	if (curtain) return curtain_wall(c, S);
 	// a frieze under the roof line of masonry fronts
-	bool masonry = c.kind <= K_STONE || c.kind == K_DECO || c.kind == K_TERRA || c.kind == K_ROMAN || c.kind == K_MILL || c.kind == K_STUCCO;
-	if (masonry && c.len > 1.6 && c.m.y > c.top - 1.05 && c.m.y < c.top - 0.75) { S.alb = c.tr * 0.92; S.nm = vec3(0.5, 0.5, 1.0); return S; }
-	if (c.party && c.len > 3.0 && masonry) return party_wall(c, S);
+	if (masonry_skin(c.kind) && (c.party || c.m.y>c.top-1.05 && c.m.y<c.top-0.75 && c.len>1.6)) return masonry_cap(c,S);
 	if (!c.body) return S;
 	if (c.kind == K_RIBBON || c.kind == K_METAL) {
 		// a continuous band of glass the wall's whole length
@@ -2769,7 +2779,14 @@ void fragment() {
 	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
 	if (avenue) R = avenue_band(c,pixel_x,pixel_y,far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
-	else if (party && len > 3.0) R = party_wall(c, S);   // a ghost sign and a demolished neighbour's outline read from far off
+	// Match detail() on parapets and party walls at the LOD boundary.
+	// A glazed cap keeps its frame finish. Painted signs stay on masonry.
+	else if (!c.body) {
+		if (c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID) {
+			R = flat_surf(c.frame,0.35);
+			R.metal = 0.6;
+		} else if (masonry_skin(c.kind)) R = masonry_cap(c,S);
+	}
 	if (!avenue && far > 0.0 && c.body && !(m.y < gfh && c.gk != 0)) {
 		// the middle and far look: each window a box-filtered rectangle (no shimmer), lit or dark
 		// as a whole; once a bay is a few pixels wide, the wall's average
@@ -3026,29 +3043,30 @@ void fragment() {
 			float wstreak = smoothstep(0.45, 0.8, wall_noise(vec2(m.x * 3.5 + c.seed * 17.0, m.y * 0.18))) * (exp(-(1.0 - sd) * 4.0) + smoothstep(top - 3.0, top - 0.3, m.y));
 			R.alb *= mix(1.0, 0.75, w) * (1.0 - 0.18 * w * wstreak);
 			R.rough *= mix(1.0, 0.6, w) * (1.0 - 0.25 * w * wstreak);
-		} else if (far < 0.5) {
+		} else if (fw < 0.035) {
 			vec2 dc = m / 0.035;
 			vec2 di = floor(dc);
 			float dh = hash(di + c.seed);
 			vec2 dp = fract(dc) - 0.5 - (vec2(hash(di + 3.3), hash(di + 7.1)) - 0.5) * 0.4;
 			float dr = 0.18 + 0.2 * hash(di + 1.7);
 			if (dh < 0.35 * w && length(dp) < dr) {
-				R.nm = vec3(0.5 + dp / dr * 0.35, 1.0);
-				R.rough = 0.02;
-				R.alb *= 0.8;
+				float drop = 1.0-smoothstep(0.008,0.035,fw);
+				R.nm = mix(R.nm,vec3(0.5 + dp / dr * 0.35, 1.0),drop);
+				R.rough = mix(R.rough,0.02,drop);
+				R.alb *= 1.0-0.2*drop;
 			}
 		}
 	}
 	// snow on the ledges this shader paints (sills, flat and keyed lintels): the face of the wall
 	// itself is vertical and takes none; parapets and cornices are geometry and take it there
-	if (city_snow > 0.001 && far < 0.5) {
+	if (city_snow > 0.001 && pixel_y < 0.14) {
 		bool punched = !(c.kind == K_CURTAIN || c.kind == K_FINS || c.kind == K_DIAGRID) && (c.fl >= 1.0 || c.gk == G_NONE);
 		float qx = abs(c.px - c.jit);
 		bool sill = punched && qx < c.hw + 0.1 && c.py > c.y0 - 0.04 && c.py < c.y0;
 		bool head = punched && (c.lint == L_FLAT || c.lint == L_KEY) && qx < c.hw + 0.1 && c.py > c.y1 + 0.2 && c.py < c.y1 + 0.27;
 		if (sill || head) {
 			vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-			float sn = city_snow_amount(vec3(0.0, 1.0, 0.0), wp);
+			float sn = city_snow_amount(vec3(0.0, 1.0, 0.0), wp) * (1.0-smoothstep(0.035,0.14,pixel_y));
 			R.alb = mix(R.alb, vec3(0.86, 0.88, 0.92), sn);
 			R.rough = mix(R.rough, 0.75, sn);
 			R.nm = mix(R.nm, vec3(0.5, 0.5, 1.0), sn);

@@ -192,6 +192,14 @@ export function startGodotBridge() {
   document.addEventListener("focusin", focusMsg);
   document.addEventListener("focusout", () => setTimeout(focusMsg, 0));
 
+  // The native window may not receive keys while a WebView2 field has focus.
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "F11") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) send({ t: "toggleFullscreen" });
+  }, { capture: true });
+
   // HERO (walk mode, godot/hero.gd): while the hero is on the street, WASD/Space/Shift/
   // Ctrl move it, so the game's own hotkeys (Space = play/pause, letters, digits) stand
   // down — benched in the capture phase before the desks' window listeners see them.
@@ -207,11 +215,17 @@ export function startGodotBridge() {
   // END HERO
 
   document.addEventListener("message", (ev) => {
-    let m: { t?: string; bbl?: string | null; on?: boolean } = {};
+    let m: { t?: string; mode?: string; bbl?: string | null; on?: boolean } = {};
     try {
       const d = (ev as CustomEvent).detail;
       m = typeof d === "string" ? JSON.parse(d) : d;
     } catch { return; }
+    // F11 is handled by Godot. Keep the setting and next launch in sync.
+    if (m.t === "display" && (m.mode === "fullscreen" || m.mode === "windowed")) {
+      const state = useStore.getState();
+      if (state.display !== m.mode) state.setDisplay(m.mode);
+      return;
+    }
     if (m.t === "deskFrame") {
       const { id, jpeg } = m as { id: number; jpeg?: string };
       const reply = deskReplies.get(id);

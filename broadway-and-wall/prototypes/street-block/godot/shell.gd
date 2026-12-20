@@ -69,7 +69,10 @@ func _ready() -> void:
 	add_child(marks)
 	# --- end buildings
 	if not OS.get_cmdline_user_args().has("--no-fit"):   # (dev: --no-fit leaves the old behaviour, to compare)
-		get_window().size_changed.connect(_fit_window)   # a resized or maximised window too (FULLSCREEN, below)
+		get_window().size_changed.connect(_queue_fit)
+		get_window().dpi_changed.connect(_queue_fit)
+		# The export starts maximised. Its first resize can precede _ready.
+		_queue_fit()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--fullscreen-after="):   # (dev: F11 pressed by itself after this many seconds)
 			get_tree().create_timer(float(a.split("=")[1])).timeout.connect(toggle_fullscreen)
@@ -122,9 +125,9 @@ func _ready() -> void:
 	if _flag("--ts-page"): query.append("rust=off")
 	if pcb: query.append(pcb.page_query())
 	web.set("url", "res://ui/index.html" + ("?" + "&".join(query) if not query.is_empty() else ""))
-	web.set_anchors_preset(Control.PRESET_FULL_RECT)
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
+	web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
@@ -314,6 +317,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
 			apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
+		"toggleFullscreen":
+			toggle_fullscreen()
 		"display":
 			# the game's Display setting: windowed or fullscreen (DISPLAY, below)
 			set_display(str(m.get("mode", "")))
@@ -422,6 +427,13 @@ func _mouse_pos() -> Vector2:
 	return ptr_pos if page_ptr else super._mouse_pos()
 
 
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.keycode == KEY_F11:
+		get_viewport().set_input_as_handled()
+		if e.pressed and not e.echo:
+			toggle_fullscreen()
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if page_ptr and (e is InputEventMouseButton or e is InputEventMouseMotion):
 		return   # the page drives the mouse (above)
@@ -443,9 +455,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return   # drags are driven from _process
 	elif e is InputEventKey:
 		# the game owns the keyboard (Space, Esc, letters); the camera only reads WASD/QE while held
-		if e.pressed and not e.echo and e.keycode == KEY_F11:
-			toggle_fullscreen()
-		elif e.pressed and e.keycode == KEY_F2 and not typing:
+		if e.pressed and e.keycode == KEY_F2 and not typing:
 			set_walking(not walking)
 		elif e.pressed and e.keycode == KEY_F3:
 			hud.visible = not hud.visible
@@ -529,24 +539,7 @@ func _apply_pause() -> void:
 	Engine.max_fps = 12 if paused else (0 if pcb or hz <= 0 else hz)
 
 
-var fit_watch := 0
 func _process(delta: float) -> void:
-	# WATCHDOG for the city drawn in a corner (owner's PC, maximised and fullscreen, three times): twice
-	# a second the window's size as the OS has it, the root Window's and the 3D viewport's are compared,
-	# and a fullscreen window smaller than its screen is put over the screen again; any mismatch refits
-	fit_watch += 1
-	if fit_watch % 30 == 0 and not fitting:
-		var osz := DisplayServer.window_get_size()
-		var scr := DisplayServer.window_get_current_screen()
-		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN and (osz.x < DisplayServer.screen_get_size(scr).x or osz.y < DisplayServer.screen_get_size(scr).y):
-			print("WINDOW watchdog: fullscreen but %s on a %s screen" % [osz, DisplayServer.screen_get_size(scr)])
-			DisplayServer.window_set_position(DisplayServer.screen_get_position(scr))
-			DisplayServer.window_set_size(DisplayServer.screen_get_size(scr))
-			_fit_window()
-		elif get_window().size != osz or Vector2i(get_viewport().get_visible_rect().size) != osz:
-			print("WINDOW watchdog: os %s, Window %s, viewport %s" % [osz, get_window().size, get_viewport().get_visible_rect().size])
-			fit_tries = 0
-			_fit_window()
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
 	_project(delta)
@@ -1174,89 +1167,81 @@ func _size_pins() -> void:
 		fill.set_instance_color(k, c_f)
 
 
-# DISPLAY: windowed or fullscreen (the game's Settings, {t:"display",mode}; F11 toggles them). Rebuilt
-# 2026-12-17: the owner found both earlier fullscreens (a hand-placed frameless window, and Godot's exclusive
-# fullscreen) broken in different ways, so there is one fullscreen, Godot's own WINDOW_MODE_FULLSCREEN: on
-# Windows a borderless window over the whole screen, one pixel taller so Windows does not turn it into an
-# exclusive surface. After every change (and any resize) _fit_window gives the root window the size the OS
-# reports and rebuilds the 3D buffers (the city once drew in a box of half the screen without it); the
-# WINDOW line logs every size involved. Old saved values ("borderless", "exclusive") mean fullscreen.
+# Settings and F11 share the root Window so Godot owns the mode and resize events.
 var display := "windowed"
 var windowed_rect := Rect2i()
-var display_at := -100000
+var restore_maximized := false
+var last_f11 := -1000
+
 func set_display(mode: String) -> void:
-	if mode == "borderless" or mode == "exclusive":
+	if mode in ["borderless", "exclusive"]:
 		mode = "fullscreen"
-	if not ["windowed", "fullscreen"].has(mode):
+	if mode not in ["windowed", "fullscreen"] or mode == display:
 		return
-	# a mode already on is not applied again (the page re-sends its setting when it reloads), and a change
-	# within half a second of the last is dropped (one F11 can arrive twice: the window's own key and the
-	# web view's forwarded copy)
-	var now := Time.get_ticks_msec()
-	if mode == display or now - display_at < 500:
-		print("WINDOW %s ignored (now %s, %d ms after the last change)" % [mode, display, now - display_at])
-		return
-	display_at = now
+	var win := get_window()
 	if mode == "fullscreen":
-		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
-			windowed_rect = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
-		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		restore_maximized = win.mode == Window.MODE_MAXIMIZED
+		if win.mode == Window.MODE_WINDOWED:
+			windowed_rect = Rect2i(win.position, win.size)
+		win.mode = Window.MODE_FULLSCREEN
 	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-		if windowed_rect.size.x > 0:
-			DisplayServer.window_set_size(windowed_rect.size)
-			DisplayServer.window_set_position(windowed_rect.position)
+		win.mode = Window.MODE_WINDOWED
+		if restore_maximized:
+			win.mode = Window.MODE_MAXIMIZED
+		elif windowed_rect.has_area():
+			win.size = windowed_rect.size
+			win.position = windowed_rect.position
 	display = mode
-	_fit_window(true)
+	_queue_fit()
 
 
 func toggle_fullscreen() -> void:
-	set_display("windowed" if display != "windowed" else "fullscreen")
-
-
-var fitting := false
-var fit_again := false
-var fit_tries := 0
-func _fit_window(nudge := false) -> void:
-	# a resize that lands while one is being fitted is not dropped: it is fitted after (owner's PC,
-	# 2026-12-18: maximised or fullscreen, the city stayed drawn at the old 1280x720 in the top-left
-	# corner; Windows can finish a mode change several frames late, after the size was read)
-	if fitting:
-		fit_again = true
+	# WebView can forward the same physical key twice. Never debounce Settings.
+	var now := Time.get_ticks_msec()
+	if now - last_f11 < 300:
 		return
-	fitting = true
-	fit_again = false
+	last_f11 = now
+	set_display("windowed" if display == "fullscreen" else "fullscreen")
+	_send({"t": "display", "mode": display})
+
+
+var fit_pending := false
+
+func _queue_fit() -> void:
+	if fit_pending:
+		return
+	fit_pending = true
+	_fit_window.call_deferred()
+
+
+func _fit_window() -> void:
+	fit_pending = false
 	var win := get_window()
-	var os_size := DisplayServer.window_get_size()
-	# wait until the OS size has held still for 3 frames (up to ~1 s), then fit to it
-	var still := 0
-	for i in 60:
-		await get_tree().process_frame
-		var now_size := DisplayServer.window_get_size()
-		still = still + 1 if now_size == os_size else 0
-		os_size = now_size
-		if still >= 3:
-			break
-	if win.size != os_size:
-		win.size = os_size
-	var vp := get_viewport()
-	var sc := vp.scaling_3d_scale
-	vp.scaling_3d_scale = sc + 0.01
-	await get_tree().process_frame
-	vp.scaling_3d_scale = sc
-	fitting = false
-	var off := DisplayServer.window_get_size() != os_size or Vector2i(vp.get_visible_rect().size) != os_size
-	fit_tries = fit_tries + 1 if off else 0
-	if (fit_again or off) and fit_tries < 5:
-		print("WINDOW fit again: os %s, viewport %s" % [DisplayServer.window_get_size(), vp.get_visible_rect().size])
-		_fit_window.call_deferred()
-	var scr := DisplayServer.window_get_current_screen()
-	print("WINDOW %s mode %d: os window %s at %s, Window %s, viewport %s, screen %s scale %.2f dpi %d, content scale %s/%s, 3D scale %.2f" % [
-		display, DisplayServer.window_get_mode(), os_size, DisplayServer.window_get_position(), win.size,
-		vp.get_visible_rect().size, DisplayServer.screen_get_size(scr), DisplayServer.screen_get_scale(scr),
-		DisplayServer.screen_get_dpi(scr), win.content_scale_size, win.content_scale_factor, vp.scaling_3d_scale])
+	if win.get_window_id() < 0 or win.mode == Window.MODE_MINIMIZED:
+		return
+	var client := DisplayServer.window_get_size(win.get_window_id())
+	if client.x <= 0 or client.y <= 0:
+		return
+	_bind_surface(win, client)
+
+
+func _bind_surface(win: Window, client: Vector2i) -> void:
+	# A matching logical viewport doesn't prove the final blit fills the window.
+	# Bind both ends in client pixels, including Windows' extra fullscreen row.
+	# Keep the chosen render scale and the camera/input coordinate system intact.
+	if win.size != client:
+		win.size = client
+	if win.content_scale_size != client:
+		win.content_scale_size = client
+	var rid := win.get_viewport_rid()
+	RenderingServer.viewport_set_size(rid, client.x, client.y)
+	if win.get_window_id() >= 0:
+		RenderingServer.viewport_attach_to_screen(rid, Rect2i(Vector2i.ZERO, client), win.get_window_id())
+	if web:
+		web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	print("WINDOW mode %d client %s viewport %s target %s panels %s" % [
+		win.mode, client, win.get_visible_rect().size, win.get_texture().get_size(),
+		web.size if web else Vector2.ZERO])
 
 
 # --shot-tris: the triangles the scene holds, by owner (the script of the nearest scripted parent)

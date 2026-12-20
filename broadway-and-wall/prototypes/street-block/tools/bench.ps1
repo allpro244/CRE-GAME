@@ -27,6 +27,7 @@ $script:failed = $false
 $dir = Join-Path (Get-Location) "bench-$stamp"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
+Write-Host "Reading CPU, memory and GPU information before launching the game..."
 # ---------------------------------------------------------------- this PC
 $sys = [ordered]@{}
 try {

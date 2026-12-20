@@ -319,7 +319,7 @@ var seams_mi: MeshInstance3D
 const NAME_RANK := {"district": 0, "station": 1, "civic": 2, "park": 3, "water": 4}
 const NAME_SIZE := {"district": 40, "station": 30, "civic": 28, "park": 30, "water": 34}
 const NAME_COL := {"district": Color(1, 1, 1), "station": Color(1.0, 0.85, 0.6), "civic": Color(0.95, 0.95, 0.85), "park": Color(0.8, 1.0, 0.75), "water": Color(0.75, 0.9, 1.0)}
-const HOOD_LENSES := ["demand", "land", "zoning", "leases", "vacancy", "pencils"]
+const HOOD_LENSES := ["demand", "land", "sites", "leases", "vacancy", "pencils"]
 
 
 func _place_label(kind: String, text: String, at: Vector3, civic := false) -> void:
@@ -965,10 +965,35 @@ func _lens_colour(v: float) -> Color:
 	return Color.html(ramp[i]).lerp(Color.html(ramp[i + 1]), u - i)
 
 
+# Cache a real polygon inset so a concave lot never spills into its neighbour.
+# The base stays black or white while the inset carries the demand colour.
+var _demand_insets := {}
+
+func _demand_inset(p: Dictionary) -> PackedVector3Array:
+	var bbl := str(p["bbl"])
+	if _demand_insets.has(bbl):
+		return _demand_insets[bbl]
+	var ring := PackedVector2Array()
+	for q in p["ring"]:
+		ring.append(Vector2(q[0], -q[1]))
+	var out := PackedVector3Array()
+	var inset := Geometry2D.offset_polygon(ring, -1.45)
+	if inset.is_empty():
+		inset = Geometry2D.offset_polygon(ring, -0.4)
+	for part in inset:
+		for index in Geometry2D.triangulate_polygon(part):
+			var v: Vector2 = part[index]
+			out.append(Vector3(v.x, 0.46, v.y))
+	_demand_insets[bbl] = out
+	return out
+
+
 func _build_lens() -> void:
 	if C.is_empty():
 		return
 	var vals: Dictionary = lens_data.get("vals", {})
+	var sites: Dictionary = lens_data.get("sites", {})
+	var site_view: bool = lens_data.get("lens") == "sites" or not sites.is_empty()
 	var rest = lens_data.get("rest")
 	var a: float = float(lens_data.get("alpha", 0.82))
 	var st := SurfaceTool.new()
@@ -978,7 +1003,9 @@ func _build_lens() -> void:
 		if p.is_empty() or not vals.has(p["bbl"]):
 			continue
 		var c := _lens_colour(float(vals[p["bbl"]]))
-		c.a = 0.9
+		if site_view and float(B[i]["y1"]) <= 0.0:
+			continue
+		c.a = 1.0 if site_view else 0.9
 		_prism_arrays(st, i, 0.25, c)
 	for p in C["parcels"]:
 		var c: Color
@@ -988,12 +1015,23 @@ func _build_lens() -> void:
 			c = Color.html(str(rest))
 		else:
 			continue
-		c.a = a
-		st.set_color(c)
-		for v in _lot_tris(p):
-			st.add_vertex(v)
+		if sites.has(p["bbl"]):
+			st.set_color(Color.BLACK if sites[p["bbl"]] == 0 else Color.WHITE)
+			for v in _lot_tris(p):
+				st.add_vertex(v)
+			st.set_color(c)
+			for v in _demand_inset(p):
+				st.add_vertex(v)
+		else:
+			c.a = a
+			st.set_color(c)
+			for v in _lot_tris(p):
+				st.add_vertex(v)
 	overlay_mi.mesh = st.commit()
 	var mat := _flat_material(1.0)
+	if site_view:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	overlay_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mat.disable_fog = true   # a key's colour, not part of the weather: the old map's flat fill
 	overlay_mi.material_override = mat
 

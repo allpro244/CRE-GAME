@@ -347,6 +347,8 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			if world:
 				world.set_dyn(dyn_items)
 				_rebuild_pick()
+				if lens_data.get("lens") in ["sites", "demandSites"]:
+					_build_lens()
 				_build_owned(owned_list)   # --- buildings: the gold follows a delivered or cleared building
 				_build_marks()
 			if life: life.set_dyn(dyn_items)
@@ -787,6 +789,7 @@ func _apply_city(payload: Dictionary) -> void:
 	_select(-1)
 	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_lot_cache = {}
+	_demand_insets.clear()
 	if overlay_mode > 0 or not lens_data.is_empty():
 		_build_overlay()
 	_build_owned(owned_list)

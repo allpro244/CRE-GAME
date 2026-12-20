@@ -1,22 +1,15 @@
 import { useStore, type Lens, type MapFilter } from "@/state/store";
-import DemandKey from "./DemandKey";
+import DemandKey, { SiteKey } from "./DemandKey";
 import { useSyncExternalStore } from "react";
 import { GODOT, godotWalk } from "@/godot/bridge";
 
-/**
- * THE MAP'S OWN CONTROLS, ON THE MAP.
- *
- * Six lenses lived in the desk rail between Firm and Campaign, the
- * City / Book / Cranes emphasis lived in the city card, and a "Zoning lens →"
- * button sat under that as a second door to one of the six. All of them change
- * what the map shows and nothing else, so they are one strip along the map's
- * foot: emphasis on the left, lenses on the right, each a toggle.
- */
-export const LENSES: readonly { id: Exclude<Lens, "none">; label: string; icon: string; title: string }[] = [
+import { lensActive, toggleLens } from "@/map/siteLens";
+
+export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label: string; icon: string; title: string }[] = [
   { id: "listings", label: "For sale", icon: "◉", title: "Market lens — highlight everything for sale on the map" },
   { id: "land", label: "Land", icon: "◧", title: "Land value lens — shade every lot by current land $/sf" },
   { id: "demand", label: "Demand", icon: "◨", title: "Demand lens — demand scores and transit connections" },
-  { id: "zoning", label: "Zoning", icon: "◩", title: "Zoning lens — how much of the allowed envelope is still unbuilt. Bright is room to build; dark is spent, and landmarked lots go black." },
+  { id: "sites", label: "Vacant Sites", icon: "◩", title: "Black lots are vacant. White lots are built or under construction. Toggle Demand to see both." },
   { id: "vacancy", label: "Vacancy", icon: "◪", title: "Vacancy lens — how full every building is. Dark is empty space; light is full. Yours read off the rent roll, the rest off the market." },
 ];
 
@@ -46,7 +39,8 @@ export default function MapControls() {
   if (page !== "none" && !mapOnly) return null;
   return (
     <div className={"map-controls" + (carded ? " map-controls-carded" : "")} role="toolbar" aria-label="Map view">
-      {lens === "demand" && <DemandKey />}
+      {lensActive(lens, "demand") && <DemandKey />}
+      {lens === "sites" && <div className="map-key" role="note"><SiteKey /></div>}
       {/* City / Book / Cranes dim the map. */}
       <div className="map-controls-group" role="group" aria-label="Emphasis">
         {FILTERS.map((f) => (
@@ -75,11 +69,12 @@ export default function MapControls() {
         {LENSES.map((l) => (
           <button
             key={l.id}
+            aria-label={l.label}
             type="button"
-            className={"map-controls-btn" + (lens === l.id ? " on" : "")}
-            aria-pressed={lens === l.id}
-            onClick={() => setLens(lens === l.id ? "none" : l.id)}
-            title={l.title + (lens === l.id ? " (click again to clear)" : "")}
+            className={"map-controls-btn" + (lensActive(lens, l.id) ? " on" : "")}
+            aria-pressed={lensActive(lens, l.id)}
+            onClick={() => setLens(toggleLens(lens, l.id))}
+            title={l.title + (lensActive(lens, l.id) ? " (click again to clear)" : "")}
           >
             <span className="map-controls-ico" aria-hidden="true">{l.icon}</span>
             <span className="map-controls-label">{l.label}</span>

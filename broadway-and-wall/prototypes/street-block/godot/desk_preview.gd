@@ -156,9 +156,11 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 		reply.call(response)
 		return
 	frame(request.view,sun)
-	# Coalesce captures and allow deferred balcony batches to finish first.
-	await get_tree().process_frame
-	if serial!=current or is_queued_for_deletion(): return
+	# Only a new mesh needs to wait for deferred balcony batches. Orbit
+	# and zoom can use the upcoming draw with the existing geometry.
+	if request.has("item"):
+		await get_tree().process_frame
+		if serial!=current or is_queued_for_deletion(): return
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	if serial!=current or is_queued_for_deletion(): return

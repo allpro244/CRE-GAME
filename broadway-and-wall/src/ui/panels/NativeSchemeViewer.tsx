@@ -3,6 +3,7 @@ import { closeDeskPreview, requestDeskPreview } from "@/godot/bridge";
 import { START_YEAR } from "@/shared/types";
 import { useStore, type DesignPreview } from "@/state/store";
 
+const PREVIEW_MAX_FPS = 240;
 const framed = { el: 0.42, az: -0.9, zoom: 1 };
 type Camera = typeof framed & { spin: boolean };
 type Move = (change: Partial<Camera>) => void;
@@ -32,15 +33,16 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const box = useRef<HTMLDivElement>(null);
   const move = useRef<Move>(() => {});
   const [spin, setSpin] = useState(true);
-  const [image, setImage] = useState<string>();
+  const image = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
   const inputs = useRef({ p, tier, hold, onFailure });
   // A job record can reconstruct the same scheme on every parent render.
   const signature = JSON.stringify([p, tier, month]);
   useLayoutEffect(() => {
     inputs.current = { p, tier, hold, onFailure };
   });
+  useLayoutEffect(() => { setLoaded(false); }, [p?.bbl]);
   useLayoutEffect(() => {
-    if (!p) setImage(undefined);
     move.current({});
   }, [signature, hold]);
 
@@ -63,7 +65,9 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
       if (stopped || pending || next || document.hidden) return;
       const { p, hold } = inputs.current;
       if (!p || (!dirty && (!camera.spin || hold))) return;
-      next = window.setTimeout(draw, Math.max(0, Math.ceil(last + 1000 / 12 - performance.now())));
+      const wait = last + 1000 / PREVIEW_MAX_FPS - performance.now();
+      if (wait <= 0) draw();
+      else next = window.setTimeout(draw, Math.ceil(wait));
     };
     const draw = () => {
       next = 0;
@@ -87,7 +91,11 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
           window.clearTimeout(timeout);
           pending = false;
           if (!jpeg) return fail();
-          if (inputs.current.p?.bbl === p.bbl) setImage("data:image/jpeg;base64," + jpeg);
+          // Stream into the image directly. A camera frame shouldn't rerender
+          // the controls or serialize the scheme again in React.
+          if (inputs.current.p?.bbl === p.bbl && image.current) {
+            image.current.src = "data:image/jpeg;base64," + jpeg;
+          }
           schedule();
         });
       } catch { fail(); }
@@ -145,8 +153,10 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   return (
     <div className="scheme-viewer" style={{ position: "relative", marginBottom: fill ? 0 : 8, height }}>
       <div ref={box} className="scheme-viewer-canvas" style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", background: "#c9d6e2", cursor: "grab", touchAction: "none" }}>
-        {p && image && <img alt="Building preview" draggable={false} src={image} onError={onFailure} style={{ display: "block", width: "100%", height: "100%" }} />}
-        {p && !image && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
+        {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
+          onLoad={loaded ? undefined : () => setLoaded(true)}
+          style={{ display: loaded ? "block" : "none", width: "100%", height: "100%" }} />}
+        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
       </div>
       <div style={{ position: "absolute", left: 8, top: 6, fontSize: 11, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
         {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55)} m · delivers ${year}` : "Choose a use and floors to see the building"}

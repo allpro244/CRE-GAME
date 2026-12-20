@@ -25,11 +25,17 @@ var fly_t := 1.0
 var fly_dur := 0.9
 var status: Label
 var desk_view: SubViewport
+# The city stays paused behind the desk, but the preview shares its frame
+# clock. Keep that clock awake between requests, including short IPC gaps.
+const DESK_MAX_FPS := 240
+var desk_active_until := 0
 
 func _close_desk() -> void:
 	if desk_view:
 		desk_view.queue_free()
 		desk_view = null
+		desk_active_until = 0
+		_apply_pause()
 
 var world: Node3D
 var dyn_items: Array = []
@@ -227,6 +233,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				desk_view = preload("res://desk_preview.gd").new()
 				add_child(desk_view)
 				desk_view.setup(world,env)
+			var waking := desk_active_until == 0
+			desk_active_until = Time.get_ticks_msec() + 250
+			if waking: _apply_pause()
 			desk_view.capture(m,world,sun,_send)
 		"ui":
 			ui_over = bool(m["over"])
@@ -543,10 +552,17 @@ func _apply_pause() -> void:
 	# live city: no faster than the screen (CPU_USE_REPORT.md: v-sync is off, so an idle city drew 200-1,000 frames a
 	# second and kept Godot's thread busy beside the engine thread and the web view); the PC benchmark stays uncapped
 	var hz := int(round(DisplayServer.screen_get_refresh_rate()))
-	Engine.max_fps = 12 if paused else (0 if pcb or hz <= 0 else hz)
+	if paused:
+		var preview_hz := mini(hz, DESK_MAX_FPS) if hz > 0 else DESK_MAX_FPS
+		Engine.max_fps = preview_hz if desk_active_until else 12
+	else:
+		Engine.max_fps = 0 if pcb or hz <= 0 else hz
 
 
 func _process(delta: float) -> void:
+	if desk_active_until and Time.get_ticks_msec() >= desk_active_until:
+		desk_active_until = 0
+		_apply_pause()
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
 	_project(delta)

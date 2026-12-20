@@ -110,7 +110,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
         None => for i in 0..s.rivals.len() {
             let r = &s.rivals[i];
             if r.failedM.is_some() || Some(i) == seller || exiting(r) { continue; }
-            let bx = mind::mind_of(s, r).r#box;
+            let bx = &mind::mind_of(s, r).r#box;
             let out_of_box = if is_land(rec) { matches!(bx.land, BoxLand::Never) } else {
                 match &bx.classes { crate::state::Nullable::Val(c) => !c.iter().any(|x| x.as_str() == rec.class.as_str()), _ => false }
             };

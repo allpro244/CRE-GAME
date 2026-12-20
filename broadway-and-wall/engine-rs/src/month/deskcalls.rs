@@ -172,7 +172,6 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         let mut room_left = room::deal_room(s, &s.rivals[i], None, None);
         if !(room_left > 0.0) { continue; }
         let l = max(1.0, position::staff_of(s, &s.rivals[i]).L.0.floor());
-        let m = mind::mind_of(s, &s.rivals[i]);
         let own: Vec<String> = s.rivals[i].bbls.clone();
         let mut present: Vec<(String, f64)> = Vec::new();
         { let town = Town::with_market(s, p, mk.clone()); for b in &own { if let Some(rec) = town.rec(s, b) { if !rec.district.is_empty() { match present.iter_mut().find(|x| x.0 == rec.district) { Some(x) => x.1 += 1.0, None => present.push((rec.district.clone(), 1.0)) } } } } }
@@ -206,6 +205,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
             let ticket = town.read(s, |lp, recs, _| room::ticket_of(s, lp, recs, r));
             (dep, room::deal_ltv_cap(s, r), ticket, firmplans::firm_asset_rate(s, r))
         };
+        let m = mind::mind_of(s, &s.rivals[i]);
         let plans: Vec<String> = m.r#box.plans.iter().map(|x| serde_json::to_value(x).unwrap().as_str().unwrap_or("").to_string()).collect();
         let let_up = plans.iter().any(|x| x == "lease_up_hold" || x == "lease_up_sell");
         let mut napkins: Vec<(String, f64)> = Vec::new();

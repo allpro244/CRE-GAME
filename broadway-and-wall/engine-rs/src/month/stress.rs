@@ -163,7 +163,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
 /// rivals.ts vehicleOver: a vehicle whose period is over (or an evergreen book a review cycle empty and idle).
 fn vehicle_over(s: &GameState, r: &Rival) -> bool {
     if building(s, &r.id) { return false; }
-    let h = mind::mind_of(s, r).horizon;
+    let h = &mind::mind_of(s, r).horizon;
     let closed = h.get("kind").and_then(|k| k.as_str()) == Some("closed_end");
     let invest_end = h.get("investEndM").and_then(|v| v.as_f64()).unwrap_or(f64::NAN);
     let period_over = r.runOffM.is_some() || r.fundEndM.is_some_and(|e| s.month.0 >= e.0) || (closed && s.month.0 >= invest_end);

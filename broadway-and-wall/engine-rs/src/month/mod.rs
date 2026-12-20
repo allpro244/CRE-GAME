@@ -446,9 +446,9 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();
             let mut nums: Vec<f64> = Vec::new();
             for &ri in live.iter().take(6) {
-                let mind = mind::mind_of(s, &s.rivals[ri]);
+                let hold_years = mind::mind_of(s, &s.rivals[ri]).holdYears.val().map(|v| v.0);
                 let bs: Vec<String> = s.rivals[ri].bbls.iter().take(4).cloned().collect();
-                for b in &bs { if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { nums.push(if quiet::seller_event(s, p, ri, &mind, &rec, b) { 1.0 } else { 0.0 }); } }
+                for b in &bs { if let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) { nums.push(if quiet::seller_event(s, p, ri, hold_years, &rec, b) { 1.0 } else { 0.0 }); } }
             }
             for (i, &sel) in live.iter().take(6).enumerate() {
                 let buyer = live[(i + 1) % live.len()];

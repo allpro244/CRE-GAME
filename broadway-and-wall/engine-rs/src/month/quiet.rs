@@ -93,12 +93,12 @@ pub(super) fn quiet_sold_news(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: 
 
 /// rivals.ts sellerEvent: a build-to-sell mind's deed is an event once its planned hold is up, or once it is
 /// delivered and let, and not reviewed since.
-pub(super) fn seller_event(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, m: &FirmMind, rec: &ParcelRecord, bbl: &str) -> bool {
+pub(super) fn seller_event(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, hold_years: Option<f64>, rec: &ParcelRecord, bbl: &str) -> bool {
     let r = &s.rivals[ri];
     let last = r.lastReviewM.as_ref().and_then(|x| x.get(bbl)).map_or(f64::NEG_INFINITY, |v| v.0);
     let since = r.heldSince.as_ref().and_then(|x| x.get(bbl)).map_or(r.bornM.0, |v| v.0);
-    if let Some(hy) = m.holdYears.val() {
-        if s.month.0 - since >= 12.0 * hy.0 && last < since + 12.0 * hy.0 { return true; }
+    if let Some(hy) = hold_years {
+        if s.month.0 - since >= 12.0 * hy && last < since + 12.0 * hy { return true; }
     }
     let Some(del) = r.deliveredM.as_ref().and_then(|x| x.get(bbl)).map(|v| v.0) else { return false };
     if last >= del { return false; }

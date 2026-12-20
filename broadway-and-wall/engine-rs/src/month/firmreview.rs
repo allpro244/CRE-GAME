@@ -243,7 +243,7 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
     let r = &mut s.rivals[ri];
     r.devLooks = Some(JsNum(r.devLooks.map_or(0.0, |v| v.0) + looks));
     let Some(mk) = super::land::market_of(&s.econ) else { return };
-    let m = super::mind::mind_of(s, &s.rivals[ri]);
+    let ltv_max = super::mind::mind_of(s, &s.rivals[ri]).ltvMax.0;
     let rid = s.rivals[ri].id.clone();
     let month = s.month.0;
     let job_at: HashSet<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect();
@@ -302,7 +302,7 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
             let lead = lead_of(use_);
             let plate = city_coverage(use_);
             let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-            let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(m.ltvMax.0));
+            let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(ltv_max));
             let mut u = uw(s, spec)?;
             let b_ = if redev { ds.on.start - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
                 else if !kids.is_empty() || ds.kids.is_empty() { ds.on.start }

@@ -5251,10 +5251,16 @@ const THIN_END := 600.0          # metres: thin steel (rails, fire escapes) is n
 func _tris(m: Mesh) -> int:
 	if m == null:
 		return 0
+	# Read counts from mesh metadata. Fetching the arrays unpacked every
+	# normal, UV and vertex again for every street cell sharing this asset.
 	var t := 0
 	for si in m.get_surface_count():
-		var a := m.surface_get_arrays(si)
-		t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+		if m is ArrayMesh:
+			var indices := (m as ArrayMesh).surface_get_array_index_len(si)
+			t += (indices if indices > 0 else (m as ArrayMesh).surface_get_array_len(si)) / 3
+		else:
+			var a := m.surface_get_arrays(si)
+			t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
 	return t
 
 
@@ -5318,10 +5324,13 @@ const NEAR_BUDGET := 4000       # triangles: a street piece denser than this is 
 var _near_cache := {}
 
 func _near_prop(m: Mesh) -> Mesh:
-	if m == null or _tris(m) <= NEAR_BUDGET:
-		return m
+	if m == null:
+		return null
 	if _near_cache.has(m):
 		return _near_cache[m]
+	if _tris(m) <= NEAR_BUDGET:
+		_near_cache[m] = m
+		return m
 	var sz := m.get_aabb().size
 	var out: Mesh = preload("res://flow.gd").far_mesh(m, maxf(maxf(sz.x, sz.y), sz.z) / 80.0)
 	_near_cache[m] = out
@@ -5333,10 +5342,7 @@ func _far_prop(m: Mesh) -> Mesh:
 		return null
 	if _far_cache.has(m):
 		return _far_cache[m]
-	var t := 0
-	for si in m.get_surface_count():
-		var a := m.surface_get_arrays(si)
-		t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+	var t := _tris(m)
 	var out: Mesh = null
 	if t > PROP_DETAILED:
 		var sz := m.get_aabb().size

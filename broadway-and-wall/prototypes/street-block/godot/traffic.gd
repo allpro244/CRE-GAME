@@ -269,7 +269,9 @@ func build(P: Dictionary) -> void:
 		c_hash[i] = rng.randf()
 	for m in MODELS.size():
 		var b := PackedFloat32Array()
-		b.resize(counts[m] * 20)
+		# Without a coarse model every vehicle of this type uses the near buffer.
+		var capacity: int = counts[m] if mmi_lo[m] == null else mini(counts[m], NEAR_CARS)
+		b.resize(capacity * 20)
 		bufs.append(b)
 		var bl := PackedFloat32Array()
 		bl.resize(counts[m] * 20)
@@ -277,7 +279,7 @@ func build(P: Dictionary) -> void:
 		if mmi_lo[m] != null:
 			mmi_lo[m].multimesh.instance_count = counts[m]
 		if mmi[m] != null:
-			mmi[m].multimesh.instance_count = counts[m]
+			mmi[m].multimesh.instance_count = capacity
 	c_edge.fill(-1)
 	dealing = true
 	for i in n:
@@ -967,11 +969,13 @@ func _write() -> void:
 	var box := AABB(Vector3(centre.x - radius - 40.0, -5.0, -centre.y - radius - 40.0), Vector3(2.0 * radius + 80.0, 30.0, 2.0 * radius + 80.0))
 	for m in mmi.size():
 		if mmi[m] != null and bufs[m].size() > 0:
-			mmi[m].multimesh.buffer = bufs[m]
+			if nh[m] > 0:
+				mmi[m].multimesh.buffer = bufs[m]
 			mmi[m].multimesh.visible_instance_count = nh[m]
 			mmi[m].custom_aabb = box
 		if mmi_lo[m] != null and bufs_lo[m].size() > 0:
-			mmi_lo[m].multimesh.buffer = bufs_lo[m]
+			if nl[m] > 0:
+				mmi_lo[m].multimesh.buffer = bufs_lo[m]
 			mmi_lo[m].multimesh.visible_instance_count = nl[m]
 			mmi_lo[m].custom_aabb = box
 

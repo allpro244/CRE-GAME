@@ -372,6 +372,7 @@ func build_ground(world) -> void:
 		var wmi := MeshInstance3D.new()
 		wmi.mesh = mc[0]
 		wmi.position = mc[1]
+		wmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wmi.visibility_range_end = WEAR_RANGE
 		add_child(wmi)
@@ -2395,6 +2396,11 @@ func _batch(kind: String, xs: Array) -> Array:
 		sets.append([_far_tree(lod), TREE_FAR, 1500.0, false])
 	else:
 		sets.append([_merged(kind), 0.0, 0.0, true])
+	var stride := 12 + (4 if colored or life_car else 0) + (4 if life_car else 0)
+	# All four tree ranges share one placement stream. The middle two
+	# even use the same geometry, differing only in shadow participation.
+	var buf := PackedFloat32Array()
+	var shared := {}
 	for st in sets:
 		var mesh: Mesh = st[0]
 		# some kit pieces are far denser than their size needs (a hydrant 43,158 triangles, a manhole
@@ -2404,35 +2410,37 @@ func _batch(kind: String, xs: Array) -> Array:
 			mesh = W._near_prop(mesh)
 		if mesh == null:
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = colored or life_car
-		# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
-		mm.use_custom_data = life_car
-		mm.mesh = mesh
-		mm.instance_count = xs.size()
-		# one buffer write, not a call an instance: 12 floats of transform (rows), then the
-		# colour, then the custom data (life cars' paint)
-		var stride := 12 + (4 if mm.use_colors else 0) + (4 if life_car else 0)
-		var buf := PackedFloat32Array()
-		buf.resize(xs.size() * stride)
-		for i in xs.size():
-			var x: Transform3D = xs[i][0]
-			var tx := Transform3D(x.basis, x.origin - c)
-			var b0 := i * stride
-			var bx := tx.basis
-			buf[b0] = bx.x.x; buf[b0 + 1] = bx.y.x; buf[b0 + 2] = bx.z.x; buf[b0 + 3] = tx.origin.x
-			buf[b0 + 4] = bx.x.y; buf[b0 + 5] = bx.y.y; buf[b0 + 6] = bx.z.y; buf[b0 + 7] = tx.origin.y
-			buf[b0 + 8] = bx.x.z; buf[b0 + 9] = bx.y.z; buf[b0 + 10] = bx.z.z; buf[b0 + 11] = tx.origin.z
-			var o := b0 + 12
-			if mm.use_colors:
-				var cc: Color = xs[i][1] if colored else Color.WHITE
-				buf[o] = cc.r; buf[o + 1] = cc.g; buf[o + 2] = cc.b; buf[o + 3] = cc.a
-				o += 4
-			if life_car:
-				var pc: Color = xs[i][1]
-				buf[o] = pc.r; buf[o + 1] = pc.g; buf[o + 2] = pc.b; buf[o + 3] = 0.0
-		mm.buffer = buf
+		var mm: MultiMesh = shared.get(mesh)
+		if mm == null:
+			mm = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = colored or life_car
+			# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
+			mm.use_custom_data = life_car
+			mm.mesh = mesh
+			mm.instance_count = xs.size()
+			# one buffer write, not a call an instance: 12 floats of transform (rows), then the
+			# colour, then the custom data (life cars' paint)
+			if buf.is_empty():
+				buf.resize(xs.size() * stride)
+				for i in xs.size():
+					var x: Transform3D = xs[i][0]
+					var tx := Transform3D(x.basis, x.origin - c)
+					var b0 := i * stride
+					var bx := tx.basis
+					buf[b0] = bx.x.x; buf[b0 + 1] = bx.y.x; buf[b0 + 2] = bx.z.x; buf[b0 + 3] = tx.origin.x
+					buf[b0 + 4] = bx.x.y; buf[b0 + 5] = bx.y.y; buf[b0 + 6] = bx.z.y; buf[b0 + 7] = tx.origin.y
+					buf[b0 + 8] = bx.x.z; buf[b0 + 9] = bx.y.z; buf[b0 + 10] = bx.z.z; buf[b0 + 11] = tx.origin.z
+					var o := b0 + 12
+					if mm.use_colors:
+						var cc: Color = xs[i][1] if colored else Color.WHITE
+						buf[o] = cc.r; buf[o + 1] = cc.g; buf[o + 2] = cc.b; buf[o + 3] = cc.a
+						o += 4
+					if life_car:
+						var pc: Color = xs[i][1]
+						buf[o] = pc.r; buf[o + 1] = pc.g; buf[o + 2] = pc.b; buf[o + 3] = 0.0
+			mm.buffer = buf
+			shared[mesh] = mm
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
@@ -2462,6 +2470,8 @@ func _batch(kind: String, xs: Array) -> Array:
 			near_mmi.visibility_range_end = TREE_SHADOW
 			out.append(near_mmi)
 		else:
+			if kind == "manhole" or kind == "grassmat":
+				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mmi.visibility_range_end = SMALL_RANGE
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
@@ -2476,6 +2486,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				fmi.position = c
 				fmi.visibility_range_begin = FURN_NEAR
 				fmi.visibility_range_end = SMALL_RANGE
+				fmi.gi_mode = mmi.gi_mode
 				fmi.cast_shadow = mmi.cast_shadow
 				near_props.append(fmi)
 				out.append(fmi)

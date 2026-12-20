@@ -1,5 +1,17 @@
 # The PC benchmark
 
+Choose **Extract All** on the Windows ZIP, then double-click **Benchmark.cmd** in the extracted folder.
+This launches the native graphics test on Great City / Metropolis. Allow 10–15 minutes.
+Keep the game in front. Return the resulting `bench-<date>.zip`, even for an interrupted run.
+
+Each of six presets runs a 16-second pan, 12-second zoom, 15-second orbit and 30-second low flight.
+Twelve short repeats bracket individual effects with the full picture. These measure activity on High,
+then shadows and SDFGI at street level and buildings, streets and shadows from above on Ultra.
+The page stops scheduling passes at 13.5 minutes and the launcher stops the game at 15 minutes.
+Startup, system sampling and ZIP packaging can vary. Economic checkpoints and hero runs are excluded.
+
+## Extended tests
+
 The game benchmarks itself on a real PC and writes everything a developer needs to find lag into one zip:
 start-up, frame rate under every camera move at every graphics quality, what each system costs (each one
 switched off in turn), hero mode, months/years/skips with Rust on and off, panel open times early and late, the
@@ -8,7 +20,7 @@ page→Godot messages, and memory, CPU and GPU use from Windows.
 ## Running it (Windows)
 
 1. Get the Windows build (`BroadwayAndWall-windows.zip`) and unzip it.
-2. Put `tools/bench.ps1` from this folder next to `GodotPanelsTest.exe`.
+2. The build includes `bench.ps1` beside `GodotPanelsTest.exe`.
 3. Open PowerShell in that folder and run one of these:
 
    ```

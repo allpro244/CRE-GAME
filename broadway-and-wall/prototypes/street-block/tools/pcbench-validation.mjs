@@ -8,7 +8,7 @@ import { transformSync } from "esbuild";
 const source = readFileSync(new URL("../../../src/godot/bench.ts", import.meta.url), "utf8");
 const { code } = transformSync(source, { loader: "ts", format: "cjs" });
 
-async function run(fail = false) {
+async function run(fail = false, mode = "full", overhead = 1500) {
   const doc = Object.assign(new EventTarget(), {
     head: { appendChild() {} }, body: {}, createElement: () => ({}),
   });
@@ -28,7 +28,7 @@ async function run(fail = false) {
   let now = 0;
   const ctx = {
     module: {}, require(id) { assert.equal(id, "@/state/store"); return { useStore: store }; },
-    location: { search: "?bench=1&bsize=giant&bdev=metropolis&bcam=full" },
+    location: { search: "?bench=1&bsize=giant&bdev=metropolis&bcam=" + mode },
     // Native simClient exposes no worker helper query.
     window: Object.assign(new EventTarget(), { __sim: { where: () => "none", waited: () => 0, engine: () => "native" } }),
     document: doc, navigator: { hardwareConcurrency: 16 }, URLSearchParams,
@@ -41,6 +41,7 @@ async function run(fail = false) {
   return new Promise(resolve => ctx.module.exports.runBench(m => {
     if (m.t === "bench-seg" && !m.on) reply({ t: "bench-seg-done", name: m.name, stats: {} });
     if (m.t === "bench-cam") {
+      if (mode === "graphics") now += m.secs * 1000 + overhead;
       if (fail) throw Error("camera failure");
       reply({ t: "bench-done", id: m.id, stats: {} });
     }
@@ -60,3 +61,20 @@ const partial = await run(true);
 assert.match(partial.error, /camera failure/);
 assert.equal(partial.startup.godot_city_build_ms, 32655);
 console.log("PASS native bench startup, six presets, camera passes, checkpoints and failure recovery");
+
+const graphics = await run(false, "graphics");
+assert.equal(graphics.error, undefined);
+assert.equal(graphics.camera.length, 36);
+assert.equal(graphics.checkpoints.length, 0);
+assert.equal(graphics.camera.reduce((sum, c) => sum + c.secs, 0), 594);
+assert(graphics.total_min >= 10 && graphics.total_min <= 13.5);
+for (const q of ["low","medium","high","max","extreme","ultra"]) {
+  for (const [pass, secs] of Object.entries({ pan: 16, zoom: 12, orbit: 15, flylow: 30 })) {
+    assert(graphics.camera.some(c => c.q === q && c.pass === pass && c.secs === secs && !c.off.length && c.godot));
+  }
+}
+assert.deepEqual(graphics.camera.flatMap(c => c.off).join(","), "life,shadows,sdfgi,buildings,streets,shadows");
+const slow = await run(false, "graphics", 15000);
+assert(slow.time_limited && slow.camera.length > 0 && slow.camera.length < 36);
+assert.equal(slow.checkpoints.length, 0);
+console.log("PASS graphics cycles, diagnostics, no economic checkpoints, slow-run cutoff");

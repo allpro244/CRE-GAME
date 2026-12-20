@@ -98,6 +98,7 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--no-reflection-probes") or scene.atmo.software_renderer:
 		expect(not scene.atmo.probes_enabled, "reflection probe fallback")
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var draw := args.has("--draw")
 	# Test preset changes on both generic walls and fixed landmark materials.
@@ -147,7 +148,9 @@ func run() -> void:
 			Viewport.ANISOTROPY_8X if q=="high" else Viewport.ANISOTROPY_4X)
 		expect(root.anisotropic_filtering_level == expected_filter, q+" filtering")
 		expect(scene.env.sky.radiance_size == (Sky.RADIANCE_SIZE_256 if tier==2 else Sky.RADIANCE_SIZE_128), q+" radiance")
-		expect(root.use_taa == (tier > 0 and not fsr), q + " TAA")
+		expect(root.use_taa == (tier > 0 and not fsr and not compatibility), q + " TAA")
+		var auto_msaa := tier == 0 or (compatibility and root.scaling_3d_scale <= 1.0)
+		expect(root.msaa_3d == (Viewport.MSAA_2X if auto_msaa else Viewport.MSAA_DISABLED), q+" geometry AA")
 		var post: bool = forward and tier>=1
 		expect(scene.atmo.photo_grade==post,q+" photographic grade")
 		expect((scene.atmo.photo_clarity>0)==(post and q!="medium"),q+" no double sharpening")
@@ -194,11 +197,11 @@ func run() -> void:
 	scene.apply_tier(scene.tier)
 	var native: bool = forward and not args.has("--no-fsr2")
 	expect(is_equal_approx(root.scaling_3d_scale,1.0),"native AA scale")
-	expect((root.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2)==native and root.use_taa!=native,"native AA history")
+	expect((root.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2)==native and root.use_taa==(not native and not compatibility),"native AA history")
 	if native:
 		expect(is_zero_approx(scene.atmo.photo_clarity) and is_equal_approx(root.fsr_sharpness,1.0),"FSR filter")
 	scene.apply_graphics("high",{"aa":"fsr2","scale":150})
-	expect(root.use_taa and root.scaling_3d_mode==Viewport.SCALING_3D_MODE_BILINEAR,"supersample fallback")
+	expect(root.use_taa==(not compatibility) and root.msaa_3d==Viewport.MSAA_DISABLED and root.scaling_3d_mode==Viewport.SCALING_3D_MODE_BILINEAR,"supersample fallback")
 	scene.apply_graphics("high",{"disabled":["grade"],"sharpness":"off"})
 	expect(scene.atmo.photo_pass==null or not scene.atmo.photo_pass.visible,"skip inactive finish")
 	scene.apply_graphics("high",{"sharpness":"strong"})

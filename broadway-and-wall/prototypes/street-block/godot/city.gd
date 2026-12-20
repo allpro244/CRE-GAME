@@ -474,14 +474,18 @@ func apply_tier(t: int) -> void:
 	# FSR2 owns jitter and history. Never run a separate TAA pass over it.
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	# Compatibility has no FXAA pass. Use edge multisampling for that override.
-	var compat_fxaa := aa == "fxaa" and RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var compat_fxaa := aa == "fxaa" and compatibility
+	# Compatibility silently ignores TAA. Multisample native and subnative
+	# geometry edges there. Supersampled presets already resolve those edges.
+	var auto_msaa := aa == "auto" and (t == 0 or (compatibility and scale_3d <= 1.0))
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" and not compat_fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.use_taa = aa == "auto" and t >= 1 and not temporal
+	vp.use_taa = aa == "auto" and t >= 1 and not temporal and not compatibility
 	# Offset the half-mip bias TAA applies to mipmaps when drawing at native
 	# resolution. Reset on every tier switch so FSR2 and supersampling retain
 	# their own filtering. Compatibility does not run temporal AA.
 	vp.texture_mipmap_bias = 0.5 if forward and vp.use_taa and is_equal_approx(scale_3d, 1.0) else 0.0
-	vp.msaa_3d = Viewport.MSAA_2X if (t == 0 and aa == "auto") or compat_fxaa else Viewport.MSAA_DISABLED
+	vp.msaa_3d = Viewport.MSAA_2X if auto_msaa or compat_fxaa else Viewport.MSAA_DISABLED
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
 	var sharp := str(overrides.get("sharpness","auto"))

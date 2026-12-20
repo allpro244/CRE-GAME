@@ -22,6 +22,15 @@ void vertex() {
 	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
+// Fraction of a pixel covered by the first part of a repeating profile.
+// Integrate both edges, then converge to the actual duty cycle.
+float profile_fill(float phase, float share, float width) {
+	float d = abs(fract(phase-0.5*share+0.5)-0.5);
+	float a = clamp((0.5*share-d)/width+0.5,0.0,1.0);
+	float b = clamp((-0.5*share-d)/width+0.5,0.0,1.0);
+	return mix(a-b,share,smoothstep(0.20,0.40,width));
+}
+
 void fragment() {
 	vec2 u = UV;
 	int prof = int(round(COLOR.a * 255.0));
@@ -37,28 +46,28 @@ void fragment() {
 	if (face) {
 		float y = u.y;
 		if (prof == 1) {
-			float b = fract(u.x / 0.17);
-			shade = b > 0.6 ? 0.55 : 1.0;
+			shade = mix(0.55,1.0,profile_fill(u.x/0.17,0.6,fw/0.17));
 		} else if (prof == 3) {
 			float b = fract(u.x / 1.2);
 			bool br = b < 0.22;
 			shade = br ? (b < 0.03 || b > 0.19 ? 0.6 : 1.12) : 0.82;
 			if (!br && abs(fract(y / 0.4) - 0.5) > 0.42) shade = 0.7;   // the panel's moulded edge
 		} else if (prof == 4) {
-			float l = fract(y / 0.12);
-			shade = l < 0.18 ? 0.7 : (l > 0.85 ? 1.12 : 1.0);
+			float l = y/0.12;
+			shade = 1.0-0.30*profile_fill(l,0.18,fy/0.12)+0.12*profile_fill(-l,0.15,fy/0.12);
 		} else if (prof == 5) {
-			float b = fract(u.x / 0.46);
-			shade = b > 0.5 ? 0.6 : 1.0;
+			shade = mix(0.6,1.0,profile_fill(u.x/0.46,0.5,fw/0.46));
 		}
 	} else if (soffit) {
 		if (prof == 2 || prof == 1) {
-			float b = fract(u.x / (prof == 2 ? 0.6 : 0.17));
-			shade = b < (prof == 2 ? 0.28 : 0.6) ? 1.0 : 0.45;
+			float spacing = prof == 2 ? 0.6 : 0.17;
+			shade = mix(0.45,1.0,profile_fill(u.x/spacing,prof==2 ? 0.28 : 0.6,fw/spacing));
 		} else {
 			shade = 0.7;
 		}
 	}
+	// Horizontal mouldings are filtered along the vertical axis.
+	if (face && prof==4) k = 1.0-smoothstep(0.02,0.08,fy);
 	shade = mix(mix(1.0, 0.9, float(prof > 0)), shade, k);
 	ALBEDO = col * shade * (0.85 + 0.3 * tx);
 	ROUGHNESS = 0.75;

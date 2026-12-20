@@ -38,6 +38,8 @@ COLS = {
     "pot": (0.55, 0.28, 0.16), "glass": (0.2, 0.25, 0.28), "slab": (0.6, 0.6, 0.58),
     "railglass": (0.45, 0.52, 0.55), "foliage": (0.1, 0.22, 0.07), "chair": (0.2, 0.2, 0.21),
     "canvas": (0.85, 0.82, 0.74), "balslab": (0.8, 0.8, 0.78), "fascia": (0.12, 0.12, 0.13),
+    "twig": (.16, .105, .04), "seedhead": (.54, .38, .12), "weedblade": (.25, .32, .13),
+    "tankcoat": (.19, .36, .39), "safety": (.92, .39, .036),
     "stoop": (0.42, 0.3, 0.24),
 }
 
@@ -502,6 +504,81 @@ def deck_planter():
     return p.save()
 
 
+def weedbrush():
+    """Branching roadside scrub with paired folded leaves and seed sprays."""
+    p = Part("weedbrush")
+    r = random.Random(507)
+    for i in range(9):
+        angle = i * 2.4
+        axis = Vector((math.cos(angle), math.sin(angle), 0))
+        root = axis * r.uniform(.04, .24)
+        height = r.uniform(.42, 1.18)
+        end = root + axis * r.uniform(.10, .32) + Vector((0, 0, height))
+        p.beam("twig", root, end, .016)
+        for j in range(7):
+            a = angle + j * 2.4
+            along = Vector((math.cos(a), math.sin(a), .34))
+            side = Vector((-along.y, along.x, 0))
+            origin = root.lerp(end, .19 + j * .12)
+            size = r.uniform(.13, .26) * (1 - j * .066)
+            mid = origin + along * size * .55
+            tip = origin + along * size
+            ridge = mid + Vector((0, 0, size * .11))
+            vs = [p.bm.verts.new(x) for x in
+                  (origin, mid - side * size * .27, tip, mid + side * size * .27, ridge)]
+            faces = [p.bm.faces.new((vs[k], vs[(k+1)%4], vs[4])) for k in range(4)]
+            p._paint(faces, "weedblade", (.54 + .06*j, .63 + .05*j, .65))
+        if i % 2:
+            for k in range(3):
+                start = end - Vector((0, 0, .05*k))
+                p.beam("seedhead", start, start + axis * (.06*k-.05) + Vector((0, 0, .12)), .023)
+    return p.save()
+
+
+def receiver():
+    """Two vertical receivers on a common skid, with banded ends, manifold and handwheels."""
+    p = Part("receiver")
+    for y in (-.34, .34):
+        p.box("steel", (0, y, .10), (2.45, .14, .20))
+    for x in (-.55, .55):
+        for y in (-.34, .34):
+            p.box("steel", (x, y, .32), (.25, .11, .26))
+        p.cyl("tankcoat", (x, 0, .33), .26, .46, .18)
+        p.cyl("tankcoat", (x, 0, .51), .46, .46, 1.57)
+        p.cyl("tankcoat", (x, 0, 2.08), .46, .29, .17)
+        p.cyl("tankcoat", (x, 0, 2.25), .29, .10, .06)
+        for z in (.56, 2.01):
+            p.cyl("steel", (x, 0, z), .474, .474, .044)
+        p.cyl("steel", (x, 0, 2.31), .066, .066, .24, 10)
+        p.box("steel", (x, -.52, 1.23), (.08, .28, .08))
+        for j in range(8):
+            def rim(k):
+                return (x+.142*math.cos(k*math.pi/4), -.66, 1.23+.142*math.sin(k*math.pi/4))
+            p.beam("safety", rim(j), rim(j+1), .029)
+            if j%2 == 0:
+                p.beam("safety", (x, -.66, 1.23), rim(j), .022)
+    p.box("steel", (0, 0, 2.54), (1.22, .11, .11))
+    return p.save()
+
+
+def genset():
+    """Skid generator with radiator slats, inspection doors and exhaust."""
+    p = Part("genset")
+    p.box("steel", (0, 0, .13), (2.88, 1.24, .26))
+    p.box("safety", (0, 0, .93), (2.78, 1.16, 1.35))
+    for sign in (-1, 1):
+        p.box("steel", (-.88, .59*sign, .96), (.79, .04, 1.08))
+        for j in range(9):
+            p.box("metal", (-.88, .62*sign, .51+j*.11), (.76, .05, .036))
+        for x in (-.03, .85):
+            p.box("steel", (x, .586*sign, .94), (.825, .024, 1.12))
+            p.box("safety", (x, .606*sign, .94), (.79, .03, 1.07))
+            p.box("steel", (x+.28, .635*sign, .98), (.05, .05, .21))
+    p.cyl("steel", (.64, 0, 1.6), .086, .086, .44, 10)
+    p.cyl("steel", (.64, 0, 2.04), .14, .035, .075, 10)
+    return p.save()
+
+
 def entry_garden():
     """A stone trough with staggered low shrubs and tufts of fountain grass."""
     p = Part("entry_garden")
@@ -582,7 +659,7 @@ def deck_pergola():
 os.makedirs(OUT, exist_ok=True)
 for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
-              balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
+              balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, weedbrush, receiver, genset, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
     export(build())
 
 for zinc in (True, False):

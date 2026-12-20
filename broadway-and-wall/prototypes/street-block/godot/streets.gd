@@ -1669,7 +1669,8 @@ func build_furniture(world) -> void:
 	var kit := {}
 	for k in KIT_PARTS:
 		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
-	kit["entry_garden"] = _kit_part("res://kit/entry_garden.glb")
+	for kind in ["entry_garden","weedbrush","receiver","genset"]:
+		kit[kind] = _kit_part("res://kit/%s.glb" % kind)
 	kit["lamp"] = _kit_part("res://props/street_lamp_01/street_lamp_01.gltf")
 	# parked cars: life's own meshes from cars.bin (life_meshes.gd, no resource loader: the
 	# glb's materials compiled a shader variant at load, ~230 ms), the glb if it is missing
@@ -2374,7 +2375,7 @@ static func _tris_of(m: Mesh) -> int:
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
 	var life_car: bool = kind in LIFE_CARS
-	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weeds") or kind == "grassmat"
+	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weed") or kind == "grassmat"
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
@@ -3042,6 +3043,18 @@ func _storage(bbl: String, p: Vector2, t: Vector2, w: float, d: float, product: 
 		for x in [0.0,1.06,2.12]:
 			_pad(parts,box+t*x-v*0.025,t,0.08,2.65,1.25,"",Color(0.55,0.51,0.42),1.03)
 		_pad(parts,box-t*0.18-v*0.18,t,2.56,2.96,2.28,"",Color(0.22,0.23,0.22),0.23)
+	# Reserve the outside corner before the first storage module (4.4 m).
+	# The skid sits across the yard with the controls facing the gate.
+	if w>=15 and product!="flex":
+		var kind := "receiver" if product=="manufacturing" else "genset"
+		var pad := p+t*(w-4.1 if right else 0.6)+v*0.8
+		_pad(parts,pad,t,3.5,2.15,0.03,"",Color(0.4,0.39,0.35),0.14)
+		var q := pad+t*1.75+v*1.075
+		items.append([kind,Transform3D(Basis(Vector3.UP,_yaw_of(t)),g3(q.x,q.y,KERB_H+0.17)),Color.WHITE])
+		for offset in [0.09,3.25]:
+			var guard: Vector2 = pad+t*offset-v*0.27
+			_pad(parts,guard,t,0.16,0.16,0.03,"",Color(0.93,0.58,0.03),0.92)
+			_pad(parts,guard,t,0.16,0.16,0.95,"",Color(0.07,0.065,0.04),0.15)
 	_stock(parts,items,p,t,w,d,product,right,absi(bbl.hash()))
 	return {"sig":_sig(bbl),"items":items,"parts":parts,"lawn":[]}
 
@@ -3409,6 +3422,28 @@ func _vacant_items(bbl: String, paths: Array, ground: Array, mode := 1) -> Array
 		var c := Vector2(lerpf(lo.x, hi.x, hsh(lo.x + k, hi.y, 132)), lerpf(lo.y, hi.y, hsh(hi.x, lo.y + k, 133)))
 		if Geometry2D.is_point_in_polygon(c, lot) and not on_footway(c):
 			patch.call(c, 1.5 + 2.5 * hsh(c.x, c.y, 155), float(k) * 7.1)
+	# Scrub colonizes the sheltered strip inside the fence. Use the clipped
+	# ground for placement and reserve the whole crown around each stem.
+	for gp in ground:
+		for i in gp.size():
+			var a: Vector2 = gp[i]
+			var b: Vector2 = gp[(i+1)%gp.size()]
+			var t := a.direction_to(b)
+			var inn := -t.orthogonal()
+			var s := 2.0+hsh(a.x,a.y,273)*2.0
+			while s<a.distance_to(b)-1.8:
+				var spread := hsh(a.y+s,b.x,274)
+				var count := 2+int(4*spread)
+				for j in count:
+					var h := hsh(a.x+s,j+b.y,275)
+					var pos := a+t*(s+j*0.75)+inn*(1.2+h*1.8)
+					var scale := (0.62+0.78*h)*(0.84 if mode>=2 else 1.0)
+					if not Geometry2D.is_point_in_polygon(pos,gp) or _edge_dist(pos,gp)<0.75*scale+0.35: continue
+					if on_footway(pos) or on_path.call(pos): continue
+					var bs := Basis(Vector3.UP,TAU*spread+j*2.4).scaled(Vector3.ONE*scale)
+					var col := Color(0.13+0.14*spread,0.21+h*0.16,0.045+0.06*h)
+					items.append(["weedbrush",Transform3D(bs,g3(pos.x,pos.y,z+0.014)),col])
+				s+=count*0.75+2.2+hsh(s,b.y,276)*(8.0 if mode>=2 else 4.0)
 	# saplings (ailanthus seeds itself in any lot) by the back fence
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]

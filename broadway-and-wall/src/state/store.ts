@@ -57,7 +57,7 @@ import { actionWaiting, runAction as dispatchAction } from "@/state/nativeAction
 import { pendingNativeReads } from "@/state/nativeReads";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
-export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" | "vacancy" | "pencils" | "listings";
+export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
 /** Map emphasis filter — dims non-matching massing; never hides the city. */
 export type MapFilter = "all" | "owned" | "construction" | "firm";
 export type GraphicsQuality = "low" | "medium" | "high" | "max" | "extreme" | "ultra";
@@ -274,12 +274,12 @@ interface AppState {
    * Until it lands, nothing may change the campaign: see holdWhileTicking.
    */
   ticking: boolean;
-  counterOff: (bbl: string, px?: number) => void;
+  counterOff: (bbl: string, px?: number) => Promise<void>;
   buy: (bbl: string, product: BuyProduct, lev?: number, bid?: number) => void;
   buyOff: (bbl: string, product: BuyProduct, lev?: number, bid?: number) => void;
   /** Blind off-market bid — a number only; financing comes after they take it. */
-  bidBlind: (bbl: string, bid: number) => void;
-  approach: (bbl: string) => void;
+  bidBlind: (bbl: string, bid: number) => Promise<void>;
+  approach: (bbl: string) => Promise<void>;
   respondLoi: (id: number, action: LOIAction, fund?: boolean, counter?: { rentPsf?: number; tiPsf?: number; freeM?: number; bumpPct?: number; termM?: number; bestFinal?: boolean }) => Promise<{ ok: boolean; msg: string }>;
   /** Answer a tenant's mid-lease relief letter. */
   answerAsk: (id: number, action: "grant" | "decline") => void;

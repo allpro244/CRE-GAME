@@ -248,7 +248,7 @@ export default function MapHud() {
               key={s.bbl}
               type="button"
               className="map-hud-row"
-              onClick={() => { setLens("zoning"); focus(s.bbl, true); }}
+              onClick={() => { setLens(lens === "demand" || lens === "demandSites" ? "demandSites" : "sites"); focus(s.bbl, true); }}
               title={`${s.address} · residual $${s.residualPsf.toFixed(0)}/sf`}
             >
               {s.address} · pencils
@@ -263,7 +263,7 @@ export default function MapHud() {
         </div>
       )}
 
-      {/* The City / Book / Cranes emphasis and the zoning lens button moved
+      {/* The City / Book / Cranes emphasis and the lens buttons moved
           to the map's own control strip (MapControls), with the other lenses. */}
     </aside>
   );

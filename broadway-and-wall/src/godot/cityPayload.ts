@@ -18,7 +18,7 @@ type Feature = { properties: Record<string, unknown>; geometry: { type: string; 
 /** A ground polygon: flat rings [x,y,x,y...] (outer first, then holes) and triangle indices into them, concatenated. */
 /** A ground polygon: rings (flat x,y), triangles; d = the district's tone 0-4 where the generator gives one (footways pave by it). */
 
-export interface GroundPoly { r: number[][]; t: number[]; d?: number }
+export interface GroundPoly { r: number[][]; t: number[]; d?: number; flavour?: string }
 
 // a ring's signed area, as three's ShapeUtils.area: positive when counter-clockwise
 function signedArea(r: [number, number][]): number {
@@ -105,6 +105,7 @@ export function cityPayload(c: GeneratedCity): CityPayload {
       });
       const gp: GroundPoly = { r: rings.map((r) => r.flat()), t: earcut(flat, holes) };
       if (typeof f.properties.dt === "number") gp.d = f.properties.dt;
+      if (k === "park" && typeof f.properties.flavour === "string") gp.flavour = f.properties.flavour;
       (out.ground[k] ??= []).push(gp);
     } else if (g.type === "LineString" && LINE.has(k)) {
       const key = k === "centerline" ? `centerline${f.properties.mk ?? 0}` : k;

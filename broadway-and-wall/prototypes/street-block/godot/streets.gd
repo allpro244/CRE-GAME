@@ -258,7 +258,7 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-const KIT_PARTS := ["bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
+const KIT_PARTS := ["park_fir", "park_border", "park_lantern", "bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
 	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab"]
 
@@ -308,6 +308,7 @@ func build_ground(world) -> void:
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": _shader("res://paint.gdshader", {"paint": Color(0.9, 0.9, 0.87), "noise": _noise_tex(0.08, 61)}),
 		"yellow": _shader("res://paint.gdshader", {"paint": Color(0.88, 0.68, 0.16), "noise": _noise_tex(0.08, 61)}),
+		"court": _ground_mat("square_concrete_pavers", 5.5, Color(1.07,.98,.84), .22, {"footway": 1.0}),
 		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3, {"park_path": 1.0}),
 		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
@@ -399,6 +400,9 @@ func build_ground(world) -> void:
 	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
 	# along both edges where people step off
 	var worn := _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.24, 0.14), "amount": 0.75, "rough": 0.9})
+	_plan_parks()
+	for garden in gardens:
+		garden.draw(self,mb,M,KERB_H)
 	for line in _park_paths():
 		var l := _line(line)
 		for j in l.size() - 1:
@@ -440,6 +444,8 @@ func _park_paths() -> Array:
 	var kept_dirs := {}
 	var out := []
 	for l in lines:
+		if l.size() == 2 and _in_garden(Vector2(l[0][0],l[0][1]).lerp(Vector2(l[1][0],l[1][1]),.5)):
+			continue
 		var keep := true
 		for e in [[l[0], l[1]], [l[-1], l[-2]]]:
 			var k := "%d,%d" % [roundi(e[0][0] * 2.0), roundi(e[0][1] * 2.0)]
@@ -1490,7 +1496,7 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 						print("SHOT WARNING: camera inside a parked ", kind, " at ", pt, ", moved to ", to)
 						return to
 	# nor inside a tree's trunk (street, park and yard trees)
-	for kind in TREES:
+	for kind in TREES + ["park_fir"]:
 		for dx in [-1, 0, 1]:
 			for dz in [-1, 0, 1]:
 				for it in xf.get(kind, {}).get(cell + Vector2i(dx, dz), []):
@@ -1506,7 +1512,7 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 
 # For life's pedestrians: what stands on the footways, as [Vector2 centre (payload frame),
 # radius m] to walk round. Built once after the furniture is placed; world's lamps included.
-const OBSTACLE_R := {"treepit": 0.75, "hydrant": 0.3, "hydrant_aged": 0.3, "planter": 0.6, "bench": 1.0,
+const OBSTACLE_R := {"park_fir": 0.4, "park_lantern": 0.22, "park_border": 0.65, "treepit": 0.75, "hydrant": 0.3, "hydrant_aged": 0.3, "planter": 0.6, "bench": 1.0,
 	"newsstand": 1.8, "wirebin": 0.35, "can": 0.3, "meter": 0.2, "newsboxes": 0.7, "mailbox": 0.4,
 	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12,
 	"post": 0.15, "noparking": 0.12, "oneway": 0.12, "firealarm": 0.2, "subway": 2.0, "granitebench": 1.0,
@@ -1715,6 +1721,8 @@ func build_furniture(world) -> void:
 	for q in P["points"].get("tree", []):
 		# not against a building: the trunk and a 2 m ring round it clear of every wall
 		var tp := Vector2(q[0], q[1])
+		if _in_garden(tp):
+			continue
 		var walled := _built_at(tp) > 0.0
 		for k in 6:
 			if walled:
@@ -1742,6 +1750,8 @@ func build_furniture(world) -> void:
 	lm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lq.get_mesh_arrays())
 	kit["litter"] = [[lm, Transform3D.IDENTITY, _shader("res://litter.gdshader", {})]]
 	for q in P["points"].get("tree", []):
+		if _in_garden(Vector2(q[0],q[1])):
+			continue
 		_put("litter", g3(q[0], q[1], KERB_H + 0.035), hsh(q[0], q[1], 80) * TAU)
 	for st in street_trees:
 		var q2: Vector2 = st[0]
@@ -1761,6 +1771,8 @@ func build_furniture(world) -> void:
 	_parks()
 	_lap("parks")
 	for q in P["points"].get("bench", []):
+		if _in_garden(Vector2(q[0],q[1])):
+			continue
 		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else hsh(q[0], q[1]) * TAU
 		_put("bench", g3(q[0], q[1], KERB_H + 0.02), yaw)
 	# manholes down the carriageways, a few per block
@@ -2189,22 +2201,49 @@ func _waterfront() -> void:
 			s += 3.2
 
 
+const Garden = preload("res://park.gd")
+var gardens := []
+
+func _plan_parks() -> void:
+	gardens.clear()
+	if W.bidx.is_empty():
+		W._bidx_build()
+	var water := []
+	for poly in P.ground.get("pond", []) + P.ground.get("stream", []):
+		var ring: PackedVector2Array = W._ring2(poly.r[0])
+		if ring.is_empty(): continue
+		var box := Rect2(ring[0],Vector2.ZERO)
+		for q in ring: box = box.expand(q)
+		water.append([box,ring])
+	for poly in P.ground.get("park", []):
+		var garden := Garden.new()
+		if garden.plan(W,poly,water):
+			gardens.append(garden)
+
+func _in_garden(p: Vector2) -> bool:
+	for garden in gardens:
+		if garden.contains(p): return true
+	return false
+
 func _parks() -> void:
-	# a fountain at the middle of a square or a good-sized park, on the lawn or its paths
-	for poly in P["ground"].get("park", []) + P["ground"].get("median", []):
-		var r: PackedVector2Array = W._ring2(poly["r"][0])
+	for garden in gardens:
+		for item in garden.props:
+			var p: Vector2 = item[1]
+			_put(item[0],g3(p.x,p.y,KERB_H+.025),item[2],Color.WHITE,item[3])
+			if item[0] == "tree_plane":
+				_put("litter",g3(p.x,p.y,KERB_H+.035),item[2])
+		var f: Vector2 = garden.fountain
+		if f.is_finite():
+			_put("fountain",g3(f.x,f.y,KERB_H+.065),0.0)
+
+
+	for poly in P.ground.get("median", []):
+		var r: PackedVector2Array = W._ring2(poly.r[0])
 		var area: float = W._area(r)
-		if area < 2500.0 or area > 90000.0:
-			continue
-		var c: Vector2 = W._centroid(r)
-		if not Geometry2D.is_point_in_polygon(c, r):
-			continue
-		var clear := true
-		for v in r:
-			if v.distance_to(c) < 9.0:
-				clear = false; break
-		if clear:
-			_put("fountain", g3(c.x, c.y, KERB_H + 0.02), 0.0)
+		if area >= 2500 and area <= 90000:
+			var c: Vector2 = W._centroid(r)
+			if Geometry2D.is_point_in_polygon(c,r) and Garden.distance(c,r) >= 9:
+				_put("fountain",g3(c.x,c.y,KERB_H+.02),0.0)
 
 
 func _rail_section() -> Array:
@@ -2265,7 +2304,7 @@ var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
 var _paint: StandardMaterial3D
 var _car_mat: ShaderMaterial
-const FAR := ["namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand"]
+const FAR := ["park_fir", "park_border", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand"]
 
 
 func _commit(kit: Dictionary) -> void:
@@ -2298,10 +2337,15 @@ func _commit(kit: Dictionary) -> void:
 		"plazashrub2": _shader("res://shrub.gdshader", {"green": Color(0.16, 0.3, 0.1), "noise": _noise_tex(0.08, 61)}),
 		"planter": W._std("concrete_wall_008", 1.0, Color(0.92, 0.92, 0.92), 0.85),
 		"advert": _shader("res://glow.gdshader", {"col": Color(0.85, 0.8, 0.6), "glow": Color(0.4, 0.37, 0.28), "strength": 2.0}),
+		"fir_shade": _shader("res://shrub.gdshader", {"green": Color(.065,.137,.109), "noise": _noise_tex(.08,61)}),
+		"fir_tip": _shader("res://shrub.gdshader", {"green": Color(.12,.21,.155), "noise": _noise_tex(.08,61)}),
+		"garden_glass": _shader("res://glow.gdshader", {"col": Color(.95,.81,.57), "glow": Color(1,.62,.24), "strength": 3.0}),
 		"globe": _shader("res://glow.gdshader", {"col": Color(0.3, 0.75, 0.4), "glow": Color(0.2, 0.9, 0.35), "strength": 2.0, "rough": 0.2}),
 		"screen": _shader("res://glow.gdshader", {"col": Color(0.1, 0.12, 0.1), "glow": Color(0.05, 0.1, 0.06), "strength": 2.0, "rough": 0.1}),
 		"shedlight": _shader("res://glow.gdshader", {"col": Color(0.95, 0.95, 0.9), "glow": Color(1.0, 0.97, 0.88), "strength": 2.0}),
 	}
+	_mats["yew"] = _mats["plazashrub"]
+	_mats["yew_tips"] = _mats["plazashrub2"]
 	_car_mat = ShaderMaterial.new()
 	_car_mat.shader = load("res://life_car.gdshader")
 	for kind in xf:

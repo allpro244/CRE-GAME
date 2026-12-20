@@ -1602,5 +1602,63 @@ def street_trees():
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
+def park_garden():
+    """Winter silhouettes. One metre of clipped border, a fir and a cast iron lantern."""
+    import random
+    rng = random.Random(731)
+    reset()
+    p = Part()
+    trunk = mat("fir_bark", (.105, .063, .038))
+    needles = [mat("fir_shade", (.018, .052, .039)), mat("fir_tip", (.044, .105, .074))]
+    p.cyl(trunk, (0, 0, 4), .21, 8, 8, r2=.055)
+    # Uneven, interleaved whorls of drooping boughs, with upturned tips.
+    for tier in range(12):
+        z = 1.1 + tier * .71
+        radius = 2.65 * (1 - tier / 13)
+        for j in range(9):
+            a = j * math.tau / 9 + tier * 2.4
+            r = radius * rng.uniform(.72, 1.14)
+            h = z + rng.uniform(-.22, .22)
+            def vertex(d, side, dz):
+                return p.bm.verts.new((r*(d*math.cos(a)-side*math.sin(a)),
+                                       r*(d*math.sin(a)+side*math.cos(a)), h+dz))
+            v = [vertex(0, 0, 1.62), vertex(.78, -.37, -.17), vertex(1, 0, .04),
+                 vertex(.78, .37, -.17), vertex(.58, 0, .64), vertex(0, 0, .17)]
+            for face in [(0,1,4),(1,2,4),(2,3,4),(3,0,4),(5,2,1),(5,3,2),(5,1,0),(5,0,3)]:
+                f = p.bm.faces.new([v[i] for i in face])
+                f.material_index = p.mi(needles[int(4 in face and j % 3 != 0)])
+    p.save("park_fir")
+
+    reset()
+    p = Part()
+    yew = mat("yew", (.042, .082, .026))
+    tip = mat("yew_tips", (.084, .139, .041))
+    ochre = mat("seedheads", (.43, .22, .069))
+    p.box(yew, (0, 0, .37), (1.04, .82, .74))
+    for i in range(14):
+        x, y = rng.uniform(-.45, .45), rng.uniform(-.34, .34)
+        vs = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=.25)["verts"]
+        for v in vs:
+            v.co = (x + v.co.x, y + v.co.y, .69 + v.co.z*.75)
+        for f in {f for v in vs for f in v.link_faces}:
+            f.material_index = p.mi(tip if i % 3 else yew)
+        p.cyl(ochre, (x, .67 + rng.uniform(-.13, .13), .28), .12, rng.uniform(.43, .77), 5, r2=.18)
+    p.save("park_border")
+
+    reset()
+    p = Part()
+    iron = mat("garden_iron", (.034, .044, .041), .48, .6)
+    glass = mat("garden_glass", (.95, .75, .46))
+    p.cyl(iron, (0,0,.31), .18, .62, r2=.115)
+    p.cyl(iron, (0,0,1.8), .09, 2.5, r2=.052)
+    for h, r in [(.61,.15), (2.87,.10), (3,.17), (3.56,.29)]:
+        p.cyl(iron, (0,0,h), r, .075)
+    p.cyl(glass, (0,0,3.28), .15, .52, 6, r2=.25)
+    p.cyl(iron, (0,0,3.71), .29, .26, 6, r2=.043)
+    p.cyl(iron, (0,0,3.89), .05, .12)
+    p.save("park_lantern")
+
+
+park_garden()
 bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
 print("KIT done ->", OUT)

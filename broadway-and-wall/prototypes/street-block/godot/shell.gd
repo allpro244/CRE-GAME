@@ -128,6 +128,8 @@ func _ready() -> void:
 	web.connect("ipc_message", _on_ipc)
 	layer.add_child(web)
 	web.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if OS.get_name() == "Windows":
+		get_window().focus_entered.connect(_queue_fit)
 
 
 # A player-facing switch, given after `--` (Godot's user arguments) or before it: `GodotPanelsTest.exe --ts-engine`
@@ -722,6 +724,8 @@ func _load_world() -> void:
 
 
 func _apply_city(payload: Dictionary) -> void:
+	# The page can restore fullscreen just before sending the first city.
+	_restore_webview_background()
 	_close_desk()
 	if world:
 		world.queue_free()
@@ -1192,6 +1196,7 @@ func set_display(mode: String) -> void:
 			win.size = windowed_rect.size
 			win.position = windowed_rect.position
 	display = mode
+	_restore_webview_background()
 	_queue_fit()
 
 
@@ -1203,6 +1208,18 @@ func toggle_fullscreen() -> void:
 	last_f11 = now
 	set_display("windowed" if display == "fullscreen" else "fullscreen")
 	_send({"t": "display", "mode": display})
+
+
+# Godot rebuilds the Win32 style when switching modes or restoring a
+# minimized fullscreen window. WRY only removes child clipping at creation.
+func _restore_webview_background() -> void:
+	if not web or OS.get_name() != "Windows" or not ClassDB.class_exists("BwEngine"):
+		return
+	var result := int(ClassDB.class_call_static("BwEngine", "restore_webview_background"))
+	if result < 0:
+		push_warning("WINDOW could not restore the transparent WebView background")
+	elif result > 0:
+		print("WINDOW restored city behind WebView after native style change")
 
 
 var fit_pending := false
@@ -1223,6 +1240,7 @@ func _fit_window() -> void:
 	if client.x <= 0 or client.y <= 0:
 		return
 	_bind_surface(win, client)
+	_restore_webview_background()
 
 
 func _bind_surface(win: Window, client: Vector2i) -> void:

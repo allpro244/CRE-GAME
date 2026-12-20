@@ -98,11 +98,20 @@ type Phase =
   | { k: "listed" }                                  // on the market, nothing said yet
   | { k: "talks"; t: Talks }                         // a listed building, in talks
   | { k: "contract"; t: Talks }                      // a price agreed: fund it
-  | { k: "named"; a: Approach }                      // off-market, they named a number
-  | { k: "blind"; a: Approach }                      // off-market, "make me an offer"
+  | { k: "named"; a: Approach; last: number }                      // off-market, they named a number
+  | { k: "blind"; a: Approach; last: number }                      // off-market, "make me an offer"
+  | { k: "checking" }
   | { k: "blindCold"; a: Approach }                  // the blind conversation went cold
   | { k: "refused"; a: Approach; reopenM: number }
   | { k: "unlisted" };
+
+// Rust dates an offer from the month the price was named, or the
+// original call. Bid history and the owner's rent roll don't change the
+// window. Request this month's window while the player is reading the file.
+function offerWindow(month: number, a?: Approach) {
+  const clock = { q: a?.askM ?? a?.q ?? month, refused: false };
+  return { live: approachLive(clock, month), last: approachLastM(clock) };
+}
 
 function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boolean): Phase {
   const t = game.talks?.[bbl];
@@ -117,9 +126,15 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
   // after its window (sim.ts sweep), and until then a named ask past
   // approachLastM is answered "That price has expired" by every button the
   // named card would draw, so it reads as lapsed, with a fresh call on offer.
-  if (appr && !appr.refused && !approachLive(appr, game.month)) return { k: "blindCold", a: appr };
-  if (appr && !appr.refused && appr.ask !== undefined) return { k: "named", a: appr };
-  if (appr && !appr.refused) return { k: "blind", a: appr };
+  const terms = offerWindow(game.month, appr?.refused ? undefined : appr);
+  if (appr && !appr.refused) {
+    // The native read returns false while waiting. A real window ends
+    // after month zero, so wait for its date before calling it expired.
+    if (!terms.last) return { k: "checking" };
+    if (!terms.live) return { k: "blindCold", a: appr };
+    if (appr.ask !== undefined) return { k: "named", a: appr, last: terms.last };
+    return { k: "blind", a: appr, last: terms.last };
+  }
   if (appr && appr.refused) {
     // the door's own clock when the refusal recorded one (approachOwner reads the same two numbers)
     const reopenM = Math.max(appr.q + 6, appr.coldUntilM !== undefined ? appr.coldUntilM : 0);
@@ -129,7 +144,7 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
 }
 
 const STEP_OF: Record<Phase["k"], number> = {
-  cold: 0, listed: 1, talks: 1, contract: 2, named: 1, blind: 1, blindCold: 0, refused: 0, unlisted: 0,
+  checking: 1, cold: 0, listed: 1, talks: 1, contract: 2, named: 1, blind: 1, blindCold: 0, refused: 0, unlisted: 0,
 };
 const STEPS = ["Look", "Offer", "Under contract", "Close"];
 
@@ -266,7 +281,9 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const listing = game.listings.find((l) => l.bbl === bbl);
   const memo = useMemo(() => readMemo(game, parcels, rec, bbl), [nativeReadsVersion(), game, parcels, rec, bbl]);
   const value = memo.value;
-  const ap = appraise(bbl, value);
+  // A new disclosure can change the appraisal. Never enable a blind bid
+  // using the previous valuation while this one is still in flight.
+  const ap = { ...appraise(bbl, value), pending: memo.appraisalPending };
   const anchor = anchorOf(phase, listing?.ask, ap.mid);
   const grade = gradeOf(game, rec);
   const br = useMemo(() => (built ? marketValueBridge(game, rec, bbl, grade, parcels) : null), [nativeReadsVersion(), game, rec, bbl, grade, parcels, built]);
@@ -293,10 +310,10 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
     : namedMode ? Math.round(anchor)
     : listing ? Math.round(listing.ask)
     : Math.round(anchor);
-  const [bid, setBid] = useState(start);
+  const [bid, setBid] = useState<number | null>(null);
   const syncKey = `${phase.k}:${talks ? `${talks.round}:${talks.yourPrice}` : ""}`;
   const [synced, setSynced] = useState(syncKey);
-  if (syncKey !== synced) { setSynced(syncKey); setBid(start); }
+  if (syncKey !== synced) { setSynced(syncKey); setBid(null); }
   // the conversation so far, as the engine records it (negotiation.ts)
   const neg = game.negs?.[negId(bbl, { k: "player" })];
   const trail = talks && neg ? neg.offers.map((o) => ({ by: o.by, price: o.price })) : [];
@@ -310,7 +327,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
     : phase.k === "contract" ? { lo: anchor, hi: anchor }
     : { lo: Math.min(anchor * 0.6, ap.lo * 0.9), hi: Math.max(anchor * 1.12, ap.hi * 1.05) };
   const step = blindMode ? 1000 : nicePriceStep(anchor);
-  const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid));
+  const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
@@ -324,13 +341,13 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           <div className="pf-stage-bar"><span className="pf-stage-t">The price</span>
             <span className="pf-dim pf-buy-hint">{phase.k === "contract" ? "Agreed. Fund it on the right." : blindMode ? "Drag to set your bid. Their number is not shown." : "Drag the handle to set your price."}</span>
           </div>
-          <PriceLine
-            lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
+          {(range.hi > range.lo && ap.mid > 0 && !(blindMode && ap.pending)) || phase.k === "contract" ? <PriceLine
+            lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
             ap={ap}
             ask={listing ? listing.ask : namedMode ? anchor : null}
             their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
             blind={blindMode} lastBid={blindMode ? phase.a.lastBid : undefined}
-          />
+          /> : <div className="pf-dim" role="status">Loading appraisal…</div>}
           <Readout game={game} parcels={parcels} rec={rec} built={built} px={px} ip={ip} mktCap={mktCap} />
           {built && <Futures rec={rec} game={game} px={px} ip={ip} />}
           {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
@@ -354,7 +371,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
 
 // ---------------------------------------------------------------- six answers
 
-type Ap = { lo: number; mid: number; hi: number };
+type Ap = { lo: number; mid: number; hi: number; pending: boolean };
 type Seller = ReturnType<typeof sellerOf>;
 
 function PriceTile({ phase, listingAsk, ap, anchor }: { phase: Phase; listingAsk?: number; ap: Ap; anchor: number }) {
@@ -939,6 +956,19 @@ function Notices({ bbl, game, parcels, listing, phase, others }: {
   return <div className="pf-buy-notes">{out.map((x, i) => <div key={i} className="pf-buy-note">{x}</div>)}</div>;
 }
 
+// A native action finishes asynchronously. Keep feedback local to the
+// button so it can paint without recomputing the whole property file.
+function OwnerAction({ run, pending, children, disabled, ...props }: {
+  run: () => Promise<void>; pending: string; children: ReactNode; className: string; title?: string; disabled?: boolean;
+}) {
+  const [waiting, setWaiting] = useState(false);
+  return <button {...props} type="button" disabled={disabled || waiting} aria-busy={waiting}
+    onClick={async () => {
+      setWaiting(true);
+      try { await run(); } finally { setWaiting(false); }
+    }}>{waiting ? pending : children}</button>;
+}
+
 function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency, ap }: {
   bbl: string; game: GameState; parcels: ParcelTable; phase: Phase; px: number; anchor: number;
   listing: GameState["listings"][number] | undefined; seller: Seller;
@@ -948,7 +978,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
   const st = useStore.getState;
   const [isFinal, setIsFinal] = useState(false);
   const prof = sellerText(seller.kind);
-  const lbl = `${prof.label[0].toUpperCase()}${prof.label.slice(1)}`;
+  const lbl = prof.label ? prof.label[0].toUpperCase() + prof.label.slice(1) : "The seller";
   const typical = `${lbl} takes what clears its own floor; it never walks because an offer is low.${listing ? ` On the market to ${monthLabel(lastMonthOf(game, listing))}.` : ""}`;
   const p = Math.round(px);
   // CAN YOU CLOSE IT, said before a price is agreed (playtest O7): the engine
@@ -956,7 +986,8 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
   // would agree (your offer, the ask, their number) is checked against the
   // close the Commit tab will ask for.
   const t0 = phase.k === "talks" ? phase.t : null;
-  const agreeAt = phase.k === "blind" ? [Math.max(1000, Math.round(p / 1000) * 1000)]
+  const bidReady = ap.mid > 0 && !ap.pending;
+  const agreeAt = phase.k === "blind" && bidReady ? [Math.max(1000, Math.round(p / 1000) * 1000)]
     : phase.k === "listed" || phase.k === "talks" ? [p, ...(t0 ? [Math.round(t0.theirPrice)] : listing ? [Math.round(listing.ask)] : [])]
     : [];
   const shortKey = [...new Set(agreeAt)].join(",");
@@ -967,6 +998,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
     <div className="pf-buy-small pf-bad" role="alert">{shorts.map((r) => <div key={r.x}><b>Cash short.</b> {closeShortLine(r.c, r.x)}</div>)}</div>
   );
   switch (phase.k) {
+    case "checking": return <div role="status">Checking the owner’s terms…</div>;
     case "cold":
       return <div className="pf-buy-say pf-bad"><b>Not to you.</b> {phase.msg}<div className="pf-dim">Ask {usd(anchor)}. Not available to you.</div></div>;
     case "listed":
@@ -1038,13 +1070,13 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
           <div className="pf-buy-talk">
             <div className="pf-buy-talk-row"><span>Owner's ask</span><b>{usd(a.ask!)}</b></div>
             <div className="pf-buy-talk-row"><span>vs appraisal</span><b>{signedPc(a.ask! / Math.max(1, ap.mid) - 1)}</b></div>
-            <div className="pf-buy-talk-row"><span>Good until</span><b>{monthLabel(approachLastM(a))}</b></div>
+            <div className="pf-buy-talk-row"><span>Good until</span><b>{monthLabel(phase.last)}</b></div>
           </div>
           {!a.countered ? (
             <>
               <div className="pf-buy-say">{a.named ? "Ask near the seller's floor. Small counters only." : "One counter allowed."} {typical}</div>
               <div className="pf-lever-acts">
-                <button type="button" className="btn" onClick={() => st().counterOff(bbl, p)}>Counter · {usd(p)} ({signedPc(p / a.ask! - 1, 0)})</button>
+                <OwnerAction pending="Sending counter…" className="btn" run={() => st().counterOff(bbl, p)}>Counter · {usd(p)} ({signedPc(p / a.ask! - 1, 0)})</OwnerAction>
               </div>
             </>
           ) : <div className="pf-buy-say">Final ask {usd(a.ask!)}.</div>}
@@ -1061,14 +1093,16 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
           <div className="pf-buy-say">The owner will not name a price. Bid blind: drag the handle.</div>
           <div className="pf-buy-talk">
             <div className="pf-buy-talk-row"><span>Asking price</span><b>Not disclosed</b></div>
-            <div className="pf-buy-talk-row"><span>Open until</span><b>{monthLabel(approachLastM(a))}</b></div>
+            <div className="pf-buy-talk-row"><span>Open until</span><b>{monthLabel(phase.last)}</b></div>
             {probes > 0 && <div className="pf-buy-talk-row"><span>Bids made</span><b className={probes >= 3 ? "pf-warn" : ""}>{probes}{a.lastBid ? ` · last ${usd(a.lastBid)}` : ""}</b></div>}
           </div>
           <div className="pf-dim pf-buy-small">Above their reserve: a deal at your bid. Just below: they may name an ask. Well below: declined. Far below: talks end.{probes >= 2 ? ` ${probes} bids so far; their patience is limited.` : ""}</div>
           <LandmarkAtButton bbl={bbl} game={game} />
-          <div className="pf-lever-acts"><button type="button" className="btn btn-buy" onClick={() => st().bidBlind(bbl, bid)}>Bid {usd(bid)}</button></div>
-          {shortNote}
-          <div className="pf-dim pf-buy-small">Price only. If accepted: {usd(Math.round(bid * DEPOSIT_PCT))} deposit goes hard; 3 mo to finance and close.</div>
+          {bidReady ? <>
+            <div className="pf-lever-acts"><OwnerAction pending="Sending bid…" className="btn btn-buy" run={() => st().bidBlind(bbl, bid)}>Bid {usd(bid)}</OwnerAction></div>
+            {shortNote}
+            <div className="pf-dim pf-buy-small">Price only. If accepted: {usd(Math.round(bid * DEPOSIT_PCT))} deposit goes hard; 3 mo to finance and close.</div>
+          </> : <div role="status">Loading appraisal…</div>}
         </>
       );
     }
@@ -1078,7 +1112,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
       return (
         <>
           <div className="pf-buy-say">{probes > 0 ? `Last bid ${a.lastBid ? usd(a.lastBid) : "—"}.` : "No bid made."} The window closed; the owner will take a fresh call.</div>
-          <div className="pf-lever-acts"><button type="button" className="btn" onClick={() => st().approach(bbl)}>Approach again</button></div>
+          <div className="pf-lever-acts"><OwnerAction pending="Contacting owner…" className="btn" run={() => st().approach(bbl)}>Approach again</OwnerAction></div>
         </>
       );
     }
@@ -1088,7 +1122,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
         <>
           <div className="pf-buy-say">Owner declined {monthLabel(phase.a.q)}.{open ? " You can approach again." : ` Re-approach from ${monthLabel(phase.reopenM)}.`}</div>
           <div className="pf-lever-acts">
-            <button type="button" className="btn" disabled={!open} title={open ? undefined : `${phase.reopenM - game.month} mo until re-approach`} onClick={() => st().approach(bbl)}>Approach the owner again</button>
+            <OwnerAction pending="Contacting owner…" className="btn" disabled={!open} title={open ? undefined : `${phase.reopenM - game.month} mo until re-approach`} run={() => st().approach(bbl)}>Approach the owner again</OwnerAction>
           </div>
         </>
       );
@@ -1098,7 +1132,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
       return (
         <>
           <div className="pf-buy-say">Not listed. Everything has a price: ask the owner. They may name a number, ask you for one, or say no.{holdout ? " You own lots next door: expect holdout pricing." : ""}</div>
-          <div className="pf-lever-acts"><button type="button" className="btn btn-buy" onClick={() => st().approach(bbl)}>Approach the owner</button></div>
+          <div className="pf-lever-acts"><OwnerAction pending="Contacting owner…" className="btn btn-buy" run={() => st().approach(bbl)}>Approach the owner</OwnerAction></div>
         </>
       );
     }

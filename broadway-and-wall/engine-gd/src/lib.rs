@@ -10,6 +10,9 @@ use godot::prelude::*;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(any(windows, test))]
+mod webview_style;
+
 struct EngineGd;
 #[gdextension]
 unsafe impl ExtensionLibrary for EngineGd {}
@@ -128,6 +131,15 @@ fn send_on(lane: i64, job: Job) -> i64 {
 
 #[godot_api]
 impl BwEngine {
+    /// Called on the UI thread only, independently of the simulation lanes.
+    #[func]
+    fn restore_webview_background() -> i64 {
+        #[cfg(windows)]
+        { webview_style::restore() }
+        #[cfg(not(windows))]
+        { 0 }
+    }
+
     /// Send `call` to the engine thread with its arguments; returns the job's id (its answer comes from `poll`).
     /// `a`/`b`: the call's strings in the WebAssembly build's order; `n`: its number (month_run's `from`); `read`:
     /// iface_call's read flag.

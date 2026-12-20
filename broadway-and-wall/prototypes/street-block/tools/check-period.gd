@@ -21,7 +21,7 @@ func run() -> void:
 	var axis := Vector2.from_angle(0.65)
 	world._truck_court(yard,start,axis*52.0,15.0)
 	var apron: Dictionary = yard.surf[world.apron_mat]
-	assert(apron.v.size()==6)
+	assert(apron.v.size()==4 and apron.idx.size()==6)
 	for j in apron.v.size():
 		var pt: Vector3 = apron.v[j]
 		var uv: Vector2 = apron.uv[j]

@@ -109,7 +109,7 @@ class MB:
 
 	func _s(mat) -> Dictionary:
 		if not surf.has(mat):
-			surf[mat] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array()}
+			surf[mat] = {"idx": PackedInt32Array(), "v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c": PackedColorArray(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array()}
 		return surf[mat]
 
 	func _sp(mat, p: Vector3) -> Dictionary:
@@ -161,7 +161,7 @@ class MB:
 		var s := _cur
 		var a0: PackedFloat32Array = s["c0"]
 		var a1: PackedFloat32Array = s["c1"]
-		for i in 6:
+		for i in 4:
 			a0.push_back(c0.r); a0.push_back(c0.g); a0.push_back(c0.b); a0.push_back(c0.a)
 			a1.push_back(c1.r); a1.push_back(c1.g); a1.push_back(c1.b); a1.push_back(c1.a)
 
@@ -178,6 +178,9 @@ class MB:
 		var vu: PackedVector2Array = s["uv"]
 		var vu2: PackedVector2Array = s["uv2"]
 		var vc: PackedColorArray = s["c"]
+		var idx: PackedInt32Array = s["idx"]
+		var first := v.size()
+		idx.push_back(first); idx.push_back(first+1); idx.push_back(first+2)
 		v.push_back(a); v.push_back(b); v.push_back(c)
 		vn.push_back(n); vn.push_back(n); vn.push_back(n)
 		vu.push_back(ua); vu.push_back(ub); vu.push_back(uc)
@@ -185,7 +188,8 @@ class MB:
 		vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
 	# a quad as two triangles: the winding is checked once for both (they share the plane), and
-	# the six corners pushed directly (the cells stage builds ~half a million of these)
+	# reuse both diagonal vertices in every sun cascade, depth and colour pass. Keep
+	# vertices private to each face so material seams and hard normals remain exact.
 	func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO], uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
 		var s := _sp(mat, a)
 		_cur = s
@@ -195,14 +199,17 @@ class MB:
 		var vu2: PackedVector2Array = s["uv2"]
 		var vc: PackedColorArray = s["c"]
 		var ua: Vector2 = uv[0]; var ub: Vector2 = uv[1]; var uc: Vector2 = uv[2]; var ud: Vector2 = uv[3]
+		var idx: PackedInt32Array = s["idx"]
+		var first := v.size()
+		v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(d)
+		vu.push_back(ua); vu.push_back(ub); vu.push_back(uc); vu.push_back(ud)
 		if (b - a).cross(c - a).dot(n) > 0.0:
-			# reversed: a, c, b and a, d, c
-			v.push_back(a); v.push_back(c); v.push_back(b); v.push_back(a); v.push_back(d); v.push_back(c)
-			vu.push_back(ua); vu.push_back(uc); vu.push_back(ub); vu.push_back(ua); vu.push_back(ud); vu.push_back(uc)
+			idx.push_back(first); idx.push_back(first+2); idx.push_back(first+1)
+			idx.push_back(first); idx.push_back(first+3); idx.push_back(first+2)
 		else:
-			v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d)
-			vu.push_back(ua); vu.push_back(ub); vu.push_back(uc); vu.push_back(ua); vu.push_back(uc); vu.push_back(ud)
-		for k in 6:
+			idx.push_back(first); idx.push_back(first+1); idx.push_back(first+2)
+			idx.push_back(first); idx.push_back(first+2); idx.push_back(first+3)
+		for k in 4:
 			vn.push_back(n); vu2.push_back(uv2); vc.push_back(col)
 
 	# Match the shaft at the bottom of the last wall quad. Interpolation
@@ -210,7 +217,7 @@ class MB:
 	func shoulder_normals(y: float) -> void:
 		var normals: PackedVector3Array = _cur["n"]
 		var uv: PackedVector2Array = _cur["uv"]
-		for i in range(normals.size()-6,normals.size()):
+		for i in range(normals.size()-4,normals.size()):
 			if is_equal_approx(uv[i].y,y):
 				var n := normals[i]
 				normals[i] = Vector3(n.x,0,n.z).normalized()
@@ -220,7 +227,7 @@ class MB:
 	func curve_normals(left: Vector3, right: Vector3) -> void:
 		var normals: PackedVector3Array = _cur["n"]
 		var uv: PackedVector2Array = _cur["uv"]
-		for idx in range(normals.size()-6,normals.size()):
+		for idx in range(normals.size()-4,normals.size()):
 			normals[idx] = left if uv[idx].x==0.0 else right
 
 	func commit() -> ArrayMesh:
@@ -231,6 +238,7 @@ class MB:
 				continue
 			var arr := []
 			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_INDEX] = s["idx"]
 			arr[Mesh.ARRAY_VERTEX] = s["v"]
 			arr[Mesh.ARRAY_NORMAL] = s["n"]
 			arr[Mesh.ARRAY_TEX_UV] = s["uv"]
@@ -1206,6 +1214,8 @@ func _finish_cell(chunk: MeshInstance3D) -> void:
 		if part=="HarborTransom":
 			node.material_override=_transom_material()
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part in ["Scroll", "Carving", "Dentils", "HarborTransom", "HarborMullion"]:
+			node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		node.set_meta("italianate",part)
 		_finish_range(node)
 		chunk.add_child(node)
@@ -3301,6 +3311,11 @@ func _build_cell(key: String) -> void:
 			mm.set_instance_color(i, list[i][1])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
+		# Only the small brackets under the continuous cornice. The roofline
+		# itself stays at every distance. Include the entire cell radius.
+		mmi.visibility_range_end = THIN_END + mm.get_aabb().size.length() * 0.5
+		mmi.visibility_range_end_margin = 12.0
+		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mi.add_child(mmi)
 	cur_corbels = {}
 
@@ -5288,9 +5303,12 @@ func _props_merged(kind: String, part: Array) -> void:
 			mmi.material_override = part[2]
 		# balcony rails and fire escapes are bars a few cm thick: from the air they were 3.4M of the
 		# 11M triangles in view (balcony steel 552 triangles x ~5,000, drawn out to 3 km), yet past
-		# THIN_END a bar is far under a pixel. The range is to the group's centre: add its half-diagonal.
+		# THIN_END a bar is far under a pixel. The range is to the group's centre: use the actual 3D bounds, including height, not a whole supercell.
 		if part[0].resource_name in THIN:
-			mmi.set_meta("end_cap", THIN_END + PROP_CELL * PROP_SUPER * 0.71)
+			# Narrow bars against an already voxelized wall are below the 40 cm
+			# SDFGI voxel. Keep their direct lighting and actual sun shadows.
+			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mmi.set_meta("end_cap", THIN_END + mm.get_aabb().size.length() * 0.5)
 			mmi.visibility_range_end = mmi.get_meta("end_cap")
 		add_child(mmi)
 		props.append(mmi)

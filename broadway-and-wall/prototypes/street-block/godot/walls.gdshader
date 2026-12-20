@@ -2068,7 +2068,15 @@ Surf storey(Ctx c, Surf S) {
 		vec3 jc = (c.kind == K_STONE || c.kind == K_DECO || c.kind == K_TERRA ? c.tr : c.wall);
 		float k = head ? 0.25 + 0.15 * smoothstep(y1 + rev, y1, g.y) : (sill ? 1.05 : 0.55);
 		Surf s = flat_surf((sill ? mix(jc, c.tr, 0.7) : jc) * k, sill ? 0.6 : 0.85);
-		if (sill) s.nm = vec3(0.5, 0.5, 1.0);
+		// Tilt the reveal towards the opening. Recesses near the
+		// glass receive less skylight than the outer lip.
+		vec2 inward = head ? vec2(0.0,-1.0) : (sill ? vec2(0.0,1.0) : vec2(-sign(g.x),0.0));
+		float travel = max(0.001,abs(dot(g-q,inward)));
+		float depth = sill ? q.y-y0 : (head ? y1-q.y : hw-abs(q.x));
+		float contact = smoothstep(0.12,1.0,depth/travel);
+		s.nm.xy += inward * (0.145*c.aa);
+		s.ao *= 1.0-0.40*contact;
+		s.alb *= 1.0-0.20*contact;
 		return s;
 	}
 	bool lit = c.r < c.occ && c.lit_floor;
@@ -2576,6 +2584,9 @@ void fragment() {
 	}
 	vec3 arm = texture(tex_arm, tuv).rgb;
 	int li = int(layer);
+	vec2 joint_slope = vec2(0.0);
+	float recess = 0.0;
+	vec2 joint_pixel = max(fwidth(m),vec2(0.001));
 	if (li == 7) {
 		// dressed ashlar (limestone, brownstone): the photo's courses read as logs, so its grain
 		// alone is kept (sampled 4x finer, above) and the blocks are laid here: courses 0.6 m,
@@ -2593,17 +2604,16 @@ void fragment() {
 		float tone = (bid-0.5)*(0.115+0.075*c.wear);
 		base *= vec3(1.0+tone,1.0+tone*0.89,1.0+tone*0.74)*(0.965+0.07*bed);
 		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / ch), 1.0 - fract(m.y / ch)) * ch;
-		float j = min(jx, jy);
-		if (c.fitted) {
-			// Honed stone with flush, colour-matched mortar. Integrate the
-			// narrow joint across a screen pixel before it becomes subpixel.
-			vec2 pixel = max(fwidth(m), vec2(0.001));
-			vec2 radius = 0.5 * pixel;
-			vec2 d = vec2(jx,jy);
-			vec2 joint = clamp((min(d+radius,vec2(0.003))-max(d-radius,vec2(-0.003)))/pixel,vec2(0.0),vec2(1.0));
-			base *= 1.0 - max(0.085 * joint.x, 0.14 * joint.y);
-		} else if (j < 0.008) base *= 0.6;
-		else if (j < 0.02 && jy < jx && fract(m.y / ch) < 0.5) base *= 1.06;   // the arris under each joint catches the sky
+		// Filter bed and head joints separately, including their two
+		// sloping edges. Never differentiate the staggered block index.
+		vec2 d = vec2(jx,jy);
+		float half_gap = c.fitted ? 0.003 : 0.008;
+		vec2 joint = vec2(strip_coverage(jx,half_gap,joint_pixel.x),strip_coverage(jy,half_gap,joint_pixel.y));
+		vec2 edge = (1.0-smoothstep(vec2(half_gap),vec2(half_gap+0.012),d));
+		edge *= smoothstep(vec2(0.0),vec2(half_gap),d)*(1.0-smoothstep(vec2(0.009),vec2(0.048),joint_pixel));
+		joint_slope = sign(fract(vec2(bx,m.y/ch))-0.5)*edge*(c.fitted ? 0.045 : 0.115);
+		recess = max(joint.x,joint.y);
+		base *= 1.0 - (c.fitted ? max(0.085*joint.x,0.14*joint.y) : 0.32*recess);
 	}
 	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
 		// every brick fired a little differently: lighter, darker, a little redder or browner
@@ -2634,6 +2644,9 @@ void fragment() {
 		float tie = 1.0-smoothstep(0.018,0.029+pixel*0.5,length(edge-vec2(0.19,0.22)));
 		base *= 1.0+(batch-0.5)*(0.105+0.13*c.wear);
 		base *= 1.0-visible*(0.44*joint+0.55*tie);
+		recess = visible*max(joint,tie);
+		vec2 bevel = smoothstep(vec2(0.004),vec2(0.011),edge)*(1.0-smoothstep(vec2(0.011),vec2(0.032),edge));
+		joint_slope = 0.12*sign(fract(cell)-0.5)*bevel*(1.0-smoothstep(vec2(0.012),vec2(0.06),joint_pixel));
 		float run = (1.0-smoothstep(0.025,0.38,edge.x))*smoothstep(0.33,0.75,streak);
 		dirt += c.wear*(0.29*run+0.13*smoothstep(0.42,0.80,soot));
 	}
@@ -2654,6 +2667,13 @@ void fragment() {
 		float strength = li == 7 ? 0.065 : 0.52;
 		S.nm = mix(vec3(0.5,0.5,1.0), S.nm, strength);
 		S.ao = mix(1.0, S.ao, strength);
+	}
+
+	if (li==7 || cast_panel) {
+		// Keep the photographed grain underneath the cut surface.
+		S.nm.xy = clamp(S.nm.xy+joint_slope, vec2(0.0), vec2(1.0));
+		S.ao *= 1.0-0.28*recess;
+		S.rough = mix(S.rough,0.94,0.7*recess);
 	}
 
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
@@ -3147,7 +3167,10 @@ void fragment() {
 	// the upper floors pick up more cool sky. Leave polished glass alone.
 	float diffuse = (1.0-R.metal)*smoothstep(0.13,0.44,R.rough);
 	vec3 bounce = mix(vec3(0.43,0.37,0.32),district_horizon*0.80,exposure);
-	float relief = clamp(1.0+0.8*(R.nm.y-0.5),0.65,1.25);
+	// Sheltered lower floors lose skylight; retain warm reflected
+	// light from the ground. Avoid brightening deep reveals twice.
+	float relief = clamp(1.0+1.2*(R.nm.y-0.5),0.60,1.32);
+	bounce *= mix(0.58,1.0,exposure);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(R.alb, vec3(0.0)), vec3(1.0 / 2.2)) : R.alb;
 	vec3 fill = OUTPUT_IS_SRGB ? ALBEDO*0.31 : R.alb;
 	EMISSION = R.emi + fill*bounce*(shade*daylight*diffuse*R.ao*relief);

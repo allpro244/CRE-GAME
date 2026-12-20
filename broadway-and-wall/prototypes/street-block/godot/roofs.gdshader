@@ -41,6 +41,7 @@ void fragment() {
 	int kind = int(round(COLOR.a * 255.0));
 	vec3 tone = COLOR.rgb;
 	float fw = length(vec2(dFdx(p.x), dFdy(p.x)));
+	vec2 pixel = fwidth(p);
 	float fine = 1.0 - smoothstep(0.03, 0.25, fw);    // small detail fades out with distance
 	float mid = 1.0 - smoothstep(0.4, 2.5, fw);
 	float blot = fbm(p * 0.12);
@@ -100,9 +101,18 @@ void fragment() {
 		c = tone * (1.0 + 0.5 * fine * smoothstep(0.485, 0.5, seam)) * (0.9 + 0.2 * blot);
 		rough = 0.7;
 	} else if (kind == 7) {
-		float rib = fract(p.x / 0.55);
-		c = tone * (rib < 0.08 ? 1.35 : (rib < 0.14 ? 0.7 : 1.0)) * mix(1.0, 0.92 + 0.16 * blot, mid);
-		rough = 0.45;
+		// Run folded sheets with the building, not the city grid.
+		float angle = roof_params.y*6.2831853;
+		vec2 across = vec2(-sin(angle),cos(angle));
+		float run = dot(p,across);
+		float width = max(0.001,dot(abs(across),pixel));
+		float x = (fract(run/0.55+0.5)-0.5)*0.55;
+		float visible = 1.0-smoothstep(0.045,0.24,width);
+		float rib = clamp((0.018-x)/width+0.5,0.0,1.0)-clamp((-0.018-x)/width+0.5,0.0,1.0);
+		float fold = visible*sign(x)*smoothstep(0.0,0.009,abs(x))*(1.0-smoothstep(0.009,0.029,abs(x)));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(across.x,0.0,across.y)*(0.52*fold));
+		c = tone * (1.0+0.16*mix(0.036/0.55,rib,visible)) * mix(1.0,0.92+0.16*blot,mid);
+		rough = 0.49-0.14*visible*rib+0.08*(blot-0.5);
 		METALLIC = 0.6;
 	} else {
 		vec2 t = fract(p / 0.6);
@@ -116,13 +126,17 @@ void fragment() {
 	if (kind != 3 && kind != 4) {
 		vec2 dg = (fract((p + sd * 13.0) / 11.0) - 0.5) * 11.0;
 		float dr = length(dg);
-		c *= 1.0 - 0.3 * mid * smoothstep(2.2, 0.4, dr) * (0.5 + 0.5 * blot);
+		float stain = mid*(1.0-smoothstep(0.4,2.2,dr))*(0.5+0.5*blot);
+		c *= 1.0-0.30*stain;
+		rough = mix(rough,0.76,stain);
 		if (dr < 0.18) c = vec3(0.05);
 	}
 	// grime along the parapet: water and soot collect where the roof meets the wall (UV.y 0 there)
 	float edge = UV.y;
 	float pale = (kind == 0 || kind == 1 || kind == 4 || kind == 5) ? 1.0 : 0.4;
 	c *= 1.0 - pale * 0.32 * (1.0 - smoothstep(0.0, 1.0, edge)) * (0.6 + 0.4 * blot);
+	// Contact under the parapet, following the same edge as soot.
+	AO = 1.0-0.46*(1.0-smoothstep(0.0,0.58,edge))*mid;
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc

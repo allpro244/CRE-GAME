@@ -16,7 +16,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { roofFacade, topMatches } from "@/godot/designFit";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from "@/map/real/RealCity";
-import { FACADE_STYLES, groupsForUse, SECONDARY_MATERIALS, secondaryFacade, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
+import { facadeRuns } from "@/map/deskShapes";
+import { lotsNow } from "@/ui/deskMeasure";
+import { fitNote, preferredFacade, shapeAdvice, FACADE_STYLES, groupsForUse, SECONDARY_MATERIALS, secondaryFacade, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
 import { useStore } from "@/state/store";
 import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/shared/engineTypes";
@@ -202,11 +204,16 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
 
   const availableGroups = groupsForUse(projectUse);
-  const styles = FACADE_STYLES.filter((f) => f.maxFloors >= floors);
+  const catalog = FACADE_STYLES.filter(f => f.key !== "exchange");
+  const styles = catalog.filter((f) => f.maxFloors >= floors);
   const groups = availableGroups.filter((g) => styles.some((f) => f.group === g.key));
   const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => styleOf(design.facade)?.group ?? "street");
   const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
-  const styleNow = styleOf(design.facade);
+  const saved = styleOf(design.facade);
+  const baseStyle = saved?.key === "exchange" ? styleOf("madison") : saved;
+  const styleNow = baseStyle?.key === "madison"
+    ? { ...baseStyle, variants: [...baseStyle.variants, ...styleOf("exchange")!.variants] }
+    : baseStyle;
   // a facade saved before the desk matched Godot ("brick#3") is drawn as its family
   const variantNow = design.facade && drawn(design.facade) ? design.facade : styleNow?.key;
   // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02): "Fits the street" keeps it shut
@@ -270,7 +277,12 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
   const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
   const topNote = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find(o => o.id === topNow)?.name].filter(Boolean).join(" · ");
   const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
-  const allStyles = FACADE_STYLES.filter((f) => f.group === groupNow);
+  const runs = useMemo(() => showCatalogue && (!part || part === "facade")
+    ? facadeRuns(lotsNow(), bbl, cov, floors, cls, year, design) : undefined,
+    [showCatalogue, part, bbl, cov, floors, cls, year, design]);
+  const recommended = styles.filter(f => preferredFacade(f.key, floors, projectUse, year)
+    && !shapeAdvice(f.key, runs)).slice(0, 3);
+  const allStyles = catalog.filter((f) => f.group === groupNow);
 
   return (
     <div className="build-desk bd-look">
@@ -287,6 +299,12 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
           <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
         </div>
         {showCatalogue && <>
+          {saved && <div className="bd-sub">{[fitNote(saved.key, floors, projectUse, year), shapeAdvice(saved.key, runs)].filter(Boolean).join(" · ")}</div>}
+          {recommended.length > 0 && !design.signature && <div className="bd-opts">
+            <span className="bd-sub">Suggested</span>
+            {recommended.map(f => <Chip key={f.key} on={styleNow?.key === f.key}
+              onClick={() => { setLookGroup(f.group); pickFacade(f.key); }}>{f.name}</Chip>)}
+          </div>}
           <div className="bd-tabs" role="tablist" aria-label="Family">
             {availableGroups.map((g) => {
               const n = styles.filter((f) => f.group === g.key).length;
@@ -302,7 +320,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
               const on = styleNow?.key === f.key, tall = f.maxFloors < floors;
               return (
                 <button key={f.key} type="button" className={"bd-card" + (on ? " on" : "")} aria-pressed={on} disabled={tall}
-                  title={tall ? `${f.era} · up to ${f.maxFloors} floors` : f.era} onClick={() => pickFacade(f.key)}>
+                  title={tall ? `${f.era} · up to ${f.maxFloors} floors` : f.era + " · " + fitNote(f.key, floors, projectUse, year)} onClick={() => pickFacade(f.key)}>
                   <span className="bd-card-img" style={swatchOf(f.variants[0])} aria-hidden />
                   <span className="bd-card-name">{f.name}</span>
                   <span className="bd-card-era">{tall ? `Up to ${f.maxFloors} floors` : f.era}</span>

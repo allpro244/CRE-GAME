@@ -63,7 +63,8 @@ void fragment() {
 		float seam = abs(fract(p.x / 1.0 + 0.5 * step(0.5, fract(p.y / 9.0))) - 0.5);
 		c = tone * (1.0 - 0.06 * fine * smoothstep(0.47, 0.5, seam));
 		c *= 1.0 - 0.18 * mid * smoothstep(0.55, 0.8, blot);   // ponding stains
-		rough = 0.55;
+		rough = 0.79;
+		c *= 0.88;
 	} else if (kind == 1) {
 		// Distant pixels see clusters of stones. Keep the pattern tied to
 		// the roof, with a fixed frequency per band so zoom never rescales it.

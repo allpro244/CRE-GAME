@@ -6,7 +6,7 @@
  * desk offers is one Godot draws; the names, periods and heights are here.
  * A design's `facade` is the key it saves ("brick", or "brick#tan").
  */
-import { GODOT_FACADE_ROWS } from "./facades.gen";
+import { FIT, PRODUCTS, specialists, GODOT_FACADE_ROWS } from "./facades.gen";
 
 export const FACADE_GROUPS = [
   { key: "street", name: "Row house & walk-up" },
@@ -22,10 +22,19 @@ export interface FacadeVariant { key: string; name: string; wall: string; trim: 
 export interface FacadeStyle { key: string; group: FacadeGroup; name: string; era: string; maxFloors: number; variants: FacadeVariant[] }
 
 /** Godot rows that are parts, not fronts: drawn on landmark forms, never offered on the desk. */
-export const NOT_ON_DESK = new Set(["concrete"]);
+export const NOT_ON_DESK = new Set(["concrete","deck"]);
 
 type Entry = [group: FacadeGroup, name: string, era: string, maxFloors: number, base: string, variants?: Record<string, string>];
 const BOOK: Record<string, Entry> = {
+  strip: ["new", "Retail Parade", "Tenant signs and continuous shade", Infinity, "Original", { warm: "Warm trim" }],
+  garden: ["postwar", "Garden Apartments", "Shared stair and paired windows", Infinity, "Original", { warm: "Warm trim" }],
+  flex: ["works", "Trade Court", "Glazed workshop and dispatch", Infinity, "Original", { warm: "Warm trim" }],
+  distribution: ["works", "Distribution Hall", "Tilt panels and high dock band", Infinity, "Original", { warm: "Warm trim" }],
+  podium: ["new", "Main Street Podium", "Grouped apartments over a retail base", Infinity, "Original", { warm: "Warm trim" }],
+  motel: ["postwar", "Motor Inn", "Exterior galleries and railings", Infinity, "Original", { warm: "Warm trim" }],
+  postmodern: ["postwar", "Stepped Portico", "Twin pylons and stepped coping", Infinity, "Original", { warm: "Warm trim" }],
+  clinic: ["new", "Health Centre", "Finned entry and drop off canopy", Infinity, "Original", { warm: "Warm trim" }],
+  streamline: ["ornament", "Ocean Liner", "Continuous brows and a vertical blade", Infinity, "Original", { warm: "Warm trim" }],
   bayard: ["ornament", "Sullivan Terracotta", "Paired windows and glazed floral reliefs", Infinity, "Ivory Glaze", { celadon: "Warm Gray" }],
   haughwout: ["ornament", "SoHo Cast Iron", "Round arches and fluted iron columns", Infinity, "Warm Cream", { iron: "Charcoal Iron" }],
   lincoln: ["postwar", "Lincoln Colonnade", "Paired stone fins and bronze reveals", Infinity, "Ivory Travertine", { pewter: "Pewter Limestone" }],
@@ -114,37 +123,54 @@ export function previewSecondaryFacade(key: string): string {
 
 // Keep the desk's automatic selection in lockstep with world.gd _family and
 // _h. The renderer chooses a colourway separately, which does not affect fit.
-export function streetFacade(bbl: string, cls: string, year: number, floors: number): string {
-  const home = ["residential", "multifamily", "mixed"].includes(cls);
-  let pool: string[];
-  if (cls === "industrial") {
-    if (year < 1930) pool = ["ind1","ind1","ind2"];
-    else if (year < 1960) pool = ["ind1","ind2","ind3"];
-    else if (floors <= 3) pool = ["ind1","ind3","ind4","ind4"];
-    else pool = ["ind1","ind2","ind3","ind4"];
-  } else if (home && floors <= 7 && year < 1946) {
-    if (year < 1850) pool = ["federal"];
-    else if (year < 1880) pool = ["federal","italianate"];
-    else pool = ["italianate","queenanne","brick","brick","roman"];
-  } else if (year < 1946) {
-    if (year < 1900) pool = ["roman","beaux","gothic","haughwout"];
-    else if (floors > 12) pool = ["gothic","artdeco","artdeco","beaux"];
-    else pool = ["beaux","roman","gothic","artdeco","bayard"];
-  } else if (year < 1980) {
-    if (home) pool = floors < 7 ? ["sutton","sutton","waffle","brick"] : ["sutton","parksouth","waffle","rivercourt"];
-    else if (floors <= 4) pool = ["breuer","waffle","avenue"];
-    else pool = ["madison","avenue","waffle","breuer","exchange","lincoln"];
-  } else if (home) {
-    pool = ["sutton","terraces","recessed","parkstone","petal","vault","kent"];
-    if (floors >= 8) pool.push("parksouth","harbor","sculpted","brooklyntower");
-  } else if (floors <= 4) pool = ["veil","recessed","vault","avenue","waffle"];
-  else {
-    pool = ["exchange","harbor","facet","fluted","parkstone","madison","avenue","screen"];
-    if (floors >= 12) pool.push("prism","sculpted","facet","exchange","outrigger");
+export function streetFacade(bbl: string, cls: string, year: number, floors: number, product?: string): string {
+  const preferred = product && PRODUCTS[product];
+  if (preferred && FIT[preferred][6].includes(cls) && floors <= FIT[preferred][3]) return preferred;
+  const pool: string[] = [];
+  let best = Infinity;
+  for (const [key, [min, lo, hi, max, start, end, uses]] of Object.entries(FIT)) {
+    if (!uses.includes(cls) || specialists.has(key)) continue;
+    const distance = Math.max(min - floors, floors - max, 0);
+    const gap = Math.max(start - year, year - end, 0);
+    const cost = distance * 10000 + Math.ceil(Math.max(0, gap - 8) / 15);
+    if (cost > best) continue;
+    if (cost < best) pool.length = 0;
+    best = cost;
+    const weight = floors >= lo && floors <= hi ? 3 : 1;
+    for (let i = 0; i < weight; i++) pool.push(key);
   }
+  const front = /^\d{10}$/.test(bbl)
+    ? (roll(bbl.slice(0, 6) + ":front") + Number(bbl.slice(6)) * 0.381966) % 1
+    : roll(bbl + ":front");
+  return pool[Math.floor(front * pool.length)] ?? "brick";
+}
+
+export function shapeAdvice(key: string, runs?: { longest: number; row: boolean; narrowestPlate: number }) {
+  if (!runs) return;
+  if (["italianate", "queenanne", "federal"].includes(key) && !runs.row) return "Best with a 6–10 m house front";
+  if (["flex", "distribution", "ind4"].includes(key) && runs.longest < 13.8) return "No straight 13.8 m loading face";
+  if (key === "prism" && runs.narrowestPlate < 10) return "A tier is too narrow for a full diamond";
+  if (key === "outrigger" && runs.narrowestPlate < 7) return "A tier lacks room for a braced bay";
+  if (key === "podium" && runs.longest < 15.75) return "A longer frontage shows the grouped upper bays";
+  if (key === "clinic" && runs.longest < 7.2) return "No 7.2 m drop-off frontage";
+}
+
+export function preferredFacade(key: string, floors: number, use: string, year: number) {
+  const [, lo, hi, , start, end, uses] = FIT[key];
+  return !specialists.has(key) && uses.includes(use) && floors >= lo && floors <= hi && year >= start && year <= end;
+}
+
+export function fitNote(key: string, floors: number, use: string, year: number) {
+  const [min, lo, hi, max, start, end, uses] = FIT[key];
+  const advice = floors < min || floors > max ? "Outside usual height"
+    : !uses.includes(use) ? "Unusual use" : year < start || year > end ? "Outside period"
+    : floors >= lo && floors <= hi ? "Preferred height" : "Within range";
+  return `${advice} · best at ${lo}–${hi} floors`;
+}
+
+function roll(value: string) {
   let h = 5381;
-  for (const c of bbl + ":front") h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0;
+  for (const c of value) h = (Math.imul(h, 33) + c.codePointAt(0)!) >>> 0;
   for (let i = 0; i < 2; i++) h = Math.imul((h >>> 16) ^ h, 0x45d9f3b);
-  const roll = (((h >>> 16) ^ h) >>> 0) % 10000 / 10000;
-  return pool[Math.floor(roll * pool.length)];
+  return (((h >>> 16) ^ h) >>> 0) % 10000 / 10000;
 }

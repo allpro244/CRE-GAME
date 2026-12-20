@@ -35,6 +35,12 @@ const cluster = L.landmarks(lots, [0, 0], 1).map(l => l.bbl + ":" + l.key);
 if (cluster.join(",") !== "1000001000:prisms,1000001002:sail") fail("retired crown or changed neighbours", cluster);
 if (known.has("halo")) fail("retired crown offered in Build Desk");
 if (L.signatureParts("old", lot, 180, "office", 2005, { signature: "halo" }, 1)) fail("legacy crown rendered");
+for (const facade of ["harbor#smoke", "garden#warm", "artdeco#midnight"]) {
+  const selected = L.signatureParts("test", lot, 180, "office", 2005, { signature: "crystal", facade }, 1);
+  if (selected?.fam !== facade || !selected.parts.some(part => part.fam === facade)) fail("lost finish", facade);
+}
+const savedSkin = L.signatureParts("test", lot, 180, "office", 2005, { signature: "crystal", facade: "brick#3" }, 1);
+if (savedSkin?.fam !== "brick") fail("legacy numeric finish lost its base family");
 const legacy = PL.signaturePlan(lot, 180, "glass", 1, "halo", { seed: 1 });
 if (!legacy || legacy.ops.some(p => p.t === "inst") || legacy.ops.length !== 2) fail("legacy floor plates");
 

@@ -250,7 +250,26 @@ function familyExists(key: string): boolean {
 }
 
 /** A scheme on the desk, as MapView's designPreview hands it to the layer. */
-export type PreviewItem = { bbl: string; cls: string; heightM: number; cov?: number; year?: number; design?: BuildingDesign };
+/** Straight runs available for bays, before corner treatments or party walls. */
+export function facadeRuns(lots: DeskLots | null, bbl: string, cov: number, floors: number,
+  cls: string, year: number, design: BuildingDesign) {
+  const lot = lots?.ring(bbl);
+  if (!lot || !lots || design.signature) return undefined;
+  const footprint = schemeFootprint(lot, cov, centreOf(lots, bbl, lot)) as P2[];
+  const tiers = design.form && (design.formRetained ?? 1) <= 1
+    ? formTiers({ bbl, footprint, lotRing: lot, hM: floors * 3.55, year, klass: cls, form: design.form, stack: design.stack })
+    : null;
+  const lengths = (ring: P2[]) => ring.map(([x, y], i) => {
+    const [u, v] = ring[(i + 1) % ring.length];
+    return Math.hypot(x-u, y-v);
+  });
+  const plates = tiers?.length ? tiers.map(t => t.ring as P2[]) : [footprint];
+  const ground = lengths(plates[0]);
+  return { longest: Math.max(...ground), row: ground.some(n => n >= 6 && n <= 10),
+    narrowestPlate: Math.min(...plates.map(r => Math.max(...lengths(r)))) };
+}
+
+export type PreviewItem = { product?: string; floors?: number; bbl: string; cls: string; heightM: number; cov?: number; year?: number; design?: BuildingDesign };
 
 /**
  * WHAT THE DESK IS TOLD THIS LOT CAN TAKE (designSigFits): the landmark forms
@@ -270,7 +289,8 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
   const ring = schemeFootprint(lot, it.cov ?? 0, centreOf(L, it.bbl, lot)) as P2[];
   const h = Math.max(3, it.heightM);
   const year = it.year && it.year > 1800 ? it.year : 2000;
-  let fam = streetFacade(it.bbl, it.cls, year, Math.round(h / 3.55));
+  const levels = Math.round(h / 3.55);
+  let fam = streetFacade(it.bbl, it.cls, year, it.floors && it.floors > 1 && Math.abs(levels - it.floors) <= 1 ? it.floors : levels, it.product);
   const k = keyOf(it.bbl);
   const d = it.design;
   const formKey = d?.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;

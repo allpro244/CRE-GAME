@@ -31,7 +31,7 @@ export function previewItem(): PreviewItem | null {
   const p = s.designPreview;
   if (!p) return null;
   const month = s.game?.month ?? 0;
-  return { bbl: p.bbl, cls: p.cls ?? p.use, heightM: p.floors * 3.55, cov: p.cov, year: p.year ?? START_YEAR + Math.floor(month / 12), design: p.design };
+  return { bbl: p.bbl, product: p.product, floors: p.floors, cls: p.cls ?? p.use, heightM: p.floors * 3.55, cov: p.cov, year: p.year ?? START_YEAR + Math.floor(month / 12), design: p.design };
 }
 
 /** What the lot under the desk's scheme can take (deskShapes previewFits), into designSigFits. */

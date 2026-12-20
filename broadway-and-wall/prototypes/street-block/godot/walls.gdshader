@@ -1477,10 +1477,18 @@ Surf bronze_detail(Ctx c, Surf s, float pixel) {
 // perpendicular to the two diagonals in metres, even on narrow elevations.
 Surf lattice_detail(Ctx c, Surf s, float pixel) {
 	float pitch = c.len / max(1.0,round(c.len/18.24));
-	float slope = pitch/(8.0*c.fh);
+	// Fitted tiers carry a local transfer elevation. The stock city and
+	// fixed landmark materials retain the continuous grade datum.
+	float origin = fract(v_c0.y)*4096.0;
+	float rise = 4.0*c.fh;
+	if (origin>0.0 && c.top>origin) {
+		float height = c.top-origin;
+		rise = height/max(1.0,floor(height/rise+0.5));
+	}
+	float slope = pitch/(2.0*rise);
 	float scale = inversesqrt(1.0+slope*slope);
 	float spacing = pitch*scale;
-	vec2 plane = vec2(c.m.x) + vec2(slope,-slope)*c.m.y;
+	vec2 plane = vec2(c.m.x) + vec2(slope,-slope)*(c.m.y-origin);
 	vec2 gap = (fract(plane/pitch+0.5)-0.5)*spacing;
 	float pick = abs(gap.x) < abs(gap.y) ? 1.0 : -1.0;
 	float line = pick > 0.0 ? gap.x : gap.y;
@@ -1521,7 +1529,7 @@ Surf coated_pane(Ctx c, float resolved, float depth_scale) {
 	if (bronze_wall(c)) tint = c.FD.rgb * 0.73 + vec3(0.060,0.047,0.036);
 	// Keep a finite GGX lobe even on resolved units. Once individual
 	// panes merge, transfer the spread of their normals to roughness.
-	Surf s = flat_surf(tint, mix(0.155,0.11 + 0.018 * tilt.y,resolved));
+	Surf s = flat_surf(tint, mix(0.205,0.13 + 0.018 * tilt.y,resolved));
 	// Float glass on a unitized curtain wall can catch a narrow sun
 	// reflection on one panel while the adjacent panel misses it.
 	float alignment = (c.kind == K_FINS || c.kind == K_DIAGRID || bronze_wall(c)) ? 0.008 : 0.012;

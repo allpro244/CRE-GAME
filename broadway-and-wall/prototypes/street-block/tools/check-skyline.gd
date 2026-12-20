@@ -2,6 +2,16 @@
 extends SceneTree
 const World = preload("res://world.gd")
 
+# Explicit legacy fixtures must still build through the complete cell pipeline.
+# check-city-facades exercises automatic coverage separately.
+class LegacyCity extends World:
+	func _family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String, height := -1.0) -> String:
+		if bbl=="1000550002": return "sculpted#porcelain"
+		if bbl.left(1) in ["2","3"]: return "waffle"
+		if bbl.left(1) in ["4","5"]: return "breuer"
+		if year==1998 and int(bbl)%5==0: return "avenue"
+		return super._family(cls,year,floors,tone,bbl,deco,height)
+
 func _initialize() -> void:
 	run.call_deferred()
 
@@ -71,7 +81,7 @@ func check_midrise() -> void:
 
 func run() -> void:
 	check_midrise()
-	var world = World.new()
+	var world = LegacyCity.new()
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
@@ -144,7 +154,7 @@ func run() -> void:
 		assert(count>0 and count<230)
 		print("Selected ",count,"/1024 seeded ",year," 40-floor offices")
 	assert(selected.size()==4 and selected.has("HarborCrown"))
-	# A broad, slightly skewed postwar roof. Find a generated precast tower
+	# A broad, slightly skewed postwar roof. Exercise an old precast tower
 	# independent of the city seed and leave lower levels and narrow roofs alone.
 	for i in 256:
 		var b := volume(str(2000000000+i),1978,45)

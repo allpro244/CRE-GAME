@@ -5,10 +5,27 @@ const World = preload("res://world.gd")
 func _initialize() -> void:
 	var w = World.new()
 	w.style_info = World.FAC.FAMS.duplicate()
+	var landmark=preload("res://landmarks.gd").new()
+	landmark.W=w
+	w.wall_mats=w.style_info
+	for key in landmark.LEGACY:
+		assert(landmark.LEGACY[key] in w.wall_mats,key)
+		assert(landmark._fam(key+"@old")==landmark.LEGACY[key],key)
+	assert(landmark._fam("harbor#smoke")=="harbor#smoke")
+	assert(landmark._fam("concrete")=="concrete")
+	assert(landmark._fam("missing")=="brick")
+	landmark.free()
+	for product in World.FAC.PRODUCTS:
+		var key=World.FAC.PRODUCTS[product]
+		var item={"cls":World.FAC.FIT[key][6][0],"product":product,"floors":1}
+		assert(w._design_fam(item,"brick")==key)
+		item.design={"facade":"harbor#smoke"}
+		assert(w._design_fam(item,"brick")=="harbor#smoke")
+	print("PASS landmark keys, named programs and explicit finishes")
 	var seen := {}
-	for use in ["multifamily","office","hotel","retail","industrial"]:
-		for year in [1830,1870,1910,1935,1965,1998]:
-			for floors in [3,8,32]:
+	for use in ["multifamily","office","hotel","mixed","retail","industrial"]:
+		for year in [1830,1870,1910,1935,1965,1980,1998,2018]:
+			for floors in [3,5,8,18,32]:
 				var sample := {}
 				var height: float = floors*World.FLOOR_M
 				for lot in range(128):
@@ -21,7 +38,9 @@ func _initialize() -> void:
 					sample[key]=true
 					seen[key]=true
 				assert(sample.size()>=2)
-	assert(seen.size()==World.FAC.FAMS.size()-1 and not seen.has("concrete"))
+	for key in World.FAC.FAMS:
+		var eligible: bool = key!="concrete" and key.get_slice("#",0) not in World.SPECIALISTS
+		assert(seen.has(key)==eligible,key)
 	print("PASS automatic selection across ",seen.size()," facade variants")
 	var building := {"roof":1,"deco":"","base":0.0,"r2":PackedVector2Array([Vector2.ZERO,Vector2(32,0),Vector2(32,20),Vector2(0,20)])}
 	var roofs := {}

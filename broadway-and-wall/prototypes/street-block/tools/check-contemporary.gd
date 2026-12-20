@@ -29,7 +29,7 @@ func run() -> void:
 				var attributes = mb.surf[world.wall_mat].c0
 				var found := false
 				for j in range(0,attributes.size(),4):
-					if attributes[j]==world.fam_id[key] and attributes[j+1]==(World.G_SHOP if shops else World.G_LOBBY):
+					if attributes[j]==world.fam_id[key] and roundi(attributes[j+1])==(World.G_SHOP if shops else World.G_LOBBY):
 						found = true
 						break
 				assert(found, key)

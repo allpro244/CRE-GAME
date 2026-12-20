@@ -39,6 +39,15 @@ const balcony: Painter = (g, w, h, _rnd, pc) => {
 };
 
 const painters: Record<string, Paint> = {
+  strip: (rgb) => ({ ...tower(rgb, "grid", 5.8, "#455e68", "#343c41", .79, .62), brow: [1, 1.28] }),
+  garden: (rgb) => ({ base: "brick", wall: brickWall(rgb), bayW: 3.3, win: postwar(.59, .5), mullions: [2, 1] }),
+  flex: (rgb) => ({ base: "daylight", wall: metalSeam(rgb, 12), bayW: 5.2, win: postwar(.65, .62), mullions: [4, 2] }),
+  distribution: (rgb) => ({ base: "metalpanel", wall: concreteFrame(rgb), bayW: 9.2, win: { x0: .2, x1: .8, y0: .675, y1: .865 }, mullions: [6, 1] }),
+  podium: (rgb) => ({ base: "brick", wall: brickWall(rgb), bayW: 3.15, win: postwar(.61, .72), pier: [.06, .32] }),
+  motel: (rgb) => ({ ...tower(rgb, "grid", 3.9, "#455e68", "#343c41", .55, .53), over: balcony }),
+  postmodern: (rgb) => ({ ...tower(rgb, "stone", 3.7, "#455e68", "#343c41", .61, .66), wall: stoneWallC(rgb) }),
+  clinic: (rgb) => tower(rgb, "ribbon", 3.4, "#455e68", "#343c41", .94, .46),
+  streamline: (rgb) => ({ ...tower(rgb, "grid", 3, "#455e68", "#343c41", .81, .48), brow: [1, .77] }),
   bayard: (rgb, alt) => ({
     ...tower(rgb, "stone", 4.44, alt ? "#414c55" : "#465563", alt ? "#393735" : "#3e3936", 0.84, 0.65),
     wall: stoneWallC(rgb), mullions: [1, 2], pier: [0.09, 0.32],

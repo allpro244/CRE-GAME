@@ -259,7 +259,7 @@ function itemOf(p: DesignPreview, month: number) {
   const year = p.year ?? START_YEAR + Math.floor(month / 12);
   const cls = p.cls ?? p.use;
   const design = p.design?.facade || p.design?.signature ? p.design
-    : { ...p.design, facade: streetFacade(p.bbl, cls, year, p.floors) };
+    : { ...p.design, facade: streetFacade(p.bbl, cls, year, p.floors, p.product) };
   return {
     bbl: p.bbl, cls, heightM: p.floors * FLOOR_M, floors: p.floors, construction: false,
     cov: p.cov, year, design, shops: p.shops,

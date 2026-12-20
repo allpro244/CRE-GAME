@@ -259,3 +259,21 @@ The oval gained four visible entrances. The civic wings have paved surrounds and
 ### Shoreline pass
 
 New Falwold 42, same payload and settings as the civic review, eye -96,-185,190,-154,-18,0. [Before](/workspace/pond-before.png) at 4998e52bf and [after](/workspace/pond-garden.png). The new circuit follows the bank and links all four entrances. Added seating and grouped trees account for additional batches. The first pass showed depth stripes at distance. The final pass separates gravel from edging and caps the Compatibility lawn depth adjustment at 8.5 cm. The existing shader instance limit still applies. Next compare movement across the pond in Forward+.
+
+## Architecture review candidate · fd9a9857f base
+
+See [implementation and elevation register](broadway-and-wall/ARCHITECTURE_PLAN.md). New modules live in `blender/neighborhood.py` and `assets/kit/neighborhood.glb`. The same fit rows feed the desk, the city and its inspector tests. The signature resolver retains saved keys.
+
+Rookwich 12345, 381 parcels, 1280 × 720, Godot 4.8 Compatibility, software OpenGL, daytime with shadows. Compare identical payload, camera and light against the original audit at 847dd0260. These are observed submissions in the review viewport. The revisions and the automatically selected buildings both differ, so this comparison cannot isolate a single shader or kit.
+
+|View|Visible primitives, audit → candidate|Draw calls, audit → candidate|
+|---|---:|---:|
+|150 m|692,260 → 885,073|2,639 → 2,147|
+|300 m|809,381 → 855,810|2,601 → 1,853|
+|600 m|799,493 → 862,132|2,147 → 1,443|
+|960 m|596,027 → 685,516|1,267 → 1,184|
+|Skyline|748,227 → 804,288|2,070 → 1,557|
+
+The candidate submits more primitives at all five views, especially 150 m (+27.9%). Draw calls fell across all five. The first integrated candidate submitted 1,063,434 primitives at 300 m. Eleven Beaux-Arts volumes accounted for 437,636 assembled triangles in a diagnostic of static walls. Moving small ironwork to separate batches reduced the 300 m submission to 855,810 while retaining the main rails. Check transition distance and visibility in motion before accepting. No FPS conclusion from software rendering.
+
+Visual checks cover four actual landmark claims, 36 controlled landmark plans, 13 solver forms and near, pedestrian and overhead views of the ten new studies plus seven controls. Crystal regained its blue glazing. Transfer bands now support the changing rhythm of the rotating Prism. Garden doors can sit outside the center crop. The deck study still has closed backing and must stay out of the catalog. Recheck materials under Forward+, rain and low sun. Run the PC benchmark before release.

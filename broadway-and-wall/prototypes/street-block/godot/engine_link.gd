@@ -13,7 +13,7 @@ extends RefCounted
 var engine = null          # BwEngine, when on
 var send: Callable         # shell.gd _send
 var send_raw: Callable     # shell.gd _send_raw: a message already written (the engine thread's {t:"eng-r"})
-var pending := {}          # BwEngine job id -> the page's id
+var pending := {}          # job id -> page id, null for raw, "batch" for grouped reads
 
 
 func _init(sender: Callable, on: bool, raw_sender := Callable()) -> void:
@@ -28,7 +28,21 @@ func _init(sender: Callable, on: bool, raw_sender := Callable()) -> void:
 
 
 func ready_message() -> Dictionary:
-	return {"t": "eng-ready", "on": engine != null}
+	return {"t": "eng-ready", "on": engine != null, "batchReads": _can_batch()}
+
+
+func _can_batch() -> bool:
+	return engine != null and send_raw.is_valid() and engine.has_method("submit_raw")
+
+
+# Each call remains a raw JSON string so its arguments reach Rust unchanged.
+func handle_reads(calls: Array) -> void:
+	var raw := _can_batch()
+	for msg in calls:
+		if raw:
+			pending[engine.submit_raw(msg)] = "batch"
+		else:
+			handle(JSON.parse_string(msg))
 
 
 func handle(m: Dictionary) -> void:
@@ -44,21 +58,42 @@ func handle(m: Dictionary) -> void:
 # answer, so a 36 MB state is never parsed or written here on Godot's main thread. Whether it was taken: not when there
 # is no native engine (or no raw sender), when the caller parses it and calls `handle` as before.
 func handle_raw(msg: String) -> bool:
-	if engine == null or not send_raw.is_valid() or not engine.has_method("submit_raw"):
+	if not _can_batch():
 		return false
 	pending[engine.submit_raw(msg)] = null
 	return true
 
 
-# Each frame: the answers the engine thread has finished, back to the page in the order they finished.
+# Post small replies together, without parsing their contents or waiting
+# for another frame. Keep large snapshots and single calls on the raw path.
+func _flush(group: PackedStringArray) -> void:
+	if group.size() == 1:
+		send_raw.call(group[0])
+	elif group.size() > 1:
+		send_raw.call('{"t":"eng-results","replies":[' + ",".join(group) + ']}')
+	group.clear()
+
+
 func poll() -> void:
 	if engine == null or pending.is_empty():
 		return
+	var group := PackedStringArray()
+	var chars := 0
 	for p in engine.poll():
 		var jid := int(p[0])
-		if pending.has(jid):
-			if p.size() > 2 and p[2]:
-				send_raw.call(p[1])        # the engine thread wrote the {t:"eng-r"} message
-			else:
-				send.call({"t": "eng-r", "id": pending[jid], "out": p[1]})
-			pending.erase(jid)
+		if not pending.has(jid):
+			continue
+		var raw: bool = p.size() > 2 and p[2]
+		var batch: bool = raw and pending[jid] == "batch" and p[1].length() < 16384
+		if not batch or group.size() >= 64 or chars >= 32768:
+			_flush(group)
+			chars = 0
+		if batch:
+			group.append(p[1])
+			chars += p[1].length()
+		elif raw:
+			send_raw.call(p[1])
+		else:
+			send.call({"t": "eng-r", "id": pending[jid], "out": p[1]})
+		pending.erase(jid)
+	_flush(group)

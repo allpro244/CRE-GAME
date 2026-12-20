@@ -16,17 +16,44 @@ let next = 0;
 const waiting = new Map<number, (a: Answer) => void>();
 const readySubs = new Set<() => void>();
 
+type Reply = { t: string; id?: number; out?: string; err?: string };
+function receive(m: Reply) {
+  if (m.t !== "eng-r" || typeof m.id !== "number") return;
+  const done = waiting.get(m.id);
+  if (!done) return;
+  waiting.delete(m.id);
+  done(typeof m.out === "string" ? { out: m.out } : { err: m.err ?? "no answer" });
+}
+
+// Group only the reads issued together by a render. Flush before a write so
+// the engine sees the same call order. Older shells get individual messages.
+let batchReads = false;
+type Read = { t: "eng"; id: number; call: string; a: string; b: string; n: number; read: boolean };
+let reads: Read[] = [];
+let chars = 0;
+function flushReads() {
+  if (!reads.length) return;
+  const group = reads;
+  reads = [];
+  chars = 0;
+  try {
+    godotSend(group.length === 1 ? group[0] : { t: "eng-reads", calls: group.map(m => JSON.stringify(m)) });
+  } catch (err) {
+    for (const m of group) receive({ t: "eng-r", id: m.id, err: String(err) });
+  }
+}
+
 if (typeof document !== "undefined") {
   document.addEventListener("message", (ev) => {
-    const m: { t?: string; id?: number; on?: boolean; out?: string; err?: string } | null = godotMessage(ev);
+    const m: (Reply & { on?: boolean; batchReads?: boolean; replies?: Reply[] }) | null = godotMessage(ev);
     if (!m) return;
-    if (m.t === "eng-ready") { on = !!m.on; readySubs.forEach((f) => f()); }
-    else if (m.t === "eng-r" && typeof m.id === "number") {
-      const done = waiting.get(m.id);
-      if (!done) return;
-      waiting.delete(m.id);
-      done(typeof m.out === "string" ? { out: m.out } : { err: m.err ?? "no answer" });
-    }
+    if (m.t === "eng-ready") {
+      on = !!m.on;
+      batchReads = !!m.batchReads;
+      readySubs.forEach((f) => f());
+    } else if (m.t === "eng-results" && Array.isArray(m.replies)) {
+      for (const reply of m.replies) receive(reply);
+    } else receive(m);
   });
 }
 
@@ -53,7 +80,15 @@ export const nativeEngine = {
       // lane 1: the second engine thread, which plays the month ahead (state/simClient.ts). The keys' order is read by
       // Godot: a message starting {"t":"eng","id": goes to the engine thread unparsed, and its lane is read from its
       // head, so "lane" comes before the call's strings (engine-gd lib.rs lane_of)
-      godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read } : { t: "eng", id, call, a, b, n, read });
+      if (batchReads && !lane && read && call === "iface_call" && b.length < 16384) {
+        if (!reads.length) queueMicrotask(flushReads);
+        reads.push({ t: "eng", id, call, a, b, n, read });
+        chars += a.length + b.length;
+        if (reads.length >= 64 || chars >= 32768) flushReads();
+      } else {
+        flushReads();
+        godotSend(lane ? { t: "eng", id, lane, call, a, b, n, read } : { t: "eng", id, call, a, b, n, read });
+      }
     });
   },
 };

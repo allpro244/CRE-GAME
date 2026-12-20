@@ -422,6 +422,27 @@ export function landed(s: GameState): GameState {
   for (const r of s.rivals ?? []) delete (r as { coldHolders?: unknown }).coldHolders;
   return s;
 }
+// The store replaces game objects on changes. Keep only the latest native
+// snapshot, keyed weakly so leaving the game releases its text. A new object
+// (including an edited copy or a loaded save) must serialize its own fields.
+let snapshot = new WeakMap<GameState, string>();
+
+export function decodeNativeState(text: string): GameState {
+  const state = parseEngineJson(text) as GameState;
+  snapshot = new WeakMap();
+  // An owner clock of null becomes Infinity, which serializes back to null.
+  // Other legacy fixups can change the wire representation. Re-encode those.
+  if (!text.includes("\\u0000") && !state.rivals?.some(r => "coldHolders" in r)
+      && !Object.values(state.negs ?? {}).some(n => n.clock === "owner" && n.T === undefined)) {
+    snapshot.set(state, text);
+  }
+  return landed(state);
+}
+
+export function nativeStateText(state: GameState): string {
+  return snapshot.get(state) ?? JSON.stringify(state, replacer);
+}
+
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
   const r = parseEngineJson(ret) as unknown;
@@ -542,7 +563,7 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     if (lane.held() !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", JSON.stringify(s, replacer));
+      const r = await call("state_hold", nativeStateText(s));
       if (r) return { why: `hold: ${r.slice(0, 60)}` };
       lane.setHeld(s);
     }
@@ -552,7 +573,7 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
     const h = JSON.parse(head) as { err?: string; msg?: string };
     const r = parseEngineJson(ret) as unknown;
     let next = s;
-    if (after) { next = landed(parseEngineJson(after) as GameState); lane.setHeld(next); }
+    if (after) { next = decodeNativeState(after); lane.setHeld(next); }
     if (spec.ret === "state") return { v: next };
     return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
   } catch (e) {
@@ -622,6 +643,10 @@ export function nativeReadsTown(parcels: ParcelTable, adjacency: Record<string, 
 }
 /** The page's filler (state/nativeReads.ts): asked to fill for a state after a render that missed. */
 export function nativeReadsFiller(f: ((s: GameState) => void) | null): void { nr.filler = f; }
+// These Rust queries use only the complete arguments in the cache key or
+// static tables. Other reads can consult the held state even without a state
+// argument (for example, records are often passed as just their lot ID).
+const argumentOnly = new Set(["onIncome", "appraise", "ordinal", "sellerText"]);
 let refill = false;
 /** A read on `s` from the cache, or why not (the read is then noted as wanted). */
 function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer {
@@ -632,7 +657,8 @@ function nativeCached(name: string, spec: Spec, a: unknown[], c: Count): Answer 
   if (typeof args === "string") return { why: args };
   const argText = argTextOf(args);
   const key = `${name}\u0001${argText}`;
-  const got = nr.s === s ? nr.answers.get(key) : undefined;
+  const got = (nr.s === s ? nr.answers.get(key) : undefined)
+    ?? (argumentOnly.has(name) ? nr.last.get(key) : undefined);
   if (got !== undefined) { nr.hits++; return { v: readValue(name, spec, got, a, s, c) }; }
   nr.misses++;
   // the same read's answer on the state before (a month or an action ago) until the fill answers it on this one
@@ -664,7 +690,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     if (lane.held() !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", JSON.stringify(s, replacer));
+      const r = await call("state_hold", nativeStateText(s));
       if (r) return 0;
       lane.setHeld(s);
     }

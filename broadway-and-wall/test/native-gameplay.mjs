@@ -8,7 +8,7 @@ process.env.BW_NATIVE_READS = "1";
 const result = buildSync({
   stdin: { contents: `
     export * from "@/iface/runtime";
-    export { resolveRec, inPlace } from "@/iface/gen/value";
+    export { resolveRec, inPlace, appraise } from "@/iface/gen/value";
     export { nextCovenantTestMonth } from "@/shared/debt";
   `, resolveDir: root, loader: "ts" },
   bundle: true, platform: "node", format: "esm", write: false, alias: { "@": root },
@@ -77,3 +77,30 @@ for (const value of [columns, [columns, "\0NaN", "\0Infinity", "\0-Infinity"], n
   assert.deepEqual(api.parseEngineJson(wire), JSON.parse(wire, api.reviver));
 }
 console.log("PASS native reply decoding");
+
+// The month ahead can reuse only the engine's most recent immutable snapshot.
+// Whitespace distinguishes the original text from a fresh serialization.
+const raw = '{ "month": 1, "negs": {"a":{"clock":"owner","T":null}} }';
+const fromEngine = api.decodeNativeState(raw);
+assert.equal(fromEngine.negs.a.T, Infinity);
+assert.equal(api.nativeStateText(fromEngine), raw);
+assert.equal(JSON.parse(api.nativeStateText({ ...fromEngine, month: 2 })).month, 2);
+const legacy = api.decodeNativeState('{"rivals":[{"coldHolders":["a"]}],"negs":{"a":{"clock":"owner"}}}');
+assert.deepEqual(JSON.parse(api.nativeStateText(legacy)), { rivals: [{}], negs: { a: { clock: "owner", T: null } } });
+assert.equal(api.nativeStateText(fromEngine), JSON.stringify(fromEngine, api.replacer));
+console.log("PASS snapshot reuse, replacement and legacy fixups");
+
+// An appraisal band depends on its exact lot and value, while a lot record
+// (tested above) must refresh even when its arguments are unchanged.
+api.ifaceState(next);
+api.appraise("A", 1000);
+await api.nativeReadsFill(next, town, null, async () => '{}\u0001{"lo":950,"mid":1000,"hi":1050}', {
+  town: async () => {}, held: () => next,
+});
+api.ifaceState({ ...next, month: 2 });
+assert.equal(api.appraise("A", 1000).mid, 1000);
+assert.equal(api.nativeReadsStats().wanted, 0);
+assert.equal(api.appraise("A", 2000).mid, 0);
+assert.equal(api.appraise("B", 1000).mid, 0);
+assert.equal(api.nativeReadsStats().wanted, 2);
+console.log("PASS reuse only complete matching appraisal inputs");

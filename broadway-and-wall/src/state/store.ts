@@ -51,7 +51,7 @@ import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
 import { cutTownOffThread } from "@/state/townClient";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
-import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
+import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction } from "@/state/nativeActions";
 import { pendingNativeReads } from "@/state/nativeReads";
@@ -3212,6 +3212,7 @@ useStore.subscribe((st, prev) => {
 let aheadTimer: ReturnType<typeof setTimeout> | null = null;
 useStore.subscribe((st, prev) => {
   if (st.game === prev.game && st.parcels === prev.parcels) return;
+  dropNativeGuess();
   if (aheadTimer !== null) clearTimeout(aheadTimer);
   aheadTimer = setTimeout(() => {
     aheadTimer = null;

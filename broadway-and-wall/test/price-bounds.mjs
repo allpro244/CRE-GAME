@@ -6,13 +6,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const mod = await import(pathToFileURL(join(HERE, "../src/ui/priceBounds.ts")).href);
-const { widePriceBounds, counterPriceBounds, parsePriceInput, nicePriceStep, formatUsdExact } = mod;
+const { blindBidPrice, widePriceBounds, counterPriceBounds, parsePriceInput, nicePriceStep, formatUsdExact } = mod;
 
 let fails = 0;
 const ok = (name, cond, detail = "") => {
   if (!cond) { fails++; console.log(`FAIL  ${name}${detail ? " — " + detail : ""}`); }
   else console.log(`PASS  ${name}${detail ? " — " + detail : ""}`);
 };
+
+ok("blind low end quotes the submitted thousands", blindBidPrice(577_213.75) === 577_000);
+ok("blind high end rounds to dollars before thousands", blindBidPrice(2_455_499.8) === 2_456_000);
+ok("blind bid minimum", blindBidPrice(0) === 1000);
 
 const ASK = 3_000_000;
 const APPR = 3_375_000;

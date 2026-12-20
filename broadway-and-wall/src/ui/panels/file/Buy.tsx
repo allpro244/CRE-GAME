@@ -69,7 +69,7 @@ import { landmarkHardship } from "@/iface/gen/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
 import { usd, sf } from "@/ui/format";
-import { parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
+import { blindBidPrice, parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
 import { openViewOn } from "@/ui/deskView";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
@@ -322,11 +322,12 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   //  - a named ask: the one counter, 70-98% of it (counterOffMarket's range);
   //  - blind: 0.5x to 4x the appraisal, the same for every parcel, so where it
   //    stops says nothing about where this owner is.
-  const range = blindMode ? { lo: ap.mid * 0.5, hi: ap.mid * 4 }
+  const range = blindMode ? { lo: blindBidPrice(ap.mid * 0.5), hi: blindBidPrice(ap.mid * 4) }
     : namedMode ? { lo: anchor * 0.7, hi: anchor * 0.98 }
     : phase.k === "contract" ? { lo: anchor, hi: anchor }
     : { lo: Math.min(anchor * 0.6, ap.lo * 0.9), hi: Math.max(anchor * 1.12, ap.hi * 1.05) };
   const step = blindMode ? 1000 : nicePriceStep(anchor);
+  const priceReady = phase.k === "contract" || (range.hi > range.lo && ap.mid > 0 && !(blindMode && ap.pending));
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);
@@ -341,14 +342,14 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           <div className="pf-stage-bar"><span className="pf-stage-t">The price</span>
             <span className="pf-dim pf-buy-hint">{phase.k === "contract" ? "Agreed. Fund it on the right." : blindMode ? "Drag to set your bid. Their number is not shown." : "Drag the handle to set your price."}</span>
           </div>
-          {(range.hi > range.lo && ap.mid > 0 && !(blindMode && ap.pending)) || phase.k === "contract" ? <PriceLine
+          {priceReady ? <PriceLine
             lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
             ap={ap}
             ask={listing ? listing.ask : namedMode ? anchor : null}
             their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
             blind={blindMode} lastBid={blindMode ? phase.a.lastBid : undefined}
           /> : <div className="pf-dim" role="status">Loading appraisal…</div>}
-          <Readout game={game} parcels={parcels} rec={rec} built={built} px={px} ip={ip} mktCap={mktCap} />
+          {priceReady && <Readout game={game} parcels={parcels} rec={rec} built={built} px={px} ip={ip} mktCap={mktCap} />}
           {built && <Futures rec={rec} game={game} px={px} ip={ip} />}
           {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
           {built && br && <Waterfall br={br} px={px} />}
@@ -987,7 +988,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
   // close the Commit tab will ask for.
   const t0 = phase.k === "talks" ? phase.t : null;
   const bidReady = ap.mid > 0 && !ap.pending;
-  const agreeAt = phase.k === "blind" && bidReady ? [Math.max(1000, Math.round(p / 1000) * 1000)]
+  const agreeAt = phase.k === "blind" && bidReady ? [blindBidPrice(p)]
     : phase.k === "listed" || phase.k === "talks" ? [p, ...(t0 ? [Math.round(t0.theirPrice)] : listing ? [Math.round(listing.ask)] : [])]
     : [];
   const shortKey = [...new Set(agreeAt)].join(",");
@@ -1087,7 +1088,7 @@ function Act({ bbl, game, parcels, phase, px, anchor, listing, seller, adjacency
     case "blind": {
       const a = phase.a;
       const probes = a.probes ?? 0;
-      const bid = Math.max(1000, Math.round(p / 1000) * 1000);
+      const bid = blindBidPrice(p);
       return (
         <>
           <div className="pf-buy-say">The owner will not name a price. Bid blind: drag the handle.</div>

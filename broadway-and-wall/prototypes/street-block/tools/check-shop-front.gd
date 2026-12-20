@@ -74,6 +74,11 @@ func run() -> void:
 	var lot := World._ring2([[0,0],[64,0],[64,46],[0,46]])
 	world.lot_ring["plaza"]=lot
 	world.dyn["plaza"]={"cls":"office","h":24,"fp":[[4,18],[60,18],[60,42],[4,42]],"cons":true,"prog":0.97}
+	var front := [lot[0],lot[1],Vector2.UP,18.0]
+	world.lobby_points["old"]=[Vector2(21,18),Vector2(33,44)]
+	assert(street._walk_origin("old",front)==Vector2(21,0))
+	world.lobby_points["plaza"]=world.lobby_points.old
+	assert(street._walk_origin("plaza",front)==Vector2(32,0))
 	var items: Array = street._plaza_items("plaza",[[lot[0],lot[1],Vector2.UP,18.0]])
 	var planting := [0,0]
 	for item in items:

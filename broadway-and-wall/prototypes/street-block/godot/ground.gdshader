@@ -22,6 +22,8 @@ uniform float detile = 0.6;     // blend in a second, rotated sample where the n
 uniform float desat = 0.0;      // paving: pull the photo texture's own hue toward grey before the tint
 uniform float lawn = 0.0;
 uniform float weeds = 0.0;      // a vacant lot: gravel and bare dirt with weeds in clumps, by the season
+uniform float apron = 0.0;
+uniform float plaza = 0.0;
 uniform float flags = 0.0;      // poured concrete flags: UV in metres squared to the street
 uniform float kerbstone = 0.0;  // UV.x metres along the kerb, UV.y 0 at the road edge: joints and a rounded arris
 uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward the kerb, grit, autumn leaves       // grass that follows the season
@@ -123,6 +125,55 @@ void fragment() {
 		float w = 1.0 - smoothstep(0.0, 0.8 + 0.3 * (n3 - 0.5), UV.x);
 		col *= 1.0 - 0.55 * w;
 		rough = mix(rough, 0.3, w);
+	}
+	if (apron > 0.5) {
+		// UV is measured from the wall's first corner. Follow the door grid,
+		// including its end bays and the gaps between pairs of loading doors.
+		float count = max(1.0, floor(UV2.x / 4.6));
+		float pitch = UV2.x / count;
+		float bay = floor(UV.x / pitch);
+		float x = UV.x - (bay + 0.5) * pitch;
+		float y = UV.y;
+		vec2 px = max(fwidth(UV),vec2(0.005));
+		float grit = texture(tex_diff,wp.xz * 0.91).r;
+		float age = hash(vec2(bay, floor(y/5.0)));
+		col = mix(col,vec3(0.31,0.305,0.30),0.29) * (0.85 + 0.25 * age) * (0.92 + 0.15 * grit);
+		vec2 seam = abs(fract(UV / vec2(pitch,5.0) + 0.5) - 0.5) * vec2(pitch,5.0);
+		vec2 saw = (1.0-smoothstep(vec2(0.008),vec2(0.022)+px,seam))*min(vec2(1.0),0.045/px);
+		col *= 1.0 - 0.62*max(saw.x,saw.y);
+		col *= 0.73 + 0.27*smoothstep(0.0,1.2,y);
+		if (bay > 0.0 && bay < count-1.0 && mod(bay,3.0)!=0.0) {
+			float h = hash(vec2(bay, UV2.x));
+			float taper = 1.0-smoothstep(UV2.y*0.23,UV2.y*(0.63+0.37*h),y);
+			float drift = (h-0.5)*y*y*0.005;
+			float wheel = abs(abs(x-drift)-0.94);
+			float track = (1.0-smoothstep(0.08,0.41,wheel))*taper*smoothstep(0.4,2.1,y);
+			float oil_mark = 1.0-smoothstep(0.25,1.15,length(vec2(x, (y-2.4-h)*0.56))+n3*0.55);
+			col *= 1.0 - (0.09+0.23*h)*track - 0.24*oil_mark;
+			rough = mix(rough,0.55,oil_mark*0.65+track*0.35);
+			float edge = abs(abs(x)-1.93);
+			float stripe = (1.0-smoothstep(0.047,0.072+px.x,edge))*min(1.0,0.14/px.x);
+			stripe *= step(0.8,y)*step(y,0.8+min(UV2.y*0.67,15.0));
+			col = mix(col,vec3(0.9,0.59,0.075),stripe*(0.5+0.47*smoothstep(0.1,0.48,grit)));
+		}
+	}
+	if (plaza > 0.5) {
+		// A light central walk between darker granite ribbons. Pavers and
+		// margins share the same local origin across all triangles of the lot.
+		vec2 size = vec2(1.2,0.8);
+		vec2 slab = UV/size;
+		vec2 px = max(fwidth(UV),vec2(0.002));
+		vec2 dist = abs(fract(slab+0.5)-0.5)*size;
+		vec2 joint = (1.0-smoothstep(vec2(0.003),vec2(0.012)+px,dist))*min(vec2(1.0),0.028/px);
+		float x = abs(UV.x);
+		float approach = 1.0-smoothstep(UV2.x,UV2.x+0.15,UV.y);
+		float walk = approach*(1.0-smoothstep(2.4-px.x,2.4+px.x,x));
+		float border = approach*(1.0-smoothstep(0.18,0.2+px.x,abs(x-2.6)));
+		float trim = 1.0-smoothstep(0.075,0.09+px.y,abs(mod(UV.y+2.4,4.8)-2.4));
+		col *= mix(vec3(0.90,0.94,1.0),vec3(1.48,1.41,1.29),walk);
+		col *= 0.89+0.22*hash(floor(slab));
+		col *= 1.0-0.46*max(joint.x,joint.y);
+		col *= 1.0-0.56*max(border,trim*(1.0-walk)*0.63);
 	}
 	if (flags > 0.5) {
 		// 1.5 m flags with tooled joints and a smooth trowelled margin; each flag its own

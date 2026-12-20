@@ -47,7 +47,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { Neighbourhood, occRead, occLabel, occTitle, useLabel, band } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
 import { useNativeReads } from "@/state/nativeReads";
-import { nativeReadsVersion } from "@/iface/runtime";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
 const pc1 = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -62,7 +62,7 @@ const COND_WORD: Record<Condition, string> = { obsolete: "Obsolete", worn: "Worn
 export interface MemoRead {
   rec: ParcelRecord; bbl: string; h: Holding | undefined;
   cond: Condition; condIdx: number | undefined;
-  value: number; ask: number | null; price: number;
+  value: number; appraisalPending: boolean; ask: number | null; price: number;
   listing: GameState["listings"][number] | undefined;
   /** the roll: yours, the seller's disclosure, or null (the market model) */
   roll: Holding | null; disclosed: boolean; estimate: boolean;
@@ -77,8 +77,10 @@ export interface MemoRead {
 export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecord, bbl: string): MemoRead {
   const h = game.holdings[bbl];
   const listing = h ? undefined : game.listings.find((l) => l.bbl === bbl);
-  const cond = h?.condition ?? initialCondition(rec);
-  const value = marketAppraisal(game, rec, bbl, cond, parcels);
+  const { value: { cond, value }, pending: appraisalPending } = withReadStatus(() => {
+    const cond = h?.condition ?? initialCondition(rec);
+    return { cond, value: marketAppraisal(game, rec, bbl, cond, parcels) };
+  });
   const ask = listing?.ask ?? null;
   const price = ask ?? value;
   const ip = inPlace(rec, game, bbl, value);
@@ -107,7 +109,7 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   }
   const occ = roll ? occRead(rec, roll).lettableOcc : ip.occ;
   return {
-    rec, bbl, h, cond: roll?.condition ?? cond, condIdx, value, ask, price, listing,
+    rec, bbl, h, cond: roll?.condition ?? cond, condIdx, value, appraisalPending, ask, price, listing,
     roll, disclosed: !!roll, estimate: !roll,
     noi: ip.noi, occ, rentable,
     inPlaceRent, marketOnLet, marketRent, waltYrs,

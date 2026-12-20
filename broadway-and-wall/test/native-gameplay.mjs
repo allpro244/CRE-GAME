@@ -40,3 +40,40 @@ const other = { ...town };
 api.nativeReadsTown(other, null, () => 0);
 assert.equal(api.resolveRec(other, { month: 0 }, "A"), null);
 console.log("PASS 1,200 covenant dates, distinct listing records and NOI, town reset");
+
+// Viewing both files must not make each later bid refresh both of them.
+// A visible file can use its last answer while its new one is pending.
+api.nativeReadsTown(town, null, () => 0);
+api.resolveRec(town, game, "A");
+api.resolveRec(town, game, "B");
+await fill();
+assert.equal(api.nativeReadsStats().wanted, 0);
+const next = { ...game, month: 1 };
+const calls = [];
+const refresh = () => api.nativeReadsFill(next, town, null, async (_op, name, args) => {
+  const [bbl] = JSON.parse(args);
+  calls.push([name, bbl]);
+  return "{}\u0001" + JSON.stringify({ bbl, month: next.month });
+}, { town: async () => {}, held: () => next });
+await refresh();
+assert.deepEqual(calls, []);
+const readB = () => api.withReadStatus(() => api.resolveRec(town, next, "B"));
+const previous = readB();
+assert.equal(previous.value.bbl, "B");
+assert.equal(previous.pending, true);
+api.resolveRec(town, next, "B");
+await refresh();
+assert.deepEqual(calls, [["resolveRec", "B"]]);
+assert.equal(readB().pending, false);
+assert.equal(readB().value.month, 1);
+console.log("PASS refresh only requested reads once per state");
+
+// The fast decoder must return the same types, bytes and special numbers.
+const columns = { nested: [{ data: new Float64Array([1.25, -2, Infinity, NaN]) }],
+  empty: new Uint32Array(0), sub: new Int16Array([1, -2, 3]).subarray(1), label: "__ta" };
+assert.deepEqual(api.parseEngineJson(JSON.stringify(columns, api.replacer)), columns);
+for (const value of [columns, [columns, "\0NaN", "\0Infinity", "\0-Infinity"], null, { key: 42 }]) {
+  const wire = JSON.stringify(value, api.replacer);
+  assert.deepEqual(api.parseEngineJson(wire), JSON.parse(wire, api.reviver));
+}
+console.log("PASS native reply decoding");

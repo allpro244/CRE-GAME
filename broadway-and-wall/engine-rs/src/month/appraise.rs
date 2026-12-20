@@ -213,14 +213,53 @@ pub fn holding_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, m
 pub struct ValueParts {
     pub value: f64, pub building: bool, pub noi: f64, pub capIdx: f64, pub cap: f64, pub locPrem: f64, pub yAll: f64, pub stab: f64,
     pub gapF: f64, pub gapC: f64, pub vacN: f64, pub Df: f64, pub Dc: f64, pub Dm: f64,
-    pub blended: f64, pub firstUp: f64, pub marked: f64, pub abate: f64, pub floor: f64, pub tAbPv: f64, pub groundPv: f64,
+    pub blended: f64, pub firstUp: f64, pub marked: f64, pub abate: f64, pub floor: f64, pub tAbPv: f64, pub groundPv: f64, pub catchUp: f64, pub runOff: f64,
 }
 impl ValueParts {
     fn dirt(value: f64) -> ValueParts {
         ValueParts { value, building: false, noi: 0.0, capIdx: 0.0, cap: 0.0, locPrem: 0.0, yAll: 0.0, stab: 0.0, gapF: 0.0, gapC: 0.0, vacN: 0.0,
-            Df: 0.0, Dc: 0.0, Dm: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0 }
+            Df: 0.0, Dc: 0.0, Dm: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0, catchUp: 0.0, runOff: 0.0 }
     }
 }
+/// Alternative to an immediate cure: collect only the remaining rent roll.
+/// No renewals, new lets, sale proceeds or residual land credit. Fixed bills
+/// and normal maintenance continue through the last lease. Use the same
+/// discount convention as term_and_reversion_parts, with explicit taxes.
+fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> f64 {
+    let rate = cap + dealview::underwritten_growth_pct(e) / 100.0;
+    let pv = |months: f64| {
+        let years = max(0.0, months) / 12.0;
+        if rate > 1e-9 { (1.0 - pow(1.0 + rate, -years)) / rate } else { years }
+    };
+    if h.tenants.is_empty() && !h.occ.is_some_and(|v| v > 0.0) { return 0.0; }
+    let mut full = h.clone();
+    full.tax_abate = None; // the bridge prices this separately
+    let bill = holding::operating_statement(rec, e, &full, f64::INFINITY);
+    let tax_psf = bill.tax / max(1.0, lots::rentable_sf(rec));
+    let mut end = 0.0;
+    let mut receipts = 0.0;
+    for t in h.tenants {
+        let left = t.endM.0 - month;
+        if left <= 0.0 || t.defaulted == Some(true) || t.sf.0 <= 0.0 { continue; }
+        let u = t.r#use.map_or(rec.class.as_str(), |u| u.as_str());
+        let opex = holding::managed_opex_psf(u, e, holding::plant_save(rec, h), holding::recoverable_service(h.service))
+            * value::loc_opex_mult(rec, e, u);
+        let (op, tax) = holding::recovery_for(t, opex, tax_psf);
+        let free = t.freeUntilM.map_or(0.0, |v| min(left, v.0 - month));
+        receipts += ((pv(left) - pv(free)) * t.sf.0 * t.rentPsf.0 + pv(left) * (op + tax)) * (1.0 - T::MGMT_FEE);
+        end = max(end, left);
+    }
+    // Apartments have an aggregate annual turnover roll, no individual expiries.
+    let sf = lots::use_rentable_sf(rec, "multifamily") * h.occ.unwrap_or(0.0);
+    if sf > 0.0 {
+        let free = h.res_free.filter(|(m, _)| *m == month).map_or(0.0, |(_, v)| v);
+        receipts += (pv(12.0) * sf * holding::flats_roll_psf(rec, e, h) - free) * (1.0 - T::MGMT_FEE - T::APT_RESERVE);
+        end = max(end, 12.0);
+    }
+    let upkeep = super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, e), super::leasedesk::cond_wear(rec, month), 1.0);
+    max(0.0, receipts - pv(end) * (bill.opex + bill.tax + 12.0 * upkeep))
+}
+
 /// value.ts holdingValueParts: the building's appraisal, step by step.
 pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts {
     // appraisalView: the owner's ask is read at the market
@@ -245,11 +284,17 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
     let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
     let floor = value::land_appraisal_floor(lp, rec, e, w, month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m)));
     let marked = match as_is { Some((mark, wt)) => blended + wt * max(0.0, mark - blended), None => blended };
-    let working = h.program || month.is_some_and(reno);
+    let working = month.is_some_and(reno);
     let q = h.cond_idx.or_else(|| tab(T::COND_CENTRE, h.condition)).unwrap_or(0.65);
-    let cure = if working { 0.0 } else { dealview::catch_up_capex_parts(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0), h.parts) };
+    let cure = if working { 0.0 } else { dealview::remaining_capex(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0), h.parts, h.program) };
     let t_ab_pv = t_ab.map_or(0.0, |t| t.1);
-    let freehold = max(floor, marked - abate - cure) + t_ab_pv;
+    // Never add the rent roll to the capitalized value, or treat this
+    // alternative as a source of extra collateral above the unencumbered mark.
+    let net = marked - abate;
+    let run_off_value = if !working && net > floor && contract_noi > 0.0 {
+        month.map_or(0.0, |m| min(net, run_off(rec, e, h, m, cap)))
+    } else { 0.0 };
+    let freehold = max(floor, max(run_off_value, net - cure)) + t_ab_pv;
     let ground_pv = h.gro.map_or(0.0, |g| leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0));
     let cap_idx = value::blend(rec, &e.capRate);
     ValueParts {
@@ -258,7 +303,7 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
         locPrem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0 / 100.0,
         yAll: y_all, stab: stabilised,
         gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm,
-        blended, firstUp: marked, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv,
+        blended, firstUp: marked, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: cure, runOff: run_off_value,
     }
 }
 
@@ -284,7 +329,7 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,
         landmarked: false, assessed: Some(value::asset_value(lp, rec, e, cond, None)), cost_basis: 0.0, tax_abate: None, systems_done: false,
-        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: false, gro: None, parts: None, res_free: None,
+        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None,
     };
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {
         // buildRentRoll

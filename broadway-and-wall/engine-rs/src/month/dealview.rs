@@ -60,15 +60,25 @@ pub fn spec_cost_mult(spec: f64) -> f64 { 1.0 + 0.62 * (crate::land::value::clam
 pub fn part_new(rec: &ParcelRecord, month: f64) -> f64 { min(rent::cond_ceiling(rec, month), crate::land::value::opening_cond_idx(rec.buildSpec.map(|x| x.0).unwrap_or(0.5))) }
 /// dev.ts catchUpCapex with the building's parts: each part below standard at its job's price per point of its life (no parts: four at the condition).
 pub fn catch_up_capex_parts(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {
+    remaining_capex(rec, cond_idx, cost_idx, month, parts, None)
+}
+
+/// A prepaid replacement covers only its own component until delivery.
+pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>) -> f64 {
     let to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
     if !(rec.bldgArea.0 > 0.0) { return 0.0; }
-    let span = part_new(rec, month) - T::PART_END;
-    if !(span > 0.0) { return 0.0; }
+
     let mut cost = 0.0;
     for &(id, cost_psf, _) in T::PROGRAMS {
+        if funded == Some(id) { continue; }
         let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
         let short = to - parts.map(|p| p[i]).unwrap_or(cond_idx);
-        if short > 0.0 { cost += program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx * short / span; }
+        if short <= 0.0 { continue; }
+        // Use the same new condition and grade as the actual replacement job.
+        // A component beyond its service life needs at most one full replacement.
+        let span = super::parts::part_new(rec, month, i) - T::PART_END;
+        let fraction = if span > 0.0 { min(1.0, short / span) } else { 1.0 };
+        cost += program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx * fraction;
     }
     cost
 }

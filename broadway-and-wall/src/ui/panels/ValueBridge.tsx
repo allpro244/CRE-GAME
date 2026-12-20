@@ -60,6 +60,9 @@ export function bridgeLine(key: BridgeKey, br: Bridge): { label: string; tip: st
     case "freeRent": return { label: "Free rent still owed", tip: "Concessions granted and not yet burned off. A buyer credits them off the price." };
     case "landFloor": return { label: "Worth more as a cleared site", tip: "The land less the cost of clearing it is worth more than the building's income." };
     case "taxAbatement": return { label: "Tax abatement still to run", tip: "The present value of the property-tax abatement left, at the building's all-in yield." };
+    case "noResidual": return { label: "Repair option written down to zero", tip: "The repair bill exceeds the income value. The buyer can instead consider existing rents or redevelopment." };
+    case "runOff": return { label: "Keep collecting existing rents", tip: "Value recovered by operating through current leases instead of repairing now. Net of expenses, taxes and maintenance. No new tenants or resale assumed. Apartments use one year of occupied rent." };
+    case "catchUp": return { label: "Deferred maintenance", tip: "Unfunded work to bring worn components up to standard. The net land floor can offset this deduction." };
     case "groundRent": return { label: "Ground rent you pay", tip: "A leasehold: the freehold less the value of the ground rent." };
     case "leaving": return { label: "Tenants who served notice", tip: "Valued as the building will stand once they leave, plus the rent still owed." };
     case "rollover": return { label: "Re-letting reserve, leases ending within 12 months", tip: "Fit-out, commissions and downtime a buyer reserves for leases the renewal read says are leaving." };

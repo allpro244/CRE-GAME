@@ -10,7 +10,7 @@ import { approachLive, approachLastM } from "@/iface/gen/acquire";
 import { AskNudge } from "./AskNudge";
 import { consentFor } from "@/iface/gen/vehicles";
 import { marketAppraisal } from "@/iface/gen/value";
-import { GROUND_FMV_RESET_M } from "@/shared/value";
+import { GROUND_FMV_RESET_M, RENO_MONTHS } from "@/shared/value";
 import { memo, useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -20,7 +20,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationCost, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/iface/gen/value";
+import { initialCondition, recoveryOf, marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationFunding, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/iface/gen/value";
 import { programCost, programEffect, demolitionCost, takeoverEquityNeed } from "@/iface/gen/dev";
 import { PROGRAMS } from "@/shared/dev";
 import { assemblagePressure, hasOwnedSiteNeighbor, siteDeeds } from "@/iface/gen/actions";
@@ -1312,8 +1312,8 @@ function ParcelPanelInner({
           )}
           {isBuilt && cond !== "good" && (
             <div className="btn-row">
-              <button className="btn" onClick={() => renovate(selectedBBL)}>
-                Gut renovation · {usd(renovationCost(rec, game.econ))} · {6} mo
+              <button className="btn" disabled={!renovationFunding(rec, game)} onClick={() => renovate(selectedBBL)}>
+                Gut renovation including buyouts and deposit returns · {usd(renovationFunding(rec, game)?.total ?? 0)} · {RENO_MONTHS} mo
               </button>
             </div>
           )}

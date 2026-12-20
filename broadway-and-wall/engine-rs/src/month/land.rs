@@ -200,10 +200,13 @@ fn opt(x: Option<f64>, absent: f64) -> R<f64> { match x { None => Ok(absent), So
 /// One lot as landRs.ts landRecRs lays it out, or None where it is refused.
 pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> { rec_buf(r, e).map(|b| Rec::read(&b)) }
 
+// Internal prices include district utilization in their memo key. External packed lots keep their ABI.
+pub const PRICE_STRIDE: usize = REC_STRIDE + 1;
 /// The numbers `rec_of` reads the lot from: everything the land kernel knows of it.
-pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; REC_STRIDE]> {
-    let mut b = [0.0; REC_STRIDE];
-    let go = |b: &mut [f64; REC_STRIDE]| -> R<()> {
+pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
+    let mut b = [0.0; PRICE_STRIDE];
+    let go = |b: &mut [f64; PRICE_STRIDE]| -> R<()> {
+        b[REC_STRIDE] = e.parkingFill.as_ref().map_or(f64::NAN, |d| d.get(&r.district).map_or(0.0, |v| v.0));
         b[0] = fin(r.lotArea.0)?;
         b[1] = fin(r.farMaxComm.0)?;
         b[2] = fin(r.farMaxRes.0)?;

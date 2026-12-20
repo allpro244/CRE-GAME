@@ -1026,12 +1026,12 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
         <KV rows={[
           f.leasedFee && gl && ["Ground rent", usd(gl.rentYr), { strong: true }],
           f.leasedFee && gl && ["Lessee", `${gl.tenant} · to ${monthLabel(gl.endM)}`],
-          lot && !site && ["Car park takings", usd(lot.park), { title: "Net of running the lot: paving and upkeep." }],
+          lot && !site && ["Car park takings", usd(lot.park), { title: "Whole parking spaces share estimated district office demand. Net of paving and upkeep." }],
           lot && ["Tax and insurance", usd(-lot.carry)],
           debt.dsYr > 0 && ["Debt service", usd(-debt.dsYr)],
           ["Cash flow", usd(noi - debt.dsYr), { strong: true, bad: noi - debt.dsYr < 0 }],
         ]} />
-        {lot && <div className="pf-dim pf-tipline">{site ? "The car park closed when the ground broke. The tax and the insurance on the land stay yours until the building opens." : lot.park > 0 ? "The lot runs as a pay car park until it is built on or ground-leased." : "Nobody would pay to park here: the lot only carries its tax until it is built on or ground-leased."}</div>}
+        {lot && <div className="pf-dim pf-tipline">{site ? "The car park closed when the ground broke. The tax and the insurance on the land stay yours until the building opens." : lot.park > 0 ? "The lot runs as a pay car park until it is built on or ground-leased." : "No net parking income at current demand, site dimensions and operating costs. Taxes and insurance still apply."}</div>}
       </div>
     );
   }

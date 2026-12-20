@@ -486,6 +486,12 @@ pub fn loc_opex_mult(l: Loc, m: &Market, cls: usize) -> f64 {
 pub fn tax_rate(m: &Market) -> f64 { TAX_RATE * m.taxMult.unwrap_or(1.0) }
 pub fn idle_land_carry_rate(m: &Market) -> f64 { tax_rate(m) + IDLE_LAND_INS }
 
+pub fn parking_stalls(area: f64, front: f64, depth: f64) -> f64 {
+    // Single loaded module: one 18 ft bay plus a 24 ft aisle. No fractional stalls.
+    if front < 24.0 || depth < 18.0 || max(front, depth) < 42.0 { return 0.0; }
+    (max(0.0, area) / PARK_SF_PER_SPACE).floor()
+}
+
 pub fn interim_use_psf_yr(r: &Rec, m: &Market) -> f64 {
     if !(r.lot_area > 0.0) { return 0.0; }
     if !r.is_land && r.bldg_area > 0.0 { return 0.0; }
@@ -495,9 +501,9 @@ pub fn interim_use_psf_yr(r: &Rec, m: &Market) -> f64 {
     let (e, hi, lo) = LOC_SPREAD[OFFICE];
     let cbd = min(hi, max(lo, pow_memo(m.locIdxDevP90.or(m.locIdxMean).unwrap_or(0.62) / max(0.01, pivot), e)));
     let rate_mo = PARK_RATE_MO * (office / RENT_BASE_OFFICE) * location_rent_mult(r.loc(), m, OFFICE) / cbd;
-    let fill = 1.0 - clamp(at(&m.cityVac, OFFICE).unwrap_or(OPENING_VAC[OFFICE]), 0.0, 1.0);
+    let fill = r.parking_fill.map(clamp01).unwrap_or_else(|| 1.0 - clamp(at(&m.cityVac, OFFICE).unwrap_or(OPENING_VAC[OFFICE]), 0.0, 1.0));
     let net = rate_mo * 12.0 * fill - PARK_COST_YR * m.costIdx;
-    if net > 0.0 { net / PARK_SF_PER_SPACE } else { 0.0 }
+    if net > 0.0 { net * parking_stalls(r.lot_area, r.lot_front, r.lot_depth) / r.lot_area } else { 0.0 }
 }
 
 pub fn interim_value_psf(r: &Rec, m: &Market) -> f64 {

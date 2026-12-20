@@ -134,6 +134,8 @@ impl Rents {
 /// One lot, as landRs.ts `landRecRs` lays it out (REC_STRIDE numbers).
 #[derive(Clone, Debug)]
 pub struct Rec {
+    /// District share of potential parking stalls used, absent on legacy kernel calls.
+    pub parking_fill: Option<f64>,
     pub lot_area: f64,
     pub far_comm: f64,
     pub far_res: f64,
@@ -168,6 +170,7 @@ impl Rec {
     pub fn read(x: &[f64]) -> Rec {
         let opt = |v: f64| if v.is_nan() { None } else { Some(v) };
         Rec {
+            parking_fill: x.get(REC_STRIDE).copied().filter(|v| v.is_finite()),
             lot_area: x[0], far_comm: x[1], far_res: x[2], lot_front: x[3], lot_depth: x[4],
             demand: x[5], retail_draw: opt(x[6]), land_psf: x[7], year_built: x[8],
             is_land: x[9] != 0.0, bldg_area: x[10], ground: x[11],

@@ -179,13 +179,10 @@ pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelReco
     };
     let v = v1;
     let roll = if built(rec) { min(rollover_reserve(s, dv, rec, &appraisal_view(h)), v * 0.25) } else { 0.0 };
-    let out = if h.groundRentOut.is_some() {
-        if roll > 0.0 { max(0.0, v - roll) } else { v }
-    } else if roll > 0.0 {
-        let m = land::market_of(&s.econ);
-        let lp = LandPx::new(&s.econ, m.as_ref());
-        max(value::land_appraisal_floor(&lp, rec, &s.econ, 1.0, 0.0), v - roll)
-    } else { v };
+    // A re-letting cost cannot unlock a higher redevelopment floor. Preserve the
+    // original net land alternative, including demolition and vacant possession.
+    let floor = if h.groundRentOut.is_some() { 0.0 } else { max(parts.floor, parts.runOff) };
+    let out = max(v - roll, min(v, floor));
     OwnedParts { value: out, parts: Some(parts), leaving_adj: v1 - v0, roll_adj: out - v1 }
 }
 /// value.ts liveHoldingValue

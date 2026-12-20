@@ -241,6 +241,6 @@ Local studies in `Build-desk-studies.html` compare a 17-floor, 60.35 m office on
 
 Rookwich seed 12345, payload SHA-256 `115c31293aa1bbf98022aac0ca01cde561e16fc1d2dfd3b6c0cb4f71251c2c10`, June 13:00 clear, tier 0, 1280 × 720, Godot 4.8 Compatibility on llvmpipe. Selected and hovered 1000130001 with neighbour 1000130002. Traffic and flow hidden. Some textures and kit meshes were unavailable.
 
-Local captures `parcel-before.png` and `parcel-after.png` look from (209, −304, 95) to (273, −219, 15). The yellow prism and teal neighbour outline disappeared. Foreground buildings hide the rear boundary. Draw calls fell from 591 to 589 and primitives from 1,775,181 to 1,775,151. The reverse angle in `parcel-front.png` from (332, −154, 108) shows the gold line following the angled frontage. Check visibility at low camera angles and motion on Forward+ hardware.
+Local captures `parcel-before.png` and `parcel-after.png` look from (209, −304, 95) to (273, −219, 15). The yellow prism and teal neighbour outline disappeared. In this first pass foreground buildings hid the rear boundary. Draw calls fell from 591 to 589 and primitives from 1,775,181 to 1,775,151. The reverse angle in `parcel-front.png` from (332, −154, 108) shows the gold line following the angled frontage. Check visibility at low camera angles and motion on Forward+ hardware.
 
-The final selection width is 5 px, up from 4 px in the first review. Hover and ownership lines stay at 2 px.
+The final selection in `parcel-visible.png` uses a 5 px gold rim, up from 4 px in the first review. It follows the ground boundary and draws through buildings so the whole parcel stays visible. Hover and ownership lines stay at 2 px.

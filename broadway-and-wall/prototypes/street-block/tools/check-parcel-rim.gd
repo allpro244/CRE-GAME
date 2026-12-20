@@ -29,6 +29,7 @@ func run() -> void:
 	check(shell.sel_i == 0 and shell.sel_mi.mesh == null, "building prism")
 	check(marks.hov_mi.mesh == null and marks.sel_mi.mesh.get_aabb().size.x == 10, "single parcel rim")
 	check(marks.sel_mi.material_override.get_shader_parameter("px") == 5.0, "selected rim width")
+	check("depth_test_disabled" in marks.sel_mi.material_override.shader.code, "rim visible through buildings")
 	shell._on_ipc('{"t":"sel","bbl":"A","site":["A","B"]}')
 	var bounds: AABB = marks.sel_mi.mesh.get_aabb()
 	check(shell.sel_mi.mesh == null and bounds.size.distance_to(Vector3(20, 0, 10)) < 0.001, "assembled site rim")

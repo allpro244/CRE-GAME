@@ -27,7 +27,7 @@ const RED := Color(0.78, 0.12, 0.10)
 
 
 func _ready() -> void:
-	sel_mi = _layer(GOLD, 5.0, 12, preload("res://parcel_rim.gdshader"))
+	sel_mi = _layer(GOLD, 5.0, 12)
 	hov_mi = _layer(HOVER, 2.0, 10)
 	owned_line_mi = _layer(Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 2.0, 9)
 	owned_mi = MeshInstance3D.new()
@@ -38,10 +38,10 @@ func _ready() -> void:
 	add_child(owned_mi)
 
 
-func _layer(col: Color, px: float, prio: int, shader: Shader = preload("res://lot_line.gdshader")) -> MeshInstance3D:
+func _layer(col: Color, px: float, prio: int) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var m := ShaderMaterial.new()
-	m.shader = shader
+	m.shader = preload("res://lot_line.gdshader")
 	m.set_shader_parameter("col", col)
 	m.set_shader_parameter("px", px)
 	m.render_priority = prio

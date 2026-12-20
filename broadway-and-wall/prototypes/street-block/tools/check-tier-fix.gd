@@ -26,9 +26,9 @@ func run() -> void:
 		var mb = World.MB.new()
 		w._crown(mb,cp,"avenue",w._tint("tower"),1990)
 		var colors: PackedColorArray = mb.surf[w.wall_mat].c
-		assert(colors.size()==24)
+		assert(colors.size()==16 and mb.surf[w.wall_mat].idx.size()==24)
 		var blocked := 0
-		for i in range(0,colors.size(),6):
+		for i in range(0,colors.size(),4):
 			if roundi(colors[i].a*255)&64: blocked+=1
 		assert(blocked==(0 if owner=="" else 1),owner)
 	print("PASS generated penthouse, adjoining wing and neighboring lot")

@@ -30,7 +30,7 @@ uniform float gutter = 0.0;     // UV.x along, UV.y 1 at the kerb: damper toward
 uniform float footway = 0.0;    // shovelled: snow lies thinner, puddles in the low flags
 // weather and season from atmosphere.gd (step 4): 0..1 each; season 0 spring .. 0.25 summer
 // .. 0.6 autumn .. 1 bare winter
-global uniform float city_snow;
+#include "res://snow.gdshaderinc"
 global uniform float city_wet;
 global uniform float city_season;
 
@@ -342,15 +342,15 @@ void fragment() {
 	// snow: lies on the lawns and the sand; the roads are ploughed, packed pale grey with the
 	// wheel tracks cut dark (wear.gdshader), the footways shovelled thinner
 	if (city_snow > 0.001) {
-		float drift = texture(noise, wp.xz / 6.0 + 0.53).r * 0.6 + n3 * 0.4;
-		float cover = smoothstep(1.0 - city_snow * 1.25, 1.15 - city_snow, drift);
+		float drift = csn_drift(wp.xz);
+		float cover = csn_cover(drift);
 		if (road > 0.5) {
 			// [city-light, weather board] ploughed and salted, as a New York avenue the day
 			// after: dark wet asphalt with grey slush lying in patches, not a white sheet
-			float slush = smoothstep(0.45, 0.75, drift) * smoothstep(0.2, 0.7, city_snow);
+			float slush = smoothstep(0.52, 0.84, drift) * smoothstep(0.2, 0.7, city_snow);
 			col *= 1.0 - 0.4 * smoothstep(0.1, 0.5, city_snow);
 			rough = mix(rough, 0.25, smoothstep(0.1, 0.5, city_snow));
-			vec3 grey = vec3(0.55, 0.56, 0.58) * (0.85 + 0.2 * n3);
+			vec3 grey = vec3(0.55, 0.56, 0.58) * (0.85 + 0.2 * drift);
 			col = mix(col, grey, slush * 0.85);
 			rough = mix(rough, 0.55, slush);
 			cover = 0.0;

@@ -212,3 +212,9 @@ Compared 3842183 with the planting, office and material changes on a Langwick Po
 | Breuer, 1981, facade condition 0.44 (551, −7, 10.5 → 571, 14, 9) | [Concrete](broadway-and-wall/prototypes/street-block/shots/daylight-finishes/Stone-Before.jpg) | [Concrete](broadway-and-wall/prototypes/street-block/shots/daylight-finishes/Stone-After.jpg) |
 
 The generated district view (600, −22, 56 → 534, 26, 15) went from 2,670 calls and 19,781,210 primitives to 2,766 and 19,618,226. Static memory went from 179 to 181 MB and video memory stayed at 758 MB. Mixed young and mature trees split more batches. The planting study alone reached 2,761 calls. The counter, screens and chairs are shader details. Upper floor interiors remain subtle at grazing angles. Next check tree batching and glazing transitions in motion on Forward+ hardware. The software stills do not establish GPU performance or temporal stability.
+
+### Snow across Rookwich Square
+
+Seed 12345, payload SHA-256 `115c31293aa1bbf98022aac0ca01cde561e16fc1d2dfd3b6c0cb4f71251c2c10`, eye (40, −140, 245) → (1, 9, 5), January 13:00 clear, snow cover forced to 0.55 in the capture project. Godot 4.8 Compatibility on llvmpipe, tier 0, 1280 × 720, traffic and flow hidden. Some kit meshes and surface textures were unavailable in both captures.
+
+The baseline (`square-before.png`) shows regular diagonal stripes across the oval. The revised view (`square-after.png`) shows irregular exposed grass and larger patches on roofs. Both captures used 737 draw calls, 1,737,002 primitives, 178 MB static and 440 MB video memory. Images are local to the review workspace. Check snow edges in motion on Forward+ hardware with the full asset set.

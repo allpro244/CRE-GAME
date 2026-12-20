@@ -102,6 +102,22 @@ func run() -> void:
 	city._volume(completed,city.lot_ring.office,0,16,"brick",Color.WHITE,false,false,true,World.G_LOBBY,1980,"office")
 	assert(not completed.surf.has(city._site_mat("scaffold")))
 	assert(completed.surf.has(city.lamp_mat) and not work.surf.has(city.lamp_mat))
+	# A lobby-only improvement or reclassification must not resurface a
+	# concrete wall. Completed facade work should reduce its wear alone.
+	var panels := []
+	for quality in [
+		{"lobby":0.30,"grade":"C","facade":0.4,"facadeCondition":0.4},
+		{"lobby":0.95,"grade":"A","facade":0.4,"facadeCondition":0.4},
+		{"lobby":0.95,"grade":"A","facade":0.8,"facadeCondition":0.9}]:
+		quality.bbl="office"
+		city.set_finishes([quality])
+		var panel := World.MB.new()
+		city._volume(panel,city.lot_ring.office,0,21.3,"breuer",Color.WHITE,false,false,true,World.G_LOBBY,1981,"office",-1,true,true,false,true)
+		panels.append(panel.surf[city.wall_mat])
+	assert(panels[0].c1==panels[1].c1)
+	assert(panels[1].c1[3]>panels[2].c1[3])
+	assert(panels[0].c0==panels[2].c0 and panels[0].v==panels[2].v)
+	print("PASS independent facade condition, lobby grade and class")
 	city.set_finishes([])
 	assert(city.finishes.is_empty())
 	print("PASS isolated proposal, unchanged geometry, finish updates and scaffold removal")

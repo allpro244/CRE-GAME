@@ -1357,19 +1357,33 @@ def plazaplanter():
     for x in (-L / 2 + 0.15, L / 2 - 0.15):
         p.box(gran, (x, 0, H / 2), (0.3, D - 0.6, H))
     p.box(soil, (0, 0, H - 0.08), (L - 0.6, D - 0.6, 0.04))
-    # clipped shrubs: overlapping rounded clumps, two greens
+    # Two drifts of low foliage wrap the tree well. Tapered blades rise
+    # through the leaves, staying inside the granite seat edge.
     shrub2 = mat("plazashrub2", (0.16, 0.3, 0.1), 0.9)
     import random
     rnd = random.Random(11)
-    for i, x in enumerate((-1.05, -0.7, -0.4, 0.4, 0.7, 1.05)):
-        y = rnd.uniform(-0.2, 0.2)
-        r = rnd.uniform(0.2, 0.28)
-        res = bmesh.ops.create_icosphere(p.bm, subdivisions=2, radius=r)
-        bmesh.ops.scale(p.bm, vec=(1.0, 1.0, 0.8), verts=res["verts"])
-        bmesh.ops.translate(p.bm, vec=(x, y, H + r * 0.6), verts=res["verts"])
-        kk = p.mi(shrub if i % 2 else shrub2)
-        for f in {f for v in res["verts"] for f in v.link_faces}:
-            f.material_index = kk
+    for side in (-1, 1):
+        for i in range(12):
+            x = side * (0.29 + 0.15*(i//2))
+            y = (1 if i%2 else -1)*rnd.uniform(.13, .24)
+            h = rnd.uniform(.14, .29)
+            vs = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=1)["verts"]
+            for v in vs:
+                v.co = (x + v.co.x*.235, y + v.co.y*.265, .43+h*(.81+v.co.z))
+            for f in {f for v in vs for f in v.link_faces}:
+                f.material_index = p.mi(shrub2 if (i//3+side)%3 else shrub)
+        for x, y in ((.53, .16), (.93, -.17), (.76, .02)):
+            for j in range(13):
+                angle = j*2.4
+                dx, dy = math.cos(angle), math.sin(angle)
+                h = rnd.uniform(.48, .84)
+                r = rnd.uniform(.12, .31)
+                a = p.bm.verts.new((side*x, y, .46))
+                b = p.bm.verts.new((side*x+dx*r*.29-dy*.037, y+dy*r*.29+dx*.037, .46+h*.65))
+                c = p.bm.verts.new((side*x+dx*r, y+dy*r, .46+h))
+                d = p.bm.verts.new((side*x+dx*r*.29+dy*.037, y+dy*r*.29-dx*.037, .46+h*.65))
+                for tri in ((a,b,c),(a,c,d),(a,d,b),(b,d,c)):
+                    p.bm.faces.new(tri).material_index = p.mi(shrub if j%3 else shrub2)
     p.save("plazaplanter", smooth={"plazashrub", "plazashrub2"})
 
 

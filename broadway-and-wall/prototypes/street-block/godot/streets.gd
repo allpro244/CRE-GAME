@@ -1162,7 +1162,12 @@ func _plan_trees() -> void:
 				var q := kerb + t * s - nrm * off
 				if not on_footway(q) or _built_at(q - nrm * 1.5) > 0.0:
 					continue
-				street_trees.append([q, sz0 * (0.93 + 0.14 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, sp])
+				# Keep a coherent block planting but allow younger replacements.
+				var young := (hsh(a.x,a.y,79)<0.23 or hsh(q.x,q.y,89)<0.13)
+				var species := sp
+				if young and hsh(q.y,q.x,90)<0.42:
+					species="tree_pear" if sp!="tree_pear" else "tree_locust"
+				street_trees.append([q, sz0 * (0.89 + 0.22 * hsh(q.x, q.y, 63)), hsh(q.x, q.y, 64) * TAU, t, species, young])
 
 func _tree_pits(mb, M: Dictionary) -> void:
 	# the pits are a kit part (granite edge, mulch, iron guard) placed with the trees as a
@@ -1708,10 +1713,10 @@ func build_furniture(world) -> void:
 	for st in street_trees:
 		var q: Vector2 = st[0]
 		# one planting a face: the face's leaf tint, each tree a shade off it
-		var lt := 0.85 + 0.3 * hsh(st[3].x * 91.0, st[3].y * 37.0, 65)
+		var lt := 0.83 + 0.31 * hsh(q.x,q.y,65)
 		var tc := Color(lt * (0.95 + 0.1 * hsh(q.x, q.y, 66)), lt, lt * (0.85 + 0.25 * hsh(st[3].y, st[3].x, 67)))
 		# a third of the plantings are young trees, a size and a level of branching less
-		var young := hsh(st[3].x * 13.0, st[3].y * 7.0, 79) < 0.33
+		var young: bool = st[5]
 		_put(st[4] + ("_y" if young else ""), g3(q.x, q.y, KERB_H), st[2], tc, (1.0 if young else 0.85) * clampf(st[1], 0.8, 1.15))
 		_put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
 	kit["rail"] = _rail_section()
@@ -2827,7 +2832,11 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 				items.append(["entry_garden", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
 			else:
 				items.append(["plazaplanter", Transform3D(Basis(Vector3.UP, yaw), g3(p.x, p.y, z)), Color.WHITE])
-				items.append(["tree_locust_y" if h < 0.6 else "tree_pear_y", Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3.ONE * (0.8 + 0.2 * h)), g3(p.x, p.y, z + 0.45)), Color(0.95, 1.0, 0.92)])
+				var species := "tree_plane_y" if width>=30 and h<0.4 else ("tree_locust_y" if h<0.73 else "tree_pear_y")
+				var spread := lerpf(0.85,1.13,hsh(p.x,p.y,123))
+				var height := lerpf(0.86,1.12,hsh(p.y,p.x,124))
+				var canopy := Basis(Vector3.UP,h*TAU).scaled(Vector3(spread,height,spread))
+				items.append([species,Transform3D(canopy,g3(p.x,p.y,z+0.45)),Color(0.88+0.18*h,1.0,0.83+0.16*h)])
 			var bq: Vector2 = p + along * (2.8 if hsh(p.y, p.x, 126) < 0.5 else -2.8)
 			if absf((bq-mid).dot(along))>4.0 and not on_footway(bq) and not near_door(bq,3.0) and Geometry2D.is_point_in_polygon(bq, lot) and _clear_of(bq, feet, 1.0) and _edge_dist(bq, lot) > 0.8:
 				items.append(["granitebench", Transform3D(Basis(Vector3.UP, yaw), g3(bq.x, bq.y, z)), Color.WHITE])

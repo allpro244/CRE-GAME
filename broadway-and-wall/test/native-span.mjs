@@ -1,0 +1,113 @@
+// Regression coverage for the desktop Year/Skip bridge. Run with node test/native-span.mjs.
+// The real Rust comparison uses the same saved game, including the named RNG streams,
+// on the former per-tick export path and on the single export path.
+import assert from "node:assert/strict";
+import { buildSync } from "esbuild";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { typedDir } from "./rs-engine.mjs";
+
+const bundle = buildSync({
+  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver} from "./src/iface/runtime";', resolveDir: process.cwd() },
+  alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
+});
+const { nativeSpan, nativeHeld, forgetLaneTown, landed, reviver } =
+  await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+
+async function scenario({ cap = 3, over = false, seen, split = false, interrupt, fail, fresh } = {}) {
+  const game = { month: 0 }, parcels = { parent: { area: 2 } }, ids = ["parent"];
+  let tick = 0, stops = 0, exports = 0, adoptions = 0, dumps = 0, rule;
+  const call = async (name, a, b) => {
+    if (name === "parcels_load" || name === "adjacency_load" || name === "state_hold") return "";
+    if (name === "month_run_held") {
+      assert.deepEqual(JSON.parse(a), {});
+      tick++;
+      if (interrupt) nativeHeld.set({ month: 100 });
+      if (fail) return "error: tick failed";
+      return '{"at":null}';
+    }
+    if (name === "iface_call") {
+      if (a === "stopRuleData") {
+        rule = JSON.parse(b)[0];
+        return "\x01" + JSON.stringify({ seen: rule });
+      }
+      assert.equal(a, "stopAt");
+      assert.equal(++stops, tick);
+      const item = tick !== 2 ? null : over && !rule?.includes("over") ? { key: "over", label: "over" } : fresh;
+      return "\x01" + JSON.stringify(item ?? null);
+    }
+    if (name === "state_held") {
+      exports++;
+      return JSON.stringify({ month: tick, gameOver: over && tick >= 2,
+        ...(split && tick >= 2 ? { cutOrder: ["s:1"], splits: [{ done: true, parent: "parent" }] } : {}) });
+    }
+    if (name === "creation_json") {
+      dumps++;
+      return "\x01" + JSON.stringify(JSON.stringify({ parent: { area: 1 }, child: { area: 1 } }));
+    }
+    throw Error(name);
+  };
+  const result = await nativeSpan(game, parcels, ids, null, cap, seen, call, (s, text) => {
+    adoptions++;
+    assert.equal(JSON.parse(text).month, s.month);
+  });
+  assert.equal(result.months, tick);
+  assert.equal(stops, tick);
+  assert.equal(exports, tick ? 1 : 0);
+  assert.equal(adoptions, exports);
+  assert.equal(dumps, split ? 1 : 0);
+  if (tick) assert.equal(nativeHeld.get(), result.s);
+  if (split) {
+    assert.deepEqual(ids, ["parent", "child"]);
+    assert.deepEqual(parcels, { parent: { area: 1 }, child: { area: 1 } });
+  }
+  return result;
+}
+assert.equal((await scenario({ cap: 0 })).months, 0);
+assert.equal((await scenario({ cap: 12, split: true })).months, 12);
+assert.equal((await scenario({ cap: 36 })).months, 36);
+assert.equal((await scenario({ over: true })).key, "over");
+const silent = await scenario({ over: true, seen: ["over"] });
+assert.equal(silent.months, 2);
+assert.equal(silent.reason, null);
+const stop = await scenario({ fresh: { label: "Due", key: "due", critical: true } });
+assert.deepEqual([stop.months, stop.reason, stop.key, stop.critical], [2, "Due", "due", true]);
+await assert.rejects(scenario({ interrupt: true }), /state changed/);
+assert.equal(nativeHeld.get(), null);
+await assert.rejects(scenario({ fail: true }), /tick failed/);
+assert.equal(nativeHeld.get(), null);
+console.log("Span stops, exports, cuts, invalidation and error recovery passed");
+
+const rs = createRequire(import.meta.url)(join(typedDir(), "engine_rs.js"));
+const load = name => gunzipSync(readFileSync("engine-rs/regress/" + name)).toString();
+const p = load("town0.parcels-6a0d2a4c.json.gz"), adj = load("town0.adjacency.json.gz");
+const start = load("conserve-550991-m120.state.json.gz");
+const decode = text => landed(JSON.parse(text, reviver));
+const read = (name, args) => JSON.parse(rs.iface_call(name, JSON.stringify(args), true).split("\x01")[1]);
+rs.parcels_load(p);
+rs.adjacency_load(adj);
+assert.equal(rs.state_hold(start), "");
+const rule = read("stopRuleData", [null]);
+let text, expectedStop, months = 0;
+for (; months < 3;) {
+  assert.equal(JSON.parse(rs.month_run_held("{}", 0)).at, null);
+  months++;
+  text = rs.state_held();
+  expectedStop = read("stopAt", [rule]);
+  if (expectedStop || decode(text).gameOver) break;
+}
+forgetLaneTown(0);
+nativeHeld.set(null);
+let count = 0;
+const result = await nativeSpan(decode(start), JSON.parse(p), Object.keys(JSON.parse(p)), JSON.parse(adj), 3, undefined,
+  async (name, a, b, n, read) => {
+    if (name === "state_held") count++;
+    return name === "iface_call" ? rs.iface_call(a, b, read) : rs[name](a, n);
+  });
+assert.equal(result.months, months);
+assert.equal(result.key, expectedStop?.key);
+assert.equal(count, 1);
+assert.ok(rs.state_held() === text, "full held state must match the per-tick export path");
+console.log("Saved Rust game matched byte for byte after", months, "months");

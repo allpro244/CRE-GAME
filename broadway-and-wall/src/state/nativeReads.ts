@@ -20,11 +20,14 @@ const LANE: NativeLane = {
 
 let running: Promise<number> | null = null;
 let again: GameState | null = null;
+// A Year/Skip owns lane 0 until its final snapshot. Drain a fill already in
+// flight before starting, then answer new requests on the published state.
+export function pendingNativeReads() { return running; }
 /** One fill at a time; a fill asked for while one runs runs after it, on the latest state asked. */
 function fill(s: GameState): void {
   if (running) { again = s; return; }
   const { parcels, adjacency, game } = useStore.getState();
-  if (!parcels || game !== s) return;
+  if (!parcels || game !== s || useStore.getState().advancing) return;
   running = nativeReadsFill(s, parcels, (adjacency ?? null) as Record<string, string[]> | null,
     (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
   void running.finally(() => {
@@ -51,7 +54,7 @@ export function startNativeReads(): void {
   useStore.subscribe((st, prev) => {
     if (st.game !== prev.game) ifaceState(st.game);
     if (st.parcels !== prev.parcels || st.adjacency !== prev.adjacency) town(st);
-    if (on() && st.game && st.game !== prev.game) fill(st.game);
+    if (on() && st.game && (st.game !== prev.game || (prev.advancing && !st.advancing))) fill(st.game);
   });
 }
 

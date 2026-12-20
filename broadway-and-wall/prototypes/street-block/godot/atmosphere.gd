@@ -511,16 +511,17 @@ func _update() -> void:
 	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
 	env.fog_aerial_perspective = 0.32 + 0.16*dull
 	if weather in ["rain", "snow"]:
-		# falling rain or snow is a veil from a few metres out: visibility ~1.5 km in rain,
-		# ~0.6 km in snow, so a street 100 m off is already softened
-		env.fog_depth_begin = 15.0
-		env.fog_depth_end = 600.0 if weather == "snow" else 1500.0
-		env.fog_depth_curve = 0.83 if weather == "rain" else 0.68
-		env.fog_density = 0.9
+		# Flakes and rain already show precipitation up close. Spread the
+		# distance haze over the skyline instead of whitening nearby blocks.
+		var falling := clampf(float(game_sky.get("precipitation",1.0)),0.0,1.0)
+		env.fog_depth_begin = 220.0
+		env.fog_depth_end = lerpf(3600.0,2400.0 if weather == "snow" else 2900.0,falling)
+		env.fog_depth_curve = 1.2
+		env.fog_density = lerpf(0.52,0.68,falling)
 		env.fog_aerial_perspective = 0.2
 	env.fog_sun_scatter = 0.10 * late_light + 0.38 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
-	env.fog_height_density = 0.0012 * _haze if weather in ["fog", "rain", "snow"] else 0.0
+	env.fog_height_density = 0.0012 * _haze if weather == "fog" else 0.0
 	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]
 	_view_fog()
 
@@ -567,7 +568,7 @@ func _update() -> void:
 	env.volumetric_fog_density = (0.038 + 0.24 * low_sun) * (1.0 - dull * 0.7) / env.volumetric_fog_length
 	# Broad sky fill in cloud and precipitation, with directional shafts
 	# reserved for breaks of sun. Keep the clear foreground nearly transparent.
-	env.volumetric_fog_density += 0.11 * precip / env.volumetric_fog_length
+	env.volumetric_fog_density += 0.025 * precip / env.volumetric_fog_length
 	env.volumetric_fog_albedo = Color(1.0, 0.94, 0.86).lerp(Color(0.81, 0.89, 1.0), maxf(dull, winter * 0.6))
 	env.volumetric_fog_ambient_inject = 0.12 + 0.18 * dull
 	env.volumetric_fog_gi_inject = 0.35
@@ -1182,12 +1183,10 @@ func _physics_process(_d: float) -> void:
 			rain.visibility_aabb = AABB(Vector3(-half - 5, -60, -half - 5), Vector3(half * 2 + 10, 90, half * 2 + 10))
 
 
-# The weather's haze is set for a person in the street: in snow a street 600 m off is gone. From the map
-# camera high above, that same haze greys out the whole city (owner, 2026-12-17: "grey and gloomy from
-# afar"). The further out the camera, the further the clear air reaches, so the city stays readable and the
-# haze still softens the far edge and the horizon.
+# The camera can be hundreds of metres from the selected property.
+# Measure the clear foreground from the focus as the player zooms out.
 func set_view_dist(d: float) -> void:
-	if absf(d - view_dist) < maxf(view_dist, 1.0) * 0.05:
+	if is_equal_approx(d,view_dist):
 		return
 	view_dist = d
 	_view_fog()
@@ -1196,17 +1195,17 @@ func set_view_dist(d: float) -> void:
 func _view_fog() -> void:
 	if _fog_street.is_empty():
 		return
-	var k := smoothstep(120.0, 1200.0, view_dist)   # 0 in the street, 1 looking down on the city
-	# On a clear approach the entire district used to fit inside the
-	# clear zone. Start scattering behind the foreground block, then
-	# stretch the range again as the player zooms out to the whole map.
+	var k := smoothstep(120.0,1200.0,view_dist)
 	var start: float = _fog_street[0]
 	var end: float = _fog_street[1]
-	var aerial := smoothstep(75.0, 300.0, view_dist)
-	if weather in ["fair", "clear"]:
-		start = lerpf(start, minf(start, maxf(80.0, view_dist * 0.32)), aerial)
-		end = lerpf(end, minf(end, maxf(end * 0.54, view_dist * 4.0)), aerial)
-	env.fog_depth_begin = lerpf(start, maxf(start, view_dist * 0.9), k)
-	env.fog_depth_end = lerpf(end, maxf(end, view_dist * 4.0), k)
+	if weather == "fog":
+		# Preserve deliberately low visibility during a fog event.
+		env.fog_depth_begin = lerpf(start,maxf(start,view_dist*0.9),k)
+		env.fog_depth_end = lerpf(end,maxf(end,view_dist*4.0),k)
+	else:
+		# Never shorten visibility on an approach. Keep at least two
+		# kilometres of gradual falloff beyond the clear part of the map.
+		env.fog_depth_begin = maxf(start,220.0) + view_dist
+		env.fog_depth_end = maxf(maxf(end,2400.0)+view_dist,view_dist*4.0)
 	env.fog_density = lerpf(_fog_street[2], _fog_street[2] * 0.65, k)
 	env.fog_height_density = lerpf(_fog_street[3], 0.0, k)

@@ -258,7 +258,7 @@ func run() -> void:
 	var street_start: float = scene.env.fog_depth_begin
 	var street_end: float = scene.env.fog_depth_end
 	scene.atmo.set_view_dist(360.0)
-	expect(scene.env.fog_depth_begin < 200.0 and scene.env.fog_depth_end < street_end, "aerial depth separation")
+	expect(scene.env.fog_depth_begin >= 560.0 and scene.env.fog_depth_end >= street_end, "clear blocks behind aerial focus")
 	scene.atmo.set_view_dist(1600.0)
 	expect(scene.env.fog_depth_begin >= 1400.0 and scene.env.fog_depth_end >= 6300.0, "map legibility")
 	scene.atmo.set_view_dist(30.0)
@@ -291,6 +291,18 @@ func run() -> void:
 		expect(scene.env.fog_depth_begin<scene.env.fog_depth_end,kind+" visibility")
 		if kind=="rain": expect(scene.env.volumetric_fog_anisotropy<0.36, "diffuse wet atmosphere")
 	check_visibility(scene)
+	# Exercise the desktop sky path as well as the preset sweep.
+	scene.atmo.set_view_dist(280.0)
+	for kind in ["snow","rain"]:
+		var last_end := INF
+		for amount in [0.1,0.5,1.0]:
+			scene.atmo.set_sky({"month":1,"weather":kind,"precipitation":amount,"overcast":0.95,"snow":0.8})
+			expect(scene.env.fog_depth_begin>=480.0,kind+" district foreground")
+			expect(scene.env.fog_depth_end<last_end,kind+" responds to precipitation")
+			expect(scene.env.fog_density<=0.69 and scene.env.fog_height_density==0.0,kind+" avoids stacked haze")
+			last_end = scene.env.fog_depth_end
+	scene.atmo.set_view_dist(285.0)
+	expect(scene.env.fog_depth_begin>=505.0,"small zoom tracks focus")
 	bench.free()
 	print("LIGHT failures=", failures)
 	quit(1 if failures else 0)
@@ -328,5 +340,10 @@ func check_visibility(scene) -> void:
 						scene.atmo.set_view_dist(dist)
 						expect(e.fog_depth_begin>=0.0 and e.fog_depth_end>e.fog_depth_begin,label+" range "+str(dist))
 						expect(e.fog_density<=1.0 and e.fog_density>=0.0,label+" density "+str(dist))
+						if weather!="fog":
+							expect(e.fog_depth_begin>=dist+200.0,label+" clear beyond focus")
+							expect(e.fog_depth_end-e.fog_depth_begin>=2000.0,label+" gradual skyline falloff")
+						elif dist==0.0:
+							expect(e.fog_depth_end<500.0,label+" deliberate street fog")
 						checked+=1
 	print("Visibility cases ",checked)

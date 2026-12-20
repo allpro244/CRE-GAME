@@ -53,7 +53,8 @@ import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame
 import type { TownRequest } from "@/state/townWorker";
 import { monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
-import { runAction } from "@/state/nativeActions";
+import { actionWaiting, runAction as dispatchAction } from "@/state/nativeActions";
+import { pendingNativeReads } from "@/state/nativeReads";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "zoning" | "leases" | "vacancy" | "pencils" | "listings";
@@ -1056,6 +1057,13 @@ function tickEnd() {
   if (ticks === 0) useStore.setState({ ticking: false });
 }
 
+// Refuse a write before it can replace the span's native state. The store's
+// ordinary write guard would only see it after the reply.
+const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
+  if (useStore.getState().advancing) throw HELD;
+  return dispatchAction(fn, args, parcels, adjacency);
+};
+
 function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState> {
   return (set, get, api) => {
     const raw = set as (p: unknown, replace?: boolean) => void;
@@ -1386,12 +1394,18 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       if (monthInFlight && !get().advancing) await monthInFlight;
       const { game, parcels, bbls, adjacency, advancing } = get();
       if (!game || !parcels || game.gameOver || advancing) return;
+      if (actionWaiting()) { toast("Wait for the current action to finish.", "err"); return; }
       set({ advancing: true });
       tickStart();
       try {
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
+          await pendingNativeReads();
           r = await spanOffThread(game, parcels, bbls, adjacency, 12, get().cardSeen);
+        } catch (error) {
+          console.error("Advance failed", error);
+          toast("Advance stopped. Your previous month is still open.", "err");
+          return;
         } finally {
           tickEnd();
         }
@@ -1422,12 +1436,18 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       if (monthInFlight && !get().advancing) await monthInFlight;
       const { game, parcels, bbls, adjacency, advancing } = get();
       if (!game || !parcels || game.gameOver || advancing) return;
+      if (actionWaiting()) { toast("Wait for the current action to finish.", "err"); return; }
       set({ advancing: true });
       tickStart();
       try {
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
+          await pendingNativeReads();
           r = await spanOffThread(game, parcels, bbls, adjacency, 36, get().cardSeen);
+        } catch (error) {
+          console.error("Advance failed", error);
+          toast("Advance stopped. Your previous month is still open.", "err");
+          return;
         } finally {
           tickEnd();
         }

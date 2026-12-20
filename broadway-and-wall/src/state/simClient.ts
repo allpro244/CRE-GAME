@@ -84,8 +84,20 @@ export async function spanOffThread(s: GameState, parcels: ParcelTable, bbls: st
   needEngine();
   dropNativeGuess();
   const t0 = performance.now();
-  const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, lane0, adoptInPage);
+  // Bridge waits include queueing and Godot polling. Keep them distinct from CPU time.
+  let runWait = 0, stopWait = 0, stateWait = 0, stateChars = 0;
+  const timed: EngineCall = async (name, ...args) => {
+    const start = performance.now();
+    const result = await lane0(name, ...args);
+    const elapsed = performance.now() - start;
+    if (name === "month_run_held") runWait += elapsed;
+    if (name === "iface_call") stopWait += elapsed;
+    if (name === "state_held") { stateWait += elapsed; stateChars += result.length; }
+    return result;
+  };
+  const r = await nativeSpan(s, parcels, bbls, adjacency, cap, seen, timed, adoptInPage);
   where = "native";
-  engineLog({ t: "eng-month", where: "native", months: r.months, month: r.s.month, ms: Math.round(performance.now() - t0) });
+  engineLog({ t: "eng-month", where: "native", months: r.months, month: r.s.month,
+    run_wait_ms: Math.round(runWait), stop_wait_ms: Math.round(stopWait), state_wait_ms: Math.round(stateWait), state_chars: stateChars, ms: Math.round(performance.now() - t0) });
   return r;
 }

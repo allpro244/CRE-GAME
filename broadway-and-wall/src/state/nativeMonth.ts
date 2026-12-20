@@ -31,8 +31,10 @@ export function forgetLaneTown(lane: number): void { towns.delete(lane); laneGen
  * played last, or the state the last action left held. A month or action from that very object sends nothing in again.
  */
 let heldPage: GameState | null = null;
+// A screen fill, load or action can replace lane 0 while a span is awaiting a reply.
+let holdRevision = 0;
 let table: [string, string, string][] | null = null;
-export const nativeHeld = { get: (): GameState | null => heldPage, set: (s: GameState | null): void => { heldPage = s; } };
+export const nativeHeld = { get: (): GameState | null => heldPage, set: (s: GameState | null): void => { holdRevision++; heldPage = s; } };
 /** Lane 0's town loaded as a month loads it (playText), for a call between months. */
 export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall): Promise<void> {
   const town = towns.get(0), gen = laneGen.get(0) ?? 0;
@@ -184,17 +186,45 @@ export async function nativeSpan(
     await ok(call("state_hold", JSON.stringify(s, replacer)), "state_hold");
     heldPage = s;
   }
-  const rule = await heldRead(call, "stopRuleData", [seen ? [...seen] : null]) as StopRuleData;
-  let cur = s, text: string | null = null;
-  // the span's last state goes to `onState` once, as it ends
-  const end = <T>(r: T): T => { if (text !== null && onState) onState(cur, text); return r; };
-  for (let i = 1; i <= cap; i++) {
-    const r = await monthText(cur, parcels, bbls, adjacency, call, false);
-    if (!r) break;
-    cur = r.s; text = r.text;
-    const fresh = await heldRead(call, "stopAt", [rule]) as AttentionItem | null;
-    if (fresh) return end({ s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical });
-    if (cur.gameOver) return end({ s: cur, months: i, reason: null });
+  const town = towns.get(0);
+  const revision = holdRevision;
+  heldPage = null;
+  const checkLane = () => {
+    if (holdRevision !== revision || towns.get(0) !== town || heldPage !== null) {
+      throw new Error("The native state changed during advance");
+    }
+  };
+  try {
+    // stopAt always includes a new "over" card on game over (attention.rs).
+    // If a save already marked it seen, restore the previous silent stop below.
+    const rule = await heldRead(call, "stopRuleData", [seen?.filter(key => key !== "over") ?? null]) as StopRuleData;
+    checkLane();
+    // The runner updates its own parcel table. No page code needs the intermediate
+    // states. Preserve every tick and every stop check, including the last one.
+    for (let i = 1; i <= cap; i++) {
+      const tick = JSON.parse(await ok(call("month_run_held", "{}"), "month_run_held")) as { at: number | null };
+      checkLane();
+      if (tick.at !== null) throw new Error(`native span stopped at entry ${tick.at}`);
+      const fresh = await heldRead(call, "stopAt", [rule]) as AttentionItem | null;
+      checkLane();
+      if (!fresh && i < cap) continue;
+      const text = await ok(call("state_held", ""), "state_held");
+      checkLane();
+      const cur = await finishNativeMonth(text, s, parcels, bbls, call);
+      checkLane();
+      if (cur.month !== s.month + i) throw new Error("Unexpected native month");
+      heldPage = cur;
+      onState?.(cur, text);
+      if (fresh && !(fresh.key === "over" && seen?.includes("over"))) {
+        return { s: cur, months: i, reason: fresh.label, key: fresh.key, critical: fresh.critical };
+      }
+      return { s: cur, months: i, reason: null };
+    }
+    return { s, months: 0, reason: null };
+  } catch (error) {
+    // Even an abandoned turn can have cut lots. Never reuse its table.
+    heldPage = null;
+    forgetLaneTown(0);
+    throw error;
   }
-  return end({ s: cur, months: cap, reason: null });
 }

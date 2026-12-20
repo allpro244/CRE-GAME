@@ -27,28 +27,29 @@ $script:failed = $false
 $dir = Join-Path (Get-Location) "bench-$stamp"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
-Write-Host "Reading CPU, memory and GPU information before launching the game..."
-# ---------------------------------------------------------------- this PC
-$sys = [ordered]@{}
-try {
-  $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-  $sys.cpu = $cpu.Name; $sys.cores = $cpu.NumberOfCores; $sys.threads = $cpu.NumberOfLogicalProcessors; $sys.cpu_max_mhz = $cpu.MaxClockSpeed
-  $cs = Get-CimInstance Win32_ComputerSystem
-  $sys.ram_gb = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-  $sys.ram_sticks = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { "{0} GB {1} MT/s" -f [math]::Round($_.Capacity / 1GB), $_.Speed })
-  $sys.gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { [ordered]@{ name = $_.Name; driver = $_.DriverVersion; mode = "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) @ $($_.CurrentRefreshRate) Hz" } })
-  $os = Get-CimInstance Win32_OperatingSystem
-  $sys.os = "$($os.Caption) $($os.Version) build $($os.BuildNumber)"
-  $sys.power_plan = (powercfg /getactivescheme) -join " "
-  $sys.disk = @(Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) $($_.MediaType) $([math]::Round($_.Size / 1GB)) GB" })
-  $wv = Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue
-  $sys.webview2 = $wv.pv
-} catch { $sys.error = "$_" }
-$smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
-if (-not $smi -and (Test-Path "C:\Windows\System32\nvidia-smi.exe")) { $smi = "C:\Windows\System32\nvidia-smi.exe" }
-if ($smi) { $sys.nvidia = (& $smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
-$sys | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dir "pc.json") -Encoding UTF8
-Write-Host "This PC:" ($sys | ConvertTo-Json -Depth 4)
+# Collect static inventory after timing. A slow Windows storage query
+# must never prevent the game from launching.
+function Write-Inventory {
+  Write-Host "Collecting hardware details for the results ZIP..."
+  $sys = [ordered]@{}
+  try {
+    $cpu = Get-CimInstance -OperationTimeoutSec 5 -ClassName Win32_Processor | Select-Object -First 1
+    $sys.cpu = $cpu.Name; $sys.cores = $cpu.NumberOfCores; $sys.threads = $cpu.NumberOfLogicalProcessors; $sys.cpu_max_mhz = $cpu.MaxClockSpeed
+    $cs = Get-CimInstance -OperationTimeoutSec 5 -ClassName Win32_ComputerSystem
+    $sys.ram_gb = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+    $sys.ram_sticks = @(Get-CimInstance -OperationTimeoutSec 5 -ClassName Win32_PhysicalMemory | ForEach-Object { "{0} GB {1} MT/s" -f [math]::Round($_.Capacity / 1GB), $_.Speed })
+    $sys.gpus = @(Get-CimInstance -OperationTimeoutSec 5 -ClassName Win32_VideoController | ForEach-Object { [ordered]@{ name = $_.Name; driver = $_.DriverVersion; mode = "$($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) @ $($_.CurrentRefreshRate) Hz" } })
+    $os = Get-CimInstance -OperationTimeoutSec 5 -ClassName Win32_OperatingSystem
+    $sys.os = "$($os.Caption) $($os.Version) build $($os.BuildNumber)"
+    $sys.power_plan = (powercfg /getactivescheme) -join " "
+    $sys.disk = @(Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) $($_.MediaType) $([math]::Round($_.Size / 1GB)) GB" })
+    $wv = Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -ErrorAction SilentlyContinue
+    $sys.webview2 = $wv.pv
+  } catch { $sys.error = "$_" }
+  if ($smi) { $sys.nvidia = (& $smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
+  $sys | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dir "pc.json") -Encoding UTF8
+  Write-Host "This PC:" ($sys | ConvertTo-Json -Depth 4)
+}
 
 # ---------------------------------------------------------------- one run, sampled
 function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
@@ -60,6 +61,10 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
   Write-Host "== $name : $Exe $($all -join ' ')" -ForegroundColor Cyan
   Write-Host "   (leave the mouse off the game window; the run ends by itself, at most $limitMin min)"
   $p = Start-Process -FilePath $Exe -ArgumentList $all -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
+  Write-Host "Game process $($p.Id) started. Waiting for the city to load..."
+  Write-Host "Log: $log"
+  $script:smi = (Get-Command nvidia-smi.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  if (-not $smi -and (Test-Path "C:\Windows\System32\nvidia-smi.exe")) { $script:smi = "C:\Windows\System32\nvidia-smi.exe" }
   "unix_ms,game_ws_mb,game_private_mb,game_cpu_pct,webview_ws_mb,webview_private_mb,webview_cpu_pct,webview_procs,gpu_util_pct,gpu_mem_mb,gpu_clock_mhz,gpu_power_w,sys_cpu_pct" | Set-Content $samples
   $ncpu = [Environment]::ProcessorCount
   $last = @{}; $lastT = [DateTime]::UtcNow
@@ -102,6 +107,7 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
       Stop-Process -Id $p.Id -Force; break
     }
     $tail = Get-Content $log -Tail 1 -ErrorAction SilentlyContinue
+    if (-not $tail) { Write-Host ("Waiting for game output... {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds) }
     if ($tail) { Write-Host ("   {0,5:N0} s  {1}" -f ((Get-Date) - $t0).TotalSeconds, ($tail.Substring(0, [Math]::Min(110, $tail.Length)))) }
   }
   try {
@@ -129,6 +135,7 @@ if ($Quick) {
   if (-not $Only -or $Only -eq "baseline") { Run-Bench "city-young-rust" @($size, "--pcbench-size=city", "--pcbench-dev=village", "--pcbench-cam=quick", "--pcbench-years=1") 60 }
 }
 
+try { Write-Inventory } catch { Write-Warning "Hardware inventory unavailable: $_" }
 $zip = "$dir.zip"
 Compress-Archive -Path "$dir\*" -DestinationPath $zip -Force
 Write-Host ""

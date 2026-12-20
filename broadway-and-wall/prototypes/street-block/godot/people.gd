@@ -862,7 +862,9 @@ func _step(delta: float) -> void:
 	for b in crowd.size():
 		for l in 3:
 			var mi: MultiMeshInstance3D = crowd[b][l]
-			mi.multimesh.buffer = bufs[b][l]
+			# A zero count still hides the previous frame's instances.
+			if cnt[b][l] > 0:
+				mi.multimesh.buffer = bufs[b][l]
 			mi.multimesh.visible_instance_count = cnt[b][l]
 			mi.custom_aabb = box
 
@@ -1071,7 +1073,8 @@ func _load_crowd(path: String) -> bool:
 			mm.use_custom_data = true
 			mm.use_colors = true          # see traffic.gd: the GL renderer wants both
 			mm.mesh = meshes["%s|%d" % [key, 2 - l]]
-			mm.instance_count = MAX_PEOPLE
+			# _flush caps these across all outfits, so no one outfit can exceed them.
+			mm.instance_count = [NEAR_MAX, MID_MAX, MAX_PEOPLE][l]
 			mm.visible_instance_count = 0
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
@@ -1080,7 +1083,7 @@ func _load_crowd(path: String) -> bool:
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED   # moving: not in the GI's static scene (flow.gd)
 			add_child(mi)
 			row_mi.append(mi)
-			var bb := PackedFloat32Array(); bb.resize(MAX_PEOPLE * 20)
+			var bb := PackedFloat32Array(); bb.resize(mm.instance_count * 20)
 			row_buf.append(bb)
 		by_sex[sex].append(crowd.size())
 		bucket_name.append(key)

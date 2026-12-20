@@ -1,9 +1,16 @@
 @echo off
-setlocal
-pushd "%~dp0" || exit /b 1
-echo Great City / Metropolis - native engine - Low through Ultra
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\bench.ps1" -Only rust
+setlocal DisableDelayedExpansion
+pushd "%~dp0" || goto missing
+if not exist "bench.ps1" goto missing
+if not exist "GodotPanelsTest.exe" goto missing
+echo Great City / Metropolis - Low through Ultra - about 10-15 minutes
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%CD%\bench.ps1" -Graphics
 set "result=%errorlevel%"
 popd
 pause
 exit /b %result%
+
+:missing
+echo Choose Extract All on the downloaded ZIP, then open Benchmark.cmd in the extracted folder.
+pause
+exit /b 1

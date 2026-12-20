@@ -14,6 +14,7 @@
 # Everything lands in a folder bench-<date>, zipped as bench-<date>.zip: send that file back.
 param(
   [switch]$Quick,
+  [switch]$Graphics,
   [int]$Seed = 20261216,
   [string]$Exe = ".\GodotPanelsTest.exe",
   [string]$Only = ""          # run just one of: rust, ts, baseline
@@ -110,6 +111,10 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
       throw "Incomplete startup or interrupted run. See $log"
     }
     if ($result.cfg.cam -ne "none" -and -not $result.page.camera.Count) { throw "No camera passes were recorded." }
+    if ($Graphics) {
+      if ($result.page.camera.Count -lt 24) { throw "Only $($result.page.camera.Count) camera passes completed." }
+      Write-Host "   $($result.page.camera.Count) of 36 camera passes saved."
+    }
     Write-Host "   saved $json" -ForegroundColor Green
   } catch {
     $script:failed = $true
@@ -118,7 +123,9 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
 }
 
 $size = "--pcbench-seed=$Seed"
-if ($Quick) {
+if ($Graphics) {
+  Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=graphics", "--pcbench-secs=13", "--pcbench-years=0") 15
+} elseif ($Quick) {
   if (-not $Only -or $Only -eq "rust") { Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-years=1,10") 120 }
   if (-not $Only -or $Only -eq "ts") { Run-Bench "great-metropolis-ts" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,10", "--ts-engine", "--ts-page") 120 }
   if (-not $Only -or $Only -eq "baseline") { Run-Bench "city-young-rust" @($size, "--pcbench-size=city", "--pcbench-dev=village", "--pcbench-cam=quick", "--pcbench-years=1") 40 }

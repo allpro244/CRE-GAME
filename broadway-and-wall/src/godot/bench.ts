@@ -141,6 +141,11 @@ async function script(send: (m: object) => void): Promise<void> {
     runSeed: benchRunSeed(), maxMin: num("bmax", 240), rust: P.get("rust") !== "off",
     qs: (P.get("bq") ?? "").split(",").filter(Boolean),   // only these qualities (the last one for the parts and the hero)
   };
+  if (cfg.cam === "graphics") {
+    cfg.years = [];
+    cfg.maxMin = 13.5;
+    cfg.secs = 13; // paired diagnostics, main passes use one complete camera cycle each
+  }
   const out: Record<string, unknown> & { log: string[] } = { cfg, log: [], errors: [] as string[] };
   (window as unknown as { __bench?: unknown }).__bench = out;   // the run so far (F12: __bench.log)
   const T = performance.now();
@@ -179,7 +184,7 @@ async function script(send: (m: object) => void): Promise<void> {
     const done = waitFor((m) => m.t === "bench-done" && m.id === id, (secs + 60) * 1000);
     send({ t: "bench-cam", id, pass, q, secs, off });
     const g = await done;
-    const res = { pass, q, off, page: close(w), godot: g?.stats ?? null };
+    const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null };
     setTimeout(saveSoFar, 0);
     return res;
   };
@@ -236,7 +241,35 @@ async function script(send: (m: object) => void): Promise<void> {
     "sdfgi", "volfog", "ssil", "ssr", "ssao", "glow"];   // the last six: the lighting effects (atmosphere.gd set_tier)
   const cams: unknown[] = [];
   out.camera = cams;
-  if (cfg.cam !== "none") {
+  if (cfg.cam === "graphics") {
+    // 438 seconds of full-quality cycles, then 156 seconds of comparisons.
+    // The 15 minute launcher limit includes process startup, settling and saving.
+    const plan: [string, string, number, string[]][] = [];
+    for (const q of QS) {
+      for (const [pass, seconds] of Object.entries({ pan: 16, zoom: 12, orbit: 15, flylow: 30 })) {
+        plan.push([pass, q, seconds, []]);
+      }
+    }
+    for (const [q, pass, ...parts] of [
+      ["high", "flylow", "life"],
+      ["ultra", "flylow", "shadows", "sdfgi"],
+      ["ultra", "pan", "buildings", "streets", "shadows"],
+    ]) {
+      for (const part of ["", ...parts, ""]) plan.push([pass, q, cfg.secs, part ? [part] : []]);
+    }
+    out.planned_passes = plan.length;
+    for (const [pass, q, seconds, off] of plan) {
+      if (performance.now() - T + (seconds + 2) * 1000 > cfg.maxMin * 60000) {
+        out.time_limited = true;
+        say("Saving completed passes at the graphics time limit");
+        break;
+      }
+      say("Camera " + (cams.length + 1) + "/" + plan.length + " " + pass + " " + q + (off.length ? " without " + off[0] : ""));
+      const result = await cam(pass, q, seconds, off);
+      if (!result.godot) throw Error("Missing camera measurements for " + pass + " " + q);
+      cams.push(result);
+    }
+  } else if (cfg.cam !== "none") {
     const quick = cfg.cam === "quick";
     const secs = quick ? Math.min(cfg.secs, 15) : cfg.secs;
     const qs = cfg.qs.length ? cfg.qs : quick ? ["high", "ultra"] : QS;

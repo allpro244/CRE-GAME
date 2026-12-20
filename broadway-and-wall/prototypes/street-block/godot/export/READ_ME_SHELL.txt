@@ -24,8 +24,7 @@ To play the months in the page's TypeScript instead, start it from a command pro
   GodotPanelsTest.exe -- --ts-engine
 Add --ipc-log to print the messages.
 
-The PC benchmark (BENCH.md): the game times itself on this PC and writes one zip to send back.
-Double-click Benchmark.cmd for Great City / Metropolis, native engine, all six graphics settings.
-For the shorter test, run this in PowerShell in this folder:
-  powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Only rust -Quick
+Graphics benchmark (about 10-15 minutes)
+Use Extract All first. In the extracted folder double-click Benchmark.cmd.
+Great City / Metropolis runs on the native engine at Low through Ultra.
 Keep the game in front and the mouse off it. Send bench-<date>.zip after DONE or INCOMPLETE.

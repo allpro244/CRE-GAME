@@ -17,7 +17,7 @@ export default function DemandKey() {
     <div className="map-key" role="note" aria-label="Demand lens key">
       <div className="map-key-head">
         <span><b>Demand</b>{scale.length > 2 && " · rank and score in this town"}</span>
-        {hasStations && <label title="Show schematic connections between stations">
+        {hasStations && <label title="Show street routes and hover over a station for its lines and relative transit weight">
           <input type="checkbox" checked={showTransit}
             onChange={e => useStore.setState({ demandTransit: e.target.checked })} />
           Transit lines

@@ -3320,7 +3320,7 @@ func _vacant_items(bbl: String, paths: Array, ground: Array, mode := 1) -> Array
 		for m in mats:
 			var an := hsh(c.x + m, seed_, 144) * TAU
 			var q := c + Vector2(cos(an), sin(an)) * rad * 0.55 * sqrt(hsh(c.y, seed_ + m, 145))
-			if Geometry2D.is_point_in_polygon(q, lot):
+			if Geometry2D.is_point_in_polygon(q, lot) and _edge_dist(q,lot)>0.6 and not on_path.call(q):
 				items.append(["grassmat", Transform3D(Basis(Vector3.UP, an).scaled(Vector3(1.0 + 0.5 * hsh(q.x, q.y, 146), 1.0, 1.0 + 0.5 * hsh(q.y, q.x, 147))), g3(q.x, q.y, z)), Color(0.2 + 0.08 * hsh(q.x, q.y, 148), 0.3, 0.09)])
 		var count := int(rad * rad * 1.6)
 		for j in count:
@@ -3328,7 +3328,7 @@ func _vacant_items(bbl: String, paths: Array, ground: Array, mode := 1) -> Array
 			# the blob's edge wanders: 0.6-1.0 of the radius by the angle
 			var edge := rad * (0.6 + 0.4 * (0.5 + 0.5 * sin(an * 3.0 + seed_) * cos(an * 2.0 + seed_ * 1.7)))
 			var p := c + Vector2(cos(an), sin(an)) * edge * sqrt(hsh(c.y + j * 0.53, c.x, 150))
-			if Geometry2D.is_point_in_polygon(p, lot) and not on_path.call(p):
+			if Geometry2D.is_point_in_polygon(p, lot) and _edge_dist(p,lot)>0.25 and not on_path.call(p):
 				tuft.call(p, 0.55 + 0.7 * hsh(p.x, p.y, 151))
 	for i in n:
 		var a: Vector2 = lot[i]; var b: Vector2 = lot[(i + 1) % n]
@@ -3340,7 +3340,11 @@ func _vacant_items(bbl: String, paths: Array, ground: Array, mode := 1) -> Array
 		var s := 1.0 + 3.0 * hsh(a.x, b.y, 152)
 		while s < L - 1.0:
 			var rad := 1.2 + 1.6 * hsh(a.x + s, a.y, 153)
-			patch.call(a + t * s + inn * (rad * 0.8 + 0.3), rad, s)
+			var offset := rad*0.8+0.3
+			if mode>=2:
+				rad *= 0.78
+				offset = 0.45+rad*0.38
+			patch.call(a+t*s+inn*offset,rad,s)
 			s += rad * 2.0 + 1.5 + 5.0 * hsh(a.y, a.x + s, 154)
 	var area := absf(W._area(lot))
 	for k in (0 if mode>=2 else int(clampf(area / (80.0 if mode==0 else 160.0), 2.0, 18.0))):
@@ -3460,6 +3464,24 @@ func _mark(bbl: String) -> void:
 		call_deferred("_flush_yards")
 
 
+# Four signed distances in metres, interpolated in the existing cell batch.
+# Hull edges avoid extending a concave notch across the middle of the site.
+static func _verge(poly: PackedVector2Array) -> Array:
+	var hull := Geometry2D.convex_hull(poly)
+	var sides := []
+	for i in hull.size()-1:
+		var e := hull[i+1]-hull[i]
+		sides.append([hull[i],-e.normalized().orthogonal(),e.length_squared()])
+	sides.sort_custom(func(a,b): return a[2]>b[2])
+	var coords := []
+	for p in poly:
+		var dist := Vector4(500,500,500,500)
+		for j in mini(4,sides.size()):
+			dist[j]=absf((p-sides[j][0]).dot(sides[j][1]))
+		coords.append(dist)
+	return coords
+
+
 func _flush_yards() -> void:
 	_flush_queued = false
 	var in_cell := {}       # cell -> the dressed lots in it (one pass, not a pass a cell)
@@ -3491,6 +3513,7 @@ func _flush_yards() -> void:
 				var frame: Transform2D = yards[bbl].get("frame",Transform2D.IDENTITY)
 				var gm = _M["grass"] if which == "lawn" else (_M["vacant"] if which == "vacant" else _M["plazastone"])
 				for poly in yards[bbl].get(which, []):
+					var verge := _verge(poly) if which=="vacant" else []
 					var tri := Geometry2D.triangulate_polygon(poly)
 					for k in range(0, tri.size() - 2, 3):
 						var a: Vector2 = poly[tri[k]]; var b: Vector2 = poly[tri[k + 1]]; var c2: Vector2 = poly[tri[k + 2]]
@@ -3498,8 +3521,16 @@ func _flush_yards() -> void:
 							var y := KERB_H+0.018
 							var reach := Vector2(yards[bbl].reach,yards[bbl].condition)
 							lmb.tri(gm,g3(a.x,a.y,y),g3(b.x,b.y,y),g3(c2.x,c2.y,y),Vector3.UP,frame*a,frame*b,frame*c2,reach)
+						elif which=="vacant":
+							var u: Vector4 = verge[tri[k]]
+							var v: Vector4 = verge[tri[k+1]]
+							var w: Vector4 = verge[tri[k+2]]
+							var z := KERB_H+0.004
+							lmb.tri(gm,g3(a.x,a.y,z),g3(b.x,b.y,z),g3(c2.x,c2.y,z),Vector3.UP,
+								Vector2(u.x,u.y),Vector2(v.x,v.y),Vector2(w.x,w.y),Vector2(u.z,u.w),
+								Color(yards[bbl].mode/3.0,0,0),Vector2(v.z,v.w),Vector2(w.z,w.w))
 						else:
-							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP,a,b,c2,Vector2(yards[bbl].get("mode",1),0))
+							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
 						any = true
 		for bbl in in_cell.get(cell, []):
 			for pl in yards[bbl].get("paths", []):

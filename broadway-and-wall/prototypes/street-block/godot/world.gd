@@ -165,12 +165,13 @@ class MB:
 			a0.push_back(c0.r); a0.push_back(c0.g); a0.push_back(c0.b); a0.push_back(c0.a)
 			a1.push_back(c1.r); a1.push_back(c1.g); a1.push_back(c1.b); a1.push_back(c1.a)
 
-	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE) -> void:
+	func tri(mat, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, uv2 := Vector2.ZERO, col := Color.WHITE, uv2b = null, uv2c = null) -> void:
 		var s := _sp(mat, a)
 		# Godot's front faces wind clockwise: the cross product points away from the viewer
 		if (b - a).cross(c - a).dot(n) > 0.0:
 			var t := b; b = c; c = t
 			var tu := ub; ub = uc; uc = tu
+			var t2 = uv2b; uv2b = uv2c; uv2c = t2
 		# push_back, not append_array([...]): no temporary Array per triangle (a third of build time)
 		var v: PackedVector3Array = s["v"]
 		var vn: PackedVector3Array = s["n"]
@@ -180,7 +181,7 @@ class MB:
 		v.push_back(a); v.push_back(b); v.push_back(c)
 		vn.push_back(n); vn.push_back(n); vn.push_back(n)
 		vu.push_back(ua); vu.push_back(ub); vu.push_back(uc)
-		vu2.push_back(uv2); vu2.push_back(uv2); vu2.push_back(uv2)
+		vu2.push_back(uv2); vu2.push_back(uv2 if uv2b==null else uv2b); vu2.push_back(uv2 if uv2c==null else uv2c)
 		vc.push_back(col); vc.push_back(col); vc.push_back(col)
 
 	# a quad as two triangles: the winding is checked once for both (they share the plane), and

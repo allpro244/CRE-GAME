@@ -10,6 +10,19 @@ func _initialize() -> void:
 	s.W=w
 	w.streets=s
 	var lot := Streets._rect(Vector2.ZERO,Vector2.RIGHT,60,45)
+	# Interpolated distances must agree across the diagonal, and travel
+	# with their vertices when the mesh builder reverses a triangle.
+	var coords := Streets._verge(lot)
+	assert(coords.size()==4)
+	var center: Vector4 = (coords[0]+coords[2])*0.5
+	assert(center.is_equal_approx((coords[1]+coords[3])*0.5))
+	assert(is_equal_approx(center[center.min_axis_index()],22.5))
+	var mb = World.MB.new()
+	var mat := StandardMaterial3D.new()
+	mb.tri(mat,Vector3.ZERO,Vector3.RIGHT,Vector3.FORWARD,Vector3.UP,
+		Vector2.ZERO,Vector2.RIGHT,Vector2.UP,Vector2.ZERO,Color.WHITE,Vector2.RIGHT,Vector2.UP)
+	assert(mb.surf[mat].uv==mb.surf[mat].uv2)
+	assert(mb.surf[mat].uv2[1]==Vector2.UP)
 	w.lot_ring["x"]=lot
 	var walk := Streets._rect(Vector2(-1,-3),Vector2.RIGHT,62,3)
 	for i in 2: s.sw_cells[Vector2i(i,-1)]=[[walk]]

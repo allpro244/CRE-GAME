@@ -7,7 +7,7 @@
 //   COLOR   = the building's wall colour (linear); a = flags: bit 6 party wall (no windows),
 //             bit 5 the wall looks onto the street, bit 4 a corner building
 //   CUSTOM0 = (family id, ground floor kind, door position along the wall in m or -1, seed 0..1 plus 2 for Blender surrounds and 4 for offices)
-//   CUSTOM1 = (trim colour rgb, wear 0..1)
+//   CUSTOM1 = (trim colour rgb, wear 0..1 + 2 per upkeep band)
 // and the family's numbers sit in the uniform tables fam_* (world.gd FAMS fills them), so a new
 // family is a row in world.gd, not a new material.
 //
@@ -2534,7 +2534,8 @@ void fragment() {
 	float wall_seed = v_c0.w - (c.office_use ? 4.0 : 0.0);
 	c.fitted = fam_fixed < 0 && wall_seed > 1.5;
 	c.seed = wall_seed - (c.fitted ? 2.0 : 0.0);
-	c.wear = v_c1.a;
+	float grade_band = floor(v_c1.a*0.5);
+	c.wear = v_c1.a-2.0*grade_band;
 	vec3 trim_in = v_c1.rgb;
 	if (fam_fixed >= 0) { c.gk = 0; c.door_at = -1.0; c.seed = fract(top * 0.137); c.wear = 0.3; trim_in = vec3(0.75, 0.72, 0.66); }
 	// One coating per building. Keep the family palette, with a small
@@ -2613,10 +2614,10 @@ void fragment() {
 	float grime = 0.3 + 0.6 * c.wear;
 	float big = wall_noise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
 	float streak = wall_noise(vec2(m.x * 1.9 + c.seed * 11.0, m.y * 0.07));
-	// grime: splash at the foot (darkest in the first half metre), long streaks, soot under the cornice
+	// Long streaks and soot under the cornice. Ground contact follows below.
 	float soot = wall_noise(vec2(m.x * 0.9 + c.seed * 7.0, m.y * 0.25));
 	float shed_k = (int(FC.x) == K_MIDC || int(FC.x) == K_RIBBON || int(FC.x) == K_METAL || int(FC.x) == K_CONTEMP) ? 0.33 : 1.0;   // panels shed streaks
-	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
+	float dirt = grime * (0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
 		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
 	// Cast concrete, not glass or trim. Tie holes sit inside the
 	// form panels. Weathering follows the completed facade's own wear.
@@ -2988,6 +2989,33 @@ void fragment() {
 	// quoins read from any distance: over the near detail and the far average alike
 	vec4 qn = quoin(c);
 	if (qn.a > 0.0) { R.alb = qn.rgb; R.nm = vec3(0.5, 0.5, 1.0); R.rough = 0.8; R.metal = 0.0; R.emi = vec3(0.0); R.spec = 0.5; }
+	// Ground contact: local splash, rising damp and mineral deposits on
+	// stone. Resolve the ground-floor material first: dressed plinths
+	// replace the underlying wall in detail(). Skip glass and doors.
+	bool entrance = (c.gk==G_DOOR || c.gk==G_LOBBY) && c.door_at>=0.0 && abs(m.x-c.door_at)<1.4;
+	bool opaque_base = R.rough>=0.44 && R.metal<0.35 && R.spec<0.65;
+	bool siding = c.kind==K_METAL && c.gk==G_NONE && c.py<c.y0;
+	if (m.y<1.65 && fam_fixed<0 && !party && !entrance && (opaque_base || siding)) {
+		float upkeep = grade_band==1.0 ? 1.14 : (grade_band==2.0 ? 0.83 : (grade_band==3.0 ? 0.71 : 1.0));
+		float damage = clamp(c.wear*upkeep,0.0,1.0);
+		float y = max(0.0,m.y-0.15);
+		vec2 speck = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*m;
+		float grain = 0.56*wall_noise(speck*vec2(24.0,31.0)+c.seed*29.0)
+			+ 0.44*wall_noise(m*vec2(51.0,43.0)+c.seed*13.0);
+		float bloom = wall_noise(m*vec2(0.73,2.1)+c.seed*17.0);
+		float edge = (0.14+damage*(0.18+0.55*bloom+0.19*soot))*(0.88+0.24*grain);
+		float wet = (1.0-smoothstep(0.04,edge+0.14,y))*(0.44+0.38*bloom+0.18*grain);
+		float contact = 1.0-smoothstep(0.0,0.18,y);
+		float scale = 1.0-smoothstep(0.035,0.18,max(pixel_x,pixel_y));
+		float splash = smoothstep(0.46,0.81,grain)*(1.0-smoothstep(0.08,edge+0.44,y));
+		float intensity = (0.065+0.62*damage)*wet+0.11*contact+0.13*splash*damage*scale;
+		R.alb *= vec3(1.0)-vec3(0.91,1.0,1.09)*min(intensity,0.78);
+		if (cast_panel || li==7 || li<=2 || li==5 || li==11) {
+			float rim = 1.0-smoothstep(0.0,0.13,abs(y-edge*0.80));
+			float salts = rim*smoothstep(0.42,0.72,bloom)*grain*damage*scale;
+			R.alb = mix(R.alb,vec3(0.60,0.55,0.46),0.28*salts);
+		}
+	}
 	// rain: masonry and render darken and go glossy where they soak, darkest in streaks under
 	// sills and copings; glass gets droplets near the eye
 	if (city_wet > 0.0) {

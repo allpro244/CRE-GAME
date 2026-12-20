@@ -107,7 +107,9 @@ func run() -> void:
 	var panels := []
 	for quality in [
 		{"lobby":0.30,"grade":"C","facade":0.4,"facadeCondition":0.4},
+		{"lobby":0.95,"grade":"C","facade":0.4,"facadeCondition":0.4},
 		{"lobby":0.95,"grade":"A","facade":0.4,"facadeCondition":0.4},
+		{"lobby":0.95,"grade":"A","facade":0.4,"facadeCondition":0.4,"scaffold":true},
 		{"lobby":0.95,"grade":"A","facade":0.8,"facadeCondition":0.9}]:
 		quality.bbl="office"
 		city.set_finishes([quality])
@@ -115,7 +117,15 @@ func run() -> void:
 		city._volume(panel,city.lot_ring.office,0,21.3,"breuer",Color.WHITE,false,false,true,World.G_LOBBY,1981,"office",-1,true,true,false,true)
 		panels.append(panel.surf[city.wall_mat])
 	assert(panels[0].c1==panels[1].c1)
-	assert(panels[1].c1[3]>panels[2].c1[3])
+	assert(panels[2].c1==panels[3].c1)
+	assert(panels[1].c1[3]>=2 and panels[1].c1[3]<=3)
+	assert(panels[2].c1[3]>=4 and panels[2].c1[3]<=5)
+	for i in panels[1].c1.size():
+		if i%4==3:
+			assert(is_equal_approx(panels[1].c1[i]-2.0,panels[2].c1[i]-4.0))
+		else:
+			assert(panels[1].c1[i]==panels[2].c1[i])
+	assert(panels[3].c1[3]>panels[4].c1[3])
 	assert(panels[0].c0==panels[2].c0 and panels[0].v==panels[2].v)
 	print("PASS independent facade condition, lobby grade and class")
 	city.set_finishes([])

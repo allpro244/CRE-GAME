@@ -255,3 +255,7 @@ Controls from 847dd0260 and park-landscapes candidates. Godot 4.7.2 Compatibilit
 | New Falwold 42, 5df043190f01d41587b25ec26c20279d1bfacf3a818809426390d4448b0fcf09 | -357,-263,120,-432,-150,0 | [Original](/workspace/civic-before.png) · [Garden](/workspace/civic-winter.png) | 3174 → 3261 | 10,571,215 → 10,715,466 |
 
 The oval gained four visible entrances. The civic wings have paved surrounds and an offset fountain. [July view](/workspace/civic-summer.png) at -375,-237,93,-432,-150,0 shows the summer canopy. Extra local batches for borders, firs and lamps increase calls. Both controls and candidates exceeded the software renderer's 4096 shader instance limit. No Forward+, motion or Windows GPU verification. Next inspect the fir silhouettes and winter branch density close up, then pond-side layouts. See prototypes/street-block/PARKS.md in the game folder.
+
+### Shoreline pass
+
+New Falwold 42, same payload and settings as the civic review, eye -96,-185,190,-154,-18,0. [Before](/workspace/pond-before.png) at 4998e52bf and [after](/workspace/pond-garden.png). The new circuit follows the bank and links all four entrances. Added seating and grouped trees account for additional batches. The first pass showed depth stripes at distance. The final pass separates gravel from edging and caps the Compatibility lawn depth adjustment at 8.5 cm. The existing shader instance limit still applies. Next compare movement across the pond in Forward+.

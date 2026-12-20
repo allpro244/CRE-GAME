@@ -40,6 +40,16 @@ varying vec3 wp;
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// At district zoom Compatibility can quantize the lawn, pond and gravel
+	// to the same depth. Bias only the lawn away from the camera along its
+	// view ray, preserving the projected outline and the world texture frame.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	if (park_lawn > 0.5) {
+		float d = distance(CAMERA_POSITION_WORLD, wp);
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(wp - CAMERA_POSITION_WORLD, 0.0)).xyz
+			* min(0.085 / max(d, 1.0), d * 0.000002) * smoothstep(60.0, 140.0, d);
+	}
+#endif
 }
 
 float hash(vec2 p) {

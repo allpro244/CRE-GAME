@@ -2209,12 +2209,13 @@ func _plan_parks() -> void:
 	if W.bidx.is_empty():
 		W._bidx_build()
 	var water := []
-	for poly in P.ground.get("pond", []) + P.ground.get("stream", []):
-		var ring: PackedVector2Array = W._ring2(poly.r[0])
-		if ring.is_empty(): continue
-		var box := Rect2(ring[0],Vector2.ZERO)
-		for q in ring: box = box.expand(q)
-		water.append([box,ring])
+	for kind in ["pond","stream"]:
+		for poly in P.ground.get(kind, []):
+			var ring: PackedVector2Array = W._ring2(poly.r[0])
+			if ring.is_empty(): continue
+			var box := Rect2(ring[0],Vector2.ZERO)
+			for q in ring: box = box.expand(q)
+			water.append([box,ring,kind])
 	for poly in P.ground.get("park", []):
 		var garden := Garden.new()
 		if garden.plan(W,poly,water):

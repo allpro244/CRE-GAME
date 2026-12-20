@@ -7,6 +7,8 @@ var bounds: Rect2
 var centre: Vector2
 var axis: Vector2
 var loop: PackedVector2Array
+var pond := PackedVector2Array()
+var shore := PackedVector2Array()
 var walks: Array[PackedVector2Array] = []
 var buildings: Array[PackedVector2Array] = []
 var terraces := []
@@ -28,6 +30,8 @@ static func distance(q: Vector2, line: PackedVector2Array, closed := true) -> fl
 
 func clear(q: Vector2, margin: float) -> bool:
 	if not contains(q) or distance(q, ring) < margin:
+		return false
+	if not pond.is_empty() and (Geometry2D.is_point_in_polygon(q,pond) or distance(q,pond) < margin):
 		return false
 	for wall in buildings:
 		if Geometry2D.is_point_in_polygon(q, wall) or distance(q, wall) < margin:
@@ -85,7 +89,9 @@ func plan(world, poly: Dictionary, water: Array) -> bool:
 		return false
 	for wet in water:
 		if bounds.intersects(wet[0]) and not Geometry2D.intersect_polygons(ring, wet[1]).is_empty():
-			return false
+			if wet[2] != "pond" or not pond.is_empty() or flavour != "park":
+				return false
+			pond = wet[1]
 	var reach := 0.0
 	for x in range(floori(bounds.position.x/30), floori(bounds.end.x/30)+1):
 		for y in range(floori(bounds.position.y/30), floori(bounds.end.y/30)+1):
@@ -104,16 +110,19 @@ func plan(world, poly: Dictionary, water: Array) -> bool:
 			terraces.append_array(Geometry2D.intersect_polygons(apron, ring))
 	rng.seed = hash(centre)
 	# On elongated greens without landmarks, leave a long uninterrupted lawn.
-	if buildings.is_empty() and flavour == "park":
+	if buildings.is_empty() and flavour == "park" and pond.is_empty():
 		var shift := (_edge(axis)-centre).length() - radius
 		if shift > 6.0:
 			centre += axis * minf(shift * .45, radius * .55)
 			radius = distance(centre,ring)
 	var inset := clampf(radius * 0.32, 5.8, 10.0)
+	if not pond.is_empty(): inset = 7.0
 	var circuits := Geometry2D.offset_polygon(ring, -inset)
 	if circuits.size() != 1:
 		return false
 	loop = rounded(circuits[0])
+	if not pond.is_empty():
+		return _lakeside()
 	court = minf(radius - inset - 1.8, maxf(9.8, reach + 3.8))
 	if flavour == "market":
 		court = minf(radius - 2.0, maxf(11, reach + 2))
@@ -145,6 +154,95 @@ func plan(world, poly: Dictionary, water: Array) -> bool:
 	_groves()
 	if fountain.is_finite() and fountain != centre:
 		_fountain_beds()
+	return true
+
+# A lake takes the place of a civic court. Join the four gates to an independent
+# shore walk. Retain the original paths if either circuit would pinch the bank.
+func _lakeside() -> bool:
+	if not buildings.is_empty() or pond.size() < 3 or pond.size() > 128:
+		return false
+	var banks := Geometry2D.offset_polygon(pond, 5.8, Geometry2D.JOIN_ROUND)
+	if banks.size() != 1:
+		return false
+	shore = banks[0]
+	for p in shore:
+		if not Geometry2D.is_point_in_polygon(p,loop) or distance(p,loop) < 5.5:
+			return false
+	var lake := Vector2.ZERO
+	for p in pond: lake += p
+	lake /= pond.size()
+	if not Geometry2D.is_point_in_polygon(lake,pond):
+		return false
+	var longest := 0.0
+	var overlook := Vector2.ZERO
+	for i in 4:
+		var dir := axis.rotated(i*PI/2)
+		var gate := _edge(dir)
+		if not gate.is_finite(): return false
+		var start := Vector2.INF
+		for k in shore.size():
+			var hit = Geometry2D.segment_intersects_segment(lake,gate,shore[k-1],shore[k])
+			if hit != null and gate.distance_squared_to(hit) < gate.distance_squared_to(start):
+				start = hit
+		if not start.is_finite(): return false
+		var length := start.distance_to(gate)
+		var bend := start.direction_to(gate).orthogonal() * minf(12.0,length*.19)
+		var path := PackedVector2Array()
+		var steps := ceili(length/2.0)
+		for j in steps+1:
+			var t := float(j)/steps
+			var p := start.lerp(gate,t) + bend * sin(PI*t)
+			if (j < steps and not contains(p)) or distance(p,pond)<4.0:
+				return false
+			path.append(p)
+		walks.append(path)
+		if length > longest:
+			longest = length
+			overlook = path[steps/2]
+	# A shaded resting place on the longest approach.
+	if longest > 40 and clear(overlook,10) and distance(overlook,loop)>10:
+		centre = overlook
+		court = 7.5
+		_borders()
+	_groves()
+	# Small stands on the approach to the pond. Keep the middle of each lawn
+	# open and leave the shore clear for the benches below.
+	for path in walks:
+		if path.size() < 32: continue
+		for fraction in [.28,.72]:
+			var j := int(path.size()*fraction)
+			var tangent := path[j].direction_to(path[j+1])
+			var side := tangent.orthogonal() * (1.0 if fraction < .5 else -1.0)
+			for offset in [Vector2(-6,11),Vector2(1,9),Vector2(6,14),Vector2(-2,17)]:
+				var p: Vector2 = path[j] + tangent*offset.x + side*offset.y
+				if not clear(p,5) or not _off_walks(p,6) or distance(p,loop)<9 or distance(p,shore)<11:
+					continue
+				if not Geometry2D.is_point_in_polygon(p,loop) or p.distance_to(centre)<court+4:
+					continue
+				var tree := "tree_plane" if offset.x < 0 else "park_fir"
+				props.append([tree,p,rng.randf()*TAU,rng.randf_range(1.12,1.65)])
+	# Stagger seating and trees on the landward side. Keep sight lines from the
+	# benches to the pond open and leave the short banks free of furniture.
+	var run := 0.0
+	var next := 3.0
+	for i in shore.size():
+		var a := shore[i-1]
+		var b := shore[i]
+		var length := a.distance_to(b)
+		var n := a.direction_to(b).orthogonal()
+		if n.dot(a-lake)<0: n = -n
+		while next < run+length:
+			var q := a.move_toward(b,next-run) + n*2.6
+			next += rng.randf_range(6,9)
+			if not clear(q,3) or not _off_walks(q,4) or distance(q,loop)<6 or distance(q,shore)<2.2:
+				continue
+			if rng.randf() < .4:
+				props.append(["bench",q,n.angle()+PI/2,1.0])
+				props.append(["park_lantern",q+n*1.6,0.0,1.0])
+			else:
+				var tree := "park_fir" if rng.randf()<.4 else "tree_plane"
+				props.append([tree,q,rng.randf()*TAU,rng.randf_range(1.05,1.5)])
+		run += length
 	return true
 
 func _borders() -> void:
@@ -252,7 +350,7 @@ func _fountain_beds() -> void:
 				arc = PackedVector2Array()
 		if arc.size() > 1: beds.append(arc)
 
-func _ribbon(s, mb, mat, line: PackedVector2Array, width: float, z: float, closed := false) -> void:
+func _ribbon(s, mb, mat, line: PackedVector2Array, width: float, z: float, closed := false, trim = null) -> void:
 	var path := line.duplicate()
 	if closed:
 		path.insert(0,line[-1])
@@ -260,7 +358,17 @@ func _ribbon(s, mb, mat, line: PackedVector2Array, width: float, z: float, close
 		path.append(line[1])
 	var left: PackedVector2Array = s._offset_line(path,width*.5)
 	var right: PackedVector2Array = s._offset_line(path,-width*.5)
+	# Separate the granite edging from the gravel. Stacking wide ribbons a
+	# centimetre apart produced stripes at district zoom on Compatibility.
+	var outer_left: PackedVector2Array
+	var outer_right: PackedVector2Array
+	if trim != null:
+		outer_left = s._offset_line(path,width*.5+.24)
+		outer_right = s._offset_line(path,-width*.5-.24)
 	for i in range(2 if closed else 1, path.size() - (1 if closed else 0)):
+		if trim != null:
+			s._quad_up(mb,trim,outer_left[i-1],left[i-1],left[i],outer_left[i],z)
+			s._quad_up(mb,trim,right[i-1],outer_right[i-1],outer_right[i],right[i],z)
 		s._quad_up(mb,mat,left[i-1],right[i-1],right[i],left[i],z)
 
 func _roundel(s,mb,m,p: Vector2,r: float,z: float) -> void:
@@ -273,8 +381,7 @@ func _roundel(s,mb,m,p: Vector2,r: float,z: float) -> void:
 	_ribbon(s,mb,m.granite,points,.44,z+.007,true)
 
 func draw(s, mb, m: Dictionary, z: float) -> void:
-	_ribbon(s,mb,m.granite,loop,3.75,z+.03,true)
-	_ribbon(s,mb,m.path,loop,3.22,z+.04,true)
+	_ribbon(s,mb,m.path,loop,3.22,z+.04,true,m.granite)
 	for i in walks.size():
 		var width := 4.6 if i%2 == 0 else 3.2
 		_ribbon(s,mb,m.path,walks[i],width,z+.05)
@@ -285,7 +392,10 @@ func draw(s, mb, m: Dictionary, z: float) -> void:
 			var b: Vector2 = apron[indices[k+1]]
 			var c: Vector2 = apron[indices[k+2]]
 			mb.tri(m.court,s.g3(a.x,a.y,z+.06),s.g3(b.x,b.y,z+.06),s.g3(c.x,c.y,z+.06),Vector3.UP)
-	_roundel(s,mb,m,centre,court,z+.06)
+	if not shore.is_empty():
+		_ribbon(s,mb,m.path,shore,3.0,z+.04,true,m.granite)
+	if court > 0:
+		_roundel(s,mb,m,centre,court,z+.06)
 	if fountain.is_finite() and fountain != centre:
 		_roundel(s,mb,m,fountain,7.2,z+.06)
 	for bed in beds:

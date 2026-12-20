@@ -6,6 +6,7 @@
 // always did. The code below is RealCity's, line for line: `this.families[fam].floorH` reads the
 // family's spec (FAMILY_SPECS and its VARIANTS), `this.seed` is a parameter, and the base it
 // adds under a form that leaves the lot open is reported (sigBase) for the caller's feature log.
+import { drawn } from "../facades";
 import { STACK_MIN_SF, stackBands, miterIn, type StackTier } from "@/citygen/forms.mjs";
 import { FAMILY_SPECS, VARIANTS } from "@/design/facades";
 import { MORE_FORMS, SIGNATURE_BY_KEY, ellipse, rect, chamfered, star8, roundTri, turn, type SignatureKey } from "./signature";
@@ -175,8 +176,11 @@ export function signaturePlan(ring0: P2[], H: number, fam0: string, k: number, k
       if (R < 3) return null;
       const W = (r: P2[]) => r.map(([u, v]) => [cx + U[0] * u + V[0] * v, cy + U[1] * u + V[1] * v] as P2);
       // the family: the building's own where the form wears it (or the player chose it), else the form's
-      const fam = variant || form.fams.includes(fam0) ? fam0 : form.fams[Math.floor(hash01(k ^ 0x51c, seed) * form.fams.length)];
-      const fh0 = floorHOf(fam);
+      const selected = variant && drawn(variant) ? variant : fam0;
+      const fam = variant || form.fams.includes(fam0) ? selected : form.fams[Math.floor(hash01(k ^ 0x51c, seed) * form.fams.length)];
+      // Preserve the saved structural module when only the finish changes.
+      // New desktop-only families use the same module as the delivered wall.
+      const fh0 = variant ? (floorHOf(fam0) ?? (drawn(selected) ? 3.55 : null)) : floorHOf(fam);
       if (fh0 === null) return null;
       const fh = fh0;
       // A FORM MUST END. The stacked forms (jenga, pencil, the later ones) step up a floor or a

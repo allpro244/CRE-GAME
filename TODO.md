@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?ui=next`).
 
+## Architectural review follow-up
+
+- [ ] Use [the execution register](broadway-and-wall/ARCHITECTURE_PLAN.md) for the remaining neighborhood and family studies. Verify manual saved projects in the installed desktop build.
+- [ ] Compare low sun, rain and moving approach views on integrated and discrete GPUs. Confirm the measured reduction in geometry at 150 m and check balcony and loading dock transitions before accepting the rendering budget.
+- [ ] Audit retail concentration, truck access, long fronts and door routing on irregular parcels. Keep the parking study outside the picker until an actual use exists.
+
 ## Career stress follow-up (2026-12-18)
 
 - [ ] Replay a full century on the patched desktop build. Compare rival acquisition prices with underwriting and review defaults, auctions and foreclosures. The automated ownership check covers player and rival portfolios only.

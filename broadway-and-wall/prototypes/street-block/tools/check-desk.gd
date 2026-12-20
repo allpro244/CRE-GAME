@@ -40,6 +40,15 @@ func run() -> void:
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
 	world.lot_ring.test = World._ring2(LOT)
+	world._load_finish_meshes()
+	for part in ["RetailTray","GardenPorch","FlexPortal","DockStripe","Transfer","Walkway","Brow","StepCrest","DropOff","BoulevardGuard","BoulevardChevron"]:
+		assert(world.finish_meshes.has(part),part)
+	var fitted := draw({"facade":"prism"},true)
+	var transfer := false
+	for i in range(0,fitted.c0.size(),4):
+		var code: float = fitted.c0[i+1]
+		if is_equal_approx(fposmod(code,1.0)*4096.0,14.2): transfer=true
+	assert(transfer)
 	var control := draw({"facade":"brick"})
 	var colors := ["d6cebe","5a7156","403e3d","d2885f","aba598"]
 	for i in colors.size():

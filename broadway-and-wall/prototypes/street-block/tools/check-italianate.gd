@@ -21,7 +21,7 @@ func run() -> void:
 						"h":3.55*floors, "floors":floors, "year":2026, "shops":shop, "cov":1}
 					world._dyn_building(World.MB.new(), it)
 					assert(world.finish_batch.has("Portal") != shop)
-					if not shop: assert(world.finish_batch.Portal.size() == (4 if width == 30.0 else 2 if width == 14.9 else 1))
+					if not shop: assert(world.finish_batch.Portal.size() == 1)
 					assert(world.finish_batch.has("Scroll") != shop)
 					assert(world.finish_batch.has("Sash"))
 					var chunk := MeshInstance3D.new()

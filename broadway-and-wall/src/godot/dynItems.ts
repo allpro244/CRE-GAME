@@ -83,7 +83,7 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
 /** Same shape solver and design serialization as a delivered building. */
 export function deskItem(p: DesignPreview, lots: LotRings, seed: number, month: number): DynItem {
   const cls = p.cls ?? p.use;
-  return designed({ bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
+  return designed({ ...siteDetails(p), bbl: p.bbl, finish: finish(p.spec, p.grades), cls, floors: p.floors, h: p.floors * FLOOR_M,
     year: p.year ?? START_YEAR + Math.floor(month / 12), cov: p.cov, shops: p.shops },
     p.design, lots, p.cov, cls, seed);
 }
@@ -96,7 +96,7 @@ export function dynItems(game: GameState, lots?: LotRings): DynItem[] {
   for (const d of Object.values(game.developments ?? {})) {
     const total = Math.max(1, d.deliverM - d.startM);
     const prog = Math.min(1, Math.max(0, (game.month - d.startM + 1) / total));
-    out.push(designed({ bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design, lots, d.coverage, d.use, seed));
+    out.push(designed({ ...siteDetails(d), bbl: d.bbl, cls: d.use, h: d.floors * FLOOR_M, floors: d.floors, year: START_YEAR + Math.floor(d.deliverM / 12), cons: true, prog, cov: d.coverage, shops: (d.mix?.retail ?? 0) > 0.001 }, d.design, lots, d.coverage, d.use, seed));
     sites.add(d.bbl);
   }
   for (const j of game.cityJobs ?? []) {

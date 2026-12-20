@@ -9,9 +9,31 @@ var W: Node3D            # world.gd: its MB class, wall materials and trim
 var metal := {}
 
 
+# The signature planner and historical saves use the earlier material vocabulary.
+# Resolve at draw time so authored part keys and persisted plans stay intact.
+const LEGACY := {
+	"glass":"harbor", "silverglass":"facet", "blueglass":"harbor",
+	"greenglass":"sculpted", "blackglass":"exchange#carbon", "bronze":"exchange",
+	"deco":"artdeco", "decobrick":"artdeco#midnight", "terracotta":"bayard",
+	"stone":"beaux", "buff":"brick#tan", "brownstone":"italianate",
+	"romanesque":"roman", "castiron":"haughwout", "diagrid":"prism",
+	"grid":"recessed", "pixel":"terraces", "precast":"waffle", "fins":"fluted",
+	"rainscreen":"screen", "metalpanel":"veil#aluminum", "stackbrick":"kent",
+	"modern":"madison", "ribbon":"avenue", "whitebrick":"sutton",
+	"newstone":"parkstone", "industrial":"ind1", "daylight":"ind2",
+	"midcentury":"avenue", "brutalist":"breuer", "fibercement":"recessed",
+	"pomo":"postmodern", "moderne":"streamline", "stucco":"garden",
+	"georgian":"federal", "arcade":"vault", "tudor":"queenanne",
+	"timber":"terraces", "rustic":"brick", "clapboard":"garden"
+}
+
 func _fam(f: String) -> String:
-	var k := f.split("#")[0].split("@")[0]
-	return k if W.wall_mats.has(k) else W.FAC.DEFAULT_FAMILY
+	var finish := f.get_slice("@",0)
+	if W.wall_mats.has(finish): return finish
+	var key := finish.get_slice("#",0)
+	if W.wall_mats.has(key): return key
+	var mapped: String = LEGACY.get(key, W.FAC.DEFAULT_FAMILY)
+	return mapped if W.wall_mats.has(mapped) else W.FAC.DEFAULT_FAMILY
 
 
 func _metal(col) -> StandardMaterial3D:

@@ -29,6 +29,7 @@ import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
+import { rentableArea } from "@/citygen/stock.mjs";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";
@@ -122,6 +123,16 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
 
   // ---- supply
   const stock = e.stock?.[k] ?? CITY_STOCK[k];
+  // Before the first retirement pass the engine has not stamped offMapSf.
+  // Measure the opening parcels once, without per-deed bridge calls.
+  const offMap = e.offMapSf?.[k] ?? (game.month === 0 ? derive(game, `opening-off-map-${k}`, () => {
+    let mapped = 0;
+    for (const r of Object.values(parcels)) {
+      const share = r.mix ? r.mix[k] ?? 0 : Number(r.class === k);
+      if (share) mapped += rentableArea(r.bldgArea, r.floors) * share;
+    }
+    return Math.max(0, stock - mapped);
+  }, [parcels]) : 0);
   const pipe = e.pipeline?.[k] ?? 0;
   const avail = availability(e, k);
   const bal = marketBalance(e, k);
@@ -231,7 +242,9 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
           { chart: <BarChart groups={flows} yFmt={(v) => sf(v)} height={90} />,
             note: "Annual net absorption (+) vs. deliveries (−), sf" },
         ]}>
-        <Fig k="Inventory" v={`${sf(stock)} sf`} />
+        <Fig k="Inventory" v={`${sf(stock)} sf`}
+          sub={offMap > 1 ? `${sf(stock - offMap)} mapped · ${sf(offMap)} off map` : undefined}
+          title="Inventory includes regional space outside the playable map. Only mapped properties can be bought." />
         <Fig k="Occupied inventory" v={`${sf(occ)} sf`} />
         <Fig k="Availability" v={`${(avail * 100).toFixed(1)}%`} sub={`${bp(bal.availCh * 100)} Y/Y`}
           title={`Direct vacant plus sublease space. Direct vacancy ${((e.cityVac?.[k] ?? 0) * 100).toFixed(1)}%.`} />

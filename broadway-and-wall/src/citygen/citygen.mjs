@@ -32,6 +32,8 @@ import {
   longestEdgeAngle, extentAlong, pointAt,
 } from "./geom.mjs";
 import { buildField, traceStreets, polygonize, convexCells, simplify, natStream } from "./natural.mjs";
+import { assetClass, resolveMix } from "./build.mjs";
+import { settleCohorts, towerFloors, rentableArea } from "./stock.mjs";
 import { balanceUses } from "./demand.mjs";
 
 // --- small helpers ----------------------------------------------------------
@@ -1466,7 +1468,7 @@ export function generateCity(cfg) {
       }
       return c;
     };
-    const halfOf = (name) => {
+    const widths = (name) => {
       const d = cfg.districts[name];
       // An estate's streetW (22-25 m) is its RING road's: in classic only the
       // superblock's rim pays it and the ways inside pay `wayW`. A natural
@@ -1478,6 +1480,19 @@ export function generateCity(cfg) {
       // district's street, 18-30 m between building lines — calibrated on
       // the town's own avenue widths (island.mjs aveWOf, 14-34 m).
       const aw = Math.max(18, Math.min(30, Math.max(sw, d.superCell ? sw : (d.aveW ?? sw)) * 1.35));
+      return { sw, aw };
+    };
+    if (PLAN_V >= 22) {
+      // Use the noded road edges and the same building lines as the kerb cut.
+      const width = new Map(names.map(n => [n, widths(n).aw]));
+      for (const { a, b, cls } of segs) {
+        if (cls !== "arterial") continue;
+        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        arterialEdges.push({ line: [a, b], w: width.get(leafOf(mid)?.district) ?? 18 });
+      }
+    }
+    const halfOf = (name) => {
+      const { sw, aw } = widths(name);
       return (cell, e) => {
         const a = cell[e], b = cell[(e + 1) % cell.length];
         const c = clsAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
@@ -1585,6 +1600,7 @@ export function generateCity(cfg) {
     // a debugging hook for tools that draw the raw network (no effect on the town)
     if (globalThis.__natDebug) globalThis.__natDebug({ lines, founding, innerRing, parks: PARK_RES, field, blocks });
   }
+  const arterialEdges = [];
   let naturalStats = null;
   let natNaming = null;
 
@@ -2562,7 +2578,7 @@ export function generateCity(cfg) {
   // Broadway, the wide crosstown streets — as centre lines with their real
   // roadway width, and the distance is taken to the kerb, which is what the
   // distance to a boulevard's reservation edge measures on a generated town.
-  const CORRIDORS_M = cfg.corridors ?? [];
+  const CORRIDORS_M = [...(cfg.corridors ?? []), ...arterialEdges];
   const corridorDist = (p) => {
     let best = Infinity;
     for (const r of DIAG_M) best = Math.min(best, inRing(p, r) ? 0 : distToRing(p, r));
@@ -2826,7 +2842,11 @@ export function generateCity(cfg) {
         : PLAN_V >= 3 ? rand() < settleP(settleOf.get(block) ?? 0.5) : rand() < vacancyP(d, h);
       // A site assembled to Financial District scale is not a shopfront (plan 10): see classFor.
       const bigSite = PLAN_V >= 10 && !!cfg.districts[d].assembled && areaM2 / 620 >= 2;
-      const cls = vacant ? "V1" : classFor(cfg.districts[d].flavor, h, rand, { corrM, corner, bigSite });
+      const drawn = vacant ? "V1" : classFor(cfg.districts[d].flavor, h, rand, { corrM, corner, bigSite });
+      // MapPLUTO land uses 06/07 are factories and transport sites, 10
+      // parking. A pier's large tax lot is not evidence of tower assembly.
+      const survey = PLAN_V >= 22 && !vacant ? real?.landuse : undefined;
+      const cls = survey === "06" || survey === "07" ? "E9" : survey === "10" ? "G1" : drawn;
       // A surveyed lot keeps its own BBL — borough, block, lot, exactly as
       // the city files it — so a deed on this map is the deed in life.
       const bbl = real ? Number(real.bbl) : 1000000000 + blockNo * 10000 + lotNo;
@@ -2883,7 +2903,9 @@ export function generateCity(cfg) {
         const mat = h * h * 7.5 * (fl.matGain ?? 1) * DZ.mat;
         const hSpread = fl.heightSpread ?? 1;
         let coverage;
-        if (areaM2 > 240 && rand() < towerP) {
+        // Public/institutional campuses (08) follow the block fabric. Their
+        // large parcel is a service footprint, not an assembled tower site.
+        if (areaM2 > 240 && rand() < towerP && survey !== "08") {
           // An assembled core site's tower reaches further up the heat
           // (plan 10): the 23-floor top of the spread left the Financial
           // District with five buildings past fifty against MapPLUTO's
@@ -4214,7 +4236,7 @@ export function generateCity(cfg) {
   // tower goes on the most land under the dearest ground, the light goes at
   // the harbour mouth, the elevators go where the deep water meets the rail.
   // Nothing here is placed by hand, so every seed gets its own.
-  {
+  if (PLAN_V < 22) {
     // THE PEAK. A real tax lot, not scenery: it has a BBL, an owner and a
     // price, and you can buy it. It is the site with the most land under the
     // dearest ground, which is how the tallest building in a city actually
@@ -4528,9 +4550,38 @@ export function generateCity(cfg) {
     })),
   };
 
+  // Plan 22 keeps the tower proposals made by the districts. Test their
+  // actual footprints after the prewar solve, before assigning tenants.
+  if (PLAN_V >= 22) {
+    settleCohorts(builtLots, cfg.stations, parcels.features, (b, displacement) => {
+      const p = b.pf.properties;
+      const plate = p.bldgarea / p.numfloors;
+      const envelope = Math.max(p.commfar, p.resfar) * p.lotarea;
+      let floors = p.numfloors;
+      if (towerSolves.has(b.bbl) && floors > WALKUP_FLOORS) {
+        // Four floors is the low-rise hard-cost reference (land/value.rs).
+        floors = towerFloors(p, 4, displacement);
+      }
+      // Postwar distribution needs road access, staging land and a broad
+      // plate. Use the Interstate era, the existing 220 m arterial catchment
+      // and land/value.rs PRODUCT_LOT_MIN_SF as distribution proxies.
+      // Older freight lofts and small stacked workshops retain their form.
+      if (p.bldgclass === "E9" && p.yearbuilt >= 1956 && p.corridorm <= 220
+          && p.lotarea >= 43_560 * 0.5 * 0.8) floors = 1;
+      const area = Math.min(Math.round(plate * floors), Math.floor(envelope));
+      if (area !== p.bldgarea || floors !== p.numfloors) {
+        const roof = buildings.features[b.bi].properties;
+        roof.heightroof = +(roof.heightroof * floors / p.numfloors).toFixed(1);
+        p.assesstot = p.assessland + Math.round((p.assesstot - p.assessland) * area / p.bldgarea);
+        p.bldgarea = area;
+        b.floors = p.numfloors = floors;
+      }
+    });
+  }
+
   // PLAN 18: THE TOWN IS BUILT FOR ITS PEOPLE. Every building the massing
   // drew stands; what each one is FOR is set by the region's demand (demand.mjs).
-  // A surveyed plat keeps the uses its cadastre records.
+  // Surveyed sites take their use from the earlier site pass.
   const __t0 = performance.now();
   const demandMix = PLAN_V >= 18 && !cfg.plat
     ? balanceUses(builtLots, { seed: cfg.seed, density: cfg.density, districts: cfg.districts, planV: PLAN_V }) : null;
@@ -4539,10 +4590,23 @@ export function generateCity(cfg) {
   for (const f of parcels.features) {
     const p = f.properties;
     const L = (p.bldgclass ?? "")[0];
-    const office = L === "O" ? p.bldgarea / 230 : 0;
-    const industrial = (L === "E" || L === "F") ? p.bldgarea / 550 : 0;
-    const retail = L === "K" ? p.bldgarea / 400
-      : (p.bldgclass === "RM" || p.bldgclass === "S1") ? p.bldgarea / 700 : 0;
+    let office, industrial, retail;
+    if (PLAN_V >= 22) {
+      if (!p.bldgarea) continue;
+      const { mix } = resolveMix(assetClass(p.bldgclass, p.landuse, p.bldgarea),
+        p.numfloors, p.unitsres, String(p.bbl), p.upper);
+      const area = rentableArea(p.bldgarea, p.numfloors);
+      const homes = area * (mix?.multifamily ?? 0);
+      if (homes) p.unitsres = Math.max(1, Math.round(homes / 900));
+      office = area * (mix?.office ?? 0) / 230;
+      industrial = L === "G" ? 0 : area * (mix?.industrial ?? 0) / 550;
+      retail = area * (mix?.retail ?? 0) / 400;
+    } else {
+      office = L === "O" ? p.bldgarea / 230 : 0;
+      industrial = (L === "E" || L === "F") ? p.bldgarea / 550 : 0;
+      retail = L === "K" ? p.bldgarea / 400
+        : (p.bldgclass === "RM" || p.bldgclass === "S1") ? p.bldgarea / 700 : 0;
+    }
     const jobs = office + industrial + retail;
     if (!jobs) continue;
     const cur = jobsByBlock.get(p.block) ?? { jobs: 0, office: 0, industrial: 0, retail: 0, x: 0, y: 0, n: 0 };

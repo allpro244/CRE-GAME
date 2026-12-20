@@ -86,3 +86,7 @@ declare module "@/citygen/specialty.mjs" {
   /** The town's location quotient by industry id (traded industries only; others are 1). */
   export function townLQ(seed: number, sd: number): Record<string, number>;
 }
+
+declare module "@/citygen/stock.mjs" {
+  export function rentableArea(gross: number, floors: number): number;
+}

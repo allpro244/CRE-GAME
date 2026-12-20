@@ -63,7 +63,7 @@ pub fn holdout_assembler(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut 
         let r = &s.rivals[ri];
         if r.failedM.is_some() { continue; }
         if r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || skip.contains(&r.id) { continue; }
-        let plans = super::mind::mind_of(s, r).r#box.plans;
+        let plans = &super::mind::mind_of(s, r).r#box.plans;
         if !plans.iter().any(|k| matches!(k, PlanKind::Assemble | PlanKind::Redevelop)) { continue; }
         let n = s.rivals[ri].bbls.iter().filter(|b| nbrs.contains(b)).count() as f64;
         if n < 1.0 { continue; }

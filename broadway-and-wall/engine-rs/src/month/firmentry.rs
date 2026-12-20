@@ -377,6 +377,7 @@ fn blocked_junior(s: &mut GameState, i: usize) {
     let (Some(o), Some(st)) = (own, street) else { return };
     if !(o > st) { return; }
     if first_close_multiple(own, street) < 0.25 { return; }
+    let m = m.clone();
     { let r = s.rivals[i].clone(); firmend::push_leaver(s, &r, &junior, FounderBidWhy::Blocked); }
     let hire = mind::successor_team(s, &s.rivals[i], m.capital.as_str())[1].clone();
     let mut people = vec![lead, hire];

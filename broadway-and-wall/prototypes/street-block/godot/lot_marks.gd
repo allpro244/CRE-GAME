@@ -1,25 +1,20 @@
 # Lot marks (buildings in the game): the outlines the old map drew over its 3D layer
 # (MapView.tsx "bw-select-top"), in the same colours and weights:
-#   the selected site   gold  #f2c353, 4 px, every deed of an assembled site traced as one lot
-#   its neighbours      teal  #3fb3a8, 2 px, 90%   (the lots touching any deed of the site)
+#   the selected site   gold  #f2c353, 5 px, every deed of an assembled site traced as one lot
 #   the lot under the pointer  white, 2 px, 80%
 #   your buildings      a gilt lid on the roof, a band round the parapet saying what the deed is
 #                       doing (gold; listed: it breathes; a covenant sweep: rust; a workout: red),
 #                       and a gold lot line, 2 px, 70% ({t:"owned", bbls, status}: ownedMessage.ts;
 #                       empty when the map bar's Mine is off)
-# The page sends the site and its neighbours with the selection ({t:"sel", bbl, site, nbrs}:
-# siteDeeds and the store's adjacency, as MapView reads them); the hover is Godot's own pick.
-# Lines are drawn over everything (lot_line.gdshader), a constant width on screen.
+# The page sends the site's deeds. Only the ground rim marks selection.
 extends Node3D
 
 const GOLD := Color("f2c353")
-const TEAL := Color("3fb3a8")
 const HOVER := Color(1, 1, 1, 0.8)
-const LIFT := 0.15
+const LIFT := 0.20  # clear the 0.15 m kerb
 
 var rings: Dictionary = {}       # bbl -> PackedVector2Array (x, z), counter-clockwise
 var sel_mi: MeshInstance3D
-var nbr_mi: MeshInstance3D
 var hov_mi: MeshInstance3D
 var owned_mi: MeshInstance3D
 var owned_line_mi: MeshInstance3D
@@ -32,8 +27,7 @@ const RED := Color(0.78, 0.12, 0.10)
 
 
 func _ready() -> void:
-	sel_mi = _layer(GOLD, 4.0, 12)
-	nbr_mi = _layer(Color(TEAL.r, TEAL.g, TEAL.b, 0.9), 2.0, 11)
+	sel_mi = _layer(GOLD, 5.0, 12)
 	hov_mi = _layer(HOVER, 2.0, 10)
 	owned_line_mi = _layer(Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 2.0, 9)
 	owned_mi = MeshInstance3D.new()
@@ -70,26 +64,25 @@ func set_parcels(parcels: Array) -> void:
 				r.reverse()
 			rings[str(p["bbl"])] = r
 	site = []; hovered = ""
-	sel_mi.mesh = null; nbr_mi.mesh = null; hov_mi.mesh = null
+	sel_mi.mesh = null; hov_mi.mesh = null
 	owned_mi.mesh = null; owned_line_mi.mesh = null
 
 
-func set_selection(sel_site: Array, nbrs: Array) -> void:
+func set_selection(sel_site: Array) -> void:
 	site = sel_site.map(func(b): return str(b))
 	sel_mi.mesh = _lines(_union(site))
-	var ns := []
-	for n in nbrs:
-		if not site.has(str(n)) and rings.has(str(n)):
-			ns.append(rings[str(n)])
-	nbr_mi.mesh = _lines(ns)
-	if site.has(hovered):
-		hov_mi.mesh = null
+	_refresh_hover()
 
 
 func set_hover(bbl: String) -> void:
 	if bbl == hovered:
 		return
 	hovered = bbl
+	_refresh_hover()
+
+
+func _refresh_hover() -> void:
+	var bbl := hovered
 	hov_mi.mesh = _lines([rings[bbl]]) if bbl != "" and rings.has(bbl) and not site.has(bbl) else null
 
 

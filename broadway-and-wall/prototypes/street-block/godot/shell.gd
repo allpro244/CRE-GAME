@@ -44,7 +44,7 @@ var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
-var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): the site gold, neighbours teal, hover white
+var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 # The web view forwards clicks but its mouse-move events carry no movement, so a
 # drag is read from the OS cursor while a button is held.
@@ -281,15 +281,10 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"sel":
 			var b = m.get("bbl")
 			var parts: Array = by_bbl.get(str(b), []) if b != null else []
-			_select(parts[0] if parts.size() > 0 else -1)
-			# --- buildings: the whole assembled site (site: its deeds) gold, the lots touching it teal
-			var site: Array = m.get("site", [b] if b != null else [])
-			if b == null:
-				site = []
-			marks.set_selection(site, m.get("nbrs", []))
-			if site.size() > 1:
-				_select_site(site)
-			# --- end buildings
+			sel_i = parts[0] if not parts.is_empty() else -1
+			# Vacant lots have no building index. Use the deeds for the ground rim.
+			var site: Array = m.get("site", [b]) if b != null else []
+			marks.set_selection(site)
 		"fly":
 			set_walking(false)
 			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
@@ -358,8 +353,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 
 
 func _select(i: int) -> void:
-	super._select(i)
-	card.text = ""
+	# The desktop page owns the card. Never draw the prototype's building prism.
+	sel_i = i
+	marks.set_selection([B[i]["b"]["bbl"]] if i >= 0 else [])
 
 
 # A click on the city goes to the game, which decides what is selected and sends it back.
@@ -664,21 +660,6 @@ func _fly_step(delta: float) -> void:
 	dist = exp(lerp(log(float(fly_from["dist"])), log(float(fly_to["dist"])), u))
 
 
-# --- buildings: the selection's gold volume over every deed of an assembled site
-func _select_site(site: Array) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var any := false
-	for d in site:
-		for j in by_bbl.get(str(d), []):
-			_prism_arrays(st, j, 0.6, Color(1.0, 0.85, 0.2))
-			any = true
-	if any:
-		sel_mi.mesh = st.commit()
-		sel_mi.material_override = _flat_material(0.35)
-# --- end buildings
-
-
 # --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
 # owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress}
 func _build_owned(bbls: Array) -> void:
@@ -865,7 +846,7 @@ func _clear_city() -> void:
 	if walking: set_walking(false)
 	overlay_mi.mesh = null
 	if marks:
-		marks.set_parcels([]); marks.set_selection([], []); marks.set_hover("")
+		marks.set_parcels([])
 	_select(-1)
 	_build_owned([])
 	status.text = ""

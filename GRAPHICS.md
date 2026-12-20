@@ -236,3 +236,11 @@ The next check is motion through 700 m on Forward+ hardware. These stills do not
 The picker checks the facade at the roofline, including an upper band. Recheck the automatic choices in `streetFacade` when changing `world.gd`'s `_family` pools or lot hash. The two implementations agreed on 504 combinations of lot, use, era and height. The desk validation harness covers saved finishes and colorways. The skyline harness checks tint at topping out and delivery, and the preview harness checks vertical camera travel without a rebuild.
 
 Local studies in `Build-desk-studies.html` compare a 17-floor, 60.35 m office on a 20 m square footprint with Park Avenue Bronze in carbon and a green roof. Godot 4.7.2 Compatibility on llvmpipe, 416 × 470, azimuth −0.67, elevation 0.10 radians, sun rotation (−40°, −35°, 0°). The original and tinted Slender lantern each used 35 draws and 21,238 primitives. The original and tinted Square lantern each used 35 draws and 21,286 primitives. Close views used 3.2× zoom. Next check right-drag at high zoom in the Windows WebView with Forward+ and moving shadows.
+
+### Parcel selection at 224 Batterymarch
+
+Rookwich seed 12345, payload SHA-256 `115c31293aa1bbf98022aac0ca01cde561e16fc1d2dfd3b6c0cb4f71251c2c10`, June 13:00 clear, tier 0, 1280 × 720, Godot 4.8 Compatibility on llvmpipe. Selected and hovered 1000130001 with neighbour 1000130002. Traffic and flow hidden. Some textures and kit meshes were unavailable.
+
+Local captures `parcel-before.png` and `parcel-after.png` look from (209, −304, 95) to (273, −219, 15). The yellow prism and teal neighbour outline disappeared. In this first pass foreground buildings hid the rear boundary. Draw calls fell from 591 to 589 and primitives from 1,775,181 to 1,775,151. The reverse angle in `parcel-front.png` from (332, −154, 108) shows the gold line following the angled frontage. Check visibility at low camera angles and motion on Forward+ hardware.
+
+The final selection in `parcel-visible.png` uses a 5 px gold rim, up from 4 px in the first review. It follows the ground boundary and draws through buildings so the whole parcel stays visible. Hover and ownership lines stay at 2 px.

@@ -1,6 +1,4 @@
-// A lot's outline drawn over the model, as the old map drew its lot lines above the 3D layer
-// (MapView "bw-select-top"): what you clicked, and the lots touching it, are outlined even where
-// a building stands on them or in front of them. The line keeps a width in screen pixels at any
+// Ground-level parcel outlines stay visible through buildings. The line keeps a pixel width at any
 // distance: each vertex sits on the lot's edge and is pushed sideways (CUSTOM0.xy, the mitred
 // outward direction in world x/z; the far side carries the negative) by half the width,
 // measured at that vertex's distance from the camera.

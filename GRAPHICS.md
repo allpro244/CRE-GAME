@@ -244,3 +244,18 @@ Rookwich seed 12345, payload SHA-256 `115c31293aa1bbf98022aac0ca01cde561e16fc1d2
 Local captures `parcel-before.png` and `parcel-after.png` look from (209, −304, 95) to (273, −219, 15). The yellow prism and teal neighbour outline disappeared. In this first pass foreground buildings hid the rear boundary. Draw calls fell from 591 to 589 and primitives from 1,775,181 to 1,775,151. The reverse angle in `parcel-front.png` from (332, −154, 108) shows the gold line following the angled frontage. Check visibility at low camera angles and motion on Forward+ hardware.
 
 The final selection in `parcel-visible.png` uses a 5 px gold rim, up from 4 px in the first review. It follows the ground boundary and draws through buildings so the whole parcel stays visible. Hover and ownership lines stay at 2 px.
+
+## Park landscape review
+
+Controls from 847dd0260 and park-landscapes candidates. Godot 4.7.2 Compatibility on llvmpipe, max, fair, January at 14:00, 1120 × 800, three frames, LIFE_HIDE=traffic,flow. Captures are outside Git in /workspace/Parks.html.
+
+| Site and payload SHA-256 | Eye | Before and after | Draw calls | Primitives |
+|---|---|---|---|---|
+| Rookwich 12345, 7a8d4dea1da7279cec916cb8819d88490a555511a002512136f87144a3e5b1bd | 45,-67,67,0,8,0 | [Original](/workspace/winter-original.png) · [Garden](/workspace/oval-winter.png) | 3714 → 3778 | 17,614,196 → 17,218,431 |
+| New Falwold 42, 5df043190f01d41587b25ec26c20279d1bfacf3a818809426390d4448b0fcf09 | -357,-263,120,-432,-150,0 | [Original](/workspace/civic-before.png) · [Garden](/workspace/civic-winter.png) | 3174 → 3261 | 10,571,215 → 10,715,466 |
+
+The oval gained four visible entrances. The civic wings have paved surrounds and an offset fountain. [July view](/workspace/civic-summer.png) at -375,-237,93,-432,-150,0 shows the summer canopy. Extra local batches for borders, firs and lamps increase calls. Both controls and candidates exceeded the software renderer's 4096 shader instance limit. No Forward+, motion or Windows GPU verification. Next inspect the fir silhouettes and winter branch density close up, then pond-side layouts. See prototypes/street-block/PARKS.md in the game folder.
+
+### Shoreline pass
+
+New Falwold 42, same payload and settings as the civic review, eye -96,-185,190,-154,-18,0. [Before](/workspace/pond-before.png) at 4998e52bf and [after](/workspace/pond-garden.png). The new circuit follows the bank and links all four entrances. Added seating and grouped trees account for additional batches. The first pass showed depth stripes at distance. The final pass separates gravel from edging and caps the Compatibility lawn depth adjustment at 8.5 cm. The existing shader instance limit still applies. Next compare movement across the pond in Forward+.

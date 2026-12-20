@@ -40,6 +40,16 @@ varying vec3 wp;
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// At district zoom Compatibility can quantize the lawn, pond and gravel
+	// to the same depth. Bias only the lawn away from the camera along its
+	// view ray, preserving the projected outline and the world texture frame.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	if (park_lawn > 0.5) {
+		float d = distance(CAMERA_POSITION_WORLD, wp);
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(wp - CAMERA_POSITION_WORLD, 0.0)).xyz
+			* min(0.085 / max(d, 1.0), d * 0.000002) * smoothstep(60.0, 140.0, d);
+	}
+#endif
 }
 
 float hash(vec2 p) {
@@ -267,6 +277,10 @@ void fragment() {
 		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
 		vec3 autumn = col * vec3(1.2, 1.0, 0.58);
 		vec3 winter = mix(col, vec3(0.42, 0.37, 0.24), 0.65);
+		if (park_lawn > 0.5) {
+			float frost = smoothstep(.32,.73,texture(noise, wp.xz / 44.0).r);
+			winter = mix(col * vec3(.93,.88,.84), vec3(.36,.32,.21), .25 + .52*frost);
+		}
 		// mown in stripes through the growing season, a shade lighter and darker by turns
 		float stripe = step(0.5, fract(dot(wp.xz, vec2(0.8, 0.6)) / 5.0));
 		col *= 1.0 + (stripe - 0.5) * 0.07 * (1.0 - smoothstep(0.55, 0.8, sz));

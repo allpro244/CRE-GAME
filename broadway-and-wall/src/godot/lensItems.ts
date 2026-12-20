@@ -1,5 +1,5 @@
 /**
- * THE NINE LENSES, FOR THE GODOT CITY (SWAP_PLAN.md, "lenses, labels, ground").
+ * THE MAP LENSES, FOR THE GODOT CITY (SWAP_PLAN.md, "lenses, labels, ground").
  *
  * Godot paints what the page tells it to and decides nothing. This works out,
  * lot by lot, where each lot sits on the active lens's colour ramp, with the
@@ -30,6 +30,7 @@ import { ownerIndex } from "@/iface/gen/ownership";
 import { holderOf } from "@/iface/gen/owners";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
 import { lensValues } from "@/ui/kit/lensData";
+import { siteValues } from "@/map/siteLens";
 import { demandScale, demandValues } from "@/map/demandTiers";
 
 export interface LensData {
@@ -40,10 +41,10 @@ export interface LensData {
   vals: Record<string, number>;
   rest: string | null;
   alpha: number;
+  sites?: Record<string, number>;
 }
 
 // Copies of MapView.tsx's tables (see its lens effect). Same order, same colours.
-const ZONING = { stops: [0, 10, 25, 50, 75, 100], ramp: ["#3b3327", "#6b5836", "#9c7f3c", "#c9a23f", "#e3c766", "#f5e6a8"], rest: null, alpha: 0.85 };
 const LEASES = { stops: [0, 25, 50, 75, 100], ramp: ["#3a3428", "#6b5230", "#b07a2e", "#d4a03a", "#f0c96a"], rest: "#d8d2c4", alpha: 0.88 };
 const PENCILS = { stops: [0, 79, 80, 99, 100, 140], ramp: ["#cfcac0", "#cfcac0", "#e8c25a", "#d9a032", "#5fae6e", "#1f7a45"], rest: "#ece8df", alpha: 0.88 };
 const VACANCY = { stops: [40, 65, 80, 90, 97], ramp: ["#1f2a3c", "#3d5170", "#7088ab", "#b5c3d7", "#eef1f5"], rest: "#d8d2c4", alpha: 0.85 };
@@ -104,19 +105,17 @@ export function lensData(game: GameState | null, parcels: ParcelTable | null, le
     return { t: "lensdata", lens, ramp: spec.ramp, step: false, vals: round(t, false), rest: spec.rest, alpha: spec.alpha };
   };
   switch (lens) {
+    case "sites":
+      return { t: "lensdata", lens, ramp: ["#000000", "#ffffff"], step: true, vals: siteValues(game, parcels), rest: null, alpha: 1 };
+    case "demandSites":
     case "demand": {
       const vals = demandValues(game, parcels);
       const scale = demandScale(vals.values());
       const stops = scale.map((point) => point.score);
       const positions: Record<string, number> = {};
       for (const [b, v] of vals) if (Number.isFinite(v)) positions[b] = toT(v, stops);
-      return { t: "lensdata", lens, ramp: scale.map((point) => point.color), step: false, vals: positions, rest: null, alpha: 0.82 };
-    }
-    case "zoning": {
-      // a lot with no number is 0 on the old fill and roof alike
-      const d = ramped("zoning", ZONING);
-      for (const b of Object.keys(parcels)) if (!(b in d.vals)) d.vals[b] = 0;
-      return d;
+      return { t: "lensdata", lens, ramp: scale.map((point) => point.color), step: false, vals: positions, rest: null, alpha: 0.82,
+        sites: lens === "demandSites" ? siteValues(game, parcels) : undefined };
     }
     case "leases": return ramped("leases", LEASES);
     case "pencils": return ramped("pencils", PENCILS);

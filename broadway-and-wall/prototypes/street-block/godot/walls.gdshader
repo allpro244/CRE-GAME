@@ -156,7 +156,7 @@ float roller_fraction(float r) {
 	return step(0.25, fract(r * 3.7)) * (bh < 0.3 ? 0.08 + bh : (bh < 0.8 ? 0.3 + 0.5 * bh : 0.95));
 }
 
-Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa) {
+Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa, bool workplace) {
 	Surf s;
 	s.nm = vec3(0.5, 0.5, 1.0); s.ao = 1.0;
 	vec2 gl = g - lo;
@@ -175,6 +175,19 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 		return s;
 	}
 	vec3 inside = room(vec2(g.x, g.y), d, bw, fh, office ? 8.0 : 4.5, r, lit, office);
+	// Office fit-out behind the glazing. Clip the workstation at the
+	// room boundary so it cannot bleed through a return wall.
+	if (workplace) {
+		vec2 q = g+d.xy/d.z*(1.15+0.55*r);
+		if (abs(q.x)<bw*0.5 && q.y>0.0 && q.y<fh-0.35) {
+			float x=abs(mod(q.x+0.81,1.62)-0.81);
+			if (q.y<0.78 && x<0.73) inside=vec3(0.22,0.24,0.26);
+			if (abs(q.y-0.78)<0.045) inside=vec3(0.57,0.43,0.30);
+			if ((x<0.31 && abs(q.y-1.19)<0.19) || (x<0.045 && abs(q.y-0.9)<0.11)) inside=vec3(0.04);
+			if (x>0.66 && q.y<1.35) inside=mix(vec3(0.21,0.27,0.32),vec3(0.41,0.34,0.26),r);
+			if (abs(q.y-fh+0.52)<0.055 && x<0.6 && lit) inside=vec3(1.22,1.19,1.1);
+		}
+	}
 	// a room with nobody home and the lights off reads nearly black by day; a lamp left on glows faintly
 	float dark = step(0.62, fract(r * 17.9));
 	if (!lit) inside *= mix(1.0, 0.35, dark);
@@ -239,7 +252,8 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 	vec3 daylight = vec3(mix(0.11 + 0.08*r, 0.56, near));
 	vec3 backing = min(inside, vec3(0.78)) * mix(0.62, 1.0, near);
 	vec3 bounce = vec3(0.085,0.098,0.112) * mix(daylight, backing, 0.72 * aa);
-	s.emi = mix(bounce * (1.0 - fres) * (1.0 - cov) * (0.5 + 0.5*rec), s.emi, lamp_share);
+	if (workplace) bounce += (backing-vec3(0.045))*0.16*aa*(1.0-near);
+	s.emi = mix(max(bounce,vec3(0.0)) * (1.0 - fres) * (1.0 - cov) * (0.5 + 0.5*rec), s.emi, lamp_share);
 	// A close shade catches diffuse light. Tint the reflected pane
 	// independently, leaving metal bars, night lighting and factory glass alone.
 	float day = (1.0-lamp_share)*(1.0-fres);
@@ -552,7 +566,61 @@ vec3 shop_inside(vec2 g, vec3 d, float w, int kind, float r, bool lit) {
 // A pre-war office lobby seen through its doors: a marble floor in a check, veined marble walls,
 // a coffered ceiling lit from the coffers, a security desk 3.5 m in, and at the back (11 m) a bank
 // of bronze elevator doors with a lit indicator over each.
-vec3 lobby_inside(vec2 g, vec3 d, float w, float H, float r) {
+// Distance to the first visible face, for furniture inside a shared lobby.
+// Coordinates are metres from the lobby centre, behind its glazing.
+float furnishing(vec3 origin, vec3 inverse_ray, vec3 centre, vec3 radius) {
+	vec3 m = (centre-origin)*inverse_ray;
+	vec3 span = abs(inverse_ray)*radius;
+	vec3 lo = m-span;
+	vec3 hi = m+span;
+	float enter = max(max(lo.x,lo.y),lo.z);
+	return enter>0.0 && enter<min(min(hi.x,hi.y),hi.z) ? enter : 1e5;
+}
+
+vec3 reception(vec3 o, vec3 d, float width, float height, float seed, float limit, vec3 background) {
+	vec3 inv = 1.0/mix(d,vec3(0.00001),lessThan(abs(d),vec3(0.00001)));
+	vec3 walnut = mix(vec3(0.28,0.118,0.049),vec3(0.44,0.24,0.105),seed);
+	vec3 textile = mix(vec3(0.08,0.18,0.20),vec3(0.34,0.155,0.07),step(0.55,seed));
+	vec3 col = background;
+	float hit = limit;
+	// Reception counter, recessed toe kick, solid surface cap and monitor.
+	float t = furnishing(o,inv,vec3(0.0,0.51,3.45),vec3(1.84,0.51,0.54));
+	if (t<hit) {
+		vec3 p = o+d*t;
+		col = p.y<0.12 ? vec3(0.045) : walnut*(0.68+0.32*smoothstep(0.0,0.16,fract(p.x*8.0)));
+		hit=t;
+	}
+	t = furnishing(o,inv,vec3(0.0,1.08,3.45),vec3(1.91,0.065,0.6));
+	if (t<hit) { col=vec3(0.88,0.8,0.66); hit=t; }
+	t = furnishing(o,inv,vec3(0.75,1.31,3.62),vec3(0.31,0.19,0.045));
+	if (t<hit) { col=vec3(0.045,0.05,0.057); hit=t; }
+	if (width>10.0) {
+		// Mirrored lounge bays with upholstered seats and a timber screen.
+		float side = o.x+d.x*2.3/d.z<0.0 ? -1.0 : 1.0;
+		float x = min(width*0.30,6.7)*side;
+		t = furnishing(o,inv,vec3(x,0.27,2.35),vec3(1.43,0.27,0.48));
+		if (t<hit) { col=textile*((o+d*t).y>0.51 ? 1.4 : 0.72); hit=t; }
+		t = furnishing(o,inv,vec3(x,0.71,2.73),vec3(1.43,0.31,0.13));
+		if (t<hit) { col=textile*(0.88+0.18*step(0.03,fract((o+d*t).x+0.5))); hit=t; }
+		t = furnishing(o,inv,vec3(x,0.22,1.18),vec3(0.78,0.22,0.30));
+		if (t<hit) { col=(o+d*t).y>0.38 ? vec3(0.76,0.71,0.63) : walnut*0.54; hit=t; }
+		t = furnishing(o,inv,vec3(x,height*0.5,5.3),vec3(1.95,height*0.5,0.12));
+		if (t<hit) {
+			vec3 p = o+d*t;
+			col=walnut*(0.52+0.48*smoothstep(0.02,0.23,fract(p.x*5.0)));
+			vec2 art = (p.xy-vec2(x,2.14))/vec2(1.19,0.79);
+			if (max(abs(art.x),abs(art.y))<1.0) {
+				col=vec3(0.88,0.8,0.64);
+				if (length(art-vec2(-0.24,0.2))<0.43) col=vec3(0.76,0.31,0.11);
+				if (art.y<0.21*sin(art.x*3.2)-0.27) col=vec3(0.064,0.19,0.19);
+			}
+			hit=t;
+		}
+	}
+	return hit<limit ? col*exp(-hit*0.055) : col;
+}
+
+vec3 lobby_inside(vec2 g, vec3 d, float w, float H, float r, bool office) {
 	float depth = 11.0;
 	vec3 o = vec3(g, 0.0);
 	float tx = ((d.x > 0.0 ? w * 0.5 + 1.5 : -w * 0.5 - 1.5) - o.x) / d.x;
@@ -579,6 +647,16 @@ vec3 lobby_inside(vec2 g, vec3 d, float w, float H, float r) {
 	} else {
 		c = marble * 0.9;
 		if (abs(fract(p.z / 3.0) - 0.5) < 0.06) c = vec3(0.5, 0.42, 0.3);   // pilasters
+	}
+	if (office && w>4.2) {
+		if (t==ty && d.y<0.0) {
+			vec2 joint = abs(fract(p.xz/1.25)-0.5);
+			c = vec3(0.53,0.50,0.46)*(0.94+0.09*hash(floor(p.xz/1.25)));
+			if (max(joint.x,joint.y)>0.487) c*=0.77;
+			c*=1.0-0.47*exp(-length(vec2(max(abs(p.x)-1.82,0.0),p.z-3.45))*1.8);
+		}
+		if (t==tz && abs(p.x)>3.0) c=marble*0.72;
+		return reception(o,d,w,H,r,t,c*exp(-t*0.065));
 	}
 	// the security desk, 3.5 m in: a dark wood front with a marble top, a lamp on it
 	float td = 3.5 / d.z;
@@ -641,7 +719,7 @@ Surf grand_lobby(Ctx c, Surf S, float py, float fh) {
 	vec2 g = vec2(x, py) + c.d.xy / c.d.z * rev;
 	bool inside_g = abs(g.x) < hw && g.y > y0 && (g.y < yc || length(vec2(g.x, g.y - yc)) < hw);
 	if (!inside_g) return flat_surf(stone * (g.y > yc ? 0.4 : 0.62), 0.8);
-	vec3 hall = lobby_inside(vec2(g.x, g.y), c.d, hw * 2.0, max(ytop, 4.2), c.seed);
+	vec3 hall = lobby_inside(vec2(g.x, g.y), c.d, hw * 2.0, max(ytop, 4.2), c.seed, c.office_use);
 	if (!at_door) {
 		bool bar = abs(fract(g.x / 0.62 + 0.5) - 0.5) > 0.45 || abs(fract((g.y - y0) / 0.9) - 0.5) > 0.46;
 		if (bar) { Surf s = flat_surf(bronze, 0.35); s.metal = 0.85; return s; }
@@ -1519,6 +1597,10 @@ vec3 transmitted(Ctx c, vec3 inside, float lit) {
 	// both detail levels. Preserve the evening circuit and grazing tint.
 	vec3 sky = vec3(0.085,0.098,0.112) + vec3(0.245,0.26,0.28)*c.sky_access;
 	vec3 light = mix(sky, mix(vec3(0.068,0.077,0.083), lamp, lit), c.lamp_share);
+	if (c.office_use) {
+		float close_view = (1.0-c.lamp_share)*c.aa;
+		light += vec3(0.17,0.155,0.145)*close_view;
+	}
 	return light * inside * (1.0 - c.fres);
 }
 
@@ -1537,7 +1619,7 @@ vec3 glazed_room(Ctx c, vec3 inside, float soft) {
 	}
 	// Let close office shades and partitions read through the coating.
 	// Return to the original daylight average as floors merge.
-	float contrast = mix(mix(0.54,0.30,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
+	float contrast = mix(mix(0.91,0.30,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
 	return mix(vec3(0.20),inside,contrast*(1.0-0.85*soft));
 }
 
@@ -1551,9 +1633,22 @@ vec3 suite_interior(Ctx c, vec2 g, float id, bool lit) {
 	if (abs(p.x) < w*0.5 && p.y > 0.0 && p.y < c.fh-0.35) {
 		if (c.office_use) {
 			// Desk, monitor backs and a low fabric partition.
+			// A few suites are conference rooms. Others have felt screens
+			// and monitor arms at different depths behind the shared roller.
+			vec2 rear = g+ray*3.6;
+			if (abs(rear.x)<w*0.5 && rear.y>0.0 && rear.y<c.fh-0.35) {
+				float join = abs(fract(rear.x/1.35+0.5)-0.5);
+				if (join<0.022) inside*=0.42;
+				if (fract(id*13.2)<0.30 && abs(rear.x)<1.18 && abs(rear.y-1.68)<0.63)
+					inside=vec3(0.036,0.063,0.082);
+				if (rear.y>c.fh-0.65 && join<0.35 && lit)
+					inside+=vec3(0.72,0.67,0.57);
+			}
 			float spacing = 1.48 + fract(id*9.6)*0.61;
 			float dx = abs(fract(p.x/spacing + fract(id*7.8))-0.5)*spacing;
 			if (p.y < 0.91) inside *= 0.39;
+			if (dx<0.043 && p.y>0.8 && p.y<1.13) inside=vec3(0.058);
+			if (dx>spacing*0.42 && p.y<1.31) inside=mix(vec3(0.09,0.14,0.17),vec3(0.32,0.22,0.13),id);
 			if (abs(p.y-0.79)<0.045) inside=vec3(0.43,0.38,0.33);
 			if (fract(id*31.0)>0.31 && dx < 0.30 && abs(p.y-1.15)<0.18) inside=vec3(0.055);
 			if (lit && fract(id*12.0)>0.35 && abs(p.y-c.fh+0.49)<0.045 && dx<0.52) inside+=vec3(0.8);
@@ -1619,6 +1714,10 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	}
 	inside = glazed_room(c,inside,soft);
 	Surf pane = lite;
+	if (c.office_use) {
+		float clear = (1.0-far_mix)*(1.0-c.fres)*(1.0-soft);
+		inside = mix(inside,max(vec3(0.018),inside*1.45-0.065),clear);
+	}
 	float occupancy = mix(lit ? 1.0 : 0.0,mean_lit,max(avg,0.47*soft));
 	pane.emi = transmitted(c,inside,occupancy*(1.0-0.65*soft))*vec3(0.56,0.68,0.82);
 	pane.alb *= gain*(0.69+0.27*smoothstep(0.0,0.65,lum(inside)));
@@ -1976,7 +2075,7 @@ Surf storey(Ctx c, Surf S) {
 	bool office = c.office_use || (c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL);
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
-	Surf s = glass_pane(c.lamp_share, g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa);
+	Surf s = glass_pane(c.lamp_share, g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa, c.office_use);
 	if (c.ornament>0 && c.fl>=1.0) {
 		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
 		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
@@ -2126,6 +2225,14 @@ Surf modern_lobby(Ctx c, Surf S) {
 	float lx = (fract(c.m.x / cb) - 0.5) * cb;
 	bool concrete = c.kind == K_BRUTAL || c.kind == K_PRECAST || c.kind == K_GRID || c.kind == K_POMO;
 	vec3 colc = concrete ? c.wall * 1.05 : mix(c.frame, vec3(0.7, 0.71, 0.72), 0.5);   // stainless or concrete
+	// Keep floor-height joints on the actual column and its returns.
+	float course = floor(py/1.18);
+	float grain = hash(vec2(floor(c.m.x/cb+0.5),course)+c.seed);
+	float reveal = abs(fract(py/1.18+0.5)-0.5)*1.18;
+	float gap = strip_coverage(reveal,0.011,max(0.001,c.fh*(1.0-c.aa)*0.1));
+	colc *= (0.94+0.10*grain)*(1.0-0.52*gap);
+	if (py<0.48) colc=mix(colc,c.frame*0.42,0.77);
+	if (py<0.11) colc*=0.54;
 	float cw = concrete ? 0.45 : 0.4;
 	float soff = H - 1.0;
 	if (py > soff) {   // the fascia: a deep band over the recess, a reveal under it
@@ -2134,7 +2241,7 @@ Surf modern_lobby(Ctx c, Surf S) {
 		return s;
 	}
 	if (abs(lx) > cb * 0.5 - cw || c.m.x < cw || c.m.x > c.len - cw) {   // the columns
-		Surf s = flat_surf(colc * (0.9 + 0.1 * step(0.5, fract(py / 1.2))), concrete ? 0.8 : 0.25);
+		Surf s = flat_surf(colc * (0.87 + 0.13 * smoothstep(0.0,0.08,cb*0.5-abs(lx))), concrete ? 0.8 : 0.25);
 		s.metal = concrete ? 0.0 : 0.8;
 		// the fire department connection on the first column: a brass Siamese, two capped inlets
 		vec2 fp = vec2(c.m.x - cb, py - 0.75);
@@ -2162,7 +2269,7 @@ Surf modern_lobby(Ctx c, Surf S) {
 		Surf s = flat_surf(c.FD.rgb * 0.2, 0.04); s.spec = 0.6;
 		// one lobby behind all the bays: its desk faces the door, the elevators run along the back
 		float bx = c.m.x - lx + p.x - (c.door_at >= 0.0 ? c.door_at : c.len * 0.5);
-		s.emi = lobby_inside(vec2(bx, p.y), d, c.len, H - 0.5, c.seed) * (1.0 - c.fres * 0.8) * 0.5;
+		s.emi = lobby_inside(vec2(bx, p.y), d, c.len, H - 0.5, c.seed, c.office_use) * (1.0 - c.fres * 0.8) * 0.5;
 		return s;
 	}
 	if (t == ty && d.y > 0.0) {   // the soffit: aluminium panels, downlights in rows
@@ -2240,7 +2347,7 @@ Surf detail(Ctx c, Surf S) {
 			float mx = (fract(c.m.x / mu) - 0.5) * mu;
 			vec2 g = vec2(mx, c.py) + c.d.xy / c.d.z * 0.1;
 			bool lit = hash(vec2(floor(c.m.x / 3.0) + c.seed * 9.0, c.fl)) < c.occ && c.lit_floor;
-			return glass_pane(c.lamp_share, g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa);
+			return glass_pane(c.lamp_share, g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa, c.office_use);
 		}
 		return wall_between(c, S, vec2(c.px, c.py));
 	}
@@ -2481,7 +2588,9 @@ void fragment() {
 		float bx = (m.x + (mod(crs, 2.0) < 1.0 ? 0.0 : bl * 0.5)) / bl;
 		float bid = hash(vec2(floor(bx), crs) + c.seed * 13.0);
 		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), c.fitted ? 0.07 : 0.25);   // the family's stone, the photo's grain only faintly
-		base *= 0.96 + 0.08 * bid;   // ±4% block to block
+		float bed = hash(vec2(crs,c.seed*19.0));
+		float tone = (bid-0.5)*(0.115+0.075*c.wear);
+		base *= vec3(1.0+tone,1.0+tone*0.89,1.0+tone*0.74)*(0.965+0.07*bed);
 		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / ch), 1.0 - fract(m.y / ch)) * ch;
 		float j = min(jx, jy);
 		if (c.fitted) {
@@ -2509,6 +2618,24 @@ void fragment() {
 	float shed_k = (int(FC.x) == K_MIDC || int(FC.x) == K_RIBBON || int(FC.x) == K_METAL || int(FC.x) == K_CONTEMP) ? 0.33 : 1.0;   // panels shed streaks
 	float dirt = grime * (0.22 * smoothstep(1.8, 0.0, m.y) + 0.18 * smoothstep(0.5, 0.0, m.y) + 0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
 		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
+	// Cast concrete, not glass or trim. Tie holes sit inside the
+	// form panels. Weathering follows the completed facade's own wear.
+	bool cast_panel = c.kind==K_BRUTAL || c.kind==K_PRECAST || c.kind==K_GRID;
+	if (cast_panel) {
+		float span = len/max(1.0,floor(len/FA.x+0.5));
+		vec2 panel_size = vec2(span,FB.x);
+		vec2 cell = m/panel_size;
+		vec2 edge = abs(fract(cell+0.5)-0.5)*panel_size;
+		float batch = hash(floor(cell)+c.seed*24.0);
+		float pixel = max(0.001,length(fwidth(m)));
+		float visible = 1.0-smoothstep(0.045,0.19,pixel);
+		float joint = 1.0-smoothstep(0.008,0.017+pixel*0.6,min(edge.x,edge.y));
+		float tie = 1.0-smoothstep(0.018,0.029+pixel*0.5,length(edge-vec2(0.19,0.22)));
+		base *= 1.0+(batch-0.5)*(0.105+0.13*c.wear);
+		base *= 1.0-visible*(0.44*joint+0.55*tie);
+		float run = (1.0-smoothstep(0.025,0.38,edge.x))*smoothstep(0.33,0.75,streak);
+		dirt += c.wear*(0.29*run+0.13*smoothstep(0.42,0.80,soot));
+	}
 	if (c.fitted && li != 7) {
 		// Temper colour cast from the original brick photograph.
 		base = mix(COLOR.rgb * clamp(lum(base)/max(lum(COLOR.rgb),0.01),0.68,1.32), base, 0.42);
@@ -2519,6 +2646,7 @@ void fragment() {
 	Surf S;
 	S.alb = c.wall; S.emi = vec3(0.0); S.rough = arm.g; S.metal = 0.0; S.spec = 0.5;
 	S.nm = texture(tex_nor, tuv).rgb; S.ao = arm.r;
+	if (cast_panel || li==7) S.rough=clamp(S.rough+0.2*c.wear+0.10*(big-0.5),0.36,0.96);
 	if (c.fitted) {
 		// Smooth dressed stone retains fine grain without a second set of
 		// horizontal grooves from the source texture's normal and AO maps.

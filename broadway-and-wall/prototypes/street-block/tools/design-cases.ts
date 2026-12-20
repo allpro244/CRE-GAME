@@ -18,6 +18,7 @@ assert(fits(20,10).includes('corner:tower'));assert(!fits(20,6).includes('corner
 assert(fits(20,10,{facade:'harbor#smoke'}).includes('front:glass'));
 console.log('PASS finishes, aliases, tower fit, corner and roof compatibility')
 
+import { finishItems } from "@/godot/finishes";
 import { deskItem, dynItems } from "@/godot/dynItems";
 const lots = new Map([["x", [[0,0],[48,0],[48,36],[0,36]]]]);
 for (const trim of [0,1,2,3,4]) {
@@ -26,10 +27,21 @@ for (const trim of [0,1,2,3,4]) {
     form: "custom", stack: [{floors:4,insetFt:0},{floors:12,insetFt:10}],
     second: {at:"top",facade:"glass"},
   };
-  const preview = deskItem({bbl:"x",use:"office",floors:16,year:2026,cov:0.75,shops:false,design},lots,1,1);
-  const built = {x:{class:"office",floors:16,yearBuilt:2026,cov:0.75,mix:{retail:0},design}};
+  const grades = {bones:0.65,roof:0.65,facade:0.85,mech:0.65,lobby:0.45};
+  const preview = deskItem({bbl:"x",spec:0.65,grades,use:"office",floors:16,year:2026,cov:0.75,shops:false,design},lots,1,1);
+  const built = {x:{bldgArea:23000,buildSpec:0.65,class:"office",floors:16,yearBuilt:2026,cov:0.75,mix:{retail:0},design}};
   const [delivered] = dynItems({month:1,citySeed:1,holdings:{},built},lots);
-  assert.deepEqual(delivered,preview);
+  // Delivery sends physical finishes separately so subsequent work can
+  // change just one part, without replacing the Desk design.
+  const state = {month:1,holdings:{},built,gradesOf:{x:grades}};
+  const [quality] = finishItems(state,built);
+  assert.equal(quality.bbl,delivered.bbl);
+  assert.deepEqual({...delivered,finish:{facade:quality.facade,lobby:quality.lobby}},preview);
+  const [updated] = finishItems({...state,gradesOf:{x:{...grades,lobby:0.92}},
+    deedCond:{x:{q:0.81}}},built);
+  assert.equal(updated.facade,quality.facade);
+  assert.equal(updated.lobby,0.92);
+  assert.equal(updated.facadeCondition,0.8);
   assert.equal(preview.design.trim,trim);
   assert.equal(preview.design.second.facade,secondaryFacade("glass"));
   assert.equal(preview.tiers.length,2);

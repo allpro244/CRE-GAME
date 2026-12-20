@@ -201,3 +201,14 @@ The page requests at most 12 preview frames per second, with one outstanding req
 - [Stepped office with glass bays and upper cladding](broadway-and-wall/prototypes/street-block/shots/build-desk/office.jpg)
 
 Run `node prototypes/street-block/tools/desk-validation.mjs` from broadway-and-wall for fit rules, legacy material aliases and preview/delivery payload equality. Run the headless Godot checks in tools/check-desk.gd and tools/check-preview.gd on an imported shell project. The latter also accepts `-- --pictures=DIR` with a rendering device to exercise JPEG capture.
+
+## Plaza and office daylight review, December 19
+
+Compared 3842183 with the planting, office and material changes on a Langwick Point district from seed 7890. Payload SHA-256 was `73db3838f1d9dc51e02c7eff28c08d8ab8b0b66054434114ef53ae7b67876795`. Godot 4.8 used High, Compatibility on llvmpipe, 1280 × 720, September at 15:00, fair weather. Staged six floors on lot 1000750003 with a 52 × 24 m footprint.
+
+| View and camera (eye → target in payload metres) | Before | After |
+| --- | --- | --- |
+| Avenue, final fit-out (554, −4, 3.1 → 571, 14, 2) | [Walk](broadway-and-wall/prototypes/street-block/shots/daylight-finishes/Walk-Before.jpg) | [Walk](broadway-and-wall/prototypes/street-block/shots/daylight-finishes/Walk-After.jpg) |
+| Breuer, 1981, facade condition 0.44 (551, −7, 10.5 → 571, 14, 9) | [Concrete](broadway-and-wall/prototypes/street-block/shots/daylight-finishes/Stone-Before.jpg) | [Concrete](broadway-and-wall/prototypes/street-block/shots/daylight-finishes/Stone-After.jpg) |
+
+The generated district view (600, −22, 56 → 534, 26, 15) went from 2,670 calls and 19,781,210 primitives to 2,766 and 19,618,226. Static memory went from 179 to 181 MB and video memory stayed at 758 MB. Mixed young and mature trees split more batches. The planting study alone reached 2,761 calls. The counter, screens and chairs are shader details. Upper floor interiors remain subtle at grazing angles. Next check tree batching and glazing transitions in motion on Forward+ hardware. The software stills do not establish GPU performance or temporal stability.

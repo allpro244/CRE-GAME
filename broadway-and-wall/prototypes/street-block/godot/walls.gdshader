@@ -1254,11 +1254,15 @@ Surf ground_floor(Ctx c, Surf S) {
 		float li = floor(c.m.x / lbb);
 		float lx = (fract(c.m.x / lbb) - 0.5) * lbb;
 		float ax = abs(lx);
+		// Trade Court pairs each front office with one drive-in. Reserve the
+		// final bay so a partial group never gets an orphan office or door.
+		bool flex = abs(c.door_at + 4.0) < 0.5;
 		bool occupied = c.door_at < -1.5 ? mod(li,3.0) != 0.0 : hash(vec2(li,c.seed*7.0)) < 0.55;
+		if (flex) occupied = mod(li,3.0) == 1.0;
 		bool dock = occupied && li > 0.0 && li < ln - 1.0;
 		float dtop = min(4.0, fh - 0.45);
 		// See World._freight_code. -4 denotes drive-in suites, -5/-6 a distribution office.
-		bool suite = abs(c.door_at + 4.0) < 0.5 && mod(li, 3.0) == 0.0 && li < ln - 1.0;
+		bool suite = flex && mod(li, 3.0) == 0.0 && li < ln - 2.0;
 		bool dispatch = c.door_at < -4.5 && li == 0.0 && ln >= 3.0;
 		if ((suite || dispatch) && ax < 1.96 && py < 2.98) {
 			// Glazed entrance with sidelights, transom and a kick plate.
@@ -1270,7 +1274,9 @@ Surf ground_floor(Ctx c, Surf S) {
 		}
 		float DH = c.door_at < -2.5 && c.door_at > -5.5 ? 0.15 : 1.2;   // grade-level roll-up or dock-high
 		if (dock) {
-			bool shelter = hash(vec2(li * 2.3, c.seed * 11.0)) < 0.35;
+			// Order one door specification per building. Only use and wear
+			// vary by bay. Grade-level doors have no truck seals.
+			bool shelter = DH > 1.0 && hash(vec2(2.3, c.seed * 11.0)) < 0.35;
 			float dk = hash(vec2(li * 3.7, c.seed * 13.0));
 			bool open = dk < 0.1;
 			float raised = dk < 0.22 && !open ? 0.5 + 1.2 * fract(dk * 37.0) : 0.0;   // a door left part way up
@@ -1305,11 +1311,12 @@ Surf ground_floor(Ctx c, Surf S) {
 				float sp = fract(vp / 0.09);
 				Surf s = flat_surf(texture(tex_shutter, vec2(lx / 3.4, -(py - raised) / 3.4)).rgb * doorc, 0.45);
 				s.metal = 0.5;
-				s.alb *= sp < 0.1 ? 0.45 : (sp > 0.82 ? 1.3 : 0.92 + 0.1 * sp);
-				s.nm = vec3(0.5, clamp(0.5 + 0.38 * cos(sp * 6.2832), 0.0, 1.0), 1.0);
+				// Fade the nine-centimetre relief before it becomes a striped pattern.
+				s.alb *= mix(0.98, sp < 0.1 ? 0.45 : (sp > 0.82 ? 1.3 : 0.92 + 0.1 * sp), c.aa);
+				s.nm = vec3(0.5, clamp(0.5 + 0.38 * c.aa * cos(sp * 6.2832), 0.0, 1.0), 1.0);
 				s.alb *= 0.9 + 0.15 * wall_noise(vec2(lx * 0.8, py * 0.5) + li * 5.0);   // dented, dirtier low down
 				if (vp < 0.8) s.alb *= 0.8 + 0.25 * vp;
-				if (hash(vec2(li, c.seed * 17.0)) < 0.6 && vp > 1.35 && vp < 1.6 && abs(fract(lx / 0.68) - 0.5) < 0.38) { s.alb = vec3(0.04, 0.05, 0.06); s.rough = 0.1; s.metal = 0.0; s.spec = 0.6; }
+				if (hash(vec2(1.0, c.seed * 17.0)) < 0.6 && vp > 1.35 && vp < 1.6 && abs(fract(lx / 0.68) - 0.5) < 0.38) { s.alb = vec3(0.04, 0.05, 0.06); s.rough = 0.1; s.metal = 0.0; s.spec = 0.6; }
 				s.alb *= 0.85 + 0.15 * smoothstep(dtop, dtop - 0.4, py);   // in the head's shadow at the top
 				return s;
 			}

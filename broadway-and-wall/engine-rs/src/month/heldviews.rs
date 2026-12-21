@@ -24,6 +24,20 @@ thread_local! {
     static CORNICE: RefCell<Option<(u64, f64, HashMap<String, f64>)>> = RefCell::new(None);
 }
 
+thread_local! {
+    /// The skyline while `standing` runs: the datum by block (None: not running).
+    static STANDING: RefCell<Option<crate::fxhash::FxMap<String, f64>>> = const { RefCell::new(None) };
+}
+/// Run `f`, in which no building rises, falls or changes its lot (the opening street's twelve years: only tenants
+/// move), reading each block's skyline once. Without it every lot's record walked its neighbours' buildings again
+/// each month of the twelve years, most of a new game's wait on a big town (owner's PC, 2026-12-21: 50 s).
+pub fn standing<R>(f: impl FnOnce() -> R) -> R {
+    STANDING.with(|c| *c.borrow_mut() = Some(Default::default()));
+    let r = f();
+    STANDING.with(|c| *c.borrow_mut() = None);
+    r
+}
+
 /// A new state is held: its views start empty.
 pub fn new_hold() {
     GEN.with(|g| g.set(g.get() + 1));
@@ -65,6 +79,13 @@ fn is_held(s: &GameState) -> bool {
 /// value.ts corniceDatum's memo: the block's datum as this held state first read it this month (`compute` where it
 /// has not), or `compute` itself for any state that is not the held one.
 pub fn cornice(s: &GameState, block: &str, compute: impl FnOnce() -> f64) -> f64 {
+    if let Some(v) = STANDING.with(|c| c.borrow().as_ref().map(|x| x.get(block).copied())) {
+        return v.unwrap_or_else(|| {
+            let v = compute();
+            STANDING.with(|c| { if let Some(x) = c.borrow_mut().as_mut() { x.insert(block.to_string(), v); } });
+            v
+        });
+    }
     if !is_held(s) { return compute(); }
     let (g, m) = (GEN.with(|g| g.get()), s.month.0);
     if let Some(v) = CORNICE.with(|c| c.borrow().as_ref().filter(|(cg, cm, _)| *cg == g && *cm == m).and_then(|(_, _, x)| x.get(block).copied())) {

@@ -190,6 +190,14 @@ pub fn live_holding_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRec
     let v = owned_value(s, dv, rec, h);
     v * if h.groundLeased == Some(true) { 1.0 } else { mark::market_adj(s, rec) }
 }
+/// A deed not yet appraised is carried at what it cost. Before a change of ownership cuts or raises the cost basis,
+/// this keeps the whole building's mark where it stood: a partner coming in or out does not reprice the building.
+/// The next January's appraisal takes over (apprmonth.rs annual_appraisals).
+pub fn hold_mark(month: f64, h: &mut Holding) {
+    if h.yrApprY.is_some() || !(h.costBasis.0 > 0.0) { return; }
+    h.yrApprY = Some(JsNum((month / 12.0).floor()));
+    h.yrApprV = Some(h.costBasis);
+}
 /// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
 pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();

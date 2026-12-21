@@ -103,6 +103,9 @@ pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price
     if !deal && r.deals.is_none() { r.deals = Some(deal_log(r)); }
     r.heldSince.get_or_insert_with(JsMap::new).set(bbl, JsNum(since.unwrap_or(month)));
     if arrived && deal { note_deal(r, bbl, month); }
+    // land bought from someone other than the job's sponsor: the old job's loan has nothing left to take
+    let new_id = s.rivals[to].id.clone();
+    if super::orphans::stalled_sponsor(s, bbl).is_some_and(|id| id != new_id) { super::orphans::release_frame(s, bbl, 0.0); }
 }
 
 /// streetLoans.ts ownerSells: a register deed sold; its holder closes (paid, its note retired); returns who was paid.

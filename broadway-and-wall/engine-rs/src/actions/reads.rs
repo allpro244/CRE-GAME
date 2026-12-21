@@ -3,7 +3,7 @@
 //! as handed. A holding or a raise is passed as its bbl (`game.holdings[bbl]`, `game.raises[bbl]`); one that is not
 //! there answers null (the interface never asks it). Proved by test/rs-action.mjs (`read: true`).
 //!
-//! The quotes the actions price with answer here too, from the same functions: jv.rs (stakeQuote, siteShareQuote,
+//! The quotes the actions price with answer here too, from the same functions: jv.rs (siteShareQuote,
 //! buyoutCost), leasehold.rs (leaseholdQuote, landBuybackCost), recap.rs (recapQuote), filings.rs (taxAppealQuote).
 use serde_json::Value;
 use crate::month::sale::{vehicle_of, Vehicle};
@@ -16,7 +16,7 @@ fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unw
 fn consent_of(a: &str) -> Option<Consent> {
     Some(match a {
         "debt" => Consent::Debt, "redevelop" => Consent::Redevelop, "assemble" => Consent::Assemble, "groundLease" => Consent::GroundLease,
-        "pledge" => Consent::Pledge, "stake" => Consent::Stake, "exchange" => Consent::Exchange, _ => return None,
+        "pledge" => Consent::Pledge, "exchange" => Consent::Exchange, _ => return None,
     })
 }
 

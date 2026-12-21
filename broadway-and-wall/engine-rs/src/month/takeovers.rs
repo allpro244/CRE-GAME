@@ -79,7 +79,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let tb = s.rivals[ti].bbls.clone();
         if let Some(ps) = s.portfolios.as_mut() { ps.retain(|x| !x.bbls.iter().any(|b| tb.contains(b))); }
         corporate::assume_book(s, ti, ri);
-        if let Some(js) = s.cityJobs.as_mut() { for j in js.iter_mut() { if j.firmId.as_deref() == Some(tid.as_str()) && j.orphaned != Some(true) { j.firmId = Some(rid.clone()); } } }
+        if let Some(js) = s.cityJobs.as_mut() { for j in js.iter_mut() { if j.firmId.as_deref() == Some(tid.as_str()) { j.firmId = Some(rid.clone()); } } }
         {
             let mut snap = lots::TownSnap::new(s, p);
             let town = Town::new(s, p);

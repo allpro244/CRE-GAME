@@ -1,7 +1,7 @@
 // A PARTNER IN ONE BUILDING, AND THE FUND'S WATERFALL.
 //
-// The stake sells at a minority discount and moves net worth by exactly that
-// discount, its costs and its tax; the partner then takes its share of every
+// The partner is the fund's trust, left in a deed at a wind-down the sponsor
+// could not pay for (stake sales are gone). It takes its share of every
 // month's cash and every exit and funds its share of every call, all on the
 // ledger; the big decisions wait on a buy-out. The fund pays the pref, then
 // the capital, and only then the promote — and the sponsor's net worth holds
@@ -9,7 +9,7 @@
 //
 //   node test/jv.mjs
 import {creditEngine} from "./credit-engine.mjs";
-import {readFileSync} from "node:fs";
+import { trustPartner } from "./partner.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -17,9 +17,6 @@ const E=await creditEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
-const rules=readFileSync(new URL("../engine-rs/src/actions/jv.rs",import.meta.url),"utf8");
-const terms=Object.fromEntries([...rules.matchAll(/^const (JV_DEAL_COST|JV_MINORITY_DISCOUNT): f64 = ([0-9.]+);/gm)].map(m=>[m[1],Number(m[2])]));
-if(Object.keys(terms).length!==2)throw Error("missing Rust JV terms");
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const K = (x) => `$${Math.round(x / 1e3).toLocaleString()}K`;
@@ -42,30 +39,18 @@ for (const li of g.listings) {
 check(!!bbl, `a let building on a mortgage (${bbl})`);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 
-const q = E.stakeQuote(g, parcels, bbl, 0.25);
-check(q.ok, `a quote on 25%: equity ${K(q.equity)}, they pay ${K(q.price)}, tax ${K(q.tax)}${q.why ? " — " + q.why : ""}`);
-check(Math.abs(q.price - q.equity * 0.25 * (1 - terms.JV_MINORITY_DISCOUNT) * (1 - terms.JV_DEAL_COST)) < 2, "priced at the pro-rata equity less the minority discount and counsel");
-check(!E.stakeQuote(g, parcels, bbl, 0.6).ok, "a controlling stake is not on offer");
-const nw0 = E.netWorth(g, parcels), cash0 = g.cash, led0 = ledger(g);
-const r = E.sellStake(g, parcels, bbl, 0.25);
-check(!r.err, `sold${r.err ? ": " + r.err : ""}`);
-const g1 = r.s;
-check(Math.abs((g1.cash - cash0) - q.toOwner) < 2 && Math.abs((ledger(g1) - led0) - (g1.cash - cash0)) < 2, `cash rises by the quote (${K(g1.cash - cash0)}) and it is on the ledger`);
-const give = q.equity * 0.25 - q.price;
-const dNw = E.netWorth(g1, parcels) - nw0;
-// Selling an interest changes the owner's basis. It should not also
-// reprice the entire building when computing the remaining equity.
-const mark0=E.ownedHoldingValue(g,parcels,g.holdings[bbl]);
-const mark1=E.ownedHoldingValue(g1,parcels,g1.holdings[bbl]);
-console.log("JV attribution",JSON.stringify({seed:12007,bbl,month:g.month,
-  basisBefore:g.holdings[bbl].costBasis,basisAfter:g1.holdings[bbl].costBasis,
-  appraisalYear:g.holdings[bbl].yrApprY??null,mark0,mark1,loan:g.holdings[bbl].loan.balance,
-  equity:q.equity,price:q.price,tax:q.tax,netWorthChange:dNw,expected:-give-q.tax,
-  retainedMarkChange:(mark1-mark0)*0.75}));
-check(Math.abs(dNw + give + q.tax) < Math.max(5_000, 0.02 * (give + q.tax)), `net worth moves by the discount, counsel and tax: ${K(dNw)} against ${K(give + q.tax)}`);
+// Selling a stake is not in the game any more, on the page's wrappers or in the engine.
+let gone = false;
+try { gone = !!E.sellStake(g, parcels, bbl, 0.25)?.err; } catch { gone = true; }
+check(gone, "no stake can be sold");
+
+const mark0 = E.ownedHoldingValue(g, parcels, g.holdings[bbl]);
+const g1 = trustPartner(E, structuredClone(g), parcels, bbl, 0.25);
+const mark1 = E.ownedHoldingValue(g1, parcels, g1.holdings[bbl]);
+check(Math.abs(mark1 - mark0) < 1, `a partner coming in does not reprice the building (${K(mark0)}, then ${K(mark1)})`);
 
 // guards
-for (const [name, fn] of [["refinance to a new product is allowed", null], ["pay-down", () => E.paydownLoan(g1, parcels, bbl, 1000)], ["payoff", () => E.payOffLoan(g1, parcels, bbl)], ["renovation", () => E.startRenovation(g1, parcels, bbl)], ["selling the land", () => E.sellLandLeaseBack(g1, parcels, bbl)], ["demolition", () => E.demolish(g1, parcels, bbl)], ["a second stake", () => E.sellStake(g1, parcels, bbl, 0.25)]]) {
+for (const [name, fn] of [["refinance to a new product is allowed", null], ["pay-down", () => E.paydownLoan(g1, parcels, bbl, 1000)], ["payoff", () => E.payOffLoan(g1, parcels, bbl)], ["renovation", () => E.startRenovation(g1, parcels, bbl)], ["selling the land", () => E.sellLandLeaseBack(g1, parcels, bbl)], ["demolition", () => E.demolish(g1, parcels, bbl)]]) {
   if (!fn) continue;
   const x = fn();
   check(!!x.err, `${name} needs the partner (${(x.err ?? "went through").slice(0, 60)})`);
@@ -96,6 +81,7 @@ check(px.tax <= full, `and you are taxed on your share (${K(px.tax)} against ${K
 // buy-out
 const cost = E.buyoutCost(g2, parcels, h2);
 const rb = E.buyOutPartner(g2, parcels, bbl);
+check(rb.err || Math.abs(E.ownedHoldingValue(rb.s, parcels, rb.s.holdings[bbl]) - E.ownedHoldingValue(g2, parcels, h2)) < 1, "buying the partner out does not reprice the building");
 check(!rb.err && !rb.s.holdings[bbl].jv, `bought out for ${K(cost)}${rb.err ? ": " + rb.err : ""}`);
 check(Math.abs((ledger(rb.s) - ledger(g2)) - (pos(rb.s) - pos(g2))) < 2, "the buy-out is on the ledger");
 check(!E.paydownLoan(rb.s, parcels, bbl, 1000).err, "and the decisions are yours again");

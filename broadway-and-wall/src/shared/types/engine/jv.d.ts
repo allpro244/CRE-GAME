@@ -1,5 +1,3 @@
-import { JV_MINORITY_DISCOUNT, JV_SHARES } from "@/shared/jv";
-export { JV_MINORITY_DISCOUNT, JV_SHARES };
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Holding } from "./types";
 /** Counsel on the operating agreement, both ways. About a point. */
@@ -27,22 +25,6 @@ export declare function splitMonthCf(s: GameState, h: Holding, cf: number): numb
  * shortfall at the closing table as it funds a negative month.
  */
 export declare function ownersShareOfProceeds(h: Holding, toOwners: number): number;
-export interface StakeQuote {
-    ok: boolean;
-    why?: string;
-    share: number;
-    equity: number;
-    price: number;
-    costs: number;
-    tax: number;
-    toOwner: number;
-}
-export declare function stakeQuote(s: GameState, parcels: ParcelTable, bbl: string, share: number): StakeQuote;
-export declare function sellStake(s: GameState, parcels: ParcelTable, bbl: string, share: number): {
-    s: GameState;
-    err?: string;
-    msg?: string;
-};
 /** What buying the partner out costs today: the full pro-rata share of equity, plus counsel and transfer. */
 export declare function buyoutCost(s: GameState, parcels: ParcelTable, h: Holding): number;
 export declare function buyOutPartner(s: GameState, parcels: ParcelTable, bbl: string): {
@@ -59,10 +41,9 @@ export declare function buyOutPartner(s: GameState, parcels: ParcelTable, bbl: s
  * affiliate transaction, and the LPA's answer is a price set by appraisal,
  * not by the GP [S: ILPA Principles 3.0 (2019), affiliate transactions
  * reviewed by the LPAC at fair value]: the fund pays `share` of the site's
- * equity at the mark (ownedHoldingValue less the debt on it) — no minority
- * discount, since it buys pari passu with the sponsor's own share, not a
- * passive stake. The sponsor is taxed on the share it sold, as on a stake
- * (stakeQuote's arithmetic), and the deed becomes co-owned (`fundShare`), or
+ * equity at the mark (ownedHoldingValue less the debt on it) — it buys pari
+ * passu with the sponsor's own share. The sponsor is taxed on the share it
+ * sold, and the deed becomes co-owned (`fundShare`), or
  * the fund's outright at 100%. Then every cheque of the job — the day-one
  * equity, each draw, an overrun call — settles by share through the deed
  * ledger (types.ts settleVehicleDeedFlow), and the delivered building is

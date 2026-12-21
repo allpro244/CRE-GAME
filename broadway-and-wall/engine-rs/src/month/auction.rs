@@ -181,6 +181,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         let held = row.as_ref().and_then(|x| x.share).map_or(1.0, |v| v.0);
         let loan_why = row.as_ref().and_then(|x| x.whyId).map(|v| v.0);
         let owed = rivaldebt::drop_deed(s, ri, &f.bbl);
+        super::orphans::release_frame(s, &f.bbl, 0.0);
         if let Some(b) = s.bankFcls.as_mut() { b.retain(|x| x.bbl != f.bbl); }
         let lst = round(est * rrange(s, 0.78, 0.9) / 1000.0) * 1000.0;
         let reo_loss = if own { max(0.0, owed - lst) } else { 0.0 };

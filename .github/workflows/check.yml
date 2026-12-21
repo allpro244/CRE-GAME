@@ -80,6 +80,9 @@ jobs:
       - name: every interface wrapper still has its Rust arm (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-iface-gen.mjs --check
+      - name: every nightly test can start (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node test/suites-start.mjs
       - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/rs-arms.mjs

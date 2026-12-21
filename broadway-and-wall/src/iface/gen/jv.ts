@@ -7,5 +7,3 @@ import { via } from "../runtime";
 export const buyOutPartner: typeof T.buyOutPartner = via("buyOutPartner", {"ret":"act","args":["state","parcels","bbl"]});
 export const buyoutCost: typeof T.buyoutCost = via("buyoutCost", {"ret":"read","args":["state","parcels","holding"],"none":0});
 export const fundTakesSiteShare: typeof T.fundTakesSiteShare = via("fundTakesSiteShare", {"ret":"act","args":["state","parcels","bbl","json"]});
-export const sellStake: typeof T.sellStake = via("sellStake", {"ret":"act","args":["state","parcels","bbl","json"]});
-export const stakeQuote: typeof T.stakeQuote = via("stakeQuote", {"ret":"read","args":["state","parcels","bbl","json"],"none":{"ok":false,"share":0,"equity":0,"price":0,"costs":0,"tax":0,"toOwner":0}});

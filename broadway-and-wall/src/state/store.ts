@@ -30,7 +30,7 @@ import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { fileVariance, contestLandmark } from "@/iface/gen/zoning";
 import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
-import { sellStake, buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
+import { buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
 import { drawLoc, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
@@ -409,7 +409,6 @@ interface AppState {
   payOffLoan: (bbl: string) => void;
   paydownLoan: (bbl: string, amount: number) => void;
   sellLandLeaseBack: (bbl: string) => void;
-  sellStake: (bbl: string, share: number) => void;
   buyOutPartner: (bbl: string) => void;
   buyLandBack: (bbl: string) => void;
   recapBuyout: (bbl: string) => void;
@@ -1729,18 +1728,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(r.msg ?? "Mezz closed.");
-    void persist(r.s);
-  },
-
-  sellStake: async (bbl, share) => {
-    const { game, parcels, adjacency } = get();
-    if (!game || !parcels) return;
-    const r0 = runAction(sellStake, [game, parcels, bbl, share], parcels as never, adjacency as never);
-    const r = r0 instanceof Promise ? await r0 : r0;
-    if (!r || get().game !== game) return;
-    if (r.err) { toast(r.err, "err"); return; }
-    set({ game: r.s });
-    toast(r.msg ?? "Stake sold.");
     void persist(r.s);
   },
 

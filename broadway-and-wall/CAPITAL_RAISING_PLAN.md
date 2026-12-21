@@ -22,8 +22,8 @@ developer bot (dirt and teardowns only):
   that pencil** in the last year alone; of 699 owner calls, 494 were "too dear"
   for a $1–7M balance sheet under sane concentration limits.
 - **What the game has today cannot help that player** (detail in §1):
-  - `jv.ts` sells stakes only in stabilised, income-producing buildings. It
-    raises no equity for a job.
+  - Selling a stake in a building is gone from the game (owner, 2026-12-21).
+    The only partner left is the trust a wound-down fund leaves on a deed.
   - `fund.ts` buys deeds, but construction equity on a fund lot still comes
     from the GP's own cash and line. `startDevelopment` never touches
     `fund.cash`.
@@ -176,7 +176,7 @@ quietly goes to the wrong party.
 
 | Piece | Where | What it does | Gap |
 |---|---|---|---|
-| Building JV | `src/engine/jv.ts` | Sell a 25% or 49% stake in a stabilised building at a 12% minority discount plus 1% costs; pro-rata cash, calls and exits; consent clause; buyout at full pro-rata equity | Income buildings only; no development or acquisition equity; no pref or promote; the partner is a passive price-taker |
+| Building JV | `engine-rs/src/actions/jv.rs` | Stake sales removed (owner, 2026-12-21). A wound-down fund's trust can hold a share when the sponsor cannot pay; pro-rata cash, calls and exits; consent clause; buyout at full pro-rata equity | Never something the player opens; do not bring stake sales back |
 | Player fund | `src/engine/fund.ts`, `ui/panels/FundDesk.tsx` | Blind pool, 8% pref, 20% promote, pref → capital → promote waterfall, capital called as deals close, 5-year investment period / 10-year life plus 2 one-year extensions, buy-in at NAV, "second death" if DPI < 1, promote taxed when paid | Size from a formula; terms fixed; no management fee; no strategy or LPA limits; funds construction only on lots it already owns; a successor needs the prior fund **fully settled** (real managers raise Fund II at 60–75% deployed); no competition for LP money |
 | Raise gate | `fundRaiseQuote` | Standing, credit index ≥ 0.7, 2 clean exits, cash for the 3% co-invest | A gate, not a market |
 | Merchant 90/10 | `rivals.ts` ~L470–492, `types.ts` ~L2568, `dev.ts` `settleMerchant` | Anonymous builders raise job equity from "national money"; 10% sponsor co-invest; investors paid at sale through the pref and promote | Not available to the player; investors don't share interim cash (noted there as an overstatement) |
@@ -998,7 +998,7 @@ cash-out with the partner.
 **When it's allowed:**
 - **Deal-by-deal syndications:** after stabilisation, or in the business
   plan's buy-sell window (§4.1).
-- **Building JV stakes** (`jv.ts`): any time, as today's buyout does.
+- **A fund trust's share of a building**: any time, through the buyout.
 - **Fund properties:** only as a cross-trade, with investor-committee
   consent and an independent appraisal (§5). Never during the investment
   period for a deal the fund is still building.

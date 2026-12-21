@@ -50,6 +50,11 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
             return Outcome::err(format!("Work, tenant buyouts and deposit returns require {}. Available {} ({} cash, {} on the line).", money(required), money(total), money(cash), money(line)));
         }
         credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
+        // Keep full cash capex and deed cash flows. Only surrender cost is a
+        // current expense on the income statement, not the construction bill.
+        if !credit::fund_purse(s, Some(&h)) {
+            crate::month::fund::pnl_add(s, "capex", -build);
+        }
         let month = s.month.0;
         if dep > s.cash.0 && h.fundOwned != Some(true) {
             let short = dep - s.cash.0;
@@ -58,6 +63,9 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         s.holdings.get_mut(bbl).unwrap().renovatingUntilM = Some(JsNum(month + T::RENO_MONTHS));
         crate::month::signing::move_deposit(s, bbl, -dep);
         let nh = s.holdings.get_mut(bbl).unwrap();
+        // Establish the paid cost once. Tenant surrender is an expense, and a deposit
+        // refund settles a liability. Neither is a physical capital improvement.
+        nh.renovationInProgress = Some(JsNum(build));
         nh.tenants = Vec::new();
         if nh.occ.is_some() || rec.class == AssetClass::Multifamily { nh.occ = Some(JsNum(0.0)); }
         s.lois.retain(|l| l.bbl != bbl);

@@ -8,6 +8,7 @@ process.env.BW_NATIVE_READS = "1";
 const result = buildSync({
   stdin: { contents: `
     export * from "@/iface/runtime";
+    export { propertyIncome } from "@/ui/panels/propertyIncome";
     export { resolveRec, inPlace, appraise } from "@/iface/gen/value";
     export { nextCovenantTestMonth } from "@/shared/debt";
   `, resolveDir: root, loader: "ts" },
@@ -104,3 +105,36 @@ assert.equal(api.appraise("A", 2000).mid, 0);
 assert.equal(api.appraise("B", 1000).mid, 0);
 assert.equal(api.nativeReadsStats().wanted, 2);
 console.log("PASS reuse only complete matching appraisal inputs");
+
+// The owned and disclosed income cards share this read, including their unavailable state.
+api.nativeReadsReset();
+const deed = { bbl: "A" };
+const book = { month: 3, econ: {}, holdings: { A: deed } };
+const statement = (s) => api.propertyIncome(s, town.A, deed);
+const answerIncome = async (s, result) => {
+  const requested = [];
+  await api.nativeReadsFill(s, town, null, async (_op, name, args) => {
+    const [bbl, basis] = JSON.parse(args);
+    requested.push([name, bbl, basis]);
+    return "{}\u0001" + JSON.stringify(result(basis));
+  }, { town: async () => {}, held: () => s });
+  assert.deepEqual(requested, [["operatingStatement", "A", "contract"], ["operatingStatement", "A", s.month]]);
+};
+api.ifaceState(null);
+assert.equal(statement(book), null, "no engine state is not a zero statement");
+api.ifaceState(book);
+assert.equal(statement(book), null, "pending statement");
+await answerIncome(book, basis => basis === "contract" ? { noi: 18000 } : { noi: -2000, freeRent: 21000 });
+assert.equal(statement(book).os.noi, 18000);
+assert.equal(statement(book).cash.freeRent, 21000);
+const later = { ...book, month: 4 };
+api.ifaceState(later);
+assert.equal(statement(later), null, "do not reuse last month's statement");
+await answerIncome(later, () => ({ noi: 0 }));
+assert.equal(statement(later).os.noi, 0, "a real zero is valid");
+const missing = { ...book, month: 5 };
+api.ifaceState(missing);
+assert.equal(statement(missing), null);
+await answerIncome(missing, () => null);
+assert.equal(statement(missing), null, "missing deed");
+console.log("PASS property income basis, unavailable and stale responses, real zero");

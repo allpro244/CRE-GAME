@@ -955,7 +955,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickForecasts" => lots::with_parcels(|p| forecasts::tick_forecasts(s, p)),
         "tickLetEdges" => forecasts::tick_let_edges(s),
         "tickFund" => fund::tick_fund(s),
-        "monthOpens" => s.month = crate::state::JsNum(s.month.0 + 1.0),
+        "monthOpens" => monthclose::open_month(s),
         // THE MONTH'S OPENING (sim.ts tickMonthSteps' set-up, and advanceMonth's prologue). freshMonthViews and
         // setRivalAdjacency are TypeScript's module memory: Rust keeps no view from one month to the next (each step
         // builds its own) and holds the adjacency it was handed (adjacency_load). freshMonthViews also drops last
@@ -995,7 +995,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "reviewSyndications" => lots::with_parcels(|p| syndicate::review_syndications(s, p)),
         "updateReputation" => lots::with_parcels(|p| reputation::quarter_reputation(s, p)),
         "markMonth" => return lots::with_parcels(|p| ret(&monthclose::mark_month(s, p))),
-        "stampPnlMonth" => monthclose::stamp_pnl_month(s),
+        "stampPnlMonth" => lots::with_parcels(|p| monthclose::stamp_pnl_month(s, p)),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
         "closeDeedsMonth" => monthclose::close_deeds_month(s),
         "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),

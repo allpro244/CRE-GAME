@@ -117,6 +117,7 @@ fn close_fund_raise(s: &mut GameState) {
     let f: PlayerFund = serde_json::from_value(serde_json::json!({
         "mgmtFee": super::tables::FUND_MGMT_FEE, "raisedM": m, "size": size, "uncalled": lp_commit - lp_called0, "cash": fund_cash,
         "flows": { "call": fund_cash }, "deedTagged": 0, "deedSettled": 0, "deedInvested": 0, "called": lp_called0 + gp_called0,
+        "gpCapReturned": 0, "gpPrefAccrued": 0, "lpDistributed": 0,
         "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": m + super::tables::FUND_INVEST_M, "lifeEndM": m + FUND_LIFE_M,
         "pref": super::tables::FUND_PREF, "promote": super::tables::FUND_PROMOTE, "gpCommit": gp_commit,
     })).unwrap();

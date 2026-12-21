@@ -460,7 +460,7 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   const pins: Pin[] = [];
   if (loan) {
     pins.push({ m: loan.maturityM, label: "Loan due", detail: `${usd(loan.balance)} balance falls due ${monthLabel(loan.maturityM)}`, tone: "debt" });
-    if (month < loan.ioUntilM && loan.ioUntilM < loan.maturityM) pins.push({ m: loan.ioUntilM, label: "Interest-only ends", detail: `Principal payments start ${monthLabel(loan.ioUntilM)}`, tone: "debt" });
+    if (month < loan.ioUntilM && loan.ioUntilM < loan.maturityM) pins.push({ m: loan.ioUntilM, label: "Interest-only ends", detail: `Principal payments start ${monthLabel(loan.ioUntilM + 1)}`, tone: "debt" });
     if (loan.cap && loan.cap.expiresM > month) pins.push({ m: loan.cap.expiresM, label: "Rate cap ends", detail: `Cap at ${loan.cap.strike.toFixed(2)}% runs out ${monthLabel(loan.cap.expiresM)}`, tone: "debt" });
     if (loan.prepayUntilM !== undefined && loan.prepayUntilM > month) pins.push({ m: loan.prepayUntilM, label: "Prepay penalty ends", detail: `Open to prepay from ${monthLabel(loan.prepayUntilM)}`, tone: "debt" });
   }

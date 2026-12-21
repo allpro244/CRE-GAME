@@ -26,6 +26,9 @@ const rec = E.resolveRec(p,base,id);
 const near = (x,y) => assert.ok(Math.abs(x-y)<0.01, `${x} vs ${y}`);
 function fixture(q, years = 2) {
   const s = structuredClone(base), h=s.holdings[id];
+  // Plan 22 gives this site apartments above retail. The gross lease
+  // fixture uses the entire rentable area, so clear the apartment roll.
+  h.occ = 0;
   h.parts={roof:q,facade:q,mech:q,lobby:q};
   h.condIdx=q;
   h.condition=q<0.34?"obsolete":q<0.52?"worn":q<0.78?"standard":"good";
@@ -89,3 +92,27 @@ for(const q of [0.2,0.33,0.51,0.51999,0.52,0.52001,0.6,0.7,0.8]){
   }
 }
 console.log("PASS replacement PV for 36 condition and job pairs, prepaid work and collateral bounds");
+
+// The property file's contract statement must land on the headline, while
+// concessions belong only to this month's booked cash NOI.
+const gut = fixture(0.2);
+gut.holdings[id].renovatingUntilM = gut.month + 2;
+for (const state of [s, free, empty, gut]) {
+  const deed = state.holdings[id];
+  const ledger = E.ownedHoldingNoiYr(state, p, deed);
+  const contract = E.operatingStatement(rec, state.econ, deed, "contract");
+  near(contract.noi, E.inPlace(rec, state, id, deed.costBasis).noi);
+  near(contract.noi, contract.baseRent + contract.recoveredOpex + contract.recoveredTax
+    - contract.opex - contract.tax - contract.mgmt - contract.reserve - contract.groundRent);
+  near(contract.baseRent, state === s || state === free ? h.tenants[0].sf * 30 : 0);
+  if (state === free) {
+    const cash = E.operatingStatement(rec, state.econ, deed, state.month);
+    near(cash.noi, ledger);
+    near(cash.freeRent, contract.baseRent);
+    assert.ok(contract.noi > ledger);
+  } else {
+    near(contract.noi, ledger);
+    if (state === gut || state === empty) assert.ok(contract.noi < 0);
+  }
+}
+console.log("PASS occupied, abated, vacant and gut statements agree with headline and ledger");

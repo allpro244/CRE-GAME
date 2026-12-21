@@ -12,6 +12,18 @@ use super::room::{concentration, fault_mult, outcome_evidence, own_money_evidenc
 use super::tables as T;
 use super::{credit, firmops, lots, streetmonth};
 
+// Older closed funds kept only the combined multiple. Leave those records intact.
+fn investor_result(f: &GameStateFundHistoryItem) -> (f64, f64) {
+    match f.lpDistributed {
+        Some(paid) => (paid.0, max(0.0, f.called.0 - f.gpCommit.0)),
+        None => (f.distributed.0, f.called.0),
+    }
+}
+fn returned_capital(f: &GameStateFundHistoryItem) -> bool {
+    let (paid, called) = investor_result(f);
+    called > 0.0 && round(paid - called) >= 0.0
+}
+
 const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
 const DROP_M: f64 = 360.0;
@@ -165,8 +177,9 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             label: format!("{}: sold {}% over the buyout appraisal", e.address, crate::fmt::number_to_string(round((e.price.0 / r.value.0 - 1.0) * 100.0))) }); } }
     }
     for f in s.fundHistory.as_deref().unwrap_or(&[]) {
-        if !(f.called.0 > 0.0) { continue; }
-        let multiple = f.distributed.0 / f.called.0;
+        let (paid, called) = investor_result(f);
+        if !(called > 0.0) { continue; }
+        let multiple = paid / called;
         let size = size_weight(f.size.0, level);
         let mut ev = outcome_evidence(None, None, multiple);
         if ev > 0.0 { ev *= size; } else {
@@ -253,7 +266,7 @@ pub(super) fn street_place(s: &GameState) -> (f64, f64) {
 fn rank_street(s: &GameState) -> Vec<Standing> {
     struct Row { id: String, name: String, sc: Score, born: f64, fund: bool, inst: bool, eq: f64 }
     let mut rows: Vec<Row> = Vec::new();
-    let fund_done = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(|f| f.called.0 > 0.0 && f.distributed.0 >= f.called.0);
+    let fund_done = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(returned_capital);
     let you_eq = max(0.0, s.nwHistory.last().map_or(0.0, |v| v.0));
     rows.push(Row { id: "you".into(), name: "You".into(), sc: score_of(&player_evidence(s), s.month.0), born: 0.0, fund: fund_done, inst: false, eq: you_eq });
     for r in &s.rivals {
@@ -373,7 +386,7 @@ pub(crate) fn next_band_needs(s: &GameState) -> serde_json::Value {
                 format!("{} with investors \u{b7} {} deals, {}", n(sc.inv), n(sc.deals), f1(sc.n)), "1+ \u{b7} or 6+ and 12+".into(), sc.inv >= inv || long_own));
         }
         if fund {
-            let ok = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(|x| x.called.0 > 0.0 && x.distributed.0 >= x.called.0);
+            let ok = s.fundHistory.as_deref().unwrap_or(&[]).iter().any(returned_capital);
             rows.push(row("A fund that returned its capital", if ok { "yes" } else { "no" }.into(), "yes".into(), ok));
         }
     }

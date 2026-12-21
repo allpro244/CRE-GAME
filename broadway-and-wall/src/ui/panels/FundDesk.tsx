@@ -76,8 +76,8 @@ export function FundDesk() {
             // NAV is the same equity portfolioMark counts (vehicle cash plus
             // each deed's mark less its debt); the sponsor's line is the one
             // already inside the top bar's net worth; the LP line is the
-            // waterfall applied to NAV. The success test at wind-down is DPI
-            // 1.0x on called capital — this says where the fund stands against it.
+            // waterfall after repaying advances. Fund DPI includes both partners.
+            // The investor track record compares only LP proceeds and LP calls.
             // Whole fund deeds and deeds it co-owns, each at the fund's share.
             const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
               const share = fundShareOf(game, h);
@@ -87,25 +87,28 @@ export function FundDesk() {
             });
             const nav = f.cash + deeds.reduce((a, d) => a + d.eq, 0);
             const gp = gpInterestInFund(f, nav);
-            const w = waterfall(f, Math.max(0, nav));
+            const w = waterfall(f, Math.max(0, Math.round(nav) - Math.round(f.gpAdvance ?? 0)));
             const dpi = f.called > 0 ? f.distributed / f.called : 0;
             const tvpi = f.called > 0 ? (f.distributed + Math.max(0, nav)) / f.called : 0;
-            const endDpi = f.called > 0 ? (f.distributed + w.pref + w.capital + w.split) / f.called : 0;
+            const lpCalled = f.called - f.gpCommit;
+            const lpPaid = f.lpDistributed ?? (f.called > 0 ? f.distributed - Math.round(f.distributed * (f.gpCommit / f.called)) : 0);
+            const endDpi = lpCalled > 0 ? (lpPaid + w.toLp) / lpCalled : 0;
+            const short = Math.round(lpPaid + w.toLp - lpCalled) < 0;
             return (
               <>
                 <div className="stat-strip">
                   <Big label="Vehicle NAV" value={usd(nav)} bad={nav < 0} />
                   <Big label="Your interest" value={usd(gp)} />
-                  <Big label="DPI · TVPI" value={`${dpi.toFixed(2)}× · ${tvpi.toFixed(2)}×`} bad={tvpi < 1} />
+                  <Big label="Fund DPI · TVPI" value={`${dpi.toFixed(2)}× · ${tvpi.toFixed(2)}×`} bad={tvpi < 1} />
                 </div>
                 <div className="grid">
                   <div className="k has-gloss"
-                    title={`At today's marks, winding the vehicle down now would return ${Math.round(endDpi * 100)}¢ on each dollar called: ${endDpi >= 1 ? "capital back, the fund counts as a success" : "short of capital, and a fund that misses is the last one you raise"}.${f.extendedTo !== undefined
+                    title={`At today's marks, LPs would receive a total of ${Math.round(endDpi * 100)}¢ on each dollar called: ${short ? "short of capital on your investor record" : "capital back"}.${f.extendedTo !== undefined
                       ? ` In extension: anything unsold by ${monthLabel(f.extendedTo)} you buy in at NAV.`
                       : ` Life ends ${monthLabel(f.lifeEndM)}; unsold buildings then get a two-year extension, then a buy-in at NAV.`}`}>
-                    Wind-down today
+                    LP return at wind-down today
                   </div>
-                  <div className={"v mono" + (endDpi < 1 ? " v-bad" : "")}>{Math.round(endDpi * 100)}¢ per $ called</div>
+                  <div className={"v mono" + (short ? " v-bad" : "")}>{Math.round(endDpi * 100)}¢ per $ called</div>
                 </div>
                 {deeds.length > 0 && (
                   <table className="tbl" style={{ marginTop: 8 }}>

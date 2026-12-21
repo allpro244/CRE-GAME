@@ -1,0 +1,60 @@
+// FIN-05 and FIN-06. Exercise the typed engine's own closes and checkpoints.
+import assert from "node:assert/strict";
+import { harnessEngine } from "./rs-engine.mjs";
+import { loadCity, appWhere } from "./city.mjs";
+
+Object.assign(process.env, { BW_SEED: "1703", BW_SIZE: "hamlet", BW_DENSITY: "village", BW_STREETS: "" });
+const E = await harnessEngine();
+const city = loadCity(0, E.normalizeParcels);
+const { parcels: P, bbls: B, adjacency: A } = city;
+E.loadTown(P, A);
+const initial = E.firstListings(E.newGame(1703, P, 10_000_000, undefined, appWhere(city)), P, B);
+function until(g, month) {
+  while (g.month < month) g = E.advanceMonth(g, P, B, A);
+  return g;
+}
+function buy(g, bbl, price) {
+  const r = E.executePurchase(g, P, bbl, price, "cash", false, 1);
+  assert.ok(!r.err, r.err);
+  return r.s;
+}
+const june = E.checkpoint(until(initial, 5));
+const dec = until(E.restoreCheckpoint(june), 11);
+const prior = dec.books.find(b => b.yr === 0);
+assert.equal(prior.noi, 0);
+const due = Math.round((prior.interest - prior.ga) / 4);
+const checkpoint = E.checkpoint(dec);
+const retail = "1000490001";
+const baseline = until(E.restoreCheckpoint(checkpoint), 12);
+const bought = until(buy(E.restoreCheckpoint(checkpoint), retail, 511_000), 12);
+
+const lot = "1000640001";
+const july = until(buy(E.restoreCheckpoint(june), lot, 83_000), 6);
+const original = july.holdings[lot].costBasis;
+const cash = july.cash;
+const capex = july.books[0].capex;
+const result = E.startRenovation(july, P, lot);
+assert.ok(!result.err, result.err);
+const active = E.restoreCheckpoint(E.checkpoint(E.setAutoLease(result.s, P, lot, true)));
+const invoice = cash - active.cash;
+assert.equal(invoice, 240_539);
+assert.equal(active.books[0].capex - capex, invoice);
+const completed = until(active, 12);
+const next = until(E.restoreCheckpoint(E.checkpoint(completed)), 13);
+const quote = E.saleProceedsToSeller(next, P, next.holdings[lot], 228_000);
+assert.deepEqual({
+  taxes: [baseline.taxesPaid, bought.taxesPaid],
+  basis: [completed.holdings[lot].costBasis, next.holdings[lot].costBasis],
+  saleTax: quote.tax,
+}, {
+  taxes: [due, due],
+  basis: [original + invoice, original + invoice],
+  saleTax: 0,
+});
+assert.ok(quote.gain < 0);
+assert.equal(next.holdings[lot].renovationInProgress, undefined);
+assert.equal(bought.depositInterestYr, bought.books.find(b => b.yr === 1).interest);
+assert.equal(bought.pnl.find(b => b.yr === 0).depr, 0);
+assert.ok(bought.holdings[retail].deprTaken > 0);
+assert.equal(bought.holdings[retail].deprTaken, bought.pnl.find(b => b.yr === 1).depr);
+console.log("tax-cutoff passed");

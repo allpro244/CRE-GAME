@@ -159,6 +159,38 @@ pub fn holder_floor_on(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::
     Some((round(f.f / 1000.0) * 1000.0, h.id.clone(), f.estate.map(|e| e.due_m)))
 }
 
+const ASK_FLOOR: f64 = 0.70;
+/// Keep the usual thousand-dollar quote on larger deals. On inexpensive
+/// parcels, rounding to thousands can erase the floor or even the entire ask.
+fn minimum_ask(value: f64) -> f64 {
+    let floor = value * ASK_FLOOR;
+    if floor < 10000.0 { floor.ceil() } else { round(floor / 1000.0) * 1000.0 }
+}
+
+/// A project can finish while the deed is on the market. Deliver it before
+/// striking asks and reserves so the buyer sees this month's building.
+fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
+    let month = s.month.0;
+    // a holder's works deliver the month they are done
+    let works: Vec<String> = s.deedWorks.iter().flat_map(|w| w.keys()).map(String::from).collect();
+    for bbl in works {
+        let w = s.deedWorks.as_ref().unwrap().get(&bbl).unwrap().clone();
+        if month < w.doneM.0 { continue; }
+        s.deedWorks.as_mut().unwrap().remove(&bbl);
+        if let Some(rec) = lots::resolve_rec(p, s, snap, &bbl) {
+            let q = crate::jsnum::min(super::rent::cond_ceiling(&rec, month), w.q.0);
+            s.deedCond.get_or_insert_with(JsMap::new).set(&bbl, serde_json::from_value(serde_json::json!({ "q": JsNum(q), "m": month })).expect("deed cond"));
+            // Keep the advertised leases and negotiated terms. Only the physical
+            // condition changed. Apply the same distress haircut as stamp_li.
+            for li in s.listings.iter_mut().filter(|li| li.bbl == bbl && li.roll.is_some()) {
+                let idx = max(0.30, q - if li.distress.unwrap_or(false) { 0.10 } else { 0.0 });
+                li.condIdx = Some(JsNum(idx));
+                li.cond = Some(serde_json::from_value(serde_json::Value::String(cond_grade(idx).into())).expect("cond"));
+            }
+        }
+    }
+}
+
 /// refreshListings' reprice: a lot under a live job comes off the tape; each roll ages (an unstamped listing is
 /// stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
@@ -169,6 +201,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }
     let mut snap = lots::TownSnap::new(s, p);
+    deliver_holder_works(s, p, &mut snap);
     for i in 0..s.listings.len() {
         if let Some(roll) = s.listings[i].roll.as_mut() {
             if roll.iter().any(|t| t.endM.0 < month) { roll.retain(|t| t.endM.0 >= month); }
@@ -179,7 +212,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let grade = if s.listings[i].sellerId.as_deref().is_some_and(|x| !x.is_empty()) { Some(super::flats::grade_of(s, &r)) } else { None };
         stamp_listing(s, &r, i, grade);
     }
-    const ASK_FLOOR: f64 = 0.70;
+
     const WITHDRAW_AT: f64 = 0.85;
     // one listing at a time, each written before the next is read: a holder's floor reads the other listings' asks
     // (holderFloor.ts, an exchange into a replacement on the tape), the earlier ones already re-struck
@@ -193,13 +226,13 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let rec = lots::resolve_rec(p, st, &mut snap, &li.bbl);
             let distress = li.distress.unwrap_or(false);
             let v = rec.as_ref().map_or(0.0, |r| super::appraise::conveyed_value(st, &lp, r, distress, None));
-            let floor = v * ASK_FLOOR;
+            let floor = minimum_ask(v);
             let mut ask = li.ask.0;
             if truthy(li.askFactor) && li.listedM.0 == month && v > 0.0 { ask = round((v * li.askFactor.unwrap().0) / 1000.0) * 1000.0; }
             if month - li.listedM.0 >= 4.0 { ask = round(ask * 0.985 / 1000.0) * 1000.0; }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
             if v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true, li.reserve) } else {
-                if floor > 0.0 && ask < floor { ask = round(floor / 1000.0) * 1000.0; }
+                if floor > 0.0 && ask < floor { ask = floor; }
                 (ask, false, li.reserve)
             }
         };
@@ -358,7 +391,7 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     // the lot's own scheme: a building's buyers price its redevelopment and conversion on it too
                     let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
                     let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
-                    let mut ask = round(max(if heard > 0.0 { heard } else { value }, value * 0.70) / 1000.0) * 1000.0;
+                    let mut ask = max(minimum_ask(value), round((if heard > 0.0 { heard } else { value }) / 1000.0) * 1000.0);
                     let reserve = match st.streetLoans.as_ref().and_then(|l| l.get(&bbl)) {
                         Some(loan) => {
                             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.noi_pre) } else { None };
@@ -656,7 +689,7 @@ fn reveal_holding(s: &mut GameState, h: &Holder, rec: &ParcelRecord, bbl: &str, 
 }
 
 /// sim.ts listReviews (the month's, not the opening's): the maturity window's sales ahead of the balloon; the
-/// holders' works delivered; once, what each holder's holdings reveal of its premium; then each private owner's
+/// once, what each holder's holdings reveal of its premium; then each private owner's
 /// annual review (or an event's, or the maturity window's), listing where its own read clears its floor, else
 /// deciding what to do with what it keeps.
 pub fn list_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) { list_reviews_at(s, p, false) }
@@ -685,7 +718,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
             let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.noi_pre) } else { None };
             let reserve = round(super::holderbooks::default_floor(st, Some(x.ratePct.0), &rec, value, noi) / 1000.0) * 1000.0;
-            let ask = round(max(if heard > 0.0 { heard } else { value }, reserve) / 1000.0) * 1000.0;
+            let ask = max(minimum_ask(value), round(max(if heard > 0.0 { heard } else { value }, reserve) / 1000.0) * 1000.0);
             let mut li = serde_json::from_value::<Listing>(serde_json::json!({
                 "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "distress": true, "reason": "maturity", "holder": x.holderId,
             })).expect("listing");
@@ -702,17 +735,6 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: Some(bbl.clone()), why: None, lease: None });
     }
     let ev_review = event_reviews(s, p, &mut snap);
-    // a holder's works deliver the month they are done
-    let works: Vec<String> = s.deedWorks.iter().flat_map(|w| w.keys()).map(String::from).collect();
-    for bbl in works {
-        let w = s.deedWorks.as_ref().unwrap().get(&bbl).unwrap().clone();
-        if month < w.doneM.0 { continue; }
-        s.deedWorks.as_mut().unwrap().remove(&bbl);
-        if let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) {
-            let q = crate::jsnum::min(super::rent::cond_ceiling(&rec, month), w.q.0);
-            s.deedCond.get_or_insert_with(JsMap::new).set(&bbl, serde_json::from_value(serde_json::json!({ "q": JsNum(q), "m": month })).expect("deed cond"));
-        }
-    }
     // once, before the first review: what each private holder's holding of a building reveals about its premium
     if s.holdRevealM.is_none() {
         s.holdRevealM = Some(JsNum(month));

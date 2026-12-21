@@ -32,6 +32,7 @@ import { coldOnDeed, coldRefuseMsg, holderOf } from "@/iface/gen/owners";
 import { uses as usesOf, useSf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
+import { purchaseFunding, purchaseOffers } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
@@ -40,7 +41,7 @@ import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, termLeft, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine } from "@/ui/afford";
 import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
-import { useLabel, physicalOcc, band, apMid, annualPayment, ltvCeilingWord, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
+import { useLabel, physicalOcc, band, apMid, ltvCeilingWord, Row, LocSplitHint, Verdict } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, priceVerdict } from "@/ui/panels/ValueBridge";
 
@@ -1234,12 +1235,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   // own order put the debt fund beside the banks as if they were peers.
   // One quote per desk per render: the chooser, the advice line and the pick
   // all read the same desk, and buyQuote walks the whole credit stack each time.
-  const qCache = new Map<string, ReturnType<typeof buyQuote>>();
-  const quoteOf = (id: string) => {
-    let q = qCache.get(id);
-    if (!q) { q = buyQuote(game, parcels, bbl, offerPrice, id, 1); qCache.set(id, q); }
-    return q;
-  };
+  const { quoteOf, select } = purchaseOffers((id, leverage) => buyQuote(game, parcels, bbl, offerPrice, id, leverage));
   const productChoices = PRODUCTS.filter((p) => !p.mezz && (isLand ? !onIncome(p) : onIncome(p)))
     .map((p) => ({ p, q: quoteOf(p.id) }))
     .sort((a, b) => (b.q.principal > 0 ? 1 : 0) - (a.q.principal > 0 ? 1 : 0) || a.q.allInPct - b.q.allInPct)
@@ -1272,15 +1268,8 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
     const alt = productChoices.find((p) => quoteOf(p.id).principal > 0);
     return alt?.id ?? "cash";
   })();
-  const max = quoteOf(picked);
-  // under the smallest cheque a desk writes, the dial is all cash — buyQuote says the same
-  const principal = Math.round(max.principal * lev) < 100_000 ? 0 : Math.round(max.principal * lev);
-  const equity = max.equity > 0 && lev >= 0.999
-    ? max.equity
-    : offerPrice - principal + Math.round(offerPrice * 0.02)
-      + (max.capPremium ? Math.round(max.capPremium * lev) : 0)
-      + Math.round((max.pointsFee ?? 0) * lev)
-      - (max.deposits ?? 0);
+  const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
+  const { principal, equity } = selected;
   // THE RESOLVED RECORD, for the same reason buyQuote uses one: the static
   // table is the lot at generation, not what is standing on it today.
   const rec = resolveRec(parcels, game, bbl);
@@ -1296,46 +1285,15 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   // THE SPLIT (coinvest): the fund's share of the equity, set on this desk
   // (FundSplit below) and read by the closing (fund.ts fundSplitOf).
   const split = fundSplitOf(game);
-  const fromFund = split >= 1;
-  // The vehicle calls capital as the deal closes (executePurchase): its purse
-  // is the cash it holds plus the commitments still to call. Each source must
-  // cover its own share; the button reads that as the purse the whole deal
-  // can be closed from.
-  // Earnest money already posted under contract comes back at the table
-  // (acquire.ts closeAgreed), so it counts toward the cheque.
-  const postedDeposit = game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
+  const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
-  const ownPurse = spendable(game, parcels).total;
-  const closePurse = (fromFund ? fundPurse
-    : split > 0 ? Math.min(ownPurse / (1 - split), fundPurse / split)
-    : ownPurse) + postedDeposit;
+  const { remaining, short, sponsorDue, fundShort } =
+    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse);
   const noi = ip?.noi ?? 0;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? initialCondition(rec), offerPrice) : 0;
-  // ACTUAL first-year debt service — amortizing payment for amortizing paper,
-  // coupon-only for IO periods — not the IO approximation for everything.
-  // Key off `picked` (the desk the numbers describe), not the chip the player
-  // last clicked when that chip would not quote.
-  const prodDef = PRODUCTS.find((pp) => pp.id === picked);
-  const annualDs = principal > 0
-    ? (prodDef && prodDef.ioM > 0
-      ? principal * (max.ratePct / 100)
-      : annualPayment(principal, max.ratePct, prodDef?.amortYears ?? 30))
-    : 0;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
-  // COVERAGE, SAID ON THE PAYMENT IT DIVIDES BY (playtest F17, 2026-11-27).
-  // `dscrNow` is year one, which is the coupon alone during an IO period; the
-  // desk's own figure (uwDscr) is the same in-place NOI over the AMORTIZING
-  // constant (debt.ts sizeRest kUw — the coupon only when the paper is IO to
-  // its balloon). The card printed the first as plain "DSCR 3.73" beside the
-  // second at "2.72x" and said neither. Now both are named, the refi desk's
-  // way ("DSCR x amortizing (y IO)"). `dscrNow` still sets the verdict's tone,
-  // so no judgement moves.
-  const ioToBalloon = !!prodDef && prodDef.termM <= prodDef.ioM;
-  const annualDsAm = principal > 0
-    ? (ioToBalloon ? principal * (max.ratePct / 100) : annualPayment(principal, max.ratePct, prodDef?.amortYears ?? 30))
-    : 0;
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
-  const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon && principal > 0 ? noi / (principal * (max.ratePct / 100)) : null;
+  const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
   const coverWord = dscrAm === null ? ""
     : ioToBalloon ? `DSCR ${dscrAm.toFixed(2)} interest-only`
     : `DSCR ${dscrAm.toFixed(2)} amortizing${dscrIo !== null ? ` (${dscrIo.toFixed(2)} IO)` : ""}`;
@@ -1348,10 +1306,13 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   const payWord = ioToBalloon ? "interest-only payment" : "amortizing payment";
   const atRate = prodDef?.floating ? " at the stressed rate" : ` at ${max.ratePct.toFixed(2)}%`;
   const goingInPct = offerPrice > 0 ? (noi / offerPrice) * 100 : 0;
+  const dialHint = pending ? "Updating financing…" : principal > 0
+    ? `${selected.ratePct.toFixed(2)}% coupon${coverWord ? ` · ${coverWord}` : ""}`
+    : lev === 0 ? "All cash." : "Below the minimum loan. Closing all cash with no lender fees.";
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   const cf = noi - annualDs;
   const coc = equity > 0 ? (cf / equity) * 100 : 0;
-  const negLev = principal > 0 && goingInPct < max.ratePct;
+  const negLev = principal > 0 && goingInPct < selected.ratePct;
   const stabPct = offerPrice > 0 ? (stab / offerPrice) * 100 : 0;
   return (
     <div className="deal-stages">
@@ -1417,7 +1378,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
                     : `${p.blurb}\n${ltvCeilingWord(p)} · ${p.amortYears}-yr amort · ${Math.round(p.termM / 12)}-yr term${sp ? `\nStaying power: ${sp.word}. ${sp.why}` : ""}`}
                   onClick={() => setProduct(p.id)}
                 >
-                  {p.label}{pq.principal > 0 ? ` · ${pq.ratePct.toFixed(2)}% (${pq.allInPct.toFixed(2)}% all in) · lends ${Math.round(100 * pq.principal / Math.max(1, offerPrice))}% LTV` : " · won't quote"}
+                  {p.label}{pq.principal > 0 ? ` · at max ${pq.ratePct.toFixed(2)}% (${pq.allInPct.toFixed(2)}% all in) · lends ${Math.round(100 * pq.principal / Math.max(1, offerPrice))}% LTV` : " · won't quote"}
                   {sp && sp.word !== "solid" && pq.principal > 0 ? <span style={{ marginLeft: 6, color: sp.word === "at risk" ? "#c0563e" : "#b8962e" }}>· {sp.word}</span> : null}
                 </button>
               );
@@ -1440,15 +1401,15 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
               max={1}
               step={0.02}
               onChange={setLev}
-              format={() => (principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% LTV` : "all cash")}
+              format={() => pending ? "Updating…" : (principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% LTV` : "all cash")}
               marks={[{ at: 0, label: "cash" }, { at: 0.5, label: "half" }, { at: 1, label: "max" }]}
-              hint={`${max.ratePct}% coupon${coverWord ? ` · ${coverWord}` : ""}`}
+              hint={dialHint}
             />
           ) : null}
-          {max.principal > 0 && (
-            <div className="hint">
+          {!pending && principal > 0 && (
+            <div className="hint">At maximum leverage ·
               {max.bind === "guarantor"
-                ? `${max.guarantorWhy ?? "Capped by sponsor balance sheet."} Recourse: guarantor net worth must cover 50% of loan. Non-recourse lenders size on the asset only.`
+                ? `${max.guarantorWhy ?? "Capped by sponsor balance sheet."} Non-recourse lenders size on the asset only.`
                 : max.bind === "appraisal"
                 ? `Lender appraisal ${usd(max.appraised ?? 0)}; sized on ${usd(max.uwBasis ?? 0)} (lesser of appraisal and ${usd(offerPrice)}). `
                   + `${usd(max.overpay ?? 0)} above appraisal is all equity.`
@@ -1497,10 +1458,10 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
               in against what the building earns going in. Positive leverage
               or negative, in one line, before the commit stage asks you to
               sign. */}
-          {principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
+          {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <Verdict
               label={`${productChoices.find((p) => p.id === picked)?.label ?? "Debt"} · ${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% LTV`}
-              value={`${max.allInPct.toFixed(2)}% all-in`}
+              value={`${selected.allInPct.toFixed(2)}% all-in`}
               tone={negLev || cf < 0 ? "bad" : dscrNow !== null && dscrNow < 1.25 ? "warn" : "good"}
               note={(negLev
                 ? `Negative leverage vs ${goingInPct.toFixed(2)}% going-in cap.`
@@ -1511,7 +1472,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
           )}
           <div className="btn-row" style={{ marginTop: 10 }}>
             <button type="button" className="btn" onClick={() => setStage("thesis")}>◂ Thesis</button>
-            <button type="button" className="btn btn-buy" onClick={() => setStage("commit")}>
+            <button type="button" className="btn btn-buy" disabled={pending} onClick={() => setStage("commit")}>
               Review &amp; commit ▸
             </button>
           </div>
@@ -1520,16 +1481,16 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
 
       {stage === "commit" && (
         <div className="deal-stage" role="tabpanel">
-          <div className="grid">
+          {pending ? <div role="status">Updating financing…</div> : <div className="grid">
             {rec && rec.class !== "land" && rec.bldgArea > 0 && (
               <>
                 <Row k="Going-in cap" v={`${goingInPct.toFixed(2)}%`} bad={negLev} />
                 {/* no loan, no coupon: an all-cash close read "Coupon 0.00%" (playtest 2026-12-09) */}
-                {principal > 0 && <Row k="Coupon" v={`${max.ratePct.toFixed(2)}%${max.sheetPct !== undefined && max.sheetPct > max.ratePct + 0.005 ? ` — matched; its sheet said ${max.sheetPct.toFixed(2)}%` : ""}${negLev ? " — negative leverage" : ""}`} bad={negLev}
-                  why={prodDef && max.principal > 0 ? <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, max.ratePct)} /> : undefined} />}
+                {principal > 0 && <Row k="Coupon" v={`${selected.ratePct.toFixed(2)}%${selected.sheetPct !== undefined && selected.sheetPct > selected.ratePct + 0.005 ? ` — matched; its sheet said ${selected.sheetPct.toFixed(2)}%` : ""}${negLev ? " — negative leverage" : ""}`} bad={negLev}
+                  why={prodDef && max.principal > 0 ? <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} /> : undefined} />}
                 {principal > 0 && <Row k={<Gloss term="debt yield">Debt yield</Gloss>} v={`${dy.toFixed(1)}%`} bad={dy < 8} />}
                 {principal > 0 && <Row k="Annual debt service" v={`−${usd(annualDs)}${prodDef && prodDef.ioM > 0 ? " (interest-only)" : ` (${prodDef?.amortYears ?? 30}-yr am)`}`} />}
-                {prodDef && (
+                {prodDef && principal > 0 && (
                   <Row
                     k="Terms"
                     v={`${prodDef.ioM ? `${Math.round(prodDef.ioM / 12)}-yr IO, ` : ""}${prodDef.amortYears}-yr amort, `
@@ -1540,23 +1501,21 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
                 <Row k={<Gloss term="cash-on-cash">Cash-on-cash</Gloss>} v={`${coc.toFixed(1)}%`} bad={coc < 0} />
               </>
             )}
-            <Row k="Equity to close" v={postedDeposit > 0 ? `${usd(equity)} · ${usd(postedDeposit)} already posted` : usd(equity)} strong bad={equity > closePurse} />
-          </div>
-          <FundSplit game={game} parcels={parcels} equity={equity} />
-          {!fromFund && <LocSplitHint need={Math.round(equity * (1 - split))} game={game} parcels={parcels} />}
+            <Row k="Total equity" v={postedDeposit > 0 ? `${usd(equity)} · ${usd(postedDeposit)} already posted` : usd(equity)} strong bad={short > 0} />
+          </div>}
+          <FundSplit game={game} parcels={parcels} equity={equity} posted={postedDeposit} />
+          {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setStage("structure")}>◂ Structure</button>
             <button
               className="btn btn-buy"
-              disabled={equity > closePurse}
+              disabled={pending || short > 0}
               onClick={() => {
-                const prod = principal <= 0 ? "cash" : picked;
-                const l = principal <= 0 ? 1 : lev;
-                if (off) buyOff(bbl, prod as never, l, bid);
-                else useStore.getState().closeDeal(bbl, prod, l);
+                if (off) buyOff(bbl, closeProduct as never, closeLev, bid);
+                else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
               }}
             >
-              {closeLabel ?? `Close at ${usd(offerPrice)}`} · {usd(equity)} equity
+              {closeLabel ?? `Close at ${usd(offerPrice)}`} · {pending ? "Updating…" : `${usd(remaining)} due`}
             </button>
             {!off && (
               <button className="btn" onClick={() => useStore.getState().walkAway(bbl)}
@@ -1565,10 +1524,10 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
               </button>
             )}
           </div>
-          {equity > closePurse && (
+          {!pending && short > 0 && (
               <div className="hint">
-                Short {usd(equity - closePurse)}
-                {fromFund
+                Short {usd(short)}
+                {fundShort > 0
                   ? " · call capital or use firm cash (Capital → Debt)."
                   : " · raise cash or free line capacity."}
               </div>

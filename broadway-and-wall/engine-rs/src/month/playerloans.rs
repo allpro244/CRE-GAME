@@ -136,6 +136,15 @@ pub fn equity_cure_need(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecor
 }
 fn k_or_m(x: f64) -> String { if x >= 1e6 { money(x) } else { format!("${}K", ns(round(x / 1000.0))) } }
 
+// The balance is carried from the preceding month. In particular the last
+// IO instalment is due on ioUntilM, even when it is the balloon month.
+fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
+    signing::recast_payment(loan, due - 1.0);
+    if due <= loan.ioUntilM.0 { return 0.0; }
+    let interest = (loan.balance.0 * loan.ratePct.0) / 100.0 / 12.0;
+    max(0.0, min(loan.balance.0, loan.monthlyPmt.0 - interest))
+}
+
 /// debt.ts tickLoan: the cash the loan takes this month; `swept` gains the part that was a sweep's prepayment
 #[allow(clippy::too_many_arguments)]
 pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: Option<&ParcelRecord>, bbl: &str, asset_cf: f64, swept: &mut f64) -> f64 {
@@ -172,11 +181,8 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             lm.ratePct = JsNum(fixed(eff + lm.spread.0, 2));
         }
     }
-    let io = q < loan_of(s, bbl).ioUntilM.0;
-    signing::recast_payment(loan_mut(s, bbl), q);
+    let principal_pay = scheduled_principal(loan_mut(s, bbl), q);
     let l = loan_of(s, bbl);
-    let interest = (l.balance.0 * l.ratePct.0) / 100.0 / 12.0;
-    let principal_pay = if io { 0.0 } else { max(0.0, min(l.balance.0, l.monthlyPmt.0 - interest)) };
     let lender = loan_lender(&l);
     if !l.sweep && s.month.0 % 12.0 == 0.0 { bump_lender_rel(s, &lender, 0.6); }
     loan_mut(s, bbl).balance = JsNum(max(0.0, l.balance.0 - principal_pay));
@@ -447,4 +453,37 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
         }
     }
     coupon
+}
+
+#[cfg(test)]
+mod payment_tests {
+    use super::*;
+
+    #[test]
+    fn io_count_and_amortisation_through_balloon() {
+        let original: Loan = serde_json::from_value(serde_json::json!({
+            "product": "harbor", "principal": 142943, "balance": 142943, "ratePct": 8,
+            "spread": 0, "originM": 17, "ioUntilM": 29, "amortYears": 25, "maturityM": 77,
+            "monthlyPmt": 953, "minDSCR": 0, "maxLTV": 1, "sweep": false, "cleanQs": 0
+        })).unwrap();
+        let mut loan = original.clone();
+        for n in 1..=60 {
+            let principal = scheduled_principal(&mut loan, 17.0 + n as f64);
+            if n <= 12 {
+                assert_eq!(principal, 0.0);
+                assert_eq!(loan.monthlyPmt.0, 953.0);
+            } else {
+                assert!(principal > 0.0);
+                assert_eq!(loan.monthlyPmt.0, 1103.0);
+            }
+            loan.balance.0 -= principal;
+        }
+        assert!((loan.balance.0 - 134487.883078).abs() < 0.00001);
+        let mut no_io = original.clone();
+        no_io.ioUntilM = no_io.originM;
+        assert!((scheduled_principal(&mut no_io, 18.0) - 150.046667).abs() < 0.00001);
+        let mut all_io = original;
+        all_io.ioUntilM = all_io.maturityM;
+        assert_eq!(scheduled_principal(&mut all_io, 77.0), 0.0);
+    }
 }

@@ -69,11 +69,25 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             or_null(with_rec(s, &b, |rec, _| n(rent::use_rent_psf_yr(rec, &s.econ, c, &u, i))))
         }
         "operatingStatement" => {
-            let m = num(args, 1);
+            // Infinity is internal to contract_noi_yr. Never put it on the JSON wire.
+            let contract = arg(args, 1).as_str() == Some("contract");
+            let m = if contract { f64::INFINITY } else { opt(args, 1)? };
             // each line through jn: a NaN or an infinity (a building with no rentable area) crosses as the marked
             // string the switch reads back as the number, where serde would write null
             or_null(with_held(s, &b, |rec, h| {
-                let o = holding::operating_statement(rec, &s.econ, &holding::HoldView::of(h), m);
+                let view = holding::HoldView::of(h);
+                let o = if contract && view.renovating_until.is_some_and(|end| s.month.0 < end) {
+                    // The books charge only carry and ground rent while the building is offline.
+                    let noi = holding::contract_noi_yr(rec, &s.econ, &view, s.month.0);
+                    let ground = view.ground_rent_out.unwrap_or(0.0);
+                    let carry = -noi - ground;
+                    holding::OpStatement {
+                        noi, groundRent: ground, opex: carry, leakage: if carry > 0.0 { 1.0 } else { 0.0 },
+                        opexPsf: carry / lots::rentable_sf(rec).max(1.0), ..Default::default()
+                    }
+                } else {
+                    holding::operating_statement(rec, &s.econ, &view, m)
+                };
                 let mut v = serde_json::Map::new();
                 for (k, x) in [("baseRent", o.base_rent), ("freeRent", o.free_rent), ("recoveredOpex", o.recoveredOpex),
                     ("recoveredTax", o.recoveredTax), ("egi", o.egi), ("opex", o.opex), ("mgmt", o.mgmt), ("reserve", o.reserve),

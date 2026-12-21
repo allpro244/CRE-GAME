@@ -357,17 +357,18 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
   // off: walk setup seeds from 9104 until the vehicle's year clears $10K.
   let g, fund;
   const januaryTax = (share, promote = 0) => {
-    const t = structuredClone(g);
-    // The sponsor's own idle cash would earn December's sweep interest inside
-    // the very month advanced here, and that is the sponsor's income, not the
-    // vehicle's: hold no idle balance so the probe reads only the fund's leg.
-    t.taxLossCarry = 0; t.depositInterestYr = 0; t.cash = 0;
-    // ...and the sponsor's own overhead, now deductible on its return, is the
-    // sponsor's, not the vehicle's: no office cost in the probe either.
-    for (const b of t.books ?? []) b.ga = 0;
+    let t = structuredClone(g);
+    // Set ownership before the income accrues. The year already earned
+    // cannot be reallocated by changing gpCommit on filing day.
     t.fund.gpCommit = Math.round(t.fund.called * share);
-    if (promote) t.promoteIncomeYr = promote;
-    const f0 = t.fund.cash, tax0 = t.taxesPaid ?? 0;
+    do { t = E.advanceMonth(t, parcels, bbls, adjacency); } while (t.month % 12 !== 11);
+    // Isolate the fund sleeve of the closed period from sponsor overhead,
+    // interest, and fees. Keep the actual monthly pass-through and promote.
+    const row = t.pnl.find(e => e.yr === Math.floor(t.month / 12));
+    row.ga = row.intInc = row.fees = row.intExp = 0;
+    t.taxLossCarry = 0;
+    t.promoteIncomeYr = promote;
+    const tax0 = t.taxesPaid ?? 0;
     const t1 = E.advanceMonth(t, parcels, bbls, adjacency);
     return { tax: (t1.taxesPaid ?? 0) - tax0, t1, t };
   };

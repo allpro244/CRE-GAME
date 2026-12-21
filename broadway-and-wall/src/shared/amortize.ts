@@ -42,18 +42,34 @@ export interface Amortising {
 }
 
 /**
- * RE-CUT THE PAYMENT ON WHAT IS LEFT. Interest-only until `ioUntilM`, then the
- * level payment over the amortisation REMAINING since origination (never less
- * than a year) — which reproduces the schedule a level-payment loan follows
+ * Given the balance at the end of month, recast the next cheque. The last
+ * IO cheque is due on ioUntilM. Only instalments since then consume the
+ * quoted amortisation period (at least a year left on a recast). This holds
  * through any paydown, cure or reprice. This is the rule tickLoan applies every
  * month; every other path that changes a balance or a coupon now applies the
  * same one, so the payment a news line quotes is the payment that is charged.
  */
 export function recastPayment(loan: Amortising, month: number): number {
   const io = month < loan.ioUntilM;
-  const yearsLeft = Math.max(1, loan.amortYears - (month - loan.originM) / 12);
+  const paid = Math.max(0, month - Math.max(loan.originM, loan.ioUntilM));
+  const yearsLeft = Math.max(1, loan.amortYears - paid / 12);
   loan.monthlyPmt = scheduledPayment(loan.balance, loan.ratePct, io, yearsLeft);
   return loan.monthlyPmt;
+}
+
+/** Opening balance and each subsequent balance through the final regular
+ * payment, before any balloon payoff. Hold the current rate constant. */
+export function balancePath(loan: Amortising & { maturityM: number }, month: number) {
+  const x = { ...loan };
+  const out = [x.balance];
+  for (let due = month + 1; due <= x.maturityM && out.length <= 480; due++) {
+    recastPayment(x, due - 1);
+    const interest = (x.balance * x.ratePct) / 100 / 12;
+    const principal = due <= x.ioUntilM ? 0 : Math.max(0, x.monthlyPmt - interest);
+    x.balance = Math.max(0, x.balance - principal);
+    out.push(x.balance);
+  }
+  return out;
 }
 
 // the cap's price lives in src/shared/debt.ts

@@ -2419,7 +2419,8 @@ export declare function holdingNOIYr(rec: ParcelRecord, econ: Econ, h: Holding, 
  * one read the same. One accessor, one answer, both classes.
  */
 export declare function heldOccupancy(rec: ParcelRecord, econ: Econ, h: Holding): number;
-export declare function operatingStatement(rec: ParcelRecord, econ: Econ, h: Holding, month: number): {
+/** A month shows cash rents. "contract" shows the in-place roll before abatements, or the actual carry during a gut. */
+export declare function operatingStatement(rec: ParcelRecord, econ: Econ, h: Holding, month: number | "contract"): {
     baseRent: number;
     freeRent: number;
     recoveredOpex: number;

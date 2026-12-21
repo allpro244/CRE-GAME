@@ -103,9 +103,7 @@ fn call_fund_capital(s: &mut GameState, amount: f64) -> Outcome {
     let want = round(min(amount, f.uncalled.0));
     if want <= 0.0 { return Outcome::err("Nothing left to call."); }
     let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
-    f.uncalled = JsNum(f.uncalled.0 - want);
-    crate::month::fund::move_fund_cash(f, want, "call");
-    f.called = JsNum(f.called.0 + want);
+    crate::month::fund::call_lp(f, want);
     crate::month::fund::log_books(s, "lpCalled", want);
     Outcome::default()
 }

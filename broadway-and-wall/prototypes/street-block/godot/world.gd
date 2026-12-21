@@ -4237,7 +4237,8 @@ func _build_cell(key: String) -> void:
 		var crowned := is_same(profile.get("volume"), b)
 		var office := str(b["cls"]) == "office"
 		var cp := {} if crowned else _crown_plan(b, fam)
-		if crowned and profile.part=="ServiceSpine": cp=_office_terrace(b,fam,profile)
+		if crowned and profile.part in ["ServiceSpine","OffsetPlant","AvenueLantern"]:
+			cp=_office_terrace(b,fam,profile)
 		var roofed: bool = int(b["roof"]) == 1 or str(b["deco"]) != ""
 		var b0 := float(b["base"])
 		var ar := _arcade_plan(b, fam)
@@ -4458,8 +4459,10 @@ func _office_terrace(b: Dictionary, fam: String, plant := {}) -> Dictionary:
 	if id=="" or b.height!=_top_of(b) or not b.has("r2"): return {}
 	var key := fam.get_slice("#",0)
 	if key not in ["madison","avenue","fluted","exchange","prism","veil","waffle","breuer","lincoln","harbor","facet","sculpted"]: return {}
-	var spine := not plant.is_empty()
-	if not spine and key not in ["fluted","lincoln","avenue"] and _h(id+":terrace")>0.68: return {}
+	var spine: bool = plant.get("part","")=="ServiceSpine"
+	var fitted := not plant.is_empty() and not spine
+	if fitted and b.floors<16: return {}
+	if plant.is_empty() and key not in ["fluted","lincoln","avenue"] and _h(id+":terrace")>0.68: return {}
 	var ring := _ccw(b.r2)
 	if ring.size()<4 or ring.size()>8: return {}
 	var edge := Vector2.ZERO
@@ -4469,7 +4472,7 @@ func _office_terrace(b: Dictionary, fam: String, plant := {}) -> Dictionary:
 		if e.length_squared()>edge.length_squared(): edge=e
 	if edge.length()<19.0: return {}
 	var axis := edge.normalized()
-	if spine: axis=plant.axis
+	if not plant.is_empty(): axis=plant.axis
 	elif _h(id+":stepEnd")<0.5: axis=-axis
 	var lo := INF
 	var hi := -INF
@@ -4481,7 +4484,31 @@ func _office_terrace(b: Dictionary, fam: String, plant := {}) -> Dictionary:
 	var span := width/maxi(1,floori(width/float(si.bay)))
 	var right := hi-span*clampi(roundi(width*0.22/span),1,4)
 	var left := lo
-	if spine:
+	if fitted:
+		# Keep the authored plant at its original location. Project the
+		# box onto each of the two cuts, including a service passage.
+		# Each shoulder gives back whole bays of the lower wall.
+		var center := Vector2(plant.at.x,-plant.at.z)
+		right=hi
+		var half := Vector2(12.0,5.5) if plant.part=="OffsetPlant" else Vector2(8.0,3.5)
+		half=half*plant.factor+Vector2.ONE*1.25
+		var middle := center.dot(axis)
+		var inset := span*clampi(roundi(width*0.14/span),1,3)
+		if hi-middle>=half.x+inset: right-=inset
+		if middle-lo>=half.x+inset: left+=inset
+		var normal := axis.orthogonal()
+		if _h(id+":stepEnd")<0.5: normal=-normal
+		var front := -INF
+		var back := INF
+		for v in ring:
+			front=maxf(front,normal.dot(v))
+			back=minf(back,normal.dot(v))
+		var depth := front-back
+		var return_bay := depth/maxi(1,floori(depth/float(si.bay)))
+		if front-center.dot(normal)>=half.y+return_bay:
+			ring=_cut_wing(ring,normal,front-return_bay)
+		elif left==lo and right==hi: return {}
+	elif spine:
 		var middle := Vector2(plant.at.x,-plant.at.z).dot(axis)
 		var half: float = 18.0*plant.factor+2.2
 		if width<2.0*half+2.0*span: return {}
@@ -4489,17 +4516,18 @@ func _office_terrace(b: Dictionary, fam: String, plant := {}) -> Dictionary:
 		left=middle-half-span*0.4
 	elif width>36.0 and key in ["lincoln","waffle","madison","fluted"]:
 		left+=span
+	if ring.size()<3: return {}
 	var upper := _cut_wing(ring,axis,right)
 	if upper.size()<3: return {}
 	if left>lo: upper=_cut_wing(upper,-axis,-left)
-	if upper.size()<3 or _area(upper)<maxf(115.0,_area(ring)*0.49): return {}
+	if upper.size()<3 or _area(upper)<maxf(115.0,_area(b.r2)*0.49): return {}
 	for i in upper.size():
 		if upper[i].distance_to(upper[i-1])<1.0: return {}
 	var fh := float(si.fh)
-	var levels := clampi(roundi(b.height/fh*(0.245 if spine else 0.18)),2,8)
+	var levels := clampi(roundi(b.height/fh*(0.245 if not plant.is_empty() else 0.18)),2,8)
 	var cut := floorf((b.height-fh*levels)/fh+0.5)*fh
 	var screen := []
-	if not spine:
+	if plant.is_empty():
 		var inset := Geometry2D.offset_polygon(upper,-2.1)
 		if inset.size()!=1 or _area(inset[0])<56.0: return {}
 		screen=[_ccw(inset[0]),b.height,b.height+3.2]
@@ -4511,12 +4539,14 @@ func _office_terrace(b: Dictionary, fam: String, plant := {}) -> Dictionary:
 # give one end back to the terrace instead of shrinking all four sides.
 # Keep this independent of neighbouring owners and the active camera.
 func _apartment_terrace(b: Dictionary, fam: String) -> Dictionary:
-	if b.get("cls","")!="multifamily" or b.base>0.01 or b.floors<6 or b.floors>21: return {}
+	if b.get("cls","")!="multifamily" or b.base>0.01 or b.floors<6: return {}
 	var id := str(b.bbl)
 	if id=="" or int(b.year)<1940 or b.height!=_top_of(b) or skyline_roofs.has(id): return {}
 	var key := fam.get_slice("#",0)
 	if key not in ["sutton","waffle","rivercourt","podium","breuer","lincoln","brick","harbor","parkstone","parksouth","recessed"]: return {}
-	if _h(id+":topFlat") > (0.47 if b.floors<9 else 0.70): return {}
+	var tower: bool = b.floors>21
+	if tower and key not in ["parksouth","harbor","lincoln","parkstone"]: return {}
+	if _h(id+":topFlat") > (0.38 if tower else (0.47 if b.floors<9 else 0.70)): return {}
 	var ring := _ccw(b.r2)
 	if ring.size()<4 or ring.size()>8: return {}
 	var front := -1
@@ -4542,7 +4572,8 @@ func _apartment_terrace(b: Dictionary, fam: String) -> Dictionary:
 	var si: Dictionary=style_info[fam]
 	var fh := float(si.fh)
 	var span := e.length()/maxi(1,floori(e.length()/si.bay))
-	var end := depth<10.8 or (e.length()>21.0 and _h(id+":endFlat")<0.44)
+	if tower and (depth<16.0 or e.length()<19.0): return {}
+	var end := depth<10.8 or (not tower and e.length()>21.0 and _h(id+":endFlat")<0.44)
 	var corner := not end and e.length()>21.0 and depth>=14.0 and _h(id+":return")<0.62
 	var upper := ring
 	if not end:
@@ -4562,6 +4593,7 @@ func _apartment_terrace(b: Dictionary, fam: String) -> Dictionary:
 		if upper[i].distance_to(upper[i-1])<1.25: return {}
 	var levels := 1
 	if b.floors>=10 and _h(id+":duplex")<0.64: levels=3 if end and b.floors>=15 else 2
+	if tower: levels=clampi(roundi(b.floors*0.18),3,6)
 	var cut := floorf(b.height/fh-levels+0.045)*fh
 	if cut<4.0*fh or cut<b.height*0.71: return {}
 	return {"tiers":[[upper,cut,b.height]],"cut":cut,"source_vid":b.get("_i",-1),

@@ -4982,9 +4982,6 @@ func _rake_panel(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, x0: flo
 
 func _raked_lid(mb: MB, rim: PackedVector3Array, profile: Dictionary) -> void:
 	var n := (rim[1]-rim[0]).cross(rim[3]-rim[0]).normalized()
-	if not profile.has("intake"):
-		mb.quad(pier_metal,rim[0],rim[1],rim[2],rim[3],n,ZUV,Vector2.ZERO,_lin("54626c"))
-		return
 	# Standing seams follow the fall line. Share the weathered metal
 	# material and the same sheet registration on both sides of a ridge.
 	var finish := Vector2(_h(str(profile.volume.bbl)+":zinc"),atan2(n.x,-n.z)/TAU)
@@ -5321,6 +5318,37 @@ func _roof_lights(ring: PackedVector2Array, limits: Rect2, placed: Array, lane: 
 	return result
 
 
+# A through-slab apartment block keeps one lift house. At the other
+# stair, fit a smaller exit and a separate ventilation/cooling run.
+# Stay inside the already tested mechanical footprint even on skew lots.
+# Register the props here, once per property, never in a cell rebuild.
+func _residential_services(profile: Dictionary, fam: String) -> void:
+	var b: Dictionary = profile.volume
+	var id := str(b.bbl)
+	var index := 0 if _h(id+":egress")<0.5 else 1
+	var pod: Array = profile.pods[index]
+	var center: Vector3 = pod[0]
+	var axis: Vector2 = pod[1]
+	var span: Vector2 = Vector2(12.0,5.5)*float(pod[2])
+	var ring := PackedVector2Array([-span,Vector2(span.x,-span.y),span,Vector2(-span.x,span.y)])
+	var stair := _access_kit("bulkhead",fam,b.year,id)
+	var cooler := "twin_cooler" if b.year>=1975 and _h(id+":cooler")<0.65 else "rtu"
+	var run := [[stair,-4.7,Vector2(1.9,2.2)], [cooler,0.1,Vector2(1.8,1.0)], ["vents",4.7,Vector2(1.85,0.8)]]
+	var taken := []
+	for unit in run:
+		if not _roof_slot(Vector2(unit[1],0.0),unit[2],ring,taken): return
+	profile.pods.remove_at(index)
+	# Keep a clear maintenance walk alongside the stair and condenser.
+	var cross_axis := Vector2(-axis.y,axis.x)
+	var frame := Transform2D(axis,cross_axis,Vector2(center.x,-center.z))
+	var walk := frame*Vector2(0.0,3.0)
+	if not roof_clearance.has(id): roof_clearance[id]=[]
+	roof_clearance[id].append([center.y,frame.affine_inverse(),taken,walk])
+	for unit in run:
+		var point := center+Vector3(axis.x,0,-axis.y)*float(unit[1])
+		_add_prop(unit[0],point,axis.angle()+PI)
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -5330,6 +5358,8 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	if _works_roof(b,fam)!="": return
 	var profile := _skyline_profile(b, r, fam)
 	if not profile.is_empty():
+		if profile.part=="TwinServices" and b.cls=="multifamily":
+			_residential_services(profile, fam)
 		skyline_roofs[bbl] = profile
 		return  # The enclosure replaces the exposed plant and original crown.
 	var ring := _ccw(r)

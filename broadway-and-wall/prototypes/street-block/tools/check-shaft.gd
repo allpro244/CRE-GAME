@@ -31,6 +31,24 @@ func _initialize() -> void:
 	var office := {"bbl":"slab","cls":"office","base":0.0,"height":56.8,"year":1981}
 	assert(w._skyline_profile(office,slab,"parkstone#pearl").part=="TwinServices")
 	assert(w._skyline_profile(office,narrow,"parkstone#pearl").is_empty())
+	# Verify both mirrored choices on rotated residential roofs, including
+	# one just wide enough for the smaller plant. Keep the offices paired.
+	for i in 12:
+		var rotation := Transform2D(float(i)*0.24, Vector2(-35,21))
+		var plate := rotation * World._ring2([[0,0],[57,0],[57,10],[0,10]])
+		var apartment := office.merged({"bbl":str(510+i),"cls":"multifamily"},true)
+		var layout := w._skyline_profile(apartment,plate,"rivercourt")
+		assert(layout.part=="TwinServices" and layout.pods.size()==2)
+		w.prop_owner=apartment.bbl
+		w._residential_services(layout,"rivercourt")
+		assert(layout.pods.size()==1 and w.prop_cells_of[apartment.bbl].size()==3)
+		var plan: Array = w.roof_clearance[apartment.bbl][0]
+		assert(plan[2].size()==3 and Geometry2D.is_point_in_polygon(plan[3],plate))
+		for box in plan[2]:
+			assert(not box.grow(0.43).has_point(plan[1]*plan[3]))
+			for corner in [box.position,box.end]:
+				assert(Geometry2D.is_point_in_polygon(plan[1].affine_inverse()*corner,plate))
+	w.prop_owner=""
 	var plant: Mesh = w.finish_meshes.ServiceSpine
 	var bounds := plant.get_aabb()
 	assert(plant.get_surface_count()==1 and plant.get_faces().size()<=2400)

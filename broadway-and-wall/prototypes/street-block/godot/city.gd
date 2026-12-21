@@ -39,6 +39,9 @@ var captions_off := false     # --- shell (life): photo frame hides the floating
 var dist := 1600.0
 var yaw := 0.7
 var pitch_off := 0.0
+# The normal map distance remains the unit of zoom, pan speed and property flights.
+var orbit_lens := 72.0
+var orbit_mix := 0.0
 var drag_l := false
 var drag_r := false
 var press_at := Vector2.ZERO
@@ -558,14 +561,35 @@ func _cam_height() -> float:
 	return cam.global_position.y
 
 
+func _advance_orbit(delta: float) -> void:
+	var target := (72.0 - orbit_lens) / 52.0
+	if target == orbit_mix:
+		return
+	orbit_mix = lerpf(orbit_mix, target, 1.0 - exp(-12.0 * delta))
+	if absf(target - orbit_mix) < 0.0005:
+		orbit_mix = target
+		if target == 0.0:
+			cam.fov = 72.0
+
+
 func _place_map_camera() -> void:
 	# pitch follows the zoom: looking down on the city from far, level with the street up close
 	var s := smoothstep(log(4.0), log(700.0), log(dist))
 	var pitch: float = clamp(lerp(deg_to_rad(6.0), deg_to_rad(62.0), s) + pitch_off, deg_to_rad(2.0), deg_to_rad(88.0))
 	focus.y = lerp(float(V["camera"]["eye"]), 0.0, s)
+	var reach := dist
+	if orbit_mix > 0.0:
+		# Ease back to the street / regional map outside the district range.
+		# Match the width at the pivot as the eye moves, avoiding a zoom jump.
+		var blend := orbit_mix * smoothstep(12.0, 90.0, dist) * (1.0 - smoothstep(450.0, 1250.0, dist))
+		cam.fov = 72.0 - 52.0 * blend
+		reach *= tan(deg_to_rad(36.0)) / tan(deg_to_rad(cam.fov * 0.5))
+		var low := clampf(deg_to_rad(15.0) + pitch_off, deg_to_rad(2.0), deg_to_rad(88.0))
+		pitch = lerpf(pitch, low, blend)
+		focus.y += blend * minf(0.32 * dist, 64.0)
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	cam.look_at_from_position(focus + dir * dist, focus, Vector3.UP)
-	_set_map_lighting_range(dist)
+	cam.look_at_from_position(focus + dir * reach, focus, Vector3.UP)
+	_set_map_lighting_range(reach)
 
 
 # OpenGL depth quantization grows approximately with distance squared.
@@ -1085,6 +1109,7 @@ func _process(delta: float) -> void:
 		if walk_key(KEY_E, "KeyE"): yaw -= delta * 1.2
 		if not walking:
 			focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+			_advance_orbit(delta)
 			_place_map_camera()
 		hover_t += delta
 		if hover_t > 0.1 and not drag_l and not drag_r:

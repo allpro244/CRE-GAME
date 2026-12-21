@@ -258,6 +258,11 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			status.visible = not photo
 			if not photo:
 				_photo_lens(false)
+		"orbitLens":
+			var degrees := float(m.get("degrees", 72))
+			if degrees in [72.0, 38.0, 20.0]:
+				orbit_lens = degrees
+				proj_key = ""
 		"photoLens":
 			_photo_lens(bool(m.get("tele", false)))
 		"watch":
@@ -530,7 +535,7 @@ var _pre_photo_fov := 0.0
 
 func _photo_lens(tele: bool) -> void:
 	proj_key = ""  # The projection changes even when the camera stays still.
-	if tele and photo and not walking:
+	if tele and photo and not walking and orbit_lens == 72.0 and orbit_mix == 0.0:
 		if _pre_photo_fov == 0.0:
 			_pre_photo_fov = cam.fov
 		cam.fov = 38.0
@@ -604,7 +609,11 @@ func _process(delta: float) -> void:
 
 
 func _walk_changed(on: bool) -> void:
-	if on: _photo_lens(false)
+	if on:
+		_photo_lens(false)
+		if orbit_mix > 0.0:
+			orbit_mix = 0.0
+			cam.fov = 72.0
 	_send({"t": "walk", "on": on})
 
 
@@ -634,8 +643,13 @@ func _fit(bbls: Array, off := 0.0) -> void:
 		return
 	var c := (lo + hi) * 0.5
 	var span := maxf(hi.x - lo.x, hi.z - lo.z) + 120.0
-	var vfov := deg_to_rad(cam.fov)
+	var vfov := deg_to_rad(_flight_fov())
 	_fly_to(c, clampf(span * 0.75 / tan(vfov * 0.5), 250.0, 4500.0), off, 1.4)
+
+
+func _flight_fov() -> float:
+	# Orbit distances already compensate for the narrower field of view.
+	return 72.0 if orbit_mix > 0.0 or orbit_lens != 72.0 else cam.fov
 
 
 # a flight to focus c at distance d; off (a fraction of the window's width) moves where c lands
@@ -643,7 +657,7 @@ func _fit(bbls: Array, off := 0.0) -> void:
 func _fly_to(c: Vector3, d: float, off: float, secs: float) -> void:
 	if off != 0.0:
 		var vs := get_viewport().get_visible_rect().size
-		var hfov := deg_to_rad(cam.fov)   # the camera keeps its width: fov is already horizontal
+		var hfov := deg_to_rad(_flight_fov())   # the camera keeps its width: fov is already horizontal
 		if cam.keep_aspect != Camera3D.KEEP_WIDTH:
 			hfov = 2.0 * atan(tan(hfov * 0.5) * vs.x / maxf(1.0, vs.y))
 		var w := 2.0 * d * tan(hfov * 0.5)            # the view's width at the focus

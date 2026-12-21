@@ -290,6 +290,29 @@ def twin_cooler():
     return p.save()
 
 
+def ridge_light():
+    """A hipped steel rooflight with a flashed curb and capped glazing bars."""
+    p = Part("ridge_light")
+    p.box("roofing", (0, 0, .15), (6.24, 2.36, .30))
+    p.box("metal", (0, 0, .335), (6.32, 2.46, .11))
+    # Six shared vertices keep both hips tight to the sloped lights.
+    points = [(-3, -1.1, .39), (3, -1.1, .39), (3, 1.1, .39),
+              (-3, 1.1, .39), (-2, 0, 1.38), (2, 0, 1.38)]
+    v = [p.bm.verts.new(xyz) for xyz in points]
+    for idx in [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4), (3, 2, 1, 0)]:
+        face = p.bm.faces.new([v[i] for i in idx])
+        p._paint([face], "glass", (1, 1, 1))
+    for s in (-1, 1):
+        for i in range(-3, 4):
+            x = i * 2 / 3
+            p.beam("metal", (x, s * 1.1, .41), (x, 0, 1.40), .065)
+        for side in (-1, 1):
+            p.beam("metal", (3 * s, side * 1.1, .41), (2 * s, 0, 1.40), .095)
+        p.beam("metal", (3 * s, 0, .41), (2 * s, 0, 1.40), .065)
+    p.box("metal", (0, 0, 1.42), (4.14, .16, .12))
+    return p.save()
+
+
 def cooling_tower():
     """an office tower's cooling tower: louvred cell on a steel dunnage, fan stacks on top"""
     p = Part("cooling_tower")
@@ -705,7 +728,7 @@ def deck_pergola():
 
 
 os.makedirs(OUT, exist_ok=True)
-for build in (water_tank, bulkhead, machine_room, rtu, twin_cooler, cooling_tower, vents,
+for build in (water_tank, bulkhead, machine_room, rtu, twin_cooler, ridge_light, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
               balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, weedbrush, receiver, genset, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
     export(build())

@@ -131,8 +131,12 @@ void fragment() {
 	} else if (kind == 5) {
 		float brush = vnoise(vec2(p.x * 0.8, p.y * 6.0));
 		c = tone * (0.85 + 0.25 * mix(0.5, brush, fine)) * (1.0 - 0.3 * mid * smoothstep(0.6, 0.85, blot));
-		rough = 0.45;
-		METALLIC = 0.35;
+		// Aged aluminium coating over bitumen dulls unevenly. Use the
+		// existing runoff field so broad weathering survives a zoom out.
+		float wear = age * (0.58 + 0.42 * runoff);
+		c *= mix(0.88, 0.57, wear);
+		rough = mix(0.49, 0.78, wear);
+		METALLIC = mix(0.32, 0.12, wear);
 	} else if (kind == 6) {
 		rough = 0.72;
 	} else if (kind == 8) {

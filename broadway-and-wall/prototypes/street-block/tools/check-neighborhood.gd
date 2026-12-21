@@ -15,6 +15,18 @@ func _initialize() -> void:
 	assert(width==8 and w._front_penalty("podium",width,"multifamily")>w._front_penalty("brick",width,"multifamily"))
 	assert(w._front_penalty("queenanne",width,"multifamily")<w._front_penalty("queenanne",24,"multifamily"))
 	assert(w._front_penalty("queenanne",24,"retail")==0)
+	var office := {"cls":"office","year":1942,"floors":15}
+	assert(World._stock_cost("artdeco",18,office,[],[],0)<World._stock_cost("madison",18,office,[],[],0))
+	assert(World._stock_cost("artdeco",18,office,["artdeco"],[],0)>World._stock_cost("madison",18,office,[],[],0))
+	office.floors=6
+	assert(World._stock_cost("artdeco",18,office,[],[],0)==World._stock_cost("madison",18,office,[],[],0))
+	office.year=1970
+	office.floors=15
+	assert(World._stock_cost("breuer",18,office,[],[],2)<World._stock_cost("madison",18,office,[],[],2))
+	assert(World._stock_cost("breuer",18,office,[],[],1)==World._stock_cost("madison",18,office,[],[],1))
+	office.year=1983
+	assert(World._stock_cost("facet",24,office,[],[],0,true)==World._stock_cost("harbor",24,office,[],[],0,true))
+	assert(World._stock_cost("facet",24,office,["facet"],[],0,true)>World._stock_cost("harbor",24,office,[],[],0,true))
 	var candidates := []
 	for i in 100:
 		var id := str(1000010001+i)

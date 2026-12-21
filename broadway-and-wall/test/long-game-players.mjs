@@ -73,7 +73,7 @@ export const PLAYERS = {
   build: (E, mem) => (g, P, open) => {
     const act = hand(E, P, mem);
     g = lease(E, P, g, act);
-    if (!g.fund && E.fundRaiseQuote(g).ok) { const r = E.raiseFund(g); if (!r.err) { g = r.s; mem.funds = (mem.funds ?? 0) + 1; } }
+    if ((!g.fund || g.fund.settled) && E.fundRaiseQuote(g).ok) { const r = E.raiseFund(g); if (!r.err) { g = r.s; mem.funds = (mem.funds ?? 0) + 1; } }
     if (g.month % 12 === 0) g = rollLoans(E, P, g, act, 1, true);
     if (g.month % 24 === 6 && !g.facility) {
       const pool = own(g).filter((h) => !h.sale && !g.developments[h.bbl] && !h.fundOwned && cls(E, P, g, h.bbl) !== "land").map((h) => h.bbl).slice(0, 5);

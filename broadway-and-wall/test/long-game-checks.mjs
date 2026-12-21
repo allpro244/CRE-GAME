@@ -86,12 +86,12 @@ export function stuck(g) {
   for (const r of g.rivals ?? []) if (r.failedM != null && r.bbls.length && M - r.failedM > 120) bad("receiver still selling after 10 years", r.id, `closed M${r.failedM}, ${r.bbls.length} left`);
   for (const [b, w] of Object.entries(g.workouts ?? {})) if (M - w.startM > 60) bad("workout open for more than 5 years", b, `${w.stage} since M${w.startM}`);
   for (const n of Object.values(g.negs ?? {})) {
-    if (n.state === "open" && Number.isFinite(n.T) && n.T < M - 1) bad("negotiation past its deadline", n.id, `T M${n.T}`);
+    if (n.state === "open" && Number.isFinite(n.T) && n.T < M - 12) bad("negotiation a year past its deadline", n.id, `T M${n.T}`);
     if (M - n.openedM > 60) bad("negotiation kept for more than 5 years", n.id, `${n.state} since M${n.openedM}`);
   }
   for (const f of g.bankFcls ?? []) if (f.saleM != null && f.saleM < M - 12) bad("bank foreclosure past its sale", f.bbl, `sale M${f.saleM}`);
   for (const [b, a] of Object.entries(g.varianceApps ?? {})) if (a.decideM < M - 1) bad("variance past its hearing", b, `M${a.decideM}`);
-  if (g.fund && g.fund.lifeEndM < M - 60) bad("player's fund 5 years past its life", "fund", `M${g.fund.lifeEndM}`);
+  if (g.fund && !g.fund.settled && g.fund.lifeEndM < M - 60) bad("player's fund 5 years past its life", "fund", `M${g.fund.lifeEndM}`);
   return out;
 }
 

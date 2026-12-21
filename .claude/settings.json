@@ -1,5 +1,9 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/allpro244/CRE-GAME/pulls/*/merge -f merge_method=squash -f sha=*)",
+      "Bash(gh api -X PUT repos/allpro244/cre-game/pulls/*/merge -f merge_method=squash -f sha=*)"
+    ],
     "deny": [
       "Read(**/.env)",
       "Read(**/.env.*)",

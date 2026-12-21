@@ -8,6 +8,7 @@
 //   5 aluminium roof coating over old tar (the silver roofs of pre-war New York)
 //   6 black EPDM rubber, glued in wide sheets
 //   7 dark standing-seam metal (sheds and warehouses)
+//   8 coursed slate (civic hips and spires)
 // UV.y = 0 at the parapet to 1 inside it (edge grime); UV2.x the building's seed (drains), UV2.y
 // the bearing of its longest edge / TAU (cladding runs square to the parapets)
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
@@ -119,6 +120,16 @@ void fragment() {
 		METALLIC = 0.35;
 	} else if (kind == 6) {
 		rough = 0.72;
+	} else if (kind == 8) {
+		// Offset every second course. The aggregate tone survives
+		// after individual slates and nail shadows become subpixel.
+		float course = floor(p.y/0.24);
+		float run = p.x+mod(course,2.0)*0.16;
+		float tile = hash(vec2(floor(run/0.32),course)+offset);
+		float joint = max(band(run,0.32,0.011,pixel.x),band(p.y,0.24,0.021,pixel.y));
+		c = tone*(0.87+0.25*blot+0.16*(runoff-0.5));
+		c *= 1.0-0.31*joint+0.27*(tile-0.5)*(1.0-smoothstep(0.038,0.15,fw));
+		rough = 0.71;
 	} else if (kind == 7) {
 		// Keep the original rib and shadow widths, including their
 		// separate centres, so the colour converges to the same mean.
@@ -153,7 +164,7 @@ void fragment() {
 		c *= 1.0 + age*repair + mix(-0.27,0.29,dark)*lap;
 		rough -= replacement*0.09;
 	}
-	if (kind != 3 && kind != 4 && kind != 7) {
+	if (kind < 7 && kind != 3 && kind != 4) {
 		// A shallow, uneven catchment instead of identical circular stains.
 		vec2 pitch = vec2(10.0+7.0*id,9.5+4.5*fract(id*5.7));
 		vec2 dg = (fract((p+offset)/pitch)-0.5)*pitch;

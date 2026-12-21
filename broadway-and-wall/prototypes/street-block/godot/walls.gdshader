@@ -1705,8 +1705,11 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	// vision panel share the outer pane's specular lobe. Keep the joints
 	// legible without turning a 40 cm fascia into a bright full-width stripe.
 	float unified = smoothstep(0.055,0.23,dy/c.fh);
-	panel.alb = mix(c.accent*0.14,lite.alb*1.2,unified)*gain;
-	panel.rough = mix(0.19,lite.rough,0.6*unified);
+	// The enamel is behind the same exterior pane. Attenuate it
+	// on the way in and out, keeping a cool continuous reflection.
+	vec3 enamel_back = mix(lite.alb,c.accent*vec3(0.065,0.076,0.088),0.59);
+	panel.alb = mix(enamel_back,lite.alb*1.12,unified)*gain;
+	panel.rough = mix(0.142,lite.rough,unified);
 	if (band <= 0.0) return panel;
 
 	float id = suite_id(c);
@@ -1730,7 +1733,11 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	}
 	float occupancy = mix(lit ? 1.0 : 0.0,mean_lit,max(avg,0.47*soft));
 	pane.emi = transmitted(c,inside,occupancy*(1.0-0.65*soft))*vec3(0.56,0.68,0.82);
-	pane.alb *= gain*(0.69+0.27*smoothstep(0.0,0.65,lum(inside)));
+	// Allow the office roller to show through on bright floors. Keep
+	// the shade on the transmitted side of the glass, never the normal.
+	float fabric = mix(blind,0.21,avg)*(1.0-c.fres);
+	pane.alb *= gain*(0.38+0.52*smoothstep(0.0,0.65,lum(inside)));
+	pane.alb += vec3(0.019,0.020,0.020)*fabric;
 	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
 	float cap = mix(strip_coverage(joint,0.024,dx),0.192/c.b,pane_avg);
 	float rail = mix(strip_coverage(c.py-c.y0-0.44,0.021,dy),0.042/h,floor_avg);
@@ -2377,6 +2384,8 @@ Surf detail(Ctx c, Surf S) {
 // Coarse skyline occlusion for specular light. Trace just the envelope of
 // nearby lots. Fine detail remains with the engine's sky, probes and SSR.
 uniform sampler2D city_heights : filter_linear, repeat_disable;
+uniform sampler2D city_ground : filter_linear_mipmap, repeat_disable;
+uniform bool has_city_ground = false;
 uniform vec4 field_bounds = vec4(0.0);
 uniform vec2 field_texel = vec2(2.0);
 uniform vec3 district_horizon : source_color = vec3(0.75,0.8,0.9);
@@ -2417,7 +2426,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		vec4 surface = textureLod(city_heights,st,0.0);
 		float roof = surface.r;
 		float blur = 1.5+distance_m*rough*rough;
-		if (detailed) blur = max(0.85,0.32*cell + 0.5*footprint) + distance_m*rough*rough;
+		if (detailed) blur = max(0.62,0.24*cell + 0.44*footprint) + distance_m*rough*rough;
 		float hit = smoothstep(-blur,blur,roof-h)*smoothstep(3.0,10.0,roof);
 		float contribution = hit*(1.0-weight);
 		if (contribution>strongest) {
@@ -2491,11 +2500,14 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	// Recover the adjacent facade's linear palette from its filtered
 	// height-weighted color. Rooftops are more neutral than masonry.
 	vec3 wall = clamp(finish/max(summit,0.01),vec3(0.025),vec3(0.85));
-	vec3 albedo = mix(wall,vec3(0.28,0.27,0.255),roof_share);
+	// A top plane gets direct sun and is typically lighter than
+	// its wall. Keep a stable per-roof value across the whole image.
+	float roof_value = clamp(0.20+0.52*lum(wall),0.23,0.49);
+	vec3 albedo = mix(wall,roof_value*vec3(1.02,1.0,0.96),roof_share);
 	float lit = district_clear*diffuse*mix(0.16,1.0,exposure);
 	vec3 fill = district_horizon * (0.055 + 0.68*albedo) * mix(0.38,1.0,openness);
 	vec3 sunlight = mix(vec3(1.0,0.66,0.39),vec3(1.0,0.94,0.85),smoothstep(0.04,0.58,district_sun.y));
-	vec3 daylight = 2.05*sunlight*lit*albedo;
+	vec3 daylight = 3.05*sunlight*lit*albedo;
 	// Keep facade detail in the reflected world, independent of the
 	// receiving pane. The field stores height and colour, so use a filtered
 	// approximation of window bays only where a wall was actually hit.
@@ -2511,9 +2523,9 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		float w = clamp(0.25+0.35*blur_m,0.25,0.85);
 		vec2 lights = 1.0-smoothstep(vec2(1.06-w),vec2(1.06+w),bay);
 		float window = (1.0-smoothstep(1.04-w,1.04+w,row))*dot(lights,outward.yx*outward.yx);
-		vec3 reflected_window = district_horizon*mix(0.09,0.34,exposure);
-		daylight *= 1.0-0.77*window*detail;
-		fill = mix(fill,reflected_window,0.68*window*detail);
+		vec3 reflected_window = district_horizon*mix(0.038,0.17,exposure);
+		daylight *= 1.0-0.86*window*detail;
+		fill = mix(fill,reflected_window,0.82*window*detail);
 	}
 	float veil = 1.0-exp(-0.00085*reach);
 	vec3 reflected = mix(fill+daylight,district_horizon,veil);
@@ -3158,8 +3170,17 @@ void fragment() {
 			vec3 backing = mix(R.alb,vec3(0.19,0.21,0.22),frost);
 			R.alb = mix(R.alb,backing*coating_tint*optics.w*(1.0-c.fres),glass);
 			R.emi *= mix(vec3(1.0),optics.z*coating_tint,glass);
+		} else if (c.kind==K_RIBBON || c.kind==K_MIDC) {
+			// Continuous office glass is a dielectric, including the
+			// enamel over each slab. Keep the polished neck of the lobe
+			// across the joints without chroming the opaque trim.
+			float resolved_lite = 1.0-smoothstep(0.3,0.76,pixel_x/(c.b/(c.kind==K_RIBBON ? 3.0 : 2.0)));
+			coating_tint = mix(vec3(0.78,0.91,1.0),vec3(0.99),c.fres);
+			R.alb *= 1.0-0.12*glass;
+			R.rough = mix(R.rough,mix(0.15,0.069,resolved_lite)+0.023*c.wear,glass);
+			R.spec = mix(R.spec,0.962,glass);
 		} else {
-			// Retain the existing finish on punched windows and ribbon glazing.
+			// Retain the existing finish on punched windows.
 			vec3 oxide = mix(vec3(0.18,0.27,0.34),vec3(0.31,0.32,0.31),c.seed);
 			R.alb = mix(R.alb,oxide,0.12*coat);
 			R.metal = mix(R.metal,0.24,coat);
@@ -3174,10 +3195,10 @@ void fragment() {
 			vec3 pane_normal = normalize(face_normal + tw*bend.x + vec3(0.0,bend.y,0.0));
 			vec3 reflected = reflect(-vw,pane_normal);
 			float footprint = max(pixel_x,pixel_y);
-			vec4 local = district_reflection(wp,reflected,face_normal,R.rough,footprint,unitized);
+			vec4 local = district_reflection(wp,reflected,face_normal,R.rough,footprint,sheet);
 			// Broad etched areas scatter the skyline into the native rough
 			// environment. Preserve the existing SSR and probe mix on misses.
-			if (unitized) {
+			if (sheet) {
 				local.rgb *= coating_tint;
 				local.a *= 1.0-smoothstep(0.17,0.38,R.rough);
 			}
@@ -3186,7 +3207,7 @@ void fragment() {
 			// cubemap is desaturated for rough materials.
 			float weight = local.a;
 			vec3 incident = local.rgb;
-			if (unitized && reflected.y>0.0 && local.a<0.99 && R.rough<0.24) {
+			if (sheet && reflected.y>0.0 && local.a<0.99 && R.rough<0.24) {
 				float up = smoothstep(0.0,0.64,reflected.y);
 				vec3 dome = mix(district_horizon,district_zenith,sqrt(up));
 				// Three octaves from the sky's drifting cloud field, no
@@ -3202,7 +3223,38 @@ void fragment() {
 				weight += share;
 				incident = mix(local.rgb,dome*coating_tint*1.6,share/max(weight,0.0001));
 			}
-			if (!unitized) {
+			if (sheet && has_city_ground && reflected.y < -0.03 && local.a<0.99 && R.rough<0.30) {
+				// Follow a downward miss to the actual street plan. The
+				// ray widens in world space at shallow incidence. An
+				// explicit footprint keeps adjacent panes from sharing
+				// derivatives across a mullion or corner.
+				float run = wp.y/-reflected.y;
+				vec2 ground = (wp.xz+run*reflected.xz)*vec2(1.0,-1.0)-field_bounds.xy;
+				vec2 edge = min(ground,field_bounds.zw-ground);
+				float coverage = smoothstep(0.03,0.22,-reflected.y)*smoothstep(0.0,20.0,min(edge.x,edge.y));
+				if (coverage>0.0) {
+					vec2 uv = ground/field_bounds.zw;
+					vec2 density = vec2(textureSize(city_ground,0))/field_bounds.zw;
+					float blur = (footprint+run*R.rough*R.rough)/max(0.15,-reflected.y);
+					float lod = log2(max(1.0,blur*max(density.x,density.y)));
+					vec4 land = textureLod(city_ground,uv,lod);
+					// Low-frequency shadow of the actual skyline. Keep the
+					// sun sample out of the lower presets and overcast sky.
+					float sun = max(district_sun.y,0.0)*district_clear;
+					if (sun>0.01) {
+						vec2 light_dir = vec2(district_sun.x,-district_sun.z)/field_bounds.zw;
+						float blocker = textureLod(city_heights,uv+light_dir*24.0,0.0).r;
+						sun *= 1.0-0.88*smoothstep(-3.0,5.0,blocker-24.0*district_sun.y);
+					}
+					vec3 paving = land.rgb*(0.74*district_horizon+vec3(2.3,2.14,1.95)*sun);
+					vec3 water = mix(district_horizon,district_zenith,0.36)*vec3(0.35,0.49,0.54);
+					vec3 bounce = (paving+water*(1.0-land.a))*coating_tint;
+					coverage *= (1.0-weight)*district_mix*(1.0-smoothstep(0.15,0.30,R.rough));
+					weight += coverage;
+					incident = mix(incident,bounce,coverage/max(weight,0.0001));
+				}
+			}
+			if (!sheet) {
 				float near_horizon = exp(-abs(reflected.y)*7.0);
 				float glint = pow(max(dot(reflected,district_sun),0.0),96.0);
 				vec3 haze = district_horizon * (1.04+0.4*near_horizon);

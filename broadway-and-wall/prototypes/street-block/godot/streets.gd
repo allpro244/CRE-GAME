@@ -294,7 +294,7 @@ func build_ground(world) -> void:
 		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
-		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.9, 0.9, 0.9), 0.5, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
+		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.72, 0.74, 0.76), 0.42, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.9, 0.89, 0.87), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
 		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.9, 0.9, 0.89), 0.25, {"desat": 0.9}),
@@ -646,8 +646,8 @@ func _kerbs(mb, M: Dictionary) -> void:
 		_dashes(mb, M["granite"], _line(line), 0.35, KERB_H + 0.03, 1.0, 0.0)
 
 
-# Centre lines by the generator's marking class and carriageway width: a narrow street
-# none, a two-way street a double yellow, an avenue a double yellow and lane dashes.
+# Centre lines by the generator's marking class and carriageway width: side streets
+# unmarked, larger streets double yellow. The face pass adds dividers.
 # Zebras at the gridded corners, and a stop line before each half the traffic meets first.
 func _markings(mb, M: Dictionary) -> void:
 	for key in ["centerline0", "centerline1", "centerline2"]:
@@ -665,53 +665,62 @@ func _markings(mb, M: Dictionary) -> void:
 				continue
 			seen[k] = true
 			var w: float = float(ws[i]) if i < ws.size() else (8.0 + 6.0 * mk)
-			for run in _street_runs(l, w):
-				_mark_line(mb, M, run, mk, w)
+			if mk != 0:
+				for run in _street_runs(l, w):
+					_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, 0.12)
+					_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, -0.12)
+	# A grid block supplies only its own half of a crosswalk. The
+	# opposite block may be a park or meet this street diagonally.
+	# Complete that half to a real curb and share it with the ramps,
+	# parking exclusion and traffic stop line.
+	var seen_crossings := {}
 	for line in P["lines"].get("zebra", []):
 		var l := _line(line)
-		if l.size() < 2:
-			continue
-		var a := l[0]; var b := l[-1]
-		var u := (b - a).normalized()
-		var across := Vector2(-u.y, u.x)
-		# stripes run along the traffic: bars 0.5 m wide, 3 m long, every 1.1 m from the kerb
-		var L := a.distance_to(b)
-		crossings.append([(a + b) * 0.5, u, L * 0.5])
-		var s := 0.3
-		while s + 0.5 <= L:
-			var c := a + u * (s + 0.25)
-			_band(mb, M["white"], c - across * 1.5, c + across * 1.5, 0.5, 0.065)
-			s += 1.1
-		# right-hand traffic in this half runs along d (the kerb on its right); it meets
-		# the zebra first if it comes from the block's side, where the footway is
-		var d := Vector2(u.y, -u.x)
-		var probe := a - u * 1.2 - d * 3.0
-		if on_footway(probe):
-			var o := -d * 2.6
-			_band(mb, M["white"], a + o, b + o, 0.4, 0.066)
+		if l.size()>=2:
+			_grid_crossing(mb,M,seen_crossings,l[0],l[-1])
 
 
-# The centre line's markings, along one run between junctions.
-func _mark_line(mb, M: Dictionary, l: PackedVector2Array, mk: int, w: float) -> void:
-	if mk == 0:
-		if w >= 10.0:
-			_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 6.0)
-	else:
-		_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, 0.11)
-		_dashes(mb, M["yellow"], l, 0.11, 0.06, 1.0, 0.0, -0.11)
-		if mk == 2 or w >= 18.0:
-			for side in [-1.0, 1.0]:
-				_dashes(mb, M["white"], l, 0.12, 0.06, 3.0, 9.0, side * w * 0.25)
+func _grid_crossing(mb, M: Dictionary, seen: Dictionary, a: Vector2, b: Vector2) -> void:
+	var span := a.distance_to(b)
+	if span<1.0: return
+	var t := (b-a)/span
+	if not on_footway(a-t*1.2) or on_footway(b): return
+	# The payload starts 0.6 m from the curb and ends 0.25 m before
+	# the road axis. Allow a modest offset at skewed intersections.
+	var limit := span*2.5+2.5
+	var run := span+0.25
+	while run<=limit:
+		if on_footway(a+t*run):
+			if run<span*1.5: return
+			var length := run-0.7
+			var c := a+t*(length*0.5)
+			var h := Vector2(t.y,-t.x)
+			if not on_footway(a-t*1.2-h*3.0): h = -h
+			_paint_crossing(mb,M,seen,c,t,h,length*0.5)
+			return
+		run+=0.45
 
 
-# A centre line cut into its runs between junctions: sampled every 4 m, a sample is in
-# the street while there is footway about the carriageway's half-width away (probed at
-# three distances, linew is not always kerb to kerb) on at least one side; through a
-# junction box there is none, and the paint stops there.
+# citygen.mjs supplies the whole right of way, including both footways.
+# Use its swOf() when only the centre line is known. The actual block
+# faces below take precedence for parking, bus lanes and lane dividers.
+static func _paved_half(width: float) -> float:
+	var half := width * 0.5
+	return half - clampf(half * 0.4, 1.6, 5.0) if half > 2.6 else half
+
+
+# Match traffic.gd's kerb allowances and its two-lane limit.
+static func _reserved_width(road: float, kind: String) -> float:
+	if kind == "bus": return 3.75
+	if kind == "bike": return 2.12
+	return 2.45 if road >= 4.2 else 0.3
+
+
+# The centre paint stops where both footways break for a junction.
 func _street_runs(l: PackedVector2Array, w: float) -> Array:
 	var runs := []
 	var cur := PackedVector2Array()
-	var reach := w * 0.5 + 1.5
+	var reach := _paved_half(w) + 0.9
 	for i in l.size() - 1:
 		var a := l[i]; var b := l[i + 1]
 		var L := a.distance_to(b)
@@ -723,7 +732,7 @@ func _street_runs(l: PackedVector2Array, w: float) -> Array:
 		for j in k + (1 if i == l.size() - 2 else 0):
 			var p := a + t * (L * j / k)
 			var inside := false
-			for d in [reach - 3.0, reach, reach + 3.0]:
+			for d in [reach, reach + 1.3]:
 				if d > 1.0 and (on_footway(p + n * d) or on_footway(p - n * d)):
 					inside = true
 					break
@@ -761,48 +770,57 @@ func _crossings(mb, M: Dictionary) -> void:
 				j = 0
 			var v := pts[i + 1]
 			var a := pts[i]
-			var L := a.distance_to(v)
-			if L < 10.0 or j >= hw.size() or i >= sw.size():
+			if j >= hw.size() or j >= sw.size() or i >= hw.size() or i >= sw.size():
 				continue
-			var t := (v - a) / L
-			var t2 := (pts[j + 1] - pts[j]).normalized()
-			var turn := t.dot(t2)
-			if absf(turn) > 0.6:
-				continue                      # a bend, not a corner
-			var swA := float(sw[i]); var swB := float(sw[j]); var hwB := float(hw[j])
-			var road := hwB - swB
-			if swA < 1.5 or road < 2.5:
-				continue
-			var nrm := Vector2(-t.y, t.x)
-			if not on_footway(a.lerp(v, 0.5) + nrm * swA * 0.5):
-				nrm = -nrm
-			var lat := maxf(swA * 0.5, 1.6)
-			# the crossing runs on along the face, from this block's kerb to the far one
-			var p0 := v + t * (swB + 0.4) + nrm * lat
-			var p1 := v + t * (2.0 * hwB - swB - 0.4) + nrm * lat
-			if p0.distance_to(p1) < 3.0 or not on_footway(v + t * (2.0 * hwB - swB * 0.5) + nrm * lat):
-				continue
-			var c := (p0 + p1) * 0.5
-			var key := Vector2i(roundi(c.x / 3.0), roundi(c.y / 3.0))
-			if seen.has(key):
-				continue
-			seen[key] = true
-			crossings.append([c, t, p0.distance_to(p1) * 0.5])
-			var Lc := p0.distance_to(p1)
-			var s := 0.3
-			while s + 0.5 <= Lc:
-				var q := p0 + t * (s + 0.25)
-				_band(mb, M["white"], q - nrm * 1.5, q + nrm * 1.5, 0.5, 0.066)
-				s += 1.1
-			# the stop line: on the side away from the junction (the junction lies +nrm),
-			# across the half of the side street whose traffic heads into the junction
-			var h := nrm
-			var right := Vector2(h.y, -h.x)
-			var mid := (p0 + p1) * 0.5
-			var o := -nrm * (1.5 + 2.2)
-			var e0 := mid if right.dot(t) > 0.0 else p0
-			var e1 := p1 if right.dot(t) > 0.0 else mid
-			_band(mb, M["white"], e0 + o, e1 + o, 0.4, 0.067)
+			var b := pts[j + 1]
+			# Try both legs. At a T or an oblique junction there may be
+			# no matching corner on the opposite block to supply one leg.
+			_crossing_leg(mb,M,seen,a,v,b,sw[i],sw[j],hw[j])
+			_crossing_leg(mb,M,seen,b,v,a,sw[j],sw[i],hw[i])
+
+
+func _crossing_leg(mb, M: Dictionary, seen: Dictionary, a: Vector2, v: Vector2, b: Vector2, walk: float, foot: float, half: float) -> void:
+	var road := half - foot
+	if walk < 1.5 or foot < 1.5 or road < 2.5 or a.distance_to(v) < 10.0 or b.distance_to(v) < 10.0:
+		return
+	var approach := (v-a).normalized()
+	var h := (v-b).normalized() # traffic heading into the junction
+	if absf(h.dot(approach)) > 0.6:
+		return
+	# Cross square to the road even where a diagonal avenue meets
+	# the grid. Both kerb ramps need actual pavement to land on.
+	var t := Vector2(h.y,-h.x)
+	if t.dot(approach)<0.0: t = -t
+	var mid := v + t*half + h*maxf(walk*0.5,1.6)
+	for back in [0.0,1.6,3.2]:
+		var c := mid - h*float(back)
+		if not on_footway(c - t*(road+0.65)) or not on_footway(c + t*(road+0.65)):
+			continue
+		if on_footway(c) or on_footway(c - t*(road-0.5)) or on_footway(c + t*(road-0.5)):
+			continue
+		_paint_crossing(mb,M,seen,c,t,h,road-0.4)
+		return
+
+
+func _paint_crossing(mb, M: Dictionary, seen: Dictionary, c: Vector2, t: Vector2, h: Vector2, half_span: float) -> void:
+	# A neighbour may propose the same crossing a few metres
+	# along the kerb. Check across grid boundaries as well.
+	var key := Vector2i((c/6.0).floor())
+	for x in range(-1,2):
+		for y in range(-1,2):
+			var other := key + Vector2i(x,y)
+			for q: Vector2 in seen.get(other,[]):
+				if c.distance_squared_to(q) < 36.0:
+					return
+	if not seen.has(key): seen[key]=[]
+	seen[key].append(c)
+	crossings.append([c,t,half_span])
+	var count := floori((half_span*2.0)/1.1)
+	for j in count:
+		var q := c + t*(float(j)-0.5*(count-1))*1.1
+		_band(mb,M["white"],q-h*1.5,q+h*1.5,0.5,0.066)
+	var stop := c-h*3.7
+	_band(mb,M["white"],stop,stop+Vector2(h.y,-h.x)*half_span,0.4,0.067)
 
 
 # The generator lays the seawall in pieces whose water edges step in and out where two
@@ -1032,6 +1050,21 @@ func _lanes(mb, M: Dictionary) -> void:
 				while gs < s1 - 3.0:
 					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
 					gs += 25.0
+			elif road >= 5.25 and s1 - s0 >= 10.0:
+				# A slightly older edge of asphalt outside the resurfaced
+				# travel lanes. Stop short of corners, including the stripe.
+				lane.call(M["alley"], 0.5, 2.45, 0.052)
+				lane.call(M["white"], 2.33, 2.45, 0.061)
+				for s: float in [s0,s1]:
+					var edge := kerb + t * s
+					_band(mb, M["white"], edge + nrm * 1.6, edge + nrm * 2.45, 0.12, 0.062)
+			var reserved := _reserved_width(road,lk)
+			var clear := road - reserved
+			if clear >= 5.6:
+				# Two real travel lanes. w/4 used to put this stripe through
+				# parked cars even on a 13 m kerb-to-kerb two-way street.
+				var start := kerb + nrm * (reserved + clear * 0.5)
+				_dashes(mb,M["white"],PackedVector2Array([start+t*s0,start+t*s1]),0.12,0.061,3.0,9.0)
 			# a trench patch across the lanes for a utility cut, and a pothole now and then
 			if road >= 4.0 and hsh(a.x, a.y, 27) < 0.12:
 				var ts := s0 + (s1 - s0) * hsh(b.x, b.y, 28)
@@ -1095,7 +1128,7 @@ func _bike_glyph(mb, mat, c: Vector2, t: Vector2) -> void:
 # The carriageway's wear, as the old map laid it: each running lane carries two darker,
 # polished wheel paths and an oily stripe down its middle. Lanes from the centre line's
 # carriageway width: a parking lane at each kerb where the street is wide enough, then
-# 3.3 m running lanes.
+# one or two lanes per direction after accounting for sidewalks and parking.
 func _wear(mb) -> void:
 	var nz := _noise_tex(0.05, 51)
 	var wheel := _shader("res://wear.gdshader", {"noise": nz, "tone": Color(0.04, 0.04, 0.045), "amount": 0.16, "rough": 0.45})
@@ -1112,11 +1145,11 @@ func _wear(mb) -> void:
 			if seen.has(k):
 				continue
 			seen[k] = true
-			var half: float = (float(ws[i]) if i < ws.size() else 8.0) * 0.5
+			var half := _paved_half(float(ws[i]) if i < ws.size() else 8.0)
 			if half < 2.5:
 				continue
-			var park := 2.2 if half >= 5.2 else 0.0
-			var lanes := maxi(1, floori((half - park) / 3.3))
+			var park := _reserved_width(half,"")
+			var lanes := clampi(floori((half - park) / 2.8),1,2)
 			var lw := (half - park) / lanes
 			for side: float in [-1.0, 1.0]:
 				for ln in lanes:
@@ -2062,14 +2095,6 @@ func _tactiles() -> void:
 			var into := -t * e
 			if on_footway(k - into * 0.6):
 				_put("kerbramp", g3(k.x, k.y, 0.0), _yaw_of(into) - PI * 0.5)
-	for line in P["lines"].get("zebra", []):
-		var l := _line(line)
-		if l.size() < 2:
-			continue
-		var u := (l[-1] - l[0]).normalized()
-		var k := l[0] - u * 0.6
-		if on_footway(k - u * 0.6):
-			_put("kerbramp", g3(k.x, k.y, 0.0), _yaw_of(u) - PI * 0.5)
 
 
 # Steel posts guard the corners: a pair either side of each crossing's footway end.
@@ -2338,8 +2363,8 @@ func _commit(kit: Dictionary) -> void:
 		"plazashrub2": _shader("res://shrub.gdshader", {"green": Color(0.16, 0.3, 0.1), "noise": _noise_tex(0.08, 61)}),
 		"planter": W._std("concrete_wall_008", 1.0, Color(0.92, 0.92, 0.92), 0.85),
 		"advert": _shader("res://glow.gdshader", {"col": Color(0.85, 0.8, 0.6), "glow": Color(0.4, 0.37, 0.28), "strength": 2.0}),
-		"fir_shade": _shader("res://shrub.gdshader", {"green": Color(.065,.137,.109), "noise": _noise_tex(.08,61)}),
-		"fir_tip": _shader("res://shrub.gdshader", {"green": Color(.12,.21,.155), "noise": _noise_tex(.08,61)}),
+		"fir_shade": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.065,.137,.109), "noise": _noise_tex(.08,61)}),
+		"fir_tip": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.12,.21,.155), "noise": _noise_tex(.08,61)}),
 		"garden_glass": _shader("res://glow.gdshader", {"col": Color(.95,.81,.57), "glow": Color(1,.62,.24), "strength": 3.0}),
 		"globe": _shader("res://glow.gdshader", {"col": Color(0.3, 0.75, 0.4), "glow": Color(0.2, 0.9, 0.35), "strength": 2.0, "rough": 0.2}),
 		"screen": _shader("res://glow.gdshader", {"col": Color(0.1, 0.12, 0.1), "glow": Color(0.05, 0.1, 0.06), "strength": 2.0, "rough": 0.1}),

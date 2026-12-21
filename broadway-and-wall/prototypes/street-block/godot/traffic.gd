@@ -1113,20 +1113,10 @@ func _stop_lines() -> void:
 	e_sb.fill(STOP_BACK)
 	var w = get_parent().get_parent() if get_parent() else null
 	var cr: Array = w.streets.crossings if w != null and "streets" in w and w.streets != null and "crossings" in w.streets else []
-	# [centre, the way across the street, how far behind the centre its stop line is painted]:
-	# the natural plan's crossings (3.7 m) and the classic plan's zebras (2.6 m)
-	var zs := []
-	for c in cr:
-		zs.append([c[0], c[1], 3.7])
-	if w != null and "streets" in w and w.streets != null and "P" in w.streets:
-		for line in w.streets.P.get("lines", {}).get("zebra", []):
-			if line.size() < 2:
-				continue
-			var za := Vector2(line[0][0], line[0][1]); var zb := Vector2(line[-1][0], line[-1][1])
-			if za.distance_to(zb) > 1.0:
-				zs.append([(za + zb) * 0.5, (zb - za).normalized(), 2.6])
+	# Both plans paint a stop bar 3.7 m back from each complete
+	# crossing. Raw grid lines are half crossings and may be rejected.
 	var cg := {}
-	for c in zs:
+	for c in cr:
 		var key := Vector2i(floori(c[0].x / 30.0), floori(c[0].y / 30.0))
 		if not cg.has(key):
 			cg[key] = []
@@ -1148,7 +1138,7 @@ func _stop_lines() -> void:
 						var v: Vector2 = c[0] - np
 						var along := v.dot(d)
 						if absf(Vector2(d.y, -d.x).dot(v)) < 6.0 and along > 2.0 and along < 25.0 and absf(d.dot(c[1])) < 0.5:
-							best = minf(best, along + float(c[2]))
+							best = minf(best, along + 3.7)
 			var sb := best
 			if best == INF:
 				# no zebra: just past the widest crossing street's kerb

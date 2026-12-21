@@ -314,3 +314,20 @@ Kirkbury Neck, seed 1869, natural / hamlet / metropolis. Payload SHA-256 `e746d6
 The extra modeled piers and surrounds cost at most three calls across these views. The first seed reported 580,592,562 → 580,661,986 video bytes. Keep the generated end-stack treatment limited to exposed stone elevations. The smaller plant uses existing instancing groups.
 
 Next priority is broad daylight variation across glazed towers, particularly against the waterfront. Validate neighboring-building reflections and camera motion on Forward+ before changing tint or exposure. The software Vulkan runs ended before a usable capture. Repeated civic silhouettes, low-poly conifers, sparse industrial walls and overly broad junctions remain visible. No zoning, generated floor areas, simulation, saved designs or camera defaults were changed.
+
+## Reflected ground, civic roof profiles, street scale and tree crowns
+
+Reviewed the game shell at High, Godot 4.8 Compatibility on llvmpipe, 1024 × 640, 72° field of view, September. The baseline was fa317ad. The subsequent Rust month optimization left the renderer unchanged. The Kirkbury Neck payload matches the SHA-256 above. The second city, Yarworth Roads, seed 3219, classic / hamlet / village, uses SHA-256 `c2d479fbd87f5dc63fba9befd5bb35280585ffc19e006a00238ca52d8e5a8dee`. Compare equal camera transforms with labels and moving traffic hidden. Parked vehicles can change when the available curb length changes.
+
+1. At an oblique angle the office tower read as gray horizontal strips. Reflect neighboring window bays and sample a mipmapped city ground plan on downward misses. Keep it static across building edits. The existing building field updates separately. Reduced the darkening after reviewing the first pass. Low and Medium avoid the extra ray work.
+2. The waterfront revealed two red towers with identical stepped parapets. Use the generator's civic components to fit hipped roofs, bell roofs and spires. Keep the slate and copper distinct. Check the civic height mapping when changing the generator. Use the existing Blender mechanical plant on suitable broad stepped office roofs. Preserve player designs and envelope dimensions.
+3. Account for sidewalks and reserved lanes before adding dividers. Resolve the two opposing footways and paint a complete crossing once, including on the classic plan. Use those crossings for visual traffic stopping distances. The natural road generator still leaves large paved junctions.
+4. Give trees more irregular outlines and smoother light across a crown. Check deciduous trees, conifers and the distant representation together. Close views still reveal leaf cards.
+
+| Kirkbury Neck | Camera input | Light | Calls before → after | Primitives before → after |
+|---|---|---|---:|---:|
+| Office orbit | -93,52,104,205,-0.14 | 16:30 fair | 3,494 → 3,500 | 11,500,196 → 11,588,696 |
+| Waterfront eye → target | -155,115,140 → -55,-66,24 | 10:00 overcast | 4,144 → 4,146 | 12,772,577 → 12,904,888 |
+| District orbit | -30,-53,235,39,0 | 15:00 fair | 4,004 → 4,028 | 12,179,191 → 12,254,700 |
+
+The renderer reported 580,661,986 → 583,748,518 video bytes in these views. These counters do not measure shader time. All 24 Godot checks passed including reflection updates and material binding, 27 civic roof fits with clearance checks, and opposing sidewalk tests. Software Forward+ ended before the first usable frame. Next priority is to check glass edges, reflection motion and frame time on hardware Forward+, then tackle the remaining repetitive private office massing and wide asphalt at skew intersections.

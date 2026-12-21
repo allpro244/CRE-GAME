@@ -107,6 +107,7 @@ export function numbers(g) {
   // a register's columns are longer than its rows in use, and NaN is how a household says a taste, a savings buffer or
   // an owned home has not been drawn yet (households.rs, the row's reset): neither is a fault
   const used = { "households.a": g.households?.n, "economy.f": g.economy?.L?.slot?.n }, UNDRAWN = new Set(["taste", "tasteB", "bufM", "own"].map((k) => "households.a." + k));
+  UNDRAWN.add("negs.*.T");   // an owner you called may take for ever to answer: that clock has no end (acquire.ts)
   const walk = (v, path, where) => {
     if (UNDRAWN.has(path)) return;
     if (v === null) return put(nulls, path, where, 0);

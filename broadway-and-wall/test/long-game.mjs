@@ -82,6 +82,7 @@ async function play(run) {
   const { dangling, stuck, numbers, sizes, vitals } = await import("./long-game-checks.mjs");
   const { PLAYERS } = await import("./long-game-players.mjs");
   const { playOn } = await import("./play-on.mjs");
+  const { cashSide, diffKeys, open, plain } = await import("./long-game-save.mjs");
   const dir = run.dir, E = await rsEngine();
   const QA = process.env.RS_QA && process.env.STATE_CHECKS !== "0" ? { E: await (await import("./qa-engine.mjs")).qaEngine(), check: (await import("./state-checks.mjs")).checkInvariants } : null;
 
@@ -182,38 +183,4 @@ async function play(run) {
   // markets that stopped moving: a standing number the same to five figures for the last ten years
   if (rows.length >= 15) for (const k of ["vac", "rent"]) for (const u of Object.keys(rows.at(-1)[k])) if (new Set(rows.slice(-10).map((r) => r[k][u])).size === 1) note(rows.at(-1).y * 12, `${k} has not moved in ten years`, u, rows.at(-1)[k][u]);
   writeFileSync(join(dir, "summary.json"), JSON.stringify({ run, years: rows.at(-1)?.y ?? 0, first: rows[0], last: rows.at(-1), broke, reloads, breaks: [...breaks.values()], paths, did: mem.did ?? {}, no: mem.no ?? {} }, null, 1));
-}
-
-/** Everything that may move the player's cash: the ledger's lines, the credit line's balance, deposits held (conserve.mjs). */
-function cashSide(g) {
-  let booked = 0, dep = 0;
-  for (const y of g.books ?? []) {
-    for (const k of ["noi", "sold", "interest", "borrowed", "lpCalled", "fees"]) booked += y[k] ?? 0;
-    for (const k of ["debtSvc", "leasing", "capex", "dev", "taxes", "bought", "ga", "lpDistributed"]) booked -= y[k] ?? 0;
-  }
-  for (const h of Object.values(g.holdings)) for (const t of h.tenants) dep += t.deposit ?? 0;
-  return { cash: g.cash + (g.fund?.cash ?? 0), booked, loc: g.loc?.balance ?? 0, dep };
-}
-/** The save's text with its numbers written one way: Rust keeps some columns' own spelling (5 and 5.0 are one number). */
-function plain(text) { return JSON.stringify(JSON.parse(text)); }
-function diffKeys(a, b) {
-  const x = JSON.parse(a), y = JSON.parse(b);
-  // monthReserve is the month's own note, dropped by a save on purpose (types.ts: a loaded save reads fresh)
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => k !== "monthReserve" && JSON.stringify(x[k]) !== JSON.stringify(y[k])).join(",");
-}
-/** src/state/store.ts resume: the town's lots cut again as the save cut them (nativeMonth.ts nativeRestoreCuts), then the save prepared. */
-function open(E, s, P, B, A) {
-  E.reloadTown(P, A);
-  if (s.cutOrder?.length || s.splits?.length) {
-    const ok = (r, what) => { if (String(r).startsWith("error")) throw Error(`${what}: ${String(r).slice(0, 200)}`); return r; };
-    ok(E.rs.creation_json("restoreCuts", "[]", JSON.stringify(s, replacer)), "restoreCuts");
-    const got = ok(E.rs.creation_json("parcelsDump", "[]", "null"), "parcelsDump");
-    const cut = JSON.parse(JSON.parse(got.slice(got.indexOf("\u0001") + 1)));
-    for (const [b, r] of Object.entries(cut)) { if (!P[b]) { P[b] = r; B.push(b); } }
-    for (const sp of s.splits ?? []) if (cut[sp.parent]) P[sp.parent] = cut[sp.parent];
-    E.reloadTown(P, A);
-  }
-  const r = E.prepareSaveForResume(s);
-  if (!r.ok) throw Error(`the save was refused: ${r.reason}`);
-  return r.state;
 }

@@ -180,5 +180,5 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [ ] `land-survey-monthly`: seed 99 printed no survey evidence in its last year. `surveys.rs` drops the prints when fewer than half the lots drew a bid; check whether that is the market or a bug.
 - [ ] `money-audit` counts moves with no journal entry as if money went missing. Split the two.
-- [ ] `mechanism-audit` has no Rust baseline, and the replay hashes (`engine-rs/regress/expected.json`) are stale with their recorder deleted, so `worker-determinism` fails.
+- [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.

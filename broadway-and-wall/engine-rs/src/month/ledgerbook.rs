@@ -14,7 +14,7 @@ use crate::state::{JsMap, JsNum};
 use super::lots::{self, TownSnap};
 use super::pricing::line_lender;
 use super::tables as T;
-use super::{firmbills, rivalbook, rivaldebt};
+use super::{rivalbook, rivaldebt};
 
 fn truthy(x: &Option<String>) -> bool { x.as_deref().is_some_and(|s| !s.is_empty()) }
 fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
@@ -91,28 +91,40 @@ fn paper_held_by(s: &GameState, bbl: &str) -> Option<String> {
 /// ledger.ts tickLedger
 pub fn tick_ledger(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     if s.cityLoans.is_none() { s.cityLoans = Some(JsMap::new()); }
-    let mut owner: Vec<(String, String)> = Vec::new();
+    // Last live owner wins, just as in the previous roster walk. Lookup only.
+    let mut owner: crate::fxhash::FxMap<&str, &str> = Default::default();
     for r in &s.rivals {
         if r.failedM.is_some() { continue; }
-        for b in &r.bbls { match owner.iter_mut().find(|x| x.0 == *b) { Some(x) => x.1 = r.id.clone(), None => owner.push((b.clone(), r.id.clone())) } }
+        for b in &r.bbls { owner.insert(b, &r.id); }
     }
     let keys: Vec<String> = s.cityLoans.as_ref().unwrap().keys().map(|k| k.to_string()).collect();
     for bbl in &keys {
-        let ob = s.cityLoans.as_ref().unwrap().get(bbl).unwrap().obligorId.clone();
-        if owner.iter().find(|x| x.0 == *bbl).is_none_or(|x| x.1 != ob) { s.cityLoans.as_mut().unwrap().remove(bbl); continue; }
+        let ob = s.cityLoans.as_ref().unwrap().get(bbl).unwrap().obligorId.as_str();
+        if owner.get(bbl.as_str()).copied() != Some(ob) { s.cityLoans.as_mut().unwrap().remove(bbl); continue; }
         let held = paper_held_by(s, bbl);
         s.cityLoans.as_mut().unwrap().get_mut(bbl).unwrap().heldBy = held;
     }
+    // Sum in loan-book order, look up in roster order. A paydown can
+    // change or remove mortgage rows, so discard the index on that path.
+    let mut principal = None;
     for i in 0..s.rivals.len() {
         if s.rivals[i].failedM.is_some() { continue; }
-        let id = s.rivals[i].id.clone();
+        let id = &s.rivals[i].id;
         let before = s.rivals[i].debt.0;
-        let term = firmbills::rows_of(s, &id).iter().fold(0.0, |a, x| a + x.balance.0);
-        let jobs = rivalbook::job_debt_of(s, &id);
+        let totals = principal.get_or_insert_with(|| {
+            let mut by: crate::fxhash::FxMap<String, f64> = Default::default();
+            for (_, loan) in &s.cityLoans.as_ref().unwrap().0 {
+                if let Some(total) = by.get_mut(&loan.obligorId) { *total += loan.balance.0; }
+                else { by.insert(loan.obligorId.clone(), 0.0 + loan.balance.0); }
+            }
+            by
+        });
+        let term = totals.get(id).copied().unwrap_or(0.0);
+        let jobs = rivalbook::job_debt_of(s, id);
         let line = or(s.rivals[i].lineBal, 0.0);
         let drift = round(before - (term + line + jobs));
         if drift.abs() > 1.0 {
-            if drift > 0.0 { rivaldebt::add_to_line(s, i, drift); } else { rivaldebt::pay_down(s, i, -drift); }
+            if drift > 0.0 { rivaldebt::add_to_line(s, i, drift); } else { rivaldebt::pay_down(s, i, -drift); principal = None; }
             rivaldebt::sync_debt(s, i);
         } else {
             s.rivals[i].debt = JsNum(round(term + line + jobs));

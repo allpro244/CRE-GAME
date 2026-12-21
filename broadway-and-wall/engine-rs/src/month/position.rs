@@ -70,17 +70,18 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
     let mut due = |kind: &'static str, hard_m: f64, exec: f64, bbl: Option<String>, n: Option<f64>, gap: Option<f64>| {
         deadlines.push(Deadline { kind, bbl, hardM: hard_m, exec, slack: hard_m - month - exec, n, gap });
     };
+    let rows = firmbills::rows_of(s, &r.id);
     let bills = match town {
-        Some(t) => t.read(s, |lp, recs, _| firmbills::bills_of(s, lp, recs, r)),
+        Some(t) => t.read(s, |lp, recs, _| firmbills::bills_for_rows(s, lp, recs, r, &rows)),
         None => {
             let m = super::land::market_of(&s.econ);
             let lp = super::value::LandPx::new(&s.econ, m.as_ref());
-            firmbills::bills_of(s, &lp, &|_: &str| None, r)
+            firmbills::bills_for_rows(s, &lp, &|_: &str| None, r, &rows)
         }
     };
     let (mut maturing_n, mut maturing_bal, mut first_m): (f64, f64, Option<f64>) = (0.0, 0.0, None);
     let mut gap_i = 0usize;
-    for x in firmbills::rows_of(s, &r.id) {
+    for &x in &rows {
         if !(x.balance.0 > 0.0) { continue; }
         if x.maturityM.0 - month <= 24.0 {
             maturing_n += 1.0;
@@ -121,7 +122,7 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
     let lev = if aum > 0.0 { debt / aum } else if debt > 0.0 { f64::INFINITY } else { 0.0 };
     if lev > m.ltvMax.0 { due("leverage", month + 2.0 - (((month % 3.0) + 3.0) % 3.0), 0.0, None, None, None); }
     super::firmops::js_sort_by(&mut deadlines, |a, b| { let d = a.slack - b.slack; if d != 0.0 && !d.is_nan() { d } else { a.hardM - b.hardM } });
-    let line = if town.is_some() { max(0.0, workout::line_room(s, r, aum, bills.noi12, r.markLand.map_or(0.0, |v| v.0))) } else { 0.0 };
+    let line = if town.is_some() { max(0.0, workout::line_room_with_rows(s, r, aum, bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(&rows))) } else { 0.0 };
     let committed = match town { Some(t) => t.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None)), None => 0.0 };
     let uncalled = room::deal_callable(s, r);
     let mut book: Vec<(String, f64)> = Vec::new();

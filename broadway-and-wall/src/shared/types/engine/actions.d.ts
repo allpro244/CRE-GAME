@@ -768,7 +768,7 @@ export declare function saleTaxQuote(h: Holding, price: number, s?: GameState): 
  */
 /**
  * THE GAIN ON A JV DEED IS THE OWNER'S SHARE OF THE PRICE OVER THE OWNER'S
- * BASIS. Selling a stake cuts `costBasis` to the owner's share (jv.ts), so the
+ * BASIS. A partner on the deed cuts `costBasis` to the owner's share (jv.rs), so the
  * full price over it overstated the gain shown, the 1031 roll and the kicker.
  * `owner` is what the owner is taxed on and rolls; `property` is the whole
  * building's gain, which is what a participating lender takes its cut of.

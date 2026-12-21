@@ -127,6 +127,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
             crate::month::transfer::owner_sells(n, p, bbl, price);
         }
     }
+    crate::month::orphans::release_frame(n, bbl, 0.0);
     crate::month::playernotes::clear_rival_claims(n, bbl);
     if let Some(i) = owner_of(s, bbl) { let id = s.rivals[i].id.clone(); takeover::tie(n, &id).deals.0 += 1.0; }
     if let Some(d) = n.deedCond.as_mut() { d.remove(bbl); }

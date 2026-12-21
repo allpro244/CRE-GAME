@@ -155,7 +155,10 @@ function run(botName, seed) {
           const noi = built ? E.noiYr(x.r, g.econ, E.initialCondition(x.r)) : 0;
           return { ...x, built, yield: built && x.l.ask > 0 ? noi / x.l.ask : 0 };
         }).filter(B.buy);
-      for (const c of cands.slice(0, 6)) {
+      // The builder needs dirt it can afford, or its whole path goes unswept:
+      // land first, cheapest first, past the first few asks it cannot carry.
+      if (B.land) cands.sort((a, b) => a.built - b.built || a.l.ask - b.l.ask);
+      for (const c of cands.slice(0, B.land ? 24 : 6)) {
         const r = E.buyListing(g, parcels, c.l.bbl, B.prod(c), B.lev, Math.round(c.l.ask * 0.97));
         if (!r.err && r.s.holdings[c.l.bbl]) purchases++;
         if (!r.err) { g = r.s; break; }
@@ -258,7 +261,9 @@ function run(botName, seed) {
 }
 
 const t0 = process.hrtime.bigint();
-for (const bot of Object.keys(BOTS)) {
+// BOT=builder runs one strategy on its own.
+if (process.env.BOT && !BOTS[process.env.BOT]) throw Error(`no bot called ${process.env.BOT}`);
+for (const bot of process.env.BOT ? [process.env.BOT] : Object.keys(BOTS)) {
   for (let i = 0; i < SEEDS; i++) run(bot, 4000 + i * 53);
 }
 const ms = Number(process.hrtime.bigint() - t0) / 1e6;

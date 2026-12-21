@@ -974,6 +974,7 @@ pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_reviews(s, p);
     list_rebalance(s, p);
     land_sales(s, p);
+    super::orphans::tag_frames(s, p);
 }
 /// sim.ts refreshListings(…, opening = true): the tape with a past. The register's exits replayed for the months a
 /// listing lives, each dated the month it came up; the owners' reviews with theirs; no denominator effect.

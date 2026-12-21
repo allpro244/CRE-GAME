@@ -21,6 +21,7 @@
     "node test/paydown.mjs",
     "node test/leasehold.mjs",
     "node test/jv.mjs",
+    "node test/coinvest.mjs",
     "node test/standing.mjs",
     "node test/fundsheet.mjs",
     "node test/mezz-coupon.mjs",

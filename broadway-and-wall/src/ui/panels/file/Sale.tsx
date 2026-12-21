@@ -16,10 +16,10 @@
  * Four steps across the top say where the sale stands: Price, On the market,
  * Offers, Closing. The panel shows the controls for the step you are on.
  *
- * Selling a stake and selling the land under the building sit below as levers.
+ * Partners, where there are any, and selling the land sit below as levers.
  *
  * Every figure is the engine's own (saleProceedsToSeller, sellerCashAtClose,
- * contractNoiYr on asIfOwned at the price, capRateFor, stakeQuote,
+ * contractNoiYr on asIfOwned at the price, capRateFor,
  * leaseholdQuote...). Every button is the store's own action.
  */
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -35,8 +35,7 @@ import { bestPlan } from "@/iface/gen/plans";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { unitStatus } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
-import { stakeQuote, buyoutCost } from "@/iface/gen/jv";
-import { JV_SHARES, JV_MINORITY_DISCOUNT } from "@/shared/jv";
+import { buyoutCost } from "@/iface/gen/jv";
 import { syndicateView } from "@/iface/gen/syndicate";
 import { recapQuote } from "@/iface/gen/recap";
 import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
@@ -594,12 +593,11 @@ function CounterBox({ to, their, ask, mid, value, bounds, net, onChange, onSend,
   );
 }
 
-// ---------------------------------------------------------------- side levers: a stake, the land
+// ---------------------------------------------------------------- side levers: the partners, the land
 
-function StakeLever({ f, game, parcels }: P) {
+function PartnerLever({ f, game, parcels }: P) {
   useNativeReads();
   const { h, bbl } = f;
-  const [share, setShare] = useState(JV_SHARES[0]);
   const room = fundableNow(game, parcels);
   const syn = syndicateView(game, parcels, bbl);
   if (syn) {
@@ -624,7 +622,7 @@ function StakeLever({ f, game, parcels }: P) {
   }
   if (h.fundShare && game.fund && !game.fund.settled) {
     const fp = Math.round(h.fundShare * 100);
-    return <div className="pf-lever-text">Your fund owns {fp}%: the same share of cash flow, calls, refinancing and sale. A stake, the land, a pledge or your own 1031 need the fund, and it says no. At the wind-down you buy its share at the mark.</div>;
+    return <div className="pf-lever-text">Your fund owns {fp}%: the same share of cash flow, calls, refinancing and sale. The land, a pledge or your own 1031 need the fund, and it says no. At the wind-down you buy its share at the mark.</div>;
   }
   if (h.jv) {
     const cost = buyoutCost(game, parcels, h);
@@ -638,24 +636,7 @@ function StakeLever({ f, game, parcels }: P) {
       </>
     );
   }
-  const q = stakeQuote(game, parcels, bbl, share);
-  return (
-    <>
-      <div className="pf-amt-marks">
-        {JV_SHARES.map((s) => <button key={s} type="button" className={"pf-amt-mark" + (s === share ? " on" : "")} onClick={() => setShare(s)}>{pc(s)}</button>)}
-      </div>
-      {q.equity > 0 && (
-        <Effect rows={[
-          { k: "Your share of the equity", a: usd(q.equity), b: usd(Math.round(q.equity * (1 - share))) },
-          { k: "They pay", a: "", b: usd(q.price) },
-          ...(q.tax > 0 ? [{ k: "Tax on the gain", a: "", b: usd(-q.tax), tone: "bad" as const }] : []),
-          { k: "To you", a: "", b: usd(q.toOwner), tone: "good" },
-        ]} note={`A passive partner at ${Math.round(JV_MINORITY_DISCOUNT * 100)}% under their share of the equity. They take ${pc(share)} of every cheque and fund ${pc(share)} of every call; the big decisions wait on them.`} />
-      )}
-      {!q.ok && q.why && <div className="pf-lever-text pf-dim">{q.why}</div>}
-      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!q.ok} onClick={() => useStore.getState().sellStake(bbl, share)}>Sell {pc(share)} · {usd(Math.max(0, q.toOwner))}</button></Acts>
-    </>
-  );
+  return null;
 }
 
 function LandLever({ f, game, parcels }: P) {
@@ -707,9 +688,9 @@ export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   const rows: ReactNode[] = [];
   const syn = !!game.syndications?.[bbl];
-  if ((f.built && !h.groundLeased) || syn) {
-    const v = syn ? "syndicated" : h.fundShare && game.fund && !game.fund.settled ? `fund ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "all yours";
-    rows.push(<Lever key="stake" label={syn || h.jv ? "Partners" : "Sell a stake"} value={v} open={lever === "stake"} onToggle={() => toggle("stake")}><StakeLever {...p} /></Lever>);
+  const v = syn ? "syndicated" : h.fundShare && game.fund && !game.fund.settled ? `fund ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
+  if (v) {
+    rows.push(<Lever key="owners" label="Partners" value={v} open={lever === "owners"} onToggle={() => toggle("owners")}><PartnerLever {...p} /></Lever>);
   }
   if (f.built && !h.groundLeased) {
     rows.push(<Lever key="land" label={h.groundRentOut ? "The land (sold)" : "Sell the land, lease it back"} value={h.groundRentOut ? `${usd(h.groundRentOut.rentYr)}/yr` : ""} open={lever === "land"} onToggle={() => toggle("land")}><LandLever {...p} /></Lever>);

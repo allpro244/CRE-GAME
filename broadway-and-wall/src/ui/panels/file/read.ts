@@ -197,7 +197,7 @@ export type LeverKey =
   | "ask" | "letters" | "minsize" | "broker" | "spec" | "floors" | "renew" | "payers" | "empty"
   | "service" | "tax" | "plan" | "works" | "gut"
   | "loan" | "paydown" | "refi" | "cap" | "second"
-  | "stake" | "land"
+  | "owners" | "land"
   | "use" | "tier" | "study" | "look" | "partners" | "proforma"
   | "assemble" | "variance" | "ground" | "hood";
 

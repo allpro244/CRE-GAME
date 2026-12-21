@@ -141,7 +141,8 @@ jobs:
           - pnpm econ:stress
           - pnpm --dir broadway-and-wall econ:report
           - pnpm --dir broadway-and-wall city:report
-          - pnpm --dir broadway-and-wall audit
+          # `run`: a bare `pnpm audit` is pnpm's own package-vulnerability report, not tools/econaudit.mjs
+          - pnpm --dir broadway-and-wall run audit
           - BW_SEED=22 YEARS=30 pnpm qa:campaign
           - BW_SEED=12007 YEARS=30 pnpm qa:campaign
           - BW_SEED=4242 YEARS=30 pnpm qa:campaign

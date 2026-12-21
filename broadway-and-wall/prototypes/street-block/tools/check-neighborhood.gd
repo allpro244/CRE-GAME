@@ -4,6 +4,7 @@ const World = preload("res://world.gd")
 
 func _initialize() -> void:
 	var w=World.new()
+	_fronts(w)
 	w._plan_block_families()
 	assert(w._block_families.is_empty())
 	# Narrow street face, longer party walls. A reversed survey winding
@@ -196,3 +197,33 @@ func audit(p:Dictionary) -> void:
 		if w._front_penalty(after[id],width,uses[id])>0: newfit+=1
 	print(p.source.name," ",count," changed among ",before.size()," occupied, ",links," shared edges, repeats ",old," -> ",now,", poor width fits ",oldfit," -> ",newfit,", warm planner ",time/1000.0," ms, remaining ",repeats)
 	w.free()
+
+func _fronts(w) -> void:
+	# The sign shader and shop geometry both fit whole 5.6 m units. Even
+	# across a rotated edge no canopy may overhang an adjacent lease bay.
+	var t := Vector2(0.6,0.8)
+	for length in [11.2,19.7,28.0,41.5]:
+		var step: float = length/World.unit_count(length)
+		for seed in [0.02,0.6,0.99]:
+			w.finish_batch.clear()
+			w._neighborhood(World.MB.new(),"strip",Vector2.ZERO,t*length,0,7.1,-1,World.G_SHOP,true,Color.WHITE,seed,Color.WHITE,5.6,0)
+			assert(w.finish_batch.has("ShopHood"))
+			for hood in w.finish_batch.ShopHood:
+				var tr: Transform3D = hood[0]
+				var x := Vector2(tr.origin.x,-tr.origin.z).dot(t)
+				assert(is_equal_approx(x,(floorf(x/step)+0.5)*step))
+				assert(tr.basis.x.length()<step and tr.origin.y<2.75)
+	# Eight loading bays have two dock pairs, flanked by suite doors at
+	# 0, 3 and 6. Distribution has just one office in the first blank bay.
+	for key in ["flex","distribution","ind4"]:
+		w.finish_batch.clear()
+		w._neighborhood(World.MB.new(),key,Vector2.ZERO,Vector2(40,0),0,8,-1,World.G_LOADING,true,Color.WHITE,0.5,Color.WHITE,4.6,30)
+		var portals: Array = w.finish_batch.get("FlexPortal",[])
+		assert(portals.size()=={"flex":3,"distribution":1,"ind4":0}[key])
+		for j in portals.size():
+			assert(is_equal_approx(portals[j][0].origin.x,2.5+15*j))
+	assert(World._freight_code("flex",false)==-4.0)
+	assert(World._freight_code("distribution",true)==-5.0)
+	assert(World._freight_code("distribution",false)==-6.0)
+	assert(World._freight_code("ind4",false)==-2.0)
+	w.finish_batch.clear()

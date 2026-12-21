@@ -2958,7 +2958,7 @@ fn run_step_args(name: &str, args: &str, s: &mut GameState) -> Option<Option<Str
                     s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(job).unwrap());
                     let Some(i) = s.rivals.iter().position(|r| r.id == c.firm) else { out.push(serde_json::json!([null, false])); continue };
                     let mut held = false;
-                    let got = claimjob::claim_job(s, p, &c.bbl, &c.r#use, c.sf, c.floors, c.deliverM, c.near, &plan, i, &mut held, c.deposit, &mut memo);
+                    let got = claimjob::claim_job(s, p, &c.bbl, &c.r#use, c.sf, c.floors, c.deliverM, c.near, &plan, i, &mut held, c.deposit, &Default::default(), &mut memo);
                     out.push(serde_json::json!([got.map(|k| s.rivals[k].id.clone()), held]));
                 }
                 out

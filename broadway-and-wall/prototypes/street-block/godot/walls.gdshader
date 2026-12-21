@@ -1257,7 +1257,18 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool occupied = c.door_at < -1.5 ? mod(li,3.0) != 0.0 : hash(vec2(li,c.seed*7.0)) < 0.55;
 		bool dock = occupied && li > 0.0 && li < ln - 1.0;
 		float dtop = min(4.0, fh - 0.45);
-		float DH = c.door_at < -2.5 ? 0.15 : 1.2;   // grade-level roll-up or dock-high
+		// See World._freight_code. -4 denotes drive-in suites, -5/-6 a distribution office.
+		bool suite = abs(c.door_at + 4.0) < 0.5 && mod(li, 3.0) == 0.0 && li < ln - 1.0;
+		bool dispatch = c.door_at < -4.5 && li == 0.0 && ln >= 3.0;
+		if ((suite || dispatch) && ax < 1.96 && py < 2.98) {
+			// Glazed entrance with sidelights, transom and a kick plate.
+			if (ax > 1.87 || abs(ax - 0.59) < 0.05 || abs(py - 2.30) < 0.06 || py > 2.88 || py < (ax < 0.59 ? 0.17 : 0.56))
+				return flat_surf(c.frame, 0.43);
+			Surf pane = flat_surf(c.FD.rgb * (ax < 0.59 ? 0.39 : 0.57), 0.14);
+			pane.spec = 0.65;
+			return pane;
+		}
+		float DH = c.door_at < -2.5 && c.door_at > -5.5 ? 0.15 : 1.2;   // grade-level roll-up or dock-high
 		if (dock) {
 			bool shelter = hash(vec2(li * 2.3, c.seed * 11.0)) < 0.35;
 			float dk = hash(vec2(li * 3.7, c.seed * 13.0));
@@ -2020,7 +2031,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		S.alb = c.tr; S.nm = vec3(0.5, 0.5, 1.0);   // a belt course over the first floor
 	} else if (c.kind == K_POMO) {
 		S.rough = 0.3;
-		if (mod(c.fl, 3.0) == 2.0 && fv > 0.88) S.alb = c.accent;
+		if (mod(c.fl, 3.0) == 2.0 && fv > 0.92) S.alb = mix(S.alb, c.tr, 0.32);
 	}
 	return S;
 }
@@ -3049,7 +3060,7 @@ void fragment() {
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
-	c.n = max(1.0, floor(len / bay));
+	c.n = max(1.0, floor((len + (c.kind == K_STUCCO && c.gk == G_SHOP ? 0.001 : 0.0)) / bay));
 	// Reserve a complete central bay for a residential portal, including basement glazing.
 	if (c.gk == G_DOOR && c.fl == 0.0 && abs(c.door_at - len*0.5) < 0.01 && mod(c.n,2.0) == 0.0) c.n += 1.0;
 	c.b = len / c.n;

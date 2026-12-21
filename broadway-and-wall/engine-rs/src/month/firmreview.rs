@@ -57,18 +57,24 @@ pub(super) fn worth_clearing(s: &GameState, rec: &ParcelRecord, mk: &crate::land
     psf * rec.lotArea.0 - super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) > super::value::income_value_as_is(&lp, rec, e, grade, None)
 }
 
+/// The neighbours folded into a site with what each one's owner is paid, and the legal and title work.
+#[derive(Default)]
+pub struct Folded { pub lots: Vec<(String, f64)>, pub legal: f64 }
+
 /// dev.ts assembledLandBasis: the lead lot at its owner's ask, each neighbour at what its holder is expected to
 /// take, and the assembly's legal and title work; the neighbours merged into the lead lot (mutates s.merged).
-pub(super) fn assembled_land_basis(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, bbl: &str, kids: &[String]) -> f64 {
+/// Returns the whole basis, and how much of it is owed to somebody other than the lead lot's owner.
+pub(super) fn assembled_land_basis(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, bbl: &str, kids: &[String]) -> (f64, Folded) {
     let mut snap = super::lots::TownSnap::new(s, p);
     let own = super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap();
     let mut kids_price = 0.0;
-    for k in kids { let kr = super::lots::resolve_rec(p, s, &mut snap, k).unwrap(); kids_price += super::devfeas::redevelopment_basis(s, &kr, mk); }
+    let mut folded = Folded { lots: Vec::new(), legal: (45_000.0 + 30_000.0 * (kids.len() as f64 + 1.0)) * s.econ.costIdx.0 };
+    for k in kids { let kr = super::lots::resolve_rec(p, s, &mut snap, k).unwrap(); let px = super::devfeas::redevelopment_basis(s, &kr, mk); kids_price += px; folded.lots.push((k.clone(), px)); }
     let lp = super::value::LandPx::new(&s.econ, Some(mk));
-    let total = super::listings::owner_ask_psf(&lp, &own, s) * own.lotArea.0 + kids_price + (45_000.0 + 30_000.0 * (kids.len() as f64 + 1.0)) * s.econ.costIdx.0;
+    let total = super::listings::owner_ask_psf(&lp, &own, s) * own.lotArea.0 + kids_price + folded.legal;
     let m = s.merged.get_or_insert_with(JsMap::new);
     for k in kids { m.set(k, bbl.to_string()); }
-    round(total)
+    (round(total), folded)
 }
 
 /// dev.ts reserveGap: the capital plan beyond the market spec's, as a share of the scheme's value at the exit yield.
@@ -249,13 +255,15 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
     let job_at: HashSet<String> = s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect();
     let mut plan_at: HashMap<String, GameStateCityPlansItem> = HashMap::new();
     for pl in s.cityPlans.iter().flatten() { plan_at.insert(pl.bbl.clone(), pl.clone()); }
+    // a lot another scheme on file takes into its site is spoken for, as dev_scheme reads it
+    let promised: HashSet<String> = s.cityPlans.iter().flatten().flat_map(|pl| pl.assemble.iter().flatten().cloned()).collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut sites: Vec<String> = Vec::new();
     let mut standing: HashSet<String> = HashSet::new();
     let mut screen = |s: &GameState, snap: &mut super::lots::TownSnap, bbl: &str| -> bool {
         if !seen.insert(bbl.to_string()) { return false; }
         if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
-        if job_at.contains(bbl) || s.merged.as_ref().and_then(|x| x.get(bbl)).is_some_and(|v| !v.is_empty()) { return false; }
+        if job_at.contains(bbl) || promised.contains(bbl) || s.merged.as_ref().and_then(|x| x.get(bbl)).is_some_and(|v| !v.is_empty()) { return false; }
         if let Some(f) = plan_at.get(bbl) {
             let open = f.firmId.as_deref().is_some_and(|x| !x.is_empty() && x != rid) && f.decidedM.0 == month && f.contract.is_some();
             if !open { return false; }
@@ -296,7 +304,7 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
         let kids: Vec<String> = if contest.is_some() { Vec::new() } else { ds.kids.iter().map(|k| k.0.clone()).collect() };
         let before = s.merged.clone();
         let got = (|| -> Option<Cand> {
-            let land_ov = if redev { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else if !kids.is_empty() { Some(assembled_land_basis(s, p, &mk, bbl, &kids)) } else { None };
+            let land_ov = if redev { Some(super::devfeas::redevelopment_basis(s, &rec, &mk)) } else if !kids.is_empty() { Some(assembled_land_basis(s, p, &mk, bbl, &kids).0) } else { None };
             let site = if !kids.is_empty() { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl).unwrap() } else { rec.clone() };
             let use_: &str = if ds.on.use_ == "retail" && retail_wants_mixed(s, &site) { "mixed" } else { ds.on.use_ };
             let lead = lead_of(use_);

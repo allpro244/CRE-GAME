@@ -12,9 +12,12 @@ on:
     branches:
       - main
 
+# A newer push to a pull request replaces the older run. On main a run in progress finishes (it takes longer than the
+# gap between merges, so cancelling left almost no commit with a result); of the pushes that wait behind it, GitHub
+# keeps only the newest.
 concurrency:
   group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # PRs run smoke, including cargo test. The additional Rust jobs run on
@@ -137,6 +140,8 @@ jobs:
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --verify
       - name: Rust's own regression games, saved months played natively, no TypeScript (TS_RETIRE_PLAN.md step 4)
+        # its own answer, whatever the step above says: a stale .wasm once hid two days of changed months
+        if: ${{ !cancelled() }}
         run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress -- --nocapture)
 
   # The month's steps in Rust, proved by replay on real and jittered states (phase 3), as parallel jobs so the

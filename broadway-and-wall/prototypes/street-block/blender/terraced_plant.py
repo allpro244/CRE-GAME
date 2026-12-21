@@ -280,6 +280,23 @@ for i in range(6):
 profile(0,-.38,[(1.53,1,1.1,alum),(1.74,1,1.1,alloy),(1.8,1,1,zinc)])
 emit('SpineHead')
 
+# Folded, hollow-looking aluminium sun fins. The narrow reveal on
+# the nose stays dark even with the sun square to the curtain wall.
+# X across the joint, -Y to the street, Z stretched up the shaft.
+box(0,-.055,0,.36,.17,1,shadow)
+for side in (-1,1):
+    box(side*.081,-.405,0,.085,.67,1,(.33,.355,.38))
+    box(side*.081,-.748,0,.12,.065,1,(.59,.607,.613))
+box(0,-.70,0,.07,.08,1,grate)
+emit('FoldedSunFin')
+
+# Anodised I-section over a recessed pressure plate. The light on
+# the flange and the narrow self-shadow read at different distances.
+box(0,-.038,0,.26,.11,1,(.072,.066,.059))
+box(0,-.203,0,.067,.28,1,(.23,.214,.19))
+box(0,-.355,0,.185,.045,1,(.46,.437,.39))
+emit('CurtainPost')
+
 for obj in bpy.context.scene.objects:
     obj.select_set(obj not in existing)
 bpy.ops.export_scene.gltf(filepath=str(target.with_name('midrise.glb')),use_selection=True,

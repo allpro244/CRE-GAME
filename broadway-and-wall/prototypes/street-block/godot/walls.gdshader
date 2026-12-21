@@ -1794,7 +1794,7 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	// the shade on the transmitted side of the glass, never the normal.
 	float fabric = mix(blind,0.21,avg)*(1.0-c.fres);
 	pane.alb *= gain*(0.38+0.52*smoothstep(0.0,0.65,lum(inside)));
-	pane.alb += vec3(0.019,0.020,0.020)*fabric;
+	pane.alb += vec3(0.061,0.059,0.055)*fabric;
 	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
 	float cap = mix(strip_coverage(joint,0.024,dx),0.192/c.b,pane_avg);
 	float rail = mix(strip_coverage(c.py-c.y0-0.44,0.021,dy),0.042/h,floor_avg);
@@ -2595,7 +2595,13 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	float diffuse = mix(max(dot(outward,sun),0.0),max(district_sun.y,0.0),roof_share);
 	float hit_y = max(0.0,pos.y+ray.y*reach);
 	float exposure = smoothstep(4.0,60.0,hit_y);
-	float openness = 1.0-smoothstep(0.0,50.0,min(left_h,right_h)-hit_y);
+	// The lateral taps used for the normal usually see this same wall.
+	// Measure its sky access in the street instead. Keep the probe
+	// between the reflector and the hit, including in narrow alleys.
+	float run_back = min(18.0,0.52*reach*horizontal);
+	float obstruction = textureLod(city_heights,uv-along*run_back/extent,0.0).r;
+	float openness = 1.0-smoothstep(0.0,12.0+2.0*run_back,obstruction-hit_y);
+	openness = mix(openness,1.0,roof_share);
 	// Recover the adjacent facade's linear palette from its filtered
 	// height-weighted color. Rooftops are more neutral than masonry.
 	vec3 wall = clamp(finish/max(summit,0.01),vec3(0.025),vec3(0.85));
@@ -2649,9 +2655,12 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		float local_y = fract(hit_y/floor_pitch)*floor_pitch;
 		float lowered = smoothstep(-w,w,local_y-(0.53*floor_pitch+hh-1.9*hh*roller));
 		float sunshade = lowered*(1.0-smoothstep(0.4,1.5,blur_m));
-		vec3 reflected_window = district_horizon*mix(0.046,0.23,exposure);
+		// Facing glass returns more of the sky on exposed upper floors.
+		// Down near the street its opposite rooms stay dark.
+		vec3 reflected_window = district_horizon*mix(0.04,0.31,exposure*openness);
 		reflected_window *= 0.80 + 0.54*sunshade + (roller-0.5)*0.24*detail;
-		daylight *= 1.0-(0.92-0.13*sunshade)*window*detail;
+		// A pale blind faces the sun even when its frame is dark.
+		daylight = mix(daylight, 0.065*daylight + 0.24*sunlight*lit*sunshade,window*detail);
 		fill = mix(fill,reflected_window,0.82*window*detail);
 	}
 	float veil = 1.0-exp(-0.00085*reach);
@@ -2795,7 +2804,7 @@ void fragment() {
 	float soot = wall_noise(vec2(m.x * 0.9 + c.seed * 7.0, m.y * 0.25));
 	float shed_k = (int(FC.x) == K_MIDC || int(FC.x) == K_RIBBON || int(FC.x) == K_METAL || int(FC.x) == K_CONTEMP) ? 0.33 : 1.0;   // panels shed streaks
 	float dirt = grime * (0.22 * shed_k * smoothstep(0.55, 0.95, streak) * smoothstep(0.0, 6.0, top - m.y)
-		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * smoothstep(top + 0.5, top - 0.6, m.y));
+		+ (0.12 + 0.16 * soot) * smoothstep(top - 4.0, top - 0.6, m.y) * (1.0-smoothstep(top - 0.6, top + 0.5, m.y)));
 	// Cast concrete, not glass or trim. Tie holes sit inside the
 	// form panels. Weathering follows the completed facade's own wear.
 	bool cast_panel = c.kind==K_BRUTAL || c.kind==K_PRECAST || c.kind==K_GRID;
@@ -2855,6 +2864,12 @@ void fragment() {
 		float radius = max(9.0,2.2*max(field_texel.x,field_texel.y));
 		float forward = skyline_mask(origin,across*max(24.0,radius),pos.y);
 		if (canyon_strength>0.0) {
+			// An avenue may be wider than the first probe. The more
+			// distant skyline subtends a smaller angle across the street.
+			if (district_steps >= 8) {
+				float opposite = skyline_mask(origin,across*max(49.0,radius*2.0),pos.y);
+				forward = max(forward,0.82*opposite);
+			}
 			float near_wall = skyline_mask(origin,across*radius,pos.y);
 			float left = skyline_mask(origin,(across+along)*max(17.0,radius),pos.y);
 			float right = skyline_mask(origin,(across-along)*max(17.0,radius),pos.y);
@@ -2862,7 +2877,7 @@ void fragment() {
 		}
 		exposure = mix(smoothstep(0.0,32.0,pos.y),1.0-max(blocked,0.45*forward),0.55);
 	}
-	float sky_view = mix(0.40,1.0,exposure);
+	float sky_view = mix(0.30,1.0,exposure);
 	c.sky_access = daylight*sky_view*mix(0.55,0.94,shade);
 
 	// Filter along the wall and up it independently. A foreshortened
@@ -3303,6 +3318,26 @@ void fragment() {
 	// quoins read from any distance: over the near detail and the far average alike
 	vec4 qn = quoin(c);
 	if (qn.a > 0.0) { R.alb = qn.rgb; R.nm = vec3(0.5, 0.5, 1.0); R.rough = 0.8; R.metal = 0.0; R.emi = vec3(0.0); R.spec = 0.5; }
+	// Runoff follows the two sill ends on porous masonry. A wider
+	// sheltered band under the stone stays dry. Use the finished bay
+	// geometry, including changed attic and piano nobile dimensions.
+	if (tiered && c.kind != K_CASTIRON && c.body && m.y >= gfh && R.rough>0.40 && R.metal<0.25 && R.spec<0.63) {
+		float below = c.y0-c.py;
+		float side = abs(c.px)-c.hw;
+		float wear = clamp(c.wear,0.0,1.0);
+		float width = 0.065 + 0.10*soot;
+		float drip = strip_coverage(side-0.045,width,pixel_x);
+		float wash = smoothstep(-pixel_y,pixel_y,below)*(1.0-smoothstep(0.06,0.45+0.62*big,below));
+		float dry = (1.0-smoothstep(-0.07,0.20,side))*(1.0-smoothstep(0.06,0.23,below));
+		float stain = wash*(0.18+0.82*wear)*(0.36+0.64*streak)*(0.52*drip-0.11*dry);
+		stain *= 1.0-smoothstep(0.18,0.53,fw);
+		// Larger quarry and brick firing lots still read at map scale,
+		// after individual courses and narrow streaks have disappeared.
+		float lot = wall_noise(vec2(m.x*0.046,m.y*0.105)+c.seed*51.0)-0.5;
+		float patina = lot*(0.17+0.29*wear);
+		R.alb *= vec3(1.0)+vec3(0.67,0.91,1.16)*patina-vec3(0.83,0.95,1.0)*stain;
+		R.rough = clamp(R.rough+0.10*patina+0.16*stain,0.36,1.0);
+	}
 	// Ground contact: local splash, rising damp and mineral deposits on
 	// stone. Resolve the ground-floor material first: dressed plinths
 	// replace the underlying wall in detail(). Skip glass and doors.
@@ -3409,6 +3444,18 @@ void fragment() {
 			float slab = mix(1.0-smoothstep(0.19,0.25,c.fv),0.22,slab_filter(c,pixel_y));
 			float body_gain = mix(0.23,0.63,max(slab,frost));
 			R.alb = mix(R.alb,backing*transmission*optics.w*(1.0-c.fres)*body_gain,glass);
+			// The pale side of a lowered roller reflects sunlight back
+			// through both panes. Put it in the diffuse pass so a tower
+			// casting a shadow onto this office also shades its blinds.
+			if (c.office_use && !c.unobstructed) {
+				float drop = shade_drop(c,suite_id(c));
+				float hem = c.py+0.18*c.d.y/c.d.z-shade_rail(c,drop);
+				float cloth = step(0.001,drop)*smoothstep(-pixel_y,pixel_y,hem);
+				cloth = mix(cloth,drop,slab_filter(c,pixel_y));
+				cloth = mix(0.36,cloth,resolved)*(1.0-slab);
+				vec3 through = transmission*min(1.0,optics.z);
+				R.alb += vec3(0.083,0.081,0.077)*through*through*cloth*glass*(1.0-c.fres);
+			}
 			// Daylight passes through the coating twice, on the way to
 			// the suite and back out. Lamps make only the outward trip.
 			// Limit incoming diffuse light for angle and frame losses.
@@ -3539,7 +3586,9 @@ void fragment() {
 						vec3 leaf = mix(vec3(0.044,0.091,0.031),vec3(0.18,0.092,0.023),smoothstep(0.38,0.63,city_season));
 						vec3 needles = vec3(0.036,0.075,0.048);
 						vec3 pigment = mix(leaf,needles,crown.y/max(0.001,crown.x+crown.y));
-						paving = mix(paving,pigment*(0.55*district_horizon+direct*(1.0-0.38*cover)),cover);
+						// Tree crowns present a mix of leaf angles and shaded
+						// gaps rather than a flat sun-facing ground plane.
+						paving = mix(paving,pigment*(0.47*district_horizon+direct*(0.52-0.22*cover)),cover);
 					}
 					vec3 water = mix(district_horizon,district_zenith,0.36)*vec3(0.35,0.49,0.54);
 					vec3 bounce = (paving+water*(1.0-land.a)*(1.0-cover))*coating_tint;
@@ -3591,5 +3640,5 @@ void fragment() {
 	SPECULAR = R.spec;
 	NORMAL_MAP = R.nm;
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
-	AO = R.ao*(1.0-0.43*shelter*diffuse);
+	AO = R.ao*(1.0-0.57*shelter*diffuse);
 }

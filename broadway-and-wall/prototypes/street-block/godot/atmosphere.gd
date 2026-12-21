@@ -494,7 +494,11 @@ func _update() -> void:
 	var bounce_share := lerpf(0.26, 0.16, low_sun) * (1.0 - winter * 0.5) * (1.0 - dull)
 	if indirect:
 		bounce_share *= 0.38
-	env.ambient_light_color = fill.lerp(bounce, bounce_share)
+	# Diffuse sky is cooler than the sunlit pavement. Keep warm
+	# reflected light local to the lower, sheltered parts of the wall.
+	var clear_day := daylight * (1.0 - dull) * (1.0 - low_sun)
+	fill = fill.lerp(Color(0.49,0.61,0.78), 0.62 * clear_day)
+	env.ambient_light_color = fill.lerp(bounce, bounce_share * (1.0 - 0.35 * clear_day))
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade

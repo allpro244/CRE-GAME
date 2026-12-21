@@ -107,6 +107,13 @@ pub fn balloon_left(p: &Product, rate_pct: f64) -> f64 {
 
 /// lossCurve: the loss on paper to `L` of value — run down before the balloon, or short at it.
 fn loss_at(p: &Product, v: RiskV, k_over_y: f64, left: f64, l: f64) -> f64 {
+    loss_curve(p, v, k_over_y, left)(l)
+}
+
+// All points of one desk's advance search use the same risk, term and
+// amortization. Compute their common factors once, without retaining any
+// state between loans or changing the sequence of trial advances.
+fn loss_curve(p: &Product, v: RiskV, k_over_y: f64, left: f64) -> impl Fn(f64) -> f64 {
     let t = max(1.0, p.term_m / 12.0);
     let kk = min(1.0, k_over_y);
     let (sigma, mu) = (v.sigma, v.mu);
@@ -117,22 +124,25 @@ fn loss_at(p: &Product, v: RiskV, k_over_y: f64, left: f64, l: f64) -> f64 {
     let owed_k = 1.0 + left;
     let d1c = (mu + sigma * sigma / 2.0) * t;
     let rec_e = T::RECOVERY * exp(mu * t);
-    if !(l > 0.0) { return 0.0; }
-    let bar = l * kk;
-    let hit = if bar > 0.0 && bar < 1.0 {
-        min(1.0, norm_cdf((log(bar) - nu_t) / sd) + pow(bar, pw) * norm_cdf((log(bar) + nu_t) / sd))
-    } else if bar >= 1.0 { 1.0 } else { 0.0 };
-    let owed_mid = l * owed_k / 2.0;
-    let term_loss = max(0.0, owed_mid - T::RECOVERY * bar);
-    let lb = l * left;
-    let mut b_el = 0.0;
-    if lb > 0.0 {
-        let d1 = (log(T::RECOVERY / lb) + d1c) / sd;
-        let d2 = d1 - sd;
-        b_el = max(0.0, (lb * norm_cdf(-d2) - rec_e * norm_cdf(-d1)) / (lb * t));
+    move |l| {
+        if !(l > 0.0) { return 0.0; }
+        let bar = l * kk;
+        let hit = if bar > 0.0 && bar < 1.0 {
+            let log_bar = log(bar);
+            min(1.0, norm_cdf((log_bar - nu_t) / sd) + pow(bar, pw) * norm_cdf((log_bar + nu_t) / sd))
+        } else if bar >= 1.0 { 1.0 } else { 0.0 };
+        let owed_mid = l * owed_k / 2.0;
+        let term_loss = max(0.0, owed_mid - T::RECOVERY * bar);
+        let lb = l * left;
+        let mut b_el = 0.0;
+        if lb > 0.0 {
+            let d1 = (log(T::RECOVERY / lb) + d1c) / sd;
+            let d2 = d1 - sd;
+            b_el = max(0.0, (lb * norm_cdf(-d2) - rec_e * norm_cdf(-d1)) / (lb * t));
+        }
+        let balloon_loss = lb * b_el * t;
+        hit * term_loss + (1.0 - hit) * balloon_loss
     }
-    let balloon_loss = lb * b_el * t;
-    hit * term_loss + (1.0 - hit) * balloon_loss
 }
 
 fn cap_avg(s: &GameState) -> f64 {
@@ -190,9 +200,10 @@ pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64
     let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
     let ref_el = desk_ref_el(s, p, klass, attach, policy, t);
     let budget = (ref_el / x) * appetite;
-    let lo0 = if attach > 0.0 { loss_at(p, v, k_over_y, left, attach) } else { 0.0 };
-    let el = |l: f64| if attach > 0.0 && l > attach { (loss_at(p, v, k_over_y, left, l) - lo0) / ((l - attach) * t) }
-        else if l > 0.0 { loss_at(p, v, k_over_y, left, l) / (l * t) } else { 0.0 };
+    let loss = loss_curve(p, v, k_over_y, left);
+    let lo0 = if attach > 0.0 { loss(attach) } else { 0.0 };
+    let el = |l: f64| if attach > 0.0 && l > attach { (loss(l) - lo0) / ((l - attach) * t) }
+        else if l > 0.0 { loss(l) / (l * t) } else { 0.0 };
     let mut lo = max(0.2, attach + 0.01);
     let mut hi = 0.99;
     if enough.is_some_and(|f| f(lo)) { return lo; }

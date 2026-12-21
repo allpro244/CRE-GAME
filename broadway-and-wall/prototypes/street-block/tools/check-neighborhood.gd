@@ -52,6 +52,54 @@ func _initialize() -> void:
 	p.buildings.reverse()
 	w._plan_block_families()
 	assert(w._block_families==original)
+	# Matched offices on separate blocks can be equally conspicuous
+	# across a street. Ignore distant, low or distinctly taller neighbours.
+	var ids := []
+	for i in 200:
+		var id := str(7000100000+i)
+		if w._family("office",1980,22,0,id,"",78.1).get_slice("#",0)=="madison": ids.append(id)
+	assert(ids.size()>=4)
+	var towers := {"parcels":[],"buildings":[]}
+	for i in 4:
+		var x: float = [-35,6,54,120][i]
+		var r := [[x,0],[x+20,0],[x+20,22],[x,22]]
+		towers.parcels.append({"bbl":ids[i],"ring":r})
+		towers.buildings.append({"bbl":ids[i],"ring":r,"cls":"office","year":1980,"floors":22,
+			"height":105.0 if i==2 else 78.1,"base":0.0,"tone":0,"deco":""})
+	load_city(w,towers)
+	w._plan_block_families()
+	assert(w._block_families.size()==2)
+	assert(w._block_families[ids[0]].get_slice("#",0)!=w._block_families[ids[1]].get_slice("#",0))
+	var paired: Dictionary = w._block_families.duplicate()
+	towers.buildings.reverse()
+	towers.parcels.reverse()
+	w._plan_block_families()
+	assert(w._block_families==paired)
+	# A compact precast office gets one fitted offset lift when a
+	# similar-height neighbour is present, never on a reserved design.
+	var office_row := {"parcels":[],"buildings":[]}
+	var keys := []
+	for i in 250:
+		var id := str(7000200000+i)
+		var fam: String = w._family("office",1967,13,0,id,"",48.0).get_slice("#",0)
+		if keys.is_empty() and (fam!="breuer" or w._h(id+":overrun")<=0.57): continue
+		if not keys.is_empty() and fam!="avenue": continue
+		var x := keys.size()*32
+		var r := [[x,0],[x+22,0],[x+22,14],[x,14]]
+		keys.append(id)
+		office_row.parcels.append({"bbl":id,"ring":r})
+		office_row.buildings.append({"bbl":id,"ring":r,"cls":"office","year":1967,"floors":13,
+			"height":48.0,"base":0.0,"tone":0,"deco":""})
+		if keys.size()==2: break
+	assert(keys.size()==2)
+	load_city(w,office_row)
+	w._plan_block_families()
+	assert(w._offset_lifts.size()==1 and w._offset_lifts.has(keys[0]))
+	var plate: PackedVector2Array = w.lot_ring[keys[0]]
+	assert(w._skyline_profile(office_row.buildings[0],plate,"breuer").part=="OffsetPlant")
+	office_row.parcels[0].design={"facade":"breuer"}
+	w._plan_block_families()
+	assert(w._offset_lifts.is_empty())
 	w.P={}
 	w._plan_block_families()
 	assert(w._block_families.is_empty())

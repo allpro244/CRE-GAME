@@ -9,7 +9,36 @@ func sample(field, east: float, north: float) -> float:
 	var px := Vector2i((Vector2(east,north)-field.bounds.position)/field.texel)
 	return field.image.get_pixelv(px).r
 
+func check_landscape() -> void:
+	var field := World.ReflectionField.new(Rect2(-64,-64,128,128))
+	var garden := preload("res://park.gd").new()
+	garden.loop = World._ring2([[-39,-39],[39,-39],[39,39],[-39,39]])
+	garden.walks.append(PackedVector2Array([Vector2(1,1),Vector2(39,1)]))
+	garden.centre = Vector2(1,1)
+	garden.court = 10
+	garden.fountain = garden.centre
+	var site := {"r":[[-64,-64,64,-64,64,64,-64,64]]}
+	var terrain := field.ground_image({"land":[site],"park":[site]},[garden])
+	assert(terrain.get_pixel(32,32).b>0.33) # basin
+	assert(terrain.get_pixel(35,32).r>0.38) # stone apron
+	assert(terrain.get_pixel(44,32).r>0.45 and terrain.get_pixel(51,43).r>0.45)
+	assert(terrain.get_pixel(42,42).r<0.2) # untouched grass
+	var mature := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*1.8),Vector3(1,0,-1))
+	var young := Transform3D(Basis.IDENTITY,Vector3(-31,0,31))
+	var fir := Transform3D(Basis.IDENTITY,Vector3(-31,0,-31))
+	var plants := {"tree_plane":{0:[[mature,Color.WHITE]]},"tree_locust_y":{1:[[young,Color.WHITE]]},
+		"park_fir":{2:[[fir,Color.WHITE]]}}
+	var crowns := field.canopy_image(plants)
+	assert(crowns.has_mipmaps() and crowns.get_size()==terrain.get_size())
+	assert(crowns.get_pixel(32,32).b>0.95 and crowns.get_pixel(32,32).a==0.0)
+	assert(crowns.get_pixel(16,16).r>0.95 and crowns.get_pixel(16,16).b==0.0)
+	assert(crowns.get_pixel(16,47).g>0.95 and crowns.get_pixel(16,47).r==0.0)
+	assert(crowns.get_pixel(47,16)==Color(0,0,0,0))
+	assert(crowns.get_data()==field.canopy_image(plants).get_data())
+	print("PASS reflected walks, fountain and low, high and evergreen crown layers")
+
 func run() -> void:
+	check_landscape()
 	var w = World.new()
 	root.add_child(w)
 	for source in [null,{},{"extent":[]},{"extent":[0,0,0,30]},{"extent":[1,2,null,8]}]:

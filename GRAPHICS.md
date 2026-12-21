@@ -385,3 +385,23 @@ Baseline `1368b9e`. New Tarrcombe, seed 9364, 656 parcels and 840 building volum
 | Overcast avenue | 4,702 | 4,875 |
 
 Single-frame counters include culling and camera history. The run order differed between captures. The widest view changes little and the overcast view costs more. Reported video memory rose by about 1.4 MiB. These samples do not establish GPU frame time. Check motion on hardware, especially panning through the room fade, high-contrast roof edges and the interaction of nearby screen reflections with the approximate district field. Next address tree crowns and broken ground shadows in reflections across parks.
+
+## Park light, neighboring towers and service roofs, December 20, 2026
+
+Compared the Godot shell at `1b23c6f` with this revision in New Tarrcombe, month 9, seed 9364. The frozen payload has 656 parcels and 840 volumes. SHA256 `2628bd4cf27e61ebf90950a54301f1867b3645e771a11ad5f916d8c3faf77c27`. The intervening change to main affected Rust only. The owner's comparison files are Park-Views.html (before and after sliders) and Park-Review.zip (native PNGs, poses, logs, measurement scripts and scene payload). Regenerate street props for each revision before importing.
+
+1. The fountain park used a ring of 29 firs and 17 planes. It now has 6 firs, 19 planes and 19 locusts, including small groups inside the walks. The central lawn, seating and approaches stay open. Blend out the 3.5 m grass tile, its normals and occlusion together. Keep shorter grass variation in world space, fading before it aliases. A smaller branch cluster now stays nearer to its supporting twig at distance.
+2. Reuse surveyed walkways and actual tree placements for reflections. Two filtered coverage layers at 6 and 12 m have separate deciduous and evergreen channels. The extra texture is at most 512 squared RGBA8 with mipmaps. Downward rays missing the building field can see paths, fountain basins, crowns and approximate shadows. The lower glass still lacks individual branches. Test in motion with screen-space reflections.
+3. Resolve near-equal towers within 58 m after checking use, period, height, frontage and shared edges. Reserve explicit designs. In nine generated cities, 474 lots at least 45 m high yielded 487 pairs within three nominal floors of each other. Matching base facade families fell from 36 to 1 (New Tarrcombe, 5 to 0 among 64 pairs). This metric ignores paint and cannot measure similarity of outlines. Separate gray material comparisons revealed one persistent box profile. Fit a low offset lift on compact neighboring Breuer offices where the roof has room. On long slabs align the service enclosure and piers to the mullion grid.
+4. Finish gallery stairs at the coping instead of blocking the roof with repeated enclosures. Use twin condensers, service pads aligned with equipment rows, perimeter staining and age-dependent drain collars. These changes leave floor areas, program selection, player designs and the simulation intact.
+
+Godot 4.8, High, Compatibility, Mesa software rendering at 1024 × 640, 72° vertical FOV. Traffic movement, crowds and labels hidden. No simulation advancement. Coordinates use the review camera convention. Map views use focus, distance, yaw and pitch offset. Close views give the eye and target.
+
+| View | Pose | Hour and weather | Draws before → after | Primitives before → after |
+| --- | --- | --- | ---: | ---: |
+| Fountain | 7,36,114,132,-0.19 | 14.25 fair | 4,102 → 3,779 | 16.16M → 15.62M |
+| Walk | -40,17,35,20,48,4 | 14.25 fair | 3,756 → 3,751 | 14.44M → 15.03M |
+| Reflection | 5,40,42,47,-28,29 | 11.5 clear | 3,914 → 3,047 | 13.10M → 11.95M |
+| Aerial | -30,10,370,214,0.04 | 15 fair | 5,592 → 5,589 | 17.09M → 17.44M |
+
+Counters are individual frames. Camera order and culling vary. The finer tree meshes raise primitive counts at the walk and district views. Reported video memory rose by about 3.1 MiB in these captures. Check GPU timing and transitions before inferring performance. The next geometry review should check long uninterrupted street walls, especially mid-rise party walls and the roof edge seen from above.

@@ -236,6 +236,50 @@ profile(0,-.018,[(-.147,1,.28,shadow),(-.117,1,.36,zinc),(-.031,1,.36,face),
                  (.018,1,.275,zinc)])
 emit('IntakeCap')
 
+# The service spine on long postwar office slabs. The tallest panel
+# of the machine room aligns with a pair of full-height facade risers.
+# Both the intake bank and the two cooler wells return around the ends.
+alloy = (.49,.50,.48)
+alum = (.31,.33,.34)
+profile(0,0,[(0,35,9,shadow),(1.28,35,9,shadow),(1.36,36,10,alum),
+             (1.6,36,10,alloy),(1.64,35.9,9.9,zinc)])
+box(-8,0,1.6,19.3,9.26,3.18,grate)
+box(-8,0,4.78,19.7,9.62,.27,alum)
+for x in [-14.8,-8.1,-1.4]:
+    fan(x,0,5.05)
+for side in [-1,1]:
+    for i in range(6):
+        box(-8,side*4.66,1.95+.48*i,19.3,.16,.104,zinc)
+    for i in range(4):
+        box(-17.5+6.33*i,side*4.66,1.6,.24,.43,3.2,alloy)
+profile(9.55,0,[(1.63,15.6,9.2,grate),(7.55,15.6,9.2,grate),
+                 (7.56,15.95,9.56,alloy),(7.89,15.95,9.56,alum),
+                 (7.97,15.82,9.4,zinc)])
+for side in [-1,1]:
+    for i in range(5):
+        box(2.06+3.75*i,side*4.6,1.58,.41,.56,6.27,alloy)
+box(12.4,0,7.9,7.4,7.7,1.18,zinc)
+box(12.4,0,9.08,7.75,7.93,.2,alum)
+emit('ServiceSpine')
+
+# A central recess with folded nickel reveals, on either side of
+# the riser. Keep the depth independent of the storey count.
+box(0,-.24,0,1.0,.58,1,grate)
+for side in [-1,1]:
+    box(side*.308,-.42,0,.385,.93,1,alum)
+    box(side*.308,-.891,0,.38,.073,1,alloy)
+    box(side*.12,-.788,0,.052,.53,1,zinc)
+    box(side*.48,-.93,0,.046,.108,1,alloy)
+emit('SpineRiser')
+
+# Fit a grille between the two projecting cheeks. A cantilevered
+# cap overhangs the grille and shades its upper return.
+box(0,-.32,0,1,.87,1.54,grate)
+for i in range(6):
+    box(0,-.756,.16+.238*i,1,.115,.053,zinc)
+profile(0,-.38,[(1.53,1,1.1,alum),(1.74,1,1.1,alloy),(1.8,1,1,zinc)])
+emit('SpineHead')
+
 for obj in bpy.context.scene.objects:
     obj.select_set(obj not in existing)
 bpy.ops.export_scene.gltf(filepath=str(target.with_name('midrise.glb')),use_selection=True,

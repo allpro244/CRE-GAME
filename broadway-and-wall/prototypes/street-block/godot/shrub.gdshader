@@ -22,8 +22,8 @@ void vertex() {
 		float seed = fract(dot(MODEL_MATRIX[3].xz,vec2(0.2757,0.3171)));
 		float limb = sin(dot(VERTEX,vec3(7.14,5.37,3.16))+seed*26.0);
 		float reach = smoothstep(0.0,1.4,spread);
-		VERTEX.xz *= 0.93 + 0.19*limb + 0.14*(seed-0.5);
-		VERTEX.y += reach*(0.21*limb-0.09*spread);
+		VERTEX.xz *= 0.96 + 0.11*limb + 0.28*(seed-0.5);
+		VERTEX.y += reach*(0.13*limb-0.036*spread);
 		// Upper shoots and outer branch tips catch the light.
 		exposure = 0.65 + 0.27*smoothstep(1.0,8.5,VERTEX.y) + 0.28*reach;
 		NORMAL = normalize(mix(NORMAL,normalize(vec3(p.x,1.0,p.y)),0.36));
@@ -51,7 +51,9 @@ void fragment() {
 		// The dense, permanently green interior is more neutral than
 		// the growing tips. Avoid near-black cones in heavy shadow.
 		c = mix(c,vec3(dot(c,vec3(0.24,0.60,0.16))),0.23);
-		c *= exposure*(1.21+0.82*(big-0.5));
+		float pigment = fract(dot(MODEL_MATRIX[3].xz,vec2(0.31,0.147)));
+		c *= mix(vec3(0.84,0.93,1.12),vec3(1.06,1.04,0.83),pigment);
+		c *= exposure*(1.04+0.73*(big-0.5));
 	}
 	ALBEDO = c;
 	ROUGHNESS = 0.85;

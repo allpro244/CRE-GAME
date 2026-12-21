@@ -250,6 +250,19 @@ void fragment() {
 		float leaf = step(1.0 - 0.35 * fall * k, hash(lc + 7.7));
 		col = mix(col, mix(vec3(0.5, 0.25, 0.06), vec3(0.62, 0.45, 0.1), hash(lc + 1.3)), leaf * fall);
 	}
+	if (park_path > 0.5 && UV2.x > 0.0) {
+		// Foot traffic compacts the middle. Soil, fine gravel and turf
+		// mingle along the untrafficked edges. UV.x is signed metres.
+		float edge_m = UV2.x-abs(UV.x);
+		float grain = texture(noise,wp.xz / 1.6).r;
+		float wear = 0.51 * (n2-0.5) + 0.29 * (n3-0.5) + 0.24 * (grain-0.5);
+		float px = min(0.55,fwidth(UV.x));
+		float shoulder = 1.0-smoothstep(-0.06-px,0.48+px,edge_m+wear);
+		vec3 verge = mix(vec3(0.32,0.27,0.17),vec3(0.21,0.255,0.11),smoothstep(0.27,0.68,n3));
+		col *= vec3(0.90,0.93,0.98) * (0.93+0.14*n2);
+		col = mix(col,verge,0.73*shoulder);
+		rough = mix(rough,0.94,shoulder);
+	}
 	if (lawn > 0.5) {
 		// a park lawn is never one green: muted (no photo saturation), darker clover in
 		// drifts, dry tired spots, the mower's stripes, and close up the blades themselves.
@@ -272,10 +285,27 @@ void fragment() {
 		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + (blade - 0.5) * 0.5, 0.5 + (hash(floor(wp.xz * vec2(23.0, 55.0))) - 0.5) * 0.5, 1.0), near * 0.6);
 		// Let wider patches take over from the small tiled grass at map scale.
 		if (park_lawn > 0.5) {
-			float far_lawn = smoothstep(0.08, 0.42, px);
+			// The 3.5 m grass scan repeats at every tile boundary.
+			// Retire its normals and occlusion with its colour so that
+			// the same patch cannot keep printing through the mip chain.
+			float far_lawn = smoothstep(0.025, 0.19, px);
+			NORMAL_MAP = mix(NORMAL_MAP,vec3(0.5,0.5,1.0),far_lawn);
+			ao = mix(ao,0.96,far_lawn);
+			// Break up the small texture repeat with broad swaths of
+			// cooler regrowth and drier, well-used grass.
 			float swath = texture(noise, wp.xz / 155.0 + n1 * 0.09).r;
-			vec3 turf = mix(vec3(0.115,0.18,0.055), vec3(0.26,0.32,0.105), swath);
-			col = mix(col, turf, far_lawn * 0.68);
+			vec2 drift = mat2(vec2(.86,.51),vec2(-.51,.86))*wp.xz;
+			float regrowth = field(drift/4.7+vec2(n1,n2)*0.65);
+			float vigor = smoothstep(0.21,0.84,0.68*swath + 0.17*regrowth + 0.15*n2);
+			vec3 turf = mix(vec3(0.12,0.188,0.082), vec3(0.282,0.324,0.13), vigor);
+			// Retain fine grass structure without repeating the broad
+			// albedo patches. Filter the detail in world space as the
+			// footprint grows or the camera looks along the ground.
+			float grain = field(drift*4.2+vec2(n2,n3)*0.47);
+			float blades = 1.0-smoothstep(0.12,0.42,px);
+			turf *= 0.93 + 0.14*n3 + 0.24*(grain-0.5)*blades;
+			col = mix(col, turf, 0.23 + far_lawn * 0.77);
+			col *= vec3(0.90,0.985,1.07);
 		}
 		vec3 spring = col * vec3(1.0, 1.1, 0.8);
 		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
@@ -287,6 +317,13 @@ void fragment() {
 		}
 		// mown in stripes through the growing season, a shade lighter and darker by turns
 		float stripe = step(0.5, fract(dot(wp.xz, vec2(0.8, 0.6)) / 5.0));
+		if (park_lawn > 0.5) {
+			// A single low-contrast mowing direction, softened across
+			// wheel turns and filtered before the rows become subpixel.
+			float row = sin(dot(wp.xz,vec2(0.86,0.51))*1.24 + 0.65*n1);
+			stripe = 0.5 + (smoothstep(-0.65,0.65,row)-0.5)
+				*(1.0-smoothstep(0.42,1.55,px))*(0.22+0.44*n1);
+		}
 		col *= 1.0 + (stripe - 0.5) * 0.07 * (1.0 - smoothstep(0.55, 0.8, sz));
 		vec3 c2 = mix(spring, col, smoothstep(0.0, 0.2, sz));
 		c2 = mix(c2, late, smoothstep(0.21, 0.36, sz));

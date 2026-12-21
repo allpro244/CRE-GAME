@@ -2387,6 +2387,9 @@ uniform sampler2D city_heights : filter_linear, repeat_disable;
 uniform sampler2D city_bays : filter_nearest, repeat_disable;
 uniform sampler2D city_ground : filter_linear_mipmap, repeat_disable;
 uniform bool has_city_ground = false;
+uniform sampler2D city_canopy : filter_linear_mipmap, repeat_disable;
+uniform bool has_city_canopy = false;
+global uniform float city_season;
 uniform vec4 field_bounds = vec4(0.0);
 uniform vec2 field_texel = vec2(2.0);
 uniform vec3 district_horizon : source_color = vec3(0.75,0.8,0.9);
@@ -3274,7 +3277,10 @@ void fragment() {
 				if (coverage>0.0) {
 					vec2 uv = ground/field_bounds.zw;
 					vec2 density = vec2(textureSize(city_ground,0))/field_bounds.zw;
-					float blur = (footprint+run*R.rough*R.rough)/max(0.15,-reflected.y);
+					// Resolve the core of the reflection separately from
+					// its rough tail, already blended into the sky probe.
+					float spread = run*R.rough*R.rough;
+					float blur = length(vec2(footprint,0.58*spread))/max(0.15,-reflected.y);
 					float lod = log2(max(1.0,blur*max(density.x,density.y)));
 					vec4 land = textureLod(city_ground,uv,lod);
 					// Low-frequency shadow of the actual skyline. Keep the
@@ -3285,9 +3291,39 @@ void fragment() {
 						float blocker = textureLod(city_heights,uv+light_dir*24.0,0.0).r;
 						sun *= 1.0-0.88*smoothstep(-3.0,5.0,blocker-24.0*district_sun.y);
 					}
-					vec3 paving = land.rgb*(0.74*district_horizon+vec3(2.3,2.14,1.95)*sun);
+					// Intersect canopy layers at 6 and 12 metres before
+					// reaching the ground. Elevated crowns move relative
+					// to a gravel path as the viewing angle changes.
+					vec2 crown = vec2(0.0);
+					float shade_tree = 0.0;
+					float foliage = 1.0-smoothstep(0.62,0.95,city_season);
+					if (has_city_canopy) {
+						vec2 step_uv = vec2(reflected.x,-reflected.z)*(6.0/-reflected.y)/field_bounds.zw;
+						// Closer reflectors subtend a larger solid angle than
+						// the paving. Use the shorter path for their filter.
+						float tree_lod = max(0.0,lod+log2(max(0.35,1.0-7.0/wp.y)));
+						vec2 low = textureLod(city_canopy,uv-step_uv,tree_lod).rg*smoothstep(3.0,6.0,wp.y);
+						vec2 high = textureLod(city_canopy,uv-step_uv*2.0,tree_lod).ba*smoothstep(8.0,12.0,wp.y);
+						high.x *= foliage;
+						low.x *= foliage;
+						crown = high + low*(1.0-max(high.x,high.y));
+						if (sun>0.01) {
+							vec2 drift = vec2(district_sun.x,-district_sun.z)*(7.0/max(district_sun.y,0.24))/field_bounds.zw;
+							vec4 cover = textureLod(city_canopy,uv+drift,lod+0.35);
+							shade_tree = max(max(cover.r,cover.b)*foliage,max(cover.g,cover.a));
+						}
+					}
+					vec3 direct = vec3(2.3,2.14,1.95)*sun;
+					vec3 paving = land.rgb*(0.74*district_horizon+direct*(1.0-0.85*shade_tree));
+					float cover = clamp(crown.x+crown.y,0.0,1.0);
+					if (cover>0.0) {
+						vec3 leaf = mix(vec3(0.044,0.091,0.031),vec3(0.18,0.092,0.023),smoothstep(0.38,0.63,city_season));
+						vec3 needles = vec3(0.036,0.075,0.048);
+						vec3 pigment = mix(leaf,needles,crown.y/max(0.001,crown.x+crown.y));
+						paving = mix(paving,pigment*(0.55*district_horizon+direct*(1.0-0.38*cover)),cover);
+					}
 					vec3 water = mix(district_horizon,district_zenith,0.36)*vec3(0.35,0.49,0.54);
-					vec3 bounce = (paving+water*(1.0-land.a))*coating_tint;
+					vec3 bounce = (paving+water*(1.0-land.a)*(1.0-cover))*coating_tint;
 					coverage *= (1.0-weight)*district_mix*(1.0-smoothstep(0.15,0.30,R.rough));
 					weight += coverage;
 					incident = mix(incident,bounce,coverage/max(weight,0.0001));

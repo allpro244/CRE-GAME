@@ -532,6 +532,25 @@ func _skyline_neighbors(ground: Dictionary) -> Dictionary:
 	return found
 
 
+# At map scale an uninterrupted curtain wall and a dark strip-window
+# slab can share the same outline and rhythm, even with different finishes.
+static func _glass_front(key: String) -> bool:
+	return key in ["avenue","madison","parksouth","exchange","harbor","prism","veil"]
+
+static func _stock_cost(key: String, width: float, b: Dictionary, nearby: Array, towers: Array, glazed: int, keep_form := false) -> int:
+	var fit := _front_penalty(key,width,b.cls)
+	var priority := towers.size()+1
+	var local := fit*3+nearby.count(key)
+	# The pool admits a few transition years. Prefer a contemporary
+	# design when one fits just as well. Break up runs of glass without
+	# eliminating pairs or changing the player's available choices.
+	if keep_form: return local*priority+towers.count(key)
+	var era: Array = FAC.FIT[key]
+	var outside := int(b.floors>=10 and (b.year<era[4] or b.year>era[5]))
+	var run := int(glazed>=2 and _glass_front(key))
+	return ((local*2+outside)*2+run)*priority+towers.count(key)
+
+
 func _plan_block_families() -> void:
 	_block_families.clear()
 	_offset_lifts.clear()
@@ -591,14 +610,23 @@ func _plan_block_families() -> void:
 		var width := _stock_front(_ccw(ground[id].ring),_ccw(lot_ring[id]),sides)
 		# Prefer a physically suitable frontage and avoid shared-edge
 		# repetitions first. Skyline variation only breaks ties.
-		var priority := towers.size()+1
-		var best := (_front_penalty(key,width,b.cls)*3 + nearby.count(key))*priority + towers.count(key)
+		var glazed := 0
+		if b.floors>=10:
+			for other in adjacent[id]:
+				if not _block_families.has(other): continue
+				if absf(_top_of(ground[other].volume)-_top_of(b))>3.0*FLOOR_M: continue
+				if _glass_front(_block_families[other].get_slice("#",0)): glazed+=1
+		# At tower scale a family can define a folded or inclined roof.
+		# Keep its transition years. The ground volume alone cannot tell
+		# us whether the upper plate fits a raked lid.
+		var keep_form := _top_of(b)>=60.0 and key in ["facet","sculpted","exchange","harbor","fluted","avenue","veil"]
+		var best := _stock_cost(key,width,b,nearby,towers,glazed,keep_form)
 		if best==0: continue
 		# Reselect strictly inside the original use / era / height cohort,
 		# preserving its weighting and the lot's existing paint choice.
 		var choices := []
 		for option in pool:
-			var cost := (_front_penalty(option,width,b.cls)*3 + nearby.count(option))*priority + towers.count(option)
+			var cost := _stock_cost(option,width,b,nearby,towers,glazed,keep_form)
 			if cost<best:
 				best=cost
 				choices.clear()
@@ -2385,10 +2413,12 @@ func _avenue_bays(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 # one side of an elevation so the other panes can reflect the skyline.
 func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: int, flip: bool) -> void:
 	var bays := floori(e.length()/3.6)
-	if bays<4: return
+	if bays<3: return
 	var axis := e.normalized()
 	var outward := Vector2(axis.y,-axis.x)
-	var count := clampi(floori(bays*0.54),2,4)
+	# Keep a full bay of clear glass at each return, including on
+	# narrow apartment fronts with room for one central balcony.
+	var count := mini(bays-2,clampi(floori(bays*0.54),2,4))
 	var span := e.length()/bays
 	var inset := 1 if flip else bays-count-1
 	var start := p+axis*span*inset
@@ -4950,6 +4980,22 @@ func _access_kit(kind: String, fam: String, year: int) -> String:
 	return kind+finish
 
 
+# A single run of steel and glass above an older commercial floor.
+# Try both flanks in the plate frame. Keep the condenser walk open
+# and register each curb before vents and drains claim their space.
+func _roof_lights(ring: PackedVector2Array, limits: Rect2, placed: Array, lane: float, walk_y: float, count: int) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for flank in [-lane,lane]:
+		var y: float = limits.get_center().y + flank*limits.size.y*0.28
+		if absf(y-walk_y)<2.35: continue
+		for i in count:
+			var at := Vector2(limits.get_center().x+(i-(count-1)*0.5)*8.1,y)
+			if _roof_slot(at,Vector2(3.16,1.23),ring,placed):
+				result.append(at)
+		if not result.is_empty(): break
+	return result
+
+
 func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var bbl := str(b["bbl"])
 	var top := float(b["height"])
@@ -5086,6 +5132,14 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 				scale_m=0.84+0.16*_h(bbl+":overrun")
 			_add_prop(kind,g3(at.x,at.y,top),yaw+turn,scale_m)
 			break
+	if prewar and cp.is_empty() and area>=240.0 and b.cls in ["office","retail","industrial","conversion"]:
+		var daylight := _h(bbl+":rooflight")
+		if daylight<0.58 or area>=600.0:
+			var count := 2 if limits.size.x>=20.0 and area>=430.0 else 1
+			var walk_y: float = (inverse*walk).y if walk!=null else INF
+			for slot in _roof_lights(local,limits,placed,lane,walk_y,count):
+				var point := frame*slot
+				_add_prop("ridge_light",g3(point.x,point.y,top),yaw)
 	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
 	roof_clearance[bbl].append([top,inverse,placed,walk])
 
@@ -6340,7 +6394,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
+	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "ridge_light", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh

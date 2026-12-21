@@ -15,6 +15,15 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings": [], "parcels": []}
 	world._make_materials()
+	# A walk on one side and plant on the other leave a single curb.
+	var flat := World._ring2([[-15,-10],[15,-10],[15,10],[-15,10]])
+	var bounds2 := Rect2(-15,-10,30,20)
+	var taken := [Rect2(-7,5,5,2)]
+	var lights = world._roof_lights(flat,bounds2,taken,1.0,-5.6,2)
+	assert(lights.size()==1 and lights[0].is_equal_approx(Vector2(4.05,5.6)))
+	assert(world._roof_lights(flat,bounds2,taken,1.0,-5.6,2).is_empty())
+	var court := World._ring2([[-15,-10],[15,-10],[15,10],[1,10],[1,1],[-1,1],[-1,10],[-15,10]])
+	assert(world._roof_lights(court,bounds2,[],1.0,-5.6,1).is_empty())
 	# Local paving coordinates must survive a rotated building and batching.
 	var yard = World.MB.new()
 	var start := Vector2(14,9)
@@ -161,6 +170,14 @@ func run() -> void:
 	world.finish_batch.clear()
 	world._city_decks(deck,Vector2.ZERO,Vector2(7,0),0,53.25,1,false)
 	assert(world.finish_batch.is_empty())
+	# Three bays leave one centered balcony. The same low obstruction
+	# must still suppress every deck that would clip its roof.
+	world._city_decks(deck,Vector2.ZERO,Vector2(12,0),0,53.25,1,false)
+	assert(world.finish_batch[part_name].size()==11)
+	for item in world.finish_batch[part_name]:
+		var center: Vector3 = item[0].origin
+		assert(is_equal_approx(center.x,6.0) and center.y>10.9)
+	world.finish_batch.clear()
 	# A podium blocks the base of a street wall but leaves the upper
 	# apartment floors clear. Detect regressions in the _volume gate.
 	var lot := World._ring2([[0,0],[18,0],[18,18],[0,18]])

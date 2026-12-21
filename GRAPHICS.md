@@ -544,3 +544,11 @@ Keep the same cities and settings as the metalwork review. In Rookwich also chec
 Rookwich 12345, High at 1184×740, September fair. From (19,-174,36) towards (55,-155,15), 13:15 and 72°, compare the Market facade with the previous grid. The first trial used dark metal panels and left a blank frieze. The revised folded apron has a pressed field and a louver bank above the final full bay where space permits. At the normal orbit (79,-48), 118 m, yaw -42°, pitch offset -0.17 at 15:15, see the projecting concrete beams at the central grey office. Keep player projects, towers and part of the original stock on the old framing. Rebuild office_bays.py in Blender, import and run check-midrise.gd.
 
 Correction to the Madison entry above. The reported final hardware shadow and LOD optimizations were local to the review project. This change ships them. The baseline was rerun with the exact d5ca483 wall code and kit. In the 118 m orbit, 3856 draws and 17077397 primitives became 3843 and 17064525. These are software Compatibility counters, not PC timings. Next examine reflected street geometry on angled glass.
+
+## Reflection planes · 21 December 2026
+
+New Tarrcombe 9364. Compare the Harbor wall looking from (64,-52,43) toward (45,-30,31) at 15:30 fair and the Exchange from (-93,-90,34) to (-121,-64,29) at 11:00 fair. Both 72° at 1080×720, High Compatibility with the camera collision correction enabled.
+
+The first pass anchored window grids to fitted rectangular plates. A second pass separated shaded walls, glass and narrow sills and adjusted the local reflection for sRGB output. Oblique hits still use a coarse search, with the previous approximation on irregular plans. The extra half-float map costs up to 8 MiB each on CPU and GPU at 1024 square. It updates with the dirty building field. The shader samples it on detailed glass hits. Matched Harbor counts held at 3956 draws and 15614685 primitives. No GPU timing claim.
+
+Check reflection-field and window-daylight for rotation, demolition, binding, a visible effect from fitted planes, and reflected paint. Close views still simplify trim and roof equipment. Next look at repeated access cores and plant from the normal orbit.

@@ -20,6 +20,11 @@ func run() -> void:
 	assert(large.image.get_size()==Vector2i(1024,1024))
 	assert(large.texel==Vector2(6000.0/1024,2400.0/1024))
 	assert(large.ground_image({})==null)
+	assert(large.grid.get_size()==large.image.get_size() and large.grid.get_format()==Image.FORMAT_RGBA8)
+	var diagonal := World._ring2([[0,0],[20,20],[10,30],[-10,10]])
+	var bays := World.ReflectionField.bay_grid(diagonal,{"bay":3.2,"ww":0.48,"wh":0.63})
+	assert(is_equal_approx(bays.r,0.25) and is_equal_approx(bays.g*8.0,sqrt(800.0)/8.0))
+	assert(is_equal_approx(bays.b,0.48) and is_equal_approx(bays.a,0.63))
 	var map := {"land":[{"r":[[0,0,3000,0,3000,2400,0,2400]]}],
 		"sidewalk":[{"r":[[200,100,1900,100,1900,1000,200,1000],
 			[400,200,1600,200,1600,800,400,800]]}],
@@ -51,6 +56,7 @@ func run() -> void:
 	assert(sample(f,15,15)==82.0 and sample(f,29,29)==24.0)
 	for mat in [w.wall_mat]+w.wall_mats.values():
 		assert(mat.get_shader_parameter("city_heights")==f.texture)
+		assert(mat.get_shader_parameter("city_bays")==f.grid_texture)
 		assert(mat.get_shader_parameter("has_city_ground") and mat.get_shader_parameter("city_ground")==f.ground_texture)
 		assert(mat.get_shader_parameter("field_bounds")==Vector4(-128,-64,384,256))
 		assert(mat.get_shader_parameter("field_texel")==Vector2(2,2))
@@ -58,6 +64,9 @@ func run() -> void:
 	assert(sample(f,123,29)==24.5 and sample(f,131,29)==11)
 	assert(w.cell_of_bbl.a!=w.cell_of_bbl.b)
 	var initial_ground = f.ground_texture
+	var initial_grid = f.grid_texture
+	var original: Color = f.grid.get_pixel(117,46)
+	assert(original.a>0.0 and f.grid.get_pixel(71,39).a==0.0) # Landmark has no facade layout.
 	w.set_shop_vacancy([{"bbl":"a","vacant":1}])
 	w.rebuild_due_cells(false)
 	assert(f.uploads==1)
@@ -67,6 +76,7 @@ func run() -> void:
 	w.set_dyn([player])
 	w.rebuild_due_cells(false)
 	assert(f.uploads==2 and sample(f,107,29)==71 and sample(f,123,29)==14)
+	assert(f.grid.get_pixel(117,46)!=original)
 	var finish: Color = f.image.get_pixelv(Vector2i(117,46))
 	var paint_only := player.duplicate(true)
 	paint_only.design.facade="avenue#blue"
@@ -78,10 +88,12 @@ func run() -> void:
 	w.set_dyn([{"bbl":"a","cls":"office","h":0,"floors":0}])
 	w.rebuild_due_cells(false)
 	assert(f.uploads==4 and sample(f,107,29)==0 and sample(f,123,29)==11)
+	assert(f.grid.get_pixel(117,46)==Color.TRANSPARENT and f.grid.get_pixel(125,46).a>0.0)
 	w.set_dyn([])
 	w.rebuild_due_cells(false)
 	assert(f.uploads==5 and sample(f,107,29)==24.5 and sample(f,123,29)==24.5)
 	assert(sample(f,-107,113)==16)
 	assert(f.ground_texture==initial_ground)
+	assert(f.grid_texture==initial_grid and f.grid.get_pixel(117,46)==original)
 	print("PASS reflection field bounds, orientation, concavity, material bindings, overlap, player tiers, vacancy, demolition and restoration")
 	quit()

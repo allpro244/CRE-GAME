@@ -2384,6 +2384,7 @@ Surf detail(Ctx c, Surf S) {
 // Coarse skyline occlusion for specular light. Trace just the envelope of
 // nearby lots. Fine detail remains with the engine's sky, probes and SSR.
 uniform sampler2D city_heights : filter_linear, repeat_disable;
+uniform sampler2D city_bays : filter_nearest, repeat_disable;
 uniform sampler2D city_ground : filter_linear_mipmap, repeat_disable;
 uniform bool has_city_ground = false;
 uniform vec4 field_bounds = vec4(0.0);
@@ -2509,20 +2510,28 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	vec3 sunlight = mix(vec3(1.0,0.66,0.39),vec3(1.0,0.94,0.85),smoothstep(0.04,0.58,district_sun.y));
 	vec3 daylight = 3.05*sunlight*lit*albedo;
 	// Keep facade detail in the reflected world, independent of the
-	// receiving pane. The field stores height and colour, so use a filtered
-	// approximation of window bays only where a wall was actually hit.
+	// receiving pane. Read one unfiltered layout just inside the hit, so
+	// adjacent buildings never interpolate angles or bay spacing.
 	if (detailed && roof_share<1.0) {
 		float blur_m = footprint + reach*rough*rough;
 		float detail = (1.0-smoothstep(0.45,2.4,blur_m))*(1.0-roof_share);
 		vec2 hit = origin+axis*reach;
 		float floor_pitch = 3.55;
 		float row = abs(fract(hit_y/floor_pitch)-0.53)*floor_pitch;
-		// Blend both world axes to avoid UV jumps when the estimated
-		// hit normal changes near a corner or at a field tile boundary.
-		vec2 bay = abs(fract(hit/3.2)-0.5)*3.2;
+		vec4 bays = textureLod(city_bays,uv+along*(0.65*cell)/extent,0.0);
+		if (bays.a<=0.0) bays = vec4(0.0,0.4,0.66,0.59);
+		float angle = bays.r*PI;
+		vec2 major = vec2(cos(angle),sin(angle));
+		vec2 minor = vec2(-major.y,major.x);
+		vec2 plan = vec2(dot(hit,major),dot(hit,minor));
+		vec2 face = vec2(dot(outward,minor),dot(outward,major));
+		float pitch = max(1.0,8.0*bays.g);
+		vec2 bay = abs(fract(plan/pitch)-0.5)*pitch;
+		float hw = 0.5*pitch*min(0.91,bays.b);
+		float hh = 0.5*floor_pitch*bays.a;
 		float w = clamp(0.25+0.35*blur_m,0.25,0.85);
-		vec2 lights = 1.0-smoothstep(vec2(1.06-w),vec2(1.06+w),bay);
-		float window = (1.0-smoothstep(1.04-w,1.04+w,row))*dot(lights,outward.yx*outward.yx);
+		vec2 lights = 1.0-smoothstep(vec2(hw-w),vec2(hw+w),bay);
+		float window = (1.0-smoothstep(hh-w,hh+w,row))*dot(lights,face*face);
 		vec3 reflected_window = district_horizon*mix(0.038,0.17,exposure);
 		daylight *= 1.0-0.86*window*detail;
 		fill = mix(fill,reflected_window,0.82*window*detail);
@@ -2738,6 +2747,8 @@ void fragment() {
 	float pixel_y = max(0.001, length(vec2(dFdx(m.y), dFdy(m.y))));
 	float fw = max(pixel_x, pixel_y);
 	float far = smoothstep(0.07, 0.16, fw);
+	// A suite stays readable well after a narrow pressure cap disappears.
+	float room_far = smoothstep(0.12,0.41,fw);
 	c.aa = 1.0 - smoothstep(0.012, 0.035, fw);   // stripes finer than a few cm fade before they alias   // past this the window detail aliases: antialiased windows take over
 
 	c.fl = floor(m.y / c.fh);
@@ -2830,7 +2841,7 @@ void fragment() {
 	// Keep double-height lobbies and ground-floor glazing at authored strength.
 	c.lamp_share = c.body && m.y >= gfh ? min(1.0, room_gain * (c.office_use ? 0.92 : 1.12)) : 1.0;
 	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
-	if (avenue) R = avenue_band(c,pixel_x,pixel_y,far);
+	if (avenue) R = avenue_band(c,pixel_x,pixel_y,room_far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	// Match detail() on parapets and party walls at the LOD boundary.
 	// A glazed cap keeps its frame finish. Painted signs stay on masonry.
@@ -3059,6 +3070,11 @@ void fragment() {
 			if (c.office_use) {
 				room_tone = mix(vec3(0.10+0.16*id), vec3(0.56,0.54,0.50),blind);
 			}
+			if (room_far<1.0 && mask>0.0) {
+				float width = room_width(c);
+				vec2 g = vec2(mod(c.m.x,width)-0.5*width,c.py) + c.d.xy/c.d.z*0.12;
+				room_tone = mix(suite_interior(c,g,id,suite_lit(c,id)),room_tone,room_far);
+			}
 			vec3 interior = glazed_room(c,mix(room_tone,vec3(0.25),suite_avg),soft);
 			// Restore the backing color lost when the frame and shade merge.
 			// Keep the dielectric highlight and reflected sky neutral.
@@ -3187,7 +3203,11 @@ void fragment() {
 			R.rough = mix(R.rough,width+weather*0.032,glass);
 			vec3 backing = mix(R.alb,vec3(0.19,0.21,0.22),frost);
 			R.alb = mix(R.alb,backing*coating_tint*optics.w*(1.0-c.fres),glass);
-			R.emi *= mix(vec3(1.0),optics.z*coating_tint,glass);
+			// Daylight passes through the coating twice, on the way to
+			// the suite and back out. Lamps make only the outward trip.
+			// Limit incoming diffuse light for angle and frame losses.
+			float inward = mix(0.76*min(1.0,optics.z),1.0,c.lamp_share);
+			R.emi *= mix(vec3(1.0),inward*optics.z*coating_tint,glass);
 		} else if (c.kind==K_RIBBON || c.kind==K_MIDC) {
 			// Continuous office glass is a dielectric, including the
 			// enamel over each slab. Keep the polished neck of the lobe
@@ -3195,6 +3215,7 @@ void fragment() {
 			float resolved_lite = 1.0-smoothstep(0.3,0.76,pixel_x/(c.b/(c.kind==K_RIBBON ? 3.0 : 2.0)));
 			coating_tint = mix(vec3(0.78,0.91,1.0),vec3(0.99),c.fres);
 			R.alb *= 1.0-0.12*glass;
+			R.emi *= 1.0-0.36*glass*(1.0-c.lamp_share);
 			R.rough = mix(R.rough,mix(0.15,0.069,resolved_lite)+0.023*c.wear,glass);
 			R.spec = mix(R.spec,0.962,glass);
 		} else {
@@ -3293,6 +3314,13 @@ void fragment() {
 	vec3 fill = OUTPUT_IS_SRGB ? ALBEDO*0.31 : R.alb;
 	// Keep direct sun, reflected glass and interior light independent.
 	float shelter = canyon_strength*blocked;
+	// Compatibility converts EMISSION from sRGB. Transmitted daylight is
+	// already linear, just like the reflection in RADIANCE.
+	if (OUTPUT_IS_SRGB && c.body && m.y>=gfh &&
+			(c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || avenue)) {
+		vec3 e = max(R.emi,vec3(0.0));
+		R.emi = mix(12.92*e,1.055*pow(e,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),e));
+	}
 	EMISSION = R.emi + fill*bounce*(shade*daylight*diffuse*R.ao*relief*indirect_fill*(1.0-0.78*shelter));
 	ROUGHNESS = R.rough;
 	METALLIC = R.metal;

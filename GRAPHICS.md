@@ -364,3 +364,24 @@ Baseline `4af9281`. The generated-city comparison used the game shell with the s
 | Yarworth Roads | 204 | 116 | 13 | 5 |
 
 Only exact shared edges of at least 2 m are counted. Partial overlaps and lots across a street are outside this metric. Ten matched views of the first two towns totalled 39,563 → 39,585 draw calls and 151,582,358 → 145,178,100 submitted primitives. The overhead park view rose from 5,432 to 5,594 calls. These counters do not establish frame time. The remaining priorities are the flat appearance of tall curtain-wall boxes, repeated opaque clinic glass and the transition between the near and far window materials. Verify on hardware Forward+ and in installed saves.
+
+## Daylight through tower glass and compact roof profiles, December 20, 2026
+
+Baseline `1368b9e`. New Tarrcombe, seed 9364, 656 parcels and 840 building volumes. Compared frozen month 9 shell captures with identical cameras, time and weather within each pair. High, OpenGL Compatibility, Godot 4.8, Mesa llvmpipe, 1024 × 640, 72° field of view. Traffic, pedestrians and labels hidden.
+
+1. Interior light and specular light have different inputs on Compatibility. A five-value calibration with sky ambient and sky reflections confirmed that the renderer decodes emission from sRGB. Keep incident radiance linear. Encode only the upper glazed interior contribution on Compatibility. The first comparison overpowered the reflected buildings. Account for inward transmission through the coating when skylight illuminates the room. Keep room geometry visible beyond the pressure-cap fade.
+2. The skyline previously assigned every hit a 3.2 m window grid. Fit bays along the dominant wall and store its orientation and opening fractions in one RGBA8 texture. Paint both maps together, with the same dirty tiles and height order. Take one nearest sample for a detailed wall hit. The new map costs at most 4 MiB each on CPU and GPU. Reflections still approximate setbacks, short walls, parks and plant enclosures. A park can appear as a solid green patch.
+3. Fit the top plane to eligible generated towers on convex four-sided lots. Harbor uses a shared ridge across two roof planes. Facet tapers its folded bays above a floor joint. Exchange continues straight to a sloping termination. Use the Blender IntakeCap and weathered standing seams. Leave stepped wings, player designs, saved tiers, simulation floor plates and priced area alone.
+
+| View | Draw calls before | Draw calls after |
+| --- | ---: | ---: |
+| Harbor, afternoon | 2,634 | 2,627 |
+| Folded offices, clear | 3,839 | 3,477 |
+| Exchange, afternoon | 6,275 | 5,866 |
+| Waterfront map | 3,193 | 3,162 |
+| Park frontage | 4,555 | 4,330 |
+| Central offices | 4,847 | 4,843 |
+| Aerial overview | 5,594 | 5,592 |
+| Overcast avenue | 4,702 | 4,875 |
+
+Single-frame counters include culling and camera history. The run order differed between captures. The widest view changes little and the overcast view costs more. Reported video memory rose by about 1.4 MiB. These samples do not establish GPU frame time. Check motion on hardware, especially panning through the room fade, high-contrast roof edges and the interaction of nearby screen reflections with the approximate district field. Next address tree crowns and broken ground shadows in reflections across parks.

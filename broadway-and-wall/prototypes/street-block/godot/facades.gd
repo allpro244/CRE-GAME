@@ -391,7 +391,7 @@ static func build_material() -> Dictionary:
 				sc = Color(sc.r * 0.8 / l, sc.g * 0.8 / l, sc.b * 0.8 / l)
 			pal.append(sc.srgb_to_linear())
 		info[name] = {"glass": g, "pal": pal, "trim": lin(r["trim"]), "para": r["para"], "corn": r["corn"], "awn": r["awn"],
-			"curtain": r["k"] in [K_CURTAIN, K_FINS, K_DIAGRID], "bay": r["bay"], "kind": r["k"], "fh": r["fh"]}
+			"curtain": r["k"] in [K_CURTAIN, K_FINS, K_DIAGRID], "bay": r["bay"], "ww": r["ww"], "wh": r["wh"], "kind": r["k"], "fh": r["fh"]}
 	m.set_shader_parameter("ornate_base", Vector4i(ids["roman"],ids["beaux"],ids["gothic"],ids["artdeco"]))
 	m.set_shader_parameter("ornate_alt", Vector4i(ids["roman#buff"],ids["beaux#park"],ids["gothic#red"],ids["artdeco#midnight"]))
 	m.set_shader_parameter("district_range", Vector2i(ids["bayard"], ids["kent#smoke"]))

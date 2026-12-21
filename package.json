@@ -5,7 +5,6 @@
     "dev": "pnpm --dir broadway-and-wall dev",
     "build": "pnpm --dir broadway-and-wall build",
     "check": "pnpm --dir broadway-and-wall check",
-    "mdga": "pnpm --dir broadway-and-wall mdga",
     "stress": "pnpm --dir broadway-and-wall career:stress",
     "stress:100": "node broadway-and-wall/test/career-sweep.mjs",
     "qa:quick": "pnpm --dir broadway-and-wall qa:quick",
@@ -25,8 +24,6 @@
     "econ:stress": "pnpm --dir broadway-and-wall stress",
     "gate": "pnpm --dir broadway-and-wall gate",
     "playtest": "node broadway-and-wall/tools/playtest.mjs",
-    "readiness": "pnpm --dir broadway-and-wall readiness",
-    "scoreboard": "pnpm --dir broadway-and-wall scoreboard",
     "engine:rs": "pnpm --dir broadway-and-wall engine:rs"
   },
   "pnpm": {

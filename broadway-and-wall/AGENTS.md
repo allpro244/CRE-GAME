@@ -12,12 +12,10 @@ engine, or anything that moves money. Short version:
 - No fake numbers: no coefficients chosen to make a median look right; prices
   are discovered by mechanism; one quantity cannot have two answers.
 - `pnpm gate` must pass before committing anything that moves money.
-- `pnpm check` (~20s) after engine work; if a baseline metric moves, say why
-  in the commit message.
+- If a baseline metric moves, say why in the commit message. Do not run `pnpm check` (1 to 2 hours, nightly only) unless asked.
 
-Also read **`HANDOFF.md`** before engine work — traps first (RNG re-roll,
-stale bundle, ignored world, conservation blind spot, one-quantity-two-answers),
-then open faults. Re-measure before believing anything in it.
+Before engine work also read **`HANDOFF.md`**: the traps in the Rust engine, then the open faults. Re-measure before
+believing a number in it.
 Do not open pull requests unless the owner asks.
 
 ## Harness (gitignored — rebuild on every fresh clone)

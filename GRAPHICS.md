@@ -558,3 +558,16 @@ Check reflection-field and window-daylight for rotation, demolition, binding, a 
 Rookwich 12345, September. Match the 72° orbit at (79, -48), 118 m, yaw -42°, pitch offset -0.17 at 15:15 fair. Also check the stair monitor from (78,-85,37) toward (73,-34,13) under overcast sky at 12:15. Eight High Compatibility views match camera, weather and hour across the change. The orbit went from 3843 draws and 17064525 primitives to 3835 and 17069357. Across all eight the draw count changed by -32 to +20. These are software renderer counts, with no gaming GPU timings.
 
 New choices fit existing roof slots. Some postwar precast lift rooms have an inset louver bank and some stairs have a raised daylight strip. Shorter modern buildings can use a low three-fan chiller. The first export hid its grilles under the cylinder caps. Corrected the heights and checked again from above. Rebuild with build_kit.py and reimport. Check aerial for asset bounds and deterministic selection, daylight for cooling assemblies, skyline and desk for custom crowns. Large unbroken roof membranes and weak contact shadows under smaller equipment still stand out from above.
+
+## Daylight glass · 21 December 2026
+
+New Tarrcombe 9364, September, city payload SHA256 2628bd4cf27e61ebf90950a54301f1867b3645e771a11ad5f916d8c3faf77c27. Compare 778f0b7 with the daylight-glazing branch at High Compatibility 1184×740. The later main change c793bd1 has no street-block edits. The camera inputs below use focus east/north, distance, yaw in degrees and pitch offset in radians.
+
+- At (-87,-66), 135 m, -67.38°, 0, 20° lens, 15:15 fair, compare the two green residential towers and the bronze office. In the first trial the tint changed but the long lens retained bright roller patches. Filtering by both distance and projected height helped. The second trial held at 3397 draws and 8441361 primitives in both captures. Repeat at 12:15 overcast.
+- At (35,-62), 152 m, -32°, -0.11, 72° lens, 13:30 fair, the return glass on the right has a warmer reflection. Both captures had 5200 draws and 19191266 primitives. Also inspect the same two residential towers at (-74,-89), 182 m, -65°, -0.37, 72° lens, 15:15 fair.
+
+Twelve finishes share one wall material. Each of 28 curtain wall, fin, diagrid and ribbon designs has three compatible options. A stable parcel seed selects one across the elevations of that design. A sample of 16 generated glass buildings used four coatings before and nine after. Frosted balcony aprons remain separate. Desk choices, floor counts and economic data are unchanged.
+
+Run check-window-daylight with a display. Three identical offices matched their assigned coatings when those finishes were forced in turn. Holding projected size fixed, the mean luminance range across seven Harbor floors fell from 0.135 at 32 m to 0.022 at 220 m and returned to 0.135. This measures the test facade only. Check desk, contemporary, lighting, district, midrise, period, reflection-field, orbit, detail-lens and photo-lens as well.
+
+Remaining issues include flat areas on shaded glazing and simplified reflections of irregular plans. Next verify reflections in motion on Forward+ hardware, especially the transition between street and sky. Software render counts do not establish hardware performance.

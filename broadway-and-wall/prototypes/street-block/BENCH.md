@@ -10,6 +10,9 @@ then shadows and SDFGI at street level and buildings, streets and shadows from a
 The page stops scheduling passes at 13.5 minutes and the launcher stops the game at 15 minutes.
 Startup, system sampling and ZIP packaging can vary. Economic checkpoints and hero runs are excluded.
 
+**Always the same city** (owner, 2026-12-21): Great City / Metropolis, map seed 20261216, economy seed 777. Keep all
+four in every mode, or results stop being comparable. The full set's small-town baseline is the one exception.
+
 ## Short test
 
 Double-click **Short.cmd** for a first look. It flies the four camera passes at High and Ultra, then in a second

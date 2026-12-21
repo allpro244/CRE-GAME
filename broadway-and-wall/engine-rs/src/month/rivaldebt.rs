@@ -358,11 +358,13 @@ pub fn drop_deed(s: &mut GameState, i: usize, bbl: &str) -> f64 {
     sync_debt(s, i);
     bal
 }
-/// saleRelief: what a sale at `price` retires: the row, then the line from what is left after the seller's costs.
+/// saleRelief: what a sale at `price` retires: the row, then the construction loan on its stalled job there, then the
+/// line, the last two from what is left after the seller's costs.
 pub fn sale_relief(s: &GameState, r: &Rival, bbl: &str, price: f64, keep: f64) -> f64 {
     let row = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
     let after = max(0.0, price - row - max(0.0, keep));
-    min(price, row) + min(after, r.lineBal.map_or(0.0, |v| v.0))
+    let lien = min(after, super::orphans::frame_lien(s, &r.id, bbl));
+    min(price, row) + lien + min(after - lien, r.lineBal.map_or(0.0, |v| v.0))
 }
 
 /// debt.ts bridgeDesk: a desk that writes a bridge sheet.
@@ -451,7 +453,10 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
             s.rivals[i].creditRec = note_resolved(s, rec, &mut row.dflt, row.balance.0 * share, 0.0, true);
         }
     }
-    let from_line = relief - min(price, row.as_ref().map_or(0.0, |x| x.balance.0));
+    let on_row = min(price, row.as_ref().map_or(0.0, |x| x.balance.0));
+    let lien = min(max(0.0, price - on_row - max(0.0, keep)), super::orphans::frame_lien(s, &id, bbl));
+    super::orphans::release_frame(s, bbl, lien);
+    let from_line = relief - on_row - lien;
     let r = &mut s.rivals[i];
     r.lineBal = Some(JsNum(max(0.0, r.lineBal.map_or(0.0, |v| v.0) - from_line)));
     sync_debt(s, i);

@@ -1,3 +1,4 @@
+import { trustPartner } from "./partner.mjs";
 import { checkInvariants } from "./state-checks.mjs";
 // THE RIGHT PURSE — every vehicle dollar where it belongs, every month.
 //   pnpm engine && node test/vehicles.mjs
@@ -79,10 +80,8 @@ for (const seed of SEEDS) {
     // A JV PARTNER on one of the sponsor's own deeds — its flows must stay out of the vehicle.
     if (!stake && own.length) {
       for (const b of own) {
-        const q = E.stakeQuote(g, parcels, b, 0.25);
-        if (!q.ok) continue;
-        const r = E.sellStake(g, parcels, b, 0.25);
-        if (!r.err) { g = r.s; stake = b; break; }
+        if (g.holdings[b].sale || g.holdings[b].jv) continue;
+        trustPartner(E, g, parcels, b, 0.25); stake = b; break;
       }
     }
     // LEASE at market so NOI, TI, commissions and deposits all move.

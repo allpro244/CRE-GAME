@@ -106,7 +106,15 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
   // sat near 70% of the deeds' value, so the line had no room at all and this
   // section tested nothing (a zero hole, zero draws). Drawn at half the base,
   // the facility leaves the line room to carry the notes, which is the subject.
-  const opened = E.openFacility(g, parcels, pool, qt.productId, 0.5);
+  // Where half still fills the covenant (deeds bought at asks above the mark), the smallest cut that leaves room.
+  const room = (o) => o.err || !o.s.facility ? -1 : E.locAvailable({ ...o.s, cash: 0 }, parcels);
+  let opened = E.openFacility(g, parcels, pool, qt.productId, 0.5);
+  for (const f of [0.4, 0.3, 0.2, 0.1]) {
+    if (room(opened) > 400_000) break;
+    const o = E.openFacility(g, parcels, pool, qt.productId, f);
+    console.log(`  facility at ${f} of base: ${o.err ?? `room ${Math.round(room(o))}`}`);
+    if (!o.err) opened = o;
+  }
   check(!opened.err && !!opened.s.facility, "facility opens");
   g = opened.s;
 

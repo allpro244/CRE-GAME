@@ -111,7 +111,7 @@ function benchSig(g: GameState | null | undefined, bbl: string): string {
   if (!g || !h) return "";
   const by = h.stanceBy ? Object.entries(h.stanceBy).map(([k, v]) => `${k}:${v}`).join(",") : "";
   const sp = h.specSuites ? `${h.specSuites.sf}:${h.specSuites.readyM}:${h.specSuites.use}` : "";
-  return [h.autoLease ? 1 : 0, JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? "", h.flatsFreeW ?? "", h.flatsRenew ?? ""].join("|");
+  return [h.autoLease ?? "", g.autoLeaseNew ?? "", JSON.stringify(h.autoCaps ?? ""), by, sp, h.flatsPricing ?? "", h.flatsFreeW ?? "", h.flatsRenew ?? ""].join("|");
 }
 
 export function PropertyFile({ bbl }: { bbl: string }) {

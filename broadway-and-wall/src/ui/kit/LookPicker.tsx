@@ -360,7 +360,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
             <Chip on={!wallDepth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
             {DEPTH_WALLS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={wallDepth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
           </div>
-          <div className="bd-sub-h">Added to it (any of these)</div>
+          <div className="bd-sub-h">Added details</div>
           <div className="bd-opts">
             {DEPTH_ADDS.map((d) => {
               const on = adds.includes(d.key);
@@ -427,7 +427,7 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
                 </Chip>)}
             </div>
           </div>)}
-          <div className="bd-sub">Choices follow {styleOf(roofFront)?.name ?? "the upper facade"}. A flat finish can carry a crown. A pitched roof replaces it.</div>
+          <div className="bd-sub">Choices follow {styleOf(roofFront)?.name ?? "the upper facade"}..</div>
         </Sec>}
         {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
           {floors >= SIGNATURE_MIN_FLOORS ? (

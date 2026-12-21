@@ -354,4 +354,42 @@ mod tests {
         assert_eq!(respond(&mut s, json!([1,"accept"]))["err"], "That building is no longer under construction.");
         assert!(s.lois.is_empty());
     }
+
+    fn act(name: &str, s: &mut GameState, args: Value) -> Value {
+        let out = super::super::answer(name, s, &args.to_string()).unwrap();
+        serde_json::from_str(out.split_once('\u{1}').unwrap().0).unwrap()
+    }
+
+    #[test]
+    fn a_job_takes_a_broker_and_owes_the_rate_it_signed_at() {
+        let mut s = office_prelease();
+        let r = act("setBroker", &mut s, json!(["A", true]));
+        assert!(r.get("err").is_none(), "{r}");
+        assert_eq!(s.holdings.get("A").unwrap().broker, Some(true));
+        respond(&mut s, json!([1, "accept"]));
+        // let go before delivery: the lease it brought still owes 6%
+        act("setBroker", &mut s, json!(["A", false]));
+        assert_eq!(s.holdings.get("A").unwrap().broker, None);
+        assert_eq!(s.developments.get("A").unwrap().signed.as_ref().unwrap()[0].fee.unwrap().0, 0.06);
+
+        let mut s = office_prelease();
+        respond(&mut s, json!([1, "accept"]));
+        assert!(s.developments.get("A").unwrap().signed.as_ref().unwrap()[0].fee.is_none());
+
+        // flats alone have nothing for a leasing broker
+        let mut s = office_prelease();
+        s.developments.get_mut("A").unwrap().mix = serde_json::from_value(json!({"multifamily":1})).unwrap();
+        assert!(act("setBroker", &mut s, json!(["A", true]))["err"].is_string());
+    }
+
+    #[test]
+    fn auto_lease_turned_on_mid_job_answers_the_letter_waiting() {
+        let mut s = office_prelease();
+        s.autoLeaseNew = Some(false);
+        assert!(!crate::month::devlease::prelease_on_auto(&s, "A"));
+        act("setAutoLease", &mut s, json!(["A", true]));
+        assert!(crate::month::devlease::prelease_on_auto(&s, "A"));
+        assert!(s.lois.is_empty(), "the desk answered it");
+        assert_eq!(s.autoLeaseLog.as_ref().unwrap().len(), 1);
+    }
 }

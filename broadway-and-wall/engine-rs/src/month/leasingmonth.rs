@@ -425,7 +425,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 mr.retain(|m| m.readyM.0 > q);
                 if mr.is_empty() { h.makeReady = None; }
             }
-            if on(h.broker) && lr::vacant_sf(&rec, h) <= 500.0 { h.broker = None; }
+            // (a job's lot has no space yet: its broker is working the building to come)
+            if on(h.broker) && s.developments.get(&bbl).is_none() && lr::vacant_sf(&rec, h) <= 500.0 { h.broker = None; }
             age_marketed_space(&rec, h, q);
         }
 

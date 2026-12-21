@@ -73,7 +73,7 @@ export declare function partnerShare(s: GameState, h: Holding | undefined | null
  */
 export declare function exchangeMinPrice(s: GameState, h: Holding | undefined | null, price: number): number;
 /** The big decisions a vehicle can veto. */
-export type ConsentAction = "debt" | "redevelop" | "assemble" | "groundLease" | "pledge" | "stake" | "exchange";
+export type ConsentAction = "debt" | "redevelop" | "assemble" | "groundLease" | "pledge" | "exchange";
 /**
  * Can the sponsor take `action` on this deed alone? Null when it can; the
  * refusal, in the words the engine already uses, when it cannot.

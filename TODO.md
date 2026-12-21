@@ -173,3 +173,11 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Where a lease sits along a floor is its share of the floor (the engine's stacking plan has no suite walls), and every storey is drawn the same height (wall height / floors).
 - [ ] The six desks (rent roll, money, sell, build, site, history) still open the classic panels in a drawer. Owner wants them redesigned to belong to the new file.
 - [ ] Not checked: an assemblage of several deeds in 3D.
+
+## Checks still open (2026-12-21)
+- [ ] 75 tests cannot start since the TypeScript engine was deleted. They left the nightly suites and are listed in `broadway-and-wall/test/waiting.json` with the engine functions each needs. Port the useful ones first: `deedledger` (money by deed), `mezz-cure`, `refi-pledged`, `negotiation`.
+- [ ] `rival-assembly`: no builder firm put lots together in 120 months on seed 4242. Rivals assembling sites is an owner request; find out whether they stopped or this town has none.
+- [ ] `land-survey-monthly`: seed 99 printed no survey evidence in its last year. `surveys.rs` drops the prints when fewer than half the lots drew a bid; check whether that is the market or a bug.
+- [ ] `money-audit` counts moves with no journal entry as if money went missing. Split the two.
+- [ ] `mechanism-audit` has no Rust baseline, and the replay hashes (`engine-rs/regress/expected.json`) are stale with their recorder deleted, so `worker-determinism` fails.
+- [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.

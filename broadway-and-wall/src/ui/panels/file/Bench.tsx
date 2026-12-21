@@ -19,7 +19,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass } from "@/shared/engineTypes";
-import { planSpec } from "@/iface/gen/types";
+import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
@@ -274,20 +274,24 @@ function AskLever({ f, game, parcels }: P) {
   );
 }
 
-function LettersLever({ f, game }: P) {
+/** Whether letters here answer themselves. A job follows the firm's rule for new buildings until its own is set. */
+export const lettersAuto = (game: GameState, h: Holding) => h.autoLease ?? (!!game.developments[h.bbl] && autoLeaseOnClose(game));
+
+export function LettersLever({ f, game }: P) {
   useNativeReads();
   const { h, bbl } = f;
+  const auto = lettersAuto(game, h);
   const own = h.autoCaps ?? {};
   const firm = game.autoCaps ?? {};
   const setOwn = (c: AutoCaps) => useStore.getState().buildingAutoCaps(bbl, c);
   return (
     <>
       <div className="pf-lever-text">
-        {h.autoLease
-          ? autoLeaseRule(game, h, f.rec)
+        {auto
+          ? autoLeaseRule(game, h, game.developments[bbl] ? null : f.rec)
           : "Each letter waits on your desk for an answer. Auto-answer replies at the asking setting, for the same commissions."}
       </div>
-      {h.autoLease && (
+      {auto && (
         <>
           <div className="pf-lever-line">
             <span>Free rent here{own.free === undefined ? <span className="pf-dim"> (firm: {firm.free === undefined ? "no cap" : `${firm.free.toFixed(1)} mo/yr`})</span> : null}</span>
@@ -300,8 +304,8 @@ function LettersLever({ f, game }: P) {
         </>
       )}
       <Acts>
-        <button type="button" className={"btn btn-sm" + (h.autoLease ? "" : " btn-buy")} onClick={() => useStore.getState().autoLease(bbl, !h.autoLease)}>
-          {h.autoLease ? "Answer by hand" : "Turn on auto-answer"}
+        <button type="button" className={"btn btn-sm" + (auto ? "" : " btn-buy")} onClick={() => useStore.getState().autoLease(bbl, !auto)}>
+          {auto ? "Answer by hand" : "Turn on auto-answer"}
         </button>
       </Acts>
     </>
@@ -345,7 +349,7 @@ function MinSizeLever({ f }: P) {
   );
 }
 
-function BrokerLever({ f, game }: P) {
+export function BrokerLever({ f, game }: P) {
   useNativeReads();
   const { h, bbl } = f;
   // THE SAME SUM EVERY FIRM ON THE STREET DOES (leasing.ts exclusivePays): how
@@ -368,7 +372,9 @@ function BrokerLever({ f, game }: P) {
           {read.gain > read.cost ? " It pays." : " It does not pay; the town's firms would not hire one here."}
         </div>
       )}
-      <div className="pf-lever-text">Every tenant rep in town hears of your empty space the month it lists, instead of the word spreading from your own desk over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. No retainer. 6% of the term's base rent on each new lease signed, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%.</div>
+      {game.developments[bbl]
+        ? <div className="pf-lever-text">Tenants start to look about a third of the way through the job. With a broker every tenant rep hears of it then: about twice the interest in the first month, about 5% more over the job. The broker stays on when the building opens. No retainer. 6% of the term's base rent on each new lease instead of 4%, paid at delivery.</div>
+        : <div className="pf-lever-text">Every tenant rep in town hears of your empty space the month it lists, instead of the word spreading from your own desk over a few months: about twice the tours in the first month, about 7% more over a typical vacancy. No retainer. 6% of the term's base rent on each new lease signed, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%.</div>}
       <Acts>
         <button type="button" className={"btn btn-sm" + (h.broker ? "" : " btn-buy")} onClick={() => useStore.getState().broker(bbl, !h.broker)}>
           {h.broker ? "Let the broker go" : "Hire a listing broker"}

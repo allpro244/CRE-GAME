@@ -10,6 +10,7 @@
 // and holds the wind-down to the continuity a buy-in at NAV implies.
 //
 //   pnpm engine && node test/fundsheet.mjs
+import { trustPartner } from "./partner.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -56,9 +57,8 @@ const own = buy(false, 8_000_000);
 check(!!f1 && !!f2 && g.holdings[f1]?.fundOwned && g.holdings[f2]?.fundOwned, `two vehicle deeds (${f1}, ${f2})`);
 check(!!own && !g.holdings[own]?.fundOwned, `one of the sponsor's own (${own})`);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-const st = E.sellStake(g, parcels, own, 0.25);
-if (!st.err) g = st.s;
-check(!!g.holdings[own]?.jv, `a JV partner in it${st.err ? " — " + st.err : ""}`);
+trustPartner(E, g, parcels, own, 0.25);
+check(!!g.holdings[own]?.jv, "a partner in it");
 
 let worst = 0, worstM = -1, extended = false, settledM = -1, jump = 0, months = 0;
 let prevNw = E.netWorth(g, parcels);

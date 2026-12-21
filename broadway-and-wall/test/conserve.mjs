@@ -108,7 +108,7 @@ async function runSeed(seed) {
   let prev = { cash: liquidity(g), books: bookTotals(g), loc: g.loc?.balance ?? 0, dep: depositsHeld(g) };
   const breaks = [];
   let worst = 0, cum = 0, broken = 0;
-  const t0 = performance.now();
+  const t0 = performance.now(), began = months;
 
   for (let m = 0; m < HZ; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -169,7 +169,7 @@ async function runSeed(seed) {
     if (process.env.HASH_DUMP) (await import("node:fs")).writeFileSync(`${process.env.HASH_DUMP}-${seed}.json`, JSON.stringify(canon(g), null, 1));
     console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`);
   }
-  rows.push({ seed, breaks, broken, worst, cum, ms });
+  rows.push({ seed, breaks, broken, worst, cum, ms, over: g.gameOver ? months - began : null });
 }
 
 if (CHILD || SEEDS.length === 1) {
@@ -191,7 +191,7 @@ if (CHILD || SEEDS.length === 1) {
       for (const l of out.split("\n")) if (l.startsWith("HASH ")) console.log(l);
       try {
         const result=JSON.parse(line.slice(16));
-        if(result.rows.length!==1 || result.rows[0].seed!==seed || result.months!==HZ ||
+        if(result.rows.length!==1 || result.rows[0].seed!==seed || result.months!==(result.rows[0].over??HZ) ||
            result.totalBreaks!==result.rows[0].broken) throw Error("incomplete conservation child "+seed);
         res(result);
       } catch(error){rej(error);}
@@ -240,6 +240,8 @@ const {contracts}=await import("./contract-probes.mjs");
 await contracts();
 const REQUIRED = ["noi", "interest", "borrowed", "debtSvc", "leasing", "capex", "taxes", "bought", "dev", "ga", "lpCalled", "lpDistributed"];
 const dead = REQUIRED.filter((k) => coverage[k] === 0);
+// A sponsor that goes under ends its run early. Its months are still judged, and the shorter run is said.
+for (const r of rows) if (r.over !== null) console.log(`seed ${r.seed}: game over after ${r.over} of ${HZ} months`);
 console.log(`campaign ledger exercised: ${[...IN, ...OUT].map((k) => `${k} ${coverage[k] ? "yes" : "NO"}`).join("  ")}`);
 console.log(`funds raised: ${funded}, months with cumulative internal management fees: ${coverage.fundFees}`);
 if (months!==HZ*SEEDS.length || months===0) throw Error("incomplete player history");

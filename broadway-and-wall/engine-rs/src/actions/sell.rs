@@ -83,9 +83,12 @@ fn set_broker(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
     let rec = rec_of(s, p, bbl);
     let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
     if h.groundLeased == Some(true) { return Answer::err("The ground lessee leases that building."); }
-    if on && !lots::is_commercial(&rec) { return Answer::err("Leasing brokers cover commercial space only."); }
+    let job = crate::month::devlease::job_lets(s, bbl);
+    if on && !job.unwrap_or_else(|| lots::is_commercial(&rec)) { return Answer::err("Leasing brokers cover commercial space only."); }
     s.holdings.get_mut(bbl).unwrap().broker = if on { Some(true) } else { None };
-    news(s, NewsItemKind::Info, if on {
+    news(s, NewsItemKind::Info, if on && job.is_some() {
+        format!("Leasing exclusive · {} (under construction) · every tenant rep hears of the building now; 6% of base rent over the term of each new lease signed, paid at delivery.", rec.address)
+    } else if on {
         format!("Leasing exclusive · {} · every tenant rep hears of the space now; 6% of base rent over the term of each new lease signed. You still negotiate and sign.", rec.address)
     } else { format!("Leasing exclusive ended · {}. Back to the tenant's broker's 4% on a new lease, 2% on a renewal.", rec.address) });
     Answer::ok()
@@ -99,10 +102,11 @@ fn set_broker_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, on: 
     let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
     for b in &keys {
         let Some(rec) = rec_of(s, p, b) else { continue };
-        if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
+        let job = crate::month::devlease::job_lets(s, b);
+        if job.is_none() && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { continue; }
         let h = s.holdings.get_mut(b).unwrap();
         if h.groundLeased == Some(true) { skipped += 1.0; continue; }
-        if !lots::is_commercial(&rec) { skipped += 1.0; continue; }
+        if !job.unwrap_or_else(|| lots::is_commercial(&rec)) { skipped += 1.0; continue; }
         if on == (h.broker == Some(true)) { continue; }
         h.broker = if on { Some(true) } else { None };
         n += 1.0;

@@ -34,6 +34,7 @@ pub fn market_asset_to_raise(s: &mut GameState, town: &Town, i: usize, need: f64
         let mut cands: Vec<(String, ParcelRecord, f64)> = Vec::new();
         for bbl in &r.bbls {
             if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| &l.bbl == bbl) { continue; }
+            if super::orphans::under_way(s, bbl) { continue; }
             let Some(rec) = recs(bbl) else { continue };
             let o = seller::duress_offer(s, lp, recs, r, bbl, &rec, true, lot_for);
             let est = seller::disposal_net(s, lp, r, bbl, Some(&rec), o.price);

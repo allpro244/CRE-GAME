@@ -48,10 +48,26 @@ pub fn public_leads(s: &mut GameState) -> Vec<(String, &'static str, f64)> {
     let t = s.month.0;
     let mut out: Vec<(String, &'static str, f64)> = Vec::new();
     let set = |out: &mut Vec<(String, &'static str, f64)>, b: &str, kind: &'static str| match out.iter_mut().find(|x| x.0 == b) { Some(x) => x.1 = kind, None => out.push((b.to_string(), kind, t)) };
+    // Quotes are independent. Replay defaults and refinancing shortfalls
+    // together in the original book order before any firm draws a lead.
+    let mut candidates = Vec::new();
+    let mut requests = Vec::new();
     for (_, x) in s.streetLoans.iter().flat_map(|loans| &loans.0) {
-        if matches!(x.status, StreetLoanStatus::Watch | StreetLoanStatus::Default) { set(&mut out, &x.bbl, "default"); continue; }
+        if matches!(x.status, StreetLoanStatus::Watch | StreetLoanStatus::Default) {
+            candidates.push((x, None));
+            continue;
+        }
         if x.maturityM.0 - t > T::REFI_LEAD_M || x.maturityM.0 < t { continue; }
-        if dealview::street_refi_proceeds(s, x.value.0, x.noiYr.0, 0.95, None, None).principal < x.balance.0 { set(&mut out, &x.bbl, "refi"); }
+        candidates.push((x, Some(requests.len())));
+        requests.push((x.value.0, x.noiYr.0, 0.95));
+    }
+    let proceeds = dealview::refi_batch(s, &requests);
+    for (x, quote) in candidates {
+        match quote {
+            None => set(&mut out, &x.bbl, "default"),
+            Some(i) if proceeds[i] < x.balance.0 => set(&mut out, &x.bbl, "refi"),
+            _ => {}
+        }
     }
     let wd: Vec<(String, f64)> = s.withdrawn.as_ref().map_or(Vec::new(), |m| m.0.iter().map(|(k, v)| (k.clone(), v.m.0)).collect());
     for (bbl, m) in wd {

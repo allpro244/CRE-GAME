@@ -119,16 +119,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
     // acquisitions or repayments can change the book.
     let reserves = {
         let town = Town::new(s, p);
-        let mut loans: crate::fxhash::FxMap<&str, Vec<&CityLoan>> = Default::default();
-        for (_, row) in s.cityLoans.iter().flat_map(|book| &book.0) {
-            loans.entry(&row.obligorId).or_default().push(row);
-        }
-        town.read(s, |lp, recs, _| {
-            s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none()).map(|(i, r)| {
-                let rows = loans.get(r.id.as_str()).map_or(&[][..], Vec::as_slice);
-                (i, firmbills::bills_for_rows(s, lp, recs, r, rows).reserve)
-            }).collect::<Vec<_>>()
-        })
+        town.read(s, |lp, recs, _| firmbills::opening_reserves(s, lp, recs))
     };
     for (i, reserve) in reserves { note_reserve(s, i, reserve); }
     let mut memo = StreetMemo::new();

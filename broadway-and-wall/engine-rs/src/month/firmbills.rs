@@ -148,20 +148,58 @@ pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<Parcel
 
 // The caller can reuse this immutable selection for deadlines and borrowing capacity.
 pub(super) fn bills_for_rows(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan]) -> Bills {
+    let mut gap_rows = Vec::new();
+    visit_maturities(s, lp, recs, r, rows, |balance, value, noi, limit| {
+        let proceeds = dealview::street_refi_proceeds(s, value, noi, limit, None, None).principal;
+        gap_rows.push(max(0.0, balance - proceeds));
+    });
+    finish_bills(s, r, rows, gap_rows)
+}
+
+// Opening reserves all read the same book. Keep appraisal, firm policy and
+// any thread-local lookups on the owner thread, in firm and ledger order.
+pub fn opening_reserves(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>) -> Vec<(usize, f64)> {
+    let mut loans: crate::fxhash::FxMap<&str, Vec<&CityLoan>> = Default::default();
+    for (_, row) in s.cityLoans.iter().flat_map(|book| &book.0) {
+        loans.entry(&row.obligorId).or_default().push(row);
+    }
+    let mut requests = Vec::new();
+    let mut balances = Vec::new();
+    let mut firms = Vec::new();
+    for (i, r) in s.rivals.iter().enumerate() {
+        if r.failedM.is_some() { continue; }
+        let rows = loans.get(r.id.as_str()).map_or(&[][..], Vec::as_slice);
+        let start = requests.len();
+        visit_maturities(s, lp, recs, r, rows, |balance, value, noi, limit| {
+            requests.push((value, noi, limit));
+            balances.push(balance);
+        });
+        firms.push((i, rows, start..requests.len()));
+    }
+    let proceeds = dealview::refi_batch(s, &requests);
+    firms.into_iter().map(|(i, rows, range)| {
+        let gaps = range.map(|k| max(0.0, balances[k] - proceeds[k])).collect();
+        (i, finish_bills(s, &s.rivals[i], rows, gaps).reserve)
+    }).collect()
+}
+
+fn visit_maturities(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival,
+    rows: &[&CityLoan], mut visit: impl FnMut(f64, f64, f64, f64)) {
     let m = mind::mind_of(s, r);
-    let aum = r.aum.map_or(0.0, |v| v.0);
-    let noi12 = r.markNoi.map_or(0.0, |v| v.0);
-    let (mut gaps, mut gap_rows) = (0.0, Vec::new());
     for &x in rows {
         if !(x.balance.0 > 0.0) || !r.bbls.contains(&x.bbl) { continue; }
         let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
         if !(hard - s.month.0 <= T::REFI_LEAD_M) { continue; }
         let Some(rec) = recs(&x.bbl) else { continue };
         let a = mark::mark_asset(s, lp, r, &rec, true);
-        let gap = max(0.0, x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, m.ltvMax.0, None, None).principal);
-        gaps += gap;
-        gap_rows.push(gap);
+        visit(x.balance.0, a.v, a.noi, m.ltvMax.0);
     }
+}
+
+fn finish_bills(s: &GameState, r: &Rival, rows: &[&CityLoan], gap_rows: Vec<f64>) -> Bills {
+    let aum = r.aum.map_or(0.0, |v| v.0);
+    let noi12 = r.markNoi.map_or(0.0, |v| v.0);
+    let gaps = gap_rows.iter().fold(0.0, |sum, gap| sum + gap);
     let (interest, amort) = service(s, r, rows, None);
     let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
     let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);

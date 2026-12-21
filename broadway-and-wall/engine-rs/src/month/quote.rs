@@ -155,58 +155,110 @@ fn cap_of(s: &GameState, klass: Option<&str>) -> Option<f64> {
 }
 #[derive(Clone, Copy, Default)]
 pub struct LossAt { pub yield_pct: Option<f64>, pub rate_pct: Option<f64> }
+#[derive(Clone, Copy)]
 struct Inputs { v: RiskV, left: f64, k_over_y: f64 }
-fn loss_inputs(s: &GameState, p: &Product, klass: Option<&str>, at: LossAt) -> Inputs {
+
+fn loss_inputs(p: &Product, v: RiskV, coupon: f64, cap_pct: f64) -> Inputs {
     let land = loss_class_of(p) == "land";
-    let v = desk_risk_view(s, if land { Some("land") } else { klass });
-    let coupon = at.rate_pct.unwrap_or_else(|| s.econ.indexRate.0 + cost_floor(&desk_px_of(s, p.lender), "income", None));
     let left = balloon_left(p, coupon);
     let k = if p.term_m <= p.io_m { coupon / 100.0 } else { 12.0 * monthly_payment(1.0, coupon, p.amort_years) };
-    let cap_pct = at.yield_pct.unwrap_or_else(|| cap_of(s, klass).unwrap_or_else(|| cap_avg(s)));
     let k_over_y = if land { f64::INFINITY } else { k / max(0.01, cap_pct / 100.0) };
     Inputs { v, left, k_over_y }
 }
-fn tranche_el(s: &GameState, p: &Product, l: f64, klass: Option<&str>, attach: f64) -> f64 {
-    let Inputs { v, left, k_over_y } = loss_inputs(s, p, klass, LossAt::default());
+fn tranche_el(p: &Product, inputs: Inputs, l: f64, attach: f64) -> f64 {
+    let Inputs { v, left, k_over_y } = inputs;
     let t = max(1.0, p.term_m / 12.0);
     if attach > 0.0 && l > attach { return (loss_at(p, v, k_over_y, left, l) - loss_at(p, v, k_over_y, left, attach)) / ((l - attach) * t); }
     if l > 0.0 { loss_at(p, v, k_over_y, left, l) / (l * t) } else { 0.0 }
 }
 fn prior_el(c: &str) -> f64 { T::get(T::PRIOR_EL, c).unwrap() }
-fn px_el(s: &GameState, p: &Product, c: &str) -> Option<f64> { desk_px_of(s, p.lender).el.get(c).map(|v| v.0) }
-/// loanEl: this loan's expected loss a year, in points, scaled by the desk's own experience.
-pub fn loan_el(s: &GameState, p: &Product, ltv: f64, klass: Option<&str>, attach: f64) -> Option<f64> {
+fn loss_scale(px: &crate::state::types::DeskPx, p: &Product) -> Option<f64> {
     let cls = loss_class_of(p);
     if cls == "land" || (cls == "junior" && !p.mezz) { return None; }
-    let e = px_el(s, p, if cls == "junior" { "income" } else { cls }).unwrap_or(prior_el("income"));
-    let x = max(0.25, e / prior_el("income"));
-    Some(100.0 * x * tranche_el(s, p, ltv, klass, attach))
+    let e = px.el.get(if cls == "junior" { "income" } else { cls }).map(|v| v.0).unwrap_or(prior_el("income"));
+    Some(100.0 * max(0.25, e / prior_el("income")))
 }
-fn desk_ref_el(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, policy: f64, t: f64) -> f64 {
-    let r = loss_inputs(s, p, klass, LossAt::default());
-    let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl_of(s) };
+
+/// loanEl: this loan's expected loss a year, in points, scaled by the desk's own experience.
+pub fn loan_el(s: &GameState, p: &Product, ltv: f64, klass: Option<&str>, attach: f64) -> Option<f64> {
+    let px = desk_px_of(s, p.lender);
+    let scale = loss_scale(&px, p)?;
+    let coupon = s.econ.indexRate.0 + cost_floor(&px, "income", None);
+    let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
+    Some(scale * tranche_el(p, loss_inputs(p, desk_risk_view(s, klass), coupon, cap), ltv, attach))
+}
+
+fn desk_ref_el(p: &Product, ref_v: RiskV, r: Inputs, attach: f64, policy: f64, t: f64) -> f64 {
     if attach > 0.0 && policy > attach {
         (loss_at(p, ref_v, r.k_over_y, r.left, policy) - loss_at(p, ref_v, r.k_over_y, r.left, attach)) / ((policy - attach) * t)
     } else { loss_at(p, ref_v, r.k_over_y, r.left, policy) / (policy * t) }
 }
+// All reads of the live book happen here. One sheet can price many
+// buildings in a single immutable batch. It never retains borrower data.
+pub(super) struct Sheet {
+    product: Product,
+    base: Inputs,
+    coupon: f64,
+    cap: f64,
+    budget: f64,
+    spread: super::pricing::Spread,
+    scale: Option<f64>,
+    index: f64,
+    benchmark: f64,
+    standards: f64,
+    minimum: f64,
+    open: bool,
+}
+
+impl Sheet {
+    // The batch only handles ordinary whole-loan refinancing. All other
+    // callers construct a fresh sheet with their specific class and attachment.
+    pub(super) fn refi(s: &GameState, id: &str) -> Option<Self> {
+        let p = product_by_id(id)?;
+        window_open(s, &p).then(|| Self::new(s, &p, None, 0.0))
+    }
+
+    pub(super) fn offer(&self, value: f64, noi: f64) -> (Product, f64, f64) {
+        let (principal, rate, _) = quote_on(self, value, noi, None, None, None);
+        (self.product, principal, rate)
+    }
+
+    fn new(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Self {
+        let cls = loss_class_of(p);
+        let px = desk_px_of(s, p.lender);
+        let own = px.el.get(cls).map(|v| v.0).unwrap_or(prior_el(cls));
+        let x = max(0.25, own / prior_el(cls));
+        let appetite = max(0.2, lender_appetite(s, p.lender));
+        let v = desk_risk_view(s, if cls == "land" { Some("land") } else { klass });
+        let index = s.econ.indexRate.0;
+        let coupon = index + cost_floor(&px, "income", None);
+        let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
+        let base = loss_inputs(p, v, coupon, cap);
+        let t = max(1.0, p.term_m / 12.0);
+        let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
+        let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl_of(s) };
+        let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
+        Self { product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
+            spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p),
+            index, benchmark: if p.floating { short_index_of(&s.econ) } else { index },
+            standards: underwriting_standards(s), minimum: loan_min(s, p), open: window_open(s, p) }
+    }
+}
+
 /// deskAdvance: the advance at which the loan's expected loss meets the desk's loss budget.
 pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, enough: Option<&dyn Fn(f64) -> bool>) -> f64 {
-    advance_until(s, p, klass, attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
+    advance_until(&Sheet::new(s, p, klass, attach), attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
 }
 
 // The full search can only return a value inside [lo, hi]. A caller that
 // consumes a capped or rounded result can prove that result is already
 // fixed. Raw advances still use the original 40 steps and callback order.
-fn advance_until(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, done: impl Fn(f64, f64) -> bool) -> f64 {
-    let cls = loss_class_of(p);
-    let own = px_el(s, p, cls).unwrap_or(prior_el(cls));
-    let x = max(0.25, own / prior_el(cls));
-    let appetite = max(0.2, lender_appetite(s, p.lender));
-    let Inputs { v, left, k_over_y } = loss_inputs(s, p, klass, at);
+fn advance_until(d: &Sheet, attach: f64, at: LossAt, done: impl Fn(f64, f64) -> bool) -> f64 {
+    let p = &d.product;
+    let budget = d.budget;
+    let Inputs { v, left, k_over_y } = if at.rate_pct.is_none() && at.yield_pct.is_none() { d.base }
+        else { loss_inputs(p, d.base.v, at.rate_pct.unwrap_or(d.coupon), at.yield_pct.unwrap_or(d.cap)) };
     let t = max(1.0, p.term_m / 12.0);
-    let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
-    let ref_el = desk_ref_el(s, p, klass, attach, policy, t);
-    let budget = (ref_el / x) * appetite;
     let loss = loss_curve(p, v, k_over_y, left);
     let lo0 = if attach > 0.0 { loss(attach) } else { 0.0 };
     let el = |l: f64| if attach > 0.0 && l > attach { (loss(l) - lo0) / ((l - attach) * t) }
@@ -225,12 +277,16 @@ fn advance_until(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, a
 
 /// statedLtv: the sheet's advance — the risk model, the repairs holdback, the policy ceiling (a borrower off the street: no file).
 pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Option<&str>, attach: f64, at: LossAt, over: f64, ltv_only: bool) -> f64 {
+    sheet_ltv(&Sheet::new(s, p, klass, attach), condition, attach, at, over, ltv_only)
+}
+fn sheet_ltv(d: &Sheet, condition: Option<&str>, attach: f64, at: LossAt, over: f64, ltv_only: bool) -> f64 {
+    let p = &d.product;
     let income = on_income(p);
     let worn = if income && matches!(condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 };
     let rel = 0.0;
     let adjusted = |l: f64| l * max(1.0, over) + worn + rel;
     let sheet = |l: f64| fixed(max(0.20, min(p.max_ltv - 0.03, adjusted(l))), 4);
-    let model = advance_until(s, p, klass, attach, at, |lo, hi| {
+    let model = advance_until(d, attach, at, |lo, hi| {
         // Positive multiplier, monotone clamps and the same decimal rounding
         // as the published sheet. Check only once the bracket is narrow.
         ltv_only && (adjusted(lo) >= p.max_ltv - 0.03
@@ -245,7 +301,9 @@ pub fn product_spread(s: &GameState, p: &Product, ltv: Option<f64>, klass: Optio
 }
 /// requiredDscr: the sheet's coverage, tightened in a shut market, loosened in a loose one, more for a tired building.
 pub fn required_dscr(s: &GameState, p: &Product, condition: Option<&str>) -> f64 {
-    let st = underwriting_standards(s);
+    coverage(underwriting_standards(s), p, condition)
+}
+fn coverage(st: f64, p: &Product, condition: Option<&str>) -> f64 {
     let (loose, shut) = (max(0.0, st), max(0.0, -st));
     let worn = if matches!(condition, Some("worn") | Some("obsolete")) { 0.10 } else { 0.0 };
     max(1.0, p.min_dscr * (1.0 + 0.25 * shut - 0.12 * loose) + worn)
@@ -260,12 +318,16 @@ pub fn loan_min(s: &GameState, p: &Product) -> f64 {
 
 /// sizeRest: the loan sized by coverage, the desk's own model, the debt yield and (a bridge) the plan's value.
 pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
-    let st = underwriting_standards(s);
+    size_on(&Sheet::new(s, p, klass, 0.0), by_ltv, price, noi_yr, rate_pct, stab, klass, condition)
+}
+fn size_on(d: &Sheet, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
+    let p = &d.product;
+    let st = d.standards;
     let (loose, shut) = (max(0.0, st), max(0.0, -st));
-    let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - short_index_of(&s.econ) + s.econ.indexRate.0) } else { rate_pct };
+    let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - d.benchmark + d.index) } else { rate_pct };
     let yield_pct = if price > 0.0 { 100.0 * max(0.0, noi_yr) / price } else { 0.0 };
     let k_uw = if p.term_m <= p.io_m { uw_rate / 100.0 } else { 12.0 * monthly_payment(1.0, uw_rate, p.amort_years) };
-    let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * required_dscr(s, p, condition));
+    let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * coverage(st, p, condition));
     let dy_floor = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
     let by_debt_yield = if dy_floor > 0.0 { max(0.0, noi_yr) / dy_floor } else { f64::INFINITY };
     let enough = |lo: f64, hi: f64| {
@@ -280,7 +342,7 @@ pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f6
             && high - low < 1.0 && round(low) == round(high)
     };
     let by_model = if noi_yr > 0.0 && price > 0.0 {
-        advance_until(s, p, klass, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, enough) * price
+        advance_until(d, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, enough) * price
     } else { 0.0 };
     let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
     let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
@@ -293,7 +355,7 @@ pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f6
         else if by_dscr < by_ltv && by_dscr <= by_debt_yield && by_model < by_cover { "risk model" }
         else if by_dscr < by_ltv && by_dscr <= by_debt_yield { "coverage" }
         else { "advance rate" };
-    (if p.min_loan != 0.0 && principal < loan_min(s, p) { 0.0 } else { principal }, rate_pct, binding)
+    (if p.min_loan != 0.0 && principal < d.minimum { 0.0 } else { principal }, rate_pct, binding)
 }
 
 /// quote, for a borrower off the street: the coupon and the most the sheet writes on this building.
@@ -303,20 +365,24 @@ pub fn street_quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: 
 }
 /// street_quote with the test that sized it ("advance rate" where none of the others bound).
 pub fn street_quote_why(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
+    quote_on(&Sheet::new(s, p, klass, 0.0), price, noi_yr, klass, stab, condition)
+}
+fn quote_on(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Option<f64>, condition: Option<&str>) -> (f64, f64, &'static str) {
+    let p = &d.product;
     let worth = max(price, 0.0);
     let over = if price > 0.0 { worth / price } else { 1.0 };
     let quality_add = if p.min_condition == "standard" && condition == Some("standard") { 0.25 } else { 0.0 };
-    let bench = if p.floating { short_index_of(&s.econ) } else { s.econ.indexRate.0 };
+    let bench = d.benchmark;
     let own_yield = if on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
-    let sheet = stated_ltv(s, p, klass, condition, 0.0, own_yield, over, true);
-    let price_at = |ltv: f64| bank_rate_pct(bench, product_spread(s, p, Some(ltv), klass), 0.0, 0.0, quality_add - 0.0);
+    let sheet = sheet_ltv(d, condition, 0.0, own_yield, over, true);
+    let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * tranche_el(p, d.base, ltv, 0.0))), 0.0, 0.0, quality_add - 0.0);
     let rate_pct = price_at(sheet);
     let by_ltv = min(f64::INFINITY, sheet * 1.0 * (1.0 - 0.0) * 1.0 * price);
-    if !window_open(s, p) { return (0.0, rate_pct, "advance rate"); }
+    if !d.open { return (0.0, rate_pct, "advance rate"); }
     if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { return (0.0, rate_pct, "advance rate"); }
     if !on_income(p) { return (max(0.0, round(by_ltv)), rate_pct, "advance rate"); }
     let stab = if p.bridge { stab } else { None };
-    let mut sized = size_rest(s, p, by_ltv, worth, noi_yr, rate_pct, stab, klass, condition);
+    let mut sized = size_on(d, by_ltv, worth, noi_yr, rate_pct, stab, klass, condition);
     let mut pass = 0;
     while pass < 2 && price > 0.0 {
         pass += 1;
@@ -324,10 +390,10 @@ pub fn street_quote_why(s: &GameState, p: &Product, price: f64, noi_yr: f64, kla
         if !(at > 0.0) || at >= sheet - 0.005 { break; }
         let r = price_at(at);
         if (r - sized.1).abs() < 0.005 { break; }
-        let next = size_rest(s, p, by_ltv, worth, noi_yr, r, stab, klass, condition);
+        let next = size_on(d, by_ltv, worth, noi_yr, r, stab, klass, condition);
         let at_next = next.0 / price;
         let r_final = if at_next > at + 0.0005 { price_at(min(sheet, at_next)) } else { r };
-        sized = if r_final > r + 0.0005 { size_rest(s, p, min(by_ltv, next.0), worth, noi_yr, r_final, stab, klass, condition) } else { next };
+        sized = if r_final > r + 0.0005 { size_on(d, min(by_ltv, next.0), worth, noi_yr, r_final, stab, klass, condition) } else { next };
     }
     sized
 }

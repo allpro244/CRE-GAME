@@ -5403,6 +5403,11 @@ func _core_finish(fam: String, year: int) -> String:
 # Elevator overruns still need the taller machine room and hoist beam.
 func _access_kit(kind: String, fam: String, year: int, lot := "") -> String:
 	var finish := _core_finish(fam,year)
+	# Select only within the reserved lift or stair slot. Older masonry
+	# and player-authored core choices retain their original finish.
+	if not lot.is_empty() and year>=1965:
+		if kind=="machine_room" and finish=="_precast" and _h(lot+":plan")>=0.34: return "intake_house"
+		if kind=="bulkhead" and finish!="" and _h(lot+":monitor")<0.58: return "monitor_stair"
 	if kind=="bulkhead" and not lot.is_empty() and finish=="":
 		# Narrow stair flights on older masonry stock can rise under a
 		# sloping hood. Keep lift shafts and postwar metal cores separate.
@@ -5612,6 +5617,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 				if walk==null and t==0 and absf(offset.y)>2.0 and area>470.0:
 					walk = at-v*signf(offset.y)*(hs.y+0.76)
 				if twin: kind="twin_cooler"
+			# Replace one cooling assembly in its fitted slot. Keep the
+			# evaporative towers on older and tall commercial buildings.
+			if kind=="cooling_tower" and year>=1970 and floors<=16 and _h(bbl+":air")<0.68:
+				kind="air_bank"
 			if kind=="tank": scale_m=0.79+0.21*_h(bbl+":capacity")
 			if kind in ["machine_room","bulkhead"] and prewar:
 				scale_m=0.84+0.16*_h(bbl+":overrun")
@@ -6909,7 +6918,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "shed_stair", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "ridge_light", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
+	for kind in ["intake_house", "monitor_stair", "air_bank", "tank", "bulkhead", "shed_stair", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "ridge_light", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh

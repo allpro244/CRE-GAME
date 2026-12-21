@@ -476,7 +476,7 @@ func run() -> void:
 		for quality in ["low","medium","high","max","extreme","ultra"]:
 			world.set_finish_quality(quality,false)
 			assert(node.is_visible_in_tree() and node.visibility_range_end==0.0)
-		for kind in ["machine_room","rtu","cooling_tower","tank","deck_planter","deck_pergola","deck_umbrella"]:
+		for kind in ["machine_room","intake_house","monitor_stair","rtu","air_bank","cooling_tower","tank","deck_planter","deck_pergola","deck_umbrella"]:
 			for owners in world.prop_own.get(kind,{}).values():
 				assert(not id in owners)
 		print(part," triangles=",triangles," surfaces=",mesh.get_surface_count()," height=",peak)

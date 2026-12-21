@@ -78,14 +78,14 @@ void fragment() {
 	float blot = fbm(p * 0.12 + offset);
 	// Broad drying patterns survive a zoom after aggregate and fasteners vanish.
 	float runoff = vnoise(p*vec2(0.14,0.036)+offset);
-	float age = mix(0.52,1.0,fract(id*17.63));
+	float age = mix(0.34,1.0,fract(id*17.63));
 	vec3 c = tone;
 	float rough = 0.85;
 	METALLIC = 0.0;
 	if (kind == 0) {
 		// Sun-exposed sheets chalk and darken unevenly. Keep a few bright
 		// membranes, but preserve the surface pattern in full sun.
-		c *= mix(0.74,0.53,age);
+		c *= mix(0.79,0.42,age);
 		rough = 0.79;
 	} else if (kind == 1) {
 		// Distant pixels see clusters of stones. Keep the pattern tied to
@@ -93,7 +93,7 @@ void fragment() {
 		float stones = hash(floor(p * 28.0)) - 0.5;
 		float groups = (vnoise(p * 5.0) - 0.5) * (1.0-smoothstep(0.09,0.29,fw));
 		float patches = (vnoise(p * 1.8) - 0.5) * (1.0-smoothstep(0.24,0.75,fw));
-		float variation = mix(0.22*groups+0.09*patches,0.5*stones,grain);
+		float variation = mix(0.37*groups+0.22*patches,0.5*stones,grain);
 		c = tone * (1.0+variation) * (0.9+0.2*blot);
 		rough = 0.95;
 	} else if (kind == 2) {
@@ -157,7 +157,9 @@ void fragment() {
 		float sheet = hash(vec2(floor(p.x/0.55),id*71.0));
 		float gauge = (sheet-0.5)*(1.0-smoothstep(0.15,0.53,pixel.x));
 		c = tone * (1.0 + 0.52*rib - 0.48*shadow + 0.13*gauge);
-		c *= 1.0 + age*(0.27*(runoff-0.5)+0.19*(blot-0.5));
+		// Unequal weathering down the slope of each rolled zinc sheet.
+		float streak = vnoise(vec2(p.x*0.84,p.y*0.13)+offset);
+		c *= 0.86 + age*(0.32*(runoff-0.5)+0.24*(blot-0.5)+0.30*(streak-0.5));
 		rough = 0.53+0.11*(blot-0.5);
 		METALLIC = 0.40;
 	} else {
@@ -179,29 +181,38 @@ void fragment() {
 		float lap = max(band(p.y,width,0.046,pixel.y),band(x,12.0,0.058,pixel.x));
 		float replacement = smoothstep(0.91,0.96,batch)*resolved;
 		float dark = (kind == 2 || kind == 6) ? 1.0 : 0.0;
-		float repair = (0.095*(batch-0.5)+mix(0.14,-0.18,dark)*replacement)*resolved;
-		c *= 1.0 + age*repair + mix(-0.27,0.29,dark)*lap;
+		float repair = (0.18*(batch-0.5)+mix(0.25,-0.27,dark)*replacement)*resolved;
+		c *= 1.0 + age*repair + mix(-0.42,0.41,dark)*lap;
 		rough -= replacement*0.09;
 	}
 	if (kind < 7 && kind != 3 && kind != 4) {
 		// A shallow, uneven catchment instead of identical circular stains.
 		vec2 pitch = vec2(10.0+7.0*id,9.5+4.5*fract(id*5.7));
-		vec2 dg = (fract((p+offset)/pitch)-0.5)*pitch;
-		float dr = length(dg);
-		float pond = length(dg*vec2(0.78,1.21)) + 2.6*(blot-0.5);
-		float water = (1.0-smoothstep(0.05,2.8,pond))*age*mid;
-		float drain = (1.0-smoothstep(0.135-0.5*fw,0.135+0.5*fw,dr)) *
-			(1.0-smoothstep(0.12,0.44,fw))*smoothstep(0.32,0.81,UV.y);
-		c *= 1.0 + age*(0.51*(blot-0.5)+0.35*(runoff-0.5)) - 0.31*water;
-		c = mix(c,vec3(0.025),drain);
-		// Mineral tide marks and a square repair collar at the low point.
-		// Average the narrow bands before the grate itself disappears.
-		float visible = 1.0-smoothstep(0.18,0.90,fw);
+		// Real sumps vary by bay. Warp the edge of the damp area,
+		// keeping the drain and its square flashing aligned to the sheet.
+		vec2 cell = (p+offset)/pitch;
+		float low = hash(floor(cell)+offset);
+		vec2 dg = (fract(cell)-0.5)*pitch;
+		dg -= vec2(low-0.5,fract(7.3*low)-0.5)*1.7;
+		float grit = vnoise(p*1.47+offset);
+		float stain = (blot-0.5)*1.8 + (runoff-0.5)*1.2 + (grit-0.5)*0.6*mid;
+		float basin = length(dg*vec2(0.76+0.45*low,1.24-0.42*low)) + stain;
+		float margin = smoothstep(0.28,0.91,UV.y);
+		float water = (1.0-smoothstep(0.15,1.15+2.0*low,basin))*age*mid*margin;
+		float visible = (1.0-smoothstep(0.18,0.90,fw))*margin;
 		float collar = max(abs(dg.x),abs(dg.y));
-		float patch = (1.0-smoothstep(0.51-0.5*fw,0.51+0.5*fw,collar))*visible;
-		float rim = 1.0-smoothstep(0.06,0.24+fw,abs(pond-1.7));
-		c *= 1.0-age*(0.19*rim*visible+0.28*patch);
-		rough -= 0.12*water;
+		float patch = (1.0-smoothstep(0.48-0.5*fw,0.48+0.5*fw,collar))*visible;
+		float drain = (1.0-smoothstep(0.135-0.5*fw,0.135+0.5*fw,length(dg))) *
+			(1.0-smoothstep(0.12,0.44,fw))*margin;
+		// Oxidation runs along the deck. On lighter membranes collect
+		// warm dust where the drying front breaks up, away from repairs.
+		float dust = smoothstep(0.04,0.83,-stain)*age;
+		float chalk = (kind == 2 || kind == 6) ? 0.28 : 1.0;
+		c *= 1.0 + age*(0.49*(blot-0.5)+0.34*(runoff-0.5)) - 0.23*water;
+		c *= 1.0-vec3(0.33,0.39,0.44)*dust*chalk;
+		c *= 1.0-0.31*patch;
+		c = mix(c,vec3(0.025),drain);
+		rough -= 0.14*water;
 
 		// Concrete walk pads follow actual generated equipment rows.
 		// Clip to the inner roof so the strip never crosses the coping.

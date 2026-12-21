@@ -568,8 +568,24 @@ func _place_map_camera() -> void:
 	_set_map_lighting_range(dist)
 
 
+# OpenGL depth quantization grows approximately with distance squared.
+# At 300 m a 10 cm near plane can hide a 3 cm pavement lift, and even
+# the ocean can win the depth test on long oblique views. Keep the
+# street lens close when skimming roofs. Forward+ uses floating reverse Z.
+static func _map_near(height: float, roof: float) -> float:
+	var clearance := maxf(0.0,height-roof-24.0)
+	return clampf(minf(height*height/24000.0, clearance*0.25),0.1,16.0)
+
+
+func _nearby_roof(_eye: Vector3) -> float:
+	return 0.0
+
+
 # A fixed review camera and an orbit camera must share shadow and fog ranges.
 func _set_map_lighting_range(distance_m: float) -> void:
+	if not walking and RenderingServer.get_current_rendering_method()=="gl_compatibility":
+		var eye := cam.global_position
+		cam.near = _map_near(eye.y,_nearby_roof(eye) if eye.y>48.0 else 0.0)
 	sun.directional_shadow_max_distance = clampf(distance_m * 2.5, 120.0, [600.0, 1500.0, 3000.0][tier])
 	if atmo:
 		atmo.set_view_dist(distance_m)

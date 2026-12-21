@@ -52,6 +52,7 @@ class Part:
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.color.new("Col")
         self.slots = []
+        self.stave_faces = []
 
     def _slot(self, m):
         if m not in self.slots:
@@ -98,16 +99,24 @@ class Part:
             rr = r * (1.0 + 0.012 * rng.random())
             p0 = Vector((math.cos(a0) * rr, math.sin(a0) * rr, 0))
             p1 = Vector((math.cos(a1) * rr, math.sin(a1) * rr, 0))
-            k = 0.75 + 0.5 * rng.random()
+            k = 0.82 + 0.18 * rng.random()
             shade = (k, k * (0.92 + 0.1 * rng.random()), k * (0.85 + 0.15 * rng.random()))
             vs = [self.bm.verts.new(p0 + Vector((0, 0, z0))), self.bm.verts.new(p1 + Vector((0, 0, z0))),
                   self.bm.verts.new(p1 + Vector((0, 0, z0 + h))), self.bm.verts.new(p0 + Vector((0, 0, z0 + h)))]
             f = self.bm.faces.new(vs)
             self._paint([f], m, shade)
+            self.stave_faces.append(f)
 
     def save(self):
         me = bpy.data.meshes.new(self.name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
+        # Each stave is an isolated open quad. Blender can choose either
+        # winding when recalculating disconnected faces. Preserve the outer
+        # face so the camera never sees the dark backing through the shell.
+        for face in self.stave_faces:
+            face.normal_update()
+            if face.normal.xy.dot(face.calc_center_median().xy) < 0:
+                face.normal_flip()
         self.bm.to_mesh(me)
         self.bm.free()
         if len(me.color_attributes):
@@ -171,6 +180,46 @@ def bulkhead():
     return p.save()
 
 
+def shed_stair():
+    """A narrow masonry overrun with a pitched copper cap, clerestory
+    and shared flue cheek. All projections fit the 3.8 x 4.4 m slot."""
+    p = Part("shed_stair")
+    # Fold down toward the last flight. Match the cheek and cap exactly.
+    def rake(material, x, y, z, w, d, h, tint, underside=False):
+        part = bmesh.ops.create_cube(p.bm, size=1.0)
+        vs = part["verts"]
+        for v in vs:
+            v.co.x = x + v.co.x*w
+            v.co.y = y + v.co.y*d
+            v.co.z = z + v.co.z*h + (.27*v.co.y if v.co.z > 0 or underside else 0)
+        p._paint({f for v in vs for f in v.link_faces}, material, tint)
+
+    # Brick and one vertex-coloured metal surface for all the small work.
+    m = "condenser"
+    copper = (.35, .43, .405)
+    lead = (.26, .27, .28)
+    edge = (.56, .55, .49)
+    rake("brick", -.16, 0, 1.29, 2.66, 3.88, 2.58, (1, 1, 1))
+    p.box(m, (-.16, 0, .14), (2.85, 4.06, .28), tint=lead)
+    rake(m, -.16, 0, 2.63, 2.92, 4.13, .13, copper, True)
+    for i in range(-2, 3):
+        rake(m, -.16+i*.59, 0, 2.725, .043, 4.11, .075, edge, True)
+    p.box(m, (1.19, .92, 1.11), (.09, 1.16, 2.22), tint=lead)
+    p.box(m, (1.24, .92, 1.08), (.05, .94, 2.16), tint=(.21, .27, .26))
+    p.box(m, (1.36, .92, 2.27), (.55, 1.39, .11), tint=edge)
+    p.box(m, (1.285, .56, .98), (.05, .08, .35), tint=edge)
+    p.box(m, (-.16, 1.95, 2.39), (2.05, .07, .76), tint=(.16, .20, .22))
+    for i in range(-2, 3):
+        p.box(m, (-.16+i*.49, 2.0, 2.39), (.059, .06, .78), tint=edge)
+    p.box(m, (-.16, 2.015, 1.98), (2.25, .22, .097), tint=edge)
+    p.box("brick", (1.43, -1.2, 1.63), (.62, 1.12, 3.26))
+    p.box(m, (1.43, -1.2, 3.32), (.81, 1.30, .13), tint=edge)
+    for y in (-1.48, -.92):
+        p.cyl(m, (1.43, y, 3.38), .19, .155, .40, 8, tint=(.51, .32, .24))
+        p.cyl(m, (1.43, y, 3.775), .116, .116, .01, 8, tint=(.1, .09, .085))
+    return p.save()
+
+
 def stair_core(metal):
     """A 3.4 x 4 m stair overrun, discharge facing +X. Keep within the
     existing bulkhead slot including blade tips and canopy drip edges."""
@@ -222,7 +271,16 @@ def machine_room():
     for s in (-1, 1):
         p.box("louvre", (s * (W / 2 + 0.01), -0.8, H - 1.1), (0.08, 1.6, 0.9))
     p.box("door", (W / 2 + 0.01, 1.5, 1.05), (0.06, 0.95, 2.1))
-    p.box("metal", (0.8, 0.9, H + 0.75), (1.0, 1.0, 1.1))
+    # Flash the wall feet. Discharge through a raised metal cowl with
+    # three rain lips, leaving the service door on the clear side.
+    p.box("roofing", (0, 0, .15), (W + .28, D + .28, .30))
+    p.box("coping", (2.34, 1.5, 2.2), (.29, 1.32, .15))
+    for sign in (-1, 1):
+        for i in range(4):
+            p.box("metal", (sign*2.36, -.8, 2.57+i*.22), (.16, 1.66, .065))
+    p.box("louvre", (.8, .9, H+.66), (1.32, 1.08, .94))
+    for i in range(3):
+        p.box("metal", (.8, .9, H+.68+i*.235), (1.53, 1.28, .095))
     p.cyl("metal", (-1.2, -1.5, H + 0.2), 0.18, 0.18, 1.4, seg=10)
     p.cyl("metal", (-1.2, -1.5, H + 1.6), 0.32, 0.32, 0.12, seg=10)
     return p.save()
@@ -322,12 +380,30 @@ def cooling_tower():
             p.box("steel", (x, y, Z / 2), (0.22, 0.22, Z))
     for y in (-D / 2 + 0.3, D / 2 - 0.3):
         p.box("steel", (0, y, Z - 0.1), (W + 0.4, 0.25, 0.25))
-    p.box("metal", (0, 0, Z + H / 2 + 0.3), (W, D, H - 0.6))
-    for s in (-1, 1):
-        p.box("louvre", (0, s * (D / 2 + 0.02), Z + 0.9), (W - 0.2, 0.06, 1.4))
-    for s in (-1, 1):
-        p.cyl("metal", (s * W / 4, 0, Z + H), 1.15, 1.25, 0.9, seg=20)
-        p.cyl("fan", (s * W / 4, 0, Z + H + 0.6), 1.05, 1.05, 0.32, seg=20)
+    # Twin evaporative cells. Recess the fan deck between pressed
+    # side panels. Model the inlets as a dark bank under light blades.
+    m = "condenser"
+    case = (.61, .63, .62)
+    rib = (.70, .71, .69)
+    intake = (.23, .25, .25)
+    p.box(m, (0, 0, 1.02), (W, D, .27), tint=case)
+    p.box(m, (0, 0, 2.12), (4.84, 3.04, 2.0), tint=intake)
+    p.box(m, (0, 0, 3.48), (W, D, .84), tint=case)
+    p.box(m, (0, 0, 3.94), (5.13, 3.34, .105), tint=rib)
+    for sign in (-1, 1):
+        for i in range(6):
+            z = 1.32 + i*.315
+            p.box(m, (0, sign*1.57, z), (4.92, .27, .109), tint=case)
+            p.box(m, (sign*2.45, 0, z), (.28, 3.11, .109), tint=case)
+        for x in (-2.44, 0, 2.44):
+            p.box(m, (x, sign*1.64, 2.54), (.14, .18, 2.79), tint=rib)
+        x = sign*W/4
+        p.cyl(m, (x, 0, 3.98), 1.16, 1.04, .59, 16, tint=case)
+        p.cyl(m, (x, 0, 4.56), 1.09, 1.09, .093, 16, tint=rib)
+        p.cyl(m, (x, 0, 4.65), .97, .97, .025, 16, tint=(.11, .13, .14))
+        for ang in (0, math.pi/3, -math.pi/3):
+            p.box(m, (x, 0, 4.70), (2.06, .064, .065), rot=ang, tint=(.47,.49,.48))
+        p.cyl(m, (x, 0, 4.71), .22, .22, .11, 8, tint=case)
     return p.save()
 
 
@@ -728,7 +804,7 @@ def deck_pergola():
 
 
 os.makedirs(OUT, exist_ok=True)
-for build in (water_tank, bulkhead, machine_room, rtu, twin_cooler, ridge_light, cooling_tower, vents,
+for build in (water_tank, bulkhead, shed_stair, machine_room, rtu, twin_cooler, ridge_light, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
               balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, weedbrush, receiver, genset, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
     export(build())

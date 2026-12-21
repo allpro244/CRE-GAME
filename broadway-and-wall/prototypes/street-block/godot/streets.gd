@@ -36,6 +36,8 @@ var _sea_edges: Array = []       # [p, q, outward normal, poly]: the seawall's w
 var gcells: Dictionary = {}      # 40 m cell -> outer rings of every piece of ground (land, beach, seawall...)
 var piers: Array = []            # [root, out (to the water), along, length, is_terminal]
 var street_trees: Array = []     # [Vector2, scale, yaw]: planted along the faces (_plan_trees)
+const CROSSING_CELL := 16.0
+const STOP_OFFSET := 3.7
 var crossings: Array = []        # [centre, along (across the street), half length]: zebras drawn here
 
 
@@ -125,10 +127,11 @@ func _line(l) -> PackedVector2Array:
 	return r
 
 
-func _band(mb, mat, a: Vector2, b: Vector2, w: float, z: float) -> void:
+func _band(mb, mat, a: Vector2, b: Vector2, w: float, z: float, fade := 0.0) -> void:
 	var t := (b - a).normalized()
 	var n := Vector2(-t.y, t.x) * (w * 0.5)
-	mb.quad(mat, g3(a.x - n.x, a.y - n.y, z), g3(b.x - n.x, b.y - n.y, z), g3(b.x + n.x, b.y + n.y, z), g3(a.x + n.x, a.y + n.y, z), Vector3.UP)
+	mb.quad(mat, g3(a.x - n.x, a.y - n.y, z), g3(b.x - n.x, b.y - n.y, z), g3(b.x + n.x, b.y + n.y, z), g3(a.x + n.x, a.y + n.y, z), Vector3.UP,
+		[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO],Vector2(fade,0.0))
 
 
 # A flat quad at height z facing up whichever way its corners run (a lane's offsets flip
@@ -395,8 +398,6 @@ func build_ground(world) -> void:
 	_lap("wear")
 	_plan_trees()
 	_lap("plan_trees")
-	if not P["lines"].has("zebra"):
-		_crossings(mb, M)
 	# park paths: gravel between steel edging strips, and the lawn worn thin and muddy
 	# along both edges where people step off
 	var worn := _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.24, 0.14), "amount": 0.75, "rough": 0.9})
@@ -650,6 +651,18 @@ func _kerbs(mb, M: Dictionary) -> void:
 # unmarked, larger streets double yellow. The face pass adds dividers.
 # Zebras at the gridded corners, and a stop line before each half the traffic meets first.
 func _markings(mb, M: Dictionary) -> void:
+	# A grid block supplies only its own half of a crosswalk. The
+	# opposite block may be a park or meet this street diagonally.
+	# Complete that half to a real curb and share it with the ramps,
+	# parking exclusion and traffic stop line.
+	var seen_crossings := {}
+	for line in P["lines"].get("zebra", []):
+		var l := _line(line)
+		if l.size()>=2:
+			_grid_crossing(mb,M,seen_crossings,l[0],l[-1])
+	if not P["lines"].has("zebra"):
+		_crossings(mb, M)
+	var keep_clear := _crossing_cells()
 	for key in ["centerline0", "centerline1", "centerline2"]:
 		var lines: Array = P["lines"].get(key, [])
 		var ws: Array = P.get("linew", {}).get(key, [])
@@ -666,18 +679,9 @@ func _markings(mb, M: Dictionary) -> void:
 			seen[k] = true
 			var w: float = float(ws[i]) if i < ws.size() else (8.0 + 6.0 * mk)
 			if mk != 0:
-				for run in _street_runs(l, w):
+				for run in _street_runs(l, w, keep_clear):
 					_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, 0.12)
 					_dashes(mb, M["yellow"], run, 0.115, 0.06, 1.0, 0.0, -0.12)
-	# A grid block supplies only its own half of a crosswalk. The
-	# opposite block may be a park or meet this street diagonally.
-	# Complete that half to a real curb and share it with the ramps,
-	# parking exclusion and traffic stop line.
-	var seen_crossings := {}
-	for line in P["lines"].get("zebra", []):
-		var l := _line(line)
-		if l.size()>=2:
-			_grid_crossing(mb,M,seen_crossings,l[0],l[-1])
 
 
 func _grid_crossing(mb, M: Dictionary, seen: Dictionary, a: Vector2, b: Vector2) -> void:
@@ -716,8 +720,38 @@ static func _reserved_width(road: float, kind: String) -> float:
 	return 2.45 if road >= 4.2 else 0.3
 
 
+# A zebra can sit several metres before the footways end. Index its
+# footprint once, locally to the paint pass, including the stop bar.
+func _crossing_cells() -> Dictionary:
+	var cells := {}
+	for cr in crossings:
+		var c: Vector2 = cr[0]
+		var reach := Vector2.ONE * (float(cr[2]) + STOP_OFFSET + 0.25)
+		var lo := Vector2i(((c-reach)/CROSSING_CELL).floor())
+		var hi := Vector2i(((c+reach)/CROSSING_CELL).floor())
+		for x in range(lo.x,hi.x+1):
+			for y in range(lo.y,hi.y+1):
+				var key := Vector2i(x,y)
+				if not cells.has(key): cells[key] = []
+				cells[key].append(cr)
+	return cells
+
+
+# Samples are at most 4 m apart. Keep a margin of over 2 m beyond
+# the 1.5 m half-width so a segment cannot jump across a zebra.
+static func _in_crossing(p: Vector2, cells: Dictionary) -> bool:
+	var key := Vector2i((p/CROSSING_CELL).floor())
+	if not cells.has(key): return false
+	for cr in cells[key]:
+		var d: Vector2 = p - cr[0]
+		var t: Vector2 = cr[1]
+		if absf(d.cross(t)) <= STOP_OFFSET and absf(d.dot(t)) <= cr[2] + 0.25:
+			return true
+	return false
+
+
 # The centre paint stops where both footways break for a junction.
-func _street_runs(l: PackedVector2Array, w: float) -> Array:
+func _street_runs(l: PackedVector2Array, w: float, keep_clear: Dictionary) -> Array:
 	var runs := []
 	var cur := PackedVector2Array()
 	var reach := _paved_half(w) + 0.9
@@ -736,7 +770,7 @@ func _street_runs(l: PackedVector2Array, w: float) -> Array:
 				if d > 1.0 and (on_footway(p + n * d) or on_footway(p - n * d)):
 					inside = true
 					break
-			if inside:
+			if inside and not _in_crossing(p,keep_clear):
 				cur.append(p)
 			elif cur.size() > 0:
 				if cur.size() >= 2:
@@ -815,12 +849,15 @@ func _paint_crossing(mb, M: Dictionary, seen: Dictionary, c: Vector2, t: Vector2
 	if not seen.has(key): seen[key]=[]
 	seen[key].append(c)
 	crossings.append([c,t,half_span])
+	# A crossing is restriped as a unit. Weather all its bars together
+	# and let the underlying aggregate break through in paint.gdshader.
+	var fade := 0.18 + 0.64 * hsh(c.x,c.y,37)
 	var count := floori((half_span*2.0)/1.1)
 	for j in count:
 		var q := c + t*(float(j)-0.5*(count-1))*1.1
-		_band(mb,M["white"],q-h*1.5,q+h*1.5,0.5,0.066)
-	var stop := c-h*3.7
-	_band(mb,M["white"],stop,stop+Vector2(h.y,-h.x)*half_span,0.4,0.067)
+		_band(mb,M["white"],q-h*1.5,q+h*1.5,0.5,0.066,fade)
+	var stop := c-h*STOP_OFFSET
+	_band(mb,M["white"],stop,stop+Vector2(h.y,-h.x)*half_span,0.4,0.067,fade)
 
 
 # The generator lays the seawall in pieces whose water edges step in and out where two

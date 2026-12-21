@@ -178,7 +178,19 @@ jobs:
           - BW_SEED=4242 YEARS=30 pnpm qa:journal-parity
           - BW_SEED=12007 YEARS=30 pnpm qa:journal-parity
           - pnpm conserve:full
-          - pnpm econ:stress
+          # a job for each part of the stress battery: all of it in one job ran past the 330 minute limit and said nothing
+          - pnpm econ:stress --only=33
+          - pnpm econ:stress --only=A
+          - pnpm econ:stress --only=28
+          - pnpm econ:stress --only=B
+          - pnpm econ:stress --only=C
+          - pnpm econ:stress --only=D
+          - pnpm econ:stress --only=E
+          - pnpm econ:stress --only=F
+          - pnpm econ:stress --only=G
+          - pnpm econ:stress --only=29,30,31,32
+          - pnpm econ:stress --only=34
+          - pnpm econ:stress --only=35
           - pnpm --dir broadway-and-wall econ:report
           - pnpm --dir broadway-and-wall city:report
           # `run`: a bare `pnpm audit` is pnpm's own package-vulnerability report, not tools/econaudit.mjs

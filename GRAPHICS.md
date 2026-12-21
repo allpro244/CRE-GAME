@@ -514,3 +514,11 @@ Daylight-Study.jpg and Shadow-Study.jpg use the same High 20° views as the last
 At the 72° orbit control above, the foreground is one 14-story Rivercourt building with two mirrored mechanical floors. Keep the lift house and replace the duplicate with an aligned stair, cooler, vents and access pads. Coordinates are inside the original fitted footprint, with one registration per property. Check-shaft now also covers 12 rotated plates. Office service layouts and player-selected crowns are unchanged. Extend the existing standing seam surface to plain raked crowns. Roof metal shows staggered laps, sheet-to-sheet variation and dulling.
 
 Apartment-Services.jpg, High Compatibility, same 9364 pivot and sun. The regular view measured 5266 to 5377 draws and 18.87M to 19.12M primitives. The control at 0,-63,175,104,-0.33 went from 4986 to 4799 and 17.37M to 16.86M. These single-frame counts depend on capture order and visibility margins. No GPU time measurement. Inspect far range trim next.
+
+## Telephoto facade detail · 21 December 2026
+
+Using the new gameplay orbit, the campaign camera can be 600 m from a facade that still fills the screen. In New Tarrcombe the projecting arches and oriel surrounds disappeared under magnification. Keep a bounded set of profiles up to 170 m farther on High and above, including on newly built cells. The 42/52° transition band avoids resetting view ranges on each frame. Filter cornice moulds and ventilation fins by pixel coverage.
+
+- Distant-Arches.jpg is a 2× crop of Skyline-Detail.jpg. September 15:15 fair, High, 1080×720, software Compatibility, 20°, look at (-87,-66,40) from (-221,-120,80), (-355,-174,120), (-623,-282,200). A 0.4 m lateral move checked that the details remained visible. These are stills, not a motion or GPU benchmark.
+- Matched 600 m counters moved from 3075 to 3114 draws and 8244566 to 8348906 submitted primitives. The wide control at yaw -67.38 stayed at 5377 draws and 19116069 primitives. The 150 m pair was pixel identical. Verify temporal stability, lens switch CPU cost and tier scaling on hardware. Check-detail-lens covers initialization, tier changes, new cells, transition hysteresis and return to wide.
+- The next issue is repeated opaque office backing in the oblique skyline. Keep any further density changes separate from rendering work.

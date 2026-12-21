@@ -751,6 +751,12 @@ func _load_world() -> void:
 	C = {"parcels": [], "buildings": [], "labels": []}
 
 
+func _set_map_lighting_range(distance_m: float) -> void:
+	super._set_map_lighting_range(distance_m)
+	if world:
+		world.set_detail_lens(cam.fov)
+
+
 func _nearby_roof(eye: Vector3) -> float:
 	if world and world.reflection_field:
 		return world.reflection_field.nearby_top(eye)

@@ -76,7 +76,7 @@ pub fn firm_hurdle(s: &mut GameState, i: usize, plan: &StartPlan, use_: &str, wi
     let up = plan.upkeep.unwrap_or(Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 });
     let ra = firmplans::asset_rate(s, r, &m);
     let margin = firmplans::margin_at(s, r, &m, ra, use_, plan.months / 12.0, plan.exit_cap / 100.0, plan.tax_load_pct / 100.0, &up);
-    let h = plan.yield_on_cost / max(1e-6, plan.exit_cap * (1.0 + margin * stretch));
+    let h = hurdle(plan, margin, stretch);
     h * if with_outlook { outlook_mult(s, r, use_, plan.months) } else { 1.0 }
 }
 /// rivals.ts canCarryAnother: free cash (less what its jobs and contracts still need) and its callable money.
@@ -86,21 +86,72 @@ fn can_carry_another(s: &GameState, town: &Town, r: &Rival) -> bool {
     let contracted = town.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None));
     r.cash.0 - owed - contracted + r.uncalled.map_or(0.0, |v| v.0) > 0.0
 }
+fn eligible(s: &GameState, town: &Town, r: &Rival, use_: &str, financeable: bool) -> bool {
+    if r.failedM.is_some() { return false; }
+    if mind::mind_of(s, r).build == BuildMode::None { return false; }
+    if !financeable && !builds_without_bank(s, r) { return false; }
+    if !box_builds(s, r, use_) { return false; }
+    if r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || !(r.cash.0 > 0.0) { return false; }
+    if !can_carry_another(s, town, r) { return false; }
+    if !(room::dev_room(s, r, s.month.0, None) > 0.0) { return false; }
+    true
+}
+
 /// rivals.ts streetRead: the best hurdle among the firms that would and could build this, and who (-Infinity, None with none).
 pub fn street_read(s: &mut GameState, town: &Town, plan: &StartPlan, use_: &str, financeable: bool, with_outlook: bool, stretch: Option<f64>) -> (f64, Option<String>) {
     let (mut best, mut who) = (f64::NEG_INFINITY, None);
     for i in 0..s.rivals.len() {
-        let r = &s.rivals[i];
-        if r.failedM.is_some() { continue; }
-        if mind::mind_of(s, r).build == BuildMode::None { continue; }
-        if !financeable && !builds_without_bank(s, r) { continue; }
-        if !box_builds(s, r, use_) { continue; }
-        if r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || !(r.cash.0 > 0.0) { continue; }
-        if !can_carry_another(s, town, r) { continue; }
-        if !(room::dev_room(s, r, s.month.0, None) > 0.0) { continue; }
+        if !eligible(s, town, &s.rivals[i], use_, financeable) { continue; }
         let h = firm_hurdle(s, i, plan, use_, with_outlook, stretch);
         if h > best { who = Some(s.rivals[i].name.clone()); }
         best = max(best, h);
     }
     (best, who)
+}
+
+fn hurdle(plan: &StartPlan, margin: f64, stretch: f64) -> f64 {
+    plan.yield_on_cost / max(1e-6, plan.exit_cap * (1.0 + margin * stretch))
+}
+
+struct Builder {
+    index: usize,
+    rate: f64,
+    stretch: f64,
+    costs: crate::fxhash::FxMap<u64, f64>,
+}
+
+/// The annual survey changes no jobs, contracts, credit terms or firms.
+/// Its only intervening write is the monthly leverage observation. Keep
+/// that lazy, at the first qualifying bank-financed builder as before.
+#[derive(Default)]
+pub(super) struct Survey {
+    groups: crate::fxhash::FxMap<(&'static str, bool), Vec<Builder>>,
+}
+
+impl Survey {
+    pub(super) fn best(&mut self, s: &mut GameState, town: &Town, plan: &StartPlan, use_: &'static str, financeable: bool) -> f64 {
+        let builders = self.groups.entry((use_, financeable)).or_insert_with(|| {
+            let mut group = Vec::new();
+            for index in 0..s.rivals.len() {
+                if !eligible(s, town, &s.rivals[index], use_, financeable) { continue; }
+                let stretch = if builds_without_bank(s, &s.rivals[index]) { 1.0 } else { equity_stretch(s) };
+                let rate = firmplans::firm_asset_rate(s, &s.rivals[index]);
+                group.push(Builder { index, rate, stretch, costs: Default::default() });
+            }
+            group
+        });
+        let years = plan.months / 12.0;
+        let up = plan.upkeep.unwrap_or(Upkeep { lease_share: 0.0, load: 0.0, loc_g: 0.0 });
+        let mut best = f64::NEG_INFINITY;
+        for builder in builders {
+            let r = &s.rivals[builder.index];
+            let m = mind::mind_of(s, r);
+            let rate = builder.rate;
+            let cost = *builder.costs.entry(years.to_bits()).or_insert_with(|| firmplans::build_margin(s, r, &m, rate, years));
+            // Keep every site's tax, growth, upkeep and exit yield distinct.
+            let margin = firmplans::margin_from_cost(s, r, &m, rate, use_, cost, plan.exit_cap / 100.0, plan.tax_load_pct / 100.0, &up);
+            best = max(best, hurdle(plan, margin, builder.stretch));
+        }
+        best
+    }
 }

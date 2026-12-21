@@ -393,7 +393,7 @@ pub fn construction_rate_pct(e: &Econ) -> f64 {
 }
 
 /// buildMargin: the margin on cost its equity needs over the years the money is out.
-fn build_margin(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, years: f64) -> f64 {
+pub(super) fn build_margin(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, years: f64) -> f64 {
     let ltc = max(0.0, min(m.ltvTarget.0, 0.9));
     let rd_c = (construction_rate_pct(&s.econ) + spread_adj(s, r)) / 100.0;
     let re = if ltc > 0.0 { max(0.0, relever(ra, rd_c, ltc)) } else { ra };
@@ -408,6 +408,11 @@ pub struct Upkeep { pub lease_share: f64, pub load: f64, pub loc_g: f64 }
 #[allow(clippy::too_many_arguments)]
 pub fn margin_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, use_: &str, years: f64, exit_yield: f64, tax: f64, up: &Upkeep) -> f64 {
     let margin = build_margin(s, r, m, ra, years);
+    margin_from_cost(s, r, m, ra, use_, margin, exit_yield, tax, up)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn margin_from_cost(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, use_: &str, margin: f64, exit_yield: f64, tax: f64, up: &Upkeep) -> f64 {
     if m.build == BuildMode::ToSell {
         let sale_cost = street_sale_cost(1_000_000.0, s) / 1_000_000.0;
         return (1.0 + margin) / max(0.01, 1.0 - sale_cost) - 1.0;

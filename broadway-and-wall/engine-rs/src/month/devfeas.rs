@@ -53,8 +53,9 @@ pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate:
 pub fn refresh_development_feasibility(s: &mut GameState) {
     if s.econ.sitePencil.is_some() && s.month.0 % 12.0 != 0.0 { return; }
     super::lots::with_parcels(|p| {
-        let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
-        let n = keys.len();
+        let n = p.0.len();
+        let mut survey = super::streetread::Survey::default();
+        let owned: HashSet<String> = s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).collect();
         let mut scores: [Vec<f64>; 4] = Default::default();
         let mut hurdles: [Vec<f64>; 4] = Default::default();
         let mut infill_ratios: Vec<f64> = Vec::new();
@@ -69,12 +70,12 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
         while attempt < max_attempts && (land_count < LAND_N || redev_count < REDEV_N) {
             attempt += 1;
             x = x.wrapping_mul(1664525).wrapping_add(1013904223);
-            let bbl = &keys[(x as usize) % n];
+            let bbl = &p.0[(x as usize) % n].0;
             if chosen.contains(bbl) { continue; }
             if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() || s.cityJobs.iter().flatten().any(|j| &j.bbl == bbl) { continue; }
             if s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { continue; }
             let Some(rec) = town.rec(s, bbl) else { continue };
-            if rec.lotArea.0 < 1_500.0 || s.rivals.iter().any(|r| r.bbls.iter().any(|b| b == bbl)) { continue; }
+            if rec.lotArea.0 < 1_500.0 || owned.contains(bbl) { continue; }
             let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
             let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
             if rec.class == AssetClass::Land {
@@ -91,7 +92,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                     for fl in floor_ladder(use_, floors) {
                         let Some(u) = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, None, 0.0, None, 0.5, None) else { continue };
                         if !u.financeable && !own_money { continue; }
-                        let hi = super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0;
+                        let hi = survey.best(s, &town, &start_plan(&u.plan), use_, u.financeable);
                         if hi > h { h = hi; best = Some(hi); }
                     }
                     if best.is_some() {
@@ -119,7 +120,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
                     let u = super::devplan::underwrite_development(s, p, bbl, use_, fl, plate, Some(opp), 0.0, None, 0.5, None);
                     if let Some(u) = &u { if u.clears && u.appetite > best { best = u.appetite; } }
                     if let Some(u) = u.filter(|u| u.financeable || own_money) {
-                        best_h = max(best_h, super::streetread::street_read(s, &town, &start_plan(&u.plan), use_, u.financeable, false, None).0);
+                        best_h = max(best_h, survey.best(s, &town, &start_plan(&u.plan), use_, u.financeable));
                     }
                 }
                 if best > 0.0 { scores[ui].push(best); }

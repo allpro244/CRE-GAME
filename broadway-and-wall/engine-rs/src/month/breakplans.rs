@@ -15,12 +15,13 @@ fn rec_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<ParcelRec
     super::lots::resolve_rec(p, s, &mut snap, bbl)
 }
 
-/// dev.ts assemblyFree: a vacant lot nobody holds, plans or builds on, free to fold into a site.
-fn assembly_free(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> bool {
+/// dev.ts assemblyFree: a vacant lot nobody holds, plans or builds on, free to fold into the site at `lead`. The
+/// plan for `lead` is still on file as it comes due, so its own claim on the lot does not count against it.
+fn assembly_free(s: &GameState, p: &JsMap<ParcelRecord>, lead: &str, bbl: &str) -> bool {
     if s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some()
         || owner_of(s, bbl).is_some() || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return false; }
     if let Some(o) = s.built.get(bbl) { if o.class.as_str() != "land" { return false; } }
-    if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == bbl))) { return false; }
+    if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || (pl.bbl != lead && pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == bbl)))) { return false; }
     rec_of(s, p, bbl).is_some_and(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0)
 }
 
@@ -43,8 +44,7 @@ fn demolish_for(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &Par
 
 /// breakCityGround's options (the monthly path: a firm's committed scheme; the opening's backdated frames are not
 /// the month's).
-#[derive(Default)]
-pub struct CityGround<'a> { pub quiet: bool, pub spec: Option<f64>, pub ltc: Option<f64>, pub firm_id: Option<&'a str>, pub land_basis: Option<f64>, pub product: Option<&'a str>, pub deposit: Option<f64> }
+pub struct CityGround<'a> { pub quiet: bool, pub spec: Option<f64>, pub ltc: Option<f64>, pub firm_id: Option<&'a str>, pub land_basis: Option<f64>, pub product: Option<&'a str>, pub deposit: Option<f64>, pub folded: &'a fr::Folded }
 
 /// dev.ts breakCityGround (no backdate): the job on the city's list and in the pipeline, claimed by the firm that
 /// decided it if its balance sheet carries it (rivals.ts claimJob), else unwound; its contract signed at the plan's
@@ -74,7 +74,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     super::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
     let near = adj.and_then(|a| a.get(bbl)).is_some_and(|ns| ns.iter().any(|a| s.holdings.get(a).is_some()));
     let mut held = false;
-    let claimed = super::claimjob::claim_job(s, p, bbl, use_, sf, floors, deliver_m, near, &plan, own, &mut held, o.deposit.unwrap_or(0.0), memo);
+    let claimed = super::claimjob::claim_job(s, p, bbl, use_, sf, floors, deliver_m, near, &plan, own, &mut held, o.deposit.unwrap_or(0.0), o.folded, memo);
     let Some(claimed) = claimed else {
         if let Some(js) = s.cityJobs.as_mut() { js.retain(|j| !(j.bbl == bbl && j.startM.0 == start_m)); }
         super::devmonth::cancel_supply_project(s, bbl);
@@ -128,8 +128,8 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
             outcome(s, &lead_of(pl), false); continue;
         }
         let before = s.merged.clone();
-        let kids: Vec<String> = match &pl.assemble { Some(a) if !a.is_empty() && a.iter().all(|k| assembly_free(s, p, k)) => a.clone(), _ => Vec::new() };
-        let land_ov = if kids.is_empty() { None } else { Some(fr::assembled_land_basis(s, p, &mk, &pl.bbl, &kids)) };
+        let kids: Vec<String> = match &pl.assemble { Some(a) if !a.is_empty() && a.iter().all(|k| assembly_free(s, p, &pl.bbl, k)) => a.clone(), _ => Vec::new() };
+        let (land_ov, folded) = if kids.is_empty() { (None, fr::Folded::default()) } else { let (l, f) = fr::assembled_land_basis(s, p, &mk, &pl.bbl, &kids); (Some(l), f) };
         let rec = rec_of(s, p, &pl.bbl);
         let lead = lead_of(pl);
         let fail = |s: &mut GameState, before: Option<JsMap<String>>| { s.merged = before; outcome(s, &lead, false); };
@@ -170,7 +170,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         }
         let go = b_ >= max(w, s_) && {
             let land = match &c { Some(c) if kids.is_empty() => Some(c.price.0), _ => land_ov };
-            let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), ..Default::default() };
+            let o = CityGround { spec: Some(spec), ltc: Some(ltc), firm_id: pl.firmId.as_deref(), land_basis: land, deposit: c.as_ref().map(|c| c.deposit.0), folded: &folded, quiet: false, product: None };
             break_city_ground(s, p, adj, &pl.bbl, &rec, &use_, fl, plate, &o, &mut memo)
         };
         if go {

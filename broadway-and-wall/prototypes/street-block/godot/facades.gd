@@ -335,32 +335,39 @@ static func tex_arrays() -> Dictionary:
 	return out
 
 
-# Linear coating tint and specular, roughness, relative transmission,
-# backing gain. These are art-directed finishes, not measured product data.
+# One spec per coating. Linear transmittance colour, specular, roughness,
+# relative transmission and backing gain. Art direction, not product data.
 const GLAZING := {
-	"low_iron": [Vector3(0.97,1.00,0.99), Vector4(0.74,0.052,1.19,0.52)],
-	"silver": [Vector3(0.96,0.99,1.00), Vector4(1.00,0.054,0.74,0.49)],
-	"blue": [Vector3(0.64,0.86,1.00), Vector4(0.99,0.059,0.71,0.58)],
-	"bronze": [Vector3(1.00,0.76,0.57), Vector4(0.90,0.093,0.68,0.93)],
-	"smoke": [Vector3(0.78,0.82,0.88), Vector4(0.69,0.115,0.56,0.55)],
-	"green": [Vector3(0.69,1.00,0.86), Vector4(0.85,0.078,0.91,0.78)],
-	"gold": [Vector3(1.00,0.76,0.35), Vector4(0.98,0.072,0.53,1.14)],
-	"frost": [Vector3(0.92,0.97,1.00), Vector4(0.72,0.42,0.15,1.28)],
+	"low_iron": [Vector3(0.98,1.00,0.97), Vector4(0.68,0.055,1.13,0.60)],
+	"silver": [Vector3(0.96,0.99,1.00), Vector4(1.00,0.046,0.54,0.98)],
+	"blue": [Vector3(0.57,0.81,1.00), Vector4(0.97,0.060,0.75,0.81)],
+	"bronze": [Vector3(1.00,0.69,0.47), Vector4(0.86,0.085,0.67,0.88)],
+	"smoke": [Vector3(0.77,0.85,0.89), Vector4(0.71,0.097,0.56,0.45)],
+	"green": [Vector3(0.62,0.97,0.84), Vector4(0.85,0.072,0.86,0.74)],
+	"champagne": [Vector3(1.00,0.86,0.65), Vector4(0.98,0.061,0.61,1.04)],
+	"graphite": [Vector3(0.92,0.90,0.87), Vector4(0.63,0.108,0.46,0.42)],
+	"emerald": [Vector3(0.38,0.86,0.70), Vector4(0.79,0.069,0.61,0.59)],
+	"pewter": [Vector3(1.00,0.95,0.87), Vector4(0.80,0.094,0.80,0.72)],
+	"black": [Vector3(0.72,0.74,0.76), Vector4(0.81,0.053,0.34,0.25)],
+	"seafoam": [Vector3(0.76,1.00,0.95), Vector4(0.97,0.060,0.78,0.96)],
 }
+# Related finishes within each architectural design. The centre choice
+# is most frequent. No changes to the facade, frame or player selection.
 const GLASS_BY_DESIGN := {
-	"civic":"bronze", "civic#ash":"silver",
-	"oriel":"low_iron", "oriel#buff":"green",
-	"terraces":"low_iron", "terraces#zinc":"green",
-	"fluted":"bronze", "fluted#steel":"silver",
-	"sculpted":"green", "sculpted#porcelain":"low_iron",
-	"harbor":"blue", "harbor#smoke":"smoke",
-	"veil":"bronze", "veil#aluminum":"silver",
-	"facet":"silver", "facet#pewter":"blue",
-	"exchange":"bronze", "exchange#carbon":"smoke",
-	"prism":"silver", "prism#ink":"blue",
-	"parksouth":"bronze", "parksouth#slate":"green",
-	"screen":"low_iron", "screen#graphite":"smoke",
-	"outrigger":"silver", "outrigger#titanium":"smoke"
+	"terraces":["seafoam","low_iron","pewter"], "terraces#zinc":["seafoam","green","low_iron"],
+	"fluted":["champagne","bronze","pewter"], "fluted#steel":["blue","silver","seafoam"],
+	"sculpted":["seafoam","green","emerald"], "sculpted#porcelain":["silver","low_iron","seafoam"],
+	"harbor":["seafoam","blue","silver"], "harbor#smoke":["graphite","smoke","black"],
+	"veil":["pewter","bronze","champagne"], "veil#aluminum":["low_iron","silver","blue"],
+	"facet":["blue","silver","seafoam"], "facet#pewter":["silver","pewter","smoke"],
+	"exchange":["champagne","bronze","pewter"], "exchange#carbon":["black","graphite","smoke"],
+	"prism":["seafoam","silver","blue"], "prism#ink":["emerald","blue","smoke"],
+	"parksouth":["pewter","bronze","champagne"], "parksouth#slate":["silver","green","emerald"],
+	"screen":["seafoam","low_iron","silver"], "screen#graphite":["black","graphite","smoke"],
+	"outrigger":["blue","silver","seafoam"], "outrigger#titanium":["smoke","pewter","graphite"],
+	"avenue":["green","silver","pewter"], "avenue#blue":["seafoam","blue","smoke"],
+	"madison":["black","smoke","graphite"], "madison#bronze":["graphite","bronze","pewter"],
+	"clinic":["low_iron","silver","seafoam"], "clinic#warm":["low_iron","pewter","champagne"],
 }
 
 # The shared wall material and the table of families: {mat, id: {name -> row index}, info: {name -> row}}.
@@ -373,7 +380,16 @@ static func build_material() -> Dictionary:
 	m.set_shader_parameter("tex_arm", T["arm"])
 	m.set_shader_parameter("tex_avg", T["avg"])
 	m.set_shader_parameter("tex_shutter", load("res://tex/painted_metal_shutter_diff.jpg"))
-	var cols := {"a": [], "b": [], "c": [], "d": [], "e": [], "f": [], "g": [], "optics": [], "coating": []}
+	var cols := {"a": [], "b": [], "c": [], "d": [], "e": [], "f": [], "g": [], "glazing": []}
+	var finishes := GLAZING.keys()
+	assert(finishes.size()==12)
+	var filters := PackedVector3Array()
+	var optics := PackedVector4Array()
+	for finish in finishes:
+		filters.append(GLAZING[finish][0])
+		optics.append(GLAZING[finish][1])
+	m.set_shader_parameter("glass_filters", filters)
+	m.set_shader_parameter("glass_optics", optics)
 	var ids := {}
 	var info := {}
 	for name in FAMS:
@@ -387,11 +403,14 @@ static func build_material() -> Dictionary:
 		cols["e"].append(Vector4(fr.r, fr.g, fr.b, r["rust"]))
 		cols["f"].append(Vector4(r["tex"], r["ts"], r["rc"], r["jit"]))
 		cols["g"].append(Vector4(ac.r, ac.g, ac.b, r["pier"]))
-		var finish: String = GLASS_BY_DESIGN.get(name,"silver")
-		var tint: Vector3 = GLAZING[finish][0]
-		cols["optics"].append(GLAZING[finish][1])
-		# Frosted privacy glass only at the lower apron of residential units.
-		cols["coating"].append(Vector4(tint.x,tint.y,tint.z,1.0 if name.begins_with("terraces") else 0.0))
+		var picks := Vector4.ZERO
+		if GLASS_BY_DESIGN.has(name):
+			for i in 3:
+				picks[i]=finishes.find(GLASS_BY_DESIGN[name][i])
+				assert(picks[i]>=0)
+		# Only apartment terraces have a frosted privacy apron.
+		picks.w=1.0 if name.begins_with("terraces") else 0.0
+		cols["glazing"].append(picks)
 		var pal := []
 		for h in r["pal"]:
 			# the lightest paints and stones held under 0.8 sRGB luminance: whiter walls blow out in sun
@@ -407,8 +426,8 @@ static func build_material() -> Dictionary:
 	m.set_shader_parameter("district_range", Vector2i(ids["bayard"], ids["kent#smoke"]))
 	m.set_shader_parameter("screen_ids", Vector4i(ids["screen"], ids["screen#graphite"], ids["outrigger"], ids["outrigger#titanium"]))
 	m.set_shader_parameter("revival_ids", Vector2i(ids["brick"], ids["brick#tan"]))
-	m.set_shader_parameter("frost_optics", GLAZING["frost"][1])
-	m.set_shader_parameter("frost_tint", GLAZING["frost"][0])
+	m.set_shader_parameter("frost_optics", Vector4(0.72,0.42,0.15,1.28))
+	m.set_shader_parameter("frost_tint", Vector3(0.92,0.97,1.00))
 	for k in cols:
 		assert(cols[k].size() <= 100) # Match family tables in walls.gdshader.
 		while cols[k].size() < 100:

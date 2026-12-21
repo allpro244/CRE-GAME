@@ -19,6 +19,7 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |
 
 ## Landing order
+0. Lost months (claude/months-not-lost, UI clarity): nativeReads.ts, simClient.ts, store.ts. Others stay off those lines until it merges.
 1. Checks: stop main's check runs being cancelled, and repair the regress comparison. Rival lot combining.
 2. Months, Load time, Memory, Responsiveness, UI clarity: as each proves out, small PRs.
 3. Results-changing fixes (Economy, Long games): in batches, after the speed PRs open at that time have landed.

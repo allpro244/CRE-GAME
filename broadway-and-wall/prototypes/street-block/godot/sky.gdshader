@@ -163,7 +163,10 @@ void sky() {
 		// Open patches between cloud banks. Widen the optical transition
 		// at shallow angles so distant clouds resolve into a receding layer.
 		dens -= 0.016 * clear_air;
-		float c = smoothstep(-0.046, 0.098, dens);
+		// A fair-weather sky has a few distinct, sunlit banks. Keep
+		// distant wisps translucent and avoid dark, hard gaps overhead.
+		float fair = 1.0-smoothstep(0.34,0.69,cover);
+		float c = smoothstep(-0.046, 0.098+0.052*fair, dens-0.036*fair);
 		float thick = smoothstep(0.015, 0.17, dens);
 		// Look toward the light for self-shadowing. Leave a cool underside
 		// under dense patches even when the sun is high.
@@ -181,6 +184,7 @@ void sky() {
 				cloud_lit, smoothstep(0.45, 0.95, mu));
 		float rim = smoothstep(0.0,0.11,dens)*(1.0-smoothstep(0.09,0.20,dens));
 		vec3 underside = cloud_shade * mix(0.86,0.58,thick);
+		underside = mix(underside,mix(cloud_shade,c_lit,0.24),0.68*fair);
 		vec3 cc = mix(underside,c_lit*1.16,lit);
 		cc += c_lit*rim*(0.12 + 0.32*pow(max(mu,0.0),5.0))*clear_air;
 		cc = mix(cc, c_lit, (1.0 - thick) * 0.36);   // thin edges catch the light

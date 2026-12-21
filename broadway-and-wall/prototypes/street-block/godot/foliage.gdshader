@@ -11,9 +11,16 @@ uniform float cells = 7.0;
 global uniform float city_season;   // 0 spring .. 0.25 summer .. 0.6 autumn .. 1 bare (atmosphere.gd)
 
 varying vec3 tint;
+varying flat float turn_offset;
+varying float canopy_light;
 
 void vertex() {
 	tint = COLOR.rgb;
+	// Match the distant crown by planting position. Local height is
+	// independent of the orbit camera and stable when a tree is scaled.
+	vec2 origin = MODEL_MATRIX[3].xz;
+	turn_offset = (fract(dot(origin,vec2(0.1831,0.2719)))-0.5)*0.135;
+	canopy_light = smoothstep(2.0,8.5,VERTEX.y);
 }
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -73,14 +80,15 @@ void fragment() {
 	vec3 col = leaf.rgb * tint * (0.78 + 0.42 * sunlit) * (1.0 - 0.18 * core);
 	// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
 	col = mix(col * vec3(1.05, 1.15, 0.7), col, smoothstep(0.0, 0.22, city_season));
-	float turn = smoothstep(0.35, 0.62, city_season + (sunlit - 0.5) * 0.16);
-	vec3 autumn = mix(vec3(0.75, 0.52, 0.1), vec3(0.62, 0.2, 0.06), mix(h1(id * 2.1 + shade), 0.46, cluster));
+	float turn = smoothstep(0.38, 0.63, city_season + turn_offset + (sunlit - 0.5) * 0.10);
+	vec3 autumn = mix(vec3(0.51, 0.35, 0.092), vec3(0.40, 0.16, 0.065), mix(h1(id * 2.1 + shade), 0.46, cluster));
 	col = mix(col, autumn * tint * (0.73 + 0.25 * sunlit) * (1.0 - 0.2 * core), turn);
 	// the lower, inner side of the crown is in its own shade
-	col *= mix(0.7, 1.05, clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
+	float up = (INV_VIEW_MATRIX*vec4(NORMAL,0.0)).y;
+	col *= (0.77+0.23*canopy_light)*(0.85+0.15*up);
 	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * fall);   // bare wood, grey-brown
 	ALBEDO = col;
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.3;
-	BACKLIGHT = vec3(0.25, 0.32, 0.12);
+	BACKLIGHT = mix(vec3(0.105,0.155,0.062), vec3(0.15,0.095,0.038),turn)*(1.0-fall);
 }

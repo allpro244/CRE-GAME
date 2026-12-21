@@ -291,3 +291,26 @@ Repeat of the Rookwich comparison above with revised use eligibility. Continuous
 |Skyline|668,074|1,546|
 
 Both counts fell below the original audit in all five views. At 150 m the reductions were 2.5% for primitives and 30.8% for calls. Checked static closeups of the balcony, both industrial types and Streamline. Verify moving transitions and frame times on Windows hardware. Automatic selection also changed between runs.
+
+## Daylight blocks and service roofs · 20 December 2026
+
+Compared the unmodified 0c52eea game shell with the same generated payload, weather, clock, FOV and camera transform. The owner comparison set is in Daylight-Review.zip with original PNGs, a per-pose CSV and the external replay scene. The review used Godot 4.8, High, Compatibility on llvmpipe, 1024 × 640, month 9, names and moving flows off, parked cars on. Captures follow a single completed draw per pose. These are still-image workload checks. They cannot establish GPU frame times, temporal stability or Forward+ appearance.
+
+The photographic references were industrial Brooklyn and mixed-height blocks in New York and Philadelphia. Grouped bays, parapet returns, equipment access, daylight on adjacent wall planes and the size of repairs relative to the street were the most useful comparisons.
+
+1. Recover mass and material at the map camera. Project window returns from the close-view recess depth, filter masonry, restore the tall Parkstone end stacks and group central piers. The texture cache now measures a grid of linear reflectance samples instead of a single central point.
+2. Break up roof plates according to construction. Use sheet seams, local repairs and runoff aligned to the parapet, smaller cabinets on compact sites and paired service rows on suitable commercial roofs. Rebuilt the four-material packaged unit in Blender, 216 triangles down from 224. Revisited the first pass to reduce roof brightness.
+3. Tackle repetition and pixel noise. Vary leaf timing consistently through distance changes, reduce weed sparkle and filter road sealant by pixel coverage. Preserve normal map controls and existing weather choices.
+4. Gate the change on the 22 Godot checks and the paired captures. The UI clock check requires an actual viewport. The fullscreen and photo-lens checks leave the same single CanvasItem and ObjectDB exit warnings on the baseline.
+
+Kirkbury Neck, seed 1869, natural / hamlet / metropolis. Payload SHA-256 `e746d683cacb026c1ae10a31b68b0489717534cbfbfae6f6f961b1d20dada335`. Orbit inputs use focus east/north, distance, yaw in degrees and pitch offset in radians. All views have a 72° field of view.
+
+| View | Orbit | Light | Calls before → after | Primitives before → after |
+|---|---|---|---:|---:|
+| Industrial | 220,270,92,205,-0.28 | 15:45 fair | 2,608 → 2,609 | 9,569,856 → 9,590,848 |
+| Office block | 107,-64,147,128,-0.14 | 12:30 clear | 3,062 → 3,065 | 9,794,356 → 9,860,380 |
+| District | -30,-53,235,39,0 | 15:00 fair | 3,986 → 3,989 | 12,103,969 → 12,169,801 |
+
+The extra modeled piers and surrounds cost at most three calls across these views. The first seed reported 580,592,562 → 580,661,986 video bytes. Keep the generated end-stack treatment limited to exposed stone elevations. The smaller plant uses existing instancing groups.
+
+Next priority is broad daylight variation across glazed towers, particularly against the waterfront. Validate neighboring-building reflections and camera motion on Forward+ before changing tint or exposure. The software Vulkan runs ended before a usable capture. Repeated civic silhouettes, low-poly conifers, sparse industrial walls and overly broad junctions remain visible. No zoning, generated floor areas, simulation, saved designs or camera defaults were changed.

@@ -1627,8 +1627,10 @@ vec3 glazed_room(Ctx c, vec3 inside, float soft) {
 	}
 	// Let close office shades and partitions read through the coating.
 	// Return to the original daylight average as floors merge.
-	float contrast = mix(mix(0.91,0.30,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
-	return mix(vec3(0.20),inside,contrast*(1.0-0.85*soft));
+	// The horizontal slab can be subpixel while a suite still spans
+	// several pixels. Preserve shade contrast until the suite itself fades.
+	float contrast = mix(mix(0.91,0.61,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
+	return mix(vec3(0.20),inside,contrast*(1.0-0.38*soft));
 }
 
 // Ray samples in front of the room box give desks and furniture parallax.
@@ -2593,6 +2595,7 @@ void fragment() {
 		base = mix(base,COLOR.rgb*grain,0.85);
 	}
 	vec3 arm = texture(tex_arm, tuv).rgb;
+	vec2 wall_pixel = max(fwidth(m),vec2(0.001));
 	int li = int(layer);
 	if (li == 7) {
 		// dressed ashlar (limestone, brownstone): the photo's courses read as logs, so its grain
@@ -2608,26 +2611,29 @@ void fragment() {
 		float bid = hash(vec2(floor(bx), crs) + c.seed * 13.0);
 		base = COLOR.rgb * mix(1.0, clamp(lum(tex) / max(lum(tex_avg[7]), 0.04), 0.5, 1.5), c.fitted ? 0.07 : 0.25);   // the family's stone, the photo's grain only faintly
 		float bed = hash(vec2(crs,c.seed*19.0));
-		float tone = (bid-0.5)*(0.115+0.075*c.wear);
-		base *= vec3(1.0+tone,1.0+tone*0.89,1.0+tone*0.74)*(0.965+0.07*bed);
+		float courses = 1.0-smoothstep(0.22,0.85,wall_pixel.y/ch);
+		float blocks = courses*(1.0-smoothstep(0.25,0.90,wall_pixel.x/bl));
+		float tone = (bid-0.5)*(0.115+0.075*c.wear)*blocks;
+		base *= vec3(1.0+tone,1.0+tone*0.89,1.0+tone*0.74)*(1.0+0.07*(bed-0.5)*courses);
 		float jx = min(fract(bx), 1.0 - fract(bx)) * bl, jy = min(fract(m.y / ch), 1.0 - fract(m.y / ch)) * ch;
-		float j = min(jx, jy);
-		if (c.fitted) {
-			// Honed stone with flush, colour-matched mortar. Integrate the
-			// narrow joint across a screen pixel before it becomes subpixel.
-			vec2 pixel = max(fwidth(m), vec2(0.001));
-			vec2 radius = 0.5 * pixel;
-			vec2 d = vec2(jx,jy);
-			vec2 joint = clamp((min(d+radius,vec2(0.003))-max(d-radius,vec2(-0.003)))/pixel,vec2(0.0),vec2(1.0));
-			base *= 1.0 - max(0.085 * joint.x, 0.14 * joint.y);
-		} else if (j < 0.008) base *= 0.6;
-		else if (j < 0.02 && jy < jx && fract(m.y / ch) < 0.5) base *= 1.06;   // the arris under each joint catches the sky
+		// Integrate the actual joint width before the course goes subpixel.
+		float radius = c.fitted ? 0.003 : 0.008;
+		float vertical = mix(2.0*radius/bl,strip_coverage(jx,radius,wall_pixel.x),blocks);
+		float horizontal = mix(2.0*radius/ch,strip_coverage(jy,radius,wall_pixel.y),courses);
+		if (c.fitted) base *= 1.0-max(0.085*vertical,0.14*horizontal);
+		else {
+			float lip = strip_coverage(jy-0.014,0.006,wall_pixel.y)*courses;
+			base *= 1.0-0.4*(vertical+horizontal-vertical*horizontal)
+				+ 0.06*lip*step(fract(m.y/ch),0.5);
+		}
 	}
 	if (li == 0 || li == 1 || li == 2 || li == 5 || li == 11) {
 		// every brick fired a little differently: lighter, darker, a little redder or browner
 		vec2 bc = vec2(m.x / 0.215 + 0.5 * mod(floor(m.y / 0.067), 2.0), m.y / 0.067);
 		float bh = hash(floor(bc) + c.seed * 31.0);
-		base *= vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
+		float resolve = 1.0-smoothstep(0.30,0.95,max(wall_pixel.x/0.215,wall_pixel.y/0.067));
+		vec3 fired = vec3(0.9 + 0.2 * bh, 0.9 + 0.18 * fract(bh * 7.3), 0.9 + 0.16 * fract(bh * 3.1));
+		base *= mix(vec3(1.0,0.99,0.98),fired,resolve);
 	}
 	float grime = 0.3 + 0.6 * c.wear;
 	float big = wall_noise(vec2(m.x * 0.11 + c.seed * 37.0, m.y * 0.09 + c.seed * 13.0));
@@ -2772,6 +2778,15 @@ void fragment() {
 		if (c.fl == attic && attic >= 3.0 && c.seed < 0.7) { c.y0 = c.y1 - (c.y1 - c.y0) * 0.55; if (c.lint != L_NONE) c.lint = L_FLAT; }
 	}
 
+	// A masonry roof line can fall halfway through a nominal storey.
+	// Keep a short attic window if it fits, otherwise leave a solid frieze.
+	// Never move the openings under fitted stone or applied ornament.
+	if (tiered && c.fl>=1.0 && !c.fitted && c.ornament==0 && c.kind!=K_CASTIRON && c.kind!=K_TERRA) {
+		float head = top - 1.16 - c.fl*c.fh;
+		c.y1 = min(c.y1,max(head,c.y0));
+		c.body = c.body && c.y1-c.y0>=0.78;
+	}
+
 	// Retain filtered glass area. Recovering it from mixed roughness
 	// below rejects partially covered lites along the edges of a pier.
 	float punched_glass = 0.0;
@@ -2871,6 +2886,36 @@ void fragment() {
 			float light_share = mix(lit_room,c.occ*(0.55+0.4*c.occ),avg);
 			room_light = transmitted(c,vec3(mix(0.12,0.55,blind)),light_share);
 			g = FD.rgb * mix(0.25,c.office_use ? 0.225 : 0.18,blind);
+		}
+		// At map distance the close reveal geometry is smaller than a
+		// pixel. Project the recessed lite onto the face and integrate its
+		// overlap with the rough opening. A jamb stays on the camera side
+		// of the recess and changes sides when the player orbits the block.
+		if (!factory && !curtain && c.shape==W_RECT && !c.fitted && c.ornament==0 &&
+			c.kind!=K_MIDC && c.kind!=K_RIBBON && c.kind!=K_PRECAST && c.kind!=K_MODERNE) {
+			// Use the same family-specific depth as the close room ray.
+			float inset = c.FB.w;
+			vec2 shift = clamp(c.d.xy/c.d.z*inset,vec2(-0.85),vec2(0.85));
+			vec2 half_open = vec2(c.hw,(c.y1-c.y0)*0.5);
+			vec2 inner = max(vec2(0.0),half_open-0.5*abs(shift)-0.045);
+			vec2 centre = vec2(qx,c.py-0.5*(c.y0+c.y1))+shift*0.5;
+			float lite = strip_coverage(centre.x,inner.x,pixel_x)*strip_coverage(centre.y,inner.y,pixel_y);
+			float reveal = clamp(1.0-lite/max(mask,0.001),0.0,1.0)*(1.0-avg);
+			float shade = c.unobstructed ? 0.0 : mix(roller_fraction(c.r),0.4,avg);
+			if (c.kind==K_CONTEMP) {
+				// Keep the two-light sash and the suite's roller visible
+				// through the switch from parallax to area coverage.
+				float bar = c.FB.y==2.0 ? strip_coverage(qx+shift.x,0.028,pixel_x) : 0.0;
+				float hem = c.py+shift.y-mix(c.y1,c.y0,shade);
+				float fabric = step(0.001,shade)*smoothstep(-0.5*pixel_y,0.5*pixel_y,hem);
+				g += vec3(0.044,0.041,0.035)*mix(fabric,shade,avg);
+				g = mix(g,c.frame*0.5,bar*(1.0-avg));
+			}
+			float jamb = mix(0.29,0.56,step(centre.y,0.0));
+			vec3 lining = mix(c.wall*jamb,c.frame*0.41,0.43);
+			g = mix(g*mix(0.66,1.18,shade),lining,reveal);
+			room_light *= 1.0-reveal;
+			punched_glass *= 1.0-reveal;
 		}
 		vec3 wavg = (c.kind == K_RIBBON || c.kind == K_MIDC) ? mix(c.wall, c.accent, 0.3 * avg) : c.wall;
 		if (fluted && c.shape == W_RECT) {
@@ -2990,7 +3035,7 @@ void fragment() {
 			if (!bronze_wall(c) && !c.smoked_lite && !c.clear_lite) {
 				F.alb = mix(F.alb,FD.rgb*0.255+vec3(0.009),0.72*soft);
 			}
-			F.alb *= mix(0.63,1.0,smoothstep(0.0,0.65,lum(interior)));
+			F.alb *= mix(0.55,1.13,smoothstep(0.0,0.59,lum(interior)));
 			F.emi = transmitted(c,interior,litk*(1.0-0.45*soft)) * mask * (1.0-framing);
 			if (c.smoked_lite) F.emi *= 0.48;
 			F.alb *= mix(1.0,backing_gain(c,pixel_x),soft);

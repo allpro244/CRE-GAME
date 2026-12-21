@@ -1,6 +1,6 @@
 # With a display, run Godot --rendering-method gl_compatibility --resolution
 # 640x400 --path PROJECT --script /absolute/path/to/check-window-daylight.gd.
-# No sky probe or height field is bound. Only the room lighting can vary.
+# First isolate the room from the environment. Then bind a narrow nearby facade.
 extends SceneTree
 
 const World = preload("res://world.gd")
@@ -46,7 +46,7 @@ func run() -> void:
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	camera.size=maxf(52,110.0*root.size.y/root.size.x)
 	root.add_child(camera)
-	camera.position=Vector3(52,21,70)
+	camera.position=Vector3(52,21,350)
 	var clear := await capture(1.0,0.0,0.8)
 	var probes := await capture(1.0,0.56,0.8)
 	var cloud := await capture(0.0,0.0,0.8)
@@ -57,4 +57,32 @@ func run() -> void:
 		quit(1)
 		return
 	print("PASS clear and cloud differ, probe weight leaves rooms alone, overcast ignores sun azimuth")
+	# A 4 m deep building across a narrow alley falls before the old
+	# 10 m + normal offset sample. Hold its height and layout fixed.
+	# Only its reflected paint can change when we exchange the materials.
+	var field := World.ReflectionField.new(Rect2(-20,-64,144,128))
+	var strip := World._ring2([[-10,-8],[116,-8],[116,-4],[-10,-4]])
+	var grid := World.ReflectionField.bay_grid(strip,world.style_info.madison)
+	var images := []
+	for paint in [Color(0.8,0.2,0.12),Color(0.12,0.2,0.8)]:
+		field.replace("across",[[strip,48.0,paint,grid]])
+		field.flush()
+		wall.set_shader_parameter("city_heights",field.texture)
+		wall.set_shader_parameter("city_bays",field.grid_texture)
+		wall.set_shader_parameter("field_bounds",Vector4(-20,-64,144,128))
+		wall.set_shader_parameter("field_texel",field.texel)
+		images.append(await capture(1.0,0.92,-0.8))
+	var changed := 0
+	var pixels: int = images[0].get_width()*images[0].get_height()
+	for y in images[0].get_height():
+		for x in images[0].get_width():
+			var a: Color = images[0].get_pixel(x,y)
+			var b: Color = images[1].get_pixel(x,y)
+			if a.r>b.r+0.01 and b.b>a.b+0.01: changed+=1
+	print("Nearby reflected finish visible on ",changed," of ",pixels," pixels")
+	if changed<pixels*0.01:
+		push_error("Near street disappeared from the reflective office glazing")
+		quit(1)
+		return
+	print("PASS nearby wall paint changes reflection with the height field held fixed")
 	quit()

@@ -100,7 +100,11 @@ pub fn holder_id_of(tier: HolderTier, i: usize) -> String {
 
 /// buildRegister: pure in (parcels, seed, mix).
 pub fn build_register(parcels: &JsMap<ParcelRecord>, seed: f64, mix: &[Vec<f64>; 3]) -> Vec<Holder> {
-    let built = parcels.0.iter().filter(|(_, p)| is_building(p)).count() as f64;
+    build_from_count(building_count(parcels), seed, mix)
+}
+
+fn build_from_count(built: usize, seed: f64, mix: &[Vec<f64>; 3]) -> Vec<Holder> {
+    let built = built as f64;
     let n = counts(built);
     let mut out = Vec::new();
     let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -150,28 +154,38 @@ fn land_tier_of(rec: &ParcelRecord, r: f64) -> HolderTier {
 pub struct Reg { pub holders: Vec<Holder>, all: [Vec<usize>; 3], dirt: [Vec<usize>; 3] }
 
 thread_local! {
+    static BUILT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static REG: RefCell<Option<(Vec<u64>, std::rc::Rc<Reg>)>> = const { RefCell::new(None) };
 }
 
-/// registerMix as the game froze it (s.registerMix). A state with none is not one the month makes.
-fn frozen_mix(s: &GameState) -> [Vec<f64>; 3] {
-    let m = s.registerMix.as_ref().expect("owners: no registerMix on the state (a bare state's mix is not ported)");
-    TIERS.map(|t| m.get(t.as_str()).map_or_else(Vec::new, |v| v.iter().map(|x| x.0).collect()))
+// Only the immutable loaded parcel table has a lifetime tied to forget_table.
+// Creation and tests can pass independent tables with the same lot count.
+pub(super) fn forget_table() { BUILT.set(None); }
+
+fn building_count(parcels: &JsMap<ParcelRecord>) -> usize {
+    let count = || parcels.0.iter().filter(|(_, p)| is_building(p)).count();
+    let loaded = crate::state::PARCELS.with(|p| p.borrow().as_ref().is_some_and(|t| std::ptr::eq(t, parcels)));
+    if !loaded { return count(); }
+    if let Some(n) = BUILT.get() { return n; }
+    let n = count();
+    BUILT.set(Some(n));
+    n
 }
 
 /// baseRegister: the hash-derived register alone, memoised on the town and the mix.
 pub fn base_register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> std::rc::Rc<Reg> {
-    let mix = frozen_mix(s);
-    let built = parcels.0.iter().filter(|(_, p)| is_building(p)).count();
-    // the key: the seed, the lots, the buildings and the mix, as numbers. It was these as text, formatted at every
-    // call (~3% of a late month; CPU_USE_REPORT.md). Two numbers JavaScript prints alike are alike here: -0 as 0,
-    // every NaN as one, so the memo answers exactly when the text key did.
+    let m = s.registerMix.as_ref().expect("owners: no registerMix on the state (a bare state's mix is not ported)");
+    let mix = TIERS.map(|t| m.get(t.as_str()).map_or(&[][..], |v| v.as_slice()));
+    let built = building_count(parcels);
+    // Compare borrowed rows on hits. Keep the original key including JS zero/NaN semantics.
     let canon = |x: f64| if x == 0.0 { 0 } else if x.is_nan() { f64::NAN.to_bits() } else { x.to_bits() };
-    let mut key: Vec<u64> = vec![canon(s.seed.0), parcels.0.len() as u64, built as u64];
-    for r in &mix { key.push(r.len() as u64); key.extend(r.iter().map(|x| canon(*x))); }
+    let key = || [canon(s.seed.0), parcels.0.len() as u64, built as u64].into_iter()
+        .chain(mix.iter().flat_map(|r| std::iter::once(r.len() as u64).chain(r.iter().map(|x| canon(x.0)))));
     REG.with(|c| {
-        if let Some((k, r)) = c.borrow().as_ref() { if *k == key { return r.clone(); } }
-        let holders = build_register(parcels, s.seed.0, &mix);
+        if let Some((k, r)) = c.borrow().as_ref() { if k.iter().copied().eq(key()) { return r.clone(); } }
+        let key = key().collect();
+        let owned = mix.map(|r| r.iter().map(|x| x.0).collect());
+        let holders = build_from_count(built, s.seed.0, &owned);
         let mut all: [Vec<usize>; 3] = Default::default();
         for (i, h) in holders.iter().enumerate() { all[TIERS.iter().position(|t| *t == h.tier).unwrap()].push(i); }
         let dirt = [0, 1, 2].map(|t| {

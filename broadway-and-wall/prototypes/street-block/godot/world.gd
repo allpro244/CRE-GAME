@@ -411,6 +411,13 @@ var _alternates := {}
 var _pools := {}
 const SPECIALISTS := FAC.SPECIALISTS
 
+static func _family_levels(floors: int, height: float) -> int:
+	# A tall shop floor is still one occupied storey. A short wing of a
+	# stepped building follows the complete envelope.
+	var levels := maxi(1,roundi(height/FLOOR_M)) if height>0 else floors
+	if floors>0 and absi(floors-levels)<=1: levels=floors
+	return levels
+
 func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco: String, height := -1.0) -> String:
 	if deco != "":
 		return FAC.DEFAULT_FAMILY
@@ -418,10 +425,7 @@ func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco:
 		for key in FAC.FAMS:
 			if "#" in key:
 				_alternates[key.get_slice("#",0)] = key
-	# A tall shop floor is still one occupied storey. A short wing of a
-	# stepped building follows the complete envelope.
-	var levels := maxi(1,roundi(height/FLOOR_M)) if height>0 else floors
-	if floors>0 and absi(floors-levels)<=1: levels=floors
+	var levels := _family_levels(floors,height)
 	var cohort := "%s/%d/%d" % [cls,year,levels]
 	if not _pools.has(cohort):
 		var choices := []
@@ -453,6 +457,119 @@ func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco:
 		paint=fposmod(_h(bbl.left(6)+":supplier")+lot*0.438,1.0)
 	var family: String = pool[floori(front*pool.size())]
 	return _alternates.get(family,family) if paint<0.5 else family
+
+
+# Only the city's initial stock has a neighbourhood. Build Desk previews and
+# deliveries still share _family with streetFacade. Never consult this index
+# when resolving a player's project, even on a redeveloped lot.
+var _block_families := {}
+
+func _stock_family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String, height: float) -> String:
+	if deco=="" and _block_families.has(bbl): return _block_families[bbl]
+	return _family(cls,year,floors,tone,bbl,deco,height)
+
+
+# Estimate frontage on the principal ground volume, not across the setback
+# or along a common property line. The face nearest a free edge wins. On
+# corners prefer the longer display front within the same setback band.
+static func _stock_front(r: PackedVector2Array, lot: PackedVector2Array, sides: Dictionary) -> float:
+	var width := 0.0
+	var best := INF
+	for i in lot.size():
+		var a := lot[i-1]; var b := lot[i]
+		if sides.has(Vector4(b.x,b.y,a.x,a.y)): continue
+		var dir := (b-a).normalized()
+		for j in r.size():
+			var edge := r[j]-r[j-1]
+			var length := edge.length()
+			if length<3.6 or edge.dot(dir)<length*0.94: continue
+			var mid := (r[j]+r[j-1])*0.5
+			var setback := floorf(mid.distance_to(Geometry2D.get_closest_point_to_segment(mid,a,b)))
+			if setback<best or (setback==best and length>width):
+				best=setback
+				width=length
+	return width
+
+
+static func _front_penalty(key: String, width: float, use: String) -> int:
+	if width<=0: return 0
+	# Row houses, grouped podium bays and loading aprons have different
+	# scales. For other walls avoid compressing a pattern below three bays.
+	match key:
+		"federal","italianate": return 2 if width>12.0 else 0
+		# A commercial Queen Anne block has continuous shops below the
+		# oriel, without the residential stoop or single-house rhythm.
+		"queenanne": return 2 if use!="retail" and width>12.0 else 0
+		"podium": return 2 if width<15.75 else 0
+		"distribution","ind4","flex": return 2 if width<13.8 else 0
+		"prism": return 2 if width<10.0 else 0
+	return 1 if width<2.5*float(FAC.FAMS[key].get("bay",FAC.BASE.bay)) else 0
+
+
+func _plan_block_families() -> void:
+	_block_families.clear()
+	var sides := {}
+	var adjacent := {}
+	var reserved := {}
+	for p in P.get("parcels",[]):
+		var id := str(p.bbl)
+		var lot: PackedVector2Array = lot_ring.get(id,PackedVector2Array())
+		if id=="" or lot.size()<3: continue
+		# Opposite traversals of a complete survey edge. Corner contact,
+		# consecutive lot numbers and buildings across a road don't count.
+		lot=_ccw(lot)
+		adjacent[id]=[]
+		for i in lot.size():
+			var a := lot[i-1]; var b := lot[i]
+			if a.distance_squared_to(b)<4: continue
+			var other: String = sides.get(Vector4(b.x,b.y,a.x,a.y),"")
+			if other!="" and other!=id:
+				adjacent[id].append(other)
+				adjacent[other].append(id)
+			sides[Vector4(a.x,a.y,b.x,b.y)]=id
+		if p.get("product","")!="" or p.has("design") or p.has("signature") or landmark_bbls.has(id):
+			reserved[id]=true
+	var ground := {}
+	for b in P.get("buildings",[]):
+		var id := str(b.bbl)
+		if reserved.has(id) or not adjacent.get(id) or b.deco!="" or b.base>0.5: continue
+		var ring := _ring2(b.ring)
+		if ring.size()<3: continue
+		if ground.has(id) and _area(ground[id].ring)>=_area(ring): continue
+		ground[id]={"volume":b,"ring":ring}
+	for id in ground:
+		var b: Dictionary = ground[id].volume
+		_block_families[id]=_family(b.cls,b.year,b.floors,b.tone,id,"",_top_of(b))
+	# Resolve both sides against their actual neighbours, including those
+	# yet to be visited. A fixed order makes cell loading and rebuilding inert.
+	var ids := ground.keys()
+	ids.sort()
+	for id in ids:
+		var nearby := []
+		for other in adjacent[id]:
+			if _block_families.has(other): nearby.append(_block_families[other].get_slice("#",0))
+		if nearby.is_empty(): continue
+		var b: Dictionary = ground[id].volume
+		var levels := _family_levels(b.floors,_top_of(b))
+		var pool: Array = _pools.get("%s/%d/%d" % [b.cls,b.year,levels],[])
+		var current: String = _block_families[id]
+		var key := current.get_slice("#",0)
+		if key not in pool or pool.front()==pool.back(): continue
+		var width := _stock_front(_ccw(ground[id].ring),_ccw(lot_ring[id]),sides)
+		var best := _front_penalty(key,width,b.cls)*3 + nearby.count(key)
+		if best==0: continue
+		# Reselect strictly inside the original use / era / height cohort,
+		# preserving its weighting and the lot's existing paint choice.
+		var choices := []
+		for option in pool:
+			var cost := _front_penalty(option,width,b.cls)*3 + nearby.count(option)
+			if cost<best:
+				best=cost
+				choices.clear()
+			if cost==best: choices.append(option)
+		if key in choices: continue
+		var pick: String = choices[floori(_h(id+":frontage")*choices.size())]
+		_block_families[id]=_alternates.get(pick,pick) if "#" in current else pick
 
 
 # Four per-building random numbers (r, g, b, a); _volume turns them into colours from the family's palette.
@@ -811,7 +928,7 @@ func _ornament(mb: MB, p: Vector2, e: Vector2, base: float, top: float, roofed: 
 		_metropolitan(mb,p,t,length,count,start,top,wall,trim,accent,roofed)
 		return
 	if style=="beaux":
-		_boulevard(mb,p,t,length,count,start,top,wall,trim,roofed,fam)
+		_boulevard(mb,p,t,length,count,start,top,trim)
 		return
 	for j in count+1:
 		var edge := j==0 or j==count
@@ -906,13 +1023,12 @@ func _metropolitan(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: f
 				_relief(mb,p,t,x+i*pitch*0.19,0.045,top+0.05,h-0.24,0.38,brass)
 			_relief(mb,p,t,x,pitch,h-0.14,h,0.39,trim,1)
 
-func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: float,top: float,wall: Color,trim: Color,roofed: bool,fam: String) -> void:
+func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: float,top: float,trim: Color) -> void:
 	var axis := Vector3(t.x,0,-t.y)
 	var n := Vector3(t.y,0,t.x)
 	var b := width/count
 	var iron := _lin("222726")
 	iron.a=0.0
-	var slate := _lin("638881" if fam=="beaux" else "374054")
 	for y in range(ceili(start/FLOOR_M),roundi(top/FLOOR_M)):
 		var z := y*FLOOR_M
 		var full := y==1 or z+FLOOR_M>=top-0.1
@@ -948,7 +1064,20 @@ func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: floa
 			elif not full:
 				_relief(mb,p,t,x,b*0.68,z+3.17,z+3.32,0.25,trim,2)
 				_relief(mb,p,t,x,0.29,z+3.02,z+3.33,0.28,trim,1)
-	if not roofed: return
+
+
+# Dormers belong to an actual sloping face. Flat roofs, lower tiers and
+# failed insets must never grow an isolated row of window hoods.
+func _dormers(mb: MB,p: Vector2,edge: Vector2,top: float,h: float,run: float,fam: String,slate: Color) -> void:
+	var count := floori(edge.length()/style_info[fam].bay)
+	if count<1 or h<3.0: return
+	var t := edge.normalized()
+	var b := edge.length()/count
+	var axis := Vector3(t.x,0,-t.y)
+	var n := Vector3(t.y,0,t.x)
+	var iron := _lin("222726")
+	iron.a=0.0
+	var trim: Color = mb.desk_trim if mb.desk_trim.a>0 else style_info[fam].trim
 	for j in count:
 		var x := (j+0.5)*b
 		var a := p+t*x
@@ -972,7 +1101,7 @@ func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: floa
 			_bar(mb,center+d+n*0.06,center+e+n*0.06,0.078,iron)
 		if j>0:
 			var seam := c-axis*b*0.5
-			_bar(mb,seam,seam+up*3.7-n*1.52,0.048,iron)
+			_bar(mb,seam,seam+up*h-n*run,0.048,iron)
 
 
 # Projected trim around the residential door. Dimensions follow the shader's
@@ -1059,7 +1188,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+	if part in ["CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
@@ -1075,7 +1204,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	# halfway up a tall building when the camera is at the kerb.
 	if reach>0 and part.begins_with("Boulevard"):
 		reach=reach*0.52+node.multimesh.get_aabb().size.length()*0.5
-	var period := part in ["RetailTray","FlexPortal","GardenPorch","DockStripe","Walkway","Brow","DropOff"] or part in DISTRICT_PARTS or part.begins_with("PW") or part.begins_with("IND")
+	var period := part in ["MillColumn","LoggiaPost","LoggiaBrow","ShopHood","LoftPanel","SunShelf","RetailTray","FlexPortal","GardenPorch","DockStripe","Walkway","Brow","DropOff"] or part in DISTRICT_PARTS or part.begins_with("PW") or part.begins_with("IND")
 	if reach>0.0 and (period or part in TOWER_PARTS):
 		var large := period or part in ["ParkCase","GridReveal","VaultLiner","VaultLegs","PetalSill","FoldEdge","DiagridNode","FacetFin","RoofFins","RoofVent","HarborTransom","BronzeCap","StoneMarquee","CableMarquee"]
 		reach = {"high":550.0,"max":650.0,"extreme":750.0,"ultra":850.0}.get(finish_quality,550.0)
@@ -1188,12 +1317,12 @@ void fragment() {
 
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
-		for library in ["neighborhood","cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","shaft_details"]:
+		for library in ["neighborhood","cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","shaft_details","midrise"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if library in ["neighborhood","district","terraced_plant","skyline","high_plant","shaft_details"] or child.name in ["PW5","PWCityDeck1"]:
+				if library in ["neighborhood","district","terraced_plant","skyline","high_plant","shaft_details","midrise"] or child.name in ["PW5","PWCityDeck1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -1475,6 +1604,85 @@ func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 
 
 # Origin is on the outside face. All lengths are fitted between corners.
+static func _framed_bays(bays: int, vault: bool) -> Array:
+	if bays<4: return []
+	return [1,bays-3] if bays>=8 and vault else [floori((bays-2)*0.5)]
+
+
+# The same bay grid and metre datum as the wall shader. Work in complete
+# bays and keep finishes above shops, lobbies and the current wing's base.
+func _midrise_face(fam: String, p: Vector2, e: Vector2, base: float, top: float, ground: int,
+		roof: bool, wall: Color, trim: Color, seed: float) -> void:
+	var key := fam.get_slice("#",0)
+	if key not in ["brick","roman","ind1","ind2","vault","clinic","veil","podium"]: return
+	var length := e.length()
+	var bays := floori(length/style_info[fam].bay)
+	if bays<2: return
+	var t := e/length
+	var span := length/bays
+	var start := maxf(base,FLOOR_M)
+	if ground==G_LOBBY and top>4.0*FLOOR_M: start=2.0*FLOOR_M
+	var high := top-0.14
+	if high-start<2.0: return
+	var first := ceili((start-0.001)/FLOOR_M)
+	var last := floori((top+0.001)/FLOOR_M)
+	match key:
+		"brick":
+			# Frame paired end rooms, leaving the stair window in the
+			# centre. A wider block can carry two shallow stepped gables.
+			if bays<5 or top-start<6.0: return
+			var tone := wall.lerp(trim,0.12).linear_to_srgb()
+			var groups := [1,bays-3] if bays>=8 and seed<0.62 else [floori((bays-2)*0.5)]
+			for j in groups:
+				for k in [j,j+2]:
+					var at := p+e*(float(k)/bays)
+					_finish("CourtPier",g3(at.x,at.y,start),t,1.0,top-start,tone)
+				if roof:
+					var at := p+e*((float(j)+1.0)/bays)
+					_finish("CourtGable",g3(at.x,at.y,top-0.22),t,span*2.14,1.0,tone)
+		"roman","ind1","ind2":
+			if key!="roman" and ground==G_LOADING: return
+			# Paired factory bays retain the steel frame on conversions.
+			# On the arched loft front, break below the upper arcade.
+			if key!="roman":
+				for j in range(1,bays,2):
+					var at := p+e*(float(j)/bays)
+					_finish("MillColumn",g3(at.x,at.y,start),t,1.0,high-start)
+			var stride := 2 if key=="roman" else 1
+			for j in bays:
+				var at := p+e*((j+0.5)/bays)
+				for f in range(first+1,mini(last,12),stride):
+					_finish("LoftPanel",g3(at.x,at.y,f*FLOOR_M),t,span,1.0)
+		"veil","clinic":
+			# A continuous brise-soleil on the clinic. Banks of shorter
+			# shelves set between alternating vertical screen supports.
+			var clinic := key=="clinic"
+			var coating := Color("a59478") if fam=="clinic#warm" else Color("8798a5")
+			if not clinic: coating=trim.linear_to_srgb().lerp(Color("aba797"),0.32)
+			var groups := 1 if clinic else maxi(1,roundi(bays/5.0))
+			for j in groups:
+				var left := roundi(float(j)*bays/groups)
+				var right := roundi(float(j+1)*bays/groups)
+				var at := p+e*(0.5*(left+right)/bays)
+				var width := (right-left)*span
+				if not clinic:
+					var edge := p+e*((left+0.05)/bays)
+					_finish("LoggiaPost",g3(edge.x,edge.y,start),t,0.62,high-start,coating)
+				for f in range(first+1+(j%2),last,1 if clinic else 2):
+					_finish("SunShelf",g3(at.x,at.y,f*FLOOR_M-0.22),t,width,1.0,coating)
+		"vault","podium":
+			if bays<4: return
+			var vault := key=="vault"
+			var tone := wall.lerp(Color(0.68,0.64,0.58),0.56 if vault else 0.25).linear_to_srgb()
+			for j in _framed_bays(bays,vault):
+				for k in [j,j+2]:
+					var at := p+e*(float(k)/bays)
+					_finish("LoggiaPost",g3(at.x,at.y,start),t,1.2,high-start,tone)
+				var at := p+e*((float(j)+1.0)/bays)
+				for f in range(first+2,last+1,2 if vault else 3):
+					_finish("LoggiaBrow",g3(at.x,at.y,f*FLOOR_M-0.31),t,span*2+0.48,1.0,tone)
+
+
 func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float, door: float, ground: int, roof: bool, paint: Color, seed: float) -> void:
 	var length := e.length()
 	if length<2.8: return
@@ -1490,7 +1698,11 @@ func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float,
 			for j in n:
 				var at := p+e*((j+0.5)/n)
 				var sign := color if j%3 else Color("e0bd89")
-				_finish("RetailTray",g3(at.x,at.y,minf(top-0.24,3.22)),t,length/n/6,1,sign)
+				var y := minf(top-0.46,3.22)
+				if n>1 and (j+floori(seed*5))%3==0 and seed<0.75:
+					_finish("ShopHood",g3(at.x,at.y,y-0.19),t,length/n,1,sign)
+				else:
+					_finish("RetailTray",g3(at.x,at.y,y),t,length/n/6,1,sign)
 		"garden":
 			if door>=2.1 and length-door>=2.1 and top>=3.55:
 				_finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
@@ -1504,6 +1716,11 @@ func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float,
 				var at := p+e*((j+0.5)/n)
 				_finish("DockStripe",g3(at.x,at.y,top-0.26),t,length/n/9.2,1,color)
 		"podium":
+			if ground==G_SHOP and length>=6.0:
+				var shops := maxi(1,roundi(length/(5.6+seed*2)))
+				for j in shops:
+					var at := p+e*((j+0.5)/shops)
+					_finish("ShopHood",g3(at.x,at.y,3.05),t,length/shops*0.94,1,color)
 			var foot := maxf(base,FLOOR_M)
 			if top<foot+1.0: return
 			if base<0.5: _finish("Transfer",g3(center.x,center.y,foot),t,length,1,color)
@@ -2128,7 +2345,7 @@ func _city_terraces(mb: MB, p: Vector2, step: Vector2, bays: int, top: float, ti
 	var split := bays>=8 and tint.g<0.5
 	var slab := trim.lerp(_lin("e5e1d8"),0.65)
 	var width := maxi(2,floori((bays-2)/3.0)) if split else ceili(bays*0.56)
-	for f in range(2,floori((top-2.4)/FLOOR_M)+1):
+	for f in range(2,floori((top-2.4)/FLOOR_M)+1,2 if top>45.0 else 1):
 		var offset := (floori(f/2.0)+int(tint.b*2))%2
 		var start := 1 if split else floori((bays-width-1)*0.5)+offset
 		var end := start+width
@@ -2366,6 +2583,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	var wc: Color = pal[int(tint.r * pal.size()) % pal.size()]
 	var warm := 0.94 + 0.12 * tint.b
 	wc = Color(wc.r * k * warm, wc.g * k, wc.b * k / warm)
+	# Less uniform fired clay on long pre-war apartment fronts. Carry
+	# the same blend into the piers and the reflection field.
+	if fam=="brick" or fam=="podium":
+		wc=wc.lerp(_lin("65594f"),0.20+0.36*tint.a)
 	var tc: Color = si["trim"]
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
@@ -2587,12 +2808,14 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var style_key := fam.get_slice("#",0)
 		if street[i] and not party[i] and not slab:
 			_neighborhood(style_key,p,e,base,top,door_at,g,is_roof and final_tier,bc,tint.b)
+			if not balconies and not loggias and not rounded and (vid>=0 or player_windows):
+				_midrise_face(fam,p,e,base,top,g,is_roof and final_tier,wc,bc,tint.b)
 		# Both generated and player-built Harbor walls. Recessed sections
 		# have already returned above. Skip party walls and balcony fronts.
 		if style_key=="harbor" and street[i] and not party[i] and not gallery and not balconies and (vid>=0 or player_windows):
 			_harbor_mullions(p,e,base,top,fam)
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
-				and float(top_of_bbl.get(bbl,top))>=42.0 and (style_key in ["avenue","waffle","exchange"] or (style_key=="breuer" and office and bbl!="")):
+				and float(top_of_bbl.get(bbl,top))>=4*FLOOR_M and (style_key in ["avenue","waffle","exchange"] or (style_key=="breuer" and office and bbl!="")):
 			var tower := float(top_of_bbl.get(bbl,top))>=85.0
 			_shaft_piers(p,e,base,top,fam,tower)
 			if tower and style_key=="avenue":
@@ -2600,7 +2823,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] and style_key=="parksouth" and float(top_of_bbl.get(bbl,top))>45.0:
 			_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
 		# Keep the terrace family on the lower floors of a stepped plate.
-		var stepped_deck: bool = vid>=0 and not player_windows and base<0.5 and style_key=="terraces" and top>=12.0 and top<float(top_of_bbl.get(bbl,top)) and float(top_of_bbl[bbl])<46
+		var stepped_deck: bool = vid>=0 and not player_windows and not gallery and not slab and not office and base<0.5 \
+				and style_key=="terraces" and top>=12.0 and top<=24*FLOOR_M
 		if (gallery or stepped_deck) and open[i]:
 			# Keep the family chosen for this lot visible above the shops.
 			var bays := floori(L/si.bay)
@@ -2628,7 +2852,9 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
-		if street[i] and not party[i] and style_key in DISTRICT:
+		if street[i] and not party[i] and style_key=="rivercourt":
+			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,tint.b)
+		elif street[i] and not party[i] and style_key in DISTRICT:
 			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
 		elif (player_windows or folded_skin or prism or stone_bays) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,y1 if continuous else top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,rake if continuous else {})
@@ -2815,8 +3041,8 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 # Roof finishes by type and age (roofs.gdshader): 0 white TPO membrane, 1 grey gravel ballast,
 # 2 black tar with patched seams, 3 green roof, 4 terrace pavers, 5 aluminium-coated tar,
 # 6 black EPDM, 7 dark standing-seam metal (sheds). Tones kept apart so neighbours differ.
-const ROOF_TONES := {0: ["c6c6be", "bbbfbb", "acb2b2"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
-	3: ["ffffff"], 4: ["a5a39d", "999894", "afaca5"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["515356", "57595b"], 7: ["595e60", "707578", "41474c", "656961"]}
+const ROOF_TONES := {0: ["b9bab4", "a3a6a4", "959c9b"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
+	3: ["ffffff"], 4: ["a5a39d", "999894", "afaca5"], 5: ["94999c", "848b90", "abb0b3"], 6: ["515356", "57595b"], 7: ["595e60", "707578", "41474c", "656961"]}
 
 func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950, bbl := "", vid := -1, deck := -1) -> void:
 	var r := fposmod(tint.a * 13.7, 1.0)
@@ -3041,7 +3267,13 @@ func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: i
 			var yaw := atan2(n.x, -n.y)
 			var nbay: float = maxf(1.0, floor(L / bay))
 			var bw: float = L / nbay
+			# Avoid the projecting frames. An explicit balcony selection
+			# overrides the frames in _volume and owns the complete frontage.
+			var key := fam.get_slice("#",0)
+			if not force and (key=="rivercourt" or (key=="terraces" and int(nbay)>=4 and top<=24*FLOOR_M)): continue
+			var reserved := _framed_bays(int(nbay),key=="vault") if not force and key in ["podium","vault"] else []
 			for k in int(nbay):
+				if k in reserved or k-1 in reserved: continue
 				if k % stack != 0 or k == 0 or k == int(nbay) - 1:
 					continue
 				var at := p + t * ((k + 0.5) * bw) + n * 0.01
@@ -3507,7 +3739,7 @@ func _build_cell(key: String) -> void:
 		if bbl != "" and (dyn.has(bbl) or landmark_bbls.has(bbl)):
 			continue
 		var key2 := bbl if bbl != "" else str(b["ring"][0])
-		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+		var fam := _stock_family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
 		if bbl=="" and b.deco=="civicroof":
 			_civic_roof(mb,b)
 			continue
@@ -3610,6 +3842,7 @@ func _build_buildings() -> void:
 		cell_of_bbl[str(p["bbl"])] = _cell_key(_centroid(r))
 	for b in P["buildings"]:
 		top_of_bbl[str(b["bbl"])] = max(float(top_of_bbl.get(str(b["bbl"]), 0.0)), float(b["height"]))
+	_plan_block_families()
 	for b in P["buildings"]:
 		var r := _ring2(b["ring"])
 		b["r2"] = r
@@ -3811,7 +4044,7 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office 
 	if not cp["mansard"].is_empty():
 		var m: Array = cp["mansard"]
 		var col := _lin(["4a5058", "3e434a", "65736e", "78827b"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
-		_mansard(mb, m[0], m[1], m[2], m[3], col)
+		_mansard(mb, m[0], m[1], m[2], m[3], col, fam)
 	if not cp["screen"].is_empty():
 		var sc: Array = cp["screen"]
 		var all := []
@@ -3892,7 +4125,7 @@ func _spire(mb: MB, c: Vector2, z: float, r: float, h: float, metal: Color, ston
 
 
 # A mansard: steep faces from the ring at z0 to a ring inset by `run` at z0 + h, then a flat top.
-func _mansard(mb: MB, ring: PackedVector2Array, z0: float, h: float, run: float, col: Color) -> void:
+func _mansard(mb: MB, ring: PackedVector2Array, z0: float, h: float, run: float, col: Color, fam := "") -> void:
 	var off := Geometry2D.offset_polygon(ring, -run)
 	if off.is_empty():
 		return
@@ -3908,6 +4141,8 @@ func _mansard(mb: MB, ring: PackedVector2Array, z0: float, h: float, run: float,
 		var n := Vector2(e.y, -e.x).normalized()
 		var pi_ := _nearest(inner, p - n * run)
 		var qi := _nearest(inner, q - n * run)
+		if fam.get_slice("#",0)=="beaux" and pi_.distance_to(qi)>1.6:
+			_dormers(mb,p,e,z0,h,run,fam,col)
 		var nn := Vector3(n.x * h, run, -n.y * h).normalized()
 		mb.quad(band_mat, g3(p.x, p.y, z0), g3(q.x, q.y, z0), g3(qi.x, qi.y, z0 + h), g3(pi_.x, pi_.y, z0 + h), nn, ZUV, Vector2.ZERO, col)
 	var tri := Geometry2D.triangulate_polygon(inner)
@@ -4241,7 +4476,7 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var top := float(b["height"])
 	var floors := int(b["floors"])
 	var year := int(b["year"])
-	var fam := _family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
+	var fam := _stock_family(str(b["cls"]), year, floors, int(b["tone"]), bbl, "", _top_of(b))
 	if _works_roof(b,fam)!="": return
 	var profile := _skyline_profile(b, r, fam)
 	if not profile.is_empty():
@@ -4282,9 +4517,12 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	var curtain := fam.get_slice("#",0) in ["harbor","facet","prism","exchange","madison","fluted","outrigger","screen"]
 	var prewar := year < 1946 and not curtain
 	var want: Array = []     # [kind, half size (along u, along v)]
-	if prewar and floors >= 5 and _h(bbl + "w") < 0.8:
+	# Low walk-ups can rely on mains pressure. Larger old buildings
+	# retain header tanks more often, with occasional paired tanks.
+	var tank_rate := 0.22 if floors<7 else (0.51 if floors<11 else 0.73)
+	if prewar and floors >= 5 and _h(bbl + "w") < tank_rate:
 		want.append(["tank", Vector2(2.1, 2.1)])
-		if area > 900.0 and _h(bbl + "w2") < 0.5:
+		if area > 900.0 and _h(bbl + "w2") < 0.27:
 			want.append(["tank", Vector2(2.1, 2.1)])
 	if floors >= 7 and not compact:
 		want.append(["machine_room", Vector2(2.5, 2.9)])
@@ -4355,7 +4593,11 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			if kind=="rtu":
 				# Face service doors down the row, with a common access aisle.
 				turn = PI if offset.y<0.0 else 0.0
-			_add_prop(kind,g3(at.x,at.y,top),yaw+turn,unit_scale if kind=="rtu" else 1.0)
+			var scale_m := unit_scale if kind=="rtu" else 1.0
+			if kind=="tank": scale_m=0.79+0.21*_h(bbl+":capacity")
+			if kind in ["machine_room","bulkhead"] and prewar:
+				scale_m=0.84+0.16*_h(bbl+":overrun")
+			_add_prop(kind,g3(at.x,at.y,top),yaw+turn,scale_m)
 			break
 	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
 	roof_clearance[bbl].append([top,inverse,placed])
@@ -4376,7 +4618,7 @@ func _wall_kit(b: Dictionary) -> void:
 	var year := int(b["year"])
 	var cls := str(b["cls"])
 	var top := float(b["height"])
-	var fam := _family(cls, year, floors, int(b["tone"]), bbl, "", _top_of(b))
+	var fam := _stock_family(cls, year, floors, int(b["tone"]), bbl, "", _top_of(b))
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var fh: float = si["fh"]
 	var ring := _ccw(b["r2"])
@@ -4641,9 +4883,9 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		if corner == "tower":
 			_corner_tower(mb, top_ring, spans[highest][1], spans[highest][2], fh, other, tint, year, bbl, office)
 		if not pitched and roof=="" and fam.begins_with("beaux") and str(d.get("crown",""))=="":
-			_mansard(mb,top_ring,h,3.7,1.52,_lin("638881" if fam=="beaux" else "374054"))
+			_mansard(mb,top_ring,h,3.7,1.52,_lin("638881" if fam=="beaux" else "374054"),fam)
 		if pitched:
-			_pitched(mb, top_ring, h, roof, fh, tint)
+			_pitched(mb, top_ring, h, roof, fh, tint, fam)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
 		_dyn_kit(it, ring, fam, spans, year, gk, balconies, loggias)
@@ -4745,11 +4987,11 @@ func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> vo
 
 # A PITCHED ROOF (BuildingDesign.roof) over a four-sided plate: a gable along the long way, a hip,
 # a single shed slope, or a gambrel/mansard; slate or tile by the building's own colour
-func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: float, tint: Color) -> void:
+func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: float, tint: Color, fam := "") -> void:
 	var r := _ccw(ring)
 	var col := _lin(["4a5058", "3e434a", "8a4a32", "6b3a2a"][int(tint.g * 4.0) % 4])
 	if kind in ["gambrel", "mansard"] or r.size() != 4:
-		_mansard(mb, r, top, fh * 1.4, minf(2.2, sqrt(_area(r)) * 0.14), col)
+		_mansard(mb, r, top, fh * 1.4, minf(2.2, sqrt(_area(r)) * 0.14), col, fam)
 		return
 	# the long way: edges 0-1 / 2-3 against 1-2 / 3-0
 	if r[0].distance_to(r[1]) < r[1].distance_to(r[2]):
@@ -5009,7 +5251,7 @@ func _named_crown(mb: MB, crown: String, ring: PackedVector2Array, top: float, f
 			if not off.is_empty():
 				_volume(mb, _ccw(off[0]), top, top + 1.6 * fh, fam if si.curtain else "harbor", tint, false, false, true, G_NONE, year)
 		"chateau":
-			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "65736e"][int(tint.g * 2.0) % 2]))
+			_mansard(mb, ring, top, fh * 1.6, min(2.4, side * 0.14), _lin(["4a5058", "65736e"][int(tint.g * 2.0) % 2]),fam)
 		"pinnacles":
 			_piers(mb, ring, top - 4.0, top + 2.6, 4.2, 0.55, 0.35, trim * 1.05, metal)
 		"helipad":

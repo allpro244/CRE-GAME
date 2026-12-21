@@ -3,7 +3,7 @@ extends RefCounted
 # Modules follow the wall shader's floor and bay grid. Lincoln Center's
 # stone colonnade and Roosevelt Island's deep duplex bays inform the two
 # rhythms. Leave the ground floor available to the existing shop kit.
-static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, crown := true) -> void:
+static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: String, g: int, entrance: bool, crown := true, seed := 0.5) -> void:
 	var lincoln := fam.get_slice("#",0)=="lincoln"
 	var bay: float = w.style_info[fam].bay
 	var length := e.length()
@@ -41,10 +41,16 @@ static func detail(w, p: Vector2, e: Vector2, base: float, top: float, fam: Stri
 			# between the deep duplex stacks. Single-storey galleries
 			# group the middle bays at intervals along the shaft.
 			var edge := mini(j,count-1-j)
-			var stack := edge==1 if count>=5 else (edge==0 if count>=3 else j==0)
+			var stack := edge==1
+			# A smaller building has one core. Wider buildings can carry a
+			# pair of duplex stacks, centred or out towards the corners.
+			if count<5 or seed<0.32:
+				stack = j==floori((count-1)*0.5)
+			elif seed>0.67 and count>=7:
+				stack = edge==2
 			for floor_index in range(first,last):
 				var deck := stack and floor_index%2==1 and floor_index+2<=last
-				var gallery := not stack and (floor_index+floori(edge/3.0))%4==2
+				var gallery := not stack and (floor_index+floori(edge/3.0))%4==1+floori(seed*3.0)
 				var part := "PWLoggia8" if deck else ("PWGallery8" if gallery else "PW8")
 				var origin: Vector3 = w.g3(at.x,at.y,floor_index*fh)
 				w._finish(part,origin,axis,scale)

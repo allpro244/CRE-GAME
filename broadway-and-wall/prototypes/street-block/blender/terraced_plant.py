@@ -169,3 +169,64 @@ for obj in bpy.context.scene.objects:
     obj.select_set(obj not in existing)
 bpy.ops.export_scene.gltf(filepath=str(target.with_name("shaft_details.glb")),use_selection=True,
                           export_format="GLB",export_animations=False,export_yup=True)
+
+# Street elevations. Profiles sit across local Y=0, negative Y faces the
+# pavement. Vertical shafts stretch to the slab, caps stay in metres.
+existing = set(bpy.context.scene.objects)
+clay = (.86,.83,.79)
+light = (.62,.61,.57)
+dark = (.084,.089,.092)
+# Grouped brick piers with projecting returns and a narrow recessed centre.
+box(0,-.14,0,.83,.32,1,clay)
+for sign in [-1,1]:
+    box(.222*sign,-.26,0,.39,.54,1,(.96,.94,.93))
+emit('CourtPier')
+# Stepped parapet above selected two-bay risers, with coping over the
+# returns. Unit width spans both bays. Keep the spring below the roof.
+profile(0,-.15,[(0,1,.85,clay),(.94,1,.85,clay),(.96,1.02,.91,light),
+                 (1.08,1.02,.91,light),(1.08,.76,.74,clay),(1.48,.76,.74,clay),
+                 (1.48,.79,.85,light),(1.62,.79,.85,light),(1.68,.74,.74,zinc)])
+box(0,-.544,1.15,.26,.06,.24,reveal)
+emit('CourtGable')
+# Metal spandrel beneath a paired sash. Deep sill, a cast recessed panel
+# and riveted strips frame a single loft window.
+box(0,-.05,-.32,.80,.16,.66,dark)
+for i in [-1,0,1]:
+    box(.25*i,-.14,-.226,.227,.054,.45,zinc)
+for z in [-.34,.28]:
+    box(0,-.17,z,.82,.38,.085,bronze)
+emit('LoftPanel')
+# Rolled I-section at a former mill, split flanges with a dark web.
+box(0,-.04,0,.41,.14,1,grate)
+box(0,-.275,0,.083,.42,1,shadow)
+box(0,-.5,0,.42,.11,1,zinc)
+emit('MillColumn')
+# A folded edge and three separate horizontal blades let daylight pass
+# between the ledge and the outer sun control rail.
+for sign in [-1,1]:
+    box(.43*sign,-.58,0,.027,1.22,.109,zinc)
+for j in range(3):
+    profile(0,-.39-.32*j,[(.1,.998,.28,grate),(.165,.998,.28,light),(.224,.998,.14,light)])
+box(0,-1.186,-.015,1,.103,.235,clay)
+emit('SunShelf')
+# Bay-wide timber soffit suspended below the retail lintel. Keep upper
+# rail and tie ends below the transfer slab.
+box(0,-.75,0,1,1.55,.122,bronze)
+box(0,-1.52,.005,1,.14,.225,grate)
+for sign in [-1,1]:
+    box(sign*.402,-.7,.128,.022,1.43,.12,zinc)
+emit('ShopHood')
+# Wide residential frame on alternate floors. A folded stone eyebrow
+# casts a continuous shadow across two bays; clear glazing stays visible.
+profile(0,-.625,[(0,1,1.32,stone),(.12,1,1.32,clay),(.28,1,1.32,clay),
+                  (.29,.993,1.27,zinc)])
+box(0,-1.3,.12,1,.07,.063,bronze)
+emit('LoggiaBrow')
+for sign in [-1,1]:
+    box(sign*.14,-.47,0,.085,1.01,1,clay)
+box(0,-.11,0,.26,.25,1,grate)
+emit('LoggiaPost')
+for obj in bpy.context.scene.objects:
+    obj.select_set(obj not in existing)
+bpy.ops.export_scene.gltf(filepath=str(target.with_name('midrise.glb')),use_selection=True,
+                          export_format='GLB',export_animations=False,export_yup=True)

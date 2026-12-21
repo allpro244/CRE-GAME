@@ -25,14 +25,14 @@ pub fn free_cash(s: &GameState, town: &Town, r: &Rival) -> f64 {
 /// investors were not there to sign (the pool held it). Returns the firm that broke ground.
 #[allow(clippy::too_many_arguments)]
 pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, use_: &str, sf: f64, floors: f64, deliver_m: f64,
-    near_player: bool, plan: &Plan, only: usize, held: &mut bool, deposit: f64, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
+    near_player: bool, plan: &Plan, only: usize, held: &mut bool, deposit: f64, folded: &super::firmreview::Folded, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
     let rec = Town::new(s, p).rec(s, bbl)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
     let project_cost = cost + land;
     let ltc_of = |s: &GameState, r: &Rival| if financeable { min(ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 };
     let equity_of = |s: &GameState, r: &Rival| round(project_cost * (1.0 - ltc_of(s, r)));
-    let from_owner = !s.holdings.get(bbl).is_some() && owner_of(s, bbl).is_none() && s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).is_some();
+    let from_owner = !s.holdings.get(bbl).is_some() && owner_of(s, bbl).is_none() && s.streetDeedHolder.as_ref().is_some_and(|h| h.get(bbl).is_some() || folded.lots.iter().any(|(k, _)| h.get(k).is_some()));
     let site_owed = if from_owner { max(0.0, round(land - deposit)) } else { 0.0 };
     let day_one_of = |s: &GameState, r: &Rival| min(equity_of(s, r), site_owed);
 
@@ -140,7 +140,13 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
             j.spent = Some(JsNum(j.spent.map_or(0.0, |v| v.0) + rest));
         }
         let paid = site_from_cheque + from_equity + own;
-        transfer::owner_sells(s, p, bbl, paid + lent);
+        // each owner closes on its own lot, so the site is read unfolded; the lawyers' share is paid out of the town
+        let merged = s.merged.clone();
+        if let Some(m) = s.merged.as_mut() { for (k, _) in &folded.lots { m.remove(k); } }
+        let others: f64 = folded.lots.iter().map(|(_, px)| round(*px)).sum::<f64>() + round(folded.legal);
+        transfer::owner_sells(s, p, bbl, max(0.0, paid + lent - others));
+        for (k, px) in &folded.lots { transfer::owner_sells(s, p, k, round(*px)); }
+        s.merged = merged;
     }
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {

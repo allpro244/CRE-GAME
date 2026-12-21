@@ -1092,16 +1092,17 @@ func _metropolitan(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: f
 	if start==FLOOR_M:
 		_relief(mb,p,t,width/2,width,start,start+0.32,0.24,metal,3)
 	if crown and width>5.0:
-		# Stepped limestone crest with inset oxidized metal grilles.
-		var pitch := minf(width/10.0,1.05)
+		# The lower piers carry through the parapet. Scale the stepped
+		# profile with the frontage and seat the grille inside its coping.
+		var pitch := minf(width/9.0,1.05)
+		var n := Vector2(t.y,-t.x)
 		for k in range(-3,4):
 			var x := width/2+k*pitch
-			var h := top+3.2-absf(k)*0.72
-			_relief(mb,p,t,x,pitch,top-0.32,h,0.29,wall)
-			_relief(mb,p,t,x,pitch*0.63,top+0.05,h-0.24,0.32,metal)
-			for i in [-1,0,1]:
-				_relief(mb,p,t,x+i*pitch*0.19,0.045,top+0.05,h-0.24,0.38,brass)
-			_relief(mb,p,t,x,pitch,h-0.14,h,0.39,trim,1)
+			var h := top+0.91+pitch*(3-absf(k))*0.48
+			_relief(mb,p,t,x,pitch,top-0.24,h,0.31,wall)
+			var at := p+t*x+n*0.307
+			_finish("PWFlute1",g3(at.x,at.y,top+0.26),t,pitch*0.65,h-top-0.47)
+			_relief(mb,p,t,x,pitch,h-0.13,h,0.424,trim,1)
 
 func _boulevard(mb: MB,p: Vector2,t: Vector2,width: float,count: int,start: float,top: float,trim: Color) -> void:
 	var axis := Vector3(t.x,0,-t.y)
@@ -1272,7 +1273,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
-			"PWCityDeck1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
+			"PWCityDeck1", "PWFlute1", "SkylineCrown", "HarborCrown", "SkylineLantern", "AvenueLantern", "WafflePenthouse", "HighPlant", "BreuerSummit", "OffsetPlant", "BreuerRib", "AvenuePier", "AvenueSpine", "WafflePier", "ExchangeFin", "PrismCoping"]:
 		node.visible = true
 		node.visibility_range_end = 0.0
 		return
@@ -1291,6 +1292,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 		if not large: reach *= 0.75
 		# The shader carries dock doors, vents and warehouse windows at distance.
 		if part.begins_with("INDDock"): reach *= 0.12
+		if part=="PWStile1": reach *= 0.22
 		reach += node.multimesh.get_aabb().size.length()*0.5
 	node.visible = reach>0.0 and not (garden and finish_winter)
 	node.visibility_range_end = maxf(1.0,reach*(0.62 if fine else 1.0))
@@ -1402,7 +1404,7 @@ func _load_finish_meshes() -> void:
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if library in ["neighborhood","district","terraced_plant","skyline","high_plant","shaft_details","midrise"] or child.name in ["PW5","PWCityDeck1"]:
+				if library in ["neighborhood","district","terraced_plant","skyline","high_plant","shaft_details","midrise"] or child.name in ["PW5","PWCityDeck1","PWFlute1","PWStile1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -1910,6 +1912,12 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			var at := p+e*(float(j)/count)
 			var edge := PackedVector2Array([at-axis*half,at+axis*half])
 			_band(mb,edge,[true,false],start*FLOOR_M,top,0.27 if steel else 0.35,paint,0,steel)
+	if key=="madison" and not detailed and top>start*FLOOR_M+0.2:
+		# One vertical extrusion per bay, independent of floor count.
+		var finish := Color(0.67,0.49,0.34) if fam.ends_with("#bronze") else Color(0.56,0.62,0.68)
+		for j in count:
+			var center := p+e*((j+0.5)/count)
+			_finish("PWStile1",g3(center.x,center.y,start*FLOOR_M),axis,1.0,top-start*FLOOR_M-0.10,finish)
 	if not detailed or key in ["flex","distribution"]: return
 	var span := length/count
 	# PW5 is a complete Blender stone cassette. Its original white tint
@@ -2411,21 +2419,21 @@ func _avenue_bays(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 
 # Park South apartments in the generated city. Keep a vertical stack on
 # one side of an elevation so the other panes can reflect the skyline.
-func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: int, flip: bool) -> void:
+func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: int, flip: bool) -> int:
 	var bays := floori(e.length()/3.6)
-	if bays<3: return
+	if bays<4: return 0
 	var axis := e.normalized()
 	var outward := Vector2(axis.y,-axis.x)
-	# Keep a full bay of clear glass at each return, including on
-	# narrow apartment fronts with room for one central balcony.
-	var count := mini(bays-2,clampi(floori(bays*0.54),2,4))
+	# Keep a full bay of clear glass at each return, with at
+	# least two connected bays. Leave narrow glass fronts unbroken.
+	var count := clampi(floori(bays*0.54),2,4)
 	var span := e.length()/bays
 	var inset := 1 if flip else bays-count-1
 	var start := p+axis*span*inset
 	var end := start+axis*count*span
 	var first := maxi(2,ceili((base+0.3)/FLOOR_M))
 	var last := floori((top-2.8)/FLOOR_M)
-	if last<first: return
+	if last<first: return 0
 	# The normal wall cover test allows partial obstructions. A balcony
 	# must clear its entire depth, including oblique neighboring wings.
 	var footprint := PackedVector2Array([start+outward*0.01,end+outward*0.01,end+outward*1.4,start+outward*1.4])
@@ -2437,32 +2445,47 @@ func _city_decks(mb: MB, p: Vector2, e: Vector2, base: float, top: float, vid: i
 				if other[5]==vid or other[1]>=top or other[2]<first*FLOOR_M or not bounds.intersects(other[4]): continue
 				if not Geometry2D.intersect_polygons(footprint,other[0]).is_empty():
 					first=maxi(first,ceili((float(other[2])+0.3)/FLOOR_M))
-	# Batch returns with existing trim. Offset the warm gray texture
-	# to match the cool gray guard and pale coping on the Blender bay.
-	var rail := _lin("99b7db")
-	var coping := _lin("fffcff")
+	if last<first: return 0
+	# Keep glass continuous across adjacent bays. The slab, front posts
+	# and top rail are one opaque Blender instance per bay. The corner
+	# stanchions and returns occur only at the ends of the entire run.
+	if terrace_glass == null: terrace_glass = _railglass()
+	var coping := _lin("bcb9b1")
+	coping.a=0.0  # plain metal on the shared bar material
+	var l := start+axis*0.04
+	var r := end-axis*0.04
+	var guard := PackedVector2Array([l,l+outward*1.254,r+outward*1.254,r])
+	var rise := Vector3.UP*1.046
 	for floor_index in range(first,last+1):
 		var z := floor_index*FLOOR_M
 		for i in count:
 			var at := start+axis*span*(i+0.5)
 			_finish("PWCityDeck1",g3(at.x,at.y,z),axis,span/3.6)
-		for side in [-1,1]:
-			var a := start if side<0 else end
-			var b := a+outward*1.254
-			var n := Vector3(axis.x,0,-axis.y)*float(side)
-			var foot := g3(a.x,a.y,z+0.22)
-			var tip := g3(b.x,b.y,z+0.22)
-			# Return the same 84 mm silver coping as the Blender panel.
-			var up := Vector3.UP*1.046
-			var cap := up+Vector3.UP*0.084
-			for sign_ in [-1,1]:
-				mb.quad(band_mat,foot,tip,tip+up,foot+up,n*float(sign_),ZUV,Vector2.ZERO,rail)
-				mb.quad(band_mat,foot+up,tip+up,tip+cap,foot+cap,n*float(sign_),ZUV,Vector2.ZERO,coping)
+		# A continuous shoe seats the glass in the top of the slab.
+		var shoe := PackedVector2Array([guard[1]-outward*0.037,guard[2]-outward*0.037])
+		_band(mb,shoe,[true,false],z+0.22,z+0.29,0.074,coping)
+		for i in 3:
+			var a := g3(guard[i].x,guard[i].y,z+0.22)
+			var b := g3(guard[i+1].x,guard[i+1].y,z+0.22)
+			mb.quad(terrace_glass,a,b,b+rise,a+rise,(b-a).cross(rise).normalized())
+			if i==1: continue
+			var corner := b if i==0 else a
+			_bar(mb,corner,corner+rise,0.072,coping)
+			var cap := Vector3.UP*1.088
+			_bar(mb,a+cap,b+cap,0.084,coping)
+	# Pass the first clear storey, span and handedness to the sliding
+	# door shader. No opening is drawn below an obstructing neighbour.
+	return first*8 + count + (0 if flip else 3)
 
-func _has_gallery(b: Dictionary, fam: String) -> bool:
-	return str(b["cls"]) in ["multifamily","mixed","residential"] and str(b["deco"])=="" \
-		and float(b["base"])<0.5 and absf(float(b["height"])-_top_of(b))<0.1 \
-		and float(b["height"])<=45 and fam.get_slice("#",0) in ["sutton","parksouth","waffle","petal","terraces","recessed"]
+func _has_gallery(b: Dictionary, fam: String, crown := {}, arcade := false) -> bool:
+	var key := fam.get_slice("#",0)
+	if str(b["cls"]) not in ["multifamily","mixed","residential"] or str(b["deco"])!="": return false
+	if float(b["base"])>=0.5 or absf(float(b["height"])-_top_of(b))>=0.1: return false
+	# A plant screen leaves usable wall below it. An actual setback
+	# already supplies the terrace. The two designs should never stack.
+	if key=="parksouth": return not crown.has("deck_ring") and crown.get("tiers",[]).is_empty()
+	return not arcade and (crown.is_empty() or crown.has("deck_ring")) and float(b["height"])<=45 \
+		and key in ["sutton","waffle","petal","terraces","recessed"]
 
 # The same glass, returns and Blender fixings as the Build Desk terrace.
 func _glass_deck(mb: MB, a: Vector2, b: Vector2, y: float, reach: float, col: Color, trim: Color) -> void:
@@ -2900,6 +2923,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var ground_code := float(g)
 		if player_windows and si.kind==FAC.K_DIAGRID and top>maxf(base,2*FLOOR_M)+1:
 			ground_code+=minf(0.49,maxf(base,2*FLOOR_M)/4096.0)
+		# One balcony system per elevation. A shared setback replaces
+		# private stacks on both tiers. Build Desk has its own loggias.
+		if gallery and works=="parksouth" and street[i] and not party[i] and upper.is_empty() and terrace.is_empty() and not slab:
+			ground_code+=_city_decks(mb,p,e,base,top,vid,tint.g>0.5)/4096.0
 		mb.wquad(wall_mat, g3(p.x, p.y, base), g3(q.x, q.y, base), g3(q.x, q.y, y1), g3(p.x, p.y, y1), n,
 			[Vector2(0, base), Vector2(L, base), Vector2(L, y1), Vector2(0, y1)], Vector2(L, rake.peak if continuous else top), col,
 			Color(fid, ground_code, door_at, wall_seed), c1)
@@ -2977,17 +3004,13 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_shaft_piers(p,e,base,top,fam,tower)
 			if tower and style_key=="avenue":
 				_avenue_bays(mb,p,e,base,top,fam,col,Color(fid,G_NONE,-1,wall_seed),c1,bc)
-		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] and style_key=="parksouth" and float(top_of_bbl.get(bbl,top))>45.0:
-			_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
 		# Keep the terrace family on the lower floors of a stepped plate.
 		var stepped_deck: bool = vid>=0 and not player_windows and not gallery and not slab and not office and base<0.5 \
 				and style_key=="terraces" and top>=12.0 and top<=float(FAC.FIT["terraces"][3])*FLOOR_M
 		if (gallery or stepped_deck) and open[i]:
 			# Keep the family chosen for this lot visible above the shops.
 			var bays := floori(L/si.bay)
-			if style_key=="parksouth":
-				_city_decks(mb,p,e,base,top,vid,tint.g>0.5)
-			elif style_key=="terraces" and bays>=4:
+			if style_key=="terraces" and bays>=4:
 				_city_terraces(mb,p,e/bays,bays,top,tint,bc)
 			elif style_key in ["recessed","petal"] and bays>=3:
 				_tower_face(mb,p,e,base,top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,false)
@@ -3019,8 +3042,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_tower_face(mb,p,e,base,y1 if continuous else top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,rake if continuous else {})
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
-			# Generated Madison walls use only continuous metal piers. The
-			# Blender suite and lobby modules remain on player projects.
+			# Generated Madison walls get a rolled centre cap and piers.
+			# Player projects keep the fully modelled PW4 bays.
 			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows,grade_level)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
 			_ornament(mb,p,e,base,top,is_roof and (final_tier or style_key not in ["artdeco","beaux"]),fam,si,bc,wc)
@@ -3472,6 +3495,7 @@ func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: i
 	# (and on post-1990 apartment towers of any skin, glass included: two in three have them)
 	var modern_b := year >= 1990 and kind_b in [FAC.K_CURTAIN, FAC.K_FINS, FAC.K_METAL, FAC.K_CONTEMP, FAC.K_PRECAST, FAC.K_BRICK]
 	# (force: the player's design asked for balconies: every street wall that holds them, whatever the class)
+	if not force and fam.get_slice("#",0)=="parksouth": return  # handled by _city_decks
 	if (force and floors >= 3) or cls in ["multifamily", "residential", "mixed"] and year >= 1950 and floors >= 4 and (kind_b in [FAC.K_PRECAST, FAC.K_BRICK, FAC.K_CONTEMP, FAC.K_MIDC] or modern_b) \
 			and not (kind_b == FAC.K_BRICK and year < 1955) and _h(bbl + "balc") < (0.66 if modern_b else 0.5):
 		var bay: float = si["bay"]
@@ -4114,7 +4138,7 @@ func _build_cell(key: String) -> void:
 		var final_tier: bool = not cp.has("deck_ring") and (not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty())
 		if bbl=="" and b.deco=="civic": final_tier=false
 		var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("terrace_id") else PackedVector2Array()
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam) and (cp.is_empty() or cp.has("deck_ring")) and ar.is_empty(), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam,cp,not ar.is_empty()), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
 		if crowned and not cp.is_empty(): _crown(mb,cp,fam,_tint(key2),int(b.year),office)
 		if crowned and profile.part=="TwinServices":
 			for pod in profile.pods:
@@ -5406,7 +5430,7 @@ func _wall_kit(b: Dictionary) -> void:
 					rust_by_bbl[bbl] = []
 				rust_by_bbl[bbl].append([g3(a0.x, a0.y, ytop), g3(a1.x, a1.y, ytop), g3(a1.x, a1.y, ybot), g3(a0.x, a0.y, ybot), Vector3(n.x, 0, -n.y), ytop - ybot, fh])
 	var bsink := []
-	if _has_gallery(b,fam) and _arcade_plan(b,fam).is_empty():
+	if base_f!="parksouth" and _has_gallery(b,fam) and _arcade_plan(b,fam).is_empty():
 		var cp := _crown_plan(b,fam)
 		if cp.is_empty() or cp.has("deck_ring"):
 			opens=opens.filter(func(face): return face[0]<5*si.bay)

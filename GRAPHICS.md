@@ -462,3 +462,15 @@ All 32 standalone Godot scripts passed. Godot 4.8 Compatibility on Mesa llvmpipe
 | --- | --- | --- | --- |
 | High | 19 | 70,012 → 69,905 | 253,016,608 → 251,969,209 |
 | Ultra | 2 | 6,660 → 6,659 | 25,617,006 → 25,617,364 |
+
+## Residential balcony placement and midcentury office bays, December 21, 2026
+
+Compared with [PR #1723](https://github.com/allpro244/CRE-GAME/pull/1723) at `66f7105`. The matched gallery, originals and ordered replay views are in the session deliverables Facade-Review.html and Facade-Evidence.zip. The test scene extends the game shell and freezes the city, camera, time and weather. No labels, moving traffic or native simulation.
+
+- New Tarrcombe, seed 9364, lot 1001120009, 13:15 fair. The narrow apartment front keeps one setback. Brighter metal and a glass guard alone still left a visually disconnected single-bay projection in the first trial. Park South now needs two contiguous balcony bays and one clear return bay on each side. The standard finish uses smoked bronze. The slate version retains green glass.
+- Lot 1001220002, 15:00 fair and 12:00 overcast. This wide tower has a plant screen. Keep its private decks. The guard uses two Blender uprights per module and one glass run with end returns. A residential setback suppresses private projections. The first unobstructed floor and the bay run control sliding-panel placement across the wall shader transition. Build Desk loggias retain their own controls.
+- Rookwich, seed 12345, lot 1001540004, 15:15 fair. A rolled center section extends up each generated Madison bay, with a filtered shader divider at distance. The slab band continues through the last window head. Recess depth, jointing and shelter control the lobby paving. Bulkheads have high vents and base flashing. The stepped Art Deco grille now has a three-fold profile in place of vanishing thin ribs.
+
+All 32 standalone Godot checks passed. The period regression covers the width threshold, clear platform height, orientation, equipment screen, unobstructed terrace, guard count and office cap count. The two existing standalone fullscreen and photo-lens cleanup warnings remain. The ten matched High views at 1184 × 740 total 36,062 → 36,154 calls and 131,017,981 → 131,456,811 submitted primitives. The extra geometry includes the new guard returns, rolled sections, rooftop vents and folded grilles. No simulation area, use, rent or class inputs changed.
+
+The two Rookwich Ultra frames at 1024 × 640 total 6,659 → 6,681 calls and 25,617,364 → 25,697,976 primitives. In both presets reported video memory fell slightly. These are software Compatibility workload counters. Hardware Forward+, moving reflections, transparent sorting and GPU frame time still need verification. The next visual priorities are the blocky upper reflections, empty repeated decks and repeated dark office elevations at normal map distance.

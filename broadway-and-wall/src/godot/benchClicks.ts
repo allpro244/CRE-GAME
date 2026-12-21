@@ -60,10 +60,11 @@ const called = (e: Element | null) => {
   return `${e.tagName.toLowerCase()}${cls ? `.${cls}` : ""}${own ? ` "${own}"` : ""}`.replace(/[|\r\n]/g, " ");
 };
 /** a control's own look: what a press changes without the page's code */
-const look = (e: Element | null) => {
+const look = (e: Element | null): string => {
   if (!e || e === document.body) return "";
   const c = getComputedStyle(e);
-  return [c.backgroundColor, c.backgroundImage, c.color, c.borderColor, c.boxShadow, c.transform, c.filter, c.opacity, c.outlineColor].join("|");
+  // (a table's row is painted by its cells)
+  return (e.tagName === "TR" ? look(e.firstElementChild) : "") + [c.backgroundColor, c.backgroundImage, c.color, c.borderColor, c.boxShadow, c.transform, c.filter, c.opacity, c.outlineColor].join("|");
 };
 
 /** where to press a control: its middle, or another part of it that nothing covers */

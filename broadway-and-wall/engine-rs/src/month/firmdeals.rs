@@ -135,6 +135,10 @@ pub fn credibility_k_sums(groups: &[(f64, f64, f64)]) -> (f64, f64) {
 /// acquire.ts concessionRead: (the seller's mean concession as a buyer reads it, if the street has any on record;
 /// its credibility Z).
 pub fn concession_read(s: &GameState, seller: &str) -> (Option<f64>, f64) {
+    concession_with_prior(s, seller, concession_prior(s))
+}
+
+pub(super) fn concession_prior(s: &GameState) -> Option<(f64, f64)> {
     let mut gs: Vec<(f64, f64, f64)> = Vec::new();
     if let Some(m) = s.buyerRecord.as_ref() {
         for (_, r) in m.0.iter() {
@@ -143,7 +147,11 @@ pub fn concession_read(s: &GameState, seller: &str) -> (Option<f64>, f64) {
         }
     }
     let (k, mean) = credibility_k_sums(&gs);
-    if gs.is_empty() || !mean.is_finite() { return (None, 0.0); }
+    if gs.is_empty() || !mean.is_finite() { None } else { Some((k, mean)) }
+}
+
+pub(super) fn concession_with_prior(s: &GameState, seller: &str, prior: Option<(f64, f64)>) -> (Option<f64>, f64) {
+    let Some((k, mean)) = prior else { return (None, 0.0) };
     let own = s.buyerRecord.as_ref().and_then(|m| m.get(seller));
     let n = own.and_then(|o| o.cN).map_or(0.0, |v| v.0);
     let z = if n > 0.0 && k.is_finite() { n / (n + k) } else { 0.0 };

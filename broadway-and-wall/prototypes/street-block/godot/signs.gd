@@ -256,7 +256,7 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 		if not shop_names.is_empty() and ground["top"] >= 3.0 and W != null:
 			# the building's own ground floor: its family's height, which walls are shopfronts
 			var deco: String = ground["deco"]
-			var fam: String = W._family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
+			var fam: String = W._stock_family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
 			var fh: float = float(W.style_info.get(fam, {}).get("fh", 3.55))
 			var gk: int = W._ground_kind(cls, int(ground["floors"]), int(ground["year"]), bbl) if deco == "" else 0
 			var fr := _frontage(ground["ring"], 2)

@@ -347,3 +347,20 @@ Baseline 63689f1. Kirkbury Neck seed 1869 and Yarworth Roads seed 3219 use the t
 | Waterfront | 4,192 → 4,217 | 12,913,328 → 12,885,076 |
 
 These measurements are from the second architecture study before the final spacing and shadow adjustments. Software geometry counters do not measure GPU frame time. The family matrix exercises the profile solver at 5, 10, 15, 25, 35, 50 and 70 floors. It is not a visual acceptance test of every combination. Next, review moving sun and glass at hardware Forward+ quality and address repetition across the smaller, still rectangular private buildings.
+
+## Mid-rise neighborhood review, December 20, 2026
+
+Baseline `4af9281`. The generated-city comparison used the game shell with the same frozen payload, camera transform, 72° field of view, month, time and weather per pair. High, Compatibility, Mesa software rendering, 1024 × 640. Traffic, flow and labels hidden. Generate from `broadway-and-wall/prototypes/street-block` with `bash tools/payload.sh 9364 natural town metropolis /tmp/tar.json` and `bash tools/payload.sh 1673 natural hamlet metropolis /tmp/whit.json`. Run `tools/check-neighborhood.gd` with both payload paths after `--` to check lot identity and order independence.
+
+1. Repeated designs cluster even when parcel IDs differ. Use reversed survey edges to identify physical neighbors. Keep the existing use, year and height candidate pool. Prefer a fit to the street width, breaking ties by adjacent family. Reuse the choice for walls, roofs, props and signs. Product, landmark and designed builds retain their own paths.
+2. Retain the Build Desk catalog and saved keys. Across 96 material keys and seven fixed heights (5, 10, 15, 25, 35, 50, 70), 391 of 672 elevations were outside the listed fit ranges and seven exercised an internal material. The isolated stress plates bypass normal assignment. Judge street identity at permitted heights. Brick, Romanesque lofts, mills, mixed-use podiums, clinics, screened offices and arched residences get bay-aligned Blender parts. Postwar office fins and residential terraces reach more mid-rise floors. Vary duplex balcony stacks and retail canopies. Emit dormers only on a constructed mansard.
+3. Inspect ordinary blocks from above. Reduce over-bright membrane and silver coating tones, vary the scale of service structures and limit repeated water tanks on lower roofs. Keep a conservative collision envelope around the roof equipment.
+
+| City | Occupied lots | Shared edges | Same base family before | After |
+|---|---:|---:|---:|---:|
+| New Tarrcombe | 590 | 375 | 23 | 4 |
+| Whitworth Reach | 311 | 158 | 16 | 5 |
+| Kirkbury Neck | 221 | 133 | 6 | 0 |
+| Yarworth Roads | 204 | 116 | 13 | 5 |
+
+Only exact shared edges of at least 2 m are counted. Partial overlaps and lots across a street are outside this metric. Ten matched views of the first two towns totalled 39,563 → 39,585 draw calls and 151,582,358 → 145,178,100 submitted primitives. The overhead park view rose from 5,432 to 5,594 calls. These counters do not establish frame time. The remaining priorities are the flat appearance of tall curtain-wall boxes, repeated opaque clinic glass and the transition between the near and far window materials. Verify on hardware Forward+ and in installed saves.

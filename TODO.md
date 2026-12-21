@@ -4,7 +4,7 @@ Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?u
 
 ## Architectural review follow-up
 
-- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Inspect adjacent mid-rise office roof repetition from the normal map camera.
+- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Recheck the high-angle park view on hardware. Its draw count rose by 162 in the [mid-rise comparison](GRAPHICS.md#mid-rise-neighborhood-review-december-20-2026). Compare the darker clinic glass, distant curtain walls and window transitions in motion.
 
 - [ ] Use [the execution register](broadway-and-wall/ARCHITECTURE_PLAN.md) for the remaining neighborhood and family studies. Verify manual saved projects in the installed desktop build.
 - [ ] Compare low sun, rain and moving approach views on integrated and discrete GPUs. Confirm the measured reduction in geometry at 150 m and check balcony and loading dock transitions before accepting the rendering budget.

@@ -69,6 +69,8 @@ func run() -> void:
 		field.flush()
 		wall.set_shader_parameter("city_heights",field.texture)
 		wall.set_shader_parameter("city_bays",field.grid_texture)
+		wall.set_shader_parameter("city_boxes",field.boxes_texture)
+		wall.set_shader_parameter("has_city_boxes",true)
 		wall.set_shader_parameter("field_bounds",Vector4(-20,-64,144,128))
 		wall.set_shader_parameter("field_texel",field.texel)
 		images.append(await capture(1.0,0.92,-0.8))
@@ -85,6 +87,13 @@ func run() -> void:
 		quit(1)
 		return
 	print("PASS nearby wall paint changes reflection with the height field held fixed")
+	wall.set_shader_parameter("has_city_boxes",false)
+	var coarse := await capture(1.0,0.92,-0.8)
+	if coarse.get_data()==images[1].get_data():
+		push_error("Fitted wall plane had no visible effect")
+		quit(1)
+		return
+	print("PASS fitted wall plane changes the reflected facade")
 	# The 24 m Madison test wall has six bays, twelve lites. Sample
 	# individual lites well inside the frame, then return from a wider
 	# view. A suite must hold its roller and circuit through a lens change.

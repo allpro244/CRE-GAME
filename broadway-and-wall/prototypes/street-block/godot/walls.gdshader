@@ -2505,6 +2505,8 @@ Surf detail(Ctx c, Surf S) {
 // Coarse skyline occlusion for specular light. Trace just the envelope of
 // nearby lots. Fine detail remains with the engine's sky, probes and SSR.
 uniform sampler2D city_heights : filter_linear, repeat_disable;
+uniform sampler2D city_boxes : filter_nearest, repeat_disable;
+uniform bool has_city_boxes = false;
 uniform sampler2D city_bays : filter_nearest, repeat_disable;
 uniform sampler2D city_ground : filter_linear_mipmap, repeat_disable;
 uniform bool has_city_ground = false;
@@ -2625,6 +2627,7 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	// The atlas is sampled at roughly two metres per texel. Its
 	// gradient alone makes a long flat wall change direction with
 	// the eye. Favor the two surveyed wall axes away from corners.
+	vec2 corner = vec2(0.0);
 	vec4 bays = vec4(0.0);
 	vec2 major = vec2(1.0,0.0);
 	vec2 minor = vec2(0.0,1.0);
@@ -2638,6 +2641,33 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		vec2 cardinal = abs(axes.x)>abs(axes.y) ? major*sign(axes.x) : minor*sign(axes.y);
 		float facing = smoothstep(0.0,0.18,-dot(cardinal,along));
 		if (bays.a>0.0) outward = normalize(mix(outward,cardinal,0.94*confidence*facing));
+		// Re-intersect from the actual glass, removing the self-hit
+		// bias used for the coarse search. Reject a different footprint
+		// behind a thin wall or a grazing hit that missed the rectangle.
+		if (has_city_boxes && bays.a>0.0 && rough<0.20) {
+			vec4 box = textureLod(city_boxes,uv+along*(0.65*cell)/extent,0.0);
+			if (min(box.z,box.w)>0.0) {
+				vec2 from = vec2(pos.x,-pos.z)-box.xy;
+				vec2 start = vec2(dot(from,major),dot(from,minor));
+				vec2 dir = vec2(dot(axis,major),dot(axis,minor));
+				vec2 inv = mix(vec2(-1.0),vec2(1.0),step(vec2(0.0),dir))/max(abs(dir),vec2(0.00001));
+				vec2 mid = -start*inv;
+				vec2 span = box.zw*abs(inv);
+				vec2 front = mid-span;
+				float entry = max(front.x,front.y);
+				float exit_d = min(mid.x+span.x,mid.y+span.y);
+				if (entry>0.4 && entry<exit_d && abs(entry-reach)*horizontal<4.0*cell && pos.y+entry*ray.y<summit+0.8) {
+					outward = front.x>front.y ? -major*sign(dir.x) : -minor*sign(dir.y);
+					reach = entry;
+					origin = vec2(pos.x,-pos.z);
+					uv = (origin+axis*entry-field_bounds.xy)/extent;
+					corner = box.xy-major*box.z-minor*box.w;
+					// Fit a whole number of bays on the short return too.
+					float width = front.x>front.y ? 2.0*box.w : 2.0*box.z;
+					bays.g = width/(8.0*max(1.0,round(width/max(1.0,bays.g*8.0))));
+				}
+			}
+		}
 	}
 	vec2 sun = vec2(district_sun.x,-district_sun.z);
 	float diffuse = mix(max(dot(outward,sun),0.0),max(district_sun.y,0.0),roof_share);
@@ -2678,9 +2708,11 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	// receiving pane. Read one unfiltered layout just inside the hit, so
 	// adjacent buildings never interpolate angles or bay spacing.
 	if (detailed && roof_share<1.0) {
-		float blur_m = footprint + reach*rough*rough;
+		// Integrate the wider reflected footprint on grazing walls.
+		float facing = max(0.28,-dot(along,outward));
+		float blur_m = (footprint + 0.55*reach*rough*rough)/facing;
 		float detail = (1.0-smoothstep(0.45,2.4,blur_m))*(1.0-roof_share);
-		vec2 hit = origin+axis*reach;
+		vec2 hit = origin+axis*reach-corner;
 		float floor_pitch = 3.55;
 		float row = abs(fract(hit_y/floor_pitch)-0.53)*floor_pitch;
 		if (bays.a<=0.0) bays = vec4(0.0,0.4,0.66,0.59);
@@ -2693,6 +2725,13 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		float w = clamp(0.12+0.46*blur_m,0.15,0.92);
 		vec2 lights = 1.0-smoothstep(vec2(hw-w),vec2(hw+w),bay);
 		float window = (1.0-smoothstep(hh-w,hh+w,row))*dot(lights,face*face);
+		// Pressure caps and the shade of the head remain aligned
+		// with the reflected facade, even across several receiving lites.
+		float across_bay = dot(bay,face*face);
+		float cap = (1.0-smoothstep(0.0,w+0.05,across_bay))*min(0.56,0.09/w);
+		float head = fract(hit_y/floor_pitch)*floor_pitch - 0.53*floor_pitch;
+		float reveal = smoothstep(hh-0.48-w,hh+w,head);
+		window *= 1.0-cap;
 		// Group shades in pairs on the reflected building's own grid.
 		vec2 suites = floor(plan/(2.0*pitch));
 		float floor_id = floor(hit_y/floor_pitch);
@@ -2705,11 +2744,25 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		float sunshade = lowered*(1.0-smoothstep(0.4,1.5,blur_m));
 		// Facing glass returns more of the sky on exposed upper floors.
 		// Down near the street its opposite rooms stay dark.
-		vec3 reflected_window = district_horizon*mix(0.04,0.31,exposure*openness);
+		// Track the recessed glass separately from the painted facade.
+		// The street wall catches diffuse sky even when the sun is behind it.
+		float sky_view = mix(0.24,1.0,openness)*(0.44+0.56*exposure);
+		fill += district_horizon * albedo * (0.32+0.66*sky_view)*detail;
+		vec3 reflected_window = district_horizon*mix(0.022,0.18,exposure*openness);
 		reflected_window *= 0.80 + 0.54*sunshade + (roller-0.5)*0.24*detail;
 		// A pale blind faces the sun even when its frame is dark.
 		daylight = mix(daylight, 0.065*daylight + 0.24*sunlight*lit*sunshade,window*detail);
-		fill = mix(fill,reflected_window,0.82*window*detail);
+		fill = mix(fill,reflected_window,0.90*window*detail);
+		// A shallow continuous sill casts a shadow on the wall below,
+		// while the upward-facing lip catches a strip of skylight.
+		float sill = head+hh;
+		float lip = 1.0-smoothstep(0.0,w+0.06,abs(sill+0.045));
+		float under = 1.0-smoothstep(0.0,w+0.14,abs(sill+0.22));
+		float falloff = detail*min(1.0,0.19/w)*dot(lights,face*face);
+		fill += district_horizon * (0.14+0.26*openness)*lip*falloff;
+		float shadow = 1.0-0.58*reveal*detail*window-0.32*under*falloff;
+		fill *= shadow;
+		daylight *= shadow;
 	}
 	float veil = 1.0-exp(-0.00085*reach);
 	vec3 reflected = mix(fill+daylight,district_horizon,veil);
@@ -3571,7 +3624,9 @@ void fragment() {
 			// On exposed lites restore the sky colour lost when the ambient
 			// cubemap is desaturated for rough materials.
 			float weight = local.a;
-			vec3 incident = local.rgb;
+			// The envelope returns linear radiance. Compatibility mixes
+			// RADIANCE into an sRGB probe, Forward+ uses linear light.
+			vec3 incident = OUTPUT_IS_SRGB ? pow(max(local.rgb,vec3(0.0)),vec3(1.0/2.2)) : local.rgb;
 			if (sheet && reflected.y>0.0 && local.a<0.99 && R.rough<0.24) {
 				float up = smoothstep(0.0,0.64,reflected.y);
 				vec3 dome = mix(district_horizon,district_zenith,sqrt(up));
@@ -3586,7 +3641,7 @@ void fragment() {
 				float clear = 1.0-smoothstep(0.095,0.24,R.rough);
 				float share = (1.0-local.a)*district_mix*clear*smoothstep(0.0,0.12,reflected.y);
 				weight += share;
-				incident = mix(local.rgb,dome*coating_tint*1.6,share/max(weight,0.0001));
+				incident = mix(incident,dome*coating_tint*1.6,share/max(weight,0.0001));
 			}
 			if (broad && has_city_ground && reflected.y < -0.03 && local.a<0.99 && R.rough<0.30) {
 				// Follow a downward miss to the actual street plan. The
@@ -3661,7 +3716,7 @@ void fragment() {
 				haze += vec3(1.0,0.80,0.56)*glint*district_clear*2.4;
 				float sky_share = (0.26*near_horizon+0.46*glint*district_clear)*coat*district_mix;
 				weight += sky_share*(1.0-local.a);
-				incident = mix(haze,local.rgb,local.a/max(weight,0.0001));
+				incident = mix(haze,incident,local.a/max(weight,0.0001));
 			}
 			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,broad ? 20.0 : 28.0,top));
 		}

@@ -3932,6 +3932,28 @@ class ReflectionField:
 		var bays := maxi(1,floori(length/float(style.bay)))
 		return Color(fposmod(axis.angle(),PI)/PI,minf(1.0,length/(8.0*bays)),style.ww,style.wh)
 
+	# The coarse march finds a neighbouring lot. A fitted rectangular
+	# plate then lets the shader resolve its actual wall rather than
+	# drawing window rows on a staircase of two-metre height samples.
+	# Leave irregular footprints to the original height-field path.
+	static func facade_box(ring: PackedVector2Array, layout: Color) -> Color:
+		if layout.a<=0.0 or ring.size()!=4: return Color.TRANSPARENT
+		var u := Vector2.from_angle(layout.r*PI)
+		var v := Vector2(-u.y,u.x)
+		var center := (ring[0]+ring[1]+ring[2]+ring[3])*0.25
+		var half := Vector2.ZERO
+		for p in ring:
+			var d := p-center
+			half += Vector2(absf(d.dot(u)),absf(d.dot(v)))*0.25
+		if minf(half.x,half.y)<1.0: return Color.TRANSPARENT
+		for p in ring:
+			var d := p-center
+			if absf(absf(d.dot(u))-half.x)>0.55 or absf(absf(d.dot(v))-half.y)>0.55:
+				return Color.TRANSPARENT
+		return Color(center.x,center.y,half.x,half.y)
+
+	var boxes: Image
+	var boxes_texture: ImageTexture
 	var grid: Image
 	var grid_texture: ImageTexture
 	const TILE := 64
@@ -3971,6 +3993,7 @@ class ReflectionField:
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
 		texel = rect.size / Vector2(pixels)
 		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBAH)
+		boxes = Image.create(pixels.x,pixels.y,false,Image.FORMAT_RGBAH)
 		grid = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBA8)
 
 	func replace(key: String, plates: Array) -> void:
@@ -3997,6 +4020,7 @@ class ReflectionField:
 			var c: Color = plate[2] if plate.size()>2 else Color(0.25,0.23,0.21)
 			var h: float = plate[1]
 			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b),plate[3] if plate.size()>3 else Color.TRANSPARENT]
+			entry.append(facade_box(plate[0],entry[4]))
 			var start := clip.position / TILE
 			var last := (clip.end - Vector2i.ONE) / TILE
 			for y in range(start.y,last.y+1):
@@ -4011,7 +4035,7 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT) -> void:
+	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT, box_target: Image = null, box_color := Color.TRANSPARENT) -> void:
 		var xs := []
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
@@ -4029,6 +4053,7 @@ class ReflectionField:
 					var span := Rect2i(x0,y,x1-x0,1)
 					target.fill_rect(span,color)
 					if grid_target: grid_target.fill_rect(span,grid_color)
+					if box_target: box_target.fill_rect(span,box_color)
 
 	# Static surface under the dynamic skyline. RGB is diffuse reflectance
 	# in linear light. A zero alpha marks water. The city generator supplies
@@ -4151,18 +4176,21 @@ class ReflectionField:
 			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
 			image.fill_rect(clip,Color(0,0,0,0))
 			grid.fill_rect(clip,Color.TRANSPARENT)
+			boxes.fill_rect(clip,Color.TRANSPARENT)
 			var layers := []
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
 			tile_tops[tile] = 0.0 if layers.is_empty() else layers[-1][1]
-			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4])
+			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5])
 		dirty.clear()
 		if texture == null:
 			texture = ImageTexture.create_from_image(image)
 			grid_texture = ImageTexture.create_from_image(grid)
+			boxes_texture = ImageTexture.create_from_image(boxes)
 		else:
 			texture.update(image)
 			grid_texture.update(grid)
+			boxes_texture.update(boxes)
 		uploads += 1
 
 var reflection_field: ReflectionField
@@ -4209,6 +4237,8 @@ func _bind_field() -> void:
 	for mat in [wall_mat] + wall_mats.values():
 		mat.set_shader_parameter("city_heights",reflection_field.texture)
 		mat.set_shader_parameter("city_bays",reflection_field.grid_texture)
+		mat.set_shader_parameter("city_boxes",reflection_field.boxes_texture)
+		mat.set_shader_parameter("has_city_boxes",true)
 		mat.set_shader_parameter("city_ground",reflection_field.ground_texture)
 		mat.set_shader_parameter("has_city_ground",reflection_field.ground_texture!=null)
 		mat.set_shader_parameter("field_bounds",Vector4(r.position.x,r.position.y,r.size.x,r.size.y))

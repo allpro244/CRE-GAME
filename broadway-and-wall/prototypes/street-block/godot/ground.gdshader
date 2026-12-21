@@ -128,7 +128,11 @@ void fragment() {
 		else if (h < 0.15) { col = mix(col, col * 1.07 + 0.01, inside); }
 		// sealed cracks: thin dark lines along noise iso-lines
 		float pn = texture(patch_tex, wp.xz / 36.0).r;
-		float crack = 1.0 - smoothstep(0.0, 0.006, abs(pn - 0.5));
+		// Integrate the isoline over the local pixel footprint. Once a
+		// repair is subpixel it should leave a faint line, not black dots.
+		float span = max(0.006, 0.5 * fwidth(pn));
+		float crack = (1.0 - smoothstep(0.0, span + 0.003, abs(pn - 0.5))) * (0.006 / span);
+		crack *= 1.0 - smoothstep(0.07, 0.36, px);
 		crack *= smoothstep(0.4, 0.6, texture(noise, wp.xz / 60.0 + 0.5).r);
 		col = mix(col, vec3(0.04), crack * 0.75);
 		rough = mix(rough, 0.45, crack * 0.75);
@@ -301,8 +305,11 @@ void fragment() {
 		vec2 q = p+warp*3.8;
 		vec2 skew = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*q;
 		float moss = field(skew/1.87+warp);
-		float grit = field((p+warp)*2.6+0.51*moss);
-		float chip = hash(floor(p*19.0));
+		// Only resolve individual stones where they cover a pixel.
+		float footprint = length(fwidth(p));
+		float grain = 1.0-smoothstep(0.018,0.077,footprint);
+		float grit = mix(field((p+warp)*2.6+0.51*moss),0.5,smoothstep(0.13,0.52,footprint));
+		float chip = mix(0.5,hash(floor(p*19.0)),grain);
 		float drift = field(skew/12.9)*0.48+field(q.yx/4.7)*0.31+moss*0.21;
 		float growth = drift+0.21*(grit-0.5)+0.045*(chip-0.5);
 		float fringe = 1.0-smoothstep(0.0,0.85+5.8*growth*growth,edge);
@@ -324,12 +331,14 @@ void fragment() {
 			w = smoothstep(0.52,0.91,growth+0.45*fringe)*0.94+0.22*crack*smoothstep(0.5,0.7,growth);
 		}
 		float sz = city_season;
-		vec3 weed = mix(vec3(0.17, 0.24, 0.07), vec3(0.34, 0.32, 0.12), smoothstep(0.25, 0.5, sz));
+		vec3 weed = mix(vec3(0.115, 0.19, 0.065), vec3(0.245, 0.237, 0.115), smoothstep(0.25, 0.5, sz));
 		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
 		// tufts and blades inside a clump: never one flat colour
 		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));
 		float tuft = 0.5*grit+0.5*chip;
-		weed *= 0.7 + 0.45 * tuft + 0.25 * (blade - 0.5);
+		weed *= 0.7 + 0.45 * tuft + 0.25 * (blade - 0.5)*grain;
+		weed *= 0.78+0.43*moss;
+		weed = mix(weed,weed*vec3(0.76,0.88,0.78),fringe);
 		col = mix(col, weed, w * 0.92);
 		rough = 0.95;
 	}

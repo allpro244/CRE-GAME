@@ -9,14 +9,14 @@
 //   6 black EPDM rubber, glued in wide sheets
 //   7 dark standing-seam metal (sheds and warehouses)
 // UV.y = 0 at the parapet to 1 inside it (edge grime); UV2.x the building's seed (drains), UV2.y
-// the bearing of its longest edge / TAU (a green roof's beds run square to the parapets)
+// the bearing of its longest edge / TAU (cladding runs square to the parapets)
 // Patterns are in world metres, so they line up across one building's volumes, and fade to their
 // average with distance so the overview does not crawl.
 shader_type spatial;
 #include "res://snow.gdshaderinc"
 render_mode cull_back;
 
-varying vec3 wpos;
+varying vec2 deck_m;
 // Seed and heading are constant per roof. Interpolation noise in the seed
 // changes the hash inside a single planting bed, producing scan lines.
 varying flat vec2 roof_params;
@@ -33,7 +33,11 @@ float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 3.1) + 0.2 *
 
 void vertex() {
 	roof_params = UV2;
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// One rigid frame for the entire plate, including the edge strips.
+	vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	float a = UV2.y * TAU;
+	vec2 along = vec2(cos(a),sin(a));
+	deck_m = vec2(dot(w,along),dot(w,vec2(-along.y,along.x)));
 }
 
 // Box-integrate a repeating band in metres. At grazing angles use
@@ -46,7 +50,7 @@ float band(float position, float pitch, float width, float pixel) {
 }
 
 void fragment() {
-	vec2 p = wpos.xz;
+	vec2 p = deck_m;
 	int kind = int(round(COLOR.a * 255.0));
 	vec3 tone = COLOR.rgb;
 	vec2 pixel = max(fwidth(p),vec2(0.0001));
@@ -55,16 +59,18 @@ void fragment() {
 	float grain = 1.0-smoothstep(0.012,0.048,fw);
 	float fine = 1.0 - smoothstep(0.03, 0.25, fw);    // small detail fades out with distance
 	float mid = 1.0 - smoothstep(0.4, 2.5, fw);
-	float blot = fbm(p * 0.12);
+	float id = roof_params.x;
+	vec2 offset = vec2(id,fract(id*7.31))*97.0;
+	float blot = fbm(p * 0.12 + offset);
+	// Broad drying patterns survive a zoom after aggregate and fasteners vanish.
+	float runoff = vnoise(p*vec2(0.14,0.036)+offset);
+	float age = mix(0.52,1.0,fract(id*17.63));
 	vec3 c = tone;
 	float rough = 0.85;
 	METALLIC = 0.0;
 	if (kind == 0) {
-		float seam = abs(fract(p.x / 1.0 + 0.5 * step(0.5, fract(p.y / 9.0))) - 0.5);
-		c = tone * (1.0 - 0.06 * fine * smoothstep(0.47, 0.5, seam));
-		c *= 1.0 - 0.18 * mid * smoothstep(0.55, 0.8, blot);   // ponding stains
+		c *= 0.81;
 		rough = 0.79;
-		c *= 0.88;
 	} else if (kind == 1) {
 		// Distant pixels see clusters of stones. Keep the pattern tied to
 		// the roof, with a fixed frequency per band so zoom never rescales it.
@@ -77,31 +83,29 @@ void fragment() {
 	} else if (kind == 2) {
 		// patches of fresh tar 1-3 m across, a little darker and glossier than the old roof round them
 		float patch = vnoise(p * 0.75 + 11.0) * vnoise(p * 0.31 + 3.0);
-		float fresh = smoothstep(0.42, 0.5, patch) * mix(1.0, 0.5, 1.0 - mid);
-		c = tone * (1.0 - 0.22 * fresh) * (0.94 + 0.12 * blot);
+		float fresh = smoothstep(0.38, 0.60, patch) * mid;
+		c = tone * (1.0 - 0.16 * fresh) * (0.94 + 0.12 * blot);
 		float crack = abs(vnoise(p * 1.7) - 0.5);
 		c *= 1.0 - 0.3 * fine * (1.0 - smoothstep(0.0, 0.025, crack));
 		rough = 0.85 - 0.3 * fresh;
 	} else if (kind == 3) {
 		// a sedum roof covers part of the deck only: trays in beds between paver walkways (the service
 		// paths to the drains and the plant), a gravel border along the parapet for the fire code
-		float ca = cos(roof_params.y * 6.2831853), sa = sin(roof_params.y * 6.2831853);
-		vec2 pr = vec2(ca * p.x + sa * p.y, -sa * p.x + ca * p.y);   // along and across the roof
 		// rectangular beds of trays, 6 m by 4 m, a 0.8 m paver path between them; one in five left
 		// out for the plant and the hatch
-		vec2 bc = pr / vec2(6.8, 4.8);
+		vec2 bc = p / vec2(6.8, 4.8);
 		vec2 bf = abs(fract(bc) - 0.5) * vec2(6.8, 4.8);
 		float bed = step(bf.x, 3.0) * step(bf.y, 2.0) * step(0.2, hash(floor(bc) + roof_params.x * 13.0));
 		bed *= smoothstep(0.55, 0.9, UV.y);
 		// (linear albedo, as the rest of this shader) sedum: mottled green, red-brown where it is stressed, grey-green, each tray a little different
 		float s1 = fbm(p * 0.9);
-		float tray = hash(floor(pr / 0.6));
+		float tray = hash(floor(p / 0.6));
 		vec3 sedum = mix(vec3(0.042, 0.057, 0.034), vec3(0.085, 0.098, 0.064), s1);
 		sedum = mix(sedum, vec3(0.087, 0.065, 0.045), smoothstep(0.62, 0.8, fbm(p * 0.45 + 5.0)));   // red-brown
 		sedum = mix(sedum, vec3(0.05, 0.06, 0.045), smoothstep(0.6, 0.78, fbm(p * 0.7 + 19.0)));  // grey-green
 		sedum *= 0.85 + 0.3 * mix(0.5, tray, fine) * (mix(1.0, 0.8 + 0.4 * hash(floor(p * 14.0)), 1.0-smoothstep(0.025,0.09,fw)));
-		vec2 pv = fract(pr / 0.6);
-		vec3 pavers = vec3(0.22, 0.21, 0.19) * (0.92 + 0.12 * hash(floor(pr / 0.6) + 3.0)) * mix(1.0, (min(pv.x, pv.y) < 0.04 ? 0.6 : 1.0), fine);
+		vec2 pv = fract(p / 0.6);
+		vec3 pavers = vec3(0.22, 0.21, 0.19) * (0.92 + 0.12 * hash(floor(p / 0.6) + 3.0)) * mix(1.0, (min(pv.x, pv.y) < 0.04 ? 0.6 : 1.0), fine);
 		vec3 grav = vec3(0.17, 0.17, 0.16) * (0.85 + 0.3 * mix(0.5, hash(floor(p * 25.0)), grain));
 		vec3 deck = UV.y < 0.9 ? grav : pavers;
 		// Blend to average planted coverage once the paths become subpixel.
@@ -114,17 +118,18 @@ void fragment() {
 		rough = 0.45;
 		METALLIC = 0.35;
 	} else if (kind == 6) {
-		float seam = abs(fract(p.y / 3.0 + 0.5 * step(0.5, fract(p.x / 15.0))) - 0.5);
-		c = tone * (1.0 + 0.5 * fine * smoothstep(0.485, 0.5, seam)) * (0.9 + 0.2 * blot);
-		rough = 0.7;
+		rough = 0.72;
 	} else if (kind == 7) {
 		// Keep the original rib and shadow widths, including their
 		// separate centres, so the colour converges to the same mean.
 		float rib = band(p.x-0.022,0.55,0.044,pixel.x);
 		float shadow = band(p.x-0.0605,0.55,0.033,pixel.x);
-		c = tone * (1.0 + 0.35*rib - 0.30*shadow) * mix(1.0, 0.92 + 0.16 * blot, mid);
-		rough = 0.45;
-		METALLIC = 0.6;
+		float sheet = hash(vec2(floor(p.x/0.55),id*71.0));
+		float gauge = (sheet-0.5)*(1.0-smoothstep(0.15,0.53,pixel.x));
+		c = tone * (1.0 + 0.52*rib - 0.48*shadow + 0.13*gauge);
+		c *= 1.0 + age*(0.27*(runoff-0.5)+0.19*(blot-0.5));
+		rough = 0.53+0.11*(blot-0.5);
+		METALLIC = 0.40;
 	} else {
 		float jx = band(p.x-0.009,0.6,0.018,pixel.x);
 		float jy = band(p.y-0.009,0.6,0.018,pixel.y);
@@ -133,20 +138,44 @@ void fragment() {
 		c *= 0.89 + 0.19 * blot;
 		rough = 0.8;
 	}
-	// every roof's own drains (a dark ring, a stain spreading round it), from its seed (UV2)
-	vec2 sd = vec2(roof_params.x, fract(roof_params.x * 7.31)) * 97.0;
-	if (kind != 3 && kind != 4) {
-		vec2 dg = (fract((p + sd * 13.0) / 11.0) - 0.5) * 11.0;
+	// Roll goods run along the long edge. Stagger the end laps and
+	// allow individual sections to have been renewed at different times.
+	if (kind == 0 || kind == 6 || kind == 2 || kind == 5) {
+		float width = kind == 6 ? 3.05 : (kind == 0 ? 1.83 : 1.0);
+		float row = floor(p.y/width);
+		float x = p.x + 6.0*mod(row,2.0);
+		float batch = hash(vec2(floor(x/12.0),row)+offset);
+		float resolved = 1.0-smoothstep(0.21,0.85,pixel.y/width);
+		float lap = max(band(p.y,width,0.046,pixel.y),band(x,12.0,0.058,pixel.x));
+		float replacement = smoothstep(0.91,0.96,batch)*resolved;
+		float dark = (kind == 2 || kind == 6) ? 1.0 : 0.0;
+		float repair = (0.095*(batch-0.5)+mix(0.14,-0.18,dark)*replacement)*resolved;
+		c *= 1.0 + age*repair + mix(-0.27,0.29,dark)*lap;
+		rough -= replacement*0.09;
+	}
+	if (kind != 3 && kind != 4 && kind != 7) {
+		// A shallow, uneven catchment instead of identical circular stains.
+		vec2 pitch = vec2(10.0+7.0*id,9.5+4.5*fract(id*5.7));
+		vec2 dg = (fract((p+offset)/pitch)-0.5)*pitch;
 		float dr = length(dg);
-		c *= 1.0 - 0.3 * mid * (1.0-smoothstep(0.4,2.2,dr)) * (0.5 + 0.5 * blot);
-		float drain = (1.0-smoothstep(0.18-0.5*fw,0.18+0.5*fw,dr)) * (1.0-smoothstep(0.16,0.52,fw));
-		c = mix(c,vec3(0.05),drain);
+		float pond = length(dg*vec2(0.78,1.21)) + 2.6*(blot-0.5);
+		float water = (1.0-smoothstep(0.05,2.8,pond))*age*mid;
+		float drain = (1.0-smoothstep(0.135-0.5*fw,0.135+0.5*fw,dr)) *
+			(1.0-smoothstep(0.12,0.44,fw))*smoothstep(0.32,0.81,UV.y);
+		c *= 1.0 + age*(0.51*(blot-0.5)+0.35*(runoff-0.5)) - 0.31*water;
+		c = mix(c,vec3(0.025),drain);
+		rough -= 0.12*water;
 	}
 	// grime along the parapet: water and soot collect where the roof meets the wall (UV.y 0 there)
 	float edge = UV.y;
-	float pale = (kind == 0 || kind == 1 || kind == 4 || kind == 5) ? 1.0 : 0.4;
+	float pale = (kind == 0 || kind == 1 || kind == 4 || kind == 5) ? 1.0 : 0.58;
+	// Soot accumulates in the lee of the coping and dries unevenly.
+	float sheltered = 1.0-smoothstep(0.03,0.72+0.24*runoff,edge);
+	c *= mix(vec3(1.0),vec3(0.79,0.75,0.70),sheltered*age);
 	c *= 1.0 - pale * 0.32 * (1.0 - smoothstep(0.0, 1.0, edge)) * (0.6 + 0.4 * blot);
-	ALBEDO = c;
+	// The vertex palette is already linear. The Compatibility renderer
+	// expects sRGB, just like the adjacent wall shader.
+	ALBEDO = OUTPUT_IS_SRGB ? pow(max(c,vec3(0.0)),vec3(1.0/2.2)) : c;
 	ROUGHNESS = rough;
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
 }

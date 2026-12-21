@@ -66,6 +66,19 @@ func check_midrise() -> void:
 		assert(world.finish_batch.has(part))
 		for item in world.finish_batch[part]:
 			assert(item[0].origin.y>=2*World.FLOOR_M-0.01 and item[0].origin.y<28.4)
+	# Tall automatic stone walls retain the two outer case stacks.
+	# The player version above this height still has every authored opening.
+	for player in [false,true]:
+		world.finish_batch.clear()
+		var tall = World.MB.new()
+		world._volume(tall,block,0,56.8,"parkstone#pearl",Color(0.2,0.3,0.4,0.5),false,false,true,World.G_LOBBY,1986,"office",0,true,player,false,true)
+		var cases: Array = world.finish_batch["ParkCase"]
+		var count := 2*(11+6) if player else 4*2
+		assert(cases.size()==count*14)
+		for item in cases:
+			var y: float=item[0].origin.y
+			assert(y>=7.09 and y+3.28<56.8)
+	print("PASS tall stone end bays and full Build desk surrounds")
 	for split in [true,false]:
 		var decks = World.MB.new()
 		var seed := Color(0.1,0.2 if split else 0.7,0.1)

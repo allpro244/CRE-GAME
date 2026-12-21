@@ -1773,18 +1773,27 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 				var b := p+e*(0.86+shift*0.13)
 				_glass_deck(mb,a,b,y,reach,col,trim)
 		"fluted","parkstone","recessed":
+			# On taller generated stone buildings concentrate the cast
+			# surrounds in the two end stacks. Group the middle windows
+			# between piers, with a belt course above the lobby.
+			var tall_stone := key=="parkstone" and not detailed and top>45.0
+			var cadence := 3 if count%3==0 or count%3==2 else 2
 			for j in range(count+1):
-				if key!="fluted" and j<count and span>2.3:
+				var casing := not tall_stone or j==0 or j==count-1
+				if key!="fluted" and j<count and span>2.3 and casing:
 					var center := p+t*(j+0.5)*span
 					for f in range(first,last):
 						if key=="parkstone":
 							_finish("ParkCase",g3(center.x,center.y,f*FLOOR_M),t,span/3.15,1,trim.lerp(col,0.65).linear_to_srgb())
 						else:
 							_finish("GridReveal",g3(center.x,center.y,f*FLOOR_M),t,span/3.65)
+				if tall_stone and j>1 and j<count-1 and mini(j-1,count-1-j)%cadence!=0:
+					continue
 				var middle := p+t*clampf(j*span,0.33,length-0.33)
 				# Keep the limestone reveals legible in grazing light.
 				var w := 0.28 if key=="recessed" else (0.11 if key=="parkstone" else 0.16)
-				_band(mb,PackedVector2Array([middle-t*w,middle+t*w]),mask,lo,top,0.22,trim,0,key=="fluted")
+				if tall_stone: w=0.24 if j==1 or j==count-1 else 0.16
+				_band(mb,PackedVector2Array([middle-t*w,middle+t*w]),mask,lo,top,0.35 if tall_stone else 0.22,trim,0,key=="fluted")
 				if key=="fluted":
 					if j%3==0 or j==count:
 						for f in range(first+1,last,2):
@@ -1796,7 +1805,8 @@ func _tower_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: S
 						_band(mb,PackedVector2Array([axis-t*0.046,axis+t*0.046]),mask,lo,top,0.45,trim,0,key=="fluted")
 			if key=="parkstone":
 				for f in range(first,last):
-					if f%6==2 or f==last-2:
+					var belt := (f==first or f==last-1) if tall_stone else (f%6==2 or f==last-2)
+					if belt:
 						_band(mb,edge,mask,f*FLOOR_M-0.22,f*FLOOR_M+0.2,0.36,trim,3)
 		"veil","harbor":
 			for f in range(first,last):
@@ -2607,7 +2617,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					_band(mb,PackedVector2Array([p,q]),[true,false],z-0.22,z+0.15,0.32,bc)
 			elif style_key in ["sutton","waffle"]:
 				_gallery(mb,p,e,top,fam,tint)
-		var stone_bays: bool = vid>=0 and not player_windows and not slab and open[i] and style_key=="parkstone" and top>=17 and float(top_of_bbl.get(bbl,top))<=45 and L>=9.5
+		var stone_bays: bool = vid>=0 and not player_windows and not slab and open[i] and style_key=="parkstone" and top>=17 and L>=9.5 and (top>=45.0 or float(top_of_bbl.get(bbl,top))<=45.0)
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
@@ -2799,7 +2809,7 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 # 2 black tar with patched seams, 3 green roof, 4 terrace pavers, 5 aluminium-coated tar,
 # 6 black EPDM, 7 dark standing-seam metal (sheds). Tones kept apart so neighbours differ.
 const ROOF_TONES := {0: ["c6c6be", "bbbfbb", "acb2b2"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
-	3: ["ffffff"], 4: ["a5a39d", "999894", "afaca5"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["515356", "57595b"], 7: ["3e4246", "4a4e52", "34383c"]}
+	3: ["ffffff"], 4: ["a5a39d", "999894", "afaca5"], 5: ["b6bcc2", "a6adb4", "c2c6c8"], 6: ["515356", "57595b"], 7: ["595e60", "707578", "41474c", "656961"]}
 
 func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950, bbl := "", vid := -1, deck := -1) -> void:
 	var r := fposmod(tint.a * 13.7, 1.0)
@@ -4044,6 +4054,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			want.push_front(item)
 			break
 	var row := lane*5.4 if service_spine else lane*maxf(0.0,limits.size.y*0.5-3.4)
+	# Matched equipment within a building. Use a smaller cabinet on
+	# compact plates and never exceed the reserved service footprint.
+	var unit_scale := lerpf(0.79,1.0,clampf(area/1050.0+0.28*_h(bbl+":plant"),0.0,1.0))
+	var spacing := unit_scale*4.6+0.42
 	var index := 0
 	var tries := 0
 	for w in want:
@@ -4051,7 +4065,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 		var preferred := core
 		match w[0]:
 			"rtu":
-				preferred = Vector2(end*(index*4.65-limits.size.x*0.5+3.5),row)
+				var column := index >> 1 if service_spine else index
+				var bank := -row if service_spine and index%2==1 else row
+				preferred = Vector2(end*(column*spacing-limits.size.x*0.5+3.5),bank)
+				hs *= unit_scale
 				index+=1
 			"cooling_tower","tank": preferred = -core
 			"vents": preferred = core+Vector2(0,lane*4.6)
@@ -4067,7 +4084,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
 			var kind: String = w[0]
 			if kind in ["machine_room","bulkhead"]: kind=_access_kit(kind,fam,year)
-			_add_prop(kind,g3(at.x,at.y,top),yaw+turn)
+			if kind=="rtu":
+				# Face service doors down the row, with a common access aisle.
+				turn = PI if offset.y<0.0 else 0.0
+			_add_prop(kind,g3(at.x,at.y,top),yaw+turn,unit_scale if kind=="rtu" else 1.0)
 			break
 	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
 	roof_clearance[bbl].append([top,inverse,placed])

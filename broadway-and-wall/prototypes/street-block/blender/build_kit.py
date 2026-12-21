@@ -229,16 +229,37 @@ def machine_room():
 
 
 def rtu():
-    """a packaged rooftop unit on its curb: a long grey box with two fan grilles"""
+    """Packaged air handler with a lower condenser bay and a sloping intake hood."""
     p = Part("rtu")
-    W, D, H = 3.2, 1.6, 1.25
-    p.box("roofing", (0, 0, 0.1), (W + 0.2, D + 0.2, 0.2))
-    p.box("metal", (0, 0, 0.2 + H / 2), (W, D, H))
+    p.box("roofing", (-.18, 0, .115), (3.04, 1.76, .23))
+    p.box("metal", (-.18, 0, .27), (2.92, 1.64, .08))
+    # The coil wraps around three sides beneath the axial fan and its guard.
+    p.box("louvre", (-.91, 0, .72), (1.4, 1.54, .82))
+    p.box("metal", (-.91, 0, 1.185), (1.46, 1.64, .11))
+    p.cyl("fan", (-.91, 0, 1.24), .60, .55, .075, seg=14)
+    for i, angle in enumerate((math.pi / 4, -math.pi / 4)):
+        p.box("louvre", (-.91, 0, 1.33 + .005 * i), (1.18, .045, .04), rot=angle)
+    p.cyl("metal", (-.91, 0, 1.31), .12, .12, .075, seg=6)
+    # Raised filter cabinet with removable service panels on both flanks.
+    p.box("metal", (.52, 0, .89), (1.4, 1.6, 1.16))
+    p.box("louvre", (.52, 0, 1.5), (1.48, 1.68, .06))
     for s in (-1, 1):
-        p.cyl("fan", (s * 0.75, 0, 0.2 + H), 0.5, 0.5, 0.05, seg=16)
-        p.cyl("metal", (s * 0.75, 0, 0.2 + H + 0.05), 0.08, 0.08, 0.06, seg=8)
-    p.box("louvre", (0, D / 2 + 0.01, 0.2 + H * 0.45), (W * 0.8, 0.04, H * 0.6))
-    p.box("louvre", (0, -D / 2 - 0.01, 0.2 + H * 0.45), (W * 0.8, 0.04, H * 0.6))
+        # The bevelled gasket seats just inside the cabinet skin.
+        corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        panel = [[p.bm.verts.new((.37 + x * w, s * y, .89 + z * h)) for x, z in corners]
+                 for w, y, h in ((.43, .795, .475), (.39, .84, .435))]
+        p._paint([p.bm.faces.new(panel[1])], "metal", (1, 1, 1))
+        rim = [p.bm.faces.new((panel[0][i-1], panel[0][i], panel[1][i], panel[1][i-1]))
+               for i in range(4)]
+        p._paint(rim + [p.bm.faces.new(panel[0])], "louvre", (1, 1, 1))
+    # Taper the rain hood towards its screened intake.
+    hood = bmesh.ops.create_cube(p.bm, size=1.0)["verts"]
+    for v in hood:
+        outer = v.co.x > 0
+        v.co = (1.73 if outer else 1.22, v.co.y * 1.28,
+                .50 if v.co.z < 0 else (1.02 if outer else 1.36))
+    p._paint({f for v in hood for f in v.link_faces}, "metal", (1, 1, 1))
+    p.box("fan", (1.74, 0, .74), (.04, 1.13, .37))
     return p.save()
 
 

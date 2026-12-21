@@ -234,6 +234,18 @@ static func row(name: String) -> Dictionary:
 	return r
 
 
+# The shader divides the photographed wall by its mean reflectance.
+# A 1x1 bilinear resize samples the centre, which can land on a mortar
+# line or shadow. Integrate in linear light on the normalized 1024² layer.
+static func mean_albedo(img: Image) -> Vector3:
+	var sum := Vector3.ZERO
+	for y in range(8,1024,16):
+		for x in range(8,1024,16):
+			var c := img.get_pixel(x,y).srgb_to_linear()
+			sum += Vector3(c.r,c.g,c.b)
+	return sum / 4096.0
+
+
 # The texture arrays (albedo, normal, ARM) and each layer's mean colour, from the imported textures.
 static func tex_arrays() -> Dictionary:
 	# built once from the imported textures (about 1.5 s), then kept in user:// for the next start
@@ -254,7 +266,7 @@ static func tex_arrays() -> Dictionary:
 	# The headless dummy renderer cannot read back texture layers for ResourceSaver.
 	# Never let a test run replace the real renderer cache with empty arrays.
 	var cacheable := DisplayServer.get_name() != "headless"
-	var tag := "user://wall_tex_v3_%d" % hash(sig)
+	var tag := "user://wall_tex_v4_%d" % hash(sig)
 	if cacheable and FileAccess.file_exists(tag + "_avg.var"):
 		var f := FileAccess.open(tag + "_avg.var", FileAccess.READ)
 		var got := {"avg": f.get_var()}
@@ -296,10 +308,7 @@ static func tex_arrays() -> Dictionary:
 				img = Image.create(1024, 1024, false, Image.FORMAT_RGBA8)
 				img.fill(Color(0.5, 0.5, 0.5))
 			if suf == "diff":
-				var one := img.duplicate() as Image
-				one.resize(1, 1, Image.INTERPOLATE_BILINEAR)
-				var c := one.get_pixel(0, 0).srgb_to_linear()
-				out["avg"].append(Vector3(c.r, c.g, c.b))
+				out["avg"].append(mean_albedo(img))
 			img.generate_mipmaps()
 			imgs.append(img)
 		var arr := Texture2DArray.new()

@@ -127,7 +127,9 @@ execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--target", "w
 const raw = join(CRATE, "target", "wasm32-unknown-unknown", "release", `${NAME}.wasm`);
 const tmp = mkdtempSync(join(tmpdir(), "engine-rs-"));
 try {
-  execFileSync("wasm-bindgen", ["--target", "web", "--out-dir", tmp, raw], { stdio: "inherit" });
+  // without the "producers" note: it names the wasm-bindgen binary (a downloaded one adds its git hash, a cargo-installed
+  // one does not), so the same code gave different bytes on different machines and --verify failed
+  execFileSync("wasm-bindgen", ["--target", "web", "--remove-producers-section", "--out-dir", tmp, raw], { stdio: "inherit" });
   const bytes = readFileSync(join(tmp, `${NAME}_bg.wasm`));
   // the glue, with its default fetch of the .wasm beside it removed: the bridge
   // always hands it the bytes (src/engine-rs/index.ts), and a bundler that saw

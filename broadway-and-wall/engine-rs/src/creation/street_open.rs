@@ -69,12 +69,21 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     for k in ["office", "retail"] {
         let Some(sp) = s.econ.streetSpace.as_ref().and_then(|x| x.get(k)).cloned() else { continue };
         let stock = s.econ.stock.get(k).map_or(0.0, |x| x.0);
-        if !(stock != 0.0 && !stock.is_nan()) { continue; }
-        let p_occ = s.econ.playerNow.as_ref().and_then(|p| p.occ.get(k)).map_or(0.0, |x| x.0);
-        let occ = min(stock, sp.r#let.0 + p_occ);
+        if !(stock > 0.0) { continue; }
+        let player = s.econ.playerNow.as_ref();
+        let p_sf = player.and_then(|p| p.sf.get(k)).map_or(0.0, |x| x.0);
+        let p_occ = player.and_then(|p| p.occ.get(k)).map_or(0.0, |x| x.0);
+        let off_sf = max(0.0, stock - sp.cap.0 - p_sf);
+        // The opening is the base of the demand index. The first live month
+        // reanchors it to the economy and measures absorption from this count.
+        let off = crate::month::econ::initial_off_map(&s.econ, k, off_sf, off_sf / stock, 1.0);
+        let occ = min(stock, sp.r#let.0 + p_occ + off.occ.0);
+        s.econ.offMap.get_or_insert_with(JsMap::new).set(k, off);
         s.econ.occupied.set(k, JsNum(occ));
-        s.econ.cityVac.set(k, JsNum(max(0.0, min(0.45, 1.0 - occ / stock))));
-        if let Some(sv) = s.econ.streetVac.as_mut() { sv.set(k, JsNum(max(0.0, min(0.45, 1.0 - sp.r#let.0 / max(1.0, sp.cap.0))))); }
+        s.econ.cityVac.set(k, JsNum(1.0 - occ / stock));
+        if let Some(sv) = s.econ.streetVac.as_mut() {
+            sv.set(k, JsNum(max(0.0, 1.0 - sp.r#let.0 / max(1.0, sp.cap.0))));
+        }
         if let Some(pool) = s.econ.pool.as_mut() { pool.set(k, JsNum(occ + sp.seek.0)); }
     }
     s.econ.streetSpace = None;

@@ -319,6 +319,17 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
     Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, list.len() as f64))
 }
 
+/// Seed the unobserved part of a regional market at its modeled occupancy
+/// before the observed leases replace the estimate on mapped parcels.
+pub(crate) fn initial_off_map(e: &Econ, k: &str, off_sf: f64, off_share: f64, idx: f64) -> EconOffMapEntry {
+    let estimate = match om(&e.aggOcc, k) {
+        Some(a) => a * off_share,
+        None => off_sf * gm(&e.occupied, k).unwrap() / max(1.0, gm(&e.stock, k).unwrap()),
+    };
+    let occ = JsNum(clamp(estimate, 0.0, off_sf));
+    EconOffMapEntry { occ, need: occ, idx: JsNum(idx), pend: None }
+}
+
 /// market.ts 4530: each class's month — expectations, starts, deliveries, demand, occupancy, sublet, vacancy.
 fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &mut JsMap<JsNum>, month_comp: &mut JsMap<JsNum>) {
     let month = s.month.0;
@@ -468,9 +479,8 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
             let off_sf = max(0.0, gm(&e.stock, k).unwrap() - on_map);
             let first_count = e.offMap.as_ref().and_then(|m| m.get(k)).is_none();
             if first_count {
-                let agg = om(&e.aggOcc, k);
-                let occ0 = clamp(match agg { Some(a) => a * off_share, None => off_sf * gm(&e.occupied, k).unwrap() / max(1.0, gm(&e.stock, k).unwrap()) }, 0.0, off_sf);
-                e.offMap.get_or_insert_with(JsMap::new).set(k, EconOffMapEntry { occ: JsNum(occ0), need: JsNum(occ0), idx: JsNum(off_idx), pend: None });
+                let initial = initial_off_map(e, k, off_sf, off_share, off_idx);
+                e.offMap.get_or_insert_with(JsMap::new).set(k, initial);
             }
             let (mut occ, mut need, idx0) = { let m = e.offMap.as_ref().unwrap().get(k).unwrap(); (m.occ.0, m.need.0, m.idx.0) };
             let r = if reanchor || !(idx0 > 0.0) { 1.0 } else { off_idx / idx0 };

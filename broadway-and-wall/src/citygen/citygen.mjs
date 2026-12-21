@@ -116,6 +116,33 @@ export function plateFloors(footprint, floors, cls = "", planV = 12) {
   return Math.max(WALKUP_FLOORS, Math.min(floors, Math.floor((MAX_SLENDER * w) / STOREY_M)));
 }
 
+// Plan 23. A local distribution shed needs an approach from a street.
+// Allow a full turn for an AASHTO SU-30 single-unit truck (42 ft outside
+// turning radius). This screens for local deliveries, not a tractor-trailer.
+// Restrict the cut to convex geometry so a corner or notch cannot provide
+// imaginary yard area or leave two disconnected halves of a building.
+export function freightPlate(lot, building, street) {
+  if (!isConvex(lot) || !isConvex(building)) return null;
+  const court = 2 * 42 * 0.3048;
+  let best = null, area = 0;
+  const sign = Math.sign(ringArea(lot));
+  for (let i = 0; i < lot.length; i++) {
+    const a = lot[i], b = lot[(i + 1) % lot.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < court) continue;
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+    if (distToRing([x, y], street) > 0.35) continue; // same party-line test as the frame
+    const nx = sign * dy / len, ny = -sign * dx / len;
+    if (![-0.5, 0.5].every(t => inRing([x + court * (t * dx / len - nx),
+                                       y + court * (t * dy / len - ny)], lot))) continue;
+    const fp = clipRingHalfPlane(building, nx, ny, nx * x + ny * y - court);
+    if (!fp || narrowWidth(fp) < PLATE_MIN_M.other) continue;
+    const m2 = polygonArea([fp]);
+    if (m2 > area) { best = fp; area = m2; }
+  }
+  return best;
+}
+
 const TAU_ = Math.PI * 2;
 
 export function chaikin(ring, iterations) {
@@ -3122,7 +3149,7 @@ export function generateCity(cfg) {
       if (!vacant && footprint) {
         builtLots.push({ h, areaM2, floors, cls, lotArea,
                          pf: parcels.features[parcels.features.length - 1],
-                         bi: buildings.features.length, c, bbl });
+                         street, bi: buildings.features.length, c, bbl });
         buildings.features.push({
           type: "Feature",
           id: binNo,
@@ -4566,7 +4593,7 @@ export function generateCity(cfg) {
       // plate. Use the Interstate era, the existing 220 m arterial catchment
       // and land/value.rs PRODUCT_LOT_MIN_SF as distribution proxies.
       // Older freight lofts and small stacked workshops retain their form.
-      if (p.bldgclass === "E9" && p.yearbuilt >= 1956 && p.corridorm <= 220
+      if ((PLAN_V === 22 || cfg.plat) && p.bldgclass === "E9" && p.yearbuilt >= 1956 && p.corridorm <= 220
           && p.lotarea >= 43_560 * 0.5 * 0.8) floors = 1;
       const area = Math.min(Math.round(plate * floors), Math.floor(envelope));
       if (area !== p.bldgarea || floors !== p.numfloors) {
@@ -4579,12 +4606,31 @@ export function generateCity(cfg) {
     });
   }
 
+  // Fit the final use, including frames reassigned by balanceUses. An
+  // inherited loft or constrained workshop stays in its frame (F9). A
+  // postwar distribution shed (E9) trades upper floors and yard for access.
+  function finishIndustry(b) {
+    const p = b.pf.properties;
+    const bf = buildings.features[b.bi];
+    const ring = f => f.geometry.coordinates[0].slice(0, -1).map(proj.toXY);
+    const fp = p.yearbuilt >= 1956 && p.corridorm <= 220 && p.lotarea >= 43_560 * 0.5 * 0.8
+      && !p.landmark && !p.reserved && freightPlate(ring(b.pf), ring(bf), b.street);
+    if (!fp) { p.bldgclass = "F9"; return; }
+    const area = Math.min(Math.round(p.lotarea * polygonArea([fp]) / b.areaM2),
+      Math.floor(Math.max(p.commfar, p.resfar) * p.lotarea));
+    bf.geometry.coordinates = [[...fp.map(proj.toLL), proj.toLL(fp[0])]];
+    bf.properties.heightroof = +(bf.properties.heightroof / p.numfloors).toFixed(1);
+    p.assesstot = p.assessland + Math.round((p.assesstot - p.assessland) * area / p.bldgarea);
+    p.bldgarea = area;
+    b.floors = p.numfloors = 1;
+  }
+
   // PLAN 18: THE TOWN IS BUILT FOR ITS PEOPLE. Every building the massing
   // drew stands; what each one is FOR is set by the region's demand (demand.mjs).
   // Surveyed sites take their use from the earlier site pass.
   const __t0 = performance.now();
   const demandMix = PLAN_V >= 18 && !cfg.plat
-    ? balanceUses(builtLots, { seed: cfg.seed, density: cfg.density, districts: cfg.districts, planV: PLAN_V }) : null;
+    ? balanceUses(builtLots, { seed: cfg.seed, density: cfg.density, districts: cfg.districts, planV: PLAN_V, finishIndustry }) : null;
 
   const jobsByBlock = new Map();
   for (const f of parcels.features) {
@@ -4594,10 +4640,11 @@ export function generateCity(cfg) {
     if (PLAN_V >= 22) {
       if (!p.bldgarea) continue;
       const { mix } = resolveMix(assetClass(p.bldgclass, p.landuse, p.bldgarea),
-        p.numfloors, p.unitsres, String(p.bbl), p.upper);
+        p.numfloors, p.unitsres, String(p.bbl), p.upper, PLAN_V);
       const area = rentableArea(p.bldgarea, p.numfloors);
       const homes = area * (mix?.multifamily ?? 0);
       if (homes) p.unitsres = Math.max(1, Math.round(homes / 900));
+      else if (PLAN_V >= 23) p.unitsres = 0;
       office = area * (mix?.office ?? 0) / 230;
       industrial = L === "G" ? 0 : area * (mix?.industrial ?? 0) / 550;
       retail = area * (mix?.retail ?? 0) / 400;

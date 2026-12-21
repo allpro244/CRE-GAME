@@ -23,6 +23,7 @@ const stock = async parcels => {
 };
 for (const [seed, economy, streets, plan] of [
   [1703, 1591007460, "natural", 22], [42, 4243694391, "natural", 22], [1703, 1703, "classic", 21],
+  [1703, 1591007460, "natural", 23],
 ]) {
   const setup = { island: "somewhere", size: "hamlet", dev: "village",
     ...(streets === "classic" && { streets, parks: "high" }) };
@@ -46,7 +47,7 @@ for (const [seed, economy, streets, plan] of [
   const action = seed === 42 ? E.raiseFund(first()) : (() => {
     const g = first();
     const listing = g.listings.find(l => parcels[l.bbl].class === "industrial") ?? g.listings[0];
-    return E.executePurchase(g, parcels, listing.bbl, listing.ask, streets === "classic" ? "cash" : "harbor", false, .65);
+    return E.executePurchase(g, parcels, listing.bbl, listing.ask, streets === "classic" || plan === 23 ? "cash" : "harbor", false, .65);
   })();
   assert(!action.err, action.err);
   assert(seed === 42 ? action.s.fundRaise : Object.keys(action.s.holdings).length);
@@ -62,6 +63,11 @@ for (const [seed, economy, streets, plan] of [
     const fresh = await api.rebuildTown(saved, build, stock);
     assert.deepEqual(fresh.town.parcels, parcels);
     assert(api.fitsTown(saved, fresh.town.parcels));
+  }
+  // Plan 23 shipped with the stamp fix. Never infer it for damaged old files.
+  if (plan > 22) {
+    console.log("PASS", seed, streets, plan, bbls.length, "lots, action, month and resume");
+    continue;
   }
   const damaged = { ...action.s };
   for (const key of ["cityPlan", "cityStreets", "cityParks"]) delete damaged[key];

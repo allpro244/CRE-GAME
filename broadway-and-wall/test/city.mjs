@@ -27,11 +27,13 @@ export function seedFor(runIndex = 0) {
 }
 
 /** Build (or reuse) a city. Returns the substrate every harness needs. */
-export function loadCity(runIndex = 0, normalizeParcels) {
+// A regression that names a historical deed can request its original plat.
+export function loadCity(runIndex = 0, normalizeParcels, planV) {
   const seed = seedFor(runIndex);
-  const key = [DEFAULT_CITY, seed, process.env.BW_SIZE ?? "", process.env.BW_DENSITY ?? "", process.env.BW_STREETS ?? ""].join(":");
+  const key = [DEFAULT_CITY, seed, planV ?? "", process.env.BW_SIZE ?? "", process.env.BW_DENSITY ?? "", process.env.BW_STREETS ?? ""].join(":");
   if (!cache.has(key)) {
     const built = makeCity(DEFAULT_CITY, seed, {
+      planV,
       size: process.env.BW_SIZE || undefined,
       density: process.env.BW_DENSITY || undefined,
       // BW_STREETS=natural runs a harness on the Natural street generator (natural.mjs)

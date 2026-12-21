@@ -74,7 +74,7 @@ export function assetClass(bldgclass, landuse, bldgarea) {
   // that is what `industrial` means in this model. Teardown economics come out
   // of a low rent and an old frame, not out of pretending the frame is absent.
   if (L === "G" || L === "T" || L === "Z" || L === "Q") return "industrial";
-  if (L === "E") return "industrial"; // lofts, sheds, warehouses
+  if (L === "E" || c === "F9") return "industrial"; // lofts, sheds, warehouses
   if (L === "O" || L === "H" || L === "I" || L === "J" || L === "Y" || L === "W" || L === "P") return "office";
   if (L === "K" || L === "L") return "retail";
   if (L === "S" || c === "RM" || L === "M") return "stacked";
@@ -90,15 +90,22 @@ export function assetClass(bldgclass, landuse, bldgarea) {
  * has an answer.
  *
  * `upper` is what the generator says the floors above the shop hold (city
- * plan 18, demand.mjs): "homes" is flats over a shop and nothing else. Absent,
- * the upper floors split by the hash below, as every earlier town did.
+ * plan 18, demand.mjs). Through plan 22 the hash also varied shop depth.
+ * Plan 23 places the shop on one plate and all homes above it.
  */
-export function resolveMix(kind, floors, unitsRes, bbl, upper) {
+export function resolveMix(kind, floors, unitsRes, bbl, upper, planV) {
   if (kind !== "stacked") return { klass: kind, mix: kind === "land" ? undefined : { [kind]: 1 } };
+  const fl = Math.max(1, floors || 1);
+  if (planV >= 23) {
+    // One shop floor. The engine models equal net plates, including the
+    // core on each level. Keep the exact ratio through the rent roll.
+    if (fl === 1) return { klass: "retail", mix: { retail: 1 } };
+    const use = unitsRes > 0 ? "multifamily" : "office";
+    return { klass: fl === 2 ? "retail" : use, mix: { retail: 1 / fl, [use]: (fl - 1) / fl } };
+  }
   let h = 2166136261;
   for (let i = 0; i < bbl.length; i++) { h ^= bbl.charCodeAt(i); h = Math.imul(h, 16777619); }
   const j = ((h >>> 0) % 10000) / 10000;
-  const fl = Math.max(1, floors || 1);
   const retail = Math.max(0.06, Math.min(0.42, (1 / fl) * (1.05 + 0.3 * j)));
   const rest = 1 - retail;
   const resLean = upper === "homes" && unitsRes > 0 ? 1 : unitsRes > 0 ? 0.58 + 0.3 * j : 0.18 + 0.34 * j;
@@ -504,7 +511,7 @@ export function buildCityData(src) {
     const farMaxComm = num(p.commfar) ?? 0;
     const farMaxRes = num(p.resfar) ?? 0;
     const kind = assetClass(cls, p.landuse, bldgArea);
-    let { klass, mix } = resolveMix(kind, floors, num(p.unitsres) ?? 0, l.bbl, p.upper);
+    let { klass, mix } = resolveMix(kind, floors, num(p.unitsres) ?? 0, l.bbl, p.upper, src.planV);
     // THE INVARIANT, ENFORCED AT THE DOOR. Whatever the source letters say, a
     // lot with floor area on it is not vacant and a lot without any is. Every
     // downstream reader — the appraisal, the off-market ask, the 3D layer, the

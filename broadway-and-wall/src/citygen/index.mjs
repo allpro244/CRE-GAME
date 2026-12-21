@@ -54,18 +54,18 @@ export function sizeList() {
  * because a town that has not been built up yet is not merely shorter, it has
  * gaps in it.
  *
- * The numbers in the notes are measured on the standard island, seed 20261.
+ * The economic test for towers and the available land vary by seed.
  */
 export const DEVELOPMENT = [
-  { id: "landing",    name: "Landing",     note: "Two thirds of the plat is still grass. One-storey fabric, nothing above four floors, and a harbour. You are not buying a city here — you are watching one start." },
-  { id: "frontier",   name: "Frontier",    note: "A town that has begun. Over half the lots are empty, the ordinary building is two storeys, and the tallest thing in it is a warehouse." },
-  { id: "village",    name: "Young town",  note: "The standard opening. Two fifths of it unbuilt, three-storey fabric, and nothing over fourteen floors yet." },
-  { id: "town1900",   name: "Working town", note: "It has filled in around the harbour. A third still vacant, and the first buildings over twenty floors." },
-  { id: "provincial", name: "Provincial",  note: "A working town that has grown up. Thirty per cent vacant, and a few thirty-floor buildings downtown." },
-  { id: "harbour",    name: "Established", note: "A real skyline and less dirt — 27% vacant, four-storey fabric, towers to forty floors." },
-  { id: "spiky",      name: "Boomtown",    note: "Low fabric, dramatic towers. A town that boomed once and stopped — a third of it still gaps, beside forty-seven floors." },
-  { id: "capital",    name: "Capital",     note: "Built up and tall. A fifth vacant, five-storey fabric; you will be redeveloping more than you are building." },
-  { id: "metropolis", name: "Metropolis",  note: "14% vacant and towers past sixty floors. Very little dirt left — this is a game about buying what exists." },
+  { id: "landing",    name: "Landing",     note: "Mostly open land with a small harbour settlement." },
+  { id: "frontier",   name: "Frontier",    note: "Scattered low buildings with room to expand." },
+  { id: "village",    name: "Young town",  note: "The standard opening. Low-rise blocks with plenty of vacant lots." },
+  { id: "town1900",   name: "Working town", note: "Development around the harbour, with gaps farther out." },
+  { id: "provincial", name: "Provincial",  note: "A busier downtown with taller buildings on suitable sites." },
+  { id: "harbour",    name: "Established", note: "An established centre with fewer sites left for new construction." },
+  { id: "spiky",      name: "Boomtown",    note: "Low-rise blocks with scattered sites for towers." },
+  { id: "capital",    name: "Capital",     note: "A dense centre where redevelopment plays a larger role." },
+  { id: "metropolis", name: "Metropolis",  note: "The most built-up setting. Few open lots. Tower heights vary by site." },
 ];
 export const DEFAULT_DEVELOPMENT = "village";
 
@@ -274,7 +274,7 @@ export const STREET_PLANS = [
 // cut on it rebuilds the same town (a save without `streets` is Classic).
 export const DEFAULT_STREETS = "natural";
 
-export const CITY_PLAN = 22;   // 22: historically sited stock, arterial frontage and rentable demand
+export const CITY_PLAN = 23;   // 23: mixed-use plates and freight yards after use assignment
 // 21: the tallest tower keeps the coverage floor every other building has (citygen.mjs THE PEAK); 20: fewer, smaller big parks (island.mjs PARK_PROGRAMMES); 19: each town's own mix of traded industries (specialty.mjs); 18: each building's use set by its metro's demand (demand.mjs); 15-17: the removed region map's
 
 /**
@@ -339,6 +339,7 @@ export function makeCity(cityId, seed, opts) {
   // town was cut with (see CITY_PLAN and GameState.cityPlan).
   const city = generateCity({ ...cfg, seed: seed >>> 0, density: opts?.density, planV: opts?.planV ?? CITY_PLAN });
   const data = buildCityData({
+    planV: opts?.planV ?? CITY_PLAN,
     rawParcels: city.parcels,
     rawBuildings: city.buildings,
     rawStations: city.stations,

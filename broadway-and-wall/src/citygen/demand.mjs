@@ -171,10 +171,10 @@ export function regionOf(seed, density, lq = null) {
 
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 
-function legsOf(pp, area) {
+function legsOf(pp, area, planV) {
   const kind = assetClass(pp.bldgclass, pp.landuse, pp.bldgarea);
   if (kind === "land") return null;
-  const { mix } = resolveMix(kind, pp.numfloors, pp.unitsres ?? 0, String(pp.bbl), pp.upper);
+  const { mix } = resolveMix(kind, pp.numfloors, pp.unitsres ?? 0, String(pp.bbl), pp.upper, planV);
   const out = {};
   for (const k of CLASSES) out[k] = (mix?.[k] ?? 0) * area;
   return out;
@@ -231,7 +231,7 @@ function recordAs(pp, code) {
  * generator's built lots ({ h, pf, ... }); `districts` the config's. Returns
  * the region record and what moved, for the manifest.
  */
-export function balanceUses(lots, { seed, density, districts, planV = 18 }) {
+export function balanceUses(lots, { seed, density, districts, planV = 18, finishIndustry }) {
   let region = regionOf(seed, density);
   let lq = null;
   const items = [];
@@ -242,7 +242,7 @@ export function balanceUses(lots, { seed, density, districts, planV = 18 }) {
     // are flats, and offices are office buildings (build.mjs resolveMix).
     if ((pp.bldgclass === "S1" || pp.bldgclass === "RM") && pp.unitsres > 0) pp.upper = "homes";
     const area = planV >= 22 ? rentableArea(pp.bldgarea, pp.numfloors) : pp.bldgarea;
-    const legs = legsOf(pp, area);
+    const legs = legsOf(pp, area, planV);
     if (!legs) continue;
     for (const k of CLASSES) stock[k] += legs[k];
     const fixed = pp.landmark || pp.bldgclass === "G1" || pp.reserved;
@@ -255,7 +255,7 @@ export function balanceUses(lots, { seed, density, districts, planV = 18 }) {
     };
     it.options = codesFor(it).filter((c) => c !== pp.bldgclass).map((code) => {
       const rec = recordAs(pp, code);
-      return { code, rec, legs: legsOf(rec, area) };
+      return { code, rec, legs: legsOf(rec, area, planV) };
     });
     items.push(it);
   }
@@ -315,13 +315,26 @@ export function balanceUses(lots, { seed, density, districts, planV = 18 }) {
     moves++;
   }
   CLASSES.forEach((k, i) => { stock[k] = S[i]; });
-  const pct = (o) => Object.fromEntries(CLASSES.map((k) => [k, +(o[k] / F).toFixed(4)]));
+  // The frame solved the use allocation. Close the inventory on the actual
+  // sheds and workshops, including the area consumed by truck courts.
+  if (planV >= 23) {
+    for (const b of lots) {
+      const p = b.pf.properties;
+      if (p.bldgclass !== "E9") continue;
+      const old = rentableArea(p.bldgarea, p.numfloors);
+      finishIndustry(b);
+      stock.industrial += rentableArea(p.bldgarea, p.numfloors) - old;
+    }
+  }
+  const delivered = planV >= 23 ? CLASSES.reduce((sum, k) => sum + stock[k], 0) : F;
+  const homes = planV >= 23 ? (delivered / perRes) * region.perRes.multifamily : target.multifamily;
+  const pct = (o, total = F) => Object.fromEntries(CLASSES.map((k) => [k, +(o[k] / total).toFixed(4)]));
   return {
     metro: region.metro, coreMi: region.coreMi, ringShare: region.share,
     // the island's flat dwellers over the region's people, as built
-    regionShare: +(region.flatShare * (stock.multifamily / target.multifamily)).toFixed(5),
-    regionPop: Math.round(F / perRes), moved: moves,
+    regionShare: +(region.flatShare * (stock.multifamily / homes)).toFixed(5),
+    regionPop: Math.round(delivered / perRes), moved: moves,
     ...(lq ? { specSd: region.spread, specSeed: seed >>> 0 } : {}),
-    mixBefore: pct(before), mixTarget: pct(target), mix: pct(stock),
+    mixBefore: pct(before), mixTarget: pct(target), mix: pct(stock, delivered),
   };
 }

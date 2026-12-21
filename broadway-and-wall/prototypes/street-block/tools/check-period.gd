@@ -216,14 +216,33 @@ func run() -> void:
 		assert(is_equal_approx(data[j+1],roundf(data[j+1])))
 		if is_equal_approx(data[j+2],-42.6): exits+=1
 	assert(exits==4)
+	for part in ["PWInfill","PWVisor","PWCoping"]:
+		var kit: Mesh = world.finish_meshes[part]
+		assert(kit.get_surface_count()==1 and kit.get_faces().size()<=3*160)
+		assert(kit.get_aabb().size.x<=1.0 and kit.get_aabb().size.y<World.FLOOR_M)
 	# One rolled stile per whole bay no matter how many floors are above the lobby.
 	for stories in [6,24]:
 		world.finish_batch.clear()
 		world._period_face(World.MB.new(),Vector2.ZERO,Vector2(15,0),0,stories*World.FLOOR_M,"madison",World.G_LOBBY,false,true,false)
 		assert(world.finish_batch["PWStile1"].size()==4)
+		assert(world.finish_batch["PWCoping"].size()==4)
+		for part in ["PWInfill","PWVisor"]:
+			assert(world.finish_batch[part].size()==4*(stories-2))
+			for inst in world.finish_batch[part]:
+				assert(is_equal_approx(inst[0].basis.x.length(),3.75))
+				assert(inst[0].origin.y>=2*World.FLOOR_M-0.0001 and inst[0].origin.y<stories*World.FLOOR_M)
 		for inst in world.finish_batch["PWStile1"]:
 			assert(is_equal_approx(inst[0].origin.y,2*World.FLOOR_M))
 			assert(is_equal_approx(inst[0].basis.y.y,(stories-2)*World.FLOOR_M-0.10))
+	for fam in ["madison","madison#bronze"]:
+		world.finish_batch.clear()
+		var edge := Vector2.LEFT if fam=="madison" else Vector2.RIGHT
+		world._period_face(World.MB.new(),Vector2.ZERO,edge*15,3*World.FLOOR_M,6*World.FLOOR_M,fam,World.G_LOBBY,false,false,false)
+		assert(world.finish_batch["PWInfill"].size()==12)
+		assert(not world.finish_batch.has("PWVisor") and not world.finish_batch.has("PWCoping"))
+		world.finish_batch.clear()
+		world._period_face(World.MB.new(),Vector2.ZERO,edge*15,0,6*World.FLOOR_M,fam,World.G_LOBBY,false,true,true)
+		assert(world.finish_batch.has("PW4") and not world.finish_batch.has("PWInfill"))
 	assert(cases == 80)
 	print("PASS ",cases," postwar and industrial facade cases")
 	quit()

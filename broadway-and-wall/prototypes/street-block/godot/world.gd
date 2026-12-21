@@ -1363,14 +1363,14 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 		if not large: reach *= 0.75
 		# The shader carries dock doors, vents and warehouse windows at distance.
 		if part.begins_with("INDDock"): reach *= 0.12
-		if part=="PWStile1": reach *= 0.22
+		if part in ["PWStile1","PWInfill","PWVisor","PWCoping"]: reach *= 0.22
 		reach += node.multimesh.get_aabb().size.length()*0.5
 	node.visible = reach>0.0 and not (garden and finish_winter)
 	node.visibility_range_end = maxf(1.0,reach*(0.62 if fine else 1.0))
 	node.visibility_range_end_margin = 3.0
 	# Focus on street-facing relief and large window surrounds.
 	# Do not multiply the visibility of gardens or individual fittings.
-	if part in ["ParkCase","GridReveal","VaultLiner","PetalSill","RoofFins","RoofVent","FacetFin","BronzeCap","PW1","PW2","PW3","PW4","PW5","PW6","PWStile1","PWLintel7","PWLoggia8","PWGallery8","ORNIronArch","ORNIronGallery","ORNBayardTracery"]:
+	if part in ["ParkCase","GridReveal","VaultLiner","PetalSill","RoofFins","RoofVent","FacetFin","BronzeCap","PW1","PW2","PW3","PW4","PW5","PW6","PWStile1","PWInfill","PWVisor","PWCoping","PWLintel7","PWLoggia8","PWGallery8","ORNIronArch","ORNIronGallery","ORNBayardTracery"]:
 		var base := node.visibility_range_end
 		var extra := minf(170.0,0.75*reach)
 		node.set_meta("lens_reach",Vector2(base,base+extra))
@@ -1523,7 +1523,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 		mm.set_instance_color(j,instances[j][1])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh=mm
-	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost"]:
+	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost","PWInfill","PWVisor","PWCoping"]:
 		node.lod_bias=32.0
 	if part=="BreuerRib":
 		node.material_override=_rib_material()
@@ -1991,11 +1991,21 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 			var edge := PackedVector2Array([at-axis*half,at+axis*half])
 			_band(mb,edge,[true,false],start*FLOOR_M,top,0.27 if steel else 0.35,paint,0,steel)
 	if key=="madison" and not detailed and top>start*FLOOR_M+0.2:
-		# One vertical extrusion per bay, independent of floor count.
-		var finish := Color(0.67,0.49,0.34) if fam.ends_with("#bronze") else Color(0.56,0.62,0.68)
+		var bronze := fam.ends_with("#bronze")
+		var finish := Color(0.67,0.49,0.34) if bronze else Color(0.56,0.62,0.68)
+		var metal := Color(0.29,0.18,0.106) if bronze else Color(0.205,0.239,0.26)
+		# Only sun-exposed aluminium elevations carry the paired blades.
+		# In east/north plan coordinates the outward normal is (axis.y,-axis.x).
+		var visor := not bronze and axis.x > 0.30 and length/count >= 3.4
 		for j in count:
 			var center := p+e*((j+0.5)/count)
 			_finish("PWStile1",g3(center.x,center.y,start*FLOOR_M),axis,1.0,top-start*FLOOR_M-0.10,finish)
+			if roof:
+				_finish("PWCoping",g3(center.x,center.y,top),axis,length/count,1,metal)
+			for level in range(start,floori(top/FLOOR_M+0.001)):
+				var foot := g3(center.x,center.y,level*FLOOR_M)
+				_finish("PWInfill",foot,axis,length/count,1,metal)
+				if visor: _finish("PWVisor",foot,axis,length/count,1,metal)
 	if not detailed or key in ["flex","distribution"]: return
 	var span := length/count
 	# PW5 is a complete Blender stone cassette. Its original white tint
@@ -3187,7 +3197,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			_tower_face(mb,p,e,base,y1 if continuous else top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,rake if continuous else {})
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
-			# Generated Madison walls get a rolled centre cap and piers.
+			# Generated Madison walls use the lighter folded metal kit.
 			# Player projects keep the fully modelled PW4 bays.
 			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows,grade_level)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:

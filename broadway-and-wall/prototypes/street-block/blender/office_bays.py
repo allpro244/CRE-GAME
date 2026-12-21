@@ -91,6 +91,51 @@ for x in [-.195,.195]:
     section([(0,bar,.73),(1,bar,.94)])
 emit('OrielSeam')
 
+
+# Madison. X spans one fitted bay, Z is in metres. The two leaves stop
+# either side of the rolled centre cap. Folded pans shed water outwards.
+# The blades start clear of the slab nosing (-120 to +180 mm).
+def pan(x, w, rows):
+    # Extrude just the folded outline. Keep the back flat, with a
+    # single polygon on each end, even on the louvered face.
+    low, high = rows[0], rows[-1]
+    outline = [(-low[1],low[0],low[3])] + [(-d,z,c) for z,_,d,c in rows]
+    outline.append((-high[1],high[0],high[3]))
+    start, n = len(verts), len(outline)
+    for end in [x-w,x+w]:
+        verts.extend((end,y,z) for y,z,_ in outline)
+    for j,(_,_,shade) in enumerate(outline):
+        a,b = start+(j-1)%n,start+j
+        faces.append((a,b,b+n,a+n))
+        finish.append((shade,)*3)
+    faces.extend([tuple(reversed(range(start,start+n))),tuple(range(start+n,start+2*n))])
+    finish.extend([(.55,)*3]*2)
+
+
+for side in [-1, 1]:
+    x = .244*side
+    folds = [(.186,.008,.061,.36)]
+    for z in (.225,.308,.391):
+        folds.extend([(z,.008,.121,.29),(z+.022,.008,.121,.81),(z+.072,.008,.066,.72)])
+    pan(x,.226,folds+[(.48,.008,.188,.34),(.522,.008,.188,.98),(.555,.008,.048,.84)])
+    pan(x,.226,[(3.176,.008,.124,.31),(3.234,.008,.124,.86),
+                (3.251,.008,.052,.39),(3.422,.008,.052,.48)])
+emit('PWInfill')
+
+# On the aluminium version, a shallow fixed sunshade. Two hollow blades
+# and three cantilever brackets leave daylight between wall and leading edge.
+for x in [-.436,0,.436]:
+    pan(x,.009,[(3.17,.035,.205,.48),(3.246,.035,.622,.76),(3.29,.035,.63,.91)])
+for d in [.17,.412]:
+    pan(0,.48,[(3.29,d,d+.226,.36),(3.326,d,d+.226,.93),(3.374,d,d+.012,1)])
+emit('PWVisor')
+
+# A raised coping with a shadow break and a hemmed lip above the fascia.
+pan(0,.498,[(.451,.008,.156,.42),(.694,.008,.156,.69),
+            (.732,.008,.094,.37),(.758,.008,.216,.32),
+            (.848,.008,.216,.97),(.858,.008,.202,.91)])
+emit('PWCoping')
+
 target = Path(__file__).resolve().parents[1]/'assets/kit/office_bays.glb'
 bpy.ops.export_scene.gltf(filepath=str(target),export_format='GLB',
                           export_animations=False,export_yup=True)

@@ -54,5 +54,13 @@ func run() -> void:
 		if is_equal_approx(walls.c0[i*4+2],-cp.cut): doors+=1
 	assert(doors==2)
 	assert(original==b)
+	var tower := b.merged({"bbl":"1001220002","floors":22,"height":80.1,"year":1974,
+		"r2":w._ring2([[0,0],[23,0],[23,20],[0,20]])},true)
+	var top := w._apartment_terrace(tower,"parksouth#slate")
+	assert(top.form=="corner" and top.tiers[0][2]==tower.height)
+	assert(top.cut>=tower.height*0.71 and tower.height-top.cut>=3*w.FLOOR_M)
+	assert(not w._has_gallery(tower,"parksouth#slate",top))
+	tower.r2=w._ring2([[0,0],[23,0],[23,12],[0,12]])
+	assert(w._apartment_terrace(tower,"parksouth#slate").is_empty())
 	print("PASS apartment setback, two inward faces, owner, plant and unchanged property")
 	quit()

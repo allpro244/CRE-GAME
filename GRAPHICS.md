@@ -496,3 +496,9 @@ Base 57fc4b0. In Rookwich the close Madison office reflected objects beyond the 
 ## Gameplay orbit · 21 December 2026
 
 On 5c00bdc the telephoto control was confined to photo mode. Cycle the degrees by Walk. Orbit-Lenses.jpg compares the normal map with the new skyline view. On New Tarrcombe seed 9364, payload 2628bd4cf27e61ebf90950a54301f1867b3645e771a11ad5f916d8c3faf77c27, pivot -87,-66, distance 135, yaw -67.38, no pitch offset, September 15:15 fair, the 72/38/20 degree lenses picked 1001220007 at center each time. The eye and pitch deliberately change. Godot 4.8 High Compatibility software 1080×720, no UI, native engine or traffic. 5379/4059/3088 draws, 19.16/13.63/8.52 million submitted primitives. Fixed 72 degree control (0,-63,175,104,-0.33) restored the original transform. check-orbit and check-photo-lens passed. No Windows input or hardware timing verification. Follow up on the repeated flush silhouettes in the skyline and distance-limited trim.
+
+## Tower shoulders · 21 December 2026
+
+In the 9364 payload above the Madison office rose straight to a full-width parapet despite a narrow service enclosure. Fit setbacks to the existing Blender equipment and leave clearance. Taller Park South apartments can use the corner terrace detail. No parcel, floor count, height, player design, or simulation edits.
+
+Tower-Shoulders.jpg looks from (482,-211,191) to (10,-58,50) at 20°, September 15:15 fair. Upper-Setbacks.jpg uses the 20° gameplay pivot above. Both are actual High Compatibility software frames. The second view went from 8.52 to 8.61 million submitted primitives, 3088 to 3367 calls in different capture orders. The 72° view at that pivot went from 19.16 to 18.88 million. Verify performance on hardware. Check rotated service clearances with check-office-terraces, and tower restrictions with check-apartment-terraces. Repeated dark penthouses and gray glass remain visible.

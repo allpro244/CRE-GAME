@@ -21,6 +21,22 @@ func _initialize() -> void:
 	for edit in [{"base":3.0},{"cls":"retail"},{"height":36.0},{"floors":8},{"deco":"custom"}]:
 		assert(w._office_terrace(b.merged(edit,true),"fluted").is_empty())
 	assert(w._office_terrace(b,"brick").is_empty())
+	# The original Blender plant must fit on the stepped upper floors
+	# with a service passage even when the lot is rotated.
+	var center := w._centroid(ring)
+	var axis := (ring[1]-ring[0]).normalized()
+	for part in ["OffsetPlant","AvenueLantern"]:
+		var profile := {"part":part,"axis":axis,"factor":0.92,"at":Vector3(center.x,b.height,-center.y)}
+		var fitted := w._office_terrace(b,"fluted",profile)
+		assert(fitted.screen.is_empty() and fitted.tiers[0][2]==b.height and fitted.cut>=0.7*b.height)
+		var shoulder: PackedVector2Array=fitted.tiers[0][0]
+		assert(w._area(shoulder)<w._area(ring)*0.8)
+		var half := Vector2(12,5.5) if part=="OffsetPlant" else Vector2(8,3.5)
+		for x in [-1,1]:
+			for y in [-1,1]:
+				var corner: Vector2 = center+axis*(half.x*0.92+1.2)*x+axis.orthogonal()*(half.y*0.92+1.2)*y
+				assert(Geometry2D.is_point_in_polygon(corner,shoulder))
+		assert(w._office_terrace(b.merged({"floors":15},true),"fluted",profile).is_empty())
 	ring.insert(2,Vector2(-38,99))
 	b.r2=ring
 	assert(w._office_terrace(b,"fluted").is_empty())

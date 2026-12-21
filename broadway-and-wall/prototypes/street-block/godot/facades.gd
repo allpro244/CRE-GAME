@@ -5,7 +5,7 @@ extends RefCounted
 
 # kinds, window shapes, lintels: the numbers walls.gdshader switches on
 enum { K_BRICK, K_CASTIRON, K_STONE, K_DECO, K_RIBBON, K_CURTAIN, K_SHED, K_GRID, K_BRUTAL, K_POMO, K_FINS, K_CLAP,
-	K_STUCCO, K_TUDOR, K_DAYLIGHT, K_MODERNE, K_PRECAST, K_CONTEMP, K_TERRA, K_ROMAN, K_DIAGRID, K_MIDC, K_MILL, K_TIMBER, K_METAL }
+	K_STUCCO, K_TUDOR, K_DAYLIGHT, K_MODERNE, K_PRECAST, K_CONTEMP, K_TERRA, K_ROMAN, K_DIAGRID, K_MIDC, K_MILL, K_TIMBER, K_METAL, K_ORIEL }
 enum { W_RECT, W_ARCH, W_SEG, W_PAIR, W_POINT, W_CHICAGO, W_TRIPLE }
 enum { L_NONE, L_FLAT, L_PED, L_KEY, L_HOOD }
 
@@ -162,11 +162,17 @@ const FAMS := {
 	"streamline": {"k": K_MODERNE, "tex": T_STUCCO, "ts": 2.0, "bay": 3.0, "ww": 0.81, "wh": 0.48, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["e3d8bc"], "trim": "438488", "glass": "455e68", "frame": "343c41"},
 	"streamline#warm": {"pal": ["d1ae9c"], "trim": "804433", "glass": "596467"},
 	"deck": {"k": K_BRUTAL, "tex": T_CONCRETE, "ts": 2.0, "bay": 6.0, "ww": 0.9, "wh": 0.56, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["999b97"], "trim": "42494b", "glass": "455e68", "frame": "343c41"},
+	"civic": {"k": K_GRID, "tex": T_CONCRETE, "ts": 2.6, "bay": 2.85, "ww": 0.74, "wh": 0.73, "wc": 0.50, "lint": L_NONE, "corn": "cap", "para": 0.72,
+		"rev": 0.35, "px": 2.0, "py": 1.0, "pal": ["b8b09e"], "trim": "b5ab98", "glass": "4d5457", "frame": "544738", "acc": "70685b"},
+	"civic#ash": {"pal": ["969795"], "trim": "b1b0a9", "glass": "405765", "frame": "353739", "acc": "545654"},
+	"oriel": {"k": K_ORIEL, "tex": T_BROWN, "ts": 1.0, "bay": 4.65, "ww": 0.78, "wh": 0.70, "wc": 0.50, "lint": L_NONE, "corn": "coping", "para": 0.8,
+		"rev": 0.13, "px": 4.0, "py": 2.0, "pal": ["854f3f"], "trim": "57524a", "glass": "425862", "frame": "423e36", "acc": "95816b"},
+	"oriel#buff": {"tex": T_CLEANBRICK, "pal": ["b19878"], "trim": "49534e", "glass": "42575c", "frame": "343f3d", "acc": "a3927c"},
 }
 
 # Fit v1: outer and preferred floor limits, dates and programs.
 const PRODUCTS := {"strip":"strip","community":"strip","neighborhood":"strip","flex":"flex","shallowbay":"flex","bulk":"distribution"}
-const SPECIALISTS := ["motel","postmodern","clinic","deck"]
+const SPECIALISTS := ["motel","postmodern","clinic","deck","civic","oriel"]
 const FIT := {
 	"italianate": [2, 3, 5, 6, 1850, 1895, ["multifamily", "residential"]],
 	"federal": [2, 2, 4, 5, 1790, 1860, ["multifamily", "residential"]],
@@ -215,6 +221,8 @@ const FIT := {
 	"postmodern": [3, 6, 20, 40, 1975, 2000, ["office", "hotel"]],
 	"clinic": [1, 2, 6, 10, 1960, 9999, ["medical", "office"]],
 	"streamline": [2, 4, 9, 15, 1930, 1960, ["hotel", "mixed", "retail"]],
+	"civic": [4, 6, 16, 28, 1959, 1986, ["office"]],
+	"oriel": [3, 4, 10, 18, 1885, 1935, ["office"]],
 	"deck": [2, 3, 6, 10, 1940, 9999, ["parking"]]
 }
 
@@ -340,6 +348,8 @@ const GLAZING := {
 	"frost": [Vector3(0.92,0.97,1.00), Vector4(0.72,0.42,0.15,1.28)],
 }
 const GLASS_BY_DESIGN := {
+	"civic":"bronze", "civic#ash":"silver",
+	"oriel":"low_iron", "oriel#buff":"green",
 	"terraces":"low_iron", "terraces#zinc":"green",
 	"fluted":"bronze", "fluted#steel":"silver",
 	"sculpted":"green", "sculpted#porcelain":"low_iron",
@@ -400,8 +410,8 @@ static func build_material() -> Dictionary:
 	m.set_shader_parameter("frost_optics", GLAZING["frost"][1])
 	m.set_shader_parameter("frost_tint", GLAZING["frost"][0])
 	for k in cols:
-		assert(cols[k].size() <= 96) # Match family tables in walls.gdshader.
-		while cols[k].size() < 96:
+		assert(cols[k].size() <= 100) # Match family tables in walls.gdshader.
+		while cols[k].size() < 100:
 			cols[k].append(Vector4.ZERO)
 		m.set_shader_parameter("fam_" + k, cols[k])
 	# the ghost signs' painted words (tools/bake-ghost-words.py)

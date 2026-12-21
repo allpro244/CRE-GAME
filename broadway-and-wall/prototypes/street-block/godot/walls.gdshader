@@ -33,15 +33,15 @@ uniform ivec4 ornate_alt;
 uniform int fam_fixed = -1;       // landmarks.gd lofts: one family for the whole surface, no per-vertex data
 
 // Family tables, one row per family (world.gd FAMS):
-uniform vec4 fam_a[96];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
-uniform vec4 fam_b[96];   // floor height, panes across, panes down, reveal depth
-uniform vec4 fam_c[96];   // kind, window shape, lintel, shutters (share of buildings)
-uniform vec4 fam_d[96];   // glass colour rgb (linear), mullion spacing (curtain walls)
-uniform vec4 fam_e[96];   // frame colour rgb (linear), rusticated base (0/1)
-uniform vec4 fam_f[96];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
-uniform vec4 fam_g[96];
-uniform vec4 fam_optics[96];
-uniform vec4 fam_coating[96];
+uniform vec4 fam_a[100];   // bay, window width (share of bay), window height (share of floor), window centre (share of floor)
+uniform vec4 fam_b[100];   // floor height, panes across, panes down, reveal depth
+uniform vec4 fam_c[100];   // kind, window shape, lintel, shutters (share of buildings)
+uniform vec4 fam_d[100];   // glass colour rgb (linear), mullion spacing (curtain walls)
+uniform vec4 fam_e[100];   // frame colour rgb (linear), rusticated base (0/1)
+uniform vec4 fam_f[100];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
+uniform vec4 fam_g[100];
+uniform vec4 fam_optics[100];
+uniform vec4 fam_coating[100];
 uniform vec4 frost_optics;
 uniform vec3 frost_tint;
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
@@ -75,6 +75,7 @@ const int K_DIAGRID = 20;   // glass behind a steel diagrid
 const int K_MIDC = 21;      // mid-century: aluminium frames, coloured enamel spandrels
 const int K_MILL = 22;      // brick mill / warehouse: piers proud, segmental arches, many panes
 const int K_TIMBER = 23;    // contemporary timber slats
+const int K_ORIEL = 25;     // aligned commercial bays, no walk-up attic or corner quoins
 const int K_METAL = 24;     // metal panel with vertical seams
 
 // window shapes
@@ -2829,7 +2830,7 @@ void fragment() {
 	c.fl = floor(m.y / c.fh);
 	c.fv = fract(m.y / c.fh);
 	c.py = c.fv * c.fh;
-	c.body = len > (c.kind == K_CURTAIN ? 0.45 : 1.6) && m.y < top - 1.0 && !party;
+	c.body = len > (c.kind == K_CURTAIN ? 0.45 : 1.6) && m.y < top - (c.kind == K_ORIEL ? 0.42 : 1.0) && !party;
 	c.party = party;
 	c.corner0 = (flags & 16) != 0; c.corner1 = (flags & 128) != 0;   // street corners at the wall's start and end
 	c.quoins = !c.fitted && c.ornament==0 && quoined(c);   // judged on the family's own lintels, before a piano nobile keys its floor's

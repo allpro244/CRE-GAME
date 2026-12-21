@@ -60,12 +60,45 @@ func check_balconies(family: String, corner: String) -> void:
 		if at.y>21.31: upper+=1
 	assert(lower>0 and upper>0)
 
+func check_offices() -> void:
+	for part in ["ArcadePier","OrielApron","OrielSeam"]:
+		assert(world.finish_meshes.has(part),part)
+	for key in ["civic","civic#ash","oriel","oriel#buff"]:
+		var pier := "ArcadePier" if key.begins_with("civic") else "OrielSeam"
+		var custom := draw({"facade":key,"depth":"flat"})
+		assert(not world.finish_batch.has(pier))
+		assert(extent(custom,key).x==0)
+		draw({"facade":key,"depthAdd":["bays"]})
+		assert(not world.finish_batch.has(pier))
+		var stock := draw({"facade":key,"trim":1,"second":{"at":"top","facade":"harbor"}},true)
+		assert(is_equal_approx(extent(stock,"harbor").x,35.5))
+		assert(world.finish_batch.has(pier))
+		for instance in world.finish_batch[pier]:
+			var tr: Transform3D = instance[0]
+			assert(tr.origin.y>=3.54 and tr.origin.y+tr.basis.y.y<=35.501)
+			assert(instance[1].is_equal_approx(Color.html("5a7156")))
+		if pier=="OrielSeam": assert(world.finish_batch.has("OrielApron"))
+		draw({"facade":key,"depth":"loggias"})
+		assert(not world.finish_batch.has(pier))
+	# Stock heights have decimetre precision. Keep the last complete
+	# precast module on the terrace and stop at its actual roof.
+	world.finish_batch.clear()
+	world._office_front(World.MB.new(),Vector2.ZERO,Vector2(14,0),24.8,31.5,"civic",0,
+		Color.WHITE,Color.WHITE,Color.WHITE,Color.WHITE)
+	var highest := 0.0
+	for piece in world.finish_batch.ArcadePier:
+		highest=maxf(highest,piece[0].origin.y+piece[0].basis.y.y)
+	assert(is_equal_approx(highest+0.22,31.5))
+	print("PASS office bays, plate edges, depth overrides, secondary finish and trim")
+
+
 func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
 	world.lot_ring.test = World._ring2(LOT)
 	world._load_finish_meshes()
+	check_offices()
 	# The desk offers tops by base family, independent of the colourway.
 	# Match the two streetFacade samples in design-cases.ts.
 	assert(world._family("office",2002,17,0,"x","",60.35).get_slice("#",0)=="parkstone")

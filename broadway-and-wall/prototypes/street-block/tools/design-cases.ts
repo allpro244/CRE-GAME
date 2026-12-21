@@ -21,9 +21,9 @@ console.log('PASS finishes, aliases, tower fit, corner and roof compatibility')
 import { finishItems } from "@/godot/finishes";
 import { deskItem, dynItems } from "@/godot/dynItems";
 const lots = new Map([["x", [[0,0],[48,0],[48,36],[0,36]]]]);
-for (const trim of [0,1,2,3,4]) {
+for (const facade of ["brick","civic","civic#ash","oriel","oriel#buff"]) for (const trim of [0,1,2,3,4]) {
   const design = {
-    facade: "brick", trim, crown: "skylineCrown", roof: "green", depth: "loggias",
+    facade, trim, crown: "skylineCrown", roof: "green", depth: "loggias",
     form: "custom", stack: [{floors:4,insetFt:0},{floors:12,insetFt:10}],
     second: {at:"top",facade:"glass"},
   };
@@ -42,11 +42,13 @@ for (const trim of [0,1,2,3,4]) {
   assert.equal(updated.facade,quality.facade);
   assert.equal(updated.lobby,0.92);
   assert.equal(updated.facadeCondition,0.8);
+  assert.equal(preview.design.facade,facade);
+  assert.equal(fitFinishes({facade,trim},"office",16,false).facade,facade==="brick" ? undefined : facade);
   assert.equal(preview.design.trim,trim);
   assert.equal(preview.design.second.facade,secondaryFacade("glass"));
   assert.equal(preview.tiers.length,2);
 }
-console.log("PASS preview and delivery payload equality including all five trims and a custom setback");
+console.log("PASS preview and delivery payload equality including masonry, office families, all five trims and a custom setback");
 assert.deepEqual(fitPlate({roof:"sawtooth"},fits(12,10)),{});
 
 import { streetFacade, FACADE_STYLES } from "@/godot/facades";

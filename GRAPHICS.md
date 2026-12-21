@@ -445,3 +445,20 @@ Compare fd7d393 with this aerial update. The renderer did not change in the inte
 | Ultra, sum of two views, 1024 × 640 | 6,593 → 6,660 | 25,416,204 → 25,617,006 |
 
 These are Godot workload counters on llvmpipe. The new plant adds geometry and the camera affects visibility. Measure GPU time separately. Screen-space effects, temporal AA, volumetric fog and SDFGI require the Forward+ check. Original PNGs, capture settings and logs accompany the review outside Git.
+
+### Apartment terraces and daylight glass · December 21, 2026
+
+Compare aedb0b2 with the follow-up apartment and glass commit. The matched review ships separately as Massing-and-Glass.html and Massing-Evidence.zip. Camera-Matches.csv in the archive records the precise transforms, configuration, workload counters and image hashes. Use September in both cities.
+
+- New Tarrcombe, seed 9364. From east, north and elevation (342,82,63), aim at (354,122,20) at 14.25 fair. Confirm that the corner terrace has a guard, with the plant up on the smaller roof. From (325,65,36) towards (354,122,26), the camera resolves to (338.1503,90.84707,36) in both versions. Verify full-height doors clear of window equipment. At the park use the 155 m gameplay camera at (151,-142), yaw 84 and pitch offset -0.16 at 10.5 clear. Compare at 320 m and 530 m using the preceding review's map settings.
+- Rookwich, seed 12345, natural town village. From (26,-127,32) towards (57,-114,12) at 15.25 fair, inspect the mid-century office. Shades should follow the suite with variation on individual tracks. Check the reverse angle in motion to confirm stability of the blinds, the reflection field and the near to far transition.
+- Run tools/check-apartment-terraces.gd on the imported project. The test verifies winding, bounds, an unchanged property, plant placement, door tags and prop ownership for later demolition. The archive's separate sample.gd audit recorded 114 front setbacks, 84 end setbacks and 7 corner setbacks across ten frozen cities. The minimum retained upper plate was 66.4%. These are visual approximations of the stock massing. No computed areas, rents, zoning, property decisions or Build Desk tiers change.
+- Existing Blender furniture, housings, postwar facade components and plant are fitted to the new plates. A deep crown over the one-storey Rivercourt terrace hid most of the glazing. Keep its thin coping instead. The window overlay must never put an air conditioner or a window box across a terrace door.
+- Remaining work includes the bronze wall's blocky reflections, sparse lobbies and the larger-scale street pattern. Test moving cameras, screen-space reflections, fragment cost, shadow stability and temporal AA in Windows Forward+. These static software OpenGL views do not establish hardware speed. Two standalone tests, fullscreen and photo lens, report a CanvasItem at exit.
+
+All 32 standalone Godot scripts passed. Godot 4.8 Compatibility on Mesa llvmpipe reported the following totals across matched frames. Counts include all visible material and equipment changes. They do not measure frame time.
+
+| Preset | Pairs | Draw calls before → after | Primitives before → after |
+| --- | --- | --- | --- |
+| High | 19 | 70,012 → 69,905 | 253,016,608 → 251,969,209 |
+| Ultra | 2 | 6,660 → 6,659 | 25,617,006 → 25,617,364 |

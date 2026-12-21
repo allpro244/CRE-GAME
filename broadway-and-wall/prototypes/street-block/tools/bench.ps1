@@ -4,6 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File .\bench.ps1                 the full set (about 2-3 hours)
 #   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Quick          a short check (about 30-40 minutes)
 #
+#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Speed          months, years, skips and panels only (or double-click Speed.cmd)
+#
 # Leave the PC alone while it runs (no mouse over the game, nothing else heavy). It plays these games itself:
 #   1. Great City / Metropolis, Rust on:   start-up, camera passes at every graphics quality, each system switched
 #      off in turn, hero mode, then months, years, skips and panels in years 1, 10 and 20
@@ -15,6 +17,7 @@
 param(
   [switch]$Quick,
   [switch]$Graphics,
+  [switch]$Speed,             # no camera passes: Graphics measures those
   [int]$Seed = 20261216,
   [string]$Exe = ".\GodotPanelsTest.exe",
   [string]$Only = ""          # run just one of: rust, ts, baseline
@@ -111,6 +114,7 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
       throw "Incomplete startup or interrupted run. See $log"
     }
     if ($result.cfg.cam -ne "none" -and -not $result.page.camera.Count) { throw "No camera passes were recorded." }
+    if ($Speed -and @($result.page.checkpoints).Count -lt 2) { throw "Only $(@($result.page.checkpoints).Count) of 2 checkpoints completed." }
     if ($Graphics) {
       if ($result.page.camera.Count -lt 24) { throw "Only $($result.page.camera.Count) camera passes completed." }
       Write-Host "   $($result.page.camera.Count) of 36 camera passes saved."
@@ -125,6 +129,9 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
 $size = "--pcbench-seed=$Seed"
 if ($Graphics) {
   Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=graphics", "--pcbench-secs=13", "--pcbench-years=0") 15
+} elseif ($Speed) {
+  # The year 1 checkpoint plays up to 51 months, so year 5 follows with little or no filler between them
+  Run-Bench "great-metropolis-speed" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,5") 30
 } elseif ($Quick) {
   if (-not $Only -or $Only -eq "rust") { Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-years=1,10") 120 }
   if (-not $Only -or $Only -eq "ts") { Run-Bench "great-metropolis-ts" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,10", "--ts-engine", "--ts-page") 120 }

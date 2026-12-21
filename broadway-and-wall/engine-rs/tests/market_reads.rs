@@ -65,6 +65,54 @@ fn market_reads() {
         for i in (0..rows.len()).rev() {
             assert_eq!(rows[i], sweep(i));
         }
+        // Compare the published sheet with the full search. Then put the
+        // LTV ceiling one representable dollar amount either side of a tie
+        // with the risk model. Isolate that test by removing other ceilings.
+        for mut p in quote::products().filter(quote::on_income) {
+            for i in 0..24 {
+                let klass = Some(["office", "multifamily", "industrial"][i % 3]);
+                let condition = Some(["worn", "standard"][i % 2]);
+                let at = quote::LossAt {
+                    yield_pct: Some(1.0 + i as f64 * 0.65),
+                    rate_pct: Some(3.0 + i as f64 * 0.2),
+                };
+                let sheet = |fast| quote::stated_ltv(s, &p, klass, condition, 0.0, at, 1.0, fast);
+                assert_eq!(sheet(true).to_bits(), sheet(false).to_bits());
+            }
+            p.bridge = true;
+            p.floating = false;
+            p.min_loan = 0.0;
+            p.debt_yield = 0.0;
+            let price = 21_234_567.0;
+            let klass = Some("office");
+            for noi in [100_000.0, 1_000_000.0, 3_000_000.0] {
+                let at = quote::LossAt {
+                    yield_pct: Some(100.0 * noi / price),
+                    rate_pct: Some(5.25),
+                };
+                let model = quote::desk_advance(s, &p, klass, 0.0, at, None) * price;
+                let k = if p.term_m <= p.io_m {
+                    5.25 / 100.0
+                } else {
+                    12.0 * quote::monthly_payment(1.0, 5.25, p.amort_years)
+                };
+                let cover = noi / (k * quote::required_dscr(s, &p, None)).max(1e-6);
+                for bits in model.to_bits() - 1..=model.to_bits() + 1 {
+                    let cap = f64::from_bits(bits);
+                    let (amount, _, reason) =
+                        quote::size_rest(s, &p, cap, price, noi, 5.25, None, klass, None);
+                    assert_eq!(amount, engine_rs::jsnum::round(model.min(cap)));
+                    let expected = if model >= cap {
+                        "advance rate"
+                    } else if model < cover {
+                        "risk model"
+                    } else {
+                        "coverage"
+                    };
+                    assert_eq!(reason, expected);
+                }
+            }
+        }
         Ok(())
     })
     .unwrap();

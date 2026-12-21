@@ -16,9 +16,20 @@ fn at(m: &JsMap<JsNum>, k: &str) -> Option<f64> { m.get(k).map(|v| v.0).filter(|
 
 /// liveSpread: what a desk charges over its benchmark for a loss class, never under its costs.
 pub fn live_spread(px: &DeskPx, cls: &str, el: Option<f64>) -> f64 {
-    let loss = el.or_else(|| at(&px.el, cls)).unwrap_or(0.0);
-    let raw = px.fund.0 + loss + px.opex.0 + at(&px.cap, cls).unwrap_or(0.0);
-    max(cost_floor(px, cls, el), raw)
+    Spread::of(px, cls).live(el)
+}
+
+// Numeric inputs for one product. The price maps themselves carry mutable
+// lookup indices and stay on the simulation thread.
+pub(super) struct Spread { fund: f64, loss: f64, opex: f64, cap: f64 }
+impl Spread {
+    pub(super) fn of(px: &DeskPx, cls: &str) -> Self {
+        Self { fund: px.fund.0, loss: at(&px.el, cls).unwrap_or(0.0), opex: px.opex.0, cap: at(&px.cap, cls).unwrap_or(0.0) }
+    }
+    pub(super) fn live(&self, el: Option<f64>) -> f64 {
+        let floor = self.fund + el.unwrap_or(self.loss) + self.opex;
+        max(floor, floor + self.cap)
+    }
 }
 /// costFloor: funding, expected loss and running cost.
 pub fn cost_floor(px: &DeskPx, cls: &str, el: Option<f64>) -> f64 { px.fund.0 + el.or_else(|| at(&px.el, cls)).unwrap_or(0.0) + px.opex.0 }

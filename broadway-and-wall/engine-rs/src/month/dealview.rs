@@ -108,17 +108,45 @@ const LAND_DESKS: [&str; 1] = ["land"];
 /// debt.ts streetRefiProceeds: the desks a borrower who is not the player walks, and the most any writes.
 pub fn street_refi_proceeds(s: &GameState, value: f64, noi_yr: f64, max_ltv: f64, stab: Option<f64>, only: Option<&[&str]>) -> StreetLoan {
     let desks: &[&str] = if noi_yr > 0.0 { only.unwrap_or(&INCOME_DESKS) } else { &LAND_DESKS };
+    best_proceeds(value, max_ltv, desks.iter().filter_map(|id| {
+        let p = quote::product_by_id(id)?;
+        if !quote::window_open(s, &p) { return None; }
+        let (principal, rate) = quote::street_quote(s, &p, value, noi_yr, None, stab, None);
+        Some((p, principal, rate))
+    }))
+}
+
+// Ties go to the first desk. No later offer can exceed the borrower's
+// ceiling, so we can stop pricing once that desk is known.
+fn best_proceeds(value: f64, max_ltv: f64, offers: impl Iterator<Item = (Product, f64, f64)>) -> StreetLoan {
+    let cap = round(max_ltv * value);
     let mut out = StreetLoan::default();
     let mut best = 0.0;
-    for id in desks {
-        let Some(p) = quote::product_by_id(id) else { continue };
-        if !quote::window_open(s, &p) { continue; }
-        let (principal, rate) = quote::street_quote(s, &p, value, noi_yr, None, stab, None);
-        let pr = min(principal, round(max_ltv * value));
-        if pr > best { best = pr; out.lender = p.lender; out.rate_pct = rate; out.product = Some(p.id); }
+    for (p, principal, rate) in offers {
+        let pr = min(principal, cap);
+        if pr > best {
+            best = pr;
+            out.lender = p.lender;
+            out.rate_pct = rate;
+            out.product = Some(p.id);
+            if best == cap { break; }
+        }
     }
     out.principal = round(max(0.0, best));
     out
+}
+
+/// Standard, unstabilized refinancing offers for one unchanged market.
+/// Each applicant still brings its own collateral, NOI and borrowing cap.
+pub(super) fn refi_batch(s: &GameState, inputs: &[(f64, f64, f64)]) -> Vec<f64> {
+    if inputs.is_empty() { return Vec::new(); }
+    let prepare = |ids: &[&str]| ids.iter().filter_map(|id| quote::Sheet::refi(s, id)).collect::<Vec<_>>();
+    let income = prepare(&INCOME_DESKS);
+    let land = prepare(&LAND_DESKS);
+    super::listing_workers::financing(inputs, |&(value, noi, limit)| {
+        let desks = if noi > 0.0 { &income } else { &land };
+        best_proceeds(value, limit, desks.iter().map(|sheet| sheet.offer(value, noi))).principal
+    })
 }
 
 /// debt.ts stabViewFor: the stabilised value the bridge desk sizes on.

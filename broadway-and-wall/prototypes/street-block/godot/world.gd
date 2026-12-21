@@ -1550,6 +1550,12 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 # Place the opening and the four-riser stoop on the same bay center.
 func _door_fraction(length: float, fam: String, seed: float, p: Vector2, t: Vector2) -> float:
 	if (length<=9.0 and not fam.begins_with("italianate")) or fam.get_slice("#",0) in ORNATE: return 0.5
+	if fam.get_slice("#",0)=="garden":
+		# The porch, steps and upper stair windows share a centre line.
+		var count := maxi(1,floori(length/float(style_info[fam].bay)))
+		if count<3: return 0.5
+		var x := (maxi(1,floori(count*0.25))+0.5)/count
+		return x if seed<0.5 else 1.0-x
 	if fam.begins_with("italianate"):
 		var count := maxi(1,floori(length/float(style_info[fam].bay)))
 		var start := floori(count*0.25)
@@ -1939,38 +1945,115 @@ func _midrise_face(fam: String, p: Vector2, e: Vector2, base: float, top: float,
 					_finish("LoggiaBrow",g3(at.x,at.y,f*FLOOR_M-0.31),t,span*2+0.48,1.0,tone)
 
 
-func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float, door: float, ground: int, roof: bool, paint: Color, seed: float) -> void:
+# Loading coordinates in CUSTOM0.z also select the doorway treatment in walls.gdshader.
+# Trade Court has drive-in suites. A deep distribution apron keeps dock-high doors.
+static func _freight_code(key: String, grade: bool) -> float:
+	if key=="flex": return -4.0
+	if key=="distribution": return -5.0 if grade else -6.0
+	return -3.0 if grade else -2.0
+
+func _freight_front(mb: MB, key: String, p: Vector2, t: Vector2, length: float, base: float, top: float, ground: int, door: float, wall: Color, paint: Color, bay: float, apron: float) -> void:
+	if top-base<3.2 or length<4.6: return
+	var color := paint.linear_to_srgb()
+	var loading := ground==G_LOADING
+	var count := maxi(1,floori(length/(4.6 if loading else bay)))
+	var step := length/count
+	var body := wall.lerp(paint,0.28).linear_to_srgb()
+	if mb.custom_depth and not loading and door<0: return
+	if key=="flex":
+		if door>=2.3 and length-door>=2.3:
+			var at := p+t*door
+			_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
+		if loading:
+			for j in range(0,count-1,3):
+				var at := p+t*((j+0.5)*step)
+				_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
+				_relief(mb,p,t,(j+0.5)*step,4.38,3.16,minf(top,4.24),0.19,color)
+		for j in range(0,count,3):
+			var x := j*step+0.22
+			_relief(mb,p,t,x,0.42,maxf(base,3.2 if loading or door>=0 else 0.0),top,0.25,body)
+		_relief(mb,p,t,length*0.5,length,top-0.45,top,0.31,color)
+	elif key=="distribution":
+		var panels := maxi(1,roundi(length/bay))
+		for j in panels:
+			var at := p+t*((j+0.5)*length/panels)
+			_finish("DockStripe",g3(at.x,at.y,top-0.26),t,length/panels/9.2,1,color)
+		for j in range(1,count,2 if loading else 1):
+			_relief(mb,p,t,j*step,0.18,maxf(0.0,base),top-0.50,0.12,body)
+		# A customer entrance in the first blank bay, away from the truck stream.
+		if loading and count>=3 and top>=3.45:
+			var at := p+t*(0.5*step)
+			_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
+			_relief(mb,p,t,step*0.5,step,3.18,minf(top-0.5,4.18),0.17,body)
+			_relief(mb,p,t,step*0.5,step,3.20,3.42,1.32,color)
+	elif loading and count>=3 and top>=4.95:
+		# Keep the canopy above the shutter boxes. No posts in turning space.
+		var reach := minf(3.2,apron*0.25) if apron>0 else 1.05
+		_relief(mb,p,t,length*0.5,length-2*step,4.51,4.75,reach,color)
+		for j in range(1,count,2):
+			_relief(mb,p,t,j*step,0.18,4.24,4.51,reach*0.82,body)
+	else:
+		for j in range(1,count,2):
+			_relief(mb,p,t,j*step,0.34,base,top,0.32,color)
+		_relief(mb,p,t,length*0.5,length,top-0.40,top-0.21,0.66,color)
+
+func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top: float, door: float, ground: int, roof: bool, paint: Color, seed: float, wall: Color, bay: float, apron: float) -> void:
 	var length := e.length()
 	if length<2.8: return
 	var t := e/length
 	var center := p+e*0.5
 	var entrance := p+t*door
-	var span := top-base
 	var color := paint.linear_to_srgb()
 	match key:
 		"strip":
-			if ground!=G_SHOP: return
-			var n := maxi(1,roundi(length/(5.2+seed*2.6)))
-			for j in n:
-				var at := p+e*((j+0.5)/n)
-				var sign := color if j%3 else Color("e0bd89")
-				var y := minf(top-0.46,3.22)
-				if n>1 and (j+floori(seed*5))%3==0 and seed<0.75:
-					_finish("ShopHood",g3(at.x,at.y,y-0.19),t,length/n,1,sign)
-				else:
-					_finish("RetailTray",g3(at.x,at.y,y),t,length/n/6,1,sign)
+			if ground!=G_SHOP or top<3.45: return
+			# Match both the shop shader and the physical storefront mullions.
+			var shops := unit_count(length)
+			var unit := length/shops
+			var anchor := 0 if seed<0.5 else shops-1
+			for j in shops:
+				var x := unit*(j+0.5)
+				var at := p+t*x
+				var run := posmod(j+floori(seed*17),5)
+				if run!=1 or j==anchor:
+					var cloth := color if run!=3 else wall.linear_to_srgb()
+					_finish("ShopHood",g3(at.x,at.y,2.68),t,unit-0.38,1,cloth)
+				if mb.custom_depth: continue
+				if j>0:
+					_relief(mb,p,t,j*unit,0.42,3.48,top,0.24,wall.linear_to_srgb())
+				if j==anchor and roof and shops>1:
+					var cap := top+1.04
+					for side in [-1,1]:
+						_relief(mb,p,t,x+float(side)*(unit*0.5-0.28),0.50,3.48,cap,0.38,wall.linear_to_srgb())
+					_relief(mb,p,t,x,unit-0.06,top-0.29,cap,0.34,wall.linear_to_srgb())
+					_relief(mb,p,t,x,unit,cap-0.12,cap,0.50,color)
+					_relief(mb,p,-t,-x,unit-0.06,top,cap,0.12,wall.linear_to_srgb())
 		"garden":
-			if door>=2.1 and length-door>=2.1 and top>=3.55:
-				_finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
-		"flex":
-			if door>=2.3 and length-door>=2.3 and top>=3.2:
-				_finish("FlexPortal",g3(entrance.x,entrance.y,0),t,1,1,color)
-		"distribution":
-			if span<2: return
-			var n := maxi(1,roundi(length/9.2))
-			for j in n:
-				var at := p+e*((j+0.5)/n)
-				_finish("DockStripe",g3(at.x,at.y,top-0.26),t,length/n/9.2,1,color)
+			var porch := door>=2.1 and length-door>=2.1 and top>=3.55
+			if porch: _finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
+			if mb.custom_depth: return
+			var bays := maxi(1,floori(length/bay))
+			var step := length/bays
+			# Group living rooms between brick piers, with a continuous belt
+			# above the base. Keep the porch clear of the ground-floor windows.
+			var group := 2 if seed<0.5 else 3
+			if base<0.5 and top>FLOOR_M+0.3:
+				_relief(mb,p,t,length*0.5,length,FLOOR_M-0.14,FLOOR_M+0.12,0.33,wall.lerp(paint,0.33).linear_to_srgb())
+			for j in range(group,bays-1,group):
+				_relief(mb,p,t,j*step,0.48,maxf(base,FLOOR_M),top,0.24,wall.linear_to_srgb())
+			if roof and length>=6:
+				_relief(mb,p,t,length*0.5,length,top-0.32,top-0.10,0.38,paint.lerp(wall,0.38).linear_to_srgb())
+			if porch and bays>=3 and top>5:
+				var x := (floorf(door/step)+0.5)*step
+				var coping := top+(0.84 if roof else 0.0)
+				var stone := wall.lerp(paint,0.65).linear_to_srgb()
+				for side in [-1,1]:
+					_relief(mb,p,t,x+float(side)*(step*0.5-0.30),0.53,3.47,coping,0.44,stone)
+				_relief(mb,p,t,x,step-0.06,top-0.49,coping,0.42,stone)
+				_relief(mb,p,t,x,step,coping-0.13,coping,0.56,color)
+				if roof: _relief(mb,p,-t,-x,step-0.06,top,coping,0.12,stone)
+		"flex","distribution","ind4":
+			_freight_front(mb,key,p,t,length,base,top,ground,door,wall,paint,bay,apron)
 		"podium":
 			if ground==G_SHOP and length>=6.0:
 				var shops := maxi(1,roundi(length/(5.6+seed*2)))
@@ -1998,6 +2081,22 @@ func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float,
 				var end := p+t*0.5
 				_finish("Blade",g3(end.x,end.y,2.6),t,1,top-2,color)
 		"postmodern":
+			var bays := maxi(1,floori(length/bay))
+			var step := length/bays
+			var shoulder := maxi(1,floori((bays-2)*0.5))
+			var shaft := maxf(base,2*FLOOR_M if ground==G_LOBBY and top>4*FLOOR_M else FLOOR_M)
+			var stone := wall.lerp(paint,0.48).linear_to_srgb()
+			if bays>=4 and top>shaft+1 and not mb.custom_depth:
+				# Frame the central two or three bays from the lobby to the crest.
+				for side in [-1,1]:
+					var x := length*0.5+float(side)*(length*0.5-shoulder*step)
+					_relief(mb,p,t,x,0.98,shaft,top,0.46,stone)
+					_relief(mb,p,t,x,0.53,shaft,top,0.58,wall.linear_to_srgb())
+					if ground==G_LOBBY and absf(x-door)>3.0:
+						_relief(mb,p,t,x,1.12,0,shaft,0.68,stone)
+				var width := length-2*shoulder*step+1.1
+				_relief(mb,p,t,length*0.5,width,shaft-0.21,shaft+0.20,0.79,stone)
+				_relief(mb,p,t,length*0.5,width,top-0.68,top,0.72,stone)
 			if roof and length>8.2:
 				_finish("StepCrest",g3(center.x,center.y,top),t,1,1,color)
 		"clinic":
@@ -2956,7 +3055,15 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	# the same blend into the piers and the reflection field.
 	if fam=="brick" or fam=="podium":
 		wc=wc.lerp(_lin("65594f"),0.20+0.36*tint.a)
+	# Let the mineral aggregate show through the base pigment. Keep the
+	# chosen swatch at the warm end and vary the stone mix by building.
+	if fam=="postmodern":
+		wc=wc.lerp(_lin("757674"),0.45+0.35*tint.a)
+	elif fam=="garden" or fam=="strip":
+		wc=wc.lerp(_lin("877865"),0.16+0.20*tint.a)
 	var tc: Color = si["trim"]
+	if fam in ["strip","flex"]:
+		tc=tc.lerp(_lin("44494a"),0.42+0.36*tint.b)
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
 	if old:
@@ -3054,14 +3161,14 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var e := q - p
 		var g := G_NONE
 		var door_at := -1.0
-		var grade_level := false
+		var grade_level := works=="flex"
 		if base < 0.5 and open[i] and not slab:
 			g = (gk & 15) if i == door_wall else (gk >> 4)
 			if not loading.is_empty():
 				if loading.has(i):
 					g=G_LOADING
 					var depth: float = loading[i]
-					grade_level=depth>0 and depth<15
+					grade_level=grade_level or (depth>0 and depth<15)
 					if depth>0: _truck_court(mb,p,e,depth)
 				elif g==G_LOADING:
 					g=G_DOOR if i==door_wall else G_NONE
@@ -3095,7 +3202,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var wall_seed := tint.a + (2.0 if fitted else 0.0) + (4.0 if office else 0.0)
 		# Loading walls have no entrance coordinate. Reserve -2 for kit docks.
 		if g==G_LOADING and works in WORKS:
-			door_at=-3.0 if grade_level else -2.0
+			door_at=_freight_code(works,grade_level)
 		if g==G_SHOP and shop_trades.has(bbl):
 			var packed: int = shop_trades[bbl].get((p+q)*0.5,-1)
 			if packed>=0: door_at=-1.0-packed
@@ -3190,7 +3297,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
 		var style_key := fam.get_slice("#",0)
 		if street[i] and not party[i] and not slab:
-			_neighborhood(style_key,p,e,base,top,door_at,g,is_roof and final_tier,bc,tint.b)
+			_neighborhood(mb,style_key,p,e,base,top,door_at,g,is_roof and final_tier,bc,tint.b,wc,si.bay,float(loading.get(i,0.0)))
 			if vid>=0 and not player_windows and not gallery and style_key in ["fluted","madison"] and not continuous:
 				_curtain_posts(fam,p,e,base,top,si)
 			if not balconies and not loggias and not rounded and (vid>=0 or player_windows):

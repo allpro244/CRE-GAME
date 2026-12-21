@@ -10,6 +10,11 @@ then shadows and SDFGI at street level and buildings, streets and shadows from a
 The page stops scheduling passes at 13.5 minutes and the launcher stops the game at 15 minutes.
 Startup, system sampling and ZIP packaging can vary. Economic checkpoints and hero runs are excluded.
 
+## Game speed
+
+Double-click **Speed.cmd** in the same folder. It skips the camera passes and times months, a year, a skip and
+the panels at two points, in year 1 and about year 5, with memory sampled throughout. About 15 minutes, 30 at most.
+
 ## Extended tests
 
 The game benchmarks itself on a real PC and writes everything a developer needs to find lag into one zip:

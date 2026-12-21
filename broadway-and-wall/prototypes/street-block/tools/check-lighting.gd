@@ -341,6 +341,10 @@ func check_visibility(scene) -> void:
 					if quality=="ultra": expect(absf(depths[key]-depth)<0.0001,label+" optical depth")
 					expect(depth>=0.0 and depth<0.5,label+" volume")
 					expect(scene.sun.light_energy>0.0 and is_finite(scene.sun.light_energy),label+" direct sun")
+					if weather in ["clear","fair"]:
+						expect(is_equal_approx(scene.sun.shadow_opacity,1.0),label+" direct shadow")
+					elif weather in ["overcast","rain","snow"]:
+						expect(scene.sun.shadow_opacity<0.18,label+" diffuse shadow")
 					for dist in [0.0,180.0,380.0,650.0,1600.0]:
 						scene.atmo.set_view_dist(dist)
 						expect(e.fog_depth_begin>=0.0 and e.fog_depth_end>e.fog_depth_begin,label+" range "+str(dist))

@@ -1363,6 +1363,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 		if not large: reach *= 0.75
 		# The shader carries dock doors, vents and warehouse windows at distance.
 		if part.begins_with("INDDock"): reach *= 0.12
+		if part in ["PWCastApron","PWCastVent"]: reach *= 0.40
 		if part in ["PWStile1","PWInfill","PWVisor","PWCoping"]: reach *= 0.22
 		reach += node.multimesh.get_aabb().size.length()*0.5
 	node.visible = reach>0.0 and not (garden and finish_winter)
@@ -1370,7 +1371,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	node.visibility_range_end_margin = 3.0
 	# Focus on street-facing relief and large window surrounds.
 	# Do not multiply the visibility of gardens or individual fittings.
-	if part in ["ParkCase","GridReveal","VaultLiner","PetalSill","RoofFins","RoofVent","FacetFin","BronzeCap","PW1","PW2","PW3","PW4","PW5","PW6","PWStile1","PWInfill","PWVisor","PWCoping","PWLintel7","PWLoggia8","PWGallery8","ORNIronArch","ORNIronGallery","ORNBayardTracery"]:
+	if part in ["ParkCase","GridReveal","VaultLiner","PetalSill","RoofFins","RoofVent","FacetFin","BronzeCap","PW1","PW2","PW3","PW4","PW5","PW6","PWStile1","PWInfill","PWVisor","PWCoping","PWCastApron","PWCastVent","PWLintel7","PWLoggia8","PWGallery8","ORNIronArch","ORNIronGallery","ORNBayardTracery"]:
 		var base := node.visibility_range_end
 		var extra := minf(170.0,0.75*reach)
 		node.set_meta("lens_reach",Vector2(base,base+extra))
@@ -1523,7 +1524,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 		mm.set_instance_color(j,instances[j][1])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh=mm
-	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost","PWInfill","PWVisor","PWCoping"]:
+	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost"]:
 		node.lod_bias=32.0
 	if part=="BreuerRib":
 		node.material_override=_rib_material()
@@ -1535,6 +1536,10 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 		node.lod_bias=32.0
 	if part=="HarborTransom":
 		node.material_override=_transom_material()
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if part in ["PWInfill","PWCoping","PWCastApron","PWCastVent"]:
+		# Pans sit against the wall. Only the projecting blades need
+		# to cast shadows in the cascades.
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if part in ["Scroll", "Carving", "Dentils", "HarborTransom", "HarborMullion"]:
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -1814,6 +1819,50 @@ func _brick_reveals(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, wal
 				_relief(mb,p,t,x,2.0*hw+0.40,high,high+0.21,0.30,stone,2)
 			else:
 				_relief(mb,p,t,x,2.0*hw+0.18,high,high+0.17,0.15,stone.lerp(return_color,0.48))
+
+
+# Two systems for generated mid-rises. Preserve some open grids and the
+# wider-spaced stock piers, with a stable choice across all sides of a lot.
+func _cast_front(p: Vector2, e: Vector2, base: float, top: float, fam: String, ground: int,
+		wall: Color, trim: Color, roll: float) -> bool:
+	var fluted := fam.begins_with("waffle")
+	var count := floori(e.length()/style_info[fam].bay)
+	if count<2 or roll<0.19: return false
+	var lobby := 2 if ground==G_LOBBY and top>4*FLOOR_M else 1
+	var first := maxi(ceili(base/FLOOR_M-0.001),lobby)
+	var last := floori((top+0.10)/FLOOR_M)
+	if last-first<2: return false
+	var axis := e.normalized()
+	var span := e.length()/count
+	var stone := wall.lerp(trim,0.42).linear_to_srgb()
+	if fluted:
+		var foot := first*FLOOR_M
+		var height := top-foot-0.10
+		for j in count+1:
+			var offset := clampf(j*span,0.39,e.length()-0.39)
+			var at := p+axis*offset
+			_finish("PWCastFlute",g3(at.x,at.y,foot),axis,1.0,height,stone)
+		# The vertical system keeps each sill and the head below in
+		# register. Stop before any partial floor under the roof.
+		var metal := Color("86715c") if fam=="waffle" else Color("757c81")
+		for j in count:
+			var at := p+axis*((j+0.5)*span)
+			var spare := top-last*FLOOR_M
+			if spare>1.35:
+				# Keep a continuous head above the top occupied floor. Fit
+				# a louver bank into the otherwise blank mechanical frieze.
+				_finish("PWCastVent",g3(at.x,at.y,last*FLOOR_M+0.24),axis,span,spare-0.50,metal)
+			for level in range(first+1,last):
+				_finish("PWCastApron",g3(at.x,at.y,level*FLOOR_M),axis,span,1,metal)
+	else:
+		# A continuous sculpted beam, split at structural bay lines.
+		# Pair storeys on long elevations to keep the composition quiet.
+		var stride := 2 if roll<0.48 or count>=8 else 1
+		for j in count:
+			var at := p+axis*((j+0.5)*span)
+			for level in range(last-1,first-1,-stride):
+				_finish("PWBeam",g3(at.x,at.y,level*FLOOR_M),axis,span,1,stone)
+	return true
 
 
 # The same bay grid and metre datum as the wall shader. Work in complete
@@ -3156,7 +3205,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if vid>=0 and not player_windows and not gallery and street[i] and not party[i] \
 				and float(top_of_bbl.get(bbl,top))>=4*FLOOR_M and (style_key in ["avenue","waffle","exchange"] or (style_key=="breuer" and office and bbl!="")):
 			var tower := float(top_of_bbl.get(bbl,top))>=85.0
-			_shaft_piers(p,e,base,top,fam,tower)
+			var cast := false
+			if style_key in ["waffle","breuer"] and not slab and not balconies and not loggias and not rounded and not mb.custom_depth and float(top_of_bbl.get(bbl,top))<60.0:
+				cast=_cast_front(p,e,base,top,fam,g,wc,bc,_h(bbl+":cast"))
+			if not cast: _shaft_piers(p,e,base,top,fam,tower)
 			if tower and style_key=="avenue":
 				_avenue_bays(mb,p,e,base,top,fam,col,Color(fid,G_NONE,-1,wall_seed),c1,bc)
 		# Keep the terrace family on the lower floors of a stepped plate.

@@ -136,6 +136,50 @@ pan(0,.498,[(.451,.008,.156,.42),(.694,.008,.156,.69),
             (.848,.008,.216,.97),(.858,.008,.202,.91)])
 emit('PWCoping')
 
+
+# Ribbed precast office fronts. A metre-high shaft is stretched between
+# lobby and head. The notch down the middle is recessed 180 mm.
+mat = mat.copy()
+mat.name = 'Honed limestone'
+shader = mat.node_tree.nodes.get('Principled BSDF')
+shader.inputs['Roughness'].default_value = .68
+shader.inputs['Metallic'].default_value = 0
+flute = [(-.38,.02),(-.38,-.17),(-.23,-.52),(-.17,-.56),(-.055,-.56),
+         (-.042,-.38),(.042,-.38),(.055,-.56),(.17,-.56),(.23,-.52),(.38,-.17),(.38,.02)]
+section([(0,flute,.69),(1,flute,.93)])
+emit('PWCastFlute')
+
+# Deep horizontal concrete hood for the board-formed family. Its lower
+# arris sits just above the recessed 0.75-storey head. Near the wall a
+# dark recessed joint separates it from the edge of the floor slab.
+pan(0,.496,[(2.69,.01,.18,.53),(2.85,.01,.66,.59),(2.94,.01,.71,.92),
+           (3.30,.01,.71,.86),(3.34,.01,.66,1),(3.40,.01,.12,.87)])
+emit('PWBeam')
+
+# A folded anodized panel spans from the head below to the sill above.
+# It covers the surface of the generic slab nosing, between the fins.
+mat = mat.copy()
+mat.name = 'Anodized spandrel'
+shader = mat.node_tree.nodes.get('Principled BSDF')
+shader.inputs['Roughness'].default_value = .39
+shader.inputs['Metallic'].default_value = .32
+pan(0,.348,[(-.544,.012,.24,.34),(-.46,.012,.24,.87),(-.41,.012,.19,.38),
+            (.40,.012,.19,.52),(.47,.012,.235,.34),(.56,.012,.235,1),
+            (.62,.012,.067,.88)])
+# A plain pressed panel with a raised field and a narrow edge reveal.
+pan(0,.314,[(-.39,.184,.201,.36),(-.308,.184,.243,.54),
+            (.30,.184,.243,.68),(.38,.184,.201,.77)])
+emit('PWCastApron')
+
+# Louvers span the frieze only where the partial floor has room.
+folds = [(0,.012,.11,.40)]
+for i in range(7):
+    z = i/7
+    folds.extend([(z+.015,.012,.216,.22),(z+.045,.012,.216,.82),
+                  (z+.134,.012,.11,.49)])
+pan(0,.352,folds+[(1,.012,.11,.83)])
+emit('PWCastVent')
+
 target = Path(__file__).resolve().parents[1]/'assets/kit/office_bays.glb'
 bpy.ops.export_scene.gltf(filepath=str(target),export_format='GLB',
                           export_animations=False,export_yup=True)

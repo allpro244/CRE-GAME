@@ -2857,7 +2857,7 @@ void fragment() {
 	// form panels. Weathering follows the completed facade's own wear.
 	bool cast_panel = c.kind==K_BRUTAL || c.kind==K_PRECAST || c.kind==K_GRID;
 	if (cast_panel) {
-		float span = len/max(1.0,floor(len/FA.x+0.5));
+		float span = len/max(1.0,floor(len/FA.x));
 		vec2 panel_size = vec2(span,FB.x);
 		vec2 cell = m/panel_size;
 		vec2 edge = abs(fract(cell+0.5)-0.5)*panel_size;
@@ -3047,6 +3047,13 @@ void fragment() {
 		float head = top - (c.walkout ? 0.36 : 1.16) - c.fl*c.fh;
 		c.y1 = min(c.y1,max(head,c.y0));
 		c.body = c.body && c.y1-c.y0>=0.78;
+	}
+
+	// Avoid a cut-off strip of glass under a non-integral concrete
+	// parapet. Retain a complete last row right up to its cast head.
+	if ((c.kind==K_PRECAST || c.kind==K_BRUTAL) && !party && len>1.6 && c.fl>=1.0) {
+		float clear = top-c.fl*c.fh;
+		c.body = m.y<top-0.10 && clear>=c.y1+0.10;
 	}
 
 	// Retain filtered glass area. Recovering it from mixed roughness

@@ -16,6 +16,29 @@ func run() -> void:
 		"veil":"SunShelf","clinic":"SunShelf","vault":"LoggiaPost","podium":"LoggiaPost"}
 	var axes := Vector2(0.8,0.6)
 	w.lot_ring.test=World._ring2([[0,0],[36,0],[36,21],[0,21]])
+	# Fitted above a double height lobby, including a 2.25 m frieze.
+	for part in ["PWCastFlute","PWCastApron","PWCastVent","PWBeam"]:
+		var mesh: Mesh = w.finish_meshes[part]
+		assert(mesh.get_surface_count()==1 and mesh.get_faces().size()<=300)
+	for fam in ["waffle","waffle#ash","breuer","breuer#graphite"]:
+		w.finish_batch.clear()
+		assert(not w._cast_front(Vector2.ZERO,axes*18,0,27.1,fam,World.G_LOBBY,Color.WHITE,Color.WHITE,0.1))
+		assert(not w._cast_front(Vector2.ZERO,axes*4,0,27.1,fam,World.G_LOBBY,Color.WHITE,Color.WHITE,0.7))
+		assert(w.finish_batch.is_empty())
+		assert(w._cast_front(Vector2.ZERO,axes*18.1,0,27.1,fam,World.G_LOBBY,Color.WHITE,Color.WHITE,0.7))
+		if fam.begins_with("waffle"):
+			assert(w.finish_batch.PWCastFlute.size()==6 and w.finish_batch.PWCastVent.size()==5)
+			assert(w.finish_batch.PWCastApron.size()==20)
+		else:
+			assert(w.finish_batch.PWBeam.size()==25)
+		for part in w.finish_batch:
+			for item in w.finish_batch[part]:
+				var aabb: AABB = item[0]*w.finish_meshes[part].get_aabb()
+				assert(aabb.position.y>=7.099 and aabb.end.y<=27.1)
+		w.finish_batch.clear()
+		w._cast_front(Vector2.ZERO,axes*18.1,3*World.FLOOR_M,7*World.FLOOR_M,fam,World.G_LOBBY,Color.WHITE,Color.WHITE,0.26)
+		assert(not w.finish_batch.has("PWCastVent"))
+		if fam.begins_with("breuer"): assert(w.finish_batch.PWBeam.size()==10)
 	var cases := 0
 	for fam in w.style_info:
 		var key := str(fam).get_slice("#",0)

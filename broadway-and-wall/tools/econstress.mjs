@@ -15,7 +15,9 @@
 // reproduce. Then the null player, because a world that only moves when poked
 // is a response function wearing a simulation's clothes. Then the tournament,
 // because an economy with one right answer is a solved game.
+import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { E, USES, MONTHS, run, city, med, mean, pct, districtsOf } from "./econaudit-core.mjs";
@@ -27,7 +29,8 @@ const OUT = process.env.STRESS_OUT ?? join(HERE, "..", "ECONOMY_STRESS.md");
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const SEEDS = Number(process.env.SEEDS ?? 6);
 const MARKET_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210, 313, 777, 2468].slice(0, SEEDS);
-const only = (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
+const career = process.argv.find((a) => a.startsWith("--career="))?.slice(9).split(":");   // one play, for careers()
+const only = career ? ["career"] : (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 /**
  * THE OPENING BANKROLL, OVERRIDABLE — so a claim about a broken world can be
  * RE-RUN rather than believed. START_CASH_CHOICES offers 1M / 2.5M / 5M and the
@@ -448,11 +451,37 @@ function playStrategy(name, ms, base = city(CITY_SEED)) {
            holdings: Object.keys(g.holdings).length, cpi: g.econ.cpi, deathM };
 }
 
+/** One fifty-year career for each [strategy, seed], a process each, as many at once as the machine has cores. */
+async function careers(plays) {
+  const outs = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(plays.length, availableParallelism()) }, async () => {
+    while (next < plays.length) {
+      const i = next++, [name, ms] = plays[i];
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), `--career=${name}:${ms}`], { stdio: ["ignore", "pipe", "inherit"] });
+      let said = "";
+      child.stdout.setEncoding("utf8").on("data", (d) => { said += d; });
+      const code = await new Promise((done, bad) => child.on("error", bad).on("close", done));
+      if (code !== 0) throw Error(`career ${name} on seed ${ms} stopped with ${code}`);
+      const r = JSON.parse(said.trimEnd().split("\n").at(-1));
+      outs[i] = r.out;
+      HYGIENE.push(...r.hygiene);
+    }
+  }));
+  return outs;
+}
+if (career) {
+  const out = playStrategy(career[0], Number(career[1]));
+  process.stdout.write(`\n${JSON.stringify({ out, hygiene: HYGIENE })}\n`, () => process.exit(0));
+  await new Promise(() => {});
+}
+
 if (want(28)) {
+  const names = Object.keys(STRATS), all = await careers(names.flatMap((name) => MARKET_SEEDS.map((ms) => [name, ms])));
   const table = [];
   const perSeed = new Map(MARKET_SEEDS.map((ms) => [ms, []]));
-  for (const name of Object.keys(STRATS)) {
-    const outs = MARKET_SEEDS.map((ms) => playStrategy(name, ms));
+  for (const [k, name] of names.entries()) {
+    const outs = all.slice(k * MARKET_SEEDS.length, (k + 1) * MARKET_SEEDS.length);
     outs.forEach((o, i) => perSeed.get(MARKET_SEEDS[i]).push({ name, real: o.nw / Math.max(0.1, o.cpi) }));
     const nws = outs.map((o) => o.nw).sort((a, b) => a - b);
     table.push({
@@ -884,7 +913,8 @@ if (want("F")) {
 if (want("G")) {
   const lines = [];
   const rows = [];
-  for (const ms of MARKET_SEEDS) {
+  const played = await careers(MARKET_SEEDS.map((ms) => ["allcash", ms]));
+  for (const [i, ms] of MARKET_SEEDS.entries()) {
     const base = city(CITY_SEED);
     const parcels = JSON.parse(JSON.stringify(base.parcels));
     const g0 = newGame(ms, parcels);
@@ -903,7 +933,7 @@ if (want("G")) {
       if (g.gameOver && !deathM) deathM = m + 1;
     }
     const idleReal = E.netWorth(g, parcels) / Math.max(0.1, g.econ.cpi);
-    const a = playStrategy("allcash", ms);
+    const a = played[i];
     const activeReal = a.nw / Math.max(0.1, a.cpi);
     rows.push({ ms, start, deathM, idleReal, activeReal,
       idleEdge: idleReal / start - 1, activeEdge: activeReal / start - 1 });
@@ -1196,7 +1226,7 @@ if (want(31)) {
 // stand on.
 if (want(34)) {
   const lines = [];
-  const outs = MARKET_SEEDS.map((ms) => playStrategy("core", ms));
+  const outs = await careers(MARKET_SEEDS.map((ms) => ["core", ms]));
   const real = outs.map((o) => o.nw / Math.max(0.1, o.cpi)).sort((a, b) => a - b);
   const p = (x) => real[Math.min(real.length - 1, Math.floor(x * real.length))];
   lines.push(`${real.length} worlds, one core strategy, ${MONTHS / 12} years each:`);

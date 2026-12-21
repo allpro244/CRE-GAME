@@ -70,6 +70,13 @@ func run() -> void:
 	var skew := World._ring2([[0,0],[20,20],[2,30],[-10,10]])
 	assert(World.ReflectionField.facade_box(skew,bays)==Color.TRANSPARENT)
 	assert(World.ReflectionField.facade_box(diagonal,Color.TRANSPARENT)==Color.TRANSPARENT)
+	# Two variants sharing the same base family have different coatings.
+	var neutral := Color(0.2,0.2,0.2)
+	var bronze := World.ReflectionField.pane_color("madison#bronze",0.5,neutral)
+	var smoke := World.ReflectionField.pane_color("madison",0.5,neutral)
+	assert(bronze.r>bronze.b and smoke.r<smoke.b)
+	assert(World.ReflectionField.pane_color("madison#bronze",0.8,neutral)!=bronze)
+	assert(World.ReflectionField.pane_color("brick",0.5,neutral)==neutral)
 	var a := [[98,18],[126,18],[126,44],[98,44]]
 	var b := [[120,20],[144,20],[144,42],[120,42]]
 	var l := [[-112,94],[-76,94],[-76,104],[-102,104],[-102,120],[-112,120]]
@@ -97,6 +104,13 @@ func run() -> void:
 		assert(mat.get_shader_parameter("field_bounds")==Vector4(-128,-64,384,256))
 		assert(mat.get_shader_parameter("field_texel")==Vector2(2,2))
 	assert(sample(f,-107,113)==16 and sample(f,-83,113)==0 and sample(f,-83,99)==16)
+	# The two sides of the narrow return have distinct finite segments.
+	var outer: Color = f.boxes.get_pixel(9,87)
+	var court: Color = f.boxes.get_pixel(11,87)
+	assert(outer.r==-112 and outer.g==107 and outer.b==-13)
+	assert(court.r==-102 and court.g==112 and court.b==-8)
+	assert(absf(cos(outer.a))<0.002 and absf(cos(court.a))<0.002)
+	assert(f.boxes.get_pixel(22,87)==Color.TRANSPARENT)
 	assert(sample(f,123,29)==24.5 and sample(f,131,29)==11)
 	assert(w.cell_of_bbl.a!=w.cell_of_bbl.b)
 	var initial_ground = f.ground_texture
@@ -138,5 +152,15 @@ func run() -> void:
 	assert(f.ground_texture==initial_ground)
 	assert(f.grid_texture==initial_grid and f.grid.get_pixel(117,46)==original)
 	assert(f.boxes_texture==initial_boxes and f.boxes.get_pixel(117,46)==box_a)
+	# A second owner can hide a return in the same tile. Removing it
+	# must restore all the cached spans, including the empty courtyard.
+	var initial_faces: PackedByteArray = f.boxes.get_data()
+	var cover := World._ring2([[-116,90],[-80,90],[-80,122],[-116,122]])
+	f.replace("temporary",[[cover,86.0,Color.WHITE,original]])
+	f.flush()
+	assert(f.boxes.get_pixel(11,87).b>0.0)
+	f.replace("temporary",[])
+	f.flush()
+	assert(f.boxes.get_data()==initial_faces)
 	print("PASS reflection field bounds, orientation, concavity, material bindings, overlap, player tiers, vacancy, demolition and restoration")
 	quit()

@@ -70,14 +70,39 @@ func uncapped() -> bool:
 func _ask_click(m: Dictionary) -> void:
 	if str(cfg["out"]) == "":
 		return
-	var at := Vector2(DisplayServer.window_get_position()) + Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5))) * Vector2(DisplayServer.window_get_size())
+	var part := Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5)))
+	var at := Vector2(DisplayServer.window_get_position()) + part * Vector2(DisplayServer.window_get_size())
 	var path := str(cfg["out"]) + ".click"
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string("%d %d %d %d" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0))])
+	# (and as parts of the window, for a launcher whose window is not on a screen: tools/clicks-web.mjs)
+	f.store_string("%d %d %d %d %.6f %.6f" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0)), part.x, part.y])
 	f.close()
 	DirAccess.rename_absolute(path + ".tmp", path)
+
+
+# Places on the map where a press finds a building, as parts of the window: the click test presses these. The game's
+# own picking answers each, so a spot that opens nothing is a fault and not a bad guess at where the building stands.
+var view0 := {}
+func _spots() -> void:
+	view0 = {"focus": s.focus, "dist": s.dist, "yaw": s.yaw, "pitch_off": s.pitch_off}
+	var size: Vector2 = s.get_viewport().get_visible_rect().size
+	var out: Array = []
+	for fy in [0.5, 0.6, 0.4, 0.7, 0.3]:
+		for fx in [0.5, 0.6, 0.4, 0.7, 0.55, 0.65, 0.45]:
+			var i: int = s._pick(Vector2(fx, fy) * size)
+			if i >= 0:
+				out.append({"bbl": str(s.B[i]["b"]["bbl"]), "x": fx, "y": fy})
+	s._send({"t": "bench-spots", "spots": out})
+
+
+# The camera back where the spots were taken (selecting a building flies it away).
+func _view_back() -> void:
+	if view0.is_empty():
+		return
+	s.fly_t = 1.0
+	s.focus = view0["focus"]; s.dist = view0["dist"]; s.yaw = view0["yaw"]; s.pitch_off = view0["pitch_off"]
 
 
 func _ready() -> void:
@@ -130,6 +155,10 @@ func handle(m: Dictionary) -> void:
 			_start_cam(m)
 		"bench-click":
 			_ask_click(m)
+		"bench-spots":
+			_spots()
+		"bench-view":
+			_view_back()
 		"bench-save":
 			_save(m.get("page", {}), bool(m.get("partial", false)))
 

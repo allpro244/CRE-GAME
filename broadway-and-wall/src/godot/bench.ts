@@ -14,6 +14,7 @@
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
 import { runClicks } from "./benchClicks";
+import { ifaceTotals } from "@/iface/runtime";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 export const BENCH = P.get("bench") === "1";
@@ -207,7 +208,9 @@ async function script(send: (m: object) => void): Promise<void> {
     const built = waitFor((m) => m.t === "bench-built", 30 * 60000);
     let tCity = 0;
     const unsub = useStore.subscribe((s) => { if (!tCity && s.city) tCity = performance.now() - t0; });
-    await st().startRun("somewhere", cfg.size as never, cfg.dev as never, undefined, {}, cfg.seed);
+    // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
+    const rich = cfg.cam === "clicks";
+    await st().startRun("somewhere", cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
     const tPlaying = performance.now() - t0;
     const b = await built;
     const tBuilt = performance.now() - t0;
@@ -272,7 +275,10 @@ async function script(send: (m: object) => void): Promise<void> {
       cams.push(result);
     }
   } else if (cfg.cam === "clicks") {
-    await runClicks({ send, seg, calm, say });
+    await runClicks({ send, seg, calm, say, only: cfg.qs });
+    // whose engine answered the screens' reads: the page's own (iface/page.ts) or Godot's, by message
+    const reads = ifaceTotals();
+    out.reads = { by: reads.engine ? "page" : "godot", calls: reads.calls, state_crossings: reads.crossings, ms: Math.round(reads.rsMs) };
   } else if (cfg.cam !== "none") {
     const quick = cfg.cam === "quick";
     const secs = quick ? Math.min(cfg.secs, 15) : cfg.secs;

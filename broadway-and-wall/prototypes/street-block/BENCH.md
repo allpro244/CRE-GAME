@@ -22,10 +22,23 @@ other qualities, the panels, Skip, later years and the cost of each effect.
 ## Click test
 
 Double-click **Clicks.cmd** and leave the mouse and keyboard alone: the test moves the mouse and clicks for real.
-It opens every desk, switches the tabs, closes the desks and picks buildings in the city, at High, Ultra and Low,
-then again while a year runs. Each click is timed from the mouse button to the first change on the page and to the
-finished screen. The frame rate is the player's own (v-sync and the usual cap stay on). It clicks only while the game
-is in front. About 5 minutes, 12 at most. Times stop at the page's own frame, just before Windows shows it.
+It opens and closes every desk, switches the tabs, opens buildings for sale and clicks buildings in the city with
+nothing owned. Then it buys 50 (a sandbox game with cash to do it) and does the same, with an owned building's file,
+its parts and the Build desk. Then some of it again at Ultra, while a month runs and while a year runs. Pop-up cards
+are off for the run and the 50 are on auto-lease; a letter too big for that is turned down and the control pressed again.
+
+Each click records when the button went down, when the page got it, the first visible change (the control's own
+pressed look counts), when what it opens is up, and when the page has every answer and stops changing. A click that
+opens nothing says which control it was and why: covered by another panel, off the screen, the press never reached
+the page, or the engine never answered. Those are also listed on screen at the end. The frame rate is the player's own
+(v-sync and the usual cap stay on). It clicks only while the game is in front, and brings it there first. 20 minutes
+at most. Times stop at the page's own frame, just before Windows shows it.
+
+The same test runs in the cloud, where the times compare one build with another and say nothing about a PC:
+`node tools/clicks-web.mjs` (its options are at the top of the file; `--only="50 owned"` runs one part). It runs the page
+as the app ships it, with its own engine beside it (`node tools/engine-rs.mjs --typed-web` first); `--reads=godot` has
+Godot's engine answer the screens instead, and the report says which one did. The Windows
+half (`bench.ps1`) has run there only against a stand-in for the game and the mouse, **never yet on Windows**.
 
 ## Game speed
 

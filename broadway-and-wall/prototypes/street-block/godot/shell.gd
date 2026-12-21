@@ -823,6 +823,8 @@ func _apply_city(payload: Dictionary) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+	if _flag("--mem"):   # where the memory is, once the city has been drawn
+		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 
 
 # {t:"signs-d"}: set the changed buildings' items, drop the gone ones, take the page's order when it moved

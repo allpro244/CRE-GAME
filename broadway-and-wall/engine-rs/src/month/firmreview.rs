@@ -350,7 +350,7 @@ pub fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[Strin
         let d = b.surplus / max(1.0, a.eq) - a.surplus / max(1.0, b.eq);
         if d != 0.0 && !d.is_nan() { d } else if a.c.bbl.encode_utf16().lt(b.c.bbl.encode_utf16()) { -1.0 } else { 1.0 }
     });
-    let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::position_of(s, Some(&town), &s.rivals[ri]).deployable };
+    let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };
     for c in cands {
         let no_room = super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0;
         let no_money = c.eq > deployable || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);

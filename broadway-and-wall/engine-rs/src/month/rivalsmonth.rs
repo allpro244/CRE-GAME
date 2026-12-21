@@ -13,7 +13,7 @@ use super::maturities::Town;
 use super::seller::SaleWhy;
 use super::tables as T;
 use super::why::{why, Ev};
-use super::{appraise, assetmgmt, deadfirm, firmbills, firmend, firmops, mark, maturities, mind, payout, position, rivalbook, rivaldebt, seller, stress, team, workout};
+use super::{appraise, assetmgmt, deadfirm, firmbills, firmend, firmops, mark, maturities, mind, payout, rivalbook, rivaldebt, seller, stress, team, workout};
 
 type P = JsMap<ParcelRecord>;
 
@@ -114,11 +114,23 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
     team::ensure_teams(s);
     orphan_to_tape(s, p);
     super::orphans::rescue_orphan(s);
-    for i in 0..s.rivals.len() {
-        if s.rivals[i].failedM.is_some() { continue; }
-        let reserve = { let town = Town::new(s, p); town.read(s, |lp, recs, _| firmbills::bills_of(s, lp, recs, &s.rivals[i]).reserve) };
-        note_reserve(s, i, reserve);
-    }
+    // Bills depend on the opening loan book, never another firm's reserve.
+    // Group in ledger order and release all borrowed rows before maturities,
+    // acquisitions or repayments can change the book.
+    let reserves = {
+        let town = Town::new(s, p);
+        let mut loans: crate::fxhash::FxMap<&str, Vec<&CityLoan>> = Default::default();
+        for (_, row) in s.cityLoans.iter().flat_map(|book| &book.0) {
+            loans.entry(&row.obligorId).or_default().push(row);
+        }
+        town.read(s, |lp, recs, _| {
+            s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none()).map(|(i, r)| {
+                let rows = loans.get(r.id.as_str()).map_or(&[][..], Vec::as_slice);
+                (i, firmbills::bills_for_rows(s, lp, recs, r, rows).reserve)
+            }).collect::<Vec<_>>()
+        })
+    };
+    for (i, reserve) in reserves { note_reserve(s, i, reserve); }
     let mut memo = StreetMemo::new();
     // for (const r of s.rivals): a firm added in the loop is reached too
     let mut i = 0;
@@ -160,7 +172,7 @@ fn leverage_cut(s: &mut GameState, p: &P, i: usize, lev: f64, aum: f64, wound: &
     let ceiling = mind::mind_of(s, &s.rivals[i]).ltvMax.0;
     let aim = ltv_aim(s, &s.rivals[i]);
     if !(s.month.0 % 3.0 == 2.0 && lev > ceiling && aum > 0.0) { return; }
-    let surplus = { let town = Town::new(s, p); (s.rivals[i].cash.0 - position::position_of(s, Some(&town), &s.rivals[i]).reserve).floor() };
+    let surplus = { let town = Town::new(s, p); (s.rivals[i].cash.0 - town.read(s, |lp, recs, _| firmbills::bills_of(s, lp, recs, &s.rivals[i]).reserve)).floor() };
     if surplus > 0.0 && s.rivals[i].debt.0 > 0.0 {
         let amt = crate::jsnum::min(surplus, s.rivals[i].debt.0);
         let paid = rivaldebt::pay_down(s, i, amt);

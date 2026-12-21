@@ -56,6 +56,22 @@ pub(super) fn staff_from(s: &GameState, t: &team::Team) -> RivalTeam {
 fn horizon_kind(m: &FirmMind) -> &str { m.horizon.get("kind").and_then(|x| x.as_str()).unwrap_or("") }
 fn horizon_num(m: &FirmMind, k: &str) -> f64 { m.horizon.get(k).and_then(|x| x.as_f64()).unwrap_or(f64::NAN) }
 
+// Cash-only callers need the same bills, credit and commitments without
+// building and sorting a firm's deadline, staffing and district reports.
+pub(super) fn deployable(s: &GameState, town: &Town, r: &Rival) -> f64 {
+    let rows = firmbills::rows_of(s, &r.id);
+    let bills = town.read(s, |lp, recs, _| firmbills::bills_for_rows(s, lp, recs, r, &rows));
+    funding(s, Some(town), r, &rows, &bills).3
+}
+
+fn funding(s: &GameState, town: Option<&Town>, r: &Rival, rows: &[&CityLoan], bills: &firmbills::Bills) -> (f64, f64, f64, f64) {
+    let aum = r.aum.map_or(0.0, |v| v.0);
+    let line = if town.is_some() { max(0.0, workout::line_room_with_rows(s, r, aum, bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(rows))) } else { 0.0 };
+    let committed = match town { Some(t) => t.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None)), None => 0.0 };
+    let uncalled = room::deal_callable(s, r);
+    (line, committed, uncalled, max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve))
+}
+
 /// rivals.ts positionOf(s, parcels, r): `town` None reads it as TypeScript does with no parcel table
 /// (no balloon gaps, no line, nothing contracted, an empty book).
 pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
@@ -122,9 +138,7 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
     let lev = if aum > 0.0 { debt / aum } else if debt > 0.0 { f64::INFINITY } else { 0.0 };
     if lev > m.ltvMax.0 { due("leverage", month + 2.0 - (((month % 3.0) + 3.0) % 3.0), 0.0, None, None, None); }
     super::firmops::js_sort_by(&mut deadlines, |a, b| { let d = a.slack - b.slack; if d != 0.0 && !d.is_nan() { d } else { a.hardM - b.hardM } });
-    let line = if town.is_some() { max(0.0, workout::line_room_with_rows(s, r, aum, bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(&rows))) } else { 0.0 };
-    let committed = match town { Some(t) => t.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None)), None => 0.0 };
-    let uncalled = room::deal_callable(s, r);
+    let (line, committed, uncalled, deployable) = funding(s, town, r, &rows, &bills);
     let mut book: Vec<(String, f64)> = Vec::new();
     let mut by_d: Vec<(String, f64)> = Vec::new();
     if let Some(t) = town {
@@ -149,7 +163,7 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
         top_district: top, book,
         clock: if closed { Some((invest_end.map_or(0.0, |e| e - month), horizon_num(&m, "endM") - month)) } else { None },
         noi12: bills.noi12, uses12: bills.uses12, reserve: bills.reserve,
-        deployable: max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve),
+        deployable,
         lev, ltv_target: m.ltvTarget.0, ltv_max: m.ltvMax.0,
         deadlines, team: tm, staff,
     }

@@ -2713,7 +2713,7 @@ func _lobby_entry(mb: MB, mid: Vector2, t: Vector2, bbl: String, office: bool, y
 	_entry_finish(mb,mid,t,head,finish,trim,year)
 
 
-func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false, upper := PackedVector2Array()) -> void:
+func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: String, tint: Color, shop: bool, old: bool, is_roof: bool, gk := -1, year := 1950, bbl := "", vid := -1, final_tier := true, player_windows := false, balconies := false, office := false, rounded := false, gallery := false, deck := -1, loggias := false, upper := PackedVector2Array(), terrace := PackedVector2Array()) -> void:
 	ring = _ccw(ring)
 	if ring.size() < 3 or top - base < 0.2:
 		return
@@ -2886,6 +2886,15 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			if para>0.25:
 				mb.quad(band_mat,g3(p.x,p.y,top),g3(q.x,q.y,top),g3(q.x,q.y,y1),g3(p.x,p.y,y1),-n,ZUV,Vector2.ZERO,wc*0.8)
 			continue
+		# On new faces behind a residential terrace the unused negative
+		# door coordinate records the finished deck elevation. Exclude the
+		# flush sides so floor-height doors never open over a drop.
+		if not terrace.is_empty() and g==G_NONE and open[i] and L>3.0:
+			var clear := true
+			for f in [0.16,0.5,0.84]:
+				var sample := p.lerp(q,f)+Vector2(n.x,-n.z)*1.1
+				if not Geometry2D.is_point_in_polygon(sample,terrace): clear=false
+			if clear: door_at=-base
 		# Encode tier origin in the otherwise unused fractional part of the
 		# ground code only on fitted diagrids. Integer codes remain exact.
 		var ground_code := float(g)
@@ -3003,7 +3012,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
 		if street[i] and not party[i] and style_key=="rivercourt":
-			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,tint.b)
+			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier and terrace.is_empty(),tint.b)
 		elif street[i] and not party[i] and style_key in DISTRICT:
 			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
 		elif (player_windows or folded_skin or prism or stone_bays) and street[i] and not party[i] and style_key in TOWERS:
@@ -3039,8 +3048,23 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			for run in _exposed_runs(ring[i-1],edge,[upper]):
 				if run[0].distance_to(run[-1])<0.28: continue
 				var sides := PackedVector2Array([run[0],run[-1]])
-				_band(mb,sides,[true,false],top,top+0.94,0.13,bc*0.64,6)
-				_band(mb,sides,[true,false],top+0.94,top+1.03,0.16,bc,0,true)
+				# The return must read from inside the terrace too. The two
+				# outward bands alone are open on the camera-facing side.
+				var h := 0.78 if deck==4 else 1.03
+				_band(mb,sides,[true,false],top,top+h-0.09,0.13,bc*0.64,6)
+				_band(mb,sides,[true,false],top+h-0.09,top+h,0.16,bc,0,true)
+				var l := g3(sides[0].x,sides[0].y,top)
+				var r := g3(sides[1].x,sides[1].y,top)
+				var rise := Vector3.UP*h
+				mb.quad(band_mat,r,l,l+rise,r+rise,Vector3(-edge.y,0,-edge.x).normalized(),ZUV,Vector2.ZERO,bc*0.55)
+				if deck==4:
+					var rail := Vector3.UP*1.12
+					var posts := ceili(l.distance_to(r)/1.8)
+					var finish_rail := _lin("494945")
+					_bar(mb,l+rail,r+rail,0.061,finish_rail)
+					for j in posts+1:
+						var at := l.lerp(r,float(j)/posts)
+						_bar(mb,at+rise,at+rail,0.044,finish_rail)
 	elif is_roof and not continuous:
 		var pc := wc.lerp(bc,0.42) if fam.begins_with("italianate") else _lin(CORNICE_PAINT[int(tint.b * CORNICE_PAINT.size()) % CORNICE_PAINT.size()])
 		if mb.desk_trim.a>0: pc = bc
@@ -3153,7 +3177,7 @@ func _uppers(ring: PackedVector2Array, top: float, bbl: String, vid: int) -> Arr
 # Furniture on a paved roof deck or setback terrace, about half of them: planters along the
 # parapet, a table under an umbrella, a pergola over loungers -- kept off the tower that stands on
 # the terrace and 1.5 m in from the parapet. Placed while the city loads (the props are baked then).
-func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, uppers: Array) -> void:
+func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, uppers: Array, apartment := false) -> void:
 	if props_baked or bbl == "" or _h(bbl + "dress" + str(vid)) > 0.5:
 		return
 	ring = _ccw(ring)
@@ -3171,6 +3195,7 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 					return false
 		return true
 	var n_items := 0
+	var owner_before := prop_owner
 	prop_owner = bbl
 	for i in ring.size():
 		if n_items >= 5:
@@ -3183,6 +3208,30 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 		var inn := Vector2(-t.y, t.x)   # inward on a ccw ring
 		var hk := _h(bbl + "dk" + str(vid) + "," + str(i))
 		var yaw := atan2(t.y, t.x)   # the model's x along the parapet
+		if apartment:
+			# Check all four corners of each rectangular footprint. A long
+			# planter must not straddle a diagonal edge or the terrace door.
+			var count := 2 if L>18.0 else 1
+			for j in count:
+				var along := (0.27+0.16*hk) if j==0 else (0.73+0.08*hk)
+				var seat := j==1 and hk<0.65
+				var at := p.lerp(q,along)+inn*(1.1 if seat else 0.82)
+				var scale_m := 0.82+0.18*_h(bbl+"planter"+str(i)+str(j))
+				var safe := true
+				for side in [-1.0,1.0]:
+					for end in [-1.0,1.0]:
+						var pt: Vector2 = at+(t*1.28*side+inn*0.38*end)*scale_m
+						if not Geometry2D.is_point_in_polygon(pt,ring): safe=false
+				# Require separation from the whole upper polygon (including
+				# acute corners which could fall between footprint samples).
+				for u in uppers:
+					if Geometry2D.is_point_in_polygon(at,u): safe=false
+					for k in u.size():
+						if Geometry2D.get_closest_point_to_segment(at,u[k-1],u[k]).distance_to(at)<1.5: safe=false
+				if safe and n_items<5:
+					_add_prop("bal_chairs" if seat else "deck_planter",g3(at.x,at.y,top),yaw,scale_m)
+					n_items+=1
+			continue
 		if hk < 0.45:
 			var at := (p + q) * 0.5 + inn * 1.0
 			if free.call(at, 0.9):
@@ -3195,7 +3244,7 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 			var at := (p + q) * 0.5 + inn * 3.0
 			if free.call(at, 2.2):
 				_add_prop("deck_pergola", g3(at.x, at.y, top), yaw); n_items += 1
-	prop_owner = ""
+	prop_owner = owner_before
 
 
 # The roof: a flat roof's finish by age and kind (roofs.gdshader): tar and gravel on pre-war roofs,
@@ -3254,6 +3303,8 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 		_deck_dress(ring, top, bbl, vid, uppers)
 	var tones: Array = ROOF_TONES[kind]
 	var rc := _lin(tones[int(tint.g * tones.size()) % tones.size()])
+	if deck==4 and vid>=0:
+		rc=rc.lerp(_lin("736d63"),0.66)
 	rc.a = kind / 255.0
 	# UV2: the building's own seed (drains line up per roof) and the bearing of its longest edge, so
 	# a green roof's beds and paths run parallel to the parapets
@@ -4060,10 +4111,10 @@ func _build_cell(key: String) -> void:
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
 		# The hall has its own copper roof. Keep its Blender guards but
 		# suppress the residential dormers that would pierce the hips.
-		var final_tier: bool = not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty()
+		var final_tier: bool = not cp.has("deck_ring") and (not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty())
 		if bbl=="" and b.deco=="civic": final_tier=false
-		var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("office_id") else PackedVector2Array()
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty(), 1 if not upper.is_empty() else -1, false, upper)
+		var upper: PackedVector2Array = cp.tiers[0][0] if cp.has("terrace_id") else PackedVector2Array()
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam) and (cp.is_empty() or cp.has("deck_ring")) and ar.is_empty(), 4 if cp.has("deck_ring") else (1 if not upper.is_empty() else -1), false, upper)
 		if crowned and not cp.is_empty(): _crown(mb,cp,fam,_tint(key2),int(b.year),office)
 		if crowned and profile.part=="TwinServices":
 			for pod in profile.pods:
@@ -4308,7 +4359,68 @@ func _office_terrace(b: Dictionary, fam: String, plant := {}) -> Dictionary:
 		if inset.size()!=1 or _area(inset[0])<56.0: return {}
 		screen=[_ccw(inset[0]),b.height,b.height+3.2]
 	return {"tiers":[[upper,cut,b.height]],"cut":cut,"source_vid":b.get("_i",-1),
-		"screen":screen,"mansard":[],"office_id":id}
+		"screen":screen,"mansard":[],"terrace_id":id}
+
+
+# One continuous public face below an occupied setback. On narrow slabs
+# give one end back to the terrace instead of shrinking all four sides.
+# Keep this independent of neighbouring owners and the active camera.
+func _apartment_terrace(b: Dictionary, fam: String) -> Dictionary:
+	if b.get("cls","")!="multifamily" or b.base>0.01 or b.floors<6 or b.floors>21: return {}
+	var id := str(b.bbl)
+	if id=="" or int(b.year)<1940 or b.height!=_top_of(b) or skyline_roofs.has(id): return {}
+	var key := fam.get_slice("#",0)
+	if key not in ["sutton","waffle","rivercourt","podium","breuer","lincoln","brick","harbor","parkstone","parksouth","recessed"]: return {}
+	if _h(id+":topFlat") > (0.47 if b.floors<9 else 0.70): return {}
+	var ring := _ccw(b.r2)
+	if ring.size()<4 or ring.size()>8: return {}
+	var front := -1
+	var score := 0.0
+	for i in ring.size():
+		var a := ring[i-1]
+		var edge := ring[i]-a
+		var length := edge.length()
+		if length<0.6 or edge.cross(ring[(i+1)%ring.size()]-ring[i]) < -0.01: return {}
+		if length<9.0: continue
+		var rank := length
+		if _walk_depth(id,a+edge*0.5,edge/length)>0.0: rank*=1.85
+		if rank>score:
+			score=rank
+			front=i
+	if front<0: return {}
+	var p := ring[front-1]
+	var e := ring[front]-p
+	var t := e.normalized()
+	var n := Vector2(t.y,-t.x)
+	var depth := 0.0
+	for v in ring: depth=maxf(depth,(p-v).dot(n))
+	var si: Dictionary=style_info[fam]
+	var fh := float(si.fh)
+	var span := e.length()/maxi(1,floori(e.length()/si.bay))
+	var end := depth<10.8 or (e.length()>21.0 and _h(id+":endFlat")<0.44)
+	var corner := not end and e.length()>21.0 and depth>=14.0 and _h(id+":return")<0.62
+	var upper := ring
+	if not end:
+		var deep := clampf(depth*0.21,2.55,4.4)
+		upper=_cut_wing(upper,n,p.dot(n)-deep)
+	if end or corner:
+		if upper.size()<3: return {}
+		var side := t if _h(id+":hand")<0.5 else -t
+		var start := ring[front] if side==t else p
+		var bays := 2 if end and e.length()>29.0 else 1
+		upper=_cut_wing(upper,side,start.dot(side)-span*bays)
+	if upper.size()<3: return {}
+	var area := _area(upper)
+	var fraction := area/_area(ring)
+	if area<94.0 or fraction<0.62 or fraction>0.94 or Geometry2D.offset_polygon(upper,-3.2).is_empty(): return {}
+	for i in upper.size():
+		if upper[i].distance_to(upper[i-1])<1.25: return {}
+	var levels := 1
+	if b.floors>=10 and _h(id+":duplex")<0.64: levels=3 if end and b.floors>=15 else 2
+	var cut := floorf(b.height/fh-levels+0.045)*fh
+	if cut<4.0*fh or cut<b.height*0.71: return {}
+	return {"tiers":[[upper,cut,b.height]],"cut":cut,"source_vid":b.get("_i",-1),
+		"screen":[],"mansard":[],"terrace_id":id,"deck_ring":ring,"form":"end" if end else ("corner" if corner else "front")}
 
 
 func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
@@ -4320,6 +4432,9 @@ func _crown_plan(b: Dictionary, fam: String) -> Dictionary:
 	var bbl := str(b["bbl"])
 	# a tall tower comes as stacked volumes ~10 m each: judge it on its whole height; the crown is
 	# cut from the top volume, and where a tier reaches below it the volume beneath hides that part
+	if b.get("cls","")=="multifamily" and style_info.has(fam):
+		var apartment := _apartment_terrace(b,fam)
+		if not apartment.is_empty(): return apartment
 	if floors < 10 or top < 30.0 or top - base < 3.0:
 		return {}
 	var si: Dictionary = style_info.get(fam, {})
@@ -4410,7 +4525,7 @@ func _crown(mb: MB, cp: Dictionary, fam: String, tint: Color, year: int, office 
 		var t: Array = cp["tiers"][k]
 		# The index still contains the uncut upper storeys. Exclude just that
 		# volume from the setback's neighbour test, retaining adjoining wings.
-		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, cp.get("office_id",""), cp.source_vid, k == nt - 1, false, false, office)
+		_volume(mb, t[0], t[1], t[2], fam, tint, false, false, true, G_NONE, year, cp.get("terrace_id",""), cp.source_vid, k == nt - 1, false, false, office, false, false, -1, false, PackedVector2Array(), cp.get("deck_ring",PackedVector2Array()))
 	if not cp["mansard"].is_empty():
 		var m: Array = cp["mansard"]
 		var col := _lin(["4a5058", "3e434a", "65736e", "78827b"][int(tint.g * 4.0) % 4])   # slate, or copper gone green
@@ -5045,6 +5160,8 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	if not cp.is_empty():
 		if not cp["mansard"].is_empty():
 			return
+		if cp.has("deck_ring"):
+			_deck_dress(ring,cp.cut,bbl,-1,[cp.tiers[0][0]],true)
 		if not cp["tiers"].is_empty():
 			var last: Array = cp["tiers"][cp["tiers"].size() - 1]
 			ring = last[0]
@@ -5289,8 +5406,10 @@ func _wall_kit(b: Dictionary) -> void:
 					rust_by_bbl[bbl] = []
 				rust_by_bbl[bbl].append([g3(a0.x, a0.y, ytop), g3(a1.x, a1.y, ytop), g3(a1.x, a1.y, ybot), g3(a0.x, a0.y, ybot), Vector3(n.x, 0, -n.y), ytop - ybot, fh])
 	var bsink := []
-	if _has_gallery(b,fam) and _arcade_plan(b,fam).is_empty() and _crown_plan(b,fam).is_empty():
-		opens=opens.filter(func(face): return face[0]<5*si.bay)
+	if _has_gallery(b,fam) and _arcade_plan(b,fam).is_empty():
+		var cp := _crown_plan(b,fam)
+		if cp.is_empty() or cp.has("deck_ring"):
+			opens=opens.filter(func(face): return face[0]<5*si.bay)
 	_balconies(b, fam, si, cls, year, floors, top, fh, ring, opens, bsink)
 	for it in bsink:
 		_add_prop(it[0], it[1], it[2])

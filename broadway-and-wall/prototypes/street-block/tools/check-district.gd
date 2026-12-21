@@ -10,8 +10,8 @@ func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings": [], "parcels": []}
 	world._make_materials()
-	# The wall shader suppresses the blind, curtain and AC overlays only
-	# for the new families. Catch edits that break their contiguous range.
+	# The shader identifies the historic display windows inside this range.
+	# Catch edits that break the contiguous district family IDs.
 	var ids: Vector2i = world.wall_mat.get_shader_parameter("district_range")
 	for name in world.fam_id:
 		var id: int = world.fam_id[name]

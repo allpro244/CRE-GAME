@@ -6,7 +6,7 @@ const World = preload("res://world.gd")
 func _initialize() -> void:
 	var w := World.new()
 	w._load_finish_meshes()
-	for part in ["SlabPier","SlabCoping","PairedBlade"]:
+	for part in ["SlabPier","SlabCoping","PairedBlade","SpineHead","SpineRiser"]:
 		var mesh: Mesh = w.finish_meshes[part]
 		assert(mesh.get_surface_count()==1 and mesh.get_faces().size()<600)
 	var slab := World._ring2([[0,0],[74,0],[74,16],[0,16]])
@@ -31,6 +31,25 @@ func _initialize() -> void:
 	var office := {"bbl":"slab","cls":"office","base":0.0,"height":56.8,"year":1981}
 	assert(w._skyline_profile(office,slab,"parkstone#pearl").part=="TwinServices")
 	assert(w._skyline_profile(office,narrow,"parkstone#pearl").is_empty())
+	var plant: Mesh = w.finish_meshes.ServiceSpine
+	var bounds := plant.get_aabb()
+	assert(plant.get_surface_count()==1 and plant.get_faces().size()<=2400)
+	assert(bounds.size.x<=36.01 and bounds.size.z<=10.01 and bounds.size.y<=9.3)
+	office.height=82.0
+	var spine: Dictionary = w._skyline_profile(office,slab,"madison")
+	assert(spine.part=="ServiceSpine" and spine.at.y==office.height)
+	assert(absf(spine.at.x-37.0)+18.0*spine.factor<=36.0 and 5.0*spine.factor<=7.0)
+	assert(w._service_spine(office,narrow).is_empty())
+	for i in 4:
+		w._service_risers(slab[i-1],slab[i]-slab[i-1],office.height,{"bay":3.6,"fh":3.55},spine)
+	assert(w.finish_batch.SpineRiser.size()==8 and w.finish_batch.SpineHead.size()==4)
+	for i in 4:
+		var head: Transform3D = w.finish_batch.SpineHead[i][0]
+		var riser: Transform3D = w.finish_batch.SpineRiser[i*2][0]
+		assert(head.origin.y==office.height and is_equal_approx(riser.origin.y,7.1))
+		assert(is_equal_approx((head*(Vector3.UP*1.8)).y,(riser*Vector3.UP).y))
+	office.base=54.0
+	assert(w._skyline_profile(office,slab,"madison").get("part")!="ServiceSpine")
 	var tower := {"bbl":"shaft","height":106.5,"base":71.0,"cls":"office","year":1996}
 	var rake: Dictionary = w._skyline_profile(tower,glass,"fluted")
 	assert(rake.part=="RakedGlass" and rake.blades and rake.shoulder>tower.base)

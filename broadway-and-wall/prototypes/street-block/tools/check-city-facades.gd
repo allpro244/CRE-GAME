@@ -64,5 +64,17 @@ func _initialize() -> void:
 	wing["height"]=10.65
 	assert(not w._has_gallery(wing,"sutton"))
 	print("PASS apartment wings and excluded uses")
+	# The gallery facing the street must not occupy the equipment
+	# aisle or put an extra lift head above every balcony stack.
+	for finish in ["sutton#slate","waffle"]:
+		w.style_info[finish]={"bay":3.45}
+		var mb := World.MB.new()
+		w._gallery(mb,Vector2.ZERO,Vector2(45,0),28.8,29.55,finish,Color.GRAY)
+		var box := AABB(Vector3.ZERO,Vector3.ZERO)
+		for surface in mb.surf.values():
+			for point in surface.v: box=box.expand(point)
+		assert(is_equal_approx(box.end.y,29.61))
+		assert(box.position.z>=-0.001 and box.end.z>=1.7)
+	print("PASS gallery copings follow the parapet and leave the roof clear")
 	w.free()
 	quit()

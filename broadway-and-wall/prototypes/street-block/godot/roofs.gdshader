@@ -21,6 +21,7 @@ varying vec2 deck_m;
 // Seed and heading are constant per roof. Interpolation noise in the seed
 // changes the hash inside a single planting bed, producing scan lines.
 varying flat vec2 roof_params;
+varying flat float service_y;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -34,6 +35,7 @@ float fbm(vec2 p) { return 0.5 * vnoise(p) + 0.3 * vnoise(p * 2.1 + 3.1) + 0.2 *
 
 void vertex() {
 	roof_params = UV2;
+	service_y = UV.x;
 	// One rigid frame for the entire plate, including the edge strips.
 	vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	float a = UV2.y * TAU;
@@ -81,7 +83,9 @@ void fragment() {
 	float rough = 0.85;
 	METALLIC = 0.0;
 	if (kind == 0) {
-		c *= 0.81;
+		// Sun-exposed sheets chalk and darken unevenly. Keep a few bright
+		// membranes, but preserve the surface pattern in full sun.
+		c *= mix(0.74,0.53,age);
 		rough = 0.79;
 	} else if (kind == 1) {
 		// Distant pixels see clusters of stones. Keep the pattern tied to
@@ -186,7 +190,26 @@ void fragment() {
 			(1.0-smoothstep(0.12,0.44,fw))*smoothstep(0.32,0.81,UV.y);
 		c *= 1.0 + age*(0.51*(blot-0.5)+0.35*(runoff-0.5)) - 0.31*water;
 		c = mix(c,vec3(0.025),drain);
+		// Mineral tide marks and a square repair collar at the low point.
+		// Average the narrow bands before the grate itself disappears.
+		float visible = 1.0-smoothstep(0.18,0.90,fw);
+		float collar = max(abs(dg.x),abs(dg.y));
+		float patch = (1.0-smoothstep(0.51-0.5*fw,0.51+0.5*fw,collar))*visible;
+		float rim = 1.0-smoothstep(0.06,0.24+fw,abs(pond-1.7));
+		c *= 1.0-age*(0.19*rim*visible+0.28*patch);
 		rough -= 0.12*water;
+
+		// Concrete walk pads follow actual generated equipment rows.
+		// Clip to the inner roof so the strip never crosses the coping.
+		if (service_y!=0.0) {
+			float d = abs(p.y-service_y);
+			float path = (1.0-smoothstep(0.43-0.5*pixel.y,0.43+0.5*pixel.y,d))
+				*smoothstep(0.50,0.99,UV.y)*mid;
+			float joint = band(p.x,0.92,0.047,pixel.x);
+			float pad = 0.125+0.04*runoff-0.071*joint;
+			c = mix(c,vec3(pad,pad*0.98,pad*0.92),path);
+			rough = mix(rough,0.87,path);
+		}
 	}
 	// grime along the parapet: water and soot collect where the roof meets the wall (UV.y 0 there)
 	float edge = UV.y;
@@ -195,6 +218,11 @@ void fragment() {
 	float sheltered = 1.0-smoothstep(0.03,0.72+0.24*runoff,edge);
 	c *= mix(vec3(1.0),vec3(0.79,0.75,0.70),sheltered*age);
 	c *= 1.0 - pale * 0.32 * (1.0 - smoothstep(0.0, 1.0, edge)) * (0.6 + 0.4 * blot);
+	if (kind<7 && kind!=3) {
+		float grime = 1.0-smoothstep(0.10,0.91,edge);
+		float dirt = 0.31*grime + 0.54*max(0.0,0.6-runoff);
+		c *= vec3(1.0)-vec3(0.92,0.96,1.0)*dirt*age;
+	}
 	// The vertex palette is already linear. The Compatibility renderer
 	// expects sRGB, just like the adjacent wall shader.
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(c,vec3(0.0)),vec3(1.0/2.2)) : c;

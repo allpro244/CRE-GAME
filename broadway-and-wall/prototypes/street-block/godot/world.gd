@@ -463,6 +463,7 @@ func _family(cls: String, year: int, floors: int, _tone: int, bbl: String, deco:
 # deliveries still share _family with streetFacade. Never consult this index
 # when resolving a player's project, even on a redeveloped lot.
 var _block_families := {}
+var _offset_lifts := {}
 
 func _stock_family(cls: String, year: int, floors: int, tone: int, bbl: String, deco: String, height: float) -> String:
 	if deco=="" and _block_families.has(bbl): return _block_families[bbl]
@@ -506,8 +507,34 @@ static func _front_penalty(key: String, width: float, use: String) -> int:
 	return 1 if width<2.5*float(FAC.FAMS[key].get("bay",FAC.BASE.bay)) else 0
 
 
+# Towers one street apart share a skyline even without a shared parcel
+# edge. Index only comparable roof heights, keeping the search local in
+# dense cities and ordinary low-rise blocks on the cadastral rule.
+func _skyline_neighbors(ground: Dictionary) -> Dictionary:
+	const REACH := 58.0
+	var cells := {}
+	var found := {}
+	for id in ground:
+		var h := _top_of(ground[id].volume)
+		if h<45.0: continue
+		var center := _centroid(ground[id].ring)
+		var cell := Vector2i((center/REACH).floor())
+		found[id]=[]
+		for dx in range(-1,2):
+			for dy in range(-1,2):
+				for other in cells.get(cell+Vector2i(dx,dy),[]):
+					if absf(h-other[2])>3.0*FLOOR_M: continue
+					if center.distance_squared_to(other[1])>REACH*REACH: continue
+					found[id].append(other[0])
+					found[other[0]].append(id)
+		if not cells.has(cell): cells[cell]=[]
+		cells[cell].append([id,center,h])
+	return found
+
+
 func _plan_block_families() -> void:
 	_block_families.clear()
+	_offset_lifts.clear()
 	var sides := {}
 	var adjacent := {}
 	var reserved := {}
@@ -532,12 +559,15 @@ func _plan_block_families() -> void:
 	var ground := {}
 	for b in P.get("buildings",[]):
 		var id := str(b.bbl)
-		if reserved.has(id) or not adjacent.get(id) or b.deco!="" or b.base>0.5: continue
+		if reserved.has(id) or not adjacent.has(id) or b.deco!="" or b.base>0.5: continue
+		if adjacent[id].is_empty() and _top_of(b)<45.0: continue
 		var ring := _ring2(b.ring)
 		if ring.size()<3: continue
 		if ground.has(id) and _area(ground[id].ring)>=_area(ring): continue
 		ground[id]={"volume":b,"ring":ring}
+	var skyline := _skyline_neighbors(ground)
 	for id in ground:
+		if adjacent[id].is_empty() and skyline[id].is_empty(): continue
 		var b: Dictionary = ground[id].volume
 		_block_families[id]=_family(b.cls,b.year,b.floors,b.tone,id,"",_top_of(b))
 	# Resolve both sides against their actual neighbours, including those
@@ -548,7 +578,10 @@ func _plan_block_families() -> void:
 		var nearby := []
 		for other in adjacent[id]:
 			if _block_families.has(other): nearby.append(_block_families[other].get_slice("#",0))
-		if nearby.is_empty(): continue
+		var towers := []
+		for other in skyline.get(id,[]):
+			towers.append(_block_families[other].get_slice("#",0))
+		if nearby.is_empty() and towers.is_empty(): continue
 		var b: Dictionary = ground[id].volume
 		var levels := _family_levels(b.floors,_top_of(b))
 		var pool: Array = _pools.get("%s/%d/%d" % [b.cls,b.year,levels],[])
@@ -556,13 +589,16 @@ func _plan_block_families() -> void:
 		var key := current.get_slice("#",0)
 		if key not in pool or pool.front()==pool.back(): continue
 		var width := _stock_front(_ccw(ground[id].ring),_ccw(lot_ring[id]),sides)
-		var best := _front_penalty(key,width,b.cls)*3 + nearby.count(key)
+		# Prefer a physically suitable frontage and avoid shared-edge
+		# repetitions first. Skyline variation only breaks ties.
+		var priority := towers.size()+1
+		var best := (_front_penalty(key,width,b.cls)*3 + nearby.count(key))*priority + towers.count(key)
 		if best==0: continue
 		# Reselect strictly inside the original use / era / height cohort,
 		# preserving its weighting and the lot's existing paint choice.
 		var choices := []
 		for option in pool:
-			var cost := _front_penalty(option,width,b.cls)*3 + nearby.count(option)
+			var cost := (_front_penalty(option,width,b.cls)*3 + nearby.count(option))*priority + towers.count(option)
 			if cost<best:
 				best=cost
 				choices.clear()
@@ -570,6 +606,22 @@ func _plan_block_families() -> void:
 		if key in choices: continue
 		var pick: String = choices[floori(_h(id+":frontage")*choices.size())]
 		_block_families[id]=_alternates.get(pick,pick) if "#" in current else pick
+
+	# A group of narrow offices with equal-height perimeter screens
+	# still looks like one long box. Give one precast shaft in a group
+	# an offset mechanical floor. The roof fitter checks every edge.
+	for id in ids:
+		if skyline.get(id,[]).is_empty(): continue
+		if _block_families[id].get_slice("#",0)!="breuer": continue
+		var b: Dictionary = ground[id].volume
+		if b.cls!="office" or b.height>=65.0 or b.floors<10 or b.floors>18: continue
+		if b.height!=_top_of(b) or _area(ground[id].ring)>540: continue
+		var clear := true
+		for neighbor in skyline[id]:
+			if _offset_lifts.has(neighbor):
+				clear=false
+				break
+		if clear: _offset_lifts[id]=true
 
 
 # Four per-building random numbers (r, g, b, a); _volume turns them into colours from the family's palette.
@@ -1188,7 +1240,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+	if part in ["ServiceSpine","SpineRiser","SpineHead","IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
@@ -2355,16 +2407,16 @@ func _city_terraces(mb: MB, p: Vector2, step: Vector2, bays: int, top: float, ti
 			_glass_deck(mb,p+step*(bays-end),p+step*(bays-start),f*FLOOR_M,2.96-depth,slab,trim)
 
 
-# Street-facing gallery stacks for generated apartment slabs. Fit the lift
-# enclosures to the same integer bay grid as the windows, leaving shops clear.
-func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Color) -> void:
+# Street-facing gallery stacks for generated apartment slabs. Fit the stair
+# glazing to the same integer bay grid as the windows, leaving shops clear.
+func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, cap_line: float, fam: String, wall: Color) -> void:
 	var length := e.length()
 	var bays := floori(length/style_info[fam].bay)
 	if bays<5 or top<2*FLOOR_M or top>45: return
 	var step := e/bays
 	var outward := Vector2(step.y,-step.x).normalized()
 	var key := fam.get_slice("#",0)
-	var core := _lin("804939" if tint.g<0.6 else "57443b")
+	var core := wall.lerp(_lin("938e84"),0.32)
 	var coping := _lin("b9b4a5")
 	var steel := _lin("263136")
 	var groups := maxi(1,roundi(bays/(10.0 if key=="waffle" else 7.0)))
@@ -2375,15 +2427,13 @@ func _gallery(mb: MB, p: Vector2, e: Vector2, top: float, fam: String, tint: Col
 		var mid := floori((left+right)*0.5)
 		var a := p+step*mid
 		var spine := PackedVector2Array([a,a+step])
-		var roof := top+(1.1 if key=="waffle" else 2.55)
-		_band(mb,spine,mask, FLOOR_M,roof,1.32,core)
-		_band(mb,spine,mask,roof,roof+0.22,1.44,coping)
-		# Return the lift headhouse behind the parapet.
-		var rear := PackedVector2Array([a+step,a])
-		_band(mb,rear,mask,top,roof,2.65,core)
-		_band(mb,rear,mask,roof,roof+0.22,2.65,coping)
-		var glazing := PackedVector2Array([a+step*0.29,a+step*0.71])
-		_band(mb,glazing,mask,FLOOR_M+0.4,top+0.55,1.36,_lin("344957"))
+		# Return the stair bay into the existing coping. The actual
+		# roof access is planned once with the mechanical equipment.
+		_band(mb,spine,mask,FLOOR_M,cap_line-0.12,1.32,core)
+		var lip_edge := PackedVector2Array([a+outward*0.12,a+step+outward*0.12])
+		_band(mb,lip_edge,mask,cap_line-0.12,cap_line+0.06,1.28,coping)
+		var glazing := PackedVector2Array([a+step*0.22,a+step*0.78])
+		_band(mb,glazing,mask,FLOOR_M+0.4,top-0.12,1.36,_lin("344957"))
 		for f in range(1,floori((top-1.2)/FLOOR_M)+1):
 			var z := f*FLOOR_M
 			_band(mb,glazing,mask,z+0.38,z+0.54,1.4,steel)
@@ -2840,11 +2890,13 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					var z := level*FLOOR_M
 					_band(mb,PackedVector2Array([p,q]),[true,false],z-0.22,z+0.15,0.32,bc)
 			elif style_key in ["sutton","waffle"]:
-				_gallery(mb,p,e,top,fam,tint)
+				_gallery(mb,p,e,top,y1,fam,wc)
 		# Draw only on the generated shell. Modelled piers stop at the
 		# lobby lintel and stay off exposed party walls and upper wings.
 		if vid>=0 and not player_windows and street[i] and not party[i] and not slab:
-			if base<0.5 and is_roof and top>=32.0 and L>=38.0 and style_key in ["parkstone","lincoln","rivercourt","sutton","waffle","madison"]:
+			if rake.get("part","")=="ServiceSpine" and int(rake.volume.get("_i",-1))==vid:
+				_service_risers(p,e,top,si,rake)
+			elif base<0.5 and is_roof and top>=32.0 and L>=38.0 and style_key in ["parkstone","lincoln","rivercourt","sutton","waffle","madison"]:
 				_slab_piers(p,e,top,si,wc)
 			if rake.get("blades",false):
 				_glass_blades(p,e,base,top,rake if continuous else {},si)
@@ -3103,6 +3155,16 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 		if e.length() > lg:
 			lg = e.length(); ang = atan2(-e.y, e.x)   # world z is -y
 	var sd := Vector2(tint.r, fposmod(ang / TAU, 1.0))
+	# The service walk follows the real unit bank in the same roof-local
+	# frame as the seams. Zero is the default for roofs without a bank.
+	var walk := 0.0
+	if vid>=0 and kind in [0,1,2,5,6]:
+		for plan in roof_clearance.get(bbl,[]):
+			if is_equal_approx(top,plan[0]) and plan[3]!=null and Geometry2D.is_point_in_polygon(plan[3],ring):
+				walk = -Vector2(sin(ang),cos(ang)).dot(plan[3])
+				break
+	var edge := Vector2(walk,0)
+	var field_uv := Vector2(walk,1)
 	# a 1.2 m strip along the parapet (UV.y 0 at the wall to 1 inside, where grime collects), the
 	# rest of the roof inside it
 	var inner := ring
@@ -3120,11 +3182,11 @@ func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: Strin
 			var pi_ := p - n * 1.2
 			var qi := q - n * 1.2
 			mb.quad(roofs_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(qi.x, qi.y, top), g3(pi_.x, pi_.y, top), Vector3.UP,
-				[Vector2(0, 0), Vector2(0, 0), Vector2(0, 1), Vector2(0, 1)], sd, rc)
+				[edge,edge,field_uv,field_uv], sd, rc)
 	var tri := Geometry2D.triangulate_polygon(inner)
 	for i in range(0, tri.size() - 2, 3):
 		var a := inner[tri[i]]; var b := inner[tri[i + 1]]; var c := inner[tri[i + 2]]
-		mb.tri(roofs_mat, g3(a.x, a.y, top + 0.005), g3(b.x, b.y, top + 0.005), g3(c.x, c.y, top + 0.005), Vector3.UP, Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), sd, rc)
+		mb.tri(roofs_mat, g3(a.x, a.y, top + 0.005), g3(b.x, b.y, top + 0.005), g3(c.x, c.y, top + 0.005), Vector3.UP, field_uv, field_uv, field_uv, sd, rc)
 
 
 var top_of_bbl: Dictionary = {}
@@ -3565,7 +3627,73 @@ class ReflectionField:
 		"beach": Color(0.46,0.42,0.34), "stream": Color(0,0,0,0)
 	}
 
-	func ground_image(ground: Dictionary) -> Image:
+	# Draw with the same surveyed paths used for the ground mesh. The
+	# reflecting ray already has a footprint, so use only one raster per
+	# city and let the mip chain filter gravel at oblique angles.
+	func _walk(target: Image, path: PackedVector2Array, width: float, closed: bool) -> void:
+		var scale := Vector2(target.get_size())/bounds.size
+		var frame := Rect2i(Vector2i.ZERO,target.get_size())
+		for i in range(0 if closed else 1,path.size()):
+			var a := path[i-1]-bounds.position
+			var b := path[i]-bounds.position
+			var along := (b-a).normalized()
+			var across := along.orthogonal()*width*0.5
+			a -= along*0.32
+			b += along*0.32
+			var points := PackedVector2Array([(a-across)*scale,(a+across)*scale,(b+across)*scale,(b-across)*scale])
+			var lo := Vector2i(((a.min(b)-across.abs())*scale).floor())
+			var hi := Vector2i(((a.max(b)+across.abs())*scale).ceil())
+			paint(target,points,Color(0.47,0.375,0.26),Rect2i(lo,hi-lo).intersection(frame))
+
+	func _court(target: Image, centre: Vector2, radius: float, color: Color) -> void:
+		var scale := Vector2(target.get_size())/bounds.size
+		var points := PackedVector2Array()
+		for i in 20:
+			points.append((centre-bounds.position+Vector2.from_angle(i*TAU/20.0)*radius)*scale)
+		paint(target,points,color,Rect2i(Vector2i.ZERO,target.get_size()))
+
+	# Two height slices, with separate deciduous and evergreen coverage.
+	# Build from accepted public plantings after door and shed exclusions.
+	# Each position is stored once, independent of all four visible LODs.
+	func canopy_image(placements: Dictionary) -> Image:
+		var size := image.get_size().min(Vector2i(512,512))
+		var canopy := Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
+		var pitch := bounds.size/Vector2(size)
+		var half_pixel := 0.5*maxf(pitch.x,pitch.y)
+		# Half-width and height of the street kit crowns in metres.
+		var shapes := {"tree_plane":Vector2(3.6,8.5),"tree_locust":Vector2(4.8,8.4),
+			"tree_pear":Vector2(1.95,8.15),"tree_plane_y":Vector2(2.35,6.8),
+			"tree_locust_y":Vector2(2.4,6.6),"tree_pear_y":Vector2(1.6,5.6),"park_fir":Vector2(2.5,10.6)}
+		for kind in shapes:
+			var fir: bool = kind=="park_fir"
+			for group in placements.get(kind,{}).values():
+				for entry in group:
+					var xf: Transform3D = entry[0]
+					var p := Vector2(xf.origin.x,-xf.origin.z)-bounds.position
+					var radius: float = shapes[kind].x*xf.basis.x.length()
+					var height: float = shapes[kind].y*xf.basis.y.length()
+					var reach := Vector2.ONE*(radius+half_pixel)
+					var lo := Vector2i(((p-reach)/pitch).floor()).max(Vector2i.ZERO)
+					var hi := Vector2i(((p+reach)/pitch).ceil()).min(size)
+					var upper := smoothstep(8.0,14.0,height)
+					var lower := 1.0 if fir else 1.0-smoothstep(10.0,18.0,height)
+					for y in range(lo.y,hi.y):
+						for x in range(lo.x,hi.x):
+							var d := p.distance_to((Vector2(x,y)+Vector2(0.5,0.5))*pitch)
+							var cover := 1.0-smoothstep(radius*0.5-half_pixel,radius+half_pixel,d)
+							if cover<=0.0: continue
+							var c := canopy.get_pixel(x,y)
+							if fir:
+								c.g = maxf(c.g,cover)
+								c.a = maxf(c.a,cover*cover*upper)
+							else:
+								c.r = maxf(c.r,cover*lower)
+								c.b = maxf(c.b,cover*upper)
+							canopy.set_pixel(x,y,c)
+		canopy.generate_mipmaps()
+		return canopy
+
+	func ground_image(ground: Dictionary, gardens: Array = []) -> Image:
 		if not ground.has("land"): return null
 		var size := image.get_size().min(Vector2i(512,512))
 		var terrain := Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
@@ -3591,6 +3719,15 @@ class ReflectionField:
 				var lo := Vector2i(box.position.floor())
 				var clip := Rect2i(lo,Vector2i(box.end.ceil())-lo).intersection(frame)
 				paint(terrain,points,SURFACES[kind],clip)
+		for garden in gardens:
+			_walk(terrain,garden.loop,3.22,true)
+			_walk(terrain,garden.shore,3.0,true)
+			for i in garden.walks.size():
+				_walk(terrain,garden.walks[i],4.6 if i%2==0 else 3.2,false)
+			if garden.court>0:
+				_court(terrain,garden.centre,garden.court,Color(0.40,0.31,0.25))
+			if garden.fountain.is_finite():
+				_court(terrain,garden.fountain,3.55,Color(0.16,0.34,0.36))
 		terrain.generate_mipmaps()
 		return terrain
 
@@ -3628,7 +3765,7 @@ func _start_field() -> void:
 	var size := Vector2(extent[2],extent[3])-origin
 	if not size.is_finite() or size.x<=0 or size.y<=0: return
 	reflection_field = ReflectionField.new(Rect2(origin,size))
-	var terrain := reflection_field.ground_image(P.get("ground",{}))
+	var terrain := reflection_field.ground_image(P.get("ground",{}),streets.gardens if streets else [])
 	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
 
 # Landmark lofts bypass _volume. Sample each section at its own elevation.
@@ -4390,10 +4527,68 @@ func _glass_blades(p: Vector2, e: Vector2, base: float, top: float, profile: Dic
 			_finish("PairedBlade",g3(pos.x,pos.y,bottom),e.normalized(),0.68,high-bottom,Color(0.79,0.83,0.85))
 
 
+# A long curtain wall viewed behind a narrow tower can read as twin
+# boxes. Carry the machine room's two nickel cheeks down to the lobby.
+# Only the renderer observes this secondary frame, never the floor plate.
+func _service_spine(b: Dictionary, ring: PackedVector2Array) -> Dictionary:
+	var edge := Vector2.ZERO
+	for i in ring.size():
+		var e := ring[i]-ring[i-1]
+		if e.length_squared()>edge.length_squared(): edge=e
+	if edge.length()<42.0: return {}
+	var axis := edge.normalized()
+	if _h(str(b.bbl)+":spine")<0.5: axis = -axis
+	var across := Vector2(-axis.y,axis.x)
+	# Plan from the full extents. Extra vertices along a surveyed side
+	# should not pull the equipment towards that side of the roof.
+	var box := Rect2(Vector2(ring[0].dot(axis),ring[0].dot(across)),Vector2.ZERO)
+	for p in ring:
+		box=box.expand(Vector2(p.dot(axis),p.dot(across)))
+	if box.size.x<2.15*box.size.y: return {}
+	var mid := box.get_center()
+	var center := axis*mid.x+across*mid.y
+	var scale := minf(1.1,box.size.x/56.0)
+	for i in ring.size():
+		var e := ring[i]-ring[i-1]
+		if e.length_squared()<0.0001: continue
+		var n := Vector2(e.y,-e.x).normalized()
+		var need := 18.0*absf(axis.dot(n))+5.0*absf(across.dot(n))
+		scale=minf(scale,((ring[i]-center).dot(n)-1.0)/need)
+	if scale<0.72: return {}
+	return {"volume":b,"part":"ServiceSpine","at":g3(center.x,center.y,b.height),
+		"axis":axis,"aspect":1.0,"factor":scale}
+
+
+func _service_risers(p: Vector2, e: Vector2, top: float, si: Dictionary, profile: Dictionary) -> void:
+	var axis: Vector2 = profile.axis
+	if absf(e.normalized().dot(axis))<0.93: return
+	var length := e.length()
+	var bays := floori(length/float(si.bay))
+	if bays<5: return
+	var mid := Vector2(profile.at.x,-profile.at.z)
+	var bottom := 2.0*float(si.fh)
+	# Project the actual intake and lift banks onto both long faces,
+	# then snap the cheeks onto the nearest full mullion division.
+	for x in [-14.8,9.55]:
+		var at: float = (mid+axis*(x*profile.factor)-p).dot(axis)/e.dot(axis)
+		var index := roundi(at*bays)
+		if index<2 or index>bays-2: continue
+		var rise := 2.2 if x<0 else 4.55
+		var end := top+rise
+		for side in [-1,1]:
+			var pos := p+e*(float(index+side)/bays)
+			_finish("SpineRiser",g3(pos.x,pos.y,bottom),e/length,1.32,end-bottom)
+		var center := p+e*(float(index)/bays)
+		_finish("SpineHead",g3(center.x,center.y,top),e/length,2.0*length/bays,rise/1.8)
+
+
 # A long slab needs separated service cores. Fit both to the final plate,
 # leaving the centre open. Check each supporting half-plane, including
 # diagonal ends. Concave lots can safely keep their regular roof.
 func _slab_services(b: Dictionary, ring: PackedVector2Array, key: String) -> Dictionary:
+	if b.cls=="office" and b.base<0.5 and b.height>=65.0 and b.height<115.0 and int(b.get("year",0))>=1945 and key in ["madison","exchange","lincoln","parkstone","fluted"]:
+		var spine := _service_spine(b,ring)
+		if not spine.is_empty(): return spine
 	if key not in ["parkstone","lincoln","rivercourt","sutton","waffle","madison"]: return {}
 	if b.height<34.0 or b.height>=65.0 or b.base>0.5 or ring.size()<4: return {}
 	var edge := Vector2.ZERO
@@ -4448,7 +4643,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	var modest: bool = h<65.0 and b.cls=="office" and float(b.base)<0.5 and storeys>=10 and storeys<=18
 	var small_lift := modest and key in ["waffle","madison","breuer","parkstone"] and h>=36.0
 	var lantern := modest and key in ["avenue","fluted","veil","prism"] and h>=51.0 and int(b.get("year",0))>=1960
-	if h<65.0 and (not (small_lift or lantern) or _h(bbl+":overrun")>0.57): return {}
+	if h<65.0 and (not (small_lift or lantern) or (not _offset_lifts.has(bbl) and _h(bbl+":overrun")>0.57)): return {}
 	var historic := key in ["artdeco", "gothic"]
 	var office := str(b.get("cls",""))=="office"
 	# Continue the shaft on broad office plates. This profile is generated
@@ -4669,6 +4864,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	# compact plates and never exceed the reserved service footprint.
 	var unit_scale := lerpf(0.79,1.0,clampf(area/1050.0+0.28*_h(bbl+":plant"),0.0,1.0))
 	var spacing := unit_scale*4.6+0.42
+	# Condenser banks share the service envelope of the packaged units.
+	# Keep the more compact single-fan model for small shops and old roofs.
+	var twin: bool = year>=1965 and b.cls!="retail" and area>=290.0 and _h(bbl+":coil")<0.47
+	var walk = null
 	var index := 0
 	var tries := 0
 	for w in want:
@@ -4695,17 +4894,21 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
 			var kind: String = w[0]
 			if kind in ["machine_room","bulkhead"]: kind=_access_kit(kind,fam,year)
-			if kind=="rtu":
-				# Face service doors down the row, with a common access aisle.
-				turn = PI if offset.y<0.0 else 0.0
 			var scale_m := unit_scale if kind=="rtu" else 1.0
+			if kind=="rtu":
+				turn = PI if offset.y<0.0 else 0.0
+				# Keep a clear strip on the service side of a fitted row.
+				# Ignore displaced cabinets and very narrow roof plates.
+				if walk==null and t==0 and absf(offset.y)>2.0 and area>470.0:
+					walk = at-v*signf(offset.y)*(hs.y+0.76)
+				if twin: kind="twin_cooler"
 			if kind=="tank": scale_m=0.79+0.21*_h(bbl+":capacity")
 			if kind in ["machine_room","bulkhead"] and prewar:
 				scale_m=0.84+0.16*_h(bbl+":overrun")
 			_add_prop(kind,g3(at.x,at.y,top),yaw+turn,scale_m)
 			break
 	if not roof_clearance.has(bbl): roof_clearance[bbl]=[]
-	roof_clearance[bbl].append([top,inverse,placed])
+	roof_clearance[bbl].append([top,inverse,placed,walk])
 
 
 # The kit on a building's walls, from the same data that drew them: fire escapes up the front of
@@ -5901,7 +6104,10 @@ func _load_prop(path: String) -> Array:
 func _kit_materials() -> Dictionary:
 	var timber := _kit(_lin("7a5a3e"), 0.9)
 	timber.set_shader_parameter("vcol", true)
+	var condenser := _kit(Color.WHITE,0.58,0.29)
+	condenser.set_shader_parameter("vcol",true)
 	return {
+		"condenser": condenser,
 		"timber": timber,
 		"steel": _kit(Color(0.09, 0.09, 0.1), 0.55, 0.6),
 		"brick": _kit(Color(0.95, 0.85, 0.8), 0.8, 0.0, "red_brick_03", 2.5),
@@ -5955,7 +6161,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
+	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh
@@ -6199,6 +6405,12 @@ func _build_props() -> void:
 				props.append(fmi)
 				prop_mmis[pk].append([fmm, c, part[1]])
 	streets.build_furniture(self)
+	if reflection_field and reflection_field.ground_texture:
+		var crowns := reflection_field.canopy_image(streets.xf)
+		var texture := ImageTexture.create_from_image(crowns)
+		for mat in [wall_mat] + wall_mats.values():
+			mat.set_shader_parameter("city_canopy",texture)
+			mat.set_shader_parameter("has_city_canopy",true)
 
 
 # A camera inside a building sees its cornices and parapets from within as bars across the

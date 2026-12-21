@@ -2256,7 +2256,7 @@ func _parks() -> void:
 		for item in garden.props:
 			var p: Vector2 = item[1]
 			_put(item[0],g3(p.x,p.y,KERB_H+.025),item[2],Color.WHITE,item[3])
-			if item[0] == "tree_plane":
+			if item[0] in TREES:
 				_put("litter",g3(p.x,p.y,KERB_H+.035),item[2])
 		var f: Vector2 = garden.fountain
 		if f.is_finite():
@@ -2344,7 +2344,7 @@ func _commit(kit: Dictionary) -> void:
 		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
 		"bark_brown": W._std("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
-		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.4, 0.52, 0.17), "cells": 11.0}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.346, 0.474, 0.201), "cells": 11.0}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
 		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.8, 0.75, 0.7), 0.2),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
@@ -2363,8 +2363,8 @@ func _commit(kit: Dictionary) -> void:
 		"plazashrub2": _shader("res://shrub.gdshader", {"green": Color(0.16, 0.3, 0.1), "noise": _noise_tex(0.08, 61)}),
 		"planter": W._std("concrete_wall_008", 1.0, Color(0.92, 0.92, 0.92), 0.85),
 		"advert": _shader("res://glow.gdshader", {"col": Color(0.85, 0.8, 0.6), "glow": Color(0.4, 0.37, 0.28), "strength": 2.0}),
-		"fir_shade": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.065,.137,.109), "noise": _noise_tex(.08,61)}),
-		"fir_tip": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.12,.21,.155), "noise": _noise_tex(.08,61)}),
+		"fir_shade": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.082,.134,.077), "noise": _noise_tex(.08,61)}),
+		"fir_tip": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.152,.231,.132), "noise": _noise_tex(.08,61)}),
 		"garden_glass": _shader("res://glow.gdshader", {"col": Color(.95,.81,.57), "glow": Color(1,.62,.24), "strength": 3.0}),
 		"globe": _shader("res://glow.gdshader", {"col": Color(0.3, 0.75, 0.4), "glow": Color(0.2, 0.9, 0.35), "strength": 2.0, "rough": 0.2}),
 		"screen": _shader("res://glow.gdshader", {"col": Color(0.1, 0.12, 0.1), "glow": Color(0.05, 0.1, 0.06), "strength": 2.0, "rough": 0.1}),

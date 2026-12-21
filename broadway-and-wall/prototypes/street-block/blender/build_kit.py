@@ -40,7 +40,7 @@ COLS = {
     "canvas": (0.85, 0.82, 0.74), "balslab": (0.8, 0.8, 0.78), "fascia": (0.12, 0.12, 0.13),
     "twig": (.16, .105, .04), "seedhead": (.54, .38, .12), "weedblade": (.25, .32, .13),
     "tankcoat": (.19, .36, .39), "safety": (.92, .39, .036),
-    "stoop": (0.42, 0.3, 0.24),
+    "stoop": (0.42, 0.3, 0.24), "condenser": (1, 1, 1),
 }
 
 
@@ -260,6 +260,33 @@ def rtu():
                 .50 if v.co.z < 0 else (1.02 if outer else 1.36))
     p._paint({f for v in hood for f in v.link_faces}, "metal", (1, 1, 1))
     p.box("fan", (1.74, 0, .74), (.04, 1.13, .37))
+    return p.save()
+
+
+def twin_cooler():
+    """Twin axial condenser bank on galvanized rails. Fits the RTU service slot."""
+    p = Part("twin_cooler")
+    # Bake the finish into one surface to keep all the fans in one batch.
+    m = "condenser"
+    case = (.70, .69, .64)
+    channel = (.40, .41, .39)
+    coil = (.235, .26, .28)
+    shadow = (.095, .10, .105)
+    for sign in (-1, 1):
+        p.box(m, (0, sign*.61, .11), (3.44, .19, .22), tint=channel)
+    p.box(m, (0, 0, .29), (3.34, 1.64, .14), tint=case)
+    p.box(m, (-.14, 0, .88), (2.96, 1.55, 1.04), tint=coil)
+    for x in (-1.61, -.14, 1.33):
+        p.box(m, (x, 0, .88), (.092, 1.61, 1.04), tint=case)
+    # Isolator cabinet on one end and a removable access door.
+    p.box(m, (1.5, 0, .88), (.30, 1.48, 1.04), tint=case)
+    p.box(m, (1.665, 0, .88), (.04, .97, .86), tint=channel)
+    p.box(m, (0, 0, 1.46), (3.44, 1.7, .12), tint=case)
+    for x in (-.88, .60):
+        p.cyl(m, (x, 0, 1.51), .69, .63, .15, seg=12, tint=channel)
+        p.cyl(m, (x, 0, 1.66), .57, .57, .025, seg=12, tint=shadow)
+        p.box(m, (x, 0, 1.706), (1.21, .054, .048), rot=.62, tint=channel)
+        p.cyl(m, (x, 0, 1.71), .102, .102, .06, seg=6, tint=case)
     return p.save()
 
 
@@ -678,7 +705,7 @@ def deck_pergola():
 
 
 os.makedirs(OUT, exist_ok=True)
-for build in (water_tank, bulkhead, machine_room, rtu, cooling_tower, vents,
+for build in (water_tank, bulkhead, machine_room, rtu, twin_cooler, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
               balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, weedbrush, receiver, genset, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
     export(build())

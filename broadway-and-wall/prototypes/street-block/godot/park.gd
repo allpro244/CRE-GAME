@@ -274,6 +274,7 @@ func _off_walks(p: Vector2, margin: float) -> bool:
 
 func _groves() -> void:
 	var occupied: Array[Vector2] = []
+	var seats: Array[Vector2] = []
 	var run := 0.0
 	var next := 2.0
 	for i in loop.size():
@@ -286,9 +287,11 @@ func _groves() -> void:
 		while next < run + length:
 			var p := a + tangent*(next-run)
 			var group := sin(next*.15 + axis.angle()) + .32*cos(next*.41)
-			next += rng.randf_range(5.8,9.2)
-			var tree := p + n * rng.randf_range(3.1,4.1)
-			if not clear(tree,2.1) or not _off_walks(tree,3.7) or tree.distance_to(centre)<court+1:
+			next += rng.randf_range(5.8,10.3)
+			# Narrow parks have only a few metres of planting strip.
+			var span := clampf(distance(p,ring)-2.15,3.2,5.4)
+			var tree := p + n * rng.randf_range(3.2,span)
+			if not clear(tree,2.1) or distance(tree,loop)<3.0 or not _off_walks(tree,3.7) or tree.distance_to(centre)<court+1:
 				continue
 			var busy := false
 			for q in occupied:
@@ -297,8 +300,12 @@ func _groves() -> void:
 					break
 			if busy: continue
 			occupied.append(tree)
-			var kind := "park_fir" if group > .35 else "tree_plane"
-			var scale := rng.randf_range(.74,1.39) if kind == "park_fir" else rng.randf_range(1.4,1.95)
+			# Keep the broad, spreading crowns dominant. Concentrate evergreens
+			# in short stands, breaking up long runs with lighter locusts.
+			var kind := "tree_plane"
+			if group > .74: kind = "park_fir"
+			elif group > .12: kind = "tree_locust"
+			var scale := rng.randf_range(.83,1.34) if kind == "park_fir" else rng.randf_range(1.26,1.92)
 			props.append([kind,tree,rng.randf()*TAU,scale])
 			# Underplant groups on the street side, leaving gates and the lawn open.
 			if group > -.12:
@@ -316,8 +323,7 @@ func _groves() -> void:
 			if clear(seat,1.7) and _off_walks(seat,3.4) and seat.distance_to(centre)>court+2 and seat.distance_to(fountain)>7:
 				if group < -.4:
 					props.append(["bench",seat,n.angle()-PI/2,1.0])
-				elif group > .5 and seat.distance_to(centre)>court+5:
-					props.append(["park_fir",seat,rng.randf()*TAU,rng.randf_range(.53,.81)])
+					seats.append(seat)
 		run += length
 
 	# The curved circuit leaves room in square corners for a second, lower canopy.
@@ -327,14 +333,53 @@ func _groves() -> void:
 			var p := vertex.move_toward(centre, 8.0)
 			for j in range(-1,2):
 				var q := p + inward.orthogonal() * j * 4.5 + inward * absf(j) * 2.5
-				if not clear(q,2.7) or distance(q,loop)<4 or not _off_walks(q,4):
+				if not clear(q,2.7) or distance(q,loop)<4 or not _off_walks(q,4) or q.distance_to(centre)<court+3:
 					continue
 				var free := true
 				for other in occupied:
 					if q.distance_to(other)<4.3: free = false
+				for seat in seats:
+					if q.distance_to(seat)<2.5: free = false
 				if free:
-					props.append(["park_fir",q,rng.randf()*TAU,rng.randf_range(.58,1.06)])
+					var kind := "park_fir" if rng.randf()<.35 else "tree_locust"
+					props.append([kind,q,rng.randf()*TAU,rng.randf_range(.78,1.23)])
 					occupied.append(q)
+
+	# On a public green, frame the longer vistas with small, asymmetric
+	# shade groves. Keep the main lawn, courts and both sides of gates open.
+	# Pond banks and forecourts have their own planting plans.
+	if flavour=="park" and buildings.is_empty() and pond.is_empty():
+		_shade_groves(occupied,seats)
+
+func _shade_groves(occupied: Array[Vector2], seats: Array[Vector2]) -> void:
+	var run := 0.0
+	var next := rng.randf_range(4.0,33.0)
+	for i in loop.size():
+		var a := loop[i-1]
+		var b := loop[i]
+		var length := a.distance_to(b)
+		var tangent := a.direction_to(b)
+		var n := tangent.orthogonal()
+		if n.dot(a-centre)>0: n = -n
+		while next < run+length:
+			var anchor := a+tangent*(next-run)+n*rng.randf_range(5.2,8.5)
+			next += rng.randf_range(34.0,54.0)
+			for offset in [Vector2.ZERO,Vector2(-6.3,2.6),Vector2(4.2,5.6)]:
+				var p: Vector2 = anchor+tangent*(offset.x+rng.randf_range(-1.3,1.3))+n*(offset.y+rng.randf_range(-1.5,1.5))
+				if not Geometry2D.is_point_in_polygon(p,loop) or distance(p,loop)<4.5: continue
+				if not _off_walks(p,5.3) or p.distance_to(centre)<court+5.5: continue
+				var busy := false
+				for q in occupied:
+					if q.distance_to(p)<5.7: busy = true
+				for q in seats:
+					if q.distance_to(p)<3.0: busy = true
+				if busy: continue
+				var leader: bool = offset==Vector2.ZERO
+				var kind := "tree_plane" if leader else "tree_locust"
+				var scale := rng.randf_range(1.58,2.03) if leader else rng.randf_range(.94,1.34)
+				props.append([kind,p,rng.randf()*TAU,scale])
+				occupied.append(p)
+		run += length
 
 func _fountain_beds() -> void:
 	for side in [-1,1]:
@@ -369,7 +414,15 @@ func _ribbon(s, mb, mat, line: PackedVector2Array, width: float, z: float, close
 		if trim != null:
 			s._quad_up(mb,trim,outer_left[i-1],left[i-1],left[i],outer_left[i],z)
 			s._quad_up(mb,trim,right[i-1],outer_right[i-1],outer_right[i],right[i],z)
-		s._quad_up(mb,mat,left[i-1],right[i-1],right[i],left[i],z)
+		# Signed metres across the walk let the ground material weather the
+		# gravel in the existing opaque batch, without a second decal surface.
+		var a := left[i-1]
+		var b := right[i-1]
+		var c := right[i]
+		var d := left[i]
+		var side := Vector2(width*0.5,0.0)
+		mb.quad(mat,s.g3(a.x,a.y,z),s.g3(b.x,b.y,z),s.g3(c.x,c.y,z),s.g3(d.x,d.y,z),
+			Vector3.UP,[side,-side,-side,side],Vector2(side.x,0.0))
 
 func _roundel(s,mb,m,p: Vector2,r: float,z: float) -> void:
 	var points := PackedVector2Array()

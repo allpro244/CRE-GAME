@@ -939,7 +939,7 @@ def grown_tree(name, seed, sp):
     from mathutils import Vector, Matrix
     rnd = random.Random(seed)
     segs = []      # (a, b, r0, r1, depth)
-    tips = []      # (point, direction, depth)
+    tips = []      # (point, direction, last retained joint)
 
     def grow(p, d, length, r, depth):
         # a branch of 3 sub-segments bending a little toward light (up) and at random
@@ -954,7 +954,7 @@ def grown_tree(name, seed, sp):
             cur = nxt
             pts.append(cur); dirs.append(cd)
         if depth >= sp["depth"]:
-            tips.append((cur, cd, depth))
+            tips.append((cur, cd, p))
             return
         kids = sp["kids"][depth]
         for k in range(kids):
@@ -997,11 +997,18 @@ def grown_tree(name, seed, sp):
         kl = p.mi(leaves)
         per_tip = 1 if lod else sp["cards"]
         size = sp["card"] * (sp["lod_card"] if lod else 1.0)
-        for (pt, d, depth) in tips:
+        for (pt, d, joint) in tips:
             if lod and rnd.random() > sp["lod_keep"]:
                 continue
             for c in range(per_tip):
-                cpos = pt + d * rnd.uniform(-0.2, 0.3) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.6, 1))) * sp["spread"] * (1.6 if lod else 1.0)
+                # The coarse mesh ends one branch earlier. Connect its
+                # spray to that actual joint instead of placing a larger
+                # detached card out where the omitted twig would end.
+                jitter = d * rnd.uniform(-0.2, 0.3) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.6, 1))) * sp["spread"]
+                if lod:
+                    cpos = joint.lerp(pt, .43) + jitter * .32
+                else:
+                    cpos = pt + jitter * (.23 if c == 0 else .85)
                 n = (d + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(0, 1.2)))).normalized()
                 tx = Vector((0, 0, 1)).cross(n)
                 if tx.length < 0.1:
@@ -1024,15 +1031,15 @@ SPECIES = {
     # open, round crown; big leaves
     "plane": dict(trunk=2.9, r=0.19, limbs=4, angle0=38, limb=3.2, angle=[42, 48, 52], kids=[3, 3, 3],
                   kid_from=0.35, shrink=0.62, rshrink=0.55, depth=3, wiggle=0.25, up=0.12,
-                  cards=6, card=0.75, spread=0.5, lod_card=3.2, lod_keep=0.45, bark="bark_plane", leaves="leaves_plane"),
+                  cards=6, card=0.75, spread=0.5, lod_card=2.59, lod_keep=0.73, bark="bark_plane", leaves="leaves_plane"),
     # honey locust: a vase of limbs spreading wide and flat in layers; fine, airy leaflets
     "locust": dict(trunk=2.9, r=0.15, limbs=5, angle0=46, limb=3.4, angle=[50, 55, 58], kids=[3, 3, 2],
                    kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.3, up=0.05,
-                   cards=4, card=0.65, spread=0.55, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_locust"),
+                   cards=4, card=0.65, spread=0.55, lod_card=2.36, lod_keep=0.89, bark="bark_brown", leaves="leaves_locust"),
     # callery pear: a leader and tight, upright limbs; a dense, narrow oval
     "pear": dict(trunk=2.4, r=0.12, limbs=4, angle0=22, limb=2.6, angle=[28, 32, 35], kids=[3, 3, 3],
                  kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.2, up=0.25, leader=True,
-                 cards=5, card=0.55, spread=0.38, lod_card=3.0, lod_keep=0.5, bark="bark_brown", leaves="leaves_pear"),
+                 cards=5, card=0.55, spread=0.38, lod_card=2.54, lod_keep=0.71, bark="bark_brown", leaves="leaves_pear"),
 }
 
 
@@ -1610,23 +1617,38 @@ def park_garden():
     p = Part()
     trunk = mat("fir_bark", (.105, .063, .038))
     needles = [mat("fir_shade", (.018, .052, .039)), mat("fir_tip", (.044, .105, .074))]
-    p.cyl(trunk, (0, 0, 4), .21, 8, 8, r2=.055)
-    # Uneven, interleaved whorls of drooping boughs, with upturned tips.
-    for tier in range(12):
-        z = 1.1 + tier * .71
-        radius = 2.65 * (1 - tier / 13)
-        for j in range(9):
-            a = j * math.tau / 9 + tier * 2.4
-            r = radius * rng.uniform(.72, 1.14)
-            h = z + rng.uniform(-.22, .22)
-            def vertex(d, side, dz):
-                return p.bm.verts.new((r*(d*math.cos(a)-side*math.sin(a)),
-                                       r*(d*math.sin(a)+side*math.cos(a)), h+dz))
-            v = [vertex(0, 0, 1.62), vertex(.78, -.37, -.17), vertex(1, 0, .04),
-                 vertex(.78, .37, -.17), vertex(.58, 0, .64), vertex(0, 0, .17)]
-            for face in [(0,1,4),(1,2,4),(2,3,4),(3,0,4),(5,2,1),(5,3,2),(5,1,0),(5,0,3)]:
-                f = p.bm.faces.new([v[i] for i in face])
-                f.material_index = p.mi(needles[int(4 in face and j % 3 != 0)])
+    p.cyl(trunk, (0, 0, 5.05), .19, 10.1, 9, r2=.018)
+    # Build a tapered central shoot and two hanging lateral sprays per
+    # bough. Narrow tips leave gaps between neighbouring whorls. Keep the
+    # two existing needle materials so the extra forks batch with the tree.
+    for tier in range(16):
+        z = 1.55 + tier * .55
+        radius = 2.64 * (1 - tier / 17.4) ** .84
+        count = 7 if tier < 11 else 5
+        for j in range(count):
+            a = (j + rng.uniform(-.18, .18)) * math.tau / count + tier * 2.4
+            r = radius * rng.uniform(.76, 1.1)
+            h = z + rng.uniform(-.16, .16)
+            lift = .89 - .46*r
+
+            def shoot(base, tip, side, width, drop):
+                def point(t, w, dz):
+                    d = base + t * (tip - base)
+                    y = side*t + w*width
+                    return p.bm.verts.new((r*(d*math.cos(a)-y*math.sin(a)),
+                                           r*(d*math.sin(a)+y*math.cos(a)),
+                                           h + d*lift + dz - t*drop))
+                v = [point(0,0,.13), point(.59,-1,-.12), point(1,0,.09),
+                     point(.61,1,-.12), point(.45,0,.26), point(.58,0,-.22)]
+                for k in range(4):
+                    for pole in (4,5):
+                        f = p.bm.faces.new([v[k], v[(k+1)%4], v[pole]])
+                        f.material_index = p.mi(needles[int(pole == 4 and (k in (1,2) or j%3 != 0))])
+
+            shoot(0, 1, 0, .21, .05)
+            for sign in (-1,1):
+                shoot(rng.uniform(.16,.32), rng.uniform(.62,.86),
+                      sign*rng.uniform(.24,.4), .155, rng.uniform(.17,.46))
     p.save("park_fir")
 
     reset()

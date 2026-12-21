@@ -11,6 +11,32 @@ func expect(ok: bool, what: String) -> void:
 		errors += 1
 		if errors < 10: printerr("FAIL ",what)
 
+func check_green(g, streets) -> void:
+	var trees: Array[Vector2] = []
+	var seats: Array[Vector2] = []
+	var species := {}
+	var interior := 0
+	for item in g.props:
+		if item[0]=="bench": seats.append(item[1])
+		if item[0] not in ["tree_plane","tree_locust","park_fir"]: continue
+		var p: Vector2 = item[1]
+		for other in trees: expect(p.distance_to(other)>=4.29,"tree spacing")
+		trees.append(p)
+		species[item[0]]=true
+		expect(g.distance(p,g.loop)>=2.99,"tree on circuit")
+		if Geometry2D.is_point_in_polygon(p,g.loop):
+			interior+=1
+			expect(p.distance_to(g.centre)>=g.court+2.99,"tree crowds court")
+	for seat in seats:
+		for p in trees: expect(p.distance_to(seat)>=2.49,"tree crowds bench")
+	expect(species.size()==3 and interior>=3 and interior<trees.size()/2,"mixed grove and open green")
+	var mb := World.MB.new()
+	g._ribbon(streets,mb,"gravel",g.loop,3.22,0.0,true)
+	var surface: Dictionary = mb.surf.gravel
+	expect(surface.v.size()==4*g.loop.size(),"one gravel quad per segment")
+	for i in range(0,surface.v.size(),4):
+		expect(surface.uv[i].x>0 and surface.uv[i].x==surface.uv2[i].x and surface.uv[i+1]==-surface.uv[i],"signed gravel coordinates")
+
 func check(payload: Dictionary, fixture := false) -> void:
 	var w = World.new()
 	var streets = Streets.new()
@@ -22,9 +48,10 @@ func check(payload: Dictionary, fixture := false) -> void:
 	streets._plan_parks()
 	expect(gardens.size()==streets.gardens.size(), "stable coverage")
 	if fixture:
-		expect(gardens.size()==3, "civic, cemetery and lakeside eligible")
+		expect(gardens.size()==4, "civic, cemetery, lakeside and green eligible")
 		expect(streets._park_paths().size()==1, "preserve unrelated promenade")
-		if gardens.size()==3:
+		if gardens.size()==4:
+			check_green(gardens[3],streets)
 			expect(not gardens[2].shore.is_empty(), "pond receives a circuit")
 			expect(gardens[0].fountain.is_finite() and gardens[0].fountain!=gardens[0].centre, "offset fountain")
 			expect(not gardens[1].fountain.is_finite(), "no cemetery fountain")
@@ -49,7 +76,7 @@ func check(payload: Dictionary, fixture := false) -> void:
 			expect(g.contains(point) and g.distance(point,g.ring)>1.9,"circuit clearance")
 		for item in g.props:
 			expect(g.clear(item[1],.5), "prop %s inside wall or off site at %s" % [item[0],item[1]])
-			if item[0] in ["tree_plane","park_fir","bench"]:
+			if item[0] in ["tree_plane","tree_locust","park_fir","bench"]:
 				expect(g._off_walks(item[1],2.3),"prop on a walk")
 		if g.fountain.is_finite():
 			expect(g.clear(g.fountain,6.2), "basin clearance")
@@ -65,8 +92,9 @@ func _initialize():
 	var pond := {"r":[[245,-8,260,-8,260,8,245,8]]}
 	var creek := {"r":[[355,-35,450,-35,450,35,355,35]]}
 	var stream := {"r":[[400,-60,410,-60,410,60,400,60]]}
+	var green := {"r":[[10,90,140,90,140,162,10,162]]}
 	var hall := {"ring":[[-14,-8],[14,-8],[14,8],[-14,8]],"bbl":"","base":0,"height":20}
-	check({"buildings":[hall], "ground":{"park":[civic,cemetery,wet,pocket,creek],"pond":[pond],"stream":[stream]},
+	check({"buildings":[hall], "ground":{"park":[civic,cemetery,wet,pocket,creek,green],"pond":[pond],"stream":[stream]},
 		"lines":{"parkpath":[[[-30,0],[0,0]],[[490,0],[500,0]]]}}, true)
 	for path in OS.get_cmdline_user_args():
 		check(JSON.parse_string(FileAccess.get_file_as_string(path)))

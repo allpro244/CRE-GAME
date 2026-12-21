@@ -15,6 +15,7 @@ varying flat float turn_offset;
 varying float canopy_light;
 varying flat float spray;
 varying vec3 crown_normal;
+varying float branch_light;
 
 void vertex() {
 	tint = COLOR.rgb;
@@ -27,6 +28,12 @@ void vertex() {
 	float form = fract(dot(origin,vec2(0.3721,0.1277)));
 	spray = fract(dot(NORMAL,vec3(13.1,29.8,43.2))+form);
 	canopy_light = smoothstep(2.0,8.5,VERTEX.y);
+	// Let the same branch-sized patches fall in and out of shade
+	// across adjacent sprays. Sample in tree space at both detail levels.
+	vec3 limb = VERTEX*vec3(1.46,1.95,1.71);
+	branch_light = sin(limb.x+limb.y+form*6.28)*cos(limb.y-limb.z);
+	float rim_light = smoothstep(0.6,3.4,length(VERTEX.xz));
+	branch_light = 0.80 + 0.16*rim_light + 0.22*branch_light;
 	// Blend toward the envelope of the crown so little flat leaf cards
 	// share a light and shadow gradient across adjacent sprays.
 	vec3 outward = normalize(vec3(VERTEX.x,0.65+2.6*canopy_light,VERTEX.z));
@@ -114,7 +121,8 @@ void fragment() {
 	// card normal remains to model small, directional highlights.
 	NORMAL = normalize(mix(NORMAL,normalize(crown_normal),mix(0.56,0.77,cluster)));
 	float up = (INV_VIEW_MATRIX*vec4(NORMAL,0.0)).y;
-	col = mix(col,vec3(dot(col,vec3(0.25,0.62,0.13))),0.20);
+	col = mix(col,vec3(dot(col,vec3(0.25,0.62,0.13))),0.26);
+	col *= branch_light;
 	col *= (0.77+0.23*canopy_light)*(0.85+0.15*up);
 	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * fall);   // bare wood, grey-brown
 	ALBEDO = col;

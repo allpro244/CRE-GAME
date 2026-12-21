@@ -607,3 +607,29 @@ Compared with 2ad32db in New Tarrcombe, seed 9364, September fair daylight, Godo
 The new relief shares the existing band material. Reusing the hood, porch, portal, crest and dock modules avoids new texture sets and mesh assets. Additional geometry remains in the existing mesh batches. No new per-building records or queues. The software renderer reported about 2 MiB more video memory in these views. This does not measure Windows process memory or hardware frame time.
 
 Verified the actual Blender module extents on six frontage widths and inspected six paired Build Desk previews, including the one-story freight elevations. The desk, neighborhood, period, city-facades, midrise, district, contemporary, preview, aerial and window-daylight checks passed. Next review the flat street sides of freight buildings and upper office window repetition. The loading fronts read more distinctly than the side walls. Automatic equipment on player roofs was excluded to keep the dynamic city pipeline unchanged.
+
+## 2026-12-21 · Simpler shopfronts, office elevations and drive-ins
+
+Removed the full-height Stepped Portico piers and their connecting beams. Kept the glass, granite mix, window dimensions and stepped crest from #1744. Retail Parade regains the continuous parapet, wider windows and two canopy finishes. Both Blender parts are fitted to the same 5.6 m tenant grid and sized to keep the main sign area clear.
+
+Trade Court now pairs one office entry with one drive-in per complete three-bay group. On the 40 m Build Desk lot that changes three pedestrian entries and four shutters to two entries and two shutters. This layout is a visual convention, independent of simulated tenant count. Distribution Hall and Hunts Point Depot retain their dock counts. The door window and shelter choice follows the building seed. Individual shutters can still be open or partway up. Use the existing pixel footprint to filter the shutter ribs as the camera pulls back.
+
+Compared with #1744 (63f7553) in New Tarrcombe, seed 9364, September fair daylight, Godot 4.8 High Compatibility on Mesa llvmpipe. Each pair matched the camera transform, 72° horizontal field, time and 1184 × 740 viewport. Moving traffic, labels and UI were hidden. Seven views used temporary design selections on generated lots, two left the generated buildings untouched. Camera columns give focus east and north, orbit distance, yaw, pitch offset and local hour. Values show whole-frame counters before → after.
+
+| View | Camera | Draw calls | Submitted primitives | Godot video memory in bytes |
+| --- | --- | ---: | ---: | ---: |
+| Retail Parade | 265,-224,73,0,-0.18 · 14.5 | 3,649 → 3,670 | 12,188,091 → 12,202,783 | 676,484,236 → 674,677,540 |
+| Generated avenue | 275,-184,124,-23,-0.23 · 14.5 | 4,535 → 4,566 | 15,412,901 → 15,434,577 | 676,484,236 → 674,677,540 |
+| Garden Apartments | 265,-224,77,0,-0.18 · 14.5 | 3,389 → 3,411 | 11,520,140 → 11,534,248 | 676,396,316 → 674,616,024 |
+| Stepped Portico | -117,-78,169,-105,-0.26 · 15.25 | 5,959 → 5,992 | 20,607,872 → 20,623,648 | 676,498,296 → 674,664,080 |
+| Distribution Hall | 433,-362,132,-163,-0.24 · 14.5 | 2,251 → 2,257 | 9,230,903 → 9,233,797 | 676,485,268 → 674,678,572 |
+| Hunts Point Depot | 433,-362,132,-163,-0.24 · 14.5 | 2,256 → 2,262 | 9,229,339 → 9,232,233 | 676,488,744 → 674,682,048 |
+| Trade Court | 433,-362,132,-163,-0.24 · 14.5 | 2,254 → 2,260 | 9,228,673 → 9,231,567 | 676,486,568 → 674,679,872 |
+| Depot corner | 443,-346,99,159,-0.26 · 14.5 | 2,258 → 2,264 | 9,958,677 → 9,962,481 | 676,488,744 → 674,682,048 |
+| Generated blocks | 257,-200,215,-60,-0.30 · 13.25 | 4,744 → 4,774 | 14,975,726 → 14,993,340 | 676,485,268 → 674,678,572 |
+
+Existing modules, shader inputs and materials only. No new textures or per-property fields. Camera order was held fixed for these frame counters. Software rendering does not establish Windows memory use or hardware GPU frame times.
+
+Inspected matched Build Desk frames and gameplay views. The neighborhood check covers office crest placement at four heights, canopy alignment on rotated frontages and Trade Court layout for one through 21 bays. Desk, period, city-facades, preview, midrise, aerial and window-daylight also passed. The remaining challenge is upper-floor repetition. Preserve the continuity of the stonework in future window studies.
+
+Street placement follow-up for the owner of streets.gd. In this same payload at 594 Vesey St (1000740001), focus 463,-333, distance 39, yaw 77°, pitch offset -0.25, inspect the southeast end of the loading elevation. Existing benches and trees can occupy the approach to a drive-in. Street placement remains unchanged in this patch.

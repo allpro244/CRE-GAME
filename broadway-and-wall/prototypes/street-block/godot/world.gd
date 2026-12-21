@@ -1965,11 +1965,13 @@ func _freight_front(mb: MB, key: String, p: Vector2, t: Vector2, length: float, 
 			var at := p+t*door
 			_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
 		if loading:
-			for j in range(0,count-1,3):
+			# Each entry needs a drive-in bay beside it and a clear end bay.
+			# Keep the same three-bay rhythm as ground_floor in walls.gdshader.
+			for j in range(0,count-2,3):
 				var at := p+t*((j+0.5)*step)
 				_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
 				_relief(mb,p,t,(j+0.5)*step,4.38,3.16,minf(top,4.24),0.19,color)
-		for j in range(0,count,3):
+		for j in range(0,count-2 if loading else count,3):
 			var x := j*step+0.22
 			_relief(mb,p,t,x,0.42,maxf(base,3.2 if loading or door>=0 else 0.0),top,0.25,body)
 		_relief(mb,p,t,length*0.5,length,top-0.45,top,0.31,color)
@@ -2010,24 +2012,15 @@ func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top
 			# Match both the shop shader and the physical storefront mullions.
 			var shops := unit_count(length)
 			var unit := length/shops
-			var anchor := 0 if seed<0.5 else shops-1
 			for j in shops:
-				var x := unit*(j+0.5)
-				var at := p+t*x
-				var run := posmod(j+floori(seed*17),5)
-				if run!=1 or j==anchor:
-					var cloth := color if run!=3 else wall.linear_to_srgb()
-					_finish("ShopHood",g3(at.x,at.y,2.68),t,unit-0.38,1,cloth)
-				if mb.custom_depth: continue
-				if j>0:
-					_relief(mb,p,t,j*unit,0.42,3.48,top,0.24,wall.linear_to_srgb())
-				if j==anchor and roof and shops>1:
-					var cap := top+1.04
-					for side in [-1,1]:
-						_relief(mb,p,t,x+float(side)*(unit*0.5-0.28),0.50,3.48,cap,0.38,wall.linear_to_srgb())
-					_relief(mb,p,t,x,unit-0.06,top-0.29,cap,0.34,wall.linear_to_srgb())
-					_relief(mb,p,t,x,unit,cap-0.12,cap,0.50,color)
-					_relief(mb,p,-t,-x,unit-0.06,top,cap,0.12,wall.linear_to_srgb())
+				var at := p+t*(unit*(j+0.5))
+				# Keep the fascia below the sign band. Use the shallow hood
+				# between painted trays and leave a joint at every lease line.
+				if (j+floori(seed*5))%3==1:
+					_finish("ShopHood",g3(at.x,at.y,2.60),t,unit-0.22,1,color)
+				else:
+					var sign := Color("e0bd89") if j%3==0 and mb.desk_trim.a==0 else color
+					_finish("RetailTray",g3(at.x,at.y,2.61),t,(unit-0.22)/6.0,0.46,sign)
 		"garden":
 			var porch := door>=2.1 and length-door>=2.1 and top>=3.55
 			if porch: _finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
@@ -2081,22 +2074,6 @@ func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top
 				var end := p+t*0.5
 				_finish("Blade",g3(end.x,end.y,2.6),t,1,top-2,color)
 		"postmodern":
-			var bays := maxi(1,floori(length/bay))
-			var step := length/bays
-			var shoulder := maxi(1,floori((bays-2)*0.5))
-			var shaft := maxf(base,2*FLOOR_M if ground==G_LOBBY and top>4*FLOOR_M else FLOOR_M)
-			var stone := wall.lerp(paint,0.48).linear_to_srgb()
-			if bays>=4 and top>shaft+1 and not mb.custom_depth:
-				# Frame the central two or three bays from the lobby to the crest.
-				for side in [-1,1]:
-					var x := length*0.5+float(side)*(length*0.5-shoulder*step)
-					_relief(mb,p,t,x,0.98,shaft,top,0.46,stone)
-					_relief(mb,p,t,x,0.53,shaft,top,0.58,wall.linear_to_srgb())
-					if ground==G_LOBBY and absf(x-door)>3.0:
-						_relief(mb,p,t,x,1.12,0,shaft,0.68,stone)
-				var width := length-2*shoulder*step+1.1
-				_relief(mb,p,t,length*0.5,width,shaft-0.21,shaft+0.20,0.79,stone)
-				_relief(mb,p,t,length*0.5,width,top-0.68,top,0.72,stone)
 			if roof and length>8.2:
 				_finish("StepCrest",g3(center.x,center.y,top),t,1,1,color)
 		"clinic":
@@ -3059,10 +3036,10 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	# chosen swatch at the warm end and vary the stone mix by building.
 	if fam=="postmodern":
 		wc=wc.lerp(_lin("757674"),0.45+0.35*tint.a)
-	elif fam=="garden" or fam=="strip":
+	elif fam=="garden":
 		wc=wc.lerp(_lin("877865"),0.16+0.20*tint.a)
 	var tc: Color = si["trim"]
-	if fam in ["strip","flex"]:
+	if fam=="flex":
 		tc=tc.lerp(_lin("44494a"),0.42+0.36*tint.b)
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)

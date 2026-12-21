@@ -7,15 +7,15 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 
 | Job | Session | Branch | Owns | Month results |
 |---|---|---|---|---|
-| Months | session_01BSvUYUxZb8WtAu7WEpb4yr | claude/faster-months | speed in engine-rs/src/month/, engine-gd/src/lib.rs, engine_link.gd, simClient.ts, engineClient.ts, bridge.ts, set_dyn and cell queue in world.gd | same |
+| Months | session_01BSvUYUxZb8WtAu7WEpb4yr | claude/faster-months | speed in engine-rs/src/month/, engine-gd/src/lib.rs, engine_link.gd, simClient.ts, engineClient.ts, nativeMonth.ts, bridge.ts, the state transfer in iface/runtime.ts, set_dyn and cell queue in world.gd | same |
 | Checks | session_01BSvUYSFZwpj6QL9YZfQcZD | claude/repair-checks | test/, nightly, workflows, regress/, money-audit | same |
 | Memory | session_01BSvUYUFFf6HwugaSGNwJvs | claude/memory-cut | size of Godot's city data, mem.gd | same |
-| Load time | session_01BSvUYQQwCrGGAemUuFEBi6 | claude/faster-new-city | engine-rs/src/creation/, heldviews.rs, then the city build in shell.gd and world.gd | same |
-| Responsiveness | session_01BSvUYShXAEKroBsBxhYRLk | claude/ui-clicks | click test, bench*.ts, bench.gd, bench.ps1, how panels fetch and draw (src/state, shared hooks) | same |
+| Load time | session_01BSvUYQQwCrGGAemUuFEBi6 | claude/faster-new-city | engine-rs/src/creation/, heldviews.rs, engine-rs/Cargo.toml with the pkg/ rebuild, then the city build in shell.gd and world.gd | same |
+| Responsiveness | session_01BSvUYShXAEKroBsBxhYRLk | claude/ui-clicks | click test, bench*.ts, bench.gd, bench.ps1, how panels fetch and draw (shared hooks, the screen-read cache in iface/runtime.ts) | same |
 | UI clarity | session_01BSvUYUA1e4YpMZvn4e6eo3 | claude/clear-screens | wording, numbers and layout inside src/ui panels | same |
 | Economy realism | session_01BSvUYUB4tP7RnPUcayQFEj | claude/economy-realism-audit | economy rules | CHANGES |
 | Long games | session_01BSvUYURWJe5waXvHt4B7VF | claude/long-game-harness | qa:campaign, qa:journal-parity, qa:save, conserve:full, bugs over decades | may change |
-| Rival lot combining | session_01BSvUYRafcxMwrzuSkd8aBo | claude/tender-cori-3jra0w | breakplans.rs, claimjob.rs, firmreview.rs | CHANGES |
+| Rival lot combining | session_01BSvUYRafcxMwrzuSkd8aBo | claude/rival-assembly-17978940404183 (PR 1743) | breakplans.rs, claimjob.rs, firmreview.rs, month/mod.rs until it merges | CHANGES |
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |
 
 ## Landing order
@@ -32,3 +32,7 @@ merge main right before editing and stay out of those functions.
 - Speed PRs prove "same" against the main commit they branched from, not against the recorded regress hashes, until
   Checks says the recording is repaired (all five recorded months differ on unchanged main 2ad32db).
 - A bug in someone else's files: tell that session, with the measurement. Do not fix it there.
+- `src/engine-rs/pkg/STAMP` counts engine-rs/Cargo.toml and examples/ (not src/month or src/bin). A PR that edits those must
+  run `pnpm engine:rs` and commit pkg/, or smoke fails. Load time goes first.
+- After PR 1743 merges, everyone re-makes their reference before comparing months.
+- The game has one interface, the one src/App.tsx mounts. Do not build on PropertyPage.tsx or the ParcelPanel drawer.

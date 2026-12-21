@@ -10,34 +10,31 @@
 //   of the month — book at the mark less debt plus cash, the race chart's
 //   own measure — and the outside equity that crossed its account (F): LP
 //   raises, calls and JV partners in, distributions, wind-ups and take-over
-//   prices out, founders' and heirs' money (the money probe's legs with an
-//   outside equity counterparty, on the state the month ended on);
+//   prices out, founders' money (the money journal's legs with an outside
+//   equity counterparty, test/journal.mjs);
 //
 //   the month's return by Modified Dietz, the flow at mid-month:
 //   (v1 - v0 - F) / (v0 + F/2) [S: Dietz 1966; GIPS 2020, the money-weighted
 //   approximation for a sub-period], floored at -1 (an LP cannot lose more
 //   than it put in) [M], chain-linked into a time-weighted return [S: GIPS].
 //
-// Known gaps of the proxy, each closed by a later PR: a merger moves a book
-// between firms with no outside leg, so the survivor's jump reads as return
-// (9.01 adds the 'merge' flow); a month whose opening equity is not positive
-// has no return and is skipped (an insolvent firm).
+// Known gaps of the proxy: a merger moves a book between firms with no
+// outside leg, so the survivor's jump reads as return; a month whose opening
+// equity is not positive has no return and is skipped (an insolvent firm).
 //
-// Used by tools/firm-flows.mjs (the gap report) and tools/competitor-proof.mjs
-// (the "selection" section).
+// Used by tools/competitor-proof.mjs.
 
 /** A firm's net equity: book at the mark less debt, plus cash (rivals.ts eqOf, the race chart's measure). */
 export const eqOf = (r) => (r.aum ?? 0) - r.debt + r.cash;
-/** The money probe's counterparties that are outside equity, not operations. */
-const FLOW_CP = new Set(["x:lp", "x:founders", "x:heirs", "x:backer"]);
+/** The journal's counterparties that are outside equity, not operations. */
+const FLOW_CP = new Set(["x:investors", "x:partners", "x:founders"]);
 
 /**
- * Attach to the engine's money probe. Call before(g) before each month and
- * after(g) on the state advanceMonth returned (before any harness reset).
+ * The record beside the game. `minds()` answers each living firm's kind of
+ * money. Call before(g) before each month and after(g, legs) with the state
+ * advanceMonth returned and the month's journal.
  */
-export function recordProxy(E) {
-  E.moneyProbe.on = true;
-  E.moneyProbe.onMonth = (s) => E.mcut(s);
+export function recordProxy(minds) {
   const firms = new Map();
   let open = new Map();
   let lastM = 0;
@@ -47,24 +44,22 @@ export function recordProxy(E) {
     before(g) {
       open = new Map();
       for (const r of g.rivals ?? []) if (r.failedM === undefined) open.set(r.id, eqOf(r));
-      E.moneyProbe.legs = [];
     },
-    after(g) {
-      const anc = E.mancestry(g);
+    after(g, legs) {
       const F = new Map(), raise = new Map();
-      for (const l of E.moneyProbe.legs) {
-        if (l.f !== "cash" || !FLOW_CP.has(l.cp) || !l.a.startsWith("rival:") || !anc.has(l.s)) continue;
+      for (const l of legs) {
+        if (l.f !== "cash" || !FLOW_CP.has(l.cp) || !l.a.startsWith("rival:")) continue;
         const id = l.a.slice(6);
         F.set(id, (F.get(id) ?? 0) + l.d);
         if (l.cat === "raise" && l.d > 0) raise.set(id, (raise.get(id) ?? 0) + l.d);
       }
-      E.moneyProbe.legs = [];
       lastM = g.month;
+      let kinds = null;
       for (const r of g.rivals ?? []) {
         let f = firms.get(r.id);
         if (!f) {
           if (r.failedM !== undefined) continue;
-          f = { id: r.id, name: r.name, kind: E.mindOf(g, r).capital, bornM: g.month, rows: [], endM: null, why: null, eqHist: null };
+          f = { id: r.id, name: r.name, kind: (kinds ??= minds())[r.id].capital, bornM: g.month, rows: [], endM: null, why: null, eqHist: null };
           firms.set(r.id, f);
         }
         if (f.endM !== null) continue;

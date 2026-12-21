@@ -186,6 +186,9 @@ export function prepareQA(app,root){
    crate::journal::post(&who,"cash","draw",&bank,take,bbl);
    crate::journal::post(&who,"cash","loanFee",&bank,-cost,bbl);
    crate::journal::post(&who,"cash","round","x:round",round(was+take-cost)-(was+take-cost),bbl);`);
+ // the placebo of minds: each founding draw at 0.5, and the leverage the roster dealt left out
+ edit("mind","let u = |k: &str| founding(s, &r.id, k);","let u = |k: &str| crate::journal::drawn(founding(s, &r.id, k), 0.5);",true);
+ edit("mind","let dealt = r.targetLtv.0;","let dealt = crate::journal::drawn(r.targetLtv.0, f64::NAN);",true);
  for(const [path,text] of files) if(/[\\/]src[\\/].*\.rs$/.test(path)) files.set(path,openUp(text));
  const stale=dir=>{if(existsSync(dir)) for(const e of readdirSync(dir,{withFileTypes:true})){const p=join(dir,e.name); if(e.isDirectory()) stale(p); else if(!files.has(p)) rmSync(p);}};
  stale(join(dest,"src"));

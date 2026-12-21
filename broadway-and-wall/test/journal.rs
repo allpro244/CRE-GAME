@@ -45,3 +45,10 @@ pub fn begin_close(buyer:String,deed:&str) {
     });
 }
 pub fn end_close() { CLOSING.with(|c| { c.take(); }); }
+
+// THE PLACEBO OF MINDS (tools/competitor-proof.mjs MIND_FLAT=1): every firm founded at the median of its kind's ranges.
+thread_local! {static MIND_FLAT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };}
+#[wasm_bindgen]
+pub fn mind_flat(on:bool) { MIND_FLAT.with(|f| f.set(on)); }
+/// A founding draw, or `median` while the placebo is on.
+pub fn drawn(own:f64, median:f64)->f64 { if MIND_FLAT.with(|f| f.get()) {median} else {own} }

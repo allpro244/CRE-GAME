@@ -143,6 +143,27 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say();
   }
 
+  // where the memory is (godot/mem.gd): one column a moment
+  if (R.memory?.length) {
+    const M = R.memory;
+    const mb = (get) => M.map((m) => f0(get(m)));
+    const near = M.map((m) => over(S, t0 + m.at - 2500, t0 + m.at + 2500));
+    say("## Where the memory is (MB)"); say();
+    const sys = [["private, all of it", "private_mb"], ["code's heaps, in use", "heap_used_mb"], ["code's heaps, held", "heap_held_mb"], ["buffers shared with the card", "combined_mb"],
+      ["other blocks over 64 MB", "big_mb"], ["1 to 64 MB", "mid_mb"], ["under 1 MB", "small_mb"], ["charged but not in the address space (video)", "unseen_mb"]];
+    const groups = [...new Set(M.flatMap((m) => Object.keys(m.scene ?? {})))]
+      .sort((a, b) => Math.max(...M.map((m) => (m.scene?.[b]?.mesh_mb ?? 0) + (m.scene?.[b]?.inst_mb ?? 0))) - Math.max(...M.map((m) => (m.scene?.[a]?.mesh_mb ?? 0) + (m.scene?.[a]?.inst_mb ?? 0))));
+    say(table(["", ...M.map((m) => m.label)], [
+      ["**Windows: game private**", ...near.map((w) => f0(w?.gameMb))], ["**Windows: web view private**", ...near.map((w) => f0(w?.webMb))], ["**Whole card in use**", ...near.map((w) => f0(w?.gpuMb))],
+      ["**Godot on the card**", ...mb((m) => m.video?.video_mb)], ["textures", ...mb((m) => m.video?.texture_mb)], ["buffers", ...mb((m) => m.video?.buffer_mb)],
+      ...(M.some((m) => m.system?.private_mb != null) ? [["**The game's process**", ...M.map(() => "")], ...sys.map(([label, k]) => [label, ...mb((m) => m.system?.[k])])] : []),
+      ["**Meshes and instances**", ...M.map(() => "")],
+      ...groups.map((g) => [g, ...mb((m) => (m.scene?.[g] ? m.scene[g].mesh_mb + m.scene[g].inst_mb : null))]),
+      ["nodes", ...mb((m) => m.nodes)],
+    ]));
+    say(); say("The heaps' held memory is inside the blocks listed under it, so the lines do not add up to private."); say();
+  }
+
   // months and panels
   for (const c of P.checkpoints ?? []) {
     say(`## Year ${c.year} (month ${c.month}; ${c.firms} firms, ${c.holdings} holdings; JS heap ${c.js_heap_mb ?? "—"} MB)`); say();

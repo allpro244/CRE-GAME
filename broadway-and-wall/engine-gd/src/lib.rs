@@ -10,6 +10,7 @@ use godot::prelude::*;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 
+mod memory;
 #[cfg(any(windows, test))]
 mod webview_style;
 
@@ -139,6 +140,10 @@ impl BwEngine {
         #[cfg(not(windows))]
         { 0 }
     }
+
+    /// Where the process's memory is, as JSON in MB (memory.rs): the PC benchmark and `--mem` only.
+    #[func]
+    fn memory_split() -> GString { GString::from(&memory::split()) }
 
     /// Send `call` to the engine thread with its arguments; returns the job's id (its answer comes from `poll`).
     /// `a`/`b`: the call's strings in the WebAssembly build's order; `n`: its number (month_run's `from`); `read`:

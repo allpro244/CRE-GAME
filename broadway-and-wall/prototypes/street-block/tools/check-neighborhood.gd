@@ -207,19 +207,44 @@ func _fronts(w) -> void:
 		for seed in [0.02,0.6,0.99]:
 			w.finish_batch.clear()
 			w._neighborhood(World.MB.new(),"strip",Vector2.ZERO,t*length,0,7.1,-1,World.G_SHOP,true,Color.WHITE,seed,Color.WHITE,5.6,0)
-			assert(w.finish_batch.has("ShopHood"))
-			for hood in w.finish_batch.ShopHood:
-				var tr: Transform3D = hood[0]
-				var x := Vector2(tr.origin.x,-tr.origin.z).dot(t)
-				assert(is_equal_approx(x,(floorf(x/step)+0.5)*step))
-				assert(tr.basis.x.length()<step and tr.origin.y<2.75)
-	# Eight loading bays have two dock pairs, flanked by suite doors at
-	# 0, 3 and 6. Distribution has just one office in the first blank bay.
+			var occupied := {}
+			for part in ["ShopHood","RetailTray"]:
+				for awning in w.finish_batch.get(part,[]):
+					var tr: Transform3D = awning[0]
+					var x := Vector2(tr.origin.x,-tr.origin.z).dot(t)
+					var index := floori(x/step)
+					assert(not occupied.has(index) and index>=0 and index<World.unit_count(length))
+					occupied[index]=true
+					assert(is_equal_approx(x,(index+0.5)*step))
+					var width := tr.basis.x.length()*(6.0 if part=="RetailTray" else 1.0)
+					assert(width<step and tr.origin.y<2.75)
+			assert(occupied.size()==World.unit_count(length))
+	# Keep the office parapet continuous. The facade must add neither
+	# a crest per exposed wall nor full-height piers over the windows.
+	for floors in [6,16,19,35]:
+		w.finish_batch.clear()
+		var mb := World.MB.new()
+		var top: float = floors*World.FLOOR_M
+		w._neighborhood(mb,"postmodern",Vector2.ZERO,Vector2(32,0),0,top,16,World.G_LOBBY,true,Color.WHITE,0.4,Color.WHITE,3.7,0)
+		assert(mb.surf.is_empty())
+		assert(not w.finish_batch.has("StepCrest"))
+	# A short tail cannot fit an entry, a roll-up and a clear end bay.
+	for bays in range(1,22):
+		w.finish_batch.clear()
+		var length := 4.6*bays+0.5
+		w._neighborhood(World.MB.new(),"flex",Vector2.ZERO,Vector2(length,0),0,8,-4,World.G_LOADING,true,Color.WHITE,0.4,Color.WHITE,5.2,0)
+		var entries: Array = w.finish_batch.get("FlexPortal",[])
+		assert(entries.size()==floori(bays/3.0))
+		for j in entries.size():
+			var x: float = entries[j][0].origin.x
+			assert(is_equal_approx(x,(3*j+0.5)*length/bays))
+			assert(x+1.5*length/bays<=length-length/bays+0.001)
+	# A 40 m Trade Court pairs two offices with two drive-ins.
 	for key in ["flex","distribution","ind4"]:
 		w.finish_batch.clear()
 		w._neighborhood(World.MB.new(),key,Vector2.ZERO,Vector2(40,0),0,8,-1,World.G_LOADING,true,Color.WHITE,0.5,Color.WHITE,4.6,30)
 		var portals: Array = w.finish_batch.get("FlexPortal",[])
-		assert(portals.size()=={"flex":3,"distribution":1,"ind4":0}[key])
+		assert(portals.size()=={"flex":2,"distribution":1,"ind4":0}[key])
 		for j in portals.size():
 			assert(is_equal_approx(portals[j][0].origin.x,2.5+15*j))
 	assert(World._freight_code("flex",false)==-4.0)

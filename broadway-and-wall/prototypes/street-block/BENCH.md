@@ -140,6 +140,10 @@ moves the camera and times every frame. Each step is timed as a stretch of frame
   also reads from Windows:
   - the game's and the web view's working set, private memory and CPU;
   - the GPU's load, memory, clock and power (`nvidia-smi`).
+  At the menu, when the city stands, after the first pass at each quality and at the end, the game also counts
+  **where the memory is** (`godot/mem.gd`; `MEM` lines in the log, a table in the report): meshes and instances by
+  the script that made them, textures and buffers on the card, and the process split by engine-gd (`memory.rs`).
+  Outside the benchmark, `--mem` prints the same once the town is built.
 
 ## Reading the results
 
@@ -147,6 +151,6 @@ moves the camera and times every frame. Each step is timed as a stretch of frame
 node tools/bench-report.mjs <unzipped bench folder>
 ```
 
-This prints every table: start-up, the camera grid, the cost of each part, hero mode, the worst frames, and
-for each checkpoint year the months, the panels and memory. It also prints the page→Godot messages by type,
-with their size, Godot's handling time and the page's time spent building them.
+This prints every table: start-up, the camera grid, the cost of each part, hero mode, the worst frames, where the
+memory is, and for each checkpoint year the months, the panels and memory. It also prints the page→Godot
+messages by type, with their size, Godot's handling time and the page's time spent building them.

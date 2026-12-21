@@ -123,4 +123,69 @@ func run() -> void:
 		quit(1)
 		return
 	print("PASS Madison suite variation and lens return")
+	# Three copies of one office, viewed from the map. Force all three
+	# finishes in turn. Each tower must match its own seed's choice
+	# exactly and respond to a change of coating without moving a blind.
+	var table: Array = wall.get_shader_parameter("fam_glazing")
+	var filters: PackedVector3Array = wall.get_shader_parameter("glass_filters")
+	var optics: PackedVector4Array = wall.get_shader_parameter("glass_optics")
+	for name in world.style_info:
+		var info: Dictionary = world.style_info[name]
+		if not info.curtain and info.kind not in [World.FAC.K_RIBBON,World.FAC.K_MIDC]: continue
+		var row: Vector4 = table[world.fam_id[name]]
+		assert(row.x!=row.y and row.y!=row.z and row.x!=row.z)
+		assert((row.w>0.0)==name.begins_with("terraces"))
+		for slot in 3:
+			var finish: String = World.FAC.GLASS_BY_DESIGN[name][slot]
+			assert(filters[int(row[slot])]==World.FAC.GLAZING[finish][0])
+			assert(optics[int(row[slot])]==World.FAC.GLAZING[finish][1])
+	var offices := World.MB.new()
+	for i in 3:
+		var x := i*32.0
+		var ring := World._ring2([[x,0],[x+28,0],[x+28,16],[x,16]])
+		world._volume(offices,ring,0,49.7,"harbor",Color(0.5,0.5,0.5,0.1+0.4*i),false,false,true,0,1995,str(i),-1,true,false,false,true)
+	block.mesh=offices.commit()
+	camera.size=102.0
+	camera.position=Vector3(46,25,180)
+	var original := await capture(1.0,0.0,0.8)
+	var fid: int = world.fam_id.harbor
+	var row: Vector4 = table[fid]
+	for i in 3:
+		var forced := table.duplicate()
+		forced[fid]=Vector4(row[i],row[i],row[i],0.0)
+		wall.set_shader_parameter("fam_glazing",forced)
+		var sample := await capture(1.0,0.0,0.8)
+		for j in 3:
+			var pt := Vector2i(camera.unproject_position(Vector3(14+32*j,25,0)))
+			var area := Rect2i(pt-Vector2i(36,64),Vector2i(72,128))
+			var same := original.get_region(area).get_data()==sample.get_region(area).get_data()
+			if same!=(i==j):
+				push_error("Incorrect glass finish at map scale for tower %d and coating %d" % [j,i])
+				quit(1)
+				return
+	print("PASS glazing schedule, privacy aprons and three distinct stable coatings on the same facade")
+	# Orthographic projection keeps the same lites the same size while
+	# changing only viewing distance. Check suite contrast and round trip.
+	wall.set_shader_parameter("fam_glazing",table)
+	camera.size=34.0
+	var spreads := []
+	for distance in [32.0,220.0,32.0]:
+		camera.position=Vector3(46,25,distance)
+		var frame := await capture(1.0,0.0,0.8)
+		var spread := 0.0
+		for floor_index in range(4,11):
+			var lo := 1.0
+			var hi := 0.0
+			for pane in 18:
+				var at := Vector3(32.0+28.0*(pane+0.5)/18.0,floor_index*World.FLOOR_M+2.5,0)
+				var value := frame.get_pixelv(Vector2i(camera.unproject_position(at))).get_luminance()
+				lo=minf(lo,value)
+				hi=maxf(hi,value)
+			spread+=hi-lo
+		spreads.append(spread/7.0)
+	print("Harbor mean within-floor luminance range, near / far / return ",spreads)
+	if spreads[0]<=0.01 or spreads[1]>=spreads[0] or absf(spreads[0]-spreads[2])>0.001:
+		push_error("Check daylight shade visibility and distance filtering")
+		quit(1)
+		return
 	quit()

@@ -40,8 +40,9 @@ uniform vec4 fam_d[100];   // glass colour rgb (linear), mullion spacing (curtai
 uniform vec4 fam_e[100];   // frame colour rgb (linear), rusticated base (0/1)
 uniform vec4 fam_f[100];   // texture layer, metres per texture tile, recolour (0..1), staggered windows (share of bay)
 uniform vec4 fam_g[100];
-uniform vec4 fam_optics[100];
-uniform vec4 fam_coating[100];
+uniform vec4 fam_glazing[100]; // three compatible finish indices and privacy flag
+uniform vec4 glass_optics[12]; // specular, roughness, transmission, backing
+uniform vec3 glass_filters[12];
 uniform vec4 frost_optics;
 uniform vec3 frost_tint;
 uniform sampler2D ghost_atlas : hint_default_black, filter_linear_mipmap;   // ghost signs' painted words
@@ -436,6 +437,7 @@ struct Ctx {
 	float lamp_share;
 	float sky_access;
 	float room_detail;
+	float shade_detail;
 	int ornament;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
@@ -1723,17 +1725,13 @@ float shade_rail(Ctx c, float drop) {
 }
 
 vec3 glazed_room(Ctx c, vec3 inside, float soft) {
-	if (!c.office_use) {
-		// Keep bright rollers behind the glazing as the room fills with sky.
-		float veil = 0.13*c.sky_access*(1.0-c.lamp_share);
-		return mix(inside,vec3(0.22),veil);
-	}
-	// Let close office shades and partitions read through the coating.
-	// Return to the original daylight average as floors merge.
-	// The horizontal slab can be subpixel while a suite still spans
-	// several pixels. Preserve shade contrast until the suite itself fades.
-	float contrast = mix(mix(1.0,0.82,soft),1.0,smoothstep(0.16,0.8,c.lamp_share));
-	return mix(vec3(0.20),inside,contrast*(1.0-0.38*soft));
+	// Furniture and fabric share the same filtered daylight signal in
+	// both detail paths. Homes keep a little more curtain contrast.
+	float day = 1.0-smoothstep(0.15,0.84,c.lamp_share);
+	float detail = mix(c.office_use ? 0.14 : 0.25,1.0,c.shade_detail)*(1.0-c.fres);
+	float visibility = mix(1.0,detail,day)*(1.0-0.45*soft);
+	float mean = c.office_use ? 0.119 : 0.168;
+	return mix(vec3(mean),inside,visibility);
 }
 
 // Ray samples in front of the room box give desks and furniture parallax.
@@ -1840,7 +1838,7 @@ Surf avenue_band(Ctx facade, float dx, float dy, float far_mix) {
 	pane.emi = transmitted(c,inside,occupancy*(1.0-0.65*soft))*vec3(0.56,0.68,0.82);
 	// Allow the office roller to show through on bright floors. Keep
 	// the shade on the transmitted side of the glass, never the normal.
-	float fabric = mix(blind,0.21,avg)*(1.0-c.fres);
+	float fabric = mix(blind,0.21,max(avg,0.86*(1.0-c.shade_detail)))*(1.0-c.fres);
 	pane.alb *= gain*(0.38+0.52*smoothstep(0.0,0.65,lum(inside)));
 	pane.alb += vec3(0.061,0.059,0.055)*fabric;
 	float joint = min(abs(abs(c.px)-c.hw),abs(abs(c.px)-c.hw/3.0));
@@ -2990,6 +2988,11 @@ void fragment() {
 	// A suite stays readable well after a narrow pressure cap disappears.
 	float room_far = smoothstep(0.12,0.41,fw);
 	c.room_detail = 1.0-room_far;
+	// Resolve fabric separately from the larger suite. A long lens or
+	// supersampling can resolve floors many blocks away. Fade individual
+	// shades there too, keeping their mean light behind the glass.
+	float fabric_range = 1.0-smoothstep(38.0,158.0,length(VERTEX));
+	c.shade_detail = fabric_range*(1.0-smoothstep(0.014,0.062,pixel_y/c.fh));
 	c.aa = 1.0 - smoothstep(0.012, 0.035, fw);   // stripes finer than a few cm fade before they alias   // past this the window detail aliases: antialiased windows take over
 
 	c.fl = floor(m.y / c.fh);
@@ -3325,7 +3328,7 @@ void fragment() {
 			float roller = track_drop(c.r,2.0*c.cell+step(0.0,c.px));
 			float edge = mix(c.y1,c.y0,roller);
 			float hem = c.py+clamp(0.255*c.d.y/c.d.z,-0.55,0.55)-edge;
-			float blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,hem),0.32,avg);
+			float blind = mix(step(0.001,roller)*smoothstep(-pixel_y,pixel_y,hem),0.32,max(avg,0.86*(1.0-c.shade_detail)));
 			// The enamel is a backing behind the outer lite. Only the
 			// aluminum jamb and pressure cap interrupt its reflection.
 			vec3 backing = mix(g,c.accent*0.18,0.42);
@@ -3524,13 +3527,23 @@ void fragment() {
 		float polish = sheet ? 1.0 : (c.office_use ? 0.72 : 0.30);
 		float coat = (c.smoked_lite ? 0.25 : polish) * glass;
 		vec3 coating_tint = vec3(1.0);
+		// The seed is flat across a parcel, including returns and tiers.
+		// Only sheet glass reads the finish table. No per-pane tint noise.
+		vec4 optics = vec4(0.0);
+		vec3 filter_rgb = vec3(1.0);
+		float privacy = 0.0;
+		if (sheet) {
+			vec4 choices = fam_glazing[fid];
+			int finish = int(c.seed<0.30 ? choices.x : (c.seed<0.70 ? choices.y : choices.z));
+			optics = glass_optics[finish];
+			filter_rgb = glass_filters[finish];
+			privacy = choices.w;
+		}
 		if (unitized) {
-			vec4 optics = fam_optics[fid];
-			vec4 coating = fam_coating[fid];
 			float pane = 1.0-smoothstep(0.33,0.74,pixel_x/c.FD.w);
 			float polish_lod = min(pane,resolved);
 			float frost = 0.0;
-			if (coating.a>0.0 && !c.office_use) {
+			if (privacy>0.0 && !c.office_use) {
 				// A 55 cm privacy apron immediately above the spandrel.
 				float apron = strip_coverage(c.py-0.22*c.fh-0.275,0.275,pixel_y);
 				frost = mix(apron,0.55/c.fh,slab_filter(c,pixel_y));
@@ -3538,17 +3551,23 @@ void fragment() {
 			}
 			// The exterior reflection sees less of the colored interlayer
 			// than light coming through both panes from the room.
-			vec3 transmission = mix(mix(coating.rgb,frost_tint,frost),vec3(1.0),c.fres);
-			coating_tint = mix(transmission,vec3(1.0),0.48);
+			vec3 transmission = mix(mix(filter_rgb,frost_tint,frost),vec3(1.0),c.fres);
+			// Grazing reflections trend toward the incident light. Pale
+			// silver coatings return more of the surrounding street.
+			coating_tint = mix(transmission,vec3(1.0),0.16)
+				* mix(0.88,1.28,smoothstep(0.72,1.0,optics.x));
 			float weather = clamp(c.wear,0.0,1.0);
 			float width = mix(max(0.15,optics.y),optics.y,polish_lod);
 			R.spec = mix(R.spec,optics.x,glass);
 			R.rough = mix(R.rough,width+weather*0.032,glass);
-			vec3 backing = mix(R.alb,vec3(0.19,0.21,0.22),frost);
+			// Avoid multiplying the old blue substrate into bronze and
+			// neutral coatings. Preserve the value of the spandrel.
+			vec3 substrate = mix(R.alb,vec3(lum(R.alb)),0.76);
+			vec3 backing = mix(substrate,vec3(0.19,0.21,0.22),frost);
 			// Keep opaque slab edges and etched aprons distinct from
 			// the much darker transparent vision panel.
 			float slab = mix(1.0-smoothstep(0.19,0.25,c.fv),0.22,slab_filter(c,pixel_y));
-			float body_gain = mix(0.23,0.63,max(slab,frost));
+			float body_gain = mix(0.34,0.68,max(slab,frost));
 			R.alb = mix(R.alb,backing*transmission*optics.w*(1.0-c.fres)*body_gain,glass);
 			// The pale side of a lowered roller reflects sunlight back
 			// through both panes. Put it in the diffuse pass so a tower
@@ -3558,7 +3577,7 @@ void fragment() {
 				float hem = c.py+0.18*c.d.y/c.d.z-shade_rail(c,drop);
 				float cloth = step(0.001,drop)*smoothstep(-pixel_y,pixel_y,hem);
 				cloth = mix(cloth,drop,slab_filter(c,pixel_y));
-				cloth = mix(0.32,cloth,resolved)*(1.0-slab);
+				cloth = mix(0.24,cloth,resolved*mix(0.09,0.88,c.shade_detail))*(1.0-slab);
 				vec3 through = transmission*min(1.0,optics.z);
 				R.alb += vec3(0.035,0.034,0.032)*through*through*cloth*glass*(1.0-c.fres);
 			}
@@ -3572,7 +3591,8 @@ void fragment() {
 			// enamel over each slab. Keep the polished neck of the lobe
 			// across the joints without chroming the opaque trim.
 			float resolved_lite = 1.0-smoothstep(0.3,0.76,pixel_x/(c.b/(c.kind==K_RIBBON ? 3.0 : 2.0)));
-			coating_tint = mix(vec3(0.78,0.91,1.0),vec3(0.99),c.fres);
+			coating_tint = mix(filter_rgb,vec3(1.0),0.16+0.84*c.fres);
+			R.alb = mix(R.alb,mix(R.alb,vec3(lum(R.alb)),0.76)*coating_tint,glass);
 			R.alb *= 1.0-(c.kind==K_MIDC ? 0.44 : 0.21)*glass;
 			R.emi *= 1.0-(c.kind==K_MIDC ? 0.19 : 0.33)*glass*(1.0-c.lamp_share);
 			R.rough = mix(R.rough,mix(0.15,0.069,resolved_lite)+0.023*c.wear,glass);
@@ -3592,10 +3612,10 @@ void fragment() {
 				R.alb *= 1.0-0.60*glass;
 				// Two passes through the smoke tint dim the daylight
 				// behind the roller. Office lights cross it only once.
-				vec3 filter_rgb = mix(vec3(0.67,0.76,0.83),vec3(0.79,0.85,0.90),c.lamp_share);
+				filter_rgb = mix(filter_rgb*filter_rgb,filter_rgb,c.lamp_share);
 				R.emi *= mix(vec3(1.0),filter_rgb,glass);
 			}
-			R.spec = mix(R.spec,c.kind==K_MIDC ? 0.935 : 0.962,glass);
+			R.spec = mix(R.spec,mix(0.94,optics.x,0.76),glass);
 		} else {
 			// Retain the existing finish on punched windows.
 			// Uncoated panes have a darker cavity. Avoid a diffuse
@@ -3624,9 +3644,9 @@ void fragment() {
 			// On exposed lites restore the sky colour lost when the ambient
 			// cubemap is desaturated for rough materials.
 			float weight = local.a;
-			// The envelope returns linear radiance. Compatibility mixes
-			// RADIANCE into an sRGB probe, Forward+ uses linear light.
-			vec3 incident = OUTPUT_IS_SRGB ? pow(max(local.rgb,vec3(0.0)),vec3(1.0/2.2)) : local.rgb;
+			// Mix sky, walls and paving in linear light. Only Compatibility
+			// needs sRGB encoding at the final probe blend.
+			vec3 incident = local.rgb;
 			if (sheet && reflected.y>0.0 && local.a<0.99 && R.rough<0.24) {
 				float up = smoothstep(0.0,0.64,reflected.y);
 				vec3 dome = mix(district_horizon,district_zenith,sqrt(up));
@@ -3718,6 +3738,7 @@ void fragment() {
 				weight += sky_share*(1.0-local.a);
 				incident = mix(haze,incident,local.a/max(weight,0.0001));
 			}
+			if (OUTPUT_IS_SRGB) incident = pow(max(incident,vec3(0.0)),vec3(1.0/2.2));
 			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,broad ? 20.0 : 28.0,top));
 		}
 	}

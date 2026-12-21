@@ -1188,7 +1188,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+	if part in ["IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
@@ -2609,7 +2609,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if _capture_field and top > 0.0:
 		# Average the actual wall finish and glass in linear light.
 		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
-		_field_plates.append([ring,top,wc.lerp(si.glass,glazing)])
+		_field_plates.append([ring,top,wc.lerp(si.glass,glazing),ReflectionField.bay_grid(ring,si)])
 	# CUSTOM1 is float, so keep the continuous 0..1 facade wear and
 	# separate class bands two units apart. Missing grade stays neutral.
 	var band := 0
@@ -2964,7 +2964,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
 				_shop_front(mb, ring[i], ring[(i + 1) % N], si, shop_trim, roundi(float(shop_vac.get(bbl, 0.0)) * 15.0) / 15.0, tint.a, shop_trades.get(bbl,{}).get((ring[i]+ring[(i+1)%N])*0.5,-1))
 	if continuous:
-		_raked_lid(mb,rake.rim)
+		for lid in rake.get("lids",[rake.rim]):
+			_raked_lid(mb,lid,rake)
 	else:
 		_roof(mb, ring, top, tint, fam, year, bbl, vid, deck)
 
@@ -3464,6 +3465,19 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 # actual plates as the cell is meshed so setbacks, corner cuts and replacement
 # buildings agree with the visible city. A tile can have several owners.
 class ReflectionField:
+	# Orientation modulo a half turn, fitted bay spacing in metres / 8,
+	# clear width and height fractions. Reserve zero alpha for landmarks.
+	static func bay_grid(ring: PackedVector2Array, style: Dictionary) -> Color:
+		var axis := Vector2.ZERO
+		for i in ring.size():
+			var edge := ring[i]-ring[i-1]
+			if edge.length_squared()>axis.length_squared(): axis = edge
+		var length := axis.length()
+		var bays := maxi(1,floori(length/float(style.bay)))
+		return Color(fposmod(axis.angle(),PI)/PI,minf(1.0,length/(8.0*bays)),style.ww,style.wh)
+
+	var grid: Image
+	var grid_texture: ImageTexture
 	const TILE := 64
 	var image: Image
 	var texture: ImageTexture
@@ -3481,6 +3495,7 @@ class ReflectionField:
 		var pixels := Vector2i((rect.size / 2.0).floor().clamp(Vector2.ONE, Vector2(1024,1024)))
 		texel = rect.size / Vector2(pixels)
 		image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBAH)
+		grid = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGBA8)
 
 	func replace(key: String, plates: Array) -> void:
 		if cells.has(key):
@@ -3505,7 +3520,7 @@ class ReflectionField:
 			# preserve its material even when the adjacent texel is empty.
 			var c: Color = plate[2] if plate.size()>2 else Color(0.25,0.23,0.21)
 			var h: float = plate[1]
-			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b)]
+			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b),plate[3] if plate.size()>3 else Color.TRANSPARENT]
 			var start := clip.position / TILE
 			var last := (clip.end - Vector2i.ONE) / TILE
 			for y in range(start.y,last.y+1):
@@ -3520,7 +3535,7 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i) -> void:
+	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT) -> void:
 		var xs := []
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
@@ -3534,7 +3549,10 @@ class ReflectionField:
 			for j in range(0,xs.size()-1,2):
 				var x0 := maxi(clip.position.x,ceili(xs[j]-0.5))
 				var x1 := mini(clip.end.x,ceili(xs[j+1]-0.5))
-				if x1 > x0: target.fill_rect(Rect2i(x0,y,x1-x0,1),color)
+				if x1 > x0:
+					var span := Rect2i(x0,y,x1-x0,1)
+					target.fill_rect(span,color)
+					if grid_target: grid_target.fill_rect(span,grid_color)
 
 	# Static surface under the dynamic skyline. RGB is diffuse reflectance
 	# in linear light. A zero alpha marks water. The city generator supplies
@@ -3581,13 +3599,18 @@ class ReflectionField:
 		for tile in dirty:
 			var clip := Rect2i(tile*TILE,Vector2i(TILE,TILE)).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
 			image.fill_rect(clip,Color(0,0,0,0))
+			grid.fill_rect(clip,Color.TRANSPARENT)
 			var layers := []
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
-			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]))
+			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4])
 		dirty.clear()
-		if texture == null: texture = ImageTexture.create_from_image(image)
-		else: texture.update(image)
+		if texture == null:
+			texture = ImageTexture.create_from_image(image)
+			grid_texture = ImageTexture.create_from_image(grid)
+		else:
+			texture.update(image)
+			grid_texture.update(grid)
 		uploads += 1
 
 var reflection_field: ReflectionField
@@ -3633,6 +3656,7 @@ func _bind_field() -> void:
 		roofs_mat.set_shader_parameter("field_bounds",Vector4(r.position.x,r.position.y,r.size.x,r.size.y))
 	for mat in [wall_mat] + wall_mats.values():
 		mat.set_shader_parameter("city_heights",reflection_field.texture)
+		mat.set_shader_parameter("city_bays",reflection_field.grid_texture)
 		mat.set_shader_parameter("city_ground",reflection_field.ground_texture)
 		mat.set_shader_parameter("has_city_ground",reflection_field.ground_texture!=null)
 		mat.set_shader_parameter("field_bounds",Vector4(r.position.x,r.position.y,r.size.x,r.size.y))
@@ -4192,16 +4216,18 @@ var skyline_roofs := {}
 
 # Intersect a tapered extrusion with a single inclined plane. Every
 # corner moves toward the same apex, so the panes and cap stay planar.
-func _raked_profile(b: Dictionary, ring: PackedVector2Array, key: String) -> Dictionary:
+func _raked_profile(b: Dictionary, ring: PackedVector2Array, key: String, compact := false) -> Dictionary:
 	if ring.size()!=4: return {}
 	var center := _centroid(ring)
 	var axis := Vector2.ZERO
 	for i in ring.size():
 		var e := ring[(i+1)%ring.size()]-ring[i]
-		if e.length()<16.0 or e.cross(ring[(i+2)%ring.size()]-ring[(i+1)%ring.size()])<=0.0: return {}
+		if e.length()<(12.0 if compact else 16.0) or e.cross(ring[(i+2)%ring.size()]-ring[(i+1)%ring.size()])<=0.0: return {}
 		if e.length_squared()>axis.length_squared(): axis=e
 	var length := axis.length()
-	if length<40.0 or length>130.0: return {}
+	if compact:
+		if length<21.0 or length>65.0: return {}
+	elif length<40.0 or length>130.0: return {}
 	axis /= length
 	var h := float(b.height)
 	var shoulder := floorf((h-22.0)/FLOOR_M)*FLOOR_M
@@ -4214,13 +4240,59 @@ func _raked_profile(b: Dictionary, ring: PackedVector2Array, key: String) -> Dic
 		profile.gradient = axis*minf(0.135,7.0/length)*(1.0 if _h(str(b.bbl)+":direction")<0.5 else -1.0)
 		profile.blades = key in ["fluted","veil"]
 		shoulder = profile.shoulder
+	if compact:
+		profile.intake = true
+		# The folded bays themselves draw the outermost skin on Facet.
+		# Start bending them at a floor joint, never cut a floor in half.
+		if key=="facet":
+			profile.shoulder = floorf((h-4.0*FLOOR_M)/FLOOR_M)*FLOOR_M
+			profile.taper = minf(0.006,0.18/length)
+			profile.gradient = axis*minf(0.24,6.4/length)
+		elif key=="harbor":
+			return _harbor_fold(ring,profile,axis,length)
+		else:
+			profile.gradient = profile.gradient.normalized()*minf(0.2,6.2/length)
+		shoulder = profile.shoulder
 	var rim := PackedVector3Array()
 	for p in ring:
 		var point := _rim_point(p,profile)
-		if profile.has("blades") and point.y<h+0.5: return {}
+		if (compact or profile.has("blades")) and point.y<h+0.85: return {}
 		if point.y-shoulder<10.0 or point.y-shoulder>40.0: return {}
 		rim.append(point)
 	profile.rim = rim
+	return profile
+
+
+# Two intersecting planes over a continuous residential shaft. Intersect
+# the crest with the actual perimeter, including trapezoidal river lots.
+# Use the same two intersections for both lids and the split elevations.
+func _harbor_fold(ring: PackedVector2Array, profile: Dictionary, axis: Vector2, length: float) -> Dictionary:
+	var h := float(profile.volume.height)
+	var offset := length*(0.11 if _h(str(profile.volume.bbl)+":direction")<0.5 else -0.11)
+	var pitch := minf(0.23,8.0/length)
+	var ridge := h+2.0+0.62*length*pitch
+	var rim := PackedVector3Array()
+	var seams := {}
+	var lids := [PackedVector3Array(),PackedVector3Array()]
+	for i in 4:
+		var a := ring[i]
+		var b := ring[(i+1)%4]
+		var x := (a-Vector2(profile.center)).dot(axis)-offset
+		var y := (b-Vector2(profile.center)).dot(axis)-offset
+		var height := ridge-absf(x)*pitch
+		if absf(x)<2.0 or height<h+1.1: return {}
+		var corner := g3(a.x,a.y,height)
+		rim.append(corner)
+		lids[int(x>0)].append(corner)
+		if x*y<0.0:
+			var f := x/(x-y)
+			var p := a.lerp(b,f)
+			var high := g3(p.x,p.y,ridge)
+			seams[i] = [f,high]
+			for lid in lids: lid.append(high)
+	if lids[0].size()!=4 or lids[1].size()!=4: return {}
+	profile.merge({"rim":rim,"seams":seams,"lids":lids})
+	profile.shoulder = h
 	return profile
 
 
@@ -4240,24 +4312,50 @@ func _raked_face(mb: MB, p: Vector2, q: Vector2, profile: Dictionary, i: int, co
 	var c: Vector3 = profile.rim[(i+1)%4]
 	var d: Vector3 = profile.rim[i]
 	var length := a.distance_to(b)
+	if profile.has("seams") and profile.seams.has(i):
+		var seam: Array = profile.seams[i]
+		var middle := a.lerp(b,seam[0])
+		var x := a.distance_to(middle)
+		_rake_panel(mb,a,middle,seam[1],d,0.0,x,length,profile,col,data,finish)
+		_rake_panel(mb,middle,b,c,seam[1],x,length,length,profile,col,data,finish)
+	else:
+		_rake_panel(mb,a,b,c,d,0.0,length,length,profile,col,data,finish)
+
+
+func _rake_panel(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, x0: float, x1: float,
+		length: float, profile: Dictionary, col: Color, data: Color, finish: Color) -> void:
+	var y := a.y
 	var normal := (b-a).cross(d-a).normalized()
-	var peak: float = profile.peak
 	mb.wquad(wall_mat,a,b,c,d,normal,
-		[Vector2(0,y),Vector2(length,y),Vector2(length,c.y),Vector2(0,d.y)],
-		Vector2(length,peak),col,data,finish)
+		[Vector2(x0,y),Vector2(x1,y),Vector2(x1,c.y),Vector2(x0,d.y)],
+		Vector2(length,profile.peak),col,data,finish)
 	mb.shoulder_normals(y)
 	var rail := c-d
 	var up := normal.cross(rail).normalized()
-	if not finish_batch.has("FoldEdge"): finish_batch["FoldEdge"]=[]
-	var xf := Transform3D(Basis(rail,up,normal),(c+d)*0.5-up*0.26)
-	finish_batch["FoldEdge"].append([xf,Color.WHITE])
+	var part := "IntakeCap" if profile.has("intake") else "FoldEdge"
+	if not finish_batch.has(part): finish_batch[part]=[]
+	var at := (c+d)*0.5
+	if part=="FoldEdge": at -= up*0.26
+	var xf := Transform3D(Basis(rail,up,normal),at)
+	finish_batch[part].append([xf,Color.WHITE])
 	# Thin continuous edge even when close-range metalwork is culled.
 	mb.quad(pier_metal,d-up*0.22+normal*0.025,c-up*0.22+normal*0.025,c,d,normal,ZUV,Vector2.ZERO,finish)
 
 
-func _raked_lid(mb: MB, rim: PackedVector3Array) -> void:
+func _raked_lid(mb: MB, rim: PackedVector3Array, profile: Dictionary) -> void:
 	var n := (rim[1]-rim[0]).cross(rim[3]-rim[0]).normalized()
-	mb.quad(pier_metal,rim[0],rim[1],rim[2],rim[3],n,ZUV,Vector2.ZERO,_lin("54626c"))
+	if not profile.has("intake"):
+		mb.quad(pier_metal,rim[0],rim[1],rim[2],rim[3],n,ZUV,Vector2.ZERO,_lin("54626c"))
+		return
+	# Standing seams follow the fall line. Share the weathered metal
+	# material and the same sheet registration on both sides of a ridge.
+	var finish := Vector2(_h(str(profile.volume.bbl)+":zinc"),atan2(n.x,-n.z)/TAU)
+	var zinc := _lin("65717b")
+	zinc.a = 7.0/255.0
+	var uv := []
+	for p in rim:
+		uv.append(Vector2(0.0,clampf((p.y-profile.volume.height-1.0)/4.0,0.0,1.0)))
+	mb.quad(roofs_mat,rim[0],rim[1],rim[2],rim[3],n,uv,finish,zinc)
 
 
 # Align broad masonry risers with bay divisions. Full-height ribs cast
@@ -4334,6 +4432,14 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	var key := fam.get_slice("#", 0)
 	var services := _slab_services(b,_ccw(ring),key)
 	if not services.is_empty(): return services
+	# Narrow plates below the large high-rise range. Keep the upper
+	# floors of stepped wings and pre-curtain-wall buildings untouched.
+	if h>=60.0 and h<110.0 and float(b.base)<0.5 and int(b.year)>=1970:
+		var fold: bool = key=="harbor" and b.cls=="multifamily" and h>=82.0
+		var angular: bool = key in ["facet","exchange"] and b.cls=="office" and _area(ring)<940.0
+		if (fold or angular) and _h(bbl+":fold")<0.60:
+			var cut := _raked_profile(b,_ccw(ring),key,true)
+			if not cut.is_empty(): return cut
 	# Mid-rise offices far outnumber 65 m towers. A compact, aligned
 	# louvred lift house on a narrow postwar plate, a glazed lantern
 	# on the taller curtain-wall buildings. Keep plain and stepped
@@ -4367,8 +4473,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	# Broad precast towers carry a full mechanical storey instead of the
 	# smaller rooftop screen. Narrow plates retain the original roof kit.
 	var precast := key=="waffle" and h>=100.0
-	# Reserve the sloping plant screen for tall Harbor towers. Lower
-	# examples retain the flat roof and individual mechanical units.
+	# Keep the original single plant screen for tall Harbor towers.
 	var harbor := key=="harbor" and h>=110.0
 	if not summit and not offset and not historic and not precast and not harbor and key not in ["exchange", "fluted", "facet", "prism", "madison", "veil", "avenue"]:
 		return {}

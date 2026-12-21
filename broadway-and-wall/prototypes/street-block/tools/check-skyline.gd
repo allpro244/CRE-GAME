@@ -20,6 +20,42 @@ func volume(id: String, year: int, x: float) -> Dictionary:
 		"base":0.0,"height":142.0,"floors":40,
 		"ring":[[x,5],[x+32,7],[x+30,34],[x-2,32]]}
 
+func check_compact_towers(world: World) -> void:
+	var cap: Mesh = world.finish_meshes["IntakeCap"]
+	assert(cap.get_surface_count()==1 and cap.get_faces().size()/3<=140)
+	assert(is_equal_approx(cap.get_aabb().size.x,1.0) and cap.get_aabb().position.y>=-0.8)
+	var plate := World._ring2([[2,-1],[32,4],[29,24],[0,19]])
+	var chosen := 0
+	for n in 64:
+		var b := volume(str(6100000+n),1984,0)
+		b.height=98.0
+		b.cls="multifamily"
+		var profile := world._skyline_profile(b,plate,"harbor")
+		if profile.is_empty(): continue
+		chosen+=1
+		assert(profile==world._skyline_profile(b,plate,"harbor"))
+		assert(profile.seams.size()==2 and profile.lids.size()==2 and profile.shoulder==b.height)
+		for lid in profile.lids:
+			var plane := Plane(lid[0],lid[1],lid[2])
+			assert(absf(plane.distance_to(lid[3]))<0.001)
+			for seam in profile.seams.values(): assert(seam[1] in lid)
+			for point in lid: assert(point.y>b.height+1.0 and point.y<profile.peak)
+		var mb := World.MB.new()
+		world.finish_batch.clear()
+		for i in 4:
+			world._raked_face(mb,plate[i],plate[(i+1)%4],profile,i,Color.WHITE,Color.BLACK,Color.WHITE)
+		assert(world.finish_batch.IntakeCap.size()==6)
+		world.finish_batch.clear()
+		b.cls="office"
+		var facet := world._skyline_profile(b,plate,"facet")
+		var straight := world._skyline_profile(b,plate,"exchange")
+		assert(facet.taper>0.0 and straight.taper==0.0 and facet.rim!=straight.rim)
+		for point in facet.rim: assert(Geometry2D.is_point_in_polygon(Vector2(point.x,-point.z),plate))
+		b.base=88.0
+		assert(not world._skyline_profile(b,plate,"facet").has("intake"))
+	assert(chosen>0 and chosen<64)
+	print("PASS split crests, louvred coping, inclined and tapered towers, setbacks and flat alternatives")
+
 func check_midrise() -> void:
 	var world = World.new()
 	root.add_child(world)
@@ -392,6 +428,7 @@ func run() -> void:
 				cell.free()
 			world.finish_batch.clear()
 	print("PASS generated Exchange fins, width cap, preset visibility and player separation")
+	check_compact_towers(world)
 	var chunk = world.chunks["0,0"]
 	var seen := {}
 	for node in chunk.get_children():

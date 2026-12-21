@@ -226,6 +226,16 @@ for sign in [-1,1]:
     box(sign*.14,-.47,0,.085,1.01,1,clay)
 box(0,-.11,0,.26,.25,1,grate)
 emit('LoggiaPost')
+# Plant-screen coping. X spans the sloping roof edge, Z=0 is the
+# weather line. A hemmed drip projects over the intake louvres.
+box(0,-.012,-.78,1,.108,.78,shadow)
+for i in range(5):
+    profile(0,-.074,[(-.765+i*.129,1,.202,grate),(-.738+i*.129,1,.199,zinc),
+                     (-.696+i*.129,1,.084,zinc)])
+profile(0,-.018,[(-.147,1,.28,shadow),(-.117,1,.36,zinc),(-.031,1,.36,face),
+                 (.018,1,.275,zinc)])
+emit('IntakeCap')
+
 for obj in bpy.context.scene.objects:
     obj.select_set(obj not in existing)
 bpy.ops.export_scene.gltf(filepath=str(target.with_name('midrise.glb')),use_selection=True,

@@ -136,3 +136,36 @@ for sign in [-1,1]:
 emit('OffsetPlant')
 target=Path(__file__).resolve().parents[1]/'assets/kit/terraced_plant.glb'
 bpy.ops.export_scene.gltf(filepath=str(target),export_format='GLB',export_animations=False,export_yup=True)
+
+# Projecting piers at the joints of long residential and office slabs.
+# Unit vertical shaft, fixed-height cap. The stone and steel use separate
+# washes supplied from the actual wall palette at instancing time.
+for obj in bpy.context.scene.objects:
+    obj.select_set(False)
+existing = set(bpy.context.scene.objects)
+pale = (.79, .77, .73)
+reveal = (.28, .27, .26)
+box(0,-.23,0,1.72,.54,1,reveal)
+for sign in [-1,1]:
+    box(sign*.45,-.42,0,.72,.93,1,pale)
+    box(sign*.45,-.91,0,.54,.12,1,(.66,.65,.64))
+emit('SlabPier')
+# Coping, recessed vent, limestone returns and a sloping zinc wash.
+profile(0,-.26,[(0,2.05,1.54,pale),(.27,2.05,1.54,pale),(.33,1.73,1.24,zinc),
+               (1.94,1.73,1.24,reveal),(2.07,1.98,1.53,pale),
+               (2.28,1.98,1.53,pale),(2.4,1.63,1.19,zinc)])
+for sign in [-1,1]:
+    box(sign*.73,-.39,.29,.29,1.23,1.73,pale)
+for j in range(5):
+    box(0,-.91,.51+j*.29,1.18,.18,.11,zinc)
+emit('SlabCoping')
+# Recessed paired aluminium blades, on the mullion lines of glass towers.
+box(0,-.055,0,.48,.16,1,shadow)
+for sign in [-1,1]:
+    box(sign*.17,-.39,0,.093,.83,1,zinc)
+    box(sign*.17,-.81,0,.14,.085,1,pale)
+emit('PairedBlade')
+for obj in bpy.context.scene.objects:
+    obj.select_set(obj not in existing)
+bpy.ops.export_scene.gltf(filepath=str(target.with_name("shaft_details.glb")),use_selection=True,
+                          export_format="GLB",export_animations=False,export_yup=True)

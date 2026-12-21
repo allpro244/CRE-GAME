@@ -45,6 +45,8 @@ func run() -> void:
 	w._build_buildings()
 	var f = w.reflection_field
 	assert(f.image.get_format()==Image.FORMAT_RGBAH and f.image.get_size()==Vector2i(192,128))
+	assert(w.roofs_mat.get_shader_parameter("city_heights")==f.texture)
+	assert(w.roofs_mat.get_shader_parameter("field_bounds")==Vector4(-128,-64,384,256))
 	assert(f.uploads==1)
 	assert(sample(f,15,15)==82.0 and sample(f,29,29)==24.0)
 	for mat in [w.wall_mat]+w.wall_mats.values():

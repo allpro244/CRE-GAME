@@ -2541,6 +2541,17 @@ void vertex() {
 	v_uv2 = UV2;
 }
 
+// Fraction of the local sky blocked in one direction. Heights live in
+// east/north metres. Normalizing by slant distance avoids an angle lookup.
+uniform float canyon_strength = 0.0;
+uniform float indirect_fill = 1.0;
+float skyline_mask(vec2 origin, vec2 offset_m, float elevation) {
+	vec2 st = (origin+offset_m)/field_bounds.zw;
+	if (any(lessThan(st,vec2(0.0))) || any(greaterThan(st,vec2(1.0)))) return 0.0;
+	float dz = max(0.0,textureLod(city_heights,st,0.0).r-elevation-0.6);
+	return dz * inversesqrt(dot(offset_m,offset_m)+dz*dz);
+}
+
 void fragment() {
 	vec2 m = UV;
 	float len = v_uv2.x;
@@ -2697,20 +2708,27 @@ void fragment() {
 	vec3 tw = normalize(cross(vec3(0.0, 1.0, 0.0), face_normal + vec3(1e-4, 0.0, 0.0)));
 	c.d = vec3(dot(-vw, tw), -vw.y, max(0.06, dot(vw, face_normal)));
 	c.fres = pow(1.0 - clamp(dot(vw, face_normal), 0.0, 1.0), 4.0);
-	// Shade faces the open sky above the opposite roofline. Read the
-	// existing district field once, including outside the reflection path
-	// on rough surfaces. The broad transition keeps low floors sheltered.
+	// The forward horizon includes both the alley and the opposite block.
+	// Side samples let sky into corners at intersections. Skip the field on
+	// lower presets, and never treat one coarse map texel as a whole street.
 	float shade = 1.0-smoothstep(-0.25,0.44,dot(face_normal,district_sun));
 	float daylight = smoothstep(0.06,0.52,district_sun.y)*district_mix;
 	float exposure = smoothstep(0.0,32.0,m.y);
+	float blocked = 0.0;
 	if (daylight>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0) {
 		vec3 pos = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
-		vec2 st = (vec2(pos.x,-pos.z)+22.0*vec2(face_normal.x,-face_normal.z)-field_bounds.xy)/field_bounds.zw;
-		float roof = 0.0;
-		if (all(greaterThanEqual(st,vec2(0.0))) && all(lessThanEqual(st,vec2(1.0)))) {
-			roof = textureLod(city_heights,st,0.0).r;
+		vec2 origin = vec2(pos.x,-pos.z)-field_bounds.xy;
+		vec2 across = vec2(face_normal.x,-face_normal.z);
+		vec2 along = vec2(-across.y,across.x);
+		float radius = max(9.0,2.2*max(field_texel.x,field_texel.y));
+		float forward = skyline_mask(origin,across*max(24.0,radius),pos.y);
+		if (canyon_strength>0.0) {
+			float near_wall = skyline_mask(origin,across*radius,pos.y);
+			float left = skyline_mask(origin,(across+along)*max(17.0,radius),pos.y);
+			float right = skyline_mask(origin,(across-along)*max(17.0,radius),pos.y);
+			blocked = 0.48*max(forward,near_wall)+0.26*(left+right);
 		}
-		exposure = mix(exposure,smoothstep(-28.0,12.0,pos.y-roof),0.38);
+		exposure = mix(smoothstep(0.0,32.0,pos.y),1.0-max(blocked,0.45*forward),0.55);
 	}
 	c.sky_access = daylight*mix(0.48,1.0,exposure)*mix(0.48,1.0,shade);
 
@@ -3273,11 +3291,13 @@ void fragment() {
 	float relief = clamp(1.0+0.8*(R.nm.y-0.5),0.65,1.25);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(R.alb, vec3(0.0)), vec3(1.0 / 2.2)) : R.alb;
 	vec3 fill = OUTPUT_IS_SRGB ? ALBEDO*0.31 : R.alb;
-	EMISSION = R.emi + fill*bounce*(shade*daylight*diffuse*R.ao*relief);
+	// Keep direct sun, reflected glass and interior light independent.
+	float shelter = canyon_strength*blocked;
+	EMISSION = R.emi + fill*bounce*(shade*daylight*diffuse*R.ao*relief*indirect_fill*(1.0-0.78*shelter));
 	ROUGHNESS = R.rough;
 	METALLIC = R.metal;
 	SPECULAR = R.spec;
 	NORMAL_MAP = R.nm;
 	NORMAL_MAP_DEPTH = mix(1.8, 1.0, far);
-	AO = R.ao;
+	AO = R.ao*(1.0-0.43*shelter*diffuse);
 }

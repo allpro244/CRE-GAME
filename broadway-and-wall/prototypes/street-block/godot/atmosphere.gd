@@ -312,7 +312,6 @@ func set_tier(t: int, disabled: Array = []) -> void:
 	sun.directional_shadow_split_1 = 0.06
 	sun.directional_shadow_split_2 = 0.18
 	sun.directional_shadow_split_3 = 0.45
-	sun.shadow_blur = [0.8, 1.2, 1.5][t]
 	if vp:
 		vp.positional_shadow_atlas_size = 0
 	_probe_hours = -100.0
@@ -390,6 +389,9 @@ func _update() -> void:
 	var grey := Color(0.5, 0.53, 0.58) * clampf(smoothstep(-10.0, 15.0, el) * 1.1 + 0.03, 0.0, 1.0)
 	zen = zen.lerp(grey * 0.85, dull * 0.8)
 	hor = hor.lerp(grey, dull * 0.75)
+	# Compatibility can retain the preset flag without rendering SDFGI.
+	var forward_plus := RenderingServer.get_current_rendering_method()=="forward_plus"
+	var indirect := tier==2 and env.sdfgi_enabled and forward_plus
 	var drift := Vector2(-CLOUD_WIND.x,CLOUD_WIND.y)/1500.0
 	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
 		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
@@ -397,10 +399,15 @@ func _update() -> void:
 		var steps: int = {"ultra":16, "extreme":12, "max":10}.get(str(world.get("finish_quality")),8)
 		# The game clock stops at a 4 degree sun. Fade the light behind
 		# upper glazing continuously as exterior illumination falls.
+		var shelter := (0.56 if indirect else 1.0) if detailed and env.ssao_enabled else 0.0
+		if world.get("roofs_mat") is ShaderMaterial:
+			world.roofs_mat.set_shader_parameter("canyon_strength",shelter)
 		var room_gain := lerpf(0.91, 0.09 + 0.04*dull, smoothstep(4.0, 25.0, el))
 		var fixed: Dictionary = world.get("wall_mats")
 		for walls in [world.get("wall_mat")] + fixed.values():
 			walls.set_shader_parameter("room_gain", room_gain)
+			walls.set_shader_parameter("indirect_fill",0.48 if indirect else 1.0)
+			walls.set_shader_parameter("canyon_strength",shelter)
 			walls.set_shader_parameter("district_horizon", hor)
 			walls.set_shader_parameter("district_zenith", zen)
 			walls.set_shader_parameter("district_cover", _cover)
@@ -458,6 +465,9 @@ func _update() -> void:
 	# and sunset. Do not boost the diffuse sky or brighten overcast days.
 	var raking_sun := (1.0 - smoothstep(13.0, 26.0, el)) * (1.0 - dull)
 	sun.light_energy *= 1.0 + 1.05 * raking_sun
+	# Use a wider filter as the beam diffuses. Keep the full receiver
+	# offset on low-slope roofs and paving at city-camera distances.
+	sun.shadow_blur = [0.8, 1.2, 1.5][tier] + 0.48*dull
 	sun.shadow_opacity = 1.0 - dull * 0.7
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
@@ -476,14 +486,13 @@ func _update() -> void:
 	fill = fill.lerp(Color(0.56, 0.66, 0.79), daylight * 0.48)
 	# at low sun the bounce is orange: keep less of it, so the shade stays blue-grey while lit faces glow
 	var bounce_share := lerpf(0.26, 0.16, low_sun) * (1.0 - winter * 0.5) * (1.0 - dull)
-	if tier == 2 and env.sdfgi_enabled:
+	if indirect:
 		bounce_share *= 0.38
 	env.ambient_light_color = fill.lerp(bounce, bounce_share)
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
 	# SDFGI supplies some of the bounce otherwise approximated by sky fill.
-	var indirect := tier == 2 and env.sdfgi_enabled
 	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)

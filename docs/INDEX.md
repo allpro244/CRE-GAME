@@ -5,9 +5,9 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`
   (the loan book, the price law, and the handoff for rival per-loan debt).
 - Lenders' appraisals (a refinance reads January's value; one appraisal per loan date; desks differ in terms, not values) and the missing credit cycle: `broadway-and-wall/LENDER_APPRAISAL_PLAN.md` (plan for the owner, 2026-12-12; findings in `PLAYTEST_ECONOMY.md`).
-- Empty buildings selling like let ones / lease-up risk / a premium for signed leases / core money buying vacancy: `broadway-and-wall/LEASE_RISK_PLAN.md` (owner, 2026-12-14; measured with `tools/mdga/empty-flip.mjs` and `tools/mdga/lease-risk.mjs`).
+- Empty buildings selling like let ones / lease-up risk / a premium for signed leases / core money buying vacancy: `broadway-and-wall/LEASE_RISK_PLAN.md` (owner, 2026-12-14).
 - Banks' margins / spreads too wide / making lenders compete deal by deal: `broadway-and-wall/BANKING_COMPETITION_PLAN.md`.
-- Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player): `broadway-and-wall/FIRM_CHARACTER_PLAN.md`; measured with `tools/firm-variety.mjs`.
+- Making firms distinct while staying smart (district knowledge, scale, investors, people; every rule shared with the player): `broadway-and-wall/FIRM_CHARACTER_PLAN.md`.
 - Player/competitor parity (one rulebook; firms decide freely; owner 2026-11-06): `broadway-and-wall/PARITY_PLAN.md`.
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.

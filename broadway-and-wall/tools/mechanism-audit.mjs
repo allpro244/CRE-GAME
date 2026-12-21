@@ -184,15 +184,6 @@ function ledgerOpen() {
   return { open: rows.length, ids: rows.map((l) => Number(l.split("|")[1])) };
 }
 
-function railsLastRun() {
-  const p = join(ROOT, "RAIL_AUDIT.md");
-  if (!existsSync(p)) return null;
-  const txt = readFileSync(p, "utf8");
-  const m = txt.match(/load-bearing[^\n]*?(\d+)/i);
-  const d = txt.match(/\b(20\d\d-\d\d-\d\d)\b/);
-  return { loadBearing: m ? Number(m[1]) : NaN, date: d ? d[1] : "?" };
-}
-
 // ------------------------------------------------------------------ report
 import {changed} from "./audit-delta.mjs";
 const sites=inventory();
@@ -200,7 +191,6 @@ const dice = scanDice();
 if (!dice.length) throw Error("no Rust draw coverage");
 const consts = scanConstants();
 const ledger = ledgerOpen();
-const rails = railsLastRun();
 const by = (k) => dice.filter((x) => x.kind === k);
 const counts = {
   coins: by("coin").length,
@@ -241,7 +231,6 @@ lines.push(`| **coins** | ${counts.coins} | a random draw compared against a pro
 lines.push(`| **draws** | ${counts.draws} | other random draws (magnitudes, picks, timings) that are not the outside world or an agent's taste |`);
 lines.push(`| **unsourced constants** | ${counts.unsourced} | module-level numbers whose comment names no source, cited year or [S]/[D]/[M] tag ([K] judgements count here) |`);
 lines.push(`| **ledger rows open** | ${counts.ledger} | aggregates still set from the top (FORMULA_LEDGER.md: ${ledger.ids.map((x) => "#" + x).join(", ")}) |`);
-lines.push(`| load-bearing rails | ${rails ? rails.loadBearing : "—"} | from the last \`tools/rail-audit.mjs\` run (${rails ? rails.date : "never"}; a run takes ~15 min, so it is not re-counted here) |`);
 lines.push("");
 lines.push(`Allowed and counted: ${allowed.outside} draws of the outside world (nation, swans, weather), ${allowed.taste} taste draws (random utility), ${allowed.hears} hearing draws (which door an off-market desk reaches, month/deskcalls.rs "reach"), ${allowed.keepers} stream keepers (\`void rng\`), ${allowed.sourcedConstants} sourced constants. Of the unsourced constants, ${consts.filter((c) => c.judgement).length} are judgements stated as such ([K]) — honest, and still to be sourced or replaced by a mechanism.`);
 lines.push("");

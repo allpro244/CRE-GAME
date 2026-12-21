@@ -19,6 +19,17 @@ func run() -> void:
 	var large = World.ReflectionField.new(Rect2(0,0,6000,2400))
 	assert(large.image.get_size()==Vector2i(1024,1024))
 	assert(large.texel==Vector2(6000.0/1024,2400.0/1024))
+	assert(large.ground_image({})==null)
+	var map := {"land":[{"r":[[0,0,3000,0,3000,2400,0,2400]]}],
+		"sidewalk":[{"r":[[200,100,1900,100,1900,1000,200,1000],
+			[400,200,1600,200,1600,800,400,800]]}],
+		"park":[{"r":[[100,1200,1400,1200,1400,2000,100,2000]]}]}
+	var terrain: Image = large.ground_image(map)
+	assert(terrain.get_size()==Vector2i(512,512) and terrain.has_mipmaps())
+	assert(terrain.get_pixel(400,60).a==0.0) # offshore
+	assert(terrain.get_pixel(22,90).r>0.35) # pavement
+	assert(terrain.get_pixel(76,90).r<0.19 and terrain.get_pixel(76,90).a==1.0) # sidewalk hole
+	assert(terrain.get_pixel(40,330).g>terrain.get_pixel(40,330).r) # north park
 	var a := [[98,18],[126,18],[126,44],[98,44]]
 	var b := [[120,20],[144,20],[144,42],[120,42]]
 	var l := [[-112,94],[-76,94],[-76,104],[-102,104],[-102,120],[-112,120]]
@@ -27,6 +38,7 @@ func run() -> void:
 		w.P.parcels.append({"bbl":row[0],"ring":row[1]})
 		w.P.buildings.append({"bbl":row[0],"cls":"office","deco":"","year":1988,"tone":0,
 			"base":0,"height":row[2],"floors":6,"roof":1,"ring":row[1]})
+	w.P.ground = map
 	w.P.landmarks=[{"parts":[{"t":"vol","r":[8,8,32,8,32,32,8,32],"z1":24.0},
 		{"t":"loft","secs":[{"r":[12,12,24,12,24,24,12,24],"z":82.0}]}]}]
 	w._make_materials()
@@ -37,11 +49,13 @@ func run() -> void:
 	assert(sample(f,15,15)==82.0 and sample(f,29,29)==24.0)
 	for mat in [w.wall_mat]+w.wall_mats.values():
 		assert(mat.get_shader_parameter("city_heights")==f.texture)
+		assert(mat.get_shader_parameter("has_city_ground") and mat.get_shader_parameter("city_ground")==f.ground_texture)
 		assert(mat.get_shader_parameter("field_bounds")==Vector4(-128,-64,384,256))
 		assert(mat.get_shader_parameter("field_texel")==Vector2(2,2))
 	assert(sample(f,-107,113)==16 and sample(f,-83,113)==0 and sample(f,-83,99)==16)
 	assert(sample(f,123,29)==24.5 and sample(f,131,29)==11)
 	assert(w.cell_of_bbl.a!=w.cell_of_bbl.b)
+	var initial_ground = f.ground_texture
 	w.set_shop_vacancy([{"bbl":"a","vacant":1}])
 	w.rebuild_due_cells(false)
 	assert(f.uploads==1)
@@ -66,5 +80,6 @@ func run() -> void:
 	w.rebuild_due_cells(false)
 	assert(f.uploads==5 and sample(f,107,29)==24.5 and sample(f,123,29)==24.5)
 	assert(sample(f,-107,113)==16)
+	assert(f.ground_texture==initial_ground)
 	print("PASS reflection field bounds, orientation, concavity, material bindings, overlap, player tiers, vacancy, demolition and restoration")
 	quit()

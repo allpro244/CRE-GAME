@@ -13,12 +13,16 @@ varying vec2 canopy_uv;
 void vertex() {
 	canopy_uv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz / 34.0;
 	if (UV.x > 0.5) {
+		// Same planting-dependent pigment as the card meshes.
+		float form = fract(dot(MODEL_MATRIX[3].xz,vec2(0.3721,0.1277)));
 		float offset = (fract(dot(MODEL_MATRIX[3].xz,vec2(0.1831,0.2719)))-0.5)*0.135;
 		float turn = smoothstep(0.38, 0.63, city_season + offset);
 		float fall = smoothstep(0.62, 0.95, city_season);
 		VERTEX = mix(VERTEX, crown, fall);
 		vec3 green = leaf.rgb * mix(vec3(1.05,1.15,0.7), vec3(1.0), smoothstep(0.0,0.22,city_season));
 		shade = mix(green, vec3(0.46,0.265,0.079), turn) * COLOR.rgb * UV.y;
+		shade *= mix(vec3(0.90,0.92,0.94),vec3(1.07,1.04,0.94),form);
+		shade = mix(shade,vec3(dot(shade,vec3(0.25,0.62,0.13))),0.20);
 	} else {
 		shade = mix(vec3(0.095,0.077,0.064), vec3(0.29,0.28,0.27), city_snow * UV.y);
 	}

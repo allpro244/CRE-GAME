@@ -2631,7 +2631,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			# Blender suite and lobby modules remain on player projects.
 			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows,grade_level)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
-			_ornament(mb,p,e,base,top,is_roof and (final_tier or fam.get_slice("#",0)!="artdeco"),fam,si,bc,wc)
+			_ornament(mb,p,e,base,top,is_roof and (final_tier or style_key not in ["artdeco","beaux"]),fam,si,bc,wc)
 		if para > 0.25:
 			# the parapet's inner face, seen from the roof and from above
 			mb.quad(band_mat, g3(p.x, p.y, top), g3(q.x, q.y, top), g3(q.x, q.y, y1), g3(p.x, p.y, y1), -n, ZUV, Vector2.ZERO, wc * 0.8)
@@ -3207,6 +3207,7 @@ class ReflectionField:
 	const TILE := 64
 	var image: Image
 	var texture: ImageTexture
+	var ground_texture: ImageTexture
 	var bounds: Rect2
 	var texel: Vector2
 	var cells := {}
@@ -3259,7 +3260,7 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	func paint(points: PackedVector2Array, color: Color, clip: Rect2i) -> void:
+	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i) -> void:
 		var xs := []
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
@@ -3273,7 +3274,47 @@ class ReflectionField:
 			for j in range(0,xs.size()-1,2):
 				var x0 := maxi(clip.position.x,ceili(xs[j]-0.5))
 				var x1 := mini(clip.end.x,ceili(xs[j+1]-0.5))
-				if x1 > x0: image.fill_rect(Rect2i(x0,y,x1-x0,1),color)
+				if x1 > x0: target.fill_rect(Rect2i(x0,y,x1-x0,1),color)
+
+	# Static surface under the dynamic skyline. RGB is diffuse reflectance
+	# in linear light. A zero alpha marks water. The city generator supplies
+	# metres in east/north just like the building field.
+	const SURFACES := {
+		"land": Color(0.17,0.21,0.12), "paveland": Color(0.32,0.31,0.29),
+		"apron": Color(0.14,0.14,0.14), "pavement": Color(0.135,0.14,0.15),
+		"alley": Color(0.11,0.11,0.11), "block": Color(0.21,0.20,0.18),
+		"sidewalk": Color(0.38,0.37,0.35), "park": Color(0.12,0.20,0.08),
+		"beach": Color(0.46,0.42,0.34), "stream": Color(0,0,0,0)
+	}
+
+	func ground_image(ground: Dictionary) -> Image:
+		if not ground.has("land"): return null
+		var size := image.get_size().min(Vector2i(512,512))
+		var terrain := Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
+		var scale := Vector2(size)/bounds.size
+		var frame := Rect2i(Vector2i.ZERO,size)
+		for kind in SURFACES:
+			for poly in ground.get(kind,[]):
+				var points := PackedVector2Array()
+				var box := Rect2()
+				for ring in poly.r:
+					if ring.size()<6: continue
+					# Traverse each hole via the same bridge in both
+					# directions. Equal crossings cancel in the span fill.
+					var start := points.size()
+					for i in range(0,ring.size()-1,2):
+						var pt := (Vector2(ring[i],ring[i+1])-bounds.position)*scale
+						if points.is_empty(): box.position = pt
+						else: box = box.expand(pt)
+						points.append(pt)
+					points.append(points[start])
+					if start>0: points.append(points[0])
+				if points.is_empty(): continue
+				var lo := Vector2i(box.position.floor())
+				var clip := Rect2i(lo,Vector2i(box.end.ceil())-lo).intersection(frame)
+				paint(terrain,points,SURFACES[kind],clip)
+		terrain.generate_mipmaps()
+		return terrain
 
 	func flush() -> void:
 		if dirty.is_empty() and texture != null: return
@@ -3283,7 +3324,7 @@ class ReflectionField:
 			var layers := []
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
-			for layer in layers: paint(layer[0],layer[3],clip.intersection(layer[2]))
+			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]))
 		dirty.clear()
 		if texture == null: texture = ImageTexture.create_from_image(image)
 		else: texture.update(image)
@@ -3304,6 +3345,8 @@ func _start_field() -> void:
 	var size := Vector2(extent[2],extent[3])-origin
 	if not size.is_finite() or size.x<=0 or size.y<=0: return
 	reflection_field = ReflectionField.new(Rect2(origin,size))
+	var terrain := reflection_field.ground_image(P.get("ground",{}))
+	if terrain: reflection_field.ground_texture = ImageTexture.create_from_image(terrain)
 
 # Landmark lofts bypass _volume. Sample each section at its own elevation.
 # Dynamic landmarks already submit their solid parts through _volume.
@@ -3327,8 +3370,92 @@ func _bind_field() -> void:
 	var r := reflection_field.bounds
 	for mat in [wall_mat] + wall_mats.values():
 		mat.set_shader_parameter("city_heights",reflection_field.texture)
+		mat.set_shader_parameter("city_ground",reflection_field.ground_texture)
+		mat.set_shader_parameter("has_city_ground",reflection_field.ground_texture!=null)
 		mat.set_shader_parameter("field_bounds",Vector4(r.position.x,r.position.y,r.size.x,r.size.y))
 		mat.set_shader_parameter("field_texel",reflection_field.texel)
+
+
+# Park decorations have no lot or architectural family. The generator's
+# civic elevations distinguish the hall, meeting house and their towers
+# (citygen.mjs, civicSquares). Never apply these rules to player projects.
+static func _civic_family(top: float) -> String:
+	if top in [14.0,29.0,34.0]: return "beaux"
+	if top in [11.5,26.0,31.5]: return "gothic"
+	if top in [9.0,18.0]: return "roman"
+	if top==6.4: return "italianate#limestone"
+	return "federal"
+
+
+# Fit metal skins to the supplied roof volumes. Sections describe the
+# fraction of height and remaining width. Each tier ends at the footprint
+# of the next one. A small lip hides the joint between rotated rings.
+func _civic_roof(mb: MB, b: Dictionary) -> void:
+	var ring := _ccw(b.r2)
+	if ring.size()<3: return
+	var center := _centroid(ring)
+	var base := float(b.base)
+	var top := float(b.height)
+	var rise := top-base
+	if rise<=0.0: return
+	var copper := base in [14.0,34.0,37.5]
+	var slate := _lin("4e746c" if copper else "35414d")
+	var sections := [[0.0,1.0],[0.08,1.0]]
+	var ridge := Vector2.ZERO
+	match base:
+		34.0: # copper bell roof, then the lantern
+			sections.append_array([[0.15,0.84],[0.52,0.78],[0.76,0.67],[1.0,0.43]])
+		37.5:
+			sections.append_array([[0.44,0.86],[0.52,0.98],[0.75,0.71],[1.0,0.08]])
+		31.5: sections.append_array([[0.18,0.86],[1.0,2.9/4.6]])
+		37.0: sections.append([1.0,1.3/2.9])
+		42.0,18.0: sections.append([1.0,0.04])
+		_:
+			# Hips run to a ridge parallel to the long eave. Market
+			# pavilions alternate between full and half hips.
+			var seed := _h(str(center.round())+":pavilion")
+			if base<10.0:
+				slate = _lin(["343f4a","554d44","3b534d"][int(seed*3.0)])
+			if ring.size()==4:
+				var long := ring[1]-ring[0]
+				var short := ring[2]-ring[1]
+				if short.length_squared()>long.length_squared():
+					long = short
+					short = ring[1]-ring[0]
+				var hip := 0.34 if base==3.1 and seed<0.5 else 1.0
+				ridge = long.normalized()*maxf(0.0,long.length()-short.length()*hip)*0.5
+			# Raise the eave to clear a masonry parapet at the outer
+			# corners before the roof starts sloping toward the ridge.
+			sections[1][0] = minf(0.75,(0.95 if base==3.1 else 0.78)/rise)
+			sections.append([1.0,0.025])
+	if _capture_field:
+		_field_plates.append([ring,top,slate])
+	# Reuse the roof batch and its weather response. Orient the
+	# courses individually on all four slopes, including the hips.
+	slate.a = (7.0 if copper else 8.0)/255.0
+	var patina := _h(str(center.round())+":finish")
+	var previous := PackedVector3Array()
+	for j in sections.size():
+		var z := base+rise*float(sections[j][0])
+		var section := PackedVector3Array()
+		for point in ring:
+			var end := center+ridge*signf((point-center).dot(ridge))
+			var v := end.lerp(point,sections[j][1])
+			section.append(g3(v.x,v.y,z))
+		var middle := g3(center.x,center.y,z)
+		for i in ring.size():
+			var k := (i+1)%ring.size()
+			var eave := section[k]-section[i]
+			var finish := Vector2(patina,atan2(eave.z,eave.x)/TAU)
+			if j>0:
+				var edge := previous[k]-previous[i]
+				var normal := edge.cross(section[i]-previous[i]).normalized()
+				var uv := [Vector2(0,sections[j-1][0]),Vector2(0,sections[j-1][0]),Vector2(0,sections[j][0]),Vector2(0,sections[j][0])]
+				mb.quad(roofs_mat,previous[i],previous[k],section[k],section[i],normal,uv,finish,slate)
+			if j==0 or j==sections.size()-1:
+				var normal := Vector3.DOWN if j==0 else Vector3.UP
+				mb.tri(roofs_mat,section[i],section[k],middle,normal,Vector2.DOWN,Vector2.DOWN,Vector2.DOWN,finish,slate)
+		previous = section
 
 
 func _build_cell(key: String) -> void:
@@ -3350,6 +3477,11 @@ func _build_cell(key: String) -> void:
 			continue
 		var key2 := bbl if bbl != "" else str(b["ring"][0])
 		var fam := _family(str(b["cls"]), int(b["year"]), int(b["floors"]), int(b["tone"]), key2, str(b["deco"]), _top_of(b))
+		if bbl=="" and b.deco=="civicroof":
+			_civic_roof(mb,b)
+			continue
+		if bbl=="" and b.deco=="civic":
+			fam = _civic_family(float(b.height))
 		var gk := _ground_kind(str(b["cls"]), int(b["floors"]), int(b["year"]), key2) if str(b["deco"]) == "" else G_NONE
 		var profile: Dictionary = skyline_roofs.get(bbl, {})
 		var crowned := is_same(profile.get("volume"), b)
@@ -3371,7 +3503,11 @@ func _build_cell(key: String) -> void:
 		if pitch!="":
 			roofed=false
 			_pitched(mb,b["r2"],bt_,pitch,FLOOR_M,_tint(key2))
-		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty(), false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
+		# The hall has its own copper roof. Keep its Blender guards but
+		# suppress the residential dormers that would pierce the hips.
+		var final_tier: bool = not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty()
+		if bbl=="" and b.deco=="civic": final_tier=false
+		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
 		if crowned and profile.part!="RakedGlass":
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
@@ -3861,7 +3997,14 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	if office and key in ["sculpted","facet"] and h>=130.0 and h-float(b.base)>=36.0:
 		return _raked_profile(b,_ccw(ring),key)
 	var summit := office and key=="breuer" and h>=130.0
-	var offset := office and h<100.0 and key in ["waffle","breuer","madison"] and _h(bbl+":plant")<0.48
+	# On broad glass offices a compact, asymmetric Blender plant room
+	# can replace the full-width louvre. Use the same roof clearance test.
+	var glass_plant := key in ["avenue","exchange","prism","veil","fluted"] and h>=90.0 and h<130.0
+	# With an existing high setback another perimeter screen reads as
+	# a repeated floor. On unbroken shafts retain both treatments.
+	var step_back := glass_plant and float(b.base)>=0.5*h
+	var flat_plant := h<100.0 and key in ["waffle","breuer","madison"]
+	var offset := office and (step_back or ((glass_plant or flat_plant) and _h(bbl+":plant")<0.48))
 	# Broad precast towers carry a full mechanical storey instead of the
 	# smaller rooftop screen. Narrow plates retain the original roof kit.
 	var precast := key=="waffle" and h>=100.0

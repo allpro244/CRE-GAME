@@ -50,6 +50,7 @@
     "qa:journal-parity": "node test/journal-parity.mjs",
     "qa:campaign": "node test/campaign.mjs",
     "qa:parity": "node test/worker-determinism.mjs",
+    "long-game": "node test/long-game.mjs",
     "readiness": "node test/readiness.mjs",
     "extleak": "node test/extleak.mjs",
     "swanfork": "node test/swanfork.mjs",

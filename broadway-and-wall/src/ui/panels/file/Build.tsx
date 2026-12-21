@@ -38,7 +38,7 @@ import { BUILT_CLASSES, START_YEAR } from "@/shared/types";
 import { yourProForma, studyMissing, usesOf, vacOf } from "@/iface/gen/yourStudy";
 import type { YourStudy } from "@/shared/types/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
-import { jobRead } from "./job";
+import { jobLets, jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
 import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
@@ -66,7 +66,7 @@ import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
-import { Effect, Lever, Acts, Choice, type P } from "./Bench";
+import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
 import { useNativeReads } from "@/state/nativeReads";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
@@ -1592,8 +1592,11 @@ export function setbackLine(x: DevSetback): string {
   return parts.join(" · ");
 }
 
-function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTable; dev: Development }) {
+function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Development; lever: LeverKey | null; toggle: (k: LeverKey) => void }) {
   useNativeReads();
+  const { h } = f;
+  // the same two levers a standing building has (Bench.tsx); a build-to-suit is let already, and flats let when they open
+  const lets = !h.groundLeased && jobLets(dev);
   const j = jobRead(game, parcels, dev);
   const d = j.d;
   const tk = d.takeout;
@@ -1673,6 +1676,13 @@ function JobBench({ game, parcels, dev }: { game: GameState; parcels: ParcelTabl
           <JobRow key={i} k={x.name || `Deal ${i + 1}`} v={sf(x.sf)} sub={`${devUseLabel(x.use as DevUse).toLowerCase()} · ${Math.round((1 - x.discount) * 100)}% under market`} />
         ))}
       </div>
+      {lets && (
+        <div className="pf-job-g">
+          <div className="pf-job-h">Leasing</div>
+          <Lever label="Letters of intent" value={lettersAuto(game, h) ? "Auto-answer" : "By hand"} open={lever === "letters"} onToggle={() => toggle("letters")}><LettersLever f={f} game={game} parcels={parcels} /></Lever>
+          <Lever label="Listing broker" value={h.broker ? "Hired · 6% at delivery" : "In-house"} open={lever === "broker"} onToggle={() => toggle("broker")}><BrokerLever f={f} game={game} parcels={parcels} /></Lever>
+        </div>
+      )}
     </div>
   );
 }
@@ -1683,7 +1693,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
   const { bbl } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
-  if (dev) return <JobBench game={game} parcels={parcels} dev={dev} />;
+  if (dev) return <JobBench f={f} game={game} parcels={parcels} dev={dev} lever={lever} toggle={toggle} />;
   if (f.built) return <ConvertBench f={f} game={game} parcels={parcels} />;
   if (!st) {
     return (

@@ -6,6 +6,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Speed          months, years, skips and panels only (or double-click Speed.cmd)
 #   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Short          a few minutes each of graphics and months (or double-click Short.cmd)
+#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Clicks         how long real mouse clicks take; it moves the mouse itself (or double-click Clicks.cmd)
 #
 # Leave the PC alone while it runs (no mouse over the game, nothing else heavy). It plays these games itself:
 #   1. Great City / Metropolis, Rust on:   start-up, camera passes at every graphics quality, each system switched
@@ -20,6 +21,7 @@ param(
   [switch]$Graphics,
   [switch]$Speed,             # no camera passes: Graphics measures those
   [switch]$Short,             # stops each game once it has the first numbers
+  [switch]$Clicks,            # real clicks on the panels, timed from the mouse to the picture
   [int]$Seed = 20261216,
   [string]$Exe = ".\GodotPanelsTest.exe",
   [string]$Only = ""          # run just one of: rust, ts, baseline
@@ -144,9 +146,91 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin, [scriptbl
   }
 }
 
+# ---------------------------------------------------------------- the click test
+# The page asks for a click by a file (benchClicks.ts, bench.gd); this moves the mouse there, presses it and notes when.
+# It presses only while the game is the window in front AND the window under that spot, so nothing else is ever clicked.
+function Run-Clicks([string]$name, [string[]]$gameArgs, [int]$limitMin) {
+  if (-not ("BwMouse" -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class BwMouse {
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X; public int Y; }
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("kernel32.dll")] static extern void GetSystemTimePreciseAsFileTime(out long t);
+  static double Now() { long t; GetSystemTimePreciseAsFileTime(out t); return (t - 116444736000000000L) / 10000.0; }
+  static bool Ours(IntPtr h, uint game) { uint pid; GetWindowThreadProcessId(h, out pid); return pid == game; }
+  public static void Init() { SetProcessDPIAware(); }
+  // "down,up,ok" in unix ms, or ",,why not"
+  public static string Click(uint game, int x, int y, int wait) {
+    if (!Ours(GetForegroundWindow(), game)) return ",,not in front";
+    SetCursorPos(x, y);
+    Thread.Sleep(80 + wait);
+    P p; p.X = x; p.Y = y;
+    if (!Ours(GetForegroundWindow(), game)) return ",,not in front";
+    if (!Ours(GetAncestor(WindowFromPoint(p), 2), game)) return ",,another window there";
+    SetCursorPos(x, y);
+    double down = Now(); mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+    Thread.Sleep(50);
+    double up = Now(); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    var c = System.Globalization.CultureInfo.InvariantCulture;
+    return down.ToString("F1", c) + "," + up.ToString("F1", c) + ",ok";
+  }
+}
+"@
+  }
+  [BwMouse]::Init()
+  $log = Join-Path $dir "$name.log"
+  $json = Join-Path $dir "$name.json"
+  $ask = "$json.click"
+  $csv = Join-Path $dir "$name.clicks.csv"
+  "id,down_ms,up_ms,status" | Set-Content $csv
+  $all = @("--", "--pcbench", "--pcbench-out=`"$json`"") + $gameArgs
+  Write-Host ""
+  Write-Host "== $name : it moves and clicks the mouse itself. HANDS OFF the mouse and keyboard until DONE (at most $limitMin min)" -ForegroundColor Cyan
+  $p = Start-Process -FilePath $Exe -ArgumentList $all -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
+  $t0 = Get-Date; $done = 0
+  while (-not $p.HasExited) {
+    Start-Sleep -Milliseconds 15
+    if (((Get-Date) - $t0).TotalMinutes -gt $limitMin) {
+      Write-Host "   $name ran past $limitMin min: stopping it" -ForegroundColor Yellow
+      Stop-Process -Id $p.Id -Force; break
+    }
+    if (-not (Test-Path -LiteralPath $ask)) { continue }
+    try {
+      $want = (Get-Content -LiteralPath $ask -Raw).Trim() -split " "
+      Remove-Item -LiteralPath $ask -Force
+    } catch { continue }   # still held by the game: read on the next round
+    if ($want.Count -ne 4) { continue }
+    try { $did = [BwMouse]::Click([uint32]$p.Id, [int]$want[1], [int]$want[2], [int]$want[3]) } catch { $did = ",,$($_.Exception.Message -replace '[,\r\n]', ' ')" }
+    "$($want[0]),$did" | Add-Content $csv
+    $done++
+    if ($done % 10 -eq 0) { Write-Host "   $done clicks" }
+  }
+  try {
+    $result = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($result.page.error) { throw $result.page.error }
+    $ok = @($result.page.clicks | Where-Object { $_.done }).Count
+    if (-not $result.finished -or $ok -lt 20) { throw "Interrupted, or too few clicks answered ($ok). See $log" }
+    Write-Host "   $ok clicks answered. Saved $json" -ForegroundColor Green
+  } catch {
+    $script:failed = $true
+    Write-Warning "Benchmark failed: $_"
+  }
+}
+
 $size = "--pcbench-seed=$Seed"
 if ($Graphics) {
   Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=graphics", "--pcbench-secs=13", "--pcbench-years=0") 15
+} elseif ($Clicks) {
+  Run-Clicks "clicks" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=clicks", "--pcbench-years=0") 12
 } elseif ($Short) {
   # Four camera passes at High and at Ultra, then three single months and a year. No panels, skip or later years.
   Run-Bench "short-graphics" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-q=high,ultra", "--pcbench-secs=15", "--pcbench-years=0") 8 {

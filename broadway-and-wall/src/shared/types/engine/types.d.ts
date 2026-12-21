@@ -310,6 +310,8 @@ export interface PreLet {
     discount: number;
     name: string;
     loi?: LOI;
+    /** The listing broker's rate when it was signed under an exclusive; paid at delivery even if the broker has gone since. */
+    fee?: number;
 }
 export interface LOI {
     id: number;

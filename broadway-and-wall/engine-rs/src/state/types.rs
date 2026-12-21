@@ -1602,6 +1602,7 @@ pub struct PreLet {
     pub discount: JsNum,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loi: Option<LOI>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fee: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

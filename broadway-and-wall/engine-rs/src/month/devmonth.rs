@@ -475,7 +475,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let mut l = loi.clone();
         l.kind = LOIKind::from_js("new").unwrap();
         l.expiresM = JsNum(month + 1.0);
-        let fee = super::signing::exclusive_fee_rate(s.holdings.get(&bbl), None);
+        let fee = sg.fee.map(|v| v.0); // the broker's rate on the day it was signed
         let failed = super::signing::sign_loi(s, &built, &bbl, &mut l, fee).is_err() || s.holdings.get(&bbl).unwrap().tenants.len() <= before;
         if failed { lost += sg.sf.0; } else { placed += 1.0; }
     }

@@ -10,11 +10,22 @@ then shadows and SDFGI at street level and buildings, streets and shadows from a
 The page stops scheduling passes at 13.5 minutes and the launcher stops the game at 15 minutes.
 Startup, system sampling and ZIP packaging can vary. Economic checkpoints and hero runs are excluded.
 
+**Always the same city** (owner, 2026-12-21): Great City / Metropolis, map seed 20261216, economy seed 777. Keep all
+four in every mode, or results stop being comparable. The full set's small-town baseline is the one exception.
+
 ## Short test
 
 Double-click **Short.cmd** for a first look. It flies the four camera passes at High and Ultra, then in a second
 game times three months and a year. Each game closes once those are saved, 8 minutes at most. It leaves out the
 other qualities, the panels, Skip, later years and the cost of each effect.
+
+## Click test
+
+Double-click **Clicks.cmd** and leave the mouse and keyboard alone: the test moves the mouse and clicks for real.
+It opens every desk, switches the tabs, closes the desks and picks buildings in the city, at High, Ultra and Low,
+then again while a year runs. Each click is timed from the mouse button to the first change on the page and to the
+finished screen. The frame rate is the player's own (v-sync and the usual cap stay on). It clicks only while the game
+is in front. About 5 minutes, 12 at most. Times stop at the page's own frame, just before Windows shows it.
 
 ## Game speed
 

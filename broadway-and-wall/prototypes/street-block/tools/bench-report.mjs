@@ -49,6 +49,32 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   if (P.errors?.length) say(`\nPage errors: ${P.errors.slice(0, 5).join(" · ")}`);
   say();
 
+  // the click test (benchClicks.ts): the launcher's mouse times joined to the page's
+  if (P.clicks?.length) {
+    const cp = join(dir, `${name}.clicks.csv`);
+    const L = Object.fromEntries((existsSync(cp) ? readFileSync(cp, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/).slice(1) : [])
+      .map((l) => l.split(",")).map(([id, down, up, status]) => [id, { down: down ? Number(down) : null, up: up ? Number(up) : null, status }]));
+    const q = (xs, p) => { const a = xs.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.ceil(a.length * p) - 1)] : null; };
+    const C = P.clicks.map((c) => {
+      const up = L[c.id]?.up ?? null;
+      const from = (k) => (up == null || c[k] == null ? null : c[k] - up);
+      return { ...c, status: L[c.id]?.status, heard: from("click"), saw: from("first"), full: from("done") };
+    });
+    say("## Clicks (ms from letting go of the mouse button)"); say();
+    const groups = [...new Set(C.map((c) => `${c.state}|${c.kind}`))];
+    say(table(["when", "click", "n", "reaches the page, median", "p95", "first change, median", "p95", "finished, median", "p95", "worst"], groups.map((g) => {
+      const [state, kind] = g.split("|");
+      const G = C.filter((c) => c.state === state && c.kind === kind && c.full != null);
+      const m = (k, p) => f0(q(G.map((c) => c[k]), p));
+      return [state, kind, G.length, m("heard", 0.5), m("heard", 0.95), m("saw", 0.5), m("saw", 0.95), m("full", 0.5), m("full", 0.95), m("full", 1)];
+    }))); say();
+    say("Slowest"); say();
+    say(table(["when", "click", "reaches the page", "first change", "finished"], C.filter((c) => c.full != null).sort((a, b) => b.full - a.full).slice(0, 12)
+      .map((c) => [c.state, `${c.kind}: ${c.name}`, f0(c.heard), f0(c.saw), f0(c.full)]))); say();
+    const bad = C.filter((c) => c.full == null);
+    if (bad.length) { say(`Not timed: ${bad.map((c) => `${c.state} ${c.kind} ${c.name} (${c.note ?? c.status ?? "no mouse time"}${c.status && c.status !== "ok" ? `, ${c.status}` : ""})`).join(" · ")}`); say(); }
+  }
+
   // start-up
   if (P.startup) {
     const s = P.startup;

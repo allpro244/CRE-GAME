@@ -79,7 +79,8 @@ async function clickOn(t: Target, state: string, tools: Tools): Promise<Click> {
 const text = (e: Element | null) => (e?.textContent ?? "").trim();
 const viewOf = (page: string) => {
   const v = document.querySelector(`.page-view[data-page="${page}"]`);
-  return !!v && v.getClientRects().length > 0;
+  // the view itself is display: contents and has no box: its children do
+  return !!v && Array.from(v.children).some((e) => e.getClientRects().length > 0);
 };
 const tabs = () => Array.from(document.querySelectorAll<HTMLElement>(".desk-tabs .desk-tab"));
 

@@ -46,6 +46,7 @@ const BOOK: Record<string, Entry> = {
   parksouth: ["postwar", "Park South Terraces", "Curved wraparound balconies", Infinity, "Travertine & Bronze", { slate: "Slate & Nickel" }],
   sutton: ["postwar", "Sutton House", "Brick with projecting balconies", Infinity, "White Brick", { slate: "Slate Brick" }],
   avenue: ["postwar", "Sixth Avenue Ribbon", "Continuous aluminum window bands", Infinity, "Satin Silver", { blue: "Blue Enamel" }],
+  civic: ["postwar", "Civic Arcade", "Flared concrete piers and recessed glass", Infinity, "Sandstone", { ash: "Ash Gray" }],
   madison: ["postwar", "Madison Plaza", "Exposed steel mullions", Infinity, "Black Steel", { bronze: "Bronze Aluminum" }],
   waffle: ["postwar", "Sculpted Precast", "Chamfered concrete surrounds", Infinity, "Pale Aggregate", { ash: "Ash Gray" }],
   breuer: ["postwar", "Board-Form Concrete", "Deep horizontal sunshades", Infinity, "Natural Cement", { graphite: "Graphite" }],
@@ -68,6 +69,7 @@ const BOOK: Record<string, Entry> = {
   italianate: ["street", "Italianate Brownstone", "1850–1890", 7, "Chestnut", { limestone: "Limestone" }],
   federal: ["street", "Federal Townhouse", "1790–1850", 6, "Beacon Hill", { ivory: "West Village" }],
   queenanne: ["street", "Queen Anne Victorian", "1880–1910", 7, "Brooklyn Heritage", { gold: "Back Bay Gold" }],
+  oriel: ["ornament", "Oriel Exchange", "Canted metal bays in masonry", Infinity, "Chestnut", { buff: "Buff & Patina" }],
   brick: ["street", "Renaissance Revival", "1890–1930", 12, "SoHo Russet", { tan: "Upper West Side" }],
   roman: ["ornament", "Romanesque Revival", "Round arches and carved stone", Infinity, "Oxblood", { buff: "Buff Sandstone" }],
   beaux: ["ornament", "Beaux-Arts", "Iron balconies and mansard dormers", Infinity, "Parisian Ivory", { park: "Park Avenue" }],
@@ -152,6 +154,8 @@ export function shapeAdvice(key: string, runs?: { longest: number; row: boolean;
   if (key === "prism" && runs.narrowestPlate < 10) return "A tier is too narrow for a full diamond";
   if (key === "outrigger" && runs.narrowestPlate < 7) return "A tier lacks room for a braced bay";
   if (key === "podium" && runs.longest < 15.75) return "A longer frontage shows the grouped upper bays";
+  if (key === "oriel" && runs.longest < 9.3) return "Canted bays need a 9.3 m frontage";
+  if (key === "civic" && runs.longest < 8.55) return "Flared piers need an 8.55 m frontage";
   if (key === "clinic" && runs.longest < 7.2) return "No 7.2 m drop-off frontage";
 }
 

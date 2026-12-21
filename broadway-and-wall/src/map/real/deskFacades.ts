@@ -80,6 +80,14 @@ const painters: Record<string, Paint> = {
     base: "ribbon", wall: enamelPanel(alt ? [114,129,135] : [146,155,156], rgb), bayW: 3.6, win: postwar(0.96, 0.59),
     mullions: [3, 1], glassCol: alt ? "#3f5564" : "#536976", frameCol: alt ? "#728187" : "#929b9c",
   }),
+  civic: (rgb, alt) => ({
+    base: "grid", wall: concreteFrame(rgb), bayW: 2.85, win: postwar(.74, .73), mullions: [2, 1],
+    glassCol: alt ? "#405765" : "#4d5457", frameCol: alt ? "#353739" : "#544738", pier: [.2, .53],
+  }),
+  oriel: (rgb, alt) => ({
+    base: "brick", wall: brickWall(rgb), bayW: 4.65, win: postwar(.78, .7), mullions: [4, 2],
+    glassCol: alt ? "#42575c" : "#425862", frameCol: alt ? "#343f3d" : "#423e36", pop: [1, .64],
+  }),
   madison: (rgb, alt) => ({
     base: "midcentury", wall: enamelPanel(alt ? [73,62,52] : [40,45,50], rgb), bayW: 3.6, win: postwar(0.88, 0.76),
     mullions: [2, 1], glassCol: alt ? "#544d48" : "#424e56", frameCol: alt ? "#493e34" : "#282d32", pier: [0.045, 0.17],

@@ -64,6 +64,24 @@ func _initialize() -> void:
 	p.buildings.reverse()
 	w._plan_block_families()
 	assert(w._block_families==original)
+	# Detached parcels with no complete common edge. Their automatic
+	# design must stay stable even when the street resolves a duplicate.
+	var detached := {"parcels":[],"buildings":[]}
+	for i in 2:
+		var x := i*32
+		var r := [[x,0],[x+18,0],[x+18,18],[x,18]]
+		detached.parcels.append({"bbl":candidates[i],"ring":r})
+		detached.buildings.append({"bbl":candidates[i],"ring":r,"cls":"office","year":1980,
+			"floors":10,"height":35.5,"base":0.0,"tone":0,"deco":""})
+	load_city(w,detached)
+	w._plan_block_families()
+	assert(w._block_families.size()==1)
+	assert(w._block_families.values()[0].get_slice("#",0)=="civic")
+	for id in candidates.slice(0,2):
+		assert(w._family("office",1980,10,0,id,"",35.5).get_slice("#",0)=="avenue")
+	detached.parcels[0].design={"facade":"avenue"}
+	w._plan_block_families()
+	assert(w._block_families.is_empty())
 	# Matched offices on separate blocks can be equally conspicuous
 	# across a street. Ignore distant, low or distinctly taller neighbours.
 	var ids := []

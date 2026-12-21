@@ -81,6 +81,18 @@ func _initialize() -> void:
 		if w.prop_xf.has("twin_cooler"): twins+=1
 	assert(twins>0 and twins<32)
 	print("PASS aligned walk pads, condenser clearance and per-building equipment")
+	var banks := 0
+	for i in 32:
+		var building := {"bbl":str(1000230000+i),"height":29.0,"floors":8,"year":1999,"cls":"office",
+			"tone":0,"deco":"","base":0.0,"roof":1,"r2":ring}
+		w._block_families[building.bbl]="breuer"
+		w.prop_xf.clear()
+		w.prop_own.clear()
+		w._roof_kit(building,ring)
+		assert(w.prop_xf.has("air_bank")!=w.prop_xf.has("cooling_tower"))
+		if w.prop_xf.has("air_bank"): banks+=1
+	assert(banks>0 and banks<32)
+	print("PASS ",banks," air-cooled banks on 32 rotated office roofs")
 	w.free()
 	print("PASS single and paired plant runs on 32 rotated roof plates")
 	quit()

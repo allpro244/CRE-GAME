@@ -26,11 +26,16 @@ func run() -> void:
 	w.P={"buildings":[],"parcels":[]}
 	w._make_materials()
 	w._proc_props()
-	for kind in ["shed_stair","machine_room","cooling_tower"]:
+	var slots := {
+		"shed_stair":Vector2(1.9,2.2), "monitor_stair":Vector2(1.9,2.2),
+		"machine_room":Vector2(2.5,2.9), "intake_house":Vector2(2.5,2.9),
+		"cooling_tower":Vector2(2.8,1.9), "air_bank":Vector2(2.8,1.9)
+	}
+	for kind in slots:
 		var bounds := AABB()
 		for part in w.prop_meshes[kind]:
 			bounds=bounds.merge(part[1]*part[0].get_aabb())
-		var limit: Vector2 = {"shed_stair":Vector2(1.9,2.2),"machine_room":Vector2(2.5,2.9),"cooling_tower":Vector2(2.8,1.9)}[kind]
+		var limit: Vector2 = slots[kind]
 		assert(bounds.position.x>=-limit.x and bounds.end.x<=limit.x)
 		assert(bounds.position.z>=-limit.y and bounds.end.z<=limit.y)
 		assert(bounds.position.y>=-0.001 and bounds.end.y>2.5)
@@ -52,6 +57,9 @@ func run() -> void:
 	assert(corners==56)
 	print("PASS 28 outward timber staves")
 	var types := {}
+	var modern := {}
+	assert(w._access_kit("machine_room","waffle",1980)=="machine_room_precast")
+	assert(w._access_kit("bulkhead","madison",1980)=="vented_stair")
 	for i in 80:
 		var lot_id := str(1000100000+i)
 		var part := w._access_kit("bulkhead","brick",1920,lot_id)
@@ -59,6 +67,10 @@ func run() -> void:
 		assert(w._access_kit("machine_room","brick",1920,lot_id)=="machine_room")
 		assert(w._access_kit("bulkhead","brick",1997,lot_id)!="shed_stair")
 		types[part]=true
+		modern[w._access_kit("machine_room","waffle",1980,lot_id)]=true
+		modern[w._access_kit("bulkhead","madison",1980,lot_id)]=true
+	for part in ["machine_room_precast","intake_house","vented_stair","monitor_stair"]:
+		assert(modern.has(part))
 	assert(types.has("shed_stair") and types.has("bulkhead"))
 	for kind in ["sawtooth","factory_gable"]:
 		for angle in [0.0,0.47,1.69]:

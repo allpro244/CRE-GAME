@@ -269,6 +269,85 @@ def stair_core(metal):
     return p.save()
 
 
+def intake_house():
+    """Postwar lift overrun with a setback intake plenum and hoist hatch."""
+    p = Part("intake_house")
+    p.box("roofing", (0, 0, .12), (4.46, 5.20, .24))
+    p.box("slab", (0, 0, 1.45), (4.28, 5.02, 2.54))
+    for side in [-1, 1]:
+        for x in [-1.09, 0, 1.09]:
+            p.box("louvre", (x, side*2.512, 1.46), (.027, .012, 2.48))
+    p.box("steel", (2.16, 1.13, 1.13), (.09, 1.26, 2.24))
+    p.box("metal", (2.25, 1.13, 2.32), (.42, 1.60, .095))
+    p.box("metal", (0, 0, 2.76), (4.53, 5.26, .13))
+    p.box("roofing", (0, 0, 2.85), (4.35, 5.06, .08))
+    p.box("steel", (-.55, 0, 3.48), (2.92, 4.60, 1.25))
+    for i in range(6):
+        p.box("louvre", (-.55, 0, 3.02+i*.182), (3.12, 4.82, .069))
+    for x in [-2.09, -.56, .99]:
+        for s in [-1, 1]:
+            p.box("metal", (x, s*2.41, 3.49), (.085, .08, 1.23))
+    for y in [-2.34, -.78, .78, 2.34]:
+        for x in [-2.10, 1.01]:
+            p.box("metal", (x, y, 3.49), (.08, .09, 1.23))
+    p.box("metal", (-.55, 0, 4.14), (3.31, 4.99, .16))
+    p.box("roofing", (-.55, 0, 4.23), (3.08, 4.76, .05))
+    p.box("louvre", (-.78, .94, 4.33), (1.48, 1.79, .20))
+    p.box("metal", (-.78, .94, 4.49), (1.58, 1.86, .13))
+    for y in [-1.46, -.86]:
+        p.cyl("metal", (1.54, y, 2.86), .149, .149, 1.06, seg=10)
+        p.cyl("steel", (1.54, y, 3.90), .26, .21, .14, seg=10)
+    return p.save()
+
+
+def monitor_stair():
+    """Standing seam stair hood with a raised glazed daylight strip."""
+    p = Part("monitor_stair")
+    p.box("louvre", (0, 0, 1.35), (3.26, 3.94, 2.7))
+    p.box("steel", (1.65, -.68, 1.11), (.08, 1.18, 2.22))
+    p.box("metal", (1.72, -.68, 2.27), (.33, 1.42, .08))
+    for s in [-1, 1]:
+        for x in [-1.56, -.78, 0, .78, 1.56]:
+            p.box("metal", (x, s*1.995, 1.36), (.045, .075, 2.67))
+    p.box("metal", (0, 0, 2.73), (3.53, 4.12, .14))
+    p.box("louvre", (0, 0, 2.815), (3.41, 4.0, .04))
+    p.box("glass", (-.52, 0, 3.21), (1.67, 3.68, .80))
+    p.box("metal", (-.52, 0, 3.66), (1.96, 3.99, .139))
+    for y in [-1.82, -.91, 0, .91, 1.82]:
+        for x in [-1.36, .32]:
+            p.box("steel", (x, y, 3.21), (.078, .083, .797))
+        p.box("louvre", (1.02, y, 2.864), (1.29, .042, .077))
+        p.box("louvre", (-.52, y, 3.751), (1.96, .042, .065))
+    return p.save()
+
+
+def air_bank():
+    """Three-fan air-cooled chiller on rails, pipe header on the service side."""
+    p = Part("air_bank")
+    for y in [-1.05, 1.05]:
+        p.box("condenser", (0, y, .185), (5.04, .21, .37), tint=(.105, .13, .14))
+    p.box("condenser", (0, 0, .45), (5.17, 2.76, .18), tint=(.64, .66, .65))
+    p.box("condenser", (0, 0, 1.29), (4.97, 2.55, 1.52), tint=(.105, .13, .14))
+    for y in [-1.30, 1.30]:
+        for i in range(9):
+            p.box("condenser", (0, y, .61+.16*i), (4.95, .112, .065), tint=(.36, .39, .40))
+        for x in [-2.45, -.82, .82, 2.45]:
+            p.box("condenser", (x, y, 1.27), (.093, .19, 1.53), tint=(.64, .66, .65))
+    p.box("condenser", (0, 0, 2.066), (5.18, 2.84, .142), tint=(.64, .66, .65))
+    # Cylinder origins are at the base. Leave the dark intake visible above the rim.
+    for x in [-1.65, 0, 1.65]:
+        p.cyl("condenser", (x, 0, 2.105), .79, .734, .32, seg=16, tint=(.36, .39, .40))
+        p.cyl("condenser", (x, 0, 2.419), .655, .655, .042, seg=16, tint=(.105, .13, .14))
+        p.cyl("condenser", (x, 0, 2.50), .13, .13, .12, seg=10, tint=(.64, .66, .65))
+        for i in range(3):
+            p.box("condenser", (x, 0, 2.486), (1.41, .063, .057), i*math.pi/3, tint=(.58, .60, .59))
+    for z in [.85, 1.36]:
+        p.beam("metal", (-2.49, -1.62, z), (2.49, -1.62, z), .13)
+        for x in [-2.43, 0, 2.43]:
+            p.beam("metal", (x, -1.62, z), (x, -1.22, z), .13)
+    return p.save()
+
+
 def machine_room():
     """the elevator machine room over the shaft: taller, louvred, a hoist beam"""
     p = Part("machine_room")
@@ -812,7 +891,7 @@ def deck_pergola():
 
 
 os.makedirs(OUT, exist_ok=True)
-for build in (water_tank, bulkhead, shed_stair, machine_room, rtu, twin_cooler, ridge_light, cooling_tower, vents,
+for build in (intake_house, monitor_stair, air_bank, water_tank, bulkhead, shed_stair, machine_room, rtu, twin_cooler, ridge_light, cooling_tower, vents,
               fire_escape_mid, fire_escape_low, canopy, chimney, hatch, steps, balcony,
               balcony_glass, bal_plant, bal_chairs, bal_bike, entry_garden, weedbrush, receiver, genset, cafe_pair, deck_planter, deck_umbrella, deck_pergola):
     export(build())

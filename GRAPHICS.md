@@ -633,3 +633,11 @@ Existing modules, shader inputs and materials only. No new textures or per-prope
 Inspected matched Build Desk frames and gameplay views. The neighborhood check covers office crest placement at four heights, canopy alignment on rotated frontages and Trade Court layout for one through 21 bays. Desk, period, city-facades, preview, midrise, aerial and window-daylight also passed. The remaining challenge is upper-floor repetition. Preserve the continuity of the stonework in future window studies.
 
 Street placement follow-up for the owner of streets.gd. In this same payload at 594 Vesey St (1000740001), focus 463,-333, distance 39, yaw 77°, pitch offset -0.25, inspect the southeast end of the loading elevation. Existing benches and trees can occupy the approach to a drive-in. Street placement remains unchanged in this patch.
+
+## 2026-12-21 · Stepped Portico roofline
+
+Removed the automatic 1.8 m white stepped crest from every eligible Stepped Portico elevation. The common parapet, selected crowns, stair bulkhead, stone and window schedule remain intact. No new textures, meshes or persistent fields. The existing shared Blender kit remains unchanged.
+
+Compared the 16-story Build Desk preview and a 19-story selected office at 1001220007 in New Tarrcombe against #1749. The camera transform, fair September daylight at 15:15 and 72° field of view matched at 1184 × 740. Focus (-117,-78), distance 169 m, yaw -105°, pitch offset -0.26. Godot 4.8 High Compatibility on Mesa llvmpipe reported 6,283 → 6,280 draws, 21,300,132 → 21,299,844 submitted primitives and 674,663,048 → 674,662,792 bytes of video memory for the whole frame. Hardware frame time was not measured.
+
+The neighborhood test checks the plain roofline and absence of full-height piers at 6, 16, 19 and 35 floors. Desk, preview, city-facades and contemporary checks also passed. Future review can address the plain central bulkhead independently of the parapet.

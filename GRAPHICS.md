@@ -522,3 +522,11 @@ Using the new gameplay orbit, the campaign camera can be 600 m from a facade tha
 - Distant-Arches.jpg is a 2× crop of Skyline-Detail.jpg. September 15:15 fair, High, 1080×720, software Compatibility, 20°, look at (-87,-66,40) from (-221,-120,80), (-355,-174,120), (-623,-282,200). A 0.4 m lateral move checked that the details remained visible. These are stills, not a motion or GPU benchmark.
 - Matched 600 m counters moved from 3075 to 3114 draws and 8244566 to 8348906 submitted primitives. The wide control at yaw -67.38 stayed at 5377 draws and 19116069 primitives. The 150 m pair was pixel identical. Verify temporal stability, lens switch CPU cost and tier scaling on hardware. Check-detail-lens covers initialization, tier changes, new cells, transition hysteresis and return to wide.
 - The next issue is repeated opaque office backing in the oblique skyline. Keep any further density changes separate from rendering work.
+
+## Generated Madison offices · 21 December 2026
+
+Rookwich 12345, September fair 15:15, camera (26,-127,32) looking at (57,-114,12), 72° horizontal. Compare Rookwich-Metalwork.jpg and Rookwich-Detail.jpg. The first aluminium test was too bright in afternoon sun. The final Blender kit has darker folded infill, two spaced sun blades supported at three points on southerly aluminium faces, and a coping at the final roof. Bronze keeps the ventilation pans without blades. Both use the existing rolled stile's detail range. Build Desk still uses the complete PW4 assembly.
+
+- Rebuild with Blender from blender/office_bays.py. Run check-period.gd after importing. It checks the mesh budget, full floors above the lobby, setback starts, orientation, bronze and player overrides.
+- High Compatibility, software, 1184×740. At the 72° Rookwich camera above the counters moved from 2360 to 2370 draws and 12632079 to 12648127 primitives. In New Tarrcombe 9364, the 72° view from (77,-96,43) aimed at (50,-81,42) at 10:15 fair, 1080×720 moved from 3099 to 3101 draws and 11835389 to 11915333 primitives. The 20° orbit held at 3100 and 8555469. Compare in the same sequence, as cell visibility varies with capture order. No PC timings.
+- Next priority is breaking up repeated workstation silhouettes and continuous banks of office blinds behind the glazing.

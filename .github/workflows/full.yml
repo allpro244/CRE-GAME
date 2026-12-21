@@ -5,7 +5,14 @@ name: full suite
 on:
   schedule:
     - cron: "0 7 * * *"
+  # `only` runs just the commands you name, eight at a time, on the branch you pick: a pull request that repairs some
+  # nightly checks can prove those and no others, without waiting for the night or taking every runner.
+  #   gh api -X POST repos/allpro244/CRE-GAME/actions/workflows/full.yml/dispatches -f ref=<branch> -f 'inputs[only]=["node test/jv.mjs"]'
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'JSON list of commands to run in broadway-and-wall (blank: the whole suite)'
+        default: ""
 
 jobs:
   engines:
@@ -29,8 +36,39 @@ jobs:
             ${{ runner.temp }}/qa-wasm
           retention-days: 1
 
+  only:
+    needs: engines
+    if: ${{ inputs.only }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        command: ${{ fromJSON(inputs.only || '[""]') }}
+    env:
+      RS_TYPED: ${{ github.workspace }}/.qa/typed-wasm
+      RS_QA: ${{ github.workspace }}/.qa/qa-wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-engines
+          path: .qa
+      - run: ${{ matrix.command }}
+        working-directory: broadway-and-wall
+
   full:
     needs: engines
+    if: ${{ !inputs.only }}
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +99,7 @@ jobs:
 
   macro:
     needs: engines
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
@@ -118,6 +157,7 @@ jobs:
 
   independent:
     needs: engines
+    if: ${{ !inputs.only }}
     env:
       RS_TYPED: ${{ github.workspace }}/.qa/typed-wasm
       RS_QA: ${{ github.workspace }}/.qa/qa-wasm
@@ -174,6 +214,7 @@ jobs:
   # item whether selection works (design step9-final §11). A report.
   century:
     needs: engines
+    if: ${{ !inputs.only }}
     env:
       RS_TYPED: ${{ github.workspace }}/.qa/typed-wasm
       RS_QA: ${{ github.workspace }}/.qa/qa-wasm

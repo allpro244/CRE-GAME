@@ -2,12 +2,11 @@
 // recorded at each month's close, over the median of its record since the
 // game began. Empty history reads 1; the record rides in the save.
 //   pnpm engine && node test/dry-powder.mjs [years]
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;

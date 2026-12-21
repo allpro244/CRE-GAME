@@ -41,8 +41,6 @@
 //
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";

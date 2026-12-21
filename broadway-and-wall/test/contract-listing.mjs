@@ -15,12 +15,11 @@
 //   2. accepting a counter on a building that has left the tape is refused;
 //   3. a contract whose listing is taken by another route is void and the
 //      earnest money comes back, through the books.
-import { assertFreshBundle } from "./fresh.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-if (!process.env.ENGINE) assertFreshBundle();
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 

@@ -21,13 +21,12 @@
 //         worth: the walk-away holds, the offer is the street's deal at the
 //         moved post, and a firm worse off there at the book's reservation walks
 //   (v)   the desk and the street call these rules; the 0.4 floor is gone
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 let bad = 0;
 const fail = (msg) => { bad++; console.log(`  FAIL  ${msg}`); };

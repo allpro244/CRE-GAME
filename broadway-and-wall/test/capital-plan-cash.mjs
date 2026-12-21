@@ -6,12 +6,11 @@
 // refuse the monthly reserve cheque from the firm's own cash, which printed
 // "capital plan went unfunded" while the top bar showed millions and left the
 // building to age for no reason a lender would recognise.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;

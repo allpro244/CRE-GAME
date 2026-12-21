@@ -12,9 +12,12 @@ on:
     branches:
       - main
 
+# A newer push to a pull request replaces the older run. On main a run in progress finishes (it takes longer than the
+# gap between merges, so cancelling left almost no commit with a result); of the pushes that wait behind it, GitHub
+# keeps only the newest.
 concurrency:
   group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # PRs run smoke, including cargo test. The additional Rust jobs run on

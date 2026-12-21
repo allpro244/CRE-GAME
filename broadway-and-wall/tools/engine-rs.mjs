@@ -93,10 +93,10 @@ if (TYPED >= 0 || TYPED_WEB >= 0) {
   else {
     // Use Cargo's exact artifacts, including the host-side proc macros. Do not
     // guess hashes from a target directory containing several Rust versions.
-    mkdirSync(targetRoot,{recursive:true});
-    const root=mkdtempSync(join(targetRoot,"source-"));
+    // one fixed copy, updated in place: a second QA build with the engine unchanged only links test/qa.rs again
+    const root=join(targetRoot,"source");
+    mkdirSync(root,{recursive:true});
     const {prepareQA}=await import("./qa-observer.mjs");
-    process.on("exit",()=>rmSync(root,{recursive:true,force:true}));
     const cwd=prepareQA(APP,root);
     const output = execFileSync("cargo", [...build,"--target-dir",targetRoot,"--message-format=json-render-diagnostics"],
       {cwd,env,encoding:"utf8",maxBuffer:16*1024*1024});
@@ -127,7 +127,9 @@ execFileSync("cargo", ["build", "--release", "--locked", "--lib", "--target", "w
 const raw = join(CRATE, "target", "wasm32-unknown-unknown", "release", `${NAME}.wasm`);
 const tmp = mkdtempSync(join(tmpdir(), "engine-rs-"));
 try {
-  execFileSync("wasm-bindgen", ["--target", "web", "--out-dir", tmp, raw], { stdio: "inherit" });
+  // without the "producers" note: it names the wasm-bindgen binary (a downloaded one adds its git hash, a cargo-installed
+  // one does not), so the same code gave different bytes on different machines and --verify failed
+  execFileSync("wasm-bindgen", ["--target", "web", "--remove-producers-section", "--out-dir", tmp, raw], { stdio: "inherit" });
   const bytes = readFileSync(join(tmp, `${NAME}_bg.wasm`));
   // the glue, with its default fetch of the .wasm beside it removed: the bridge
   // always hands it the bytes (src/engine-rs/index.ts), and a bundler that saw

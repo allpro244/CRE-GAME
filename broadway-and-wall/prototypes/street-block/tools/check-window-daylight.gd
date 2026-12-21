@@ -94,6 +94,20 @@ func run() -> void:
 		quit(1)
 		return
 	print("PASS fitted wall plane changes the reflected facade")
+	# The same alley with a non-rectangular neighbour. Hold its height,
+	# pigment and lighting fixed while changing only the fit.
+	var elbow := World._ring2([[-10,-14],[16,-14],[16,-9],[116,-9],[116,-4],[-10,-4]])
+	field.replace("across",[[elbow,48.0,Color(0.48,0.3,0.16),grid]])
+	field.flush()
+	var approximate := await capture(1.0,0.92,-0.8)
+	wall.set_shader_parameter("has_city_boxes",true)
+	var fitted := await capture(1.0,0.92,-0.8)
+	wall.set_shader_parameter("has_city_boxes",false)
+	if approximate.get_data()==fitted.get_data():
+		push_error("Irregular wall plane had no visible effect")
+		quit(1)
+		return
+	print("PASS fitted irregular wall changes the reflected facade")
 	# The 24 m Madison test wall has six bays, twelve lites. Sample
 	# individual lites well inside the frame, then return from a wider
 	# view. A suite must hold its roller and circuit through a lens change.

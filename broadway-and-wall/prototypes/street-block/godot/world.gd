@@ -2978,7 +2978,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if _capture_field and top > 0.0:
 		# Average the actual wall finish and glass in linear light.
 		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
-		_field_plates.append([ring,top,wc.lerp(si.glass,glazing),ReflectionField.bay_grid(ring,si)])
+		var pane := ReflectionField.pane_color(fam,tint.a,si.glass)
+		_field_plates.append([ring,top,wc.lerp(pane,glazing),ReflectionField.bay_grid(ring,si)])
 	# CUSTOM1 is float, so keep the continuous 0..1 facade wear and
 	# separate class bands two units apart. Missing grade stays neutral.
 	var band := 0
@@ -3921,6 +3922,19 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 # actual plates as the cell is meshed so setbacks, corner cuts and replacement
 # buildings agree with the visible city. A tile can have several owners.
 class ReflectionField:
+	# Use the same stable finish as the visible elevation. Keep a little
+	# of the original glass behind the coating, in linear light.
+	static func pane_color(family: String, parcel: float, glass: Color) -> Color:
+		var design := family if FAC.GLASS_BY_DESIGN.has(family) else family.get_slice("#",0)
+		if not FAC.GLASS_BY_DESIGN.has(design): return glass
+		var choice: String = FAC.GLASS_BY_DESIGN[design][0 if parcel<0.30 else (1 if parcel<0.70 else 2)]
+		var tint: Vector3 = FAC.GLAZING[choice][0]
+		var optics: Vector4 = FAC.GLAZING[choice][1]
+		var grey := glass.get_luminance()
+		var backing := glass.lerp(Color(grey,grey,grey),0.76)
+		var filter_rgb := tint.lerp(Vector3.ONE,0.16)*optics.w
+		return backing*Color(filter_rgb.x,filter_rgb.y,filter_rgb.z)
+
 	# Orientation modulo a half turn, fitted bay spacing in metres / 8,
 	# clear width and height fractions. Reserve zero alpha for landmarks.
 	static func bay_grid(ring: PackedVector2Array, style: Dictionary) -> Color:
@@ -3935,7 +3949,7 @@ class ReflectionField:
 	# The coarse march finds a neighbouring lot. A fitted rectangular
 	# plate then lets the shader resolve its actual wall rather than
 	# drawing window rows on a staircase of two-metre height samples.
-	# Leave irregular footprints to the original height-field path.
+	# For other shapes, store the nearest finite edge instead (below).
 	static func facade_box(ring: PackedVector2Array, layout: Color) -> Color:
 		if layout.a<=0.0 or ring.size()!=4: return Color.TRANSPARENT
 		var u := Vector2.from_angle(layout.r*PI)
@@ -3951,6 +3965,40 @@ class ReflectionField:
 			if absf(absf(d.dot(u))-half.x)>0.55 or absf(absf(d.dot(v))-half.y)>0.55:
 				return Color.TRANSPARENT
 		return Color(center.x,center.y,half.x,half.y)
+
+	# Negative half-length marks a segment in the same half-float atlas.
+	# Keep the tests in metres, including on non-square city maps.
+	# Complex outlines retain the filtered height-field approximation.
+	static func facade_edges(ring: PackedVector2Array) -> PackedColorArray:
+		var edges := PackedColorArray()
+		if ring.size()>16: return edges
+		for i in ring.size():
+			var d := ring[i]-ring[i-1]
+			var center := (ring[i]+ring[i-1])*0.5
+			edges.append(Color(center.x,center.y,-0.5*d.length(),d.angle()))
+		return edges
+
+	func _paint_edges(span: Rect2i, ring: PackedVector2Array, edges: PackedColorArray, cache: Image, offset: Vector2i) -> void:
+		# A neighbouring demolition dirties the whole tile. Its other
+		# plates keep the exact same spans until replaced. Reuse their fits.
+		var local := Rect2i(span.position-offset,span.size)
+		if cache and cache.get_pixelv(local.position).b<0.0:
+			boxes.blit_rect(cache,local,span.position)
+			return
+		var p := bounds.position+(Vector2(span.position)+Vector2(0.5,0.5))*texel
+		for x in range(span.position.x,span.end.x):
+			var nearest := INF
+			var edge := Color.TRANSPARENT
+			for i in edges.size():
+				if edges[i].b>=-0.25: continue
+				var q := Geometry2D.get_closest_point_to_segment(p,ring[i-1],ring[i])
+				var distance := p.distance_squared_to(q)
+				if distance < nearest:
+					nearest = distance
+					edge = edges[i]
+			boxes.set_pixel(x,span.position.y,edge)
+			p.x += texel.x
+		if cache: cache.blit_rect(boxes,span,local.position)
 
 	var boxes: Image
 	var boxes_texture: ImageTexture
@@ -4021,6 +4069,17 @@ class ReflectionField:
 			var h: float = plate[1]
 			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b),plate[3] if plate.size()>3 else Color.TRANSPARENT]
 			entry.append(facade_box(plate[0],entry[4]))
+			var segments := Callable()
+			if entry[4].a>0.0 and entry[5]==Color.TRANSPARENT:
+				var edges := facade_edges(plate[0])
+				if not edges.is_empty():
+					# Limit the CPU copy to 32 KiB per irregular footprint.
+					var cache: Image
+					if clip.get_area()<=4096:
+						cache = Image.create(clip.size.x,clip.size.y,false,Image.FORMAT_RGBAH)
+						cache.fill(Color(0,0,0,0))
+					segments = _paint_edges.bind(plate[0],edges,cache,clip.position)
+			entry.append(segments)
 			var start := clip.position / TILE
 			var last := (clip.end - Vector2i.ONE) / TILE
 			for y in range(start.y,last.y+1):
@@ -4035,7 +4094,7 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT, box_target: Image = null, box_color := Color.TRANSPARENT) -> void:
+	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT, box_target: Image = null, box_color := Color.TRANSPARENT, segments := Callable()) -> void:
 		var xs := []
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
@@ -4053,7 +4112,8 @@ class ReflectionField:
 					var span := Rect2i(x0,y,x1-x0,1)
 					target.fill_rect(span,color)
 					if grid_target: grid_target.fill_rect(span,grid_color)
-					if box_target: box_target.fill_rect(span,box_color)
+					if segments.is_valid(): segments.call(span)
+					elif box_target: box_target.fill_rect(span,box_color)
 
 	# Static surface under the dynamic skyline. RGB is diffuse reflectance
 	# in linear light. A zero alpha marks water. The city generator supplies
@@ -4181,7 +4241,8 @@ class ReflectionField:
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
 			tile_tops[tile] = 0.0 if layers.is_empty() else layers[-1][1]
-			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5])
+			for layer in layers:
+				paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5],layer[6])
 		dirty.clear()
 		if texture == null:
 			texture = ImageTexture.create_from_image(image)

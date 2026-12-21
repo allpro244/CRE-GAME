@@ -571,3 +571,17 @@ Twelve finishes share one wall material. Each of 28 curtain wall, fin, diagrid a
 Run check-window-daylight with a display. Three identical offices matched their assigned coatings when those finishes were forced in turn. Holding projected size fixed, the mean luminance range across seven Harbor floors fell from 0.135 at 32 m to 0.022 at 220 m and returned to 0.135. This measures the test facade only. Check desk, contemporary, lighting, district, midrise, period, reflection-field, orbit, detail-lens and photo-lens as well.
 
 Remaining issues include flat areas on shaded glazing and simplified reflections of irregular plans. Next verify reflections in motion on Forward+ hardware, especially the transition between street and sky. Software render counts do not establish hardware performance.
+
+## Shaded glass and neighboring walls · 21 December 2026
+
+Repeat the New Tarrcombe 9364 payload above in September, Godot 4.8 High Compatibility, 1184×740, without interface, labels or moving traffic. Compare d4257c3 with neighbor-light-1740. The intervening b6b58e4 changes benchmark controls but leaves the glazing and field unchanged. The owner review includes the original PNG pairs and transforms in Facade-Light.zip and the slider in Facade-Light.html.
+
+- At focus (-74,-89), orbit 182 m, yaw -65°, pitch offset -0.37, 72° lens, 15:15 fair, compare the bronze office and green tower. Both images have 7,927 calls and 25,669,356 primitives. At 12:15 overcast, both have 6,282 calls and 20,103,581 primitives. Recess shading alone made little difference. Separating the lit return across the street from the glass backing made reflected window rows easier to see.
+- At (-83,-103), 135 m, pitch offset -0.28, 72°, 14:30 fair, compare the two faces at yaw 64° (4,588 calls and 17,069,608 primitives) and 71° (4,699 and 16,975,705). The effect is smaller on the pale silver glass. The distant 48° view across the water changed very little.
+- Reuse the nearest-sampled box map. Negative half-length encodes a finite edge for irregular outlines up to 16 sides. The march still approximates very narrow lots, complex plans and grazing hits. It omits equipment, detailed ornament and real interiors. The pane uses its neighbor's selected finish, wall direction, height and approximate exposure. No new texture binding, geometry pass, player option or simulation input.
+
+Run check-window-daylight with a display at 640×400. Swapping only the opposing wall's red and blue paint changed 83,171 of 256,000 pixels in the expected direction. Fitted rectangles and irregular walls both changed the captured reflection. Check-reflection-field also covers a court, variant coatings and byte-exact restoration after removing an overlapping owner.
+
+A headless microbenchmark used the 840 input rings, one plate each with the same bay parameters. Ten alternating passes under software rendering load gave median initial replace plus flush times of 40 ms before and 137 ms after. Alternating removal and restoration of the last ring cost 1.62 ms before, 4.13 ms without caching and 1.86 ms with it. These timings are noisy and isolate field maintenance. The CPU span cache is bounded at 32 KiB per eligible irregular plate. No fit work happens on simple camera movement.
+
+Next check continuous pans on Forward+ hardware for aliasing at the skyline, transitions between the local field and probes, memory and GPU frame time. Profile full field creation on a larger map before adding more taps.

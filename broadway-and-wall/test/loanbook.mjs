@@ -109,7 +109,9 @@ for (const l of g.lenders) {
   weak.lenders.find((l) => l.id === bank.id).appetite = 0.2;
   flush.lenders.find((l) => l.id === bank.id).appetite = 1.0;
   priceDesks(weak); priceDesks(flush);
-  check(E.locRate(weak) > E.locRate(flush), `a line at a rationing bank costs more: ${E.locRate(flush).toFixed(2)}% vs ${E.locRate(weak).toFixed(2)}%`);
+// A desk rations by how much it lends. Its price is its funding, losses, running cost and capital (pricing.rs
+  // live_spread), for the line as for every mortgage, so thin appetite alone leaves the rate where it was.
+  check(E.locRate(weak) === E.locRate(flush), `a rationing bank charges what its books cost: ${E.locRate(flush).toFixed(2)}% vs ${E.locRate(weak).toFixed(2)}%`);
   check(E.locLimit(weak, parcels) < E.locLimit(flush, parcels), "and advances less");
   const failed = clone(g);
   failed.loc.balance = 50_000; failed.loc.lender = bank.name;

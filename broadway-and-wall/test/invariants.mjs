@@ -51,7 +51,7 @@ function run(botName, seed) {
   const B = BOTS[botName];
   const parcels = structuredClone(P0), bbls = [...B0];
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-  let purchases=0;
+  let purchases=0, started=0;
   for (let m = 0; m < HORIZON; m++) {
     // The book as it stood before the tick, so the month-over-month checks —
     // the levy waterfall above all — measure the engine's own month and not
@@ -155,10 +155,18 @@ function run(botName, seed) {
           const noi = built ? E.noiYr(x.r, g.econ, E.initialCondition(x.r)) : 0;
           return { ...x, built, yield: built && x.l.ask > 0 ? noi / x.l.ask : 0 };
         }).filter(B.buy);
-      // The builder needs dirt it can afford, or its whole path goes unswept:
-      // land first, cheapest first, past the first few asks it cannot carry.
-      if (B.land) cands.sort((a, b) => a.built - b.built || a.l.ask - b.l.ask);
-      for (const c of cands.slice(0, B.land ? 24 : 6)) {
+      if (B.land) {
+        // The builder needs a buildable lot, or its whole path goes unswept: land first, cheapest first, at the ask
+        // (a seller turns 97% down), on a land loan or, where no bank writes one, in cash.
+        cands.sort((a, b) => a.built - b.built || a.l.ask - b.l.ask);
+        buying: for (const c of cands.filter((x) => x.built || x.r.lotArea >= 4000).slice(0, 12)) {
+          for (const [prod, lev] of [[B.prod(c), B.lev], ["cash", 1]]) {
+            const r = E.buyListing(g, parcels, c.l.bbl, prod, lev, c.l.ask);
+            if (r.err || !r.s.holdings[c.l.bbl]) continue;
+            purchases++; g = r.s; break buying;
+          }
+        }
+      } else for (const c of cands.slice(0, 6)) {
         const r = E.buyListing(g, parcels, c.l.bbl, B.prod(c), B.lev, Math.round(c.l.ask * 0.97));
         if (!r.err && r.s.holdings[c.l.bbl]) purchases++;
         if (!r.err) { g = r.s; break; }
@@ -202,7 +210,7 @@ function run(botName, seed) {
           const plan = E.planDevelopment(g, parcels, bbl, use, fl, 0.6, m % 2 ? "gmp" : "costplus");
           if (!plan || plan.commitment === 0 || plan.equityAtClose > g.cash * 0.5) continue;
           const r = E.startDevelopment(g, parcels, bbl, use, fl, 0.6, m % 2 ? "gmp" : "costplus");
-          if (!r.err) { g = r.s; break; }
+          if (!r.err) { started++; g = r.s; break; }
         }
         break;
       }
@@ -256,7 +264,7 @@ function run(botName, seed) {
     }
     for (const v of checkInvariants(E, g, parcels)) record(botName, seed, g.month, v);
   }
-  console.log({botName,seed,reached:g.month,purchases});
+  console.log({botName,seed,reached:g.month,purchases,started});
   if (!purchases) record(botName,seed,g.month,{code:"coverage",where:"purchase",detail:"no listing acquired"});
 }
 

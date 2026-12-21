@@ -121,6 +121,13 @@ console.log("\nTHE CREDITORS' SEIZURE — a third party only over the claim; oth
 // can buy draws a room bidding its full mark, and putting every firm under
 // stress does not empty a room for a month, as a firm's arrears clock resets
 // once its account is back over zero.)
+/** A basis no sale can show a gain over, at an unchanged mark (an unappraised deed is marked off its basis). */
+function noGain(g, h) {
+  const mark = E.ownedHoldingValue(g, parcels, h);
+  h.costBasis = Math.round(h.costBasis * 3);
+  h.yrApprV = Math.round(mark); h.yrApprY = Math.floor(g.month / 12);
+  E.touched(g);
+}
 function buyLet(g, n, product) {
   const got = [];
   const cands = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))
@@ -140,7 +147,7 @@ function buyLet(g, n, product) {
       // and occupied marks can differ by millions. The remaining inputs
       // match the low-debt fixture, before either trial month is played.
       const b=x.l.bbl, candidate=clone(r.s), h=candidate.holdings[b];
-      h.costBasis=Math.round(h.costBasis*3); // same tax fixture as run()
+      noGain(candidate,h); // same tax fixture as run()
       candidate.cash=-150_000;
       const mark=E.ownedHoldingValue(candidate,parcels,h);
       const claim=Math.round(0.2*mark)+150_000;
@@ -168,7 +175,7 @@ const conserves = (a, b) => (b.cash - a.cash) - (bookTot(b) - bookTot(a)) - ((b.
     const run = (lienOf) => {
       const g = clone(gb);
       const h = g.holdings[bbl];
-      h.costBasis = Math.round(h.costBasis * 3);   // no gain: the sale's own tax is not the subject here
+      noGain(g, h);   // the sale's own tax is not the subject here
       g.cash = -150_000;
       const mark = E.ownedHoldingValue(g, parcels, h);
       h.loan.balance = h.loan.principal = Math.round(lienOf(mark));
@@ -217,7 +224,9 @@ const conserves = (a, b) => (b.cash - a.cash) - (bookTot(b) - bookTot(a)) - ((b.
         check(!r.comp, `(ii) no comp printed: nothing traded at arm's length (${r.comp ? `${r.comp.buyer} at ${K(r.comp.price)}` : "none"})`);
         check(/credit bid/.test(r.news), `(ii) the news says so (${r.news.slice(0, 160)})`);
         const d = r.x.cash - r.c.cash;
-        check(Math.abs(d + r.deposits) <= 2, `(ii) no surplus and no cash from the borrower beyond the deposits that go with the deed (${K(d)}; deposits ${K(-r.deposits)})`);
+        // the deposits held at the month's end: a tenant that left during it took its own back in both worlds
+        const left = depAll(r.c);
+        check(Math.abs(d + left) <= 2, `(ii) no surplus and no cash from the borrower beyond the deposits that go with the deed (${K(d)}; deposits ${K(-left)})`);
         const inv = E.checkInvariants(r.x, parcels);
         check(inv.length === 0, `(ii) invariants hold${inv.length ? ` — ${inv.slice(0, 2).map((v) => v.code ?? v).join("; ")}` : ""}`);
         check(Math.abs(conserves(r.seize, r.x)) <= 2, `(ii) the month conserves cash (residual ${Math.round(conserves(r.seize, r.x))})`);

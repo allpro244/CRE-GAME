@@ -62,6 +62,8 @@ console.log("\nF1 — permanent paper has no LTV maintenance test\n");
 {
   const s = breachedOn("agencyFixed");
   const h = s.holdings[B];
+  // A strong year behind it: with the grace period off, the coverage test would otherwise read one month.
+  h.noi12 = Array(11).fill(Math.round(h.loan.monthlyPmt * 2));
   check(!E.ltvTested(h.loan), "agency paper is flagged as LTV-at-origination only");
   const l0 = E.ltv(rec(s, parcels, B), s, h, parcels);
   const d0 = E.dscr(rec(s, parcels, B), s, h);
@@ -168,6 +170,9 @@ const live = (s) => { const t = structuredClone(s); if (t.loc) { delete t.loc.re
   check(lim <= cap + 1, `levered: limit ${K(lim)} <= 60% x ${K(b.gav)} - ${K(b.debt)} of debt = ${K(cap)}`);
   // the same book with its own cash spent: the deed alone is the base
   const dry = structuredClone(lev); dry.cash = 50_000;
+  // ...and the note at 65% of it, past the covenant whatever this seed's desk advanced
+  dry.holdings[B].loan.balance = Math.round(0.65 * base(dry).gav);
+  E.touched(dry);
   const bd = base(dry);
   check(bd.debt > LOC_LTV * bd.gav && E.locLimit(dry, parcels) === 0,
     `levered at ${(100 * bd.debt / bd.gav).toFixed(0)}% with the cash spent: no line (was 60% of net worth on top of the mortgage)`);

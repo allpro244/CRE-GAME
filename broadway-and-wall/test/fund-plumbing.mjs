@@ -261,17 +261,20 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
         const l=E.listForSale(source.g,parcels,b,1,"quiet");
         if(l.err)continue;
         const t=l.s, rec=E.resolveRec(parcels,t,b);
-        const firm=E.livingRivals(t).find(r=>!r.stressMs && E.rivalCanClose(t,parcels,{...r,cash:r.cash+1e8},rec,2_000_000));
-        if(firm){sale={b,t,firm};console.log("deposit sale fixture",seed,b);break;}
+        // the deed's own mark, then what a firm would close at below it
+        const mark=E.ownedHoldingValue(t,parcels,t.holdings[b]);
+        const [price,firm]=[1,0.85,0.7,0.55].map(f=>Math.round(mark*f)).map(p=>
+          [p,E.livingRivals(t).find(r=>!r.stressMs && E.rivalCanClose(t,parcels,{...r,cash:r.cash+1e8},rec,p))]).find(x=>x[1])??[];
+        if(firm){sale={b,t,firm,price};console.log("deposit sale fixture",seed,b);break;}
       }
       if(sale)break;
     }
-    ok("a real buyer underwrote a deed carrying deposits at $2M",!!sale);
+    ok("a real buyer underwrote a deed carrying deposits",!!sale,sale?M(sale.price):"none");
     if(sale){
-      const {b,t,firm}=sale;
+      const {b,t,firm,price}=sale;
       firm.cash+=1e8;
-      t.holdings[b].sale.offer={price:2_000_000,expiresM:t.month+2,from:firm.name};
-      const px = E.saleProceedsToSeller(t, parcels, t.holdings[b], 2_000_000);
+      t.holdings[b].sale.offer={price,expiresM:t.month+2,from:firm.name};
+      const px = E.saleProceedsToSeller(t, parcels, t.holdings[b], price);
       const dep = E.depositsOn(t.holdings[b]);
       const a = E.acceptSaleOffer(t, parcels, b);
       ok("a fund deed's sale hands its deposits over from the vehicle, not the sponsor",

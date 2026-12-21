@@ -468,7 +468,13 @@ func _update() -> void:
 	# Use a wider filter as the beam diffuses. Keep the full receiver
 	# offset on low-slope roofs and paving at city-camera distances.
 	sun.shadow_blur = [0.8, 1.2, 1.5][tier] + 0.48*dull
-	sun.shadow_opacity = 1.0 - dull * 0.7
+	# A solid cloud deck removes the sharp solar shadow before it
+	# removes all directional light. Spread part of the remaining beam
+	# over the sky so north and south faces converge under heavy cloud.
+	var deck := smoothstep(0.78,0.96,_cover)
+	var scattered := sun.light_energy*0.50*deck
+	sun.light_energy -= scattered
+	sun.shadow_opacity = (1.0 - dull * 0.7)*(1.0 - 0.82*deck)
 
 	# ambient: the whole dome lights the shade, not the deep zenith alone (half horizon,
 	# so shade is blue-grey, not ink). Near sunset the shade leans to the blue zenith,
@@ -497,6 +503,8 @@ func _update() -> void:
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	env.ambient_light_energy = (1.66 if indirect else 1.85) * (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light)
 	env.ambient_light_energy *= 1.0 - 0.17 * raking_sun
+	# The hemispheric mean of the positive cosine is one half.
+	env.ambient_light_energy += 0.5*scattered
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy

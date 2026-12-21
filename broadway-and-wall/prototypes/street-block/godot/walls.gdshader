@@ -156,7 +156,7 @@ float roller_fraction(float r) {
 	return step(0.25, fract(r * 3.7)) * (bh < 0.3 ? 0.08 + bh : (bh < 0.8 ? 0.3 + 0.5 * bh : 0.95));
 }
 
-Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa, bool workplace) {
+Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, float fh, float r, bool lit, bool office, vec4 fd, vec3 frame, float px, float py, float fw, bool blinds, float fres, float wear, float aa, bool workplace, float room_detail, float sky_access) {
 	Surf s;
 	s.nm = vec3(0.5, 0.5, 1.0); s.ao = 1.0;
 	vec2 gl = g - lo;
@@ -251,8 +251,11 @@ Surf glass_pane(float lamp_share, vec2 g, vec2 lo, vec2 hi, vec3 d, float bw, fl
 	// Unresolved bays use the same mean response as the distant facade.
 	vec3 daylight = vec3(mix(0.11 + 0.08*r, 0.56, near));
 	vec3 backing = min(inside, vec3(0.78)) * mix(0.62, 1.0, near);
-	vec3 bounce = vec3(0.085,0.098,0.112) * mix(daylight, backing, 0.72 * aa);
-	if (workplace) bounce += (backing-vec3(0.045))*0.16*aa*(1.0-near);
+	// Slats disappear before the room box and blind hem do. Use the
+	// same skylight and room mean as the filtered opening at distance.
+	vec3 sky = vec3(0.085,0.098,0.112) + vec3(0.245,0.26,0.28)*sky_access;
+	vec3 bounce = sky * mix(daylight, backing, 0.72 * room_detail);
+	if (workplace) bounce += (backing-vec3(0.045))*0.16*room_detail*(1.0-near);
 	s.emi = mix(max(bounce,vec3(0.0)) * (1.0 - fres) * (1.0 - cov) * (0.5 + 0.5*rec), s.emi, lamp_share);
 	// A close shade catches diffuse light. Tint the reflected pane
 	// independently, leaving metal bars, night lighting and factory glass alone.
@@ -334,6 +337,7 @@ struct Ctx {
 	bool office_use;
 	float lamp_share;
 	float sky_access;
+	float room_detail;
 	int ornament;
 	vec2 m; float len; float top; float fh; float b; float n; float cell; float px; float py; float fl; float fv;
 	float hw; float y0; float y1; float r; float seed; float wear; vec3 d; float fres; float jit;
@@ -1606,7 +1610,7 @@ vec3 transmitted(Ctx c, vec3 inside, float lit) {
 	vec3 sky = vec3(0.085,0.098,0.112) + vec3(0.245,0.26,0.28)*c.sky_access;
 	vec3 light = mix(sky, mix(vec3(0.068,0.077,0.083), lamp, lit), c.lamp_share);
 	if (c.office_use) {
-		float close_view = (1.0-c.lamp_share)*c.aa;
+		float close_view = (1.0-c.lamp_share)*c.room_detail;
 		light += vec3(0.17,0.155,0.145)*close_view;
 	}
 	return light * inside * (1.0 - c.fres);
@@ -2092,7 +2096,7 @@ Surf storey(Ctx c, Surf S) {
 	bool office = c.office_use || (c.kind >= K_RIBBON && c.kind != K_CLAP && c.kind != K_STUCCO && c.kind != K_TUDOR && c.kind != K_TERRA && c.kind != K_ROMAN && c.kind != K_MILL);
 	float pxn = c.FB.y; float pyn = c.FB.z;
 	if (c.shape == W_CHICAGO) pxn = 3.0;
-	Surf s = glass_pane(c.lamp_share, g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa, c.office_use);
+	Surf s = glass_pane(c.lamp_share, g, vec2(-hw, y0), vec2(hw, y1), c.d, c.b, fh, c.r, lit, office, c.FD, c.frame, pxn, pyn, 0.055, !c.unobstructed && c.kind != K_SHED && c.kind != K_DAYLIGHT && c.kind != K_MILL, c.fres, c.wear, c.aa, c.office_use, c.room_detail, c.sky_access);
 	if (c.ornament>0 && c.fl>=1.0) {
 		// Recessed sashes, a meeting rail and a cool reflected sky at the window head.
 		vec2 uv=(g-vec2(-hw,y0))/vec2(2.0*hw,y1-y0);
@@ -2374,7 +2378,7 @@ Surf detail(Ctx c, Surf S) {
 			float mx = (fract(c.m.x / mu) - 0.5) * mu;
 			vec2 g = vec2(mx, c.py) + c.d.xy / c.d.z * 0.1;
 			bool lit = hash(vec2(floor(c.m.x / 3.0) + c.seed * 9.0, c.fl)) < c.occ && c.lit_floor;
-			return glass_pane(c.lamp_share, g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa, c.office_use);
+			return glass_pane(c.lamp_share, g, vec2(-mu * 0.5, c.y0), vec2(mu * 0.5, c.y1), c.d, mu * 3.0, c.fh, c.r, lit, true, c.FD, c.frame, 1.0, 1.0, 0.03, true, c.fres, c.wear, c.aa, c.office_use, c.room_detail, c.sky_access);
 		}
 		return wall_between(c, S, vec2(c.px, c.py));
 	}
@@ -2508,7 +2512,20 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	// its wall. Keep a stable per-roof value across the whole image.
 	float roof_value = clamp(0.20+0.52*lum(wall),0.23,0.49);
 	vec3 albedo = mix(wall,roof_value*vec3(1.02,1.0,0.96),roof_share);
-	float lit = district_clear*diffuse*mix(0.16,1.0,exposure);
+	// Sample the sun path from the reflected hit, not the viewing pane.
+	// One soft blocker on detailed faces, no additional ray march.
+	float visibility = mix(0.16,1.0,exposure);
+	if (detailed && district_clear*diffuse>0.01) {
+		float run = max(19.0,cell*3.0);
+		vec2 sample_uv = uv + sun*run/extent;
+		if (all(greaterThanEqual(sample_uv,vec2(0.0))) && all(lessThanEqual(sample_uv,vec2(1.0)))) {
+			float above = textureLod(city_heights,sample_uv,0.0).r-hit_y-run*district_sun.y;
+			float penumbra = max(4.0,cell);
+			float occlusion = smoothstep(-penumbra,penumbra,above);
+			visibility = mix(0.48,1.0,exposure)*(1.0-0.84*occlusion);
+		}
+	}
+	float lit = district_clear*diffuse*visibility;
 	vec3 fill = district_horizon * (0.055 + 0.68*albedo) * mix(0.38,1.0,openness);
 	vec3 sunlight = mix(vec3(1.0,0.66,0.39),vec3(1.0,0.94,0.85),smoothstep(0.04,0.58,district_sun.y));
 	vec3 daylight = 3.05*sunlight*lit*albedo;
@@ -2535,7 +2552,13 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		float w = clamp(0.25+0.35*blur_m,0.25,0.85);
 		vec2 lights = 1.0-smoothstep(vec2(hw-w),vec2(hw+w),bay);
 		float window = (1.0-smoothstep(hh-w,hh+w,row))*dot(lights,face*face);
+		// Group shades in pairs on the reflected building's own grid.
+		vec2 suites = floor(plan/(2.0*pitch));
+		float floor_id = floor(hit_y/floor_pitch);
+		vec2 shades = vec2(hash(vec2(suites.x,floor_id)),hash(vec2(suites.y,floor_id)));
+		float roller = dot(shades,face*face);
 		vec3 reflected_window = district_horizon*mix(0.038,0.17,exposure);
+		reflected_window *= 1.0 + (roller-0.5)*0.54*detail;
 		daylight *= 1.0-0.86*window*detail;
 		fill = mix(fill,reflected_window,0.82*window*detail);
 	}
@@ -2723,11 +2746,13 @@ void fragment() {
 	// The forward horizon includes both the alley and the opposite block.
 	// Side samples let sky into corners at intersections. Skip the field on
 	// lower presets, and never treat one coarse map texel as a whole street.
-	float shade = 1.0-smoothstep(-0.25,0.44,dot(face_normal,district_sun));
-	float daylight = smoothstep(0.06,0.52,district_sun.y)*district_mix;
+	// Under cloud the sky supplies light from both sides of the street.
+	// Reflection probes control the specular blend, never room exposure.
+	float shade = mix(0.68,1.0-smoothstep(-0.25,0.44,dot(face_normal,district_sun)),district_clear);
+	float daylight = smoothstep(0.06,0.52,district_sun.y);
 	float exposure = smoothstep(0.0,32.0,m.y);
 	float blocked = 0.0;
-	if (daylight>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0) {
+	if (daylight>0.0 && district_mix>0.0 && field_bounds.z>0.0 && field_bounds.w>0.0) {
 		vec3 pos = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
 		vec2 origin = vec2(pos.x,-pos.z)-field_bounds.xy;
 		vec2 across = vec2(face_normal.x,-face_normal.z);
@@ -2742,7 +2767,8 @@ void fragment() {
 		}
 		exposure = mix(smoothstep(0.0,32.0,pos.y),1.0-max(blocked,0.45*forward),0.55);
 	}
-	c.sky_access = daylight*mix(0.48,1.0,exposure)*mix(0.48,1.0,shade);
+	float sky_view = mix(0.40,1.0,exposure);
+	c.sky_access = daylight*sky_view*mix(0.55,0.94,shade);
 
 	// Filter along the wall and up it independently. A foreshortened
 	// side elevation still resolves the full vertical rhythm of the floors.
@@ -2752,6 +2778,7 @@ void fragment() {
 	float far = smoothstep(0.07, 0.16, fw);
 	// A suite stays readable well after a narrow pressure cap disappears.
 	float room_far = smoothstep(0.12,0.41,fw);
+	c.room_detail = 1.0-room_far;
 	c.aa = 1.0 - smoothstep(0.012, 0.035, fw);   // stripes finer than a few cm fade before they alias   // past this the window detail aliases: antialiased windows take over
 
 	c.fl = floor(m.y / c.fh);
@@ -2924,11 +2951,19 @@ void fragment() {
 			// transmitted light only, never a white diffuse reflection patch.
 			float drop = c.unobstructed ? 0.0 : roller_fraction(c.r);
 			float edge = mix(c.y1,c.y0,drop);
-			float blind = step(0.001,drop)*smoothstep(-0.5*pixel_y,0.5*pixel_y,c.py-edge);
+			float roller_y = c.py+clamp(0.085*c.d.y/c.d.z,-0.25,0.25)-edge;
+			float blind = step(0.001,drop)*smoothstep(-0.5*pixel_y,0.5*pixel_y,roller_y);
 			blind = c.unobstructed ? 0.0 : mix(blind,0.4,avg);
 			float lit_room = c.lit_floor && c.r < c.occ ? 1.0 : 0.0;
 			float light_share = mix(lit_room,c.occ*(0.55+0.4*c.occ),avg);
-			room_light = transmitted(c,vec3(mix(0.12,0.55,blind)),light_share);
+			// Open rooms recede behind the glass. Keep the shadow of the head
+			// even after the close ray has faded into a filtered rectangle.
+			float vertical = clamp((c.py-c.y0)/max(0.01,c.y1-c.y0),0.0,1.0);
+			float room_mean = mix(0.052,0.155,c.r);
+			room_mean *= mix(1.12,0.54,smoothstep(0.32,1.0,vertical));
+			room_mean = mix(room_mean,0.095,avg);
+			vec3 shade_cloth = vec3(0.51,0.49,0.45);
+			room_light = transmitted(c,mix(vec3(room_mean),shade_cloth,blind),light_share);
 			g = FD.rgb * mix(0.25,c.office_use ? 0.225 : 0.18,blind);
 		}
 		// At map distance the close reveal geometry is smaller than a
@@ -3341,6 +3376,14 @@ void fragment() {
 			RADIANCE = vec4(incident,weight*glass*smoothstep(14.0,28.0,top));
 		}
 	}
+	// The clear glass in punched openings also attenuates transmitted
+	// light. Model two passes for sky and one for lamps. Apply it to
+	// the integrated signal, including partial coverage at map zoom.
+	bool ordinary = !factory && c.ornament==0 && c.body && m.y>=gfh;
+	if (ordinary && !avenue && c.kind!=K_MIDC && c.kind!=K_CURTAIN && c.kind!=K_FINS && c.kind!=K_DIAGRID) {
+		vec3 tau = vec3(0.70,0.75,0.77);
+		R.emi *= tau*mix(tau,vec3(1.0),c.lamp_share);
+	}
 	// The underside of a reveal catches warm paving bounce while
 	// the upper floors pick up more cool sky. Leave polished glass alone.
 	float diffuse = (1.0-R.metal)*smoothstep(0.13,0.44,R.rough);
@@ -3352,8 +3395,9 @@ void fragment() {
 	float shelter = canyon_strength*blocked;
 	// Compatibility converts EMISSION from sRGB. Transmitted daylight is
 	// already linear, just like the reflection in RADIANCE.
-	if (OUTPUT_IS_SRGB && c.body && m.y>=gfh &&
-			(c.kind==K_CURTAIN || c.kind==K_FINS || c.kind==K_DIAGRID || avenue)) {
+	// Encode after blending near and far windows, including partially
+	// covered edges. Preserve authored signs, factory and lobby lighting.
+	if (OUTPUT_IS_SRGB && ordinary) {
 		vec3 e = max(R.emi,vec3(0.0));
 		R.emi = mix(12.92*e,1.055*pow(e,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),e));
 	}

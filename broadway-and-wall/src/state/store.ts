@@ -55,7 +55,7 @@ import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction } from "@/state/nativeActions";
-import { pendingNativeReads } from "@/state/nativeReads";
+import { holdReadsForMonth, pendingNativeReads } from "@/state/nativeReads";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
@@ -715,7 +715,7 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   for (;;) {
     tickStart();
     try {
-      ticked = await monthOffThread(game, parcels, bbls, adjacency);
+      ticked = await monthOffThread(game, parcels, bbls, adjacency, holdReadsForMonth);
     } finally {
       tickEnd();
     }

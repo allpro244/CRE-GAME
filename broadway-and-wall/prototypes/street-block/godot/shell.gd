@@ -244,10 +244,13 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				walk_keys.clear()
 		"phase":
 			# the game's own start flow: the status text goes once play starts
-			if str(m.get("phase", "")) == "playing":
+			var phase := str(m.get("phase", ""))
+			if phase == "playing":
 				status.text = ""
+			_rest_view(phase != "playing" and world == null)
 		"clear":
 			_clear_city()
+			_rest_view(true)
 		"pause":
 			paused = bool(m.get("on", false))
 			_apply_pause()
@@ -328,6 +331,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"graphics":
 			# the game's Graphics setting (step 4, light): city.gd apply_graphics
 			apply_graphics(str(m.get("q", "")), m.get("overrides", {}))
+			if resting: _rest_view(true)
 		"toggleFullscreen":
 			toggle_fullscreen()
 		"display":
@@ -775,6 +779,8 @@ func _apply_city(payload: Dictionary) -> void:
 	C = payload
 	parcel_mid = {}
 	proj_key = ""
+	resting = false   # (apply_tier below gives the view its screen buffers back)
+	get_viewport().disable_3d = false
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build(payload)
@@ -823,6 +829,8 @@ func _apply_city(payload: Dictionary) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+	if _flag("--mem"):   # where the memory is, once the city has been drawn
+		get_tree().create_timer(3.0).timeout.connect(func(): preload("res://mem.gd").report(self, "city"))
 
 
 # {t:"signs-d"}: set the changed buildings' items, drop the gone ones, take the page's order when it moved
@@ -850,6 +858,31 @@ func _signs_delta(m: Dictionary) -> void:
 			if by.has(b): kept.append(by[b])
 		sign_items = kept
 	if life: life.set_signs(sign_items, changed)
+
+
+# The page's start screen covers the whole window until a town stands. The 3D view behind it draws nothing then and
+# keeps none of a city's screen buffers, light volumes and shadow map (~900 MB at 2560x1440 with the highest look);
+# the chosen look takes them back before the town's first frame.
+var resting := false
+func _rest_view(on: bool) -> void:
+	var was := resting
+	resting = on
+	var vp := get_viewport()
+	if not on:
+		if was:
+			vp.disable_3d = false
+			apply_tier(tier)
+		return
+	var chosen := tier
+	vp.disable_3d = false
+	apply_tier(0)
+	tier = chosen
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.scaling_3d_scale = 0.25
+	RenderingServer.directional_shadow_atlas_set_size(256, true)
+	# (an effect's buffers go with the next frame drawn without it)
+	await RenderingServer.frame_post_draw
+	if resting: vp.disable_3d = true
 
 
 # back to the game's menu: the town goes (the next run sends its own, even the same one)

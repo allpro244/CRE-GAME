@@ -48,10 +48,10 @@ void fragment() {
 		if (prof == 1) {
 			shade = mix(0.55,1.0,profile_fill(u.x/0.17,0.6,fw/0.17));
 		} else if (prof == 3) {
-			float b = fract(u.x / 1.2);
-			bool br = b < 0.22;
-			shade = br ? (b < 0.03 || b > 0.19 ? 0.6 : 1.12) : 0.82;
-			if (!br && abs(fract(y / 0.4) - 0.5) > 0.42) shade = 0.7;   // the panel's moulded edge
+			float bracket = profile_fill(u.x/1.2,0.22,fw/1.2);
+			float inner = profile_fill(u.x/1.2-0.03,0.16,fw/1.2);
+			float mould = profile_fill(y/0.4+0.08,0.16,fy/0.4);
+			shade = mix(0.82-0.12*mould,0.60,bracket)+0.52*inner;
 		} else if (prof == 4) {
 			float l = y/0.12;
 			shade = 1.0-0.30*profile_fill(l,0.18,fy/0.12)+0.12*profile_fill(-l,0.15,fy/0.12);
@@ -78,8 +78,7 @@ void fragment() {
 		float pitch = fins ? 0.154 : 0.244;
 		float run = fins ? u.x : u.y;
 		float width = fins ? fw : fy;
-		float blade = smoothstep(0.13,0.25,fract(run/pitch))*(1.0-smoothstep(0.54,0.65,fract(run/pitch)));
-		blade = mix(blade,0.405,smoothstep(0.24,0.65,width/pitch));
+		float blade = profile_fill(run/pitch-0.19,0.405,max(0.115,width/pitch));
 		float seam = abs(fract(u.x*0.5+0.5)-0.5)*2.0;
 		float rail = clamp((0.06-seam)/fw+0.5,0.0,1.0)-clamp((-0.06-seam)/fw+0.5,0.0,1.0);
 		rail = mix(rail,0.06,smoothstep(0.6,1.3,fw));

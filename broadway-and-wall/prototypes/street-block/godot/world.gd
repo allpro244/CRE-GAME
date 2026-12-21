@@ -1316,6 +1316,26 @@ func _finish(part: String, at: Vector3, t: Vector2, width := 1.0, height := 1.0,
 	if not finish_batch.has(part): finish_batch[part]=[]
 	finish_batch[part].append([Transform3D(basis,at),tint])
 
+# Hold facade profiles a little longer under magnification. One
+# hysteretic step per lens switch avoids re-batching as the eye moves.
+var long_lens := false
+
+func set_detail_lens(degrees: float) -> void:
+	var narrow := degrees < (52.0 if long_lens else 42.0)
+	if narrow == long_lens: return
+	long_lens = narrow
+	if finish_quality in ["low","medium"]: return
+	for chunk in chunks.values():
+		for node in chunk.get_children():
+			if node.has_meta("lens_reach"):
+				_apply_detail_range(node)
+
+
+func _apply_detail_range(node: MultiMeshInstance3D) -> void:
+	var reach: Vector2 = node.get_meta("lens_reach")
+	node.visibility_range_end = reach.y if long_lens else reach.x
+
+
 func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
@@ -1348,6 +1368,13 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	node.visible = reach>0.0 and not (garden and finish_winter)
 	node.visibility_range_end = maxf(1.0,reach*(0.62 if fine else 1.0))
 	node.visibility_range_end_margin = 3.0
+	# Focus on street-facing relief and large window surrounds.
+	# Do not multiply the visibility of gardens or individual fittings.
+	if part in ["ParkCase","GridReveal","VaultLiner","PetalSill","RoofFins","RoofVent","FacetFin","BronzeCap","PW1","PW2","PW3","PW4","PW5","PW6","PWStile1","PWLintel7","PWLoggia8","PWGallery8","ORNIronArch","ORNIronGallery","ORNBayardTracery"]:
+		var base := node.visibility_range_end
+		var extra := minf(170.0,0.75*reach)
+		node.set_meta("lens_reach",Vector2(base,base+extra))
+		_apply_detail_range(node)
 
 func set_finish_quality(quality: String, winter: bool) -> void:
 	if quality==finish_quality and winter==finish_winter: return

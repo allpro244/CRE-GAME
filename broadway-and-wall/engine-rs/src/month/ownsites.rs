@@ -187,7 +187,7 @@ pub fn review_own_sites(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize) {
     };
     super::firmops::js_sort_by(&mut reposq, |a, b| { let d = b.rank - a.rank; if d != 0.0 && !d.is_nan() { d } else if a.bbl < b.bbl { -1.0 } else { 1.0 } });
     for x in &reposq {
-        let deployable = { let town = Town::new(s, p); super::position::position_of(s, Some(&town), &s.rivals[ri]).deployable };
+        let deployable = { let town = Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };
         if x.spend > deployable { back(s, &x.bbl, &was); continue; }
         let draw = super::cityjobs::line_draw_for(s, ri, x.spend);
         if s.rivals[ri].cash.0 + draw < x.spend { back(s, &x.bbl, &was); continue; }
@@ -211,7 +211,7 @@ pub fn review_own_sites(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize) {
         let pitch = super::claimjob::deal_pitch(plan);
         let deal = super::investors::deal_partners(s, ri, plan.equity, pitch);
         let share = deal.g;
-        let deployable = { let town = Town::new(s, p); super::position::position_of(s, Some(&town), &s.rivals[ri]).deployable };
+        let deployable = { let town = Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };
         if plan.equity * share > deployable {
             if sells && x.net > x.alt && x.ask > 0.0 && !listed.contains(&x.bbl) {
                 let r = s.rivals[ri].clone();

@@ -723,6 +723,12 @@ pub fn box_admits(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealV
     let g = building_gate(s, &m, rec, v, o, false);
     g.holds || g.repos || g.converts || g.builds || g.occupies
 }
+pub(super) fn market_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord) -> Option<DealView> {
+    if s.holdings.get(&rec.bbl).is_some() { panic!("not ported: value.ts ownedHoldingValueFromRec (planValues with no view, on a deed of yours)"); }
+    let mark = super::tape::market_appraisal_as(s, lp, rec, &rec.bbl, None);
+    dealview::deal_view(s, lp, rec, &rec.bbl, mark, None, None, false, false, false, false)
+}
+
 pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>, o: &PlanOpts, income: bool, lot: Option<&Lot>) -> Vec<PlanValue> {
     let m = mind::mind_of(s, r);
     let mut out: Vec<PlanValue> = Vec::new();
@@ -759,11 +765,9 @@ pub fn plan_values(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&Deal
     let v = match v {
         Some(v) => v,
         None => {
-            if s.holdings.get(&rec.bbl).is_some() { panic!("not ported: value.ts ownedHoldingValueFromRec (planValues with no view, on a deed of yours)"); }
             let mk = super::land::market_of(&s.econ);
             let lp = value::LandPx::new(&s.econ, mk.as_ref());
-            let mark = super::tape::market_appraisal_as(s, &lp, rec, &rec.bbl, None);
-            read_v = dealview::deal_view(s, &lp, rec, &rec.bbl, mark, None, None, false, false, false, false);
+            read_v = market_view(s, &lp, rec);
             match read_v.as_ref() { Some(v) => v, None => return out }
         }
     };

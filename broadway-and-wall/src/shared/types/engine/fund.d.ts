@@ -94,7 +94,7 @@ export interface PlayerFund {
     cash: number;
     /** Cumulative capital called (LP + GP). */
     called: number;
-    /** Cumulative distributions to LPs (ex-promote). */
+    /** Cumulative distributions to all partners (ex-promote). */
     distributed: number;
     /** Promote paid to GP to date. */
     promotePaid: number;
@@ -102,6 +102,12 @@ export interface PlayerFund {
     prefAccrued: number;
     /** Contributed capital already returned, LP and GP alike. Promote waits for all of it. */
     capReturned?: number;
+    /** Sponsor portion of capReturned. Further calls are entirely LP money. */
+    gpCapReturned?: number;
+    /** Sponsor portion of unpaid preferred return, accrued on outstanding principal. */
+    gpPrefAccrued?: number;
+    /** Outside investor receipts, including distributions in kind. */
+    lpDistributed?: number;
     investEndM: number;
     lifeEndM: number;
     pref: number;
@@ -357,8 +363,8 @@ export declare function waterfall(f: PlayerFund, amount: number): {
 };
 /**
  * THE SPONSOR'S SHARE OF THE VEHICLE'S CAPITAL — its co-invest over all the
- * capital called. The waterfall pays the co-invest pro rata on every tier
- * below the promote at this fraction, and a pass-through vehicle allocates
+ * capital called. Residual profits use this fraction. Principal and pref
+ * follow the individual unpaid balances. A pass-through vehicle allocates
  * its taxable income and gains to the sponsor at the same fraction (the
  * LPs' shares are taxed on their own returns, off this book).
  */

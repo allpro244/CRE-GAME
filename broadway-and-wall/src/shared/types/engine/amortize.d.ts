@@ -17,12 +17,6 @@ export interface Amortising {
     originM: number;
     monthlyPmt: number;
 }
-/**
- * RE-CUT THE PAYMENT ON WHAT IS LEFT. Interest-only until `ioUntilM`, then the
- * level payment over the amortisation REMAINING since origination (never less
- * than a year) — which reproduces the schedule a level-payment loan follows
- * through any paydown, cure or reprice. This is the rule tickLoan applies every
- * month; every other path that changes a balance or a coupon now applies the
- * same one, so the payment a news line quotes is the payment that is charged.
- */
+/** Next payment on the end-of-month balance. The last IO cheque is due
+ * on ioUntilM. Only subsequent months consume the quoted amortisation. */
 export declare function recastPayment(loan: Amortising, month: number): number;

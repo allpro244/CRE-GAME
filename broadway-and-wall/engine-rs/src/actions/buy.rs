@@ -224,9 +224,18 @@ fn close_deal(s: &mut GameState, p: &P, bbl: &str, product: &str, lev: f64) -> O
     s.monthReserve = None;
     let b = t.bbl.clone();
     let dep = t.deposit.map_or(0.0, |v| v.0);
-    if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); }
+    // Move earnest money from escrow to cash before underwriting. portfolio_mark
+    // counts both, so leaving it on the talk also inflates the guarantor cap.
+    let cash_before = s.cash;
+    if dep > 0.0 {
+        s.cash = JsNum(cash_before.0 + dep);
+        if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = None; }
+    }
     if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, false, lev, &super::purchase::Opts::default()) {
-        if dep > 0.0 { s.cash = JsNum(s.cash.0 - dep); }
+        if dep > 0.0 {
+            s.cash = cash_before;
+            if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = t.deposit; }
+        }
         return Outcome { err: Some(e), keep: true, ..Outcome::default() };
     }
     if dep > 0.0 { crate::month::fund::log_books(s, "bought", -dep); }

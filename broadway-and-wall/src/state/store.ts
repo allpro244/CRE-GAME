@@ -5,7 +5,8 @@ import { create, type StateCreator } from "zustand";
 import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/shared/engineTypes";
 import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
-import { nativeRestoreCuts } from "@/state/nativeMonth";
+import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
+import { nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
 import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
@@ -547,7 +548,7 @@ interface AppState {
   /** Cut a brand new town on this island at this size and build-out, and play it. */
   startRun: (island: string, size: string, dev: string, cash0?: number, setup?: Partial<GameSetup>, seed?: number) => Promise<void>;
   /** Rebuild the town in a named save and pick the campaign back up. */
-  continueRun: () => Promise<void>;
+  continueRun: (requested?: Resume) => Promise<void>;
   /** From the start menu: open a named save, rebuilding its town (the Continue path, for any slot). */
   openSlot: (slot: string) => Promise<void>;
   newRun: () => void;
@@ -601,13 +602,17 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // to be persisted, so it is decided once.
   const verdict = goalVerdict(next, useStore.getState().parcels);
   if (verdict && next.goal) {
-    next.goal = verdict === "done" ? { ...next.goal, doneM: next.month } : { ...next.goal, failedM: next.month };
-    set({ goalCard: verdict });
+    // The native month's cached text and held state still represent the
+    // pre-verdict snapshot. Give the edited goal its own snapshot too.
+    const goal = verdict === "done" ? { ...next.goal, doneM: next.month } : { ...next.goal, failedM: next.month };
+    next = { ...next, goal };
+    set({ game: next, goalCard: verdict });
   }
   // A sale that closed inside an advance (an accepted bid settling, an
   // exchange completing) gets the same card as one closed by hand.
   const e0 = prev.exits?.length ?? 0, e1 = next.exits?.length ?? 0;
   if (e1 > e0 && !next.exits[e1 - 1].forced) set({ exitCard: { i: e1 - 1 } });
+  return next;
 }
 
 function queueDeliveryCeremony(
@@ -724,11 +729,11 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
   const cash0 = game.cash;
   // A spectator's principal can die; nobody is at the desk, the match goes on.
-  const next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
+  let next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
   set({ game: next, prevForDigest: game });
   // A spectator is not at the desk: no cards about the player's own firm.
   if (!next.spectator) queueDeliveryCeremony(game, next, parcels, set);
-  if (!next.spectator) queueYearReview(game, next, set);
+  if (!next.spectator) next = queueYearReview(game, next, set);
   // Month-close feedback: the single-month Advance used to be silent, so
   // Yr/Skip felt like the only clock that answered. Stamp the new month,
   // cash movement, and the first thing waiting — short enough to read once.
@@ -1421,9 +1426,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         set({ game: r.s, prevForDigest: game });
         // A spectator is not at the desk: no cards about the player's own firm.
         if (!r.s.spectator) queueDeliveryCeremony(game, r.s, parcels, set);
-        if (!r.s.spectator) queueYearReview(game, r.s, set);
-        toast(`${r.reason ? `Stopped after ${r.months} mo: ${r.reason}` : "A year passes."}${recapBit(game, r.s)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
-        void persist(r.s);
+        const reviewed = r.s.spectator ? r.s : queueYearReview(game, r.s, set);
+        toast(`${r.reason ? `Stopped after ${r.months} mo: ${r.reason}` : "A year passes."}${recapBit(game, reviewed)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
+        void persist(reviewed);
       } finally {
         set({ advancing: false });
       }
@@ -1459,9 +1464,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         set({ game: r.s, prevForDigest: game });
         // A spectator is not at the desk: no cards about the player's own firm.
         if (!r.s.spectator) queueDeliveryCeremony(game, r.s, parcels, set);
-        if (!r.s.spectator) queueYearReview(game, r.s, set);
-        toast(`${r.reason ? `${r.months} mo later: ${r.reason}` : "Three quiet years. The town hums along."}${recapBit(game, r.s)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
-        void persist(r.s);
+        const reviewed = r.s.spectator ? r.s : queueYearReview(game, r.s, set);
+        toast(`${r.reason ? `${r.months} mo later: ${r.reason}` : "Three quiet years. The town hums along."}${recapBit(game, reviewed)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
+        void persist(reviewed);
       } finally {
         set({ advancing: false });
       }
@@ -2822,19 +2827,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game } = get();
     if (!game) return;
     if (isIronman(game)) { toast(IRONMAN_MSG, "err"); return; }
-    // a save taken while the month is out would be the month before; and its
-    // stamp is a write the hold would refuse after the file was already written
+    // A save taken while the month is out would be the month before.
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
-    // Stamp the island so Continue / a later load can rebuild the right coast.
-    const stamped: GameState = {
-      ...game,
-      cityIsland: game.cityIsland ?? currentCity(),
-      citySeed: game.citySeed ?? currentSeed(),
-      citySize: game.citySize ?? currentSize(),
-      cityDev: game.cityDev ?? currentDev(),
-    };
-    await saveGame(slot, stamped);
-    set({ game: stamped });
+    // Save the same immutable snapshot as autosave. Re-publishing a stamped
+    // copy after IndexedDB commits would also roll back any intervening action.
+    await saveGame(slot, game);
     await get().refreshSlots();
     toast(`Saved to “${slot}”.`);
   },
@@ -2861,12 +2858,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const savedSeed = saved.citySeed;
     const savedIsland = saved.cityIsland ?? currentCity();
     const here = get().game?.citySeed ?? currentSeed();
-    const hereIsland = currentCity();
+    const hereIsland = get().game?.cityIsland ?? currentCity();
     if (
       (savedSeed !== undefined && savedSeed !== here)
       || savedIsland !== hereIsland
-      // the same seed cut with a different street plan is a different town
-      || (saved.cityPlan ?? 1) !== (get().game?.cityPlan ?? 1)
+      || saved.citySize !== get().game?.citySize
+      || saved.cityDev !== get().game?.cityDev
+      // A missing plan needs independent recovery, even on the same seed.
+      || saved.cityPlan === undefined || saved.cityPlan !== get().game?.cityPlan
       // and so is the same seed with more or fewer parks
       || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
       // and the same seed under the other street generator
@@ -2884,16 +2883,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       location.reload();
       return;
     }
-    // Legacy saves with no seed fall back to the old fit test. BBL ids repeat
-    // across seeds, so this is a weak check and only a fallback — a foreign
-    // save with two holdings can pass it.
-    if (savedSeed === undefined) {
-      // recorded splits are deeds: put their lots in the table before asking (engine/lotsplit.ts)
-      await cutsHere(saved, parcels);
-      const fits = Object.keys(saved.holdings).every((b) => parcels[b])
-        && saved.listings.every((l) => parcels[l.bbl]);
-      if (!fits) { toast("That save was made on a different city — it can't be loaded here.", "err"); return; }
-    }
+    if (!fitsTown(saved, parcels)) { toast("That save was made on a different city — it can't be loaded here.", "err"); return; }
     // The digest snapshot belongs to the campaign that was live before the
     // load — a waterfall diffed across two campaigns would be fiction. The
     // docket snoozes go with it: they are absolute months, and a snooze set
@@ -3014,26 +3004,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         manifest: built.manifest as DataManifest,
         city: built,
       });
-      const g = dealt!;
-      g.cityIsland = island;
-      g.citySeed = seed;
-      g.citySize = size;
-      g.cityDev = dev;
-      g.cityPlan = CITY_PLAN;
-      if (parks) g.cityParks = parks;
-      if (streets) g.cityStreets = streets;
-      // HOW BIG THIS MARKET IS, counted rather than declared. A generated island
-      // announces its scale through the size preset it was cut at; a
-      // written-down city has no preset to read, so the economy sizes rivals
-      // and lender hold caps off the plat itself. See engine/cityscale.ts.
-      g.cityLots = Object.keys(parcels).length;
-      if (pendingGoal.id) g.goal = newGoal(pendingGoal.id, g.month, g);
-      // A NEW FIRM LEASES BY HAND until it says otherwise (owner, 2026-12-01:
-      // "don't automatically start the game on autoleasing"). It was on by
-      // default after a buy-and-hold playthrough lost stabilised buildings to
-      // unanswered renewals (Oct 2026); Leasing → "New buildings join
-      // auto-lease" turns it on, and any deed can be put on it.
-      g.autoLeaseNew = false;
+      const opening = openingState(dealt!, {
+        cityIsland: island, citySeed: seed, citySize: size, cityDev: dev, cityPlan: CITY_PLAN,
+        cityParks: parks ?? "medium", cityStreets: streets ?? "classic", cityLots: Object.keys(parcels).length,
+      });
+      const g = pendingGoal.id ? { ...opening, goal: newGoal(pendingGoal.id, opening.month, opening) } : opening;
       set({ game: g, phase: "playing", building: null, resume: null, yearReviewY: null });
       persist(g);
     } catch (e) {
@@ -3051,12 +3026,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   openSlot: async (slot) => {
     const r = await resumeFromSlot(slot);
     if (!r) { toast("That save wouldn't open.", "err"); return; }
-    set({ resume: r });
-    await get().continueRun();
+    await get().continueRun(r);
   },
 
-  continueRun: async () => {
-    const r = get().resume;
+  continueRun: async (requested) => {
+    const r = requested ?? get().resume;
     if (!r) return;
     set({ phase: "generating", building: islandName(r.island), loadError: null });
     await painted();
@@ -3064,17 +3038,22 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       const raw = await loadGame(r.slot);
       const prepared = raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
-        set({ phase: "menu", building: null, resume: null });
+        set({ phase: "menu", building: null });
         toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That campaign is from an older build and can't be opened.", "err");
         return;
       }
-      const saved = prepared.state;
-      setCity(r.island);
-      setSeed(r.seed, r.island);
-      setSize(r.size, r.island);
-      setDev(r.dev);
-      // an old save is a plan-1 town: rebuild the streets it was played on
-      const { built, parcels } = await buildTown(r.island, r.seed, r.size, r.dev, saved.cityPlan ?? 1, undefined, saved.cityParks, saved.cityStreets);
+      const rebuilt = await rebuildTown(prepared.state,
+        (plan, parks, streets) => buildTown(r.island, r.seed, r.size, r.dev, plan, undefined, parks, streets),
+        async table => {
+          await nativeLaneTown(table, null, 0, (c, a, b, n) => nativeEngine.call(c, a, b, n));
+          return setupRead<GameState["econ"]["baseStock"]>("stockFromParcels", []);
+        });
+      if (!rebuilt) {
+        set({ phase: "menu", building: null });
+        toast("The original street plan couldn't be identified safely. Try an earlier save of this campaign.", "err");
+        return;
+      }
+      const { game: saved, town: { built, parcels } } = rebuilt;
       // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a save holds split lots that the
       // generator does not cut, and its listings and deeds name them. Asked before they were
       // put back, the gate below would refuse a campaign with a split lot on the tape.
@@ -3085,13 +3064,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // catches a generator change that moved the lot lines under an old
       // campaign, which is the one case where continuing would hand back a
       // portfolio of parcels that are not there.
-      const fits = Object.keys(saved.holdings).every((b) => parcels[b])
-        && saved.listings.every((l) => parcels[l.bbl]);
-      if (!fits) {
-        set({ phase: "menu", building: null, resume: null });
+      if (!fitsTown(saved, parcels)) {
+        set({ phase: "menu", building: null });
         toast("That campaign's town no longer builds the same way — it can't be continued.", "err");
         return;
       }
+      setCity(r.island);
+      setSeed(r.seed, r.island);
+      setSize(r.size, r.island);
+      setDev(r.dev, r.island);
       get().setData({
         parcels,
         adjacency: built.adjacency as Adjacency,
@@ -3192,8 +3173,7 @@ export async function bootMenu() {
   if (asked && askedSlot) {
     const r = await resumeFromSlot(askedSlot);
     if (r) {
-      useStore.setState({ resume: r });
-      await useStore.getState().continueRun();
+      await useStore.getState().continueRun(r);
     }
   } else if (asked && resume) {
     await useStore.getState().continueRun();

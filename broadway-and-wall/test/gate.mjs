@@ -11,7 +11,7 @@ const jobs=[
   ["extleak",{SEEDS:"550991,12007",HZ:"300"}],
   ["city-accept",{CITY_SEEDS:"1"}],
   ["invariants",{HORIZON:"120",SEEDS:"1"}],
-  ["vehicles"]
+  ["vehicles"],["town-identity"],["native-gameplay"],["purchase-terms"],["tax-cutoff"],["fund-principal"],["listing-delivery"]
 ];
 if(process.argv.includes("--quick")) jobs.splice(6);
 const env={...process.env,RS_TYPED:typedDir(),RS_QA:qaDir()};

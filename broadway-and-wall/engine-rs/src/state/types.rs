@@ -3153,6 +3153,7 @@ pub struct Holding {
     pub bbl: String,
     pub boughtM: JsNum,
     pub costBasis: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renovationInProgress: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deprTaken: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deprYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub assessed: Option<JsNum>,
@@ -4518,6 +4519,9 @@ pub struct PlayerFund {
     pub promotePaid: JsNum,
     pub prefAccrued: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capReturned: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub gpCapReturned: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub gpPrefAccrued: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpDistributed: Option<JsNum>,
     pub investEndM: JsNum,
     pub lifeEndM: JsNum,
     pub pref: JsNum,
@@ -4633,6 +4637,7 @@ pub struct GameStateFundHistoryItem {
     pub size: JsNum,
     pub called: JsNum,
     pub distributed: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lpDistributed: Option<JsNum>,
     pub gpCommit: JsNum,
 }
 
@@ -8223,6 +8228,7 @@ pub struct PnlYear {
     pub intInc: JsNum,
     pub intExp: JsNum,
     pub depr: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxAdj: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deprFinal: Option<bool>,
     pub jv: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fees: Option<JsNum>,

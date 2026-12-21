@@ -345,9 +345,8 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         if f.floating == Some(true) {
             if let Some(sp) = f.spread { f.ratePct = JsNum(fixed((if f.bench == Some(LoanBench::Short) { short } else { ir }) + sp.0, 2)); }
         }
-        let io = q < f.ioUntilM.0;
-        let years_left = max(1.0, f.amortYears.0 - (q - f.originM.0) / 12.0);
-        f.monthlyPmt = JsNum(facility_pmt(f.balance.0, f.ratePct.0, if io { f.ioUntilM.0 - q } else { 0.0 }, years_left));
+        let (io, years_left) = super::signing::payment_window(q - 1.0, f.originM.0, f.ioUntilM.0, f.amortYears.0);
+        f.monthlyPmt = JsNum(facility_pmt(f.balance.0, f.ratePct.0, max(0.0, f.ioUntilM.0 - (q - 1.0)), years_left));
         let interest = (f.balance.0 * f.ratePct.0) / 100.0 / 12.0;
         (interest, if io { 0.0 } else { max(0.0, min(f.balance.0, f.monthlyPmt.0 - interest)) }, f.monthlyPmt.0)
     };

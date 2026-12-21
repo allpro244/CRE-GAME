@@ -145,28 +145,23 @@ fn settle_income_tax(taxable: f64, carry_in: f64) -> TaxYear {
     TaxYear { sheltered: round(sheltered), carry: round(bank - sheltered), tax: round(taxed * super::tables::INCOME_TAX_RATE) }
 }
 
-/// books.ts closePnlDepreciation: the return just filed replaces the year's accrued depreciation.
-fn close_pnl_depreciation(s: &mut GameState, yr: f64, depr: f64) {
-    if yr < 0.0 { return; }
-    let pnl = s.pnl.get_or_insert_with(Vec::new);
-    if !pnl.iter().any(|x| x.yr.0 == yr) {
-        let z = JsNum(0.0);
-        pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, jv: z, fees: None, taxes: z });
-        super::firmops::js_sort_by(pnl, |a, b| a.yr.0 - b.yr.0);
-        while pnl.len() > 120 { pnl.remove(0); }
+/// Close annual counters before any January transactions. Interest and fees
+/// already hit the P&L as earned. Promote only hits the tax return.
+pub fn open_month(s: &mut GameState) {
+    if s.month.0 % 12.0 == 11.0 {
+        let promote = or0(s.promoteIncomeYr);
+        super::fund::pnl_add(s, "taxAdj", promote);
+        s.promoteIncomeYr = Some(JsNum(0.0));
+        s.feeIncomeYr = Some(JsNum(0.0));
+        s.depositInterestYr = Some(JsNum(0.0));
     }
-    // (types.ts pnlYear: a year shifted off the end is written to a row no longer on the books)
-    if let Some(e) = pnl.iter_mut().find(|x| x.yr.0 == yr) { e.depr = JsNum(round(depr)); e.deprFinal = Some(true); }
+    s.month.0 += 1.0;
 }
 
 /// sim.ts yearEndTax: January's loan scale, the roll on the firm's deeds, and last year's income tax.
 pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let town = Town::new(s, p);
     s.loanScale = Some(JsNum(city_loan_scale(s, p, &town)));
-    let mut taxable = 0.0;
-    let live_fund: Option<PlayerFund> = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
-    let mut fund_taxable = 0.0;
-    let mut firm_depr = 0.0;
     let m = s.month.0;
     let reval = m > 0.0 && m % 12.0 == 0.0 && (m / 12.0) % super::tables::REVAL_YEARS == 0.0;
     let mut snap = lots::TownSnap::new(s, p);
@@ -178,55 +173,19 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let v = if h.groundLeased == Some(true) { credit::owned_holding_value(s, &mut dv, p, &mut snap, &h) }
             else { town.read(s, |lp, _, _| super::value::asset_value(lp, &rec, &s.econ, h.condition.as_str(), h.condIdx.map(|c| c.0)) * super::mark::market_adj(s, &rec)) };
         let assessed = if reval { round(v) } else { h.assessed.map_or(h.costBasis.0, |a| a.0) };
-        // the roll is written before the deed's income is read (its tax line reads it)
         s.holdings.get_mut(&bbl).unwrap().assessed = Some(JsNum(assessed));
-        let h = s.holdings.get(&bbl).unwrap().clone();
-        let noi = credit::owned_holding_noi_yr_from_rec(s, &rec, &h);
-        let loan_int = h.loan.val().map_or(0.0, |l| l.balance.0 * l.ratePct.0 / 100.0);
-        let mezz_int = match h.mezz.as_ref().and_then(|x| x.val()) { Some(z) if z.balance.0 > 0.0 => z.balance.0 * z.ratePct.0 / 100.0, _ => 0.0 };
-        let interest = loan_int + mezz_int;
-        let improvements = town.read(s, |lp, _, _| super::holdertax::depreciable_basis(&rec, lp, h.costBasis.0, v));
-        let life = super::holdertax::depr_life_yrs(rec.class.as_str());
-        let taken = h.deprTaken.map_or(0.0, |d| d.0);
-        let depr = max(0.0, crate::jsnum::min(improvements / life, improvements - taken));
-        {
-            let hm = s.holdings.get_mut(&bbl).unwrap();
-            hm.deprTaken = Some(JsNum(taken + depr));
-            hm.deprYr = Some(JsNum(round(depr)));
-        }
-        let in_fund = credit::fund_purse(s, Some(&h));
-        if !in_fund { firm_depr += depr; }
-        if in_fund { fund_taxable += noi - interest - depr; continue; }
-        let co = super::fund::co_share_on(s, &h);
-        if co > 0.0 {
-            fund_taxable += (noi - interest - depr) * co;
-            taxable += (noi - interest - depr) * (1.0 - co);
-            continue;
-        }
-        if let Some(deal) = s.syndications.as_ref().and_then(|m| m.get(&h.bbl)) {
-            let t = deal.lpCap.0 + deal.gpCap.0;
-            let lp_share = if t > 0.0 { deal.lpCap.0 / t } else { 0.0 };
-            taxable += (noi - interest - depr) * (1.0 - lp_share);
-            continue;
-        }
-        let partner = h.jv.as_ref().map_or(0.0, |j| j.share.0);
-        taxable += (noi - interest) * (1.0 - partner) - depr;
     }
-    if let Some(f) = &live_fund { taxable += fund_taxable * super::fund::gp_capital_share(f); }
-    {
-        let last_yr = m / 12.0 - 1.0;
-        let ga = s.books.iter().find(|b| b.yr.0 == last_yr).map_or(0.0, |b| b.ga.0);
-        let fac_int = match &s.facility { Some(f) if f.balance.0 > 0.0 => f.balance.0 * f.ratePct.0 / 100.0, _ => 0.0 };
-        let loc_int = if s.loc.balance.0 > 0.0 { s.loc.balance.0 * super::pricing::loc_rate(s) / 100.0 } else { 0.0 };
-        taxable -= ga + fac_int + loc_int;
-    }
-    taxable += or0(s.promoteIncomeYr);
-    s.promoteIncomeYr = Some(JsNum(0.0));
-    taxable += or0(s.feeIncomeYr);
-    s.feeIncomeYr = Some(JsNum(0.0));
-    taxable += or0(s.depositInterestYr);
-    s.depositInterestYr = Some(JsNum(0.0));
-    close_pnl_depreciation(s, m / 12.0 - 1.0, firm_depr);
+    // The tax period is closed. January acquisitions, dispositions and debt
+    // changes cannot alter earnings already accrued on last year's deeds.
+    let last_yr = m / 12.0 - 1.0;
+    let taxable = if let Some(e) = s.pnl.as_mut().and_then(|rows| rows.iter_mut().find(|x| x.yr.0 == last_yr)) {
+        e.deprFinal = Some(true);
+        e.noi.0 + e.intInc.0 + or0(e.fees) - e.ga.0 - e.intExp.0 - e.jv.0 - e.depr.0 + or0(e.taxAdj)
+    } else {
+        // Legacy saves without a P&L have no separate interest expense or
+        // depreciation. Use only recorded income and overhead for that year.
+        s.books.iter().find(|b| b.yr.0 == last_yr).map_or(0.0, |b| b.noi.0 + b.interest.0 + or0(b.fees) - b.ga.0)
+    };
     let carry_in = or0(s.taxLossCarry);
     let yr = settle_income_tax(taxable, carry_in);
     let prior_carry = max(0.0, carry_in);
@@ -371,19 +330,48 @@ pub(super) fn outside_share(s: &GameState, h: &Holding) -> f64 {
     super::sale::partner_share(s, h)
 }
 
-/// books.ts stampPnlMonth: the month's accrued interest, the minority's share of it, and a twelfth of the depreciation.
-pub fn stamp_pnl_month(s: &mut GameState) {
-    let (mut int_exp, mut depr, mut jv_int) = (0.0, 0.0, 0.0);
-    for (_, h) in &s.holdings.0 {
-        if credit::fund_purse(s, Some(h)) { continue; }
+/// Pass-through on the fund sleeve only. Direct income less the outside
+/// share is already on the firm's P&L.
+pub(super) fn gp_tax_share(s: &GameState, h: &Holding) -> f64 {
+    let sleeve = if credit::fund_purse(s, Some(h)) { 1.0 } else { super::fund::co_share_on(s, h) };
+    sleeve * s.fund.as_ref().and_then(|f| f.val()).map_or(0.0, super::fund::gp_capital_share)
+}
+
+/// Accrue interest and depreciation on deeds held this month. A sale must
+/// retain those months on the return and recapture only depreciation taken.
+pub fn stamp_pnl_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let (mut int_exp, mut depr, mut jv_int, mut gp_adj) = (0.0, 0.0, 0.0, 0.0);
+    let mut town = None;
+    let mut updates = Vec::new();
+    for (key, h) in &s.holdings.0 {
+        let mut d = 0.0;
+        let t = town.get_or_insert_with(|| Town::new(s, p));
+        if let Some(rec) = t.rec(s, key) {
+            let v = h.yrApprV.map_or(h.costBasis.0, |v| v.0);
+            let basis = t.read(s, |lp, _, _| super::holdertax::depreciable_basis(&rec, lp, h.costBasis.0, v));
+            let annual = basis / super::holdertax::depr_life_yrs(rec.class.as_str());
+            let taken = or0(h.deprTaken);
+            d = (annual / 12.0).min((basis - taken).max(0.0));
+            updates.push((key.clone(), taken + d, annual));
+        }
         let mut i = 0.0;
         if let Some(l) = h.loan.val() { if l.balance.0 > 0.0 { i += (l.balance.0 * l.ratePct.0) / 100.0 / 12.0; } }
         if let Some(z) = h.mezz.as_ref().and_then(|x| x.val()) { if z.balance.0 > 0.0 { i += (z.balance.0 * z.ratePct.0) / 100.0 / 12.0; } }
+        gp_adj -= gp_tax_share(s, h) * (i + d);
+        if credit::fund_purse(s, Some(h)) { continue; }
         int_exp += i;
-        jv_int += i * outside_share(s, h);
-        if s.syndications.as_ref().is_some_and(|x| x.get(&h.bbl).is_some()) { jv_int += (or0(h.deprYr) / 12.0) * outside_share(s, h); }
-        depr += or0(h.deprYr) / 12.0;
+        let outside = outside_share(s, h);
+        jv_int += i * outside;
+        // A sold JV stake has already reduced the deed's basis.
+        if h.jv.is_none() { jv_int += d * outside; }
+        depr += d;
     }
+    for (key, taken, annual) in updates {
+        let h = s.holdings.get_mut(&key).unwrap();
+        h.deprTaken = Some(JsNum(taken));
+        h.deprYr = Some(JsNum(annual));
+    }
+    super::fund::pnl_add(s, "taxAdj", gp_adj);
     if let Some(f) = &s.facility { if f.balance.0 > 0.0 { int_exp += (f.balance.0 * f.ratePct.0) / 100.0 / 12.0; } }
     if s.loc.balance.0 > 0.0 { int_exp += (s.loc.balance.0 * super::pricing::loc_rate(s)) / 100.0 / 12.0; }
     super::fund::pnl_add(s, "intExp", int_exp);

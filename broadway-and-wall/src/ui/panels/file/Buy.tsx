@@ -59,6 +59,7 @@ import { PRODUCTS, STAB_LTV } from "@/shared/debt";
 import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { spendable, locDrawFor } from "@/iface/gen/credit";
 import { cashToClose, closeShort, closeShortLine, pickBuyProduct } from "@/ui/afford";
+import { purchaseFunding, purchaseOffers } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, marketRentFor, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
@@ -74,7 +75,7 @@ import { openViewOn } from "@/ui/deskView";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { annualPayment, ltvCeilingWord, LocSplitHint, useLabel } from "@/ui/panels/shared";
+import { ltvCeilingWord, LocSplitHint, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, priceVerdict } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -1152,12 +1153,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
   const [lev, setLev] = useState(1);
   const [showAll, setShowAll] = useState(false);
   const offerPrice = Math.round(price);
-  const qCache = new Map<string, ReturnType<typeof buyQuote>>();
-  const quoteOf = (id: string) => {
-    let q = qCache.get(id);
-    if (!q) { q = buyQuote(game, parcels, bbl, offerPrice, id, 1); qCache.set(id, q); }
-    return q;
-  };
+  const { quoteOf, select } = purchaseOffers((id, leverage) => buyQuote(game, parcels, bbl, offerPrice, id, leverage));
   const choices = PRODUCTS.filter((p) => !p.mezz && (isLand ? !onIncome(p) : onIncome(p)))
     .map((p) => ({ p, q: quoteOf(p.id) }))
     .sort((a, b) => (b.q.principal > 0 ? 1 : 0) - (a.q.principal > 0 ? 1 : 0) || a.q.allInPct - b.q.allInPct)
@@ -1175,39 +1171,33 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
     if (product === "cash" || quoteOf(product).principal > 0) return product;
     return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
   })();
-  const max = quoteOf(picked);
-  const principal = Math.round(max.principal * lev) < 100_000 ? 0 : Math.round(max.principal * lev);
-  const closing = Math.round(offerPrice * 0.02);
-  const fees = (max.capPremium ? Math.round(max.capPremium * lev) : 0) + Math.round((max.pointsFee ?? 0) * lev);
-  const equity = max.equity > 0 && lev >= 0.999 ? max.equity : offerPrice - principal + closing + fees - (max.deposits ?? 0);
+  const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
+  const { principal, equity } = selected;
   const split = fundSplitOf(game);
-  const fromFund = split >= 1;
-  const postedDeposit = game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
+  const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
-  const ownPurse = spendable(game, parcels).total;
-  const closePurse = (fromFund ? fundPurse : split > 0 ? Math.min(ownPurse / (1 - split), fundPurse / split) : ownPurse) + postedDeposit;
+  const { remaining, short, sponsorDue, fundShort, total } =
+    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse);
   const noi = ip?.noi ?? 0;
-  const prodDef = PRODUCTS.find((pp) => pp.id === picked);
-  const annualDs = principal > 0 ? (prodDef && prodDef.ioM > 0 ? principal * (max.ratePct / 100) : annualPayment(principal, max.ratePct, prodDef?.amortYears ?? 30)) : 0;
-  const ioToBalloon = !!prodDef && prodDef.termM <= prodDef.ioM;
-  const annualDsAm = principal > 0 ? (ioToBalloon ? principal * (max.ratePct / 100) : annualPayment(principal, max.ratePct, prodDef?.amortYears ?? 30)) : 0;
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
-  const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon && principal > 0 ? noi / (principal * (max.ratePct / 100)) : null;
+  const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
   const coverWord = dscrAm === null ? "" : ioToBalloon ? `DSCR ${dscrAm.toFixed(2)} interest-only` : `DSCR ${dscrAm.toFixed(2)} amortizing${dscrIo !== null ? ` (${dscrIo.toFixed(2)} IO)` : ""}`;
   const lendPct = Math.round(100 * max.principal / Math.max(1, offerPrice));
   const advPct = Math.round(max.ltvCap * 100);
   const payWord = ioToBalloon ? "interest-only payment" : "amortizing payment";
   const atRate = prodDef?.floating ? " at the stressed rate" : ` at ${max.ratePct.toFixed(2)}%`;
+  const dialHint = pending ? "Updating financing…" : principal > 0
+    ? `${selected.ratePct.toFixed(2)}% coupon${coverWord ? ` · ${coverWord}` : ""}`
+    : lev === 0 ? "All cash." : "Below the minimum loan. Closing all cash with no lender fees.";
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   const cf = noi - annualDs;
   const coc = equity > 0 ? (cf / equity) * 100 : 0;
-  const negLev = principal > 0 && goingInPct < max.ratePct;
+  const negLev = principal > 0 && goingInPct < selected.ratePct;
   const builtInc = !!rec && rec.class !== "land" && rec.bldgArea > 0;
-  const total = principal + Math.max(0, equity) + postedDeposit;
   const seg = (v: number) => `${(Math.max(0, v) / Math.max(1, total)) * 100}%`;
   const bindWhy = max.principal <= 0 ? null
-    : max.bind === "guarantor" ? `${max.guarantorWhy ?? "Capped by sponsor balance sheet."} Recourse: guarantor net worth must cover 50% of loan. Non-recourse lenders size on the asset only.`
+    : max.bind === "guarantor" ? `${max.guarantorWhy ?? "Capped by sponsor balance sheet."} Non-recourse lenders size on the asset only.`
     : max.bind === "appraisal" ? `Lender appraisal ${usd(max.appraised ?? 0)}; sized on ${usd(max.uwBasis ?? 0)} (lesser of appraisal and ${usd(offerPrice)}). ${usd(max.overpay ?? 0)} above appraisal is all equity.`
     : max.bind === "ltv" ? `Advance-constrained: at their ${advPct}% advance today (${max.sheetWhy ?? "lender terms"}).`
     : max.bind === "stab" ? (Math.abs(max.principal - STAB_LTV * max.stabValue) < 1
@@ -1227,12 +1217,14 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
   return (
     <div className="pf-fin">
       <div className="pf-h pf-fin-h">The money</div>
-      <div className="pf-bstack" aria-label="Capital stack">
-        {principal > 0 && <div className="pf-bstack-debt" style={{ width: seg(principal) }} title={`Loan ${usd(principal)}`}><span>Loan {usd(principal)}</span></div>}
-        {postedDeposit > 0 && <div className="pf-bstack-dep" style={{ width: seg(postedDeposit) }} title={`Deposit already posted ${usd(postedDeposit)}`} />}
-        <div className={"pf-bstack-eq" + (equity > closePurse ? " short" : "")} style={{ width: seg(equity) }} title={`Your equity ${usd(equity)} (price less loan, plus 2% closing and lender fees, less deposits)`}><span>Equity {usd(equity)}</span></div>
+      <div className="pf-bstack" aria-label="Capital stack" aria-busy={pending}>
+        {pending ? <span role="status">Updating financing…</span> : <>
+          {principal > 0 && <div className="pf-bstack-debt" style={{ width: seg(principal) }} title={`Loan ${usd(principal)}`}><span>Loan {usd(principal)}</span></div>}
+          {postedDeposit > 0 && <div className="pf-bstack-dep" style={{ width: seg(postedDeposit) }} title={`Deposit already posted ${usd(postedDeposit)}`} />}
+          {remaining > 0 && <div className={"pf-bstack-eq" + (short > 0 ? " short" : "")} style={{ width: seg(remaining) }} title={`Remaining equity ${usd(remaining)} after the posted deposit`}><span>Due {usd(remaining)}</span></div>}
+        </>}
       </div>
-      <div className="pf-legend"><span><i className="pf-lg-debt" />loan</span>{postedDeposit > 0 && <span><i className="pf-lg-dep" />deposit posted</span>}<span><i className="pf-lg-eq" />your cheque</span></div>
+      <div className="pf-legend"><span><i className="pf-lg-debt" />loan</span>{postedDeposit > 0 && <span><i className="pf-lg-dep" />{usd(postedDeposit)} posted</span>}<span><i className="pf-lg-eq" />due at close</span><span>Total equity {pending ? "…" : usd(equity)}</span></div>
       <div className="pf-chips" role="radiogroup" aria-label="Lender">
         {choices.filter((p) => showAll || quoteOf(p.id).principal > 0 || p.id === picked).map((p) => {
           const q = quoteOf(p.id);
@@ -1244,7 +1236,7 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
               title={q.principal <= 0 ? `${p.label}: no quote. ${p.blurb}` : `${p.blurb}\n${ltvCeilingWord(p)} · ${p.amortYears}-yr amort · ${Math.round(p.termM / 12)}-yr term${sp ? `\nStaying power: ${sp.word}. ${sp.why}` : ""}`}
               onClick={() => setProduct(p.id)}>
               <b>{p.label}</b>
-              <span>{q.principal > 0 ? `${q.ratePct.toFixed(2)}% · ${q.allInPct.toFixed(2)}% all in · ${Math.round(100 * q.principal / Math.max(1, offerPrice))}% of price` : "won't quote"}</span>
+              <span>{q.principal > 0 ? `At max · ${q.ratePct.toFixed(2)}% · ${q.allInPct.toFixed(2)}% all in · ${Math.round(100 * q.principal / Math.max(1, offerPrice))}% of price` : "won't quote"}</span>
               {sp && sp.word !== "solid" && q.principal > 0 && <em className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</em>}
             </button>
           );
@@ -1262,17 +1254,17 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
       {allNegLev && <div className="pf-fx-note pf-bad">Negative leverage on all lenders: cheapest {cheapest!.allInPct.toFixed(2)}% all-in vs {goingInPct.toFixed(2)}% going-in yield.{canCash ? " Defaulted to all cash." : ""}</div>}
       {max.principal > 0 && (
         <div className="pf-fin-lev">
-          <div className="pf-lever-line"><span>Leverage</span><b className="pf-mono">{principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price` : "all cash"}</b></div>
+          <div className="pf-lever-line"><span>Leverage</span><b className="pf-mono">{pending ? "Updating…" : principal > 0 ? `${usd(principal)} · ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price` : "all cash"}</b></div>
           <div className="pf-range-wrap"><input className="pf-range" type="range" min={0} max={1} step={0.02} value={lev} aria-label="Leverage" onChange={(e) => setLev(Number(e.target.value))} /></div>
-          <div className="pf-fx-note">{max.ratePct}% coupon{coverWord ? ` · ${coverWord}` : ""}</div>
+          <div className="pf-fx-note">{dialHint}</div>
         </div>
       )}
-      {bindWhy && <div className="pf-fx-note">{bindWhy}</div>}
-      {noLoan && <div className="pf-fx-note">{noLoan}</div>}
-      {builtInc && (
+      {!pending && principal > 0 && bindWhy && <div className="pf-fx-note">At maximum leverage · {bindWhy}</div>}
+      {!pending && noLoan && <div className="pf-fx-note">{noLoan}</div>}
+      {!pending && builtInc && (
         <div className="pf-fin-grid">
           <div><span>Going-in cap</span><b className={negLev ? "pf-bad" : ""}>{goingInPct.toFixed(2)}%</b></div>
-          {principal > 0 && <div><span>Coupon {prodDef && <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, max.ratePct)} />}</span><b className={negLev ? "pf-bad" : ""}>{max.ratePct.toFixed(2)}% · {max.allInPct.toFixed(2)}% all in{negLev ? " · negative leverage" : ""}</b></div>}
+          {principal > 0 && <div><span>Coupon {prodDef && <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} />}</span><b className={negLev ? "pf-bad" : ""}>{selected.ratePct.toFixed(2)}% · {selected.allInPct.toFixed(2)}% all in{negLev ? " · negative leverage" : ""}</b></div>}
           {principal > 0 && <div><span>Debt yield</span><b className={dy < 8 ? "pf-warn" : ""}>{dy.toFixed(1)}%</b></div>}
           {principal > 0 && <div><span>Debt service</span><b>−{usd(annualDs)}{prodDef && prodDef.ioM > 0 ? " IO" : ""}</b></div>}
           <div><span>Year-1 cash flow</span><b className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</b></div>
@@ -1280,19 +1272,17 @@ function Finance({ bbl, price, off, closeLabel }: { bbl: string; price: number; 
           {prodDef && principal > 0 && <div className="pf-fin-wide"><span>Terms</span><b>{`${prodDef.ioM ? `${Math.round(prodDef.ioM / 12)}-yr IO, ` : ""}${prodDef.amortYears}-yr amort, ${Math.round(prodDef.termM / 12)}-yr term · ${ltvCeilingWord(prodDef)}`}</b></div>}
         </div>
       )}
-      <FundSplit game={game} parcels={parcels} equity={equity} />
-      {!fromFund && <LocSplitHint need={Math.round(equity * (1 - split))} game={game} parcels={parcels} />}
+      <FundSplit game={game} parcels={parcels} equity={equity} posted={postedDeposit} />
+      {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
       <LandmarkAtButton bbl={bbl} game={game} />
       <div className="pf-lever-acts">
-        <button type="button" className="btn btn-buy" disabled={equity > closePurse} onClick={() => {
-          const prod = principal <= 0 ? "cash" : picked;
-          const l = principal <= 0 ? 1 : lev;
-          if (off) useStore.getState().buyOff(bbl, prod as never, l);
-          else useStore.getState().closeDeal(bbl, prod, l);
-        }}>{closeLabel ?? `Close at ${usd(offerPrice)}`} · {usd(equity)} equity</button>
+        <button type="button" className="btn btn-buy" disabled={pending || short > 0} onClick={() => {
+          if (off) useStore.getState().buyOff(bbl, closeProduct as never, closeLev);
+          else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
+        }}>{closeLabel ?? `Close at ${usd(offerPrice)}`} · {pending ? "Updating…" : `${usd(remaining)} due`}</button>
         {!off && <button type="button" className="btn" title="Terminate contract. Seller keeps deposit." onClick={() => useStore.getState().walkAway(bbl)}>Terminate</button>}
       </div>
-      {equity > closePurse && <div className="pf-fx-note pf-bad">Short {usd(equity - closePurse)}{fromFund ? " · call capital or use firm cash (Capital → Debt)." : " · raise cash or free line capacity."}</div>}
+      {!pending && short > 0 && <div className="pf-fx-note pf-bad">Short {usd(short)}{fundShort > 0 ? " · call capital or use firm cash (Capital → Debt)." : " · raise cash or free line capacity."}</div>}
     </div>
   );
 }

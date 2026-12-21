@@ -637,6 +637,12 @@ pub fn finish_renovation(s: &mut GameState, key: &str, bbl: &str, rec: &ParcelRe
     h.condition = Condition::from_js(cond_grade(idx)).unwrap();
     h.lastCapM = Some(JsNum(month));
     h.renovatingUntilM = None;
+    // A save made before this field existed has no verifiable historical bill.
+    // Never substitute today's replacement cost for a missing original invoice.
+    if let Some(paid) = h.renovationInProgress.take() {
+        h.costBasis.0 += paid.0;
+        h.deprYr = None;
+    }
     news(s, "deal", format!("Renovation complete · {}. Space back on the market at the new rent.", rec.address));
 }
 /// The renovations due this month, as tickMonth's holdings loop finishes them (the replay's step; the loop's

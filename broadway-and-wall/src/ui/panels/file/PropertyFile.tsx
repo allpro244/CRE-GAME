@@ -38,7 +38,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR, BUILT_CLASSES } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { resolveRec, marketAppraisal, operatingStatement, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
+import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { farMaxFor, maxFloorsFor } from "@/iface/gen/proforma";
 import { MIN_COVERAGE } from "@/shared/proforma";
@@ -74,6 +74,7 @@ import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
+import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
 
 const pc0 = (x: number) => `${Math.round(x * 100)}%`;
@@ -1035,10 +1036,14 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
       </div>
     );
   }
-  // THE CONTRACT YEAR, as the classic memo runs it: every lease at its contract rent, so the statement lands on the NOI in the header
-  const inGut = h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM;
-  const os = operatingStatement(rec, game.econ, h, inGut ? game.month : Number.POSITIVE_INFINITY);
-  const cash = operatingStatement(rec, game.econ, h, game.month);
+  const income = propertyIncome(game, rec, h);
+  if (!income) return (
+    <div className="pf-card">
+      <div className="pf-h">The money</div>
+      <div className="pf-dim" role="status">Income statement unavailable.</div>
+    </div>
+  );
+  const { os, cash, inGut } = income;
   const rec_ = os.recoveredOpex + os.recoveredTax;
   const scale = Math.max(1, os.egi);
   type L = { k: string; v: number; from: number; to: number; cls: string; strong?: boolean; title?: string };
@@ -1047,14 +1052,14 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   if (rec_ > 0) lines.push({ k: "Recoveries", v: rec_, from: os.baseRent, to: os.baseRent + rec_, cls: "in", title: "Operating costs and tax billed back to tenants under their leases." });
   let run = os.egi;
   const out = (k: string, v: number, title?: string) => { if (v > 0) { lines.push({ k, v: -v, from: run - v, to: run, cls: "out", title }); run -= v; } };
-  out("Operating costs", os.opex);
+  out(inGut ? "Renovation carry" : "Operating costs", os.opex);
   out("Property tax", os.tax);
   out("Management", os.mgmt);
   out("Reserve", os.reserve ?? 0);
   out("Ground rent", os.groundRent ?? 0);
   lines.push({ k: "NOI", v: os.noi, from: 0, to: os.noi, cls: "net", strong: true });
   if (debt.dsYr > 0) lines.push({ k: "Debt service", v: -debt.dsYr, from: os.noi - debt.dsYr, to: os.noi, cls: "out" });
-  const cf = m.noi - debt.dsYr;
+  const cf = os.noi - debt.dsYr;
   lines.push({ k: "Cash flow", v: cf, from: 0, to: cf, cls: cf < 0 ? "neg" : "net", strong: true, title: "In-place NOI less a year of debt service." });
   const x = (v: number) => Math.max(0, Math.min(100, (v / scale) * 100));
   // per foot of the building: the same rentable feet the value per foot above is struck on
@@ -1065,7 +1070,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   const unrecovered = Math.max(0, os.opex + os.tax - rec_);
   return (
     <div className="pf-card">
-      <div className="pf-h">The money<span className="pf-h-note">a year · contract rents</span></div>
+      <div className="pf-h">The money<span className="pf-h-note">a year · {inGut ? "under renovation" : "contract rents"}</span></div>
       <div className="pf-fall">
         <div className="pf-fall-row pf-fall-head" title={`Per rentable square foot of the building (${sf(Math.round(feet))}), a year.`}>
           <span /><span /><span className="pf-fall-v">a year</span><span className="pf-fall-v">$/sf</span>

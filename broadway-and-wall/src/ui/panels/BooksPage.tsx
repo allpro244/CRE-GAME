@@ -738,9 +738,9 @@ export function IncomeStatement() {
  * answers "did the firm make money". They differ for honest reasons and the
  * page says which: principal repaid, buildings bought, loans drawn and sale
  * proceeds are cash but not profit; depreciation and interest accrued on a
- * file in foreclosure are profit-and-loss but not cash. Leasing costs and
- * capital work are expensed as incurred — the simple statement, and the one
- * that shows a heavy re-letting year as the expensive year it was.
+ * file in foreclosure are profit-and-loss but not cash. Leasing and routine
+ * work are expensed as incurred. A gut renovation adds to the deed’s basis
+ * when the work is complete.
  */
 function ProfitAndLoss() {
   useNativeReads();
@@ -801,11 +801,11 @@ function ProfitAndLoss() {
           {line("Total revenue", "totalRev", { strong: true, rule: true })}
           {line("Property operating costs", "propOpex", { sign: -1, sub: true, note: "opex, management, property tax, ground rent" })}
           {line("Leasing costs", "leasing", { sign: -1, sub: true, note: "TI and commissions, expensed as signed" })}
-          {line("Capital work", "capex", { sign: -1, sub: true, note: "make-ready, programs, renovations" })}
+          {line("Capital work", "capex", { sign: -1, sub: true, note: "make-ready, programs and buyouts · gut renovations enter basis on completion" })}
           {line("Firm overhead", "ga", { sign: -1, sub: true, note: "management, accounting, legal" })}
           {line("Total operating expenses", "totalOpex", { sign: -1, strong: true, rule: true })}
           {line("Operating profit before depreciation", "ebitda", { strong: true, rule: true })}
-          {line("Depreciation", "depr", { sign: -1, sub: true, note: cur.deprFinal ? "per tax return" : "accrued at prior-year rate · trued up in January" })}
+          {line("Depreciation", "depr", { sign: -1, sub: true, note: cur.deprFinal ? "per tax return" : "accrued monthly while held" })}
           {line("Operating profit", "ebit", { strong: true, rule: true })}
           {line("Interest expense", "intExp", { sign: -1, sub: true, note: "mortgages, mezzanine, facility, line" })}
           {line("Gain (loss) on sales", "gains", { sub: true, note: "net proceeds over depreciated basis" })}

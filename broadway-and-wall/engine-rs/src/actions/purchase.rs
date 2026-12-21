@@ -86,9 +86,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let f = n.fund.as_mut().unwrap().val_mut().unwrap();
         let call = max(0.0, min(f.uncalled.0, sq.fund_part - f.cash.0));
         if call > 0.0 {
-            f.uncalled.0 -= call;
-            f.called.0 += call;
-            fund::move_fund_cash(f, call, "call");
+            fund::call_lp(f, call);
             fund::log_books(n, "lpCalled", call);
         }
         fund::move_fund_cash(n.fund.as_mut().unwrap().val_mut().unwrap(), -sq.fund_part, "purchase");

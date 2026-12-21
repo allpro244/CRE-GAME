@@ -41,6 +41,7 @@
 // There is no calibration in it to be too strict about — it is the same shape
 // as `pnpm conserve`, an identity rather than a band, and it is the only
 // letter that still fails a build. That is why `pnpm gate` runs this file.
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeSuite } from "./accept-lib.mjs";
@@ -67,8 +68,7 @@ if (![SEEDS,YEARS].every(x=>Number.isSafeInteger(x)&&x>0)) throw Error("invalid 
 // its own. A bot buying and building would mask the answer with its own
 // activity, which is precisely how this went unnoticed: the runs that anybody
 // looked at all had somebody playing them.
-const runs = [];
-for (let i = 0; i < SEEDS; i++) {
+function runTown(i) {
   const { parcels, bbls, adjacency, seed } = loadCity(i, E.normalizeParcels);
   let g = E.newGame(seed, parcels);
   g = E.firstListings(g, parcels, bbls);
@@ -107,12 +107,42 @@ for (let i = 0; i < SEEDS; i++) {
     ageSum += age;
     youngest = Math.min(youngest, age);
   }
-  runs.push({
+  return {
     seed, n0, n1, sf0, sf1, age0, age1: ageSum / Math.max(1, n1),
     demolished: g.demolished ?? 0, delivered: (g.cityBuilt ?? []).length,
     bad, youngest,
+  };
+}
+
+// Optional independent engines per town. Keep the serial default, seed order,
+// entire horizon and all checks. Reject missing results and worker failures.
+if (!isMainThread && workerData?.cityAcceptance) {
+  parentPort.postMessage(runTown(workerData.index));
+  process.exit(0);
+}
+const jobs = Number(process.env.CITY_JOBS ?? 1);
+if (!Number.isSafeInteger(jobs) || jobs < 1) throw Error("invalid CITY_JOBS");
+function runWorker(index) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { cityAcceptance: true, index } });
+    let result;
+    worker.on("message", row => { result = row; });
+    worker.on("error", reject);
+    worker.on("exit", code => {
+      if (code !== 0 || !result) reject(Error("city worker failed at index " + index + " exit " + code));
+      else resolve(result);
+    });
   });
 }
+const runs = [];
+let next = 0;
+async function collect() {
+  while (next < SEEDS) {
+    const index = next++;
+    runs[index] = jobs === 1 ? runTown(index) : await runWorker(index);
+  }
+}
+await Promise.all(Array.from({length: Math.min(SEEDS, jobs)}, collect));
 
 // ------------------------------------------------------- J. THE STOCK SURVIVES
 {

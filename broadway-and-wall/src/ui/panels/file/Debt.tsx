@@ -18,7 +18,7 @@ import { monthLabel } from "@/shared/types";
 import { dscr, ltv, lenderValue, equityCureNeed, covenantNoiYr, prepayPenalty, payOffDue, rateCapCost, capStrikeFor, refiQuotes, mezzQuote, ltvTested } from "@/iface/gen/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { capPremiumOn, nextCovenantTestMonth } from "@/shared/debt";
-import { recastPayment } from "@/shared/amortize";
+import { balancePath, recastPayment } from "@/shared/amortize";
 import { fundableNow } from "@/iface/gen/credit";
 import { consentFor } from "@/iface/gen/vehicles";
 import { annualPayment } from "@/ui/panels/shared";
@@ -37,8 +37,8 @@ const x2 = (x: number | null) => cover(x);
 const xt = (x: number) => `${x.toFixed(2)}×`;
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 const floating = (l: Loan) => !!(l.floating ?? l.product === "float");
-/** A year of debt service on this loan as it is paid this month: interest only inside the IO period. */
-const dsYr = (l: Loan | null | undefined, month: number) => (!l ? 0 : month < l.ioUntilM ? (l.balance * l.ratePct) / 100 : l.monthlyPmt * 12);
+/** Annualise the next scheduled payment at the current coupon. */
+const dsYr = (l: Loan | null | undefined, month: number) => (!l ? 0 : recastPayment({ ...l }, month) * 12);
 
 // ---------------------------------------------------------------- the capital stack
 
@@ -394,20 +394,8 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
   useNativeReads();
   const { h } = f;
   const l = h.loan;
-  const path = useMemo(() => {
-    if (!l) return [] as number[];
-    const x = { ...l };
-    const out: number[] = [x.balance];
-    for (let m = game.month; m < l.maturityM && out.length < 480; m++) {
-      recastPayment(x, m);
-      const interest = (x.balance * x.ratePct) / 100 / 12;
-      const prin = m < x.ioUntilM ? 0 : Math.max(0, Math.min(x.balance, x.monthlyPmt - interest));
-      x.balance = Math.max(0, x.balance - prin);
-      out.push(x.balance);
-    }
-    return out;
-  }, [nativeReadsVersion(), l, game.month]);
-  const ds = l ? l.monthlyPmt * 12 : 0;
+  const path = useMemo(() => l ? balancePath(l, game.month) : [], [nativeReadsVersion(), l, game.month]);
+  const ds = dsYr(l, game.month);
   const hist = (h.hist ?? []).filter((r) => r[0] <= game.month);
   // what the test reads: the trailing year (the last four quarters' NOI), and where this quarter's pace is taking it
   const cover = ds > 0 ? hist.map((_, i) => { const w = hist.slice(Math.max(0, i - 3), i + 1); return w.reduce((a, r) => a + r[3], 0) / w.length / ds; }) : [];

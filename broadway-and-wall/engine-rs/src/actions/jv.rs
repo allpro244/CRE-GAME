@@ -190,9 +190,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 {
                     let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
                     if call > 0.0 {
-                        f.uncalled = JsNum(f.uncalled.0 - call);
-                        f.called = JsNum(f.called.0 + call);
-                        fund::move_fund_cash(f, call, "call");
+                        fund::call_lp(f, call);
                     }
                 }
                 if call > 0.0 { fund::log_books(s, "lpCalled", call); }

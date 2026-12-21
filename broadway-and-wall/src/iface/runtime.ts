@@ -620,12 +620,13 @@ const nr = {
 /** Why the native engine refused a read when filling (test/native-reads.mjs reports it). */
 export const nativeReadsRefused = (): Map<string, string> => nr.refused;
 export const nativeReadsOn = (): boolean => NATIVE_READS;
-/** Tell a price control when a read used a placeholder or previous answer.
- * Only synchronous reads within the callback count. */
+// A refused argument or absent engine can yield a placeholder without a cache miss.
+let unansweredReads = 0;
+/** Only synchronous reads within the callback count. */
 export function withReadStatus<T>(read: () => T) {
-  const before = nr.misses;
+  const before = nr.misses, unanswered = unansweredReads;
   const value = read();
-  return { value, pending: nr.misses !== before };
+  return { value, pending: nr.misses !== before, placeholder: unansweredReads !== unanswered };
 }
 /** What the cache has done: answers served, misses (previous or empty answers), reads filled, fills (its version). */
 export function nativeReadsStats(): { hits: number; misses: number; filled: number; version: number; wanted: number; cached: number } {
@@ -729,6 +730,7 @@ function noAnswer(name: string, spec: Spec, a: unknown[], why: string): unknown 
   const s = spec.args.includes("state") ? a[spec.args.indexOf("state")] as GameState : null;
   if (spec.ret === "state") return s;
   if (spec.ret === "act") return { s, err: `no engine answer (${why})`, msg: `The engine did not answer (${why}).` };
+  unansweredReads++;
   if (spec.undef) return undefined;
   if ("none" in spec) return structuredClone(spec.none);
   throw new Error(`${name}: no engine answer (${why})`);

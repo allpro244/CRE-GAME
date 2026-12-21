@@ -103,9 +103,7 @@ pub fn vehicle_reimburse(s: &mut GameState, amt: f64) -> f64 {
     if short > 0.0 && uncalled > 0.0 {
         let call = min(short, uncalled);
         let f = fm(s);
-        f.uncalled = JsNum(f.uncalled.0 - call);
-        f.called = JsNum(f.called.0 + call);
-        move_fund_cash(f, call, "call");
+        call_lp(f, call);
         log_books(s, "lpCalled", call);
     }
     let pay = min(amt, max(0.0, fund(s).unwrap().cash.0));
@@ -151,6 +149,10 @@ pub fn log_books_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str, vehicle
         }
     }
     let skip_pnl = s.holdings.get(bbl).is_some_and(|h| h.fundOwned == Some(true)) && live(s);
+    if key == "noi" {
+        let gp = s.holdings.get(bbl).map_or(0.0, |h| super::monthclose::gp_tax_share(s, h));
+        pnl_add(s, "taxAdj", amt * gp);
+    }
     log_books_inner(s, key, amt, !skip_pnl);
 }
 /// pnlAdd: a line on this year's income statement (opened on first write).
@@ -162,7 +164,7 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
         Some(i) => i,
         None => {
             let z = JsNum(0.0);
-            pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, jv: z, fees: None, taxes: z });
+            pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, taxAdj: None, jv: z, fees: None, taxes: z });
             pnl.sort_by(|a, b| (a.yr.0 - b.yr.0).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
             while pnl.len() > 120 { pnl.remove(0); }
             pnl.iter().position(|x| x.yr.0 == yr).unwrap()
@@ -172,7 +174,7 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
     match key {
         "rev" => add(&mut e.rev, amt), "noi" => add(&mut e.noi, amt), "leasing" => add(&mut e.leasing, amt), "capex" => add(&mut e.capex, amt),
         "ga" => add(&mut e.ga, amt), "intInc" => add(&mut e.intInc, amt), "intExp" => add(&mut e.intExp, amt), "depr" => add(&mut e.depr, amt),
-        "jv" => add(&mut e.jv, amt), "fees" => add_opt(&mut e.fees, amt), "taxes" => add(&mut e.taxes, amt), _ => unreachable!("pnl key {key}"),
+        "taxAdj" => add_opt(&mut e.taxAdj, amt), "jv" => add(&mut e.jv, amt), "fees" => add_opt(&mut e.fees, amt), "taxes" => add(&mut e.taxes, amt), _ => unreachable!("pnl key {key}"),
     }
 }
 
@@ -213,18 +215,58 @@ pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
     let w = waterfall(f, rest);
     adv + w.promote + w.to_gp
 }
-pub(crate) struct Fall { pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
+// Older saves only have gross totals. Infer the old pro-rata split once, before
+// the next call changes the denominator. No cash is moved by this migration.
+fn gp_returned(f: &PlayerFund) -> f64 {
+    or(f.gpCapReturned, round(or(f.capReturned, 0.0) * gp_capital_share(f)))
+}
+fn gp_pref(f: &PlayerFund) -> f64 {
+    or(f.gpPrefAccrued, f.prefAccrued.0 * gp_capital_share(f))
+}
+fn lp_receipts(f: &PlayerFund) -> f64 {
+    or(f.lpDistributed, f.distributed.0 - round(f.distributed.0 * gp_capital_share(f)))
+}
+pub(crate) fn call_lp(f: &mut PlayerFund, call: f64) {
+    f.gpCapReturned = Some(JsNum(gp_returned(f)));
+    f.gpPrefAccrued = Some(JsNum(gp_pref(f)));
+    f.lpDistributed = Some(JsNum(lp_receipts(f)));
+    f.uncalled.0 -= call;
+    f.called.0 += call;
+    move_fund_cash(f, call, "call");
+}
+pub(crate) struct Fall { gp_capital: f64, gp_pref: f64, pub pref: f64, pub capital: f64, pub split: f64, pub promote: f64, pub to_gp: f64, pub to_lp: f64 }
 /// waterfall: the pref, the capital back, then the split and the promote.
 pub(crate) fn waterfall(f: &PlayerFund, amount: f64) -> Fall {
     let mut rest = max(0.0, round(amount));
     let pref = min(rest, max(0.0, round(f.prefAccrued.0)));
     rest -= pref;
-    let capital = min(rest, max(0.0, f.called.0 - or(f.capReturned, 0.0)));
+    let outstanding = max(0.0, f.called.0 - or(f.capReturned, 0.0));
+    let capital = min(rest, outstanding);
     rest -= capital;
     let promote = round(rest * f.promote.0);
     let split = rest - promote;
-    let to_gp = round((pref + capital + split) * gp_capital_share(f));
-    Fall { pref, capital, split, promote, to_gp, to_lp: pref + capital + split - to_gp }
+    // Neither partner can recover more than their own unreturned contribution,
+    // including when an automatic call was for a fractional dollar.
+    let gp_due = min(outstanding, max(0.0, f.gpCommit.0 - gp_returned(f)));
+    let gp_capital = if capital == outstanding { gp_due } else {
+        max(capital - (outstanding - gp_due), min(gp_due, round(capital * gp_due / outstanding)))
+    };
+    let gp_pref = if pref > 0.0 {
+        min(pref, max(0.0, round(pref * gp_pref(f) / f.prefAccrued.0)))
+    } else { 0.0 };
+    let to_gp = gp_pref + gp_capital + min(split, round(split * gp_capital_share(f)));
+    Fall { gp_pref, gp_capital, pref, capital, split, promote, to_gp, to_lp: pref + capital + split - to_gp }
+}
+// Both actual cash and property transferred to a liquidating trust retire
+// partner balances. Only the cash path posts a cash-book entry.
+fn record_distribution(f: &mut PlayerFund, w: &Fall) {
+    f.gpCapReturned = Some(JsNum(gp_returned(f) + w.gp_capital));
+    f.gpPrefAccrued = Some(JsNum(gp_pref(f) - w.gp_pref));
+    f.lpDistributed = Some(JsNum(lp_receipts(f) + w.to_lp));
+    f.prefAccrued.0 -= w.pref;
+    add_opt(&mut f.capReturned, w.capital);
+    f.distributed.0 += w.pref + w.capital + w.split;
+    f.promotePaid.0 += w.promote;
 }
 pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     if !live(s) { return 0.0; }
@@ -241,10 +283,7 @@ pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     let f = fm(s);
     let w = waterfall(f, want);
     move_fund_cash(f, -want, "dist");
-    f.prefAccrued = JsNum(f.prefAccrued.0 - w.pref);
-    f.capReturned = Some(JsNum(or(f.capReturned, 0.0) + w.capital));
-    f.distributed = JsNum(f.distributed.0 + (w.pref + w.capital + w.split)); // JS `+=`: the sum first
-    f.promotePaid = JsNum(f.promotePaid.0 + w.promote);
+    record_distribution(f, &w);
     s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));
     if w.promote > 0.0 { s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) + w.promote)); }
     if w.to_lp > 0.0 { log_books(s, "lpDistributed", w.to_lp); }
@@ -315,36 +354,37 @@ pub(super) fn settle_fund(s: &mut GameState) {
     let f = f.clone();
     s.fundSplit = Some(JsNum(0.0));
     s.fundPay = None;
-    let dpi = if f.called.0 > 0.0 { f.distributed.0 / f.called.0 } else { 1.0 };
-    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, gpCommit: f.gpCommit });
+    let lp_called = max(0.0, f.called.0 - f.gpCommit.0);
+    let lp_paid = lp_receipts(&f);
+    let dpi = if lp_called > 0.0 { lp_paid / lp_called } else { 1.0 };
+    // Calls can be fractional, but the waterfall pays whole dollars.
+    let lp_gain = round(lp_paid - lp_called);
+    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit });
     if let Some(ff) = f.ffCommit.filter(|v| v.0 > 0.0) {
         let ff_share = ff.0 / max(1.0, f.size.0 - f.gpCommit.0);
-        let lp_called = max(0.0, f.called.0 - f.gpCommit.0);
         let nw0 = s.nwHistory.first().map_or(0.0, |v| nz(v.0));
         let net = s.ffNetwork.get_or_insert_with(|| GameStateFfNetwork { cap: JsNum(max(0.0, round(nw0))) });
-        if f.distributed.0 >= lp_called { net.cap = JsNum(net.cap.0 + round(ff_share * (f.distributed.0 - lp_called))); }
+        if lp_gain >= 0.0 { net.cap = JsNum(net.cap.0 + round(ff_share * lp_gain)); }
         else { net.cap = JsNum(max(0.0, net.cap.0 - round(0.7 * ff_share * lp_called))); }
     }
     let defaulted = f.defaultM.is_some();
-    if dpi < 1.0 || defaulted {
+    if lp_gain < 0.0 || defaulted {
         fm(s).failed = Some(true);
         s.fundFailedM = Some(s.month);
-        mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, f.called.0 - f.distributed.0));
+        mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, -lp_gain));
         let tail = if defaulted { format!(" after defaulting on its LPA's borrowing cap in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
-        news(s, NewsItemKind::Warn, format!("The fund returned {} against {} called ({}¢ on the dollar){tail}. Recorded on your investor track record.",
-            money(f.distributed.0), money(f.called.0), to_fixed(dpi * 100.0, 0)));
+        news(s, NewsItemKind::Warn, format!("The fund returned {} to LPs against {} called from them ({}¢ on the dollar){tail}. Recorded on your investor track record.",
+            money(lp_paid), money(lp_called), to_fixed(dpi * 100.0, 0)));
     } else {
         news(s, NewsItemKind::Deal, format!("Fund wound down — LPs received {} on {} called ({}x). Promote to the house: {}.",
-            money(f.distributed.0), money(f.called.0), to_fixed(dpi, 2), money(f.promotePaid.0)));
+            money(lp_paid), money(lp_called), to_fixed(dpi, 2), money(f.promotePaid.0)));
     }
 }
 fn call_short(s: &mut GameState, short: f64) {
     let f = fm(s);
     if short > 0.0 && f.uncalled.0 > 0.0 {
         let call = min(short, f.uncalled.0);
-        f.uncalled = JsNum(f.uncalled.0 - call);
-        f.called = JsNum(f.called.0 + call);
-        move_fund_cash(f, call, "call");
+        call_lp(f, call);
         log_books(s, "lpCalled", call);
     }
 }
@@ -355,7 +395,9 @@ pub fn tick_fund(s: &mut GameState) {
     let month = s.month.0;
     let rate = if or(fm(s).gpAdvance, 0.0) > 0.0 { loc_rate(s) } else { 0.0 };
     let f = fm(s);
-    let net_out = max(0.0, f.called.0 - f.distributed.0);
+    let net_out = max(0.0, f.called.0 - or(f.capReturned, 0.0));
+    let gp_out = min(net_out, max(0.0, f.gpCommit.0 - gp_returned(f)));
+    f.gpPrefAccrued = Some(JsNum(gp_pref(f) + gp_out * (f.pref.0 / 12.0)));
     f.prefAccrued = JsNum(f.prefAccrued.0 + net_out * (f.pref.0 / 12.0));
     let owed = or(f.gpAdvance, 0.0);
     if owed > 0.0 {
@@ -507,10 +549,7 @@ pub(super) fn distribute_in_kind(s: &mut GameState, nav: f64) -> InKind {
     if rest > 0.0 {
         let f = fm(s);
         let w = waterfall(f, rest);
-        f.prefAccrued = JsNum(f.prefAccrued.0 - w.pref);
-        f.capReturned = Some(JsNum(or(f.capReturned, 0.0) + w.capital));
-        f.distributed = JsNum(f.distributed.0 + (w.pref + w.capital + w.split));
-        f.promotePaid = JsNum(f.promotePaid.0 + w.promote);
+        record_distribution(f, &w);
         out.coinvest = w.to_gp;
         out.promote = w.promote;
         if w.promote > 0.0 { s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) + w.promote)); }
@@ -522,4 +561,108 @@ pub(super) fn distribute_in_kind(s: &mut GameState, nav: f64) -> InKind {
         s.trustNote = Some(Nullable::Val(crate::state::types::TrustNote { balance: JsNum(bal), monthly: JsNum((bal / T::TRUST_NOTE_M).ceil()), fromM: m }));
     }
     out
+}
+
+#[cfg(test)]
+mod fund_accounts {
+    use super::*;
+    use crate::month::fundraise::ff_available;
+
+    fn opening() -> GameState {
+        let mut s = crate::creation::open_game(42.0, 10_000_000.0, None, None, None).unwrap();
+        s.ffNetwork = Some(GameStateFfNetwork { cap: JsNum(10_000_000.0) });
+        s.fund = Some(Nullable::Val(serde_json::from_value(serde_json::json!({
+            "raisedM": 0, "size": 10_300_000, "called": 2_806_750, "cash": 2_806_750,
+            "uncalled": 7_493_250, "gpCommit": 309_000, "ffCommit": 4_995_500,
+            "distributed": 0, "promotePaid": 0, "prefAccrued": 0,
+            "investEndM": 60, "lifeEndM": 120, "pref": 0.08, "promote": 0.20
+        })).unwrap()));
+        s.cash.0 -= 309_000.0;
+        log_books(&mut s, "lpCalled", 2_497_750.0);
+        s
+    }
+
+    #[test]
+    fn only_unpaid_principal_participates_even_across_save_and_reload() {
+        for sequence in ["CD", "DCD", "DHDCD", "hCD"] {
+            let mut s = opening();
+            for action in sequence.chars() {
+                let f = fund(&s).unwrap();
+                let (cash, uncalled) = (f.cash.0, f.uncalled.0);
+                assert_eq!(gp_interest_in_fund(f, cash) + s.cash.0, 10_000_000.0);
+                match action {
+                    'C' => call_short(&mut s, uncalled),
+                    'H' => call_short(&mut s, uncalled / 2.0),
+                    'D' => { apply_distribute(&mut s, cash); }
+                    'h' => { apply_distribute(&mut s, cash / 2.0); }
+                    _ => unreachable!(),
+                }
+                let saved = serde_json::to_vec(fund(&s).unwrap()).unwrap();
+                *fm(&mut s) = serde_json::from_slice(&saved).unwrap();
+            }
+            settle_fund(&mut s);
+            let f = fund(&s).unwrap();
+            assert_eq!(s.cash.0, 10_000_000.0, "{sequence}");
+            assert_eq!(f.distributed.0, 10_300_000.0);
+            assert_eq!(f.gpCapReturned.unwrap().0, 309_000.0);
+            assert_eq!(lp_receipts(f), 9_991_000.0);
+            assert_eq!(s.books.last().unwrap().lpDistributed.unwrap().0, 9_991_000.0);
+            assert_eq!(s.books.last().unwrap().lpCalled.unwrap().0, 9_991_000.0);
+            assert_eq!(ff_available(&s), 10_000_000.0);
+            assert!(s.news[0].text.contains(&format!("LPs received {} on {} called", money(9_991_000.0), money(9_991_000.0))));
+        }
+    }
+
+    #[test]
+    fn network_gets_only_its_half_of_lp_results() {
+        // Same total capital in both branches. The loss is smaller than the GP
+        // commitment, so comparing gross proceeds to LP calls would show a gain.
+        for (profit, paid, cap) in [
+            (-100_000.0, 9_894_000.0, 6_503_150.0),
+            (100_000.0, 10_068_600.0, 10_038_800.0),
+        ] {
+            let mut s = opening();
+            call_short(&mut s, 7_493_250.0);
+            move_fund_cash(fm(&mut s), profit, "deed");
+            settle_fund(&mut s);
+            assert_eq!(ff_available(&s), cap);
+            let h = &s.fundHistory.as_ref().unwrap()[0];
+            assert_eq!(h.lpDistributed.unwrap().0, paid);
+            assert_eq!(h.distributed.0, 10_300_000.0 + profit - max(0.0, profit * 0.2));
+            assert_eq!(fund(&s).unwrap().failed == Some(true), profit < 0.0);
+            assert!(s.news[0].text.contains(&money(paid)));
+        }
+    }
+
+    #[test]
+    fn preference_follows_outstanding_capital_instead_of_lifetime_calls() {
+        let mut s = opening();
+        apply_distribute(&mut s, 2_806_750.0);
+        call_short(&mut s, 7_493_250.0);
+        tick_fund(&mut s);
+        let f = fund(&s).unwrap();
+        assert_eq!(round(f.prefAccrued.0), 49_955.0);
+        assert_eq!(gp_pref(f), 0.0);
+        assert_eq!(apply_distribute(&mut s, 49_955.0), 49_955.0);
+        assert_eq!(s.cash.0, 10_000_000.0);
+        tick_fund(&mut s);
+        assert_eq!(round(fund(&s).unwrap().prefAccrued.0), 49_955.0);
+    }
+
+    #[test]
+    fn legacy_repayment_then_in_kind_lp_recovery() {
+        let mut s = opening();
+        apply_distribute(&mut s, 2_806_750.0);
+        let f = fm(&mut s);
+        f.gpCapReturned = None;
+        f.lpDistributed = None;
+        f.gpPrefAccrued = None;
+        call_short(&mut s, 7_493_250.0);
+        move_fund_cash(fm(&mut s), -7_493_250.0, "purchase");
+        assert_eq!(distribute_in_kind(&mut s, 7_493_250.0).total, 0.0);
+        settle_fund(&mut s);
+        assert_eq!(lp_receipts(fund(&s).unwrap()), 9_991_000.0);
+        assert_eq!(s.books.last().unwrap().lpDistributed.unwrap().0, 2_497_750.0);
+        assert_eq!(ff_available(&s), 10_000_000.0);
+    }
 }

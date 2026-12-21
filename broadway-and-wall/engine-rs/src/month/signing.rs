@@ -61,10 +61,15 @@ pub fn vehicle_purse(s: &GameState) -> f64 {
 pub fn lease_up_room(h: Option<&Holding>) -> f64 {
     match h { Some(h) if h.fundOwned != Some(true) => max(0.0, h.loan.val().and_then(|l| l.leaseUpRoom).map_or(0.0, |v| v.0)), _ => 0.0 }
 }
+/// The balance is as of the end of `month`. The first cheque is due one
+/// month after closing. IO months do not consume the quoted amortisation.
+pub(super) fn payment_window(month: f64, origin: f64, io_until: f64, years: f64) -> (bool, f64) {
+    let paid = max(0.0, month - max(origin, io_until));
+    (month < io_until, max(1.0, years - paid / 12.0))
+}
 /// amortize.ts recastPayment
 pub fn recast_payment(loan: &mut Loan, month: f64) -> f64 {
-    let io = month < loan.ioUntilM.0;
-    let years_left = max(1.0, loan.amortYears.0 - (month - loan.originM.0) / 12.0);
+    let (io, years_left) = payment_window(month, loan.originM.0, loan.ioUntilM.0, loan.amortYears.0);
     loan.monthlyPmt = JsNum(if io { (loan.balance.0 * loan.ratePct.0 / 100.0 / 12.0).ceil() } else { round(super::quote::monthly_payment(loan.balance.0, loan.ratePct.0, years_left)) });
     loan.monthlyPmt.0
 }
@@ -106,9 +111,7 @@ pub fn vehicle_pay(s: &mut GameState, amt: f64, kind_: &str) -> f64 {
     if short > 0.0 && uncalled > 0.0 {
         let call = min(short, uncalled);
         let f = s.fund.as_mut().unwrap().val_mut().unwrap();
-        f.uncalled = JsNum(f.uncalled.0 - call);
-        f.called = JsNum(f.called.0 + call);
-        fund::move_fund_cash(f, call, "call");
+        fund::call_lp(f, call);
         fund::log_books(s, "lpCalled", call);
     }
     let f = s.fund.as_mut().unwrap().val_mut().unwrap();

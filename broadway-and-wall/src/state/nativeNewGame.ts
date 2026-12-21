@@ -27,7 +27,7 @@ function split(out: string): [string, string] {
 }
 
 /** Setup is visible before there is a held state for the regular read cache. */
-export async function setupRead<T>(name: "generateFirmName" | "competitorOpeningTable", args: unknown[]): Promise<T> {
+export async function setupRead<T>(name: "generateFirmName" | "competitorOpeningTable" | "stockFromParcels", args: unknown[]): Promise<T> {
   const [, value] = split(await nativeEngine.call("creation_json", name + "\u0001" + JSON.stringify(args), "null"));
   return JSON.parse(value) as T;
 }

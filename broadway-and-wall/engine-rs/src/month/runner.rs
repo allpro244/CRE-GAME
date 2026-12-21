@@ -144,12 +144,14 @@ pub const MONTH: &[Entry] = &[
     rs("checkMilestones"),
     rs("stampYearMark"),
     rs("quietDeskAndCentury"),
+    // Listing residuals depend on the supply pipeline and expected contractor
+    // bids. Publish both before pricing the tape the player will see.
+    rs("reconcileSupplyQueue"),
+    rs("strikeExpectedTenders"),
     rs("refreshListings"),
     rs("reconcileContracts"),
     rs("closeDeedsMonth"),
-    rs("reconcileSupplyQueue"),
     rs("retireFoldedLoans"),
-    rs("strikeExpectedTenders"),
     // forgetMonthViews (module memory) sits here
     rs("recordDryPowder"),
 ];
@@ -190,7 +192,7 @@ fn runs(s: &GameState, ctx: &Ctx, w: When) -> bool {
 fn run_entry(name: &'static str, s: &mut GameState, ctx: &mut Ctx) -> Result<(), String> {
     match name {
         "monthOpens" => {
-            s.month = JsNum(s.month.0 + 1.0);
+            super::monthclose::open_month(s);
             // `const drawnAtOpen = s.loc?.drawnTotal ?? 0`
             ctx.drawnAtOpen = Some(JsNum(s.loc.drawnTotal.0));
             Ok(())

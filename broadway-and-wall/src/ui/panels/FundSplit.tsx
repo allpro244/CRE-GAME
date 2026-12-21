@@ -9,6 +9,7 @@ import { useStore } from "@/state/store";
 import { fundSplitOf, splitCheques } from "@/iface/gen/fund";
 import { fundableNow } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
+import { withReadStatus } from "@/iface/runtime";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** True when the fund can take a share of a new deal: live and investing. */
@@ -17,12 +18,12 @@ export function splitOffered(game: GameState): boolean {
   return !!f && !f.settled && game.month <= f.investEndM;
 }
 
-export function FundSplit({ game, parcels, equity, what = "deal" }: { game: GameState; parcels: ParcelTable; equity: number; what?: string }) {
+export function FundSplit({ game, parcels, equity, posted = 0, what = "deal" }: { game: GameState; parcels: ParcelTable; equity: number; posted?: number; what?: string }) {
   useNativeReads();
   if (!splitOffered(game) || !(equity > 0)) return null;
   const split = fundSplitOf(game);
   const pct = Math.round(split * 100);
-  const sq = splitCheques(game, equity, split, fundableNow(game, parcels));
+  const { value: sq, pending, placeholder } = withReadStatus(() => splitCheques(game, equity, split, fundableNow(game, parcels) + posted));
   const conflict = sq.entitled > 0 && split * equity < sq.entitled * equity - 1;
   const set = (v: number) => useStore.getState().setFundSplit(v);
   return (
@@ -35,7 +36,7 @@ export function FundSplit({ game, parcels, equity, what = "deal" }: { game: Game
         <button type="button" className={"btn" + (pct === 100 ? " primary" : "")} onClick={() => set(1)}>All fund</button>
         <button type="button" className={"btn" + (pct === 0 ? " primary" : "")} onClick={() => set(0)}>All mine</button>
       </div>
-      <div className="hint" style={{ margin: "2px 0" }}>
+      {pending || placeholder ? <div className="hint">Updating split…</div> : <div className="hint" style={{ margin: "2px 0" }}>
         {sq.fundPart > 0 && (
           <span style={sq.fundShort ? { color: "var(--bad, #c33)" } : undefined}>
             Fund {usd(sq.fundPart)}: {usd(sq.fromFundCash)} cash{sq.fundCall > 0 ? ` + ${usd(sq.fundCall)} called from LPs` : ""}
@@ -45,11 +46,12 @@ export function FundSplit({ game, parcels, equity, what = "deal" }: { game: Game
         {sq.fundPart > 0 && sq.sponsorPart > 0 && " · "}
         {sq.sponsorPart > 0 && (
           <span style={sq.sponsorShort ? { color: "var(--bad, #c33)" } : undefined}>
-            You {usd(sq.sponsorPart)} from cash and line{sq.sponsorShort ? " — more than you can raise" : ""}
+            You {usd(Math.max(0, sq.sponsorPart - posted))} from cash and line{posted > 0 ? " after deposit" : ""}{sq.sponsorShort ? " — more than you can raise" : ""}
           </span>
         )}
-      </div>
-      {conflict && (
+        {posted > sq.sponsorPart && <span> · {usd(posted - sq.sponsorPart)} deposit returned to you</span>}
+      </div>}
+      {!pending && !placeholder && conflict && (
         <div className="hint" style={{ margin: "2px 0", color: "var(--warn, #b80)" }}>
           ⚠ Allocation conflict: this {what} is inside your fund's mandate and it can fund {Math.round(sq.entitled * 100)}% of it.
           Taking it at {pct}% is a GP keeping a fund deal for itself — LPs see it, and your standing with investors falls.

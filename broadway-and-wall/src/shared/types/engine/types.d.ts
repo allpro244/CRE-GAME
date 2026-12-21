@@ -685,8 +685,10 @@ export interface Holding {
     bbl: string;
     boughtM: number;
     costBasis: number;
+    /** Paid construction cost pending completion. Excludes possession costs and deposit refunds. */
+    renovationInProgress?: number;
     deprTaken?: number;
-    /** Last January's depreciation on this deed — the P&L accrues a twelfth of it each month. */
+    /** Current annual depreciation allowance, accrued monthly while in service. */
     deprYr?: number;
     assessed?: number;
     /** A property-tax challenge pending before the assessor. */
@@ -3738,9 +3740,11 @@ export interface PnlYear {
     intInc: number;
     /** Interest accrued on mortgages, mezzanine, the facility and the line. */
     intExp: number;
-    /** Straight-line depreciation — accrued at last January's rate, trued to the return at close. */
+    /** Tax-only items not in operating earnings, including fund pass-through and promote. */
+    taxAdj?: number;
+    /** Straight-line depreciation accrued for months in service. */
     depr: number;
-    /** True once January has replaced the accrual with the year's actual return figure. */
+    /** True once January has closed the prior-year depreciation schedule. */
     deprFinal?: boolean;
     /** JV partners' share of income before depreciation (NOI less interest). */
     jv: number;
@@ -4779,6 +4783,7 @@ export interface GameState {
         size: number;
         called: number;
         distributed: number;
+        lpDistributed?: number;
         gpCommit: number;
     }[];
     /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */

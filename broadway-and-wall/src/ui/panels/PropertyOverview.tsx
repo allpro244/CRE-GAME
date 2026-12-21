@@ -23,7 +23,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, operatingStatement, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/iface/gen/value";
+import { initialCondition, initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/iface/gen/value";
 import { DEV_MARGIN } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { farMaxFor } from "@/iface/gen/proforma";
@@ -46,6 +46,7 @@ import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
 import { Neighbourhood, occRead, occLabel, occTitle, useLabel, band } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
+import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 
@@ -472,18 +473,19 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
   let lines: L[];
   let ratio: number, leakage: number | null = null;
   if (roll) {
-    // THE CONTRACT YEAR: every lease at its contract rent (value.ts
-    // contractNoiYr), so the statement lands on the NOI in the header. A gut
-    // renovation still reads as one — nothing is earned while the crews are in.
-    const inGut = roll.renovatingUntilM !== undefined && game.month < roll.renovatingUntilM;
-    const os = operatingStatement(rec, game.econ, roll, inGut ? game.month : Number.POSITIVE_INFINITY);
-    const cash = operatingStatement(rec, game.econ, roll, game.month);
+    const income = propertyIncome(game, rec, roll);
+    if (!income) return (
+      <Section n={4} title="Income & expenses">
+        <div className="dim" role="status">Income statement unavailable.</div>
+      </Section>
+    );
+    const { os, cash, inGut } = income;
     // TODAY'S STATEMENT (owner, 2026-12-01): the rent the leases pay, not a potential
     lines = [
       { k: "Rent", v: os.baseRent, title: os.vacantSf > 0 ? `The leases in place. ${sf(os.vacantSf)} stands vacant.` : "The leases in place." },
       ...(os.recoveredOpex + os.recoveredTax > 0 ? [{ k: "Expense recoveries", v: os.recoveredOpex + os.recoveredTax, title: "Opex and tax billed back to tenants under their leases." }] : []),
       { k: "Effective gross income", v: os.egi, strong: true, rule: true },
-      { k: "Operating expenses", v: -os.opex },
+      { k: inGut ? "Renovation carry" : "Operating expenses", v: -os.opex },
       { k: <>Property tax <WhyButton id={taxWhy(game)} lead={`Property tax ${usd(os.tax)} a year`} /></>, v: -os.tax },
       { k: "Management fee", v: -os.mgmt },
       ...(os.reserve > 0 ? [{ k: "Replacement reserve", v: -os.reserve }] : []),

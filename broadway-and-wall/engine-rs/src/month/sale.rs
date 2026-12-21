@@ -145,7 +145,10 @@ pub fn sale_fee_rate(h: &Holding, s: &GameState) -> f64 {
 pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64, f64, f64) {
     let net = round(price * (1.0 - sale_fee_rate(h, s) - super::firmplans::transfer_tax_rate(s) - T::SALE_FRICTION));
     let depr = h.deprTaken.map_or(0.0, |v| v.0);
-    let gain = net - (h.costBasis.0 - depr);
+    // If the site changes hands mid-project the buyer receives the work in
+    // progress. Completion transfers this same amount into costBasis once.
+    let basis = h.costBasis.0 + h.renovationInProgress.map_or(0.0, |v| v.0);
+    let gain = net - (basis - depr);
     let recapture = max(0.0, min(depr, gain));
     let appreciation = max(0.0, gain - recapture);
     let tax = round(recapture * T::RECAPTURE_RATE + appreciation * T::CAP_GAINS_RATE);

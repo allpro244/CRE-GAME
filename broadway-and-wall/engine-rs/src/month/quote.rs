@@ -191,6 +191,13 @@ fn desk_ref_el(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, pol
 }
 /// deskAdvance: the advance at which the loan's expected loss meets the desk's loss budget.
 pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, enough: Option<&dyn Fn(f64) -> bool>) -> f64 {
+    advance_until(s, p, klass, attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
+}
+
+// The full search can only return a value inside [lo, hi]. A caller that
+// consumes a capped or rounded result can prove that result is already
+// fixed. Raw advances still use the original 40 steps and callback order.
+fn advance_until(s: &GameState, p: &Product, klass: Option<&str>, attach: f64, at: LossAt, done: impl Fn(f64, f64) -> bool) -> f64 {
     let cls = loss_class_of(p);
     let own = px_el(s, p, cls).unwrap_or(prior_el(cls));
     let x = max(0.25, own / prior_el(cls));
@@ -206,11 +213,11 @@ pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64
         else if l > 0.0 { loss(l) / (l * t) } else { 0.0 };
     let mut lo = max(0.2, attach + 0.01);
     let mut hi = 0.99;
-    if enough.is_some_and(|f| f(lo)) { return lo; }
+    if done(lo, hi) { return lo; }
     if !(lo >= hi || el(lo) > budget) {
         for _ in 0..40 {
             let m = (lo + hi) / 2.0;
-            if el(m) < budget { lo = m; if enough.is_some_and(|f| f(lo)) { return lo; } } else { hi = m; }
+            if el(m) < budget { lo = m; if done(lo, hi) { return lo; } } else { hi = m; }
         }
     }
     lo
@@ -221,11 +228,15 @@ pub fn stated_ltv(s: &GameState, p: &Product, klass: Option<&str>, condition: Op
     let income = on_income(p);
     let worn = if income && matches!(condition, Some("worn") | Some("obsolete")) { -T::REPAIRS_HOLDBACK } else { 0.0 };
     let rel = 0.0;
-    let enough = |lo: f64| lo * max(1.0, over) + worn + rel >= p.max_ltv - 0.03;
-    let model = desk_advance(s, p, klass, attach, at, if ltv_only { Some(&enough) } else { None });
-    let own = model * max(1.0, over);
-    let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn + rel));
-    fixed(ltv, 4)
+    let adjusted = |l: f64| l * max(1.0, over) + worn + rel;
+    let sheet = |l: f64| fixed(max(0.20, min(p.max_ltv - 0.03, adjusted(l))), 4);
+    let model = advance_until(s, p, klass, attach, at, |lo, hi| {
+        // Positive multiplier, monotone clamps and the same decimal rounding
+        // as the published sheet. Check only once the bracket is narrow.
+        ltv_only && (adjusted(lo) >= p.max_ltv - 0.03
+            || (hi - lo <= 0.0001 && sheet(lo) == sheet(hi)))
+    });
+    sheet(model)
 }
 /// productSpread: the desk's live spread with this loan's own expected loss; `ltv` defaults to the sheet's.
 pub fn product_spread(s: &GameState, p: &Product, ltv: Option<f64>, klass: Option<&str>) -> f64 {
@@ -255,13 +266,23 @@ pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f6
     let yield_pct = if price > 0.0 { 100.0 * max(0.0, noi_yr) / price } else { 0.0 };
     let k_uw = if p.term_m <= p.io_m { uw_rate / 100.0 } else { 12.0 * monthly_payment(1.0, uw_rate, p.amort_years) };
     let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * required_dscr(s, p, condition));
-    let enough = |lo: f64| lo * price >= by_cover;
-    let by_model = if noi_yr > 0.0 && price > 0.0 {
-        desk_advance(s, p, klass, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, if p.bridge { None } else { Some(&enough) }) * price
-    } else { 0.0 };
-    let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
     let dy_floor = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
     let by_debt_yield = if dy_floor > 0.0 { max(0.0, noi_yr) / dy_floor } else { f64::INFINITY };
+    let enough = |lo: f64, hi: f64| {
+        let low = lo * price;
+        // Preserve the exact binding tests below. Ties go to LTV, but
+        // debt yield needs a strict win over the modeled proceeds.
+        if !p.bridge && low >= by_cover { return true; }
+        if low >= by_ltv || low > by_debt_yield { return true; }
+        let high = hi * price;
+        // Even a bridge reports a different reason at the coverage boundary.
+        high < by_cover && high < by_ltv && high <= by_debt_yield
+            && high - low < 1.0 && round(low) == round(high)
+    };
+    let by_model = if noi_yr > 0.0 && price > 0.0 {
+        advance_until(s, p, klass, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, enough) * price
+    } else { 0.0 };
+    let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
     let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
     let by_stab = match stab { Some(v) if v > 0.0 => max(0.0, round(min(by_ltv, T::STAB_LTV * v))), _ => 0.0 };
     let principal = max(in_place, by_stab);
@@ -322,6 +343,9 @@ pub fn desk_quotes(s: &GameState, value: f64, noi_yr: f64, klass: Option<&str>, 
     let sheets: &[&str] = if noi_yr > 0.0 { &INCOME_SHEETS } else { &LAND_SHEETS };
     for id in sheets {
         let Some(p) = product_by_id(id) else { continue };
+        // An ineligible sheet always has zero proceeds. Only this filtered
+        // list can discard it before pricing (street_quote also returns a rate).
+        if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) { continue; }
         if !window_open(s, &p) { continue; }
         let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|x| x.name == p.lender) else { continue };
         if l.failedM.is_some() { continue; }

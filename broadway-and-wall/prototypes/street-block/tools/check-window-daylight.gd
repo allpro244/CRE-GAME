@@ -85,4 +85,33 @@ func run() -> void:
 		quit(1)
 		return
 	print("PASS nearby wall paint changes reflection with the height field held fixed")
+	# The 24 m Madison test wall has six bays, twelve lites. Sample
+	# individual lites well inside the frame, then return from a wider
+	# view. A suite must hold its roller and circuit through a lens change.
+	camera.position=Vector3(39,21,70)
+	camera.size=32.0
+	var close := await capture(1.0,0.0,0.8)
+	camera.size=72.0
+	var wide := await capture(1.0,0.0,0.8)
+	camera.size=32.0
+	var back := await capture(1.0,0.0,0.8)
+	var varied := 0
+	var drift := 0.0
+	for level in range(3,9):
+		var dark := 1.0
+		var bright := 0.0
+		for lite in 12:
+			var probe := Vector3(28+2*lite,level*World.FLOOR_M+2.32,0)
+			var pt := Vector2i(camera.unproject_position(probe))
+			var a := close.get_pixelv(pt).get_luminance()
+			bright=maxf(bright,a)
+			dark=minf(dark,a)
+			drift=maxf(drift,absf(back.get_pixelv(pt).get_luminance()-a))
+		if bright-dark>0.025: varied+=1
+	print("Office floors with varying lites ",varied," of 6, return drift ",drift)
+	if varied<3 or drift>0.01 or wide.get_data()==close.get_data():
+		push_error("Check office suite variation and repeatability across zoom")
+		quit(1)
+		return
+	print("PASS Madison suite variation and lens return")
 	quit()

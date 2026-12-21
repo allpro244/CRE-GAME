@@ -530,3 +530,11 @@ Rookwich 12345, September fair 15:15, camera (26,-127,32) looking at (57,-114,12
 - Rebuild with Blender from blender/office_bays.py. Run check-period.gd after importing. It checks the mesh budget, full floors above the lobby, setback starts, orientation, bronze and player overrides.
 - High Compatibility, software, 1184×740. At the 72° Rookwich camera above the counters moved from 2360 to 2370 draws and 12632079 to 12648127 primitives. In New Tarrcombe 9364, the 72° view from (77,-96,43) aimed at (50,-81,42) at 10:15 fair, 1080×720 moved from 3099 to 3101 draws and 11835389 to 11915333 primitives. The 20° orbit held at 3100 and 8555469. Compare in the same sequence, as cell visibility varies with capture order. No PC timings.
 - Next priority is breaking up repeated workstation silhouettes and continuous banks of office blinds behind the glazing.
+
+## Office interiors and daytime glass · 21 December 2026
+
+Keep the same cities and settings as the metalwork review. In Rookwich also check a morning view from (42,-140,23) towards (53,-117,15.5), fair 10:30 at 72°. In New Tarrcombe use (-145,-86,38) towards (-114,-61,39), fair 15:15 at 72°, for the bronze Exchange curtain wall.
+
+- Madison's opaque top band had cut through the last 645 mm of glass. The head now meets the metalwork. The close view uses separate depths for desktops, chairs, monitors and inner glazed partitions. The same pane tilt now survives the transition to filtered glass. Paired office blinds share the suite setting with individual adjustments. The cloth transmits some interior light. These patterns are visual and independent of leases.
+- Run check-window-daylight.gd at 640×400 with a display. All six sampled floors showed variation across twelve lites. Sampled brightness drift was zero after the camera returned. The nearby facade test changed 83133 of 256000 pixels. No new geometry in the shader pass. The fragment cost needs checking on a gaming GPU.
+- Next priority is improving the fidelity of nearby reflected facades at oblique angles. Furniture still uses simplified silhouettes. In the wide view the repeating masonry roofs and mechanical enclosures remain easier to spot than details inside individual windows.

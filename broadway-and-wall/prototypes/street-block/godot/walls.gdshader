@@ -1788,7 +1788,7 @@ Surf curtain_wall(Ctx c, Surf S) {
 	float mu = c.FD.w;
 	float mx = (fract(c.m.x / mu) - 0.5) * mu;
 	bool mull = abs(mx) > mu * 0.5 - 0.05;
-	bool span = c.fv < 0.22;
+	bool span = c.py < (c.walkout ? 0.23 : 0.22 * fh);
 	vec3 glass = c.FD.rgb;
 	// pressure caps stand 10 cm proud of the glass: seen at an angle, a cap's side shows beside it
 	// (the side facing the eye), and under the transom at each slab its soffit or top
@@ -1929,7 +1929,13 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		S.alb = c.wall * (sl < 0.25 ? 0.5 : 0.95 + 0.1 * hash(vec2(floor(c.m.x / 0.11), 3.0)));
 		S.nm = vec3(0.5, 0.5, 1.0);
 	} else if (c.kind == K_MIDC) {
-		if (abs(px) < hw + 0.05 && py < c.y0) S.alb = enamel(c.accent, c.m, c.seed) * (py > c.y0 - 0.05 ? 0.6 : 1.0);   // the enamel panel under each window
+		// A single back-painted band crosses the slab. Exposing the
+		// generic corrugated siding here broke the grid at every floor.
+		float edge = min(abs(py-c.y0),abs(py-c.y1));
+		float panel = hash(vec2(c.cell+c.seed, c.fl+step(c.y1,py)));
+		S = flat_surf(mix(c.frame,c.accent,0.65)*(0.72+0.19*panel),0.30);
+		if (edge<0.053 || abs(px)>hw) S.alb=c.frame*0.64;
+		S.metal = 0.32;
 	} else if (c.kind == K_MODERNE) {
 		for (int k = 0; k < 3; k++) {
 			if (abs(py - (c.y1 + 0.18 + float(k) * 0.16)) < 0.035) S.alb = c.accent;
@@ -2300,7 +2306,7 @@ Surf modern_lobby(Ctx c, Surf S) {
 		return s;
 	}
 	// the recess, traced from the column line: x across the bay, y up, z in
-	float R = 3.5;
+	float R = c.kind==K_MIDC ? 1.55 : 3.5;
 	vec3 d = c.d;
 	vec3 o = vec3(lx, py, 0.0);
 	float hw = cb * 0.5 - cw;
@@ -2318,6 +2324,12 @@ Surf modern_lobby(Ctx c, Surf S) {
 		// one lobby behind all the bays: its desk faces the door, the elevators run along the back
 		float bx = c.m.x - lx + p.x - (c.door_at >= 0.0 ? c.door_at : c.len * 0.5);
 		s.emi = lobby_inside(vec2(bx, p.y), d, c.len, H - 0.5, c.seed, c.office_use) * (1.0 - c.fres * 0.8) * 0.5;
+		// Dark gasket, paired transom and a low kick plate.
+		if (c.kind==K_MIDC) {
+			if (p.y<0.27 || abs(p.y-3.13)<0.066 || min(gx,1.0-gx)<0.036) return flat_surf(c.frame*0.72,0.30);
+			s.emi*=0.66;
+			s.spec=0.78;
+		}
 		return s;
 	}
 	if (t == ty && d.y > 0.0) {   // the soffit: aluminium panels, downlights in rows
@@ -2328,7 +2340,10 @@ Surf modern_lobby(Ctx c, Surf S) {
 	}
 	if (t == ty) {   // the granite paving under the canopy of the tower
 		vec2 tl = fract(p.xz / vec2(0.9, 0.6));
-		return flat_surf(vec3(0.28, 0.27, 0.27) * (min(tl.x, tl.y) < 0.03 ? 0.7 : 1.0) * (0.9 + 0.15 * hash(floor(p.xz / vec2(0.9, 0.6)))), 0.3);
+		// The deeper the paving is behind the lintel, the less open
+		// sky it sees. The projected floor would otherwise be sunlit.
+		float shelter = mix(0.80,0.26,smoothstep(0.0,R,p.z));
+		return flat_surf(shelter*vec3(0.28, 0.27, 0.27) * (min(tl.x, tl.y) < 0.03 ? 0.7 : 1.0) * (0.9 + 0.15 * hash(floor(p.xz / vec2(0.9, 0.6)))), 0.3);
 	}
 	Surf s = flat_surf(colc * 0.75, concrete ? 0.8 : 0.3);   // the column's side, in the recess
 	s.metal = concrete ? 0.0 : 0.8;
@@ -2829,6 +2844,9 @@ void fragment() {
 	if (c.kind == K_CURTAIN || c.kind == K_DIAGRID || c.kind == K_FINS) {
 		float panes = max(1.0, round(len / FD.w));
 		if (bronze_wall(c) || c.kind == K_FINS) panes = 2.0 * c.n;
+		// Three lights per residential bay align the slider and its
+		// fixed sidelights to the actual edges of the balcony slab.
+		if (c.kind==K_CURTAIN && abs(v_c0.y-float(c.gk))>0.0001) panes = 3.0*c.n;
 		if (c.kind == K_DIAGRID && len > 10.0) {
 			float halves = 2.0 * max(1.0, round(len / 18.24));
 			panes = halves * max(1.0, round(len / (halves * FD.w)));
@@ -2886,6 +2904,22 @@ void fragment() {
 	// Keep the original bay grid, low thresholds and a full door head even
 	// where a historic attic would otherwise shorten the opening.
 	c.walkout = c.gk==G_NONE && c.door_at < -10.0 && abs(c.fl*c.fh+c.door_at)<0.05;
+	if (c.kind==K_CURTAIN) {
+		// _city_decks stores the first unobstructed floor, number of
+		// bays and side in the fractional ground code. Keep a terrace
+		// door at the setback and no door on a flush return wall.
+		int deck = int(round((v_c0.y-float(c.gk))*4096.0));
+		if (deck>0) {
+			int run = deck % 8;
+			float index = run>4 ? c.n-1.0-c.cell : c.cell;
+			c.walkout = c.fl>=float(deck/8) && (c.fl*c.fh+2.8)<=top
+				&& index>=1.0 && index<=float(run>4 ? run-3 : run);
+		}
+		// One operable panel per bay. On a terrace use the nearest
+		// actual pane centre since the glass grid can span the return.
+		float center = (floor((c.cell+0.5)*c.b/c.FD.w)+0.5)*c.FD.w;
+		c.walkout = c.walkout && abs(m.x-center)<0.5*c.FD.w;
+	}
 	if (c.walkout && c.shape==W_RECT) {
 		c.y0 = 0.11;
 		c.y1 = min(2.83,top-c.fl*c.fh-0.36);
@@ -2913,7 +2947,13 @@ void fragment() {
 	// Keep double-height lobbies and ground-floor glazing at authored strength.
 	c.lamp_share = c.body && m.y >= gfh ? min(1.0, room_gain * (c.office_use ? 0.92 : 1.12)) : 1.0;
 	bool avenue = c.kind == K_RIBBON && c.body && !(m.y < gfh && c.gk != 0);
-	if (avenue) R = avenue_band(c,pixel_x,pixel_y,room_far);
+	// Fold the last spandrel over the head. The frieze and returns
+	// would otherwise pick up the industrial wall texture at the eave.
+	if (c.kind==K_MIDC && !c.body && !c.party && m.y>=top-1.0 && top>gfh+1.0) {
+		float seam = strip_coverage(c.px,0.046,pixel_x)+strip_coverage(c.b*0.5-abs(c.px),0.055,pixel_x);
+		R = flat_surf(mix(c.accent*0.82,c.frame*0.6,min(1.0,seam)),0.34);
+		R.metal=0.35;
+	} else if (avenue) R = avenue_band(c,pixel_x,pixel_y,room_far);
 	else if (far < 1.0 || (m.y < gfh && c.gk != 0)) R = detail(c, S);
 	// Match detail() on parapets and party walls at the LOD boundary.
 	// A glazed cap keeps its frame finish. Painted signs stay on masonry.
@@ -2945,8 +2985,9 @@ void fragment() {
 			wx = 1.0 - strip_coverage(FD.w * 0.5 - mx,0.05,pixel_x);
 			// Integrate the opaque strip on a repeating floor. A pixel
 			// straddling the slab also sees glass from the floor below.
-			float slab_offset = (fract(c.fv + 0.39) - 0.5) * c.fh;
-			wy = 1.0 - strip_coverage(slab_offset,0.11*c.fh,pixel_y);
+			float half_slab = c.walkout ? 0.115 : 0.11*c.fh;
+			float slab_offset = (fract(c.fv+0.5-half_slab/c.fh)-0.5)*c.fh;
+			wy = 1.0 - strip_coverage(slab_offset,half_slab,pixel_y);
 		}
 		// A floor is still legible after its individual panes disappear.
 		float avg = curtain ? smoothstep(0.34,0.72,pixel_y/c.fh) : smoothstep(0.25,0.6,fw/min(c.b,c.fh));
@@ -3198,6 +3239,14 @@ void fragment() {
 	// Evaluate the outer skin once after the near/far blend. Keep the lobby,
 	// shop fronts, blank party walls and parapets clear.
 	if (c.body && !(m.y < gfh && c.gk != 0)) {
+		if (c.kind==K_CURTAIN && c.walkout) {
+			float local = fract(m.x/c.FD.w)*c.FD.w;
+			float stile = strip_coverage(local-0.078,0.03,pixel_x);
+			float pull = strip_coverage(local-0.152,0.022,pixel_x)*strip_coverage(c.py-1.27,0.2,pixel_y);
+			float head = strip_coverage(c.py-2.65,0.041,pixel_y);
+			float hardware = max(head,max(stile,pull)*step(c.py,2.65));
+			R = clad(R,hardware*(1.0-room_far),mix(c.frame*0.58,c.accent,pull),vec2(0.06,0.02),0.36);
+		}
 		if (bronze_wall(c)) R = bronze_detail(c,R,max(fw,0.001));
 		if (c.kind == K_DIAGRID) R = lattice_detail(c,R,max(fw,0.001));
 	}

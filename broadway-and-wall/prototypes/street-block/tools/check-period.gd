@@ -151,7 +151,9 @@ func run() -> void:
 	var deck = World.MB.new()
 	var ob := World._ring2([[4,-2],[5,-2],[5,-1],[4,-1]])
 	world.bidx = {Vector2i(0,-1):[[ob,0.0,10.6,"other",Rect2(4,-2,1,1),2]]}
-	world._city_decks(deck,Vector2.ZERO,Vector2(18,0),0,53.25,1,true)
+	var code: int = world._city_decks(deck,Vector2.ZERO,Vector2(18,0),0,53.25,1,true)
+	assert(code==4*8+2)
+	assert(deck.surf[world.terrace_glass].v.size()==11*3*4)
 	assert(world.finish_batch[part_name].size()==22)
 	assert(deck.surf.has(world.band_mat) and not deck.surf.has(world.pier_metal))
 	for item in world.finish_batch[part_name]:
@@ -170,14 +172,23 @@ func run() -> void:
 	world.finish_batch.clear()
 	world._city_decks(deck,Vector2.ZERO,Vector2(7,0),0,53.25,1,false)
 	assert(world.finish_batch.is_empty())
-	# Three bays leave one centered balcony. The same low obstruction
-	# must still suppress every deck that would clip its roof.
-	world._city_decks(deck,Vector2.ZERO,Vector2(12,0),0,53.25,1,false)
-	assert(world.finish_batch[part_name].size()==11)
+	# The street needs two connected bays and a full bay at both ends.
+	code=world._city_decks(deck,Vector2.ZERO,Vector2(12,0),0,53.25,1,false)
+	assert(code==0)
+	assert(world.finish_batch.is_empty())
+	code=world._city_decks(deck,Vector2.ZERO,Vector2(15,0),0,53.25,1,false)
+	assert(code==4*8+5)
+	assert(world.finish_batch[part_name].size()==22)
 	for item in world.finish_batch[part_name]:
 		var center: Vector3 = item[0].origin
-		assert(is_equal_approx(center.x,6.0) and center.y>10.9)
+		assert(absf(absf(center.x-7.5)-1.875)<0.001 and center.y>10.9)
 	world.finish_batch.clear()
+	for use in ["hotel","office","multifamily","mixed","residential"]:
+		var b := {"bbl":"tower","base":0,"height":53.25,"cls":use,"deco":""}
+		var homes: bool = use in ["multifamily","mixed","residential"]
+		assert(world._has_gallery(b,"parksouth#slate")==homes)
+		assert(world._has_gallery(b,"parksouth",{"tiers":[],"screen":[plate,53.25,57.75]})==homes)
+		assert(not world._has_gallery(b,"parksouth",{"deck_ring":plate}))
 	# A podium blocks the base of a street wall but leaves the upper
 	# apartment floors clear. Detect regressions in the _volume gate.
 	var lot := World._ring2([[0,0],[18,0],[18,18],[0,18]])
@@ -186,10 +197,33 @@ func run() -> void:
 	for x in [-1,0]:
 		for y in [-1,0]:
 			world.bidx[Vector2i(x,y)] = [neighbor]
-	world._volume(World.MB.new(),lot,0,53.25,"parksouth",Color.WHITE,false,false,true,World.G_SHOP,1999,"tower",1)
+	world._volume(World.MB.new(),lot,0,53.25,"parksouth",Color.WHITE,false,false,true,World.G_SHOP,1999,"tower",1,true,false,false,false,false,true)
 	assert(world.finish_batch.has(part_name))
 	for item in world.finish_batch[part_name]:
 		assert(item[0].origin.y>8.0)
+	world.finish_batch.clear()
+	world.bidx.clear()
+	# A terrace replaces stacks even on an 18 m frontage. No fractional
+	# balcony code can leak onto the shop face or the wall above it.
+	var setback = World.MB.new()
+	var rear := World._ring2([[0,3],[18,3],[18,18],[0,18]])
+	world._volume(setback,lot,0,42.6,"parksouth",Color.WHITE,false,false,true,World.G_SHOP,1964,"tower",1,false,false,false,false,false,true,4,false,rear)
+	world._volume(setback,rear,42.6,53.25,"parksouth",Color.WHITE,false,false,true,World.G_NONE,1964,"tower",1,true,false,false,false,false,false,-1,false,PackedVector2Array(),lot)
+	assert(not world.finish_batch.has(part_name))
+	var data = setback.surf[world.wall_mat].c0
+	var exits := 0
+	for j in range(0,data.size(),4):
+		assert(is_equal_approx(data[j+1],roundf(data[j+1])))
+		if is_equal_approx(data[j+2],-42.6): exits+=1
+	assert(exits==4)
+	# One rolled stile per whole bay no matter how many floors are above the lobby.
+	for stories in [6,24]:
+		world.finish_batch.clear()
+		world._period_face(World.MB.new(),Vector2.ZERO,Vector2(15,0),0,stories*World.FLOOR_M,"madison",World.G_LOBBY,false,true,false)
+		assert(world.finish_batch["PWStile1"].size()==4)
+		for inst in world.finish_batch["PWStile1"]:
+			assert(is_equal_approx(inst[0].origin.y,2*World.FLOOR_M))
+			assert(is_equal_approx(inst[0].basis.y.y,(stories-2)*World.FLOOR_M-0.10))
 	assert(cases == 80)
 	print("PASS ",cases," postwar and industrial facade cases")
 	quit()

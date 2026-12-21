@@ -177,6 +177,14 @@ def bulkhead():
     p.box("door", (W / 2 + 0.01, 0.6, 1.05), (0.06, 0.95, 2.1))
     p.box("coping", (W / 2 + 0.03, 0.6, 2.18), (0.1, 1.15, 0.12))   # lintel
     p.box("metal", (-W / 2 + 0.6, -D / 2 + 0.6, H + 0.5), (0.35, 0.35, 0.6))   # roof vent
+    # Flashing and opposed high vents inside the existing stair slot.
+    # Use the door finish in shadow and fold the rain blades in metal.
+    p.box("roofing", (0,0,.105), (W+.14,D+.14,.21))
+    for sign in (-1,1):
+        x, y = sign*.55, sign*D/2
+        p.box("door", (x,y+sign*.02,2.06), (1.22,.05,.74))
+        for z in (1.80,1.98,2.16,2.34):
+            p.box("metal",(x,y+sign*.075,z),(1.25,.12,.048))
     return p.save()
 
 

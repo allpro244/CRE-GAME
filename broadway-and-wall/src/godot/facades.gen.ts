@@ -92,7 +92,7 @@ export const GODOT_FACADE_ROWS: readonly { key: string; wall: string; trim: stri
   { key: "exchange#carbon", wall: "#474442", trim: "#988d7d" },
   { key: "prism", wall: "#62849a", trim: "#c4cace" },
   { key: "prism#ink", wall: "#364e60", trim: "#98a4ad" },
-  { key: "parksouth", wall: "#87705b", trim: "#d4c4a9" },
+  { key: "parksouth", wall: "#70665c", trim: "#bfb2a0" },
   { key: "parksouth#slate", wall: "#50616b", trim: "#8d9da4" },
   { key: "sutton", wall: "#c8c3b8", trim: "#b2ab9e" },
   { key: "sutton#slate", wall: "#626970", trim: "#a9a7a1" },

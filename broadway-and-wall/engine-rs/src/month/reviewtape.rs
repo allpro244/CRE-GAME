@@ -31,7 +31,7 @@ use super::value::LandPx;
 type P = JsMap<ParcelRecord>;
 
 /// One listing as the month's review reads it (TapeRoom): the listing's place in s.listings, its record, its room.
-struct Room { li: usize, bbl: String, rec: ParcelRecord, building: bool, bids: Vec<Bid>, n: f64, view: Option<DealView>, f: f64, t_end: f64 }
+struct Room { first_ask: usize, li: usize, bbl: String, rec: ParcelRecord, building: bool, bids: Vec<Bid>, n: f64, view: Option<DealView>, f: f64, t_end: f64 }
 /// One firm's place in the room of one listing (TapeAsk): the room, its bid there, its read and the tape's pace.
 struct Ask { rm: usize, b: usize, rho_f: f64, h: f64 }
 
@@ -94,7 +94,11 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             .map(|(k, _)| k.clone()).collect());
         for id in ids { TT::end_talk(s, &id, NegotiationState::Expired, Some(NegotiationWhy::Situation), false); }
     }
-    let classes: Vec<&'static str> = { let mut sn = TownSnap::new(s, p); super::firmdeals::tape_classes(s, p, &mut sn) };
+    // Freeze the same pre-review parcel reads used for class hazards. The
+    // first pass changes listing terms, never the underlying parcels.
+    let mut snap = TownSnap::new(s, p);
+    let records: Vec<_> = s.listings.iter().map(|l| lots::resolve_rec(p, s, &mut snap, &l.bbl)).collect();
+    let classes: Vec<_> = records.iter().map(|r| r.as_ref().map_or("land", |x| x.class.as_str())).collect();
     let mut hz: HashMap<String, f64> = HashMap::new();
     let mut drop: HashSet<String> = HashSet::new();
     let mut half_built: Vec<(usize, ParcelRecord)> = Vec::new();
@@ -105,16 +109,25 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     // read once for the pass, to callForBest)
     let memo = super::room::room_memo_scope();
     let mk = super::land::market_of(&s.econ);
-    let mut snap = TownSnap::new(s, p);
     let mut looks: bidround::Looks = s.rivals.iter().map(|r| r.looks.clone()).collect();
-    for i in 0..s.listings.len() {
+    let mut active = Vec::new();
+    for (i, rec) in records.into_iter().enumerate() {
         let bbl = s.listings[i].bbl.clone();
-        let rec = lots::resolve_rec(p, s, &mut snap, &bbl);
         let Some(rec) = rec.filter(|_| !super::listings::is_civic_land(s, &bbl)) else { drop.insert(bbl); continue };
         if s.talks.as_ref().and_then(|x| x.get(&bbl)).is_some_and(|x| x.agreed == Some(true)) { continue; }
         if s.listings[i].earlyUntilM.is_some_and(|e| t < e.0) { continue; }
         let building = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
         if !building && s.listings[i].halfBuilt.is_some() { half_built.push((i, rec)); continue; }
+        active.push((i, rec, building));
+    }
+    // No state, mutable price memo or RNG crosses into a worker.
+    let inputs: Vec<_> = active.iter().map(|(_, rec, _)| mk.as_ref().and_then(|_| super::land::rec_of(rec, &s.econ))).collect();
+    let cx = mk.as_ref().map(crate::land::Ctx::new);
+    let sites = super::listing_workers::ordered(&inputs, |kr| {
+        kr.as_ref().zip(cx.as_ref()).map(|(kr, c)| crate::land::residual_full(kr, c))
+    });
+    for (((i, rec, building), kr), site) in active.into_iter().zip(inputs).zip(sites) {
+        let bbl = s.listings[i].bbl.clone();
         let grade = super::flats::grade_of(s, &rec);
         let appr = super::planning::market_appraisal(s, p, &rec, &bbl, Some(grade));
         if building && s.listings[i].reserve.is_some_and(|r| r.0 > 0.0) {
@@ -129,30 +142,39 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             let v = round(if x != 0.0 && !x.is_nan() { x } else { li.ask.0 });
             s.listings[i].read = Some(JsNum(v));
         }
-        let li = s.listings[i].clone();
-        let rl = round_listing(&li);
-        let (bids, n, view, land, rho_fs) = {
+        let li = &s.listings[i];
+        let rl = round_listing(li);
+        let (bids, n, view) = {
             let st: &GameState = s;
             let sn = std::cell::RefCell::new(TownSnap::new(st, p));
             let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
-            let lot = mk.as_ref().and_then(|m| super::firmplans::lot_of(st, &rec, m));
-            let (bids, n, view) = if building { bidround::bid_round(st, &lp, &recs, &rec, &rl, lot.as_ref(), Some(&mut looks)) }
-                else { let (b, n) = bidround::land_bid_round(st, &lp, &recs, &rec, &rl, lot.as_ref(), Some(&mut looks)); (b, n, None) };
-            let land = if building { 0.0 } else { lp.value(&rec) };
-            let rho_fs: Vec<f64> = bids.iter().map(|b| if building { max(lp.value(&rec), super::firmplans::own_read(st, &st.rivals[b.r], &rec, view.as_ref())) } else { land }).collect();
-            (bids, n, view, land, rho_fs)
+            let lot = kr.zip(site).map(|(kr, (sc, picks))| super::firmplans::finish_lot(st, &rec, mk.as_ref().unwrap(), kr, sc, picks));
+            if building { bidround::bid_round(st, &lp, &recs, &rec, &rl, lot.as_ref(), Some(&mut looks)) }
+            else { let (b, n) = bidround::land_bid_round(st, &lp, &recs, &rec, &rl, lot.as_ref(), Some(&mut looks)); (b, n, None) }
         };
-        let _ = land;
         let ri = rooms.all.len();
-        let nb = bids.len();
-        rooms.all.push(Room { li: i, bbl: bbl.clone(), rec: rec.clone(), building, bids, n, view, f: TT::listing_reserve(&li), t_end: TT::last_month_of(s, &li) });
-        rooms.set(&bbl, ri);
         let cls = rec.class.as_str().to_string();
         let h = *hz.entry(cls.clone()).or_insert_with(|| super::firmdeals::class_hazard(s, &classes, &cls));
-        for (k, rho) in rho_fs.into_iter().enumerate().take(nb) {
-            asks.push(Ask { rm: ri, b: k, rho_f: if rho > 0.0 { rho } else { li.read.unwrap().0 }, h });
+        let land = view.as_ref().map_or_else(|| lp.value(&rec), |v| v.land);
+        let first_ask = asks.len();
+        for k in 0..bids.len() {
+            asks.push(Ask { rm: ri, b: k, rho_f: land, h });
         }
+        rooms.all.push(Room { first_ask, li: i, bbl: bbl.clone(), rec, building, bids, n, view, f: TT::listing_reserve(li), t_end: TT::last_month_of(s, li) });
+        rooms.set(&bbl, ri);
     }
+    // Only read-only financial calculations run concurrently. Prepare each
+    // buyer's distinct inputs after collecting bids, before any talks change.
+    let reads: Vec<_> = asks.iter().map(|a| {
+        let room = &rooms.all[a.rm];
+        room.view.as_ref().map(|v| super::firmplans::own_inputs(s, &s.rivals[room.bids[a.b].r], &room.rec, v))
+    }).collect();
+    let values = super::listing_workers::ordered(&reads, |x| x.as_ref().map(|r| r.price()));
+    for (a, value) in asks.iter_mut().zip(values) {
+        let rho = value.map_or(a.rho_f, |x| max(a.rho_f, x));
+        a.rho_f = if rho > 0.0 { rho } else { s.listings[rooms.all[a.rm].li].read.unwrap().0 };
+    }
+    std::mem::drop(reads);
     for (r, l) in s.rivals.iter_mut().zip(looks) { r.looks = l; }
 
     // each firm keeps the pursuits its team can carry, struck once over the whole tape
@@ -173,21 +195,25 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     };
     let mut others: HashMap<usize, f64> = HashMap::new();
     for (bbl, ri) in &rooms.by {
-        let here = asks.iter().enumerate().filter(|(k, x)| x.rm == *ri && kept.contains(k)).count() as f64;
+        let room = &rooms.all[*ri];
+        let here = (room.first_ask..room.first_ask + room.bids.len()).filter(|k| kept.contains(k)).count() as f64;
         others.insert(*ri, here - 1.0 + if your_talk(s, bbl) { 1.0 } else { 0.0 });
     }
+    // Making offers does not change the buyer record. Reuse the population
+    // statistics, while still reading each seller's own history separately.
+    let prior = super::firmdeals::concession_prior(s);
     let mut replaced: HashSet<String> = HashSet::new();
     for &k in &order {
         let x = &asks[k];
         let rv = *others.get(&x.rm).unwrap_or(&0.0);
-        firm_on_listing(s, &rooms.all[x.rm], x.b, x.rho_f, x.h, rv, &mut replaced);
+        firm_on_listing(s, &rooms.all[x.rm], x.b, x.rho_f, x.h, rv, prior, &mut replaced);
     }
     for (bbl, ri) in rooms.by.clone() {
         let room = &rooms.all[ri];
         let (mut in_room, mut over): (HashSet<String>, HashSet<String>) = (HashSet::new(), HashSet::new());
-        for (k, x) in asks.iter().enumerate() {
-            if x.rm != ri { continue; }
-            let id = firm_of(s, &room.bids[x.b]);
+        for (offset, bid) in room.bids.iter().enumerate() {
+            let k = room.first_ask + offset;
+            let id = firm_of(s, bid);
             if !kept.contains(&k) { over.insert(id); continue; }
             in_room.insert(id);
         }
@@ -299,7 +325,7 @@ fn tape_pursuits(s: &GameState, rooms: &Rooms, asks: &[Ask]) -> (HashSet<usize>,
 }
 
 /// firmDeals.ts firmOnListing: one firm in the room of one listing, its move this month.
-fn firm_on_listing(s: &mut GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, rivals: f64, replaced: &mut HashSet<String>) {
+fn firm_on_listing(s: &mut GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, rivals: f64, prior: Option<(f64, f64)>, replaced: &mut HashSet<String>) {
     let t = s.month.0;
     let b = &rm.bids[bk];
     let li = s.listings[rm.li].clone();
@@ -340,17 +366,17 @@ fn firm_on_listing(s: &mut GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, 
         pv.W = Some(JsNum(w)); pv.Tb = Some(JsNum(tb)); pv.rho = Some(JsNum(rho_f));
         b0
     };
-    let n = neg(s, &id).unwrap().clone();
-    if standing(&n, by_buyer()).is_some_and(|o| o.m.0 == t) { return; }
-    let sw = standing(&n, by_seller()).cloned();
+    let n = neg(s, &id).unwrap();
+    if standing(n, by_buyer()).is_some_and(|o| o.m.0 == t) { return; }
+    let sw = standing(n, by_seller());
     let said = sw.as_ref().map(|o| o.price.0);
     let outbid = said.is_some_and(|x| x > li.ask.0);
     let a = if outbid { said.unwrap() } else { min(said.unwrap_or(f64::INFINITY), li.ask.0) };
-    let (c, _) = super::firmdeals::concession_read(s, &TT::party_key_of(&n.seller));
+    let (c, _) = super::firmdeals::concession_with_prior(s, &TT::party_key_of(&n.seller), prior);
     let line = N::read_line(n.A0.0, n.t0.0, n.T.0, sw.as_ref().filter(|_| !outbid).map(|o| o.price.0), sw.as_ref().map_or(t, |o| o.m.0),
         match c { Some(c) => n.A0.0 * crate::fmath::exp(-c), None => min(a, li.ask.0) });
     let book = quiet::firm_book(w, rho_f, b0, n.openedM.0, tb, n.T.0, h, Some(quiet::final_offer(w)), Some(rivals), sw.as_ref().is_some_and(|o| o.r#final == Some(true)), Some(line));
-    let mv = quiet::firm_move(&book, t, Some(a), standing(&n, by_buyer()).map(|o| o.price.0), n.T.0, if outbid { Some((min(b.bid, w), w)) } else { None });
+    let mv = quiet::firm_move(&book, t, Some(a), standing(n, by_buyer()).map(|o| o.price.0), n.T.0, if outbid { Some((min(b.bid, w), w)) } else { None });
     match mv {
         FirmMove::Walk(why) => TT::end_talk(s, &id, NegotiationState::Walked, NegotiationWhy::from_js(why), false),
         FirmMove::Offer { price, .. } => { TT::post_standing(neg_mut(s, &id).unwrap(), t, by_buyer(), price, false); }
@@ -390,14 +416,14 @@ struct Answer { moves: Vec<N::Move>, expired: bool, talks: Vec<String> }
 struct Ctx<'a> { s: &'a mut GameState, p: &'a P, rooms: &'a Rooms, out: HashSet<String>, answers: HashMap<String, Answer>, signed: HashSet<String>, caps: HashMap<String, (f64, f64)> }
 
 /// firmDeals.ts sellerReview: every standing offer on the listing weighed at once.
-fn seller_review(c: &mut Ctx, ri: usize) -> Answer {
+fn seller_review(c: &mut Ctx, ri: usize, talks: Vec<String>) -> Answer {
     let s = &mut *c.s;
     let rm = &c.rooms.all[ri];
     let t = s.month.0;
     let li = s.listings[rm.li].clone();
     let bbl = li.bbl.clone();
     let mut raw: Vec<(String, f64, f64)> = Vec::new();
-    for nid in TT::firm_talks_on(s, &bbl) {
+    for nid in talks {
         let n = neg(s, &nid).unwrap();
         if c.out.contains(&format!("{}|{bbl}", party_id(&n.buyer).unwrap_or(""))) { continue; }
         raw.push((nid.clone(), standing(n, by_buyer()).unwrap().price.0, super::seller::p_fail(s, &TT::party_key_of(&n.buyer))));
@@ -437,8 +463,13 @@ fn seller_review(c: &mut Ctx, ri: usize) -> Answer {
 
 /// answerTape's acceptOf: the firm's accept on a deed, answered afresh (none for no accept, or the player's).
 fn accept_of(c: &mut Ctx, bbl: &str) -> Option<Accept> {
+    let talks = TT::firm_talks_on(c.s, bbl);
+    accept_from(c, bbl, talks)
+}
+
+fn accept_from(c: &mut Ctx, bbl: &str, talks: Vec<String>) -> Option<Accept> {
     let ri = c.rooms.get(bbl)?;
-    let a = seller_review(c, ri);
+    let a = seller_review(c, ri, talks);
     let m = a.moves.iter().find(|m| m.kind == "accept").cloned();
     c.answers.insert(bbl.to_string(), a);
     let m = m?;
@@ -549,7 +580,15 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
     keys.sort();
     let mut c = Ctx { s, p, rooms, out: HashSet::new(), answers: HashMap::new(), signed: HashSet::new(), caps: HashMap::new() };
     let mut pending: Vec<Accept> = Vec::new();
-    for bbl in &keys { if let Some(x) = accept_of(&mut c, bbl) { pending.push(x); } }
+    {
+        // This pass writes private negotiation targets only. After it, every
+        // retry reads the live book because contracts can close or fall out.
+        let mut standing = TT::standing_by_deed(c.s);
+        for bbl in &keys {
+            let talks = standing.remove(bbl).unwrap_or_default();
+            if let Some(x) = accept_from(&mut c, bbl, talks) { pending.push(x); }
+        }
+    }
 
     // ---- D (the player's): a standing offer of yours the seller took is a contract
     for bbl in &keys {

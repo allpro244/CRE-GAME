@@ -46,6 +46,26 @@ pub fn neg_mut<'a>(s: &'a mut GameState, id: &str) -> Option<&'a mut Negotiation
 /// rivals' place by id (firmDeals.ts rivalById).
 pub fn rival_ix(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
 
+fn current_firm_bid(n: &Negotiation, t: f64) -> bool {
+    n.via == NegotiationVia::Listing && party_k(&n.buyer) == "firm" && n.state == NegotiationState::Open
+        && standing(n, by_buyer()).is_some_and(|b| b.m.0 == t)
+}
+
+/// Initial seller answers all see the same standing offers. The index is
+/// never used to order deeds or to answer again after a closing.
+pub(super) fn standing_by_deed(s: &GameState) -> crate::fxhash::FxMap<String, Vec<String>> {
+    let mut by: crate::fxhash::FxMap<String, Vec<String>> = Default::default();
+    if let Some(negs) = &s.negs {
+        for (_, n) in &negs.0 {
+            if current_firm_bid(n, s.month.0) {
+                by.entry(n.bbl.clone()).or_default().push(n.id.clone());
+            }
+        }
+    }
+    for ids in by.values_mut() { ids.sort(); }
+    by
+}
+
 /// firmDeals.ts firmTalksOn: the open firm talks on a listing with a standing offer made this month, by id.
 /// (The TypeScript reads them through TALKS_BY_DEED, an index of the same talks: a speed memo, checked by MEMO_CHECK.)
 pub fn firm_talks_on(s: &GameState, bbl: &str) -> Vec<String> {
@@ -53,8 +73,7 @@ pub fn firm_talks_on(s: &GameState, bbl: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if let Some(negs) = s.negs.as_ref() {
         for (_, n) in negs.0.iter() {
-            if n.bbl != bbl || n.via != NegotiationVia::Listing || party_k(&n.buyer) != "firm" || n.state != NegotiationState::Open { continue; }
-            if standing(n, by_buyer()).is_some_and(|b| b.m.0 == t) { out.push(n.id.clone()); }
+            if n.bbl == bbl && current_firm_bid(n, t) { out.push(n.id.clone()); }
         }
     }
     out.sort();

@@ -76,6 +76,7 @@ pub mod sellyourloan;
 pub mod earlylooks;
 pub mod tapetalk;
 pub mod reviewtape;
+mod listing_workers;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;

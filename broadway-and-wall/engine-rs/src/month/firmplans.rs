@@ -123,13 +123,13 @@ fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rat
 
 // ── the cash flows ──────────────────────────────────────────────────────
 
-struct Stream {
+struct Stream<'a> {
     noi_pre: f64, stab_pre: f64, vac: f64, let_y: f64,
-    leases: Option<Vec<(f64, f64)>>, flat_gap: f64, flat_k: f64,
+    leases: Option<&'a [(f64, f64)]>, flat_gap: f64, flat_k: f64,
     lease_cap: f64, bills: f64, prem: f64, tau: f64, vs: f64, t_r: f64, upfront: f64, abate: f64,
     g_base: f64, b0: f64,
     /// plans.ts Stream.cp: the class, the price of the market's risk, the roll's leases and the ordinary roll's rent (none where no roll is read or the plan does not keep it)
-    cp: Option<(&'static str, f64, Vec<(f64, f64)>, f64)>,
+    cp: Option<(&'static str, f64, &'a [(f64, f64)], f64)>,
 }
 
 /// plans.ts signedOf: what the leases in place are worth over an ordinary roll at `r` (value.ts contractPremiumAt).
@@ -143,7 +143,7 @@ struct Over { stab_pre: Option<f64>, upfront: Option<f64>, vac: Option<f64> }
 
 /// streamOf.
 #[allow(clippy::too_many_arguments)]
-fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f64, let_y: f64, q: f64, over: &Over, lease_rent: f64, inc: f64) -> Stream {
+fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64, b0: f64, let_y: f64, q: f64, over: &Over, lease_rent: f64, inc: f64) -> Stream<'a> {
     let stab0 = over.stab_pre.unwrap_or(v.stab_pre);
     let stab_pre = stab0 * inc;
     let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
@@ -161,7 +161,7 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
     Stream {
         noi_pre: v.noi_pre * inc, stab_pre,
         vac: vac * inc, let_y,
-        leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.clone()),
+        leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.as_slice()),
         flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
         lease_cap: v.lease_cap + v.cx, bills: v.tau, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
@@ -170,7 +170,7 @@ fn stream_of(s: &GameState, rec: &ParcelRecord, v: &DealView, g_base: f64, b0: f
         // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
         cp: match &v.roll {
             Some(t) if over.stab_pre.is_some() || (over.upfront.is_none() && over.vac.is_none()) =>
-                Some((v.k, value::contract_risk_price(&s.econ, v.k), t.leases.clone(), v.ord_rent.unwrap_or(0.0))),
+                Some((v.k, value::contract_risk_price(&s.econ, v.k), t.leases.as_slice(), v.ord_rent.unwrap_or(0.0))),
             _ => None,
         },
     }
@@ -452,11 +452,18 @@ pub struct Lot<'a> {
 pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
     let kr = super::land::rec_of(rec, &s.econ)?;
     let (sc, picks) = crate::land::residual_full(&kr, &crate::land::Ctx::new(mk));
+    Some(finish_lot(s, rec, mk, kr, sc, picks))
+}
+
+// Keep the state-backed upkeep and each site's lazy conversion on the
+// simulation thread. Only residual_full needs to cross the worker boundary.
+pub(super) fn finish_lot<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market,
+    kr: crate::land::market::Rec, sc: Option<crate::land::ResidualScheme>, picks: Vec<crate::land::Scheme>) -> Lot<'a> {
     let up = sc.as_ref().map(|sc| {
         let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
         Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
     });
-    Some(Lot { mk, kr, sc, up, picks, reuse: std::cell::OnceCell::new() })
+    Lot { mk, kr, sc, up, picks, reuse: std::cell::OnceCell::new() }
 }
 
 // ── converting a shell ──────────────────────────────────────────────────
@@ -941,17 +948,29 @@ pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &Par
 
 /// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).
 pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>) -> f64 {
-    let Some(v) = v else { return 0.0 };
+    v.map_or(0.0, |v| own_inputs(s, r, rec, v).price())
+}
+
+// Each buyer keeps its own beliefs, lease-up, cap read and discount rate.
+// Only the immutable lease schedule is borrowed from the listing.
+pub(super) struct OwnInputs<'a> { st: Stream<'a>, c: f64, y: f64 }
+pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'a DealView) -> OwnInputs<'a> {
     let m = mind::mind_of(s, r);
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
     let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
     let c = exit_cap_of(s, r, &m, rec, v, v.cond_idx, 0.0);
-    let h = gap_years(&st, 0.0);
-    let (noi, g) = noi_path(&st, (h + 1.0) as usize);
     let y = max(0.01, c + g_base + b0);
-    let mut gap = 0.0;
-    for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
-    max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(&st, y))
+    OwnInputs { st, c, y }
+}
+impl OwnInputs<'_> {
+    pub(super) fn price(&self) -> f64 {
+        let (st, c, y) = (&self.st, self.c, self.y);
+        let h = gap_years(st, 0.0);
+        let (noi, g) = noi_path(st, (h + 1.0) as usize);
+        let mut gap = 0.0;
+        for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
+        max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(st, y))
+    }
 }

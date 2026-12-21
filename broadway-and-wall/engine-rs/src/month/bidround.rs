@@ -192,7 +192,7 @@ pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mu
         let kl = k.L.unwrap().0;
         left[ri] = kl; has_left[ri] = true;
         let m = mind::mind_of(s, r);
-        let rate = firmplans::firm_asset_rate(s, r);
+        let rate = firmplans::asset_rate(s, r, &m);
         let ticket = room::ticket_of(s, lp, recs, r);
         let shop = beliefs::shop_of(s, &r.id);
         for o in offers.iter_mut() {
@@ -203,7 +203,7 @@ pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mu
             if let Some(w) = was { if o.ask >= w { continue; } }
             let again = passed.is_some_and(|p| o.ask >= p);
             if o.owner == Some(ri) { continue; }
-            if !hears_of_listing(s, &r.id, &o.b, o.listed_m) { continue; }
+            if o.listed_m.is_some_and(|at| !(month - at >= T::PREMARKET_M)) && !beliefs::broker_is(s, &o.b, &shop) { continue; }
             if o.fact.is_none() {
                 let f = recs(&o.b).map(|x| {
                     let land = x.class == AssetClass::Land || !(x.bldgArea.0 > 0.0);
@@ -211,7 +211,9 @@ pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mu
                     if !land {
                         f.noi = value::noi_yr(&f.rec, &s.econ, super::flats::grade_of(s, &f.rec), false, None);
                         let h = cond_of(&o.b);
-                        f.view = dealview::deal_view(s, lp, &f.rec, &o.b, o.ask, h.map(|x| x.0), h.and_then(|x| x.1), false, false, false, false);
+                        // Mandate screening reads condition, occupancy and vacancy only.
+                        // Quote the actual financing once in the subsequent bid round.
+                        f.view = dealview::deal_view(s, lp, &f.rec, &o.b, o.ask, h.map(|x| x.0), h.and_then(|x| x.1), false, false, true, false);
                     }
                     f
                 });

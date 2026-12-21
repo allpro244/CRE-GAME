@@ -51,10 +51,10 @@ assert.deepEqual(fitPlate({roof:"sawtooth"},fits(12,10)),{});
 
 import { streetFacade, FACADE_STYLES } from "@/godot/facades";
 import { SKYLINE, topMatches } from "@/godot/designFit";
-// Sampled from world.gd _family. An automatic front must use the same
+// Paired with check-desk.gd. An automatic front must use the same
 // architectural rules as picking that elevation (or a colourway) manually.
-assert.equal(streetFacade("x","office",2002,17),"facet");
-assert.equal(streetFacade("1234567890","office",2002,17),"exchange");
+assert.equal(streetFacade("x","office",2002,17),"parkstone");
+assert.equal(streetFacade("1234567890","office",2002,17),"screen");
 const refit = d => fitFinishes(d,"office",17,false);
 const green = {roof:"green",crown:"avenueLantern"};
 assert.deepEqual(refit({...green,facade:"exchange#carbon"}),{roof:"green",facade:"exchange#carbon"});

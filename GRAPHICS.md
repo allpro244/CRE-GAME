@@ -331,3 +331,19 @@ Reviewed the game shell at High, Godot 4.8 Compatibility on llvmpipe, 1024 × 64
 | District orbit | -30,-53,235,39,0 | 15:00 fair | 4,004 → 4,028 | 12,179,191 → 12,254,700 |
 
 The renderer reported 580,661,986 → 583,748,518 video bytes in these views. These counters do not measure shader time. All 24 Godot checks passed including reflection updates and material binding, 27 civic roof fits with clearance checks, and opposing sidewalk tests. Software Forward+ ended before the first usable frame. Next priority is to check glass edges, reflection motion and frame time on hardware Forward+, then tackle the remaining repetitive private office massing and wide asphalt at skew intersections.
+
+## Office profiles, setback balconies and daylight
+
+Baseline 63689f1. Kirkbury Neck seed 1869 and Yarworth Roads seed 3219 use the two payload hashes above. The game shell ran High Compatibility on software GL, 1024 × 640, September, 72° field of view. Repeat the office, waterfront and district views above, the midday orbit (107,-64,147,128,-0.14, clear 12:30), and the lower eye view (-189,-214,67 → -29,-64,38, fair 17:18).
+
+1. Followed Classic's useStudio, scheme, designFit, deskItem and dynItems through the preview viewport, construction and completed building. Form retention and skin affect priced area and cost. Leave both, manual steps, signatures, roof overrides, zoning and saves alone. A preview with four full-width floors and twelve narrower floors exposed balcony rows suspended beside the upper walls. Attach them to the actual finished plate at each height and reject locations inside adjacent wings. Keep the proposal's neutral backdrop while following current sun, shadow and ambient settings.
+2. Give long postwar slabs projecting piers and parapet returns. On eligible roofs use paired service cores, fitted mid-rise lift houses, lanterns or continuous inclined screens. Clip the choice by roof clearance, upper plate, era, family and height. The Blender source for the three new instanced details is terraced_plant.py. These automatic profiles only apply to the initial generated city. Keep the existing named crown picker and do not substitute any profile for a plain player-built block.
+3. Sample the local horizon for diffuse light on sheltered facades and roofs. Use the existing height field, skip the additional samples on Low and Medium or with AO disabled, and reduce the added fill with actual SDFGI. The first pass put blades only on the upper shaft. Extending the pattern down the tower improved continuity. Reducing normal bias exposed spots on paving in the diagonal neighborhood. Keep the original receiver offset and widen shadow filtering with cloud.
+
+| Integration study | Draw calls before → after | Primitives before → after |
+|---|---:|---:|
+| District | 4,090 → 4,106 | 12,290,296 → 12,349,758 |
+| Midday | 3,077 → 3,067 | 9,983,610 → 9,971,308 |
+| Waterfront | 4,192 → 4,217 | 12,913,328 → 12,885,076 |
+
+These measurements are from the second architecture study before the final spacing and shadow adjustments. Software geometry counters do not measure GPU frame time. The family matrix exercises the profile solver at 5, 10, 15, 25, 35, 50 and 70 floors. It is not a visual acceptance test of every combination. Next, review moving sun and glass at hardware Forward+ quality and address repetition across the smaller, still rectangular private buildings.

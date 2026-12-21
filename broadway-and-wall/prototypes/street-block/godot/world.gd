@@ -1059,7 +1059,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+	if part in ["SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
@@ -1188,12 +1188,12 @@ void fragment() {
 
 func _load_finish_meshes() -> void:
 	if finish_meshes.is_empty():
-		for library in ["neighborhood","cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant"]:
+		for library in ["neighborhood","cafe_pair","italianate","glass_details","tower_details","postwar","industrial","skyline","piers","district","high_plant","terraced_plant","shaft_details"]:
 			var scene := load("res://kit/"+library+".glb") as PackedScene
 			if not scene: continue
 			var model := scene.instantiate()
 			for child in model.find_children("*","MeshInstance3D",true,false):
-				if library in ["neighborhood","district","terraced_plant","skyline","high_plant"] or child.name in ["PW5","PWCityDeck1"]:
+				if library in ["neighborhood","district","terraced_plant","skyline","high_plant","shaft_details"] or child.name in ["PW5","PWCityDeck1"]:
 					for surface in child.mesh.get_surface_count():
 						var stone := child.mesh.surface_get_material(surface) as StandardMaterial3D
 						if stone: stone.vertex_color_use_as_albedo=true
@@ -2617,6 +2617,13 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					_band(mb,PackedVector2Array([p,q]),[true,false],z-0.22,z+0.15,0.32,bc)
 			elif style_key in ["sutton","waffle"]:
 				_gallery(mb,p,e,top,fam,tint)
+		# Draw only on the generated shell. Modelled piers stop at the
+		# lobby lintel and stay off exposed party walls and upper wings.
+		if vid>=0 and not player_windows and street[i] and not party[i] and not slab:
+			if base<0.5 and is_roof and top>=32.0 and L>=38.0 and style_key in ["parkstone","lincoln","rivercourt","sutton","waffle","madison"]:
+				_slab_piers(p,e,top,si,wc)
+			if rake.get("blades",false):
+				_glass_blades(p,e,base,top,rake if continuous else {},si)
 		var stone_bays: bool = vid>=0 and not player_windows and not slab and open[i] and style_key=="parkstone" and top>=17 and L>=9.5 and (top>=45.0 or float(top_of_bbl.get(bbl,top))<=45.0)
 		var folded_skin := vid>=0 and top>=30.0 and L>=5.5 and style_key in ["facet","sculpted"]
 		if prism and street[i] and not party[i]:
@@ -3008,7 +3015,7 @@ func _add_prop(kind: String, at: Vector3, yaw: float, s := 1.0) -> void:
 
 # Balconies on apartment buildings (the wall kit's, and a dyn building's: _dyn_kit): into sink as
 # [kind, at, yaw]. opens: [[length, edge index], ...] of the walls with nothing against them.
-func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: int, floors: int, top: float, fh: float, ring: PackedVector2Array, opens: Array, sink: Array, force := false) -> void:
+func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: int, floors: int, top: float, fh: float, ring: PackedVector2Array, opens: Array, sink: Array, force := false, wings: Array = []) -> void:
 	var bbl := str(b["bbl"])
 	var N := ring.size()
 	# balconies on post-war apartment slabs: every other bay of the street walls, floor 2 up
@@ -3021,6 +3028,7 @@ func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: i
 		var bay: float = si["bay"]
 		var cpb := _crown_plan(b, fam)
 		var btop: float = cpb["cut"] if not cpb.is_empty() and cpb.has("cut") and cpb["cut"] < top - 0.5 else top   # never on a set-back storey
+		var first := ceili((float(b.base) - 0.01) / fh)
 		var stack := 2 + int(_h(bbl + "bs") * 2.0)   # a stack of balconies every second or third bay
 		for o in opens:
 			var L: float = o[0]
@@ -3042,12 +3050,19 @@ func _balconies(b: Dictionary, fam: String, si: Dictionary, cls: String, year: i
 				var bkind := "balcony_glass" if modern_b and fposmod(hk * 7.7, 1.0) < 0.7 else "balcony"
 				var f0 := 1 + int(hk * 2.0)            # some stacks start a floor higher
 				var skip := int(fposmod(hk * 13.0, 1.0) * float(floors))   # one floor of the stack left open
-				for f in range(f0, floors):
+				for f in range(maxi(f0,first), floors):
 					var y := f * fh
 					if y > btop - 2.5:
 						break
 					if f == skip and floors > 5:
 						continue
+					# A neighbouring wing can meet only part of this wall.
+					var blocked := false
+					for wing in wings:
+						if y+1.0>=wing[1] and y+1.0<wing[2] and Geometry2D.is_point_in_polygon(at+n,wing[0]):
+							blocked = true
+							break
+					if blocked: continue
 					sink.append([bkind, g3(at.x, at.y, y), yaw])
 					# what people keep out there: plants, a table and chairs, a bike (about one in three)
 					var lk := _h(bbl + "bl" + str(k) + "," + str(f) + "," + str(o[1]))
@@ -3065,22 +3080,35 @@ var dyn_props: Dictionary = {}    # bbl -> [[kind, at, yaw]]
 var dyn_prop_mmis: Dictionary = {}   # kind -> [MultiMeshInstance3D per part]
 var dyn_props_dirty := false
 
-func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, h: float, year: int, gk: int, force_balc := false, loggias := false) -> void:
-	var bbl := str(it["bbl"])
-	ring = _ccw(ring)
+func _open_faces(ring: PackedVector2Array, base: float) -> Array:
 	var opens := []
 	for i in ring.size():
 		var p := ring[i]; var q := ring[(i + 1) % ring.size()]
 		var L := p.distance_to(q)
-		if L >= 0.5 and _cover(p, q, 0.0) <= 0.0:
+		if L >= 0.5 and _cover(p, q, base) <= 0.0:
 			opens.append([L, i])
 	opens.sort_custom(func(a, c): return a[0] > c[0])
+	return opens
+
+func _dyn_kit(it: Dictionary, ring: PackedVector2Array, fam: String, spans: Array, year: int, gk: int, force_balc := false, loggias := false) -> void:
+	var bbl := str(it["bbl"])
+	ring = _ccw(ring)
+	var opens := _open_faces(ring,0.0)
 	var si: Dictionary = style_info.get(fam, style_info["brick"])
 	var sink := []
 	# Historic balconies are fitted to individual openings by _row_windows.
 	if not loggias and not ROW_WINDOWS.has(fam.get_slice("#",0)) and fam.get_slice("#",0) not in ["sutton","parksouth"] and fam.get_slice("#",0) not in DISTRICT and (force_balc or (fam.get_slice("#",0) not in TOWERS and fam.get_slice("#",0) not in POSTWAR)):
-		_balconies({"bbl": bbl, "r2": ring, "height": h, "base": 0.0, "deco": "", "floors": int(it.get("floors", 1)), "cls": str(it["cls"]), "year": year, "roof": 1},
-			fam, si, str(it["cls"]), year, int(it.get("floors", 1)), h, float(si["fh"]), ring, opens, sink, force_balc)
+		# Anchor each run to the same corner treatment and heights as the
+		# finished walls. The desk has already resolved its own crown.
+		for span in spans:
+			var plate: PackedVector2Array = span[0]
+			var faces := opens if span[1]==0.0 and plate==ring else _open_faces(plate,span[1])
+			var wings := []
+			for other in spans:
+				if not is_same(other,span) and other[1]<span[2] and other[2]>span[1]:
+					wings.append(other)
+			_balconies({"bbl":bbl,"base":span[1],"roof":0},fam,si,str(it["cls"]),year,
+				int(it.get("floors",1)),span[2],float(si["fh"]),plate,faces,sink,force_balc,wings)
 	if (gk & 15) == G_DOOR and not opens.is_empty() and opens[0][0] > 3.5 and si["kind"] in STOOP_KINDS:
 		var i: int = opens[0][1]
 		var front := _street_lobby(bbl,ring,opens)
@@ -3368,6 +3396,9 @@ func _bind_field() -> void:
 		_field_plates = []
 	reflection_field.flush()
 	var r := reflection_field.bounds
+	if roofs_mat is ShaderMaterial:
+		roofs_mat.set_shader_parameter("city_heights",reflection_field.texture)
+		roofs_mat.set_shader_parameter("field_bounds",Vector4(r.position.x,r.position.y,r.size.x,r.size.y))
 	for mat in [wall_mat] + wall_mats.values():
 		mat.set_shader_parameter("city_heights",reflection_field.texture)
 		mat.set_shader_parameter("city_ground",reflection_field.ground_texture)
@@ -3508,7 +3539,10 @@ func _build_cell(key: String) -> void:
 		var final_tier: bool = not fam.begins_with("artdeco") or cp.get("tiers", []).is_empty()
 		if bbl=="" and b.deco=="civic": final_tier=false
 		_volume(mb, b["r2"], b0, bt_, fam, _tint(key2), false, false, roofed or not cp.is_empty(), gk, int(b["year"]), key2, int(b.get("_i", -1)), final_tier, false, false, office, false, _has_gallery(b,fam) and cp.is_empty() and ar.is_empty())
-		if crowned and profile.part!="RakedGlass":
+		if crowned and profile.part=="TwinServices":
+			for pod in profile.pods:
+				_finish("OffsetPlant",pod[0],pod[1]*pod[2],1.0,pod[2])
+		elif crowned and profile.part!="RakedGlass":
 			# Fit the footprint without stretching the service floor vertically.
 			_finish(profile.part, profile.at, profile.axis * profile.factor, profile.aspect, minf(profile.factor,1.0))
 		elif not cp.is_empty():
@@ -3939,9 +3973,16 @@ func _raked_profile(b: Dictionary, ring: PackedVector2Array, key: String) -> Dic
 	var pitch := minf(0.22,13.0/length) * (1.0 if key=="sculpted" else -0.75)
 	var profile := {"volume":b,"part":"RakedGlass","shoulder":shoulder,"center":center,
 		"gradient":axis*pitch,"taper":minf(0.0025,0.18/length),"peak":h+14.0}
+	if key not in ["facet","sculpted"]:
+		profile.shoulder = h-3.0*FLOOR_M
+		profile.taper = 0.0
+		profile.gradient = axis*minf(0.135,7.0/length)*(1.0 if _h(str(b.bbl)+":direction")<0.5 else -1.0)
+		profile.blades = key in ["fluted","veil"]
+		shoulder = profile.shoulder
 	var rim := PackedVector3Array()
 	for p in ring:
 		var point := _rim_point(p,profile)
+		if profile.has("blades") and point.y<h+0.5: return {}
 		if point.y-shoulder<10.0 or point.y-shoulder>40.0: return {}
 		rim.append(point)
 	profile.rim = rim
@@ -3984,18 +4025,101 @@ func _raked_lid(mb: MB, rim: PackedVector3Array) -> void:
 	mb.quad(pier_metal,rim[0],rim[1],rim[2],rim[3],n,ZUV,Vector2.ZERO,_lin("54626c"))
 
 
+# Align broad masonry risers with bay divisions. Full-height ribs cast
+# a shadow across the return, with a separate coping of fixed height.
+func _slab_piers(p: Vector2, e: Vector2, top: float, si: Dictionary, color: Color) -> void:
+	var length := e.length()
+	var bays := maxi(6,floori(length/float(si.bay)))
+	var pairs := 2 if length>=68.0 else 1
+	var bottom := 2.0*float(si.fh)
+	var tint := color.lightened(0.14).linear_to_srgb()
+	for j in pairs:
+		var edge := roundi(bays*(0.18+0.19*j))
+		for index in [edge,bays-edge]:
+			var pos := p+e*(float(index)/bays)
+			var w := clampf(length/bays*0.30,0.48,0.88)
+			_finish("SlabPier",g3(pos.x,pos.y,bottom),e/length,w,top+0.85-bottom,tint)
+			_finish("SlabCoping",g3(pos.x,pos.y,top+0.85),e/length,w,1.0,tint)
+
+
+func _glass_blades(p: Vector2, e: Vector2, base: float, top: float, profile: Dictionary, si: Dictionary) -> void:
+	# Mirror the blades about the centreline, paired with mullions even
+	# on short ends. Keep their density consistent across setbacks.
+	var bays := floori(e.length()/float(si.bay))
+	var bottom := maxf(base,2.0*float(si.fh))
+	if bays<4 or top-bottom<2.0: return
+	var count := maxi(1,roundi(bays/5.0))
+	for j in count:
+		var bay := roundi((j+0.75)*bays/(2.0*count+0.5))
+		for index in [bay,bays-bay]:
+			var pos := p+e*(float(index)/bays)
+			var high := top if profile.is_empty() else _rim_point(pos,profile).y-0.22
+			_finish("PairedBlade",g3(pos.x,pos.y,bottom),e.normalized(),0.68,high-bottom,Color(0.79,0.83,0.85))
+
+
+# A long slab needs separated service cores. Fit both to the final plate,
+# leaving the centre open. Check each supporting half-plane, including
+# diagonal ends. Concave lots can safely keep their regular roof.
+func _slab_services(b: Dictionary, ring: PackedVector2Array, key: String) -> Dictionary:
+	if key not in ["parkstone","lincoln","rivercourt","sutton","waffle","madison"]: return {}
+	if b.height<34.0 or b.height>=65.0 or b.base>0.5 or ring.size()<4: return {}
+	var edge := Vector2.ZERO
+	for i in ring.size():
+		var e := ring[(i+1)%ring.size()]-ring[i]
+		if e.length_squared()>edge.length_squared(): edge=e
+	if edge.length()<47.0: return {}
+	var axis := edge.normalized()
+	var lo := INF
+	var hi := -INF
+	for p in ring:
+		lo = minf(lo,p.dot(axis))
+		hi = maxf(hi,p.dot(axis))
+	var c := _centroid(ring)
+	c += axis*((hi+lo)*0.5-c.dot(axis))
+	var pods := []
+	for sign_ in [-1.0,1.0]:
+		var pos := c+axis*(hi-lo)*0.225*float(sign_)
+		var scale := minf(0.82 if sign_<0.0 else 1.0,(hi-lo)/64.0)
+		for i in ring.size():
+			var e := ring[(i+1)%ring.size()]-ring[i]
+			if e.length_squared()<0.0001: continue
+			var n := Vector2(e.y,-e.x).normalized()
+			var reach := 12.0*absf(axis.dot(n))+5.5*absf(axis.cross(n))
+			scale = minf(scale,((ring[i]-pos).dot(n)-1.1)/reach)
+		if scale<0.62: return {}
+		pods.append([g3(pos.x,pos.y,b.height),axis*float(sign_),scale])
+	return {"volume":b,"part":"TwinServices","pods":pods}
+
+
 func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 	var bbl := str(b["bbl"])
 	var h := float(b["height"])
-	if bbl == "" or h < 65.0 or h != _top_of(b) or bbl in skyline_roofs:
+	if bbl == "" or h < 34.0 or h != _top_of(b) or bbl in skyline_roofs:
 		return {}
 	var key := fam.get_slice("#", 0)
+	var services := _slab_services(b,_ccw(ring),key)
+	if not services.is_empty(): return services
+	# Mid-rise offices far outnumber 65 m towers. A compact, aligned
+	# louvred lift house on a narrow postwar plate, a glazed lantern
+	# on the taller curtain-wall buildings. Keep plain and stepped
+	# roofs too, and leave the original massing of short wings intact.
+	var storeys := int(b.get("floors",0))
+	var modest: bool = h<65.0 and b.cls=="office" and float(b.base)<0.5 and storeys>=10 and storeys<=18
+	var small_lift := modest and key in ["waffle","madison","breuer","parkstone"] and h>=36.0
+	var lantern := modest and key in ["avenue","fluted","veil","prism"] and h>=51.0 and int(b.get("year",0))>=1960
+	if h<65.0 and (not (small_lift or lantern) or _h(bbl+":overrun")>0.57): return {}
 	var historic := key in ["artdeco", "gothic"]
 	var office := str(b.get("cls",""))=="office"
 	# Continue the shaft on broad office plates. This profile is generated
 	# with the walls, so it replaces the separate rooftop equipment kit.
 	if office and key in ["sculpted","facet"] and h>=130.0 and h-float(b.base)>=36.0:
 		return _raked_profile(b,_ccw(ring),key)
+	# A continuous inclined plant screen over the uppermost glass tier.
+	# Keep the occupied plate unchanged. Reverse the pitch across lots.
+	if office and key in ["fluted","exchange","avenue","veil"] and h>=78.0 and h-float(b.base)>=18.0:
+		var glass := _raked_profile(b,_ccw(ring),key)
+		if not glass.is_empty() and _area(ring)>=940.0 and (float(b.base)>0.0 or _h(bbl+":rim")<0.38):
+			return glass
 	var summit := office and key=="breuer" and h>=130.0
 	# On broad glass offices a compact, asymmetric Blender plant room
 	# can replace the full-width louvre. Use the same roof clearance test.
@@ -4004,7 +4128,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	# a repeated floor. On unbroken shafts retain both treatments.
 	var step_back := glass_plant and float(b.base)>=0.5*h
 	var flat_plant := h<100.0 and key in ["waffle","breuer","madison"]
-	var offset := office and (step_back or ((glass_plant or flat_plant) and _h(bbl+":plant")<0.48))
+	var offset := small_lift or (office and (step_back or ((glass_plant or flat_plant) and _h(bbl+":plant")<0.48)))
 	# Broad precast towers carry a full mechanical storey instead of the
 	# smaller rooftop screen. Narrow plates retain the original roof kit.
 	var precast := key=="waffle" and h>=100.0
@@ -4015,7 +4139,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 		return {}
 	var chance := 0.19 if historic else 0.15
 	if harbor: chance = 0.4 + 0.6*smoothstep(145.0,190.0,h)
-	if not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
+	if not lantern and not summit and not offset and not precast and _h(bbl + ":skyline") >= chance:
 		return {}
 	var c := _centroid(ring)
 	if not Geometry2D.is_point_in_polygon(c, ring):
@@ -4035,15 +4159,16 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 	if harbor: part = "HarborCrown"
 	var factor := minf(1.0,h/120.0)
 	var aspect := 1.0
-	if key=="avenue" or precast or summit or offset:
+	if key=="avenue" or lantern or precast or summit or offset:
 		# Fit the 16 x 7 m lantern or 40 x 20 m plant room. Project each
 		# half-extent onto every roof normal, retaining 1 m of walkway.
 		part = "WafflePenthouse" if precast else "AvenueLantern"
 		var half_span := Vector2(8.0,3.5)
+		if lantern: factor = minf(0.82,h/79.0)
 		if offset:
 			part = "OffsetPlant"
 			half_span = Vector2(12.0,5.5)
-			factor = minf(1.0,h/82.0)
+			factor = minf(0.85,h/54.0) if small_lift else minf(1.0,h/82.0)
 		if summit:
 			if radius<7.5 or edge.length()<30.0: return {}
 			part = "BreuerSummit"
@@ -4065,7 +4190,7 @@ func _skyline_profile(b: Dictionary, ring: PackedVector2Array, fam: String) -> D
 			var n := Vector2(e.y,-e.x).normalized()
 			var reach := half_span.x*absf(axis.dot(n))+half_span.y*absf(axis.cross(n))
 			factor = minf(factor,((roof[i]-c).dot(n)-1.0)/reach)
-		if factor<0.7: return {}
+		if factor<(0.59 if modest else 0.7): return {}
 	else:
 		factor = minf(factor,(radius-1.0)/sqrt(200.0))
 		if factor<0.45: return {}
@@ -4478,6 +4603,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			pitched = plate.size()==4 and absf(_area(plate))>120.0
 		for k in spans.size():
 			var tr: PackedVector2Array = _cornered(spans[k][0], corner)
+			spans[k][0] = tr
 			var z0: float = spans[k][1]
 			var z1: float = spans[k][2]
 			var last: bool = k == highest
@@ -4520,7 +4646,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			_pitched(mb, top_ring, h, roof, fh, tint)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
-		_dyn_kit(it, ring, fam, h, year, gk, balconies, loggias)
+		_dyn_kit(it, ring, fam, spans, year, gk, balconies, loggias)
 		var crown := str(d.get("crown", ""))
 		if crown != "" and crown != "none" and not pitched:
 			_named_crown(mb, crown, top_ring, h, other if second.get("at")=="top" else fam, tint, year)

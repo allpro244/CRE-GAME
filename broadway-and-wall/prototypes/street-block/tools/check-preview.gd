@@ -73,6 +73,22 @@ func run() -> void:
 		assert(city.dyn.is_empty() and city.chunks.is_empty() and city.dyn_props.is_empty())
 		assert(desk.model.wall_mat==city.wall_mat and desk.camera.environment!=env)
 		print("PREVIEW ",key," ",desk.bounds)
+	# Reusing a studio after a change in sun or cloud must update lighting,
+	# without sharing the neutral preview environment with the map.
+	env.ambient_light_energy = 1.37
+	env.ambient_light_color = Color("90a7b5")
+	env.ambient_light_sky_contribution = 0.23
+	sun.shadow_opacity = 0.42
+	sun.shadow_normal_bias = 0.95
+	sun.light_angular_distance = 0.53
+	desk.frame(view,sun)
+	assert(is_equal_approx(desk.light.shadow_opacity,sun.shadow_opacity))
+	assert(is_equal_approx(desk.light.shadow_normal_bias,sun.shadow_normal_bias))
+	assert(is_equal_approx(desk.light.light_angular_distance,sun.light_angular_distance))
+	assert(desk.camera.environment.ambient_light_color==env.ambient_light_color)
+	assert(is_equal_approx(desk.camera.environment.ambient_light_energy,env.ambient_light_energy))
+	assert(is_equal_approx(desk.camera.environment.ambient_light_sky_contribution,env.ambient_light_sky_contribution))
+	assert(desk.camera.environment.background_mode==Environment.BG_COLOR and not desk.camera.environment.fog_enabled)
 	# Pan with a zoomed camera. No change of orbit, distance or geometry.
 	view.zoom = 3.2
 	desk.frame(view,sun)

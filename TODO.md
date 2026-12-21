@@ -4,6 +4,8 @@ Updated 2026-10-23. Classic is the only interface; the new shell is shelved (`?u
 
 ## Architectural review follow-up
 
+- [ ] Verify the new glass screen edges, roof contact shade and Build Desk weather changes on hardware Forward+ in motion. Inspect adjacent mid-rise office roof repetition from the normal map camera.
+
 - [ ] Use [the execution register](broadway-and-wall/ARCHITECTURE_PLAN.md) for the remaining neighborhood and family studies. Verify manual saved projects in the installed desktop build.
 - [ ] Compare low sun, rain and moving approach views on integrated and discrete GPUs. Confirm the measured reduction in geometry at 150 m and check balcony and loading dock transitions before accepting the rendering budget.
 - [ ] Audit retail concentration, truck access, long fronts and door routing on irregular parcels. Keep the parking study outside the picker until an actual use exists.

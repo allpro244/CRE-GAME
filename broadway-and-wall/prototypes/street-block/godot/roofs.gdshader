@@ -50,6 +50,17 @@ float band(float position, float pitch, float width, float pixel) {
 	return mix(coverage,width/pitch,smoothstep(0.25,0.5,pixel/pitch));
 }
 
+uniform sampler2D city_heights : filter_linear, repeat_disable;
+uniform vec4 field_bounds = vec4(0.0);
+uniform float canyon_strength = 0.0;
+
+// Local horizon against a taller setback or the adjoining party wall.
+// A level roof never shades itself. Fade out at the edge of the height map.
+float wall_above(vec2 pt, float z) {
+	if (any(lessThan(pt,vec2(0.0))) || any(greaterThan(pt,vec2(1.0)))) return 0.0;
+	return smoothstep(0.5,10.0,textureLod(city_heights,pt,0.0).r-z);
+}
+
 void fragment() {
 	vec2 p = deck_m;
 	int kind = int(round(COLOR.a * 255.0));
@@ -188,5 +199,14 @@ void fragment() {
 	// expects sRGB, just like the adjacent wall shader.
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(c,vec3(0.0)),vec3(1.0/2.2)) : c;
 	ROUGHNESS = rough;
+	float occlusion = 0.0;
+	if (canyon_strength>0.0 && field_bounds.z>0.0 && kind<7) {
+		vec3 world = (INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
+		vec2 st = (vec2(world.x,-world.z)-field_bounds.xy)/field_bounds.zw;
+		vec2 r = vec2(6.0)/field_bounds.zw;
+		occlusion = wall_above(st+vec2(r.x,0),world.y)+wall_above(st-vec2(r.x,0),world.y)
+			+wall_above(st+vec2(0,r.y),world.y)+wall_above(st-vec2(0,r.y),world.y);
+	}
+	AO = 1.0-canyon_strength*(0.12*occlusion+0.14*sheltered);
 	city_snow_apply(ALBEDO, ROUGHNESS, NORMAL, INV_VIEW_MATRIX, MODEL_MATRIX, VERTEX);   // light's snow.gdshaderinc
 }

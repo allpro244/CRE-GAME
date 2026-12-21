@@ -35,12 +35,43 @@ func extent(surface: Dictionary, family: String) -> Vector2:
 		limits.y = maxf(limits.y,y)
 	return limits
 
+func check_balconies(family: String, corner: String) -> void:
+	draw({"facade":family,"depth":"balconies","corner":corner},true)
+	var spans := world._tiers_of(world.dyn.test)
+	for span in spans:
+		span[0] = world._cornered(span[0],corner)
+	var lower := 0
+	var upper := 0
+	for prop in world.dyn_props.test:
+		if not prop[0].begins_with("balcony"): continue
+		var at: Vector3 = prop[1]
+		var point := Vector2(at.x,-at.z)
+		var attached := false
+		for span in spans:
+			if at.y+1.0<span[1] or at.y+1.0>=span[2]: continue
+			var ring: PackedVector2Array = span[0]
+			for i in ring.size():
+				var foot := Geometry2D.get_closest_point_to_segment(point,ring[i],ring[(i+1)%ring.size()])
+				if point.distance_to(foot)<0.02: attached = true
+			var outside := point+Vector2(sin(prop[2]),-cos(prop[2]))
+			assert(not Geometry2D.is_point_in_polygon(outside,ring),"Balcony enters a wing at "+str(at))
+		assert(attached,"Balcony detached at "+str(at))
+		if at.y<14.19: lower+=1
+		if at.y>21.31: upper+=1
+	assert(lower>0 and upper>0)
+
 func run() -> void:
 	root.add_child(world)
 	world.P = {"buildings":[],"parcels":[]}
 	world._make_materials()
 	world.lot_ring.test = World._ring2(LOT)
 	world._load_finish_meshes()
+	# The desk offers tops by base family, independent of the colourway.
+	# Match the two streetFacade samples in design-cases.ts.
+	assert(world._family("office",2002,17,0,"x","",60.35).get_slice("#",0)=="parkstone")
+	assert(world._family("office",2002,17,0,"1234567890","",60.35).get_slice("#",0)=="screen")
+	check_balconies("exchange","")
+	check_balconies("prism","chamfer")
 	for part in ["RetailTray","GardenPorch","FlexPortal","DockStripe","Transfer","Walkway","Brow","StepCrest","DropOff","BoulevardGuard","BoulevardChevron"]:
 		assert(world.finish_meshes.has(part),part)
 	var fitted := draw({"facade":"prism"},true)
@@ -73,6 +104,6 @@ func run() -> void:
 	top.corner = "tower"
 	var corner := extent(draw(top,true),"exchange#carbon")
 	assert(is_equal_approx(corner.x,14.2) and corner.y>=46.14)
-	print("PASS paint swatches, recessed loggias, pop-out glass, stone, stepped cladding and corner tower")
+	print("PASS automatic families, stepped balconies, paint swatches, recessed loggias, pop-out glass, stone, stepped cladding and corner tower")
 	world.free()
 	quit()

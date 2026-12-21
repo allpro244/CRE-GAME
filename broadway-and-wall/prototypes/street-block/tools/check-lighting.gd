@@ -134,6 +134,9 @@ func run() -> void:
 		var tier: int = scene.tier
 		scene.apply_tier(tier) # shell.gd repeats this when it receives the city
 		for wall in [walls, scene.world.wall_mats["test"]]:
+			var occlusion: float = wall.get_shader_parameter("canyon_strength")
+			expect((occlusion>0.0)==(q not in ["low","medium"]), q+" skyline occlusion")
+			expect((wall.get_shader_parameter("indirect_fill")<1.0)==(forward and tier==2),q+" indirect energy")
 			var strength: float = wall.get_shader_parameter("district_mix")
 			expect(wall.get_shader_parameter("district_steps")=={"max":10,"extreme":12,"ultra":16}.get(q,8),q+" district reach")
 			expect((strength > 0.0) == (q not in ["low","medium"]), q + " district reflections")
@@ -226,6 +229,8 @@ func run() -> void:
 		expect(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and not root.use_taa, "FXAA only")
 	expect(not scene.sun.shadow_enabled and scene.cam.attributes == null, "custom shadows and exposure")
 	expect(not scene.env.sdfgi_enabled and not scene.env.ssil_enabled, "custom GI")
+	expect(walls.get_shader_parameter("canyon_strength")==0.0,"custom AO off")
+	expect(walls.get_shader_parameter("indirect_fill")==1.0,"custom GI off")
 	expect(not scene.env.ssr_enabled and not scene.env.ssao_enabled, "custom screen effects")
 	expect(not scene.env.volumetric_fog_enabled and not scene.env.glow_enabled, "custom fog and glow")
 	scene.apply_graphics("medium", {"aa":"off"})

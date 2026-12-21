@@ -12,6 +12,7 @@ var selection := MeshInstance3D.new()
 var bounds := AABB()
 var item := {}
 var serial := 0
+var city_light: Environment
 
 func setup(city: Node3D, environment: Environment) -> void:
 	own_world_3d = true
@@ -27,6 +28,7 @@ func setup(city: Node3D, environment: Environment) -> void:
 	if not city.bidx.is_empty(): model.bidx = city.bidx
 	add_child(camera)
 	camera.fov = 32
+	city_light = environment
 	camera.environment = environment.duplicate()
 	camera.environment.background_mode = Environment.BG_COLOR
 	camera.environment.background_color = Color("a5b5c3")
@@ -128,6 +130,16 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> void:
 	light.light_color = sun.light_color
 	light.light_energy = sun.light_energy
 	light.shadow_enabled = sun.shadow_enabled
+	light.light_angular_distance = sun.light_angular_distance
+	light.shadow_opacity = sun.shadow_opacity
+	light.shadow_blur = sun.shadow_blur
+	light.shadow_bias = sun.shadow_bias
+	light.shadow_normal_bias = sun.shadow_normal_bias
+	# The studio stays fog-free, but the same sun must give the same
+	# diffuse illumination even after the player changes the weather.
+	camera.environment.ambient_light_color = city_light.ambient_light_color
+	camera.environment.ambient_light_energy = city_light.ambient_light_energy
+	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
 	var az := float(view.az)
 	var el := clampf(float(view.el),0.03,1.55)
 	var axis := Vector3(sin(az)*cos(el),sin(el),cos(az)*cos(el))

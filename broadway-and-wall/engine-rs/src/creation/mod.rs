@@ -380,12 +380,12 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         },
         "growOpeningHouseholds" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            crate::month::heldviews::standing(|| first::grow_opening_households(s, &p));
+            first::grow_opening_households(s, &p);
         }
         "seedOpeningPipeline" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             let keys: Vec<String> = p.keys().map(String::from).collect();
-            crate::month::heldviews::standing(|| pipeline_open::seed_opening_pipeline(s, &p, &keys));
+            pipeline_open::seed_opening_pipeline(s, &p, &keys);
         }
         "openingFirmReviews" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;

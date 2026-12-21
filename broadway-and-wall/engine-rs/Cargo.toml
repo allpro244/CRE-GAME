@@ -64,12 +64,3 @@ flate2 = "1"
 [[test]]
 name = "regress"
 required-features = ["typed-state"]
-
-# Timings on a saved town: a new game's opening, and months with each month's state hash
-[[example]]
-name = "newgame"
-required-features = ["typed-state"]
-
-[[example]]
-name = "months"
-required-features = ["typed-state"]

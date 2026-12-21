@@ -62,16 +62,20 @@ export async function browserSave(state) {
     server.listen(0,"127.0.0.1");
     await once(server,"listening");
     child=spawn(chrome,["--headless=new","--no-sandbox","--disable-background-networking",
-      "--user-data-dir="+profile,"http://127.0.0.1:"+server.address().port+token],{stdio:"ignore"});
+      "--user-data-dir="+profile,"http://127.0.0.1:"+server.address().port+token],{stdio:"ignore",detached:true});
     child.on("error",reject).once("exit",code=>reject(Error("browser stopped "+code)));
     timer=setTimeout(()=>reject(Error("IndexedDB timeout")),90000);
     return await promise;
   }finally{
     clearTimeout(timer);
     server.close();server.closeAllConnections();
-    if(child?.pid&&child.exitCode===null&&child.signalCode===null){
-      const exit=once(child,"exit");child.kill();await exit;
+    // Chrome's helper processes outlive the browser and go on writing its profile, so removing the folder raced them
+    // (ENOTEMPTY, after every check had passed). It runs in its own process group: end the whole group, then remove.
+    if(child?.pid){
+      const exit=child.exitCode===null&&child.signalCode===null?once(child,"exit"):null;
+      try{process.kill(-child.pid,"SIGKILL");}catch(e){if(e.code!=="ESRCH")throw e;}
+      await exit;
     }
-    rmSync(profile,{recursive:true,force:true,maxRetries:5});
+    rmSync(profile,{recursive:true,force:true,maxRetries:20,retryDelay:100});
   }
 }

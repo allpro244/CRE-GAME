@@ -4,6 +4,9 @@
 #   powershell -ExecutionPolicy Bypass -File .\bench.ps1                 the full set (about 2-3 hours)
 #   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Quick          a short check (about 30-40 minutes)
 #
+#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Speed          months, years, skips and panels only (or double-click Speed.cmd)
+#   powershell -ExecutionPolicy Bypass -File .\bench.ps1 -Short          a few minutes each of graphics and months (or double-click Short.cmd)
+#
 # Leave the PC alone while it runs (no mouse over the game, nothing else heavy). It plays these games itself:
 #   1. Great City / Metropolis, Rust on:   start-up, camera passes at every graphics quality, each system switched
 #      off in turn, hero mode, then months, years, skips and panels in years 1, 10 and 20
@@ -15,6 +18,8 @@
 param(
   [switch]$Quick,
   [switch]$Graphics,
+  [switch]$Speed,             # no camera passes: Graphics measures those
+  [switch]$Short,             # stops each game once it has the first numbers
   [int]$Seed = 20261216,
   [string]$Exe = ".\GodotPanelsTest.exe",
   [string]$Only = ""          # run just one of: rust, ts, baseline
@@ -51,7 +56,9 @@ $sys | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dir "pc.json") -Encodin
 Write-Host "This PC:" ($sys | ConvertTo-Json -Depth 4)
 
 # ---------------------------------------------------------------- one run, sampled
-function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
+# $enough (optional) reads the results saved so far and says when a short run can stop
+function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin, [scriptblock]$enough = $null) {
+  $gotEnough = $false; $readAt = $null
   $log = Join-Path $dir "$name.log"
   $json = Join-Path $dir "$name.json"
   $samples = Join-Path $dir "$name.samples.csv"
@@ -97,6 +104,20 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
     $ms = [long]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
     $row = @($ms, [math]::Round($gws), [math]::Round($gpriv), [math]::Round($gcpu, 1), [math]::Round($wws), [math]::Round($wpriv), [math]::Round($wcpu, 1), $wn, $gu, $gm, $gc, $gp, $sc) -join ","
     $row | Add-Content $samples
+    if ($enough -and (Test-Path -LiteralPath $json)) {
+      $wrote = (Get-Item -LiteralPath $json).LastWriteTimeUtc
+      if ($wrote -ne $readAt) {
+        # a file caught half written fails to parse: it is read again on the next round
+        try {
+          $soFar = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($soFar) { $readAt = $wrote; $gotEnough = [bool](& $enough $soFar.page) }
+        } catch { }
+      }
+      if ($gotEnough) {
+        Write-Host "   enough measured: closing the game"
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; break
+      }
+    }
     if (((Get-Date) - $t0).TotalMinutes -gt $limitMin) {
       Write-Host "   $name ran past $limitMin min: stopping it (its numbers so far are in the log)" -ForegroundColor Yellow
       Stop-Process -Id $p.Id -Force; break
@@ -107,10 +128,11 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
   try {
     $result = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($result.page.error) { throw $result.page.error }
-    if (-not $result.finished -or -not $result.page.startup -or $result.page.startup.load_error) {
+    if ((-not $result.finished -and -not $gotEnough) -or -not $result.page.startup -or $result.page.startup.load_error) {
       throw "Incomplete startup or interrupted run. See $log"
     }
     if ($result.cfg.cam -ne "none" -and -not $result.page.camera.Count) { throw "No camera passes were recorded." }
+    if ($Speed -and @($result.page.checkpoints).Count -lt 2) { throw "Only $(@($result.page.checkpoints).Count) of 2 checkpoints completed." }
     if ($Graphics) {
       if ($result.page.camera.Count -lt 24) { throw "Only $($result.page.camera.Count) camera passes completed." }
       Write-Host "   $($result.page.camera.Count) of 36 camera passes saved."
@@ -125,6 +147,17 @@ function Run-Bench([string]$name, [string[]]$gameArgs, [int]$limitMin) {
 $size = "--pcbench-seed=$Seed"
 if ($Graphics) {
   Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=graphics", "--pcbench-secs=13", "--pcbench-years=0") 15
+} elseif ($Short) {
+  # Four camera passes at High and at Ultra, then three single months and a year. No panels, skip or later years.
+  Run-Bench "short-graphics" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-q=high,ultra", "--pcbench-secs=15", "--pcbench-years=0") 8 {
+    param($page) @($page.camera | Where-Object { $_.godot }).Count -ge 8
+  }
+  Run-Bench "short-speed" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1") 8 {
+    param($page) @($page.checkpoints | ForEach-Object { $_.months } | Where-Object { $_.kind -eq "1yr" }).Count -ge 1
+  }
+} elseif ($Speed) {
+  # The year 1 checkpoint plays up to 51 months, so year 5 follows with little or no filler between them
+  Run-Bench "great-metropolis-speed" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,5") 30
 } elseif ($Quick) {
   if (-not $Only -or $Only -eq "rust") { Run-Bench "great-metropolis-rust" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=quick", "--pcbench-years=1,10") 120 }
   if (-not $Only -or $Only -eq "ts") { Run-Bench "great-metropolis-ts" @($size, "--pcbench-size=giant", "--pcbench-dev=metropolis", "--pcbench-cam=none", "--pcbench-years=1,10", "--ts-engine", "--ts-page") 120 }

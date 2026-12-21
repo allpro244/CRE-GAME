@@ -25,6 +25,8 @@ To play the months in the page's TypeScript instead, start it from a command pro
 Add --ipc-log to print the messages.
 
 Graphics benchmark (about 10-15 minutes)
-Use Extract All first. In the extracted folder double-click Benchmark.cmd.
+Use Extract All first. For a first look double-click Short.cmd (a few minutes each of graphics and months).
+In the extracted folder double-click Benchmark.cmd for graphics (10-15 minutes)
+and Speed.cmd for months, years and panels (about 15 minutes).
 Great City / Metropolis runs on the native engine at Low through Ultra.
 Keep the game in front and the mouse off it. Send bench-<date>.zip after DONE or INCOMPLETE.

@@ -585,3 +585,25 @@ Run check-window-daylight with a display at 640×400. Swapping only the opposing
 A headless microbenchmark used the 840 input rings, one plate each with the same bay parameters. Ten alternating passes under software rendering load gave median initial replace plus flush times of 40 ms before and 137 ms after. Alternating removal and restoration of the last ring cost 1.62 ms before, 4.13 ms without caching and 1.86 ms with it. These timings are noisy and isolate field maintenance. The CPU span cache is bounded at 32 KiB per eligible irregular plate. No fit work happens on simple camera movement.
 
 Next check continuous pans on Forward+ hardware for aliasing at the skyline, transitions between the local field and probes, memory and GPU frame time. Profile full field creation on a larger map before adding more taps.
+
+## 2026-12-21 · Six existing street and freight facades
+
+Retail Parade follows the 5.6 m shop grid across the sign band. Garden Apartments aligns the porch and stairs with the upper window bay. Stepped Portico uses the center bays to connect its entrance and crest. Trade Court has drive-in doors and suite entries, Distribution Hall has one dispatch entrance per loading face, and Hunts Point Depot has a cantilevered canopy. The loading treatment is visual only. The catalog, generated swatches, product rules, leases and economics are unchanged.
+
+Compared with 2ad32db in New Tarrcombe, seed 9364, September fair daylight, Godot 4.8 High Compatibility on Mesa llvmpipe. Each pair matched the camera transform, 72° horizontal field, time and 1184 × 740 viewport. Moving traffic, labels and UI were hidden. Seven views used temporary design selections on generated lots, two left the generated buildings untouched. Camera columns give focus east and north, orbit distance, yaw, pitch offset and local hour. Values show whole-frame counters before → after.
+
+| View | Camera | Draw calls | Submitted primitives | Godot video memory in bytes |
+| --- | --- | ---: | ---: | ---: |
+| Retail Parade | 265,-224,73,0,-0.18 · 14.5 | 3,667 → 3,649 | 12,205,707 → 12,188,091 | 674,388,912 → 676,484,236 |
+| Generated avenue | 275,-184,124,-23,-0.23 · 14.5 | 4,554 → 4,535 | 15,437,277 → 15,412,901 | 674,388,912 → 676,484,236 |
+| Garden Apartments | 265,-224,77,0,-0.18 · 14.5 | 3,408 → 3,389 | 11,536,604 → 11,520,140 | 674,311,120 → 676,396,316 |
+| Stepped Portico | -117,-78,169,-105,-0.26 · 15.25 | 5,977 → 5,959 | 20,626,642 → 20,607,872 | 674,375,452 → 676,498,296 |
+| Distribution Hall | 433,-362,132,-163,-0.24 · 14.5 | 2,249 → 2,251 | 9,229,113 → 9,230,903 | 674,389,944 → 676,485,268 |
+| Hunts Point Depot | 433,-362,132,-163,-0.24 · 14.5 | 2,258 → 2,256 | 9,227,783 → 9,229,339 | 674,390,904 → 676,488,744 |
+| Trade Court | 433,-362,132,-163,-0.24 · 14.5 | 2,252 → 2,254 | 9,226,733 → 9,228,673 | 674,388,920 → 676,486,568 |
+| Depot corner | 443,-346,99,159,-0.26 · 14.5 | 2,260 → 2,258 | 9,958,139 → 9,958,677 | 674,390,904 → 676,488,744 |
+| Generated blocks | 257,-200,215,-60,-0.30 · 13.25 | 4,755 → 4,744 | 14,992,568 → 14,975,726 | 674,389,944 → 676,485,268 |
+
+The new relief shares the existing band material. Reusing the hood, porch, portal, crest and dock modules avoids new texture sets and mesh assets. Additional geometry remains in the existing mesh batches. No new per-building records or queues. The software renderer reported about 2 MiB more video memory in these views. This does not measure Windows process memory or hardware frame time.
+
+Verified the actual Blender module extents on six frontage widths and inspected six paired Build Desk previews, including the one-story freight elevations. The desk, neighborhood, period, city-facades, midrise, district, contemporary, preview, aerial and window-daylight checks passed. Next review the flat street sides of freight buildings and upper office window repetition. The loading fronts read more distinctly than the side walls. Automatic equipment on player roofs was excluded to keep the dynamic city pipeline unchanged.

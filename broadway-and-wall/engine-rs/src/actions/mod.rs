@@ -82,7 +82,7 @@ impl Outcome {
 
 /// vehicles.ts ConsentAction.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Consent { Debt, Redevelop, Assemble, GroundLease, Pledge, Stake, Exchange }
+pub enum Consent { Debt, Redevelop, Assemble, GroundLease, Pledge, Exchange }
 /// vehicles.ts JV_CONSENT / SYN_CONSENT
 pub const JV_CONSENT: &str = "Your partner has consent on that — buy them out first.";
 pub const SYN_CONSENT: &str = "Your investors bought this business plan — that needs their consent, and they will not give it.";
@@ -97,7 +97,6 @@ pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, acti
         _ => {
             if matches!(v, Vehicle::Co(_)) && action == Consent::Pledge { return Some("The fund owns part of it — its LPs' share is not collateral for your facility.".into()); }
             match action {
-                Consent::Stake => Some("It is a fund deed — the fund's LPs are its partners.".into()),
                 Consent::GroundLease => Some("The fund's documents do not allow selling the land out from under a vehicle deed.".into()),
                 Consent::Exchange => Some("A fund deed's gain belongs to the vehicle — it cannot roll into your own 1031.".into()),
                 _ => None,

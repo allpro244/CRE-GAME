@@ -31,6 +31,7 @@
 //
 // A test that cannot fail is itself a fake: delete one `bbl` argument (say
 // the signing cost in leasing.ts `signLoi`) and question 1 fails naming it.
+import { trustPartner } from "./partner.mjs";
 import { permittedUse } from "./permitted-use.mjs";
 import { assertFreshBundle } from "./fresh.mjs";
 assertFreshBundle();
@@ -312,8 +313,8 @@ for (const seed of SEEDS) {
       for (const bbl of own) {
         const h = g.holdings[bbl];
         if (!jvDone && !h.jv) {
-          const r = E.sellStake(g, parcels, bbl, 0.25);
-          if (!r.err) { g = r.s; jvDone = true; jvN++; break; }
+          if (h.fundOwned || h.fundShare) continue;
+          trustPartner(E, g, parcels, bbl, 0.25); jvDone = true; jvN++; break;
         } else if (h.jv && g.month - h.jv.sinceM >= 36) {
           const r = E.buyOutPartner(g, parcels, bbl);
           if (!r.err) { g = r.s; jvN++; break; }

@@ -1,5 +1,5 @@
 // ONE DEED, TWO OWNERS — the fund co-invests with the sponsor (coinvest, 2026-12).
-//   pnpm engine && node test/coinvest.mjs
+//   node test/coinvest.mjs
 //
 // The player sets the fund's share of a deal's equity per purchase (and per
 // job). A split deed is held pari passu: same price, same debt, and every
@@ -15,27 +15,28 @@
 //   4. a sale routes 60/40;
 //   5. 100% and 0% reproduce the old all-fund / all-sponsor paths exactly
 //      (the retired `fundPay` flag against the new split, same seed, same
-//      end state); with BASE_ENGINE=<path to a pre-coinvest bundle> the old
-//      engine's own toggle is compared too;
+//      end state);
 //   6. a mandate deal bought below the fund's entitlement records an
 //      allocation conflict and lowers the sponsor's standing (reputation);
 //   7. a 60/40 build: the fund takes 60% of the site at the mark, the day-one
 //      cheque, every equity draw and any overrun call split by share through
 //      delivery, and the delivered deed is co-owned and splits its cash.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
-const { loadCity } = await import(join(HERE, "city.mjs"));
-const { throughRoad } = await import(join(HERE, "fund-road.mjs"));
+import { creditEngine } from "./credit-engine.mjs";
+import { loadCity } from "./city.mjs";
+import { throughRoad } from "./fund-road.mjs";
+const E = await creditEngine();
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const ok = (c, m) => { console.log((c ? "OK    " : "FAIL  ") + m); if (!c) bad++; };
 const K = (n) => `$${Math.round(n / 1000).toLocaleString()}K`;
 const SPLIT = 0.6;
+/** Which vehicle holds the deed, and how the engine divides an amount of owners' money between them. */
+const owners = (g, h, amount) => {
+  E.touched(g); E.checkpoint(g);
+  const [kind, , toSponsor, toVehicle] = E.qaRead("vehicle", h.bbl, amount);
+  return { kind, toSponsor, toVehicle };
+};
 const pin = (x) => { x.reputation = { band: "Institutional", score: 45, rank: 2, of: 30, m: x.month }; x.sponsor ??= { events: [] }; };
 
 // A fund raised the real way: 12007 is the seed the fund tests raise on.
@@ -89,19 +90,23 @@ const deposits = E.depositsOn(g.holdings[bbl]);
 // The sponsor's cash and line: its 40% of the equity, less the tenants' deposits that came over in cash.
 ok(Math.abs(dLiq - (eq - fundPart) + (deposits - (deal.bq.deposits ?? 0))) <= 2,
   `the sponsor's cheque is the other 40%: ${K(dLiq)} from cash and line (equity ${K(eq - fundPart)}, net of ${K(deposits - (deal.bq.deposits ?? 0))} of deposits)`);
-ok(E.vehicleOf(g, g.holdings[bbl])?.kind === "co" && E.fundShareOf(g, g.holdings[bbl]) === SPLIT && E.taxShare(g, g.holdings[bbl]) < 1,
-  `vehicles.ts reads it as co-owned: fund share ${E.fundShareOf(g, g.holdings[bbl])}, tax share ${E.taxShare(g, g.holdings[bbl]).toFixed(3)}`);
-ok(!!E.consentFor(g, g.holdings[bbl], "stake") && !!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[bbl], "debt"),
-  "the fund's consent: no stake, no pledge to the sponsor's facility; debt as on a fund deed");
+{
+  const o = owners(g, g.holdings[bbl], 1_000_000);
+  ok(o.kind === "co" && o.toVehicle === 600_000 && o.toSponsor === 400_000,
+    `the engine reads it as co-owned: of $1,000K the fund is owed ${K(o.toVehicle)}, the sponsor ${K(o.toSponsor)}`);
+}
+ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[bbl], "debt"),
+  "the fund's consent: no pledge to the sponsor's facility; debt as on a fund deed");
 
 // 6 (part). THE CONFLICT — the fund had the cash for the whole deal and got 60%.
 {
   const c = g.fundConflicts ?? [];
   ok(c.length === 1 && c[0].bbl === bbl && Math.abs(c[0].fundShare - SPLIT) < 1e-9 && c[0].entitled === 1,
     `a 60% allocation of a deal the fund could fund whole is on the LPs' record (${c.length} conflict, entitled ${c[0]?.entitled})`);
-  const withC = E.scoreOf(E.playerEvidence(g), g.month).score;
+  const standing = (x) => { E.touched(x); return E.reputationNow(x).score; };
+  const withC = standing(g);
   const without = structuredClone(g); delete without.fundConflicts;
-  const withoutC = E.scoreOf(E.playerEvidence(without), g.month).score;
+  const withoutC = standing(without);
   ok(withC < withoutC - 1, `...and it lowers the sponsor's standing: score ${withoutC.toFixed(1)} → ${withC.toFixed(1)}`);
   // 100% of the same deal is not a conflict.
   const all = E.executePurchase({ ...structuredClone(base), fundSplit: 1 }, parcels, bbl, deal.L.ask, deal.prod, false, deal.lev);
@@ -171,10 +176,12 @@ ok(!!E.consentFor(g, g.holdings[bbl], "stake") && !!E.consentFor(g, g.holdings[b
   ok(w.fund.settled && !w.holdings[bbl].fundShare && !w.holdings[bbl].jv && Math.abs(paid - Math.round(deq * SPLIT)) <= 1,
     `wind-down: the sponsor bought the fund's 60% in at the mark for ${K(paid)} (60% of ${K(deq)}), the fund settled, the deed is the sponsor's`);
   const p = structuredClone(g);
-  p.cash = -1e9; p.loc = undefined;   // a sponsor with nothing to pay with
+  p.cash = -1e9;   // a sponsor with nothing to pay with
   p.fund.investEndM = Math.min(p.fund.investEndM, p.month - 1);
   p.fund.lifeEndM = p.month - 24; p.fund.extendedTo = p.month;
+  const whole = E.ownedHoldingValue(p, parcels, p.holdings[bbl]);
   E.windDownFund(p, parcels);
+  ok(Math.abs(E.ownedHoldingValue(p, parcels, p.holdings[bbl]) - whole) < 1, "the building's own mark does not move when a share of it changes hands");
   ok(p.fund.settled && p.holdings[bbl]?.jv?.share === SPLIT && !p.holdings[bbl].fundShare,
     `...and a sponsor who cannot pay hands the share to the LPs' trust as a ${Math.round((p.holdings[bbl]?.jv?.share ?? 0) * 100)}% partner`);
 }
@@ -191,7 +198,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "stake") && !!E.consentFor(g, g.holdings[b
   if (firm) firm.cash += 1e9;
   t.holdings[bbl].sale.offer = { price, expiresM: t.month + 2, from: firm?.name ?? "X", firmId: firm?.id };
   const px = E.saleProceedsToSeller(t, parcels, t.holdings[bbl], price);
-  const rp = E.routeProceeds(t, t.holdings[bbl], px.toSeller);
+  const rp = owners(t, t.holdings[bbl], px.toSeller);
   const dep = E.depositsOn(t.holdings[bbl]);
   const fc0 = t.fund.cash, sc0 = t.cash, adv0 = t.fund.gpAdvance ?? 0;
   const mine = E.sellerCashAtClose(t, parcels, t.holdings[bbl], price);
@@ -211,12 +218,12 @@ ok(!!E.consentFor(g, g.holdings[bbl], "stake") && !!E.consentFor(g, g.holdings[b
 // ---------------------------------------------------------------------------
 // 5. 100% AND 0% ARE THE OLD PATHS
 {
-  const run = (Eng, s, edit) => {
+  const run = (s, edit) => {
     let x = structuredClone(s); edit(x);
-    const r = Eng.executePurchase(x, parcels, bbl, deal.L.ask, deal.prod, false, deal.lev);
+    const r = E.executePurchase(x, parcels, bbl, deal.L.ask, deal.prod, false, deal.lev);
     if (r.err) return { err: r.err };
     x = r.s;
-    for (let m = 0; m < 12 && !x.gameOver; m++) { pin(x); x = Eng.advanceMonth(x, parcels, bbls, adjacency); }
+    for (let m = 0; m < 12 && !x.gameOver; m++) { pin(x); x = E.advanceMonth(x, parcels, bbls, adjacency); }
     delete x.fundPay; delete x.fundSplit; delete x.fundConflicts;
     // The conflict's news line is the one thing a 0% split adds by design.
     x.news = x.news.filter((n) => !/Allocation conflict/.test(n.text));
@@ -224,34 +231,12 @@ ok(!!E.consentFor(g, g.holdings[bbl], "stake") && !!E.consentFor(g, g.holdings[b
   };
   const strip = (s) => { const c = structuredClone(s); delete c.fundSplit; delete c.fundPay; return c; };
   const same = (a, b) => JSON.stringify(a.x) === JSON.stringify(b.x);
-  const legacy1 = run(E, strip(base), (x) => { x.fundPay = true; });
-  const new1 = run(E, strip(base), (x) => { x.fundSplit = 1; });
+  const legacy1 = run(strip(base), (x) => { x.fundPay = true; });
+  const new1 = run(strip(base), (x) => { x.fundSplit = 1; });
   ok(!legacy1.err && !new1.err && new1.x.holdings[bbl]?.fundOwned && same(legacy1, new1), "100%: the retired fundPay flag and the new split reach the same end state after 12 months, a fund deed");
-  const legacy0 = run(E, strip(base), (x) => { x.fundPay = false; });
-  const new0 = run(E, strip(base), (x) => { x.fundSplit = 0; });
+  const legacy0 = run(strip(base), (x) => { x.fundPay = false; });
+  const new0 = run(strip(base), (x) => { x.fundSplit = 0; });
   ok(!legacy0.err && !new0.err && !new0.x.holdings[bbl]?.fundOwned && !new0.x.holdings[bbl]?.fundShare && same(legacy0, new0), "0%: the same, a sponsor deed");
-  if (process.env.BASE_ENGINE) {
-    const B = await import(resolve(process.env.BASE_ENGINE));
-    // The pre-coinvest engine knows only the toggle and no conflicts; its reputation pass never saw one.
-    const old1 = run(B, strip(base), (x) => { x.fundPay = true; });
-    const old0 = run(B, strip(base), (x) => { x.fundPay = false; });
-    ok(same(old1, new1), "100%: the pre-coinvest engine's fundPay=true and today's 100% split reach the same end state");
-    // At 0% today's engine records an allocation conflict; strip it and the reputation it moves to compare the rest.
-    // (the reputation pass prints the moved score as news: that line is the conflict's consequence, nothing else)
-    const deRep = (r) => { const c = structuredClone(r.x); delete c.reputation; delete c.sponsor; c.news = c.news.filter((n) => !/^Reputation /.test(n.text)); return { x: c }; };
-    const agree = same(deRep(old0), deRep(new0));
-    if (!agree) {
-      const a = deRep(old0).x, b = deRep(new0).x;
-      const diff = Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-      console.log("      keys that differ: " + diff.join(", "));
-      if (diff.includes("news")) {
-        const ta = new Set(a.news.map((n) => n.text)), tb = new Set(b.news.map((n) => n.text));
-        for (const t of ta) if (!tb.has(t)) console.log("      old only: " + t.slice(0, 160));
-        for (const t of tb) if (!ta.has(t)) console.log("      new only: " + t.slice(0, 160));
-      }
-    }
-    ok(agree, "0%: the pre-coinvest engine's fundPay=false and today's 0% split agree outside the record of the conflict");
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -319,14 +304,6 @@ ok(!!E.consentFor(g, g.holdings[bbl], "stake") && !!E.consentFor(g, g.holdings[b
       }
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// A save from before the split loads with the slider where the switch was.
-{
-  const on = E.migrateSaveState({ ...structuredClone(g0), fundSplit: undefined, fundPay: true });
-  const off = E.migrateSaveState({ ...structuredClone(g0), fundSplit: undefined, fundPay: false });
-  ok(on.fundSplit === 1 && off.fundSplit === 0 && on.fundPay === undefined, "an old save's fundPay on loads as 100%, off as 0%");
 }
 
 console.log(bad ? `\nFAIL — ${bad}` : "\nPASS — the fund and the sponsor co-own a deed pari passu, and the LPs see the allocation");

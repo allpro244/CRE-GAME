@@ -261,7 +261,7 @@ fn absorb(s: &mut GameState, p: &JsMap<ParcelRecord>, from: usize, into: usize) 
     let fb = s.rivals[from].bbls.clone();
     if let Some(ps) = s.portfolios.as_mut() { ps.retain(|x| !x.bbls.iter().any(|b| fb.contains(b))); }
     assume_book(s, from, into);
-    if let Some(js) = s.cityJobs.as_mut() { for j in js.iter_mut() { if j.firmId.as_deref() == Some(fid.as_str()) && j.orphaned != Some(true) { j.firmId = Some(iid.clone()); } } }
+    if let Some(js) = s.cityJobs.as_mut() { for j in js.iter_mut() { if j.firmId.as_deref() == Some(fid.as_str()) { j.firmId = Some(iid.clone()); } } }
     let mut snap = lots::TownSnap::new(s, p);
     let town = maturities::Town::new(s, p);
     let mut memo = firmend::StreetMemo::new();

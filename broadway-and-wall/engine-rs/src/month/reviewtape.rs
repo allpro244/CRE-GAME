@@ -86,6 +86,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
     super::credit::loc_memo_clear();
     let t = s.month.0;
     honour_legacy_finals(s, p);
+    super::orphans::tag_frames(s, p);
     // talks on a listing that has gone end with it
     {
         let listed: HashSet<String> = s.listings.iter().map(|l| l.bbl.clone()).collect();
@@ -117,7 +118,8 @@ pub fn review_tape(s: &mut GameState, p: &P) {
         if s.talks.as_ref().and_then(|x| x.get(&bbl)).is_some_and(|x| x.agreed == Some(true)) { continue; }
         if s.listings[i].earlyUntilM.is_some_and(|e| t < e.0) { continue; }
         let building = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
-        if !building && s.listings[i].halfBuilt.is_some() { half_built.push((i, rec)); continue; }
+        // a frame somebody would finish goes to the builders; one nobody would is a site like any other
+        if !building && s.listings[i].halfBuilt.is_some() && super::orphans::frame_pays(s, &rec) { half_built.push((i, rec)); continue; }
         active.push((i, rec, building));
     }
     // No state, mutable price memo or RNG crosses into a worker.

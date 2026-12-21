@@ -263,6 +263,7 @@ fn sell_one(s: &mut GameState, p: &P, i: usize, bbl: &str) {
     let town = Town::new(s, p);
     let Some(rec) = town.rec(s, bbl) else { return };
     if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) { return; }
+    if super::orphans::under_way(s, bbl) { return; }
     let r = &s.rivals[i];
     let grade = mark::asset_grade(r, &rec);
     let (v, (reserve, ask)) = town.read(s, |lp, recs, lot_for| {

@@ -274,6 +274,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                         settle_reo_surplus(s, b, bk.reoSurplus.as_ref(), share_of(b));
                     }
                 }
+                super::orphans::release_frame(s, b, share_of(b));
                 let wr = &mut s.rivals[w];
                 if !wr.bbls.contains(b) { wr.bbls.push(b.clone()); }
                 wr.heldSince.get_or_insert_with(JsMap::new).set(b, JsNum(month));

@@ -13,9 +13,9 @@
 //       seed, and econ, s.rng and every other stream walk on as saved; a draw
 //       on a state that was never migrated starts at the same seed;
 //   (c) the moved sites draw from their own channel: firm calls move "reach"
-//       and "calls" and never "owners" or "rivals"; months of play move
-//       "starts"; the builder trade's draws are on "starts" too (step 7 PR
-//       7.01), so an idle player's "dev" stream never moves; and a firm
+//       and "calls" and never "owners" or "rivals"; no groundbreak and no
+//       founding is a draw, so months of play leave "starts" and "roster"
+//       alone; an idle player's "dev" stream never moves; and a firm
 //       founded by the anonymous raise is the same firm whatever the firms'
 //       behaviour streams hold.
 //
@@ -107,11 +107,10 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
   ok(c.streams.rivals === before.rivals, `nor "rivals"`);
 }
 
-// (c2) a firm's own groundbreak draws on "starts"
+// (c2) a firm's own groundbreak is its own decision now, and draws on nothing
 for (let m = 0; m < 5; m++) g = E.advanceMonth(g, p0, bbls, adjacency);
-ok(g.streams.starts !== fnv(SEED, "starts"), `months of play move "starts" (${g.streams.starts})`);
-// (c2b) the builder trade's draws are on "starts" too (step 7 PR 7.01), so
-// "dev" holds only the player's own construction draws: with no development
+ok(g.streams.starts === fnv(SEED, "starts"), `months of play leave "starts" at its seed: no groundbreak is a draw (${g.streams.starts})`);
+// (c2b) "dev" holds only the player's own construction draws: with no development
 // of the player's, months of a building town leave it at its seed.
 ok(!(g.developments ?? []).length, "the player has no development of its own here");
 ok((g.cityJobs ?? []).length + (g.cityPlans ?? []).length > 0, `the town is building (${(g.cityJobs ?? []).length} jobs, ${(g.cityPlans ?? []).length} plans)`);
@@ -133,7 +132,7 @@ ok(g.streams.dev === fnv(SEED, "dev"), `and "dev", the player's construction str
   };
   const a = founded(false), b = founded(true);
   ok(a.names.length > 0, `a forced raise founds a firm (${a.names.join(", ") || "none"})`);
-  ok(a.roster, `the founding draws on "roster"`);
+  ok(!a.roster, `the founding follows the founder's own record and draws nothing on "roster"`);
   ok(JSON.stringify(a.names) === JSON.stringify(b.names), `and founds the same firm whatever the behaviour streams hold (${a.names.join(", ")} / ${b.names.join(", ")})`);
 }
 

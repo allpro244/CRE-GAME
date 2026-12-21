@@ -35,8 +35,7 @@ import { fundableNow } from "@/iface/gen/credit";
 import { demandNow } from "@/iface/gen/demand";
 import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
 import { LEASEHOLD_STEP } from "@/shared/leasehold";
-import { stakeQuote, buyoutCost } from "@/iface/gen/jv";
-import { JV_SHARES, JV_MINORITY_DISCOUNT } from "@/shared/jv";
+import { buyoutCost } from "@/iface/gen/jv";
 import { syndicateView } from "@/iface/gen/syndicate";
 import { recapQuote } from "@/iface/gen/recap";
 import { isMixedUse, mixLabel, mixOf, uses as usesOf, useSf, dominantUse } from "@/iface/gen/mix";
@@ -1369,7 +1368,7 @@ function ParcelPanelInner({
       {on("deal") && !holding && isBuilt && <DisclosedRoll bbl={selectedBBL} />}
 
       {on("deal") && holding && <SaleSection bbl={selectedBBL} value={value} />}
-      {on("deal") && holding && ((isBuilt && !holding.groundLeased) || !!game.syndications?.[selectedBBL]) && <StakeSection bbl={selectedBBL} />}
+      {on("deal") && holding && ((isBuilt && !holding.groundLeased) || !!game.syndications?.[selectedBBL]) && <PartnerSection bbl={selectedBBL} />}
       {on("deal") && holding && isBuilt && !holding.groundLeased && <LeaseholdSection bbl={selectedBBL} />}
 
       {on("summary") && holding && !memoed && (
@@ -1586,19 +1585,18 @@ function LeaseholdSection({ bbl }: { bbl: string }) {
 }
 
 /**
- * A PARTNER IN THIS BUILDING. Sell a quarter or just under half to a passive
- * investor at a minority discount; they take their share of every cheque and
- * fund their share of every call, and the big decisions wait on them. On a JV
- * deed: who, how much, and what buying them out costs today.
+ * WHO ELSE OWNS THIS BUILDING: a syndicate's investors, your fund, or the
+ * fund's trust left as a partner at its wind-down, and what buying them out
+ * costs today. Nothing for a deed that is all yours (stake sales were removed,
+ * owner 2026-12-21).
  */
 /** A fraction as a whole percent. */
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 
-function StakeSection({ bbl }: { bbl: string }) {
+function PartnerSection({ bbl }: { bbl: string }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const [share, setShare] = useState(JV_SHARES[0]);
   const h = game.holdings[bbl];
   if (!h) return null;
   const syn = syndicateView(game, parcels, bbl);
@@ -1655,7 +1653,7 @@ function StakeSection({ bbl }: { bbl: string }) {
         <div className="deal-head">Ownership · Fund {fp}% · You {100 - fp}%</div>
         <div className="hint">
           Co-owned with your fund, pari passu: same price, same debt. {fp}% of the cash flow, capital calls, refinance and sale proceeds are the fund's; you are taxed on your own share.
-          Selling a stake, selling the land, pledging it to your facility or rolling it into your own 1031 need the fund, and it says no. At the fund's wind-down you buy its share at the mark, or it passes to the LPs' trust.
+          Selling the land, pledging it to your facility or rolling it into your own 1031 need the fund, and it says no. At the fund's wind-down you buy its share at the mark, or it passes to the LPs' trust.
         </div>
       </div>
     );
@@ -1681,33 +1679,6 @@ function StakeSection({ bbl }: { bbl: string }) {
       </div>
     );
   }
-  const q = stakeQuote(game, parcels, bbl, share);
-  return (
-    <div className="deal">
-      <div className="deal-head">Sell JV stake</div>
-      <div className="hint">
-        Passive minority stake at {Math.round(JV_MINORITY_DISCOUNT * 100)}% discount to pro-rata equity. Partner shares cash and calls; major decisions need consent.
-      </div>
-      <div className="btn-row">
-        {JV_SHARES.map((sh) => (
-          <button key={sh} className={"btn" + (sh === share ? " btn-on" : "")} onClick={() => setShare(sh)}>{Math.round(sh * 100)}%</button>
-        ))}
-      </div>
-      {q.equity > 0 && (
-        <div className="grid">
-          <Row k="Building equity" v={usd(q.equity)} />
-          <Row k={`${Math.round(share * 100)}% stake price`} v={usd(q.price)} />
-          {q.tax > 0 && <Row k="Tax on gain" v={usd(-q.tax)} />}
-          <Row k="Net proceeds" v={usd(q.toOwner)} strong />
-        </div>
-      )}
-      {!q.ok && q.why && <div className="hint">{q.why}</div>}
-      <div className="btn-row">
-        <button className="btn" disabled={!q.ok} onClick={() => useStore.getState().sellStake(bbl, share)}>
-          Sell {Math.round(share * 100)}% · {usd(Math.max(0, q.toOwner))} net
-        </button>
-      </div>
-    </div>
-  );
+  return null;
 }
 

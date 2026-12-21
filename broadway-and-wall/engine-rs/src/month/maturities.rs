@@ -238,6 +238,8 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let jobs: Vec<usize> = s.cityJobs.as_deref().unwrap_or(&[]).iter().enumerate()
         .filter(|(_, j)| j.bbl == bbl && j.firmId.as_deref() == Some(id.as_str()) && j.orphaned != Some(true)).map(|(k, _)| k).collect();
     for k in jobs { firmops::orphan_city_job(s, k); }
+    // the land lender's foreclosure wipes out the construction loan behind it, but for a surplus over its claim
+    let lien = super::orphans::frame_lien(s, &id, &bbl);
     log_firm(s, &id, FirmMove::Event, format!("Handed {} back to {}", rec.address, desk), Some(&bbl), Some(owed));
     {
         let text = if surplus != 0.0 { format!("Lost {} to foreclosure ({})", rec.address, desk) } else { format!("Handed {} back to {}", rec.address, desk) };
@@ -256,8 +258,12 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     if surplus != 0.0 {
         let (px, bid, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); foreclosure_sale(s, lp, recs, &rec, &bbl, deed_v, max(0.0, owed), lot.as_ref()) });
         surplus = if bid { max(0.0, round(px - max(0.0, owed))) } else { 0.0 };
+        let to_lien = min(surplus, lien);
+        super::orphans::release_frame(s, &bbl, to_lien);
+        surplus -= to_lien;
         s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + surplus);
     }
+    super::orphans::release_frame(s, &bbl, 0.0);
     let reserve = town.read(s, |lp, _, _| holderbooks::reo_reserve(s, lp, &rec, &bbl, &desk, owed, deed_v, ask));
     let mut li = listing(&bbl, ask, month, month + firmops::reo_term(s, &desk));
     li.distress = Some(true);

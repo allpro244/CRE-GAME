@@ -280,6 +280,7 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
         rivaldebt::drop_deed(s, i, &n.bbl);   // the debt went with the deed
     }
     clear_rival_claims(s, &n.bbl);
+    super::orphans::release_frame(s, &n.bbl, 0.0);
     s.listings.retain(|l| l.bbl != n.bbl);
     s.approaches.remove(&n.bbl);
     if s.talks.as_ref().is_some_and(|t| t.get(&n.bbl).is_some()) {

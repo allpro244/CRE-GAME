@@ -4,6 +4,7 @@ import { OPS_SERVICE, OPS_PLAN } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
 import { isCommercial } from "@/iface/gen/leasing";
 import { AskNudge } from "./AskNudge";
+import { jobLets } from "./file/job";
 import { useNativeReads } from "@/state/nativeReads";
 
 /**
@@ -35,8 +36,11 @@ export function HousePolicy() {
     const rec = parcels ? resolveRec(parcels, game, h.bbl) : null;
     return rec && isCommercial(rec);
   });
-  const commercialN = commercial.length;
-  const onHouse = commercial.filter((h) => h.broker).length;
+  // a job with space to pre-let takes a broker too
+  const jobs = Object.values(game.holdings).filter((h) => !h.groundLeased && game.developments[h.bbl]);
+  const lists = [...commercial.filter((h) => !game.developments[h.bbl]), ...jobs.filter((h) => jobLets(game.developments[h.bbl]))];
+  const commercialN = lists.length;
+  const onHouse = lists.filter((h) => h.broker).length;
   const dirty = svc !== cur.service || pln !== cur.plan || stn !== (cur.stance ?? 0);
   const Seg = <T extends number>(
     { label, value, set, opts, hint }:

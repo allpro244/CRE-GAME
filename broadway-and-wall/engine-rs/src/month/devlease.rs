@@ -136,12 +136,27 @@ fn write_prelease_letter(s: &mut GameState, names: &mut Names, rec: &ParcelRecor
     loi
 }
 
+/// The share of the job's time gone before a tenant will look at it.
+const PRELEASE_OPENS: f64 = 0.35;
+/// A listing exclusive on the frame: every tenant rep hears of it at once, where the owner's desk spreads the word
+/// over months. The gain is the one a standing building gets (leasereads.rs reach_of), listed over in-house at the
+/// same age, so it is near double the month pre-leasing opens and fades to nothing. 1 with no broker.
+fn broker_lift(h: Option<&Holding>, age_m: f64) -> f64 {
+    if h.is_some_and(|h| h.broker == Some(true)) { lr::reach_of(age_m, true) / lr::reach_of(age_m, false) } else { 1.0 }
+}
+/// Whether the player's job on this lot has commercial space to pre-let (None: no job there). A build-to-suit is
+/// let already, and flats let when they open.
+pub fn job_lets(s: &GameState, bbl: &str) -> Option<bool> {
+    let d = s.developments.get(bbl)?;
+    Some(d.bts.is_none() && prelease_use(&d.mix).is_some())
+}
+
 /// leasing.ts preleaseStep: a month of interest building on the frame; a letter when a firm's worth has built.
 /// `acc` is the job's preletAcc (read and written).
 pub fn prelease_step(s: &mut GameState, names: &mut Names, base: &ParcelRecord, j: &Job, acc: &mut Option<JsNum>, h0: Option<&Holding>, pending_sf: f64) -> Option<(LOI, ParcelRecord, Holding)> {
     let month = s.month.0;
     let span = max(1.0, j.deliver_m - j.start_m);
-    if (month - j.start_m) / span < 0.35 || month >= j.deliver_m { return None; }
+    if (month - j.start_m) / span < PRELEASE_OPENS || month >= j.deliver_m { return None; }
     let use_ = prelease_use(&dev_mix(&j.use_, &j.mix))?;
     let (rec, h) = as_built_view(base, j, h0);
     let leasable = round(super::lots::use_rentable_sf(&rec, use_)) - j.anchors_sf;
@@ -156,7 +171,7 @@ pub fn prelease_step(s: &mut GameState, names: &mut Names, base: &ParcelRecord, 
     let months = max(1.0, j.deliver_m - month);
     let lead = PRELEASE_LEAD.iter().find(|x| x.0 == use_).map_or(9.0, |x| x.1);
     let ahead = exp(-months / lead);
-    let a = acc.map_or(0.0, |v| v.0) + fair * open * ahead;
+    let a = acc.map_or(0.0, |v| v.0) + fair * open * ahead * broker_lift(h0, month - (j.start_m + PRELEASE_OPENS * span).ceil());
     *acc = Some(JsNum(a));
     let scale = super::draws::size_scale(super::rent::overall_score(&rec, e, Some(use_), h.condIdx.map(|v| v.0)));
     let mean_sf = max(floor_sf, size_mean(use_, scale));
@@ -256,7 +271,7 @@ pub fn tick_construction_leasing(s: &mut GameState) {
         let distressed = s.rivals[ri].cash.0 < 0.0;
         if firm_takes_prelease(s, &rec, &h, &mut l, rate, distressed) {
             let use_ = l.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| "office".into());
-            let row = PreLet { sf: l.sf, r#use: use_, discount: JsNum(1.0), name: l.name.clone(), loi: Some(l) };
+            let row = PreLet { sf: l.sf, r#use: use_, discount: JsNum(1.0), name: l.name.clone(), loi: Some(l), fee: None };
             s.cityJobs.as_mut().unwrap()[ji].signed.get_or_insert_with(Vec::new).push(row);
         }
     }
@@ -293,7 +308,9 @@ pub fn commit_prelease(s: &mut GameState, loi: &LOI, rec: &ParcelRecord) -> Resu
     if left + 0.5 < loi.sf.0 {
         return Err(format!("{} wants {} sf; only {} sf is still unlet.", loi.name, crate::fmt::to_locale_string(round(loi.sf.0)), crate::fmt::to_locale_string(max(0.0, round(left)))));
     }
-    let row = PreLet { sf: loi.sf, r#use: use_, discount: JsNum(1.0), name: loi.name.clone(), loi: Some(loi.clone()) };
+    // the broker who held the file when it was signed is owed at delivery, still hired or not
+    let fee = super::signing::exclusive_fee_rate(s.holdings.get(&loi.bbl), Some(loi)).map(JsNum);
+    let row = PreLet { sf: loi.sf, r#use: use_, discount: JsNum(1.0), name: loi.name.clone(), loi: Some(loi.clone()), fee };
     s.developments.get_mut(&loi.bbl).unwrap().signed.get_or_insert_with(Vec::new).push(row);
     Ok(())
 }

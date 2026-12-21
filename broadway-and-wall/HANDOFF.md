@@ -76,23 +76,16 @@ Recent additions worth knowing about:
 | `pnpm baseline:check` | ~17 min (4 cores) | a standing number that moved without anybody noticing |
 | `pnpm report` | 10–30 min | the lettered tests A–M. Report, not gate — the owner's explicit call, twice. Do not re-promote them. |
 | `pnpm playtest` | ~6 min | the economy from the player's chair: what an empty building costs, whether the ask reads the roll, whether anything stabilises, whether the labour market has a cycle |
-| `pnpm inflation` | ~2 min | the price level and real rent growth against observed bands. **Two of its bands fail today and did before the Aug-2026 work — see PLAYTEST_FIX_PLAN §"what is left".** |
 | `pnpm facility` | ~2 min | the portfolio loan, both sides — it must work AND it must bite |
 | `pnpm covenant` | ~2 min | a rich sponsor must never lose a building; a thin one still must |
-| `pnpm legmatch` | ~10s | per-leg vs blended rent — one quantity, two answers |
 | `pnpm refi-strong` | ~40s | a stabilised building refinances to the sheet or to coverage; the haircut is a notch, never on the flats. In `pnpm check`. |
 | `pnpm delivered-condition` | ~60s | a ground-up delivery opens at the top of the condition scale and rents like it; a conversion keeps its bones. In `pnpm check`. |
 | `pnpm balloon-holdover` | ~20s | a serviced balloon file is extended once by a desk with capital or filed on; never extended twice; a receiver files. In `pnpm check`. |
 | `pnpm insolvency-sale` | ~15s | at the twelfth insolvent month with no line and nothing unfiled left, a filed building is sold through the waterfall and the run continues; the line is drawn first; an unfiled building goes first. In `pnpm check`. |
-| `pnpm deepplay` | ~4 min/seed | a thirty-year playthrough through every desk's own action, invariants and a non-finite walk every month, ratios every year, every refusal counted in the engine's words. Report, not gate; `archive/PLAYTHROUGH_2026-09.md` is what it found first. |
 | `pnpm glut` | ~90s | the pencil reads vacancy; a local slump does not bleed jobs; seed 20603 keeps its people. In `pnpm check`. |
 | `pnpm appraisal` | ~60s | one appraisal: continuous condition, taxed vessels, the tape/desk/lender/deed agree, flats' income turns over. In `pnpm check`. |
 | `pnpm advance` | ~15s | the sheet moves: standards, class, condition, your file, the fund's own margin. In `pnpm check`. |
-| `pnpm ltvdist` | ~10 min | what advance the market actually offers, every desk on every live listing, cut every way. Report, not gate. |
-| `pnpm shortage` | ~2 min | shortage-side mirror of `glut`/`vacdist`: growing vs declining seeds, jobs-shock overshoot. Report, not gate. |
 | `pnpm test` | ~22 min | states the engine should never reach |
-
-`pnpm engine` rebuilds `test/.engine.mjs`. **Do it before every probe.**
 
 ---
 
@@ -149,8 +142,7 @@ the seller at closing.
 `managedRentPsfYr(rec, econ, h)` with no `use` returns the area-weighted BLEND
 of every market in a building; with a `use` it returns that leg. Four places
 asked the blended question and judged a one-leg answer against it, which is why
-retail "signed 30% under market" for an unknown number of commits. `pnpm
-legmatch` exists to catch the next one. Before adding a metric, ask what else
+retail "signed 30% under market" for an unknown number of commits. Before adding a metric, ask what else
 computes the same quantity.
 
 **A test that cannot fail is itself a fake.** Three tests once measured

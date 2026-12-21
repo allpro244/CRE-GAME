@@ -13,6 +13,7 @@
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
+import { runClicks } from "./benchClicks";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 export const BENCH = P.get("bench") === "1";
@@ -146,6 +147,7 @@ async function script(send: (m: object) => void): Promise<void> {
     cfg.maxMin = 13.5;
     cfg.secs = 13; // paired diagnostics, main passes use one complete camera cycle each
   }
+  if (cfg.cam === "clicks") cfg.years = [];
   const out: Record<string, unknown> & { log: string[] } = { cfg, log: [], errors: [] as string[] };
   (window as unknown as { __bench?: unknown }).__bench = out;   // the run so far (F12: __bench.log)
   const T = performance.now();
@@ -269,6 +271,8 @@ async function script(send: (m: object) => void): Promise<void> {
       if (!result.godot) throw Error("Missing camera measurements for " + pass + " " + q);
       cams.push(result);
     }
+  } else if (cfg.cam === "clicks") {
+    await runClicks({ send, seg, calm, say });
   } else if (cfg.cam !== "none") {
     const quick = cfg.cam === "quick";
     const secs = quick ? Math.min(cfg.secs, 15) : cfg.secs;

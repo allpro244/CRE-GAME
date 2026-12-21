@@ -319,7 +319,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var tc := Time.get_ticks_usec()
 			_apply_city(m["city"])
 			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
-		"bench-seg", "bench-cam", "bench-save":
+		"bench-seg", "bench-cam", "bench-save", "bench-click":
 			if pcb: pcb.handle(m)
 		"sky":
 			# the game's month and weather (step 4, light): atmosphere.gd
@@ -560,7 +560,7 @@ func _apply_pause() -> void:
 		Engine.max_fps = mini(hz, UI_MAX_FPS) if hz > 0 else UI_MAX_FPS
 		city_draw_due_us = 0
 	else:
-		Engine.max_fps = 0 if pcb or hz <= 0 else hz
+		Engine.max_fps = 0 if (pcb and pcb.uncapped()) or hz <= 0 else hz
 		RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 
 

@@ -60,12 +60,33 @@ func page_query() -> String:
 	return q
 
 
+# The click test (cam=clicks) runs at the player's own frame rate: how long a click waits depends on it.
+func uncapped() -> bool:
+	return str(cfg["cam"]) != "clicks"
+
+
+# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1 -Clicks) to make.
+# Written aside and renamed, so it is never read half written.
+func _ask_click(m: Dictionary) -> void:
+	if str(cfg["out"]) == "":
+		return
+	var at := Vector2(DisplayServer.window_get_position()) + Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5))) * Vector2(DisplayServer.window_get_size())
+	var path := str(cfg["out"]) + ".click"
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string("%d %d %d %d" % [int(m.get("id", 0)), int(at.x), int(at.y), int(m.get("wait", 0))])
+	f.close()
+	DirAccess.rename_absolute(path + ".tmp", path)
+
+
 func _ready() -> void:
 	vp_rid = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 	# the frame rate is measured unthrottled: v-sync off for the run (restored at the end)
 	restore_vsync = DisplayServer.window_get_vsync_mode()
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if uncapped():
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	print("BENCH on: ", JSON.stringify(cfg))
 
 
@@ -107,6 +128,8 @@ func handle(m: Dictionary) -> void:
 				s._send({"t": "bench-seg-done", "name": st["name"], "stats": st})
 		"bench-cam":
 			_start_cam(m)
+		"bench-click":
+			_ask_click(m)
 		"bench-save":
 			_save(m.get("page", {}), bool(m.get("partial", false)))
 

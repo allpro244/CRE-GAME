@@ -405,3 +405,11 @@ Godot 4.8, High, Compatibility, Mesa software rendering at 1024 × 640, 72° ver
 | Aerial | -30,10,370,214,0.04 | 15 fair | 5,592 → 5,589 | 17.09M → 17.44M |
 
 Counters are individual frames. Camera order and culling vary. The finer tree meshes raise primitive counts at the walk and district views. Reported video memory rose by about 3.1 MiB in these captures. Check GPU timing and transitions before inferring performance. The next geometry review should check long uninterrupted street walls, especially mid-rise party walls and the roof edge seen from above.
+
+### Office shoulders and masonry openings · New Tarrcombe
+
+On generated stock, trim the final few storeys of eligible convex office plates on a bay grid. Keep a continuous lobby, roof plant clearance and the original material above the terrace. Long service piers retain the parent grid through the setback. The renderer keeps the original simulation area and lot. This is a visual approximation of stock buildings. Player-authored sections and roof choices are unchanged.
+
+The Blender kit adds folded fins and curtain posts. Brick sills and lintels follow the shader openings, including the wider centre bay. Check the long dark office at camera eye (-104, -47, 91), target (-175, 16, 55), 15 clear and the brick block at (-132, -185, 38), target (-94, -155, 13), 13 fair. Use seed 9364 and the same payload between captures.
+
+A headless sweep on a 40 × 24 m lot sampled 96 variants at 5, 10, 15, 25, 35, 50 and 70 storeys. Of 274 within the catalogued height ranges, 38 → 68 had at least 0.5 m of sustained side movement (largest 90th to 10th percentile spread of four side extents between 12% and 90% of height, above 4.5 m). Straight profiles also have a place. Total shell and finish triangles for that subset rose from 8,429,440 to 8,667,760 before culling. This equal-weight geometry sweep cannot predict city frequency or GPU frame time. Use check-office-terraces.gd and check-brick-reveals.gd for alignment regressions.

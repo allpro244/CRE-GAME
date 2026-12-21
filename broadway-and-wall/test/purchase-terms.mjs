@@ -40,14 +40,14 @@ for (let i = 1; i <= 60; i++) {
 
 const E = await rsEngine();
 let repriced = 0, cash = 0, financed = 0;
-for (const [seed, density] of [[1703, "village"], [41, "provincial"]]) {
+for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 22], [1703, "village"], [41, "provincial"]]) {
   Object.assign(process.env, { BW_SEED: String(seed), BW_SIZE: "hamlet", BW_DENSITY: density });
-  const city = loadCity(0, E.normalizeParcels);
+  const city = loadCity(0, E.normalizeParcels, plan);
   const { parcels: P, bbls, adjacency } = city;
   E.reloadTown(P, adjacency);
   // At the guarantor limit, counting both the escrow asset and its cash
   // credit increases proceeds dollar for dollar by the posted amount.
-  if (seed === 1703) {
+  if (seed === 1703 && plan === 22) {
     for (const [capital, bbl] of [[350000, "1000980007"], [450000, "1000450001"]]) {
       const opening = E.firstListings(E.newGame(seed, P, capital, undefined, appWhere(city)), P, bbls);
       const { ask } = opening.listings.find(l => l.bbl === bbl);

@@ -1229,7 +1229,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
           ["Hiring nearby", Math.abs(br.hiring) < 0.5 ? "in line with the city" : `${br.hiring > 0 ? "ahead of" : "behind"} the city (${br.hiring > 0 ? "+" : "−"}${Math.abs(br.hiring).toFixed(0)} demand)`, { warn: br.hiring < -0.5 }],
           ["Five minutes' walk", `${n(br.jobs)} jobs · ${n(br.residents)} residents · ${sf(br.amenitySf)} of shops`, { title: legs.includes("retail") ? "A shop's trade walks in from here." : undefined }],
           br.line && ["Transit", `${br.line.name}${br.line.monthsOut > 0 ? ` · ${Math.max(1, Math.round(br.line.monthsOut / 12))} yrs out` : " · open"} · +${br.line.pts} demand`, { strong: true }],
-          f.built && legs.includes("industrial") && ["Shed and yard", `${sf(Math.round(plate))} floorplate on ${sf(rec.lotArea)} · ${sf(Math.max(0, Math.round(rec.lotArea - plate)))} of yard`],
+          f.built && legs.includes("industrial") && [rec.bldgClass === "F9" ? "Workshop and yard" : "Shed and yard", `${sf(Math.round(plate))} floorplate on ${sf(rec.lotArea)} · ${sf(Math.max(0, Math.round(rec.lotArea - plate)))} of yard`],
           f.built && ["Floorplate", `${sf(Math.round(plate))} · ${pc0(rentableRatio(plate, rec.floors))} rentable`],
           !f.built && ["Zoning", `${rec.zoneDist} · FAR ${farMaxFor(rec).toFixed(1)}`],
         ]} />

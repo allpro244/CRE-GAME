@@ -44,18 +44,6 @@ const MAP_LINE: Record<string, string> = {
   manhattan: "The real island, lot for lot.",
 };
 
-const DEV_LINE: Record<string, string> = {
-  landing: "Two thirds empty. Nothing over four floors.",
-  frontier: "Over half empty. A two-storey town.",
-  village: "Two fifths empty. Nothing over fourteen floors. The standard opening.",
-  town1900: "A third empty. The first towers past twenty floors.",
-  provincial: "30% empty. A few thirty-floor towers.",
-  harbour: "27% empty. Towers to forty floors.",
-  spiky: "A third empty, low fabric, a few very tall towers.",
-  capital: "A fifth empty. More redeveloping than building.",
-  metropolis: "14% empty. Towers past sixty floors. Little dirt left.",
-};
-
 const SIZE_LINE: Record<string, string> = {
   hamlet: "Small enough to own a real slice of it.",
   town: "Tight. Every mistake shows.",
@@ -274,7 +262,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                 aria-valuetext={devName} onChange={(e) => up({ dev: devs[Number(e.target.value)].id })} />
               <span className="hs-slider-val">{devName}</span>
             </div>
-          ), DEV_LINE[d.dev] ?? devs[devIdx]?.note)}
+          ), devs[devIdx]?.note)}
           {!isWritten && row("Parks", seg(PARK_AMOUNTS.map((x) => ({ id: x.id, label: x.name })), d.parks, (v) => up({ parks: v }), "How many parks"), PARK_LINE[d.parks])}
 
           {/* ------------------------------------------------------- your firm */}

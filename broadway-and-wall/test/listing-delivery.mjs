@@ -6,7 +6,7 @@ import {loadCity} from "./city.mjs";
 
 Object.assign(process.env, { BW_SIZE: "hamlet", BW_SEED: "", CITY_SEEDS: "", BW_STREETS: "natural", BW_DENSITY: "" });
 const E = await qaEngine();
-const {parcels, bbls, adjacency} = loadCity(0, E.normalizeParcels);
+const {parcels, bbls, adjacency} = loadCity(0, E.normalizeParcels, 22); // Original deed and condition
 E.loadTown(parcels, adjacency);
 const s = E.firstListings(E.newGame(4000, parcels), parcels, bbls);
 const bbl = "1000230012";

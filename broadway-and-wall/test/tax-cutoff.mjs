@@ -5,7 +5,7 @@ import { loadCity, appWhere } from "./city.mjs";
 
 Object.assign(process.env, { BW_SEED: "1703", BW_SIZE: "hamlet", BW_DENSITY: "village", BW_STREETS: "" });
 const E = await harnessEngine();
-const city = loadCity(0, E.normalizeParcels);
+const city = loadCity(0, E.normalizeParcels, 22); // Original deed and condition
 const { parcels: P, bbls: B, adjacency: A } = city;
 E.loadTown(P, A);
 const initial = E.firstListings(E.newGame(1703, P, 10_000_000, undefined, appWhere(city)), P, B);
@@ -37,7 +37,11 @@ const result = E.startRenovation(july, P, lot);
 assert.ok(!result.err, result.err);
 const active = E.restoreCheckpoint(E.checkpoint(E.setAutoLease(result.s, P, lot, true)));
 const invoice = cash - active.cash;
-assert.equal(invoice, 240_539);
+// The inflation path depends on the regional opening. Rebuild the exact
+// industrial invoice at the month of commitment ($90 per gross SF).
+assert.equal(P[lot].class, "industrial");
+assert.equal(P[lot].bldgArea, 6588);
+assert.equal(invoice, Math.round(6588 * 90 * july.econ.costIdx));
 assert.equal(active.books[0].capex - capex, invoice);
 const completed = until(active, 12);
 const next = until(E.restoreCheckpoint(E.checkpoint(completed)), 13);

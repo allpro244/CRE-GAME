@@ -257,7 +257,7 @@ pub fn new_game(seed: f64, cash0: f64, setup: Option<&Value>, where_: Option<&Va
 /// in order. (Its copy of the state is the caller's: Rust's state is its own.)
 pub fn first_listings(s: &mut GameState) -> Result<(), String> {
     crate::month::devfeas::refresh_parking(s);
-    for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "seedOpeningPipeline",
+    for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "restampOpeningHistory", "seedOpeningPipeline",
         "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
         step(name, s, &[])?;
     }

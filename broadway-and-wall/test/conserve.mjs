@@ -61,6 +61,7 @@ const CHILD = !!process.env.CONSERVE_CHILD;
 // A dollar is a dollar. The tolerance exists only for the rounding the engine
 // does at the edges of a cent, not to give a real leak somewhere to hide.
 import {cashBreak} from "./ledger.mjs";
+import {playOn} from "./play-on.mjs";
 // SETUP_JSON='{"inherit":3}' runs the same bot on a setup-page world (engine/setup.ts).
 const SETUP = process.env.SETUP_JSON ? JSON.parse(process.env.SETUP_JSON) : undefined;
 
@@ -107,8 +108,9 @@ async function runSeed(seed) {
   const bot = makeConserveBot(E, { seed, START });
   let prev = { cash: liquidity(g), books: bookTotals(g), loc: g.loc?.balance ?? 0, dep: depositsHeld(g) };
   const breaks = [];
+  const broke = [];
   let worst = 0, cum = 0, broken = 0;
-  const t0 = performance.now(), began = months;
+  const t0 = performance.now();
 
   for (let m = 0; m < HZ; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -149,7 +151,8 @@ async function runSeed(seed) {
       }
     }
     prev = { cash: liquidity(g), books: nb, loc: nl, dep: nd };
-    if (g.gameOver) break;
+    // the bot went under: that month is judged above, then it starts again on a new cheque, so every month is reconciled
+    if (g.gameOver) { broke.push(g.month); g = playOn(g, START); prev = { cash: liquidity(g), books: nb, loc: g.loc?.balance ?? 0, dep: nd }; }
   }
   const ms = performance.now() - t0;
   totalBreaks += broken;
@@ -169,7 +172,7 @@ async function runSeed(seed) {
     if (process.env.HASH_DUMP) (await import("node:fs")).writeFileSync(`${process.env.HASH_DUMP}-${seed}.json`, JSON.stringify(canon(g), null, 1));
     console.log(`HASH conserve seed ${seed} ${createHash("sha256").update(text).digest("hex").slice(0, 16)}`);
   }
-  rows.push({ seed, breaks, broken, worst, cum, ms, over: g.gameOver ? months - began : null });
+  rows.push({ seed, breaks, broken, worst, cum, ms, broke });
 }
 
 if (CHILD || SEEDS.length === 1) {
@@ -191,7 +194,7 @@ if (CHILD || SEEDS.length === 1) {
       for (const l of out.split("\n")) if (l.startsWith("HASH ")) console.log(l);
       try {
         const result=JSON.parse(line.slice(16));
-        if(result.rows.length!==1 || result.rows[0].seed!==seed || result.months!==(result.rows[0].over??HZ) ||
+        if(result.rows.length!==1 || result.rows[0].seed!==seed || result.months!==HZ ||
            result.totalBreaks!==result.rows[0].broken) throw Error("incomplete conservation child "+seed);
         res(result);
       } catch(error){rej(error);}
@@ -240,8 +243,7 @@ const {contracts}=await import("./contract-probes.mjs");
 await contracts();
 const REQUIRED = ["noi", "interest", "borrowed", "debtSvc", "leasing", "capex", "taxes", "bought", "dev", "ga", "lpCalled", "lpDistributed"];
 const dead = REQUIRED.filter((k) => coverage[k] === 0);
-// A sponsor that goes under ends its run early. Its months are still judged, and the shorter run is said.
-for (const r of rows) if (r.over !== null) console.log(`seed ${r.seed}: game over after ${r.over} of ${HZ} months`);
+for (const r of rows) if (r.broke.length) console.log(`seed ${r.seed}: went under and started again at month ${r.broke.join(", ")}`);
 console.log(`campaign ledger exercised: ${[...IN, ...OUT].map((k) => `${k} ${coverage[k] ? "yes" : "NO"}`).join("  ")}`);
 console.log(`funds raised: ${funded}, months with cumulative internal management fees: ${coverage.fundFees}`);
 if (months!==HZ*SEEDS.length || months===0) throw Error("incomplete player history");

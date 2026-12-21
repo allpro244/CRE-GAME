@@ -90,10 +90,10 @@ for (const cancelAt of ["parcels_load", "adjacency_load", "state_hold", "month_r
     if (name === cancelAt) forgetLaneTown(1);
     if (name === "month_table") return "[]";
     if (name === "month_run_held") return '{"at":null}';
-    if (name === "state_held") return '{"month":1}';
+    if (name === "state_release") return '{"month":1}';
     return "";
   });
-  assert.equal(calls.at(-1), cancelAt ?? "state_held");
+  assert.equal(calls.at(-1), cancelAt ?? "state_release");
   assert.equal(preview, cancelAt ? null : '{"month":1}');
 }
 

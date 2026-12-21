@@ -36,6 +36,7 @@ var ipc_frame_types: Array = []
 var ipc_in := {}           # type -> [count, bytes, handle ms total, handle ms max]
 var ipc_out := {}          # type -> [count, bytes]
 var built: Array = []      # the city builds: [{ms, at}]
+var mem_reports: Array = []   # where the memory is (mem.gd), at the menu, the city, each quality and the end
 var restore_q := ""
 var restore_vsync := 0
 var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")   # one file name for the run
@@ -120,6 +121,7 @@ func handle(m: Dictionary) -> void:
 	match str(m.get("t", "")):
 		"bench-seg":
 			if bool(m.get("on", true)):
+				if mem_reports.is_empty(): _mem_report("menu")
 				_begin(str(m.get("name", "?")))
 			elif not cur.is_empty():
 				var st := _end()
@@ -136,6 +138,7 @@ func handle(m: Dictionary) -> void:
 
 func city_built(ms: float) -> void:
 	built.append({"ms": ms, "at": now_ms(), "static_mb": OS.get_static_memory_usage() / 1048576.0})
+	_mem_report("city built")
 	s._send({"t": "bench-built", "ms": ms, "at": now_ms()})
 
 
@@ -210,6 +213,13 @@ func _mem() -> Dictionary:
 		"texture_mb": snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1),
 		"buffer_mb": snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1),
 		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)), "nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))}
+
+
+# Never during a stretch being timed: the count walks every node of the city.
+func _mem_report(label: String) -> void:
+	var r: Dictionary = preload("res://mem.gd").report(s, label)
+	r["at"] = now_ms()
+	mem_reports.append(r)
 
 
 func _process(delta: float) -> void:
@@ -400,6 +410,10 @@ func _cam_step(dt_s: float) -> bool:
 		var st := _end()
 		st["pass"] = j["pass"]; st["q"] = j["q"]; st["off"] = j["off"]
 		segs.append(st)
+		var seen_q: String = "drawn, " + str(s.graphics)   # the first pass at each quality, nothing switched off
+		if j["off"].is_empty() and not mem_reports.any(func(r): return r["label"] == seen_q):
+			_mem_report(seen_q)
+			last_us = 0
 		if j["pass"] == "hero":
 			if s.hero: s.hero.held = {}
 			s.set_walking(false)
@@ -432,6 +446,8 @@ func _system() -> Dictionary:
 func _save(page, partial := false) -> void:
 	if not partial and not cur.is_empty():
 		segs.append(_end())
+	if not partial:
+		_mem_report("end")
 	var ii := {}
 	for k in ipc_in:
 		var r: Array = ipc_in[k]
@@ -440,7 +456,7 @@ func _save(page, partial := false) -> void:
 	for k in ipc_out:
 		oo[k] = {"n": ipc_out[k][0], "kb": snappedf(ipc_out[k][1] / 1024.0, 0.1)}
 	var out := {"bench": 1, "started_unix": t0_unix, "cfg": cfg, "system": _system(), "city_builds": built,
-		"segments": segs, "ipc_in": ii, "ipc_out": oo, "mem_end": _mem(), "page": page}
+		"segments": segs, "ipc_in": ii, "ipc_out": oo, "mem_end": _mem(), "memory": mem_reports, "page": page}
 	out["finished"] = not partial
 	var path := str(cfg["out"])
 	if path == "":

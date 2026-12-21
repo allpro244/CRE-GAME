@@ -1340,7 +1340,7 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 	var part: String = node.get_meta("italianate")
 	# Roof profiles and storey-spanning piers define the silhouette. Keep them with
 	# the building in every preset, including when fine kit is out of range.
-	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost","ServiceSpine","SpineRiser","SpineHead","IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","StepCrest","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
+	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost","ServiceSpine","SpineRiser","SpineHead","IntakeCap","CourtPier","CourtGable","SlabPier","SlabCoping","PairedBlade","GroupPier","Blade","Transfer","BKCrestDark", "BKCrestLight", "KentPenthouse", "KentCoping", "PWCrown7", "PWCrown8",
 			"ScreenCrest", "ScreenBlade", "OutriggerTitanium", "OutriggerLantern",
 			"OutriggerPier", "OutriggerTruss", "OutriggerBelt", "ScreenPier", "BKPearl", "BKObsidian",
 			"PW7", "ORNBayardPier", "ORNIronCrown", "ORNBayardCrest",
@@ -2073,9 +2073,6 @@ func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top
 			if key=="streamline" and door>0 and top>4:
 				var end := p+t*0.5
 				_finish("Blade",g3(end.x,end.y,2.6),t,1,top-2,color)
-		"postmodern":
-			if roof and length>8.2:
-				_finish("StepCrest",g3(center.x,center.y,top),t,1,1,color)
 		"clinic":
 			if door>=3.6 and length-door>=3.6 and top>=3.55:
 				_finish("DropOff",g3(entrance.x,entrance.y,0),t,1,1,color)

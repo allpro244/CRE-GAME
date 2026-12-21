@@ -53,10 +53,12 @@ export function primeAhead(s: GameState, parcels: ParcelTable, _bbls: string[], 
   nativeNext = { from: s, parcels, p };
 }
 
+/** Runs a month on lane 0 with the lane to itself (state/nativeReads.ts holdReadsForMonth). */
+type HoldLane = <T>(play: () => Promise<T>) => Promise<T>;
 /** One month, played by the native engine. */
-export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj): Promise<GameState> {
+export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj, hold: HoldLane): Promise<GameState> {
   const t0 = performance.now();
-  try { return await monthCore(s, parcels, bbls, adjacency); } finally { waited = Math.round(performance.now() - t0); }
+  try { return await monthCore(s, parcels, bbls, adjacency, hold); } finally { waited = Math.round(performance.now() - t0); }
 }
 /**
  * The page's typed engine (`?iface=rs` only) holds the month's state from its text, so its reads answer on it with no
@@ -64,7 +66,7 @@ export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: s
  */
 const adoptInPage = (s: GameState, text: string) => { ifaceAdopt(s, text); };
 
-async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj): Promise<GameState> {
+async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj, hold: HoldLane): Promise<GameState> {
   needEngine();
   const t0 = performance.now();
   // the month ahead, if it was played from this very state; anything else it was is dropped
@@ -74,7 +76,7 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
   if (guess && text === null) forgetLaneTown(1);
   let r: GameState;
   if (text !== null) { r = await finishNativeMonth(text, s, parcels, bbls, lane1, 1); adoptInPage(r, text); where = "native-ahead"; }
-  else { r = await nativeMonth(s, parcels, bbls, adjacency, lane0, adoptInPage); where = "native"; }
+  else { r = await hold(() => nativeMonth(s, parcels, bbls, adjacency, lane0, adoptInPage)); where = "native"; }
   engineLog({ t: "eng-month", where: "native", ahead: text !== null, month: r.month, ms: Math.round(performance.now() - t0) });
   return r;
 }

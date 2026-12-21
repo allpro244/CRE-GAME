@@ -3203,7 +3203,7 @@ func _deck_dress(ring: PackedVector2Array, top: float, bbl: String, vid: int, up
 # Roof finishes by type and age (roofs.gdshader): 0 white TPO membrane, 1 grey gravel ballast,
 # 2 black tar with patched seams, 3 green roof, 4 terrace pavers, 5 aluminium-coated tar,
 # 6 black EPDM, 7 dark standing-seam metal (sheds). Tones kept apart so neighbours differ.
-const ROOF_TONES := {0: ["b9bab4", "a3a6a4", "959c9b"], 1: ["7c7e80", "8a8986", "6e7072", "949088"], 2: ["3c3c3c", "433f3b", "393b3d"],
+const ROOF_TONES := {0: ["b9bab4", "a3a6a4", "959c9b"], 1: ["75726c", "89867d", "5f6365", "918e86"], 2: ["3c3c3c", "433f3b", "393b3d"],
 	3: ["ffffff"], 4: ["a5a39d", "999894", "afaca5"], 5: ["94999c", "848b90", "abb0b3"], 6: ["515356", "57595b"], 7: ["595e60", "707578", "41474c", "656961"]}
 
 func _roof(mb: MB, ring: PackedVector2Array, top: float, tint: Color, fam: String, year := 1950, bbl := "", vid := -1, deck := -1) -> void:
@@ -3660,6 +3660,26 @@ class ReflectionField:
 	var dirty := {}
 	var changed := {}
 	var uploads := 0
+	# Use the existing sorted layers for a conservative roof envelope.
+	# Stored on the CPU, including updates after construction/demolition.
+	var tile_tops := {}
+
+	func nearby_top(eye: Vector3) -> float:
+		var tile_size := texel*TILE
+		var pos := Vector2(eye.x,-eye.z)-bounds.position
+		var tile := Vector2i((pos/tile_size).floor())
+		var top := 0.0
+		# Include neighbouring tiles before their roofs enter the near plane.
+		# Taper the guard as the eye moves away from a tall neighbour.
+		for i in range(-1,2):
+			for j in range(-1,2):
+				var key := tile+Vector2i(i,j)
+				if not tile_tops.has(key): continue
+				var gap := (pos-(Vector2(key)+Vector2(0.5,0.5))*tile_size).abs()-tile_size*0.5
+				var distance := maxf(gap.x,gap.y)
+				var weight := 1.0-smoothstep(32.0,60.0,distance)
+				top = maxf(top,minf(tile_tops[key],eye.y)*weight)
+		return top
 
 	func _init(rect: Rect2) -> void:
 		bounds = rect
@@ -3849,6 +3869,7 @@ class ReflectionField:
 			var layers := []
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
+			tile_tops[tile] = 0.0 if layers.is_empty() else layers[-1][1]
 			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4])
 		dirty.clear()
 		if texture == null:
@@ -4972,8 +4993,20 @@ func _core_finish(fam: String, year: int) -> String:
 
 # The stair variants share the 3.8 x 4.4 m slot and door orientation.
 # Elevator overruns still need the taller machine room and hoist beam.
-func _access_kit(kind: String, fam: String, year: int) -> String:
+func _access_kit(kind: String, fam: String, year: int, lot := "") -> String:
 	var finish := _core_finish(fam,year)
+	if kind=="bulkhead" and not lot.is_empty() and finish=="":
+		# Narrow stair flights on older masonry stock can rise under a
+		# sloping hood. Keep lift shafts and postwar metal cores separate.
+		var key := fam.get_slice("#",0)
+		var slope_rate := 0.57 if year<1946 else 0.25
+		if year<1960 and _h(lot+":stair")<slope_rate:
+			return "shed_stair"
+		# A rendered masonry cheek for pale terra-cotta buildings.
+		# The same shared mineral finish also serves precast landings.
+		if year<1960 and key in ["bayard","beaux","italianate"]: return "bulkhead_precast"
+		if year>=1960 and (key=="sutton" or _h(lot+":precast")<0.42):
+			return "daylight_stair" if year>=1970 else "bulkhead_precast"
 	if kind=="bulkhead" and year>=1970:
 		if finish=="_zinc": return "vented_stair"
 		if finish=="_precast": return "daylight_stair"
@@ -5079,6 +5112,12 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 	# alternate a perimeter service lane with a central paired run.
 	var service_spine := not residential and limits.size.y>18 and _h(bbl+":spine")<0.5
 	var core := Vector2(end*limits.size.x*0.19,0)
+	# Bias walk-up stairs toward a side wall, leaving the opposite side
+	# for mechanicals. Keep apartment lift shafts nearer the corridor.
+	if floors>=4 and (residential or prewar):
+		var lateral := maxf(0.0,limits.size.y*0.5-3.3)
+		core.y = -lane*lateral*(0.25 if floors>=7 and not compact else 0.81)
+		core.x = end*limits.size.x*lerpf(0.12,0.28,_h(bbl+":landing"))
 	for item in want:
 		if item[0] in ["machine_room","bulkhead"]:
 			want.erase(item)
@@ -5118,7 +5157,10 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 			var at := frame*offset
 			var turn := PI if _h(bbl+str(tries)+"t")<0.5 else 0.0
 			var kind: String = w[0]
-			if kind in ["machine_room","bulkhead"]: kind=_access_kit(kind,fam,year)
+			if kind in ["machine_room","bulkhead"]:
+				kind=_access_kit(kind,fam,year,bbl)
+				# Discharge toward the centre of the plate.
+				if absf(offset.x)>1.0: turn = PI if offset.x>0.0 else 0.0
 			var scale_m := unit_scale if kind=="rtu" else 1.0
 			if kind=="rtu":
 				turn = PI if offset.y<0.0 else 0.0
@@ -5132,10 +5174,14 @@ func _roof_kit(b: Dictionary, r: PackedVector2Array) -> void:
 				scale_m=0.84+0.16*_h(bbl+":overrun")
 			_add_prop(kind,g3(at.x,at.y,top),yaw+turn,scale_m)
 			break
-	if prewar and cp.is_empty() and area>=240.0 and b.cls in ["office","retail","industrial","conversion"]:
+	# On long postwar production floors keep a clerestory run between
+	# the mechanicals, using the actual free roof space and aisle width.
+	var workshop: bool = b.cls=="industrial" and year<1980 and area>=500.0 and limits.size.x>=28.0
+	if cp.is_empty() and (workshop or (prewar and area>=240.0 and b.cls in ["office","retail","industrial","conversion"])):
 		var daylight := _h(bbl+":rooflight")
-		if daylight<0.58 or area>=600.0:
+		if daylight<0.58 or (prewar and area>=600.0):
 			var count := 2 if limits.size.x>=20.0 and area>=430.0 else 1
+			if workshop and limits.size.x>40.0: count=3
 			var walk_y: float = (inverse*walk).y if walk!=null else INF
 			for slot in _roof_lights(local,limits,placed,lane,walk_y,count):
 				var point := frame*slot
@@ -5496,12 +5542,24 @@ func _corner_tower(mb: MB, ring: PackedVector2Array, base: float, top: float, fh
 # final wedge. Interpolate both eaves to respect trapezoidal lots.
 var clerestory: StandardMaterial3D
 
-func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+# Run the standing seams down the fall line, perpendicular to the ridge.
+# The old concrete trim material hid the folds and used UP on both gables.
+func _metal_pitch(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, tone: Color, seed: float) -> void:
+	var n := (b-a).cross(d-a).normalized()
+	if n.y<0.0: n=-n
+	var ridge := b-a
+	var params := Vector2(seed,atan2(ridge.z,ridge.x)/TAU)
+	tone.a = 7.0/255.0
+	var eave := Vector2(0.0,0.48)
+	mb.quad(roofs_mat,a,b,c,d,n,[eave,eave,Vector2.DOWN,Vector2.DOWN],params,tone)
+
+
+func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, seed := 0.5) -> void:
 	if clerestory == null:
 		clerestory = _flat(_lin("627e8b"),0.22,0.08)
 	var count := maxi(2,roundi(a.distance_to(b)/7.5))
 	var lift := Vector3.UP*minf(2.6,a.distance_to(b)/count*0.39)
-	var zinc := _lin("677178")
+	var zinc := _lin("535e60").lerp(_lin("879092"),seed)
 	var frame := _lin("35424a")
 	for i in count:
 		var u := float(i)/count
@@ -5513,8 +5571,7 @@ func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> vo
 		var high := foot+lift
 		var ridge := end+lift
 		var normal := (end-foot).cross(Vector3.UP).normalized()
-		var slope := (high-front).cross(back-front).normalized()
-		mb.quad(band_mat,front,high,ridge,back,slope,ZUV,Vector2.ZERO,zinc)
+		_metal_pitch(mb,back,front,high,ridge,zinc,seed)
 		mb.quad(clerestory,foot,end,ridge,high,normal)
 		mb.tri(band_mat,front,foot,high,(b-a).cross(Vector3.UP).normalized(),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,zinc)
 		mb.tri(band_mat,back,end,ridge,Vector3.UP.cross(c-d).normalized(),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,zinc)
@@ -5549,7 +5606,7 @@ func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: fl
 		m0 += ax * w * 0.5; m1 -= ax * w * 0.5
 	var A := g3(a.x, a.y, top); var B := g3(b.x, b.y, top); var C := g3(c.x, c.y, top); var E := g3(e.x, e.y, top)
 	if kind == "sawtooth":
-		_north_lights(mb,A,B,C,E)
+		_north_lights(mb,A,B,C,E,tint.r)
 		return
 	if kind == "shed":
 		var C2 := g3(c.x, c.y, top + rh); var E2 := g3(e.x, e.y, top + rh)
@@ -5559,6 +5616,13 @@ func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: fl
 		mb.quad(band_mat, C, E, E2, C2, Vector3.UP, ZUV, Vector2.ZERO, col * 0.8)
 		return
 	var R0 := g3(m0.x, m0.y, top + rh); var R1 := g3(m1.x, m1.y, top + rh)
+	if kind=="factory_gable":
+		_metal_pitch(mb,A,B,R1,R0,col,tint.r)
+		_metal_pitch(mb,C,E,R0,R1,col,tint.r)
+		_bar(mb,R0,R1,0.21,_lin("7e8381"))
+		mb.tri(band_mat,B,C,R1,(C-B).cross(Vector3.UP).normalized(),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
+		mb.tri(band_mat,E,A,R0,(A-E).cross(Vector3.UP).normalized(),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
+		return
 	var up := Vector3.UP
 	mb.quad(band_mat, A, B, R1, R0, up, ZUV, Vector2.ZERO, col)
 	mb.quad(band_mat, C, E, R0, R1, up, ZUV, Vector2.ZERO, col)
@@ -6335,7 +6399,9 @@ func _load_prop(path: String) -> Array:
 # The rooftop kit, made in Blender (blender/build_kit.py -> assets/kit/*.glb). The parts carry
 # material NAMES; each is swapped here for one shared material, so every copy in the city batches.
 func _kit_materials() -> Dictionary:
-	var timber := _kit(_lin("7a5a3e"), 0.9)
+	# kit.gdshader declares tint as source_color. Supply display-space
+	# cedar once, before the staves multiply it by their baked colour.
+	var timber := _kit(Color.html("9a8269"), 0.9)
 	timber.set_shader_parameter("vcol", true)
 	var condenser := _kit(Color.WHITE,0.58,0.29)
 	condenser.set_shader_parameter("vcol",true)
@@ -6394,7 +6460,7 @@ func _kit(col: Color, rough: float, metal := 0.0, tex := "", scale_m := 2.0) -> 
 var _kit_keep: Array = []
 func _proc_props() -> void:
 	var mats := _kit_materials()
-	for kind in ["tank", "bulkhead", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "ridge_light", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
+	for kind in ["tank", "bulkhead", "shed_stair", "vented_stair", "daylight_stair", "machine_room", "rtu", "twin_cooler", "cooling_tower", "ridge_light", "vents", "fire_escape", "fire_escape_low", "canopy", "chimney", "hatch", "steps", "balcony", "balcony_glass", "bal_plant", "bal_chairs", "bal_bike", "entry_garden", "deck_planter", "deck_umbrella", "deck_pergola"]:
 		var src := _load_prop("res://kit/%s.glb" % kind)
 		# one mesh per surface, no material baked in; the shared material goes on the MultiMesh
 		# instance (part[2], material_override). Setting a surface material on the imported mesh

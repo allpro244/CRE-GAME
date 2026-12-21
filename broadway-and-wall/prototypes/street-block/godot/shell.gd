@@ -737,6 +737,12 @@ func _load_world() -> void:
 	C = {"parcels": [], "buildings": [], "labels": []}
 
 
+func _nearby_roof(eye: Vector3) -> float:
+	if world and world.reflection_field:
+		return world.reflection_field.nearby_top(eye)
+	return 0.0
+
+
 func _apply_city(payload: Dictionary) -> void:
 	# The page can restore fullscreen just before sending the first city.
 	_restore_webview_background()

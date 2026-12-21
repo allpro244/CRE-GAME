@@ -18,6 +18,11 @@ void fragment() {
 	// worn: a little of the asphalt shows through, more where wheels run
 	float wear = texture(noise, wp.xz / 1.3 + 0.21).r;
 	col *= 0.9 + 0.12 * wear;
+	// Only zebra bars and their stop line carry a repaint age in UV2.x.
+	// Reuse the filtered wear field so lost paint averages out at distance.
+	float weathering = UV2.x * (0.24 + 0.49 * (1.0 - smoothstep(0.29,0.62,wear)));
+	col = mix(col, vec3(0.17,0.17,0.16), weathering);
+	rough += 0.20 * weathering;
 	rough = mix(rough, 0.12, city_wet * 0.85);
 	col *= 1.0 - city_wet * 0.25;
 	if (city_snow > 0.001) {

@@ -429,3 +429,19 @@ For stock buildings of ten storeys or more, prefer the catalogue's construction 
 Pre-war commercial plates can take one or two 6.32 × 2.46 m hipped rooflights. Fit them after the main plant in the plate's own frame. Keep the maintenance walk and light courts clear. The three surfaces share the existing kit materials and prop cells. Rebuild the model with blender/build_kit.py. Silver roof coatings now lose gloss with wear using the existing drainage field.
 
 Check tools/check-neighborhood.gd and tools/check-period.gd. On seed 9364, compare the row from (-211,66,83) towards (-162,114,29) at 12:45 fair and the old office from (47,18,90) towards (74,-2,53) at 13:45 fair, in east, north, elevation metres. Of 590 occupied lots, 37 changed family against dfe4b66. Outside-period picks among 114 tall properties fell from 47 to 10. Four shared edges still have matching families. This is one frozen city and a catalogue consistency check. It does not measure frame rate or architectural quality.
+
+### Neighborhood depth, crossings and working roofs · December 21, 2026
+
+Compare fd7d393 with this aerial update. The renderer did not change in the intervening Rust commit. For New Tarrcombe, seed 9364, use map 22,66,530,137,-0.47 at 15 fair for the ocean, 15,-35,320,42,0 at 13 fair for pavement and -228,-128,120,240,-0.20 at 15 fair for apartment stairs. Inspect the cedar tank from 47,18,90 towards 74,-2,53 at 13.75 fair. For Rookwich, seed 12345, natural town village, compare -64,-129,212,23,0 at 14 fair for factory roofs and 53,-81,92,5,-0.14 at 16 fair for the cooling tower.
+
+1. In OpenGL Compatibility the old 10 cm near plane let underlying ground show through the streets and even the ocean through land. The near plane now follows eye height with a clearance guard from the elevation tiles. Walk mode and Forward+ retain their existing behavior. Additional 700 m and 1120 m captures kept the land visible.
+2. Centre paint respects pedestrian and stop markings. Reuse the crossing layout without changing traffic routes. The street test measured 1,856 crossings in ten snapshots. Mixed grid plans can still be sparse.
+3. Compare sheet wear and the relief of the sawtooth and gable slopes. Rebuild the stair enclosure, lift plant, cedar tank and cooling cells with blender/build_kit.py. A disconnected stave can flip in normal recalculation. The new check-aerial.gd tests the imported timber, component bounds, industrial seam directions and camera clearance after demolition.
+4. Verify the remaining issues in motion on hardware. In particular check the tilt beside tall crowns, small reflected window rows and the continuity of mature planting. The roof pass leaves the block layout, player design choices and building statistics intact.
+
+| Compatibility capture | Draw calls before → after | Primitives before → after |
+| --- | --- | --- |
+| High, sum of 14 views, 1184 × 740 | 57,906 → 58,236 | 200,909,406 → 203,070,481 |
+| Ultra, sum of two views, 1024 × 640 | 6,593 → 6,660 | 25,416,204 → 25,617,006 |
+
+These are Godot workload counters on llvmpipe. The new plant adds geometry and the camera affects visibility. Measure GPU time separately. Screen-space effects, temporal AA, volumetric fog and SDFGI require the Forward+ check. Original PNGs, capture settings and logs accompany the review outside Git.

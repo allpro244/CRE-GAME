@@ -1550,6 +1550,12 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 # Place the opening and the four-riser stoop on the same bay center.
 func _door_fraction(length: float, fam: String, seed: float, p: Vector2, t: Vector2) -> float:
 	if (length<=9.0 and not fam.begins_with("italianate")) or fam.get_slice("#",0) in ORNATE: return 0.5
+	if fam.get_slice("#",0)=="garden":
+		# The porch, steps and upper stair windows share a centre line.
+		var count := maxi(1,floori(length/float(style_info[fam].bay)))
+		if count<3: return 0.5
+		var x := (maxi(1,floori(count*0.25))+0.5)/count
+		return x if seed<0.5 else 1.0-x
 	if fam.begins_with("italianate"):
 		var count := maxi(1,floori(length/float(style_info[fam].bay)))
 		var start := floori(count*0.25)
@@ -1939,38 +1945,115 @@ func _midrise_face(fam: String, p: Vector2, e: Vector2, base: float, top: float,
 					_finish("LoggiaBrow",g3(at.x,at.y,f*FLOOR_M-0.31),t,span*2+0.48,1.0,tone)
 
 
-func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float, door: float, ground: int, roof: bool, paint: Color, seed: float) -> void:
+# Loading coordinates in CUSTOM0.z also select the doorway treatment in walls.gdshader.
+# Trade Court has drive-in suites. A deep distribution apron keeps dock-high doors.
+static func _freight_code(key: String, grade: bool) -> float:
+	if key=="flex": return -4.0
+	if key=="distribution": return -5.0 if grade else -6.0
+	return -3.0 if grade else -2.0
+
+func _freight_front(mb: MB, key: String, p: Vector2, t: Vector2, length: float, base: float, top: float, ground: int, door: float, wall: Color, paint: Color, bay: float, apron: float) -> void:
+	if top-base<3.2 or length<4.6: return
+	var color := paint.linear_to_srgb()
+	var loading := ground==G_LOADING
+	var count := maxi(1,floori(length/(4.6 if loading else bay)))
+	var step := length/count
+	var body := wall.lerp(paint,0.28).linear_to_srgb()
+	if mb.custom_depth and not loading and door<0: return
+	if key=="flex":
+		if door>=2.3 and length-door>=2.3:
+			var at := p+t*door
+			_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
+		if loading:
+			for j in range(0,count-1,3):
+				var at := p+t*((j+0.5)*step)
+				_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
+				_relief(mb,p,t,(j+0.5)*step,4.38,3.16,minf(top,4.24),0.19,color)
+		for j in range(0,count,3):
+			var x := j*step+0.22
+			_relief(mb,p,t,x,0.42,maxf(base,3.2 if loading or door>=0 else 0.0),top,0.25,body)
+		_relief(mb,p,t,length*0.5,length,top-0.45,top,0.31,color)
+	elif key=="distribution":
+		var panels := maxi(1,roundi(length/bay))
+		for j in panels:
+			var at := p+t*((j+0.5)*length/panels)
+			_finish("DockStripe",g3(at.x,at.y,top-0.26),t,length/panels/9.2,1,color)
+		for j in range(1,count,2 if loading else 1):
+			_relief(mb,p,t,j*step,0.18,maxf(0.0,base),top-0.50,0.12,body)
+		# A customer entrance in the first blank bay, away from the truck stream.
+		if loading and count>=3 and top>=3.45:
+			var at := p+t*(0.5*step)
+			_finish("FlexPortal",g3(at.x,at.y,0),t,1,1,color)
+			_relief(mb,p,t,step*0.5,step,3.18,minf(top-0.5,4.18),0.17,body)
+			_relief(mb,p,t,step*0.5,step,3.20,3.42,1.32,color)
+	elif loading and count>=3 and top>=4.95:
+		# Keep the canopy above the shutter boxes. No posts in turning space.
+		var reach := minf(3.2,apron*0.25) if apron>0 else 1.05
+		_relief(mb,p,t,length*0.5,length-2*step,4.51,4.75,reach,color)
+		for j in range(1,count,2):
+			_relief(mb,p,t,j*step,0.18,4.24,4.51,reach*0.82,body)
+	else:
+		for j in range(1,count,2):
+			_relief(mb,p,t,j*step,0.34,base,top,0.32,color)
+		_relief(mb,p,t,length*0.5,length,top-0.40,top-0.21,0.66,color)
+
+func _neighborhood(mb: MB, key: String, p: Vector2, e: Vector2, base: float, top: float, door: float, ground: int, roof: bool, paint: Color, seed: float, wall: Color, bay: float, apron: float) -> void:
 	var length := e.length()
 	if length<2.8: return
 	var t := e/length
 	var center := p+e*0.5
 	var entrance := p+t*door
-	var span := top-base
 	var color := paint.linear_to_srgb()
 	match key:
 		"strip":
-			if ground!=G_SHOP: return
-			var n := maxi(1,roundi(length/(5.2+seed*2.6)))
-			for j in n:
-				var at := p+e*((j+0.5)/n)
-				var sign := color if j%3 else Color("e0bd89")
-				var y := minf(top-0.46,3.22)
-				if n>1 and (j+floori(seed*5))%3==0 and seed<0.75:
-					_finish("ShopHood",g3(at.x,at.y,y-0.19),t,length/n,1,sign)
-				else:
-					_finish("RetailTray",g3(at.x,at.y,y),t,length/n/6,1,sign)
+			if ground!=G_SHOP or top<3.45: return
+			# Match both the shop shader and the physical storefront mullions.
+			var shops := unit_count(length)
+			var unit := length/shops
+			var anchor := 0 if seed<0.5 else shops-1
+			for j in shops:
+				var x := unit*(j+0.5)
+				var at := p+t*x
+				var run := posmod(j+floori(seed*17),5)
+				if run!=1 or j==anchor:
+					var cloth := color if run!=3 else wall.linear_to_srgb()
+					_finish("ShopHood",g3(at.x,at.y,2.68),t,unit-0.38,1,cloth)
+				if mb.custom_depth: continue
+				if j>0:
+					_relief(mb,p,t,j*unit,0.42,3.48,top,0.24,wall.linear_to_srgb())
+				if j==anchor and roof and shops>1:
+					var cap := top+1.04
+					for side in [-1,1]:
+						_relief(mb,p,t,x+float(side)*(unit*0.5-0.28),0.50,3.48,cap,0.38,wall.linear_to_srgb())
+					_relief(mb,p,t,x,unit-0.06,top-0.29,cap,0.34,wall.linear_to_srgb())
+					_relief(mb,p,t,x,unit,cap-0.12,cap,0.50,color)
+					_relief(mb,p,-t,-x,unit-0.06,top,cap,0.12,wall.linear_to_srgb())
 		"garden":
-			if door>=2.1 and length-door>=2.1 and top>=3.55:
-				_finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
-		"flex":
-			if door>=2.3 and length-door>=2.3 and top>=3.2:
-				_finish("FlexPortal",g3(entrance.x,entrance.y,0),t,1,1,color)
-		"distribution":
-			if span<2: return
-			var n := maxi(1,roundi(length/9.2))
-			for j in n:
-				var at := p+e*((j+0.5)/n)
-				_finish("DockStripe",g3(at.x,at.y,top-0.26),t,length/n/9.2,1,color)
+			var porch := door>=2.1 and length-door>=2.1 and top>=3.55
+			if porch: _finish("GardenPorch",g3(entrance.x,entrance.y,0),t,1,1,color)
+			if mb.custom_depth: return
+			var bays := maxi(1,floori(length/bay))
+			var step := length/bays
+			# Group living rooms between brick piers, with a continuous belt
+			# above the base. Keep the porch clear of the ground-floor windows.
+			var group := 2 if seed<0.5 else 3
+			if base<0.5 and top>FLOOR_M+0.3:
+				_relief(mb,p,t,length*0.5,length,FLOOR_M-0.14,FLOOR_M+0.12,0.33,wall.lerp(paint,0.33).linear_to_srgb())
+			for j in range(group,bays-1,group):
+				_relief(mb,p,t,j*step,0.48,maxf(base,FLOOR_M),top,0.24,wall.linear_to_srgb())
+			if roof and length>=6:
+				_relief(mb,p,t,length*0.5,length,top-0.32,top-0.10,0.38,paint.lerp(wall,0.38).linear_to_srgb())
+			if porch and bays>=3 and top>5:
+				var x := (floorf(door/step)+0.5)*step
+				var coping := top+(0.84 if roof else 0.0)
+				var stone := wall.lerp(paint,0.65).linear_to_srgb()
+				for side in [-1,1]:
+					_relief(mb,p,t,x+float(side)*(step*0.5-0.30),0.53,3.47,coping,0.44,stone)
+				_relief(mb,p,t,x,step-0.06,top-0.49,coping,0.42,stone)
+				_relief(mb,p,t,x,step,coping-0.13,coping,0.56,color)
+				if roof: _relief(mb,p,-t,-x,step-0.06,top,coping,0.12,stone)
+		"flex","distribution","ind4":
+			_freight_front(mb,key,p,t,length,base,top,ground,door,wall,paint,bay,apron)
 		"podium":
 			if ground==G_SHOP and length>=6.0:
 				var shops := maxi(1,roundi(length/(5.6+seed*2)))
@@ -1998,6 +2081,22 @@ func _neighborhood(key: String, p: Vector2, e: Vector2, base: float, top: float,
 				var end := p+t*0.5
 				_finish("Blade",g3(end.x,end.y,2.6),t,1,top-2,color)
 		"postmodern":
+			var bays := maxi(1,floori(length/bay))
+			var step := length/bays
+			var shoulder := maxi(1,floori((bays-2)*0.5))
+			var shaft := maxf(base,2*FLOOR_M if ground==G_LOBBY and top>4*FLOOR_M else FLOOR_M)
+			var stone := wall.lerp(paint,0.48).linear_to_srgb()
+			if bays>=4 and top>shaft+1 and not mb.custom_depth:
+				# Frame the central two or three bays from the lobby to the crest.
+				for side in [-1,1]:
+					var x := length*0.5+float(side)*(length*0.5-shoulder*step)
+					_relief(mb,p,t,x,0.98,shaft,top,0.46,stone)
+					_relief(mb,p,t,x,0.53,shaft,top,0.58,wall.linear_to_srgb())
+					if ground==G_LOBBY and absf(x-door)>3.0:
+						_relief(mb,p,t,x,1.12,0,shaft,0.68,stone)
+				var width := length-2*shoulder*step+1.1
+				_relief(mb,p,t,length*0.5,width,shaft-0.21,shaft+0.20,0.79,stone)
+				_relief(mb,p,t,length*0.5,width,top-0.68,top,0.72,stone)
 			if roof and length>8.2:
 				_finish("StepCrest",g3(center.x,center.y,top),t,1,1,color)
 		"clinic":
@@ -2956,7 +3055,15 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	# the same blend into the piers and the reflection field.
 	if fam=="brick" or fam=="podium":
 		wc=wc.lerp(_lin("65594f"),0.20+0.36*tint.a)
+	# Let the mineral aggregate show through the base pigment. Keep the
+	# chosen swatch at the warm end and vary the stone mix by building.
+	if fam=="postmodern":
+		wc=wc.lerp(_lin("757674"),0.45+0.35*tint.a)
+	elif fam=="garden" or fam=="strip":
+		wc=wc.lerp(_lin("877865"),0.16+0.20*tint.a)
 	var tc: Color = si["trim"]
+	if fam in ["strip","flex"]:
+		tc=tc.lerp(_lin("44494a"),0.42+0.36*tint.b)
 	var bc := mb.desk_trim if mb.desk_trim.a>0 else Color(tc.r * k, tc.g * k, tc.b * k)
 	var wear: float = clamp((2030.0 - year) / 130.0, 0.05, 1.0) * (0.6 + 0.4 * tint.g)
 	if old:
@@ -2978,7 +3085,8 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if _capture_field and top > 0.0:
 		# Average the actual wall finish and glass in linear light.
 		var glazing := 0.78 if si.curtain else (0.6 if si.kind in [FAC.K_RIBBON,FAC.K_MIDC] else 0.28)
-		_field_plates.append([ring,top,wc.lerp(si.glass,glazing),ReflectionField.bay_grid(ring,si)])
+		var pane := ReflectionField.pane_color(fam,tint.a,si.glass)
+		_field_plates.append([ring,top,wc.lerp(pane,glazing),ReflectionField.bay_grid(ring,si)])
 	# CUSTOM1 is float, so keep the continuous 0..1 facade wear and
 	# separate class bands two units apart. Missing grade stays neutral.
 	var band := 0
@@ -3053,14 +3161,14 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var e := q - p
 		var g := G_NONE
 		var door_at := -1.0
-		var grade_level := false
+		var grade_level := works=="flex"
 		if base < 0.5 and open[i] and not slab:
 			g = (gk & 15) if i == door_wall else (gk >> 4)
 			if not loading.is_empty():
 				if loading.has(i):
 					g=G_LOADING
 					var depth: float = loading[i]
-					grade_level=depth>0 and depth<15
+					grade_level=grade_level or (depth>0 and depth<15)
 					if depth>0: _truck_court(mb,p,e,depth)
 				elif g==G_LOADING:
 					g=G_DOOR if i==door_wall else G_NONE
@@ -3094,7 +3202,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var wall_seed := tint.a + (2.0 if fitted else 0.0) + (4.0 if office else 0.0)
 		# Loading walls have no entrance coordinate. Reserve -2 for kit docks.
 		if g==G_LOADING and works in WORKS:
-			door_at=-3.0 if grade_level else -2.0
+			door_at=_freight_code(works,grade_level)
 		if g==G_SHOP and shop_trades.has(bbl):
 			var packed: int = shop_trades[bbl].get((p+q)*0.5,-1)
 			if packed>=0: door_at=-1.0-packed
@@ -3189,7 +3297,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 				mb.quad(band_mat,foot+lip,apex+lip,apex+lip-n,foot+lip-n,(Vector3.UP+dx.normalized()*float(side)).normalized(),ZUV,Vector2.ZERO,bc)
 		var style_key := fam.get_slice("#",0)
 		if street[i] and not party[i] and not slab:
-			_neighborhood(style_key,p,e,base,top,door_at,g,is_roof and final_tier,bc,tint.b)
+			_neighborhood(mb,style_key,p,e,base,top,door_at,g,is_roof and final_tier,bc,tint.b,wc,si.bay,float(loading.get(i,0.0)))
 			if vid>=0 and not player_windows and not gallery and style_key in ["fluted","madison"] and not continuous:
 				_curtain_posts(fam,p,e,base,top,si)
 			if not balconies and not loggias and not rounded and (vid>=0 or player_windows):
@@ -3921,6 +4029,19 @@ func _cell_occluder(key: String, parent: Node3D) -> void:
 # actual plates as the cell is meshed so setbacks, corner cuts and replacement
 # buildings agree with the visible city. A tile can have several owners.
 class ReflectionField:
+	# Use the same stable finish as the visible elevation. Keep a little
+	# of the original glass behind the coating, in linear light.
+	static func pane_color(family: String, parcel: float, glass: Color) -> Color:
+		var design := family if FAC.GLASS_BY_DESIGN.has(family) else family.get_slice("#",0)
+		if not FAC.GLASS_BY_DESIGN.has(design): return glass
+		var choice: String = FAC.GLASS_BY_DESIGN[design][0 if parcel<0.30 else (1 if parcel<0.70 else 2)]
+		var tint: Vector3 = FAC.GLAZING[choice][0]
+		var optics: Vector4 = FAC.GLAZING[choice][1]
+		var grey := glass.get_luminance()
+		var backing := glass.lerp(Color(grey,grey,grey),0.76)
+		var filter_rgb := tint.lerp(Vector3.ONE,0.16)*optics.w
+		return backing*Color(filter_rgb.x,filter_rgb.y,filter_rgb.z)
+
 	# Orientation modulo a half turn, fitted bay spacing in metres / 8,
 	# clear width and height fractions. Reserve zero alpha for landmarks.
 	static func bay_grid(ring: PackedVector2Array, style: Dictionary) -> Color:
@@ -3935,7 +4056,7 @@ class ReflectionField:
 	# The coarse march finds a neighbouring lot. A fitted rectangular
 	# plate then lets the shader resolve its actual wall rather than
 	# drawing window rows on a staircase of two-metre height samples.
-	# Leave irregular footprints to the original height-field path.
+	# For other shapes, store the nearest finite edge instead (below).
 	static func facade_box(ring: PackedVector2Array, layout: Color) -> Color:
 		if layout.a<=0.0 or ring.size()!=4: return Color.TRANSPARENT
 		var u := Vector2.from_angle(layout.r*PI)
@@ -3951,6 +4072,40 @@ class ReflectionField:
 			if absf(absf(d.dot(u))-half.x)>0.55 or absf(absf(d.dot(v))-half.y)>0.55:
 				return Color.TRANSPARENT
 		return Color(center.x,center.y,half.x,half.y)
+
+	# Negative half-length marks a segment in the same half-float atlas.
+	# Keep the tests in metres, including on non-square city maps.
+	# Complex outlines retain the filtered height-field approximation.
+	static func facade_edges(ring: PackedVector2Array) -> PackedColorArray:
+		var edges := PackedColorArray()
+		if ring.size()>16: return edges
+		for i in ring.size():
+			var d := ring[i]-ring[i-1]
+			var center := (ring[i]+ring[i-1])*0.5
+			edges.append(Color(center.x,center.y,-0.5*d.length(),d.angle()))
+		return edges
+
+	func _paint_edges(span: Rect2i, ring: PackedVector2Array, edges: PackedColorArray, cache: Image, offset: Vector2i) -> void:
+		# A neighbouring demolition dirties the whole tile. Its other
+		# plates keep the exact same spans until replaced. Reuse their fits.
+		var local := Rect2i(span.position-offset,span.size)
+		if cache and cache.get_pixelv(local.position).b<0.0:
+			boxes.blit_rect(cache,local,span.position)
+			return
+		var p := bounds.position+(Vector2(span.position)+Vector2(0.5,0.5))*texel
+		for x in range(span.position.x,span.end.x):
+			var nearest := INF
+			var edge := Color.TRANSPARENT
+			for i in edges.size():
+				if edges[i].b>=-0.25: continue
+				var q := Geometry2D.get_closest_point_to_segment(p,ring[i-1],ring[i])
+				var distance := p.distance_squared_to(q)
+				if distance < nearest:
+					nearest = distance
+					edge = edges[i]
+			boxes.set_pixel(x,span.position.y,edge)
+			p.x += texel.x
+		if cache: cache.blit_rect(boxes,span,local.position)
 
 	var boxes: Image
 	var boxes_texture: ImageTexture
@@ -4021,6 +4176,17 @@ class ReflectionField:
 			var h: float = plate[1]
 			var entry := [ring,h,clip,Color(h,h*c.r,h*c.g,h*c.b),plate[3] if plate.size()>3 else Color.TRANSPARENT]
 			entry.append(facade_box(plate[0],entry[4]))
+			var segments := Callable()
+			if entry[4].a>0.0 and entry[5]==Color.TRANSPARENT:
+				var edges := facade_edges(plate[0])
+				if not edges.is_empty():
+					# Limit the CPU copy to 32 KiB per irregular footprint.
+					var cache: Image
+					if clip.get_area()<=4096:
+						cache = Image.create(clip.size.x,clip.size.y,false,Image.FORMAT_RGBAH)
+						cache.fill(Color(0,0,0,0))
+					segments = _paint_edges.bind(plate[0],edges,cache,clip.position)
+			entry.append(segments)
 			var start := clip.position / TILE
 			var last := (clip.end - Vector2i.ONE) / TILE
 			for y in range(start.y,last.y+1):
@@ -4035,7 +4201,7 @@ class ReflectionField:
 
 	# Paint in ascending absolute height. Scanline spans avoid per-pixel
 	# script calls and preserve concave footprints and the gaps between lots.
-	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT, box_target: Image = null, box_color := Color.TRANSPARENT) -> void:
+	static func paint(target: Image, points: PackedVector2Array, color: Color, clip: Rect2i, grid_target: Image = null, grid_color := Color.TRANSPARENT, box_target: Image = null, box_color := Color.TRANSPARENT, segments := Callable()) -> void:
 		var xs := []
 		for y in range(clip.position.y,clip.end.y):
 			xs.clear()
@@ -4053,7 +4219,8 @@ class ReflectionField:
 					var span := Rect2i(x0,y,x1-x0,1)
 					target.fill_rect(span,color)
 					if grid_target: grid_target.fill_rect(span,grid_color)
-					if box_target: box_target.fill_rect(span,box_color)
+					if segments.is_valid(): segments.call(span)
+					elif box_target: box_target.fill_rect(span,box_color)
 
 	# Static surface under the dynamic skyline. RGB is diffuse reflectance
 	# in linear light. A zero alpha marks water. The city generator supplies
@@ -4181,7 +4348,8 @@ class ReflectionField:
 			for entries in owners[tile].values(): layers.append_array(entries)
 			layers.sort_custom(func(a,b): return a[1]<b[1])
 			tile_tops[tile] = 0.0 if layers.is_empty() else layers[-1][1]
-			for layer in layers: paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5])
+			for layer in layers:
+				paint(image,layer[0],layer[3],clip.intersection(layer[2]),grid,layer[4],boxes,layer[5],layer[6])
 		dirty.clear()
 		if texture == null:
 			texture = ImageTexture.create_from_image(image)

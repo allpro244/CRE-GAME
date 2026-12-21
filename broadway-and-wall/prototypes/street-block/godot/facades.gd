@@ -143,7 +143,7 @@ const FAMS := {
 	"kent#smoke": {"tex": T_DARK, "pal": ["575657"], "trim": "737978", "glass": "596771", "frame": "373e43", "acc": "727673"},
 	# a job site's slab and the unknown
 	"concrete": {"k": K_PRECAST, "tex": T_CONCRETE, "ts": 4.0, "rc": 0.0, "pal": ["c8c8c8"], "lint": L_NONE, "corn": "coping", "para": 0.0, "awn": 0.0},
-	"strip": {"k": K_STUCCO, "tex": T_STUCCO, "ts": 2.0, "bay": 5.8, "ww": 0.79, "wh": 0.62, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["d4bc9d"], "trim": "326666", "glass": "455e68", "frame": "343c41"},
+	"strip": {"k": K_STUCCO, "tex": T_STUCCO, "ts": 2.0, "bay": 5.6, "ww": 0.67, "wh": 0.56, "wc": 0.52, "px": 3.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["d4bc9d"], "trim": "326666", "glass": "455e68", "frame": "343c41"},
 	"strip#warm": {"pal": ["b28770"], "trim": "634032", "glass": "596467"},
 	"garden": {"k": K_BRICK, "tex": T_CLEANBRICK, "ts": 2.0, "bay": 3.3, "ww": 0.59, "wh": 0.5, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["995a41"], "trim": "e4d5bd", "glass": "455e68", "frame": "343c41"},
 	"garden#warm": {"pal": ["c2ae87"], "trim": "485648", "glass": "596467"},
@@ -155,7 +155,7 @@ const FAMS := {
 	"podium#warm": {"pal": ["b09772"], "trim": "474f4e", "glass": "596467"},
 	"motel": {"k": K_STUCCO, "tex": T_STUCCO, "ts": 2.0, "bay": 3.9, "ww": 0.55, "wh": 0.53, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["dfcaaa"], "trim": "367775", "glass": "455e68", "frame": "343c41"},
 	"motel#warm": {"pal": ["b59583"], "trim": "803127", "glass": "596467"},
-	"postmodern": {"k": K_POMO, "tex": T_ASHLAR, "ts": 2.0, "bay": 3.7, "ww": 0.61, "wh": 0.66, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["b6897d"], "trim": "e9d9bc", "glass": "455e68", "frame": "343c41"},
+	"postmodern": {"k": K_POMO, "tex": T_ASHLAR, "ts": 2.0, "bay": 3.7, "ww": 0.64, "wh": 0.66, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["b6897d"], "trim": "e9d9bc", "glass": "455e68", "frame": "343c41"},
 	"postmodern#warm": {"pal": ["aba79a"], "trim": "584d46", "glass": "596467"},
 	"clinic": {"k": K_RIBBON, "tex": T_PLASTER, "ts": 2.0, "bay": 3.4, "ww": 0.94, "wh": 0.46, "wc": 0.52, "px": 2.0, "py": 1.0, "lint": L_NONE, "corn": "cap", "para": 0.65, "awn": 0.0, "pal": ["d6d2c3"], "trim": "337577", "glass": "455e68", "frame": "343c41"},
 	"clinic#warm": {"pal": ["9dabae"], "trim": "3e5268", "glass": "596467"},

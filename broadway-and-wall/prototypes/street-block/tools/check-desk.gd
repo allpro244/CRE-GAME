@@ -99,6 +99,11 @@ func run() -> void:
 	world.lot_ring.test = World._ring2(LOT)
 	world._load_finish_meshes()
 	check_offices()
+	for length in [12.0,20.3,40.0]:
+		for seed in [0.2,0.8]:
+			var door: float = world._door_fraction(length,"garden",seed,Vector2.ZERO,Vector2.RIGHT)
+			var bays := floori(length/float(world.style_info.garden.bay))
+			assert(is_equal_approx(fposmod(door*bays,1.0),0.5))
 	# The desk offers tops by base family, independent of the colourway.
 	# Match the two streetFacade samples in design-cases.ts.
 	assert(world._family("office",2002,17,0,"x","",60.35).get_slice("#",0)=="parkstone")

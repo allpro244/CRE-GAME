@@ -1257,7 +1257,18 @@ Surf ground_floor(Ctx c, Surf S) {
 		bool occupied = c.door_at < -1.5 ? mod(li,3.0) != 0.0 : hash(vec2(li,c.seed*7.0)) < 0.55;
 		bool dock = occupied && li > 0.0 && li < ln - 1.0;
 		float dtop = min(4.0, fh - 0.45);
-		float DH = c.door_at < -2.5 ? 0.15 : 1.2;   // grade-level roll-up or dock-high
+		// See World._freight_code. -4 denotes drive-in suites, -5/-6 a distribution office.
+		bool suite = abs(c.door_at + 4.0) < 0.5 && mod(li, 3.0) == 0.0 && li < ln - 1.0;
+		bool dispatch = c.door_at < -4.5 && li == 0.0 && ln >= 3.0;
+		if ((suite || dispatch) && ax < 1.96 && py < 2.98) {
+			// Glazed entrance with sidelights, transom and a kick plate.
+			if (ax > 1.87 || abs(ax - 0.59) < 0.05 || abs(py - 2.30) < 0.06 || py > 2.88 || py < (ax < 0.59 ? 0.17 : 0.56))
+				return flat_surf(c.frame, 0.43);
+			Surf pane = flat_surf(c.FD.rgb * (ax < 0.59 ? 0.39 : 0.57), 0.14);
+			pane.spec = 0.65;
+			return pane;
+		}
+		float DH = c.door_at < -2.5 && c.door_at > -5.5 ? 0.15 : 1.2;   // grade-level roll-up or dock-high
 		if (dock) {
 			bool shelter = hash(vec2(li * 2.3, c.seed * 11.0)) < 0.35;
 			float dk = hash(vec2(li * 3.7, c.seed * 13.0));
@@ -2020,7 +2031,7 @@ Surf wall_between(Ctx c, Surf S, vec2 q) {
 		S.alb = c.tr; S.nm = vec3(0.5, 0.5, 1.0);   // a belt course over the first floor
 	} else if (c.kind == K_POMO) {
 		S.rough = 0.3;
-		if (mod(c.fl, 3.0) == 2.0 && fv > 0.88) S.alb = c.accent;
+		if (mod(c.fl, 3.0) == 2.0 && fv > 0.92) S.alb = mix(S.alb, c.tr, 0.32);
 	}
 	return S;
 }
@@ -2630,7 +2641,8 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	vec2 major = vec2(1.0,0.0);
 	vec2 minor = vec2(0.0,1.0);
 	if (detailed && roof_share<1.0) {
-		bays = textureLod(city_bays,uv+along*(0.65*cell)/extent,0.0);
+		vec2 layout_uv = uv+along*(0.65*cell)/extent;
+		bays = textureLod(city_bays,layout_uv,0.0);
 		float angle = bays.r*PI;
 		major = vec2(cos(angle),sin(angle));
 		minor = vec2(-major.y,major.x);
@@ -2643,27 +2655,59 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		// bias used for the coarse search. Reject a different footprint
 		// behind a thin wall or a grazing hit that missed the rectangle.
 		if (has_city_boxes && bays.a>0.0 && rough<0.20) {
-			vec4 box = textureLod(city_boxes,uv+along*(0.65*cell)/extent,0.0);
+			vec4 box = textureLod(city_boxes,layout_uv,0.0);
+			// The coarse sample can blend a pale low roof with a dark tower.
+			// For a fitted wall, take its own height and pigment together.
+			ivec2 city_size = textureSize(city_heights,0);
+			ivec2 cell_id = clamp(ivec2(layout_uv*vec2(city_size)),ivec2(0),city_size-ivec2(1));
+			vec4 plate = texelFetch(city_heights,cell_id,0);
+			float entry = -1.0;
+			float width = 0.0;
+			vec2 fitted = outward;
+			vec2 from = vec2(pos.x,-pos.z)-box.xy;
 			if (min(box.z,box.w)>0.0) {
-				vec2 from = vec2(pos.x,-pos.z)-box.xy;
 				vec2 start = vec2(dot(from,major),dot(from,minor));
 				vec2 dir = vec2(dot(axis,major),dot(axis,minor));
 				vec2 inv = mix(vec2(-1.0),vec2(1.0),step(vec2(0.0),dir))/max(abs(dir),vec2(0.00001));
 				vec2 mid = -start*inv;
 				vec2 span = box.zw*abs(inv);
 				vec2 front = mid-span;
-				float entry = max(front.x,front.y);
+				entry = max(front.x,front.y);
 				float exit_d = min(mid.x+span.x,mid.y+span.y);
-				if (entry>0.4 && entry<exit_d && abs(entry-reach)*horizontal<4.0*cell && pos.y+entry*ray.y<summit+0.8) {
-					outward = front.x>front.y ? -major*sign(dir.x) : -minor*sign(dir.y);
-					reach = entry;
-					origin = vec2(pos.x,-pos.z);
-					uv = (origin+axis*entry-field_bounds.xy)/extent;
-					corner = box.xy-major*box.z-minor*box.w;
-					// Fit a whole number of bays on the short return too.
-					float width = front.x>front.y ? 2.0*box.w : 2.0*box.z;
-					bays.g = width/(8.0*max(1.0,round(width/max(1.0,bays.g*8.0))));
+				if (entry<exit_d) {
+					fitted = front.x>front.y ? -major*sign(dir.x) : -minor*sign(dir.y);
+					width = front.x>front.y ? 2.0*box.w : 2.0*box.z;
 				}
+			} else if (box.z < -0.25) {
+				// An angled or re-entrant edge. Reject the extension of the
+				// plane beyond either end, including across an open court.
+				vec2 tangent = vec2(cos(box.w),sin(box.w));
+				vec2 normal2 = vec2(-tangent.y,tangent.x);
+				float speed = dot(axis,normal2);
+				if (abs(speed)>0.05) {
+					entry = -dot(from,normal2)/speed;
+					if (abs(dot(from+entry*axis,tangent))<=-box.z) {
+						fitted = -sign(speed)*normal2;
+						width = -2.0*box.z;
+					}
+				}
+			}
+			if (width>0.0 && entry>0.4 && abs(entry-reach)*horizontal<4.0*cell && pos.y+entry*ray.y<plate.r+0.8) {
+				outward = fitted;
+				reach = entry;
+				origin = vec2(pos.x,-pos.z);
+				uv = (origin+axis*entry-field_bounds.xy)/extent;
+				summit = plate.r;
+				finish = plate.gba;
+				if (box.z<0.0) {
+					major = vec2(-outward.y,outward.x);
+					minor = outward;
+					corner = box.xy+major*box.z;
+				} else {
+					corner = box.xy-major*box.z-minor*box.w;
+				}
+				// Fit a whole number of bays on the short return too.
+				bays.g = width/(8.0*max(1.0,round(width/max(1.0,bays.g*8.0))));
 			}
 		}
 	}
@@ -2686,15 +2730,19 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 	float roof_value = clamp(0.20+0.52*lum(wall),0.23,0.49);
 	vec3 albedo = mix(wall,roof_value*vec3(1.02,1.0,0.96),roof_share);
 	// Sample the sun path from the reflected hit, not the viewing pane.
-	// One soft blocker on detailed faces, no additional ray march.
+	// Test both the alley and the opposite street on detailed faces.
 	float visibility = mix(0.16,1.0,exposure);
 	if (detailed && district_clear*diffuse>0.01) {
-		float run = max(19.0,cell*3.0);
+		float run = max(26.0,cell*4.0);
 		vec2 sample_uv = uv + sun*run/extent;
 		if (all(greaterThanEqual(sample_uv,vec2(0.0))) && all(lessThanEqual(sample_uv,vec2(1.0)))) {
 			float above = textureLod(city_heights,sample_uv,0.0).r-hit_y-run*district_sun.y;
 			float penumbra = max(4.0,cell);
 			float occlusion = smoothstep(-penumbra,penumbra,above);
+			float near_run = max(8.0,cell*1.6);
+			float near_h = textureLod(city_heights,uv+sun*near_run/extent,0.0).r;
+			float near_gap = near_h-hit_y-near_run*district_sun.y;
+			occlusion = max(occlusion,smoothstep(-cell,cell,near_gap));
 			visibility = mix(0.48,1.0,exposure)*(1.0-0.84*occlusion);
 		}
 	}
@@ -2746,7 +2794,12 @@ vec4 district_reflection(vec3 pos, vec3 ray, vec3 normal, float rough, float foo
 		// The street wall catches diffuse sky even when the sun is behind it.
 		float sky_view = mix(0.24,1.0,openness)*(0.44+0.56*exposure);
 		fill += district_horizon * albedo * (0.32+0.66*sky_view)*detail;
-		vec3 reflected_window = district_horizon*mix(0.022,0.18,exposure*openness);
+		// Carry the neighbour's coating through the vision panels too.
+		// Keep punched openings independent of brick and stone color.
+		float curtain = smoothstep(0.92,0.99,bays.b);
+		vec3 film = clamp(wall/max(0.03,lum(wall)),vec3(0.48),vec3(1.42));
+		vec3 reflected_window = district_horizon*mix(0.014,0.14,exposure*openness);
+		reflected_window *= mix(vec3(1.0),film,curtain);
 		reflected_window *= 0.80 + 0.54*sunshade + (roller-0.5)*0.24*detail;
 		// A pale blind faces the sun even when its frame is dark.
 		daylight = mix(daylight, 0.065*daylight + 0.24*sunlight*lit*sunshade,window*detail);
@@ -3007,7 +3060,7 @@ void fragment() {
 	c.occ = 0.5 + 0.4 * c.seed;
 	c.lit_floor = hash(vec2(c.fl, c.seed * 17.0 + top)) < 0.55 + 0.4 * c.occ;
 	float bay = FA.x;
-	c.n = max(1.0, floor(len / bay));
+	c.n = max(1.0, floor((len + (c.kind == K_STUCCO && c.gk == G_SHOP ? 0.001 : 0.0)) / bay));
 	// Reserve a complete central bay for a residential portal, including basement glazing.
 	if (c.gk == G_DOOR && c.fl == 0.0 && abs(c.door_at - len*0.5) < 0.01 && mod(c.n,2.0) == 0.0) c.n += 1.0;
 	c.b = len / c.n;
@@ -3566,8 +3619,31 @@ void fragment() {
 			vec3 backing = mix(substrate,vec3(0.19,0.21,0.22),frost);
 			// Keep opaque slab edges and etched aprons distinct from
 			// the much darker transparent vision panel.
-			float slab = mix(1.0-smoothstep(0.19,0.25,c.fv),0.22,slab_filter(c,pixel_y));
+			// Use the same periodic coverage as the window mask. A slab
+			// crossing the pixel boundary must also shade the floor below.
+			float half_band = c.walkout ? 0.115 : 0.11*c.fh;
+			float band_y = (fract(c.fv+0.5-half_band/c.fh)-0.5)*c.fh;
+			float slab = mix(strip_coverage(band_y,half_band,pixel_y),
+				2.0*half_band/c.fh,smoothstep(0.32,0.68,pixel_y/c.fh));
+			// Direct light on the outer skin already comes from Godot.
+			// At map scale retain the recessed floor and ceiling behind
+			// the pane, even after individual rooms are no longer visible.
+			float depth = daylight*(1.0-frost)*(0.45+0.55*shade);
+			float recess_offset = clamp(0.46*c.d.y/c.d.z,-0.85,0.85);
+			float sill = c.py-2.0*half_band;
+			float inside_y = sill+recess_offset;
+			float floor_edge = 1.0-smoothstep(-0.16-pixel_y,0.19+pixel_y,inside_y);
+			float head = smoothstep(c.fh-0.90-pixel_y,c.fh+pixel_y,c.py+recess_offset);
+			float ledge = (1.0-slab)*(1.0-slab_filter(c,pixel_y));
+			float soffit = (0.54*head+0.78*floor_edge)*ledge;
 			float body_gain = mix(0.34,0.68,max(slab,frost));
+			// The outer sheet is clear. The backing in a vision panel is
+			// deeper and receives less diffuse light than the slab cover.
+			// Keep the lighter privacy glass separate from this recess.
+			float clear_panel = (1.0-frost)*(1.0-slab);
+			float mirror = smoothstep(0.63,1.0,optics.x);
+			body_gain *= 1.0-depth*(0.45*slab+0.52*soffit);
+			body_gain *= 1.0-daylight*clear_panel*mix(0.32,0.66,mirror);
 			R.alb = mix(R.alb,backing*transmission*optics.w*(1.0-c.fres)*body_gain,glass);
 			// The pale side of a lowered roller reflects sunlight back
 			// through both panes. Put it in the diffuse pass so a tower
@@ -3585,7 +3661,8 @@ void fragment() {
 			// the suite and back out. Lamps make only the outward trip.
 			// Limit incoming diffuse light for angle and frame losses.
 			float inward = mix(0.91*min(1.0,optics.z),1.0,c.lamp_share);
-			R.emi *= mix(vec3(1.0),inward*optics.z*transmission,glass);
+			float cavity = 1.0-depth*(0.29*(1.0-c.shade_detail)+0.53*soffit);
+			R.emi *= mix(vec3(1.0),inward*optics.z*transmission*cavity,glass);
 		} else if (c.kind==K_RIBBON || c.kind==K_MIDC) {
 			// Continuous office glass is a dielectric, including the
 			// enamel over each slab. Keep the polished neck of the lobe
@@ -3637,7 +3714,12 @@ void fragment() {
 			// Broad etched areas scatter the skyline into the native rough
 			// environment. Preserve the existing SSR and probe mix on misses.
 			if (sheet) {
-				local.rgb *= coating_tint;
+				// Add the inner surface return for polished, coated units.
+				// The far wall has its own sun visibility. A bright facade
+				// can reflect into a pane entirely in shadow and vice versa.
+				float polish_gain = smoothstep(0.60,1.0,optics.x);
+				float second = mix(0.36,1.40,polish_gain)*(1.0-c.fres);
+				local.rgb *= coating_tint*(1.0+daylight*second);
 				local.a *= 1.0-smoothstep(0.17,0.38,R.rough);
 			}
 			// Retain the native probe for the street and near the horizon.

@@ -603,8 +603,9 @@ pub fn year_left(s: &GameState, r: &Rival) -> Option<(f64, f64)> {
 /// rivals.ts positionOf(...).deployable: cash, the line's room and the callable capital, less the cheques it
 /// holds and the reserve it keeps.
 pub fn deployable(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival) -> f64 {
-    let bills = super::firmbills::bills_of(s, lp, recs, r);
-    let line = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), bills.noi12, r.markLand.map_or(0.0, |v| v.0)));
+    let rows = super::firmbills::rows_of(s, &r.id);
+    let bills = super::firmbills::bills_for_rows(s, lp, recs, r, &rows);
+    let line = max(0.0, super::workout::line_room_with_rows(s, r, r.aum.map_or(0.0, |v| v.0), bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(&rows)));
     let committed = contracted_equity(s, recs, r, None);
     let uncalled = deal_callable(s, r);
     max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve)

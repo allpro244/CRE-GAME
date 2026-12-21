@@ -207,11 +207,17 @@ fn open_approach(s: &mut GameState, p: &P, c: &DeskCall) {
     s.negs.get_or_insert_with(JsMap::new).set(&id, n);
 }
 
+// Built after the last call opens. A closing can end talks, so keep keys
+// only and re-read the current terms and status for every answer. BTreeMap
+// visits deeds in the same order as the former sorted, deduplicated list.
+type Approaches = std::collections::BTreeMap<String, Vec<String>>;
+
 /// firmDeals.ts deedBids: the owner's view of one deed's offers this month, each firm's with its own floor.
-fn deed_bids(s: &GameState, bbl: &str, out: &HashSet<String>) -> Vec<StandingBid> {
+fn deed_bids(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Vec<StandingBid> {
     let t = s.month.0;
     let mut bids: Vec<StandingBid> = Vec::new();
-    for (_, n) in s.negs.as_ref().map_or(&[][..], |m| &m.0[..]).iter() {
+    for key in approaches.get(bbl).into_iter().flatten() {
+        let Some(n) = neg(s, key) else { continue };
         if n.bbl != bbl || n.via != NegotiationVia::Approach || party_k(&n.buyer) != "firm" || n.state != NegotiationState::Open || n.r#priv.is_none() { continue; }
         if out.contains(&format!("{}|{}", party_id(&n.buyer).unwrap_or_default(), bbl)) { continue; }
         let Some(b) = standing(n, NegOfferBy::Buyer) else { continue };
@@ -232,13 +238,13 @@ fn player_cover(s: &GameState, bbl: &str) -> f64 {
     if brokercalls::approach_live(a, s.month.0) { a.unwrap().lastBid.map_or(0.0, |v| v.0) } else { 0.0 }
 }
 
-fn answer(s: &GameState, bbl: &str, out: &HashSet<String>) -> Vec<N::Move> {
-    let bids = deed_bids(s, bbl, out);
+fn answer(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Vec<N::Move> {
+    let bids = deed_bids(s, approaches, bbl, out);
     N::owner_answer(0.0, None, 0.0, T::OWNER_ROOM, Some(player_cover(s, bbl)), &bids)
 }
 
-fn accept_of(s: &GameState, p: &P, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
-    let moves = answer(s, bbl, out);
+fn accept_of(s: &GameState, p: &P, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
+    let moves = answer(s, approaches, bbl, out);
     let m = moves.iter().find(|x| x.kind == "accept")?;
     let n = neg(s, &m.id)?;
     let ri = rival_by_id(s, &party_id(&n.buyer)?)?;
@@ -380,17 +386,15 @@ fn close_quiet(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmend::
 /// firmDeals.ts pruneFirmNegs: a firm's talks that are over are let go (a walk from a listing that still lives is
 /// kept for the listing's life).
 pub fn prune_firm_negs(s: &mut GameState) {
-    let Some(negs) = s.negs.as_ref() else { return };
+    let Some(negs) = s.negs.as_mut() else { return };
     let month = s.month.0;
-    let gone: Vec<String> = negs.0.iter().filter(|(_, n)| {
-        if party_k(&n.buyer) != "firm" || n.state == NegotiationState::Open { return false; }
-        if n.state == NegotiationState::Walked && n.via == NegotiationVia::Listing {
-            if let Some(li) = s.listings.iter().find(|l| l.bbl == n.bbl) { if li.listedM.0 <= n.t0.0 && li.expiresM.0 > month { return false; } }
-        }
-        true
-    }).map(|(k, _)| k.clone()).collect();
-    let negs = s.negs.as_mut().unwrap();
-    for k in gone { negs.remove(&k); }
+    // Retain in record order. JsMap rebuilds its index on a length change.
+    negs.0.retain(|(_, n)| {
+        if party_k(&n.buyer) != "firm" || n.state == NegotiationState::Open { return true; }
+        n.state == NegotiationState::Walked && n.via == NegotiationVia::Listing
+            && s.listings.iter().find(|l| l.bbl == n.bbl)
+                .is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
+    });
     if negs.0.is_empty() { s.negs = None; }
 }
 
@@ -416,12 +420,15 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
     for c in deskcalls::desk_calls(s, p) { open_approach(s, p, &c); }
     // 3. the owners' answers
     let mut out: HashSet<String> = HashSet::new();
-    let mut deeds: Vec<String> = s.negs.as_ref().map_or(Vec::new(), |m| m.0.iter()
-        .filter(|(_, n)| n.via == NegotiationVia::Approach && party_k(&n.buyer) == "firm" && n.state == NegotiationState::Open).map(|(_, n)| n.bbl.clone()).collect());
-    deeds.sort(); deeds.dedup();
+    let mut approaches = Approaches::new();
+    for (key, n) in s.negs.iter().flat_map(|m| &m.0) {
+        if n.via == NegotiationVia::Approach && party_k(&n.buyer) == "firm" && n.state == NegotiationState::Open {
+            approaches.entry(n.bbl.clone()).or_default().push(key.clone());
+        }
+    }
     let quiet_keys: HashSet<String> = quiet_acc.iter().map(|a| a.key.clone()).collect();
     let mut pending: Vec<Accept> = quiet_acc;
-    for bbl in &deeds { if let Some(a) = accept_of(s, p, bbl, &out) { pending.push(a); } }
+    for bbl in approaches.keys() { if let Some(a) = accept_of(s, p, &approaches, bbl, &out) { pending.push(a); } }
     let mut sold: HashSet<String> = HashSet::new();
     let mut memo = super::firmend::StreetMemo::new();
     let mut pass = 0;
@@ -439,7 +446,7 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
                 caps.push((fid.to_string(), c));
                 c
             };
-            let mut rerun = |key: &str, o: &HashSet<String>| accept_of(st, p, key, o);
+            let mut rerun = |key: &str, o: &HashSet<String>| accept_of(st, p, &approaches, key, o);
             settle(std::mem::take(&mut pending), &mut cap_of, &mut out, &mut rerun).0
         };
         for a in kept {
@@ -449,13 +456,13 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
             }
             if close_approach(s, p, &a, &mut memo) { sold.insert(a.key.clone()); continue; }
             out.insert(format!("{}|{}", a.firm_id, a.key));
-            if let Some(again) = accept_of(s, p, &a.key, &out) { pending.push(again); }
+            if let Some(again) = accept_of(s, p, &approaches, &a.key, &out) { pending.push(again); }
         }
     }
     // 5. the owner's word on every deed not sold
-    for bbl in &deeds {
+    for bbl in approaches.keys() {
         if sold.contains(bbl) { continue; }
-        for m in answer(s, bbl, &out) {
+        for m in answer(s, &approaches, bbl, &out) {
             if m.kind != "name" { continue; }
             let n = neg_mut(s, &m.id).unwrap();
             if post_standing(n, t, NegOfferBy::Seller, m.price, false) && n.r#priv.is_some() {

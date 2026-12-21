@@ -68,15 +68,17 @@ fn room_of(l: &Lender, on_desk: f64, exposure: f64, opening: bool) -> f64 {
     min(name_room, room)
 }
 /// Each desk's street paper and this borrower's exposure to it: rows (not sold on), lines, and (exposure only) jobs.
-fn desk_sums(s: &GameState, obligor: &str, live_only: bool) -> Vec<(String, f64, f64)> {
-    let mut acc: Vec<(String, f64, f64)> = Vec::new();
+// Only opening capacity uses the whole book. Later, room_of reads the
+// lender's posted book and just this name's exposure, in original row order.
+fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool) -> Vec<(&'a str, f64, f64)> {
+    let mut acc: Vec<(&str, f64, f64)> = Vec::new();
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         if live_only && l.failedM.is_some() { continue; }
-        if !acc.iter().any(|a| a.0 == l.name) { acc.push((l.name.clone(), 0.0, 0.0)); }
+        if !acc.iter().any(|a| a.0 == l.name) { acc.push((&l.name, 0.0, 0.0)); }
     }
     if let Some(ls) = s.cityLoans.as_ref() {
         for (_, x) in ls.0.iter() {
-            if x.heldBy.is_some() { continue; }
+            if x.heldBy.is_some() || (!opening && x.obligorId != obligor) { continue; }
             let Some(a) = acc.iter_mut().find(|a| a.0 == x.lender) else { continue };
             let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
             a.1 += v;
@@ -85,7 +87,7 @@ fn desk_sums(s: &GameState, obligor: &str, live_only: bool) -> Vec<(String, f64,
     }
     for r in &s.rivals {
         let lb = r.lineBal.map_or(0.0, |v| v.0);
-        if lb > 0.0 {
+        if lb > 0.0 && (opening || r.id == obligor) {
             let Some(bank) = r.lineBank.as_deref() else { continue };
             let Some(a) = acc.iter_mut().find(|a| a.0 == bank) else { continue };
             a.1 += lb;
@@ -104,7 +106,7 @@ fn desk_sums(s: &GameState, obligor: &str, live_only: bool) -> Vec<(String, f64,
 /// deskWithRoom: some live desk would take `amount` more against this name.
 pub fn desk_with_room(s: &GameState, obligor: &str, amount: f64, opening: bool) -> bool {
     let opening = at_opening(s, opening);
-    let acc = desk_sums(s, obligor, true);
+    let acc = desk_sums(s, obligor, true, opening);
     if acc.is_empty() { return false; }
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         if l.failedM.is_some() { continue; }
@@ -115,16 +117,23 @@ pub fn desk_with_room(s: &GameState, obligor: &str, amount: f64, opening: bool) 
 }
 /// deskRoom: what one desk still has room to lend this borrower.
 pub fn desk_room(s: &GameState, l: &Lender, obligor: &str, opening: bool) -> f64 {
+    desk_room_with_rows(s, l, obligor, opening, None)
+}
+
+pub(super) fn desk_room_with_rows(s: &GameState, l: &Lender, obligor: &str, opening: bool, rows: Option<&[&CityLoan]>) -> f64 {
     if l.failedM.is_some() { return 0.0; }
     let opening = at_opening(s, opening);
     let (mut on_desk, mut exposure) = (0.0, 0.0);
-    if let Some(ls) = s.cityLoans.as_ref() {
-        for (_, x) in ls.0.iter() {
-            if x.lender != l.name || x.heldBy.is_some() { continue; }
-            let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
-            on_desk += v;
-            if x.obligorId == obligor { exposure += v; }
-        }
+    let mut add = |x: &CityLoan| {
+        if x.lender != l.name || x.heldBy.is_some() { return; }
+        let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
+        on_desk += v;
+        if x.obligorId == obligor { exposure += v; }
+    };
+    if let Some(rows) = rows.filter(|_| !opening) {
+        for x in rows { add(x); }
+    } else if let Some(ls) = s.cityLoans.as_ref() {
+        for (_, x) in &ls.0 { add(x); }
     }
     for r in &s.rivals {
         let lb = r.lineBal.map_or(0.0, |v| v.0);
@@ -138,7 +147,7 @@ pub fn desk_room(s: &GameState, l: &Lender, obligor: &str, opening: bool) -> f64
 /// deskRooms: every desk's room for this borrower, off one walk.
 fn desk_rooms(s: &GameState, obligor: &str, opening: bool) -> Vec<f64> {
     let opening = at_opening(s, opening);
-    let acc = desk_sums(s, obligor, false);
+    let acc = desk_sums(s, obligor, false, opening);
     s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| {
         if l.failedM.is_some() { return 0.0; }
         let a = acc.iter().find(|a| a.0 == l.name).unwrap();

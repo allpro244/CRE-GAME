@@ -160,23 +160,23 @@ fn fresh_looks() -> RivalLooks { RivalLooks { m: JsNum(-1.0), used: JsNum(0.0), 
 /// propmarket.ts planTapeLooks: the month's reads, handed out by the listing brokers round by round.
 pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Looks) {
     struct Cand { r: usize, again: bool, client: bool, nap: f64 }
-    struct Offer { b: String, ask: f64, fresh: bool, cands: Vec<Cand>, i: usize, owner: Option<Option<usize>> }
+    struct Offer { b: String, ask: f64, fresh: bool, cands: Vec<Cand>, i: usize, owner: Option<usize>, listed_m: Option<f64>, fact: Option<Option<std::boxed::Box<Fact>>> }
     struct Fact { rec: ParcelRecord, land: bool, noi: f64, broker: String, view: Option<DealView>, in_hand: std::collections::HashMap<String, f64> }
     let month = s.month.0;
     let mut offers: Vec<Offer> = Vec::new();
     let mut listed: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // First roster match wins. Never iterate the index when assigning looks.
+    let mut owners: crate::fxhash::FxMap<&str, usize> = Default::default();
+    for (i, r) in s.rivals.iter().enumerate() {
+        for b in &r.bbls { owners.entry(b).or_insert(i); }
+    }
     let mut add = |offers: &mut Vec<Offer>, b: &str, ask: f64, listed_m: Option<f64>| {
-        listed.insert(b.to_string());
-        if offers.iter().any(|o| o.b == b) { return; }
-        offers.push(Offer { b: b.to_string(), ask, fresh: listed_m.unwrap_or(month) >= month - 1.0, cands: Vec::new(), i: 0, owner: None });
+        if !listed.insert(b.to_string()) { return; }
+        offers.push(Offer { b: b.to_string(), ask, fresh: listed_m.unwrap_or(month) >= month - 1.0, cands: Vec::new(), i: 0, owner: owners.get(b).copied(), listed_m, fact: None });
     };
     for l in &s.listings { add(&mut offers, &l.bbl, l.ask.0, Some(l.listedM.0)); }
     for (_, h) in s.holdings.0.iter() { if let Some(sale) = &h.sale { add(&mut offers, &h.bbl, sale.ask.0, Some(sale.listedM.0)); } }
-    let mut facts: std::collections::HashMap<String, Option<Fact>> = std::collections::HashMap::new();
     let cond_of = |b: &str| s.holdings.get(b).filter(|h| h.sale.is_some()).map(|h| (h.condition.as_str(), h.condIdx.map(|v| v.0)));
-    let mut listed_m_of: std::collections::HashMap<String, Option<f64>> = std::collections::HashMap::new();
-    for l in &s.listings { listed_m_of.entry(l.bbl.clone()).or_insert(Some(l.listedM.0)); }
-    for (_, h) in s.holdings.0.iter() { if let Some(sale) = &h.sale { listed_m_of.entry(h.bbl.clone()).or_insert(Some(sale.listedM.0)); } }
     let mut left: Vec<f64> = vec![0.0; s.rivals.len()];
     let mut has_left: Vec<bool> = vec![false; s.rivals.len()];
     for (ri, r) in s.rivals.iter().enumerate() {
@@ -202,11 +202,9 @@ pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mu
             let passed = k.pass.as_ref().and_then(|p| p.get(&o.b)).map(|v| v.0);
             if let Some(w) = was { if o.ask >= w { continue; } }
             let again = passed.is_some_and(|p| o.ask >= p);
-            let owner = *o.owner.get_or_insert_with(|| owner_of(s, &o.b));
-            if owner == Some(ri) { continue; }
-            let listed_m = listed_m_of.get(&o.b).copied().flatten();
-            if !hears_of_listing(s, &r.id, &o.b, listed_m) { continue; }
-            if !facts.contains_key(&o.b) {
+            if o.owner == Some(ri) { continue; }
+            if !hears_of_listing(s, &r.id, &o.b, o.listed_m) { continue; }
+            if o.fact.is_none() {
                 let f = recs(&o.b).map(|x| {
                     let land = x.class == AssetClass::Land || !(x.bldgArea.0 > 0.0);
                     let mut f = Fact { land, noi: 0.0, broker: beliefs::broker_id_for(s, &o.b), view: None, in_hand: room::in_hand_counts(s, Some(&o.b)), rec: x };
@@ -217,9 +215,9 @@ pub fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mu
                     }
                     f
                 });
-                facts.insert(o.b.clone(), f);
+                o.fact = Some(f.map(std::boxed::Box::new));
             }
-            let Some(f) = facts.get(&o.b).unwrap() else { continue };
+            let Some(Some(f)) = &o.fact else { continue };
             if if f.land { m.r#box.land == BoxLand::Never } else { match &m.r#box.classes { crate::state::Nullable::Val(c) => !c.iter().any(|x| x.as_str() == f.rec.class.as_str()), _ => false } } { continue; }
             if !f.land && f.view.is_none() { continue; }
             if !firmplans::box_admits(s, r, &f.rec, f.view.as_ref(), &PlanOpts::default()) { continue; }

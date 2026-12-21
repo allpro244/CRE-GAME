@@ -27,16 +27,25 @@ pub fn row_principal(x: &CityLoan, month: f64, rate_pct: f64) -> f64 {
 }
 /// lineBankOf: the bank it pinned its line at, else the live bank that holds most of its loans.
 pub fn line_bank_of<'a>(s: &'a GameState, r: &Rival) -> Option<&'a Lender> {
-    let banks: Vec<&Lender> = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.kind == LenderKind::Bank).collect();
+    line_bank(s, r, None)
+}
+
+pub(super) fn line_bank<'a>(s: &'a GameState, r: &Rival, rows: Option<&[&CityLoan]>) -> Option<&'a Lender> {
+    let banks = s.lenders.as_deref().unwrap_or(&[]).iter().filter(|l| l.kind == LenderKind::Bank);
     if let Some(lb) = &r.lineBank {
-        if let Some(p) = banks.iter().find(|l| &l.name == lb) {
+        if let Some(p) = banks.clone().find(|l| &l.name == lb) {
             if p.failedM.is_none() || r.lineBal.map_or(0.0, |v| v.0) > 0.0 { return Some(p); }
         }
     }
-    let mut live: Vec<&Lender> = banks.into_iter().filter(|l| l.failedM.is_none()).collect();
+    let mut live: Vec<&Lender> = banks.filter(|l| l.failedM.is_none()).collect();
     if live.is_empty() { return None; }
     let mut by: Vec<(String, f64)> = Vec::new();
-    for x in rows_of(s, &r.id) {
+    let fallback;
+    let rows = match rows {
+        Some(rows) => rows,
+        None => { fallback = rows_of(s, &r.id); &fallback }
+    };
+    for x in rows {
         match by.iter_mut().find(|(n, _)| *n == x.lender) { Some(e) => e.1 += x.balance.0, None => by.push((x.lender.clone(), x.balance.0)) }
     }
     let held = |n: &str| by.iter().find(|(m, _)| m == n).map_or(0.0, |e| e.1);
@@ -49,23 +58,34 @@ pub fn line_bank_of<'a>(s: &'a GameState, r: &Rival) -> Option<&'a Lender> {
 }
 /// lineRatePct: the line's coupon, the junior sheet's spread over the short index at its bank.
 pub fn line_rate_pct(s: &GameState, r: &Rival) -> f64 {
-    let name = line_bank_of(s, r).map(|l| l.name.clone()).unwrap_or_else(|| quote::product_by_id("harbor").unwrap().lender.to_string());
-    pricing::bank_rate_pct(pricing::short_index_of(&s.econ), pricing::live_spread(&pricing::desk_px_of(s, &name), "junior", None), 0.0, 0.0, 0.0)
+    line_rate(s, r, None)
+}
+
+fn line_rate(s: &GameState, r: &Rival, rows: Option<&[&CityLoan]>) -> f64 {
+    let name = line_bank(s, r, rows).map(|l| l.name.as_str()).unwrap_or_else(|| quote::product_by_id("harbor").unwrap().lender);
+    pricing::bank_rate_pct(pricing::short_index_of(&s.econ), pricing::live_spread(&pricing::desk_px_of(s, name), "junior", None), 0.0, 0.0, 0.0)
 }
 /// monthlyService with no repricing: interest and principal by row, the line's interest.
 pub fn monthly_service(s: &GameState, r: &Rival) -> (f64, f64, Vec<(String, f64)>) {
+    let mut by = Vec::new();
+    let (interest, amort) = service(s, r, &rows_of(s, &r.id), Some(&mut by));
+    (interest, amort, by)
+}
+
+// Bills need totals only. Keep the original addition order even for multiple rows on a deed.
+fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&mut Vec<(String, f64)>>) -> (f64, f64) {
     let (mut interest, mut amort) = (0.0, 0.0);
-    let mut by: Vec<(String, f64)> = Vec::new();
-    for x in rows_of(s, &r.id) {
+    for &x in rows {
         let i = (x.balance.0 * x.ratePct.0) / 100.0 / 12.0;
         let a = row_principal(x, s.month.0, x.ratePct.0);
         interest += i; amort += a;
+        let Some(by) = breakdown.as_deref_mut() else { continue };
         // byRow[x.bbl] = i + a: a second row on the same deed takes the key's place
         match by.iter_mut().find(|(b, _)| *b == x.bbl) { Some(e) => e.1 = i + a, None => by.push((x.bbl.clone(), i + a)) }
     }
     let lb = r.lineBal.map_or(0.0, |v| v.0);
-    if lb > 0.0 { interest += (lb * line_rate_pct(s, r)) / 100.0 / 12.0; }
-    (interest, amort, by)
+    if lb > 0.0 { interest += (lb * line_rate(s, r, Some(rows))) / 100.0 / 12.0; }
+    (interest, amort)
 }
 /// firmOverheadAnnual (types.ts): the office and the asset managers.
 pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + 0.0028 * gav }
@@ -123,11 +143,16 @@ pub fn committed_equity(s: &GameState, r: &Rival) -> f64 {
 /// billsOf
 pub struct Bills { pub noi12: f64, pub uses12: f64, pub reserve: f64, pub taxable: f64, pub income_mo: f64, pub gaps: Vec<f64> }
 pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
+    bills_for_rows(s, lp, recs, r, &rows_of(s, &r.id))
+}
+
+// The caller can reuse this immutable selection for deadlines and borrowing capacity.
+pub(super) fn bills_for_rows(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan]) -> Bills {
     let m = mind::mind_of(s, r);
     let aum = r.aum.map_or(0.0, |v| v.0);
     let noi12 = r.markNoi.map_or(0.0, |v| v.0);
     let (mut gaps, mut gap_rows) = (0.0, Vec::new());
-    for x in rows_of(s, &r.id) {
+    for &x in rows {
         if !(x.balance.0 > 0.0) || !r.bbls.contains(&x.bbl) { continue; }
         let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
         if !(hard - s.month.0 <= T::REFI_LEAD_M) { continue; }
@@ -137,7 +162,7 @@ pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<Parcel
         gaps += gap;
         gap_rows.push(gap);
     }
-    let (interest, amort, _) = monthly_service(s, r);
+    let (interest, amort) = service(s, r, rows, None);
     let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
     let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
     let uses12 = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r) + gaps;

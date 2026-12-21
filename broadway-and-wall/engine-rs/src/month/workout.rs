@@ -151,6 +151,10 @@ pub fn call_capital(s: &mut GameState, i: usize, want: f64) -> f64 {
 
 /// rivals.ts lineRoomNow (lineRoom's memo is pure: memo-purity.mjs works every hit out again).
 pub fn line_room(s: &GameState, r: &Rival, aum: f64, noi_yr: f64, land_v: f64) -> f64 {
+    line_room_with_rows(s, r, aum, noi_yr, land_v, None)
+}
+
+pub(super) fn line_room_with_rows(s: &GameState, r: &Rival, aum: f64, noi_yr: f64, land_v: f64, rows: Option<&[&CityLoan]>) -> f64 {
     let ceiling = mind::mind_of(s, r).ltvMax.0;
     let wip = mark::wip_of(s, r);
     let gav = aum + max(0.0, r.cash.0 - r.lineBal.map_or(0.0, |v| v.0));
@@ -160,7 +164,7 @@ pub fn line_room(s: &GameState, r: &Rival, aum: f64, noi_yr: f64, land_v: f64) -
     let income = max(0.0, aum - land_v);
     let market = dealview::street_refi_proceeds(s, income, noi_yr, ceiling, None, None).principal
         + if land_v > 0.0 { dealview::street_refi_proceeds(s, land_v, 0.0, ceiling, None, None).principal } else { 0.0 };
-    let bank_room = match firmbills::line_bank_of(s, r) { Some(b) => max(0.0, rivaldebt::desk_room(s, b, &r.id, false)), None => 0.0 };
+    let bank_room = match firmbills::line_bank(s, r, rows) { Some(b) => max(0.0, rivaldebt::desk_room_with_rows(s, b, &r.id, false, rows)), None => 0.0 };
     min(min(covenant, market) - r.debt.0, bank_room)
 }
 

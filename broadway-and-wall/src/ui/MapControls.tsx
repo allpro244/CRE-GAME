@@ -19,7 +19,9 @@ const FILTERS: readonly { id: MapFilter; label: string; title: string }[] = [
   { id: "construction", label: "Cranes", title: "Emphasize jobs under construction" },
 ];
 
-export default function MapControls() {
+export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrbit: (degrees: number) => void }) {
+  const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
+  const next = orbit === 72 ? 38 : orbit === 38 ? 20 : 72;
   const lens = useStore((s) => s.lens);
   const setLens = useStore((s) => s.setLens);
   const mapFilter = useStore((s) => s.mapFilter);
@@ -116,6 +118,14 @@ export default function MapControls() {
           <span className="map-controls-label">Names</span>
         </button>
       </div>
+      {GODOT && !walking && (
+        <button type="button" className={"map-controls-btn" + (orbit !== 72 ? " on" : "")}
+          title={`Camera · ${orbit}°. Click for ${next === 72 ? "wide map" : next === 38 ? "district" : "skyline"} (${next}°). Zoom into a district to use this lens. Right-drag to orbit.`}
+          aria-label={`Camera ${orbit} degrees. Switch to ${next} degrees`}
+          onClick={() => setOrbit(next)}>
+          <span className="map-controls-ico">{orbit}°</span>
+        </button>
+      )}
       {GODOT && <WalkSwitch />}
     </div>
   );

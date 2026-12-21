@@ -30,6 +30,11 @@ export default function App() {
   // start screen decides what gets built; the Godot window draws the city.
   const playing = useStore((s) => s.phase === "playing");
   const photoFrame = useStore((s) => s.photoFrame);
+  const [orbit, setOrbit] = useState(72);
+  useEffect(() => {
+    if (!playing) setOrbit(72);
+    if (GODOT && playing) godotSend({ t: "orbitLens", degrees: orbit });
+  }, [playing, orbit]);
   // ONE CARD AT A TIME. The year's review, a goal verdict, an exit and a
   // delivery are each a moment, and one advance can produce all four — they
   // used to arrive stacked on top of each other. They queue now, in the order
@@ -80,7 +85,7 @@ export default function App() {
       {GODOT && playing && <ReadsBoundary><GodotEventPops /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><TopBar /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapRail /></ReadsBoundary>}
-      {playing && !photoFrame && <ReadsBoundary><MapControls /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><MapControls orbit={orbit} setOrbit={setOrbit} /></ReadsBoundary>}
       {!photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
       {!photoFrame && (card === "delivery" || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
@@ -95,7 +100,7 @@ export default function App() {
       {playing && <RunRecorder />}
       {playing && !photoFrame && <ReadsBoundary><PrimerOffer /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><CardQueue extra={momentsWaiting} /></ReadsBoundary>}
-      {photoFrame && <PhotoFrameHint />}
+      {photoFrame && <PhotoFrameHint orbit={orbit} />}
       <Toast />
       {!playing && <StartMenu />}
       {/* The start screen carries its own copy of this, because a city that
@@ -105,7 +110,7 @@ export default function App() {
   );
 }
 
-function PhotoFrameHint() {
+function PhotoFrameHint({ orbit }: { orbit: number }) {
   const setPhotoFrame = useStore((s) => s.setPhotoFrame);
   const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
   const [tele, setTele] = useState(false);
@@ -114,7 +119,7 @@ function PhotoFrameHint() {
   }, [walking]);
   return (
     <div className="photo-frame-hint">
-      {GODOT && !walking && (
+      {GODOT && !walking && orbit === 72 && (
         <button type="button" aria-pressed={tele} title="Toggle between wide and skyline lenses"
           onClick={() => {
             godotSend({ t: "photoLens", tele: !tele });

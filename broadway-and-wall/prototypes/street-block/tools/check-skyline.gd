@@ -298,7 +298,14 @@ func run() -> void:
 	world.finish_batch.clear()
 	world._volume(mb_top,plate,0,folded.height,style,world._tint(folded.bbl),false,false,true,World.G_LOBBY,1983,folded.bbl,folded._i,true,false,false,true)
 	var panels: Dictionary = mb_top.surf[world.wall_mat]
-	assert(not mb_top.surf.has(world.roofs_mat))
+	# The metal finish now uses roofs_mat. Require exactly one sloping
+	# sheet assembly, with no hidden flat deck at the shoulder.
+	var cap_sheet: Dictionary = mb_top.surf[world.roofs_mat]
+	assert(cap_sheet.v.size()==4 and cap_sheet.idx.size()==6)
+	for j in 4:
+		assert(absf(plane.distance_to(cap_sheet.v[j]))<0.002)
+		assert(cap_sheet.v[j].is_equal_approx(actual.rim[j]))
+		assert(roundi(cap_sheet.c[j].a*255.0)==7)
 	assert(world.finish_batch["FoldEdge"].size()==4)
 	# Projecting bays must continue beyond the shoulder as well as the backing wall.
 	var folds_at_rim := 0

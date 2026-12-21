@@ -160,7 +160,16 @@ void fragment() {
 		// Unequal weathering down the slope of each rolled zinc sheet.
 		float streak = vnoise(vec2(p.x*0.84,p.y*0.13)+offset);
 		c *= 0.86 + age*(0.32*(runoff-0.5)+0.24*(blot-0.5)+0.30*(streak-0.5));
-		rough = 0.53+0.11*(blot-0.5);
+		// Long runs of architectural metal have expansion breaks.
+		// Stagger adjacent end laps. Each run weathers differently.
+		float bay = floor(p.x/0.55);
+		float fall = p.y+3.25*mod(bay,2.0)+id*11.0;
+		float overlap = band(fall,10.5,0.055,pixel.y);
+		float batch = hash(vec2(bay,floor(fall/10.5))+offset);
+		float dull = age*(0.3+0.7*streak);
+		c *= 1.0+gauge*0.18+0.14*(batch-0.5)*mid-0.38*overlap;
+		c *= mix(vec3(1.0),vec3(0.70,0.76,0.80),dull);
+		rough = 0.43+0.21*dull+0.16*(blot-0.5);
 		METALLIC = 0.40;
 	} else {
 		float jx = band(p.x-0.009,0.6,0.018,pixel.x);

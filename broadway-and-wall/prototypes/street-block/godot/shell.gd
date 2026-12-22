@@ -831,21 +831,12 @@ var opening_shot := Vector3.INF   # where the camera flies once the player sees 
 
 func _hold(msg: String, m: Dictionary) -> void:
 	if m.t == "city": held = held.filter(func(x): return x[1].t != "city")   # (only the last is wanted)
-	# finishes and empty shops: known before the blocks go up, they go up with them (_as_they_are), not again after.
-	# (Not the lots the game has changed: what the old building there hangs on the block is dealt as the block goes up.)
-	match m.t:
-		"finishes": finish_items = m.get("items", [])
-		"vacancy":
-			vacancy_items = m.get("items", [])
-			if is_instance_valid(rising) and rising.at in ["buildings", "last"]: rising.set_shop_vacancy(vacancy_items)
+	if m.t == "vacancy":
+		# the shopfronts not up yet are built with it (world.before_cells reads it too); the few that are, are due again.
+		# (Not the lots the game has changed: what the old building there hangs on the block is dealt as the block goes up.)
+		vacancy_items = m.get("items", [])
+		if is_instance_valid(rising) and rising.at in ["buildings", "last"]: rising.set_shop_vacancy(vacancy_items)
 	held.append([msg, m])
-
-
-func _as_they_are(w) -> void:
-	if not finish_items.is_empty():
-		w.set_finishes(finish_items)
-	if not vacancy_items.is_empty():
-		w.set_shop_vacancy(vacancy_items)
 
 
 func _raise_city(payload: Dictionary) -> void:
@@ -923,13 +914,16 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
 	add_child(rising)
-	rising.before_cells = func(): _as_they_are(rising)
+	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
 	await rising.build(payload)
 	world = rising
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
-	_as_they_are(world)   # (what came since; nothing is built again that has not changed)
+	if not finish_items.is_empty():
+		world.set_finishes(finish_items)
+	if not vacancy_items.is_empty():
+		world.set_shop_vacancy(vacancy_items)
 	await _attach_life(payload)
 	transit.set_network(C.get("transit", {}), life.traffic)
 	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines

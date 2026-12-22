@@ -132,7 +132,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <div className="hint">
                 They accept {usd(q.ask)} or more. Offer less and they will not talk for a year, or for two years if you offer less than 90% of it.
               </div>
-              {t && <TermsSheet game={game} t={t} />}
+              {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
               {t && (
                 <div className="btn-row" style={{ marginTop: 8, alignItems: "center" }}>
                   <button className="btn btn-buy" disabled={t.short > 0}
@@ -140,7 +140,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                     {price < q.ask ? `Offer ${usd(price)} for ${q.name}` : `Buy ${q.name} for ${usd(price)}`}
                   </button>
                   {t.short > 0
-                    ? <span className="neg">Short {usd(t.short)}: you need {usd(t.need)} and can raise {usd(t.purse)}.</span>
+                    ? <span className="neg">Short {usd(t.short)}: you need {usd(t.need)}{financing === "debt" ? ", counting cash for the buildings you cannot close," : ""} and can raise {usd(t.purse)}.</span>
                     : price < q.ask ? <span className="neg">Below their price: they will refuse.</span> : null}
                 </div>
               )}
@@ -152,7 +152,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   );
 }
 
-function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
+function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {
   useNativeReads();
   const desks = new Map<string, number>();
   // what the closing draws beyond the price, the costs and the tax, net of the loans; short, the engine only estimates the need
@@ -165,7 +165,8 @@ function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
       <Row k="Closing costs (2%)" v={usd(t.closingCosts)} />
       <Row k="Transfer tax" v={usd(t.transferTax)}
         title="The seller pays it when a building is sold. When a whole firm is sold, the buyer does." />
-      <Row k="New mortgages" v={t.loans > 0 ? usd(t.loans) : "none, all cash"} />
+      <Row k="New mortgages" v={t.loans > 0 ? usd(t.loans) : asksLoans && t.short > 0 ? "not counted while you are short" : "none, all cash"}
+        title={asksLoans && t.short > 0 ? "The buildings close one at a time, each with its loan. From the first one you cannot pay for, the rest are counted as cash." : undefined} />
       {[...desks.entries()].map(([id, amt]) => (
         <Row key={id} k={`Loan from ${productById(id).lender}`} v={usd(amt)} />
       ))}

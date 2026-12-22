@@ -92,7 +92,6 @@ export async function creditEngine(options){
 
     livingRivals:g=>g.rivals.filter(r=>r.failedM==null),
     lenderByName:(g,name)=>g.lenders.find(l=>l.name===name),
-    productById:id=>E.PRODUCTS.find(p=>p.id===id),
     fundAdvanceCap:cap,
     fundAdvanceRoom:f=>Math.max(0,cap(f)-(f.gpAdvance??0)),
     gpInterestInFund:(f,nav)=>E.qaRead("gpClaim","",nav,f),

@@ -32,7 +32,7 @@ export default (E,{read,sync,step})=>{
     notePackage:(g,r,bbls,month)=>{step(g,"notePackage","",own(g,r),bbls,month);},
     transferDeed:(g,bbl,to,price,deal=true)=>{step(g,"transferDeed",bbl,own(g,to),price,deal);},
 
-    portfolioBuyerDepth:(g,_p,bbls,price)=>{sync(g);return read("portfolioDepth","",bbls,price);},
+    portfolioBuyerDepth:(g,_p,bbls,price)=>{sync(g);return E.qaRead("portfolioDepth","",bbls,price);},
     compsFace:(e,mkt,use)=>read("compsFace",use,mkt),
     streetCondIdx:(g,rec)=>ask(g,"streetCondIdx",rec.bbl),
     /** `signing`: by the signings' own writer of the log, else the firms' */

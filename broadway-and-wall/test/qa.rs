@@ -327,8 +327,8 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                 let px=given.as_ref().or_else(||s.econ.deskPx.as_ref()?.get(a[0].as_str()?)).ok_or("missing desk")?;
                 json!(pricing::live_spread(px,key,a[1].as_f64()))
             }
-            // the loan sheets, whole
-            "products"=>json!(tables::PRODUCTS_JSON.iter().map(|r|serde_json::from_str(r[1]).unwrap()).collect::<Vec<Value>>()),
+            // the sheets a borrower can ask for, whole
+            "products"=>json!(tables::PRODUCTS_JSON.iter().filter(|r|quote::product_by_id(r[0]).is_some()).map(|r|serde_json::from_str(r[1]).unwrap()).collect::<Vec<Value>>()),
             "sectors"=>json!(tables::SECTORS),
             "stock"=>{
                 let mut e=s.econ.clone();

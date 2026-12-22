@@ -43,9 +43,20 @@ const HAND = {
   // condIdx]), so a call that passes one answers in TypeScript
   "value:noiLines": { args: ["rec", "econ", "json", "json", "json", "unsent"] },
   // arms that keep econ's place in their arguments: leaseUpMonthsOf reads from position 1 ("econslot": the state's
-  // own econ, sent as an empty place); classBuildCostPsf reads econ itself (its costIdx), so it crosses as JSON
+  // own econ, sent as an empty place)
   "proforma:leaseUpMonthsOf": { args: ["econslot", "json", "json", "json", "json", "json"] },
-  "dev:classBuildCostPsf": { args: ["json", "json"] },
+  // READS THAT TAKE A FEW FIELDS OF THE ECONOMY (`econ: { indexRate: number }`): only those fields cross. Sent as
+  // "json" the whole economy did: 5.6 MB a call at Great City, written out again on every render (it is the cache's
+  // key), which held the page for seconds on Capital, Lenders and City. The fields are the ones the arm reads.
+  "market:shortIndexOf": { args: ["part:shortIndex,indexRate"] },
+  "types:sweepApy": { args: ["part:nat.policy"] },
+  "lenders:depositApy": { args: ["part:nat.policy", "json"] },
+  "lenders:lenderHealth": { args: ["json", "part:creditIdx,nat.creditNat"] },
+  "debt:payOffDue": { args: ["json", "json", "part:indexRate,shortIndex"] },
+  "debt:prepayPenalty": { args: ["json", "json", "part:indexRate,shortIndex"] },
+  "dev:classBuildCostPsf": { args: ["part:costIdx", "json"] },
+  "dev:takeoutRead": { args: ["part:indexRate", "json", "json"] },
+  "value:grossTaxYr": { args: ["rec", "holding", "part:taxMult,m"] },
   // a lender's or a desk's own arms take it by name (most lender reads take the lender whole, as JSON)
   "workout:deskCondition": { args: ["lender"] },
   "pricing:costFloor": { args: ["deskpx", "json", "json"] },

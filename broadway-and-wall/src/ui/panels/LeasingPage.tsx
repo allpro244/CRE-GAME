@@ -409,7 +409,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
         <div className="page-section">
           <div className="page-section-head"
             title="Your team answers tenants' letters for you. It signs at the building's asking rent, or a little under when the space has sat empty, and counters once. Leases of 10,000 sf or more that fill a quarter of a building still come to you.">
-            Auto-lease · {on} of {book.length} buildings
+            Auto-lease · {on} of {book.length} building{book.length === 1 ? "" : "s"}
           </div>
           <Opt label="All buildings" title={allOn
             ? "Every building answers its own letters. Click to answer them yourself."

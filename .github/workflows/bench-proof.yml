@@ -4,7 +4,7 @@ on:
   push:
     branches: [claude/one-benchmark]
 concurrency:
-  group: bench-proof
+  group: bench-proof-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -30,7 +30,8 @@ jobs:
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$g\GodotPanelsTest.exe" .github\bench-proof\StandIn.cs
           $out = "$env:RUNNER_TEMP\window.txt"
           $t0 = Get-Date
-          $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru -Wait
+          $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru
+          $null = $p.Handle; $p.WaitForExit()   # (-Wait would also wait for the windows the stand-in opened)
           "took $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1)) min"; Get-Content $out
           .\.github\bench-proof\check.ps1 -Folder $g -Mode ${{ matrix.mode }} -Out $out
           exit $LASTEXITCODE
@@ -139,7 +140,8 @@ jobs:
         run: |
           $g = "$env:RUNNER_TEMP\game"; Expand-Archive dl\GodotPanelsTest-windows.zip $g
           $out = "$env:RUNNER_TEMP\window.txt"
-          Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -Wait
+          $p = Start-Process -FilePath "$g\Benchmark.cmd" -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardOutput $out -RedirectStandardInput (New-Item "$env:RUNNER_TEMP\nothing.txt").FullName -PassThru
+          $null = $p.Handle; $p.WaitForExit()
           Get-Content $out
           Get-ChildItem $g\bench-*\ | Format-Table Name, Length | Out-String
           Get-Content $g\bench-*\launcher.log, $g\bench-*\launcher.json, $g\bench-*\pc.json

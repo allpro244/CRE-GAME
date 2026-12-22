@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// THE CLICK TEST WITHOUT WINDOWS (src/godot/benchClicks.ts, godot/bench.gd; the owner's PC runs tools/bench.ps1
-// -Clicks). Godot and the one-file page run as in godot-web.mjs, over the dev bridge; this answers each click the
+// THE CLICK TEST WITHOUT WINDOWS (src/godot/benchClicks.ts, godot/bench.gd; the owner's PC runs tools/bench.ps1).
+// Godot and the one-file page run as in godot-web.mjs, over the dev bridge; this answers each click the
 // page asks for with Chromium's own mouse input and writes the same <out>.clicks.csv the Windows launcher writes, so
 // the page, Godot, the engine and the report are the real ones and only the mouse is not.
 // It proves the test runs and compares one build with another. Its times are not the owner's PC.

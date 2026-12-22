@@ -1,5 +1,5 @@
 // HOW LONG A CLICK TAKES (owner, 2026-12-21: "the UI clicking feels slow and delayed"). Part of the PC benchmark,
-// on with --pcbench-cam=clicks (tools/bench.ps1 -Clicks). A script calling el.click() would miss the wait before the
+// on with --pcbench-cam=clicks (and in the one benchmark, tools/bench.ps1). A script calling el.click() would miss the wait before the
 // page hears of the click, so the clicks are the PC's own: the page names a spot, Godot turns it into screen pixels
 // (bench.gd "bench-click"), and the launcher moves the mouse there, presses it and writes down when (<run>.clicks.csv).
 // All times are unix ms, so the two halves join by id (tools/bench-report.mjs). For every click:

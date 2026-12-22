@@ -90,7 +90,7 @@ func _write_whole(ending: String, text: String) -> void:
 	DirAccess.rename_absolute(path + ".tmp", path)
 
 
-# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1 -Clicks) to make.
+# Where the page wants a real click (benchClicks.ts), in screen pixels, for the launcher (bench.ps1) to make.
 func _ask_click(m: Dictionary) -> void:
 	var part_at := Vector2(float(m.get("x", 0.5)), float(m.get("y", 0.5)))
 	var at := Vector2(DisplayServer.window_get_position()) + part_at * Vector2(DisplayServer.window_get_size())

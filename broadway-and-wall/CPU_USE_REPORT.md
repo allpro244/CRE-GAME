@@ -155,7 +155,7 @@ near instant when the player reads, and to ~6 s when they do not), then 6 and 7,
 
 ## 7. For the owner
 
-One PC benchmark run would fill in the frame side: `bench.ps1 -Quick` (30-40 min, BENCH.md), then send the zip.
+One PC benchmark run would fill in the frame side: Benchmark.cmd (30 min, BENCH.md), then send the zip.
 It gives the cost of traffic, people and every other part of the frame on the real machine, and the new start-up
 fields answer whether the WebAssembly loads twice there.
 

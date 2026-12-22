@@ -19,13 +19,18 @@ four parts, about 20 minutes in all, each with its own limit:
   back when another window takes its place, and every 4 s reads the memory, CPU and GPU of the game and its web view.
 - Graphics flies at month 0 under a pinned sky (clear, January, 15:30) in fullscreen: a run that flew at
   another month had other weather and does not compare.
+- Long frames (over 1.5 times the median) are counted for every stretch, with how far apart they come, whether steadily,
+  and what took longer in them. A switch for something the build does not have is left out and named.
 - Godot times every render pass on the card (`--gpu-profile`). The report lists them at Ultra, and what the 10 slowest
   frames of each stretch spent more on than the rest.
 - Months and clicks run at the player's own frame rate and High; graphics runs with v-sync off.
 - A month is timed from asking for it to the page's frame with it in. The engine's share is from the page's call to its
-  answer, so it includes Godot passing the two messages on.
+  answer, so it includes Godot passing the two messages on. The rest is split into waiting for the state, from asking for it
+  until its last piece is in, and the page working.
 - A click is timed from letting go of the button to the page's own frame, just before Windows shows it. A click that
   opens nothing says which control and why. The firm is a sandbox one with the cash for the 50 buildings.
+- `bench.ps1 -Second "id,size,build-out"` plays a second town last, in a game of its own: a start, one orbit at High and at
+  Ultra, six months. It is left out when under 8 minutes remain. `Benchmark.cmd` does not use it yet.
 
 ## In the zip
 

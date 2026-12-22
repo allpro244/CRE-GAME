@@ -90,6 +90,47 @@ function BackButton() {
   );
 }
 
+/**
+ * An element's size as a CSS variable, kept current. Outside TopBar on purpose: an observer made inside it holds that
+ * render's whole scope, and with it the game state of the month it was made in, for the rest of the campaign (28 MB
+ * on a Great City).
+ */
+function publishSize(el: HTMLElement | null, name: string, side: "height" | "width", gone?: string): (() => void) | undefined {
+  const root = document.documentElement;
+  if (!el) { if (gone !== undefined) root.style.setProperty(name, gone); return; }
+  const apply = () => root.style.setProperty(name, `${Math.round(el.getBoundingClientRect()[side])}px`);
+  apply();
+  const ro = new ResizeObserver(apply);
+  ro.observe(el);
+  return () => { ro.disconnect(); if (gone !== undefined) root.style.setProperty(name, gone); };
+}
+
+function fitVitals(box: HTMLElement | null): void {
+  const row = box?.querySelector<HTMLElement>(".topbar-vital");
+  if (!box || !row) return;
+  const tiles = Array.from(row.querySelectorAll<HTMLElement>("[data-drop]"));
+  tiles.forEach((t) => t.classList.remove("tstat-shed"));
+  row.classList.remove("tstat-tight");
+  for (const rank of ["1", "2", "3"]) {
+    if (row.scrollWidth <= box.clientWidth) break;
+    tiles.filter((t) => t.dataset.drop === rank).forEach((t) => t.classList.add("tstat-shed"));
+  }
+  // Every tile left is one the bar keeps. Before one is clipped (Book read
+  // "thin ca" at 1100px once Line left joined), the small deltas beside the
+  // labels go — the numbers stay, the month-on-month chips wait for width.
+  if (row.scrollWidth > box.clientWidth) row.classList.add("tstat-tight");
+  // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
+  // tiles are already giving in their own numbers.
+  if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
+}
+/** Outside TopBar for the same reason as publishSize. */
+function refitVitals(box: HTMLElement | null): (() => void) | undefined {
+  if (!box) return;
+  const ro = new ResizeObserver(() => fitVitals(box));
+  ro.observe(box);
+  return () => ro.disconnect();
+}
+
 export default function TopBar() {
   useNativeReads();
   const [armNewRun, setArmNewRun] = useState(false);
@@ -104,19 +145,10 @@ export default function TopBar() {
     } catch { /* storage blocked */ }
     return "auto";
   });
-  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < 1360);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 1359px)");
-    const on = () => setNarrow(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
   // Labels unless the player asks for icons: a rail of bare symbols at
   // laptop widths left people guessing what each one opened. Narrow windows
   // get a slimmer labelled rail instead (shell.css).
   const railCompact = railPref === "compact";
-  void narrow;
   const setRailCompact = (v: boolean) => {
     const next = v ? "compact" : "full";
     setRailPref(next);
@@ -263,16 +295,7 @@ export default function TopBar() {
      Fixed by measuring rather than by choosing a bigger constant, because the
      wrap means there is no constant that is right at every width. */
   const barRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = barRef.current;
-    if (!el) return;
-    const apply = () =>
-      document.documentElement.style.setProperty("--topbar-h", `${Math.round(el.getBoundingClientRect().height)}px`);
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  useEffect(() => publishSize(barRef.current, "--topbar-h", "height"), []);
   // The armed New-city button disarms on a click anywhere else, so a campaign
   // is never one click away from being erased.
   useEffect(() => {
@@ -285,16 +308,7 @@ export default function TopBar() {
   }, [armNewRun]);
   /* The rail publishes its width the way the bar publishes its height, so
      the page rooms and the map cards can sit beside it. */
-  useEffect(() => {
-    const el = railRef.current;
-    const root = document.documentElement;
-    if (!el) { root.style.setProperty("--rail-w", "0px"); return; }
-    const apply = () => root.style.setProperty("--rail-w", `${Math.round(el.getBoundingClientRect().width)}px`);
-    apply();
-    const ro = new ResizeObserver(apply);
-    ro.observe(el);
-    return () => { ro.disconnect(); root.style.setProperty("--rail-w", "0px"); };
-  }, [!!game]);
+  useEffect(() => publishSize(railRef.current, "--rail-w", "width", "0px"), [!!game]);
 
   /* SHED BY MEASUREMENT, NOT BY GUESS. Readouts were dropped by media and
      container queries — thresholds chosen by eye, and wrong as soon as a value
@@ -303,33 +317,8 @@ export default function TopBar() {
      the row is wider than its box, the lowest-ranked readouts go first
      (data-drop 1, then 2, then 3) until it fits. Cheap — a handful of tiles. */
   const gameBoxRef = useRef<HTMLDivElement>(null);
-  const fitVitals = () => {
-    const box = gameBoxRef.current;
-    const row = box?.querySelector<HTMLElement>(".topbar-vital");
-    if (!box || !row) return;
-    const tiles = Array.from(row.querySelectorAll<HTMLElement>("[data-drop]"));
-    tiles.forEach((t) => t.classList.remove("tstat-shed"));
-    row.classList.remove("tstat-tight");
-    for (const rank of ["1", "2", "3"]) {
-      if (row.scrollWidth <= box.clientWidth) break;
-      tiles.filter((t) => t.dataset.drop === rank).forEach((t) => t.classList.add("tstat-shed"));
-    }
-    // Every tile left is one the bar keeps. Before one is clipped (Book read
-    // "thin ca" at 1100px once Line left joined), the small deltas beside the
-    // labels go — the numbers stay, the month-on-month chips wait for width.
-    if (row.scrollWidth > box.clientWidth) row.classList.add("tstat-tight");
-    // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
-    // tiles are already giving in their own numbers.
-    if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
-  };
-  useLayoutEffect(fitVitals);
-  useEffect(() => {
-    const box = gameBoxRef.current;
-    if (!box) return;
-    const ro = new ResizeObserver(() => fitVitals());
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [!!game]);
+  useLayoutEffect(() => fitVitals(gameBoxRef.current));
+  useEffect(() => refitVitals(gameBoxRef.current), [!!game]);
 
   // THE NET-WORTH POPOVER. Plain local state, same dismissal contract as the
   // job menus plus Escape — a glance card, not a mode. The card itself is

@@ -222,10 +222,12 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(crate::month::summary::year_review(s, num(args, 0), &list, num(args, 2)).map_or(Value::Null, |r| json(&r)))
         }
         // (a, b): the earlier state is the argument, the later one the state
-        "periodRecap" => match serde_json::from_value::<GameState>(arg(args, 0).clone()) {
-            Ok(a) => ans(json(&crate::month::summary::period_recap(&a, s))),
-            Err(e) => Outcome::err(format!("periodRecap: the earlier state: {e}")),
-        },
+        "periodRecap" => {
+            let a = arg(args, 0);
+            let f = |k: &str| a.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            let nw = a.get("nwHistory").and_then(Value::as_array).and_then(|h| h.last()).and_then(Value::as_f64).unwrap_or(0.0);
+            ans(json(&crate::month::summary::period_recap(f("month"), f("cash"), nw, f("delivered"), s)))
+        }
         "stacksOf" => or_null(with_rec(s, &b, |rec, _| json(&lots::stacks_of(rec)))),
         // ---- batch 3 (month/screens.rs and the existing ports)
         // value.ts (rec, s, bbl, price)

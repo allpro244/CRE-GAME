@@ -7,7 +7,6 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Our own Windows build of Godot with the shader copy off: not now (owner, 2026-12-22), decided by the PC result. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy (about 1.4 GB) is there, near 1 GB means it is not.
 - [ ] Owner's decision: apply the saved Graphics setting at start. The game runs the Max look until Settings is touched.
 - [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
-- [ ] `traffic._read_parked` finds none of the parked cars (their material now sits on the merged mesh), so traffic does not know where they stand.
 - [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up

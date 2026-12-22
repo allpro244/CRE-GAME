@@ -116,11 +116,23 @@ pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price
     if super::orphans::stalled_sponsor(s, bbl).is_some_and(|id| id != new_id) { super::orphans::release_frame(s, bbl, 0.0); }
 }
 
+/// Whether a deed outside the firms' books has somebody to pay for it: its private owner, or the lender that took it back.
+pub fn has_seller(s: &GameState, bbl: &str) -> bool {
+    s.streetDeedHolder.as_ref().is_some_and(|h| h.get(bbl).is_some()) || s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some())
+}
 /// streetLoans.ts ownerSells: a register deed sold; its holder closes (paid, its note retired); returns who was paid.
 pub fn owner_sells(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64) -> String {
     let id = s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).cloned();
     let pending = s.registerBuys.as_mut().and_then(|r| r.remove(bbl)).is_some();
-    let Some(id) = id else { return if pending { "x:market".into() } else { "x:owner".into() } };
+    let Some(id) = id else {
+        // a lot its lender took back is the lender's to sell: its books settle on the price and its listing is done
+        if let Some(k) = s.listings.iter().position(|l| l.bbl == bbl && l.receiverFor.is_some()) {
+            let li = s.listings.remove(k);
+            super::tapetalk::settle_reo(s, &li, price);
+            return "x:receiver".into();
+        }
+        return if pending { "x:market".into() } else { "x:owner".into() };
+    };
     s.holderCash.get_or_insert_with(JsMap::new);
     // (streetloans.rs owner_closes in its two halves: the land is priced on the state's own econ, let go before the writes)
     let tax = {

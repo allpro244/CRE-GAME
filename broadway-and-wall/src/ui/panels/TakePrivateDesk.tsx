@@ -31,6 +31,12 @@ const askReason = (q: TakePrivateQuote) => (q.keep > q.nav
   ? "The price is what the buildings are worth to the firm if it keeps them, which is more than its net worth."
   : `The price is the firm's net worth.${q.situation === "healthy" ? "" : " It is in trouble, so it asks for nothing on top."}`);
 
+/** What is paid on top of the buildings' value less the debt: "+4%", "−3%", "0%". */
+const overWord = (premium: number, digits = 0) => {
+  const v = Number(((premium - 1) * 100).toFixed(digits));
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}%`;
+};
+
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -74,12 +80,12 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
             {q.keep > q.nav && <Row k="Worth to them if they keep it" v={usd(q.keep)}
               title="The least the firm would take for each building on its own terms, less the debt, plus the cash" />}
             <Row k="Their price" v={usd(q.ask)} strong title="The least they accept for the whole firm" />
-            <Row k="Price over the buildings less debt" v={`${((q.premium - 1) * 100).toFixed(0)}%`}
+            <Row k="Price over the buildings less debt" v={overWord(q.premium)}
               title="The premium: what you pay on top of the buildings' value less the debt, with the cash counted dollar for dollar" />
           </div>
           <div className="hint">
             {askReason(q)}
-            {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && " Each building is valued on its own here. The firm's balance sheet above uses averages, so it differs a little."}
+            {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && " Each building is valued on its own here. The firm's balance sheet above uses averages, so the two can differ."}
           </div>
 
           <table className="tbl" style={{ margin: "6px 0" }}>
@@ -149,6 +155,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
 function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
   useNativeReads();
   const desks = new Map<string, number>();
+  // what the closing draws beyond the price, the costs and the tax, net of the loans; short, the engine only estimates the need
+  const fees = t.short > 0 || t.loans <= 0 ? 0 : Math.round(t.need - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
   return (
     <div className="grid" style={{ margin: "8px 0" }}>
@@ -161,7 +169,8 @@ function TermsSheet({ game, t }: { game: GameState; t: TakePrivateTerms }) {
       {[...desks.entries()].map(([id, amt]) => (
         <Row key={id} k={`Loan from ${productById(id).lender}`} v={usd(amt)} />
       ))}
-      <Row k="Price over the buildings less debt" v={`${((t.premium - 1) * 100).toFixed(1)}%`} />
+      {fees > 0 && <Row k="Loan fees" v={usd(fees)} title="What the lenders charge to make the new loans, with the rate cap a floating loan needs" />}
+      <Row k="Price over the buildings less debt" v={overWord(t.premium, 1)} />
       <Row k="Cash and line of credit you need" v={usd(t.need)} strong bad={t.short > 0} />
       <Row k="Tenants' deposits you take over" v={usd(t.deposits)} title="You receive the money, and owe it back when each tenant leaves" />
       <Row k="You can raise today" v={usd(t.purse)} bad={t.short > 0} title="Your cash and what is left on your line of credit" />
@@ -198,7 +207,7 @@ export function TakenPrivateRecord() {
               <td className="num">{usd(d.debtRetired)}</td>
               <td className="num">{usd(d.cashAcquired)}</td>
               <td className="num">{usd(d.equityPrice)}</td>
-              <td className={"num" + (d.premium > 1 ? "" : " pos")}>{`${d.premium >= 1 ? "+" : ""}${((d.premium - 1) * 100).toFixed(0)}%`}</td>
+              <td className={"num" + (d.premium > 1 ? "" : " pos")}>{overWord(d.premium)}</td>
               <td className="num">{usd(d.closingCosts + d.transferTax)}</td>
               <td className="num">{usd(d.newLoans)}</td>
             </tr>

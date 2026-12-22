@@ -288,11 +288,14 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             news(s, NewsItemKind::Info, format!("{addr} performing again; {lender} closed the default file."));
             continue;
         }
-        if auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
         {
             let w = wk(s, bbl).unwrap();
             let l = ln(s);
-            if w.stage == WorkoutStage::Forbearance && or(l.extensions, 0.0) >= 1.0 && month >= l.maturityM.0 { drop_file(s, bbl); continue; }
+            let extended = w.stage == WorkoutStage::Forbearance && or(l.extensions, 0.0) >= 1.0;
+            if extended && month >= l.maturityM.0 { drop_file(s, bbl); continue; }
+            // an extension that was paid for runs to its new date: nothing is due on the default until then, so nothing is
+            // taken for it (you can still pay the loan off yourself)
+            if !extended && auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
         }
         let due = round(ln(s).monthlyPmt.0 * 1.15);
         let (servicing, stage) = { let w = wk(s, bbl).unwrap(); (w.servicing == Some(true), w.stage) };

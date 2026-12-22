@@ -204,8 +204,9 @@ function BankFile({ l }: { l: Lender }) {
   // The year's books close in the tick that lands on a multiple of twelve
   // (January); from then until the next tick "this year" holds nothing.
   const monthsIn = game.month % 12;
-  const cur = (v: number, neg = false) => monthsIn === 0 ? "—" : `${neg && v > 0 ? "−" : ""}${usd(v)}`;
-  const prv = (v: number | undefined, neg = false) => prev && v !== undefined ? `${neg && v > 0 ? "−" : ""}${usd(v)}` : "—";
+  // A cost (`neg`) reads with a minus; one that came back (recoveries over charge-offs, a tax credit) reads as income.
+  const cur = (v: number, neg = false) => monthsIn === 0 ? "—" : usd(neg ? -v : v);
+  const prv = (v: number | undefined, neg = false) => prev && v !== undefined ? usd(neg ? -v : v) : "—";
 
   return (
     <div style={{ marginTop: 14 }}>

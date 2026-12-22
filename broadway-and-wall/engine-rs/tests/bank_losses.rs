@@ -2,8 +2,8 @@
 //! same amount back (month/lenders.rs, month/rivaldebt.rs, month/deadfirm.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{deadfirm, firmend::StreetMemo, lenders, rivaldebt, tables as T, with_held};
-use engine_rs::state::{JsMap, JsNum, types::{GameState, Lender, LenderKind}};
+use engine_rs::month::{deadfirm, firmend::StreetMemo, lenders, portfolios, rivaldebt, tables as T, with_held};
+use engine_rs::state::{JsMap, JsNum, types::{GameState, Lender, LenderKind, ReoSurplus}};
 use std::io::Read;
 
 fn inflate(bytes: &[u8]) -> String {
@@ -31,6 +31,15 @@ fn recover(s: &mut GameState, name: &str, amt: f64) {
     (r.estate, r.cash, r.lineBal) = (Some(owed), JsNum(amt), Some(JsNum(0.0)));
     deadfirm::settle_estate(s, i, &mut StreetMemo::new());
     assert_eq!(s.rivals[i].cash.0, 0.0, "the estate kept money it owed {name}");
+}
+/// The desk sells a building it took back for more than its book and the loss it took on it.
+fn resell(s: &mut GameState, name: &str, amt: f64) {
+    portfolios::settle_reo_sale(s, "its building", Some(name), Some(1.0), Some(amt), None, amt * 2.0);
+}
+/// Another desk's sale of the building clears its own claim and leaves this one, the junior, what it wrote off.
+fn surplus(s: &mut GameState, name: &str, amt: f64) {
+    let x: ReoSurplus = serde_json::from_value(serde_json::json!({ "claim": 0.0, "owner": "firm:nobody", "juniors": [{ "to": format!("bank:{name}"), "amt": amt }] })).unwrap();
+    portfolios::settle_reo_surplus(s, "its building", Some(&x), amt * 2.0);
 }
 
 #[cfg_attr(test, test)]
@@ -65,13 +74,16 @@ fn a_loss_leaves_capital_once_and_a_recovery_returns_it() {
             month(&mut hit);
             let left = (kept(&hit, &name) - kept(&clean, &name)) / loss;
             assert!(left.abs() < 0.01, "{name} got its {loss} back a month later and is {left:.3} of it up on never having lost it");
-            let (mut clean, mut hit) = (was.clone(), was.clone());
-            rivaldebt::charge_lender_loss(&mut hit, &name, loss, None);
-            recover(&mut hit, &name, loss);
-            month(&mut clean);
-            month(&mut hit);
-            let left = (kept(&hit, &name) - kept(&clean, &name)) / loss;
-            assert!(left.abs() < 0.01, "{name} got its {loss} back the same month and is {left:.3} of it up on never having lost it");
+            let ways: [(&str, fn(&mut GameState, &str, f64)); 3] = [("from the estate", recover), ("on its own sale of the building", resell), ("out of another desk's surplus", surplus)];
+            for (how, back) in ways {
+                let (mut clean, mut hit) = (was.clone(), was.clone());
+                rivaldebt::charge_lender_loss(&mut hit, &name, loss, None);
+                back(&mut hit, &name, loss);
+                month(&mut clean);
+                month(&mut hit);
+                let left = (kept(&hit, &name) - kept(&clean, &name)) / loss;
+                assert!(left.abs() < 0.01, "{name} got its {loss} back {how} the same month and is {left:.3} of it up on never having lost it");
+            }
         }
         Ok(())
     })

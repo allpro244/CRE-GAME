@@ -80,7 +80,8 @@ export interface Lender {
      * LOSS EXPERIENCE BY LOAN TYPE, for pricing: smoothed losses and smoothed
      * balance (36-month), so the rate is losses over balance across a cycle
      * rather than one bad month over a thin book. `lossM` collects this
-     * month's charge-offs as they are booked.
+     * month's charge-offs, less its recoveries, as they are booked (whole, not
+     * a bank's share of them).
      */
     lossEw?: Partial<Record<LossClass, number>>;
     balEw?: Partial<Record<LossClass, number>>;

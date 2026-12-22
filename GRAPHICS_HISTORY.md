@@ -930,6 +930,8 @@ Rippled balconies draws a tower by its floor edges alone: each slab reaches 0.4 
 | 120 towers in a town: pairs of twins within sight | 11 | 6 |
 | of them with 30 floors or more | 1 | 0 |
 
+**The Build desk refused towers that fit.** Before a design was picked, the 3D side asked what fits with the footprint of the street's own choice, which is narrower on a long lot than a design's. It now asks with a design's (`desk_preview.gd _plan`, held by `check-preview-guard`). On the 599 larger lots of a town at four heights, 914 of 2,396 schemes get another offer, 417 of them more signature towers.
+
 Drawing cost: the four standing views of the town are unchanged (2,503, 2,519, 2,665 and 3,369 draw calls). Six Rippled balconies in place of six Garden spirals and Glass crowns: 7.24M triangles against 7.10M from 300 m. A Concrete Petals in place of a Gathered Columns: 5.05M against 5.03M from 420 m.
 
 | Triangles on average | Near | Middle | Far |
@@ -937,4 +939,4 @@ Drawing cost: the four standing views of the town are unchanged (2,503, 2,519, 2
 | Rippled balconies | 28,631 | 11,353 | 3,190 |
 | Concrete Petals | 38,035 | 18,843 | 4,555 |
 
-Checks: `cargo test` in `mason/`, `check-looks` in both towns, leases on both designs, the 15 scene checks, the page built and opened, and the pictures above looked at. Not measured: frame time on a graphics card.
+Checks: `cargo test` in `mason/`, `check-looks` in both towns, leases on both designs, the 15 scene checks, the page built and opened, both designs picked in the Build desk of a real game at an unchanged price, and the pictures above looked at. Not measured: frame time on a graphics card.

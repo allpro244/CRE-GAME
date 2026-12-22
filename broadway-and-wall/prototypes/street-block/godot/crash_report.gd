@@ -307,7 +307,7 @@ func _call(head: String) -> void:
 	if name in HOUSE or head.left(60).contains('"lane":1,'):
 		return
 	var a := head.get_slice('"a":"', 1).get_slice('"', 0)
-	if name == "iface_call":
+	if name == "iface_call" or name == "iface_act":
 		name = a
 	elif name == "creation_json":
 		if a.get_slice("\\u0001", 0) != "newGame": return     # (the setup page asks for names and towns)
@@ -343,6 +343,7 @@ func _here(m) -> void:
 		return
 	if m.has("month"):
 		month = str(m.month)
+		_line("H", "Game month: " + (month if month != "" else "no game was open"))
 		if month != "": print("MONTH %s at %s" % [month, Time.get_time_string_from_system()])
 	if m.has("desk"): _line("A", "opened " + str(m.desk))
 	for k in ["Version", "Town", "Map number", "Economy number"]:
@@ -552,8 +553,6 @@ func _report(why: String, g: Dictionary) -> String:
 		out.append("THE PICTURE FROZE at %s and did not move again" % g.still[-1].substr(9 + FROZE.length(), 8))
 	out.append("Started: %s" % _when(g.start))
 	out.append("Last sign of life: %s (to within %d s)" % [_seconds(g.end), ALIVE_S])
-	if not g.minutes.is_empty() and g.minutes[-1][1].get_slice("|", 0) != "":
-		out.append("Game month: " + g.minutes[-1][1].get_slice("|", 0))
 	for k in f:
 		if not k in ["Graphics card", "Build"]: out.append("%s: %s" % [k, f[k]])
 	out.append("Run as administrator: %s" % {true: "yes", false: "no"}.get(said.get("elevated"), "not known"))
@@ -760,7 +759,7 @@ func _windows_text(by: Dictionary, from: int, to: int) -> String:
 		out.append_array(["", part[1]])
 		for e in by[part[0]]:
 			if e.size() > 2: out.append("%s %s  %s %s  %s" % ["*" if int(e[0]) >= from and int(e[0]) <= to else " ", _seconds(int(e[0])), e[1], e[2], _others(e[3]) if e.size() > 3 else ""])
-		if by[part[0]].is_empty(): out.append("none")
+		if by[part[0]].is_empty() and not by.has(part[0] + "!"): out.append("none")
 		for l in by.get(part[0] + "!", []): out.append("Could not be read: " + l)
 	return "\n".join(out) + "\n"
 

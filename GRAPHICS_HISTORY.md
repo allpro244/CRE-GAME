@@ -726,6 +726,46 @@ Checks: `cargo test` in `mason/` (every design on 60 lots over its whole range a
 
 Still weak: the older walls that stay (Sutton, River Court, the brick and loft walls, Lincoln Colonnade) are now what looks plain beside the new ones, and have not been improved. Next: the signature towers.
 
+## 2026-12-22 · Six signature towers, and which tower suits which lot
+
+The first six of eleven new signature towers, whole buildings from rules like the sixteen designs (`mason/src/d/t_*.rs`), each after a real one:
+
+| Tower | After | Floors | Side | Built from |
+| --- | --- | --- | --- | --- |
+| Gilded Crown | American Radiator Building, New York, 1924 | 18 to 100 | 18 to 50 m | 1915 |
+| Limestone Spire | Empire State Building, New York, 1931 | 20 to 100 | 19 to 60 m | 1924 |
+| Night Split | Pennzoil Place, Houston, 1975 | 22 to 90 | 18 to 55 m | 1972 |
+| Granite Steps | Norwest Center, Minneapolis, 1988 | 22 to 90 | 18 to 55 m | 1980 |
+| Folding Lattice | no one building | 22 to 90 | 18 to 55 m | 1990 |
+| Bronze Steps | 270 Park Avenue, New York, 2025 | 30 to 100 | 18 to 90 m | 2000 |
+
+One stands alone and upright on its lot, and what it leaves of the lot is its plaza (`fit.rs tower`: the largest tower whose foot stands on the lot, square to its longest street). `mason.gd TOWERS` has the least and most floors for each metre of its sides, so none is a block or a needle. A town has each kind once, on its tallest buildings of the right years (`_landmarks`); a tall building a rival puts up later may be one too, by the quarter it stands in, so two of a kind are never near each other. The 24 older towers still stand and are still on offer.
+
+**The Build desk says why.** The Landmarks tab shows the towers that suit the lot at the height in hand, and what each other one needs: "From 38 floors here", "Up to 57 floors here", "Needs a squarer lot", "Needs a building 59 ft wide". For the older 24 this is new: `signature.ts SUITS` has how tall each must be for the size of its lot and how long a lot it takes, from pictures of every form on sixteen lots, and `deskShapes.ts landmarkBar` finds the last floor its own plan stands at. Before, the desk offered a landmark on any lot its plan could be squeezed onto, and refused ten of them at the very floor it said they start from. Nothing that stands changes.
+
+Tall arches, Limestone house and Bronze frame have their final drawings: calmer walls and curved bay fronts on the Limestone house, fewer and larger bays in deeper bronze on the Bronze frame. The cards of a property bought a moment ago show bars until the engine has answered, where they showed zeros.
+
+The largest city has four of the six, the handmade Manhattan (14,950 lots) all six, a town or a hamlet none: nothing there is tall enough.
+
+Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Largest city, tall quarter -60,-330 · 300 m | 4,016 → 4,018 | 21.30M → 21.27M |
+| Largest city, dense quarter -360,240 · 300 m | 3,711 → 3,711 | 15.63M → 15.62M |
+| Largest city, middle 0,600 · 600 m | 5,641 → 5,641 | 15.98M → 15.99M |
+
+The two skyline views, against the game before any of the whole designs and new rooftops (everything merged since is in these numbers, not only this work):
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Largest city, skyline from the south · 1,350 m | 14,877 → 12,371 | 41.04M → 25.70M |
+| Largest city, skyline from the east · 1,500 m | 13,874 → 11,556 | 41.43M → 24.52M |
+
+Checks: `cargo test` in `mason/` (each tower on 60 lots over its whole range at three levels, and on odd lots), `test/godot-landmarks.mjs` (every form has the lots it suits, is offered from the very floor it starts at, and "up to" is the last floor its plan stands at), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and skyline, six towers seen on odd town lots, and the desk played at 26 and 40 floors. Not measured: frame time on a graphics card.
+
+Still weak: two near-black glass slabs (Rounded Curtain Wall in its smoke colour) now stand out in the largest city's skyline, and the older walls that stay have not been improved. Next: the last five signature towers, brick warehouses, painted houses and garden apartments, and the colours of the older glass walls.
+
 ## 2026-12-22 · Warehouse lofts, painted houses, garden balconies, and finished roofs on new towers
 
 Three more whole designs from rules (`mason/src/d/`), nineteen in all, for the places where most of the older walls still stood:

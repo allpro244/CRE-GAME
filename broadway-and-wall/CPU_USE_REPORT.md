@@ -626,3 +626,21 @@ seven times a month.
 The same game: 26 Great City months from months 0, 60 and 119 on one core and four, a new Great City, and the end states
 of three 20 year games in which a player buys, builds, borrows and leases, are byte for byte what they were. The saved games
 and the Great City months also ran with every debug check on.
+
+## 24. The Windows engine: its memory and its instructions (2026-12-22)
+
+A month asks for about four million small pieces of memory and gives them back, on every core at once. Rust takes them from
+Windows' process heap, which is made for all programs, not for this. The engine library now brings its own allocator
+(`engine-gd/src/lib.rs` `HEAP`, mimalloc), for its own Rust only: Godot, the web view and the driver keep theirs. It is also
+built for the processors Godot itself needs (SSE4.2, 2009 and later; `engine-gd/.cargo/config.toml`), where rounding a number
+is one instruction and no longer a call: a month rounds 4 million times. Nothing in either joins or reorders arithmetic.
+
+The released library against this one, in Windows Godot 4.8 under Wine (4 cores, busy host, relative only), Great City months
+61 to 64, three runs each, turn about:
+
+| | released | this |
+|---|---|---|
+| a month, mean of 12 | 3.84 s | 3.27 s |
+| most memory held by the process | 976 MB | 966 MB |
+
+The states at the end of the four months are the same bytes from both, and the same as Linux's.

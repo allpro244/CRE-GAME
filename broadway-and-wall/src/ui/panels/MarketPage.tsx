@@ -706,8 +706,8 @@ function BrokerShops() {
           <div className="deal" style={{ marginTop: 14 }}>
             <div className="deal-head">Your standing with brokers</div>
             <div className="hint" style={{ marginTop: 0 }}>
-              Once you have closed {EARLY_FEES} more deals through a broker than you have ignored its offers, it shows you about half its listings {EARLY_WINDOW_M} months
-              before anyone else. A long time without a deal halves your score.
+              Each deal you close through a broker adds one, and each early listing you pass up takes one away. At {EARLY_FEES}, it shows you about half its listings {EARLY_WINDOW_M} months
+              before anyone else. A long time without a deal halves the count.
             </div>
             <div className="grid" style={{ gridTemplateColumns: "max-content 1fr" }}>
               {shops.map((sh) => {
@@ -718,8 +718,8 @@ function BrokerShops() {
                   <Row
                     key={sh.id}
                     k={sh.name}
-                    v={[`${deals} deal${deals === 1 ? "" : "s"}, ${ignored} offer${ignored === 1 ? "" : "s"} ignored`,
-                      sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more deal${more === 1 ? "" : "s"} for early listings`,
+                    v={[`${deals} deal${deals === 1 ? "" : "s"}, ${ignored} early listing${ignored === 1 ? "" : "s"} passed up`,
+                      sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more deal${more === 1 ? "" : "s"} to see listings early`,
                       ...(sh.faded ? ["halved, no recent deals"] : [])].join(" · ")}
                     strong={sh.score >= EARLY_FEES}
                   />
@@ -900,8 +900,8 @@ function BuyBoxEditor() {
       </label>
       {on && <button type="button" className="btn btn-sm" onClick={() => set({})}>Clear</button>}
       <span className="mkt-boxnote">
-        {on ? "Early offers that match stop the clock. Matching buildings are tagged A MATCH on For sale."
-          : "Early offers that match stop the clock. With nothing picked, every early offer you can afford does."}
+        {on ? "Offers and early listings that match, and that you can afford, stop the clock before they end. Matching buildings are tagged A MATCH on For sale."
+          : "Offers and early listings you can afford stop the clock before they end. Pick what you want, and only the ones that match do."}
       </span>
     </div>
   );

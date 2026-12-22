@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://b7h8jwb2crc81"
-path="res://.godot/imported/car_taxi.glb-6cb0d9ca85f614015dbc51e6e522a794.scn"
+path="res://.godot/imported/car_taxi.glb-4b47f1b425478a68512ba0cd4a15077d.scn"
 
 [deps]
 
-source_file="res://life/car_taxi.glb"
-dest_files=["res://.godot/imported/car_taxi.glb-6cb0d9ca85f614015dbc51e6e522a794.scn"]
+source_file="res://life/life/car_taxi.glb"
+dest_files=["res://.godot/imported/car_taxi.glb-4b47f1b425478a68512ba0cd4a15077d.scn"]
 
 [params]
 

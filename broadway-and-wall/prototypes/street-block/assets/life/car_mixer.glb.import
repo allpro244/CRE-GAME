@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://d4co2ne84pffx"
-path="res://.godot/imported/car_mixer.glb-f5fa43c72d031a622a47423feb8bae18.scn"
+path="res://.godot/imported/car_mixer.glb-5abfceecaf1b57bfc3a05e810b71b202.scn"
 
 [deps]
 
-source_file="res://life/car_mixer.glb"
-dest_files=["res://.godot/imported/car_mixer.glb-f5fa43c72d031a622a47423feb8bae18.scn"]
+source_file="res://life/life/car_mixer.glb"
+dest_files=["res://.godot/imported/car_mixer.glb-5abfceecaf1b57bfc3a05e810b71b202.scn"]
 
 [params]
 

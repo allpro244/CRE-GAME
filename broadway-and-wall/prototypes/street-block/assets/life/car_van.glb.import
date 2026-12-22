@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://fbgnyddn1pnj"
-path="res://.godot/imported/car_van.glb-6b6b829645180de3b1735cd157c0816c.scn"
+path="res://.godot/imported/car_van.glb-0c309754487b52908ad0e5fbab10935e.scn"
 
 [deps]
 
-source_file="res://life/car_van.glb"
-dest_files=["res://.godot/imported/car_van.glb-6b6b829645180de3b1735cd157c0816c.scn"]
+source_file="res://life/life/car_van.glb"
+dest_files=["res://.godot/imported/car_van.glb-0c309754487b52908ad0e5fbab10935e.scn"]
 
 [params]
 

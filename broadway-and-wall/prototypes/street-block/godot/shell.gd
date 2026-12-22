@@ -1083,6 +1083,7 @@ func _one_shot(out: String) -> void:
 	if life: life.signs.work(0)
 	if world:
 		world.rebuild_due_cells(false)
+		if world.streets: world.streets.settle()
 	for i in frames:
 		await get_tree().process_frame
 	# --- buildings step: never shoot from inside a building (world.eye_outside warns and nudges)

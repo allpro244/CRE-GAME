@@ -41,7 +41,7 @@ jobs:
     if: ${{ inputs.only }}
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 14
       matrix:
         command: ${{ fromJSON(inputs.only || '[""]') }}
     env:

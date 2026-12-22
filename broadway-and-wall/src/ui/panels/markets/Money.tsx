@@ -31,6 +31,7 @@ import { PRODUCTS } from "@/shared/debt";
 import { cityLoanBook } from "@/iface/gen/loanbook";
 import { LineChart } from "@/ui/Chart";
 import { derive } from "@/ui/derive";
+import { loanWordsLong } from "@/ui/panels/purchaseTerms";
 import { BankLink } from "@/ui/panels/BankProfile";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -101,7 +102,7 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
       <div className="mq-figs mn-figs">
         <Fig k="Base rate" v={`${e.indexRate.toFixed(2)}%`} sub={ago ? `${pts(e.indexRate - ago.indexRate)} in a year` : undefined} title="The 10-year Treasury rate. Fixed loan rates and cap rates move with it." />
         {e.rateRegime !== undefined && <Fig k="Long-run rate" v={`${e.rateRegime.toFixed(2)}%`} title="The level the base rate drifts back to over the years." />}
-        <Fig k="All loans in town" v={money(book.bal)} sub={`${book.n.toLocaleString()} loans`} title="What is still owed on every loan in town: mortgages, mezzanine loans, construction loans and credit lines." />
+        <Fig k="All loans in town" v={money(book.bal)} sub={`${book.n.toLocaleString()} loans`} title="What is still owed on every loan in town: mortgages, mezzanine loans, construction loans and lines of credit." />
         <Fig k="At risk" v={`${(book.bal > 0 ? book.watch / book.bal * 100 : 0).toFixed(1)}%`} sub="of what is owed" title="Loans still being paid that have broken one of their terms, so the lender is watching them or holding the building's cash." />
         <Fig k="In default" v={`${(book.bal > 0 ? book.dflt / book.bal * 100 : 0).toFixed(1)}%`} sub="of what is owed" bad={book.bal > 0 && book.dflt / book.bal > 0.03}
           title="Loans that are not being paid, or that fell due and were not repaid." />
@@ -131,16 +132,16 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
             <tr key={l.id} className={open ? "" : "mn-closed"} title={lenderBlurb(l.name)}>
               <th scope="row" className="mt-cls"><BankLink name={l.name} /></th>
               <td className="dim" title={KIND_NOTE[kindOf(l)]}>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
-              <td className="dim">{p ? `${Math.round(p.termM / 12)} years, ${p.floating ? "floating" : "fixed"} · ${p.amortYears > 0 ? `paid down over ${p.amortYears}` : "interest only"}` : "—"}</td>
+              <td className="dim" style={{ whiteSpace: "normal" }} title={p ? loanWordsLong(p) : undefined}>{p ? `${onIncome(p) ? "" : "land loan, "}${Math.round(p.termM / 12)} years, ${p.floating ? "floating" : "fixed"} · ${p.ioM >= p.termM ? "interest only" : `paid down over ${p.amortYears}`}${p.classes ? " · apartments only" : ""}` : "—"}</td>
               <td className="num">{ltv !== null ? `${Math.round(ltv * 100)}%` : "—"}</td>
-              <td className="num">{rate !== null ? `${rate.toFixed(2)}%` : "not lending"}</td>
+              <td className="num">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
               <td className={spClass[sp.word] ?? ""} title={sp.why}>{sp.word}</td>
               <td className="dim">{relWord(rel)}{l.yours > 0 ? ` · ${money(l.yours)} owed` : ""}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="mt-key">Today's rate for a full, stable building, with your relationship discount. Lowest first. The loan falls due at the end of its years, and what is left of it must be repaid then.</div>
+      <div className="mt-key">Today's rate for a full, stable building (a land loan: for a lot), with your relationship discount. Lowest first. The loan falls due at the end of its years, and what is left of it must be repaid then.</div>
 
       <div className="mt-k mn-h" title="What owners in town must repay or refinance, by the year their loan is due. Loans already past due are in the first bar. A tall bar means many owners will need a new loan that year.">
         Loans falling due, by year · {money(book.termBal)} in all

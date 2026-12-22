@@ -206,14 +206,14 @@ export function yourClass(game: GameState, parcels: ParcelTable) {
 
 function lendingNow(game: GameState) {
   return derive(game, "mt-lending", () => {
-    const quotes: { name: string; ltv: number; over: number }[] = [];
+    const quotes: { name: string; ltv: number; over: number; only: string }[] = [];
     for (const l of game.lenders ?? []) {
       if (l.failedM !== undefined || stayingPower(game, l).word === "closed") continue;
       const p = PRODUCTS.find((x) => x.lender === l.name && !x.mezz && onIncome(x));
       if (!p) continue;
       const bench = p.floating ? shortIndexOf(game.econ) : game.econ.indexRate;
       const rate = bankRatePct(bench, productSpread(game, p));
-      quotes.push({ name: l.name, ltv: statedLtv(game, p).ltv, over: rate - game.econ.indexRate });
+      quotes.push({ name: l.name, ltv: statedLtv(game, p).ltv, over: rate - game.econ.indexRate, only: p.classes ? ` (${p.classes.map((c) => SECTOR_LABEL[c as BuiltClass].toLowerCase()).join(", ")} only)` : "" });
     }
     if (!quotes.length) return null;
     const ltvs = quotes.map((x) => x.ltv), overs = quotes.map((x) => x.over).sort((a, b) => a - b);
@@ -265,7 +265,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
           lend ? `${Math.round(lend.lo * 100)}% to ${Math.round(lend.hi * 100)}%` : "no lenders",
           lend ? `rates ${lend.over.toFixed(1)} pts over base` : "—",
           lend ? "The most each lender offers today on a full, stable building, as a share of its value, and its rate over the base rate, before any discount for knowing you:\n"
-            + lend.quotes.map((x) => `${x.name}: ${Math.round(x.ltv * 100)}% of value, ${signed(x.over, 2)} points over base`).join("\n")
+            + lend.quotes.map((x) => `${x.name}${x.only}: ${Math.round(x.ltv * 100)}% of value, ${signed(x.over, 2)} points over base`).join("\n")
             : "No lender is offering mortgages today.",
           openBanks)}
         {cell("Jobs", `${(jobs / 1000).toFixed(1)}k`, jobsAgo ? `${signed((jobs / jobsAgo - 1) * 100, 1)}% in a year` : "—",
@@ -282,7 +282,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="num" colSpan={2} title="A year of a building's income divided by its price, and the change in a year. The bar shows today between the lowest and the highest on record."><Gloss term="cap rate">Cap rate</Gloss></th>
             <th className="num" title="The price of land for each sf you could build on it, at the middle lot.">Land</th>
             <th className="num" title="What a new building costs for each sf, with design, fees and a reserve, without the land.">Build cost</th>
-            <th className="num" title="What a new building earns a year on its whole cost, land included, less the cap rate. Above zero, building is worth more than it costs.">Yield over cap</th>
+            <th className="num" title="What a new building earns a year on its cost, land included, less the cap rate. The cost is before loan interest and leasing costs, which the Build desk also counts. Above zero, building is worth more than it costs.">Yield over cap</th>
             <th className="num" title="Space being built, as a share of all space.">Under construction</th>
             <th className="mt-you-h" title="A dot where you own buildings of this type.">Own</th>
           </tr>

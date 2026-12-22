@@ -183,7 +183,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
 
   // ---- debt
   const desks = (game.lenders ?? []).filter((l) => l.failedM === undefined && stayingPower(game, l).word !== "closed")
-    .map((l) => PRODUCTS.find((p) => p.lender === l.name && !p.mezz && onIncome(p)))
+    .map((l) => PRODUCTS.find((p) => p.lender === l.name && !p.mezz && onIncome(p) && (!p.classes || p.classes.includes(k))))
     .filter((p): p is NonNullable<typeof p> => !!p)
     .map((p) => ({ name: p.lender, ltv: statedLtv(game, p, k).ltv }));
   const book = derive(game, `mk-book-${k}`, () => {
@@ -226,7 +226,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
           { chart: <LineChart height={96} series={[
               { label: "asking", color: `var(--cls-${k})`, pts: tail.map((h) => h.rent?.[k] ?? ask) },
               { label: "market", color: "#7d8a96", dashed: true, pts: tail.map((h) => h.effRent?.[k] ?? h.rent?.[k] ?? ask) },
-            ]} yFmt={(v) => `$${v.toFixed(0)}`} xLabels={xl} xAt={xAt} />,
+            ]} yFmt={(v) => `$${v.toFixed(Number.isInteger(v) ? 0 : 2)}`} xLabels={xl} xAt={xAt} />,
             note: "Asking rent and market rent, $ a year per sf" },
         ]}>
         <Fig k="Asking rent" v={`$${ask.toFixed(2)}`} sub={BASIS_WORD[LEASE_BASIS[k].short] ?? LEASE_BASIS[k].short} title={`$ a year per sf, ${LEASE_BASIS[k].long}.${e.rentWhy?.[k] ? `\n${plain(e.rentWhy[k]!)}` : ""}`} />
@@ -239,7 +239,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Worth once let" v={`$${sp.value.toFixed(0)}`} sub="per sf of building"
           title={`What a new building is worth when it is let: $${net.toFixed(2)} net rent × ${((1 - avail) * 100).toFixed(1)}% let × the share of the floor you can rent out ÷ the ${cap.toFixed(2)}% cap rate.`} />
         <Fig k="Yield over cap" v={sp.spread === null ? "—" : `${signed(sp.spread, 1)} pts`} good={sp.spread !== null && Number(sp.spread.toFixed(1)) > 0}
-          sub={sp.yoc !== null ? `earns ${sp.yoc.toFixed(2)}% on cost` : undefined} title="What a new building earns a year on its whole cost, land included, less the cap rate. Above zero, building is worth more than it costs. Land prices are on the Land tab." />
+          sub={sp.yoc !== null ? `earns ${sp.yoc.toFixed(2)}% on cost` : undefined} title="What a new building earns a year on its cost, land included, less the cap rate. The cost is before loan interest and leasing costs, which the Build desk also counts. Above zero, building is worth more than it costs. Land prices are on the Land tab." />
         {starts !== null && <Fig k="Now going up" v={`${starts.toFixed(2)}%`} sub="on cost, when work began" title="What the builders of today's building sites expected to earn a year on their cost, land included, when work began." />}
         {charts && <div className="mq-inline-chart">
           <span className="mt-k">Asking rent against building cost</span>

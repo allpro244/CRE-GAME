@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e76821bbdefb6870",
+  "fnv": "188821f15152c686",
   "month": 1,
   "cash": 2505701,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1838, #1823, over #1822 and #1843 to #1845: a builder pays the bank for a lot it took back, banks sell only their own defaulted loans"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "caadbcf99e4af1f2",
+  "fnv": "14c52462891177b4",
   "month": 13,
   "cash": 1856821.045688703,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1838, #1823, over #1822 and #1843 to #1845: a builder pays the bank for a lot it took back, banks sell only their own defaulted loans"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "78edbd5a7b5b0c6b",
+  "fnv": "bd8972af4b7a0c2b",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1838, #1823, over #1822 and #1843 to #1845: a builder pays the bank for a lot it took back, banks sell only their own defaulted loans"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6d02e725a0dfb9f9",
+  "fnv": "071315fde0f0582b",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1837: the news, the firm logs and the reasons are in plain words; text only, no figure moves"
+  "why": "#1838, #1823, over #1822 and #1843 to #1845: a builder pays the bank for a lot it took back, banks sell only their own defaulted loans"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7c38142eccaf948d",
+  "fnv": "035f4a6ac9cff3ec",
   "month": 240,
   "cash": 137765.96632767236,
-  "why": "#1830: a rival's contract is signed and started on one sum, and keeps its site cost"
+  "why": "#1838, #1823, over #1822 and #1843 to #1845: a builder pays the bank for a lot it took back, banks sell only their own defaulted loans"
  }
 }

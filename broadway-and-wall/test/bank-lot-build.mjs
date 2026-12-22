@@ -17,7 +17,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 
 // each plan due to start, its lot taken back by a lender the month before
 let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
-let s = E.firstListings(E.newGame(11, parcels), parcels, bbls);
+let s = E.firstListings(E.newGame(5, parcels), parcels, bbls);
 for (let m = 0; m < 130; m++) {
   s = E.advanceMonth(s, parcels, bbls, adjacency);
   const plans = (s.cityPlans ?? []).filter((p) => p.breakM === s.month + 1 && !p.redev && p.firmId && !s.rivals.some((r) => r.bbls.includes(p.bbl)));

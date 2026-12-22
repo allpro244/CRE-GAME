@@ -5,19 +5,11 @@
 // industComp and surplus sheds sat soft for a century (real rent ≈ −2%/yr).
 //
 //   node test/industrial-exit.mjs
-import { fixtureEngine } from "./fixture-engine.mjs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await fixtureEngine();
-const { loadCity } = await import(join(HERE, "city.mjs"));
+import { nullTown } from "./qa/null-town.mjs";
 
 const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22,7").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 1200);
 
-const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-const keepAlive = (g) => (g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g);
 const med = (a) => {
   const b = [...a].filter(Number.isFinite).sort((x, y) => x - y);
   return b.length ? b[Math.floor((b.length - 1) / 2)] : NaN;
@@ -34,30 +26,22 @@ const check = (ok, msg) => {
 
 const rows = [];
 for (const seed of SEEDS) {
-  const parcels = structuredClone(P0);
-  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-  const r0 = g.econ.rentIdx.industrial;
-  const c0 = g.econ.cpi;
-  const s0 = g.econ.stock.industrial;
+  const { tables: { OPENING_VAC }, rows: town } = await nullTown(seed, HZ);
+  const open = town[0], end = town[HZ];
   let soft = 0, demSf = 0;
-  for (let m = 0; m < HZ; m++) {
-    const before = g.econ.stock.industrial;
-    g = keepAlive(E.advanceMonth(g, parcels, bbls, adjacency));
-    if (g.econ.stock.industrial < before - 1) demSf += before - g.econ.stock.industrial;
-    if ((g.econ.cityVac.industrial ?? 0) > E.OPENING_VAC.industrial) soft++;
+  for (let m = 1; m <= HZ; m++) {
+    const before = town[m - 1].stock.industrial, e = town[m];
+    if (e.stock.industrial < before - 1) demSf += before - e.stock.industrial;
+    if ((e.cityVac.industrial ?? 0) > OPENING_VAC.industrial) soft++;
   }
   const yrs = HZ / 12;
-  const ic = g.econ.industComp ?? 1;
-  const stockRatio = g.econ.stock.industrial / s0;
+  const ic = end.industComp;
+  const stockRatio = end.stock.industrial / open.stock.industrial;
   const row = {
     seed,
-    realInd: cagr(r0 / c0, g.econ.rentIdx.industrial / g.econ.cpi, yrs),
+    realInd: cagr(open.rentIdx.industrial / open.cpi, end.rentIdx.industrial / end.cpi, yrs),
     softPct: soft / HZ,
-    vacEnd: g.econ.cityVac.industrial,
-    vacMean: (() => {
-      // recomputed below only at end — use soft as the soft-share proxy
-      return g.econ.cityVac.industrial;
-    })(),
+    vacEnd: end.cityVac.industrial,
     stockRatio,
     demSf,
     ic,

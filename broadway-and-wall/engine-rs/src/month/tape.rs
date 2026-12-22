@@ -111,16 +111,13 @@ pub fn features(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: Option<
     )
 }
 
-/// value.ts rawMarketAppraisal on a deed that is not the player's (what the comps and the building's income say).
-pub fn raw_market_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: &'static str) -> f64 {
-    raw_market_appraisal_as(s, lp, rec, bbl, Some(grade))
-}
-/// rawMarketAppraisal with the grade the caller has, if any (none: the offering's, else the street's first read).
-pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
+/// value.ts rawMarketAppraisal on a deed that is not the player's (what the comps and the building's income say),
+/// with the grade and the condition index the caller has, if any (none: the offering's, else the street's first read).
+pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>, cond_idx: Option<f64>) -> f64 {
     if s.holdings.get(bbl).is_some() { panic!("not ported: value.ts ownedValueParts (a raw appraisal of the player's deed)"); }
     let d = if built(rec) { holding::disclosure_for(s, bbl) } else { None };
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| holding::initial_condition(rec));
-    let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
+    let idx = d.as_ref().and_then(|d| d.cond_idx).or(cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     match &d {
         None => value::asset_value(lp, rec, &s.econ, cond, Some(idx)),
         Some(d) => {
@@ -134,7 +131,7 @@ pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, b
 
 /// value.ts marketAppraisal on a deed that is not the player's: the raw appraisal checked against what buyers pay.
 pub fn market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, grade: Option<&'static str>) -> f64 {
-    raw_market_appraisal_as(s, lp, rec, bbl, grade) * super::mark::market_adj(s, rec)
+    raw_market_appraisal_as(s, lp, rec, bbl, grade, None) * super::mark::market_adj(s, rec)
 }
 
 /// propmarket.ts impliedCap: the going-in cap a price implies on the appraisers' own read of the building.
@@ -146,7 +143,7 @@ pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, pr
     let idx = cond_idx.or_else(|| s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0)).unwrap_or_else(|| deed_idx(s, rec, cond));
     let income = value::income_value_as_is(lp, rec, e, cond, Some(idx));
     if !(income > lp.value(rec) * 1.02) { return None; }
-    let mv = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, bbl, cond));
+    let mv = own_mv.unwrap_or_else(|| raw_market_appraisal_as(s, lp, rec, bbl, Some(cond), cond_idx));
     if !(mv > 0.0) { return None; }
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let cap = value::cap_rate_for(rec, e, cond, Some(idx)) / 100.0;
@@ -173,7 +170,7 @@ pub fn income_plan(plan: &str) -> bool { matches!(plan, "hold" | "lease_up_hold"
 #[allow(clippy::too_many_arguments)]
 pub fn print_trade(s: &mut GameState, lp: &LandPx, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, cond: &'static str,
     distress: bool, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) {
-    let Some(r) = print_trade_read(s, lp, rec, price, cond, distress, off_market, plan, own_mv) else { return };
+    let Some(r) = print_trade_read(s, lp, rec, price, cond, None, distress, off_market, plan, own_mv) else { return };
     print_trade_write(s, &r, rec, price, buyer, seller, cond, distress, off_market);
 }
 /// What print_trade reads before it writes anything (the only reads of the land price `lp`): the implied cap, and
@@ -181,17 +178,18 @@ pub fn print_trade(s: &mut GameState, lp: &LandPx, rec: &ParcelRecord, price: f6
 #[derive(Clone, Copy)]
 pub struct TradeRead { c: f64, raw: Option<f64>, li_why: Option<f64>, forced: bool, cond_idx: Option<f64> }
 /// print_trade's reads, on the state as it stands (None: no print). A caller with a land price on the state's own
-/// econ reads here and lets the price go before print_trade_write writes (comps.rs record_comp_own).
-pub fn print_trade_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, price: f64, cond: &'static str,
+/// econ reads here and lets the price go before print_trade_write writes (comps.rs record_comp_own). `sold_at` is the
+/// index the building was sold in, for a sale with no offering on the tape to say it.
+pub fn print_trade_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, price: f64, cond: &'static str, sold_at: Option<f64>,
     distress: bool, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) -> Option<TradeRead> {
     if !built(rec) { return None; }
     if plan.is_some_and(|p| !income_plan(p)) { return None; }
     let li = s.listings.iter().find(|l| l.bbl == rec.bbl);
     let li_why = li.and_then(|l| l.whyId).map(|v| v.0);
     let forced = li.and_then(|l| l.reason).is_some_and(|r| r.as_str() != "voluntary");
-    let cond_idx = li.and_then(|l| l.condIdx).or_else(|| s.holdings.get(&rec.bbl).and_then(|h| h.condIdx)).map(|v| v.0);
+    let cond_idx = li.and_then(|l| l.condIdx).or_else(|| s.holdings.get(&rec.bbl).and_then(|h| h.condIdx)).map(|v| v.0).or(sold_at);
     let c = implied_cap(s, lp, rec, &rec.bbl, price, cond, cond_idx, own_mv)?;
-    let raw = if !distress && !off_market && !forced { Some(own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, &rec.bbl, cond))) } else { None };
+    let raw = if !distress && !off_market && !forced { Some(own_mv.unwrap_or_else(|| raw_market_appraisal_as(s, lp, rec, &rec.bbl, Some(cond), cond_idx))) } else { None };
     Some(TradeRead { c, raw, li_why, forced, cond_idx })
 }
 /// print_trade's writes, from its reads.

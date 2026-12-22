@@ -256,7 +256,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
             let mut dv = DeskViews::new(p);
             Some(credit::owned_value(n, &mut dv, &rec, &h))
         } else { None };
-        crate::month::comps::record_comp_own(n, &rec, price, &short, &seller, distress, Some(cond), off_market, None, own_mv);
+        crate::month::comps::record_comp_own(n, &rec, price, &short, &seller, distress, Some(cond), holding.condIdx.map(|v| v.0), off_market, None, own_mv);
     }
     Ok(next)
 }

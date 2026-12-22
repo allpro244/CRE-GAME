@@ -496,7 +496,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     }
     if took.is_none() {
         let short = super::privatecredit::firm_short(s);
-        super::comps::record_comp(s, &rec, price, offer.from.as_deref().unwrap_or("a buyer"), &short, false, Some(h.condition.as_str()), false, None);
+        super::comps::record_comp(s, &rec, price, offer.from.as_deref().unwrap_or("a buyer"), &short, false, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), false, None);
         super::sale::note_register_buy(s, bbl, price, "player");
     }
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }

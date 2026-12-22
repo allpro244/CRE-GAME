@@ -493,7 +493,7 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
         let hn = s.holdings.get(bbl).unwrap().clone();
         Some(cr::owned_value(s, dv, &rec, &hn))
     } else { None };
-    super::comps::record_comp_own(s, &rec, round(bal), &w.lender, &me, true, Some(h.condition.as_str()), false, None, own_mv);
+    super::comps::record_comp_own(s, &rec, round(bal), &w.lender, &me, true, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), false, None, own_mv);
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { super::auction::transfer_ground_lease_off_book(s, bbl); }
     let dep = super::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     super::signing::move_deposit(s, bbl, -dep);

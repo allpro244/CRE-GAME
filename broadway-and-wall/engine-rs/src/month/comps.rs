@@ -31,17 +31,18 @@ pub fn land_evidence_weight(c: &Comp2, e: &Econ) -> f64 {
 }
 
 /// comps.ts recordComp: a closed sale on the deed's history, the comps sheet, the tape it prints on and the
-/// sales tape. `condition` is the seller's grade where it says; `plan` the buyer's plan where a firm says.
+/// sales tape. `condition` and `cond_idx` are the grade and the index the building was sold in, where the seller has
+/// them: read before its record of the deed goes. `plan` is the buyer's plan where a firm says.
 #[allow(clippy::too_many_arguments)]
 pub fn record_comp(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, distress: bool,
-    condition: Option<&'static str>, off_market: bool, plan: Option<&str>) {
-    record_comp_own(s, rec, price, buyer, seller, distress, condition, off_market, plan, None)
+    condition: Option<&'static str>, cond_idx: Option<f64>, off_market: bool, plan: Option<&str>) {
+    record_comp_own(s, rec, price, buyer, seller, distress, condition, cond_idx, off_market, plan, None)
 }
 /// recordComp on a deed that is the player's when it prints: `own_mv` is its own mark (value.ts ownedValueParts,
 /// credit.rs `owned_value`), which the tape's raw appraisal reads in place of the street's.
 #[allow(clippy::too_many_arguments)]
 pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer: &str, seller: &str, distress: bool,
-    condition: Option<&'static str>, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) {
+    condition: Option<&'static str>, cond_idx: Option<f64>, off_market: bool, plan: Option<&str>, own_mv: Option<f64>) {
     if price <= 0.0 { return; }
     firmops::record_property_event(s, &rec.bbl, PropertyEvent {
         m: s.month, kind: PropertyEventKind::Trade, r#use: None, sf: None, floors: None,
@@ -60,12 +61,12 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     let noi = if !built { 0.0 } else {
         match s.holdings.get(&rec.bbl) {
             Some(h) => {
-                let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|v| v.0), cond: Some(condition.unwrap_or(h.condition.as_str())), cond_idx: None, res_rent_psf: None };
+                let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|v| v.0), cond: Some(condition.unwrap_or(h.condition.as_str())), cond_idx, res_rent_psf: None };
                 holding::holding_noi_yr(rec, &e, &holding::as_if_owned(s, &rec.bbl, price, &d, rec), s.month.0)
             }
             None => match holding::disclosure_for(s, &rec.bbl) {
                 Some(d) => holding::holding_noi_yr(rec, &e, &holding::as_if_owned(s, &rec.bbl, price, &d, rec), s.month.0),
-                None => super::dealview::noi_after_tax_yr(rec, &e, cond, price),
+                None => super::dealview::noi_after_tax_yr_at(rec, &e, cond, cond_idx, price),
             },
         }
     };
@@ -82,12 +83,12 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
         mark: if built { None } else { or_undef(lp.psf(rec)) },
         forced: if forced { Some(true) } else { None },
         inc,
-        mv: if built { Some(JsNum(round(value::asset_value(&lp, rec, &e, cond, None)))) } else { None },
+        mv: if built { Some(JsNum(round(value::asset_value(&lp, rec, &e, cond, cond_idx)))) } else { None },
         capAt: if built { Some(JsNum(fixed(e.capRate.get(rec.class.as_str()).map_or(0.0, |v| v.0), 3))) } else { None },
     };
     s.comps.as_mut().unwrap().push(comp.clone());
     // the print's reads (its land price is this econ's), then, the econ let go, its writes
-    let trade = if built { tape::print_trade_read(s, &lp, rec, price, cond, distress, off_market, plan, own_mv) } else { None };
+    let trade = if built { tape::print_trade_read(s, &lp, rec, price, cond, cond_idx, distress, off_market, plan, own_mv) } else { None };
     let land_at = if built { None } else { Some((price * land_evidence_adj(&comp, e), land_evidence_weight(&comp, e))) };
     drop(lp);
     if let Some(r) = trade { tape::print_trade_write(s, &r, rec, price, buyer, seller, cond, distress, off_market); }

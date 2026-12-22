@@ -258,7 +258,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P) -> Outcome {
             let mut dv = DeskViews::new(p);
             Some(crate::month::credit::owned_value(s, &mut dv, &rec, &h))
         } else { None };
-        crate::month::comps::record_comp_own(s, &rec, leg.price, &bid.name, &seller, false, Some(h.condition.as_str()), false, None, own_mv);
+        crate::month::comps::record_comp_own(s, &rec, leg.price, &bid.name, &seller, false, Some(h.condition.as_str()), h.condIdx.map(|v| v.0), false, None, own_mv);
         if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { crate::month::groundlease::transfer_off_book(s, bbl); }
         { let d = s.holdings.get(bbl).map_or(0.0, crate::month::deedexit::deposits_on); crate::month::signing::move_deposit(s, bbl, -d); }
         let kids: Vec<String> = s.merged.as_ref().map_or(Vec::new(), |m| m.0.iter().filter(|(_, par)| par.as_str() == bbl).map(|(c, _)| c.clone()).collect());

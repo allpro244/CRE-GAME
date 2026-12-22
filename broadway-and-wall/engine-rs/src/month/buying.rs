@@ -234,9 +234,8 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     take_conveyed_cond(s, bi, rec, q0);
     let was_distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
     let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.unwrap_or("a private owner").to_string() };
-    let grade = seller.map(|si| mark::asset_grade(&s.rivals[si], rec));
     let buyer_name = s.rivals[bi].name.clone();
-    comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
+    comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, q0.map(holding::cond_grade), q0, off_market, intent);
     let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };
     let how = if was_distress { " — a distress sale" } else if off_market { " — never listed" } else { "" };
     let id = s.rivals[bi].id.clone();

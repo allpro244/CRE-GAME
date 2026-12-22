@@ -299,7 +299,7 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
         let h = s.holdings.get(&n.bbl).unwrap().clone();
         Some(super::credit::owned_value(s, dv, &rec, &h))
     } else { None };
-    super::comps::record_comp_own(s, &rec, mark, &me, &n.obligor, true, Some("worn"), false, None, own_mv);
+    super::comps::record_comp_own(s, &rec, mark, &me, &n.obligor, true, Some("worn"), None, false, None, own_mv);
     let h = s.holdings.get(&n.bbl).unwrap();
     let leased: f64 = h.tenants.iter().map(|t| t.sf.0).sum();
     let built = rec.bldgArea.0 > 0.0;
@@ -359,7 +359,7 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             s.rivals[from].cash = JsNum(s.rivals[from].cash.0 + surplus);   // the surplus is the old owner's
             s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
             let (tn, fname, toname) = (s.rivals[t].name.clone(), s.rivals[from].name.clone(), s.rivals[to].name.clone());
-            super::comps::record_comp(s, &rec, price, &tn, &fname, true, Some("worn"), false, None);
+            super::comps::record_comp(s, &rec, price, &tn, &fname, true, Some("worn"), None, false, None);
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, bbl: None, why: None, lease: None,
                 text: format!("{} took {} on the steps at {}, over the {} {} was owed on the loan it bought. {} is repaid; {} goes to {}.",
                     tn, rec.address, money(price), money(face), toname, toname, money(surplus), fname) });

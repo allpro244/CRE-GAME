@@ -2345,7 +2345,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let cond = [None, Some("worn"), Some("good"), Some("standard")][j % 4];
                 let plan = [None, Some("hold"), Some("build"), Some("lease_up_sell"), Some("reposition")][j % 5];
                 out.push(comps::seller_key_of(s, p, b));
-                comps::record_comp(s, &rec, price, &format!("buyer{j}"), &format!("seller{j}"), j % 3 == 1, cond, j % 5 == 2, plan);
+                comps::record_comp(s, &rec, price, &format!("buyer{j}"), &format!("seller{j}"), j % 3 == 1, cond, None, j % 5 == 2, plan);
                 comps::note_concession(s, &format!("firm:x{}", j % 3), base, price);
             }
             ret(&out)

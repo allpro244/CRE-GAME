@@ -50,6 +50,7 @@ export interface Comp {
      * buildings only (2026-10-16). The cap-rate index follows where the
      * market's sales actually clear (market.ts): a print under the model's
      * value is the market saying yields are higher than the index thinks.
+     * Struck at the condition the building was sold in, not its age's.
      */
     mv?: number;
     capAt?: number;

@@ -62,7 +62,8 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
             if let Some(k) = s.listings.iter().rposition(|l| l.bbl == rec.bbl && l.listedM.0 == m && l.distress == Some(true) && l.ask.0 == px) { s.listings.remove(k); }
             return Some(s.rivals[i].name.clone());
         }
-        comps::record_comp(s, rec, px, creditors, seller, true, cond, false, None);
+        let q = super::buying::conveyed_cond_idx(s, rec);
+        comps::record_comp(s, rec, px, creditors, seller, true, cond, Some(q), false, None);
         return None;
     }
     let ask = super::streetloans::reo_ask(mark);
@@ -237,7 +238,7 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
             let reo = match &mortgagee { Some(mg) if lien > 0.0 && !mg.is_empty() => Some(Reo { lender: mg.clone(), loan_basis: min(round(pick_v), lien), reo_loss: senior_charged, share: Some(share) }), _ => None };
             fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, "your creditors", Some(cond), pick_v, reo.as_ref());
         }
-        None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None),
+        None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), ph.condIdx.map(|v| v.0), false, None),
     }
     super::playerexit::mark_sponsor(s, if you_pay > 0.0 { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, &rec.address, if you_pay > 0.0 { you_pay } else { shortfall });
     s.lois.retain(|l| l.bbl != pick);

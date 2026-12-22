@@ -30,7 +30,7 @@ export default function MapRail() {
         className="map-rail-toggle"
         onClick={toggle}
         aria-expanded={!shut}
-        title={shut ? "Show the docket, city and cycle cards" : "Hide the cards and see the whole map"}
+        title={shut ? "Show the cards: what is on your desk, the city and the market" : "Hide the cards and see the whole map"}
       >
         <span aria-hidden="true">{shut ? "▸" : "◂"}</span>
         <span className="map-rail-toggle-label">{shut ? "Desk & city" : "Hide"}</span>

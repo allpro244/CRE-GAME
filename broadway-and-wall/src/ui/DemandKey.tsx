@@ -25,10 +25,10 @@ export default function DemandKey() {
   const stops = scale.map(({ color }, i) => `${color} ${100 * (i + 0.5) / scale.length}%`);
   const background = scale.length === 1 ? scale[0].color : `linear-gradient(to right, ${stops.join(", ")})`;
   return (
-    <div className="map-key" role="note" aria-label="Demand lens key">
+    <div className="map-key" role="note" aria-label="What the demand colours mean">
       <div className="map-key-head">
-        <span><b>Demand</b>{scale.length > 2 && " · rank and score in this town"}</span>
-        {hasStations && <label title="Show street routes and hover over a station for its lines and relative transit weight">
+        <span><b>Demand</b>{scale.length > 2 && " · score out of 100, ranked against this city"}</span>
+        {hasStations && <label title="Show the train and bus routes. Point at a station to see its lines and how much it counts.">
           <input type="checkbox" checked={showTransit}
             onChange={e => useStore.setState({ demandTransit: e.target.checked })} />
           Transit lines

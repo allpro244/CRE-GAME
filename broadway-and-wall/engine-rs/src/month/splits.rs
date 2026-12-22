@@ -182,7 +182,7 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
         return Ok(());
     }
     if s.developments.get(&parent).is_some() || h.sale.is_some() || s.facility.as_ref().is_some_and(|f| f.bbls.contains(&parent)) {
-        lapse(s, i, "the lot was committed elsewhere before recording", true);
+        lapse(s, i, "the lot was built on, listed or pledged before the split was recorded", true);
         return Ok(());
     }
     let built_now = lots::with_parcels(|p| {
@@ -191,7 +191,7 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
     });
     let n_pieces = sp(s, i).pieces.len();
     if !sp(s, i).pieces.iter().any(|pc| pc.bbl == parent) || (built_now && n_pieces < 2) {
-        lapse(s, i, "the recipe no longer fits the deed", true);
+        lapse(s, i, "the planned lots no longer fit the land", true);
         return Ok(());
     }
     let id = sp(s, i).id.0;
@@ -293,7 +293,7 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
     if !truthy(&sp(s, i).by) {
         let kids: Vec<String> = recs.iter().filter(|r| r.bbl != parent).map(|r| r.address.clone()).collect();
         let each: Vec<String> = out.iter().map(|v| super::demand::money(*v)).collect();
-        news(s, "deal", format!("Recorded: {p_addr} is {n} lots — {} are deeds of their own. Each is worth {} on today's market.", kids.join(", "), each.join(" / ")));
+        news(s, "deal", format!("Recorded: {p_addr} is now {n} lots. New deeds: {}. The lots are worth {} on today's market.", kids.join(", "), each.join(" / ")));
     }
     Ok(())
 }
@@ -341,7 +341,7 @@ pub fn tick_splits(s: &mut GameState) -> Vec<String> {
                 let m = s.month;
                 s.splitRefusedM.get_or_insert_with(JsMap::new).set(&parent, m);
                 let by = truthy(&sp(s, i).by);
-                lapse(s, i, "the board refused the plat", !by);
+                lapse(s, i, "the board refused it", !by);
                 continue;
             }
         }
@@ -362,7 +362,7 @@ pub fn tick_splits(s: &mut GameState) -> Vec<String> {
             spm(s, i).done = None;
             let id = sp(s, i).id.0;
             if s.cutOrder.as_ref().and_then(|c| c.last()).is_some_and(|c| *c == format!("s:{}", ns(id))) { s.cutOrder.as_mut().unwrap().pop(); }
-            lapse(s, i, &format!("the lender's release payment of {} was not there in cash", super::demand::money(due)), true);
+            lapse(s, i, &format!("you did not have the lender's release payment of {} in cash", super::demand::money(due)), true);
         }
     }
     added

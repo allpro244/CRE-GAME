@@ -239,8 +239,8 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         return_capital(s, &mut r, memo);
         r.failedM = Some(s.month);
         r.endReason = Some(RivalEndReason::WoundUp);
-        milestone(s, &mut r, "Closed its office: nothing on the book, no scheme under way, and not enough in the account to keep paying for it".into());
-        news(s, NewsItemKind::Event, format!("{} has wound up. Nothing on the book and no scheme under way; the partners closed the office.", r.name));
+        milestone(s, &mut r, "Closed its office: no buildings, no scheme under way, and not enough in the account to keep paying for it".into());
+        news(s, NewsItemKind::Event, format!("{} has wound up. No buildings and no scheme under way; the partners closed the office.", r.name));
         s.rivals[i] = r;
         return false;
     }

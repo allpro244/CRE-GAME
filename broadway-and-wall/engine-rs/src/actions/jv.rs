@@ -38,20 +38,20 @@ fn pledged(s: &GameState, bbl: &str) -> bool { s.facility.as_ref().is_some_and(|
 fn site_share_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, share: f64) -> Result<(f64, f64, f64, f64), String> {
     let Some(h) = s.holdings.get(bbl).cloned() else { return Err("You don't own that.".into()) };
     if !(share > 0.0 && share <= 1.0) { return Err("The fund's share is between 0 and 100%.".into()); }
-    let Some(f) = s.fund.as_ref().and_then(|f| f.val()).cloned() else { return Err("Your fund is not investing — it cannot take a share of a new job.".into()) };
-    if f.settled == Some(true) || s.month.0 > f.investEndM.0 { return Err("Your fund is not investing — it cannot take a share of a new job.".into()); }
+    let Some(f) = s.fund.as_ref().and_then(|f| f.val()).cloned() else { return Err("You have no fund that can still buy, so none can take a share of this job.".into()) };
+    if f.settled == Some(true) || s.month.0 > f.investEndM.0 { return Err("You have no fund that can still buy, so none can take a share of this job.".into()); }
     if h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) {
-        return Err("The fund is in this deed already; its share was set when it bought in.".into());
+        return Err("The fund already has a share here, set when it bought in.".into());
     }
     if h.jv.is_some() { return Err("There is a partner in it already.".into()); }
-    if s.syndications.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Err("It is syndicated already.".into()); }
-    if pledged(s, bbl) { return Err("Pledged to your facility — release it there first.".into()); }
-    if s.developments.get(bbl).is_some() { return Err("Construction is already underway; the split is set at the groundbreak.".into()); }
-    if !h.tenants.is_empty() { return Err("The fund buys into a site, not a let building — buy it into the fund at the purchase.".into()); }
+    if s.syndications.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Err("It already has outside investors.".into()); }
+    if pledged(s, bbl) { return Err("This building is pledged to your portfolio facility. Release it there first.".into()); }
+    if s.developments.get(bbl).is_some() { return Err("Construction has started. The fund's share is set before you break ground.".into()); }
+    if !h.tenants.is_empty() { return Err("The fund can buy into a site, not a building with tenants. To put a let building in the fund, choose the fund's share when you buy it.".into()); }
     let equity = max(0.0, round(equity_of(s, dv, p, snap, &h)));
     let price = round(equity * share);
     if f.cash.0 + f.uncalled.0 < price {
-        return Err(format!("The fund's {}% of the site is ${} — more than its cash and uncalled commitments.", pct(share), loc(price)));
+        return Err(format!("The fund's {}% of the site costs ${}. It has ${}, counting what its investors have promised.", pct(share), loc(price), loc(max(0.0, round(f.cash.0 + f.uncalled.0)))));
     }
     let tax = share_tax(&h, share, price);
     let call = max(0.0, min(f.uncalled.0, price - f.cash.0));
@@ -101,7 +101,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             "buyOutPartner" => {
                 let Some(h0) = s.holdings.get(&bbl).cloned().filter(|h| h.jv.is_some()) else { return Outcome::err("There is no partner in it.") };
                 let cost = buyout_cost(s, &mut dv, p, &mut snap, &h0);
-                if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Outcome::err(format!("Partner buyout costs ${}; not enough cash or line.", loc(cost))); }
+                if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Outcome::err(format!("Buying out the partner costs ${}, more than your cash and line of credit.", loc(cost))); }
                 s.monthReserve = None;
                 credit::loc_memo_clear();
                 let paid = credit::fund_cash_need(s, &mut dv, p, &mut snap, cost, true);
@@ -148,7 +148,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 if share >= 1.0 { h.fundOwned = Some(true); } else { h.fundShare = Some(JsNum(share)); }
                 deedexit::pool_deed_ledger(s, &bbl);
                 let addr = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address) };
-                let text = format!("Your fund bought {}% of the site at {addr} for ${}, at the mark — it builds alongside you pari passu.{}",
+                let text = format!("Your fund bought {}% of the site at {addr} for ${}, its share of the appraised value less debt. It pays and earns alongside you in the same proportion.{}",
                     pct(share), loc(price), if tax > 0.0 { format!(" ${} of tax on your gain.", loc(tax)) } else { String::new() });
                 let n = deal(s, text);
                 s.news.insert(0, n);

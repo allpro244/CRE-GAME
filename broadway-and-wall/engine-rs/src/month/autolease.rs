@@ -231,7 +231,7 @@ fn auto_pass(s: &mut GameState, l: &LOI, rec: &ParcelRecord, why: &str) {
     let e = entry(s, &l.bbl, AutoLeaseEntryV::Passed, l.sf.0);
     log_auto(s, e);
     remove_loi(s, l.id.0);
-    news(s, NewsItemKind::Info, format!("{AUTO_WHO} passed on {} at {} — {}.", l.name, rec.address, why));
+    news(s, NewsItemKind::Info, format!("{AUTO_WHO} passed on {} at {}: {}.", l.name, rec.address, why));
 }
 /// autoWhy
 fn auto_why(ne: f64, r: &AutoAccept) -> String {
@@ -262,7 +262,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
         e.deal = Some(JsNum(deal));
         e.floor = if rule.ask_ne > 0.0 { Some(JsNum(rule.accept_ne / rule.ask_ne)) } else { None };
         log_auto(s, e);
-        let text = format!("{AUTO_WHO} agreed a pre-lease with {} at {} (under construction, delivers {}): {} sf at ${}/sf from delivery — nets {}% of your ask.",
+        let text = format!("{AUTO_WHO} agreed a pre-lease with {} at {} (under construction, opens {}): {} sf at ${}/sf from opening. It nets {}% of your ask.",
             l.name, rec.address, month_label(l.deliverM.map_or(s.month.0, |v| v.0)), to_locale_string(round(l.sf.0)), to_fixed(l.rentPsf.0, 2), number_to_string(round(deal * 100.0)));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: Some(l.bbl.clone()), why: None, lease: None });
         return true;
@@ -298,7 +298,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
         + &if l.tiPsf.0 > 0.0 { format!(", ${}/sf fit-out", number_to_string(round(l.tiPsf.0))) } else { String::new() }
         + &if l.freeM.0 > 0.0 { format!(", {} mo free", number_to_string(l.freeM.0)) } else { String::new() }
         + if kind_s == "renewal" { " (renewal)" } else if kind_s == "expansion" { " (expansion)" } else { "" }
-        + &format!(" — nets {}% of your ask.", number_to_string(round(deal * 100.0)));
+        + &format!(". It nets {}% of your ask.", number_to_string(round(deal * 100.0)));
     s.news.insert(0, NewsItem {
         q: s.month, kind: NewsItemKind::Deal, text, bbl: Some(hb.clone()), why: None,
         lease: Some(NewsItemLease { name: l.name.clone(), address: rec.address.clone(), sf: JsNum(round(l.sf.0)), rentPsf: l.rentPsf, termM: l.termM, freeM: l.freeM, tiPsf: l.tiPsf, kind: Some(kind_s.to_string()) }),
@@ -354,7 +354,7 @@ pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Hold
 /// answerAsk: grant or decline a tenant's relief or give-back ask. Err leaves the state as TS's caller does: unchanged.
 pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, id: f64, grant: bool) -> Result<(), String> {
     let Some(a) = s.asks.as_ref().and_then(|v| v.iter().find(|x| x.id.0 == id)).cloned() else { return Err("That request has expired.".into()) };
-    if s.holdings.get(&a.bbl).is_some_and(|h| h.groundLeased == Some(true)) { return Err("The ground lessee leases that building; the request is theirs to answer.".into()); }
+    if s.holdings.get(&a.bbl).is_some_and(|h| h.groundLeased == Some(true)) { return Err("The tenant who leases your land runs that building, so the request is theirs to answer.".into()); }
     let asks = s.asks.as_mut().unwrap();
     asks.retain(|x| x.id.0 != id);
     if asks.is_empty() { s.asks = None; }
@@ -367,7 +367,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         if !grant {
             let t = &mut s.holdings.get_mut(&bbl).unwrap().tenants[ti];
             t.strainedM = Some(JsNum(month));
-            let text = format!("Surrender declined · {} · {}. Lease on all {}k sf runs to {}.", t.name, rec.address, to_fixed(t.sf.0 / 1000.0, 1), month_label(t.endM.0));
+            let text = format!("Request to hand back space declined · {} · {}. Lease on all {}k sf runs to {}.", t.name, rec.address, to_fixed(t.sf.0 / 1000.0, 1), month_label(t.endM.0));
             news(s, NewsItemKind::Info, text);
             return Ok(());
         }
@@ -375,7 +375,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         let freed = min(a.giveSf.map_or(0.0, |v| v.0), t.sf.0 - 1.0);
         if freed <= 0.0 { return Err("No space to take back.".into()); }
         let legal = max(8_000.0, round(t.rentPsf.0 * freed * 0.01));
-        if credit::fundable_now(s, dv, p, snap, true) < legal { return Err(format!("Surrender legal costs ${}K; not enough cash.", to_fixed(legal / 1000.0, 0))); }
+        if credit::fundable_now(s, dv, p, snap, true) < legal { return Err(format!("Taking the space back costs ${}K in legal fees. You can raise ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_now(s, dv, p, snap, true) / 1000.0, 0))); }
         credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
         let use_ = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
@@ -397,7 +397,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
             signing::move_deposit(s, &bbl, -(held - dep));
         }
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
-        let text = format!("Surrender signed at {}: {} hands back {}k sf and keeps {}k at ${}/sf. Returned space goes to make-ready.",
+        let text = format!("Space returned at {}: {} hands back {}k sf and keeps {}k at ${}/sf. The returned space must be made ready before it can be let again.",
             rec.address, t.name, to_fixed(freed / 1000.0, 1), to_fixed(t.sf.0 / 1000.0, 1), to_fixed(t.rentPsf.0, 0));
         news(s, NewsItemKind::Deal, text);
         return Ok(());
@@ -405,12 +405,12 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
     if !grant {
         let t = &mut s.holdings.get_mut(&bbl).unwrap().tenants[ti];
         t.strainedM = Some(JsNum(month));
-        let text = format!("Relief declined · {} · {}. Rent stays ${}/sf to {}; elevated default risk.", t.name, rec.address, to_fixed(t.rentPsf.0, 2), month_label(t.endM.0));
+        let text = format!("Relief declined · {} · {}. Rent stays ${}/sf to {}; they are more likely to default.", t.name, rec.address, to_fixed(t.rentPsf.0, 2), month_label(t.endM.0));
         news(s, NewsItemKind::Info, text);
         return Ok(());
     }
     let legal = max(8_000.0, round(a.askPsf.0 * a.sf.0 * 0.01));
-    if credit::fundable_now(s, dv, p, snap, true) < legal { return Err(format!("Amendment legal costs ${}K; not enough cash.", to_fixed(legal / 1000.0, 0))); }
+    if credit::fundable_now(s, dv, p, snap, true) < legal { return Err(format!("Changing the lease costs ${}K in legal fees. You can raise ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_now(s, dv, p, snap, true) / 1000.0, 0))); }
     credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
     let h = s.holdings.get_mut(&bbl).unwrap();
     let old = h.tenants[ti].rentPsf.0;
@@ -474,8 +474,8 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
                 let hb = s.holdings.get(&bbl).unwrap().bbl.clone();
                 let e = entry(s, &hb, AutoLeaseEntryV::Referred, mine.sf.0);
                 log_auto(s, e);
-                let text = format!("{AUTO_WHO} referred {} at {} to you — ", mine.name, rec.address)
-                    + &if major { format!("{} sf major lease needs owner approval.", to_locale_string(round(mine.sf.0))) }
+                let text = format!("{AUTO_WHO} referred {} at {} to you: ", mine.name, rec.address)
+                    + &if major { format!("{} sf is a major lease, so it needs your approval.", to_locale_string(round(mine.sf.0))) }
                        else { format!("{} sf is over your {} sf auto-lease limit.", to_locale_string(round(mine.sf.0)), to_locale_string(caps.max_sf.unwrap())) };
                 news(s, NewsItemKind::Warn, text);
                 if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == mine.id.0) { *o = mine; }
@@ -489,10 +489,10 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
                 let prefix: &str = $prefix;
                 if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
                 else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
-                else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line cannot cover the fit-out and commission"); }
+                else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "your cash and line of credit cannot cover the fit-out and commission"); }
             }} }
             let countered_stage = mine.stage == Some(LOIStage::Countered);
-            if clears!(&mine) || countered_stage { settle!(if countered_stage { "on their final, " } else { "" }); break 'one; }
+            if clears!(&mine) || countered_stage { settle!(if countered_stage { "on their final offer, " } else { "" }); break 'one; }
             if mine.countered == Some(true) { break 'one; }
             let market = loi_market(s, &rec, &bbl, &mine);
             let (lim_free, lim_ti) = auto_cap_limits(&caps, &mine);
@@ -519,7 +519,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
                 news(s, NewsItemKind::Info, text);
                 break 'one;
             }
-        settle!(if outcome == "took" { "" } else { "on their counter-back, " });
+        settle!(if outcome == "took" { "" } else { "on their counter, " });
         }
         match real { Some(Some(h)) => s.holdings.set(&bbl, h), Some(None) => { s.holdings.remove(&bbl); } None => {} }
     }

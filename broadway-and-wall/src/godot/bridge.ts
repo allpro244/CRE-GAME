@@ -20,6 +20,7 @@ import { landmarks } from "./landmarks";
 import { projection, type Proj } from "./projection";
 import { cityVisualState } from "@/map/cityVisuals";
 import { selMessage } from "./selMessage";
+import { afterPaint } from "@/ui/afterPaint";
 import { watchDeskFits } from "@/ui/deskMeasure";
 import { setCityBuildSource, type CityBuildState } from "@/ui/cityBuild";
 import { ownedMessage } from "./ownedMessage";
@@ -411,7 +412,19 @@ export function startGodotBridge() {
   useStore.subscribe((s, p) => benchTime("sync(all)", () => sync(s, p)));
   // the engine's answers land after the lens was painted at its empty values: paint it again
   nativeReadsSubscribe(() => { const s = useStore.getState(); sync(s, s); });
-  useStore.subscribe((s, p) => benchTime("life(signs,vacancy,market)", () => lifeSync(s.game, p?.game, send)));
+  // The signs come from every street roll in town, which the page reads from the month's text only here
+  // (iface/runtime.ts decodeNativeState): they go once the month is on screen, not inside the click.
+  let lifeOf = useStore.getState().game, lifeDue = false;
+  useStore.subscribe((s, p) => {
+    if (s.game === p.game || lifeDue) return;
+    lifeDue = true;
+    afterPaint(() => {
+      lifeDue = false;
+      const was = lifeOf;
+      lifeOf = useStore.getState().game;
+      benchTime("life(signs,vacancy,market)", () => lifeSync(lifeOf, was, send));
+    });
+  });
 
   // The start flow is the game's own (menu, new game, continue, save slots): Godot draws
   // whatever town the run is in. It hears each phase (its status text clears once play

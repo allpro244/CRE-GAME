@@ -439,24 +439,23 @@ func _standing(i: int, yes: bool) -> void:
 
 # shop doors (payload frame) from signs.gd: each filed on the kerb path in front of it,
 # with how far in from the kerb it is
-# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so it is
-# kept under its point and only new doors are worked out (PC benchmark 2026-12-17: walking every door again
-# took ~285 ms each month on the Great City, when a few signs had changed).
+# Each door's place on the walks depends only on where the door is (the walks are fixed at build), so only the
+# doors that changed are worked out (PC benchmark 2026-12-17: walking every door again took ~285 ms each month on
+# the Great City, when a few signs had changed).
 var door_cache: Dictionary = {}   # door point -> [path, distance along it, distance off it] (path -1: none near)
 
 
-func set_doors(pts: Array) -> void:
-	for path in paths:
-		path[6] = []
-	var keep := {}
-	for q in pts:
-		var r: Array = door_cache.get(q, [])
-		if r.is_empty():
-			r = _door_on(q)
-		keep[q] = r
+func change_doors(off: Array, on: Array) -> void:
+	for q in off:
+		var r: Array = door_cache[q] if door_cache.has(q) else _door_on(q)
+		door_cache.erase(q)
+		if r[0] >= 0:
+			paths[r[0]][6].erase([r[1], r[2]])
+	for q in on:
+		var r: Array = door_cache[q] if door_cache.has(q) else _door_on(q)
+		door_cache[q] = r
 		if r[0] >= 0:
 			paths[r[0]][6].append([r[1], r[2]])
-	door_cache = keep
 
 
 func _door_on(q: Vector2) -> Array:
@@ -693,7 +692,16 @@ func _demand_near(p: Vector2) -> float:
 	return s / l.size()
 
 
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("people", t)
+
+
+func _frame_work(delta: float) -> void:
 	if n == 0 or not active:
 		return
 	var t0 := Time.get_ticks_usec()
@@ -1115,6 +1123,7 @@ func _load_crowd(path: String) -> bool:
 			mm.visible_instance_count = 0
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
+			mi.layers = Layers.SMALL
 			mi.material_override = mats[kind]
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED   # moving: not in the GI's static scene (flow.gd)

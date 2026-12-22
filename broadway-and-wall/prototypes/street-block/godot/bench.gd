@@ -436,6 +436,7 @@ func _switch_off(names: Array) -> void:
 			"labels": s.captions_off = true
 			"shadows": if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = false
 			"webview": if s.web: s.web.visible = false
+			"reflection": if s.atmo: s.atmo.hold_reflection = true   # no new captures of the city for water and glass
 			"cloudvolume":
 				lighting_was.clouds = s.atmo.sky_mat.get_shader_parameter("volume_enabled")
 				s.atmo.sky_mat.set_shader_parameter("volume_enabled", false)
@@ -510,6 +511,7 @@ func _switch_on() -> void:
 	s.captions_off = s.photo
 	if s.atmo and s.atmo.sun: s.atmo.sun.shadow_enabled = s.graphics != "low"
 	if s.web: s.web.visible = true
+	if s.atmo: s.atmo.hold_reflection = false
 
 
 func _start_cam(m: Dictionary) -> void:

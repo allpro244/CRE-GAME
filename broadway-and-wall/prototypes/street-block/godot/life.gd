@@ -61,6 +61,7 @@ func build(P: Dictionary) -> void:
 	signs = preload("res://signs.gd").new()
 	add_child(signs)
 	signs.build(P)
+	signs.doors_changed.connect(people.change_doors)
 	tl.append("signs %d" % (Time.get_ticks_msec() - t0))
 	# measuring: LIFE_HIDE=people,flow hides those (traffic: the cars' old name)
 	for part in OS.get_environment("LIFE_HIDE").split(",", false):
@@ -71,18 +72,17 @@ func build(P: Dictionary) -> void:
 	print("LIFE built (ms): ", ", ".join(tl))
 
 
-var doors_last: Array = []
-func set_signs(items: Array, changed = null) -> void:
+# the whole town's signs at once (a town begins); the doors people go in at follow them (signs.doors_changed)
+func set_signs(items: Array) -> void:
 	var t0 := Time.get_ticks_msec()
-	signs.set_signs(items, changed)
-	var t1 := Time.get_ticks_msec()
-	# the doors follow the signs: walked again only when they moved (on the Great City this took
-	# ~285 ms every month, for doors that had not changed; PC benchmark 2026-12-17)
-	var pts: Array = signs.door_points()
-	if pts != doors_last:
-		doors_last = pts
-		people.set_doors(pts)
-	print("LIFE signs set in %d ms, doors in %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
+	signs.set_signs(items)
+	print("LIFE signs and doors set in %d ms" % [Time.get_ticks_msec() - t0])
+
+
+# a month's changes: worked through over the next frames (_process)
+const SIGNS_US := 2000
+func change_signs(items: Array, drop: Array) -> void:
+	signs.change_signs(items, drop)
 
 
 # the game's dyn items (dynItems.ts): job sites still working send mixers down their streets
@@ -120,7 +120,15 @@ var prof_us := [0, 0, 0]
 var prof_n := 0
 
 
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("signs and doors", t)
+
+
+func _frame_work(delta: float) -> void:
 	if prof:
 		prof_n += 1
 		print("LIFE_FRAME %d %d ms" % [prof_n, int(delta * 1000.0)])
@@ -179,6 +187,7 @@ func _process(delta: float) -> void:
 			print("LIFE_PCHECK near the eye (person-seconds): ", pst)
 			get_tree().quit()
 		warp = 0.0
+	signs.work(SIGNS_US)
 	signs.update_view(o, delta)
 	if prof:
 		prof_us[2] += Time.get_ticks_usec() - t0

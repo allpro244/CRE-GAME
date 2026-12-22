@@ -4029,6 +4029,7 @@ func _dyn_props_refresh() -> void:
 				mmi.multimesh.mesh = part[0]
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]
+				mmi.layers = Layers.SMALL
 				add_child(mmi)
 				dyn_prop_mmis[kind].append(mmi)
 		var list: Array = xs[kind]
@@ -4777,6 +4778,8 @@ func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mi.add_child(mmi)
 	cur_corbels = {}
+	for part in mi.get_children():
+		if part is GeometryInstance3D: part.layers = Layers.SMALL
 
 
 var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
@@ -7408,6 +7411,7 @@ func _props_merged(kind: String, part: Array) -> void:
 			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mmi.set_meta("end_cap", THIN_END + mm.get_aabb().size.length() * 0.5)
 			mmi.visibility_range_end = mmi.get_meta("end_cap")
+		mmi.layers = Layers.SMALL
 		add_child(mmi)
 		props.append(mmi)
 
@@ -7525,6 +7529,7 @@ func _build_props() -> void:
 				mmi.position = c
 				if part.size() > 2 and part[2] != null:
 					mmi.material_override = part[2]   # the kit's shared material (_proc_props)
+				mmi.layers = Layers.SMALL
 				add_child(mmi)
 				var pk: String = kind + "|" + cell
 				if not prop_mmis.has(pk):
@@ -7543,6 +7548,7 @@ func _build_props() -> void:
 				fmm.mesh = far
 				var fmi := MultiMeshInstance3D.new()
 				fmi.multimesh = fmm
+				fmi.layers = Layers.SMALL
 				fmi.position = c
 				fmi.material_override = mmi.material_override
 				fmi.visibility_range_begin = PROP_NEAR
@@ -7858,7 +7864,16 @@ func _cell_away(key: String, eye: Vector3) -> float:
 	return Vector3(p.x - clampf(p.x, lo.x, lo.x + CHUNK), eye.y, p.y - clampf(p.y, lo.y, lo.y + CHUNK)).length()
 
 
-func _process(_delta: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("changed blocks", t)
+
+
+func _frame_work(_delta: float) -> void:
 	_near_shops()
 	if not cells_due.is_empty():
 		rebuild_due_cells(true)

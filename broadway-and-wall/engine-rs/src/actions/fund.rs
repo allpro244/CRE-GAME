@@ -92,14 +92,14 @@ fn raise_fund(s: &mut GameState) -> Outcome {
     s.fundRaise = Some(GameStateFundRaise { m: month, target: JsNum(size) });
     let settled = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled == Some(true));
     let nth = s.fundsRaised.map_or(if settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0;
-    news(s, NewsItemKind::Event, format!("You are on the road raising your Fund {}, a {} target. It closes in {} at what your investors have to commit then.",
+    news(s, NewsItemKind::Event, format!("You are raising your Fund {}, with a {} target. It closes in {} at what your investors have to commit then.",
         crate::fmt::number_to_string(nth), money(size), month_label(month.0 + RAISE_M)));
     Outcome::default()
 }
 
 /// fund.ts callFundCapital: LP capital called into the vehicle.
 fn call_fund_capital(s: &mut GameState, amount: f64) -> Outcome {
-    let Some(f) = live_fund(s) else { return Outcome::err("No fund.") };
+    let Some(f) = live_fund(s) else { return Outcome::err("You have no fund.") };
     let want = round(min(amount, f.uncalled.0));
     if want <= 0.0 { return Outcome::err("Nothing left to call."); }
     let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
@@ -110,9 +110,9 @@ fn call_fund_capital(s: &mut GameState, amount: f64) -> Outcome {
 
 /// fund.ts distributeFund: the vehicle's cash out through the waterfall.
 fn distribute_fund(s: &mut GameState, amount: f64) -> Outcome {
-    let Some(f) = live_fund(s) else { return Outcome::err("No fund.") };
+    let Some(f) = live_fund(s) else { return Outcome::err("You have no fund.") };
     let want = round(min(amount, f.cash.0));
-    if want <= 0.0 { return Outcome::err("The vehicle has no cash to distribute."); }
+    if want <= 0.0 { return Outcome::err("The fund has no cash to pay out."); }
     crate::month::fund::apply_distribute(s, want);
     Outcome::default()
 }

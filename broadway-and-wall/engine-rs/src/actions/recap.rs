@@ -23,11 +23,11 @@ struct Quote { appraisal: f64, equity: f64, take: f64, premium: f64, transfer_ta
 fn recap_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Result<Quote, String> {
     let w = s.syndications.as_ref().and_then(|m| m.get(bbl)).cloned();
     let h = s.holdings.get(bbl).cloned();
-    let (Some(w), Some(h)) = (w, h) else { return Err("There is no syndicate on that deed.".into()) };
-    if s.developments.get(bbl).is_some() { return Err("Not while it is under construction — investors sell a finished building, not a promise.".into()); }
+    let (Some(w), Some(h)) = (w, h) else { return Err("This building has no outside investors to buy out.".into()) };
+    if s.developments.get(bbl).is_some() { return Err("Not while it is under construction. Investors sell a finished building, not a promise.".into()); }
     let m = s.month.0;
     let seasoned = match h.deliveredM { Some(d) => m - d.0 >= RECAP_SEASON_M, None => m - w.formedM.0 >= 2.0 * RECAP_SEASON_M };
-    if !seasoned { return Err("Not until it has stabilised — a year after delivery.".into()); }
+    if !seasoned { return Err("Too early. They sell from a year after the building is finished, or two years after they invested if nothing was built.".into()); }
     if h.sale.is_some() { return Err("It is on the market. Pull the listing first.".into()); }
     let appraisal = round(credit::owned_holding_value(s, dv, p, snap, &h));
     let equity = max(0.0, appraisal - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |x| x.balance.0));
@@ -63,7 +63,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = streetmonth::DeskViews::new(p);
         let q = match recap_quote(s, &mut dv, p, &mut snap, &bbl) { Ok(q) => q, Err(e) => return Outcome::err(e) };
-        if credit::fundable_now(s, &mut dv, p, &mut snap, true) < q.total { return Outcome::err(format!("Investor buyout costs {}; exceeds cash and line.", money(q.total))); }
+        if credit::fundable_now(s, &mut dv, p, &mut snap, true) < q.total { return Outcome::err(format!("Buying your investors out costs {}, more than your cash and line of credit.", money(q.total))); }
         s.monthReserve = None;
         credit::loc_memo_clear();
         syndicate::settle_syndications_with(s, p, false, Some(&bbl));

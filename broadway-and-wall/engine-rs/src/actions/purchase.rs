@@ -53,6 +53,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if crate::month::listings::is_civic_land(s, bbl) { return Err("The city took that lot for a public project. Not for sale.".into()); }
     let Some(rec) = ({ let mut snap = TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl) }) else { return Err("Unknown parcel.".into()) };
     if s.holdings.get(bbl).is_some() { return Err("You already own it.".into()); }
+    if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Err("That lot is part of a larger site now. Not for sale on its own.".into()); }
     if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && j.orphaned != Some(true)) {
         return Err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.".into());
     }

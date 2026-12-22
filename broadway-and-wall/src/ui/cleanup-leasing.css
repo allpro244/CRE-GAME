@@ -15,6 +15,11 @@
 .app .lz-ovr-head a { cursor: pointer; }
 .app .lz-ovr-head .btn { margin-left: auto; }
 
+/* the counter's last line, over its buttons */
+.app .counter-actions { flex-wrap: wrap; }
+.app .counter-actions .counter-note { flex: 1 0 100%; font-size: 12.5px; color: var(--ink-dim); }
+.app .counter-actions .counter-note.neg { color: var(--danger); }
+
 /* Settings: label + switch on one line; the explanation is on hover. */
 .app .setting-row.st-compact { align-items: center; padding-top: 6px; padding-bottom: 6px; }
 .app .st-compact .setting-text { cursor: help; }

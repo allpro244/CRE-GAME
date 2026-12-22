@@ -17,7 +17,6 @@ var transit := preload("res://transit.gd").new()
 var web: Control
 var ui_over := false
 var typing := false
-var by_bbl: Dictionary = {}      # bbl -> [indices into B]
 var owned_mi: MeshInstance3D
 var last_hover := ""
 var fly_from := {}
@@ -929,25 +928,54 @@ func _attach_life(payload: Dictionary) -> void:
 	life.set_dyn(dyn_items)
 
 
-# Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
+# Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now. Only the
+# lots that changed since last time are touched: laying out all of a Great City again took 45 to 75 ms a month.
+var pick_city = null             # the payload B was laid out from
+var pick_dyn: Dictionary = {}    # bbl -> the item B shows for it
+var pick_was: Dictionary = {}    # bbl -> the payload's own volumes there, for a lot the game no longer changes
+
 func _rebuild_pick() -> void:
 	hover_i = -1  # indices from the previous pick list are no longer valid
+	if B.is_empty() or not is_same(pick_city, C):
+		pick_city = C
+		pick_dyn = {}
+		pick_was = {}
+		B = []
+		parcel_of = {}
+		by_bbl = {}
+		_build_pick_data()
+		for i in B.size():
+			var bbl := str(B[i]["b"]["bbl"])
+			if bbl != "":
+				if not by_bbl.has(bbl):
+					by_bbl[bbl] = []
+				by_bbl[bbl].append(i)
 	var parents := {}
 	var boundaries := {}
-	B = []
-	parcel_of = {}
-	_build_pick_data()
 	var changed := {}
 	for it in dyn_items:
 		changed[str(it["bbl"])] = it
-	B = B.filter(func(x): return not changed.has(str(x["b"]["bbl"])))
+	for bbl in pick_dyn.keys():
+		if not changed.has(bbl):
+			pick_dyn.erase(bbl)
+			_put_volumes(bbl, pick_was[bbl])
 	for bbl in changed:
-		var p: Dictionary = parcel_of.get(bbl, {})
-		if p.is_empty():
-			continue
 		var it: Dictionary = changed[bbl]
-		if it.has("foldedInto"):
+		var p: Dictionary = parcel_of.get(bbl, {})
+		var folded: bool = it.has("foldedInto")
+		if folded and not p.is_empty():
 			parents[bbl] = str(it.foldedInto)
+		elif it.has("site") and not p.is_empty():
+			var site := PackedVector2Array()
+			for q in it["site"]: site.append(Vector2(q[0], -q[1]))
+			boundaries[bbl] = site
+		if pick_dyn.get(bbl) == it:
+			continue
+		if not pick_dyn.has(bbl):
+			pick_was[bbl] = by_bbl.get(bbl, []).map(func(i): return B[i])
+		pick_dyn[bbl] = it.duplicate()
+		if folded or p.is_empty():
+			_put_volumes(bbl, [])
 			continue
 		var r := PackedVector2Array()
 		var lo := Vector3(INF, 0, INF)
@@ -957,17 +985,9 @@ func _rebuild_pick() -> void:
 			r.append(v)
 			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
 			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
-		if it.has("site"): boundaries[bbl] = r
-		B.append({"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
-			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}})
+		_put_volumes(bbl, [{"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
+			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}}])
 	marks.set_assemblies(parents, boundaries)
-	by_bbl = {}
-	for i in B.size():
-		var bbl := str(B[i]["b"]["bbl"])
-		if bbl != "":
-			if not by_bbl.has(bbl):
-				by_bbl[bbl] = []
-			by_bbl[bbl].append(i)
 
 
 # --shot=out.png [--msgs=page_messages.jsonl] [--hover=bbl] [--view=x,y,dist,yaw_deg,tilt] [--time=H] [--month=1..12] [--weather=K] [--tier=0|1|2] [--frames=N]

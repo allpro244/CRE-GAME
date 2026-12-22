@@ -69,6 +69,8 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
     if s.rivals[i].debt.0 <= 0.0 { return; }
     let sale: Vec<(String, f64)> = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
+        // a room a deed, on one state: each bidder's line and ticket read once
+        let _rooms = super::room::room_memo_scope();
         let mut out = Vec::new();
         for bbl in &r.bbls {
             let Some(rec) = recs(bbl) else { continue };

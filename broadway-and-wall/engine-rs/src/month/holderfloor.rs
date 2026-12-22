@@ -74,9 +74,21 @@ pub fn tape_hazard(comps: &[Comp2], listing_classes: &[&str], k: &str, month: f6
 // ------------------------------------------------------------- the holder's accounts
 
 /// owners.ts holdingsOf: the deeds the register puts with this holder, in the table's order.
-pub fn holdings_of(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, id: &str) -> Vec<String> {
-    let keys: Vec<String> = p.keys().map(|k| k.to_string()).collect();
-    keys.into_iter().filter(|b| owners::holder_of(s, p, snap, b).is_some_and(|h| h.id == id)).collect()
+///
+/// The register asks a lot's class and its sizes, which are the table's own but on a lot built on or merged: only
+/// those are resolved (every lot in town was, for one holder's list). Every block's skyline is still read, a firm's
+/// lots with it, as resolving them all read it: the month's first read of a block fixes it (heldviews::cornice).
+pub fn holdings_of(s: &GameState, p: &JsMap<ParcelRecord>, _snap: &mut lots::TownSnap, id: &str) -> Vec<String> {
+    let sites: std::collections::HashSet<&str> = s.merged.iter().flat_map(|m| &m.0).filter(|(_, site)| !site.is_empty()).flat_map(|(b, site)| [b.as_str(), site.as_str()]).collect();
+    let mut block: Option<&str> = None;
+    let out: Vec<String> = p.0.iter().filter(|(b, rec)| {
+        if block != Some(rec.block.as_str()) { lots::cornice_datum(s, p, &rec.block); block = Some(&rec.block); }
+        let changed = s.built.get(b).is_some() || sites.contains(b.as_str());
+        let holder = if owners::firm_owned(s, b) { None } else if changed { lots::resolve_rec_only(p, s, b).and_then(|r| owners::holder_of_unowned(s, p, b, &r)) } else { owners::holder_of_unowned(s, p, b, rec) };
+        holder.is_some_and(|h| h.id == id)
+    }).map(|(b, _)| b.clone()).collect();
+    debug_assert_eq!(out, p.keys().filter(|b| owners::holder_of(s, p, _snap, b).is_some_and(|h| h.id == id)).collect::<Vec<_>>());
+    out
 }
 
 /// ownership.ts holderAccounts' sheet: its assets, debt and cash (rounded), and its year's NOI and net.
@@ -252,7 +264,7 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         let shortfall = max(0.0, tax - max(0.0, sheet.cash));
         let extended = shortfall > 0.0;
         let due_m = exit_m + T::ESTATE_DUE_M + if extended { T::ESTATE_EXTENSION_M } else { 0.0 };
-        let classes: Vec<&'static str> = s.listings.iter().map(|l| lots::resolve_rec(p, s, snap, &l.bbl).map_or("land", |r| r.class.as_str())).collect();
+        let classes: Vec<&'static str> = s.listings.iter().map(|l| super::deskcalls::class_on(s, p, &l.bbl).map_or("land", |c| c.as_str())).collect();
         let hz = tape_hazard(s.comps.as_deref().unwrap_or(&[]), &classes, rec.class.as_str(), s.month.0);
         let months_to_sell = if hz > 0.0 { 1.0 / hz } else { T::ESTATE_EXTENSION_M };
         let rate_pct = ht::underpayment_rate_pct(s);

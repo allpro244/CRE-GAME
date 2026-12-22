@@ -127,7 +127,7 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
         let r = &s.rivals[i];
         for rec in recs.iter().flatten() {
             if !built(rec) { continue; }
-            let v = max(0.0, mark::mark_asset(s, lp, r, rec, false).v);
+            let v = max(0.0, mark::mark_value(s, lp, r, rec, false));
             let w = super::leasedesk::cond_wear(rec, s.month.0);
             // billed on the plant, not the value (dev.ts replacementCost)
             bill += super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, &s.econ), w, FUND_MULT);

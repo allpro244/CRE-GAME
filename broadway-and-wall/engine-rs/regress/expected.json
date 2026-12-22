@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a7d623e3b83c2e7b",
+  "fnv": "03f8fc7f06b601c1",
   "month": 13,
   "cash": 1856817.2119374215,
-  "why": "#1902: a buyer gets the tenants who are there at the closing; a price cut never reaches nothing"
+  "why": "#1905: the black swans are off, so no month carries or draws one"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1da302808dfb18a0",
+  "fnv": "1195d5b08dbb2fa0",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1902: a buyer gets the tenants who are there at the closing; a price cut never reaches nothing"
+  "why": "#1905: the black swans are off, so no month carries or draws one"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7d0a49d885db7918",
+  "fnv": "28e2c1ea514d4ee9",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1902: a buyer gets the tenants who are there at the closing; a price cut never reaches nothing"
+  "why": "#1905: the black swans are off, so no month carries or draws one"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e731a6db22d5c888",
+  "fnv": "cefc4e709a190b38",
   "month": 240,
   "cash": 137765.21712741666,
-  "why": "#1902: a buyer gets the tenants who are there at the closing; a price cut never reaches nothing"
+  "why": "#1905: the black swans are off, so no month carries or draws one"
  }
 }

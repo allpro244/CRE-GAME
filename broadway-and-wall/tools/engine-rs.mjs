@@ -93,10 +93,10 @@ if (TYPED >= 0 || TYPED_WEB >= 0) {
   else {
     // Use Cargo's exact artifacts, including the host-side proc macros. Do not
     // guess hashes from a target directory containing several Rust versions.
-    mkdirSync(targetRoot,{recursive:true});
-    const root=mkdtempSync(join(targetRoot,"source-"));
+    // one fixed copy, updated in place: a second QA build with the engine unchanged only links test/qa.rs again
+    const root=join(targetRoot,"source");
+    mkdirSync(root,{recursive:true});
     const {prepareQA}=await import("./qa-observer.mjs");
-    process.on("exit",()=>rmSync(root,{recursive:true,force:true}));
     const cwd=prepareQA(APP,root);
     const output = execFileSync("cargo", [...build,"--target-dir",targetRoot,"--message-format=json-render-diagnostics"],
       {cwd,env,encoding:"utf8",maxBuffer:16*1024*1024});

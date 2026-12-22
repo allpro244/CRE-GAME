@@ -33,12 +33,11 @@
 // most of the book is. Band B is symmetric because it is an average of signed
 // paper against the index that claims to be that average — bid dispersion cuts
 // both ways (growth tenants bid over the quote, stale space signs under it).
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);

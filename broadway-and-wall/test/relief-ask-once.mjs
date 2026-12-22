@@ -9,12 +9,11 @@
 // to answer by May after the tenant had filed and gone, and Deals still offered
 // Grant / Decline ("That tenant is no longer on the roll"). A request the desk
 // GRANTED was logged "lapsed unanswered" a month later and strained the tenant.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;

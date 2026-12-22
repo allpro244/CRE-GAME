@@ -6,12 +6,11 @@
 //  2. hasPlanAt is "its best plan's value reaches the price" (plans.ts firmLimit);
 //  3. rivalCanClose refuses a price over the firm's own number;
 //  4. with nobody named, rivalBuys sells only a frame, and draws nothing.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 

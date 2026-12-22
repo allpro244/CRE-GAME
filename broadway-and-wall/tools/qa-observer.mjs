@@ -1,23 +1,42 @@
 // Only used for --qa. Match each posting site exactly once or refuse to build.
 // The source checkout is never written. Cargo builds the disposable crate.
-import {cpSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
-import {join} from "node:path";
+import {existsSync,readFileSync,readdirSync,rmSync,writeFileSync,mkdirSync} from "node:fs";
+import {dirname,join,normalize} from "node:path";
+/** Every item of a module made public, in the disposable copy only, so a fixture can call the engine's own function
+ * instead of keeping a second version of it. Visibility changes no arithmetic (worker-determinism compares the QA
+ * month with the shipped one byte for byte). */
+export function openUp(code){
+ let inside="";
+ return code.split("\n").map(line=>{
+   if(/^}/.test(line)) inside="";
+   else if(/^impl\b/.test(line)) inside=/\bfor\b/.test(line.replace(/for<[^>]*>/g,""))?"":"impl";
+   else if(/^(?:pub(?:\([^)]*\))? )?struct \w+(?:<[^>]*>)? \{\s*$/.test(line)) inside="struct";
+   const top=line.match(/^(?:pub(?:\([^)]*\))? )?((?:const |unsafe |async )*fn |struct |enum |const |static |type |mod |trait )(.*)$/);
+   if(top) return "pub "+top[1]+top[2];
+   if(inside==="impl") return line.replace(/^    (?:pub(?:\([^)]*\))? )?((?:const |unsafe )*fn |const )/,"    pub $1");
+   if(inside==="struct") return line.replace(/^    (?:pub(?:\([^)]*\))? )?(\w+): /,"    pub $1: ");
+   return line;
+ }).join("\n");
+}
 export function prepareQA(app,root){
  const source=join(app,"engine-rs"), dest=join(root,"engine-rs");
- mkdirSync(dest,{recursive:true});
- for(const name of ["src","tests/regress.rs","Cargo.toml","Cargo.lock","rust-toolchain.toml"])
-   cpSync(join(source,name),join(dest,name),{recursive:true});
- cpSync(join(app,"src/data/peerCities.json"),join(root,"src/data/peerCities.json"));
- cpSync(join(app,"test/journal.rs"),join(dest,"src/journal.rs"));
+ // Edited in memory and written only where the text differs, so cargo sees an unchanged crate as unchanged and a new
+ // reader in test/qa.rs costs one link, not a second build of the engine.
+ const files=new Map();
+ const take=(from,to)=>files.set(to,readFileSync(from,"utf8"));
+ const walk=(from,to)=>{for(const e of readdirSync(from,{withFileTypes:true})) e.isDirectory()?walk(join(from,e.name),join(to,e.name)):take(join(from,e.name),join(to,e.name));};
+ walk(join(source,"src"),join(dest,"src"));
+ for(const name of ["tests/regress.rs","Cargo.toml","Cargo.lock","rust-toolchain.toml"]) take(join(source,name),join(dest,name));
+ take(join(app,"src/data/peerCities.json"),join(root,"src/data/peerCities.json"));
+ take(join(app,"test/journal.rs"),join(dest,"src/journal.rs"));
  const lib=join(dest,"src/lib.rs");
- writeFileSync(lib,readFileSync(lib,"utf8")+"\npub mod journal;\n");
+ files.set(lib,files.get(lib)+"\npub mod journal;\n");
+ const get=path=>{const text=files.get(normalize(path)); if(text===undefined) throw Error("no such engine file "+path); return text;};
  function edit(file,anchor,added,replace=false){
-   const path=join(dest,"src/month",file+".rs"), code=readFileSync(path,"utf8");
+   const path=normalize(join(dest,"src/month",file+".rs")), code=get(path);
    if(code.split(anchor).length!==2) throw Error("QA posting site changed: "+file+" "+anchor);
-   writeFileSync(path,code.replace(anchor,()=>added+(replace?"":"\n"+anchor)));
+   files.set(path,code.replace(anchor,()=>added+(replace?"":"\n"+anchor)));
  }
- for(const [file,signature] of [["lenders","fn tick_receivership("],["maturities","fn courthouse_bid("]])
-   edit(file,signature,"pub "+signature,true);
  edit("streetloans","let (interest, amort) = svc[j];",`
    let who=format!("holder:{}",id); let bank=format!("bank:{}",x.lender);
    if missed[j] {
@@ -85,16 +104,6 @@ export function prepareQA(app,root){
    crate::journal::post("fund","cash","dist","player",-w.to_gp-w.promote,"");
    crate::journal::post("fund","cash","dist","x:LP",-w.to_lp,"");`);
  edit("fund","s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));",'crate::journal::post("player","cash","dist","fund",w.promote+w.to_gp,"");');
- // Export the actual internal functions in the disposable copy only.
- for(const [file,signature] of [
-   ["fund","apply_distribute"],["fund","move_fund_cash"],["fund","waterfall"],["fund","fund_reserve"],
-   ["fund","deployed_of"],["fund","lp_would_end_period"],["portfolio","on_fund_book"],
-   ["deedexit","deposits_on"]
- ]) edit(file,"pub(crate) fn "+signature+"(","pub fn "+signature+"(",true);
- edit("fund","pub(crate) struct Fall","pub struct Fall",true);
- for(const name of ["pro_rata_fill","downs_flow","trailing_return","core_flow_factors"])
-   edit("firmentry","fn "+name+"(","pub fn "+name+"(",true);
- edit("corporate","pub(super) fn chung_slope(","pub fn chung_slope(",true);
  edit("citygov","g.cash.0 += face;",'crate::journal::post("city","cash","borrow","x:bondholders",face,"");');
  edit("citygov","g.cash.0 -= face;",'crate::journal::post("city","cash","maturity","x:bondholders",-face,"");');
  edit("citygov","g.cash.0 += rev_total(&l.rev) - spend_total(&l.spend);",`
@@ -120,12 +129,6 @@ export function prepareQA(app,root){
  edit("fund","f.cash = JsNum(f.cash.0 + amt);",'if kind=="call" { crate::journal::post("fund","uncalled","call","x:subscribers",-amt,""); }');
  edit("signing","s.cash = JsNum(s.cash.0 - adv);",'crate::journal::post("player","cash","protectiveAdvance","fund",-adv,"");');
  edit("fund","s.cash = JsNum(s.cash.0 + adv);",'crate::journal::post("player","cash","advRepay","fund",adv,"");');
- for(const [file,sig] of [
-   ["fund","pub(super) fn settle_fund("],["fund","pub(crate) fn behind_m("],
-   ["playernotes","pub(crate) fn move_deposit_of("],["fundraise","pub(crate) fn player_sources("],
-   ["fundraise","const FUND_GP_COINVEST:"],["portfolio","const RING_RAMP:"],
-   ["../actions/fund","fn raise_legal_cost("],["../actions/fund","pub(crate) fn successor_bar("]
- ]) edit(file,sig,"pub "+sig.replace(/^pub\(\w+\) /,""),true);
  edit("lenders","if before > 0.0 { l.capital = JsNum(round(max(floor, l.capital.0 * after / before))); }",`
    if before>0.0 {
       let target=round(max(floor,l.capital.0*after/before));
@@ -147,9 +150,9 @@ export function prepareQA(app,root){
  edit("rivaldebt","r.lineBal = Some(JsNum(r.lineBal.map_or(0.0, |v| v.0) + amt));",'for f in ["line","debt"] {crate::journal::post(&format!("rival:{}",r.id),f,"nonCashLine","x:facility",amt,"");}');
  edit("rivaldebt","r.lineBal = Some(JsNum(max(0.0, r.lineBal.map_or(0.0, |v| v.0) - from_line)));",'crate::journal::post(&format!("rival:{}",r.id),"line","saleRelief","x:facility",-from_line,"");');
  for(const [file,anchor] of [["rivalsmonth","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);"],["payout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);"]]){
-    const path=join(dest,"src/month",file+".rs"), code=readFileSync(path,"utf8");
+    const path=normalize(join(dest,"src/month",file+".rs")), code=get(path);
     if(code.split(anchor).length!==(file==="payout"?3:2)) throw Error("repayment hooks changed");
-    writeFileSync(path,code.replaceAll(anchor,'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","repay","x:credit",-paid,""); '+anchor));
+    files.set(path,code.replaceAll(anchor,'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","repay","x:credit",-paid,""); '+anchor));
  }
  edit("payout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);",'crate::journal::post(&format!("rival:{}",s.rivals[i].id),"cash","dist","x:investors",-out,"");');
  // The buyer identifies the payee before the register is cleared. Seller
@@ -183,5 +186,12 @@ export function prepareQA(app,root){
    crate::journal::post(&who,"cash","draw",&bank,take,bbl);
    crate::journal::post(&who,"cash","loanFee",&bank,-cost,bbl);
    crate::journal::post(&who,"cash","round","x:round",round(was+take-cost)-(was+take-cost),bbl);`);
+ for(const [path,text] of files) if(/[\\/]src[\\/].*\.rs$/.test(path)) files.set(path,openUp(text));
+ const stale=dir=>{if(existsSync(dir)) for(const e of readdirSync(dir,{withFileTypes:true})){const p=join(dir,e.name); if(e.isDirectory()) stale(p); else if(!files.has(p)) rmSync(p);}};
+ stale(join(dest,"src"));
+ for(const [path,text] of files){
+   if(existsSync(path)&&readFileSync(path,"utf8")===text) continue;
+   mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,text);
+ }
  return dest;
 }

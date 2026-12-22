@@ -71,9 +71,9 @@ const g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 // ---- 3. a firm winds up and its family keeps the building: sold before the register's next read, the family is paid
 {
   const g = clone(g0);
-  const l = g.listings.find((l) => { const r = E.resolveRec(parcels, g, l.bbl); return r && r.class !== "land" && l.ask > 400_000 && l.ask < 4_000_000 && !l.receiverFor && g.streetDeedHolder?.[l.bbl]; });
+  const l = g.listings.find((l) => { const r = E.resolveRec(parcels, g, l.bbl); return r && r.class !== "land" && l.ask > 400_000 && l.ask < 4_000_000 && !l.receiverFor && !l.sellerId && !E.ownerOf(g, l.bbl); });
   check(!!l, "a building for sale by its private owner");
-  delete g.streetDeedHolder[l.bbl]; delete g.streetLoans?.[l.bbl];
+  delete g.streetDeedHolder?.[l.bbl]; delete g.streetLoans?.[l.bbl];
   (g.retiredHolders ??= []).push({ id: "xr1", name: "Test Family Holdings", kind: "local", tier: "middle", since: 2000, note: "" });
   (g.deedHolder ??= {})[l.bbl] = { id: "xr1", m: g.month };
   const r = E.executePurchase(g, parcels, l.bbl, l.ask, "cash", false, 1);

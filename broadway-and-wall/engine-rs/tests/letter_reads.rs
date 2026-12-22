@@ -40,7 +40,7 @@ fn a_letters_bill_is_what_signing_takes() {
                 let reserve = signing::lease_up_room(s.holdings.get(&bbl));
                 let mut l: LOI = serde_json::from_value(json!({
                     "id": 1, "arrivedM": month, "bbl": bbl, "kind": kind, "use": use_, "name": "Acme Desk Co",
-                    "sector": "tech", "credit": 1, "sf": 1000, "rentPsf": 33, "termM": 60, "tiPsf": 4, "freeM": 2,
+                    "sector": "tech", "credit": 1, "sf": if kind == "renewal" { 1000 } else { 3000 }, "rentPsf": 33, "termM": 60, "tiPsf": 4, "freeM": 2,
                     "bumpPct": 2.5, "net": true, "expiresM": month + 3.0, "demiseCost": wall,
                     "tenantIdx": if kind == "new" { None } else { Some(0) }
                 })).unwrap();

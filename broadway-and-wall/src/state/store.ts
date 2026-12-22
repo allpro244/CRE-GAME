@@ -869,7 +869,8 @@ async function writeNamed(slot: string, game: GameState): Promise<boolean> {
     return false;
   }
   await useStore.getState().refreshSlots();
-  toast(`Saved as ${slot}, ${monthLabel(game.month)}.`);
+  const date = monthLabel(game.month);
+  toast(`Saved as ${slot}${slot.includes(date) ? "" : `, ${date}`}.`);
   return true;
 }
 

@@ -6,12 +6,11 @@
 // weights must give back the overall score tenants shop on (overallScore) and
 // the building score (buildingScore), within rounding. A card that did not add
 // up would be a second opinion of the building.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0, n = 0;

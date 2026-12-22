@@ -11,12 +11,11 @@
 // engine can make. Pure: no month is run.
 //
 //   pnpm engine && node test/firm-capital.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };

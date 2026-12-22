@@ -12,12 +12,11 @@
 //    80% monthly letter odds and the building read 66% let.
 // 2. The bridge desk sized on the stabilised plan for ever, so that building
 //    was refinanced on a plan it never met four times, three for cash out.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let fails = 0;

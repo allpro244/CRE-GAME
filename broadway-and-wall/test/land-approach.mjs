@@ -24,12 +24,11 @@
 //   - a firm ringing the same owner meets the same floor.
 //
 //   pnpm engine && node test/land-approach.mjs
-import { assertFreshBundle } from "./fresh.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
-if (!process.env.ENGINE) assertFreshBundle();
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 

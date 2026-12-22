@@ -6,12 +6,11 @@
 // the 2026-10-10 rule it replaced (allowance = physical capacity, no variance
 // desk) and had failed since.
 //   pnpm engine && pnpm zoning
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);

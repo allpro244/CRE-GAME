@@ -13,8 +13,8 @@ export function qaDir() {
   return process.env.RS_QA = out;
 }
 
-export async function qaEngine() {
-  const E = await rsEngine(qaDir());
+export async function qaEngine(options) {
+  const E = await rsEngine(qaDir(), options);
   if (typeof E.rs.qa_read !== "function") throw Error("RS_QA must point to the QA build");
   const read = (name, key="", ...args) => {
     let result;

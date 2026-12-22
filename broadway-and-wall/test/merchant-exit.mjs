@@ -8,12 +8,11 @@
 //  4. a REIT's sale inside two years pays the prohibited-transactions tax;
 //  5. a willing seller's ask is max(reserve, the broker's value);
 //  6. the delivery clock leaves with the deed.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 

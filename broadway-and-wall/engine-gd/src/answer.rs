@@ -5,10 +5,41 @@
 /// tripled a 35 MB state. An answer's letters outside ASCII (always inside its JSON's strings) go as JSON's own \uXXXX,
 /// so the text is plain and reads back the same. An "error: ..." answer is no JSON and goes as it is.
 pub fn message(id: &serde_json::Value, out: &str) -> String {
+    let mut m = format!("{{\"t\":\"eng-r\",\"id\":{id},\"out\":\"");
+    write(&mut m, out, plain(out));
+    m.push_str("\"}");
+    m
+}
+
+/// An answer longer than this goes in parts of this many bytes, to a page that says it can join them. The web view add-on
+/// hands the page each message as a script holding it as one string, and the browser reads a string that long at worse
+/// than linear cost: a 37 MB state took Chrome ~700 ms whole and ~180 ms in these parts.
+pub const PART: usize = 1 << 20;
+
+/// `{"t":"eng-part","id":..,"job":..,"k":..,"of":..,"s":..}`, one message a part, in order: the page joins the `of` parts
+/// of `job` (the engine's own number, never used twice, where a reloaded page counts its ids from 1 again). `send` is told
+/// whether more follow; false once it fails.
+pub fn parts(id: &serde_json::Value, job: i64, out: &str, send: &mut dyn FnMut(String, bool) -> bool) -> bool {
+    let mut cuts = vec![0];
+    while cuts[cuts.len() - 1] < out.len() {
+        let mut to = (cuts[cuts.len() - 1] + PART).min(out.len());
+        while !out.is_char_boundary(to) { to += 1; }
+        cuts.push(to);
+    }
+    let (of, plain) = (cuts.len() - 1, plain(out));
+    (0..of).all(|k| {
+        let mut m = format!("{{\"t\":\"eng-part\",\"id\":{id},\"job\":{job},\"k\":{k},\"of\":{of},\"s\":\"");
+        write(&mut m, &out[cuts[k]..cuts[k + 1]], plain);
+        m.push_str("\"}");
+        send(m, k + 1 < of)
+    })
+}
+
+fn plain(out: &str) -> bool { !out.starts_with("error") }
+/// `out` inside a JSON string; `plain`, its letters outside ASCII as the \uXXXX of the JSON it holds.
+fn write(m: &mut String, out: &str, plain: bool) {
     use std::fmt::Write;
-    let plain = !out.starts_with("error");
-    let mut m = String::with_capacity(out.len() / 5 * 8 + 64);
-    let _ = write!(m, "{{\"t\":\"eng-r\",\"id\":{id},\"out\":\"");
+    m.reserve(out.len() / 5 * 8 + 64);
     let mut from = 0;   // the start of the run not yet written: most of a state needs no escape
     for (i, c) in out.char_indices() {
         if c >= ' ' && c != '"' && c != '\\' && (c.is_ascii() || !plain) { continue; }
@@ -23,8 +54,6 @@ pub fn message(id: &serde_json::Value, out: &str) -> String {
         }
     }
     m.push_str(&out[from..]);
-    m.push_str("\"}");
-    m
 }
 
 #[cfg(test)]
@@ -50,5 +79,26 @@ mod tests {
     #[test]
     fn an_error_and_an_empty_answer_go_as_they_are() {
         for t in ["error: no caf\u{e9} \"here\"\n", "", "[]"] { assert_eq!(sent(t)["out"], json!(t)); }
+    }
+
+    #[test]
+    fn a_long_answer_in_parts_is_the_same_answer() {
+        let state = "x".repeat(super::PART / 2 - 1) + "\u{e9}\u{2212}\u{1f307}\"\\\n";
+        for out in [state.repeat(5), format!("error: {}", state.repeat(5)), "short".into()] {
+            let (mut got, mut seen) = (String::new(), Vec::new());
+            assert!(super::parts(&json!(7), 41, &out, &mut |m, more| {
+                let v: Value = serde_json::from_str(&m).unwrap();
+                assert_eq!((&v["t"], &v["id"], &v["job"], &v["k"]), (&json!("eng-part"), &json!(7), &json!(41), &json!(seen.len())));
+                got.push_str(v["s"].as_str().unwrap());
+                seen.push((more, v["of"].as_u64().unwrap() as usize));
+                true
+            }));
+            let n = seen.len();
+            assert!(n == out.len().div_ceil(super::PART) && seen.iter().enumerate().all(|(k, f)| *f == (k + 1 < n, n)));
+            assert_eq!(json!(got), sent(&out)["out"]);
+        }
+        let mut n = 0;
+        assert!(!super::parts(&json!(1), 1, &"y".repeat(3 * super::PART), &mut |_, _| { n += 1; n < 2 }));
+        assert_eq!(n, 2);
     }
 }

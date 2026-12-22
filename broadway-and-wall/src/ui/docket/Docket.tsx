@@ -225,7 +225,7 @@ function DueChip({ due, month }: { due?: number; month: number }) {
   return <span className={"docket-due mono" + (left <= 1 ? " docket-due-now" : "")} title={`Answer by ${monthLabel(due)}`}>{word}</span>;
 }
 
-/** The engine's sentence, less the "— answer by Oct 2000" the chip beside it already says. */
+/** The engine's sentence, less the ". Answer by Oct 2000" the chip beside it already says. */
 function said(it: DocketItem): string {
-  return it.due !== undefined ? it.title.replace(/\s*[—-]\s*(answer|reply) by [A-Z][a-z]{2} \d{4}$/, "") : it.title;
+  return it.due !== undefined ? it.title.replace(/\.\s*Answer by [A-Z][a-z]{2} \d{4}$/, "") : it.title;
 }

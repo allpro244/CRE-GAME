@@ -222,10 +222,12 @@ function WhereItGoes({ game, parcels, h, price }: { game: GameState; parcels: Pa
   const costs = price - p.net;
   const lender = p.loanPayoff + p.kick + p.breakFee + p.release;
   const tax = exchange ? 0 : p.tax;
-  const others = Math.max(0, price - costs - lender - tax - Math.max(0, yours));
+  const held = p.deposits + p.bills;
+  const others = Math.max(0, price - costs - lender - held - tax - Math.max(0, yours));
   const segs: { k: string; v: number; c: string; title: string }[] = [
     { k: "Costs", v: costs, c: "pf-go-cost", title: "Broker's fee, transfer tax and closing costs" },
     { k: "Lender", v: lender, c: "pf-go-loan", title: `Loan payoff ${usd(p.loanPayoff)}${p.breakFee ? ` · prepayment ${usd(p.breakFee)}` : ""}${p.kick ? ` · lender's share of the gain ${usd(p.kick)}` : ""}${p.release ? ` · release ${usd(p.release)}` : ""}${p.forgiven ? ` · the lender writes off ${usd(p.forgiven)}` : ""}` },
+    { k: p.bills > 0 ? "Deposits, bills" : "Deposits", v: held, c: "pf-go-held", title: `The tenants' deposits, handed to the buyer: ${usd(p.deposits)}${p.bills > 0 ? ` · brokers' bills still unpaid ${usd(p.bills)}` : ""}` },
     { k: "Tax", v: tax, c: "pf-go-tax", title: `Tax on a ${usd(p.gain)} gain over the depreciated cost` },
     { k: "Partners", v: others, c: "pf-go-them", title: "Partner, investors or the fund: their share of what is left" },
     { k: "You", v: Math.max(0, yours), c: "pf-go-you", title: "Cash into your account at the closing" },
@@ -256,12 +258,13 @@ function HoldOrSell({ game, parcels, f, h, price }: { game: GameState; parcels: 
   const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, f.rec, h, price]);
   if (!v || !(v.keep > 0) || !(price > 0)) return null;
   const close = Math.abs(v.edge) < price * 0.02;
+  const owed = game.leasingPayables?.some((x) => x.bbl === h.bbl) ? "deposits and unpaid bills" : "tenants' deposits";
   return (
     <div className="pf-hold-sell" title={"Keep: your own read of the building (the overview's \"your read\"): the income on your leases, the empty space let at the market's pace, at the cap a shop like yours reads; the same read a firm takes on its own deed. Less the debt as it stands, it is the equity you keep. The tax is deferred while you hold, not forgiven, and no costs of sale are paid.\nSell: what the close puts in your account at this price, after costs, the lender and the tax."}>
       <div className="pf-hold-sell-row"><span>Keep it</span><b>{usd(v.keepEquity)}</b>
-        <em>your read {usd(v.keep)}{v.debt > 0 ? ` less ${usd(v.debt)} of debt` : ""} · tax deferred</em></div>
+        <em>your read {usd(v.keep)}{v.debt > 0 ? ` less ${usd(v.debt)} of debt` : ""}{v.owed >= 1 ? `${v.debt > 0 ? " and" : " less"} ${usd(v.owed)} of ${owed}` : ""} · tax deferred</em></div>
       <div className="pf-hold-sell-row"><span>Sell at {usd(price)}</span><b>{usd(v.sellCash)}</b>
-        <em>after {usd(v.costs)} of costs{v.payoff > 0 ? `, ${usd(v.payoff)} to the lender` : ""}{v.exchange ? ", tax rolled into a 1031" : v.tax > 0 ? `, ${usd(v.tax)} of tax` : ", no tax"}</em></div>
+        <em>after {usd(v.costs)} of costs{v.payoff > 0 ? `, ${usd(v.payoff)} to the lender` : ""}{v.owed >= 1 ? `, ${usd(v.owed)} of ${owed}` : ""}{v.exchange ? ", tax rolled into a 1031" : v.tax > 0 ? `, ${usd(v.tax)} of tax` : ", no tax"}</em></div>
       <div className="pf-hold-sell-verdict">
         {v.shared ? "Partners or investors share the sale: the cash above is your part, the read is the whole building."
           : close ? "About even on your read: the price is what keeping is worth, less what selling costs."

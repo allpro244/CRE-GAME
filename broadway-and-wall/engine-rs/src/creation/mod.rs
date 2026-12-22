@@ -269,6 +269,8 @@ fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
         dealing.step(name);
         step(name, s, &[])?;
     }
+    // the prices the town opens at, which the months then move from
+    crate::month::lots::with_parcels(|p| crate::month::apprmonth::tick_land_kept(s, p));
     Ok(())
 }
 

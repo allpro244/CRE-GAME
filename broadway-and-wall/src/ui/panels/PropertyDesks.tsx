@@ -557,7 +557,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
       <div className="grid">
         <Row k="Best use" v={`${USE_LABEL[s.use] ?? s.use}, ${s.floors} floors: worth $${s.valuePsf.toFixed(0)}/sf built, costs $${s.costPsf.toFixed(0)}/sf`} strong />
         <Row k="A builder can pay" v={`${usd(Math.round(read.builder * lot))}, $${read.builder.toFixed(0)}/sf of lot`} title="What is left for the land after the building pays for itself, the interest while it is built and the builder's profit." />
-        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(0)}/sf, set by what a builder can pay`} />
+        <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(0)}/sf, follows what builders can pay over about a year`} />
       </div>
     );
   }
@@ -571,7 +571,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
         ? <Row k="Nothing pays to build" v={`The best, ${USE_LABEL[s.use] ?? s.use}, is worth $${s.valuePsf.toFixed(0)}/sf built and costs $${s.costPsf.toFixed(0)}/sf. ${read.builder > 0 ? `That leaves $${read.builder.toFixed(0)}/sf for land that costs $${read.psf.toFixed(0)}/sf.` : "That leaves nothing for the land."}`} strong title="After the interest while it is built and the builder's profit." />
         : <Row k="Nothing pays to build" v="No use covers what construction costs" strong />}
       <Row k="Worth to wait" v={`${usd(Math.round(read.holder * lot))} · $${read.holder.toFixed(0)}/sf`} title="What someone would pay today for the right to build here later." />
-      <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(0)}/sf · ${read.winner === "holder" ? "set by the worth of waiting" : "set by the location"}`} />
+      <Row k="Market land value" v={`${usd(Math.round(read.psf * lot))} · $${read.psf.toFixed(0)}/sf · ${read.winner === "holder" ? "follows the worth of waiting over about a year" : "set by the location"}`} />
     </div>
   );
 }

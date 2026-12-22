@@ -479,7 +479,9 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
   const [extra, setExtra] = useState<string[]>([]);
   const house = game.opsPolicy ?? { service: 0 as const, plan: 1 as const, stance: 0 as const };
   const newOn = autoLeaseOnClose(game);
-  const differs = (r: BookRow) => (r.h.stance ?? 0) !== (house.stance ?? 0)
+  // a mixed building can ask its own rent for each use, whatever the building's one setting says
+  const byUse = (r: BookRow) => Object.values(r.h.stanceBy ?? {}).some((v) => v !== (house.stance ?? 0));
+  const differs = (r: BookRow) => (r.h.stance ?? 0) !== (house.stance ?? 0) || byUse(r)
     || (r.h.service ?? 0) !== house.service
     || (r.h.plan ?? 1) !== house.plan
     || (r.commercial && !!r.h.autoLease !== newOn);
@@ -513,7 +515,7 @@ function Overrides({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
             <div className="lz-ovr-head">
               <a onClick={() => go(r.h.bbl)}><b>{r.rec.address || r.h.bbl}</b></a>
               <span className="dim" title="What differs from the house policy">{[
-                (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
+                byUse(r) ? "rents set for each use" : (r.h.stance ?? 0) !== (house.stance ?? 0) ? `rents ${stanceWord(r.h.stance ?? 0).toLowerCase()}` : "",
                 (r.h.service ?? 0) !== house.service ? `service ${serviceSpec(r.h.service).label.toLowerCase()}` : "",
                 (r.h.plan ?? 1) !== house.plan ? `upkeep ${planSpec(r.h.plan).label.toLowerCase()}` : "",
                 r.commercial && !!r.h.autoLease !== newOn ? `auto-lease ${r.h.autoLease ? "on" : "off"}` : "",

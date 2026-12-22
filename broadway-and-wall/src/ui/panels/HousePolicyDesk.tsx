@@ -36,7 +36,9 @@ export function HousePolicy() {
     const rec = parcels ? resolveRec(parcels, game, h.bbl) : null;
     return rec && rec.class !== "land" && (rec.bldgArea ?? 0) > 0;
   });
-  const off = built.filter((h) => (h.stance ?? 0) !== stn || (h.service ?? 0) !== svc || (h.plan ?? 1) !== pln).length;
+  // rents set for each use of a mixed building: the house policy leaves them, so applying it clears them one by one
+  const byUse = built.filter((h) => Object.values(h.stanceBy ?? {}).some((v) => v !== stn));
+  const off = built.filter((h) => (h.stance ?? 0) !== stn || byUse.includes(h) || (h.service ?? 0) !== svc || (h.plan ?? 1) !== pln).length;
   // what the change costs a year over the buildings that run differently, before the click
   const more = useMemo(() => built.reduce((a, h) => {
     const now = [h.service ?? 0, h.plan ?? 1] as const;
@@ -92,7 +94,7 @@ export function HousePolicy() {
             : off === 0
               ? dirty ? "Your buildings already run this way. Click so the ones you buy later do too." : "Every building you own already runs this way."
               : `${off} of your ${built.length} buildings run${off === 1 ? "s" : ""} differently now. This changes ${off === 1 ? "it" : "them"} and every building you buy later.`}
-          onClick={() => opsPolicy({ service: svc, plan: pln, stance: stn })}>
+          onClick={() => { opsPolicy({ service: svc, plan: pln, stance: stn }); for (const h of byUse) useStore.getState().stance(h.bbl, stn); }}>
           {off > 0 ? `Apply to all ${built.length} · ${off} differ${off === 1 ? "s" : ""}` : dirty ? "Set policy" : built.length ? "✓ All buildings" : "✓ Policy set"}
         </button>
         {Math.round(more) !== 0 && <span className="ops-choice-read" title="In the first year, over all your buildings, after what the tenants pay back">{costWord(more).replace(/\. $/, "")}</span>}

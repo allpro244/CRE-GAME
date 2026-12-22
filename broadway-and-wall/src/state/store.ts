@@ -401,8 +401,9 @@ interface AppState {
    */
   /** Put away the alert on screen (`id`: the first one, noted at the click). */
   dismissAlert: (id?: number) => void;
-  /** Alerts that do not take the screen pass as a line in the toast lane; the ones that `stays` names are kept. */
-  passAlerts: (stays: (a: Alert) => boolean) => void;
+  /** Alerts that do not take the screen pass as a line in the toast lane; the ones that `stays` names are kept, the ones
+   *  that `quiet` names go without a word. */
+  passAlerts: (stays: (a: Alert) => boolean, quiet?: (a: Alert) => boolean) => void;
   /**
    * HANG UP ON ONE OFF-MARKET FILE. See `hangUpOnCall` in engine/sim.ts for
    * what it does to the record and, more to the point, what it refuses to do.
@@ -1842,13 +1843,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  passAlerts: (stays) => {
+  passAlerts: (stays, quiet) => {
     const { game } = get();
     const pass = (game?.alerts ?? []).filter((a) => !stays(a));
     if (!game || !pass.length) return;
+    const told = quiet ? pass.filter((a) => !quiet(a)) : pass;
     set({
       game: { ...game, alerts: game.alerts!.filter(stays) },
-      toast: { text: pass.map((a) => a.title).join(" · "), kind: "ok", at: Date.now() },
+      ...(told.length ? { toast: { text: told.map((a) => a.title).join(" · "), kind: "ok" as const, at: Date.now() } } : {}),
     });
   },
 

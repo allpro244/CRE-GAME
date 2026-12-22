@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "fd20e99628515c6e",
+  "fnv": "45b8eb238cc26a1b",
   "month": 1,
   "cash": 2505701,
-  "why": "#1907: a firm buys its building site or walks within 3 months of signing"
+  "why": "#1908: an office firm's liking for a building is a share of what the space is worth to it, and stays the same"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1eda5053e8ea66d2",
+  "fnv": "d2152471be3e59ec",
   "month": 13,
   "cash": 1856817.2119374215,
-  "why": "#1907: a firm buys its building site or walks within 3 months of signing"
+  "why": "#1908: an office firm's liking for a building is a share of what the space is worth to it, and stays the same"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4cf7dca72dfd9ad1",
+  "fnv": "ca5409944d646261",
   "month": 61,
-  "cash": 1976206.1874691604,
-  "why": "#1907: a firm buys its building site or walks within 3 months of signing"
+  "cash": 1978059.4230149563,
+  "why": "#1908: an office firm's liking for a building is a share of what the space is worth to it, and stays the same"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "51b2b6cc50a806b2",
+  "fnv": "78128e76941d5ccc",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1907: a firm buys its building site or walks within 3 months of signing"
+  "why": "#1908: an office firm's liking for a building is a share of what the space is worth to it, and stays the same"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bec8e03c924e0bff",
+  "fnv": "702cc750fe8b4b98",
   "month": 240,
-  "cash": 137765.21712741666,
-  "why": "#1907: a firm buys its building site or walks within 3 months of signing"
+  "cash": 137769.9696921835,
+  "why": "#1908: an office firm's liking for a building is a share of what the space is worth to it, and stays the same"
  }
 }

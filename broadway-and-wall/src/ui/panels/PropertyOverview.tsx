@@ -290,7 +290,7 @@ function BuildingSection({ game, m }: { game: GameState; m: MemoRead }) {
   // The building's own score (value.ts buildingScore) even before the market's
   // tier context is struck on the first month: bones, condition and newness
   // are facts about the building, not about the market.
-  const b = sp.building ?? buildingScore(rec, { condIdx: m.condIdx }, { month: game.month, stockVintage: game.econ.tierCtx?.vintage });
+  const b = sp.building ?? buildingScore(rec, { condIdx: m.condIdx }, game);
   const far = rec.bldgArea / Math.max(1, rec.lotArea);
   const farMax = farMaxFor(rec);
   const mb = maxBuildable(rec);

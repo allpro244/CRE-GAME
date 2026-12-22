@@ -266,10 +266,10 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     min(uw_basis, p)
 }
 
-/// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`.
+/// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`, its loan's fee in it.
 fn contract_cheque(s: &GameState, recs: Recs, r: &Rival, bbl: &str, price: f64) -> f64 {
-    let debt = match recs(bbl) { Some(rec) => acquisition_loan(s, &rec, price, r), None => 0.0 };
-    price - debt + crate::jsnum::round(price * T::BUY_CLOSING)
+    let (debt, fee) = match recs(bbl) { Some(rec) => { let d = acquisition_loan(s, &rec, price, r); (d, super::closing::closing_fee(s, r, &rec, price, d)) } None => (0.0, 0.0) };
+    price - debt + fee + crate::jsnum::round(price * T::BUY_CLOSING)
 }
 
 /// rivals.ts handPrice: a firm's highest live number on one of your buildings (0 for none).

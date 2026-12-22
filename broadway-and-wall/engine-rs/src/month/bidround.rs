@@ -13,7 +13,7 @@ use super::dealview::{self, DealView};
 use super::firmplans::{self, Lot, PlanOpts, Underwriting};
 use super::room::{self, Recs};
 use super::tables as T;
-use super::{beliefs, mind, value};
+use super::{beliefs, closing, mind, value};
 
 /// The listing as the round reads it (propmarket.ts bidRound's `li`).
 #[derive(Clone, Debug, Default)]
@@ -57,13 +57,10 @@ fn shade() -> f64 { 3f64.sqrt() * T::VALUATION_SD }
 /// propmarket.ts shadedBid.
 pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
 
-/// propmarket.ts affordable: the most the firm can fund at the table, keeping `keep` in hand.
-pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64) -> f64 {
-    let avail = room::equity_room(s, lp, recs, r, Some(bbl)) - keep;
-    if !(avail > 0.0) { return 0.0; }
-    let a = min(v.debt_a, ltv_cap);
-    let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
-    if a * p1 <= v.debt_cap { p1 } else { (avail + v.debt_cap) / (1.0 + T::BUY_CLOSING) }
+/// propmarket.ts affordable: the most the firm can fund at the table, its loan's fee with it, keeping `keep` in hand.
+pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, rec: &ParcelRecord, ltv_cap: f64, keep: f64) -> f64 {
+    let avail = room::equity_room(s, lp, recs, r, Some(&rec.bbl)) - keep;
+    closing::purse_price(s, r, rec, min(v.debt_a, ltv_cap), v.debt_cap, avail)
 }
 
 /// beliefs.ts hearsOfListing: past the premarket every firm hears; inside it only the listing broker's own clients.
@@ -84,7 +81,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
     let mx = lim.max;
     let ltv_cap = room::deal_ltv_cap(s, r);
-    let afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0)));
+    let afford = affordable(s, lp, recs, r, view, rec, ltv_cap, room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0)));
     let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };
     let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
     bid = round(bid / 1000.0) * 1000.0;
@@ -93,7 +90,11 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let aum = r.aum.map_or(0.0, |v| v.0);
     let aum_after = aum + bid;
     let reserve = room::reserve_of(s, lp, recs, r);
-    let short = max(0.0, bid * (1.0 + T::BUY_CLOSING) - debt + reserve - (r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl))));
+    let cost = bid * (1.0 + T::BUY_CLOSING) + reserve;
+    let free = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl));
+    // an account that pays the whole price is not short whatever the loan costs, so no desk is asked
+    let fee = if cost > free { closing::closing_fee(s, r, rec, bid, debt) } else { 0.0 };
+    let short = max(0.0, cost - debt + fee - free);
     let draw = max(0.0, short - room::call_for_short(s, r, short));
     let ceiling = mind::mind_of(s, r).ltvMax.0;
     if aum_after > 0.0 && (r.debt.0 + debt + draw) / aum_after > ceiling { return None; }
@@ -296,7 +297,8 @@ fn note_tape_pass(looks: &mut Looks, ri: usize, bbl: &str, ask: f64) {
     k.pass.get_or_insert_with(JsMap::new).set(bbl, JsNum(ask));
 }
 
-/// One firm's bid in a lot's round: its own plan for the lot with the scheme's equity kept in hand, `a` of it borrowed.
+/// One firm's bid in a lot's round: its own plan for the lot with the scheme's equity kept in hand, `a` of it borrowed or
+/// the firm's own leverage where that is lower, as the closing lends it.
 #[allow(clippy::too_many_arguments)]
 fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &ParcelRecord, lot: Option<&Lot>, n: f64, floor: f64, a: f64, rate_pct: f64) -> Option<Bid> {
     let r = &s.rivals[i];
@@ -309,7 +311,8 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
     let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
     if !(avail > 0.0) { return None; }
     let want = over_floor(shaded_bid(mx, n), mx, floor);
-    let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+    let a = min(a, room::deal_ltv_cap(s, r));
+    let aff = closing::purse_price(s, r, rec, a, f64::INFINITY, avail);
     let bid = round((if aff >= want { want } else if aff >= floor { aff } else { 0.0 }) / 1000.0) * 1000.0;
     if !(bid > 0.0) { return None; }
     Some(Bid { r: i, max: mx, bid, uw: Underwriting { v: mx, r: 0.0, re: 0.0, rd: rate_pct / 100.0, w: a, g: 0.0 }, afford: aff, plan: String::new(), kind: "" })

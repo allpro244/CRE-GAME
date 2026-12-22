@@ -80,7 +80,7 @@ pub fn limit_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &Parc
 /// `outside`: read as a firm on the street (value.ts asOutsider).
 #[allow(clippy::too_many_arguments)]
 pub fn walk_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, lim: (f64, f64), reference: f64, outside: bool) -> f64 {
-    walk_on_cheque(s, lp, recs, r, bbl, lim, cheque_view(s, lp, rec, bbl, reference, outside))
+    walk_on_cheque(s, lp, recs, r, rec, lim, cheque_view(s, lp, rec, bbl, reference, outside))
 }
 /// chequeView: what a desk advances on the deed at `reference` (a share of the price, and its cap), whoever buys it.
 pub(super) fn cheque_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, reference: f64, outside: bool) -> Option<(f64, f64)> {
@@ -94,17 +94,15 @@ pub(super) fn cheque_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &
         }
 }
 /// walk_today on the deed's cheque view, already read.
-pub(super) fn walk_on_cheque(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, bbl: &str, lim: (f64, f64), cheque: Option<(f64, f64)>) -> f64 {
+pub(super) fn walk_on_cheque(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, lim: (f64, f64), cheque: Option<(f64, f64)>) -> f64 {
     let afford = match cheque {
         None => 0.0,
+        // propmarket.ts affordable, on the cheque's view
         Some((debt_a, debt_cap)) => {
-            // propmarket.ts affordable, on the cheque's view
-            let avail = super::room::equity_room(s, lp, recs, r, Some(bbl)) - lim.1;
-            if !(avail > 0.0) { 0.0 } else {
-                let a = min(debt_a, super::room::deal_ltv_cap(s, r));
-                let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
-                if a * p1 <= debt_cap { p1 } else { (avail + debt_cap) / (1.0 + T::BUY_CLOSING) }
-            }
+            let avail = super::room::equity_room(s, lp, recs, r, Some(&rec.bbl)) - lim.1;
+            // a purse that pays its whole number needs no loan to reach it, so no desk is asked what one costs
+            if avail >= lim.0 * (1.0 + T::BUY_CLOSING) { return firm_w(lim.0, None); }
+            super::closing::purse_price(s, r, rec, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap, avail)
         }
     };
     firm_w(lim.0, Some(afford))

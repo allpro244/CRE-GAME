@@ -295,7 +295,7 @@ fn walk_on(s: &GameState, p: &P, mk: Option<&crate::land::market::Market>, fi: u
     let (lp, sn, r) = (LandPx::new(&s.econ, mk), std::cell::RefCell::new(TownSnap::new(s, p)), &s.rivals[fi]);
     let recs = |b: &str| lots::resolve_rec(p, s, &mut sn.borrow_mut(), b);
     let lim = super::firmdeals::limit_today(s, &lp, &recs, r, &rm.rec, view.as_ref(), rm.lot.as_ref());
-    super::firmdeals::walk_on_cheque(s, &lp, &recs, r, &rm.bbl, lim, *cheque)
+    super::firmdeals::walk_on_cheque(s, &lp, &recs, r, &rm.rec, lim, *cheque)
 }
 
 /// firmDeals.ts tapePursuits: (kept asks, dropped idle talks, each firm's forgone surplus, the order its moves run).
@@ -522,7 +522,7 @@ fn accept_from(c: &mut Ctx, bbl: &str, talks: Vec<String>) -> Option<Accept> {
     let rm = &c.rooms.all[ri];
     let r = &c.s.rivals[fi];
     // the room's view (struck at the ask) where it has one, else the cheque's view at the price (chequeView, in equity_need)
-    let equity = match &rm.view { Some(v) => TT::equity_need_on(c.s, v.debt_a, v.debt_cap, r, m.price), None => TT::equity_need(c.s, &rm.rec, bbl, r, m.price) };
+    let equity = match &rm.view { Some(v) => TT::equity_need_on(c.s, &rm.rec, v.debt_a, v.debt_cap, r, m.price), None => TT::equity_need(c.s, &rm.rec, bbl, r, m.price) };
     Some(Accept { firm_id: r.id.clone(), key: bbl.to_string(), price: m.price, surplus: n.r#priv.as_ref().and_then(|p| p.W).map_or(m.price, |w| w.0) - m.price, equity })
 }
 

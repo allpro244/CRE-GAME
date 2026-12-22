@@ -1041,7 +1041,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let cond = ["standard", "good", "worn"][k % 3];
                 let ask = D::Ask { klass: Some(klass), stab: if k % 2 == 0 { Some(noi * 1.2) } else { None }, condition: Some(cond), opening: k % 4 == 1, record: false };
                 if let Some(b) = b0.as_deref() {
-                    out.push(D::origination_cost(s, i, b, v * 0.3, v, noi, ask));
+                    out.push(D::origination_cost(s, &s.rivals[i], b, v * 0.3, v, noi, ask));
                     out.push(if D::originate_row(s, i, b, v * 0.3, v, noi, ask, k % 4 == 1) { 1.0 } else { 0.0 });
                 }
                 if let Some(b) = b1.as_deref() { out.push(D::renew_row(s, i, b, v, noi, None, Some(cond))); }

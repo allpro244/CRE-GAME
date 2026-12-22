@@ -60,13 +60,36 @@ pub fn closing_finance(s: &GameState, town: &Town, r: &Rival, price: f64, debt: 
 }
 
 /// rivals.ts closingFee: the acquisition loan's cost at the table (rivalDebt.ts originationCost).
-pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64) -> f64 {
+pub fn closing_fee(s: &GameState, r: &Rival, rec: &ParcelRecord, price: f64, debt: f64) -> f64 {
     if !(debt > 0.0) { return 0.0; }
     let cond = holding::initial_condition(rec);
     let noi = room::in_place_noi(s, rec, &rec.bbl, price);
     let stab = dealview::stab_view_for(rec, &s.econ, cond, price, None);
     let klass = rec.class.as_str();
-    rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), opening: false, record: false })
+    rivaldebt::origination_cost(s, r, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), opening: false, record: false })
+}
+
+/// What a purchase at `price` takes out of the buyer's own purse, `a` of it lent and `cap` at most: the price and its
+/// costs, less the loan, with what the closing pays the desk for it.
+pub fn purse_need(s: &GameState, r: &Rival, rec: &ParcelRecord, a: f64, cap: f64, price: f64) -> f64 {
+    let loan = min(a * price, cap);
+    closing_fee(s, r, rec, price, loan) + if a * price <= cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - cap }
+}
+
+/// The most a purse of `avail` buys on the same terms: the price whose purse_need is `avail`. The fee follows the loan
+/// and the loan the price, so the fee is asked at a price and the price struck again on what the loan nets of it.
+pub fn purse_price(s: &GameState, r: &Rival, rec: &ParcelRecord, a: f64, cap: f64, avail: f64) -> f64 {
+    if !(avail > 0.0) { return 0.0; }
+    let mut share = 0.0;
+    loop {
+        let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a * (1.0 - share));
+        let price = if a * p1 <= cap { p1 } else { (avail + cap * (1.0 - share)) / (1.0 + T::BUY_CLOSING) };
+        let loan = min(a * price, cap);
+        let fee = closing_fee(s, r, rec, price, loan);
+        // to the dollar the fee is charged in; more than that over is a dearer desk writing the smaller loan
+        if !(fee > share * loan + 1.0) { return price; }
+        share = fee / loan;
+    }
 }
 
 /// rivals.ts hasPlanAt: the firm's best plan for the deed, on the deal as offered, is worth at least `price`.
@@ -95,9 +118,9 @@ pub fn rival_can_close(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec
     if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return false; }
     let held = { let town = Town::new(s, p); town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl))) };
     let debt = AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]);
-    let fee = if held > 0.0 { closing_fee(s, i, rec, price, debt) } else { 0.0 };
     let town = Town::new(s, p);
     let r = &s.rivals[i];
+    let fee = closing_fee(s, r, rec, price, debt);
     let fin = closing_finance(s, &town, r, price, debt, held, fee);
     if r.cash.0 - held + fin.call + fin.draw < fin.need { return false; }
     bound || has_plan_at(s, &town, r, rec, price)

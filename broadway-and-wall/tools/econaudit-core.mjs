@@ -122,58 +122,41 @@ export function pickEpicentre(base, klass = "office", maxDemand = 68) {
 // vacancy, absorption, land values, cap rates, starts, deliveries, tenant
 // counts, firm behaviour, population, employment — plus the things that turned
 // out to matter once the wires were traced.
-function sampleDistrict(g, parcels, list) {  // g is the live state: land is priced off its econ
+function sampleDistricts(g, groups) {
   // A district's rent and value are read off its actual buildings, at their
-  // actual condition, through the same functions the game shows the player.
-  const out = { rent: {}, occ: {}, n: {}, land: 0, landN: 0, age: 0, ageN: 0, cap: 0, capN: 0, val: 0 };
-  for (const u of USES) { out.rent[u] = 0; out.occ[u] = 0; out.n[u] = 0; }
-  for (const b of list) {
-    // WHAT IS STANDING ON IT TODAY, not what the generator wrote in year zero.
-    // `parcels[b]` is the birth record; `resolveRec` applies everything that
-    // has happened since — demolitions, deliveries, assemblages. Reading the
-    // raw table meant the mean-building-age trace could not see a teardown or
-    // a replacement even in principle, so it reported "turnover IS NOT
-    // HAPPENING" with total confidence and no ability to observe otherwise.
-    // Same failure as the landPsf one: a measurement that cannot move.
-    const rec = E.resolveRec(parcels, g, b) ?? parcels[b];
-    if (!rec) continue;
-    // LAND IS PRICED BY `landPsfNow`, NOT BY THE RAW FIELD.
-    //
-    // This sampled `rec.landPsf`, which is the parcel's static base — the
-    // number the generator wrote once and nothing ever changes. So every land
-    // measurement in the first audit came back "never moved", and it would
-    // have come back "never moved" no matter what the economy did, because it
-    // was reading a constant. A harness that cannot fail is not a harness. The
-    // game prices dirt through landPsfNow (base x site quality x the land
-    // index x the location level x the cycle), so that is what gets measured.
-    out.land += E.landPsfNow(rec, g.econ) || 0; out.landN++;
-    if (rec.class === "land" || !rec.bldgArea) continue;
-    const cond = E.initialCondition(rec);
-    const u = rec.class === "mixed" ? "office" : rec.class;
-    if (!USES.includes(u)) continue;
-    out.rent[u] += E.marketRentPsfYr(rec, g.econ, cond);
-    out.occ[u] += E.occupancy(rec, g.econ);
-    out.n[u]++;
-    out.age += (g.econ.m ?? 0) / 12 + 2000 - (rec.yearBuilt || 2000); out.ageN++;
-    out.cap += E.capRateFor(rec, g.econ, cond); out.capN++;
-    out.val += E.assetValue(rec, g.econ, cond);
-  }
-  const r = { land: out.landN ? out.land / out.landN : 0, age: out.ageN ? out.age / out.ageN : 0,
-              cap: out.capN ? out.cap / out.capN : 0, val: out.val, rent: {}, occ: {}, n: out.n };
+  // actual condition, through the same functions the game shows the player,
+  // and added up inside the engine (test/qa.rs "groupSums"): one call a month
+  // for the whole town, where a call a building made one run take 15 minutes.
+  //
+  // WHAT IS STANDING ON IT TODAY, not what the generator wrote in year zero:
+  // each lot is resolved (demolitions, deliveries, assemblages) before it is
+  // read, and land is priced the way the game prices dirt (base x site quality
+  // x land index x location level x cycle), never by the parcel's static base.
+  // Both were read raw once, and those traces could not move whatever the
+  // economy did. A harness that cannot fail is not a harness.
+  return E.qaRead("groupSums", "", groups).map((x) => districtRow(x, (g.econ.m ?? 0) / 12 + 2000));
+}
+function districtRow(x, year) {
+  if (![...x.rent, ...x.occ, ...x.n, x.land, x.lots, x.built, x.cap, x.val].every(Number.isFinite)) throw Error("nonfinite district sum");
+  const n = Object.fromEntries(["office", "retail", "multifamily", "industrial"].map((u, i) => [u, x.n[i]]));
+  const at = { office: 0, retail: 1, multifamily: 2, industrial: 3 }, all = USES.reduce((a, u) => a + n[u], 0);
+  const r = { land: x.lots ? x.land / x.lots : 0, age: all ? year - x.built / all : 0,
+              cap: all ? x.cap / all : 0, val: x.val, rent: {}, occ: {}, n };
   // A RING WITH TWO RETAIL BUILDINGS IN IT IS NOT A SUBMARKET. Reporting its
   // mean rent as a series produced the audit's silliest numbers — a "-150.7%"
   // divergence in a ring whose control mean was one building that got
-  // demolished. Below the floor the series is NaN, which `diverge` skips, and
-  // the experiment says so rather than printing noise with a percent sign.
+  // demolished. Below the floor the month is NaN, a month without a reading:
+  // `diverge` leaves it out, says "no reading" when too few are left, and
+  // `verdict` refuses to judge on that.
   const MIN_N = 4;
   for (const u of USES) {
-    r.rent[u] = out.n[u] >= MIN_N ? out.rent[u] / out.n[u] : NaN;
-    r.occ[u] = out.n[u] >= MIN_N ? out.occ[u] / out.n[u] : NaN;
+    r.rent[u] = n[u] >= MIN_N ? x.rent[at[u]] / n[u] : NaN;
+    r.occ[u] = n[u] >= MIN_N ? x.occ[at[u]] / n[u] : NaN;
   }
   return r;
 }
 
-function record(g, parcels, dmap, prev) {
+function record(g, dmap, prev) {
   const e = g.econ;
   const row = {
     m: e.m ?? 0,
@@ -217,7 +200,8 @@ function record(g, parcels, dmap, prev) {
     row.rivalsAlive++; row.rivalAum += r.aum ?? 0; row.rivalCash += r.cash ?? 0; row.rivalDebt += r.debt ?? 0;
   }
   for (const l of g.lenders ?? []) { if (l.failedM === undefined) row.lendersAlive++; else row.lendersFailed++; }
-  for (const [name, list] of dmap) row.dist[name] = sampleDistrict(g, parcels, list);
+  const sums = sampleDistricts(g, [...dmap.values()]);
+  [...dmap.keys()].forEach((name, i) => { row.dist[name] = sums[i]; });
   return row;
 }
 
@@ -251,7 +235,7 @@ export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, grou
       E.checkpoint(g);
     }
     if (m % sampleEvery === 0 || m === MONTHS - 1) {
-      const row = record(g, parcels, dmap, prev);
+      const row = record(g, dmap, prev);
       series.push(row); prev = row;
     }
   }
@@ -286,8 +270,14 @@ export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 
   const hi = Math.min(n, from + window);
   const scale = Math.max(1e-9, Math.abs(mean(c.slice(from, hi))));
   const rels = [];
+  // Only a group of lots (`get.group`) can have months without a reading (districtRow). Anywhere else it is a fault.
+  const read = (i) => Number.isFinite(c[i]) && Number.isFinite(t[i]);
+  const unread = (a, b) => { let k = 0; for (let i = a; i < b; i++) if (!read(i)) { k++; if (!get.group) throw Error("nonfinite shock observation at "+i); } return k; };
+  // fewer than half the months readable, over the window or the impact years alone, is no measurement
+  if (unread(from, hi) > (hi - from) / 2 || unread(from, Math.min(hi, from + impact)) > impact / 2)
+    return { none: true, peak: NaN, lag: -1, firstMove: -1, early: NaN, mid: NaN, endRel: NaN, thin: false, ctrlMean: NaN, treatMean: NaN };
   for (let i = from; i < hi; i++) {
-    if (!Number.isFinite(c[i]) || !Number.isFinite(t[i])) throw Error("nonfinite shock observation at "+i);
+    if (!read(i)) { rels.push(NaN); continue; }
     const rel = (t[i] - c[i]) / scale;
     rels.push(rel);
     if (firstMove < 0 && Math.abs(rel) > 0.01) firstMove = i - from;
@@ -306,7 +296,7 @@ export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 
   // it as the eventual magnitude.
   const early = mean(rels.slice(0, impact));
   const mid = mean(rels.slice(impact, Math.min(rels.length, 96)));
-  const endRel = Number.isFinite(c[n - 1]) && Math.abs(c[n - 1]) > 1e-9 ? (t[n - 1] - c[n - 1]) / Math.abs(c[n - 1]) : 0;
+  const endRel = !read(n - 1) ? NaN : Math.abs(c[n - 1]) > 1e-9 ? (t[n - 1] - c[n - 1]) / Math.abs(c[n - 1]) : 0;
   // A relative number against a control mean of nearly nothing is not a
   // measurement. Starts spend most months at zero, so this flag stops a
   // "-275%" from being read as a strong wire.
@@ -320,6 +310,7 @@ export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 
  * Direction comes from the impact window; magnitude from the peak.
  */
 export function verdict(d, expectSign, { weak = 0.02, strong = 0.06 } = {}) {
+  if (d.none) throw Error("no reading to judge: too few buildings of that use in the group");
   const mag = Math.abs(d.peak);
   if (mag < weak) return "BROKEN";
   if (expectSign) {
@@ -329,7 +320,7 @@ export function verdict(d, expectSign, { weak = 0.02, strong = 0.06 } = {}) {
   return mag < strong ? "WEAK" : "WIRED";
 }
 
-export const fmtDiv = (d) => `impact(0-3y) ${d.early >= 0 ? "+" : ""}${(d.early * 100).toFixed(1)}%` +
+export const fmtDiv = (d) => d.none ? "no reading: fewer than 4 buildings of that use stand here" : `impact(0-3y) ${d.early >= 0 ? "+" : ""}${(d.early * 100).toFixed(1)}%` +
   ` · peak ${d.peak >= 0 ? "+" : ""}${(d.peak * 100).toFixed(1)}% @ ${d.lag}mo` +
   (d.firstMove >= 0 ? ` (first move ${d.firstMove}mo)` : " (never moved)") +
-  ` · ${MONTHS/12}y ${d.endRel >= 0 ? "+" : ""}${(d.endRel * 100).toFixed(1)}%` + (d.thin ? "  [control near zero — ratio unreliable]" : "");
+  ` · ${MONTHS/12}y ${Number.isNaN(d.endRel) ? "no reading" : `${d.endRel >= 0 ? "+" : ""}${(d.endRel * 100).toFixed(1)}%`}` + (d.thin ? "  [control near zero — ratio unreliable]" : "");

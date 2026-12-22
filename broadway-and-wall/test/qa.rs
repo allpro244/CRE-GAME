@@ -311,6 +311,32 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
             "spread"=>json!(pricing::live_spread(s.econ.deskPx.as_ref().and_then(|m|m.get(key)).ok_or("missing desk")?,text(),None)),
             "products"=>json!(quote::products().map(|p|json!({"id":p.id,"lender":p.lender,"floating":p.floating,"bridge":p.bridge,"mezz":p.mezz})).collect::<Vec<_>>()),
             "sectors"=>json!(tables::SECTORS),
+            // tools/econaudit-core.mjs: each group of lots added up on one held month, use by use (office, retail,
+            // multifamily, industrial; a mixed building counts as an office)
+            "groupSums"=>lots::with_parcels(|p| {
+                let groups:Vec<Vec<String>>=serde_json::from_value(a[0].clone()).unwrap();
+                let mk=land::market_of(&s.econ);
+                let lp=value::LandPx::new(&s.econ,mk.as_ref());
+                let mut snap=lots::TownSnap::new(s,p);
+                json!(groups.iter().map(|g| {
+                    let (mut rent,mut occ,mut n)=([0.0;4],[0.0;4],[0.0;4]);
+                    let (mut land,mut lots,mut built,mut cap,mut val)=(0.0,0.0,0.0,0.0,0.0);
+                    for b in g {
+                        let Some(r)=lots::resolve_rec(p,s,&mut snap,b) else {continue};
+                        land+=lp.psf(&r); lots+=1.0;
+                        if r.class.as_str()=="land" || !(r.bldgArea.0>0.0) {continue}
+                        let u=match r.class.as_str() {"office"|"mixed"=>0,"retail"=>1,"multifamily"=>2,"industrial"=>3,_=>continue};
+                        let c=holding::initial_condition(&r);
+                        rent[u]+=value::market_rent_psf_yr(&r,&s.econ,c,None);
+                        occ[u]+=value::occupancy(&r,&s.econ);
+                        n[u]+=1.0;
+                        built+=if r.yearBuilt.0>0.0 {r.yearBuilt.0} else {2000.0};
+                        cap+=value::cap_rate_for(&r,&s.econ,c,None);
+                        val+=value::asset_value(&lp,&r,&s.econ,c,None);
+                    }
+                    json!({"rent":rent,"occ":occ,"n":n,"land":land,"lots":lots,"built":built,"cap":cap,"val":val})
+                }).collect::<Vec<_>>())
+            }),
             "stock"=>{
                 let mut e=s.econ.clone();
                 devmonth::add_stock(&mut e,key,n());

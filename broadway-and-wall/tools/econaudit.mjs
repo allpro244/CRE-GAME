@@ -81,8 +81,8 @@ const OBS = {
   "street AUM": (r) => r.rivalAum,
   "distress listings": (r) => r.distressListings,
 };
-// district/ring observables, resolved against a named group
-const gObs = (name, f) => (r) => (r.dist[name] ? f(r.dist[name]) : NaN);
+// district/ring observables, resolved against a named group (which may be too small for a reading: econaudit-core.mjs)
+const gObs = (name, f) => Object.assign((r) => f(r.dist[name]), { group: true });
 
 const ELASTICITY = [];   // {input, output, dir, mag, lag, verdict}
 const cell = (input, output, d, expect, opts) => {
@@ -108,6 +108,7 @@ function paired(inject, groups) {
 }
 function medDiv(rows, get, opts = {}) {
   const ds = rows.map((r) => diverge(r.c, r.t, get, { from: INJECT_AT, window: WINDOW, ...opts }));
+  if (ds.some((d) => d.none)) return { ...ds.find((d) => d.none), all: ds };
   const pick = (k) => med(ds.map((d) => d[k]));
   const anyThin = ds.some((d) => d.thin);
   // the median divergence is reported with the lag of the seed nearest that median
@@ -160,8 +161,11 @@ if (wanted(1)) {
   // peaks compares late-horizon compounding drift, which has nothing to do with
   // whether the shock was local — it reported "not local" on a run whose inner
   // ring moved three times as hard as the outer one in the first three years.
-  const decay = Math.abs(rentD.r0_150m.early) > Math.abs(rentD.r400_900m.early) * 1.25;
-  lines.push(`distance decay present: ${decay ? "yes" : "NO — the effect is not local"}`);
+  // The far ring is the farthest one with offices enough for a reading: a town can keep them all in one quarter.
+  const far = RING_NAMES.slice(1).filter((x) => !rentD[x].none).pop();
+  if (!far) throw Error("no ring around the epicentre to compare it with");
+  const decay = Math.abs(rentD.r0_150m.early) > Math.abs(rentD[far].early) * 1.25;
+  lines.push(`distance decay present (against ${far}): ${decay ? "yes" : "NO — the effect is not local"}`);
   const vNear = cell("local demand +26", "local office rent", rentD.r0_150m, +1);
   cell("local demand +26", "local occupancy", occD.r0_150m, +1);
   const vLand = cell("local demand +26", "local land value", landD.r0_150m, +1);
@@ -440,7 +444,7 @@ if (wanted(7)) {
       `nearby retail rent (<150m) ${fmtDiv(dRet)}`,
       `far retail rent (>900m)    ${fmtDiv(dRetFar)}`,
       `citywide retail rent       ${fmtDiv(dRetCity)}`,
-      `local premium over far: ${(dRet.early - dRetFar.early > 0.01) ? "yes" : "NO — the spillover is not spatial"}`,
+      `local premium over far: ${dRetFar.none ? "no reading" : (dRet.early - dRetFar.early > 0.01) ? "yes" : "NO — the spillover is not spatial"}`,
     ];
     const v = cell("+12% mf stock local", "nearby retail rent", dRet, +1);
     push(7, "SPILLOVER · housing → nearby retail", v, lines);
@@ -734,7 +738,8 @@ if (wanted(13) || wanted(12)) {
 if (wanted(12)) {
   const c = control(MARKET_SEEDS[0]);
   const s = c.series;
-  const names = Object.keys(s[0].dist);
+  const names = Object.keys(s[0].dist).filter((n) => s.every((r) => Number.isFinite(r.dist[n].rent.office)));   // offices enough for a reading
+  if (!names.length) throw Error("no district with a reading of its offices");
   const score = names.map((n) => {
     const rent = s.map((r) => r.dist[n].rent.office).filter(Number.isFinite);
     const land = s.map((r) => r.dist[n].land);

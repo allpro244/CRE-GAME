@@ -5,7 +5,8 @@
 //   node tools/shocks.mjs --only supply-office-up50,rates-up300 --seeds 11 --jobs 4
 //   node tools/shocks.mjs --report <dir>                     re-grade saved runs, rewrite SHOCK_TESTS.md
 //
-// A REPORT, NOT A GATE. Same city, same seed, run twice: one copy shocked at
+// A REPORT, NOT A GATE, but for --landing: the nightly fails when a shock does not
+// land or hold, for then its row below would say nothing. Same city, same seed, run twice: one copy shocked at
 // year 10, the other not; every difference after that is the shock's. The
 // opening's ten years are run once per seed and saved (both twins load the
 // same snapshot, so they are identical by construction — and the month-zero
@@ -393,6 +394,7 @@ async function report(dir, landingOnly, asked = []) {
   writeFileSync(outPath, text);
   console.log(`wrote ${outPath}`);
   console.log(head.join("\n"));
+  return findings.filter((f) => f.rank === 6).map((f) => f.text.replaceAll("**", ""));
 }
 
 // ---------------------------------------------------------------- the orchestrator
@@ -430,7 +432,9 @@ async function main() {
   for (const sd of seeds) for (const s of shocks) tasks.push(["--run", s.id, "--seed", String(sd), "--out", out, "--months", String(months)]);
   await pool(tasks);
   console.log(`all runs in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
-  await report(out, landing, shocks.map((s) => s.id));
+  const adrift = await report(out, landing, shocks.map((s) => s.id));
+  for (const f of adrift) console.log(f);
+  if (landing && adrift.length) process.exitCode = 1;   // a shock that does not land tests nothing
   if (failed) { console.log(`${failed} run(s) FAILED: the report lacks them`); process.exitCode = 1; }
 }
 await main();

@@ -6,7 +6,7 @@
 use crate::fmath::pow;
 use crate::jsnum::{max, min, round};
 use crate::state::types::{CapitalSource, FirmMind, FirmMove, GameState, GameStateDeedHolderEntry, Holder, HolderTier,
-    NewsItem, NewsItemKind, ParcelRecord, Person, RecordEnd, Rival, RivalCareerItem, RivalEndReason, SellerKind,
+    NewsItem, NewsItemKind, ParcelRecord, Person, RecordEnd, Rival, RivalCareerItem, RivalEndReason, RivalTaxYr, SellerKind,
     TakePrivateRecordCapital};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::value::LandPx;
@@ -186,16 +186,18 @@ fn next_team_weight(s: &mut GameState, i: usize) -> f64 {
 
 // ---------------------------------------------------------------- the deeds moving with a company
 
-/// rivalDebt.ts assumeBook: the survivor takes the paper, and the other's tax year so far (what it earned and what it has
-/// paid on it), so the next instalment settles both.
+/// rivalDebt.ts assumeBook: the survivor takes the paper, and settles the tax on the year the other did not finish.
 pub(super) fn assume_book(s: &mut GameState, from: usize, to: usize) {
     let (fid, tid) = (s.rivals[from].id.clone(), s.rivals[to].id.clone());
     if let Some(l) = s.cityLoans.as_mut() { for (_, x) in l.0.iter_mut() { if x.obligorId == fid { x.obligorId = tid.clone(); } } }
     let lb = s.rivals[from].lineBal.map_or(0.0, |v| v.0);
     if lb > 0.0 { rivaldebt::add_to_line(s, to, lb); s.rivals[from].lineBal = Some(JsNum(0.0)); }
-    if let (Some(y), Some(t)) = (s.rivals[from].taxYr.take(), s.rivals[to].taxYr.as_mut()) {
-        t.income = JsNum(t.income.0 + y.income.0);
-        t.paid = JsNum(t.paid.0 + y.paid.0);
+    // A company's tax year ends the day it is taken over (26 U.S.C. 381(b)(1)): the tax is its own, on its own record,
+    // and the survivor pays it, or is given back what the instalments overpaid.
+    let due = firmend::close_tax_year(&mut s.rivals[from]);
+    if due != 0.0 {
+        s.rivals[to].cash = JsNum(s.rivals[to].cash.0 - due);
+        s.rivals[from].taxPaid = Some(JsNum(s.rivals[from].taxPaid.map_or(0.0, |v| v.0) + due));
     }
     rivaldebt::sync_debt(s, from);
     rivaldebt::sync_debt(s, to);
@@ -411,6 +413,10 @@ fn complete_platform_sale(s: &mut GameState, i: usize, buyer: &str, capital: &st
     investors::draw_rival_raise(s, nav, &["endowment", "pension"]);
     let m = s.month;
     s.rivals[i].soldToM = Some(m);
+    // The sellers settle the tax on their year so far, by their own tax status; the institution starts a year of its own.
+    let due = firmend::close_tax_year(&mut s.rivals[i]);
+    firmend::pay_income_tax(&mut s.rivals[i], due);
+    s.rivals[i].taxYr = Some(RivalTaxYr { income: JsNum(0.0), paid: JsNum(0.0) });
     s.platformSales = Some(JsNum(s.platformSales.map_or(0.0, |v| v.0) + 1.0));
     { let mut r = s.rivals[i].clone(); let mut memo = firmend::StreetMemo::new(); firmend::spin_on_end(s, &mut r, &mut memo); s.rivals[i] = r; }
     s.rivals[i].endSpunM = None;

@@ -79,7 +79,7 @@ export function prepareQA(app,root){
    crate::journal::post(&who,"cash","lineInterest","x:facility",coupon-interest,"");`);
  for(const [file,anchor,cat,d,cp] of [
    ["firmend","r.cash = JsNum(r.cash.0 - ga_mo);","overhead","-ga_mo","payroll"],
-   ["firmend","r.cash = JsNum(r.cash.0 - tax);","tax","-tax","tax"],
+   ["firmend","r.cash = JsNum(r.cash.0 - due);","tax","-due","tax"],
    ["cityjobs","r.cash = JsNum(r.cash.0 + lp);","call","lp","investors"],
    ["cityjobs","r.cash = JsNum(r.cash.0 - (spend + carry));","construction","-(spend+carry)","jobs"],
    ["cityjobs","r.cash = JsNum(r.cash.0 - cash_need);","construction","-cash_need","jobs"],
@@ -87,6 +87,8 @@ export function prepareQA(app,root){
    ["assetmgmt","r.cash = JsNum(r.cash.0 - bill);","capex","-bill","property"],
    ["rivaldebt","r.cash = JsNum(r.cash.0 + draw);","draw","draw","facility"]
  ]) edit(file,anchor,`crate::journal::post(&format!("rival:{}",r.id),"cash","${cat}","x:${cp}",${d},"");`);
+ // the last tax year of a company taken over, paid by the firm that took it
+ edit("corporate","s.rivals[to].cash = JsNum(s.rivals[to].cash.0 - due);",'crate::journal::post(&format!("rival:{}",s.rivals[to].id),"cash","tax","x:tax",-due,"");');
  edit("contractors","f.cash.0 += profit * unit;",`
    let who=format!("gc:{}",f.id.0);
    crate::journal::post(&who,"cash","construction","x:jobs",booked_of(&work,f.id.0).unwrap_or(0.0)*unit,"");

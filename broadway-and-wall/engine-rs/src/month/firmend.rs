@@ -205,7 +205,7 @@ fn street_return_with(s: &mut GameState, r: &Rival, a: f64, memo: &mut StreetMem
 const TAX_INSTALMENTS: [(f64, f64); 4] = [(3.0, 0.25), (5.0, 0.50), (8.0, 0.75), (12.0, 1.0)];
 
 /// Tax of `due` leaves the firm's account; a negative `due` is an overpayment coming back.
-fn pay_income_tax(r: &mut Rival, due: f64) {
+pub(super) fn pay_income_tax(r: &mut Rival, due: f64) {
     if due == 0.0 { return; }
     r.cash = JsNum(r.cash.0 - due);
     r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + due));
@@ -226,10 +226,13 @@ fn income_tax_month(r: &mut Rival, m: f64, taxable: f64) {
     y.income = JsNum(y.income.0 + taxable / 12.0);
     r.taxYr = Some(y);
 }
+/// The tax year of a firm that ends is closed: what is still owed on it, below zero when the instalments overpaid.
+pub(super) fn close_tax_year(r: &mut Rival) -> f64 {
+    r.taxYr.take().map_or(0.0, |y| round(max(0.0, y.income.0) * T::INCOME_TAX_RATE) - y.paid.0)
+}
 /// A firm that stops settles the tax on its last, short year out of the cash it has `free`, or is given back what it overpaid.
 pub(super) fn settle_tax_year(r: &mut Rival, free: f64) {
-    let Some(y) = r.taxYr.take() else { return };
-    let due = round(max(0.0, y.income.0) * T::INCOME_TAX_RATE) - y.paid.0;
+    let due = close_tax_year(r);
     pay_income_tax(r, min(due, max(0.0, free)));
 }
 /// rivals.ts returnCapital: a closing partnership's cash and commitments go back to its partners, once its tax is settled.

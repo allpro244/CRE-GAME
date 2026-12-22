@@ -1,9 +1,9 @@
 //! A firm's income tax leaves its account in the four instalments the law sets, on the year it has had (month/firmend.rs),
-//! a year cut short is settled or goes with the company (month/corporate.rs), and a loan payment its partners' money met
-//! is not marked missed (month/stress.rs).
+//! a year cut short is settled when the firm ends, is taken over or is sold (month/corporate.rs), and a loan payment its
+//! partners' money met is not marked missed (month/stress.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{corporate, firmbills, firmend::{self, Month, StreetMemo}, maturities::Town, stress, tables as T, with_held};
+use engine_rs::month::{corporate, firmbills, firmend::{self, Month, StreetMemo}, investors, maturities::Town, stress, tables as T, with_held};
 use engine_rs::state::{JsMap, JsNum, types::{CapitalSource, GameState, ParcelRecord, RivalTaxYr}};
 use std::io::Read;
 
@@ -105,7 +105,7 @@ fn a_firm_that_closes_settles_its_short_year() {
 }
 
 #[cfg_attr(test, test)]
-fn a_tax_year_ends_with_the_firm_or_goes_with_it() {
+fn a_tax_year_ends_with_the_firm() {
     let parcels: JsMap<ParcelRecord> = serde_json::from_str(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).unwrap();
     assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m060.state.json.gz"))), "");
     with_held(|s| {
@@ -122,15 +122,49 @@ fn a_tax_year_ends_with_the_firm_or_goes_with_it() {
         let i = retired.expect("a firm that can keep its buildings");
         let out = |s: &GameState| s.rivals[i].distributed.map_or(0.0, |v| v.0);
         assert_eq!((paid(s, i) - paid(&start, i), out(s) - out(&start)), (200_000.0, 4_800_000.0), "the tax it still owed, and what the family got");
-        // September's mergers: the company that is taken over brings its year along
+        // September's mergers: the survivor pays what the other's year still owed, and its own year goes on as it was
         *s = start.clone();
         s.month = JsNum(68.0);
         corporate::tick_corporate(s, &parcels);
         let gone = s.rivals.iter().find(|r| r.takenOverBy.is_some() && r.failedM == Some(JsNum(68.0))).expect("a merger to test");
         let into = s.rivals.iter().find(|r| Some(&r.id) == gone.takenOverBy.as_ref()).unwrap();
-        let y = into.taxYr.as_ref().unwrap();
-        assert_eq!((y.income.0, y.paid.0), (2.4e6, 2.0e5), "the year of {} and of {}", into.name, gone.name);
+        let was = |id: &str| start.rivals.iter().find(|r| r.id == id).unwrap();
+        let (before, lost) = (was(&into.id), was(&gone.id));
         assert!(gone.taxYr.is_none());
+        let tax = gone.taxPaid.map_or(0.0, |v| v.0) - lost.taxPaid.map_or(0.0, |v| v.0);
+        assert_eq!((tax, into.cash.0), (200_000.0, before.cash.0 + lost.cash.0 - 200_000.0), "{} takes over {}: the tax settled, and its cash", into.name, gone.name);
+        let y = into.taxYr.as_ref().unwrap();
+        assert_eq!((y.income.0, y.paid.0, into.taxPaid.map(|v| v.0)), (1.2e6, 1.0e5, before.taxPaid.map(|v| v.0)), "{}'s own year", into.name);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[cfg_attr(test, test)]
+fn the_sellers_of_a_firm_settle_their_own_year() {
+    let parcels: JsMap<ParcelRecord> = serde_json::from_str(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).unwrap();
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m239.state.json.gz"))), "");
+    with_held(|s| {
+        // a September with credit open, the institutions' money there, and every firm old enough and grown enough to sell
+        s.month = JsNum(68.0);
+        s.econ.creditIdx = JsNum(1.2);
+        investors::investor_pool(s).cap.set("pension", JsNum(1.0e12));
+        for r in s.rivals.iter_mut() {
+            r.taxYr = Some(RivalTaxYr { income: JsNum(1.2e6), paid: JsNum(1.0e5) });
+            r.stressMs = None;
+            r.bornM = JsNum(-200.0);
+            r.eqHist = Some((0..12).map(|k| (JsNum(k as f64), JsNum(1.0e6 * (1.0 + k as f64)))).collect());
+        }
+        let start = s.clone();
+        corporate::tick_corporate(s, &parcels);
+        let merged = |id: &str| s.rivals.iter().any(|r| r.takenOverBy.as_deref() == Some(id));
+        let sold: Vec<usize> = (0..start.rivals.len()).filter(|&i| s.rivals[i].soldToM == Some(JsNum(68.0)) && !merged(&s.rivals[i].id)).collect();
+        assert!(!sold.is_empty(), "no firm sold itself to an institution: nothing tested");
+        for i in sold {
+            let (r, y) = (&s.rivals[i], s.rivals[i].taxYr.as_ref().unwrap());
+            assert_eq!((paid(s, i) - paid(&start, i), start.rivals[i].cash.0 - r.cash.0), (200_000.0, 200_000.0), "{}: the tax its sellers still owed", r.name);
+            assert_eq!((y.income.0, y.paid.0), (0.0, 0.0), "{}: the institution's year starts empty", r.name);
+        }
         Ok(())
     })
     .unwrap();
@@ -174,6 +208,7 @@ fn main() {
     a_steady_year_pays_a_quarter_at_each_date();
     january_settles_the_year_the_firm_had();
     a_firm_that_closes_settles_its_short_year();
-    a_tax_year_ends_with_the_firm_or_goes_with_it();
+    a_tax_year_ends_with_the_firm();
+    the_sellers_of_a_firm_settle_their_own_year();
     a_payment_the_partners_met_is_not_missed();
 }

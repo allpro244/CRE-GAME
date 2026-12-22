@@ -224,7 +224,7 @@ export declare function financePackage(s: GameState, r: Rival, total: number, it
     klass?: string;
     condition?: string;
 }[]): void;
-/** One firm takes another's book: every mortgage, the line and the jobs move with the deeds, and its tax year so far. */
+/** One firm takes another's book: every mortgage, the line and the jobs move with the deeds, and the tax year the other did not finish is settled. */
 export declare function assumeBook(s: GameState, from: Rival, to: Rival): void;
 /** Construction balance moving with a job to a new sponsor is the job's business; both sponsors re-read it. */
 export declare function resyncAll(s: GameState): void;

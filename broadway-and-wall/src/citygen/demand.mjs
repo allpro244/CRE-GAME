@@ -57,7 +57,7 @@
 // every earlier pass draws exactly what it drew under plan 17.
 import { FLOOR_PER_RESIDENT, HOME_SF_PER_RESIDENT, JOBS_PER_RESIDENT, OPENING_VAC } from "./floorDemand.mjs";
 import { rentableArea } from "./stock.mjs";
-import { assetClass, resolveMix } from "./build.mjs";
+import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { townLQ, specSpread } from "./specialty.mjs";
 
 /** Kneebone 2009 Table 3: [share within 3 miles of the CBD, share beyond 10 miles], 98 metros, 2006 [S]. */
@@ -174,7 +174,7 @@ const CLASSES = ["office", "retail", "industrial", "multifamily"];
 function legsOf(pp, area, planV) {
   const kind = assetClass(pp.bldgclass, pp.landuse, pp.bldgarea);
   if (kind === "land") return null;
-  const { mix } = resolveMix(kind, pp.numfloors, pp.unitsres ?? 0, String(pp.bbl), pp.upper, planV);
+  const { mix } = pp.shop !== undefined ? shopMix(pp.bldgclass, pp.shop) : resolveMix(kind, pp.numfloors, pp.unitsres ?? 0, String(pp.bbl), pp.upper, planV);
   const out = {};
   for (const k of CLASSES) out[k] = (mix?.[k] ?? 0) * area;
   return out;
@@ -348,7 +348,6 @@ export function recordUses(lots, { metro, people, regionPeople }) {
   const stock = { office: 0, retail: 0, industrial: 0, multifamily: 0 };
   for (const b of lots) {
     const pp = b.pf.properties;
-    if (pp.bldgclass === "RM" && pp.unitsres > 0) pp.upper = "homes";
     const legs = legsOf(pp, rentableArea(pp.bldgarea, pp.numfloors), 23);
     if (legs) for (const k of CLASSES) stock[k] += legs[k];
   }

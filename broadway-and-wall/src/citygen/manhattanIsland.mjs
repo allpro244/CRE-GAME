@@ -15,7 +15,7 @@
 // buildings of that size and place stands there. No height, density or age here
 // is set to make a picture come out.
 import PLAN from "./data/manhattan-island.mjs";
-import { STOCK, BINS_SF, RHO } from "./data/manhattan-stock.mjs";
+import { STOCK, BINS_SF, SHOP_SF, RHO } from "./data/manhattan-stock.mjs";
 
 export const ISLAND = "manhattan-island";
 export const ISLAND_NAME = "Manhattan";
@@ -81,7 +81,7 @@ export function manhattanIslandConfig(seed = 1) {
       name: ISLAND_NAME, district: "manhattan", abbr: "MN", center: CENTER,
       coast: ring(PLAN.coast), coastAmp: 0, smooth: 0, esplanade: PLAN.esplanade, lighthouse: false,
       plat: { blocks, parkCells: PLAN.parkCells.map(ring) },
-      handmade: { stock: STOCK, bins: BINS_SF, rho: RHO, streets, region: REGION },
+      handmade: { stock: STOCK, bins: BINS_SF, shopSf: SHOP_SF, rho: RHO, streets, region: REGION },
       frontagePlat: true, cores, partition: Object.keys(districts)[0], districts, districtNames, parks,
       diagonals: [], corridors: streets.filter((s) => s.arterial).map((s) => ({ name: s.name, w: s.w, line: s.pts })),
       streams: PLAN.ponds.map((p) => ({ name: p.n, kind: "pond", ring: uvRing(p.o) })), bridges: [], breakwaters: [],

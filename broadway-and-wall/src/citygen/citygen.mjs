@@ -32,7 +32,7 @@ import {
   longestEdgeAngle, extentAlong, pointAt,
 } from "./geom.mjs";
 import { buildField, traceStreets, polygonize, convexCells, simplify, natStream } from "./natural.mjs";
-import { assetClass, resolveMix } from "./build.mjs";
+import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { settleCohorts, towerFloors, rentableArea } from "./stock.mjs";
 import { balanceUses, recordUses } from "./demand.mjs";
 
@@ -69,10 +69,11 @@ export function narrowWidth(ring) {
 // numbers are facts about buildings, not tuning: the 10 m is the core plus a
 // single-loaded floor; the 4.5 is the median slenderness of the tall building.
 // The handmade Manhattan's buildings are the tax roll's own, so their limit is the
-// roll's too: of its buildings over 50 floors standing by 2000, 95% are no slimmer
-// than 9.5 to 1 (PLUTO, floors x STOREY_M over the narrower of BldgFront and
-// BldgDepth, 42 buildings; the rest are the 57th Street pencils and typing errors).
-const RECORD_SLENDER = 9.5;
+// slimmest a big frame of 2000 actually stood: the Empire State (381 m on a 57 m
+// width) and the Trade Center (417 m on 63 m) are both close to 7 to 1. The roll's
+// own 95th percentile past 50 floors is 9.5 (PLUTO); at that, 78 buildings pass 40
+// floors instead of 63. Left at 7, the heights the owner was shown (2026-12-22).
+const RECORD_SLENDER = 7;
 const LIFT_MIN_PLATE_M = 10, MAX_SLENDER = 4.5, WALKUP_FLOORS = 6, STOREY_M = 3.55;
 // THE STREET FLOOR TAKES THE LOT (plan 12). Coverage was drawn the same way
 // for every use, 55-78% of the lot, so a downtown of shops and offices stood
@@ -2750,6 +2751,30 @@ export function generateCity(cfg) {
     && blockRing.some((v) => lotRing.some((q) => Math.abs(q[0] - v[0]) < 0.05 && Math.abs(q[1] - v[1]) < 0.05));
 
   const FULL = cfg.density === "metropolis";
+  /**
+   * THE SHOPS: what share of this building's floor is shops, drawn from the real
+   * buildings of its neighbourhood, height and use that face the same kind of
+   * street (stock.py `shops`): avenues and wide streets are lined with them, side
+   * streets are not. Hashed off the deed, so the lots and buildings do not move.
+   */
+  const shopOf = (stock, rec, bbl, lotArea, lotRing, street) => {
+    if (rec[3] === "K2") return 1;
+    if (rec[3] === "G1") return 0;
+    // the street it is filed on: the one its longest kerb faces, as an address is given
+    let ave = false, front = 0;
+    lotRing.forEach((a, i) => {
+      const b = lotRing[(i + 1) % lotRing.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len > front && distToRing(m, street) < 0.35) { front = len; ave = corridorDist(m) < 2; }
+    });
+    const sf = lotArea * (rec[1] / 100), n = HAND.shopSf.length + 1;
+    const size = HAND.shopSf.filter((v) => sf >= v).length;
+    const L = stock.shops[((ave ? n : 0) + size) * 2 + (rec[3][0] === "O" || rec[3][0] === "E" ? 1 : 0)];
+    let x = 2166136261;
+    for (const ch of `shop:${bbl}:${cfg.seed}`) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619); }
+    x ^= x >>> 13; x = Math.imul(x, 0x5bd1e995); x ^= x >>> 15;
+    return +Math.min(1, L[Math.floor(((x >>> 0) / 4294967296) * L.length)] / 100 / rec[0]).toFixed(4);
+  };
   let handHeld = 0;                 // records whose floors the plate could not carry
   const parcels = { type: "FeatureCollection", features: [] };
   const buildings = { type: "FeatureCollection", features: [] };
@@ -3004,10 +3029,12 @@ export function generateCity(cfg) {
       const survey = PLAN_V >= 22 && !vacant ? real?.landuse : undefined;
       const hand = HAND && !vacant
         ? recordFor(HAND.stock[d], lotArea, normCdf(Math.sqrt(HAND.rho) * blockZ + Math.sqrt(1 - HAND.rho) * gauss2())) : null;
-      const cls = hand ? hand[3] : survey === "06" || survey === "07" ? "E9" : survey === "10" ? "G1" : drawn;
+      const deedNo = real ? Number(real.bbl) : 1000000000 + blockNo * 10000 + lotNo;
+      const shop = hand ? shopOf(HAND.stock[d], hand, deedNo, lotArea, lotRing, street) : undefined;
+      const cls = hand ? (hand[3] === "D0" || hand[3] === "RM" ? (shop > 0 ? "RM" : "D0") : hand[3]) : survey === "06" || survey === "07" ? "E9" : survey === "10" ? "G1" : drawn;
       // A surveyed lot keeps its own BBL — borough, block, lot, exactly as
       // the city files it — so a deed on this map is the deed in life.
-      const bbl = real ? Number(real.bbl) : 1000000000 + blockNo * 10000 + lotNo;
+      const bbl = deedNo;
 
       const yearRec = vacant || hand ? null : yearFor(d, c);
       const yearbuilt = hand ? hand[2] : 0;
@@ -3302,6 +3329,7 @@ export function generateCity(cfg) {
           corridorm: corrM,
           corner: corner ? 1 : 0,
           // plan 4 only: a plan-3 campaign keeps exactly the record it had
+          ...(shop !== undefined ? { shop } : {}),
           ...(FRONTAGE ? { lotfront: Math.round(fd.front * 3.28084), lotdepth: Math.round(fd.depth * 3.28084) } : {}),
         },
       });
@@ -4801,7 +4829,7 @@ export function generateCity(cfg) {
     let office, industrial, retail;
     if (PLAN_V >= 22) {
       if (!p.bldgarea) continue;
-      const { mix } = resolveMix(assetClass(p.bldgclass, p.landuse, p.bldgarea),
+      const { mix } = p.shop !== undefined ? shopMix(p.bldgclass, p.shop) : resolveMix(assetClass(p.bldgclass, p.landuse, p.bldgarea),
         p.numfloors, p.unitsres, String(p.bbl), p.upper, PLAN_V);
       const area = rentableArea(p.bldgarea, p.numfloors);
       const homes = area * (mix?.multifamily ?? 0);

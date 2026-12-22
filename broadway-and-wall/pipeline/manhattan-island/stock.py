@@ -24,6 +24,12 @@ directly, but its archive refuses automated downloads.
 Lots with no use in the game's market -- churches, schools, hospitals, stations,
 parks, streets (PLUTO I J M P Q T U W Y Z, land use 07-09) -- are left out, so
 the ground they hold in life is private here.
+  shops   how many of a building's floors its shops would fill (RetailArea over
+          BldgArea / NumFloors, x100; 0 = none), for the real buildings on
+          avenues and wide streets and on side streets apart, by building size
+          (SHOP_SF) and by whether the rest is homes or work. The roll is nearly complete on shops: of the
+          11,639 of these buildings with a storefront in the city's Storefront
+          Registry (92iy-9c3n, 2020-23), it files retail in 93%.
 `rho` is how alike the floors on one block are: the intraclass correlation of
 floor rank within block, measured on the same records.
 """
@@ -76,7 +82,7 @@ def use_now(p):
     ind = f(p, "factryarea") + f(p, "strgearea") + f(p, "garagearea")
     fl = f(p, "numfloors")
     if a == "H": return "O4"                                    # the game files a hotel with offices (build.mjs assetClass)
-    if a in "KLOF" or a == "S":
+    if a in "KLOF" or a == "S":      # (what the floors that are not shops are for: `shops` says how much is shop)
         if res > max(off, ind) and res > ret: return "RM" if ret > 0 or a == "S" else "D0"
         if ind > max(off, ret, res): return "E9"
         if fl <= 2 and ret >= off: return "K2"
@@ -84,12 +90,37 @@ def use_now(p):
     return "RM" if ret > 0 else "D0"
 BINS = [0, 2300, 3000, 5200, 10500, 20500, 41000, 1e12]        # sf: under a 25 ft lot, one, two, four, eight, sixteen of them, more
 
+WIDE_NAMES = ["AVENUE", "BROADWAY", "BOWERY", "PARK ROW", "CENTRAL PARK SOUTH", "CENTRAL PARK WEST", "BOULEVARD", "BLVD"] + [
+    f" {s} STREET" for s in ["14", "23", "34", "42", "57", "72", "79", "86", "96", "110", "116", "125", "135", "145", "155", "181", "207", "HOUSTON",
+    "CANAL", "DELANCEY", "GRAND", "HUDSON", "VARICK", "CHURCH", "LAFAYETTE", "GREENWICH", "CHAMBERS", "FULTON", "WALL", "BROAD", "WATER", "ALLEN", "ESSEX", "DYCKMAN"]]
+def on_avenue(p):
+    """Filed on an avenue or a wide street: the ones the drawing marks arterial, and the avenues it leaves out."""
+    a = " " + " ".join((p.get("address") or "").upper().split())
+    return any(w in a for w in WIDE_NAMES)
+SHOP_SF = [6000, 12000, 30000, 100000, 300000]
+def shop_tables(blt, town):
+    """Side street then avenue; each SHOP_SF size; homes above, work above."""
+    def cell(L, ave, band, work):
+        xs = []
+        for c, p in L:
+            if c in ("K2", "G1") or on_avenue(p) != ave or sum(f(p, "bldgarea") >= x for x in SHOP_SF) != band or (c[0] in "OE") != work: continue
+            xs.append(round(100*f(p, "numfloors")*min(1, f(p, "retailarea")/f(p, "bldgarea"))))
+        return sorted(xs)
+    out = []
+    for ave in (False, True):
+        for band in range(len(SHOP_SF)+1):
+            for work in (False, True):
+                xs = cell(blt, ave, band, work)
+                if len(xs) < 12: xs = cell(town, ave, band, work)      # too few here to say: the whole island's
+                n = min(len(xs), 100); out.append([xs[int((i+0.5)/n*len(xs))] for i in range(n)])
+    return out
+
 def quant(xs, n):
     xs = sorted(xs); return [xs[min(len(xs)-1, int((i+0.5)/n*len(xs)))] for i in range(n)]
 
 def main():
     P = raw("pluto.json", "https://data.cityofnewyork.us/resource/64uk-42ks.json", {
-        "$select": "bbl,block,landuse,bldgclass,lotarea,bldgarea,resarea,officearea,retailarea,garagearea,strgearea,factryarea,numfloors,yearbuilt,yearalter1,yearalter2,lotfront,lotdepth,latitude,longitude",
+        "$select": "bbl,block,address,landuse,bldgclass,lotarea,bldgarea,resarea,officearea,retailarea,garagearea,strgearea,factryarea,numfloors,yearbuilt,yearalter1,yearalter2,lotfront,lotdepth,latitude,longitude",
         "$where": "borough='MN'", "$limit": 50000})
     H = {k: [] for k in HOODS}
     real = {k: dict(lots=0, gfa=0.0, land=0.0, fl=[], tall=0) for k in HOODS}
@@ -102,9 +133,12 @@ def main():
         if c and f(p, "yearbuilt") <= OPENING: r["lots"] += 1; r["gfa"] += f(p, "bldgarea"); r["land"] += f(p, "lotarea")
         if c: H[h].append((c, p))
     out, stats = {}, {}
+    stands = lambda L: [(c, p) for c, p in L if c != "V1" and 1700 < f(p, "yearbuilt") <= OPENING and f(p, "numfloors") >= 1 and f(p, "bldgarea") > 0]
+    town = [x for L in H.values() for x in stands(L)]
+    shops = {}
     ranks = collections.defaultdict(list)
     for h, L in H.items():
-        blt = [(c, p) for c, p in L if c != "V1" and 1700 < f(p, "yearbuilt") <= OPENING and f(p, "numfloors") >= 1 and f(p, "bldgarea") > 0]
+        blt = stands(L)
         order = sorted(range(len(blt)), key=lambda i: f(blt[i][1], "numfloors") + 1e-3*(i*7919 % 997))
         for k, i in enumerate(order): ranks[blt[i][1]["block"]].append(statistics.NormalDist().inv_cdf((k+0.5)/len(blt)))
         front = [f(p, "lotfront")*0.3048 for c, p in L if f(p, "lotfront") >= 15 and f(p, "lotdepth") < 150]
@@ -119,9 +153,13 @@ def main():
             pick = [B[int((i+0.5)/n*len(B))] for i in range(n)]
             bins.append([[round(f(p, "numfloors")), max(1, round(100*f(p, "bldgarea")/f(p, "lotarea"))), int(f(p, "yearbuilt")), c] for c, p in pick])
         out[h] = {"front": [round(x, 1) for x in quant(front, 40)], "through": [round(share, 3), [round(x, 1) for x in quant(thr or [30], 16)]],
-                  "vacant": round(sum(c == "V1" for c, _ in L)/max(1, len(L)), 3), "bins": bins}
+                  "vacant": round(sum(c == "V1" for c, _ in L)/max(1, len(L)), 3), "bins": bins, "shops": shop_tables(blt, town)}
+        shp = lambda X: [round(sum(f(p, "retailarea") for _, p in X)/max(1, sum(f(p, "bldgarea") for _, p in X)), 4), round(sum(f(p, "retailarea") > 0 for _, p in X)/max(1, len(X)), 3)]
+        shops[h] = {"all": shp(blt), "avenue": shp([x for x in blt if on_avenue(x[1])]), "side": shp([x for x in blt if not on_avenue(x[1])])}
         r = real[h]; fl = sorted(f(p, "numfloors") for _, p in blt)
         stats[h] = [HOODS[h][0], r["lots"], round(r["gfa"]/1e6, 1), round(r["gfa"]/max(1, r["land"]), 2), fl[len(fl)//2], fl[int(len(fl)*.9)], max(fl), out[h]["through"][0], out[h]["vacant"], len(L)]
+    shops["island"] = {"all": shp(town), "avenue": shp([x for x in town if on_avenue(x[1])]), "side": shp([x for x in town if not on_avenue(x[1])])}
+    json.dump(shops, open(os.path.join(HERE, "real-shops.json"), "w"), indent=0)
     # intraclass correlation of floor rank on a block (one-way, pairs)
     num = den = 0.0
     for xs in ranks.values():
@@ -131,7 +169,7 @@ def main():
     rho = num/den / statistics.pvariance([x for xs in ranks.values() for x in xs])
     with open(OUT, "w") as fh:
         fh.write("// Written by pipeline/manhattan-island/stock.py from PLUTO (NYC Open Data 64uk-42ks). Do not edit by hand.\n")
-        fh.write("export const BINS_SF = " + json.dumps(BINS[1:-1]) + ";\nexport const RHO = %.3f;\n" % rho)
+        fh.write("export const BINS_SF = " + json.dumps(BINS[1:-1]) + ";\nexport const SHOP_SF = " + json.dumps(SHOP_SF) + ";\nexport const RHO = %.3f;\n" % rho)
         fh.write("export const STOCK = JSON.parse(" + json.dumps(json.dumps(out, separators=(",", ":"))) + ");\n")
     json.dump(stats, open(os.path.join(HERE, "real.json"), "w"), indent=0)
     for k, s in stats.items(): print(k, *s, sep="\t")

@@ -57,6 +57,11 @@ for (const [k, r] of Object.entries(real)) { rg += r[2]; rl += r[2] / r[3]; g +=
 const want = rg / rl, got = g / l;
 ok("floor area ratio, against the real island's private lots", Math.abs(got / want - 1) < 0.2, `${got.toFixed(2)} against ${want.toFixed(2)}`);
 ok("years", Object.values(a.parcels).every((p) => !p.floors || (p.yearBuilt > 1700 && p.yearBuilt <= 2000)), "every building stood by 2000");
+// shops against the same roll (real-shops.json), and more of them on the avenues than off
+const shops = JSON.parse(readFileSync(new URL("../pipeline/manhattan-island/real-shops.json", import.meta.url))).island.all[0];
+let shopSf = 0, allSf = 0;
+for (const c of [a, b]) for (const p of Object.values(c.parcels)) { allSf += p.bldgArea; shopSf += p.bldgArea * (p.mix ? p.mix.retail ?? 0 : p.class === "retail" ? 1 : 0); }
+ok("shop floor, against the real island", Math.abs(shopSf / allSf / shops - 1) < 0.2, `${(100 * shopSf / allSf).toFixed(1)}% against ${(100 * shops).toFixed(1)}%`);
 const small = lots.filter((r) => polygonArea([r]) < 100).length;
 ok("no scraps", small < 0.002 * n, `${small} lots under 100 m2`);
 for (const d of ["village", "landing"]) { const c = make(5, d); const v = Object.values(c.parcels); ok(`${d}`, v.length > 12000, `${v.length} lots, ${(100 * v.filter((p) => !p.floors).length / v.length).toFixed(0)}% vacant, tallest ${Math.max(...v.map((p) => p.floors))}`); }

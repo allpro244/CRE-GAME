@@ -48,7 +48,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "forwardVacancy"=>{
             let e=at!(a,0,Econ);
             let own=a[3].as_str().and_then(|b|e.filedAt.as_ref()?.get(b)?.get(key)).map_or(0.0,|v|v.0);
-            json!(dirt::value::forward_vacancy(&land::market_of(&e).expect("a land market"),class(key),num(a,1),num(a,2),own))
+            json!(dirt::value::Supply::of(&land::market_of(&e).expect("a land market"),class(key),own).forward_vacancy(num(a,1),num(a,2)))
         }
         // ---- the tender: (sf), and a stalled frame's: (sf, cost to complete, the old bid)
         "tender"=>json!([contractors::tender_quote(s,key,num(a,0)).map(|(gc,name,markup,ratio)|json!({"gc":gc,"name":name,"markup":markup,"ratio":ratio}))]),

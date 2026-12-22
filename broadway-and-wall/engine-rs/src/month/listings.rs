@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use crate::fmath::exp;
 use crate::jsnum::{max, round};
-use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ParcelRecord, PlanKind, Rival, TargetBasis};
+use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ParcelRecord, PlanKind, Rival, TargetBasis, Tenant};
 use crate::state::{JsMap, JsNum};
 use super::{bidder, firmplans, holderlife, land, lanes, lots, mind, owners, room, value};
 use super::firmplans::BankerView;
@@ -179,7 +179,8 @@ fn minimum_ask(value: f64) -> f64 {
 /// swallows the cut whole (a lot asked $33,000 for ten years), so there it is quoted to the dollar.
 fn cut_ask(ask: f64) -> f64 {
     let cut = round(ask * 0.985 / 1000.0) * 1000.0;
-    if cut < ask { cut } else { round(ask * 0.985) }
+    // (and one asked at a few dollars, a shed worth less than clearing it, never comes down to nothing)
+    if cut > 0.0 && cut < ask { cut } else { max(crate::jsnum::min(ask, 1.0), round(ask * 0.985)) }
 }
 
 /// A project can finish while the deed is on the market. Deliver it before
@@ -233,6 +234,10 @@ fn relist_reo(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownS
 /// refreshListings' reprice: a lot under a live job comes off the tape, and so does one bought into a neighbour's
 /// site; each roll ages (an unstamped listing is stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
+/// The same leases on both, whatever floors they are drawn on.
+fn same_tenants(a: &[Tenant], b: &[Tenant]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fid == y.fid && x.name == y.name && x.startM == y.startM && x.endM == y.endM && x.sf == y.sf && x.rentPsf == y.rentPsf)
+}
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
     let live: HashSet<String> = s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.clone()).collect();
@@ -243,6 +248,16 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut snap = lots::TownSnap::new(s, p);
     deliver_holder_works(s, p, &mut snap);
     let mut bare: Vec<usize> = Vec::new();
+    // the roll a listing discloses is who is there now: a tenant that left since it was listed is off it, one that came is on it
+    // (and so is the roll an owner handed over when it was called)
+    let fresh = |bbl: &str, old: Option<&Vec<Tenant>>| -> Option<Vec<Tenant>> {
+        if same_tenants(old?, &s.econ.streetRolls.as_ref()?.get(bbl)?.t) { return None; }
+        super::leasingmonth::current_roll(s, &lots::resolve_rec_only(p, s, bbl)?)
+    };
+    let listed: Vec<_> = s.listings.iter().map(|li| fresh(&li.bbl, li.roll.as_ref())).collect();
+    let called: Vec<_> = s.approaches.0.iter().map(|(b, a)| fresh(b, a.roll.as_ref())).collect();
+    for (li, roll) in s.listings.iter_mut().zip(listed) { if roll.is_some() { li.roll = roll; } }
+    for ((_, a), roll) in s.approaches.0.iter_mut().zip(called) { if roll.is_some() { a.roll = roll; } }
     for (i, li) in s.listings.iter_mut().enumerate() {
         let Some(roll) = li.roll.as_mut() else { bare.push(i); continue };
         if roll.iter().any(|t| t.endM.0 < month) { roll.retain(|t| t.endM.0 >= month); }
@@ -1092,4 +1107,16 @@ pub fn refresh_listings_opening(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_defaults(s, p);
     list_reviews_at(s, p, true);
     land_sales(s, p);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cut_ask;
+    #[test]
+    fn a_cut_never_reaches_nothing() {
+        assert_eq!(cut_ask(1_000_000.0), 985_000.0);
+        assert_eq!(cut_ask(33_000.0), 32_505.0);
+        let mut ask = 499.0;
+        for _ in 0..600 { ask = cut_ask(ask); assert!(ask >= 1.0, "{ask}"); }
+    }
 }

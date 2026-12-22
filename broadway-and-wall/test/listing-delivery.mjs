@@ -14,6 +14,8 @@ assert.equal(parcels[bbl].class, "industrial");
 s.listings = s.listings.filter(l => l.bbl !== bbl);
 s.listings.push({bbl, ask: 40000, listedM: -3, expiresM: 3, distress: true, roll: [],
   cond: "obsolete", condIdx: 0.327, reserve: 22000});
+// (an empty building: a listing's roll is read off the street's each month)
+if (s.econ.streetRolls?.[bbl]) s.econ.streetRolls[bbl].t = [];
 s.deedWorks ??= {};
 s.deedWorks[bbl] = {q: 0.8226, doneM: s.month, cost: 251519, holderId: "m6"};
 E.touched(s);

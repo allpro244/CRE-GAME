@@ -202,7 +202,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
             Paper::L(l) => (l.roll.clone(), l.occ, l.resRentPsf, l.cond, l.condIdx),
             Paper::A(a) => (a.roll.clone(), a.occ, a.resRentPsf, a.cond, a.condIdx),
         };
-        holding.tenants = roll.unwrap_or_default();
+        // (whoever is there on the day of the closing, not on the day the roll was handed over)
+        holding.tenants = crate::month::leasingmonth::current_roll(n, &rec).map(|mut t| { t.retain(|t| t.endM.0 >= n.month.0); t }).or(roll).unwrap_or_default();
         if let Some(o) = occ { holding.occ = Some(o); }
         if let Some(r) = res { holding.resRentPsf = Some(r); }
         if let Some(c) = cond {

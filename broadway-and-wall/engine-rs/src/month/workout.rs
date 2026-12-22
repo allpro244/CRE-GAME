@@ -3,7 +3,7 @@
 //! `extensionBumpPct`, `extensionMonths`), the paper's desk (`deskFor`), the
 //! investors' well (`recallShare`, `recallable`, `callCapital`), the line's
 //! room (`lineRoom`) and the growth a firm underwrites on what it holds
-//! (plans.ts `heldGrowth`, `growthBelief`).
+//! (plans.ts `heldGrowth`, `growthBelief`), with a private owner's beside it.
 
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
@@ -178,29 +178,41 @@ pub fn forecast_lambda(r: &Rival, k: &str) -> f64 {
     if den > 0.0 && den.is_finite() { 2.0 * mse_st / den } else { 1.0 }
 }
 
-/// plans.ts growthBelief.
-pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64) -> f64 {
-    let e = &s.econ;
+/// What the town expects of a class's rents here over the growth it underwrites, with `own`'s view added: in the range a
+/// belief keeps to, and no more than new building lets through.
+fn belief_on(e: &Econ, k: &str, loc_g: f64, own: impl FnOnce(f64, f64) -> f64) -> f64 {
     let cls = e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| v.0);
-    let mut b = cls + loc_g;
-    if m.outlook.extrapolation.0 != 0.0 {
-        let (g, dev) = super::beliefs::belief_of(s, Some(&r.id), k);
-        b += forecast_lambda(r, k) * mind::own_tilt(m, g, dev, cls);
-    }
-    b += m.outlook.optimism.0 * T::FORECAST_SD_G;
-    b = max(-0.06, min(0.06, b));
+    let mut b = max(-0.06, min(0.06, own(cls + loc_g, cls)));
     if let Some(h) = e.siteHurdle.as_ref().and_then(|x| x.get(k)) {
         if b > 0.0 && h.0 > 0.0 { b = min(b, T::GROWTH_DECAY * max(0.0, -crate::fmath::log(h.0))); }
     }
     b
 }
+/// plans.ts growthBelief.
+pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64) -> f64 {
+    belief_on(&s.econ, k, loc_g, |mut b, cls| {
+        if m.outlook.extrapolation.0 != 0.0 {
+            let (g, dev) = super::beliefs::belief_of(s, Some(&r.id), k);
+            b += forecast_lambda(r, k) * mind::own_tilt(m, g, dev, cls);
+        }
+        b + m.outlook.optimism.0 * T::FORECAST_SD_G
+    })
+}
 
-/// plans.ts heldGrowth.
-pub fn held_growth(s: &GameState, r: &Rival, rec: &ParcelRecord, yield_now: f64) -> f64 {
+/// plans.ts heldGrowth: the growth an owner counts on a building it holds, the town's base and its belief faded by the yield.
+fn growth_held(s: &GameState, rec: &ParcelRecord, yield_now: f64, belief: impl FnOnce(&str, f64) -> f64) -> f64 {
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     if rec.class == AssetClass::Land || rec.class == AssetClass::House { return g_base; }
     let k = rec.class.as_str();
-    let m = mind::mind_of(s, r);
     let y0 = max(0.01, yield_now);
-    g_base + (y0 / (y0 + T::GROWTH_DECAY)) * growth_belief(s, r, &m, k, dealview::loc_risk_premium(&s.econ, rec, k).1)
+    g_base + (y0 / (y0 + T::GROWTH_DECAY)) * belief(k, dealview::loc_risk_premium(&s.econ, rec, k).1)
+}
+/// The growth a firm counts on a building it holds: the town's belief and its own mind's.
+pub fn held_growth(s: &GameState, r: &Rival, rec: &ParcelRecord, yield_now: f64) -> f64 {
+    growth_held(s, rec, yield_now, |k, loc_g| growth_belief(s, r, &mind::mind_of(s, r), k, loc_g))
+}
+/// The growth a private owner counts on a building it holds: the town's belief, which is what its hold value reads too
+/// (dealview value_to). It keeps no forecasts of its own.
+pub fn owner_growth(s: &GameState, rec: &ParcelRecord, yield_now: f64) -> f64 {
+    growth_held(s, rec, yield_now, |k, loc_g| belief_on(&s.econ, k, loc_g, |b, _| b))
 }

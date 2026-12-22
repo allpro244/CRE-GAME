@@ -32,8 +32,9 @@ export declare function writeLoan(s: GameState, d: Deed, amount: number, into: n
  *  - THE PAPER ROLLED at each of the desk's terms since. At each roll the
  *    note was renewed at its balance, on the original schedule, or
  *    re-levered to the target when leverage paid for the table, the rule a
- *    holder renews under now (cashOutAtRenewal, 8.13: the building yields
- *    over the coupon, and the spread over the term covers the cost). An
+ *    holder renews under now (cashOutAtRenewal, 8.13: the building's yield
+ *    and the growth its owner counts on beat the coupon, and the spread over
+ *    the term covers what the new money costs), the firms' own rule. An
  *    estate in administration does not re-lever.
  *  - TODAY it is `into` months into the term it was last written on.
  * Clear when the purchase note has amortised away (held a schedule or more

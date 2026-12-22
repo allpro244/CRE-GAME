@@ -37,8 +37,8 @@ pub fn buyer_advance(s: &GameState, h: &Holder, dirt: bool) -> f64 {
     if dirt { min(aim, LAND_ADVANCE) } else { aim }
 }
 
-/// The deed openingNote reads: its value, its NOI, whether it is dirt, its class and condition.
-pub struct OpenDeed<'a> { pub bbl: &'a str, pub v: f64, pub noi: f64, pub dirt: bool, pub klass: &'a str, pub condition: Option<&'a str> }
+/// The deed openingNote reads: the lot, its value, its NOI, whether it is dirt, its class and condition.
+pub struct OpenDeed<'a> { pub bbl: &'a str, pub rec: &'a ParcelRecord, pub v: f64, pub noi: f64, pub dirt: bool, pub klass: &'a str, pub condition: Option<&'a str> }
 
 /// streetLoans.ts openingNote: the note a private deed carries on the first day, and how many months into its term it is.
 pub fn opening_note(s: &GameState, h: &Holder, d: &OpenDeed) -> Option<(f64, f64)> {
@@ -56,8 +56,8 @@ pub fn opening_note(s: &GameState, h: &Holder, d: &OpenDeed) -> Option<(f64, f64
     let mut amount = rolled;
     let take = first - rolled;
     if rolled_at > 0.0 && take > 0.0 && !d.dirt && hl::estate_death_m(s, h).is_none() {
-        let spread = d.noi / d.v - q.rate_pct / 100.0;
-        let cost = rivaldebt::product_cost(Some(q.product), take, first);
+        let spread = levered_spread(s, d.rec, d.noi, d.v, q.rate_pct);
+        let cost = rivaldebt::product_cost(Some(q.product), take, take);
         if spread > 0.0 && spread * take * term_m / 12.0 > cost { amount = first; }
     }
     let amount = round(amount);
@@ -296,7 +296,7 @@ pub fn read_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let x = s.streetLoans.as_ref().unwrap().get(bbl).cloned();
         let old = s.streetDeedHolder.as_ref().unwrap().get(bbl).cloned();
         if seeding {
-            let t = if v > 0.0 { opening_note(s, &h, &OpenDeed { bbl, v, noi, dirt, klass: &d.klass, condition: d.condition }) } else { None };
+            let t = if v > 0.0 { opening_note(s, &h, &OpenDeed { bbl, rec: &rec, v, noi, dirt, klass: &d.klass, condition: d.condition }) } else { None };
             if let Some((amount, into)) = t { opening.push((d, amount / v, into)); }
         } else if old.as_deref() != Some(h.id.as_str()) {
             // the new holder pays the price a sale to the market put on it, else its appraisal
@@ -680,6 +680,12 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     put(s, &x);
 }
 
+/// What a borrowed dollar earns a holder over its coupon: the building's income and the growth its owner counts on it
+/// (workout::owner_growth), as a firm reads its own (maturities.rs). On the income alone an owner refuses every loan whose
+/// coupon is above the building's yield, however much its value is expected to grow.
+fn levered_spread(s: &GameState, rec: &ParcelRecord, noi: f64, v: f64, rate_pct: f64) -> f64 {
+    noi / v + super::workout::owner_growth(s, rec, noi / v) - rate_pct / 100.0
+}
 /// streetLoans.ts cashOutAtRenewal: a holder re-levers at renewal by the firms' rule, when leverage pays for the table.
 pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) {
     let x = s.streetLoans.as_ref().unwrap().get(bbl).unwrap().clone();
@@ -691,8 +697,10 @@ pub fn cash_out_at_renewal(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
     let take = round(min(aim * x.value.0, q.principal) - x.balance.0);
     if !(take > 0.0) { return; }
     let term_y = max(0.0, x.maturityM.0 - s.month.0) / 12.0;
-    let spread = x.noiYr.0 / x.value.0 - x.ratePct.0 / 100.0;
-    let cost = rivaldebt::product_cost(Some(&x.product), take, x.balance.0 + take);
+    let Some(rec) = lots::resolve_rec(p, s, snap, &x.bbl) else { return };
+    let spread = levered_spread(s, &rec, x.noiYr.0, x.value.0, x.ratePct.0);
+    // the renewal is done: what is left to weigh is the new money and what it costs to borrow, as a firm weighs it
+    let cost = rivaldebt::product_cost(Some(&x.product), take, take);
     if !(spread > 0.0) || spread * take * term_y <= cost { return; }
     if !desk_has_room(s, &x.lender, &x.holderId, x.balance.0 + take, &HashMap::new(), x.balance.0, None) { return; }
     let cash = s.holderCash.get_or_insert_with(JsMap::new);

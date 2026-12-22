@@ -101,7 +101,7 @@ pub struct Accounts { pub assets: f64, pub debt: f64, pub cash: f64, pub noi: f6
 pub struct RawAccounts { pub assets: f64, pub debt: f64, pub noi: f64, pub leasing: f64, pub capex: f64, pub ga: f64, pub interest: f64, pub amort: f64 }
 
 /// ownership.ts deedNote: the note against one deed today, its rate, and what it amortises in a year.
-fn deed_note(s: &GameState, h: &Holder, bbl: &str, value: f64, dirt: bool, noi: f64, klass: &str, condition: Option<&str>) -> (f64, f64, f64) {
+fn deed_note(s: &GameState, h: &Holder, bbl: &str, rec: &ParcelRecord, value: f64, dirt: bool, noi: f64, condition: Option<&str>) -> (f64, f64, f64) {
     // the street's loans are on the record: read the loan
     if let Some(loans) = s.streetLoans.as_ref() {
         return match loans.get(bbl) {
@@ -110,7 +110,7 @@ fn deed_note(s: &GameState, h: &Holder, bbl: &str, value: f64, dirt: bool, noi: 
         };
     }
     // before they are seeded: the opening note (streetLoans.ts openingNote)
-    let deed = sl::OpenDeed { bbl, v: value, noi, dirt, klass: if dirt { "land" } else { klass }, condition };
+    let deed = sl::OpenDeed { bbl, rec, v: value, noi, dirt, klass: if dirt { "land" } else { rec.class.as_str() }, condition };
     let Some((amount, into)) = (if value > 0.0 { sl::opening_note(s, h, &deed) } else { None }) else { return (0.0, 0.0, 0.0) };
     let rate_pct = fixed(s.econ.indexRate.0 + 1.6 + 1.6 * owners::hash01(&format!("{bbl}:cpn")), 2);
     let i = rate_pct / 100.0 / 12.0;
@@ -137,7 +137,7 @@ pub fn holder_accounts(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::
         let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
         let up = hb::deed_upkeep(s, &rec, v, dirt, grade);
         leasing += up.leasing; capex += up.capex;
-        let (balance, rate_pct, amort_yr) = deed_note(s, h, bbl, v, dirt, n, rec.class.as_str(), if dirt { None } else { Some(grade) });
+        let (balance, rate_pct, amort_yr) = deed_note(s, h, bbl, &rec, v, dirt, n, if dirt { None } else { Some(grade) });
         debt += balance;
         interest += balance * rate_pct / 100.0;
         amort += amort_yr;

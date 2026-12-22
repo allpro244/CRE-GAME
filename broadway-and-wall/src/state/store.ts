@@ -659,7 +659,7 @@ function queueDeliveryCeremony(
     if (own && oh && parcels) {
       const v = ownedHoldingValue(next, parcels, oh);
       const addr = resolveRec(parcels, next, own)?.address ?? own;
-      toast(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
+      sayAfter(`${addr} is finished. Worth ${usdShort(v)}, total cost ${usdShort(oh.costBasis)}.`);
     }
     return;
   }
@@ -689,7 +689,7 @@ function queueDeliveryCeremony(
     },
   });
   if (player.includes(bbl)) {
-    toast(`${rec?.address ?? "Your building"} is finished.`);
+    sayAfter(`${rec?.address ?? "Your building"} is finished.`);
   }
 }
 
@@ -799,6 +799,9 @@ function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: s
   // the engine's own sentences still join two halves with a long dash; the house writes a comma
   useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey } });
 }
+
+/** Said after this tick: the month's own line comes in the same one, and the page draws only the last. */
+const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
 
 // WHAT AN ORDER DID, IN ONE LINE: read from the game before it (a) and after it (b), never from the engine's words.
 const addressOf = (bbl: string) => useStore.getState().parcels?.[bbl]?.address ?? "the building";

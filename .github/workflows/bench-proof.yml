@@ -2,7 +2,7 @@
 name: bench-proof
 on:
   push:
-    branches: [claude/one-benchmark]
+    branches: [claude/one-benchmark-full]
 concurrency:
   group: bench-proof-${{ github.sha }}
   cancel-in-progress: true

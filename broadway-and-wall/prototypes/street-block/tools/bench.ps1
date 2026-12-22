@@ -107,6 +107,18 @@ public static class BwPc {
     var c = System.Globalization.CultureInfo.InvariantCulture;
     return down.ToString("F1", c) + "," + up.ToString("F1", c) + ",ok";
   }
+  // The game closed at its limit by a thread of its own: every call above waits for the game's window to answer, and one
+  // that never does would hold the launcher for good.
+  static int guarded; static long until; static Thread guard;
+  static long Ticks() { return System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency; }
+  public static volatile bool Closed;
+  public static void Guard(int game, double seconds) {
+    until = Ticks() + (long)seconds; guarded = game;
+    if (game != 0 && guard == null) {
+      guard = new Thread(() => { for (;;) { Thread.Sleep(500); int g = guarded; if (g != 0 && Ticks() > until) { guarded = 0; Closed = true; try { System.Diagnostics.Process.GetProcessById(g).Kill(); } catch { } } } });
+      guard.IsBackground = true; guard.Start();
+    }
+  }
   // The whole PC's processor use since the last call, percent
   static long idle0, all0;
   public static double Cpu() {
@@ -136,12 +148,14 @@ function Run-Game([string]$name, [string[]]$parts) {
     "--pcbench-seed=20261216", "--pcbench-runseed=777", "--pcbench-years=0", "--pcbench-launched=$launched", "--pcbench-out=`"$json`"")
   $p = Start-Process -FilePath $Exe -WorkingDirectory $home0 -ArgumentList $gameArgs -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
   $null = $p.Handle   # (kept, so its exit code can be read)
+  if ($pc) { [BwPc]::Closed = $false }
   $at = "launch"; $since = Get-Date; $why = ""; $win = [IntPtr]::Zero
-  $second = Get-Date; $sampleAt = Get-Date; $findAt = Get-Date; $lostAt = $null
+  $now = Get-Date; $second = Get-Date; $sampleAt = Get-Date; $findAt = Get-Date; $lostAt = $null
   $wvIds = @(); $last = @{}; $lastT = [DateTime]::UtcNow; $ncpu = [Environment]::ProcessorCount
   try {
     while (-not $p.HasExited) {
       Start-Sleep -Milliseconds 15
+      if (((Get-Date) - $now).TotalSeconds -gt 10) { Note ("the launcher waited {0:N0} s for Windows" -f ((Get-Date) - $now).TotalSeconds) }
       $now = Get-Date
       # which part it is in
       if (Test-Path -LiteralPath "$json.part") {
@@ -154,6 +168,7 @@ function Run-Game([string]$name, [string[]]$parts) {
         }
       }
       $limit = if ($at -eq "done") { 0.5 } elseif ($at -eq "launch") { $limits.start } else { $limits[$at] }
+      if ($pc) { [BwPc]::Guard($p.Id, 60 * [math]::Min($limit - ($now - $since).TotalMinutes, ($deadline - $now).TotalMinutes) + 15) }
       if (($now - $since).TotalMinutes -gt $limit) { if ($at -ne "done") { $why = "stopped after $limit minutes: it hung, or was too slow" }; break }
       if ($now -gt $deadline -and $at -ne "done") { $why = "stopped: the benchmark's 28.5 minutes were up"; break }
       # a click the page asks for (id, x, y, wait, then the same spot as parts of the window)
@@ -186,7 +201,7 @@ function Run-Game([string]$name, [string[]]$parts) {
         # them is slow, reading them is not
         if ($now -ge $findAt) {
           $findAt = $now.AddSeconds($(if ($wvIds.Count) { 40 } else { 8 }))
-          $wvIds = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "app_userdata" } | ForEach-Object { $_.ProcessId })
+          $wvIds = @(Get-CimInstance -OperationTimeoutSec 10 Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "app_userdata" } | ForEach-Object { $_.ProcessId })
         }
         $t = [DateTime]::UtcNow; $dt = ($t - $lastT).TotalSeconds; $lastT = $t
         $sum = @(0, 0, 0, 0, 0, 0); $wn = 0
@@ -207,6 +222,7 @@ function Run-Game([string]$name, [string[]]$parts) {
       } catch { Note "a reading was missed: $_" }
     }
   } finally {
+    if ($pc) { [BwPc]::Guard(0, 0); if ([BwPc]::Closed -and -not $why) { $why = "closed at its time limit: Windows had stopped answering for the game" } }
     if (-not $p.HasExited) {
       # with its web view
       try { & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null } catch { }
@@ -238,11 +254,11 @@ try {
   $sys = [ordered]@{ build = "unknown" }
   $look = [ordered]@{
     build = { (Get-Content -LiteralPath (Join-Path $PSScriptRoot "build.txt") -Raw).Trim() }
-    cpu = { $c = Get-CimInstance Win32_Processor | Select-Object -First 1; "$($c.Name.Trim()), $($c.NumberOfCores) cores, $($c.NumberOfLogicalProcessors) threads, $($c.MaxClockSpeed) MHz" }
-    ram_gb = { [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) }
-    ram_sticks = { @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { "{0} GB {1} MT/s" -f [math]::Round($_.Capacity / 1GB), $_.Speed }) }
-    gpus = { @(Get-CimInstance Win32_VideoController | ForEach-Object { "$($_.Name), driver $($_.DriverVersion), $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) @ $($_.CurrentRefreshRate) Hz" }) }
-    os = { $o = Get-CimInstance Win32_OperatingSystem; "$($o.Caption) $($o.Version)" }
+    cpu = { $c = Get-CimInstance -OperationTimeoutSec 10 Win32_Processor | Select-Object -First 1; "$($c.Name.Trim()), $($c.NumberOfCores) cores, $($c.NumberOfLogicalProcessors) threads, $($c.MaxClockSpeed) MHz" }
+    ram_gb = { [math]::Round((Get-CimInstance -OperationTimeoutSec 10 Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) }
+    ram_sticks = { @(Get-CimInstance -OperationTimeoutSec 10 Win32_PhysicalMemory | ForEach-Object { "{0} GB {1} MT/s" -f [math]::Round($_.Capacity / 1GB), $_.Speed }) }
+    gpus = { @(Get-CimInstance -OperationTimeoutSec 10 Win32_VideoController | ForEach-Object { "$($_.Name), driver $($_.DriverVersion), $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) @ $($_.CurrentRefreshRate) Hz" }) }
+    os = { $o = Get-CimInstance -OperationTimeoutSec 10 Win32_OperatingSystem; "$($o.Caption) $($o.Version)" }
     power_plan = { (powercfg /getactivescheme) -join " " }
     disk = { @(Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) $($_.MediaType) $([math]::Round($_.Size / 1GB)) GB" }) }
     webview2 = { (Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}").pv }

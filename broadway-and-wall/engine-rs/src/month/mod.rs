@@ -3071,44 +3071,46 @@ pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
         // a month dropped part-way is no state to read
         Err(e) => { let_go(); return Err(if cut { format!("{e}, lots cut") } else { e }); }
     };
-    Ok(format!("{{\"at\":{},\"cut\":{cut},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+    let over = with_held(|s| Ok(s.gameOver.val().is_some()))?;
+    Ok(format!("{{\"at\":{},\"cut\":{cut},\"over\":{over},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
 }
 /// The held state goes, unread.
 pub fn let_go() { let s = HELD.with(|h| h.borrow_mut().take()); drop(s); }
 /// A STATE ON ITS WAY FROM ONE ENGINE THREAD TO THE OTHER, under the key the page gave it (state/nativeMonth.ts): the
 /// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
-/// becomes text on the way, so the page posts no 34 MB state twice a month. Two wait at most: the month ahead (or the
-/// state it starts on), and the furthest month of the turn ahead (`on`), which goes when the first is replaced.
-static PASSED: std::sync::Mutex<[Option<(String, GameState)>; 2]> = std::sync::Mutex::new([None, None]);
-fn leave(key: &str, s: GameState, on: bool) {
+/// becomes text on the way, so the page posts no 34 MB state twice a month. The page says which one goes as
+/// another comes; as many as a Year click's months may wait, with the state on screen and one more.
+static PASSED: std::sync::Mutex<Vec<(String, std::sync::Arc<GameState>)>> = std::sync::Mutex::new(Vec::new());
+/// `beside`: the others go on waiting, but for the one under this key ("": all of them); None: it is the only one now.
+fn leave(key: &str, s: GameState, beside: Option<&str>) {
     let mut p = PASSED.lock().unwrap();
-    let old = (if on { None } else { p[0].take() }, p[1].take());
-    p[on as usize] = Some((key.to_string(), s));
+    let mut old: Vec<_> = Vec::new();
+    match beside {
+        None => old.append(&mut p),
+        Some(k) => if let Some(i) = p.iter().position(|x| x.0 == k) { old.push(p.remove(i)); },
+    }
+    if p.len() > 13 { old.push(p.remove(0)); }
+    p.push((key.to_string(), std::sync::Arc::new(s)));
     drop(p);
     drop(old);   // (a state takes a while to free: not while the other thread may be asking)
 }
-/// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer. `cuts`: its big
-/// fields marked off (state/mod.rs text_with_cuts).
-pub fn pass_json(key: &str, cuts: bool) -> Result<String, String> {
-    let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
-    let text = if cuts { crate::state::text_with_cuts(&s)? } else { serde_json::to_string(&s).map_err(|e| format!("write: {e}"))? };
-    leave(key, s, false);
-    Ok(text)
-}
 /// A copy of the held state waits under `key` for the other thread.
-pub fn lend(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, false); Ok(()) }
-/// The same, beside the month ahead and not in its place.
-pub fn lend_on(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, true); Ok(()) }
-/// A copy of the state waiting under `key`, held here from now on; the state goes on waiting.
-pub fn copy_passed(key: &str) -> Result<(), String> {
-    let s = PASSED.lock().unwrap().iter().flatten().find(|(k, _)| k == key).map(|(_, s)| s.clone()).ok_or("no such state passed")?;
-    hold_state(s);
-    Ok(())
+pub fn lend(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, None); Ok(()) }
+/// The same, beside the others that wait, in the place of the one under `old` only.
+pub fn lend_beside(key: &str, old: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, Some(old)); Ok(()) }
+/// The JSON of the state waiting under `key`, its big fields marked off (state/mod.rs text_with_cuts): written on any
+/// thread, while the one that left it plays on. The state goes on waiting.
+pub fn passed_with_cuts(key: &str) -> Result<String, String> {
+    let s = PASSED.lock().unwrap().iter().find(|(k, _)| k == key).ok_or("no such state passed")?.1.clone();
+    crate::state::text_with_cuts(&s)
 }
 /// The state waiting under `key`, held here from now on. Only that one: an error where it is gone or another's.
 pub fn take_passed(key: &str) -> Result<(), String> {
-    let s = PASSED.lock().unwrap().iter_mut().find(|x| x.as_ref().is_some_and(|(k, _)| k == key)).and_then(Option::take);
-    hold_state(s.ok_or("no such state passed")?.1);
+    let mut p = PASSED.lock().unwrap();
+    let s = p.iter().position(|(k, _)| k == key).map(|i| p.remove(i));
+    drop(p);
+    // (where its text is still being written, that thread keeps this one)
+    hold_state(std::sync::Arc::try_unwrap(s.ok_or("no such state passed")?.1).unwrap_or_else(|s| (*s).clone()));
     Ok(())
 }
 /// The held state's JSON, and it is no longer held.

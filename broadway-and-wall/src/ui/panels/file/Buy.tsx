@@ -78,7 +78,7 @@ import { openViewOn } from "@/ui/deskView";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { LocSplitHint, useLabel } from "@/ui/panels/shared";
+import { LocSplitHint, takenBack, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -420,9 +420,6 @@ function Tag({ known }: { known: boolean }) {
     : "The seller has not shown you the rent roll: this is an estimate for a building like this."}>{known ? "Known" : "Estimate"}</span>;
 }
 
-/** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
-const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;
-
 function SellerTile({ seller, game, bbl }: { seller: Seller; game: GameState; bbl: string }) {
   useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
@@ -618,7 +615,7 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, their, trai
         {/* the seller's usual close */}
         {loanBasis !== undefined && loanBasis > 0 && loanBasis >= dLo && loanBasis <= dHi && (
           <g><line x1={xOf(loanBasis)} x2={xOf(loanBasis)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-basis" />
-            <text x={xOf(loanBasis)} y={AXIS_Y + 46} className="pf-bpl-lbl" textAnchor="middle">lender is owed {usd(loanBasis)}</text></g>
+            <text x={xOf(loanBasis)} y={AXIS_Y + 46} className="pf-bpl-lbl" textAnchor="middle">lender is owed at least {usd(loanBasis)}</text></g>
         )}
         {/* ask and their last number */}
         {ask !== null && <g><line x1={xOf(ask)} x2={xOf(ask)} y1={AXIS_Y - 10} y2={AXIS_Y + 8} className="pf-bpl-ask" />

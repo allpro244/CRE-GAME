@@ -140,13 +140,15 @@ fn term_and_reversion(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: Option<
     term_and_reversion_parts(e, rec, h, month, stabilised, noi, cap, y_all).value
 }
 /// value.ts termAndReversionParts: the value and the in-place gap split (the flats', the leases', the empty space's) with the years each is paid for.
-pub struct TermParts { pub value: f64, pub gap_f: f64, pub gap_c: f64, pub vac_n: f64, pub df: f64, pub dc: f64, pub dm: f64 }
+/// `vac_cost`: what the empty space costs the value (the months it stays empty and the fee to let it); `signed`: the leases in
+/// place against an ordinary roll.
+pub struct TermParts { pub value: f64, pub gap_f: f64, pub gap_c: f64, pub vac_n: f64, pub vac_cost: f64, pub signed: f64, pub df: f64, pub dc: f64, pub dm: f64 }
 #[allow(clippy::too_many_arguments)]
 fn term_and_reversion_parts(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: Option<f64>, stabilised: f64, noi: f64, cap: f64, y_all: f64) -> TermParts {
     let r = y_all + dealview::underwritten_growth_pct(e) / 100.0;
     let gap_t = noi - cap * stabilised;
     let dm = dealview::gap_duration(r, T::GAP_CLOSE_YR);
-    let Some(month) = month else { return TermParts { value: stabilised + gap_t * dm, gap_f: 0.0, gap_c: gap_t, vac_n: 0.0, df: 0.0, dc: dm, dm } };
+    let Some(month) = month else { return TermParts { value: stabilised + gap_t * dm, gap_f: 0.0, gap_c: gap_t, vac_n: 0.0, vac_cost: 0.0, signed: 0.0, df: 0.0, dc: dm, dm } };
     let terms = holding::roll_terms(rec, e, h, month);
     let (df, dl) = holding::roll_durations(&terms, r);
     let gap_f = terms.flat_gap;
@@ -158,7 +160,7 @@ fn term_and_reversion_parts(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: O
     let vac_fee = if vac_n > 0.0 { value::let_gap_commission(rec, e, h.condition, h.cond_idx, vac_sf) } else { 0.0 };
     // ...and the leases in place against an ordinary roll (value.ts contractPremiumValue)
     let signed = value::contract_premium_value(e, rec.class.as_str(), &terms.leases, value::ordinary_roll_rent(rec, e, h.condition, h.cond_idx), r);
-    TermParts { value: stabilised + gap_f * df + gap_c * dc - vac_n * vac_y - vac_fee + signed, gap_f, gap_c, vac_n, df, dc, dm }
+    TermParts { value: stabilised + gap_f * df + gap_c * dc - vac_n * vac_y - vac_fee + signed, gap_f, gap_c, vac_n, vac_cost: vac_n * vac_y + vac_fee, signed, df, dc, dm }
 }
 
 /// leaseUpMark: a new building's as-is mark while it lets, and its weight.
@@ -212,12 +214,12 @@ pub fn holding_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, m
 #[allow(non_snake_case)]
 pub struct ValueParts {
     pub value: f64, pub building: bool, pub noi: f64, pub capIdx: f64, pub cap: f64, pub locPrem: f64, pub yAll: f64, pub stab: f64,
-    pub gapF: f64, pub gapC: f64, pub vacN: f64, pub Df: f64, pub Dc: f64, pub Dm: f64,
+    pub gapF: f64, pub gapC: f64, pub vacN: f64, pub vacCost: f64, pub signed: f64, pub Df: f64, pub Dc: f64, pub Dm: f64,
     pub blended: f64, pub firstUp: f64, pub marked: f64, pub abate: f64, pub floor: f64, pub tAbPv: f64, pub groundPv: f64, pub catchUp: f64, pub runOff: f64,
 }
 impl ValueParts {
     fn dirt(value: f64) -> ValueParts {
-        ValueParts { value, building: false, noi: 0.0, capIdx: 0.0, cap: 0.0, locPrem: 0.0, yAll: 0.0, stab: 0.0, gapF: 0.0, gapC: 0.0, vacN: 0.0,
+        ValueParts { value, building: false, noi: 0.0, capIdx: 0.0, cap: 0.0, locPrem: 0.0, yAll: 0.0, stab: 0.0, gapF: 0.0, gapC: 0.0, vacN: 0.0, vacCost: 0.0, signed: 0.0,
             Df: 0.0, Dc: 0.0, Dm: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0, catchUp: 0.0, runOff: 0.0 }
     }
 }
@@ -302,7 +304,7 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
         building: true, noi: contract_noi, capIdx: (if truthy(cap_idx) { cap_idx } else { 6.0 }) / 100.0, cap,
         locPrem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0 / 100.0,
         yAll: y_all, stab: stabilised,
-        gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm,
+        gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, vacCost: tr.vac_cost, signed: tr.signed, Df: tr.df, Dc: tr.dc, Dm: tr.dm,
         blended, firstUp: marked, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: cure, runOff: run_off_value,
     }
 }

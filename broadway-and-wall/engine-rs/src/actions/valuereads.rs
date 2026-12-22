@@ -300,13 +300,13 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
         raw.push(("anchor", p.noi / p.capIdx));
         raw.push(("buildingCap", p.noi / p.cap - p.noi / p.capIdx));
         raw.push(("flatsRoll", p.gapF * p.Df - p.gapF / p.cap));
-        raw.push(("leaseRoll", p.gapC * p.Dc - p.gapC / p.cap));
-        raw.push(("vacancy", p.vacN / p.cap - p.vacN * p.Dm));
+        raw.push(("leaseRoll", p.gapC * p.Dc - p.gapC / p.cap + p.signed));
+        raw.push(("vacancy", p.vacN / p.cap - p.vacCost));
     } else {
         raw.push(("stabilised", p.stab));
         raw.push(("flatsRoll", p.gapF * p.Df));
-        raw.push(("leaseRoll", p.gapC * p.Dc));
-        raw.push(("vacancy", -p.vacN * p.Dm));
+        raw.push(("leaseRoll", p.gapC * p.Dc + p.signed));
+        raw.push(("vacancy", -p.vacCost));
     }
     let net = p.marked - p.abate - p.catchUp;
     let operating = max(net, p.runOff);

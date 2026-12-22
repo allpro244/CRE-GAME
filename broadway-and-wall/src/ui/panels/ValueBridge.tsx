@@ -85,6 +85,7 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): 
     case "sales": return { label: "Recent sales", tip: "What buyers have lately paid for buildings of this type, against what appraisers said they were worth. Appraisers follow the sales, a few months behind." };
     case "appraiser": return { label: "The appraiser's own view", tip: "Each building's appraiser reads it a little high or low, and always the same way for the same building." };
     case "other": return { label: "Other small adjustments", tip: "Several small steps added together. Each is under half a percent of the value." };
+    default: return { label: "Another adjustment", tip: "A step in the appraisal." };
   }
 }
 

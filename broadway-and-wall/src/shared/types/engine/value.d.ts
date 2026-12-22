@@ -2982,6 +2982,10 @@ export interface HoldingValueParts {
     gapF: number;
     gapC: number;
     vacN: number;
+    /** what the empty space takes off the value: the rent lost until it is let, and the fee to let it */
+    vacCost: number;
+    /** the leases in place against an ordinary roll */
+    signed: number;
     Df: number;
     Dc: number;
     Dm: number;

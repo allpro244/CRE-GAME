@@ -57,6 +57,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, } from "@/ui/panels/shared";
+import { CREDIT_WORDS } from "@/ui/advisor";
 import { readFile, samePick, outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench, Short } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
@@ -812,7 +813,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
       {back}
       <div className="pf-who">
         <div className="pf-who-name"><BizLink t={t} /></div>
-        <span className={`pf-credit pf-credit-${t.credit}`} title="How likely they are to keep paying: AAA is the safest.">Credit {CREDIT_LABEL[t.credit]}</span>
+        <span className={`pf-credit pf-credit-${t.credit}`} title={CREDIT_WORDS}>Credit {CREDIT_LABEL[t.credit]}</span>
       </div>
       <div className="pf-who-sub">{t.sector} · here since {START_YEAR + Math.floor(t.startM / 12)}{floors ? ` · ${floors}` : ""}</div>
       <div className="pf-trio">

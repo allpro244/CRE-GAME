@@ -15,7 +15,7 @@ import { cashToClose } from "@/ui/afford";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
-import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
+import { Row, apMid, devUseLabel, purseText } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
@@ -494,7 +494,7 @@ function ContractCash() {
   const how = sum.loans === 0 ? "; no lender will lend" : sum.loans < sum.n ? ", with loans where a lender will lend" : sum.n === 1 ? " with a loan" : " with loans";
   return (
     <div className={"hint" + (sum.need > have ? " alarm" : "")} title="The deposits you have paid are already taken off">
-      Under contract: {usd(sum.price)} · about {usd(sum.need)} cash needed{how} · you have {usd(have)} in cash and line of credit
+      Under contract: {usd(sum.price)} · about {usd(sum.need)} cash needed{how} · {purseText(game.cash, have)}
     </div>
   );
 }

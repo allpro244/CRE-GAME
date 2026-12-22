@@ -19,7 +19,7 @@ import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
 import { BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
-import { useLabel, Row } from "@/ui/panels/shared";
+import { useLabel, purseText, Row } from "@/ui/panels/shared";
 import { cashToClose } from "@/ui/afford";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { buyQuote } from "@/iface/gen/actions";
@@ -627,8 +627,7 @@ export function MarketPage() {
                   </button>
                 </div>
                 <div className="hint" style={{ marginTop: 6 }}>
-                  Cash only. If the seller takes your offer you pay at once and own all {p.bbls.length} buildings. You have {usd(purse)} in cash and line of credit
-                  {purse < need ? `, ${usd(need - purse)} short of the ask with closing costs.` : "."}
+                  Cash only. If the seller takes your offer you pay at once and own all {p.bbls.length} buildings. {purseText(game.cash, purse).replace(/^y/, "Y")}{purse < need ? `, ${usd(need - purse + Math.max(0, -game.cash))} short of the ask with closing costs.` : "."}
                 </div>
               </div>
             );

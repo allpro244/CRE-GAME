@@ -390,18 +390,28 @@ export const CONDITION_WORD: Record<string, string> = {
   good: "good", standard: "average", worn: "worn", obsolete: "obsolete",
 };
 
+/** What you can spend, in words: with cash below zero, "you have $0" would hide the hole. `have` is null where only cash counts. */
+export function purseText(cash: number, have: number | null): string {
+  if (cash < 0) return `your cash is ${usd(-cash)} below zero${have !== null && have > 0 ? `, with ${usd(have)} left on your line of credit` : ""}`;
+  return have === null ? `you have ${usd(cash)} in cash` : `you have ${usd(Math.max(0, have))} in cash and on your line of credit`;
+}
+
 /**
  * WHY THE BUTTON IS GREY, ON THE PAGE. A cash-gated action used to grey out
  * with its reason in a tooltip (or none), so the player had to hover to ask.
  * Renders nothing when the money is there.
  */
 export function ShortBy({ need, have, cash = false }: { need: number; have: number; cash?: boolean }) {
+  const inCash = useStore((s) => s.game?.cash ?? 0);
   if (have >= need) return null;
   return (
     <span className="hint short-by">
-      {cash
-        ? `You have ${usd(Math.max(0, have))} in cash and need ${usd(need)}`
+      {inCash < 0 ? `It needs ${usd(need)}; ${purseText(inCash, cash ? null : have)}`
+        : cash ? `You have ${usd(Math.max(0, have))} in cash and need ${usd(need)}`
         : `You have ${usd(Math.max(0, have))} in cash and credit and need ${usd(need)}`}
     </span>
   );
 }
+
+/** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
+export const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;

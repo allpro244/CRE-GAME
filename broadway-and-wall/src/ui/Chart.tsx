@@ -63,7 +63,7 @@ function ticks(lo: number, hi: number, want = 4): number[] {
 }
 
 export function LineChart({
-  series: allSeries, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt, toggle = false,
+  series: allSeries, height = 132, yFmt = fmtNum, bands = [], xLabels, zeroBase = false, split, xAt, toggle = false, dotAt,
 }: {
   series: Series[];
   /** Click a legend entry to hide or show that series; the axis rescales to what is shown. */
@@ -77,6 +77,8 @@ export function LineChart({
   split?: number;
   /** What to call point i on the hover readout (a month, a year). */
   xAt?: (i: number) => string;
+  /** Put the ringed dot here (an index, or between two) and not on the line's last point: for a chart by price, where the end is not "now". */
+  dotAt?: number;
 }) {
   // Gradient ids have to be unique per mounted chart or the economy page's
   // second chart paints itself with the first one's fill.
@@ -202,7 +204,8 @@ export function LineChart({
         let last = s.pts.length - 1;
         while (last >= 0 && !Number.isFinite(s.pts[last])) last--;
         if (last < 1) return null;
-        const cx = px(last, s.pts.length), cy = py(s.pts[last]);
+        const at = dotAt === undefined ? last : Math.max(0, Math.min(last, dotAt)), i = Math.floor(at);
+        const cx = px(at, s.pts.length), cy = py(s.pts[i] + (i < last ? (at - i) * (s.pts[i + 1] - s.pts[i]) : 0));
         return (
           <g key={"e" + s.label}>
             <circle cx={cx} cy={cy} r={4.2} fill="#f7f2e4" stroke="none" />

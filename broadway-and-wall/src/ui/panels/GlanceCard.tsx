@@ -22,7 +22,7 @@ import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
-import { band, useLabel, occRead, occLabel, occTitle } from "@/ui/panels/shared";
+import { band, useLabel, occRead, occLabel, occTitle, takenBack } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -64,7 +64,9 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const dirt = rec.class === "land" || !rec.bldgArea;
   const ip = inPlace(rec, game, bbl, value);
   const occ = ip.h ? occRead(rec, ip.h) : null;
-  const owner = h ? null : ownerAt(game, parcels, bbl);
+  // a lender sells it: the register still names the borrower who lost it
+  const lender = !h && takenBack(listing) ? listing!.receiverFor : undefined;
+  const owner = h || lender ? null : ownerAt(game, parcels, bbl);
   const open = (tab?: "leasing" | "money" | "build" | "deal") => (tab ? st.openProperty(bbl, tab) : st.setPage("property"));
 
   // THE AVERAGE RENT A FOOT, off the roll in place (yours, or the one the
@@ -122,7 +124,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
           </>
         )}
       </div>
-      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{owner && <> · {owner.operator
+      <div className="glance-facts">{useLabel(rec)} · {facts.join(" · ")}{lender && <> · for sale by {lender}</>}{owner && <> · {owner.operator
         ? <FirmLink name={owner.name} id={owner.id} />
         : <button type="button" className="glance-owner" title="Who they are and how they sell: on the property's file"
             onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>}</>}</div>

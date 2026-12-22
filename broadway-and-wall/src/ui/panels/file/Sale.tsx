@@ -230,8 +230,8 @@ function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; 
         <span>Cash to you at closing, at each price</span>
         <span>{atLabel}, {usd(at)}: <b className={here < 0 ? "pf-bad" : ""}>{here < 0 ? `you pay in ${usd(-here)}` : usd(here)}</b></span>
       </div>
-      {/* the dashed upright is the price under study; the chart's own dot marks the end of the line */}
-      <LineChart height={170} split={hi > lo ? ((at - lo) / (hi - lo)) * (N - 1) : undefined} series={[{ label: "Cash to you", color: "var(--teal)", pts: nets }]}
+      {/* the dashed upright and the dot are the price under study */}
+      <LineChart height={170} split={hi > lo ? ((at - lo) / (hi - lo)) * (N - 1) : undefined} dotAt={hi > lo ? ((at - lo) / (hi - lo)) * (N - 1) : undefined} series={[{ label: "Cash to you", color: "var(--teal)", pts: nets }]}
         bands={nets.some((v) => v < 0) ? [{ at: 0, label: "below this line you pay in" }] : []}
         yFmt={(v) => usd(v)} xLabels={[usd(lo), usd(hi)]} xAt={(i) => `at ${usd(prices[i])}`} />
     </div>

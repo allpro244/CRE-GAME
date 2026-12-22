@@ -56,9 +56,19 @@ fn screens_print_what_the_buttons_do() {
         let Some(steps) = bridge["steps"].as_array() else { continue };
         near(steps.iter().map(|s| s["v"].as_f64().unwrap()).sum(), bridge["total"].as_f64().unwrap(), "the steps");
         near(bridge["mark"].as_f64().unwrap(), read("ownedHoldingValue", json!([b])).as_f64().unwrap(), "the value they explain");
+        near(bridge["total"].as_f64().unwrap(), bridge["band"]["mid"].as_f64().unwrap(), "the steps against the appraisal");
         explained += 1;
     }
     assert!(explained > 0);
+    // so do the steps of the buildings for sale
+    let mut for_sale = 0;
+    for l in before["listings"].as_array().unwrap() {
+        let bridge = read("marketValueBridge", json!([l["bbl"]]));
+        let Some(total) = bridge["total"].as_f64() else { continue };
+        near(total, bridge["band"]["mid"].as_f64().unwrap(), "the steps against the appraisal of a building for sale");
+        for_sale += 1;
+    }
+    assert!(for_sale > 0);
 
     // emptying a building takes the total its button prints
     let b = owned.iter().find(|b| before["holdings"][*b]["tenants"].as_array().unwrap().iter().any(|t| t["deposit"].as_f64().unwrap_or(0.0) > 0.0)).unwrap();

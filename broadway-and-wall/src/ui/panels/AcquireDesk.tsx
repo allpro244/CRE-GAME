@@ -1043,7 +1043,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
             ? `At or above their ${usd(talks.theirPrice)}. They accept unless another firm offers more.`
             : `They ask ${usd(talks.theirPrice)}, ${usd(talks.theirPrice - offerPriceRounded)} more${talks.final ? ". It is their last price." : lastMonth ? ". It is the last month on the market." : `. ${monthsLeft} month${monthsLeft === 1 ? "" : "s"} left on the market.`}`)
           : distress
-            ? `${askWord}${loanBasis ? ` The lender selling it is owed ${usd(loanBasis)}.` : " Motivated seller."}${tapeLeft}`
+            ? `${askWord}${loanBasis ? ` The lender selling it is owed at least ${usd(loanBasis)}.` : " Motivated seller."}${tapeLeft}`
             : `${askWord}${tapeLeft}`}
       />
       {/* What the number MEANS, before anybody talks about debt. A going-in cap

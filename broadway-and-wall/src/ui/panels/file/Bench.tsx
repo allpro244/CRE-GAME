@@ -18,6 +18,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
+import { purseText } from "@/ui/panels/shared";
 import type { GameState, Holding, BuiltClass } from "@/shared/engineTypes";
 import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
@@ -133,7 +134,8 @@ export function Lever({ label, value, sub, tone, open, onToggle, off, children }
 
 /** Why a button that costs money is off: the engine takes it from cash, then the line of credit. */
 export function Short({ need, have }: { need: number; have: number }) {
-  return need > have ? <div className="pf-lever-text pf-bad">It needs {usd(need)}; you have {usd(have)} in cash and on the line of credit.</div> : null;
+  const cash = useStore((s) => s.game?.cash ?? 0);
+  return need > have ? <div className="pf-lever-text pf-bad">It needs {usd(need)}; {purseText(cash, have)}.</div> : null;
 }
 
 export function Acts({ children }: { children: ReactNode }) {
@@ -516,7 +518,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
         <div className="pf-kv-row"><span className="pf-kv-k">To demolish</span><span className="pf-kv-v">{usd(demo)}</span></div>
         {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Total to vacant land</span><span className={"pf-kv-v pf-strong" + (clearCost + demo > purse ? " pf-bad" : "")}>{usd(clearCost + demo)}</span></div>}
       </div>
-      {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">The buyout needs {usd(clearCost)}; you have {usd(purse)} in cash and on the line of credit.</div>}
+      {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">The buyout needs {usd(clearCost)}; {purseText(game.cash, purse)}.</div>}
       {noRaze && ask === null && (
         <div className="pf-lever-text"><b>To demolish:</b> {noRaze}
           {owes && !h.sale && onLoan && <> <button type="button" className="btn btn-xs" onClick={onLoan}>Open the loan</button></>}
@@ -544,7 +546,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
             { k: "Cash and line", a: usd(purse), b: usd(purse - demo), tone: demo > purse ? "bad" : undefined },
             { k: "What you hold", a: "the building", b: `land worth ${usd(dirt)}` },
           ]} note={<>{max.gsf > 0 ? `The lot can take ${sf(Math.round(max.gsf))}, ${max.floors} floor${max.floors === 1 ? "" : "s"}. ` : ""}Why the land is worth that <WhyButton id={landWhy(game)} /></>} />
-          {demo > purse && <div className="pf-lever-text pf-bad">It needs {usd(demo)}; you have {usd(purse)} in cash and on the line of credit.</div>}
+          {demo > purse && <div className="pf-lever-text pf-bad">It needs {usd(demo)}; {purseText(game.cash, purse)}.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-sell" disabled={demo > purse || !!noRaze} onClick={() => { setAsk(null); useStore.getState().raze(bbl); }}>Demolish · {usd(demo)}</button>
             <button type="button" className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
@@ -742,7 +744,7 @@ function GutLever({ f, game, parcels }: P) {
       ]} note={`Condition is ${h.condition} today. Every lease ends at once, and the building comes back in the best condition its age allows.`} />
       {tooFull && <div className="pf-lever-text pf-bad">{Math.round(leased * 100)}% of the building is let. It must be 35% or less before the work can start.</div>}
       {h.program && <div className="pf-lever-text pf-bad">A part is being replaced until {monthLabel(h.program.untilM)}. That job has to finish first.</div>}
-      {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">It needs {usd(cost)}; you have {usd(purse)} in cash and on the line of credit.</div>}
+      {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">It needs {usd(cost)}; {purseText(game.cash, purse)}.</div>}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={tooFull || !!h.program || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Renovate · {usd(cost)}, {RENO_MONTHS} months</button>
       </Acts>
@@ -772,7 +774,7 @@ function TaxLever({ f, game, parcels }: P) {
             { k: "Tax bill a year", a: usd(bill), b: after(bill, bill2 - bill), tone: "good" },
             ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined, title: "What is left of the bill after tenants pay back what their leases say they must." }] : []),
           ]} note={`If it wins. ${Math.round(q.odds * 100)}% chance, decided in ${q.months} months. The fee is not refunded.`} />
-          {game.cash < q.fee && <div className="pf-lever-text pf-bad">The fee is {usd(q.fee)}; you have {usd(game.cash)} in cash.</div>}
+          {game.cash < q.fee && <div className="pf-lever-text pf-bad">The fee is {usd(q.fee)}; {purseText(game.cash, null)}.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" disabled={game.cash < q.fee} onClick={() => useStore.getState().appealTax(bbl)}>Appeal · {usd(q.fee)}</button>
           </Acts>

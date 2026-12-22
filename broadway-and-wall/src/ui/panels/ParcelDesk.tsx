@@ -49,7 +49,7 @@ import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, Assemble
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
 import { DevelopSection, DevelopGlance, ReuseSection } from "@/ui/panels/DevelopDesk";
-import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy } from "@/ui/panels/shared";
+import { useLabel, occRead, occLabel, occTitle, goingIn, band, apMid, PropTab, openViewOn, Neighbourhood, Row, ShortBy, takenBack } from "@/ui/panels/shared";
 import { capitalLabel } from "@/iface/gen/firmMind";
 import { Gloss } from "@/ui/Glossary";
 import { GlanceCard } from "@/ui/panels/GlanceCard";
@@ -333,6 +333,9 @@ function ParcelPanelInner({
           engine/ownership.ts. */}
       {on("summary") && (() => {
         if (holding) return null;
+        // a lender sells it: the register still names the borrower who lost it
+        const li = game.listings.find((l) => l.bbl === selectedBBL);
+        if (takenBack(li)) return <div className="hint">For sale by <strong>{li!.receiverFor}</strong>, which took it back from a borrower.</div>;
         const o = ownerAt(game, parcels, selectedBBL);
         if (!o) return null;
         if (o.publicOwner) return <div className="hint">{o.note}</div>;
@@ -990,7 +993,7 @@ function ParcelPanelInner({
                       return ip && ip.noi > 0 ? `${usd(listing.ask)} · ${((ip.noi / Math.max(1, listing.ask)) * 100).toFixed(2)}% going-in cap` : usd(listing.ask);
                     })()} strong />}
                     {listing.loanBasis !== undefined && listing.loanBasis > 0 && (
-                      <Row k="Owed on its loan" v={usd(listing.loanBasis)} title="The lender is the seller, and this is what it is owed. It will not go far below that." />
+                      <Row k="Owed on its loan" v={`at least ${usd(listing.loanBasis)}`} title="The lender is selling, and this sets how low it will go." />
                     )}
                   </>}
               {contract && <Row k="Close by" v={monthLabel((contract.closeByM ?? game.month + 3) - 1)} bad />}

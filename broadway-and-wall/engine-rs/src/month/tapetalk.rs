@@ -119,8 +119,7 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
 /// propmarket.ts equityNeed on a view already struck (answerTape's acceptOf reads the room's view, struck at the
 /// ask, where it has one; the firms' `equity_need` strikes chequeView at the price where it has none).
 pub fn equity_need_on(s: &GameState, debt_a: f64, debt_cap: f64, r: &Rival, price: f64) -> f64 {
-    let a = min(debt_a, super::room::deal_ltv_cap(s, r));
-    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
+    super::room::equity_on(price, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap)
 }
 
 /// rivals.ts tie: the street's record with a firm, touched this month.

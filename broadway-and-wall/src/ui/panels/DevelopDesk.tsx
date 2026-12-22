@@ -124,9 +124,9 @@ export function DevelopGlance({ bbl }: { bbl: string }) {
       {plan ? (
         <Verdict
           label={`Total cost · ${schemeName(d)} · ${sf(plan.sf)}`}
-          value={usd(plan.basisTotal)}
+          value={usd(plan.basisTotal + d.hedge)}
           tone="flat"
-          note={`Your cash: ${usd(closeCheque)} the day you start, ${usd(plan.equity + plan.pointsCost + d.hedge + d.siteDebt)} in all. ${plan.months} months to build. Open the Build desk to work out what it earns.`}
+          note={`Your cash: ${usd(closeCheque)} the day you start${plan.equity - plan.equityAtClose >= 500 ? `, ${usd(plan.equity - plan.equityAtClose)} more as it builds` : ""}, and ${usd(d.need.margin)} kept back for overruns. ${plan.months} months to build. Open the Build desk to work out what it earns.`}
         />
       ) : (
         <div className="hint">{d.bar ?? `Nothing can be built on this lot today. It is ${sf(d.rec.lotArea)} of land.`}</div>

@@ -125,7 +125,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
       <div className="bd-grid">
         <div className="bd-model">
           <SchemeViewer height={260} />
-          {plan && <ProForma plan={plan} />}
+          {plan && <ProForma plan={plan} hedge={d.hedge} fixed={d.takeout === "fixed"} />}
         </div>
         <div className="bd-steps">
           {starts.length > 0 && (
@@ -314,7 +314,7 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
  * noiLines, the plan's tax, loan and exit yield), so the table and the
  * verdict agree.
  */
-export function ProForma({ plan }: { plan: DevPlan }) {
+export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: number; fixed?: boolean }) {
   // the plan's own income is before property tax; its worth already allows for the tax
   const L = plan.noiLines;
   const tax = plan.taxYr1 ?? 0;
@@ -323,7 +323,9 @@ export function ProForma({ plan }: { plan: DevPlan }) {
   const cf = noi - debt;
   const value = plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0;
   // the income it does not earn while it lets is a cost of the job too, as the engine's own profit and yield count it
-  const forgone = plan.leaseUpForgone ?? 0, spent = plan.basisTotal + forgone;
+  // (the rate cap or lock is paid the day work starts and is not in the plan's own total)
+  const forgone = plan.leaseUpForgone ?? 0, spent = plan.basisTotal + hedge + forgone;
+  const cash = plan.equity + plan.pointsCost + hedge;
   const profit = value - spent;
   const row = (label: string, v: number, opts: { sub?: string; neg?: boolean; total?: boolean; tip?: string } = {}) => (
     <tr className={opts.total ? "pf-total" : undefined} title={opts.tip}>
@@ -352,11 +354,11 @@ export function ProForma({ plan }: { plan: DevPlan }) {
         {row("Cash after interest", cf, { total: true, neg: cf < 0 })}
       </tbody></table>
       <table className="pf-table pf-returns"><tbody>
-        {row("Total cost (with land)", plan.basisTotal)}
+        {row("Total cost", plan.basisTotal + hedge, { sub: hedge > 0 ? `with the land and ${usd(hedge)} for the rate ${fixed ? "lock" : "cap"}` : "with the land" })}
         {forgone > 0 && row("Rent lost while letting", forgone)}
-        {row("Your cash", plan.equity)}
+        {row("Your cash", cash, { sub: "if nothing runs over" })}
         <tr title="Net operating income over total cost, after property tax"><td>Yield on cost</td><td className="mono">{pct2(spent > 0 ? (noi / spent) * 100 : 0)}</td></tr>
-        <tr title="Cash after interest over your cash"><td>Cash return</td><td className="mono">{plan.equity > 0 ? pct(cf / plan.equity) : "—"}</td></tr>
+        <tr title="Cash after interest over your cash"><td>Cash return</td><td className="mono">{cash > 0 ? pct(cf / cash) : "—"}</td></tr>
         {row("Worth when let", value, { sub: `at a ${pct2(plan.marketCap)} cap rate` })}
         {row("Profit", profit, { total: true, neg: profit < 0 })}
       </tbody></table>
@@ -369,12 +371,12 @@ function Verdict({ d }: { d: DeskScheme }) {
   if (!p) return <div className="bd-verdict bad"><div className="bd-big">—</div><div className="bd-note">{d.bar ?? "Nothing can be built here as drawn"}</div></div>;
   // amber when the town would build what the merchant's margin would not (scheme.ts verdictNote)
   const tone = verdictTone(p.hurdleRatio, d.street);
-  const all = p.equity + p.pointsCost + d.siteDebt;
+  const profit = d.profit - d.hedge;
   return (
     <div className={"bd-verdict " + tone}>
-      <div className="bd-cell"><div className="bd-lab">Profit</div><div className={"bd-big mono " + (d.profit < 0 ? "neg" : "pos")}>{d.profit < 0 ? "−" : ""}{usd(Math.abs(d.profit))}</div></div>
+      <div className="bd-cell"><div className="bd-lab">Profit</div><div className={"bd-big mono " + (profit < 0 ? "neg" : "pos")}>{profit < 0 ? "−" : ""}{usd(Math.abs(profit))}</div></div>
       <div className="bd-cell" title="Yield on cost, and the yield a builder needs. Both before property tax."><div className="bd-lab">Yield · needed</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} · {pct2(p.requiredYield)}</div></div>
-      <div className="bd-cell"><div className="bd-lab">Your cash</div><div className="bd-mid mono">{usd(all)}</div></div>
+      <div className="bd-cell" title={`With ${usd(d.need.margin)} kept back for overruns`}><div className="bd-lab">Your cash</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
       <div className="bd-cell"><div className="bd-lab">Time to build</div><div className="bd-mid mono">{p.months} months</div></div>
       {d.verdictNote && <div className="bd-note say">{d.verdictNote}</div>}
       {d.short > 0 && <div className="bd-note">Short {usd(d.short)}</div>}
@@ -450,12 +452,12 @@ function Details({ d }: { d: DeskScheme }) {
     ["Building", `${sf(p.sf)} · ${p.floors} floors · FAR ${p.far} of ${p.farMax.toFixed(1)}`],
     ["Building cost", `${usd(p.costTotal)} · $${Math.round(p.costTotal / Math.max(1, p.sf))}/sf`],
     ["Land", usd(p.landBasis)],
-    ["Total cost", usd(p.basisTotal)],
+    ...(d.hedge > 0 ? [[d.takeout === "fixed" ? "Rate lock" : "Rate cap", usd(d.hedge)] as [string, string]] : []),
+    ["Total cost", usd(p.basisTotal + d.hedge)],
     ...((p.leaseUpForgone ?? 0) > 0 ? [["Rent lost while letting", usd(p.leaseUpForgone ?? 0)] as [string, string]] : []),
     ["Worth", `${usd(d.worth)} at a ${pct2(p.marketCap)} cap rate`, worthWhy],
     ["Income before property tax", usd(p.stabNoi)],
     ["Property tax", `${usd(p.taxYr1 ?? 0)} in the first year${ab ? ", after a tax break" : ""}`],
-    ...(d.hedge > 0 ? [[d.takeout === "fixed" ? "Rate lock" : "Rate cap", usd(d.hedge)] as [string, string]] : []),
     ["Cash today", usd(d.need.dayOne)],
     ["Kept for overruns", usd(d.need.margin)],
     ...(d.siteDebt > 0 ? [["Loan on the land", usd(d.siteDebt)] as [string, string]] : []),

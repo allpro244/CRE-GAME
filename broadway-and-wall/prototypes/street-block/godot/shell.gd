@@ -44,6 +44,7 @@ var owned_status: Dictionary = {}   # --- buildings: bbl -> {listed, distress} (
 var placed := false
 var placed_key := ""           # the town the camera was placed for (name|seed)
 var eng                          # the native engine for the page (engine_link.gd; on by default, off with --ts-engine)
+var crash = null                 # the report when the game ends badly (crash_report.gd)
 var marks: Node3D                # --- buildings: lot outlines (lot_marks.gd): gold site rim and white hover
 var pcb = null                   # the PC benchmark (bench.gd), with --pcbench
 # The web view forwards clicks but its mouse-move events carry no movement, so a
@@ -53,6 +54,9 @@ var drag_acc := 0.0
 
 
 func _ready() -> void:
+	crash = preload("res://crash_report.gd").new()     # (first: a game that dies while it opens is reported too)
+	add_child(crash)
+	crash.begin(self)
 	game_names = true   # the old map's label rules (city.gd _place_names), not the prototype's
 	super._ready()
 	transit.camera = cam
@@ -211,6 +215,7 @@ func _ws_shot(m: Dictionary) -> void:
 
 func _on_ipc(msg: String) -> void:
 	var t0 := Time.get_ticks_usec()
+	if crash: crash.heard(msg)
 	# the native engine's calls go to its thread unparsed (engine_link.gd handle_raw; the page writes them starting so)
 	if msg.begins_with('{"t":"eng","id":') and eng.handle_raw(msg):
 		if pcb:

@@ -11,3 +11,11 @@ html.godot-shell .godot-hover-tip { position: fixed; z-index: 40; pointer-events
 html.godot-shell .godot-chips { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
 html.godot-shell .godot-chips .godot-chip { position: absolute; left: 0; top: 0; }
 html.godot-shell .godot-chips .map-badge { pointer-events: auto; }
+
+/* the report of a game that ended badly (crashReport.tsx): a line in the toast lane that stays until it is closed */
+/* over the start screen (90), which covers the lane, and clear of its title */
+.app:has(.start) .toast-stack:has(.toast-report) { z-index: 95; top: 14px; }
+.app .toast.toast-report { display: flex; align-items: center; gap: 12px; cursor: default; border-left-color: var(--neg); }
+.app .toast-report .btn { flex: none; }
+.app .toast-report-x { flex: none; border: 0; background: none; color: var(--text-3); font: inherit; padding: 4px; cursor: pointer; }
+.app .toast-report-x:hover { color: var(--text); }

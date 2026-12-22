@@ -491,6 +491,9 @@ func apply_tier(t: int) -> void:
 	vp.msaa_3d = Viewport.MSAA_2X if auto_msaa or compat_fxaa else Viewport.MSAA_DISABLED
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.0][t]
 	vp.scaling_3d_scale = scale_3d
+	# Drawn at 2x (Ultra), the bounced light is gathered once for every pixel of the screen, not four times: it is
+	# soft light, and the four were averaged into one anyway. Lower scales keep a sample for every pixel they draw.
+	RenderingServer.gi_set_use_half_resolution(scale_3d >= 2.0)
 	var sharp := str(overrides.get("sharpness","auto"))
 	var strength := float({"off":0.0,"soft":0.30,"strong":0.85}.get(sharp,0.42 if scale_3d<=1.0 else 0.28))
 	if temporal:

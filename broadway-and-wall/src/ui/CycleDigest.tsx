@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { cycleDigest } from "@/iface/gen/cycleDigest";
+import { availability } from "@/iface/gen/space";
+import type { BuiltClass } from "@/shared/engineTypes";
 import { useNativeReads } from "@/state/nativeReads";
 
 const LS_KEY = "bw-digest-collapsed";
@@ -31,7 +33,16 @@ export default function CycleDigest() {
 
   const dig = useMemo(() => {
     if (!game || game.gameOver) return null;
-    return cycleDigest(game, prevEcon);
+    const d = cycleDigest(game, prevEcon);
+    // the Markets page's Vacant column: space tenants are subletting counts, or the two pages give two vacancies
+    const then = prevEcon ? game.econ.history?.find((h) => h.q === prevEcon.month)?.avail : undefined;
+    return {
+      ...d,
+      vac: d.vac.map((v) => {
+        const k = v.cls as BuiltClass, now = availability(game.econ, k), was = then?.[k];
+        return { cls: v.cls, pct: now * 100, empty: v.pct, dPp: was === undefined ? null : Math.round((now - was) * 1000) / 10 };
+      }),
+    };
   }, [nativeReadsVersion(), game, prevEcon]);
 
   useEffect(() => {
@@ -81,7 +92,7 @@ export default function CycleDigest() {
                       {c.pct.toFixed(2)}%
                       {c.dBp ? <span className={"cycle-d" + (c.dBp > 0 ? " up" : " down")}> {signed(c.dBp / 100, 2)} pts</span> : null}
                     </td>
-                    <td className="mono">
+                    <td className="mono" title={v ? `Space to let as a share of all space.${v.pct - v.empty >= 0.05 ? ` ${v.empty.toFixed(1)}% stands empty; tenants are subletting the rest.` : ""}` : undefined}>
                       {v ? `${v.pct.toFixed(1)}%` : "—"}
                       {v && v.dPp != null && v.dPp !== 0 ? <span className={"cycle-d" + (v.dPp > 0 ? " up" : " down")}> {signed(v.dPp, 1)} pts</span> : null}
                     </td>

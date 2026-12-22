@@ -20,12 +20,30 @@ const LANE: NativeLane = {
 
 let running: Promise<number> | null = null;
 let again: GameState | null = null;
+/** A month is playing on lane 0 (state/simClient.ts, when no month was ready ahead). */
+let monthOnLane = false;
+/**
+ * A MONTH ON LANE 0 HAS THE LANE TO ITSELF. A fill puts the state on screen back on the lane; sent between the month
+ * and the reading of its state, it threw the month away and the date never moved (2x Play ran slower than 1x, and
+ * Advance pressed right after a decision did nothing). A fill under way lands first; one asked for meanwhile waits.
+ */
+export async function holdReadsForMonth<T>(play: () => Promise<T>): Promise<T> {
+  monthOnLane = true;
+  try {
+    while (running) await running;
+    return await play();
+  } finally {
+    monthOnLane = false;
+    // once the store holds the month's state: a fill for the month before it is then dropped, not played
+    setTimeout(() => { const next = again; if (next && !running && !monthOnLane) { again = null; fill(next); } }, 0);
+  }
+}
 // A Year/Skip owns lane 0 until its final snapshot. Drain a fill already in
 // flight before starting, then answer new requests on the published state.
 export function pendingNativeReads() { return running; }
 /** One fill at a time; a fill asked for while one runs runs after it, on the latest state asked. */
 function fill(s: GameState): void {
-  if (running) { again = s; return; }
+  if (running || monthOnLane) { again = s; return; }
   const { parcels, adjacency, game } = useStore.getState();
   if (!parcels || game !== s || useStore.getState().advancing) return;
   running = nativeReadsFill(s, parcels, (adjacency ?? null) as Record<string, string[]> | null,

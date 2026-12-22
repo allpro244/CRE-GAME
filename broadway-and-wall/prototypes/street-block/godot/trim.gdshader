@@ -20,6 +20,10 @@ varying vec3 w_n;
 
 void vertex() {
 	w_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// A course drawn from the shared unit box (world.gd _boxes): UV2.x names its face (1), its soffit (2)
+	// or neither, and the instance's own size turns the unit coordinates into the metres above.
+	if (UV2.x > 1.5) UV *= vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
+	else if (UV2.x > 0.5) UV = vec2(UV.x * length(MODEL_MATRIX[0].xyz), MODEL_MATRIX[3].y + UV.y * MODEL_MATRIX[1].y);
 }
 
 // Fraction of a pixel covered by the first part of a repeating profile.

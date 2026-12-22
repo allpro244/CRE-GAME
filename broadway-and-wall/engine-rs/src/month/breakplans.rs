@@ -99,6 +99,25 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
     true
 }
 
+/// How a plan on file ended, on the record the filings are weighed by.
+fn note_outcome(s: &mut GameState, k: &str, started: bool) {
+    let m = s.month;
+    s.econ.planOutcomes.get_or_insert_with(Vec::new).push(EconPlanOutcomesItem { m, k: BuiltClass::from_js(k).unwrap(), started });
+}
+/// The class a plan is filed under.
+fn lead_of(pl: &GameStateCityPlansItem) -> String { match &pl.lead { Some(l) => l.as_str().to_string(), None => super::devmonth::dominant_of(&super::groundbreak::dev_mix(&pl.r#use)).to_string() } }
+/// The plan firm `id` has come due on its own lot, taken off the file with its place in the team and its money (and
+/// where it stood, for `ownsites` to put it back if the start must wait).
+pub(super) fn off_file(s: &mut GameState, id: &str, bbl: &str) -> Option<(usize, GameStateCityPlansItem)> {
+    let plans = s.cityPlans.as_mut()?;
+    let at = plans.iter().position(|x| x.own == Some(true) && x.bbl == bbl && x.firmId.as_deref() == Some(id))?;
+    Some((at, plans.remove(at)))
+}
+/// A plan taken off the file for good: built, or given up.
+pub(super) fn plan_ended(s: &mut GameState, pl: &GameStateCityPlansItem, started: bool) { note_outcome(s, &lead_of(pl), started); }
+/// The same scheme once the lot is the firm's: nothing left to close on, and its owner's review starts it.
+fn on_own_lot(pl: &GameStateCityPlansItem) -> GameStateCityPlansItem { GameStateCityPlansItem { own: Some(true), contract: None, redev: None, ..pl.clone() } }
+
 /// dev.ts breakCommittedPlans.
 pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>) {
     if s.cityPlans.as_ref().is_none_or(|x| x.is_empty()) { return; }
@@ -106,11 +125,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
     let mut keep: Vec<GameStateCityPlansItem> = Vec::new();
     let own_money = s.rivals.iter().any(|r| r.failedM.is_none() && super::streetread::builds_without_bank(s, r));
     s.econ.planOutcomes.get_or_insert_with(Vec::new);
-    let outcome = |s: &mut GameState, k: &str, started: bool| {
-        let m = s.month;
-        s.econ.planOutcomes.get_or_insert_with(Vec::new).push(EconPlanOutcomesItem { m, k: BuiltClass::from_js(k).unwrap(), started });
-    };
-    let lead_of = |pl: &GameStateCityPlansItem| -> String { match &pl.lead { Some(l) => l.as_str().to_string(), None => super::devmonth::dominant_of(&super::groundbreak::dev_mix(&pl.r#use)).to_string() } };
+    let outcome = note_outcome;
     super::streetread::equity_stretch(s);
     let mut memo = super::firmend::StreetMemo::new();
     let plans = s.cityPlans.clone().unwrap();
@@ -119,9 +134,20 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         if pl.builderId.as_deref().is_some_and(|id| !id.is_empty() && s.builders.iter().flatten().find(|b| b.id == id).is_some_and(|b| b.failedM.is_some())) { outcome(s, &lead_of(pl), false); continue; }
         let firm = pl.firmId.as_deref().filter(|x| !x.is_empty()).and_then(|id| s.rivals.iter().position(|r| r.id == id));
         if pl.firmId.as_deref().is_some_and(|x| !x.is_empty()) && firm.is_none_or(|i| s.rivals[i].failedM.is_some() || s.rivals[i].retiredM.is_some()) { outcome(s, &lead_of(pl), false); continue; }
-        if month < pl.breakM.0 { keep.push(pl.clone()); continue; }
         let c = pl.contract.clone();
         let redev = pl.redev == Some(true);
+        let mine = firm.is_some() && firm == owner_of(s, &pl.bbl);
+        if pl.own == Some(true) {
+            // its owner's review starts it or gives it up (ownsites.rs); here it goes if the lot has
+            if mine { keep.push(pl.clone()); } else { outcome(s, &lead_of(pl), false); }
+            continue;
+        }
+        if mine && !redev && pl.assemble.as_ref().is_none_or(|a| a.is_empty()) {
+            // the firm came by the lot another way: its contract is over, the deposit comes back and the scheme stands
+            if let (Some(fi), Some(c)) = (firm, c.as_ref()) { if let Some(h) = c.holder.as_deref() { fr::deposit_leg(s, fi, h, -c.deposit.0); } }
+            keep.push(on_own_lot(pl)); continue;
+        }
+        if month < pl.breakM.0 { keep.push(pl.clone()); continue; }
         if s.holdings.get(&pl.bbl).is_some() || (!redev && s.built.get(&pl.bbl).is_some_and(|b| b.bldgArea.0 > 0.0)) || s.developments.get(&pl.bbl).is_some()
             || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl) || owner_of(s, &pl.bbl).is_some() {
             if let (Some(fi), Some(c)) = (firm, c.as_ref()) { if let Some(h) = c.holder.as_deref() { if c.deposit.0 != 0.0 && !c.deposit.0.is_nan() { fr::deposit_leg(s, fi, h, -c.deposit.0); } } }
@@ -188,6 +214,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
             continue;
         }
         s.merged = before;
+        let mut held = false;
         let rest = c.as_ref().map_or(0.0, |c| max(0.0, c.price.0 - c.deposit.0));
         match (&c, firm) {
             (Some(c), Some(fi)) if kids.is_empty() && s.rivals[fi].cash.0 >= rest => {
@@ -202,11 +229,13 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
                 super::buying::take_conveyed_cond(s, fi, &rec, q0);
                 let id = s.rivals[fi].id.clone();
                 super::firmops::log_firm(s, &id, FirmMove::Buy, format!("Closed on {} under its contract and holds it for a later start", rec.address), Some(&pl.bbl), Some(c.price.0));
+                // its planning is done: the scheme waits on the lot it was drawn for, for its new owner's review
+                held = !standing;
             }
             (Some(c), Some(fi)) => { let id = s.rivals[fi].id.clone(); super::firmops::log_firm(s, &id, FirmMove::Build, walked_text(c), Some(&pl.bbl), Some(c.price.0)); }
             _ => {}
         }
-        outcome(s, &lead, false);
+        if held { keep.push(on_own_lot(pl)); } else { outcome(s, &lead, false); }
     }
     s.cityPlans = Some(keep);
 }

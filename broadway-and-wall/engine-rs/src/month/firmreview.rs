@@ -17,8 +17,8 @@ const DEPOSIT_PCT: f64 = 0.015;
 const RETAIL_YIELDS_ABOVE: f64 = 6.0;
 
 fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
-fn lead_of(use_: &str) -> &'static str { super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_)) }
-fn plan_lead_m(lead: &str) -> f64 { T::get(T::PLAN_LEAD_M, lead).unwrap() }
+pub(super) fn lead_of(use_: &str) -> &'static str { super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_)) }
+pub(super) fn plan_lead_m(lead: &str) -> f64 { T::get(T::PLAN_LEAD_M, lead).unwrap() }
 
 /// devTeam.ts teamFor(s, r).L: the stored team's looks, or the sizing read off the record without storing it.
 pub fn team_looks(s: &GameState, r: &Rival) -> Option<f64> {
@@ -182,6 +182,8 @@ fn why_belief(s: &mut GameState, ri: usize, k: &str) -> f64 {
 pub struct Commit {
     pub bbl: String, pub rec: ParcelRecord, pub use_: String, pub floors: f64, pub plate: f64, pub spec: f64, pub ltc: f64,
     pub kids: Vec<String>, pub land: f64, pub limit: f64, pub sf: f64, pub contest: Option<(String, Option<String>, f64)>, pub redev: bool,
+    /// on the firm's own lot (no land to contract for), and the firm's own money for the job
+    pub own: bool, pub equity: f64,
 }
 /// dev.ts commitPlan: the plan on file with its land contract (the deposit paid at signing), the out-bid rival's
 /// proposal dropped, the decision on the cause ledger and in the month's orders. False when the firm's cash cannot
@@ -189,7 +191,7 @@ pub struct Commit {
 #[allow(clippy::too_many_arguments)]
 pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &str, ago: f64, quiet: bool, booked: bool) -> bool {
     let lead = lead_of(&b.use_);
-    let hid = s.streetDeedHolder.as_ref().and_then(|h| h.get(&b.bbl)).cloned();
+    let hid = if b.own { None } else { s.streetDeedHolder.as_ref().and_then(|h| h.get(&b.bbl)).cloned() };
     let contest = b.contest.as_ref().and_then(|k| plan_ix(s, k));
     let mut contract: Option<GameStateCityPlansItemContract> = None;
     if let Some(h) = hid { if b.kids.is_empty() {
@@ -218,7 +220,7 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
         bbl: b.bbl.clone(), r#use: b.use_.clone(), floors: JsNum(b.floors), plate: JsNum(b.plate), spec: JsNum(b.spec), ltc: JsNum(b.ltc),
         decidedM: JsNum(month - ago), breakM: JsNum(month - ago + plan_lead_m(lead)), firmId: Some(owner.to_string()),
         assemble: if b.kids.is_empty() { None } else { Some(b.kids.clone()) }, redev: if b.redev { Some(true) } else { None }, contract,
-        lead: TenantUse::from_js(lead), sf: Some(JsNum(round(b.sf))), builderId: None,
+        lead: TenantUse::from_js(lead), sf: Some(JsNum(round(b.sf))), builderId: None, own: if b.own { Some(true) } else { None }, equity: Some(JsNum(round(b.equity))),
     });
     let dm = s.econ.decidedMonth.get_or_insert_with(|| { let mut m = JsMap::new(); for k in ["office", "retail", "multifamily", "industrial"] { m.set(k, JsNum(0.0)); } m });
     if booked { let was = dm.get(lead).map_or(0.0, |v| v.0); dm.set(lead, JsNum(was + round(b.sf))); }
@@ -349,7 +351,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
             let sf = u.plan.sf * u.plan.mix.get(lead).map_or(1.0, |v| v.0);
             Some(Cand {
                 c: Commit { bbl: bbl.clone(), rec: rec.clone(), use_: use_.to_string(), floors: ds.floors, plate, spec: tier_spec, ltc: u.plan.ltc, kids: kids.clone(), land, limit: b_, sf,
-                    contest: contest.as_ref().map(|c| (c.bbl.clone(), c.firmId.clone(), c.decidedM.0)), redev },
+                    contest: contest.as_ref().map(|c| (c.bbl.clone(), c.firmId.clone(), c.decidedM.0)), redev, own: false, equity: eq },
                 eq, surplus: b_ - land, deal, plan: u.plan,
             })
         })();

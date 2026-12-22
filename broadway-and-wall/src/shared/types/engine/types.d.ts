@@ -5116,6 +5116,10 @@ export interface GameState {
             holder?: string;
             limit: number;
         };
+        /** On a lot the firm already owns: nothing to close on, started or dropped at its owner's review (ownsites.rs). */
+        own?: boolean;
+        /** The firm's own money for the job, struck the day it signed: spoken for until the start (room.rs contracted_equity). */
+        equity?: number;
     }[];
     cityJobs?: {
         bbl: string;

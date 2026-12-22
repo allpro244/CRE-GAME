@@ -229,11 +229,9 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         }
         let share = plan.mix.get(lead).map_or(1.0, |v| v.0);
         let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: (*rec).clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(),
-            land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false };
+            land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false, own: false, equity: plan.equity * crate::month::room::sponsor_share_of(s, &s.rivals[fi]) };
         let id = s.rivals[fi].id.clone();
-        if crate::month::firmreview::commit_plan(s, None, &c, &id, (o.plan_ago * lead_m).floor(), true, false) {
-            return Some(plan.equity * crate::month::room::sponsor_share_of(s, &s.rivals[fi]));
-        }
+        if crate::month::firmreview::commit_plan(s, None, &c, &id, (o.plan_ago * lead_m).floor(), true, false) { return Some(c.equity); }
     }
     None
 }

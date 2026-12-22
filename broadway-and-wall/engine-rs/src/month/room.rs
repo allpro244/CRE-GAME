@@ -295,7 +295,7 @@ fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f6
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an
-/// indication on your book, other than on `except`.
+/// indication on your book, and its own money for the schemes signed on its own lots, other than on `except`.
 pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let mut held = 0.0;
     for (_, h) in s.holdings.0.iter() {
@@ -309,7 +309,12 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
             if !live.is_empty() { held += package_equity(s, recs, r, &live, pb.price.0); }
         }
     }
-    held
+    held + signed_equity(s, r, except)
+}
+/// The firm's own money spoken for by the schemes it has signed on its own lots, other than on `except`.
+fn signed_equity(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
+    s.cityPlans.iter().flatten().filter(|x| x.own == Some(true) && x.firmId.as_deref() == Some(r.id.as_str()) && Some(x.bbl.as_str()) != except)
+        .fold(0.0, |a, x| a + x.equity.map_or(0.0, |v| v.0))
 }
 
 /// rivals.ts noteReserve: the firm's reserve for the rest of the month, on the state (GameState.monthReserve).
@@ -522,7 +527,8 @@ fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>)
     // is none, `sizing`; its deployable does not read the team): with no parcel table (teamFor), no balloon gaps in
     // the bills, no line room and no contracted cheques
     let dep = match with {
-        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)),
+        // (the schemes on file are projects in hand: the money they hold pays for places in the team too)
+        Some(town) => town.read(s, |lp, recs, _| deployable(s, lp, recs, r)) + signed_equity(s, r, None),
         None => {
             let lp = super::value::LandPx::new(&s.econ, None);
             let none = |_: &str| -> Option<ParcelRecord> { None };

@@ -21,7 +21,11 @@ g.citySize = "city";
 
 // Put a financed building in the player's book with a near balloon the cheap
 // desks cannot clear — inject a private borrow quote and accept it.
-const listing = g.listings?.[0] ?? null;
+// The first building on the tape the money buys.
+const listing = (g.listings ?? []).find((l) => {
+  const r = E.resolveRec(parcels, g, l.bbl);
+  return r && r.class !== "land" && r.bldgArea > 0 && !E.buyListing(g, parcels, l.bbl, "cash").err;
+}) ?? null;
 check(!!listing, `have a listing to buy (${listing?.bbl ?? "none"})`);
 const bbl = listing.bbl;
 const bought = E.buyListing(g, parcels, bbl, "cash");
@@ -67,6 +71,11 @@ g.workouts = {
 };
 
 // A lender is a firm whose mandate buys debt (step 10.16: rivalLendRatePct).
+// Such funds are raised in a downturn, so none opens the town: the value-add
+// fund takes the mandate.
+const fund = g.rivals.find((r) => r.failedM === undefined && r.capital === "value_add_fund");
+fund.capital = "opportunity_fund";
+delete fund.mind;
 const lender = (g.rivals ?? []).find((r) => r.failedM === undefined && E.rivalLendRatePct(g, r) !== null);
 check(!!lender, `have a private lender rival (${lender?.name ?? "none"})`);
 lender.cash = Math.max(lender.cash, face * 2);

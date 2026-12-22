@@ -64,6 +64,8 @@ const EXTRA = {
   siteShareQuote: { ret: "read", args: ["state", "parcels", "bbl", "json"] },
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
+  // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)
+  listStreetPortfolio: { ret: "act", args: ["state", "parcels", "json", "json"] },
 };
 /** One-line helpers with no game state (TS_RETIRE_PLAN.md: they move with the types), as the engine writes them. */
 const PURE = {

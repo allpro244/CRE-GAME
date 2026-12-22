@@ -29,7 +29,6 @@ const check = (ok, msg) => {
 };
 
 console.log("\nLOC DRAW SPLIT\n");
-check(typeof E.locDrawFor === "function", "locDrawFor is exported");
 
 const allCash = E.locDrawFor(g, parcels, 250_000);
 check(allCash.cash === 250_000 && allCash.draw === 0 && allCash.short === 0,

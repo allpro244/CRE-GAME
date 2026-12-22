@@ -73,8 +73,7 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
         return;
     }
     if let Some(name) = to.strip_prefix("bank:") {
-        let Some(l) = s.lenders.as_mut().and_then(|ls| ls.iter_mut().find(|l| l.name == name)) else { return };
-        l.capital = JsNum(round(l.capital.0 + amt));
+        super::deadfirm::credit_lender_recovery(s, name, amt, crate::state::types::LossClass::Junior);
     }
 }
 
@@ -82,15 +81,13 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
 pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>, reo_book: Option<f64>, reo_loss: Option<f64>, reo_share: Option<f64>, price: f64) {
     let Some(lender) = receiver_for.filter(|x| !x.is_empty()) else { return };
     let Some(book) = reo_book.filter(|b| *b > 0.0) else { return };
-    let Some(li) = s.lenders.as_ref().and_then(|ls| ls.iter().position(|l| l.name == lender)) else { return };
     let share = reo_share.unwrap_or(1.0);
     let gap = (book - price * (1.0 - SELL_COSTS)) * share;
     if gap > 0.0 {
         super::rivaldebt::charge_lender_loss(s, lender, round(gap), Some(super::rivaldebt::Who { borrower: "a building it had taken back".into(), id: None, bbl: Some(bbl.to_string()),
             cls: crate::state::types::LossClass::Income, how: Some("sold below its book value".into()), why: None }));
     } else if gap < 0.0 {
-        let l = &mut s.lenders.as_mut().unwrap()[li];
-        l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));
+        super::deadfirm::credit_lender_recovery(s, lender, min(-gap, reo_loss.unwrap_or(0.0) * share), crate::state::types::LossClass::Income);
     }
 }
 

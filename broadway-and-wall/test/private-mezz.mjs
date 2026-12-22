@@ -19,36 +19,48 @@ const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 let g = E.firstListings(E.newGame(12007, parcels, 20_000_000), parcels, bbls);
 g.citySize = "city";
 
-const listing = g.listings?.[0];
+// Bank senior with room for mezz (55% LTV leaves headroom to the mezz sheet's top).
+const seniorOn = (s, bbl) => {
+  const asIs = Math.round(E.ownedHoldingValue(s, parcels, s.holdings[bbl]));
+  const senior = Math.round((asIs * 0.55) / 25_000) * 25_000;
+  s.holdings[bbl].loan = {
+    product: "harbor",
+    principal: senior,
+    balance: senior,
+    ratePct: 6.25,
+    spread: 2.2,
+    ioUntilM: s.month + 36,
+    amortYears: 30,
+    maturityM: s.month + 60,
+    monthlyPmt: Math.round((senior * 6.25) / 100 / 12),
+    minDSCR: 1.2,
+    maxLTV: 0.8,
+    sweep: false,
+    cleanQs: 0,
+    originM: s.month - 6,
+    origValue: asIs,
+    prepay: "open",
+    prepayUntilM: s.month - 1,
+  };
+  return { asIs, senior };
+};
+// The first building on the tape the money buys that is big enough for a
+// junior loan of $250K, the least the desk writes.
+const listing = (g.listings ?? []).find((l) => {
+  const r = E.resolveRec(parcels, g, l.bbl);
+  if (!r || r.class === "land" || !(r.bldgArea > 0)) return false;
+  const b = E.buyListing(g, parcels, l.bbl, "cash");
+  if (b.err) return false;
+  seniorOn(b.s, l.bbl);
+  return E.mezzQuote(b.s, parcels, l.bbl).available;
+});
 check(!!listing, "have listing");
 const bought = E.buyListing(g, parcels, listing.bbl, "cash");
 check(!bought.err, `buy — ${bought.err ?? "ok"}`);
 g = bought.s;
 const bbl = listing.bbl;
 const h = g.holdings[bbl];
-const asIs = Math.round(E.ownedHoldingValue(g, parcels, h));
-
-// Bank senior with room for mezz (60% LTV leaves headroom to 85%).
-const senior = Math.round((asIs * 0.55) / 25_000) * 25_000;
-h.loan = {
-  product: "harbor",
-  principal: senior,
-  balance: senior,
-  ratePct: 6.25,
-  spread: 2.2,
-  ioUntilM: g.month + 36,
-  amortYears: 30,
-  maturityM: g.month + 60,
-  monthlyPmt: Math.round((senior * 6.25) / 100 / 12),
-  minDSCR: 1.2,
-  maxLTV: 0.8,
-  sweep: false,
-  cleanQs: 0,
-  originM: g.month - 6,
-  origValue: asIs,
-  prepay: "open",
-  prepayUntilM: g.month - 1,
-};
+const { asIs, senior } = seniorOn(g, bbl);
 
 const q0 = E.mezzQuote(g, parcels, bbl);
 check(q0.available && q0.principal >= 250_000, `mezz quotes — ${q0.why ?? q0.principal}`);
@@ -81,10 +93,12 @@ const room = E.creditBookRoom(g, parcels);
 check(Number.isFinite(book) && Number.isFinite(room), `credit book ${book} room ${room}`);
 
 // Private borrow takeout must clear mezz (no orphaned junior)
-const lender = (g.rivals ?? []).find((r) =>
-  r.failedM === undefined
-  && ["opportunity_fund", "value_add_fund", "merchant_builder"].includes(r.capital));
+// (a firm whose mandate buys debt; such funds are raised in a downturn, so none
+// opens the town and the value-add fund takes the mandate)
+const lender = (g.rivals ?? []).find((r) => r.failedM === undefined && r.capital === "value_add_fund");
 check(!!lender, "lender for takeout");
+lender.capital = "opportunity_fund";
+delete lender.mind;
 lender.cash = Math.max(lender.cash, senior * 3);
 const takeFace = Math.round((asIs * 0.65) / 25_000) * 25_000;
 g.privateBorrowQuotes = [{

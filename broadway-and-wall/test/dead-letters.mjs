@@ -38,7 +38,7 @@ const vac = E.useVacantSf(rec, g.holdings[bbl], use, g.month);
 const floor = E.minLettableSf(rec, use);
 
 // 1. two letters, two tours, each for all but a sliver of the vacancy
-const base = { bbl, kind: "new", use, sector: "services", credit: 2, rentPsf: 30, termM: 60, tiPsf: 10, freeM: 0, bumpPct: 2.5, net: false, sf: Math.round(vac - floor / 2), expiresM: g.month + 3, m: g.month };
+const base = { bbl, kind: "new", use, sector: "law", credit: 2, rentPsf: 30, termM: 60, tiPsf: 10, freeM: 0, bumpPct: 2.5, net: false, sf: Math.round(vac - floor / 2), expiresM: g.month + 3, m: g.month };
 g = { ...g, lois: [{ ...base, id: 900001, name: "First & Co", tourId: 1 }, { ...base, id: 900002, name: "Second & Co", tourId: 2 }] };
 const r = E.respondLOI(g, parcels, 900001, "accept");
 check(!r.err, `the first letter signs (${r.err ?? r.msg})`);

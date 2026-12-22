@@ -6,6 +6,8 @@
 //!   cargo run --release --features typed-state --bin month-bench -- new  <town dir>
 //!   cargo run --release --features typed-state --bin month-bench -- play <town dir> <state.json> <months> [--fp <file>]
 //!       [--save <dir> --at 12,60,120] [--steps] [--span] [--dump <dir>]
+//!   cargo run --release --features typed-state --bin month-bench -- ahead <town dir> <state.json> <months> [--fp <file>]
+//! `ahead`: each month on the app's second engine thread, the state lent to it and passed back (month/mod.rs PASSED).
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -39,13 +41,19 @@ fn new_game(dir: &str) {
     let made = ok(engine_rs::creation_json("newGame", &args.to_string(), "null"), "newGame");
     let made: String = serde_json::from_str(after(&made)).unwrap();
     let listed = ok(engine_rs::creation_json("firstListings", "[]", &made), "firstListings");
-    let text = &listed[..listed.find('\u{1}').unwrap()];
-    // as JSON, not as the typed state: that would compile the whole save format into this program too
-    let mut s: serde_json::Value = serde_json::from_str(text).expect("the opening state");
-    for k in ["cityIsland", "citySize", "cityDev", "citySeed", "cityPlan", "cityLots", "cityParks", "cityStreets"] { s[k] = deal["stamp"][k].clone(); }
-    s["autoLeaseNew"] = false.into();
+    // stamped in the text itself: read into a JSON value and written again, its maps would come out in another order, and
+    // a map's order is the order a month sums it in
+    let mut s = listed[..listed.find('\u{1}').unwrap()].to_string();
+    for k in ["cityIsland", "citySize", "cityDev", "citySeed", "cityPlan", "cityLots", "cityParks", "cityStreets"] {
+        // newGame was told the size and the lots; whole numbers are written with their .0
+        let (field, told) = (format!("\"{k}\":{}", deal["stamp"][k]), format!("\"{k}\":"));
+        if let Some(at) = s.find(&told) { assert!(s[at..].starts_with(&field), "the opening state has another {k}"); continue; }
+        s.insert_str(1, &(field + ","));
+    }
+    assert!(!s.contains("\"autoLeaseNew\":"), "the opening state has autoLeaseNew");
+    s.insert_str(1, "\"autoLeaseNew\":false,");
     // written as Rust writes a state it holds
-    let held = engine_rs::state_hold(&s.to_string());
+    let held = engine_rs::state_hold(&s);
     assert!(!held.starts_with("error"), "state_hold: {held}");
     let out = ok(engine_rs::state_held(), "state_held");
     std::fs::write(format!("{dir}/m000.json"), &out).unwrap();
@@ -99,11 +107,60 @@ fn play(a: &[String]) {
     }
 }
 
+/// Each month as the app plays one ahead (state/nativeMonth.ts): the first thread lends its state, the second plays the
+/// month and passes on the state it ends on, and the first takes it and holds just what the second's text says.
+fn ahead(a: &[String]) {
+    use engine_rs::month::{lend, pass_json, take_passed};
+    use std::sync::mpsc::channel;
+    let (dir, n) = (a[0].clone(), a[2].parse::<usize>().expect("months"));
+    let (ask, asked) = channel::<String>();
+    let (tell, told) = channel::<(String, [f64; 3])>();
+    let second = { let dir = dir.clone(); std::thread::Builder::new().stack_size(8 << 20).spawn(move || {
+        town(&dir);
+        for key in asked {
+            let t = Instant::now();
+            take_passed(&key).unwrap();
+            let took = ms(t);
+            let t = Instant::now();
+            ok(engine_rs::month_run_held(r#"{"prologue":true}"#, 0), "month_run_held");
+            let ran = ms(t);
+            let t = Instant::now();
+            let text = pass_json("back").unwrap();
+            tell.send((text, [took, ran, ms(t)])).unwrap();
+        }
+    }).unwrap() };
+    town(&dir);
+    let held = engine_rs::state_hold(&read(&a[1]));
+    assert!(held.is_empty(), "state_hold: {held}");
+    let mut fps = String::new();
+    for i in 0..n {
+        let key = format!("s{i}");
+        let t = Instant::now();
+        lend(&key).unwrap();
+        let lent = ms(t);
+        ask.send(key).unwrap();
+        let (text, [took, ran, passed]) = told.recv().expect("the second thread");
+        let t = Instant::now();
+        take_passed("back").unwrap();
+        let back = ms(t);
+        assert!(take_passed("back").is_err(), "a state is taken once");
+        assert!(engine_rs::state_held() == text, "the first thread holds another state than the text says");
+        let o: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let line = format!("month {} cash {} chars {} fnv {}", o["month"].as_f64().unwrap(), o["cash"], text.len(), fnv(&text));
+        println!("{line}   lend {lent:.0} ms  take {took:.0} ms  run {ran:.0} ms  pass {passed:.0} ms  take back {back:.0} ms");
+        fps += &line; fps.push('\n');
+    }
+    drop(ask);
+    second.join().unwrap();
+    if let Some(i) = a.iter().position(|x| x == "--fp") { std::fs::write(&a[i + 1], fps).unwrap(); }
+}
+
 pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("new") => new_game(&a[1]),
         Some("play") => play(&a[1..]),
-        _ => { eprintln!("month-bench new <town dir> | play <town dir> <state.json> <months> [...]"); std::process::exit(2) }
+        Some("ahead") => ahead(&a[1..]),
+        _ => { eprintln!("month-bench new <town dir> | play | ahead <town dir> <state.json> <months> [...]"); std::process::exit(2) }
     }
 }

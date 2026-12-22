@@ -4,12 +4,11 @@
 // close. This checks the rule through buyListing itself, then reports what a
 // player must pay, as a share of the ask, across seeds.
 //   pnpm engine && pnpm seller-stats
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);

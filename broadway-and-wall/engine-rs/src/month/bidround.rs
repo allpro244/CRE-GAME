@@ -77,6 +77,31 @@ fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&
 /// rivals.ts exiting.
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 
+/// One firm's bid in a building's round: its best plan's price, shaded against the room of `n`, as far as it can fund it.
+#[allow(clippy::too_many_arguments)]
+fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>, view: &DealView, n: f64, floor: f64) -> Option<Bid> {
+    let r = &s.rivals[i];
+    let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
+    let mx = lim.max;
+    let ltv_cap = room::deal_ltv_cap(s, r);
+    let afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0)));
+    let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };
+    let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
+    bid = round(bid / 1000.0) * 1000.0;
+    if !(bid > 0.0) { return None; }
+    let debt = min(view.debt_a, ltv_cap) * bid;
+    let aum = r.aum.map_or(0.0, |v| v.0);
+    let aum_after = aum + bid;
+    let reserve = room::reserve_of(s, lp, recs, r);
+    let short = max(0.0, bid * (1.0 + T::BUY_CLOSING) - debt + reserve - (r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl))));
+    let draw = max(0.0, short - room::call_for_short(s, r, short));
+    let ceiling = mind::mind_of(s, r).ltvMax.0;
+    if aum_after > 0.0 && (r.debt.0 + debt + draw) / aum_after > ceiling { return None; }
+    if debt + draw > 0.0 && aum > 0.0 && r.debt.0 / aum > ceiling { return None; }
+    if debt > 0.0 && !super::rivaldebt::desk_with_room(s, &r.id, debt, li.opening) { return None; }
+    Some(Bid { r: i, max: mx, bid, uw: lim.uw, afford, plan: lim.plan.label, kind: lim.plan.plan })
+}
+
 /// propmarket.ts bidRound: every firm on the street that would and could buy this, best first; `n` the room the
 /// bidders shade against; and the deal's view.
 #[allow(clippy::too_many_arguments)]
@@ -97,35 +122,20 @@ pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelReco
         let by = in_hand.get_or_insert_with(|| room::in_hand_counts(s, Some(&rec.bbl)));
         if room::deal_room(s, r, Some(&rec.bbl), Some(by)) <= 0.0 { continue; }
         if li.open && !mind::mind_of(s, r).r#box.worn { continue; }
-        if li.ask < room::ticket_of(s, lp, recs, r) { continue; }
         room_ix.push(i);
     }
+    let mut tickets = room::tickets_of(s, lp, recs, &room_ix).into_iter();
+    room_ix.retain(|_| !(li.ask < tickets.next().unwrap()));
     let n = room_ix.len() as f64;
-    let mut bids: Vec<Bid> = Vec::new();
+    // who reads it, in the firms' order: a look is spent on the firm's own record
+    let mut asks: Vec<usize> = Vec::new();
     for &i in &room_ix {
-        let r = &s.rivals[i];
-        if !firmplans::box_admits(s, r, rec, Some(&view), &PlanOpts::default()) { continue; }
+        if !firmplans::box_admits(s, &s.rivals[i], rec, Some(&view), &PlanOpts::default()) { continue; }
         if tape { if !tape_look(s, lp, recs, looks.as_deref_mut().unwrap(), i, &li.bbl, li.ask, false) { continue; } read.push(i); }
-        let Some(lim) = firmplans::firm_limit(s, lp, recs, r, rec, Some(&view), &PlanOpts::default(), lot) else { continue };
-        let mx = lim.max;
-        let ltv_cap = room::deal_ltv_cap(s, r);
-        let afford = affordable(s, lp, recs, r, &view, &li.bbl, ltv_cap, room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0)));
-        let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };
-        let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
-        bid = round(bid / 1000.0) * 1000.0;
-        if !(bid > 0.0) { continue; }
-        let debt = min(view.debt_a, ltv_cap) * bid;
-        let aum = r.aum.map_or(0.0, |v| v.0);
-        let aum_after = aum + bid;
-        let reserve = room::reserve_of(s, lp, recs, r);
-        let short = max(0.0, bid * (1.0 + T::BUY_CLOSING) - debt + reserve - (r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl))));
-        let draw = max(0.0, short - room::call_for_short(s, r, short));
-        let ceiling = mind::mind_of(s, r).ltvMax.0;
-        if aum_after > 0.0 && (r.debt.0 + debt + draw) / aum_after > ceiling { continue; }
-        if debt + draw > 0.0 && aum > 0.0 && r.debt.0 / aum > ceiling { continue; }
-        if debt > 0.0 && !super::rivaldebt::desk_with_room(s, &r.id, debt, li.opening) { continue; }
-        bids.push(Bid { r: i, max: mx, bid, uw: lim.uw, afford, plan: lim.plan.label, kind: lim.plan.plan });
+        asks.push(i);
     }
+    // what each would pay and can fund: its own plans and books, shared out over the cores
+    let mut bids: Vec<Bid> = super::lanes::read(s, lp, recs, asks.len(), 2, |lp, recs, k| firm_bid(s, lp, recs, asks[k], rec, li, lot, &view, n, floor)).into_iter().flatten().collect();
     // a firm that read it and put no bid in has passed at this ask (tapeLook)
     if let Some(lk) = looks.as_deref_mut() { for &i in &read { if !bids.iter().any(|b| b.r == i) { note_tape_pass(lk, i, &li.bbl, li.ask); } } }
     let nb = bids.len() as f64;
@@ -286,6 +296,25 @@ fn note_tape_pass(looks: &mut Looks, ri: usize, bbl: &str, ask: f64) {
     k.pass.get_or_insert_with(JsMap::new).set(bbl, JsNum(ask));
 }
 
+/// One firm's bid in a lot's round: its own plan for the lot with the scheme's equity kept in hand, `a` of it borrowed.
+#[allow(clippy::too_many_arguments)]
+fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &ParcelRecord, lot: Option<&Lot>, n: f64, floor: f64, a: f64, rate_pct: f64) -> Option<Bid> {
+    let r = &s.rivals[i];
+    let lim = if rec.lotArea.0 > 0.0 { firmplans::firm_limit(s, lp, recs, r, rec, None, &PlanOpts::default(), lot) } else { None };
+    let mx = lim.as_ref().map_or(0.0, |l| l.max);
+    if !(mx > 0.0) { return None; }
+    let lim = lim.unwrap();
+    let reserve = room::reserve_of(s, lp, recs, r);
+    let room_d = max(0.0, room::room_of(s, r));
+    let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+    if !(avail > 0.0) { return None; }
+    let want = over_floor(shaded_bid(mx, n), mx, floor);
+    let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+    let bid = round((if aff >= want { want } else if aff >= floor { aff } else { 0.0 }) / 1000.0) * 1000.0;
+    if !(bid > 0.0) { return None; }
+    Some(Bid { r: i, max: mx, bid, uw: Underwriting { v: mx, r: 0.0, re: 0.0, rd: rate_pct / 100.0, w: a, g: 0.0 }, afford: aff, plan: String::new(), kind: "" })
+}
+
 /// propmarket.ts landBidRound: every firm that builds or banks dirt and has room, bidding its own plan for the lot
 /// (firmLimit) with the scheme's equity kept in hand; best first, and the room's count.
 #[allow(clippy::too_many_arguments)]
@@ -309,25 +338,14 @@ pub fn land_bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parce
     // a lot is bought with equity and the land desk's half-advance (debt.ts "land")
     let land = dealview::street_refi_proceeds(s, li.ask, 0.0, 0.95, None, None);
     let a = if li.ask > 0.0 { land.principal / li.ask } else { 0.0 };
-    let mut bids: Vec<Bid> = Vec::new();
+    let mut asks: Vec<usize> = Vec::new();
     for &i in &room_ix {
-        let r = &s.rivals[i];
-        if !firmplans::box_admits(s, r, rec, None, &PlanOpts::default()) { continue; }
+        if !firmplans::box_admits(s, &s.rivals[i], rec, None, &PlanOpts::default()) { continue; }
         if tape { if !tape_look(s, lp, recs, looks.as_deref_mut().unwrap(), i, &li.bbl, li.ask, false) { continue; } read.push(i); }
-        let lim = if rec.lotArea.0 > 0.0 { firmplans::firm_limit(s, lp, recs, r, rec, None, &PlanOpts::default(), lot) } else { None };
-        let mx = lim.as_ref().map_or(0.0, |l| l.max);
-        if !(mx > 0.0) { continue; }
-        let lim = lim.unwrap();
-        let reserve = room::reserve_of(s, lp, recs, r);
-        let room_d = max(0.0, room::room_of(s, r));
-        let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
-        if !(avail > 0.0) { continue; }
-        let want = over_floor(shaded_bid(mx, n), mx, floor);
-        let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
-        let bid = round((if aff >= want { want } else if aff >= floor { aff } else { 0.0 }) / 1000.0) * 1000.0;
-        if !(bid > 0.0) { continue; }
-        bids.push(Bid { r: i, max: mx, bid, uw: Underwriting { v: mx, r: 0.0, re: 0.0, rd: land.rate_pct / 100.0, w: a, g: 0.0 }, afford: aff, plan: String::new(), kind: "" });
+        asks.push(i);
     }
+    let (rate_pct, land_loan) = (land.rate_pct, a);
+    let mut bids: Vec<Bid> = super::lanes::read(s, lp, recs, asks.len(), 2, |lp, recs, k| firm_land_bid(s, lp, recs, asks[k], rec, lot, n, floor, land_loan, rate_pct)).into_iter().flatten().collect();
     if let Some(lk) = looks.as_deref_mut() { for &i in &read { if !bids.iter().any(|b| b.r == i) { note_tape_pass(lk, i, &li.bbl, li.ask); } } }
     bids.sort_by(|x, y| y.bid.partial_cmp(&x.bid).unwrap());
     (bids, n)
@@ -340,12 +358,10 @@ pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parc
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
         let seller = owner_of(s, bbl);
         let (mut best, mut who) = (0.0, None);
-        for (i, r) in s.rivals.iter().enumerate() {
-            if r.failedM.is_some() || Some(i) == seller || truthy(r.stressMs.map(|v| v.0)) { continue; }
-            // rivals.ts firmMaxPrice: its best plan for the deed (firmLimit)
-            let v = firmplans::firm_limit(s, lp, recs, r, rec, None, &PlanOpts::default(), lot).map_or(0.0, |l| l.max);
-            if v > best { best = v; who = Some(i); }
-        }
+        let firms: Vec<usize> = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; !(r.failedM.is_some() || Some(i) == seller || truthy(r.stressMs.map(|v| v.0))) }).collect();
+        // rivals.ts firmMaxPrice: each one's best plan for the deed (firmLimit), the first of equals taking it
+        let prices = super::lanes::read(s, lp, recs, firms.len(), 4, |lp, recs, k| firmplans::firm_limit(s, lp, recs, &s.rivals[firms[k]], rec, None, &PlanOpts::default(), lot).map_or(0.0, |l| l.max));
+        for (i, v) in firms.into_iter().zip(prices) { if v > best { best = v; who = Some(i); } }
         return (min(mark, best), who);
     }
     let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, ..Default::default() };

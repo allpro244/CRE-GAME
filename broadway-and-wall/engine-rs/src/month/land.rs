@@ -157,7 +157,7 @@ pub fn market_of(e: &Econ) -> Option<Market> {
         if read { if let Some((_, m)) = kept.iter().rev().find(|(k, _)| k == now) { return m.clone(); } }
         let v = econ_fields(e)?;
         let m = market_value(&v).ok().and_then(|mv| serde_json::from_value::<Market>(mv).ok()).filter(market_ok)
-            .map(|mut m| { m.gen = MARKET_GEN.with(|g| { g.set(g.get() + 1); g.get() }); m });
+            .map(|mut m| { m.gen = MARKET_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1; m });
         if read {
             // 32 kept, for today's market and the past months' the opening's builders decided on; the oldest goes, its
             // buffer used again
@@ -178,9 +178,9 @@ fn econ_bytes(e: &Econ, out: &mut Vec<u8>) -> bool {
         planRho, capFit, locRisk, landQueue, bands, locBands, tierCtx, opexIdx, deskPx, gov);
     true
 }
+/// The markets market_of has made on any thread (Market.gen): the land prices struck on one are kept by its number.
+static MARKET_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 thread_local! {
-    /// The markets market_of has made (Market.gen): the land prices struck on one are kept by its number.
-    static MARKET_GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// market_of's fields as bytes (this call's, built in place, the buffer kept), and the last few calls' fields with
     /// what was made of them, the newest last (None: refused).
     static MARKETS: std::cell::RefCell<(Vec<u8>, Vec<(Vec<u8>, Option<Market>)>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };

@@ -76,7 +76,7 @@ pub mod sellyourloan;
 pub mod earlylooks;
 pub mod tapetalk;
 pub mod reviewtape;
-mod listing_workers;
+pub mod lanes;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -512,7 +512,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
         // dev.ts tickCityGrowth: the month's development and the city's growth, whole
-        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_ref()); }),
+        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_deref()); }),
         // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
         "tickDevTeams" => lots::with_parcels(|p| citygrowth::tick_dev_teams(s, p)),
         // tickCityGrowth's deliveries: every job whose month has come opens (rivals.ts jobDelivered, dev.ts settleMerchant)
@@ -520,12 +520,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // dev.ts publicOpenings then tickBuilders (tickCityGrowth's builders: the openings, the founders, the January wind-up)
         "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p); }),
         // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk
-        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_ref()); }),
+        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_deref()); }),
         // dev.ts firmDevReviews (tickCityGrowth's reviews): every living firm with a team prices its sites and commits
         "firmDevReviews" => lots::with_parcels(|p| {
             let keys: Vec<String> = p.keys().map(String::from).collect();
             let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
-            firmreview::firm_dev_reviews(s, p, &keys, adj.as_ref());
+            firmreview::firm_dev_reviews(s, p, &keys, adj.as_deref());
         }),
         "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
         // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
@@ -591,7 +591,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
-            let map = citygrowth::Map { p, adj: adj.as_ref() };
+            let map = citygrowth::Map { p, adj: adj.as_deref() };
             for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
                 for (i, b) in keys.iter().enumerate() {
                     if i % 7 != 2 || p.get(b).map_or(true, |x| x.class != crate::state::types::AssetClass::Land) { continue; }
@@ -3058,6 +3058,32 @@ pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     // the month's state goes back to the page as a new object, whose views TypeScript builds afresh
     heldviews::new_hold();
     Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+}
+/// A STATE ON ITS WAY FROM ONE ENGINE THREAD TO THE OTHER, under the key the page gave it (state/nativeMonth.ts): the
+/// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
+/// becomes text on the way, so the page posts no 34 MB state twice a month. One waits at a time: another replaces it.
+static PASSED: std::sync::Mutex<Option<(String, GameState)>> = std::sync::Mutex::new(None);
+/// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer.
+pub fn pass_json(key: &str) -> Result<String, String> {
+    let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
+    let text = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    *PASSED.lock().unwrap() = Some((key.to_string(), s));
+    Ok(text)
+}
+/// A copy of the held state waits under `key` for the other thread.
+pub fn lend(key: &str) -> Result<(), String> {
+    let s = with_held(|s| Ok(s.clone()))?;
+    *PASSED.lock().unwrap() = Some((key.to_string(), s));
+    Ok(())
+}
+/// The state waiting under `key`, held here from now on. Only that one: an error where it is gone or another's.
+pub fn take_passed(key: &str) -> Result<(), String> {
+    let mut p = PASSED.lock().unwrap();
+    if !p.as_ref().is_some_and(|(k, _)| k == key) { return Err("no such state passed".into()); }
+    let (_, s) = p.take().unwrap();
+    drop(p);
+    hold_state(s);
+    Ok(())
 }
 /// The held state's JSON, and it is no longer held.
 pub fn release_json() -> Result<String, String> {

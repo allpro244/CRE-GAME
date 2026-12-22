@@ -6,12 +6,11 @@
 // closes, the deed leaves the pool (or the facility is gone), the facility
 // balance falls by exactly the release price, and the cash that moved is the
 // new principal less the release and the fees.
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 let fails = 0;
 const ok = (c, m) => { console.log(`${c ? "  OK  " : "  FAIL"}  ${m}`); if (!c) fails++; };

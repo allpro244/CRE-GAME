@@ -86,6 +86,9 @@ jobs:
       - name: every nightly test can start (~0.1 s)
         working-directory: broadway-and-wall
         run: node test/suites-start.mjs
+      - name: the money audit still finds every engine line it writes beside (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node tools/qa-observer.mjs
       - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/rs-arms.mjs
@@ -98,6 +101,9 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - name: cargo test (engine-rs)
         working-directory: broadway-and-wall/engine-rs
+        # tests unwind and the release profile aborts, so cargo built the engine twice into one file name
+        # (deps/libengine_rs.rlib) and a test program could pick up the wrong one: "requires panic strategy `abort`"
+        env: { CARGO_PROFILE_RELEASE_PANIC: unwind }
         run: cargo test --release --locked
 
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
@@ -135,6 +141,7 @@ jobs:
           wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force
       - name: cargo test
         working-directory: broadway-and-wall/engine-rs
+        env: { CARGO_PROFILE_RELEASE_PANIC: unwind } # one build of the engine, not two in one file (the smoke job says why)
         run: cargo test --release --locked
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall

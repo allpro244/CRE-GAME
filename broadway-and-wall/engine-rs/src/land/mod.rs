@@ -204,10 +204,9 @@ fn cap_retail(mix: Mix, floors: f64) -> Mix {
 
 /// maxFloorsFor (proforma.ts)
 pub fn max_floors_for(r: &Rec, coverage: f64, u: usize) -> f64 {
-    let far = max(max(r.far_comm, r.far_res), 2.0);
-    let zoning = max(1.0, (far / max(0.08, coverage)).ceil());
+    let kept = max(1.0, (far_limit(r) / max(0.08, coverage)).ceil());
     let plate = r.lot_area * max(0.08, coverage);
-    let physical = if r.lot_area != 0.0 && !r.lot_area.is_nan() { max(1.0, min(zoning, physical_max_floors(plate, r.lot_front, r.lot_depth))) } else { zoning };
+    let physical = max(1.0, min(kept, physical_max_floors(plate, r.lot_front, r.lot_depth)));
     match u { RETAIL => min(physical, RETAIL_FLOORS_MAX), INDUSTRIAL => min(physical, INDUSTRIAL_FLOORS_MAX), _ => physical }
 }
 
@@ -501,8 +500,7 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
     let m = cx.m;
     let none = Core { best_psf: None, opt: None };
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return none; }
-    let legal_far = max(max(r.far_comm, r.far_res), 2.0) * envelope_realisation(r);
-    let far = if r.known { legal_far } else { legal_far * clamp(m.infillShare.unwrap_or(1.0), 0.15, 1.0) };
+    let far = far_limit(r);
     if !(far > 0.0) { return none; }
 
     let mut best: Option<f64> = None;
@@ -536,7 +534,7 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
         if best.is_none_or(|b| psf > b) { *best = Some(psf); }
     };
     for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] {
-        let far_use = if r.known { min(far, physical_max_floors(r.lot_area * 0.62, r.lot_front, r.lot_depth) * MAX_COVERAGE[u]) } else { far };
+        let far_use = min(far, physical_max_floors(r.lot_area * MAX_COVERAGE[u], r.lot_front, r.lot_depth) * MAX_COVERAGE[u]);
         let mut try_at = |floors: f64| -> f64 {
             let coverage = coverage_at(u, far_use, floors);
             if !(coverage > 0.0) { return f64::NEG_INFINITY; }

@@ -9,7 +9,6 @@ import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { buildingScore, resolveRec, streetLetShare, useRentableSf } from "@/iface/gen/value";
 import type { BuildingGrade } from "@/shared/types/engine/value";
-import { farMaxFor } from "@/iface/gen/proforma";
 import { withReadStatus } from "@/iface/runtime";
 
 export interface LeaseComp {
@@ -96,8 +95,6 @@ export interface LandSaleComp {
   psf: number;
   price: number;
   lotSf: number;
-  zone: string;
-  far: number;
   soldM: number;
   demand: number;
   km: number;
@@ -113,7 +110,7 @@ export const LAND_COMP_WINDOW_M = 36;
 /**
  * LOTS SOLD NEARBY: the deeds that closed on dirt in the last three years,
  * nearest first, from the street's comps sheet (engine/comps.ts recordComp).
- * Each with what was paid a foot of lot, the lot's zoning and FAR, the month
+ * Each with what was paid a foot of lot, the month
  * and the location's demand. Raw: no average, no suggested price.
  */
 export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n = 6): LandSaleComp[] {
@@ -130,8 +127,8 @@ export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n
     if (!rec) continue;
     seen.add(c.bbl);
     out.push({
-      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price, lotSf: rec.lotArea, zone: rec.zoneDist ?? "",
-      far: farMaxFor(rec), soldM: c.m, demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid),
+      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price, lotSf: rec.lotArea,
+      soldM: c.m, demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid),
       forced: !!(c.distress || c.forced), offMarket: !!c.offMarket,
     });
   }

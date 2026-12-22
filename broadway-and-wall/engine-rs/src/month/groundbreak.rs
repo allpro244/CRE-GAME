@@ -136,9 +136,7 @@ fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, sit
     for (ki, k) in super::appr::BUILT_CLASSES.iter().enumerate() {
         if !super::streetread::box_builds(s, &s.rivals[ri], k) { continue; }
         let plate = super::devfeas::coverage_of(k);
-        // cityInfillCap (value.ts heightCapFloors: what the plate can stand up) against maxFloorsFor
-        let cap = crate::land::value::physical_max_floors(site.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
-        let env = max(1.0, crate::jsnum::min(cap, crate::land::max_floors_for(&kr, plate, ki)));
+        let env = crate::land::max_floors_for(&kr, plate, ki);
         // (at the height that pays best, or the least that adds 8% to what stands)
         let need = (old_all * 1.08 / max(1.0, site.lotArea.0 * plate)).ceil();
         for fl in tops[ki].map(|t| max(t, need)).filter(|t| *t <= env) {

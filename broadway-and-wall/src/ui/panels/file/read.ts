@@ -230,7 +230,7 @@ export type LeverKey =
   | "loan" | "paydown" | "refi" | "cap" | "second"
   | "owners" | "land"
   | "use" | "tier" | "study" | "look" | "partners" | "proforma"
-  | "assemble" | "variance" | "ground" | "hood";
+  | "assemble" | "landmark" | "ground" | "hood";
 
 export interface FileRead {
   rec: ParcelRecord; bbl: string; h: Holding; month: number;

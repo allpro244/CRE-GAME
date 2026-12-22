@@ -8,7 +8,6 @@ import { ownedHoldingValue, resolveRec, landPsfNow, landRead, plateEfficiency } 
 import { workoutMood } from "@/iface/gen/workout";
 import { fundableNow } from "@/iface/gen/credit";
 import { sponsorStanding } from "@/iface/gen/sponsor";
-import { maxBuildable } from "@/iface/gen/dev";
 import { quarters } from "@/ui/deedMarks";
 import { SECTOR_LABEL } from "@/shared/market";
 import { LineChart } from "@/ui/Chart";
@@ -20,7 +19,6 @@ import { lookingFor } from "@/iface/gen/streetRolls";
 import { groundLeaseExpenseBreakdown, groundLeaseQuote, mergeCost, siteDeeds, siteLotArea, contiguousOwnedRoots, hasOwnedSiteNeighbor, assemblyPayoff } from "@/iface/gen/actions";
 import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
 import type { GroundReview } from "@/shared/engineTypes";
-import { varianceQuote, varianceUse, varianceFindings, approvalChance } from "@/iface/gen/zoning";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
 import { defaultedLoan } from "@/ui/advisor";
@@ -612,10 +610,6 @@ export function AssembleSection({
     : null;
   if (!children.length && !eligible.length && !blocked.length) return null;
 
-  // what can stand on the lot: height and floorplate limits too, not the lot times its FAR
-  // the engine draws the largest building on a lot as it stands, never on one that might be: a joined site is read by its zoning
-  const zonedSf = (r: typeof rec) => r.lotArea * Math.max(r.farMaxComm, r.farMaxRes);
-  const canBuild = (r: typeof rec) => { const b = maxBuildable(r); return `${sf(b.gsf)} buildable, ${b.floors} floor${b.floors === 1 ? "" : "s"}`; };
   const livePicked = picked.filter((n) => eligible.some((x) => x.bbl === n));
   const pickedDeeds = livePicked.reduce((a, n) => a + siteDeeds(game, n).length, 0);
   const cost = mergeCost(game, siteDeeds(game, bbl).length + pickedDeeds);
@@ -623,9 +617,8 @@ export function AssembleSection({
   // the paper on every lot in the filing comes off at the closing
   const payoff = livePicked.length ? assemblyPayoff(game, [bbl, ...livePicked]) : { due: 0, balance: 0, penalty: 0, deeds: [] as string[] };
   // THE SITE AS THE ENGINE WILL RESOLVE IT: the picked deeds folded in, so the
-  // preview reads the same area-weighted envelope and land price the Build
-  // desk will plan against after the filing — not this lot's FAR stretched
-  // over everybody's dirt.
+  // preview reads the same land and land price the Build desk will plan
+  // against after the filing.
   const after = livePicked.length
     ? resolveRec(parcels, {
       ...game,
@@ -646,7 +639,7 @@ export function AssembleSection({
       )}
       {children.length > 0 && (
         <div className="hint">
-          Joined site · {children.length + 1} lots · {sf(rec.lotArea)} of land · {canBuild(rec)}
+          Joined site · {children.length + 1} lots · {sf(rec.lotArea)} of land
         </div>
       )}
       {(eligible.length > 0 || blocked.length > 0) && (
@@ -689,8 +682,8 @@ export function AssembleSection({
           {livePicked.length > 0 && !selfBlocked && (
             <>
               <div className="grid">
-                <Row k="Joined site" v={`${sf(after.lotArea)} · zoning allows ${sf(zonedSf(after))} of floor space`} strong />
-                <Row k="Today" v={`${sf(rec.lotArea)} · zoning allows ${sf(zonedSf(rec))} · ${canBuild(rec)}`} />
+                <Row k="Joined site" v={sf(after.lotArea)} strong />
+                <Row k="Today" v={sf(rec.lotArea)} />
                 {(() => {
                   const before = plateEfficiency(rec.lotArea * 0.62);
                   const after = plateEfficiency((rec.lotArea + addedArea) * 0.62);
@@ -767,12 +760,6 @@ export function canAssembleFromBook(
   return hasOwnedSiteNeighbor(game, adjacency, bbl);
 }
 
-type Findings = NonNullable<ReturnType<typeof varianceFindings>>;
-/** The board's likely answer in a line (zoning.ts varianceFindings `why`). */
-const boardRead = (f: Findings) => f.granted ? `Likely granted: ${f.grantTo.toFixed(1)} FAR, all the best building here needs.`
-  : `Likely refused: ${f.why === "need" ? "the site earns as much today" : f.why === "neighbourhood" ? "denser than the streets around it" : f.why === "prior" ? "an earlier grant here is still unbuilt" : "the best building here needs no more"}.`;
-const WHY_REFUSED: Record<string, string> = { need: "the site earned as much without it", neighbourhood: "denser than the streets around it", prior: "an earlier grant was still unbuilt" };
-
 export function LandDesk({ bbl }: { bbl: string }) {
   return <LandDeskLive bbl={bbl} />;
 }
@@ -784,10 +771,9 @@ function LandDeskLive({ bbl }: { bbl: string }) {
   const adjacency = useStore((s) => s.adjacency);
   const select = useStore((s) => s.select);
   const focus = useStore((s) => s.focus);
-  const { groundLease, pullGroundOffer, applyVariance } = useStore.getState();
+  const { groundLease, pullGroundOffer } = useStore.getState();
   const [years, setYears] = useState(GROUND_TOWER_TERM_MIN);
   const [review, setReview] = useState<GroundReview>("fixed");
-  const [farMultiple, setFarMultiple] = useState(1.5);
   // Cheap neighbour gate — same predicate AssembleSection uses, so the land
   // desk does not mount the full candidate walk when there is nothing to fold.
   const touch = !!(adjacency && hasOwnedSiteNeighbor(game, adjacency, bbl));
@@ -841,7 +827,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
       <div className="deal">
         <div className="deal-head">Part of a joined site</div>
         <div className="hint">
-          Joined into {parent?.address ?? isChild}, which now carries its land, its zoning and its value.
+          Joined into {parent?.address ?? isChild}, which now carries its land and its value.
         </div>
         <button
           className="btn"
@@ -855,109 +841,15 @@ function LandDeskLive({ bbl }: { bbl: string }) {
 
   const vacant = rec.class === "land" && rec.bldgArea === 0;
   const landmarked = game.landmarks?.[bbl] !== undefined;
-  const currentFar = Math.max(rec.farMaxComm, rec.farMaxRes, 2);
-  const targetFar = currentFar * farMultiple;
-  const vq = landmarked ? null : varianceQuote(game, parcels, bbl, targetFar);
-  // WHETHER THE GRANT WOULD BE USED (playtest F17, 2026-11-27): the desk
-  // offered a variance on every owned lot, built out or not, pencilling or
-  // not. A plain call, not a memo — it sits below this component's early
-  // returns, and one what-if land read is a fraction of a millisecond.
-  const vu = vq ? varianceUse(game, parcels, bbl, vq.targetFar) : null;
-  const unused = vq && vu && !vu.adds
-    ? (vu.usableAt <= vu.usableNow
-      ? `Adds nothing you could build: a floor this size carries ${vu.usableNow.toFixed(1)} FAR at most, and the zoning already allows that.`
-      : !vu.dirt && vu.residualNowPsf > vu.standingPsf
-        ? `Adds nothing today: a new building is already worth it at ${vq.currentFar.toFixed(1)} FAR, and a builder would pay no more for the land at ${vq.targetFar.toFixed(1)} FAR `
-          + `($${vu.residualNowPsf.toFixed(0)}/sf of lot, then $${vu.residualAtPsf.toFixed(0)}).`
-        : !vu.dirt
-          ? `Adds nothing today: the building uses ${Math.round(100 * vu.builtFar / vq.currentFar)}% of its ${vq.currentFar.toFixed(1)} FAR, and a new one is not worth building at ${vq.targetFar.toFixed(1)} FAR either `
-            + `(a builder would pay $${vu.residualAtPsf.toFixed(0)}/sf of lot; what stands is worth $${vu.standingPsf.toFixed(0)}).`
-          : `Adds nothing today: a builder would pay $${vu.residualAtPsf.toFixed(0)}/sf of lot at ${vq.targetFar.toFixed(1)} FAR, no more than the $${vu.residualNowPsf.toFixed(0)} at ${vq.currentFar.toFixed(1)} FAR.`)
-    : null;
-  const app = game.varianceApps?.[bbl]
-    ?? (game.varianceApp?.bbl === bbl ? game.varianceApp : null);
-  // THE BOARD DECIDES ON FINDINGS (zoning.ts varianceFindings): counsel's read
-  // of a pending application on today's record, at the envelope it asked for.
-  const appRead = app ? varianceFindings(game, parcels, bbl, app.targetFar ?? currentFar + app.grant) : null;
-  const vf = vq?.findings ?? null;
-  const chance = vq && !app ? approvalChance(game, parcels, bbl, vq.targetFar) : null;
-  const odds = chance ? `, ${chance.pct}% chance` : "";
-
-  // THE PLANNING BOARD. Available on anything you own, built or not — the
-  // envelope is worth asking about whether or not there is already something
-  // standing on it, and on an assembled site it is the entire point.
-  const planning = (
-    <>
-      {landmarked && (
-        <div className="hint">
-          Landmarked: it can never be demolished or enlarged. It lets for about 7% over the market.
-        </div>
-      )}
-      {app && (
-        <div className="grid">
-          <Row k="Waiting for an answer" v={`+${app.grant.toFixed(1)} FAR asked, decided ${monthLabel(app.decideM)}`} strong />
-          {appRead && <Row k="Your lawyer's read" v={boardRead(appRead)} bad={!appRead.granted} />}
-          {app && (() => { const o = approvalChance(game, parcels, bbl, app.targetFar ?? currentFar + app.grant, app.decideM - game.month); return o ? <Row k="Chance of approval" v={`${o.pct}%`} bad={o.pct < 50} /> : null; })()}
-        </div>
-      )}
-      {(() => {
-        const v = game.varianceLog?.[bbl];
-        if (!v || game.month - v.m > 120) return null;
-        const yrs = (game.month - v.m) / 12;
-        return (
-          <div className="grid">
-            <Row
-              k={v.granted ? "Extra FAR granted" : "Extra FAR refused"}
-              v={`${v.granted ? `+${v.far.toFixed(1)} FAR${v.asked !== undefined && v.asked > v.far ? ` of ${v.asked.toFixed(1)} asked` : ""}` : `${(v.asked ?? v.far).toFixed(1)} FAR asked`} · ${monthLabel(v.m)}${yrs >= 1 ? ` · ${yrs.toFixed(0)} year${yrs >= 1.5 ? "s" : ""} ago` : ""}${!v.granted && v.why ? ` · ${WHY_REFUSED[v.why] ?? "no more was needed"}` : ""}`}
-              strong
-              bad={!v.granted}
-            />
-            <Row
-              k="Fees paid"
-              v={usd(v.cost)}
-            />
-          </div>
-        );
-      })()}
-      {!app && vq && (
-        <>
-          <Slider
-            label="FAR to request"
-            value={farMultiple}
-            min={vq.minFar / vq.currentFar}
-            max={vq.maxFar / vq.currentFar}
-            step={0.05}
-            onChange={setFarMultiple}
-            format={() => `${vq.targetFar.toFixed(1)} FAR · ${farMultiple.toFixed(2)}× today's · ${sf(vq.targetFar * rec.lotArea)} of floor space`}
-            marks={[{ at: 1.34, label: "ordinary" }, { at: 2, label: "2×" }, { at: 3, label: "3×" }]}
-            hint={`You can ask for up to ${vq.maxFar.toFixed(1)} FAR here. A bigger request costs more and takes longer, and the board grants only what the best building needs.`}
-          />
-          {unused && <div className="hint">{unused}</div>}
-          <div className="grid">
-            <Row k="Zoning allows" v={`${Math.max(rec.farMaxComm, rec.farMaxRes).toFixed(1)} FAR${game.zoneAdj?.[rec.district] ? ` · rezoned to ${((game.zoneAdj[rec.district]) * 100).toFixed(0)}%` : ""}`} />
-            {(game.variance?.[bbl] ?? 0) > 0 && <Row k="Granted before" v={`+${game.variance![bbl].toFixed(1)} FAR${vf?.priorUnused ? ", still unbuilt: the board will not add to it" : ""}`} bad={!!vf?.priorUnused} />}
-            <Row k="You ask for" v={`${vq.targetFar.toFixed(1)} FAR, ${vq.grant.toFixed(1)} more`} strong />
-            <Row k="Fees, not refunded" v={usd(vq.cost)} />
-            <Row k="Answer in" v={`${vq.months} mo`} />
-            {chance && <Row k="Chance of approval" v={`${chance.pct}%`} strong bad={chance.pct < 50} />}
-            {vf && <Row k="What the board weighs" v={`Need: ${vf.need ? "shown" : "not shown"}. Neighbours: ${vf.character ? "already this dense" : `less dense, ${vf.areaFar.toFixed(1)} FAR ${vf.areaBuiltFar >= vf.areaZonedFar ? "built" : "allowed"}`}. Most it would grant: ${vf.grantTo.toFixed(1)} FAR.`} />}
-            {vf && <Row k="Your lawyer's read" v={boardRead(vf)} strong bad={!vf.granted} />}
-            {vu?.adds && <Row k="A builder would pay" v={`$${vu.residualNowPsf.toFixed(0)}/sf of lot now, $${vu.residualAtPsf.toFixed(0)} with it`} strong />}
-          </div>
-          {unused
-            ? <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => applyVariance(bbl, vq.targetFar)}>File anyway · {usd(vq.cost)}{odds}</button>
-            : <button className="btn" style={{ marginTop: 8 }} onClick={() => applyVariance(bbl, vq.targetFar)}>File for {vq.targetFar.toFixed(1)} FAR · {usd(vq.cost)}{odds}</button>}
-          <div className="hint">
-            The board asks four things on the day: does today's zoning hold the site back, are the streets around it already this dense, is an earlier grant still unbuilt, and does the best building need this much.
-          </div>
-        </>
-      )}
-    </>
+  const planning = landmarked && (
+    <div className="hint">
+      Landmarked: it can never be demolished or enlarged. It lets for about 7% over the market.
+    </div>
   );
 
   if (!vacant && !touch && children.length === 0) {
-    return app || vq || landmarked
-      ? <div className="deal"><div className="deal-head">Ask for more FAR</div>{planning}</div>
+    return landmarked
+      ? <div className="deal"><div className="deal-head">Land</div>{planning}</div>
       : null;
   }
 

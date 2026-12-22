@@ -2314,6 +2314,11 @@ Why, in order:
 
 ## One lot, one envelope
 
+(History. The limits this section is about are gone: since 2026-12-22 a building's height is
+set by what each floor costs and earns and by what has really been built, at most 24 times as
+tall as it is wide and 163 floors. `one-envelope` and `small-lot-rungs` tested the limits and
+went with them; `engine-rs/tests/height.rs` now holds the builder's search to every height.)
+
 The residual priced every lot on the town's median buildable share of the
 legal envelope (`infillShare`). Every autonomous start is held to the lot's
 own cap (`cityInfillCap`: the block's cornice datum plus the market's push).

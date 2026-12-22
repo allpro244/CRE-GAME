@@ -5,7 +5,7 @@
  *
  * One screen, built around the price:
  *   - six answers across the top: price, income, how full, rent against
- *     market, cap rate, and who is selling (land: price, land $/sf, zoning,
+ *     market, cap rate, and who is selling (land: price, land $/sf,
  *     seller). Income and occupancy say whether they are the seller's
  *     disclosed roll ("Known") or the market model ("Estimate"); disclosure
  *     is per building, so the tag is a yes or a no, never a meter;
@@ -205,7 +205,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
     facts.push(isMixedUse(rec) ? mixName(rec) : useLabel(rec));
     facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${sf(rec.bldgArea)} gross`, year > rec.yearBuilt ? `built ${rec.yearBuilt} (${year - rec.yearBuilt} yrs)` : `built ${rec.yearBuilt}`);
   } else facts.push("Vacant land", `${sf(rec.lotArea)} lot`);
-  facts.push(`${districtLabel(rec)} · ${rec.zoneDist}`);
+  facts.push(districtLabel(rec));
   const listing = game.listings.find((l) => l.bbl === bbl);
   return (
     <div className="pf-id">
@@ -532,7 +532,7 @@ function LandTiles({ rec, anchor, phase, listingAsk, ap, seller }: {
             bad={pay <= 0 || ratio < 0.8}
             sub={<>{pay > 0
               ? read.scheme ? `for ${schemeLabel(read.scheme.use, read.scheme.floors)}` : ""
-              : "No building here would earn back the price of the lot"}{pay > 0 && !read.scheme ? "" : " · "}zoned {rec.zoneDist}: {sf(most.gsf)} at most, {most.floors} floor{most.floors === 1 ? "" : "s"}, on a {sf(rec.lotArea)} lot</>}
+              : "No building here would earn back the price of the lot"}{pay > 0 && !read.scheme ? "" : " · "}{most.gsf > 0 ? <>{sf(most.gsf)} pays best, {most.floors} floor{most.floors === 1 ? "" : "s"}, on a {sf(rec.lotArea)} lot</> : <>a {sf(rec.lotArea)} lot</>}</>}
             title="The most a builder could pay for this lot and still make a normal profit on the best building allowed here, at today's rents. Market › Land shows the same figure for every lot." />
         );
       })()}

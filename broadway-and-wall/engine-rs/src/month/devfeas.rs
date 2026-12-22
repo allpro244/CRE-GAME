@@ -4,8 +4,7 @@
 //! drawn by an LCG off the seed, is underwritten at every use and every rung of
 //! its floor ladder (devplan.rs); the street's best hurdle for each scheme is
 //! read (streetread.rs). The market keeps the upper tail of what pencils
-//! (`sitePencil`), of the street's hurdles (`siteHurdle`) and the median infill
-//! (`infillShare`).
+//! (`sitePencil`) and of the street's hurdles (`siteHurdle`).
 use std::collections::HashSet;
 use crate::fmath::pow;
 use crate::jsnum::{fixed, max, min};
@@ -37,30 +36,25 @@ pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate:
     max(as_building, cleared)
 }
 
-/// A lot of the sample: its record, the kernel's, and how many floors it can carry.
-struct Sampled { rec: ParcelRecord, kr: crate::land::market::Rec, infill: f64 }
+/// A lot of the sample: its record, the kernel's, and the height each use pays best at.
+struct Sampled { rec: ParcelRecord, kr: crate::land::market::Rec, tops: [Option<f64>; 4] }
 /// A scheme underwritten on a sampled lot, as the street reads it.
 struct Tried { plan: super::streetread::StartPlan, clears: bool, financeable: bool, appetite: f64 }
-/// Each use on the lot: how much of its legal envelope the lot can fill (a vacant lot's, where the use has one), and the
-/// scheme that would go up.
-fn try_lot(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, x: &Sampled) -> [(Option<f64>, Option<Tried>); 4] {
-    let Sampled { rec, kr, infill } = x;
+/// Each use on the lot: the scheme that would go up.
+fn try_lot(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, x: &Sampled) -> [Option<Tried>; 4] {
+    let Sampled { rec, kr, tops } = x;
     let vacant = rec.class == AssetClass::Land;
-    let tops = crate::land::best_heights(kr, &crate::land::Ctx::new(mk));
     let land = if vacant { None } else { Some(redevelopment_basis(s, rec, mk)) };
     std::array::from_fn(|ui| {
         let use_ = BUILT_CLASSES[ui];
         let plate = coverage_of(use_);
-        let legal = crate::land::max_floors_for(kr, plate, use_ix(use_));
-        let floors = if vacant { max(2.0, min(*infill, legal)) } else { min(*infill, legal) };
         // (a vacant lot at the height that pays best; a standing one at that, or the least that adds 8% to what stands)
-        let fl = if vacant { tops[ui].map(|t| min(t, max(1.0, floors))) } else {
+        let fl = if vacant { tops[ui] } else {
             let need = (rec.bldgArea.0 * 1.08 / max(1.0, rec.lotArea.0 * plate)).ceil();
-            tops[ui].map(|t| max(t, need)).filter(|t| *t <= max(1.0, floors))
+            tops[ui].map(|t| max(t, need)).filter(|t| *t <= max(1.0, crate::land::max_floors_for(kr, plate, use_ix(use_))))
         };
-        let tried = fl.and_then(|fl| super::devplan::underwrite_site(s, p, rec, use_, fl, plate, land, 0.0, None, 0.5, None))
-            .map(|u| Tried { plan: start_plan(&u.plan), clears: u.clears, financeable: u.financeable, appetite: u.appetite });
-        ((vacant && legal > 0.0).then(|| max(0.05, min(1.0, floors / legal))), tried)
+        fl.and_then(|fl| super::devplan::underwrite_site(s, p, rec, use_, fl, plate, land, 0.0, None, 0.5, None))
+            .map(|u| Tried { plan: start_plan(&u.plan), clears: u.clears, financeable: u.financeable, appetite: u.appetite })
     })
 }
 
@@ -73,7 +67,6 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
         let owned: HashSet<String> = s.rivals.iter().flat_map(|r| r.bbls.iter().cloned()).collect();
         let mut scores: [Vec<f64>; 4] = Default::default();
         let mut hurdles: [Vec<f64>; 4] = Default::default();
-        let mut infill_ratios: Vec<f64> = Vec::new();
         let own_money = s.rivals.iter().any(|r| r.failedM.is_none() && super::streetread::builds_without_bank(s, r));
         let mut chosen: HashSet<&str> = HashSet::new();
         let mut x: u32 = crate::jsnum::to_uint32(s.seed.0) ^ 0x9e3779b1;
@@ -94,19 +87,23 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             let Some(rec) = town.rec(s, bbl) else { continue };
             if rec.lotArea.0 < 1_500.0 || owned.contains(bbl) { continue; }
             let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
-            let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
+            let best = || crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk));
+            let tops;
             if rec.class == AssetClass::Land {
                 if land_count >= LAND_N { continue; }
+                tops = best();
                 land_count += 1;
             } else {
                 if redev_count >= REDEV_N { continue; }
                 if rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
-                let target_sf = rec.lotArea.0 * coverage_of(rec.class.as_str()) * infill;
+                tops = best();
+                // (what the best building on it would hold)
+                let target_sf = BUILT_CLASSES.iter().enumerate().fold(0.0, |a, (i, u)| max(a, rec.lotArea.0 * coverage_of(u) * tops[i].unwrap_or(0.0)));
                 if target_sf < rec.bldgArea.0 * 1.12 { continue; }
                 redev_count += 1;
             }
             chosen.insert(bbl);
-            sample.push(Sampled { rec, kr, infill });
+            sample.push(Sampled { rec, kr, tops });
         }
         // each lot's schemes by themselves, shared out; then the street's read of them, in the sample's order
         let tried = {
@@ -114,8 +111,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             super::lanes::read(st, &super::value::LandPx::new(&st.econ, Some(&mk)), &|b: &str| town.rec(st, b), sample.len(), 1, |_, _, i| try_lot(st, p, &mk, &sample[i]))
         };
         for (lot, uses) in sample.iter().zip(tried) {
-            for (ui, (ratio, u)) in uses.into_iter().enumerate() {
-                infill_ratios.extend(ratio);
+            for (ui, u) in uses.into_iter().enumerate() {
                 if let Some(u) = &u { if lot.rec.class != AssetClass::Land && u.clears && u.appetite > 0.0 { scores[ui].push(u.appetite); } }
                 let Some(u) = u.filter(|u| u.financeable || own_money) else { continue };
                 let h = survey.best(s, &town, &u.plan, BUILT_CLASSES[ui], u.financeable);
@@ -129,10 +125,6 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
         }
         let mut pencil = JsMap::new();
         for k in BUILT_CLASSES { pencil.set(k, JsNum(0.0)); }
-        if infill_ratios.len() >= 8 {
-            sort_num(&mut infill_ratios);
-            s.econ.infillShare = Some(JsNum(fixed(infill_ratios[infill_ratios.len() / 2], 4)));
-        }
         let mut sh = s.econ.siteHurdle.take().unwrap_or_default();
         for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
             let xs = &mut scores[ui];

@@ -35,13 +35,11 @@ import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import { CREDIT_LABEL, START_YEAR, BUILT_CLASSES } from "@/shared/types";
+import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { maxBuildable } from "@/iface/gen/dev";
-import { farMaxFor, maxFloorsFor } from "@/iface/gen/proforma";
-import { MIN_COVERAGE } from "@/shared/proforma";
 import { loanLender } from "@/iface/gen/debt";
 import { blockReport } from "@/iface/gen/demand";
 import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/iface/gen/leasing";
@@ -473,7 +471,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
     // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
     facts.push(f.leasedFee ? "Land leased out" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
-  facts.push([districtLabel(rec), rec.zoneDist].filter(Boolean).join(" · "), `held since ${monthLabel(h.boughtM)}`);
+  facts.push(districtLabel(rec), `held since ${monthLabel(h.boughtM)}`);
   return (
     <div className="pf-id">
       <div className="pf-id-facts">
@@ -553,6 +551,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // a second click on the open answer puts the card back to the list of things to do
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
+  const best = maxBuildable(rec);
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
@@ -602,14 +601,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           <Ring v={m.occ} bad={m.occ < 0.75} />
         </Vital>
       ) : (
-        <Vital q="Zoning" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k={<><Gloss term="FAR">FAR</Gloss> {farMaxFor(rec).toFixed(1)} · {rec.zoneDist}</>} v={sf(maxBuildable(rec).gsf)}
-          title="The largest building the zoning and the lot allow, and the floors it has. A building on a smaller footprint can stand taller within the same floor area."
-          sub={(() => {
-            // the biggest building is not the tallest: a slimmer plate stands higher on the same FAR
-            const big = maxBuildable(rec).floors;
-            const tall = Math.max(big, ...BUILT_CLASSES.map((u) => maxFloorsFor(rec, MIN_COVERAGE, u)));
-            return `at ${big} floor${big === 1 ? "" : "s"}${tall > big ? ` · up to ${tall} if slimmer` : ""}`;
-          })()} />
+        <Vital q="What pays best here" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")} k="at today's rents and costs" v={best.gsf > 0 ? sf(best.gsf) : "none pays"}
+          title="The building a builder would put up on this lot at today's rents and costs. You may build taller or lower: only the cost, and what the space lets for, will stop you."
+          sub={best.gsf > 0 ? `${best.floors} floor${best.floors === 1 ? "" : "s"}` : undefined} />
       )}
       {m ? (
         <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")} k={m.inPlaceRent !== null ? `/sf paid today · market rent ${psf2(m.marketOnLet ?? m.marketRent)}` : "/sf market rent · nothing let"}
@@ -1298,7 +1292,6 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
           br.line && ["Transit", `${br.line.name}${br.line.monthsOut > 0 ? `, opens in ${longFor(br.line.monthsOut)}` : ", open"} · demand up ${br.line.pts}`, { strong: true }],
           f.built && legs.includes("industrial") && [rec.bldgClass === "F9" ? "Workshop and yard" : "Shed and yard", `${sf(Math.round(plate))} a floor on a ${sf(rec.lotArea)} lot · ${sf(Math.max(0, Math.round(rec.lotArea - plate)))} of yard`],
           f.built && ["Each floor", `${sf(Math.round(plate))} · ${pc0(rec.net ?? rentableRatio(plate, rec.floors))} of it can be let`],
-          !f.built && ["Zoning", `${rec.zoneDist} · FAR ${farMaxFor(rec).toFixed(1)}`],
         ]} />
       )}
       {legs.length > 0 && (

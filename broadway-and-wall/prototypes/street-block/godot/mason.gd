@@ -77,6 +77,7 @@ const FITS := {
 	"brown": [4.8, 40.0, 2, 7], "flats": [9.0, 46.0, 3, 14, 4.5], "mansard": [9.0, 46.0, 4, 24, 5.0], "shades": [9.0, 45.0, 4, 40, 6.0],
 	"deco": [8.5, 49.0, 9, 90, 20.0], "stairs": [8.0, 49.0, 6, 90, 21.0], "stone": [10.0, 49.0, 7, 90, 21.0, 13.0], "bronze": [9.5, 49.0, 7, 90, 20.0, 13.0],
 	"spiral": [9.5, 60.0, 12, 80, 17.0], "blades": [9.5, 60.0, 12, 80, 17.0], "copper": [10.0, 60.0, 12, 80, 17.0],
+	"ripple": [10.0, 60.0, 12, 80, 17.0],
 }
 const ANY := [8.5, 60.0, 1, 90]
 # THE SIGNATURE TOWERS. One stands alone on its lot, upright, and what it leaves of the lot is its plaza: [its least side and
@@ -89,17 +90,19 @@ const TOWERS := {
 	"t_lattice": [18.0, 55.0, 2.5, 22, 90, 0.7, 3.75, 1990, NOW], "t_bronze": [18.0, 90.0, 3.0, 30, 100, 0.85, 5.0, 2000, NOW],
 	"t_shards": [14.0, 60.0, 2.5, 28, 100, 1.0, 6.0, 2000, NOW], "t_woven": [18.0, 50.0, 2.5, 30, 100, 0.85, 4.0, 2000, NOW],
 	"t_houses": [14.0, 50.0, 2.6, 28, 90, 1.0, 4.0, 2000, NOW], "t_feather": [15.0, 40.0, 1.7, 45, 110, 1.3, 7.0, 2000, NOW],
+	"t_petals": [18.0, 42.0, 2.0, 22, 90, 0.9, 4.0, 1958, 1982],
 }
+const LIVED_IN := ["t_petals", "t_houses"]      # (all balconies: the town gives neither to an office)
 # The street levels of a design that have shops (1 to 3), where some have none; the other designs trade on every one.
 const SHOPS := {"saw": [2], "sheds": [2], "steps": [1, 2], "liner": [2, 3], "precast": [2], "frames": [2], "rods": [2], "arches": [2], "gothic": [2],
 	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "brown": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2],
-	"spiral": [2], "blades": [2], "copper": [2]}
+	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2]}
 
 # How often the town has each finish of a design, where not all three alike: the bold ones stay a surprise.
 const COMMON := {"mainst": [5, 3, 2], "vaults": [3, 3, 2], "fold": [3, 3, 2], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3], "lofts": [5, 3, 3], "ladies": [4, 2, 3],
-	"brown": [4, 4, 2], "flats": [5, 3, 3], "mansard": [4, 3, 2], "shades": [4, 3, 2],
+	"brown": [4, 4, 2], "flats": [5, 3, 3], "mansard": [4, 3, 2], "shades": [4, 3, 2], "ripple": [5, 3, 2],
 	"t_gilt": [3, 2, 0], "t_spire": [3, 1, 0], "t_lattice": [3, 1, 0], "t_split": [1, 0, 0], "t_granite": [1, 0, 0], "t_bronze": [1, 0, 0],
-	"t_shards": [1, 0, 0], "t_woven": [3, 2, 0], "t_houses": [1, 0, 0], "t_feather": [1, 0, 0]}
+	"t_shards": [1, 0, 0], "t_woven": [3, 2, 0], "t_houses": [1, 0, 0], "t_feather": [1, 0, 0], "t_petals": [1, 0, 0]}
 
 
 static func _one_of_three(share: Array, r: float) -> int:
@@ -271,7 +274,7 @@ func _look(it: Dictionary, ring: PackedVector2Array, fam: String, site: PackedVe
 	var said: bool = it.get("design") is Dictionary and str(it.design.get("facade", "")) != ""
 	var key := pick(str(it.cls), year, floors, fam, bbl) if said else ""
 	if not _takes(key, bbl, ring, floors, site):
-		key = _signature(bbl, ring, floors, year, site)
+		key = _signature(bbl, ring, floors, str(it.cls), year, site)
 		if key == "":
 			key = _clearest(_of_now(str(it.cls), year, floors, bbl, ring, site), bbl, at, floors)
 			if key == "": key = pick(str(it.cls), year, floors, fam, bbl)
@@ -328,14 +331,14 @@ func _clearest(kinds: Array, bbl: String, at: Vector2, floors: int) -> String:
 
 
 # The tall buildings of our own time, so the towers of a game do not add glass box to glass box: every design that suits one,
-# those the fewest around it have first. One in five of the lower ones keeps the walls of its age ([]).
+# those the town has the fewest of first, the near ones counting most. One in five of the lower ones keeps the walls of its age ([]).
 # [design, how often, most floors]
 const OF_NOW := {
 	"office": [["spiral", 2.0, 80], ["blades", 2.0, 80], ["rods", 2.0, 90], ["bronze", 2.0, 90], ["stairs", 1.5, 90], ["arches", 1.0, 90], ["frames", 1.0, 60],
 		["copper", 1.0, 80], ["deco", 0.7, 90], ["gothic", 0.5, 60]],
-	"hotel": [["arches", 2.0, 90], ["copper", 2.0, 80], ["rods", 1.5, 90], ["frames", 1.5, 60], ["stone", 1.5, 90], ["spiral", 1.5, 80], ["blades", 1.5, 80],
+	"hotel": [["arches", 2.0, 90], ["copper", 2.0, 80], ["ripple", 2.0, 80], ["rods", 1.5, 90], ["frames", 1.5, 60], ["stone", 1.5, 90], ["spiral", 1.5, 80], ["blades", 1.5, 80],
 		["bronze", 1.5, 90], ["stairs", 1.0, 90], ["deco", 0.7, 90]],
-	"": [["arches", 2.0, 90], ["stone", 2.0, 90], ["frames", 2.0, 60], ["copper", 2.0, 80], ["bronze", 1.5, 90], ["rods", 1.0, 90], ["spiral", 1.0, 80],
+	"": [["arches", 2.0, 90], ["stone", 2.0, 90], ["frames", 2.0, 60], ["copper", 2.0, 80], ["ripple", 2.0, 80], ["bronze", 1.5, 90], ["rods", 1.0, 90], ["spiral", 1.0, 80],
 		["stairs", 1.0, 90], ["blades", 0.7, 80], ["deco", 0.7, 90], ["gothic", 0.5, 60]],
 }
 
@@ -347,8 +350,9 @@ func _of_now(cls: String, year: int, floors: int, bbl: String, ring: PackedVecto
 	for d in OF_NOW.get(cls, OF_NOW[""]):
 		if floors > int(d[2]) or not designs.has(d[0]) or not _room(d[0], s, floors)[0] is Vector2i: continue
 		var n: float = world._h(bbl + ":" + d[0])
+		# (every other one of it counts, the farther off the less)
 		for other in _twins.get(d[0], {}):
-			if other != bbl and at.distance_to(_twins[d[0]][other][2]) < SEEN * floors: n += 1.0
+			if other != bbl: n += minf(1.0, SEEN * floors / maxf(1.0, at.distance_to(_twins[d[0]][other][2])))
 		all.append([n / d[1], d[0]])
 	all.sort()
 	return all.map(func(a): return a[1])
@@ -356,9 +360,9 @@ func _of_now(cls: String, year: int, floors: int, bbl: String, ring: PackedVecto
 
 # The signature tower of a tall building nobody designed, or "": the taller it is the likelier, and only one of its kind in
 # the whole town, those the town had from the start among them.
-func _signature(bbl: String, ring: PackedVector2Array, floors: int, year: int, site: PackedVector2Array) -> String:
+func _signature(bbl: String, ring: PackedVector2Array, floors: int, cls: String, year: int, site: PackedVector2Array) -> String:
 	if floors < 20 or world._h(bbl + ":signature") >= (0.75 if floors >= 40 else (0.30 if floors >= 30 else 0.06)): return ""
-	var kinds := _of_their_time(year).filter(func(k): return _free(k, bbl))
+	var kinds := _of_their_time(cls, year).filter(func(k): return _free(k, bbl))
 	kinds.sort_custom(func(a, b): return world._h(bbl + ":" + a) < world._h(bbl + ":" + b))
 	for key in kinds:
 		if _takes(key, bbl, ring, floors, site): return key
@@ -370,8 +374,8 @@ func _free(key: String, bbl: String) -> bool:
 	return not _landmarks.has(key) and _twins.get(key, {}).keys().all(func(b): return b == bbl)
 
 
-func _of_their_time(year: int) -> Array:
-	return TOWERS.keys().filter(func(k): return designs.has(k) and year >= int(TOWERS[k][7]) and year <= int(TOWERS[k][8]))
+func _of_their_time(cls: String, year: int) -> Array:
+	return TOWERS.keys().filter(func(k): return designs.has(k) and year >= int(TOWERS[k][7]) and year <= int(TOWERS[k][8]) and (cls != "office" or not LIVED_IN.has(k)))
 
 
 # The town's own signature towers, each at most once: its tallest buildings of the right years, a little over half of them.
@@ -389,7 +393,7 @@ func _towers(vols: Dictionary) -> void:
 		var g: Dictionary = vols[bbl][0]
 		if i > 0 and world._h(bbl + ":signature") >= 0.6: continue
 		await world.breathe("signature towers")
-		var kinds := _of_their_time(int(g.year)).filter(func(k): return not _landmarks.has(k))
+		var kinds := _of_their_time(str(g.cls), int(g.year)).filter(func(k): return not _landmarks.has(k))
 		for j in kinds.size():
 			var key: String = kinds[(int(world._h(bbl + ":kind") * kinds.size()) + j) % kinds.size()]
 			var b := seat(key, bbl, g.r2, int(g.floors))

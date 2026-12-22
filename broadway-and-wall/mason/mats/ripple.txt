@@ -1,0 +1,109 @@
+# ripple: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Edge d1ccc0 0.7 0
+Rim d1ccc0 0.75 0
+Deck 827c72 0.85 0
+Terrace 9b9386 0.9 0 block
+Panel 7b7f7c 0.25 0.1
+Shell b3ada1 0.75 0
+Soffit bfb9ac 0.8 0
+Rail 8c9a9c 0.3 0.2
+Screen 8b8d8a 0.6 0.1
+Metal 8d9293 0.5 0.3
+Fan 6d7374 0.5 0.3
+Blind 56737a 0.85 0
+Dark 45494b 0.8 0
+Wood 9a7a58 0.8 0 board
+Water 4a8791 0.1 0
+Lawn 64803f 0.95 0 leaf
+Green 4f6d38 0.95 0 leaf
+Leaf 6b8244 0.95 0 leaf
+Bark 6a5743 0.9 0
+Cloth cfc8b8 0.8 0
+Pave a39c90 0.9 0 block
+Glow f0cb86 0.6 0 lamp
+Sign d8cdb6 0.7 0
+Far0 353e46 0.8 0
+Far1 4b4e50 0.8 0
+Far2 5b5a59 0.8 0
+Far3 686560 0.8 0
+Far4 736f67 0.8 0
+Far5 7d776e 0.8 0
+Floor 797770 0.8 0
+Lip bab5ab 0.8 0
+Lip2 aeaaa1 0.8 0
+Brow c1bcb1 0.8 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+finish
+Edge cbb693 0.7 0
+Rim cbb693 0.75 0
+Deck 75583f 0.8 0 board
+Terrace 95795a 0.8 0 board
+Panel 634a37 0.4 0.2
+Shell 9a7450 0.7 0 board
+Soffit 9a7450 0.7 0 board
+Rail 5a4230 0.45 0.35
+Screen 7a5f45 0.6 0.1
+Metal 8d9293 0.5 0.3
+Fan 6d7374 0.5 0.3
+Blind 9a5a3c 0.85 0
+Dark 45494b 0.8 0
+Wood 8a6544 0.8 0 board
+Water 4a8791 0.1 0
+Lawn 64803f 0.95 0 leaf
+Green 4f6d38 0.95 0 leaf
+Leaf 6b8244 0.95 0 leaf
+Bark 6a5743 0.9 0
+Cloth b9a27e 0.8 0
+Pave a69880 0.9 0 block
+Glow f0cb86 0.6 0 lamp
+Sign 4b3a2c 0.7 0
+Far0 353e46 0.8 0
+Far1 464345 0.8 0
+Far2 534843 0.8 0
+Far3 5e4c41 0.8 0
+Far4 68513f 0.8 0
+Far5 71553c 0.8 0
+Floor 694f39 0.8 0
+Lip b4a183 0.8 0
+Lip2 a8967b 0.8 0
+Brow bba788 0.8 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+finish
+Edge c49a7e 0.7 0
+Rim c49a7e 0.75 0
+Deck 866d60 0.85 0
+Terrace a08c7e 0.9 0 block
+Panel 76796a 0.35 0.1
+Shell b08a73 0.75 0
+Soffit b8937c 0.8 0
+Rail 667a6c 0.5 0.1
+Screen 7d8a7c 0.6 0.1
+Metal 8d9293 0.5 0.3
+Fan 6d7374 0.5 0.3
+Blind 6c7f58 0.85 0
+Dark 45494b 0.8 0
+Wood 94775a 0.8 0 board
+Water 4a8791 0.1 0
+Lawn 64803f 0.95 0 leaf
+Green 4f6d38 0.95 0 leaf
+Leaf 6b8244 0.95 0 leaf
+Bark 6a5743 0.9 0
+Cloth b9b7a4 0.8 0
+Pave a4978a 0.9 0 block
+Glow f0cb86 0.6 0 lamp
+Sign 4f5f55 0.7 0
+Far0 353e46 0.8 0
+Far1 4c494b 0.8 0
+Far2 5d5250 0.8 0
+Far3 6b5b54 0.8 0
+Far4 766258 0.8 0
+Far5 81695c 0.8 0
+Floor 7a6c5f 0.8 0
+Lip af8b73 0.8 0
+Lip2 a5836e 0.8 0
+Brow b58f77 0.8 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148

@@ -911,3 +911,30 @@ A brownstone is light: 426 triangles on average from far off on Manhattan's lots
 Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at three levels, and on odd lots), `check-looks` on a town and on the largest city with and without the buildings of a played game, `check-leases` pictures of the new designs with leases on their walls, the scene checks for walls, roofs, skyline, preview and shaders, the town and the largest city after 25 years by day, and the new designs at dusk. Not measured: frame time on a graphics card.
 
 Still weak: one older wall, Brooklyn Tower, has near-black backs on its crown (`tools/district.py`, `BKCrest...`), which show from above. Few buildings wear it now.
+
+## 2026-12-22 · Rippled balconies, and a signature tower after Marina City
+
+The last two designs of the set.
+
+| Design | After | Floors | Lots |
+| --- | --- | --- | --- |
+| Rippled balconies | Aqua, Chicago, 2009, and St. Regis Chicago, 2020 | 12 to 80 | 10 to 60 m |
+| Concrete Petals (signature) | Marina City, Chicago, 1968 | 22 to 90 | 18 to 42 m |
+
+Rippled balconies draws a tower by its floor edges alone: each slab reaches 0.4 to 3.5 m past the glass in long waves, a little different on every floor. Three shapes (hills, stems, soft terraces), three street levels, three finishes. Concrete Petals has petal balconies over a spiral of parked cars, a gap between the two and an opening flower on top; a long lot carries two. The town gives it to homes and hotels only.
+
+**The tall designs now share a whole town.** A new tower counted only the towers of a design within sight, so two towers across a small town could both be a Glass crown, one silver and one green. Every other one counts now, the near ones most.
+
+| Check (`check-looks`) | Before | Now |
+| --- | ---: | ---: |
+| 120 towers in a town: pairs of twins within sight | 11 | 6 |
+| of them with 30 floors or more | 1 | 0 |
+
+Drawing cost: the four standing views of the town are unchanged (2,503, 2,519, 2,665 and 3,369 draw calls). Six Rippled balconies in place of six Garden spirals and Glass crowns: 7.24M triangles against 7.10M from 300 m. A Concrete Petals in place of a Gathered Columns: 5.05M against 5.03M from 420 m.
+
+| Triangles on average | Near | Middle | Far |
+| --- | ---: | ---: | ---: |
+| Rippled balconies | 28,631 | 11,353 | 3,190 |
+| Concrete Petals | 38,035 | 18,843 | 4,555 |
+
+Checks: `cargo test` in `mason/`, `check-looks` in both towns, leases on both designs, the 15 scene checks, the page built and opened, and the pictures above looked at. Not measured: frame time on a graphics card.

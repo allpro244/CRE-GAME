@@ -18,6 +18,7 @@ mod mainst;
 mod manor;
 mod mansard;
 mod precast;
+mod ripple;
 mod rods;
 mod saw;
 mod shades;
@@ -32,6 +33,7 @@ mod t_gilt;
 mod t_granite;
 mod t_houses;
 mod t_lattice;
+mod t_petals;
 mod t_shards;
 mod t_spire;
 mod t_split;
@@ -56,6 +58,7 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "manor", mats: include_str!("../../mats/manor.txt"), build: manor::build },
     Design { key: "mansard", mats: include_str!("../../mats/mansard.txt"), build: mansard::build },
     Design { key: "precast", mats: include_str!("../../mats/precast.txt"), build: precast::build },
+    Design { key: "ripple", mats: include_str!("../../mats/ripple.txt"), build: ripple::build },
     Design { key: "rods", mats: include_str!("../../mats/rods.txt"), build: rods::build },
     Design { key: "saw", mats: include_str!("../../mats/saw.txt"), build: saw::build },
     Design { key: "shades", mats: include_str!("../../mats/shades.txt"), build: shades::build },
@@ -70,6 +73,7 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "t_granite", mats: include_str!("../../mats/t_granite.txt"), build: t_granite::build },
     Design { key: "t_houses", mats: include_str!("../../mats/t_houses.txt"), build: t_houses::build },
     Design { key: "t_lattice", mats: include_str!("../../mats/t_lattice.txt"), build: t_lattice::build },
+    Design { key: "t_petals", mats: include_str!("../../mats/t_petals.txt"), build: t_petals::build },
     Design { key: "t_shards", mats: include_str!("../../mats/t_shards.txt"), build: t_shards::build },
     Design { key: "t_spire", mats: include_str!("../../mats/t_spire.txt"), build: t_spire::build },
     Design { key: "t_split", mats: include_str!("../../mats/t_split.txt"), build: t_split::build },

@@ -46,7 +46,8 @@ import { PRODUCTS } from "@/shared/debt";
 import { stayingPower } from "@/iface/gen/lenders";
 import { LineChart, BarChart, type BarGroup } from "@/ui/Chart";
 import { derive } from "@/ui/derive";
-import { capTitle, landByClass, plain, spreadOf } from "./Today";
+import { capTitle, plain, spreadOf } from "./Today";
+import { useVacantLots } from "./vacantLots";
 import { yourClass, startsAtFigure } from "./Today";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -71,9 +72,9 @@ const STATE_NOTE: Record<string, string> = {
 };
 
 /** A figure: label, value, an optional small line under it, and the hover. */
-function Fig({ k, v, sub, title, good }: { k: string; v: ReactNode; sub?: ReactNode; title?: string; good?: boolean }) {
+function Fig({ k, v, sub, title, good, late }: { k: string; v: ReactNode; sub?: ReactNode; title?: string; good?: boolean; late?: string }) {
   return (
-    <div className="mq-fig" title={title}>
+    <div className={"mq-fig" + (late ? " mt-late" : "")} title={late ?? title}>
       <span className="mt-k">{k}</span>
       <span className={"mq-v" + (good ? " mt-good" : "")}>{v}</span>
       {sub !== undefined && <span className="mq-sub">{sub}</span>}
@@ -130,7 +131,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const lc = label.toLowerCase();
 
   // ---- development
-  const land = landByClass(game, parcels, bbls)[k];
+  const { lots, title: lateTitle } = useVacantLots(game, parcels, bbls);
+  const land = lots?.psf[k];
   const sp = spreadOf(e, k, land?.psf ?? null);
   const starts = startsAtFigure(game, k);
 
@@ -238,7 +240,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Build cost" v={`$${sp.build.toFixed(0)}`} sub="per sf, without land" title="What a new low-rise costs for each sf of building, with design, fees and a reserve." />
         <Fig k="Worth once let" v={`$${sp.value.toFixed(0)}`} sub="per sf of building"
           title={`What a new building is worth when it is let: $${net.toFixed(2)} net rent × ${((1 - avail) * 100).toFixed(1)}% let × the share of the floor you can rent out ÷ the ${cap.toFixed(2)}% cap rate.`} />
-        <Fig k="Yield over cap" v={sp.spread === null ? "—" : `${signed(sp.spread, 1)} pts`} good={sp.spread !== null && Number(sp.spread.toFixed(1)) > 0}
+        <Fig k="Yield over cap" late={lateTitle} v={!lots ? "…" : sp.spread === null ? "—" : `${signed(sp.spread, 1)} pts`} good={sp.spread !== null && Number(sp.spread.toFixed(1)) > 0}
           sub={sp.yoc !== null ? `earns ${sp.yoc.toFixed(2)}% on cost` : undefined} title="What a new building earns a year on its cost, land included, less the cap rate. The cost is before loan interest and leasing costs, which the Build desk also counts. Above zero, building is worth more than it costs. Land prices are on the Land tab." />
         {starts !== null && <Fig k="Now going up" v={`${starts.toFixed(2)}%`} sub="on cost, when work began" title="What the builders of today's building sites expected to earn a year on their cost, land included, when work began." />}
         {charts && <div className="mq-inline-chart">

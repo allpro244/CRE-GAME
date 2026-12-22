@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { cityList, cityName } from "@/citygen/index.mjs";
+import { cityList, cityName, ISLAND } from "@/citygen/index.mjs";
 import { sizeName, devName } from "@/state/city";
 import { version } from "../../package.json";
 import { nth, usd } from "./format";
@@ -71,6 +71,8 @@ export default function StartMenu() {
         <div className="start-wait">
           <div className="start-title">{building ?? "Your town"}</div>
           <Rising />
+          {building === cityName(ISLAND, 1) &&
+            <div className="start-wait-line">This takes minutes on a town this big; the game has not stopped.</div>}
         </div>
       </div>
     );

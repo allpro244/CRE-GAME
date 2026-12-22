@@ -17,7 +17,7 @@
  * condition switches at a natural zero:
  *   building pays .... Spread > 0 (Today's own figure, land in the cost); the
  *                      count of lots for sale worth building on, the Land
- *                      tab's own (Land.tsx pencilRead)
+ *                      tab's own (vacantLots.ts)
  *   debt adds ........ cap rate > the median rate the open desks quote
  *                      (positive leverage: income yield over the loan's rate)
  *   supply meets roll  space delivering in the next 12 months in a class
@@ -40,7 +40,7 @@ import { leaseUpMonthsOf } from "@/iface/gen/proforma";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
-import { pencilRead } from "./Land";
+import type { VacantLots } from "./vacantLots";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const SEEN_KEY = (seed: number) => `bw.markets.seen.${seed}`;
@@ -133,7 +133,7 @@ function useStoreMonth(): number { return useStore.getState().game?.month ?? 0; 
 
 // ---- act on this ---------------------------------------------------------------
 
-type Act = { key: string; text: string; size: number; go: () => void; title: string };
+type Act = { key: string; text: string; size: number; go: () => void; title: string; late?: string };
 
 /** Your leases ending in the next 12 months, by class: count, feet, and those whose rent is worth resetting. */
 function rollAhead(game: GameState, parcels: ParcelTable) {
@@ -159,23 +159,24 @@ function rollAhead(game: GameState, parcels: ParcelTable) {
   }, [parcels]);
 }
 
-export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeasing, openLand }: {
+export function ActOn({ game, parcels, lots, late, spreads, quotedRate, openMarket, openLeasing, openLand }: {
   game: GameState; parcels: ParcelTable;
+  /** null: not read yet; `late`: an earlier month's, and what to say of them (vacantLots.ts). The spreads rest on them. */
+  lots: VacantLots | null; late?: string;
   spreads: Partial<Record<BuiltClass, number | null>>;
   quotedRate: number | null;
   openMarket: (k: BuiltClass, loan: boolean) => void; openLeasing: () => void; openLand: () => void;
 }) {
   useNativeReads();
   const e = game.econ;
-  const lots = pencilRead(game, parcels, useStore((s) => s.bbls)).by;
   const roll = rollAhead(game, parcels);
   const sched = deliverySchedule(e, game.month, 1);
   const acts: Act[] = [];
   for (const k of CLASSES) {
     const sp = spreads[k];
-    if (sp !== null && sp !== undefined && sp > 0) {
-      const n = lots[k].listed;
-      acts.push({ key: `build.${k}`, size: sp, go: openLand,
+    if (lots && sp !== null && sp !== undefined && sp > 0) {
+      const n = lots.by[k].listed;
+      acts.push({ key: `build.${k}`, size: sp, go: openLand, late,
         text: `${SECTOR_LABEL[k]}: a new building earns ${sp.toFixed(1)} points over the cap rate · ${n === 0 ? "no lot for sale is worth building on" : `${n} lot${n === 1 ? "" : "s"} for sale worth building on`}`,
         title: `A new building would be worth more than the middle lot and the work cost together. Opens the lots for sale; ${n === 0 ? "none" : n} of them ${n === 1 ? "is" : "are"} cheap enough for ${SECTOR_LABEL[k].toLowerCase()}.` });
     }
@@ -209,10 +210,11 @@ export function ActOn({ game, parcels, spreads, quotedRate, openMarket, openLeas
   return (
     <div className="mt-act">
       <div className="mt-k" title="Things true this month that you could act on. Each line opens the page where you do it.">Act on this</div>
-      {shown.length === 0 ? <div className="mt-empty">None this month.</div> : (
+      {/* the lots are read a moment after the desk is drawn: no list without them, and no "None" on old ones */}
+      {!lots || (shown.length === 0 && late) ? <div className="mt-empty">…</div> : shown.length === 0 ? <div className="mt-empty">None this month.</div> : (
         <ul className="mt-list">
           {shown.map((a) => (
-            <li key={a.key}><button type="button" className="mt-link" onClick={a.go} title={a.title}>{a.text} →</button></li>
+            <li key={a.key} className={a.late ? "mt-late" : undefined}><button type="button" className="mt-link" onClick={a.go} title={a.late ?? a.title}>{a.text} →</button></li>
           ))}
         </ul>
       )}

@@ -183,12 +183,13 @@ pub fn open_construction_desks(s: &GameState) -> Vec<(&'static str, f64, f64)> {
     T::CONSTRUCTION_DESK_CAP.iter().map(|&(n, cap)| (n, cap, lenders::lender_appetite(s, n))).filter(|d| d.2 >= 0.12).collect()
 }
 
-/// plans.ts buildEquityOf: a scheme's equity past the price, at the firm's own share.
-pub fn build_equity_of(s: &GameState, r: &Rival, build: f64) -> f64 {
+/// plans.ts buildEquityOf: a scheme's equity past the price, as its start will ask for it: its cost less the loan a desk
+/// sizes on it, at the share the partners the firm could sign today would leave it. `build`: what the scheme costs (0: none).
+pub fn build_equity_of(s: &GameState, r: &Rival, rec: &ParcelRecord, lot: Option<&super::firmplans::Lot>, build: f64) -> f64 {
     if !(build > 0.0) { return 0.0; }
-    let mut ltc = 0.0;
-    for d in open_construction_desks(s) { ltc = max(ltc, d.1); }
-    build * (1.0 - ltc) * sponsor_share_of(s, r)
+    // (a scheme no plan can be drawn for has no loan)
+    let (equity, pitch) = lot.and_then(|l| super::firmplans::start_cheque(s, rec, l)).unwrap_or((build, T::FUND_PREF));
+    equity * super::investors::partner_share(s, r, equity, pitch)
 }
 
 /// rivals.ts dealLtvCap: the leverage the firm puts on a deal.
@@ -295,7 +296,7 @@ fn package_equity(s: &GameState, recs: Recs, r: &Rival, bbls: &[&str], price: f6
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an
-/// indication on your book, and its own money for the schemes signed on its own lots, other than on `except`.
+/// indication on your book, and its own money for the schemes it has signed (from signing to the start), other than on `except`.
 pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let mut held = 0.0;
     for (_, h) in s.holdings.0.iter() {
@@ -311,9 +312,9 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
     }
     held + signed_equity(s, r, except)
 }
-/// The firm's own money spoken for by the schemes it has signed on its own lots, other than on `except`.
+/// The firm's own money spoken for by the schemes it has signed, other than on `except`.
 fn signed_equity(s: &GameState, r: &Rival, except: Option<&str>) -> f64 {
-    s.cityPlans.iter().flatten().filter(|x| x.own == Some(true) && x.firmId.as_deref() == Some(r.id.as_str()) && Some(x.bbl.as_str()) != except)
+    s.cityPlans.iter().flatten().filter(|x| x.firmId.as_deref() == Some(r.id.as_str()) && Some(x.bbl.as_str()) != except)
         .fold(0.0, |a, x| a + x.equity.map_or(0.0, |v| v.0))
 }
 

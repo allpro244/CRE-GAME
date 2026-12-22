@@ -229,7 +229,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         }
         let share = plan.mix.get(lead).map_or(1.0, |v| v.0);
         let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: (*rec).clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(),
-            land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false, own: false, equity: plan.equity * crate::month::room::sponsor_share_of(s, &s.rivals[fi]) };
+            land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false, own: false, equity: crate::month::claimjob::site_equity(s, &s.rivals[fi], &plan) * crate::month::room::sponsor_share_of(s, &s.rivals[fi]) };
         let id = s.rivals[fi].id.clone();
         if crate::month::firmreview::commit_plan(s, None, &c, &id, (o.plan_ago * lead_m).floor(), true, false) { return Some(c.equity); }
     }
@@ -285,7 +285,7 @@ pub fn seed_opening_pipeline(s: &mut GameState, p: &JsMap<ParcelRecord>, bbls: &
     for (i, &fi) in firms.iter().enumerate() {
         let pm = max(1.0, (got[i] / PROJECTS_PER_PM).ceil());
         let basis = s.rivals[fi].basis.map_or(0.0, |v| v.0);
-        let cash = round(owed[i] + crate::month::firmbills::firm_overhead_annual(s.econ.costIdx.0, basis) + 12.0 * crate::month::firmbills::dev_team_cost_monthly(s, pm));
+        let cash = round(owed[i] + crate::month::founders::office_to_start(s, basis, pm));
         let m = s.month;
         let r = &mut s.rivals[fi];
         r.cash = JsNum(cash);

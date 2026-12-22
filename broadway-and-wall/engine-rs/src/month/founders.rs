@@ -33,6 +33,15 @@ pub(crate) fn builder_prof_of(row: &str) -> BuilderProf {
         "uses": ["office", "retail", "multifamily", "industrial"], "outlook": 1, "momentum": 0, "maxShare": 1 })).unwrap()
 }
 
+/// The plan a builder draws for its scheme `ds` on a site, the land at `land` (as firmreview.rs draws it), at a build tier.
+fn plan_for(s: &GameState, p: &JsMap<ParcelRecord>, r: &Rival, rec: &ParcelRecord, ds: &super::citygrowth::DevScheme, land: f64, spec: f64) -> Option<super::devplan::Underwriting> {
+    let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, rec) { "mixed" } else { ds.on.use_ };
+    let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
+    let ltv_max = super::mind::mind_of(s, r).ltvMax.0;
+    let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
+    super::devplan::underwrite_development(s, p, &rec.bbl, use_, ds.floors, fr::city_coverage(use_), Some(land), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, spec, Some(ltv_max))
+}
+
 /// dev.ts publicOpenings: a land or teardown listing withdrawn unsold last month whose scheme, priced by a merchant
 /// builder of no record, clears its last ask on terms a construction desk would lend on.
 pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -50,11 +59,7 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, &mk, None) else { continue };
         let demo = if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 };
         if !(ds.on.start - demo >= ask) { continue; }
-        let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
-        let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
-        let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
-        let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let Some(u) = super::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, 0.5, Some(ltv_max)) else { continue };
+        let Some(u) = plan_for(s, p, &probe, &rec, &ds, ask, 0.5) else { continue };
         if !u.financeable { continue; }
         fr::note_opening(s, &bbl, u.plan.basis_total, u.plan.ltc, Some(ask));
     }
@@ -89,15 +94,19 @@ fn note_first_close(s: &mut GameState, amt: f64) {
     s.firstCloseYr = Some(GameStateFirstCloseYr { y: JsNum(y), amt: JsNum(first_closed_this_year(s) + max(0.0, amt)) });
 }
 
+/// What the ground of an opening costs: the price it went begging at, else what its owner would take.
+fn opening_land(s: &GameState, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem, rec: &ParcelRecord) -> f64 {
+    match o.land { Some(l) => l.0, None => if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::devfeas::redevelopment_basis(s, rec, mk) } else {
+        let lp = super::value::LandPx::new(&s.econ, Some(mk));
+        super::listings::owner_ask_psf(&lp, rec, s) * rec.lotArea.0
+    } }
+}
 /// dev.ts founderScheme: for each kind of money, its own scheme on the site less the ground's price; the better.
 pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem) -> Option<(&'static str, f64, Rival)> {
     let rec = rec_of(s, p, &o.bbl)?;
     if !(rec.lotArea.0 > 0.0) { return None; }
     let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
-    let land = match o.land { Some(l) => l.0, None => if standing { super::devfeas::redevelopment_basis(s, &rec, mk) } else {
-        let lp = super::value::LandPx::new(&s.econ, Some(mk));
-        super::listings::owner_ask_psf(&lp, &rec, s) * rec.lotArea.0
-    } };
+    let land = opening_land(s, mk, o, &rec);
     let mut best: Option<(&'static str, f64, Rival)> = None;
     for row in FOUNDER_ROWS {
         let probe = founder_probe(s, row, &o.bbl);
@@ -107,10 +116,24 @@ pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate:
     }
     best
 }
-/// dev.ts founderNeed: its own cheque into the scheme, a year of its office and a year of one development manager.
-fn founder_need(s: &GameState, o: &GameStateBuilderOpeningsItem, probe: &Rival) -> f64 {
-    let cheque = max(0.0, o.basis.0 * (1.0 - o.ltc.0)) * super::room::sponsor_share_of(s, probe);
-    round(cheque + super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) + 12.0 * super::firmbills::dev_team_cost_monthly(s, 1.0))
+/// A builder's office and its `pm` development managers from the day it signs to the day it breaks ground (PLAN_LEAD_M), and
+/// the year of both its start must still hold back (firmbills.rs finish_bills). `basis`: the book it runs.
+pub(crate) fn office_to_start(s: &GameState, basis: f64, pm: f64) -> f64 {
+    let year = super::firmbills::firm_overhead_annual(s.econ.costIdx.0, basis) + 12.0 * super::firmbills::dev_team_cost_monthly(s, pm);
+    year * (T::PLAN_LEAD_M.iter().fold(0.0, |a, x| max(a, x.1)) / 12.0 + 1.0)
+}
+/// dev.ts founderNeed: its own cheque into the scheme it will sign (firmreview.rs), and its office until that is paid; none
+/// if no desk would lend it the rest. The cheque is what the partners it could sign leave it: they follow the money it
+/// raises itself, so they are read on a firm that has raised its part.
+fn founder_need(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem, probe: &Rival) -> Option<f64> {
+    let rec = rec_of(s, p, &o.bbl)?;
+    let ds = super::citygrowth::dev_scheme(s, probe, &rec, mk, None)?;
+    let land = opening_land(s, mk, o, &rec);
+    let (u, _) = fr::best_tier(plan_for(s, p, probe, &rec, &ds, land, 0.5)?, 0.5, |sp| plan_for(s, p, probe, &rec, &ds, land, sp));
+    if !u.financeable || !super::rivaldebt::desk_with_room(s, &probe.id, u.plan.commitment, false) { return None; }
+    let (equity, office) = (super::claimjob::site_equity(s, probe, &u.plan), office_to_start(s, 0.0, 1.0));
+    let raised = Rival { cash: JsNum(equity * super::room::sponsor_share_of(s, probe) + office), ..probe.clone() };
+    Some(round(equity * super::investors::partner_share(s, &raised, equity, super::claimjob::deal_pitch(&u.plan)) + office))
 }
 
 const BUILDER_SURNAMES: [&str; 48] = [
@@ -180,8 +203,10 @@ fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let Some(mk) = super::land::market_of(&s.econ) else { return };
     for o in &open {
         if firm_seats(s) <= 0.0 { break; }
+        // the site a living founder set up for is taken
+        if s.rivals.iter().any(|r| r.failedM.is_none() && r.retiredM.is_none() && r.foundingSite.as_deref() == Some(o.bbl.as_str())) { continue; }
         let Some((row, _, probe)) = founder_scheme(s, p, &mk, o) else { continue };
-        let need = founder_need(s, o, &probe);
+        let Some(need) = founder_need(s, p, &mk, o, &probe) else { continue };
         if !(need > 0.0) || need > first_close_of(s) - first_closed_this_year(s) { continue; }
         let left = { let pl = super::investors::investor_pool(s); super::investors::pool_left(pl, "local") + super::investors::pool_left(pl, "family") };
         if left < need { continue; }

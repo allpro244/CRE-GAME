@@ -84,7 +84,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
     let mx = lim.max;
     let ltv_cap = room::deal_ltv_cap(s, r);
-    let afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0)));
+    let afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, room::build_equity_of(s, r, rec, lot, lim.plan.inputs.build.unwrap_or(0.0)));
     let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };
     let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
     bid = round(bid / 1000.0) * 1000.0;
@@ -306,7 +306,7 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
     let lim = lim.unwrap();
     let reserve = room::reserve_of(s, lp, recs, r);
     let room_d = max(0.0, room::room_of(s, r));
-    let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+    let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, rec, lot, lim.plan.inputs.build.unwrap_or(0.0));
     if !(avail > 0.0) { return None; }
     let want = over_floor(shaded_bid(mx, n), mx, floor);
     let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);

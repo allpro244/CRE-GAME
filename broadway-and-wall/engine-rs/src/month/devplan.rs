@@ -117,14 +117,29 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     let rec = super::lots::resolve_rec(p, s, &mut snap, bbl)?;
     if rec.lotArea.0 == 0.0 || rec.lotArea.0.is_nan() { return None; }
     if !a.floors.is_finite() || !a.coverage.is_finite() { return None; }
-    let far_max = max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0);
     let cost_mult = a.cost_mult.unwrap_or_else(|| {
         let ground = rec.siteAt.as_ref().and_then(|x| x.ground).map(|g| g.0).unwrap_or_else(|| super::lots::site_ground_mult(p, bbl));
         site_cost_mult(s, bbl, ground)
     });
+    let mk = super::land::market_of(&s.econ).unwrap_or_else(|| panic!("devplan: the land market cannot be read here"));
+    let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("devplan: a lot the land kernel will not take"));
+    // A product reads the trade area its anchor would pull from (tradeAreaDemand); an unknown key is no product
+    let product = a.product.as_deref().and_then(crate::land::products::index_of).map(|i| {
+        let pt = &crate::land::products::PRODUCTS[i];
+        let draw = match pt.trade_radius_m {
+            Some(r) if r != 0.0 && !pt.anchors.is_empty() => Some(rec.tradeDraw.as_ref().and_then(|t| t.get(&crate::fmt::number_to_string(r))).map(|v| v.0)
+                .unwrap_or_else(|| super::lots::trade_area_demand(&mut snap, p, bbl, r))),
+            _ => None,
+        };
+        (i, draw)
+    });
+    plan_on(s, bbl, &rec, &kr, &mk, cost_mult, product, a)
+}
+/// plan_development on a lot and a land market already read, the site's cost draw and the product's trade area given.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn plan_on(s: &GameState, bbl: &str, rec: &ParcelRecord, kr: &crate::land::market::Rec, mk: &crate::land::market::Market, cost_mult: f64, product: Option<(usize, Option<f64>)>, a: &Ask) -> Option<Plan> {
     let e = &s.econ;
-    let mk = super::land::market_of(e).unwrap_or_else(|| panic!("devplan: the land market cannot be read here"));
-    let kr = super::land::rec_of(&rec, e).unwrap_or_else(|| panic!("devplan: a lot the land kernel will not take"));
+    let far_max = max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0);
     let bid = |gsf: f64| super::contractors::tender_ratio(s, bbl, gsf);
     // a mixed programme travels through devMix("mixed", custom): the custom split normalised, else the street's stack
     let mix = if a.use_ == "mixed" {
@@ -150,20 +165,10 @@ pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &A
     // built part by part: the spec is the grades' cost-weighted mean, and the hard cost is priced part by part
     let spec = a.grades.as_ref().map_or(a.spec, super::lots::spec_of_grades);
     let ext = Ext { quote: Some(&quote), bts: a.bts.clone(), ltc_wanted: a.ltc_wanted, spec: Some(spec), spec_k: a.grades.as_ref().map(grades_cost_mult) };
-    // A product reads the trade area its anchor would pull from (tradeAreaDemand); an unknown key is no product
-    let product = a.product.as_deref().and_then(crate::land::products::index_of).map(|i| {
-        let pt = &crate::land::products::PRODUCTS[i];
-        let draw = match pt.trade_radius_m {
-            Some(r) if r != 0.0 && !pt.anchors.is_empty() => Some(rec.tradeDraw.as_ref().and_then(|t| t.get(&crate::fmt::number_to_string(r))).map(|v| v.0)
-                .unwrap_or_else(|| super::lots::trade_area_demand(&mut snap, p, bbl, r))),
-            _ => None,
-        };
-        (i, draw)
-    });
     let sc = Scheme { use_: class_ix(&a.use_), floors: a.floors, coverage: a.coverage, envelope_far: far_max, product, cost_mult, lead_m: a.lead_m };
     let pf = land::pro_forma_ext(&kr, &Ctx::new(&mk), &sc, &desk, &ext)?;
     // the land basis: what was paid, else the owner's ask on dirt nobody holds, else the land's value
-    let lp = super::value::LandPx::new(e, Some(&mk));
+    let lp = super::value::LandPx::new(e, Some(mk));
     let land_basis = round(match a.land_basis {
         Some(v) => v,
         None => match s.holdings.get(bbl) {

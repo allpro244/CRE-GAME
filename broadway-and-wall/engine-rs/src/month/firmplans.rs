@@ -465,6 +465,8 @@ pub struct Lot<'a> {
     pub sc: Option<crate::land::ResidualScheme>, pub up: Option<Upkeep>, pub picks: Vec<crate::land::Scheme>,
     /// the shell's conversion (plans.ts reuseScheme), worked out when a firm first asks
     pub reuse: std::sync::OnceLock<Option<Reuse>>,
+    /// what starting its scheme asks for (start_cheque), worked out when a firm first asks
+    pub start: std::sync::OnceLock<Option<(f64, f64)>>,
 }
 /// The lot's shared read: None where the land kernel will not take the lot.
 pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
@@ -481,7 +483,7 @@ pub(super) fn finish_lot<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::l
         let u = super::land::scheme_upkeep(&s.econ, &super::land::as_built(rec, &sc.built), sc.work.stab_noi, s.econ.m.map_or(0.0, |m| m.0));
         Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 }
     });
-    Lot { mk, kr, sc, up, picks, reuse: std::sync::OnceLock::new() }
+    Lot { mk, kr, sc, up, picks, reuse: std::sync::OnceLock::new(), start: std::sync::OnceLock::new() }
 }
 
 // ── converting a shell ──────────────────────────────────────────────────
@@ -547,6 +549,21 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
         interest_reserve: round(pf.interest_reserve * scale), points_cost: round(pf.points_cost * scale),
         lease_up_forgone: pf.lease_up_forgone,
         up: Upkeep { lease_share: u.0, load: u.1, loc_g: u.2 },
+    })
+}
+
+/// The equity the lot's scheme asks of whoever starts it, and how the job reads to partners (claimjob.rs deal_pitch): the plan
+/// its owner's review would sign (ownsites.rs), on the site's own cost draw and tender and the loan the desk sizes on it.
+pub(super) fn start_cheque(s: &GameState, rec: &ParcelRecord, lot: &Lot) -> Option<(f64, f64)> {
+    *lot.start.get_or_init(|| {
+        let sc = lot.sc.as_ref()?;
+        let (use_, floors, _) = super::ownsites::site_scheme(rec, &lot.kr, sc);
+        let ground = match rec.siteAt.as_ref().and_then(|x| x.ground) { Some(g) => g.0, None => super::lots::with_parcels(|p| super::lots::site_ground_mult(p, &rec.bbl)) };
+        let draw = |i: usize| match crate::land::products::PRODUCTS[i].trade_radius_m { Some(rad) if rad != 0.0 && !crate::land::products::PRODUCTS[i].anchors.is_empty() => crate::land::products::radius_slot(rad).and_then(|k| lot.kr.trade_draw[k]), _ => None };
+        let ask = super::devplan::Ask { use_: use_.into(), floors, coverage: sc.coverage, cost_mult: None, bts: None, land_basis: None, lead_m: super::firmreview::plan_lead_m(super::firmreview::lead_of(use_)),
+            ltc_wanted: None, product: None, spec: 0.5, grades: None, mix: None, shell: false, player: None };
+        let plan = super::devplan::plan_on(s, &rec.bbl, rec, &lot.kr, lot.mk, project_cost_mult(s, &rec.bbl, ground), sc.product.map(|i| (i, draw(i))), &ask)?;
+        Some((plan.equity, super::claimjob::deal_pitch(&plan)))
     })
 }
 
@@ -926,7 +943,7 @@ pub fn fundable_plan(s: &GameState, lp: &value::LandPx, recs: super::room::Recs,
         let build = p.inputs.build.unwrap_or(0.0);
         if o.owner || !(build > 0.0) { return true; }
         let rm = *room.get_or_insert_with(|| super::room::equity_room(s, lp, recs, r, Some(&rec.bbl)));
-        rm >= super::room::build_equity_of(s, r, build)
+        rm >= super::room::build_equity_of(s, r, rec, lot, build)
     })?;
     p.label = label(p.plan, s, &p.inputs);
     Some(p)

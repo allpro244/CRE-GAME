@@ -89,6 +89,22 @@ pub fn tier_profit(p: &super::devplan::Plan) -> f64 {
     if p.exit_yield > 0.0 { p.stab_noi / (p.exit_yield / 100.0 + reserve_gap(p)) - p.basis_total - p.lease_up_forgone } else { f64::NEG_INFINITY }
 }
 
+/// The build tier a scheme that clears at `spec` is drawn at: the one that leaves its builder the most.
+pub(super) fn best_tier(mut u: super::devplan::Underwriting, spec: f64, uw: impl Fn(f64) -> Option<super::devplan::Underwriting>) -> (super::devplan::Underwriting, f64) {
+    let mut tier = spec;
+    if u.clears {
+        let mut best = tier_profit(&u.plan);
+        for t in T::BUILD_TIERS {
+            if t.1 == spec { continue; }
+            let Some(ut) = uw(t.1) else { continue };
+            if !ut.clears || ut.financeable != u.financeable { continue; }
+            let pr = tier_profit(&ut.plan);
+            if pr > best { best = pr; u = ut; tier = t.1; }
+        }
+    }
+    (u, tier)
+}
+
 /// dev.ts noteOpening: a scheme a firm would build but could not take, an opening for a new shop (one per lot).
 pub fn note_opening(s: &mut GameState, bbl: &str, basis: f64, ltc: f64, land: Option<f64>) {
     let month = s.month;
@@ -227,7 +243,8 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
     true
 }
 
-struct Cand { c: Commit, plan: super::devplan::Plan, deal: super::investors::JvDeal, eq: f64, surplus: f64 }
+/// (`equity`: what the start will ask, partners and all; `eq`: the firm's share of it)
+struct Cand { c: Commit, plan: super::devplan::Plan, deal: super::investors::JvDeal, equity: f64, eq: f64, surplus: f64 }
 
 /// dev.ts firmDevReviews: every living firm with a team reviews, in turn from a different firm each month.
 pub fn firm_dev_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, keys: &[String], adj: Option<&JsMap<Vec<String>>>) {
@@ -316,31 +333,22 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
             let plate = city_coverage(use_);
             let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let uw = |s: &GameState, sp: f64| super::devplan::underwrite_development(s, p, bbl, use_, ds.floors, plate, land_ov, plan_lead_m(lead), product, sp, Some(ltv_max));
-            let mut u = uw(s, spec)?;
+            let u = uw(s, spec)?;
             let b_ = if redev { ds.on.start - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) }
                 else if !kids.is_empty() || ds.kids.is_empty() { ds.on.start }
                 else { super::citygrowth::dev_scheme(s, &s.rivals[ri], &rec, &mk, None).map_or(ds.on.start, |x| x.on.start) };
             let land = u.plan.land_basis;
             if !(b_ - land >= 0.0) { return None; }
-            let mut tier_spec = spec;
-            if u.clears {
-                let mut best = tier_profit(&u.plan);
-                for t in T::BUILD_TIERS {
-                    if t.1 == spec { continue; }
-                    let Some(ut) = uw(s, t.1) else { continue };
-                    if !ut.clears || ut.financeable != u.financeable { continue; }
-                    let pr = tier_profit(&ut.plan);
-                    if pr > best { best = pr; u = ut; tier_spec = t.1; }
-                }
-            }
+            let (u, tier_spec) = best_tier(u, spec, |sp| uw(s, sp));
             super::ownsites::note_pencil(s, ri, bbl);
             if !u.financeable && !lone { return None; }
             if u.plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &rid, u.plan.commitment, false) {
                 note_opening(s, bbl, u.plan.basis_total, u.plan.ltc, Some(u.plan.land_basis));
                 return None;
             }
-            let deal = super::investors::deal_partners(s, ri, u.plan.equity, super::claimjob::deal_pitch(&u.plan));
-            let eq = u.plan.equity * deal.g;
+            let equity = super::claimjob::site_equity(s, &s.rivals[ri], &u.plan);
+            let deal = super::investors::deal_partners(s, ri, equity, super::claimjob::deal_pitch(&u.plan));
+            let eq = equity * deal.g;
             if let Some(c) = &contest {
                 let lim = c.contract.as_ref().map_or(f64::INFINITY, |x| x.limit.0);
                 if !(b_ > lim) {
@@ -352,7 +360,7 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
             Some(Cand {
                 c: Commit { bbl: bbl.clone(), rec: rec.clone(), use_: use_.to_string(), floors: ds.floors, plate, spec: tier_spec, ltc: u.plan.ltc, kids: kids.clone(), land, limit: b_, sf,
                     contest: contest.as_ref().map(|c| (c.bbl.clone(), c.firmId.clone(), c.decidedM.0)), redev, own: false, equity: eq },
-                eq, surplus: b_ - land, deal, plan: u.plan,
+                equity, eq, surplus: b_ - land, deal, plan: u.plan,
             })
         })();
         s.merged = before;
@@ -366,9 +374,9 @@ pub(super) fn firm_dev_review(s: &mut GameState, p: &JsMap<ParcelRecord>, town: 
     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };
     for c in cands {
         let no_room = super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0;
-        let no_money = c.eq > deployable || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
+        let no_money = c.eq > deployable || (lone && !(c.plan.commitment > 0.0) && c.equity > deployable);
         if no_room || no_money {
-            if c.deal.short && !no_room && !(c.plan.equity * c.deal.g0 > deployable) { super::ownsites::pool_held(s); }
+            if c.deal.short && !no_room && !(c.equity * c.deal.g0 > deployable) { super::ownsites::pool_held(s); }
             note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc, Some(c.c.land));
             continue;
         }

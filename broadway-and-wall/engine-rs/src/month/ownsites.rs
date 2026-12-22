@@ -37,6 +37,15 @@ fn site_key(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market)
 }
 
 /// `due`: on a scheme already signed and planned.
+/// The scheme a lot takes today (residual_scheme's), held to the storeys an infill lot carries: its use, its floors and its product.
+pub(super) fn site_scheme(rec: &ParcelRecord, kr: &crate::land::market::Rec, sc: &crate::land::ResidualScheme) -> (&'static str, f64, Option<&'static str>) {
+    let use_ = super::land::class_of(sc.use_);
+    let mut floors = min(sc.floors, crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth));
+    let cap = match use_ { "retail" => Some(crate::land::value::RETAIL_FLOORS_MAX), "industrial" => Some(crate::land::value::INDUSTRIAL_FLOORS_MAX), _ => None };
+    if let Some(c) = cap { floors = min(floors, c); }
+    (use_, floors, sc.product.map(|i| crate::land::products::PRODUCTS[i].key))
+}
+
 struct Start { bbl: String, rec: ParcelRecord, use_: String, plan: super::devplan::Plan, redev: bool, reuse: bool, due: bool, rank: f64, alt: f64, net: f64, ask: f64 }
 struct Repos { bbl: String, rec: ParcelRecord, q: f64, spend: f64, months: f64, rank: f64 }
 
@@ -173,14 +182,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             }
             let Ok(Some(hbu)) = super::land::residual_scheme(&rec, &s.econ, &mk) else { continue };
             if !(hbu.psf > 0.0) { continue; }
-            let use_ = super::land::class_of(hbu.use_);
-            let mut floors = hbu.floors;
-            let kr = super::land::rec_of(&rec, &s.econ).unwrap();
-            let infill = crate::land::value::physical_max_floors(rec.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
-            if floors > infill { floors = infill; }
-            let cap = match use_ { "retail" => Some(crate::land::value::RETAIL_FLOORS_MAX), "industrial" => Some(crate::land::value::INDUSTRIAL_FLOORS_MAX), _ => None };
-            if let Some(c) = cap { if floors > c { floors = c; } }
-            let product = hbu.product.map(|i| crate::land::products::PRODUCTS[i].key);
+            let (use_, floors, product) = site_scheme(&rec, &super::land::rec_of(&rec, &s.econ).unwrap(), &hbu);
             let Some(uw) = super::devplan::underwrite_development(s, p, &bbl, use_, floors, hbu.coverage, None, super::firmreview::plan_lead_m(super::firmreview::lead_of(use_)), product, 0.5, None) else { continue };
             if !uw.financeable { continue; }
             let eq = uw.plan.equity * super::room::sponsor_share_of(s, r);
@@ -301,5 +303,4 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         super::groundbreak::break_ground(s, p, ri, &x.bbl, &x.rec, &x.use_, &x.plan, x.redev, x.reuse, Some(deal));
         if let Some((_, pl)) = &signed { super::breakplans::plan_ended(s, pl, true); }
     }
-    let _ = min;
 }

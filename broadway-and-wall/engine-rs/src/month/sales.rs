@@ -219,7 +219,7 @@ pub fn walk_away_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, fi
             let lot = lot_for(&rec);
             let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(&view), &super::firmplans::PlanOpts::default(), lot.as_ref());
             let mx = lim.as_ref().map_or(0.0, |l| l.max);
-            let keep = super::room::build_equity_of(s, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0));
+            let keep = super::room::build_equity_of(s, r, &rec, lot.as_ref(), lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0));
             let afford = super::bidround::affordable(s, lp, recs, r, &view, bbl, super::room::deal_ltv_cap(s, r), keep);
             Some((crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0, can_close, afford < mx))
         })

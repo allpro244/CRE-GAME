@@ -1138,13 +1138,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // not a step: every lot's best scheme and every use's (value.ts residualSchemeLive at today's rents), less the upkeep
         // not a step: each living firm's band, its share of a scheme's equity, its leverage and what it can call
-        // (reputation.ts rivalBand; rivals.ts sponsorShareOf, dealLtvCap, dealCallable, callForShort; plans.ts
-        // buildEquityOf), then the construction desks open today
+        // (reputation.ts rivalBand; rivals.ts sponsorShareOf, dealLtvCap, dealCallable, callForShort; investors.rs
+        // partner_share), then the construction desks open today
         "roomAll" => {
             let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
             for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
                 words.push(room::rival_band(s, r).to_string());
-                nums.extend([room::sponsor_share_of(s, r), room::build_equity_of(s, r, 1e7), room::build_equity_of(s, r, 0.0), room::deal_ltv_cap(s, r), room::deal_callable(s, r)]);
+                nums.extend([room::sponsor_share_of(s, r), investors::partner_share(s, r, 1e7, tables::FUND_PREF), room::deal_ltv_cap(s, r), room::deal_callable(s, r)]);
                 for x in [0.0, 5e4, 3e5, 5e6] { nums.push(room::call_for_short(s, r, x)); }
             }
             for d in room::open_construction_desks(s) { words.push(d.0.to_string()); nums.extend([d.1, d.2]); }

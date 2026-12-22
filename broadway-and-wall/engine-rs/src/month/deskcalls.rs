@@ -374,7 +374,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
                 if !d.land && view.is_none() { return (0.0, 0.0); }
                 let plan = firmplans::fundable_plan(s, lp, recs, r, &d.rec, view.as_ref(), &firmplans::PlanOpts::default(), lot.as_ref()).filter(|plan| plan.value > 0.0);
                 let max_ = plan.as_ref().map_or(0.0, |p| p.value);
-                (max_, if max_ > d.ask { room::build_equity_of(s, r, plan.as_ref().and_then(|p| p.inputs.build).unwrap_or(0.0)) } else { 0.0 })
+                (max_, if max_ > d.ask { room::build_equity_of(s, r, &d.rec, lot.as_ref(), plan.as_ref().and_then(|p| p.inputs.build).unwrap_or(0.0)) } else { 0.0 })
             })
         })
     };

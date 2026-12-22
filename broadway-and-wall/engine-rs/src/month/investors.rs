@@ -96,10 +96,17 @@ pub fn rival_scale_mult(s: &GameState, r: &Rival) -> f64 {
 }
 /// investors.ts openSources: the investors a sponsor in this band can call, and what each has left.
 pub fn open_sources(s: &mut GameState, band: &str, ff_left: f64, reach: f64) -> Vec<(&'static str, f64)> {
+    // the pool is struck (investorPool) only when a type of investor is open to this band, as poolLeft reads it
+    if INVESTOR_TYPES.iter().any(|x| band_idx(band) >= band_idx(x.2)) { investor_pool(s); }
+    sources_read(s, band, ff_left, reach)
+}
+/// open_sources on the pool as it stands (a year not yet struck: the last one's, undrawn).
+fn sources_read(s: &GameState, band: &str, ff_left: f64, reach: f64) -> Vec<(&'static str, f64)> {
+    let yr = (s.month.0 / 12.0).floor();
+    let left = |id: &str| s.investorPool.as_ref().map_or(0.0, |p| if p.yr.0 == yr { pool_left(p, id) } else { max(0.0, p.cap.get(id).map_or(0.0, |v| v.0)) });
     let mut out = Vec::new();
     if band_idx(band) >= band_idx("Questioned") { out.push(("ff", max(0.0, ff_left))); }
-    // the pool is struck (investorPool) only when a type of investor is open to this band, as poolLeft reads it
-    for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { let left = pool_left(investor_pool(s), id); out.push((id, left * reach)); } }
+    for (id, _, b) in INVESTOR_TYPES { if band_idx(band) >= band_idx(b) { out.push((id, left(id) * reach)); } }
     out
 }
 /// investors.ts pitchAppeal: how a pitched return reads against the pref, by the sponsor's band, 0..1.25.
@@ -158,6 +165,19 @@ pub fn deal_partners(s: &mut GameState, i: usize, equity: f64, pitch: f64) -> Jv
     if !(pitch_appeal(pitch, super::tables::FUND_PREF, band) > 0.0) { return none; }
     let (ff, reach) = (firm_ff_left(&s.rivals[i]), rival_scale_mult(s, &s.rivals[i]));
     let sources = open_sources(s, band, ff, reach);
+    sign_partners(g0, equity, pitch, sources)
+}
+/// The share of a cheque of `equity` deal_partners would leave the firm today, read inside a bid: nobody signs and no pool is struck.
+pub fn partner_share(s: &GameState, r: &Rival, equity: f64, pitch: f64) -> f64 {
+    let g0 = room::sponsor_share_of(s, r);
+    if g0 >= 1.0 || !(equity > 0.0) { return 1.0; }
+    let band = room::rival_band(s, r);
+    if !(pitch_appeal(pitch, super::tables::FUND_PREF, band) > 0.0) { return 1.0; }
+    sign_partners(g0, equity, pitch, sources_read(s, band, firm_ff_left(r), rival_scale_mult(s, r))).g
+}
+/// What the sources open to it put into a deal of `equity`.
+fn sign_partners(g0: f64, equity: f64, pitch: f64, sources: Vec<(&'static str, f64)>) -> JvDeal {
+    let none = JvDeal { g: 1.0, g0, lp: 0.0, pitch, sources: Vec::new(), short: false };
     let mut room_ = 0.0;
     for x in &sources { room_ += x.1.floor(); }
     let want = round(equity * (1.0 - g0));

@@ -21,17 +21,22 @@ pub fn free_cash(s: &GameState, town: &Town, r: &Rival) -> f64 {
     r.cash.0 - owed - town.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None))
 }
 
+/// What share of a site's whole cost a firm borrows for the job: what the desk sizes, as far as its own limit lets it.
+fn site_ltc(s: &GameState, r: &Rival, plan: &Plan) -> f64 { if plan.ltc_max > 0.0 && plan.commitment > 0.0 { min(plan.ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 } }
+/// The equity a scheme on a site the firm has yet to buy asks for, partners and all: its cost and the land, less the loan.
+/// Signing reserves it (firmreview.rs) and the start asks for it (claim_job).
+pub(crate) fn site_equity(s: &GameState, r: &Rival, plan: &Plan) -> f64 { round((plan.cost_total + plan.land_basis) * (1.0 - site_ltc(s, r, plan))) }
+
 /// rivals.ts claimJob: `only` takes the site if its balance sheet carries the job. `held` is set when its
 /// investors were not there to sign (the pool held it). Returns the firm that broke ground.
 #[allow(clippy::too_many_arguments)]
 pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, use_: &str, sf: f64, floors: f64, deliver_m: f64,
     near_player: bool, plan: &Plan, only: usize, held: &mut bool, deposit: f64, folded: &super::firmreview::Folded, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
     let rec = Town::new(s, p).rec(s, bbl)?;
-    let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
     let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
     let project_cost = cost + land;
-    let ltc_of = |s: &GameState, r: &Rival| if financeable { min(ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 };
-    let equity_of = |s: &GameState, r: &Rival| round(project_cost * (1.0 - ltc_of(s, r)));
+    let ltc_of = |s: &GameState, r: &Rival| site_ltc(s, r, plan);
+    let equity_of = |s: &GameState, r: &Rival| site_equity(s, r, plan);
     let from_owner = !s.holdings.get(bbl).is_some() && owner_of(s, bbl).is_none() && s.streetDeedHolder.as_ref().is_some_and(|h| h.get(bbl).is_some() || folded.lots.iter().any(|(k, _)| h.get(k).is_some()));
     let site_owed = if from_owner { max(0.0, round(land - deposit)) } else { 0.0 };
     let day_one_of = |s: &GameState, r: &Rival| min(equity_of(s, r), site_owed);

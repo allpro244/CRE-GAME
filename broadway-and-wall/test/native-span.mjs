@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = buildSync({
-  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState} from "./src/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText} from "./src/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
-const { nativeSpan, nativeMonthAhead, finishNativeMonth, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer, decodeNativeState, sendState } =
+const { nativeSpan, nativeMonthAhead, finishNativeMonth, nativeHeld, forgetLaneTown, landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 async function scenario({ cap = 3, over = false, seen, split = false, interrupt, fail, fresh } = {}) {
@@ -130,6 +130,53 @@ for (const how of ["passed", "old engine", "moved on"]) {
 }
 nativeHeld.set(null);
 console.log("The month ahead's state passes between the engine's threads");
+
+// A state whose big fields the engine marked off (state/mod.rs text_with_cuts) is the same state: each field is read from
+// its text when first asked for, in its own place, whoever asks (a screen, a copy, a save, the engine's text again).
+{
+  const roll = '{"b1":{"t":[{"name":"Caf\\u00e9","sf":1}]}}', cols = '{"rent":{"__ta":"Float64Array","b64":"AAAAAAAA8D8="}}', econ = '{"f":{"z":[1,2]}}';
+  const parts = ['{"month":3,"households":{"n":1,"a":', cols, ',"mk":2},"economy":', econ, ',"econ":{"streetRolls":', roll, ',"phase":"boom"},"negs":{"x":{"T":null,"clock":"owner"}}}'];
+  const at = i => [parts.slice(0, i).join("").length, parts.slice(0, i + 1).join("").length];
+  const body = parts.join(""), cuts = [["households", "a", ...at(1)], ["economy", ...at(3)], ["econ", "streetRolls", ...at(5)]];
+  const whole = decodeNativeState(body);
+  const fresh = () => decodeNativeState(JSON.stringify({ cuts }) + "\u0001" + body);
+  const marked = o => Object.entries(Object.getOwnPropertyDescriptors(o)).filter(([, d]) => d.get).map(([k]) => k);
+  const s = fresh();
+  assert.deepEqual([marked(s), marked(s.households), marked(s.econ)], [["economy"], ["a"], ["streetRolls"]]);
+  assert.equal(nativeStateText(s), body);
+  assert.equal(s.negs.x.T, Infinity);
+  assert.deepEqual(marked(s), ["economy"], "closing the month reads none of them");
+  assert.equal(s.econ.streetRolls.b1.t[0].name, "Caf\u00e9");
+  assert.ok(s.econ.streetRolls === s.econ.streetRolls && !marked(s.econ).length, "read once, then plain");
+  assert.ok(s.households.a.rent instanceof Float64Array && s.households.a.rent[0] === 1);
+  assert.deepEqual(s, whole);
+  for (const copy of [x => ({ ...x }), structuredClone]) assert.deepEqual(copy(fresh()), copy(whole));
+  assert.equal(JSON.stringify(fresh(), replacer), JSON.stringify(whole, replacer));
+  const edited = fresh();
+  edited.economy = null;
+  assert.ok(edited.economy === null && !marked(edited).length, "a field written over is not read");
+  // the text let go, and a next state read meanwhile: what was not read yet still is what it was
+  const [left, next] = [fresh(), fresh()];
+  dropStateText();
+  assert.deepEqual([marked(left), marked(next)], [["economy"], ["economy"]]);
+  // in a browser: a field to an idle moment, and none of a state a newer one has followed
+  const idle = [], all = s => [marked(s), marked(s.households), marked(s.econ)].flat();
+  globalThis.requestIdleCallback = f => { idle.push(f); };
+  const before = fresh();
+  dropStateText();
+  for (const n of [2, 1]) { idle.shift()(); assert.equal(all(before).length, n); }
+  const newer = fresh();
+  idle.shift()();
+  assert.deepEqual([all(before).length, all(newer).length, idle.length], [1, 3, 0]);
+  dropStateText();
+  while (idle.length) idle.shift()();
+  assert.deepEqual([all(newer).length, all(before).length], [0, 1]);
+  delete globalThis.requestIdleCallback;
+  assert.deepEqual([before, newer], [whole, whole]);
+  assert.deepEqual([left, next], [whole, whole]);
+  assert.equal(JSON.stringify(left, replacer), JSON.stringify(whole, replacer));
+  console.log("A state with its big fields marked off is the same state");
+}
 
 const rs = createRequire(import.meta.url)(join(typedDir(), "engine_rs.js"));
 const load = name => gunzipSync(readFileSync("engine-rs/regress/" + name)).toString();

@@ -68,6 +68,67 @@ pub fn opt_strict<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
     }
 }
 thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// The state's big fields (types.rs) as they are written: whole, or while `text_with_cuts` writes the state around them,
+/// a mark in their place.
+pub fn cut<T: Serialize, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> { if CUT.get() { s.serialize_str(CUT_MARK) } else { v.serialize(s) } }
+thread_local! { static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+const CUT_MARK: &str = "\u{1}cut";
+/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..]}`, U+0001, and the state as JSON,
+/// its letters outside ASCII as \uXXXX so that a place in it is the same number here and in the page. The household
+/// register's columns, the firms' ledger and the street's rolls are three quarters of the text and few screens read
+/// them: the page reads each when one does (src/iface/runtime.ts decodeNativeState). They are written over the cores,
+/// beside the rest.
+pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
+    let said = |e: serde_json::Error| format!("write: {e}");
+    let big: Vec<(&str, Box<dyn Fn() -> serde_json::Result<String> + Sync + '_>)> = vec![
+        ("\"households\",\"a\"", Box::new(|| serde_json::to_string(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
+        ("\"economy\"", Box::new(|| serde_json::to_string(&s.economy))),
+        ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
+        ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
+    ];
+    let mut texts = crate::month::lanes::each(big.len() + 1, 1, |i| {
+        if i > 0 { return big[i - 1].1().map(plain_text); }
+        struct Whole;
+        impl Drop for Whole { fn drop(&mut self) { CUT.set(false); } }
+        let _whole = Whole;
+        CUT.set(true);
+        serde_json::to_string(s).map(plain_text)
+    }).into_iter().collect::<serde_json::Result<Vec<String>>>().map_err(said)?;
+    let rest = texts.remove(0);
+    // the marks in the rest's order, each with the field its key names
+    let mark = serde_json::to_string(CUT_MARK).map_err(said)?;
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    for (from, _) in rest.match_indices(mark.as_str()) {
+        let key = rest[..from].strip_suffix("\":").and_then(|x| x.rsplit('"').next()).unwrap_or("");
+        if let Some(i) = big.iter().position(|(n, _)| n.rsplit('"').nth(1) == Some(key)) { at.push((from, i)); }
+    }
+    let given = texts.iter().filter(|t| t.as_str() != "null").count();
+    if at.len() != given { debug_assert!(false, "{} big fields marked of {given}", at.len()); return serde_json::to_string(s).map_err(said); }
+    let mut out = String::with_capacity(rest.len() + texts.iter().map(String::len).sum::<usize>());
+    let (mut cuts, mut last) = (String::new(), 0);
+    for (from, i) in at {
+        out.push_str(&rest[last..from]);
+        let a = out.len();
+        out.push_str(&texts[i]);
+        cuts += &format!("{}[{},{a},{}]", if cuts.is_empty() { "" } else { "," }, big[i].0, out.len());
+        last = from + mark.len();
+    }
+    out.push_str(&rest[last..]);
+    Ok(format!("{{\"cuts\":[{cuts}]}}\u{1}{out}"))
+}
+/// JSON with every letter outside ASCII (always inside its strings) as \uXXXX.
+fn plain_text(t: String) -> String {
+    if t.is_ascii() { return t; }
+    let mut out = String::with_capacity(t.len() + t.len() / 16);
+    let mut from = 0;
+    for (i, c) in t.char_indices().filter(|(_, c)| !c.is_ascii()) {
+        out.push_str(&t[from..i]);
+        from = i + c.len_utf8();
+        for u in c.encode_utf16(&mut [0; 2]) { out.push_str(&format!("\\u{u:04x}")); }
+    }
+    out.push_str(&t[from..]);
+    out
+}
 /// A state (or anything else) crossing in from TypeScript, read with opt_strict refusing a null it has no room for.
 pub fn crossing<T: serde::de::DeserializeOwned>(text: &str) -> serde_json::Result<T> {
     STRICT.with(|f| f.set(true));
@@ -421,15 +482,15 @@ fn clamp_u8(x: f64) -> u8 {
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /// `btoa` over bytes: the standard alphabet, padded with `=`.
 pub fn b64_encode(b: &[u8]) -> String {
-    let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
+    let mut out = vec![b'='; b.len().div_ceil(3) * 4];
+    for (o, c) in out.chunks_exact_mut(4).zip(b.chunks(3)) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        out.push(B64[(n >> 18) as usize & 63] as char);
-        out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        o[0] = B64[(n >> 18) as usize & 63];
+        o[1] = B64[(n >> 12) as usize & 63];
+        if c.len() > 1 { o[2] = B64[(n >> 6) as usize & 63]; }
+        if c.len() > 2 { o[3] = B64[n as usize & 63]; }
     }
-    out
+    String::from_utf8(out).expect("base64 is plain letters")
 }
 /// `atob`: the standard alphabet, padding optional, ASCII whitespace skipped.
 pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {

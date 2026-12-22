@@ -16,7 +16,7 @@
 //
 // Nothing below knows which kind of island it is holding an id for, and nothing
 // below should.
-import { randomSeed, PROCEDURAL, MANHATTAN, DEFAULT_EXTENT, sizeList, developmentList, extentList } from "@/citygen/index.mjs";
+import { randomSeed, cityList, PROCEDURAL, MANHATTAN, ISLAND, DEFAULT_EXTENT, sizeList, developmentList, extentList } from "@/citygen/index.mjs";
 import { START_CASH_CHOICES, DEFAULT_START_CASH } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import { describeSetup } from "@/shared/setup";
@@ -33,13 +33,14 @@ export const DEFAULT_CITY = PROCEDURAL;
  * The maps a game can be cut on. A browser that last played a map no longer
  * in the game (the region map, removed 2026-12-08) opens on the island.
  */
-const PLAYABLE = new Set<string>([PROCEDURAL, MANHATTAN]);
+const PLAYABLE = new Set<string>([PROCEDURAL, MANHATTAN, ISLAND]);
 
 /** The island a NEW game's setup opens on: the last one this browser started, else the island. */
 export function setupCity(): string {
   let last: string | null = null;
   try { last = localStorage.getItem(KEY); } catch { /* private mode */ }
-  if (!last || !PLAYABLE.has(last)) return DEFAULT_CITY;
+  // a town the setup page does not offer (the benchmark can start one) is not where a new game opens
+  if (!last || !PLAYABLE.has(last) || !cityList().some((c) => c.id === last)) return DEFAULT_CITY;
   return last;
 }
 
@@ -79,11 +80,12 @@ export const DEFAULT_SIZE = "city";
 export const DEFAULT_DEV = "village";
 
 /** The size and build-out a town opens at when nobody has chosen. */
-export const defaultSize = (city: string) => (city === MANHATTAN ? DEFAULT_EXTENT : DEFAULT_SIZE);
-export const defaultDev = (city: string) => (city === MANHATTAN ? "metropolis" : DEFAULT_DEV);
+export const defaultSize = (city: string) => (city === MANHATTAN ? DEFAULT_EXTENT : city === ISLAND ? "island" : DEFAULT_SIZE);
+export const defaultDev = (city: string) => (city === MANHATTAN || city === ISLAND ? "metropolis" : DEFAULT_DEV);
 
 /** A size by its name: a town's own, or how far up Manhattan it runs. */
 export function sizeName(city: string, size: string): string {
+  if (city === ISLAND) return "The whole island";
   const name = (city === MANHATTAN ? extentList() : sizeList()).find((x) => x.id === size)?.name ?? size;
   return name[0].toUpperCase() + name.slice(1);
 }

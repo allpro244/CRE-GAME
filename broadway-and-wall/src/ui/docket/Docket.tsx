@@ -113,7 +113,7 @@ export default function Docket() {
             ) : (
               <div key={it.key} className={"docket-row" + (it.urgent ? " docket-urgent" : "") + (it.nudge ? " docket-nudge" : "")}>
                 <span className="docket-side">
-                  {answer.includes(it) && <DueChip due={it.due} month={game.month} />}
+                  {answer.includes(it) && <DueChip it={it} month={game.month} />}
                   <span className={"docket-tag docket-tag-" + (it.nudge ? "next" : it.cat)} title={it.nudge ? "Your next step" : CAT_TITLE[it.cat]}>
                     {it.nudge ? "Next" : CAT_TAG[it.cat]}
                   </span>
@@ -171,9 +171,9 @@ export default function Docket() {
                 ) : it.askId !== undefined ? (
                   <span className="docket-lease-actions">
                     <button type="button" className="year-rail-go" disabled={!!it.askOff}
-                      title={it.askOff ?? "Agree to it as written. You pay the legal fee today."}
-                      onClick={() => useStore.getState().answerAsk(it.askId!, "grant")}>Grant</button>
-                    <button type="button" className="year-rail-go" title="The lease stays as it is, but this tenant is about three times as likely to stop paying"
+                      title={it.askOff ?? `Agree to it as written. The ${it.askCost} legal fee leaves your account today.`}
+                      onClick={() => useStore.getState().answerAsk(it.askId!, "grant")}>Grant · {it.askCost}</button>
+                    <button type="button" className="year-rail-go" title="The lease stays as it is. The full rent makes them more likely to fail."
                       onClick={() => useStore.getState().answerAsk(it.askId!, "decline")}>Decline</button>
                     {it.askOff && <span className="docket-off">{it.askOff}</span>}
                   </span>
@@ -221,16 +221,17 @@ export default function Docket() {
   );
 }
 
-/** Months left to answer. Red only at a month or less (rule 6: red means act now). */
-function DueChip({ due, month }: { due?: number; month: number }) {
-  if (due === undefined) return <span className="docket-due docket-due-now" title="This is already costing you money">now</span>;
+/** Months left to answer, or until a loan or a closing is due. Red only at a month or less (rule 6: red means act now). */
+function DueChip({ it, month }: { it: DocketItem; month: number }) {
+  const { due } = it;
+  if (due === undefined) return <span className="docket-due docket-due-now" title="This cannot wait">now</span>;
   const left = due - month;
   const word = left <= 0 ? "now" : `${left} mo`;
-  return <span className={"docket-due mono" + (left <= 1 ? " docket-due-now" : "")} title={`Answer by ${monthLabel(due)}`}>{word}</span>;
+  return <span className={"docket-due mono" + (left <= 1 ? " docket-due-now" : "")} title={`${/balloon:|^contract:|^exchange:/.test(it.attnKey ?? "") ? "Due" : "Answer"} by ${monthLabel(due)}`}>{word}</span>;
 }
 
 /** The engine's sentence, less the "answer by Oct 2000" the chip beside it already says, in the page's own words. */
 function said(it: DocketItem): string {
-  const s = it.due !== undefined ? it.title.replace(/[\s,.—-]*\b(answer|reply) by [A-Z][a-z]{2} \d{4}\.?$/i, "") : it.title;
+  const s = it.due !== undefined ? it.title.replace(/(\s+to|\s*[,.—-]?)\s+(answer|reply) by [A-Z][a-z]{2} \d{4}\.?$/i, "") : it.title;
   return s.replace(/^LOI from /, "Letter from ").replace(/\s+[—–]\s+/g, ", ");
 }

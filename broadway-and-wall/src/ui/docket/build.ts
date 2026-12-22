@@ -16,7 +16,7 @@ import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
-import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { askLegal, cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
@@ -57,7 +57,8 @@ export interface DocketItem {
   due?: number;
   /** A tenant's relief or give-back letter: Grant / Decline on the row (store answerAsk). */
   askId?: number;
-  /** Why Grant cannot be pressed today. */
+  /** What Grant takes from cash, on the button; and why it cannot be pressed today. */
+  askCost?: string;
   askOff?: string;
   /**
    * A letter far under market because the building's own ask is (playtest
@@ -81,8 +82,6 @@ export function snoozeUntil(it: DocketItem, month: number): number | undefined {
   if (it.due <= month) return undefined;
   return Math.max(month + 1, Math.min(month + SNOOZE_MONTHS, it.due - 1));
 }
-/** The least a tenant's request costs to grant (month/autolease.rs answer_ask): 1% of the year's rent affected, never under this. */
-const ASK_FEE_MIN = 8_000;
 const USE_WORD: Record<string, string> = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments", mixed: "mixed use" };
 
 const CAT_ORDER: Record<DocketCat, number> = { capital: 0, deals: 1, assets: 2, world: 3 };
@@ -168,7 +167,7 @@ export function buildDocket(
       a.kind === "giveback" ? `gives back ${n(a.giveSf ?? 0)} of ${n(a.sf)} sf` : `rent $${a.currentPsf.toFixed(2)} to $${a.askPsf.toFixed(2)}/sf on ${n(a.sf)} sf`,
       `about ${usd(lost)} less rent a year`,
       a.kind !== "giveback" && a.addM > 0 ? `lease ${+(a.addM / 12).toFixed(1)} yrs longer` : "",
-      `legal fee ${usd(ASK_FEE_MIN)} or more`,
+      `legal fee ${usd(askLegal(a))}`,
     ].filter(Boolean).join(" · ");
   };
 
@@ -185,7 +184,17 @@ export function buildDocket(
   const sweeps: { bbl: string; label: string; key: string }[] = [];
   const rolls: { bbl: string; label: string; key: string }[] = [];
   const attn = attentionItems(game, parcels);
-  const have = () => fundableNow(game, parcels!);
+  const have = parcels ? fundableNow(game, parcels) : 0;
+  // THE LAST MONTH OF A ROW THE ENGINE DATES ONLY IN ITS WORDS: a loan nobody will renew, a price agreed and not yet
+  // closed, a tax exchange. Without it "Later" hid a closing for three months, and a loan due in two read "now".
+  const lastMonth = (key: string): number | undefined => {
+    const [head, id] = key.split(":");
+    if (head === "balloon" && urgentKey(key)) return game.holdings[id]?.loan?.maturityM;
+    if (head === "facility-balloon" && urgentKey(key)) return game.facility?.maturityM;
+    if (head === "contract") return (game.talks?.[id]?.closeByM ?? month + 1) - 1;
+    if (head === "exchange") return Number(id);
+    return undefined;
+  };
   // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same
   // shed, every one the same tenant pool answering the same ask, were nine
   // rows with nine Sign buttons. Three or more for one building's use fold
@@ -243,10 +252,11 @@ export function buildDocket(
       prelease: letter?.kind === "prelease" || undefined,
       final: letter?.stage === "countered" || letter?.countered || undefined,
       askFix: farUnder ? letter!.bbl : undefined,
-      due: a.lastM,
+      due: a.lastM ?? lastMonth(a.key),
       askId: ask?.id,
-      askOff: ask && parcels && have() < ASK_FEE_MIN
-        ? `The legal fee is at least ${usd(ASK_FEE_MIN)}. Your cash and line of credit come to ${usd(Math.max(0, have()))}.` : undefined,
+      askCost: ask ? usd(askLegal(ask)) : undefined,
+      askOff: ask && parcels && have < askLegal(ask)
+        ? `The legal fee is ${usd(askLegal(ask))}. Your cash and line of credit come to ${usd(Math.max(0, have))}.` : undefined,
       bbl: letter?.bbl,
       page: letter ? "deals" : undefined,
     });
@@ -345,7 +355,7 @@ export function buildDocket(
     }
   };
   fold(sweeps, "sweep-fold", (n) => `Cash sweep at ${n} buildings: the lenders keep their cash flow`, true);
-  fold(rolls, "rolls-fold", (n) => `${n} loans are due this year and renew on their own. Refinance or sell only if you want to.`, false);
+  fold(rolls, "rolls-fold", (n) => `${n} loans come due within 12 months and renew on their own. Refinance or sell only if you want to.`, false);
 
   // (b) The watchlist the attention list does not carry yet. Attention starts
   // shouting at twelve months; a borrower who starts working a refinancing a
@@ -519,7 +529,7 @@ export function buildDocket(
   // the causal order. The rail draws the two groups from this order.
   const owed = (it: DocketItem) => (it.urgent ? 0 : it.due !== undefined ? 1 : 2);
   live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || owed(a) - owed(b)
-    || (a.due !== undefined && b.due !== undefined ? a.due - b.due : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);
+    || (a.due ?? -1) - (b.due ?? -1) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);
 
   if (!all && live.length > DOCKET_CAP) {
     const folded = live.length - DOCKET_CAP;

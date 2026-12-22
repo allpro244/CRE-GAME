@@ -96,6 +96,10 @@ export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): S
   return { short, line, ok: short <= line, belowZero: game.cash < 0,
     counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
 }
+/** The legal bill for granting a tenant's request (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
+export const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>
+  Math.max(8_000, Math.round((a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : a.askPsf * a.sf) * 0.01));
+
 /** Why a letter cannot be signed, and the way round it that needs no cash. */
 export function cannotSign(f: SigningFunds): string {
   return `${f.belowZero ? `Your cash is below zero: you need ${usd(f.short)} more to sign.` : `Short ${usd(f.short)}.`} Your line of credit has ${usd(f.line)}. ${f.counterHelps ? "Counter with no fit-out and the tenant pays for it." : "Raise cash first."}`;

@@ -70,6 +70,7 @@ If the copies differ, two parts of the game disagree silently.
 
 ### City and households
 
+- The black swans are off (`month/blackswans.rs`, `BLACK_SWANS_OFF`; owner, 2026-12-22) until they are redone. The city failing to refinance its debt still happens, as news and not a card.
 - **A citywide change cannot move `demandScore`**, because the town mean is subtracted every month. Send it through population and jobs.
 - **Read tax and policy through the shared readers** (`tax_rate`, `transfer_tax_rate`), not the base constants, or City Hall's policies miss your code.
 - **The opening payroll tax is solved to balance the first budget**, and a fiscal crisis starts only when debt matures, cash is short and the market is shut. Do not hard-code either.

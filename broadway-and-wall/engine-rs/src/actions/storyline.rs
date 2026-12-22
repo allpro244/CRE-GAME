@@ -107,7 +107,7 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
     js_sort_by(&mut rest, |&a, &b| (marks[b].0 - live[b].debt.0) - (marks[a].0 - live[a].debt.0));
     for i in rest {
         if out.len() as f64 >= max { break; }
-        out.push(headline(s, p, &snap, live[i], None, marks[i].1, Some("One of the biggest books in town")));
+        out.push(headline(s, p, &snap, live[i], None, marks[i].1, Some("One of the biggest firms in town")));
     }
     Value::Array(out)
 }
@@ -155,9 +155,9 @@ fn why_line(s: &GameState, r: &Rival, role: Role) -> String {
                 if truthy(t.insults.0) { format!(", and you have insulted them {}", ns(t.insults.0)) } else { String::new() }),
             None => "Your most frequent opponent".into(),
         },
-        Role::Neighbour => "Owns or is building next to your book".into(),
-        Role::HighFlyer => "The most levered book in a boom".into(),
-        Role::Circling => "A distress buyer with cash, and distress on the tape".into(),
+        Role::Neighbour => "Owns or is building next to your buildings".into(),
+        Role::HighFlyer => "The most heavily borrowed firm in a boom".into(),
+        Role::Circling => "Has cash to buy bad loans and distressed buildings".into(),
         Role::Upstart => format!("Raised in {} and growing", yr(r.bornM.0)),
     }
 }
@@ -197,7 +197,7 @@ fn coming_for(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r
         let w = s.workouts.as_ref().and_then(|ws| ws.get(&x.bbl));
         let addr = p.get(&x.bbl).map_or_else(|| x.bbl.clone(), |rec| rec.address.clone());
         out.push(match w.and_then(|w| if w.stage.as_str() == "foreclosure" { w.saleM } else { None }) {
-            Some(sale) => format!("Has filed on your loan at {addr} — the auction is {}", yr(sale.0)),
+            Some(sale) => format!("Has filed to foreclose on your loan at {addr}: the auction is in {}", yr(sale.0)),
             None => format!("Holds your defaulted loan on {addr}, and wants the building"),
         });
     }
@@ -235,7 +235,7 @@ fn coming_for(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r
             .or_else(|| s.cityLoans.as_ref().and_then(|c| c.get(b)).filter(|x| x.obligorId == r.id).map(|x| x.maturityM.0));
         if let Some(m) = m { if m - month <= 12.0 && m >= month { nb += 1.0; } }
     }
-    if nb > 0.0 { out.push(format!("{} balloon{} due within a year, book at {}% LTV", ns(nb), plural(nb), to_fixed(ltv * 100.0, 0))); }
+    if nb > 0.0 { out.push(format!("{} loan{} due within a year, {}% LTV overall", ns(nb), plural(nb), to_fixed(ltv * 100.0, 0))); }
     // assembly: the first block (in the order the firm's deeds name them) where it holds two lots or more
     let mut by_block: Vec<(&str, f64)> = Vec::new();
     for b in &r.bbls {
@@ -256,11 +256,11 @@ fn coming_for(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r
         let months = j.deliverM.0 - month;
         if months > 0.0 && months <= 18.0 {
             let addr = p.get(&j.bbl).map_or_else(|| j.bbl.clone(), |rec| rec.address.clone());
-            out.push(format!("Tops out at {addr} in {} month{} — {}k sf of {}", ns(months), plural(months), to_fixed(j.sf.0 / 1000.0, 0), j.r#use));
+            out.push(format!("Finishes {addr} in {} month{}: {}k sf of {}", ns(months), plural(months), to_fixed(j.sf.0 / 1000.0, 0), match j.r#use.as_str() { "multifamily" => "apartments", "mixed" => "mixed use", u => u }));
         }
     }
     let unc = r.uncalled.map_or(0.0, |v| v.0);
-    if unc > 1_000_000.0 { out.push(format!("{} of LP commitments still to call", money(unc))); }
+    if unc > 1_000_000.0 { out.push(format!("{} of investors' money still to call", money(unc))); }
     out.truncate(3);
     out
 }

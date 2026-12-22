@@ -6,8 +6,8 @@
 // worker takes (streetRolls.ts `lvlNow`), households' online share (market.ts
 // ONLINE, read by economy.ts `spendVector`). No rent, vacancy or value is
 // written; no RNG is drawn.
-const COMM = ["office", "retail", "industrial"];
-const at = (g, list) => list.includes(g.month - 120);
+const AT = Number(process.env.SETTLE_M ?? 120);   // the snapshot month (shocks.mjs SETTLE_M)
+const at = (g, list) => list.includes(g.month - AT);
 
 // ---------------------------------------------------------------- 2a. the largest employer leaves
 // The firm with the most heads at the snapshot, found the first time a probe
@@ -16,29 +16,9 @@ const at = (g, list) => list.includes(g.month - 120);
 let TOP = null;
 function largestFirm(g, E) {
   if (TOP) return TOP;
-  const firms = new Map();
-  const add = (t) => {
-    const k = t.use ?? "office";
-    if (t.fid === undefined || !COMM.includes(k)) return;
-    const f = firms.get(t.fid) ?? { fid: t.fid, name: t.name, use: k, heads: 0, sf: 0, leases: 0 };
-    f.heads += E.tenantHeads(t); f.sf += t.sf; f.leases++;
-    firms.set(t.fid, f);
-  };
-  for (const r of Object.values(g.econ.streetRolls ?? {})) for (const t of r.t) add(t);
-  for (const h of Object.values(g.holdings ?? {})) for (const t of h.tenants ?? []) add(t);
-  // a firm between premises counts its heads, not its floor (it holds none)
-  for (const sk of g.econ.seekers ?? []) if (sk.t && !sk.from && !firms.has(sk.t.fid)) { add(sk.t); firms.get(sk.t.fid) && (firms.get(sk.t.fid).sf = 0); }
-  let best = null;
-  for (const f of firms.values()) if (!best || f.heads > best.heads) best = f;
-  TOP = best;
+  // (a firm between premises counts its heads, not its floor: it holds none)
+  for (const f of E.namedFirms(g)) if (!TOP || f.heads > TOP.heads) TOP = f;
   return TOP;
-}
-function headsOfFid(g, E, fid) {
-  let h = 0;
-  for (const r of Object.values(g.econ.streetRolls ?? {})) for (const t of r.t) if (t.fid === fid) h += E.tenantHeads(t);
-  for (const x of Object.values(g.holdings ?? {})) for (const t of x.tenants ?? []) if (t.fid === fid) h += E.tenantHeads(t);
-  for (const sk of g.econ.seekers ?? []) if (sk.t?.fid === fid && !sk.from) h += E.tenantHeads(sk.t);
-  return h;
 }
 
 const employer = {
@@ -76,7 +56,7 @@ const employer = {
     ctx.notes.push(`${f.name} (fid ${f.fid}, ${f.use}): ${Math.round(f.heads)} heads = ${(100 * f.heads / Math.max(1, e.jobs)).toFixed(2)}% of the town's jobs; ${n} lease(s), ${(sf / 1000).toFixed(1)}k sf = ${(100 * sf / Math.max(1, e.stock?.[f.use] ?? 1)).toFixed(2)}% of ${f.use} stock`);
   },
   probes: {
-    heads: (g, city, E) => { const f = largestFirm(g, E); return f && at(g, [0, 1, 2, 60]) ? headsOfFid(g, E, f.fid) : NaN; },
+    heads: (g, city, E) => { const f = largestFirm(g, E); return f && at(g, [0, 1, 2, 60]) ? E.headsOf(g, f.fid) : NaN; },
     // town jobs and the firm's class's occupied floor in units of the firm at the snapshot: twin differences read as "per direct job" and "per foot it held"
     jobsPerDirect: (g, city, E) => { const f = largestFirm(g, E); return f ? g.econ.jobs / Math.max(1, f.heads) : NaN; },
     // WHAT EMPLOYERS LOST, not who is on the register: the town's filled heads
@@ -245,17 +225,18 @@ const remote = {
 };
 
 // ---------------------------------------------------------------- 2d. e-commerce
-// THE ONLINE SHARE is one state, `econ.online` (market.ts ONLINE): each month
-// tickEcon moves it 1/60th of the way to its target (technology and a shop's
-// rent against a shed's), sets the shops' secular floor index from it, and
-// economy.ts `spendVector` then moves that share of every retail industry's
-// household dollars to warehousing (IND_ONLINE) the same month. A one-off
-// write would decay back over five years, so the injector keeps a shadow of
-// the unshocked share: from each month's step it recovers the engine's own
-// target, steps the shadow toward it as market.ts would, and sets the share
-// to the shadow plus a fifth of the in-store remainder. The target is the
-// engine's (it reads the shocked twin's rents), so the shock is "20% more of
-// the in-store spending than the engine's own e-commerce would have moved".
+// THE ONLINE SHARE is two states, `econ.onlineCat` goods and groceries
+// (month/econ.rs; `econ.online` is only their weighted sum, rewritten every
+// month): each month's tick moves each 1/60th of the way to its target
+// (technology and a shop's rent against a shed's), and economy.rs
+// `spend_vector` then moves that share of every retail industry's household
+// dollars to warehousing (IND_ONLINE) the same month. A one-off write would
+// decay back over five years, so the injector keeps a shadow of each unshocked
+// share: from each month's step it recovers the engine's own target, steps the
+// shadow toward it as the engine would, and sets the share to the shadow plus a
+// fifth of the in-store remainder. The target is the engine's (it reads the
+// shocked twin's rents), so the shock is "20% more of the in-store spending
+// than the engine's own e-commerce would have moved".
 const ONLINE_CUT = 0.20;
 const shopSales = (g, E) => {
   const x = g.economy?.last?.x;
@@ -291,22 +272,27 @@ function shopFloor(g, E) {
 }
 const online = {
   id: "demand-online-20", group: "demand", title: "E-commerce: 20% of shop spending moves online",
-  what: "Households' in-store share of retail spending falls by a fifth: the town's online share (market.ts `econ.online`, read by economy.ts `spendVector`, which moves that share of every shop industry's household dollars to warehousing, IND_ONLINE) is set to the unshocked share plus 20% of the in-store remainder, and held there every month against the engine's own drift (a shadow of the unshocked share is stepped toward the engine's target, recovered from each month's step).",
+  what: "Households' in-store share of retail spending falls by a fifth: the town's online shares of goods and of groceries (`econ.onlineCat`, read by economy.rs `spend_vector`, which moves that share of every shop industry's household dollars to warehousing, IND_ONLINE) are each set to the unshocked share plus 20% of the in-store remainder, and held there every month against the engine's own drift (a shadow of each unshocked share is stepped toward the engine's target, recovered from each month's step).",
   sources: "US 2010s retail: e-commerce from ~4% to ~11% of retail sales (Census); store closures 2017-20 ran ~9-10k a year; mall vacancy rose ~3-4pp (Moody's REIS) and stayed up where space did not convert; shop rents fell in weak centres.",
   inject(g, city, i, ctx, E) {
-    const e = g.econ, o = e.online ?? 0.02;
-    let base;
-    if (i === 0) base = o;
-    else {
-      // last month: the engine stepped our shocked `sh` to o = sh + (T - sh)/60, so T = sh + 60(o - sh)
-      const { base: b0, sh } = ctx.online;
-      const T = sh + 60 * (o - sh);
-      base = b0 + (T - b0) / 60;
+    const cat = g.econ.onlineCat, was = ctx.online ?? {}, before = g.econ.online;
+    ctx.online = {};
+    for (const k of ["goods", "groceries"]) {
+      const o = cat[k];
+      let base = o;
+      if (i > 0) {
+        // last month: the engine stepped our shocked `sh` to o = sh + (T - sh)/60, so T = sh + 60(o - sh)
+        const { base: b0, sh } = was[k];
+        const T = sh + 60 * (o - sh);
+        base = b0 + (T - b0) / 60;
+      }
+      cat[k] = base + ONLINE_CUT * (1 - base);
+      ctx.online[k] = { base, sh: cat[k] };
     }
-    const sh = base + ONLINE_CUT * (1 - base);
-    e.online = sh;
-    ctx.online = { base, sh };
-    if (i === 0) ctx.notes.push(`online share ${(100 * base).toFixed(1)}% → ${(100 * sh).toFixed(1)}% of shop sales (in-store ${(100 * (1 - base)).toFixed(1)}% → ${(100 * (1 - sh)).toFixed(1)}%)`);
+    if (i === 0) {
+      const now = before + ONLINE_CUT * (1 - before);
+      ctx.notes.push(`online share ${(100 * before).toFixed(1)}% → ${(100 * now).toFixed(1)}% of shop sales (in-store ${(100 * (1 - before)).toFixed(1)}% → ${(100 * (1 - now)).toFixed(1)}%), goods and groceries alike`);
+    }
   },
   probes: {
     online: (g) => g.econ.online ?? NaN,

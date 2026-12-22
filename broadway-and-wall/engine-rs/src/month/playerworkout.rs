@@ -69,10 +69,10 @@ pub fn workout_mood(s: &GameState, lender: &str, bbl: Option<&str>) -> Mood {
         None => s.holdings.0.iter().any(|(_, h)| h.loan.val().is_some_and(|ln| ln.holder.as_deref() == Some(lender))),
     };
     if bought {
-        return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: format!("{lender} bought this loan at a discount (loan-to-own). No extension.") };
+        return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: format!("{lender} bought this loan cheaply because it wants the building. It gives no extension.") };
     }
     let Some(l) = l.filter(|l| l.failedM.is_none()) else {
-        return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: "Lender in receivership; receivers liquidate, not extend.".into() };
+        return Mood { will_extend: false, fee_pct: 0.0, bump_pct: 0.0, paydown_pct: 0.0, why: "The lender is in receivership. A receiver sells loans; it does not extend them.".into() };
     };
     let (healthy, stretched) = wo::desk_condition(l);
     let h = h_here;
@@ -88,16 +88,16 @@ pub fn workout_mood(s: &GameState, lender: &str, bbl: Option<&str>) -> Mood {
     let ns = |x: f64| crate::fmt::to_locale_string(x);
     let why = if short_coupon {
         let (n, i) = perf.unwrap();
-        format!("The building's income ({}k a year) does not cover the interest on the loan ({}k). A lender extends a loan that pays its coupon; this one goes to the workout desk.", ns(round(n / 1000.0)), ns(round(i / 1000.0)))
+        format!("The building's income ({}k a year) does not cover the interest on the loan ({}k). A lender extends a loan that pays its interest, and this one does not.", ns(round(n / 1000.0)), ns(round(i / 1000.0)))
     } else if l.kind == LenderKind::Conduit {
-        if will_extend { "CMBS special servicer will modify for fees and a paydown. Relationship history does not count.".into() }
-        else { "CMBS special servicer wants resolution, not extension. Relationship history does not count.".into() }
+        if will_extend { "The bond lender (CMBS) will extend for fees and a paydown. Your history with it does not count.".into() }
+        else { "The bond lender (CMBS) wants this settled, not extended. Your history with it does not count.".into() }
     } else if l.kind == LenderKind::Fund {
-        if will_extend { format!("{lender} will extend: no paydown, fund-level fee and rate.") } else { format!("{lender} is short of committed capital; no extension.") }
-    } else if healthy { format!("{lender} is well capitalized and prefers a performing loan.") }
+        if will_extend { format!("{lender} will extend with no paydown, for a fund's fee and rate.") } else { format!("{lender} is short of money and will not extend.") }
+    } else if healthy { format!("{lender} has plenty of capital and would rather have a loan that pays.") }
     else if stretched {
-        format!("{lender} is stretched — {}% of their book delinquent. {}", crate::fmt::to_fixed(l.delinquent.0 * 100.0, 1), if rel > 45.0 { "Your relationship keeps the door open." } else { "No relationship credit." })
-    } else { format!("{lender} is undercapitalized; cannot carry a non-performing loan.") };
+        format!("{lender} is stretched: {}% of its loans are not paying. {}", crate::fmt::to_fixed(l.delinquent.0 * 100.0, 1), if rel > 45.0 { "Your history with it keeps the door open." } else { "You have too little history with it to help." })
+    } else { format!("{lender} is short of capital and cannot carry a loan that is not paying.") };
     Mood { will_extend, why, fee_pct: t[0], bump_pct: t[1], paydown_pct: t[2] }
 }
 
@@ -210,8 +210,8 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         wm.asks = JsNum(max(wm.asks.0, 1.0));
         wm.servicedMs = Some(JsNum(0.0));
         wm.servicing = Some(false);
-        news(s, NewsItemKind::Info, format!("{} extended {addr} to {} after a year of holdover with no takeout — {} fee{}, the coupon to {}%, cash flow swept. One extension only.",
-            w.lender, month_label(mat), money(fee), if paid < fee { " added to the note" } else { "" }, crate::fmt::to_fixed(rate, 2)));
+        news(s, NewsItemKind::Info, format!("{} extended the loan on {addr} to {}, a year after it came due with no new loan: {} fee{}, rate to {}%, cash sweep on. One extension only.",
+            w.lender, month_label(mat), money(fee), if paid < fee { " added to the loan" } else { "" }, crate::fmt::to_fixed(rate, 2)));
         return;
     }
     let sale = next_july_after(s.month.0, FORECLOSE_M);
@@ -220,8 +220,8 @@ fn holdover_decision(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     wm.saleM = Some(JsNum(sale));
     wm.decideM = JsNum(sale);
     bump_lender_rel(s, &w.lender, -10.0);
-    news(s, NewsItemKind::Warn, format!("{} filed to foreclose on {addr}: a year past maturity with no takeout. {} Auction {}. Cure, refinance, or hand back the keys before then.",
-        w.lender, if already { "Already extended once.".to_string() } else { mood.why }, month_label(sale)));
+    news(s, NewsItemKind::Warn, format!("{} filed to foreclose on {addr}: the loan is a year past due and not repaid. {} Auction {}. Pay it off, refinance, or hand back the building before then.",
+        w.lender, if already { "It was already extended once.".to_string() } else { mood.why }, month_label(sale)));
 }
 /// workout.ts holdoverSpentOnFiling
 fn holdover_spent_on_filing(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, addr: &str) -> bool {
@@ -253,7 +253,7 @@ pub fn reinstate_funded_foreclosures(s: &mut GameState, dv: &mut DeskViews, p: &
         wm.decideM = JsNum(m + NOTICE_M);
         let lender = wm.lender.clone();
         file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
-        news(s, NewsItemKind::Info, format!("{lender} pulled {} from the foreclosure auction; debt service is fundable (cash and line). Default file stays open until reinstated in full.", rec.address));
+        news(s, NewsItemKind::Info, format!("{lender} pulled {} from the foreclosure auction, because your cash and line of credit can cover the loan payments. The default file stays open until you pay all that is owed.", rec.address));
     }
 }
 
@@ -281,11 +281,11 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             }
             refresh_cure_amount(s, dv, p, snap, bbl);
             let cure = wk(s, bbl).unwrap().cure.0;
-            news(s, NewsItemKind::Warn, format!("Loan at {addr} matured with {lender}'s default file open. Balloon {} due; paying interest buys at most a year.", money(cure)));
+            news(s, NewsItemKind::Warn, format!("The loan at {addr} has come due with {lender}'s default file still open. {} is owed; paying interest buys at most a year.", money(cure)));
         }
         if wk(s, bbl).unwrap().cause == WorkoutCause::Covenant && !ln(s).sweep {
             drop_file(s, bbl);
-            news(s, NewsItemKind::Info, format!("{addr} performing again; {lender} closed the default file."));
+            news(s, NewsItemKind::Info, format!("{addr} passes its covenants again, and {lender} closed the default file."));
             continue;
         }
         if auto_cure_if_funded(s, dv, p, snap, bbl) { continue; }
@@ -317,7 +317,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 continue;
             }
             wkm(s, bbl).servicing = Some(false);
-            news(s, NewsItemKind::Warn, format!("Missed payment · {addr} · {} unfunded. {lender} resumes foreclosure.", money(due)));
+            news(s, NewsItemKind::Warn, format!("Missed payment · {addr} · you could not cover {}. {lender} resumes foreclosure.", money(due)));
         }
         let pmt = ln(s).monthlyPmt.0;
         {
@@ -342,9 +342,9 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
                 let six = (month - w.startM.0) % 6.0 == 0.0;
                 if w.cause == WorkoutCause::Covenant && six {
-                    news(s, NewsItemKind::Warn, format!("{lender} is still waiting on the equity cure at {addr} ({}). Loan current, so no filing; cash sweep stays until the covenant clears.", money(w.cure.0)));
+                    news(s, NewsItemKind::Warn, format!("{lender} is still waiting for you to pay down the loan at {addr} ({}). You are paying on time, so it will not foreclose, but the cash sweep stays until the loan passes its covenants.", money(w.cure.0)));
                 } else if w.cause == WorkoutCause::Balloon && six {
-                    news(s, NewsItemKind::Warn, format!("{lender} is still waiting on a takeout at {addr}. Interest current, so no filing. Refinance, sell or repay."));
+                    news(s, NewsItemKind::Warn, format!("{lender} is still waiting for its loan at {addr} to be repaid. You are paying the interest, so it will not foreclose yet. Refinance, sell or repay."));
                 }
                 continue;
             }
@@ -354,7 +354,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             wm.saleM = Some(JsNum(sale));
             wm.decideM = JsNum(sale);
             bump_lender_rel(s, &lender, -10.0);
-            news(s, NewsItemKind::Warn, format!("{lender} filed to foreclose on {addr}. Auction {}. Until then: cure, or hand back the keys (deed in lieu costs you less than a foreclosure sale).", month_label(sale)));
+            news(s, NewsItemKind::Warn, format!("{lender} filed to foreclose on {addr}. Auction {}. Until then, pay what is owed or hand back the building (deed in lieu), which costs you less than a foreclosure sale.", month_label(sale)));
             continue;
         }
         if w.stage == WorkoutStage::Foreclosure && coupon_fundable(s, dv, p, snap, pmt) && holdover_spent_on_filing(s, dv, p, snap, bbl, &addr) { continue; }
@@ -364,7 +364,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             wm.saleM = None;
             wm.decideM = JsNum(month + NOTICE_M);
             file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
-            news(s, NewsItemKind::Info, format!("{lender} paused foreclosure on {addr}; monthly debt service is fundable. Cure the default to close the file."));
+            news(s, NewsItemKind::Info, format!("{lender} paused the foreclosure on {addr}, because you can cover the monthly payments. Pay what is owed to close the file."));
         }
     }
 }
@@ -372,16 +372,16 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
 /// workout.ts serviceWorkout: pay a file at the default rate from portfolio cash (the clock paused), or stop.
 pub fn service_workout(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, on: bool) -> Result<String, String> {
     let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
-    if on && w.stage == WorkoutStage::Foreclosure { return Err("Foreclosure filed. Options: pay arrears in full, deed in lieu, or auction.".into()); }
+    if on && w.stage == WorkoutStage::Foreclosure { return Err("The lender has already filed to foreclose. Pay all that is owed, hand back the building, or let it go to auction.".into()); }
     let month = s.month.0;
     let nw = wkm(s, bbl);
     nw.servicing = Some(on);
     if on { nw.decideM = JsNum(max(nw.decideM.0, month + 1.0)); }
     let place = lots::resolve_rec(p, s, snap, bbl).map(|r| r.address.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| bbl.to_string());
     if on {
-        news(s, NewsItemKind::Deal, format!("Paying {place} from portfolio cash — {}/month at the default rate. Foreclosure clock paused.", money(round(l.monthlyPmt.0 * 1.15))));
+        news(s, NewsItemKind::Deal, format!("Paying the loan on {place} from your own cash: {} a month at the default rate. The foreclosure clock is paused.", money(round(l.monthlyPmt.0 * 1.15))));
     } else {
-        news(s, NewsItemKind::Warn, format!("Stopped paying {place}. {}'s foreclosure clock resumes.", w.lender));
+        news(s, NewsItemKind::Warn, format!("You stopped paying the loan on {place}. {}'s foreclosure clock resumes.", w.lender));
     }
     Ok(if on { "The lender will wait while you pay." } else { "Stopped." }.into())
 }
@@ -393,7 +393,7 @@ pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     refresh_cure_amount(s, dv, p, snap, bbl);
     let cure = wk(s, bbl).unwrap().cure.0;
     let have = cr::fundable_now(s, dv, p, snap, true);
-    if have < cure { return Err(format!("Cure costs {}; liquidity short {}.", money(cure), money(cure - have))); }
+    if have < cure { return Err(format!("Cure costs {}. You are {} short.", money(cure), money(cure - have))); }
     let paid = cr::fund_cash_need(s, dv, p, snap, cure, true);
     apply_cure_payment(s, bbl, paid, &rec.address);
     Ok("Cured.".into())
@@ -402,8 +402,8 @@ pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
 /// workout.ts requestForbearance: the one extension the desk may give, for its fee and paydown (cash, then the line).
 pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
     let (Some(w), Some(l)) = (wk(s, bbl).cloned(), fl(s, bbl)) else { return Err("There is nothing in default there.".into()) };
-    if w.stage == WorkoutStage::Foreclosure { return Err("Foreclosure filed; no extension possible.".into()); }
-    if w.asks.0 >= 1.0 || or(l.extensions, 0.0) >= 1.0 { return Err("Already extended once; no second extension.".into()); }
+    if w.stage == WorkoutStage::Foreclosure { return Err("The lender has already filed to foreclose, so it will not extend.".into()); }
+    if w.asks.0 >= 1.0 || or(l.extensions, 0.0) >= 1.0 { return Err("You get one try at extending a loan, and you have used it on this one.".into()); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
     let mood = workout_mood(s, &w.lender, Some(bbl));
     { let nw = wkm(s, bbl); nw.asks = JsNum(nw.asks.0 + 1.0); }
@@ -442,8 +442,8 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     nw.servicing = Some(false);
     // the price to clear it, on the smaller loan (the button prints it, and the cure takes it)
     refresh_cure_amount(s, dv, p, snap, bbl);
-    news(s, NewsItemKind::Info, format!("{} extended {}at {} to {}: {} of fees, {} paid down, rate to {}%, cash flow swept.", w.lender,
-        if junior { "the mezz " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
+    news(s, NewsItemKind::Info, format!("{} extended the {}loan at {} to {}: {} of fees, {} paid down, rate to {}%, cash sweep on.", w.lender,
+        if junior { "mezzanine " } else { "" }, rec.address, month_label(mat), money(fee), money(paydown), crate::fmt::to_fixed(rate, 2)));
     Ok("Extended.".into())
 }
 
@@ -464,7 +464,7 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let mezz_loss = loss - senior_loss;
     let senior_holder = h.loan.val().map_or_else(|| w.lender.clone(), pl::loan_lender);
     let mezz_holder = mezz_val(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
-    let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("deed in lieu".into()), why: None });
+    let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("building handed back".into()), why: None });
     if senior_loss > 0.0 && h.loan.val().is_some() { rivaldebt::charge_lender_loss(s, &senior_holder, senior_loss, who(LossClass::Income)); }
     if mezz_loss > 0.0 { rivaldebt::charge_lender_loss(s, &mezz_holder, mezz_loss, who(LossClass::Junior)); }
     if s.holdings.get(bbl).is_some_and(|x| x.loan.val().is_some()) {
@@ -490,7 +490,7 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     }
     let m = s.month;
     super::signing::record_property_event(s, bbl, PropertyEvent { m, kind: PropertyEventKind::Default, r#use: None, sf: None, floors: None,
-        party: Some(w.lender.clone()), otherParty: None, amount: Some(JsNum(round(bal))), outcome: Some("Deed in lieu; debt settled and control transferred to lender".into()) });
+        party: Some(w.lender.clone()), otherParty: None, amount: Some(JsNum(round(bal))), outcome: Some("Building handed back to the lender; debt settled".into()) });
     let me = super::privatecredit::firm_short(s);
     let own_mv = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
         let hn = s.holdings.get(bbl).unwrap().clone();
@@ -506,7 +506,7 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     drop_file(s, bbl);
     s.lois.retain(|l| l.bbl != bbl);
     super::playerexit::mark_sponsor(s, SponsorEventKind::Forced, &rec.address, 0.0);
-    news(s, NewsItemKind::Warn, format!("Handed {} back to {} — deed in lieu. Debt settled, no deficiency, no auction; recorded on your credit history. {}",
-        rec.address, w.lender, if loss > 0.0 { format!("Lender loss {}.", money(loss)) } else { "Lender made whole.".to_string() }));
-    Ok("Deed in lieu completed.".into())
+    news(s, NewsItemKind::Warn, format!("Handed {} back to {} (deed in lieu). The debt is settled: you owe nothing more and there is no auction. It goes on your credit history. {}",
+        rec.address, w.lender, if loss > 0.0 { format!("The lender lost {}.", money(loss)) } else { "The lender lost nothing.".to_string() }));
+    Ok("Building handed back to the lender.".into())
 }

@@ -4,6 +4,7 @@ use crate::Design;
 mod arches;
 mod bronze;
 mod deco;
+mod flats;
 mod fold;
 mod frames;
 mod gothic;
@@ -12,9 +13,11 @@ mod liner;
 mod lofts;
 mod mainst;
 mod manor;
+mod mansard;
 mod precast;
 mod rods;
 mod saw;
+mod shades;
 mod sheds;
 mod stairs;
 mod steps;
@@ -31,6 +34,7 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "arches", mats: include_str!("../../mats/arches.txt"), build: arches::build },
     Design { key: "bronze", mats: include_str!("../../mats/bronze.txt"), build: bronze::build },
     Design { key: "deco", mats: include_str!("../../mats/deco.txt"), build: deco::build },
+    Design { key: "flats", mats: include_str!("../../mats/flats.txt"), build: flats::build },
     Design { key: "fold", mats: include_str!("../../mats/fold.txt"), build: fold::build },
     Design { key: "frames", mats: include_str!("../../mats/frames.txt"), build: frames::build },
     Design { key: "gothic", mats: include_str!("../../mats/gothic.txt"), build: gothic::build },
@@ -39,9 +43,11 @@ pub static DESIGNS: &[Design] = &[
     Design { key: "lofts", mats: include_str!("../../mats/lofts.txt"), build: lofts::build },
     Design { key: "mainst", mats: include_str!("../../mats/mainst.txt"), build: mainst::build },
     Design { key: "manor", mats: include_str!("../../mats/manor.txt"), build: manor::build },
+    Design { key: "mansard", mats: include_str!("../../mats/mansard.txt"), build: mansard::build },
     Design { key: "precast", mats: include_str!("../../mats/precast.txt"), build: precast::build },
     Design { key: "rods", mats: include_str!("../../mats/rods.txt"), build: rods::build },
     Design { key: "saw", mats: include_str!("../../mats/saw.txt"), build: saw::build },
+    Design { key: "shades", mats: include_str!("../../mats/shades.txt"), build: shades::build },
     Design { key: "sheds", mats: include_str!("../../mats/sheds.txt"), build: sheds::build },
     Design { key: "stairs", mats: include_str!("../../mats/stairs.txt"), build: stairs::build },
     Design { key: "steps", mats: include_str!("../../mats/steps.txt"), build: steps::build },

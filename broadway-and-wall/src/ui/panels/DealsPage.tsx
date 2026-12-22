@@ -143,6 +143,11 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
   const bump = bumpOf(loi);
   const nowNe = netEffectivePsf(loi, loi.rentPsf, loi.tiPsf, loi.freeM, bump);
   const F = useMemo(() => loiFigures(game, parcels, loi), [nativeReadsVersion(), game, parcels, loi]);
+  const sign = {
+    label: pre ? "Sign · nothing to pay today" : short && funds.ok ? `Borrow ${usd(funds.short)} and sign` : F.fund ? "Sign · the fund pays" : `Sign · ${usd(F.cost)}`,
+    title: pre ? "The lease starts when the building opens. You pay nothing today." : short && funds.ok ? `Borrows ${usd(funds.short)} on your line of credit` : undefined,
+    go: () => { setCountering(false); respondLoi(loi.id, "accept", short); },
+  };
   // WHO ELSE IS CHASING THIS SPACE. The entire point of a tour is that you can
   // only have one of them, so the card has to say so before you press Accept.
   const rivalsOnTour = loi.tourId === undefined ? 0
@@ -231,6 +236,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         <LoiCounterDraft
           loi={loi}
           market={market}
+          sign={sign}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}
         />
@@ -251,11 +257,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       {!countering && loi.awaitM === undefined && !funds.ok && <div className="loi-line neg">{cannotSign(funds)}</div>}
       {!countering && loi.awaitM === undefined && (
         <div className="btn-row">
-          <button className="btn btn-buy" disabled={!funds.ok}
-            title={pre ? "The lease starts when the building opens. You pay nothing today." : short && funds.ok ? `Borrows ${usd(funds.short)} on your line of credit` : undefined}
-            onClick={() => respondLoi(loi.id, "accept", short)}>
-            {pre ? "Sign · nothing to pay today" : short && funds.ok ? `Borrow ${usd(funds.short)} and sign` : F.fund ? "Sign · the fund pays" : `Sign · ${usd(F.cost)}`}
-          </button>
+          <button className="btn btn-buy" disabled={!funds.ok} title={sign.title} onClick={sign.go}>{sign.label}</button>
           {!loi.countered && !final && (
             <button className="btn" onClick={() => setCountering(true)}>Counter…</button>
           )}

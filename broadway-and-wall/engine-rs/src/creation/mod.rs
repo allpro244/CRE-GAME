@@ -314,6 +314,11 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
             let r = crate::state::PARCELS.with(|p| open_game(seed, 0.0, None, None, p.borrow().as_ref()));
             match r { Ok(s) => Value::from(serde_json::to_string(&s.econ).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
         }
+        // a reader: the parcel table as Rust holds it, with the lots its months cut (nativeMonth.ts adoptCuts)
+        "parcelsDump" => {
+            let t = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(serde_json::to_string));
+            match t { Some(Ok(t)) => Value::from(t), Some(Err(e)) => return Some(Err(e.to_string())), None => return Some(Err("no parcels loaded".into())) }
+        }
         "stockFromParcels" => {
             let m = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(stock_from_parcels));
             let Some(m) = m else { return Some(Err("no parcels loaded".into())) };
@@ -348,8 +353,6 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         },
         // the load path: the recorded splits' lots back into the parcel table; returns the lots added
         "restoreCuts" => return Ok(Some(Value::from(load::restore_cuts(s)))),
-        // a reader: the parcel table as Rust holds it
-        "parcelsDump" => return Ok(Some(Value::from(crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|t| serde_json::to_string(t).unwrap())).unwrap_or_default()))),
         // firstListings' steps
         "migrateHolderIds" => first::migrate_holder_ids(s)?,
         "cityLoanScale" => {

@@ -66,8 +66,9 @@ import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT } from "@/godot/bridge";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
-import { Cutaway, LotView } from "./Cutaway";
+import { Cutaway, LotView, pickKey } from "./Cutaway";
 import BuildingViewer, { canShowBuilding } from "./BuildingViewer";
+import { leaseSkin, type LeaseSkin } from "./leaseTable";
 import { Calendar } from "./Calendar";
 import { JobCalendar } from "./JobCalendar";
 import { JobStage, jobScheme } from "./JobStage";
@@ -98,7 +99,7 @@ const DESK_TITLE: Record<DeskTab, string> = { summary: "Facts, position and tax"
 type Show = "leases" | "skin" | "diagram";
 const SHOWS: { key: Show; label: string; hint: string }[] = [
   { key: "leases", label: "Leases", hint: "The building, with every lease on its walls" },
-  { key: "skin", label: "Building", hint: GODOT ? "The building as it stands in the city" : "The building as it stands. Point at a floor to see who holds it" },
+  { key: "skin", label: "Building", hint: "The building as it stands. Point at a floor to see who holds it" },
   { key: "diagram", label: "Diagram", hint: "A plain drawing of the floors" },
 ];
 const SHOW_KEY = "bw:fileview";
@@ -171,9 +172,20 @@ export function PropertyFile({ bbl }: { bbl: string }) {
   const setShow = (v: Show) => { setShowRaw(v); try { localStorage.setItem(SHOW_KEY, v); } catch { /* private window */ } };
   // the real building needs the page's own 3D city, and not for a lot the city cannot stand up
   const [no3d, setNo3d] = useState<string | null>(null);
-  // "Building" is the one the city shows, drawn by the city's own renderer
+  // both views show the building the city has, drawn by the city's own renderer, and BuildingViewer stands in for it
   const [noCity, setNoCity] = useState<string | null>(null);
-  const asCity = GODOT && show === "skin" && noCity !== bbl;
+  const asCity = GODOT && show !== "diagram" && noCity !== bbl;
+  const bare = asCity && show === "skin";
+  // (nothing is laid on it until the engine has said who holds what; while it reads that anew the last answer stays on)
+  const lastLaid = useRef<{ bbl: string; skin: LeaseSkin } | null>(null);
+  const laid = useMemo(() => {
+    if (!asCity || !f?.built) return null;
+    const was = lastLaid.current;
+    if (f.unread) return was?.bbl === bbl && was.skin.n === Math.max(1, f.floors.length) ? was.skin : { n: f.floors.length, segs: [], keys: [] };
+    const skin = leaseSkin(f, lens, asOf);
+    lastLaid.current = { bbl, skin };
+    return skin;
+  }, [nativeReadsVersion(), asCity, f, bbl, lens, asOf]);
   // (the map's city comes up a moment after a game starts: watch for it)
   const [cityUp, setCityUp] = useState(canShowBuilding);
   useEffect(() => {
@@ -344,9 +356,9 @@ export function PropertyFile({ bbl }: { bbl: string }) {
               <div className="pf-stage-bar">
                 <div className="pf-seg-ctl" role="tablist" aria-label="Colour the building by">
                   {LENSES.map((l) => (
-                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key && !asCity} title={l.hint}
-                      className={"pf-seg-btn" + (lens === l.key && !asCity ? " on" : "")}
-                      onClick={(e) => { e.stopPropagation(); setLens(l.key); if (asCity) setShow("leases"); }}>{l.label}</button>
+                    <button key={l.key} type="button" role="tab" aria-selected={lens === l.key && !bare} title={l.hint}
+                      className={"pf-seg-btn" + (lens === l.key && !bare ? " on" : "")}
+                      onClick={(e) => { e.stopPropagation(); setLens(l.key); if (bare) setShow("leases"); }}>{l.label}</button>
                   ))}
                 </div>
                 {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
@@ -359,13 +371,14 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                   </div>
                 )}
               </div>
-              {can3d && asCity
-                ? <NativeSchemeViewer height="100%" onFailure={() => setNoCity(bbl)}
-                    scheme={{ bbl, use: rec!.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec!.yearBuilt, stands: true }} />
+              {can3d && laid
+                ? <div className="pf-3d"><NativeSchemeViewer height="100%" onFailure={() => setNoCity(bbl)}
+                    scheme={{ bbl, use: rec!.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec!.yearBuilt, stands: true }}
+                    leases={{ ...laid, all: !bare, pick: pickKey(pick), hotSink }} /></div>
                 : can3d && show !== "diagram"
                 ? <BuildingViewer f={f} lens={lens} asOf={asOf} pick={pick} leases={show === "leases"} hotSink={hotSink} onFail={() => setNo3d(bbl)} />
                 : <Cutaway f={f} lens={lens} asOf={asOf} pick={pick} />}
-              {!(can3d && asCity) && <div className="pf-legend">
+              {!(can3d && bare) && <div className="pf-legend">
                 {legendFor(lens, uses).map((l) => <span key={l.label}><i style={{ background: l.color }} />{l.label}</span>)}
                 {f.vac.some((v) => v.vacant > 0.5) && <span><i className="pf-lg-vacant" />empty</span>}
                 {f.vac.some((v) => v.turning > 0.5) && <span><i className="pf-lg-turning" />being made ready</span>}

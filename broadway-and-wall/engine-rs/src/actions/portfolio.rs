@@ -145,18 +145,29 @@ fn reprice_portfolio(s: &mut GameState, ask: f64) -> Outcome {
     said("Repriced.")
 }
 
-/// portfolio.ts counterPortfolio(s, price): inside the bidder's limit it splits the difference; past it, a no
+/// The bid a decision is about: the bidder named, or the best one where nobody is.
+fn bid_of(s: &GameState, who: &str) -> Result<(usize, PortfolioSaleBidsItem), String> {
+    let bids = s.portfolioSale.as_ref().map(|ps| ps.bids.as_slice()).unwrap_or_default();
+    if bids.is_empty() { return Err("There is no live bid.".into()); }
+    if who.is_empty() { return Ok((0, bids[0].clone())); }
+    bids.iter().position(|b| b.name == who).map(|i| (i, bids[i].clone())).ok_or_else(|| format!("{who} is no longer bidding for the package."))
+}
+
+/// portfolio.ts counterPortfolio(s, price, who): inside the bidder's limit it splits the difference; past it, a no
 /// (its bid stands, final) or, a limit's room again past it, a goodbye.
-fn counter_portfolio(s: &mut GameState, price: f64) -> Outcome {
-    let Some(best) = s.portfolioSale.as_ref().and_then(|ps| ps.bids.first()).cloned() else { return Outcome::err("Nothing to answer.") };
+fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
+    let (at, best) = match bid_of(s, who) { Ok(x) => x, Err(e) => return Outcome::err(e) };
     if best.countered == Some(true) { return Outcome::err("Already countered once."); }
     let stretch = price / max(1.0, best.price.0);
     if stretch <= 1.005 { return Outcome::err("That is their final price. Accept or decline."); }
-    s.portfolioSale.as_mut().unwrap().bids[0].countered = Some(true);
+    s.portfolioSale.as_mut().unwrap().bids[at].countered = Some(true);
     let limit = best.limit.map_or(1.11, |v| v.0);
     if stretch <= limit {
         let meet = round(best.price.0 + (price - best.price.0) * rrange(s, 0.45, 0.9));
-        s.portfolioSale.as_mut().unwrap().bids[0].price = JsNum(meet);
+        let bids = &mut s.portfolioSale.as_mut().unwrap().bids;
+        bids[at].price = JsNum(meet);
+        // a raise can put it ahead of the others: highest first, as each month leaves them
+        crate::month::firmops::js_sort_by(bids, |a, b| b.price.0 - a.price.0);
         news(s, NewsItemKind::Deal, format!("{} raised its package bid to {}. Final.", best.name, money(meet)));
         return said("Bid raised.");
     }
@@ -170,13 +181,13 @@ fn counter_portfolio(s: &mut GameState, price: f64) -> Outcome {
     said("Bidder walked.")
 }
 
-/// portfolio.ts acceptPortfolioBid(s, parcels): the best live indication closes. Every deed settles on its own leg of
+/// portfolio.ts acceptPortfolioBid(s, parcels, who): the bid named closes (the best, where none is). Every deed settles on its own leg of
 /// the one price (portfolioSettlement): its payoffs, its fees, its deposits, its exit and its comp; the pool repaid
 /// where it falls through its floor; the sponsor's gain into a 1031 (the fund's taxed at the close); and the deeds
 /// land in the buyer's book on its equity and acquisition mortgages written deed by deed (rivalDebt.financePackage).
-fn accept_portfolio_bid(s: &mut GameState, p: &P) -> Outcome {
-    let Some(ps) = s.portfolioSale.clone() else { return Outcome::err("There is no live bid.") };
-    let Some(bid) = ps.bids.first().cloned() else { return Outcome::err("There is no live bid.") };
+fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
+    let bid = match bid_of(s, who) { Ok((_, b)) => b, Err(e) => return Outcome::err(e) };
+    let ps = s.portfolioSale.clone().unwrap();
     if s.month.0 > bid.expiresM.0 { return Outcome::err("That bid has expired."); }
     let firm0 = match &bid.firmId {
         Some(id) => s.rivals.iter().position(|r| &r.id == id),
@@ -467,6 +478,9 @@ fn portfolio_quote_json(s: &GameState, p: &P, bbls: &[String], ask: Option<f64>)
 fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64) -> Value {
     let mut w = s.clone();
     let st = portfolio_settlement(&mut w, p, bbls, price);
+    let to_fund = st.legs.first().is_some_and(|l| on_fund_book(s, &l.bbl));
+    // the fund hands its own tenants' deposits over; the brokers' bills on its deeds are yours (Proceeds leaves both out)
+    let deposits = |l: &Leg| if to_fund { s.holdings.get(&l.bbl).map_or(0.0, |h| crate::month::sale::deposits_handed(s, h)) } else { l.p.deposits };
     let mut snap = TownSnap::new(s, p);
     let legs: Vec<Value> = st.legs.iter().map(|l| {
         let rec = lots::resolve_rec(p, s, &mut snap, &l.bbl);
@@ -475,14 +489,17 @@ fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64) 
             "cls": rec.as_ref().map_or_else(|| Value::from("—"), |r| serde_json::to_value(r.class).unwrap_or(Value::Null)),
             "mark": jn(l.mark), "price": jn(l.price), "net": jn(x.net), "gain": jn(x.gain), "tax": jn(x.tax), "kick": jn(x.kick),
             "breakFee": jn(x.break_fee), "release": jn(x.release), "loanPayoff": jn(x.loan_payoff), "toSeller": jn(x.to_seller),
-            "partner": jn(x.partner), "investors": jn(x.investors), "forgiven": jn(x.forgiven) })
+            "partner": jn(x.partner), "investors": jn(x.investors), "forgiven": jn(x.forgiven), "deposits": jn(deposits(l)), "bills": jn(x.bills) })
     }).collect();
     let sum = |f: &dyn Fn(&Proceeds) -> f64| st.legs.iter().fold(0.0, |a, l| a + f(&l.p));
-    let to_seller = sum(&|x| x.to_seller);
-    let to_fund = st.legs.first().is_some_and(|l| on_fund_book(s, &l.bbl));
+    let (to_seller, investors, bills) = (sum(&|x| x.to_seller), sum(&|x| x.investors), sum(&|x| x.bills));
+    let handed = st.legs.iter().fold(0.0, |a, l| a + deposits(l));
+    // as a single building's (sale.rs seller_cash_at_close): what is left once everyone the closing pays has been paid.
+    // The tax on a fund's gain and what is left of your facility are paid from your own account, not the fund's
+    let net = to_seller - investors - handed - bills - if to_fund { 0.0 } else { st.facility_due };
     serde_json::json!({ "legs": legs, "totalMark": jn(st.total_mark), "price": jn(price), "loanPayoff": jn(sum(&|x| x.loan_payoff)),
         "kick": jn(sum(&|x| x.kick)), "breakFee": jn(sum(&|x| x.break_fee)), "release": jn(st.release), "tax": jn(st.tax), "toSeller": jn(to_seller),
-        "facilityDue": jn(st.facility_due), "netToYou": jn(to_seller - (if to_fund { st.tax } else { 0.0 }) - st.facility_due), "toFund": to_fund })
+        "investors": jn(investors), "deposits": jn(handed), "bills": jn(bills), "facilityDue": jn(st.facility_due), "netToYou": jn(net), "toFund": to_fund })
 }
 
 /// portfoliosale.ts streetBookStats(s, parcels, p): what a buyer underwrites opening a street or REO book — each
@@ -555,8 +572,8 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // portfolio.ts delistPortfolio(s): the process ended, whatever it was
         "delistPortfolio" => { s.portfolioSale = None; Outcome::ok() }
         "repricePortfolio" => reprice_portfolio(s, num(a, 0)),
-        "counterPortfolio" => counter_portfolio(s, num(a, 0)),
-        "acceptPortfolioBid" => lots::with_parcels(|p| accept_portfolio_bid(s, p)),
+        "counterPortfolio" => counter_portfolio(s, num(a, 0), &super::text(a, 1)),
+        "acceptPortfolioBid" => { let who = super::text(a, 0); lots::with_parcels(|p| accept_portfolio_bid(s, p, &who)) }
         "listStreetPortfolio" => { let (b, ask) = (bbls(a), arg(a, 1).as_f64()); in_place(lots::with_parcels(|p| list_street_portfolio(s, p, &b, ask))) }
         "buyPortfolio" => { let id = super::text(a, 0); let px = arg(a, 1).as_f64(); lots::with_parcels(|p| buy_portfolio(s, p, &id, px)) }
         "offerStreetBook" => { let (id, px) = (super::text(a, 0), num(a, 1)); lots::with_parcels(|p| offer_street_book(s, p, &id, px)) }
@@ -579,4 +596,50 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "withdrawPortfolio" => { let id = super::text(a, 0); withdraw_portfolio(s, &id); in_place(Outcome::ok()) }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A package with three bids, each good for ten per cent more.
+    fn three_bids() -> GameState {
+        let mut s = crate::creation::open_game(42.0, 100.0, None, None, None).unwrap();
+        let bid = |name: &str, price: f64| json!({ "name": name, "price": price, "expiresM": 3, "firmId": name, "limit": 1.10 });
+        s.portfolioSale = Some(serde_json::from_value(json!({
+            "bbls": ["A", "B"], "ask": 12_000_000, "listedM": 0, "sumOfParts": 12_000_000,
+            "bids": [bid("First", 10_000_000.0), bid("Second", 9_900_000.0), bid("Third", 9_000_000.0)]
+        })).unwrap());
+        s
+    }
+    fn act(s: &mut GameState, name: &str, args: Value) -> Option<String> { run(name, s, args.as_array().unwrap()).unwrap().err }
+    fn bids(s: &GameState) -> Vec<(String, f64, bool)> {
+        s.portfolioSale.as_ref().unwrap().bids.iter().map(|b| (b.name.clone(), b.price.0, b.countered == Some(true))).collect()
+    }
+
+    #[test]
+    fn a_counter_answers_the_bidder_it_names() {
+        let mut s = three_bids();
+        assert_eq!(act(&mut s, "counterPortfolio", json!([10_890_000, "Second"])), None);
+        let b = bids(&s);
+        // it came up past the best bid, so it now leads; nobody else moved
+        assert!(b[0].0 == "Second" && b[0].1 > 10_000_000.0 && b[0].1 < 10_890_000.0 && b[0].2, "{b:?}");
+        assert_eq!(b[1..], [("First".into(), 10_000_000.0, false), ("Third".into(), 9_000_000.0, false)]);
+        assert!(act(&mut s, "counterPortfolio", json!([11_500_000, "Second"])).is_some(), "one counter each");
+        // far past its limit: that one leaves, the others stay
+        assert_eq!(act(&mut s, "counterPortfolio", json!([12_000_000, "Third"])), None);
+        assert_eq!(bids(&s).iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), ["Second", "First"]);
+        assert!(act(&mut s, "counterPortfolio", json!([10_000_000, "Third"])).is_some());
+        assert_eq!(bids(&s).len(), 2);
+    }
+
+    #[test]
+    fn a_counter_that_names_nobody_answers_the_best_bid() {
+        let (mut a, mut b) = (three_bids(), three_bids());
+        assert_eq!(act(&mut a, "counterPortfolio", json!([10_500_000])), None);
+        assert_eq!(act(&mut b, "counterPortfolio", json!([10_500_000, "First"])), None);
+        assert_eq!(bids(&a), bids(&b));
+        assert!(bids(&a)[0].1 > 10_000_000.0);
+    }
 }

@@ -486,8 +486,9 @@ interface AppState {
   serviceWorkout: (bbl: string, on: boolean) => void;
   sellPortfolio: (bbls: string[], ask: number) => void;
   repricePortfolioSale: (ask: number) => void;
-  counterPortfolioBid: (price: number) => void;
-  acceptPortfolio: () => void;
+  /** `who` is the bidder, by name: a place in the list may be someone else's by the time it is answered. */
+  counterPortfolioBid: (price: number, who: string) => void;
+  acceptPortfolio: (who: string) => void;
   pullPortfolio: () => void;
   askForbearance: (bbl: string) => void;
   takeNote: (id: string) => void;
@@ -2407,24 +2408,24 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  counterPortfolioBid: async (price) => {
+  counterPortfolioBid: async (price, who) => {
     const { game } = get();
     if (!game) return;
-    const r = await runNow(counterPortfolio, [game, price]);
+    const r = await runNow(counterPortfolio, [game, price, who]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const was = game.portfolioSale?.bids ?? [], now = r.s.portfolioSale?.bids ?? [];
-    const raised = now.find((b) => (was.find((x) => x.name === b.name)?.price ?? b.price) < b.price);
-    if (raised) toast(`${raised.name} came up to ${usdShort(raised.price)}. That is its last price.`);
-    else if (now.length < was.length) toast("The buyer walked away. The package is still for sale.", "err");
-    else toast("The buyer will not go higher. Its bid stands.");
+    const of = (g: GameState) => g.portfolioSale?.bids?.find((b) => b.name === who);
+    const was = of(game), now = of(r.s);
+    if (!now) toast(`${who} walked away. The package is still for sale.`, "err");
+    else if (was && now.price > was.price) toast(`${who} came up to ${usdShort(now.price)}. That is its last price.`);
+    else toast(`${who} will not go higher. Its bid of ${usdShort(now.price)} stands.`);
     void persist(r.s);
   },
 
-  acceptPortfolio: async () => {
+  acceptPortfolio: async (who) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const r = await runNow(acceptPortfolioBid, [game, parcels]);
+    const r = await runNow(acceptPortfolioBid, [game, parcels, who]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Package sold.${moneyMoved(game, r.s)}`);

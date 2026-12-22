@@ -108,6 +108,7 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
       ok("the vehicle receives the proceeds net of deposits, and pays no entity tax",
         dFund > 0 && Math.abs(dFund - (book.toSeller - fund.reduce((a2, b) => a2 + E.depositsOn(g.holdings[b]), 0))) < 2,
         `Δfund ${M(dFund)} vs settlement ${M(book.toSeller)}`);
+      ok("what the card says reaches the fund is what reaches it", Math.abs(dFund - book.netToYou) < 2, `Δfund ${M(dFund)} vs card ${M(book.netToYou)}`);
       // The sponsor's share moves only by what the waterfall says it owns of
       // the vehicle — the bundle discount, costs and tax are shared.
       ok("net worth does not jump on the LPs' sale", Math.abs(nw1 - nw0) / Math.max(1, Math.abs(nw0)) < 0.01,

@@ -972,10 +972,13 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             return ret(&(added, recs));
         }
         // economy.ts migrateEconomy: a save from before the 68 industries reopens its books in TypeScript (save.ts's
-        // migrations stay there); a current game has nothing to migrate
-        "migrateEconomy" => if s.economy.as_ref().is_some_and(|e| !e.rpc.is_empty() && e.rpc.len() != economy::N_IND) {
-            panic!("not ported: economy.ts migrateEconomy on a save from before the 68 industries (it migrates in TypeScript)");
-        },
+        // migrations stay there); then a trade's sales, counted by wages in a save from before 2026-12-22
+        "migrateEconomy" => {
+            if s.economy.as_ref().is_some_and(|e| !e.rpc.is_empty() && e.rpc.len() != economy::N_IND) {
+                panic!("not ported: economy.ts migrateEconomy on a save from before the 68 industries (it migrates in TypeScript)");
+            }
+            market::sales_by_cpi(s);
+        }
         // holderIds.ts migrateHolderIds: the guard (a save before holder ids v2 migrates in TypeScript)
         "migrateHolderIds" => if let Err(e) = crate::creation::first::migrate_holder_ids(s) { panic!("not ported: {e}"); },
         // owners.ts registerMix, kept once read (`s.registerMix ??= registerMix(s, parcels)`)

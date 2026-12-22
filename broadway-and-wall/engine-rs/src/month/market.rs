@@ -2,7 +2,7 @@
 use crate::fmath::{log, pow};
 use crate::fmt::to_fixed;
 use crate::jsnum::{max, min};
-use crate::state::types::{Econ, EconIndustryPhaseEntry, EconRumoredPhase, FirmBook, GameState, MarketPhase, NewsItem, NewsItemKind};
+use crate::state::types::{Econ, EconIndustryPhaseEntry, EconRumoredPhase, FirmBook, GameState, MarketPhase, NewsItem, NewsItemKind, Tenant};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::appr::{js_num, BUILT_CLASSES};
 use super::tables::{self, AGGLOM, CREDIT_SHUT, CYCLE_PHASE_MIN_M, CYCLE_WIN_M, INDUSTRY_LABEL, INDUSTRY_VOL, MOM_UNITS, PKG_EASE, RECESSION_DEPTH, RENT_BASE, RUMORS, SECTORS, WAGE_SHARE};
@@ -107,6 +107,26 @@ pub fn location_cost(e: &mut Econ) -> f64 {
 pub fn unshift_news(s: &mut GameState, item: NewsItem) {
     s.news.insert(0, item);
     s.news.truncate(120);
+}
+
+/// A save from when a trade's sales were counted by wages (month/economy.rs economy_to_engine): what each trade sells a
+/// head now and what each firm sold a head when its books opened move to the count by prices, both at once, so no firm's
+/// sales and no rent it can pay steps in the month the count changed.
+pub fn sales_by_cpi(s: &mut GameState) {
+    let Some(a) = s.econ.revAnchor.as_mut().filter(|a| a.byCpi != Some(true)) else { return };
+    a.byCpi = Some(true);
+    let (cpi, cpi0, w, w0) = (s.econ.cpi.map_or(1.0, |v| v.0), a.cpi.0, s.econ.wageIdx.map_or(1.0, |v| v.0), s.economy.as_ref().map_or(1.0, |x| x.w0.0));
+    let k = (w / max(1e-6, w0)) * (cpi0 / max(1e-6, cpi));
+    if let Some(p) = a.prod.as_mut() { p.0.iter_mut().for_each(|(_, v)| v.0 *= k); }
+    if let Some(b) = s.econ.firmBooks.as_mut() { b.0.iter_mut().for_each(|(_, b)| b.sales.0 *= k); }
+    if let Some(d) = s.econ.eco.as_mut().and_then(|d| d.trade.as_mut()) { d.0.iter_mut().for_each(|(_, d)| d.sales.0 *= k); }
+    let turn = |t: &mut Tenant| if let Some(f) = t.fin.as_mut() { f.prod0.0 *= k; };
+    if let Some(r) = s.econ.streetRolls.as_mut() { r.0.iter_mut().for_each(|(_, r)| r.t.iter_mut().for_each(turn)); }
+    if let Some(h) = s.econ.heldTenants.as_mut() { h.0.iter_mut().for_each(|(_, h)| h.iter_mut().for_each(turn)); }
+    s.holdings.0.iter_mut().for_each(|(_, h)| h.tenants.iter_mut().for_each(turn));
+    s.econ.seekers.iter_mut().flatten().filter_map(|x| x.t.as_mut()).for_each(turn);
+    s.listings.iter_mut().filter_map(|l| l.roll.as_mut()).flatten().for_each(turn);
+    s.approaches.0.iter_mut().filter_map(|(_, a)| a.roll.as_mut()).flatten().for_each(turn);
 }
 
 /// tickIndustryCycle (market.ts): the trades, read off the industries.

@@ -148,6 +148,7 @@ export declare function revAnchor(e: Econ): {
     rent: Partial<Record<string, number>>;
     eff?: Partial<Record<string, number>>;
     prod?: Partial<Record<string, number>>;
+    byCpi?: boolean;
 };
 /**
  * WHAT A FIRM'S TRADE CAN PAY FOR SPACE NOW, AGAINST WHAT THE MARKET ASKS

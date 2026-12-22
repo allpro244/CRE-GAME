@@ -2176,6 +2176,7 @@ pub struct EconRevAnchor {
     pub rent: JsMap<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub eff: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub prod: Option<JsMap<JsNum>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub byCpi: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

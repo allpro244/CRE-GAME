@@ -3000,6 +3000,8 @@ export interface Econ {
         rent: Partial<Record<string, number>>;
         eff?: Partial<Record<string, number>>;
         prod?: Partial<Record<string, number>>;
+        /** sales per head are counted in the opening's prices; a save without it counted them by wages (month/market.rs sales_by_cpi moves it over once) */
+        byCpi?: boolean;
     };
     /** The street's let space, rentable space and unhoused seekers' wants by class, this month (streetRolls.ts). */
     streetSpace?: Partial<Record<BuiltClass, {

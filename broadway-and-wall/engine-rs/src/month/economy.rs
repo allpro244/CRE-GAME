@@ -918,8 +918,11 @@ pub fn economy_to_engine(s: &mut GameState) {
             d.emp = Some(emp.clone());
             d.empPrev = Some(E.empPrev.as_ref().unwrap_or(emp).clone());
             d.target = Some(emp.iter().enumerate().map(|(i, v)| JsNum(v.0 * E.sigma.as_ref().and_then(|a| a.get(i)).map_or(0.0, |x| x.0))).collect());
-            let w0 = E.w0.0;
-            let real = (if w0 != 0.0 && !w0.is_nan() { w0 } else { 1.0 }) / max(1e-6, opt(s.econ.wageIdx, 1.0));
+            // what a trade sells is counted in the opening's prices: everyone who reads it carries it to today's by the town's
+            // prices (tenant.rs, leasereads.rs), so it is taken out of today's by the same ones. It was taken out by wages,
+            // which lost every gain in what a worker sells to the pay that went with it.
+            let cpi = opt(s.econ.cpi, 1.0);
+            let real = s.econ.revAnchor.as_ref().map_or(cpi, |a| a.cpi.0) / max(1e-6, cpi);
             let F = &E.f;
             let (mut rev, mut ebitda) = (vec![0.0; N], vec![0.0; N]);
             for n in 0..slot_n(&E.L) { let i = ix(F.ind.get(n)); rev[i] += F.rev.get(n); ebitda[i] += F.ebitda.get(n); }

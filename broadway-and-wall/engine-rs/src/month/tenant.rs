@@ -97,7 +97,7 @@ pub fn rev_anchor(e: &mut Econ) -> &mut EconRevAnchor {
             if let Some(v) = ri(k) { rent.set(k, v); }
             if let Some(v) = e.effRentIdx.as_ref().and_then(|m| m.get(k).copied()).or(ri(k)) { eff.set(k, v); }
         }
-        e.revAnchor = Some(EconRevAnchor { cpi: JsNum(e.cpi.map_or(1.0, |v| v.0)), rent, eff: Some(eff), prod: None });
+        e.revAnchor = Some(EconRevAnchor { cpi: JsNum(e.cpi.map_or(1.0, |v| v.0)), rent, eff: Some(eff), prod: None, byCpi: Some(true) });
     }
     e.revAnchor.as_mut().unwrap()
 }

@@ -131,6 +131,11 @@ export function Lever({ label, value, sub, tone, open, onToggle, off, children }
   );
 }
 
+/** Why a button that costs money is off: the engine takes it from cash, then the line of credit. */
+export function Short({ need, have }: { need: number; have: number }) {
+  return need > have ? <div className="pf-lever-text pf-bad">It needs {usd(need)}; you have {usd(have)} in cash and on the line of credit.</div> : null;
+}
+
 export function Acts({ children }: { children: ReactNode }) {
   return <div className="pf-lever-acts">{children}</div>;
 }
@@ -389,8 +394,9 @@ function specLeg(f: FileRead) {
     .sort((a, b) => b.free - a.free)[0];
 }
 
-function SpecLever({ f, game }: P) {
+function SpecLever({ f, game, parcels }: P) {
   useNativeReads();
+  const purse = spendable(game, parcels).total;
   const { rec, h, bbl } = f;
   const spec = h.specSuites;
   const leg = specLeg(f);
@@ -418,8 +424,9 @@ function SpecLever({ f, game }: P) {
       </div>
       <Effect rows={[{ k: "Cost now", a: "nothing", b: usd(q.cost), tone: "bad" }, { k: "Ready to move in", a: "no", b: monthLabel(q.readyM) }]}
         note="Finished space draws about twice the tours and about 5% more rent, with little fit-out left to pay. If it does not let, the money is spent all the same." />
+      <Short need={q.cost} have={purse} />
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().prebuild(bbl, leg.u, q.sf)}>Pre-build {sf(q.sf)} · {usd(q.cost)}</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={q.cost > purse} onClick={() => useStore.getState().prebuild(bbl, leg.u, q.sf)}>Pre-build {sf(q.sf)} · {usd(q.cost)}</button>
       </Acts>
     </>
   );
@@ -446,8 +453,9 @@ function FloorsLever({ f, game }: P) {
   );
 }
 
-function RenewLever({ f, game }: P) {
+function RenewLever({ f, game, parcels }: P) {
   useNativeReads();
+  const purse = spendable(game, parcels).total;
   const { h, bbl } = f;
   const rows = f.tenants.filter((x) => x.extend).sort((a, b) => (b.extend!.current - b.extend!.market) - (a.extend!.current - a.extend!.market));
   const w0 = walt(h, game.month);
@@ -461,8 +469,9 @@ function RenewLever({ f, game }: P) {
             <div className="pf-renew" key={x.idx} data-k={`t${x.idx}`}>
               <div className="pf-renew-top">
                 <b>{x.t.name}</b>
-                <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().extendLease(bbl, x.idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
+                <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > purse} onClick={() => useStore.getState().extendLease(bbl, x.idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
               </div>
+              <Short need={e.cost} have={purse} />
               <div className="pf-fx pf-fx-tight">
                 <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>→</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
                 <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>→</i><b>{monthLabel(e.newEndM)}</b></div>
@@ -664,8 +673,9 @@ function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
   );
 }
 
-export function WorksLever({ f, game }: P) {
+export function WorksLever({ f, game, parcels }: P) {
   useNativeReads();
+  const purse = spendable(game, parcels).total;
   const { rec, h, bbl } = f;
   // the grade each part would be replaced at: like for like unless picked (PR 14)
   const [pick, setPick] = useState<Record<string, number>>({});
@@ -679,7 +689,7 @@ export function WorksLever({ f, game }: P) {
         const cost = programCost(rec, game, p, other);
         const bits: string[] = [];
         if (e.rentPct >= 0.005) bits.push(`rent +${(e.rentPct * 100).toFixed(0)}%`);
-        if (e.opexPct <= -0.005) bits.push(`operating cost ${(e.opexPct * 100).toFixed(0)}%`);
+        if (e.opexPct <= -0.005) bits.push(`operating cost −${(-e.opexPct * 100).toFixed(0)}%`);
         const isNew = other === undefined && e.partTo - e.partFrom < 0.005;
         const what = isNew ? "as good as new" : bits.length ? bits.join(", ") : "little more rent at this building's age";
         const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
@@ -689,6 +699,7 @@ export function WorksLever({ f, game }: P) {
               <b>{p.label}</b>
               <span>its condition {Math.round(e.partBefore)} → {Math.round(e.partAfter)} · {due} · {what} · building condition {Math.round(e.buildingBefore)} → {Math.round(e.buildingAfter)} · {p.months} months</span>
               {e.state === "fresh" && <span title="Today's price grown with expected inflation, then discounted back to today. An estimate for planning.">Waiting until it is due would cost {usd(e.duePV)} in today's money</span>}
+              {e.state !== "running" && !isNew && !h.program && cost > purse && <span className="pf-bad">You have {usd(purse)} in cash and on the line of credit.</span>}
               {e.state !== "running" && (
                 <span className="pf-grade-pick" title="Replace like for like, or one grade up or down. The grade sets what it costs, how long it lasts and what a buyer thinks of it.">
                   {grades.map((x) => (
@@ -700,7 +711,7 @@ export function WorksLever({ f, game }: P) {
             </div>
             {e.state === "running" ? <em>{h.program?.id === p.id ? `under way to ${monthLabel(h.program.untilM)}` : "Checking schedule…"}</em>
               : isNew ? <em className="pf-good">new</em>
-              : <button type="button" className={"btn btn-sm" + (e.state === "due" ? " btn-buy" : "")} disabled={!!h.program} title={h.program ? "One job at a time" : e.state === "due" ? "Past its life: replacing it now" : "Replacing it before it falls due"}
+              : <button type="button" className={"btn btn-sm" + (e.state === "due" ? " btn-buy" : "")} disabled={!!h.program || cost > purse} title={h.program ? "One job at a time" : cost > purse ? `You have ${usd(purse)} in cash and on the line of credit` : e.state === "due" ? "Past its life: replacing it now" : "Replacing it before it falls due"}
                   onClick={() => useStore.getState().program(bbl, p.id, other)}>{other === undefined ? "Replace" : `Replace as ${grades.find((x) => x.spec === other)!.label}`} · {usd(cost)}</button>}
           </div>
         );

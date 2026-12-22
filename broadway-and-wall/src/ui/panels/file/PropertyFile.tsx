@@ -49,6 +49,7 @@ import { supportableOcc } from "@/iface/gen/absorption";
 import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
 import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
 import { usd, sf, cover } from "@/ui/format";
+import { fundableNow } from "@/iface/gen/credit";
 import { moneyInJob, returnsSoFar } from "@/ui/deedMarks";
 import { Gloss } from "@/ui/Glossary";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
@@ -57,7 +58,7 @@ import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead, occTitle, } from "@/ui/panels/shared";
 import { readFile, samePick, outlookLine, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
-import { Bench } from "./Bench";
+import { Bench, Short } from "./Bench";
 import { StudioCtx, useStudio, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
 import { SaidDidStrip } from "./SaidDid";
@@ -729,6 +730,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
   }
   if (pick?.kind === "flats" && f.flats) return <FlatsCard f={f} game={game} back={back} onBench={onBench} />;
   const urgent = f.moves.filter((m) => m.tone === "urgent").length;
+  const purse = fundableNow(game, parcels);
   const onJob = !!game.developments[f.bbl];
   // AN ANSWER IS OPEN: the levers that move it, in place of the list
   if (bench !== "todo") {
@@ -753,16 +755,18 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
       {f.moves.length === 0 && <div className="pf-dim pf-quiet">Nothing here needs you this month.</div>}
       <div className="pf-moves">
         {f.moves.map((m) => {
-          const cash = m.act.kind === "appeal" && game.cash < m.act.fee;
+          // an appeal is paid from cash alone; a commission from cash, then the line of credit
+          const cash = m.act.kind === "appeal" ? game.cash < m.act.fee : m.act.kind === "extend" && m.act.cost > purse;
           return (
             <div key={m.key} className={`pf-move pf-move-${m.tone}`}>
               <div className="pf-move-text">
                 <div className="pf-move-verb">{m.verb}</div>
                 <div className="pf-move-line">{m.line}</div>
                 {m.why && <div className="pf-move-why">{m.why}</div>}
+                {cash && <div className="pf-move-why pf-bad">You have {m.act.kind === "appeal" ? `${usd(game.cash)} in cash` : `${usd(purse)} in cash and on the line of credit`}.</div>}
               </div>
               <button type="button" className={"btn btn-sm" + (m.tone === "urgent" ? " btn-buy" : "")} disabled={cash}
-                title={cash ? `Cash ${usd(game.cash)} is short of the fee` : m.act.kind === "extend" ? m.act.title : undefined}
+                title={m.act.kind === "extend" ? m.act.title : undefined}
                 onClick={() => doMove(m)}>{m.act.label}</button>
             </div>
           );
@@ -842,7 +846,8 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
             <b title="Also called blend and extend: a longer lease signed now, at a rent between today's and the market.">Extend early.</b> They would stay {longFor(e.addM)} more, to {monthLabel(e.newEndM)}, at {psf2(e.newRent)}/sf{Math.abs(e.newRent - e.current) < 0.005 ? ", the rent they pay now" : ` (now ${psf2(e.current)})`}.
             <span className="pf-dim"> {extendRead(e)} Commission {usd(e.cost)}, paid now.</span>
           </div>
-          <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
+          <Short need={e.cost} have={fundableNow(game, parcels)} />
+          <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels)} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend to {monthLabel(e.newEndM)} · {usd(e.cost)}</button>
         </div>
       ) : (
         <div className="pf-dim pf-tipline">An early extension can be offered with between nine months and six years left on the lease.</div>

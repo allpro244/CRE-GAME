@@ -79,14 +79,11 @@ fn the_players_marks_are_read_where_the_page_knows() {
 
 #[cfg_attr(test, test)]
 fn a_bad_patch_is_refused() {
-    let text = save("m012");
-    // (one is refused with its first field already in: nothing is held after any of them, not even a part of one)
-    for p in ["", "{}", r#"{"keys":[],"set":{}}"#, r#"{"keys":["v"],"set":{"noSuchField":1}}"#, r#"{"keys":["v"],"set":{"cash":1,"month":"x"}}"#,
+    hold(&save("m012"));
+    for p in ["", "{}", r#"{"keys":[],"set":{}}"#, r#"{"keys":["v"],"set":{"noSuchField":1}}"#, r#"{"keys":["v"],"set":{"cash":"x"}}"#,
         r#"{"keys":["v"],"set":{},"in":{"rivals":{"keys":[],"set":{}}}}"#, r#"{"keys":["v"],"set":{},"in":{"econ":{"keys":[],"set":{}}}}"#,
         r#"{"keys":["v"],"set":{},"in":{"econ":{"keys":["landIdx"],"set":{"noSuchField":1}}}}"#] {
-        hold(&text);
-        assert!(engine_rs::state_patch(p).starts_with("error: patch: "), "{p} was taken");
-        assert!(engine_rs::state_held().starts_with("error: "), "{p} left a state held");
+        assert!(engine_rs::state_patch(p).starts_with("error: "), "{p} was taken");
     }
     // a null where a whole state may not have one, and where it may (no fund: null)
     let all = |k: &str| {

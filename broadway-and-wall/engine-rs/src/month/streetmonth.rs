@@ -1317,8 +1317,14 @@ fn tick_firms(s: &mut GameState, p: &P) {
             pick_w = (0..n_ind).map(|i| if floor_of(i) == ks { fh[i].0 } else { 0.0 }).collect();
         } }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
-        let mut guard = 0;
-        while guard < 60 && form > 0.0 {
+        // A STAND-IN FOR ECONOMY'S FIX. The stop at 60 new firms a use a month is a rail: it binds in Great City's opening
+        // and on the handmade Manhattan it held whole uses empty (73% of its offices opened vacant). Economy's branch
+        // removes it for every town and moves rents in towns people play today, so it waits for the owner. Until then the
+        // stop stays where it was in every generated town (the largest of 58 dealt has 6,507 lots) and a map past 10,000
+        // lots has none: its firms form until the floor they want is taken. Delete this with Economy's fix.
+        let stop = if s.totalLots.0 > 10_000.0 { u32::MAX } else { 60 };
+        let mut guard = 0u32;
+        while guard < stop && form > 0.0 {
             guard += 1;
             let mut u = draws::rng(s) * cap_all;
             let mut q = 50.0;

@@ -13,8 +13,7 @@ import Sounds from "@/ui/Sounds";
 import RunRecorder from "@/ui/RunRecords";
 import DeliveryCeremony from "@/ui/DeliveryCeremony";
 import PrimerOffer from "@/ui/PrimerOffer";
-import { useStore } from "@/state/store";
-import { openPage } from "@/state/pageBack";
+import { bootMenu, useStore } from "@/state/store";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
 import ReadsBoundary from "@/ui/ReadsBoundary";
@@ -65,7 +64,7 @@ export default function App() {
     return Math.max(0, n - 1);
   });
   useEffect(() => {
-    void openPage();
+    void bootMenu();
     startGodotBridge();
   }, []);
   // RightPanel (and its keybindings) unmount in photo frame — keep P/Esc here.
@@ -90,7 +89,7 @@ export default function App() {
       {playing && !photoFrame && <ReadsBoundary><TopBar /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapRail /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapControls orbit={orbit} setOrbit={setOrbit} /></ReadsBoundary>}
-      {!photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
+      {playing && !photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
       {!photoFrame && (card === "delivery" || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
       {playing && !photoFrame && <MilestoneFlash />}

@@ -3056,36 +3056,59 @@ pub fn held_with_cuts() -> Result<String, String> { with_held(|s| crate::state::
 /// `{"at": index | null, "ctx": ...}`. The month on the same copy the interface reads, with no crossing.
 pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
-    let stop = with_held(|s| runner::tick_month(s, &mut c, from))?;
+    let lots_cut = |s: &GameState| (s.cutOrder.as_ref().map_or(0, |c| c.len()), s.splits.iter().flatten().filter(|x| x.done == Some(true)).count());
+    let _few = lanes::at_most(c.lanes);
+    let run = with_held(|s| {
+        let was = lots_cut(s);
+        let stop = runner::tick_month(s, &mut c, from);
+        Ok((stop, lots_cut(s) != was))
+    });
     // the month's state goes back to the page as a new object, whose views TypeScript builds afresh
     heldviews::new_hold();
-    Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+    let (stop, cut) = run?;
+    let stop = match stop {
+        Ok(stop) => stop,
+        // a month dropped part-way is no state to read
+        Err(e) => { let_go(); return Err(if cut { format!("{e}, lots cut") } else { e }); }
+    };
+    Ok(format!("{{\"at\":{},\"cut\":{cut},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
 }
+/// The held state goes, unread.
+pub fn let_go() { let s = HELD.with(|h| h.borrow_mut().take()); drop(s); }
 /// A STATE ON ITS WAY FROM ONE ENGINE THREAD TO THE OTHER, under the key the page gave it (state/nativeMonth.ts): the
 /// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
-/// becomes text on the way, so the page posts no 34 MB state twice a month. One waits at a time: another replaces it.
-static PASSED: std::sync::Mutex<Option<(String, GameState)>> = std::sync::Mutex::new(None);
+/// becomes text on the way, so the page posts no 34 MB state twice a month. Two wait at most: the month ahead (or the
+/// state it starts on), and the furthest month of the turn ahead (`on`), which goes when the first is replaced.
+static PASSED: std::sync::Mutex<[Option<(String, GameState)>; 2]> = std::sync::Mutex::new([None, None]);
+fn leave(key: &str, s: GameState, on: bool) {
+    let mut p = PASSED.lock().unwrap();
+    let old = (if on { None } else { p[0].take() }, p[1].take());
+    p[on as usize] = Some((key.to_string(), s));
+    drop(p);
+    drop(old);   // (a state takes a while to free: not while the other thread may be asking)
+}
 /// The held state's JSON; the state itself waits under `key` for the other thread, and is held no longer. `cuts`: its big
 /// fields marked off (state/mod.rs text_with_cuts).
 pub fn pass_json(key: &str, cuts: bool) -> Result<String, String> {
     let s = HELD.with(|h| h.borrow_mut().take()).ok_or("no state held")?;
     let text = if cuts { crate::state::text_with_cuts(&s)? } else { serde_json::to_string(&s).map_err(|e| format!("write: {e}"))? };
-    *PASSED.lock().unwrap() = Some((key.to_string(), s));
+    leave(key, s, false);
     Ok(text)
 }
 /// A copy of the held state waits under `key` for the other thread.
-pub fn lend(key: &str) -> Result<(), String> {
-    let s = with_held(|s| Ok(s.clone()))?;
-    *PASSED.lock().unwrap() = Some((key.to_string(), s));
+pub fn lend(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, false); Ok(()) }
+/// The same, beside the month ahead and not in its place.
+pub fn lend_on(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, true); Ok(()) }
+/// A copy of the state waiting under `key`, held here from now on; the state goes on waiting.
+pub fn copy_passed(key: &str) -> Result<(), String> {
+    let s = PASSED.lock().unwrap().iter().flatten().find(|(k, _)| k == key).map(|(_, s)| s.clone()).ok_or("no such state passed")?;
+    hold_state(s);
     Ok(())
 }
 /// The state waiting under `key`, held here from now on. Only that one: an error where it is gone or another's.
 pub fn take_passed(key: &str) -> Result<(), String> {
-    let mut p = PASSED.lock().unwrap();
-    if !p.as_ref().is_some_and(|(k, _)| k == key) { return Err("no such state passed".into()); }
-    let (_, s) = p.take().unwrap();
-    drop(p);
-    hold_state(s);
+    let s = PASSED.lock().unwrap().iter_mut().find(|x| x.as_ref().is_some_and(|(k, _)| k == key)).and_then(Option::take);
+    hold_state(s.ok_or("no such state passed")?.1);
     Ok(())
 }
 /// The held state's JSON, and it is no longer held.

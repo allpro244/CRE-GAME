@@ -269,7 +269,7 @@ func _frozen(last: int, quiet: int) -> String:
 
 # WHAT THE PLAYER DID, read off the messages the shell gets anyway: names of the engine's calls and lot numbers, nothing
 # typed. A call that only reads, the pointer and the engine's own housekeeping are not acts.
-const HOUSE := ["state_hold", "state_held", "state_release", "state_pass", "state_lend", "state_take", "parcels_load", "adjacency_load", "month_table", "version"]
+const HOUSE := ["state_hold", "state_held", "state_release", "state_pass", "state_lend", "state_take", "state_copy", "state_drop", "month_drop", "state_patch", "parcels_load", "adjacency_load", "month_table", "version"]
 const TOLD := ["sel", "graphics", "display", "lens", "walk", "photo", "phase"]
 
 const CLOCK := "the clock runs"

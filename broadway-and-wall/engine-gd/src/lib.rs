@@ -133,12 +133,15 @@ fn run(j: &Job) -> String {
         "state_release" => engine_rs::state_release(),
         // the two threads' states pass between them without the page (month/mod.rs PASSED)
         "state_pass" => engine_rs::month::pass_json(&j.a, j.b == "cuts").unwrap_or_else(|e| format!("error: {e}")),
-        "state_lend" => engine_rs::month::lend(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default(),
+        "state_lend" => (if j.b == "on" { engine_rs::month::lend_on(&j.a) } else { engine_rs::month::lend(&j.a) }).err().map(|e| format!("error: {e}")).unwrap_or_default(),
+        "state_copy" => { engine_rs::actions::drop_copy(); engine_rs::month::copy_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
+        "state_drop" => { engine_rs::month::let_go(); String::new() }
         "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),
         "iface_act" => engine_rs::iface_act(&j.a, &j.b),
         "month_run_held" => engine_rs::month_run_held(&j.a, j.n),
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
+        "month_drop" => String::new(),   // (submit_raw has done it)
         "month_table" => engine_rs::month_table(),
         "creation_json" => { let (name, args) = j.a.split_once('\u{1}').unwrap_or((&j.a, "[]")); engine_rs::creation_json(name, args, &j.b) }
         #[cfg(test)]
@@ -218,6 +221,12 @@ impl BwEngine {
     fn submit_raw(&self, msg: GString) -> i64 {
         let s = msg.to_string();
         let lane = lane_of(&s);
+        // the months ahead nobody waits for any more stop where they are (month/runner.rs drop_guesses): said to them
+        // here, since a job in their mailbox would be read once they had ended
+        if lane == 1 && s.as_bytes()[..s.len().min(80)].windows(12).any(|w| w == b"\"month_drop\"") {
+            let n = s.split_once("\"a\":\"").and_then(|(_, r)| r.split('"').next()).and_then(|n| n.parse().ok());
+            engine_rs::month::runner::drop_guesses(n.unwrap_or(0));
+        }
         send_on(lane, Job { id: next_id(), call: String::new(), a: s, b: String::new(), n: 0, read: false, raw: true })
     }
     /// How much of a new game's opening is dealt, in thousandths; -1 when none is being dealt (the start screen).
@@ -240,5 +249,28 @@ impl BwEngine {
             out.push(&pair.to_variant());
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_job_the_engine_fails_in_is_answered_and_the_next_one_starts_clean() {
+        let _t = panics::tests::turn();
+        let (tx, rx) = channel::<Job>();
+        let (dtx, done) = channel::<Done>();
+        start_lane(1, rx, dtx, None);
+        let ask = |id: i64, call: &str, raw: bool| {
+            let (call, a) = if raw { (String::new(), serde_json::json!({ "t": "eng", "id": id, "call": call }).to_string()) } else { (call.to_string(), "{\"100\":{}}".to_string()) };
+            tx.send(Job { id, call, a, b: String::new(), n: 0, read: false, raw }).unwrap();
+            done.recv_timeout(std::time::Duration::from_secs(60)).expect("an answer")
+        };
+        assert_eq!(ask(1, "version", false).1, engine_rs::version());
+        let failed = ask(2, "panic", false);
+        assert!(failed.0 == 2 && failed.1.starts_with("error: the engine stopped: on purpose ("), "{}", failed.1);
+        assert_eq!(ask(3, "version", false).1, engine_rs::version());
+        assert!(ask(4, "panic", true).1.contains("the engine stopped: on purpose"));
+        assert!(ask(5, "version", true).1.contains(&engine_rs::version()));
     }
 }

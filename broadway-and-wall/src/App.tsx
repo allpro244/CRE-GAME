@@ -42,15 +42,14 @@ export default function App() {
   // used to arrive stacked on top of each other. They queue now, in the order
   // a principal would read them: the year, the goal, the sale, the building.
   // Each still clears its own state, and the next one shows when it does.
-  // A card that would not draw itself (pop-ups off, the run over) must not
-  // hold the queue either, so the gates here are the cards' own. The year and
-  // the goal are cards the player clicks for, so "Pop-up cards" off, which is
-  // for cards that open by themselves, does not stop them.
+  // A card that would not draw itself (the run over) must not hold the queue
+  // either, so the gate here is the cards' own. "Pop-up cards" off stops a card
+  // from opening by itself (the store decides that, cardsOpen); a card in the
+  // store is one the player asked for.
   const card = useStore((s) => {
     const over = !!s.game?.gameOver;
     return s.yearReviewY !== null && s.yearReviewOpen && !over ? "year"
       : s.goalCard && s.game?.goal ? "goal"
-      : s.popupsOff ? null
       : s.exitCard && !over ? "exit"
       : s.deliveryCeremony ? "delivery"
       : null;
@@ -60,7 +59,7 @@ export default function App() {
   const momentsWaiting = useStore((s) => {
     const over = !!s.game?.gameOver;
     const n = [s.yearReviewY !== null && s.yearReviewOpen && !over, !!(s.goalCard && s.game?.goal),
-      !!(s.exitCard && !over) && !s.popupsOff, !!s.deliveryCeremony && !s.popupsOff].filter(Boolean).length;
+      !!(s.exitCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
     return Math.max(0, n - 1);
   });
   useEffect(() => {

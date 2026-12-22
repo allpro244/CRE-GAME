@@ -6,7 +6,8 @@
  * The TypeScript engine's packing (save.ts packSaveState) went with it; Rust reads both packed and unpacked saves.
  */
 import type { GameState } from "@/shared/types/engine/types";
-import { describeSetup } from "@/shared/setup";
+import { isIronman } from "@/shared/setup";
+import { describeGame } from "@/state/city";
 const DB = "broadway-and-wall";
 const STORE = "saves";
 /**
@@ -24,7 +25,15 @@ const STORE = "saves";
 const META = "meta";
 const DB_VERSION = 2;
 
-export interface SaveMeta { slot: string; month: number; cash: number; savedAt: number; /** The world it was dealt — setup.ts describeSetup. */ setup?: string; sandbox?: boolean }
+export interface SaveMeta {
+  slot: string; month: number; cash: number; savedAt: number;
+  /** The game it is, in a line: size, build-out, cash, what was chosen (city.ts describeGame). */
+  setup?: string; sandbox?: boolean;
+  /** The game has ended. */
+  over?: boolean;
+  /** Which game it is a save of, and whether that game allows named saves. */
+  seed?: number; ironman?: boolean;
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -65,7 +74,8 @@ const tx = <T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
 
 const metaOf = (slot: string, state: GameState, savedAt: number): SaveMeta => ({
   slot, month: state.month, cash: state.cash, savedAt,
-  setup: describeSetup(state.setup) || undefined, sandbox: !!state.setup?.sandbox,
+  setup: describeGame(state), sandbox: !!state.setup?.sandbox,
+  over: !!state.gameOver, seed: state.seed, ironman: isIronman(state),
 });
 
 /** A campaign and its list record, in one transaction. `state` is already packed. */
@@ -113,8 +123,8 @@ export async function listSaves(): Promise<SaveMeta[]> {
     for (const k of keys) {
       const slot = String(k);
       let m = bySlot.get(slot);
-      if (!m) {
-        // a save from before the list records: read it whole this once, and write its record
+      if (!m || m.over === undefined) {
+        // a save from before the list records, or before they said whether the game had ended: read it whole this once, and write its record
         const rec = await tx<{ state: GameState; savedAt: number } | undefined>("readonly", (s) => s.get(k) as IDBRequest<{ state: GameState; savedAt: number } | undefined>);
         if (!rec?.state) continue;
         m = metaOf(slot, rec.state, rec.savedAt);
@@ -182,7 +192,7 @@ export async function importSaveText(text: string, slot: string): Promise<{ slot
       }
       return val;
     });
-  } catch { return { err: "That file is not a save (it would not read)." }; }
+  } catch { return { err: "That file could not be read as a save." }; }
   if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "That file is not a Broadway & Wall save." };
   await txn([STORE, META], "readwrite", (t) => putSave(t, slot, doc.state!, Date.now()));
   return { slot };

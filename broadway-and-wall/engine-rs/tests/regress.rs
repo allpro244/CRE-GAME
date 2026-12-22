@@ -1,7 +1,8 @@
 //! RUST'S OWN REGRESSION GAMES (TS_RETIRE_PLAN.md step 4): each saved state in regress/ is played one month, as the
 //! desktop app plays it (parcels_load, adjacency_load, state_hold, month_run_held with the Month click's prologue,
 //! state_held), and the text it ends on must be the one recorded in regress/expected.json, byte for byte. No
-//! TypeScript is involved. The snapshots were written by tools/rs-regress.mjs only where TypeScript's month agreed.
+//! TypeScript is involved. A difference is a bug until a change is named that was meant to move the months: then record
+//! them again with that name (tools/regress-record.mjs).
 //!
 //!   cargo test --release --features typed-state --test regress
 #![cfg(feature = "typed-state")]
@@ -18,7 +19,7 @@ fn gz(name: &str) -> String {
     s
 }
 
-/// FNV-1a 64 of the text's bytes (tools/rs-regress.mjs computes the same).
+/// FNV-1a 64 of the text's bytes (tools/regress-record.mjs computes the same).
 fn fnv(text: &str) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in text.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }

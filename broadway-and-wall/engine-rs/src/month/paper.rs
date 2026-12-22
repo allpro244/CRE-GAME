@@ -76,6 +76,9 @@ const FILE_COST: f64 = 0.02;
 const FILE_MIN_M: f64 = 9.0;
 const FILE_MAX_M: f64 = 17.0;
 const MAX_OFFERS: usize = 3;
+/// A loan the bank has stopped counting on: ninety days or more behind (T::DEFAULT_DPD_M, the banks' own line for a
+/// nonperforming loan). A watched loan is thinly covered and still paying.
+fn in_default(x: &CityLoan) -> bool { x.arrearsMs.map_or(0.0, |v| v.0) >= super::tables::DEFAULT_DPD_M }
 fn time_disc() -> f64 { crate::fmath::pow(1.13, -14.0 / 12.0) }
 fn rng(s: &mut GameState) -> f64 { super::nation::draw(s, "econ") }
 fn rrange(s: &mut GameState, a: f64, b: f64) -> f64 { a + (b - a) * rng(s) }
@@ -124,6 +127,15 @@ pub fn best_paper_buyer(s: &GameState, town: &Town, rec: &ParcelRecord, bbl: &st
         if w > best_w || (w == best_w && best.is_none_or(|b| r.id < s.rivals[b].id)) { best = Some(i); best_w = w; }
     }
     best
+}
+
+/// An offer comes down with what it sells: the loan paid off, foreclosed on, sold or moved to another lender, and a
+/// defaulted loan whose borrower has caught up.
+pub fn pull_dead_offers(s: &mut GameState) {
+    let Some(mut offers) = s.noteOffers.take() else { return };
+    offers.retain(|o| s.cityLoans.as_ref().and_then(|c| c.get(&o.bbl))
+        .is_some_and(|x| x.lender == o.lender && x.obligorId == o.obligorId && x.heldBy.is_none() && (o.perf == NotePerf::Performing || in_default(x))));
+    s.noteOffers = Some(offers);
 }
 
 /// notes.ts loanToOwnBids: a firm that hunts distress buys an open defaulted loan when the paper is worth the
@@ -210,7 +222,7 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let x = sale[(rng(s) * min(2.0, sale.len() as f64)).floor() as usize].clone();
             let ri = obligor_ix(s, &x.obligorId).unwrap();
             let Some(rec) = Town::new(s, p).rec(s, &x.bbl) else { continue };
-            let performing = x.status.as_str() == "current";
+            let performing = !in_default(&x);
             let id = s.nextNoteId.map_or(1.0, |v| v.0) + 1.0;
             s.nextNoteId = Some(JsNum(id));
             let ask = fixed(note_ask_pct(s, &rec, Some(&s.rivals[ri]), x.balance.0, performing, &l.name), 4);
@@ -233,47 +245,50 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             return;
         }
         let pr = super::firmops::lender_pressure(Some(l));
-        let npl = l.delinquent.0 > 0.028;
-        let perf = !npl && pr > 0.22;
-        if !npl && !perf { continue; }
-        let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; r.failedM.is_none() && !r.bbls.is_empty() && r.aum.map_or(0.0, |v| v.0) > 0.0 }).collect();
-        if live.is_empty() { return; }
-        let pool: Vec<usize> = if npl {
-            live.into_iter().filter(|&i| { let r = &s.rivals[i]; r.stressMs.map_or(0.0, |v| v.0) > 0.0 || r.debt.0 / max(1.0, r.aum.unwrap().0) > 0.62 }).collect()
-        } else { live };
-        if pool.is_empty() { return; }
-        let ri = pool[(rng(s) * pool.len() as f64).floor() as usize];
+        // a bank sells what it holds: a defaulted loan is one of its own, to a firm still in business, that has stopped paying,
+        // and one somebody could buy (a lot, a small balance or a loan already on offer leaves the month to the next)
+        let bad: Vec<(usize, String)> = if l.delinquent.0 > 0.028 {
+            let town = Town::new(s, p);
+            s.cityLoans.as_ref().map_or(Vec::new(), |c| c.0.iter().map(|(_, x)| x)
+                .filter(|x| x.lender == l.name && x.heldBy.is_none() && in_default(x) && x.balance.0 >= 750_000.0
+                    && s.holdings.get(&x.bbl).is_none() && !notes_has(s, &x.bbl) && !offers_has(s, &x.bbl) && !rn_has(s, &x.bbl)
+                    && town.rec(s, &x.bbl).is_some_and(|r| r.class != AssetClass::Land))
+                .filter_map(|x| obligor_ix(s, &x.obligorId).filter(|&i| s.rivals[i].failedM.is_none() && s.rivals[i].bbls.contains(&x.bbl)).map(|i| (i, x.bbl.clone()))).collect())
+        } else { Vec::new() };
+        let performing = bad.is_empty();
+        if performing && !(pr > 0.22) { continue; }
+        let (ri, bbl) = if !performing { bad[(rng(s) * bad.len() as f64).floor() as usize].clone() } else {
+            let live: Vec<usize> = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; r.failedM.is_none() && !r.bbls.is_empty() && r.aum.map_or(0.0, |v| v.0) > 0.0 }).collect();
+            if live.is_empty() { return; }
+            let ri = live[(rng(s) * live.len() as f64).floor() as usize];
+            let r = &s.rivals[ri];
+            let own = |current: bool| -> Vec<String> { r.bbls.iter().filter(|b| s.cityLoans.as_ref().and_then(|c| c.get(b))
+                .is_some_and(|x| x.lender == l.name && !in_default(x) && (!current || x.status.as_str() == "current"))).cloned().collect() };
+            let mut mine = own(true);
+            if mine.is_empty() { mine = own(false); }
+            if mine.is_empty() { continue; }
+            let beat = s.beaten.as_deref().unwrap_or(&[]).iter().find(|b| b.firmId == r.id && mine.contains(&b.bbl)).map(|b| b.bbl.clone());
+            let bbl = match beat { Some(b) => b, None => mine[(rng(s) * mine.len() as f64).floor() as usize].clone() };
+            (ri, bbl)
+        };
         let r = s.rivals[ri].clone();
-        let row_of = |s: &GameState, b: &str| s.cityLoans.as_ref().and_then(|c| c.get(b)).cloned();
-        let beat = s.beaten.as_deref().unwrap_or(&[]).iter().find(|b| b.firmId == r.id && r.bbls.contains(&b.bbl)).map(|b| b.bbl.clone());
-        let mine: Vec<String> = r.bbls.iter().filter(|b| row_of(s, b).is_some_and(|x| x.lender == l.name)).cloned().collect();
-        let current_mine: Vec<String> = mine.iter().filter(|b| row_of(s, b).is_some_and(|x| x.status.as_str() == "current")).cloned().collect();
-        let performing = !npl;
-        let beat_held = beat.as_ref().is_some_and(|b| r.bbls.contains(b) && if performing { current_mine.contains(b) } else { mine.contains(b) });
-        let bbl = if beat_held { beat.unwrap() }
-            else if performing && !current_mine.is_empty() { current_mine[(rng(s) * current_mine.len() as f64).floor() as usize].clone() }
-            else if !mine.is_empty() { mine[(rng(s) * mine.len() as f64).floor() as usize].clone() }
-            else { r.bbls[(rng(s) * r.bbls.len() as f64).floor() as usize].clone() };
         if s.holdings.get(&bbl).is_some() || notes_has(s, &bbl) { return; }
         if offers_has(s, &bbl) { return; }
         if rn_has(s, &bbl) { return; }
         let Some(rec) = Town::new(s, p).rec(s, &bbl) else { return };
         if rec.class == AssetClass::Land { return; }
-        let row = row_of(s, &bbl);
+        let Some(row) = s.cityLoans.as_ref().and_then(|c| c.get(&bbl)).cloned() else { return };
         let clean = {
             let mk = super::land::market_of(&s.econ);
             let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
             super::value::asset_value(&lp, &rec, &s.econ, mark::asset_grade(&r, &rec), None)
         };
-        if clean < 500_000.0 { return; }
-        let ours = row.as_ref().filter(|x| x.lender == l.name);
-        if performing && ours.is_none() { continue; }
-        let face = match ours { Some(x) => x.balance.0, None => round(clean * min(1.4, r.debt.0 / max(1.0, r.aum.unwrap().0))) };
+        if clean < 500_000.0 { continue; }
+        let face = row.balance.0;
         if face < 750_000.0 { return; }
         let id = s.nextNoteId.map_or(1.0, |v| v.0) + 1.0;
         s.nextNoteId = Some(JsNum(id));
-        let rate = match ours { Some(x) => x.ratePct.0, None => { let d = rrange(s, 1.6, 3.2); fixed(s.econ.indexRate.0 + d, 2) } };
-        let maturity = match ours { Some(x) => max(month + 3.0, x.maturityM.0), None => month + round(rrange(s, 6.0, 84.0)) };
+        let (rate, maturity) = (row.ratePct.0, max(month + 3.0, row.maturityM.0));
         let ask = fixed(note_ask_pct(s, &rec, Some(&r), face, performing, &l.name), 4);
         let cure = fixed(p_cure(s, Some(&r), face), 3);
         let expires = month + round(rrange(s, 3.0, 6.0));

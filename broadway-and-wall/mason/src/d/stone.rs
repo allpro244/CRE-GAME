@@ -668,9 +668,16 @@ impl S {
         self.bar(r, "Trim", a, b, 0.0, pr, z - 0.22, z + 0.04, "k"); self.rrail(r, a + 0.05, b - 0.05, 0.0, pr - 0.06, z + 0.04);
         for u in [a + 0.35, b - 0.35] { self.bar(r, "Trim", u - 0.14, u + 0.14, 0.0, pr * 0.6, z - 0.62, z - 0.22, "k") }
     }
+    /// how deep the house is behind a front, at height z
+    fn behind(&self, r: &Run, z: f64) -> f64 {
+        let (di, dj, b) = match r.side { 'S' => (0, 1, self.by), 'N' => (0, -1, self.by), 'E' => (-1, 0, self.bx), _ => (1, 0, self.bx) };
+        let bays = |c: &Cell| (0..).take_while(|k| { let (i, j) = (c.0 + di * k, c.1 + dj * k); i >= 0 && j >= 0 && i < self.nx && j < self.ny && self.h[i as usize][j as usize] as f64 * FL > z - 0.5 }).count();
+        r.cells.iter().map(bays).min().unwrap_or(1).max(1) as f64 * b
+    }
     /// open colonnade in front of a glass wall
     fn loggia(&mut self, r: &Run, z0: f64, z1: f64, plain: bool) {
-        let fr = -1.5;
+        // (a top of one narrow bay is a shallower gallery, or its front and back glass would pass each other)
+        let fr = -(self.behind(r, z1) / 2.0 - 0.35).min(1.5);
         let k = r.k * 2;
         let b = r.l / k as f64;
         let (zt, far) = (z1 - 1.15, self.m.l == 2);
@@ -986,6 +993,7 @@ impl S {
         let mut r = ((y1 - y0) / 2.0 - 1.0).min(2.45);
         if r > 1.4 { self.pavilion(x1 - r - 1.55, (y0 + y1) / 2.0, z, r, 3.1) } else { r = 0.0 }
         let w = x1 - x0 - or(r > 0.0, 2.0 * r + 2.2, 1.4) - 1.6;
+        if w < 1.5 { return } // (a narrow court: the pavilion takes all of it)
         let k = rnd(w / 3.6).max(1);
         for q in 0..k {
             let x = x0 + 1.6 + w * (q as f64 + 0.5) / k as f64;

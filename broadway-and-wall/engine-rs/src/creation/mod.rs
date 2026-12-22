@@ -117,7 +117,9 @@ pub fn short_firm_name(name: &str) -> String {
     words.join(" ")
 }
 
-/// market.ts stockFromParcels: the rentable feet standing in each class, each at least 7.8% of the town.
+/// market.ts stockFromParcels: the rentable feet standing in each class. A class with next to none is counted as 150,000 sf,
+/// only so that nothing divides by nothing. Each was lifted to 7.8% of the town at the least, a share with no source that no
+/// shipped town is under; it gave Manhattan, whose sheds are about 1.3% of its floor space, five times the sheds it has.
 pub fn stock_from_parcels(parcels: &JsMap<ParcelRecord>) -> JsMap<JsNum> {
     let mut out = [0.0f64; 4];
     for (_, r) in parcels.0.iter() {
@@ -129,10 +131,8 @@ pub fn stock_from_parcels(parcels: &JsMap<ParcelRecord>) -> JsMap<JsNum> {
             out[i] += let_sf;
         }
     }
-    let total = out.iter().fold(0.0, |a, v| a + v);
-    let floor = crate::jsnum::max(150_000.0, total * 0.078);
     let mut m = JsMap::new();
-    for (i, k) in BUILT_CLASSES.iter().enumerate() { m.set(k, JsNum(crate::jsnum::max(floor, round(out[i])))); }
+    for (i, k) in BUILT_CLASSES.iter().enumerate() { m.set(k, JsNum(crate::jsnum::max(150_000.0, round(out[i])))); }
     m
 }
 
@@ -269,6 +269,8 @@ fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
         dealing.step(name);
         step(name, s, &[])?;
     }
+    // the prices the town opens at, which the months then move from
+    crate::month::lots::with_parcels(|p| crate::month::apprmonth::tick_land_kept(s, p));
     Ok(())
 }
 

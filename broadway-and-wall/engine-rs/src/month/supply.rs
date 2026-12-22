@@ -35,21 +35,27 @@ pub fn ensure_queue(e: &mut Econ) {
     sync_supply_views(e, true);
 }
 
-/// syncSupplyViews (supply.ts): the per-class views rebuilt from the queue.
+/// syncSupplyViews (supply.ts): the per-class views rebuilt from the queue, the cohorts written over the rows they had.
 pub fn sync_supply_views(e: &mut Econ, refresh_pipeline: bool) {
-    let mut cohorts: JsMap<Vec<EconCohortsEntryItem>> = by_class(Vec::new());
-    let mut pipeline = by_class(JsNum(0.0));
+    let mut was = e.cohorts.take().unwrap_or_default();
+    let mut cohorts = BUILT_CLASSES.map(|k| was.get_mut(k).map(std::mem::take).unwrap_or_default());
+    let (mut n, mut pipeline) = ([0usize; 4], [0.0f64; 4]);
     for p in e.deliveryQueue.iter().flatten() {
         if p.status.as_str() != "active" { continue; }
-        for k in BUILT_CLASSES {
+        for (i, k) in BUILT_CLASSES.iter().enumerate() {
             let sf = max(0.0, round(p.sfByUse.get(k).map_or(0.0, |v| v.0)));
             if sf == 0.0 || sf.is_nan() { continue; }
-            cohorts.get_mut(k).unwrap().push(EconCohortsEntryItem { m: p.deliverM, sf: JsNum(sf), bbl: p.bbl.clone() });
-            let v = pipeline.get_mut(k).unwrap(); v.0 += sf;
+            match cohorts[i].get_mut(n[i]) {
+                Some(row) => { row.m = p.deliverM; row.sf = JsNum(sf); if row.bbl != p.bbl { row.bbl.clone_from(&p.bbl); } }
+                None => cohorts[i].push(EconCohortsEntryItem { m: p.deliverM, sf: JsNum(sf), bbl: p.bbl.clone() }),
+            }
+            n[i] += 1;
+            pipeline[i] += sf;
         }
     }
-    e.cohorts = Some(cohorts);
-    if refresh_pipeline { e.pipeline = pipeline; }
+    for (rows, n) in cohorts.iter_mut().zip(n) { rows.truncate(n); }
+    e.cohorts = Some(JsMap::of(BUILT_CLASSES.iter().map(|k| k.to_string()).zip(cohorts).collect()));
+    if refresh_pipeline { e.pipeline = JsMap::of(BUILT_CLASSES.iter().map(|k| k.to_string()).zip(pipeline.map(JsNum)).collect()); }
 }
 
 /// settleSupplyDeliveries (supply.ts): the projects due this month, booked as stock; the rest stay queued.

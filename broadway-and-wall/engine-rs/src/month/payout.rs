@@ -37,14 +37,27 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
     settle_empty_book(s, i, false);
     let debt = s.rivals[i].debt.0;
     let mut lev = if aum > 0.0 { debt / aum } else if debt > 0.0 { 9.0 } else { 0.0 };
-    let bills = town.read(s, |lp, recs, _| firmbills::bills_shared(s, lp, recs, &s.rivals[i]));
-    let reserve = bills.reserve;
     let id = s.rivals[i].id.clone();
     let building_now = building(s, &id);
     let swept = swept_now(&s.rivals[i]);
     let m = mind::mind_of(s, &s.rivals[i]);
     let cap = serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string();
     let aim = m.ltvTarget.0;
+    let stressed = s.rivals[i].stressMs.is_some_and(|v| truthy(v.0));
+    let pays_down = !stressed && debt > 0.0 && aum > 0.0 && lev > aim;
+    let pays_out = s.month.0 % 3.0 == 2.0 && !stressed && !building_now && !swept;
+    let (bills, committed, reserve) = town.read(s, |lp, recs, _| {
+        let r = &s.rivals[i];
+        let rows = firmbills::rows_of(s, &r.id);
+        let bills = firmbills::Owing::of(s, r, &rows);
+        let committed = room::contracted_equity(s, recs, r, None);
+        // the balloons' gaps only take from what is left over: they are read where something is, and it would be used
+        let left = r.cash.0 - bills.reserve(0.0) - committed;
+        let gaps = if left > 0.0 && (pays_down || pays_out) { firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows)) } else { 0.0 };
+        debug_assert!(left > 0.0 || !(r.cash.0 - bills.reserve(firmbills::total(&firmbills::gaps_of(s, lp, recs, r, &rows))) - committed > 0.0));
+        let reserve = bills.reserve(gaps);
+        (bills, committed, reserve)
+    });
     let hz = mind::horizon_of(s, &s.rivals[i], &cap);
     let closed = hz.get("kind").and_then(|k| k.as_str()) == Some("closed_end");
     {
@@ -71,10 +84,9 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
         let r = &mut s.rivals[i];
         if let Some(d) = r.distRecent.filter(|d| truthy(d.0)) { r.distRecent = Some(JsNum(round(d.0 * crate::fmath::exp(-1.0 / 24.0)))); }
     }
-    let committed = town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], None));
+    debug_assert_eq!(committed.to_bits(), town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], None)).to_bits());
     let mut surplus = s.rivals[i].cash.0 - reserve - committed;
-    let stressed = s.rivals[i].stressMs.is_some_and(|v| truthy(v.0));
-    if surplus > 0.0 && !stressed && s.rivals[i].debt.0 > 0.0 && aum > 0.0 && lev > aim {
+    if surplus > 0.0 && pays_down {
         let want = min(surplus, (s.rivals[i].debt.0 - aim * aum).ceil());
         let paid = rivaldebt::pay_down(s, i, want);
         if paid > 0.0 {
@@ -83,7 +95,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             lev = s.rivals[i].debt.0 / aum;
         }
     }
-    if s.month.0 % 3.0 == 2.0 && !stressed && !building_now && !swept {
+    if pays_out {
         let cash = s.rivals[i].cash.0;
         let mut out = match cap.as_str() {
             "reit_listed" | "reit_nontraded" => min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),

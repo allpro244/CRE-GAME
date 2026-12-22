@@ -24,13 +24,14 @@ export interface MasonItem { key: string; shape?: Pick3; ground?: Pick3; finish?
 export interface Stands { key?: string; shape?: Pick3; ground?: Pick3; finish?: Pick3; tray?: [number, number]; wall?: string; sig?: boolean; fits: string[]; bars?: Record<string, Bar> }
 /** Why a design has no room on a lot (mason.gd _room; an older landmark: deskShapes.ts landmarkBar), with the floors or
  *  metres it would take: "here" where the lot sets the number and not the design (`own`, its least and most floors). */
-export type Bar = ["from" | "to" | "width" | "large" | "shape" | "long" | "short" | "steps", number];
+export type Bar = ["from" | "to" | "width" | "deep" | "large" | "shape" | "long" | "short" | "steps", number];
 export function barWhy([rule, n]: Bar, own: [number?, number?] = []): string {
   const ft = Math.round(n * 3.281), count = `${n} ${n === 1 ? "floor" : "floors"}`;
   switch (rule) {
     case "from": return `From ${count}${n === own[0] ? "" : " here"}`;
     case "to": return n < 1 ? "The lot is too narrow for it" : `Up to ${count}${n === own[1] ? "" : " here"}`;
     case "width": return `Needs a building ${ft} ft wide`;
+    case "deep": return `Needs a building ${ft} ft deep`;
     case "large": return `Up to ${ft} ft on a side`;
     case "long": return "Needs a squarer lot";
     case "short": return "Needs a longer lot";
@@ -99,6 +100,10 @@ export const WHOLES: WholeDesign[] = [
     kind: "modern", uses: [...HOMES, "hotel"], floors: [4, 5, 9, 10],
     shapes: ["Spiral climb", "Garden court", "Garden stair"], grounds: ["Small shops", "Market corner", "Front doors"], streets: [3, 1],
     finishes: ["White and timber", "Red brick", "Straw and green"], paints: ["#c3c2bb/#a9774a", "#94513e/#c6c0b1", "#dcc998/#7a9b83"] },
+  { key: "brown", name: "Brownstones", after: "Row houses, Park Slope, Brooklyn, 1885", blurb: "High stoops, bay fronts and carved stone, on the narrowest lots", standIn: "italianate",
+    kind: "historic", uses: [...HOMES, "retail"], floors: [2, 3, 5, 7],
+    shapes: ["Stoop house", "Bow front", "Walk-up"], grounds: ["High stoop", "Shop", "Front garden"], streets: [1, 2],
+    finishes: ["Brownstone", "Red brick", "Limestone"], paints: ["#6f4c3b/#8d6a52", "#8a4f3d/#c3b597", "#b5a98f/#6d675c"] },
   { key: "ladies", name: "Painted houses", after: "Painted Ladies, San Francisco, 1895", blurb: "Gables, bays and turrets, each house in its own paint", standIn: "queenanne",
     kind: "historic", uses: [...HOMES, "retail"], floors: [2, 2, 4, 5],
     shapes: ["Row", "Turret house", "Mansard terrace"], grounds: ["Porches", "Corner shops", "Tea garden"], streets: [1, 2],
@@ -140,7 +145,7 @@ export const WHOLES: WholeDesign[] = [
     shapes: ["Slab and tower", "Stepped slabs", "Raised blocks"], grounds: ["Plaza", "Shops", "Garden pavilion"], streets: [1, 2],
     finishes: ["Warm bronze", "Green bronze", "Pale bronze"], paints: ["#86694a/#cabfab", "#7e8f82/#a7a7a5", "#c0b294/#4a5f52"] },
   { key: "stairs", name: "Granite stairs", after: "One Eleven Congress, Austin, 1987", blurb: "A granite stair of terraces, the whole height", standIn: "postmodern",
-    kind: "modern", uses: [...WORK, "hotel"], floors: [6, 10, 50, 90],
+    kind: "modern", uses: [...WORK, "hotel", "multifamily"], floors: [6, 10, 50, 90],
     shapes: ["Two-sided stair", "Corner stair", "Gabled tower"], grounds: ["Portico", "Shops", "Winter garden"], streets: [1, 2],
     finishes: ["Rose granite", "Grey granite", "Sandstone and copper"], paints: ["#967465/#b59d8d", "#858b8a/#4c6b5e", "#a98f72/#7d4c33"] },
   { key: "stone", name: "Limestone house", after: "15 Central Park West, New York, 2008", blurb: "Bay windows, loggias and a top like a hill town", standIn: "parkstone",
@@ -148,7 +153,7 @@ export const WHOLES: WholeDesign[] = [
     shapes: ["Stepped terraces", "House and tower", "Turrets and bows"], grounds: ["Quiet lobby", "Shops", "Front gardens"], streets: [1, 2],
     finishes: ["Warm limestone", "Red brick", "Cool grey"], paints: ["#bfb092/#6b8577", "#a05e49/#c3b292", "#9b978c/#5d7b6d"] },
   { key: "frames", name: "Offset frames", after: "One South First, Brooklyn, 2019", blurb: "Big frames, three floors tall, that slide past each other", standIn: "recessed",
-    kind: "modern", uses: [...HOMES, "office", "hotel"], floors: [5, 6, 24, 30],
+    kind: "modern", uses: [...HOMES, "office", "hotel"], floors: [5, 6, 45, 60],
     shapes: ["Twin slabs", "Garden steps", "Shifted blocks"], grounds: ["Lobby", "Shops", "Garden court"], streets: [1, 2],
     finishes: ["Warm white", "Terracotta", "Sage green"], paints: ["#bfb4a1/#8f806c", "#8b5a44/#bdb5a6", "#8f9b7e/#9a7a52"] },
   { key: "rods", name: "Rod screens", after: "The New York Times Building, 2007", blurb: "Ceramic screens that float off the glass and past the roof", standIn: "screen",
@@ -159,6 +164,22 @@ export const WHOLES: WholeDesign[] = [
     kind: "modern", uses: [...HOMES, "office", "hotel"], floors: [5, 8, 60, 90],
     shapes: ["Two volumes", "Shoulders", "Twin towers"], grounds: ["Grand arch", "Arched shops", "Arcade"], streets: [1, 2],
     finishes: ["Sand", "Brick red", "Charcoal"], paints: ["#bda588/#d3c3a8", "#8a5c45/#cfbda0", "#78746d/#b08d45"] },
+  { key: "spiral", name: "Garden spiral", after: "The Spiral, New York, 2023", blurb: "Dark glass with planted terraces that climb round it", standIn: "terraces",
+    kind: "modern", uses: [...WORK, "hotel", "multifamily"], floors: [12, 18, 65, 80],
+    shapes: ["Spiral", "Cascade", "Interlock"], grounds: ["Tall lobby", "Shops", "Garden steps"], streets: [1, 2],
+    finishes: ["Pale aluminium", "Bronze", "White and green"], paints: ["#c9c8c1/#5f8a3c", "#8d6a4a/#5f8a3c", "#d6d6cf/#6d8270"] },
+  { key: "copper", name: "Copper bends", after: "American Copper Buildings, New York, 2017", blurb: "Metal towers that bend, lean and slope to their gardens", standIn: "sculpted",
+    kind: "modern", uses: [...HOMES, "hotel", "office"], floors: [12, 16, 60, 80],
+    shapes: ["Bend", "Pair", "Slanted top"], grounds: ["Lobby", "Shops", "Passage"], streets: [1, 2],
+    finishes: ["Warm copper", "Aged copper", "Pale zinc"], paints: ["#a3603f/#33424d", "#8b9b88/#33424d", "#b9bab4/#a3603f"] },
+  { key: "blades", name: "Glass crown", after: "Frost Bank Tower, Austin, 2003", blurb: "Folded glass that opens into petals, sails or crystals", standIn: "facet",
+    kind: "modern", uses: [...WORK, "hotel", "multifamily"], floors: [12, 18, 65, 80],
+    shapes: ["Folded crown", "Sails", "Crystal cluster"], grounds: ["Glass hall", "Shops", "Corner court"], streets: [1, 2],
+    finishes: ["Silver blue", "Green bronze", "Smoke grey"], paints: ["#8fb3c2/#d5dadb", "#6f8f7e/#94714d", "#6b7277/#e0e0da"] },
+  { key: "ripple", name: "Rippled balconies", after: "Aqua, Chicago, 2009", blurb: "Balconies in long soft waves, no two floors the same", standIn: "sculpted",
+    kind: "modern", uses: [...HOMES, "hotel"], floors: [12, 18, 60, 80],
+    shapes: ["Hills", "Stems", "Soft terraces"], grounds: ["Porch", "Shops", "Garden pavilion"], streets: [1, 2],
+    finishes: ["White concrete", "Warm sand", "Pale terracotta"], paints: ["#d1ccc0/#3a4148", "#cbb693/#75583f", "#c49a7e/#3a4148"] },
   // THE SIGNATURE TOWERS
   { ...TOWER, key: "t_spire", name: "Limestone Spire", after: "Empire State Building, New York, 1931", blurb: "Stone stacked to a point, with a lantern and a mast", standIn: "fluted",
     floors: [20, 32, 90, 100], finishes: ["Limestone and steel", "Tan brick and copper"], paints: ["#c4bbaa/#cdd2d4", "#a9794f/#7fa695"] },
@@ -172,6 +193,16 @@ export const WHOLES: WholeDesign[] = [
     floors: [22, 28, 80, 90], finishes: ["Dark glass and bronze"], paints: ["#2f3d48/#c08f5c"] },
   { ...TOWER, key: "t_granite", name: "Granite Steps", after: "Norwest Center, Minneapolis, 1988", blurb: "Stone blades of every height, under three fluted drums", standIn: "fluted",
     floors: [22, 30, 80, 90], finishes: ["Warm granite"], paints: ["#b08a5f/#dacfb8"] },
+  { ...TOWER, key: "t_shards", name: "Tapering Shards", after: "One Vanderbilt, New York, 2020", blurb: "Four glass shards that lean in to a pointed top", standIn: "prism",
+    floors: [28, 40, 90, 100], finishes: ["Glass and terracotta"], paints: ["#7f9eb0/#d9d2c4"] },
+  { ...TOWER, key: "t_woven", name: "Gathered Columns", after: "175 Park Avenue, New York, planned", blurb: "Slim columns that gather at each step and open again above", standIn: "outrigger",
+    floors: [30, 40, 90, 100], finishes: ["Pale steel", "Bronze"], paints: ["#d5d3ca/#44525c", "#9a7350/#44525c"] },
+  { ...TOWER, key: "t_houses", name: "Stacked Houses", after: "56 Leonard Street, New York, 2017", blurb: "Glass houses piled up, each floor pushed its own way", standIn: "kent",
+    floors: [28, 35, 75, 90], finishes: ["Concrete and glass"], paints: ["#c3bfb4/#3f5260"] },
+  { ...TOWER, key: "t_feather", name: "Feathered Terracotta", after: "111 West 57th Street, New York, 2021", blurb: "Terracotta ribs that fall away in feathers, thinner to the top", standIn: "fluted",
+    floors: [45, 60, 100, 110], finishes: ["Terracotta and bronze"], paints: ["#d8cbb2/#a97b4a"] },
+  { ...TOWER, key: "t_petals", name: "Concrete Petals", after: "Marina City, Chicago, 1968", blurb: "Round towers of petal balconies over a spiral of parked cars", standIn: "petal", uses: [...HOMES, "hotel"],
+    floors: [22, 35, 80, 90], finishes: ["White concrete"], paints: ["#d6cbb6/#3a4148"] },
 ];
 export const wholeOf = (key: string | undefined) => (key ? WHOLES.find((w) => w.key === key) : undefined);
 /** The wall style that stands in for each design. */

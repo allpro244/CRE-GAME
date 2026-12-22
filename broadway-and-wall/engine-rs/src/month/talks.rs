@@ -193,10 +193,7 @@ fn prune_negs(s: &mut GameState) {
 /// acquire.ts migrateNegs (its talks): JSON writes an owner's open-ended clock (T = Infinity) as null, read here as
 /// NaN; the TypeScript state holds Infinity (save.ts restores it on load), so it is restored before the month reads it.
 pub(super) fn migrate_negs(s: &mut GameState) {
-    if let Some(negs) = s.negs.as_mut() {
-        let ids: Vec<String> = negs.keys().map(|k| k.to_string()).collect();
-        for id in ids { let n = negs.get_mut(&id).unwrap(); if n.T.0.is_nan() && n.clock == NegotiationClock::Owner { n.T = JsNum(f64::INFINITY); } }
-    }
+    for (_, n) in s.negs.iter_mut().flat_map(|m| &mut m.0) { if n.T.0.is_nan() && n.clock == NegotiationClock::Owner { n.T = JsNum(f64::INFINITY); } }
 }
 
 /// acquire.ts tickTalks.

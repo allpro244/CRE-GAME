@@ -231,7 +231,19 @@ func _stands() -> Dictionary:
 	var lot: PackedVector2Array = model.lot_ring[bbl]
 	var fam: String = model._family(str(item.cls),int(item.get("year",2000)),int(item.get("floors",1)),0,bbl,"",float(item.h))
 	var out := {"sig":true} if item.get("sig") is Dictionary else model.mason.shown(bbl,model.mason.wall(model._design_fam(item,fam)))
-	out.merge(model.mason.fitting(bbl,model._footing(item,lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array()))
+	out.merge(model.mason.fitting(bbl,_plan(lot),int(item.get("floors",1)),lot if item.has("site") else PackedVector2Array()))
+	return out
+
+# The footprint a design has here: the one the page sends with it, or before one is picked the same by the same rule
+# (src/citygen/forms.mjs schemeFootprint, the lot drawn in about its middle). The street's own choice stands on the town's
+# (world.gd _footing), which is narrower on a long lot and would turn designs away that fit.
+func _plan(lot: PackedVector2Array) -> PackedVector2Array:
+	if item.has("fp"): return model._footing(item,lot)
+	var middle := Vector2.ZERO
+	for p in lot: middle += p/lot.size()
+	var k := minf(0.97,sqrt(clampf(float(item.get("cov",0.78)),0.3,1.0)))
+	var out := PackedVector2Array()
+	for p in lot: out.append(middle+(p-middle)*k)
 	return out
 
 # What a card is about: the whole building, or its street front, a piece of its wall, or its top.

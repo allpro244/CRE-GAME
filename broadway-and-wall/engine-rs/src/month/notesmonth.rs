@@ -10,7 +10,7 @@ use super::maturities::Town;
 use super::streetmonth::DeskViews;
 use super::nation::draw;
 use super::{paper, playernotes, rivaldebt};
-use super::paper::{best_paper_buyer, bring_paper_to_market, loan_to_own_bids};
+use super::paper::{best_paper_buyer, bring_paper_to_market, loan_to_own_bids, pull_dead_offers};
 
 /// notes.ts FILE_MIN_M, FILE_MAX_M: the months a loan-to-own buyer's file takes
 const FILE_MIN_M: f64 = 9.0;
@@ -65,6 +65,7 @@ pub fn tick_notes(s: &mut GameState, _dv: &mut DeskViews, p: &JsMap<ParcelRecord
     if s.noteOffers.is_none() { s.noteOffers = Some(Vec::new()); }
     playernotes::service_notes(s, p, snap);
     playernotes::take_rival_notes(s, p);
+    pull_dead_offers(s);
     loan_to_own_bids(s, p);
     expire_offers(s, p, snap);
     bring_paper_to_market(s, p);

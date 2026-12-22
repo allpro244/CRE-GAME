@@ -113,13 +113,11 @@ export const POSTINGS=[
  ["privatecredit","s.rivals[li].cash = JsNum(s.rivals[li].cash.0 - net_to_you);",[[R("li"),"cash","privateLend","player","-net_to_you","&q.bbl"]]],
  // a loan that leaves the record: the lender has the building, or the loan was one the player wrote
  ["rivaldebt","s.cityLoans.as_mut().unwrap().remove(bbl);\n    sync_debt(s, i);\n    bal",[['&format!("rival:{id}")',"debt","deedLost","x:lender","-bal","bbl"]]],
- ["ledgerbook","if owner.get(bbl.as_str()).copied() != Some(ob) { s.cityLoans.as_mut().unwrap().remove(bbl); continue; }",[],"before",
-  `if owner.get(bbl.as_str()).copied() != Some(ob) { let x=s.cityLoans.as_ref().unwrap().get(bbl).unwrap(); ${post(['&format!("rival:{}",x.obligorId)',"debt","deedLost",bank("x.lender"),"-x.balance.0","bbl"])} }`],
+ ["ledgerbook","for bbl in &gone { loans.remove(bbl); }",[],"before",
+  `for bbl in &gone { let x=loans.get(bbl).unwrap(); ${post(['&format!("rival:{}",x.obligorId)',"debt","deedLost",bank("x.lender"),"-x.balance.0","bbl"])} }`],
 
  // ---- buildings taken back, sold as packages, and what is left over
  ["portfolios","r.cash = JsNum(r.cash.0 + amt);",[[r,"cash","foreclosureSurplus","x:receiver","amt","bbl"]]],
- ["portfolios","l.capital = JsNum(round(l.capital.0 + amt));",[[bank("l.name"),"capital","reoRecovery","x:market","round(l.capital.0+amt)-l.capital.0","bbl"]]],
- ["portfolios","l.capital = JsNum(round(l.capital.0 + min(-gap, reo_loss.unwrap_or(0.0) * share)));",[[bank("l.name"),"capital","reoRecovery","x:market","round(l.capital.0+min(-gap,reo_loss.unwrap_or(0.0)*share))-l.capital.0","bbl"]]],
  ["portfolios","s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost));",[
    [R("pv"),"cash","sale",R("w"),"share","b"],[R("pv"),"cash","notePayoff","x:credit","-relief","b"],[R("pv"),"cash","closing",FEES,"-cost","b"],[R("w"),"cash","purchase",R("pv"),"-share","b"]]],
  ["../actions/portfolio","s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));",[

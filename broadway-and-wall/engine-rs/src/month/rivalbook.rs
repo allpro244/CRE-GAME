@@ -36,7 +36,7 @@ fn amortize_at(s: &mut GameState, i: usize, at: &[usize]) {
             x.balance = JsNum(max(0.0, round(x.balance.0 - p)));
             if x.balance.0 <= 0.0 { paid.push(x.bbl.clone()); } else { term += x.balance.0; }
         }
-        for b in paid { l.retain(|k, _| k != b); }
+        for b in paid { l.remove(&b); }
     }
     let jd = job_debt_of(s, &id);
     let r = &mut s.rivals[i];

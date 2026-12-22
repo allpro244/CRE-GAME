@@ -48,6 +48,28 @@ degrees (`fit::seat`). Two things make the rest of the lot good:
   buildings of the design with planted ways between them (`parts`, `cells`, `group`). Each is a little wider or narrower
   than the next, so its small chances fall differently and none is a copy.
 
+* **A narrow or shallow lot**: competitors build 40 floors and more on lots 12 m wide, which leaves a building of 9 m. Each
+  design has its own least side, and one with a court or a slab behind another its least depth (`FITS`). Before you lower
+  either, run `mason fuzz KEY W0 W1 F0 F1 [deep=13]`: it draws hundreds of lots and names every fault.
+
+## No two alike
+
+A skyline is known by its tall buildings, so from 12 floors up no two look the same while another look is free
+(`mason.gd`, "no two alike"). It settles looks only: what a competitor builds, where and how high is the engine's business.
+
+* Nobody but the player ever gets a signature tower whose kind already stands, the town's own and the player's counted.
+  What the player picks stands as picked.
+* Every other design comes in nine looks (three shapes, three finishes). A tower takes the look whose nearest twin is the
+  farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
+* The towers of our own time draw from `OF_NOW`: every design that suits a tall building of their use, those the town has the
+  fewest of first, the near ones counting most. A new tall design belongs on that list.
+* A building saved with a style the designs took over has the design named for that style (`pick`).
+* A look is given once. The save knows nothing of it, so Godot keeps each campaign's looks in `user://looks/`.
+
+`godot --headless --path godot --script $PWD/tools/check-looks.gd -- PAYLOAD.json [LISTS.json]` plays the building of a whole
+game: a look that changes while the building stands, a signature tower that stands twice or a loaded game that looks
+different is a fault, and it lists the nearest twins and how many towers kept older walls.
+
 ## Rooftops
 
 A rooftop is a word and a number: `garden:48213`. The number, the lot's own, sets the plan, the paving, the planting and

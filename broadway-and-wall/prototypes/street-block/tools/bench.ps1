@@ -149,9 +149,8 @@ function Run-Game([string]$name, [string[]]$parts) {
         try { $new = (Get-Content -LiteralPath "$json.part" -Raw).Trim(); Remove-Item -LiteralPath "$json.part" -Force } catch { }
         if ($new -and $new -ne $at) {
           # ("start" goes on from the launch: one limit for both)
-          if ($new -ne "start") { $since = $now }
           $at = $new
-          if ($titles[$at]) { Show-Part $at }
+          if ($at -ne "start") { $since = $now; if ($titles[$at]) { Show-Part $at } }
         }
       }
       $limit = if ($at -eq "done") { 0.5 } elseif ($at -eq "launch") { $limits.start } else { $limits[$at] }
@@ -249,7 +248,7 @@ try {
     webview2 = { (Get-ItemProperty "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}").pv }
     nvidia = {
       $script:smi = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
-      if ($script:smi) { (& $script:smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
+      if (-not $script:smi) { "none" } else { (& $script:smi --query-gpu=name,driver_version,memory.total,pcie.link.gen.current,pcie.link.width.current,power.limit --format=csv,noheader) -join " " }
     }
     game_already_open = { @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue).Count }
   }

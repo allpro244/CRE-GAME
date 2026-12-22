@@ -115,7 +115,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say(table(["", "months", "month, median", "worst", "engine, median", "worst", "everything else, median", "worst", "game MB, peak", "web view MB, peak"],
       [...[1, 2, 3].map((y) => [y, M.filter((r) => r.year === y)]).filter(([, r]) => r.length).map(([y, r]) => line(`year ${y}`, r)), line("all", M)])); say();
     if (P.skip) { say(`One Skip: ${P.skip.months} months in ${f0(P.skip.wall_ms)} ms, ${f0(P.skip.engine_ms)} ms of it the engine.`); say(); }
-    say(table(["month", "all", "engine", "everything else", "page busy", "page's longest gap", "JS heap MB"], M.map((r) => [r.month, f0(r.wall_ms), f0(r.engine_ms), f0(r.rest_ms), f0(r.page_busy_ms), f0(r.page_gap_ms), f0(r.js_heap_mb)]))); say();
+    say(table(["month", "all", "engine", "everything else", "page busy", "page's longest gap", "JS heap MB"], M.map((r) => [`${r.month}${r.ahead ? " (played ahead)" : ""}`, f0(r.wall_ms), f0(r.engine_ms), f0(r.rest_ms), f0(r.page_busy_ms), f0(r.page_gap_ms), f0(r.js_heap_mb)]))); say();
   }
 
   // camera

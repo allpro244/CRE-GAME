@@ -141,13 +141,23 @@ const ONE: Record<string, { title: string; min: number }> = {
   graphics: { title: "graphics, Low to Ultra", min: 7.5 }, clicks: { title: "click delay", min: 6.5 },
 };
 
+// (a dismissed card makes the next month hand the whole state to the engine again: not while months are being timed)
+let keepCards = false;
+function dismissCards(): void {
+  if (keepCards) return;
+  for (let n = 40; n > 0; n--) {
+    const s = useStore.getState();
+    if (!s.game?.alerts?.length || s.ticking || s.advancing) return;
+    s.dismissAlert();
+  }
+}
+
 export function runBench(send: (m: object) => void): void {
   if (!BENCH) return;
   quietPopups();
-  // cards no setting silences (the central bank moving, a swan) are dismissed as they arrive
-  useStore.subscribe((s) => {
-    if (s.game?.alerts?.length) setTimeout(() => { let n = 50; while (n-- && useStore.getState().game?.alerts?.length) useStore.getState().dismissAlert(); }, 0);
-  });
+  // cards no setting silences (the central bank moving, a swan) are dismissed as they arrive: between months only, as
+  // the game refuses it while one turns and says so in a toast, which would bring us straight back here
+  useStore.subscribe((s) => { if (s.game?.alerts?.length && !s.ticking && !s.advancing) setTimeout(dismissCards, 0); });
   document.addEventListener("message", onGodot);
   watchPage();
   void script(send).catch((e) => {
@@ -229,6 +239,7 @@ async function script(send: (m: object) => void): Promise<void> {
     const t0 = performance.now(), rec: Record<string, unknown> = { name, at_ms: Math.round(t0 - T) };
     parts.push(rec);
     try { await body(t0 + ONE[name].min * 60000); } catch (e) { rec.error = String((e as Error)?.message ?? e); say(`${name}: ${rec.error}`); }
+    keepCards = false;
     rec.secs = Math.round((performance.now() - t0) / 1000);
     saveSoFar(true);
     await sleep(500);
@@ -249,6 +260,7 @@ async function script(send: (m: object) => void): Promise<void> {
       const rich = one || cfg.cam === "clicks";
       await st().startRun("somewhere", cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
       const tPlaying = performance.now() - t0;
+      if (!st().game) return { load_error: st().loadError, break_ground_to_playable_ms: null };   // it never opened: nothing to wait for
       const b = await built;
       const tBuilt = performance.now() - t0;
       unsub();
@@ -301,6 +313,7 @@ async function script(send: (m: object) => void): Promise<void> {
     calm(); await sleep(3000);
     let stop = "";
     for (let y = 1; y <= 3 && !stop; y++) {
+      dismissCards(); keepCards = true;
       years.push(await seg(`months:year ${y}`, async () => {
         for (let i = 0; i < 12 && !stop; i++) {
           if (performance.now() > until) { stop = `time ran out after ${rows.length} of 36 months`; break; }
@@ -311,8 +324,10 @@ async function script(send: (m: object) => void): Promise<void> {
           const t1 = performance.now(), engine = engineIn(t0, t1);
           if (st().game!.month === was) { stop = `month ${rows.length + 1} did not advance`; break; }
           rows.push({ year: y, month: st().game!.month, wall_ms: Math.round(t1 - t0), engine_ms: Math.round(engine), rest_ms: Math.round(t1 - t0 - engine),
+            ahead: engLines[engLines.length - 1]?.ahead ? 1 : 0,   // played before it was asked for, as the player read
             page_gap_ms: Math.round(rafMax), js_heap_mb: heap().js_heap_mb ?? null, t0: Math.round(t0), t1: Math.round(t1) });
         }
+        keepCards = false;
         return { year: y, months: rows.filter((r) => r.year === y).length };
       }));
       // how long the page itself was busy in each (its long tasks are reported a moment later)

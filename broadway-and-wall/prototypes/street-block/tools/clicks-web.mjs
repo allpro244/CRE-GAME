@@ -37,7 +37,7 @@ writeFileSync(csv, "id,down_ms,up_ms,status\n");
 
 const cfg = { size: args.size ?? "giant", dev: args.dev ?? "metropolis", seed: args.seed ?? "20261216", secs: "30", cam: args.cam ?? "clicks", years: args.years ?? "0", runseed: "777", q: args.only ?? "", parts: args.parts ?? "months,graphics,clicks" };
 const log = [];
-const note = (l) => { log.push(l); if (args.v || /BENCH|SCRIPT ERROR|PAGE ERROR/.test(l)) console.log(l.slice(0, 220)); };
+const note = (l) => { log.push(l); if (args.v || /BENCH|SCRIPT ERROR|PAGE ERROR/.test(l)) console.log(l.slice(0, process.env.STACK ? 9000 : 220)); };
 const godot = spawn("godot", [...(args.draw ? ["--resolution", `${W}x${H}`, "--position", "0,0"] : ["--headless"]), "--path", resolve(args.project ?? "/tmp/godot-dev"), "--",
   `--ws-bridge=${PORT}`, "--pcbench", `--pcbench-out=${json}`, ...Object.entries(cfg).map(([k, v]) => `--pcbench-${k}=${v}`)], { stdio: ["ignore", "pipe", "pipe"] });
 let godotGone = false;
@@ -54,8 +54,9 @@ let browser;
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { godot.kill("SIGKILL"); void browser?.close().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 3000); });
 browser = await chromium.launch({ handleSIGTERM: false, handleSIGINT: false, args: ["--js-flags=--max-old-space-size=6000"] });
 const page = await browser.newPage({ viewport: { width: W, height: H } });
+if (process.env.STACK) await page.addInitScript(() => { Error.stackTraceLimit = 60; });
 page.on("console", (m) => note(`PAGE ${m.type()}: ${m.text()}`));
-page.on("pageerror", (e) => note(`PAGE ERROR: ${e.message}`));
+page.on("pageerror", (e) => note(`PAGE ERROR: ${e.message} ${process.env.STACK ? String(e.stack).replace(/\n/g, " ") : ""}`));
 page.on("crash", () => note("PAGE ERROR: the page crashed"));
 const cdp = await page.context().newCDPSession(page);
 if (args.slow) await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(args.slow) });

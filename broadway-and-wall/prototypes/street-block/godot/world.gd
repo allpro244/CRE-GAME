@@ -1543,11 +1543,13 @@ func _finish_range(node: MultiMeshInstance3D) -> void:
 
 func set_finish_quality(quality: String, winter: bool) -> void:
 	if quality==finish_quality and winter==finish_winter: return
+	var season_only := quality==finish_quality
 	finish_quality=quality
 	finish_winter=winter
 	for chunk in chunks.values():
 		for node in chunk.get_children():
-			if node.has_meta("italianate"): _finish_range(node)
+			# (winter is nothing to any part but the gardens': going through all of them took ~30 ms, twice a year)
+			if node.has_meta("italianate") and (not season_only or node.get_meta("italianate").begins_with("Garden")): _finish_range(node)
 
 # The wall shader also draws the filtered 80 mm cap. Retire the projecting
 # profile per module as it approaches one pixel, including on tall batches.
@@ -3129,8 +3131,7 @@ func set_finishes(items: Array) -> void:
 	finishes=next
 	for bbl in changed:
 		_finish_changed(bbl)
-		if streets!=null and streets.has_method("dress_lot") and lot_ring.has(bbl) and not dyn.get(bbl,{}).get("cons",false):
-			streets.dress_lot(bbl)
+		if streets!=null and streets.has_method("dress_soon"): streets.dress_soon(bbl)
 
 
 func _entry_finish(mb: MB, mid: Vector2, t: Vector2, head: float, finish: Dictionary, trim: Color, year: int) -> void:

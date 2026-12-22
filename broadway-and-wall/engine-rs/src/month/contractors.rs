@@ -219,7 +219,7 @@ fn award_player(s: &mut GameState, i: usize, name: &str, bm: f64, re_tender: boo
     let bbl = d.bbl.clone();
     let cause = why_trades(s);
     let mut ev = Ev::new(if re_tender { "contractor.retender" } else { "contractor.award" }, format!(
-        "{name} won your job at {}% over direct cost · index {}% · {}${}k", to_fixed(bm * 100.0, 1), to_fixed(rf * 100.0, 1),
+        "{name} won your job at {}% over direct cost, against {}% in your budget · {}${}k", to_fixed(bm * 100.0, 1), to_fixed(rf * 100.0, 1),
         if delta >= 0.0 { "+" } else { "−" }, number_to_string(round(delta / 1000.0).abs())));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(name.into()); ev.bbl = Some(bbl.clone());
     ev.n = Some(n_map(&[("markup", bm), ("index", rf), ("delta", delta)]));
@@ -295,7 +295,7 @@ fn fail(s: &mut GameState, fi: usize) {
     let id = why(s, ev, &[Some(cause)]);
     push_news(s, if mine > 0 { NewsItemKind::Warn } else { NewsItemKind::Info },
         format!("{fname}, the general contractor, has failed: it took on crews for a boom and could not feed them once the work dried up. Its jobs go back out to tender{}.",
-            if mine > 0 { ", yours among them — expect a delay while the surety finds a completion contractor" } else { "" }), id);
+            if mine > 0 { ", yours among them. Expect a delay while its insurer finds a contractor to finish" } else { "" }), id);
 }
 
 /// tickContractors (contractors.ts): the month's tenders, the reference quote, the index, the books, failures and entrants. Returns the index markup.

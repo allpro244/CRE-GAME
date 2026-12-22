@@ -19,7 +19,7 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) { s.news.insert(0, 
 
 /// owners.ts coldRefuseMsg.
 pub(super) fn cold_refuse_msg(name: &str) -> String {
-    format!("{name} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale — just not to you.")
+    format!("{name} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale, just not to you.")
 }
 /// owners.ts coldOnDeed: the named holder of this deed who refuses you today (its name), or None.
 pub(super) fn cold_on_deed(s: &GameState, p: &P, bbl: &str) -> Option<String> {
@@ -104,7 +104,7 @@ fn with_priv(mut n: Negotiation, f: f64, l: f64, rho: f64) -> Negotiation {
 /// acquire.ts negotiate: your offer on a listing, and the seller's answer.
 fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool) -> Outcome {
     let existing = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
-    if existing.as_ref().is_some_and(|t| t.agreed == Some(true)) { return Outcome::err("Price already agreed. Fund it to close."); }
+    if existing.as_ref().is_some_and(|t| t.agreed == Some(true)) { return Outcome::err("Price already agreed. Now close the purchase."); }
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) };
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
     if !s.listings.iter().any(|l| l.bbl == bbl) { return Outcome::err("That property is no longer on the market."); }
@@ -141,10 +141,10 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
                 tapetalk::strike_deal(s, p, bbl, px, kind, &name, &rec.address)?;
                 let done = signed(s, n, bbl, px);
                 s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
-                return Ok(msg(format!("Agreed at {}. Fund it to close.", fmt_m(px))));
+                return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
             }
-            keep_neg(s, &n, kind, &name, &format!("{}'s number this month stands at {}.{}", cap(&name), fmt_m(sm.price.0), firms_note(street.len())));
-            return Ok(msg(format!("Their number this month stands at {}.", fmt_m(sm.price.0))));
+            keep_neg(s, &n, kind, &name, &format!("{}'s price this month is {}.{}", cap(&name), fmt_m(sm.price.0), firms_note(street.len())));
+            return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
         }
         let said = said_m.map(|x| x.price.0);
         let counter = min(said.unwrap_or(f64::INFINITY), N::tick_up(max(li.ask.0, l)));
@@ -163,18 +163,18 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
             tapetalk::strike_deal(s, p, bbl, px, kind, &name, &rec.address)?;
             let done = signed(s, n, bbl, px);
             s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
-            return Ok(msg(format!("Agreed at {}. Fund it to close.", fmt_m(px))));
+            return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
         }
         if final_offer {
             let mut x = n.clone(); x.state = NegotiationState::Walked;
             keep_neg(s, &x, kind, &name, "");
-            news(s, NewsItemKind::Warn, format!("Best and final refused · {} · {} · {}. Talks over. Still listed.", rec.address, cap(&name), fmt_m(px)));
-            return Ok(msg("Final refused. Talks over."));
+            news(s, NewsItemKind::Warn, format!("Final offer refused · {} · {} · {}. Talks over. Still listed.", rec.address, cap(&name), fmt_m(px)));
+            return Ok(msg("Final offer refused. Talks over."));
         }
         let Some(mine) = mine else {
             let theirs = standing(&n, by_seller()).map_or(li.ask.0, |o| o.price.0);
             keep_neg(s, &n, kind, &name, &format!("{} is in its last month on the market and will not take {}. Its last word was {}.", cap(&name), fmt_m(px), fmt_m(theirs)));
-            return Ok(msg("Not enough in its last month."));
+            return Ok(msg("Refused. The listing is in its last month, and that is not enough."));
         };
         let c = mine.price;
         let fin = mine.kind == "counter" && mine.fin;
@@ -186,7 +186,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         };
         keep_neg(s, &n, kind, &name, &note);
         news(s, NewsItemKind::Info, format!("{}: you offered {}, {name} came back at {}{}.", rec.address, fmt_m(px), fmt_m(c), if fin { ", final" } else { "" }));
-        Ok(msg(if fin { format!("Their final: {}.", fmt_m(c)) } else { format!("They countered at {}.", fmt_m(c)) }))
+        Ok(msg(if fin { format!("Their final price: {}.", fmt_m(c)) } else { format!("They countered at {}.", fmt_m(c)) }))
     })();
     out.unwrap_or_else(Outcome::err)
 }
@@ -194,7 +194,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
 /// acquire.ts acceptCounter: the seller's standing counter taken. A handshake, not a closing.
 fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(t) = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned() else { return Outcome::err("No open negotiation.") };
-    if t.agreed == Some(true) { return Outcome::err("Price already agreed. Fund it to close."); }
+    if t.agreed == Some(true) { return Outcome::err("Price already agreed. Now close the purchase."); }
     if let Some(name) = cold_on_deed(s, p, &t.bbl) { return Outcome::err(cold_refuse_msg(&name)); }
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &t.bbl) };
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
@@ -210,7 +210,7 @@ fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
             let done = signed(s, n, bbl, theirs);
             s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
         }
-        Ok(msg(format!("Agreed at {}. Fund it to close.", fmt_m(theirs))))
+        Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(theirs))))
     })().unwrap_or_else(Outcome::err)
 }
 
@@ -265,8 +265,8 @@ fn walk_away(s: &mut GameState, p: &P, bbl: &str) -> Option<Outcome> {
     let addr = p.get(&t.bbl).map_or_else(|| t.bbl.clone(), |r| r.address.clone());
     let dep = t.deposit.map_or(0.0, |v| v.0);
     if t.agreed == Some(true) {
-        news(s, NewsItemKind::Warn, format!("Contract cancelled · {addr}. {} keeps the {} deposit.", cap(&t.sellerName), fmt_m(dep)));
-        Some(msg(format!("Contract torn up. {} gone.", fmt_m(dep))))
+        news(s, NewsItemKind::Warn, format!("Purchase cancelled · {addr}. {} keeps the {} deposit.", cap(&t.sellerName), fmt_m(dep)));
+        Some(msg(format!("Purchase cancelled. You lost the {} deposit.", fmt_m(dep))))
     } else {
         news(s, NewsItemKind::Info, format!("Negotiation dropped · {addr} · {}.", cap(&t.sellerName)));
         Some(msg("Walked away."))

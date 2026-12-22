@@ -3,7 +3,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/iface/gen/leasing";
-import type { ParcelRecord, ParcelTable } from "@/data/types";
+import { CLASS_LABEL, type ParcelRecord, type ParcelTable } from "@/data/types";
 import { derive, ownerName } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -716,31 +716,29 @@ function BrokerShops() {
           const faded = !!rel && raw !== 0 && score !== raw;
           return { id, name: rel?.name ?? houseBrokerName(game, i), rel, score, faded };
         });
-        const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
         return (
           <div className="deal" style={{ marginTop: 14 }}>
-            <div className="deal-head" title={`${EARLY_FEES} fees with one broker: ~half its listings reach you ${EARLY_WINDOW_M} months early · lapsed looks lower the score`}>Brokers</div>
-            <div className="grid">
-              {shops.map((sh) => (
-                <Row
-                  key={sh.id}
-                  k={sh.name}
-                  v={(() => {
-                    if (!sh.rel || (sh.rel.fees === 0 && sh.rel.ignores === 0)) {
-                      return `0 fees · ${EARLY_FEES} for early access`;
-                    }
-                    const bits = [`${sh.rel.fees} fee${sh.rel.fees === 1 ? "" : "s"}`];
-                    if (sh.rel.ignores > 0) bits.push(`${sh.rel.ignores} lapsed look${sh.rel.ignores === 1 ? "" : "s"}`);
-                    bits.push(sh.score >= EARLY_FEES
-                      ? "early access"
-                      : `${fmt(Math.max(0, sh.score))} of ${EARLY_FEES} to early access`);
-                    if (sh.faded) bits.push("score halved (inactive)");
-                    return bits.join(" · ");
-                  })()}
-                  strong={sh.score >= EARLY_FEES}
-                  bad={!!sh.rel && sh.rel.ignores > sh.rel.fees}
-                />
-              ))}
+            <div className="deal-head">Your standing with brokers</div>
+            <div className="hint" style={{ marginTop: 0 }}>
+              Once you have closed {EARLY_FEES} more deals through a broker than you have ignored its offers, it shows you about half its listings {EARLY_WINDOW_M} months
+              before anyone else. A long time without a deal halves your score.
+            </div>
+            <div className="grid" style={{ gridTemplateColumns: "max-content 1fr" }}>
+              {shops.map((sh) => {
+                const deals = sh.rel?.fees ?? 0, ignored = sh.rel?.ignores ?? 0;
+                // one deal ends the fade, so the count still to go is on the full score
+                const more = Math.max(1, EARLY_FEES - (deals - ignored));
+                return (
+                  <Row
+                    key={sh.id}
+                    k={sh.name}
+                    v={[`${deals} deal${deals === 1 ? "" : "s"}, ${ignored} offer${ignored === 1 ? "" : "s"} ignored`,
+                      sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more deal${more === 1 ? "" : "s"} for early listings`,
+                      ...(sh.faded ? ["halved, no recent deals"] : [])].join(" · ")}
+                    strong={sh.score >= EARLY_FEES}
+                  />
+                );
+              })}
             </div>
           </div>
         );
@@ -890,34 +888,38 @@ function BuyBoxEditor() {
   const game = useStore((s) => s.game)!;
   const box: BuyBox = game.buyBox ?? {};
   const set = (b: BuyBox) => useStore.getState().setBuyBox(buyBoxSet(b) ? b : undefined);
-  const USES = [["office", "Office"], ["retail", "Retail"], ["multifamily", "Multifamily"], ["industrial", "Industrial"]] as const;
+  const USES = ["office", "retail", "multifamily", "industrial"] as const;
   const on = buyBoxSet(box);
   return (
     <div className="buybox">
-      <span className="buybox-label" title={on ? "Only matching first looks stop the clock." : "Empty · every affordable first look stops the clock."}>Buy box</span>
-      {USES.map(([u, label]) => {
+      <span className="buybox-label">What you want</span>
+      {USES.map((u) => {
         const sel = box.uses?.includes(u) ?? false;
         return (
           <button key={u} type="button" className={"lens-btn" + (sel ? " lens-on" : "")} aria-pressed={sel}
             onClick={() => set({ ...box, uses: sel ? (box.uses ?? []).filter((x) => x !== u) : [...(box.uses ?? []), u] })}>
-            {label}
+            {CLASS_LABEL[u]}
           </button>
         );
       })}
       <button type="button" className={"lens-btn" + (box.land ? " lens-on" : "")} aria-pressed={!!box.land}
-        title="Ask + closing ≤ residual land value"
+        title="Lots where a builder could pay the ask and closing costs and still make money"
         onClick={() => set({ ...box, land: !box.land || undefined })}>
-        Feasible land
+        Land worth building
       </button>
-      <label className="buybox-field">yield ≥
+      <label className="buybox-field">Cap rate at least
         <input type="number" step="0.25" min="0" max="20" value={box.minCap ?? ""} placeholder="any"
           onChange={(e) => set({ ...box, minCap: e.target.value === "" ? undefined : Number(e.target.value) })} />%
       </label>
-      <label className="buybox-field">ticket ≤ $
+      <label className="buybox-field">Price up to $
         <input type="number" step="0.5" min="0" value={box.maxAsk ? box.maxAsk / 1e6 : ""} placeholder="any"
           onChange={(e) => set({ ...box, maxAsk: e.target.value === "" ? undefined : Math.round(Number(e.target.value) * 1e6) })} />M
       </label>
       {on && <button type="button" className="btn btn-sm" onClick={() => set({})}>Clear</button>}
+      <span className="mkt-boxnote">
+        {on ? "Early offers that match stop the clock. Matching buildings are tagged A MATCH on For sale."
+          : "Early offers that match stop the clock. With nothing picked, every early offer you can afford does."}
+      </span>
     </div>
   );
 }
@@ -925,14 +927,14 @@ function BuyBoxEditor() {
 /** Sales nobody chose to make: the only reasons that earn a chip on the tape. */
 const FORCED_REASONS = new Set(["deleverage", "receiver", "fund-life", "maturity"]);
 function reasonText(r: string): string {
-  return r === "merchant" ? "Merchant builder selling on completion"
-    : r === "fund-life" ? "Closed-end fund at end of life · must sell"
-      : r === "estate" ? "Estate sale"
-        : r === "non-core" ? "Large firm selling a non-core asset"
-          : r === "deleverage" ? "Firm over its loan covenant · must sell"
-            : r === "receiver" ? "Lender-owned · receiver sale"
-              : r === "maturity" ? "Loan maturing that the firm cannot refinance or pay · must sell"
-                : "Voluntary sale";
+  return r === "merchant" ? "A builder selling what it just finished"
+    : r === "fund-life" ? "A fund that must close and sell its buildings"
+      : r === "estate" ? "Sale by an estate"
+        : r === "non-core" ? "A large firm selling a building it does not need"
+          : r === "deleverage" ? "The owner broke a loan's terms and must sell"
+            : r === "receiver" ? "A bank took it back and is selling it"
+              : r === "maturity" ? "The loan is due and the owner cannot repay it, so it must sell"
+                : "The owner chose to sell";
 }
 
 // ---------------------------------------------------------------- the tape, as a search

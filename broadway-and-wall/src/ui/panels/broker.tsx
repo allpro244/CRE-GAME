@@ -17,7 +17,7 @@ import { useNativeReads } from "@/state/nativeReads";
  * with two months left is the only one on this list that is actually a
  * decision this quarter.
  *
- * Exported because the Marketplace tab carries the count and the tab lives in
+ * Exported because the Market tab carries the count and the tab lives in
  * TopBar. One expression, two readers: a badge that disagreed with the list
  * under it would be worse than no badge.
  */
@@ -44,11 +44,24 @@ export const brokerCallsSeen = new Set<string>();
 /** Files the player has explicitly put down. Same scope, same reasoning. */
 export const brokerCallsAside = new Set<string>();
 
+/** Broker calls on or off, where they are read about: beside the list for sale, and at the head of the Brokers tab. */
+export function BrokerSwitch() {
+  const off = useStore((s) => !!s.game!.brokersOff);
+  return (
+    <button type="button" className={"btn btn-sm" + (off ? "" : " btn-on")} aria-pressed={!off}
+      title={off ? "Brokers do not call, and show you no listings early. Click to turn calls on"
+        : "Brokers call you about buildings that are not listed, and show you some listings early. Click to turn calls off"}
+      onClick={() => useStore.setState((s) => ({ game: { ...s.game!, brokersOff: !off } }))}>
+      Broker calls: {off ? "off" : "on"}
+    </button>
+  );
+}
+
 /**
  * A BROKER'S CALL, AS A ROW ON THE TAPE.
  *
  * This is the pop-up, whole. Every field the card printed is printed here —
- * their number, the spread to appraisal, in-place NOI, the going-in cap struck
+ * the ask, the spread to appraisal, in-place NOI, the cap rate at the ask struck
  * on the disclosed roll, the stabilised pro-forma beside it, occupancy, demand
  * — and all three of its actions are here too, plus the fourth the card never
  * had room for. What the card could not do, and a page can, is show you the
@@ -66,8 +79,6 @@ export function BrokerCalls() {
   useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
-  const focus = useStore((s) => s.focus);
-  const setPage = useStore((s) => s.setPage);
   // A re-render hook for the two module-scope sets above — they are not store
   // state, so nothing else would notice when a row is set aside.
   const [, bump] = useState(0);
@@ -98,18 +109,13 @@ export function BrokerCalls() {
   const freshCount = calls.filter((c) => isFresh(c.bbl)).length;
   return (
     <>
-      <div className="page-section">
-        Brokers on the phone · {calls.length}{freshCount ? ` · ${freshCount} new` : ""}
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+        <div className="page-section">{`Offers from brokers · ${calls.length}${freshCount ? ` · ${freshCount} new` : ""}`}</div>
+        <BrokerSwitch />
       </div>
-      {calls.length === 0 && (
-        <div className="dim"
-          title={game.brokersOff
-            ? "You have told the street to stop ringing. Nothing off-market will reach you until you switch the brokers back on above."
-            : "Nobody is shopping you anything off-market today. Brokers ring a principal they have closed with, "
-              + "about a building that is not on the tape — it takes a couple of years of trading before the phone starts."}>
-          {game.brokersOff ? "Brokers off" : "None"}
-        </div>
-      )}
+      {game.brokersOff
+        ? <div className="hint">Broker calls are off. No new offers will come until you turn them on.{calls.length ? " The offers below stay open until their date." : ""}</div>
+        : calls.length === 0 && <div className="hint">No calls yet. They are rare. Brokers ring buyers who own buildings and have closed the deals they agreed.</div>}
       {calls.map(({ bbl, a, lapseM }) => {
         const rec = resolveRec(parcels, game, bbl);
         if (!rec || !a.ask) return null;
@@ -126,7 +132,7 @@ export function BrokerCalls() {
         const monthsLeft = lapseM - game.month;
         const aside = brokerCallsAside.has(bbl);
         // A FILE YOU PUT DOWN IS NOT A FILE YOU HAVE NOT SEEN. The comment on
-        // "Not now" below said the row "stops reading as new", and it did not:
+        // "Decide later" below said the row "stops reading as new", and it did not:
         // `seenAtOpen` is a snapshot taken when the page mounted, so setting a
         // row aside left the NEW chip on it for the whole sitting. A prose
         // claim about a chip is exactly the sort of thing nobody re-reads, so
@@ -138,40 +144,40 @@ export function BrokerCalls() {
               {isNew && <span className="chip chip-distress" style={{ marginRight: 6 }}>NEW</span>}
               ☎ {rec.address}
               <span className="dim" style={{ fontWeight: 400 }}>
-                {" "}· {useLabel(rec)} · {sf(rec.bldgArea)} · {rec.floors} fl · built {rec.yearBuilt}. Not on the market.
+                {" "}· {useLabel(rec)} · {sf(rec.bldgArea)} · {rec.floors} floor{rec.floors === 1 ? "" : "s"} · built {rec.yearBuilt}. Not listed for sale.
               </span>
             </div>
             <div className="grid">
-              <Row k="Their number" v={usd(a.ask)} strong />
-              <Row k="vs appraisal" v={`${over >= 0 ? "+" : ""}${over.toFixed(0)}%`} bad={over > 8} />
-              <Row k="In-place NOI / yr" v={usd(noi)} />
-              <Row k="Going-in cap" v={`${goingInPct.toFixed(2)}%`} bad={goingInPct < game.econ.indexRate + 1.6} />
+              <Row k="Ask" v={usd(a.ask)} strong title="The price the owner wants" />
+              <Row k="Against appraisal" v={over >= 0 ? `${over.toFixed(0)}% above` : `${Math.abs(over).toFixed(0)}% below`} bad={over > 8} title={`Appraised at ${usd(v)}`} />
+              <Row k="NOI / yr" v={usd(noi)} title="Net operating income: rent collected less running costs and property tax, a year, before any loan payment" />
+              <Row k="Cap rate at ask" v={noi > 0 ? `${goingInPct.toFixed(2)}%` : "no income"} bad={goingInPct < game.econ.indexRate + 1.6}
+                title="This year's income (NOI) divided by the ask, before repairs" />
               {/* THE OTHER HALF OF AN OFFERING MEMORANDUM, labelled so the two
                   cannot be read as one number. The spread between them is the
                   value-add trade: what it earns today, and what it would earn
                   full — which is a forecast, and the seller's forecast at that. */}
-              <Row k="Stabilised pro-forma" v={`${usd(stab)} · ${a.ask > 0 ? ((stab / a.ask) * 100).toFixed(2) : "—"}%`} />
-              <Row k={ip.disclosed ? "Occupancy (in place)" : "Occupancy (mkt est.)"} v={`${(ip.occ * 100).toFixed(0)}%`} />
+              <Row k="Income when full" v={`${usd(stab)} · ${a.ask > 0 ? ((stab / a.ask) * 100).toFixed(2) : "—"}% of ask`}
+                title="What it could earn a year with its space let at market rent and the usual vacancy. A forecast, not today's income" />
+              <Row k={ip.disclosed ? "Occupancy" : "Occupancy (estimate)"} v={`${(ip.occ * 100).toFixed(0)}%`}
+                title={ip.disclosed ? "Share of the space that is rented today, from its leases" : "Typical for this type of building. The leases have not been shown"} />
               {/* demandScore carries the generator's fractional score; the card
                   printed it raw and produced "Demand 14.870000000000001 / 100". */}
-              <Row k="Demand" v={`${Math.round(demandNow(game, rec))} / 100`} />
+              <Row k="Demand" v={`${Math.round(demandNow(game, rec))} / 100`} title="How much tenants want this area, 0 to 100" />
               {/* THE FIELD THE CARD DID NOT HAVE TO PRINT, because a card that
                   is in your face cannot be forgotten and a row can. This is the
                   engine's own sweep date, counted down. */}
               <Row
-                k="Their client will listen"
-                v={monthsLeft <= 0
-                  ? "the file closes this month"
-                  : `for ${monthsLeft} more month${monthsLeft === 1 ? "" : "s"} — lapses ${monthLabel(lapseM)}`}
-                strong={monthsLeft <= 3}
+                k="Offer open"
+                v={monthsLeft <= 0 ? "ends this month" : `${monthsLeft} more month${monthsLeft === 1 ? "" : "s"}, to ${monthLabel(lapseM)}`}
                 bad={monthsLeft <= 3}
               />
             </div>
             <div className="modal-actions">
-              <button className="btn btn-buy" onClick={() => { setPage("none"); focus(bbl, true); }}>
-                Open the file
+              <button className="btn btn-buy" onClick={() => useStore.getState().openProperty(bbl, "summary")}>
+                Open building
               </button>
-              {/* "NOT NOW" IS NOT "NEVER", AND IT NEVER WAS. On the card this
+              {/* "DECIDE LATER" IS NOT "NEVER", AND IT NEVER WAS. On the card this
                   button dismissed the interruption and did nothing to the
                   approach — the file stayed live on the desk until it lapsed,
                   which is what the Deals page comment about set-aside calls has
@@ -180,14 +186,15 @@ export function BrokerCalls() {
                   the offer is still openable until the month it dies. */}
               <button
                 className="btn"
-                title="Nothing happens to the file. It stays on this page, counting down, until their client stops listening."
+                disabled={aside}
+                title="The offer stays here until its last month"
                 onClick={() => { brokerCallsAside.add(bbl); bump((n) => n + 1); }}
               >
-                {aside ? "Set aside" : "Not now"}
+                {aside ? "Set aside" : "Decide later"}
               </button>
               {/* AND THE MOVE THAT WAS MISSING BETWEEN THEM. There were two
-                  buttons and three answers: "not now" changes nothing, "stop
-                  calling me" throws the whole switch, and the ordinary reply —
+                  buttons and three answers: "decide later" changes nothing, the
+                  switch above stops every call, and the ordinary reply —
                   this building is not for me, ring me about the next one — had
                   nowhere to go. So a file you had already decided against sat on
                   this page for up to a year and went on stopping auto-advance
@@ -201,21 +208,17 @@ export function BrokerCalls() {
                   conversation the owner never had. */}
               <button
                 className="btn"
-                title="Closes this file and nothing else. The owner is not told, the street is not told, and the phone still rings about other buildings."
+                title="Removes this offer. Brokers still call about other buildings"
                 onClick={() => useStore.getState().hangUpCall(bbl)}
               >
                 Not for me
               </button>
-              <button
-                className="btn"
-                title="Brokers stop ringing you entirely, about everything. The switch is in the strip at the top of this page, and in Settings."
-                onClick={() => {
-                  const st = useStore.getState();
-                  useStore.setState({ game: { ...st.game!, brokersOff: true } });
-                }}
-              >
-                Stop calling me
-              </button>
+              {!game.brokersOff && (
+                <button className="btn" title="No broker calls again, about any building, until you turn calls back on"
+                  onClick={() => useStore.setState((s) => ({ game: { ...s.game!, brokersOff: true } }))}>
+                  Turn off all calls
+                </button>
+              )}
             </div>
           </div>
         );

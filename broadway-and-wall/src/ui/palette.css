@@ -111,6 +111,9 @@
   text-overflow: ellipsis;
   max-width: 330px;
 }
+/* A row with no second line (what is waiting) uses the whole row for its first. */
+.palette-row-solo { grid-template-columns: minmax(0, 1fr) auto; }
+.palette-row-solo .palette-row-label { max-width: none; }
 .palette-row-sub {
   font-size: 11.5px;
   color: var(--ink-dim);

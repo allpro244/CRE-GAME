@@ -1737,7 +1737,8 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
     let hour = tm::hour_cost(firm);
     let typ_load = v.typ_load(s, k);
     let typ = exp_of(&s.econ, ks, typ_load, c.term_m);
-    let q = ord(firm.quality, c.score);
+    // the standard its broker would look for, as `shop` reads it
+    let q = ord(firm.quality, 50.0);
     let mv = tm::move_cost_psf_yr(&s.econ, ks, c.term_m, Some(firm));
     let want = round(c.need);
     let mut cands: Vec<(f64, f64, usize)> = Vec::new();

@@ -32,16 +32,16 @@ export default function AtRiskBanner() {
     <div className="at-risk" role="alert" aria-live="assertive">
       <div className="at-risk-head">
         <span className="at-risk-mark" aria-hidden="true">⚠</span>
-        <span>AT RISK — {items.length === 1 ? "one thing you own" : `${items.length} things you own`}</span>
+        <span>AT RISK: {items.length === 1 ? "one thing you own" : `${items.length} things you own`}</span>
         <button type="button" className="at-risk-fold" onClick={() => setFolded(!folded)}
-          aria-expanded={!folded} title={folded ? "Show" : "Fold"}>{folded ? "▾" : "▴"}</button>
+          aria-expanded={!folded} title={folded ? "Show the list" : "Hide the list"}>{folded ? "▾" : "▴"}</button>
       </div>
       {!folded && items.slice(0, SHOW).map((a) => (
-        <button type="button" key={a.key} className="at-risk-row" onClick={() => openAttention(a.key)} title="Open the file">
+        <button type="button" key={a.key} className="at-risk-row" onClick={() => openAttention(a.key)} title="Open it">
           {a.label} <span className="at-risk-go" aria-hidden="true">Open →</span>
         </button>
       ))}
-      {!folded && items.length > SHOW && <div className="at-risk-more">+{items.length - SHOW} more on the docket</div>}
+      {!folded && items.length > SHOW && <div className="at-risk-more">+{items.length - SHOW} more on your desk</div>}
     </div>
   );
 }

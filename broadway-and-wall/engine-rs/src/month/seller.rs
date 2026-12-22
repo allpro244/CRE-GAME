@@ -129,7 +129,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let listed = s.listings.iter().any(|l| l.bbl == bbl);
     let q_own = match owner_of(s, bbl) { Some(i) if s.rivals[i].id == r.id => Some(mark::deed_cond_idx(s, r, rec)), _ => None };
     // leasing.ts ownerDisclosure: the deed as it conveys at the owner's grade, at its own index where it owns it
-    let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_deed(s, lp, rec, false, grade).1) };
+    let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_vessel(s, rec, false, grade)) };
     let own = || vessel.as_ref().and_then(|v| appraise::owner_disclosure(rec, v, q_own));
     let view0 = dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), true, false);
     let read = match &view0 { Some(v0) => max(lp.value(rec), firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };

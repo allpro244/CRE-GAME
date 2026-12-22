@@ -19,6 +19,6 @@ export async function measureEngine(){
     return v;
   };
   for(const [subject,group] of Object.entries({tenants,shocks}))
-    Object.assign(E,group(E,{read:readerOf(E,subject),sync,step:step(subject)}));
+    Object.defineProperties(E,Object.getOwnPropertyDescriptors(group(E,{read:readerOf(E,subject),sync,step:step(subject)})));
   return E;
 }

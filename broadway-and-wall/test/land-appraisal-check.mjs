@@ -21,13 +21,12 @@
 // 2. A vacant lot's year is one statement: what holdingNOIYr books monthly
 //    for an owned lot is lotStatementYr's car park less its carry, and the
 //    property file shows that statement, not "earns nothing".
-import { assertFreshBundle } from "./fresh.mjs";
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
-if (!process.env.ENGINE) assertFreshBundle();
+const E = await fixtureEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 let bad = 0;

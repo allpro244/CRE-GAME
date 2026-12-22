@@ -15,12 +15,11 @@
 // And a firm whose number and purse both clear the floor never shades its bid
 // under it (2026-12-11, propmarket.ts overFloor: Riley & Samuelson 1981) — a
 // bid under the reserve cannot win; the room's shading put such bids there.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 function ok(label, cond) {

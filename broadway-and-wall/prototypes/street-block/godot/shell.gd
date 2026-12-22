@@ -392,7 +392,7 @@ func _lot_under(at: Vector2) -> String:
 	var rings: Dictionary = marks.get("rings")
 	for bbl in rings:
 		if Geometry2D.is_point_in_polygon(q, rings[bbl]):
-			return str(bbl)
+			return marks.roots.get(bbl, str(bbl))
 	return ""
 
 
@@ -797,6 +797,7 @@ func _apply_city(payload: Dictionary) -> void:
 		world.set_shop_vacancy(vacancy_items)
 	_attach_life(payload)
 	transit.set_network(C.get("transit", {}), life.traffic)
+	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_rebuild_pick()
 	_make_labels()
 	# Match the station names to the street markers without moving the economic locations.
@@ -825,7 +826,6 @@ func _apply_city(payload: Dictionary) -> void:
 			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
 			_fly_to(Vector3(c.x, 0, -c.y), 700.0, 0.0, 5.5)
 	_select(-1)
-	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_lot_cache = {}
 	_demand_insets.clear()
 	if overlay_mode > 0 or not lens_data.is_empty():
@@ -938,6 +938,9 @@ func _attach_life(payload: Dictionary) -> void:
 
 # Picking reads the payload's volumes, with every lot the game changed replaced by what stands there now.
 func _rebuild_pick() -> void:
+	hover_i = -1  # indices from the previous pick list are no longer valid
+	var parents := {}
+	var boundaries := {}
 	B = []
 	parcel_of = {}
 	_build_pick_data()
@@ -950,16 +953,21 @@ func _rebuild_pick() -> void:
 		if p.is_empty():
 			continue
 		var it: Dictionary = changed[bbl]
+		if it.has("foldedInto"):
+			parents[bbl] = str(it.foldedInto)
+			continue
 		var r := PackedVector2Array()
 		var lo := Vector3(INF, 0, INF)
 		var hi := Vector3(-INF, float(it["h"]), -INF)
-		for q in p["ring"]:
+		for q in it.get("site", p["ring"]):
 			var v := Vector2(q[0], -q[1])
 			r.append(v)
 			lo.x = min(lo.x, v.x); lo.z = min(lo.z, v.y)
 			hi.x = max(hi.x, v.x); hi.z = max(hi.z, v.y)
+		if it.has("site"): boundaries[bbl] = r
 		B.append({"ring": r, "y0": 0.0, "y1": float(it["h"]), "aabb": AABB(lo, hi - lo), "p": p,
 			"b": {"bbl": bbl, "cls": it["cls"], "floors": it.get("floors", 1), "year": it.get("year", 2000), "height": it["h"]}})
+	marks.set_assemblies(parents, boundaries)
 	by_bbl = {}
 	for i in B.size():
 		var bbl := str(B[i]["b"]["bbl"])

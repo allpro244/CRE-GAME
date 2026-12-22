@@ -5,10 +5,11 @@
 // value at delivery, NOI and value at +36 months, and the takeout loan.
 //   pnpm engine && node tools/mdga/plan-vs-delivered.mjs   (slow: ~15 min)
 //   PICK=fringe USE=multifamily …   small low-demand lots, the seed-4 shape
+import { fixtureEngine } from "../../test/fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, "..", "..", "test", ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "..", "..", "test", "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const SEED = Number(process.env.SEED ?? 7919);

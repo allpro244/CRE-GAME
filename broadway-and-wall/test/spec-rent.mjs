@@ -7,12 +7,11 @@
 // spreads run 8–15%; spec 0..1 maps onto ±10% around mid-spec. Trophy still
 // costs more than it rents — the slight advantage is the rent, a small cap
 // tightener, and slower wear, not a YoC win for gold-plated bones.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);

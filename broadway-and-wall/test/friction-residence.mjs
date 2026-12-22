@@ -3,13 +3,12 @@
 // addStock used to raise housable and occupied in the same tick (the pool
 // cap was stock × (1 − friction)). A delivery now goes into darkSf and
 // housableStock does not move until that floor ages out on reletMonths.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 let bad = 0;
 const check = (ok, msg) => {

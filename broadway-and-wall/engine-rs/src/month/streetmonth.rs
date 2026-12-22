@@ -1326,9 +1326,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
             }
         } }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
-        let mut guard = 0;
-        while guard < 60 && form > 0.0 {
-            guard += 1;
+        // Every firm this month's room is for arrives, however big the town: each takes at least a foot off `form`, so this
+        // ends. A stop at 60 firms left a big town's opening short of tenants with the room and the firms both there.
+        while form > 0.0 {
             let mut u = draws::rng(s) * cap_all;
             let mut q = 50.0;
             for x in &scores[k] { u -= x.1; if u <= 0.0 { q = x.0; break; } }

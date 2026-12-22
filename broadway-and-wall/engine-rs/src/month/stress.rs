@@ -13,7 +13,7 @@ use super::firmend::{self, Month, StreetMemo};
 use super::maturities::{self, Town};
 use super::seller::{self, DuressOffer};
 use super::tables as T;
-use super::{econ, mind, rivaldebt, workout};
+use super::{econ, mind, rivaldebt, value, workout};
 
 const SITE_REVIEW_M: f64 = 12.0;
 
@@ -63,8 +63,8 @@ pub fn market_asset_to_raise(s: &mut GameState, town: &Town, i: usize, need: f64
     true
 }
 
-/// rivals.ts chargeSponsorFailure: the failed firm's creditors paid from its buildings' forced sales (each up to the
-/// firm's own book value of it) and its account, recourse claims pro rata, the shortfalls charged off its record and to the desks.
+/// rivals.ts chargeSponsorFailure: the failed firm's creditors paid from its buildings' forced sales and its
+/// account, recourse claims pro rata, the shortfalls charged off its record and to the desks.
 pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
     if s.rivals[i].debt.0 <= 0.0 { return; }
     let sale: Vec<(String, f64)> = town.read(s, |lp, recs, lot_for| {
@@ -74,7 +74,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
         let mut out = Vec::new();
         for bbl in &r.bbls {
             let Some(rec) = recs(bbl) else { continue };
-            let mark = super::mark::mark_value(s, lp, r, &rec, false);
+            let mark = value::asset_value(lp, &rec, &s.econ, super::mark::asset_grade(r, &rec), None);
             let lot = lot_for(&rec);
             out.push((bbl.clone(), super::bidround::forced_sale_price(s, lp, recs, &rec, bbl, mark, lot.as_ref())));
         }

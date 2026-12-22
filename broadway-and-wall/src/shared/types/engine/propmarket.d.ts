@@ -212,8 +212,7 @@ export declare function equityRoom(s: GameState, parcels: ParcelTable, r: Rival,
  * THE EQUITY ONE CLOSING TAKES at `price`: what `affordable` inverts. The
  * price and its closing costs, less the loan the deal carries — the lower of
  * its desk's advance and the firm's own leverage cap, or the desk's dollar
- * cap where that binds, and no loan at all where that comes to less than the
- * smallest one the desks write (MIN_ACQ_LOAN). [M: the inverse of affordable]
+ * cap where that binds. [M: the inverse of affordable]
  */
 export declare function equityNeed(s: Pick<GameState, "seed" | "month">, v: Pick<DealView, "debtA" | "debtCap">, r: Rival, price: number): number;
 /** `afford`: the most the firm can fund at the table (affordable) — with `max`, its walk-away is the lower of the two. */

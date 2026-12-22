@@ -32,7 +32,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let project_cost = cost + land;
     let ltc_of = |s: &GameState, r: &Rival| if financeable { min(ltc, mind::mind_of(s, r).ltvMax.0) } else { 0.0 };
     let equity_of = |s: &GameState, r: &Rival| round(project_cost * (1.0 - ltc_of(s, r)));
-    let from_owner = !s.holdings.get(bbl).is_some() && owner_of(s, bbl).is_none() && (transfer::has_seller(s, bbl) || folded.lots.iter().any(|(k, _)| transfer::has_seller(s, k)));
+    let from_owner = !s.holdings.get(bbl).is_some() && owner_of(s, bbl).is_none() && s.streetDeedHolder.as_ref().is_some_and(|h| h.get(bbl).is_some() || folded.lots.iter().any(|(k, _)| h.get(k).is_some()));
     let site_owed = if from_owner { max(0.0, round(land - deposit)) } else { 0.0 };
     let day_one_of = |s: &GameState, r: &Rival| min(equity_of(s, r), site_owed);
 

@@ -238,7 +238,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
     let mk = land::market_of(e);
     let lp = value::LandPx::new(e, mk.as_ref());
     let views: Vec<Option<dealview::DealView>> = recs.iter().map(|rec| if !built(rec) { None } else {
-        dealview::deal_view(s, &lp, rec, &rec.bbl, max(1.0, super::mark::deed_value(s, &lp, rec)), None, None, false, false, false, outside)
+        dealview::deal_view(s, &lp, rec, &rec.bbl, max(1.0, value::asset_value(&lp, rec, e, holding::initial_condition(rec), None)), None, None, false, false, false, outside)
     }).collect();
     let lots_: Vec<Option<firmplans::Lot>> = recs.iter().map(|rec| mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m))).collect();
     let sn = RefCell::new(lots::TownSnap::new(s, p));

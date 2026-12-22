@@ -382,7 +382,15 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
     }
     let seller_name = pf.sellerId.as_ref().and_then(|sid| s.rivals.iter().find(|r| &r.id == sid)).map(|r| r.name.clone())
         .or_else(|| pf.sellerLender.clone()).unwrap_or_else(|| "a receiver".into());
-    let vals = crate::month::portfolios::split_values(s, p, &pf.bbls);
+    let vals: Vec<(String, f64)> = {
+        let mk = crate::month::land::market_of(&s.econ);
+        let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
+        let mut snap = TownSnap::new(s, p);
+        pf.bbls.iter().map(|b| match lots::resolve_rec(p, s, &mut snap, b) {
+            Some(rec) => { let g = crate::month::flats::grade_of(s, &rec); (b.clone(), max(1.0, crate::month::value::asset_value(&lp, &rec, &s.econ, g, None))) }
+            None => (b.clone(), 1.0),
+        }).collect()
+    };
     let tot = { let t = vals.iter().fold(0.0, |a, x| a + x.1); if t != 0.0 && !t.is_nan() { t } else { 1.0 } };
     let mut cur = s.clone();
     let mut conveyed: Vec<(String, f64)> = Vec::new();
@@ -492,9 +500,14 @@ fn street_book_stats(s: &GameState, p: &P, pf: &PortfolioListing) -> Value {
     let borrower = if let Some(n) = pf.reoBorrower.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.name == n) }
         else if let Some(id) = pf.sellerId.as_ref().filter(|n| !n.is_empty()) { s.rivals.iter().find(|r| &r.id == id) } else { None };
     let receiver_occ = if pf.reo == Some(true) { Some(max(0.15, min(0.95, borrower.and_then(|r| r.occ).map_or(0.4, |v| v.0)))) } else { None };
+    let mk = crate::month::land::market_of(&s.econ);
+    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
     let mut snap = TownSnap::new(s, p);
-    let vals: Vec<(String, Option<ParcelRecord>, f64)> = crate::month::portfolios::split_values(s, p, &pf.bbls).into_iter()
-        .map(|(b, val)| { let rec = lots::resolve_rec(p, s, &mut snap, &b); (b, rec, val) }).collect();
+    let vals: Vec<(String, Option<ParcelRecord>, f64)> = pf.bbls.iter().map(|b| {
+        let rec = lots::resolve_rec(p, s, &mut snap, b);
+        let val = rec.as_ref().map_or(1.0, |r| max(1.0, crate::month::value::asset_value(&lp, r, &s.econ, crate::month::flats::grade_of(s, r), None)));
+        (b.clone(), rec, val)
+    }).collect();
     let tot = vals.iter().fold(0.0, |a, x| a + x.2);
     let tot_v = if tot != 0.0 && !tot.is_nan() { tot } else { 1.0 };
     let ask = pf.ask.0;

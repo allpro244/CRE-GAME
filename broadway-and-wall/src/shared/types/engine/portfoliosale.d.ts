@@ -2,7 +2,7 @@ import type { GameState, PortfolioListing, Rival } from "./types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { packageFinance } from "./rivals";
 export { packageFinance };
-/** What the individual buildings are worth, before the discount for buying them together: each at the value it has sold alone (yours at the year's appraisal, a firm's on its own book, a receiver's on its roll and condition). */
+/** What the individual buildings are worth, before the discount for buying them together. */
 export declare function grossOf(s: GameState, parcels: ParcelTable, bbls: string[]): number;
 /** The debt riding on the player's own buildings in a package — it has to be paid off at close. */
 export declare function playerDebtOn(s: GameState, bbls: string[]): number;

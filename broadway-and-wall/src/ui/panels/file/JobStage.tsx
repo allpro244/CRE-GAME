@@ -12,17 +12,17 @@
  * so the drawing names the share and no storey.
  */
 import { useMemo, type ReactNode } from "react";
-import type { Development, DevUse } from "@/shared/types/engine/types";
+import type { Development } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelRecord } from "@/data/types";
 import { CLASS_COLOR } from "@/data/types";
-import { dominantOf } from "@/iface/gen/proforma";
+import { mainUse } from "@/godot/dynItems";
 import { fitStack } from "@/citygen/forms.mjs";
 import { measureStack } from "@/ui/kit/StackEditor";
 import { devUseLabel } from "@/ui/panels/shared";
 import { sf } from "@/ui/format";
 import type { DesignPreview } from "@/state/store";
-import { floorUsesOf, useCityUp } from "./Build";
+import { floorUsesOf, UseKey, useCityUp } from "./Build";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 
@@ -34,7 +34,7 @@ export function jobScheme(dev: Development, rec: ParcelRecord): DesignPreview {
   return {
     bbl: dev.bbl, product: dev.product, use: dev.use, floors: dev.floors, spec: dev.spec, grades: dev.grades,
     cov: dev.coverage ?? Math.max(0.05, Math.min(1, dev.sf / Math.max(1, dev.floors) / Math.max(1, rec.lotArea))),
-    design: dev.design ?? {}, cls: dominantOf(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
+    design: dev.design ?? {}, cls: mainUse(dev.mix), shops: (dev.mix.retail ?? 0) > 0.001,
     year: START_YEAR + Math.floor(dev.deliverM / 12),
   };
 }
@@ -67,16 +67,15 @@ export function JobStage({ dev, rec, done, model }: {
   });
   const cut = y(floors * Math.max(0, Math.min(1, done)));   // everything below this line is up
   const pct = Math.round(done * 100);
-  const mixed = new Set(uses);
   return (
     <div className="pf-studio pf-jobstage">
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
         <svg viewBox={`${VX} 0 ${VW} ${H}`} className="pf-studio-svg" role="img"
-          aria-label={`${floors} floors of ${devUseLabel(dev.use).toLowerCase()} under construction: ${pct}% of the schedule is behind it`}>
+          aria-label={`${floors} floors of ${devUseLabel(dev.use).toLowerCase()} under construction: ${pct}% of the build time has passed`}>
           <defs><clipPath id="pf-job-up"><rect x={VX} y={cut} width={VW} height={Math.max(0, G - cut)} /></clipPath></defs>
           <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
           <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
-          <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist}</text>
+          <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
           {/* still to rise: the designed building in outline */}
           {spans.map((s, i) => s && (
             <rect key={"o" + i} x={s[0]} y={y(i + 1)} width={Math.max(0.6, s[1] - s[0])} height={Math.max(0.6, per - (per > 5 ? 1 : 0))} className="pf-job-ghost" />
@@ -92,16 +91,16 @@ export function JobStage({ dev, rec, done, model }: {
             })}
           </g>
           {done > 0 && done < 1 && <line x1={CX - HALF - 6} x2={CX + HALF + 6} y1={cut} y2={cut} className="pf-job-cut" />}
-          {done > 0 && done < 1 && <text x={CX + HALF + 6} y={cut - 5} textAnchor="end" className="pf-st-cap">{pct}% of the schedule</text>}
+          {done > 0 && done < 1 && <text x={CX + HALF + 6} y={cut - 5} textAnchor="end" className="pf-st-cap">{pct}% of the time gone</text>}
           <text x={CX} y={y(floors) - 14} textAnchor="middle" className="pf-st-big">{floors} {floors === 1 ? "floor" : "floors"} · {sf(dev.sf)}</text>
         </svg>
         {model && <div className="pf-studio-model">{model}</div>}
       </div>
       <div className="pf-studio-foot">
-        <div className="pf-studio-read">The building as designed. The filled part is the share of the schedule behind it; the outline is still to rise.</div>
+        <div className="pf-studio-read">The building as designed. The filled part is how much of the build time has passed. The outline is still to come.</div>
         <div className="pf-legend">
-          {[...mixed].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
-          <span><i className="pf-lg-ghost" />still to rise</span>
+          <UseKey mix={dev.mix} drawn={uses} />
+          <span><i className="pf-lg-ghost" />still to come</span>
         </div>
       </div>
     </div>

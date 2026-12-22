@@ -50,24 +50,10 @@ pub fn neg_mut<'a>(s: &'a mut GameState, id: &str) -> Option<&'a mut Negotiation
 /// rivals' place by id (firmDeals.ts rivalById).
 pub fn rival_ix(s: &GameState, id: &str) -> Option<usize> { s.rivals.iter().position(|r| r.id == id) }
 
-fn current_firm_bid(n: &Negotiation, t: f64) -> bool {
+/// An open firm talk on a listing with a standing offer made in month `t`.
+pub(super) fn current_firm_bid(n: &Negotiation, t: f64) -> bool {
     n.via == NegotiationVia::Listing && party_k(&n.buyer) == "firm" && n.state == NegotiationState::Open
         && standing(n, by_buyer()).is_some_and(|b| b.m.0 == t)
-}
-
-/// Initial seller answers all see the same standing offers. The index is
-/// never used to order deeds or to answer again after a closing.
-pub(super) fn standing_by_deed(s: &GameState) -> crate::fxhash::FxMap<String, Vec<String>> {
-    let mut by: crate::fxhash::FxMap<String, Vec<String>> = Default::default();
-    if let Some(negs) = &s.negs {
-        for (_, n) in &negs.0 {
-            if current_firm_bid(n, s.month.0) {
-                by.entry(n.bbl.clone()).or_default().push(n.id.clone());
-            }
-        }
-    }
-    for ids in by.values_mut() { ids.sort(); }
-    by
 }
 
 /// firmDeals.ts firmTalksOn: the open firm talks on a listing with a standing offer made this month, by id.
@@ -119,8 +105,7 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
 /// propmarket.ts equityNeed on a view already struck (answerTape's acceptOf reads the room's view, struck at the
 /// ask, where it has one; the firms' `equity_need` strikes chequeView at the price where it has none).
 pub fn equity_need_on(s: &GameState, debt_a: f64, debt_cap: f64, r: &Rival, price: f64) -> f64 {
-    let a = min(debt_a, super::room::deal_ltv_cap(s, r));
-    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
+    super::room::equity_on(price, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap)
 }
 
 /// rivals.ts tie: the street's record with a firm, touched this month.
@@ -210,7 +195,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
     if total < dep {
         let fm = super::talks::fmt_m;
-        return Err(format!("Deposit on {} is {}; available {} ({} cash, {} on the line).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
+        return Err(format!("The deposit on {} is {}. You can spend {} ({} in cash, {} on the line of credit).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
     }
     super::credit::fund_and_book(s, &mut dv, p, &mut snap, dep, "bought", true, None);
     let prev = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
@@ -229,7 +214,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         bbl: bbl.to_string(), sellerKind: kind, sellerName: name.to_string(), yourPrice: JsNum(px), theirPrice: JsNum(px),
         round: prev.as_ref().map_or(JsNum(1.0), |t| t.round), maxRounds: prev.as_ref().map_or(JsNum(1.0), |t| t.maxRounds),
         openedM: prev.as_ref().map_or(s.month, |t| t.openedM), r#final: None, stalls: None,
-        note: format!("Agreed at {} with {name}{} {} of earnest money is posted and hard. Place the debt and fund it by {due} or the deposit is theirs.",
+        note: format!("Agreed at {} with {name}{} Your {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: if off_market { Some(true) } else { None },
     };
@@ -279,8 +264,8 @@ pub fn why_belief(s: &mut GameState, r: Option<usize>, k: &str) -> f64 {
         nm.set("comps", b.nC);
         nm.set("lagM", b.lagM);
         super::why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(who.clone()), n: Some(nm),
-            ..super::why::Ev::new("belief.rent", format!("{who} underwrote {}% real {k} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
-                to_fixed(b.g.0 * 100.0, 1), to_fixed(trail * 100.0, 1), to_fixed(b.vac.0 * 100.0, 1), from.join(", "))) }
+            ..super::why::Ev::new("belief.rent", format!("{who} assumed {}% real {} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
+                to_fixed(b.g.0 * 100.0, 1), T::get(T::CAP_CLASS_WORD, k).unwrap_or(k), to_fixed(trail * 100.0, 1), to_fixed(b.vac.0 * 100.0, 1), from.join(", "))) }
     }, |_| Vec::new())
 }
 
@@ -302,7 +287,7 @@ pub fn note_round_closed(s: &mut GameState, bbl: &str, bids: &[TapeBid], n: f64,
     nm.set("debtRate", JsNum(prd.unwrap_or(0.0)));
     nm.set("ltv", JsNum(fixed(top.w, 2)));
     let next = bids.get(1).map_or(String::new(), |b| format!(", next {}", money(b.bid)));
-    ev.t += &format!(" · {} bid{}{next} · debt {}% on {}%", bids.len(), if bids.len() == 1 { "" } else { "s" }, to_fixed(top.rd * 100.0, 1), number_to_string(round(top.w * 100.0)));
+    ev.t += &format!(" · {} bid{}{next} · loan at {}%, {}% LTV", bids.len(), if bids.len() == 1 { "" } else { "s" }, to_fixed(top.rd * 100.0, 1), number_to_string(round(top.w * 100.0)));
     if ev.c.is_none() { ev.c = Some(Vec::new()); }
     let k = serde_json::to_value(pk).unwrap();
     let bel = why_belief(s, Some(top.r), k.as_str().unwrap());
@@ -352,11 +337,18 @@ pub(super) fn note_failed_round(s: &mut GameState, rec: &ParcelRecord, li: &List
 
 /// propmarket.ts noteLandRoundFailed: a land round that did not close, the best bid and the ask met halfway.
 pub fn note_land_round_failed(s: &mut GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid]) {
-    let Some(top) = bids.first() else { return };
-    if li.distress == Some(true) || forced(li) { return; }
-    if let Some(l) = super::tape::implied_land_level(s, rec, (top.bid + li.ask.0) / 2.0) {
-        super::tape::push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(l), w: JsNum(0.5), kind: CapPrintKind::from_js("b").unwrap(), x: Some(super::tape::land_x(rec)) });
-    }
+    if let Some(l) = failed_land_level(s, rec, li, bids) { note_failed_land(s, rec, l); }
+}
+/// What noteLandRoundFailed reads before it writes: the land level the round implies (None: no print). Nothing a failed
+/// round writes is read here.
+pub(super) fn failed_land_level(s: &GameState, rec: &ParcelRecord, li: &Listing, bids: &[TapeBid]) -> Option<f64> {
+    let top = bids.first()?;
+    if li.distress == Some(true) || forced(li) { return None; }
+    super::tape::implied_land_level(s, rec, (top.bid + li.ask.0) / 2.0)
+}
+/// note_land_round_failed's write, on the level already read (failed_land_level).
+pub(super) fn note_failed_land(s: &mut GameState, rec: &ParcelRecord, level: f64) {
+    super::tape::push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(level), w: JsNum(0.5), kind: CapPrintKind::from_js("b").unwrap(), x: Some(super::tape::land_x(rec)) });
 }
 
 // The firms session's (offtape.rs): one copy of each, called from here.

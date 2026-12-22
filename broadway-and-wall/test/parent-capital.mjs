@@ -1,4 +1,4 @@
-// A NATIONAL DESK'S PARENT FUNDS THE LOANS IT CAN WIN (lenders.ts parentOf).
+// A NATIONAL DESK'S PARENT FUNDS THE LOANS IT CAN WIN (month/lenders.rs parent_of).
 //
 //   node test/parent-capital.mjs
 //
@@ -14,11 +14,12 @@
 //     desk then has room for it;
 //   - with no more calls the capital goes back (the dividend), not kept;
 //   - its one-borrower limit is the parent's, not its slice's.
+import { fixtureEngine } from "./fixture-engine.mjs";
+import { observe } from "./journal.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
-await import(join(HERE, "fresh.mjs"));
-const E = await import(process.env.ENGINE ?? join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -50,11 +51,10 @@ E.noteShutOut(g, { lender: LOCAL, ratePct: 6.5 }, [{ lender: NAT, ratePct: 6.0, 
 const call = desk(g, NAT).parentCall ?? 0;
 check(call > 0 && Math.abs(call - (amount - Math.max(0, room0))) < 2, `under the winner and short of room: a call for the shortfall (${M(call)})`);
 
-E.moneyProbe.on = true; E.moneyProbe.legs.length = 0;
 const cap0 = nat.capital;
-g = E.advanceMonth(g, parcels, bbls, adjacency);
-const legs = E.moneyProbe.legs.filter((x) => x.a === `bank:${NAT}` && x.cat === "parent");
-E.moneyProbe.on = false; E.moneyProbe.legs.length = 0;
+const month = observe(E, "month", () => E.advanceMonth(g, parcels, bbls, adjacency));
+g = month.value;
+const legs = month.legs.filter((x) => x.a === `bank:${NAT}` && x.cat === "call");
 const n1 = desk(g, NAT);
 check(legs.length === 1 && legs[0].cp === "x:parent" && legs[0].d > 0, `the parent's capital is on the money audit (${legs.map((x) => `${x.cp} ${M(x.d)}`).join(", ") || "no leg"})`);
 check((n1.parentYr ?? 0) > 0 && n1.capital > cap0, `the parent put in ${M(n1.parentYr ?? 0)} (capital ${M(cap0)} -> ${M(n1.capital)})`);

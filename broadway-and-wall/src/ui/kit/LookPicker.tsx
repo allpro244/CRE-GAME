@@ -1,39 +1,33 @@
 /**
- * THE LOOK, EVERY PART (owner, 2026-12-07: "you still can't edit the facade and
- * looks with the same freedom you used to"). One picker, used by the full Build
- * desk (BuildDesk.tsx) and the property file's Look lever (panels/file/Build.tsx):
+ * THE OLDER WALLS' OWN CONTROLS (owner, 2026-12-07: "you still can't edit the facade and looks with the same freedom you
+ * used to"). What the building is, is chosen in pictures (DesignPicker.tsx); this holds what a facade on the plain block, a
+ * form or the player's own steps can carry beside that:
  *
- *   Form           the setback forms the lot takes at this height (priced: they change the floor area)
- *   Facade         "fits the street", or the whole pattern book by family, with colourways
- *   Ground floor   lobby, stone base, columns, arcade, or the facade to the pavement
- *   Roof and crown a roof up to its height, or a crown (from 6 floors)
- *   Landmark       a signature form from its year, on a tall tower
- *   Trim           a paint over the facade's own
+ *   forms and steps   the setback forms the lot takes at this height, and the player's own steps (priced: the floor area)
+ *   WallDetails       depth, a second material, the corners and the trim
+ *   RoofAndCrown      a pitched roof up to its height, or a crown from 6 floors
  *
  * Tops follow the facade. Height and footprint limits are shown on the remaining choices.
- * Apart from the form, nothing priced reads the look: the 3D model draws it.
+ * Apart from the forms and steps nothing priced reads the look.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { roofFacade, topMatches } from "@/godot/designFit";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from "@/map/real/RealCity";
-import { facadeRuns } from "@/map/deskShapes";
-import { lotsNow } from "@/ui/deskMeasure";
-import { fitNote, preferredFacade, shapeAdvice, FACADE_STYLES, groupsForUse, SECONDARY_MATERIALS, secondaryFacade, styleOf, drawn, type FacadeGroup } from "@/godot/facades";
+import { SECONDARY_MATERIALS, secondaryFacade, styleOf } from "@/godot/facades";
+import { readWhole } from "@/godot/masonDesign";
 import { useStore } from "@/state/store";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { StackEditor, withStack, firstSteps, restack, lotForms, type StackSite, type LotForm } from "./StackEditor";
-export type { LotForm };
 import "./desks.css";
 
 /** The ground storey (BuildingDesign.base). A trading ground floor keeps its shops: arcade only. */
 export const BASES: { key: NonNullable<BuildingDesign["base"]>; name: string; blurb: string; minFloors: number; shops: boolean }[] = [
   { key: "lobby", name: "Glass lobby", blurb: "Double-height glass lobby", minFloors: 3, shops: false },
-  { key: "stone", name: "Stone base", blurb: "Rusticated stone ground storey, round-headed openings", minFloors: 3, shops: false },
-  { key: "columns", name: "Columns", blurb: "Building on columns, lobby set back", minFloors: 3, shops: false },
+  { key: "stone", name: "Stone base", blurb: "A ground floor of rough stone with arched openings", minFloors: 3, shops: false },
+  { key: "columns", name: "Columns", blurb: "The building stands on columns, with the lobby set back", minFloors: 3, shops: false },
   { key: "arcade", name: "Arcade", blurb: "Round arches along the street", minFloors: 2, shops: true },
-  { key: "plain", name: "Same as facade", blurb: "Facade runs to the pavement", minFloors: 1, shops: false },
+  { key: "plain", name: "Same as facade", blurb: "The facade runs down to the pavement", minFloors: 1, shops: false },
 ];
 
 type DepthAdd = NonNullable<BuildingDesign["depthAdd"]>[number];
@@ -41,12 +35,12 @@ const DEPTH_ADD_KEYS = ["bands", "balconies", "bays"] as const;
 /** What stands out of the front (BuildingDesign.depth, and the add-ons of depthAdd). */
 export const DEPTHS: { key: NonNullable<BuildingDesign["depth"]>; name: string; blurb: string; minFloors: number }[] = [
   { key: "flat", name: "Flat", blurb: "A plain front, nothing standing out of it", minFloors: 1 },
-  { key: "bands", name: "Floor bands", blurb: "The slab edge runs out as a white ledge at every floor", minFloors: 2 },
+  { key: "bands", name: "Floor bands", blurb: "A white ledge at every floor", minFloors: 2 },
   { key: "frames", name: "Window frames", blurb: "A box frame standing out round every window", minFloors: 1 },
   { key: "balconies", name: "Balconies", blurb: "A balcony on every bay of every upper floor", minFloors: 2 },
   { key: "loggias", name: "Loggias", blurb: "Balconies set into the wall: open-air rooms behind a parapet, on alternate bays", minFloors: 3 },
-  { key: "grid", name: "Deep grid", blurb: "Piers and spandrels stand out of the wall as an egg-crate", minFloors: 2 },
-  { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front, a floor up to a floor short of the top", minFloors: 4 },
+  { key: "grid", name: "Deep grid", blurb: "A deep grid of posts and beams stands out of the wall", minFloors: 2 },
+  { key: "bays", name: "Pop-out bays", blurb: "Glass and metal boxes stand out of the street front", minFloors: 4 },
 ];
 /** How the wall itself is modelled: one of these (BuildingDesign.depth). */
 export const DEPTH_WALLS = DEPTHS.filter((d) => !(DEPTH_ADD_KEYS as readonly string[]).includes(d.key));
@@ -55,20 +49,20 @@ export const DEPTH_ADDS = DEPTHS.filter((d) => (DEPTH_ADD_KEYS as readonly strin
 
 /** Where a second cladding goes (BuildingDesign.second.at). */
 export const SECOND_ATS: { key: NonNullable<BuildingDesign["second"]>["at"]; name: string; blurb: string; minFloors: number }[] = [
-  { key: "corners", name: "Corners", blurb: "The bays at every corner in a second material, standing a little proud", minFloors: 2 },
+  { key: "corners", name: "Corners", blurb: "Every corner in a second material, standing out a little", minFloors: 2 },
   { key: "middle", name: "Centre", blurb: "A centre section on each front in a second material", minFloors: 2 },
-  { key: "stripes", name: "Stripes", blurb: "Alternate bays in a second material, as vertical stripes", minFloors: 2 },
-  { key: "top", name: "Top floors", blurb: "The top storey or two clad in a second material", minFloors: 4 },
+  { key: "stripes", name: "Stripes", blurb: "Vertical stripes in a second material", minFloors: 2 },
+  { key: "top", name: "Top floors", blurb: "The top floor or two in a second material", minFloors: 4 },
 ];
 /** The second cladding (a facade family key). */
 export const SECOND_MATS = SECONDARY_MATERIALS;
 
 /** How the building turns its corners (BuildingDesign.corner). */
 export const CORNERS: { key: NonNullable<BuildingDesign["corner"]>; name: string; blurb: string; minFloors: number }[] = [
-  { key: "square", name: "Square", blurb: "Square corners, whatever the street does", minFloors: 1 },
+  { key: "square", name: "Square", blurb: "Square corners, whatever its neighbours have", minFloors: 1 },
   { key: "chamfer", name: "Cut", blurb: "Corners cut on the diagonal", minFloors: 1 },
   { key: "round", name: "Rounded", blurb: "Corners rounded in a curve", minFloors: 1 },
-  { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, proud of both fronts and a storey over the roof (in the second material, if there is one)", minFloors: 3 },
+  { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, one floor taller than the roof. It takes the second material, if you chose one", minFloors: 3 },
 ];
 
 export function Chip({ on, onClick, children, title, disabled, tab }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string; disabled?: boolean; tab?: boolean }) {
@@ -79,11 +73,12 @@ export function Chip({ on, onClick, children, title, disabled, tab }: { on: bool
   );
 }
 
+const fromFloors = (n: number) => `From ${n} floors`;
+/** A limit of height, shown on the greyed choice itself. */
+const Limit = ({ why }: { why?: string }) => (why && /^(From|Up to) /.test(why) ? <span className="bd-sub"> · {why}</span> : null);
+
 /** The one word for "the street decides" (DESIGN_PANEL_PLAN D1: it was Auto, Fits the street, Shopfronts…). */
 export const STREETS = "Street's choice";
-
-/** The parts of the look, each a tab of the studio's Design panel (DESIGN_PANEL_PLAN D3). */
-export type LookPart = "facade" | "sky" | "details";
 
 /** One part of a step: a heading, what is chosen now, and its choices. */
 export function Sec({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
@@ -95,10 +90,6 @@ export function Sec({ title, note, children }: { title: string; note?: React.Rea
   );
 }
 
-/** A facade's swatch: the wall paint Godot draws it in, banded with its trim. */
-const swatchOf = (v: { wall: string; trim: string }) => ({ background: `linear-gradient(${v.wall} 0 72%, ${v.trim} 72% 82%, ${v.wall} 82%)` });
-/** Whether a chosen facade is a curtain wall (glass group); false for "Fits the street". */
-const glassFrontOf = (facade: string | undefined) => styleOf(facade)?.group === "glass";
 /** A trim paint as the swatch shows it: the paint's tint over a stone base. */
 const paintCss = (rgb: number[]) => `rgb(${[214, 206, 190].map((b, i) => Math.round(Math.min(255, b * (rgb[i] ?? 1)))).join(",")})`;
 
@@ -145,7 +136,7 @@ export function FormChips({ design, forms, floors, setDesign }: { design: Buildi
         {f.name}<span className="bd-sub"> {f.retained >= 1 ? "+" : ""}{Math.round((f.retained - 1) * 100)}% floor area</span>
       </Chip>
     ))}
-    {forms.length === 0 && <span className="bd-terms bd-inline">Only this form: {floors} floors</span>}
+    {forms.length === 0 && <span className="bd-terms bd-inline">{`No other form fits at ${floors} floors`}</span>}
   </>;
 }
 
@@ -165,7 +156,7 @@ export function StepsRow({ site, design, setDesign, product }: { site: StackSite
         <div className="bd-k">Steps</div>
         <div className="bd-v">
           <Chip on={!stepped} onClick={() => { setWhy(null); setDesign(withStack(design, [], null)); }}>Straight up</Chip>
-          <Chip on={stepped} title="Draw the steps yourself: how many floors each tier is and how far it steps back"
+          <Chip on={stepped} title="Choose how many floors each step is, and how far back it sits"
             onClick={() => { if (stepped) return; const nd = firstSteps(site, design); if (nd) { setWhy(null); setDesign(nd); } else setWhy(design.signature ? "This landmark cannot step back on this lot" : "This building has no room to step back"); }}>
             Your own steps{kept !== null && <span className="bd-sub"> {Math.round(kept * 100)}% of {design.signature ? "the landmark" : "the block"}</span>}
           </Chip>
@@ -177,64 +168,21 @@ export function StepsRow({ site, design, setDesign, product }: { site: StackSite
   );
 }
 
-export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, year, product, onDesign, withForm = false, part, groundTop }: {
-  bbl: string; design: BuildingDesign; floors: number; cov: number; cls: string; shops: boolean; year: number;
-  projectUse: string;
-  /** a product (warehouse, strip centre…) takes a facade only */
-  product: boolean;
-  onDesign: (d: BuildingDesign) => void;
-  /** show the setback forms here (the full desk shows them under Size) */
-  withForm?: boolean;
-  /** one part only (the studio's Design tabs); every part, the landmark included, when left out */
-  part?: LookPart;
-  /** a priced choice shown at the head of Ground floor (the studio's shops or no shops) */
-  groundTop?: ReactNode;
-}) {
-  const show = (k: LookPart) => !part || part === k;
-  const setDesign = (patch: Partial<BuildingDesign>) => {
-    const nd = { ...design, ...patch } as BuildingDesign;
-    for (const k of Object.keys(nd) as (keyof BuildingDesign)[]) if (nd[k] === undefined) delete nd[k];
-    onDesign(nd);
-  };
-  // a new facade drops the kit and its parts, which belong to the old one
-  const pickFacade = (facade: string | undefined) => {
-    const { kit: _k, facade: _f, kitColour: _c, ground: _g, top: _t, bays: _b, ...rest } = design;
-    onDesign(facade ? { ...rest, facade } : rest);
-  };
-  const forms = useLotForms(bbl, floors, cov, cls, year, product, design, onDesign, withForm);
+const change = (design: BuildingDesign, onDesign: (d: BuildingDesign) => void) => (patch: Partial<BuildingDesign>) => {
+  const nd = { ...design, ...patch } as BuildingDesign;
+  for (const k of Object.keys(nd) as (keyof BuildingDesign)[]) if (nd[k] === undefined) delete nd[k];
+  onDesign(nd);
+};
+interface Details { design: BuildingDesign; floors: number; onDesign: (d: BuildingDesign) => void }
 
-  const availableGroups = groupsForUse(projectUse);
-  const catalog = FACADE_STYLES.filter(f => f.key !== "exchange");
-  const styles = catalog.filter((f) => f.maxFloors >= floors);
-  const groups = availableGroups.filter((g) => styles.some((f) => f.group === g.key));
-  const [lookGroup, setLookGroup] = useState<FacadeGroup>(() => styleOf(design.facade)?.group ?? "street");
-  const groupNow = groups.some((g) => g.key === lookGroup) ? lookGroup : groups[0]?.key;
-  const saved = styleOf(design.facade);
-  const baseStyle = saved?.key === "exchange" ? styleOf("madison") : saved;
-  const styleNow = baseStyle?.key === "madison"
-    ? { ...baseStyle, variants: [...baseStyle.variants, ...styleOf("exchange")!.variants] }
-    : baseStyle;
-  // a facade saved before the desk matched Godot ("brick#3") is drawn as its family
-  const variantNow = design.facade && drawn(design.facade) ? design.facade : styleNow?.key;
-  // THE CATALOGUE OPENS ON ASKING (owner, 2026-12-02): "Fits the street" keeps it shut
-  const [picking, setPicking] = useState(() => !!design.facade);
-  const showCatalogue = picking || !!design.facade;
-  const baseWhy = (b: (typeof BASES)[number]) => floors < b.minFloors ? `Needs ${b.minFloors}+ floors` : shops && !b.shops ? "Shops at grade keep their shopfronts: only the arcade goes over them" : undefined;
-  // WHAT THE LOT AS DRAWN CAN TAKE (RealCity onPreviewFits): the landmarks
-  // that fit its footprint, and whether its top is four-sided enough for a
-  // pitched roof. Null while no preview is drawn; then nothing is greyed on it.
+/** What an older wall can carry (a whole design sets its own): its depth, a second material, its corners and its trim. */
+export function WallDetails({ design, floors, onDesign, wall }: Details & {
+  /** the wall that stands there, the street's choice included */
+  wall?: string;
+}) {
+  const setDesign = change(design, onDesign);
+  // WHAT THE LOT AS DRAWN CAN TAKE (deskMeasure.ts): nothing is greyed before it is known
   const fits = useStore((s) => s.designSigFits);
-  // WHAT THE MAP DREW, so a choice it cannot draw is greyed with the reason
-  // up front instead of doing nothing: a tower the street gives a landmark
-  // form keeps that form and its top; a row of houses or a block round a
-  // court has no one top to crown; a mansard is slate over masonry.
-  const streetLandmark = !!design.signature || !!fits?.includes("street:landmark");
-  const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
-  const roofFront = roofFacade(design, fits?.find(f => f.startsWith("fam:"))?.slice(4));
-  const matches = ({ key }: { key: string }) => topMatches(key, roofFront);
-  const landmarkWhy = design.signature
-    ? "The landmark sets its own roof, ground floor and details. " + (part ? "Select a different form in Shape to edit them." : "Select None under Landmark tower to edit them.")
-    : "This street landmark sets its own roof and details. Choose a facade to change it.";
   // DEPTH IN TWO PARTS (owner, 2026-12-15): the wall, one of; what stands
   // off it, any of. An old design that named an add-on as its depth reads
   // as that add-on on the street's wall.
@@ -245,213 +193,127 @@ export function LookPicker({ projectUse, bbl, design, floors, cov, cls, shops, y
     const next = adds.includes(k) ? adds.filter((a) => a !== k) : [...adds, k];
     setDesign({ depthAdd: next.length ? next : undefined, ...(legacyAdd ? { depth: undefined } : {}) });
   };
-  const depthNote = [wallDepth ? DEPTH_WALLS.find((d) => d.key === wallDepth)?.blurb : "The wall as the facade's period makes it",
+  const depthNote = [wallDepth ? DEPTH_WALLS.find((d) => d.key === wallDepth)?.blurb : "The wall as this facade usually has it",
     ...adds.map((a) => DEPTH_ADDS.find((d) => d.key === a)?.name.toLowerCase())].filter(Boolean).join(", plus ");
+  // the second materials the wall that stands there pairs with: none on a curtain wall
+  const famNow = styleOf(wall)?.key ?? fits?.find((t) => t.startsWith("fam:"))?.slice(4);
+  const glassFront = styleOf(famNow)?.group === "glass";
+  const secondMats = SECOND_MATS.map((m) => m.key).filter((key) => key.split("#")[0] !== famNow);
+  const currentSecond = design.second && secondaryFacade(design.second.facade);
+  const secondMat = currentSecond && secondMats.includes(currentSecond) ? currentSecond : secondMats[0];
+  return (
+    <div className="bd-look">
+      <Sec title="Depth" note={depthNote}>
+        <div className="bd-sub-h">The wall</div>
+        <div className="bd-opts">
+          <Chip on={!wallDepth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
+          {DEPTH_WALLS.map((d) => { const why = floors < d.minFloors ? fromFloors(d.minFloors) : undefined; return <Chip key={d.key} on={wallDepth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}<Limit why={why} /></Chip>; })}
+        </div>
+        <div className="bd-sub-h">Added details</div>
+        <div className="bd-opts">
+          {DEPTH_ADDS.map((d) => {
+            const on = adds.includes(d.key);
+            const why = floors < d.minFloors ? fromFloors(d.minFloors) : !on && d.key === "balconies" && adds.includes("bays") ? "Pop-out bays are in the way. Take them off first"
+              : !on && d.key === "bays" && adds.includes("balconies") ? "Balconies are in the way. Take them off first"
+              : !on && d.key === "balconies" && wallDepth === "loggias" ? "This wall has loggias, which are its balconies" : undefined;
+            return <Chip key={d.key} on={on} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => toggleAdd(d.key)}>{d.name}<Limit why={why} /></Chip>;
+          })}
+        </div>
+      </Sec>
+      {secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "An all-glass wall has one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material throughout"}>
+        <div className="bd-pair">
+          <span className="bd-pair-k">Where</span>
+          <div className="bd-opts">
+            <Chip on={!design.second || glassFront} onClick={() => setDesign({ second: undefined })}>None</Chip>
+            {SECOND_ATS.map((a) => {
+              const why = glassFront ? "A glass front takes no second material" : floors < a.minFloors ? fromFloors(a.minFloors)
+                : a.key !== "top" && fits && !fits.includes("second:bays") ? "A second material needs at least 20 ft of street front" : undefined;
+              return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}<Limit why={why} /></Chip>;
+            })}
+          </div>
+        </div>
+        {design.second && !glassFront && <div className="bd-pair">
+          <span className="bd-pair-k">In</span>
+          <div className="bd-opts">
+            {SECOND_MATS.filter((m) => secondMats.includes(m.key)).map((m) => <Chip key={m.key} on={currentSecond === m.key} onClick={() => setDesign({ second: { ...design.second!, facade: m.key } })}>{m.name}</Chip>)}
+          </div>
+        </div>}
+      </Sec>}
+      <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "Same as its neighbours, mostly square"}>
+        <div className="bd-opts">
+          <Chip on={!design.corner} title="Same as its neighbours" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
+          {CORNERS.map((c) => {
+            const why = floors < c.minFloors ? fromFloors(c.minFloors)
+              : c.key === "tower" && fits && !fits.includes("corner:tower") ? "A corner tower needs two sides over 20 ft that meet, on the top floor" : undefined;
+            return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}<Limit why={why} /></Chip>; })}
+        </div>
+      </Sec>
+      <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
+        <div className="bd-paints" role="radiogroup" aria-label="Trim">
+          <button type="button" role="radio" aria-checked={design.trim === undefined} className={"bd-paint auto" + (design.trim === undefined ? " on" : "")} title="Matches the facade" onClick={() => setDesign({ trim: undefined })}>
+            <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">{STREETS}</span>
+          </button>
+          {TRIM_PAINTS.map((p, i) => (
+            <button key={p.name} type="button" role="radio" aria-checked={design.trim === i} className={"bd-paint" + (design.trim === i ? " on" : "")} title={p.name} onClick={() => setDesign({ trim: i })}>
+              <span className="bd-paint-dot" style={{ background: paintCss(p.rgb) }} aria-hidden /><span className="bd-paint-name">{p.name}</span>
+            </button>))}
+        </div>
+      </Sec>
+    </div>
+  );
+}
+
+/** The older walls' roofs and crowns, for a building with one plain top. They take the place of a rooftop. */
+export function RoofAndCrown({ design, floors, onDesign }: Details) {
+  const setDesign = change(design, onDesign);
+  const pickTop = (patch: Partial<BuildingDesign>) => setDesign({ ...patch, ...(readWhole(design)?.roof && { kit: undefined }) });
+  const fits = useStore((s) => s.designSigFits);
+  // WHAT THE MAP DREW, so a choice it cannot draw is greyed with the reason up front: a row of houses or a block round a
+  // court has no one top to crown; a mansard is slate over masonry
+  const layout = fits?.includes("layout:court") ? "court" : fits?.includes("layout:row") ? "row" : null;
+  const roofFront = roofFacade(design, fits?.find((f) => f.startsWith("fam:"))?.slice(4));
+  const matches = ({ key }: { key: string }) => topMatches(key, roofFront);
   const flat = isDeck(design.roof) || design.roof === "flat";
   const tops = [
     ...ROOF_CHOICES.filter(matches).map((r) => ({ id: `roof:${r.key}`, name: r.name, patch: { roof: r.key, crown: undefined } as Partial<BuildingDesign>,
       why: floors > r.maxFloors ? `Up to ${r.maxFloors} floors`
-        : streetLandmark ? landmarkWhy
         : r.key !== "flat" && r.key !== "mansard" && fits && !fits.includes(`roof:${r.key}`) ? r.key === "sawtooth"
-          ? "Sawtooth roofs need four straight sides and over 120 m² on the highest tier. Check the corner treatment."
-          : "A pitched roof needs a four-sided top. Check the corner treatment." : undefined })),
+          ? "A sawtooth roof needs four straight sides and over 1,300 sf on the top floor. Try square corners."
+          : "A pitched roof needs a top with four sides. Try square corners." : undefined })),
     ...CROWN_CHOICES.filter(matches).map((c) => ({ id: `crown:${c.key}`, name: c.name, patch: { crown: c.key, roof: flat ? design.roof : undefined } as Partial<BuildingDesign>,
-      why: floors < c.minFloors ? `From ${c.minFloors} floors`
-        : streetLandmark ? landmarkWhy
-        : layout === "court" ? "This block stands round a court: it has no one top to crown"
-        : layout === "row" ? "This is a row of houses: it has no one top to crown" : undefined })),
+      why: floors < c.minFloors ? fromFloors(c.minFloors)
+        : layout === "court" ? "This building stands around a courtyard, so it has no single top for a crown"
+        : layout === "row" ? "This is a row of houses, so it has no single top for a crown" : undefined })),
   ];
-  // a crown the desk no longer offers (the wedding cake, now the Setbacks
-  // form) reads as the street's top, as the map draws it
-  const crownOk = !design.crown || tops.some(o => o.id === `crown:${design.crown}` && !o.why);
-
-  // THE FRONT THE MAP DRAWS (RealCity onPreviewFits "fam:"), "Fits the street"
-  // included, so the second materials offered are the ones it pairs with and
-  // the map will draw: none on a curtain wall
-  const famNow = fits?.find((t) => t.startsWith("fam:"))?.slice(4) ?? styleNow?.key;
-  const glassFront = fits ? fits.includes("front:glass") : glassFrontOf(famNow);
-  const secondMats = SECOND_MATS.map(m => m.key).filter(key => key.split("#")[0] !== famNow);
-  const currentSecond = design.second && secondaryFacade(design.second.facade);
-  const secondMat = currentSecond && secondMats.includes(currentSecond) ? currentSecond : secondMats[0];
-  const matName = (k: string) => SECOND_MATS.find((m) => m.key === k)?.name ?? FACADE_STYLES.find((f) => f.key === k)?.name ?? k;
-  const topNow = design.signature ? "signature" : design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
-  const topNote = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find(o => o.id === topNow)?.name].filter(Boolean).join(" · ");
-  const landmarks = SIGNATURE_FORMS.filter((f) => year >= f.from);
-  const runs = useMemo(() => showCatalogue && (!part || part === "facade")
-    ? facadeRuns(lotsNow(), bbl, cov, floors, cls, year, design) : undefined,
-    [showCatalogue, part, bbl, cov, floors, cls, year, design]);
-  const recommended = styles.filter(f => preferredFacade(f.key, floors, projectUse, year)
-    && !shapeAdvice(f.key, runs)).slice(0, 3);
-  const allStyles = catalog.filter((f) => f.group === groupNow);
-
+  // a crown the desk no longer offers (the wedding cake, now the Setbacks form) reads as the street's top, as the map draws it
+  const crownOk = !design.crown || tops.some((o) => o.id === `crown:${design.crown}` && !o.why);
+  const now = design.crown && crownOk ? `crown:${design.crown}` : design.roof ? `roof:${design.roof}` : "auto";
+  const note = [isDeck(design.roof) ? DECKS[design.roof] : null, tops.find((o) => o.id === now)?.name].filter(Boolean).join(" · ");
+  const chip = (o: (typeof tops)[number], on: boolean) => <Chip key={o.id} on={on} disabled={!!o.why} title={o.why} onClick={() => pickTop(o.patch)}>{o.name}<Limit why={o.why} /></Chip>;
   return (
-    <div className="build-desk bd-look">
-      {withForm && !product && (
-        <Sec title="Form" note={design.form ? "changes the floor area, so the price" : "the setback the lot takes"}>
-          <div className="bd-opts"><FormChips design={design} forms={forms} floors={floors} setDesign={onDesign} /></div>
-          <StepsRow site={{ bbl, floors, cov, year, cls }} design={design} setDesign={onDesign} product={product} />
-        </Sec>
-      )}
-      {show("facade") && <Sec title="Facade" note={styleNow ? `${styleNow.name} · ${styleNow.era}` : "Default facade"}>
-        <div className="bd-seg" role="radiogroup" aria-label="Facade">
-          <button type="button" role="radio" aria-checked={!showCatalogue} className={"bd-seg-b" + (!showCatalogue ? " on" : "")}
-            title="Default facade" onClick={() => { setPicking(false); pickFacade(undefined); }}>{STREETS}</button>
-          <button type="button" role="radio" aria-checked={showCatalogue} className={"bd-seg-b" + (showCatalogue ? " on" : "")} onClick={() => setPicking(true)}>Choose a facade</button>
+    <div className="bd-look">
+      <Sec title="Roof and crown" note={now === "auto" ? "Same as its neighbours" : note}>
+        <div className="bd-pair">
+          <span className="bd-pair-k">Roof</span>
+          <div className="bd-opts">
+            <Chip on={now === "auto"} onClick={() => pickTop({ roof: undefined, crown: undefined })}>{STREETS}</Chip>
+            {tops.filter((o) => o.id.startsWith("roof:")).map((o) => chip(o, o.id === "roof:flat" ? flat : now === o.id))}
+          </div>
         </div>
-        {showCatalogue && <>
-          {saved && <div className="bd-sub">{[fitNote(saved.key, floors, projectUse, year), shapeAdvice(saved.key, runs)].filter(Boolean).join(" · ")}</div>}
-          {recommended.length > 0 && !design.signature && <div className="bd-opts">
-            <span className="bd-sub">Suggested</span>
-            {recommended.map(f => <Chip key={f.key} on={styleNow?.key === f.key}
-              onClick={() => { setLookGroup(f.group); pickFacade(f.key); }}>{f.name}</Chip>)}
-          </div>}
-          <div className="bd-tabs" role="tablist" aria-label="Family">
-            {availableGroups.map((g) => {
-              const n = styles.filter((f) => f.group === g.key).length;
-              return (
-                <button key={g.key} type="button" role="tab" aria-selected={groupNow === g.key} className={"bd-tab" + (groupNow === g.key ? " on" : "")}
-                  disabled={!n} title={n ? undefined : FACADE_STYLES.some((f) => f.group === g.key) ? `None of these go to ${floors} floors` : "No facades yet"} onClick={() => setLookGroup(g.key)}>
-                  {g.name}<span className="bd-tab-n">{n}</span>
-                </button>);
-            })}
-          </div>
-          <div className="bd-cards">
-            {allStyles.map((f) => {
-              const on = styleNow?.key === f.key, tall = f.maxFloors < floors;
-              return (
-                <button key={f.key} type="button" className={"bd-card" + (on ? " on" : "")} aria-pressed={on} disabled={tall}
-                  title={tall ? `${f.era} · up to ${f.maxFloors} floors` : f.era + " · " + fitNote(f.key, floors, projectUse, year)} onClick={() => pickFacade(f.key)}>
-                  <span className="bd-card-img" style={swatchOf(f.variants[0])} aria-hidden />
-                  <span className="bd-card-name">{f.name}</span>
-                  <span className="bd-card-era">{tall ? `Up to ${f.maxFloors} floors` : f.era}</span>
-                </button>);
-            })}
-          </div>
-          {styleNow && !product && styleNow.variants.length > 1 && <>
-            <div className="bd-sub-h">Variant</div>
-            <div className="bd-swatches">
-              {styleNow.variants.map((v) => {
-                return (
-                  <button key={v.key} type="button" className={"bd-sw" + (variantNow === v.key ? " on" : "")} aria-pressed={variantNow === v.key} title={v.name}
-                    onClick={() => setDesign({ facade: v.key })}>
-                    <span className="bd-sw-img" style={swatchOf(v)} aria-hidden />
-                    <span className="bd-sw-name">{v.name}</span>
-                  </button>);
-              })}
-            </div>
-          </>}
-        </>}
-      </Sec>}
-      {!product && <>
-        {streetLandmark && (show("sky") || show("details")) && <div className="bd-sub">{landmarkWhy}</div>}
-        {show("sky") && <Sec title="Ground floor" note={design.base ? BASES.find((b) => b.key === design.base)?.blurb : shops ? "Shopfronts along the street" : "What the street does at this height"}>
-          {groundTop}
-          {!streetLandmark && <>
-          {groundTop && <div className="bd-sub-h">Its look</div>}
+        <div className="bd-pair">
+          <span className="bd-pair-k">Flat finish</span>
           <div className="bd-opts">
-            <Chip on={!design.base} title={shops ? "Shopfronts along the street" : undefined} onClick={() => setDesign({ base: undefined })}>{STREETS}</Chip>
-            {BASES.map((b) => { const why = baseWhy(b); return <Chip key={b.key} on={design.base === b.key} disabled={!!why} title={why ? `${b.blurb} · ${why}` : b.blurb} onClick={() => setDesign({ base: b.key })}>{b.name}</Chip>; })}
+            {(Object.keys(DECKS) as (keyof typeof DECKS)[]).map((roof) => <Chip key={roof} on={design.roof === roof} onClick={() => pickTop({ roof })}>{DECKS[roof]}</Chip>)}
           </div>
-          </>}
-        </Sec>}
-        {!streetLandmark && show("details") && <Sec title="Depth" note={depthNote}>
-          <div className="bd-sub-h">The wall</div>
+        </div>
+        {(SKYLINE.some(matches) ? ["Skyline", "Crown"] : ["Crown"]).map((group) => <div key={group} className="bd-pair">
+          <span className="bd-pair-k">{group}</span>
           <div className="bd-opts">
-            <Chip on={!wallDepth} onClick={() => setDesign({ depth: undefined })}>{STREETS}</Chip>
-            {DEPTH_WALLS.map((d) => { const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : undefined; return <Chip key={d.key} on={wallDepth === d.key} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => setDesign({ depth: d.key })}>{d.name}</Chip>; })}
+            {tops.filter((o) => o.id.startsWith("crown:") && SKYLINE.some((c) => o.id === `crown:${c.key}`) === (group === "Skyline")).map((o) => chip(o, now === o.id))}
           </div>
-          <div className="bd-sub-h">Added details</div>
-          <div className="bd-opts">
-            {DEPTH_ADDS.map((d) => {
-              const on = adds.includes(d.key);
-              const why = floors < d.minFloors ? `Needs ${d.minFloors}+ floors` : !on && d.key === "balconies" && adds.includes("bays") ? "Pop-out bays take the same bays: take them off first"
-                : !on && d.key === "bays" && adds.includes("balconies") ? "Balconies take the same bays: take them off first"
-                : !on && d.key === "balconies" && wallDepth === "loggias" ? "Loggias are this wall's balconies" : undefined;
-              return <Chip key={d.key} on={on} disabled={!!why} title={why ? `${d.blurb} · ${why}` : d.blurb} onClick={() => toggleAdd(d.key)}>{d.name}</Chip>;
-            })}
-          </div>
-        </Sec>}
-        {!streetLandmark && show("details") && secondMats.length > 0 && <Sec title="Second material" note={glassFront ? "A curtain wall is one material" : design.second ? SECOND_ATS.find((a) => a.key === design.second!.at)?.blurb : "One material, as the facade is"}>
-          <div className="bd-pair">
-            <span className="bd-pair-k">Where</span>
-            <div className="bd-opts">
-              <Chip on={!design.second || glassFront} onClick={() => setDesign({ second: undefined })}>None</Chip>
-              {SECOND_ATS.map((a) => {
-                const why = glassFront ? "A glass front takes no second cladding" : floors < a.minFloors ? `Needs ${a.minFloors}+ floors`
-                  : a.key !== "top" && fits && !fits.includes("second:bays") ? "A second material needs at least 6 m of frontage" : undefined;
-                return <Chip key={a.key} on={!glassFront && design.second?.at === a.key} disabled={!!why} title={why ? `${a.blurb} · ${why}` : a.blurb} onClick={() => setDesign({ second: { facade: secondMat, at: a.key } })}>{a.name}</Chip>;
-              })}
-              {glassFront && <span className="bd-terms bd-inline" title="Glass is the whole wall here: choose a solid facade for a second material">All glass</span>}
-            </div>
-          </div>
-          {design.second && !glassFront && <div className="bd-pair">
-            <span className="bd-pair-k">In</span>
-            <div className="bd-opts">
-              {secondMats.map((m) => <Chip key={m} on={currentSecond === m} onClick={() => setDesign({ second: { ...design.second!, facade: m } })}>{matName(m)}</Chip>)}
-            </div>
-          </div>}
-        </Sec>}
-        {!streetLandmark && show("details") && <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "As the street turns them, mostly square. For a glass corner: Second material, Corners"}>
-          <div className="bd-opts">
-            <Chip on={!design.corner} title="As the street turns its corners" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
-            {CORNERS.map((c) => {
-              const why = floors < c.minFloors ? `Needs ${c.minFloors}+ floors`
-                : streetLandmark ? "The landmark form sets its own corners"
-                : c.key === "tower" && fits && !fits.includes("corner:tower") ? "A corner tower needs two adjoining sides over 6 m on the highest tier" : undefined;
-              return <Chip key={c.key} on={design.corner === c.key} disabled={!!why} title={why ? `${c.blurb} · ${why}` : c.blurb} onClick={() => setDesign({ corner: c.key })}>{c.name}</Chip>; })}
-          </div>
-        </Sec>}
-        {show("sky") && <Sec title="Roof and crown" note={topNow === "auto" ? "What the street does at this height" : topNote || (design.signature ? "Set by the landmark" : undefined)}>
-          <div className="bd-pair">
-            <span className="bd-pair-k">Roof</span>
-            <div className="bd-opts">
-              <Chip on={topNow === "auto"} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined} onClick={() => setDesign({ roof: undefined, crown: undefined })}>{STREETS}</Chip>
-              {tops.filter((o) => o.id.startsWith("roof:")).map((o) => <Chip key={o.id} on={o.id === "roof:flat" ? flat : topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>{o.name}</Chip>)}
-            </div>
-          </div>
-          <div className="bd-pair">
-            <span className="bd-pair-k">Flat finish</span>
-            <div className="bd-opts">
-              {(Object.keys(DECKS) as (keyof typeof DECKS)[]).map(roof =>
-                <Chip key={roof} on={design.roof === roof} disabled={streetLandmark} title={streetLandmark ? landmarkWhy : undefined}
-                  onClick={() => setDesign({ roof })}>{DECKS[roof]}</Chip>)}
-            </div>
-          </div>
-          {(SKYLINE.some(matches) ? ["Skyline", "Crown"] : ["Crown"]).map(group => <div key={group} className="bd-pair">
-            <span className="bd-pair-k">{group}</span>
-            <div className="bd-opts">
-              {tops.filter(o => o.id.startsWith("crown:") &&
-                SKYLINE.some(c => o.id === `crown:${c.key}`) === (group === "Skyline")).map(o =>
-                <Chip key={o.id} on={topNow === o.id} disabled={!!o.why} title={o.why} onClick={() => setDesign(o.patch)}>
-                  {o.name}{o.why?.startsWith("From ") && <span className="bd-sub"> · {o.why}</span>}
-                </Chip>)}
-            </div>
-          </div>)}
-          <div className="bd-sub">Choices follow {styleOf(roofFront)?.name ?? "the upper facade"}..</div>
-        </Sec>}
-        {!part && <Sec title="Landmark tower" note={design.signature ? landmarks.find((f) => f.key === design.signature)?.blurb : floors >= SIGNATURE_MIN_FLOORS ? "A signature form replaces the roof and crown" : `${landmarks.length} forms, from ${SIGNATURE_MIN_FLOORS} floors`}>
-          {floors >= SIGNATURE_MIN_FLOORS ? (
-            <div className="bd-opts">
-              <Chip on={!design.signature} onClick={() => setDesign({ signature: undefined })}>None</Chip>
-              {landmarks.map((f) => { const why = floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? ((design.stack?.length ?? 0) > 1 ? "can't take your steps on this lot" : "doesn't fit this lot's footprint") : undefined;
-                return <Chip key={f.key} on={design.signature === f.key} disabled={!!why}
-                title={why ? `${f.blurb} · ${why}` : f.blurb}
-                onClick={() => setDesign({ signature: f.key, crown: undefined, roof: undefined })}>{f.name}</Chip>; })}
-            </div>
-          ) : <div className="bd-empty">{`Needs ${SIGNATURE_MIN_FLOORS}+ floors`}</div>}
-        </Sec>}
-        {!streetLandmark && show("details") && <Sec title="Trim" note={design.trim === undefined ? "Matches the facade" : TRIM_PAINTS[design.trim]?.name}>
-          <div className="bd-paints" role="radiogroup" aria-label="Trim">
-            <button type="button" role="radio" aria-checked={design.trim === undefined} className={"bd-paint auto" + (design.trim === undefined ? " on" : "")} title="Matches the facade" onClick={() => setDesign({ trim: undefined })}>
-              <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">{STREETS}</span>
-            </button>
-            {TRIM_PAINTS.map((p, i) => (
-              <button key={p.name} type="button" role="radio" aria-checked={design.trim === i} className={"bd-paint" + (design.trim === i ? " on" : "")} title={p.name} onClick={() => setDesign({ trim: i })}>
-                <span className="bd-paint-dot" style={{ background: paintCss(p.rgb) }} aria-hidden /><span className="bd-paint-name">{p.name}</span>
-              </button>))}
-          </div>
-        </Sec>}
-      </>}
+        </div>)}
+        <div className="bd-sub">These follow the {styleOf(roofFront)?.name ?? "upper"} facade.</div>
+      </Sec>
     </div>
   );
 }

@@ -15,21 +15,17 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { viewerCity } from "@/ui/panels/viewerCity";
+import { viewerCity, viewerCityPossible } from "@/ui/panels/viewerCity";
+import { afterPaint } from "@/ui/afterPaint";
 import { renderWithoutSnow, skyEnvironment, type SchemeModel } from "@/map/real/RealCity";
 import { clearWorld } from "@/ui/panels/SchemeViewer";
-import { CLASS_COLOR } from "@/data/types";
-import { FLAT_LET, tenantFill } from "./colors";
-import type { FileRead, Lens, Pick, Seg } from "./read";
+import { COLS, leaseRows } from "./leaseTable";
+import type { FileRead, Lens, Pick } from "./read";
 import { pickKey } from "./Cutaway";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** Can this page draw the real building? (Only once the map's 3D city is up.) */
-export const canShowBuilding = (): boolean => !!viewerCity();
-
-const COLS = 256;
-// what a piece of a floor is, as the shader reads it
-const K_NONE = 0, K_LET = 1, K_VACANT = 2, K_TURNING = 3, K_DEAD = 4, K_GONE = 5, K_FLAT_EMPTY = 6;
+export const canShowBuilding = viewerCityPossible;
 
 interface View { az: number; el: number; dist: number; spin: boolean }
 interface Rig {
@@ -41,6 +37,8 @@ interface Rig {
   col: THREE.DataTexture | null; kind: THREE.DataTexture | null; keys: (string | null)[];
   floors: number; t0: number; tLen: number; ax: THREE.Vector2; bbl: string;
   view: View; home: View; target: THREE.Vector3; dirty: boolean; raf: number;
+  /** the model whose shaders the graphics driver is still building: nothing is drawn until it has them */
+  compiling: THREE.Object3D | null;
   ground: { road: THREE.MeshStandardMaterial; lot: THREE.MeshStandardMaterial; mass: { mat: THREE.MeshStandardMaterial; x: number; y: number }[] } | null;
 }
 
@@ -143,8 +141,8 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     }
     const col = r.col.image.data as Uint8Array, kind = r.kind!.image.data as Uint8Array;
     const pk = pickKey(pick), hk = hot.current;
-    const byIdx = new Map(f.tenants.map((x) => [x.idx, x]));
-    const put = (row: number, c0: number, c1: number, rgb: [number, number, number], k: number, key: string | null) => {
+    leaseRows(f, lens, asOf, (row, c0, c1, color, k, key) => {
+      const rgb = hex(color);
       const lit = key !== null && key === pk ? 255 : key !== null && key === hk ? 128 : 0;
       for (let c = c0; c < c1; c++) {
         const o = (row * COLS + c) * 4;
@@ -152,38 +150,6 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
         kind[o] = k; kind[o + 1] = lit; kind[o + 3] = 255;
         r.keys[row * COLS + c] = key;
       }
-    };
-    f.floors.forEach((fl, row) => {
-      let x = 0;
-      fl.segs.forEach((s: Seg, j) => {
-        const c0 = Math.round(x * COLS);
-        x += s.w;
-        const c1 = j === fl.segs.length - 1 ? COLS : Math.round(x * COLS);
-        if (c1 <= c0) return;
-        if (s.kind === "tenant") {
-          const t = byIdx.get(s.idx!);
-          if (!t) return put(row, c0, c1, [0, 0, 0], K_NONE, null);
-          const gone = asOf !== null && t.t.endM <= asOf;
-          put(row, c0, c1, hex(tenantFill(lens, t)), gone ? K_GONE : K_LET, `t${s.idx}`);
-        } else if (s.kind === "flats") {
-          const cells = s.cells && s.cells.length ? s.cells : null;
-          const flat = hex(FLAT_LET);
-          if (cells) {
-            for (let c = c0; c < c1; c++) {
-              const i = Math.min(cells.length - 1, Math.floor(((c - c0) / (c1 - c0)) * cells.length));
-              put(row, c, c + 1, flat, cells[i] ? K_LET : K_FLAT_EMPTY, "flats");
-            }
-          } else {
-            const cut = c0 + Math.round((c1 - c0) * Math.max(0, Math.min(1, s.let ?? 1)));
-            put(row, c0, cut, flat, K_LET, "flats");
-            put(row, cut, c1, flat, K_FLAT_EMPTY, "flats");
-          }
-        } else {
-          const rgb = hex(CLASS_COLOR[s.use as "office"] ?? CLASS_COLOR.office);
-          put(row, c0, c1, rgb, s.kind === "vacant" ? K_VACANT : s.kind === "turning" ? K_TURNING : K_DEAD, `v:${s.use}`);
-        }
-      });
-      if (!fl.segs.length) put(row, 0, COLS, [0, 0, 0], K_NONE, null);
     });
     r.col.needsUpdate = true; r.kind!.needsUpdate = true;
     const u = r.skin.uniforms;
@@ -212,8 +178,15 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     r.dirty = true;
   };
 
-  // the renderer, once
+  // the renderer, once, and after the file it stands in has been drawn: React runs a click's effects before the
+  // screen is painted, so starting it in one held the whole file back
+  const [on, setOn] = useState(false);
   useEffect(() => {
+    let stop: (() => void) | undefined;
+    const cancel = afterPaint(() => { stop = start(); setOn(!!stop); });
+    return () => { cancel(); stop?.(); };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const start = (): (() => void) | undefined => {
     const host = box.current;
     if (!host) return;
     const el = document.createElement("canvas");
@@ -221,6 +194,8 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     host.appendChild(el);
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: el, antialias: true }); } catch { el.remove(); fail.current(); return; }
+    // (reading a shader's log back waits for the driver to finish it, on the page's thread)
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     // the map's own grade, so the building is the colour it is on the map
@@ -258,7 +233,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
     const r: Rig = {
       renderer, scene, camera, sun, hemi, skyEnv, world, model: null, mats: new Map(), skin, skins: [],
       col: null, kind: null, keys: [], floors: 0, t0: 0, tLen: 1, ax: new THREE.Vector2(1, 0), bbl: "",
-      view: { ...home }, home, target: new THREE.Vector3(), dirty: true, raf: 0, ground: null,
+      view: { ...home }, home, target: new THREE.Vector3(), dirty: true, raf: 0, compiling: null, ground: null,
     };
     rig.current = r;
     let last = performance.now();
@@ -266,7 +241,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
       r.raf = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (t - last) / 1000); last = t;
       if (r.view.spin) { r.view.az += dt * 0.25; r.dirty = true; }
-      if (!r.dirty) return;
+      if (!r.dirty || r.compiling) return;
       r.dirty = false;
       const w = el.clientWidth, h = el.clientHeight;
       if (w && h && (el.width !== Math.round(w * renderer.getPixelRatio()) || el.height !== Math.round(h * renderer.getPixelRatio()))) {
@@ -377,6 +352,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
       el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
       el.removeEventListener("pointerleave", leave); el.removeEventListener("click", click);
       el.removeEventListener("wheel", wheel);
+      r.compiling = null;
       clearWorld(r.world);
       for (const m of r.mats.values()) m.dispose();
       r.col?.dispose(); r.kind?.dispose(); skin.dispose();
@@ -384,8 +360,10 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
       renderer.forceContextLoss();
       el.remove();
       rig.current = null;
+      // the closed viewer outlives its panel (its canvas, the map's shared materials): it must not hold the panel's game
+      fail.current = () => {};
     };
-  }, []);
+  };
 
   // THE BUILDING, when it is a different building (or has been rebuilt, or a year's weather has passed over it)
   const sig = `${f.bbl}:${f.rec.class}:${f.rec.floors}:${Math.round(f.rec.bldgArea)}:${Math.floor(f.month / 12)}`;
@@ -541,11 +519,17 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
       (r.scene.fog as THREE.Fog).near = r.view.dist * 2.2; (r.scene.fog as THREE.Fog).far = Math.max(1400, r.view.dist * 9);
       theme();
       paintRef.current();
-      setReady(true);
+      // the driver builds the shaders beside the page; the first frame waits for them, the page does not
+      r.compiling = m.group;
+      void r.renderer.compileAsync(r.scene, r.camera).catch(() => {}).then(() => {
+        if (r.compiling !== m.group) return;   // (another building since, or the file is shut)
+        r.compiling = null; r.dirty = true;
+        setReady(true);
+      });
     };
     id = window.setTimeout(build, 30);
     return () => window.clearTimeout(id);
-  }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, on]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // the leases, on any change to what the file reads or how it is coloured
   useEffect(() => { paintRef.current(); }, [f, lens, asOf, pick, leases, ready]);

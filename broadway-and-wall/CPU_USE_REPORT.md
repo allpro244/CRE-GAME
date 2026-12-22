@@ -155,7 +155,7 @@ near instant when the player reads, and to ~6 s when they do not), then 6 and 7,
 
 ## 7. For the owner
 
-One PC benchmark run would fill in the frame side: `bench.ps1 -Quick` (30-40 min, BENCH.md), then send the zip.
+One PC benchmark run would fill in the frame side: Benchmark.cmd (30 min, BENCH.md), then send the zip.
 It gives the cost of traffic, people and every other part of the frame on the real machine, and the new start-up
 fields answer whether the WebAssembly loads twice there.
 
@@ -322,3 +322,405 @@ times each step of the month.
 
 Proof of this round: 28 months of the Great City (12 from the start, 10 from month 60, 6 from month 119) and the five
 saved games of `regress`, every byte as main plays them.
+
+## 14. Round 6 (2026-12-22): the month on several cores
+
+`engine-rs/src/month/lanes.rs` keeps a few threads from one batch to the next and shares a pure calculation out over
+them: the cores less two (one for Godot, one for the panels), eight at most, one in the browser's engine. The answers
+come back in the list's order and are added up on the month's own thread, so a month is the same on any PC.
+`lanes::read` lends a thread what the month has already read of the held state (skylines, the town's demand, the
+rooms); a read that the month would not have made at that point is never made early, since the first read of a block
+fixes it for the month. `BW_LANES=1` turns the threads off.
+
+Shared out: every bidder's price in a round, firms' tickets and room, the desks' reading of the market, the review of
+listings, marks, own sites, the land queue, street buildings and rents, the household register's
+distances and reserves. Waste removed on the way: keys formatted only to be compared, whole lots resolved for one
+field, the market made again for every deed, the month's lists walked per firm.
+
+Same city and seeds, 4-core cloud host, each build played in turn (relative numbers only):
+
+| months | round 4 (main on 2026-12-21) | round 6, one core | round 6, four cores |
+|---|---|---|---|
+| 13 to 15 | 3.83 s | 2.18 s | 1.54 s |
+| 120 to 121 | 5.85 s | 3.39 s | 2.63 s |
+
+Proof: the 28 Great City months and five saved games of section 13 on one, three and four cores, every byte as main
+plays them; a new Great City, every byte; `tests/listing_reads.rs` holds one core against 2, 4 and 8 in fresh
+processes. A test build with debug assertions works many of the shared answers out the old way too and stops on a
+difference.
+
+## 15. After the engine: the month's state on its way to the page (2026-12-22)
+
+The engine answers a month with the whole state, about 35 MB of text. The web view add-on hands the page each message
+as a script with the message in it, and `post_message` writes it there as a string inside a string: the browser reads
+one string that long at worse than linear cost, and the page then parses the message around it. The page now says it
+can join parts (`parts` in its calls), the engine's own thread writes a long answer as messages of a megabyte
+(`engine-gd/src/answer.rs`), and `shell.gd` posts each as the object it is (`eval`).
+
+A 37 MB state in real Chrome on the cloud host, from script to text in hand:
+
+| | whole (main) | in parts |
+|---|---|---|
+| time on the page's thread | 655 to 790 ms | 157 to 209 ms |
+| the longest single pause | the whole of it | 32 to 38 ms |
+
+The text is the same (`answer.rs` tests; `test/engine-batches.mjs`; a 9 MB saved game through headless Godot with the
+real `engine_link.gd` and engine, on both engine threads at once). An older page or engine keeps the whole message.
+
+## 16. Memory (2026-12-22): where it goes at the Great City
+
+Great City x Metropolis, map seed 20261216, economy seed 777. **PC** is the owner's machine at 2560x1440: before this work,
+and the benchmark of 2026-12-22 (build 0184cfaf4). **Cloud** is measured on a machine with no graphics card. **Computed** is
+worked out from the two; the next PC benchmark checks it. MB unless marked.
+
+**What the PC benchmark says**, the whole game's private memory (the web view apart):
+
+| Great City, new game | Before | PC, 2026-12-22 | Since then (computed) |
+|---|---|---|---|
+| Menu | 2,700 | 2,925 | about 1,900 (#1859) |
+| High | 8,600 to 9,500 | 8,253 | about 8,220 (#1858) |
+| Ultra | 11,400 to 11,600 | 10,431 | about 10,290 (#1858) |
+| Ultra after 72 months | | 10,972 (build b53cb6dc5) | |
+| Highest of the whole run | | 11,276 | |
+
+It is less than the first estimates here promised (6.9 to 7.8 GB at High, 9.8 at Ultra). About 600 at Ultra is not explained.
+Where the 8,253 at High is:
+
+| Part, PC | MB |
+|---|---|
+| Buffers shared with the graphics card | 3,559 (5,617 at Ultra) |
+| Code's own data in use, about 1,390 of it the shader copy below | 2,879 |
+| The rest: the drivers', Windows' and freed memory not given back | about 1,800 |
+
+The shared number follows everything the card holds, to about 30 MB at every quality, so what is freed on the card is freed
+twice. It is 1.3 to 2.1 GB more than Godot counts; half-empty 256 MB blocks are at least part of that.
+
+Windows charges the game for what it puts on the card as well: private memory rises about 1:1 with Godot's video count.
+So most of the 6 GB was buffers and textures, counted twice. Part by part, as worked out before that benchmark:
+
+| Part, High, city standing | Before | After | From |
+|---|---|---|---|
+| Mesh and instance buffers on the card | 1,587 | about 490 | PC, then cloud (1,466 to 373) |
+| Textures on the card | 2,171 | about 1,720 | PC, then computed |
+| Godot's copy of every compiled shader (RAM) | about 1,500 | the same | cloud |
+| Godot's own data: nodes, lists, script tables (RAM) | 793 | 698 | cloud |
+| The Rust engine, both lanes, month 12 | 132 | 84 | cloud |
+| Panels (WebView2's page process), month 22 | 838 | 405 to 441 | cloud |
+
+The 6 GB target is not reached yet. The shader copy is the largest thing left.
+
+**At the menu (2.7 GB on the PC).** 1,138 MB was video: screen buffers for a 3D view nobody saw, drawn at the full look
+behind an opaque start screen. #1761 let them go again, and Godot's own count fell by about 950, but the process kept the
+memory (2,925 on the PC). #1859 never takes it: the sky drawn at launch is small until a town stands. Held at the menu in the
+cloud at 2560x1440: 1,536 before, 512 after; the most at launch 2,739 before, 512 after.
+
+**Ultra's extra 1.9 GB** is screen buffers, most of it from drawing at twice the width and height: the picture itself 1,205, bounce
+light (SDFGI) 568, TAA's history 337, screen-space light 294, reflections 188, glow 188 (computed at 1440p; High has 345 in
+all). All of them are used on screen. Half-size bounce light would save 170 but changes 2% of pixels visibly, so nothing was
+cut there. What did go is empty room: Godot keeps space for 512 lamps in every small tile of the view, and the town has no
+lamps, two probes and one decal (its lit windows and street lamps are drawn by the shaders). 32 is the least Godot takes: 18 where
+it took 158 at Ultra, 5 for 40 at High (#1858).
+
+**What landed**
+
+| PR | What | Saves |
+|---|---|---|
+| [#1766](https://github.com/allpro244/CRE-GAME/pull/1766), [#1771](https://github.com/allpro244/CRE-GAME/pull/1771) | mouldings as shared shapes; instance lists held once; upload buffer stops at 32 MB | 1,065 on the card, 1.2 GB of process RAM |
+| [#1761](https://github.com/allpro244/CRE-GAME/pull/1761) | no city-sized screen buffers before a city | about 950 at the menu |
+| [#1753](https://github.com/allpro244/CRE-GAME/pull/1753) | reflection atlas sized for the probes the city has | 450 on the card |
+| [#1769](https://github.com/allpro244/CRE-GAME/pull/1769), [#1773](https://github.com/allpro244/CRE-GAME/pull/1773), [#1778](https://github.com/allpro244/CRE-GAME/pull/1778) | state text at one byte a letter; the panels let go of old months | about 400 in the page |
+| [#1789](https://github.com/allpro244/CRE-GAME/pull/1789) | an owned building's 3D view lets go of its month | 26 to 28 for each month it is opened, without limit before |
+| [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
+| [#1859](https://github.com/allpro244/CRE-GAME/pull/1859) | a small sky at launch, so the menu never takes a city's screen buffers | about 1,000 at the menu |
+| [#1858](https://github.com/allpro244/CRE-GAME/pull/1858) | light buffers with room for 32 lamps, not 512 | 140 at Ultra, 80 at Extreme, 35 at High and Max |
+| [#1755](https://github.com/allpro244/CRE-GAME/pull/1755), [#1836](https://github.com/allpro244/CRE-GAME/pull/1836) | the breakdown itself: `--mem`, and the PC benchmark's memory table, with Godot's heap, the shader copy and the process heap | |
+
+**The panels in a long session.** The page held no old months (75 to 120 MB in use at any month), yet its process grew to
+4 GB and died on Windows. Godot hands it each 1 MB part of a state as a script, and Chrome keeps the scripts it compiled,
+text and all, for several collections: two copies of every part. Each month and each purchase left about 70 MB behind.
+`shell.gd` now turns that cache off for the web view (`test/page-parts.mjs`).
+
+| Great City, MB | Cache on | Off | From |
+|---|---|---|---|
+| 1,000 parts of 1 MB, highest heap | 2,001 | 87 | Windows, the real add-on |
+| The same, web view process | 2,188 | 104 | Windows, the real add-on |
+| 50 purchases, page process at its highest | 3,988 | 1,080 | cloud |
+| 50 purchases, seconds | 205 | 144 | cloud |
+| 10 months back to back, page process at its highest | 1,603 | 1,009 | cloud |
+| 10 months, seconds for the whole run | 65.6 | 65.0 | cloud |
+
+The setting is a browser argument (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `--js-flags=--no-compilation-cache`). Microsoft
+does not promise to keep such arguments, and WebView2 ignores them when the game is run as an administrator. In both cases
+the page is as it was before, no worse.
+
+**A long game** (Great City, 26 to 29 years, real page and engine on Windows, 5 runs): the page's memory after a clean-up goes
+from about 100 to 260 to 350, and the game's process from 1,284 to about 1,490 (no city drawn). None of the five ran out of memory.
+The state's text grows from 54 to 113 to 191 million letters, nearly all of it the household register: it is written at its
+whole room, and that room doubles when it is full: 80 became 144 million letters inside a year, against about 1 in others.
+
+**The shader copy.** Godot's Vulkan driver keeps an unpacked copy of every shader variant (re-spirv, used to fix a variant's
+settings before the graphics driver sees it) for as long as the game runs. The city has 48 surface shaders with 28 variants
+each: 28 to 40 MB a shader, 173 for the walls. It is the same for a hamlet and a Great City, and about 33 to 144 MB at the
+menu. There is no setting for it. Turned off with a developer flag (`--generate-spirv-debug-info`, which costs its own
+memory, so it is a test and not a fix):
+
+| High, small town, cloud | With the copy | Without |
+|---|---|---|
+| Shader copy | 1,413 | 0 |
+| Town built and first frames, 3 runs each | 34 to 40 s | 17 to 23 s |
+| Street, evening and skyline pictures | | 0 pixels differ |
+
+Merging twin shaders was looked at: only three pairs of plain materials are close, and their meshes carry colours that would
+start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. Not now (owner,
+2026-12-22). From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy is there, near 1 GB means
+it is not. The PC had 2,452 with the city built: it is there.
+
+**Not taken, because the picture would change:** compressing the clothes and wall textures (about 460 on the card and 460
+in RAM), half-size bounce light at Ultra (170).
+
+**Not tested:** #1858 and #1859 on a graphics card, and whether a graphics driver compiles as fast without the shader copy.
+
+**To measure again:** the PC benchmark prints the split at the menu, the city, each quality and the end
+(`godot/mem.gd`, `engine-gd/src/memory.rs`); `--mem` prints it once a town is built. `heap_used` less the scene's own share
+is where the shader copy shows on Windows.
+
+## 17. The month ahead starts and ends inside the engine (2026-12-22)
+
+After each month the page wrote its state out as text and posted it to the engine's second thread, which read it and
+played the next month ahead; when that month was used, its text went back to the first thread the same way before any
+panel could read it. Both trips were the whole state, 35 to 52 MB. Now the first thread lends the second a copy
+(`state_lend`), the second leaves the state it ends on for the first (`state_pass`), and each takes it by a key the
+page holds (`state_take`; `engine-rs/src/month/mod.rs` PASSED, `src/state/nativeMonth.ts`). The page still gets the
+month's text once, to show it. Where a state is not the one waiting, the text is sent as before.
+
+`month-bench ahead` plays months this way on two threads (4-core cloud host): lending takes 16 to 44 ms, taking it
+back 4 to 23 ms. Reading the same state from text takes the engine 270 to 390 ms each way, besides the page's writing
+and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are byte for byte main's.
+
+The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.
+
+**Buying quickly.** While the first thread answers a purchase it has no state to lend, so the page wrote the whole state
+out for months the purchase was about to throw away. The months ahead now wait for the answer (`actionsSettled`,
+`src/state/nativeActions.ts`). 25 purchases at the Great City, 0.2 to 0.7 s apart, real page and engine in the cloud, two
+runs of each, the same game to the byte at the end:
+
+| | Before | After |
+|---|---|---|
+| Whole states sent as text | 13 and 10 | 0 |
+| A purchase, mean | 1,381 and 1,215 ms | 605 and 567 ms |
+| A purchase, slowest | 2,539 and 2,383 ms | 782 and 786 ms |
+| The page's process at its highest | 1,038 and 990 MB | 608 and 670 MB |
+
+## 18. Round 7 (2026-12-22): work done twice inside a month
+
+A profile of round 6 at year 5 still had half the month on one core, most of it the same answer worked out again.
+
+- **By firm.** Every bidder's room walked the whole city's loans, plans and jobs to find one firm's. While a batch of
+  bids is priced nothing writes those lists, so they are indexed by firm once (`room.rs` `room_memo_scope`).
+- **A desk's sheet and its quotes.** The month asks the same desks the same quote in every round of bids. A sheet is kept
+  on every number it reads of the books, bit for bit, and a quote on its sheet, price and income (`quote.rs`).
+- **The land market**, made again for each lot, is kept on the numbers it is made of and lent to the lanes (`land.rs`).
+- **Records copied to read one field** are read in place (`lots.rs` `uses_in`, `use_share`); a lot's scheme and the label of
+  a bid's limit are worked out only where one is used.
+- **More on the lanes:** the household register's passes, the review of the tape in batches, street firms' own months.
+
+Great City, 4-core cloud host, each build played in turn (mean month, relative numbers only):
+
+| months | main on 2026-12-21 | round 6 | round 7 |
+|---|---|---|---|
+| 1 to 4, four cores | 4.03 s | | 1.02 s |
+| 61 to 65, four cores | | 1.66 and 1.76 s | 1.16 and 1.23 s |
+| 61 to 63, one core | | 2.16 and 2.44 s | 1.60 and 1.68 s |
+| 120 to 122, four cores | 5.41 s | | 1.43 s |
+
+Proof: 28 Great City months (0 to 12, 60 to 70, 119 to 125) and the five saved games on one, three and four cores, byte for
+byte as main played them on 2026-12-21; every engine test with debug assertions on, where kept answers are worked out again
+and compared; the money check.
+
+## 19. The month's state on the page (2026-12-22): big fields read when something asks for them
+
+Three quarters of a Great City month's text is four fields that few screens read: the household register's columns
+(11 to 22 MB), the street's rolls (8 to 9), the firms' ledger (6 to 7) and the street's flats (2). A click parsed them all.
+
+- **The engine marks where they stand** in the text (`engine-rs/src/state/mod.rs` `text_with_cuts`: the state's text with a
+  short list of places before it), and writes them over the lanes.
+- **The page parses each when something first reads it** (`src/iface/runtime.ts` `later`): the field is there under its name,
+  in its place, and is plain from then on. Those no screen asked for are read after the click, one to an idle moment, so
+  the text can go and the autosave finds the state whole.
+- **The street's signs, vacancies and the market** go to Godot after the click's own paint, not inside it (`bridge.ts`).
+
+A month already played ahead, Great City months 2 to 5, the real page on the real engine (4-core cloud host):
+
+| | before | after |
+|---|---|---|
+| click to done | 185 to 251 ms | 55 to 82 ms |
+
+Proof: the marked text without its marks is the state's text to the byte on every saved game (`tests/state_text.rs`); a state
+read either way is the same object, copies, saves and texts included (`test/native-span.mjs`), in Node and in Chrome.
+
+## 20. A year is played while the player reads (2026-12-22)
+
+The engine's second thread played one month ahead and stopped. A Year or Skip click threw that month away and played all of
+its own. Now, 0.7 s after the month ahead has landed, the second thread plays on as a Year click would, to the month
+that stops the clock or the twelfth (section 21 has how it is done now). The month it stops on is sent to the page as text, as the
+month ahead is. A click before then takes the furthest month reached: that state goes to the first thread inside the
+engine, which plays the rest.
+
+| Great City, a Year click of 12 months (real page and engine, 4-core cloud host, relative only) | before | after |
+|---|---|---|
+| the player has read for half a minute (the turn is played) | 26.8 to 28.4 s | 0.18 to 0.26 s |
+| clicked a month before the turn is played | 26.8 to 28.4 s | 2.5 s |
+| a month played ahead, told to stop 40 ms in | runs to its end, 2.8 s (unoptimised build) | stops after 0.12 s |
+
+The engine holds one state more while it plays on (its peak 446 MB before, 589 MB after), and the page one text more.
+
+- **The stop is asked again on the click.** The stop rule is read from the state on screen, as before, and has to be the
+  one the months ahead were played under. Cards seen since only take stops away, so those months stand, and the month
+  reached is asked again under the rule of now. Any other difference: only the first month is used.
+- **A decision, or another click, stops the second thread within a step** (`month/runner.rs` `drop_guesses`, called at
+  once and not queued behind the month). It used to play the unwanted month out, and the next one waited behind it.
+- **The picture comes first.** The months after the first use three cores at most, at the lowest priority. None is played
+  ahead of Play, which takes each month as it lands.
+- **Lots cut by a month ahead** are in the second thread's own table. The turn ahead ends before such a month, and the
+  first thread plays it.
+
+A turn that starts so ends on the same bytes, stops and stop reason as one that plays every month (`test/native-span.mjs`,
+on the real engine: the whole turn, part of one, cards seen since, a rule that moved).
+
+## 21. No month ahead is played twice (2026-12-22)
+
+The second thread stopped at every month: it waited for the month's text to reach the page and for the page's next question.
+A Month click threw away all it had played beyond the month that landed. A run of clicks went at the engine's pace with that
+wait on top, and each click while the player read cost up to twelve months of work again.
+
+Now it plays a line of months, one after the other, and waits for nothing (`src/state/nativeMonth.ts` `MonthsAhead`):
+
+- **Each month's state waits in the engine** (`month/mod.rs` `PASSED`) until it is on screen, up to a Year click's twelve.
+  A Month click moves the line on by one, and the thread plays one month more at the far end. One waiting Great City state
+  takes 27 MB, less than its text. They may take a quarter of the PC's free memory, and there are never fewer than three. The
+  engine's peak goes from 589 to 907 MB.
+- **A third thread writes the texts** the page needs: of the next two months, and once all is quiet of the month a Year
+  click would end on. It reads the waiting state while the second thread plays on.
+- **A Year click right after a Month click** finds its months played too: every month is asked whether it stops a turn from
+  each of the months before it.
+- **Anything else drops the line** as before: a decision, a load, another town. It ends with a month that cuts lots.
+
+| Great City, one month, click to done (real page and engine, 4-core cloud host, relative only) | before | after |
+|---|---|---|
+| 13 clicks, each as soon as the last has landed | 2.8 s | 0.91 s |
+| 0.7 s between them | 2.6 s | 0.46 s |
+| 2.5 s between them | 0.42 s | 0.08 s |
+
+What a run of clicks waits for now is the 33 MB text on its way to the page, and after a dozen clicks the engine again.
+
+The states and the lots are those one thread plays, whatever the order of clicks, turns, decisions, loads and failures:
+`test/months-ahead.mjs` (thousands of clicks on an engine of a few lines, whose threads answer late and fail) and
+`test/month-chain.mjs` (two real engines, byte for byte).
+
+## 22. A land price in about half the time (2026-12-22)
+
+Since height costs what it really costs, a lot's price tries some forty heights and products, and pricing land had become
+over a quarter of the month. Each try worked out everything again: the street's rent and running costs, the vacancy to
+come, how fast space lets, the cap rate, the lender's rate. On one lot in one month those are the same at any height.
+
+- **Each is worked out once a lot** (`engine-rs/src/land/lot.rs` `LotReads`), when the first try asks, by the function that
+  always did, and kept for the rest. A product that draws its own trade to the lot reads its place through a second one.
+- **The height curves** (cost, rent, the core's share) are read off a table of whole floors.
+- **A power whose answer cannot win is not taken**: an option held below its trigger is worth no more than the same sum with
+  the power rounded down, and the queue of rival sites only ever takes from a price.
+
+| Great City, cloud host, relative only | before | after |
+|---|---|---|
+| one land price, month 60 | 95 µs | 47 µs |
+| instructions to price the same 1,260 lots | 691 million | 316 million |
+| instructions, a whole month at year 5 | 12.8 billion | 10.3 billion |
+
+Every price, every scheme and 26 Great City months (from months 0, 60 and 119, on one core and four) are the same to the
+last bit.
+
+## 23. The part one core plays alone, about half as long (2026-12-22)
+
+A month's steps run in a fixed order. With many cores the shared batches shrink and what one core does alone is most of the
+wait. At the Great City that was 36% of a month's work, spread thin. Each part now reads on all cores what only reads, then
+draws, writes and adds up in the old order:
+
+| on one core alone, share of the month | before | after |
+|---|---|---|
+| the firms' turn (`tick_rivals`) | 5.9% | 3.2% |
+| the city's growth, with the firms' reviews of sites | 5.6% | 1.1% |
+| the household register | 5.1% | 3.4% |
+| the tape's review | 4.9% | 2.9% |
+| the street's month and its rolls | 5.7% | 3.7% |
+| the firms' economy | 2.0% | 0.7% |
+| January's assessments and the town's stock | 2.3% | 0.1% |
+
+(Each measured alone against the old month.) Work done twice is gone too: every negotiation walked for every lot a firm
+looks at, whole maps built to look one name up, records and loans copied to read one number, the town's list of lots copied
+seven times a month.
+
+| Great City at year 5, cloud host, relative only | before sections 22 and 23 | after |
+|---|---|---|
+| a month on 4 cores (best of three runs of four months) | 1.36 s | 1.03 s |
+| a month on 1 core | 2.35 s | 1.88 s |
+| instructions a month | 12.8 billion | 9.7 billion |
+| of it on one core alone | 36% | 25% |
+
+The same game: 26 Great City months from months 0, 60 and 119 on one core and four, a new Great City, and the end states
+of three 20 year games in which a player buys, builds, borrows and leases, are byte for byte what they were. The saved games
+and the Great City months also ran with every debug check on.
+
+## 24. The Windows engine: its memory and its instructions (2026-12-22)
+
+A month asks for about four million small pieces of memory and gives them back, on every core at once. Rust takes them from
+Windows' process heap, which is made for all programs, not for this. The engine library now brings its own allocator
+(`engine-gd/src/lib.rs` `HEAP`, mimalloc), for its own Rust only: Godot, the web view and the driver keep theirs. It is also
+built for the processors Godot itself needs (SSE4.2, 2009 and later; `engine-gd/.cargo/config.toml`), where rounding a number
+is one instruction and no longer a call: a month rounds 4 million times. Nothing in either joins or reorders arithmetic.
+
+The released library against this one, in Windows Godot 4.8 under Wine (4 cores, busy host, relative only), Great City months
+61 to 64, three runs each, turn about:
+
+| | released | this |
+|---|---|---|
+| a month, mean of 12 | 3.84 s | 3.27 s |
+| most memory held by the process | 976 MB | 966 MB |
+
+The states at the end of the four months are the same bytes from both, and the same as Linux's.
+
+## 25. The same month with less work (2026-12-22)
+
+Five parts of the month read less to reach the same answers:
+
+- **Bids.** Whether a firm closes as small as a price asked needs its books, its bills and the gap on every loan that falls
+  due. A bound on its own money settles most firms, its books most of the rest, and the gaps are read for the few in between
+  (`month/room.rs` `ticket_over`). What a firm has seen of a market's prices is kept while it prices many buildings.
+- **The household register.** The way from a lot to the flats is worked out once a lot, not once a firm on it; sorted lists
+  are put in order only as far as they are read; a flat's value is kept for the round it is looked at in.
+- **The street.** Each use keeps the list of places with room, brought up to date from the rolls that moved; a firm's month
+  hands back the six numbers it moves, not the whole firm.
+- **The town.** The land market is built from the economy's own fields without writing it out as text and reading it back;
+  a land price keeps who would win the lot; lots under contract and districts are gathered once a month.
+- **The lanes** stay awake 300 microseconds after a batch, as most batches come sooner than a sleeping thread wakes.
+
+| Great City at year 5, cloud host, relative only | main | this |
+|---|---|---|
+| a month on 4 cores (mean of five runs of four months, turn about) | 1.68 s | 1.33 s |
+| the best month of them | 1.19 s | 1.09 s |
+
+The same game: 26 Great City months from months 0, 60 and 119 are byte for byte main's on one core and on four, on the main
+that prices land without zoning. The engine's tests also ran with every debug check on.
+
+## 26. Tried and dropped: a Windows engine laid out by a recording of played months (2026-12-22)
+
+The compiler can lay code out by a recording of which way each branch went (`-Cprofile-use`). It did not make a Windows
+library that could be released, so **what it would gain was never timed**.
+
+- **The recording works.** This Windows target has no recorder, so 18 Great City months were recorded on Linux. For the names to
+  match, each crate's `metadata` was set to its name and version in both builds, and the standard library's crate numbers in
+  the recording were changed to the Windows ones. 5,034 functions kept; about 150 of them did not match the code.
+- **The build takes too long.** With the recording, one unit of `engine_rs` grows by inlining until single steps of the
+  optimiser run for minutes on one core (the SLP vectoriser, then LCSSA). The last stage takes under 9 minutes without the
+  recording. With it, it was stopped unfinished three times: after 24 minutes as it stood, after 18 with the vectoriser off
+  there, and after 15 with that and `-hot-callsite-threshold=600`.
+- **To take it up again**, find the function that grows and keep its largest callee out of line. Time the library before
+  anything else.

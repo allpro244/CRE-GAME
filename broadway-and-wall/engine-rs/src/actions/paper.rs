@@ -93,11 +93,11 @@ fn beat_of(e: &PropertyEvent) -> Value {
     let (text, tone): (String, Option<&str>) = match e.kind {
         K::Trade => (format!("{} bought it{}{}", cap(&party_or(e, "a buyer")),
             if on(e.amount.map(|v| v.0)) { format!(" for {}", money(amt(e))) } else { String::new() },
-            if e.outcome.as_deref() == Some("distress sale") { " — distressed" } else { "" }), None),
+            if e.outcome.as_deref() == Some("distress sale") { " in a distress sale" } else { "" }), None),
         K::BuildStart => (format!("{} broke ground on {}", cap(&party_or(e, "Someone")), building_phrase(e)), None),
         K::Delivered => (format!("{} opened", cap(&building_phrase(e))), Some("up")),
         K::Demolished => ("Knocked down".into(), Some("down")),
-        K::Default => (if has(&e.outcome) { cap(e.outcome.as_deref().unwrap()) } else { "Lender took it back".into() }, Some("down")),
+        K::Default => (if has(&e.outcome) { cap(&lieu(e.outcome.as_deref().unwrap(), "the owner handed it back, and ")) } else { "Lender took it back".into() }, Some("down")),
         K::MajorLease => (format!("{} signed for {}", cap(&party_or(e, "A tenant")),
             if on(e.sf.map(|v| v.0)) { format!("{} sf", locale_round(e.sf.unwrap().0)) } else { "a big block of space".into() }), None),
         K::Planning => (if has(&e.outcome) { cap(e.outcome.as_deref().unwrap()) } else { "The zoning changed".into() }, None),
@@ -190,7 +190,7 @@ fn deed_stories(p: &Parcels, hist: &Hist, me: &str) -> Vec<Story> {
                 let distress = a.outcome.as_deref() == Some("distress sale");
                 cands.push(Story::new(format!("flip:{bbl}:{}", ns(a.m.0)), "deeds", "The quick turn",
                     format!("{who} made {} on {addr} in {}", money(gain), span(months)),
-                    format!("{who} paid {} for it in {}{}. In {} {} paid {} — {} more, with nothing built in between. {}",
+                    format!("{who} paid {} for it in {}{}. In {} {} paid {}: {} more, with nothing built in between. {}",
                         money(aa), ml(a.m.0), if distress { ", out of somebody else's distress" } else { "" },
                         ml(b.m.0), party_or(b, "a buyer"), money(ba), pct(ba, aa),
                         if distress { "The best buying in this business comes off somebody else's bad year." } else { "Somebody saw something the seller did not." }),
@@ -213,7 +213,7 @@ fn deed_stories(p: &Parcels, hist: &Hist, me: &str) -> Vec<Story> {
             let losers: Vec<String> = defaults.iter().map(|d| part(d.party.as_deref().unwrap_or(""), 0).unwrap_or("").to_string()).filter(|x| !x.is_empty()).collect();
             cands.push(Story::new(format!("curse:{bbl}"), "deeds", "The building nobody can keep",
                 format!("Lenders have taken {addr} back {} times", count(defaults.len() as f64)),
-                format!("{}{} — each one bought it believing it would work, and each one handed the keys to the lender. The last time was {}. Whatever is wrong with it, it is not the owner.",
+                format!("{}{}: each one bought it believing it would work, and each one lost it to the lender. The last time was {}. Whatever is wrong with it, it is not the owner.",
                     losers.iter().take(3).cloned().collect::<Vec<_>>().join(", then "), if losers.len() > 3 { ", and more" } else { "" }, ml(last.m.0)),
                 last.m.0, 2.0 + defaults.len() as f64 * 0.9 + trades.len() as f64 * 0.1).bbl(bbl).mine(mine).beats(beats.clone()));
         }
@@ -225,9 +225,9 @@ fn deed_stories(p: &Parcels, hist: &Hist, me: &str) -> Vec<Story> {
             let Some(lost) = lost else { continue };
             let after = log.iter().find(|e| e.kind == K::Delivered && e.m.0 > lost.m.0);
             cands.push(Story::new(format!("stall:{bbl}:{}", ns(start.m.0)), "deeds", "The crane that stopped",
-                format!("{} broke ground on {addr} — and lost it before it opened", cap(&party_or(start, "A developer"))),
+                format!("{} broke ground on {addr}, and lost it before it opened", cap(&party_or(start, "A developer"))),
                 format!("{}, started in {}. {} later: {}. {}", cap(&building_phrase(start)), ml(start.m.0), span(lost.m.0 - start.m.0),
-                    lieu(lost.outcome.as_deref().unwrap_or("the lender took it"), "a deed in lieu, and "),
+                    lieu(lost.outcome.as_deref().unwrap_or("the lender took it"), "the owner handed it back, and "),
                     match after { Some(a) => format!("Somebody else finished it, and it opened in {}.", ml(a.m.0)), None => "The frame is still waiting for whoever is brave enough.".into() }),
                 max(lost.m.0, after.map_or(0.0, |a| a.m.0)), 3.0 + floors0(start) * 0.08).bbl(bbl).mine(mine).beats(beats.clone()));
         }
@@ -240,7 +240,7 @@ fn deed_stories(p: &Parcels, hist: &Hist, me: &str) -> Vec<Story> {
             cands.push(Story::new(format!("convert:{bbl}:{}", ns(conv.m.0)), "deeds", "A second life",
                 format!("{addr} was {from}. {}", if done.is_some() { "It is something else now." } else { "Not for much longer." }),
                 format!("{}{}. {}", cap(conv.outcome.as_deref().unwrap_or("Its owner is converting it")),
-                    if on(sf) { format!(" — {} sf of {} that the market stopped paying for", locale_round(sf.unwrap()), if from == "what it was" { "space" } else { from }) } else { String::new() },
+                    if on(sf) { format!(": {} sf of {} that the market stopped paying for", locale_round(sf.unwrap()), if from == "what it was" { "space" } else { from }) } else { String::new() },
                     match done { Some(d) => format!("It reopened in {} as {}.", ml(d.m.0), building_phrase(d)), None => format!("Work began in {}; the shell stays, the use goes.", ml(conv.m.0)) }),
                 done.map_or(conv.m.0, |d| d.m.0), 3.2 + sf.unwrap_or(0.0) / 100_000.0).bbl(bbl).mine(mine));
         }
@@ -294,13 +294,13 @@ fn your_stories(g: &GameState, p: &Parcels, hist: &Hist, me: &str) -> Vec<Story>
                 format!("You sold {addr} for {}. It {} for {}.", money(price), if g.month.0 - l.m.0 <= 12.0 { "just went" } else { "has since gone" }, money(amt(l))),
                 format!("{} to {}: {} more, {} after you were out. {} paid it{}.", ml(x.soldM.0), ml(l.m.0), pct(amt(l), price), span(l.m.0 - x.soldM.0),
                     cap(&party_or(l, "The buyer")),
-                    if trades.len() > 1 { format!(" — the {} sales since yours all went the same way", trades.len()) } else { String::new() }),
+                    if trades.len() > 1 { format!(". It has sold {} times since you sold it", count(trades.len() as f64)) } else { String::new() }),
                 l.m.0, 3.0 + dollar_pts(amt(l) - price)).bbl(&x.bbl).mine(true).beats(beats));
         } else if fell.is_some() || last.is_some_and(|l| amt(l) <= price * 0.75) {
             let (head, body, when, score) = match fell {
                 Some(f) => (format!("The buyer of {addr} lost it to the lender"),
-                    format!("You were out in {} at {}. By {}: {}. Good timing, or good luck — either way, not your problem.", ml(x.soldM.0), money(price), ml(f.m.0),
-                        lieu(f.outcome.as_deref().unwrap_or("the lender took title"), "a deed in lieu, and ")),
+                    format!("You were out in {} at {}. By {}: {}. Good timing or good luck: either way, not your problem.", ml(x.soldM.0), money(price), ml(f.m.0),
+                        lieu(f.outcome.as_deref().unwrap_or("the lender took title"), "the owner handed it back, and ")),
                     f.m.0, 3.0 + 0.8),
                 None => {
                     let l = last.unwrap();
@@ -331,13 +331,13 @@ fn your_stories(g: &GameState, p: &Parcels, hist: &Hist, me: &str) -> Vec<Story>
                     K::BuildStart => Some(Story::new(format!("block-crane:{nb}:{}", ns(e.m.0)), "yours", "On your block",
                         format!("A crane is going up next to your {yours}"),
                         format!("{} broke ground on {} at {there} in {}{}. {}", cap(&party_or(e, "A developer")), building_phrase(e), ml(e.m.0),
-                            if on(e.sf.map(|v| v.0)) { format!(" — {} sf", locale_round(e.sf.unwrap().0)) } else { String::new() },
-                            if has(&e.r#use) && Some(rec.class.as_str()) == e.r#use.as_deref() { "Same use as yours: when it opens, it is competing for your tenants." } else { "A new building on the block tends to lift everything around it — or flood it." }),
+                            if on(e.sf.map(|v| v.0)) { format!(", {} sf", locale_round(e.sf.unwrap().0)) } else { String::new() },
+                            if has(&e.r#use) && Some(rec.class.as_str()) == e.r#use.as_deref() { "Same use as yours: when it opens, it is competing for your tenants." } else { "A new building on the block tends to lift everything around it, or flood it." }),
                         e.m.0, 4.0 + floors0(e) * 0.05).bbl(nb).mine(true)),
                     K::Default => Some(Story::new(format!("block-default:{nb}:{}", ns(e.m.0)), "yours", "On your block",
                         format!("The lender took back {there}, on the same block as your {yours}"),
-                        format!("{} in {}. A building in a lender's hands is priced to go — and whatever it sells for is the comp everyone will use on yours.",
-                            lieu(e.outcome.as_deref().unwrap_or("The secured party took title"), "A deed in lieu: "), ml(e.m.0)),
+                        format!("{} in {}. A building in a lender's hands is priced to sell, and the price it gets is what everyone will compare yours with.",
+                            cap(&lieu(e.outcome.as_deref().unwrap_or("The lender took title"), "The owner handed it back: ")), ml(e.m.0)),
                         e.m.0, 3.6).bbl(nb).mine(true)),
                     _ => None,
                 };
@@ -362,7 +362,7 @@ fn your_stories(g: &GameState, p: &Parcels, hist: &Hist, me: &str) -> Vec<Story>
             let party = d.party.as_deref();
             out.push(Story::new(format!("past:{bbl}"), "yours", "Your building's past",
                 format!("Before you, {} broke {}", address_of(p, bbl), if defaults.len() == 1 { "an owner".to_string() } else { format!("{} owners", count(defaults.len() as f64)) }),
-                format!("{} owners before you. In {} it was {} handing the keys to {}. Whatever went wrong for them is worth knowing before it goes wrong for you.",
+                format!("{} owners before you. In {} {} lost it to {}. Whatever went wrong for them is worth knowing before it goes wrong for you.",
                     owners.len(), ml(d.m.0), part(party.unwrap_or("its owner"), 0).unwrap_or(""), part(party.unwrap_or(""), 1).unwrap_or("the lender")),
                 d.m.0, 2.2 + defaults.len() as f64 * 0.5).bbl(bbl).mine(true).beats(log.iter().map(beat_of).collect()));
         }
@@ -411,13 +411,13 @@ fn street_stories(g: &GameState, hist: &Hist) -> Vec<Story> {
         let years = max(1.0, round((failed - born) / 12.0));
         let dist = r.distributed.map_or(0.0, |v| v.0);
         let tax = r.taxPaid.map_or(0.0, |v| v.0);
-        let body = format!("{} year{} on the street. {}{}{}The buildings are somebody else's now.",
+        let body = format!("{} year{} in business. {}{}{}The buildings are somebody else's now.",
             ns(years), if years == 1.0 { "" } else { "s" },
             if truthy(nb) { format!("The deeds remember {} purchase{}{}. ", count(nb), if nb == 1.0 { "" } else { "s" }, if truthy(l) { format!(" and {} handed back to a lender", count(l)) } else { String::new() }) }
-            else if truthy(l) { format!("{} buildings handed back to lenders. ", cap(&count(l))) } else { String::new() },
+            else if truthy(l) { format!("{} building{} handed back to lenders. ", cap(&count(l)), if l == 1.0 { "" } else { "s" }) } else { String::new() },
             if dist > 0.0 { format!("Over its life it sent {} home to its partners{}. ", money(dist), if tax > 0.0 { format!(" and {} to the tax man", money(tax)) } else { String::new() }) } else { String::new() },
             r.spawnedFrom.as_ref().map_or(String::new(), |sp| format!("It had spun out of {}. ", sp.firmName)));
-        out.push(Story::new(format!("obit:{}", r.id), "street", "Obituary", format!("{}, {}–{}", r.name, yrs(born), yrs(failed)), body,
+        out.push(Story::new(format!("obit:{}", r.id), "street", "Obituary", format!("{}, {} to {}", r.name, yrs(born), yrs(failed)), body,
             failed, 2.4 + min(nb, 20.0) * 0.08 + l * 0.15));
     }
 
@@ -433,7 +433,7 @@ fn street_stories(g: &GameState, hist: &Hist) -> Vec<Story> {
         out.push(Story::new(format!("spinoff:{}", r.id), "street", if passed { "The student passed the teacher" } else { "Out on their own" },
             format!("{} spun out of {}", r.name, sp.firmName),
             format!("That was {}. Today {} holds {} building{}{}{}", ml(r.bornM.0), r.name, count(mine_n), if mine_n == 1.0 { "" } else { "s" },
-                match gone { Some(f) => format!(", and {} is gone — wound up in {}.", sp.firmName, yrs(f)), None => format!("; {} holds {}.", sp.firmName, count(theirs)) },
+                match gone { Some(f) => format!(", and {} is gone, wound up in {}.", sp.firmName, yrs(f)), None => format!("; {} holds {}.", sp.firmName, count(theirs)) },
                 if passed { " The old shop is not saying much about it." } else { " It is early." }),
             r.bornM.0, 2.0 + if passed { 1.0 } else { 0.0 } + mine_n * 0.05));
     }
@@ -488,7 +488,7 @@ fn skyline_stories(g: &GameState, p: &Parcels, hist: &Hist) -> (Vec<Story>, Vec<
             format!("{} is the tallest building in the city", address_of(p, a.bbl)),
             format!("{} floors, opened {} by {}. The old record was {} floors, at {}. Nothing taller is under construction{}.",
                 ns(f), ml(a.e.m.0), mid(&a.e.party, "its developer"), ns(prev), address_of(p, &prev_bbl),
-                if any_taller(g, f) { " — except one job, which is" } else { "" }),
+                if any_taller(g, f) { ", except one job, which is" } else { "" }),
             a.e.m.0, 3.5 + (f - prev) * 0.2).bbl(a.bbl));
     }
 
@@ -505,7 +505,7 @@ fn skyline_stories(g: &GameState, p: &Parcels, hist: &Hist) -> (Vec<Story>, Vec<
             let landmarked = g.landmarks.as_ref().is_some_and(|l| l.get(oldest.bbl).is_some());
             out.push(Story::new(format!("oldest-down:{}", oldest.bbl), "skyline", "End of an era",
                 format!("{} stood from {} to {}", address_of(p, oldest.bbl), ns(built), ns(y)),
-                format!("{} years — the oldest of the {} buildings this city has knocked down since {}. {}", ns(y - built), count(downs.len() as f64), ns(START_YEAR),
+                format!("{} years: the oldest of the {} buildings this city has knocked down since {}. {}", ns(y - built), count(downs.len() as f64), ns(START_YEAR),
                     if landmarked { "It had been landmarked, for all the good it did." } else { "Nobody landmarked it, and now nobody can." }),
                 oldest.e.m.0, 2.0 + (y - built) * 0.01).bbl(oldest.bbl));
         }
@@ -596,7 +596,7 @@ fn place_stories(g: &GameState, p: &Parcels, hist: &Hist) -> Vec<Story> {
         let name = &line.name;
         out.push(Story::new(format!("station:{}", line.id), "places", format!("What the {kind} did"),
             if lift >= 20.0 { format!("Near the {name} {kind}, deal-making is up {}% since it was announced", ns(round((local - 1.0) * 100.0))) }
-            else { format!("The {name} {kind} has not moved its neighbourhood — yet") },
+            else { format!("The {name} {kind} has not moved its neighbourhood yet") },
             format!("Announced {}{}. Within a few blocks, in the {} after: {} sale{} and {} groundbreaking{}, against {} and {} in the {} before. {}{}",
                 ml(ann), if line.openM.0 <= month { format!(", open since {}", ml(line.openM.0)) } else { format!(", due {}", ml(line.openM.0)) },
                 span(window), ns(ta), pl(ta), ns(ba), pl(ba), ns(tb), ns(bb), span(window),
@@ -626,30 +626,6 @@ fn place_stories(g: &GameState, p: &Parcels, hist: &Hist) -> Vec<Story> {
         }
     }
 
-    // REZONINGS AND WHAT FOLLOWED
-    for (d, z) in g.zoneLog.iter().flat_map(|z| z.0.iter()) {
-        let zm = z.m.0;
-        if month - zm < 24.0 { continue; }
-        let win = min(month - zm, 60.0);
-        let (mut before, mut after) = (0.0, 0.0);
-        for (bbl, log) in &hist.logs {
-            if p.get(bbl).map(|r| r.district.as_str()) != Some(d.as_str()) { continue; }
-            for e in log {
-                if e.kind != K::BuildStart { continue; }
-                if e.m.0 < zm && e.m.0 >= zm - win { before += 1.0; }
-                if e.m.0 >= zm && e.m.0 < zm + win { after += 1.0; }
-            }
-        }
-        if before + after < 2.0 { continue; }
-        let name = district_label_of(p, d);
-        let up = z.dir.0 > 0.0;
-        out.push(Story::new(format!("rezone:{d}:{}", ns(zm)), "places", if up { "After the upzoning" } else { "After the downzoning" },
-            format!("{name} was {} in {}. Here is what happened next.", if up { "upzoned" } else { "downzoned" }, yrs(zm)),
-            format!("{} building{} started in the {} after the vote, against {} in the {} before. {}", ns(after), if after == 1.0 { "" } else { "s" }, span(win), ns(before), span(win),
-                if up { if after > before { "More envelope, more building — the rule worked the way the planners said." } else { "More envelope, and still nobody building. The constraint was never the zoning." } }
-                else if after < before { "Less envelope, fewer cranes. The neighbourhood got what it voted for." } else { "Less envelope, and they built anyway — what was left still penciled." }),
-            zm + win, 2.0 + (after - before).abs() * 0.25));
-    }
     out
 }
 
@@ -795,7 +771,7 @@ fn supply_stories(g: &GameState) -> Vec<Story> {
         if coming >= stock * 0.03 && after >= vac + 0.02 {
             let k = rows.len() as f64;
             out.push(Story::new(format!("glut:{c}:{}", ns((month / 6.0).floor())), "market", "Glut warning",
-                format!("{} {nn} project{} open in the next {} months — into {} vacancy", cap(&count(k)), if k == 1.0 { "" } else { "s" }, ns(horizon), pc(vac)),
+                format!("{} {nn} project{} open in the next {} months, into {} vacancy", cap(&count(k)), if k == 1.0 { "" } else { "s" }, ns(horizon), pc(vac)),
                 format!("{} of new {pl} is due by {}. The city {} of {pl} in the last twelve months. If demand keeps that pace, vacancy is {} when the cranes come down, against {} today. Landlords with space to let will be competing with buildings that have never had a tenant.",
                     msf(coming), ml(month + horizon), if absorb >= 0.0 { format!("took up {}", msf(absorb)) } else { format!("gave back {}", msf(-absorb)) }, pc(after), pc(vac)),
                 month, 3.5 + min(2.0, (after - vac) * 20.0)));
@@ -842,11 +818,11 @@ fn league_stories(g: &GameState, me: &str) -> Vec<Story> {
         let tail = if was_now < 0 { " and is gone from the table now.".to_string() } else {
             let w = &cur[was_now as usize];
             format!(" and {} {} now, at {}{}", if was.me { "are" } else { "is" }, ordinal_of(was_now + 1), money(w.eq),
-                if w.eq < was.eq * 0.7 { format!(" — down {}% in a year.", ns(round((1.0 - w.eq / was.eq) * 100.0))) } else { ".".into() })
+                if w.eq < was.eq * 0.7 { format!(", down {}% in a year.", ns(round((1.0 - w.eq / was.eq) * 100.0))) } else { ".".into() })
         };
         out.push(Story::new(format!("leader:{}:{}", lead.name, ns(y)), "street", "A new number one",
-            if lead.me { "Your firm is now the biggest on the street".into() } else { format!("{} is now the biggest firm on the street", lead.name) },
-            format!("{} of equity at the turn of {}. {} held the top spot for {}{tail}", money(lead.eq), ns(START_YEAR + y), if was.me { "You" } else { was.name.as_str() },
+            if lead.me { "Your firm is now the biggest in the city".into() } else { format!("{} is now the biggest firm in the city", lead.name) },
+            format!("Net worth of {} at the start of {}. {} held the top spot for {}{tail}", money(lead.eq), ns(START_YEAR + y), if was.me { "You" } else { was.name.as_str() },
                 if reign <= 1 { "a year".to_string() } else { format!("{reign} years") }),
             m, 4.5).mine(lead.me || was.me));
     }
@@ -859,7 +835,7 @@ fn league_stories(g: &GameState, me: &str) -> Vec<Story> {
         let passed_by: Vec<String> = slice(&cur, if mi + 1 > pi { pi } else { 0 }, mi).into_iter().filter(|x| at(&prev, x) > pi).collect();
         let (mu, up) = (mi as usize, mi < pi);
         out.push(Story::new(format!("you-rank:{}", ns(y)), "street", if up { "Up the table" } else { "Down the table" },
-            if up { format!("You climbed from {} to {} on the street", ordinal_of(pi + 1), ordinal_of(mi + 1)) } else { format!("You slipped from {} to {} on the street", ordinal_of(pi + 1), ordinal_of(mi + 1)) },
+            if up { format!("You climbed from {} to {} among the city's firms", ordinal_of(pi + 1), ordinal_of(mi + 1)) } else { format!("You slipped from {} to {} among the city's firms", ordinal_of(pi + 1), ordinal_of(mi + 1)) },
             if up { format!("In a year you passed {}. {}", list_of(&passed), if mi > 0 { format!("Next above you: {}, {} ahead.", cur[mu - 1].name, money(cur[mu - 1].eq - cur[mu].eq)) } else { "There is nobody above you.".into() }) }
             else { format!("{} went past you this year. {}", list_of(&passed_by), if mu >= 1 { format!("The gap to {} is {}.", cur[mu - 1].name, money(cur[mu - 1].eq - cur[mu].eq)) } else { String::new() }) },
             m, 4.0).mine(true));
@@ -878,7 +854,7 @@ fn league_stories(g: &GameState, me: &str) -> Vec<Story> {
         if from - to >= 5 && to < 10 {
             out.push(Story::new(format!("climber:{name}:{}", ns(y)), "street", "The climber",
                 format!("{name} has gone from {} to {} in {} years", ordinal_of(from + 1), ordinal_of(to + 1), count(min(5.0, y - 1.0))),
-                format!("Equity of {} then, {} now. No firm on the street has moved further up the table in that time. Whatever they are doing, the rest of the street is about to start copying it.", money(eq0), money(eq1)),
+                format!("Net worth of {} then, {} now. No firm in the city has moved further up the table in that time. Whatever they are doing, the others are about to start copying it.", money(eq0), money(eq1)),
                 m, 3.2 + (from - to) as f64 * 0.08));
         }
     }
@@ -919,11 +895,11 @@ fn bank_stories(g: &GameState) -> Vec<Story> {
             else { format!("{} is lending again, {} after it was closed", f.lender, span(f.reopenedM.unwrap().0 - fm)) },
             format!("The {what} was closed in {} holding {} of loans, {} of them not paying{}. {}{}{}",
                 ml(fm), money(f.book.0), pc(f.delinq.0),
-                if before > 0 { format!(" — the {} lender to fail here in three years", ordinal_of(before + 1)) } else { String::new() },
-                if truthy(sold) { format!("Since then the receiver has put {} loan{} on the block, {} of face, asking {} cents on the dollar on average. ", count(sold), if sold == 1.0 { "" } else { "s" }, money(face.unwrap_or(0.0)), ns(cents)) }
+                if before > 0 { format!(", the {} lender to fail here in three years", ordinal_of(before + 1)) } else { String::new() },
+                if truthy(sold) { format!("Since then the receiver has put {} loan{} up for sale, {} owed on them, asking {} cents on the dollar on average. ", count(sold), if sold == 1.0 { "" } else { "s" }, money(face.unwrap_or(0.0)), ns(cents)) }
                 else { "The receiver has not had to sell a loan yet. ".into() },
                 if yours > 0.0 { format!("It was lending you {} when it went. ", money(yours)) } else { String::new() },
-                if open { "A receiver does not extend and does not haggle; every borrower it holds is refinancing somewhere else, or not at all." } else { "The bad paper stayed with the receiver. The name on the door is the same; the credit committee is not." }),
+                if open { "A receiver does not extend and does not haggle; every borrower it holds is refinancing somewhere else, or not at all." } else { "The bad loans stayed with the receiver. The name on the door is the same; the credit committee is not." }),
             last, 3.5 + if open { 0.8 } else { 0.0 } + dollar_pts(f.book.0) * 0.3 + if yours > 0.0 { 1.0 } else { 0.0 }).mine(yours > 0.0));
     }
     out
@@ -937,8 +913,8 @@ fn tenant_stories(g: &GameState, p: &Parcels) -> Vec<Story> {
     let where_ = |x: &crate::state::types::TenantMove| if has(&x.bbl) { address_of(p, x.bbl.as_deref().unwrap()) } else { String::new() };
     let to = |x: &crate::state::types::TenantMove| if has(&x.to) { x.to.clone().unwrap() } else { String::new() };
     let line = |x: &crate::state::types::TenantMove| match x.kind {
-        TenantMoveKind::Walk => format!("an anchor walked out on {} — about {}, {} points off its whole book ({})", x.who, msf(x.sf.0), ns(x.pts.map_or(0.0, |v| v.0)), ml(x.m.0)),
-        TenantMoveKind::Leave => format!("{} left your {} — {}{} ({})", x.who, where_(x), msf(x.sf.0), if has(&x.to) { format!(", to {}", to(x)) } else { String::new() }, ml(x.m.0)),
+        TenantMoveKind::Walk => format!("an anchor tenant walked out on {}: about {}, {}% of its whole portfolio ({})", x.who, msf(x.sf.0), ns(x.pts.map_or(0.0, |v| v.0)), ml(x.m.0)),
+        TenantMoveKind::Leave => format!("{} left your {}: {}{} ({})", x.who, where_(x), msf(x.sf.0), if has(&x.to) { format!(", to {}", to(x)) } else { String::new() }, ml(x.m.0)),
         TenantMoveKind::Sign => format!("{} signed {} at your {} ({})", x.who, msf(x.sf.0), where_(x), ml(x.m.0)),
     };
     let mut big = moves.clone();
@@ -949,7 +925,7 @@ fn tenant_stories(g: &GameState, p: &Parcels) -> Vec<Story> {
         out.push(Story::new(format!("tenants:{}", ns((month / 3.0).floor())), "market", "Tenants on the move",
             format!("{}: the biggest tenant move of the last twelve months", msf(big[0].sf.0)),
             format!("{}. {}", cap(&big.iter().map(|x| line(x)).collect::<Vec<_>>().join("; ")),
-                if gone > 0.0 { format!("{} went back on the market from big moves alone this year — every square foot of it competing with yours.", msf(gone)) } else { String::new() }),
+                if gone > 0.0 { format!("{} went back on the market from big moves alone this year, every square foot of it competing with yours.", msf(gone)) } else { String::new() }),
             big[0].m.0, 3.0 + dollar_pts(big[0].sf.0 * 30.0) * 0.4));
     }
     for x in &moves {

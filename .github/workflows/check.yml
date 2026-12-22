@@ -37,7 +37,7 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
           echo "$files"
-          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|src/godot/|src/ui/|src/map/|package/|test/page-loads|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
+          other=$(echo "$files" | grep -vE '^broadway-and-wall/(prototypes/|mason/|src/godot/|src/ui/|src/map/|package/|test/page-(loads|parts)|test/godot-)|^\.github/workflows/windows-build\.yml$|^\.claude/|\.(md|png|jpg|jpeg|webp)$' || true)
           if [ -n "$other" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
           echo "files the Rust jobs must see: ${other:-none}"
 
@@ -71,21 +71,39 @@ jobs:
       - name: the desktop app's page opens, as the Godot window opens it (headless Chrome, ~25 s)
         working-directory: broadway-and-wall
         run: node test/page-loads.mjs
+      - name: the page lets go of the states Godot sends it (headless Chrome, ~10 s)
+        working-directory: broadway-and-wall
+        run: node test/page-parts.mjs
+      - name: a page that died gets its game back, or its save (~0.5 s)
+        working-directory: broadway-and-wall
+        run: node test/page-back.mjs
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs
       - name: the Build desk offers the facades Godot draws (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/godot-facades.mjs --check
+      - name: a rooftop or design picked at the desk is what Godot is told, and moves nothing priced (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-mason.mjs
+      - name: every landmark tower stands, and retired ones stand as the tower that took their place (~5 s)
+        working-directory: broadway-and-wall
+        run: node test/godot-landmarks.mjs
       - name: old readers (step 10 ratchet, no file reads the old firm traits more than it did)
         working-directory: broadway-and-wall
         run: node tools/old-readers.mjs --check
       - name: every interface wrapper still has its Rust arm (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/rs-iface-gen.mjs --check
+      - name: the code lookup agents use gives answers that match the files (~5 s)
+        working-directory: broadway-and-wall
+        run: node test/code-tool.mjs
       - name: every nightly test can start (~0.1 s)
         working-directory: broadway-and-wall
         run: node test/suites-start.mjs
+      - name: the money audit still finds every engine line it writes beside (~0.1 s)
+        working-directory: broadway-and-wall
+        run: node tools/qa-observer.mjs
       - name: no action the interface calls is answered by two Rust action modules (RUNS takes the first; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/rs-arms.mjs
@@ -96,8 +114,15 @@ jobs:
       - name: toolchain (engine-rs/rust-toolchain.toml)
         working-directory: broadway-and-wall/engine-rs
         run: rustup show active-toolchain || rustup toolchain install
+      # the building library's core has no dependencies: gaps, far versions and lots are tested without Godot
+      - name: cargo test (mason, the buildings and rooftops drawn from rules)
+        working-directory: broadway-and-wall/mason
+        run: cargo test --release --locked
       - name: cargo test (engine-rs)
         working-directory: broadway-and-wall/engine-rs
+        # tests unwind and the release profile aborts, so cargo built the engine twice into one file name
+        # (deps/libengine_rs.rlib) and a test program could pick up the wrong one: "requires panic strategy `abort`"
+        env: { CARGO_PROFILE_RELEASE_PANIC: unwind }
         run: cargo test --release --locked
 
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
@@ -135,6 +160,7 @@ jobs:
           wasm-bindgen --version 2>/dev/null | grep -q 0.2.100 || cargo install wasm-bindgen-cli --version 0.2.100 --locked --force
       - name: cargo test
         working-directory: broadway-and-wall/engine-rs
+        env: { CARGO_PROFILE_RELEASE_PANIC: unwind } # one build of the engine, not two in one file (the smoke job says why)
         run: cargo test --release --locked
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall
@@ -142,7 +168,7 @@ jobs:
       - name: Rust's own regression games, saved months played natively, no TypeScript (TS_RETIRE_PLAN.md step 4)
         # its own answer, whatever the step above says: a stale .wasm once hid two days of changed months
         if: ${{ !cancelled() }}
-        run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress -- --nocapture)
+        run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress --test state_patch -- --nocapture)
 
   # The month's steps in Rust, proved by replay on real and jittered states (phase 3), as parallel jobs so the
   # replay grows with the port without one job outgrowing its limit (RUST_PORT_PLAN.md, "Rules while the port

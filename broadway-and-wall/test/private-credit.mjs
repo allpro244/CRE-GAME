@@ -1,11 +1,12 @@
 // Private credit sleeve — fund a rival ask, collect, sleeve rails.
 //
 //   pnpm engine && node test/private-credit.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;
@@ -41,7 +42,8 @@ check(!!bbl, `rival deed without lien (${bbl ?? "none"})`);
 
 const rec = E.resolveRec(parcels, g, bbl);
 const asIs = Math.round(E.collateralAsIs(rec, g.econ, rival.occ ?? 0.7) || E.assetValue(rec, g.econ, "standard"));
-const face = Math.round(Math.min(asIs * 0.6, 2_000_000) / 25_000) * 25_000;
+// under the single-borrower limit: 15% of a $10M net worth
+const face = Math.round(Math.min(asIs * 0.6, 1_000_000) / 25_000) * 25_000;
 
 // Inject an ask (skip the random spawn).
 g.privateAsks = [{

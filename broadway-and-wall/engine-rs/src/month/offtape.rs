@@ -107,8 +107,7 @@ pub(super) fn equity_need_at(s: &GameState, lp: &super::value::LandPx, rec: &Par
         Some((land.principal / price, f64::INFINITY))
     };
     let Some((debt_a, debt_cap)) = cheque else { return price };
-    let a = min(debt_a, room::deal_ltv_cap(s, r));
-    if a * price <= debt_cap { price * max(0.05, 1.0 + T::BUY_CLOSING - a) } else { price * (1.0 + T::BUY_CLOSING) - debt_cap }
+    room::equity_on(price, min(debt_a, room::deal_ltv_cap(s, r)), debt_cap)
 }
 
 /// firmDeals.ts walkToday on limitToday: W today, on a deed that is not yours (its default view reads the state alone).
@@ -258,15 +257,15 @@ fn open_approach(s: &mut GameState, c: &DeskCall, on: Option<(&deskcalls::OwnerA
     let ask = ans.ask;
     let rid = s.rivals[ri].id.clone();
     let id = firm_neg_id(&bbl, &rid);
-    let mut offers = Vec::new();
-    if let Some(a) = ask { offers.push(serde_json::json!({ "m": t, "by": "seller", "price": a })); }
-    offers.push(serde_json::json!({ "m": t, "by": "buyer", "price": price }));
-    let mut n: Negotiation = serde_json::from_value(serde_json::json!({
-        "id": id, "bbl": bbl, "via": "approach", "buyer": { "k": "firm", "id": rid }, "seller": { "k": "holder", "id": c.held.id },
-        "openedM": t, "t0": t, "T": 0, "clock": "owner", "A0": ask.unwrap_or(0.0), "offers": offers, "state": "open",
-        "priv": { "F": ans.reserve, "L": ans.reserve, "G": ans.reserve, "W": w, "Tb": tb, "rho": rho_f, "b0": b0 },
-    })).expect("a negotiation");
-    n.T = JsNum(f64::INFINITY);
+    let offer = |by, price| NegOffer { m: JsNum(t), by, price: JsNum(price), r#final: None, terms: None };
+    let f = JsNum(ans.reserve);
+    let n = Negotiation {
+        id: id.clone(), bbl, via: NegotiationVia::Approach, buyer: super::tapetalk::firm_party(&rid), seller: serde_json::json!({ "k": "holder", "id": c.held.id }),
+        openedM: JsNum(t), t0: JsNum(t), T: JsNum(f64::INFINITY), clock: NegotiationClock::Owner, A0: JsNum(ask.unwrap_or(0.0)),
+        offers: ask.map(|a| offer(NegOfferBy::Seller, a)).into_iter().chain([offer(NegOfferBy::Buyer, price)]).collect(),
+        state: NegotiationState::Open, why: None, psa: None, exit: None,
+        r#priv: Some(NegotiationPriv { F: f, L: f, G: f, W: Some(JsNum(w)), Tb: Some(JsNum(tb)), rho: Some(JsNum(rho_f)), b0: Some(JsNum(b0)) }),
+    };
     s.negs.get_or_insert_with(JsMap::new).set(&id, n);
 }
 
@@ -309,6 +308,7 @@ fn answer(s: &GameState, approaches: &Approaches, bbl: &str, out: &HashSet<Strin
 fn accept_of(s: &GameState, p: &P, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> { Town::new(s, p).read(s, |lp, recs, _| accept_on(s, lp, recs, approaches, bbl, out)) }
 /// accept_of on a town being read.
 fn accept_on(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, approaches: &Approaches, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
+    if super::firmreview::under_contract(s, bbl).is_some() { return None; }
     let moves = answer(s, approaches, bbl, out);
     let m = moves.iter().find(|x| x.kind == "accept")?;
     let n = neg(s, &m.id)?;
@@ -385,27 +385,52 @@ fn quiet_falls_through(s: &mut GameState, p: &P, id: &str) {
     list_forced_exit(s, p, si, &rec, &n.bbl, ex.and_then(|e| e.reason).unwrap_or(ListingReason::FundLife), ex.and_then(|e| e.whyId).map(|v| v.0));
 }
 
-/// firmDeals.ts serviceQuiet: one month of a quiet talk; an accept goes to the month's settle.
-fn service_quiet(s: &mut GameState, p: &P, id: &str) -> Option<Accept> {
+/// How a quiet talk stands before its buyer's move: over (why, and whether the deed goes to the open tape), left for the
+/// month, or the buyer's to move (its place, the deed's record, the seller's word).
+enum QuietTurn { Over(Option<NegotiationWhy>, bool), Wait, Moves(usize, ParcelRecord, f64) }
+fn quiet_turn(s: &GameState, recs: room::Recs, id: &str) -> QuietTurn {
+    let n = neg(s, id).unwrap();
+    let situation = Some(NegotiationWhy::Situation);
+    let si = if party_k(&n.seller) == "firm" { party_id(&n.seller).and_then(|x| rival_by_id(s, &x)) } else { None };
+    if si.is_none_or(|i| s.rivals[i].failedM.is_some() || owner_of(s, &n.bbl) != Some(i)) || s.listings.iter().any(|l| l.bbl == n.bbl) { return QuietTurn::Over(situation, false); }
+    let ri = party_id(&n.buyer).and_then(|b| rival_by_id(s, &b));
+    let (Some(ri), Some(rec)) = (ri.filter(|&i| s.rivals[i].failedM.is_none()), recs(&n.bbl).filter(|_| n.r#priv.is_some())) else { return QuietTurn::Over(situation, true) };
+    if s.month.0 > n.T.0 { return QuietTurn::Over(None, true); }
+    if room::deal_room(s, &s.rivals[ri], Some(&n.bbl), None) <= 0.0 { return QuietTurn::Wait; }
+    QuietTurn::Moves(ri, rec, standing_price(n, NegOfferBy::Seller).unwrap_or(n.A0.0))
+}
+/// The month's quiet talks, in their order; the accepts go to the month's settle. What each buyer would pay today is read
+/// first, shared out over the cores: a talk writes itself and at most lists its own deed, which no other talk's price
+/// reads (a second talk on that deed is over by then).
+fn service_quiets(s: &mut GameState, p: &P, ids: &[String]) -> Vec<Accept> {
+    if ids.is_empty() { return Vec::new(); }
+    let walks = {
+        let (s, _books, town) = (&*s, room::room_memo_scope(), Town::new(s, p));
+        town.read(s, |lp, recs, _| lanes::read(s, lp, recs, ids.len(), 1, |lp, recs, k| match quiet_turn(s, recs, &ids[k]) {
+            QuietTurn::Moves(ri, rec, a) => walk_today_of(s, lp, recs, ri, &rec, &neg(s, &ids[k]).unwrap().bbl, a),
+            _ => f64::NAN,
+        }))
+    };
+    ids.iter().zip(walks).filter_map(|(id, w)| service_quiet(s, p, id, w)).collect()
+}
+
+/// firmDeals.ts serviceQuiet: one month of a quiet talk, `w` what its buyer would pay today.
+fn service_quiet(s: &mut GameState, p: &P, id: &str, w: f64) -> Option<Accept> {
     let t = s.month.0;
+    let turn = quiet_turn(s, &|b: &str| rec_of(s, p, b), id);
+    let (ri, rec, a) = match turn {
+        QuietTurn::Moves(ri, rec, a) => (ri, rec, a),
+        QuietTurn::Wait => return None,
+        QuietTurn::Over(why, falls) => { end_talk(s, id, NegotiationState::Expired, why, false); if falls { quiet_falls_through(s, p, id); } return None; }
+    };
     let n = neg(s, id).unwrap().clone();
     let bbl = n.bbl.clone();
-    let si = if party_k(&n.seller) == "firm" { party_id(&n.seller).and_then(|x| rival_by_id(s, &x)) } else { None };
-    if si.is_none_or(|i| s.rivals[i].failedM.is_some() || owner_of(s, &bbl) != Some(i)) || s.listings.iter().any(|l| l.bbl == bbl) {
-        end_talk(s, id, NegotiationState::Expired, Some(NegotiationWhy::Situation), false); return None;
-    }
-    let ri = party_id(&n.buyer).and_then(|b| rival_by_id(s, &b));
-    let rec = rec_of(s, p, &bbl);
-    let (Some(ri), Some(rec)) = (ri.filter(|&i| s.rivals[i].failedM.is_none()), rec.filter(|_| n.r#priv.is_some())) else {
-        end_talk(s, id, NegotiationState::Expired, Some(NegotiationWhy::Situation), false); quiet_falls_through(s, p, id); return None;
-    };
-    if t > n.T.0 { end_talk(s, id, NegotiationState::Expired, None, false); quiet_falls_through(s, p, id); return None; }
-    if room::deal_room(s, &s.rivals[ri], Some(&bbl), None) <= 0.0 { return None; }
     let pv = n.r#priv.clone().unwrap();
     let b0 = pv.b0.map_or(0.0, |v| v.0);
-    let a = standing_price(&n, NegOfferBy::Seller).unwrap_or(n.A0.0);
     let sb = standing_price(&n, NegOfferBy::Buyer);
-    let w = Town::new(s, p).read(s, |lp, recs, _| walk_today_of(s, lp, recs, ri, &rec, &bbl, a));
+    // (not read ahead where the talk was not its buyer's to move as the month's talks began)
+    let w = if w.is_nan() { Town::new(s, p).read(s, |lp, recs, _| walk_today_of(s, lp, recs, ri, &rec, &bbl, a)) } else { w };
+    debug_assert_eq!(w.to_bits(), Town::new(s, p).read(s, |lp, recs, _| walk_today_of(s, lp, recs, ri, &rec, &bbl, a)).to_bits());
     neg_mut(s, id).unwrap().r#priv.as_mut().unwrap().W = Some(JsNum(w));
     let top = final_offer(w);
     let bk = firm_book(w, pv.rho.map_or(0.0, |v| v.0), b0, n.t0.0, pv.Tb.map_or(t, |v| v.0), n.T.0, 0.0, Some(top), None, false, None);
@@ -453,12 +478,14 @@ fn close_quiet(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmend::
 pub fn prune_firm_negs(s: &mut GameState) {
     let Some(negs) = s.negs.as_mut() else { return };
     let month = s.month.0;
+    // (a deed's first listing)
+    let mut listed: crate::fxhash::FxMap<&str, &Listing> = Default::default();
+    for l in &s.listings { listed.entry(&l.bbl).or_insert(l); }
     // Retain in record order. JsMap rebuilds its index on a length change.
     negs.retain(|_, n| {
-        if party_k(&n.buyer) != "firm" || n.state == NegotiationState::Open { return true; }
+        if n.state == NegotiationState::Open || party_k(&n.buyer) != "firm" { return true; }
         n.state == NegotiationState::Walked && n.via == NegotiationVia::Listing
-            && s.listings.iter().find(|l| l.bbl == n.bbl)
-                .is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
+            && listed.get(n.bbl.as_str()).is_some_and(|li| li.listedM.0 <= n.t0.0 && li.expiresM.0 > month)
     });
     if negs.0.is_empty() { s.negs = None; }
 }
@@ -478,10 +505,8 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
     let ids = open_ids(s, |x| x.via == NegotiationVia::Approach && party_k(&x.buyer) == "firm" && x.state == NegotiationState::Open && x.openedM.0 < t);
     service_approaches(s, p, &ids);
     // 1b. the quiet talks: the buyer's move, then the seller's answer
-    let mut quiet_acc: Vec<Accept> = Vec::new();
-    for id in open_ids(s, |x| x.via == NegotiationVia::Quiet && x.state == NegotiationState::Open && x.openedM.0 < t) {
-        if let Some(a) = service_quiet(s, p, &id) { quiet_acc.push(a); }
-    }
+    let ids = open_ids(s, |x| x.via == NegotiationVia::Quiet && x.state == NegotiationState::Open && x.openedM.0 < t);
+    let quiet_acc = service_quiets(s, p, &ids);
     // 2. the new calls
     let calls = deskcalls::desk_calls(s, p);
     open_approaches(s, p, &calls);

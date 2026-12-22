@@ -29,6 +29,14 @@ fn cond_grade(idx: f64) -> &'static str {
 }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }
 
+/// leasing.ts reachOf without an exclusive. After five years the share still unreached, 0.49^61, is far less than half the
+/// last bit of one, so the reach is the listed one exactly.
+fn desk_reach(age_m: f64) -> f64 {
+    static WHOLE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    if age_m >= 60.0 { return LISTED_REACH; }
+    if !(age_m >= 0.0 && age_m.fract() == 0.0) { return super::leasereads::reach_of(age_m, false); }
+    WHOLE.get_or_init(|| (0..60).map(|m| super::leasereads::reach_of(m as f64, false)).collect())[age_m as usize]
+}
 /// leasing.ts exclusiveGainM: the months of letting an exclusive's reach buys.
 pub fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
     let lam = 1.0 / max(1.0, months_to_let);
@@ -36,7 +44,7 @@ pub fn exclusive_gain_m(age_m: f64, months_to_let: f64) -> f64 {
     let mut t = 0.0;
     while t < 600.0 && s_in > 1e-6 {
         e_in += s_in; e_ex += s_ex;
-        s_in *= 1.0 - lam * super::leasereads::reach_of(age_m + t, false) / LISTED_REACH;
+        s_in *= 1.0 - lam * desk_reach(age_m + t) / LISTED_REACH;
         s_ex *= 1.0 - lam;
         t += 1.0;
     }
@@ -56,13 +64,18 @@ pub(super) fn line_draw_for(s: &GameState, town: &Town, r: &Rival, need: f64) ->
     max(0.0, min(room, need - r.cash.0))
 }
 
-/// rivals.ts tickAssetManagement.
-pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
-    if s.rivals[i].bbls.is_empty() { s.rivals[i].occ = None; return; }
+/// rivals.ts tickAssetManagement. Gives back each deed's record as it read it, which nothing here moves.
+pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) -> Vec<Option<ParcelRecord>> {
+    let read = manage(s, town, i);
+    debug_assert!(read.iter().zip(&s.rivals[i].bbls).all(|(r, b)| format!("{r:?}") == format!("{:?}", town.rec(s, b))));
+    read
+}
+fn manage(s: &mut GameState, town: &Town, i: usize) -> Vec<Option<ParcelRecord>> {
+    if s.rivals[i].bbls.is_empty() { s.rivals[i].occ = None; return Vec::new(); }
     let bbls = s.rivals[i].bbls.clone();
     // each deed's record and what its own roll has let, shared out
     let st: &GameState = s;
-    let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, bbls.len(), 6, |_, recs, k| {
+    let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, bbls.len(), 12, |_, recs, k| {
         let rec = recs(&bbls[k])?;
         let let_now = if built(&rec) { value::occupancy(&rec, &st.econ) } else { 0.0 };
         Some((rec, let_now))
@@ -74,7 +87,7 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
     s.econ.streetRolls = sr; s.econ.flatRolls = fr;
     let (mut act, mut n, mut book_sf) = (0.0, 0.0, 0.0);
     for (rec, let_now) in read.iter().flatten() { if built(rec) { act += let_now; n += 1.0; book_sf += rec.bldgArea.0; } }
-    if n == 0.0 { s.rivals[i].occ = None; return; }
+    if n == 0.0 { s.rivals[i].occ = None; return read.into_iter().map(|x| Some(x?.0)).collect(); }
     {
         let am = match &s.rivals[i].team { Some(t) => t.am.map(|v| v.0), None => Some(super::team::team_of(s, &s.rivals[i]).am) };
         let r = &mut s.rivals[i];
@@ -103,7 +116,8 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
         let failed = s.econ.streetFailed.as_deref().unwrap_or(&[]);
         for f in failed.iter().rev() {
             if f.m.0 < s.month.0 { break; }
-            if !bbls.contains(&f.bbl) { continue; }
+            // (the floor of the test below, before the deed is looked for)
+            if f.sf.0 < 8000.0 || !bbls.contains(&f.bbl) { continue; }
             let Some(rec) = town.rec(s, &f.bbl) else { continue };
             let area = if rec.bldgArea.0.is_nan() { 0.0 } else { rec.bldgArea.0 };
             if f.sf.0 < max(8000.0, 0.2 * area) { continue; }
@@ -177,12 +191,16 @@ pub fn tick_asset_management(s: &mut GameState, town: &Town, i: usize) {
     }
     // each repositioned deed's grade as its plant stands
     if let Some(cond) = s.rivals[i].cond.clone() {
+        // (nothing above moves what a record is read from: a deed of its own is the one read at the start)
+        let own_recs: crate::fxhash::FxMap<&str, &ParcelRecord> = bbls.iter().zip(&read).filter_map(|(b, x)| Some((b.as_str(), &x.as_ref()?.0))).collect();
         for (bbl, own) in cond.0.iter() {
-            let Some(rec) = town.rec(s, bbl) else { s.rivals[i].cond.as_mut().unwrap().remove(bbl); continue };
+            let ceiling = match own_recs.get(bbl.as_str()) { Some(rec) => Some(rent::cond_ceiling(rec, s.month.0)), None => town.rec(s, bbl).map(|rec| rent::cond_ceiling(&rec, s.month.0)) };
+            let Some(ceiling) = ceiling else { s.rivals[i].cond.as_mut().unwrap().remove(bbl); continue };
             let r = &s.rivals[i];
-            let q = max(0.20, min(rent::cond_ceiling(&rec, s.month.0), own.q.0 + r.condIdx.map_or(own.c0.0, |v| v.0) - own.c0.0));
+            let q = max(0.20, min(ceiling, own.q.0 + r.condIdx.map_or(own.c0.0, |v| v.0) - own.c0.0));
             let g = cond_grade(q);
             s.rivals[i].cond.as_mut().unwrap().get_mut(bbl).unwrap().grade = Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap();
         }
     }
+    read.into_iter().map(|x| Some(x?.0)).collect()
 }

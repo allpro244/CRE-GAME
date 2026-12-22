@@ -27,7 +27,7 @@ impl AcqLoan {
         AcqLoan { uw, noi, stab }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
-        min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal)
+        room::purchase_loan(min(self.uw, dealview::street_refi_proceeds(s, self.uw, self.noi, room::deal_ltv_cap(s, r), self.stab, None).principal))
     }
 }
 
@@ -82,7 +82,7 @@ pub fn has_plan_at(s: &GameState, town: &Town, r: &Rival, rec: &ParcelRecord, pr
         if !land && view.is_none() { return false; }
         let lot = lot_for(rec);
         let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
-        firmplans::firm_limit(s, lp, recs, r, rec, view.as_ref(), &o, lot.as_ref()).map_or(0.0, |l| l.max) >= price
+        firmplans::limit_of(s, lp, recs, r, rec, view.as_ref(), &o, lot.as_ref()).map_or(0.0, |l| l.max) >= price
     })
 }
 

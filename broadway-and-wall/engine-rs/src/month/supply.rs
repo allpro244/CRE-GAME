@@ -35,21 +35,27 @@ pub fn ensure_queue(e: &mut Econ) {
     sync_supply_views(e, true);
 }
 
-/// syncSupplyViews (supply.ts): the per-class views rebuilt from the queue.
+/// syncSupplyViews (supply.ts): the per-class views rebuilt from the queue, the cohorts written over the rows they had.
 pub fn sync_supply_views(e: &mut Econ, refresh_pipeline: bool) {
-    let mut cohorts: JsMap<Vec<EconCohortsEntryItem>> = by_class(Vec::new());
-    let mut pipeline = by_class(JsNum(0.0));
+    let mut was = e.cohorts.take().unwrap_or_default();
+    let mut cohorts = BUILT_CLASSES.map(|k| was.get_mut(k).map(std::mem::take).unwrap_or_default());
+    let (mut n, mut pipeline) = ([0usize; 4], [0.0f64; 4]);
     for p in e.deliveryQueue.iter().flatten() {
         if p.status.as_str() != "active" { continue; }
-        for k in BUILT_CLASSES {
+        for (i, k) in BUILT_CLASSES.iter().enumerate() {
             let sf = max(0.0, round(p.sfByUse.get(k).map_or(0.0, |v| v.0)));
             if sf == 0.0 || sf.is_nan() { continue; }
-            cohorts.get_mut(k).unwrap().push(EconCohortsEntryItem { m: p.deliverM, sf: JsNum(sf), bbl: p.bbl.clone() });
-            let v = pipeline.get_mut(k).unwrap(); v.0 += sf;
+            match cohorts[i].get_mut(n[i]) {
+                Some(row) => { row.m = p.deliverM; row.sf = JsNum(sf); if row.bbl != p.bbl { row.bbl.clone_from(&p.bbl); } }
+                None => cohorts[i].push(EconCohortsEntryItem { m: p.deliverM, sf: JsNum(sf), bbl: p.bbl.clone() }),
+            }
+            n[i] += 1;
+            pipeline[i] += sf;
         }
     }
-    e.cohorts = Some(cohorts);
-    if refresh_pipeline { e.pipeline = pipeline; }
+    for (rows, n) in cohorts.iter_mut().zip(n) { rows.truncate(n); }
+    e.cohorts = Some(JsMap::of(BUILT_CLASSES.iter().map(|k| k.to_string()).zip(cohorts).collect()));
+    if refresh_pipeline { e.pipeline = JsMap::of(BUILT_CLASSES.iter().map(|k| k.to_string()).zip(pipeline.map(JsNum)).collect()); }
 }
 
 /// settleSupplyDeliveries (supply.ts): the projects due this month, booked as stock; the rest stay queued.
@@ -89,6 +95,9 @@ pub fn rentable_from_spec(gsf: f64, floors: f64) -> f64 {
     let fl1 = if floors == 0.0 || floors.is_nan() { 1.0 } else { floors };
     gsf * super::lots::rentable_ratio(gsf / max(1.0, floors), Some(max(1.0, fl1)))
 }
+
+/// A job's rentable feet: at the share it was planned at, else (a job from before it was kept) the old rule.
+pub fn job_rentable(gsf: f64, floors: f64, net: Option<JsNum>) -> f64 { match net { Some(n) if gsf > 0.0 => gsf * n.0, _ => rentable_from_spec(gsf, floors) } }
 
 /// programmeSf (supply.ts): a job's rentable feet split by its mix, legs over zero only.
 pub fn programme_sf(sf: f64, mix: &JsMap<JsNum>) -> JsMap<JsNum> {
@@ -158,18 +167,26 @@ pub fn reconcile_supply_queue(s: &mut GameState) {
     sync_supply_views(&mut s.econ, true);
 }
 
-/// clawbackSlippedDeliveries (supply.ts): a player's job settled this month and slipped after, put back on the queue and out of stock.
+/// clawbackSlippedDeliveries (supply.ts): a job settled this month and slipped after, put back on the queue and out of
+/// stock: the player's, and a city job that did not open (its sponsor stopped or failed in the month it was due).
 pub fn clawback_slipped_deliveries(s: &mut GameState) {
     let settled = s.econ.settledBbls.take().unwrap_or_default();
     if settled.is_empty() { return; }
     let month = s.month.0;
     let mut changed = false;
     for bbl in &settled {
-        let Some(d) = s.developments.get(bbl) else { continue };
-        if d.deliverM.0 <= month { continue; }
-        let sf_by_use = programme_sf(rentable_from_spec(d.sf.0, d.floors.0), &d.mix);
-        let source = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
-        let (start_m, deliver_m) = (d.startM.0, d.deliverM.0);
+        let slipped = match s.developments.get(bbl) {
+            Some(d) => if d.deliverM.0 <= month { None } else {
+                let source = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
+                Some((programme_sf(job_rentable(d.sf.0, d.floors.0, d.net), &d.mix), SupplySource::from_js(source).unwrap(), d.startM.0, d.deliverM.0, false))
+            },
+            // a city job that opened has left the list (deliveries.rs)
+            None => s.cityJobs.iter().flatten().rev().find(|j| j.bbl == *bbl).and_then(|j| {
+                let source = if j.groundLease == Some(true) { SupplySource::GroundLease } else { SupplySource::City };
+                Some((programme_sf(job_rentable(j.sf.0, j.floors.0, j.net), j.mix.as_ref()?), source, j.startM.0, j.deliverM.0, j.orphaned == Some(true)))
+            }),
+        };
+        let Some((sf_by_use, source, start_m, deliver_m, stalled)) = slipped else { continue };
         for k in BUILT_CLASSES {
             let sf = max(0.0, round(sf_by_use.get(k).map_or(0.0, |v| v.0)));
             if sf == 0.0 || sf.is_nan() { continue; }
@@ -180,7 +197,8 @@ pub fn clawback_slipped_deliveries(s: &mut GameState) {
                 c.set(k, JsNum(max(0.0, cur - sf)));
             }
         }
-        queue_supply_project(s, bbl, SupplySource::from_js(source).unwrap(), Some(start_m), deliver_m, sf_by_use);
+        queue_supply_project(s, bbl, source, Some(start_m), deliver_m, sf_by_use);
+        if stalled { super::cityjobs::stall_supply_project(s, bbl); }
         changed = true;
     }
     if changed { sync_supply_views(&mut s.econ, true); }

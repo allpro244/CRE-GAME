@@ -61,9 +61,7 @@ pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
 pub fn affordable(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, v: &DealView, bbl: &str, ltv_cap: f64, keep: f64) -> f64 {
     let avail = room::equity_room(s, lp, recs, r, Some(bbl)) - keep;
     if !(avail > 0.0) { return 0.0; }
-    let a = min(v.debt_a, ltv_cap);
-    let p1 = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
-    if a * p1 <= v.debt_cap { p1 } else { (avail + v.debt_cap) / (1.0 + T::BUY_CLOSING) }
+    room::price_on(avail, min(v.debt_a, ltv_cap), v.debt_cap)
 }
 
 /// beliefs.ts hearsOfListing: past the premarket every firm hears; inside it only the listing broker's own clients.
@@ -89,7 +87,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let mut bid = if afford >= want { want } else if afford >= floor { afford } else { 0.0 };
     bid = round(bid / 1000.0) * 1000.0;
     if !(bid > 0.0) { return None; }
-    let debt = min(view.debt_a, ltv_cap) * bid;
+    let debt = room::purchase_loan(min(view.debt_a, ltv_cap) * bid);
     let aum = r.aum.map_or(0.0, |v| v.0);
     let aum_after = aum + bid;
     let reserve = room::reserve_of(s, lp, recs, r);
@@ -115,6 +113,10 @@ impl Round {
             None => firm_land_bid(s, lp, recs, self.asks[k], rec, lot, self.n, self.floor, self.a, self.rate_pct),
         }
     }
+    /// Who read the listing, and which of them bid.
+    pub(super) fn looked(&self, bids: &[Bid], li: &RoundListing) -> Looked {
+        Looked { bbl: li.bbl.clone(), ask: li.ask, read: self.read.iter().map(|&(ri, spent)| (ri, spent, bids.iter().any(|b| b.r == ri))).collect() }
+    }
 }
 /// bidRound's deal: the building at its ask, in the condition it is offered in.
 pub(super) fn round_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, li: &RoundListing) -> Option<DealView> {
@@ -126,32 +128,61 @@ pub(super) fn round_view(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, 
 #[allow(clippy::too_many_arguments)]
 pub fn bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>, mut looks: Option<&mut Looks>) -> (Vec<Bid>, f64, Option<DealView>) {
     let Some(view) = round_view(s, lp, rec, li) else { return (Vec::new(), 0.0, None) };
-    let rd = open_round(s, lp, recs, rec, li, view, looks.as_deref_mut());
+    let _books = room::room_memo_scope();
+    let rd = open_round(s, lp, recs, rec, li, view, looks.as_deref_mut(), None);
     // what each would pay and can fund: its own plans and books, shared out over the cores
-    let bids = super::lanes::read(s, lp, recs, rd.count(), 2, |lp, recs, k| rd.bid(s, lp, recs, k, rec, li, lot));
-    close_round(rd, bids.into_iter().flatten().collect(), li, looks)
+    let bids: Vec<Bid> = super::lanes::read(s, lp, recs, rd.count(), 2, |lp, recs, k| rd.bid(s, lp, recs, k, rec, li, lot)).into_iter().flatten().collect();
+    if let Some(lk) = looks { note_looks(lk, &[rd.looked(&bids, li)]); }
+    close_round(rd, bids, li)
+}
+/// In the market for another deal: alive, not in trouble, not on its way out.
+fn in_market(r: &Rival) -> bool { !(r.failedM.is_some() || truthy(r.stressMs.map(|v| v.0)) || exiting(r)) }
+/// Whether a firm would take the deal on, its look aside: a lot where it buys land, a building it hears of and would own
+/// as it stands, and a place in its team.
+fn takes_on(s: &GameState, r: &Rival, rec: &ParcelRecord, li: &RoundListing, land: bool, in_hand: &std::collections::HashMap<String, f64>) -> bool {
+    if if land { mind::mind_of(s, r).r#box.land == BoxLand::Never } else { !hears_of_listing(s, &r.id, &li.bbl, li.listed_m) } { return false; }
+    if room::deal_room(s, r, Some(&rec.bbl), Some(in_hand)) <= 0.0 { return false; }
+    land || !li.open || mind::mind_of(s, r).r#box.worn
+}
+/// The firms in a listing's room, in their order: a marketed listing is in the room of the firms with a look for it
+/// (tapeLook). `able`: the ones that could be, where they were read ahead (able_firms).
+#[allow(clippy::too_many_arguments)]
+fn firms_in(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, land: bool, mut looks: Option<&mut Looks>, able: Option<Vec<usize>>) -> Vec<usize> {
+    let mut held = None;
+    let mut look = |i: usize| !li.tape || looks.as_deref_mut().is_none_or(|k| has_look(s, lp, recs, k, &mut held, i, &li.bbl, li.ask));
+    if let Some(able) = able { return able.into_iter().filter(|&i| look(i)).collect(); }
+    let seller = owner_of(s, &rec.bbl);
+    let mut in_hand = None;
+    (0..s.rivals.len()).filter(|&i| {
+        let r = &s.rivals[i];
+        Some(i) != seller && in_market(r) && look(i) && takes_on(s, r, rec, li, land, in_hand.get_or_insert_with(|| room::in_hand_counts(s, Some(&rec.bbl))))
+    }).collect()
+}
+/// firms_in's reads made ahead, for a pass that opens many rooms one after another: the firms that could be in this one
+/// whatever looks the rooms before it take. A firm's looks left only fall as rooms open, and its record of a deed changes
+/// only as that deed's room closes, so a firm with neither now has no look for it when its turn comes. None where the
+/// month's looks are not handed out.
+pub(super) fn able_firms(s: &GameState, rec: &ParcelRecord, li: &RoundListing, land: bool, looks: &Looks) -> Option<Vec<usize>> {
+    let (on, seller) = (looks.on.as_ref()?.get(&li.bbl), owner_of(s, &rec.bbl));
+    let in_hand = room::in_hand_counts(s, Some(&rec.bbl));
+    let mut able = Vec::new();
+    for (i, r) in s.rivals.iter().enumerate() {
+        let k = looks.by[i].as_ref().filter(|k| k.m.0 == s.month.0)?;
+        if Some(i) == seller || !in_market(r) { continue; }
+        let none_left = k.L.is_some_and(|l| k.used.0 + k.plan.len() as f64 >= l.0);
+        if none_left && !on.is_some_and(|f| f.binary_search(&i).is_ok()) { continue; }
+        if takes_on(s, r, rec, li, land, &in_hand) { able.push(i); }
+    }
+    Some(able)
 }
 /// bidRound to its bids: who is in the room, and who of them reads the listing.
-pub(super) fn open_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, view: DealView, mut looks: Option<&mut Looks>) -> Round {
+#[allow(clippy::too_many_arguments)]
+pub(super) fn open_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, view: DealView, mut looks: Option<&mut Looks>, able: Option<Vec<usize>>) -> Round {
     let floor = li.floor.unwrap_or_else(|| purse_floor(li));
-    let seller = owner_of(s, &rec.bbl);
-    let mut in_hand: Option<std::collections::HashMap<String, f64>> = None;
-    // a marketed listing is in the room of the firms with a look for it (tapeLook)
     let tape = li.tape && looks.is_some();
-    let mut held = None;
-    let mut room_ix: Vec<usize> = Vec::new();
-    for (i, r) in s.rivals.iter().enumerate() {
-        if r.failedM.is_some() { continue; }
-        if Some(i) == seller || truthy(r.stressMs.map(|v| v.0)) || exiting(r) { continue; }
-        if tape && !has_look(s, lp, recs, looks.as_deref_mut().unwrap(), &mut held, i, &li.bbl, li.ask) { continue; }
-        if !hears_of_listing(s, &r.id, &li.bbl, li.listed_m) { continue; }
-        let by = in_hand.get_or_insert_with(|| room::in_hand_counts(s, Some(&rec.bbl)));
-        if room::deal_room(s, r, Some(&rec.bbl), Some(by)) <= 0.0 { continue; }
-        if li.open && !mind::mind_of(s, r).r#box.worn { continue; }
-        room_ix.push(i);
-    }
-    let mut tickets = room::tickets_of(s, lp, recs, &room_ix).into_iter();
-    room_ix.retain(|_| !(li.ask < tickets.next().unwrap()));
+    let mut room_ix = firms_in(s, lp, recs, rec, li, false, looks.as_deref_mut(), able);
+    let mut over = room::tickets_over(s, lp, recs, &room_ix, li.ask).into_iter();
+    room_ix.retain(|_| !over.next().unwrap());
     // who reads it, in the firms' order: a look is spent on the firm's own record
     let (mut asks, mut read) = (Vec::new(), Vec::new());
     for &i in &room_ix {
@@ -161,9 +192,8 @@ pub(super) fn open_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Pa
     }
     Round { view: Some(view), floor, n: room_ix.len() as f64, asks, read, a: 0.0, rate_pct: 0.0 }
 }
-/// bidRound from its bids: the looks noted, the bids shaded against the ones really made, best first.
-pub(super) fn close_round(rd: Round, mut bids: Vec<Bid>, li: &RoundListing, looks: Option<&mut Looks>) -> (Vec<Bid>, f64, Option<DealView>) {
-    if let Some(lk) = looks { note_looks(lk, &rd.read, &bids, &li.bbl, li.ask); }
+/// bidRound from its bids: the bids shaded against the ones really made, best first.
+pub(super) fn close_round(rd: Round, mut bids: Vec<Bid>, li: &RoundListing) -> (Vec<Bid>, f64, Option<DealView>) {
     let (n, floor) = (rd.n, rd.floor);
     if rd.view.is_none() { bids.sort_by(|x, y| y.bid.partial_cmp(&x.bid).unwrap()); return (bids, n, None); }
     let nb = bids.len() as f64;
@@ -199,6 +229,12 @@ impl FromIterator<Option<RivalLooks>> for Looks { fn from_iter<I: IntoIterator<I
 impl IntoIterator for Looks { type Item = Option<RivalLooks>; type IntoIter = std::vec::IntoIter<Self::Item>; fn into_iter(self) -> Self::IntoIter { self.by.into_iter() } }
 fn fresh_looks() -> RivalLooks { RivalLooks { m: JsNum(-1.0), used: JsNum(0.0), plan: Vec::new(), seen: JsMap::new(), pass: None, L: None } }
 
+/// The month's looks handed out before the first of these deeds' rooms opens, as that room's first firm with a look to be
+/// asked for has them handed out (has_look). Nothing where some firm has this month's already.
+pub(super) fn hand_out_looks<'a>(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Looks, mut deeds: impl Iterator<Item = &'a str>) {
+    if looks.by.iter().flatten().any(|k| k.m.0 == s.month.0) { return; }
+    if deeds.any(|b| { let seller = owner_of(s, b); s.rivals.iter().enumerate().any(|(i, r)| Some(i) != seller && in_market(r)) }) { plan_tape_looks(s, lp, recs, looks); }
+}
 /// propmarket.ts planTapeLooks: the month's reads, handed out by the listing brokers round by round.
 fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Looks) {
     struct Cand { r: usize, again: bool, client: bool, nap: f64 }
@@ -235,25 +271,23 @@ fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Lo
         let r = &s.rivals[ri];
         Looker { r: ri, ticket, rate: firmplans::asset_rate(s, r, &mind::mind_of(s, r)), shop: beliefs::shop_of(s, &r.id).as_bytes()[1] - b'0' }
     }).collect();
-    // what each firm could look at, on its own record (its ticket, what it read and passed on, its own deeds, the early
-    // listings of other brokers): (the offer, read again after a pass, new to the tape for it)
+    // who could look at each deed, on its own record (its ticket, what it read and passed on, its own deeds, the early
+    // listings of other brokers): (the firm, read again after a pass, new to the tape for it)
     let (by, to) = (&looks.by, &offers);
-    let wants = super::lanes::each(lookers.len(), 16, |j| {
-        let f = &lookers[j];
-        let k = by[f.r].as_ref().unwrap();
-        to.iter().enumerate().filter_map(|(at, o)| {
+    let asked = super::lanes::each(offers.len(), 16, |at| {
+        let o = &to[at];
+        lookers.iter().enumerate().filter_map(|(j, f)| {
             if o.ask < f.ticket { return None; }
+            let k = by[f.r].as_ref().unwrap();
             let was = k.seen.get(o.b).map(|v| v.0);
-            let passed = k.pass.as_ref().and_then(|p| p.get(o.b)).map(|v| v.0);
             if let Some(w) = was { if o.ask >= w { return None; } }
+            let passed = k.pass.as_ref().and_then(|p| p.get(o.b)).map(|v| v.0);
             let again = passed.is_some_and(|p| o.ask >= p);
             if o.owner == Some(f.r) { return None; }
             if o.early && o.broker != f.shop { return None; }
-            Some((at, again, was.is_some() || (passed.is_some() && !again)))
+            Some((j, again, was.is_some() || (passed.is_some() && !again)))
         }).collect::<Vec<_>>()
     });
-    let mut asked: Vec<Vec<(usize, bool, bool)>> = offers.iter().map(|_| Vec::new()).collect();
-    for (j, w) in wants.into_iter().enumerate() { for (at, again, fresh) in w { asked[at].push((j, again, fresh)); } }
     // a comparator's `a || b`: a NaN or a zero falls through to the next key
     let or = |a: f64, b: &dyn Fn() -> f64| if a != 0.0 && !a.is_nan() { a } else { b() };
     let ord = |v: f64| if v < 0.0 { std::cmp::Ordering::Less } else if v > 0.0 { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal };
@@ -355,17 +389,29 @@ fn take_look(s: &GameState, looks: &mut Looks, ri: usize, bbl: &str, ask: f64) -
     }
     Some(spent)
 }
-/// The round's reads on the firms' records: a look spent has seen the listing at this ask, and a firm that read it and
-/// did not bid has passed at it (propmarket.ts noteTapePass).
-fn note_looks(looks: &mut Looks, read: &[(usize, bool)], bids: &[Bid], bbl: &str, ask: f64) {
-    if read.is_empty() { return; }
-    let mut on = looks.on.as_mut().map(|on| on.entry(bbl.to_string()).or_default());
-    for &(ri, spent) in read {
-        let k = looks.by[ri].as_mut().unwrap();
-        if spent { if let Some(p) = k.pass.as_mut() { p.remove(bbl); } }
-        if bids.iter().any(|b| b.r == ri) { if spent { k.seen.set(bbl, JsNum(ask)); } }
-        else { k.seen.remove(bbl); k.pass.get_or_insert_with(JsMap::new).set(bbl, JsNum(ask)); }
-        if let Some(f) = on.as_mut() { if let Err(at) = f.binary_search(&ri) { f.insert(at, ri); } }
+/// Who read a listing in its round: the deed, its ask, and each reader (its place, whether the read cost it a look,
+/// whether it bid).
+pub(super) struct Looked { bbl: String, ask: f64, read: Vec<(usize, bool, bool)> }
+/// These rounds' reads on the firms' records, in the rounds' order: a look spent has seen the listing at this ask, and a
+/// firm that read it and did not bid has passed at it (propmarket.ts noteTapePass). A firm's record is its own, so the
+/// firms of many rounds are shared out.
+pub(super) fn note_looks(looks: &mut Looks, rounds: &[Looked]) {
+    let mut of: Vec<Vec<(&Looked, bool, bool)>> = vec![Vec::new(); looks.by.len()];
+    for x in rounds { for &(ri, spent, bid) in &x.read { of[ri].push((x, spent, bid)); } }
+    let firms: Vec<_> = looks.by.iter_mut().zip(of).filter(|(_, of)| !of.is_empty()).map(|(k, of)| (std::sync::Mutex::new(k.as_mut().unwrap()), of)).collect();
+    super::lanes::each(firms.len(), if rounds.len() > 1 { 4 } else { usize::MAX }, |i| {
+        let (k, of) = &firms[i];
+        let mut k = k.lock().unwrap();
+        for &(Looked { bbl, ask, .. }, spent, bid) in of {
+            if spent { if let Some(p) = k.pass.as_mut() { p.remove(bbl); } }
+            if bid { if spent { k.seen.set(bbl, JsNum(*ask)); } }
+            else { k.seen.remove(bbl); k.pass.get_or_insert_with(JsMap::new).set(bbl, JsNum(*ask)); }
+        }
+    });
+    let Some(on) = looks.on.as_mut() else { return };
+    for x in rounds.iter().filter(|x| !x.read.is_empty()) {
+        let f = on.entry(x.bbl.clone()).or_default();
+        for (ri, ..) in &x.read { if let Err(at) = f.binary_search(ri) { f.insert(at, *ri); } }
     }
 }
 
@@ -382,7 +428,8 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
     let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
     if !(avail > 0.0) { return None; }
     let want = over_floor(shaded_bid(mx, n), mx, floor);
-    let aff = avail / max(0.05, 1.0 + T::BUY_CLOSING - a);
+    // on the loan the closing will write: a lot too cheap for one is bid for in cash
+    let aff = room::price_on(avail, a, f64::INFINITY);
     let bid = round((if aff >= want { want } else if aff >= floor { aff } else { 0.0 }) / 1000.0) * 1000.0;
     if !(bid > 0.0) { return None; }
     Some(Bid { r: i, max: mx, bid, uw: Underwriting { v: mx, r: 0.0, re: 0.0, rd: rate_pct / 100.0, w: a, g: 0.0 }, afford: aff, plan: String::new(), kind: "" })
@@ -392,27 +439,18 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
 /// (firmLimit) with the scheme's equity kept in hand; best first, and the room's count.
 #[allow(clippy::too_many_arguments)]
 pub fn land_bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>, mut looks: Option<&mut Looks>) -> (Vec<Bid>, f64) {
-    let rd = open_land_round(s, lp, recs, rec, li, looks.as_deref_mut());
-    let bids = super::lanes::read(s, lp, recs, rd.count(), 2, |lp, recs, k| rd.bid(s, lp, recs, k, rec, li, lot));
-    let (bids, n, _) = close_round(rd, bids.into_iter().flatten().collect(), li, looks);
+    let _books = room::room_memo_scope();
+    let rd = open_land_round(s, lp, recs, rec, li, looks.as_deref_mut(), None);
+    let bids: Vec<Bid> = super::lanes::read(s, lp, recs, rd.count(), 2, |lp, recs, k| rd.bid(s, lp, recs, k, rec, li, lot)).into_iter().flatten().collect();
+    if let Some(lk) = looks { note_looks(lk, &[rd.looked(&bids, li)]); }
+    let (bids, n, _) = close_round(rd, bids, li);
     (bids, n)
 }
 /// landBidRound to its bids: who is in the room, and who of them reads the listing.
-pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, mut looks: Option<&mut Looks>) -> Round {
-    let seller = owner_of(s, &rec.bbl);
+#[allow(clippy::too_many_arguments)]
+pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, mut looks: Option<&mut Looks>, able: Option<Vec<usize>>) -> Round {
     let tape = li.tape && looks.is_some();
-    let mut in_hand: Option<std::collections::HashMap<String, f64>> = None;
-    let mut held = None;
-    let mut room_ix: Vec<usize> = Vec::new();
-    for (i, r) in s.rivals.iter().enumerate() {
-        if r.failedM.is_some() { continue; }
-        if Some(i) == seller || truthy(r.stressMs.map(|v| v.0)) || exiting(r) { continue; }
-        if tape && !has_look(s, lp, recs, looks.as_deref_mut().unwrap(), &mut held, i, &li.bbl, li.ask) { continue; }
-        if mind::mind_of(s, r).r#box.land == BoxLand::Never { continue; }
-        let by = in_hand.get_or_insert_with(|| room::in_hand_counts(s, Some(&rec.bbl)));
-        if room::deal_room(s, r, Some(&rec.bbl), Some(by)) <= 0.0 { continue; }
-        room_ix.push(i);
-    }
+    let room_ix = firms_in(s, lp, recs, rec, li, true, looks.as_deref_mut(), able);
     let floor = li.floor.unwrap_or_else(|| purse_floor(li));
     // a lot is bought with equity and the land desk's half-advance (debt.ts "land")
     let land = dealview::street_refi_proceeds(s, li.ask, 0.0, 0.95, None, None);
@@ -430,12 +468,13 @@ pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec
 /// distress bid on a building, the best plan's number on a lot — never above the mark.
 pub fn forced_sale_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> (f64, Option<usize>) {
     if !(mark > 0.0) { return (0.0, None); }
+    let _books = room::room_memo_scope();
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) {
         let seller = owner_of(s, bbl);
         let (mut best, mut who) = (0.0, None);
         let firms: Vec<usize> = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; !(r.failedM.is_some() || Some(i) == seller || truthy(r.stressMs.map(|v| v.0))) }).collect();
         // rivals.ts firmMaxPrice: each one's best plan for the deed (firmLimit), the first of equals taking it
-        let prices = super::lanes::read(s, lp, recs, firms.len(), 4, |lp, recs, k| firmplans::firm_limit(s, lp, recs, &s.rivals[firms[k]], rec, None, &PlanOpts::default(), lot).map_or(0.0, |l| l.max));
+        let prices = super::lanes::read(s, lp, recs, firms.len(), 4, |lp, recs, k| firmplans::limit_of(s, lp, recs, &s.rivals[firms[k]], rec, None, &PlanOpts::default(), lot).map_or(0.0, |l| l.max));
         for (i, v) in firms.into_iter().zip(prices) { if v > best { best = v; who = Some(i); } }
         return (min(mark, best), who);
     }

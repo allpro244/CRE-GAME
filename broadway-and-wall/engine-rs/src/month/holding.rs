@@ -210,7 +210,7 @@ pub fn operating_statement(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f6
     let res_free = match h.res_free { Some((m, fr)) if m == month => 12.0 * fr, _ => 0.0 };
     let res_egi = res_sf * occ * if res_sf > 0.0 { flats_roll_psf(rec, e, h) } else { 0.0 } - res_free;
     let mut opex_bill = 0.0;
-    for u in lots::uses_in(rec) { opex_bill += lots::use_rentable_sf(rec, u) * opex_at(u, h.service); }
+    for u in lots::uses_ref(rec) { opex_bill += lots::use_rentable_sf(rec, u) * opex_at(u, h.service); }
     let tax_bill = gross_tax_yr(rec, h, e);
     let tax_now_psf = tax_bill / max(1.0, lots::rentable_sf(rec));
     let (mut base_rent, mut leased_sf, mut rec_opex, mut rec_tax, mut free) = (0.0, 0.0, 0.0, 0.0, res_free);

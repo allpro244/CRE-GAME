@@ -16,13 +16,13 @@
 //      signs is at or over market rent.
 //
 //   pnpm engine && node test/autolease-market-floor.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
+process.env.BW_SIZE ??= "hamlet";   // the smallest town: the floor is the same rule in every size
 
 let bad = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"} ${msg}`); if (!c) bad++; };

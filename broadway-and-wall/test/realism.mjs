@@ -28,12 +28,11 @@
 //    rental vacancy 1956-2023: 5-11%, Census HVS) [S]; office under 30%.
 //  - OWNERSHIP HOLDS: owner households within −15% over ten years (US
 //    homeownership moved 63-69% over 1965-2023, HVS) [S].
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const SEEDS = (process.env.SEEDS ?? "12007,4242").split(",").map(Number);

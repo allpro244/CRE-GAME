@@ -8,6 +8,7 @@
 //! back, and reports every value that did not come back (a field types.ts does
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
+pub mod patch;
 
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
@@ -67,10 +68,79 @@ pub fn opt_strict<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
     }
 }
 thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// The state's big fields (types.rs) as they are written: whole, or while `text_with_cuts` writes the state around them,
+/// a mark in their place.
+pub fn cut<T: Serialize, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> { if CUT.get() { s.serialize_str(CUT_MARK) } else { v.serialize(s) } }
+thread_local! { static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+const CUT_MARK: &str = "\u{1}cut";
+/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..]}`, U+0001, and the state as JSON,
+/// its letters outside ASCII as \uXXXX so that a place in it is the same number here and in the page. The household
+/// register's columns, the firms' ledger and the street's rolls are three quarters of the text and few screens read
+/// them: the page reads each when one does (src/iface/runtime.ts decodeNativeState). They are written over the cores,
+/// beside the rest.
+pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
+    let said = |e: serde_json::Error| format!("write: {e}");
+    let big: Vec<(&str, Box<dyn Fn() -> serde_json::Result<String> + Sync + '_>)> = vec![
+        ("\"households\",\"a\"", Box::new(|| serde_json::to_string(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
+        ("\"economy\"", Box::new(|| serde_json::to_string(&s.economy))),
+        ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
+        ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
+    ];
+    let mut texts = crate::month::lanes::each(big.len() + 1, 1, |i| {
+        if i > 0 { return big[i - 1].1().map(plain_text); }
+        struct Whole;
+        impl Drop for Whole { fn drop(&mut self) { CUT.set(false); } }
+        let _whole = Whole;
+        CUT.set(true);
+        serde_json::to_string(s).map(plain_text)
+    }).into_iter().collect::<serde_json::Result<Vec<String>>>().map_err(said)?;
+    let rest = texts.remove(0);
+    // the marks in the rest's order, each with the field its key names
+    let mark = serde_json::to_string(CUT_MARK).map_err(said)?;
+    let mut at: Vec<(usize, usize)> = Vec::new();
+    for (from, _) in rest.match_indices(mark.as_str()) {
+        let key = rest[..from].strip_suffix("\":").and_then(|x| x.rsplit('"').next()).unwrap_or("");
+        if let Some(i) = big.iter().position(|(n, _)| n.rsplit('"').nth(1) == Some(key)) { at.push((from, i)); }
+    }
+    let given = texts.iter().filter(|t| t.as_str() != "null").count();
+    if at.len() != given { debug_assert!(false, "{} big fields marked of {given}", at.len()); return serde_json::to_string(s).map_err(said); }
+    let mut out = String::with_capacity(rest.len() + texts.iter().map(String::len).sum::<usize>());
+    let (mut cuts, mut last) = (String::new(), 0);
+    for (from, i) in at {
+        out.push_str(&rest[last..from]);
+        let a = out.len();
+        out.push_str(&texts[i]);
+        cuts += &format!("{}[{},{a},{}]", if cuts.is_empty() { "" } else { "," }, big[i].0, out.len());
+        last = from + mark.len();
+    }
+    out.push_str(&rest[last..]);
+    Ok(format!("{{\"cuts\":[{cuts}]}}\u{1}{out}"))
+}
+/// JSON with every letter outside ASCII (always inside its strings) as \uXXXX.
+fn plain_text(t: String) -> String {
+    if t.is_ascii() { return t; }
+    let mut out = String::with_capacity(t.len() + t.len() / 16);
+    let mut from = 0;
+    for (i, c) in t.char_indices().filter(|(_, c)| !c.is_ascii()) {
+        out.push_str(&t[from..i]);
+        from = i + c.len_utf8();
+        for u in c.encode_utf16(&mut [0; 2]) { out.push_str(&format!("\\u{u:04x}")); }
+    }
+    out.push_str(&t[from..]);
+    out
+}
 /// A state (or anything else) crossing in from TypeScript, read with opt_strict refusing a null it has no room for.
 pub fn crossing<T: serde::de::DeserializeOwned>(text: &str) -> serde_json::Result<T> {
     STRICT.with(|f| f.set(true));
     let r = serde_json::from_str(text);
+    STRICT.with(|f| f.set(false));
+    r
+}
+/// `crossing` into something already there (patch.rs: a state's changed fields).
+pub fn crossing_into<'de, S: serde::de::DeserializeSeed<'de>>(into: S, text: &'de str) -> serde_json::Result<S::Value> {
+    let mut d = serde_json::Deserializer::from_str(text);
+    STRICT.with(|f| f.set(true));
+    let r = into.deserialize(&mut d).and_then(|v| d.end().map(|_| v));
     STRICT.with(|f| f.set(false));
     r
 }
@@ -92,6 +162,8 @@ pub fn opt_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Res
 /// nothing once the index is built, so several threads may read one map.
 #[derive(Clone, Debug, Default)]
 pub struct JsMap<V>(pub Vec<(String, V)>, pub KeyIndex);
+/// (the index is worked out from the entries)
+impl<V: PartialEq> PartialEq for JsMap<V> { fn eq(&self, o: &Self) -> bool { self.0 == o.0 } }
 /// The key index of a JsMap (see there): positions by key, and the entries' count it was built on.
 #[derive(Clone, Debug, Default)]
 pub struct KeyIndex(std::sync::OnceLock<KeyTable>);
@@ -209,7 +281,7 @@ impl<V> JsMap<V> {
     pub fn len(&self) -> usize { self.0.len() }
     pub fn is_empty(&self) -> bool { self.0.is_empty() }
     /// The position of `k`, if present: by the index on a map of `INDEX_MIN` entries or more.
-    fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
+    pub(crate) fn position(&self, k: &str) -> Option<usize> { self.place(k).0 }
     /// `position`, and the index's slot that gave it.
     fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();
@@ -282,7 +354,7 @@ impl<V> JsMap<V> {
 /// JavaScript's typed array store converts it (a Float32Array rounds to f32,
 /// the integer arrays wrap as ToInt32 does, a Uint8ClampedArray clamps and
 /// rounds half to even).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum TypedArray {
     F64(Vec<f64>),
     F32(Vec<f32>),
@@ -296,6 +368,25 @@ pub enum TypedArray {
     /// A constructor this does not know, or bytes that are not a whole number
     /// of elements: kept as they came, never read.
     Raw(String, Vec<u8>),
+}
+
+/// The same bytes, as they cross: a 0 is not a -0, and a NaN is itself.
+impl PartialEq for TypedArray {
+    fn eq(&self, o: &Self) -> bool {
+        use TypedArray::*;
+        match (self, o) {
+            (F64(a), F64(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()),
+            (F32(a), F32(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()),
+            (I32(a), I32(b)) => a == b,
+            (U32(a), U32(b)) => a == b,
+            (I16(a), I16(b)) => a == b,
+            (U16(a), U16(b)) => a == b,
+            (I8(a), I8(b)) => a == b,
+            (U8(a), U8(b)) | (U8C(a), U8C(b)) => a == b,
+            (Raw(n, a), Raw(m, b)) => n == m && a == b,
+            _ => false,
+        }
+    }
 }
 
 impl TypedArray {
@@ -412,15 +503,15 @@ fn clamp_u8(x: f64) -> u8 {
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /// `btoa` over bytes: the standard alphabet, padded with `=`.
 pub fn b64_encode(b: &[u8]) -> String {
-    let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
+    let mut out = vec![b'='; b.len().div_ceil(3) * 4];
+    for (o, c) in out.chunks_exact_mut(4).zip(b.chunks(3)) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        out.push(B64[(n >> 18) as usize & 63] as char);
-        out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        o[0] = B64[(n >> 18) as usize & 63];
+        o[1] = B64[(n >> 12) as usize & 63];
+        if c.len() > 1 { o[2] = B64[(n >> 6) as usize & 63]; }
+        if c.len() > 2 { o[3] = B64[n as usize & 63]; }
     }
-    out
+    String::from_utf8(out).expect("base64 is plain letters")
 }
 /// `atob`: the standard alphabet, padding optional, ASCII whitespace skipped.
 pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
@@ -633,6 +724,8 @@ fn deeds_number() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
+/// (the number names the contents of a list and what was copied from it: two lists made apart can hold the same)
+impl PartialEq for Deeds { fn eq(&self, o: &Self) -> bool { self.1 == o.1 || self.0 == o.0 } }
 impl From<Vec<String>> for Deeds { fn from(v: Vec<String>) -> Self { Deeds(v, deeds_number()) } }
 impl Default for Deeds { fn default() -> Self { Vec::new().into() } }
 impl std::ops::Deref for Deeds { type Target = Vec<String>; fn deref(&self) -> &Vec<String> { &self.0 } }

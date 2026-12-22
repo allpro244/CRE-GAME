@@ -8,12 +8,11 @@
 // month the cash is there the broker is paid in full and booked.
 //
 //   pnpm engine && node test/broker-later.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -38,7 +37,7 @@ const rec = E.resolveRec(parcels, g, bbl);
 const h = g.holdings[bbl];
 const loi = {
   id: 999001, bbl, kind: "new", name: "Test Tenant LLC", sector: "law", credit: 1,   // a trade the engine has books for (FIRM_PROFILE)
-  sf: Math.round(free), rentPsf: 40, termM: 60, tiPsf: 0, freeM: 0, net: false,
+  sf: Math.floor(free), rentPsf: 40, termM: 60, tiPsf: 0, freeM: 0, net: false,
   use, expiresM: g.month + 3,
 };
 const lc = E.loiSigningCost(loi);   // no TI on this letter: the whole signing cost is the commission

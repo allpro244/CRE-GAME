@@ -38,26 +38,29 @@ pub(crate) fn builder_prof_of(row: &str) -> BuilderProf {
 pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let Some(mk) = super::land::market_of(&s.econ) else { return };
     let month = s.month.0;
-    let ws: Vec<(String, f64, f64)> = s.withdrawn.iter().flat_map(|w| w.0.iter().map(|(b, x)| (b.clone(), x.m.0, x.ask.0))).collect();
-    for (bbl, m, ask) in ws {
-        if m < month - 1.0 { continue; }
-        if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl) { continue; }
-        let Some(rec) = rec_of(s, p, &bbl) else { continue };
-        if !(rec.lotArea.0 > 0.0) || s.holdings.get(&bbl).is_some() || s.developments.get(&bbl).is_some() || s.civicLand.as_ref().is_some_and(|c| c.get(&bbl).is_some()) { continue; }
+    let ws: Vec<(String, f64)> = s.withdrawn.iter().flat_map(|w| &w.0).filter(|(_, x)| !(x.m.0 < month - 1.0)).map(|(b, x)| (b.clone(), x.ask.0)).collect();
+    // each lot by itself, shared out (an opening noted is read by none of them), then noted in the list's order
+    let st: &GameState = s;
+    let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, p));
+    let found = super::lanes::read(st, &super::value::LandPx::new(&st.econ, Some(&mk)), &|b: &str| super::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), ws.len(), 1, |_, recs, i| {
+        let (s, bbl, ask) = (st, ws[i].0.as_str(), ws[i].1);
+        if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl) { return None; }
+        let rec = recs(bbl)?;
+        if !(rec.lotArea.0 > 0.0) || s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return None; }
         let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
-        if standing && !fr::worth_clearing(s, &rec, &mk) { continue; }
-        let probe = founder_probe(s, "merchant_builder", &bbl);
-        let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, &mk, None) else { continue };
+        if standing && fr::worth_clearing(s, &rec, &mk).is_none() { return None; }
+        let probe = founder_probe(s, "merchant_builder", bbl);
+        let ds = super::citygrowth::dev_scheme(s, &probe, &rec, &mk, None)?;
         let demo = if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 };
-        if !(ds.on.start - demo >= ask) { continue; }
+        if !(ds.on.start - demo >= ask) { return None; }
         let use_: &str = if ds.on.use_ == "retail" && fr::retail_wants_mixed(s, &rec) { "mixed" } else { ds.on.use_ };
         let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
         let ltv_max = super::mind::mind_of(s, &probe).ltvMax.0;
         let product = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
-        let Some(u) = super::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, 0.5, Some(ltv_max)) else { continue };
-        if !u.financeable { continue; }
-        fr::note_opening(s, &bbl, u.plan.basis_total, u.plan.ltc, Some(ask));
-    }
+        let u = super::devplan::underwrite_site(s, p, &rec, use_, ds.floors, fr::city_coverage(use_), Some(ask), T::get(T::PLAN_LEAD_M, lead).unwrap(), product, 0.5, Some(ltv_max))?;
+        u.financeable.then_some((u.plan.basis_total, u.plan.ltc))
+    });
+    for ((bbl, ask), f) in ws.iter().zip(found) { if let Some((basis, ltc)) = f { fr::note_opening(s, bbl, basis, ltc, Some(*ask)); } }
 }
 
 /// rivals.ts firmCeiling: the street's seats, grown with the built stock from the street the town opened with.
@@ -150,7 +153,7 @@ fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> 
     let (name, founder) = builder_name(s, n);
     let holds = row == "developer_owner";
     let career = format!("Founded by {founder}, a local {}, on {} raised from local and family money",
-        if holds { "developer that holds what it builds" } else { "merchant builder" }, super::demand::money(raised));
+        if holds { "developer that holds what it builds" } else { "builder that sells what it builds" }, super::demand::money(raised));
     let r = new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career);
     s.rivals.push(r);
     let i = s.rivals.len() - 1;
@@ -161,7 +164,7 @@ fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> 
 fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
     let row = if b.prof.ltc.0 < ltv_row("merchant_builder")[0] { "developer_owner" } else { "merchant_builder" };
     let holds = row == "developer_owner";
-    let career = format!("Founded by {}, a local {}, with {}", b.founder, if holds { "developer building on its own money" } else { "merchant builder" }, super::demand::money(capital));
+    let career = format!("Founded by {}, a local {}, with {}", b.founder, if holds { "developer building on its own money" } else { "builder that sells what it builds" }, super::demand::money(capital));
     let r = new_rival(s, &b.name, &b.founder, b.prof.clone(), row, capital, fixed(max(0.0, min(0.8, b.prof.ltc.0)), 2), None, &career);
     s.rivals.push(r);
     let i = s.rivals.len() - 1;
@@ -178,9 +181,18 @@ fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let open = s.builderOpenings.take().unwrap_or_default();
     s.builderOpenings = Some(Vec::new());
     let Some(mk) = super::land::market_of(&s.econ) else { return };
-    for o in &open {
-        if firm_seats(s) <= 0.0 { break; }
-        let Some((row, _, probe)) = founder_scheme(s, p, &mk, o) else { continue };
+    // The founders' schemes ahead of their turns, shared out: no more at a time than there are seats, so none is worked
+    // out that no founder could sit down for (a new firm holds no lot, so no later scheme reads it).
+    let mut schemes = std::collections::VecDeque::new();
+    for (at, o) in open.iter().enumerate() {
+        let seats = firm_seats(s);
+        if seats <= 0.0 { break; }
+        if schemes.is_empty() {
+            let (st, n) = (&*s, (seats as usize).clamp(1, open.len() - at));
+            let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, p));
+            schemes.extend(super::lanes::read(st, &super::value::LandPx::new(&st.econ, Some(&mk)), &|b: &str| super::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), n, 1, |_, _, i| founder_scheme(st, p, &mk, &open[at + i])));
+        }
+        let Some((row, _, probe)) = schemes.pop_front().unwrap() else { continue };
         let need = founder_need(s, o, &probe);
         if !(need > 0.0) || need > first_close_of(s) - first_closed_this_year(s) { continue; }
         let left = { let pl = super::investors::investor_pool(s); super::investors::pool_left(pl, "local") + super::investors::pool_left(pl, "family") };

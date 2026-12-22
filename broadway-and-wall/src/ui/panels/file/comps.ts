@@ -9,7 +9,7 @@ import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { buildingScore, resolveRec, streetLetShare, useRentableSf } from "@/iface/gen/value";
 import type { BuildingGrade } from "@/shared/types/engine/value";
-import { farMaxFor } from "@/iface/gen/proforma";
+import { withReadStatus } from "@/iface/runtime";
 
 export interface LeaseComp {
   bbl: string;
@@ -45,13 +45,13 @@ export function leaseComps(s: GameState, parcels: ParcelTable, bbl: string, use:
   const here = resolveRec(parcels, s, bbl) ?? parcels[bbl];
   if (!here) return [];
   const e = s.econ, m = s.month, from = m - COMP_WINDOW_M;
-  const out: LeaseComp[] = [];
+  type Signed = { bbl: string; rentPsf: number; sf: number; signedM: number; freeM: number; km: number };
+  const signed: Signed[] = [];
   const add = (b: string, rentPsf: number, sf: number, signedM: number, freeM: number) => {
     if (b === bbl || !(rentPsf > 0) || signedM < from || signedM > m) return;
-    const rec = resolveRec(parcels, s, b);
-    if (!rec) return;
-    const sc = buildingScore(rec, s.holdings[b] ?? null, { month: m, stockVintage: e.tierCtx?.vintage });
-    out.push({ bbl: b, address: rec.address, use, rentPsf, sf, signedM, freeM, grade: sc.grade, quality: Math.round(sc.score), demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid) });
+    // (a lot's place never moves: the town's table has it, and a lot cut since is asked of the engine)
+    const at = parcels[b]?.centroid ?? resolveRec(parcels, s, b)?.centroid;
+    if (at) signed.push({ bbl: b, rentPsf, sf, signedM, freeM, km: kmBetween(here.centroid, at) });
   };
   if (use === "multifamily") {
     for (const [b, roll] of Object.entries(e.flatRolls ?? {})) for (const x of roll.l ?? []) add(b, x.rent, x.sf, x.endM - FLAT_TERM_M, 0);
@@ -66,9 +66,26 @@ export function leaseComps(s: GameState, parcels: ParcelTable, bbl: string, use:
     for (const t of h.tenants ?? []) if ((t.use ?? rec?.class) === use) add(h.bbl, t.rentPsf, t.sf, t.startM, Math.max(0, (t.freeUntilM ?? t.startM) - t.startM));
   }
   // nearest first; among the same building, the newest, and no more than two a building
-  out.sort((a, b) => a.km - b.km || b.signedM - a.signedM);
+  signed.sort((a, b) => a.km - b.km || b.signedM - a.signedM);
+  // ONLY THE ROWS SHOWN ARE ASKED OF THE ENGINE (the building as it stands, and its score): a big town signs
+  // thousands of leases in two years, and every one of them used to be asked to keep six.
   const per = new Map<string, number>();
-  return out.filter((c) => { const k = (per.get(c.bbl) ?? 0) + 1; per.set(c.bbl, k); return k <= 2; }).slice(0, n);
+  const out: LeaseComp[] = [];
+  let shown = 0;
+  for (const c of signed) {
+    if (shown >= n) break;
+    const k = per.get(c.bbl) ?? 0;
+    if (k >= 2) continue;
+    const { value: rec, placeholder } = withReadStatus(() => resolveRec(parcels, s, c.bbl));
+    if (!rec && !placeholder) continue;   // a lot that is no longer one
+    per.set(c.bbl, k + 1);
+    shown++;
+    if (!rec) continue;                   // its answer is on the way: its row comes with it
+    const { value: sc, placeholder: unscored } = withReadStatus(() => buildingScore(rec, s.holdings[c.bbl] ?? null, s));
+    if (unscored) continue;
+    out.push({ bbl: c.bbl, address: rec.address, use, rentPsf: c.rentPsf, sf: c.sf, signedM: c.signedM, freeM: c.freeM, grade: sc.grade, quality: Math.round(sc.score), demand: Math.round(rec.demandScore ?? 0), km: c.km });
+  }
+  return out;
 }
 
 export interface LandSaleComp {
@@ -78,8 +95,6 @@ export interface LandSaleComp {
   psf: number;
   price: number;
   lotSf: number;
-  zone: string;
-  far: number;
   soldM: number;
   demand: number;
   km: number;
@@ -95,7 +110,7 @@ export const LAND_COMP_WINDOW_M = 36;
 /**
  * LOTS SOLD NEARBY: the deeds that closed on dirt in the last three years,
  * nearest first, from the street's comps sheet (engine/comps.ts recordComp).
- * Each with what was paid a foot of lot, the lot's zoning and FAR, the month
+ * Each with what was paid a foot of lot, the month
  * and the location's demand. Raw: no average, no suggested price.
  */
 export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n = 6): LandSaleComp[] {
@@ -112,8 +127,8 @@ export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n
     if (!rec) continue;
     seen.add(c.bbl);
     out.push({
-      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price, lotSf: rec.lotArea, zone: rec.zoneDist ?? "",
-      far: farMaxFor(rec), soldM: c.m, demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid),
+      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price, lotSf: rec.lotArea,
+      soldM: c.m, demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid),
       forced: !!(c.distress || c.forced), offMarket: !!c.offMarket,
     });
   }

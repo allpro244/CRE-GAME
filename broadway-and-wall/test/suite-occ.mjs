@@ -2,31 +2,36 @@
 // Construction used to pre-let a 2,000 ft bite of a 26,000 ft one-space
 // tenancy and then print 1/1 spaces at 8% occupancy. The cut is gone;
 // identity is tenants + vacant blocks == useRentableSf (the plate a tenant signs for).
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
 const HQ = 26_100;
 const base = Object.values(parcels).find((p) => p.bldgArea > 0) ?? Object.values(parcels)[0];
-const rec = {
-  ...base,
+// a made-up building stands in its own copy of the parcel table; a holding is handed over whole
+const made = structuredClone(parcels);
+const put = (rec) => made[rec.bbl] = { ...base, ...rec };
+const holding = (rec, tenants) => ({ bbl: rec.bbl, boughtM: 0, costBasis: 1, loan: null, condition: "good", cfHistory: [], tenants, occ: 0 });
+const g0 = E.newGame(1, made);
+E.use(g0);
+const rec = put({
+  bbl: "test-hq",
   class: "office",
   bldgArea: HQ,
   floors: 4,
   mix: { office: 1 },
-};
+});
 
 let failed = 0;
 const fail = (msg) => { console.error("FAIL", msg); failed++; };
 
 {
-  const hold = { tenants: [], occ: 0 };
+  const hold = holding(rec, []);
   const ident = E.blockIdentity(rec, hold);
   if (!ident.every((r) => r.ok)) fail(`empty HQ identity ${JSON.stringify(ident)}`);
   else console.log("ok  empty 26,100 ft HQ conserves area");
@@ -36,10 +41,7 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
 }
 
 {
-  const hold = {
-    tenants: [{ sf: 4_000, use: "office", rentPsf: 48, name: "X", sector: "professional", credit: 1, net: true, recovery: "nnn", startM: 0, endM: 120 }],
-    occ: 0,
-  };
+  const hold = holding(rec, [{ sf: 4_000, use: "office", rentPsf: 48, name: "X", sector: "law", credit: 1, net: true, recovery: "nnn", startM: 0, endM: 120 }]);
   const ident = E.blockIdentity(rec, hold);
   if (!ident.every((r) => r.ok)) fail(`partial HQ identity ${JSON.stringify(ident)}`);
   const u = E.unitStatus(rec, hold, 0);
@@ -53,9 +55,8 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
 }
 
 {
-  const typical = { ...rec };
-  const sfPer = E.typicalSuiteSf(typical, "office");
-  const plate = E.stackForUse(typical, "office")?.plateSf ?? HQ;
+  const sfPer = E.typicalSuiteSf(rec, "office");
+  const plate = E.stackForUse(rec, "office")?.plateSf ?? HQ;
   if (sfPer > plate + 1) fail(`market-norm suite ${sfPer} exceeds plate ${plate}`);
   else console.log(`ok  market-norm office suite ${Math.round(sfPer)} ft on a ${Math.round(plate)} ft plate`);
 }
@@ -64,6 +65,7 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
 // the stack; at delivery, spaces and occupancy have to agree.
 {
   let g = E.firstListings(E.newGame(1, parcels), parcels, bbls);
+  E.use(null);
   g = { ...g, cash: g.cash + 200e6 };
   let lot = null;
   for (const bbl of bbls) {
@@ -83,7 +85,7 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
       holdings: {
         ...g.holdings,
         [lot]: {
-          bbl: lot, boughtM: 0, costBasis: price, condition: "average",
+          bbl: lot, boughtM: 0, costBasis: price, condition: "standard",
           tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
           service: 0, stance: 0, plan: 1, cfHistory: [],
         },
@@ -121,20 +123,21 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
 // the shed — not a 12,000 ft suite in a 9,371 ft building.
 {
   const shed = 9_371;
-  const ware = {
-    ...base,
+  E.loadTown(made, null); E.use(g0);
+  const ware = put({
+    bbl: "test-shed",
     class: "industrial",
     bldgArea: shed,
     floors: 1,
     mix: { industrial: 1 },
-  };
+  });
   // The plate a tenant signs for is the RENTABLE shed, not the gross one.
   const shedRentable = E.useRentableSf(ware, "industrial");
   const sfPer = E.typicalSuiteSf(ware, "industrial");
   if (sfPer > shedRentable + 0.01) fail(`industrial suite ${sfPer} exceeds the ${shedRentable} rentable ft shed`);
   else if (Math.abs(sfPer - shedRentable) > 0.01) fail(`9,371 ft shed should be one ${shedRentable} rentable ft plate (got ${sfPer})`);
   else console.log(`ok  ${shed} ft warehouse is one ${Math.round(sfPer)} rentable ft plate, not 12,000`);
-  const full = { tenants: [{ sf: shedRentable, use: "industrial" }], occ: 0 };
+  const full = holding(ware, [{ sf: shedRentable, use: "industrial", rentPsf: 12, name: "Y", sector: "logistics", credit: 1, net: true, recovery: "nnn", startM: 0, endM: 120 }]);
   const ident = E.blockIdentity(ware, full);
   if (!ident.every((r) => r.ok)) fail(`full shed identity ${JSON.stringify(ident)}`);
   const u = E.unitStatus(ware, full, 0);
@@ -143,6 +146,7 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
 }
 
 {
+  E.loadTown(parcels, adjacency);
   let over = 0;
   let nInd = 0;
   for (const bbl of bbls) {
@@ -153,7 +157,8 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
     const leg = E.useRentableSf(p, "industrial") || E.rentableSf(p);
     if (per > leg + 1) over++;
   }
-  if (over) fail(`${over}/${nInd} industrial buildings have a suite larger than the leg`);
+  if (!nInd) fail("the town has no industrial building to measure");
+  else if (over) fail(`${over}/${nInd} industrial buildings have a suite larger than the leg`);
   else console.log(`ok  ${nInd} industrial buildings: no suite larger than the shed`);
 }
 

@@ -222,7 +222,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickSales" => lots::with_parcels(|p| sales::tick_sales(s, p)),
         "tickBrokerCalls" => lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
-            let bbls: Vec<String> = p.keys().map(String::from).collect();
+            let bbls = lots::town_lots(p);
             brokercalls::tick_broker_calls(s, p, &mut snap, &bbls);
         }),
         // not a step: value.ts worthTheCall on every 17th lot at 0.95, 1.05 and 1.3 times its street value (test/rs-step.mjs worthCallAll)
@@ -618,7 +618,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             ret(&out)
         }),
         "tickCrews" => { let n = lots::with_parcels(|p| p.0.len()); citygrowth::tick_crews(s, n) }
-        "tickCityExits" => lots::with_parcels(|p| { let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+        "tickCityExits" => lots::with_parcels(|p| { let keys = lots::town_lots(p);
             citygrowth::tick_industrial_exit(s, p, &keys); citygrowth::tick_surplus_exit(s, p, &keys); citygrowth::retire_off_map_surplus(s, p, &keys); }),
         // not a step: the desk's plan (dev.ts planDevelopment) and underwriting on a grid of lots, uses and heights, with and
         // without a build-to-suit (devplan.rs); the lots are the first of each kind on the table (rs-step.mjs PLAN_LOTS)
@@ -2420,7 +2420,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "closeRecordMonth" => { let mut rs = std::mem::take(&mut s.rivals); for r in rs.iter_mut() { if r.failedM.is_none() { rivalbook::close_record_month(s, r); } } s.rivals = rs; }
         "tickStreetFlats" => lots::with_parcels(|p| flats::tick_street_flats(s, p, None)),
         // over every lot, as sim.ts runs it each month
-        "syncStreetRolls" => lots::with_parcels(|p| { let bbls: Vec<String> = p.keys().map(|k| k.to_string()).collect(); street::sync_street_rolls(s, p, &bbls) }),
+        "syncStreetRolls" => lots::with_parcels(|p| { let bbls = lots::town_lots(p); street::sync_street_rolls(s, p, &bbls) }),
         "noteStreetSubjectRents" => lots::with_parcels(|p| subject::note_street_subject_rents(s, p)),
         // propmarket.ts tickBrokerSurvey and tickLandSurvey, as sim.ts runs them each month
         "tickBrokerSurvey" => lots::with_parcels(|p| surveys::tick_broker_survey(s, p)),
@@ -2511,7 +2511,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // value.ts annualAppraisals: the deeds' January values and the assessment roll (test/rs-step.mjs annualAppraisals)
         "annualAppraisals" => lots::with_parcels(|p| apprmonth::annual_appraisals(s, p)),
         // comps.ts tickLandComps: the quarter's land comps by district (test/rs-step.mjs tickLandComps)
-        "tickLandComps" => lots::with_parcels(|p| apprmonth::tick_land_comps(s, p)),
+        "tickLandComps" => lots::with_parcels(|p| { apprmonth::tick_land_comps(s, p); apprmonth::tick_land_kept(s, p); }),
         // actions.ts tickGroundLeases: the player's ground leases (test/rs-step.mjs tickGroundLeases)
         "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
         // blackswans.ts tickBlackSwans: the shocks from outside the city (test/rs-step.mjs tickBlackSwans)
@@ -3050,14 +3050,68 @@ pub fn with_held<R>(f: impl FnOnce(&mut GameState) -> Result<R, String>) -> Resu
 pub fn held_json() -> Result<String, String> {
     with_held(|s| serde_json::to_string(s).map_err(|e| format!("write: {e}")))
 }
+/// The held state's JSON with its big fields marked off (state/mod.rs text_with_cuts).
+pub fn held_with_cuts() -> Result<String, String> { with_held(|s| crate::state::text_with_cuts(s)) }
 /// The runner (runner.rs) on the held state from entry `from`, with the locals' JSON: the locals and the stop,
 /// `{"at": index | null, "ctx": ...}`. The month on the same copy the interface reads, with no crossing.
 pub fn month_run_held(ctx: &str, from: usize) -> Result<String, String> {
     let mut c: runner::Ctx = serde_json::from_str(ctx).map_err(|e| format!("ctx: {e}"))?;
-    let stop = with_held(|s| runner::tick_month(s, &mut c, from))?;
+    let lots_cut = |s: &GameState| (s.cutOrder.as_ref().map_or(0, |c| c.len()), s.splits.iter().flatten().filter(|x| x.done == Some(true)).count());
+    let _few = lanes::at_most(c.lanes);
+    let run = with_held(|s| {
+        let was = lots_cut(s);
+        let stop = runner::tick_month(s, &mut c, from);
+        Ok((stop, lots_cut(s) != was))
+    });
     // the month's state goes back to the page as a new object, whose views TypeScript builds afresh
     heldviews::new_hold();
-    Ok(format!("{{\"at\":{},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+    let (stop, cut) = run?;
+    let stop = match stop {
+        Ok(stop) => stop,
+        // a month dropped part-way is no state to read
+        Err(e) => { let_go(); return Err(if cut { format!("{e}, lots cut") } else { e }); }
+    };
+    let over = with_held(|s| Ok(s.gameOver.val().is_some()))?;
+    Ok(format!("{{\"at\":{},\"cut\":{cut},\"over\":{over},\"ctx\":{}}}", stop.at.map_or("null".to_string(), |i| i.to_string()), serde_json::to_string(&c).unwrap()))
+}
+/// The held state goes, unread.
+pub fn let_go() { let s = HELD.with(|h| h.borrow_mut().take()); drop(s); }
+/// A STATE ON ITS WAY FROM ONE ENGINE THREAD TO THE OTHER, under the key the page gave it (state/nativeMonth.ts): the
+/// month ahead starts on a copy of the state the first thread holds, and hands the state it ends on back. It never
+/// becomes text on the way, so the page posts no 34 MB state twice a month. The page says which one goes as
+/// another comes; as many as a Year click's months may wait, with the state on screen and one more.
+static PASSED: std::sync::Mutex<Vec<(String, std::sync::Arc<GameState>)>> = std::sync::Mutex::new(Vec::new());
+/// `beside`: the others go on waiting, but for the one under this key ("": all of them); None: it is the only one now.
+fn leave(key: &str, s: GameState, beside: Option<&str>) {
+    let mut p = PASSED.lock().unwrap();
+    let mut old: Vec<_> = Vec::new();
+    match beside {
+        None => old.append(&mut p),
+        Some(k) => if let Some(i) = p.iter().position(|x| x.0 == k) { old.push(p.remove(i)); },
+    }
+    if p.len() > 13 { old.push(p.remove(0)); }
+    p.push((key.to_string(), std::sync::Arc::new(s)));
+    drop(p);
+    drop(old);   // (a state takes a while to free: not while the other thread may be asking)
+}
+/// A copy of the held state waits under `key` for the other thread.
+pub fn lend(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, None); Ok(()) }
+/// The same, beside the others that wait, in the place of the one under `old` only.
+pub fn lend_beside(key: &str, old: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, Some(old)); Ok(()) }
+/// The JSON of the state waiting under `key`, its big fields marked off (state/mod.rs text_with_cuts): written on any
+/// thread, while the one that left it plays on. The state goes on waiting.
+pub fn passed_with_cuts(key: &str) -> Result<String, String> {
+    let s = PASSED.lock().unwrap().iter().find(|(k, _)| k == key).ok_or("no such state passed")?.1.clone();
+    crate::state::text_with_cuts(&s)
+}
+/// The state waiting under `key`, held here from now on. Only that one: an error where it is gone or another's.
+pub fn take_passed(key: &str) -> Result<(), String> {
+    let mut p = PASSED.lock().unwrap();
+    let s = p.iter().position(|(k, _)| k == key).map(|i| p.remove(i));
+    drop(p);
+    // (where its text is still being written, that thread keeps this one)
+    hold_state(std::sync::Arc::try_unwrap(s.ok_or("no such state passed")?.1).unwrap_or_else(|s| (*s).clone()));
+    Ok(())
 }
 /// The held state's JSON, and it is no longer held.
 pub fn release_json() -> Result<String, String> {

@@ -13,7 +13,7 @@ use super::firmend::{self, Month, StreetMemo};
 use super::maturities::{self, Town};
 use super::seller::{self, DuressOffer};
 use super::tables as T;
-use super::{econ, mind, rivaldebt, value, workout};
+use super::{econ, mind, rivaldebt, workout};
 
 const SITE_REVIEW_M: f64 = 12.0;
 
@@ -63,8 +63,8 @@ pub fn market_asset_to_raise(s: &mut GameState, town: &Town, i: usize, need: f64
     true
 }
 
-/// rivals.ts chargeSponsorFailure: the failed firm's creditors paid from its buildings' forced sales and its
-/// account, recourse claims pro rata, the shortfalls charged off its record and to the desks.
+/// rivals.ts chargeSponsorFailure: the failed firm's creditors paid from its buildings' forced sales (each up to the
+/// firm's own book value of it) and its account, recourse claims pro rata, the shortfalls charged off its record and to the desks.
 pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
     if s.rivals[i].debt.0 <= 0.0 { return; }
     let sale: Vec<(String, f64)> = town.read(s, |lp, recs, lot_for| {
@@ -74,7 +74,7 @@ pub fn charge_sponsor_failure(s: &mut GameState, town: &Town, i: usize) {
         let mut out = Vec::new();
         for bbl in &r.bbls {
             let Some(rec) = recs(bbl) else { continue };
-            let mark = value::asset_value(lp, &rec, &s.econ, super::mark::asset_grade(r, &rec), None);
+            let mark = super::mark::mark_value(s, lp, r, &rec, false);
             let lot = lot_for(&rec);
             out.push((bbl.clone(), super::bidround::forced_sale_price(s, lp, recs, &rec, bbl, mark, lot.as_ref())));
         }
@@ -204,7 +204,7 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
         if stress == 1.0 {
             let n = s.rivals[i].bbls.len();
             let mut r = s.rivals[i].clone();
-            firmend::milestone(s, &mut r, format!("Fell behind on its debt with {n} building{} on the book", plural(n)));
+            firmend::milestone(s, &mut r, format!("Fell behind on its loans with {n} building{}", plural(n)));
             s.rivals[i] = r;
         }
         let need = -s.rivals[i].cash.0 + round(aum * 0.004);
@@ -217,7 +217,7 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             maturities::list_short_sale(s, town, i, None);
         }
         if stress >= T::NOTICE_M && (stress - T::NOTICE_M) % 3.0 == 0.0 && !s.rivals[i].bbls.is_empty() {
-            maturities::deed_in_lieu(s, town, i, &format!("They have missed {} months of debt service and could not cure.", crate::fmt::number_to_string(stress)), None);
+            maturities::deed_in_lieu(s, town, i, &format!("They have missed {} months of loan payments and could not catch up.", crate::fmt::number_to_string(stress)), None);
         }
         if stress > T::NOTICE_M + T::FORECLOSE_M {
             let mut r = s.rivals[i].clone();
@@ -226,16 +226,16 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             firmend::close_record(s, &mut r, 0.0, RecordEnd::Failed);
             firmend::spin_on_end(s, &mut r, memo);
             let n = r.bbls.len();
-            firmend::milestone(s, &mut r, format!("Went under — {n} building{} to the lenders", plural(n)));
+            firmend::milestone(s, &mut r, format!("Went under: {n} building{} to the lenders", plural(n)));
             s.rivals[i] = r;
             charge_sponsor_failure(s, town, i);
             let r = &s.rivals[i];
             let n = r.bbls.len();
             let st = crate::fmt::number_to_string(r.stressMs.map_or(0.0, |v| v.0));
             let text = if n > 0 {
-                format!("{} is finished — {n} building{} go to the lenders. No payment in {st} months; partners stopped answering; no extension. Receiver sales to follow.", r.name, plural(n))
+                format!("{} is finished: {n} building{} to the lenders. No payment in {st} months; partners stopped answering; no extension. Receiver sales to follow.", r.name, plural(n))
             } else {
-                format!("{} is wound up. Last building handed back earlier; {st} months in arrears, no collateral left for the receiver.", r.name)
+                format!("{} is wound up. Last building handed back earlier; {st} months behind on its loans, nothing left for the receiver.", r.name)
             };
             news(s, NewsItemKind::Warn, text);
         }

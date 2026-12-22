@@ -107,7 +107,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
             service: None, stance: None, stance_by: None, landmarked: false, assessed: Some(assessed), cost_basis: 0.0, tax_abate: None,
             systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None,
         };
-        if lots::use_share(rec, "multifamily") > 0.0 {
+        if lots::share_of(rec, "multifamily") > 0.0 {
             vh.occ = Some(rent::use_occupancy(rec, e, "multifamily", false));
             vh.res_rent_psf = Some(holding::flats_mark_psf(rec, e, &vh));
         }
@@ -133,12 +133,19 @@ pub fn mark_value(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
     debug_assert_eq!(v.to_bits(), mark_asset(s, lp, r, rec, fresh).v.to_bits());
     v
 }
+/// What a deed is worth on its own, whoever holds it: yours at the year's appraisal, a firm's on its own book, any
+/// other at what it conveys on its roll and recorded condition (the book's appraisal, with no firm's care to grade it).
+/// A package and a failed firm's buildings are read here, so a building has one value sold alone or with others.
+pub fn deed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord) -> f64 {
+    if let Some(h) = s.holdings.get(&rec.bbl) { return super::room::owned_holding_value(s, rec, h); }
+    if let Some(i) = crate::state::firm_of(&s.rivals, &rec.bbl) { return mark_value(s, lp, &s.rivals[i], rec, false); }
+    if !built(rec) { return value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None); }
+    appraise::conveyed_value(s, lp, rec, false, None) * market_adj(s, rec)
+}
 /// wipOf: work in place on the firm's jobs, at cost.
 pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
     let mut w = 0.0;
-    for j in s.cityJobs.as_deref().unwrap_or(&[]) {
-        if j.firmId.as_deref() == Some(r.id.as_str()) { w += max(0.0, j.spent.map_or(0.0, |v| v.0) - j.site.map_or(0.0, |v| v.0)); }
-    }
+    for j in super::room::jobs_of(s, &r.id) { w += max(0.0, j.spent.map_or(0.0, |v| v.0) - j.site.map_or(0.0, |v| v.0)); }
     w
 }
 /// markRival's totals: aum, noi, cash, land and work in place, ltv.

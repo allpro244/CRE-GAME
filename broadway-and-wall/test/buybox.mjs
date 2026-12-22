@@ -4,12 +4,11 @@
 // only a first look inside it is a decision. The listing is still on the tape.
 //
 //   pnpm engine && node test/buybox.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -28,7 +27,7 @@ let g = E.firstListings(E.newGame(31337, parcels, 40_000_000, { rivalDealTerms: 
 // an idle desk with nothing owned are rare by design (actions.ts
 // tickBrokerCalls) — so an idle player with no history may wait decades for
 // one. The relationship is seeded as a working firm would have it.
-for (const b of bbls) for (let k = 0; k < E.EARLY_FEES; k++) E.creditBrokerFee(g, b);
+E.creditBrokerFees(g, bbls, E.EARLY_FEES);
 let found = null;
 for (let m = 0; m < 240 && !found; m++) {
   g = E.advanceMonth(g, parcels, bbls, adjacency);
@@ -67,13 +66,13 @@ if (found) {
     for (let m = 0; m < 240 && !(yes && no); m++) {
       gl = E.advanceMonth(gl, parcels, bbls, adjacency);
       if (gl.gameOver) gl = { ...gl, gameOver: null, cash: 40_000_000 };
-      for (const li of gl.listings) {
+      E.reading(gl, () => { for (const li of gl.listings) {
         const rec = E.resolveRec(parcels, gl, li.bbl);
         if (rec?.class !== "land" || !(rec.lotArea > 0)) continue;
         const p = E.landPencils(rec, gl.econ, li.ask);
         if (p.pencils && !yes) yes = { g: gl, li };
         if (!p.pencils && !no) no = { g: gl, li };
-      }
+      } });
     }
     if (yes && no) break;
   }

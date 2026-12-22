@@ -21,15 +21,17 @@ import type { ParcelRecord, ParcelTable } from "@/data/types";
 export interface HoldVsSell {
     /** Your read of the building kept, $ (ownReadOf on your own roll). */
     keep: number;
-    /** The debt it carries today, $ (balance, before any prepayment penalty: you are not paying it off). */
+    /** The debt it carries today, $ (its loans' balance, before any prepayment penalty: you are not paying it off; and its release from the facility it is pledged to). */
     debt: number;
-    /** keep − debt: the equity you keep, before any tax, which keeping defers. */
+    /** Tenants' deposits and brokers' bills on the building, $: owed whether you keep it or sell it. */
+    owed: number;
+    /** keep − debt − owed: the equity you keep, before any tax, which keeping defers. */
     keepEquity: number;
     /** The sale price weighed. */
     price: number;
     /** Broker, transfer tax and closing, $. */
     costs: number;
-    /** The lender's payoff, prepayment penalty included, $. */
+    /** The lenders' payoff, prepayment penalty and the release from a facility included, $. */
     payoff: number;
     /** Tax due on the gain, $ (0 when the sale rolls into a 1031). */
     tax: number;

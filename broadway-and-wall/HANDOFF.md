@@ -36,7 +36,6 @@ If the copies differ, two parts of the game disagree silently.
 - Firm ceiling and open seats: `month/founders.rs`, `month/heirfirm.rs`.
 - `short_index_for`: `creation/econ.rs`, `month/nation.rs`.
 - The whole rent, operating cost, condition and cap rate chain with its constants: `month/rent.rs`, `month/value.rs` and `month/tables.rs` price buildings, `land/value.rs` prices land and new schemes from its own copy. Change one and land is priced on the old rule. Grep the name across `engine-rs/src` first.
-- The attention list: `engine-rs/src/actions/attention.rs` feeds the docket, `engine-rs/src/attention.rs` stops the clock.
 - `START_YEAR` (2000): `month/tables.rs`, `leasedesk.rs`, `rent.rs`, `mind.rs`, `land/value.rs` and `src/shared/types.ts`. A bare 2000 also sits in `demand.rs`, `nation.rs`, `econ.rs`, `rent.rs` and `EconomyPage.tsx`.
 
 ### State and time

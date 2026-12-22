@@ -7,21 +7,25 @@
 //   4. the ledger stays bounded.
 //
 //   pnpm engine && node test/why.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
-// ---- 1. the API on a bare state ------------------------------------------------
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(4242, parcels, 80_000_000), parcels, bbls);
+
+// ---- 1. the API on a new game with no industries of its own ----------------------
 console.log("\n1. the ledger");
 {
-  const s = { month: 10, econ: { nat: { gap: -0.03, unemp: 0.07, policy: 1.5, infl: 2 }, industryMom: { tech: -0.02 } } };
+  const s = structuredClone(g);
+  delete s.why; delete s.economy;   // a trade then has only the nation above it
+  s.month = 10;
   const t1 = E.whyTrade(s, "tech");
   const t2 = E.whyTrade(s, "tech");
   check(t1 === t2, "a trade's month is written once and cited after");
@@ -30,7 +34,7 @@ console.log("\n1. the ledger");
   const chain = E.whyChain(s, b);
   check(chain.map((e) => e.k).join(">") === "tenant.dark>tenant.books>trade.month>nation.month",
     `chain runs back to the nation (${chain.map((e) => e.k).join(" > ")})`);
-  check(E.whyTree(s, b)[0].c.length === 1, "the tree holds the same causes");
+  check(E.whyGet(s, b).c.length === 1 && E.whyGet(s, b).c[0] === a, "the event holds the same causes");
   s.month = 10 + E.WHY_KEEP_MONTHS + 1;
   E.why(s, { k: "x", t: "later" });
   E.trimWhy(s);
@@ -40,8 +44,6 @@ console.log("\n1. the ledger");
 
 // ---- 2 & 3. in play -------------------------------------------------------------
 console.log("\n2-3. in play");
-const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-let g = E.firstListings(E.newGame(4242, parcels, 80_000_000), parcels, bbls);
 let owned = 0;
 for (const li of [...g.listings]) {
   const r = E.resolveRec(parcels, g, li.bbl);

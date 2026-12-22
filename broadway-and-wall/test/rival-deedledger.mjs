@@ -8,14 +8,17 @@
 //    firm (9.15: ownMoneyEvidence on equityOut/equityIn, a forced sale capped at −8).
 // C. A real game: the firms' ledgers fill, close into realised rows, and the
 //    share of exits with a trusted ledger is printed.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 let fails = 0;
 const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fails++; };
+
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+const g0 = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
 
 console.log("\nA. one ledger rule");
 {
@@ -30,31 +33,25 @@ console.log("\nA. one ledger rule");
 
 console.log("\nB. the same deal, the same evidence");
 {
-  const { loadCity } = await import(join(HERE, "city.mjs"));
-  const { parcels: P0, bbls } = loadCity(0, E.normalizeParcels);
-  const g0 = E.firstListings(E.newGame(9501, JSON.parse(JSON.stringify(P0)), 2_500_000), P0, bbls);
   const r0 = g0.rivals[0];
   for (const [mult, forced] of [[1.8, false], [3.0, false], [0.6, false], [1.2, true], [0.4, true]]) {
-    const s = { ...g0, month: 36, exits: [{ bbl: "x", address: "x", boughtM: 0, soldM: 36, price: 1, basis: 1, gain: 0, equityIn: 1e6, equityOut: mult * 1e6, irr: 0.1, ...(forced ? { forced: true } : {}) }], synClosed: [], reputation: { ...(g0.reputation ?? {}), held: [] } };
+    const s = { ...g0, month: 36, exits: [{ bbl: "x", address: "x", boughtM: 0, soldM: 36, price: 1, basis: 1, gain: 0, equityIn: 1e6, equityOut: mult * 1e6, irr: 0.1, ...(forced ? { forced: true } : {}) }], synClosed: [], reputation: { band: "Unknown", score: 0, rank: 1, of: 1, m: 36, ...g0.reputation, held: [] } };
     const r = { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 123, ...(forced ? { forced: true } : {}), deedCf: { in: 1e6, out: mult * 1e6, irr: 0.1, trusted: 1 } }] };
     const pe = E.playerEvidence(s).find((e) => e.m === 36 && e.kind === "own");
-    const re = E.rivalEvidence(s, r).find((e) => e.m === 36 && e.kind === "own");
+    const re = E.rivalEvidence(s, r).find((e) => e.m === 36 && e.kind !== "investor");
     ok(pe && re && Math.abs(pe.ev - re.ev) < 1e-9 && pe.size === re.size, `${mult}x${forced ? " in trouble" : ""}: player ${pe?.ev.toFixed(3)}, firm ${re?.ev.toFixed(3)}`);
   }
   // A row with no trusted ledger keeps the street's view (the transition).
-  const r = { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 1e6, deedCf: { in: 1e6, out: 3e6, irr: 0.3 } }] };
-  const re = E.rivalEvidence({ ...g0, month: 36 }, r).find((e) => e.m === 36);
-  ok(re && re.label === "a deed sold", `an untrusted ledger reads as before: ${re?.label}`);
+  const read = (deedCf) => E.rivalEvidence({ ...g0, month: 36 }, { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 1e6, ...deedCf }] }).find((e) => e.m === 36);
+  const l = { in: 1e6, out: 3e6, irr: 0.3 }, none = read({}), un = read({ deedCf: l }), tr = read({ deedCf: { ...l, trusted: 1 } });
+  ok(none && un && tr && un.ev === none.ev && un.size === none.size && tr.ev > none.ev, `an untrusted ledger reads as a deed sold with none: ${un?.ev.toFixed(3)} (none ${none?.ev.toFixed(3)}, trusted ${tr?.ev.toFixed(3)})`);
 }
 
 const years = Number(process.argv[2] ?? 8);
 if (years > 0) {
 console.log(`\nC. a real game, ${years} years`);
 {
-  const { loadCity } = await import(join(HERE, "city.mjs"));
-  const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-  const parcels = JSON.parse(JSON.stringify(P0));
-  let g = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
+  let g = g0;
   for (let m = 0; m < years * 12; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
   let open = 0, stamped = 0, rows = 0, withL = 0, trusted = 0;
   const cmp = [];

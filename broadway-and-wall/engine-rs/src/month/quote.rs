@@ -18,7 +18,7 @@ use super::pricing::{bank_rate_pct, cost_floor, desk_px_of, live_spread, short_i
 use super::tables as T;
 
 /// One loan product (debt.ts PRODUCTS).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Product {
     /// its place in PRODUCT_ROWS
     at: usize,
@@ -63,18 +63,31 @@ pub fn window_open(s: &GameState, p: &Product) -> bool {
 pub struct RiskV { pub sigma: f64, pub mu: f64 }
 fn asset_vol(index_vol: f64) -> f64 { (index_vol * index_vol + T::IDIO_VOL * T::IDIO_VOL).sqrt() }
 fn infl_of(s: &GameState) -> f64 { log(1.0 + s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0)) }
+/// The land index's yearly growth over these months: how many readings, their mean and their spread. Every quote asks, and
+/// the index moves once a month: the last answer is kept with the index it was read from.
+fn land_growth(h: &[crate::state::types::EconHistoryPoint]) -> (f64, f64, f64) {
+    thread_local! { static LAST: std::cell::RefCell<(Vec<u64>, (f64, f64, f64))> = const { std::cell::RefCell::new((Vec::new(), (0.0, f64::NAN, f64::NAN))) }; }
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        if last.0.len() != h.len() || !last.0.iter().zip(h).all(|(was, x)| *was == x.landIdx.0.to_bits()) {
+            let mut xs = Vec::new();
+            for i in 12..h.len() {
+                let (a, b) = (h[i - 12].landIdx.0, h[i].landIdx.0);
+                if a > 0.0 && b > 0.0 { xs.push(log(b / a)); }
+            }
+            let n = xs.len() as f64;
+            let m = xs.iter().fold(0.0, |x, y| x + y) / n;
+            let sd = (xs.iter().fold(0.0, |x, y| x + (y - m) * (y - m)) / max(1.0, n - 1.0)).sqrt();
+            *last = (h.iter().map(|x| x.landIdx.0.to_bits()).collect(), (n, m, sd));
+        }
+        last.1
+    })
+}
 fn land_risk_read(s: &GameState, infl: f64) -> RiskV {
     let h = &s.econ.history;
-    let mut xs = Vec::new();
-    let start = if h.len() > 120 { max(12.0, (h.len() - 120) as f64) as usize } else { 12 };
-    for i in start..h.len() {
-        let (a, b) = (h[i - 12].landIdx.0, h[i].landIdx.0);
-        if a != 0.0 && !a.is_nan() && b != 0.0 && !b.is_nan() && a > 0.0 && b > 0.0 { xs.push(log(b / a)); }
-    }
-    if xs.len() < 24 { return RiskV { sigma: asset_vol(T::NATIONAL_LAND_VOL), mu: infl }; }
-    let n = xs.len() as f64;
-    let m = xs.iter().fold(0.0, |x, y| x + y) / n;
-    let sd = (xs.iter().fold(0.0, |x, y| x + (y - m) * (y - m)) / max(1.0, n - 1.0)).sqrt();
+    // ten years of readings, each on the month a year before it
+    let (n, m, sd) = land_growth(&h[h.len().saturating_sub(132)..]);
+    if n < 24.0 { return RiskV { sigma: asset_vol(T::NATIONAL_LAND_VOL), mu: infl }; }
     let yrs = min(10.0, n / 12.0);
     let w = yrs / (yrs + T::RISK_PRIOR_YEARS);
     RiskV { sigma: asset_vol((w * sd * sd + (1.0 - w) * T::NATIONAL_LAND_VOL * T::NATIONAL_LAND_VOL).sqrt()), mu: min(m, infl) }
@@ -257,7 +270,9 @@ impl Sheet {
             let mut c = c.borrow_mut();
             if c.is_empty() { c.resize_with(T::PRODUCT_ROWS.len(), Vec::new); }
             let kept = &mut c[p.at];
-            if let Some((_, d)) = kept.iter().rev().find(|(k, _)| *k == key) { return d.clone(); }
+            // (the table's own rows only: a caller may alter its copy of a product)
+            let listed = *p == product_at(p.at);
+            if let Some((_, d)) = kept.iter().rev().find(|(k, _)| listed && *k == key) { return d.clone(); }
             let own = px.el.get(cls).map(|v| v.0).unwrap_or(prior_el(cls));
             let x = max(0.25, own / prior_el(cls));
             let appetite = max(0.2, appetite);
@@ -269,6 +284,7 @@ impl Sheet {
             let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
             let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
                 spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p), index, benchmark, standards, minimum, open });
+            if !listed { return d; }
             // the classes' sheets of a month or two, the oldest out first
             if kept.len() >= 16 { kept.remove(0); }
             kept.push((key, d.clone()));

@@ -71,7 +71,7 @@ fn note_for(kind: SellerKind, since: f64, tier: HolderTier, r: f64) -> String {
         },
         SellerKind::Estate => "Held in an estate since the last of them died. Executors, heirs, and a clock nobody in the family controls.".to_string(),
         SellerKind::Developer => if r < 0.5 {
-            format!("Built most of what they own, in {s}. They are recyclers — everything is for sale at the right number.")
+            format!("Built most of what they own, in {s}. They are recyclers: everything is for sale at the right number.")
         } else { "A builder who kept a few. They know exactly what it cost and exactly what it is worth.".to_string() },
         SellerKind::Partnership => if r < 0.45 {
             format!("Two partners who have not spoken since {}. Nothing here gets agreed once.", number_to_string(since + 20.0))
@@ -226,16 +226,17 @@ pub fn holder_of_rec(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str, re
     if firm_owned(s, bbl) { return None; }
     holder_of_unowned(s, parcels, bbl, rec)
 }
+/// The family a firm that wound up left the deed to, until it trades. The register has them only from its next read.
+pub fn kept_by<'a>(s: &'a GameState, bbl: &str) -> Option<&'a Holder> {
+    let pin = s.deedHolder.as_ref()?.get(bbl)?;
+    let last = s.lastTradeM.as_ref().and_then(|l| l.get(bbl)).map_or(-1.0, |v| v.0);
+    if last <= pin.m.0 { s.retiredHolders.as_ref()?.iter().find(|x| x.id == pin.id) } else { None }
+}
 /// holderOf for a record the caller has already found on no firm's or the player's books (`firm_owned` false): the
 /// same answer without walking every firm's deeds again (CPU_USE_REPORT.md).
 pub fn holder_of_unowned(s: &GameState, parcels: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord) -> Option<Holder> {
     if s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return None; }
-    if let Some(pin) = s.deedHolder.as_ref().and_then(|d| d.get(bbl)) {
-        let last = s.lastTradeM.as_ref().and_then(|l| l.get(bbl)).map_or(-1.0, |v| v.0);
-        if last <= pin.m.0 {
-            if let Some(h) = s.retiredHolders.as_ref().and_then(|r| r.iter().find(|x| x.id == pin.id)) { return Some(h.clone()); }
-        }
-    }
+    if let Some(h) = kept_by(s, bbl) { return Some(h.clone()); }
     let reg = base_register(s, parcels);
     if reg.holders.is_empty() { return None; }
     let dirt = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);

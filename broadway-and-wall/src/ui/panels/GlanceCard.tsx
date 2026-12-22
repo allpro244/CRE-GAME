@@ -40,8 +40,8 @@ function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: strin
   const m = game.month;
   const dev = game.developments[h.bbl];
   if (dev) return { text: `Under construction · delivers ${monthLabel(dev.deliverM)}`, tab: "build" };
-  if (h.loan?.sweep) return { text: "Covenant breached · cash swept", tab: "money" };
-  if (h.loan && h.loan.maturityM - m <= 12) return { text: `Balloon ${monthLabel(h.loan.maturityM)} · ${usd(h.loan.balance)}`, tab: "money" };
+  if (h.loan?.sweep) return { text: "Loan terms broken · the lender keeps the cash", tab: "money" };
+  if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)} · ${usd(h.loan.balance)}`, tab: "money" };
   const soon = h.tenants.filter((t) => t.endM - m <= 12).sort((a, b) => a.endM - b.endM);
   if (soon.length) {
     const feet = soon.reduce((a, t) => a + t.sf, 0);
@@ -57,6 +57,8 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
 }) {
   useNativeReads();
   const st = useStore.getState();
+  // read live: the card redraws once a month, so the button did not answer the click
+  const starred = useStore((s) => !!s.game?.watch?.includes(bbl));
   const h = game.holdings[bbl];
   const listing = game.listings.find((l) => l.bbl === bbl);
   const dirt = rec.class === "land" || !rec.bldgArea;
@@ -75,11 +77,11 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const mktRent = memo ? (memo.marketOnLet ?? memo.marketRent) : 0;
 
   const facts: string[] = [];
-  if (!dirt) facts.push(`${sf(rec.bldgArea)} · ${rec.floors} fl · ${rec.yearBuilt}`);
+  if (!dirt) facts.push(`${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · built ${rec.yearBuilt}`);
   facts.push(`lot ${sf(rec.lotArea)}`);
-  if (avgRent !== null) facts.push(`rent $${avgRent.toFixed(2)}/sf avg · market $${mktRent.toFixed(2)}`);
-  if (h && h.tenants.length) facts.push(`WALT ${walt(h, game.month).toFixed(1)} y`);
-  if (dirt) facts.push(`buildable ${sf(maxBuildable(rec).gsf)}`);
+  if (avgRent !== null) facts.push(`average rent $${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`);
+  if (h && h.tenants.length) facts.push(`leases average ${walt(h, game.month).toFixed(1)} years left`);
+  if (dirt) facts.push(`room to build ${sf(maxBuildable(rec).gsf)}`);
   // what the building trades at a foot: the ask when it is listed, else the mark
   const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
 
@@ -114,7 +116,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               title={`${listing && !h ? "Ask" : "Appraisal"} ÷ ${sf(rec.bldgArea)} gross`} />}
             {h
               ? (d !== null
-                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months' NOI over a year of debt service · covenant ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter end · cash flow ${usd(noiYr - dsYr)} / yr`} />
+                ? <Fig k="DSCR (last 12 months)" v={`${d.toFixed(2)}×`} bad={d < (h.loan?.minDSCR ?? 1.2)} title={`The last 12 months of NOI divided by a year of loan payments. The lender asks for at least ${(h.loan?.minDSCR ?? 0).toFixed(2)}×, tested each quarter. After loan payments the building keeps ${usd(noiYr - dsYr)} a year.`} />
                 : <Fig k="Cash flow / yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI / yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>
@@ -128,12 +130,12 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
         <button type="button" className="glance-alert" onClick={() => open(alert.tab)}>{alert.text} →</button>
       )}
       <div className="btn-row glance-acts">
-        <button type="button" className="btn btn-sm" onClick={() => open()}>Open file</button>
-        {h && <button type="button" className="btn btn-sm" onClick={() => open("deal")}>{h.sale ? "Listed · bids" : "Sell"}</button>}
+        <button type="button" className="btn btn-sm" onClick={() => open()}>Open building</button>
+        {h && <button type="button" className="btn btn-sm" onClick={() => open("deal")}>{h.sale ? "See bids" : "Sell"}</button>}
         {!h && (
-          <button type="button" className={"btn btn-sm" + (game.watch?.includes(bbl) ? " btn-on" : "")}
-            onClick={() => st.toggleWatch(bbl)} title="Alert when listed">
-            {game.watch?.includes(bbl) ? "★ Watching" : "☆ Watch"}
+          <button type="button" className={"btn btn-sm" + (starred ? " btn-on" : "")}
+            onClick={() => st.toggleWatch(bbl)} title={starred ? "Take it off your shortlist" : listing ? "Keep it on your shortlist, on the Market page" : "Keep it on your shortlist. You are told when it comes up for sale."}>
+            {starred ? "★ On your shortlist" : "☆ Shortlist"}
           </button>
         )}
       </div>

@@ -228,23 +228,12 @@ pub fn portfolio_occupancy(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 
 // ---------------------------------------------------------------- dev.ts
 
-/// dev.ts maxBuildable: the largest building the planner draws on a lot, over the footprints the desk offers.
-/// (`c` steps by adding 0.01, as the TypeScript loop does: the sum drifts, and so does the last footprint tried.)
+/// THE BUILDING THAT PAYS BEST ON A LOT: (gross feet, floors, coverage), no feet where nothing pays: there is no other limit to
+/// quote, and the tallest that could stand is a number nobody would build.
 pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
-    use crate::land::{max_floors_for, value::{MAX_COVERAGE, MIN_COVERAGE}};
-    let kr = super::land::rec_of(rec, e)?;
-    let envelope = rec.lotArea.0 * max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0);
-    let mut best = (0.0, 1.0, 0.6);
-    for u in 0..4 {
-        let mut c = MIN_COVERAGE;
-        while c <= MAX_COVERAGE[u] + 1e-4 {
-            let fl = max_floors_for(&kr, c, u);
-            let gsf = min(rec.lotArea.0 * c * fl, envelope);
-            if gsf > best.0 + 1.0 { best = (round(gsf / 100.0) * 100.0, fl, c); }
-            c += 0.01;
-        }
-    }
-    Some(best)
+    let (kr, mk) = super::land::rec_of(rec, e).zip(super::land::market_kept(e))?;
+    let Some(b) = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk)) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
+    Some((round(rec.lotArea.0 * b.usable / 100.0) * 100.0, b.floors, b.coverage))
 }
 
 // ---------------------------------------------------------------- space.ts
@@ -320,31 +309,32 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
     let sf_of = |x: Option<JsNum>| x.map(|v| v.0).filter(|v| truthy(*v)).map(|v| format!("{} sf", to_locale_string(round(v))));
     let floors = e.floors.map_or("?".to_string(), |f| number_to_string(f.0));
     let amount = e.amount.map(|v| v.0).filter(|v| truthy(*v));
+    let use_word = |u: &str| if u == "mixed" { "mixed use".to_string() } else { super::tables::get(super::tables::USE_WORD, u).unwrap_or(u).to_string() };
     let party = |d: &str| e.party.clone().unwrap_or_else(|| d.into());
     let (title, detail) = match e.kind {
         PropertyEventKind::Trade => (
-            format!("Deed transferred{}", amount.map_or(String::new(), |a| format!(" · {}", money(a)))),
+            format!("Changed hands{}", amount.map_or(String::new(), |a| format!(" · {}", money(a)))),
             format!("{} → {}{}", e.otherParty.as_deref().unwrap_or("Seller"), party("Buyer"), e.outcome.as_ref().filter(|o| !o.is_empty()).map_or(String::new(), |o| format!(" · {o}"))),
         ),
         PropertyEventKind::BuildStart | PropertyEventKind::Delivered => {
             let start = e.kind == PropertyEventKind::BuildStart;
             (
-                format!("{} · {floors} floors", if start { "Ground broken" } else { "Building opened" }),
-                format!("{} of {}{}", sf_of(e.sf).unwrap_or_else(|| (if start { "Project" } else { "New building" }).into()), e.r#use.as_deref().unwrap_or("mixed use"),
+                format!("{} · {floors} floor{}", if start { "Ground broken" } else { "Building opened" }, if floors == "1" { "" } else { "s" }),
+                format!("{} of {}{}", sf_of(e.sf).unwrap_or_else(|| (if start { "Project" } else { "New building" }).into()), use_word(e.r#use.as_deref().unwrap_or("mixed")),
                     e.party.as_ref().filter(|p| !p.is_empty()).map_or(String::new(), |p| format!(" · {p}"))),
             )
         }
         PropertyEventKind::Demolished => ("Building demolished".into(), e.outcome.clone().unwrap_or_else(|| "The site was cleared for redevelopment.".into())),
-        PropertyEventKind::Converted => ("Conversion begun".into(), e.outcome.clone().unwrap_or_else(|| "The shell is being converted to a new use.".into())),
-        PropertyEventKind::Default => ("Default / enforcement".into(), e.outcome.clone().or_else(|| e.party.clone()).unwrap_or_else(|| "The secured party took control.".into())),
+        PropertyEventKind::Converted => ("Conversion begun".into(), e.outcome.clone().unwrap_or_else(|| "The building is being converted to a new use.".into())),
+        PropertyEventKind::Default => ("Default".into(), e.outcome.clone().or_else(|| e.party.clone()).unwrap_or_else(|| "The lender took control.".into())),
         PropertyEventKind::MajorLease => (
             format!("Major lease · {}", party("Tenant")),
-            format!("{}{}", sf_of(e.sf).unwrap_or_else(|| "Material space".into()), amount.map_or(String::new(), |a| format!(" · {} annual rent", money(a)))),
+            format!("{}{}", sf_of(e.sf).unwrap_or_else(|| "A large space".into()), amount.map_or(String::new(), |a| format!(" · {} annual rent", money(a)))),
         ),
-        PropertyEventKind::Planning => ("Planning decision".into(), e.outcome.clone().unwrap_or_else(|| "The legal envelope changed.".into())),
+        PropertyEventKind::Planning => ("Planning decision".into(), e.outcome.clone().unwrap_or_else(|| "What can be built here changed.".into())),
         PropertyEventKind::TenantOut => (
             format!("Tenant out · {}", party("Tenant")),
-            format!("{}{}{} · {}", sf_of(e.sf).unwrap_or_else(|| "Space".into()), e.r#use.as_ref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" of {u}")),
+            format!("{}{}{} · {}", sf_of(e.sf).unwrap_or_else(|| "Space".into()), e.r#use.as_ref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" of {}", use_word(u))),
                 amount.map_or(String::new(), |a| format!(" at ${}/sf", to_fixed(a, 2))), e.outcome.as_deref().unwrap_or("left")),
         ),
     };
@@ -364,7 +354,7 @@ pub fn sale_exchange_note(s: &mut GameState, dv: &mut super::streetmonth::DeskVi
     let money = super::demand::money;
     let by = super::econ::month_label(s.month.0 + super::tables::EXCHANGE_WINDOW_M);
     let floor = pp - g;
-    Some(format!("1031, automatic: the {} of tax is deferred only if you buy {} of property by {by} \u{2014} the sale price, not the tax; a loan on the new building counts. Buy less and the shortfall is taxed first: {}",
+    Some(format!("1031, automatic: the {} of tax is deferred only if you buy {} of property by {by}. That is the sale price, not the tax; a loan on the new building counts. Buy less and the shortfall is taxed first: {}",
         money(tax), money(pp),
         if floor > 0.0 { format!("under {} defers nothing, and each $1M bought above that defers {}.", money(floor), money(tax / g * 1e6)) } else { "every $1 bought defers its share.".to_string() }))
 }
@@ -412,10 +402,10 @@ pub fn job_trouble(g: &GameState, j: &GameStateCityJobsItem) -> Option<(&'static
     }
     if j.repudiatedM.is_some() {
         let l = j.lender.as_deref().filter(|l| !l.is_empty()).map_or(String::new(), |l| format!(" ({l})"));
-        return Some(("Loan cut off", format!("The construction lender{l} was seized and stopped funding draws. The developer has to carry the work from its own cash or the contractor walks off.")));
+        return Some(("Loan cut off", format!("The construction lender{l} was seized and stopped paying out. The developer has to carry the work from its own cash or the contractor walks off.")));
     }
     if j.slipCash.is_some() {
-        return Some(("Behind on draws", format!("{} missed a construction draw or an interest payment. The lender is letting the schedule slip while it catches up; if it falls further behind, work stops.", firm.map_or("The developer", |f| f.name.as_str()))));
+        return Some(("Behind on payments", format!("{} missed a construction or interest payment. The lender is letting the schedule slip while it catches up; if it falls further behind, work stops.", firm.map_or("The developer", |f| f.name.as_str()))));
     }
     if let Some(f) = firm { if let Some(ms) = f.stressMs.filter(|v| truthy(v.0)) {
         return Some(("Developer in trouble", format!("{} is {} month{} behind on its debt. The job is still going, but the firm may not be able to finish it.", f.name, number_to_string(ms.0), if ms.0 == 1.0 { "" } else { "s" })));
@@ -440,9 +430,9 @@ pub fn cap_read_line(e: &Econ, k: &str) -> Option<String> {
     let w = super::tables::get(super::tables::CAP_CLASS_WORD, k).unwrap_or("undefined");
     if !truthy(r.win.0) {
         let cap = e.capRate.get(k).map_or(f64::NAN, |v| v.0);
-        return Some(format!("{w} cap {}%: no {w} sale or bid in three years \u{2014} the read is stale", to_fixed(cap, 2)));
+        return Some(format!("{w} cap {}%: no {w} sale or bid in three years, so this figure is old", to_fixed(cap, 2)));
     }
-    Some(format!("{w} cap {}%: {} trade{} in {} months ({}-{}%){}{}", to_fixed(r.med.0, 2), number_to_string(r.trades.0), if r.trades.0 == 1.0 { "" } else { "s" },
+    Some(format!("{w} cap {}%: {} trade{} in {} months ({} to {}%){}{}", to_fixed(r.med.0, 2), number_to_string(r.trades.0), if r.trades.0 == 1.0 { "" } else { "s" },
         number_to_string(r.win.0), to_fixed(r.p25.0, 1), to_fixed(r.p75.0, 1),
         r.debt.map_or(String::new(), |d| format!(", buyers' debt {}%", to_fixed(d.0, 1))),
         r.bidAsk.map_or(String::new(), |d| format!(", bid-ask {}pp", to_fixed(d.0, 1)))))

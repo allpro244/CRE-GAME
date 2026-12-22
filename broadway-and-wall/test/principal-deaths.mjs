@@ -1,11 +1,10 @@
 // PRINCIPALS' DEATHS — competitor rebuild step 9.17 (firmMind.ts principalDiesM, corporate.ts tickCorporate).
 //   pnpm engine && node test/principal-deaths.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-if (!process.env.ENGINE) assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(process.env.ENGINE ? join(HERE, "..", process.env.ENGINE) : join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let fails = 0;
@@ -22,16 +21,14 @@ const Y0 = E.START_YEAR;
   const g = E.newGame(12007, parcels);
   E.ensureMinds(g);
   const r = E.livingRivals(g)[0];
-  let dead = 0, n = 4000;
-  for (let i = 0; i < n; i++) {
-    const p = { name: `Owen Test${i}`, role: "x", born: Y0 - 60, from: "x", joinedM: 0 };
-    if (E.principalDiesM(g, r, p) <= 120) dead++;
-  }
+  const n = 4000;
+  const people = Array.from({ length: n }, (_, i) => ({ name: `Owen Test${i}`, role: "x", born: Y0 - 60, from: "x", joinedM: 0 }));
+  const dead = E.principalsDie(g, r, people).filter((m) => m <= 120).length;
   const want = 1 - E.survival("m", 70) / E.survival("m", 60);
   ok("ten-year deaths of 60-year-olds match the table", Math.abs(dead / n - want) < 0.03, `${(dead / n).toFixed(3)} vs ${want.toFixed(3)}`);
   const p = { name: "Mara Test", role: "x", born: Y0 - 50, from: "x", joinedM: 0 };
-  const a = E.principalDiesM(g, r, { ...p }), b = E.principalDiesM(g, r, { ...p });
-  ok("the draw is keyed, not streamed", a === b);
+  const [a] = E.principalsDie(g, r, [p]), [b] = E.principalsDie(g, r, [p]);
+  ok("the draw is keyed, not streamed", Number.isFinite(a) && a === b);
 }
 
 // 2. A death runs the key-person path: the seat is filled, and a firm whose

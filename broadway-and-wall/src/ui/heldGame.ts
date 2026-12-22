@@ -31,9 +31,6 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
   const dev = g.developments[bbl];
   const w = g.workouts?.[bbl];
   const gl = g.groundLeases?.[bbl];
-  const varianceApp = g.varianceApps?.[bbl]
-    ?? (g.varianceApp?.bbl === bbl ? g.varianceApp : undefined);
-  const varianceLog = g.varianceLog?.[bbl];
   return [
     g.month,
     g.cash,
@@ -48,6 +45,8 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     g.econ.cycleDev,
     g.loc?.balance ?? 0,
     g.facility?.balance ?? 0,
+    // who pays, the fund or you, and what the fund can still put in
+    g.fundSplit, g.fund?.cash, g.fund?.uncalled,
     // Assemble / neighbour gates — another deed in the book can unlock the desk
     // without touching this holding's own fields.
     Object.keys(g.holdings).length,
@@ -130,8 +129,6 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     w?.decideM ?? "",
     w?.saleM ?? "",
     gl ? `${gl.endM}:${gl.rentYr}:${gl.review ?? "fixed"}:${gl.builtM ?? ""}:${gl.floors ?? ""}` : "",
-    varianceApp ? `${varianceApp.filedM}:${varianceApp.decideM}:${varianceApp.grant}:${varianceApp.targetFar ?? ""}` : "",
-    varianceLog ? `${varianceLog.m}:${varianceLog.granted ? 1 : 0}:${varianceLog.far}` : "",
     h?.groundOffer ? `${h.groundOffer.years}:${h.groundOffer.review ?? "fixed"}:${h.groundOffer.sinceM}` : "",
     h?.btsOffer ? `${h.btsOffer.use}:${h.btsOffer.floors}:${h.btsOffer.coverage}:${h.btsOffer.sinceM}:${h.btsOffer.lastWalk?.m ?? ""}` : "",
     g.btsProspects?.[bbl]

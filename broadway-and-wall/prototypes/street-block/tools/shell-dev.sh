@@ -15,5 +15,8 @@ ln -sfn "$(readlink -f "$HERE/assets/props")" "$D/props"
 [ -d "$HERE/assets/hero" ] && ln -sfn "$HERE/assets/hero" "$D/hero"
 [ -d "$HERE/assets/life" ] && ln -sfn "$HERE/assets/life" "$D/life"
 sed -e 's|run/main_scene="res://main.tscn"|run/main_scene="res://shell.tscn"|' "$G/project.godot" > "$D/project.godot"
+# the building library (broadway-and-wall/mason): without it the city has its older walls and roofs
+if command -v cargo >/dev/null; then bash "$HERE/tools/package-mason.sh" --linux "$D" >/dev/null 2>&1 || echo "shell-dev: no building library (tools/package-mason.sh --linux $D says why)"
+else echo "shell-dev: no cargo, so no building library"; fi
 godot --headless --path "$D" --import >/dev/null 2>&1 || true
 echo "dev project ready: $D"

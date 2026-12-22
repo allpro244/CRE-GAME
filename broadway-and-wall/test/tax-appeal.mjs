@@ -1,12 +1,11 @@
 // STICKY ASSESSMENTS HAVE A REAL APPEAL PATH.
 //
-//   pnpm engine && pnpm exec node test/tax-appeal.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   node test/tax-appeal.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
@@ -48,7 +47,14 @@ g.month = g.holdings[h.bbl].taxAppeal.decideM;
 E.tickTaxAppeals(g, parcels);
 check(!g.holdings[h.bbl].taxAppeal, "board resolves the hearing");
 check(g.holdings[h.bbl].assessed <= market, "successful appeal reduces assessment to market evidence");
+// over-assessed again the next day, so only the cooldown stands in the way
+g.holdings[h.bbl].assessed = market * 4;
 check(!E.taxAppealQuote(g, parcels, h.bbl), "three-year cooldown prevents serial refiling");
+const decided = g.month;
+g.month = decided + 35;
+check(!E.taxAppealQuote(g, parcels, h.bbl), "...to the last month of it");
+g.month = decided + 36;
+check(!!E.taxAppealQuote(g, parcels, h.bbl), "...and after three years the assessment can be appealed again");
 
 console.log("");
 process.exit(bad ? 1 : 0);

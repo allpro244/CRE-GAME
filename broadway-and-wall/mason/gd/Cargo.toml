@@ -1,0 +1,18 @@
+# mason (../) as a Godot GDExtension: one class, BwMason. Kept apart from engine-gd so that a change to a building's
+# looks never rebuilds the engine's library (AGENTS.md: reuse unchanged Windows engine builds).
+[package]
+name = "mason_gd"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = { version = "=0.5.6", features = ["experimental-threads"] }
+mason = { path = ".." }
+
+[profile.release]
+opt-level = 3
+strip = true

@@ -30,49 +30,37 @@ fn asset(c: &str) -> AssetClass { AssetClass::from_js(c).expect("class") }
 
 /// mixOf: the building's shares by use; a land or a house lets none.
 pub fn mix_of(rec: &ParcelRecord) -> Vec<(String, f64)> {
-    if let Some(m) = &rec.mix { return m.0.iter().map(|(k, v)| (k.clone(), v.0)).collect(); }
-    match rec.class {
-        AssetClass::Land | AssetClass::House => Vec::new(),
-        c => vec![(c.as_str().to_string(), 1.0)],
-    }
-}
-/// mixOf read in place, for what only walks it: every rent, occupancy and value does, several times a lot.
-pub(super) fn each_use<'a>(rec: &'a ParcelRecord, mut f: impl FnMut(&'a str, f64)) {
-    match (&rec.mix, rec.class) {
-        (Some(m), _) => for (k, v) in &m.0 { f(k, v.0) },
-        (None, AssetClass::Land | AssetClass::House) => {}
-        (None, c) => f(c.as_str(), 1.0),
-    }
-}
-/// A use's share of the mix (none, or null: 0).
-pub(super) fn use_share(rec: &ParcelRecord, k: &str) -> f64 {
-    match (&rec.mix, rec.class) {
-        (Some(m), _) => match m.0.iter().find(|(x, _)| x == k) { Some((_, v)) if !v.0.is_nan() => v.0, _ => 0.0 },
-        (None, AssetClass::Land | AssetClass::House) => 0.0,
-        (None, c) => if c.as_str() == k { 1.0 } else { 0.0 },
-    }
-}
-/// useSf: the gross feet of one use.
-pub fn use_sf(rec: &ParcelRecord, use_: &str) -> f64 {
-    let a = if truthy(rec.bldgArea.0) { rec.bldgArea.0 } else { 0.0 };
-    a * use_share(rec, use_)
-}
-/// uses: the building's uses, biggest share first (an insertion sort, ties in the mix's order).
-pub fn uses(rec: &ParcelRecord) -> Vec<String> { uses_in(rec).into_iter().map(String::from).collect() }
-/// uses, by name in place.
-pub(super) fn uses_in(rec: &ParcelRecord) -> Vec<&str> {
-    let mut out: Vec<&str> = Vec::with_capacity(4);
-    each_use(rec, |k, v| {
-        let v = if v.is_nan() { 0.0 } else { v };
-        let mut j = out.len();
-        out.push(k);
-        while j > 0 && v - use_share(rec, out[j - 1]) > 0.0 { out[j] = out[j - 1]; j -= 1; }
-        out[j] = k;
-    });
+    let mut out = Vec::new();
+    each_use(rec, |k, v| out.push((k.to_string(), v)));
     out
 }
+/// Each entry of mixOf in its order, read where it stands (no copy of the keys).
+pub fn each_use<'a>(rec: &'a ParcelRecord, mut f: impl FnMut(&'a str, f64)) {
+    if let Some(m) = &rec.mix { for (k, v) in &m.0 { f(k, v.0); } return; }
+    match rec.class { AssetClass::Land | AssetClass::House => {} c => f(c.as_str(), 1.0) }
+}
+/// One use's share of mixOf (`?? 0`, a null too).
+pub(super) fn share_of(rec: &ParcelRecord, k: &str) -> f64 { Building::of(rec).share(k) }
+/// useSf: the gross feet of one use.
+pub fn use_sf(rec: &ParcelRecord, use_: &str) -> f64 { Building::of(rec).use_sf(use_) }
+/// uses: the building's uses, biggest share first (an insertion sort, ties in the mix's order).
+pub fn uses(rec: &ParcelRecord) -> Vec<String> { uses_ref(rec).into_iter().map(String::from).collect() }
+/// `uses`, the names lent from the record (each carried with its share, a null's 0, while they are sorted).
+pub fn uses_ref(rec: &ParcelRecord) -> Vec<&str> {
+    let mut m: Vec<(&str, f64)> = Vec::new();
+    each_use(rec, |k, v| {
+        let v = if v.is_nan() { 0.0 } else { v };
+        let mut j = m.len();
+        m.push((k, v));
+        while j > 0 && v - m[j - 1].1 > 0.0 { m[j] = m[j - 1]; j -= 1; }
+        m[j] = (k, v);
+    });
+    m.into_iter().map(|x| x.0).collect()
+}
 /// commercialShare.
-pub fn commercial_share(rec: &ParcelRecord) -> f64 { use_share(rec, "office") + use_share(rec, "retail") + use_share(rec, "industrial") }
+pub fn commercial_share(rec: &ParcelRecord) -> f64 {
+    share_of(rec, "office") + share_of(rec, "retail") + share_of(rec, "industrial")
+}
 /// leasing.ts isCommercial: a building with named tenants in it.
 pub fn is_commercial(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && commercial_share(rec) > 0.02 }
 pub fn is_commercial_use(u: &str) -> bool { u == "office" || u == "retail" || u == "industrial" }
@@ -90,19 +78,44 @@ fn vertical_core_sf(plate: f64, floors: Option<f64>) -> f64 {
 pub fn core_loss(plate: f64, floors: Option<f64>) -> f64 { 0.07 + vertical_core_sf(plate, floors) / max(400.0, plate) }
 /// rentableRatio.
 pub fn rentable_ratio(plate: f64, floors: Option<f64>) -> f64 { clamp(1.0 - core_loss(plate, floors), 0.72, 0.92) }
-fn floors_of(rec: &ParcelRecord) -> f64 { max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 }) }
 /// plateOf.
-pub fn plate_of(rec: &ParcelRecord) -> f64 {
-    if !truthy(rec.bldgArea.0) || !truthy(rec.floors.0) { return T::REF_PLATE_SF; }
-    rec.bldgArea.0 / max(1.0, rec.floors.0)
-}
+pub fn plate_of(rec: &ParcelRecord) -> f64 { Building::of(rec).plate() }
+/// The share of a building that can be let: what it was measured at when it was built (ParcelRecord.net), else the old rule.
+pub fn net_share(rec: &ParcelRecord) -> f64 { Building::of(rec).net_share() }
 /// rentableSf.
 pub fn rentable_sf(rec: &ParcelRecord) -> f64 {
     if !truthy(rec.bldgArea.0) { return 0.0; }
-    rec.bldgArea.0 * rentable_ratio(plate_of(rec), Some(floors_of(rec)))
+    rec.bldgArea.0 * net_share(rec)
 }
 /// useRentableSf.
-pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * rentable_ratio(plate_of(rec), Some(floors_of(rec))) }
+pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { Building::of(rec).use_rentable_sf(use_) }
+
+/// What stands on a lot, as its feet are read: lent by a record, or by the table and what was built since (`standing`),
+/// with no record made of the two.
+#[derive(Clone, Copy)]
+pub(super) struct Building<'a> { pub class: AssetClass, pub area: f64, floors: f64, mix: Option<&'a JsMap<JsNum>>, net: Option<JsNum> }
+impl<'a> Building<'a> {
+    fn of(rec: &'a ParcelRecord) -> Building<'a> { Building { class: rec.class, area: rec.bldgArea.0, floors: rec.floors.0, mix: rec.mix.as_ref(), net: rec.net } }
+    /// What stands on the table's lot now, as resolve_rec_only's record has it.
+    pub(super) fn standing(s: &'a GameState, rec: &'a ParcelRecord) -> Building<'a> {
+        match s.built.get(&rec.bbl) {
+            Some(b) => Building { class: asset(b.class.as_str()), area: b.bldgArea.0, floors: b.floors.0, mix: b.mix.as_ref(), net: b.net },
+            None => Building::of(rec),
+        }
+    }
+    fn share(&self, k: &str) -> f64 {
+        let v = match (self.mix, self.class) {
+            (Some(m), _) => m.0.iter().find(|(x, _)| x == k).map(|(_, v)| v.0),
+            (None, AssetClass::Land | AssetClass::House) => None,
+            (None, c) => (c.as_str() == k).then_some(1.0),
+        };
+        v.filter(|v| !v.is_nan()).unwrap_or(0.0)
+    }
+    fn use_sf(&self, use_: &str) -> f64 { (if truthy(self.area) { self.area } else { 0.0 }) * self.share(use_) }
+    fn plate(&self) -> f64 { if !truthy(self.area) || !truthy(self.floors) { T::REF_PLATE_SF } else { self.area / max(1.0, self.floors) } }
+    fn net_share(&self) -> f64 { self.net.map_or_else(|| rentable_ratio(self.plate(), Some(max(1.0, if truthy(self.floors) { self.floors } else { 1.0 }))), |n| n.0) }
+    pub(super) fn use_rentable_sf(&self, use_: &str) -> f64 { self.use_sf(use_) * self.net_share() }
+}
 
 // ── the plates (plates.ts) ──────────────────────────────────────────────
 
@@ -113,7 +126,7 @@ pub struct PlateStack { #[serde(rename = "use")] pub use_: String, pub plate_sf:
 /// stacksOf: the commercial uses stacked, retail at grade, then industrial, then office.
 pub fn stacks_of(rec: &ParcelRecord) -> Vec<PlateStack> {
     let total_floors = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
-    let weights: Vec<(&str, f64)> = uses_in(rec).into_iter().filter(|u| is_commercial_use(u))
+    let weights: Vec<(&str, f64)> = uses_ref(rec).into_iter().filter(|u| is_commercial_use(u))
         .map(|u| (u, use_rentable_sf(rec, u))).filter(|(_, sf)| *sf > 0.0).collect();
     let comm_sf = weights.iter().fold(0.0, |a, w| a + w.1);
     if !(comm_sf > 0.0) { return Vec::new(); }
@@ -199,16 +212,18 @@ pub fn spec_of_grades(g: &crate::state::types::BuildGrades) -> f64 {
     a
 }
 
-/// resolveBase: what stands on the lot now, its zoning and its live demand.
+/// resolveBase: what stands on the lot now, its zoning, its live demand and what its land has been priced at (apprmonth.rs).
 fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
+    let mut r = resolve_standing(s, rec);
+    r.landKept = s.landKept.as_ref().and_then(|k| k.get(&rec.bbl)).copied();
+    r
+}
+fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let bbl = rec.bbl.as_str();
     let b = s.built.get(bbl);
     let adj = or(s.landAdj.get(bbl), 0.0);
     let dd = or(s.blockD.get(&rec.block), 0.0);
-    let zx = or(s.zoneAdj.as_ref().and_then(|z| z.get(&rec.district)), 1.0);
-    let vr = or(s.variance.as_ref().and_then(|v| v.get(bbl)), 0.0);
     let marked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some());
-    let zu = s.zoneUse.as_ref().and_then(|z| z.get(bbl)).filter(|z| !z.is_empty());
     // specOf[bbl] ?? b.buildSpec: a null in specOf falls through, a null buildSpec is kept (null)
     // gradesOf[bbl] (phase 5): the grades' cost-weighted mean (value.ts specOfGrades) before specOf and built
     let grades = s.gradesOf.as_ref().and_then(|x| x.get(bbl));
@@ -219,18 +234,13 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
             _ => b.and_then(|b| b.buildSpec).map(|v| v.0),
         },
     };
-    if b.is_none() && !truthy(adj) && !truthy(dd) && zx == 1.0 && !truthy(vr) && !marked && zu.is_none() && spec.is_none() { return rec.clone(); }
+    if b.is_none() && !truthy(adj) && !truthy(dd) && !marked && spec.is_none() { return rec.clone(); }
     let mut out = rec.clone();
     if let Some(sp) = spec { out.buildSpec = Some(JsNum(sp)); }
     if let Some(g) = grades { out.grades = Some(g.clone()); }
-    if let Some(z) = zu { out.zoneDist = z.clone(); }
     if marked {
         let built_far = if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 };
-        out.farMaxComm = JsNum(min(rec.farMaxComm.0, built_far));
-        out.farMaxRes = JsNum(min(rec.farMaxRes.0, built_far));
-    } else if zx != 1.0 || truthy(vr) {
-        out.farMaxComm = JsNum(fixed(rec.farMaxComm.0 * zx + vr, 2));
-        out.farMaxRes = JsNum(fixed(rec.farMaxRes.0 * zx + vr, 2));
+        out.frozenFar = Some(JsNum(built_far));
     }
     if truthy(adj) { out.landPsf = JsNum(rec.landPsf.0 * adj); }
     if truthy(dd) {
@@ -243,6 +253,7 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
         out.bldgArea = b.bldgArea; out.floors = b.floors; out.yearBuilt = b.yearBuilt;
         out.mix = b.mix.clone();
         out.suites = b.suites.clone();
+        out.net = b.net;
         let res = use_rentable_sf(&out, "multifamily");
         out.unitsRes = JsNum(if res > 0.0 { max(1.0, round(res / typical_suite_sf(&out, "multifamily"))) } else { 0.0 });
         if let Some(p) = b.product.as_ref().filter(|p| !p.is_empty()) { out.product = Some(p.clone()); }
@@ -251,32 +262,36 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     out
 }
 
+/// What a resolved record's class is, without resolving it.
+pub(super) fn class_now(s: &GameState, rec: &ParcelRecord) -> AssetClass { s.built.get(&rec.bbl).map_or(rec.class, |b| asset(b.class.as_str())) }
 /// resolveRecOnly (resolveRecBare): the record without its stamps, a merged site assembled.
-pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str) -> Option<ParcelRecord> {
+pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str) -> Option<ParcelRecord> { resolve_only_on(parcels, s, s.merged.as_ref(), bbl) }
+/// resolve_rec_only with the lots merged as `merged` has them.
+fn resolve_only_on(parcels: &JsMap<ParcelRecord>, s: &GameState, merged: Option<&JsMap<String>>, bbl: &str) -> Option<ParcelRecord> {
     let rec = parcels.get(bbl)?;
-    if let Some(m) = &s.merged {
+    if let Some(m) = merged {
         if m.get(bbl).is_some_and(|p| !p.is_empty()) {
             let mut r = resolve_base(s, rec);
             r.lotArea = JsNum(0.0); r.farMaxComm = JsNum(0.0); r.farMaxRes = JsNum(0.0);
             return Some(r);
         }
-        let kids: Vec<&str> = m.0.iter().filter(|(_, p)| p == bbl).map(|(c, _)| c.as_str()).collect();
-        if !kids.is_empty() {
-            let mut pieces: Vec<&ParcelRecord> = vec![rec];
-            for c in kids { if let Some(p) = parcels.get(c) { pieces.push(p); } }
+        let pieces = pieces_of(parcels, m, bbl, rec);
+        if !pieces.is_empty() {
             let mut dm = 0.0;
             for p in &pieces { if p.demandScore.0 > dm { dm = p.demandScore.0; } }
             let fm = 0.6 + 0.9 * dm / 100.0;
-            let (mut area, mut psf, mut comm, mut res) = (0.0, 0.0, 0.0, 0.0);
+            let (mut psf, mut comm, mut res) = (0.0, 0.0, 0.0);
             for c in &pieces {
                 let a = if c.lotArea.0.is_nan() { 0.0 } else { c.lotArea.0 };
-                area += a;
                 psf += a * c.landPsf.0 * fm / (0.6 + 0.9 * c.demandScore.0 / 100.0);
                 comm += a * c.farMaxComm.0;
                 res += a * c.farMaxRes.0;
             }
+            let area = area_of(&pieces);
             if area > rec.lotArea.0 {
                 let mut site = rec.clone();
+                // (joined along the street: as deep as the lead lot, and as wide as that leaves)
+                if let Some(d) = rec.lotDepth.filter(|d| d.0 > 0.0) { site.lotFront = Some(JsNum(area / d.0)); }
                 site.lotArea = JsNum(area); site.landPsf = JsNum(psf / max(1.0, area)); site.demandScore = JsNum(dm);
                 site.farMaxComm = JsNum(comm / max(1.0, area)); site.farMaxRes = JsNum(res / max(1.0, area));
                 return Some(resolve_base(s, &site));
@@ -285,17 +300,44 @@ pub fn resolve_rec_only(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str)
     }
     Some(resolve_base(s, rec))
 }
+/// The lot and the lots folded into it (none, where none are).
+fn pieces_of<'a>(parcels: &'a JsMap<ParcelRecord>, merged: &JsMap<String>, bbl: &str, rec: &'a ParcelRecord) -> Vec<&'a ParcelRecord> {
+    let mut kids = merged.0.iter().filter(|(_, p)| p == bbl).filter_map(|(c, _)| parcels.get(c)).peekable();
+    if kids.peek().is_none() { return Vec::new(); }
+    std::iter::once(rec).chain(kids).collect()
+}
+fn area_of(pieces: &[&ParcelRecord]) -> f64 { pieces.iter().fold(0.0, |t, c| t + if c.lotArea.0.is_nan() { 0.0 } else { c.lotArea.0 }) }
+/// The ground resolve_rec_only's record of the lot has, with no record made.
+pub(super) fn lot_area_now(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str, rec: &ParcelRecord) -> f64 {
+    let Some(m) = s.merged.as_ref().filter(|m| !m.is_empty()) else { return rec.lotArea.0 };
+    if m.get(bbl).is_some_and(|p| !p.is_empty()) { return 0.0; }
+    let pieces = pieces_of(parcels, m, bbl, rec);
+    if pieces.is_empty() { rec.lotArea.0 } else { max(area_of(&pieces), rec.lotArea.0) }
+}
+/// lot_area_now with the lot's front: a site joined of several lots is as wide as its ground over the lead lot's depth.
+pub(super) fn ground_now(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str, rec: &ParcelRecord) -> (f64, Option<JsNum>) {
+    let area = lot_area_now(parcels, s, bbl, rec);
+    let front = match rec.lotDepth { Some(d) if d.0 > 0.0 && area > rec.lotArea.0 => Some(JsNum(area / d.0)), _ => rec.lotFront };
+    debug_assert!(resolve_rec_only(parcels, s, bbl).is_some_and(|r| r.lotArea.0.to_bits() == area.to_bits() && r.lotFront == front && r.lotDepth == rec.lotDepth));
+    (area, front)
+}
 
 // ── the table's geometry (value.ts blockGeo, drawGrid, GROUND_MEAN) ─────
 
 struct Geo {
-    /// the blocks in first-seen order, each with its lots
-    by_block: Vec<(String, Vec<String>)>,
+    /// the table's lots, in its order
+    names: Arc<Vec<String>>,
+    /// the blocks in first-seen order, each with its lots by their place in the table
+    by_block: Vec<(String, Vec<u32>)>,
     block_ix: HashMap<String, usize>,
     /// each block's neighbours within COMP_RADIUS_M and their weights (itself first, at 1)
     neigh: Vec<Vec<(usize, f64)>>,
     /// the lot-area-weighted mean of groundRaw (siteGroundMult)
     ground_mean: f64,
+    /// each lot's shore distance and its siteGroundMult, in the table's order
+    ground: Vec<(Option<JsNum>, f64)>,
+    /// the districts in string order, each with its lots by their place in the table
+    districts: Arc<Vec<(String, Vec<u32>)>>,
     /// the trade-area grid's bounds: every deed with a centroid, in table order
     lon0: f64, lon1: f64, lat0: f64, lat1: f64,
 }
@@ -309,13 +351,13 @@ fn ground_raw(shore: Option<&JsNum>) -> f64 {
 
 fn geo(parcels: &JsMap<ParcelRecord>) -> Arc<Geo> {
     if let Some(g) = GEO.with(|g| g.borrow().clone()) { return g; }
-    let mut by_block: Vec<(String, Vec<String>)> = Vec::new();
+    let mut by_block: Vec<(String, Vec<u32>)> = Vec::new();
     let mut block_ix: HashMap<String, usize> = HashMap::new();
     let mut acc: Vec<[f64; 3]> = Vec::new();
-    for (bbl, p) in &parcels.0 {
+    for (at, (_, p)) in parcels.0.iter().enumerate() {
         if p.block.is_empty() { continue; }
         let i = *block_ix.entry(p.block.clone()).or_insert_with(|| { by_block.push((p.block.clone(), Vec::new())); acc.push([0.0; 3]); by_block.len() - 1 });
-        by_block[i].1.push(bbl.clone());
+        by_block[i].1.push(at as u32);
         let c = p.centroid;
         acc[i][0] += c.0.0; acc[i][1] += c.1.0; acc[i][2] += 1.0;
     }
@@ -343,26 +385,45 @@ fn geo(parcels: &JsMap<ParcelRecord>) -> Arc<Geo> {
         if c.0.0 < lon0 { lon0 = c.0.0; } if c.0.0 > lon1 { lon1 = c.0.0; }
         if c.1.0 < lat0 { lat0 = c.1.0; } if c.1.0 > lat1 { lat1 = c.1.0; }
     }
-    let g = Arc::new(Geo { by_block, block_ix, neigh, ground_mean: if w > 0.0 { x / w } else { 1.0 }, lon0, lon1, lat0, lat1 });
+    let ground_mean = if w > 0.0 { x / w } else { 1.0 };
+    let ground = parcels.0.iter().map(|(_, p)| (p.shoreM, ground_raw(p.shoreM.as_ref()) / ground_mean)).collect();
+    let districts = Arc::new(by_district(parcels.0.iter().map(|(_, p)| p.district.as_str())));
+    let g = Arc::new(Geo { names: Arc::new(parcels.keys().map(String::from).collect()), by_block, block_ix, neigh, ground_mean, ground, districts, lon0, lon1, lat0, lat1 });
     GEO.with(|c| *c.borrow_mut() = Some(g.clone()));
     g
 }
 
+/// A list's places by the district of each, in string order, each district's in the list's order.
+pub(super) fn by_district<'a>(of: impl Iterator<Item = &'a str>) -> Vec<(String, Vec<u32>)> {
+    let mut by: Vec<(String, Vec<u32>)> = Vec::new();
+    for (at, d) in of.enumerate() {
+        let i = by.iter().position(|(x, _)| x == d).unwrap_or_else(|| { by.push((d.to_string(), Vec::new())); by.len() - 1 });
+        by[i].1.push(at as u32);
+    }
+    by.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+    by
+}
+/// by_district of `town_lots`.
+pub(super) fn town_districts(parcels: &JsMap<ParcelRecord>) -> Arc<Vec<(String, Vec<u32>)>> { geo(parcels).districts.clone() }
+/// Every lot in the table, in its order.
+pub(super) fn town_lots(parcels: &JsMap<ParcelRecord>) -> Arc<Vec<String>> { geo(parcels).names.clone() }
 /// siteGroundMult: the lot's ground against the town's typical site.
 pub fn site_ground_mult(parcels: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
     let g = geo(parcels);
-    ground_raw(parcels.get(bbl).and_then(|p| p.shoreM.as_ref())) / g.ground_mean
+    let at = parcels.position(bbl);
+    let shore = at.and_then(|i| parcels.0[i].1.shoreM);
+    match at.and_then(|i| g.ground.get(i)) { Some((x, mult)) if *x == shore => *mult, _ => ground_raw(shore.as_ref()) / g.ground_mean }
 }
 
 /// townMaturity.
 pub fn town_maturity(s: &GameState) -> f64 { min(1.0, max(0.0, s.month.0) / 780.0) }
 
 /// The tallest standing building on one block (value.ts blockTopFloors).
-fn block_top_floors(s: &GameState, parcels: &JsMap<ParcelRecord>, lots: &[String]) -> f64 {
+fn block_top_floors(s: &GameState, merged: Option<&JsMap<String>>, parcels: &JsMap<ParcelRecord>, lots: &[u32]) -> f64 {
     let mut top = 0.0;
-    for bbl in lots {
-        let Some(rec) = parcels.get(bbl) else { continue };
-        let merged = s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some_and(|p| !p.is_empty()));
+    for &at in lots {
+        let (bbl, rec) = &parcels.0[at as usize];
+        let merged = merged.is_some_and(|m| m.get(bbl).is_some_and(|p| !p.is_empty()));
         let d = if merged { None } else { s.built.get(bbl) };
         let (land, floors) = match d { Some(d) => (d.class.as_str() == "land", d.floors.0), None => (rec.class == AssetClass::Land, rec.floors.0) };
         if land || !(floors > 0.0) { continue; }
@@ -371,16 +432,17 @@ fn block_top_floors(s: &GameState, parcels: &JsMap<ParcelRecord>, lots: &[String
     top
 }
 /// blockDatumFloors / corniceDatum: the best distance-adjusted height near the block.
-pub fn cornice_datum(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
+pub fn cornice_datum(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 { cornice_datum_on(s, s.merged.as_ref(), parcels, block) }
+fn cornice_datum_on(s: &GameState, merged: Option<&JsMap<String>>, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
     // value.ts corniceDatum: memoised per state object for the month (the held state's: month/heldviews.rs)
-    super::heldviews::cornice(s, block, || cornice_datum_now(s, parcels, block))
+    super::heldviews::cornice(s, block, || cornice_datum_now(s, merged, parcels, block))
 }
-fn cornice_datum_now(s: &GameState, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
+fn cornice_datum_now(s: &GameState, merged: Option<&JsMap<String>>, parcels: &JsMap<ParcelRecord>, block: &str) -> f64 {
     let g = geo(parcels);
     let mut datum = 0.0;
     match g.block_ix.get(block) {
         Some(&i) => for &(b, w) in &g.neigh[i] {
-            let adjusted = block_top_floors(s, parcels, &g.by_block[b].1) * w;
+            let adjusted = block_top_floors(s, merged, parcels, &g.by_block[b].1) * w;
             if adjusted > datum { datum = adjusted; }
         },
         None => {}
@@ -393,7 +455,7 @@ pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f
     let g = geo(parcels);
     let mut out = Vec::new();
     match g.block_ix.get(block) {
-        Some(&i) => for &(b, w) in &g.neigh[i] { for bbl in &g.by_block[b].1 { out.push((bbl.clone(), w)); } },
+        Some(&i) => for &(b, w) in &g.neigh[i] { for &at in &g.by_block[b].1 { out.push((parcels.0[at as usize].0.clone(), w)); } },
         None => {}
     }
     out
@@ -476,9 +538,11 @@ pub fn trade_area_demand(snap: &mut TownSnap, parcels: &JsMap<ParcelRecord>, bbl
 
 /// resolveRec: the record stamped with the cornice datum, the town's maturity, its site's cost
 /// draw and, on a lot big enough to carry a centre, its anchor's trade-area draw.
-pub fn resolve_rec(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
-    let mut r = resolve_rec_only(parcels, s, bbl)?;
-    r.cornice = Some(JsNum(cornice_datum(s, parcels, &r.block)));
+pub fn resolve_rec(parcels: &JsMap<ParcelRecord>, s: &GameState, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> { resolve_rec_on(parcels, s, s.merged.as_ref(), snap, bbl) }
+/// resolve_rec with the lots merged as `merged` has them: a site as it would stand assembled, `s` left as it is.
+pub(super) fn resolve_rec_on(parcels: &JsMap<ParcelRecord>, s: &GameState, merged: Option<&JsMap<String>>, snap: &mut TownSnap, bbl: &str) -> Option<ParcelRecord> {
+    let mut r = resolve_only_on(parcels, s, merged, bbl)?;
+    r.cornice = Some(JsNum(cornice_datum_on(s, merged, parcels, &r.block)));
     r.maturity = Some(JsNum(town_maturity(s)));
     r.siteAt = Some(ParcelRecordSiteAt { m: s.month, seed: s.seed, ground: Some(JsNum(site_ground_mult(parcels, bbl))) });
     if r.class == AssetClass::Land && r.lotArea.0 >= T::ANCHORED_LOT_MIN_SF && !(r.bldgArea.0 > 0.0) {

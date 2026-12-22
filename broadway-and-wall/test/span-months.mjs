@@ -1,10 +1,10 @@
 // A YEAR CLICK PLAYS THE SAME MONTHS AS TWELVE MONTH CLICKS.
 //
-//   pnpm engine && node test/span-months.mjs     (SEEDS=550991,12007 MONTHS=24 by default)
+//   node test/span-months.mjs     (SEEDS=550991,12007 MONTHS=24 by default)
 //
-// A Year or Skip click (sim.ts advanceUntilAttention) ticks ONE copy of the
-// state in place, month after month; a Month click (advanceMonth) ticks a
-// fresh copy each month. A view kept on the state object for longer than its
+// A Year or Skip click (state/nativeMonth.ts nativeSpan) ticks ONE held state
+// in place, month after month; a Month click (advanceMonth) ticks a fresh
+// copy each month. A view kept on the state object for longer than its
 // month is read by the in-place run only (competitor rebuild step 6.01).
 // Three were: the plan library's conversion schemes (plans.ts REUSE_MEMO,
 // never dropped, so a span priced every conversion on the scheme of the
@@ -21,13 +21,12 @@
 //
 // STANDING FACT: no playtest in this repo is based on Manhattan. Every
 // harness run and number here is a GENERATED city.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 

@@ -1,3 +1,4 @@
+import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
@@ -11,19 +12,20 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/iface/gen/value";
 import { ordinal } from "@/iface/gen/standing";
-import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
+import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
-import { loiSigningCash, exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
+import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { portfolioQuote, portfolioSettlement } from "@/iface/gen/portfolio";
-import { fundableNow, locAvailable } from "@/iface/gen/credit";
-import { usd, pctSigned } from "@/ui/format";
+import { fundableNow, locRate } from "@/iface/gen/credit";
+import { deedDebtService } from "@/ui/deedMarks";
+import { usd } from "@/ui/format";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, PortfolioBidActions } from "@/ui/panels/PortfolioPage";
-import { apMid, NWChart, Big, Row } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiTermsGrid, loiMarketPsf } from "@/ui/panels/LoiNegotiate";
-import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
+import { apMid, devUseLabel, NWChart, Big, Row } from "@/ui/panels/shared";
+import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
-import { leasingDeskName, loiRead, saleOfferRead, workoutRead } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, workoutRead } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
@@ -51,120 +53,120 @@ const LOI_USE_WORD: Record<string, string> = { office: "Office", retail: "Retail
  * default letter arrives long before the filing, and most of what happens next
  * is decided in that window.
  *
- * It fires ONCE per building per stage. Dismissing it is free — the file is on
- * the property page and in the attention list either way — and the popup
- * opt-out is honoured, because a player who has turned cards off has said what
- * they want.
+ * It fires once per building when the lender gives notice and once when it
+ * files. Closing it is free: the choices stay on the building's page and in the
+ * attention list. An extension you just agreed is not news and raises no card.
+ * It is not on the pop-up switch: a lender about to take a building is the one
+ * card nobody turned pop-ups off to miss.
  */
-function workoutAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOff: boolean): boolean {
-  if (!g || g.gameOver || popupsOff) return false;
-  return Object.keys(g.workouts ?? {}).length > 0;
+const noticeKey = (w: Workout) => `default:${w.bbl}:${w.startM}:${w.stage}`;
+/** The default notice waiting to be read, the nearest date first. */
+function noticesWaiting(g: GameState | null, seen: string[]): Workout[] {
+  if (!g || g.gameOver) return [];
+  return Object.values(g.workouts ?? {})
+    .filter((w) => w.stage !== "forbearance" && !seen.includes(noticeKey(w))
+      && !!g.holdings[w.bbl] && !!defaultedLoan(w, g.holdings[w.bbl]))
+    .sort((a, b) => (a.saleM ?? a.decideM) - (b.saleM ?? b.decideM));
 }
 
 export function DefaultNoticeModal() {
   // Idle: do not subscribe to full `game` — walking the book for "rest of CF"
   // on every Advance was one of the click-lag culprits.
-  const awake = useStore((s) => workoutAwake(s.game, s.popupsOff));
-  const [seen, setSeen] = useState<Record<string, boolean>>({});
+  const awake = useStore((s) => noticesWaiting(s.game, s.cardSeen).length > 0);
   if (!awake) return null;
-  return <DefaultNoticeBody seen={seen} setSeen={setSeen} />;
+  return <DefaultNoticeBody />;
 }
 
-function DefaultNoticeBody({
-  seen, setSeen,
-}: {
-  seen: Record<string, boolean>;
-  setSeen: (s: Record<string, boolean>) => void;
-}) {
+function DefaultNoticeBody() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const setPage = useStore((s) => s.setPage);
   const select = useStore((s) => s.select);
   const focus = useStore((s) => s.focus);
-  const { serviceWorkout } = useStore.getState();
-  if (!parcels || game.gameOver) return null;
-  const open = Object.values(game.workouts ?? {})
-    .filter((w) => !seen[`${w.bbl}:${w.stage}`])
-    .sort((a, b) => (a.saleM ?? a.decideM) - (b.saleM ?? b.decideM))[0];
-  if (!open) return null;
-  const rec = resolveRec(parcels, game, open.bbl);
+  const seen = useStore((s) => s.cardSeen);
+  const { serviceWorkout, cureDefault, markCardSeen } = useStore.getState();
+  const waiting = noticesWaiting(game, seen);
+  const open = waiting[0];
+  if (!parcels || !open) return null;
   const h = game.holdings[open.bbl];
-  if (!rec || !h?.loan) return null;
+  const loan = defaultedLoan(open, h)!;
 
   const filed = open.stage === "foreclosure";
   const deadline = open.saleM ?? open.decideM;
   const monthsLeft = Math.max(0, deadline - game.month);
   const value = ownedHoldingValue(game, parcels, h);
-  const equity = value - open.cure;
-  const monthly = Math.round(h.loan.monthlyPmt * 1.15);
-  const allowLoc = open.cause !== "covenant";
-  const liquidity = Math.max(0, Math.floor(game.cash)) + (allowLoc ? locAvailable(game, parcels) : 0);
-  const couponOk = !filed && fundableNow(game, parcels) >= h.loan.monthlyPmt;
-  // What the REST of the book throws off, which is the whole question the
-  // owner asked: can the other buildings carry this one while you sell it?
-  const otherCF = Object.values(game.holdings)
-    .filter((x) => x.bbl !== open.bbl)
-    .reduce((a, x) => a + ownedMonthlyNoi(game, parcels, x), 0);
-  const dismiss = () => setSeen({ ...seen, [`${open.bbl}:${open.stage}`]: true });
+  const owed = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
+  const equity = value - owed;
+  // what the engine charges a month to a borrower who keeps paying (service_workout)
+  const monthly = Math.round(loan.monthlyPmt * 1.15);
+  const have = fundableNow(game, parcels);
+  const canPay = have >= open.cure;
+  // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
+  const waits = have >= loan.monthlyPmt;
+  const payOff = open.cause === "balloon";
+  // Can the other buildings carry this loan while you sell it? What they earn
+  // after their own loans and the line's interest, not before.
+  const others = Object.keys(game.holdings).filter((b) => b !== open.bbl)
+    .reduce((a, b) => a + ownedMonthlyNoi(game, parcels, game.holdings[b]) - deedDebtService(game, parcels, b).dsMo, 0)
+    - ((game.loc?.balance ?? 0) * locRate(game)) / 100 / 12;
+  const dismiss = () => markCardSeen(noticeKey(open));
+  const address = resolveRec(parcels, game, open.bbl)?.address ?? open.bbl;
+  const why = open.cause === "balloon" ? "The loan came due and was not repaid"
+    : open.cause === "covenant" ? "The loan's terms were broken (covenant breach)" : "Loan payments were missed";
 
   return (
-    <div
-      className="modal-backdrop modal-layer-default"
-      data-queue={Object.values(game.workouts ?? {}).filter((w) => !seen[`${w.bbl}:${w.stage}`]).length}
-    >
+    <div className="modal-backdrop modal-layer-default" data-queue={waiting.length}>
       <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 660 }}>
         <div className="modal-kicker">{open.lender} · {monthLabel(game.month)}</div>
         <div className="modal-title">
-          {filed ? `Foreclosure filed · ${rec.address}` : `Notice of default · ${rec.address}`}
+          {filed ? `Foreclosure filed · ${address}` : `Notice of default · ${address}`}
         </div>
         <div className="modal-sub">
           {filed
-            ? `Auction ${monthLabel(deadline)} · options: full arrears, deed in lieu, or auction`
-            : `${open.cause === "balloon" ? "Matured, no takeout"
-                 : open.cause === "covenant" ? "Covenant breach"
-                 : couponOk ? "Late payments" : "Payments stopped"} · ${couponOk
-                 ? "coupon current, no filing while paid"
-                 : `can file in ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}`}`}
+            ? `The lender auctions the building in ${monthLabel(deadline)}. Until then: pay in full, sell it, or hand it back.`
+            : `${why}. ${waits ? "No foreclosure while you can make its monthly payment."
+                : `The lender can start foreclosure in ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}.`}`}
         </div>
         <div className="grid" style={{ marginTop: 10 }}>
-          <Row k="Cure" v={usd(open.cure)} strong />
-          <Row k="Value" v={usd(value)} />
-          <Row k={equity >= 0 ? "Equity" : "Underwater by"} v={usd(Math.abs(equity))} bad={equity < 0} />
-          <Row k={allowLoc ? "Liquidity (cash + line)" : "Cash on hand"} v={usd(liquidity)} bad={liquidity < open.cure} />
-          <Row k="Rest of book NOI" v={`${usd(otherCF)} / mo`} />
-          <Row k="Default-rate payment" v={`${usd(monthly)} / mo`}
-               bad={monthly > otherCF} />
+          <Row k={payOff ? "To pay off the loan" : "To clear the default"} v={usd(open.cure)} strong
+            title={payOff ? "The whole balance and the lender's costs." : open.cause === "covenant" ? "Paid off the balance, so the loan meets its terms again." : "The missed payments and the lender's costs. The loan then goes on as before."} />
+          <Row k="Cash and line of credit" v={usd(have)} bad={!canPay} />
+          <Row k="Balance owed" v={usd(owed)} title={h.mezz ? "The mortgage and the mezzanine loan behind it." : undefined} />
+          <Row k="Appraised value" v={usd(value)} />
+          <Row k={equity >= 0 ? "Your equity" : "Owed above value"} v={usd(Math.abs(equity))} bad={equity < 0}
+            title="Appraised value less the balance owed." />
+          <Row k="Monthly payment in default" v={`${usd(monthly)} / mo`} bad={waits && others < monthly}
+            title="The normal payment and 15% on top, for as long as the loan is in default." />
+          <Row k="Other buildings after loans" v={`${usd(others)} / mo`} bad={others < monthly}
+            title="What your other buildings earn in a month, less their own loan payments and the interest on your line of credit." />
         </div>
-        {!filed && otherCF > monthly && (
-          <div className="hint" style={{ marginTop: 8 }}>
-            Rest of book covers the payment {(otherCF / Math.max(1, monthly)).toFixed(1)}×
-          </div>
+        {!filed && others > monthly && (
+          <div className="hint" style={{ marginTop: 8 }}>Your other buildings earn enough to make this payment.</div>
         )}
         {(() => {
           const read = workoutRead(game, parcels, open, h);
           return read ? (
             <div className="advisor-line">
-              {read} <span className="advisor-desk">· Workout desk</span>
+              {read} <span className="advisor-desk">· Your loans team</span>
             </div>
           ) : null;
         })()}
         <div className="btn-row" style={{ marginTop: 12, flexWrap: "wrap" }}>
+          <button className={"btn" + (canPay ? " btn-primary" : "")} disabled={!canPay}
+            title={canPay ? undefined : `You have ${usd(have)}`} onClick={() => cureDefault(open.bbl)}>
+            {payOff ? `Pay off loan · ${usd(open.cure)}` : `Pay ${usd(open.cure)} and clear it`}
+          </button>
           {!filed && !open.servicing && (
-            /* The card's primary used to be this button even when the advisor
-               line beneath it said the coupon was not fundable — the loudest
-               thing on the card was the one thing the firm could not do. */
-            <button
-              className={"btn" + (couponOk ? " btn-primary" : "")}
-              disabled={!couponOk}
-              title={couponOk ? undefined : `Have ${usd(fundableNow(game, parcels))} · need ${usd(h.loan.monthlyPmt)}/mo`}
-              onClick={() => { serviceWorkout(open.bbl, true); dismiss(); }}
-            >
-              Keep it current · {usd(monthly)}/mo
+            <button className="btn" disabled={have < monthly}
+              title={have < monthly ? `You have ${usd(have)} and need ${usd(monthly)} a month`
+                : `Stops foreclosure while you pay. ${payOff ? "The loan itself is still owed; the lender waits a year at most." : "After 12 months of payments the lender closes the default."}`}
+              onClick={() => { serviceWorkout(open.bbl, true); dismiss(); }}>
+              Pay monthly · {usd(monthly)}/mo
             </button>
           )}
-          <button className="btn" onClick={() => { select(open.bbl); focus(open.bbl, true); setPage("property"); dismiss(); }}>
-            Open property
+          <button className="btn" title="Sell it, ask for more time or hand it back" onClick={() => { select(open.bbl); focus(open.bbl, true); setPage("property"); dismiss(); }}>
+            Open building
           </button>
           <button className="btn" data-esc onClick={dismiss}>Close</button>
         </div>
@@ -214,8 +216,9 @@ function DefaultNoticeBody({
 export function AlertModal() {
   // A SWAN ALWAYS TAKES THE SCREEN — no switch silences it (owner, Oct 2026:
   // with the cards off a black swan went by unseen).
+  // THE LENDER'S NOTICE COMES FIRST: news waits behind a building you can lose.
   const awake = useStore((s) =>
-    !s.game?.gameOver && (s.game?.alerts ?? []).some((a) => ALWAYS_STOP.has(a.kind) || (!s.alertsOff && !s.mutedAlerts.includes(a.kind))));
+    !s.game?.gameOver && !noticesWaiting(s.game, s.cardSeen).length && (s.game?.alerts ?? []).some((a) => ALWAYS_STOP.has(a.kind) || (!s.alertsOff && !s.mutedAlerts.includes(a.kind))));
   // THE WORLD'S NEWS NO LONGER TAKES THE SCREEN (owner, Oct 2026): "a lot of
   // stuff stops the game that shouldn't, like when portfolios are taken back
   // by the bank." A rival's book repossessed, a bank closed, a swan, a buyer
@@ -232,33 +235,30 @@ export function AlertModal() {
   });
   useEffect(() => {
     if (!stray) return;
-    const st = useStore.getState();
-    const g = st.game;
-    if (!g?.alerts) return;
-    const pass = g.alerts.filter((a) => !cardStays(g, a, st.alertsOff, st.mutedAlerts));
-    const keep = g.alerts.filter((a) => cardStays(g, a, st.alertsOff, st.mutedAlerts));
-    useStore.setState({
-      game: { ...g, alerts: keep },
-      toast: { text: pass.map((a) => a.title).join(" · "), kind: "ok", at: Date.now() },
-    });
+    // old news is dropped without a word; it is in the news list
+    useStore.getState().passAlerts((a) => { const st = useStore.getState(); return cardStays(st.game!, a, st.alertsOff, st.mutedAlerts); },
+      (a) => stale(useStore.getState().game!, a));
   }, [stray]);
   if (!awake || stray) return null;
   return <AlertBody />;
 }
 
+/** A card more than a year old is no longer news. */
+const stale = (g: GameState, a: AlertRow) => g.month - a.q > 12;
 type AlertRow = NonNullable<NonNullable<ReturnType<typeof useStore.getState>["game"]>["alerts"]>[number];
 /** Does this card stay on screen? A swan always; anything else unless the cards are off, its kind is muted, or it does not take the screen. */
 /** Cards no setting silences: a swan, and the central bank moving (owner, Oct 2026). */
 const ALWAYS_STOP = new Set<string>(["swan", "fed"]);
 function cardStays(g: NonNullable<ReturnType<typeof useStore.getState>["game"]>, a: AlertRow, off: boolean, muted: string[]): boolean {
+  if (stale(g, a)) return false;
   if (ALWAYS_STOP.has(a.kind)) return true;
   if (off || muted.includes(a.kind)) return false;
   return alertTakesScreen(g, a);
 }
 /** What "don't stop me for these" mutes, in the player's words. */
 const MUTE_LABEL: Record<string, string> = {
-  bank: "bank failures", portfolio: "books and portfolio offers", ground: "ground-lease defaults",
-  sale: "bid lists on your sales", delivered: "deliveries", tenant: "large tenant defaults",
+  bank: "bank failures", portfolio: "package sales", ground: "ground leases",
+  sale: "bids on your sales", delivered: "deliveries", tenant: "large tenant defaults",
 };
 function alertTakesScreen(g: NonNullable<ReturnType<typeof useStore.getState>["game"]>, a: AlertRow): boolean {
   if (opportunitiesStop(g)) return true;
@@ -303,19 +303,19 @@ function AlertBody() {
     // [what a bad one is called, what a good one is called]
     swan: ["Black swan", "White swan"],
     bank: ["Bank failure", "Credit"],
-    portfolio: ["Portfolio seized", "Portfolio bid"],
+    portfolio: ["Buildings seized", "Package bid"],
     ground: ["Ground-lease default", "Ground lease signed"],
     sale: ["Sale failed", "Bids in"],
     fed: ["New central bank chair", "New central bank chair"],
     delivered: ["Building delivered", "Building delivered"],
-    tenant: ["Major tenant default", "Major tenant default"],
+    tenant: ["Large tenant gone", "Large tenant gone"],
   };
   let kicker = (KICKER[a.kind] ?? ["Alert", "Alert"])[bad ? 0 : 1];
   // "Your portfolio" over a call you did not make reads as though the game has
   // put your book on the market. It has not: they chose the deeds and rang.
-  if (a.kind === "portfolio" && !bad && game.portfolioSale?.unsolicited) kicker = "Unsolicited bid";
+  if (a.kind === "portfolio" && !bad && game.portfolioSale?.unsolicited) kicker = "Bid you did not ask for";
   const queued = (game.alerts?.length ?? 1) - 1;
-  // A seized rival book is inventory, not scenery — the package is on Marketplace.
+  // A seized rival book is inventory, not scenery — the package is on Market.
   const streetBooks = (game.portfolios ?? []).filter((p) => !p.player);
   const goBooks = a.kind === "portfolio" && bad && streetBooks.length > 0;
   // An indication on YOUR book belongs on Portfolio / Deals, not the tape.
@@ -339,7 +339,7 @@ function AlertBody() {
   const ground = a.kind === "ground";
   const gl = ground && a.bbl ? game.groundLeases?.[a.bbl] : undefined;
   const glYears = gl ? Math.round((gl.endM - gl.startM) / 12) : 0;
-  const glReview = gl ? (gl.review === "cpi" ? "CPI each year, 2–4%" : gl.review === "fmv" ? "Market reset every 20 years, capped" : `+${gl.stepPct}% every ${Math.round(gl.stepEveryM / 12)} years`) : "";
+  const glReview = gl ? (gl.review === "cpi" ? "Rises with prices each year, 2% to 4%" : gl.review === "fmv" ? "Reset to market every 20 years, with a cap" : `+${gl.stepPct}% every ${Math.round(gl.stepEveryM / 12)} years`) : "";
   return (
     <div className={"modal-backdrop alert-back" + (bad ? " alert-tint-bad" : "") + (ground ? " alert-tint-ground" : "")} data-queue={queued + 1}
       onClick={(e) => { if (e.target === e.currentTarget) dismissAlert(); }}>
@@ -347,10 +347,10 @@ function AlertBody() {
         {ground && (
           <div className="ground-banner" aria-hidden="true">
             <span className="ground-banner-word">Ground lease</span>
-            <span className="ground-banner-sub">land only · not building space</span>
+            <span className="ground-banner-sub">you rent out the land, not space in a building</span>
           </div>
         )}
-        <div className="alert-kicker">{kicker}</div>
+        <div className="alert-kicker" title={a.kind === "swan" ? "A rare event that few saw coming" : undefined}>{kicker}</div>
         <div className="modal-title">{a.title}</div>
         <div className="modal-sub">{monthLabel(a.q)}</div>
         <div className="alert-body">{a.body}</div>
@@ -359,41 +359,42 @@ function AlertBody() {
             <div><span>Term</span><b>{glYears} years · to {monthLabel(gl.endM)}</b></div>
             <div><span>Ground rent</span><b>{usd(gl.rentYr)} / yr</b></div>
             <div><span>Rent review</span><b>{glReview}</b></div>
-            <div><span>Builds</span><b>Lessee{gl.floors && gl.use ? ` · ${gl.floors} fl ${gl.use}` : ""}</b></div>
-            <div><span>Operates</span><b>Lessee</b></div>
-            <div><span>At expiry</span><b>{groundLeaseFreeReversion(gl) ? "Building reverts to you" : "Buy out the building, or it is cleared"}</b></div>
+            <div><span>Builds</span><b>The tenant{gl.floors && gl.use ? ` · ${gl.floors} floors, ${devUseLabel(gl.use).toLowerCase()}` : ""}</b></div>
+            <div><span>Runs the building</span><b>The tenant</b></div>
+            <div><span>At the end</span><b>{groundLeaseFreeReversion(gl) ? "The building becomes yours" : "You buy the building, or it is cleared"}</b></div>
           </div>
         )}
         {a.detail && <div className="alert-detail">{a.detail}</div>}
         <div className="alert-foot">
           {ground && !bad
-            ? "Signed from your ground-lease offer list."
+            ? "Signed from your ground-lease offers."
             : goBooks
-            ? "For sale on Marketplace · Books for sale · all cash."
+            ? "For sale on Market as one package, cash only."
             : goOwnBook
               ? game.portfolioSale?.unsolicited
-                ? "Not listed · accept, counter or decline on Portfolio or Deals."
-                : "Respond on Portfolio or Deals before it expires."
+                ? "You did not list these. Accept, counter or decline on Portfolio or Deals."
+                : "Answer on Portfolio or Deals before it expires."
               : goBuilt
                 // what the deed actually carries (dev.ts delivery sets it only
                 // by the firm's default, autoLeaseOnClose): a first building
                 // delivers with auto-lease OFF, and this line used to say it
                 // was on, so the player waited for leases nobody was signing
                 ? game.holdings[a.bbl!]?.autoLease
-                  ? "Auto-lease on at your rent setting. Major leases still come to you."
-                  : "Auto-lease is off: letters come to you to sign (Leasing)."
+                  ? "Auto-lease is on: your team signs tenants at your rent setting. Large leases still come to you."
+                  : "Auto-lease is off: tenants' letters come to you to sign, on Leasing."
               : goFed
-                ? "Rates and inflation policy may change."
+                ? "Interest rates and prices may change course."
               : goSale
-                ? "Accept, call best-and-final, or counter · Deals → Your sales."
+                ? "Accept, ask for final bids, or counter on Deals, Your sales."
               : goTenant
-                ? "The space goes to make-ready, then back on the market."
-              : "No action required."}
+                ? "The space is refitted, then offered for rent again."
+              : a.kind === "swan" && bad ? "Nothing to answer. Check which loans come due this year."
+              : "Nothing to answer."}
         </div>
         <div className="modal-actions">
           {goBooks && (
             <button className="btn btn-buy" onClick={() => { dismissAlert(); setPage("market"); }}>
-              Books for sale
+              See the package
             </button>
           )}
           {goOwnBook && (
@@ -408,7 +409,7 @@ function AlertBody() {
           )}
           {goSwan && (
             <button className="btn" onClick={() => { dismissAlert(); useStore.getState().focus(a.bbl!); setPage("property"); }}>
-              Show on map
+              Open building
             </button>
           )}
           {goTenant && (
@@ -437,18 +438,18 @@ function AlertBody() {
             </button>
           )}
           {!ALWAYS_STOP.has(a.kind) && (
-            <button className="btn" title="Show as a toast instead · undo in Settings"
+            <button className="btn" title="Show these as a short message instead of a card. Undo in Settings."
               onClick={() => { useStore.getState().muteAlertKind(a.kind, true); dismissAlert(); }}>
               Mute {MUTE_LABEL[a.kind] ?? "these"}
             </button>
           )}
-          <button className={"btn" + (!goBooks && !goOwnBook && !goSale && !goBuilt && !bad ? " btn-buy" : "")} data-esc onClick={dismissAlert}>
-            {(bad && !goBooks) || ground ? "OK" : goBooks || goOwnBook || goSale || goBuilt ? "Later" : "OK"}
+          <button className={"btn" + (!goBooks && !goOwnBook && !goSale && !goBuilt && !bad ? " btn-buy" : "")} data-esc onClick={() => dismissAlert()}>
+            {goOwnBook || goSale ? "Decide later" : goBooks || goBuilt ? "Close" : "OK"}
           </button>
         </div>
         {queued > 0 && (
           <div className="modal-queue">
-            {queued} more this month
+            {queued} more alert{queued === 1 ? "" : "s"}
           </div>
         )}
       </div>
@@ -495,15 +496,6 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
 export function DecisionModal() {
   // Keep local outcome mounted after a counter resolves (lois may be empty).
   const [outcome, setOutcome] = useState<{ text: string; ok: boolean } | null>(null);
-  /* WHAT "DECIDE LATER" HAS TO SURVIVE.
-     The deferrals used to live inside `DecisionBody`, which unmounts whenever
-     the card sleeps and whenever the answer screen below takes over. So
-     deferring the portfolio card and then answering any unrelated letter
-     remounted the body with an empty set and put the portfolio card straight
-     back in front of the player — the "it asks again" this modal is accused
-     of. Up here the set outlives both, because this component is mounted for
-     the life of the run whether or not it draws anything. */
-  const [deferred, setDeferred] = useState<Set<number | string>>(new Set());
   const awake = useStore((s) => decisionAwake(s.game, s.popupsOff));
   if (!awake && !outcome) return null;
   if (outcome) {
@@ -511,7 +503,7 @@ export function DecisionModal() {
       <div className="modal-backdrop modal-layer-decision">
         <div className="modal" role="dialog" aria-modal="true">
           <div className={"modal-kicker" + (outcome.ok ? "" : " kicker-inbound")}>
-            {outcome.ok ? "Response" : "Failed"}
+            {outcome.ok ? "Their answer" : "Not done"}
           </div>
           <div className="modal-title" style={{ fontSize: 20, lineHeight: 1.35 }}>{outcome.text}</div>
           <div className="modal-actions">
@@ -521,20 +513,59 @@ export function DecisionModal() {
       </div>
     );
   }
-  return <DecisionBody setOutcome={setOutcome} deferred={deferred} setDeferred={setDeferred} />;
+  return <DecisionBody setOutcome={setOutcome} />;
 }
 
-function DecisionBody({
-  setOutcome, deferred, setDeferred,
-}: {
-  setOutcome: (o: { text: string; ok: boolean } | null) => void;
-  deferred: Set<number | string>;
-  setDeferred: (f: (d: Set<number | string>) => Set<number | string>) => void;
-}) {
+/** Months to buy another property before a put-off tax falls due (engine tables.rs EXCHANGE_WINDOW_M). */
+const EXCHANGE_WINDOW_M = 6;
+/**
+ * WHERE THE MONEY GOES, line by line: what comes off a price before the cash
+ * reaches you, on the bids card and the offer card alike. The engine's own
+ * waterfall (saleProceedsToSeller), so the lines add up to the net under them.
+ */
+function SaleCosts({ h, price }: { h: Holding; price: number }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const p = saleProceedsToSeller(game, parcels, h, price);
+  const net = sellerCashAtClose(game, parcels, h, price);
+  const deferred = saleClosesIntoExchange(game, h, p.tax);
+  const fund = game.fund && !game.fund.settled ? game.fund : null;
+  // the fund's building pays the fund; a share of any other goes to it
+  const toFund = !fund ? 0 : h.fundOwned ? p.toSeller : h.fundShare ? Math.round(p.toSeller * h.fundShare) : 0;
+  // deposits and brokers' bills the engine takes off at the close
+  const owed = p.toSeller - toFund - p.investors - (deferred ? 0 : p.tax) - net;
+  const off = (k: string, v: number, title?: string) => (Math.abs(v) > 1 ? <Row k={k} v={usd(-v)} title={title} /> : null);
+  return (
+    <>
+      {off("Selling costs", price - p.net, "Brokers and closing costs.")}
+      {off("Loan payoff", p.loanPayoff, p.forgiven > 0 ? `The lender lets the last ${usd(p.forgiven)} go.` : undefined)}
+      {off("Prepayment penalty", p.breakFee, "The lender's charge for repaying the loan early.")}
+      {off("Lender's share of the gain", p.kick, "This loan gives the lender part of the profit on a sale.")}
+      {off("Paid to portfolio facility", p.release, "The part of the loan over several buildings that must be repaid to let this one go.")}
+      {off(`To ${h.jv?.partner ?? "your partner"} (${Math.round((h.jv?.share ?? 0) * 100)}%)`, p.partner)}
+      {off("To investors", p.investors, "Their capital, 12% a year on it, and their share of the profit. Paid at month end.")}
+      {off(h.fundOwned ? "To the fund" : `To the fund (${Math.round((h.fundShare ?? 0) * 100)}%)`, toFund)}
+      {!deferred && off(h.fundOwned && fund ? "Your share of gains tax" : "Capital gains tax", p.tax)}
+      {off("Deposits and broker bills", owed, "Tenants' deposits go to the buyer with the building, and unpaid leasing commissions are settled.")}
+      <Row k={net < 0 ? "You pay at closing" : "You receive at closing"} v={usd(Math.abs(net))} strong bad={net < 0} />
+      {deferred && <Row k="Tax put off" v={`${usd(p.tax)} if you buy by ${monthLabel(game.month + EXCHANGE_WINDOW_M)}`}
+        title={exchangeLine(game, parcels, h, price) ?? undefined} />}
+      <Row k={p.gain < 0 ? "Loss for tax" : "Taxable gain"} v={usd(Math.abs(p.gain))}
+        title="The price after selling costs, less what the building cost you after depreciation. It can be a gain on a building sold for less than it cost." />
+    </>
+  );
+}
+
+function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: boolean } | null) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
-  const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid } = useStore.getState();
+  const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid, markCardSeen } = useStore.getState();
+  /* "DECIDE LATER" IS KEPT IN THE STORE (cardSeen), one key for the very offer
+     or bids that were on the card: it outlives the card, photo mode and any
+     other answer, a new price is a new key, and loading a save clears it. */
+  const seen = useStore((s) => s.cardSeen);
   // Lease counter draft — sliders live in LoiCounterDraft so the modal and
   // the Deals page cannot drift apart.
   const [modalCounter, setModalCounter] = useState(false);
@@ -545,7 +576,7 @@ function DecisionBody({
   // handled it, including the unsolicited case; nothing here ever called it.
   const [saleCounter, setSaleCounter] = useState(false);
   const [scPx, setScPx] = useState(0);
-  const [saleAcceptConfirm, setSaleAcceptConfirm] = useState<null | { exchange?: boolean }>(null);
+  const [saleAcceptConfirm, setSaleAcceptConfirm] = useState<string | null>(null);
   if (!parcels || game.gameOver) return null;
 
   /* AN INDICATION ON YOUR BOOK IS A DECISION, AND IT ARRIVED SILENTLY.
@@ -562,10 +593,9 @@ function DecisionBody({
      a countered bid that comes back up is new information and belongs back in
      front of the player. A flat "this card is muted" would delete that fuse. */
   const pKey = pb ? `portfolio:${pb.name}:${pb.price}` : "";
-  if (pb && !deferred.has(pKey)) {
+  if (pb && !seen.includes(pKey)) {
     const live = game.portfolioSale!;
     const q = portfolioQuote(game, parcels, live.bbls);
-    const inside = q.sumOfParts > 0 ? (1 - pb.price / q.sumOfParts) * 100 : 0;
     const inbound = !!live.unsolicited;
     // The schedule the close runs, deed by deed — payoffs, mezzanine, kick,
     // break fee, facility release, tax. Not a second copy of it: the accept
@@ -576,23 +606,23 @@ function DecisionBody({
         <div className="modal" role="dialog" aria-modal="true">
           <div className="modal-kicker">
             {inbound
-              ? `◆ UNSOLICITED BID · ${live.bbls.length} BUILDINGS · NOT LISTED`
-              : `◆ PORTFOLIO BID · ${live.bbls.length} BUILDINGS`}
+              ? `Bid for ${live.bbls.length} of your buildings · you did not list them`
+              : `Bid for your package · ${live.bbls.length} buildings`}
           </div>
           <div className="modal-title">{usd(pb.price)} from <FirmLink name={pb.name} id={pb.firmId} /></div>
           <div className="modal-sub">
             {inbound
               ? `Expires ${monthLabel(pb.expiresM)}`
-              : `Expires ${monthLabel(pb.expiresM)} · ask ${usd(live.ask)}`}
+              : `Expires ${monthLabel(pb.expiresM)} · your asking price ${usd(live.ask)}`}
           </div>
           <div className="grid">
             <Row k="Bid" v={usd(pb.price)} strong />
-            {!inbound && <Row k="vs. your ask" v={pctSigned(pb.price / Math.max(1, live.ask) - 1)} />}
-            <Row k="Sum of marks" v={usd(q.sumOfParts)} />
-            <Row k="Discount to marks" v={`${inside.toFixed(1)}%`} bad={inside > 10} />
+            {!inbound && <Row k="Against your ask" v={overUnder(pb.price, live.ask)} />}
+            <Row k="Appraised total" v={usd(q.sumOfParts)} title="The buildings' appraised values, added up." />
+            <Row k="Against appraisal" v={overUnder(pb.price, q.sumOfParts)} bad={pb.price < q.sumOfParts * 0.9} />
             <PortfolioProceeds book={book} />
             <PortfolioCap q={q} ask={pb.price} bbls={live.bbls} />
-            {pb.countered && <Row k="Rounds" v="countered once" bad />}
+            {pb.countered && <Row k="Counters" v="you have countered once" />}
           </div>
           {/* WHICH BUILDINGS. The card carried a count and nothing else, so on
               an approach — where the buyer picked the deeds — there was no way
@@ -602,7 +632,7 @@ function DecisionBody({
             key={pKey}
             bid={pb} sumOfParts={q.sumOfParts} book={book} rowClass="modal-actions"
             trailing={
-              <button className="btn" data-esc onClick={() => setDeferred((d) => new Set(d).add(pKey))}>
+              <button className="btn" data-esc onClick={() => markCardSeen(pKey)}>
                 Decide later
               </button>
             }
@@ -612,48 +642,63 @@ function DecisionBody({
     );
   }
 
-  // A MARKETED BID LIST — the campaign's whole reason for existing.
-  const bidBbl = deferred.has(-3) || cardsOff
-    ? undefined
-    : Object.keys(game.holdings).find((b) =>
-      (game.holdings[b].sale?.bids ?? []).some((x) => !x.dropped));
+  // A MARKETED BID LIST — the campaign's whole reason for existing. Put off for
+  // this building and these bids only: the next building's card still comes, and
+  // so does this one when a bidder joins, leaves or changes its price.
+  const liveBids = (b: string) => (game.holdings[b].sale?.bids ?? []).map((x, i) => ({ b: x, i })).filter(({ b: x }) => !x.dropped);
+  const bidsKey = (b: string) => `bids:${b}:${liveBids(b).map(({ b: x }) => `${x.name}=${x.price}`).join(",")}`;
+  const bidBbl = cardsOff ? undefined
+    : Object.keys(game.holdings).find((b) => liveBids(b).length > 0 && !seen.includes(bidsKey(b)));
   if (bidBbl) {
     const h = game.holdings[bidBbl];
     const sale = h.sale!;
-    const live = (sale.bids ?? [])
-      .map((b, i) => ({ b, i }))
-      .filter(({ b }) => !b.dropped);
+    const live = liveBids(bidBbl);
     const top = live[0]!;
     const second = live[1];
-    const rec = resolveRec(parcels, game, bidBbl);
+    const address = resolveRec(parcels, game, bidBbl)?.address ?? bidBbl;
+    const key = bidsKey(bidBbl);
+    // Taking a bid signs a contract: the same question Deals and the Sell tab ask first.
+    if (saleAcceptConfirm === key) {
+      return (
+        <SaleAcceptConfirm
+          address={address}
+          price={top.b.price}
+          net={sellerCashAtClose(game, parcels, h, top.b.price)}
+          exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
+          contract
+          onCancel={() => setSaleAcceptConfirm(null)}
+          onConfirm={() => { void takeBid(bidBbl, top.i, top.b.name); setSaleAcceptConfirm(null); }}
+        />
+      );
+    }
     return (
       <div className="modal-backdrop modal-layer-decision">
         <div className="modal" role="dialog" aria-modal="true">
-          <div className="modal-kicker">◆ BIDS IN · {live.length} bidder{live.length === 1 ? "" : "s"}</div>
+          <div className="modal-kicker">Bids in · {address}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
           <div className="modal-sub">
-            {rec?.address ?? bidBbl} · whisper {usd(sale.ask)}
-            {second ? ` · second ${usd(second.b.price)}` : ""}
+            {live.length === 1 ? "The only bid" : `The best of ${live.length} bids`}
+            {second ? ` · second ${usd(second.b.price)}` : ""} · you asked {usd(sale.ask)}
           </div>
           <div className="grid">
             <Row k="Best bid" v={usd(top.b.price)} strong />
-            <Row k="vs. whisper" v={pctSigned(top.b.price / Math.max(1, sale.ask) - 1)}
-              bad={top.b.price < sale.ask} />
-            <Row k="Bidders" v={`${live.length} bidder${live.length === 1 ? "" : "s"}`} />
-            {top.b.note && <Row k="Terms" v={top.b.note} />}
+            <Row k="Against your ask" v={overUnder(top.b.price, sale.ask)} bad={top.b.price < sale.ask} />
+            <Row k="Against appraisal" v={overUnder(top.b.price, apMid(bidBbl, ownedHoldingValue(game, parcels, h)))} />
+            {top.b.note && <Row k="The buyer" v={top.b.note} />}
+            <SaleCosts h={h} price={top.b.price} />
           </div>
           <div className="modal-actions">
-            <button className="btn btn-buy" onClick={() => { takeBid(bidBbl, top.i, top.b.name); setDeferred((d) => new Set(d).add(-3)); }}>
-              Sell to {top.b.name} · {usd(top.b.price)}
+            <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(key)}>
+              Accept {usd(top.b.price)} from {top.b.name}
             </button>
-            <button className="btn" onClick={() => {
-              setDeferred((d) => new Set(d).add(-3));
+            <button className="btn" title="Compare the bids, ask for final bids or counter" onClick={() => {
+              markCardSeen(key);
               // straight to the building's Sell tab, where the bids are (owner, 2026-12-01)
               useStore.getState().openProperty(bidBbl, "deal");
             }}>
               All bids…
             </button>
-            <button className="btn" data-esc onClick={() => setDeferred((d) => new Set(d).add(-3))}>Decide later</button>
+            <button className="btn" data-esc title="The bids stay on Deals, Your sales" onClick={() => markCardSeen(key)}>Decide later</button>
           </div>
         </div>
       </div>
@@ -663,9 +708,11 @@ function DecisionBody({
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
   // a tenant touring the market with your counter has nothing for you to decide until it answers
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
-    !deferred.has(l.id) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
+    !seen.includes(`loi:${l.id}`) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
-  const offerBbl = deferred.has(-1) || cardsOff ? undefined : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer));
+  const offerKey = (b: string) => `offer:${b}:${game.holdings[b].sale?.offer?.from ?? ""}=${game.holdings[b].sale?.offer?.price}`;
+  const offerBbl = cardsOff ? undefined
+    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer) && !seen.includes(offerKey(b)));
   if (!loi && !offerBbl) return null;
 
   // THE BROKER'S CALL IS NOT A CARD ANY MORE — it is a row on Marketplace.
@@ -691,12 +738,13 @@ function DecisionBody({
     // as DealsPage (LoiNegotiate), so the modal and the page never disagree.
     const market = loiMarketPsf(game, parcels, loi);
     const fee = exclusiveFeeRate(h, loi);
-    const cost = loiSigningCash(loi, fee);
+    // what signing takes from your cash (below 0 the deposit brings cash in)
+    const bill = letterRead(game, parcels, loi).bill;
+    const cost = Math.max(0, bill.now);
     const live = game.lois.filter(loiOnDesk);
     const idx = live.findIndex((l) => l.id === loi.id) + 1;
-    const short = Math.max(0, Math.ceil((cost - game.cash) / 1000) * 1000);
-    const line = locAvailable(game, parcels);
-    const fundable = short > 0 && short <= line;
+    const funds = signingFunds(game, parcels, loi);
+    const short = funds.short;
     // No latch here on purpose. Every branch of respondLOI removes the letter
     // from the desk, so a double click is harmless — and a latch that only
     // cleared when the state changed was locking the whole modal any time an
@@ -717,21 +765,24 @@ function DecisionBody({
     // so a letter 40% under market is usually the ask's doing. Sign stops
     // being the default; the first button opens the ask.
     const farUnder = market > 0 && loi.rentPsf < market * (1 - ASK_GAP_BAD);
+    const signLabel = loi.kind === "prelease" ? "Sign · nothing to pay today"
+      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"} · ${bill.fund ? "the fund pays" : usd(cost)}`;
+    const signTitle = short > 0 && funds.ok ? `Borrows ${usd(short)} on your line of credit` : undefined;
     const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
     return (
-      <div className="modal-backdrop modal-layer-decision" data-queue={live.filter((l) => !deferred.has(l.id)).length}>
+      <div className="modal-backdrop modal-layer-decision" data-queue={live.length}>
         <div className="modal" role="dialog" aria-modal="true">
           <div className="modal-kicker">
-            {loi.referred ? "Referred by your desk · " : ""}
+            {loi.referred ? "Passed to you by your leasing team · " : ""}
             {loi.kind === "renewal" ? "Renewal"
-              : loi.kind === "expansion" ? "Incumbent expansion"
-                : loi.kind === "prelease" ? `Pre-lease · under construction, delivers ${monthLabel(loi.deliverM ?? game.month)}`
+              : loi.kind === "expansion" ? "Your tenant wants more space"
+                : loi.kind === "prelease" ? `Pre-lease · still being built, opens ${monthLabel(loi.deliverM ?? game.month)}`
                   : "Letter of intent"}
             {isFinal ? " · final" : ""}
           </div>
           <div className="modal-title">{loi.name}</div>
           <div className="modal-sub">
-            {loi.sector}{loi.quality !== undefined ? ` · quality ${loi.quality}/100` : ""} · credit {CREDIT_LABEL[loi.credit]} · {rec.address}{" "}
+            {loi.sector}{loi.quality !== undefined ? <> · <span title="How well the tenant's business is doing, out of 100">quality {loi.quality}/100</span></> : null} · <span title={CREDIT_WORDS}>credit {CREDIT_LABEL[loi.credit]}</span> · {rec.address}{" "}
             <span className="loi-use-tag" title="The kind of space this tenant wants in the building">{LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} tenant</span>
           </div>
           <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />
@@ -746,7 +797,7 @@ function DecisionBody({
             ) : null;
           })()}
           {farUnder && (
-            <div className="advisor-line pf-bad">
+            <div className="advisor-line neg">
               {`$${loi.rentPsf.toFixed(2)}/sf is ${askGapWord(loi.rentPsf / market - 1)} for the term.`}
               {askLow ? " Your ask is the cause: tenants offer what the building asks." : ""}
             </div>
@@ -756,8 +807,7 @@ function DecisionBody({
               {farUnder && (
                 <button className="btn btn-buy" title="Open this building's asking rent; the letter waits on Deals"
                   onClick={() => {
-                    setDeferred((d) => new Set(d).add(loi.id));
-                    useStore.getState().markCardSeen(`loi:${loi.id}`);
+                    markCardSeen(`loi:${loi.id}`);
                     useStore.getState().openProperty(loi.bbl, "ask");
                   }}>
                   Set the ask
@@ -765,27 +815,25 @@ function DecisionBody({
               )}
               <button
                 className={farUnder ? "btn" : "btn btn-buy"}
-                disabled={short > 0 && !fundable}
-                title={short > 0 ? (fundable ? `Draws ${usd(short)} on the line for fit-out` : `Short ${usd(short)} · line has ${usd(line)}`) : undefined}
+                disabled={!funds.ok}
+                title={signTitle}
                 onClick={() => act("accept")}
               >
-                {loi.kind === "prelease" ? (isFinal ? "Accept final · signs at delivery" : "Accept · signs at delivery")
-                  : short > 0 && fundable ? `Draw ${usd(short)} and sign` : isFinal ? `Accept final · ${usd(cost)}` : `${farUnder ? "Sign anyway" : "Sign"} · ${usd(cost)}`}
+                {signLabel}
               </button>
               {!isFinal && !loi.countered && (
-                <button className="btn" title="Rent, TI, free months, annual bump" onClick={() => setModalCounter(true)}>
+                <button className="btn" title="Change the rent, fit-out, free months, length or yearly rise" onClick={() => setModalCounter(true)}>
                   Counter…
                 </button>
               )}
-              <button className="btn" onClick={() => act("decline")}>Pass</button>
+              <button className="btn" onClick={() => act("decline")}>Decline</button>
               <button
                 className="btn"
                 data-esc
-                title="Stays on Deals until it expires"
+                title="The letter stays on Deals until it expires"
                 onClick={() => {
-                  setDeferred((d) => new Set(d).add(loi.id));
                   // Seen and put off: the deadline does not stop the clock again.
-                  useStore.getState().markCardSeen(`loi:${loi.id}`);
+                  markCardSeen(`loi:${loi.id}`);
                 }}
               >
                 Decide later
@@ -794,10 +842,11 @@ function DecisionBody({
           )}
           {modalCounter && !isFinal && !loi.countered && (
             <LoiCounterDraft
+              key={loi.id}
               loi={loi}
               market={market}
-              feeRate={fee}
-              fundShort={short > 0}
+              // (closed first: the next letter must open on its own card, not on these sliders)
+              sign={{ label: signLabel, title: signTitle, go: () => { setModalCounter(false); void act("accept"); } }}
               onSend={async (c) => {
                 const r = await respondLoi(loi.id, "counter", short > 0, c);
                 if (r.msg) setOutcome({ text: r.msg, ok: r.ok });
@@ -807,10 +856,8 @@ function DecisionBody({
             />
           )}
           <div className="modal-queue">
-            {idx} of {live.length}
-            {short > 0 && (fundable
-              ? ` · fit-out exceeds cash by ${usd(short)} · draws on the line`
-              : ` · short ${usd(short)} · line has ${usd(line)}`)}
+            Letter {idx} of {live.length}
+            {!funds.ok && <> · <span className="neg">{cannotSign(funds)}</span></>}
           </div>
         </div>
       </div>
@@ -821,9 +868,6 @@ function DecisionBody({
   const rec = resolveRec(parcels, game, offerBbl!);
   const offer = h.sale!.offer!;
   if (!rec || !parcels) return null;
-  // Same waterfall acceptSaleOffer runs — loan, kicker, break fee, facility release, tax.
-  const proceeds = saleProceedsToSeller(game, parcels, h, offer.price);
-  const onFund = !!(h.fundOwned && game.fund && !game.fund.settled);
   // A syndicate's investors are paid out of the closing at the month's end:
   // what is yours is what is left after their waterfall share.
   const cashAtClose = sellerCashAtClose(game, parcels, h, offer.price);
@@ -832,13 +876,14 @@ function DecisionBody({
     const b = counterPriceBounds(offer.price, apMid(offerBbl!, value));
     return { ...b, min: Math.max(b.min, offer.price + b.step) };
   })();
-  if (saleAcceptConfirm) {
+  const offKey = offerKey(offerBbl!);
+  if (saleAcceptConfirm === offKey) {
     return (
       <SaleAcceptConfirm
         address={rec.address}
         price={offer.price}
         net={sellerCashAtClose(game, parcels, h, offer.price)}
-        exchangeNote={saleExchangeNote(game, parcels, h, offer.price)}
+        exchangeNote={exchangeLine(game, parcels, h, offer.price)}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
           acceptOffer(offerBbl!);
@@ -858,7 +903,7 @@ function DecisionBody({
             of it because nothing on screen led up to them. */}
         <div className={"modal-kicker" + (h.sale!.unsolicited ? " kicker-inbound" : "")}>
           {h.sale!.unsolicited
-            ? "◆ UNSOLICITED OFFER · NOT LISTED"
+            ? "Offer for your building · you did not list it"
             : "Offer to buy · you are selling"}
         </div>
         <div className="modal-title">{usd(offer.price)} for {rec.address}</div>
@@ -869,33 +914,19 @@ function DecisionBody({
         <div className="modal-sub">
           {h.sale!.unsolicited
             ? <>Expires {monthLabel(offer.expiresM)}{offer.from ? <> · <FirmLink name={offer.from} id={offer.firmId} /></> : null}</>
-            : <>Expires {monthLabel(offer.expiresM)} · ask {usd(h.sale!.ask)}{offer.from ? <> · <FirmLink name={offer.from} id={offer.firmId} /></> : null}</>}
+            : <>Expires {monthLabel(offer.expiresM)} · you asked {usd(h.sale!.ask)}{offer.from ? <> · <FirmLink name={offer.from} id={offer.firmId} /></> : null}</>}
         </div>
         <div className="grid">
           <Row k="Offer" v={usd(offer.price)} strong />
-          {!h.sale!.unsolicited && <Row k="vs. your ask" v={pctSigned(offer.price / h.sale!.ask - 1)} />}
+          {!h.sale!.unsolicited && <Row k="Against your ask" v={overUnder(offer.price, h.sale!.ask)} />}
           {/* The room behind the number: the next-best bid that month (bid round). */}
           {offer.cover && <Row k="Next best bid" v={`${usd(offer.cover.price)} · ${offer.cover.from}`} />}
-          <Row k="vs. appraisal" v={pctSigned(offer.price / apMid(offerBbl!, value) - 1)} />
-          <Row k="Loan payoff" v={usd(proceeds.loanPayoff)} />
-          {proceeds.breakFee > 0 && <Row k="Break fee" v={usd(proceeds.breakFee)} bad />}
-          {proceeds.kick > 0 && <Row k="Lender kicker" v={usd(proceeds.kick)} bad />}
-          {proceeds.release > 0 && <Row k="Facility release" v={usd(proceeds.release)} bad />}
-          {proceeds.partner > 0 && <Row k={`To ${h.jv?.partner ?? "your partner"} (${Math.round((h.jv?.share ?? 0) * 100)}%)`} v={usd(proceeds.partner)} bad />}
-          {proceeds.investors > 0 && <Row k="To investors (waterfall)" v={usd(proceeds.investors)} bad title="Capital, 12% pref and promote split · paid at month-end" />}
-          <Row k="Gain over basis" v={usd(proceeds.gain)} bad={proceeds.gain < 0} />
-          {/* A fund deed's gain passes through the vehicle: the proceeds go to
-              the fund, and the sponsor's own tax is its co-invest share. */}
-          {proceeds.tax > 0 && (saleClosesIntoExchange(game, h, proceeds.tax)
-            ? <Row k="Capital-gains tax · deferred (1031)" v={usd(proceeds.tax)} title={saleExchangeNote(game, parcels, h, offer.price) ?? undefined} />
-            : <Row k={onFund ? "Your share of gains tax" : "Capital-gains tax"} v={usd(proceeds.tax)} bad />)}
-          {onFund && <Row k="To the fund" v={usd(proceeds.toSeller)} />}
-          {!onFund && !!h.fundShare && game.fund && !game.fund.settled && <Row k={`To the fund (${Math.round(h.fundShare * 100)}%)`} v={usd(Math.round(proceeds.toSeller * h.fundShare))} />}
-          <Row k="Net to you" v={usd(cashAtClose)} strong bad={cashAtClose < 0} />
+          <Row k="Against appraisal" v={overUnder(offer.price, apMid(offerBbl!, value))} />
+          <SaleCosts h={h} price={offer.price} />
         </div>
         {(() => {
-          // The broker's one line: price against the mark and the basis, tax
-          // from the same waterfall the buttons run.
+          // The broker's one line: the price against the appraisal and what it
+          // cost, tax from the same waterfall the buttons run.
           const read = saleOfferRead(game, parcels, h, offer);
           return read ? (
             <div className="advisor-line">
@@ -904,8 +935,8 @@ function DecisionBody({
           ) : null;
         })()}
         <div className="modal-actions">
-          <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm({})}>
-            Accept · net {usd(cashAtClose)}
+          <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(offKey)}>
+            Accept · {cashAtClose < 0 ? "pay" : "receive"} {usd(Math.abs(cashAtClose))}
           </button>
           {!offer.countered && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
             <button className="btn" onClick={() => { setScPx(counterFrom(h.sale!.ask, offer.price)); setSaleCounter(true); }}>
@@ -913,12 +944,12 @@ function DecisionBody({
             </button>
           )}
           <button className="btn" onClick={() => declineOffer(offerBbl!)}>Decline</button>
-          <button className="btn" data-esc title="Stays live until it expires" onClick={() => setDeferred((d) => new Set(d).add(-1))}>
+          <button className="btn" data-esc title="The offer stays on Deals until it expires" onClick={() => markCardSeen(offKey)}>
             Decide later
           </button>
         </div>
         {offer.countered && (
-          <div className="modal-queue">They took your number.</div>
+          <div className="modal-queue">They agreed to your price. It is yours to accept.</div>
         )}
         {saleCounter && !offer.countered && (
           <>
@@ -932,19 +963,20 @@ function DecisionBody({
               typedMax={counterBounds.typedMax}
               editable="price"
               onChange={setScPx}
-              format={(v) => `${usd(v)} · +${((v / offer.price - 1) * 100).toFixed(1)}% vs bid`}
+              format={(v) => `${usd(v)} · +${((v / offer.price - 1) * 100).toFixed(1)}% on their offer`}
               marks={[
                 { at: Math.round(offer.price * 1.03), label: "+3%" },
                 { at: Math.round(offer.price * 1.08), label: "+8%" },
-                { at: h.sale!.ask, label: "ask" },
+                { at: h.sale!.ask, label: h.sale!.unsolicited ? "their offer" : "your ask" },
               ]}
-              hint="Above their bid · they answer on their own numbers, once a month"
+              hint={COUNTER_RULE}
             />
             <div className="modal-actions">
               <button className="btn" onClick={() => { counterSale(offerBbl!, scPx || counterFrom(h.sale!.ask, offer.price)); setSaleCounter(false); }}>
-                Counter at {usd(scPx || counterFrom(h.sale!.ask, offer.price))}
+                Counter at {counterAt(scPx || counterFrom(h.sale!.ask, offer.price), offer.price)}
               </button>
               <button className="btn" onClick={() => setSaleCounter(false)}>Back</button>
+              <span className="deal-net">if they accept, {atClosing(sellerCashAtClose(game, parcels, h, scPx || counterFrom(h.sale!.ask, offer.price)))}</span>
             </div>
           </>
         )}
@@ -959,7 +991,13 @@ export function GameOverPage() {
   const over = game.gameOver!;
   const peak = Math.max(...game.nwHistory);
   const finalNw = game.nwHistory[game.nwHistory.length - 1] ?? 0;
-  const realized = game.exits.reduce((a, e) => a + e.gain, 0);
+  const gains = game.exits.reduce((a, e) => a + e.price - e.basis, 0);
+  const taken = game.exits.filter((e) => e.forced).length;
+  const n = game.exits.length;
+  // What was lost and what is owed, in a sentence. The engine's cause stands in when the lenders took nothing.
+  const lost = taken > 0
+    ? `Your lenders took ${taken === n ? (n === 1 ? "your only building" : n === 2 ? "both buildings" : `all ${countWord(n)} buildings`) : `${countWord(taken)} of your buildings`}${finalNw < 0 ? ` and you still owe ${usd(-finalNw)}` : ""}.`
+    : over.cause;
   const miles = Object.keys(game.milestones ?? {}).length;
   // WHERE THE FIRM FINISHED, AND ITS BEST YEAR. The card listed the firm's
   // own numbers and nothing to read them against; the street is the scale.
@@ -975,44 +1013,37 @@ export function GameOverPage() {
             this branch was left behind. The only way the run ends is
             insolvency, so that is the only title there is. */}
         <div className="page-title">Game over</div>
-        <p style={{ maxWidth: 640, margin: "10px auto" }}>{over.cause}</p>
-        <NWChart data={game.nwHistory} height={140} />
-        <div className="stat-strip gameover-stats" style={{ justifyContent: "center", marginTop: 14 }}>
-          <Big label="Final net worth" value={usd(finalNw)} bad={finalNw < 0} />
-          <Big label="Peak" value={usd(peak)} />
-          <Big label="Realized gains" value={usd(realized)} bad={realized < 0} />
-          <Big label="Exits" value={String(game.exits.length)} />
-          <Big label="Taxes paid" value={usd(game.taxesPaid ?? 0)} />
-          <Big label="Milestones" value={`${miles} / ${MILESTONES.length}`} />
-          {best && <Big label="Best rank" value={`${ordinal(best.rank)} of ${best.of} · ${START_YEAR + best.y}`} />}
-          <Big label="Years" value={String(years)} />
-        </div>
-        {/* THE RUN IS OVER IS NOT THE SAME AS THE CITY IS OVER.
-            The only way out of this screen was "Start a new run", which rerolls
-            the seed — so the town you had just spent forty years in stopped
-            existing at the exact moment you wanted to go back three years and
-            do it differently. Worse, the Saves page opened
-            correctly UNDERNEATH this card and every button on it was
-            unclickable, so it looked like the game had simply eaten your
-            saves. */}
-        <PostMortem />
-        {!isIronman(game) && <RewindRow seed={game.seed} month={game.month} />}
-        <div className="btn-row" style={{ marginTop: 16, justifyContent: "center" }}>
+        <p style={{ maxWidth: 640, margin: "10px auto" }}>{lost}</p>
+        {/* the way out sits above the long table, so no list of lost buildings pushes it off the screen */}
+        <div className="btn-row" style={{ margin: "0 0 12px", justifyContent: "center" }}>
           {!isIronman(game) && (
-            <button className="btn" onClick={() => useStore.getState().setPage("saves")}
-              title="Load an earlier save of this city">
-              ⛁ Load an earlier save
+            <button className="btn" onClick={() => useStore.getState().setPage("saves")} title="Go back to an earlier save of this city">
+              Load a save
             </button>
           )}
-          <button className="btn btn-buy" onClick={() => useStore.getState().newRun()}>Start a new run</button>
+          <button className="btn btn-buy" title="Start again in a new city" onClick={() => useStore.getState().newRun()}>New game</button>
         </div>
-        <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>
-          {isIronman(game) ? "Ironman: this run is over." : "New run = new city. Earlier saves restore this city."}
+        {isIronman(game) && <div className="hint" style={{ textAlign: "center", marginBottom: 10 }}>Ironman: this game cannot be loaded again.</div>}
+        <NWChart data={game.nwHistory} height={140} />
+        <div className="stat-strip gameover-stats" style={{ justifyContent: "center", marginTop: 14 }}>
+          <Big label="Final net worth" value={usd(finalNw)} bad={finalNw < 0} title="Everything you own less everything you owe, on the last day." />
+          <Big label="Highest net worth" value={usd(peak)} />
+          <Big label={gains < 0 ? "Lost on sales" : "Gained on sales"} value={usd(Math.abs(gains))} bad={gains < 0} title="The price of every building sold or taken, less what each cost you." />
+          <Big label="Sales" value={taken === n && n > 0 ? `${n} · all forced` : taken > 0 ? `${n} · ${taken} forced` : String(n)} title="Forced: the lender took or sold the building." />
+          <Big label="Taxes paid" value={usd(game.taxesPaid ?? 0)} />
+          <Big label="Milestones" value={`${miles} / ${MILESTONES.length}`} />
+          {best && <Big label="Best size rank" value={`${ordinal(best.rank)} of ${best.of} · ${START_YEAR + best.y}`} title="Your best place among the city's firms, by the value of what each owns." />}
+          <Big label="Years" value={String(years)} />
         </div>
+        <PostMortem />
+        {!isIronman(game) && <RewindRow seed={game.seed} month={game.month} />}
       </div>
     </div>
   );
 }
+
+const COUNT_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const countWord = (n: number) => COUNT_WORDS[n] ?? String(n);
 
 /**
  * WHAT KILLED IT. The card used to give the totals and a net-worth line, and
@@ -1032,16 +1063,16 @@ function PostMortem() {
   const opCash = (b: (typeof yrs)[number]) => b.noi + b.interest - b.debtSvc - b.leasing - b.capex - b.dev - b.taxes - b.ga;
   const worst = yrs.reduce((a, b) => (opCash(b) < opCash(a) ? b : a), yrs[0]);
   const big = (b: (typeof yrs)[number]) => {
-    const out: [string, number][] = [["debt service", b.debtSvc], ["development", b.dev], ["overhead", b.ga], ["taxes", b.taxes], ["leasing", b.leasing], ["capex", b.capex]];
+    const out: [string, number][] = [["loan payments", b.debtSvc], ["development", b.dev], ["firm overhead", b.ga], ["tax", b.taxes], ["leasing", b.leasing], ["repairs", b.capex]];
     return out.sort((x, y) => y[1] - x[1])[0];
   };
   const [bigName, bigAmt] = big(worst);
   return (
     <div className="page-section gameover-postmortem" style={{ marginTop: 16, maxWidth: 980, marginLeft: "auto", marginRight: "auto" }}>
-      <div className="page-section-head">Operating cash · last {yrs.length} year{yrs.length === 1 ? "" : "s"}</div>
+      <div className="page-section-head">Cash in and out · last {yrs.length === 1 ? "year" : `${yrs.length} years`}</div>
       <table className="tbl tbl-static">
         <thead>
-          <tr><th>Year</th><th className="num">Rent in (NOI)</th><th className="num">Interest earned</th><th className="num">Debt service</th><th className="num">Leasing &amp; capex</th><th className="num">Development</th><th className="num">Overhead</th><th className="num">Tax</th><th className="num">Operating cash</th></tr>
+          <tr><th>Year</th><th className="num" title="Rent less the buildings' running costs (net operating income, NOI)">Income</th><th className="num">Interest earned</th><th className="num">Loan payments</th><th className="num" title="Fit-out, commissions and work on the buildings">Leasing &amp; repairs</th><th className="num">Development</th><th className="num">Firm overhead</th><th className="num">Tax</th><th className="num">Cash left</th></tr>
         </thead>
         <tbody>
           {yrs.map((b) => {
@@ -1063,8 +1094,7 @@ function PostMortem() {
         </tbody>
       </table>
       <div className="hint">
-        NOI + interest − operating outflows, excl. purchases, sales, borrowing. Worst year {START_YEAR + worst.yr} ·
-        largest outflow {bigName} {usd(bigAmt)}.
+        Buying, selling and borrowing are left out. The worst year was {START_YEAR + worst.yr}, when the largest cost was {bigName}, {usd(bigAmt)}.
       </div>
       {/* One list in date order: the forced sales and the lender's actions
           were two runs of Jan–Mar one after the other, so the story read
@@ -1077,12 +1107,12 @@ function PostMortem() {
             // the same building was "sold under duress" and "taken by the
             // lender" in the same month. The mark rides on the sale's line.
             const what = (e: (typeof events)[number]) =>
-              `${e.kind === "seized" ? "seized by lender" : e.kind === "deficiency" ? "deficiency judgment" : e.kind === "dpo" ? "discounted payoff" : "forced sale"}${e.amount > 0 ? ` · ${usd(e.amount)} shortfall` : ""}`;
+              `${e.kind === "seized" ? "taken by the lender" : e.kind === "deficiency" ? "court order to pay the rest of the loan" : e.kind === "dpo" ? "lender accepted less than the full balance" : "forced sale"}${e.amount > 0 ? ` · ${usd(e.amount)} short` : ""}`;
             const used = new Set<number>();
             const sales = forced.map((e) => {
               const j = events.findIndex((x, i) => !used.has(i) && x.m === e.soldM && x.address === e.address);
               if (j >= 0) used.add(j);
-              return { m: e.soldM, k: `f${e.bbl}${e.soldM}`, text: `${e.address} · forced sale ${usd(e.price)} · basis ${usd(e.basis)}${j >= 0 ? ` · ${what(events[j])}` : ""}` };
+              return { m: e.soldM, k: `f${e.bbl}${e.soldM}`, text: `${e.address} · ${j >= 0 ? what(events[j]) : "forced sale"} · sold for ${usd(e.price)} · cost you ${usd(e.basis)}` };
             });
             return [...sales, ...events.flatMap((e, i) => used.has(i) ? [] : [{ m: e.m, k: `s${i}`, text: `${e.address} · ${what(e)}` }])];
           })().sort((a, b) => a.m - b.m).map((r) => (
@@ -1115,7 +1145,7 @@ function RewindRow({ seed, month }: { seed: number; month: number }) {
   if (!points.length) return null;
   return (
     <div style={{ marginTop: 16, textAlign: "center" }}>
-      <div className="page-section" style={{ textAlign: "center" }}>Rewind</div>
+      <div className="page-section" style={{ textAlign: "center" }}>Go back to</div>
       <div className="btn-row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
         {points.map((m) => (
           <button key={m.slot} className="btn" onClick={() => void useStore.getState().loadFrom(m.slot)}

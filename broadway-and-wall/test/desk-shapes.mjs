@@ -1,7 +1,7 @@
 // THE BUILD DESK'S MEASURES, WITHOUT THE MAP (src/map/deskShapes.ts, RealCity facadeThumb).
 //
 // The Build desk measured a building (StackEditor stackOn, the Form row's formsOn) and drew its
-// facade cards (LookPicker facadeThumb) by asking the old map's 3D layer (window.__three). Under
+// facade cards (facadeThumb) by asking the old map's 3D layer (window.__three). Under
 // the Godot city there is no such layer, so those are pure functions now, and the layer calls
 // the same ones. This holds them to what the layer answered before they moved:
 //   --record   in the browser game, ask the layer (as the desk did) and write the answers

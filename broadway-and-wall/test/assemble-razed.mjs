@@ -3,14 +3,14 @@
 // showed on the Leasing desk as their original buildings (a 79,000 sf office
 // that had been knocked down). resolveRec returned the static parcel for a
 // merged child, skipping the `built` record demolition writes.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+E.loadTown(parcels, adjacency);
 
 let bad = 0;
 const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) bad++; };
@@ -18,7 +18,7 @@ const own = (g, bbl) => {
   const rec = parcels[bbl];
   const price = Math.round(E.landValue(rec, g.econ) * 1.02);
   g.holdings[bbl] = {
-    bbl, boughtM: 0, costBasis: price, condition: "average",
+    bbl, boughtM: 0, costBasis: price, condition: "standard",
     tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, cfHistory: [],
   };

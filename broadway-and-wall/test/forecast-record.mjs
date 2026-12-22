@@ -14,18 +14,19 @@
 //
 //   pnpm engine && node test/forecast-record.mjs
 //   SEED=... MONTHS=...      defaults: seed 11, 30 months
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 const SEED = +(process.env.SEED ?? 11);
 const MONTHS = +(process.env.MONTHS ?? 30);
 const K = ["office", "retail", "multifamily", "industrial"];   // types.ts BUILT_CLASSES, in its order (the fc class index)
 const NMAX = 1 / E.BELIEF_ALPHA;
+// a firm's mean squared errors in a class, own and street (null before its first scored year), for the report
+const forecastMse = (r, k) => { const t = r.fc?.e?.[k]; return t && t[2] > 0 ? { own: t[0] / t[2], st: t[1] / t[2] } : null; };
 
 let fails = 0;
 const fail = (msg) => { if (fails++ < 20) console.log("FAIL " + msg); };
@@ -62,15 +63,17 @@ for (let i = 0; i < MONTHS; i++) {
     }
   }
   // the spread of what the firms say (their stated belief, optimism and guard included)
-  for (const k of K) {
-    const xs = live.map((r) => E.growthBelief(g, r, E.mindOf(g, r), k, 0)).filter(Number.isFinite);
-    if (xs.length >= 5) sds[k].push(sd(xs) * 100);
-  }
+  E.reading(g, () => {
+    for (const k of K) {
+      const xs = live.map((r) => E.growthBelief(g, r, E.mindOf(g, r), k, 0)).filter(Number.isFinite);
+      if (xs.length >= 5) sds[k].push(sd(xs) * 100);
+    }
+  });
 }
 const live = (g.rivals ?? []).filter((r) => r.failedM === undefined && r.retiredM === undefined);
 console.log(`seed ${SEED}, ${MONTHS} months to m${g.month}: ${live.length} living firms, ${written} forecasts written (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 for (const k of K) {
-  const rows = live.map((r) => E.forecastMse(r, k)).filter(Boolean);
+  const rows = live.map((r) => forecastMse(r, k)).filter(Boolean);
   scoredFirms += rows.length;
   const rel = rows.map((x) => x.own / Math.max(1e-12, x.st));
   const beat = rows.filter((x) => x.own < x.st).length;

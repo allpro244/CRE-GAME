@@ -130,9 +130,8 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             };
             if out_of_box { return None; }
             if room::deal_room(s, r, Some(&bbl), None) <= 0.0 { return None; }
-            let ticket = room::ticket_of(s, lp, recs, r);
             let at = if rec.class == AssetClass::Land { price / T::LAND_SHARE_TYPICAL } else { price };
-            if at < ticket && !(rec.class == AssetClass::Land && builds_at_all(s, r) && adjoins_own_dirt(s, recs, r, &bbl)) { return None; }
+            if room::ticket_over(s, lp, recs, r, at) && !(rec.class == AssetClass::Land && builds_at_all(s, r) && adjoins_own_dirt(s, recs, r, &bbl)) { return None; }
             let held = room::contracted_equity(s, recs, r, None);
             if held > 0.0 { return Some((held, None)); }
             let fin = closing_finance_on(s, lp, recs, r, price, loan.of(s, r), held, 0.0);
@@ -159,14 +158,16 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
         let Some(job) = s.cityJobs.as_deref().unwrap_or(&[]).iter().find(|j| j.bbl == bbl).cloned() else { return None };
         let mut top = f64::NEG_INFINITY;
         let _books = room::room_memo_scope();
-        let (st, mk): (&GameState, _) = (s, town.m.as_ref());
+        let (st, mk): (&GameState, _) = (s, town.m.as_deref());
         // (NaN: the cheque is past what the firm can deploy)
         let surpluses = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, candidates.len(), 4, |lp, recs, k| {
             let (r, fin) = (&st.rivals[candidates[k]], &fins[k]);
-            // positionOf's deployable
-            if fin.equity + fin.closing > room::deployable(st, lp, recs, r) { return f64::NAN; }
             // rivals.ts frameBid (dev/city's orphans.rs)
-            (match mk { Some(mk) => super::orphans::frame_bid(st, r, &job, rec, mk), None => 0.0 }) - price
+            let surplus = (match mk { Some(mk) => super::orphans::frame_bid(st, r, &job, rec, mk), None => 0.0 }) - price;
+            // positionOf's deployable, read where the bid clears the price; the restart's equity too: a frame bought with
+            // the last of the money stands
+            if surplus >= 0.0 && fin.equity + fin.closing + super::orphans::restart_equity(&job) > room::deployable(st, lp, recs, r) { return f64::NAN; }
+            surplus
         }));
         for (&ci, surplus) in candidates.iter().zip(surpluses) {
             debug_assert_eq!(room::deployable(s, &super::value::LandPx::new(&s.econ, mk), &|b: &str| town.rec(s, b), &s.rivals[ci]).to_bits(), super::position::position_of(s, Some(&town), &s.rivals[ci]).deployable.to_bits());
@@ -178,7 +179,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let built = !is_land(rec);
     let uw_noi1 = if built {
         let (cond, cond_idx) = (li_cond, li_cond_idx);
-        let lp = super::value::LandPx::new(&s.econ, town.m.as_ref());
+        let lp = super::value::LandPx::new(&s.econ, town.m.as_deref());
         firmplans::underwritten_noi1(s, &lp, &s.rivals[bi], rec, &bbl, price, cond, cond_idx)
     } else { 0.0 };
     let q0 = if built { Some(conveyed_cond_idx(s, rec)) } else { None };
@@ -194,7 +195,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             let dn = rec.districtName.as_deref().filter(|d| !d.is_empty());
             let name = s.rivals[bi].name.clone();
             let text = if ci_now < 0.92 {
-                format!("{name} bought three buildings this month with credit tight, the latest {}.", match dn { Some(d) => format!("in {d}"), None => "on the street".into() })
+                format!("{name} bought three buildings this month with credit tight{}.", dn.map_or(String::new(), |d| format!(", the latest in {d}")))
             } else if is_distress {
                 format!("{name} bought three buildings this month, the latest from a distressed seller.")
             } else {
@@ -245,7 +246,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
             // firmLimit with no view of the deal, as rivalBuys asks it (planValues reads it at its market appraisal)
             let lot = lot_for(rec);
-            firmplans::firm_limit(s, lp, recs, &s.rivals[bi], rec, None, &o, lot.as_ref()).map(|l| l.plan.plan)
+            firmplans::limit_of(s, lp, recs, &s.rivals[bi], rec, None, &o, lot.as_ref()).map(|l| l.plan.plan)
         })
     } else { None };
     let neg_key = format!("{bbl}|firm:{}", s.rivals[bi].id);
@@ -260,7 +261,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
     let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };
-    let how = if was_distress { " — a distress sale" } else if off_market { " — never listed" } else { "" };
+    let how = if was_distress { ", a distress sale" } else if off_market { ", never listed" } else { "" };
     let id = s.rivals[bi].id.clone();
     firmops::log_firm(s, &id, FirmMove::Buy, format!("Bought {} ({what}) from {seller_name2}{how}", rec.address), Some(&bbl), Some(price));
     if let Some(si) = seller { let sid = s.rivals[si].id.clone(); firmops::log_firm(s, &sid, FirmMove::Sell, format!("Sold {} to {buyer_name}", rec.address), Some(&bbl), Some(price)); }

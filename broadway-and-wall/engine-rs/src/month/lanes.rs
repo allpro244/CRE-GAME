@@ -6,8 +6,8 @@
 //!
 //! The lanes are threads kept from one batch to the next (a month has hundreds; starting threads for each would cost
 //! more than many of them), one set for each thread that plays months. A lane waits a moment on the spot for the next
-//! batch, then sleeps. The caller works too, and never waits for a lane that has not started: a busy PC only makes it
-//! do more of the batch itself.
+//! batch (`WAIT`), then sleeps. The caller works too, and never waits for a lane that has not started: a busy PC only
+//! makes it do more of the batch itself.
 use std::cell::{Cell, RefCell};
 use std::mem::MaybeUninit;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -37,7 +37,11 @@ unsafe impl Send for Offer {}
 unsafe impl Sync for Offer {}
 const OPEN: u64 = 1 << 15;
 const NUMBER: u64 = 1 << 16;
+/// Turns on the spot before the caller, waiting for the last lane, lets another thread have its core.
 const WAIT_TURNS: u32 = 4000;
+/// How long a lane waits awake for the next batch. Most follow within this: a lane that sleeps has to be woken, which
+/// costs both threads more than many a batch. Between months the lanes sleep.
+const WAIT: std::time::Duration = std::time::Duration::from_micros(300);
 
 thread_local! {
     /// What a lane does first, set by the thread that plays the months (the desktop's: its place in the scheduler's order).
@@ -88,7 +92,7 @@ impl Pool {
 impl Drop for Pool { fn drop(&mut self) { self.quit(); } }
 fn lane(o: &Offer, asleep: &AtomicBool) {
     BUSY.set(true);
-    let (mut done, mut turns) = (0u64, 0u32);
+    let (mut done, mut turns, mut since) = (0u64, 0u32, std::time::Instant::now());
     loop {
         let now = o.state.load(SeqCst);
         if now & OPEN != 0 && now / NUMBER != done {
@@ -96,18 +100,18 @@ fn lane(o: &Offer, asleep: &AtomicBool) {
             // SAFETY: counted in on an open batch, so its work is lent until this lane counts itself out.
             unsafe { (*(*o.work.get()).unwrap())(); }
             o.state.fetch_sub(1, SeqCst);
-            (done, turns) = (now / NUMBER, 0);
+            (done, turns, since) = (now / NUMBER, 0, std::time::Instant::now());
             continue;
         }
         if o.quit.load(SeqCst) { return; }
         turns += 1;
-        if turns < WAIT_TURNS { std::hint::spin_loop(); continue; }
+        if turns % 128 != 0 || since.elapsed() < WAIT { std::hint::spin_loop(); continue; }
         // asleep before the last look, so a batch offered in between wakes it
         asleep.store(true, SeqCst);
         let now = o.state.load(SeqCst);
         if !(now & OPEN != 0 && now / NUMBER != done) && !o.quit.load(SeqCst) { std::thread::park(); }
         asleep.store(false, SeqCst);
-        turns = 0;
+        (turns, since) = (0, std::time::Instant::now());
     }
 }
 
@@ -115,12 +119,18 @@ thread_local! {
     static POOL: RefCell<Option<Pool>> = const { RefCell::new(None) };
     /// A batch is running on this thread (or it is a lane): a batch inside it runs on the spot.
     static BUSY: Cell<bool> = const { Cell::new(false) };
+    /// The most lanes this thread's batches may use just now (`at_most`).
+    static MOST: Cell<usize> = const { Cell::new(usize::MAX) };
 }
+/// This thread's batches use `n` lanes at most, the thread's own among them, until the guard goes (None: as they do).
+pub(crate) fn at_most(n: Option<usize>) -> AtMost { AtMost(MOST.replace(n.map_or(usize::MAX, |n| n.max(1)))) }
+pub(crate) struct AtMost(usize);
+impl Drop for AtMost { fn drop(&mut self) { MOST.set(self.0); } }
 
 /// `(0..n).map(f)`, in order, on as many cores as are free; `mine` makes each lane's own place. `least` is the fewest
 /// items worth a lane.
 pub(crate) fn each_with<C, R: Send>(n: usize, least: usize, mine: impl Fn() -> C + Sync, f: impl Fn(&mut C, usize) -> R + Sync) -> Vec<R> {
-    let lanes = width().min(n / least.max(1));
+    let lanes = width().min(MOST.get()).min(n / least.max(1));
     if lanes < 2 || BUSY.get() || crate::land::TRACE.with(|t| t.borrow().is_some()) {
         if n == 0 { return Vec::new(); }
         let mut c = mine();
@@ -169,20 +179,20 @@ pub(crate) fn each<R: Send>(n: usize, least: usize, f: impl Fn(usize) -> R + Syn
 struct Lent {
     adjacency: Option<Arc<JsMap<Vec<String>>>>,
     views: super::heldviews::Lent, lots: super::lots::Lent, owners: super::owners::Lent,
-    demand: Option<Arc<super::demand::DemandModel>>, lives: super::holderlife::LivesMemo, rooms: Option<super::room::SharedMemo>, outside: u32,
+    markets: super::land::Lent, demand: Option<Arc<super::demand::DemandModel>>, lives: super::holderlife::LivesMemo, rooms: Option<super::room::SharedMemo>, outside: u32,
 }
 impl Lent {
     fn of(s: &GameState) -> Lent {
         Lent {
             adjacency: ADJACENCY.with(|a| a.borrow().clone()),
             views: super::heldviews::lend(s), lots: super::lots::lend(), owners: super::owners::lend(),
-            demand: super::demand::lend(), lives: super::holderlife::lend(), rooms: super::room::lend(), outside: super::dealview::lend(),
+            markets: super::land::lend(), demand: super::demand::lend(), lives: super::holderlife::lend(), rooms: super::room::lend(), outside: super::dealview::lend(),
         }
     }
     fn take(self, table: &JsMap<ParcelRecord>) -> Taken {
         ADJACENCY.with(|a| *a.borrow_mut() = self.adjacency);
         super::heldviews::borrow(self.views); super::lots::borrow(self.lots, Some(table)); super::owners::borrow(self.owners);
-        super::demand::borrow(self.demand); super::holderlife::borrow(self.lives); super::room::borrow(self.rooms); super::dealview::borrow(self.outside);
+        super::land::borrow(self.markets); super::demand::borrow(self.demand); super::holderlife::borrow(self.lives); super::room::borrow(self.rooms); super::dealview::borrow(self.outside);
         Taken
     }
 }
@@ -200,7 +210,7 @@ impl Drop for Taken {
 /// and `recs`. The state must be the held one (any other is read on the spot: its town is the caller's alone).
 pub(crate) fn read<R: Send>(s: &GameState, lp: &LandPx, recs: Recs, n: usize, least: usize, f: impl Fn(&LandPx, Recs, usize) -> R + Sync) -> Vec<R> {
     let here = || (0..n).map(|i| f(lp, recs, i)).collect();
-    if n / least.max(1) < 2 || width() < 2 || BUSY.get() || super::streetmonth::opening() { return here(); }
+    if n / least.max(1) < 2 || width().min(MOST.get()) < 2 || BUSY.get() || super::streetmonth::opening() { return here(); }
     let Some(snap) = super::lots::held_town(s) else { return here() };
     PARCELS.with(|table| {
         let table = table.borrow();

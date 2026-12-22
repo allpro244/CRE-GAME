@@ -268,8 +268,12 @@ fn grid_adj(b: Option<&(crate::state::JsNum, crate::state::JsNum, crate::state::
     b.0 .0 * (x[0] - T::CAP_REF_X[0]) + b.1 .0 * (x[1] - T::CAP_REF_X[1]) + b.2 .0 * (x[2] - T::CAP_REF_X[2])
 }
 
-/// compsCapRead: (effective prints, mean, variance of the mean), None under two prints.
+/// compsCapRead: (effective prints, mean, variance of the mean), None under two prints. A party is asked it of every
+/// building it prices: remembered in a scope (room.rs comps_seen).
 pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
+    super::room::comps_seen(s, id, BuiltClass::from_js(k)?, || comps_cap_fresh(s, id, name, k))
+}
+fn comps_cap_fresh(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
     let tape = s.capTape.as_deref().unwrap_or(&[]);
     let month = s.month.0;
     let shop = beliefs::shop_of(s, id);
@@ -358,17 +362,17 @@ fn sell_years(s: &GameState, m: &FirmMind, held_m: f64, end_m: Option<f64>, forc
 
 fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
     let yr = match inp.years { Some(y) => format!(" in {}", crate::fmt::number_to_string(T::START_YEAR + ((s.month.0 + 12.0 * y) / 12.0).floor())), None => String::new() };
-    let at = match (inp.exit_cap, inp.years) { (Some(c), Some(_)) => format!(" at {}%", to_fixed(c, 1)), _ => String::new() };
-    let word = match inp.basis { "unlevered" => "unlevered", "levered_irr" => "levered", _ => "cost of space" };
-    let tgt = format!(" · {}% {word}", to_fixed(inp.target, 1));
+    let at = match (inp.exit_cap, inp.years) { (Some(c), Some(_)) => format!(" at a cap rate of {}%", to_fixed(c, 1)), _ => String::new() };
+    let word = match inp.basis { "unlevered" => "unlevered return", "levered_irr" => "levered return", _ => "cost of space" };
+    let tgt = format!(" · target {}% {word}", to_fixed(inp.target, 1));
     match plan {
         "hold" => (if inp.years.is_some() { format!("hold and sell{yr}{at}") } else { "hold for income".into() }) + &tgt,
-        "lease_up_hold" => format!("let the empty space in {} months and hold", crate::fmt::number_to_string(round(inp.let_months))) + &tgt,
+        "lease_up_hold" => format!("let the empty space in {} month{} and hold", crate::fmt::number_to_string(round(inp.let_months)), if round(inp.let_months) == 1.0 { "" } else { "s" }) + &tgt,
         "lease_up_sell" => format!("lease up and sell{yr}{at}") + &tgt,
         "reposition" => format!("reposition (${}M of work){}", to_fixed(inp.capex / 1e6, 1), if inp.years.is_some() { format!(", sell{yr}{at}") } else { ", hold".into() }) + &tgt,
         "occupy" => "move its own business in".to_string() + &tgt,
         "land_bank" => "bank the land for a builder".to_string() + &tgt,
-        "convert" => format!("convert to {}", inp.scheme.as_deref().unwrap_or("flats")) + &tgt,
+        "convert" => format!("convert to {}", inp.scheme.as_deref().unwrap_or("apartments")) + &tgt,
         "redevelop" => format!("tear down and build {}", inp.scheme.as_deref().unwrap_or("")).trim().to_string() + &tgt,
         _ => unreachable!("a plan this port prices"),
     }
@@ -531,8 +535,7 @@ pub fn reuse_scheme(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market:
     mix.set(crate::land::market::RETAIL, 0.05);
     let bid = |gsf: f64| super::contractors::tender_ratio(s, &rec.bbl, gsf);
     let desk = Desk { mix: Some(mix), shell: true, demo: value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0), bid_of: Some(&bid), ..Default::default() };
-    let far = max(max(kr.far_comm, kr.far_res), 2.0);
-    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: far, product: None, cost_mult, lead_m: 0.0 };
+    let sc = Scheme { use_: MIXED, floors: rec.floors.0, coverage, envelope_far: f64::INFINITY, product: None, cost_mult, lead_m: 0.0 };
     let pf = crate::land::pro_forma_desk(kr, &Ctx::new(mk), &sc, &desk)?;
     // the plan's numbers (the land basis is the opportunity, 0); a plan with one that is not a number is none
     let basis_total = pf.non_land_basis;
@@ -701,7 +704,7 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
         growth: 0.0, let_months: b.let_m,
         capex: demo + if v.is_some_and(|v| v.occ > CLEAR_LET_MAX) { b.site - site } else { 0.0 },
         noi: b.noi, exit_cap: None,
-        scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "flats" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
+        scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "apartments" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
         margin: Some(b.margin), build: Some(demo + b.non_land),
     };
     Some(PlanValue { plan: "redevelop", value, label: String::new(), inputs })
@@ -884,7 +887,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
                     ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell || sells { Some(yrs) } else { None },
                     growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
-                    scheme: Some("flats".to_string()), margin: Some(margin), build: None,
+                    scheme: Some("apartments".to_string()), margin: Some(margin), build: None,
                 };
                 out.push(PlanValue { plan: "convert", value, label: String::new(), inputs });
             }

@@ -41,14 +41,14 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         let r = &s.rivals[i];
         let ltv_max = mind::mind_of(s, r).ltvMax.0;
         let mut near: Vec<(&CityLoan, f64)> = Vec::new();
-        for x in firmbills::rows_of(s, &r.id) {
-            if !(x.balance.0 > 0.0) || x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) || own.contains(&x.bbl) || !r.bbls.contains(&x.bbl) { continue; }
+        for x in firmbills::held_rows(s, r) {
+            if !(x.balance.0 > 0.0) || x.heldBy.as_deref().is_some_and(|h| !h.is_empty()) || own.contains(&x.bbl) { continue; }
             let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
             if hard <= month || hard - month > T::REFI_LEAD_M || r.balloonSale.as_ref().is_some_and(|b| b.get(&x.bbl).is_some()) { continue; }
             near.push((x, hard));
         }
         // each balloon's gap is its own read of the same books: shared out
-        let gaps = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, near.len(), 1, |lp, recs, k| {
+        let gaps = town.read(s, |lp, recs, _| super::lanes::read(s, lp, recs, near.len(), firmbills::GAPS_A_LANE, |lp, recs, k| {
             let x = near[k].0;
             let a = mark::mark_asset(s, lp, r, &recs(&x.bbl)?, true);
             Some(x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, ltv_max, None, None).principal)
@@ -106,7 +106,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         if hard_m - month - sell > 0.0 {
             let Some(keep) = keep else { continue };
             if keep.reserve > v { continue; }
-            let t = format!("{} is selling {} ahead of its loan's maturity in {}: a refinance would leave {} it cannot find",
+            let t = format!("{} is selling {} before its loan comes due in {}: a new loan would leave it {} short",
                 s.rivals[i].name, rec.address, month_label(hard_m), money(d.gap));
             list(s, town, i, &rec, bbl, keep.ask, keep.reserve, d.gap, hard_m, expires_m, t);
             continue;
@@ -123,7 +123,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
             }
             continue;
         }
-        let t = format!("{} must sell {}: its loan matures {} and a refinance would leave {} it cannot find",
+        let t = format!("{} must sell {}: its loan is due {} and a new loan would leave it {} short",
             s.rivals[i].name, rec.address, month_label(hard_m), money(d.gap));
         list(s, town, i, &rec, bbl, forced.ask, forced.reserve, d.gap, hard_m, expires_m, t);
     }
@@ -146,7 +146,7 @@ fn list(s: &mut GameState, town: &Town, i: usize, rec: &ParcelRecord, bbl: &str,
     s.listings.push(li);
     // A routine listing is news only where you have a stake (stakeIn).
     if stake_in(s, town, rec, &rid) {
-        let text = format!("{} has put {} on the market ahead of its loan's maturity in {}: a refinance would leave {} it cannot find.",
+        let text = format!("{} has put {} on the market before its loan comes due in {}: a new loan would leave it {} short.",
             name, rec.address, month_label(hard_m), money(gap));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
     }

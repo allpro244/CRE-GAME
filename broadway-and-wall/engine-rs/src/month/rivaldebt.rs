@@ -173,8 +173,12 @@ pub struct Origination { pub lender: String, pub rate_pct: f64, pub term_m: f64,
 /// rivalDebt.ts pickDesk (on shopLoan): the cheapest desk that writes the whole amount with room for it,
 /// held to the runner-up's term sheet; else the one quoting most with room; else the roomiest.
 pub fn pick_desk(s: &mut GameState, obligor: &str, amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
-    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
     let rooms = desk_rooms(s, obligor, o.opening);
+    pick_desk_in(s, &rooms, amount, value, noi_yr, o, credit)
+}
+/// pick_desk where each desk's room for the borrower is known (`desk_rooms`).
+fn pick_desk_in(s: &mut GameState, rooms: &[f64], amount: f64, value: f64, noi_yr: f64, o: Ask, credit: Option<&CreditRecord>) -> Origination {
+    struct C { lender: &'static str, product: &'static str, rate_pct: f64, term_m: f64, principal: f64, room: f64, writes: bool }
     let lenders: Vec<String> = s.lenders.as_deref().unwrap_or(&[]).iter().map(|l| l.name.clone()).collect();
     let room_by = |name: &str| lenders.iter().position(|n| n == name).map_or(f64::NAN, |i| rooms[i]);
     let file_off = |s: &GameState, product: &str| quote::product_by_id(product).map_or(0.0, |p| rel_discount_at(s, &p, credit));
@@ -242,7 +246,8 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
     let prior = old.as_ref().filter(|x| x.obligorId == id).map_or(0.0, |x| x.balance.0);
     let total = prior + amount;
     let credit = s.rivals[i].creditRec.clone();
-    let d = pick_desk(s, &id, total, max(value, total), noi_yr, Ask { record: !o.opening && !backdate, ..o }, credit.as_ref());
+    let rooms = desk_rooms(s, &id, o.opening);
+    let d = pick_desk_in(s, &rooms, total, max(value, total), noi_yr, Ask { record: !o.opening && !backdate, ..o }, credit.as_ref());
     let origin_m = if backdate { s.month.0 - round(hash01(&format!("{bbl}:{id}")) * max(1.0, d.term_m - 6.0)) } else { s.month.0 };
     let mut row = CityLoan {
         modM: None, dflt: None, bbl: bbl.to_string(), lender: d.lender.clone(), obligorId: id.clone(), balance: JsNum(total),
@@ -252,8 +257,10 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
         covTrip: None, cleanQs: None, share: None,
     };
     if !o.opening {
-        if let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|x| x.name == d.lender) {
-            let room = desk_room(s, l, &id, false) + old.as_ref().filter(|x| x.lender == l.name).map_or(0.0, |x| x.balance.0 * x.share.map_or(1.0, |v| v.0));
+        // (picking a desk moves no book: its room is what it was)
+        if let Some((l, room)) = s.lenders.as_deref().unwrap_or(&[]).iter().zip(&rooms).find(|(x, _)| x.name == d.lender) {
+            debug_assert_eq!(room.to_bits(), desk_room(s, l, &id, false).to_bits());
+            let room = room + old.as_ref().filter(|x| x.lender == l.name).map_or(0.0, |x| x.balance.0 * x.share.map_or(1.0, |v| v.0));
             if room < total { row.share = Some(JsNum(fixed(max(0.05, min(1.0, room / total)), 4))); }
         }
     }
@@ -335,7 +342,7 @@ pub fn pay_down(s: &mut GameState, i: usize, amt: f64) -> f64 {
     left -= from_line;
     if left > 0.0 {
         let id = r.id.clone();
-        let mut keys: Vec<(String, f64)> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, x)| (k.clone(), x.ratePct.0)).collect());
+        let mut keys: Vec<(String, f64)> = room::loans_of(s, &id).into_iter().map(|(k, x)| (k.clone(), x.ratePct.0)).collect();
         super::firmops::js_sort_by(&mut keys, |a, b| b.1 - a.1);
         for (k, _) in keys {
             if left <= 0.0 { break; }
@@ -422,7 +429,7 @@ pub fn charge_lender_loss(s: &mut GameState, lender: &str, loss: f64, who: Optio
     if let Some(w) = who {
         let mut n = JsMap::new();
         n.set("loss", JsNum(round(loss)));
-        let t = format!("{} charges off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
+        let t = format!("{} writes off {} on {}{}", lname, usd_short(loss), w.borrower, w.how.as_ref().map_or(String::new(), |h| format!(" ({h})")));
         let ev = super::why::Ev { k: "bank.chargeoff".into(), a: Some(WhyEventA::Bank), aid: Some(lid), name: Some(lname), bbl: w.bbl.clone(), n: Some(n), t, m: None };
         let id = super::why::why(s, ev, &[w.why]);
         s.lenders.as_mut().unwrap()[li].lossWhy = Some(JsNum(id));
@@ -468,7 +475,7 @@ pub fn settle_sale(s: &mut GameState, i: usize, bbl: &str, price: f64, keep: f64
 /// covers least of their own service), their status, the record's defaults and cures, and the desk files.
 pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(String, f64)], noi_of: &dyn Fn(&str) -> f64, extended: &dyn Fn(&str) -> bool) {
     let id = s.rivals[i].id.clone();
-    let keys: Vec<String> = s.cityLoans.as_ref().map_or(Vec::new(), |l| l.0.iter().filter(|(_, x)| x.obligorId == id).map(|(k, _)| k.clone()).collect());
+    let keys: Vec<String> = room::loans_of(s, &id).into_iter().map(|(k, _)| k.clone()).collect();
     let svc_of = |b: &str| by_row.iter().find(|x| x.0 == b).map(|x| x.1);
     let cover = |b: &str| noi_of(b) / 12.0 / max(1.0, svc_of(b).unwrap_or(1.0));
     let mut missed: Vec<String> = Vec::new();
@@ -497,7 +504,7 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
             n.set("balance", JsNum(round(x.balance.0)));
             n.set("lineBal", JsNum(round(r.lineBal.map_or(0.0, |v| v.0))));
             let nts = crate::fmt::number_to_string;
-            let t = format!("{} missed its payment to {} · the building pays ${}k/mo against ${}k/mo owed · the firm was ${}k short after its line",
+            let t = format!("{} missed its payment to {} · the building pays ${}k a month against ${}k a month owed · the firm was ${}k short after its line of credit",
                 r.name, x.lender, nts(round(noi / 12.0 / 1000.0)), nts(round(svc / 1000.0)), nts(round(shortfall / 1000.0)));
             let ev = super::why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Rival), aid: Some(r.id.clone()), name: Some(r.name.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
             why_id = Some(JsNum(super::why::why(s, ev, &[])));

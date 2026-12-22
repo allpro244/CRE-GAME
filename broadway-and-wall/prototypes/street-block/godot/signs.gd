@@ -3,8 +3,8 @@
 #
 # The page sends {t:"signs", items:[{bbl, names, shops}]} (src/godot/lifeItems.ts: the
 # player's rent rolls and the street rolls, shops first). Each sign
-# is placed once, on the frontage nearest a kerb. The boards are one MultiMesh for the
-# town; the lettering is a small pool of Label3Ds handed to the signs nearest the camera
+# is placed once, on the frontage nearest a kerb. The boards are a MultiMesh for each tile of the
+# town that has any; the lettering is a small pool of Label3Ds handed to the signs nearest the camera
 # whenever it moves on, so text costs the same however many tenants the town has.
 extends Node3D
 
@@ -15,9 +15,11 @@ const INKS := [Color(0.95, 0.85, 0.55), Color(0.97, 0.96, 0.92), Color(0.95, 0.8
 
 var vols: Dictionary = {}           # bbl -> [{ring, base, top}]
 var curb_cells: Dictionary = {}     # Vector2i -> [[a, b]]
-var signs: Array = []               # {pos: Vector3, basis: Basis, w, h, text, ink, kind}
-var sign_cells: Dictionary = {}
-var boards: MultiMeshInstance3D
+var sign_cells: Dictionary = {}     # Vector2i -> [{pos: Vector3, basis: Basis, w, h, text, ink, kind}]
+const TILE := 240.0
+var boards: Dictionary = {}         # Vector2i -> [the tile's MultiMeshInstance3D, {bbl -> [[transform, colour]]}]
+var board_mesh: BoxMesh
+var board_mat: StandardMaterial3D
 var labels: Array = []
 var shadows: Array = []
 # bbl -> the share of its shop floor under lease (lifeItems.ts SignItem.let; absent = 1).
@@ -44,7 +46,6 @@ const BAND_LO := 0.79
 const World = preload("res://world.gd")
 const G_SHOP := 1
 const INK_SETS := [Color(0.93, 0.8, 0.45), Color(0.97, 0.95, 0.9), Color(0.92, 0.88, 0.72), Color(0.82, 0.62, 0.28), Color(0.96, 0.96, 0.96)]
-var last_items: Array = []
 var eye := Vector3(INF, 0, 0)
 var t_since := 0.0
 var dirty := true
@@ -75,7 +76,6 @@ func build(P: Dictionary) -> void:
 			if not curb_cells.has(key):
 				curb_cells[key] = []
 			curb_cells[key].append([a, c])
-	boards = _board_mmi()
 	for i in POOL:
 		labels.append(_label(64))
 		shadows.append(_label(64))
@@ -91,19 +91,20 @@ func build(P: Dictionary) -> void:
 
 
 func _board_mmi() -> MultiMeshInstance3D:
+	if board_mesh == null:
+		board_mesh = BoxMesh.new()
+		board_mesh.size = Vector3.ONE
+		board_mat = StandardMaterial3D.new()
+		board_mat.vertex_color_use_as_albedo = true
+		board_mat.roughness = 0.5
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	mm.mesh = box
+	mm.mesh = board_mesh
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.5
-	mi.material_override = m
-	mi.visibility_range_end = 700.0
+	mi.material_override = board_mat
+	mi.visibility_range_end = 700.0     # (from the tile's middle)
 	add_child(mi)
 	return mi
 
@@ -181,62 +182,115 @@ func _basis_out(nrm: Vector2) -> Basis:
 	return Basis(Vector3.UP.cross(z), Vector3.UP, z)
 
 
-# ONLY THE BUILDINGS WHOSE SIGNS CHANGED ARE WORKED OUT AGAIN (PC benchmark, 2026-12-17: the page sends every
-# building's signs each month, and placing them all again took ~195 ms of Godot's main thread on the Great City,
-# a visible freeze every month). A building's signs depend only on its item and its volumes (fixed at build), so
-# each building's result is kept under its item's text and reused while that text is the same.
-var by_bbl: Dictionary = {}     # bbl -> [item text, [sign dicts], [board transforms and colours]]
+# ONLY THE BUILDINGS WHOSE SIGNS CHANGED ARE WORKED OUT AGAIN, AND ONLY THEY ARE TOUCHED. A building's signs depend
+# on its item and its volumes (fixed at build) alone, so each building keeps its own signs, boards and doors, and a
+# change takes those out and puts the new ones in. Placing all of them each month took ~195 ms of Godot's main thread
+# on the Great City (PC benchmark, 2026-12-17); going through all of them to lay the changed ones among the kept
+# still took 20 to 40. A month's changes wait in `todo` and are worked through some a frame (work, from life.gd).
+var by_bbl: Dictionary = {}     # bbl -> [item, [sign dicts], [board transforms and colours]]
+var todo: Dictionary = {}       # bbl -> its new item, or null: gone
+var stale := {}                 # board tiles to fill again
 var cur_trades := {}
 var cur_signs: Array = []       # the building being worked out: its signs (_add_sign)
 
 
-# changed: null = check every item against its kept text; else the bbls known to have changed ({t:"signs-d"}), and
-# every other building with a kept result reuses it without turning its item into text again
-func set_signs(items: Array, changed = null) -> void:
-	last_items = items
-	signs = []
-	sign_cells = {}
-	var xs := []
+# the whole town's signs, now
+func set_signs(items: Array) -> void:
+	todo = {}
+	for bbl in by_bbl:
+		todo[bbl] = null
 	shop_let = {}
-	for it in items:
-		var bbl0 := str(it.get("bbl", ""))
-		if it.has("let"):
-			shop_let[bbl0] = float(it["let"])
-	var kept := {}
-	var world := _world()
-	for it in items:
-		var bbl0 := str(it.get("bbl", ""))
-		var c: Array = by_bbl.get(bbl0, [])
-		var key = null
-		if changed == null or changed.has(bbl0) or c.is_empty():
-			key = JSON.stringify(it)
-		if c.is_empty() or (key != null and c[0] != key):
-			cur_signs = []
-			var bx := []
-			cur_trades = {}
-			_signs_of(it, bx)
-			if world: world.set_shop_trades(bbl0,cur_trades)
-			c = [key, cur_signs, bx]
-		kept[bbl0] = c
-		for sg in c[1]:
-			_add_sign(sg)
-		xs.append_array(c[2])
-	if world:
-		for bbl in by_bbl:
-			if not kept.has(bbl): world.set_shop_trades(bbl,{})
-	by_bbl = kept
-	_fill(boards, xs)
-	dirty = true
+	change_signs(items, [])
+	work(0)
 	_sign_views()
+
+
+# {t:"signs-d"}: the buildings whose signs changed, and those with none any more
+func change_signs(items: Array, drop: Array) -> void:
+	for bbl in drop:
+		todo[str(bbl)] = null
+		shop_let.erase(str(bbl))
+	for it in items:
+		var bbl := str(it.get("bbl", ""))
+		todo[bbl] = it
+		if it.has("let"): shop_let[bbl] = float(it["let"])
+		else: shop_let.erase(bbl)
+
+
+# works through what waits, until limit_us have gone (0: all of it)
+func work(limit_us: int) -> void:
+	if todo.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	for bbl in todo.keys():
+		var it = todo[bbl]
+		todo.erase(bbl)
+		_change(bbl, it)
+		if limit_us > 0 and Time.get_ticks_usec() - t0 >= limit_us:
+			break
+	for k in stale:
+		_fill(k)
+	stale = {}
+	if todo.is_empty():
+		dirty = true
+
+
+# the lot's building became another one after its signs were made (shell.gd): work them out again
+func again(bbl: String) -> void:
+	if by_bbl.has(bbl) and not todo.has(bbl):
+		todo[bbl] = by_bbl[bbl][0]
+		by_bbl[bbl][0] = null
+
+
+func _change(bbl: String, it) -> void:
+	var was: Array = by_bbl.get(bbl, [null, [], []])
+	if it != null and was[0] == it:
+		return
+	cur_signs = []
+	cur_trades = {}
+	var bx := []
+	if it != null:
+		_signs_of(it, bx)
+		by_bbl[bbl] = [it, cur_signs, bx]
+	else:
+		by_bbl.erase(bbl)
+	var world := _world()
+	if world: world.set_shop_trades(bbl, cur_trades)
+	if was[1] != cur_signs:
+		for sg in was[1]:
+			sign_cells[_cell(sg)].erase(sg)
+		for sg in cur_signs:
+			var k := _cell(sg)
+			if not sign_cells.has(k): sign_cells[k] = []
+			sign_cells[k].append(sg)
+		var off := _doors(was[1]); var on := _doors(cur_signs)
+		if off != on: doors_changed.emit(off, on)
+	if was[2] != bx:
+		for b in was[2]:
+			var k := _tile(b)
+			boards[k][1].erase(bbl)
+			stale[k] = true
+		for b in bx:
+			var k := _tile(b)
+			if not boards.has(k): boards[k] = [_board_mmi(), {}]
+			if not boards[k][1].has(bbl): boards[k][1][bbl] = []
+			boards[k][1][bbl].append(b)
+			stale[k] = true
+
+
+signal doors_changed(off: Array, on: Array)
 
 
 # one building's signs into cur_signs (and its blade boards into xs)
 func _signs_of(it: Dictionary, xs: Array) -> void:
 		var bbl := str(it.get("bbl", ""))
 		var names: Array = it.get("names", [])
-		if not vols.has(bbl) or names.is_empty():
+		var W := _world()
+		# a whole building from rules (mason.gd) has shop fronts of its own; else the walls that stand on the lot now
+		var m: Dictionary = W.mason.stands(bbl) if W != null else {}
+		var vs := _walls_now(bbl, W)
+		if names.is_empty() or (vs.is_empty() and m.is_empty()):
 			return
-		var vs: Array = vols[bbl]
 		var ground = null
 		var tall = null
 		for v in vs:
@@ -244,21 +298,24 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				ground = v
 			if tall == null or v["top"] > tall["top"]:
 				tall = v
-		if ground == null:
+		if ground == null and m.is_empty():
 			return
 		var shops := int(it.get("shops", 0))
-		var cls := str(ground["cls"])
+		var cls := str(W.dyn[bbl].get("cls", "")) if W != null and W.dyn.has(bbl) else str(ground["cls"])
 		if shops == 0 and cls in ["retail", "mixed", "hotel"]:
 			shops = 1
 		var hs := _h(bbl + "sign")
 		var shop_names := names.slice(0, shops)
-		var W := _world()
+		if not m.is_empty():
+			_on_boards(bbl, W, m, shops, shop_names)
+			return
 		if not shop_names.is_empty() and ground["top"] >= 3.0 and W != null:
 			# the building's own ground floor: its family's height, which walls are shopfronts
 			var deco: String = ground["deco"]
-			var fam: String = W._stock_family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
+			var fam: String = ground["fam"] if ground.has("fam") else W._stock_family(cls, int(ground["year"]), int(ground["floors"]), int(ground["tone"]), bbl, deco, float(tall["top"]))
 			var fh: float = float(W.style_info.get(fam, {}).get("fh", 3.55))
 			var gk: int = W._ground_kind(cls, int(ground["floors"]), int(ground["year"]), bbl) if deco == "" else 0
+			if W.dyn.has(bbl): gk = G_SHOP | (G_SHOP << 4)       # (world.gd _draw_dyn_building: shops on every street)
 			var fr := _frontage(ground["ring"], 2)
 			var longest := -1.0
 			for f in fr:
@@ -268,7 +325,7 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				var p: Vector2 = f[0]; var q: Vector2 = f[1]; var nrm: Vector2 = f[2]
 				var L := p.distance_to(q)
 				var g := (gk & 15) if L >= longest - 0.01 else (gk >> 4)
-				if W.lobby_points.has(bbl):
+				if W.lobby_points.has(bbl) and not W.dyn.has(bbl):
 					g = gk >> 4
 					for point in W.lobby_points[bbl]:
 						if point.distance_squared_to((p+q)*0.5)<0.01:
@@ -335,18 +392,51 @@ func _signs_of(it: Dictionary, xs: Array) -> void:
 				cur_signs.append({"pos": g3(mid.x, mid.y, tall["top"] - 2.6), "basis": _basis_out(nrm), "w": w, "h": 1.5, "text": str(office[0]).to_upper(), "ink": Color(0.95, 0.95, 0.92), "crown": true})
 
 
+# The walls on a lot, as its signs need them: the town's own volumes, or since the game changed it the building it has now.
+func _walls_now(bbl: String, W: Node) -> Array:
+	if W == null or not W.dyn.has(bbl): return vols.get(bbl, [])
+	var d: Dictionary = W.dyn[bbl]
+	if float(d.get("h", 0.0)) <= 0.0 or bool(d.get("cons", false)) or not W.lot_ring.has(bbl): return []
+	var h := float(d.h)
+	var of := {"cls": str(d.cls), "year": int(d.get("year", 2000)), "floors": int(d.get("floors", 1)), "tone": 0, "deco": ""}
+	of["fam"] = W.mason.wall(W._design_fam(d, W._family(of.cls, of.year, of.floors, 0, bbl, "", h)))
+	var tiers: Array = W._tiers_of(d)
+	if tiers.is_empty(): tiers = [[W._ccw(W._footing(d, W.lot_ring[bbl])), 0.0, h]]
+	return tiers.map(func(t): return of.merged({"ring": t[0], "base": t[1], "top": t[2]}))
+
+
+# A designed building (mason.gd) has shop fronts of its own, with blank boards over them: a tenant's name goes on the
+# middle one of the boards it takes, and people go in at the building's doors.
+func _on_boards(bbl: String, W: Node, m: Dictionary, shops: int, names: Array) -> void:
+	if shops <= 0: return
+	for d in W.mason.doors(m):
+		var n := Vector2(d[1].y, -d[1].x)
+		var p: Vector2 = d[0] - n * 0.5
+		cur_signs.append({"pos": g3(p.x, p.y, 2.0), "basis": _basis_out(n), "w": 1.0, "h": 0.1, "text": "", "ink": Color.WHITE, "door": true})
+	var all: Array = W.mason.boards(m)
+	var let := range(all.size()).filter(func(i): return not unit_vacant(bbl, i))
+	var nt := mini(let.size(), names.size())
+	for i in nt:
+		var run := let.slice(i * let.size() / nt, (i + 1) * let.size() / nt)
+		var o: Array = all[run[run.size() / 2]]
+		var text := str(names[i])
+		var th := _h(text)
+		var at: Vector2 = o[0] + o[2] * 0.03
+		cur_signs.append({"pos": g3(at.x, at.y, o[1]), "basis": _basis_out(o[2]), "w": o[3] * 0.86, "h": minf(o[4] * 0.62, 0.62), "text": text,
+			"ink": INK_SETS[int(th * 97.0) % INK_SETS.size()], "font": int(th * 13.0) % fonts.size(), "raised": th > 0.35})
+
+
 func _sign_views() -> void:
 	if OS.get_environment("LIFE_SIGN_VIEWS") != "":
 		# for pictures: a view onto each of the first shop signs (shot.sh --view=x,y,dist,yaw)
 		var n := 0
-		for sg in signs:
-			if sg.get("crown", false) or sg["h"] < 0.2:
-				continue
-			var z: Vector3 = sg["basis"].z
-			print("SIGN_VIEW %s --view=%.1f,%.1f,14,%.0f,0.05" % [sg["text"], sg["pos"].x, -sg["pos"].z, rad_to_deg(atan2(z.x, z.z))])
-			n += 1
-			if n >= 6:
-				break
+		for c in by_bbl.values():
+			for sg in c[1]:
+				if n >= 6 or sg.get("crown", false) or sg["h"] < 0.2:
+					continue
+				var z: Vector3 = sg["basis"].z
+				print("SIGN_VIEW %s --view=%.1f,%.1f,14,%.0f,0.05" % [sg["text"], sg["pos"].x, -sg["pos"].z, rad_to_deg(atan2(z.x, z.z))])
+				n += 1
 
 
 static func _area(r: PackedVector2Array) -> float:
@@ -357,20 +447,24 @@ static func _area(r: PackedVector2Array) -> float:
 	return abs(a) * 0.5
 
 
-func _add_sign(s: Dictionary) -> void:
-	var key := Vector2i(floori(s["pos"].x / 60.0), floori(s["pos"].z / 60.0))
-	if not sign_cells.has(key):
-		sign_cells[key] = []
-	sign_cells[key].append(signs.size())
-	signs.append(s)
+static func _cell(s: Dictionary) -> Vector2i:
+	return Vector2i(floori(s["pos"].x / 60.0), floori(s["pos"].z / 60.0))
 
 
-func _fill(mi: MultiMeshInstance3D, xs: Array) -> void:
-	var mm := mi.multimesh
+static func _tile(b: Array) -> Vector2i:
+	return Vector2i(floori(b[0].origin.x / TILE), floori(b[0].origin.z / TILE))
+
+
+func _fill(k: Vector2i) -> void:
+	var xs := []
+	for l in boards[k][1].values():
+		xs.append_array(l)
+	var mm: MultiMesh = boards[k][0].multimesh
 	mm.instance_count = xs.size()
 	for i in xs.size():
 		mm.set_instance_transform(i, xs[i][0])
 		mm.set_instance_color(i, xs[i][1])
+	boards[k][0].visible = not xs.is_empty()
 
 
 func _world() -> Node:
@@ -418,25 +512,25 @@ func update_view(cam_pos: Vector3, delta: float) -> void:
 		var k1 := Vector2i(floori((cam_pos.x + TEXT_R) / 60.0), floori((cam_pos.z + TEXT_R) / 60.0))
 		for x in range(k0.x, k1.x + 1):
 			for z in range(k0.y, k1.y + 1):
-				for i in sign_cells.get(Vector2i(x, z), []):
-					var s: Dictionary = signs[i]
+				for s in sign_cells.get(Vector2i(x, z), []):
+					if s.has("door"): continue
 					var d := cam_pos.distance_squared_to(s["pos"])
 					if d < TEXT_R * TEXT_R * (9.0 if s.get("crown", false) else 1.0) and (cam_pos - s["pos"]).dot(s["basis"].z) > 0.0:
-						near.append([d, i])
+						near.append([d, s])
 	near.sort_custom(func(a, b): return a[0] < b[0])
 	for j in POOL:
 		if j < near.size():
-			_show(labels[j], signs[near[j][1]], shadows[j])
-			labels[j].visibility_range_end = TEXT_R * (3.0 if signs[near[j][1]].get("crown", false) else 1.0) + 40.0
+			_show(labels[j], near[j][1], shadows[j])
+			labels[j].visibility_range_end = TEXT_R * (3.0 if near[j][1].get("crown", false) else 1.0) + 40.0
 		else:
 			labels[j].visible = false
 			shadows[j].visible = false
 
 
 # where the shop doors are (payload frame): under each shop sign, for people.gd
-func door_points() -> Array:
+static func _doors(of: Array) -> Array:
 	var out := []
-	for sg in signs:
+	for sg in of:
 		if not sg.get("crown", false):
 			var q: Vector3 = sg["pos"] - sg["basis"].z * 0.1
 			out.append(Vector2(q.x, -q.z))

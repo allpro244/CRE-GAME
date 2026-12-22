@@ -8,12 +8,17 @@
 //      with the engine's own eng-month times and whether either side froze meanwhile; then Portfolio, Market,
 //      Leasing, Capital, City and a property file opened twice each, timed to the last change on screen;
 //   4. everything to Godot ({t:"bench-save"}), which writes one JSON file next to the game.
+// THE ONE THE PLAYER GETS (Benchmark.cmd, owner 2026-12-21: "only 1 bench mark I can click on and walk away from") is
+// --pcbench-cam=one: start-up, the camera at every quality and what each system costs at Ultra, three years of months,
+// then the clicks, in one game. The camera flies first: month 0, its hour, weather and window pinned (bench.gd _part), so
+// runs compare. Each part has its own time limit and error, and is saved as it goes. The rest is for developers.
 // Page→Godot messages are counted by type and size, and the bridge's own work on each store change is timed by
 // part (benchTime in bridge.ts), so a slow click can be traced to the message rebuilt on it.
 // Nothing here changes a rule or a number: it only presses the game's own buttons.
 import { godotMessage } from "./message";
 import { useStore } from "@/state/store";
-import { runClicks } from "./benchClicks";
+import { riseNow, riseSubscribe } from "@/state/cityRise";
+import { DECIDE, runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -32,6 +37,13 @@ const round = (a: Agg) => Object.fromEntries(Object.entries(a).map(([k, r]) =>
 let segOut: Agg = {}, segFn: Agg = {};
 const allOut: Agg = {}, allFn: Agg = {};
 const engLines: Record<string, unknown>[] = [];
+// each month the engine was asked to run: when it was asked and when its answer came
+const asked = new Map<number, number>();
+const engRuns: { s: number; e: number }[] = [];
+// and each time the page asked for a whole state (the month's, or the one played ahead) until its last piece was in
+const askedState = new Map<number, number>(), stateParts = new Map<number, number>();
+const stateRuns: { s: number; e: number }[] = [];
+const stateIn = (id: number) => { stateRuns.push({ s: askedState.get(id)!, e: performance.now() }); askedState.delete(id); stateParts.delete(id); };
 
 /** every page→Godot message (bridge.ts send): its type and size */
 export function benchTap(m: { t?: string }, bytes: number): void {
@@ -39,6 +51,7 @@ export function benchTap(m: { t?: string }, bytes: number): void {
   const t = String(m.t ?? "?");
   add(segOut, t, bytes / 1024, 0); add(allOut, t, bytes / 1024, 0);
   if (t === "eng-month") engLines.push({ ...(m as object), at: Math.round(performance.now()) });
+  if (t === "eng") { const c = m as { id: number; call?: string }; if (c.call === "month_run_held") asked.set(c.id, performance.now()); else if (c.call === "state_held" || c.call === "state_release" || c.call === "state_pass") askedState.set(c.id, performance.now()); }
 }
 /** the bridge's work on a store change, by part */
 export function benchTime<T>(name: string, fn: () => T): T {
@@ -48,7 +61,8 @@ export function benchTime<T>(name: string, fn: () => T): T {
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+/** the next frame; a page Windows is not showing gets none, so not for ever */
+const frame = () => new Promise<void>((r) => { requestAnimationFrame(() => r()); setTimeout(r, 1000); });
 async function until(f: () => boolean, maxMs: number, step = 100): Promise<boolean> {
   const t0 = performance.now();
   while (!f()) { if (performance.now() - t0 > maxMs) return false; await sleep(step); }
@@ -56,10 +70,16 @@ async function until(f: () => boolean, maxMs: number, step = 100): Promise<boole
 }
 
 // Godot's answers
-type Msg = { t?: string; id?: number; name?: string; stats?: unknown; ms?: number; at?: number; path?: string };
+type Msg = { t?: string; id?: number; name?: string; stats?: unknown; ms?: number; at?: number; path?: string; absent?: boolean };
 const waiters: { f: (m: Msg) => boolean; r: (m: Msg | null) => void }[] = [];
 function onGodot(ev: Event): void {
   const m: Msg | null = godotMessage(ev);
+  if (m?.t === "eng-r" && asked.has(m.id!)) { engRuns.push({ s: asked.get(m.id!)!, e: performance.now() }); asked.delete(m.id!); }
+  if (m?.t === "eng-r" && askedState.has(m.id!)) stateIn(m.id!);
+  if (m?.t === "eng-part" && askedState.has(m.id!)) {
+    const got = (stateParts.get(m.id!) ?? 0) + 1;
+    if (got >= (m as { of?: number }).of!) stateIn(m.id!); else stateParts.set(m.id!, got);
+  }
   if (!m?.t?.startsWith("bench-")) return;
   for (const w of waiters.splice(0)) { if (w.f(m)) w.r(m); else waiters.push(w); }
 }
@@ -119,13 +139,37 @@ function quietPopups(): void {
   document.head.appendChild(st);
 }
 
+/** the one line over the game while it tests itself: the launcher's own window is behind it */
+function banner(text: string): void {
+  const id = "bench-banner";
+  const el = document.getElementById(id) ?? document.body.appendChild(Object.assign(document.createElement("div"), { id }));
+  el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;padding:8px 18px;border-radius:6px;background:rgba(10,14,20,.88);color:#fff;font:600 16px system-ui,sans-serif;white-space:nowrap";
+  el.textContent = text;
+}
+/** the one benchmark's parts in order: what each is called, and the minutes after which it stops itself (bench.ps1 stops the game a little later) */
+const ONE: Record<string, { title: string; min: number }> = {
+  start: { title: "opening the city", min: 5 }, graphics: { title: "graphics, Low to Ultra", min: 14 },
+  months: { title: "three years of months", min: 8 }, clicks: { title: "click delay", min: 10.5 },
+  tour: { title: "a second, bigger town", min: 5 },   // in a game of its own, after everything else (bench.ps1)
+};
+
+// (a dismissed card makes the next month hand the whole state to the engine again: not while months are being timed)
+let keepCards = false;
+function dismissCards(): void {
+  if (keepCards) return;
+  for (let n = 40; n > 0; n--) {
+    const s = useStore.getState();
+    if (!s.game?.alerts?.length || s.ticking || s.advancing) return;
+    s.dismissAlert();
+  }
+}
+
 export function runBench(send: (m: object) => void): void {
   if (!BENCH) return;
   quietPopups();
-  // cards no setting silences (the central bank moving, a swan) are dismissed as they arrive
-  useStore.subscribe((s) => {
-    if (s.game?.alerts?.length) setTimeout(() => { let n = 50; while (n-- && useStore.getState().game?.alerts?.length) useStore.getState().dismissAlert(); }, 0);
-  });
+  // cards no setting silences (the central bank moving, a swan) are dismissed as they arrive: between months only, as
+  // the game refuses it while one turns and says so in a toast, which would bring us straight back here
+  useStore.subscribe((s) => { if (s.game?.alerts?.length && !s.ticking && !s.advancing) setTimeout(dismissCards, 0); });
   document.addEventListener("message", onGodot);
   watchPage();
   void script(send).catch((e) => {
@@ -138,17 +182,13 @@ export function runBench(send: (m: object) => void): void {
 
 async function script(send: (m: object) => void): Promise<void> {
   const cfg = {
-    size: P.get("bsize") ?? "giant", dev: P.get("bdev") ?? "metropolis", seed: num("bseed", 20261216) >>> 0,
+    town: P.get("btown") || "somewhere", size: P.get("bsize") ?? "giant", dev: P.get("bdev") ?? "metropolis", seed: num("bseed", 20261216) >>> 0,
     cam: P.get("bcam") ?? "full", secs: num("bsecs", 30), years: (P.get("byears") ?? "1,10,20").split(",").map(Number).filter((y) => y > 0),
     runSeed: benchRunSeed(), maxMin: num("bmax", 240), rust: P.get("rust") !== "off",
     qs: (P.get("bq") ?? "").split(",").filter(Boolean),   // only these qualities (the last one for the parts and the hero)
   };
-  if (cfg.cam === "graphics") {
-    cfg.years = [];
-    cfg.maxMin = 13.5;
-    cfg.secs = 13; // paired diagnostics, main passes use one complete camera cycle each
-  }
-  if (cfg.cam === "clicks") cfg.years = [];
+  const one = cfg.cam === "one";
+  if (one || cfg.cam === "clicks") cfg.years = [];
   const out: Record<string, unknown> & { log: string[] } = { cfg, log: [], errors: [] as string[] };
   (window as unknown as { __bench?: unknown }).__bench = out;   // the run so far (F12: __bench.log)
   const T = performance.now();
@@ -158,9 +198,9 @@ async function script(send: (m: object) => void): Promise<void> {
   // SAVED AS IT GOES (the owner's first PC run stopped in year 1 and left no file): at most every 20 s, between
   // two measured stretches, so the writing never lands in one
   let lastSave = performance.now(), whole = false;
-  const saveSoFar = () => {
+  const saveSoFar = (now = false) => {
     // (one queued as the last stretch ended would land after the whole file and mark it unfinished)
-    if (whole || performance.now() - lastSave < 20000) return;
+    if (whole || (!now && performance.now() - lastSave < 20000)) return;
     lastSave = performance.now();
     out.total_min = Math.round((performance.now() - T) / 6000) / 10;
     send({ t: "bench-save", page: out, partial: true });
@@ -180,15 +220,15 @@ async function script(send: (m: object) => void): Promise<void> {
     setTimeout(saveSoFar, 0);
     return res;
   };
-  const cam = async (pass: string, q: string, secs: number, off: string[] = []) => {
+  const cam = async (pass: string, q: string, secs: number, off: string[] = [], cost = false) => {
     calm();
     await sleep(300);
     const id = ++segId;
     const w = open();
     const done = waitFor((m) => m.t === "bench-done" && m.id === id, (secs + 60) * 1000);
-    send({ t: "bench-cam", id, pass, q, secs, off });
+    send({ t: "bench-cam", id, pass, q, secs, off, cost });
     const g = await done;
-    const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null };
+    const res = { pass, q, secs, off, page: close(w), godot: g?.stats ?? null, ...(g?.absent ? { absent: true } : {}) };
     setTimeout(saveSoFar, 0);
     return res;
   };
@@ -200,45 +240,126 @@ async function script(send: (m: object) => void): Promise<void> {
     useStore.setState({ yearReviewY: null, yearReviewOpen: false, deliveryCeremony: null, milestoneFlash: null });
   };
 
+  // one part of the one benchmark: what stops it is written down, and the next one runs
+  const parts: Record<string, unknown>[] = [];
+  if (one) out.parts = parts;
+  const part = async (name: string, body: (until: number) => Promise<void>) => {
+    if (!one) return body(Infinity);
+    const names = Object.keys(ONE).slice(0, num("bof", 4)), left = names.length - names.indexOf(name) - 1;
+    send({ t: "bench-part", name });
+    banner(`Benchmark, part ${names.length - left} of ${names.length}: ${ONE[name].title}. ${left ? `${left} left after this.` : "The last one."} You can walk away.`);
+    const t0 = performance.now(), rec: Record<string, unknown> = { name, at_ms: Math.round(t0 - T) };
+    parts.push(rec);
+    try { await body(t0 + ONE[name].min * 60000); } catch (e) { rec.error = String((e as Error)?.message ?? e); say(`${name}: ${rec.error}`); }
+    keepCards = false;
+    rec.secs = Math.round((performance.now() - t0) / 1000);
+    saveSoFar(true);
+    await sleep(500);
+  };
+
   // ---------------------------------------------------------------- 1. start-up
-  await until(() => st().phase !== "boot", 60000);
-  await sleep(1500);
-  say(`start: ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
-  const startup = await seg("startup", async () => {
-    const t0 = performance.now();
-    const built = waitFor((m) => m.t === "bench-built", 30 * 60000);
-    let tCity = 0;
-    const unsub = useStore.subscribe((s) => { if (!tCity && s.city) tCity = performance.now() - t0; });
-    // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
-    const rich = cfg.cam === "clicks";
-    await st().startRun("somewhere", cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
-    const tPlaying = performance.now() - t0;
-    const b = await built;
-    const tBuilt = performance.now() - t0;
-    unsub();
-    // playable: the city drawn and 60 frames on the page since
-    for (let i = 0; i < 60; i++) await frame();
-    const g = st().game;
-    return {
-      break_ground_to_town_ms: Math.round(tCity), break_ground_to_playing_ms: Math.round(tPlaying),
-      break_ground_to_city_built_ms: Math.round(tBuilt), godot_city_build_ms: b?.ms ?? null,
-      break_ground_to_playable_ms: Math.round(performance.now() - t0), load_error: st().loadError,
-      lots: st().parcels ? Object.keys(st().parcels!).length : 0, start_month: g?.month ?? null,
-      // Native months use no page workers. Do not query the retired
-      // TypeScript helper pool or count this as native engine threads.
-      page_cores: navigator.hardwareConcurrency ?? null,
-      sim_helpers: 0,
-      page_wasm_fetches: performance.getEntriesByType("resource").filter((e) => e.name.includes("engine_rs_bg.wasm")).length,
-    };
+  await part("start", async () => {
+    await until(() => st().phase !== "boot", 60000, 10);
+    out.menu = { page_opened_unix: Math.round(performance.timeOrigin), menu_unix: Math.round(performance.timeOrigin + performance.now()) };
+    await sleep(1500);
+    say(`start: ${cfg.town} / ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
+    const startup = await seg("startup", async () => {
+      const t0 = performance.now();
+      let tCity = 0, tBuilt = 0;
+      const built = waitFor((m) => m.t === "bench-built", 30 * 60000).then((m) => { tBuilt = performance.now() - t0; return m; });
+      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; });
+      // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
+      const rich = one || cfg.cam === "clicks";
+      await st().startRun(cfg.town, cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
+      const tPlaying = performance.now() - t0;
+      // (a town the game does not have opens as the usual one: the results must not carry the other's name)
+      const opened = st().game?.cityIsland;
+      if (opened !== undefined && opened !== cfg.town) throw Error(`asked for the town "${cfg.town}" and got "${opened}"`);
+      if (!st().game) return { load_error: st().loadError, break_ground_to_playable_ms: null };   // it never opened: nothing to wait for
+      const b = await built;
+      unsub();
+      // playable: the city drawn and 60 frames on the page since
+      for (let i = 0; i < 60; i++) await frame();
+      const g = st().game;
+      return {
+        break_ground_to_town_ms: Math.round(tCity), break_ground_to_playing_ms: Math.round(tPlaying),
+        break_ground_to_city_built_ms: Math.round(tBuilt), godot_city_build_ms: b?.ms ?? null,
+        break_ground_to_playable_ms: Math.round(performance.now() - t0), load_error: st().loadError,
+        lots: st().parcels ? Object.keys(st().parcels!).length : 0, start_month: g?.month ?? null,
+        // Native months use no page workers. Do not query the retired
+        // TypeScript helper pool or count this as native engine threads.
+        page_cores: navigator.hardwareConcurrency ?? null,
+        sim_helpers: 0,
+        page_wasm_fetches: performance.getEntriesByType("resource").filter((e) => e.name.includes("engine_rs_bg.wasm")).length,
+      };
+    });
+    out.startup = startup;
+    say(`playable in ${(startup as unknown as { break_ground_to_playable_ms: number }).break_ground_to_playable_ms} ms`);
+    if (!st().game) throw Error(`the city did not open: ${st().loadError ?? "no reason given"}`);
+    // no cards for the run (a new game turns them back on: store.ts startRun)
+    st().setAlertsOff(true);
+    calm();
+    await sleep(4000);
+    if (!one) out.idle = await seg("idle-city", async () => { await sleep(10000); return {}; });
   });
-  out.startup = startup;
-  say(`playable in ${(startup as unknown as { break_ground_to_playable_ms: number }).break_ground_to_playable_ms} ms`);
-  if (!st().game) { send({ t: "bench-save", page: out }); return; }
-  // no cards for the run (a new game turns them back on: store.ts startRun)
-  st().setAlertsOff(true);
-  calm();
-  await sleep(4000);
-  out.idle = await seg("idle-city", async () => { await sleep(10000); return {}; });
+  if (!st().game || parts[0]?.error) { whole = true; send({ t: "bench-save", page: out }); return; }
+
+  const monthsSince = (n: number) => engLines.slice(n);
+  const span = async (kind: "year" | "skip") => {
+    const g0 = st().game;
+    const e0 = engLines.length;
+    const t0 = performance.now();
+    if (kind === "year") st().advanceYear(); else st().advanceUntil();
+    await until(() => st().advancing, 2000, 5);
+    await until(() => !st().advancing, 60 * 60000, 20);
+    return { wall_ms: Math.round(performance.now() - t0), months: st().game!.month - g0!.month, eng: monthsSince(e0) };
+  };
+
+  // ---------------------------------------------------------------- the one benchmark's months
+  // Three years a month at a time with no pause between, as the Play button closes them, then one Skip. Each month is
+  // from asking for it to the page's frame with it in: the engine's share is from the page's call to its answer.
+  const playMonths = async (until: number, count = 36, skip = true) => {
+    type Row = Record<string, number | null> & { t0: number; t1: number };
+    const rows: Row[] = [], years: unknown[] = [];
+    Object.assign(out, { months: rows, month_years: years });
+    const engineIn = (a: number, b: number, runs = engRuns) => runs.reduce((t, r) => t + Math.max(0, Math.min(b, r.e) - Math.max(a, r.s)), 0);
+    send({ t: "graphics", q: "high" });
+    calm(); await sleep(3000);
+    let stop = "";
+    for (let y = 1; y <= Math.ceil(count / 12) && !stop; y++) {
+      dismissCards(); keepCards = true;
+      years.push(await seg(`months:year ${y}`, async () => {
+        for (let i = 0; i < 12 && rows.length < count && !stop; i++) {
+          if (performance.now() > until) { stop = `time ran out after ${rows.length} of ${count} months`; break; }
+          const was = st().game!.month, t0 = performance.now();
+          rafMax = 0;
+          await st().advance({ quiet: true });
+          await frame();
+          const t1 = performance.now(), engine = engineIn(t0, t1);
+          if (st().game!.month === was) { stop = `month ${rows.length + 1} did not advance`; break; }
+          rows.push({ year: y, month: st().game!.month, wall_ms: Math.round(t1 - t0), engine_ms: Math.round(engine), rest_ms: Math.round(t1 - t0 - engine),
+            state_ms: Math.round(engineIn(t0, t1, stateRuns)),   // of the rest: waiting for the state, asked for to all there; what is left is the page's
+            ahead: engLines[engLines.length - 1]?.ahead ? 1 : 0,   // played before it was asked for, as the player read
+            page_gap_ms: Math.round(rafMax), js_heap_mb: heap().js_heap_mb ?? null, t0: Math.round(t0), t1: Math.round(t1) });
+        }
+        keepCards = false;
+        return { year: y, months: rows.filter((r) => r.year === y).length };
+      }));
+      // how long the page itself was busy in each (its long tasks are reported a moment later)
+      for (const r of rows) r.page_busy_ms ??= Math.round(longTasks.reduce((t, x) => t + Math.max(0, Math.min(r.t1, x.s + x.d) - Math.max(r.t0, x.s)), 0));
+    }
+    if (stop) throw Error(stop);
+    if (!skip) return;
+    // a Skip plays up to 36 months and cannot be stopped: only with the time for them
+    const month = rows.reduce((t, r) => t + r.wall_ms!, 0) / rows.length;
+    if (performance.now() + month * 36 > until) throw Error("no time left for the Skip");
+    calm(); await sleep(1000);
+    out.skip = await seg("months:skip", async () => {
+      const n = engRuns.length, r = await span("skip");
+      return { ...r, engine_ms: Math.round(engRuns.slice(n).reduce((t, x) => t + x.e - x.s, 0)) };
+    });
+    if (!(out.skip as { months: number }).months) throw Error("the Skip advanced no months");
+  };
 
   // ---------------------------------------------------------------- 2. the camera
   const QS = ["low", "medium", "high", "max", "extreme", "ultra"];
@@ -247,36 +368,44 @@ async function script(send: (m: object) => void): Promise<void> {
     "sdfgi", "volfog", "ssil", "ssr", "ssao", "glow"];   // the last six: the lighting effects (atmosphere.gd set_tier)
   const cams: unknown[] = [];
   out.camera = cams;
-  if (cfg.cam === "graphics") {
-    // 438 seconds of full-quality cycles, then 156 seconds of comparisons.
-    // The 15 minute launcher limit includes process startup, settling and saving.
-    const plan: [string, string, number, string[]][] = [];
-    for (const q of QS) {
-      for (const [pass, seconds] of Object.entries({ pan: 16, zoom: 12, orbit: 15, flylow: 30 })) {
-        plan.push([pass, q, seconds, []]);
+  if (one) {
+    const wanted = (P.get("bparts") ?? "graphics,months,clicks").split(",");
+    // one whole camera move of each kind at each quality, the low flight half its loop: 58 s a quality, and one move at the
+    // two lightest. Then what each system costs at Ultra, at street level and from above: the same 8 seconds with one thing
+    // switched off at a time, the full picture before, between and after them for the noise.
+    if (wanted.includes("graphics")) await part("graphics", async (until) => {
+      const secs: Record<string, number> = { pan: 16, zoom: 12, orbit: 15, flylow: 15 };
+      const plan: [string, string, number, string[], boolean][] = QS.flatMap((q) =>
+        (q === "low" || q === "medium" ? ["orbit"] : PASSES).map((pass): [string, string, number, string[], boolean] => [pass, q, secs[pass], [], false]));
+      // (the screen effects need no switch: Godot times each render pass by itself, bench.gd _passes)
+      const off = ["", "fsr2native", "fsr2detail", "scale150", "scale100", "shadows", "shadowdraw", "", "reflection", "sdfgi", "taa", "buildings", "streets", "",
+        "ground", "trees", "furniture", "leaves", "thinshadows", "", "props", "life", "flow", ""];
+      for (const pass of ["flylow", "orbit"]) for (const x of off) plan.push([pass, "ultra", 8, x ? [x] : [], true]);
+      for (const x of ["", "sdfgi"]) plan.push(["pan", "ultra", 8, x ? [x] : [], true]);   // the bounced light from 600 m up
+      for (const [pass, q, s, without, cost] of plan) {
+        if (performance.now() + (s + 2) * 1000 > until) throw Error(`time ran out after ${cams.length} of ${plan.length} camera passes`);
+        const r = await cam(pass, q, s, without, cost);
+        if (r.absent) { out.absent = [...new Set([...((out.absent as string[]) ?? []), ...without])]; continue; }   // not in this build
+        if (!r.godot) throw Error(`no frames came back for ${pass} at ${q}${without.length ? ` without ${without[0]}` : ""}`);
+        cams.push({ ...r, cost });
       }
-    }
-    for (const [q, pass, ...parts] of [
-      ["high", "flylow", "life"],
-      ["ultra", "flylow", "shadows", "sdfgi"],
-      ["ultra", "pan", "buildings", "streets", "shadows"],
-    ]) {
-      for (const part of ["", ...parts, ""]) plan.push([pass, q, cfg.secs, part ? [part] : []]);
-    }
-    out.planned_passes = plan.length;
-    for (const [pass, q, seconds, off] of plan) {
-      if (performance.now() - T + (seconds + 2) * 1000 > cfg.maxMin * 60000) {
-        out.time_limited = true;
-        say("Saving completed passes at the graphics time limit");
-        break;
+    });
+    if (wanted.includes("months")) await part("months", playMonths);
+    // the second town: one orbit at High and at Ultra, then six months
+    if (wanted.includes("tour")) await part("tour", async (until) => {
+      for (const q of ["high", "ultra"]) {
+        const r = await cam("orbit", q, 15);
+        if (!r.godot) throw Error(`no frames came back for orbit at ${q}`);
+        cams.push(r); saveSoFar(true);
       }
-      say("Camera " + (cams.length + 1) + "/" + plan.length + " " + pass + " " + q + (off.length ? " without " + off[0] : ""));
-      const result = await cam(pass, q, seconds, off);
-      if (!result.godot) throw Error("Missing camera measurements for " + pass + " " + q);
-      cams.push(result);
-    }
+      await playMonths(until, 6, false);
+    });
+    if (wanted.includes("clicks")) await part("clicks", async (until) => {
+      await runClicks({ send, seg, calm, say, only: ["10 owned", DECIDE, "50 owned", "a month running", "a year running"], until, save: saveSoFar });
+    });
+    banner("Benchmark: finished. Writing the results.");
   } else if (cfg.cam === "clicks") {
-    await runClicks({ send, seg, calm, say, only: cfg.qs });
+    await runClicks({ send, seg, calm, say, only: cfg.qs, until: Infinity, save: saveSoFar });
     // whose engine answered the screens' reads: the page's own (iface/page.ts) or Godot's, by message
     const reads = ifaceTotals();
     out.screens = { by: reads.engine ? "page" : "godot", calls: reads.calls, state_crossings: reads.crossings, ms: Math.round(reads.rsMs) };
@@ -308,16 +437,6 @@ async function script(send: (m: object) => void): Promise<void> {
   out.checkpoints = checkpoints;
   const progress: unknown[] = [];
   out.progress = progress;
-  const monthsSince = (n: number) => engLines.slice(n);
-  const span = async (kind: "year" | "skip") => {
-    const g0 = st().game;
-    const e0 = engLines.length;
-    const t0 = performance.now();
-    if (kind === "year") st().advanceYear(); else st().advanceUntil();
-    await until(() => st().advancing, 2000, 5);
-    await until(() => !st().advancing, 60 * 60000, 20);
-    return { wall_ms: Math.round(performance.now() - t0), months: st().game!.month - g0!.month, eng: monthsSince(e0) };
-  };
   const PAGES: [string, () => void][] = [
     ["portfolio", () => st().setPage("portfolio")], ["market", () => st().setPage("market")],
     ["leasing", () => st().setPage("leasing")], ["capital", () => st().setPage("debt")],

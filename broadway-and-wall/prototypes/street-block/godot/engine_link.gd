@@ -3,6 +3,7 @@
 # The page's engine calls reach engine-gd's BwEngine (engine-rs natively, on its own engine thread) through here:
 #   page → here   {t:"eng", id, call, a, b, n, read}   one of the WebAssembly build's calls, with its strings
 #   here → page   {t:"eng-r", id, out}                 its answer (the same string WebAssembly answers), or
+#                 {t:"eng-part", id, job, k, of, s}     one part of a long answer (engine-gd answer.rs), or
 #                 {t:"eng-r", id, err}                  when there is no native engine
 #                 {t:"eng-ready", on}                   on the page's "ready" or "eng-hello": whether it may use the
 #                                                       native engine
@@ -33,6 +34,11 @@ func ready_message() -> Dictionary:
 
 func _can_batch() -> bool:
 	return engine != null and send_raw.is_valid() and engine.has_method("submit_raw")
+
+
+# How much of a new game's opening the engine has dealt, in thousandths; -1 when it is not dealing one (or cannot say).
+func dealt() -> int:
+	return engine.opening_dealt() if engine != null and engine.has_method("opening_dealt") else -1
 
 
 # Each call remains a raw JSON string so its arguments reach Rust unchanged.
@@ -95,5 +101,7 @@ func poll() -> void:
 			send_raw.call(p[1])
 		else:
 			send.call({"t": "eng-r", "id": pending[jid], "out": p[1]})
+		if p.size() > 3 and p[3]:
+			continue     # the rest of this answer is still to come
 		pending.erase(jid)
 	_flush(group)

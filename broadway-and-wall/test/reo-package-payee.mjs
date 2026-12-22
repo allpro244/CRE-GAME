@@ -1,29 +1,28 @@
 // WHO IS PAID WHEN THE PLAYER BUYS A DESK'S REO PACKAGE
 //
-//   pnpm engine && node test/reo-package-payee.mjs
+//   node test/reo-package-payee.mjs
 //
-// A desk's REO package (portfoliosale.ts openReoPortfolio) takes its deeds off
-// the single-asset tape, so no listing names the desk. The player's purchase
-// (buyPortfolio -> executePurchase) used to fall through to the private-owner
-// branch and book each deed's price to "x:owner" (or pay whichever holder the
-// register last read on it, or the failed sponsor's estate). A firm buying
-// the same package pays the receiver ("x:receiver", portfoliosale.ts
-// tickPortfolios) and the desk's capital moves by the gap to its book
-// (lenders.ts settleReoSale). One rulebook: the player's purchase does the same.
+// A desk's REO package (month/portfolios.rs open_reo_portfolio) takes its deeds
+// off the single-asset tape, so no listing names the desk. The purchase
+// (actions/portfolio.rs buy_portfolio -> execute_purchase) must still pay the
+// desk's receiver, not the holder the register last read on a deed, nor the
+// failed sponsor's estate, and the desk's capital moves by the gap to its book
+// (settle_reo_sale), as it does when a firm buys the same package.
 //
-// Checks, with the money probe on:
-//   - every purchase leg the player books for the package names "x:receiver",
-//     and they sum to the price struck;
-//   - no private holder and no firm is paid (their cash does not move);
+// Checks, with the QA build's money journal on:
+//   - the player pays the price struck, once, over the package's deeds;
+//   - no private holder and no firm is paid (no journal line, and their cash
+//     does not move), though the register or a dead firm names them;
 //   - the failed sponsor's book no longer lists the deeds;
-//   - the desk's capital moved by exactly the legs booked against it (the
-//     money audit), and the player's cash by its books (test/conserve.mjs).
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//   - the desk's capital moves by the settlement of every deed at its price: a
+//     deed sold under its book costs it capital, one sold over it gives some back;
+//   - the player's cash moves by its books (test/conserve.mjs).
+import { fixtureEngine } from "./fixture-engine.mjs";
+import { observe } from "./journal.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(pathToFileURL(join(HERE, ".engine.mjs")).href);
+const E = await fixtureEngine();
 const { loadCity } = await import(pathToFileURL(join(HERE, "city.mjs")).href);
 
 let bad = 0;
@@ -37,7 +36,7 @@ function buildings(g, n, skip = new Set()) {
   for (const b of bbls) {
     const rec = parcels[b];
     if (!rec || rec.class === "land" || !rec.bldgArea || rec.bldgArea < 20_000) continue;
-    if (g.holdings[b] || skip.has(b) || E.ownerOf(g, b)) continue;
+    if (g.holdings[b] || skip.has(b) || E.ownerOf(g, b) || g.listings.some((l) => l.bbl === b)) continue;
     out.push(b);
     if (out.length >= n) break;
   }
@@ -58,46 +57,55 @@ function buyAndAudit(label, g, pid, deeds, watch) {
   const bank0 = g.lenders.find((l) => l.name === desk)?.capital ?? 0;
   const holder0 = { ...(g.holderCash ?? {}) };
   const firm0 = new Map((g.rivals ?? []).map((r) => [r.id, r.cash]));
-  E.moneyProbe.on = true; E.moneyProbe.legs = [];
-  const r = E.buyPortfolio(g, parcels, pid);
-  const legs = E.moneyProbe.legs.filter((l) => E.mancestry(r.s).has(l.s));
-  E.moneyProbe.on = false; E.moneyProbe.legs = [];
+  const { value: r, legs } = observe(E, label, () => E.buyPortfolio(g, parcels, pid));
   check(!r.err, `${label}: buyPortfolio closes (${r.err ?? "ok"})`);
   if (r.err) return;
   const s = r.s;
   check(deeds.every((b) => s.holdings[b]), `${label}: every deed conveyed to the player`);
-  const buys = legs.filter((l) => l.a === "player" && l.cat === "purchase");
-  check(buys.length === deeds.length, `${label}: one purchase leg per deed (${buys.length} of ${deeds.length})`);
-  const payees = [...new Set(buys.map((l) => l.cp))];
-  check(payees.length === 1 && payees[0] === "x:receiver", `${label}: every deed is paid to the desk's receiver (${payees.join(", ")})`);
-  const paid = -buys.reduce((a, l) => a + l.d, 0);
-  const struck = s.holdings[deeds[0]] ? deeds.reduce((a, b) => a + s.holdings[b].assessed, 0) : 0;
-  check(Math.abs(paid - struck) <= deeds.length, `${label}: the legs carry the price struck (${paid} vs ${struck})`);
+  const bought = (x) => (x.books ?? []).reduce((a, y) => a + (y.bought ?? 0), 0);
+  const prices = deeds.map((b) => s.holdings[b].assessed);
+  const closing = prices.reduce((a, x) => a + Math.round(x * E.BUY_CLOSING), 0);
+  const paid = bought(s) - bought(g) - closing;
+  const struck = prices.reduce((a, x) => a + x, 0);
+  check(prices.every((x) => x > 0) && Math.abs(struck - p.ask) <= deeds.length, `${label}: every deed has its share of the ask (${struck} vs ${p.ask})`);
+  check(Math.abs(paid - struck) <= deeds.length, `${label}: the player pays the price struck, once (${paid} vs ${struck}, and ${closing} of closing costs)`);
   const holderMoved = Object.keys({ ...holder0, ...(s.holderCash ?? {}) }).filter((k) => (s.holderCash?.[k] ?? 0) !== (holder0[k] ?? 0));
   check(holderMoved.length === 0, `${label}: no private holder is paid (${holderMoved.length} moved)`);
   const firmMoved = (s.rivals ?? []).filter((x) => x.cash !== firm0.get(x.id));
   check(firmMoved.length === 0, `${label}: no firm and no estate is paid (${firmMoved.map((x) => x.name).join(", ") || "none"})`);
-  check(!legs.some((l) => l.cp === "x:owner" || l.cp.startsWith("holder:")), `${label}: no leg names a private owner`);
+  const others = legs.filter((l) => /^(holder|rival):/.test(l.a) || /^(holder|rival):/.test(l.cp));
+  check(others.length === 0, `${label}: the journal names no owner, firm or estate (${others.map((l) => `${l.a} ${l.cat} ${l.d}`).join(", ") || "none"})`);
   // the player's cash is conserve's (test/conserve.mjs): its change is what
   // the books say happened, plus the revolver and tenant deposits
   const booked = bookFlow(s) - bookFlow(g) + ((s.loc?.balance ?? 0) - (g.loc?.balance ?? 0)) + (deposits(s) - deposits(g));
   check(Math.abs((liquid(s) - liquid(g)) - booked) <= 1000, `${label}: the player's cash moved by its books (${liquid(s) - liquid(g)} vs ${Math.round(booked)})`);
   const bank1 = s.lenders.find((l) => l.name === desk)?.capital ?? 0;
-  const bankLegs = legs.filter((l) => l.a === `bank:${desk}` && l.f === "capital").reduce((a, l) => a + l.d, 0);
-  check(Math.abs((bank1 - bank0) - bankLegs) <= 2, `${label}: the desk's capital moved by its legs (${bank1 - bank0} vs ${bankLegs})`);
+  // what each deed on the package's book does to the desk, one by one at its own price
+  const settled = structuredClone(g);
+  const capital = () => settled.lenders.find((l) => l.name === desk).capital;
+  for (const [i, b] of deeds.entries()) {
+    const book = p.reoBooks?.[b];
+    if (!book) continue;
+    const was = capital();
+    E.settlePackageDeed(settled, p, b, prices[i]);
+    const net = prices[i] * (1 - E.SELL_COSTS);
+    check(net < book.reoBook ? capital() < was : capital() > was,
+      `${label}: ${b} fetched ${net < book.reoBook ? "less" : "more"} than its book, and the desk's capital goes ${capital() < was ? "down" : "up"} ${Math.abs(capital() - was)}`);
+  }
+  check(Math.abs((bank1 - bank0) - (capital() - bank0)) <= 2, `${label}: the desk's capital moved by its deeds' settlements (${bank1 - bank0} vs ${capital() - bank0})`);
   if (watch) watch(s);
 }
 
 // 1. Deeds the desk took back from private owners, one of them still on the
 //    register's last read (the case that used to pay the holder).
 {
-  const g = E.newGame(44101, parcels, 80_000_000);
+  const g = E.firstListings(E.newGame(44101, parcels, 80_000_000), parcels, bbls);
   const desk = g.lenders[0].name;
   const deeds = buildings(g, 4);
   g.streetDeedHolder = { ...(g.streetDeedHolder ?? {}), [deeds[0]]: "h-test" };
   g.holderCash = { ...(g.holderCash ?? {}), "h-test": 0 };
-  // the desk's book on each deed (its REO listings, as auction.ts and
-  // streetLoans.ts foreclose leave them): one carried above what the package
+  // the desk's book on each deed (its REO listings, as a foreclosure
+  // leaves them): one carried above what the package
   // will fetch, one below, so its sale both charges and recovers capital
   deeds.forEach((b, i) => g.listings.push({ bbl: b, ask: 5_000_000, listedM: g.month, expiresM: g.month + 12, distress: true,
     receiverFor: desk, reason: "receiver", reoBook: i % 2 ? 9_000_000 : 1_000_000, reoLoss: 2_000_000, reoShare: 1 }));
@@ -109,9 +117,9 @@ function buyAndAudit(label, g, pid, deeds, watch) {
 }
 
 // 2. A failed sponsor's book, still on the dead firm's list the month the desk
-//    takes the relationship (portfoliosale.ts, section 3b).
+//    takes the relationship.
 {
-  const g = E.newGame(44102, parcels, 80_000_000);
+  const g = E.firstListings(E.newGame(44102, parcels, 80_000_000), parcels, bbls);
   const desk = g.lenders[0].name;
   const deeds = buildings(g, 4);
   const firm = g.rivals.find((r) => r.failedM === undefined);

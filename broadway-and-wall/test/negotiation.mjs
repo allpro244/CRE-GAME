@@ -1,7 +1,7 @@
 // ONE NEGOTIATION RULEBOOK: the protocol's own properties (negotiation.ts;
 // the step-5 design, COMPETITORS_STEP5_NEGOTIATION.md §3 and §8.4).
 //
-// The module is pure, so these are exact checks on its answers, not samples
+// The rules are pure, so these are exact checks on their answers, not samples
 // of a game: the seller's asks never rise for a buyer; it accepts at its next
 // ask (AC_next) and, in its last month, at its walk-away; only the last offer
 // of each side stands (§39); the line starts at the listing, not at the
@@ -12,16 +12,22 @@
 // falls back to the town when a class is silent.
 //
 //   pnpm engine && node test/negotiation.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+process.env.BW_SIZE = "town";
+const E = await fixtureEngine();
+const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const TICK = E.PRICE_TICK;
+// a town with a listing to talk on, for what a talk leaves in the state
+const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+let g = { ...E.firstListings(E.newGame(7919, parcels), parcels, bbls), cash: 1e9 };
+const onTape = () => g.listings.find((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1);
+for (let m = 0; m < 12 && !onTape(); m++) g = { ...E.advanceMonth(g, parcels, bbls), gameOver: null, cash: 1e9 };
 
 // ------------------------------------------------------------------ the seller's line
 {
@@ -91,13 +97,22 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
 // ------------------------------------------------------------------ §39: one offer per side per month, the last one stands
 {
   const n = { id: "x|player", bbl: "x", via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "h1" }, openedM: 103, t0: 100, T: 110, clock: "listing", A0: 10_000_000, offers: [], state: "open" };
-  const a = E.postOffer(n, { m: 103, by: "seller", price: 10_000_000 });
-  const b = a.ok && E.postOffer(a.neg, { m: 103, by: "buyer", price: 8_000_000 });
-  const c = b.ok && E.postOffer(b.neg, { m: 103, by: "buyer", price: 8_500_000 });
-  check(a.ok && b.ok && c && !c.ok && c.why === "same-month", "a side gets one offer a month");
-  const d = b.ok && E.postOffer(b.neg, { m: 104, by: "buyer", price: 8_500_000 });
-  check(d && d.ok && E.standing(d.neg, "buyer").price === 8_500_000 && d.neg.offers.length === 3, "a new month's counter stands and the old one is withdrawn; the record keeps both");
-  check(!E.postOffer({ ...n, state: "expired" }, { m: 104, by: "buyer", price: 1 }).ok, "nothing is offered on a closed talk");
+  const a = E.postStanding(n, { m: 103, by: "seller", price: 10_000_000 });
+  const b = a.ok && E.postStanding(a.neg, { m: 103, by: "buyer", price: 8_000_000 });
+  const c = b.ok && E.postStanding(b.neg, { m: 103, by: "buyer", price: 8_500_000 });
+  check(a.ok && b.ok && c && !c.ok && E.standing(c.neg, "buyer").price === 8_000_000, "a side gets one offer a month");
+  const d = b.ok && E.postStanding(b.neg, { m: 104, by: "buyer", price: 8_500_000 });
+  check(d && d.ok && E.standing(d.neg, "buyer").price === 8_500_000 && E.standing(d.neg, "seller").price === 10_000_000, "a new month's counter stands and the old one is withdrawn");
+  check(!E.postStanding({ ...n, state: "expired" }, { m: 104, by: "buyer", price: 1 }).ok, "nothing is offered on a closed talk");
+  // the player's own talk goes by the same rule, and its record keeps every offer
+  const li = onTape(), px = Math.round(li.ask * 0.7), up = Math.round(li.ask * 0.72);
+  const one = E.negotiate(g, parcels, li.bbl, px);
+  const two = E.negotiate(one.s, parcels, li.bbl, up);
+  check(!one.err && /next month/.test(two.err ?? "") && two.s === one.s, `you get one offer a month (${one.err ?? two.err})`);
+  const next = E.negotiate({ ...one.s, month: one.s.month + 1 }, parcels, li.bbl, up);
+  const talk = next.s.negs?.[E.negId(li.bbl, { k: "player" })];
+  check(!next.err && talk && E.standing(talk, "buyer").price === up && talk.offers.filter((o) => o.by === "buyer").map((o) => o.price).join() === `${px},${up}`,
+    `your new month's offer stands; the record keeps both (${next.err ?? talk?.offers.map((o) => `${o.by} ${o.price}`).join(", ")})`);
 }
 
 // ------------------------------------------------------------------ the line starts at the listing
@@ -115,13 +130,13 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
     offers: [{ m: 100, by: "seller", price: 10_000_000 }, { m: 103, by: "buyer", price: 8_000_000 }, { m: 103, by: "seller", price: 9_700_000 }],
     state: "open", priv,
   };
-  const v = E.negView(n, 104);
+  const v = E.mirrorTalk({ ...g, month: 104 }, n);
   const nums = [];
   const walk = (x) => { if (typeof x === "number") nums.push(x); else if (x && typeof x === "object") for (const k of Object.keys(x)) { if (k === "priv") nums.push(NaN); walk(x[k]); } };
   walk(v);
   const leaks = Object.values(priv).filter((p) => nums.includes(p));
   check(!("priv" in v) && leaks.length === 0, `the view holds no private number (${leaks.length} leaked)`);
-  check(v.ask === 9_700_000 && v.bid === 8_000_000 && v.monthsLeft === 6 && v.final === false, "the view has the standing ask, the standing bid and the clock");
+  check(v.theirPrice === 9_700_000 && v.yourPrice === 8_000_000 && v.maxRounds - v.round === 6 && !v.final, "the view has the standing ask, the standing bid and the clock");
   // two sellers that differ only in their floor, both under their read of the market, say the same things
   const say = (F) => [100, 101, 102, 103, 104, 105].map((t) => E.sellerAnswer({ ...book, F, rho: 9_000_000 }, t, [{ id: "p", price: 7_000_000 }]).moves.map((m) => `${m.kind}${m.price}`).join()).join("|");
   check(say(8_000_000) === say(8_900_000), "before the deadline a seller's floor under its market read cannot be read from its asks");

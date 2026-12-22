@@ -24,6 +24,7 @@ pub mod demand_open;
 pub mod inherit;
 pub mod load;
 pub mod first;
+pub mod dealt;
 pub mod street_open;
 pub mod pipeline_open;
 
@@ -116,7 +117,9 @@ pub fn short_firm_name(name: &str) -> String {
     words.join(" ")
 }
 
-/// market.ts stockFromParcels: the rentable feet standing in each class, each at least 7.8% of the town.
+/// market.ts stockFromParcels: the rentable feet standing in each class. A class with next to none is counted as 150,000 sf,
+/// only so that nothing divides by nothing. Each was lifted to 7.8% of the town at the least, a share with no source that no
+/// shipped town is under; it gave Manhattan, whose sheds are about 1.3% of its floor space, five times the sheds it has.
 pub fn stock_from_parcels(parcels: &JsMap<ParcelRecord>) -> JsMap<JsNum> {
     let mut out = [0.0f64; 4];
     for (_, r) in parcels.0.iter() {
@@ -128,10 +131,8 @@ pub fn stock_from_parcels(parcels: &JsMap<ParcelRecord>) -> JsMap<JsNum> {
             out[i] += let_sf;
         }
     }
-    let total = out.iter().fold(0.0, |a, v| a + v);
-    let floor = crate::jsnum::max(150_000.0, total * 0.078);
     let mut m = JsMap::new();
-    for (i, k) in BUILT_CLASSES.iter().enumerate() { m.set(k, JsNum(crate::jsnum::max(floor, round(out[i])))); }
+    for (i, k) in BUILT_CLASSES.iter().enumerate() { m.set(k, JsNum(crate::jsnum::max(150_000.0, round(out[i])))); }
     m
 }
 
@@ -161,18 +162,19 @@ pub fn opening_news(s: &mut GameState, cash0: f64, parcels: Option<&JsMap<Parcel
         Some(p) => format!("Only {}% of it is still empty lots", number_to_string(p)),
     };
     let size = s.citySize.as_deref();
-    let size_label = match size { Some("hamlet") => "a Hamlet", Some("town") => "a Town", Some("metro") => "a Metropolis", Some("giant") => "a Great City", _ => "the City" };
+    let size_label = match size { Some("hamlet") => "a Hamlet", Some("town") => "a Town", Some("metro") => "a Metropolis", Some("giant") => "a Great City", Some("island") => "Manhattan", _ => "the City" };
     let cash = to_fixed(cash0 / 1e6, 2);
     let cash = cash.strip_suffix(".00").unwrap_or(&cash).to_string();
     let tail = match size {
         Some("hamlet" | "town") => "This pond is small enough that one firm can matter.",
-        Some("metro" | "giant") => "Same cheque, deeper pond — competitors and bank holds are sized to the map.",
+        Some("metro" | "giant") => "Same cheque, deeper pond: competitors and banks are sized to the map.",
+        Some("island") => "Banks and competitors are sized to what stands here.",
         _ => "The standard island: banks and competitors sized to what stands here.",
     };
-    let text = format!("{}. You arrive with ${cash}M and a hundred years in {size_label}. {how_empty} — the city will fill in around you, with or without your name on it. {tail}",
+    let text = format!("{}. You arrive with ${cash}M and a hundred years in {size_label}. {how_empty}. The city will fill in around you, with or without your name on it. {tail}",
         crate::month::econ::month_label(0.0));
     s.news.push(NewsItem { q: JsNum(0.0), kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
-    let text = format!("Money opens at {}% with the credit window {}% open.", to_fixed(s.econ.indexRate.0, 2), number_to_string(round(s.econ.creditIdx.0 * 100.0)));
+    let text = format!("The base rate opens at {}%, with the credit window {}% open.", to_fixed(s.econ.indexRate.0, 2), number_to_string(round(s.econ.creditIdx.0 * 100.0)));
     s.news.push(NewsItem { q: JsNum(0.0), kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
 }
 
@@ -254,13 +256,21 @@ pub fn new_game(seed: f64, cash0: f64, setup: Option<&Value>, where_: Option<&Va
     Ok(s)
 }
 /// sim.ts firstListings, whole, on the state newGame made and the town's table (state::PARCELS): each of its steps
-/// in order. (Its copy of the state is the caller's: Rust's state is its own.)
+/// in order. (Its copy of the state is the caller's: Rust's state is its own.) No step raises, fells or redraws a
+/// lot, so the town is read once for all of them (heldviews::standing).
 pub fn first_listings(s: &mut GameState) -> Result<(), String> {
+    crate::month::heldviews::standing(|| first_listings_steps(s))
+}
+fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
+    let dealing = dealt::Dealing::start();
     crate::month::devfeas::refresh_parking(s);
     for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "restampOpeningHistory", "seedOpeningPipeline",
         "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
+        dealing.step(name);
         step(name, s, &[])?;
     }
+    // the prices the town opens at, which the months then move from
+    crate::month::lots::with_parcels(|p| crate::month::apprmonth::tick_land_kept(s, p));
     Ok(())
 }
 
@@ -306,6 +316,11 @@ fn piece(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
             let r = crate::state::PARCELS.with(|p| open_game(seed, 0.0, None, None, p.borrow().as_ref()));
             match r { Ok(s) => Value::from(serde_json::to_string(&s.econ).map_err(|e| e.to_string()).ok()?), Err(e) => return Some(Err(e)) }
         }
+        // a reader: the parcel table as Rust holds it, with the lots its months cut (nativeMonth.ts adoptCuts)
+        "parcelsDump" => {
+            let t = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(serde_json::to_string));
+            match t { Some(Ok(t)) => Value::from(t), Some(Err(e)) => return Some(Err(e.to_string())), None => return Some(Err("no parcels loaded".into())) }
+        }
         "stockFromParcels" => {
             let m = crate::state::PARCELS.with(|p| p.borrow().as_ref().map(stock_from_parcels));
             let Some(m) = m else { return Some(Err("no parcels loaded".into())) };
@@ -340,8 +355,6 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         },
         // the load path: the recorded splits' lots back into the parcel table; returns the lots added
         "restoreCuts" => return Ok(Some(Value::from(load::restore_cuts(s)))),
-        // a reader: the parcel table as Rust holds it
-        "parcelsDump" => return Ok(Some(Value::from(crate::state::PARCELS.with(|p| p.borrow().as_ref().map(|t| serde_json::to_string(t).unwrap())).unwrap_or_default()))),
         // firstListings' steps
         "migrateHolderIds" => first::migrate_holder_ids(s)?,
         "cityLoanScale" => {
@@ -389,7 +402,7 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         }
         "openingFirmReviews" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            first::opening_firm_reviews(s, &p);
+            crate::month::heldviews::standing(|| first::opening_firm_reviews(s, &p));
         }
         "refreshListingsOpening" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
@@ -400,7 +413,7 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         "noteFirmLive0" => first::note_firm_live0(s),
         "markOpeningBooks" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            first::mark_opening_books(s, &p);
+            crate::month::heldviews::standing(|| first::mark_opening_books(s, &p));
         }
         "ensureTeams" => crate::month::team::ensure_teams(s),
         "settleOpeningRates" => rivals_open::settle_opening_rates(s),

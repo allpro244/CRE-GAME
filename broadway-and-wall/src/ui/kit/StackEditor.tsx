@@ -346,14 +346,14 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
   return (
     <div className="bd-stack">
       <div className="bd-stack-presets">
-        <Chip on={false} onClick={() => preset("pyramid")} title="Equal steps to a top about a third of the base">Pyramid</Chip>
+        <Chip on={false} onClick={() => preset("pyramid")} title="Equal steps, to a top about a third of the base">Pyramid</Chip>
         <span className="bd-stack-n">
           <button type="button" onClick={() => setSteps((n) => Math.max(2, n - 1))} aria-label="Fewer steps">−</button>
           {steps} steps
           <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, floors), n + 1))} aria-label="More steps">+</button>
         </span>
-        <Chip on={false} onClick={() => preset("cake")} title="A street wall, then 15-20 ft terraces: the zoning setback">Wedding cake</Chip>
-        <Chip on={false} onClick={() => preset("tower")} title="A podium to the lot line, a tower set back above it">Tower on base</Chip>
+        <Chip on={false} onClick={() => preset("cake")} title="Straight up from the street, then steps of 15 to 20 ft">Wedding cake</Chip>
+        <Chip on={false} onClick={() => preset("tower")} title="A wide base with a slimmer tower above it">Tower on base</Chip>
       </div>
       <svg ref={svg} className="bd-stack-svg" viewBox={`0 0 ${W} ${H}`} onPointerMove={onMove}
         onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { drag.current = null; }} role="img" aria-label="The building in elevation">
@@ -377,17 +377,17 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
             {/* a step line: drag up or down a floor at a time */}
             {b.i < stack.length - 1 && <rect x={Math.min(b.x0, boxes[b.i + 1].x0)} y={b.y0 - 4} width={Math.max(b.x1, boxes[b.i + 1].x1) - Math.min(b.x0, boxes[b.i + 1].x0)} height={8} className="bd-stack-grip h" onPointerDown={grab("top", b.i)} />}
             <text x={W - padR + 10} y={(b.y0 + b.y1) / 2 + 3.5} className="bd-stack-lab">
-              {b.from + 1 === b.to ? `Fl ${b.to}` : `Fl ${b.from + 1}–${b.to}`}{b.i > 0 ? ` · back ${b.t.insetFt} ft` : ""}
+              {b.from + 1 === b.to ? `Floor ${b.to}` : `Floors ${b.from + 1} to ${b.to}`}{b.i > 0 ? ` · back ${b.t.insetFt} ft` : ""}
             </text>
             <text x={padL - 4} y={(b.y0 + b.y1) / 2 + 3.5} textAnchor="end" className="bd-stack-lab">{sfFmt(b.sf)}</text>
           </g>
         ))}
       </svg>
       <div className="bd-stack-row">
-        <span className="bd-k">{cur === 0 ? "Base" : cur === stack.length - 1 ? "Top" : `Tier ${cur + 1}`}</span>
+        <span className="bd-k">{cur === 0 ? "Base" : cur === stack.length - 1 ? "Top" : `Step ${cur}`}</span>
         <span className="bd-stack-n">
           <button type="button" disabled={cur + 1 >= stack.length || t.floors <= 1} onClick={() => moveStep(cur, -1)} aria-label="Step one floor lower">−</button>
-          {t.floors} fl
+          {t.floors} floor{t.floors === 1 ? "" : "s"}
           <button type="button" disabled={cur + 1 >= stack.length || stack[cur + 1].floors <= 1} onClick={() => moveStep(cur, 1)} aria-label="Step one floor higher">+</button>
         </span>
         {cur > 0 && <span className="bd-stack-n">
@@ -395,13 +395,13 @@ export function StackEditor({ site, design, setDesign }: { site: StackSite; desi
           back {t.insetFt} ft
           <button type="button" disabled={t.insetFt >= maxHere} onClick={() => setTier(cur, { insetFt: Math.min(maxHere, t.insetFt + 5) })} aria-label="Step back 5 ft">+</button>
         </span>}
-        <Chip on={false} disabled={t.floors < 2} onClick={addStep} title="Split this tier: the upper half steps back 10 ft">Add a step</Chip>
-        {stack.length > 1 && <Chip on={false} onClick={removeStep} title="Its floors join the tier below">Remove</Chip>}
+        <Chip on={false} disabled={t.floors < 2} onClick={addStep} title="The upper half of this part steps back 10 ft">Add a step</Chip>
+        {stack.length > 1 && <Chip on={false} onClick={removeStep} title="Its floors join the part below">Remove</Chip>}
       </div>
       <div className="bd-terms">
-        {keptPct !== null ? <>Keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf</> : "Measuring…"}
-        {cur > 0 && ` · this tier steps back up to ${maxHere} ft`}
-        {" · "}<span title="Two stairs and a lift">every floor keeps {STACK_MIN_SF.toLocaleString()} sf</span>
+        {keptPct !== null ? <>Keeps {keptPct}% of {what}'s floor area · {Math.abs(skinPct!)}% {skinPct! >= 0 ? "more" : "less"} facade per sf</> : "Measuring…"}
+        {cur > 0 && ` · this part can step back up to ${maxHere} ft`}
+        {" · "}<span title="Room for two stairs and a lift">{`every floor needs at least ${STACK_MIN_SF.toLocaleString()} sf`}</span>
       </div>
     </div>
   );

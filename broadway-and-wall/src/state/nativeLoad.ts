@@ -22,13 +22,20 @@ const LANE: NativeLane = {
   town: (parcels, adjacency, cuts) => nativeLaneTown(parcels, adjacency, cuts, (c, a, b, n) => nativeEngine.call(c, a, b, n)),
   held: () => nativeHeld.get(),
   setHeld: (s) => nativeHeld.set(s),
+  revision: () => nativeHeld.revision(),
 };
+
+let resuming = false;
+/** A save is on lane 0 being opened: the screens' reads wait, or each would put its state back over the other's for ever. */
+export function saveResuming(): boolean { return resuming; }
 
 type Prepared = { ok: true; state: GameState } | { ok: false; reason: string };
 /** prepareSaveForResume(raw): in the native engine, else the wrapper; a save neither answers is refused. */
 export async function prepareResume(raw: GameState): Promise<Prepared> {
   if (nativeLoadOn()) {
-    const r = await nativeResume(raw, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
+    resuming = true;
+    const r = await nativeResume(raw, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE)
+      .finally(() => { resuming = false; });
     if ("v" in r) return r.v;
     engineLog({ t: "native-load-fell", why: r.why });
     return { ok: false, reason: `the engine could not open it (${r.why})` };

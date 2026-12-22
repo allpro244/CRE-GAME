@@ -3,7 +3,7 @@
 # Needs: Godot 4.8 + export templates, the godot_wry add-on unpacked at
 # $WRY (default: scratch download; https://github.com/doceazedo/godot_wry, MIT), and
 # the game's one-file build (pnpm package:onefile -> broadway-and-wall/dist/broadway-and-wall.html).
-# Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + engine_gd.dll + READ_ME)
+# Output: <out>/GodotPanelsTest-windows.zip (exe + godot_wry.dll + engine_gd.dll + mason_gd.dll + READ_ME)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$(cd "$HERE/../.." && pwd)"
@@ -40,6 +40,8 @@ cp -r "$WRY/bin/x86_64-pc-windows-msvc" "$WRY/bin/x86_64-unknown-linux-gnu" "$P/
 cp "$APP/dist/broadway-and-wall.html" "$P/ui/index.html"
 # the native engine (engine-gd, on unless --ts-engine) and the page's own Rust (the typed WebAssembly, ?iface=rs)
 bash "$HERE/tools/package-engine-gd.sh" "$P" ${ENGINE_GD_DRY:+--dry-run}
+# the building library (mason/gd: whole buildings and rooftops drawn from rules)
+bash "$HERE/tools/package-mason.sh" "$P" ${ENGINE_GD_DRY:+--dry-run}
 sed -e 's|export_path="../out/windows/BroadwayStreetTest.exe"|export_path="../windows/GodotPanelsTest.exe"|' \
     -e 's|export_path="../out/linux/BroadwayStreetTest.x86_64"|export_path="../linux/GodotPanelsTest.x86_64"|' \
     -e 's|include_filter="\*.json"|include_filter="*.json,ui/*.html,life/*.bin,ui/engine-rs-typed/*"|' \
@@ -61,8 +63,14 @@ godot --headless --path . --import >/dev/null 2>&1 || true
 godot --headless --editor --path . --quit >/dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows" ../windows/GodotPanelsTest.exe > ../export-win.log 2>&1 || true
 [ -n "${QUICK:-}" ] || godot --headless --path . --export-release "Linux" ../linux/GodotPanelsTest.x86_64 > ../export-linux.log 2>&1 || true
+# Godot copies both Rust libraries beside the program. Without one the game still opens (no months, or only the old
+# buildings), and a QUICK build has no smoke test to notice
+for f in engine_gd.dll mason_gd.dll; do [ -s "../windows/$f" ] || { echo "export-shell-godot: FAIL: $f is not beside the program (see export-win.log)"; exit 1; }; done
 cp "$G/export/READ_ME_SHELL.txt" ../windows/READ_ME.txt
-cp "$HERE/tools/bench.ps1" ../windows/bench.ps1   # the PC benchmark (BENCH.md), run beside the exe
-for c in Benchmark Speed Short Clicks; do sed 's/\r$//;s/$/\r/' "$HERE/tools/$c.cmd" > "../windows/$c.cmd"; done
-cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -1 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt bench.ps1 Benchmark.cmd Speed.cmd Short.cmd Clicks.cmd
+# the PC benchmark (BENCH.md): one file to click, and what it needs out of the way in support/
+mkdir -p ../windows/support
+sed 's/\r$//;s/$/\r/' "$HERE/tools/Benchmark.cmd" > ../windows/Benchmark.cmd
+cp "$HERE/tools/bench.ps1" ../windows/support/bench.ps1
+git -C "$HERE" show -s --format='%H %cI' HEAD > ../windows/support/build.txt
+cd ../windows && ls -la && rm -f ../GodotPanelsTest-windows.zip && zip -q -r -1 ../GodotPanelsTest-windows.zip *.exe *.dll READ_ME.txt Benchmark.cmd support
 ls -la "$OUT"/*.zip

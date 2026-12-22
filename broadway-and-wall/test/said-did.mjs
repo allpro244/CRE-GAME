@@ -19,13 +19,12 @@
 //   - IT MOVES NOTHING: the two runs end on the same cash, the same loan and
 //     the same opening month to the dollar. A record that changed the economy
 //     would be a fake.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -69,10 +68,15 @@ check(uses.length > 0 && E.studyMissing(pick.plan, study).length === 0, `the stu
 const yours = E.yourProForma(pick.plan, study);
 const stray = ["office", "retail", "multifamily", "industrial"].find((u) => !uses.includes(u));
 
+// the draft the desk keeps on the deed (state/store.ts), with the study on it
+const draftOf = (use, floors, study, more) => ({
+  tab: "programme", use, cov: 0.6, floors, contract: "gmp", ltcWant: 1, bank: "", spec: 0.5, split: { retail: 15, office: 45, multifamily: 40 }, ...more, study,
+});
+
 function run(withStudy) {
   let g = structuredClone(pick.bought);
   // the draft also holds a rent written for a use this scheme does not have: it must not reach the stamp
-  if (withStudy) g.holdings[pick.bbl].devDraft = { ...(g.holdings[pick.bbl].devDraft ?? {}), study: { ...study, rent: { ...study.rent, ...(stray ? { [stray]: 77 } : {}) } } };
+  if (withStudy) g.holdings[pick.bbl].devDraft = draftOf(pick.use, pick.fl, { ...study, rent: { ...study.rent, ...(stray ? { [stray]: 77 } : {}) } });
   const r = E.startDevelopment(g, parcels, pick.bbl, pick.use, pick.fl, 0.6, "gmp");
   if (r.err) throw new Error(r.err);
   g = r.s;
@@ -137,7 +141,7 @@ for (const [name, R] of [["with a study", A], ["with none", B]]) {
     own.holdings[l.bbl].tenants = []; own.holdings[l.bbl].occ = 0;
     const plan = E.planAdaptiveReuse(own, parcels, l.bbl, "multifamily");
     if (!plan) continue;
-    own.holdings[l.bbl].devDraft = { ...(own.holdings[l.bbl].devDraft ?? {}), reuseTarget: "multifamily", study: { rent: { multifamily: 41, retail: 33, industrial: 9 }, leaseUpM: 11, cap: 5.5 } };
+    own.holdings[l.bbl].devDraft = draftOf("multifamily", rec.floors, { rent: { multifamily: 41, retail: 33, industrial: 9 }, leaseUpM: 11, cap: 5.5 }, { reuseTarget: "multifamily" });
     const st = E.startAdaptiveReuse(own, parcels, l.bbl, "multifamily");
     if (st.err) continue;
     conv = { bbl: l.bbl, plan, own, d: st.s.developments[l.bbl] };

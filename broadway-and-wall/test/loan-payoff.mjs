@@ -1,10 +1,11 @@
 // Voluntary mortgage payoff — crumb balances must not block ground leases.
 //
 //   pnpm engine && node test/loan-payoff.mjs
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
@@ -20,14 +21,13 @@ let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 
 // Find vacant land the player can own.
 let land = null;
-for (const b of bbls) {
-  const r = E.resolveRec(parcels, g, b);
-  if (r && (r.class === "land" || !r.bldgArea) && r.lotArea > 5000) { land = b; break; }
-}
+E.reading(g, () => {
+  land = bbls.find((b) => { const r = E.resolveRec(parcels, g, b); return r && (r.class === "land" || !r.bldgArea) && r.lotArea > 5000; }) ?? null;
+});
 if (!land) { console.error("no land"); process.exit(1); }
 
 g.holdings[land] = {
-  bbl: land, boughtM: 0, costBasis: 1e6, condition: "average",
+  bbl: land, boughtM: 0, costBasis: 1e6, condition: "standard",
   tenants: [], loan: null, assessed: 1e6, condIdx: 0.7, svcIdx: 0.7,
   service: 0, stance: 0, plan: 1, cfHistory: [],
 };

@@ -2,25 +2,22 @@
 //
 //   pnpm engine && node test/merchant-exit.mjs
 //
-//  1. the merchant's 18-42 month exit clock is gone (merchantExitReady);
-//  2. a build-to-sell mind's deed is a review event at its planned hold, once;
-//  3. the review's clock starts at the purchase, else the loan, else founding;
-//  4. a REIT's sale inside two years pays the prohibited-transactions tax;
-//  5. a willing seller's ask is max(reserve, the broker's value);
-//  6. the delivery clock leaves with the deed.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+//  1. a build-to-sell mind's deed is a review event at its planned hold, once;
+//  2. the review's clock starts at the purchase, else the loan, else founding;
+//  3. a REIT's sale inside two years pays the prohibited-transactions tax;
+//  4. a willing seller's ask is its own read of the market, never under its reserve;
+//  5. the delivery clock leaves with the deed.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
-check(E.merchantExitReady === undefined && E.MERCHANT_MAX_HOLD_M === undefined, "the merchant's exit clock is gone");
 check(E.OWN_REVIEW_M === 12 && E.REIT_SAFE_HARBOUR_M === 24, "the annual review and the REIT safe harbour");
 
 const g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
@@ -63,19 +60,25 @@ const firms = E.livingRivals(g);
   r.mind = mind0; r.heldSince = hs0;
 }
 
-{
-  const r = firms.find((x) => built(x));
-  const b = built(r);
-  const rec = E.resolveRec(parcels, g, b);
-  const v = E.conveyedValue(g, rec, b, false, E.assetGrade(r, rec));
-  const t = E.voluntaryTerms(g, parcels, r, rec, b, v);
-  check(t.ask >= t.reserve && Math.abs(t.ask - Math.max(t.reserve, v)) <= 500, "a willing seller asks max(reserve, BOV)");
-}
+E.reading(g, () => {
+  let n = 0, over = 0, right = 0;
+  for (const r of firms.filter((x) => built(x))) {
+    const b = built(r);
+    const rec = E.resolveRec(parcels, g, b);
+    const v = E.conveyedValue(g, rec, b, false, E.assetGrade(r, rec));
+    const t = E.voluntaryTerms(g, parcels, r, rec, b, v);
+    const { read } = E.sellerTerms(g, parcels, r, rec, b, v, "voluntary", E.assetGrade(r, rec));
+    n++;
+    if (read > t.reserve) over++;
+    if (read > 0 && t.ask >= t.reserve && Math.abs(t.ask - Math.max(t.reserve, read)) <= 500) right++;
+  }
+  check(right === n && over > 0 && over < n, `a willing seller asks max(reserve, its own read): ${right} of ${n} firms, ${over} at their read`);
+});
 
 {
-  const merchant = { id: "m", bbls: ["x"], heldSince: { x: 0 }, deliveredM: { x: 0 } };
+  const merchant = { ...firms[0], bbls: ["x"], heldSince: { x: 0 }, deliveredM: { x: 0, y: 1 } };
   E.forgetDeed(merchant, "x");
-  check(merchant.deliveredM.x === undefined, "the delivery clock leaves with the deed");
+  check(merchant.deliveredM.x === undefined && merchant.deliveredM.y === 1, "the delivery clock leaves with the deed");
 }
 
 console.log(bad ? `\n${bad} failed` : "\nall passed");

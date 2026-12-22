@@ -1,13 +1,13 @@
 // Land assembly: contiguous owned lots become one site; chain merges reparent.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+E.loadTown(parcels, adjacency);
 
 function own(g, bbl) {
   const rec = parcels[bbl];
@@ -15,7 +15,7 @@ function own(g, bbl) {
   const next = structuredClone(g);
   next.cash -= price;
   next.holdings[bbl] = {
-    bbl, boughtM: 0, costBasis: price, condition: "average",
+    bbl, boughtM: 0, costBasis: price, condition: "standard",
     tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, cfHistory: [],
   };
@@ -96,7 +96,7 @@ if (deeds.length !== 3) {
 {
   const raw = [A, B, C].map((b) => parcels[b]);
   const best = Math.max(...raw.map((p) => p.demandScore));
-  const site = E.resolveRecBare(parcels, { ...g, blockD: undefined, landAdj: undefined }, parent2);
+  const site = E.resolveRecBare(parcels, { ...g, blockD: {}, landAdj: {} }, parent2);
   if (site.demandScore !== best) {
     console.error("FAIL site demand is not its best lot's", { site: site.demandScore, lots: raw.map((p) => p.demandScore) });
     process.exit(1);
@@ -173,7 +173,8 @@ if (line) {
   }
   console.log("merge-of-assemblages ok", { root, area: E.resolveRec(parcels, g2, root).lotArea });
 } else {
-  console.log("skip merge-of-assemblages — no 4-lot line");
+  console.error("FAIL no line of four vacant lots to merge two assemblages on");
+  process.exit(1);
 }
 
 // Lots in the same loan pool can be assembled: the lender consents and the
@@ -182,7 +183,11 @@ if (line) {
   let gf = E.firstListings(E.newGame(5, parcels), parcels, bbls);
   gf = { ...gf, cash: gf.cash + 50e6 };
   gf = own(gf, A); gf = own(gf, B); gf = own(gf, C);
-  gf.facility = { bbls: [A, B, C, "X1", "X2"], balance: 5e6 };
+  const pool = (bbls) => ({
+    bbls, balance: 5e6, drawn: 5e6, ratePct: 7, lender: gf.lenders[0].name, productId: "pool", originM: 0, maturityM: 120, ioUntilM: 0,
+    amortYears: 25, monthlyPmt: 35_000, minDSCR: 1.2, maxLTV: 0.65, recourse: false,
+  });
+  gf.facility = pool([A, B, C, "X1", "X2"]);
   let rf = E.assembleLots(gf, parcels, adjacency, [A, B]);
   if (rf.err) { console.error("FAIL pooled assemble", rf.err); process.exit(1); }
   const pr = E.siteRoot(rf.s, A);
@@ -191,7 +196,7 @@ if (line) {
     console.error("FAIL pool collateral after merge", fb, rf.s.merged); process.exit(1);
   }
   // a pool at its minimum cannot lose a deed to a merge
-  gf.facility = { bbls: [A, B], balance: 5e6 };
+  gf.facility = pool([A, B]);
   rf = E.assembleLots(gf, parcels, adjacency, [A, B]);
   if (!rf.err || !new RegExp(`at least ${E.FACILITY_MIN_ASSETS}`).test(rf.err)) { console.error("FAIL thin pool should refuse", rf.err); process.exit(1); }
   console.log("pooled lots assemble ok", { pool: fb.length });

@@ -17,6 +17,8 @@ export interface ParcelRecord {
   zoneDist: string;
   farMaxComm: number;
   farMaxRes: number;
+  /** the share of a new building that can be let, kept from its plan; absent on standing stock (rentableRatio) */
+  net?: number;
   bldgClass: string;
   district: string;     // the neighbourhood — the unit of a submarket (a KEY: `thechange`)
   districtName?: string;  // what it is called on the map (`The Change`); absent on old saves
@@ -52,6 +54,8 @@ export interface ParcelRecord {
    * Absent on a record nobody resolved.
    */
   siteAt?: { m: number; seed: number; ground?: number };
+  /** The lot's price a foot as the past year left it, and the lot size it was struck on (GameState.landKept). */
+  landKept?: [number, number];
   floors: number;
   yearBuilt: number;
   unitsRes: number;
@@ -143,9 +147,9 @@ export interface DataManifest {
 export const CLASS_LABEL: Record<AssetClass, string> = {
   office: "Office",
   retail: "Retail",
-  multifamily: "Multifamily",
+  multifamily: "Apartments",
   industrial: "Industrial",
-  land: "Vacant Land",
+  land: "Vacant land",
   house: "House",
 };
 

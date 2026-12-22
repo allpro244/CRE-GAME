@@ -32,7 +32,11 @@ const GROUND_TENANTS: [(&str, &str, &str); 8] = [
 fn money(x: f64) -> String { super::demand::money(x) }
 fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
 fn is_tower_ground_use(u: &str) -> bool { u == "office" || u == "multifamily" }
-fn far_max_for(rec: &ParcelRecord) -> f64 { max(max(rec.farMaxComm.0, rec.farMaxRes.0), 2.0) }
+/// How much a builder would put up on the bare lot, as floor area to its size (2 where nothing pays yet).
+fn worth_building(s: &GameState, rec: &ParcelRecord) -> f64 {
+    let Some((kr, mk)) = super::land::rec_of(rec, &s.econ).zip(super::land::market_kept(&s.econ)) else { return 2.0 };
+    max(2.0, crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk)).map_or(2.0, |b| b.usable))
+}
 fn review_of(r: Option<HoldingGroundOfferReview>) -> &'static str { r.map_or("fixed", |r| r.as_str()) }
 
 /// value.ts bareLandRec: the lot as dirt.
@@ -118,7 +122,7 @@ fn build_climate(s: &GameState) -> f64 {
 
 /// actions.ts pickGroundTenant
 fn pick_ground_tenant(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, years: f64) -> (&'static str, &'static str, &'static str) {
-    let far = bare_land_rec(p, s, snap, bbl).map_or(3.0, |b| far_max_for(&b));
+    let far = bare_land_rec(p, s, snap, bbl).map_or(3.0, |b| worth_building(s, &b));
     let demand = p.get(bbl).map_or(50.0, |r| r.demandScore.0);
     let pad_only = years < T::GROUND_TOWER_TERM_MIN;
     let mut total = 0.0;
@@ -145,12 +149,11 @@ fn pick_ground_tenant(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut Tow
 fn ground_lessee_buildable_sf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, u: &str) -> Option<(f64, f64)> {
     let bare = bare_land_rec(p, s, snap, bbl)?;
     if !(bare.lotArea.0 != 0.0 && !bare.lotArea.0.is_nan()) { return None; }
-    let far = far_max_for(&bare);
-    let cov = match u { "industrial" => 0.72, "retail" => 0.55, _ => 0.62 };
-    let use_cap = match u { "retail" => crate::land::value::RETAIL_FLOORS_MAX, "industrial" => crate::land::value::INDUSTRIAL_FLOORS_MAX, _ => 18.0 };
-    let floors = max(1.0, min(use_cap, (far / max(0.08, cov)).ceil()));
-    let envelope = bare.lotArea.0 * far;
-    let gsf = min(bare.lotArea.0 * cov * floors, envelope);
+    // at the height its use pays best at, on the footprint a builder would give it
+    let ui = super::appr::BUILT_CLASSES.iter().position(|c| *c == u)?;
+    let (kr, mk) = super::land::rec_of(&bare, &s.econ).zip(super::land::market_kept(&s.econ))?;
+    let floors = crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk))[ui]?;
+    let gsf = min(bare.lotArea.0 * crate::land::value::MAX_COVERAGE[ui] * floors, bare.lotArea.0 * crate::land::value::far_limit(&kr));
     if gsf < 2000.0 { return None; }
     Some((round(gsf / 100.0) * 100.0, floors))
 }
@@ -159,9 +162,9 @@ fn ground_lessee_buildable_sf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut
 fn lessee_program(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, u: &str, lead: &str, years: f64) -> Option<(f64, f64, f64)> {
     if years < T::GROUND_TOWER_TERM_MIN && is_tower_ground_use(u) { return None; }
     let (sf, floors) = ground_lessee_buildable_sf(s, p, snap, bbl, u)?;
-    let bm = T::get(T::BUILD_MONTHS, u).unwrap();
+    let ui = super::appr::BUILT_CLASSES.iter().position(|c| *c == u).unwrap();
     let stretch = match lead { "slow" => 1.2, "mid" => 1.05, _ => 1.0 };
-    Some((sf, floors, round(((bm[0] + bm[1]) / 2.0) * stretch)))
+    Some((sf, floors, round(crate::land::value::build_months(ui, floors) * stretch)))
 }
 
 /// actions.ts startLesseeJob
@@ -169,12 +172,14 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
     let deliver_m = s.month.0 + months;
     let mut mix = JsMap::new();
     mix.set(u, JsNum(1.0));
+    // (let at the share a new building of its height lets)
+    let net = crate::land::value::new_net_share(sf / max(1.0, floors), floors, if u == "multifamily" { 1.0 } else { 0.0 });
     let job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
-        "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix,
+        "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix, "net": net,
     })).unwrap();
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     let mut by = JsMap::new();
-    by.set(u, JsNum(supply::rentable_from_spec(sf, floors)));
+    by.set(u, JsNum(sf * net));
     supply::queue_supply_project(s, bbl, SupplySource::GroundLease, None, deliver_m, by);
 }
 
@@ -250,7 +255,7 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 fn raise_alert(s: &mut GameState, bad: bool, stops: bool, bbl: Option<&str>, title: String, body: String, detail: String) {
     let id = s.nextAlertId.map_or(1.0, |v| v.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     let q = s.month;
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::Ground, tone: AlertTone::from_js(if bad { "bad" } else { "good" }).unwrap(),
         title, body, detail: Some(detail), bbl: bbl.map(|b| b.to_string()), why: None, stops: if stops { Some(true) } else { None } });
@@ -284,39 +289,39 @@ fn default_ground_lease(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
             let fl = crate::fmt::number_to_string(st.floors.0);
             if free_bones {
                 revert_lessee_improvement(s, p, bbl, &st, &gl);
-                event(s, bbl, &gl.tenant, format!("Ground lease terminated; {area} sf improvement reverted vacant"));
+                event(s, bbl, &gl.tenant, format!("Ground lease ended; the {area} sf building went to the landowner, empty"));
                 raise_alert(s, true, true, None, title,
-                    format!("Ground rent stopped and the lease terminated. The land and the {fl}-floor {} building revert to you.", st.class.as_str()),
-                    format!("{area} sf reverted vacant ({} building).", crate::fmt::number_to_string(st.yearBuilt.0)));
+                    format!("The ground rent has stopped and the lease is over. The land and the {fl}-floor {} building revert to you.", st.class.as_str().replace("multifamily", "apartment")),
+                    format!("{area} sf, empty, built in {}.", crate::fmt::number_to_string(st.yearBuilt.0)));
             } else {
                 let buyout = improvement_buyout(s, p, bbl, &st);
                 if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_now(s, dv, p, snap, true) >= buyout) {
                     credit::fund_and_book(s, dv, p, snap, buyout, "bought", true, Some(bbl));
                     revert_lessee_improvement(s, p, bbl, &st, &gl);
-                    event(s, bbl, &gl.tenant, format!("Short ground lease terminated; paid {} leasehold buyout for vacant shell", to_locale_string(round(buyout))));
+                    event(s, bbl, &gl.tenant, format!("Short ground lease ended; the landowner paid ${} for the empty building", to_locale_string(round(buyout))));
                     raise_alert(s, true, true, None, title,
-                        format!("Short-term ground lease: paid a {} leasehold buyout for the {fl}-floor {}, now vacant.", money(buyout), st.class.as_str()),
-                        format!("{area} sf at depreciated replacement cost."));
+                        format!("The ground lease was a short one, so you paid {} for the {fl}-floor {} building. It is empty.", money(buyout), st.class.as_str().replace("multifamily", "apartment")),
+                        format!("{area} sf, at the cost to rebuild it less wear."));
                 } else {
                     s.built.remove(bbl);
                     event(s, bbl, &gl.tenant, if buyout > 0.0 {
-                        format!("Short ground lease terminated; improvement cleared (buyout ${} unaffordable)", to_locale_string(round(buyout)))
-                    } else { "Short ground lease terminated; improvement cleared".to_string() });
+                        format!("Short ground lease ended; the building was removed (its ${} price could not be paid)", to_locale_string(round(buyout)))
+                    } else { "Short ground lease ended; the building was removed".to_string() });
                     raise_alert(s, true, true, None, title,
-                        if buyout > 0.0 { format!("Ground rent stopped. The {} leasehold buyout went unfunded; the building is removed and the land reverts vacant.", money(buyout)) }
-                        else { "Ground rent stopped. Short-term lease: the building does not revert; the land reverts vacant.".to_string() },
-                        "Land carry resumes. A longer term gets the building at expiry.".to_string());
+                        if buyout > 0.0 { format!("Ground rent stopped. You could not pay the {} for the building, so it is removed and you get the empty land back.", money(buyout)) }
+                        else { "Ground rent stopped. On a short lease the building does not come to you: it is removed and you get the empty land back.".to_string() },
+                        "You pay the land's costs again. A longer lease gives you the building at the end.".to_string());
                 }
             }
         }
         None => {
             s.built.remove(bbl);
-            event(s, bbl, &gl.tenant, if during_build { "Ground lease terminated mid-build; vacant land returned to fee-owner control" }
-                else { "Ground lease terminated; vacant land returned to fee-owner control" }.to_string());
+            event(s, bbl, &gl.tenant, if during_build { "Ground lease ended mid-build; the empty land went back to its owner" }
+                else { "Ground lease ended; the empty land went back to its owner" }.to_string());
             raise_alert(s, true, true, None, title,
-                if during_build { "Construction abandoned. Ground rent stopped and the lease terminated; the site reverts to you." }
-                else { "Ground rent stopped and the lease terminated; the site reverts to you." }.to_string(),
-                if during_build { "No completed building. Vacant land; carry resumes." } else { "No completed building. Vacant land." }.to_string());
+                if during_build { "Construction abandoned. The ground rent has stopped, the lease is over and the site reverts to you." }
+                else { "The ground rent has stopped, the lease is over and the site reverts to you." }.to_string(),
+                if during_build { "No finished building. Vacant land, and you pay its costs again." } else { "No finished building. Vacant land." }.to_string());
         }
     }
     restrike_appraisal(s, dv, p, bbl);
@@ -348,7 +353,7 @@ fn step_ground_rent(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownS
         gl.lastStepM = s.month;
         if announce && gl.rentYr.0 != prev {
             let addr = p.get(bbl).map_or(bbl.to_string(), |r| r.address.clone());
-            let word = match review { "cpi" => "CPI review", "fmv" => "FMV reappraisal", _ => "Rent review" };
+            let word = match review { "cpi" => "Rent review (inflation)", "fmv" => "Rent review (market value)", _ => "Rent review" };
             let up = if gl.rentYr.0 > prev { format!(" (+{}%)", to_fixed(((gl.rentYr.0 / prev) - 1.0) * 100.0, 1)) } else { String::new() };
             news(s, NewsItemKind::Info, format!("{word} · {addr} · ground rent now {}{up}.", money(gl.rentYr.0)));
         }
@@ -364,8 +369,8 @@ fn default_city_ground_lease(s: &mut GameState, bbl: &str, gl: &GroundLease) {
     devmonth::cancel_supply_project(s, bbl);
     let up = s.built.get(bbl).is_some_and(|b| b.bldgArea.0 > 0.0);
     if !up { s.built.remove(bbl); }
-    event(s, bbl, &gl.tenant, if up { "Off-book ground lease terminated; improvement remains as city fabric" }
-        else { "Off-book ground lease terminated mid-build; site cleared" }.to_string());
+    event(s, bbl, &gl.tenant, if up { "Ground lease ended; the building stays" }
+        else { "Ground lease ended mid-build; the site was cleared" }.to_string());
 }
 
 /// actions.ts tickGroundLeases
@@ -422,14 +427,14 @@ pub fn tick_ground_leases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.groundLeases.get_or_insert_with(JsMap::new).set(&hb, gl);
         start_lessee_job(s, &hb, u, sf, floors, months);
         let waited = max(1.0, s.month.0 - offer.sinceM.0);
-        let rev_word = match review { "fixed" => format!("+{}% every ten", crate::fmt::number_to_string(q.step_pct)), "cpi" => "CPI each year (2–4%)".to_string(), _ => "FMV every twenty, capped".to_string() };
+        let rev_word = match review { "fixed" => format!("+{}% every ten years", crate::fmt::number_to_string(q.step_pct)), "cpi" => "rising with inflation each year, 2% to 4%".to_string(), _ => "reset to market value every twenty years, capped".to_string() };
         let yrs = crate::fmt::number_to_string(years);
         let waited_s = if waited >= 24.0 { format!("{} years", crate::fmt::number_to_string(round(waited / 12.0))) }
             else { format!("{} month{}", crate::fmt::number_to_string(waited), if waited == 1.0 { "" } else { "s" }) };
-        let body = format!("Ground lease (not a space lease): whole lot for {yrs} years; they build and run a {}-floor {u} ({} sf). Ground rent {}/yr ({rev_word}) through {}. Signed after {waited_s} on offer.",
-            crate::fmt::number_to_string(floors), to_locale_string(round(sf)), money(q.rent_yr), econ::month_label(s.month.0 + years * 12.0));
-        let detail = if free { format!("{yrs}-year term: at expiry the building reverts to you with the land.") }
-            else { format!("{yrs}-year term: at expiry you buy out the building, or it is removed and the land reverts.") };
+        let body = format!("Ground lease (not a space lease): whole lot for {yrs} years; they build and run their own {}-floor {} building ({} sf). Ground rent {}/yr ({rev_word}) through {}. Signed after {waited_s} on offer.",
+            crate::fmt::number_to_string(floors), u.replace("multifamily", "apartment"), to_locale_string(round(sf)), money(q.rent_yr), econ::month_label(s.month.0 + years * 12.0));
+        let detail = if free { format!("{yrs}-year term: at the end the building comes to you with the land.") }
+            else { format!("{yrs}-year term: at the end you buy the building, or it is removed and you get the land back.") };
         raise_alert(s, false, false, Some(&hb), format!("{who} has ground-leased the land at {}", rec.address), body, detail);
     }
 
@@ -447,29 +452,29 @@ pub fn tick_ground_leases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 Some(st) => {
                     let age = max(0.0, START_YEAR + (s.month.0 / 12.0).floor() - st.yearBuilt.0);
                     let fl = crate::fmt::number_to_string(st.floors.0);
-                    let cls = st.class.as_str();
+                    let cls = st.class.as_str().replace("multifamily", "apartment");
                     if free_reversion(&gl) {
                         revert_lessee_improvement(s, p, bbl, &st, &gl);
                         let aged = if age >= 1.0 { format!(", {}-year-old", crate::fmt::number_to_string(age)) } else { String::new() };
-                        news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. {fl} floors of {cls} ({} sf{aged}) revert to you vacant.", to_locale_string(round(st.bldgArea.0))));
+                        news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. The {fl}-floor {cls} building ({} sf{aged}) reverts to you, empty.", to_locale_string(round(st.bldgArea.0))));
                     } else {
                         let buyout = improvement_buyout(s, p, bbl, &st);
                         if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_now(s, &mut dv, p, &mut snap, true) >= buyout) {
                             credit::fund_and_book(s, &mut dv, p, &mut snap, buyout, "bought", true, Some(bbl));
                             revert_lessee_improvement(s, p, bbl, &st, &gl);
                             let aged = if age >= 1.0 { format!(" ({}-year-old)", crate::fmt::number_to_string(age)) } else { String::new() };
-                            news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. Paid {} leasehold buyout; {fl} floors of {cls} revert vacant{aged}.", money(buyout)));
+                            news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. You paid {} for the {fl}-floor {cls} building, empty{aged}.", money(buyout)));
                         } else {
                             s.built.remove(bbl);
-                            let tail = if buyout > 0.0 { format!("The {} leasehold buyout went unfunded; the building is removed and the land reverts vacant.", money(buyout)) }
-                                else { "The building does not revert; the land reverts vacant.".to_string() };
+                            let tail = if buyout > 0.0 { format!("You could not pay the {} for the building, so it is removed and you get the empty land back.", money(buyout)) }
+                                else { "The building does not come to you: it is removed and you get the empty land back.".to_string() };
                             news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. {tail}"));
                         }
                     }
                 }
                 None => {
                     s.built.remove(bbl);
-                    news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. Land reverts; no building was completed."));
+                    news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. You get the land back; no building was finished."));
                 }
             }
             restrike_appraisal(s, &mut dv, p, bbl);

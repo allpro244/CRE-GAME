@@ -13,11 +13,12 @@
 // N. the draw is NOT stubbed. The engine's shared PRNG decides how long the
 // replacement paperwork takes and which desks are quoting that month, exactly
 // as it would in play. What is forced is the seizure, and only the seizure.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const m$ = (n) => "$" + (n / 1e6).toFixed(2) + "M";
@@ -66,16 +67,15 @@ function siteWithAJob(runIndex, lender) {
   // A MIDDLING LOT, ON PURPOSE. Sorting by size and taking the top picked the
   // largest site in the county and produced a billion-dollar job — a fixture
   // so far outside normal play that nothing it proves would transfer.
-  const lots = bbls
-    .map((b) => E.resolveRec(parcels, g, b))
+  const lots = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b)))
     .filter((r) => r && r.class === "land" && r.lotArea > 9_000 && r.lotArea < 120_000)
     .sort((a, b) => a.bbl.localeCompare(b.bbl));
   if (!lots.length) return null;
 
   // Bought through the real purchase path, all cash — a hand-rolled holding
   // is missing half its fields and blows up three ticks later in sim.ts.
-  // THE LONGEST JOB ON OFFER, not the first: the seizure lands on a 35% roll
-  // a month after the loan starts drawing, then three to nine months of
+  // THE LONGEST JOB ON OFFER, not the first: the seizure lands a
+  // month after the loan starts drawing, then three to nine months of
   // paperwork, so a short job can deliver before any of it happens.
   let bestSite = null, bestLen = -1;
   for (const rec of lots.slice(0, 40)) {
@@ -113,25 +113,25 @@ function siteWithAJob(runIndex, lender) {
 
 // PUT THE DESK UNDER AND WAIT FOR THE EXAMINERS.
 //
-// The seizure itself is not deterministic and should not be: a desk with no
-// capital left fails on a 35% roll each month, which is what makes it a Friday
-// afternoon rather than a countdown. So this holds the capital under water and
-// runs the real tickLenders path until it closes, rather than reaching in and
-// setting failedM by hand — the wiring between "insolvent" and "repudiated" is
-// exactly what is under test, and stubbing it would test nothing.
+// This holds the capital under water and runs the real month until the desk
+// closes, rather than reaching in and setting failedM by hand: the wiring
+// between "insolvent" and "repudiated" is exactly what is under test, and
+// stubbing it would test nothing. The debt fund's partners make its capital
+// good while it earns its keep (month/lenders.rs tick_lenders; the rule is
+// BANKING_COMPETITION_PLAN.md's), so its loss record must be past its margin.
 function seizeAndTick(g, name, parcels, bbls, adjacency, maxMonths = 12) {
   for (let i = 0; i < maxMonths; i++) {
     const l = (g.lenders ?? []).find((x) => x.name === name);
     if (!l) return { g, ok: false };
     if (l.failedM !== undefined) return { g, ok: true };
-    // Capital of -1 is not insolvent enough: tickLenders adds a month of
-    // interest income before it checks, and on a book this size that lifted
-    // the desk straight back over zero every single tick — twenty-four months
-    // of "critically insolvent" and never once seized. Half the book gone bad
-    // and negative capital of the book's own size is a desk that cannot earn
-    // its way out in a month, which is the actual precondition for a Friday.
+    // Capital of -1 is not insolvent enough: a month of interest income comes
+    // in before the check. Negative capital of the book's own size is a desk
+    // that cannot earn its way out in a month, and losing half its book a year
+    // is one nobody recapitalises.
     l.capital = -Math.abs(l.book);
     l.delinquent = 0.5;
+    l.balEw = { ...l.balEw, income: l.book };
+    l.lossEw = { ...l.lossEw, income: l.book * 0.5 };
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     g.insolventMs = 0; g.gameOver = null;
   }
@@ -144,8 +144,11 @@ console.log("\nREPUDIATED COMMITMENTS — a receiver does not advance\n");
 // ---------------------------------------------------------------------------
 // N. THE JOB STOPS FUNDING, AND THE BILL LANDS ON THE BORROWER.
 // ---------------------------------------------------------------------------
+// One town, one job and one seizure for all three blocks: each takes its own
+// copy of the month the desk closed.
+const site = siteWithAJob(0, "Cordage Debt Partners");
+let closed = null;
 {
-  const site = siteWithAJob(0, "Cordage Debt Partners");
   if (!site) {
     ok("a job could be started at all", false, "no buildable vacant lot found — the fixture is broken, not the engine");
   } else {
@@ -163,6 +166,7 @@ console.log("\nREPUDIATED COMMITMENTS — a receiver does not advance\n");
     if (before && roomBefore > 0 && before.drawn > 0) {
       const seized = seizeAndTick(g, "Cordage Debt Partners", parcels, bbls, adjacency);
       g = seized.g;
+      closed = structuredClone(g);
       ok("the examiners closed the desk", seized.ok, seized.ok ? "" : "twelve months insolvent and never seized");
       const d = g.developments[bbl];
       ok("the receiver repudiated the undrawn commitment", !!d && d.repudiatedM !== undefined,
@@ -203,12 +207,10 @@ console.log("\nREPUDIATED COMMITMENTS — a receiver does not advance\n");
 // half-built office building; it does not simply strand it forever.
 // ---------------------------------------------------------------------------
 {
-  const site = siteWithAJob(0, "Cordage Debt Partners");
-  if (site) {
-    let { g, parcels, bbls, adjacency, bbl } = site;
-    g = toMidDraw(g, bbl, parcels, bbls, adjacency);
+  if (closed) {
+    const { parcels, bbls, adjacency, bbl } = site;
+    let g = structuredClone(closed);
     if (g.developments[bbl]) {
-      g = seizeAndTick(g, "Cordage Debt Partners", parcels, bbls, adjacency).g;
       const d0 = g.developments[bbl];
       const rate0 = d0?.ratePct ?? 0;
       // Guard against the false pass this test gave on its first run: if the
@@ -272,11 +274,9 @@ console.log("\nREPUDIATED COMMITMENTS — a receiver does not advance\n");
 // booked. This is that check, run on the seized fixture specifically, because
 // conserve's own runs will almost never contain a repudiation.
 {
-  const site = siteWithAJob(0, "Cordage Debt Partners");
-  if (site) {
-    let { g, parcels, bbls, adjacency, bbl } = site;
-    g = toMidDraw(g, bbl, parcels, bbls, adjacency);
-    g = seizeAndTick(g, "Cordage Debt Partners", parcels, bbls, adjacency).g;
+  if (closed) {
+    const { parcels, bbls, adjacency } = site;
+    let g = structuredClone(closed);
     const cash0 = g.cash;
     const dep0 = Object.values(g.holdings).reduce((a, h) => a + (h.tenants ?? []).reduce((x, t) => x + (t.deposit ?? 0), 0), 0);
     const loc0 = g.loc?.balance ?? 0;

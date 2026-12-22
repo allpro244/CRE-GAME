@@ -24,13 +24,12 @@
 //     bid above its price; a job too big for the town's crews goes to it; a
 //     job it holds keeps it (it is never re-tendered) and takes none of the
 //     town's crews.
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -42,7 +41,8 @@ const P = (x) => `${(x * 100).toFixed(1)}%`;
 console.log("\nCONTRACT PRICE — the plan is priced on the bid the job will sign\n");
 
 const CASH = 40_000_000;
-let g = E.firstListings(E.newGame(12007, parcels, CASH), parcels, bbls);
+// (a town whose own builders have room: where the trades are booked full, every job goes to the out-of-town builder)
+let g = E.firstListings(E.newGame(5, parcels, CASH), parcels, bbls);
 const lotsNow = (s) => s.listings.map((l) => ({ l, rec: E.resolveRec(parcels, s, l.bbl) }))
   .filter((x) => x.rec?.class === "land" && !(x.rec.bldgArea > 0) && x.rec.lotArea > 4000)
   .sort((a, b) => b.rec.lotArea - a.rec.lotArea);
@@ -52,7 +52,7 @@ check(!!g.econ.gcs?.funded, "the town's contractors have their books");
 // ---- the index opens at what a job is quoted, not at a town with nothing on
 {
   const qs = [];
-  for (let i = 0; i < 60; i++) { const q = E.tenderQuote(g, "open-" + i, 26_000); if (q) qs.push(q.markup); }
+  E.reading(g, () => { for (let i = 0; i < 60; i++) { const q = E.tenderQuote(g, "open-" + i, 26_000); if (q) qs.push(q.markup); } });
   qs.sort((a, b) => a - b);
   const med = qs[qs.length >> 1], idx = g.econ.gcs.idx;
   check(qs.length === 60 && Math.abs(idx - med) < 0.06, `the opening index ${P(idx)} sits within an estimate's error of a typical job's quote (${P(med)}, median of 60 lots)`);
@@ -84,10 +84,10 @@ for (const x of lotsNow(g)) {
       costOf++; if (p.hardCost / p.sf >= prev.hardCost / prev.sf * (1 + p.bid.markup) / (1 + prev.bid.markup) * 0.98) costUp++;
     }
     prev = p;
-    // the largest job the purse carries on this lot is the one to break ground on
-    if (!E.startDevelopment(s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) start = { bbl: x.l.bbl, use, fl, s, plan: p };
+    // the largest job the purse carries and a town builder wins is the one to break ground on
+    if (p.bid && p.bid.gc !== E.OUT_OF_TOWN && !E.startDevelopment(s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) start = { bbl: x.l.bbl, use, fl, s, plan: p };
   }
-  if (start && plans >= 20) break;
+  if (start && plans >= 20 && monoOf > 10) break;
 }
 check(plans >= 20, `${plans} plans priced on real lots`);
 check(withBid === plans, `every plan carries the tender it was priced on (${withBid} of ${plans})`);
@@ -132,6 +132,7 @@ if (start) {
 }
 
 // ---- the firms: every job a firm starts is signed the day it starts
+let c = null;   // the same town eight months in, for the crews below
 {
   let w = E.firstListings(E.newGame(73303, parcels, 5_000_000), parcels, bbls);
   let firmJobs = 0, signed = 0, awards = 0;
@@ -139,6 +140,7 @@ if (start) {
   for (let m = 0; m < 60; m++) {
     const before = new Set((w.cityJobs ?? []).map((j) => j.bbl + "|" + j.startM));
     w = E.advanceMonth(w, parcels, bbls, adjacency);
+    if (m === 7) c = w;
     for (const j of w.cityJobs ?? []) {
       const k = j.bbl + "|" + j.startM;
       if (!j.firmId || before.has(k) || seen.has(k) || m < 2) continue;
@@ -156,10 +158,10 @@ if (start) {
 {
   let same = 0, n = 0, turned = 0;
   const lots = Object.keys(parcels).filter((b) => parcels[b].class === "land").slice(0, 200);
-  for (const bbl of lots) {
-    const a = E.tenderQuote(g, bbl, 40_000);
-    const later = { ...g, month: g.month + 1 };
-    const b = E.tenderQuote(later, bbl, 40_000);
+  const quotes = (s) => E.reading(s, () => lots.map((bbl) => E.tenderQuote(s, bbl, 40_000)));
+  const now = quotes(g), next = quotes({ ...g, month: g.month + 1 });
+  for (const [i, bbl] of lots.entries()) {
+    const a = now[i], b = next[i];
     if (!a || !b) continue;
     n++;
     if (E.siteSeason(bbl, g.month) !== E.siteSeason(bbl, g.month + 1)) { turned++; continue; }
@@ -167,7 +169,7 @@ if (start) {
   }
   check(n > 100 && same === n - turned, `a month on, with the same books, the same drawings draw the same bid (${same} of ${n - turned} sites; ${turned} turned over their five-year season)`);
   // ...and the estimate is the site's: two sites' bids still differ
-  const marks = new Set(lots.slice(0, 60).map((b) => E.tenderQuote(g, b, 40_000)?.markup.toFixed(6)));
+  const marks = new Set(now.slice(0, 60).map((q) => q?.markup.toFixed(6)));
   check(marks.size > 30, `different sites draw different estimates (${marks.size} distinct bids on 60 sites)`);
 }
 
@@ -205,8 +207,9 @@ if (start) {
   // overhead and profit 12%, travel 19.7%, and an estimate's error of 6% either way: inside four of them
   check(!!huge && huge.markup > 0.317 - 0.24 && huge.markup < 0.317 + 0.24, "its bid is overhead and profit plus the cost of crews living away, give or take its estimate");
   let n = 0, local = 0, lastLocal = -Infinity, down = 0, lastOut = Infinity, outN = 0, outUp = 0;
-  for (let sf = 4000; sf < 3e6; sf *= 1.25) {
-    const q = E.tenderQuote(g, "probe-lot", sf);
+  const sizes = [];
+  for (let sf = 4000; sf < 3e6; sf *= 1.25) sizes.push(sf);
+  for (const q of E.reading(g, () => sizes.map((sf) => E.tenderQuote(g, "probe-lot", sf)))) {
     if (!q) continue;
     n++;
     if (q.gc !== OUT) { local++; if (q.markup < lastLocal - 1e-12) down++; lastLocal = q.markup; }
@@ -220,14 +223,14 @@ if (start) {
     const e2 = structuredClone(g);
     e2.econ.crewSteady *= 0.25;
     let small = 0, smallOut = 0;
-    for (let i = 0; i < 200; i++) { const q = E.tenderQuote(e2, "lot-" + i, 6_500); if (q) { small++; if (q.gc === OUT) smallOut++; } }
+    E.reading(e2, () => { for (let i = 0; i < 200; i++) { const q = E.tenderQuote(e2, "lot-" + i, 6_500); if (q) { small++; if (q.gc === OUT) smallOut++; } } });
     const big = E.tenderQuote(e2, "probe-lot", 3_000_000);
     check(small === 200 && smallOut === 0, `on 200 lots in a town with a quarter of its crews, a 6,500 sf job is never let out of town (${smallOut} of ${small})`);
     check(big?.gc === OUT, "while a three-million-foot job there still is");
   }
   // across lots and months the out-of-town builder's estimate differs, the law does not
   let seen = 0, inBand = 0;
-  for (let i = 0; i < 400; i++) { const q = E.tenderQuote(g, "lot-" + i, 3_000_000); if (q?.gc === OUT) { seen++; if (Math.abs(q.markup - 0.317) < 0.24) inBand++; } }
+  E.reading(g, () => { for (let i = 0; i < 400; i++) { const q = E.tenderQuote(g, "lot-" + i, 3_000_000); if (q?.gc === OUT) { seen++; if (Math.abs(q.markup - 0.317) < 0.24) inBand++; } } });
   check(seen === 400 && inBand === 400, "on 400 lots its bid is that price every time, each with its own estimate");
 
   // a job it holds keeps it, and takes none of the town's crews
@@ -256,8 +259,6 @@ if (start) {
     } else check(false, "the player's job went to a town builder, to test its crews");
   }
   // the crews: the same town with its largest running job handed to the out-of-town builder has idler local trades
-  let c = E.firstListings(E.newGame(73303, parcels, 5_000_000), parcels, bbls);
-  for (let m = 0; m < 8; m++) c = E.advanceMonth(c, parcels, bbls, adjacency);
   const running = (c.cityJobs ?? []).filter((j) => !j.orphaned && j.startM <= c.month && j.gc !== undefined && j.gc !== OUT);
   check(running.length > 0, `${running.length} jobs are running with the town's builders`);
   if (running.length) {

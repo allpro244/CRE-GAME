@@ -99,9 +99,9 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     let Some((q, gross, reserve)) = deal else {
         if (month - o(d.repudiatedM, month)) % 6.0 == 0.0 && s.holdings.get(bbl).is_some() {
             let text = if short {
-                format!("Refinance short · {address}: no lender sizes enough. {}% built, ${}M owed to a receiver, ${}M to complete. Fund the gap or bring a partner.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1), fx(to_complete / 1e6, 1))
+                format!("Refinance short · {address}: no lender will lend enough. {}% built, ${}M owed to the failed lender's receiver, ${}M to complete. More cash of your own would close the gap.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1), fx(to_complete / 1e6, 1))
             } else {
-                format!("No refinance available · {address}. {}% built, ${}M owed to a receiver; no lender quoting.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1))
+                format!("No refinance available · {address}. {}% built, ${}M owed to the failed lender's receiver; no other lender will lend enough to repay it.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1))
             };
             news(s, "warn", text);
         }
@@ -128,7 +128,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     f.set(q.lender, JsNum(max(0.0, min(100.0, was + 3.0))));
     let to_build = round(gross - reserve - payoff);
     if s.holdings.get(bbl).is_some() {
-        news(s, "deal", format!("Construction refinanced · {address} · {} · {}% · ${}M: ${}M to the receiver, ${}M to complete, ${}k points. Work resumes.",
+        news(s, "deal", format!("Construction refinanced · {address} · {} · {}% · ${}M: ${}M to the receiver, ${}M to complete, ${}k in fees. Work resumes.",
             q.lender, fx(q.rate_pct, 2), fx(gross / 1e6, 1), fx(payoff / 1e6, 1), fx(to_build / 1e6, 1), fx(points / 1e3, 0)));
     }
 }
@@ -155,7 +155,7 @@ pub fn tick_developments(s: &mut GameState) {
         let address = address.unwrap();
         if d.piped != Some(true) {
             let src = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
-            let sf_by_use = super::supply::programme_sf(super::supply::rentable_from_spec(d.sf.0, d.floors.0), &d.mix);
+            let sf_by_use = super::supply::programme_sf(super::supply::job_rentable(d.sf.0, d.floors.0, d.net), &d.mix);
             let (st, dl) = (d.startM.0, d.deliverM.0);
             s.developments.get_mut(&key).unwrap().piped = Some(true);
             super::supply::queue_supply_project(s, &bbl, SupplySource::from_js(src).unwrap(), Some(st), dl, sf_by_use);
@@ -192,7 +192,7 @@ pub fn tick_developments(s: &mut GameState) {
                 d.lastCapitalCall = Some(JsNum(unfunded));
                 d.lastCapitalCallM = Some(JsNum(month));
                 let amt = if unfunded >= 1_000_000.0 { format!("${}M", fx(unfunded / 1_000_000.0, 2)) } else { format!("${}K", crate::fmt::number_to_string(round(unfunded / 1000.0))) };
-                news(s, "warn", format!("Equity call · {address} · {amt}. Budget exceeded remaining equity and loan commitment; funded from cash."));
+                news(s, "warn", format!("Equity call · {address} · {amt}. The cost ran past your remaining equity and the loan, so it was paid from your cash."));
             }
         }
 
@@ -214,7 +214,7 @@ pub fn tick_developments(s: &mut GameState) {
             d.reserveUsed.0 += interest;
             d.loanBalance.0 += interest;
             d.drawn.0 += interest;
-            if topped { news(s, "info", format!("Interest reserve exhausted · {address}. Lender topped it up; added to the loan balance.")); }
+            if topped { news(s, "info", format!("Interest reserve used up · {address}. The lender topped it up, which adds to the loan.")); }
         }
 
         let d = s.developments.get(&key).unwrap();
@@ -265,7 +265,7 @@ pub fn tick_developments(s: &mut GameState) {
                 let d = s.developments.get_mut(&key).unwrap();
                 d.events.0 += 1.0;
                 setback(d, month, "sub", Some(extra), Some(overrun), Some(late));
-                news(s, "warn", format!("Subcontractor default · {address} · {} to re-tender · delivery now {}.", money(extra), super::econ::month_label(dl)));
+                news(s, "warn", format!("Subcontractor failed · {address} · {} to replace it · delivery now {}.", money(extra), super::econ::month_label(dl)));
             }
             None => {}
         }
@@ -323,7 +323,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     let dmix = d.mix.clone();
     let dom = dominant_of(&dmix);
     s.built.set(&bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: d.design.clone(), mix: Some(dmix.clone()), bldgArea: d.sf, floors: d.floors, buildSpec: None,
-        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None });
+        yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: d.coverage, product: None, draw: None, anchors: None, house: None, net: d.net });
     if let Some(&(pk, pu, suite)) = d.product.as_deref().and_then(|k| PRODUCT_SUITE.iter().find(|x| x.0 == k)) {
         let b = s.built.get_mut(&bbl).unwrap();
         b.product = Some(pk.to_string());
@@ -413,9 +413,9 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         d.drawn.0 += advance;
         let in_fund = super::credit::fund_purse(s, s.holdings.get(&bbl));
         if in_fund { d.loanBalance.0 += advance; s.cash.0 += advance; super::fund::log_books_deed(s, "dev", -advance, &bbl, false); } else { held_reserve = advance; }
-        let text = if advance < lease { format!("Lease-up reserve short · {address}: {} of {} fundable. Remaining TI and leasing commissions come from your cash.", money(advance), money(lease)) }
-            else if in_fund { format!("Lease-up reserve at {address} ({}) is released for first-tenant TI.", money(lease)) }
-            else { format!("Lease-up reserve · {address} · {} held by the lender; drawn for TI and debt service shortfalls before your cash.", money(lease)) };
+        let text = if advance < lease { format!("Lease-up reserve short · {address}: the loan covers {} of {}. The rest of the fit-out and leasing commissions comes from your cash.", money(advance), money(lease)) }
+            else if in_fund { format!("Lease-up reserve at {address} ({}) is released for the first tenants' fit-out.", money(lease)) }
+            else { format!("Lease-up reserve · {address} · {} held by the lender; it pays for fit-out and loan payment shortfalls before your cash does.", money(lease)) };
         news(s, if advance < lease { "warn" } else { "info" }, text);
     }
     if let Some(built) = resolve(s, &bbl) {
@@ -480,7 +480,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         if failed { lost += sg.sf.0; } else { placed += 1.0; }
     }
     if lost > 0.0 {
-        news(s, "warn", format!("{address} opened; {}k sf of pre-leases could not take possession (space below minimum size). {} pre-lease{} moved in.",
+        news(s, "warn", format!("{address} opened; tenants who had signed for {}k sf could not move in (space below minimum size). {} signed tenant{} moved in.",
             fx(lost / 1000.0, 1), crate::fmt::number_to_string(placed), if placed == 1.0 { "" } else { "s" }));
     }
     s.holdings.get_mut(&bbl).unwrap().leasingHold = None;
@@ -503,13 +503,15 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
         s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised });
     }
-    let body = format!("{}k sf of {}, {}, ${}M all in{}. The mini-perm matures {} — stabilise it before then.", fx(d.sf.0 / 1000.0, 0), d.r#use.as_str(),
-        if d.events.0 == 0.0 { "on programme".to_string() } else { format!("after {} problem{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
-        fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() }, super::econ::month_label(month + MINI_PERM_TERM_M));
-    let title = format!("{address} has delivered");
+    let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan on it is due {}. Let the building and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
+        else { "There is no loan on it. Let the building.".to_string() };
+    let body = format!("{}k sf of {}, {}, ${}M in total{}. {due}", fx(d.sf.0 / 1000.0, 0), match d.r#use.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) },
+        if d.events.0 == 0.0 { "on time".to_string() } else { format!("after {} problem{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
+        fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() });
+    let title = format!("{address} is finished");
     let id = o(s.nextAlertId, 1.0);
     s.nextAlertId = Some(JsNum(id + 1.0));
-    let text = format!("{title} — {body}");
+    let text = format!("{title}. {body}");
     let q = s.month;
     s.alerts.get_or_insert_with(Vec::new).push(Alert { id: JsNum(id), q, kind: AlertKind::from_js("delivered").unwrap(), tone: AlertTone::from_js("good").unwrap(), title, body, detail: None, bbl: Some(bbl.clone()), why: None, stops: None });
     s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
@@ -520,7 +522,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
 // ---------------------------------------------------------------- capital programmes
 
 /// dev.ts PROGRAMS (id, label, the part it replaces: 0 roof, 1 facade, 2 mech, 3 lobby).
-const PROGRAMS: [(&str, &str, usize); 4] = [("roof", "Roof", 0), ("facade", "Facade", 1), ("systems", "Mechanicals", 2), ("lobby", "Lobby", 3)];
+const PROGRAMS: [(&str, &str, usize); 4] = [("roof", "Roof", 0), ("facade", "Facade", 1), ("systems", "Systems", 2), ("lobby", "Lobby", 3)];
 /// value.ts condGrade.
 fn cond_grade(idx: f64) -> &'static str {
     for (g, lo) in T::COND_BANDS { if idx >= *lo { return g; } }

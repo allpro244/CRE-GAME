@@ -9,12 +9,12 @@
 // waiting on a takeout". The invariants now flag any note more than a month
 // past maturity with no file open, and any note fourteen months past maturity
 // without an extension or a filing.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+process.env.BW_SIZE ??= "town";   // the rule is about one note, not the size of the town
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -24,7 +24,12 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 // A building with a bank loan, whose balloon lands in two months, on a firm
 // with no cash and an empty building, so the ladder cannot renew it and the
 // coupon is the only thing that clears.
+const opened = new Map();
 function setUp(seed0) {
+  if (!opened.has(seed0)) opened.set(seed0, openLoan(seed0));
+  return structuredClone(opened.get(seed0));
+}
+function openLoan(seed0) {
   // the first seed from seed0 whose tape carries a mid-size office: the test
   // is about the balloon, not about which lots one opening happens to list.
   // MID-SIZE MEANS A FLOOR TOO (2026-10-09): with only a ceiling, a tape whose
@@ -35,12 +40,12 @@ function setUp(seed0) {
   for (let seed = seed0; seed < seed0 + 40 && !li; seed++) {
     g = E.firstListings(E.newGame(seed, parcels, 6_000_000), parcels, bbls);
     for (let m = 0; m < 6; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-    li = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) })).filter((x) => x.rec && x.rec.class === "office" && x.rec.bldgArea > 8000 && x.l.ask >= 1_500_000 && x.l.ask < 3_500_000).sort((a, b) => b.l.ask - a.l.ask)[0];
+    li = E.reading(g, () => g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))).filter((x) => x.rec && x.rec.class === "office" && x.rec.bldgArea > 8000 && x.l.ask >= 1_500_000 && x.l.ask < 3_500_000).sort((a, b) => b.l.ask - a.l.ask)[0];
   }
   if (!li) throw new Error("no office on the tape");
   const r = E.executePurchase(g, parcels, li.l.bbl, li.l.ask, "harbor", false, 1);
   if (r.err) throw new Error(r.err);
-  g = JSON.parse(JSON.stringify(r.s));
+  g = structuredClone(r.s);
   const h = g.holdings[li.l.bbl];
   h.loan.maturityM = g.month + 2;
   return { g, bbl: li.l.bbl };
@@ -61,7 +66,7 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
 // holdover the desk documents the extension itself, once.
 {
   const { g: g0, bbl } = setUp(4242);
-  let g = JSON.parse(JSON.stringify(g0));
+  let g = structuredClone(g0);
   const h = g.holdings[bbl];
   h.tenants = []; h.occ = 0;                       // nothing a permanent desk will size against
   g.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
@@ -114,7 +119,7 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
 // ---- scenario B: every desk in receivership — a receiver does not extend, it files
 {
   const { g: g0, bbl } = setUp(550991);
-  let g = JSON.parse(JSON.stringify(g0));
+  let g = structuredClone(g0);
   const h = g.holdings[bbl];
   h.tenants = []; h.occ = 0; g.cash = 40_000; g.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
   for (const l of g.lenders ?? []) l.failedM = g.month;
@@ -135,7 +140,7 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
 {
   const filed = (monthsPast) => {
     const { g: g0, bbl } = setUp(4242);
-    const g = JSON.parse(JSON.stringify(g0));
+    const g = structuredClone(g0);
     const h = g.holdings[bbl];
     h.loan.maturityM = g.month - monthsPast;
     h.loan.extensions = 1;

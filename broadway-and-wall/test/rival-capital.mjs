@@ -9,16 +9,18 @@
 // D. A deal-by-deal rival raises on the player's terms table for its band
 // (GameState.rivalDealTerms, a setup choice, on by default since Oct 2026). E. In a real game: jobs carry
 // their pitch and their terms, and the street's bands set them.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 
 let fails = 0;
 const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fails++; };
 const near = (a, b, t) => Math.abs(a - b) <= t;
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+const opening = E.firstListings(E.newGame(7101, parcels, 2_500_000), parcels, bbls);
 
 // ── A ───────────────────────────────────────────────────────────────────────
 console.log("\nA. the pitch is the investors' own, net of the promote");
@@ -38,7 +40,7 @@ console.log("\nA. the pitch is the investors' own, net of the promote");
 // ── B ───────────────────────────────────────────────────────────────────────
 console.log("\nB. a rival's syndicated deal is judged against its pitch");
 const mk = (over = {}) => ({ id: "t", name: "Test Co", capital: "merchant_builder", cash: 0, debt: 0, bbls: [], targetLtv: 0.6, bornM: 24, aum: 10e6, ...over });
-const game = { month: 120, econ: { priceLevel: 1, cpi: 1, history: [] }, rivals: [], news: [] };
+const game = { ...opening, month: 120, econ: { ...opening.econ, priceLevel: 1, cpi: 1, history: [] }, rivals: [], news: [] };
 {
   const r = mk();
   // In at month 72 (money-weighted), out at 120: four years. 1.6x is 12.5% a year.
@@ -77,7 +79,7 @@ console.log("\nC. a spinout carries part of its team's record");
 // ── D ───────────────────────────────────────────────────────────────────────
 console.log("\nD. a deal-by-deal builder raises on the player's terms for its band");
 {
-  const g = { ...game, rivalDealTerms: true, reputation: { band: "Unknown", score: 0, rank: 1, of: 1, m: 120, street: { a: "Institutional", b: "Unknown", c: "Questioned", d: "Toxic", e: "Blue-chip" } } };
+  const g = { ...game, rivalDealTerms: true, reputation: { ...opening.reputation, band: "Unknown", score: 0, rank: 1, of: 1, m: 120, street: { a: "Institutional", b: "Unknown", c: "Questioned", d: "Toxic", e: "Blue-chip" } } };
   const share = (id, capital = "merchant_builder") => E.sponsorShareOf(g, mk({ id, capital }));
   ok(near(share("a"), 0.10, 1e-9), "Institutional: $9 per $1 — the 90/10 JV");
   ok(near(share("b"), 0.50, 1e-9), "Unknown: $1 per $1");
@@ -95,10 +97,7 @@ console.log("\nD. a deal-by-deal builder raises on the player's terms for its ba
 // ── E ───────────────────────────────────────────────────────────────────────
 console.log("\nE. in a real game");
 {
-  const { loadCity } = await import(join(HERE, "city.mjs"));
-  const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-  const parcels = JSON.parse(JSON.stringify(P0));
-  let g = E.firstListings(E.newGame(7101, parcels, 2_500_000), parcels, bbls);
+  let g = opening;
   ok(g.rivalReputation === true && g.rivalDealTerms === true, "record-raised first closes and deal terms by band are both on by default");
   const formed = [];
   for (let m = 0; m < 72; m++) {

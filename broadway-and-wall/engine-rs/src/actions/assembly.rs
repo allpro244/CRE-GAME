@@ -4,7 +4,7 @@
 //! sites it joins (`contiguousOwnedRoots`) and the loans that must go first (`assemblyPayoff`). Each as TypeScript
 //! does it; the reads answer a value and leave the state as it was.
 use serde_json::{json, Value};
-use crate::jsnum::{max, round};
+use crate::jsnum::round;
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use crate::month::{credit, firmops, lots, streetmonth};
@@ -108,17 +108,17 @@ fn assemble_blocker(s: &GameState, p: &P, bbl: &str, payoff: bool) -> Option<Str
         if d != root { continue; }
         let Some(rec) = rec else { return Some("Unknown parcel.".into()) };
         if rec.class != AssetClass::Land || rec.bldgArea.0 > 0.0 {
-            return Some(format!("{} still has a building on it. Clear the site before folding the deeds together.", rec.address));
+            return Some(format!("{} still has a building on it. Clear the site before joining the lots.", rec.address));
         }
         if s.landmarks.as_ref().is_some_and(|m| m.get(&d).is_some()) {
-            return Some(format!("{} is landmarked. Its envelope is frozen and it cannot be folded into a bigger site.", rec.address));
+            return Some(format!("{} is landmarked. What can be built there is fixed, so it cannot join a bigger site.", rec.address));
         }
         if s.developments.get(&d).is_some() { return Some(format!("Construction is already underway at {}.", rec.address)); }
         let h = s.holdings.get(&d).unwrap();
-        if h.sale.is_some() { return Some(format!("{} is on the market — pull the listing first.", rec.address)); }
+        if h.sale.is_some() { return Some(format!("{} is on the market. Pull the listing first.", rec.address)); }
         if s.groundLeases.as_ref().is_some_and(|m| m.get(&d).is_some()) { return Some(format!("{} is under a ground lease. It is not yours to build on.", rec.address)); }
         if !payoff && (h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0)) {
-            return Some(format!("{} still has a mortgage. Pay it off before you fold the title.", rec.address));
+            return Some(format!("{} still has a mortgage. Pay it off before you join the lots.", rec.address));
         }
     }
     None
@@ -144,7 +144,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
     while let Some(cur) = queue.pop_front() {
         for n in site_neighbor_roots(s, &cur) { if roots.contains(&n) && !seen.contains(&n) { seen.push(n.clone()); queue.push_back(n); } }
     }
-    if seen.len() != roots.len() { return Outcome::err("Lots are not contiguous. An assemblage must be one site."); }
+    if seen.len() != roots.len() { return Outcome::err("The lots do not all touch. An assemblage must be one site."); }
 
     let pooled: Vec<String> = match &s.facility {
         Some(f) => roots.iter().flat_map(|r| site_deeds(s, r)).filter(|d| f.bbls.contains(d)).collect(),
@@ -154,7 +154,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         if !pooled.is_empty() && f.balance.0 > 0.0 {
             let after = f.bbls.len() - pooled.len() + 1;
             if after < FACILITY_MIN_ASSETS {
-                return Outcome::err(format!("Merge would leave the facility with {after} assets; it needs at least {FACILITY_MIN_ASSETS}. Pledge another building or repay the balance first."));
+                return Outcome::err(format!("Joining the lots would leave the portfolio facility holding {after}; it needs at least {FACILITY_MIN_ASSETS} properties. Pledge another building or repay the balance first."));
             }
         }
     }
@@ -169,8 +169,8 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
     let k = |x: f64| crate::fmt::to_fixed(x / 1e3, 0);
     if fundable < cost + due {
         return Outcome::err(if due > 0.0 {
-            format!("The filing (${}K) and retiring the loans on the lots (${}K) need ${}K — you're short.", k(cost), k(due), k(cost + due))
-        } else { format!("The survey, the title work and the lawyers run ${}K — you're short.", k(cost)) });
+            format!("The filing (${}K) and paying off the loans on the lots (${}K) need ${}K. You can raise ${}K.", k(cost), k(due), k(cost + due), k(fundable))
+        } else { format!("The survey, the title work and the lawyers cost ${}K. You can raise ${}K.", k(cost), k(fundable)) });
     }
     for d in &debt_deeds {
         let r = super::debt::pay_off_loan(s, d);
@@ -231,9 +231,9 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         }
         let psf = { let mk = crate::month::land::market_of(&s.econ); crate::month::value::LandPx::new(&s.econ, mk.as_ref()).psf(&rec) };
         let loc = crate::fmt::to_locale_string;
-        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {}k sf buildable, {} sf floor plate. Land now marked at ${}/sf.{}",
-            rec.address, deeds.len(), loc(round(rec.lotArea.0)), crate::fmt::to_fixed(rec.lotArea.0 * max(rec.farMaxComm.0, rec.farMaxRes.0) / 1000.0, 0),
-            loc(round(rec.lotArea.0 * 0.7)), crate::fmt::to_fixed(psf, 0), if pooled.is_empty() { "" } else { " The merged site stays pledged to the facility." });
+        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {} sf floor plate. The land is now valued at ${}/sf.{}",
+            rec.address, deeds.len(), loc(round(rec.lotArea.0)),
+            loc(round(rec.lotArea.0 * 0.7)), crate::fmt::to_fixed(psf, 0), if pooled.is_empty() { "" } else { " The merged site stays pledged to the portfolio facility." });
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
         msg(format!("{} lots merged into one site at {}.", deeds.len(), rec.address))
     })

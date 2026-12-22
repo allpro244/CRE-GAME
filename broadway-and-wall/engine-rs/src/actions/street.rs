@@ -28,16 +28,20 @@ fn hold_vs_sell(s: &mut GameState, bbl: &str, price: f64) -> Value {
             let reader = crate::month::firmplans::street_reader("you", s.firm.as_ref().map(|f| f.short.as_str()));
             town.read(s, |lp, _, _| crate::month::sellerread::own_read_of(s, lp, &reader, &rec, bbl, r#ref, None, None, own))
         };
-        let debt = crate::month::facility::stack_payoff(&h, s.month.0, &s.econ).0;
         let pr = crate::month::sale::sale_proceeds_to_seller(s, &mut dv, p, &mut snap, &h, price);
+        // what a sale would have to pay off is owed on the building while you keep it: its own loans, and its release from
+        // the facility it is pledged to
+        let debt = crate::month::facility::stack_payoff(&h, s.month.0, &s.econ).0 + pr.release;
         let exchange = crate::month::sale::sale_closes_into_exchange(s, &h, pr.tax);
         let sell_cash = crate::month::sale::seller_cash_at_close(s, &mut dv, p, &mut snap, &h, price);
-        let keep_equity = keep - debt;
+        // the tenants' deposits and the brokers' bills are owed whether you keep the building or sell it
+        let owed = pr.deposits + pr.bills;
+        let keep_equity = keep - debt - owed;
         json!({
             "keep": keep, "debt": debt, "keepEquity": keep_equity, "price": price,
-            "costs": price - pr.net, "payoff": pr.loan_payoff + pr.break_fee, "tax": if exchange { 0.0 } else { pr.tax }, "exchange": exchange,
-            "sellCash": sell_cash, "edge": keep_equity - sell_cash,
-            "shared": pr.partner > 0.0 || pr.investors > 0.0 || (sell_cash - (pr.to_seller - if exchange { 0.0 } else { pr.tax })).abs() > 1.0,
+            "costs": price - pr.net, "payoff": pr.loan_payoff + pr.break_fee + pr.release, "tax": if exchange { 0.0 } else { pr.tax }, "exchange": exchange,
+            "owed": owed, "sellCash": sell_cash, "edge": keep_equity - sell_cash,
+            "shared": pr.partner > 0.0 || pr.investors > 0.0 || (sell_cash - (pr.to_seller - owed - if exchange { 0.0 } else { pr.tax })).abs() > 1.0,
         })
     })
 }
@@ -91,7 +95,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "tenant-ask" => {
             // Number(x): blank is 0, a decimal is itself, anything else NaN (an ask's id is a whole number)
             let id = second.as_deref().map_or(f64::NAN, |x| { let x = x.trim(); if x.is_empty() { 0.0 } else if x.bytes().all(|c| c.is_ascii_digit() || c == b'.' || c == b'-' || c == b'+' || c == b'e' || c == b'E') { x.parse::<f64>().unwrap_or(f64::NAN) } else { f64::NAN } });
-            match s.asks.as_deref().unwrap_or(&[]).iter().find(|a| a.id.0 == id) { Some(a) => to("property", Some(a.bbl.clone())), None => to("deals", None) }
+            match s.asks.as_deref().unwrap_or(&[]).iter().find(|a| a.id.0 == id) { Some(a) => to("deals", Some(a.bbl.clone())), None => to("deals", None) }
         }
         "portfolio-bid" => to("portfolio", None),
         "watch" => to("property", second),
@@ -99,9 +103,11 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "fund-idle" | "fund-review" => to("investors", None),
         "delivered" => to("leasing", second),
         "bank-seized" => to("debt", None),
-        "ti-book-fund" => to("leasing", None),
-        "offer" | "sale-bids" | "contract-close" => to("portfolio", second),
-        "nonrenew" | "lease-roll" | "capital-plan" | "tenant-dark" => to("leasing", second),
+        "ti-book-fund" => json!({ "page": "leasing", "view": "letters" }),
+        // answered under Deals, Your sales
+        "offer" | "sale-bids" | "contract-close" => to("deals", second),
+        "nonrenew" | "lease-roll" | "tenant-dark" => to("leasing", second),
+        "capital-plan" => to("property", second),
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
         "capital-call" | "workout" => to("property", second),
@@ -111,8 +117,9 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "street-book" => to("market", None),
         "take-private" => json!({ "page": "players", "view": "street" }),
         "line-over" | "cash-runway" => to("debt", None),
-        "cash" => to("books", None),
-        "ti-book" | "sheet-review" => to("leasing", None),
+        "cash" => to("portfolio", None),
+        "ti-book" => json!({ "page": "leasing", "view": "letters" }),
+        "sheet-review" => to("leasing", None),
         "over" => to("saves", None),
         _ => to("deals", None),
     }
@@ -126,7 +133,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             match h.filter(|h| crate::month::brokercalls::is_cold(s, &h.id)) { Some(h) => serde_json::to_value(h).unwrap(), None => Value::Null }
         }
         // coldRefuseMsg(held): the holder by its name
-        "coldRefuseMsg" => json!(format!("{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale \u{2014} just not to you.", arg_str(a, 0))),
+        "coldRefuseMsg" => json!(format!("{} will not sell to you. Whatever happened between you, they have not forgotten it. It is still for sale, just not to you.", arg_str(a, 0))),
         // distressTally(s, months = 12)
         "distressTally" => { let (defaults, firms, banks) = crate::month::opening::distress_tally(s, a.first().and_then(Value::as_f64).unwrap_or(12.0));
             json!({ "defaults": defaults, "firms": firms, "banks": banks }) }

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ac44a26757efc066",
+  "fnv": "c68c1f4525902645",
   "month": 1,
   "cash": 2505701,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1897: a lot's price follows the evidence over a year; no lot under a cheap house lot"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "850abdd059615b4e",
+  "fnv": "86266063da274a5e",
   "month": 13,
-  "cash": 1856821.045688703,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "cash": 1856817.2119374215,
+  "why": "#1897: a lot's price follows the evidence over a year; no lot under a cheap house lot"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4e8408a3357840e4",
+  "fnv": "9e3a627a65150704",
   "month": 61,
   "cash": 1976206.1874691604,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1897: a lot's price follows the evidence over a year; no lot under a cheap house lot"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8f0ca566e32f3a87",
+  "fnv": "d306d92a9f0fae5a",
   "month": 121,
   "cash": 988430.0365917821,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "why": "#1897: a lot's price follows the evidence over a year; no lot under a cheap house lot"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7e2351e13f742a27",
+  "fnv": "1530e23ef7b444f2",
   "month": 240,
-  "cash": 137765.96632767236,
-  "why": "#1680: a lease in place is valued beside the repair and redevelopment it delays; #1715: depreciation is no longer rounded each month, and listing asks follow the repaired deal pricing"
+  "cash": 137765.21712741666,
+  "why": "#1897: a lot's price follows the evidence over a year; no lot under a cheap house lot"
  }
 }

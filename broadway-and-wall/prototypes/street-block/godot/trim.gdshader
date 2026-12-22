@@ -9,6 +9,7 @@
 //   6 and 7 plant screens: horizontal louvers or vertical fins
 // Faces and soffits are told apart by the normal; the top is plain. Detail fades with distance.
 shader_type spatial;
+global uniform float pixel_share;   // how much of a drawn pixel the picture resolves (city.gd _pixel_share)
 #include "res://snow.gdshaderinc"
 render_mode cull_back;
 
@@ -40,8 +41,8 @@ void fragment() {
 	int prof = int(round(COLOR.a * 255.0));
 	vec3 col = COLOR.rgb;
 	float tx = texture(tex_diff, u / 2.5).r;
-	float fw = max(length(vec2(dFdx(u.x), dFdy(u.x))), 0.0005);
-	float fy = max(length(vec2(dFdx(u.y), dFdy(u.y))), 0.0005);
+	float fw = max(length(vec2(pixel_share*dFdx(u.x), pixel_share*dFdy(u.x))), 0.0005);
+	float fy = max(length(vec2(pixel_share*dFdx(u.y), pixel_share*dFdy(u.y))), 0.0005);
 	float k = 1.0 - smoothstep(0.02, 0.08, fw);   // carving fades when it is a pixel wide
 	bool soffit = w_n.y < -0.5;
 	bool face = abs(w_n.y) < 0.5;

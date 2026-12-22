@@ -118,11 +118,12 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     let mut job: GameStateCityJobsItem = serde_json::from_value(job).unwrap();
     // the programme in its own order (through serde_json's Map it would come back sorted, and a mix is walked)
     job.mix = Some(prog.clone());
+    job.net = Some(JsNum(plan.net));
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     s.month = JsNum(start_m);
     let name = s.rivals[fi].name.clone();
     crate::month::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
-    let by_use = crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(sf, floors), &prog);
+    let by_use = crate::month::supply::programme_sf(crate::month::supply::job_rentable(sf, floors, Some(JsNum(plan.net))), &prog);
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
     let ji = s.cityJobs.as_ref().unwrap().iter().position(|j| j.bbl == bbl).unwrap();
     let job = &mut s.cityJobs.as_mut().unwrap()[ji];
@@ -151,7 +152,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
     r.lastBuildM = Some(JsNum(start_m));
     // the part-built job's loan is the firm's debt from the first day
     crate::month::rivaldebt::sync_debt(s, fi);
-    let text = format!("Building at {} when the game opened: {} floors of {use_}", rec.address, crate::fmt::number_to_string(floors));
+    let text = format!("Building at {} when the game opened: {} floor{} of {}", rec.address, crate::fmt::number_to_string(floors), if floors == 1.0 { "" } else { "s" }, match use_ { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) });
     crate::month::firmops::log_firm(s, &id, FirmMove::Build, text, Some(bbl), Some(plan.cost_total));
     if let Some(ji) = s.cityJobs.as_ref().and_then(|js| js.iter().position(|x| x.bbl == bbl && x.startM.0 == start_m)) { crate::month::groundbreak::sign_firm_contract(s, ji, plan.bid.as_ref()); }
     let ev = PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(use_.to_string()), sf: Some(JsNum(sf)), floors: Some(JsNum(floors)),
@@ -175,10 +176,11 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         let bbl = walk.lots[walk.at].clone();
         walk.at += 1;
         if s.holdings.get(&bbl).is_some() || s.developments.get(&bbl).is_some() || s.merged.as_ref().and_then(|m| m.get(&bbl)).is_some_and(|v| !v.is_empty()) || job_at.contains(&bbl) { continue; }
-        if s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| *x == bbl))) { continue; }
-        if crate::month::listings::is_civic_land(s, &bbl) || s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == bbl)) { continue; }
+        // the lot itself first: most of a canvass is built, and the two scans below walk every firm's lots
         let Some(rec) = rec_of(s, p, &bbl) else { continue };
         if rec.class != AssetClass::Land || rec.lotArea.0 < 1500.0 { continue; }
+        if s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| *x == bbl))) { continue; }
+        if crate::month::listings::is_civic_land(s, &bbl) || s.rivals.iter().any(|r| r.bbls.iter().any(|b| *b == bbl)) { continue; }
         let key = format!("{}|{}|{bbl}", s.rivals[fi].id, s.rivals[fi].capital.as_ref().map_or("undefined", |c| c.as_str()));
         let ds0 = match schemes.get(&key) {
             Some(x) => *x,
@@ -205,7 +207,9 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             let ds = crate::month::citygrowth::dev_scheme(s, &s.rivals[fi], &rec, &mk, None)?;
             let prod = ds.product.map(|i| crate::land::products::PRODUCTS[i].key);
             let u = crate::month::devplan::underwrite_development(s, p, &bbl, use_, ds.floors, plate, None, lead_m, prod, 0.5, Some(ltv_max))?;
-            if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && ds.on.start - u.plan.land_basis >= 0.0 { Some((ds.on.start, u.plan)) } else { None }
+            // the sum its start will be held to (month/streetread.rs site_worth), at the usual leverage: the town has no past to stretch from
+            let b = crate::month::streetread::site_worth(s, &s.rivals[fi], &u.plan, use_, &mk, 1.0);
+            if (u.financeable || crate::month::streetread::builds_without_bank(s, &s.rivals[fi])) && b - u.plan.land_basis >= 0.0 { Some((b, u.plan)) } else { None }
         })();
         if let Some(pa) = undo { undo_past(&mut s.econ, pa); }
         let Some((b_, plan)) = pass else { continue };

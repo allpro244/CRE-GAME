@@ -187,6 +187,23 @@
   background: var(--surface-1);
 }
 .app .rail-foot .city-pick { display: block; }
+/* "End this game?", beside the rail so it is the same card with the rail folded. */
+.app .end-game {
+  position: fixed; left: calc(var(--rail-w, 0px) + 8px); bottom: 12px;
+  width: 268px; box-sizing: border-box;
+  padding: 14px 16px;
+  font-size: var(--fs-sm); color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+.app .end-game strong { font: 600 var(--fs-md)/1.2 var(--font-display); }
+.app .end-game p { margin: 6px 0 10px; color: var(--text-2); }
+.app .end-game .btn-row { margin: 0; flex-wrap: nowrap; }
+.app:has(.end-game) .perf-dock { display: none; }
+/* The rail still answers beside a goal or year card, so this card goes above that one. */
+.app .siderail:has(.end-game) { z-index: 80; }
 .app .rail-fps { padding: 2px 10px; font-size: var(--fs-2xs); }
 .app .rail-collapse { color: var(--text-3); }
 
@@ -206,6 +223,8 @@
   pointer-events: auto;
   z-index: 60;
 }
+/* A page scrolls under the bar: its text must not show through the figures. */
+.app:has(.page-backdrop) .topbar { background: var(--surface-1); }
 .app .topbar-lead { flex: none; display: flex; align-items: center; }
 .app .nav-back {
   display: inline-flex; align-items: center; gap: 6px;
@@ -338,6 +357,8 @@
   color: var(--text);
   font-size: var(--fs-base);
 }
+/* a property's file takes a big window's width: its 3D view and its block map are worth the room */
+.app .page-property { --page-room: min(clamp(1180px, 100vw - 340px, 1560px), 100%); }
 .app .page-head {
   position: relative;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
@@ -418,7 +439,7 @@
   position: absolute;
   top: calc(var(--topbar-h, 56px) + 12px);
   left: calc(var(--rail-w, 0px) + 12px);
-  bottom: 12px;
+  bottom: 60px;   /* clear of the map's own buttons, which a long column covered */
   width: min(340px, calc(100vw - var(--rail-w, 0px) - 24px));
   z-index: 24;
   display: flex; flex-direction: column; gap: 8px;
@@ -569,9 +590,11 @@
 .app::after { opacity: 0.7; }
 
 /* ---------- narrow windows ---------- */
+@media (max-width: 1440px) {
+  .app .topbar .tstat { padding: 2px 9px 2px 8px; }
+}
 @media (max-width: 1280px) {
   .app .topbar { gap: 6px 10px; padding: 8px 12px; }
-  .app .topbar .tstat { padding: 2px 9px 2px 8px; }
 }
 @media (max-width: 1100px) {
   .app .nav-back-label { display: none; }
@@ -597,9 +620,6 @@
 .app .rail-foot > .city-pick { flex: 1 1 0; min-width: 0; }
 .app .rail-foot .rail-item { justify-content: center; padding: 7px 0; gap: 6px; }
 .app .rail-foot .rail-label, .app .rail-foot .rail-key { display: none; }
-.app .rail-foot .rail-danger.on { padding-inline: 8px; }
-.app .rail-foot .rail-danger.on .rail-label { display: inline; }
-.app .rail-foot > .city-pick:has(.on) { flex-basis: 100%; order: 9; }
 .app .rail-foot .rail-fps { flex-basis: 100%; text-align: center; }
 .app .rail-foot .rail-item.on::before { display: none; }
 .app .siderail-compact .rail-foot { flex-direction: column; }
@@ -628,6 +648,10 @@
    the glyph, three to a row — a row of bare glyphs said nothing. */
 .app .siderail:not(.siderail-compact) .rail-foot {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+}
+/* "New game" is the longest name and was cut on the slimmer rail. */
+@media (min-width: 761px) and (max-width: 1359px) {
+  .app .siderail:not(.siderail-compact) .rail-foot { grid-template-columns: 1fr 1fr 1.25fr; }
 }
 .app .siderail:not(.siderail-compact) .rail-foot .rail-item {
   flex-direction: column; justify-content: center; align-items: center;

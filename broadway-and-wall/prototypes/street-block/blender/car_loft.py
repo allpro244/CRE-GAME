@@ -172,7 +172,7 @@ def wheels2(p, xs, ys, r, w, lo=False, steel=False, dual=False):
                 p.cyl((xo, y, r), r * 0.64, w + 0.012, RIM, axis="x", seg=24)
                 for k in range(5):
                     a = k * 2 * math.pi / 5 + 0.31
-                    p.cyl((face, y + r * 0.4 * math.cos(a), r + r * 0.4 * math.sin(a)), r * 0.15, 0.004, DARKRIM, axis="x", seg=12)
+                    p.cyl((face, y + r * 0.4 * math.cos(a), r + r * 0.4 * math.sin(a)), r * 0.17, 0.004, DARKRIM, axis="x", seg=5)   # (five-sided, so what is left between reads as spokes)
                 p.cyl((xo, y, r), r * 0.14, w + 0.03, CHROME, axis="x", seg=12)
 
 

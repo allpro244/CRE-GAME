@@ -25,7 +25,7 @@ pub fn spec_wear_mult(spec: Option<f64>) -> f64 { let s = spec.unwrap_or(0.5); m
 pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f64, standing: bool) -> (f64, f64) {
     let k = rec.class.as_str();
     let mut lease_cap = 0.0;
-    for u in lots::uses_in(rec) {
+    for u in lots::uses_ref(rec) {
         let Some(p) = tab(T::RENEW_P, u) else { continue };
         let sf = lots::use_rentable_sf(rec, u);
         if !(sf > 0.0) { continue; }
@@ -310,7 +310,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let abate = match &hv { Some(h) if !stabilised && !h.ground_leased => holding::remaining_abatement(h, month), _ => 0.0 };
     let mut clearing = 0.0;
     if let Some(h) = &hv { clearing = holding::vacant_possession_cost(rec, e, h, month); } else {
-        for u in lots::uses_in(rec) {
+        for u in lots::uses_ref(rec) {
             let sf_u = lots::use_rentable_sf(rec, u);
             if !(sf_u > 0.0) { continue; }
             let occ_u = match in_occ { Some(o) => o, None => rent::use_occupancy(rec, e, u, true) };

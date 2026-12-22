@@ -1,9 +1,9 @@
 /**
- * THE BUILD STUDIO. What opens from the Zoning tile on a lot (and "Build" on the
+ * THE BUILD STUDIO. What opens from the What pays best tile on a lot (and "Build" on the
  * file): the old Build desk, on the page, with the building as the control.
  *
- * The stage shows the lot in section. The dashed outline is what the zoning
- * lets this use stand: tall and slim, or wide and low (maxFloorsFor at every
+ * The stage shows the lot in section. The dashed outline is the edge of
+ * what has been built: tall and slim, or wide and low (maxFloorsFor at every
  * footprint the use may cover). Inside it stands the scheme, floor by floor in
  * its uses' map colours. Drag its roof to go taller, its side to go wider; it
  * stays inside the outline. The studio does not price the heights you have
@@ -16,8 +16,8 @@
  * The card beside the stage holds the rest of the scheme as levers in the
  * order the work goes (use, quality, your market study, contract and loan,
  * tenant and partners, the pro forma). How the building is shaped and how it
- * looks is under the drawing, in the Design panel's tabs (Shape, Facade,
- * Street and sky, Details: ui-revamp/DESIGN_PANEL_PLAN.md). Under the levers, pinned, the result:
+ * looks is under the drawing, in five steps of pictures: design, shape, street
+ * level, materials, rooftop (ui/kit/DesignPicker.tsx). Under the levers, pinned, the result:
  * total cost, yield on cost and profit on your figures, your cheque and the
  * one button that breaks ground, with a receipt for each change
  * (ui-revamp/BUILD_DESK_PLAN.md Phase 1).
@@ -28,8 +28,9 @@
  */
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
+import { mainUse } from "@/godot/dynItems";
 import { lotsNow } from "@/ui/deskMeasure";
-import { nativeReadsVersion } from "@/iface/runtime";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import type { BuildingDesign, BuiltClass, DevDraft, Development, DevSetback, DevUse, GameState } from "@/shared/types/engine/types";
@@ -40,30 +41,33 @@ import type { YourStudy } from "@/shared/types/engine/yourStudy";
 import { leaseComps, saleComps, newBuildings } from "./comps";
 import { jobLets, jobRead } from "./job";
 import type { ParcelTable } from "@/data/types";
-import { CLASS_COLOR, CLASS_LABEL } from "@/data/types";
-import { maxFloorsFor, maxCoverageFor, dominantOf, zoningEnvelope } from "@/iface/gen/proforma";
+import { CLASS_COLOR } from "@/data/types";
+import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
-import { takeoutHedgeCost, takeoutHedgeRequired, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
+import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y } from "@/shared/dev";
-import { buildTier, resolveRec, gradesAt } from "@/iface/gen/value";
+import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
+import { spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
-import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE } from "@/shared/value";
+import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE, PART_LABEL } from "@/shared/value";
 import { gradesCostMult, specCostMult } from "@/iface/gen/proforma";
 import type { BuildGrades } from "@/data/types";
 import { committedTotal } from "@/iface/gen/investors";
 import { heldByRaises } from "@/iface/gen/investors";
-import { LookPicker, plainForm, STREETS, type LookPart } from "@/ui/kit/LookPicker";
-import { SIGNATURE_FORMS, SIGNATURE_MIN_FLOORS } from "@/godot/signature/signature";
+import { plainForm, STREETS } from "@/ui/kit/LookPicker";
+import { DesignPicker } from "@/ui/kit/DesignPicker";
+import { withShops } from "@/godot/masonDesign";
 import { CUSTOM_FORM, PLAYER_FORMS, STACK_MIN_SF, fitStack, type StackTier } from "@/citygen/forms.mjs";
 import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, refit, lotForms, presetOn, stepMoved, stepAdded, stepRemoved, tidied,
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
-import { deskScheme, coverFor, type DeskScheme } from "@/ui/kit/scheme";
+import { deskScheme, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
 import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
 import { usd, sf } from "@/ui/format";
+import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
@@ -71,6 +75,17 @@ import { useNativeReads } from "@/state/nativeReads";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
+
+/**
+ * YOUR STUDY AFTER THE OWNER'S PROPERTY TAX. The study's `noi` and `yoc` come before tax (its worth already carries the
+ * tax in the yield), while every other screen's NOI is after it. The tax is the worth times the owner's tax share, so
+ * the income left over the worth is the cap you typed. A rate cap or lock is part of what the building costs you.
+ */
+function afterTax(p: DevPlan, y: ReturnType<typeof yourProForma>, hedge = 0) {
+  if (!y) return null;
+  const tax = y.value * p.taxLoadPct / 100, noi = y.noi - tax, spent = p.basisTotal + hedge + y.forgone;
+  return { tax, noi, yoc: spent > 0 ? (noi / spent) * 100 : 0, profit: y.profit - hedge };
+}
 type Draft = Partial<DevDraft>;
 
 // ---------------------------------------------------------------- the scheme, shared by the stage and the card
@@ -138,6 +153,19 @@ export function useStudio(game: GameState, parcels: ParcelTable, bbl: string, on
   // a kept scheme whose design was re-fitted is saved as fitted
   const fitted = d && !live && draft?.design && d.design !== draft.design ? d.design : null;
   useEffect(() => { if (fitted) useStore.getState().setDevDraft(bbl, { design: fitted }); }, [fitted, bbl]);
+  // THE LENDER A NEW SCHEME STARTS WITH: the one that leaves you the least to pay, picked once, when the use is, and
+  // kept in the draft. A lender you choose is never changed.
+  const unbanked = !!d?.plan && !live && !!draft && !draft.bank;
+  const start = useMemo(() => {
+    if (!unbanked || !d) return null;
+    const r = withReadStatus(() => d.quotes.filter((q) => q.open && q.ltcMax > 0.02).reduce<{ bank: string; need: number } | null>((a, q) => {
+      const x = deskScheme(game, parcels, bbl, { ...draft, bank: q.lender }, false);
+      return x.plan && x.plan.ltcMax > 0 && (!a || x.need.whole < a.need) ? { bank: q.lender, need: x.need.whole } : a;
+    }, null));
+    return r.pending || r.placeholder ? null : r.value?.bank ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nativeReadsVersion(), unbanked, bbl, draft?.use]);
+  useEffect(() => { if (start) useStore.getState().setDevDraft(bbl, { bank: start }); }, [start, bbl]);
   if (!d) return null;
   const pin = (patch: Draft): Draft => ({ use: d.use, floors: d.floors, cov: d.cov, spec: d.spec, ...(d.grades ? { grades: d.grades } : {}), ltcWant: d.ltcWant, design: d.design, product: d.product?.key, ...patch });
   // what a peek changed, as it was kept (a peek touches the design only)
@@ -177,12 +205,21 @@ export function floorUsesOf(mix: Partial<Record<BuiltClass, number>>, f: number)
   return Array.from({ length: f }, (_, i) => ind ? "industrial" : i < Math.max(r, (mix.retail ?? 0) > 0.001 ? 1 : 0) ? "retail" : i >= f - m ? "multifamily" : (mix.office ?? 0) > 0.001 ? "office" : "multifamily");
 }
 
+/** The drawing's key. The drawing fills whole floors, so a small use may have none: every use of the mix is named with its share. */
+export function UseKey({ mix, drawn }: { mix: Partial<Record<BuiltClass, number>> | undefined; drawn: string[] }) {
+  const at = (u: string) => (drawn.includes(u) ? drawn.indexOf(u) : drawn.length);   // ground up, as drawn
+  const shares = Object.entries(mix ?? {}).filter(([, v]) => (v ?? 0) >= 0.005).sort((a, b) => at(a[0]) - at(b[0]));
+  const uses: [string, number | undefined][] = shares.length > 1 ? shares : [...new Set(drawn)].map((u) => [u, undefined]);
+  return <>{uses.map(([u, v]) => <span key={u} title={v ? "Its share of the floor area. The drawing fills whole floors." : undefined}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}{v ? ` ${Math.round(v * 100)}%` : ""}</span>)}</>;
+}
+
 /**
- * The zoning outline of a use: the union of every building the zoning allows,
+ * The outline of a use: the union of every building that could stand,
  * all centred on the lot. At a given half-width it is as tall as the tallest
  * allowed scheme at least that wide. `env` is widest first (zoningEnvelope).
  */
 function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number) => number, y: (f: number) => number, ground: number): { d: string; top: number } {
+  if (!env.length) return { d: "", top: 0 };   // the engine has not answered yet (a lot always allows something)
   const tall = env.map((e) => e.f);
   for (let i = 1; i < tall.length; i++) tall[i] = Math.max(tall[i], tall[i - 1]);
   const left: [number, number][] = [[cx - half(env[0].c), ground], [cx - half(env[0].c), y(tall[0])]];
@@ -191,44 +228,42 @@ function outlineOf(env: { c: number; f: number }[], cx: number, half: (c: number
   return { d: [...left, ...right].map(([x, yy], i) => `${i ? "L" : "M"}${x.toFixed(1)},${yy.toFixed(1)}`).join(" "), top: tall[tall.length - 1] };
 }
 
-/** The scheme a use starts from once it is picked: six tenths of its tallest, on the widest plate that carries it. */
+/** The scheme a use starts from once it is picked: the height that pays best, on the widest plate that carries it. */
 function startOf(rec: DeskScheme["rec"], use: DevUse): Draft {
-  const top = Math.max(1, ...zoningEnvelope(rec, use).map((e) => e.f));
-  const floors = Math.max(1, Math.round(top * 0.6));
+  const floors = bestFloors(rec, use) ?? 1;
   return { use, product: undefined, floors, cov: coverFor(rec, use, floors) };
 }
 
 /**
  * NOTHING IS DRAWN YET. The lot, and for every use the district hosts the
- * outline the zoning lets it fill, to one scale. The studio does not pick one
+ * building it would start from, to one scale. The studio does not pick one
  * (owner, 2026-12-08: no use picked, no hand-holding): the first move is yours.
  */
 function UsePicker({ st }: { st: Studio }) {
   useNativeReads();
   const { rec, legal } = st.d;
-  const envs = legal.map((u) => ({ u, env: zoningEnvelope(rec, u) }));
-  const tallest = Math.max(4, ...envs.flatMap((x) => x.env.map((e) => e.f)));
+  const starts = legal.map((u) => ({ u, s: startOf(rec, u) }));
+  const tallest = Math.max(4, ...starts.map((x) => x.s.floors ?? 1));
   const w = 150, h = 190, g = 168, per = (g - 14) / tallest;
   return (
     <div className="pf-studio pf-usepick">
       <div className="pf-usepick-h">What will stand here?</div>
       <div className="pf-usepick-row">
-        {envs.map(({ u, env }) => {
-          const o = outlineOf(env, w / 2, (c) => 52 * c, (f) => g - f * per, g);
-          const wide = Math.round(env[0].c * 100);
+        {starts.map(({ u, s }) => {
+          const f = s.floors ?? 1, half = 52 * (s.cov ?? 1);
           return (
-            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(startOf(rec, u))}>
-              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: up to ${o.top} floors`}>
+            <button key={u} type="button" className="pf-usepick-card" onClick={() => st.set(s)}>
+              <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${devUseLabel(u)}: starts at ${f} floors`}>
                 <rect x={w / 2 - 62} y={g} width={124} height={6} className="pf-lot-dirt" />
-                <path d={o.d} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
+                <rect x={w / 2 - half} y={g - f * per} width={2 * half} height={f * per} className="pf-st-env" style={{ fill: `color-mix(in srgb, ${CLASS_COLOR[(u === "mixed" ? "office" : u) as keyof typeof CLASS_COLOR]} 22%, transparent)` }} />
               </svg>
               <b>{devUseLabel(u)}</b>
-              <span>up to {o.top} floor{o.top === 1 ? "" : "s"}<br />on {wide}% of the lot at most</span>
+              <span>starts at {f} floor{f === 1 ? "" : "s"}<br />on {Math.round((s.cov ?? 1) * 100)}% of the lot</span>
             </button>
           );
         })}
       </div>
-      <div className="pf-studio-read">{sf(rec.lotArea)} lot · {rec.zoneDist}. Each outline is what the zoning lets that use be here. Pick one to start drawing.</div>
+      <div className="pf-studio-read">{sf(rec.lotArea)} lot. Nothing limits the height but what it costs and what it lets for. Pick a use to start drawing.</div>
     </div>
   );
 }
@@ -279,7 +314,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /**
  * THE SECTION: the building as the map will draw it, floor by floor (the 3D
  * city's own measure of the form, the landmark and the player's steps), inside
- * the outline the zoning allows. Everything about its shape is changed here:
+ * the outline. Everything about its shape is changed here:
  * the roof, the footprint, every step line and every tier's side drag, and
  * each takes the arrow keys when it has the focus (BUILD_DESK_PLAN Phase 2).
  */
@@ -325,7 +360,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
   // the envelope: the tallest this use stands at each footprint it may cover
   const env = zoningEnvelope(rec, use);
   // THE DRAWING FITS THE BUILDING (DESIGN_PANEL_PLAN D2). It was scaled to
-  // the zoning envelope, so a 7-floor scheme on a lot zoned for 37 was a
+  // the tallest that could stand, so a 7-floor scheme where 37 could was a
   // sliver at the foot of an empty frame. Now it is scaled to the scheme with
   // room to grow by half again; the envelope runs off the top where it is
   // taller, and says how tall it goes. The scale holds while a handle is in
@@ -483,7 +518,7 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
       <div className={"pf-studio-pair" + (model ? "" : " solo")}>
       {prodSite ? (
         <SitePlan site={prodSite} lotSf={rec.lotArea} short={d.product!.short} color={CLASS_COLOR[d.product!.use]} viewBox={`${VX} 0 ${VW} ${H}`}
-          caption={`${sf(rec.lotArea)} lot · ${rec.zoneDist} · FAR ${d.plan ? d.plan.farMax.toFixed(1) : "—"}`} />
+          caption={`${sf(rec.lotArea)} lot`} />
       ) : (
       <svg ref={svg} viewBox={`${VX} 0 ${VW} ${H}`} className={"pf-studio-svg" + (drag ? " dragging" : "")} role="group"
         aria-label={`Scheme: ${d.floors} floors on ${Math.round(cov * 100)}% of the lot${stepped ? `, in ${stack.length} tiers` : ""}`}
@@ -491,10 +526,10 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
         {/* the lot */}
         <rect x={CX - HALF - 10} y={G} width={2 * HALF + 20} height={10} className="pf-lot-dirt" />
         <line x1={VX + 4} x2={VX + VW - 4} y1={G} y2={G} className="pf-st-ground" />
-        <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot · {rec.zoneDist} · FAR {d.plan ? d.plan.farMax.toFixed(1) : "—"}</text>
-        {/* the zoning outline (how tall it lets the use stand is in the legend under the drawing) */}
+        <text x={CX} y={G + 26} className="pf-st-cap" textAnchor="middle">{sf(rec.lotArea)} lot</text>
+        {/* the outline: how tall the use could stand (in the legend under the drawing) */}
         {!prod && <path d={zone.d} className="pf-st-env" />}
-        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">zoning goes on to {zone.top} floors ↑</text>}
+        {!prod && zone.top > topF && <text x={CX + HALF + 4} y={14} className="pf-st-cap pf-st-halo" textAnchor="end">could stand to {zone.top} floors ↑</text>}
         {/* the scheme, storey by storey, each as wide as the building is there */}
         {fl.map((u, i) => {
           const s = spans[i];
@@ -566,8 +601,8 @@ function Section({ st, bbl, month, model }: { st: Studio; bbl: string; month: nu
             : <>Drag the roof, a side or a step line. Tab to a handle and the arrow keys move it.</>}
         </div>
         <div className="pf-legend">
-          {[...new Set(fl)].map((u) => <span key={u}><i style={{ background: CLASS_COLOR[u as keyof typeof CLASS_COLOR] }} />{devUseLabel(u as DevUse)}</span>)}
-          {!prod && <span><i className="pf-lg-env" />zoning allows up to {zone.top} floors</span>}
+          <UseKey mix={d.plan?.mix} drawn={fl} />
+          {!prod && <span><i className="pf-lg-env" />the tallest that could stand: {zone.top} floors</span>}
         </div>
       </div>
       <DesignPanel st={st} bbl={bbl} month={month} shape={!prod && site && d.floors >= 2 ? (
@@ -617,13 +652,12 @@ function Silhouette({ m, floors }: { m: StackMeasure | null; floors: number }) {
 }
 
 /** The forms by what they do (DESIGN_PANEL_PLAN D5): how the building steps as it rises, or its sculpture. Show the bays in plan so the recess is visible. */
-type FormGroup = "setbacks" | "sculpted" | "landmarks";
+type FormGroup = "setbacks" | "sculpted";
 const SCULPTED_FORMS = new Set(["twinbays", "twist", "jenga"]);
 const groupOf = (k: string): FormGroup => (SCULPTED_FORMS.has(k) ? "sculpted" : "setbacks");
 const GROUPS: { key: FormGroup; name: string; blurb: string }[] = [
   { key: "setbacks", name: "Setbacks", blurb: "The building steps in as it rises. Drawn from the side." },
   { key: "sculpted", name: "Sculpted", blurb: "Projecting bays, twisting towers and offset floors." },
-  { key: "landmarks", name: "Landmarks", blurb: "A signature tower of its year, with its own top. It is priced as the plain block; your steps on it are priced." },
 ];
 /** the group last looked at, so the Shape tab opens where the player left it */
 let groupKept: FormGroup | null = null;
@@ -654,36 +688,12 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, cityUp], st.trying);
   // (the one that is on is the kept one, not the one pointed at)
-  const onKey = useKept(() => (design.signature ? `sig:${design.signature}` : block ? "" : design.form ?? ""), [design.form, design.signature], st.trying);
-  const fits = useStore((s) => s.designSigFits);
-  const landmarks = SIGNATURE_FORMS.filter((f) => site.year >= f.from);
-  // (counted as the landmarks that can stand at this height: the rest are listed after them, greyed with the reason)
-  const lmHere = landmarks.filter((f) => site.floors >= f.minFloors && (!fits || fits.includes(f.key))).length;
-  const tall = site.floors >= SIGNATURE_MIN_FLOORS;
-  const counts: Record<FormGroup, number> = { setbacks: 0, sculpted: 0, landmarks: tall ? lmHere : 0 };
+  const onKey = useKept(() => (block ? "" : design.form ?? ""), [design.form], st.trying);
+  const counts: Record<FormGroup, number> = { setbacks: 0, sculpted: 0 };
   for (const { f } of forms) counts[groupOf(f.key)]++;
-  const [want, setWant] = useState<FormGroup>(() => groupKept ?? (design.signature ? "landmarks" : !block && design.form ? groupOf(design.form) : "setbacks"));
+  const [want, setWant] = useState<FormGroup>(() => groupKept ?? (!block && design.form ? groupOf(design.form) : "setbacks"));
   const group = counts[want] ? want : GROUPS.find((g) => counts[g.key])?.key ?? "setbacks";
-  // a landmark's picture is the landmark drawn dry on this lot: measured only once its group is open
-  const sigs = useKept(() => {
-    if (group !== "landmarks" || !cityUp || !tall) return [];
-    const { stack: _s, form: _f, formRetained: _r, formSkin: _k, ...bare } = design;
-    return landmarks.map((f) => {
-      const no = site.floors < f.minFloors ? `needs ${f.minFloors}+ floors` : fits && !fits.includes(f.key) ? "does not fit this lot's footprint" : undefined;
-      const lm = no ? null : measureStack(site, { ...bare, signature: f.key }, [{ floors: site.floors, insetFt: 0 }]);
-      return { f, m: lm, no: no ?? (lm ? undefined : "does not stand on this lot") };
-    }).sort((a, b) => (a.no ? 1 : 0) - (b.no ? 1 : 0));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site, cityUp, group, tall, fits], st.trying);
-  const formed = (f: LotForm): BuildingDesign => { const { signature: _g, ...rest } = design; return { ...rest, form: f.key, formRetained: f.retained, formSkin: f.skin }; };
-  const plain = (): BuildingDesign => { const { signature: _g, ...rest } = design; return plainForm(rest); };
-  // a landmark brings its own top; the player's steps ride on it (the studio re-fits them)
-  const landmarked = (key: string): BuildingDesign => {
-    const { roof: _o, crown: _c, ...r1 } = design;
-    if (stepped) return { ...r1, signature: key };
-    const { form: _f, formRetained: _r, formSkin: _k, ...r2 } = r1;
-    return { ...r2, signature: key };
-  };
+  const formed = (f: LotForm): BuildingDesign => ({ ...design, form: f.key, formRetained: f.retained, formSkin: f.skin });
   const noRoom = design.signature ? "This landmark cannot step back on this lot." : "This building has no room to step back.";
   const put = (nd: BuildingDesign | null) => { if (nd) { setWhy(null); st.set({ design: nd }); } else setWhy(noRoom); };
   const settle = (next: StackTier[] | null) => {
@@ -692,11 +702,10 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
     const r = settleStack(site, design, next);
     if (r && !sameStack(design.stack, r.stack)) st.set({ design: tidied(site, withStack(design, r.stack, r.m)) });
   };
-  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null] | ["sig", string];
+  type Act = ["preset", "pyramid" | "cake" | "tower"] | ["straight"] | ["first"] | ["add"] | ["remove"] | ["floors", number] | ["inset", number] | ["form", LotForm | null];
   const act = useOnKept(st, (a: Act) => {
     const at = stack[cur];
-    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plain() });
-    else if (a[0] === "sig") st.set({ design: landmarked(a[1]) });
+    if (a[0] === "form") st.set({ design: a[1] ? formed(a[1]) : plainForm(design) });
     else if (a[0] === "preset") { put(presetOn(site, design, a[1], steps)); setSel(-1); }
     else if (a[0] === "straight") { setWhy(null); st.set({ design: withStack(design, [], null) }); }
     else if (a[0] === "first") {
@@ -715,21 +724,21 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   const skinPct = stepped && m?.metrics ? Math.round((m.metrics.skin - 1) * 100) : null;
   const what = design.signature ? "the landmark without steps" : design.form && !block ? "the form without steps" : "the plain block";
   const inGroup = forms.filter(({ f }) => groupOf(f.key) === group);
-  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string, no?: string) => (
-    <button key={key} type="button" role="radio" aria-checked={on} title={no ? `${title ?? name} · ${no}` : title} disabled={!!no}
+  const card = (key: string, on: boolean, pic: ReactNode, name: string, sub: string, peek: BuildingDesign | null, pick: () => void, title?: string) => (
+    <button key={key} type="button" role="radio" aria-checked={on} title={title}
       className={"pf-shape-form" + (on ? " on" : "")} onPointerEnter={() => st.peek(!on && peek ? { design: peek } : null)} onClick={pick}>
-      {pic}<b>{name}</b><span>{no ? "will not fit" : sub}</span>
+      {pic}<b>{name}</b><span>{sub}</span>
     </button>
   );
   return (
     <div className="pf-shape">
-      <div className="pf-shape-sec">
+      {!design.signature && <div className="pf-shape-sec">
         <div className="pf-shape-head">
           <span className="pf-shape-k">Form</span>
           <div className="pf-shape-groups" role="tablist" aria-label="Kind of form">
             {GROUPS.map((g) => (
               <button key={g.key} type="button" role="tab" aria-selected={group === g.key} disabled={!counts[g.key]}
-                title={counts[g.key] ? g.blurb : g.key === "landmarks" ? `None stands here at ${site.floors} floors: from ${SIGNATURE_MIN_FLOORS}` : "None fits this lot at this height"}
+                title={counts[g.key] ? g.blurb : "None fits this lot at this height"}
                 className={"pf-shape-group" + (group === g.key ? " on" : "")} onClick={() => { groupKept = g.key; setWant(g.key); }}>
                 {g.name}<span>{counts[g.key]}</span>
               </button>
@@ -738,14 +747,12 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-blurb">{GROUPS.find((g) => g.key === group)!.blurb}</div>
         <div className="pf-shape-forms" role="radiogroup" aria-label="Form" onPointerLeave={() => st.peek(null)}>
-          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "whole plate", onKey ? plain() : null, () => act(["form", null]))}
-          {group === "landmarks"
-            ? sigs.map(({ f, m: lm, no }) => card(f.key, onKey === `sig:${f.key}`, <Silhouette m={lm} floors={site.floors} />, f.name, "as the block", landmarked(f.key), () => act(["sig", f.key]), f.blurb, no))
-            : inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
-              f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
-              f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
+          {card("plain", !onKey, <Silhouette m={null} floors={site.floors} />, "Plain block", "full floors", onKey ? plainForm(design) : null, () => act(["form", null]))}
+          {inGroup.map(({ f, m: fm }) => card(f.key, onKey === f.key,
+            f.key === "twinbays" && f.plan?.[0] ? <BayPlan ring={f.plan[0]} /> : <Silhouette m={fm} floors={site.floors} />,
+            f.name, areaOf(f.retained), formed(f), () => act(["form", f]), f.blurb))}
         </div>
-      </div>
+      </div>}
       <div className="pf-shape-sec">
         <div className="pf-shape-head">
           <span className="pf-shape-k">Your own steps</span>
@@ -753,8 +760,8 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
         </div>
         <div className="pf-shape-steps">
           {stepped
-            ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="Split the picked tier: the upper half steps back 10 ft" onClick={() => act(["add"])}>Add a step</button>
-            : <button type="button" className="pf-shape-chip" title="Two tiers to start from; drag the line and the sides on the drawing" onClick={() => act(["first"])}>Add a step</button>}
+            ? <button type="button" className="pf-shape-chip" disabled={t.floors < 2} title="The upper half of the picked part steps back 10 ft" onClick={() => act(["add"])}>Add a step</button>
+            : <button type="button" className="pf-shape-chip" title="Starts with two parts. Drag the line and the sides on the drawing" onClick={() => act(["first"])}>Add a step</button>}
           {stepped && <button type="button" className="pf-shape-chip" onClick={() => act(["straight"])}>Straight up</button>}
           <span className="pf-shape-or">or start from</span>
           <span className="pf-shape-combo">
@@ -764,8 +771,8 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
               <button type="button" onClick={() => setSteps((n) => Math.min(Math.max(2, site.floors), n + 1))} aria-label="More even steps">+</button>
             </span>
           </span>
-          <button type="button" className="pf-shape-chip" title="A street wall, then 15-20 ft terraces: the zoning setback" onClick={() => act(["preset", "cake"])}>Street wall, then terraces</button>
-          <button type="button" className="pf-shape-chip" title="A base to the lot line, a slimmer top set back above it" onClick={() => act(["preset", "tower"])}>Slim top</button>
+          <button type="button" className="pf-shape-chip" title="Straight up from the street, then steps of 15 to 20 ft" onClick={() => act(["preset", "cake"])}>Street wall, then terraces</button>
+          <button type="button" className="pf-shape-chip" title="A wide base with a slimmer top above it" onClick={() => act(["preset", "tower"])}>Slim top</button>
           {why && <span className="pf-shape-why">{why}</span>}
         </div>
         {stepped && t && (
@@ -782,13 +789,13 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
               <button type="button" disabled={t.insetFt >= maxHere} onClick={() => act(["inset", 5])} aria-label="Step back 5 ft">+</button>
             </span>}
             {sfAt > 0 && <span className="pf-shape-fact">{sfShort(sfAt)} a floor</span>}
-            <button type="button" className="pf-shape-chip" title="Its floors join the tier below" onClick={() => act(["remove"])}>Remove this step</button>
+            <button type="button" className="pf-shape-chip" title="Its floors join the part below" onClick={() => act(["remove"])}>Remove this step</button>
           </div>
         )}
         {stepped && (
           <div className="pf-shape-fact">
-            {keptPct !== null && <>Keeps {keptPct}% of {what}'s floor area · {skinPct! >= 0 ? "+" : ""}{skinPct}% facade per sf · </>}
-            every floor keeps {STACK_MIN_SF.toLocaleString()} sf
+            {keptPct !== null && <>Keeps {keptPct}% of {what}'s floor area · {Math.abs(skinPct!)}% {skinPct! >= 0 ? "more" : "less"} facade per sf · </>}
+            every floor needs at least {STACK_MIN_SF.toLocaleString()} sf
           </div>
         )}
       </div>
@@ -796,60 +803,37 @@ function Shape({ st, site, cityUp, stack, m, cur, setSel, steps, setSteps, why, 
   );
 }
 
-/** The design's tabs, under the drawing (DESIGN_PANEL_PLAN D3). */
-type DesignTab = "shape" | LookPart;
-let tabKept: DesignTab = "shape";
-
 /** Shops or not at street level: priced (the ground floor's area is let as shops or to the main use). */
 function GroundShops({ st }: { st: Studio }) {
   const { d } = st;
+  const pick = useOnKept(st, (k: "auto" | "on" | "off") => st.set({ groundRetail: k, design: withShops(st.d.design, k) }));
   return (
     <div className="pf-choices pf-three">
       {(["auto", "on", "off"] as const).map((k) => (
         <Choice key={k} on={d.groundRetail === k} now={false} label={k === "auto" ? STREETS : k === "on" ? "Shops" : "No shops"}
-          blurb={k === "auto" ? "The street's footfall and the retail market decide" : k === "on" ? "Shopfronts, whatever the street says" : "A lobby and more floor for the main use"}
-          onPick={() => st.set({ groundRetail: k })} />
+          blurb={k === "auto" ? "Shops where enough people pass and shops are letting" : k === "on" ? "Shopfronts, whatever the street is like" : "A lobby and more space for the main use"}
+          onPick={() => pick(k)} />
       ))}
     </div>
   );
 }
 
 /**
- * THE DESIGN PANEL: everything about how the building is shaped and how it
- * looks, in one place under the drawing (DESIGN_PANEL_PLAN D3, owner
- * 2026-12-12: "it's a bit overwhelming"). Shape (priced), Facade, Street and
- * sky (the ground floor whole, shops or not and its look, and the top) and
- * Details, one tab at a time, each saying whether it moves the price.
+ * THE DESIGN PANEL, under the drawing: what the building is, in five choices of pictures (kit/DesignPicker.tsx). The
+ * priced parts, the forms and steps and the shops at street level, are the studio's own.
  */
 function DesignPanel({ st, bbl, month, shape }: { st: Studio; bbl: string; month: number; shape: ReactNode | null }) {
   const { d } = st;
-  const prod = !!d.product;
-  const tabs: [DesignTab, string][] = prod ? [["facade", "Facade"]] : [["shape", "Shape"], ["facade", "Facade"], ["sky", "Street and sky"], ["details", "Details"]];
-  const [tab, setTab] = useState<DesignTab>(tabKept);
-  const now = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
-  const pv = previewOf(d, bbl, month);
-  const cls = pv?.cls ?? (d.use === "mixed" ? "office" : d.use);
-  const shops = !prod && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : null;
-  const priced = <b className="pf-tag pf-tag-priced">priced</b>, looks = <b className="pf-tag">looks only</b>;
-  const note: Record<DesignTab, ReactNode> = {
-    shape: <>{priced} A form or a step gives up floor area and adds facade, and the cost moves with them. The height and the footprint are dragged on the drawing.</>,
-    facade: <>{looks} The price does not read the facade; the 3D model beside the drawing shows it.</>,
-    sky: shops ? <>{priced} Shops or not at street level. {looks} The ground floor's look, the roof and the crown.</> : <>{looks} The ground floor's look, the roof and the crown.</>,
-    details: <>{looks} Depth, a second material, the corners and the trim. The street chooses each until you do.</>,
-  };
+  // the cards stand at the kept scheme while another is dragged or pointed at
+  const kept = useKept(() => ({ pv: previewOf(d, bbl, month), design: d.design }), [d, bbl, month], st.trying);
+  const pick = useOnKept(st, (design: BuildingDesign) => st.set({ design }));
+  if (!kept.pv) return null;
+  const forms = shape ?? (d.product ? null : <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no steps: raise the roof on the drawing first." : "The forms load with the city."}</div>);
   return (
     <div className="pf-design">
-      <div className="pf-design-tabs" role="tablist" aria-label="Design">
-        {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={now === k} className={"pf-design-tab" + (now === k ? " on" : "")}
-            onClick={() => { tabKept = k; setTab(k); }}>{label}</button>
-        ))}
-      </div>
-      <div className="pf-design-note">{note[now]}</div>
-      {now === "shape"
-        ? shape ?? <div className="pf-shape-blurb">{d.floors < 2 ? "A one-storey building takes no form: raise the roof on the drawing first." : "The forms load with the city."}</div>
-        : <LookPicker projectUse={d.use} part={now} bbl={bbl} design={d.design} floors={d.floors} cov={pv?.cov ?? d.cov} cls={cls} shops={pv?.shops ?? d.use === "retail"}
-            year={pv?.year ?? START_YEAR + Math.floor(month / 12)} product={prod} onDesign={(design) => st.set({ design })} groundTop={now === "sky" ? shops : undefined} />}
+      <DesignPicker scheme={kept.pv} design={kept.design} projectUse={d.use} onDesign={pick} onPeek={(design) => st.peek(design && { design })}
+        hold={st.trying && !st.peeking} shapeOf={forms}
+        streetTop={!d.product && (d.use === "office" || d.use === "multifamily") ? <GroundShops st={st} /> : undefined} />
     </div>
   );
 }
@@ -868,7 +852,7 @@ const compact = (v: number) => v >= 1e6 ? `$${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1
  */
 function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; game: GameState; parcels: ParcelTable; bbl: string }) {
   const p = d.plan;
-  if (!p) return <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>;
+  if (!p) return <div className="pf-fx-note">{d.none}</div>;
   const g: YourStudy = d.draft.study ?? {};
   return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
 }
@@ -885,7 +869,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   const uses = usesOf(p);
   // the use with the most floor area: its leases are the sheet that opens with the form
   const main = uses.reduce<BuiltClass | undefined>((a, u) => (a === undefined || (p.useLines?.[u]?.sf ?? 0) > (p.useLines?.[a]?.sf ?? 0) ? u : a), undefined);
-  const y = yourProForma(p, g);
+  const y = yourProForma(p, g), net = afterTax(p, y);
   const missing = studyMissing(p, g);
   // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
   // e-folding months is about 95% let, the form's own reading of "months to let"
@@ -896,7 +880,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   return (
     <>
       <div className={"pf-yours-h" + (strip ? " pf-yours-h-lever" : "")}>{strip ? "The game writes in the costs. The market is yours to write." : "Your market study"}
-        <button type="button" className="btn btn-sm pf-yours-street" title="Write today's market figures into every box: the effective market rent (after free rent and fit-out, what leases sign at) for each use in a new building of this quality here, the months the market takes to let it to about 95% (the lease-up clock the bank underwrites), and the cap a building like it trades at today. Change any of them after."
+        <button type="button" className="btn btn-sm pf-yours-street" title="Fills every box with today's market: the rent new leases sign at here for a building of this quality, how long it takes to let about 95% of it, and the cap rate buildings like it sell at. Change any of them after."
           onClick={() => put({
             rent: { ...(g.rent ?? {}), ...Object.fromEntries(uses.map((u) => [u, Math.round((p.useLines?.[u]?.street ?? 0) * 100) / 100]).filter(([, v]) => (v as number) > 0)) },
             ...(street.leaseUpM !== undefined ? { leaseUpM: street.leaseUpM } : {}),
@@ -916,13 +900,13 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
       ))}
       <div className="pf-yours-use">
         <div className="pf-yours-row">
-          <span title="The months from opening until about 95% of it is let">95% let in</span>
-          <NumIn label="Months to let" unit="months" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
-          <NumIn label="Exit cap" unit="% cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
+          <span title="The months from opening until about 95% of it is let, and the cap rate you expect it to sell at">Let and sell</span>
+          <NumIn label="Months to let" unit="months to let 95%" v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
+          <NumIn label="Exit cap" unit="% exit cap" ok={(x) => x > 0 && x < 100} v={g.cap} onSet={(v) => put({ cap: v })} />
         </div>
         {(street.leaseUpM !== undefined || street.cap !== undefined) && (
-          <div className="pf-fx-note" title="The market's own figures for this building: the lease-up clock the construction lender underwrites, and the cap a building like it trades at today. Yours to change.">
-            The street's: {street.leaseUpM !== undefined ? `95% let in ${street.leaseUpM} months` : ""}{street.leaseUpM !== undefined && street.cap !== undefined ? " · " : ""}{street.cap !== undefined ? `exit cap ${street.cap.toFixed(2)}%` : ""} · yours to change
+          <div className="pf-fx-note" title="How long buildings like this take to let today, and the cap rate they sell at.">
+            Market today: {street.leaseUpM !== undefined ? `95% let in ${street.leaseUpM} months` : ""}{street.leaseUpM !== undefined && street.cap !== undefined ? " · " : ""}{street.cap !== undefined ? `exit cap ${street.cap.toFixed(2)}%` : ""}. Yours to change.
           </div>
         )}
         <Opened game={game} parcels={parcels} bbl={bbl} uses={uses} />
@@ -930,8 +914,9 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
       </div>
       {y ? (
         <div className="pf-yours-out">
-          <div><span>Income a year</span><b>{usd(y.noi)}</b></div>
-          {!strip && <div><span>Yield on cost</span><b>{pct2(y.yoc)}</b></div>}
+          <div><span title="After running costs and the property tax you pay, before the loan">Income a year</span><b>{usd(net!.noi)}</b></div>
+          {!strip && <div><span><Gloss term="yield on cost">Yield on cost</Gloss></span><b>{pct2(net!.yoc)}</b></div>}
+          {strip && y.forgone >= 500 && <div><span title="Income it does not earn while it lets. The yield and the profit count it as a cost.">Given up while letting</span><b>{usd(y.forgone)}</b></div>}
           <div><span>Worth when let</span><b>{usd(y.value)}</b></div>
           {!strip && <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>}
         </div>
@@ -972,15 +957,17 @@ function Fold({ title, start = false, children }: { title: string; start?: boole
 const away = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
 const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerCase()).join(" or ");
 
+const leaseWord = (u: BuiltClass) => (u === "multifamily" ? "Apartment" : devUseLabel(u));
+
 /** Leases signed nearby: the broker's comp sheet, raw (comps.ts). Open for the first use, so the evidence is on the page before the first guess. */
 function Comps({ game, parcels, bbl, use, start }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass; start?: boolean }) {
   useNativeReads();
-  return <Fold title={`${devUseLabel(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
+  return <Fold title={`${leaseWord(use)} leases signed nearby`} start={start}>{() => <LeaseRows game={game} parcels={parcels} bbl={bbl} use={use} />}</Fold>;
 }
 function LeaseRows({ game, parcels, bbl, use }: { game: GameState; parcels: ParcelTable; bbl: string; use: BuiltClass }) {
   useNativeReads();
   const rows = useMemo(() => leaseComps(game, parcels, bbl, use), [nativeReadsVersion(), game.month, bbl, use]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (rows.length === 0) return <div className="pf-fx-note">No {devUseLabel(use).toLowerCase()} leases signed near here in the last two years.</div>;
+  if (rows.length === 0) return <div className="pf-fx-note">No {leaseWord(use).toLowerCase()} leases signed near here in the last two years.</div>;
   return (
     <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Building</th><th>Rent</th><th>Sq ft</th><th>Signed</th><th>Quality</th><th title="The location's demand, out of 100">Demand</th></tr></thead>
       <tbody>{rows.map((c, i) => (
@@ -1029,21 +1016,21 @@ function OpenedRows({ game, parcels, bbl, uses }: { game: GameState; parcels: Pa
  * the buyer went in at (comps.ts saleComps).
  */
 function Sold({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
-  return <Fold title="Buildings sold nearby, and the cap each sold at">{() => <SoldRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
+  return <Fold title="Buildings sold nearby, and the cap rate of each">{() => <SoldRows game={game} parcels={parcels} bbl={bbl} uses={uses} />}</Fold>;
 }
 function SoldRows({ game, parcels, bbl, uses }: { game: GameState; parcels: ParcelTable; bbl: string; uses: BuiltClass[] }) {
   useNativeReads();
   const rows = useMemo(() => saleComps(game, parcels, bbl, uses), [nativeReadsVersion(), game.month, game.comps?.length, bbl, uses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building is on the city's sheet of recent sales.</div>;
+  if (rows.length === 0) return <div className="pf-fx-note">No {usesWord(uses)} building has sold in the city lately.</div>;
   return (
-    <div className="pf-comps-wrap"><table className="pf-comps-tab pf-sold-tab"><thead><tr><th>Building</th><th title="The buyer's first-year income after tax, on the roll it bought, over the price it paid">Cap</th><th>Price</th><th>A foot</th><th>Sold</th></tr></thead>
+    <div className="pf-comps-wrap"><table className="pf-comps-tab pf-sold-tab"><thead><tr><th>Building</th><th title="The buyer's first-year income after property tax, over the price it paid">Cap rate</th><th>Price</th><th>$/sf</th><th>Sold</th></tr></thead>
       <tbody>{rows.map((c) => (
         <tr key={c.bbl}>
           <td title={c.address}>{c.address}<em>{uses.length > 1 ? `${devUseLabel(c.use)} · ` : ""}{away(c.km)} away</em></td>
           <td className="mono">{c.capRate > 0 ? `${c.capRate.toFixed(2)}%` : "none"}{c.capRate > 0 ? null : <em>ran at a loss</em>}</td>
           <td className="mono">{compact(c.price)}</td>
           <td className="mono">${Math.round(c.psf)}</td>
-          <td>{monthLabel(c.soldM)}{c.forced ? <em>receiver's sale</em> : c.offMarket ? <em>never marketed</em> : null}</td>
+          <td>{monthLabel(c.soldM)}{c.forced ? <em>forced sale</em> : c.offMarket ? <em>private sale</em> : null}</td>
         </tr>
       ))}</tbody></table></div>
   );
@@ -1060,8 +1047,8 @@ function SoldRows({ game, parcels, bbl, uses }: { game: GameState; parcels: Parc
 function BankView({ p }: { p: DevPlan }) {
   const z = p.ltcSizedBy;
   if (!z || !(p.ltcMax > 0)) return null;
-  if (z.test === "value") return <div className="pf-yours-bank"><span>The bank's appraisal, let at today's rents</span><b>{usd(z.value)}</b><em>It sizes the loan on this, whatever the study says.</em></div>;
-  if (z.test === "takeout") return <div className="pf-yours-bank"><span>The bank expects, {z.afterM} months after it opens</span><b>{Math.round(z.letShare * 100)}% let</b><em>It sizes the loan on that income covering the payment {z.dscr}x.</em></div>;
+  if (z.test === "value") return <div className="pf-yours-bank"><span>The bank's appraisal, let at today's rents</span><b>{usd(z.value)}</b><em>The bank lends on its own figure, not on your study.</em></div>;
+  if (z.test === "takeout") return <div className="pf-yours-bank"><span>The bank expects, {z.afterM} months after it opens</span><b>{Math.round(z.letShare * 100)}% let</b><em>It lends what that income covers {z.dscr}x: the income over the loan payments.</em></div>;
   return null;
 }
 
@@ -1082,7 +1069,9 @@ function perFoot(v: number, feet: number): string {
 function YourProFormaTable({ d }: { d: DeskScheme }) {
   useNativeReads();
   const p = d.plan!;
-  const y = yourProForma(p, d.draft.study);
+  const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
+  // the worth over the income is your cap, plus the repairs a cheaper build needs sooner (or a better one later)
+  const cap = d.draft.study?.cap ?? 0, paid = y && net && y.value > 0 ? (net.noi / y.value) * 100 : cap;
   const gross = p.sf;
   const rentable = (y ? y.lines.reduce((t, l) => t + l.sf, 0) : 0) || p.rentable;
   const row = (k: string, v: number | null, o: { sub?: string; neg?: boolean; total?: boolean; per?: number } = {}) => (
@@ -1098,15 +1087,16 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
       <div className="pf-head">Costs, as quoted <span className="pf-sub">· {sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
-        {row("Construction", p.hardCost, { ...G, ...(p.bid ? { sub: `${p.bid.name}'s bid` } : {}) })}
+        {row("Construction", p.hardCost, { ...G, ...(p.bid ? { sub: `bid by ${p.bid.name}` } : {}) })}
         {row("Design, fees and permits", p.softCost, G)}
         {p.demo > 0 && row("Demolition", p.demo, G)}
         {row("Contingency", p.contingency, G)}
         {row("Leasing and lease-up reserve", p.leaseUp, G)}
         {row("Interest reserve", p.interestReserve, { ...G, sub: p.commitment > 0 ? `${usd(p.commitment)} at ${pct2(p.ratePct)}` : "no loan" })}
         {p.pointsCost > 0 && row("Lender's fee", p.pointsCost, G)}
-        {row("Land", p.landBasis + p.landCarry, { ...G, sub: "what you paid, and carrying it while it builds" })}
-        {row("Total cost", p.basisTotal, { ...G, total: true })}
+        {d.hedge > 0 && row(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, { ...G, sub: "paid today" })}
+        {row("Land", p.landBasis + p.landCarry, { ...G, sub: "what you paid, and holding it while it builds" })}
+        {row("Total cost", p.basisTotal + d.hedge, { ...G, total: true })}
       </tbody></table>
       <div className="pf-head">Income, on your figures <span className="pf-sub">· {sf(Math.round(rentable))} rentable</span></div>
       <table className="pf-table"><tbody>
@@ -1122,15 +1112,18 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
           </Fragment>
         )) : <tr><td colSpan={3} className="pf-sub">Fill in your market study to see the income.</td></tr>}
         {y && y.contractNoi > 0 && row("Signed lease", y.contractNoi, { ...R, sub: "a contract, not an estimate" })}
-        {row("Net operating income", y ? y.noi : null, { ...R, total: true })}
+        {y && net && (p.taxLoadPct > 0
+          ? row("Property tax", net.tax, { ...R, neg: true, sub: p.taxAbate && p.taxAbate.pct > 0 ? `${Math.round(p.taxAbate.pct * 100)}% off for ${p.taxAbate.years} years` : undefined })
+          : row("Property tax", null, { sub: "paid by the tenants" }))}
+        {row("Net operating income", net ? net.noi : null, { ...R, total: true, neg: !!net && net.noi < 0 })}
         {row("Interest on the loan", debt, { ...R, neg: true, sub: p.commitment > 0 ? "interest-only, as quoted" : "no loan" })}
-        {row("Cash after interest", y ? y.noi - debt : null, { ...R, total: true })}
+        {row("Cash after interest", net ? net.noi - debt : null, { ...R, total: true, neg: !!net && net.noi < debt })}
       </tbody></table>
       <table className="pf-table pf-returns"><tbody>
-        {row("Income given up while it lets", y ? y.forgone : null, { ...R, sub: "on your months, beyond the reserve" })}
-        <tr><td>Yield on cost</td><td className="mono">{y ? pct2(y.yoc) : "—"}</td><td /></tr>
-        {row("Worth when let", y ? y.value : null, { ...G, sub: y ? `at ${pct2(y.exitYield)}: your cap plus the owner's tax` : undefined })}
-        {row("Profit", y ? y.profit : null, { ...G, total: true, neg: !!y && y.profit < 0 })}
+        {row("Income given up while it lets", y ? y.forgone : null, { ...R, sub: "beyond the reserve above" })}
+        <tr><td><Gloss term="yield on cost">Yield on cost</Gloss></td><td className="mono">{net ? pct2(net.yoc) : "—"}</td><td /></tr>
+        {row("Worth when let", y ? y.value : null, { ...G, sub: y ? `at your ${pct2(cap)} cap rate${Math.abs(paid - cap) >= 0.005 ? `, ${pct2(paid)} with this quality's repairs` : ""}` : undefined })}
+        {row("Profit", net ? net.profit : null, { ...G, total: true, neg: !!net && net.profit < 0 })}
       </tbody></table>
     </div>
   );
@@ -1143,19 +1136,19 @@ interface Figures { cost: number; yoc: number | null; profit: number | null; che
 function figuresOf(d: DeskScheme): Figures | null {
   const p = d.plan;
   if (!p) return null;
-  const y = yourProForma(p, d.draft.study);
+  const net = afterTax(p, yourProForma(p, d.draft.study), d.hedge);
   return {
-    cost: p.basisTotal, yoc: y ? y.yoc : null, profit: y ? y.profit : null, cheque: d.need.whole, short: d.short,
+    cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: d.need.whole, short: d.short,
     // what the player chose, one string a choice: a receipt names the one that changed
     what: {
       use: d.product ? d.product.short : devUseLabel(d.use),
       floors: `${d.floors} floor${d.floors === 1 ? "" : "s"}`,
       cov: `${Math.round(d.cov * 100)}% of the lot`,
-      quality: d.grades ? `Custom (reads as ${buildTier(d.spec).label})` : buildTier(d.spec).label,
+      quality: d.grades ? `Custom, about ${buildTier(d.spec).label}` : buildTier(d.spec).label,
       lender: p.commitment > 0 ? p.lender : "no loan",
       // (the share of the lender's limit you asked for: the loan it comes to moves with everything else)
       loan: d.ltcWant >= 0.999 ? "the lender's full loan" : d.ltcWant <= 0.001 ? "no loan" : `${Math.round(d.ltcWant * 100)}% of the lender's limit`,
-      contract: d.contract === "gmp" ? "fixed price" : "cost-plus",
+      contract: d.contract === "gmp" ? "guaranteed max price" : "cost-plus",
       // (the rate asked for: a lender that starts or stops requiring a hedge as the scheme changes is its doing)
       rate: !d.draft.takeout ? "the lender's usual" : d.draft.takeout === "float" ? "floating" : d.draft.takeout === "cap" ? "rate cap" : "fixed lock",
       ground: d.groundRetail,
@@ -1185,7 +1178,8 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   // height and footprint move together on a drag: one line
   const shape = ks.includes("floors") || ks.includes("cov");
   // (steps re-fitted to a new height or a new form are that change's doing, not a second one)
-  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))));
+  // (and no loan has no lender: the loan's own line says it)
+  const named = ks.filter((k) => k !== "floors" && k !== "cov" && !(k === "steps" && (shape || ks.includes("shape"))) && !(k === "lender" && ks.includes("loan") && now.what.lender === "no loan"));
   const head = [
     ...(shape ? [`${now.what.floors} on ${now.what.cov} (was ${was.what.floors} on ${was.what.cov.replace(" of the lot", "")})`] : []),
     ...named.map((k) => (SPELT.has(k) ? `${WHAT[k]}: ${was.what[k]} → ${now.what[k]}` : WHAT[k])),
@@ -1198,7 +1192,7 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   else if (was.yoc === null && now.yoc !== null) rows.push({ k: "yield", v: pct2(now.yoc) });
   if (was.profit !== null && now.profit !== null) money("profit", was.profit, now.profit, (up) => (up ? "good" : "bad"));
   else if (was.profit === null && now.profit !== null) rows.push({ k: "profit", v: signed(now.profit), tone: now.profit < 0 ? "bad" : "good" });
-  money("cheque", was.cheque, now.cheque);
+  money("your cash", was.cheque, now.cheque);
   // a study half written moves nothing yet: no receipt for it
   if (!rows.length && ks.every((k) => k === "study")) return null;
   return { head, rows };
@@ -1206,7 +1200,7 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
 
 /**
  * THE RESULT, PINNED. Total cost, yield on cost and profit on your figures,
- * your cheque, and the one button, under the levers and never scrolled away
+ * your cash, and the one button, under the levers and never scrolled away
  * (BUILD_DESK_PLAN 1.1). Under them a receipt: what the last change did to the
  * four, for four seconds, and live while a drag is in hand (1.2). The figures
  * are the scheme's own (deskScheme, yourStudy); the receipt is two of them
@@ -1231,7 +1225,9 @@ function useReceipt(now: Figures | null, trying: boolean): Receipt {
   }, [key, trying]);
   return trying ? receiptOf(kept.current, now) : last;
 }
-const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean) => <div className="pf-strip-fig"><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+const stripFig = (k: string, v: ReactNode, sub?: ReactNode, bad?: boolean, title?: string) => <div className="pf-strip-fig" title={title}><span>{k}</span><b className={bad ? "pf-bad" : ""}>{v}</b>{sub && <em className={bad ? "pf-bad" : ""}>{sub}</em>}</div>;
+/** What "to spare" is counted from. */
+const spareNote = (fund: boolean) => (fund ? "Out of the fund's cash and its investors' promises." : "Out of your cash and what you can still draw on your line of credit.");
 function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
   return (
     <div className={"pf-rcpt" + (rcpt ? " on" : "")} aria-live="polite">
@@ -1242,41 +1238,60 @@ function ReceiptLine({ rcpt, trying }: { rcpt: Receipt; trying?: boolean }) {
 
 function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: () => void }) {
   useNativeReads();
+  const game = useStore((s) => s.game);
   const { d } = st;
   const p = d.plan;
   const now = useMemo(() => figuresOf(d), [nativeReadsVersion(), d]);
   const rcpt = useReceipt(now, st.trying);
   const fig = stripFig;
-  const ask = <button type="button" className="pf-link" onClick={onStudy}>your study</button>;
+  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={onStudy}>fill in your study</button>;
+  const [taken, take] = useTaken(game);
   return (
     <div className="pf-strip" data-trying={st.trying || undefined}>
       {p ? (
         <div className="pf-strip-figs">
-          {fig("Total cost", usd(p.basisTotal), `${p.months} mo to build`)}
+          {fig("Total cost", usd(p.basisTotal + d.hedge), `takes ${p.months} months`)}
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "—", now?.yoc != null ? "on your figures" : ask)}
           {fig("Profit", now?.profit != null ? signed(now.profit) : "—", now?.profit != null ? "on your figures" : ask, (now?.profit ?? 0) < 0)}
-          {fig("Your cheque", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${usd(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0)}
+          {fig("Your cash", usd(d.need.whole), d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} to spare`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
-      ) : <div className="pf-fx-note">{d.bar ?? "No scheme prices here"}</div>}
+      ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
-      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
-        {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : `Break ground · ${usd(p ? p.equity + p.pointsCost + d.siteDebt : 0)}`}
+      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
+        {d.why ? offLabel(d, usd) : taken ? "Breaking ground…" : `Break ground · ${usd(d.need.dayOne)} today`}
       </button>
+      {p && <CashLater p={p} margin={d.need.margin} what="builds" />}
     </div>
   );
 }
 
-/** YOUR CHEQUE: what you can put in today against what this scheme needs (devFundingNeed + the land loan), on one bar. */
+/** What the button does not take today: the equity still to come as the work goes on, and the cushion you must be able to fund. */
+function CashLater({ p, margin, what }: { p: DevPlan; margin: number; what: string }) {
+  const later = p.equity - p.equityAtClose;
+  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} more as it ${what}, ` : ""}{usd(margin)} kept back for overruns.</div>;
+}
+/** A click that has been taken and not yet answered: true until the game changes, or six seconds pass (it was refused). */
+function useTaken(game: GameState | null): [boolean, () => void] {
+  const [at, setAt] = useState<GameState | null>(null);
+  useEffect(() => { if (!at) return; const t = window.setTimeout(() => setAt(null), 6000); return () => window.clearTimeout(t); }, [at]);
+  return [!!at && at === game, () => setAt(game)];
+}
+
+/** YOUR CASH: what you can put in today against what this scheme needs (devFundingNeed + the land loan), on one bar. */
 function Cheque({ d }: { d: DeskScheme }) {
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels)!;
   if (!d.plan) return null;
   const need = d.need.whole, have = d.have;
   const top = Math.max(need, have, 1) * 1.04;
   const w = (v: number) => `${((Math.max(0, v) / top) * 100).toFixed(1)}%`;
   const loan = d.plan.commitment;
+  // the purse of a lot you own alone is your cash and what the line of credit still lends: say so, the top bar shows cash only
+  const sp = spendable(game, parcels), line = !d.purse.fund && Math.abs(sp.total - d.purse.total) < 1 ? sp.line : 0;
+  const below = d.purse.fund ? 0 : Math.max(0, -game.cash);
   return (
-    <div className="pf-cheque" title={`The whole cheque: equity ${usd(d.plan.equity)}, lender fee ${usd(d.plan.pointsCost)}, a 6% change-order margin ${usd(d.need.margin)}${d.hedge > 0 ? `, rate hedge ${usd(d.hedge)}` : ""}${d.siteDebt > 0 ? `, land loan repaid ${usd(d.siteDebt)}` : ""}. Day one: ${usd(d.need.dayOne)}.`}>
+    <div className="pf-cheque" title={`All of it: ${usd(d.plan.equity)} of the building cost, the lender's fee of ${usd(d.plan.pointsCost)}, ${usd(d.need.margin)} (6%) kept back for overruns${d.hedge > 0 ? `, ${usd(d.hedge)} for the rate ${d.takeout === "fixed" ? "lock" : "cap"}` : ""}${d.siteDebt > 0 ? `, and ${usd(d.siteDebt)} to repay the loan on the land` : ""}. ${usd(d.need.dayOne)} of it leaves today.`}>
       <div className="pf-cheque-h">
-        <span>Your cheque <b className="pf-mono">{usd(need)}</b></span>
+        <span>Your cash <b className="pf-mono">{usd(need)}</b></span>
         {d.purse.closed ? <span className="pf-bad">{d.purse.closed}</span>
           : d.short > 0 ? <span className="pf-bad">short {usd(d.short)}</span>
           : <span className="pf-good">{usd(have - need)} to spare</span>}
@@ -1286,8 +1301,9 @@ function Cheque({ d }: { d: DeskScheme }) {
         <b className={"pf-cheque-need" + (d.short > 0 ? " short" : "")} style={{ left: w(need) }} />
         <b className="pf-cheque-day" style={{ left: w(d.need.dayOne) }} />
       </div>
-      <div className="pf-cheque-k"><span>you have {usd(have)}</span><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal)}` : "no loan: all equity"}</span></div>
-      <div className="pf-cheque-k"><span>{usd(d.plan.equity + d.plan.pointsCost + d.siteDebt)} to break ground{d.hedge > 0 ? ` + ${usd(d.hedge)} rate hedge` : ""} + {usd(d.need.margin)} held back for overruns</span></div>
+      <div className="pf-cheque-k"><span>{below > 0 ? `your cash is ${usd(below)} below zero${have > 0 ? `, and your line of credit has ${usd(have)} left` : ""}` : `you have ${usd(have)}${line > 0 ? `, ${usd(line)} of it from your line of credit` : ""}`}</span></div>
+      <div className="pf-cheque-k"><span>{loan > 0 ? `the loan covers ${usd(loan)} of ${usd(d.plan.costTotal + d.plan.interestReserve)}` : "no loan: all your own cash"}</span></div>
+      <div className="pf-cheque-k"><span>{usd(d.need.dayOne)} today + {usd(d.plan.equity - d.plan.equityAtClose)} as it builds + {usd(d.need.margin)} kept back for overruns</span></div>
     </div>
   );
 }
@@ -1314,12 +1330,12 @@ function UseLever({ st }: { st: Studio }) {
       {d.bar && <div className="pf-lever-text pf-bad">{d.bar}</div>}
       {d.prods.length > 0 && (
         <div className="pf-amt-marks">
-          <button type="button" className={"pf-amt-mark" + (!d.product ? " on" : "")} onClick={() => st.set({ product: undefined })}>Street building</button>
+          <button type="button" title="A normal building on the street, shaped by you" className={"pf-amt-mark" + (!d.product ? " on" : "")} onClick={() => st.set({ product: undefined })}>Street building</button>
           {d.prods.map((p) => <button key={p.key} type="button" title={p.label} className={"pf-amt-mark" + (d.product?.key === p.key ? " on" : "")} onClick={() => st.set({ product: p.key })}>{p.short}</button>)}
         </div>
       )}
       {!d.product && (d.use === "office" || d.use === "multifamily") && (
-        <div className="pf-fx-note">Shops or not on the ground floor: Design, Street and sky, under the drawing.</div>
+        <div className="pf-fx-note">Shops or not on the ground floor: Design, Street level, under the drawing.</div>
       )}
       {!d.product && d.use === "mixed" && (
         <div className="pf-mixed">
@@ -1361,24 +1377,21 @@ function QualityLever({ st }: { st: Studio }) {
   const rows = useKept(() => d.tiers, [d], st.trying || !d.tiers);
   // the cheque at each quality, on this height, use and loan (deskScheme, the desk's own)
   const needs = useKept(() => BUILD_TIERS.map((t) => {
-    if (t.spec === d.spec && !custom) return { key: t.key, need: d.need.whole, short: d.short };
+    if (t.spec === d.spec && !custom) return { key: t.key, need: d.need.whole, short: d.short, hedge: d.hedge };
     const x = deskScheme(game, parcels, d.rec.bbl, { ...d.draft, grades: undefined, use: d.use, floors: d.floors, cov: d.cov, spec: t.spec, ltcWant: d.ltcWant, bank: d.bank, contract: d.contract, product: d.product?.key }, false);
-    return { key: t.key, need: x.need.whole, short: x.short };
+    return { key: t.key, need: x.need.whole, short: x.short, hedge: x.hedge };
   }), [game, parcels, d], st.trying);
   return (
     <div className={"pf-choices" + (st.trying ? " pf-waits" : "")}>
       {BUILD_TIERS.map((t) => {
         const r = rows?.find((x) => x.key === t.key);
-        const blurb = r && r.cost > 0
-          ? `${t.blurb} · costs ${usd(r.cost)}`
-          : t.blurb;
         const m = needs.find((x) => x.key === t.key);
-        const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `cheque ${usd(m.need)}`) : undefined;
-        return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={blurb}
-          right={<><span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
+        const money = m ? (m.short > 0 ? `short ${usd(m.short)}` : `your cash ${usd(m.need)}`) : undefined;
+        return <Choice key={t.key} on={!custom && tier.key === t.key} now={false} label={t.label} blurb={QUALITY_NOTE[t.key]}
+          right={<>{r && r.cost > 0 && `costs ${usd(r.cost + (m?.hedge ?? 0))} · `}<span className={m && m.short > 0 ? "pf-bad" : ""}>{money}</span></>} onPick={() => st.set({ spec: t.spec, grades: undefined })} />;
       })}
       <Choice on={custom} now={false} label="Custom"
-        blurb={custom ? `each part to its own grade · reads as ${tier.label} (${Math.round(d.spec * 100)} of 100)${d.plan ? ` · costs ${usd(d.plan.basisTotal)}` : ""}` : "choose a grade for the bones and each part"}
+        blurb={custom ? `Each part to its own grade. About ${tier.label} overall${d.plan ? `, costs ${usd(d.plan.basisTotal + d.hedge)}` : ""}.` : "Choose a grade for each part of the building."}
         onPick={() => { if (!custom) st.set({ grades: gradesAt(d.spec) }); }} />
       {custom && d.grades && <GradePickers st={st} grades={d.grades} />}
     </div>
@@ -1397,11 +1410,11 @@ function GradePickers({ st, grades }: { st: Studio; grades: BuildGrades }) {
   const plan = st.d.plan;
   // the hard cost of this scheme at Standard throughout, so each part reads in dollars
   const base = plan ? plan.hardCost / gradesCostMult(grades) : 0;
-  const what: Record<GradeKey, string> = { bones: "Bones", roof: "Roof", facade: "Facade", mech: "Mechanicals", lobby: "Lobby" };
+  const what: Record<GradeKey, string> = { bones: "Structure", roof: "Roof", facade: "Facade", mech: PART_LABEL.mech, lobby: "Lobby" };
   const hint: Record<GradeKey, string> = {
-    bones: "frame, floors, core: the ceiling the building ages under; never replaced",
-    roof: "how long the roof lasts", facade: "the skin: how long it lasts and how it reads",
-    mech: "plant, lifts, power: how long, and what it saves", lobby: "the first look; the shortest life",
+    bones: "The frame, floors and core. They are never replaced, so they set how well the building can age.",
+    roof: "How long the roof lasts.", facade: "The outside walls: how long they last and how they look.",
+    mech: "Heating, cooling, lifts and power: how long they last and what they save.", lobby: "What a visitor sees first. It wears out soonest.",
   };
   return (
     <div className="pf-grades">
@@ -1421,59 +1434,68 @@ function GradePickers({ st, grades }: { st: Studio; grades: BuildGrades }) {
   );
 }
 
-/** How a bid reads against direct cost: "14.2% over direct cost". */
-const bidWord = (m: number) => `${(Math.abs(m) * 100).toFixed(1)}% ${m < 0 ? "under" : "over"} direct cost`;
+/** How a bid reads against what the work costs the builder: "14.2% over the builder's own cost". */
+const bidWord = (m: number) => `${(Math.abs(m) * 100).toFixed(1)}% ${m < 0 ? "under" : "over"}`;
+
+/** What each choice of rate means, for the loan that follows the building work. */
+const RATE_NOTE = { float: "The rate moves with the market.", cap: "The rate can rise 1.5 points at most.", fixed: "Today's rate for the loan that follows building." } as const;
 
 function LoanLever({ st, index }: { st: Studio;
   /** the town's average winning bid (the cost index's markup), for the builder's bid to be read against */
   index?: number }) {
   useNativeReads();
+  const econ = useStore((s) => s.game)!.econ;
   const { d } = st;
   const plan = d.plan;
+  const later = plan && plan.commitment > 0 ? takeoutRead(econ, plan, d.takeout) : null;
   return (
     <>
       <div className="pf-choices pf-two">
-        <Choice on={d.contract === "gmp"} now={false} label="Fixed price (GMP)" blurb="The builder carries overruns" onPick={() => st.set({ contract: "gmp" })} />
-        <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Cheaper; overruns are yours" onPick={() => st.set({ contract: "costplus" })} />
+        <Choice on={d.contract === "gmp"} now={false} label="Guaranteed max price" blurb="The builder pays for most overruns" onPick={() => st.set({ contract: "gmp" })} />
+        <Choice on={d.contract === "costplus"} now={false} label="Cost-plus" blurb="Costs less. You pay for every overrun" onPick={() => st.set({ contract: "costplus" })} />
       </div>
       {/* THE BUILDER AND ITS BID (contractors.ts tenderQuote): the job is priced on the lowest bid it draws today, and signs at it */}
       {plan?.bid && (
         <div className="pf-builder">
           <div className="pf-ask-top"><span>Builder</span><b>{plan.bid.name}</b></div>
           <div className="pf-fx-note">
-            The lowest bid on this job today: {bidWord(plan.bid.markup)}{index !== undefined && Number.isFinite(index) ? `. The town's jobs are going at ${bidWord(index)} on average` : ""}.
+            The lowest bid on this job today, {bidWord(plan.bid.markup)} what the work costs the builder{index !== undefined && Number.isFinite(index) ? ` (the city's average is ${bidWord(index)})` : ""}.
             {" "}{plan.bid.gc === OUT_OF_TOWN
-              ? "The town's own builders do not have the crews free for a job this size, so the lowest bid is from out of town: it brings its crews and pays them to live away, and its price does not move with how busy the town is."
-              : "A builder bids higher the more of its crews a job ties up, so size moves this."} The contract is signed at this bid when ground breaks.
+              ? "No builder in the city has the crews free for a job this size, so this one comes from out of town and charges for it."
+              : "The busier a builder is, the more it charges."} You sign at this price when you break ground.
           </div>
         </div>
       )}
       {d.quotes.length > 0 && <LenderLadder st={st} />}
       {plan && plan.ltcMax > 0 && (
         <>
-          <div className="pf-ask-top"><span>Construction loan</span><b>{Math.round(plan.ltcMax * d.ltcWant * 100)}% of cost · {usd(plan.commitment)}</b></div>
+          <div className="pf-ask-top"><span><Gloss term="construction loan">Construction loan</Gloss></span><b>{Math.round(plan.ltcMax * d.ltcWant * 100)}% of cost · {usd(plan.commitment)}</b></div>
           <div className="pf-range-wrap"><input type="range" className="pf-range" min={0} max={1} step={0.05} value={d.ltcWant} aria-label="Construction loan" onChange={(e) => st.set({ ltcWant: +e.target.value })} /></div>
+          <div className="pf-ask-top"><span>Rate once it opens</span><b>{later ? `${pct2(later.ratePct)} today` : "—"}</b></div>
           <div className="pf-amt-marks">
             {(["float", "cap", "fixed"] as const).map((k) => {
               const off = !(plan.commitment > 0) || (k === "float" && takeoutHedgeRequired(plan));
               return <button key={k} type="button" className={"pf-amt-mark" + (d.takeout === k ? " on" : "")} disabled={off}
-                title={k === "float" ? (takeoutHedgeRequired(plan) ? "The lender requires a cap or a lock at this loan size" : "Float at index + spread") : k === "cap" ? "The index capped 1.5 points over today's until the mini-perm matures" : "Lock the takeout rate today"}
+                title={!(plan.commitment > 0) ? "Take a loan first." : k === "float" && takeoutHedgeRequired(plan) ? "This lender requires a cap or a lock." : RATE_NOTE[k]}
                 onClick={() => st.set({ takeout: k })}>{k === "float" ? "Float" : k === "cap" ? "Rate cap" : "Fixed lock"} {k !== "float" && plan.commitment > 0 ? usd(takeoutHedgeCost(plan, k)) : ""}</button>;
             })}
           </div>
           <div className="pf-fx-note">
-            {plan.commitment > 0 ? `${plan.lender} · ${pct2(plan.ratePct)} · fee ${usd(plan.pointsCost)} · interest reserve ${usd(plan.interestReserve)}.` : `All equity. ${plan.lender} offers up to ${Math.round(plan.ltcMax * 100)}% of cost.`}
-            {plan.ltcSizedBy && plan.ltcSizedBy.test !== "cost" ? ` The most it lends is set by ${plan.ltcSizedBy.test === "takeout" ? "the rent it expects the building to cover at delivery" : plan.ltcSizedBy.test === "value" ? "its appraisal of the finished building" : "the signed lease"}.` : ""}
+            {plan.commitment > 0 ? <>{RATE_NOTE[d.takeout]}{takeoutHedgeRequired(plan) ? " This lender requires a cap or a lock." : ""} It applies to the <Gloss term="takeout loan">takeout loan</Gloss>, which replaces this one when the building opens.</> : "Take a loan first."}
+          </div>
+          <div className="pf-fx-note">
+            {plan.commitment > 0 ? `${plan.lender}: ${pct2(plan.ratePct)} while it builds, a fee of ${usd(plan.pointsCost)}, and ${usd(plan.interestReserve)} set aside to pay the interest.` : `No loan. ${plan.lender} offers up to ${Math.round(plan.ltcMax * 100)}% of the cost.`}
+            {plan.ltcSizedBy && plan.ltcSizedBy.test !== "cost" ? ` It lends no more than ${plan.ltcSizedBy.test === "takeout" ? "the rent it expects can pay for" : plan.ltcSizedBy.test === "value" ? "its own appraisal of the finished building allows" : "the signed lease can pay for"}.` : ""}
           </div>
         </>
       )}
-      {plan && !(plan.ltcMax > 0) && <div className="pf-lever-text pf-dim">{plan.lenderNote ?? "No construction desk lends on this job."}</div>}
+      {plan && !(plan.ltcMax > 0) && <div className="pf-lever-text pf-dim">{plan.lenderNote ?? "No lender will lend on this job."}</div>}
     </>
   );
 }
 
 /**
- * EVERY CONSTRUCTION DESK ON THIS JOB, AT ITS FULL ADVANCE: the share of cost
+ * EVERY CONSTRUCTION LENDER ON THIS JOB, AT ITS FULL LOAN: the share of cost
  * it will lend (its own test, which can be the rent or its appraisal rather
  * than cost: planDevelopment's ltcSizedBy), the loan, its rate, and the cheque
  * it leaves you against what you have. Each row is the desk's own scheme
@@ -1493,20 +1515,20 @@ function LenderLadder({ st }: { st: Studio }) {
     return { q, open: !!p && p.ltcMax > 0, ltc: p?.ltcMax ?? 0, loan: p?.commitment ?? 0, need: x.need.whole, short: x.short, sized: p?.ltcSizedBy?.test };
   }).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || b.ltc - a.ltc), [game, parcels, d], st.trying);
   const picked = d.plan?.lender ?? d.bank;
-  const SIZED: Record<string, string> = { takeout: "held by the rent it expects", value: "held by its appraisal", lease: "held by the signed lease" };
+  const SIZED: Record<string, string> = { takeout: "limited by the rent it expects", value: "limited by its appraisal", lease: "limited by the signed lease" };
   return (
     <div className={"pf-lend" + (st.trying ? " pf-waits" : "")}>
-      <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>your cheque</span></div>
+      <div className="pf-lend-h"><span>Lender</span><span>lends, as a share of cost</span><span>your cash</span></div>
       {rows.map((r) => (
         <button key={r.q.lender} type="button" className={"pf-lend-row" + (r.q.lender === picked ? " on" : "") + (r.open ? "" : " off")} disabled={!r.open}
-          title={r.open ? `${r.q.lender}: up to ${Math.round(r.ltc * 100)}% of cost (${usd(r.loan)}) at ${pct2(r.q.ratePct)} and ${(r.q.points * 100).toFixed(1)} points${r.sized && r.sized !== "cost" ? `, ${SIZED[r.sized] ?? ""}` : ""}. Your cheque at its full loan: ${usd(r.need)}.` : (r.q.why ?? "Will not lend on this job.")}
+          title={r.open ? `${r.q.lender}: up to ${Math.round(r.ltc * 100)}% of cost (${usd(r.loan)}) at ${pct2(r.q.ratePct)}, for a fee of ${(r.q.points * 100).toFixed(1)}% of the loan${r.sized && r.sized !== "cost" ? `, ${SIZED[r.sized] ?? ""}` : ""}. Your cash with its full loan: ${usd(r.need)}.` : (r.q.why ?? "Will not lend on this job.")}
           onClick={() => { if (r.open) st.set({ bank: r.q.lender }); }}>
-          <span className="pf-lend-name">{r.q.lender}<em>{r.open ? `${pct2(r.q.ratePct)} · ${(r.q.points * 100).toFixed(1)} pts` : (r.q.why ?? "will not lend")}</em></span>
+          <span className="pf-lend-name">{r.q.lender}<em>{r.open ? `${pct2(r.q.ratePct)} · ${(r.q.points * 100).toFixed(1)}% fee` : (r.q.why ?? "will not lend")}</em></span>
           <span className="pf-lend-bar">{r.open && <><i style={{ width: `${Math.round(r.ltc * 100)}%` }} /><b>{Math.round(r.ltc * 100)}%{r.sized && r.sized !== "cost" ? "*" : ""}</b></>}</span>
           <span className={"pf-lend-need" + (r.open && r.short > 0 ? " pf-bad" : "")}>{r.open ? (r.short > 0 ? `short ${compact(r.short)}` : compact(r.need)) : "—"}</span>
         </button>
       ))}
-      {rows.some((r) => r.sized && r.sized !== "cost") && <div className="pf-fx-note">* held below its cost limit by the rent it expects, its appraisal or the signed lease.</div>}
+      {rows.some((r) => r.sized && r.sized !== "cost") && <div className="pf-fx-note">* lends less than usual here: it goes by the rent it expects, its own appraisal or the signed lease.</div>}
     </div>
   );
 }
@@ -1519,14 +1541,17 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
   const [termY, setTermY] = useState(() => btsTermY(offer?.termY));
   const raise = game.raises?.[bbl];
   const [use, floors, cov] = d.commitArgs;
+  const street = use !== "mixed" ? d.plan?.useLines?.[use]?.street ?? 0 : 0;
   const s = useStore.getState();
   return (
     <>
-      {d.use === "mixed" || d.product ? <div className="pf-lever-text pf-dim">A pre-lease to one tenant: street buildings of one use only.</div>
+      {d.use === "multifamily" ? <div className="pf-lever-text pf-dim">Only offices, shops and industrial buildings can be built for one tenant.</div>
+        : d.use === "mixed" || d.product ? <div className="pf-lever-text pf-dim">Only a street building with one use can be built for one tenant.</div>
         : d.prospect ? (
           <>
-            <div className="pf-lever-text">Built for <b>{d.prospect.name}</b>.</div>
-            <Acts><button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Back to building on spec</button></Acts>
+            <div className="pf-lever-text">Built for <b>{d.prospect.name}</b>: {sf(d.prospect.sf)} at ${d.prospect.rentPsf.toFixed(2)}/sf a year, for {Math.round(d.prospect.termM / 12)} years from the day it opens.
+              {d.prospect.startByM !== undefined && <> <b>Break ground by {monthLabel(d.prospect.startByM)}</b> or the tenant leaves.</>}</div>
+            <Acts><button type="button" className="btn btn-sm" title="The tenant leaves. You build first and find tenants later." onClick={() => s.clearBts(bbl)}>Build without a tenant</button></Acts>
           </>
         ) : (
           <>
@@ -1534,18 +1559,20 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
             <div className="pf-range-wrap"><input type="range" className="pf-range" min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} value={termY} aria-label="Lease term" onChange={(e) => setTermY(+e.target.value)} /></div>
             <Acts>
               <button type="button" className="btn btn-sm" onClick={() => s.proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update the listing" : "List it for a tenant"}</button>
-              {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Pull it</button>}
+              {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Take it off the market</button>}
             </Acts>
+            {offer?.lastWalk && <div className="pf-fx-note">{offer.lastWalk.name} passed in {monthLabel(offer.lastWalk.m)}: {Number.isFinite(offer.lastWalk.needPsf) && offer.lastWalk.needPsf !== null ? `you need $${offer.lastWalk.needPsf.toFixed(2)} a foot, it pays at most` : "the building needs more rent than any tenant pays. It pays at most"} ${offer.lastWalk.ceilingPsf.toFixed(2)}.</div>}
+            <div className="pf-fx-note">{offer ? `Listed since ${monthLabel(offer.sinceM)}.` : "Free to list."} In any month a tenant may sign, near the market rent{street > 0 ? ` ($${street.toFixed(2)}/sf a year today)` : ""}. You then have 12 months to break ground.</div>
           </>
         )}
       <div className="pf-lever-text pf-dim">
         {raise ? <>Raising {usd(committedTotal(raise))} of {usd(raise.target)}.</>
-          : d.purse.fund ? `Paid by the fund: it owns this site (${usd(d.purse.total)} in cash and commitments).`
-          : "Paid by you. Raise a fund (Capital, Investors) to build with outside money."}
+          : d.purse.fund ? `Paid by the fund: it owns this site, and has ${usd(d.purse.total)} in cash and investors' promises.`
+          : "Paid by you. To build with investors' money, raise a fund under Capital, Investors."}
       </div>
       {raise && (
         <Acts>
-          <button type="button" className="btn btn-sm" disabled={committedTotal(raise) < raise.target / 2} title="Needs half raised" onClick={() => s.closeRaiseNow(bbl)}>Close the raise now</button>
+          <button type="button" className="btn btn-sm" disabled={committedTotal(raise) < raise.target / 2} title={committedTotal(raise) < raise.target / 2 ? "At least half must be raised first" : undefined} onClick={() => s.closeRaiseNow(bbl)}>Close the raise now</button>
           <button type="button" className="btn btn-sm" onClick={() => s.cancelRaise(bbl)}>Cancel it</button>
         </Acts>
       )}
@@ -1576,8 +1603,8 @@ function JobRow({ k, v, of, sub, part, bad, title }: { k: string; v: ReactNode; 
  */
 const months = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
 const SETBACK_WORD: Record<DevSetback["kind"], string> = {
-  bid: "The contract came in over the estimate", retender: "Re-let above the first contract",
-  change: "Change order", delay: "Weather and inspections", sub: "A subcontractor failed", gc: "The contractor failed",
+  bid: "The builder's price came in over the estimate", retender: "A new builder charged more than the first",
+  change: "A change to the work", delay: "Weather and inspections", sub: "A subcontractor failed", gc: "The builder failed",
 };
 /** What one setback did, in the engine's own figures: the cost, who paid it, and the months it added. */
 export function setbackLine(x: DevSetback): string {
@@ -1604,32 +1631,32 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
     <div className="pf-bench pf-job">
       <div className="pf-job-top">
         <b>{d.floors} floor{d.floors === 1 ? "" : "s"} of {devUseLabel(d.use).toLowerCase()} · {sf(d.sf)}</b>
-        <span>{Math.round(j.done * 100)}% of the schedule is behind it</span>
+        <span>{Math.round(j.done * 100)}% of the time has passed</span>
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Money</div>
-        <JobRow k="Budget" v={usd(j.budget)} title="The budget as it stands today: what was priced at the groundbreak, plus any overrun the contingency did not cover." />
+        <JobRow k="Budget" v={usd(j.budget)} sub="before land, interest and the loan fee" title="What was priced when you broke ground, plus any overrun the contingency did not cover." />
         <JobRow k="Paid to the builder" v={usd(j.spent)} of={usd(j.budget)} part={[j.spent, j.budget]} />
-        <JobRow k="Your equity in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} title="Equity goes in first; the lender funds what is left." />
+        <JobRow k="Your cash in" v={usd(j.equityIn)} of={usd(j.equityOf)} part={[j.equityIn, j.equityOf]} sub={[j.waiting >= 500 ? `${usd(j.waiting)} of it is held for the builder until the work is done.` : "", j.loan ? "The loan fee and any rate cap come on top." : ""].filter(Boolean).join(" ") || undefined} title="Your money goes in first. The lender pays what is left." />
         {j.loan ? (
           <>
             <JobRow k="Loan drawn" v={usd(j.loan.owed)} of={usd(j.loan.of)} part={[j.loan.owed, j.loan.of]} bad={j.stalled}
-              sub={j.stalled ? `The lender was closed and has stopped funding${j.replaceM !== null ? `; another bank could close in its place by ${monthLabel(j.replaceM)}` : ""}. Until then the job draws on you.`
+              sub={j.stalled ? `The lender failed and has stopped paying${j.replaceM !== null ? `. Another bank could take its place by ${monthLabel(j.replaceM)}` : ""}. Until then you pay for the work.`
                 : `at ${j.loan.ratePct.toFixed(2)}%${j.loan.lender ? ` · ${j.loan.lender}` : ""}`} />
             <JobRow k="Interest reserve left" v={usd(Math.max(0, j.reserveOf - j.reserveUsed))} of={usd(j.reserveOf)} bad={j.reserveOf > 0 && j.reserveUsed >= j.reserveOf}
               title="The loan pays its own interest out of a reserve while the building earns nothing. When the reserve runs out, the interest is yours." />
           </>
-        ) : <JobRow k="Loan" v="none" sub="built with your equity" />}
+        ) : <JobRow k="Loan" v="none" sub="built with your own cash" />}
         <JobRow k="Contingency left" v={usd(Math.max(0, j.contingencyOf - j.contingencyUsed))} of={usd(j.contingencyOf)} bad={j.contingencyOf > 0 && j.contingencyUsed >= j.contingencyOf}
-          title="Held back against change orders. What is not spent comes back to you at delivery; what it cannot cover is added to the budget and paid by you." />
-        {j.lastCall && <JobRow k="Last capital call" v={usd(j.lastCall.amount)} bad sub={`${monthLabel(j.lastCall.m)}: the job needed more than the equity and the loan planned for it`} />}
+          title="Money kept for surprises. What is not spent comes back to you when the building opens. What it cannot cover is added to the budget, and you pay it." />
+        {j.lastCall && <JobRow k="Last extra cash called" v={usd(j.lastCall.amount)} bad sub={`${monthLabel(j.lastCall.m)}: the job needed more than your cash and the loan had planned for`} />}
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Time</div>
         <JobRow k="Ground broke" v={monthLabel(j.startM)} />
-        <JobRow k="Delivers" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
-          sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on the programme set at the groundbreak"} />
-        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Change orders, delays, and a contractor that failed and had to be replaced." />
+        <JobRow k="Opens" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
+          sub={j.slipM > 0 ? `first promised ${monthLabel(j.promisedM)}: ${months(j.slipM)} late` : "on time"} />
+        <JobRow k="Setbacks" v={j.setbacks > 0 ? `${j.setbacks} so far` : "none so far"} title="Changes to the work, delays, and a builder that failed and had to be replaced." />
         {j.setbackList && j.setbackList.length > 0 && (
           <ul className="pf-job-log">
             {j.setbackList.map((x, i) => (
@@ -1646,60 +1673,65 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         <div className="pf-job-g">
           <div className="pf-job-h">What you said</div>
           {BUILT_CLASSES.filter((u) => d.said!.study!.rent?.[u]! > 0).map((u) => (
-            <JobRow key={u} k={`Rent, ${CLASS_LABEL[u].toLowerCase()}`} v={`$${d.said!.study!.rent![u]!.toFixed(2)} a foot`} />
+            <JobRow key={u} k={`Rent, ${devUseLabel(u).toLowerCase()}`} v={`$${d.said!.study!.rent![u]!.toFixed(2)}/sf a year`} />
           ))}
           {d.said.study.leaseUpM !== undefined && <JobRow k="95% let in" v={months(d.said.study.leaseUpM)} sub="from the day it opens" />}
-          {d.said.study.cap !== undefined && <JobRow k="Exit cap" v={`${d.said.study.cap.toFixed(2)}%`} />}
+          {d.said.study.cap !== undefined && <JobRow k="Exit cap rate" v={`${d.said.study.cap.toFixed(2)}%`} title="The cap rate you expect it to sell at." />}
           {d.said.yours && <JobRow k="Worth when let" v={usd(d.said.yours.value)} />}
-          {d.said.yours && <JobRow k="Profit" v={usd(d.said.yours.profit)} bad={d.said.yours.profit < 0}
+          {d.said.yours && <JobRow k="Profit" v={signed(d.said.yours.profit)} bad={d.said.yours.profit < 0}
             title="On your figures and the budget as it stood when the ground broke." />}
-          <small className="pf-job-note">Your study as it stood when the ground broke in {monthLabel(d.said.startM)}. It is kept with the building, and set against what the building does once it opens.</small>
+          <small className="pf-job-note">Your study as it stood when the ground broke in {monthLabel(d.said.startM)}. The game compares it with what the building does once it opens.</small>
         </div>
       )}
       <div className="pf-job-g">
         <div className="pf-job-h">People</div>
-        <JobRow k="Contractor" v={j.gc ?? "out to tender"} sub={j.gc && j.gcBid !== null ? `bid ${(Math.abs(j.gcBid) * 100).toFixed(1)}% ${j.gcBid < 0 ? "under" : "over"} direct cost` : undefined}
-          title="The markup in the winning bid: a contractor short of work bids thin, and under its own cost when it must." />
-        <JobRow k="Contract" v={d.contract === "gmp" ? "Guaranteed maximum price" : "Cost-plus"}
-          sub={d.contract === "gmp" ? "The contractor carries rising costs and most change orders. A failed subcontractor is still yours." : "Rising costs and every change order are yours."} />
-        {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `closed by the regulator ${monthLabel(d.repudiatedM!)}` : undefined} />}
-        {j.loan && <JobRow k="Rate hedge" v={!tk ? "none" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `capped at ${tk.strike.toFixed(2)}%`}
-          sub={!tk ? "The loan that takes this one out at delivery floats with the market." : tk.kind === "fixed" ? "The loan that takes this one out at delivery is fixed at that rate." : `The cap runs to ${monthLabel(tk.expiresM)}.`} />}
+        <JobRow k="Builder" v={j.gc ?? "being chosen"} sub={j.gc && j.gcBid !== null ? `bid ${bidWord(j.gcBid)} what the work costs it` : undefined}
+          title="A builder short of work bids low, and below its own cost when it must." />
+        <JobRow k="Contract" v={d.contract === "gmp" ? "Guaranteed max price" : "Cost-plus"}
+          sub={d.contract === "gmp" ? "The builder pays for rising costs and most changes. If a subcontractor fails, you pay." : "You pay for rising costs and every change."} />
+        {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `failed in ${monthLabel(d.repudiatedM!)}` : undefined} />}
+        {j.loan && <JobRow k="Rate once it opens" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `capped at ${tk.strike.toFixed(2)}%`}
+          sub={!tk ? "The takeout loan, which replaces this one when the building opens, moves with the market." : tk.kind === "fixed" ? "The takeout loan, which replaces this one when the building opens, is fixed at this rate." : `The base rate behind the takeout loan is capped at this until ${monthLabel(tk.expiresM)}.`} />}
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Space</div>
-        {d.bts && <JobRow k="Built to suit" v={d.bts.name} sub={`${sf(d.bts.sf)} at $${d.bts.rentPsf.toFixed(2)}/sf for ${Math.round(d.bts.termM / 12)} years, signed ${monthLabel(d.bts.signedM)}`} />}
-        {(d.anchors ?? []).map((a) => <JobRow key={a.name} k="Anchor" v={a.name} sub={`${sf(a.sf)} at $${a.rentPsf.toFixed(2)}/sf for ${Math.round(a.termM / 12)} years`} />)}
+        {d.bts && <JobRow k="Built for" v={d.bts.name} sub={`${sf(d.bts.sf)} at $${d.bts.rentPsf.toFixed(2)}/sf a year for ${Math.round(d.bts.termM / 12)} years, signed ${monthLabel(d.bts.signedM)}`} />}
+        {(d.anchors ?? []).map((a) => <JobRow key={a.name} k="Main tenant" v={a.name} sub={`${sf(a.sf)} at $${a.rentPsf.toFixed(2)}/sf a year for ${Math.round(a.termM / 12)} years`} />)}
         <JobRow k="Let before it opens" v={j.preletSf > 0 ? sf(j.preletSf) : "none yet"} of={j.preletSf > 0 ? sf(d.sf) : undefined} part={j.preletSf > 0 ? [j.preletSf, d.sf] : undefined}
-          title="Tenants sign once there is a floor to walk, at a discount for the risk the building is late." />
+          title="Tenants start to sign once there is a floor to see. They ask for a lower rent, in case the building is late." />
         {j.prelets.map((x, i) => (
-          <JobRow key={i} k={x.name || `Deal ${i + 1}`} v={sf(x.sf)} sub={`${devUseLabel(x.use as DevUse).toLowerCase()} · ${Math.round((1 - x.discount) * 100)}% under market`} />
+          <JobRow key={i} k={x.name || `Lease ${i + 1}`} v={sf(x.sf)} sub={`${devUseLabel(x.use as DevUse).toLowerCase()} · ${Math.round((1 - x.discount) * 100)}% under market`} />
         ))}
       </div>
       {lets && (
         <div className="pf-job-g">
           <div className="pf-job-h">Leasing</div>
-          <Lever label="Letters of intent" value={lettersAuto(game, h) ? "Auto-answer" : "By hand"} open={lever === "letters"} onToggle={() => toggle("letters")}><LettersLever f={f} game={game} parcels={parcels} /></Lever>
-          <Lever label="Listing broker" value={h.broker ? "Hired · 6% at delivery" : "In-house"} open={lever === "broker"} onToggle={() => toggle("broker")}><BrokerLever f={f} game={game} parcels={parcels} /></Lever>
+          <Lever label="Letters of intent" value={lettersAuto(game, h) ? "Auto-lease" : "By hand"} open={lever === "letters"} onToggle={() => toggle("letters")}><LettersLever f={f} game={game} parcels={parcels} /></Lever>
+          <Lever label="Leasing broker" value={h.broker ? "Hired · 6% when it opens" : "In-house"} open={lever === "broker"} onToggle={() => toggle("broker")}><BrokerLever f={f} game={game} parcels={parcels} /></Lever>
         </div>
       )}
     </div>
   );
 }
 
-export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void }) {
+/** Opens another bench of the file, at a lever. */
+type ToBench = (mode: "full" | "debt" | "sale", lever?: LeverKey) => void;
+
+export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, onBench }: P & { lever: LeverKey | null; setLever: (k: LeverKey | null) => void; onDesk: () => void; onSite?: () => void; onBench?: ToBench }) {
   useNativeReads();
   const st = useStudioCtx();
   const { bbl } = f;
   const dev = game.developments[bbl];
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   if (dev) return <JobBench f={f} game={game} parcels={parcels} dev={dev} lever={lever} toggle={toggle} />;
-  if (f.built) return <ConvertBench f={f} game={game} parcels={parcels} />;
+  // (without the file's own opener, its tabs: Leasing, Money and Deal are the same three benches)
+  const to: ToBench = onBench ?? ((mode) => useStore.getState().openProperty(bbl, mode === "full" ? "leasing" : mode === "debt" ? "money" : "deal"));
+  if (f.built) return <ConvertBench f={f} game={game} parcels={parcels} onBench={to} />;
   if (!st) {
     return (
       <div className="pf-bench">
-        <div className="pf-lever-text">This lot cannot take a building today.</div>
-        <Acts><button type="button" className="btn btn-sm" onClick={onDesk}>Open the land desk</button></Acts>
+        <div className="pf-lever-text">{f.h.groundLeased || game.groundLeases?.[bbl] ? "You have leased this land out. Only the tenant can build here until that lease ends." : "This lot cannot take a building today."}</div>
+        <Acts><button type="button" className="btn btn-sm" onClick={onSite ?? onDesk}>Site & assembly</button></Acts>
       </div>
     );
   }
@@ -1718,9 +1750,9 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite }
         {L("use", "Use", st.fresh ? "pick one" : d.product ? d.product.short : devUseLabel(d.use), st.fresh ? <FirstUse st={st} /> : <UseLever st={st} />)}
         {L("tier", "Quality", d.grades ? "Custom" : tier.label, <QualityLever st={st} />)}
         {L("study", "Market study", !plan ? "—" : missing.length ? `${missing.length} to fill in` : "yours, complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
-        {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan` : "all equity") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
-        {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising" : game.holdings[bbl]?.btsOffer ? "listed" : "on spec", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
-        {plan && L("proforma", "Pro forma", (() => { const y = yourProForma(plan, d.draft.study); return y ? `${usd(y.noi)} a year, your figures` : "costs; income to fill in"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
+        {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% loan at ${pct2(plan.ratePct)}` : "no loan") : "—", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
+        {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "raising money" : game.holdings[bbl]?.btsOffer ? "listed for a tenant" : "no tenant yet", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
+        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `${usd(y.noi)} a year, on your study` : "costs only so far"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
       </div>
       {st.fresh
         ? <div className="pf-strip"><button type="button" className="btn btn-buy pf-ground" disabled>Pick a use to start drawing</button></div>
@@ -1735,7 +1767,7 @@ function FirstUse({ st }: { st: Studio }) {
   const { rec, legal } = st.d;
   return (
     <>
-      <div className="pf-lever-text">Nothing is drawn yet. The district hosts {legal.length === 1 ? "one use" : `${legal.length} uses`} on this lot; the drawing shows what the zoning lets each one be.</div>
+      <div className="pf-lever-text">Nothing is drawn yet. The drawing shows the building each use would start from.</div>
       <div className="pf-amt-marks">
         {legal.map((u) => <button key={u} type="button" className="pf-amt-mark" onClick={() => st.set(startOf(rec, u))}>{devUseLabel(u)}</button>)}
       </div>
@@ -1752,7 +1784,7 @@ function FirstUse({ st }: { st: Studio }) {
  * programme or the study. The figures are the conversion plan's own
  * (dev.ts planAdaptiveReuse) and yourStudy's on it.
  */
-function ConvertBench({ f, game, parcels }: P) {
+function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   useNativeReads();
   const { bbl, rec } = f;
   const saved = game.holdings[bbl]?.devDraft?.reuseTarget;
@@ -1761,60 +1793,81 @@ function ConvertBench({ f, game, parcels }: P) {
   const mixed = target === "mixed" ? { multifamily: 0.70, office: 0.20, retail: 0.10 } : undefined;
   const bar = el.ok ? reuseZoneBar(game, parcels, bbl, target, mixed) : null;
   const plan = el.ok && !bar ? planAdaptiveReuse(game, parcels, bbl, target, mixed) : null;
-  const equity = (plan?.equity ?? 0) + (plan?.pointsCost ?? 0);
+  // every reason it cannot be converted yet, each with where to clear it (an engine without the list gives the first)
+  const whys = (el as { whys?: { key: string; text: string }[] }).whys ?? (el.why ? [{ key: "never", text: el.why }] : []);
+  const CLEAR: Record<string, [string, () => void]> = {
+    let: ["Empty the building", () => onBench("full", "empty")], loan: ["Open the loan", () => onBench("debt")],
+    facility: ["Open the loan", () => onBench("debt")], sale: ["Open the sale", () => onBench("sale")],
+  };
+  // (a building may come down once it is no more than a fifth let: read.ts whyNoRaze)
+  const empty = physicalOcc(rec, f.h) <= 0.2;
   const purse = groundbreakPurse(game, parcels, bbl);
   const have = purse.closed ? 0 : Math.max(0, purse.total - (purse.fund ? 0 : heldByRaises(game, bbl)));
-  const need = plan ? devFundingNeed(plan).whole : 0;
-  const short = plan ? Math.max(0, need - have) : 0;
+  const cash = plan ? devFundingNeed(plan) : { whole: 0, dayOne: 0, margin: 0 };
+  const need = cash.whole;
+  const short = plan ? shortBy(game, need, have, purse.fund || !!purse.closed) : 0;
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
-  const y = plan ? yourProForma(plan, study) : null;
+  const net = plan ? afterTax(plan, yourProForma(plan, study)) : null;
+  const [taken, take] = useTaken(game);
   const now: Figures | null = plan ? {
-    cost: plan.basisTotal, yoc: y ? y.yoc : null, profit: y ? y.profit : null, cheque: need, short,
-    what: { use: target === "mixed" ? "Mixed-Use" : "Multifamily", study: JSON.stringify(study) },
+    cost: plan.basisTotal, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: need, short,
+    what: { use: target === "mixed" ? "Mixed use" : "Apartments", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);
   const studyAt = useRef<HTMLDivElement>(null);
-  const ask = <button type="button" className="pf-link" onClick={() => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>your study</button>;
+  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={() => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>fill in your study</button>;
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build">
         <div className="pf-h pf-bench-sub">Convert it</div>
         <div className="pf-choices pf-two">
-          <Choice on={target === "multifamily"} now={false} label="Multifamily" blurb="Keep the shell, rebuild the inside as homes" onPick={() => pick("multifamily")} />
-          <Choice on={target === "mixed"} now={false} label="Mixed-Use" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
+          <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the outside, rebuild the inside as homes" onPick={() => pick("multifamily")} />
+          <Choice on={target === "mixed"} now={false} label="Mixed use" blurb="70% homes, 20% offices, 10% shops" onPick={() => pick("mixed")} />
         </div>
-        {!el.ok ? <div className="pf-lever-text pf-bad">{el.why}</div>
-          : bar ? <div className="pf-lever-text pf-bad">{bar} A conversion is a change of use, and the district has to host it.</div>
+        {!el.ok ? whys.map((w) => (
+          <Fragment key={w.key}>
+            <div className="pf-lever-text pf-bad">{w.text}</div>
+            {CLEAR[w.key] && <Acts><button type="button" className="btn btn-sm" onClick={CLEAR[w.key][1]}>{CLEAR[w.key][0]}</button></Acts>}
+          </Fragment>
+        ))
+          : bar ? <div className="pf-lever-text pf-bad">{bar} A conversion is a change of use, and the zoning has to allow it.</div>
           : plan ? (
             <>
               <Effect rows={[
                 { k: "Building", a: `${sf(rec.bldgArea)} today`, b: `${sf(plan.sf)} ${target === "mixed" ? "mixed" : "apartments"}` },
                 { k: "Conversion budget", a: "", b: usd(plan.costTotal) },
-                { k: "Income given up, in the basis", a: "", b: usd(plan.landBasis) },
+                { k: "The building today, counted as a cost", a: "", b: usd(plan.landBasis), title: "What it is worth today. You could sell it for that instead." },
+                { k: "Interest, fee and carrying cost", a: "", b: usd(plan.basisTotal - plan.costTotal - plan.landBasis) },
+                { k: plan.commitment > 0 ? `Loan, ${plan.lender}` : "Loan", a: "", b: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}` : "none" },
+                { k: "Your cash", a: "", b: `${usd(cash.dayOne)} today, ${usd(plan.equity - plan.equityAtClose)} later` },
                 { k: "Takes", a: "", b: `${plan.months} months` },
-              ]} note="The building leaves its market when work starts; the homes arrive at delivery." />
+              ]} note="The building earns nothing once work starts. The homes open when it is finished." />
               <div className="pf-bv pf-yours" ref={studyAt}>
                 <StudyForm p={plan} g={study} put={(patch) => useStore.getState().setDevDraft(bbl, { study: { ...study, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
               </div>
             </>
-          ) : <div className="pf-lever-text pf-dim">This shell cannot carry that programme.</div>}
-        <div className="pf-fx-note">To build new here, empty the building and take it down first (Building → Empty the building).</div>
+          ) : <div className="pf-lever-text pf-dim">This building cannot be converted that way.</div>}
+        {game.landmarks?.[bbl] === undefined && <>
+          <div className="pf-fx-note">{empty ? `To build new here, demolish the building first, for ${usd(demolitionCost(rec, game))}.` : "To build new here, empty the building and demolish it first."}</div>
+          {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish it…" : "Empty the building"}</button></Acts>}
+        </>}
       </div>
       {plan && now && (
         <div className="pf-strip pf-strip-convert">
           <div className="pf-strip-figs">
-            {stripFig("Total cost", usd(plan.basisTotal), `${plan.months} mo to convert`)}
+            {stripFig("Total cost", usd(plan.basisTotal), `takes ${plan.months} months`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "—", now.yoc != null ? "on your figures" : ask)}
             {stripFig("Profit", now.profit != null ? signed(now.profit) : "—", now.profit != null ? "on your figures" : ask, (now.profit ?? 0) < 0)}
-            {stripFig("Your cheque", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${usd(have - need)} to spare`, !!purse.closed || short > 0)}
+            {stripFig("Your cash", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} to spare`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
-          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed}
-            title={short > 0 ? `Short ${usd(short)}: equity, the lender's fee and a 6% overrun cushion.` : undefined}
-            onClick={() => useStore.getState().convertUse(bbl, target, mixed)}>
-            {short > 0 ? `Short ${usd(short)}` : `Convert · ${usd(equity)}`}
+          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || taken}
+            title={short > 0 ? `You need ${usd(need)}: your share of the cost, the lender's fee and ${usd(cash.margin)} (6%) kept back for overruns.` : undefined}
+            onClick={() => { take(); useStore.getState().convertUse(bbl, target, mixed); }}>
+            {short > 0 ? `Short ${usd(short)}` : taken ? "Starting the work…" : `Convert · ${usd(cash.dayOne)} today`}
           </button>
+          <CashLater p={plan} margin={cash.margin} what="is rebuilt" />
         </div>
       )}
     </div>
@@ -1825,6 +1878,6 @@ function ConvertBench({ f, game, parcels }: P) {
 export function previewOf(d: DeskScheme, bbl: string, month: number) {
   const plan = d.plan;
   if (!plan || d.floors < 1) return null;
-  const cls = dominantOf(plan.mix);
+  const cls = mainUse(plan.mix);
   return { bbl, product: d.product?.key, spec: d.spec, grades: d.grades, use: d.use, floors: d.floors, cov: plan.coverage ?? d.cov, design: d.design, cls, shops: (plan.mix.retail ?? 0) > 0.001, year: START_YEAR + Math.floor((month + plan.months) / 12) };
 }

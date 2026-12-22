@@ -12,10 +12,13 @@
 //   3. a book at the going rent dark for three years cuts, whatever the
 //      market's clock says (its own time on the market is evidence);
 //   4. the step falls as the post rises (a level, not a ratchet).
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
+const { loadCity } = await import(join(HERE, "city.mjs"));
+E.hold(E.newGame(1, loadCity(0, E.normalizeParcels).parcels));   // the rules read a town's economy, with the two rents below in it
 let fail = 0;
 const ok = (c, msg) => { console.log(`${c ? "ok  " : "FAIL"} ${msg}`); if (!c) fail++; };
 const mkt = 50, going = 1.1, ref = mkt * going;

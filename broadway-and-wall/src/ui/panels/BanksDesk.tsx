@@ -16,7 +16,8 @@ import { LineChart } from "@/ui/Chart";
 import { usd } from "@/ui/format";
 import { bankStatement, CapSpark } from "@/ui/panels/NotesPage";
 import { lineLender } from "@/iface/gen/credit";
-import { BankLink } from "@/ui/panels/BankProfile";
+import { BankLink, classWord, statusWord } from "@/ui/panels/BankProfile";
+import { plainTerms } from "@/ui/panels/RefiDesk";
 import { appetiteAdvance } from "@/iface/gen/pricing";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -43,15 +44,11 @@ export function TheBanks() {
     <>
       <div className="page-section">Lenders</div>
       <div className="hint">
-        <b><a className="lnk" onClick={() => useStore.getState().setPage("banks")}>Full lender financials →</a></b>
+        <b><a className="lnk" onClick={() => useStore.getState().setPage("banks")}>Every lender in full →</a></b>
       </div>
       <div className="hint">
-        <b>Underwriting standards: {standardsWord(standards)}</b> ({standards >= 0 ? "+" : ""}{standards.toFixed(2)}, −1 to +1)
-        {" "}· LTV adj: peak +5-6 pts, trough −10-12 · multifamily +5, industrial +2, retail −2, worn −3, relationship up to +4
-        {" "}· "Sheet today": office, clean file, before desk appetite
-      </div>
-      <div className="hint">
-        Appetite below ~0.12: stops quoting · click a row for its loan book
+        <b title={`${standards.toFixed(2)} on a scale from −1, the strictest, to +1, the easiest.`}>Lending today: {standardsWord(standards)}.</b>
+        {" "}Banks lend more in good times and on apartments, less in a slump and on worn buildings. Click a row for its loan book.
       </div>
       {/* EVERY DESK ON ONE AXIS. The sparkline inside a statement answers
           "how is this desk"; opened one at a time it cannot answer "WHICH
@@ -75,30 +72,23 @@ export function TheBanks() {
                 label: l.name, color: C[i % C.length],
                 pts: l.capHist!.slice(-m).map((v) => v / targetCapital(l.name)),
               }))}
-              bands={[{ at: 1, label: "own target", color: "#8b8370" }, { at: 0.22, label: "seized" }]}
+              bands={[{ at: 1, label: "its own target", color: "#8b8370" }, { at: 0.22, label: "closed by regulators" }]}
               yFmt={(v) => `${v.toFixed(1)}×`}
-              xLabels={[`${Math.round(m / 4)} yrs ago`, "now"]}
-              xAt={(i) => { const q = m - 1 - i; return q === 0 ? "now" : `${q} qtr${q === 1 ? "" : "s"} ago`; }}
+              xLabels={[`${Math.round(m / 4)} years ago`, "now"]}
+              xAt={(i) => { const q = m - 1 - i; return q === 0 ? "now" : `${q} quarter${q === 1 ? "" : "s"} ago`; }}
             />
-            <div className="hint">
-              {withHist.map((l, i) => (
-                <span key={l.id} style={{ marginRight: 14, whiteSpace: "nowrap" }}>
-                  <span style={{ display: "inline-block", width: 12, height: 3, background: C[i % C.length], verticalAlign: "middle", marginRight: 5 }} />
-                  {l.name}
-                </span>
-              ))}
-              · capital ÷ target, quarterly · seized at 0.22×
-            </div>
+            <div className="hint">Each lender's own money against what it aims to hold. A lender under 0.22× is closed.</div>
           </>
         );
       })()}
-      <table className="tbl">
+      <table className="tbl lender-table">
         <thead>
           <tr>
-            <th>Lender</th><th>Funded by</th><th className="num">Book</th><th className="num">Capital</th>
-            <th className="num">Cap ratio</th><th className="num">Income / yr</th><th className="num">Delinquent</th>
-            <th className="num">Charge-offs yr</th>
-            <th className="num">Appetite</th><th className="num">Sheet today</th><th className="num">Your debt</th><th>Standing</th>
+            <th>Lender</th><th>Its money comes from</th><th className="num" title="At the last month end. The lender's own page adds up today's loans.">Loans</th>
+            <th className="num" title="The lender's own money. Losses come out of it first.">Capital</th>
+            <th className="num" title="Capital over loans">Capital ratio</th><th className="num">Income this year</th><th className="num" title="Loans whose borrowers had stopped paying at the last monthly count">Late loans</th>
+            <th className="num" title="Loans given up as lost this year">Written off</th>
+            <th className="num" title="How keen it is to lend: 1.00 is normal, under 0.12 it stops lending.">Keen to lend</th><th className="num" title="The most it lends on a sound office building">Lends, of value</th><th className="num">Your debt</th><th>Health</th>
           </tr>
         </thead>
         <tbody>
@@ -111,8 +101,8 @@ export function TheBanks() {
                 <tr onClick={() => setOpen(open === l.id ? null : l.id)} style={{ cursor: "pointer" }}>
                   <td>{open === l.id ? "▾ " : "▸ "}<BankLink name={l.name} /></td>
                   <td className="dim">
-                    {l.kind === "bank" ? (l.dep?.rate !== undefined ? `deposits ${usd(l.dep.total)} at ${l.dep.rate.toFixed(2)}%` : "deposits") : l.kind === "life" ? "insurance float"
-                      : l.kind === "conduit" ? "securitization" : "committed capital"}
+                    {l.kind === "bank" ? (l.dep?.rate !== undefined ? `deposits, ${usd(l.dep.total)} at ${l.dep.rate.toFixed(2)}%` : "deposits") : l.kind === "life" ? "insurance premiums"
+                      : l.kind === "conduit" ? "bonds sold to investors" : "its investors"}
                   </td>
                   <td className="num">{usd(l.book)}</td>
                   <td className={"num" + (l.capital <= 0 ? " neg" : "")}>{usd(l.capital)}</td>
@@ -126,7 +116,7 @@ export function TheBanks() {
                       year to date — so it resets each January and a desk read
                       in February is showing you one month. */}
                   <td className={"num" + (l.netIncomeYr < 0 ? " neg" : "")}
-                      title="Interest − funding cost − charge-offs, YTD">
+                      title="Interest earned, less what its money costs and loans written off, since January">
                     {l.failedM !== undefined ? "—" : usd(l.netIncomeYr)}
                   </td>
                   <td className={"num" + (l.delinquent > 0.045 ? " neg" : "")}>{(l.delinquent * 100).toFixed(2)}%</td>
@@ -139,8 +129,8 @@ export function TheBanks() {
                     const shut = l.failedM !== undefined || l.appetite < 0.12;
                     return (
                       <td className={"num" + (shut ? " neg" : "")}
-                        title={sh ? `${sh.sheet.why.join(", ")} · after appetite and credit window: ~${(sh.today * 100).toFixed(0)}% LTV (office) · DSCR or debt yield may bind` : undefined}>
-                        {shut ? "not quoting" : sh ? `${(sh.sheet.ltv * 100).toFixed(0)}% → ${(sh.today * 100).toFixed(0)}%` : "—"}
+                        title={sh ? `${sh.sheet.why.join(", ")}. The building's income may allow less.` : undefined}>
+                        {shut ? "Not lending" : sh ? `${(sh.today * 100).toFixed(0)}%` : "—"}
                       </td>
                     );
                   })()}
@@ -149,12 +139,12 @@ export function TheBanks() {
                 </tr>
                 {open === l.id && (
                   <tr>
-                    <td colSpan={11} className="dim" style={{ paddingBottom: 12 }}>
+                    <td colSpan={12} className="dim" style={{ paddingBottom: 12 }}>
                       <div style={{ marginBottom: 6 }}>{lenderBlurb(l.name)}</div>
                       <div>
-                        Net income this year {usd(l.netIncomeYr)} · losses since inception {usd(l.chargeOffsTotal)}
-                        {l.yours > 0 && <> · your share of book {(conc * 100).toFixed(2)}%</>}
-                        {conc > 0.06 && <span className="neg"> · concentrated</span>}
+                        Income this year {usd(l.netIncomeYr)} · lost on loans so far {usd(l.chargeOffsTotal)}
+                        {l.yours > 0 && <> · your loans are {(conc * 100).toFixed(2)}% of all it lends</>}
+                        {conc > 0.06 && <span className="neg">, a large share for one borrower</span>}
                       </div>
                       {/* WHAT THE BOOK IS MADE OF. The named loans are counted
                           (engine/loanbook.ts) — yours, the street's, the cranes —
@@ -163,22 +153,22 @@ export function TheBanks() {
                           owners, whose losses are modelled as a population. */}
                       {l.namedBook !== undefined && (
                         <div style={{ marginTop: 6 }}>
-                          Book: {usd(l.namedBook)} named ({usd(l.yours)} yours)
-                          {" "}· {usd(Math.max(0, l.book - l.namedBook))} other
+                          Loans and credit lines to known owners {usd(l.namedBook)}, {usd(l.yours)} of it yours
+                          {" "}· to everyone else {usd(Math.max(0, l.book - l.namedBook))}
                           {(l.namedDefault ?? 0) > 0
-                            ? <span className="neg"> · {usd(l.namedDefault ?? 0)} named in default</span>
-                            : " · named loans current"}
+                            ? <span className="neg"> · {usd(l.namedDefault ?? 0)} in default</span>
+                            : " · known owners are all paying"}
                           {lineLender(game)?.id === l.id && (game.loc?.balance ?? 0) > 0 && <> · your line: {usd(game.loc.balance)} drawn</>}
                         </div>
                       )}
                       <div style={{ marginTop: 6 }}>
                         {l.failedM !== undefined
-                          ? "Receivership · existing loans still due · no new lending"
+                          ? "This lender has failed. Loans it made are still owed, and it makes no new ones."
                           : l.appetite < 0.12
-                            ? "Not quoting"
+                            ? "Not lending today"
                             : l.appetite < 0.6
-                              ? `Rationing · advance ~${(100 * appetiteAdvance(l.appetite)).toFixed(0)}% of sheet`
-                              : "Lending at stated terms"}
+                              ? `Lending less: about ${(100 * appetiteAdvance(l.appetite)).toFixed(0)}% of its usual loan size`
+                              : "Lending on its usual terms"}
                       </div>
                       {(() => {
                         const book = bankStatement(game, parcels, l.name);
@@ -200,45 +190,45 @@ export function TheBanks() {
                           <div style={{ marginTop: 10, paddingLeft: 12, borderLeft: "2px solid rgba(120,100,70,0.28)" }}>
                             {l.bookYield !== undefined && l.fundCost !== undefined && l.failedM === undefined && (
                               <div style={{ marginBottom: 6 }}>
-                                Book yield <b className="mono">{l.bookYield.toFixed(2)}%</b> · funding{" "}
-                                <b className="mono">{Math.max(0, l.fundCost).toFixed(2)}%</b> · NIM{" "}
-                                <b className={"mono" + (nim < 1.5 ? " neg" : "")}>{nim.toFixed(2)}pt</b>{" "}
+                                Earns <b className="mono">{l.bookYield.toFixed(2)}%</b> on its loans · pays{" "}
+                                <b className="mono">{Math.max(0, l.fundCost).toFixed(2)}%</b> for its money · keeps{" "}
+                                <b className={"mono" + (nim < 1.5 ? " neg" : "")}>{nim.toFixed(2)} points</b>{" "}
                                 {nim < 1.5
-                                  ? <span className="neg">· negative carry risk</span>
+                                  ? <span className="neg">· too little to cover losses</span>
                                   : nim < 2.5
-                                    ? "· compressed"
+                                    ? "· thin"
                                     : "· healthy"}
-                                {(l.divYr ?? 0) > 0 && <span className="dim"> · dividends {usd(l.divYr!)} YTD</span>}
+                                {(l.divYr ?? 0) > 0 && <span className="dim"> · {usd(l.divYr!)} paid to its owners this year</span>}
                               </div>
                             )}
                             {(l.capHist?.length ?? 0) > 1 && (
                               <div style={{ marginBottom: 6 }}>
                                 <CapSpark hist={l.capHist} target={target} />
                                 <span className="dim" style={{ marginLeft: 8 }}>
-                                  capital ratio, quarterly · dashed: {(target * 100).toFixed(1)}% target
+                                  capital ratio by quarter · dashed line: its {(target * 100).toFixed(1)}% target
                                 </span>
                               </div>
                             )}
                             {cityTotal > 0 && (
                               <div style={{ marginBottom: 6 }}>
-                                <span className="dim">Local book: </span>
-                                {shares.map(([k, v]) => `${k} ${(100 * v / cityTotal).toFixed(0)}%`).join(" · ")}
+                                <span className="dim">Mortgages in town: </span>
+                                {shares.map(([k, v]) => `${classWord(k)} ${(100 * v / cityTotal).toFixed(0)}%`).join(" · ")}
                                 {districts.length > 1 && <span className="dim"> · by district {districts.map(([k, v]) => `${districtLabelOf(parcels, k)} ${(100 * v / cityTotal).toFixed(0)}%`).join(", ")}</span>}
                                 {full.length > 0 && (
-                                  <span className="neg"> · at {(classCap * 100).toFixed(0)}% limit on {full.map(([k]) => k).join(" and ")} · new loans cut</span>
+                                  <span className="neg"> · at its {(classCap * 100).toFixed(0)}% limit on {full.map(([k]) => classWord(k)).join(" and ")}, so it lends less there</span>
                                 )}
                               </div>
                             )}
                             {book.length > 0 && (
                               <>
                                 <div style={{ margin: "8px 0 4px", letterSpacing: "0.04em", textTransform: "uppercase", fontSize: "0.82em" }}>
-                                  Local loans · {book.length} · {usd(cityTotal)}
+                                  {book.length} mortgages in town · {usd(cityTotal)}
                                 </div>
                                 <table className="tbl">
                                   <thead>
                                     <tr>
                                       <th>Property</th><th>Borrower</th><th className="num">Balance</th><th className="num">Rate</th>
-                                      <th className="num">Maturity</th><th className="num">LTV then → now</th><th>Standing</th>
+                                      <th className="num">Matures</th><th className="num">LTV then → now</th><th>Status</th>
                                     </tr>
                                   </thead>
                                   <tbody>
@@ -260,9 +250,9 @@ export function TheBanks() {
                                               : "—"}
                                           </td>
                                           <td className={r.bad ? "neg" : "dim"}>
-                                            {r.dev ? "takeout at delivery"
-                                              : r.status === "current" && yrs <= 2 ? `${Math.max(0, yrs).toFixed(1)} yrs`
-                                                : r.status}
+                                            {r.dev ? "Under construction"
+                                              : r.status === "current" && yrs <= 2 ? `${Math.max(0, yrs).toFixed(1)} years left`
+                                                : statusWord(r.status)}
                                           </td>
                                         </tr>
                                       );
@@ -273,12 +263,12 @@ export function TheBanks() {
                             )}
                             {l.book > cityTotal && (
                               <div className="dim" style={{ marginTop: 4 }}>
-                                Plus {usd(l.book - cityTotal)} outside the city (reflected in delinquency only)
+                                Plus {usd(l.book - cityTotal)} in credit lines and other loans
                               </div>
                             )}
                             {stranded.length > 0 && (
                               <div className="alarm" style={{ marginTop: 6 }}>
-                                {stranded.length === 1 ? "1 maturity" : `${stranded.length} maturities`} of yours within 5 yrs · lender {h.word} · refi risk
+                                {stranded.length === 1 ? "1 of your loans comes" : `${stranded.length} of your loans come`} due here within 5 years, and this lender is {h.word}. You may need another one.
                               </div>
                             )}
                           </div>
@@ -319,16 +309,20 @@ export function YourCash() {
     <div className="deal" style={{ marginBottom: 12 }}>
       <div className="deal-head">Cash</div>
       <div className="grid">
-        <Row2 k="Cash" v={`${usd(Math.max(0, game.cash))} · not exposed to bank failure`} />
-        <Row2 k="Operating account" v={`${usd(cs.atBank)} · insured to ${usd(insuredLimit(game))} · ${pct(depositApy(game.econ, cs.bank))} at ${cs.bank?.name ?? "bank"}`} />
-        {/* One hint per screen (ui-revamp/CLEANUP_PLAN.md): the explanation is on hover. */}
-        <Row2 k="Treasury bills (money fund)" v={
-          <span title="Cash above the insured operating account is swept into Treasury bills automatically. Interest is ordinary income, and firm overhead runs whether or not you own buildings.">
-            {`${usd(cs.inBills)} · ${pct(bills)} after the fund's ${MMF_EXPENSE_PCT}% fee · ${pct(bills * (1 - INCOME_TAX_RATE))} after tax`}
-          </span>
-        } />
+        {game.cash < 0 ? <Row2 k="Cash" v={`${usd(game.cash)} · overdrawn`} bad /> : <>
+          <Row2 k="In all" v={`${usd(game.cash)} · safe if a bank fails`} />
+          {/* One hint per screen (ui-revamp/CLEANUP_PLAN.md): the explanation is on hover. */}
+          {game.cash > 0 && <>
+            <Row2 k="In the bank" v={`${usd(cs.atBank)} at ${cs.bank?.name ?? "your bank"} · earns ${pct(depositApy(game.econ, cs.bank))} · insured up to ${usd(insuredLimit(game))}`} />
+            <Row2 k="In Treasury bills" v={
+              <span title={`Cash above the insured amount is moved into Treasury bills, short loans to the government, by itself. The rate is after the money fund's ${MMF_EXPENSE_PCT}% fee. You pay income tax on the interest.`}>
+                {`${usd(cs.inBills)} · earns ${pct(bills)}, or ${pct(bills * (1 - INCOME_TAX_RATE))} after tax`}
+              </span>
+            } />
+          </>}
+        </>}
       </div>
-      <div className="hint">A failed lender stops funding its loans and construction commitments.</div>
+      {game.cash >= 0 && <div className="hint">If a lender fails, your loans stay as they are, but it pays out nothing more on a building site.</div>}
     </div>
   );
 }
@@ -362,10 +356,10 @@ export function LenderCards() {
   const priceWord = (r: number | null) => {
     if (r === null || quoting.length < 2) return "—";
     const rank = quoting.indexOf(r) / (quoting.length - 1);
-    return rank <= 0.34 ? "cheap" : rank >= 0.67 ? "dear" : "market";
+    return rank <= 0.34 ? "cheap" : rank >= 0.67 ? "costly" : "average";
   };
   const standingWord = (rel: number) => rel >= 80 ? "strong" : rel >= 55 ? "good" : rel >= 30 ? "known" : "new";
-  const kindWord: Record<string, string> = { bank: "Bank", life: "Insurer", conduit: "Bond conduit", fund: "Debt fund" };
+  const kindWord: Record<string, string> = { bank: "Bank", life: "Insurer", conduit: "Bond conduit", fund: "Private lender" };
   const spColor: Record<string, string> = { solid: "#4a7d5a", stretched: "#a8862e", "at risk": "#a8402e", closed: "#6b6b6b" };
   return (
     <>
@@ -375,16 +369,16 @@ export function LenderCards() {
           <div key={l.id} style={{ border: "1px solid var(--line, #333)", borderRadius: 6, padding: "8px 10px", opacity: open ? 1 : 0.6 }}
             title={lenderBlurb(l.name)}>
             <div style={{ fontWeight: 600 }}>{l.name}</div>
-            <div className="hint" style={{ margin: "2px 0 6px" }}>{kindWord[l.kind] ?? l.kind}{p ? ` · ${p.label.split(" · ").slice(1).join(" · ")}` : ""}</div>
+            <div className="hint" style={{ margin: "2px 0 6px" }}>{kindWord[l.kind] ?? l.kind}{p ? ` · ${plainTerms(p.label).split(" · ").slice(1).join(" · ")}` : ""}</div>
             <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12 }}>
               <span className="hint">Price</span>
-              <span>{open && rate !== null ? `${priceWord(rate)} · ${rate.toFixed(2)}%` : "not quoting"}</span>
-              <span className="hint">Advance today</span>
-              <span>{open && reach !== null ? `${Math.round(reach * 100)}%` : "—"}</span>
-              <span className="hint">Stability</span>
+              <span>{open && rate !== null ? `${priceWord(rate)} · ${rate.toFixed(2)}%` : "Not lending"}</span>
+              <span className="hint">Lends up to</span>
+              <span>{open && reach !== null ? `${Math.round(reach * 100)}% of value` : "—"}</span>
+              <span className="hint">Health</span>
               <span title={sp.why} style={{ color: spColor[sp.word], fontWeight: 600 }}>{sp.word}</span>
               <span className="hint">Relationship</span>
-              <span>{standingWord(lenderRelOf(game, l.name))}{l.yours > 0 ? ` · owed ${usd(l.yours)}` : ""}</span>
+              <span>{standingWord(lenderRelOf(game, l.name))}{l.yours > 0 ? ` · you owe ${usd(l.yours)}` : ""}</span>
             </div>
           </div>
         ))}

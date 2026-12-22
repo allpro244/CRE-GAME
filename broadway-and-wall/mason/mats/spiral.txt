@@ -1,0 +1,103 @@
+# spiral: name, screen colour, roughness, metalness, grain (src/mats.rs). Names with ~ are averages for the middle and far levels
+finish
+Edge b2b5b2 0.55 0.1
+Fin a1a5a4 0.55 0.1
+Stone b3aea4 0.85 0 block
+Band 6b6f71 0.6 0.1
+Sill 4d5357 0.6 0.1
+Metal 6b7072 0.6 0.15
+Louvre 43484b 0.6 0.15
+Box a9a69d 0.8 0
+Accent 7d4a38 0.7 0
+Sign d2c7ab 0.7 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Pave a8a297 0.9 0 block
+Roof 99968d 0.9 0 gravel
+Soffit b5afa2 0.8 0
+Wood 93704c 0.75 0 board
+Trunk 6a553f 0.9 0
+Soil 4a3d30 1 0
+Green 4f6d38 0.95 0 leaf
+Leaf 68823f 0.95 0 leaf
+Lawn 607a42 0.95 0 leaf
+Lobby c4a273 0.6 0 lamp
+Lamp ffe0a6 0.5 0 lamp
+Canopy 7f8a8c 0.4 0.1
+Pane 9fb4b8 0.2 0.2
+Hedge~ 577139 0.95 0 leaf
+Front~ 4c5256 0.8 0
+Side~ 52575b 0.8 0
+FrontL~ 424a52 0.8 0
+SideL~ 454d55 0.8 0
+Hall~ 86796a 0.8 0
+Base~ 6b6c6b 0.8 0
+Tech~ 53595c 0.8 0
+finish
+Edge 9b7a55 0.55 0.1
+Fin 8f6d49 0.55 0.1
+Stone b09871 0.85 0 block
+Band 605547 0.6 0.1
+Sill 49443f 0.6 0.1
+Metal 5e5143 0.6 0.15
+Louvre 3f382f 0.6 0.15
+Box 8d7453 0.8 0
+Accent 3f5a4e 0.7 0
+Sign d8c79e 0.7 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Pave a8a297 0.9 0 block
+Roof 99968d 0.9 0 gravel
+Soffit b5afa2 0.8 0
+Wood 93704c 0.75 0 board
+Trunk 6a553f 0.9 0
+Soil 4a3d30 1 0
+Green 4f6d38 0.95 0 leaf
+Leaf 68823f 0.95 0 leaf
+Lawn 607a42 0.95 0 leaf
+Lobby c4a273 0.6 0 lamp
+Lamp ffe0a6 0.5 0 lamp
+Canopy 7f8a8c 0.4 0.1
+Pane 9fb4b8 0.2 0.2
+Hedge~ 577139 0.95 0 leaf
+Front~ 48443f 0.8 0
+Side~ 4c4640 0.8 0
+FrontL~ 3e4246 0.8 0
+SideL~ 414446 0.8 0
+Hall~ 86796a 0.8 0
+Base~ 6a6254 0.8 0
+Tech~ 4c4640 0.8 0
+finish
+Edge c8c8bf 0.55 0.1
+Fin 6a8276 0.55 0.1
+Stone 74867b 0.85 0 block
+Band 747877 0.6 0.1
+Sill 3f4a4b 0.6 0.1
+Metal 4f645b 0.6 0.15
+Louvre 3b4744 0.6 0.15
+Box 3d4543 0.8 0
+Accent a5673c 0.7 0
+Sign cfc7ae 0.7 0
+Glass wall harbor 3a4148
+Shop wall exchange 3a4148
+Pave a8a297 0.9 0 block
+Roof 99968d 0.9 0 gravel
+Soffit b5afa2 0.8 0
+Wood 93704c 0.75 0 board
+Trunk 6a553f 0.9 0
+Soil 4a3d30 1 0
+Green 4f6d38 0.95 0 leaf
+Leaf 68823f 0.95 0 leaf
+Lawn 607a42 0.95 0 leaf
+Lobby c4a273 0.6 0 lamp
+Lamp ffe0a6 0.5 0 lamp
+Canopy 7f8a8c 0.4 0.1
+Pane 9fb4b8 0.2 0.2
+Hedge~ 577139 0.95 0 leaf
+Front~ 3e494a 0.8 0
+Side~ 414d4d 0.8 0
+FrontL~ 3b474c 0.8 0
+SideL~ 3d494e 0.8 0
+Hall~ 86796a 0.8 0
+Base~ 4f5a58 0.8 0
+Tech~ 43524f 0.8 0

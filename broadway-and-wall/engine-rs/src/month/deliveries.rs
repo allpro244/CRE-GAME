@@ -24,7 +24,7 @@ fn over_mix(mix: &JsMap<JsNum>, f: impl Fn(&str) -> f64) -> f64 {
     for (k, v) in mix.0.iter() { sum += f(k) * v.0; w += v.0; }
     if w > 0.0 { sum / w } else { 0.0 }
 }
-fn class_noun(k: &str) -> &str { match k { "multifamily" => "apartments", "land" => "a site", x => x } }
+fn class_noun(k: &str) -> &str { match k { "multifamily" => "apartments", "land" => "a site", "mixed" => "mixed use", "office" => "offices", "retail" => "shops", "industrial" => "industrial space", x => x } }
 
 /// rivals.ts jobDelivered: the firm takes the deed, its construction loan becomes a takeout row on the building, its
 /// team is resized, and the opening is logged (news when you have a stake nearby).
@@ -59,14 +59,14 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
         super::transfer::size_dev_team_with(s, ri, Some(&town));
     }
     let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
-    let tail = match &rec { Some(r) if r.bldgArea.0 != 0.0 && !r.bldgArea.0.is_nan() => format!(" — {}k sf of {}", crate::fmt::number_to_string(round(r.bldgArea.0 / 1000.0)), class_noun(r.class.as_str())), _ => String::new() };
+    let tail = match &rec { Some(r) if r.bldgArea.0 != 0.0 && !r.bldgArea.0.is_nan() => format!(": {}k sf of {}", crate::fmt::number_to_string(round(r.bldgArea.0 / 1000.0)), class_noun(r.class.as_str())), _ => String::new() };
     let id = s.rivals[ri].id.clone();
     let text = format!("Opened {}{tail}", rec.as_ref().map_or(bbl.to_string(), |r| r.address.clone()));
     super::firmops::log_firm(s, &id, FirmMove::Open, text, Some(bbl), Some(cost));
     if let Some(r) = &rec {
         let stake = { let town = super::maturities::Town::new(s, p); super::firmdebt::stake_in(s, &town, r, firm_id) };
         if stake {
-            let text = format!("{} delivered {}. Vacant; new competing supply.", s.rivals[ri].name, r.address);
+            let text = format!("{} opened {}. It is vacant and will compete for tenants.", s.rivals[ri].name, r.address);
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("event").unwrap(), text, bbl: None, why: None, lease: None });
         }
     }
@@ -99,9 +99,9 @@ fn settle_merchant(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, m: &Me
     let Some(lender) = m.lender.clone().filter(|l| !l.is_empty()) else { return Some(worth) };
     if worth >= loan { return Some(worth); }
     let ask = super::streetloans::reo_ask(worth);
-    let who_name = who.map_or("a merchant builder".to_string(), |b| b.name.clone());
+    let who_name = who.map_or("a builder".to_string(), |b| b.name.clone());
     let who_id = format!("mb:{}", who.map_or(bbl.to_string(), |b| b.id.clone()));
-    super::rivaldebt::charge_lender_loss(s, &lender, max(0.0, loan - ask), Some(super::rivaldebt::Who { borrower: who_name, id: Some(who_id), bbl: Some(bbl.to_string()), cls: LossClass::Construction, how: Some("keys handed back".into()), why: None }));
+    super::rivaldebt::charge_lender_loss(s, &lender, max(0.0, loan - ask), Some(super::rivaldebt::Who { borrower: who_name, id: Some(who_id), bbl: Some(bbl.to_string()), cls: LossClass::Construction, how: Some("building handed back".into()), why: None }));
     {
         let t = s.econ.merchantTotals.as_mut().unwrap();
         t.handedBack = JsNum(t.handedBack.0 + 1.0);
@@ -119,7 +119,7 @@ fn settle_merchant(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, m: &Me
     }
     let money = super::demand::money;
     let head = match who { Some(b) => format!("{}, builder of the new {},", b.name, rec.address), None => format!("The builder of the new {}", rec.address) };
-    let text = format!("{head} handed back the keys at opening — {} owed vs {} value. {lender} is selling it at {}.", money(loan), money(worth), money(ask));
+    let text = format!("{head} handed it back to the lender at opening: {} owed, {} value. {lender} is selling it at {}.", money(loan), money(worth), money(ask));
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("warn").unwrap(), text, bbl: None, why: None, lease: None });
     Some(worth)
 }
@@ -178,7 +178,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let dom = super::devmonth::dominant_of(&cmix);
         let product = j.product.as_deref().filter(|k| crate::land::products::PRODUCTS.iter().any(|x| x.key == *k));
         s.built.set(&j.bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: None, mix: Some(cmix.clone()), bldgArea: j.sf, floors: j.floors, buildSpec: j.spec,
-            yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None });
+            yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None, net: j.net });
         let block = { let dm = super::demand::demand_model(p); dm.of_bbl_ix.get(&j.bbl).map(|&i| dm.of_bbl[i].1.clone()) };
         if let Some(b) = block { super::devmonth::nudge_block_demand(s, &b, min(3.0, 0.8 + j.sf.0 / 180_000.0)); }
         let party = if gl {
@@ -193,8 +193,11 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let g = if mine { s.groundLeases.as_mut().and_then(|g| g.get_mut(&j.bbl)) } else { s.cityGroundLeases.as_mut().and_then(|g| g.get_mut(&j.bbl)) };
             if let Some(g) = g { g.builtM = Some(s.month); g.sf = Some(j.sf); g.floors = Some(j.floors); g.r#use = TenantUse::from_js(dom); }
             if mine {
-                let text = format!("Ground lessee completed · {}: {} fl of {dom} ({} sf). Ground rent unchanged; building reverts with the land.",
-                    rec.address, crate::fmt::number_to_string(j.floors.0), crate::fmt::to_locale_string(round(j.sf.0)));
+                let text = format!("The tenant on your land has finished its building · {}: {} floor{} of {} ({} sf). The ground rent does not change; {}.",
+                    rec.address, crate::fmt::number_to_string(j.floors.0), if j.floors.0 == 1.0 { "" } else { "s" }, class_noun(dom), crate::fmt::to_locale_string(round(j.sf.0)),
+                    // groundlease.rs free_reversion: only a long lease hands the building over free
+                    if s.groundLeases.as_ref().and_then(|g| g.get(&j.bbl)).is_some_and(|g| (g.endM.0 - g.startM.0) / 12.0 + 1e-6 >= T::GROUND_TOWER_TERM_MIN) { "the building comes to you when the ground lease ends" }
+                    else { "when the ground lease ends you buy the building, or it is removed" });
                 s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: None, why: None, lease: None });
             }
         } else if let Some(f) = j.firmId.clone() {
@@ -212,7 +215,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 if j.sf.0 * share >= 0.015 * max(1.0, s.econ.stock.get(lead).map_or(0.0, |v| v.0)) && !walked {
                     let r = w / max(1.0, m.basis.0);
                     let vac = s.econ.cityVac.get(lead).map_or(0.0, |v| v.0);
-                    let text = format!("{} opened {} — {} sf of {lead} into {}% vacancy, worth {}% of what it cost to build{}", b.name, rec.address, crate::fmt::to_locale_string(round(j.sf.0)),
+                    let text = format!("{} opened {}: {} sf of {} into {}% vacancy, worth {}% of what it cost to build{}", b.name, rec.address, crate::fmt::to_locale_string(round(j.sf.0)), class_noun(lead),
                         crate::fmt::to_fixed(vac * 100.0, 1), crate::fmt::number_to_string(round(r * 100.0)), if r >= 1.15 { "." } else if r < 1.0 { " (loss)." } else { "." });
                     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js(if r >= 1.0 { "info" } else { "warn" }).unwrap(), text, bbl: Some(j.bbl.clone()), why: None, lease: None });
                 }
@@ -226,8 +229,8 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let tall = j.floors.0 >= 8.0 && !s.cityJobs.iter().flatten().any(|o| o.bbl != j.bbl && o.floors.0 > j.floors.0);
         if j.firmId.is_none() && !gl && (near || tall) {
             let label = rec.districtName.clone().unwrap_or_else(|| rec.district.clone());
-            let text = if near { format!("Delivered · {} · {} floors of {} · {label} (competes with yours).", rec.address, crate::fmt::number_to_string(j.floors.0), j.r#use) }
-                else { format!("Delivered · {} · {}-story {}, tallest completion in a while.", rec.address, crate::fmt::number_to_string(j.floors.0), j.r#use) };
+            let text = if near { format!("Delivered · {} · {} floor{} of {} · {label} (competes with yours).", rec.address, crate::fmt::number_to_string(j.floors.0), if j.floors.0 == 1.0 { "" } else { "s" }, class_noun(&j.r#use)) }
+                else { format!("Delivered · {} · {} floors of {}, the tallest to open in a while.", rec.address, crate::fmt::number_to_string(j.floors.0), class_noun(&j.r#use)) };
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: None, why: None, lease: None });
         }
     }

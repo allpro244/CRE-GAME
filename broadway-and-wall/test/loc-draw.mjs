@@ -1,12 +1,11 @@
 // THE NEXT CHEQUE SAYS HOW MUCH OF THE LINE IT DRAWS.
 //
 //   pnpm engine && node test/loc-draw.mjs
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels, bbls } = loadCity(0, E.normalizeParcels);
@@ -30,7 +29,6 @@ const check = (ok, msg) => {
 };
 
 console.log("\nLOC DRAW SPLIT\n");
-check(typeof E.locDrawFor === "function", "locDrawFor is exported");
 
 const allCash = E.locDrawFor(g, parcels, 250_000);
 check(allCash.cash === 250_000 && allCash.draw === 0 && allCash.short === 0,

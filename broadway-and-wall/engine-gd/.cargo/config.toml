@@ -1,0 +1,5 @@
+# The Windows engine uses the instructions of any PC the game's Godot runs on (SSE4.2, x86-64-v2: 2009 and later);
+# without this it is built for the first 64-bit PCs, where rounding a number down is a call to the C library. The
+# arithmetic is the same to the bit: nothing here joins or reorders operations.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Ctarget-cpu=x86-64-v2"]

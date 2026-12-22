@@ -36,7 +36,7 @@ fn amortize_at(s: &mut GameState, i: usize, at: &[usize]) {
             x.balance = JsNum(max(0.0, round(x.balance.0 - p)));
             if x.balance.0 <= 0.0 { paid.push(x.bbl.clone()); } else { term += x.balance.0; }
         }
-        for b in paid { l.retain(|k, _| k != b); }
+        for b in paid { l.remove(&b); }
     }
     let jd = job_debt_of(s, &id);
     let r = &mut s.rivals[i];
@@ -116,7 +116,7 @@ pub fn reprice_rows(s: &mut GameState, id: &str) -> Vec<usize> {
     let mut at = Vec::new();
     let Some(l) = s.cityLoans.as_mut() else { return at };
     for (k, (_, x)) in l.0.iter_mut().enumerate() {
-        if x.obligorId != id { continue; }
+        if !super::room::same_id(&x.obligorId, id) { continue; }
         at.push(k);
         let Some(p) = super::quote::product_by_id(x.product.as_deref().unwrap_or("harbor")) else { continue };
         if !p.floating { continue; }
@@ -213,7 +213,10 @@ pub(super) fn rival_money_in(s: &mut GameState, town: &super::maturities::Town, 
     r.markLand = Some(JsNum(mk.land_v));
     let id = r.id.clone();
     let rows = reprice_rows(s, &id);
-    let (interest, amort, by_row) = firmbills::monthly_service(s, &s.rivals[i]);
+    let (interest, amort, by_row) = {
+        let book = s.cityLoans.as_ref().map_or(&[][..], |l| &l.0);
+        firmbills::monthly_service_on(s, &s.rivals[i], &rows.iter().map(|&k| &book[k].1).collect::<Vec<_>>())
+    };
     let cash0 = s.rivals[i].cash.0;
     let on_deposit = if cash0 > 0.0 { firmbills::cash_interest_monthly(s, cash0) } else { 0.0 };
     let moved = round(mk.cash / 12.0 - interest - amort + on_deposit);

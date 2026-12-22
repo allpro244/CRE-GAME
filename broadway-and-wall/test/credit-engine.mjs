@@ -1,21 +1,37 @@
 import { readFileSync } from "node:fs";
-import {reviver} from "./rs-engine.mjs";
+import {parsed,replacer} from "./rs-engine.mjs";
 // Disposable fixture operations. Production wrappers return new states. Older
 // contract tests also exercise single steps and keep references into the state.
 import {qaEngine} from "./qa-engine.mjs";
 import {checkInvariants} from "./state-checks.mjs";
 
-export async function creditEngine(){
-  const E=await qaEngine();
+/** Write `next` into `into` and keep the objects a test already holds: a firm, a deed or a loan it picked before the
+ * step is the same object after it, as when the TypeScript engine edited the state in place. Rows are matched by id. */
+export function patch(into,next){
+  const id=x=>x&&typeof x==="object"?x.id??x.bbl??null:null;
+  const merge=(a,b)=>a&&b&&typeof a==="object"&&typeof b==="object"&&!ArrayBuffer.isView(a)&&!ArrayBuffer.isView(b)&&Array.isArray(a)===Array.isArray(b)?patch(a,b):b;
+  if(Array.isArray(into)){
+    const ids=into.map(id), keyed=ids.every(x=>x!=null)&&new Set(ids).size===ids.length;
+    const old=keyed?new Map(into.map((x,i)=>[ids[i],x])):null;
+    const rows=next.map((x,i)=>old?merge(old.get(id(x)),x):merge(into[i],x));
+    into.length=0; into.push(...rows);
+    return into;
+  }
+  for(const k of Object.keys(into)) if(!(k in next)) delete into[k];
+  for(const k of Object.keys(next)) into[k]=merge(into[k],next[k]);
+  return into;
+}
+
+export async function creditEngine(options){
+  const E=await qaEngine(options);
   const tables=readFileSync(new URL("../engine-rs/src/month/tables.rs",import.meta.url),"utf8");
   E.INCOME_TAX_RATE=Number(tables.match(/pub const INCOME_TAX_RATE: f64 = ([0-9.]+);/)?.[1]);
   if(!Number.isFinite(E.INCOME_TAX_RATE)) throw Error("missing income tax rate");
-  function sync(g){ E.touched(g); E.checkpoint(g); }
+  function sync(g){ E.touched(g); E.hold(g); }
   function step(g,name,key="",...args){
     sync(g);
-    const [next,v]=JSON.parse(E.rs.qa_step(name,key,JSON.stringify(args)),reviver);
-    for(const k of Object.keys(g)) if(!(k in next)) delete g[k];
-    Object.assign(g,next);
+    const [next,v]=parsed(E.rs.qa_step(name,key,JSON.stringify(args,replacer)));
+    patch(g,next);
     E.touched(g);
     return v;
   }
@@ -56,7 +72,7 @@ export async function creditEngine(){
     migrateSaveState:g=>{step(g,"loadSave");return g;},
     deployRamp:(g,r)=>{sync(g);return E.qaRead("deployRamp","",r);},
     packageCanClose:(g,p,r,bb,d)=>{sync(g);return E.qaRead("package","",r,bb,d);},
-    rivalCanClose:(g,p,r,rec,d)=>{sync(g);return E.qaRead("canClose",rec.bbl,r,d);},
+    rivalCanClose:(g,p,r,rec,price,_distress=false,bound=false)=>{sync(g);return E.qaRead("canClose",rec.bbl,r,price,bound);},
     mixesVehicles:(g,bb)=>{sync(g);return E.qaRead("mixes","",bb);},
     onFundBook:(g,b)=>{sync(g);return E.qaRead("onFund",b);},
     chungSlope:(n=1)=>E.qaRead("chungSlope","",n),
@@ -67,9 +83,15 @@ export async function creditEngine(){
     trailingReturn:r=>E.qaRead("returns","trailing",[r],r.record.cm)[0]??undefined,
     coreFlowFactors:rows=>new Map(E.qaRead("returns","factors",rows.map(x=>x.r),Math.max(...rows.map(x=>x.r.record.cm)),rows.map(x=>x.built)).map(([i,v])=>[rows[i].r,v])),
 
+    /** one draw on a random stream of `g` */
+    rng(g,channel="econ"){
+      const [u,rng,streams]=E.qaRead("draw",channel,g.seed,g.rng,g.streams);
+      g.rng=rng;if(streams) g.streams=streams;E.touched(g);
+      return u;
+    },
+
     livingRivals:g=>g.rivals.filter(r=>r.failedM==null),
     lenderByName:(g,name)=>g.lenders.find(l=>l.name===name),
-    productById:id=>E.PRODUCTS.find(p=>p.id===id),
     fundAdvanceCap:cap,
     fundAdvanceRoom:f=>Math.max(0,cap(f)-(f.gpAdvance??0)),
     gpInterestInFund:(f,nav)=>E.qaRead("gpClaim","",nav,f),
@@ -85,5 +107,5 @@ export async function creditEngine(){
     const run=E[name];
     E[name]=(g,...args)=>{E.touched(g);return run(g,...args);};
   }
-  return E;
+  return Object.assign(E,{sync,step});
 }

@@ -9,12 +9,11 @@
 //   2. a clean sale contract — it closes itself on its date, through the
 //      ledger, instead of asking for the same price twice;
 //   3. first looks with no buy box — the box the book implies is offered.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
@@ -52,7 +51,7 @@ console.log("balloons");
   h.loan = { product: "savings", principal: value * 0.4, balance: value * 0.4, ratePct: 6, amortYears: 30, monthlyPmt: 1000, maturityM: s.month + 10, startM: s.month - 50 };
   const it = E.attentionItems(s, parcels).find((x) => x.key.startsWith(`balloon:${a.bbl}`));
   ok(it && it.soft && it.key.endsWith(":rolls"), `a 40% LTV balloon that any desk renews is a soft notice (${it?.key})`);
-  ok(/Renews on its own/.test(it?.label ?? ""), `and says who renews it: "${(it?.label ?? "").slice(0, 110)}"`);
+  ok(/renews on its own/.test(it?.label ?? ""), `and says who renews it: "${(it?.label ?? "").slice(0, 110)}"`);
   const stop = E.stopRule(structuredClone(g), parcels);
   ok(!stop(s) || !stop(s).key.startsWith("balloon"), "it does not stop the clock");
   h.loan.balance = h.loan.principal = value * 1.4;

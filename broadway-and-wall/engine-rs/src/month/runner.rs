@@ -169,7 +169,18 @@ pub struct Ctx {
     /// the month is advanceMonth's (a Month click), so its prologue runs; a run of months ticks without one
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prologue: Option<bool>,
+    /// the number of a month played ahead: a guess, which `drop_guesses` stops between two entries
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<u64>,
+    /// the most cores the month may use (absent: as many as the PC gives, lanes.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lanes: Option<usize>,
 }
+
+/// Every month played ahead under this number or a lower one is wanted no more.
+static DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The guesses up to number `n` stop at their next entry: called from any thread, and not queued behind them.
+pub fn drop_guesses(n: u64) { DROPPED.fetch_max(n, std::sync::atomic::Ordering::Relaxed); }
 
 /// Where the runner stopped: the index of the TypeScript entry it met (None at the month's end).
 pub struct Stop { pub at: Option<usize> }
@@ -223,6 +234,7 @@ pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop,
     let mut i = from;
     let stop = loop {
         if i >= MONTH.len() { break None; }
+        if ctx.guess.is_some_and(|n| n <= DROPPED.load(std::sync::atomic::Ordering::Relaxed)) { return Err("dropped".into()); }
         let e = &MONTH[i];
         if e.kind == Kind::Ts { break Some(i); }
         if runs(s, ctx, e.when) {

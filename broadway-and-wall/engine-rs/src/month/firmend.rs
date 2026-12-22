@@ -216,6 +216,10 @@ pub struct Month {
     pub by_row: Vec<(String, f64)>, pub by: Vec<(String, f64, f64, f64)>,
 }
 
+fn pay_office(r: &mut Rival, ga_mo: f64) {
+    r.cash = JsNum(r.cash.0 - ga_mo);
+}
+
 /// tickRivals after the money block: the office (an empty one that cannot pay
 /// closes), and in January the race chart, the high-water mark and the tax.
 /// False when the firm wound up (the loop's `continue`).
@@ -228,19 +232,19 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
     let closes = r.bbls.is_empty() && r.debt.0 <= 0.0 && !(stress != 0.0 && !stress.is_nan()) && !(r.uncalled.map_or(0.0, |v| v.0) > 0.0) && r.cash.0 < ga_mo && !building;
     let m = s.month.0;
     let january = m > 0.0 && m % 12.0 == 0.0;
-    if !closes && !january { let r = &mut s.rivals[i]; r.cash = JsNum(r.cash.0 - ga_mo); return true; }
+    if !closes && !january { pay_office(&mut s.rivals[i], ga_mo); return true; }
     let c = r.clone();
     let mut r = std::mem::replace(&mut s.rivals[i], c);
     if closes {
         return_capital(s, &mut r, memo);
         r.failedM = Some(s.month);
         r.endReason = Some(RivalEndReason::WoundUp);
-        milestone(s, &mut r, "Closed its office: nothing on the book, no scheme under way, and not enough in the account to keep paying for it".into());
-        news(s, NewsItemKind::Event, format!("{} has wound up. Nothing on the book and no scheme under way; the partners closed the office.", r.name));
+        milestone(s, &mut r, "Closed its office: no buildings, no scheme under way, and not enough in the account to keep paying for it".into());
+        news(s, NewsItemKind::Event, format!("{} has wound up. No buildings and no scheme under way; the partners closed the office.", r.name));
         s.rivals[i] = r;
         return false;
     }
-    r.cash = JsNum(r.cash.0 - ga_mo);
+    pay_office(&mut r, ga_mo);
     if january {
         r.eqHist.get_or_insert_with(Vec::new).push((JsNum(m / 12.0), JsNum(round(mo.aum - r.debt.0 + r.cash.0))));
         let eq_now = mo.aum - r.debt.0 + r.cash.0;

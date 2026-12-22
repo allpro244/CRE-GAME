@@ -25,12 +25,11 @@
 // and every answer is asserted on each; the insult past ten per cent is
 // asserted by its exact rule on every one, with at least one listing where
 // it fires.
-import { assertFreshBundle } from "./fresh.mjs";
-assertFreshBundle();
+import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await import(join(HERE, ".engine.mjs"));
+const E = await fixtureEngine();
 const { makeCity } = await import(join(HERE, "..", "src", "citygen", "index.mjs"));
 
 function ok(label, cond) {
@@ -57,7 +56,8 @@ let g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySiz
 const overAt = (g) => {
   const over = [];
   for (const li of g.listings) {
-    if (li.halfBuilt || li.expiresM - 1 <= g.month) continue;
+    // (a listing in its last two months answers with its final: THE DEADLINE, below)
+    if (li.halfBuilt || li.expiresM - 1 <= g.month + 1) continue;
     const O = E.firmOffersOn(g, li.bbl).reduce((m, b) => Math.max(m, b.price), 0);
     const floor = E.sellerWalkAway(E.listingReserve(li), O > 0 ? O : null);
     if (floor > li.ask) over.push({ li, floor });
@@ -65,7 +65,7 @@ const overAt = (g) => {
   return over;
 };
 let over = overAt(g);
-const others = () => g.listings.some((l) => !l.halfBuilt && l.expiresM - 1 > g.month && !over.some((o) => o.li.bbl === l.bbl));
+const others = () => g.listings.some((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1 && !over.some((o) => o.li.bbl === l.bbl));
 for (let m = 0; m < 36 && !(over.length && others()); m++) {
   g = E.advanceMonth(g, parcels, bbls, {});
   g = { ...g, gameOver: null, cash: Math.max(g.cash, 2_500_000) };
@@ -132,7 +132,7 @@ for (const { li, floor } of over) {
 // THE DEADLINE. In its last month the seller's counter is its final, and it
 // takes any offer at or over its walk-away; past it the talks are over.
 {
-  const li = g.listings.find((l) => !l.halfBuilt && l.expiresM - 1 > g.month && !over.some((o) => o.li.bbl === l.bbl));
+  const li = g.listings.find((l) => !l.halfBuilt && l.expiresM - 1 > g.month + 1 && !over.some((o) => o.li.bbl === l.bbl));
   const T = li.expiresM - 1;
   const r = E.negotiate(g, parcels, li.bbl, Math.round(li.ask * 0.7));
   ok(`a talk opens with the listing's last month as the seller's deadline (T ${T})`, r.s.negs?.[E.negId(li.bbl, { k: "player" })]?.T === T);

@@ -1,0 +1,26 @@
+# t_petals: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Concrete d6cbb6 0.8 0
+Rim d8cfbd 0.8 0
+Column c4b8a2 0.85 0
+Shade 9c9180 0.9 0
+Soffit b3a792 0.9 0
+Deck 94897a 0.9 0 board
+Paving c9bfac 0.9 0 gravel
+Dark 35332f 0.6 0.2
+Glass wall exchange 3a4148
+Lobby wall exchange 3a4148
+Bronze 8a6a42 0.4 0.7
+Plant 64793f 0.95 0 leaf
+Leaf 7a8c4b 0.95 0 leaf
+CarPale cfccc4 0.35 0.2
+CarRed 96483a 0.35 0.2
+CarBlue 5a7389 0.35 0.2
+CarGold b79a5e 0.35 0.2
+CarGlass 2a2f33 0.2 0.2
+# Concrete that is shaded round
+Shell0 d6cbb6 0.8 0
+Shell1 d6cbb6 0.8 0
+# from afar: a stack of petals with its glass and shade, the ramp with its cars
+Stack 9d9485 0.8 0
+Ramp b3aa9c 0.8 0

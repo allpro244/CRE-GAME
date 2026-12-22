@@ -46,6 +46,10 @@ export function derive<T>(game: object, key: string, fn: () => T, deps: readonly
   return value;
 }
 
+/** The newest reading of each page that reads the city's lots in turns (ui/readInTurns.ts), shown dated until the next
+ *  is in. Only its figures: what it was read from may be a whole state. Opening a save clears it (state/store.ts): two
+ *  saves of one run have the same seed, and a month of one is not the other's. */
+export const lastReadings = new Map<string, { seed: number; month: number; got: unknown }>();
 
 // ---------- the derivations more than one screen reads ---------------------
 // One per game state for the whole UI: the top bar, Books, the Street and the
@@ -70,3 +74,18 @@ export const standingOf = (game: GameState, parcels: ParcelTable): Standing =>
  */
 export const ownerName = (game: GameState, parcels: ParcelTable, bbl: string): string | null =>
   ownerOf(game, bbl)?.name ?? holderOf(game, parcels, bbl)?.name ?? ownerAt(game, parcels, bbl)?.name ?? null;
+
+/** Is anyone in town not taking your call this month? */
+const anyoneCold = (game: GameState): boolean =>
+  derive(game, "anyoneCold", () => Object.values(game.holderRel ?? {}).some((r) => (r.coldUntilM ?? 0) > game.month), []);
+
+/**
+ * The private holder of a deed who will not sell to you, by name; null where the owner would. `ownerAt`'s `cold`
+ * (a firm and the city always take the call) without the owner's marked accounts, which cost 35 ms a deed in a big
+ * town: a table of listings asked 79 of them to open.
+ */
+export const coldOwner = (game: GameState, parcels: ParcelTable, bbl: string): string | null => {
+  if (!anyoneCold(game) || game.holdings[bbl] || ownerOf(game, bbl)) return null;
+  const h = holderOf(game, parcels, bbl);
+  return h && (game.holderRel?.[h.id]?.coldUntilM ?? 0) > game.month ? h.name : null;
+};

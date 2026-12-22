@@ -22,14 +22,13 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
       {rows.length === 0 ? (
         <div className="pf-fx-note">No lot near here has sold in the last {LAND_COMP_WINDOW_M / 12} years.</div>
       ) : (
-        <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Lot</th><th>Paid</th><th>$/sf</th><th>Lot size</th><th>Zoning</th><th>Sold</th><th>Demand</th><th>Away</th></tr></thead>
+        <div className="pf-comps-wrap"><table className="pf-comps-tab"><thead><tr><th>Lot</th><th>Paid</th><th>$/sf</th><th>Lot size</th><th>Sold</th><th>Demand</th><th>Away</th></tr></thead>
           <tbody>{rows.map((c) => (
             <tr key={c.bbl}>
               <td>{c.address}</td>
               <td className="mono">{usd(c.price)}{c.forced ? <em>forced sale</em> : c.offMarket ? <em>off-market</em> : null}</td>
               <td className="mono">${c.psf.toFixed(0)}</td>
               <td className="mono">{sf(Math.round(c.lotSf))}</td>
-              <td>{c.zone} · FAR {c.far.toFixed(1)}</td>
               <td>{monthLabel(c.soldM)}</td>
               <td className="mono">{c.demand}/100</td>
               <td className="mono">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>

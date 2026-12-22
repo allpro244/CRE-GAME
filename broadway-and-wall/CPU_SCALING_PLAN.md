@@ -38,10 +38,21 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 3: a late state profiled (the native month holds from year 5); broker remembered, households on FxHash | done, ~8% (report section 10) |
 | Round 4: city loans indexed by obligor (`holder_of`, `desk_sums`, `rows_of`), `bills_of`, `pow`/`exp`/`log` | done (report section 12) |
 | Round 5: owner of a deed looked up, not searched for; leaner key index; remembered bands and powers | done, about a quarter off an early month and a sixth off a late one (report section 13) |
-| Worker pool sized to the machine, first parallel step with its 1-vs-N proof: mapped (report section 11); first target the per-firm bids in `bid_round` (~21%, no draws) | next |
+| Round 6: the worker pool (`month/lanes.rs`), bids, reviews, desks, marks and the household sums shared out over it, 1 core = N by test | done, an early month 60% shorter than round 4's on 4 cores (report section 14) |
+| A new city's opening (the twelve years before the player and the opening market): the street search keeps what it read of a building until that building's roll changes, the firm reviews read each firm's room and reserve once | done, #1768 and the PR after it: Great City about 120 s to 13 s on a 4-core cloud machine, same state to the byte |
+| Round 7: work done twice inside a month: loans, plans and jobs by firm; a desk's sheet and its quotes; the land market; the household register, the tape's review and small firms' months on the lanes | done, a month at year 5 about 30% shorter than round 6's on 4 cores (report section 18) |
+| The page's side of a month: big fields of the state parsed when first read, the street's signs sent after the paint | done, a month played ahead lands in 55 to 82 ms instead of 185 to 251 (report section 19) |
+| A Year or Skip click starts from the months the engine played while the player read (up to its stop, 12 at most) | done (report section 20) |
+| No month ahead is played twice: each waits in the engine until it is on screen, and a third thread writes the texts | done (report section 21) |
+| Round 8, first part: what every height tried on a lot reads alike is worked out once a lot | done, a land price takes about half the time (report section 22) |
+| Round 8, second part: the firms' turn, the household register, the tape's review, the street's month and the city's growth read on all cores and write in order | done, the part one core plays alone about half as long (report section 23) |
+| The Windows engine's own allocator, and instructions of any PC Godot runs on | done, a month about 15% shorter (report section 24) |
+| Round 9: bids that ask only what settles them, the street's rolls, the household register, the firms' reviews and the land market with less work; lanes stay awake for the next batch | done, a month about a fifth shorter (report section 25) |
+| The Windows engine laid out by a recording of played months | tried and dropped: the compiler never got through one unit, so its gain was never timed (report section 26) |
+| What one core still plays alone is spread thin, the largest step 4% of the month | open: every firm's loans walked for one firm's (a change counter on the loan book), building records copied to be read |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
-| Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |
+| Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |
 
 ## Measured on the owner's PC (9800X3D, RTX 5070 Ti; bench.ps1, 2026-12-17; before PR #1528's fixes)
 

@@ -1,0 +1,11 @@
+# Godot, Windows builds and speed
+
+- **The desktop app is the game; Godot 4 draws the city** from Blender assets, with the React panels on top in a web view (godot_wry), talking through `src/godot/bridge.ts`. Godot code, kits and tools: `broadway-and-wall/prototypes/street-block/` (`SWAP_PLAN.md`, `tools/release.sh`, `RELEASE_CHECK.md`). No other engine (Unreal removed, Bevy unused).
+- **The browser build is retired** (owner, 2026-12-17): no committed `playable/`, no browser map view, no `?ui=next`. The old map's last state is the branch `claude/browser-map-final`. What is left in `src/map/` is what the desktop reads: data helpers for the Godot bridge and `src/map/real/` (RealCity), which builds the models of the property file's and Build desk's 3D views (`src/ui/panels/viewerCity.ts`); do not polish its city drawing. `src/godot/` must not need `src/map/real`. Catalogue and Build desk decisions still carry over to Godot.
+- **Check the machine first.** "On my PC", "my graphics card", Windows: a cloud container can't do it. Say so in the first reply. The PC benchmark exists: `broadway-and-wall/prototypes/street-block/BENCH.md`.
+- **Godot in the cloud is for "does it work", never "how fast"** (software rendering, ~0.5 fps). Smallest town, one or two short runs (`tools/bootstrap.sh`, then `tools/godot-web.mjs`).
+- **Every PC, average to powerful:** same game, only faster or slower. A month is byte-identical on any core count; graphics scale, the simulation never does. Before engine, month, app or graphics work: `broadway-and-wall/CPU_SCALING_PLAN.md`.
+- **Reuse unchanged Windows engine builds.** Keep automatic Windows releases after merges. UI, facade and asset edits should reuse a verified cached native DLL when engine inputs match. Keep the input list in package-engine-gd.sh current, including files Rust embeds from outside the crates. Rebuild on missing or mismatched inputs or outputs. Reserve FULL=1 for deliberate clean builds. Never skip packaging the updated UI and Godot content.
+- Before presenting a facade as final, thoughtfully detail it in Blender, integrate those parts in the game and inspect the result in Godot at close range and skyline scale. Label earlier images as studies.
+
+Facades and looks: `GRAPHICS.md` as well.

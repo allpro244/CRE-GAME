@@ -48,21 +48,21 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let guar = raw.guarantor_constrained == Some(true);
         let stab_c = raw.stab_constrained == Some(true);
         let model_c = raw.model_constrained == Some(true);
-        let binding = if guar { "your guarantee" } else if hold_capped { "their hold size" } else if stab_c { "stabilised plan" }
-            else if raw.dy_constrained { "debt yield" } else if model_c { "their risk model" } else if raw.dscr_constrained { "coverage" } else { "advance rate" };
+        let binding = if guar { "your net worth" } else if hold_capped { "this lender's limit on one loan" } else if stab_c { "value once let" }
+            else if raw.dy_constrained { "debt yield" } else if model_c { "this lender's risk model" } else if raw.dscr_constrained { "income" } else { "value" };
         let binding_why = {
             let mut parts: Vec<String> = Vec::new();
             let on_advance = !hold_capped && !stab_c && !raw.dy_constrained && !raw.dscr_constrained && !guar;
             if guar { if let Some(w) = raw.guarantor_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
             if model_c && !guar && !hold_capped {
-                parts.push(format!("{}'s own loss model on this building's income, in this town's market, lends {}% — under its {}% ceiling and its {}x coverage test",
+                parts.push(format!("{}'s risk model lends {}% of value on this building's income, below its {}% limit and its {}x coverage test",
                     pr.lender, crate::fmt::number_to_string(round((if value > 0.0 { principal / value } else { 0.0 }) * 100.0)),
                     crate::fmt::number_to_string(round((pr.max_ltv - 0.03) * 100.0)), fx(pr.min_dscr, 2)));
             }
             if on_advance { if let Some(w) = raw.advance_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
             if hair < 0.995 && raw.principal > 0.0 {
-                parts.push(format!("then the desk takes {}% off for the roll{}", crate::fmt::number_to_string(round((1.0 - hair) * 100.0)),
-                    hair_why.as_ref().filter(|w| !w.is_empty()).map_or(String::new(), |w| format!(": {w}"))));
+                parts.push(format!("{}% less{}", crate::fmt::number_to_string(round((1.0 - hair) * 100.0)),
+                    hair_why.as_ref().filter(|w| !w.is_empty()).map_or(" for the leases in place".into(), |w| format!(" because {w}"))));
             }
             if parts.is_empty() { None } else { Some(parts.join("; ")) }
         };
@@ -71,25 +71,28 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let cond_ok = pq::condition_ok(&pr, cond, spec);
         let available = if !open || !window { false } else if !cond_ok { false } else if pr.mezz || noop.is_some() { false }
             else if !qt::on_income(&pr) { dirt } else { !dirt && principal > 0.0 };
-        let why: Option<String> = if !open {
-            Some(format!("This desk won't look at you — {}. It recovers with clean payments; bridge money will still talk in the meantime.", credit::standing_label(crate::month::pricing::sponsor_standing(s).mark)))
-        } else if !window { Some("The securitization window is closed — nobody is buying the bonds until markets reopen. Nothing about this building will change that.".into()) }
-        else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "Life-company money does not lend on value-engineered buildings, however new." } else { "Life-company money wants a well-kept building. Renovate first." }.into()) }
-        else if pr.mezz { Some("Mezzanine sits behind a senior — use Place mezz on the refinance desk, do not replace the first lien.".into()) }
+        // what the lender lends on comes first: nothing the owner does to this building changes it
+        let kinds = !pr.classes.is_empty() && !klass.is_some_and(|k| pr.classes.split(',').any(|c| c == k));
+        let why: Option<String> = if pr.mezz { Some("This is a second loan behind your first one. Take it under Mezzanine loan.".into()) }
+        else if !qt::on_income(&pr) && !dirt { Some(if h.groundLeased == Some(true) { "Lends on vacant land only. This site earns ground rent, so use a lender for rented buildings." } else { "Lends on vacant land only." }.into()) }
+        else if qt::on_income(&pr) && dirt { Some("Lends on buildings with rent only. Vacant land needs a land loan.".into()) }
+        else if kinds { Some(format!("Lends on {} only.", pr.classes.split(',').map(pq::kind_word).collect::<Vec<_>>().join(", "))) }
+        else if !open {
+            Some(format!("This lender will not lend to you yet ({}). Payments on time repair it. Bridge lenders may still lend.", credit::standing_label(crate::month::pricing::sponsor_standing(s).mark)))
+        } else if !window { Some("This lender sells its loans as bonds, and nobody is buying bonds now. It lends again when that market reopens.".into()) }
+        else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "This lender does not lend on cheaply built buildings, however new." } else { "This lender wants a well-kept building. Renovate first." }.into()) }
         else if let Some(w) = noop.clone() { Some(w) }
         else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
             let lm = qt::loan_min(s, &pr);
-            Some(format!("Below their minimum check — {} doesn't underwrite anything under ${}M in this town.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
+            Some(format!("The loan would be too small. {} lends ${}M or more.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
         } else if hold_capped {
-            Some(format!("{} won't hold more than ${}M on one asset — that is their limit, not this building's. A building this size needs a balance-sheet lender, a conduit, or the debt split across desks.",
+            Some(format!("{} lends no more than ${}M on one building. Another lender may lend more.",
                 pr.lender, fx(pq::hold_max_of(s, &pr).unwrap_or(0.0) / 1e6, 0)))
         } else if let Some(c) = raw.conc_why.as_ref().filter(|c| !c.is_empty()) { Some(format!("{c}.")) }
-        else if let (Some(w), true) = (hair_why.as_ref().filter(|w| !w.is_empty()), hair < 0.95) { Some(format!("Proceeds cut {}% — {w}.", fx((1.0 - hair) * 100.0, 0))) }
-        else if !qt::on_income(&pr) && !dirt { Some(if h.groundLeased == Some(true) { "Land loans are for vacant land. This site has ground rent; use an income lender." } else { "Land loans are for vacant land. This site has a building." }.into()) }
-        else if qt::on_income(&pr) && dirt { Some("No income to underwrite — a vacant site only gets a land loan.".into()) }
+        else if let (Some(w), true) = (hair_why.as_ref().filter(|w| !w.is_empty()), hair < 0.95) { Some(format!("The loan is {}% smaller because {w}.", fx((1.0 - hair) * 100.0, 0))) }
         else if let Some((price, unwind)) = release {
-            Some(if unwind { format!("Pledged to your facility, which is at its 2-deed minimum: the proceeds repay the whole line ({}) and every deed in the pool comes free.", money(price)) }
-                else { format!("Pledged to your facility: the proceeds first pay its release, {} (allocated share plus the premium).", money(price)) })
+            Some(if unwind { format!("This building is pledged to your portfolio facility, which needs at least two. The new loan first repays the whole facility ({}) and frees both.", money(price)) }
+                else { format!("This building is pledged to your portfolio facility. The new loan first pays {} to release it.", money(price)) })
         } else { None };
         let c = card(pr.id);
         let g = |k: &str| c.get(k).cloned();
@@ -141,13 +144,13 @@ pub fn desk_advice(quotes: &[Value], need: f64, stabilised: bool) -> Option<Stri
     crate::month::firmops::js_sort_by(&mut by_most, |a, b| f(b, "maxProceeds") - f(a, "maxProceeds"));
     let most = by_most[0];
     let mut parts: Vec<String> = Vec::new();
-    if let Some(r) = reach { parts.push(format!("Cheapest money that {}: {} at {}% all in.", if need > 0.0 { "clears the payoff" } else { "will write it" }, st(r, "lender"), fx(f(r, "allInPct"), 2))); }
-    else if let Some(p0) = perm.first() { parts.push(format!("No permanent desk reaches {}; {} is the cheapest at {}% all in.", if need > 0.0 { "the payoff" } else { "it" }, st(p0, "lender"), fx(f(p0, "allInPct"), 2))); }
+    if let Some(r) = reach { parts.push(format!("Cheapest loan that {}: {} at {}%, fees included.", if need > 0.0 { "repays the old one" } else { "you can get" }, st(r, "lender"), fx(f(r, "allInPct"), 2))); }
+    else if let Some(p0) = perm.first() { parts.push(format!("No long-term loan {}. The cheapest is {} at {}%, fees included.", if need > 0.0 { "is large enough to repay the old one" } else { "is on offer" }, st(p0, "lender"), fx(f(p0, "allInPct"), 2))); }
     if let Some(r) = reach {
         if bridge(most) && stabilised && st(most, "id") != st(r, "id") {
             let extra = f(most, "maxProceeds") - f(r, "maxProceeds");
             let term = qt::product_by_id(&st(most, "id")).map_or(36.0, |p| p.term_m);
-            parts.push(format!("{} offers {} more — bridge money on a building that is already let, at {} points a year more for all of it, with a balloon in {} years.",
+            parts.push(format!("{} offers {} more, but it is a bridge loan: {} points a year more on the whole loan, all due in {} years.",
                 st(most, "lender"), pq::usd_m(extra), fx(f(most, "allInPct") - f(r, "allInPct"), 2), crate::fmt::number_to_string(round(term / 12.0))));
         }
     }
@@ -204,20 +207,20 @@ pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
     let n2 = crate::fmt::number_to_string;
     if let Some(a) = f.accelM {
         let left = max(0.0, 3.0 - (month - a.0));
-        return format!("ACCELERATED — the receiver sells the pool in {} month{} unless it is repaid or refinanced", n2(left), mo(left));
+        return format!("Called in: a receiver sells every pledged building in {} month{} unless you repay or refinance", n2(left), mo(left));
     }
     if let Some(nm) = f.noticedM {
         let left = 12.0 - (month - nm.0);
-        return format!("MATURITY CALLED — swept, {} month{} to refinance or pay it down", n2(left), mo(left));
+        return format!("Due now: {} month{} left to refinance or pay it down. The lender takes the cash flow until then", n2(left), mo(left));
     }
     let arrears = f.arrearsMs.map_or(0.0, |v| v.0);
     if arrears >= 3.0 {
         let left = 12.0 - arrears;
-        return format!("PAYMENT DEFAULT — swept, {} month{} to bring it current before they accelerate", n2(left), mo(left));
+        return format!("Payments missed: {} month{} left to catch up before the lender calls the whole loan. It takes the cash flow until then", n2(left), mo(left));
     }
-    if f.breachedSince.is_some() { return "COVENANT BREACH — every building swept into principal until the test passes".into(); }
-    if f.maturityM.0 - month <= 24.0 { return format!("matures {} — start refinancing", crate::month::econ::month_label(f.maturityM.0)); }
-    format!("{}x covered, {}% levered", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
+    if f.breachedSince.is_some() { return "Covenant broken: every building's cash flow pays the loan down until it passes again".into(); }
+    if f.maturityM.0 - month <= 24.0 { return format!("Due {}. Start refinancing", crate::month::econ::month_label(f.maturityM.0)); }
+    format!("Coverage {}x, loan {}% of value", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
 }
 
 /// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's

@@ -1,0 +1,11 @@
+# t_shards: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Ceramic d8d1c1 0.45 0
+Metal b9bfc2 0.4 0.55
+Glass wall harbor 3a4148
+SlotGlass wall exchange 3a4148
+Lobby wall exchange 3a4148
+RoofGlass 88a9b8 0.12 0.35 gravel
+Dark 2c2f32 0.5 0.4
+# further off: the blades of the crowns and the glass between them come to one tone
+Screen aba69b 0.5 0.1

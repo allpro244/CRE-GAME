@@ -19,7 +19,7 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 | Cars (done: 1790, 1791, 1793) | session_01BSvUYTkfSndcKCnoUAmnHU | claude/cars-steady | life.gd, traffic.gd, flow.gd, life_flow/life_car shaders, blender/car_*.py, life_kit.py | none |
 | One benchmark | session_01BSvUYTKEzBgCivPc4LCrMN | claude/one-benchmark | bench*.ts, bench.gd, bench.ps1, *.cmd in the package: one file to click, one results zip | none |
 | Facade review | session_01BSvUYTgrVdkyh8GENFm6SV | none (scratch copy) | findings and pictures only, no game files, no PR. Codex keeps the facade files until the owner picks from its plan | none |
-| Land value | session_01BSvUYUz5NfDP9t2ea1u2cc | claude/land-value | finding out how land is priced, toward removing FAR. Findings only, no game change | none |
+| Land value | session_01BSvUYUz5NfDP9t2ea1u2cc | claude/land-value | two approved fixes: opening land prices without the made-up start number, and one sum for contracts at signing and start. land/, creation/surveys_open.rs, the land queue in devfeas.rs, the start sum in devplan.rs. FAR, costs by height, row 9 and car parks stay findings only | none |
 | Ultra frame rate | session_01BSvUYR5vFGny43MQEE1qrg | claude/ultra-fps | atmosphere.gd, the quality levels in city.gd, lighting and post shaders. The look must not change | none |
 | Handmade Manhattan | session_01BSvUYUWUCb3ibAkaz2qhgR | claude/handmade-manhattan | src/citygen/, the Manhattan data, the map part of the New Game screen. A new drawn island at 12 to 15 thousand lots; existing towns unchanged to the byte | none |
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |

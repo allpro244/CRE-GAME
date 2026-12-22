@@ -1,4 +1,4 @@
-// SUCCESSION — what a firm does when its founders have gone (competitor rebuild step 9.12, corporate.ts).
+// SUCCESSION: what a firm does when its founders have gone (competitor rebuild step 9.12, corporate.rs).
 //   pnpm engine && node test/succession.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { readFileSync } from "node:fs";
@@ -18,9 +18,9 @@ const Y0 = E.START_YEAR;
 
 // The source: no sheet, no hash, no die.
 {
-  const src = readFileSync(join(HERE, "..", "src", "engine", "corporate.ts"), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join("\n");
-  ok("corporate.ts reads no old firm field", !/\.(sheet|profile|rules)\b/.test(src));
-  ok("corporate.ts draws nothing", !/\b(hash01|rng|rrange|hashNormal)\s*\(/.test(src));
+  const src = readFileSync(join(HERE, "..", "engine-rs", "src", "month", "corporate.rs"), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join("\n");
+  ok("corporate.rs reads no old firm field", !/\.(sheet|profile|rules)\b/.test(src));
+  ok("corporate.rs draws nothing", src.includes("fn succession(") && !/\b(hash01|rng|rrange|hash_normal|draw)\s*\(/.test(src));
 }
 
 /** A new game at a January ten years in, every firm's founders retired, the firm's chart set by `eqHist`. */
@@ -36,6 +36,7 @@ const retire = (g, r) => { for (const p of r.mind.people) p.born = Y0 + Math.flo
 /** A chart: equity `k` times today's ten years ago (k < 1 grew, k > 1 shrank). */
 const chart = (g, r, k) => { r.eqHist = [[g.month / 12 - 10, Math.max(1, E.eqOf(r)) * k], [g.month / 12 - 5, Math.max(1, E.eqOf(r)) * k]]; };
 const capital = (r) => E.sourceOf(r);
+const familyFirm = (r) => capital(r) === "family_office";
 const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator", "merchant_builder"];
 
 {
@@ -49,7 +50,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
   ok("founders in their seats: no succession", live.every((r) => gone.has(r.id) || key(r) === before.get(r.id)), `${live.length - gone.size} firms`);
   ok("every firm whose founders have gone faced its case", live.every((r) => !gone.has(r.id) || [r.genM, r.runOffM, r.failedM, r.soldToM].includes(g.month)),
     `${gone.size} firms ten years in`);
-  const inst = live.find((r) => !gone.has(r.id) && ["core_open_end", "reit_listed", "pension_sma", "cross_border"].includes(capital(r)) && !E.familyFirm(r));
+  const inst = live.find((r) => !gone.has(r.id) && ["core_open_end", "reit_listed", "pension_sma", "cross_border"].includes(capital(r)) && !familyFirm(r));
   if (inst) {
     retire(g, inst);
     ok("the founders have gone", E.foundersGone(g, inst));
@@ -64,16 +65,16 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
 
 {
   // A sponsor with a record that beat the street, credit open: sold to an institution — where the trade gains
-  // (corporate.ts gainFromTrade: the institution's values for the deeds, less the costs, over the sponsor's own keep
+  // (corporate.rs gain_from_trade: the institution's values for the deeds, less the costs, over the sponsor's own keep
   // values). Since #1105 a street building ages with the clock (value.ts unrecordedCondIdx), and this fixture jumps a
   // new game ten years with no work on record: measured, every sponsor's deeds read ten years worn and no pension
   // values them above the sponsor's keep (Ockenden Realty: $6.5M against $17.4M), so none is sold. The sponsor with
   // a gain is taken where there is one; where there is none the check is that none is sold.
   const g = setup();
   g.econ.creditIdx = 1.1;
-  const cands = E.livingRivals(g).filter((x) => SPONSOR.includes(capital(x)) && !E.familyFirm(x) && !x.stressMs && E.eqOf(x) > 0)
+  const cands = E.livingRivals(g).filter((x) => SPONSOR.includes(capital(x)) && !familyFirm(x) && !x.stressMs && E.eqOf(x) > 0)
     .sort((a, b) => E.eqOf(a) - E.eqOf(b));
-  const gains = (x) => E.gainFromTrade(g, parcels, x, E.institutionFor(g, x).inst);
+  const gains = (x) => E.gainFromTrade(g, parcels, x);
   const r = cands.find(gains) ?? cands[0];
   if (r) {
     const gain = gains(r);
@@ -95,7 +96,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
   // A sponsor whose record lost money, credit shut: no sale, no raise; a merger at NAV, or a run-off.
   const g = setup();
   g.econ.creditIdx = 0.9;
-  const cands = E.livingRivals(g).filter((x) => SPONSOR.includes(capital(x)) && !E.familyFirm(x) && x.bbls.length);
+  const cands = E.livingRivals(g).filter((x) => SPONSOR.includes(capital(x)) && !familyFirm(x) && x.bbls.length);
   let merged = 0, ran = 0;
   for (const r of cands) {
     const into0 = new Map(E.livingRivals(g).map((x) => [x.id, E.eqOf(x)]));
@@ -122,7 +123,7 @@ const SPONSOR = ["value_add_fund", "opportunity_fund", "land_fund", "syndicator"
 {
   // Heirs: keep a family firm that matched the street, sell up one that did not.
   const g = setup();
-  const fams = E.livingRivals(g).filter((x) => E.familyFirm(x) || ["private_operator", "developer_owner"].includes(capital(x)));
+  const fams = E.livingRivals(g).filter((x) => familyFirm(x) || ["private_operator", "developer_owner"].includes(capital(x)));
   if (fams.length >= 2) {
     const [a, b] = fams;
     chart(g, a, 0.05); chart(g, b, 40);

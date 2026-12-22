@@ -1,6 +1,6 @@
 // A FIRM PAYS THE TAX WHAT IT IS PAYS; A PRIVATE HOLDER PAYS AT ITS CLOSING
-// (the competitor rebuild, step 5 PR11; holderFloor.ts, rivals.ts gainsTaxOn,
-// streetLoans.ts ownerCloses).
+// (the competitor rebuild, step 5 PR11; holderfloor.rs, seller.rs gains_tax_on,
+// streetloans.rs owner_closes).
 //
 // A firm's gains tax was a flat 25% of the price over its share of the book,
 // whoever it was, and a private holder's sale paid none. Checked here, against
@@ -24,6 +24,7 @@
 //
 //   pnpm engine && node test/firm-tax.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
+import { observe } from "./journal.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,14 @@ let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const usd = (x) => `$${Math.round(x).toLocaleString("en-US")}`;
 const clone = (x) => JSON.parse(JSON.stringify(x));
+
+// ------------------------------------------------------------- the town
+process.env.BW_SIZE = "town";
+const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
+let g = E.firstListings(E.newGame(4242, parcels, 60_000_000), parcels, bbls);
+for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+E.sync(g);
+const isBuilding = (s, b) => { const rec = E.resolveRec(parcels, s, b); return !!rec && rec.class !== "land" && rec.bldgArea > 0; };
 
 // ------------------------------------------------------------- 1. statuses
 {
@@ -46,7 +55,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   };
   const wrong = Object.entries(want).filter(([c, st]) => !E.capitalRow(c) || E.capitalTaxStatus(c) !== st);
   check(wrong.length === 0, `each of the ${Object.keys(want).length} kinds of money maps to its tax entity${wrong.length ? ` (wrong: ${wrong.map(([c]) => c).join(", ")})` : ""}`);
-  const r = { capital: E.legacySource({ style: "core", name: "Harbor Realty" }), name: "Harbor Realty" };
+  const r = { capital: "core_open_end", name: "Harbor Realty" };
   check(E.firmTaxStatus(r) === "reit" && E.firmTaxStatus({ capital: E.institutionSource("Harbor Mutual Life") }) === "exempt"
     && E.firmTaxStatus({ ...r, mind: { capital: "private_operator" } }) === "individual",
     "a firm reads its mind's kind of money, else the kind it was founded as (an insurer's name is a separate account)");
@@ -55,13 +64,6 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   check(zero && Math.abs(est.a1 - 0.288) < 1e-12 && Math.abs(est.a2 - 0.238) < 1e-12,
     "a pension, a REIT and a partnership owe nothing at the entity; an estate's gain is taxed at people's rates (§641, §1411(a)(2))");
 }
-
-// ------------------------------------------------------------- the town
-process.env.BW_SIZE = "town";
-const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-let g = E.firstListings(E.newGame(4242, parcels, 60_000_000), parcels, bbls);
-for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-const isBuilding = (s, b) => { const rec = E.resolveRec(parcels, s, b); return !!rec && rec.class !== "land" && rec.bldgArea > 0; };
 
 // ------------------------------------------------------------- 2. the firm's law, by hand
 const firm = (g.rivals ?? []).find((r) => r.failedM === undefined && (r.basis ?? 0) > 0 && r.bbls.some((b) => isBuilding(g, b)));
@@ -78,7 +80,7 @@ if (firm) {
     const sale = E.lastSale(s, bbl);
     const fromM = sale ? sale.m : (firm.mind?.foundedM ?? firm.bornM ?? 0);
     const years = Math.max(0, (s.month - fromM) / 12);
-    const D = E.depreciableBasis(rec, s.econ, cost, P) * Math.min(1, years / E.deprLifeYrs(rec.class));
+    const D = E.depreciableBasis(s, rec, cost, P) * Math.min(1, years / E.deprLifeYrs(rec.class));
     const G = P * (1 - c) - (cost - D);
     return { tax: Math.round(a1 * Math.min(G, D) + a2 * Math.max(0, G - D)), D, G };
   };
@@ -132,10 +134,7 @@ if (firm) {
     r.mind = { ...r.mind, capital: "private_operator" };
     const want = E.gainsTaxOn(s, r, bbl, rec, P);
     const t0 = r.taxPaid ?? 0, basis0 = r.basis;
-    E.moneyProbe.on = true; E.moneyProbe.legs = [];
-    E.firmSells(s, r, bbl, P, "x:market", rec);
-    const legs = E.moneyProbe.legs.filter((l) => l.s === s && l.a === `rival:${r.id}` && l.cat === "tax" && l.cp === "x:tax");
-    E.moneyProbe.on = false; E.moneyProbe.legs = [];
+    const legs = observe(E, "firm", () => E.firmSells(s, r, bbl, P, "x:market")).legs.filter((l) => l.a === `rival:${r.id}` && l.cat === "tax" && l.cp === "x:tax");
     check(want > 0 && (r.taxPaid ?? 0) - t0 === want, `firmSells charges what gainsTaxOn read: ${usd((r.taxPaid ?? 0) - t0)} against ${usd(want)}`);
     check(legs.length === 1 && legs[0].d === -want, `...and books it to x:tax (${legs.map((l) => usd(-l.d)).join(", ") || "no leg"})`);
     check(r.basis === Math.max(0, Math.round(basis0 - cost)) && !r.bbls.includes(bbl), "the building's share of the book leaves with the deed");
@@ -146,17 +145,15 @@ if (firm) {
 {
   const holderOfDeed = (s, b) => E.register(s, parcels).find((h) => h.id === s.streetDeedHolder?.[b]);
   const deeds = Object.keys(g.streetDeedHolder ?? {}).filter((b) => isBuilding(g, b) && !E.ownerOf(g, b) && !g.holdings[b]);
-  const pick = (st) => deeds.filter((b) => { const h = holderOfDeed(g, b); return h && E.taxStatusOf(h) === st; });
+  const status = new Map(E.register(g).map((h) => [h.id, E.taxStatusOf(h)]));
+  const pick = (st) => deeds.filter((b) => status.get(g.streetDeedHolder[b]) === st);
   const close = (s, b, P) => {
     const id = s.streetDeedHolder[b];
     const cash0 = s.holderCash?.[id] ?? 0;
     const loan = s.streetLoans?.[b];
     const costs = E.streetSaleCost(P, s);
     const payoff = loan ? Math.min(loan.balance, P - costs) : 0;
-    E.moneyProbe.on = true; E.moneyProbe.legs = [];
-    E.ownerSells(s, parcels, b, P, "player");
-    const legs = E.moneyProbe.legs.filter((l) => l.s === s && l.a === `holder:${id}` && l.cat === "tax");
-    E.moneyProbe.on = false; E.moneyProbe.legs = [];
+    const legs = observe(E, "holder", () => E.ownerSells(s, parcels, b, P)).legs.filter((l) => l.a === `holder:${id}` && l.cat === "tax");
     return { paid: Math.round(cash0 + P - costs - payoff) - (s.holderCash[id] ?? 0), legs };
   };
 
@@ -212,13 +209,12 @@ if (firm) {
     for (const b of pick("individual").concat(pick("corporate"))) {
       const s = clone(g);
       const rec = E.resolveRec(parcels, s, b), h = holderOfDeed(s, b);
-      const hv = E.holderView(s, rec, b, h?.id);
-      if (!hv) continue;
+      if (!h) continue;
       s.listings = [{ bbl: deeds.find((x) => x !== b), ask: 1e12, listedM: s.month, expiresM: s.month + 6 }];
-      const f = E.holderFloor(s, parcels, h, rec, b, hv.view, hv.value);
+      const f = E.holderFloor(s, h, b);
       if (f?.route !== "exchange") continue;
       const bare = { ...s, listings: [] };
-      const P = Math.round(hv.value * 1.5);
+      const P = Math.round(f.value * 1.5);
       if (!(E.holderSaleTax(bare, parcels, h, rec, b, P).tax > 0)) continue;
       found = { s, b, h, P, untaxed: E.holderSaleTax(bare, parcels, h, rec, b, P).tax, t: E.holderSaleTax(s, parcels, h, rec, b, P) };
       break;

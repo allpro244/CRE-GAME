@@ -1,11 +1,54 @@
 //! The month's state as the page takes it (state/mod.rs text_with_cuts): its big fields marked off, and the rest of its
 //! text the same, byte for byte, as `state_held` writes it (letters outside ASCII as \uXXXX). On every saved game in
-//! regress/.
+//! regress/. And a month played ahead (month/runner.rs `Ctx.guess`): the month itself, or nothing where it was dropped.
 //!
 //!   cargo test --release --features typed-state --test state_text
 #![cfg(feature = "typed-state")]
 
 use std::io::Read;
+
+fn gz(name: &str) -> String {
+    let f = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress").join(name);
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(std::fs::File::open(&f).unwrap()).read_to_string(&mut text).unwrap();
+    text
+}
+
+/// A month played ahead is the month, whatever its number and however few cores it is given. Dropped, it leaves nothing
+/// held, and what waits for the other thread as it was. Two states wait at most: a new month ahead takes both places.
+#[cfg_attr(test, test)]
+fn a_month_ahead_is_the_month_or_nothing() {
+    use engine_rs::month as m;
+    let run = |how: &str| engine_rs::month_run_held(how, 0);
+    assert!(!engine_rs::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
+    assert!(!engine_rs::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&gz("conserve-550991-m060.state.json.gz")), "");
+    m::lend("start").unwrap();
+    let r = run(r#"{"prologue":true}"#);
+    assert!(r.starts_with(r#"{"at":null,"cut":"#), "{r}");
+    let month = engine_rs::state_held();
+    for how in [r#"{"prologue":true,"guess":7}"#, r#"{"prologue":true,"guess":7,"lanes":1}"#, r#"{"prologue":true,"guess":7,"lanes":3}"#] {
+        m::copy_passed("start").unwrap();
+        // the page asks what would stop a turn from here before it has the month played: that reads, and moves nothing
+        assert!(engine_rs::iface_call("stopRuleData", "[null]", true).contains("swansBefore"));
+        let r = run(how);
+        assert!(r.starts_with(r#"{"at":null"#), "{r}");
+        assert!(engine_rs::state_held() == month, "{how}: another month");
+    }
+    m::lend_on("next").unwrap();
+    m::runner::drop_guesses(7);
+    let r = run(r#"{"guess":7}"#);
+    assert!(r.starts_with("error: dropped"), "{r}");
+    assert!(m::held_json().is_err(), "a dropped month is held");
+    m::copy_passed("start").unwrap();
+    m::take_passed("next").unwrap();
+    assert!(engine_rs::state_held() == month, "the state that waited moved");
+    assert!(m::take_passed("next").is_err(), "a state is taken once");
+    assert!(run(r#"{"guess":8}"#).starts_with(r#"{"at":null"#), "a later month is not dropped");
+    m::lend_on("further").unwrap();
+    m::lend("another").unwrap();
+    assert!(m::take_passed("further").is_err() && m::take_passed("start").is_err() && m::take_passed("another").is_ok());
+}
 
 #[cfg_attr(test, test)]
 fn a_marked_off_state_is_the_same_text() {
@@ -15,9 +58,7 @@ fn a_marked_off_state_is_the_same_text() {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         if !name.ends_with(".state.json.gz") { continue; }
         games += 1;
-        let mut text = String::new();
-        flate2::read::GzDecoder::new(std::fs::File::open(&f).unwrap()).read_to_string(&mut text).unwrap();
-        assert_eq!(engine_rs::state_hold(&text), "", "{name}");
+        assert_eq!(engine_rs::state_hold(&gz(&name)), "", "{name}");
         let whole = engine_rs::state_held();
         let mut plain = String::with_capacity(whole.len());
         for c in whole.chars() {

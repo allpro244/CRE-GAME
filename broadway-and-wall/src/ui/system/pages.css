@@ -99,6 +99,7 @@
 .app .start-runs-tbl td { border-bottom-color: var(--start-rule); }
 .app .start-runs-town { font-family: var(--font-display); }
 .app .start-wait-line { color: var(--start-dim); }
+.app .start-rise-row i { color: var(--start-dim); }
 .app .start-bar span { background: #d6a64a; }
 
 /* ---------- ceremony cards: delivery, year review, goal, exit, career ---------- */

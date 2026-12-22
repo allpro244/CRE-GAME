@@ -148,7 +148,9 @@ func _work(wait := false) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 		if not _plan.loops.is_empty():
-			_group = WorkerThreadPool.add_group_task(_plan.drive_loop, _plan.loops.size(), -1, true, "the cars' laps")
+			# one thread: a line of GDScript run for the first time by two threads at once can fail in one of them (a loop
+			# of cars then went missing, about one start in twenty)
+			_group = WorkerThreadPool.add_group_task(_plan.drive_loop, _plan.loops.size(), 1, true, "the cars' laps")
 	if _group >= 0:
 		if not wait and not WorkerThreadPool.is_group_task_completed(_group):
 			return

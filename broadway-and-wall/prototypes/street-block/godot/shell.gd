@@ -236,6 +236,9 @@ func _on_ipc(msg: String) -> void:
 func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 	if OS.is_stdout_verbose() or _flag("--ipc-log"):
 		print("PAGE> ", msg.left(160))
+	if raising and str(m.get("t", "")) not in NOT_OF_THE_TOWN:
+		_hold(msg, m)
+		return
 	match str(m.get("t", "")):
 		"deskClose":
 			_close_desk()
@@ -261,10 +264,15 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				walk_keys.clear()
 		"phase":
 			# the game's own start flow: the status text goes once play starts
-			var phase := str(m.get("phase", ""))
-			if phase == "playing":
+			if page_phase == "" and world == null: _load_ahead()
+			page_phase = str(m.get("phase", ""))
+			if page_phase == "playing":
 				status.text = ""
-			_rest_view(phase != "playing" and world == null)
+				if raising: _let_go()   # (the page waited a minute on a town that had stopped)
+				settle_of = 0
+				get_viewport().disable_3d = false
+				_open_on_town()
+			if not raising: _rest_view(page_phase != "playing" and world == null)
 		"clear":
 			_clear_city()
 			_rest_view(true)
@@ -336,9 +344,9 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			owned_status = m.get("status", {})   # --- buildings: {bbl: {listed, distress}}
 			_build_owned(owned_list)
 		"city":
-			var tc := Time.get_ticks_usec()
-			_apply_city(m["city"])
-			if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
+			_raise_city(m["city"])
+		"city-up?":
+			_say_when_up()
 		"bench-seg", "bench-cam", "bench-save", "bench-click", "bench-spots", "bench-view", "bench-part":
 			if pcb: pcb.handle(m)
 		"sky":
@@ -610,6 +618,7 @@ func _frame_work(delta: float) -> void:
 		_update_paused_city(Time.get_ticks_usec())
 	if ws_server: _ws_poll()     # DEV BRIDGE
 	eng.poll()
+	if raising or page_phase == "generating": _say_how_far()
 	_project(delta)
 	transit.visible = not walking and not captions_off
 	# the frame rate for the game's FPS readout, once a second
@@ -797,12 +806,120 @@ func _nearby_roof(eye: Vector3) -> float:
 	return 0.0
 
 
-func _apply_city(payload: Dictionary) -> void:
+# WHAT A TOWN READS FROM DISK, asked for on Godot's own loader threads while the start menu shows, so the town does not
+# stop for it. Asked and not collected, each file stays loaded until the town is up. A file
+# missing here is only read later, as it was before.
+const AHEAD_TEX := [
+	"asphalt_02", "bark_brown_02", "bark_platanus", "brick_floor_02", "brown_mud_leaves_01", "coast_sand_01",
+	"cobblestone_large_01", "concrete_floor_02", "concrete_pavement", "concrete_wall_008", "granite_tile",
+	"grass_ground", "gravel_ground_01", "herringbone_pavement", "painted_metal_shutter", "rectangular_paving",
+	"red_brick_03", "seaside_rock", "seaworn_stone_tiles", "square_concrete_pavers", "stone_pavers",
+	"weathered_planks"]
+const AHEAD_PROPS := ["exterior_aircon_unit", "fire_hydrant", "metal_trash_can", "street_lamp_01", "water_manhole_cover"]
+var ahead: Array = []
+
+func _load_ahead() -> void:
+	for dir in ["res://kit", "res://props/street_kit"]:
+		for f in DirAccess.get_files_at(dir):
+			if f.ends_with(".glb.import"): ahead.append(dir.path_join(f.trim_suffix(".import")))
+	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead.append("res://life/%s.glb" % f)
+	for f in AHEAD_PROPS: ahead.append("res://props/%s/%s.gltf" % [f, f])
+	for f in AHEAD_TEX:
+		for part in ["diff", "nor", "arm"]: ahead.append("res://tex/%s_%s.jpg" % [f, part])
+	# and the two big sets an earlier start kept in user://: the walls' texture arrays, the people and their clothes
+	for part in ["diff", "nor", "arm"]: ahead.append("%s_%s.res" % [preload("res://facades.gd").tex_kept()[0], part])
+	ahead.append_array(preload("res://people.gd").kept())
+	ahead = ahead.filter(func(f): return ResourceLoader.exists(f) and ResourceLoader.load_threaded_request(f) == OK)
+
+
+func _ahead_done() -> void:
+	for f in ahead: ResourceLoader.load_threaded_get(f)
+	ahead = []
+
+
+# A NEW GAME'S TOWN GOES UP BEHIND THE START SCREEN, a slice a frame (world.gd breathe), so the window answers, the
+# engine's answers reach the page and the page hears how far it has got. Nothing of it is drawn until it stands. What
+# the page says of the town meanwhile is kept, and heard in its order once it does. (A town sent again in play, a lot
+# split, is built in one call beside the old one, as it always was: two half-built towns would share the shaders' globals.)
+const SLICE_MS := 40.0
+const NOT_OF_THE_TOWN := ["eng", "eng-hello", "eng-reads", "eng-month", "eng-log", "ready", "phase", "ui", "typing", "toggleFullscreen", "display", "ptr"]
+var raising := false
+var rising: Node3D = null         # the world going up
+var held: Array = []              # [message, parsed]
+var page_phase := ""
+var told_ms := 0
+var settle_of := 0                # the blocks that were due again once the town stood
+var opening_shot := Vector3.INF   # where the camera flies once the player sees the town
+
+func _hold(msg: String, m: Dictionary) -> void:
+	if m.t == "city": held = held.filter(func(x): return x[1].t != "city")   # (only the last is wanted)
+	if m.t == "vacancy":
+		# the shopfronts not up yet are built with it (world.before_cells reads it too); the few that are, are due again.
+		# (Not the lots the game has changed: what the old building there hangs on the block is dealt as the block goes up.)
+		vacancy_items = m.get("items", [])
+		if is_instance_valid(rising) and rising.at in ["buildings", "last"]: rising.set_shop_vacancy(vacancy_items)
+	held.append([msg, m])
+
+
+func _raise_city(payload: Dictionary) -> void:
+	var tc := Time.get_ticks_usec()
+	raising = page_phase != "playing"
+	await _apply_city(payload, SLICE_MS if raising else 0.0)
+	_ahead_done()
+	if pcb: pcb.city_built((Time.get_ticks_usec() - tc) / 1000.0)
+	_let_go()
+	if page_phase == "playing" and not raising: _send({"t": "city-up"})
+
+
+func _let_go() -> void:
+	raising = false
+	get_viewport().disable_3d = false
+	var said := held
+	held = []
+	for x in said: _on_ipc_msg(x[0], x[1])   # (another town among them holds the rest again)
+
+
+# The page asks once it has told all it knows of the town: the answer goes when that is built and has been drawn.
+func _say_when_up() -> void:
+	if world:
+		get_viewport().disable_3d = page_phase != "playing"
+		settle_of = world.cells_due.size()
+		await world.settle(SLICE_MS)
+		settle_of = 0
+		get_viewport().disable_3d = false
+		for i in 2:   # (a run without a window draws nothing)
+			if DisplayServer.window_can_draw(): await RenderingServer.frame_post_draw
+			else: await get_tree().process_frame
+	_send({"t": "city-up"})
+
+
+func _say_how_far() -> void:
+	var now := Time.get_ticks_msec()
+	if now - told_ms < 100: return
+	told_ms = now
+	var m := {"t": "city-rising"}
+	if raising and is_instance_valid(rising): m["town"] = [rising.at, rising.raised[0], rising.raised[1]]
+	elif world and settle_of > 0: m["town"] = ["changes", settle_of - world.cells_due.size(), settle_of]
+	var deal: int = eng.dealt()
+	if deal >= 0: m["deal"] = deal
+	if m.size() > 1: _send(m)
+
+
+func _open_on_town() -> void:
+	if opening_shot == Vector3.INF: return
+	_fly_to(opening_shot, 700.0, 0.0, 5.5)
+	opening_shot = Vector3.INF
+
+
+# slice: how many ms of it a frame (0: all in this call, as pictures and tools do)
+func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	# The page can restore fullscreen just before sending the first city.
 	_restore_webview_background()
 	_close_desk()
 	if world:
 		world.queue_free()
+		world = null
+		life = null
 	for l in district_labels + near_labels + badges + place_labels + civic_labels:
 		l.queue_free()
 	district_labels = []; near_labels = []; badges = []; place_labels = []; civic_labels = []
@@ -811,14 +928,18 @@ func _apply_city(payload: Dictionary) -> void:
 	proj_key = ""
 	resting = false   # (the look put on below gives the view its screen buffers back)
 	town_seen = true
-	get_viewport().disable_3d = false
+	get_viewport().disable_3d = slice > 0.0
 	# While TAA or FSR2 is on, Godot keeps every instance buffer it is given twice, for things that move. A town
 	# stands still, so its buffers are filled with both off. apply_tier below turns them back on, before any frame.
 	get_viewport().use_taa = false
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	world = preload("res://world.gd").new()
-	add_child(world)
-	world.build(payload)
+	rising = preload("res://world.gd").new()
+	rising.slice_ms = slice
+	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
+	add_child(rising)
+	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
+	await rising.build(payload)
+	world = rising
 	prop_mm = world.props
 	if not dyn_items.is_empty():
 		world.set_dyn(dyn_items)
@@ -826,15 +947,21 @@ func _apply_city(payload: Dictionary) -> void:
 		world.set_finishes(finish_items)
 	if not vacancy_items.is_empty():
 		world.set_shop_vacancy(vacancy_items)
-	_attach_life(payload)
+	await _attach_life(payload)
 	transit.set_network(C.get("transit", {}), life.traffic)
 	marks.set_parcels(C["parcels"])   # --- buildings: lot outlines
 	_rebuild_pick()
+	await world.breathe("picking")
 	_make_labels()
+	await world.breathe("labels")
 	# Match the station names to the street markers without moving the economic locations.
 	for label in place_labels:
 		if label.get_meta("kind") == "station":
 			label.position = transit.label_position(label.position)
+	world.slice_ms = 0.0
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	rising = null
+	get_viewport().disable_3d = false
 	if GRAPHICS.has(graphics) and int(GRAPHICS[graphics][0]) == tier: apply_graphics(graphics, graphics_overrides)
 	else: apply_tier(tier)
 	# a new town (not the same one grown): the camera starts over its most valuable building
@@ -856,7 +983,8 @@ func _apply_city(payload: Dictionary) -> void:
 			var ext: Array = C.get("source", {}).get("extent", [-800, -800, 800, 800])
 			focus = Vector3((float(ext[0]) + float(ext[2])) * 0.5, 0, -(float(ext[1]) + float(ext[3])) * 0.5)
 			dist = clampf(maxf(float(ext[2]) - float(ext[0]), float(ext[3]) - float(ext[1])) * 1.4, 1200.0, 6000.0)
-			_fly_to(Vector3(c.x, 0, -c.y), 700.0, 0.0, 5.5)
+			opening_shot = Vector3(c.x, 0, -c.y)
+			if slice <= 0.0 or page_phase == "playing": _open_on_town()
 	_select(-1)
 	_lot_cache = {}
 	_demand_insets.clear()
@@ -949,10 +1077,12 @@ func _clear_city() -> void:
 
 
 func _attach_life(payload: Dictionary) -> void:
-	life = preload("res://life.gd").new()
-	world.add_child(life)
+	life = null
+	var l := preload("res://life.gd").new()
+	world.add_child(l)
+	await l.build(payload)
+	life = l
 	_apply_pause.call_deferred()
-	life.build(payload)
 	life.set_signs(sign_by.values())
 	if not market.is_empty(): life.set_market(market)
 	life.set_dyn(dyn_items)

@@ -17,7 +17,7 @@ use crate::jsnum::{fixed, max, min, round, to_uint32};
 use crate::state::types::{EconDealsEntryItem, EconFlatBands, EconRentPathEntry, FlatRollLItem, GameState, LetRecord, ParcelRecord, WhyEventA};
 use crate::state::{JsMap, JsNum};
 use super::econ::turnover_yr;
-use super::{land, lanes, lots, value};
+use super::{heldviews, land, lanes, lots, value};
 use super::nation::draw;
 use super::rent;
 use super::stamps::street_cond_idx_at;
@@ -259,13 +259,13 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
     let keys: Vec<String> = s.econ.flatRolls.as_ref().unwrap().keys().map(String::from).collect();
     // each block as the market reads it, before the first book moves: the loop writes the flats' rolls, the deals and the
     // draws, and neither the grade, the market's rent nor the score reads any of them
-    struct Block { rec: ParcelRecord, cap: f64, grade: &'static str, mkt: f64, sc: f64 }
+    struct Block { rec: std::sync::Arc<ParcelRecord>, cap: f64, grade: &'static str, mkt: f64, sc: f64 }
     let blocks: Vec<Option<Block>> = {
         let st: &GameState = s;
         let mk = land::market_of(&st.econ);
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), std::cell::RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(parcels, st, &mut sn.borrow_mut(), b), keys.len(), 24, |_, recs, i| {
-            let rec = recs(&keys[i])?;
+            let rec = heldviews::standing_rec(st, &keys[i], || recs(&keys[i]))?;
             let cap = lots::use_rentable_sf(&rec, "multifamily");
             if !(cap > 0.0) { return None; }
             let grade = grade_with(st, &rec, first.get(rec.bbl.as_str()).copied());

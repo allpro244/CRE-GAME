@@ -32,7 +32,7 @@ use super::street;
 use super::tables as T;
 use super::tenantmkt::{self as tm, DealSide};
 use super::why::{pct, why, Ev};
-use super::{econ, flats, holding, lanes, lots, rent, tenant, value, why_econ};
+use super::{econ, flats, heldviews, holding, lanes, lots, rent, tenant, value, why_econ};
 
 type P = JsMap<ParcelRecord>;
 const COMM: [&str; 3] = ["office", "retail", "industrial"];
@@ -262,7 +262,7 @@ fn note_demand(s: &mut GameState, k: &str, sf: f64, heads: &[f64], mover: Option
 
 // ------------------------------------------------------------------ the street as a firm shopping it sees it (marketView)
 struct Bld {
-    bbl: String, rec: ParcelRecord, cond: &'static str, cond_idx: f64, care: f64, stressed: bool, pos: Option<[f64; 2]>,
+    bbl: String, rec: std::sync::Arc<ParcelRecord>, cond: &'static str, cond_idx: f64, care: f64, stressed: bool, pos: Option<[f64; 2]>,
     mkt: [Option<f64>; 3], sc: [Option<f64>; 3], cap: [Option<f64>; 3],
     /// minLettableSf by use, worked out once
     min: [f64; 3],
@@ -332,7 +332,7 @@ fn avail_of(b: &Bld, r: &StreetRoll, k: usize, m: f64) -> f64 { max(0.0, round(b
 fn exp_of(e: &Econ, k: &str, load: f64, term_m: f64) -> f64 { street::tenant_expense_psf_yr(street::lease_basis(k), load, term_m, e) }
 
 /// A street building as the month reads it, from its lot
-fn bld_of(s: &GameState, m: f64, owners: &HashMap<String, usize>, bbl: &str, rec: ParcelRecord) -> Bld {
+fn bld_of(s: &GameState, m: f64, owners: &HashMap<String, usize>, bbl: &str, rec: std::sync::Arc<ParcelRecord>) -> Bld {
     let cond = flats::grade_of(s, &rec);
     let owner = owners.get(bbl).copied();
     let cond_idx = if owner.is_some() { rent::initial_cond_idx(&rec, m, Some(cond)) } else { holding::cond_idx_for_grade(s, &rec, Some(cond)) };
@@ -368,9 +368,9 @@ impl<'p> View<'p> {
         let mut owners = HashMap::new();
         for (i, r) in s.rivals.iter().enumerate() { for b in &r.bbls { owners.insert(b.clone(), i); } }
         let rolls: Vec<String> = s.econ.streetRolls.as_ref().map_or(Vec::new(), |r| r.keys().map(|k| k.to_string()).collect());
-        let mut snap = lots::TownSnap::new(s, p);
+        let snap = lots::TownSnap::new(s, p);
         let market = crate::month::land::market_of(&s.econ);
-        let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p, &mut snap) };
+        let ctx = match ctx0 { Some(c) => c, None => locctx::loc_ctx(s, p) };
         let mut v = View { p, snap, market, m, owners, at: vec![None; rolls.len()], catches: Vec::new(), rolls, foot_tot: 0.0, loc_of: HashMap::new(), catch_mean: 0.0, loc_mean: 0.0,
             ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), asking: Default::default(),
             by_use: [None, None, None], shelf: None, player: [Vec::new(), Vec::new(), Vec::new()] };
@@ -383,7 +383,7 @@ impl<'p> View<'p> {
                 let (lp, snap) = (value::LandPx::new(&st.econ, v.market.as_ref()), RefCell::new(v.snap.clone()));
                 lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), rolls.len(), 12, |_, recs, i| {
                     let c = catch_in(&dm, st, tot, &rolls[i]);
-                    let b = recs(&rolls[i]).map(|rec| bld_of(st, m, owners, &rolls[i], rec));
+                    let b = heldviews::standing_rec(st, &rolls[i], || recs(&rolls[i])).map(|rec| bld_of(st, m, owners, &rolls[i], rec));
                     let cap = b.as_ref().and_then(|b| b.cap[1]).unwrap_or(0.0);
                     let l = b.as_ref().filter(|_| c.is_some() && cap > 0.0).map(|b| rent::location_rent_mult(&b.rec, &st.econ, Some("retail")));
                     (c, b, cap, l)
@@ -431,7 +431,7 @@ impl<'p> View<'p> {
     fn bld(&mut self, s: &GameState, ri: usize) -> Option<Rc<Bld>> {
         if let Some(b) = &self.at[ri] { return b.clone(); }
         let bbl = &self.rolls[ri];
-        let b = lots::resolve_rec(self.p, s, &mut self.snap, bbl).map(|rec| Rc::new(bld_of(s, self.m, &self.owners, bbl, rec)));
+        let b = lots::resolve_rec_shared(self.p, s, &self.snap, bbl).map(|rec| Rc::new(bld_of(s, self.m, &self.owners, bbl, rec)));
         self.at[ri] = Some(b.clone());
         b
     }

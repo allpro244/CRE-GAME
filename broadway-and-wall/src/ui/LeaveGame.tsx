@@ -13,8 +13,9 @@ export function useLeaveGame(): [leave: (then: () => void) => void, card: ReactN
   const auto = useStore((s) => s.autoSave);
   const slots = useStore((s) => s.slots);
   const [then, setThen] = useState<(() => void) | null>(null);
-  const at = live ? { seed: live.seed, month: live.month, over: !!live.gameOver, ironman: isIronman(live) } : auto;
-  const lost = !!at && !at.over && !slots.some((m) => m.seed === at.seed && m.month === at.month);
+  const at = live ? { seed: live.seed, month: live.month, cash: live.cash, over: !!live.gameOver, ironman: isIronman(live) } : auto;
+  // the cash too: a save from earlier this month does not hold what was bought since
+  const lost = !!at && !at.over && !slots.some((m) => m.seed === at.seed && m.month === at.month && m.cash === at.cash);
   const leave = (go: () => void) => { if (lost) setThen(() => go); else go(); };
   if (!then || !at) return [leave, null];
 

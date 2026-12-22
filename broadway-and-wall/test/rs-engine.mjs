@@ -17,7 +17,7 @@
 //
 // A function with no Rust answer throws `rs-engine: no Rust answer for <name>` (never a silent TypeScript fallback).
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -143,6 +143,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
   let at = dir;
   if (copy) { at = mkdtempSync(join(tmpdir(), "rs-engine-")); cpSync(dir, at, { recursive: true }); }
   const rs = createRequire(import.meta.url)(join(at, "engine_rs.js"));
+  if (copy) rmSync(at, { recursive: true, force: true });   // it is in memory now
   const specs = { ...EXTRA, ...wrapperSpecs() };
   const consts = { ...rustConstants(), ...sharedConstants() };
   let town = null;        // { parcels, adjacency }

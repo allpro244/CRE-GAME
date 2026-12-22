@@ -232,15 +232,7 @@ export function AlertModal() {
   });
   useEffect(() => {
     if (!stray) return;
-    const st = useStore.getState();
-    const g = st.game;
-    if (!g?.alerts) return;
-    const pass = g.alerts.filter((a) => !cardStays(g, a, st.alertsOff, st.mutedAlerts));
-    const keep = g.alerts.filter((a) => cardStays(g, a, st.alertsOff, st.mutedAlerts));
-    useStore.setState({
-      game: { ...g, alerts: keep },
-      toast: { text: pass.map((a) => a.title).join(" · "), kind: "ok", at: Date.now() },
-    });
+    useStore.getState().passAlerts((a) => { const st = useStore.getState(); return cardStays(st.game!, a, st.alertsOff, st.mutedAlerts); });
   }, [stray]);
   if (!awake || stray) return null;
   return <AlertBody />;
@@ -442,7 +434,7 @@ function AlertBody() {
               Mute {MUTE_LABEL[a.kind] ?? "these"}
             </button>
           )}
-          <button className={"btn" + (!goBooks && !goOwnBook && !goSale && !goBuilt && !bad ? " btn-buy" : "")} data-esc onClick={dismissAlert}>
+          <button className={"btn" + (!goBooks && !goOwnBook && !goSale && !goBuilt && !bad ? " btn-buy" : "")} data-esc onClick={() => dismissAlert()}>
             {(bad && !goBooks) || ground ? "OK" : goBooks || goOwnBook || goSale || goBuilt ? "Later" : "OK"}
           </button>
         </div>

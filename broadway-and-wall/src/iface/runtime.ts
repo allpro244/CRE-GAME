@@ -575,6 +575,8 @@ export interface NativeLane {
   town(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number): Promise<void>;
   held(): GameState | null;
   setHeld(s: GameState | null): void;
+  /** Moves every time another state is put on the lane, or taken for a month. */
+  revision(): number;
 }
 /**
  * AN ACTION ANSWERED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b): the async counterpart of rustAnswer for the
@@ -775,6 +777,9 @@ function noAnswer(name: string, spec: Spec, a: unknown[], why: string): unknown 
   throw new Error(`${name}: no engine answer (${why})`);
 }
 
+/** Whether `fn` hands back a bare state (a setter), with no place to say it was not answered. */
+export function isSetter(fn: unknown): boolean { return SPECS.get(fn as never)?.spec.ret === "state"; }
+
 /**
  * THE WRAPPER (src/iface/gen): the call answered by the installed engine (the typed WebAssembly build, synchronous),
  * else by the native engine's read cache, else no answer (`noAnswer`).
@@ -817,9 +822,14 @@ if (typeof window !== "undefined")
 export async function nativeResume(raw: GameState, call: NativeCall, lane: NativeLane):
   Promise<{ v: { ok: true; state: GameState } | { ok: false; reason: string } } | { why: string }> {
   try {
-    lane.setHeld(null);
-    const h = await call("state_hold", JSON.stringify(raw, replacer));
-    if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    // (a month begun meanwhile puts its own state on the lane, and the read below would hand that campaign back)
+    let mine: number;
+    do {
+      lane.setHeld(null);
+      mine = lane.revision();
+      const h = await call("state_hold", JSON.stringify(raw, replacer));
+      if (h) return { why: `hold: ${h.slice(0, 60)}` };
+    } while (lane.revision() !== mine);
     const got = await call("iface_call", "prepareSaveForResume", "[]", 0, true);
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
     const r = parseEngineJson(got.split("\u0001")[1]) as { ok: true; state: GameState } | { ok: false; reason: string };

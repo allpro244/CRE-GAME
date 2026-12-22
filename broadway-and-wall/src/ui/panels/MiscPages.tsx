@@ -5,7 +5,6 @@ import "@/ui/cleanup-leasing.css";
 import { BuyingPreset } from "@/ui/kit/InterfaceSwitch";
 import { useStore, rewindPrefix, renderScales, graphicsEffects } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import type { GameState } from "@/shared/engineTypes";
 import { usd } from "@/ui/format";
 import { soundOn, setSoundOn, play } from "@/ui/Sounds";
 import { pendingTerm, glossId, glossaryEntries } from "@/ui/Glossary";
@@ -227,10 +226,7 @@ export function SettingsPage() {
   const setGraphics = useStore((s) => s.setGraphics);
   const display = useStore((s) => s.display);
   const setDisplay = useStore((s) => s.setDisplay);
-  const flip = (patch: Partial<GameState>) => {
-    const st = useStore.getState();
-    useStore.setState({ game: { ...st.game!, ...patch } });
-  };
+  const flip = useStore((s) => s.changeGame);
   // "money" is the retired name of today's default (stopRule).
   const clockMode = !game.clockStops || game.clockStops === "money" ? "decisions" : game.clockStops;
   return (

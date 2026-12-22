@@ -48,6 +48,9 @@ pub fn owner_ask_psf(lp: &value::LandPx, rec: &ParcelRecord, s: &GameState) -> f
     lp.psf(rec) * belief * exp(0.15 * super::tenant::hash_normal(&rec.bbl))
 }
 
+/// The least a private owner takes for a vacant lot: what it believes its dirt is worth, to the thousand.
+pub fn lot_reserve(lp: &value::LandPx, rec: &ParcelRecord, s: &GameState) -> f64 { round(owner_ask_psf(lp, rec, s) * rec.lotArea.0 / 1000.0) * 1000.0 }
+
 /// rivals.ts landFundBid: the best a land fund on the street would pay to hold the lot (bankerHoldValue).
 pub fn land_fund_bid(s: &GameState, recs: room::Recs, mk: Option<&crate::land::market::Market>, rec: &ParcelRecord) -> f64 {
     let mut best = 0.0;
@@ -113,7 +116,7 @@ pub fn land_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if !(v > 0.0) { continue; }
             let ask = round(v / 1000.0) * 1000.0;
             let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0 })).expect("listing");
-            put_nums(&mut li, ask, st.month.0, st.month.0 + LISTING_TERM_M, Some(round(belief / 1000.0) * 1000.0));
+            put_nums(&mut li, ask, st.month.0, st.month.0 + LISTING_TERM_M, Some(lot_reserve(&lp, &rec, st)));
             puts.push(li);
         }
     }
@@ -964,7 +967,11 @@ fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, dis
         let fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
         let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": reason })).expect("listing");
         let month = st.month.0;
-        put_nums(&mut li, match &fl { Some(f) => max(ask, f.0), None => ask }, month, month + LISTING_TERM_M, Some(fl.as_ref().map_or(0.0, |f| f.0)));
+        // a holder's floor is a building's; a lot's is its owner's own belief, as on the land tape. With none the seller
+        // would take any bid in the listing's last month, which only a seller under duress does.
+        let lot = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
+        let least = match &fl { Some(f) => f.0, None if lot && !distress => lot_reserve(&lp, &rec, st), None => 0.0 };
+        put_nums(&mut li, max(ask, least), month, month + LISTING_TERM_M, Some(least));
         if distress { li.distress = Some(true); }
         if let Some(f) = &fl { li.holder = Some(f.1.clone()); }
         (li, fl.and_then(|f| f.2))

@@ -236,7 +236,8 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
     let c = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
     let bas = ht::holder_basis(s, lp, rec, bbl, h.since.0, Some(&h.id), value);
     let rates = ht::gain_rates(status, y);
-    let pen = match s.streetLoans.as_ref().and_then(|l| l.get(bbl)) { Some(note) if note.holderId == h.id => street_prepay_penalty(note, s.month.0, &s.econ), _ => 0.0 };
+    let note = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.holderId == h.id);
+    let pen = note.map_or(0.0, |x| street_prepay_penalty(x, s.month.0, &s.econ));
     let base = Floor {
         status, capital, k, r, c, b: bas.b, d: bas.d, ab: bas.ab, bought_m: bas.bought_m, years_held: bas.years_held, prepay: pen,
         tax_at_k: 0.0, t_def: 0.0, lambda_s: 0.0, lambda_d: 0.0, f_tax: 0.0, f_exch: None, exchange: false, estate: None, f: 0.0, route: "exempt",
@@ -257,8 +258,9 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         let (exclusion, rate) = ht::estate_tax_law(ht::year_of_month(exit_m), s);
         let taxable = max(0.0, sheet.assets - sheet.debt + sheet.cash);
         let st = s.holderLife.as_ref().and_then(|m| m.get(&h.id));
-        let tax = match st.and_then(|x| x.levy.as_ref()) {
-            Some(l) => l.taxUsd.0,
+        // once the executors have assessed the bill, what is left of it to pay
+        let tax = match st.filter(|x| x.levy.is_some()) {
+            Some(x) => hl::estate_tax_owed(x, s.month.0),
             None => ht::estate_tax_on(taxable, exit_m, s, st.and_then(|x| x.dsue).map_or(0.0, |v| v.0), 0.0).total,
         };
         let shortfall = max(0.0, tax - max(0.0, sheet.cash));
@@ -268,7 +270,12 @@ pub fn holder_floor(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         let hz = tape_hazard(s.comps.as_deref().unwrap_or(&[]), &classes, rec.class.as_str(), s.month.0);
         let months_to_sell = if hz > 0.0 { 1.0 / hz } else { T::ESTATE_EXTENSION_M };
         let rate_pct = ht::underpayment_rate_pct(s);
-        let carry = shortfall * rate_pct / 100.0 * months_to_sell / 12.0;
+        // Interest runs once on the unpaid bill (IRC §6601), so waiting on this building costs only the interest its own
+        // sale would stop. At the floor a sale nets the keep value, less the note, and while the due date lies ahead the
+        // wait ends there: the bill is paid then, whether or not the building has sold.
+        let pays = min(shortfall, max(0.0, k - note.map_or(0.0, |x| x.balance.0)));
+        let wait = if due_m > s.month.0 { min(months_to_sell, due_m - s.month.0) } else { months_to_sell };
+        let carry = pays * rate_pct / 100.0 * wait / 12.0;
         let f = (max(0.0, k - carry) + pen) / (1.0 - c);
         return Some(Floor {
             f_tax: f, f, route: "estate",

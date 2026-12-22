@@ -438,6 +438,13 @@ pub fn divorce_m_of(s: &GameState, h: &Holder, l: &Lives) -> Option<f64> {
 
 /// A balloon a holder has falling due (datedNeeds' `maturing`).
 pub struct Maturing { pub balance: f64, pub value: f64, pub maturity_m: f64, pub gap: Option<f64> }
+/// A dated sum with the interest run on it since it fell due.
+fn owed(n: &crate::state::types::DatedNeed, month: f64) -> f64 { n.usd.0 * (1.0 + n.ratePct.0 / 100.0 * max(0.0, month - n.sinceM.0) / 12.0) }
+/// What an estate still owes the treasury: its tax as assessed (holderevents.rs `levy_estate`), less what it has paid.
+pub fn estate_tax_owed(st: &crate::state::types::HolderLifeState, month: f64) -> f64 {
+    st.needs.iter().flatten().filter(|n| n.what == crate::state::types::DatedNeedWhat::EstateTax).fold(0.0, |a, n| a + owed(n, month))
+}
+
 /// holderLife.ts datedNeeds: what the holder owes on a date inside `horizon_m`, and the gap its balloons leave.
 pub fn dated_needs(s: &GameState, h: &Holder, horizon_m: f64, maturing: Option<&[Maturing]>) -> f64 {
     let mut usd = 0.0;
@@ -445,7 +452,7 @@ pub fn dated_needs(s: &GameState, h: &Holder, horizon_m: f64, maturing: Option<&
     if let Some(needs) = s.holderLife.as_ref().and_then(|m| m.get(&h.id)).and_then(|x| x.needs.as_ref()) {
         for n in needs {
             if n.dueM.0 - month > horizon_m && n.what == crate::state::types::DatedNeedWhat::Buyout { continue; }
-            usd += n.usd.0 * (1.0 + n.ratePct.0 / 100.0 * max(0.0, month - n.sinceM.0) / 12.0);
+            usd += owed(n, month);
         }
     }
     if let Some(mat) = maturing.filter(|m| !m.is_empty()) {

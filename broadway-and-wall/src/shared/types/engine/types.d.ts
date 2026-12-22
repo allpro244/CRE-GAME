@@ -1656,11 +1656,12 @@ export interface Listing {
      * THE SELLER'S RESERVATION: the least it takes, from its own situation —
      * a named firm's terms (propmarket.ts sellerTerms: the loan it must clear,
      * the tax a sale crystallises, what the building is worth to it to keep), a
-     * private holder's floor, a lender's recovery on its claim, 0 for a seller
-     * under duress. Every creator stamps it (step 5 P1; propmarket.ts
-     * listingReserve has no fallback); optional only for old saves, which
-     * save.ts migrateListingReserves stamps on load. Never shown; a bid under
-     * it does not close.
+     * private holder's floor, a lot owner's own belief of what its dirt is
+     * worth, a lender's recovery on its claim, 0 for a seller under duress.
+     * Every creator stamps it (step 5 P1; propmarket.ts listingReserve has no
+     * fallback); optional only for old saves, which save.ts
+     * migrateListingReserves stamps on load. Never shown; a bid under it does
+     * not close.
      */
     reserve?: number;
     /**

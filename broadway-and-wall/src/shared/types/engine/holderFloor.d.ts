@@ -321,11 +321,13 @@ export interface EstateRead {
     taxable: number;
     exclusion: number;
     rate: number;
+    /** what is left to pay once the bill is assessed, else the bill read ahead */
     tax: number;
     cash: number;
     shortfall: number;
     ratePct: number;
     monthsToSell: number;
+    /** the interest this building's own sale would stop, to the due date while that lies ahead: what the wait takes off K */
     carry: number;
 }
 /**

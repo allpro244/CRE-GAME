@@ -111,7 +111,7 @@ fn settle_merchant(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, m: &Me
         let mk = super::land::market_of(&s.econ); let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
         let reserve = super::holderbooks::reo_reserve(s, &lp, &rec, bbl, &lender, loan, worth, ask);
         let l: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": ask, "listedM": month.0, "expiresM": month.0 + 12.0, "distress": true, "receiverFor": lender,
-            "reason": "receiver", "loanBasis": min(worth, loan), "mark": round(worth), "reoBook": ask, "reoLoss": max(0.0, loan - ask), "reoShare": 1 })).unwrap();
+            "reason": "receiver", "loanBasis": min(worth, loan), "mark": round(worth), "reoBook": min(ask, loan), "reoLoss": max(0.0, loan - ask), "reoShare": 1 })).unwrap();
         // set, not through JSON: a NaN reserve (a jittered replay's) stays NaN, as TypeScript's object keeps it
         let mut l = l;
         l.reserve = Some(JsNum(reserve));

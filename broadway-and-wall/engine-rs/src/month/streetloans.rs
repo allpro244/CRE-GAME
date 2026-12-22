@@ -468,7 +468,8 @@ pub fn foreclose(s: &mut GameState, lp: &LandPx, mut x: StreetLoan, addr: &str, 
         let reserve = rec.map_or(0.0, |r| hb::reo_reserve(s, lp, r, &x.bbl, &x.lender, x.balance.0, x.value.0, ask));
         let l = json!({
             "bbl": x.bbl, "ask": ask, "listedM": month, "expiresM": month + 12.0, "distress": true, "receiverFor": x.lender, "reason": "receiver",
-            "loanBasis": min(x.value.0, x.balance.0), "mark": round(x.value.0), "reoBook": ask, "reoLoss": loss, "reoShare": sh, "reserve": reserve,
+            "loanBasis": min(x.value.0, x.balance.0), "mark": round(x.value.0), "reoBook": min(ask, x.balance.0), "reoLoss": loss, "reoShare": sh, "reserve": reserve,
+            "reoSurplus": { "claim": JsNum(x.balance.0), "owner": format!("holder:{}", x.holderId) },
         });
         let mut l: Listing = serde_json::from_value(l).expect("a receiver's listing");
         // (set as numbers: a NaN is JSON's null, which the listing keeps as TypeScript does)

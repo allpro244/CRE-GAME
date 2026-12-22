@@ -276,7 +276,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     li.reason = Some(ListingReason::Receiver);
     li.loanBasis = Some(JsNum(loan_basis));
     li.mark = Some(JsNum(round(deed_v)));
-    li.reoBook = Some(JsNum(ask));
+    li.reoBook = Some(JsNum(min(ask, max(0.0, owed))));
     li.reoLoss = Some(JsNum(max(0.0, owed - ask)));
     li.reoShare = Some(JsNum(held));
     li.reserve = Some(JsNum(reserve));

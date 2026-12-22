@@ -79,12 +79,20 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
         r.cash = JsNum(r.cash.0 + amt);
         return;
     }
+    if let Some(id) = to.strip_prefix("holder:") {
+        let cash = s.holderCash.get_or_insert_with(JsMap::new);
+        let was = cash.get(id).map_or(0.0, |v| v.0);
+        cash.set(id, JsNum(was + amt));
+        return;
+    }
     if let Some(name) = to.strip_prefix("bank:") {
         super::deadfirm::credit_lender_recovery(s, name, amt, crate::state::types::LossClass::Junior);
     }
 }
 
 /// lenders.ts settleReoSale: a desk's REO sale trues its charge-off up (a loss under the book, a recovery over it).
+/// The book is never over what the desk was owed: a building worth more than its debt can sell under its value and
+/// still repay the loan in full.
 pub fn settle_reo_sale(s: &mut GameState, bbl: &str, receiver_for: Option<&str>, reo_book: Option<f64>, reo_loss: Option<f64>, reo_share: Option<f64>, price: f64) {
     let Some(lender) = receiver_for.filter(|x| !x.is_empty()) else { return };
     let Some(book) = reo_book.filter(|b| *b > 0.0) else { return };

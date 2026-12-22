@@ -1147,10 +1147,10 @@ static func fine_reach(cam: Camera3D, size: Vector2, scale_3d: float) -> float:
 static func _alike(a: float, b: float) -> bool:
 	return a == b or absf(a-b) < 0.02*b
 
-func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
+func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float, share := 1.0) -> void:
 	var eye := cam.global_position
 	var vp := get_viewport()
-	var seen := fine_reach(cam, vp.get_visible_rect().size, vp.scaling_3d_scale) if fine_cut else INF
+	var seen := fine_reach(cam, vp.get_visible_rect().size, vp.scaling_3d_scale/share) if fine_cut else INF
 	var reach := thin_shadow_reach(cam, sun, vp.get_visible_rect().size, atlas) if thin_cut else INF
 	if _thin_at < 0:
 		var key := [eye, thin_boxes.size(), reach, seen]

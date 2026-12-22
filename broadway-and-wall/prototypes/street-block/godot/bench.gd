@@ -590,7 +590,7 @@ func _switch_on() -> void:
 	RenderingServer.gi_set_use_half_resolution(false)
 	for p in ["scaling_3d_mode", "scaling_3d_scale", "use_taa", "texture_mipmap_bias"]:   # (the mode first: it decides what the rest mean)
 		if view_was.has(p): s.get_viewport().set(p, view_was[p])
-	if not view_was.is_empty() and not _absent("fsr2detail"): RenderingServer.global_shader_parameter_set("pixel_share", 1.0)
+	if not view_was.is_empty() and not _absent("fsr2detail"): s._pixel_share(1.0)
 	view_was.clear()
 	for h in district_was: h[0].set_shader_parameter("district_mix", h[1])
 	district_was = []

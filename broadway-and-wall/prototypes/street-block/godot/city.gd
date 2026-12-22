@@ -559,7 +559,9 @@ func apply_tier(t: int) -> void:
 
 # The shaders leave out what is smaller than a pixel. Where the picture resolves finer than the pixels it draws, they
 # measure with this share of one (project.godot shader_globals); textures step down their levels as much later.
+var finer := 1.0   # that share now
 func _pixel_share(share: float) -> void:
+	finer = share
 	RenderingServer.global_shader_parameter_set("pixel_share",share)
 	if share < 1.0:
 		get_viewport().texture_mipmap_bias = log(share)/log(2.0)
@@ -690,7 +692,7 @@ var shadow_atlas := 4096
 func _shadow_step() -> void:
 	var w = get("world")
 	if w != null and w.has_method("step_thin_shadows"):
-		w.step_thin_shadows(cam, sun, float(shadow_atlas))
+		w.step_thin_shadows(cam, sun, float(shadow_atlas), finer)
 
 
 func _set_map_lighting_range(distance_m: float) -> void:

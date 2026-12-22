@@ -47,6 +47,8 @@
     "node test/city-job-slips.mjs",
     "node test/folded-lot-listing.mjs",
     "node test/household-rows.mjs",
+    "node test/small-ask-cut.mjs",
+    "node test/reo-reappraised.mjs",
     "node test/loanbook.mjs",
     "node test/min-lease-all.mjs",
     "node test/loc-pays-note.mjs",

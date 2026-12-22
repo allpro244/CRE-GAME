@@ -98,7 +98,7 @@ console.log("— (iii) money arrives: the cure retires the mezz, the senior stay
   check(Math.abs((b.borrowed ?? 0) + mezzBal) <= 1, `books borrowed ${K(b.borrowed ?? 0)} == -mezz ${K(mezzBal)}`);
   check((b.debtSvc ?? 0) <= seniorPmt + coupon + 0.01 * mezzBal + 2,
     `debt service is payments plus the point, not principal (${K(b.debtSvc ?? 0)} <= ${K(seniorPmt + coupon + 0.01 * mezzBal)})`);
-  check(g.news.some((n) => n.q === g.month && /Mezz retired/.test(n.text)), "news says the mezz was retired");
+  check(g.news.some((n) => n.q === g.month && /Mezzanine loan on .* repaid in full/.test(n.text)), "news says the mezzanine loan was repaid");
 }
 
 console.log("— (iv) a mezz that outlives its senior is still serviced, and still matures —");

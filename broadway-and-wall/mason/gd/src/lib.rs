@@ -26,7 +26,8 @@ fn num(v: &VarDictionary, k: &str, d: f64) -> f64 {
 }
 fn word(v: &VarDictionary, k: &str) -> String { v.get(k).and_then(|x| x.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default() }
 /// {key, w, d, floors, shape, ground, finish, roof, x, y, z, rot, quad: 4 corners (in place of x, y and rot), tone: Color,
-/// upto: metres (a building going up is drawn to here)}
+/// upto: metres (a building going up is drawn to here), parts: Vector2i (several of it, across and deep), mixed: bool (each
+/// in the next shape), yards: outlines in the town, planted once it stands}
 fn spec(v: &VarDictionary) -> Spec {
     let t = v.get("tone").and_then(|x| x.try_to::<Color>().ok()).unwrap_or(Color::WHITE);
     Spec {
@@ -42,6 +43,9 @@ fn spec(v: &VarDictionary) -> Spec {
             }),
             upto: num(v, "upto", f64::INFINITY),
         },
+        parts: v.get("parts").and_then(|p| p.try_to::<Vector2i>().ok()).map_or([1, 1], |p| [p.x.clamp(1, 4) as usize, p.y.clamp(1, 4) as usize]),
+        mixed: v.get("mixed").and_then(|m| m.try_to::<bool>().ok()).unwrap_or(false),
+        yards: v.get("yards").and_then(|y| y.try_to::<VarArray>().ok()).map_or(vec![], |y| y.iter_shared().filter_map(|p| p.try_to::<PackedVector2Array>().ok()).map(|p| ring(&p)).collect()),
     }
 }
 fn arrays(s: &Surface, glass: bool) -> VarArray {
@@ -64,6 +68,20 @@ fn arrays(s: &Surface, glass: bool) -> VarArray {
 fn seated(s: &mason::fit::Seat) -> VarDictionary {
     vdict! { "w" => s.w, "d" => s.d, "x" => s.x, "y" => s.y, "rot" => s.rot, "fill" => s.fill, "corner" => s.street[1] > 4.0,
         "quad" => &PackedVector2Array::from(s.quad.map(|p| Vector2::new(p[0] as f32, p[1] as f32))) }
+}
+
+impl BwMason {
+    fn on(&self, id: &str, footprint: &PackedVector2Array, site: &PackedVector2Array, seat: impl Fn(&[[f64; 2]], &[mason::fit::Front]) -> Option<mason::fit::Seat>) -> VarDictionary {
+        let own = ring(footprint);
+        let r: &[[f64; 2]] = if own.len() >= 3 { &own } else { self.lots.ring(id).unwrap_or(&[]) };
+        let fronts = if site.len() >= 3 { self.lots.fronts_of(&ring(site)) } else { self.lots.fronts(id) };
+        seat(r, &fronts).map_or_else(VarDictionary::new, |s| {
+            let mut v = seated(&s);
+            let rest: VarArray = mason::fit::rest(r, &s.quad, 16.0, 2.6).iter().map(|p| PackedVector2Array::from(p.iter().map(|q| Vector2::new(q[0] as f32, q[1] as f32)).collect::<Vec<_>>()).to_variant()).collect();
+            v.set("rest", &rest);
+            v
+        })
+    }
 }
 
 #[godot_api]
@@ -104,14 +122,24 @@ impl BwMason {
     /// Where a design stands on lot `id`, whose building may keep to `footprint` (its own ring if empty), `inset`
     /// metres in from its sides; `site` is the outline of a site put together from several lots, else empty. {w, d, x, y,
     /// rot, quad: the four corners it fills, fill: share of the footprint it covers, corner: a second street past its east
-    /// side}, or {} if none fits.
+    /// side, rest: outlines of what it leaves free of the footprint}, or {} if none fits.
     #[func]
     fn seat(&self, id: GString, footprint: PackedVector2Array, inset: f64, site: PackedVector2Array) -> VarDictionary {
-        let id = id.to_string();
-        let own = ring(&footprint);
-        let r: &[[f64; 2]] = if own.len() >= 3 { &own } else { self.lots.ring(&id).unwrap_or(&[]) };
-        let fronts = if site.len() >= 3 { self.lots.fronts_of(&ring(&site)) } else { self.lots.fronts(&id) };
-        mason::fit::seat(r, &fronts, inset).map_or_else(VarDictionary::new, |s| seated(&s))
+        self.on(&id.to_string(), &footprint, &site, |r, fronts| mason::fit::seat(r, fronts, inset))
+    }
+    /// The same for a signature tower, which stands upright and is at most `most` metres long and `ratio` times as long as wide.
+    #[func]
+    fn tower(&self, id: GString, footprint: PackedVector2Array, inset: f64, site: PackedVector2Array, most: f64, ratio: f64) -> VarDictionary {
+        self.on(&id.to_string(), &footprint, &site, |r, fronts| mason::fit::tower(r, fronts, inset, most, ratio))
+    }
+    /// How many buildings of a design at most `most` metres long share a plot w by d: {n: across and deep, w, d: the
+    /// smallest of them}.
+    #[func]
+    fn parts(w: f64, d: f64, most: f64) -> VarDictionary {
+        let n = mason::parts(w, d, most);
+        let all = mason::cells(Lot { w, d, floors: 1, shape: 1, ground: 1 }, n);
+        let least = |k: usize| all.iter().map(|c| c[k]).fold(f64::MAX, f64::min);
+        vdict! { "n" => Vector2i::new(n[0] as i32, n[1] as i32), "w" => least(2), "d" => least(3) }
     }
     /// The same for the flat roof `footprint` of a building on lot `id`, in up to `most` pieces, the largest first: an L or
     /// a U is taken up by its wings.
@@ -123,19 +151,35 @@ impl BwMason {
     #[func]
     fn plates(building: VarDictionary, storey: f64) -> VarArray {
         let s = spec(&building);
-        let Some((m, _)) = mason::building(&s.key, s.lot, "", 1) else { return VarArray::new() };
-        mason::out::plates(&m, s.lot.floors, storey).iter().map(|(a, b, r)| {
-            let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| { let q = s.at.stand([p[0], p[1], 0.0]); Vector2::new(q[0] as f32, q[1] as f32) });
-            vdict! { "from" => *a as i64, "to" => *b as i64, "ring" => &PackedVector2Array::from(c) }.to_variant()
+        let mut out = VarArray::new();
+        for ([x, y], one) in mason::each(&s) {
+            let Some((m, _)) = mason::building(&s.key, one, "", 1) else { return out };
+            for (a, b, r) in mason::out::plates(&m, s.lot.floors, storey) {
+                let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| { let q = s.at.stand([p[0] + x, p[1] + y, 0.0]); Vector2::new(q[0] as f32, q[1] as f32) });
+                out.push(&vdict! { "from" => a as i64, "to" => b as i64, "ring" => &PackedVector2Array::from(c) }.to_variant());
+            }
+        }
+        out
+    }
+    /// Its upper edge, in runs of points as Godot has them (east, up, south): where the gold line of a player's own lies.
+    #[func]
+    fn crest(building: VarDictionary) -> VarArray {
+        let s = Spec { roof: String::new(), ..spec(&building) };
+        let Some((m, _)) = mason::group(&s, 2, false) else { return VarArray::new() };
+        mason::crest::crest(&m, s.lot.w, s.lot.d).iter().map(|run| {
+            PackedVector3Array::from(run.iter().map(|p| { let q = s.at.stand(*p); Vector3::new(q[0] as f32, q[2] as f32, -q[1] as f32) }).collect::<Vec<_>>()).to_variant()
         }).collect()
     }
-    /// What a building measures: its floor area (m2), its height and its free roofs [x0, y0, x1, y1, z] in its own metres.
+    /// What a building measures: its floor area (m2), its height, how high its own paving lies, and in its own metres its
+    /// free roofs [x0, y0, x1, y1, z], its doors, the main one first, and its boards [x, y, z, the way it looks, w, h].
     #[func]
     fn measure(building: VarDictionary) -> VarDictionary {
-        let s = spec(&building);
-        let Some((m, info)) = mason::building(&s.key, s.lot, "", 2) else { return VarDictionary::new() };
+        let s = Spec { roof: String::new(), ..spec(&building) };
+        let Some((m, info)) = mason::group(&s, 2, false) else { return VarDictionary::new() };
         let top = m.pts.iter().fold(0.0f64, |a, p| a.max(p[2]));
         let roofs: VarArray = info.trays.iter().map(|t| PackedFloat32Array::from([t.x0 as f32, t.y0 as f32, t.x1 as f32, t.y1 as f32, t.z as f32]).to_variant()).collect();
-        vdict! { "area" => info.area, "top" => top, "roofs" => &roofs }
+        let doors: Vec<Vector2> = info.doors.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();
+        let boards: VarArray = info.boards.iter().map(|b| PackedFloat32Array::from([b.x as f32, b.y as f32, b.z as f32, b.face as f32, b.w as f32, b.h as f32]).to_variant()).collect();
+        vdict! { "area" => info.area, "top" => top, "pave" => info.pave, "roofs" => &roofs, "doors" => &PackedVector2Array::from(doors), "boards" => &boards }
     }
 }

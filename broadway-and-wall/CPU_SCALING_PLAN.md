@@ -43,10 +43,14 @@ Graphics may scale freely: they are pictures, not the game.
 | Round 7: work done twice inside a month: loans, plans and jobs by firm; a desk's sheet and its quotes; the land market; the household register, the tape's review and small firms' months on the lanes | done, a month at year 5 about 30% shorter than round 6's on 4 cores (report section 18) |
 | The page's side of a month: big fields of the state parsed when first read, the street's signs sent after the paint | done, a month played ahead lands in 55 to 82 ms instead of 185 to 251 (report section 19) |
 | A Year or Skip click starts from the months the engine played while the player read (up to its stop, 12 at most) | done (report section 20) |
-| Round 8: what still runs on one core, spread thin: no step over 5% of the month | next |
+| No month ahead is played twice: each waits in the engine until it is on screen, and a third thread writes the texts | done (report section 21) |
+| Round 8, first part: what every height tried on a lot reads alike is worked out once a lot | done, a land price takes about half the time (report section 22) |
+| Round 8, second part: the firms' turn, the household register, the tape's review, the street's month and the city's growth read on all cores and write in order | done, the part one core plays alone about half as long (report section 23) |
+| The Windows engine's own allocator, and instructions of any PC Godot runs on | done, a month about 15% shorter (report section 24) |
+| What one core still plays alone is a quarter of the month, the largest step 5% of it | next: every firm's loans walked for one firm's, building records copied to be read, the compiler's settings |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
-| Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | needs the owner's approval: changes behaviour |
+| Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |
 
 ## Measured on the owner's PC (9800X3D, RTX 5070 Ti; bench.ps1, 2026-12-17; before PR #1528's fixes)
 

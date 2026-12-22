@@ -23,6 +23,9 @@ static LAST: Mutex<String> = Mutex::new(String::new());
 /// The last sample as JSON, "" before the first.
 pub fn last() -> String { LAST.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 
+/// The PC's free memory in that sample, in MB.
+pub fn free_mb() -> Option<u64> { serde_json::from_str::<serde_json::Value>(&last()).ok()?["free_mb"].as_u64() }
+
 /// Starts the two threads; a second call does nothing.
 pub fn start() {
     static ONCE: Once = Once::new();

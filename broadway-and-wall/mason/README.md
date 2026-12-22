@@ -11,7 +11,8 @@ about money, floor area rules or the save.
 | `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its three finishes |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
 | `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
-| `src/fit.rs` | which way a design faces on a lot, and the four corners it is bent to |
+| `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, and what it leaves free |
+| `src/roofs/yard.rs` | a small planted place at street level of any outline, in the colours of the rooftops |
 | `src/out.rs`, `src/mats.rs` | from faces to what Godot draws |
 | `src/main.rs`, `src/look.rs` | the tool `mason`: a quick picture, a count of triangles, a list of faces |
 | `gd/` | the same as a Godot class, `BwMason`. A library of its own, so a change of looks never rebuilds the engine's |
@@ -22,6 +23,7 @@ about money, floor area rules or the save.
     cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 level=1 dist=600 finish=2 roof=pool
     cargo run --release -- look out.png vaults 23.4 33.4 2 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
     cargo run --release -- stats vaults 23.4 33.4 2 1 1
+    cargo run --release -- lot out.png vaults "0,0 38,2 9,33" 2 1 1            # on a lot of any outline (metres east, north)
 
 ## A design
 
@@ -34,6 +36,17 @@ rooftop goes, so a design leaves those bare: parapet and paving, no plant; how h
 streets, the main one first; and the blank boards over its shops, where the game writes the tenants' names.
 
 The same lot must always give the same building: chance comes only from `pyrand::Rand` with a fixed seed.
+
+## Lots of any shape
+
+A design is drawn for a rectangle and then bent to four corners: the largest plot in the lot with none sharper than 62
+degrees (`fit::seat`). Two things make the rest of the lot good:
+
+* **A wedge, an L or a notch**: what the plot leaves free is cut into outlines that bulge everywhere (`fit::rest`) and
+  each is paved and planted (`roofs/yard.rs`). A design is used where it covers 58% of the lot and more (`mason.gd COVERED`).
+* **A long lot**: one longer than the design's most (`mason.gd FITS`), or than five times its own depth, has two or more
+  buildings of the design with planted ways between them (`parts`, `cells`, `group`). Each is a little wider or narrower
+  than the next, so its small chances fall differently and none is a copy.
 
 ## Rooftops
 

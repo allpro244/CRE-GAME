@@ -140,6 +140,20 @@ export const SIGNATURE_MIN_FLOORS = Math.min(...SIGNATURE_FORMS.map((f) => f.min
  */
 export const SIGNATURE_MIN_H = 90;
 
+/**
+ * THE LOTS EACH FORM SUITS (owner, Dec 2026: "figuring out which landmark towers work on what shaped
+ * parcels at what size"), judged from pictures of every form on thirty lots: the least height, as
+ * times the side of a square of the ground it stands on (lower, a bullet is an egg and a shard a
+ * pyramid), and the longest lot, long side over short (longer, a crown shrinks to a hat on a slab).
+ * The Build desk alone reads this; the city's own towers and the ones already standing keep theirs.
+ */
+export const SUITS: Record<string, [tall: number, long: number]> = {
+  cathedral: [3, 2], sunburst: [2.8, 2.6], prisms: [2.8, 2], crystal: [3, 2.2], petronas: [2.8, 3.8], bullet: [3.4, 2.6],
+  torso: [3.4, 2.4], shard: [3.2, 2.6], helix: [3.4, 2.4], buttress: [2.8, 2], ziggurat: [3, 2.6], mooring: [3, 2],
+  chateautower: [2.2, 2.2], bundle: [2.8, 1.7], glassgothic: [2.8, 2.2], sail: [3.4, 2.2], wave: [2.6, 3.8], blade: [3.4, 2.8],
+  vertforest: [2, 3.8], hourglass: [3.2, 2], notched: [3, 1.6], cone: [3, 2], terraces: [3.4, 2.4], exo: [2.4, 2.8],
+};
+
 /** Was the form being built in this year? */
 export function formInEra(f: SignatureForm, year: number) {
   return year >= f.from && (f.until === undefined || year <= f.until);

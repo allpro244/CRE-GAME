@@ -391,7 +391,7 @@ pub fn tick_dev_teams(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) 
 /// committed schemes coming due, and every firm's development review.
 pub fn tick_city_growth(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, adj: Option<&crate::state::JsMap<Vec<String>>>) {
     if s.cityJobs.is_none() { s.cityJobs = Some(Vec::new()); }
-    let keys: Vec<String> = p.0.iter().map(|(k, _)| k.clone()).collect();
+    let keys = super::lots::town_lots(p);
     tick_crews(s, keys.len());
     tick_industrial_exit(s, p, &keys);
     tick_surplus_exit(s, p, &keys);

@@ -639,13 +639,14 @@ fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Pla
     if let Some(b) = &x.built {
         let mk = crate::month::land::market_of(&s.econ).unwrap_or_else(|| panic!("planDevelopment: the land market cannot be read here"));
         let own = crate::land::market::Rents::of(&mk);
+        let on = crate::land::lot::LotReads::new(&mk, b.loc(), [0.0; 4], b.build_spec);
         let mut ul = serde_json::Map::new();
         for (k, v) in x.mix.0.iter() {
             if !(v.0 > 0.0) { continue; }
             let u = crate::month::devplan::class_ix(k);
             let sf = lv::use_rentable_sf(b, u);
-            ul.insert(k.clone(), json!({ "sf": jn(sf), "opex": jn(sf * lv::opex_psf(u, &mk) * lv::loc_opex_mult(b.loc(), &mk, u)),
-                "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(lv::use_rent_psf_yr(b, &mk, &own, u, x.open_idx)) }));
+            ul.insert(k.clone(), json!({ "sf": jn(sf), "opex": jn(sf * on.opex(u) * on.loc_opex(u)),
+                "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(on.use_rent(b, &own, u)) }));
         }
         o.insert("useLines".into(), Value::Object(ul));
     }

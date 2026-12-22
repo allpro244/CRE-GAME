@@ -617,3 +617,209 @@ Compared with 8d54199, September fair daylight at 15:15, Godot 4.8 Forward+ High
 Checks: `cargo test` in `mason/` (every rooftop on 90 sizes of roof at three levels), `test/godot-mason.mjs` (the Build desk's names against the library's plans), and a town with lots cleared, built on, owned and given back. Not measured: frame time on a graphics card.
 
 Still weak: large slab roofs keep the older service boxes of towers with a skyline top, and a base with its tower in the middle keeps the older deck. Next: whole buildings from the same library in place of the weakest walls.
+
+## 2026-12-22 · Whole designs in place of the weakest walls, and a Build desk of pictures
+
+Eight designs now stand where twelve of the weakest wall styles stood. Each is a whole building drawn by rules in `broadway-and-wall/mason` (`src/d/KEY.rs`, `mats/KEY.txt`): three shapes, three street levels and three finishes that were drawn to go together, for a lot of any size it is offered on, at three levels of detail.
+
+| Design | After | Takes the place of | Floors | Lots |
+| --- | --- | --- | ---: | --- |
+| Main Street shops | brick shop rows, 1880 to 1930 | Retail Parade, before 1946 and some later | 1 to 3 | 8.5 to 70 m |
+| Vaulted shops | Kimbell Art Museum, 1972 | Retail Parade, from 1982 | 1 to 2 | 8.5 to 70 m |
+| Folded roof shops | Norms, Los Angeles, 1957 | Retail Parade, 1946 to 1981 | 1 to 2 | 8.5 to 70 m |
+| Sawtooth works | Ford plant, Richmond, 1931 | Trade Court, Distribution Hall, Bush Terminal, Navy Yard Workshop, Hunts Point Depot | 1 to 4 | 8.5 to 80 m |
+| Garden homes | The Sea Ranch, 1965 | Garden Apartments | 1 to 4 | 8.5 to 60 m |
+| Garden steps | Via Verde, the Bronx, 2012 | Main Street Podium | 4 to 10 | 8.5 to 60 m |
+| Deep precast | Weaver Building, 1968 | Sculpted Precast, Board-Form Concrete | 4 to 30 | 8.5 to 60 m |
+| Ocean liner | Aquatic Park Bathhouse, 1939 | the older Ocean Liner, Motor Inn | 1 to 14 | 8.5 to 60 m |
+
+`mason.gd pick` says who gets one and `FITS` where each goes; `facades.gd RETIRED` names the wall that takes over where none fits, so a saved building keeps a building that suits it. A design is looks only: it is a word in `BuildingDesign.kit`, which nothing prices, and its form is priced as the plain block.
+
+The Build desk asks for a design in five steps, each a row of pictures of the player's own building on its own lot: design, shape, street level, materials, rooftop. Godot draws the pictures (`desk_preview.gd deal`), in the same light at any hour. The property file's "Building" view is now the building the city draws.
+
+Compared with 8d54199 (before the rooftops), September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, the gameplay camera's own pitch, yaw 40°. Whole-frame counters.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 3,560 → 2,904 | 10.77M → 11.11M |
+| Town 65,-147 · 300 m | 3,612 → 2,942 | 9.95M → 10.25M |
+| Town 65,-147 · 600 m | 4,308 → 3,813 | 6.45M → 7.36M |
+| Largest city, tall quarter -60,-330 · 300 m | 5,464 → 4,704 | 30.82M → 25.33M |
+| Largest city, dense quarter -360,240 · 300 m | 5,094 → 4,076 | 22.42M → 18.71M |
+| Largest city, middle 0,600 · 600 m | 7,341 → 6,187 | 25.90M → 21.33M |
+
+Draw calls fall 11 to 20% everywhere. Triangles fall 17 to 18% in the largest city and rise 3% (14% at 600 m) in the small town, where these designs stand on more than half of the lots.
+
+The rest of the game knows a design's own shape: the gold line of a player's building runs along its roof edge (`mason/src/crest.rs`), a renovation's scaffold stands against its walls, tenants' names go on its sign boards, and a finished job changes from site to building without a gap.
+
+Checks: `cargo test` in `mason/` (`tests/designs.rs`: every design on 60 lots over its whole range at three levels: drawn, inside its lot, tall enough, nothing to see through, light enough far off), `test/godot-mason.mjs`, `tools/check-preview*.gd`, `check-desk.gd`, `check-city-facades.gd`, and the desk played from an empty lot to breaking ground, at the same price before and after the choices. Not measured: frame time on a graphics card.
+
+Still weak: the brick works that stay (dark pitched roofs on plain boxes) are now the plainest things in a low street. Next: eight designs for middling and tall buildings.
+
+## 2026-12-22 · Lots of any shape, and five of the new designs redrawn
+
+A whole design used to stand only on a lot close to a rectangle. Now it takes the largest plot in the lot with no corner sharper than 62 degrees (`mason/src/fit.rs`), and what a wedge, an L or a notch leaves free is paved and planted in the colours of the rooftops (`src/roofs/yard.rs`). A lot longer than the design's most, or than five times its own depth, has two to six buildings of the design with planted ways between them (`src/lib.rs` `parts`, `each`, `group`): in different shapes where the town chose, in the shape the player picked on theirs. A building site follows: every building of a long lot rises, each round its own lift core.
+
+| Buildings with a whole design | Lots | On two or more buildings | With planted corners |
+| --- | ---: | ---: | ---: |
+| Hamlet (307 lots) | 118 | 6 | 26 |
+| Town (620 lots) | 258 | 17 | 54 |
+| Largest city | 1,656 | 82 | 104 |
+
+Main Street shops, Ocean liner, Sawtooth works, Garden homes and Deep precast were redrawn after a second blind review by an AI architect (each up by 0.7 to 1.5 of 10): deeper shop windows and roofs that are never blank, a farther view that keeps its colour, and three shapes that differ at the player's distance. The shop rows of Queen Anne, Romanesque and Bayard stock now go to Main Street shops where they are one or two floors of trade, and low Art Deco from 1926 on to Ocean liner.
+
+The older walls: a side wall over a lower neighbour has the front's windows (`world.gd _volume`); only buildings before 1946 keep a bare side, with its painted sign. The dark factory gables of the brick works are flat roofs with north lights, tanks and stairs.
+
+The Build desk says why a scheme has no price and what to do about it ("Too small to build: it needs 2,000 sf to rent. Add a floor."), and says it is working one out while the engine answers.
+
+Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 2,904 → 2,870 | 11.11M → 11.05M |
+| Town 65,-147 · 300 m | 2,942 → 2,875 | 10.25M → 10.33M |
+| Town 65,-147 · 600 m | 3,813 → 3,723 | 7.36M → 7.34M |
+| Largest city, tall quarter -60,-330 · 300 m | 4,704 → 4,650 | 25.33M → 25.05M |
+| Largest city, dense quarter -360,240 · 300 m | 4,076 → 4,048 | 18.71M → 18.66M |
+| Largest city, middle 0,600 · 600 m | 6,187 → 6,132 | 21.33M → 21.19M |
+
+Checks: `cargo test` in `mason/` (`odd_lots_are_filled`: every design on wedges, trapezoids, Ls and long lots covers its plot, stays inside its lot and never overlaps its yards), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and older roofs, and the desk played on a wedge and a long lot from the empty lot to breaking ground. Not measured: frame time on a graphics card.
+
+Still weak: Deep precast is a quarter of all designs in the largest city, and the plain dark boxes of the older glass and loft walls are what stands out among the new ones. Next: the eight designs for middling and tall buildings.
+
+## 2026-12-22 · Eight designs for middling and tall buildings
+
+Eight more whole designs from rules (`mason/src/d/`), sixteen in all. Each has three shapes, three street levels and three finishes, on any lot of its size:
+
+| Design | After | Takes the place of | Floors | Side |
+| --- | --- | --- | --- | --- |
+| Stepped Art Deco | Empire State Building, 1931 | Art Deco | 9 to 90 | 13 to 49 m |
+| Gothic office block | American Radiator Building, 1924 | Gothic Revival | 9 to 60 | 13 to 45 m |
+| Bronze frame | Seagram Building, 1958 | Madison, Avenue and Exchange walls | 7 to 90 | 13 to 49 m |
+| Granite stairs | One Eleven Congress, Austin, 1987 | Postmodern, and some 1976 to 2003 glass and fluted offices | 6 to 90 | 13 to 49 m |
+| Limestone house | 15 Central Park West, 2008 | Parkstone, and some Sutton and River Court homes | 7 to 90 | 13 to 49 m |
+| Offset frames | One South First, Brooklyn, 2019 | Recessed Grid, Terraces | 5 to 30 | 13 to 45 m |
+| Rod screens | The New York Times Building, 2007 | Ceramic Screen, Clinic | 6 to 90 | 13 to 45 m |
+| Tall arches | 130 William, 2022 | William Street Arches | 5 to 90 | 13 to 45 m |
+
+None is taller than twelve times its least side (Offset frames four and a half). `facades.gd RETIRED` names the wall that takes over from each of the thirteen styles where no design fits. A town has more of the quiet finishes than of the bold ones (`mason.gd COMMON`).
+
+A wall the player picks by name stands as picked: `mason.gd built` used to swap it for a new design. The gold line round a player's building keeps whole on walls that end in pinnacles (`mason/src/crest.rs`).
+
+| Buildings with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Hamlet (307 lots) | 118 | 120 |
+| Largest city (3,865 buildings) | 1,656 | 2,074 |
+
+Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 150 m | 2,870 → 2,862 | 11.05M → 11.02M |
+| Town 65,-147 · 300 m | 2,875 → 2,861 | 10.33M → 10.30M |
+| Town 65,-147 · 600 m | 3,723 → 3,719 | 7.34M → 7.28M |
+| Largest city, tall quarter -60,-330 · 300 m | 4,650 → 4,016 | 25.05M → 21.30M |
+| Largest city, dense quarter -360,240 · 300 m | 4,048 → 3,711 | 18.66M → 15.63M |
+| Largest city, middle 0,600 · 600 m | 6,132 → 5,641 | 21.19M → 15.98M |
+
+Checks: `cargo test` in `mason/` (every design on 60 lots over its whole range at three levels, on wedges, Ls and long lots, and its gold line), 120 more random lots each, `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls and neighbours, and the desk played at nine floors from the empty lot to breaking ground. Not measured: frame time on a graphics card.
+
+Still weak: the older walls that stay (Sutton, River Court, the brick and loft walls, Lincoln Colonnade) are now what looks plain beside the new ones, and have not been improved. Next: the signature towers.
+
+## 2026-12-22 · Six signature towers, and which tower suits which lot
+
+The first six of eleven new signature towers, whole buildings from rules like the sixteen designs (`mason/src/d/t_*.rs`), each after a real one:
+
+| Tower | After | Floors | Side | Built from |
+| --- | --- | --- | --- | --- |
+| Gilded Crown | American Radiator Building, New York, 1924 | 18 to 100 | 18 to 50 m | 1915 |
+| Limestone Spire | Empire State Building, New York, 1931 | 20 to 100 | 19 to 60 m | 1924 |
+| Night Split | Pennzoil Place, Houston, 1975 | 22 to 90 | 18 to 55 m | 1972 |
+| Granite Steps | Norwest Center, Minneapolis, 1988 | 22 to 90 | 18 to 55 m | 1980 |
+| Folding Lattice | no one building | 22 to 90 | 18 to 55 m | 1990 |
+| Bronze Steps | 270 Park Avenue, New York, 2025 | 30 to 100 | 18 to 90 m | 2000 |
+
+One stands alone and upright on its lot, and what it leaves of the lot is its plaza (`fit.rs tower`: the largest tower whose foot stands on the lot, square to its longest street). `mason.gd TOWERS` has the least and most floors for each metre of its sides, so none is a block or a needle. A town has each kind once, on its tallest buildings of the right years (`_landmarks`); a tall building a rival puts up later may be one too, by the quarter it stands in, so two of a kind are never near each other. The 24 older towers still stand and are still on offer.
+
+**The Build desk says why.** The Landmarks tab shows the towers that suit the lot at the height in hand, and what each other one needs: "From 38 floors here", "Up to 57 floors here", "Needs a squarer lot", "Needs a building 59 ft wide". For the older 24 this is new: `signature.ts SUITS` has how tall each must be for the size of its lot and how long a lot it takes, from pictures of every form on sixteen lots, and `deskShapes.ts landmarkBar` finds the last floor its own plan stands at. Before, the desk offered a landmark on any lot its plan could be squeezed onto, and refused ten of them at the very floor it said they start from. Nothing that stands changes.
+
+Tall arches, Limestone house and Bronze frame have their final drawings: calmer walls and curved bay fronts on the Limestone house, fewer and larger bays in deeper bronze on the Bronze frame. The cards of a property bought a moment ago show bars until the engine has answered, where they showed zeros.
+
+The largest city has four of the six, the handmade Manhattan (14,950 lots) all six, a town or a hamlet none: nothing there is tall enough.
+
+Same views as the round above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Largest city, tall quarter -60,-330 · 300 m | 4,016 → 4,018 | 21.30M → 21.27M |
+| Largest city, dense quarter -360,240 · 300 m | 3,711 → 3,711 | 15.63M → 15.62M |
+| Largest city, middle 0,600 · 600 m | 5,641 → 5,641 | 15.98M → 15.99M |
+
+The two skyline views, against the game before any of the whole designs and new rooftops (everything merged since is in these numbers, not only this work):
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Largest city, skyline from the south · 1,350 m | 14,877 → 12,371 | 41.04M → 25.70M |
+| Largest city, skyline from the east · 1,500 m | 13,874 → 11,556 | 41.43M → 24.52M |
+
+Checks: `cargo test` in `mason/` (each tower on 60 lots over its whole range at three levels, and on odd lots), `test/godot-landmarks.mjs` (every form has the lots it suits, is offered from the very floor it starts at, and "up to" is the last floor its plan stands at), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and skyline, six towers seen on odd town lots, and the desk played at 26 and 40 floors. Not measured: frame time on a graphics card.
+
+Still weak: two near-black glass slabs (Rounded Curtain Wall in its smoke colour) now stand out in the largest city's skyline, and the older walls that stay have not been improved. Next: the last five signature towers, brick warehouses, painted houses and garden apartments, and the colours of the older glass walls.
+
+## 2026-12-22 · Warehouse lofts, painted houses, garden balconies, and finished roofs on new towers
+
+Three more whole designs from rules (`mason/src/d/`), nineteen in all, for the places where most of the older walls still stood:
+
+| Design | After | Takes the place of | Floors | Side |
+| --- | --- | --- | --- | --- |
+| Warehouse lofts | Empire Stores, Brooklyn, 1885, and the Puck Building, New York, 1886 | the warehouse and trade walls of 3 to 7 floors | 1 to 7 | 9 to 46 m |
+| Painted houses | the Painted Ladies, San Francisco, 1895 | Queen Anne, and some small shops and homes built before 1926 | 2 to 5 | 9 to 45 m |
+| Garden balconies | Manhattan House, New York, 1951 | six in ten of the Sutton and River Court homes | 3 to 22 | 9 to 45 m |
+
+**Lighter glass and slate.** The near-black slabs in the skyline were one second colour of the Rounded Curtain Wall: its glass came in graphite, smoke or black. Seven second colours are now a stone or steel tone lighter (`facades.gd`: harbor#smoke, facet#pewter, prism#ink, outrigger#titanium, fluted#steel, parksouth#slate, sutton#slate, and a little lincoln#pewter), and the three darkest glass coatings give back more of the sky. No wall changed its shape or its number of triangles.
+
+**Towers that go up during a game have a finished roof.** A new tower in an older glass style (20 floors and up, or 9 and up in the postwar ones) ended in the same beige rim round a black lid, which is what the game's camera sees most of it. It takes a rooftop from the library now, as the town's own buildings do: garden, pool, court, farm, terrace or its plant behind a screen. Only the tall Fluted Piers keep their stepped crown, with a roof on it in place of the black plate.
+
+**More than half of the new tall buildings are whole designs.** Rivals' buildings and the desk's "Street's choice" from 1996 on took an older wall most of the time above 15 floors (offices of 26 floors and up: 9 in 10; homes of 41 floors and up: all, and 85% of them the same Brooklyn terracotta). `mason.gd` `OF_NOW` shares them out among Rod screens, Bronze frame, Offset frames, Tall arches and Limestone house. Low new buildings: homes over a shop of 1 to 4 floors no longer come out as 1870s Romanesque, shops of 3 to 11 floors no longer all as Metal Screens.
+
+| New buildings of 2001 to 2030 with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Offices, 16 to 25 floors | 36% | 72% |
+| Offices, 26 to 40 floors | 10% | 50% |
+| Offices, 41 to 70 floors | 1% | 45% |
+| Homes, 16 to 25 floors | 46% | 77% |
+| Homes, 26 to 40 floors | 15% | 55% |
+| Homes, 41 to 70 floors | 0% | 40% |
+| Hotels, 26 to 40 floors | 17% | 60% |
+| Homes over shops, 26 to 40 floors | 0% | 47% |
+| Shops, 4 to 8 floors | 0% | 60% |
+
+(600 lots a row, before the signature towers take their share.)
+
+**The Build desk keeps the building in sight, and large.** The drawing and the 3D view stay at the top while the pictures of the designs scroll by, and the price and Break ground stay beside them. On a low window (under 780 pixels) they scroll away as before. The property file was 1,180 pixels wide on every screen, so on a 2560 × 1440 one the building had 300 × 340 pixels: the file now widens with the window up to 1,560, and the 3D view takes the larger share.
+
+| 3D view of the building, pixels | Before | Now |
+| --- | ---: | ---: |
+| 2560 × 1440 | 297 × 336 | 571 × 560 |
+| 1920 × 1080 | 297 × 336 | 571 × 413 |
+| 1600 × 900 | 297 × 336 | 320 × 361 |
+
+`mason row` draws two rows of a design back to back, as a block of narrow lots.
+
+| Buildings with a whole design | Before | Now |
+| --- | ---: | ---: |
+| Town, 435 buildings | 262 (60%) | 341 (78%) |
+| Largest city, 3,861 buildings | 2,074 (54%) | 2,728 (71%) |
+
+Same views as the rounds above, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, yaw 40°.
+
+| View | Draw calls | Triangles |
+| --- | ---: | ---: |
+| Town 65,-147 · 300 m | 2,861 → 2,628 | 10.30M → 10.91M |
+| Town 65,-147 · 150 m | 2,862 → 2,674 | 11.02M → 11.68M |
+| Town 65,-147 · 600 m | 3,719 → 3,526 | 7.28M → 8.01M |
+| Town -150,-60 · 220 m | 2,904 → 2,721 | 11.24M → 12.46M |
+
+The figures were taken with the town as it starts, before the towers' new roofs and the new share of designs, which only touch what goes up during a game.
+
+Checks: `cargo test` in `mason/` (each design on 60 lots over its whole range at three levels, and on odd lots), `test/godot-mason.mjs`, the check tools for the desk, its pictures, walls, neighbours and skyline, sixteen older walls side by side before and after their new colours, a town with 46 new towers before and after, and the desk played from the first card to opening day with the view held in place, light and dark, at 2560 × 1440, 1920 × 1080, 1600 × 900 and 1366 × 768. Not measured: frame time on a graphics card.

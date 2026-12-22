@@ -51,22 +51,32 @@ const ROW: Acc = Named("row");
 const MKT: Acc = Named("mkt");
 
 fn class_of<'a>(L: &'a Ledger, a: Acc<'a>) -> &'a str { match a { Slot(_) => &L.slot.cls, Named(k) => k } }
-/// `o[k] = (o[k] ?? 0) + v`, the key looked up once.
-fn add_in(m: &mut JsMap<JsNum>, k: &str, v: f64) { match m.get_mut(k) { Some(x) => x.0 += v, None => m.set(k, JsNum(0.0 + v)) } }
-fn add_to(L: &mut Ledger, a: Acc, v: f64) { match a { Slot(n) => L.slot.cash.add(n, v), Named(k) => add_in(&mut L.bal, k, v) } }
+/// Where a payment's giver, taker and flow stood in their maps the last time it was made: looked at first the next.
+type Stood = [usize; 3];
+const UNSEEN: Stood = [usize::MAX; 3];
+/// `o[k] = (o[k] ?? 0) + v`; `at` is where `k` may stand, and then where it does.
+fn add_in(m: &mut JsMap<JsNum>, k: &str, v: f64, at: &mut usize) {
+    if !m.0.get(*at).is_some_and(|x| x.0 == k) {
+        *at = m.position(k).unwrap_or_else(|| { m.set(k, JsNum(0.0)); m.position(k).unwrap() });
+    }
+    m.0[*at].1.0 += v;
+}
+fn add_to(L: &mut Ledger, a: Acc, v: f64, at: &mut usize) { match a { Slot(n) => L.slot.cash.add(n, v), Named(k) => add_in(&mut L.bal, k, v, at) } }
 /// transfer (sfc.ts): the one way money moves.
-pub fn transfer(L: &mut Ledger, from: Acc, to: Acc, amount: f64, what: &str, key: Option<&str>) {
+pub fn transfer(L: &mut Ledger, from: Acc, to: Acc, amount: f64, what: &str, key: Option<&str>) { transfer_at(L, from, to, amount, what, key, &mut { UNSEEN }) }
+/// `transfer`, for a payment made firm after firm.
+fn transfer_at(L: &mut Ledger, from: Acc, to: Acc, amount: f64, what: &str, key: Option<&str>, at: &mut Stood) {
     if !amount.is_finite() {
         let fs = match from { Slot(n) => n.to_string(), Named(k) => k.to_string() };
         let ts = match to { Slot(n) => n.to_string(), Named(k) => k.to_string() };
         panic!("sfc.transfer: non-finite amount {} {fs}>{ts}:{what}", number_to_string(amount));
     }
     if amount == 0.0 { return; }
-    add_to(L, from, -amount);
-    add_to(L, to, amount);
+    add_to(L, from, -amount, &mut at[0]);
+    add_to(L, to, amount, &mut at[1]);
     match key {
-        Some(k) => add_in(&mut L.flow, k, amount),
-        None => { let k = format!("{}>{}:{what}", class_of(L, from), class_of(L, to)); add_in(&mut L.flow, &k, amount); }
+        Some(k) => add_in(&mut L.flow, k, amount, &mut at[2]),
+        None => { let k = format!("{}>{}:{what}", class_of(L, from), class_of(L, to)); add_in(&mut L.flow, &k, amount, &mut at[2]); }
     }
     L.n = JsNum(L.n.0 + 1.0);
 }
@@ -75,18 +85,18 @@ pub fn debt_of(L: &Ledger, a: Acc) -> f64 { match a { Slot(n) => L.slot.debt.get
 fn add_debt(L: &mut Ledger, a: Acc, v: f64) {
     match a {
         Slot(n) => L.slot.debt.add(n, v),
-        Named(k) => add_in(&mut L.loans, k, v),
+        Named(k) => add_in(&mut L.loans, k, v, &mut { usize::MAX }),
     }
 }
-pub fn lend(L: &mut Ledger, b: Acc, amount: f64, key: Option<&str>) {
+fn lend(L: &mut Ledger, b: Acc, amount: f64, key: Option<&str>, at: &mut Stood) {
     if !(amount > 0.0) { return; }
-    transfer(L, BANK, b, amount, "loan", key);
+    transfer_at(L, BANK, b, amount, "loan", key, at);
     add_debt(L, b, amount);
 }
-pub fn repay(L: &mut Ledger, b: Acc, amount: f64, key: Option<&str>) {
+fn repay(L: &mut Ledger, b: Acc, amount: f64, key: Option<&str>, at: &mut Stood) {
     let a = min(amount, debt_of(L, b));
     if !(a > 0.0) { return; }
-    transfer(L, b, BANK, a, "repay", key);
+    transfer_at(L, b, BANK, a, "repay", key, at);
     add_debt(L, b, -a);
 }
 pub fn sell_bond(L: &mut Ledger, holder: &str, amount: f64) {
@@ -345,10 +355,6 @@ fn financing(i: usize) -> Option<(f64, f64)> {
     let p = get(tb::FIRM_PROFILE, like)?;
     Some((get(p, "lev").unwrap(), get(p, "spread").unwrap()))
 }
-fn pay_owners(L: &mut Ledger, n: usize, amt: f64) {
-    transfer(L, Slot(n), HH, amt * tb::LOCAL_OWNER_SHARE, "payout", Some("firm>hh:payout"));
-    transfer(L, Slot(n), ROW, amt * (1.0 - tb::LOCAL_OWNER_SHARE), "payout", Some("firm>row:payout"));
-}
 /// exportHeads: an industry's exports this month, in heads.
 fn export_heads(s: &GameState, E: &EconomyState, j: usize) -> f64 {
     let e = &s.econ;
@@ -393,6 +399,34 @@ fn ring(F: &mut FirmColumns, k: usize) -> &mut TypedArray {
 /// A Map keyed by a number (SameValueZero): -0 is 0. The bits spread one to one (an odd multiple, folded), as FxHash
 /// reads its place off the low ones and a whole number's are all nought.
 pub(super) fn num_key(x: f64) -> u64 { let h = (if x == 0.0 { 0 } else { x.to_bits() }).wrapping_mul(0x9e37_79b9_7f4a_7c15); h ^ (h >> 32) }
+/// A place (a slot, a row of a list) by a firm's number, as a Map keyed by it: read off a table for the whole numbers the
+/// town hands out, up from nought and down from it, and off a map for any other. A number set twice holds the last place.
+#[derive(Default)]
+pub(super) struct ById { up: Vec<u32>, down: Vec<u32>, rest: FxMap<u64, u32> }
+impl ById {
+    const TABLE: usize = 1 << 20;
+    fn whole(id: f64) -> Option<usize> { let i = id.abs() as usize; (i < Self::TABLE && i as f64 == id.abs()).then_some(i) }
+    /// Sets `id`'s place, and gives the one it had.
+    pub(super) fn set(&mut self, id: f64, place: usize) -> Option<usize> {
+        let to = place as u32 + 1;
+        let was = match Self::whole(id) {
+            Some(i) => {
+                let t = if id < 0.0 { &mut self.down } else { &mut self.up };
+                if i >= t.len() { t.resize((i + 1).max(t.len() * 2).max(1024), 0); }
+                std::mem::replace(&mut t[i], to)
+            }
+            None => self.rest.insert(num_key(id), to).unwrap_or(0),
+        };
+        (was > 0).then(|| was as usize - 1)
+    }
+    pub(super) fn get(&self, id: f64) -> Option<usize> {
+        let at = match Self::whole(id) {
+            Some(i) => (if id < 0.0 { &self.down } else { &self.up }).get(i).copied(),
+            None => self.rest.get(&num_key(id)).copied(),
+        };
+        at.filter(|at| *at > 0).map(|at| at as usize - 1)
+    }
+}
 
 /// linkFlows: what each named link carried this month.
 fn link_flows(E: &mut EconomyState) {
@@ -400,18 +434,18 @@ fn link_flows(E: &mut EconomyState) {
     let F = &E.f;
     let Some(lk) = E.lk.as_mut() else { return };
     if lk.s.is_empty() { return; }
-    let mut slot: FxMap<u64, usize> = FxMap::default();
-    for n in 0..nf { if F.id.get(n) >= 0.0 { slot.insert(num_key(F.id.get(n)), n); } }
+    let mut slot = ById::default();
+    for n in 0..nf { if F.id.get(n) >= 0.0 { slot.set(F.id.get(n), n); } }
     // how many suppliers of an industry each customer names, by the customer's slot (its place in the columns)
-    let ends: Vec<(Option<usize>, usize)> = (0..lk.s.len()).map(|l| (slot.get(&num_key(lk.c.get(l))).copied(), ix(lk.j.get(l)))).collect();
-    let mut per = vec![0.0; nf * N];
-    for &(nc, j) in &ends { if let Some(nc) = nc.filter(|_| j < N) { per[nc * N + j] += 1.0; } }
+    let ends: Vec<(Option<usize>, usize)> = (0..lk.s.len()).map(|l| (slot.get(lk.c.get(l)), ix(lk.j.get(l)))).collect();
+    let mut per = vec![0u32; nf * N];
+    for &(nc, j) in &ends { if let Some(nc) = nc.filter(|_| j < N) { per[nc * N + j] += 1; } }
     for l in 0..lk.s.len() {
         let (nc, j) = ends[l];
-        let (Some(ns), Some(nc)) = (slot.get(&num_key(lk.s.get(l))).copied(), nc) else { lk.f.set(l, 0.0); continue };
+        let (Some(ns), Some(nc)) = (slot.get(lk.s.get(l)), nc) else { lk.f.set(l, 0.0); continue };
         let a = tb::IO_A_FLAT.get(ix(F.ind.get(nc)) * N + j).copied().filter(|_| j < N).unwrap_or(f64::NAN);
         let buy = F.rev.get(nc) * a * E.rpc.get(j).map_or(0.0, |x| x.0);
-        let p = if j < N { per[nc * N + j] } else { 1.0 };
+        let p = if j < N { per[nc * N + j] as f64 } else { 1.0 };
         lk.f.set(l, min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / p * buy));
     }
 }
@@ -430,10 +464,11 @@ fn unit_coster(s: &GameState, E: &mut EconomyState, nat_w: f64) -> UnitCoster {
     UnitCoster { opw_nat, rent_nat, rent_mkt, agg, nat_w }
 }
 impl UnitCoster {
-    fn of(&self, F: &FirmColumns, n: usize) -> f64 {
+    fn of(&self, F: &FirmColumns, n: usize) -> f64 { self.at_pay(F, n, F.pay.get(n)) }
+    fn at_pay(&self, F: &FirmColumns, n: usize, pay: f64) -> f64 {
         let i = ix(F.ind.get(n));
         let rent_head = if F.id.get(n) >= 0.0 && F.hc.get(n) > 0.0 { F.rent.get(n) / F.hc.get(n) } else { self.rent_mkt[i] };
-        (1.0 + tb::INDUSTRY_COMP[i] * (F.pay.get(n) / self.nat_w - 1.0) + (rent_head - self.rent_nat[i]) / max(1e-6, self.opw_nat[i])) * self.agg[i]
+        (1.0 + tb::INDUSTRY_COMP[i] * (pay / self.nat_w - 1.0) + (rent_head - self.rent_nat[i]) / max(1e-6, self.opw_nat[i])) * self.agg[i]
     }
 }
 /// hashU01: a uniform [0,1) from a firm and a month.
@@ -442,8 +477,8 @@ fn hash_u01(id: f64, m: f64) -> f64 {
     h ^= h >> 16; h = h.wrapping_mul(0x85ebca6b); h ^= h >> 13; h = h.wrapping_mul(0xc2b2ae35); h ^= h >> 16;
     h as f64 / 4294967296.0
 }
-/// tickQuality: each firm's quality, kept up by spending.
-fn tick_quality(E: &mut EconomyState, is_new: &[bool]) {
+/// tickQuality: each firm's quality, kept up by spending. `ln_pay`: the log of each firm's pay (a millionth at least).
+fn tick_quality(E: &mut EconomyState, is_new: &[bool], ln_pay: &[f64]) {
     let nf = slot_n(&E.L);
     let (L, F) = (&E.L, &mut E.f);
     let (mut zh, mut zs, mut ph, mut ps) = (vec![0.0; 2 * N], vec![0.0; 2 * N], vec![0.0; N], vec![0.0; N]);
@@ -451,12 +486,12 @@ fn tick_quality(E: &mut EconomyState, is_new: &[bool]) {
         let i = ix(F.ind.get(n));
         let g = 2 * i + if F.id.get(n) >= 0.0 { 1 } else { 0 };
         let hc = F.hc.get(n);
-        zh[g] += hc; zs[g] += hc * F.z.get(n); ph[i] += hc; ps[i] += hc * log(max(1e-6, F.pay.get(n)));
+        zh[g] += hc; zs[g] += hc * F.z.get(n); ph[i] += hc; ps[i] += hc * ln_pay[n];
     }
     for n in 0..nf {
         let i = ix(F.ind.get(n));
         let g = 2 * i + if F.id.get(n) >= 0.0 { 1 } else { 0 };
-        let target = F.z.get(n) - (if zh[g] > 0.0 { zs[g] / zh[g] } else { 0.0 }) + log(max(1e-6, F.pay.get(n))) - (if ph[i] > 0.0 { ps[i] / ph[i] } else { 0.0 });
+        let target = F.z.get(n) - (if zh[g] > 0.0 { zs[g] / zh[g] } else { 0.0 }) + ln_pay[n] - (if ph[i] > 0.0 { ps[i] / ph[i] } else { 0.0 });
         if is_new[n] { F.q.set(n, target); continue; }
         let costs = F.wages.get(n) + F.inputs.get(n) + F.rent.get(n);
         let q = F.q.get(n);
@@ -516,33 +551,38 @@ fn post_pay_and_prices(s: &GameState, E: &mut EconomyState, pr: Option<&(Vec<f64
     let slack = tb::WAGE_CURVE * log(max(0.01, u_loc) / max(0.01, u_nat));
     let prev_nat = E.posted.as_ref().map_or(nat_w, |p| p.natW.0);
     let unit_cost = unit_coster(s, E, nat_w);
-    let F = &mut E.f;
+    let F = &E.f;
     let is_new: Vec<bool> = (0..nf).map(|n| !(F.price.get(n) > 0.0)).collect();
-    for n in 0..nf {
+    // what each firm posts, off its own row alone: what it owes its pay, the pay, its price if it sets one now, the pay's log
+    let posts = super::lanes::each(nf, 512, |n| {
         let i = ix(F.ind.get(n));
         let gos = tb::INDUSTRY_GOS[i];
-        let pay = F.pay.get(n);
+        let (pay, mut owe) = (F.pay.get(n), F.owe.get(n));
         let rel = log(max(1e-6, pay) / prev_nat);
         let margin = if F.rev.get(n) > 0.0 { F.ebitda.get(n) / F.rev.get(n) } else { gos };
         let target = slack + (1.0 - tb::MATCH_ETA) * tb::COST_PER_HIRE_M * tb::Q_FILL * (th_loc - th_n) + tb::RENT_SHARE * (margin - gos);
         let mut next = nat_w * exp(rel + (target - rel) * close);
-        if next < pay { F.owe.set(n, F.owe.get(n) + log(pay / next)); next = pay; }
-        else if F.owe.get(n) > 0.0 {
+        if next < pay { owe += log(pay / next); next = pay; }
+        else if owe > 0.0 {
             let room = log(next / pay);
-            let rp = min(F.owe.get(n), room * 0.12 + 0.00008);
-            F.owe.set(n, F.owe.get(n) - rp);
+            let rp = min(owe, room * 0.12 + 0.00008);
+            owe -= rp;
             next = pay * exp(room - rp);
         }
-        F.owe.set(n, min(0.25, max(0.0, F.owe.get(n))));
-        F.pay.set(n, next);
-        if !(F.price.get(n) > 0.0) || hash_u01(F.id.get(n), m) < 1.0 / tb::PRICE_DUR_M {
+        let price = if is_new[n] || hash_u01(F.id.get(n), m) < 1.0 / tb::PRICE_DUR_M {
             let (em, im) = (at(&emp, i), at(&implied, i));
             let press = if em > 0.0 && im > 0.0 { log(im / em) } else { 0.0 };
-            let p = max(0.5, unit_cost.of(F, n) * exp(tb::PRICE_DEMAND * press));
-            F.price.set(n, p);
-        }
+            Some(max(0.5, unit_cost.at_pay(F, n, next) * exp(tb::PRICE_DEMAND * press)))
+        } else { None };
+        (min(0.25, max(0.0, owe)), next, price, log(max(1e-6, next)))
+    });
+    let F = &mut E.f;
+    let mut ln_pay = Vec::with_capacity(nf);
+    for (n, (owe, pay, price, ln)) in posts.into_iter().enumerate() {
+        F.owe.set(n, owe); F.pay.set(n, pay); ln_pay.push(ln);
+        if let Some(p) = price { F.price.set(n, p); }
     }
-    tick_quality(E, &is_new);
+    tick_quality(E, &is_new, &ln_pay);
     let F = &E.f;
     let (mut hp, mut hh, mut hpr) = (vec![0.0; N], vec![0.0; N], vec![0.0; N]);
     let (mut tp, mut th) = (0.0, 0.0);
@@ -726,15 +766,16 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
     let (loc, imp) = input_split(&rpc);
     let F = &mut E.f;
     let (mut zh, mut zs) = (vec![0.0; 2 * N], vec![0.0; 2 * N]);
+    let size: Vec<f64> = (0..nf).map(|n| F.hc.get(n) * exp(F.z.get(n))).collect();
     for n in 0..nf {
         let g = 2 * ix(F.ind.get(n)) + if F.id.get(n) >= 0.0 { 1 } else { 0 };
-        zh[g] += F.hc.get(n); zs[g] += F.hc.get(n) * exp(F.z.get(n));
+        zh[g] += F.hc.get(n); zs[g] += size[n];
     }
     let (mut wsum, mut n_ind, mut wt) = (vec![0.0; N], vec![0.0; N], vec![0.0; nf]);
     for n in 0..nf {
         let i = ix(F.ind.get(n));
         let g = 2 * i + if F.id.get(n) >= 0.0 { 1 } else { 0 };
-        wt[n] = F.hc.get(n) * exp(F.z.get(n)) * (if zs[g] > 0.0 { zh[g] / zs[g] } else { 1.0 });
+        wt[n] = size[n] * (if zs[g] > 0.0 { zh[g] / zs[g] } else { 1.0 });
         wsum[i] += wt[n]; n_ind[i] += 1.0;
     }
     let credit = appetite_of_window(e.creditIdx.0);
@@ -742,6 +783,7 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
     let ring_k = (((s.month.0 % 12.0) + 12.0) % 12.0) as usize;
     let K = tb::ECON_CASH_KEEP_M;
     let mut wages_cash = 0.0;
+    let mut stood = [UNSEEN; 18];
     for n in 0..nf {
         let i = ix(F.ind.get(n));
         let share = if wsum[i] > 0.0 { wt[n] / wsum[i] } else { 1.0 / n_ind[i] };
@@ -758,36 +800,40 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
         let pbt = ebitda - interest;
         let income_tax = if P0.is_some() { tb::CORP_TAX * max(0.0, pbt) } else { 0.0 };
         let sl = Slot(n);
-        transfer(L, MKT, sl, rev, "sales", Some("mkt>firm:sales"));
-        transfer(L, sl, HH, wages * ps_cash, "wages", Some("firm>hh:wages"));
-        transfer(L, sl, MKT, wages * ps_ins * ins_local, "health", Some("firm>mkt:health insurance"));
-        transfer(L, sl, ROW, wages * ps_ins * (1.0 - ins_local), "imports", Some("firm>row:health insurance"));
-        transfer(L, sl, ROW, wages * (1.0 - ps_cash - ps_ins), "benefits", Some("firm>row:retirement and payroll tax"));
-        transfer(L, sl, MKT, in_loc, "inputs", Some("firm>mkt:inputs"));
-        transfer(L, sl, ROW, in_imp, "imports", Some("firm>row:imports"));
-        transfer(L, sl, LAND, rent, "rent", Some("firm>land:rent"));
-        transfer(L, sl, GOV, prod_tax * tb::PROD_TAX_LOCAL, "tax", Some("firm>gov:production tax"));
-        transfer(L, sl, ROW, prod_tax * (1.0 - tb::PROD_TAX_LOCAL), "tax", Some("firm>row:production tax"));
-        transfer(L, sl, BANK, interest, "interest", Some("firm>bank:interest"));
-        transfer(L, sl, ROW, income_tax, "tax", Some("firm>row:income tax"));
+        transfer_at(L, MKT, sl, rev, "sales", Some("mkt>firm:sales"), &mut stood[0]);
+        transfer_at(L, sl, HH, wages * ps_cash, "wages", Some("firm>hh:wages"), &mut stood[1]);
+        transfer_at(L, sl, MKT, wages * ps_ins * ins_local, "health", Some("firm>mkt:health insurance"), &mut stood[2]);
+        transfer_at(L, sl, ROW, wages * ps_ins * (1.0 - ins_local), "imports", Some("firm>row:health insurance"), &mut stood[3]);
+        transfer_at(L, sl, ROW, wages * (1.0 - ps_cash - ps_ins), "benefits", Some("firm>row:retirement and payroll tax"), &mut stood[4]);
+        transfer_at(L, sl, MKT, in_loc, "inputs", Some("firm>mkt:inputs"), &mut stood[5]);
+        transfer_at(L, sl, ROW, in_imp, "imports", Some("firm>row:imports"), &mut stood[6]);
+        transfer_at(L, sl, LAND, rent, "rent", Some("firm>land:rent"), &mut stood[7]);
+        transfer_at(L, sl, GOV, prod_tax * tb::PROD_TAX_LOCAL, "tax", Some("firm>gov:production tax"), &mut stood[8]);
+        transfer_at(L, sl, ROW, prod_tax * (1.0 - tb::PROD_TAX_LOCAL), "tax", Some("firm>row:production tax"), &mut stood[9]);
+        transfer_at(L, sl, BANK, interest, "interest", Some("firm>bank:interest"), &mut stood[10]);
+        transfer_at(L, sl, ROW, income_tax, "tax", Some("firm>row:income tax"), &mut stood[11]);
         wages_cash += wages * ps_cash;
         let mut payout = 0.0;
         match P0 {
             None => {
                 let (cash, want) = (cash_of(L, sl), K * (wages + in_loc + in_imp + rent));
-                if cash > want { transfer(L, sl, GOV, cash - want, "budget", Some("firm>gov:budget returned")); }
-                else { transfer(L, GOV, sl, want - cash, "budget", Some("gov>firm:budget")); }
+                if cash > want { transfer_at(L, sl, GOV, cash - want, "budget", Some("firm>gov:budget returned"), &mut stood[12]); }
+                else { transfer_at(L, GOV, sl, want - cash, "budget", Some("gov>firm:budget"), &mut stood[13]); }
             }
             Some((lev, _)) => {
                 let costs_m = wages + in_loc + in_imp + rent + prod_tax + interest;
                 let target = lender_debt_cap(lev, rate, ebitda * 12.0, credit);
                 let mut cash = cash_of(L, sl);
-                if debt < target { lend(L, sl, (target - debt) / tb::DEBT_ADJ_M, Some("bank>firm:loan")); }
-                else if cash > K * costs_m { repay(L, sl, min((cash - K * costs_m) * 0.5, debt - target), Some("firm>bank:repay")); }
+                if debt < target { lend(L, sl, (target - debt) / tb::DEBT_ADJ_M, Some("bank>firm:loan"), &mut stood[14]); }
+                else if cash > K * costs_m { repay(L, sl, min((cash - K * costs_m) * 0.5, debt - target), Some("firm>bank:repay"), &mut stood[15]); }
                 cash = cash_of(L, sl);
-                if cash > K * costs_m { payout = (cash - K * costs_m) * tb::PAYOUT_M; pay_owners(L, n, payout); }
+                if cash > K * costs_m {
+                    payout = (cash - K * costs_m) * tb::PAYOUT_M;
+                    transfer_at(L, sl, HH, payout * tb::LOCAL_OWNER_SHARE, "payout", Some("firm>hh:payout"), &mut stood[16]);
+                    transfer_at(L, sl, ROW, payout * (1.0 - tb::LOCAL_OWNER_SHARE), "payout", Some("firm>row:payout"), &mut stood[17]);
+                }
                 cash = cash_of(L, sl);
-                if cash < 0.0 { lend(L, sl, -cash, Some("bank>firm:overdraft")); }
+                if cash < 0.0 { lend(L, sl, -cash, Some("bank>firm:overdraft"), &mut { UNSEEN }); }
             }
         }
         F.eq.set(n, F.eq.get(n) + (pbt - income_tax - payout));
@@ -812,7 +858,7 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
     transfer(L, HH, GOV, hm.property_tax, "tax", Some("hh>gov:property tax"));
     transfer(L, HH, ROW, hm.home_insurance, "insurance", Some("hh>row:home insurance"));
     if cash_of(L, GOV) < 0.0 { let v = -cash_of(L, GOV); sell_bond(L, "row", v); }
-    if cash_of(L, LAND) < 0.0 { let v = -cash_of(L, LAND); lend(L, LAND, v, None); }
+    if cash_of(L, LAND) < 0.0 { let v = -cash_of(L, LAND); lend(L, LAND, v, None, &mut { UNSEEN }); }
 
     // the past year, rolled
     {
@@ -857,8 +903,34 @@ fn tick_economy_on(s: &GameState, E: &mut EconomyState, hm: &HouseholdMoney) {
 }
 
 // ---------------------------------------------------------------- what the engine reads (step 2)
+/// What `f` pushes for each tenant (and whether it is housed), in the order the town's firms are read: the street's rolls,
+/// some at a time on the lanes, the player's deeds, the firms still looking.
+fn each_tenant<'s, T: Send>(s: &'s GameState, f: impl Fn(&'s crate::state::types::Tenant, bool, &mut Vec<T>) + Sync) -> Vec<T> {
+    const ROLLS: usize = 256;
+    let rolls: &[_] = s.econ.streetRolls.as_ref().map_or(&[], |r| &r.0[..]);
+    let mut parts = super::lanes::each(rolls.len().div_ceil(ROLLS), 1, |k| {
+        let mut v = Vec::new();
+        for (_, r) in &rolls[k * ROLLS..rolls.len().min((k + 1) * ROLLS)] { for t in &r.t { f(t, true, &mut v); } }
+        v
+    });
+    let mut rest = Vec::new();
+    for (_, h) in &s.holdings.0 { for t in &h.tenants { f(t, true, &mut rest); } }
+    for k in s.econ.seekers.as_deref().unwrap_or(&[]) { if let Some(t) = k.t.as_ref() { f(t, false, &mut rest); } }
+    parts.push(rest);
+    parts.into_iter().flatten().collect()
+}
+/// `firm_names` of the firms `ids` alone, in their order.
+pub(super) fn names_of<'s>(s: &'s GameState, ids: &[f64]) -> Vec<Option<&'s str>> {
+    let mut out = vec![None; ids.len()];
+    if ids.is_empty() { return out; }
+    // (an id asked for twice: both read the name found for its last place)
+    let mut at = ById::default();
+    for (k, id) in ids.iter().enumerate() { at.set(*id, k); }
+    for (k, name) in each_tenant(s, |t, _, v| if let Some(k) = t.fid.and_then(|f| at.get(f.0)) { v.push((k, t.name.as_str())); }) { out[k] = Some(name); }
+    ids.iter().map(|id| at.get(*id).and_then(|k| out[k])).collect()
+}
 /// firmNames: each named firm's name by its id (later entries win, as a Map's set).
-pub(super) fn firm_names(s: &GameState) -> FxMap<u64, &str> {
+fn firm_names(s: &GameState) -> FxMap<u64, &str> {
     let mut out = FxMap::default();
     if let Some(rolls) = s.econ.streetRolls.as_ref() {
         for (_, r) in &rolls.0 { for t in &r.t { if let Some(f) = t.fid { out.insert(num_key(f.0), t.name.as_str()); } } }
@@ -1086,28 +1158,24 @@ impl ERand {
 /// A firm the engine sees: readFirms' `Seen`.
 struct Seen { sec: &'static str, floor: &'static str, hc: f64, rent_mo: f64, z: f64, ind: Option<f64> }
 /// readFirms: every named firm in town, in the engine's own order (a Map by firm id).
-fn read_firms(s: &GameState) -> (Vec<(f64, Seen)>, FxMap<u64, usize>) {
-    let mut out: Vec<(f64, Seen)> = Vec::new();
-    let mut at: FxMap<u64, usize> = FxMap::default();
+fn read_firms(s: &GameState) -> (Vec<(f64, Seen)>, ById) {
     let m = s.month.0;
-    let mut add = |t: &crate::state::types::Tenant, housed: bool| {
+    let all = each_tenant(s, |t, housed, v| {
         let Some(fid) = t.fid.map(|v| v.0) else { return };
-        if at.contains_key(&num_key(fid)) { return; }
         let use_ = t.r#use.map_or("office", |u| u.as_str());
         let Some(floor) = FLOORS.iter().find(|f| **f == use_).copied() else { return };
         let exp_psf = t.expPsf.map_or(0.0, |v| v.0);
         let rent_yr = if housed {
             (if m >= t.freeUntilM.map_or(f64::NEG_INFINITY, |v| v.0) { t.rentPsf.0 * t.sf.0 } else { 0.0 }) + exp_psf * t.sf.0
         } else { 0.0 };
-        at.insert(num_key(fid), out.len());
-        out.push((fid, Seen {
+        v.push((fid, Seen {
             sec: t.sector.as_str(), floor, hc: super::tenantmkt::tenant_heads(t), rent_mo: rent_yr / 12.0,
             z: t.fin.as_ref().and_then(|f| f.z).map_or(0.0, |v| v.0), ind: t.ind.map(|v| v.0),
         }));
-    };
-    if let Some(rolls) = s.econ.streetRolls.as_ref() { for (_, roll) in rolls.0.iter() { for t in &roll.t { add(t, true); } } }
-    for (_, h) in s.holdings.0.iter() { for t in &h.tenants { add(t, true); } }
-    for k in s.econ.seekers.as_deref().unwrap_or(&[]) { if let Some(t) = k.t.as_ref() { add(t, false); } }
+    });
+    // a firm on several floors is read off the first
+    let (mut out, mut at): (Vec<(f64, Seen)>, ById) = (Vec::with_capacity(all.len()), ById::default());
+    for (fid, seen) in all { if at.get(fid).is_none() { at.set(fid, out.len()); out.push((fid, seen)); } }
     (out, at)
 }
 
@@ -1346,10 +1414,12 @@ fn tender_orders(E: &mut EconomyState, entry_yr: f64) {
     let can = |i: usize| match &fill { Some(f) if f.get(i).is_some_and(|x| x.is_finite()) => max(0.0, f[i]) / (1.0 - tb::NAT_OPEN_RATE), _ => 1.0 };
     let pool: Vec<f64> = S.iter().enumerate().map(|(i, v)| (r + entry_yr / 12.0 * v) * can(i)).collect();
     for v in S.iter_mut() { *v = 0.0; }
+    let now = &*F;
+    let pulls = super::lanes::each(nf, 1000, |n| pull(now, n));
     for n in 0..nf {
         let i = ix(F.ind.get(n));
         if !(H[i] > 0.0) { continue; }
-        let x = (1.0 - r - if F.id.get(n) < 0.0 { tb::EXIT_YR / 12.0 } else { 0.0 }) * F.xo.get(n) + pool[i] * F.hc.get(n) / H[i] * pull(F, n) / atf(&a0, i);
+        let x = (1.0 - r - if F.id.get(n) < 0.0 { tb::EXIT_YR / 12.0 } else { 0.0 }) * F.xo.get(n) + pool[i] * F.hc.get(n) / H[i] * pulls[n] / atf(&a0, i);
         F.xo.set(n, x);
         S[i] += F.xo.get(n);
     }
@@ -1418,14 +1488,12 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
     let mut dz: JsMap<JsNum> = E.linkDz.take().unwrap_or_else(JsMap::new);
     let quiet = opening || matches!(E.last, Nullable::Null) || m - E.openM.0 < tb::LINKS_PER_FIRM + 1.0;
     // the slot of each named firm by id (a Map: insertion order is slot order)
-    let mut slot_ix: FxMap<u64, usize> = FxMap::default();
+    let mut slot_ix = ById::default();
     let mut slot_order: Vec<(f64, usize)> = Vec::new();
-    for n in 0..nf { let id = E.f.id.get(n); if id >= 0.0 { if slot_ix.insert(num_key(id), n).is_none() { slot_order.push((id, n)); } else { let p = slot_order.iter().position(|x| num_key(x.0) == num_key(id)).unwrap(); slot_order[p].1 = n; } } }
+    for n in 0..nf { let id = E.f.id.get(n); if id >= 0.0 { if slot_ix.set(id, n).is_none() { slot_order.push((id, n)); } else { let p = slot_order.iter().position(|x| num_key(x.0) == num_key(id)).unwrap(); slot_order[p].1 = n; } } }
     let F = &E.f;
     let cost_m = |n: usize| max(1.0, F.wages.get(n) + F.inputs.get(n) + F.rent.get(n));
     let distressed = |L: &Ledger, n: usize| cash_of(L, Slot(n)) < cost_m(n);
-    let names = firm_names(s);
-    let name_of = |fid: f64| names.get(&num_key(fid)).map(|n| n.to_string());
     let mut gone: Vec<(f64, String, &'static str, Option<f64>)> = Vec::new();
     for x in s.econ.streetFailed.as_deref().unwrap_or(&[]) {
         let Some(fid) = x.fid.map(|v| v.0) else { continue };
@@ -1438,32 +1506,31 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
     }
     let gone_of = |fid: f64| gone.iter().find(|g| num_key(g.0) == num_key(fid)).cloned();
     // the losses, collected then recorded in order (why needs the state)
-    struct Loss { sf: f64, share: f64, flow: f64, sup: String, cus: String, how: String, cause: Option<f64> }
+    struct Loss { sf: f64, cf: f64, share: f64, flow: f64, how: &'static str, cause: Option<f64> }
     let mut losses: Vec<Loss> = Vec::new();
-    let loss_of = |l: usize, how: &str, cause: Option<f64>, ls: &[f64], lc: &[f64], lfl: &[f64], dz: &mut JsMap<JsNum>, losses: &mut Vec<Loss>| {
+    let loss_of = |l: usize, how: &'static str, cause: Option<f64>, ls: &[f64], lc: &[f64], lfl: &[f64], dz: &mut JsMap<JsNum>, losses: &mut Vec<Loss>| {
         let sf = ls[l];
-        let Some(&ns) = slot_ix.get(&num_key(sf)) else { return };
+        let Some(ns) = slot_ix.get(sf) else { return };
         let share = min(0.6, lfl[l] / max(1.0, F.rev.get(ns)));
         if !(share > 0.0) || quiet { return; }
         let k = number_to_string(sf);
         let v = dz.get(&k).map_or(0.0, |x| x.0);
         dz.set(&k, JsNum(v + log(1.0 - share)));
         if share < 0.02 { return; }
-        let sup = name_of(sf).unwrap_or_else(|| "a firm".into());
-        let cus = name_of(lc[l]).or_else(|| gone_of(lc[l]).map(|g| g.1)).unwrap_or_else(|| "a customer".into());
-        losses.push(Loss { sf, share, flow: lfl[l], sup, cus, how: how.to_string(), cause });
+        losses.push(Loss { sf, cf: lc[l], share, flow: lfl[l], how, cause });
     };
     // ---- 1. links whose firm is gone, and contracts up for renewal
     let mut keep = vec![true; ls.len()];
+    // the supplier's and the customer's slot of each link kept
+    let mut ends: Vec<(usize, usize)> = Vec::with_capacity(ls.len());
     for l in 0..ls.len() {
-        let ns = slot_ix.get(&num_key(ls[l])).copied();
-        let nc = slot_ix.get(&num_key(lc[l])).copied();
-        if nc.is_none() {
+        let ns = slot_ix.get(ls[l]);
+        let Some(nc) = slot_ix.get(lc[l]) else {
             let g = gone_of(lc[l]);
             let how = g.as_ref().map_or("gone", |g| g.2);
             loss_of(l, how, g.and_then(|g| g.3), &ls, &lc, &lfl, &mut dz, &mut losses);
             keep[l] = false; continue;
-        }
+        };
         let Some(ns) = ns else { keep[l] = false; continue };
         if lren[l] <= m {
             let dist = distressed(&E.L, ns);
@@ -1474,6 +1541,7 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
             }
             lren[l] = m + tb::LINK_TERM_LO + (R.u() * tb::LINK_TERM_SPAN).floor();
         }
+        ends.push((ns, nc));
     }
     if keep.iter().any(|k| !k) {
         for col in [&mut ls, &mut lc, &mut lj, &mut lm0, &mut lren, &mut lfl] {
@@ -1482,10 +1550,11 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
         }
     }
     // ---- 2. firms short of named suppliers sign one a month
-    let mut have: FxMap<u64, f64> = FxMap::default();
-    // each customer's suppliers (a few)
-    let mut sup_of: FxMap<u64, Vec<u64>> = FxMap::default();
-    for l in 0..ls.len() { *have.entry(num_key(lc[l])).or_insert(0.0) += 1.0; sup_of.entry(num_key(lc[l])).or_default().push(num_key(ls[l])); }
+    // (by the customer's slot: how many it has, and those of a firm short of them)
+    let mut have = vec![0.0; nf];
+    for &(_, nc) in &ends { have[nc] += 1.0; }
+    let mut sup_of: FxMap<usize, Vec<usize>> = FxMap::default();
+    for &(ns, nc) in &ends { if have[nc] < tb::LINKS_PER_FIRM { sup_of.entry(nc).or_default().push(ns); } }
     let mut by_ind: Vec<Vec<usize>> = vec![Vec::new(); N];
     for (_, n) in &slot_order { by_ind[ix(F.ind.get(*n))].push(*n); }
     let rpc = fv(&E.rpc);
@@ -1498,9 +1567,9 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
     }
     // what draws a buyer to each supplier of an industry: its size, its cash, its quality and its price, none of which a
     // signing moves, so each industry's are worked out at its first buyer
-    let mut pulls: Vec<Option<Vec<(u64, f64)>>> = vec![None; N];
+    let mut pulls: Vec<Option<Vec<f64>>> = vec![None; N];
     for &(fid, nc) in &slot_order {
-        if have.get(&num_key(fid)).copied().unwrap_or(0.0) >= tb::LINKS_PER_FIRM { continue; }
+        if have[nc] >= tb::LINKS_PER_FIRM { continue; }
         let (u1, u2) = (R.u(), R.u());
         let ci = ix(F.ind.get(nc));
         let row = &tb::IO_A_FLAT[ci * N..ci * N + N];
@@ -1515,11 +1584,11 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
         let pull = pulls[j].get_or_insert_with(|| cand.iter().map(|&n| {
             let cash_m = cash_of(&E.L, Slot(n)) / cost_m(n);
             let pr = F.price.get(n);
-            (num_key(F.id.get(n)), F.hc.get(n) * (0.25 + min(1.0, cash_m / 3.0)) * exp(F.q.get(n)) * pow((if pr > 0.0 { pr } else { 1.0 }) / p_bar[j], -tb::INDUSTRY_SUBST_ELAST[j]))
+            F.hc.get(n) * (0.25 + min(1.0, cash_m / 3.0)) * exp(F.q.get(n)) * pow((if pr > 0.0 { pr } else { 1.0 }) / p_bar[j], -tb::INDUSTRY_SUBST_ELAST[j])
         }).collect());
-        let mine = sup_of.get(&num_key(fid)).map_or(&[][..], |l| &l[..]);
-        let wt: Vec<f64> = cand.iter().zip(pull.iter()).map(|(&n, (id, w))| {
-            if n == nc || mine.contains(id) { return 0.0; }
+        let mine = sup_of.get(&nc).map_or(&[][..], |l| &l[..]);
+        let wt: Vec<f64> = cand.iter().zip(pull.iter()).map(|(&n, w)| {
+            if n == nc || mine.contains(&n) { return 0.0; }
             ct += w; *w
         }).collect();
         if !(ct > 0.0) { continue; }
@@ -1530,10 +1599,8 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
         let sf = F.id.get(ns);
         ls.push(sf); lc.push(fid); lj.push(j as f64); lm0.push(m);
         lren.push(m + tb::LINK_TERM_LO + (R.u() * tb::LINK_TERM_SPAN).floor());
-        let hv = have.get(&num_key(fid)).copied().unwrap_or(0.0);
-        let flow = min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / (hv + 1.0) * F.rev.get(nc) * row[j] * rpc.get(j).copied().unwrap_or(0.0));
+        let flow = min(tb::CUSTOMER_CAP * F.rev.get(ns), tb::LINK_SHARE / (have[nc] + 1.0) * F.rev.get(nc) * row[j] * rpc.get(j).copied().unwrap_or(0.0));
         lfl.push(flow);
-        have.insert(num_key(fid), hv + 1.0); sup_of.entry(num_key(fid)).or_default().push(num_key(sf));
         if !quiet && F.rev.get(ns) > 0.0 {
             let key = number_to_string(sf);
             let v = dz.get(&key).map_or(0.0, |x| x.0);
@@ -1551,11 +1618,15 @@ fn tick_links(s: &mut GameState, E: &mut EconomyState, R: &mut ERand, opening: b
     });
     E.linkDz = Some(dz);
     // the cause ledger: each loss, in the order it was found
-    for x in losses {
+    let ids: Vec<f64> = losses.iter().flat_map(|x| [x.sf, x.cf]).collect();
+    let names: Vec<Option<String>> = names_of(s, &ids).into_iter().map(|n| n.map(String::from)).collect();
+    for (x, names) in losses.into_iter().zip(names.chunks_exact(2)) {
+        let sup = names[0].clone().unwrap_or_else(|| "a firm".into());
+        let cus = names[1].clone().or_else(|| gone_of(x.cf).map(|g| g.1)).unwrap_or_else(|| "a customer".into());
         let mut n = JsMap::new();
         n.set("share", JsNum(x.share)); n.set("flowYr", JsNum(round(x.flow * 12.0)));
-        let ev = Ev { a: Some(WhyEventA::Firm), aid: Some(number_to_string(x.sf)), name: Some(x.sup.clone()), n: Some(n),
-            ..Ev::new("firm.lostCustomer", format!("{} lost {} ({}% of sales) · {}", x.sup, x.cus, to_fixed(x.share * 100.0, 0), x.how)) };
+        let ev = Ev { a: Some(WhyEventA::Firm), aid: Some(number_to_string(x.sf)), name: Some(sup.clone()), n: Some(n),
+            ..Ev::new("firm.lostCustomer", format!("{sup} lost {cus} ({}% of sales) · {}", to_fixed(x.share * 100.0, 0), x.how)) };
         let id = why(s, ev, &[x.cause]);
         let key = number_to_string(x.sf);
         let lk = E.lkLoss.get_or_insert_with(JsMap::new);
@@ -1602,16 +1673,16 @@ pub fn tick_firms(s: &mut GameState) {
     {
         let n0 = slot_n(&E.L);
         let mut keep = vec![false; n0];
-        let mut have: std::collections::HashSet<u64, crate::fxhash::FxBuild> = Default::default();
+        let mut have = vec![false; seen.len()];
         for n in 0..n0 {
             let id = E.f.id.get(n);
             if id < 0.0 { keep[n] = true; continue; }
-            let Some(&k) = seen_at.get(&num_key(id)) else {
+            let Some(k) = seen_at.get(id) else {
                 if !opening { if let Some(emp) = E.emp.as_mut() { let i = ix(E.f.ind.get(n)); emp[i] = JsNum(max(0.0, emp[i].0 - E.f.hc.get(n))); } }
                 close_books(&mut E.L, n); keep[n] = false; continue;
             };
             let sn = &seen[k].1;
-            E.f.hc.set(n, sn.hc); E.f.z.set(n, sn.z); E.f.rent.set(n, sn.rent_mo); have.insert(num_key(id)); keep[n] = true;
+            E.f.hc.set(n, sn.hc); E.f.z.set(n, sn.z); E.f.rent.set(n, sn.rent_mo); have[k] = true; keep[n] = true;
         }
         if keep.iter().any(|k| !k) {
             let map = compact_slots(&mut E.L, &keep);
@@ -1619,8 +1690,8 @@ pub fn tick_firms(s: &mut GameState) {
                 for n in 0..n0 { let j = map[n]; if j >= 0 && j as usize != n { let v = col.get(n); col.set(j as usize, v); } }
             }
         }
-        for (fid, sn) in &seen {
-            if have.contains(&num_key(*fid)) { continue; }
+        for (k, (fid, sn)) in seen.iter().enumerate() {
+            if have[k] { continue; }
             let ind = assign(&mut R, sn.sec, sn.floor, sn.ind, s.econ.townLQ.as_deref());
             let sec = tb::SECTORS.iter().position(|x| *x == sn.sec).map_or(-1.0, |p| p as f64);
             let n = add_firm(&mut E, *fid, ind, sec, sn.hc, sn.z, s.month.0);

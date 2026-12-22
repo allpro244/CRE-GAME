@@ -21,13 +21,13 @@ fn prec(x: f64, p: u32) -> f64 { js_num(&to_precision(x, p)) }
 pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     credit::loc_memo_clear();
     let y = (s.month.0 / 12.0).floor();
-    let mut snap = lots::TownSnap::new(s, p);
+    let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
     let mut dv = streetmonth::DeskViews::new(p);
     let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
     for b in &bbls {
         let h = s.holdings.get(b).unwrap().clone();
         if h.yrApprY.is_none() && h.costBasis.0 > 0.0 && h.boughtM.0 >= y * 12.0 { continue; }
-        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap.borrow_mut(), &h.bbl) else { continue };
         let v = round(credit::live_holding_value(s, &mut dv, &rec, &h));
         let hm = s.holdings.get_mut(b).unwrap();
         hm.yrApprV = Some(JsNum(v));
@@ -36,14 +36,17 @@ pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut roll: JsMap<JsNum> = JsMap::new();
     {
         let st: &GameState = s;
-        let m = land::market_of(&st.econ);
-        let lp = value::LandPx::new(&st.econ, m.as_ref());
-        let keys: Vec<String> = st.econ.streetRolls.as_ref().map_or(vec![], |r| r.keys().map(|k| k.to_string()).collect());
-        for bbl in &keys {
-            let Some(rec) = lots::resolve_rec(p, st, &mut snap, bbl) else { continue };
-            if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { continue; }
-            roll.set(bbl, JsNum(round(mark::assessed_value(st, &lp, &rec, holding::initial_condition(&rec)))));
-        }
+        let m = land::market_kept(&st.econ);
+        let lp = value::LandPx::new(&st.econ, m.as_deref());
+        let recs = |b: &str| lots::resolve_rec(p, st, &mut snap.borrow_mut(), b);
+        let keys: Vec<&str> = st.econ.streetRolls.as_ref().map_or(vec![], |r| r.keys().collect());
+        // each building on one state: shared out, and put on the roll in the street rolls' order
+        let values = super::lanes::read(st, &lp, &recs, keys.len(), 16, |lp, recs, i| {
+            let rec = recs(keys[i])?;
+            if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { return None; }
+            Some(round(mark::assessed_value(st, lp, &rec, holding::initial_condition(&rec))))
+        });
+        for (bbl, v) in keys.iter().zip(values) { if let Some(v) = v { roll.set(bbl, JsNum(v)); } }
     }
     s.econ.assessRoll = Some(roll);
 }

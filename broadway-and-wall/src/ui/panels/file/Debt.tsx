@@ -273,7 +273,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const rows: Fx[] = q ? [
     { k: "Loan", a: payoff > 0 ? usd(payoff) : "none", b: usd(proceeds) },
     { k: "LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(proceeds / Math.max(1, value)), tone: proceeds / Math.max(1, value) > 0.75 ? "bad" : undefined, title: `Today on your lender's appraisal; after on the new one, ${usd(value)}.` },
-    { k: "Coverage (DSCR)", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < q.minDSCR ? "bad" : undefined, title: `On the income this lender counts, ${usd(noi)} a year. It needs ${xt(q.minDSCR)}.` },
+    { k: "Coverage on today's income", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "—", b: x2(d1), tone: d1 !== null && d1 < q.minDSCR ? "bad" : undefined, title: `On the income this lender counts, ${usd(noi)} a year, not the last 12 months. It needs ${xt(q.minDSCR)}.` },
     { k: "Loan payments", a: `${usd(ds0)} a year`, b: `${usd(ds1)} a year`, title: amortises && q.ioM > 0 ? `For ${longFor(q.ioM)} it is interest only: ${usd(dsIo)} a year.` : undefined },
     { k: "Cash flow", a: `${signed(noi - ds0)} a year`, b: `${signed(noi - ds1)} a year`, tone: noi - ds1 < 0 ? "bad" : noi - ds1 > noi - ds0 ? "good" : undefined },
   ] : [];

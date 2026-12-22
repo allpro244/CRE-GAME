@@ -37,13 +37,15 @@ fn hardship(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, 
 /// landmarkHardship whole: (noi, assessed, needed, hardship, counsel).
 fn hardship_read(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str) -> (f64, f64, f64, bool, f64) {
     let h = s.holdings.get(bbl);
+    // a building of the street's: its income and its assessment both at the condition on record, as the roll is struck
+    let q = super::mark::recorded_cond_idx(s, rec);
     let noi = match h {
         Some(h) => super::holding::holding_noi_yr(rec, &s.econ, &super::holding::HoldView::of(h), s.month.0),
-        None => super::value::noi_yr(rec, &s.econ, super::holding::initial_condition(rec), false, None),
+        None => super::value::noi_yr(rec, &s.econ, super::holding::cond_grade(q), false, Some(q)),
     };
     let assessed = match h {
         Some(h) => h.assessed.map_or(h.costBasis.0, |v| v.0),
-        None => super::mark::assessed_value(s, lp, rec, super::holding::initial_condition(rec)),
+        None => super::mark::value_at_cond(s, lp, rec, q),
     } * T::ASSESS_RATIO;
     let needed = assessed * HARDSHIP_RETURN;
     (noi, assessed, needed, noi < needed, round(hearing_counsel(s, lp.value(rec))))

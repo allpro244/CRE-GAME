@@ -2848,8 +2848,8 @@ export declare function liveHoldingValue(s: GameState, rec: ParcelRecord, h: Hol
  */
 /**
  * THE ASSESSOR'S VALUE OF A BUILDING (2026-12-05): mass appraisal — the class
- * model's market rent, vacancy and expenses at the condition its age shows,
- * capitalised (assetValue: IAAO Standard on Mass Appraisal of Real Property
+ * model's market rent, vacancy and expenses at the building's recorded
+ * condition (works raise it, wear lowers it), capitalised (assetValue: IAAO Standard on Mass Appraisal of Real Property
  * 2017, the income approach on market rent) — brought to the sales by the
  * appraisal's own trailing market-conditions factor (marketAdj: the year's
  * sales, smoothed as appraisers smooth them). An assessor calibrates its model

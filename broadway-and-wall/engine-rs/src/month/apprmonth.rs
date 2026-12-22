@@ -8,7 +8,7 @@ use crate::jsnum::{min, round};
 use crate::state::types::{EconLandCompsEntry, EconLandForced, GameState, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
-use super::{credit, holding, land, lots, mark, streetmonth, value};
+use super::{credit, land, lots, mark, streetmonth, value};
 
 const LAND_HALF_LIFE_M: f64 = 12.0;
 const LAND_MAX_AGE_M: f64 = 60.0;
@@ -17,7 +17,8 @@ const LAND_CREDIBILITY: f64 = 3.0;
 fn prec(x: f64, p: u32) -> f64 { js_num(&to_precision(x, p)) }
 
 /// value.ts annualAppraisals: each deed's value for the year, and the town's
-/// assessment roll over every building with a street roll.
+/// assessment roll over every building with a street roll, each at the condition
+/// on record for it: works raise the assessment and decay lowers it.
 pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     credit::loc_memo_clear();
     let y = (s.month.0 / 12.0).floor();
@@ -42,7 +43,7 @@ pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         for bbl in &keys {
             let Some(rec) = lots::resolve_rec(p, st, &mut snap, bbl) else { continue };
             if rec.class.as_str() == "land" || !(rec.bldgArea.0 > 0.0) { continue; }
-            roll.set(bbl, JsNum(round(mark::assessed_value(st, &lp, &rec, holding::initial_condition(&rec)))));
+            roll.set(bbl, JsNum(round(mark::value_at_cond(st, &lp, &rec, mark::recorded_cond_idx(st, &rec)))));
         }
     }
     s.econ.assessRoll = Some(roll);

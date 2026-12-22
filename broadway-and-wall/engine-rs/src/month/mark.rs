@@ -9,7 +9,7 @@ use crate::jsnum::{max, min};
 use crate::state::types::{AssetClass, GameState, ParcelRecord, Rival, RivalCondEntry};
 use super::holding::{self, HoldView};
 use super::value::{self, LandPx};
-use super::{appraise, appr, dealview, land, lots, rent};
+use super::{appraise, appr, dealview, land, lots, rent, stamps};
 
 const GRADES: [&str; 3] = ["worn", "standard", "good"];
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
@@ -32,6 +32,11 @@ pub fn deed_cond_idx(s: &GameState, r: &Rival, rec: &ParcelRecord) -> f64 {
     }
     rent::initial_cond_idx(rec, s.month.0, Some(asset_grade(r, rec)))
 }
+/// The condition on record for a deed: a live firm's own record, yours, else the street's.
+pub fn recorded_cond_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
+    if let Some(r) = crate::state::firm_of(&s.rivals, &rec.bbl).map(|i| &s.rivals[i]).filter(|r| r.failedM.is_none()) { return deed_cond_idx(s, r, rec); }
+    s.holdings.get(&rec.bbl).and_then(|h| h.condIdx).map_or_else(|| stamps::street_cond_idx_at(s, rec), |q| q.0)
+}
 /// marketAdj: the appraisers' trailing read of the sales, by class (1 for dirt).
 pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return 1.0; }
@@ -41,6 +46,10 @@ pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
 /// assessedValue
 pub fn assessed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &str) -> f64 {
     value::asset_value(lp, rec, &s.econ, cond, None) * market_adj(s, rec)
+}
+/// assessed_value at a condition index: the class model on the building as it stands, brought to the sales.
+pub fn value_at_cond(s: &GameState, lp: &LandPx, rec: &ParcelRecord, q: f64) -> f64 {
+    value::asset_value(lp, rec, &s.econ, holding::cond_grade(q), Some(q)) * market_adj(s, rec)
 }
 /// bookAppraisal, and the assetValue under it (assessedValue's, before the sales' evidence), struck on the way.
 fn book_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &'static str) -> (f64, f64) {

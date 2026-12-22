@@ -24,7 +24,7 @@
 extends Node
 
 var s                      # shell.gd
-var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "months,graphics,clicks", "launched": ""}
+var cfg := {"size": "giant", "dev": "metropolis", "seed": "20261216", "secs": "30", "cam": "full", "years": "1,10,20", "out": "", "runseed": "777", "q": "", "parts": "graphics,months,clicks", "launched": ""}
 var part := ""             # the part of the one benchmark that is running
 var t0_unix := 0.0
 var segs: Array = []       # finished stretches
@@ -69,7 +69,21 @@ func uncapped() -> bool:
 	return part == "graphics" if str(cfg["cam"]) == "one" else str(cfg["cam"]) != "clicks"
 
 
+# What the graphics part flies under, whatever the player last pressed: month 0's own sky on the benchmark's map seed, the
+# hour a game opens at, and the window it opens in (F11 is undone). The month's real sky comes back after it.
+const PIN_SKY := {"t": "sky", "month": 1, "weather": "clear", "precipitation": 0.0, "overcast": 0.0, "snow": 0.0}
+const PIN_HOUR := 15.5
+var sky_was := {}
+
 func _part(name: String) -> void:
+	if name == "graphics":
+		sky_was = s.atmo.game_sky
+		if str(sky_was.get("weather", "")) != "clear" or int(sky_was.get("month", 0)) != 1: print("BENCH sky pinned; it was ", s.atmo.game_sky)
+		s.atmo.set_sky(PIN_SKY)
+		s.atmo.set_time_of_day(PIN_HOUR)
+		s.set_display("windowed")
+	elif part == "graphics" and not sky_was.is_empty():
+		s.atmo.set_sky(sky_was)
 	part = name
 	print("BENCH part ", name)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if uncapped() else restore_vsync)
@@ -248,7 +262,7 @@ func _end() -> Dictionary:
 		"draw_calls_avg": int(_avg(c["calls"])), "draw_calls_max": int(_max(c["calls"])),
 		"triangles_avg_m": snappedf(_avg(c["prims"]) / 1e6, 0.01), "objects_avg": int(_avg(c["objs"])),
 		"paused_frames": c["paused_frames"], "ipc_in": ipc, "worst": w,
-		"mem": _mem(),
+		"mem": _mem(), "window": [int(get_viewport().get_visible_rect().size.x), int(get_viewport().get_visible_rect().size.y)],
 	}
 
 
@@ -323,6 +337,8 @@ func _parts(name: String) -> Array:
 	var lf = s.life
 	match name:
 		"life": return [lf] if lf else []
+		# the sun's shadow of every car but the nearest, drawn apart from the cars (flow.gd SHADOW_M)
+		"carshadows": return lf.flow.get_children().filter(func(c): return c is MultiMeshInstance3D and c.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) if lf and lf.flow else []
 		"traffic", "flow", "people", "signs": return [lf.get(name)] if lf and lf.get(name) else []
 		"marks": return [s.marks]
 		"buildings": return w.chunks.values() if w else []
@@ -409,7 +425,7 @@ func _start_cam(m: Dictionary) -> void:
 	_switch_off(off)
 	var dt := _downtown()
 	cam_job = {"id": m.get("id"), "pass": str(m.get("pass", "pan")), "q": q, "off": off, "secs": float(m.get("secs", 30.0)),
-		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": s.yaw}
+		"t": 0.0, "settle": 1.5, "dt": dt, "yaw0": 0.7 if m.get("pass") == "orbit" else s.yaw}
 	s.fly_t = 1.0
 	if cam_job["pass"] == "hero":
 		s.focus = Vector3(dt["x"], 0, dt["z"]); s.dist = 120.0

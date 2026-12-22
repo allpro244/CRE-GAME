@@ -122,10 +122,12 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
   const cams = (P.camera ?? []).filter((c) => c.godot);
   if (cams.length) {
     say("## Camera passes"); say();
-    const plain = cams.filter((c) => !c.off?.length && c.pass !== "hero");
+    const plain = cams.filter((c) => !c.off?.length && !c.cost && c.pass !== "hero");
     say(table(["pass", "quality", "fps", "1% low fps", "video MB", "p95 ms", "p99 ms", "worst ms", ">33 ms", ">100 ms", "GPU ms", "CPU render ms", "TIME_PROCESS ms", "draw calls", "tris M", "GPU %", "game CPU %", "web CPU %"],
       plain.map((c) => { const g = c.godot, w = win(g); return [c.pass, c.q, f1(g.fps), f1(g.low1_fps), f0(g.mem?.video_mb), f1(g.p95_ms), f1(g.p99_ms), f1(g.max_ms), g.over_33ms, g.over_100ms, f1(g.gpu_avg_ms), f1(g.cpu_render_avg_ms), f1(g.process_avg_ms), f0(g.draw_calls_avg), f1(g.triangles_avg_m), f0(w?.gpu), f0(w?.game), f0(w?.web)]; })));
     say();
+    const wins = [...new Set(cams.map((c) => c.godot.window?.join("x")).filter(Boolean))];
+    if (wins.length) { say(`Window: ${wins.join(", then ")}.${wins.length > 1 ? " It changed on the way: passes in different windows do not compare." : ""}`); say(); }
     // ablations: each part off against the full picture around it
     const groups = {};
     for (const c of cams.filter((c) => c.pass !== "hero")) {
@@ -138,7 +140,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
       if (!offs.length || !base.length) continue;
       // the full picture: the passes with nothing off at the same length as the ablations
       const len = offs[0].godot.frames > 0 ? offs[0].godot.end_ms - offs[0].godot.start_ms : 0;
-      const ref = base.filter((c) => Math.abs((c.godot.end_ms - c.godot.start_ms) - len) < len * 0.3);
+      const ref = base.filter((c) => (c.cost ?? true) && Math.abs((c.godot.end_ms - c.godot.start_ms) - len) < len * 0.3);
       const bm = (f) => ref.reduce((t, c) => t + f(c.godot), 0) / Math.max(1, ref.length);
       const b = { ms: bm((g) => g.avg_ms), gpu: bm((g) => g.gpu_avg_ms), cpu: bm((g) => g.cpu_render_avg_ms), proc: bm((g) => g.process_avg_ms), calls: bm((g) => g.draw_calls_avg) };
       say(`### What each part costs: ${k}`); say();

@@ -28,9 +28,14 @@ for (let m=0;m<40&&bought<8;m++){ g=E.advanceMonth(g,parcels,bbls,adjacency);
    const r=E.executePurchase(g,parcels,L.bbl,L.ask,"cash",false,1); if(r?.s?.holdings[L.bbl]){g=r.s;bought++;} } }
 const pool=E.pledgeable(g,parcels).slice(0,8).map(c=>c.bbl);
 const qt=E.facilityQuotes(g,parcels,pool).find(x=>x.available);
-const r=E.openFacility(g,parcels,pool,qt.productId,1); if(r.err) throw r.err; g=r.s;
+// The pool draws what the desks will still advance on it in the maturity month:
+// the desk writes the balance and has no room left for the fee.
+const base=(s)=>Math.max(...E.facilityQuotes(s,parcels,pool).filter(x=>x.available).map(x=>x.base));
+const full=E.openFacility(g,parcels,pool,qt.productId,1); if(full.err) throw full.err;
+const share=Math.min(1,base(E.advanceMonth(full.s,parcels,bbls,adjacency))/base(g)*0.9999);
+const r=E.openFacility(g,parcels,pool,qt.productId,share); if(r.err) throw r.err; g=r.s;
 console.log(`facility $${(g.facility.balance / 1e6).toFixed(2)}M with ${g.facility.lender}`);
-for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)=>{s.cash=0; s.loc={balance:0,drawnTotal:0,interestPaid:0,limit:0}; return s;}]]) {
+for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)=>{const line=E.locAvailable(s,parcels); s.cash=0; s.loc={balance:line,drawnTotal:line,interestPaid:0,limit:0}; return s;}]]) {
   let s = structuredClone(g); s = prep(s); s.facility.maturityM = s.month+1;
   const before={cash:s.cash+(s.fund?.cash??0), b:tot(s), loc:s.loc?.balance??0, dep:dep(s), bal:s.facility.balance};
   const n = E.advanceMonth(s,parcels,bbls,adjacency);

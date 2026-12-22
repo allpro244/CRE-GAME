@@ -22,6 +22,12 @@ let fails = 0;
 const ok = (c, m) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${m}`); if (!c) fails++; };
 const near = (a, b, t) => Math.abs(a - b) <= t;
 
+const { loadCity } = await import(join(HERE, "city.mjs"));
+const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+const parcels = JSON.parse(JSON.stringify(P0));
+let g = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
+E.sync(g);
+
 // ── A ───────────────────────────────────────────────────────────────────────
 console.log("\nA. the evidence machinery, against the plan's worked tables");
 ok(E.outcomeEvidence(0.20, 0.13, 2.0) === 8, "exceptional: beat by 5+ points at 2.0x → +8");
@@ -55,10 +61,6 @@ ok(E.termsLine(E.BAND_TERMS.Proven) === "9% pref · 20% to you above a 12% IRR �
 
 // ── B ───────────────────────────────────────────────────────────────────────
 console.log("\nB. the street, in a real game");
-const { loadCity } = await import(join(HERE, "city.mjs"));
-const { parcels: P0, bbls, adjacency } = loadCity(0, E.normalizeParcels);
-const parcels = JSON.parse(JSON.stringify(P0));
-let g = E.firstListings(E.newGame(9501, parcels, 2_500_000), parcels, bbls);
 for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
 {
   const st = E.rankStreet(g);

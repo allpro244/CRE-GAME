@@ -26,8 +26,8 @@ const g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 // ---- 1. a lapsed REO listing stays the bank's
 {
   const built = (b) => { const r = E.resolveRec(parcels, g0, b); return r && r.class !== "land" && r.bldgArea > 0; };
-  const free = bbls.filter((b) => built(b) && !g0.holdings[b] && !E.ownerOf(g0, b) && !g0.listings.some((l) => l.bbl === b));
-  const desk = E.initLenders()[0].name;
+  const free = E.reading(g0, () => bbls.filter((b) => built(b) && !g0.holdings[b] && !E.ownerOf(g0, b) && !g0.listings.some((l) => l.bbl === b)));
+  const desk = g0.lenders[0].name;
   const [a, b] = free;
   const g = clone(g0);
   const lapse = g.month + 1;   // runs out the month the tape is next reviewed
@@ -55,7 +55,7 @@ const g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
     const rec = E.resolveRec(parcels, g, bbl);
     const kept = 0.517;   // under the building's ceiling (condCeiling), so the street reads it unclamped
     g.holdings[bbl].condIdx = kept;
-    (g.workouts ??= {})[bbl] = { m: g.month };
+    E.openWorkout(g, bbl, "arrears", g.holdings[bbl].loan.monthlyPmt);
     const r = E.deedInLieu(g, parcels, bbl);
     check(!r.err && !r.s.holdings[bbl], `handed back with the keys${r.err ? ` (${r.err})` : ""}`);
     if (!r.err) {

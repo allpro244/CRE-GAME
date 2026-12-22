@@ -641,3 +641,24 @@ Removed the automatic 1.8 m white stepped crest from every eligible Stepped Port
 Compared the 16-story Build Desk preview and a 19-story selected office at 1001220007 in New Tarrcombe against #1749. The camera transform, fair September daylight at 15:15 and 72° field of view matched at 1184 × 740. Focus (-117,-78), distance 169 m, yaw -105°, pitch offset -0.26. Godot 4.8 High Compatibility on Mesa llvmpipe reported 6,283 → 6,280 draws, 21,300,132 → 21,299,844 submitted primitives and 674,663,048 → 674,662,792 bytes of video memory for the whole frame. Hardware frame time was not measured.
 
 The neighborhood test checks the plain roofline and absence of full-height piers at 6, 16, 19 and 35 floors. Desk, preview, city-facades and contemporary checks also passed. Future review can address the plain central bulkhead independently of the parapet.
+
+## 2026-12-22 · Rooftops from rules
+
+Every flat roof of the town now has a rooftop drawn by a small Rust library (`broadway-and-wall/mason`, its README has the rules): ordinary roofs by the building's age and use nearly everywhere, and on a few of the taller homes, hotels and offices one that people use: garden, pool, café, sports, farm or solar. Each has seven or eight plans, and the lot's own number sets the plan, paving, planting and colours, so no two are alike. Lower roofs with more than 120 m² open beside what stands on them get one too, and so do the flat decks of mansards: 3,708 rooftops in the largest city (Sedgwick Reach, 20261216), 402 in the town. The player picks one, and its plan, under Rooftop at the Build desk. Looks only: the choice is a word in `BuildingDesign.kit`, which nothing prices.
+
+A block's rooftops share one or two surfaces at three levels of detail, drawn on Godot's worker threads as the camera comes. The old plant, tanks and plant screens stay in the code for a build without the library.
+
+Compared with 8d54199, September fair daylight at 15:15, Godot 4.8 Forward+ High on lavapipe, 1920 × 1080, 72° field of view, the gameplay camera's own pitch, yaw 40°. Whole-frame counters, before → after.
+
+| View | Focus, distance | Draw calls | Triangles |
+| --- | --- | ---: | ---: |
+| Town | 65,-147 · 300 | 3,612 → 3,203 | 9.95M → 9.10M |
+| Town | 65,-147 · 150 | 3,560 → 3,097 | 10.77M → 10.00M |
+| Town | 65,-147 · 600 | 4,308 → 3,926 | 6.45M → 5.67M |
+| Largest city, towers | -60,-330 · 300 | 5,464 → 4,771 | 30.82M → 26.43M |
+| Largest city, dense | -360,240 · 300 | 5,094 → 4,224 | 22.42M → 18.54M |
+| Largest city, middle | 0,600 · 600 | 7,341 → 6,339 | 25.90M → 21.56M |
+
+Checks: `cargo test` in `mason/` (every rooftop on 90 sizes of roof at three levels), `test/godot-mason.mjs` (the Build desk's names against the library's plans), and a town with lots cleared, built on, owned and given back. Not measured: frame time on a graphics card.
+
+Still weak: large slab roofs keep the older service boxes of towers with a skyline top, and a base with its tower in the middle keeps the older deck. Next: whole buildings from the same library in place of the weakest walls.

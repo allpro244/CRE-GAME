@@ -17,14 +17,15 @@ let fails = 0;
 const ok = (name, cond, detail = "") => { console.log(`  ${cond ? "OK  " : "FAIL"}  ${name}${detail ? " — " + detail : ""}`); if (!cond) fails++; };
 
 // the law itself
-const xs = Array.from({ length: 2000 }, (_, i) => E.foundingAge((i + 0.5) / 2000));
+const parcels = structuredClone(P0);
+let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
+E.sync(g);
+const xs = E.foundingAges(Array.from({ length: 2000 }, (_, i) => (i + 0.5) / 2000));
 const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
 ok("founding ages: truncated at 21", Math.min(...xs) >= 21, `min ${Math.min(...xs).toFixed(1)}`);
 // the truncated normal's mean: μ + σ·φ(α)/(1 − Φ(α)), α = (21 − μ)/σ = −1.80 → 42.85 [M]
 ok("founding ages: mean at the truncated law's 42.85", Math.abs(mean - 42.85) < 0.1, mean.toFixed(2));
 
-const parcels = structuredClone(P0);
-let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 const yr0 = E.START_YEAR;
 const ages = g.rivals.flatMap((r) => E.mindOf(g, r).people.map((p) => yr0 - p.born));
 const am = ages.reduce((a, b) => a + b, 0) / ages.length;

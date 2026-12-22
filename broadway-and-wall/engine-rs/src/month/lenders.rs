@@ -16,7 +16,7 @@ use super::demand::money;
 use super::fund::log_books;
 use super::market::nat_unemp_rise12;
 use super::nation::draw;
-use super::pricing::{desk_pricing, line_lender, short_index_of, CLASSES};
+use super::pricing::{capital_charge, desk_pricing, line_lender, short_index_of, CLASSES, FUND_DEBT_SPREAD};
 use super::tables as T;
 use super::why::{why, Ev};
 
@@ -487,7 +487,7 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let interest_yr = named.coupon_yr + unrated * (idx + spread) / 100.0;
     l.bookYield = Some(JsNum(fixed(if performing > 0.0 { (interest_yr / performing) * 100.0 } else { oo(l.bookYield, idx + spread) }, 4)));
     let interest = interest_yr / 12.0;
-    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + 1.1 };
+    let base_fund = match kind { "bank" => max(0.0, idx - 2.2), "life" => max(0.0, idx - 0.3), "conduit" => idx + 0.3, _ => short_index_of(e) + FUND_DEBT_SPREAD };
     let hl = e.history.len();
     let then = if hl >= 13 { e.history[hl - 13].indexRate.0 } else { idx };
     let hot = max(0.0, idx - then - 0.6);
@@ -504,7 +504,9 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     let weak = max(0.0, min(1.5, 1.0 - capital_ratio(l) / max(0.01, target)));
     l.panicBps = Some(JsNum(if panic > 0.0 { fixed(1.5 * panic * bf.map_or(kw, |b| b.1) * (0.35 + weak), 3) } else { 0.0 }));
     let all_in = max(0.0, l.fundCost.unwrap().0 + oo(l.panicBps, 0.0));
-    let funding = (l.book.0 * all_in) / 100.0 / 12.0;
+    // a debt fund pays interest on what it borrowed, not on its investors' share of the book (a bank's cost is already read
+    // off its deposits and borrowings: bank_funding)
+    let funding = ((if kind == "fund" { fundable(l) } else { l.book.0 }) * all_in) / 100.0 / 12.0;
     l.delinquent = JsNum(min(1.0, named.defaulted / max(1.0, l.book.0)));
     l.typeBook = Some(JsMap::of(named.by_cls.iter().map(|(k, c)| (k.to_string(), LenderTypeBookEntry { bal: JsNum(c.bal), def: JsNum(c.def), watch: JsNum(c.watch), n: JsNum(c.n) })).collect()));
     let losses = l.lossM.as_ref().map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0));
@@ -535,7 +537,8 @@ fn lender_month(s: &mut GameState, l: &mut Lender, i: usize, desk: Option<&Total
     // what the desk earns on its capital against its parent's cost of equity (lenders.ts earns, step 6)
     let nim = oo(l.bookYield, idx + spread) - max(0.0, oo(l.fundCost, 0.0) + oo(l.panicBps, 0.0));
     let coe = (idx + T::get(T::EQUITY_BETA, kind).unwrap_or(0.5) * T::EQUITY_PREMIUM_PTS) / 100.0;
-    let eq_charge = if kind == "fund" { 0.0 } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
+    // a debt fund's investors want here what its price charges for them (pricing.rs), over the money their share replaces
+    let eq_charge = if kind == "fund" { capital_charge(kind, target, all_in) } else { 100.0 * coe * target / max(0.5, 1.0 - tax) };
     let earns = nim >= opex_of(kind) + expected_loss(l, "income") + eq_charge;
     let mut funded = false;
     let par = parent_of(&l.name);

@@ -96,10 +96,24 @@ fn expected_loss(l: &Desk, c: &str) -> f64 {
     let w = (2.0 / 3.0) * (b / max(1.0, b + 0.1 * tot));
     (1.0 - w) * prior_el(c) + w * own
 }
-fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
-    if l.name == "Keystone Agency Finance" { return 0.04; }
-    match l.kind { "bank" => capital_ratio, "life" | "conduit" => 0.05, _ => 0.0 }
+/// The desk's own money in a dollar lent on a class. A bank's follows its regulator's weight for the class (RISK_WEIGHT). A
+/// debt fund has no regulator: the same share of its own money stands behind every loan (LENDER_CAPITAL_RATIO), the share
+/// it holds, raises and pays out on (lenders.rs).
+fn capital_per_dollar(l: &Desk, capital_ratio: f64, c: &str) -> f64 {
+    let weight = T::get(T::RISK_WEIGHT, c).unwrap();
+    if l.name == "Keystone Agency Finance" { return 0.04 * weight; }
+    match l.kind { "bank" => capital_ratio * weight, "fund" => capital_ratio, "life" | "conduit" => 0.05 * weight, _ => 0.0 }
 }
+/// What a desk's own money costs on top of borrowed money, in points of a dollar lent: `share` of the dollar is its owners',
+/// who want HURDLE before tax, and would otherwise be borrowed at `money` percent.
+pub fn capital_charge(kind: &str, share: f64, money: f64) -> f64 {
+    let tax = T::get(T::LENDER_TAX_RATE, kind).unwrap_or(0.0);
+    share * max(0.0, T::get(T::HURDLE, kind).unwrap_or(11.0) / (1.0 - tax) - money)
+}
+/// What a debt fund pays over the short rate for the money it borrows (CLO notes and repo), in points. Only that: its
+/// investors' return is on its own share (capital_charge). [K: 1.1, under a closing on record: TRTX 2021-FL4 paid 1.60
+/// over on an 83% advance, TPG RE Finance Trust 8-K, 31 March 2021]
+pub const FUND_DEBT_SPREAD: f64 = 1.1;
 /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
 fn corp_spread_new(e: &Econ) -> f64 {
     let u = e.nat.as_ref().map_or(T::SPREAD_U_MEAN, |n| if n.unemp.0.is_nan() { T::SPREAD_U_MEAN } else { n.unemp.0 });
@@ -125,7 +139,7 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
             let h = &e.history;
             let then = if h.len() >= 13 && !h[h.len() - 13].indexRate.0.is_nan() { h[h.len() - 13].indexRate.0 } else { e.indexRate.0 };
             let hot = max(0.0, e.indexRate.0 - then - 0.6) * wholesale;
-            let rf = match l.kind { "life" => corp_spread_new(e), "fund" => 1.1, "conduit" => 0.3, _ => T::WHOLESALE_SPREAD };
+            let rf = match l.kind { "life" => corp_spread_new(e), "fund" => FUND_DEBT_SPREAD, "conduit" => 0.3, _ => T::WHOLESALE_SPREAD };
             let credit = match e.nat.as_ref().and_then(|n| n.creditNat) { Some(c) if !c.0.is_nan() => c.0, _ => or(Some(e.creditIdx), 1.0) };
             let shut = l.kind == "conduit" && credit < 0.6;
             fund = rf + if l.kind == "conduit" && !shut { 0.0 } else { hot } + l.panic;
@@ -133,14 +147,12 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
         }
     }
     let (mut el, mut d_el, mut cap) = (JsMap::new(), JsMap::new(), JsMap::new());
-    let tax = T::get(T::LENDER_TAX_RATE, l.kind).unwrap_or(0.0);
     let money = if l.kind == "bank" || l.kind == "fund" { short } else { e.indexRate.0 } + fund;
     for c in CLASSES {
         let x = fixed(expected_loss(l, c), 3);
         el.set(c, JsNum(x));
         d_el.set(c, JsNum(fixed(x - prior_el(c), 3)));
-        let hurdle = T::get(T::HURDLE, l.kind).unwrap_or(11.0);
-        cap.set(c, JsNum(fixed(capital_per_dollar(l, cap_ratio) * T::get(T::RISK_WEIGHT, c).unwrap() * max(0.0, hurdle / (1.0 - tax) - money), 3)));
+        cap.set(c, JsNum(fixed(capital_charge(l.kind, capital_per_dollar(l, cap_ratio, c), money), 3)));
     }
     DeskPx { fund: JsNum(fixed(fund, 3)), fundLong: None, fundShort: None, dFund: JsNum(fixed(d_fund, 3)), el, dEl: d_el, cap, opex: JsNum(T::get(T::LENDING_OPEX_PCT, l.kind).unwrap_or(0.0)) }
 }

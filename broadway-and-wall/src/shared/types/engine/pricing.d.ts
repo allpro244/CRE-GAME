@@ -15,7 +15,8 @@ export interface DeskPx {
     el: Partial<Record<LossClass, number>>;
     /** Expected loss against the long-run rate — what passes into the quote. */
     dEl: Partial<Record<LossClass, number>>;
-    /** What its capital needs, by class: target ratio × risk weight × pre-tax hurdle. */
+    /** What its own money costs over borrowed money, by class: its share of the loan (a bank's by risk weight, a debt fund's
+     * the same on every loan) × (its owners' pre-tax return − what its borrowed money costs). */
     cap: Partial<Record<LossClass, number>>;
     /** Running cost, % of book a year. */
     opex: number;

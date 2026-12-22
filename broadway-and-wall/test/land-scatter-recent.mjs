@@ -1,6 +1,6 @@
 // THE LAND LEVEL WEIGHS A PRINT BY HOW FAR TODAY'S PRINTS STRAY.
 //
-//   pnpm engine && node test/land-scatter-recent.mjs
+//   node test/land-scatter-recent.mjs
 //
 // The land index judged how far one print strays by the scatter of every
 // year it had kept (up to forty), and a town's dirt scatters far more once a
@@ -26,22 +26,23 @@ const parcels = E.normalizeParcels(makeCity("somewhere", SEED, { size: "city" })
 const bbls = Object.keys(parcels);
 let g = E.firstListings(E.newGame(SEED, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
 for (let m = 0; m < 24; m++) g = E.advanceQuarter(g, parcels, bbls);
-// vacant urban lots: every one a land sale prints a level from (propmarket.ts urbanLot)
-const lots = bbls.map((b) => E.resolveRec(parcels, g, b))
-  .filter((r) => r && r.class === "land" && r.lotArea > 0);
+// vacant urban lots: every one a land sale prints a level from (propmarket.rs)
+const lots = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
+  .filter((r) => r && r.class === "land" && r.lotArea > 0));
 ok(lots.length >= 8, `${lots.length} vacant urban lots to print on`);
-const sell = (rec, k) => E.printLandTrade(g, rec, E.landRead(rec, g.econ).texture * rec.lotArea * k, "test", 1);
+// a print moves the tape, not the level a lot is read at (tickLandRead below does), so the sales are priced and handed over together
+const sell = (sales) => E.printLandTrades(g, E.reading(g, () => sales.map(([rec, k]) => ({ bbl: rec.bbl, price: E.landRead(rec, g.econ).texture * rec.lotArea * k, w: 1 }))));
 ok(typeof E.landPrintScatter === "function", "the land index exposes the scatter it weighs a print by");
 if (typeof E.landPrintScatter === "function") {
   const sd0 = Math.sqrt(E.landPrintScatter(g));
   // sales straying x30 each way about the level, most of the tape, as the survey is late in a town
-  for (let i = 0; i < 200; i++) sell(lots[i % lots.length], i % 2 ? 30 : 1 / 30);
+  sell(Array.from({ length: 200 }, (_, i) => [lots[i % lots.length], i % 2 ? 30 : 1 / 30]));
   const sd1 = Math.sqrt(E.landPrintScatter(g));
   console.log(`     a print's scatter (log sd per unit weight): ${sd0.toFixed(2)} on the opening tape, ${sd1.toFixed(2)} after 200 sales at x30 and x1/30 (most of the tape) (log 30 = ${Math.log(30).toFixed(2)})`);
   ok(sd1 > 2 * sd0, "the scatter follows the evidence on the tape, not the opening years");
   ok(sd1 > 0.5 * Math.log(30), "a tape of sales straying x30 is read as straying about that far");
   const before = g.econ.landIdx;
-  for (let i = 0; i < 6; i++) sell(lots[(i + 3) % lots.length], 30);
+  sell(Array.from({ length: 6 }, (_, i) => [lots[(i + 3) % lots.length], 30]));
   E.tickLandRead(g);
   ok(g.econ.landIdx / before < 1.5, `six more sales at x30 among them lift the level by less than half (x${(g.econ.landIdx / before).toFixed(2)})`);
 }

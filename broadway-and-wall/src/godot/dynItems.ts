@@ -17,6 +17,7 @@ import type { BuildingDesign, GameState } from "@/shared/types/engine/types";
 import { START_YEAR } from "@/shared/types";
 import { formTiers, schemeFootprint } from "@/citygen/forms.mjs";
 import { signatureParts, type Landmark } from "./landmarks";
+import { masonItem, type MasonItem } from "./masonDesign";
 
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
 type LL = [number, number];
@@ -41,6 +42,8 @@ export interface DynItem {
   tiers?: { ring: LL[]; base: number; top: number }[];
   /** a landmark form the player picked (design.signature): its parts, drawn in place of the block */
   sig?: Landmark;
+  /** a whole design from rules, or a rooftop for the older walls (masonDesign.ts) */
+  mason?: MasonItem;
 }
 
 /** The lots in the payload's metres (cityPayload parcels[].ring), by bbl. */
@@ -84,6 +87,13 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   if (d.corner) pick.corner = d.corner;
   if (Object.keys(pick).length) it.design = pick;
   const lot = it.site ?? lots?.get(it.bbl);
+  const whole = masonItem(d);
+  if (whole) {
+    it.mason = whole;
+    // (measured as the desk measures it, so the plans, the price and the picture stand on the same ground)
+    if (lot && lot.length >= 3) it.fp ??= (schemeFootprint(lot, coverage) as LL[]).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100] as LL);
+    if (whole.key) return it;
+  }
   // a design measured before every form stood on the footprint (formRetained > 1) stands as the
   // plain block it was priced as (RealCity's rule)
   const form = d.form && !((d.formRetained ?? 1) > 1) ? d.form : undefined;

@@ -45,9 +45,8 @@ console.log("\nECONOMY HONESTY — husks, depression, sublet, turnover, off-mark
     e.jobs0 = 100_000; e.history = [{}, {}]; e.phase = "expansion"; e.phaseAge = 10; e.rumoredPhase = null;
     for (const k of ["cycHist", "cycPeak", "cycPeakM", "cycOldPeak", "cycLow", "cycLowM"]) delete e[k];
     g.news = [];
-    const phases = [];
-    path.forEach((T, i) => { g.month = 1000 + i; e.jobs = Math.round(T * e.jobs0); E.derivePhase(g); phases.push(e.phase); });
-    return { phases, rumours: g.news.filter((n) => n.kind === "rumor").map((n) => n.text) };
+    const { phases, news } = E.datePayrolls(g, path.map((T, i) => [1000 + i, Math.round(T * e.jobs0)]));
+    return { phases, rumours: news.filter((n) => n.kind === "rumor").map((n) => n.text) };
   };
   const flat = Array.from({ length: 120 }, (_, i) => 1 + 0.005 * Math.sin(i / 3));
   check(!runPath(flat).phases.some((p) => p === "recession" || p === "depression"),

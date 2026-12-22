@@ -364,12 +364,15 @@ pub fn act_held(name: &str, args: &str) -> Result<String, String> {
         Ok(format!("{out}\u{1}{}", changed.unwrap_or_default()))
     })
 }
-/// The held state moved on by a patch (state/patch.rs). On an error it is part-way between two: hold a whole one.
+/// The held state moved on by a patch (state/patch.rs). On an error it is part-way between two and is let go of: hold a
+/// whole one. (What is held is always a whole state: a page opened after one that died goes on from it.)
 pub fn patch_held(text: &str) -> Result<(), String> {
     drop_copy();
-    crate::month::with_held(|s| {
+    let r = crate::month::with_held(|s| {
         let r = crate::state::patch::apply(s, text);
         crate::month::heldviews::new_hold();
         r
-    })
+    });
+    if r.is_err() { let _ = crate::month::release_json(); }
+    r
 }

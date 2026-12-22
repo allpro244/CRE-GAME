@@ -36,7 +36,7 @@ let rounds = 0, bids = 0, ownUnderFloor = 0;
 const shadedUnder = [];
 const bad = [];
 for (let m = 0; m < MONTHS; m++) {
-  if (m % 2 === 1) {
+  if (m % 2 === 1) E.reading(g, () => {
     for (const li of g.listings) {
       const rec = E.resolveRec(parcels, g, li.bbl);
       if (!rec || li.halfBuilt || g.holdings[li.bbl]) continue;
@@ -54,7 +54,7 @@ for (let m = 0; m < MONTHS; m++) {
         if (b.max >= floor && (b.afford ?? Infinity) >= floor && b.bid < floor) shadedUnder.push(`m${g.month} ${rec.address}: ${b.r.name} bid ${money(b.bid)} under the floor ${money(floor)} on its own ${money(b.max)}, purse ${money(b.afford)}`);
       }
     }
-  }
+  });
   g = E.advanceQuarter(g, parcels, C.bbls, C.adjacency);
 }
 for (const t of bad.slice(0, 5)) console.log(`  purse bid: ${t}`);

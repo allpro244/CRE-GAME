@@ -71,7 +71,9 @@ impl Plan {
 
 /// value.ts siteCostMult: one draw per site and season (dev.ts projectCostMult).
 pub fn site_cost_mult(s: &GameState, bbl: &str, ground: f64) -> f64 {
-    let epoch = super::contractors::site_season(bbl, s.month.0);
+    // a signed site keeps the cost it was signed on: the builder studies the ground and takes its prices before it signs
+    let at = s.cityPlans.iter().flatten().find(|pl| pl.bbl == bbl).map_or(s.month.0, |pl| pl.decidedM.0);
+    let epoch = super::contractors::site_season(bbl, at);
     let key = format!("{bbl}|{}|{}", crate::fmt::number_to_string(epoch), crate::fmt::number_to_string(s.seed.0));
     ground * exp(T::SITE_COST_SIGMA * super::tenant::hash_normal(&key))
 }

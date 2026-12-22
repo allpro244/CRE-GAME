@@ -458,6 +458,21 @@ export function nativeStateText(state: GameState): string {
 /** Every engine holds the latest state: nobody reads its text again (an engine that comes later has it written anew).
  *  The whole map goes, not one key: a copy of that state (its alerts put away as toasts) would leave the original's text. */
 export function dropStateText(): void { snapshot = new WeakMap(); }
+/**
+ * The states one engine thread left waiting for the other (state/nativeMonth.ts), and the key each waits under: only
+ * one the page holds just as the engine wrote it (its snapshot), so taking it is the same as sending its text.
+ */
+const passed = new WeakMap<GameState, string>();
+export function passedAs(state: GameState, key: string): void { if (snapshot.has(state)) passed.set(state, key); }
+/** `state` onto an engine thread: taken from where the other thread left it, else sent as its text. "" or why not. */
+export async function sendState(state: GameState, call: NativeCall): Promise<string> {
+  const key = passed.get(state);
+  if (key) {
+    passed.delete(state);
+    if (await call("state_take", key) === "") return "";
+  }
+  return call("state_hold", nativeStateText(state));
+}
 
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
@@ -583,7 +598,7 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     if (lane.held() !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", nativeStateText(s));
+      const r = await sendState(s, call);
       if (r) return { why: `hold: ${r.slice(0, 60)}` };
       lane.setHeld(s);
     }
@@ -715,7 +730,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     if (lane.held() !== s) {
       lane.setHeld(null);
-      const r = await call("state_hold", nativeStateText(s));
+      const r = await sendState(s, call);
       if (r) return 0;
       lane.setHeld(s);
     }

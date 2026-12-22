@@ -435,3 +435,18 @@ whether NVIDIA's driver compiles as fast without the shader copy.
 **To measure again:** the PC benchmark prints the split at the menu, the city, each quality and the end
 (`godot/mem.gd`, `engine-gd/src/memory.rs`); `--mem` prints it once a town is built. `heap_used` less the scene's own share
 is where the shader copy shows on Windows.
+
+## 17. The month ahead starts and ends inside the engine (2026-12-22)
+
+After each month the page wrote its state out as text and posted it to the engine's second thread, which read it and
+played the next month ahead; when that month was used, its text went back to the first thread the same way before any
+panel could read it. Both trips were the whole state, 35 to 52 MB. Now the first thread lends the second a copy
+(`state_lend`), the second leaves the state it ends on for the first (`state_pass`), and each takes it by a key the
+page holds (`state_take`; `engine-rs/src/month/mod.rs` PASSED, `src/state/nativeMonth.ts`). The page still gets the
+month's text once, to show it. Where a state is not the one waiting, the text is sent as before.
+
+`month-bench ahead` plays months this way on two threads (4-core cloud host): lending takes 16 to 44 ms, taking it
+back 4 to 23 ms. Reading the same state from text takes the engine 270 to 390 ms each way, besides the page's writing
+and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are byte for byte main's.
+
+The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.

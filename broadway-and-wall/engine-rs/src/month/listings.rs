@@ -78,7 +78,7 @@ pub fn land_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let firm_deeds: HashSet<&str> = s.rivals.iter().flat_map(|r| r.bbls.iter().map(|b| b.as_str())).collect();
     for bbl in &bbls {
         if listed.contains(bbl) || s.holdings.get(bbl).is_some() || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || is_civic_land(s, bbl) { continue; }
-        if jobs.contains(bbl) { continue; }
+        if jobs.contains(bbl) || super::firmreview::under_contract(s, bbl).is_some() { continue; }
         if firm_deeds.contains(bbl.as_str()) { continue; }
         if let Some(t) = s.lastTradeM.as_ref().and_then(|m| m.get(bbl)) { if s.month.0 - t.0 < 24.0 { continue; } }
         let Some(rec) = lots::resolve_rec_only(p, s, bbl) else { continue };
@@ -403,6 +403,7 @@ fn blocked(s: &GameState, listed: &HashSet<String>, bbl: &str) -> bool {
     listed.contains(bbl) || s.holdings.get(bbl).is_some() || s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some())
         || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || is_civic_land(s, bbl)
         || s.cityJobs.iter().flatten().any(|j| j.bbl == bbl && !j.orphaned.unwrap_or(false))
+        || super::firmreview::under_contract(s, bbl).is_some()
 }
 
 /// sim.ts listDefaults: a firm's loan past its cure period is sold by its lender (at what clears the paper); a private
@@ -1007,6 +1008,7 @@ fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, boo
 /// sim.ts listRegisterDeed: one deed of a register holder's sale, listed on the seller's terms.
 fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, distress: bool, reason: &str, bbls: &[String]) {
     if s.listings.iter().any(|l| l.bbl == bbl) || s.holdings.get(bbl).is_some() || is_civic_land(s, bbl) { return; }
+    if !distress && super::firmreview::under_contract(s, bbl).is_some() { return; }
     let Some(rec) = ({ let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) }) else { return };
     let mk = land::market_of(&s.econ);
     let (mut li, due_m) = {

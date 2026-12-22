@@ -214,7 +214,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
 export type DeskScheme = ReturnType<typeof deskScheme>;
 
 /**
- * THE BEST STARTING POINTS ON THIS LOT: every legal use at a spread of sizes
+ * THE BEST STARTING POINTS ON THIS LOT: every legal use at a spread of sizes, closed in on the best floor
  * (each at the footprint the size dial would give it) and every product the
  * lot carries, through the same deskScheme, ranked by the hurdle ratio.
  */
@@ -224,10 +224,18 @@ export function bestStarts(game: GameState, parcels: ParcelTable, bbl: string, n
   const out: { use: DevUse; floors: number; product?: ProductKey; hurdle: number; profit: number }[] = [];
   for (const u of legalUses(rec, game.econ)) {
     const top = topFloors(rec, u);
-    const steps = [...new Set([2, 4, 6, 8, 12, 16, 20, 25, 30, 40, top].filter((f) => f >= 1 && f <= top))];
-    for (const f of steps) {
+    const seen = new Map<number, number>();
+    const look = (f: number) => {
+      if (f < 1 || f > top || seen.has(f)) return;
       const d = deskScheme(game, parcels, bbl, { use: u, floors: f, cov: coverFor(rec, u, f), product: undefined, spec: 0.5, ltcWant: 1 }, false);
+      seen.set(f, d.plan ? d.plan.hurdleRatio : -Infinity);
       if (d.plan) out.push({ use: u, floors: f, hurdle: d.plan.hurdleRatio, profit: d.profit });
+    };
+    [1, 3, 5, 7, 8, 12, 20, 32, 50, top].forEach(look);
+    // then either side of the best one, closer each time, down to the floor
+    for (let step = 8; step >= 1; step = Math.floor(step / 2)) {
+      const best = [...seen].reduce((a, b) => (b[1] > a[1] ? b : a), [1, -Infinity])[0];
+      look(best - step); look(best + step);
     }
     for (const p of productsHere(u, rec.lotArea)) {
       const d = deskScheme(game, parcels, bbl, { use: u, product: p.key, spec: 0.5, ltcWant: 1 }, false);

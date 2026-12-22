@@ -236,10 +236,12 @@ pub fn plate_rent_mult(rec: &ParcelRecord, use_: &str) -> f64 {
     if use_ == "industrial" && prod.is_some() { return 1.0; }
     if use_ == "retail" { if let Some(f) = shop_front_mult(rec) { return f; } }
     let beta = tab(T::PLATE_RENT_BETA, use_).unwrap_or(0.0);
-    if !truthy(beta) { return 1.0; }
+    // (the height's rent, as the land kernel reads it)
+    let up = super::appr::BUILT_CLASSES.iter().position(|c| *c == use_).map_or(1.0, |u| crate::land::value::floor_rent_mult(u, max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 })));
+    if !truthy(beta) { return up; }
     let p = plate_of(rec);
-    if p <= 0.0 { return 1.0; }
-    clamp(1.0 + beta * (fmath::log(p / T::REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
+    if p <= 0.0 { return up; }
+    up * clamp(1.0 + beta * (fmath::log(p / T::REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
 }
 /// specRentMult(rec.buildSpec, use): an absent spec is the street's 0.5; a null one reads as 0.
 pub fn spec_rent_mult(spec: Option<JsNum>, use_: &str) -> f64 {

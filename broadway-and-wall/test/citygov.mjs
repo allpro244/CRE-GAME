@@ -97,11 +97,13 @@ console.log("\n3. policies move the numbers they claim to");
 {
   const g0 = clone(warm);
   const parcels = warmParcels;
+  E.loadTown(parcels, c.adjacency);
   // (a) abatement in the pro forma
   let site = null;
-  for (const bbl of c.bbls) {
-    const rec = E.resolveRec(parcels, g0, bbl);
+  const recs = E.reading(g0, () => c.bbls.map((b) => E.resolveRec(parcels, g0, b)));
+  for (const rec of recs) {
     if (!rec || rec.class !== "land" || rec.lotArea < 6000) continue;
+    const bbl = rec.bbl;
     const fl = Math.min(E.maxFloorsFor(rec, 0.6, "multifamily"), 8);
     const gA = clone(g0); gA.econ.gov.policy.abate = null;
     const p = E.planDevelopment(gA, parcels, bbl, "multifamily", fl, 0.6, "gmp");
@@ -116,13 +118,13 @@ console.log("\n3. policies move the numbers they claim to");
       `…and the building is worth more: exit yield ${site.p.exitYield.toFixed(3)}% → ${q?.exitYield.toFixed(3)}%, hurdle ${site.p.hurdleRatio.toFixed(3)} → ${q?.hurdleRatio.toFixed(3)}`);
   }
   // (b) property tax rate → value
-  const rec = c.bbls.map((b) => E.resolveRec(parcels, g0, b)).find((r) => r && r.class === "office" && r.bldgArea > 20000);
+  const rec = recs.find((r) => r && r.class === "office" && r.bldgArea > 20000);
   const e1 = clone(g0.econ), e2 = clone(g0.econ);
   e1.taxMult = 1; e2.taxMult = 1.3;
   const v1 = E.assetValue(rec, e1, "standard"), v2 = E.assetValue(rec, e2, "standard");
   ok(v2 < v1, `property tax ×1.3: an office building's value ${M(v1)} → ${M(v2)}`);
   // (c) transfer tax → what a seller nets
-  const h = { costBasis: 5e6, deprTaken: 0, tenants: [] };
+  const h = { bbl: site?.bbl ?? c.bbls[0], boughtM: 0, costBasis: 5e6, deprTaken: 0, condition: "standard", tenants: [], loan: null, cfHistory: [] };
   const s1 = clone(g0), s2 = clone(g0);
   s1.econ.gov.policy.transferRate = 0.006; s2.econ.gov.policy.transferRate = 0.012;
   const n1 = E.saleTaxQuote(h, 10e6, s1).net, n2 = E.saleTaxQuote(h, 10e6, s2).net;

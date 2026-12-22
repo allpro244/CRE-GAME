@@ -77,8 +77,8 @@ func run() -> void:
 		# The floors lie between the pavement and the roof, evenly, and the columns run along the longer side.
 		var top: float = skin.ground + skin.storey * (n - 1)
 		if absf(top - n * 3.55) > maxf(2.2, n * 0.5): bad += 1; print("FAIL %s: %d floors end at %.1f m" % [name, n, top])
-		# A design that climbs higher than its count of floors: what lies above goes with the last one.
-		if name == "steps" and (skin.top < top + 4.0 or skin.piece(Vector3(12.0, skin.top - 1.0, -30.0)) != 9): bad += 1; print("FAIL %s: bare from %.1f to %.1f m" % [name, top, skin.top])
+		# What lies over the last floor, a parapet or a roof, goes with that floor's lease.
+		if name == "steps" and (skin.top < top - 0.1 or skin.piece(Vector3(12.0, skin.top - 1.0, -30.0)) != 9): bad += 1; print("FAIL %s: bare from %.1f to %.1f m" % [name, top, skin.top])
 		if absf(skin.along.w - maxf(c[1], c[2])) > 2.5: bad += 1; print("FAIL %s is %.1f m long" % [name, skin.along.w])
 		# A point on the wall names its own lease: each floor's middle, at either end of the building.
 		for row in n:

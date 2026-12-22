@@ -1,0 +1,64 @@
+# greenglass: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Green 465e55 0.15 0
+GreenA 41584f 0.15 0
+GreenB 4b645a 0.15 0
+Metal a2a7a5 0.5 0.4
+Marble c4bfb1 0.8 0 block
+Column c9c4b6 0.78 0
+Ceiling b9b5a9 0.8 0
+Louvre 8a918f 0.5 0.4
+Slot 252b2a 0.6 0
+Foot 77746c 0.8 0
+Board 24332d 0.6 0
+Awning 2c4438 0.85 0
+Canopy 2c4438 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame a2a7a5 0.5 0.4
+Glass wall harbor 35463f
+Shop wall harbor 3a4148
+finish
+Green 4b4f50 0.15 0
+GreenA 464a4b 0.15 0
+GreenB 505455 0.15 0
+Metal 2c2e30 0.5 0.4
+Marble aaa69b 0.8 0 block
+Column b0aca1 0.78 0
+Ceiling a5a197 0.8 0
+Louvre 3a3d3f 0.5 0.4
+Slot 1b1d1e 0.6 0
+Foot 5c5a55 0.8 0
+Board 1f2123 0.6 0
+Awning 26282a 0.85 0
+Canopy 26282a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame 2c2e30 0.5 0.4
+Glass wall harbor 3a3a3a
+Shop wall harbor 3a4148
+finish
+Green 4f616e 0.15 0
+GreenA 4a5c68 0.15 0
+GreenB 546775 0.15 0
+Metal 8f9698 0.5 0.4
+Marble bdbab0 0.8 0 block
+Column c2bfb5 0.78 0
+Ceiling b4b1a8 0.8 0
+Louvre 7a8285 0.5 0.4
+Slot 23282c 0.6 0
+Foot 6f6e69 0.8 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 2a3a4e 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Frame 8f9698 0.5 0.4
+Glass wall harbor 364450
+Shop wall harbor 3a4148

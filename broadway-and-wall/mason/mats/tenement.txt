@@ -1,0 +1,49 @@
+# tenement: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8c4b3b 0.9 0 brick
+Rear 85493a 0.9 0 brick
+Stone b7a78e 0.8 0
+Metal 4d5b50 0.7 0.1
+Panel 435046 0.7 0.1
+Frame c6bda9 0.6 0
+Iron 26282a 0.55 0.3
+Foot 3a3d3c 0.7 0
+Board 2b3a33 0.6 0
+Awning 2f4a3c 0.85 0
+Roof 5f5d58 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall b0966b 0.9 0 brick
+Rear 9c8763 0.9 0 brick
+Stone 8a5d46 0.8 0
+Metal 6b3b2f 0.7 0.1
+Panel 5c3329 0.7 0.1
+Frame 4b3a30 0.6 0
+Iron 2a2826 0.55 0.3
+Foot 3f3834 0.7 0
+Board 4a2a26 0.6 0
+Awning 6b2f2a 0.85 0
+Roof 5f5d58 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 6a4035 0.9 0 brick
+Rear 663f35 0.9 0 brick
+Stone a69c8a 0.8 0
+Metal 8f8570 0.7 0.1
+Panel 7d745f 0.7 0.1
+Frame 33383a 0.6 0
+Iron 7a5a3a 0.55 0.3
+Foot 3a3a3a 0.7 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Roof 5f5d58 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

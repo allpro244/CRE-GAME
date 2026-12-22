@@ -1,14 +1,14 @@
 //! Every design on lots of every size the game offers it (prototypes/street-block/godot/mason.gd FITS, TOWERS): it is drawn at each
 //! level, keeps to its lot, has all its materials, stands as tall as it should, has nothing see-through in it close up, and
 //! is lighter from afar. A design that stops here would leave a whole block of the city without its buildings.
-use mason::{building, fit, out, parts, pyrand::Rand, Lot, Spec, DESIGNS};
+use mason::{building, fit, out, pyrand::Rand, Lot, Spec, DESIGNS};
 #[path = "../src/look.rs"]
 #[allow(dead_code)]
 mod look;
 
-/// What a design can stand on: its least side and its most, from how many floors to how many, how many times as long as wide,
-/// how many times its least side it may be tall, how deep it is at least, and for a signature tower its least floors for each
-/// metre of its middle side.
+/// What a design can stand on: its least side and its most, from how many floors to how many, how many times its least side it
+/// may be tall, how deep it is at least, and for a signature tower how many times as long as wide, and its least floors for
+/// each metre of its middle side.
 struct Range { key: String, least: f64, most: f64, low: f64, tall: f64, long: f64, slim: f64, deep: f64, stout: f64 }
 impl Range {
     fn holds(&self, w: f64, d: f64, floors: f64) -> bool {
@@ -25,12 +25,13 @@ fn ranges() -> Vec<Range> {
             Some((key.split('"').nth(1)?.to_string(), nums.split(',').filter_map(|n| n.trim().parse().ok()).collect()))
         }).collect()
     };
-    let mut all: Vec<Range> = rows("FITS").into_iter().map(|(key, v)| Range { key, least: v[0], most: v[1], low: v[2], tall: v[3], long: SLIM, slim: *v.get(4).unwrap_or(&99.0), deep: *v.get(5).unwrap_or(&0.0), stout: 0.0 }).collect();
+    let mut all: Vec<Range> = rows("FITS").into_iter().map(|(key, v)| Range { key, least: v[0], most: LONGEST, low: v[1], tall: v[2], long: 99.0, slim: *v.get(3).unwrap_or(&99.0), deep: *v.get(4).unwrap_or(&0.0), stout: 0.0 }).collect();
     all.extend(rows("TOWERS").into_iter().map(|(key, v)| Range { key, least: v[0], most: v[1], low: v[3], tall: v[4], long: v[2], slim: v[6] * 3.6, deep: 0.0, stout: v[5] }));
     all
 }
 
-const SLIM: f64 = 5.0; // mason.gd: the most a design is as long as it is wide
+const LONGEST: f64 = 190.0; // mason.gd: the longest lot there is
+const USUAL: f64 = 50.0; // most lots of a town are shorter than this
 
 #[test]
 fn every_design_fits_every_lot_it_is_offered() {
@@ -39,10 +40,13 @@ fn every_design_fits_every_lot_it_is_offered() {
     for d in DESIGNS {
         let f = fits.iter().find(|f| f.key == d.key).unwrap_or_else(|| panic!("{} is not in mason.gd FITS or TOWERS", d.key));
         let mut r = Rand::new(11);
-        let (mut n, mut sum) = (0, [0usize; 3]);
+        let (mut n, mut usual, mut sum) = (0, 0, [0usize; 3]);
         while n < 60 {
-            let mut side = || (f.least * (f.most / f.least).powf(r.random()) * 20.0).round() / 20.0;
-            let (w, dp) = (side(), side());
+            // (three of four of the usual size, every fourth one long)
+            let long = n % 4 == 3 && !f.tower();
+            let mut side = |a: f64, b: f64| (a * (b / a).powf(r.random()) * 20.0).round() / 20.0;
+            let (a, b) = if long { (side(f.least, USUAL), side(USUAL, f.most)) } else { (side(f.least, f.most.min(USUAL)), side(f.least, f.most.min(USUAL))) };
+            let (w, dp) = if long && n % 8 == 3 { (b, a) } else { (a, b) };
             let floors = (f.low * ((f.tall + 0.99) / f.low).powf(r.random())).floor();
             if !f.holds(w, dp, floors) { continue }
             let lot = Lot { w, d: dp, floors: floors as u32, shape: 1 + (n % 3) as u8, ground: 1 + (n / 3 % 3) as u8 };
@@ -58,13 +62,15 @@ fn every_design_fits_every_lot_it_is_offered() {
                 let high = m.pts.iter().fold(0f64, |a, p| a.max(p[2]));
                 if high < floors * 2.6 { bad.push(format!("{at}: only {high:.1} m tall")) }
                 if l == 0 && n % 5 == 0 {
-                    let h = look::holes(&o, &look::Cam { dist: 150.0, yaw: [40.0, 220.0][n / 5 % 2], pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None });
+                    let h = look::holes(&o, &look::Cam { dist: 150.0, yaw: [40.0, 220.0][n / 5 % 2], pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None }).0;
                     if h > 0.004 { bad.push(format!("{at}: {:.1}% of it is see-through", h * 100.0)) }
                 }
-                sum[l as usize] += o.triangles();
+                if !long { sum[l as usize] += o.triangles() }
             }
             n += 1;
+            usual += !long as usize;
         }
+        let n = usual;
         println!("{}: triangles on average {} {} {}", d.key, sum[0] / n, sum[1] / n, sum[2] / n);
         // (what a whole city of it costs: the most the middle and far versions have on average, and that each is the lighter one)
         // (a town has one of each signature tower)
@@ -75,29 +81,26 @@ fn every_design_fits_every_lot_it_is_offered() {
     assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// Wedges, long lots and an L, in metres: what a design leaves free of each is planted, and a long one has several of it.
+/// Wedges, long lots and an L, in metres: what a design leaves free of each is planted.
 #[test]
 fn odd_lots_are_filled() {
-    let lots: [(&str, &[[f64; 2]], usize); 6] = [
-        ("a triangle", &[[0.0, 0.0], [38.0, 2.0], [9.0, 33.0]], 1), ("a wedge", &[[0.0, 0.0], [46.0, 0.0], [46.0, 9.0], [0.0, 30.0]], 1),
-        ("a leaning lot", &[[0.0, 0.0], [24.0, 0.0], [35.0, 28.0], [11.0, 28.0]], 1), ("an L", &[[0.0, 0.0], [44.0, 0.0], [44.0, 15.0], [16.0, 15.0], [16.0, 24.0], [0.0, 24.0]], 1),
-        ("a long lot", &[[0.0, 0.0], [130.0, 0.0], [130.0, 22.0], [0.0, 22.0]], 2), ("a whole block", &[[0.0, 0.0], [105.0, 0.0], [105.0, 78.0], [0.0, 78.0]], 2),
+    let lots: [(&str, &[[f64; 2]]); 6] = [
+        ("a triangle", &[[0.0, 0.0], [38.0, 2.0], [9.0, 33.0]]), ("a wedge", &[[0.0, 0.0], [46.0, 0.0], [46.0, 9.0], [0.0, 30.0]]),
+        ("a leaning lot", &[[0.0, 0.0], [24.0, 0.0], [35.0, 28.0], [11.0, 28.0]]), ("an L", &[[0.0, 0.0], [44.0, 0.0], [44.0, 15.0], [16.0, 15.0], [16.0, 24.0], [0.0, 24.0]]),
+        ("a long lot", &[[0.0, 0.0], [130.0, 0.0], [130.0, 22.0], [0.0, 22.0]]), ("a whole block", &[[0.0, 0.0], [105.0, 0.0], [105.0, 78.0], [0.0, 78.0]]),
     ];
     let mut bad = Vec::new();
     for f in ranges() {
         let key = &f.key;
         if mason::design(key).is_none() { continue }
-        for (name, ring, several) in lots {
+        for (name, ring) in lots {
             // (a signature tower stands upright, once, with its plaza round it)
             let s = if f.tower() { fit::tower(ring, &[], 0.15, f.most, f.long) } else { fit::seat(ring, &[], 0.15) }.unwrap();
             if f.tower() && (s.w.min(s.d) < f.least || s.fill < 0.2) { continue } // (mason.gd PLAZA asks for more than that)
-            let several = if f.tower() { 1 } else { several };
             let yards = fit::rest(ring, &s.quad, 16.0, 2.6);
-            let n = if f.tower() { [1, 1] } else { parts(s.w, s.d, f.most.min(s.w.min(s.d) * SLIM)) };
-            let floors = if f.tower() { f.low.max(f.stout * (s.w * s.d).sqrt()).ceil() } else { f.low.max(f.tall.min(6.0)).min((f.slim * s.w.min(s.d) / 3.6 / n[1] as f64).max(f.low)) } as u32;
-            let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1 }, parts: n, yards: yards.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
+            let floors = if f.tower() { f.low.max(f.stout * (s.w * s.d).sqrt()).ceil() } else { f.low.max(f.tall.min(6.0)).min((f.slim * s.w.min(s.d) / 3.6).max(f.low)) } as u32;
+            let spec = Spec { key: key.clone(), lot: Lot { w: s.w, d: s.d, floors, shape: 2, ground: 1 }, yards: yards.clone(), at: out::Place { quad: Some((s.w, s.d, s.quad)), ..Default::default() }, ..Default::default() };
             let at = format!("{key} on {name}");
-            if n[0] * n[1] < several { bad.push(format!("{at}: {n:?} buildings")) }
             let left = 1.0 - s.fill - yards.iter().map(|y| fit::area(y)).sum::<f64>() / fit::area(ring);
             if s.fill < if f.tower() { 0.2 } else { 0.6 } || left > 0.05 { bad.push(format!("{at}: covers {:.2}, {left:.2} is left bare", s.fill)) }
             let mut was = usize::MAX;

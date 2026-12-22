@@ -1,0 +1,67 @@
+# townhouse: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Brick 854434 0.9 0 brick
+Brown 5e4038 0.9 0 brick
+Plum 64433f 0.9 0 brick
+Rear 6e4538 0.9 0 brick
+Sill ada28e 0.8 0
+Base a59a86 0.82 0 block
+Stone 76787a 0.8 0
+Metal 2b2d2f 0.5 0.4
+Zinc 4f5458 0.5 0.4
+Wood 5f4231 0.6 0
+Hedge 46583c 0.85 0
+Board 1f2123 0.6 0
+Awning 23262a 0.85 0
+Foot 3a3d3c 0.7 0
+Frame 2b2d2f 0.6 0
+Iron 26282a 0.5 0.4
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Brick a68c68 0.9 0 brick
+Brown 84705a 0.9 0 brick
+Plum 8a8781 0.9 0 brick
+Rear 917e62 0.9 0 brick
+Sill bbb09b 0.8 0
+Base 6a665f 0.82 0 block
+Stone 76787a 0.8 0
+Metal 2f2b28 0.5 0.4
+Zinc 57534e 0.5 0.4
+Wood 4f3a2c 0.6 0
+Hedge 46583c 0.85 0
+Board 2a2522 0.6 0
+Awning 5c2a27 0.85 0
+Foot 3a3a3a 0.7 0
+Frame 2f2b28 0.6 0
+Iron 26282a 0.5 0.4
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Brick b3a78e 0.82 0 block
+Brown 4c4442 0.9 0 brick
+Plum 523f3a 0.9 0 brick
+Rear 7d7364 0.9 0 brick
+Sill a79c86 0.8 0
+Base 88837a 0.82 0 block
+Stone 7d7a74 0.8 0
+Metal 4a3d32 0.45 0.5
+Zinc 6a5138 0.45 0.5
+Wood 5c4634 0.6 0
+Hedge 46583c 0.85 0
+Board 3a2f26 0.6 0
+Awning 2f4a3c 0.85 0
+Foot 3a3734 0.7 0
+Frame 4a3d32 0.6 0
+Iron 26282a 0.5 0.4
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

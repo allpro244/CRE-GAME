@@ -1,0 +1,58 @@
+# steelskin: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 969b9c 0.5 0.4
+Panel a3a7a6 0.45 0.5
+Rib a3a7a6 0.5 0.4
+Band 9a9fa0 0.5 0.4
+Slot 33393e 0.6 0
+Frame 5d6366 0.5 0.4
+Base 1f2a35 0.25 0.2
+Trim a0a5a5 0.45 0.5
+Foot 4a4d50 0.8 0
+Board 20262c 0.6 0
+Awning 23303e 0.85 0
+Canopy 23303e 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 988d7b 0.5 0.4
+Panel a69b88 0.45 0.5
+Rib a89d89 0.5 0.4
+Band 9d9280 0.5 0.4
+Slot 3a322a 0.6 0
+Frame 5a4e40 0.5 0.4
+Base 2b2520 0.25 0.2
+Trim a89d89 0.45 0.5
+Foot 544c44 0.8 0
+Board 2a2420 0.6 0
+Awning 4a2a26 0.85 0
+Canopy 4a2a26 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 5a5f61 0.5 0.4
+Panel 717677 0.45 0.5
+Rib 858a8b 0.5 0.4
+Band 666b6d 0.5 0.4
+Slot 1f2326 0.6 0
+Frame 2b2f31 0.5 0.4
+Base 22262a 0.25 0.2
+Trim 7b8080 0.45 0.5
+Foot 4a4845 0.8 0
+Board 1c2023 0.6 0
+Awning 23303e 0.85 0
+Canopy 23303e 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Iron 26282a 0.5 0.4
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

@@ -1,0 +1,67 @@
+# meat: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 743d30 0.9 0 brick
+New 90604c 0.9 0 brick
+Paint a2998a 0.9 0 brick
+Ring 63352a 0.9 0 brick
+Rear 784436 0.9 0 brick
+Stone a89e8c 0.78 0
+Cap 3b3e40 0.5 0.4
+Frame 26282a 0.6 0
+Iron 2b2e30 0.5 0.4
+Deck 6a6d6e 0.5 0.4
+Door 4e5552 0.7 0.1
+Slat 3a403e 0.7 0.1
+Foot 2b2e30 0.7 0
+Room 6d5a44 0.85 0
+Floor 7b746a 0.8 0
+Wood 7a5a3c 0.9 0 board
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall aba292 0.9 0 brick
+New b4ac9d 0.9 0 brick
+Paint 7d8178 0.9 0 brick
+Ring 9a917f 0.9 0 brick
+Rear 8a5a48 0.9 0 brick
+Stone 8f8778 0.78 0
+Cap 3b3e40 0.5 0.4
+Frame 26282a 0.6 0
+Iron 2b2e30 0.5 0.4
+Deck 6a6d6e 0.5 0.4
+Door 5c2a27 0.7 0.1
+Slat 47211f 0.7 0.1
+Foot 2b2e30 0.7 0
+Room 6d5a44 0.85 0
+Floor 7b746a 0.8 0
+Wood 7a5a3c 0.9 0 board
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 523c36 0.9 0 brick
+New 6d5347 0.9 0 brick
+Paint 5e6258 0.9 0 brick
+Ring 47352f 0.9 0 brick
+Rear 584339 0.9 0 brick
+Stone 8a7d6c 0.78 0
+Cap 26282a 0.5 0.4
+Frame 6a5138 0.6 0
+Iron 2c2a28 0.5 0.4
+Deck 5d5850 0.5 0.4
+Door 6a5138 0.7 0.1
+Slat 543f2b 0.7 0.1
+Foot 2c2a28 0.7 0
+Room 6d5a44 0.85 0
+Floor 7b746a 0.8 0
+Wood 7a5a3c 0.9 0 board
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

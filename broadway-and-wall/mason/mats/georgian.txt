@@ -1,0 +1,55 @@
+# georgian: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 8c4838 0.9 0 brick
+Base c0b7a5 0.82 0 block
+Stone cfc9bb 0.78 0
+Rail a8a294 0.78 0
+Frame d2cdc0 0.6 0
+Slate 565d66 0.7 0
+Pot 9a5a42 0.8 0
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Board 1f3329 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 24402f 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 80594a 0.9 0 brick
+Base b4a78e 0.82 0 block
+Stone bdb097 0.78 0
+Rail 978b75 0.78 0
+Frame c9bfa9 0.6 0
+Slate 4c5054 0.7 0
+Pot 9a5a42 0.8 0
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Board 22303f 0.6 0
+Awning 2a3a4e 0.85 0
+Canopy 26364a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall a98f68 0.9 0 brick
+Base c4bba6 0.82 0 block
+Stone cbc1a9 0.78 0
+Rail a49a83 0.78 0
+Frame d0c6b0 0.6 0
+Slate 4f5a53 0.7 0
+Pot 9a5a42 0.8 0
+Iron 26282a 0.5 0.4
+Foot 5b5750 0.8 0
+Board 4a2a26 0.6 0
+Awning 6b2f2a 0.85 0
+Canopy 5c2a27 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

@@ -66,7 +66,8 @@ pub fn differ(near: &Out, far: &Out, c: &Cam, soft: usize) -> [f32; 3] {
 }
 /// The share of a building's pixels where the player would look through a missing face at the inside of another (0 to 1).
 /// The game does not draw the backs of faces, so this is where a hole would show.
-pub fn holes(o: &Out, c: &Cam) -> f32 {
+/// With the box round what one sees there (metres of the design: x east, y north, z up).
+pub fn holes(o: &Out, c: &Cam) -> (f32, [[f32; 3]; 2]) {
     let mut all: Vec<&Surface> = vec![&o.solid, &o.fine];
     all.extend(o.glass.iter().map(|g| &g.1));
     let (ya, pi) = ((c.yaw as f32).to_radians(), (c.pitch as f32).to_radians());
@@ -76,17 +77,23 @@ pub fn holes(o: &Out, c: &Cam) -> f32 {
     let proj = |v: F3| [dot(v, r) * k, -dot(v, u) * k, -dot(v, back)];
     let (mut a, mut b) = ([f32::MAX; 2], [f32::MIN; 2]);
     for s in &all { for v in &s.v { let p = proj(*v); for j in 0..2 { a[j] = a[j].min(p[j]); b[j] = b[j].max(p[j]) } } }
-    if a[0] > b[0] { return 1.0 }
+    if a[0] > b[0] { return (1.0, [[0.0; 3]; 2]) }
+    // (a very large building is looked at a little coarser, which is much quicker: the share stays what it is)
+    let less = (1.2e6 / ((b[0] - a[0]) * (b[1] - a[1])).max(1.0)).sqrt().min(1.0);
+    let proj = |v: F3| [dot(v, r) * k * less, -dot(v, u) * k * less, -dot(v, back)];
+    for j in 0..2 { a[j] *= less; b[j] *= less }
     let (w, h) = ((b[0] - a[0]) as usize + 3, (b[1] - a[1]) as usize + 3);
-    let (mut zb, mut kind) = (vec![f32::MAX; w * h], vec![0u8; w * h]);
+    let (mut zb, mut kind, mut seen) = (vec![f32::MAX; w * h], vec![0u8; w * h], vec![[0f32; 3]; w * h]);
     for s in &all { for t in s.i.chunks(3) {
         let p = [0, 1, 2].map(|j| { let q = proj(s.v[t[j] as usize]); [q[0] - a[0] + 1.0, q[1] - a[1] + 1.0, q[2]] });
         let behind = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) < 0.0;
         // (a sheet's two sides lie together: the front one wins)
-        raster(w, h, p, |x, y, z, _| { let i = y * w + x; let z = if behind { z + 0.02 } else { z }; if z < zb[i] { zb[i] = z; kind[i] = 1 + behind as u8 } });
+        raster(w, h, p, |x, y, z, q| { let i = y * w + x; let z = if behind { z + 0.02 } else { z }; if z < zb[i] { zb[i] = z; kind[i] = 1 + behind as u8; if behind { let v = [0, 1, 2].map(|k| (0..3).map(|j| q[j] * s.v[t[j] as usize][k]).sum::<f32>()); seen[i] = [v[0], -v[2], v[1]] } } });
     } }
     let n = kind.iter().filter(|k| **k > 0).count().max(1);
-    kind.iter().filter(|k| **k == 2).count() as f32 / n as f32
+    let mut lim = [[f32::MAX; 3], [f32::MIN; 3]];
+    for (_, v) in kind.iter().zip(&seen).filter(|k| *k.0 == 2) { for k in 0..3 { lim[0][k] = lim[0][k].min(v[k]); lim[1][k] = lim[1][k].max(v[k]) } }
+    (kind.iter().filter(|k| **k == 2).count() as f32 / n as f32, lim)
 }
 /// The part of a triangle in front of somebody's eyes, as triangles of its corners' weights: all of it for the player's camera.
 fn ahead(v: [F3; 3], eye: Option<(F3, F3)>) -> Vec<[F3; 3]> {
@@ -174,7 +181,11 @@ fn paint(o: &Out, c: &Cam, same: Option<Frame>) -> (usize, usize, Vec<F3>, Vec<f
             let mut base = [lin(col[0]), lin(col[1]), lin(col[2])];
             if *glass {
                 let (gu, gv) = (mix(&|j| s.uv[j][0]), mix(&|j| s.uv[j][1]));
-                let bar = (gu / 1.5).fract().abs() < 0.06 || (gv / 3.55).fract().abs() < 0.10;
+                // (as walls.gdshader K_CURTAIN: a mullion every 1.6 m or so, a spandrel at each floor)
+                let len = s.uv2[i[0]][0];
+                let pane = len / (len / 1.6).round().max(1.0);
+                let (fu, fv) = ((gu / pane).rem_euclid(1.0) * pane, (gv / 3.55).rem_euclid(1.0));
+                let bar = fu.min(pane - fu) < 0.05 || fv < 0.22;
                 base = if bar { [0.10, 0.11, 0.12] } else { [0.035, 0.05, 0.065] };
             }
             let sky = 0.42 + 0.28 * n[1];

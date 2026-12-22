@@ -83,7 +83,7 @@ Cloth c9c2b0 .9 0
 Cloth2 7f97a3 .9 0
 Dark 2b3034 .5 0
 Glow f0cb86 .6 0 lamp
-Sign d8ccb2 .7 0
+Sign 3a2a24 .7 0
 Blind c4b89c .85 0
 AwnMA 989c8b .9 0
 AwnMB ad9385 .9 0
@@ -173,7 +173,7 @@ Cloth c9c2b0 .9 0
 Cloth2 7f97a3 .9 0
 Dark 2b3034 .5 0
 Glow f0cb86 .6 0 lamp
-Sign d8ccb2 .7 0
+Sign 2c3a33 .7 0
 Blind c4b89c .85 0
 AwnMA 989c8b .9 0
 AwnMB ad9385 .9 0
@@ -263,7 +263,7 @@ Cloth c9c2b0 .9 0
 Cloth2 7f97a3 .9 0
 Dark 2b3034 .5 0
 Glow f0cb86 .6 0 lamp
-Sign d8ccb2 .7 0
+Sign 33302c .7 0
 Blind c4b89c .85 0
 AwnMA 989c8b .9 0
 AwnMB ad9385 .9 0

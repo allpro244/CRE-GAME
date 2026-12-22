@@ -31,21 +31,21 @@ Cloth b5aa8d 0.85 0
 Awning 57775d 0.8 0
 AwnM 858d71 0.8 0
 Glow f0cb86 0.6 0 lamp
-Sign c6ba9d 0.7 0
+Sign 2e3a34 0.7 0
 finish
-Trim 8a705c 0.8 0 block
-Ring 947a63 0.8 0
-Wall ae9871 0.88 0 brick
-WallB a38c66 0.88 0 brick
-WallC b9a47d 0.88 0 brick
-Corbel 8a7552 0.88 0
-Accent 546d86 0.6 0
-AccentB 41586d 0.6 0
-FarSh 637789 0.6 0
-Roof 727e85 0.55 0.1
-RoofB 808b91 0.55 0.1
-RoofM 76828a 0.55 0.1
-RoofD 616c73 0.55 0.1
+Trim a89c88 0.8 0 block
+Ring b3a792 0.8 0
+Wall 7b5f4b 0.88 0 brick
+WallB 705542 0.88 0 brick
+WallC 866955 0.88 0 brick
+Corbel 664d3b 0.88 0
+Accent 2f3a35 0.6 0
+AccentB 26302b 0.6 0
+FarSh 3b4540 0.6 0
+Roof 4f575c 0.55 0.1
+RoofB 5a6267 0.55 0.1
+RoofM 535b60 0.55 0.1
+RoofD 434a4f 0.55 0.1
 Frame 3b4245 0.5 0.2
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
@@ -61,10 +61,10 @@ Leaf 65803f 0.95 0 leaf
 Bloom a8687a 0.95 0 leaf
 Pot a4694c 0.85 0
 Cloth b5aa8d 0.85 0
-Awning 667f96 0.8 0
-AwnM 8d9293 0.8 0
+Awning 4a4f52 0.8 0
+AwnM 807d70 0.8 0
 Glow f0cb86 0.6 0 lamp
-Sign c6ba9d 0.7 0
+Sign 3d2b26 0.7 0
 finish
 Trim bcb098 0.8 0 block
 Ring c4b8a0 0.8 0
@@ -97,4 +97,4 @@ Cloth b5aa8d 0.85 0
 Awning 96553f 0.8 0
 AwnM a4826a 0.8 0
 Glow f0cb86 0.6 0 lamp
-Sign c6ba9d 0.7 0
+Sign 2b2f33 0.7 0

@@ -1,0 +1,52 @@
+# pinstripe: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall b8ac95 0.82 0 block
+Cap c0b5a0 0.8 0
+Panel 42362b 0.5 0.4
+Louvre 2b241d 0.5 0.4
+Frame 2c2520 0.5 0.4
+Metal 4d3e2f 0.45 0.5
+Iron 26282a 0.5 0.4
+Foot 4a4641 0.8 0
+Board 1f2123 0.6 0
+Awning 24332c 0.85 0
+Canopy 24332c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall a08a7e 0.82 0 block
+Cap a99387 0.8 0
+Panel 3b2e29 0.5 0.4
+Louvre 33251b 0.5 0.4
+Frame 2a211d 0.5 0.4
+Metal 5a4438 0.45 0.5
+Iron 26282a 0.5 0.4
+Foot 5a4a3a 0.8 0
+Board 2a2522 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall aeaca6 0.82 0 block
+Cap b6b4ae 0.8 0
+Panel 26282a 0.5 0.4
+Louvre 1d1f21 0.5 0.4
+Frame 1f2123 0.6 0
+Metal 2f3234 0.5 0.4
+Iron 26282a 0.5 0.4
+Foot 3a3a3a 0.7 0
+Board 1f2123 0.6 0
+Awning 23262a 0.85 0
+Canopy 23262a 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

@@ -1,0 +1,52 @@
+# ludlow: name, screen colour, roughness, metalness, grain (src/mats.rs)
+finish
+Wall 633e32 0.9 0 brick
+Pier 70483a 0.9 0 brick
+Base 5a392e 0.9 0 brick
+Stone b8ab92 0.78 0
+Frame 6d7273 0.5 0.4
+Panel 3a3e40 0.5 0.4
+Iron 2b2e30 0.5 0.4
+Foot 34383a 0.5 0.4
+Board 23302a 0.6 0
+Awning 2f4a3c 0.85 0
+Canopy 2f4a3c 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 444345 0.9 0 brick
+Pier 515052 0.9 0 brick
+Base 39383a 0.9 0 brick
+Stone 989185 0.78 0
+Frame 8a7b63 0.5 0.4
+Panel 2d2824 0.5 0.4
+Iron 242526 0.5 0.4
+Foot 2f3133 0.5 0.4
+Board 3a2f26 0.6 0
+Awning 5c2a27 0.85 0
+Canopy 5c2a27 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148
+finish
+Wall 9b8c7d 0.9 0 brick
+Pier aea08f 0.9 0 brick
+Base 806f61 0.9 0 brick
+Stone c9c1b0 0.78 0
+Frame 5f7067 0.5 0.4
+Panel 46554c 0.5 0.4
+Iron 26302b 0.5 0.4
+Foot 2c3632 0.5 0.4
+Board 22303f 0.6 0
+Awning 2c363f 0.85 0
+Canopy 2c363f 0.85 0
+Roof 6b6862 0.95 0 gravel
+Brass 9a7d45 0.4 0.6
+Glow f0cb86 0.5 0 lamp
+Glass wall harbor 3a4148
+Shop wall harbor 3a4148

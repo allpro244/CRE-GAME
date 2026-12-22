@@ -1,79 +1,76 @@
 # arches: name, screen colour, roughness, metalness, grain (src/mats.rs)
 finish
-Stone bda588 0.85 0 block
-Stone2 b0977a 0.88 0 block
-Stone3 c7b195 0.82 0 block
-Reveal d3c3a8 0.8 0
-Trim ccbca1 0.75 0
-Bronze 6d5138 0.38 0.4
+Stone b8ab92 0.85 0 block
+Stone2 ada087 0.88 0 block
+Stone3 c0b49c 0.82 0 block
+Reveal c7bca6 0.8 0
+Trim cbc0aa 0.75 0
+Bronze 5d4a3a 0.38 0.4
 Gold 8f6b3f 0.34 0.4
-Sill b29a7c 0.8 0
-Pave b9ab95 0.9 0
-Plinth 857663 0.7 0
-Trough bfae94 0.8 0
-Roof a98f6c 0.6 0 gravel
+Sill aea28a 0.8 0
+Pave b0a797 0.9 0
+Plinth 7d776d 0.7 0
+Trough b5aa95 0.8 0
+Dome 63867a 0.6 0.2
 Glow f0cb86 0.5 0 lamp
-Awning 8c4b36 0.85 0
-Sign 3f5a55 0.6 0
-Green 56743a 0.95 0 leaf
-Leaf 66823f 0.95 0 leaf
+Awning 2f4a3b 0.85 0
+Sign 2b3a34 0.6 0
+Green 4f6a37 0.95 0 leaf
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
-Void 3f3d3b .8 0
-VoidE 6d6962 .8 0
-VoidG 413c37 .8 0
-VoidGE 645c55 .8 0
-VoidL 989678 .8 0
-Awning2 b0927b .85 0
+Dark 2b333c 0.8 0
+Void 494a4b .8 0
+VoidE 777672 .8 0
+VoidG 4b4947 .8 0
+VoidGE 6e6965 .8 0
+VoidA 87847c .8 0
 finish
-Stone 8a5c45 0.85 0 block
-Stone2 7e523c 0.88 0 block
-Stone3 95674e 0.82 0 block
-Reveal ad7f64 0.8 0
-Trim cfbda0 0.75 0
-Bronze 4f4238 0.38 0.4
+Stone 8a4b3a 0.9 0 brick
+Stone2 824636 0.9 0 brick
+Stone3 90503f 0.9 0 brick
+Reveal 9a5c49 0.88 0 brick
+Trim c2b59c 0.75 0
+Bronze 35373a 0.5 0.3
 Gold 86653f 0.34 0.4
-Sill 825640 0.8 0
-Pave b5aa9a 0.9 0
-Plinth 6d5a4f 0.7 0
-Trough c2b196 0.8 0
-Roof a08a70 0.6 0 gravel
+Sill b8ab92 0.8 0
+Pave aaa294 0.9 0
+Plinth 8a8681 0.7 0
+Trough b0a590 0.8 0
+Dome 63867a 0.6 0.2
 Glow f0cb86 0.5 0 lamp
-Awning 41594d 0.85 0
-Sign dccab0 0.6 0
-Green 56743a 0.95 0 leaf
-Leaf 66823f 0.95 0 leaf
+Awning 28344a 0.85 0
+Sign 252f41 0.6 0
+Green 4f6a37 0.95 0 leaf
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
-Void 333031 .8 0
-VoidE 5a504f .8 0
-VoidG 342f2f .8 0
-VoidGE 504a4a .8 0
-VoidL 80704e .8 0
-Awning2 9d967f .85 0
+Dark 2b333c 0.8 0
+Void 464e4e .8 0
+VoidE 6d6e6c .8 0
+VoidG 474d4c .8 0
+VoidGE 636867 .8 0
+VoidA 715d53 .8 0
 finish
-Stone 78746d 0.85 0 block
-Stone2 6d6963 0.88 0 block
-Stone3 837e75 0.82 0 block
-Reveal a09c92 0.8 0
-Trim b0aca1 0.75 0
-Bronze 6b5a3c 0.38 0.4
+Stone 6d6a65 0.85 0 block
+Stone2 65625e 0.88 0 block
+Stone3 74716b 0.82 0 block
+Reveal 8b877e 0.8 0
+Trim 9a958a 0.75 0
+Bronze 7a5f3a 0.38 0.4
 Gold b08d45 0.34 0.4
-Sill 726d66 0.8 0
-Pave a5a29b 0.9 0
+Sill 6b6862 0.8 0
+Pave a09c94 0.9 0
 Plinth 4c4d4e 0.7 0
-Trough 98958c 0.8 0
-Roof 85847e 0.6 0 gravel
+Trough 8a877f 0.8 0
+Dome 5d4a3a 0.45 0.4
 Glow f3d08c 0.5 0 lamp
-Awning 8a7340 0.85 0
-Sign 3b4a55 0.6 0
-Green 56743a 0.95 0 leaf
-Leaf 66823f 0.95 0 leaf
+Awning 5a2b2e 0.85 0
+Sign 2f3234 0.6 0
+Green 4f6a37 0.95 0 leaf
 Glass wall harbor 3a4148
 Lobby wall exchange 3a4148
-Void 3c3e3f .8 0
-VoidE 666867 .8 0
-VoidG 41403c .8 0
-VoidGE 64625d .8 0
-VoidL 787f6a .8 0
-Awning2 9e937d .85 0
+Dark 2b333c 0.8 0
+Void 464747 .8 0
+VoidE 70716f .8 0
+VoidG 4b4944 .8 0
+VoidGE 6e6b65 .8 0
+VoidA 605d57 .8 0

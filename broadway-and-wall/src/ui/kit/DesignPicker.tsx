@@ -178,7 +178,9 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       others.push(...walls.filter((f) => !usual(f)).map(wallCard));
     } else if (group === "best") {
       const best = walls.filter((f) => preferredFacade(f.key, floors, projectUse, year) && !shapeAdvice(f.key, runs));
-      const first = here.filter((x) => inRange(x.floors));
+      // (a dozen designs, those of today first; WHOLES names the everyday ones before the bold ones)
+      const [modern, historic] = ["modern", "historic"].map((k) => here.filter((x) => x.kind === k && inRange(x.floors)));
+      const first = [...modern.slice(0, Math.max(8, 12 - historic.length)), ...historic].slice(0, 12);
       cards.push(streetCard, ...first.map(wholeCard), ...best.map(wallCard).slice(0, Math.max(3, 9 - first.length)));
       if (lit && !cards.some((c) => c.on)) cards.push("shapes" in lit ? wholeCard(lit) : wallCard(lit));
     } else if (group === "landmarks") {

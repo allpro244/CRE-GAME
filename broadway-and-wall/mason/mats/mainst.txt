@@ -77,39 +77,39 @@ Slate 6d665f 0.8 0 brick
 Lawn 748c4a 0.95 0 leaf
 finish
 Glass wall harbor 3a4148
-BrickA dba793 0.9 0 brick
-BrickB 9dbbbd 0.9 0 brick
-BrickC e2cd92 0.9 0 brick
-Trim e6e2d6 0.85 0
-Cornice e6e2d6 0.8 0
-Frame 4d6170 0.6 0.1
-Canvas c76c5a 0.9 0
+BrickA 6f4c3b 0.9 0 brick
+BrickB 8b8780 0.9 0 brick
+BrickC b0a287 0.9 0 brick
+Trim c9bfa9 0.85 0
+Cornice 4a4f50 0.8 0
+Frame 2b3134 0.6 0.1
+Canvas 6b2f2a 0.9 0
 Roof 8b887f 0.9 0 gravel
 Paving b8b0a1 0.95 0 gravel
 Timber b58a57 0.85 0 board
-Copper 8496a0 0.6 0.2
+Copper 5f6a6c 0.6 0.2
 Green 6a8a45 0.95 0 leaf
 Light f8e4b0 0.6 0 lamp
-Accent 5b8794 0.9 0
+Accent 3f4f5a 0.9 0
 Warm ecc88c 0.9 0
-Paint 7f98a3 0.9 0
+Paint 5d6a70 0.9 0
 Seam 74716a 0.9 0
-DarkA bb8876 0.9 0
-DarkB 7f9c9e 0.9 0
-DarkC c2ad74 0.9 0
+DarkA 5a3e30 0.9 0
+DarkB 716d67 0.9 0
+DarkC 90846d 0.9 0
 RoofB 807a71 0.9 0 gravel
-Canvas~ ba9088 0.9 0
-Accent~ 8b9ea5 0.9 0
+Canvas~ 93706d 0.9 0
+Accent~ 808485 0.9 0
 Shop~ 9a9e82 0.9 0
-ShopF 9b9276 0.9 0
+ShopF 8d846b 0.9 0
 Roof~ 8f8c84 0.9 0
 RoofB~ 858078 0.9 0
 Green~ 918d58 0.9 0
 Timber~ a88359 0.9 0
 Pane~ 6f7276 0.9 0
 PaneB~ 52575d 0.9 0
-Cornice~ e6e2d6 0.9 0
-Plate~ e6e2d6 0.9 0
-Paint~ 97a5ac 0.9 0
+Cornice~ 4b5051 0.9 0
+Plate~ c9bfa9 0.9 0
+Paint~ 868e8d 0.9 0
 Slate 72828c 0.8 0 brick
 Lawn 789650 0.95 0 leaf

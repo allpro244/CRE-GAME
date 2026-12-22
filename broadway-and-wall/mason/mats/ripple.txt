@@ -22,7 +22,7 @@ Bark 6a5743 0.9 0
 Cloth cfc8b8 0.8 0
 Pave a39c90 0.9 0 block
 Glow f0cb86 0.6 0 lamp
-Sign d8cdb6 0.7 0
+Sign 39403f 0.7 0
 Far0 353e46 0.8 0
 Far1 4b4e50 0.8 0
 Far2 5b5a59 0.8 0
@@ -36,29 +36,29 @@ Brow c1bcb1 0.8 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
 finish
-Edge cbb693 0.7 0
-Rim cbb693 0.75 0
-Deck 75583f 0.8 0 board
-Terrace 95795a 0.8 0 board
-Panel 634a37 0.4 0.2
-Shell 9a7450 0.7 0 board
-Soffit 9a7450 0.7 0 board
-Rail 5a4230 0.45 0.35
+Edge c4b698 0.7 0
+Rim c4b698 0.75 0
+Deck 7d7467 0.85 0
+Terrace 958c7e 0.9 0 block
+Panel 4f4a43 0.4 0.2
+Shell 9d8f77 0.75 0
+Soffit 9a8b72 0.8 0
+Rail 4d4841 0.45 0.35
 Screen 7a5f45 0.6 0.1
 Metal 8d9293 0.5 0.3
 Fan 6d7374 0.5 0.3
-Blind 9a5a3c 0.85 0
+Blind 3f4a44 0.85 0
 Dark 45494b 0.8 0
-Wood 8a6544 0.8 0 board
+Wood 7a6248 0.8 0 board
 Water 4a8791 0.1 0
 Lawn 64803f 0.95 0 leaf
 Green 4f6d38 0.95 0 leaf
 Leaf 6b8244 0.95 0 leaf
 Bark 6a5743 0.9 0
-Cloth b9a27e 0.8 0
+Cloth b9ae9a 0.8 0
 Pave a69880 0.9 0 block
 Glow f0cb86 0.6 0 lamp
-Sign 4b3a2c 0.7 0
+Sign 3b3a34 0.7 0
 Far0 353e46 0.8 0
 Far1 464345 0.8 0
 Far2 534843 0.8 0
@@ -72,38 +72,38 @@ Brow bba788 0.8 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148
 finish
-Edge c49a7e 0.7 0
-Rim c49a7e 0.75 0
-Deck 866d60 0.85 0
-Terrace a08c7e 0.9 0 block
-Panel 76796a 0.35 0.1
-Shell b08a73 0.75 0
-Soffit b8937c 0.8 0
-Rail 667a6c 0.5 0.1
-Screen 7d8a7c 0.6 0.1
+Edge a9a8a3 0.7 0
+Rim a9a8a3 0.75 0
+Deck 6f6c67 0.85 0
+Terrace 8b8882 0.9 0 block
+Panel 6c7375 0.35 0.1
+Shell 96958f 0.75 0
+Soffit 9f9d97 0.8 0
+Rail 6f777a 0.5 0.1
+Screen 7c8080 0.6 0.1
 Metal 8d9293 0.5 0.3
 Fan 6d7374 0.5 0.3
-Blind 6c7f58 0.85 0
+Blind 5a666b 0.85 0
 Dark 45494b 0.8 0
-Wood 94775a 0.8 0 board
+Wood 7d6a55 0.8 0 board
 Water 4a8791 0.1 0
 Lawn 64803f 0.95 0 leaf
 Green 4f6d38 0.95 0 leaf
 Leaf 6b8244 0.95 0 leaf
 Bark 6a5743 0.9 0
-Cloth b9b7a4 0.8 0
-Pave a4978a 0.9 0 block
+Cloth c5c1b5 0.8 0
+Pave 94918b 0.9 0 block
 Glow f0cb86 0.6 0 lamp
-Sign 4f5f55 0.7 0
+Sign 3f4649 0.7 0
 Far0 353e46 0.8 0
-Far1 4c494b 0.8 0
-Far2 5d5250 0.8 0
-Far3 6b5b54 0.8 0
-Far4 766258 0.8 0
-Far5 81695c 0.8 0
-Floor 7a6c5f 0.8 0
-Lip af8b73 0.8 0
-Lip2 a5836e 0.8 0
-Brow b58f77 0.8 0
+Far1 444a4f 0.8 0
+Far2 4e5255 0.8 0
+Far3 57595a 0.8 0
+Far4 5e5f5e 0.8 0
+Far5 656462 0.8 0
+Floor 62625e 0.8 0
+Lip 969590 0.8 0
+Lip2 8d8c88 0.8 0
+Brow 9c9b96 0.8 0
 Glass wall harbor 3a4148
 Shop wall exchange 3a4148

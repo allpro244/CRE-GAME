@@ -15,7 +15,8 @@ import { gradeOf } from "@/iface/gen/rivals";
 import { demandNow } from "@/iface/gen/demand";
 import { mixOf } from "@/iface/gen/mix";
 import { productOf } from "@/shared/products";
-import { goingIn, occRead } from "@/ui/panels/shared";
+import { apMid, goingIn, occRead } from "@/ui/panels/shared";
+import { moneyInJob } from "@/ui/deedMarks";
 import { usd } from "@/ui/format";
 
 export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -55,7 +56,9 @@ export function hoverBasics(g: GameState, parcels: Record<string, ParcelRecord>,
   // ...AND WHETHER IT IS IN TROUBLE (engine/jobTrouble.ts)
   const job = (g.cityJobs ?? []).find((j) => j.bbl === bbl);
   const trouble = job ? jobTrouble(g, job) : null;
-  return { address: rec.address, assetClass: assetClassOf(rec, building), appraised, occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
+  return { address: rec.address, assetClass: assetClassOf(rec, building),
+    // the figure its file prints: yours with the money in a job under way, anyone else's the middle of the range
+    appraised: own ? appraised + moneyInJob(g, bbl) : apMid(bbl, appraised), occ, demand, uc, trouble, bldgSf: building ? Math.round(rec.bldgArea) : 0, acres: rec.lotArea / 43560 };
 }
 
 /**

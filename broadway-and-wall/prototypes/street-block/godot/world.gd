@@ -7771,7 +7771,15 @@ func _cell_away(key: String, eye: Vector3) -> float:
 	return Vector3(p.x - clampf(p.x, lo.x, lo.x + CHUNK), eye.y, p.y - clampf(p.y, lo.y, lo.y + CHUNK)).length()
 
 
-func _process(_delta: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("changed blocks", t)
+
+
+func _frame_work(_delta: float) -> void:
 	_near_shops()
 	if not cells_due.is_empty():
 		rebuild_due_cells(true)

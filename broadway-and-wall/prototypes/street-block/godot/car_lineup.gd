@@ -1,5 +1,5 @@
-# A line-up of the traffic's vehicles (blender/life_kit.py, drawn with life_car.gdshader as
-# traffic.gd draws them) for judging them close up without the city.
+# A line-up of the traffic's vehicles (blender/life_kit.py, drawn with life_car.gdshader,
+# as the parked ones are) for judging them close up without the city.
 #   godot --path <dev> --resolution 1280x720 -s res://car_lineup.gd -- --out=x.png [--yaw=30]
 extends SceneTree
 
@@ -44,13 +44,8 @@ func _initialize() -> void:
 	var x := -9.0 if not args.has("only") else 0.0
 	var yaw := deg_to_rad(float(args.get("yaw", "35")))
 	for i in models.size():
-		var scene = load("res://life/%s.glb" % models[i])
-		var mesh: Mesh = null
-		var inst: Node = scene.instantiate()
-		for c in inst.find_children("*", "MeshInstance3D", true, false):
-			mesh = (c as MeshInstance3D).mesh
-			break
-		inst.free()
+		# the same file the game reads (life_meshes.gd); --light: the model past flow.DETAIL_M
+		var mesh: Mesh = preload("res://life_meshes.gd").mesh(models[i] + ("_lo" if args.has("light") else ""))
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true

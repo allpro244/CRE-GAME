@@ -32,6 +32,8 @@ const DETAIL_M := 45.0              # metres from the camera: nearer cars wear t
 const LIGHT_M := 180.0              # and nearer than this the light one
 const MARGIN := 24.0                # the pools hold the cars this much further out than they draw
 const OUT := 2.2                    # cars laid out for each one life.CARS asks for: it set the share of two systems that drove some streets twice over; this keeps as many in view as they had
+const SHADOW_M := 650.0             # metres to a chunk's centre: its cars cast the sun's shadow this far
+const UNDER_M := 1300.0             # and are dark underneath this far
 const CHUNK := 300.0                # cars are drawn in chunks of the town this size: the engine culls the chunks out of view
 const NEAR_CELL := 100.0
 const CYCLE := 60
@@ -69,8 +71,9 @@ var _todo := PackedInt32Array()      # cars whose state is not what it should be
 var _car_img: Image
 var _car_tex: ImageTexture
 var near_rows := {}                  # NEAR_CELL cell -> [slot, minute, slot, minute...] that pass through it
-var meshes: Array = []
-var mats: Array = []
+var meshes: Array = []               # a model: [full, light, far, coarse]
+var _square: PlaneMesh
+var mats: Array = []                 # a material a model, then the same again for the dark under it
 var pool: Array = []                 # per model its full and its light one: {mi: MultiMeshInstance3D or null, cars: who is in it, most}
 var in_pool := {}                    # car -> metres from the camera, when last looked at
 var _repaint := false                # a car has changed its model: every row is written again
@@ -94,6 +97,17 @@ func build(P: Dictionary, tr: Node3D, cars: float) -> void:
 		mat.set_shader_parameter("axle", AXLE[m])
 		mat.set_shader_parameter("left", LEFT[m])
 		mats.append(mat)
+	for m in MODELS.size():
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://life_under.gdshader")
+		mat.set_shader_parameter("axle", AXLE[m])
+		mat.set_shader_parameter("left", LEFT[m])
+		if meshes[m][0] != null:
+			var b: AABB = meshes[m][0].get_aabb()
+			mat.set_shader_parameter("under_m", Vector2(minf(b.size.x, 2.5) - 0.15, b.size.z))
+		mats.append(mat)
+	_square = PlaneMesh.new()
+	_square.size = Vector2.ONE
 	_plan = LOOPS.new()
 	_plan.share = OUT * cars
 	_task = WorkerThreadPool.add_task(_plan.plan.bind(traffic, _dem, _seed), true, "the cars' loops")
@@ -288,6 +302,15 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 		else:
 			mi.visibility_range_begin = FLOW_MID
 			mi.visibility_range_end = FAR + bounds.size.length() * 0.5
+			continue
+		# the sun's shadow of every car but the nearest (they cast their own), from the far mesh
+		var sh := _instance(mm, m, bounds, base, DETAIL_M, 1.0e9)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		sh.visibility_range_end = SHADOW_M
+		# and the dark under them
+		var um := World._twin(mm, _square, buf)
+		var ui := _instance(um, m + MODELS.size(), bounds, base, 0.0, 1.0e9)
+		ui.visibility_range_end = UNDER_M
 
 
 func _paint(rng: RandomNumberGenerator, model: String) -> Color:

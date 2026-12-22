@@ -1498,6 +1498,12 @@ html, body, #root { overflow-x: hidden; }
   display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--gold);
   animation: start-sweep 1.1s var(--ease) infinite;
 }
+/* the wait's lines, each with what its own part of the work has done (StartMenu.tsx Rising) */
+.start-rise { width: 340px; margin: 14px auto 0; text-align: left; }
+.start-rise-row { display: grid; grid-template-columns: 1fr auto; row-gap: 7px; margin-top: 16px; font-size: 13px; }
+.start-rise-row i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.start-rise-row .start-bar { grid-column: 1 / -1; width: 100%; margin: 0; }
+.start-rise-row .start-bar .start-bar-done { width: 100%; animation: none; transform-origin: left; transition: transform 0.25s linear; }
 @keyframes start-sweep {
   from { transform: translateX(-110%); }
   to { transform: translateX(360%); }

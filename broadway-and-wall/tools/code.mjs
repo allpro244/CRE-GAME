@@ -7,6 +7,7 @@
  *   node broadway-and-wall/tools/code.mjs impact reach_of     callers of callers, and the tests that reach it
  *   node broadway-and-wall/tools/code.mjs find renew a lease  what the code says about a subject: a ranked list, then the best three in full
  *   node broadway-and-wall/tools/code.mjs map store.ts        a file's outline with line ranges
+ *   node broadway-and-wall/tools/code.mjs changed             your work against main: each thing changed, who uses it, what to run
  *
  * There is no index to build, install or refresh: every run reads the working tree as it stands, edits included.
  * One name is looked up in both spellings (`reach_of` and `reachOf`), because the engine is Rust and its callers are
@@ -15,6 +16,8 @@
  * Raced against plain grep-and-read with headless agents, 17 questions, three runs each, twice (2026-12-22). Who-calls,
  * rename and impact questions took 43-52% fewer tokens and the callers and rename answers were as complete. Other questions came out
  * even: the difference was inside the noise. CodeGraph, an indexed tool, took more tokens than grep here.
+ * `changed` was raced the same way on reviews of three past changes: 29% fewer tokens, the same concerns raised. A
+ * search of the plans by passage saved nothing over grep and was left out.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -188,11 +191,18 @@ function pointsAt(x, line, name, d) {
   return defsOf(x).some((o) => o.name === name && CALLABLE.has(o.kind)) ? false : null;
 }
 
+/** The files that can see a definition: its own when it is not `pub` or `export`ed. */
+function sees(d) {
+  const l = linesOf(d.x)[d.i];
+  const own = d.f.endsWith(".rs") ? d.kind !== "field" && !/\bpub\b/.test(l) : /\.(tsx?|mjs)$/.test(d.f) && !d.f.endsWith(".d.ts") ? d.kind !== "method" && !/\bexport\b/.test(l) && !new RegExp(`export\\s*(default\\s+${d.name.replace(/\$/g, "\\$")}\\b|\\{[^}]*\\b${d.name.replace(/\$/g, "\\$")}\\b)`).test(d.x.text) : false;
+  return own ? [d.f] : files;
+}
+
 /** Every line that uses `name`. With `d`, lines that plainly mean another definition of the same name are left out. */
-function refs(name, d) {
+function refs(name, d, among = files) {
   const names = spellings(name), re = wordRe(names), out = [];
   let notes = 0;
-  for (const f of files) {
+  for (const f of among) {
     const x = load(f);
     if (!names.some((n) => x.text.includes(n))) continue;
     const lines = linesOf(x);
@@ -455,6 +465,67 @@ function near(name) {
   return got.sort((a, b) => b[0] - a[0]).slice(0, 8).map(([, d]) => `  ${d.name}  ${spot(d)}`);
 }
 
+// ---------------------------------------------------------------- your work against main
+function changed(base) {
+  const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 });
+  let from = base;
+  try { from ??= git("merge-base", "HEAD", "origin/main").trim(); } catch { return "No origin/main here: git fetch origin main, or name a commit: changed <commit>"; }
+  const diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", from), hunks = new Map(), gone = new Map();
+  let f = null, old = null;
+  for (const l of diff.split("\n")) {
+    if (l.startsWith("--- ")) old = l.slice(4).replace(/^a\//, "");
+    else if (l.startsWith("+++ ")) { f = l.slice(4).replace(/^b\//, ""); if (f === "/dev/null") f = old; hunks.set(f, old === "/dev/null" ? null : []); gone.set(f, []); }
+    else if (l.startsWith("@@")) { const m = /\+(\d+)(?:,(\d+))?/.exec(l); hunks.get(f)?.push([+m[1], m[2] === undefined ? 1 : +m[2]]); }
+    else if (l.startsWith("-") && f) gone.get(f)?.push(l.slice(1));
+  }
+  for (const n of git("ls-files", "-o", "--exclude-standard").split("\n").filter(Boolean)) hunks.set(n, null);
+  if (!hunks.size) return "Nothing differs from main.";
+  const out = [], tests = new Map(), other = [], made = [];
+  let room = 9000;
+  for (const [file, hs] of hunks) {
+    if (!EXT.test(file) || SKIP.test(file) || file.endsWith(".css")) { other.push(short(file)); continue; }
+    if (!hs) { made.push(short(file)); continue; }
+    if (room <= 0) { other.push(short(file)); continue; }
+    const x = load(file), defs = defsOf(x), hit = new Map();
+    let loose = 0;
+    for (const [at, n] of hs) for (let i = at - 1; i < at - 1 + Math.max(1, n); i++) {
+      const flat = defs.find((d) => d.i === i && d.end === i), d = flat ?? holder(x, i).d;
+      if (d) hit.set(d, [...(hit.get(d) ?? []), i]); else if (linesOf(x)[i]?.trim() && !isComment(linesOf(x)[i], file)) loose++;
+    }
+    const lost = [...new Set(gone.get(file).map((l) => defOn(l, file)?.[1]).filter((n) => n && !defs.some((d) => d.name === n)))];
+    const body = [];
+    for (const [d, is] of hit) {
+      if (TESTS.test(file)) { body.push(`  ${d.name}:${d.i + 1}`); continue; }
+      const open = linesOf(x).findIndex((l, i) => i >= d.i && /[{:;=]\s*(\/\/.*)?$/.test(l));
+      const face = is.some((i) => i >= d.i && i <= Math.max(d.i, open)), us = d.name.length < 3 ? [] : refs(d.name, d, sees(d)).out.filter((u) => !(u.x === x && u.i >= d.i && u.i <= d.end));
+      const by = new Map();
+      for (const u of us) {
+        if (TESTS.test(u.x.f)) { tests.set(u.x.f, (tests.get(u.x.f) ?? 0) + 1); continue; }
+        by.set(u.x.f, new Set([...(by.get(u.x.f) ?? []), `${holder(u.x, u.i).d?.name ?? "top level"}:${u.i + 1}`]));
+      }
+      const uses = [...by].slice(0, 10).map(([g, hs2]) => `${basename(g)} ${[...hs2].slice(0, 5).join(" ")}${hs2.size > 5 ? ` +${hs2.size - 5}` : ""}`);
+      body.push(`  ${d.kind} ${titled(d)}:${d.i + 1}${face ? "  [its first line changed]" : ""}, ${is.length} line${is.length === 1 ? "" : "s"}. Used by: ${uses.length ? uses.join("; ") + (by.size > 10 ? `; and ${by.size - 10} more files` : "") : "nothing in the game code"}`);
+    }
+    for (const n of lost.filter((n) => n.length > 2).slice(0, 12)) {
+      const still = refs(n).out;
+      body.push(`  removed ${n}${still.length ? `, STILL NAMED at ${still.slice(0, 8).map((u) => `${short(u.x.f)}:${u.i + 1}`).join(" ")}` : ", named nowhere else"}`);
+    }
+    if (loose) body.push(`  ${loose} line${loose === 1 ? "" : "s"} outside any function`);
+    const s = [`${file}  (lines ${hs.slice(0, 12).map(([a, n]) => (n > 1 ? `${a}-${a + n - 1}` : a)).join(" ")}${hs.length > 12 ? " …" : ""})`, ...body].join("\n");
+    out.push(s); room -= s.length;
+  }
+  if (made.length) out.push(`New: ${made.join("  ")}`);
+  if (other.length) out.push(`Also changed: ${other.slice(0, 30).join("  ")}${other.length > 30 ? ` … ${other.length - 30} more` : ""}`);
+  if (tests.size) out.push(`Tests and tools that use what changed: ${[...tests].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([g]) => short(g)).join("  ")}${tests.size > 14 ? ` … ${tests.size - 14} more` : ""}`);
+  const names = [...hunks.keys()], any = (r) => names.some((n) => r.test(n)), run = [];
+  if (any(/\.(tsx?|mjs)$/)) run.push("tsc -b");
+  if (any(/engine-rs\//)) run.push("cargo test, then one pnpm conserve before merging");
+  if (any(/src\/ui\//)) run.push("package:onefile and test/page-loads.mjs, and look at the panel");
+  if (any(/\.(gd|gdshader)$/)) run.push("the Godot scene (verify skill)");
+  if (run.length) out.push(`Run: ${run.join("; ")}`);
+  return out.join("\n");
+}
+
 function map(q) {
   const fs = files.filter((f) => f === q || f.endsWith(`/${q}`));
   if (!fs.length) return `No code file ends in ${q}.`;
@@ -469,5 +540,6 @@ const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd || cmd === "--help" || cmd === "-h") console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0].replace(/^#!.*\n\/\*\*\n/, "").replace(/^ \* ?/gm, ""));
 else if (cmd === "find" && rest.length) console.log(find(rest.join(" ")));
 else if (cmd === "map" && rest.length) console.log(rest.map(map).join("\n\n"));
+else if (cmd === "changed") console.log(changed(rest[0]));
 else if (cmd === "impact" && rest.length) console.log(rest.map(impact).join("\n\n"));
 else { const names = [cmd, ...rest]; console.log(names.map((n) => show(n, Math.max(2500, 12000 / names.length), names.length === 1)).join("\n\n————\n\n")); }

@@ -204,7 +204,7 @@ async function clickOn(t: Target, state: string, tools: Tools): Promise<Click> {
   rec.faults = failed.length;
   if (failed.length && rec.note) rec.note += `; the panel failed ${failed.length}x: ${failed[0].text}`;
   rec.waves = r1.version - r0.version;
-  rec.reads = r1.filled - r0.filled;
+  rec.answers = r1.filled - r0.filled;
   await sleep(60);
   const ev = inputs.find((x) => x.name === "click" && x.s >= from - 5);
   rec.next_frame = ev ? Math.round(ev.d) : null;

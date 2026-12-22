@@ -279,7 +279,7 @@ async function script(send: (m: object) => void): Promise<void> {
     await runClicks({ send, seg, calm, say, only: cfg.qs });
     // whose engine answered the screens' reads: the page's own (iface/page.ts) or Godot's, by message
     const reads = ifaceTotals();
-    out.reads = { by: reads.engine ? "page" : "godot", calls: reads.calls, state_crossings: reads.crossings, ms: Math.round(reads.rsMs) };
+    out.screens = { by: reads.engine ? "page" : "godot", calls: reads.calls, state_crossings: reads.crossings, ms: Math.round(reads.rsMs) };
   } else if (cfg.cam !== "none") {
     const quick = cfg.cam === "quick";
     const secs = quick ? Math.min(cfg.secs, 15) : cfg.secs;

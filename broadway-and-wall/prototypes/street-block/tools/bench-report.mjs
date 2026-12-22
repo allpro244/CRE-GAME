@@ -66,7 +66,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const C = every.filter((c) => !c.retried || c.full != null), ok = C.filter((c) => c.full != null), bad = every.filter((c) => c.full == null);
     say("## Clicks (ms from letting go of the mouse button)"); say();
     say(`${C.length} clicks, ${ok.length} finished, ${C.length - ok.length} did not${bad.length > C.length - ok.length ? `, ${bad.length - C.length + ok.length} pressed again (below)` : ""}. Showed something within 100 ms: ${ok.filter((c) => c.saw != null && c.saw <= 100).length} of ${ok.length}. Finished within 300 ms: ${ok.filter((c) => c.full <= 300).length} of ${ok.length}.`); say();
-    if (P.reads) { say(`Screens' reads answered by ${P.reads.by === "page" ? "the page's own engine" : "the engine in Godot, by message"}: ${P.reads.calls} asked, the whole state handed over ${P.reads.state_crossings} times.`); say(); }
+    if (P.screens) { say(`Screens' reads answered by ${P.screens.by === "page" ? "the page's own engine" : "the engine in Godot, by message"}: ${P.screens.calls} asked, the whole state handed over ${P.screens.state_crossings} times.`); say(); }
     const groups = [...new Set(C.map((c) => `${c.state}|${c.kind}`))];
     say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst"], groups.map((g) => {
       const [state, kind] = g.split("|");
@@ -76,7 +76,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     }))); say();
     say("Slowest"); say();
     say(table(["when", "click", "page got it", "first change", "panel up", "finished", "page busy", "longest", "engine rounds", "answers"], [...ok].sort((a, b) => b.full - a.full).slice(0, 15)
-      .map((c) => [c.state, `${c.kind}: ${c.name}${c.again ? " (again)" : ""}`, f0(c.heard), f0(c.saw), f0(c.up_), f0(c.full), f0(c.busy), f0(c.longest), f0(c.waves), f0(c.reads)]))); say();
+      .map((c) => [c.state, `${c.kind}: ${c.name}${c.again ? " (again)" : ""}`, f0(c.heard), f0(c.saw), f0(c.up_), f0(c.full), f0(c.busy), f0(c.longest), f0(c.waves), f0(c.answers)]))); say();
     if (bad.length) {
       say("Did not finish, or pressed again"); say();
       say(table(["when", "click", "why", "mouse"], bad.map((c) => [c.state, `${c.kind}: ${c.name}`, c.note ?? "no reason recorded", c.status ?? "no answer from the launcher"]))); say();

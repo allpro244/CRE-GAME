@@ -87,8 +87,7 @@ pub fn desk_for(s: &GameState, r: &Rival, bbl: &str) -> String {
 /// rivals.ts recallShare: what the vehicle may recall of what it has paid out.
 pub fn recall_share(s: &GameState, r: &Rival) -> f64 {
     let m = mind::mind_of(s, r);
-    let cap = serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string();
-    match T::get(T::CAPITAL_POOL, &cap).unwrap() {
+    match T::get(T::CAPITAL_POOL, m.capital.as_str()).unwrap() {
         "principal" | "single" => 1.0,
         "deal" => 0.0,
         _ => {
@@ -164,6 +163,8 @@ pub(super) fn line_room_with_rows(s: &GameState, r: &Rival, aum: f64, noi_yr: f6
     let income = max(0.0, aum - land_v);
     let market = dealview::street_refi_proceeds(s, income, noi_yr, ceiling, None, None).principal
         + if land_v > 0.0 { dealview::street_refi_proceeds(s, land_v, 0.0, ceiling, None, None).principal } else { 0.0 };
+    let own;
+    let rows = match rows { Some(_) => rows, None => { own = firmbills::rows_of(s, &r.id); Some(&own[..]) } };
     let bank_room = match firmbills::line_bank(s, r, rows) { Some(b) => max(0.0, rivaldebt::desk_room_with_rows(s, b, &r.id, false, rows)), None => 0.0 };
     min(min(covenant, market) - r.debt.0, bank_room)
 }

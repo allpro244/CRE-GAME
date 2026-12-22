@@ -2759,7 +2759,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(offerGroundLease, [game, parcels, bbl, years, review]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(r.msg ?? "Land offered for lease.");
+    toast(`${addressOf(bbl)} is offered on a ${Math.round(years)}-year ground lease. It waits for a tenant.`);
     void persist(r.s);
   },
 
@@ -2800,7 +2800,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const cash = r.s.cash - game.cash + paydown;
     if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
-    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : ` ${usdShort(cash)} added to cash.`}${
+    toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " The money went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)} to clear its loan and costs.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " The tax is put off if you buy in time: see Portfolio." : ""}`);
     void persist(r.s);
   },

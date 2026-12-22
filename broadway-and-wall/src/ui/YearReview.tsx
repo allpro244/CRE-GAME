@@ -183,7 +183,7 @@ export function ExitCard() {
             <span title="Your yearly return on the cash you put in, after loan payments, before tax">Yearly return (IRR)</span>
             <span className={e.irr != null && e.irr < 0 ? "neg" : undefined} title={e.irr != null ? undefined : "No single yearly return fits these cash flows."}>{e.irr != null ? `${pctSigned(e.irr)} a year` : "—"}</span>
           </>) : null}
-          {card.cash !== undefined && (<><span title="The price, less the loan paid off, closing costs and any partner's share">Added to your cash</span><span>{usd(card.cash)}</span></>)}
+          {card.cash !== undefined && (<><span title="The price, less the loan paid off, closing costs and any partner's share">{card.cash < 0 ? "Paid to close the sale" : "Added to your cash"}</span><span className={card.cash < 0 ? "neg" : undefined}>{usd(Math.abs(card.cash))}</span></>)}
         </div>
         <div className="btn-row" style={{ marginTop: 14, justifyContent: "center", flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>

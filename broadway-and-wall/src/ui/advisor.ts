@@ -6,8 +6,7 @@
 import type { GameState, Holding, LOI, Workout } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { saleClosesIntoExchange, saleProceedsToSeller } from "@/iface/gen/actions";
-import { fundableNow, locAvailable } from "@/iface/gen/credit";
-import { loiSigningCash } from "@/iface/gen/leasing";
+import { fundableNow } from "@/iface/gen/credit";
 import { ownedHoldingValue } from "@/iface/gen/value";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { apMid } from "@/ui/panels/shared";
@@ -16,27 +15,6 @@ import "./advisor.css";
 
 /** What a tenant's credit letter means, on hover. */
 export const CREDIT_WORDS = "How likely the tenant is to keep paying: A is the safest, C the weakest.";
-
-interface SigningFunds { short: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
-/**
- * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/respond.rs
- * `sign`): the fit-out and the wall less the deposit, from cash and then from
- * the line of credit. The broker's commission never stops a signing; it is owed.
- */
-export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): SigningFunds {
-  const h = game.holdings[loi.bbl];
-  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
-  const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
-  const short = Math.max(0, Math.ceil((need - game.cash) / 1000) * 1000);
-  const line = short > 0 ? locAvailable(game, parcels) : 0;
-  const canCounter = !loi.countered && loi.stage !== "countered";
-  return { short, line, ok: short <= line, belowZero: game.cash < 0,
-    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
-}
-/** Why a letter cannot be signed, and the way round it that needs no cash. */
-export function cannotSign(f: SigningFunds): string {
-  return `${f.belowZero ? `Your cash is below zero: you need ${usd(f.short)} more to sign.` : `Short ${usd(f.short)}.`} Your line of credit has ${usd(f.line)}. ${f.counterHelps ? "Counter with no fit-out and the tenant pays for it." : "Raise cash first."}`;
-}
 
 /** What a counter to a buyer can bring (engine actions/sell.rs counter_sale, counter_bid): one wording for every counter box. */
 export const COUNTER_RULE = "They may accept, raise their offer, hold it or leave. One counter a month.";

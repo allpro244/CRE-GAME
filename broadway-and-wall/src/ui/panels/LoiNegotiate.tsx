@@ -80,21 +80,26 @@ const BILL_HELP: Record<string, string> = {
   "Paid by others": "Paid by the lender's lease-up reserve or by your partner in the building.",
 };
 
+interface SigningFunds { short: number; line: number; ok: boolean; belowZero: boolean; counterHelps: boolean }
 /**
- * WHETHER YOU CAN PAY FOR A LETTER TODAY, by the engine's own test (month/respond.rs `sign`): the fit-out and wall less
- * the deposit, from cash and then from the line of credit. The commission never stops a signing: it is owed instead.
+ * CAN YOU SIGN THIS LETTER TODAY, by the engine's own test (month/respond.rs
+ * `sign`): the fit-out and the wall less the deposit, from cash and then from
+ * the line of credit. The broker's commission never stops a signing; it is owed.
  */
-export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): { short: number; line: number; ok: boolean } {
+export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): SigningFunds {
   const h = game.holdings[loi.bbl];
-  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true };
+  if (loi.kind === "prelease" || h?.fundOwned) return { short: 0, line: 0, ok: true, belowZero: false, counterHelps: false };
   const need = Math.max(0, loiSigningCash(loi) - Math.max(0, h?.loan?.leaseUpRoom ?? 0));
   const short = Math.max(0, Math.ceil((need - game.cash) / 1000) * 1000);
   const line = short > 0 ? locAvailable(game, parcels) : 0;
-  return { short, line, ok: short <= line };
+  const canCounter = !loi.countered && loi.stage !== "countered";
+  return { short, line, ok: short <= line, belowZero: game.cash < 0,
+    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
 }
-/** Why a letter cannot be signed today, and what to do about it. */
-export const cannotPay = (f: { short: number; line: number }) =>
-  `Short ${usd(f.short)}. Your line of credit has ${usd(f.line)} left. Raise cash first.`;
+/** Why a letter cannot be signed, and the way round it that needs no cash. */
+export function cannotSign(f: SigningFunds): string {
+  return `${f.belowZero ? `Your cash is below zero: you need ${usd(f.short)} more to sign.` : `Short ${usd(f.short)}.`} Your line of credit has ${usd(f.line)}. ${f.counterHelps ? "Counter with no fit-out and the tenant pays for it." : "Raise cash first."}`;
+}
 
 export function loiTiCap(loi: LOI, market: number): number {
   const years = Math.max(1, loi.termM / 12);
@@ -171,8 +176,6 @@ export function LoiCounterDraft({
   loi: LOI;
   /** The market's asking rent for this space: the rent dial reads against it, face against face. */
   market: number;
-  feeRate?: number;
-  fundShort?: boolean;
   onSend: (c: Counter) => void;
   onBack: () => void;
   /** Open the dials somewhere other than the default — "Counter to my terms". */
@@ -221,7 +224,7 @@ export function LoiCounterDraft({
   const draft: Counter = { rentPsf: cRent, tiPsf: cTiC, freeM: cFreeC, bumpPct: cBump, termM: cTerm };
   const cost = signingWords(asked, yours.bill);
   // why neither send button can be pressed
-  const off = !funds.ok ? cannotPay(funds) : same ? "Change a term first" : undefined;
+  const off = !funds.ok ? cannotSign(funds) : same ? "Change a term first" : undefined;
   const costParts = billLines(asked, yours.bill).map(([k, n]) => `${k.toLowerCase()} ${usd(n)}`).join(", ");
 
   return (
@@ -353,7 +356,7 @@ export function LoiCounterDraft({
           cannot be pressed, stays in view with it. */}
       <div className="btn-row counter-actions">
         <div className={"counter-note" + (funds.ok ? "" : " neg")}>
-          {!funds.ok ? cannotPay(funds)
+          {!funds.ok ? cannotSign(funds)
             : same ? "Change a term to send a counter, or go back and sign the letter as it is."
               : <>One counter only. They may accept, make a final offer or walk away.{funds.short > 0 ? ` If they accept, ${usd(funds.short)} is drawn on your line of credit.` : ""}</>}
         </div>

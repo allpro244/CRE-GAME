@@ -4,9 +4,6 @@
  */
 import { create } from "zustand";
 
-/** Read only by kit/buy.ts, which nothing calls any more: delete the two together. */
-export interface BuyPreset { product: string; lev: number }
-
 interface NextState {
   /** The open drill, by anchor id; one at a time. */
   drill: { id: string; key: string; args?: Record<string, unknown>; x: number; y: number } | null;

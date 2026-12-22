@@ -16,7 +16,7 @@ import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
-import { cannotPay, letterRead, loiMarketPsf, signingFunds, signingWords, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
@@ -239,7 +239,7 @@ export function buildDocket(
       // from the map, plan or no plan; Counter still opens its own box on Deals.
       leaseId: letter && !farUnder ? leaseId : undefined,
       signCost: bill && letter!.kind !== "prelease" && !bill.fund ? usd(Math.max(0, bill.now)) : undefined,
-      signOff: funds && !funds.ok ? cannotPay(funds) : undefined,
+      signOff: funds && !funds.ok ? cannotSign(funds) : undefined,
       prelease: letter?.kind === "prelease" || undefined,
       final: letter?.stage === "countered" || letter?.countered || undefined,
       askFix: farUnder ? letter!.bbl : undefined,

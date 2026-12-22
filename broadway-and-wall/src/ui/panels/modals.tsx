@@ -12,7 +12,7 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/iface/gen/value";
 import { ordinal } from "@/iface/gen/standing";
-import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleExchangeNote, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
+import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
@@ -22,10 +22,10 @@ import { deedDebtService } from "@/ui/deedMarks";
 import { usd } from "@/ui/format";
 import { PortfolioCap, PortfolioLegList, PortfolioProceeds, PortfolioBidActions } from "@/ui/panels/PortfolioPage";
 import { apMid, devUseLabel, NWChart, Big, Row } from "@/ui/panels/shared";
-import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf } from "@/ui/panels/LoiNegotiate";
-import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
+import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
-import { atClosing, cannotSign, COUNTER_RULE, counterAt, CREDIT_WORDS, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, signingFunds, workoutRead } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, defaultedLoan, leasingDeskName, loiRead, saleOfferRead, overUnder, workoutRead } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** The space a letter is for, in words (owner, 2026-12-01: "specify if this is an office tenant, or whatever asset type it is"). */
@@ -550,7 +550,7 @@ function SaleCosts({ h, price }: { h: Holding; price: number }) {
       {off("Deposits and broker bills", owed, "Tenants' deposits go to the buyer with the building, and unpaid leasing commissions are settled.")}
       <Row k={net < 0 ? "You pay at closing" : "You receive at closing"} v={usd(Math.abs(net))} strong bad={net < 0} />
       {deferred && <Row k="Tax put off" v={`${usd(p.tax)} if you buy by ${monthLabel(game.month + EXCHANGE_WINDOW_M)}`}
-        title={saleExchangeNote(game, parcels, h, price) ?? undefined} />}
+        title={exchangeLine(game, parcels, h, price) ?? undefined} />}
       <Row k={p.gain < 0 ? "Loss for tax" : "Taxable gain"} v={usd(Math.abs(p.gain))}
         title="The price after selling costs, less what the building cost you after depreciation. It can be a gain on a building sold for less than it cost." />
     </>
@@ -664,10 +664,10 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           address={address}
           price={top.b.price}
           net={sellerCashAtClose(game, parcels, h, top.b.price)}
-          exchangeNote={saleExchangeNote(game, parcels, h, top.b.price)}
+          exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
           contract
           onCancel={() => setSaleAcceptConfirm(null)}
-          onConfirm={() => { takeBid(bidBbl, top.i, top.b.name); setSaleAcceptConfirm(null); }}
+          onConfirm={() => { void takeBid(bidBbl, top.i, top.b.name); setSaleAcceptConfirm(null); }}
         />
       );
     }
@@ -842,8 +842,6 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             <LoiCounterDraft
               loi={loi}
               market={market}
-              feeRate={fee}
-              fundShort={short > 0}
               onSend={async (c) => {
                 const r = await respondLoi(loi.id, "counter", short > 0, c);
                 if (r.msg) setOutcome({ text: r.msg, ok: r.ok });
@@ -880,7 +878,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
         address={rec.address}
         price={offer.price}
         net={sellerCashAtClose(game, parcels, h, offer.price)}
-        exchangeNote={saleExchangeNote(game, parcels, h, offer.price)}
+        exchangeNote={exchangeLine(game, parcels, h, offer.price)}
         onCancel={() => setSaleAcceptConfirm(null)}
         onConfirm={() => {
           acceptOffer(offerBbl!);

@@ -1490,10 +1490,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     } else if (nav) {
       set(nav);
     }
-    // A letter opens on its own row, and a loan warning at the section that holds the loan.
+    // A letter, a bid or a contract opens on its own card, and a loan warning at the section that holds the loan.
     const [kind, id] = key.split(":");
     if (kind === "loi" && Number(id)) set({ loiFocusId: Number(id) });
-    const pageJump = route.page !== "debt" ? null : kind === "line-over" || kind === "cash-runway" ? "Line of credit"
+    const pageJump = route.page === "deals" ? key : route.page !== "debt" ? null : kind === "line-over" || kind === "cash-runway" ? "Line of credit"
       : kind.startsWith("facility") ? "Portfolio facility" : route.bbl ? "Loan by loan" : null;
     // Opening a desk leaves map-only — the skyline mode is for watching, not answering.
     if (route.page) {

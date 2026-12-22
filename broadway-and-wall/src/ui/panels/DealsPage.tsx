@@ -9,19 +9,19 @@ import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, exclusiveFeeRate, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
-import { counterFrom, exchangeTaxAtRisk, saleExchangeNote, sellerCashAtClose } from "@/iface/gen/actions";
+import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
 import { cashToClose } from "@/ui/afford";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe } from "@/ui/panels/LoiNegotiate";
-import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
+import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
-import { atClosing, cannotSign, COUNTER_RULE, counterAt, CREDIT_WORDS, leasingDeskName, loiRead, saleOfferRead, signingFunds, vsAsk } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, leasingDeskName, loiRead, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
 
@@ -231,8 +231,6 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         <LoiCounterDraft
           loi={loi}
           market={market}
-          feeRate={fee}
-          fundShort={short}
           onSend={(c) => { respondLoi(loi.id, "counter", short, c); setCountering(false); }}
           onBack={() => setCountering(false)}
         />
@@ -314,7 +312,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             address={parcels?.[bbl]?.address ?? bbl}
             price={px}
             net={closeNet(px)}
-            exchangeNote={parcels ? saleExchangeNote(game, parcels, h, px) : null}
+            exchangeNote={parcels ? exchangeLine(game, parcels, h, px) : null}
             contract={acceptConfirm.bidIndex !== undefined}
             onCancel={() => setAcceptConfirm(null)}
             onConfirm={() => {

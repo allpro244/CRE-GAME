@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { useStore, pendingGoal } from "@/state/store";
 import { START_CASH_CHOICES, DEFAULT_START_CASH } from "@/shared/types";
-import type { competitorOpeningTable } from "@/iface/gen/rivals";
-import { openingRank } from "@/shared/rivals";
 import type { GameSetup, FieldChoice, HomeChoice, RivalCapital } from "@/shared/types/engine/setup";
 import { DEFAULT_SETUP, FIELDS, HOME_OPTIONS, RIVAL_CAPITAL, CLOCK_OPTIONS, CASH_MIN, CASH_MAX, SANDBOX_CASH } from "@/shared/setup";
 import { nativeEngine } from "@/godot/engineClient";
@@ -11,7 +9,7 @@ import { setupCity, currentSize, currentDev, currentCash0, defaultSize, defaultD
 import { cityList, cityName, sizeList, developmentList, extentList, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
 import { drawPlatOffThread } from "@/state/platClient";
 import type { PlatReply } from "@/state/platWorker";
-import { nth, usd } from "./format";
+import { usd } from "./format";
 import { useLeaveGame } from "./LeaveGame";
 
 /**
@@ -64,6 +62,13 @@ export const CLOCK_LINE: Record<string, string> = {
 const FIELD_LINE: Record<string, string> = {
   standard: "Families, institutions, builders and funds.",
   prefunds: "No private investment funds at the start.",
+};
+const CASH_LINE: Record<RivalCapital, string> = {
+  vlow: "They have very little cash to bid against you at first.",
+  low: "They have less cash than usual to bid against you at first.",
+  medium: "They have the usual cash to buy with.",
+  high: "They have plenty of cash and will bid against you more often.",
+  vhigh: "They have deep reserves and will often outbid you at first.",
 };
 
 const BOOK = [
@@ -186,12 +191,8 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
   const devIdx = Math.max(0, devs.findIndex((x) => x.id === d.dev));
   const devName = devs[devIdx]?.name;
   const opening = d.sandbox ? SANDBOX_CASH : d.cash0;
-  // the table Rust answers (rivals.ts competitorOpeningTable, through the switch), ranked as competitorOpeningRange does
-  const cr = useSetupRead<ReturnType<typeof competitorOpeningTable>>("competitorOpeningTable", [d.size, d.field, d.rivalCapital]);
-  const rank = cr ? openingRank(cr.rankBy, opening) : 0;
-
   const summary = [
-    d.field !== "standard" ? "before the opportunity funds" : null,
+    d.field !== "standard" ? "no private funds" : null,
     d.inherit ? `${d.inherit} inherited buildings` : null,
     d.rivalCapital !== "medium" ? `competitors' cash ${RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()}` : null,
     d.parks !== "medium" && !isWritten ? `${PARK_AMOUNTS.find((x) => x.id === d.parks)?.name.toLowerCase()} parks` : null,
@@ -304,7 +305,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
           <div className="hs-sec">Competitors</div>
           {row("Who they are", seg(FIELDS.map((f) => ({ id: f.id, label: f.label })), d.field, (v) => up({ field: v }), "Who the competitors are"), FIELD_LINE[d.field])}
           {row("Their cash", seg(RIVAL_CAPITAL.map((c) => ({ id: c.id, label: c.label })), d.rivalCapital, (v) => up({ rivalCapital: v }), "Their cash"),
-            cr ? <span id="setup-mix">About {cr.firms} other firms in town. A typical one has {usd(cr.typical)}; you start about <b>{nth(rank)} by size</b>.</span> : "Working out the town…")}
+            CASH_LINE[d.rivalCapital])}
 
           {/* ------------------------------------------------------- the rules */}
           <div className="hs-sec">Rules</div>
@@ -345,7 +346,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
                   <dt>Firm</dt><dd>{d.firmName.trim() || firmPlaceholder}</dd>
                   <dt>Starting cash</dt><dd className="mono">{shortUsd(opening)}</dd>
                   <dt>Inherited</dt><dd>{d.inherit ? `${d.inherit} buildings · ${HOME_LABEL[d.home].toLowerCase()}` : "none"}</dd>
-                  <dt>Competitors</dt><dd>{cr ? <>about {cr.firms} · you start about {nth(rank)}</> : "—"}</dd>
+                  <dt>Competitors</dt><dd>{FIELDS.find((f) => f.id === d.field)?.label.toLowerCase()} · {RIVAL_CAPITAL.find((c) => c.id === d.rivalCapital)?.label.toLowerCase()} cash</dd>
                 </dl>
                 <div className="hs-card-rule" />
                 <div className="hs-card-k">Seed</div>

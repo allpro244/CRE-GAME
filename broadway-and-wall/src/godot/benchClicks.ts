@@ -288,7 +288,7 @@ export async function runClicks(tools: Tools): Promise<Click[]> {
         done: () => !!st().selectedBBL && all(".glance").length > 0,
       });
       if (!open || used.size > 1) continue;
-      await press(state, { kind: "open its file", name: p.bbl, find: () => all(".glance-acts .btn").find((b) => text(b) === "Open file") ?? null, done: file });
+      await press(state, { kind: "open its file", name: p.bbl, find: () => all(".glance-acts .btn").find((b) => text(b) === "Open building") ?? null, done: file });
       await press(state, { kind: "close a file", name: p.bbl, find: () => all(".page-close")[0] ?? null, done: () => st().page === "none" });
     }
     tools.send({ t: "bench-view", on: false });

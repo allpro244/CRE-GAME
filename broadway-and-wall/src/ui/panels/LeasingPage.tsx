@@ -228,10 +228,10 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
     },
     { id: "addr", label: "Building", get: (r) => r.addr },
     { id: "sector", label: "Industry", get: (r) => INDUSTRY_LABEL[r.t.sector], hidden: true },
-    { id: "credit", label: "Credit", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "—", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
+    { id: "credit", label: "Credit", title: "How likely the tenant is to keep paying: A is the safest, C the weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "—", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },
-    { id: "vs", label: "vs mkt", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
+    { id: "vs", label: "vs mkt", title: "This rent against what the space would get today. Red: the rent is likely to fall when the lease ends. Green: it can rise.", get: vs, fmt: "pct", tone: (r) => rollTone(vs(r)) },
     {
       id: "recov", label: "Running costs", get: (r) => recoveryOf(r.t), hidden: true,
       cell: (r) => { const rv = recoveryOf(r.t); return rv === "nnn" ? <span title="The tenant pays the running costs and taxes too">Triple net</span>
@@ -314,10 +314,10 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
     { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
     { id: "mkt", label: "Market rent", get: (r) => r.mkt || null, fmt: "psf" },
-    { id: "gap", label: "vs mkt", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
+    { id: "gap", label: "vs mkt", title: "The average rent here against what the space would get today. Red: rents are likely to fall as leases end. Green: they can rise.", get: gap, fmt: "pct", tone: (r) => rollTone(gap(r)) },
     { id: "roll", label: "Rent / yr", get: (r) => r.rentRoll, fmt: "usd" },
-    { id: "walt", label: "WALT", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true,
-      cell: (r) => (r.commercial && r.h.tenants.length ? <span title="Average years left on the leases, weighted by rent (WALT)">{walt(r.h, q).toFixed(1)} yrs</span> : "—") },
+    { id: "walt", label: "WALT", title: "Average years left on the leases. Bigger spaces count more.", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true,
+      cell: (r) => (r.commercial && r.h.tenants.length ? `${walt(r.h, q).toFixed(1)} yrs` : "—") },
     { id: "rolling", label: "Ending in 12 mo", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },
     {
       id: "status", label: "Status",

@@ -11,10 +11,7 @@ import { dscr } from "@/iface/gen/debt";
 import "@/ui/cleanup-building.css";
 import { demandNow } from "@/iface/gen/demand";
 import { gradeOf } from "@/iface/gen/rivals";
-<<<<<<< HEAD
 import { USE_WORD } from "@/shared/mix";
-=======
->>>>>>> origin/main
 import { walt, unitStatus } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
@@ -340,11 +337,7 @@ export function PropertyPage() {
         <div className="page-section">
           <div className="page-section-head">{dev.mode === "reuse" ? "Being converted" : "Being built"}</div>
           <div className="grid">
-<<<<<<< HEAD
             <Row k="The building" v={`${sf(dev.sf)} of ${USE_WORD[dev.use as keyof typeof USE_WORD] ?? dev.use}, ${dev.floors} floors`} strong />
-=======
-            <Row k="The building" v={`${sf(dev.sf)} of ${dev.use}, ${dev.floors} floors`} strong />
->>>>>>> origin/main
             {dev.bts && (
               <Row k="Built for a tenant"
                 v={`${dev.bts.name} · ${sf(dev.bts.sf)} at $${dev.bts.rentPsf.toFixed(2)}/sf · ${Math.round(dev.bts.termM / 12)} yrs`}

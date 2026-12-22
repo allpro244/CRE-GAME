@@ -34,7 +34,6 @@ export const quietFeeRate: typeof T.quietFeeRate = via("quietFeeRate", {"ret":"r
 export const repriceListing: typeof T.repriceListing = via("repriceListing", {"ret":"act","args":["state","parcels","bbl","json"]});
 export const saleClosesIntoExchange: typeof T.saleClosesIntoExchange = via("saleClosesIntoExchange", {"ret":"read","args":["state","holding","json"],"none":false});
 export const saleExchangeLadder: typeof T.saleExchangeLadder = via("saleExchangeLadder", {"ret":"read","args":["state","parcels","holding","json"],"none":null});
-export const saleExchangeNote: typeof T.saleExchangeNote = via("saleExchangeNote", {"ret":"read","args":["state","parcels","holding","json"],"none":null});
 export const saleFeeRate: typeof T.saleFeeRate = via("saleFeeRate", {"ret":"read","args":["holding","state"],"none":0});
 export const saleProceedsToSeller: typeof T.saleProceedsToSeller = via("saleProceedsToSeller", {"ret":"read","args":["state","parcels","holding","json"],"none":{"net":0,"gain":0,"tax":0,"kick":0,"breakFee":0,"release":0,"loanPayoff":0,"toSeller":0,"partner":0,"investors":0,"forgiven":0,"deposits":0,"bills":0}});
 export const sellerCashAtClose: typeof T.sellerCashAtClose = via("sellerCashAtClose", {"ret":"read","args":["state","parcels","holding","json"],"none":0});

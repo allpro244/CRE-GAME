@@ -15,6 +15,8 @@ import { resolveRec } from "@/iface/gen/value";
 import { positionOf } from "@/iface/gen/rivals";
 import { beliefRows, cardLines, latestPlan } from "@/iface/gen/firmCard";
 import type { Deadline } from "@/shared/types/engine/firmCard";
+import { SECTOR_LABEL } from "@/shared/market";
+import { plain } from "@/ui/panels/markets/Today";
 
 // THE CAST — COMPETITORS_PLAN.md §6–§7. Who matters right now, what each is in
 // the middle of, and what is about to happen to it. Everything here reads the
@@ -26,13 +28,77 @@ const ARC_TONE: Partial<Record<Arc, string>> = {
   foreclosed: "chip-distress", fireSale: "chip-distress", rescued: "chip-listed",
 };
 
+/** The engine writes a firm's card in the trade's shorthand; these are the same facts in plain words. */
+const SAID: [RegExp, string][] = [
+  [/any class/, "any type of building"],
+  [/targets ([\d.]+)% unlevered/, "wants $1% a year before debt"],
+  [/targets ([\d.]+)% levered IRR/, "wants $1% a year after debt"],
+  [/targets ([\d.]+)% its cost of space/, "buys space for its own use, at $1% a year"],
+  [/(\d+)% LTV, (\d+)% at most/, "borrows $1% of value, $2% at most"],
+  [/no planned exit/, "no planned sale"],
+  [/([\d.]+)-year holds/, "sells after $1 years"],
+  [/, (\d{4}) vintage/, ", raised in $1"],
+  [/A closed-end vehicle ending (\d+)/, "A fund that ends in $1"],
+  [/builds to hold/, "builds to keep"],
+  [/land to bank for the builders/, "land to sell to builders later"],
+  [/no edge on its record yet/, "nothing special so far"],
+  [/hold for income/g, "keep for the rent"],
+  [/lease up and hold/g, "fill and keep"],
+  [/lease up and sell/g, "fill and sell"],
+  [/\breposition\b/g, "fix up and raise rents"],
+  [/\boccupy\b/g, "use it itself"],
+  [/bank land/g, "buy land and wait"],
+  [/buy debt and distress/g, "buy bad loans and forced sales"],
+  [/ us real estate/, " US real estate"],
+  [/The most levered book in a boom/, "The most debt of any firm in a boom"],
+  [/A distress buyer with cash, and distress on the tape/, "Has cash to spend, and there are forced sales to buy"],
+  [/Owns or is building next to your book/, "Owns or is building next to you"],
+  [/Its planned hold ends on (\d+ buildings?) by/, "Plans to sell $1 by"],
+  [/(\d+) balloon(s?) due within a year, book at (\d+)% LTV/, "$1 loan$2 due within a year, owes $3% of value"],
+  [/Tops out at/, "Finishes building at"],
+  [/of LP commitments still to call/, "of its investors' money still to draw"],
+  [/^(\d+): (\S+%) on its equity against the street's (\S+%)/, "$1: $2 on its own money, $3 for the typical firm"],
+  [/ with (\d+ buildings?) on the book/, " while it owned $1"],
+  [/went out to raise on the record/, "went out to raise money for a firm of their own"],
+  [/\bmultifamily\b/g, "apartments"],
+  [/One of the biggest books in town/, "One of the biggest firms in town"],
+  [/^assembled (\d+ lots)/, "Joined $1"],
+  [/nothing on the book, no scheme under way, and not enough in the account/, "no buildings left, nothing being built, and not enough cash"],
+  [/^Repositioning /, "Started fixing up "],
+  [/^Finished repositioning /, "Finished fixing up "],
+  // a firm's plan for one building (firmplans.rs label)
+  [/hold and sell in/, "keep and sell in"],
+  [/ of work\), hold\b/, " of work), then keep"],
+  [/let the empty space in (\d+) months and hold/, "fill the empty space in $1 months and keep"],
+  [/\bin 1 months\b/, "in 1 month"],
+  [/bank the land for a builder/, "keep the land to sell to a builder"],
+  [/(sell in \d+) at ([\d.]+%)/, "$1 at a $2 cap rate"],
+  [/ · ([\d.]+)% unlevered$/, " · wants $1% a year before debt"],
+  [/ · ([\d.]+)% levered$/, " · wants $1% a year after debt"],
+  [/ · ([\d.]+)% cost of space$/, " · for its own use, at $1% a year"],
+];
+const said = (t: string) => SAID.reduce((x, [from, to]) => x.replace(from, to), plain(t));
+/** The outlook line: its rent and price view against the published survey, then how it treats a trend. */
+function saidOutlook(t: string): string {
+  const m = /^reads rent growth ([+−])([\d.]+) points a year against the survey and exit caps ([+−])([\d.]+) points · (.*)$/.exec(t);
+  if (!m) return said(t);
+  const flat = (v: string) => Number(v) < 0.05;
+  const rents = flat(m[2]) ? "expects rents to grow as the published survey says" : `expects rents to grow ${m[2]} points a year ${m[1] === "+" ? "faster" : "slower"} than the published survey`;
+  const prices = flat(m[4]) ? "" : `, and prices to be ${m[3] === "+" ? "weaker" : "stronger"} (cap rates ${m[4]} points ${m[3] === "+" ? "higher" : "lower"})`;
+  const trend = m[5].startsWith("follows") ? "thinks what is happening now will go on" : m[5].startsWith("leans") ? "thinks what is happening now will turn" : "gives little weight to the latest trend";
+  return `${rents}${prices} · ${trend}`;
+}
+
 /** A firm's mandate in three numbers, for the strip: its leverage, its hold and what it runs (engine/firmMind.ts). */
-function mindGlance(game: GameState, r: Rival): { k: string; v: string }[] {
+function mindGlance(game: GameState, id: string): { k: string; v: string }[] {
+  // the state's own firm: the headliners' `r` is a copy, and the engine answers only for a firm of this state
+  const r = game.rivals.find((x) => x.id === id);
+  if (!r) return [];
   const m = mindOf(game, r);
   return [
-    { k: "Leverage", v: `${Math.round(m.ltvTarget * 100)}%, ${Math.round(m.ltvMax * 100)}% at most` },
-    { k: "Hold", v: m.holdYears === null ? "no planned exit" : `${m.holdYears} years` },
-    { k: "Runs", v: m.box.plans.slice(0, 2).map(planWord).join(", ") + (m.box.plans.length > 2 ? ", …" : "") },
+    { k: "Borrows", v: `aims for ${Math.round(m.ltvTarget * 100)}% of value, ${Math.round(m.ltvMax * 100)}% at most` },
+    { k: "Sells", v: m.holdYears === null ? "no planned sale" : `after ${m.holdYears} years` },
+    { k: "Plans", v: m.box.plans.slice(0, 2).map((p) => said(planWord(p))).join(", ") + (m.box.plans.length > 2 ? " and more" : "") },
   ];
 }
 
@@ -44,11 +110,10 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
   if (!cast.length) return null;
   return (
     <div className="page-section">
-      <div className="page-section-head">The ones to watch</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 8, marginTop: 6 }}>
         {cast.map((h) => (
           <div key={h.r.id} className="deal" style={{ cursor: "pointer", margin: 0 }} onClick={() => onOpen(h.r.id)}
-            title="Open the firm's book">
+            title="Open this firm's page">
             <div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "baseline" }}>
               <strong>{h.r.name}</strong>
               <span className={"chip " + (ARC_TONE[h.arc] ?? "chip-zone")}>{ARC_LABEL[h.arc]}</span>
@@ -56,9 +121,9 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
             <div className="dim" style={{ fontSize: 12 }}>
               {h.label}{h.role ? <> · <b>{ROLE_LABEL[h.role]}</b></> : null}
             </div>
-            {h.why && <div className="hint" style={{ margin: "4px 0" }}>{h.why}</div>}
+            {h.why && <div className="hint" style={{ margin: "4px 0" }}>{said(h.why)}</div>}
             <div className="grid" style={{ margin: "4px 0" }}>
-              {mindGlance(game, h.r).map((x) => (
+              {mindGlance(game, h.r.id).map((x) => (
                 <div key={x.k} style={{ display: "contents" }}>
                   <div className="k">{x.k}</div><div className="v mono">{x.v}</div>
                 </div>
@@ -66,7 +131,7 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
             </div>
             {h.coming.length > 0 && (
               <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12 }}>
-                {h.coming.map((c) => <li key={c}>{c}</li>)}
+                {h.coming.map((c) => <li key={c}>{said(c)}</li>)}
               </ul>
             )}
           </div>
@@ -100,7 +165,7 @@ export function RaceChart() {
   ];
   return (
     <div className="page-section">
-      <div className="page-section-head">The race · net equity, year by year</div>
+      <div className="page-section-head">Net worth, year by year: you and the firms to watch</div>
       <LineChart
         height={150}
         series={series}
@@ -179,7 +244,7 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   const parcels = useStore((s) => s.parcels);
   const focus = useStore((s) => s.focus);
   const moves = movesOf(game, r.id, n);
-  if (!moves.length) return <div className="dim" style={{ fontSize: 12 }} title="Nothing on the record since you arrived">None</div>;
+  if (!moves.length) return <div className="dim" style={{ fontSize: 12 }}>Nothing yet.</div>;
   return (
     <div style={{ fontSize: 12, lineHeight: "18px" }}>
       {moves.map((x, i) => (
@@ -188,7 +253,7 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
           title={x.bbl ? "Show this building" : undefined}>
           <span className="dim mono" style={{ minWidth: 62 }}>{monthLabel(x.m)}</span>
           <span style={{ minWidth: 12, color: x.kind === "buy" ? "#2f9e44" : x.kind === "sell" ? "#c0392b" : x.kind === "build" || x.kind === "open" ? "#3b6fb6" : "#8a6d1f" }}>{MOVE_ICON[x.kind]}</span>
-          <span style={{ flex: 1 }}>{x.text}</span>
+          <span style={{ flex: 1 }}>{said(x.text)}</span>
           {x.px ? <span className="mono dim">{usd(x.px)}</span> : null}
         </div>
       ))}
@@ -201,7 +266,7 @@ export function FirmPage({ r }: { r: Rival }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const showFirmOnMap = useStore((s) => s.showFirmOnMap);
-  const born = START_YEAR + Math.floor(Math.max(0, r.bornM ?? 0) / 12);
+  const since = (r.bornM ?? 0) > 0 ? `Since ${START_YEAR + Math.floor(r.bornM / 12)}` : `Since before ${START_YEAR}`;
   const counts: Record<string, number> = {};
   const parcels = useStore((s) => s.parcels);
   for (const b of r.bbls) {
@@ -217,7 +282,7 @@ export function FirmPage({ r }: { r: Rival }) {
           <FirmMiniMap r={r} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", fontSize: 11, marginTop: 4 }}>
             {Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <span key={k}><span style={{ color: CLASS_COLOR[k] }}>●</span> {v} {k === "multifamily" ? "apartments" : k}</span>
+              <span key={k}><span style={{ color: CLASS_COLOR[k] }}>●</span> {v} {k === "land" ? "vacant land" : (SECTOR_LABEL[k as keyof typeof SECTOR_LABEL] ?? k).toLowerCase()}</span>
             ))}
             <span><span style={{ color: "#c9a227" }}>●</span> yours</span>
           </div>
@@ -225,8 +290,8 @@ export function FirmPage({ r }: { r: Rival }) {
         </div>
         <div style={{ flex: 1, minWidth: 260 }}>
           <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>
-            Since {born}{r.home && parcels ? ` · home turf ${districtName(parcels, r.home)}` : ""}
-            {tie ? ` · with you: ${tie.deals} deal${tie.deals === 1 ? "" : "s"}${tie.beats ? `, beat you ${tie.beats}×` : ""}${tie.insults ? `, insulted ${tie.insults}×` : ""}` : ""}
+            {since}{r.home && parcels ? ` · based in ${districtName(parcels, r.home)}` : ""}
+            {tie ? ` · with you: ${plural(tie.deals, "deal")}${tie.beats ? `, outbid you ${plural(tie.beats, "time")}` : ""}${tie.insults ? `, insulted by ${plural(tie.insults, "low offer")}` : ""}` : ""}
           </div>
           <FirmMindCard r={r} />
           <div className="dim" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, margin: "6px 0 3px" }}>Lately</div>
@@ -242,14 +307,14 @@ function districtName(parcels: Record<string, { district?: string; districtName?
   return key;
 }
 
-/** What the whole street did lately — a ticker at the top of the page. */
+/** What every firm did lately, newest first. */
 export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   // ONE TRADE, ONE LINE. A firm-to-firm sale is logged twice (rivals.ts: the
   // buyer's "Bought X from Y" and the seller's "Sold X to Z", same month, deed
-  // and price); the pair prints once as seller → buyer.
+  // and price); the pair prints once, as the purchase.
   const raw = streetMoves(game, game.month - 6, 24);
   const used = new Set<number>();
   const lines: { m: number; kind: string; firmId: string; text: string; title?: string; px?: number }[] = [];
@@ -263,17 +328,17 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
         used.add(j);
         const buy = x.kind === "buy" ? x : raw[j], sell = x.kind === "buy" ? raw[j] : x;
         const addr = (parcels && resolveRec(parcels, game, x.bbl)?.address) ?? x.bbl;
-        lines.push({ m: x.m, kind: "buy", firmId: buy.firmId, text: `${nameOf(sell.firmId)} → ${nameOf(buy.firmId)} · ${addr}`, title: buy.text, px: x.px });
+        lines.push({ m: x.m, kind: "buy", firmId: buy.firmId, text: `${nameOf(buy.firmId)} bought ${addr} from ${nameOf(sell.firmId)}`, title: said(buy.text), px: x.px });
         return;
       }
     }
-    lines.push({ m: x.m, kind: x.kind, firmId: x.firmId, text: `${nameOf(x.firmId)} — ${x.text.charAt(0).toLowerCase() + x.text.slice(1)}`, px: x.px });
+    lines.push({ m: x.m, kind: x.kind, firmId: x.firmId, text: `${nameOf(x.firmId)}: ${said(x.text)}`, px: x.px });
   });
   const moves = lines.slice(0, 8);
   if (!moves.length) return null;
   return (
     <div style={{ margin: "4px 0 12px", padding: "8px 10px", background: "rgba(43,37,26,0.04)", borderRadius: 6 }}>
-      <div className="dim" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>On the street lately</div>
+      <div className="dim" style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>What firms did lately</div>
       {moves.map((x, i) => (
         <div key={i} style={{ display: "flex", gap: 6, fontSize: 12, lineHeight: "18px", cursor: "pointer" }} title={x.title} onClick={() => onOpen(x.firmId)}>
           <span className="dim mono" style={{ minWidth: 62 }}>{monthLabel(x.m)}</span>
@@ -286,21 +351,20 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-const KLABEL: Record<string, string> = { office: "Office", retail: "Retail", multifamily: "Multifamily", industrial: "Industrial", land: "Land" };
 const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
-const pct0 = (x: number) => Number.isFinite(x) ? `${Math.round(x * 100)}%` : "no book under it";
+const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** One of the firm's dates in plain words, with the months it has to spare (engine/rivals.ts positionOf). A balloon a refinance would cover is in the debt line, not here. */
+/** One of the firm's dates in plain words, with the months it has to spare (engine/rivals.ts positionOf). A loan due that a new one would cover is in the debt line, not here. */
 function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
   const when = monthLabel(d.hardM);
-  const what = d.kind === "invest_end" ? `its investment period ends ${when}`
-    : d.kind === "fund_end" ? `its fund must have sold its ${plural(d.n ?? 0, "deed")} by ${when}, extensions and all`
-    : d.kind === "called_home" ? `its investors call it home ${when}, with ${plural(d.n ?? 0, "deed")} to sell`
-    : d.kind === "heirs" ? `its heirs mean to have sold its ${plural(d.n ?? 0, "deed")} by ${when}`
-    : d.kind === "leverage" ? `over its leverage ceiling at the quarter's test, ${when}`
-    : `a balloon on ${parcels?.[d.bbl ?? ""]?.address ?? "a deed"} ${when}${d.gap ? `, ${usd(d.gap)} more than a refinance would raise` : ""}`;
-  return `${what} — ${d.slack > 0 ? `${plural(d.slack, "month")} to spare` : d.slack === 0 ? "the work is due now" : `${plural(-d.slack, "month")} late to start`}`;
+  const what = d.kind === "invest_end" ? `Its fund must stop buying in ${when}`
+    : d.kind === "fund_end" ? `Its fund must have sold its ${plural(d.n ?? 0, "building")} by ${when}, with every extension`
+    : d.kind === "called_home" ? `Its investors want their money back in ${when}, with ${plural(d.n ?? 0, "building")} to sell`
+    : d.kind === "heirs" ? `Its heirs want its ${plural(d.n ?? 0, "building")} sold by ${when}`
+    : d.kind === "leverage" ? `It owes more than its own rules allow, and is tested in ${when}`
+    : `A loan due on ${parcels?.[d.bbl ?? ""]?.address ?? "a building"} in ${when}${d.gap ? `, ${usd(d.gap)} more than a new loan would raise` : ""}`;
+  return `${what}: ${d.slack > 0 ? `it can wait ${plural(d.slack, "month")} before it acts` : d.slack === 0 ? "it must act now" : `it is ${plural(-d.slack, "month")} late`}`;
 }
 
 /**
@@ -321,52 +385,57 @@ export function FirmMindCard({ r }: { r: Rival }) {
   const head = { fontSize: 11, textTransform: "uppercase" as const, letterSpacing: 0.4, margin: "6px 0 3px" };
   return (
     <div style={{ fontSize: 12, lineHeight: "18px", marginBottom: 6 }}>
-      <div style={{ fontWeight: 600 }}>{lines.mandate}</div>
-      {lines.fund && <div className="dim">{lines.fund}</div>}
-      <div className="dim">Owns: {lines.box}</div>
-      <div className="dim">Plans it runs: {lines.plans} · Edge: {lines.edge}</div>
-      <div className="dim">Outlook: {lines.outlook}</div>
-      {latest && <div className="dim">Its latest buy, {latest.address}: {latest.plan}</div>}
+      <div style={{ fontWeight: 600 }}>{said(lines.mandate)}</div>
+      {lines.fund && <div className="dim">{said(lines.fund)}</div>}
+      <div className="dim">Buys: {said(lines.box)}</div>
+      <div className="dim">What it does with a building: {said(lines.plans)}</div>
+      <div className="dim">Good at: {said(lines.edge)}</div>
+      {r.failedM === undefined && <div className="dim">Outlook: {saidOutlook(lines.outlook)}</div>}
+      {latest && <div className="dim">Its plan for its latest purchase, {latest.address}: {said(latest.plan)}</div>}
+      {/* a firm that failed or was bought has no money, team or plans of its own any more */}
+      {r.failedM === undefined && <>
       <div className="dim" style={head}>Where it stands</div>
       <div>
-        Cash {usd(pos.cash)} · line room {usd(pos.line)} · uncalled {usd(pos.uncalled)}
-        {pos.committed > 0 ? ` · ${usd(pos.committed)} promised to deals under contract` : ""}
+        Cash {usd(pos.cash)} · line of credit left {usd(pos.line)}
+        {pos.uncalled > 0 ? ` · ${usd(pos.uncalled)} its investors have promised and not yet paid in` : ""}
+        {pos.committed > 0 ? ` · ${usd(pos.committed)} promised to deals it has signed` : ""}
       </div>
       <div>
         Debt {usd(pos.debt)}
         {pos.maturing.n > 0 ? ` · ${pos.maturing.n} loan${pos.maturing.n === 1 ? "" : "s"} (${usd(pos.maturing.balance)}) due within two years, the first ${monthLabel(pos.maturing.firstM!)}` : " · nothing due within two years"}
-        {pos.clock ? ` · ${pos.clock.investLeftM > 0 ? `${pos.clock.investLeftM} months left to invest, ` : "investment period over, "}${Math.max(0, pos.clock.lifeLeftM)} months to the fund's end` : ""}
+        {pos.clock ? ` · ${pos.clock.investLeftM > 0 ? `${plural(pos.clock.investLeftM, "month")} left to buy, ` : "its fund may no longer buy, "}${plural(Math.max(0, pos.clock.lifeLeftM), "month")} until the fund ends` : ""}
         {Number.isFinite(pos.teamRoom) ? ` · its team can take ${pos.teamRoom} more deal${pos.teamRoom === 1 ? "" : "s"} now` : ""}
       </div>
       <div>
-        Leverage {pct0(pos.lev)} (targets {pct0(pos.ltvTarget)}, {pct0(pos.ltvMax)} at most) · keeps back {usd(pos.reserve)} for the year's bills ({usd(pos.uses12)} due against {usd(pos.noi12)} of income) · could put {usd(pos.deployable)} into a deal now
+        {Number.isFinite(pos.lev) ? `Owes ${pct0(pos.lev)} of what it owns` : "Owns no buildings"} (aims for {pct0(pos.ltvTarget)}, {pct0(pos.ltvMax)} at most) · keeps back {usd(pos.reserve)} for the year's bills ({usd(pos.uses12)} due against {usd(pos.noi12)} of income) · could put {usd(pos.deployable)} into a deal now
       </div>
       {Number.isFinite(pos.teamRoom) && (
         <div>
-          Its team: {pos.staff.acq} in acquisitions ({+pos.staff.N.toFixed(1)} closings a year, {pos.staff.slots} deals at once, {pos.staff.L} opportunities looked at a month), staffed {monthLabel(pos.staff.sizedM)} · {plural(pos.team.am, "asset manager")}
-          {pos.team.acq !== pos.staff.acq && <span className="dim"> · its plan now calls for {pos.team.acq} in acquisitions; it staffs in January or at a fund close</span>}
+          Its team: {pos.staff.acq} buying ({+pos.staff.N.toFixed(1)} purchases a year, {plural(pos.staff.slots, "deal")} at once, {plural(pos.staff.L, "building")} looked at a month), hired {monthLabel(pos.staff.sizedM)} · {plural(pos.team.am, "asset manager")}
+          {pos.team.acq !== pos.staff.acq && <span className="dim"> · it now wants {pos.team.acq} buying, and hires in January or when it raises a fund</span>}
         </div>
       )}
       {pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3).map((d, i) => <div key={i} className="dim">{deadlineText(d, parcels)}</div>)}
       {beliefs.length > 0 && (
         <>
-          <div className="dim" style={head}>What it believes (the published survey in brackets)</div>
+          <div className="dim" style={head}>What it expects (the published survey in brackets)</div>
           {beliefs.map((b) => (
             <div key={b.k}>
-              {KLABEL[b.k]}: real rent growth {pct1(b.g)} ({pct1(b.gStreet)}) · vacancy {pct1(b.vac)} ({pct1(b.vacStreet)}) · cap {b.cap.toFixed(2)}% ({b.capStreet.toFixed(2)}%){b.comps ? ` · ${b.comps} lease comps from its broker this quarter` : ""}
+              {SECTOR_LABEL[b.k as keyof typeof SECTOR_LABEL]}: rent growth after inflation {pct1(b.g)} a year ({pct1(b.gStreet)}) · vacancy {pct1(b.vac)} ({pct1(b.vacStreet)}) · cap rate {b.cap.toFixed(2)}% ({b.capStreet.toFixed(2)}%){b.comps ? ` · ${plural(b.comps, "recent lease")} its broker told it of` : ""}
             </div>
           ))}
         </>
       )}
-      <div className="dim" style={head}>Who runs it</div>
-      {lines.people.map((p, i) => <div key={i}>{p}</div>)}
+      </>}
+      <div className="dim" style={head}>{r.failedM === undefined ? "Who runs it" : "Who ran it"}</div>
+      {lines.people.map((p, i) => <div key={i}>{said(p)}</div>)}
       {(r.career?.length ?? 0) > 0 && (
         <>
-          <div className="dim" style={head}>Career</div>
+          <div className="dim" style={head}>Its history</div>
           {[...(r.career ?? [])].reverse().map((c, i) => (
             <div key={i} style={{ display: "flex", gap: 6 }}>
               <span className="dim mono" style={{ minWidth: 62 }}>{monthLabel(c.m)}</span>
-              <span style={{ flex: 1 }}>{c.text}</span>
+              <span style={{ flex: 1 }}>{said(c.text)}</span>
             </div>
           ))}
         </>

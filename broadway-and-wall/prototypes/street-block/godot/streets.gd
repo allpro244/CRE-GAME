@@ -392,6 +392,7 @@ func build_ground(world) -> void:
 		wmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wmi.visibility_range_end = WEAR_RANGE
+		wmi.layers = Layers.SMALL
 		add_child(wmi)
 		wear_mis.append(wmi)
 	_lanes(mb, M)
@@ -510,6 +511,8 @@ func _ground_poly(mb, poly: Dictionary, mat, z: float, z1: float, wall, aligned 
 # (risen and white with city_snow, flat and hidden without). One mesh, built with the kerbs.
 var _banks: Array = []           # [gutter line, side]: where the plough leaves its banks
 var _bank_built := false
+var _bank_task := -1             # the worker drawing them up
+var _bank_mesh: ArrayMesh
 var _atmo = null                 # atmosphere.gd (step 4): its _snow is what city_snow is set to
 var _atmo_looked := false
 var _snow_poll := 0.0
@@ -519,6 +522,7 @@ func _snowbank(_stone: PackedVector2Array, gut: PackedVector2Array, s: float) ->
 
 
 const LongFrames := preload("res://long_frames.gd")
+const Layers := preload("res://layers.gd")
 
 func _process(delta: float) -> void:
 	var t := Time.get_ticks_usec()
@@ -529,6 +533,12 @@ func _process(delta: float) -> void:
 func _frame_work(dt: float) -> void:
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
+	elif not _dress_due.is_empty():
+		_dress_some(2000)
+	if not yard_dirty.is_empty():
+		_flush_yards(2000)
+	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
+		_banks_done()
 	_snow_poll -= dt
 	if _bank_built or _snow_poll > 0.0:
 		return
@@ -553,15 +563,39 @@ func _find_atmo(n: Node):
 # The ploughed snow along the kerbs, built the first time snow lies: a strip 1.3 m across
 # the gutter in five rows and a sample every 2.5 m along, so snowbank.gdshader can raise it
 # into a lumpy ridge 0.4-0.8 m high against the kerb, dirty grey on its road side.
+# On a worker (it took a third of a second in a big town at the first snow): it reads only the banks' lines and the
+# ramps, both laid once as the town is built.
 func _build_banks() -> void:
 	_bank_built = true
+	_bank_task = WorkerThreadPool.add_task(_plan_banks.bind(xf.get("kerbramp", {}).duplicate()), true, "the snowbanks")
+
+
+func _banks_done() -> void:
+	WorkerThreadPool.wait_for_task_completion(_bank_task)
+	_bank_task = -1
+	if _bank_mesh == null:
+		return
+	_bank_mesh.surface_set_material(0, _M["snowbank"])
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bank_mesh
+	mi.extra_cull_margin = 1.0
+	add_child(mi)
+
+
+func _exit_tree() -> void:
+	if _bank_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bank_task)
+		_bank_task = -1
+
+
+func _plan_banks(kerbramps: Dictionary) -> void:
 	var rows := [-1.0, -0.62, -0.28, 0.02, 0.3]       # metres from the gutter line, + toward the kerb
 	var vs := PackedVector3Array(); var uvs := PackedVector2Array(); var nrms := PackedVector3Array()
 	var idx := PackedInt32Array()
 	# the crossings' kerb ramps are dug out: the banks break 2.2 m either side of each
 	var ramps := {}
-	for cell in xf.get("kerbramp", {}):
-		for it in xf["kerbramp"][cell]:
+	for cell in kerbramps:
+		for it in kerbramps[cell]:
 			var o: Vector3 = it[0].origin
 			var k := Vector2i(floori(o.x / 10.0), floori(-o.z / 10.0))
 			if not ramps.has(k):
@@ -619,11 +653,7 @@ func _build_banks() -> void:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	am.surface_set_material(0, _M["snowbank"])
-	var mi := MeshInstance3D.new()
-	mi.mesh = am
-	mi.extra_cull_margin = 1.0
-	add_child(mi)
+	_bank_mesh = am
 
 
 # The kerb: a granite edge stone along every kerb line (lighter, 0.3 m, a hair proud of
@@ -2648,6 +2678,17 @@ func _batch(kind: String, xs: Array) -> Array:
 			sh.visibility_range_end = SMALL_RANGE
 			near_props.append(sh)
 			out.append(sh)
+	for mi in out: mi.layers = Layers.SMALL
+	if kind in TREES:
+		# the city's reflection has the far shape of every tree, near ones too (layers.gd)
+		var ri := MultiMeshInstance3D.new()
+		ri.multimesh = tree_mmis[-1].multimesh
+		ri.position = c
+		ri.layers = Layers.REFLECTION_ONLY
+		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ri.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		ri.visibility_range_end = 1500.0
+		out.append(ri)
 	return out
 
 
@@ -2759,6 +2800,8 @@ var yard_cell: Dictionary = {}   # bbl -> Vector2i
 var yard_nodes: Dictionary = {}  # Vector2i -> [MultiMeshInstance3D]
 var yard_dirty: Dictionary = {}
 var _flush_queued := false
+var cell_yards: Dictionary = {}  # Vector2i -> {bbl: true}: the lots yard_cell puts there
+var _dress_due: Dictionary = {}  # bbl -> true: its finish changed, its yard is to be looked at again
 
 
 func _lot_footprints(bbl: String) -> Array:
@@ -3697,9 +3740,16 @@ func _mark(bbl: String) -> void:
 		return
 	var c: Vector2 = W._centroid(lot)
 	var cell := Vector2i(floori(c.x / CELL), floori(-c.y / CELL))
+	var was = yard_cell.get(bbl)
+	if was != null and was != cell:
+		cell_yards[was].erase(bbl)
+		yard_dirty[was] = true
 	yard_cell[bbl] = cell
+	if not cell_yards.has(cell): cell_yards[cell] = {}
+	cell_yards[cell][bbl] = true
 	yard_dirty[cell] = true
-	if not _flush_queued and not _kit.is_empty():
+	# (in the game a few a frame, _frame_work: each cell's old yards stand until its new ones are ready)
+	if not _flush_queued and not _kit.is_empty() and not is_processing():
 		_flush_queued = true
 		call_deferred("_flush_yards")
 
@@ -3722,21 +3772,41 @@ static func _verge(poly: PackedVector2Array) -> Array:
 	return coords
 
 
-func _flush_yards() -> void:
+# the lots whose finish changed (world.gd set_finishes), some a frame; each is dressed as it is by then
+func dress_soon(bbl: String) -> void:
+	_dress_due[bbl] = true
+
+
+func _dress_some(limit_us: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	for bbl in _dress_due.keys():
+		_dress_due.erase(bbl)
+		if W.lot_ring.has(bbl) and not W.dyn.get(bbl, {}).get("cons", false):
+			dress_lot(bbl)
+		if limit_us > 0 and Time.get_ticks_usec() - t0 >= limit_us:
+			return
+
+
+# everything still waiting, now (a picture is taken)
+func settle() -> void:
+	_dress_some(0)
+	_flush_yards()
+
+
+# the changed cells' yards, until limit_us have gone (0: all of them)
+func _flush_yards(limit_us := 0) -> void:
 	_flush_queued = false
-	var in_cell := {}       # cell -> the dressed lots in it (one pass, not a pass a cell)
-	for bbl in yards:
-		var c = yard_cell.get(bbl)
-		if c != null and yard_dirty.has(c):
-			if not in_cell.has(c):
-				in_cell[c] = []
-			in_cell[c].append(bbl)
-	for cell in yard_dirty:
+	var t0 := Time.get_ticks_usec()
+	for cell in yard_dirty.keys():
+		if limit_us > 0 and Time.get_ticks_usec() - t0 >= limit_us:
+			return
+		yard_dirty.erase(cell)
+		var here: Array = cell_yards.get(cell, {}).keys().filter(func(b): return yards.has(b))
 		for n in yard_nodes.get(cell, []):
 			if is_instance_valid(n):
 				n.queue_free()
 		var by_kind := {}
-		for bbl in in_cell.get(cell, []):
+		for bbl in here:
 			for it in yards[bbl]["items"]:
 				if not by_kind.has(it[0]):
 					by_kind[it[0]] = []
@@ -3745,7 +3815,7 @@ func _flush_yards() -> void:
 		# the gardens' lawns in this cell: one mesh
 		var lmb = W.get_script().MB.new()
 		var any := false
-		for bbl in in_cell.get(cell, []):
+		for bbl in here:
 			for part in yards[bbl].get("parts",[]):
 				_draw_pad(lmb,part)
 				any=true
@@ -3772,7 +3842,7 @@ func _flush_yards() -> void:
 						else:
 							lmb.tri(gm, g3(a.x, a.y, KERB_H + 0.004), g3(b.x, b.y, KERB_H + 0.004), g3(c2.x, c2.y, KERB_H + 0.004), Vector3.UP)
 						any = true
-		for bbl in in_cell.get(cell, []):
+		for bbl in here:
 			for pl in yards[bbl].get("paths", []):
 				for j in pl.size() - 1:
 					_strip_uv(lmb, _M["trodden"], pl[j], pl[j + 1], 0.0, 0.8, KERB_H + 0.01)
@@ -3788,7 +3858,6 @@ func _flush_yards() -> void:
 				add_child(mmi)
 				nodes.append(mmi)
 		yard_nodes[cell] = nodes
-	yard_dirty.clear()
 
 
 func _yard_items(bbl: String) -> Array:

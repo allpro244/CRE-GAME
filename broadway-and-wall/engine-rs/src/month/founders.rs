@@ -150,7 +150,7 @@ fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> 
     let (name, founder) = builder_name(s, n);
     let holds = row == "developer_owner";
     let career = format!("Founded by {founder}, a local {}, on {} raised from local and family money",
-        if holds { "developer that holds what it builds" } else { "merchant builder" }, super::demand::money(raised));
+        if holds { "developer that holds what it builds" } else { "builder that sells what it builds" }, super::demand::money(raised));
     let r = new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career);
     s.rivals.push(r);
     let i = s.rivals.len() - 1;
@@ -161,7 +161,7 @@ fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> 
 fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
     let row = if b.prof.ltc.0 < ltv_row("merchant_builder")[0] { "developer_owner" } else { "merchant_builder" };
     let holds = row == "developer_owner";
-    let career = format!("Founded by {}, a local {}, with {}", b.founder, if holds { "developer building on its own money" } else { "merchant builder" }, super::demand::money(capital));
+    let career = format!("Founded by {}, a local {}, with {}", b.founder, if holds { "developer building on its own money" } else { "builder that sells what it builds" }, super::demand::money(capital));
     let r = new_rival(s, &b.name, &b.founder, b.prof.clone(), row, capital, fixed(max(0.0, min(0.8, b.prof.ltc.0)), 2), None, &career);
     s.rivals.push(r);
     let i = s.rivals.len() - 1;

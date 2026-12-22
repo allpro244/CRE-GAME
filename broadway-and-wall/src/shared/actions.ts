@@ -13,9 +13,9 @@ import type { GroundReview } from "@/shared/engineTypes";
  * to you at the end, aged.
  */
 export const GROUND_REVIEW_LABEL: Record<GroundReview, string> = {
-  fixed: "Fixed bumps",
-  cpi: "CPI indexed",
-  fmv: "FMV reappraisal",
+  fixed: "Fixed rise",
+  cpi: "Inflation-linked",
+  fmv: "Market reset",
 };
 
 /**

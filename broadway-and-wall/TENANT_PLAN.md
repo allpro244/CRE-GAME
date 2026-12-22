@@ -220,20 +220,26 @@ has to go first.
 3. Feet a worker answer rent, as for offices and shops.
 4. Each firm's top rent comes from its own books, as in step 1.
 
-**Tested, 1 and 3, 20 years each** (real rent at year 20 over the opening):
+**Played, 20 years each** (real rent at year 20 over the opening):
 
-| | Today | Fix 1 alone | Fixes 1 and 3 |
-|---|---|---|---|
-| Town 1 | 1.11 | 0.63 | 0.71 |
-| Town 2 | 1.00 | 0.69 | 0.78 |
-| Town 3 | 1.05 | 0.56 | 0.75 |
-| Empty, years 16 to 20 | 0.7 to 0.9% | 5 to 6% | 2 to 3% |
+| | Today | Fix 1 alone | Fixes 1 to 3 | All four |
+|---|---|---|---|---|
+| Town 1 | 1.11 | 0.63 | 0.89 | 0.90 |
+| Town 2 | 1.00 | 0.69 | 0.79 | 0.83 |
+| Town 3 | 1.05 | 0.56 | 0.75 | 0.77 |
+| Empty, average of the 20 years | 1.6 to 3.4% | | 3.1 to 6.0% | 4.1 to 6.6% |
+| New firms with no home, year 20 | 7.5 to 10.9% of the floor | 0.1 to 1.6% | 0.1 to 1.9% | 0.7 to 2.2% |
+| Rent in a year under 2% empty | +2.2% | | +3.6% | +6.2% (US 2005, 2006, 2012: +4.5 to +14%) |
+| Shed trades in town, of 23 | 19 to 23 (5 to 7 at the opening) | 5 to 9 | 23 | 23 |
 
 US shed rents ended between 0.69 and 0.83 of where they began over every 20 years since 1995, middle 0.77
-([BLS](https://fred.stlouisfed.org/series/PCU5311205311203), strong, all leases). So the last column is what real sheds did, and today's
-towns are too dear.
+([BLS](https://fred.stlouisfed.org/series/PCU5311205311203), strong, all leases). So the last two columns are what real sheds did, and
+today's towns are too dear.
 
-**The owner decides:** this takes about a quarter off shed rents by year 20. Fix 2 and fix 4 are not played yet.
+**The owner decides:** all four together take 10 to 23% off shed rents by year 20. One play a town and three towns so far; all eight before
+the merge. No source was found for how feet a worker in a shed answer rent, so the office figure stands in.
+
+**Tried and dropped:** landlords of sheds following new leases down as well as up. Rents only fell faster.
 
 **Pass when:** shed jobs over jobs wanted stays 0.9 to 1.1; new firms with no home under 2% of the floor; empty space averages 4 to 7% over 20
 years; real rents end 0.69 to 0.95 of the opening; 20 or more of 23 trades in town.

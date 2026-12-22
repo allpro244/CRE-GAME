@@ -783,30 +783,40 @@ func _near_in_reflection(c: Vector3) -> void:
 
 
 const SPROBE := Vector3(180, 70, 180)
+# How the wet streets round the camera mirror the shopfronts: its own small capture, all six faces in one frame. Whole and
+# with shadows one was 50 million triangles in a small town, every 30 m of travel at any height. So it is drawn from the
+# large shapes and the near buildings' parts (layers.gd), without the sun's shadows (in rain they are a twentieth as dark), no more
+# often than STREET_EVERY, and only while the camera is low enough to see into a puddle: it fades out on the way up.
+const STREET_EVERY := 1500          # ms
+const STREET_FADE := Vector2(60.0, 110.0)   # metres up: from here the reflection fades, and is gone
+var _sprobe_ms := 0
 func _street_probe_step(f: Vector3) -> void:
-	var want := tier >= 1 and _wet > 0.01
-	if not want:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var seen := 1.0 - smoothstep(STREET_FADE.x, STREET_FADE.y, cam.global_position.y if cam else 0.0)
+	if tier < 1 or _wet <= 0.01 or seen <= 0.0:
 		if street_probe:
 			street_probe.visible = false
+		_sprobe_at = Vector3(INF, 0, INF)      # (what it holds is of another place or a dry day by the time it is wanted)
 		return
 	if street_probe == null:
 		street_probe = ReflectionProbe.new()
 		street_probe.size = SPROBE
 		street_probe.box_projection = true
 		street_probe.interior = false
-		street_probe.enable_shadows = true
-		street_probe.intensity = 1.0
+		street_probe.enable_shadows = false
 		street_probe.blend_distance = 30.0
 		street_probe.max_distance = 400.0
 		street_probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-		street_probe.cull_mask = Layers.CAMERA
+		street_probe.cull_mask = 1 | Layers.REFLECTION_ONLY
 		street_probe.mesh_lod_threshold = 2.0
 		add_child(street_probe)
 	street_probe.visible = true
+	street_probe.intensity = seen
 	street_probe.ambient_color = env.ambient_light_color
 	street_probe.ambient_color_energy = env.ambient_light_energy
-	if f.distance_to(_sprobe_at) > 30.0:
+	if f.distance_to(_sprobe_at) > 30.0 and Time.get_ticks_msec() >= _sprobe_ms:
 		_sprobe_at = f
+		_sprobe_ms = Time.get_ticks_msec() + STREET_EVERY
 		# the box sits on the street; it captures from eye height (2 m)
 		street_probe.global_position = f + Vector3(0, SPROBE.y * 0.5 - 4.0, 0)
 		street_probe.origin_offset = Vector3(0, 2.0 - (SPROBE.y * 0.5 - 4.0), 0)

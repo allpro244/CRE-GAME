@@ -450,7 +450,9 @@ pub fn foreclose(s: &mut GameState, lp: &LandPx, mut x: StreetLoan, addr: &str, 
     if let Some(m) = s.streetDeedHolder.as_mut() { m.remove(&x.bbl); }
     s.deedSalt.get_or_insert_with(JsMap::new).set(&x.bbl, JsNum(month));
     s.lastTradeM.get_or_insert_with(JsMap::new).set(&x.bbl, JsNum(month));
-    if s.holdings.get(&x.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == x.bbl) {
+    // the owner's own listing comes down with its title: what is for sale now is the lender's
+    s.listings.retain(|l| l.bbl != x.bbl);
+    if s.holdings.get(&x.bbl).is_none() {
         let reserve = rec.map_or(0.0, |r| hb::reo_reserve(s, lp, r, &x.bbl, &x.lender, x.balance.0, x.value.0, ask));
         let l = json!({
             "bbl": x.bbl, "ask": ask, "listedM": month, "expiresM": month + 12.0, "distress": true, "receiverFor": x.lender, "reason": "receiver",

@@ -17,10 +17,31 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 
 // each plan whose land is due to close, its lot taken back by a lender the month before
 const WINDOW = 3;
+let sites = 0, broke = 0, dropped = 0, starts = 0;
 let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
 let s = E.firstListings(E.newGame(5, parcels), parcels, bbls);
 for (let m = 0; m < 130; m++) {
   s = E.advanceMonth(s, parcels, bbls, adjacency);
+  // a site its firm has agreed to sell to you: the ground is not broken under your contract, and the scheme waits for it
+  const ready = sites < 40 ? (s.cityPlans ?? []).filter((p) => p.breakM <= s.month + 1 && s.rivals.some((r) => r.id === p.firmId && r.failedM == null && r.bbls.includes(p.bbl)) && !s.listings.some((l) => l.bbl === p.bbl)) : [];
+  if (ready.length) {
+    E.checkpoint(s);
+    const text = E.heldText();
+    for (const p of ready) for (const agreed of [false, true]) {
+      const g = JSON.parse(text, reviver);
+      g.cityPlans = [{ ...p, breakM: g.month }];
+      if (agreed) g.talks = { [p.bbl]: { bbl: p.bbl, openedM: g.month, sellerName: "", sellerKind: "developer", yourPrice: 1, theirPrice: 1, round: 1, maxRounds: 3, note: "", agreed: true, agreedPrice: 1, deposit: 1, offMarket: true, closeByM: g.month + 3 } };
+      E.touched(g); E.checkpoint(g);
+      const r = E.rs.state_step_held("breakCommittedPlans");
+      assert.ok(!String(r).startsWith("error"), r);
+      const a = JSON.parse(E.heldText(), reviver), job = (a.cityJobs ?? []).some((j) => j.bbl === p.bbl);
+      if (!agreed) { if (job) starts++; continue; }
+      sites++;
+      if (job) broke++;
+      if (!(a.cityPlans ?? []).length) dropped++;
+    }
+    E.checkpoint(s);
+  }
   const plans = (s.cityPlans ?? []).filter((p) => p.decidedM + WINDOW === s.month + 1 && !p.redev && p.firmId && !s.rivals.some((r) => r.bbls.includes(p.bbl)));
   if (!plans.length) continue;
   E.checkpoint(s);
@@ -46,24 +67,10 @@ for (let m = 0; m < 130; m++) {
     if (p.contract?.holder && p.contract.deposit > 0) { contracts++; if (!owned && firm(a).cash < cash + p.contract.deposit - 1) kept++; }
   }
 }
-// a site its firm has agreed to sell to you: the ground is not broken under your contract, and the scheme waits for it
-{
-  const firmOf = (b) => s.rivals.find((r) => r.bbls.includes(b));
-  const site = (s.cityPlans ?? []).filter((p) => p.contract && p.contract.deposit === p.contract.price && firmOf(p.bbl)?.id === p.firmId && !s.listings.some((l) => l.bbl === p.bbl));
-  let broke = 0, dropped = 0;
-  for (const p of site) {
-    s.cityPlans = [{ ...p, breakM: s.month }]; s.cityJobs = [];
-    s.talks = { [p.bbl]: { bbl: p.bbl, openedM: s.month, sellerName: "", sellerKind: "private", yourPrice: 1, theirPrice: 1, round: 1, maxRounds: 3, note: "", agreed: true, agreedPrice: 1, deposit: 1, offMarket: true, closeByM: s.month + 3 } };
-    E.touched(s); E.checkpoint(s);
-    const r = E.rs.state_step_held("breakCommittedPlans");
-    assert.ok(!String(r).startsWith("error"), r);
-    const a = JSON.parse(E.heldText(), reviver);
-    if ((a.cityJobs ?? []).length) broke++;
-    if (!(a.cityPlans ?? []).length) dropped++;
-  }
-  assert.ok(site.length, "a firm holds a site it means to build on");
-  check(!broke && !dropped, `no firm builds on a site it has agreed to sell you (${broke} of ${site.length} do, ${dropped} forget their plan)`);
-}
+// (checked on the sites found along the way)
+assert.ok(sites, "a firm holds a site it means to build on");
+check(!broke && !dropped, `no firm builds on a site it has agreed to sell you (${broke} of ${sites} do, ${dropped} forget their plan; ${starts} start with nothing agreed)`);
+assert.ok(starts, "some of those sites start when nothing is agreed");
 assert.ok(due >= 10 && contracts >= 5 && bought >= 2, `closings on a lender's lot (${due}, ${contracts} under contract, ${bought} go ahead)`);
 check(!twice, `no lot is both sold and for sale (${twice} of ${due})`);
 check(!free, `a firm that takes the lot pays for it (${free} of ${bought} pay nothing)`);

@@ -599,7 +599,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k="today · not in net worth" v={usd(landNow)}
+        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k={usd(landNow) === usd(value) ? "today · the same as Value" : "today · net worth counts Value"} v={usd(landNow)}
           title={`What the lot would fetch today: its car park income, the right to build on it, and what lots nearby sold for. Net worth counts Value, not this${job || f.leasedFee ? "" : "; next January's appraisal moves Value to it"}.`}
           sub={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot`} />
       )}

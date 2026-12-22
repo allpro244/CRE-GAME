@@ -20,6 +20,7 @@ It writes no game code and does not merge other sessions' PRs. This file lives o
 | One benchmark | session_01BSvUYTKEzBgCivPc4LCrMN | claude/one-benchmark | bench*.ts, bench.gd, bench.ps1, *.cmd in the package: one file to click, one results zip | none |
 | Facade review | session_01BSvUYTgrVdkyh8GENFm6SV | none (scratch copy) | findings and pictures only, no game files, no PR. Codex keeps the facade files until the owner picks from its plan | none |
 | Land value | session_01BSvUYUz5NfDP9t2ea1u2cc | claude/land-value | finding out how land is priced, toward removing FAR. Findings only, no game change | none |
+| Ultra frame rate | session_01BSvUYR5vFGny43MQEE1qrg | claude/ultra-fps | atmosphere.gd, the quality levels in city.gd, lighting and post shaders. The look must not change | none |
 | Codex | (outside Claude) | codex/* | facades and visuals only: facade functions in world.gd, shaders, materials | none |
 
 ## PC results

@@ -172,8 +172,8 @@ fn why_belief(s: &mut GameState, ri: usize, k: &str) -> f64 {
         let mut n = JsMap::new();
         n.set("g", JsNum(fixed(b.g.0 * 100.0, 2))); n.set("vac", JsNum(fixed(b.vac.0 * 100.0, 2))); n.set("dgYr", JsNum(fixed(b.dg.0 * 1200.0, 2)));
         n.set("cap", JsNum(fixed(b.cap.0, 2))); n.set("comps", b.nC); n.set("lagM", b.lagM);
-        let t = format!("{who} underwrote {}% real {k} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
-            crate::fmt::to_fixed(b.g.0 * 100.0, 1), crate::fmt::to_fixed(trail * 100.0, 1), crate::fmt::to_fixed(b.vac.0 * 100.0, 1), from.join(", "));
+        let t = format!("{who} assumed {}% real {} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
+            crate::fmt::to_fixed(b.g.0 * 100.0, 1), T::get(T::CAP_CLASS_WORD, &k).unwrap_or(&k), crate::fmt::to_fixed(trail * 100.0, 1), crate::fmt::to_fixed(b.vac.0 * 100.0, 1), from.join(", "));
         super::why::Ev { k: "belief.rent".into(), a: WhyEventA::from_js("rival"), aid: Some(id.clone()), name: Some(who.clone()), bbl: None, n: Some(n), t, m: None }
     }, |_| Vec::new())
 }
@@ -207,7 +207,7 @@ pub fn commit_plan(s: &mut GameState, firm: Option<usize>, b: &Commit, owner: &s
         let mut n = JsMap::new();
         n.set("floors", JsNum(b.floors)); n.set("g", JsNum(fixed(g * 100.0, 2))); n.set("vacBelieved", JsNum(fixed(vac * 100.0, 2))); n.set("vacNow", JsNum(fixed(vac_now * 100.0, 2)));
         let t = format!("{name} committed to {} floor{} of {} at {}, on {}% rent growth and {}% vacancy as it read them",
-            crate::fmt::number_to_string(b.floors), if b.floors == 1.0 { "" } else { "s" }, b.use_, b.rec.address, crate::fmt::to_fixed(g * 100.0, 1), crate::fmt::to_fixed(vac * 100.0, 1));
+            crate::fmt::number_to_string(b.floors), if b.floors == 1.0 { "" } else { "s" }, match b.use_.as_str() { "multifamily" => "apartments", "mixed" => "mixed use", u => u }, b.rec.address, crate::fmt::to_fixed(g * 100.0, 1), crate::fmt::to_fixed(vac * 100.0, 1));
         let cause = why_belief(s, fi, lead);
         super::why::why(s, super::why::Ev { k: "dev.commit".into(), a: WhyEventA::from_js("rival"), aid: Some(id), name: Some(name), bbl: Some(b.bbl.clone()), n: Some(n), t, m: None }, &[Some(cause)]);
     }

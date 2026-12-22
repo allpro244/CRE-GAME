@@ -599,7 +599,15 @@ static func _on_screen(cam: Camera3D, g: Vector3) -> bool:
 	return false
 
 
-func _process(_delta: float) -> void:
+const LongFrames := preload("res://long_frames.gd")
+
+func _process(delta: float) -> void:
+	var t := Time.get_ticks_usec()
+	_frame_work(delta)
+	LongFrames.add("cars", t)
+
+
+func _frame_work(_delta: float) -> void:
 	if _plan != null:
 		_work()
 		if _plan != null:

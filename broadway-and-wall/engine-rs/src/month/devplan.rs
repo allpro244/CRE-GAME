@@ -298,7 +298,7 @@ pub fn tick_build_to_suit(s: &mut GameState) {
             if let Some(by) = bts.startByM.filter(|b| month > b.0) {
                 drop_bts_prospect(s, &bbl);
                 let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &bbl).map_or(bbl.clone(), |r| r.address) };
-                deal_news(s, format!("{} walked from the build-to-suit at {addr}: construction did not start by {}. Site back to spec.", bts.name, super::econ::month_label(by.0)));
+                deal_news(s, format!("{} walked from the build-to-suit at {addr}: construction did not start by {}. You are back to building on spec.", bts.name, super::econ::month_label(by.0)));
             }
         }
         let mut names = super::draws::Names::default();
@@ -333,7 +333,7 @@ pub fn tick_build_to_suit(s: &mut GameState) {
                 Minted::Walked(name, need, ceiling) => {
                     s.holdings.get_mut(&key).unwrap().btsOffer.as_mut().unwrap().lastWalk = Some(HoldingBtsOfferLastWalk { m: JsNum(month), name: name.clone(), needPsf: JsNum(need), ceilingPsf: JsNum(ceiling) });
                     let need_s = if need.is_finite() { format!("${}/sf", crate::fmt::to_fixed(need, 2)) } else { "more rent than any tenant pays".into() };
-                    deal_news(s, format!("{name} passed on the build-to-suit at {}. The shell needs {need_s} to clear its hurdle; their max is ${}/sf for new {use_} here. Listing stays active.",
+                    deal_news(s, format!("{name} passed on the build-to-suit at {}. The building needs {need_s} to be worth starting; they will pay at most ${}/sf for new {use_} here. It stays listed.",
                         rec.address, crate::fmt::to_fixed(ceiling, 2)));
                 }
                 Minted::Bts(bts) => {
@@ -341,8 +341,8 @@ pub fn tick_build_to_suit(s: &mut GameState) {
                     s.btsProspects.get_or_insert_with(JsMap::new).set(&bbl, bts.clone());
                     let waited = max(1.0, month - offer.sinceM.0);
                     let when = if waited >= 24.0 { format!("{} years", crate::fmt::number_to_string(round(waited / 12.0))) } else { format!("{} month{}", crate::fmt::number_to_string(waited), if waited == 1.0 { "" } else { "s" }) };
-                    deal_news(s, format!("Build-to-suit signed · {} · {} sf of {} at {} for {} years from delivery at ${}/sf, {}% a year (credit {}), after {when} listed. Start the {}-storey shell by {} or they walk; or decline and return to spec.",
-                        bts.name, crate::fmt::to_locale_string(round(bts.sf.0)), bts.r#use.as_str(), rec.address, crate::fmt::number_to_string(round(bts.termM.0 / 12.0)), crate::fmt::to_fixed(bts.rentPsf.0, 2),
+                    deal_news(s, format!("Build-to-suit signed · {} · {} sf of {} at {} for {} years from delivery at ${}/sf, {}% a year (credit {}), after {when} listed. Start the {}-storey shell by {} or they walk; or decline and build it for any tenant.",
+                        bts.name, crate::fmt::to_locale_string(round(bts.sf.0)), T::get(T::USE_WORD, bts.r#use.as_str()).unwrap_or(bts.r#use.as_str()), rec.address, crate::fmt::number_to_string(round(bts.termM.0 / 12.0)), crate::fmt::to_fixed(bts.rentPsf.0, 2),
                         crate::fmt::number_to_string(bts.bumpPct.unwrap().0), if bts.credit.0 == 2.0 { "strong" } else { "solid" }, crate::fmt::number_to_string(offer.floors.0), super::econ::month_label(bts.startByM.unwrap().0)));
                 }
             }

@@ -40,13 +40,13 @@ export const BUYOUT_PREMIUM = 1.25;
  */
 export const BUILD_TIERS = [
   { key: "value" as const, label: "Value", spec: 0.15,
-    blurb: "value-engineered box — cheapest to build, short-life plant, the weakest covenants" },
+    blurb: "Cheapest to build. Wears out sooner." },
   { key: "standard" as const, label: "Standard", spec: 0.5,
-    blurb: "what the street builds" },
+    blurb: "What most builders put up." },
   { key: "premium" as const, label: "Premium", spec: 0.75,
-    blurb: "institutional grade — better skin, plant and lobby; long paper and the life company" },
+    blurb: "Better materials, stronger tenants, longer leases." },
   { key: "trophy" as const, label: "Trophy", spec: 0.95,
-    blurb: "name-on-the-building — holds its tenants when the rest of the street empties" },
+    blurb: "The best. Costs most, and keeps its tenants." },
 ];
 
 /**

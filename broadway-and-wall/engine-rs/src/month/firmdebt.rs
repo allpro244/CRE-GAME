@@ -106,7 +106,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         if hard_m - month - sell > 0.0 {
             let Some(keep) = keep else { continue };
             if keep.reserve > v { continue; }
-            let t = format!("{} is selling {} ahead of its loan's maturity in {}: a refinance would leave {} it cannot find",
+            let t = format!("{} is selling {} before its loan comes due in {}: a new loan would leave it {} short",
                 s.rivals[i].name, rec.address, month_label(hard_m), money(d.gap));
             list(s, town, i, &rec, bbl, keep.ask, keep.reserve, d.gap, hard_m, expires_m, t);
             continue;
@@ -123,7 +123,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
             }
             continue;
         }
-        let t = format!("{} must sell {}: its loan matures {} and a refinance would leave {} it cannot find",
+        let t = format!("{} must sell {}: its loan is due {} and a new loan would leave it {} short",
             s.rivals[i].name, rec.address, month_label(hard_m), money(d.gap));
         list(s, town, i, &rec, bbl, forced.ask, forced.reserve, d.gap, hard_m, expires_m, t);
     }
@@ -146,7 +146,7 @@ fn list(s: &mut GameState, town: &Town, i: usize, rec: &ParcelRecord, bbl: &str,
     s.listings.push(li);
     // A routine listing is news only where you have a stake (stakeIn).
     if stake_in(s, town, rec, &rid) {
-        let text = format!("{} has put {} on the market ahead of its loan's maturity in {}: a refinance would leave {} it cannot find.",
+        let text = format!("{} has put {} on the market before its loan comes due in {}: a new loan would leave it {} short.",
             name, rec.address, month_label(hard_m), money(gap));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
     }

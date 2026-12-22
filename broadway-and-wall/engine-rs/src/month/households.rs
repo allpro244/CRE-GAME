@@ -2549,59 +2549,68 @@ fn compact(r: &mut Reg, a: &mut Cols, gone: &Marks) {
     }) }
     r.n = JsNum(j as f64);
 }
-const MEAN_FIELDS: usize = 13;
-fn consolidate(r: &mut Reg, a: &mut Cols) {
+/// A household's kind, which `consolidate` never mixes: its tenure, its people, its age to ten years, and for each
+/// earner the standing (retired, looking, ...) or the side of the water the job is on.
+fn kind_key(a: &Cols, i: usize) -> [i32; 8] {
+    let side = |x: f64| if x >= 0.0 { 1 } else if x < EMP_OFF { 2 } else { x as i32 };
+    [a.ten.get(i) as i32, a.adults.get(i) as i32, a.kids.get(i) as i32, a.partner.get(i) as i32, (a.age.get(i) / 10.0) as i32,
+        side(a.emp1.get(i)), side(a.emp2.get(i)), side(a.emp3.get(i))]
+}
+/// THE REGION'S SAMPLE KEPT TO ITS SIZE. Off the island a row stands for `wt` households, and every child who leaves
+/// home and every couple that forms splits a row so the two sides weigh the same: the rows multiply while the
+/// households do not (a small town: 3,200 rows at year 5, 12,400 at year 50, for a tenth more households). So past
+/// MERGE_AT of MAX_AGENTS the lightest are put back together, down to MERGE_TO. Within a kind (`kind_key`), in order of
+/// income, neighbours join one row until it weighs `bar`, the least weight that brings the rows down to the target;
+/// rows already that heavy are left alone. The households, their people, their earners and their dollars are kept
+/// exactly. What cannot be averaged (the employer, the trade, the tastes) is one member's, each as likely as it is
+/// heavy, so on average no employer or trade gains or loses anyone.
+/// (Merging asked for the same employer, trade, income and savings until 2026-12: no two rows ever matched.)
+fn consolidate(R: &mut Rand, r: &mut Reg, a: &mut Cols) {
     let n = n_of(r);
-    let mut gone = Marks::new(n);
-    let lq = |x: f64| if x > 1.0 { round(4.0 * log(x)) } else { -99.0 };
-    let ns = key_bits;
-    // each household off the island, what it is grouped by and that key's hash
-    let keys = gather(n, |i, v| {
-        if a.ten.get(i) == TEN_RENT { return; }
-        let t = a.taste.get(i);
-        let key = [
-            ns(a.ten.get(i)), ns(a.emp1.get(i)), ns(a.emp2.get(i)), ns(a.emp3.get(i)), ns(a.ind1.get(i)), ns(a.ind2.get(i)), ns(a.ind3.get(i)),
-            ns(a.adults.get(i)), ns(a.kids.get(i)), ns(a.partner.get(i)), ns(a.credit.get(i)),
-            ns(crate::jsnum::to_int32(a.age.get(i) / 5.0) as f64), ns(if a.kids.get(i) > 0.0 { crate::jsnum::to_int32(a.kOld.get(i) / 5.0) as f64 } else { 0.0 }),
-            ns(if others_of(a, i) > 0.0 { crate::jsnum::to_int32(a.oAge.get(i) / 5.0) as f64 } else { 0.0 }),
-            ns(lq(a.wage1.get(i) + a.wage2.get(i) + a.wage3.get(i))), ns(lq(a.sav.get(i))),
-            if t.is_nan() { 0 } else if t > 0.0 { 1 } else { 2 },
-        ];
-        v.push((i, std::hash::BuildHasher::hash_one(&crate::fxhash::FxBuild::default(), key), key));
-    });
-    // the households alike, a group each, in the order first met: its first's place in `keys` and its last row, each
-    // row holding the `next` alike. A group is found by its key's hash (or the next number free, where two keys share one)
-    const END: usize = usize::MAX;
-    let mut next = vec![END; n];
-    let mut groups: Vec<(usize, usize)> = Vec::new();
-    let mut group_of: HashMap<u64, usize> = HashMap::with_capacity_and_hasher(keys.len(), Default::default());
-    for (x, (i, h, key)) in keys.iter().enumerate() {
-        let mut h = *h;
-        loop {
-            match group_of.get(&h) {
-                Some(&g) if keys[groups[g].0].2 == *key => { next[groups[g].1] = *i; groups[g].1 = *i; break; }
-                Some(_) => h = h.wrapping_add(1),
-                None => { group_of.insert(h, groups.len()); groups.push((x, *i)); break; }
+    let mut rows: Vec<([i32; 8], f64, usize)> = (0..n).filter(|&i| a.ten.get(i) != TEN_RENT).map(|i| (kind_key(a, i), a.yperm.get(i), i)).collect();
+    rows.sort_by(|p, q| p.0.cmp(&q.0).then(p.1.total_cmp(&q.1)).then(p.2.cmp(&q.2)));
+    let wt: Vec<f64> = rows.iter().map(|x| a.wt.get(x.2)).collect();
+    // the light rows of each kind, in bundles that reach the bar (what is left over joins the kind's last bundle)
+    let bundles = |bar: f64| -> (Vec<Vec<usize>>, usize) {
+        let (mut out, mut heavy): (Vec<Vec<usize>>, usize) = (Vec::new(), 0);
+        let mut at = 0;
+        while at < rows.len() {
+            let (kind, first) = (rows[at].0, out.len());
+            let (mut open, mut sum): (Vec<usize>, f64) = (Vec::new(), 0.0);
+            while at < rows.len() && rows[at].0 == kind {
+                if wt[at] >= bar { heavy += 1; } else {
+                    open.push(at); sum += wt[at];
+                    if sum >= bar { out.push(std::mem::take(&mut open)); sum = 0.0; }
+                }
+                at += 1;
             }
+            if open.is_empty() { continue; }
+            if out.len() > first { out.last_mut().unwrap().append(&mut open); } else { out.push(open); }
         }
-    }
-    let mut left = n as f64;
-    let target = MERGE_TO * MAX_AGENTS;
-    for &(x, _) in &groups {
-        if left <= target { break; }
-        let i = keys[x].0;
-        let mut j = next[i];
-        while j != END && left > target {
-            let (wi, wj) = (a.wt.get(i), a.wt.get(j));
-            let t = wi + wj;
-            let cs: [&mut TypedArray; MEAN_FIELDS] = [&mut a.rent, &mut a.wage1, &mut a.wage2, &mut a.wage3, &mut a.sav, &mut a.debt, &mut a.debtRate, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval, &mut a.yperm, &mut a.owed];
-            for c in cs { let v = (c.get(i) * wi + c.get(j) * wj) / t; c.set(i, v); }
-            let ag = round((a.age.get(i) * wi + a.age.get(j) * wj) / t); a.age.set(i, ag);
-            let (ti, tj) = (a.taste.get(i), a.taste.get(j));
-            a.taste.set(i, if ti.is_nan() { tj } else if tj.is_nan() { ti } else { (ti * wi + tj * wj) / t });
-            a.wt.set(i, t); gone.set(j, 1); left -= 1.0;
-            j = next[j];
+        (out, heavy)
+    };
+    let target = (MERGE_TO * MAX_AGENTS) as usize;
+    // at twice the mean weight of the target's rows, half of them would do: the bar is below it
+    let (mut lo, mut hi) = (0.0, 2.0 * wt.iter().sum::<f64>() / target as f64);
+    for _ in 0..24 { let mid = (lo + hi) / 2.0; let (b, heavy) = bundles(mid); if b.len() + heavy > target { lo = mid; } else { hi = mid; } }
+    let mut gone = Marks::new(n);
+    for b in bundles(hi).0 {
+        let w: f64 = b.iter().map(|&k| wt[k]).sum();
+        if b.len() < 2 || !(w > 0.0) { continue; }
+        let mut x = R.u() * w;
+        let keep = rows[*b.iter().find(|&&k| { x -= wt[k]; x < 0.0 }).unwrap_or(&b[b.len() - 1])].2;
+        let rates: [(&TypedArray, &TypedArray); 2] = [(&a.debtRate, &a.debt), (&a.mortRate, &a.mort)];
+        let rates = rates.map(|(rate, on)| {
+            let d: f64 = b.iter().map(|&k| wt[k] * on.get(rows[k].2)).sum();
+            if d > 0.0 { b.iter().map(|&k| wt[k] * on.get(rows[k].2) * rate.get(rows[k].2)).sum::<f64>() / d } else { rate.get(keep) }
+        });
+        a.debtRate.set(keep, rates[0]); a.mortRate.set(keep, rates[1]);
+        for c in [&mut a.rent, &mut a.wage1, &mut a.wage2, &mut a.wage3, &mut a.sav, &mut a.debt, &mut a.mort, &mut a.mortPmt, &mut a.hval, &mut a.yperm, &mut a.owed] {
+            let v = b.iter().map(|&k| wt[k] * c.get(rows[k].2)).sum::<f64>() / w;
+            c.set(keep, v);
         }
+        a.wt.set(keep, w);
+        for &k in &b { if rows[k].2 != keep { gone.set(rows[k].2, 1); } }
     }
     compact(r, a, &gone);
 }
@@ -3479,7 +3488,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     }
     compact(&mut r, &mut a, &gone);
     mo.guard = false;
-    if r.n.0 > MERGE_AT * MAX_AGENTS { consolidate(&mut r, &mut a); }
+    let region = (0..n_of(&r)).filter(|&i| a.ten.get(i) != TEN_RENT).count() as f64;
+    if region > MERGE_AT * MAX_AGENTS { consolidate(&mut mo.R, &mut r, &mut a); }
     if D.is_none() {
         let Hh = or(s.econ.population, 0.0) / T::HH_SIZE;
         let (mut island_w, mut n_reg) = (0.0, 0.0);

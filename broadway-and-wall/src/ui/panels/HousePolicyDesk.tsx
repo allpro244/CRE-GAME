@@ -3,9 +3,13 @@ import { useStore } from "@/state/store";
 import { OPS_SERVICE, OPS_PLAN } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
 import { isCommercial } from "@/iface/gen/leasing";
+import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
 import { AskNudge } from "./AskNudge";
+import { PLAN_HELP, SERVICE_HELP } from "./OpsChoices";
 import { jobLets } from "./file/job";
 import { useNativeReads } from "@/state/nativeReads";
+
+const COST = `New leases cost ${Math.round(EXCLUSIVE_FEE * 100)}% of rent, not ${Math.round(TENANT_REP_FEE * 100)}%. No fee until one signs.`;
 
 /**
  * THE HOUSE POLICY, AS A BLOCK OF CONTROLS. Labels and choices only; what each
@@ -59,28 +63,30 @@ export function HousePolicy() {
   return (
     <div className="page-section">
       <div className="page-section-head"
-        title="Set it once. It applies to every deed you close from here on, and to the book you already own. A building that needs different treatment is still set on its own card, and that override stands.">
-        House policy · {built.length} propert{built.length === 1 ? "y" : "ies"}
+        title="How every building you own, and every one you buy later, is run. A building that needs something else can be set apart below or on its own page.">
+        House policy · {built.length} building{built.length === 1 ? "" : "s"}
       </div>
       <div className="ops-choice">
         <span className="ops-choice-k has-gloss"
-          title="The ask on new leases, against the market rent, as far over or under as you like. The traffic moves against you harder than the rent moves for you — that is the trade, and it is why pushing rents into a soft market empties a building.">Asking rents</span>
+          title="What you ask of new tenants, against what other landlords ask. Ask more and fewer tenants write, so space stays empty longer. Ask less and it fills sooner.">Asking rents</span>
         <AskNudge small label="Asking rents" stance={stn} set={setStn} />
       </div>
       <Seg label="Service" value={svc} set={setSvc}
-        opts={OPS_SERVICE.map((o) => ({ k: o.key, label: o.label, title: o.blurb }))}
-        hint="Free to change and slow to matter: the saving lands next month and the tenants have not noticed for three years — which is exactly why cutting it is a trap rather than a lever." />
+        opts={OPS_SERVICE.map((o) => ({ k: o.key, label: o.label, title: SERVICE_HELP[o.key] }))}
+        hint="Staff, cleaning and repairs. The cost changes next month. Tenants take about three years to notice, then it decides who renews." />
       <Seg label="Upkeep" value={pln} set={setPln}
-        opts={OPS_PLAN.map((o) => ({ k: o.key, label: o.label, title: o.blurb }))}
-        hint="Deferring is free today and ruinous over a twenty-year hold. It is sometimes right — for a flip, or for a building you are emptying to knock down." />
+        opts={OPS_PLAN.map((o) => ({ k: o.key, label: o.label, title: PLAN_HELP[o.key] }))}
+        hint="Money set aside each month to replace worn roofs, lifts and pipes. Skipping it makes sense only if you will soon sell or knock the building down." />
       <div className="ops-choice">
         <span className="ops-choice-k" />
         <button className="btn btn-sm btn-buy" disabled={!dirty && off === 0}
-          title={off === 0
-            ? "Every building on the book is running this policy."
-            : `${off} of ${built.length} ${off === 1 ? "building is" : "buildings are"} running something else — either an override you set deliberately, or a policy you changed after you bought them.`}
+          title={!built.length
+            ? dirty ? "Applies to every building you buy from now on." : "This is already the policy for every building you buy."
+            : off === 0
+              ? dirty ? "Your buildings already run this way. Click so the ones you buy later do too." : "Every building you own already runs this way."
+              : `${off} of your ${built.length} buildings run${off === 1 ? "s" : ""} differently now. This changes ${off === 1 ? "it" : "them"} and every building you buy later.`}
           onClick={() => opsPolicy({ service: svc, plan: pln, stance: stn })}>
-          {off > 0 ? `Apply to all ${built.length} · ${off} differ` : "✓ All buildings"}
+          {off > 0 ? `Apply to all ${built.length} · ${off} differ${off === 1 ? "s" : ""}` : dirty ? "Set policy" : built.length ? "✓ All buildings" : "✓ Policy set"}
         </button>
       </div>
       {/* WHO WORKS THE PHONES, ALSO ONCE. An exclusive is a standing decision
@@ -88,17 +94,17 @@ export function HousePolicy() {
           the engine already says a broker does not work multifamily. */}
       <div className="ops-choice">
         <span className="ops-choice-k has-gloss"
-          title="A listing house launches every empty suite to every tenant rep in town at once. No retainer: 6% of the base rent over the term of each new lease signed while it holds the file, instead of the 4% the tenant's broker is paid anyway; renewals stay at 2%. It does not negotiate or sign. It pays where space is fresh and plentiful.">
-          Exclusives
+          title={`Your leasing broker tells every tenant's broker in town about your empty space, so tenants come sooner. ${COST} Renewals stay at 2%. You still answer the letters.`}>
+          Leasing exclusives
         </span>
-        <span className="ops-choice-read mono">{onHouse} / {commercialN}</span>
+        <span className="ops-choice-read mono">{onHouse} of {commercialN}</span>
         <span className="seg">
           <button className="btn btn-sm" disabled={commercialN === 0 || onHouse === commercialN}
-            title="Put a listing exclusive on every commercial building"
-            onClick={() => useStore.getState().brokerAll(true)}>All</button>
+            title={commercialN === 0 ? "You own no office, shop or industrial building." : onHouse === commercialN ? "Every building already has a broker." : `Hires a leasing broker for ${commercialN - onHouse} more building${commercialN - onHouse === 1 ? "" : "s"}. ${COST}`}
+            onClick={() => useStore.getState().brokerAll(true)}>Hire for all</button>
           <button className="btn btn-sm" disabled={onHouse === 0}
-            title="End every listing exclusive"
-            onClick={() => useStore.getState().brokerAll(false)}>None</button>
+            title={onHouse === 0 ? "No building has a broker." : `Drops the broker at ${onHouse === 1 ? "one building" : `${onHouse} buildings`}. New leases go back to ${Math.round(TENANT_REP_FEE * 100)}% of rent.`}
+            onClick={() => useStore.getState().brokerAll(false)}>Drop all</button>
         </span>
       </div>
     </div>

@@ -172,6 +172,13 @@ fn minimum_ask(value: f64) -> f64 {
     if floor < 10000.0 { floor.ceil() } else { round(floor / 1000.0) * 1000.0 }
 }
 
+/// The month's price cut on a listing that has not sold, 1.5%, quoted to the thousand. Under $33,334 the thousand
+/// swallows the cut whole (a lot asked $33,000 for ten years), so there it is quoted to the dollar.
+fn cut_ask(ask: f64) -> f64 {
+    let cut = round(ask * 0.985 / 1000.0) * 1000.0;
+    if cut < ask { cut } else { round(ask * 0.985) }
+}
+
 /// A project can finish while the deed is on the market. Deliver it before
 /// striking asks and reserves so the buyer sees this month's building.
 fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
@@ -196,8 +203,32 @@ fn deliver_holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
     }
 }
 
-/// refreshListings' reprice: a lot under a live job comes off the tape; each roll ages (an unstamped listing is
-/// stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
+/// A lender's listing that ran out unsold goes back on the market on this month's appraisal: never above the ask that
+/// did not sell, and with the floor read again on what the property is worth now. A bank keeps watch on the value of
+/// each parcel it took back (12 CFR 34.85) and carries it at no more than that value less the cost of selling (ASC
+/// 360-10), so it has no old price to hold out for; the floor struck once, at the foreclosure, kept lots at three to
+/// five times their worth on the market for ten years. A deal being talked over is left as it is.
+fn relist_reo(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, i: usize) {
+    let li = &s.listings[i];
+    if s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some()) { return; }
+    let Some(rec) = lots::resolve_rec(p, s, snap, &li.bbl) else { return };
+    let mk = land::market_of(&s.econ);
+    let lp = value::LandPx::new(&s.econ, mk.as_ref());
+    let v = super::appraise::conveyed_value(s, &lp, &rec, true, None);
+    if !(v > 0.0) { return; }
+    let ask = crate::jsnum::min(li.ask.0, super::streetloans::reo_ask(v));
+    let lender = li.receiverFor.as_deref().unwrap_or("");
+    // a firm's receiver sells for the desk that lent on the building (deadfirm.rs)
+    let desk = match li.sellerId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)) { Some(r) => super::workout::desk_for(s, r, &li.bbl), None => lender.to_string() };
+    let reserve = li.loanBasis.filter(|b| b.0 > 0.0).map(|b| super::holderbooks::reo_reserve(s, &lp, &rec, &li.bbl, &desk, b.0, v, ask));
+    let li = &mut s.listings[i];
+    li.ask = JsNum(ask);
+    li.reserve = reserve.map(JsNum).or(li.reserve.map(|r| JsNum(crate::jsnum::min(r.0, ask))));
+    if li.mark.is_some() { li.mark = Some(JsNum(round(v))); }
+}
+
+/// refreshListings' reprice: a lot under a live job comes off the tape, and so does one bought into a neighbour's
+/// site; each roll ages (an unstamped listing is stamped); each ask is struck, cut, floored at 70% of what the deed conveys or withdrawn under 85%, and held to
 /// its holder's reserve; a desk's REO that ran out is renewed; a listing that ran out lapses into a lead.
 pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
@@ -205,6 +236,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if !live.is_empty() && s.listings.iter().any(|l| live.contains(&l.bbl) && l.halfBuilt.is_none()) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }
+    if let Some(m) = &s.merged { s.listings.retain(|l| m.get(&l.bbl).is_none()); }
     let mut snap = lots::TownSnap::new(s, p);
     deliver_holder_works(s, p, &mut snap);
     for i in 0..s.listings.len() {
@@ -242,7 +274,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let floor = minimum_ask(v);
             let mut ask = li.ask.0;
             if truthy(li.askFactor) && li.listedM.0 == month && v > 0.0 { ask = round((v * li.askFactor.unwrap().0) / 1000.0) * 1000.0; }
-            if month - li.listedM.0 >= 4.0 { ask = round(ask * 0.985 / 1000.0) * 1000.0; }
+            if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
             if v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true) } else {
                 if floor > 0.0 && ask < floor { ask = floor; }
@@ -292,6 +324,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if let Some(lender) = l.receiverFor.as_deref().filter(|x| !x.is_empty()) {
             if l.expiresM.0 <= month && s.holdings.get(&l.bbl).is_none() && !is_civic_land(s, &l.bbl) {
                 let t = super::firmops::reo_term(s, lender);
+                relist_reo(s, p, &mut snap, i);
                 s.listings[i].expiresM = JsNum(month + t);
             }
         }

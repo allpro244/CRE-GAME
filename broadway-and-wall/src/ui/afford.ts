@@ -92,6 +92,8 @@ export interface CloseShort extends CashToClose {
   purse: number;
   /** how far the purse falls short of `need`; 0 when it can close */
   short: number;
+  /** how far your cash is under zero: raised first, before a dollar of it can close anything */
+  below: number;
 }
 
 /**
@@ -105,11 +107,12 @@ export function closeShort(game: GameState, parcels: ParcelTable, bbl: string, p
   const c = cashToClose(game, parcels, bbl, price);
   const need = Math.max(0, Math.min(c.cash, c.loan ?? c.cash));
   const purse = spendable(game, parcels).total;
-  return { ...c, need, purse, short: Math.max(0, need - purse) };
+  const below = Math.max(0, -game.cash);
+  return { ...c, need, purse, below, short: need > purse ? need - purse + below : 0 };
 }
 
 /** The one sentence both buy desks print when `closeShort` finds a shortfall. */
 export function closeShortLine(c: CloseShort, price: number): string {
   const how = c.loan !== null ? `${usd(c.need)} of your own money with a loan from ${c.lender ?? c.label}` : `${usd(c.need)} in all, because no lender will lend`;
-  return `To close at ${usd(price)} you need ${usd(c.short)} more than you have. It takes ${how}, and you have ${usd(c.purse)} in cash and on your line of credit. If you cannot close, you lose the deposit.`;
+  return `To close at ${usd(price)} you need ${usd(c.short)} more than you have. It takes ${how}, and ${c.below > 0 ? `your cash is ${usd(c.below)} below zero, with ${usd(c.purse)} left on your line of credit` : `you have ${usd(c.purse)} in cash and on your line of credit`}. If you cannot close, you lose the deposit.`;
 }

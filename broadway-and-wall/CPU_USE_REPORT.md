@@ -709,3 +709,18 @@ Five parts of the month read less to reach the same answers:
 
 The same game: 26 Great City months from months 0, 60 and 119 are byte for byte main's on one core and on four, on the main
 that prices land without zoning. The engine's tests also ran with every debug check on.
+
+## 26. Tried and dropped: a Windows engine laid out by a recording of played months (2026-12-22)
+
+The compiler can lay code out by a recording of which way each branch went (`-Cprofile-use`). It did not make a Windows
+library that could be released, so **what it would gain was never timed**.
+
+- **The recording works.** This Windows target has no recorder, so 18 Great City months were recorded on Linux. For the names to
+  match, each crate's `metadata` was set to its name and version in both builds, and the standard library's crate numbers in
+  the recording were changed to the Windows ones. 5,034 functions kept; about 150 of them did not match the code.
+- **The build takes too long.** With the recording, one unit of `engine_rs` grows by inlining until single steps of the
+  optimiser run for minutes on one core (the SLP vectoriser, then LCSSA). The last stage takes under 9 minutes without the
+  recording. With it, it was stopped unfinished three times: after 24 minutes as it stood, after 18 with the vectoriser off
+  there, and after 15 with that and `-hot-callsite-threshold=600`.
+- **To take it up again**, find the function that grows and keep its largest callee out of line. Time the library before
+  anything else.

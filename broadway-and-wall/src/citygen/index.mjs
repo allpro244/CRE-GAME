@@ -64,8 +64,8 @@ export const DEVELOPMENT = [
   { id: "provincial", name: "Provincial",  note: "A busier downtown with taller buildings on suitable sites." },
   { id: "harbour",    name: "Established", note: "An established centre with fewer sites left for new construction." },
   { id: "spiky",      name: "Boomtown",    note: "Low-rise blocks with scattered sites for towers." },
-  { id: "capital",    name: "Capital",     note: "A dense centre where redevelopment plays a larger role." },
-  { id: "metropolis", name: "Metropolis",  note: "The most built-up setting. Few open lots. Tower heights vary by site." },
+  { id: "capital",    name: "Dense",     note: "A dense centre where redevelopment plays a larger role." },
+  { id: "metropolis", name: "Fully built",  note: "The most built-up setting. Few open lots. Tower heights vary by site." },
 ];
 export const DEFAULT_DEVELOPMENT = "village";
 

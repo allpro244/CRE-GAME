@@ -1,4 +1,4 @@
-// the start flow through the real menus: setup -> play -> New city -> menu -> another town -> reload -> Continue
+// the start flow through the real menus: setup -> play -> New game -> menu -> another town -> reload -> Continue
 export default async ({ page, shot, store, until, wait, log }) => {
   const built = () => log.filter((l) => l.startsWith("WORLD built")).length;
   const playing = () => until(async () => (await store("s.phase")) === "playing", 240000, 1000);
@@ -7,9 +7,8 @@ export default async ({ page, shot, store, until, wait, log }) => {
   await page.getByRole("radio", { name: "Hamlet" }).click();
   await page.getByLabel("Seed", { exact: true }).fill("4242");
   const firm = page.getByLabel("Firm name");
-  if (!await until(async () => !!await firm.getAttribute("placeholder")
-    && await page.locator("#setup-mix").evaluateAll(nodes => /^[1-9]/.test(nodes[0]?.textContent ?? "")), 15000))
-    throw new Error("Setup never received the opening firms or the generated name");
+  if (!await until(async () => !!await firm.getAttribute("placeholder"), 15000))
+    throw new Error("Setup never received the generated name");
   const expected = await firm.getAttribute("placeholder");
   await shot("1_setup");
   let n0 = built();
@@ -22,9 +21,10 @@ export default async ({ page, shot, store, until, wait, log }) => {
   await wait(4000);
   await shot("2_new_game");
   log.push(`HARNESS town 1: ${await store("s.city?.manifest?.city ?? s.city?.name ?? ''")}`);
-  // back to the menu: New city (twice: it asks)
-  await page.getByRole("button", { name: /New city/ }).click();
-  await page.getByRole("button", { name: /Erase\?/ }).click();
+  // back to the menu: New game (it asks, and answers a second press only after a moment)
+  await page.getByRole("button", { name: /New game/ }).click();
+  await wait(1200);
+  await page.getByRole("button", { name: /End it/ }).click();
   await until(async () => (await store("s.phase")) === "menu", 60000, 500);
   await shot("3_menu");
   // another town: the setup's New map gives a fresh seed

@@ -187,7 +187,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const mb = (get) => M.map((m) => f0(get(m)));
     const near = M.map((m) => over(S, t0 + m.at - 2500, t0 + m.at + 2500));
     say("## Where the memory is (MB)"); say();
-    const sys = [["private, all of it", "private_mb"], ["code's heaps, in use", "heap_used_mb"], ["code's heaps, held", "heap_held_mb"], ["buffers shared with the card", "combined_mb"],
+    const sys = [["private, all of it", "private_mb"], ["code's heaps, in use", "heap_used_mb"], ["Godot's own heap", "heap_godot_mb"], ["its copy of the shaders", "shader_copy_mb"], ["the process's heap: engine, video driver, Windows", "heap_default_mb"], ["code's heaps, held", "heap_held_mb"], ["buffers shared with the card", "combined_mb"],
       ["other blocks over 64 MB", "big_mb"], ["1 to 64 MB", "mid_mb"], ["under 1 MB", "small_mb"], ["charged but not in the address space (video)", "unseen_mb"]];
     const groups = [...new Set(M.flatMap((m) => Object.keys(m.scene ?? {})))]
       .sort((a, b) => Math.max(...M.map((m) => (m.scene?.[b]?.mesh_mb ?? 0) + (m.scene?.[b]?.inst_mb ?? 0))) - Math.max(...M.map((m) => (m.scene?.[a]?.mesh_mb ?? 0) + (m.scene?.[a]?.inst_mb ?? 0))));

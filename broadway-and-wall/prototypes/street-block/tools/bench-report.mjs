@@ -55,24 +55,32 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const L = Object.fromEntries((existsSync(cp) ? readFileSync(cp, "utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/).slice(1) : [])
       .map((l) => l.split(",")).map(([id, down, up, status]) => [id, { down: down ? Number(down) : null, up: up ? Number(up) : null, status }]));
     const q = (xs, p) => { const a = xs.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.ceil(a.length * p) - 1)] : null; };
-    const C = P.clicks.map((c) => {
-      const up = L[c.id]?.up ?? null;
-      const from = (k) => (up == null || c[k] == null ? null : c[k] - up);
-      return { ...c, status: L[c.id]?.status, heard: from("click"), saw: from("first"), full: from("done") };
+    // From letting go of the button, which is what a click acts on. A control that answers the press itself has shown
+    // something before that: 0. Without a launcher's time the web view's own is used.
+    const every = P.clicks.map((c) => {
+      const up = L[c.id]?.up ?? c.up ?? null;
+      const from = (k) => (up == null || c[k] == null ? null : Math.max(0, c[k] - up));
+      return { ...c, status: L[c.id]?.status, heard: from("click"), saw: from("first"), up_: from("shown"), full: from("done") };
     });
+    // (one pressed again, its reason in its note, is listed below and counted once, as the second press)
+    const C = every.filter((c) => !c.retried || c.full != null), ok = C.filter((c) => c.full != null), bad = every.filter((c) => c.full == null);
     say("## Clicks (ms from letting go of the mouse button)"); say();
+    say(`${C.length} clicks, ${ok.length} finished, ${C.length - ok.length} did not${bad.length > C.length - ok.length ? `, ${bad.length - C.length + ok.length} pressed again (below)` : ""}. Showed something within 100 ms: ${ok.filter((c) => c.saw != null && c.saw <= 100).length} of ${ok.length}. Finished within 300 ms: ${ok.filter((c) => c.full <= 300).length} of ${ok.length}.`); say();
+    if (P.screens) { say(`Screens' reads answered by ${P.screens.by === "page" ? "the page's own engine" : "the engine in Godot, by message"}: ${P.screens.calls} asked, the whole state handed over ${P.screens.state_crossings} times.`); say(); }
     const groups = [...new Set(C.map((c) => `${c.state}|${c.kind}`))];
-    say(table(["when", "click", "n", "reaches the page, median", "p95", "first change, median", "p95", "finished, median", "p95", "worst"], groups.map((g) => {
+    say(table(["when", "click", "n", "failed", "page got it, median", "worst", "first change, median", "worst", "finished, median", "worst"], groups.map((g) => {
       const [state, kind] = g.split("|");
-      const G = C.filter((c) => c.state === state && c.kind === kind && c.full != null);
+      const all = C.filter((c) => c.state === state && c.kind === kind), G = all.filter((c) => c.full != null);
       const m = (k, p) => f0(q(G.map((c) => c[k]), p));
-      return [state, kind, G.length, m("heard", 0.5), m("heard", 0.95), m("saw", 0.5), m("saw", 0.95), m("full", 0.5), m("full", 0.95), m("full", 1)];
+      return [state, kind, all.length, all.length - G.length, m("heard", 0.5), m("heard", 1), m("saw", 0.5), m("saw", 1), m("full", 0.5), m("full", 1)];
     }))); say();
     say("Slowest"); say();
-    say(table(["when", "click", "reaches the page", "first change", "finished"], C.filter((c) => c.full != null).sort((a, b) => b.full - a.full).slice(0, 12)
-      .map((c) => [c.state, `${c.kind}: ${c.name}`, f0(c.heard), f0(c.saw), f0(c.full)]))); say();
-    const bad = C.filter((c) => c.full == null);
-    if (bad.length) { say(`Not timed: ${bad.map((c) => `${c.state} ${c.kind} ${c.name} (${c.note ?? c.status ?? "no mouse time"}${c.status && c.status !== "ok" ? `, ${c.status}` : ""})`).join(" · ")}`); say(); }
+    say(table(["when", "click", "page got it", "first change", "panel up", "finished", "page busy", "longest", "engine rounds", "answers"], [...ok].sort((a, b) => b.full - a.full).slice(0, 15)
+      .map((c) => [c.state, `${c.kind}: ${c.name}${c.again ? " (again)" : ""}`, f0(c.heard), f0(c.saw), f0(c.up_), f0(c.full), f0(c.busy), f0(c.longest), f0(c.waves), f0(c.answers)]))); say();
+    if (bad.length) {
+      say("Did not finish, or pressed again"); say();
+      say(table(["when", "click", "why", "mouse"], bad.map((c) => [c.state, `${c.kind}: ${c.name}`, c.note ?? "no reason recorded", c.status ?? "no answer from the launcher"]))); say();
+    }
   }
 
   // start-up

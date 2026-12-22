@@ -153,8 +153,20 @@ let heldObj: GameState | null = null;
  * screens ask some reads several times a render (cycleDigest 4-8 times a month, 45-90 ms each in the page's Rust).
  * Kept as text and parsed per call, so no caller shares an object with another.
  */
-const readMemo = new Map<string, string>();
-function setHeld(s: GameState | null): void { if (s !== heldObj) readMemo.clear(); heldObj = s; }
+let readMemo = new Map<string, string>();
+/**
+ * The answers of the states already left, for as long as the state itself is kept. Rust holds one state, so a read
+ * on last month's was refused and came back as its empty value: "since last month" then printed the whole credit
+ * line, every deed's whole value and all the deposits as this month's change. What was asked while a state was held
+ * still answers on it (state/store.ts keepLastMonth asks what the comparisons need before the month closes).
+ */
+const pastMemo = new WeakMap<GameState, Map<string, string>>();
+function setHeld(s: GameState | null): void {
+  // a state held again keeps what it answered (the month's own answers land on the page a moment before the store
+  // moves to it: a read in between goes back to the month on screen)
+  if (s !== heldObj) { readMemo = (s && pastMemo.get(s)) || new Map(); if (s) pastMemo.set(s, readMemo); }
+  heldObj = s;
+}
 /** The game's current state, for a call that is handed only a piece of it (a record, a holding). */
 let current: GameState | null = null;
 
@@ -240,6 +252,7 @@ function townReady(): boolean {
   const p = engine.parcels_load(JSON.stringify(table)), a = engine.adjacency_load(JSON.stringify(adj ?? null));
   if (String(p).startsWith("error") || String(a).startsWith("error")) { townAt = null; return false; }
   townAt = { table, adj, cuts };
+  for (const s of [heldObj, current]) if (s) pastMemo.delete(s);
   setHeld(null); // a state read before the town changed was read against the old one
   return true;
 }
@@ -442,6 +455,9 @@ export function nativeStateText(state: GameState): string {
   return snapshot.get(state) ?? JSON.stringify(state, replacer);
 }
 
+/** Every engine holds this state: nobody reads its text again (an engine that comes later has it written anew). */
+export function dropStateText(state: GameState): void { snapshot.delete(state); }
+
 /** A read's answer (the second part of iface_call's answer) as TypeScript returns it: the switch's own fix-ups. */
 function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameState, c: Count): unknown {
   const r = parseEngineJson(ret) as unknown;
@@ -487,11 +503,15 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (!townReady()) return { why: "no town" };
   const args = rustArgs(spec, a, s);
   if (typeof args === "string") return { why: args };
+  const argText = argTextOf(args);
+  const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
+  if (s !== heldObj && key !== null) {
+    const past = pastMemo.get(s)?.get(key);
+    if (past !== undefined) { c.memo++; return { v: readValue(name, spec, past.split("\u0001")[1], a, s, c) }; }
+  }
   const why = hold(s, c);
   if (why) return { why };
   let got: string;
-  const argText = argTextOf(args);
-  const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
   const known = key === null ? undefined : readMemo.get(key);
   if (known !== undefined) { c.memo++; got = known; }
   else try { got = engine.iface_call(name, argText, spec.ret === "read"); if (key !== null && !got.startsWith("error: ")) readMemo.set(key, got); }
@@ -600,8 +620,12 @@ function nativeReadsAsked(): boolean {
   return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BW_NATIVE_READS === "1";
 }
 const NATIVE_READS = nativeReadsAsked();
-/** Bound both outstanding reads and previous answers, independently. */
-const WANT_MAX = 4000;
+/**
+ * Bound both outstanding reads and previous answers, independently. The outstanding ones hold a read of every lot in
+ * the biggest town (4,404) and to spare: under that, a list of all buildings dropped its first rows' reads each
+ * round and asked for them again the next.
+ */
+const WANT_MAX = 12000, LAST_MAX = 4000;
 const nr = {
   /** the state the cache answers for */
   s: null as GameState | null,
@@ -712,7 +736,7 @@ export async function nativeReadsFill(s: GameState, parcels: ParcelTable, adjace
       nr.answers.set(key, v);
       nr.last.delete(key);
       nr.last.set(key, v);
-      if (nr.last.size > WANT_MAX) nr.last.delete(nr.last.keys().next().value as string);
+      if (nr.last.size > LAST_MAX) nr.last.delete(nr.last.keys().next().value as string);
       n++;
     });
   } catch { lane.setHeld(null); }

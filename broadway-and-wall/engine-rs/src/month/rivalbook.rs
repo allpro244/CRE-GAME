@@ -185,14 +185,12 @@ pub fn tag_rival_month(s: &GameState, r: &mut Rival, by: &[(String, f64, f64, f6
 /// capital and leasing spend noted for the firm this month (GameState.rivalOpex)
 /// allocated by mark.
 pub fn rival_money(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRecord>, i: usize) -> super::firmend::Month {
-    let mk = {
-        let st: &GameState = s;
-        let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, parcels));
-        let m = super::land::market_of(&st.econ);
-        let lp = super::value::LandPx::new(&st.econ, m.as_ref());
-        let recs = |b: &str| super::lots::resolve_rec(parcels, st, &mut snap.borrow_mut(), b);
-        super::mark::mark_rival(st, &lp, &recs, &st.rivals[i])
-    };
+    let town = super::maturities::Town::new(s, parcels);
+    rival_money_in(s, &town, i)
+}
+/// rival_money on a town already made of the state as it stands.
+pub(super) fn rival_money_in(s: &mut GameState, town: &super::maturities::Town, i: usize) -> super::firmend::Month {
+    let mk = town.read(s, |lp, recs, _| super::mark::mark_rival(s, lp, recs, &s.rivals[i]));
     let c = s.rivals[i].clone(); let mut r = std::mem::replace(&mut s.rivals[i], c);
     r.aum = Some(JsNum(round(mk.aum)));
     close_record_month(s, &mut r);

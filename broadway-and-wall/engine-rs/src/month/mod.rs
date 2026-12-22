@@ -76,7 +76,7 @@ pub mod sellyourloan;
 pub mod earlylooks;
 pub mod tapetalk;
 pub mod reviewtape;
-mod listing_workers;
+pub mod lanes;
 pub mod households;
 pub mod leasedesk;
 pub mod credit;
@@ -512,7 +512,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
         // dev.ts tickCityGrowth: the month's development and the city's growth, whole
-        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_ref()); }),
+        "tickCityGrowth" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); citygrowth::tick_city_growth(s, p, adj.as_deref()); }),
         // devTeam.ts tickDevTeams: each building firm's team, sized in January and for a firm with none
         "tickDevTeams" => lots::with_parcels(|p| citygrowth::tick_dev_teams(s, p)),
         // tickCityGrowth's deliveries: every job whose month has come opens (rivals.ts jobDelivered, dev.ts settleMerchant)
@@ -520,12 +520,12 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // dev.ts publicOpenings then tickBuilders (tickCityGrowth's builders: the openings, the founders, the January wind-up)
         "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p); }),
         // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk
-        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_ref()); }),
+        "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_deref()); }),
         // dev.ts firmDevReviews (tickCityGrowth's reviews): every living firm with a team prices its sites and commits
         "firmDevReviews" => lots::with_parcels(|p| {
             let keys: Vec<String> = p.keys().map(String::from).collect();
             let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
-            firmreview::firm_dev_reviews(s, p, &keys, adj.as_ref());
+            firmreview::firm_dev_reviews(s, p, &keys, adj.as_deref());
         }),
         "reviewOwnSitesAll" => lots::with_parcels(|p| { for ri in 0..s.rivals.len() { if s.rivals[ri].failedM.is_none() { ownsites::review_own_sites(s, p, ri); } } }),
         // dev.ts ownerRedevelopment for the first six building firms on every 41st standing building: the use, the hurdle
@@ -591,7 +591,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 }
             }
             let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone());
-            let map = citygrowth::Map { p, adj: adj.as_ref() };
+            let map = citygrowth::Map { p, adj: adj.as_deref() };
             for r in s.rivals.iter().filter(|r| r.failedM.is_none()) {
                 for (i, b) in keys.iter().enumerate() {
                     if i % 7 != 2 || p.get(b).map_or(true, |x| x.class != crate::state::types::AssetClass::Land) { continue; }
@@ -1612,8 +1612,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // tenantMarket.ts locCtx: each firm's places that matter, and what its distance costs it
         "locCtxAll" => return lots::with_parcels(|p| {
-            let mut snap = lots::TownSnap::new(s, p);
-            let c = locctx::loc_ctx(s, p, &mut snap);
+            let c = locctx::loc_ctx(s, p);
             let mut nums: Vec<f64> = vec![c.m, c.at.len() as f64, c.ind.len() as f64, c.pts.values().map(|v| v.len()).sum::<usize>() as f64];
             for (i, (fid, q)) in c.at.iter().enumerate() {
                 if i % 5 != 0 { continue; }

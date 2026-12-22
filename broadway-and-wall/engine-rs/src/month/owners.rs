@@ -155,8 +155,14 @@ pub struct Reg { pub holders: Vec<Holder>, all: [Vec<usize>; 3], dirt: [Vec<usiz
 
 thread_local! {
     static BUILT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    static REG: RefCell<Option<(Vec<u64>, std::rc::Rc<Reg>)>> = const { RefCell::new(None) };
+    static REG: RefCell<Option<(Vec<u64>, std::sync::Arc<Reg>)>> = const { RefCell::new(None) };
 }
+
+/// What a lane reads of it (month::lanes).
+#[derive(Clone, Default)]
+pub(super) struct Lent { built: Option<usize>, reg: Option<(Vec<u64>, std::sync::Arc<Reg>)> }
+pub(super) fn lend() -> Lent { Lent { built: BUILT.get(), reg: REG.with(|r| r.borrow().clone()) } }
+pub(super) fn borrow(l: Lent) { BUILT.set(l.built); REG.with(|r| *r.borrow_mut() = l.reg); }
 
 // Only the immutable loaded parcel table has a lifetime tied to forget_table.
 // Creation and tests can pass independent tables with the same lot count.
@@ -164,7 +170,7 @@ pub(super) fn forget_table() { BUILT.set(None); }
 
 fn building_count(parcels: &JsMap<ParcelRecord>) -> usize {
     let count = || parcels.0.iter().filter(|(_, p)| is_building(p)).count();
-    let loaded = crate::state::PARCELS.with(|p| p.borrow().as_ref().is_some_and(|t| std::ptr::eq(t, parcels)));
+    let loaded = super::lots::is_loaded(parcels);
     if !loaded { return count(); }
     if let Some(n) = BUILT.get() { return n; }
     let n = count();
@@ -173,7 +179,7 @@ fn building_count(parcels: &JsMap<ParcelRecord>) -> usize {
 }
 
 /// baseRegister: the hash-derived register alone, memoised on the town and the mix.
-pub fn base_register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> std::rc::Rc<Reg> {
+pub fn base_register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> std::sync::Arc<Reg> {
     let m = s.registerMix.as_ref().expect("owners: no registerMix on the state (a bare state's mix is not ported)");
     let mix = TIERS.map(|t| m.get(t.as_str()).map_or(&[][..], |v| v.as_slice()));
     let built = building_count(parcels);
@@ -192,7 +198,7 @@ pub fn base_register(s: &GameState, parcels: &JsMap<ParcelRecord>) -> std::rc::R
             let d: Vec<usize> = all[t].iter().copied().filter(|&i| holders[i].kind != SellerKind::Institution).collect();
             if d.is_empty() { all[t].clone() } else { d }
         });
-        let r = std::rc::Rc::new(Reg { holders, all, dirt });
+        let r = std::sync::Arc::new(Reg { holders, all, dirt });
         *c.borrow_mut() = Some((key, r.clone()));
         r
     })

@@ -96,7 +96,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
     let sell_rec = town.rec(s, bbl).unwrap_or_else(|| rec.clone());
     let (floor, vessel) = town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
-        let (_, v) = appraise::conveyed_deed(s, lp, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
+        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
         // genRentRoll's copies of the street's tenants, placed on the stack (plates.ts assignTenantFloors)
         let mut roll = v.tenants.to_vec();
         if !roll.is_empty() { super::leasedesk::assign_tenant_floors(&sell_rec, &mut roll); }
@@ -153,6 +153,8 @@ pub fn list_short_sale(s: &mut GameState, town: &Town, i: usize, only: Option<&s
     let bbls: Vec<String> = match only { Some(b) => vec![b.to_string()], None => s.rivals[i].bbls.to_vec() };
     let pick = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
+        // a room a deed, on one state: each bidder's line and ticket read once
+        let _rooms = super::room::room_memo_scope();
         let mut pick: Option<(String, ParcelRecord, f64, f64, f64)> = None;
         for bbl in &bbls {
             if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| &l.bbl == bbl) { continue; }
@@ -190,6 +192,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     // (bbl, rec, ratio) and the foreclosure candidate (bbl, rec, ratio, cov)
     let (worst, fore) = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[i];
+        let _rooms = super::room::room_memo_scope();
         let mut worst: Option<(String, ParcelRecord, f64)> = None;
         let mut fore: Option<(String, ParcelRecord, f64, f64)> = None;
         for bbl in &bbls {

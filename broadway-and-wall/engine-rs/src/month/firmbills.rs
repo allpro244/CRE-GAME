@@ -148,32 +148,44 @@ pub fn bills_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<Parcel
 
 // The caller can reuse this immutable selection for deadlines and borrowing capacity.
 pub(super) fn bills_for_rows(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan]) -> Bills {
-    let mut gap_rows = Vec::new();
-    visit_maturities(s, lp, recs, r, rows, |balance, value, noi, limit| {
-        let proceeds = dealview::street_refi_proceeds(s, value, noi, limit, None, None).principal;
-        gap_rows.push(max(0.0, balance - proceeds));
-    });
+    let limit = mind::mind_of(s, r).ltvMax.0;
+    let gap_rows = rows.iter().filter(|x| falls_due(s, r, x)).filter_map(|x| gap_of(s, lp, recs, r, x, limit)).collect();
     finish_bills(s, r, rows, gap_rows)
 }
+/// bills_of with the balloons' gaps shared out over the cores, for a caller whose `recs` is the town's own (a lane reads
+/// the lots for itself).
+pub(super) fn bills_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
+    let (rows, limit) = (rows_of(s, &r.id), mind::mind_of(s, r).ltvMax.0);
+    let due: Vec<&CityLoan> = rows.iter().copied().filter(|x| falls_due(s, r, x)).collect();
+    let gaps = super::lanes::read(s, lp, recs, due.len(), 1, |lp, recs, k| gap_of(s, lp, recs, r, due[k], limit));
+    finish_bills(s, r, &rows, gaps.into_iter().flatten().collect())
+}
 
-// Opening reserves all read the same book. Keep appraisal, firm policy and
-// any thread-local lookups on the owner thread, in firm and ledger order.
+// Opening reserves all read the same book. Each row's appraisal is its own read of
+// it (shared out); the rows go to the desks in firm and ledger order.
 pub fn opening_reserves(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>) -> Vec<(usize, f64)> {
     let mut loans: crate::fxhash::FxMap<&str, Vec<&CityLoan>> = Default::default();
     for (_, row) in s.cityLoans.iter().flat_map(|book| &book.0) {
         loans.entry(&row.obligorId).or_default().push(row);
     }
+    let living: Vec<(&Rival, usize, &[&CityLoan])> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none())
+        .map(|(i, r)| (r, i, loans.get(r.id.as_str()).map_or(&[][..], Vec::as_slice))).collect();
+    let due: Vec<(&Rival, &CityLoan)> = living.iter().flat_map(|&(r, _, rows)| rows.iter().filter(move |x| falls_due(s, r, x)).map(move |&x| (r, x))).collect();
+    let mut marks = super::lanes::read(s, lp, recs, due.len(), 1, |lp, recs, k| {
+        let (r, x) = due[k];
+        recs(&x.bbl).map(|rec| { let a = mark::mark_asset(s, lp, r, &rec, true); (a.v, a.noi) })
+    }).into_iter();
     let mut requests = Vec::new();
     let mut balances = Vec::new();
     let mut firms = Vec::new();
-    for (i, r) in s.rivals.iter().enumerate() {
-        if r.failedM.is_some() { continue; }
-        let rows = loans.get(r.id.as_str()).map_or(&[][..], Vec::as_slice);
+    for (r, i, rows) in living {
         let start = requests.len();
-        visit_maturities(s, lp, recs, r, rows, |balance, value, noi, limit| {
+        let limit = mind::mind_of(s, r).ltvMax.0;
+        for x in rows.iter().filter(|x| falls_due(s, r, x)) {
+            let Some((value, noi)) = marks.next().flatten() else { continue };
             requests.push((value, noi, limit));
-            balances.push(balance);
-        });
+            balances.push(x.balance.0);
+        }
         firms.push((i, rows, start..requests.len()));
     }
     let proceeds = dealview::refi_batch(s, &requests);
@@ -183,17 +195,15 @@ pub fn opening_reserves(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Optio
     }).collect()
 }
 
-fn visit_maturities(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival,
-    rows: &[&CityLoan], mut visit: impl FnMut(f64, f64, f64, f64)) {
-    let m = mind::mind_of(s, r);
-    for &x in rows {
-        if !(x.balance.0 > 0.0) || !r.bbls.contains(&x.bbl) { continue; }
-        let hard = r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0);
-        if !(hard - s.month.0 <= T::REFI_LEAD_M) { continue; }
-        let Some(rec) = recs(&x.bbl) else { continue };
-        let a = mark::mark_asset(s, lp, r, &rec, true);
-        visit(x.balance.0, a.v, a.noi, m.ltvMax.0);
-    }
+/// Whether a row's gap is on the firm's bills: money owed on a deed it holds, inside the refinancing lead.
+fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
+    x.balance.0 > 0.0 && r.bbls.contains(&x.bbl)
+        && r.extendedTo.as_ref().and_then(|e| e.get(&x.bbl)).map_or(x.maturityM.0, |v| v.0) - s.month.0 <= T::REFI_LEAD_M
+}
+/// The balance on a row over what the street's desks would lend on the building today (None: no such lot).
+fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, x: &CityLoan, limit: f64) -> Option<f64> {
+    let a = mark::mark_asset(s, lp, r, &recs(&x.bbl)?, true);
+    Some(max(0.0, x.balance.0 - dealview::street_refi_proceeds(s, a.v, a.noi, limit, None, None).principal))
 }
 
 fn finish_bills(s: &GameState, r: &Rival, rows: &[&CityLoan], gap_rows: Vec<f64>) -> Bills {

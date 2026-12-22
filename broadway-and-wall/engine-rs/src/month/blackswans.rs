@@ -13,6 +13,10 @@ use super::tables as T;
 use super::why::{why, why_nation, why_once, Ev};
 use super::{econ, lots, market, nation};
 
+/// Off until they are redone (owner, 2026-12-22: "remove all Swans from the game, we will revamp them another day").
+/// False brings them back as they were; `forceSwan*` still starts one, which the next month then winds down.
+pub const BLACK_SWANS_OFF: bool = true;
+
 const YEAR: f64 = 12.0;
 const WAVE_HAZ: f64 = 1.0 / 200.0;
 const PANIC_HAZ: f64 = 1.0 / 200.0;
@@ -69,6 +73,7 @@ fn news(s: &mut GameState, kind: &str, text: String, why: f64) { econ::push_news
 
 /// blackswans.ts tickBlackSwans
 pub fn tick_black_swans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    if BLACK_SWANS_OFF { wind_down(s); return; }
     tick_capital_wave(s);
     tick_panic(s);
     s.econ.bsJobPull = Some(JsNum(0.0));
@@ -90,6 +95,36 @@ pub fn tick_black_swans(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     else if !live(s, NatSwanKind::Tradewar) && shock(s) < TRADEWAR_HAZ / 12.0 { start_nat_swan(s, NatSwanKind::Tradewar, None); }
     else { consider_anchor(s, p, false); }
     publish_nat_swans(s);
+}
+
+/// The swans are off (`BLACK_SWANS_OFF`): nothing starts, and what an older save had running ends without a card.
+/// The hooks other files read are left neutral. An employer that already came stays as ordinary jobs. Foreign money's
+/// hold on prices is the one thing let down slowly, over the wave's own 36 month fade, so no save's values jump.
+fn wind_down(s: &mut GameState) {
+    if let Some(l) = s.alerts.as_mut() { l.retain(|a| a.kind != AlertKind::Swan); }
+    for a in s.econ.anchors.take().into_iter().flatten() {
+        // one still to come, or on its way out, takes back what it put on the land round it
+        if a.state != AnchorState::Here { move_pole(s, a.pole.0, a.jump.0); }
+    }
+    let e = &mut s.econ;
+    e.bsJobPull = Some(JsNum(0.0));
+    e.bsMigPull = Some(JsNum(0.0));
+    e.arrivals = None; e.bsArrivals = None;
+    e.embargo = None; e.panic = None; e.campus = None;
+    if e.natSwans.is_some() || e.natSw.is_some() {
+        e.natSwans = None; e.natSw = None; e.swanSec = None; e.swanSpace = None;
+        // the trades' level was the running sum of what the national swans did to them, and nothing else writes it
+        if let Some(x) = s.economy.as_mut() { x.swanInd = None; }
+    }
+    if let Some(w) = e.capWave.as_mut() {
+        if w.phase != EconCapWavePhase::Fade {
+            w.phase = EconCapWavePhase::Fade;
+            w.leftM = JsNum(36.0); w.len = JsNum(36.0);
+            w.from = JsNum(e.capitalWave.map_or(0.0, |v| v.0)); w.to = JsNum(0.0);
+        }
+        w.home = Some(true); // its funds stay as ordinary firms: nobody calls them home
+    }
+    tick_capital_wave(s);
 }
 
 /// blackswans.ts forceBlackSwan: one swan started now, whatever the dice say.

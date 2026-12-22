@@ -28,7 +28,8 @@ decides who is exposed to whom and who is not paying.
 book       = Σ named loans (cityLoanBook): yours, the firms', the private owners', the cranes
 delinquent = named in default / book
 interest   = Σ coupons on the performing loans (lines without a coupon: index + book spread)
-losses     = what chargeLenderLoss booked this month, each against a named borrower (lossLog)
+losses     = what chargeLenderLoss booked this month, each against a named borrower (lossLog), less recoveries,
+             at the share this capital bears (a bank's: BANK_CRE_SHARE)
 ```
 
 - **There is no anonymous book.** The families, partnerships and institutions
@@ -69,7 +70,8 @@ losses     = what chargeLenderLoss booked this month, each against a named borro
   (each month, and at every receiver closing) pays out of the estate's
   account the line, then those desks pro rata up to what each charged
   (`lenders.ts creditLenderRecovery`, into capital at the scale the loss
-  left it), then, with the book sold and every creditor whole, the partners.
+  left it, less the tax the loss saved), then, with the book sold and every
+  creditor whole, the partners.
   A receiver sale short of a written-down loan is a new loss, not the old one
   charged again. `test/money-audit.mjs` (ESTATES) fails on a charge-off left
   on the record at par or on a dead firm holding its creditors' money.

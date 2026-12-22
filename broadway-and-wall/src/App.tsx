@@ -13,7 +13,8 @@ import Sounds from "@/ui/Sounds";
 import RunRecorder from "@/ui/RunRecords";
 import DeliveryCeremony from "@/ui/DeliveryCeremony";
 import PrimerOffer from "@/ui/PrimerOffer";
-import { bootMenu, useStore } from "@/state/store";
+import { useStore } from "@/state/store";
+import { openPage } from "@/state/pageBack";
 import AtRiskBanner from "@/ui/AtRiskBanner";
 import CardQueue from "@/ui/CardQueue";
 import ReadsBoundary from "@/ui/ReadsBoundary";
@@ -64,7 +65,7 @@ export default function App() {
     return Math.max(0, n - 1);
   });
   useEffect(() => {
-    void bootMenu();
+    void openPage();
     startGodotBridge();
   }, []);
   // RightPanel (and its keybindings) unmount in photo frame — keep P/Esc here.

@@ -3,6 +3,8 @@ import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
 import { create, type StateCreator } from "zustand";
 import type { Adjacency, DataManifest, ParcelTable } from "@/data/types";
+import type { AutoCaps } from "@/shared/types/engine/leasing";
+import type { Alert, Tenant } from "@/shared/types/engine/types";
 import type { GameState, Contract, DevUse, UseMix, BuiltClass, BtsCommitment, DevDraft, SaleInstructions, BuildingDesign } from "@/shared/engineTypes";
 import { attentionItems, portfolioMonthlyCF, hangUpOnCall, monthCashBit } from "@/iface/gen/sim";
 import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
@@ -262,7 +264,7 @@ interface AppState {
    */
   autosave: { month: number | null; err: string | null };
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
-  setBuyBox: (b: import("@/shared/types/engine/buybox").BuyBox | undefined) => void;
+  setBuyBox: (b: import("@/shared/types/engine/buybox").BuyBox | undefined, was?: import("@/shared/types/engine/buybox").BuyBox) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
   setGoal: (id: GoalId) => void;
   /** Star / unstar a building to follow: the docket says when it lists. */
@@ -397,7 +399,10 @@ interface AppState {
    * because dismissing has to STICK — an alert read and then reloaded past is a
    * bank failure the player is never told about again.
    */
-  dismissAlert: () => void;
+  /** Put away the alert on screen (`id`: the first one, noted at the click). */
+  dismissAlert: (id?: number) => void;
+  /** Alerts that do not take the screen pass as a line in the toast lane; the ones that `stays` names are kept. */
+  passAlerts: (stays: (a: Alert) => boolean) => void;
   /**
    * HANG UP ON ONE OFF-MARKET FILE. See `hangUpOnCall` in engine/sim.ts for
    * what it does to the record and, more to the point, what it refuses to do.
@@ -466,7 +471,8 @@ interface AppState {
   contestLandmark: (bbl: string) => void;
   appealTax: (bbl: string) => void;
   prebuild: (bbl: string, use: string, sf: number) => void;
-  extendLease: (bbl: string, idx: number) => void;
+  /** `who`: the lease the screen showed there (leaseKey), noted at the click. */
+  extendLease: (bbl: string, idx: number, who?: string) => void;
   cureDefault: (bbl: string) => void;
   serviceWorkout: (bbl: string, on: boolean) => void;
   sellPortfolio: (bbls: string[], ask: number) => void;
@@ -498,9 +504,9 @@ interface AppState {
   /** Auto-lease: the deed answers its own letters by its rent stance. A list sets many at once. */
   autoLease: (bbl: string | string[], on: boolean) => void;
   /** Auto-lease concession caps, firm-wide (months of rent per year of term; undefined lifts one). */
-  autoCaps: (caps: import("@/shared/types/engine/leasing").AutoCaps) => void;
+  autoCaps: (caps: AutoCaps, was?: AutoCaps) => void;
   /** One building's auto-lease caps; undefined falls back to the firm's. */
-  buildingAutoCaps: (bbl: string, caps: import("@/shared/types/engine/leasing").AutoCaps) => void;
+  buildingAutoCaps: (bbl: string, caps: AutoCaps, was?: AutoCaps) => void;
   /** Buildings you buy from here close on auto-lease (on) or off it. */
   autoLeaseNew: (on: boolean) => void;
   setNoUnsolicited: (on: boolean) => void;
@@ -523,7 +529,8 @@ interface AppState {
   acceptOffer: (bbl: string) => void;
   declineOffer: (bbl: string) => void;
   counterSale: (bbl: string, price: number) => void;
-  counterBid: (bbl: string, index: number, price: number) => void;
+  /** `who`: the bidder the screen showed there, noted at the click. */
+  counterBid: (bbl: string, index: number, price: number, who?: string) => void;
   reprice: (bbl: string, ask: number) => void;
   renovate: (bbl: string) => void;
   broker: (bbl: string, on: boolean) => void;
@@ -718,30 +725,26 @@ let monthAgain: { quiet?: boolean } | null = null;
  * ONE MONTH: the tick in the engine, then the cards and the toast here. A
  * decision made while it was out belongs to the month on screen: it is let in
  * first (letIn), and the month is closed again from the campaign with it in,
- * never from a state already moved past. The second time is the last (`firm`):
- * a decision made in that one waits, and goes in on the month that lands, so a
- * player who keeps deciding does not hold the clock.
+ * never from a state already moved past.
  */
 async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   const st = useStore.getState();
-  const { parcels, bbls, adjacency } = st;
-  let game = st.game;
+  const { parcels, adjacency } = st;
+  let game = st.game, bbls = st.bbls;
   if (!game || !parcels || game.gameOver) return;
   let ticked: GameState;
-  for (let last = false; ; last = true) {
+  for (;;) {
     tickStart();
-    firm = last;
     try {
       const playing = monthOffThread(game, parcels, bbls, adjacency, holdReadsForMonth);
       keepLastMonth(game, parcels, !opts?.quiet);
       ticked = await playing;
     } finally {
-      firm = false;
       tickEnd();
     }
-    if (last && useStore.getState().game === game) break;
     // (lots this month cut are whole again before a decision goes in on the month before it)
     const uncut = (waiting.length > 0 || useStore.getState().game !== game) && dropNativeMonth(ticked);
+    if (uncut) { useStore.setState({ bbls: [...bbls] }); bbls = useStore.getState().bbls; }
     await letIn();
     const now = useStore.getState().game;
     if (now === game && !uncut) break;
@@ -1062,8 +1065,8 @@ if (typeof window !== "undefined") {
 // them has the campaign at a time, and a click never has to be made again:
 //
 // - A decision clicked while a MONTH is out belongs to the month on screen. It
-//   goes in as that month stands, and the month is closed again with it in,
-//   once (advanceOne). A change the page makes itself (a star, a draft on the Build
+//   goes in as that month stands, and the month is closed again with it in
+//   (advanceOne). A change the page makes itself (a star, a draft on the Build
 //   desk) shows at once; one the engine answers goes in when the month is back.
 // - A decision clicked while ANOTHER DECISION is being answered waits for it,
 //   then is made on the campaign as that one left it. So does a month.
@@ -1075,11 +1078,9 @@ if (typeof window !== "undefined") {
 // or asks the engine, before its toast and its save, and run again from its top
 // when its turn comes, so it reads the campaign as it then is.
 let ticks = 0;
-/** The month that is out lands as it is: a decision goes in after it (advanceOne). */
-let firm = false;
 let actionDepth = 0;
 const HELD = { held: true };
-/** Thrown by an action whose campaign was replaced (a load, a new game) while the engine answered it. */
+/** Thrown by an action that got no answer, or whose campaign was replaced (a load, a new game) meanwhile. */
 const GONE = { gone: true };
 const HOLD_MSG = "The clock is still running. Try again when it stops.";
 /** What a held action returns, for the few actions that return something. */
@@ -1101,10 +1102,44 @@ function tickEnd() {
 /** The decisions the engine is answering: each until its action has put the answer in the store. */
 const deciding = new Set<Promise<unknown>>();
 /** The decisions clicked meanwhile, in the order they were clicked. */
-const waiting: { again: () => unknown; none: unknown; done: (r: unknown) => void; fail: (e: unknown) => void }[] = [];
+const waiting: { again: () => unknown; done: (r: unknown) => void; fail: (e: unknown) => void }[] = [];
 /** The waiting ones going in, one after another. */
 let letting: Promise<void> | null = null;
 let dispatched = 0;
+/** The decisions clicked and not yet answered, by what was clicked. */
+const asked = new Map<string, unknown>();
+const clickKey = (k: string, args: unknown[]): string => {
+  try { return `${k}${JSON.stringify(args)}`; } catch { return k; }   // (a handler handed the click's own event)
+};
+function taken(k: string, args: unknown[], r: unknown): unknown {
+  if (!(r instanceof Promise)) return r;
+  const key = clickKey(k, args), p = r.finally(() => { asked.delete(key); });
+  asked.set(key, p);
+  onDecision(p);
+  return p;
+}
+/**
+ * WHAT A CLICK MEANT BY WHAT WAS ON SCREEN. A decision that waits behind another is made on the campaign that one left:
+ * a place in a list may be someone else's by then, and a set of settings sent whole would undo the one just made. These
+ * add who, or what the settings were, at the click.
+ */
+const AT_CLICK: Partial<Record<keyof AppState, (g: GameState, a: unknown[]) => unknown[]>> = {
+  extendLease: (g, [bbl, idx]) => [bbl, idx, leaseKey(g.holdings[bbl as string]?.tenants[idx as number])],
+  counterBid: (g, [bbl, i, price]) => [bbl, i, price, g.holdings[bbl as string]?.sale?.bids?.[i as number]?.name],
+  autoCaps: (g, [caps]) => [caps, g.autoCaps],
+  buildingAutoCaps: (g, [bbl, caps]) => [bbl, caps, g.holdings[bbl as string]?.autoCaps],
+  setBuyBox: (g, [b]) => [b, g.buyBox],
+  dismissAlert: (g) => [g.alerts?.[0]?.id],
+};
+const leaseKey = (t: Tenant | undefined): string | undefined => t && `${t.fid ?? t.name}|${t.sf}|${t.startM}|${t.endM}`;
+const MOVED_MSG = "That one has just changed. Look again.";
+/** Settings sent whole, `was` on screen when they were clicked, as they stand now: only what the click changed moves. */
+function onto<T extends object>(now: T | undefined, was: T | undefined, next: T): T {
+  if (now === was) return next;
+  const out = { ...now } as Record<string, unknown>, a = (was ?? {}) as Record<string, unknown>, b = next as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) out[k] = b[k];
+  return out as T;
+}
 let onDecision: (over: Promise<unknown>) => void = () => {};
 /** Told of each decision as it is clicked, with the promise of its end (ui/going.ts). */
 export function tellDecisions(f: (over: Promise<unknown>) => void): void { onDecision = f; }
@@ -1133,19 +1168,15 @@ async function settled(): Promise<void> {
     if (monthInFlight) await monthInFlight; else await decided();
   }
 }
-/** The campaign is the caller's until it says so (a load): what is clicked meanwhile waits, as for a decision. */
-function claim(): () => void {
-  let over!: () => void;
-  const mine = new Promise<void>((r) => { over = r; });
-  deciding.add(mine);
-  return () => { deciding.delete(mine); over(); if (waiting.length) void letIn(); };
-}
+/** A save is being opened (loadFrom): the campaign on screen is about to go, so nothing is decided or played on it. */
+let opening = false;
+const OPENING_MSG = "A save is opening. Try again when it is on screen.";
 
 // Stopped before the engine is asked: a month it is playing would be lost with
 // the decision, and a second decision would be made on a state about to go.
 // (A decision's own second question, asked after a wait, is not a new click.)
 const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
-  if (useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) throw HELD;
+  if (opening || useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) throw HELD;
   dispatched++;
   return dispatchAction(fn, args, parcels, adjacency);
 };
@@ -1154,10 +1185,10 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
   return (set, get, api) => {
     const raw = set as (p: unknown, replace?: boolean) => void;
     const notice = () => {
-      const playing = !!get().autoplay;
+      const playing = !!get().autoplay && !opening, msg = opening ? OPENING_MSG : HOLD_MSG;
       raw({
         ...(playing ? { autoplay: 0 } : {}),
-        toast: { text: playing ? `Clock paused. ${HOLD_MSG}` : HOLD_MSG, kind: "err", at: Date.now() },
+        toast: { text: playing ? `Clock paused. ${msg}` : msg, kind: "err", at: Date.now() },
       });
     };
     const guarded = ((partial: unknown, replace?: boolean) => {
@@ -1166,12 +1197,12 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
       if (next && typeof next === "object" && "game" in next && next.game !== was) {
         // a click that changes the campaign on screen, not one that brings another (a load, a new game)
         const click = actionDepth > 0 && !!was && next.game?.econ === was.econ;
-        if (ticks > 0 && (!click || firm || get().advancing)) {
+        if (ticks > 0 && (!click || get().advancing)) {
           if (actionDepth > 0) throw HELD;
           notice();
           return;
         }
-        if (click && deciding.size > 0) throw HELD;
+        if (click && (opening || deciding.size > 0)) throw HELD;
       }
       raw(next, replace);
     }) as typeof set;
@@ -1183,15 +1214,13 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
       // `turn`: a decision that waited, run again. It cannot be made to wait twice.
       const run = (args: unknown[], turn: boolean): unknown => {
         const held = (): unknown => {
-          if (turn || get().advancing) { notice(); return HELD_RETURN[k]; }
-          const p = new Promise((done, fail) => {
-            waiting.push({ again: () => run(args, true), none: HELD_RETURN[k], done, fail });
+          if (turn || opening || get().advancing) { notice(); return HELD_RETURN[k]; }
+          return new Promise((done, fail) => {
+            waiting.push({ again: () => run(args, true), done, fail });
             void letIn();
           });
-          onDecision(p);
-          return p;
         };
-        const asked = dispatched, outer = actionDepth === 0;
+        const before = dispatched, outer = actionDepth === 0;
         let r: unknown;
         actionDepth++;
         try {
@@ -1199,19 +1228,24 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
         } catch (e) {
           // only the outermost action answers; one called from another stops it too
           if (e !== HELD || !outer) throw e;
-          return held();
+          return turn ? held() : taken(k, args, held());
         } finally {
           actionDepth--;
         }
         if (!(r instanceof Promise)) return r;
-        if (outer && dispatched !== asked) {
+        if (outer && dispatched !== before) {
           const mine = r.then(() => {}, () => {}).then(() => { deciding.delete(mine); if (waiting.length) void letIn(); });
           deciding.add(mine);
-          if (!turn) onDecision(mine);
         }
-        return r.catch((e: unknown) => { if (e === GONE) return HELD_RETURN[k]; if (e !== HELD) throw e; return held(); });
+        const p = r.catch((e: unknown) => { if (e === GONE) return HELD_RETURN[k]; if (e !== HELD) throw e; return held(); });
+        return outer && !turn && dispatched !== before ? taken(k, args, p) : p;
       };
-      (state as unknown as Record<string, unknown>)[k] = (...args: unknown[]) => run(args, false);
+      (state as unknown as Record<string, unknown>)[k] = (...given: unknown[]) => {
+        const game = get().game, args = game ? AT_CLICK[k]?.(game, given) ?? given : given;
+        // the same click again, before its answer is on screen, is the same decision
+        const same = actionDepth === 0 && asked.size > 0 ? asked.get(clickKey(k, args)) : undefined;
+        return same ?? run(args, false);
+      };
     }
     return state;
   };
@@ -1223,8 +1257,8 @@ async function runNow<R>(fn: (...a: any[]) => R, args: unknown[]): Promise<R> {
   const { game, parcels, adjacency } = useStore.getState();
   const r0 = runAction(fn, args, parcels as never, adjacency as never);
   const r = r0 instanceof Promise ? await r0 : r0;
-  if (useStore.getState().game !== game) throw GONE;
-  if (r === null) throw HELD;   // the engine was on another: this one is made again from its top
+  // (null: no answer, and the player has been told: nativeActions.ts)
+  if (r === null || useStore.getState().game !== game) throw GONE;
   return r;
 }
 
@@ -1447,10 +1481,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: next, goalCard: null });
     void persist(next);
   },
-  setBuyBox: (b) => {
+  setBuyBox: (b, was) => {
     const { game } = get();
     if (!game) return;
-    const next = { ...game, buyBox: b };
+    const next = { ...game, buyBox: b && onto(game.buyBox, was, b) };
     if (!b) delete next.buyBox;
     set({ game: next });
     void persist(next);
@@ -1483,6 +1517,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       try {
         await decided();
         if (get().advancing) return;
+        if (opening) { if (!opts?.quiet) toast(OPENING_MSG, "err"); return; }
         await advanceOne(opts);
       } catch (error) {
         console.error("Advance failed", error);
@@ -1515,6 +1550,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       await settled();
       const { game, parcels, bbls, adjacency, advancing } = get();
       if (!game || !parcels || game.gameOver || advancing) return;
+      if (opening) { toast(OPENING_MSG, "err"); return; }
       if (actionWaiting()) { toast("Wait for the current action to finish.", "err"); return; }
       set({ advancing: true });
       tickStart();
@@ -1559,6 +1595,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       await settled();
       const { game, parcels, bbls, adjacency, advancing } = get();
       if (!game || !parcels || game.gameOver || advancing) return;
+      if (opening) { toast(OPENING_MSG, "err"); return; }
       if (actionWaiting()) { toast("Wait for the current action to finish.", "err"); return; }
       set({ advancing: true });
       tickStart();
@@ -1794,12 +1831,22 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     try { localStorage.setItem("bw:map-only", "on"); } catch { /* */ }
   },
 
-  dismissAlert: () => {
+  dismissAlert: (id) => {
     const { game } = get();
-    if (!game?.alerts?.length) return;
-    const next = { ...game, alerts: game.alerts.slice(1) };
+    if (!game?.alerts?.some((a) => a.id === id)) return;
+    const next = { ...game, alerts: game.alerts.filter((a) => a.id !== id) };
     set({ game: next });
     void persist(next);
+  },
+
+  passAlerts: (stays) => {
+    const { game } = get();
+    const pass = (game?.alerts ?? []).filter((a) => !stays(a));
+    if (!game || !pass.length) return;
+    set({
+      game: { ...game, alerts: game.alerts!.filter(stays) },
+      toast: { text: pass.map((a) => a.title).join(" · "), kind: "ok", at: Date.now() },
+    });
   },
 
   hangUpCall: async (bbl) => {
@@ -2238,10 +2285,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  extendLease: async (bbl, idx) => {
+  extendLease: async (bbl, idx, who) => {
     const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r0 = runAction(blendExtend, [game, parcels, bbl, idx], parcels as never, adjacency as never);
+    const roll = game.holdings[bbl]?.tenants ?? [];
+    const at = who === undefined || leaseKey(roll[idx]) === who ? idx : roll.findIndex((t) => leaseKey(t) === who);
+    if (at < 0) { toast(MOVED_MSG, "err"); return; }
+    const r0 = runAction(blendExtend, [game, parcels, bbl, at], parcels as never, adjacency as never);
     const r = r0 instanceof Promise ? await r0 : r0;
     if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
@@ -2548,19 +2598,19 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
-  autoCaps: async (caps) => {
+  autoCaps: async (caps, was) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = await runNow(setAutoCaps, [game, parcels, caps]);
+    const next = await runNow(setAutoCaps, [game, parcels, onto(game.autoCaps, was, caps)]);
     if (next === game) return;
     set({ game: next });
     void persist(next);
   },
 
-  buildingAutoCaps: async (bbl, caps) => {
+  buildingAutoCaps: async (bbl, caps, was) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    const next = await runNow(setBuildingAutoCaps, [game, parcels, bbl, caps]);
+    const next = await runNow(setBuildingAutoCaps, [game, parcels, bbl, onto(game.holdings[bbl]?.autoCaps, was, caps)]);
     if (next === game) return;
     set({ game: next });
     void persist(next);
@@ -2728,10 +2778,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  counterBid: async (bbl, index, price) => {
+  counterBid: async (bbl, index, price, who) => {
     const { game, parcels, adjacency } = get();
     if (!game || !parcels) return;
-    const r0 = runAction(counterBid, [game, parcels, bbl, index, price], parcels as never, adjacency as never);
+    const bids = game.holdings[bbl]?.sale?.bids ?? [];
+    const at = who === undefined || bids[index]?.name === who ? index : bids.findIndex((b) => b.name === who);
+    if (at < 0) { toast(MOVED_MSG, "err"); return; }
+    const r0 = runAction(counterBid, [game, parcels, bbl, at, price], parcels as never, adjacency as never);
     const r = r0 instanceof Promise ? await r0 : r0;
     if (!r || get().game !== game) return;
     if (r.err) { toast(r.err, "err"); return; }
@@ -2933,8 +2986,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   saveTo: async (slot) => {
     if (!get().game) return;
     if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
-    // A save taken while the month is out would be the month before.
-    await settled();
+    // A save taken while the month is out would be the month before. (While another opens, it is the one on screen.)
+    if (!opening) await settled();
     const { game } = get();
     if (!game) return;
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
@@ -2952,7 +3005,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // a month or a decision already out lands first, in the campaign it was made in
     await settled();
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
-    const over = claim();
+    if (opening) return;
+    opening = true;
     try {
       const { parcels } = get();
       const raw = await loadGame(slot);
@@ -3001,8 +3055,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // load — a waterfall diffed across two campaigns would be fiction. The
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
-      // what was clicked while it opened was clicked on that campaign
-      for (const w of waiting.splice(0)) w.done(w.none);
       set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not
@@ -3016,7 +3068,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         }
       })().catch(() => {});
       toast(`Loaded “${slot}”.`);
-    } finally { over(); }
+    } finally { opening = false; }
   },
 
   dropSave: async (slot) => {

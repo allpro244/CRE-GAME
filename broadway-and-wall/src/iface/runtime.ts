@@ -761,12 +761,8 @@ function noAnswer(name: string, spec: Spec, a: unknown[], why: string): unknown 
   throw new Error(`${name}: no engine answer (${why})`);
 }
 
-/** `fn`'s own way of saying it was not answered: an action's refusal, or for a setter the state it was given (silent). */
-export function unanswered(fn: unknown, a: unknown[], why: string): { v: unknown; silent: boolean } {
-  const w = SPECS.get(fn as never);
-  if (!w || w.spec.ret === "read") return { v: { s: a[0], err: `engine: ${why}`, msg: `The engine did not answer (${why}).` }, silent: false };
-  return { v: noAnswer(w.name, w.spec, a, why), silent: w.spec.ret === "state" };
-}
+/** Whether `fn` hands back a bare state (a setter), with no place to say it was not answered. */
+export function isSetter(fn: unknown): boolean { return SPECS.get(fn as never)?.spec.ret === "state"; }
 
 /**
  * THE WRAPPER (src/iface/gen): the call answered by the installed engine (the typed WebAssembly build, synchronous),

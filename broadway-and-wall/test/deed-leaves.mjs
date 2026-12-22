@@ -10,6 +10,9 @@
 //    leaveDeedCond), on the street's record, as a firm's does (rivals.ts
 //    forgetDeed): the street reads the index the player's plan kept, not the
 //    deed's age estimate.
+// 3. A firm winds up and its family keeps the building. The register opens
+//    the family's account at its next read; a sale before that paid nobody
+//    (money-audit "x:owner": seed 11 month 36, seed 22 month 98).
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +66,19 @@ const g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
       check(r.s.deedCond?.[bbl]?.q === kept && q !== null && Math.abs(q - kept) < 1e-9, `the street reads the index it was kept at (${q?.toFixed(3)}, kept ${kept})`);
     }
   }
+}
+
+// ---- 3. a firm winds up and its family keeps the building: sold before the register's next read, the family is paid
+{
+  const g = clone(g0);
+  const l = g.listings.find((l) => { const r = E.resolveRec(parcels, g, l.bbl); return r && r.class !== "land" && l.ask > 400_000 && l.ask < 4_000_000 && !l.receiverFor && g.streetDeedHolder?.[l.bbl]; });
+  check(!!l, "a building for sale by its private owner");
+  delete g.streetDeedHolder[l.bbl]; delete g.streetLoans?.[l.bbl];
+  (g.retiredHolders ??= []).push({ id: "xr1", name: "Test Family Holdings", kind: "local", tier: "middle", since: 2000, note: "" });
+  (g.deedHolder ??= {})[l.bbl] = { id: "xr1", m: g.month };
+  const r = E.executePurchase(g, parcels, l.bbl, l.ask, "cash", false, 1);
+  const got = r.err ? 0 : r.s.holderCash?.xr1 ?? 0;
+  check(!r.err && got > 0.5 * l.ask && got <= l.ask, `the family gets the price less its costs and tax (${r.err ?? `$${Math.round(got).toLocaleString()} of $${l.ask.toLocaleString()}`})`);
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nPASS — a deed leaves with its owner's title and its condition\n");

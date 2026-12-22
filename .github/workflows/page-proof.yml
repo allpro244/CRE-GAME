@@ -1,0 +1,46 @@
+# TEMPORARY: what the shell sees when a real WebView2 page dies; removed at the end.
+name: page-proof
+on:
+  push:
+    branches: [claude/page-recovery-proof]
+    paths: [".github/workflows/page-proof.yml", ".github/page-proof/**"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["oom", "kill", "busy", "browser"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: a small project with the real add-on
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"
+          $p = "$env:RUNNER_TEMP\p"; Copy-Item .github\page-proof $p -Recurse
+          New-Item -ItemType Directory $p\ui | Out-Null; Move-Item $p\index.html $p\ui\index.html
+          Invoke-WebRequest https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip -OutFile g.zip; Expand-Archive g.zip g
+          Invoke-WebRequest https://github.com/doceazedo/godot_wry/releases/download/v1.0.2/godot_wry.zip -OutFile w.zip; Expand-Archive w.zip w
+          New-Item -ItemType Directory $p\addons | Out-Null; Copy-Item w\godot_wry\addons\godot_wry $p\addons -Recurse
+          $exe = (Get-ChildItem g -Recurse -Filter "Godot_v4.8-stable_win64.exe" | Where-Object { -not $_.PSIsContainer })[0].FullName
+          $con = Join-Path (Split-Path $exe) "Godot_v4.8-stable_win64_console.exe"
+          & $con --headless --path $p --import 2>&1 | Select-Object -Last 3
+          # as an ordinary Windows user: for an administrator WebView2 ignores the environment's arguments
+          $pw = "Pr00f-" + [guid]::NewGuid().ToString("N").Substring(0, 12); New-LocalUser player -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null; Add-LocalGroupMember Users player -ErrorAction SilentlyContinue
+          $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\player", (ConvertTo-SecureString $pw -AsPlainText -Force))
+          New-Item -ItemType Directory C:\proof | Out-Null; Copy-Item $p C:\proof\p -Recurse; Copy-Item (Split-Path $exe) C:\proof\g -Recurse
+          icacls C:\proof /grant "player:(OI)(CI)F" /T /Q | Out-Null
+          $q = Start-Process -FilePath "C:\proof\g\Godot_v4.8-stable_win64_console.exe" -ArgumentList "--rendering-method", "dummy", "--path", "C:\proof\p", "--", "--case=${{ matrix.case }}" -WorkingDirectory C:\proof -Credential $cred -LoadUserProfile -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru; $null = $q.Handle
+          $sw = [Diagnostics.Stopwatch]::StartNew(); $procs = @()
+          for ($i = 0; $i -lt 130 -and -not $q.WaitForExit(2000); $i++) {
+            $w = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"
+            $procs += "{0,6:n1} {1}" -f $sw.Elapsed.TotalSeconds, (($w | ForEach-Object { $t = if ($_.CommandLine -match '--type=(\S+)') { $Matches[1] } else { "browser" }; if ($t -in "browser", "renderer") { "$t $($_.ProcessId) $([int]($_.PrivatePageCount/1MB))MB" } }) -join ", ")
+          }
+          "ended: $($q.HasExited) code $($q.ExitCode)"
+          "---- processes (seconds since the start of Godot's process)"; $procs
+          "---- Godot"; Get-Content out.txt; "---- errors"; Get-Content err.txt | Select-Object -Last 30
+          Get-Process Godot* -ErrorAction SilentlyContinue | Stop-Process -Force
+          exit 0

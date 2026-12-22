@@ -1,0 +1,9 @@
+<!doctype html><body style="background:#246"><h1>THE GAME'S PAGE</h1><script>
+window.__game = 1;
+const say = (o) => window.ipc.postMessage(JSON.stringify(o));
+const started = performance.now();
+say({ note: "page starts", href: location.href, agent: String(navigator.userAgent.match(/Edg\/\S+/)), limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576) });
+window.fill = () => { const a = []; let n = 0; const go = () => { for (let i = 0; i < 25; i++) a.push(Array.from({ length: 125000 }, (_, k) => ({ k }))); n++; if (n % 4 === 0) say({ note: "filling", heap: Math.round(performance.memory.usedJSHeapSize / 1048576) }); setTimeout(go, 0); }; go(); };
+window.busy = (s) => { say({ note: "busy starts" }); const t = performance.now(); while (performance.now() - t < s * 1000); say({ note: "busy ends" }); };
+window.key = () => { document.hasFocus = () => true; document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", code: "KeyW" })); };
+</script></body>

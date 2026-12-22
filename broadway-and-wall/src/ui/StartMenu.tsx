@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { cityList, cityName } from "@/citygen/index.mjs";
+import { cityList, cityName, ISLAND } from "@/citygen/index.mjs";
 import { sizeName, devName } from "@/state/city";
 import { version } from "../../package.json";
 import { nth, usd } from "./format";
@@ -39,7 +39,9 @@ export default function StartMenu() {
       <div className="start" aria-busy="true">
         <div className="start-wait">
           <div className="start-title">{building ?? "Your town"}</div>
-          <div className="start-wait-line">Drawing the streets and the lots.</div>
+          <div className="start-wait-line">{building === cityName(ISLAND, 1)
+            ? "Drawing the island and filling its buildings. This takes minutes on a town this big; the game has not stopped."
+            : "Drawing the streets and the lots."}</div>
           <div className="start-bar"><span /></div>
         </div>
       </div>

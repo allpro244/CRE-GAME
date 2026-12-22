@@ -369,33 +369,57 @@ real `engine_link.gd` and engine, on both engine threads at once). An older page
 
 ## 16. Memory (2026-12-22): where it goes at the Great City
 
-Great City x Metropolis, map seed 20261216, economy seed 777. **PC** is the owner's machine (2560x1440, 32 GB RAM),
-measured before this work. **Cloud** is measured on a machine with no graphics card. **Computed** is worked out from the
-two; the next PC benchmark checks it. MB unless marked.
+Great City x Metropolis, map seed 20261216, economy seed 777. **PC** is the owner's machine at 2560x1440: before this work,
+and the benchmark of 2026-12-22 (build 0184cfaf4). **Cloud** is measured on a machine with no graphics card. **Computed** is
+worked out from the two; the next PC benchmark checks it. MB unless marked.
+
+**What the PC benchmark says**, the whole game's private memory (the web view apart):
+
+| Great City, new game | Before | PC, 2026-12-22 | Since then (computed) |
+|---|---|---|---|
+| Menu | 2,700 | 2,925 | about 1,900 (#1859) |
+| High | 8,600 to 9,500 | 8,253 | about 8,220 (#1858) |
+| Ultra | 11,400 to 11,600 | 10,431 | about 10,290 (#1858) |
+| Ultra after 72 months | | 10,972 (build b53cb6dc5) | |
+| Highest of the whole run | | 11,276 | |
+
+It is less than the first estimates here promised (6.9 to 7.8 GB at High, 9.8 at Ultra). About 600 at Ultra is not explained.
+Where the 8,253 at High is:
+
+| Part, PC | MB |
+|---|---|
+| Buffers shared with the graphics card | 3,559 (5,617 at Ultra) |
+| Code's own data in use, about 1,390 of it the shader copy below | 2,879 |
+| The rest: the drivers', Windows' and freed memory not given back | about 1,800 |
+
+The shared number follows everything the card holds, to about 30 MB at every quality, so what is freed on the card is freed
+twice. It is 1.3 to 2.1 GB more than Godot counts; half-empty 256 MB blocks are at least part of that.
 
 Windows charges the game for what it puts on the card as well: private memory rises about 1:1 with Godot's video count.
-So most of the 6 GB was buffers and textures, counted twice.
+So most of the 6 GB was buffers and textures, counted twice. Part by part, as worked out before that benchmark:
 
-| Part, High, city standing | Before | Now | From |
+| Part, High, city standing | Before | After | From |
 |---|---|---|---|
 | Mesh and instance buffers on the card | 1,587 | about 490 | PC, then cloud (1,466 to 373) |
 | Textures on the card | 2,171 | about 1,720 | PC, then computed |
 | Godot's copy of every compiled shader (RAM) | about 1,500 | the same | cloud |
 | Godot's own data: nodes, lists, script tables (RAM) | 793 | 698 | cloud |
 | The Rust engine, both lanes, month 12 | 132 | 84 | cloud |
-| **Whole game, private** | **8,600 to 9,500** | **about 6,900 to 7,800** | PC, then computed |
 | Panels (WebView2's page process), month 22 | 838 | 405 to 441 | cloud |
 
 The 6 GB target is not reached yet. The shader copy is the largest thing left.
 
 **At the menu (2.7 GB on the PC).** 1,138 MB was video: screen buffers for a 3D view nobody saw, drawn at the full look
-behind an opaque start screen. That is gone: about 950 less, so near 1.7 GB (computed). In the cloud the same menu needs about
-0.7 GB in all, so the rest is most likely the graphics driver and Windows. The next PC benchmark splits it.
+behind an opaque start screen. #1761 let them go again, and Godot's own count fell by about 950, but the process kept the
+memory (2,925 on the PC). #1859 never takes it: the sky drawn at launch is small until a town stands. Held at the menu in the
+cloud at 2560x1440: 1,536 before, 512 after; the most at launch 2,739 before, 512 after.
 
 **Ultra's extra 1.9 GB** is screen buffers, most of it from drawing at twice the width and height: the picture itself 1,205, bounce
 light (SDFGI) 568, TAA's history 337, screen-space light 294, reflections 188, glow 188 (computed at 1440p; High has 345 in
 all). All of them are used on screen. Half-size bounce light would save 170 but changes 2% of pixels visibly, so nothing was
-cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 to 11.6 (computed).
+cut there. What did go is empty room: Godot keeps space for 512 lamps in every small tile of the view, and the town has no
+lamps, two probes and one decal (its lit windows and street lamps are drawn by the shaders). 32 is the least Godot takes: 18 where
+it took 158 at Ultra, 5 for 40 at High (#1858).
 
 **What landed**
 
@@ -407,7 +431,9 @@ cut there. Ultra still gains what the city gained: about 9.8 GB, down from 11.4 
 | [#1769](https://github.com/allpro244/CRE-GAME/pull/1769), [#1773](https://github.com/allpro244/CRE-GAME/pull/1773), [#1778](https://github.com/allpro244/CRE-GAME/pull/1778) | state text at one byte a letter; the panels let go of old months | about 400 in the page |
 | [#1789](https://github.com/allpro244/CRE-GAME/pull/1789) | an owned building's 3D view lets go of its month | 26 to 28 for each month it is opened, without limit before |
 | [#1759](https://github.com/allpro244/CRE-GAME/pull/1759) | the engine's second lane lets go of a played month | 48, more in a long game |
-| [#1755](https://github.com/allpro244/CRE-GAME/pull/1755) | the breakdown itself: `--mem`, and the PC benchmark's memory table | |
+| [#1859](https://github.com/allpro244/CRE-GAME/pull/1859) | a small sky at launch, so the menu never takes a city's screen buffers | about 1,000 at the menu |
+| [#1858](https://github.com/allpro244/CRE-GAME/pull/1858) | light buffers with room for 32 lamps, not 512 | 140 at Ultra, 80 at Extreme, 35 at High and Max |
+| [#1755](https://github.com/allpro244/CRE-GAME/pull/1755), [#1836](https://github.com/allpro244/CRE-GAME/pull/1836) | the breakdown itself: `--mem`, and the PC benchmark's memory table, with Godot's heap, the shader copy and the process heap | |
 
 **The panels in a long session.** The page held no old months (75 to 120 MB in use at any month), yet its process grew to
 4 GB and died on Windows. Godot hands it each 1 MB part of a state as a script, and Chrome keeps the scripts it compiled,
@@ -427,6 +453,11 @@ The setting is a browser argument (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, `--j
 does not promise to keep such arguments, and WebView2 ignores them when the game is run as an administrator. In both cases
 the page is as it was before, no worse.
 
+**A long game** (Great City, 26 to 29 years, real page and engine on Windows, 5 runs): the page's memory after a clean-up goes
+from about 100 to 260 to 350, and the game's process from 1,284 to about 1,490 (no city drawn). None of the five ran out of memory.
+The state's text grows from 54 to 113 to 191 million letters, nearly all of it the household register: it is written at its
+whole room, and that room doubles when it is full: 80 became 144 million letters inside a year, against about 1 in others.
+
 **The shader copy.** Godot's Vulkan driver keeps an unpacked copy of every shader variant (re-spirv, used to fix a variant's
 settings before the graphics driver sees it) for as long as the game runs. The city has 48 surface shaders with 28 variants
 each: 28 to 40 MB a shader, 173 for the walls. It is the same for a hamlet and a Great City, and about 33 to 144 MB at the
@@ -441,14 +472,13 @@ memory, so it is a test and not a fix):
 
 Merging twin shaders was looked at: only three pairs of plain materials are close, and their meshes carry colours that would
 start to show. Removing the copy needs one line changed in Godot and our own Windows build of it. Not now (owner,
-2026-12-22): the PC result decides. From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy is
-there, near 1 GB means it is not.
+2026-12-22). From the cloud figures, `heap_used` near 2.3 GB with the city standing means the copy is there, near 1 GB means
+it is not. The PC had 2,452 with the city built: it is there.
 
 **Not taken, because the picture would change:** compressing the clothes and wall textures (about 460 on the card and 460
 in RAM), half-size bounce light at Ultra (170).
 
-**Not tested:** a graphics card, Windows memory, WebView2, frame rate with the shared shapes (draw calls rise 3 to 5%), and
-whether NVIDIA's driver compiles as fast without the shader copy.
+**Not tested:** #1858 and #1859 on a graphics card, and whether a graphics driver compiles as fast without the shader copy.
 
 **To measure again:** the PC benchmark prints the split at the menu, the city, each quality and the end
 (`godot/mem.gd`, `engine-gd/src/memory.rs`); `--mem` prints it once a town is built. `heap_used` less the scene's own share
@@ -468,6 +498,18 @@ back 4 to 23 ms. Reading the same state from text takes the engine 270 to 390 ms
 and posting of it. Eleven Great City months (1 to 4, 61 to 64, 120 to 122) are byte for byte main's.
 
 The price is memory: one state waits in the engine from the end of the month ahead until it is used or replaced.
+
+**Buying quickly.** While the first thread answers a purchase it has no state to lend, so the page wrote the whole state
+out for months the purchase was about to throw away. The months ahead now wait for the answer (`actionsSettled`,
+`src/state/nativeActions.ts`). 25 purchases at the Great City, 0.2 to 0.7 s apart, real page and engine in the cloud, two
+runs of each, the same game to the byte at the end:
+
+| | Before | After |
+|---|---|---|
+| Whole states sent as text | 13 and 10 | 0 |
+| A purchase, mean | 1,381 and 1,215 ms | 605 and 567 ms |
+| A purchase, slowest | 2,539 and 2,383 ms | 782 and 786 ms |
+| The page's process at its highest | 1,038 and 990 MB | 608 and 670 MB |
 
 ## 18. Round 7 (2026-12-22): work done twice inside a month
 
@@ -644,3 +686,26 @@ The released library against this one, in Windows Godot 4.8 under Wine (4 cores,
 | most memory held by the process | 976 MB | 966 MB |
 
 The states at the end of the four months are the same bytes from both, and the same as Linux's.
+
+## 25. The same month with less work (2026-12-22)
+
+Five parts of the month read less to reach the same answers:
+
+- **Bids.** Whether a firm closes as small as a price asked needs its books, its bills and the gap on every loan that falls
+  due. A bound on its own money settles most firms, its books most of the rest, and the gaps are read for the few in between
+  (`month/room.rs` `ticket_over`). What a firm has seen of a market's prices is kept while it prices many buildings.
+- **The household register.** The way from a lot to the flats is worked out once a lot, not once a firm on it; sorted lists
+  are put in order only as far as they are read; a flat's value is kept for the round it is looked at in.
+- **The street.** Each use keeps the list of places with room, brought up to date from the rolls that moved; a firm's month
+  hands back the six numbers it moves, not the whole firm.
+- **The town.** The land market is built from the economy's own fields without writing it out as text and reading it back;
+  a land price keeps who would win the lot; lots under contract and districts are gathered once a month.
+- **The lanes** stay awake 300 microseconds after a batch, as most batches come sooner than a sleeping thread wakes.
+
+| Great City at year 5, cloud host, relative only | main | this |
+|---|---|---|
+| a month on 4 cores (mean of five runs of four months, turn about) | 1.68 s | 1.33 s |
+| the best month of them | 1.19 s | 1.09 s |
+
+The same game: 26 Great City months from months 0, 60 and 119 are byte for byte main's on one core and on four, on the main
+that prices land without zoning. The engine's tests also ran with every debug check on.

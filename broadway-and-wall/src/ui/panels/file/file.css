@@ -103,7 +103,7 @@
 .pf-seg-btn:hover { color: var(--ink); }
 .pf-seg-btn.on { background: var(--ink); color: var(--pf-inv); }
 .pf-svg { width: 100%; height: 0; min-height: 380px; max-height: 560px; display: block; flex: 1 1 400px; }
-/* the building itself (BuildingViewer) */
+/* the building itself (NativeSchemeViewer, or BuildingViewer in its place) */
 .pf-stage-bar { flex-wrap: wrap; }
 .pf-show { margin-left: auto; }
 .pf-3d { position: relative; width: 100%; height: 0; min-height: 380px; max-height: 760px; flex: 1 1 420px; margin: 8px 0 6px; border-radius: 8px; overflow: hidden; background: var(--pf-sky); }
@@ -559,8 +559,8 @@
   }
 }
 /* the picture fills the view and never sets its size (it has the shape of the view it was drawn for) */
-.pf-studio-model .scheme-viewer-canvas { position: relative; }
-.pf-studio-model .scheme-viewer-canvas > img { position: absolute; inset: 0; }
+.pf-studio-model .scheme-viewer-canvas, .pf-3d .scheme-viewer-canvas { position: relative; }
+.pf-studio-model .scheme-viewer-canvas > img, .pf-3d .scheme-viewer-canvas > img { position: absolute; inset: 0; }
 /* the drawing and the large view stay in sight while the pictures of the designs under them scroll by, and so do the price
    and Break ground beside them (a low window needs its height for the pictures). `top` counts from the 20px the page leaves
    under the bar (.page-backdrop), so these stand 2px and 14px under it. */

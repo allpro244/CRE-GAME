@@ -11,6 +11,7 @@
 
 #![allow(non_snake_case)]
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use crate::state::JsMap;
@@ -22,15 +23,17 @@ use super::tables as T;
 /// The hash of a whole number held as a float: its low bits are all zero, so its high half is folded down before the
 /// multiply and the product's after it (a table reads a hash's low bits). Only for a map read by key, never walked.
 #[derive(Clone, Copy, Default)]
-struct NumHasher(u64);
+pub struct NumHasher(u64);
 impl Hasher for NumHasher {
     fn write(&mut self, bytes: &[u8]) { for &b in bytes { self.write_u64(b as u64); } }
     fn write_u64(&mut self, k: u64) { let k = self.0 ^ k; let h = (k ^ (k >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15); self.0 = h ^ (h >> 32); }
     fn finish(&self) -> u64 { self.0 }
 }
+/// A map keyed by a number's bits. Read by key only.
+pub type NumMap<V> = HashMap<u64, V, BuildHasherDefault<NumHasher>>;
 /// A JavaScript Map keyed by a number: insertion order, a set on a key keeps its place.
 #[derive(Clone, Debug, Default)]
-pub struct OrdMap<V> { keys: Vec<f64>, vals: Vec<V>, at: HashMap<u64, usize, BuildHasherDefault<NumHasher>> }
+pub struct OrdMap<V> { keys: Vec<f64>, vals: Vec<V>, at: NumMap<usize> }
 fn key_bits(k: f64) -> u64 { if k == 0.0 { 0 } else { k.to_bits() } }
 impl<V> OrdMap<V> {
     pub fn new() -> Self { OrdMap { keys: Vec::new(), vals: Vec::new(), at: HashMap::default() } }
@@ -60,23 +63,59 @@ const COMMUTE_DAYS: f64 = 230.0;
 const COMMUTE_VOT: f64 = 0.5;
 const COMMUTE_FIRM_SHARE: f64 = 0.5;
 const LINKS_EXPECTED: f64 = 3.0;
+/// The hours a year a metre costs: to a firm traded with, and of one worker's way to work
+const LINK_H: f64 = LINK_TRIPS_YR * 2.0 / SPEED_M_PER_H;
+const COMMUTE_H: f64 = COMMUTE_DAYS * 2.0 / SPEED_M_PER_H * COMMUTE_VOT * COMMUTE_FIRM_SHARE;
+
+/// Items by the firm they are of, one firm's after another's: firm `i`'s from `from[i]` to `from[i + 1]`, in the order given.
+#[derive(Clone)]
+struct ByFirm<T> { from: Vec<u32>, all: Vec<T> }
+impl<T: Copy + Default> ByFirm<T> {
+    fn of<I: Iterator<Item = (usize, T)>>(firms: usize, items: impl Fn() -> I) -> ByFirm<T> {
+        let mut next = vec![0u32; firms + 1];
+        for (i, _) in items() { next[i + 1] += 1; }
+        for i in 0..firms { next[i + 1] += next[i]; }
+        let from = next.clone();
+        let mut all = vec![T::default(); from[firms] as usize];
+        for (i, x) in items() { all[next[i] as usize] = x; next[i] += 1; }
+        ByFirm { from, all }
+    }
+    fn run(&self, i: usize) -> &[T] { &self.all[self.from[i] as usize..self.from[i + 1] as usize] }
+}
 
 /// Each housed firm's points by its place in `at`: [x, y, hoursPerMetreYr, kind(0 link, 1 worker, 2 customers)], flattened,
-/// one firm's run after another's (firm `i`'s from `from[i]` to `from[i + 1]`).
+/// put together when they are first asked for (of the thousands housed, a month reads those of the few hundred that look).
 #[derive(Clone)]
-pub struct Points { from: Vec<usize>, all: Vec<f64> }
+pub struct Points {
+    /// each firm's building
+    spots: Vec<[f64; 2]>,
+    /// the firms each trades with by name, by their places
+    links: ByFirm<u32>,
+    /// each firm's people in the register's order: the block they live on, and their weight; and each block's place
+    people: ByFirm<(f64, f64)>,
+    homes: Vec<Option<[f64; 2]>>,
+    /// each firm's industry, and where each industry's customers are
+    of: Vec<Option<usize>>,
+    customers: Vec<Option<[f64; 2]>>,
+    made: Vec<OnceCell<Vec<f64>>>,
+}
 impl Points {
-    /// `found`, each firm's own in the order found
-    fn of(firms: usize, found: &[(usize, [f64; 4])]) -> Points {
-        let mut from = vec![0; firms + 1];
-        for (i, _) in found { from[i + 1] += 4; }
-        for i in 0..firms { from[i + 1] += from[i]; }
-        let (mut next, mut all) = (from.clone(), vec![0.0; found.len() * 4]);
-        for (i, q) in found { all[next[*i]..next[*i] + 4].copy_from_slice(q); next[*i] += 4; }
-        Points { from, all }
+    fn run(&self, i: usize) -> &[f64] { self.made[i].get_or_init(|| self.make(i)) }
+    fn make(&self, i: usize) -> Vec<f64> {
+        let mut out = Vec::new();
+        let links = self.links.run(i);
+        for &o in links { let q = self.spots[o as usize]; out.extend([q[0], q[1], LINK_H, 0.0]); }
+        // its people by block, the blocks as first met
+        let mut near: Vec<(f64, f64)> = Vec::new();
+        for &(b, w) in self.people.run(i) { match near.iter_mut().find(|x| x.0 == b) { Some(x) => x.1 += w, None => near.push((b, 0.0 + w)) } }
+        for (b, w) in near { if let Some(q) = self.homes.get(b as usize).copied().flatten() { out.extend([q[0], q[1], COMMUTE_H * w, 1.0]); } }
+        if let Some(q) = self.of[i].and_then(|j| self.customers[j]) {
+            let short = LINKS_EXPECTED - links.len() as f64;
+            if short > 0.0 { out.extend([q[0], q[1], LINK_H * short, 2.0]); }
+        }
+        out
     }
-    fn run(&self, i: usize) -> &[f64] { &self.all[self.from[i]..self.from[i + 1]] }
-    pub fn values(&self) -> impl Iterator<Item = &[f64]> { (0..self.from.len() - 1).map(|i| self.run(i)).filter(|r| !r.is_empty()) }
+    pub fn values(&self) -> impl Iterator<Item = &[f64]> { (0..self.made.len()).map(|i| self.run(i)).filter(|r| !r.is_empty()) }
 }
 
 /// The month's location context.
@@ -127,8 +166,6 @@ pub fn loc_ctx(s: &GameState, p: &JsMap<ParcelRecord>) -> LocCtx {
         let Some(i) = q.map(|q| at.put(fid, q)).or_else(|| at.place(fid)) else { continue };
         if i == heads.len() { heads.push(h); } else { heads[i] = h; }
     }
-    // each point by its firm's place in `at`
-    let mut found: Vec<(usize, [f64; 4])> = Vec::new();
     let mut ind: OrdMap<f64> = OrdMap::new();
     let ec = s.economy.as_ref();
     if let Some(E) = ec {
@@ -136,63 +173,31 @@ pub fn loc_ctx(s: &GameState, p: &JsMap<ParcelRecord>) -> LocCtx {
         ind.reserve(n);
         for q in 0..n { let id = E.f.id.get(q); if id >= 0.0 { ind.set(id, E.f.ind.get(q)); } }
     }
-    let link_h = LINK_TRIPS_YR * 2.0 / SPEED_M_PER_H;
-    let mut n_links: Vec<f64> = vec![0.0; at.len()];
-    if let Some(lk) = ec.and_then(|E| E.lk.as_ref()) {
-        let pairs = runs(lk.s.len(), 2048, |l, out| if let (Some(a), Some(b)) = (at.place(lk.s.get(l)), at.place(lk.c.get(l))) { out.push((a, b)); });
-        for (a, b) in pairs.into_iter().flatten() {
-            let (pa, pb) = (at.vals[a], at.vals[b]);
-            found.push((a, [pb[0], pb[1], link_h, 0.0])); found.push((b, [pa[0], pa[1], link_h, 0.0]));
-            n_links[a] += 1.0; n_links[b] += 1.0;
-        }
-    }
-    if let Some(R) = s.households.as_ref() {
-        if let Some(a) = R.a.as_ref() { if R.n.0 > 0.0 {
-            let commute_h = COMMUTE_DAYS * 2.0 / SPEED_M_PER_H * COMMUTE_VOT * COMMUTE_FIRM_SHARE;
-            let mut home: Vec<Option<Option<[f64; 2]>>> = vec![None; R.blocks.len()];
-            // the street firms' people, in the register's order: the firm's place, the block they live on, their weight
-            let people = runs(R.n.0 as usize, 2048, |i, out| {
-                let b = a.blk.get(i);
-                if b < 0.0 { return; }
-                for emp in [a.emp1.get(i), a.emp2.get(i)] {
-                    if emp < 0.0 { continue; }
-                    if let Some(f) = at.place(emp) { out.push((f, b, a.wt.get(i))); }
-                }
-            });
-            // each firm's people by block, the blocks as first met: a chain through one list (a street firm's are few, so
-            // a walk finds one)
-            const NONE: usize = usize::MAX;
-            struct Near { b: f64, w: f64, next: usize }
-            let mut near: Vec<Near> = Vec::with_capacity(people.iter().map(Vec::len).sum());
-            let mut ends = vec![(NONE, NONE); at.len()];
-            for (f, b, w) in people.into_iter().flatten() {
-                let (first, last) = &mut ends[f];
-                let mut j = *first;
-                while j != NONE && near[j].b != b { j = near[j].next; }
-                if j != NONE { near[j].w += w; continue; }
-                let j = near.len();
-                near.push(Near { b, w: 0.0 + w, next: NONE });
-                if *first == NONE { *first = j; } else { near[*last].next = j; }
-                *last = j;
+    let pairs = ec.and_then(|E| E.lk.as_ref()).map_or(Vec::new(), |lk| runs(lk.s.len(), 2048, |l, out| {
+        if let (Some(a), Some(b)) = (at.place(lk.s.get(l)), at.place(lk.c.get(l))) { out.push((a as u32, b as u32)); }
+    }));
+    let links = ByFirm::of(at.len(), || pairs.iter().flatten().flat_map(|&(a, b)| [(a as usize, b), (b as usize, a)]));
+    let (mut living, mut homes) = (Vec::new(), Vec::new());
+    if let Some(R) = s.households.as_ref() { if let Some(a) = R.a.as_ref().filter(|_| R.n.0 > 0.0) {
+        // the street firms' people, in the register's order: the firm's place, the block they live on, their weight
+        living = runs(R.n.0 as usize, 2048, |i, out| {
+            let b = a.blk.get(i);
+            if b < 0.0 { return; }
+            for emp in [a.emp1.get(i), a.emp2.get(i)] {
+                if emp < 0.0 { continue; }
+                if let Some(f) = at.place(emp) { out.push((f as u32, b, a.wt.get(i))); }
             }
-            found.reserve(near.len() + at.len());
-            for (f, &(first, _)) in ends.iter().enumerate() {
-                let mut j = first;
-                while j != NONE {
-                    let Near { b, w, next } = near[j];
-                    j = next;
-                    let Some(bb) = R.blocks.get(b as usize) else { continue };
-                    if let Some(q) = *home[b as usize].get_or_insert_with(|| place(bb)) { found.push((f, [q[0], q[1], commute_h * w, 1.0])); }
-                }
-            }
-        } }
-    }
+        });
+        homes = lanes::each(R.blocks.len(), 256, |b| place(&R.blocks[b]));
+    } }
+    let people = ByFirm::of(at.len(), || living.iter().flatten().map(|&(f, b, w)| (f as usize, (b, w))));
+    let n = T::INDUSTRY_IDS.len();
+    let (mut of, mut customers) = (vec![None; at.len()], vec![None; n]);
     if !ind.is_empty() {
-        let n = T::INDUSTRY_IDS.len();
         let (mut cx, mut cy, mut cw) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
         let (mut sx, mut sy, mut sw) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
-        let of: Vec<Option<usize>> = at.keys.iter().map(|&fid| ind.get(fid).map(|j| *j as usize)).collect();
-        for (i, q) in at.vals.iter().enumerate() {
+        for (i, (&fid, q)) in at.keys.iter().zip(&at.vals).enumerate() {
+            of[i] = ind.get(fid).map(|j| *j as usize);
             let Some(j) = of[i] else { continue };
             let h = heads[i];
             sx[j] += q[0] * h; sy[j] += q[1] * h; sw[j] += h;
@@ -203,12 +208,8 @@ pub fn loc_ctx(s: &GameState, p: &JsMap<ParcelRecord>) -> LocCtx {
             if !(a > 0.0) { continue; }
             cx[i] += a * sx[j]; cy[i] += a * sy[j]; cw[i] += a * sw[j];
         } }
-        for (f, i) in of.iter().enumerate() {
-            let Some(i) = *i else { continue };
-            if !(cw[i] > 0.0) { continue; }
-            let short = LINKS_EXPECTED - n_links[f];
-            if short > 0.0 { found.push((f, [cx[i] / cw[i], cy[i] / cw[i], link_h * short, 2.0])); }
-        }
+        for i in 0..n { if cw[i] > 0.0 { customers[i] = Some([cx[i] / cw[i], cy[i] / cw[i]]); } }
     }
-    LocCtx { m: s.month.0, pts: Points::of(at.len(), &found), at, ind }
+    let pts = Points { spots: at.vals.clone(), links, people, homes, of, customers, made: vec![OnceCell::new(); at.len()] };
+    LocCtx { m: s.month.0, pts, at, ind }
 }

@@ -60,8 +60,23 @@ fn horizon_num(m: &FirmMind, k: &str) -> f64 { m.horizon.get(k).and_then(|x| x.a
 // building and sorting a firm's deadline, staffing and district reports.
 pub(super) fn deployable(s: &GameState, town: &Town, r: &Rival) -> f64 {
     let rows = firmbills::rows_of(s, &r.id);
-    let bills = town.read(s, |lp, recs, _| firmbills::bills_for_rows(s, lp, recs, r, &rows));
-    funding(s, Some(town), r, &rows, &bills).3
+    town.read(s, |lp, recs, _| room::Purse::of(s, recs, r, &rows).after(firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows))))
+}
+/// What a firm can put to work, kept from one question to the next while its money and its books stand still.
+#[derive(Default)]
+pub(super) struct Means { purse: Option<room::Purse>, read: Option<f64> }
+impl Means {
+    /// `spend > deployable(..)` on the town `town` makes, its balloons' gaps read only where the answer turns on them.
+    pub fn short_of<'p>(&mut self, s: &GameState, town: impl Fn() -> Town<'p>, r: &Rival, spend: f64) -> bool {
+        let rows = || firmbills::rows_of(s, &r.id);
+        let purse = self.purse.get_or_insert_with(|| town().read(s, |_, recs, _| room::Purse::of(s, recs, r, &rows())));
+        let (least, most) = (purse.least(), purse.most());
+        let short = if (spend > least) == (spend > most) { spend > most } else {
+            spend > *self.read.get_or_insert_with(|| purse.after(town().read(s, |lp, recs, _| firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows())))))
+        };
+        debug_assert_eq!(short, spend > deployable(s, &town(), r));
+        short
+    }
 }
 
 fn funding(s: &GameState, town: Option<&Town>, r: &Rival, rows: &[&CityLoan], bills: &firmbills::Bills) -> (f64, f64, f64, f64) {
@@ -88,7 +103,7 @@ pub fn position_of(s: &GameState, town: Option<&Town>, r: &Rival) -> Position {
     };
     let rows = firmbills::rows_of(s, &r.id);
     let bills = match town {
-        Some(t) => t.read(s, |lp, recs, _| firmbills::bills_for_rows(s, lp, recs, r, &rows)),
+        Some(t) => t.read(s, |lp, recs, _| firmbills::Owing::of(s, r, &rows).with(firmbills::gaps_shared(s, lp, recs, r, &rows))),
         None => {
             let m = super::land::market_of(&s.econ);
             let lp = super::value::LandPx::new(&s.econ, m.as_ref());

@@ -237,10 +237,12 @@ fn answer(name: &str, s: &mut GameState, args: &str) -> Result<String, String> {
     // TypeScript returns the state it was handed on a refusal (`{ s, err }`, and fund.ts withinAdvanceCap): an
     // action here may have moved this one before it refused, so a refusal hands back the copy
     let before = s.clone();
-    answer_from(name, s, args, &before)
+    let (out, refused) = answer_from(name, s, args)?;
+    if refused { *s = before; }
+    Ok(out)
 }
-/// `answer`, with the copy a refusal hands back made by the caller.
-fn answer_from(name: &str, s: &mut GameState, args: &str, before: &GameState) -> Result<String, String> {
+/// `answer`, and whether it was refused: the caller then puts the copy it made back.
+fn answer_from(name: &str, s: &mut GameState, args: &str) -> Result<(String, bool), String> {
     RAW_ARGS.with(|r| r.replace(args.to_string()));
     UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
@@ -248,11 +250,11 @@ fn answer_from(name: &str, s: &mut GameState, args: &str, before: &GameState) ->
     crate::month::credit::loc_memo_clear();
     let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
-    if o.err.is_some() && !o.keep { *s = before.clone(); }
+    let refused = o.err.is_some() && !o.keep;
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
     // belong to the state object that noted them: the copy does not carry them (a query or quote returns no copy)
-    else if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
-    Ok(encode_answer(o))
+    if o.err.is_none() && o.ret.is_none() && !o.keep { s.monthReserve = None; }
+    Ok((encode_answer(o), refused))
 }
 
 // Both reads and actions may supply ordered JSON directly, notably a resumed save.
@@ -351,23 +353,13 @@ pub fn call_held(name: &str, args: &str, read: bool) -> Result<String, String> {
 /// An action on the held state (`call_held`), answered with the fields it changed (state/patch.rs) in place of the
 /// whole after-state: `{err?, msg?}` + "\u{1}" + ret + "\u{1}" + the patch, "" where the state is as it was.
 pub fn act_held(name: &str, args: &str) -> Result<String, String> {
-    use crate::state::patch;
     drop_copy();
     crate::month::with_held(|s| {
         crate::month::heldviews::new_hold();
         let was = s.clone();
-        // the state before is written out beside the action, not ahead of it (a browser has no threads)
-        #[cfg(target_arch = "wasm32")]
-        let (before, out) = (patch::marked(&was), answer_from(name, s, args, &was));
-        #[cfg(not(target_arch = "wasm32"))]
-        let (before, out) = std::thread::scope(|t| {
-            // (a PC that refuses the thread writes it out here)
-            let before = std::thread::Builder::new().spawn_scoped(t, || patch::marked(&was)).ok();
-            let out = answer_from(name, s, args, &was);
-            (before.map_or_else(|| patch::marked(&was), |b| b.join().unwrap_or_else(|_| Err("write: the state before".into()))), out)
-        });
-        let (before, out) = (before?, out?);
-        let changed = patch::delta(&before, &patch::marked(s)?);
+        let (out, refused) = answer_from(name, s, args)?;
+        if refused { *s = was; return Ok(format!("{out}\u{1}")); }
+        let changed = crate::state::patch::between(&was, s)?;
         if changed.is_some() { crate::month::heldviews::new_hold(); }
         Ok(format!("{out}\u{1}{}", changed.unwrap_or_default()))
     })

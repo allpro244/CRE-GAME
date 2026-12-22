@@ -1,0 +1,723 @@
+diff --git a/broadway-and-wall/engine-rs/Cargo.toml b/broadway-and-wall/engine-rs/Cargo.toml
+index c91c6fb7a..bab24f512 100644
+--- a/broadway-and-wall/engine-rs/Cargo.toml
++++ b/broadway-and-wall/engine-rs/Cargo.toml
+@@ -64,3 +64,8 @@ flate2 = "1"
+ [[test]]
+ name = "regress"
+ required-features = ["typed-state"]
++
++[[bin]]
++name = "farstudy"
++path = "src/bin/farstudy.rs"
++required-features = ["typed-state"]
+diff --git a/broadway-and-wall/engine-rs/src/bin/farstudy.rs b/broadway-and-wall/engine-rs/src/bin/farstudy.rs
+new file mode 100644
+index 000000000..0faa956d9
+--- /dev/null
++++ b/broadway-and-wall/engine-rs/src/bin/farstudy.rs
+@@ -0,0 +1,229 @@
++use engine_rs::land::{self, value::{self as v, sw}, Ctx};
++use engine_rs::month::{self, land as ml, lots, mark, value::LandPx};
++use engine_rs::state::{types::*, JsMap};
++use std::collections::{HashMap, HashSet};
++const U: [&str; 5] = ["office", "retail", "multifamily", "industrial", "mixed"];
++fn q(a: &[f64], p: f64) -> f64 { let mut b: Vec<f64> = a.iter().copied().filter(|x| x.is_finite()).collect(); if b.is_empty() { return f64::NAN; } b.sort_by(|x, y| x.partial_cmp(y).unwrap()); b[((b.len() - 1) as f64 * p).round() as usize] }
++fn load(dir: &str) { let rd = |x: &str| std::fs::read_to_string(format!("{dir}.{x}.json")).unwrap_or_else(|e| panic!("{dir}.{x}: {e}"));
++    let n = engine_rs::creation::load::normalize_parcels(&rd("parcels")).unwrap();
++    // normalizeParcels answers the fixes or the table: take whichever parses as a table
++    let raw = rd("parcels");
++    if engine_rs::state::load_parcels(&n).map_or(true, |k| k < 50) { engine_rs::state::load_parcels(&raw).unwrap(); }
++    engine_rs::state::load_adjacency(&rd("adj")).unwrap(); }
++fn open(dir: &str, seed: f64) -> GameState {
++    let n = engine_rs::state::PARCELS.with(|p| p.borrow().as_ref().unwrap().len());
++    let size = dir.rsplit('/').next().unwrap().split('-').next().unwrap().to_string();
++    let w = serde_json::json!({ "citySize": size, "cityLots": n });
++    let mut s = engine_rs::creation::new_game(seed, 2.5e6, None, Some(&w), true).unwrap();
++    engine_rs::creation::first_listings(&mut s).unwrap(); s.monthReserve = None; s
++}
++#[derive(Clone)]
++struct Cause { name: &'static str }
++/// profit $/lot sf of `u` at `fl` floors under the switches set now
++fn profit(r: &land::market::Rec, cx: &Ctx, u: usize, fl: f64) -> f64 {
++    let mut r = r.clone(); r.far_comm = 999.0; r.far_res = 999.0;
++    let s = land::Scheme { use_: u, floors: fl, coverage: v::MAX_COVERAGE[u], envelope_far: 999.0, product: None, cost_mult: r.ground, lead_m: v::PLAN_LEAD_M };
++    match land::pro_forma(&r, cx, &s) { Some(pf) if pf.exit_yield_pct > 0.0 && (pf.floors - fl).abs() < 0.5 => (pf.stab_noi / (pf.exit_yield_pct / 100.0) / (1.0 + v::DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate) / r.lot_area, _ => f64::NEG_INFINITY }
++}
++/// what stops the best scheme (u, f) going higher
++fn cause(r: &land::market::Rec, cx: &Ctx, u: usize, f: f64) -> Cause {
++    let far0 = r.far_comm.max(r.far_res).max(2.0) * v::envelope_realisation(r);
++    let far = far0.min(v::physical_max_floors(r.lot_area * 0.62, r.lot_front, r.lot_depth) * v::MAX_COVERAGE[u]);
++    let top = (far / v::MAX_COVERAGE[u]).round().max(1.0);
++    if !sw::on(sw::CAP) && f >= top - 0.5 {
++        // is it the envelope or the profit? one more floor with no envelope
++        let plate = r.lot_area * 0.62; let nb = v::plate_narrow_ft(plate, r.lot_front, r.lot_depth);
++        let (sl, co) = ((v::MAX_SLENDERNESS / v::FLOOR_HEIGHT_FT * nb).floor(), (1.0 + (plate - 400.0) / 135.0).floor());
++        let phys = sl.min(co).min(90.0);
++        if !sw::on(sw::FAR) && far0 < phys * v::MAX_COVERAGE[u] - 1e-6 { return Cause { name: "legal FAR" }; }
++        return Cause { name: if phys == 90.0 { "cap 90" } else if sl <= co { "cap 12:1" } else { "cap core rule" } };
++    }
++    let f1 = (f * 1.1).ceil().max(f + 1.0);
++    let set = |f0: f64, m: u32| sw::FREEZE.with(|x| x.set((f0, m)));
++    let was = sw::get(); if !sw::on(sw::CAP) { sw::set(was | sw::CAP); } // read past the envelope, costs as they are
++    let base = profit(r, cx, u, f1);
++    let mut b = ("?", f64::NEG_INFINITY);
++    for (n, m) in [("cost", sw::COST), ("slenderness", sw::SLEN), ("core", sw::CORE), ("time", sw::TIME), ("demand (lease-up)", sw::LEASE), ("contractor size", sw::TENDER)] {
++        set(f, m); let g = profit(r, cx, u, f1) - base; set(0.0, 0);
++        if g > b.1 { b = (n, g); }
++    }
++    sw::set(was);
++    Cause { name: b.0 }
++}
++fn count(v: &[&'static str]) -> String { let mut m: HashMap<&str, usize> = HashMap::new(); for x in v { *m.entry(x).or_default() += 1; } let mut k: Vec<_> = m.into_iter().collect(); k.sort_by(|a, b| b.1.cmp(&a.1)); k.iter().map(|(a, b)| format!("{a} {b}")).collect::<Vec<_>>().join(", ") }
++
++fn price_all(dir: &str, s: &GameState, label: &str, variants: &[(&str, u32)], rent: f64) {
++    let mut mk = ml::market_of(&s.econ).expect("market");
++    if rent != 1.0 { let k = rent; let sc = |d: &mut land::market::PerClass<f64>| { d.office = d.office.map(|x| x * k); d.retail = d.retail.map(|x| x * k); d.multifamily = d.multifamily.map(|x| x * k); d.industrial = d.industrial.map(|x| x * k); };
++        sc(&mut mk.rentIdx); if let Some(d) = mk.effRentIdx.as_mut() { sc(d); } if let Some(d) = mk.rentExp.as_mut() { sc(d); } }
++    println!("\n=== {dir} {label} month {} rents x{rent} costIdx {:.3} landIdx {:.2} seedW {:?}", s.month.0, mk.costIdx, mk.landIdx, mk.landSeedW);
++    let mut base: Vec<f64> = vec![];
++    // lots: rec, demand, legal far, landmark
++    struct L { rec: ParcelRecord, a: f64, d: f64, far: f64, mark: bool, dist: f64, land: bool }
++    let was = sw::get();
++    let mut ls: Vec<L> = vec![];
++    lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p);
++        for (b, _) in p.0.iter() { let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue }; if !(rec.lotArea.0 > 0.0) { continue; }
++            let mark = s.landmarks.as_ref().is_some_and(|l| l.get(b).is_some());
++            ls.push(L { a: rec.lotArea.0, d: rec.demandScore.0, far: rec.farMaxComm.0.max(rec.farMaxRes.0), mark, dist: 0.0, land: rec.class == AssetClass::Land, rec }); } });
++    // the centre: the demand-weighted middle of the ten most wanted lots
++    let mut o: Vec<usize> = (0..ls.len()).collect(); o.sort_by(|a, b| ls[*b].d.partial_cmp(&ls[*a].d).unwrap());
++    let (cx0, cy0) = { let t = &o[..10]; (t.iter().map(|i| ls[*i].rec.centroid.0 .0).sum::<f64>() / 10.0, t.iter().map(|i| ls[*i].rec.centroid.1 .0).sum::<f64>() / 10.0) };
++    for l in ls.iter_mut() { l.dist = ((l.rec.centroid.0 .0 - cx0).powi(2) + (l.rec.centroid.1 .0 - cy0).powi(2)).sqrt(); }
++    let dmax = ls.iter().map(|l| l.dist).fold(0.0, f64::max); let kd = if dmax < 10.0 { 111_000.0 } else { 1.0 };
++    let mut rank = vec![0.0; ls.len()]; { let mut o2: Vec<usize> = (0..ls.len()).collect(); o2.sort_by(|a, b| ls[*a].dist.partial_cmp(&ls[*b].dist).unwrap()); for (k, i) in o2.iter().enumerate() { rank[*i] = k as f64 / ls.len() as f64; } }
++    let mut free: HashMap<&str, Vec<f64>> = HashMap::new(); // unconstrained best heights, by cost regime
++    for (name, bits) in variants {
++        sw::set(*bits); let t0 = std::time::Instant::now();
++        let cx = Ctx::new(&mk);
++        let (mut psf, mut inc, mut sal, mut tex, mut fl, mut gsf, mut us, mut ws, mut bfar) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
++        let mut recs = vec![];
++        for l in &ls {
++            let mut rr = l.rec.clone();
++            if bits & sw::FAR != 0 && !l.mark { rr.farMaxComm.0 = 999.0; rr.farMaxRes.0 = 999.0; }
++            let r = ml::rec_of(&rr, &s.econ).unwrap();
++            let w = land::land_read_whole(&r, &cx); let sc = land::residual_scheme(&r, &cx);
++            psf.push(w.psf); inc.push(w.income); sal.push(w.sales); tex.push(w.texture); ws.push(w.winner);
++            fl.push(sc.as_ref().map_or(0.0, |x| x.floors)); gsf.push(sc.as_ref().map_or(0.0, |x| x.usable * r.lot_area)); bfar.push(sc.as_ref().map_or(0.0, |x| x.usable)); us.push(sc.as_ref().map_or(9, |x| if x.product.is_some() { 8 } else { x.use_ })); recs.push(r);
++        }
++        let el = t0.elapsed().as_secs_f64();
++        let tot: f64 = psf.iter().zip(&ls).map(|(p, l)| p * l.a).sum();
++        if base.is_empty() { base = psf.clone(); }
++        let pay: Vec<usize> = (0..ls.len()).filter(|i| fl[*i] > 0.0).collect();
++        let pf: Vec<f64> = pay.iter().map(|i| fl[*i]).collect();
++        let ratio: Vec<f64> = psf.iter().zip(&base).filter(|x| *x.1 > 0.0).map(|(a, b)| a / b).collect();
++        let intot: f64 = inc.iter().zip(&ls).map(|(p, l)| p * l.a).sum(); let txt: f64 = tex.iter().zip(&ls).map(|(p, l)| p * l.a).sum();
++        println!("{name:22} [income ${:.0}M seed ${:.0}M] land ${:.0}M ({:+.1}%) psf p50/p90/max {:.0}/{:.0}/{:.0} | lot change p10/50/90 {:.2}/{:.2}/{:.2} | pays on {} of {} lots; best floors p50/p90/p99/max {:.0}/{:.0}/{:.0}/{:.0} n20+ {} n40+ {} n60+ {} n90+ {} gsf max {:.0}k | {el:.1}s",
++            intot / 1e6, txt / 1e6, tot / 1e6, 100.0 * (tot / base.iter().zip(&ls).map(|(p, l)| p * l.a).sum::<f64>() - 1.0), q(&psf, 0.5), q(&psf, 0.9), q(&psf, 1.0), q(&ratio, 0.1), q(&ratio, 0.5), q(&ratio, 0.9), pay.len(), ls.len(), q(&pf, 0.5), q(&pf, 0.9), q(&pf, 0.99), q(&pf, 1.0),
++            pf.iter().filter(|x| **x >= 20.0).count(), pf.iter().filter(|x| **x >= 40.0).count(), pf.iter().filter(|x| **x >= 60.0).count(), pf.iter().filter(|x| **x >= 89.0).count(), q(&gsf, 1.0) / 1e3);
++        { let mut h: std::collections::BTreeMap<(usize, i64), (usize, f64)> = Default::default();
++          for i in 0..ls.len() { if fl[i] > 0.0 { let e = h.entry((us[i], fl[i] as i64)).or_default(); e.0 += 1; e.1 += gsf[i]; } }
++          let mut c: std::collections::BTreeMap<usize, (usize, f64)> = Default::default(); for ((u, _), v) in &h { let e = c.entry(*u).or_default(); e.0 += v.0; e.1 += v.1; }
++          let mut o3 = 0; let mut o7 = 0; let mut fn_ = 0; for ((u, f), v) in &h { if *u == 2 { fn_ += v.0; if *f == 3 { o3 += v.0 } if *f == 7 { o7 += v.0 } } }
++          println!("    HIST flats {fn_}: at 3 floors {o3}, at 7 floors {o7}; best-scheme sf by use {} ; stock {} ; queue present {}", c.iter().map(|(u, v)| format!("{}: {} lots {:.1}M sf", if *u < 4 { U[*u] } else { "other" }, v.0, v.1 / 1e6)).collect::<Vec<_>>().join(", "), U[..4].iter().map(|k| format!("{k} {:.1}M", s.econ.stock.get(k).map_or(0.0, |v| v.0) / 1e6)).collect::<Vec<_>>().join(", "), mk.landQueue.is_some());
++          let held: f64 = 0.0; let _ = held; println!("    RAW income {:.1} seed {:.1}", intot / 1e6, txt / 1e6); }
++        if std::env::var("BANDS").is_ok() {
++            for (bn, lo, hi) in [("nearest 5%", 0.0, 0.05), ("5-20%", 0.05, 0.2), ("20-50%", 0.2, 0.5), ("outer 50%", 0.5, 1.01)] {
++                let ix: Vec<usize> = (0..ls.len()).filter(|i| rank[*i] >= lo && rank[*i] < hi).collect();
++                let pp: Vec<f64> = ix.iter().map(|i| psf[*i]).collect(); let ff: Vec<f64> = ix.iter().filter(|i| fl[**i] > 0.0).map(|i| fl[*i]).collect();
++                println!("    {bn:11} (to {:.0} m) land ${:.1}M psf p50/p90 {:.0}/{:.0} best floors p50/p90/max {:.0}/{:.0}/{:.0}", ix.iter().map(|i| ls[*i].dist).fold(0.0, f64::max) * kd, ix.iter().map(|i| psf[*i] * ls[*i].a).sum::<f64>() / 1e6, q(&pp, 0.5), q(&pp, 0.9), q(&ff, 0.5), q(&ff, 0.9), q(&ff, 1.0));
++            }
++            let tall: Vec<usize> = pay.iter().copied().filter(|i| fl[*i] >= 8.0 && us[*i] < 4).collect();
++            let cs: Vec<&'static str> = tall.iter().map(|i| cause(&recs[*i], &cx, us[*i], fl[*i]).name).collect();
++            let t20: Vec<usize> = tall.iter().copied().filter(|i| fl[*i] >= 20.0).collect();
++            println!("    stops at 8+ floors ({}): {}", tall.len(), count(&cs));
++            println!("    stops at 20+ floors ({}): {}", t20.len(), count(&t20.iter().map(|i| cause(&recs[*i], &cx, us[*i], fl[*i]).name).collect::<Vec<_>>()));
++            println!("    best use counts: {}", count(&us.iter().map(|u| match u { 0 => "office", 1 => "shops", 2 => "flats", 3 => "sheds", 8 => "product", _ => "nothing pays" }).collect::<Vec<_>>()));
++            // two answers: the residual (income) against district sales, the seed and the price
++            let spread = |a: &[f64], b: &[f64]| { let x: Vec<f64> = a.iter().zip(b).filter(|(x, y)| **x > 0.0 && **y > 0.0).map(|(x, y)| x / y).collect(); format!("n {} p10/50/90 {:.2}/{:.2}/{:.2} max {:.1}", x.len(), q(&x, 0.1), q(&x, 0.5), q(&x, 0.9), q(&x, 1.0)) };
++            println!("    income/seed {} | income/sales {} | price/income {}", spread(&inc, &tex), spread(&inc, &sal), spread(&psf, &inc));
++            println!("    carried by: {}", count(&ws.iter().map(|w| ["builder", "holder", "sales", "seed"][*w as usize]).collect::<Vec<_>>()));
++        }
++        free.insert(name, bfar.clone());
++        // does the legal FAR bind? the best scheme found with no FAR, against today's legal allowance
++        if bits & sw::FAR != 0 && bits & sw::LADDER != 0 {
++            let legal: Vec<f64> = ls.iter().map(|l| l.far.max(2.0)).collect();
++            let over: Vec<usize> = pay.iter().copied().filter(|i| bfar[*i] > legal[*i] * 1.005).collect();
++            let vac = over.iter().filter(|i| ls[**i].land).count();
++            println!("    FAR BINDS (best scheme without FAR is over the legal allowance): {} of {} lots = {:.1}%; of lots where building pays {:.1}%; {} are open land; by how much p50/p90 {:.2}x/{:.2}x", over.len(), ls.len(), 100.0 * over.len() as f64 / ls.len() as f64, 100.0 * over.len() as f64 / pay.len().max(1) as f64, vac, q(&over.iter().map(|i| bfar[*i] / legal[*i]).collect::<Vec<_>>(), 0.5), q(&over.iter().map(|i| bfar[*i] / legal[*i]).collect::<Vec<_>>(), 0.9));
++        }
++    }
++    sw::set(was);
++}
++fn occ_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<(f64, f64, String)> {
++    let mut snap = lots::TownSnap::new(s, p); let rec = lots::resolve_rec(p, s, &mut snap, bbl)?; if !(rec.bldgArea.0 > 0.0) { return None; }
++    let mk = ml::market_of(&s.econ); let lp = LandPx::new(&s.econ, mk.as_ref());
++    let r = s.rivals.iter().find(|r| r.bbls.iter().any(|b| b == bbl)); let owner = r.map_or("none".to_string(), |r| r.name.clone());
++    let m = mark::mark_asset(s, &lp, r.unwrap_or(&s.rivals[0]), &rec, false); Some((m.occ.unwrap_or(f64::NAN), rec.bldgArea.0, owner))
++}
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    match a[1].as_str() {
++        "static" => { // static <towns..>: one opening under today's rules, every variant priced on it
++            for d in &a[2..] { sw::set(0); load(d); let s = open(d, 777.0);
++                let f = |b: u32| b | sw::FAR;
++                let vs: Vec<(&str, u32)> = vec![("A today", 0), ("B no FAR", f(0)), ("Q plan", sw::C | sw::RENTF | sw::RO33 | sw::RENTALL), ("Q office .45", sw::C | sw::RENTF | sw::RO33 | sw::RENTALL | sw::HICOST), ("Q flats .42", sw::C | sw::RENTF | sw::RO33 | sw::RENTALL | sw::FL42), ("Q both A&M", sw::C | sw::RENTF | sw::RO33 | sw::RENTALL | sw::FL42 | sw::HICOST), ("Q no floor rent", sw::C)];
++                for k in std::env::var("RENTS").unwrap_or("1".into()).split(',') { price_all(d, &s, "opening", &vs, k.parse().unwrap()); }
++            } }
++        "curve" => { // one use's profit by height on the best big lots
++            let d = &a[2]; sw::set(0); load(d); let s = open(d, 777.0); let mk = ml::market_of(&s.econ).unwrap();
++            lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(&s, p);
++                let mut c: Vec<_> = p.0.iter().filter_map(|(b, _)| lots::resolve_rec(p, &s, &mut snap, b)).collect(); c.sort_by(|a, b| b.demandScore.0.partial_cmp(&a.demandScore.0).unwrap());
++                for (lo, hi) in [(2000.0, 3000.0), (9000.0, 12000.0), (20000.0, 45000.0)] { let Some(rec) = c.iter().find(|r| r.lotArea.0 >= lo && r.lotArea.0 <= hi) else { continue };
++                    for u in [0usize, 2] { for (n, b) in [("A costs", sw::CAP | sw::FAR), ("C costs", sw::C)] { sw::set(b); let mut r = ml::rec_of(rec, &s.econ).unwrap(); r.far_comm = 999.0; r.far_res = 999.0; let cx = Ctx::new(&mk);
++                        let l: Vec<String> = [2.0, 4.0, 8.0, 14.0, 20.0, 30.0, 40.0, 60.0, 80.0, 100.0].iter().map(|f| format!("{f}:{:.0}", profit(&r, &cx, u, *f))).collect();
++                        println!("{} {:.0} sf {:.0}x{:.0} demand {:.0} {} {n}: {}", rec.bbl, r.lot_area, r.lot_front, r.lot_depth, r.demand, U[u], l.join(" ")); } } } });
++        }
++        "play" => { // play <town> <seed> <months> <out.json>
++            let (d, seed, n) = (&a[2], a[3].parse::<f64>().unwrap(), a[4].parse::<usize>().unwrap());
++            load(d); let t0 = std::time::Instant::now(); let s = open(d, seed); let open_s = t0.elapsed().as_secs_f64();
++            // buildings on hand whose rentable share the study's core changes
++            engine_rs::month::hold_state(s);
++            let mut rows: Vec<serde_json::Value> = vec![]; let mut jobs: HashMap<(String, i64), serde_json::Value> = HashMap::new(); let mut plans: HashMap<(String, i64), serde_json::Value> = HashMap::new();
++            let mut live: HashSet<(String, i64)> = HashSet::new(); let mut watch: Vec<(String, i64, i64)> = vec![]; let mut done: Vec<serde_json::Value> = vec![];
++            for i in 0..=n {
++                if i > 0 { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!r.starts_with("error"), "month {i}: {r}"); }
++                month::with_held(|s| { lots::with_parcels(|p| {
++                    let m = s.month.0 as i64; let e = &s.econ; let phase = serde_json::to_value(&e.phase).unwrap();
++                    let mk = ml::market_of(e).unwrap(); let cx = Ctx::new(&mk);
++                    let mut snap = lots::TownSnap::new(s, p);
++                    let mut why = |bbl: &str, use_: &str, fl: f64| -> serde_json::Value {
++                        let Some(mut rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { return serde_json::Value::Null }; rec.class = AssetClass::Land;
++                        let Some(r) = ml::rec_of(&rec, e) else { return serde_json::Value::Null };
++                        let u = match use_ { "office" => 0, "multifamily" | "mixed" => 2, _ => return serde_json::json!({ "lot": r.lot_area, "demand": r.demand }) };
++                        let best = land::best_height(&r, &mk, u); let c = cause(&r, &cx, u, fl).name;
++                        serde_json::json!({ "lot": r.lot_area, "demand": r.demand, "kernelBest": best, "stops": c, "slender": fl * 12.5 / v::plate_narrow_ft(r.lot_area * v::MAX_COVERAGE[u], r.lot_front, r.lot_depth), "ratio": sw::on(sw::CORE).then(|| v::rentable_ratio_c(r.lot_area * v::MAX_COVERAGE[u], fl, if u == 2 { 1.0 } else { 0.0 })) })
++                    };
++                    for pl in s.cityPlans.iter().flatten() { let k = (pl.bbl.clone(), pl.decidedM.0 as i64); if plans.contains_key(&k) { continue; }
++                        plans.insert(k, serde_json::json!({ "bbl": pl.bbl, "use": pl.r#use, "floors": pl.floors.0, "sf": pl.sf.map(|v| v.0), "m": pl.decidedM.0, "phase": phase, "opening": i == 0 })); }
++                    let mut now: HashSet<(String, i64)> = HashSet::new();
++                    for j in s.cityJobs.iter().flatten() { let k = (j.bbl.clone(), j.startM.0 as i64); now.insert(k.clone()); if jobs.contains_key(&k) { continue; }
++                        let ui = U.iter().position(|x| *x == j.r#use).unwrap_or(4); let st = if ui < 4 { e.stock.get(U[ui]).map_or(f64::NAN, |v| v.0) } else { U[..3].iter().map(|x| e.stock.get(x).map_or(0.0, |v| v.0)).sum() };
++                        let w = if j.sf.0 >= 60_000.0 { why(&j.bbl, &j.r#use, j.floors.0) } else { serde_json::Value::Null };
++                        let firm = j.firmId.as_ref().and_then(|f| s.rivals.iter().find(|r| r.id == *f));
++                        jobs.insert(k, serde_json::json!({ "bbl": j.bbl, "use": j.r#use, "sf": j.sf.0, "floors": j.floors.0, "startM": j.startM.0, "deliverM": j.deliverM.0, "cost": j.cost.map(|v| v.0), "loan": j.commitment.map(|v| v.0), "phase": phase, "opening": i == 0, "shareOfStock": j.sf.0 / st, "why": w, "firmCash": firm.map(|r| r.cash.0), "firm": firm.map(|r| r.name.clone()) })); }
++                    for k in live.difference(&now) { let b = s.built.get(&k.0); let j = jobs.get_mut(k).unwrap();
++                        let ok = b.is_some_and(|b| (b.bldgArea.0 - j["sf"].as_f64().unwrap()).abs() < 1.0); j["ended"] = serde_json::json!(m); j["delivered"] = serde_json::json!(ok);
++                        if ok { watch.push((k.0.clone(), k.1, m)); } }
++                    live = now;
++                    watch.retain(|(b, st, dm)| { if m - dm == 24 { let o = occ_of(s, p, b); let j = jobs.get_mut(&(b.clone(), *st)).unwrap(); j["occ24"] = serde_json::json!(o.as_ref().map(|x| x.0)); j["owner24"] = serde_json::json!(o.map(|x| x.2)); false } else { true } });
++                    let g = |m: &JsMap<engine_rs::state::JsNum>| U[..4].iter().map(|u| m.get(u).map_or(f64::NAN, |v| v.0)).collect::<Vec<_>>();
++                    let mut row = serde_json::json!({ "m": m, "phase": phase, "cost": e.costIdx.0, "landIdx": e.landIdx.0, "landMkt": e.landMkt.map(|v| v.0), "vac": g(&e.cityVac), "rent": g(&e.rentIdx), "eff": e.effRentIdx.as_ref().map(|x| g(x)), "stock": g(&e.stock), "occupied": g(&e.occupied), "firms": s.rivals.len(), "failed": s.rivals.iter().filter(|r| r.failedM.is_some()).count(), "jobs": s.cityJobs.as_ref().map_or(0, |j| j.len()), "plans": s.cityPlans.as_ref().map_or(0, |j| j.len()), "infill": e.infillShare.map(|v| v.0), "over": s.gameOver.val().is_some(), "cash": s.cash.0 });
++                    if i % 12 == 0 { // the land, lot by lot
++                        let lp = LandPx::new(e, Some(&mk)); let mut snap = lots::TownSnap::new(s, p); let (mut tot, mut psf, mut tall, mut r_is, mut assess, mut n_as) = (0.0, vec![], 0.0f64, vec![], vec![], 0usize); let mut fls = vec![]; let mut shallow = 0; let mut inct = 0.0;
++                        for (b, _) in p.0.iter() { let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue }; if !(rec.lotArea.0 > 0.0) { continue; }
++                            let x = lp.psf(&rec); if x.is_finite() { tot += x * rec.lotArea.0; psf.push(x); }
++                            if rec.bldgArea.0 > 0.0 { tall = tall.max(rec.floors.0); fls.push(rec.floors.0); if rec.floors.0 >= 5.0 { shallow += 1; } }
++                            if let Some(r) = ml::rec_of(&rec, e) { let w = land::land_read_whole(&r, &cx); inct += w.income * r.lot_area; if w.income > 0.0 && w.sales > 0.0 { r_is.push(w.income / w.sales); } }
++                            if rec.bldgArea.0 > 0.0 { if let Some(av) = e.assessRoll.as_ref().and_then(|r| r.get(b)) { if x > 0.0 { let k = av.0 / (x * rec.lotArea.0); assess.push(k); if k < 1.0 { n_as += 1; } } } } }
++                        // dirt sold in the last year against today's price of the same lot
++                        let mut sold = vec![]; for c in s.comps.iter().flatten() { if c.sf.0 != 0.0 || s.month.0 - c.m.0 > 12.0 || !(c.price.0 > 0.0) { continue; } if let Some(rec) = lots::resolve_rec(p, s, &mut snap, &c.bbl) { if rec.lotArea.0 > 0.0 { let x = lp.psf(&rec); if x > 0.0 { sold.push(c.price.0 / rec.lotArea.0 / x); } } } }
++                        row["land"] = serde_json::json!({ "total": tot, "income": inct, "p50": q(&psf, 0.5), "p90": q(&psf, 0.9), "p99": q(&psf, 0.99), "max": q(&psf, 1.0), "tallest": tall, "n10": fls.iter().filter(|x| **x >= 10.0).count(), "n20": fls.iter().filter(|x| **x >= 20.0).count(), "bldgs": fls.len(), "bldgs5": shallow,
++                            "incOverSales": [q(&r_is, 0.1), q(&r_is, 0.5), q(&r_is, 0.9)], "nSales": r_is.len(), "soldOverPrice": [q(&sold, 0.1), q(&sold, 0.5), q(&sold, 0.9)], "nSold": sold.len(), "assessOverLand": [q(&assess, 0.02), q(&assess, 0.1), q(&assess, 0.5)], "assessBelowLand": n_as, "nAssess": assess.len() });
++                    }
++                    rows.push(row);
++                }); Ok::<(), String>(()) }).unwrap();
++            }
++            done.extend(jobs.into_values());
++            let out = serde_json::json!({ "town": d, "seed": seed, "sw": sw::get(), "openS": open_s, "wallS": t0.elapsed().as_secs_f64(), "rows": rows, "jobs": done, "plans": plans.into_values().collect::<Vec<_>>() });
++            std::fs::write(&a[5], serde_json::to_string(&out).unwrap()).unwrap();
++            println!("{d} seed {seed} sw {} {n} months in {:.0} s", sw::get(), t0.elapsed().as_secs_f64());
++        }
++        "probe" => { // probe <town> <seed> <month> <bbl> <use 0|2> <until>
++            let (d, seed, at, bbl, u, until) = (&a[2], a[3].parse::<f64>().unwrap(), a[4].parse::<usize>().unwrap(), a[5].clone(), a[6].parse::<usize>().unwrap(), a[7].parse::<usize>().unwrap());
++            load(d); let s = open(d, seed); engine_rs::month::hold_state(s); let was = sw::get();
++            for i in 1..=until { let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!r.starts_with("error"), "{r}");
++                month::with_held(|s| { lots::with_parcels(|p| { let e = &s.econ;
++                    if i == at { let mk = ml::market_of(e).unwrap(); let mut snap = lots::TownSnap::new(s, p); let mut rec = lots::resolve_rec(p, s, &mut snap, &bbl).unwrap(); rec.class = AssetClass::Land;
++                        println!("month {i} {bbl} lot {:.0} {:?}x{:?} demand {:.0} vac {:?} rent {:?} cost {:.3} stock {:?}", rec.lotArea.0, rec.lotFront, rec.lotDepth, rec.demandScore.0, e.cityVac.get(U[u]).map(|v| v.0), e.rentIdx.get(U[u]).map(|v| v.0), e.costIdx.0, e.stock.get(U[u]).map(|v| v.0));
++                        for (n, b) in [("today's costs, no caps", sw::FAR | sw::CAP | sw::LADDER), ("C", sw::C), ("C office 0.45", sw::C | sw::HICOST), ("C flats 0.42", sw::C | sw::FL42)] { sw::set(b); let mut r = ml::rec_of(&rec, e).unwrap(); r.far_comm = 999.0; r.far_res = 999.0; let cx = Ctx::new(&mk);
++                            println!(" {n}: best height {} ", land::best_height(&r, &mk, u));
++                            for f in [4.0, 8.0, 14.0, 20.0, 27.0, 33.0, 38.0, 43.0, 50.0, 60.0, 80.0] { let sc = land::Scheme { use_: u, floors: f, coverage: v::MAX_COVERAGE[u], envelope_far: 999.0, product: None, cost_mult: r.ground, lead_m: v::PLAN_LEAD_M };
++                                if let Some(pf) = land::pro_forma(&r, &cx, &sc) { println!("   {f:>3} fl {:>6.0}k sf let {:.2} value ${:.0}/sf hard ${:.0}/sf nonland ${:.0}/sf lease-up lost ${:.0}/sf ({:.0} m) build {:.0} m ltc {:.2} by {} land ${:.0}/lot sf  why {}", pf.gsf / 1e3, pf.rentable / pf.gsf, pf.stab_noi / (pf.exit_yield_pct / 100.0) / pf.gsf, pf.hard_cost / pf.gsf, pf.non_land_basis / pf.gsf, pf.lease_up_forgone / pf.gsf, pf.lease_up_tau_m, pf.months, pf.ltc, pf.ltc_sized_by, profit(&r, &cx, u, f), cause(&r, &cx, u, f).name); } } }
++                        sw::set(was); }
++                    if i > at && i % 6 == 0 { println!("month {i} occupancy {:?} | town vacancy {:.3} rent {:.1} cost {:.3}", occ_of(s, p, &bbl), e.cityVac.get(U[u]).map_or(0.0, |v| v.0), e.rentIdx.get(U[u]).map_or(0.0, |v| v.0), e.costIdx.0); }
++                }); Ok::<(), String>(()) }).unwrap(); }
++        }
++        _ => panic!("static | curve | play | probe"),
++    }
++}
+diff --git a/broadway-and-wall/engine-rs/src/creation/pipeline_open.rs b/broadway-and-wall/engine-rs/src/creation/pipeline_open.rs
+index 922f986b5..829d018cb 100644
+--- a/broadway-and-wall/engine-rs/src/creation/pipeline_open.rs
++++ b/broadway-and-wall/engine-rs/src/creation/pipeline_open.rs
+@@ -123,7 +123,7 @@ fn break_backdated(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &
+     s.month = JsNum(start_m);
+     let name = s.rivals[fi].name.clone();
+     crate::month::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
+-    let by_use = crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec(sf, floors), &prog);
++    let by_use = crate::month::supply::programme_sf(crate::month::supply::rentable_from_spec_mix(sf, floors, &prog), &prog);
+     crate::month::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
+     let ji = s.cityJobs.as_ref().unwrap().iter().position(|j| j.bbl == bbl).unwrap();
+     let job = &mut s.cityJobs.as_mut().unwrap()[ji];
+diff --git a/broadway-and-wall/engine-rs/src/land/mod.rs b/broadway-and-wall/engine-rs/src/land/mod.rs
+index 6e04646d7..e29d81bdd 100644
+--- a/broadway-and-wall/engine-rs/src/land/mod.rs
++++ b/broadway-and-wall/engine-rs/src/land/mod.rs
+@@ -199,6 +199,10 @@ fn cap_retail(mix: Mix, floors: f64) -> Mix {
+     out
+ }
+ 
++/// SCRATCH: each use's best height as the residual finds it (the ladder the month's own searches walk to).
++pub fn best_height(r: &Rec, m: &Market, u: usize) -> f64 {
++    residual_scheme(r, &Ctx::new(m)).and_then(|s| s.all.iter().find(|x| x.0 == u).and_then(|x| x.2.as_ref().map(|y| y.floors))).unwrap_or(4.0)
++}
+ /// maxFloorsFor (proforma.ts)
+ pub fn max_floors_for(r: &Rec, coverage: f64, u: usize) -> f64 {
+     let far = max(max(r.far_comm, r.far_res), 2.0);
+@@ -230,7 +234,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
+         Some(s) => s.coverage,
+         None if d.shell => max(0.08, min(0.9, o.coverage)),
+         // (maxCoverageFor: a mixed programme's is the tightest of its uses')
+-        None => max(MIN_COVERAGE, min(if o.use_ == MIXED { raw.iter().filter(|(_, v)| *v > 0.0).fold(1.0, |c, (k, _)| min(c, MAX_COVERAGE[k])) } else { min(1.0, MAX_COVERAGE[o.use_]) }, o.coverage)),
++        None => max(if value::sw::on(value::sw::COVS) { 0.08 } else { MIN_COVERAGE }, min(if o.use_ == MIXED { raw.iter().filter(|(_, v)| *v > 0.0).fold(1.0, |c, (k, _)| min(c, MAX_COVERAGE[k])) } else if value::sw::on(value::sw::NOCOV) && (o.use_ == OFFICE || o.use_ == MULTIFAMILY) { 1.0 } else { min(1.0, MAX_COVERAGE[o.use_]) }, o.coverage)),
+     };
+     let retail_only = raw.iter().all(|(k, v)| k == RETAIL || v == 0.0 || v.is_nan());
+     let fl = if site.is_some() { 1.0 } else { max(1.0, min(round(o.floors), max_floors_for(r, cov, if retail_only { RETAIL } else { o.use_ }))) };
+@@ -243,12 +247,14 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
+     let envelope = r.lot_area * o.envelope_far;
+     if let Some(s) = &site { if s.gsf > envelope + 1.0 { return None; } }
+     let gsf = match &site { Some(s) => s.gsf, None => round(min(r.lot_area * cov * fl * form_kept, envelope) / 100.0) * 100.0 };
+-    let rentable = round((gsf * rentable_ratio(plate, fl)) / 100.0) * 100.0;
+-    if rentable < 2000.0 { return None; }
+-
+     let mix = if prod.is_some() { raw } else {
+         match d.ground_retail { Some(false) => cap_retail(raw, fl), on => cap_retail(with_street_retail(raw, fl, r, m, on == Some(true)), fl) }
+     };
++    let ratio = if value::sw::on(value::sw::CORE) { value::rentable_ratio_c(plate, fl, value::flats_share(&mix)) } else { rentable_ratio(plate, fl) };
++    let rentable = round((gsf * ratio) / 100.0) * 100.0;
++    if rentable < 2000.0 { return None; }
++    // attribution only: the feet the lease-up is read at (the scheme's own, unless frozen)
++    let lease_sf = value::sw::scale(rentable, fl, value::sw::LEASE);
+     let pre_let = match prod { Some(p) => max(0.0, min(1.0, products::anchor_share(p))), None => 0.0 };
+     // `prod?.anchors.length ? undefined : custom?.bts`, held to the use's share of the building
+     let bts = match (&x.bts, prod) {
+@@ -259,11 +265,14 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
+     let bts_share = match &bts { Some(b) => max(0.0, min(1.0, b.sf / max(1.0, rentable))), None => pre_let };
+ 
+     let spec_k = x.spec_k.unwrap_or_else(|| 1.0 + 0.62 * (clamp01(spec) - 0.5));
+-    let bid_k = match d.bid_of.and_then(|f| f(gsf)) { Some(b) => b, None => expected_tender_ratio(m, gsf) };
++    let bid_k = match d.bid_of.and_then(|f| f(gsf)) { Some(b) => b, None => expected_tender_ratio(m, value::sw::scale(gsf, fl, value::sw::TENDER)) };
+     let cost_mult = o.cost_mult;
+     let hard_cost = match (&site, prod) {
+         (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult),
+-        _ => round(gsf * over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, fl)) * m.costIdx * bid_k * height_premium(fl)
++        _ if value::sw::on(value::sw::COST | value::sw::SLEN) => { let hc = value::sw::h(fl, value::sw::COST); let base = over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, hc) * if value::sw::on(value::sw::COST) { value::height_mult_c(u, hc) } else { height_premium(hc) });
++            let slen = if value::sw::on(value::sw::SLEN) { value::slender_cost_psf(plate, value::sw::h(fl, value::sw::SLEN), r.lot_front, r.lot_depth) } else { 0.0 };
++            round(gsf * (base + slen) * m.costIdx * bid_k * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))) }
++        _ => round(gsf * over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, value::sw::h(fl, value::sw::COST))) * m.costIdx * bid_k * height_premium(value::sw::h(fl, value::sw::COST))
+             * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
+     };
+     let soft_cost = round(hard_cost * SOFT_COST);
+@@ -288,13 +297,13 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
+     };
+     let schedule_class = dominant_of(&mix);
+     let build_m = BUILD_MONTHS[schedule_class];
+-    let height_share = max(0.0, min(1.0, (fl - 1.0) / 20.0));
+-    let months = match prod { Some(p) => products::build_months(p, gsf), None => round(build_m[0] + (build_m[1] - build_m[0]) * height_share) };
++    let height_share = max(0.0, min(1.0, (value::sw::h(fl, value::sw::TIME) - 1.0) / 20.0));
++    let months = match prod { Some(p) => products::build_months(p, gsf), None if value::sw::on(value::sw::TIME) => round(value::build_months_c(build_m, fl)), None => round(build_m[0] + (build_m[1] - build_m[0]) * height_share) };
+ 
+     let mut fwd_memo: [Option<f64>; 4] = [None; 4];
+     let mut fwd_of = |u: usize| -> f64 {
+         if let Some(v) = fwd_memo[u] { return v; }
+-        let fwd = forward_vacancy(m, u, rentable * mix.get(u).unwrap_or(0.0), o.lead_m + months, r.filed_own[u]);
++        let fwd = forward_vacancy(m, u, lease_sf * mix.get(u).unwrap_or(0.0), o.lead_m + months, r.filed_own[u]);
+         let v = if m.bands.as_ref().and_then(|d| d.get(u)).is_none() { fwd } else {
+             let tier = score_vac_of(m, u, overall_score(&built, m, u, open_idx));
+             let now = at(&m.cityVac, u).unwrap_or(OPENING_VAC[u]);
+@@ -303,7 +312,7 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
+         fwd_memo[u] = Some(v);
+         v
+     };
+-    let lease_up_clock = over_mix(&mix, |u| lease_up_months_of(m, u, rentable * mix.get(u).unwrap_or(0.0), pre_let, fwd_of(u)));
++    let lease_up_clock = over_mix(&mix, |u| lease_up_months_of(m, u, lease_sf * mix.get(u).unwrap_or(0.0), pre_let, fwd_of(u)));
+     let tau_m = max(1e-6, lease_up_clock);
+     let decay_m = crate::fmath::exp(-1.0 / tau_m);
+     let empty_months = (1.0 - clamp(pre_let, 0.0, 1.0)) / (1.0 - decay_m);
+@@ -316,7 +325,11 @@ pub fn pro_forma_ext(r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext) -> Option
+     let pre_reserve = hard_cost + soft_cost + demo + contingency;
+ 
+     let lender_occ = |u: usize| if u == MULTIFAMILY { min(stab_occ_of(u), 1.0 - LENDER_MIN_UW_VACANCY) } else { stab_occ_of(u) };
+-    let noi3 = dev_noi_triple(&built, m, &cx.uw, &cx.own, &mut |u| stab_occ_of(u), &mut |u| lender_occ(u), open_idx);
++    let mut noi3 = dev_noi_triple(&built, m, &cx.uw, &cx.own, &mut |u| stab_occ_of(u), &mut |u| lender_occ(u), open_idx);
++    if value::sw::on(value::sw::RENTF) && !value::sw::on(value::sw::RENTALL) && prod.is_none() {
++        let add = rentable * rent_psf0 * stab_occ0 * (over_mix(&mix, |u| value::floor_rent_mult(u, fl)) - 1.0) * (1.0 - MGMT_FEE);
++        noi3.uw += add; noi3.bank += add; noi3.spec += add;
++    }
+     let market_stab_noi = noi3.uw;
+     let mut stab_noi = market_stab_noi;
+     let mut market_share = 1.0;
+@@ -525,6 +538,46 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
+     };
+     for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] {
+         let far_use = if r.known { min(far, physical_max_floors(r.lot_area * 0.62, r.lot_front, r.lot_depth) * MAX_COVERAGE[u]) } else { far };
++        if value::sw::on(value::sw::LADDER) && (u == OFFICE || u == MULTIFAMILY) {
++            let cov_max = if value::sw::on(value::sw::NOCOV) { 1.0 } else { MAX_COVERAGE[u] };
++            let top = max(1.0, round(far_use / cov_max));
++            let mut done: Vec<(f64, f64)> = Vec::with_capacity(32);
++            let mut run = |fl: f64, done: &mut Vec<(f64, f64)>| -> f64 {
++                if let Some(x) = done.iter().find(|x| x.0 == fl) { return x.1; }
++                let c0 = min(far_use, fl * cov_max) / fl;
++                let ks: &[f64] = if value::sw::on(value::sw::COVS) { &[1.0, 0.85, 0.7, 0.55, 0.4, 0.28] } else { &[1.0] };
++                let mut v = f64::NEG_INFINITY;
++                for k in ks { let coverage = c0 * k;
++                let s = Scheme { use_: u, floors: fl, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M };
++                let pf = pro_forma(r, cx, &s);
++                seen(&s, pf.as_ref());
++                let x = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => {
++                    take(u, &pf, &mut best, &mut consider);
++                    (pf.stab_noi / (pf.exit_yield_pct / 100.0) / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate) / r.lot_area
++                } _ => f64::NEG_INFINITY };
++                if x > v { v = x; } }
++                done.push((fl, v)); v
++            };
++            let (mut bv, mut bf, mut down, mut fl) = (f64::NEG_INFINITY, 1.0, 0, 1.0f64);
++            // every floor to 8, then a fifth more each time, until three rungs in a row are worse than the best
++            while fl <= top && fl <= 400.0 {
++                let v = run(fl, &mut done);
++                if v > bv { bv = v; bf = fl; down = 0; } else { down += 1; }
++                if fl >= 10.0 && down >= 3 { break; }
++                if fl == top { break; }
++                fl = min(top, if fl < 8.0 { fl + 1.0 } else { max(fl + 1.0, round(fl * 1.2)) });
++            }
++            // then the floors between the rungs beside the best
++            if bf >= 8.0 {
++                let mut step = max(1.0, round(bf * 0.1));
++                loop {
++                    for c in [bf - step, bf + step] { if c >= 1.0 && c <= top { let v = run(c, &mut done); if v > bv { bv = v; bf = c; } } }
++                    if step <= 1.0 { break; }
++                    step = (step / 2.0).floor().max(1.0);
++                }
++            }
++            continue;
++        }
+         let choices = residual_floor_choices(u, far_use);
+         for (floors, coverage) in choices {
+             let s = Scheme { use_: u, floors, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M };
+diff --git a/broadway-and-wall/engine-rs/src/land/value.rs b/broadway-and-wall/engine-rs/src/land/value.rs
+index ec7be4ab7..96c9c1412 100644
+--- a/broadway-and-wall/engine-rs/src/land/value.rs
++++ b/broadway-and-wall/engine-rs/src/land/value.rs
+@@ -159,6 +159,91 @@ pub struct Loc { pub demand: f64, pub retail_draw: Option<f64> }
+ impl Rec { pub fn loc(&self) -> Loc { Loc { demand: self.demand, retail_draw: self.retail_draw } } }
+ impl Built { pub fn loc(&self) -> Loc { Loc { demand: self.demand, retail_draw: self.retail_draw } } }
+ 
++// ---- SCRATCH STUDY SWITCHES (FAR study; not for the game) ----
++pub mod sw {
++    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
++    pub const FAR: u32 = 1;      // no legal FAR
++    pub const COST: u32 = 2;     // cost curve by use, never flat
++    pub const SLEN: u32 = 4;     // slenderness priced as steel
++    pub const CORE: u32 = 8;     // core and lifts grow with height, no 0.72 floor
++    pub const TIME: u32 = 16;    // months keep growing
++    pub const LADDER: u32 = 32;  // every sensible height tried
++    pub const CAP: u32 = 64;     // no 90 floors, no 12:1, no plate rule
++    pub const HICOST: u32 = 128; // commercial elasticity 0.45 (Ahlfeldt & McMillen, gross) in place of 0.26
++    pub const FL42: u32 = 1024; // flats elasticity 0.42 (Ahlfeldt & McMillen, gross) in place of 0.56
++    pub const RENTF: u32 = 2048; // rent rises with the floor: office 0.06, flats 0.07 (Ahlfeldt & Barr; Liu, Rosenthal & Strange)
++    pub const RO33: u32 = 4096;  // office rent by floor 0.033 (Ahlfeldt & Barr) in place of 0.06
++    pub const ONETYPE: u32 = 8192; // flats: frame-type step OR the 0.10 to 9 floors, not both
++    pub const COVS: u32 = 16384; // slimmer plates tried too
++    pub const RENTALL: u32 = 32768; // rent by floor in both rent functions (schemes and standing buildings)
++    pub const NOCOV: u32 = 65536; // no lot coverage limit on offices and flats
++    pub const C: u32 = 127;
++    static SW: AtomicU32 = AtomicU32::new(u32::MAX);
++    pub fn get() -> u32 {
++        let v = SW.load(Relaxed);
++        if v != u32::MAX { return v; }
++        let v = std::env::var("BW_SW").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
++        SW.store(v, Relaxed); v
++    }
++    pub fn set(v: u32) { SW.store(v, Relaxed); }
++    #[inline] pub fn on(b: u32) -> bool { get() & b != 0 }
++    thread_local! { pub static FREEZE: std::cell::Cell<(f64, u32)> = const { std::cell::Cell::new((0.0, 0)) }; }
++    /// the height a mechanism reads: the building's, or the frozen one (attribution only)
++    #[inline] pub fn h(fl: f64, m: u32) -> f64 { let (f0, k) = FREEZE.with(|f| f.get()); if k & m != 0 { fl.min(f0) } else { fl } }
++    #[inline] pub fn scale(x: f64, fl: f64, m: u32) -> f64 { let (f0, k) = FREEZE.with(|f| f.get()); if k & m != 0 && fl > f0 { x * f0 / fl } else { x } }
++    pub const LEASE: u32 = 256; // attribution only: the scheme's own lease-up read at the frozen size
++    pub const TENDER: u32 = 512; // attribution only: the contractor's markup for job size
++}
++/// Office and shops: Ahlfeldt & Barr elasticity 0.10 to 9 floors, 0.26 above; flats 0.56 above (their residential);
++/// from 60 floors the elasticity climbs to 1.64 at 100 (Ahlfeldt & McMillen, 90+ floors, per gross foot).
++pub fn height_mult_c(u: usize, floors: f64) -> f64 {
++    let fl = max(1.0, or(floors, 1.0));
++    if fl <= 4.0 { return 1.0; }
++    let e = if u == MULTIFAMILY { if sw::on(sw::FL42) { 0.42 } else { 0.56 } } else if sw::on(sw::HICOST) { 0.45 } else { 0.26 };
++    let mut l = if u == MULTIFAMILY && sw::on(sw::ONETYPE) { 0.0 } else { 0.10 * log(min(fl, 9.0) / 4.0) };
++    if fl > 9.0 { l += e * log(min(fl, 60.0) / 9.0); }
++    if fl > 60.0 {
++        let b = (1.64 - e) / 40.0; let a = e - 60.0 * b; let top = min(fl, 100.0);
++        l += a * log(top / 60.0) + b * (top - 60.0);
++    }
++    if fl > 100.0 { l += 1.64 * log(fl / 100.0); }
++    exp(l)
++}
++/// The building's average rent against a 4-floor building's, when rent rises with the floor number.
++pub fn floor_rent_mult(u: usize, floors: f64) -> f64 {
++    let e = match u { OFFICE => if sw::on(sw::RO33) { 0.033 } else { 0.06 }, MULTIFAMILY => 0.07, _ => return 1.0 };
++    let avg = |n: f64| { let n = max(1.0, round(n)); let mut s = 0.0; let mut i = 1.0; while i <= n { s += pow(i, e); i += 1.0; } s / n };
++    avg(floors) / avg(4.0)
++}
++/// Extra structure for a slender tower, $/gross sf at the base index: 0.0147 x (H/B)^3 psf of steel (cantilever, 40 psf
++/// wind, H/500), less the 7:1 share already inside the height curve, at $2.00 a pound in place.
++pub fn slender_cost_psf(plate_sf: f64, floors: f64, front: f64, depth: f64) -> f64 {
++    let b = plate_narrow_ft(plate_sf, front, depth);
++    if !(b > 0.0) { return 0.0; }
++    let r = max(0.0, or(floors, 1.0)) * FLOOR_HEIGHT_FT / b;
++    0.0147 * max(0.0, r * r * r - 343.0) * 2.0
++}
++/// Share of a floor lost to lifts, risers and structure by height on a big plate: Davis Langdon net-to-gross midpoints
++/// to 45 floors (Delft paper), supertall averages above, less the 7% and the stairs the game already takes.
++fn tall_share(fl: f64) -> f64 {
++    const P: [(f64, f64); 11] = [(1.0, 0.0), (3.0, 0.0016), (7.0, 0.037), (15.0, 0.087), (25.0, 0.107), (35.0, 0.132), (45.0, 0.152), (60.0, 0.177), (80.0, 0.197), (100.0, 0.217), (200.0, 0.317)];
++    if fl <= 1.0 { return 0.0; }
++    for i in 1..P.len() { if fl <= P[i].0 { let (a, b) = (P[i - 1], P[i]); return a.1 + (b.1 - a.1) * (fl - a.0) / (b.0 - a.0); } }
++    0.317 + 0.001 * (fl - 200.0)
++}
++/// The rentable share with the study's core (5 floors and up); flats lose 0.68 of an office's tall share (27 supertall
++/// apartment towers average 76% net against about 70%). Below 5 floors, today's rule.
++pub fn rentable_ratio_c(plate_sf: f64, floors: f64, flats: f64) -> f64 {
++    let fl = sw::h(round(floors), sw::CORE);
++    if fl < 5.0 || !fl.is_finite() { return rentable_ratio(plate_sf, fl); }
++    let p = max(400.0, plate_sf);
++    let loss = 0.07 + CORE_STAIRS_SF / p + max(CORE_LIFT_SF / p, tall_share(fl) * (1.0 - 0.32 * clamp01(flats)));
++    clamp(1.0 - loss, 0.0, 0.92)
++}
++/// Months to build: the game's own slope for low buildings, until 18 + 0.38 a floor (25 US towers, 33-110 floors).
++pub fn build_months_c(b: [f64; 2], fl: f64) -> f64 { let f = sw::h(fl, sw::TIME); min(b[0] + (b[1] - b[0]) * max(0.0, f - 1.0) / 20.0, 18.0 + 0.38 * f) }
++pub fn flats_share(mix: &Mix) -> f64 { let t: f64 = mix.iter().map(|x| x.1).sum(); if t > 0.0 { mix.get(MULTIFAMILY).unwrap_or(0.0) / t } else { 0.0 } }
++
+ // ---------------------------------------------------------------- structure.ts
+ 
+ pub fn plate_narrow_ft(plate_sf: f64, front: f64, depth: f64) -> f64 {
+@@ -167,6 +252,7 @@ pub fn plate_narrow_ft(plate_sf: f64, front: f64, depth: f64) -> f64 {
+ }
+ 
+ pub fn physical_max_floors(plate_sf: f64, front: f64, depth: f64) -> f64 {
++    if sw::on(sw::CAP) { return 1000.0; }
+     if plate_sf < 400.0 { return 1.0; }
+     let slender = (MAX_SLENDERNESS / FLOOR_HEIGHT_FT) * plate_narrow_ft(plate_sf, front, depth);
+     let core = 1.0 + (plate_sf - 400.0) / 135.0;
+@@ -201,6 +287,7 @@ pub fn plate_of(b: &Built) -> f64 {
+ 
+ pub fn use_rentable_sf(b: &Built, u: usize) -> f64 {
+     let use_sf = or(b.bldg_area, 0.0) * b.mix.get(u).unwrap_or(0.0);
++    if sw::on(sw::CORE) { return use_sf * rentable_ratio_c(plate_of(b), max(1.0, or(b.floors, 1.0)), flats_share(&b.mix)); }
+     use_sf * rentable_ratio(plate_of(b), max(1.0, or(b.floors, 1.0)))
+ }
+ 
+@@ -221,6 +308,10 @@ fn shop_front_mult(b: &Built) -> Option<f64> {
+ }
+ 
+ pub fn plate_rent_mult(b: &Built, u: usize) -> f64 {
++    let k = plate_rent_mult0(b, u);
++    if sw::on(sw::RENTALL) && b.product.is_none() { k * floor_rent_mult(u, max(1.0, or(b.floors, 1.0))) } else { k }
++}
++fn plate_rent_mult0(b: &Built, u: usize) -> f64 {
+     let prod = b.product.map(|i| &PRODUCTS[i]);
+     let pd = prod.and_then(|p| p.shop_depth_ft);
+     if u == RETAIL { if let Some(pd) = pd { if pd != 0.0 { return clamp(zoned_per_sf(pd) / zoned_per_sf(REF_SHOP_DEPTH_FT), 0.3, 1.6); } } }
+@@ -234,6 +325,7 @@ pub fn plate_rent_mult(b: &Built, u: usize) -> f64 {
+ }
+ 
+ pub fn envelope_realisation(r: &Rec) -> f64 {
++    if sw::on(sw::CAP) { return 1.0; }
+     let far = max(r.far_comm, r.far_res);
+     if or(r.lot_area, 0.0) == 0.0 || far <= 0.0 { return 1.0; }
+     let mut best = 0.0;
+diff --git a/broadway-and-wall/engine-rs/src/month/breakplans.rs b/broadway-and-wall/engine-rs/src/month/breakplans.rs
+index a73f8a79c..ffc2b417d 100644
+--- a/broadway-and-wall/engine-rs/src/month/breakplans.rs
++++ b/broadway-and-wall/engine-rs/src/month/breakplans.rs
+@@ -70,7 +70,7 @@ pub fn break_city_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option
+     s.cityJobs.get_or_insert_with(Vec::new).push(job);
+     let name = s.rivals[own].name.clone();
+     super::groundbreak::note_record_plan(s, p, bbl, lead, sf, floors, &name);
+-    let by_use = super::supply::programme_sf(super::supply::rentable_from_spec(sf, floors), &prog);
++    let by_use = super::supply::programme_sf(super::supply::rentable_from_spec_mix(sf, floors, &prog), &prog);
+     super::supply::queue_supply_project(s, bbl, SupplySource::City, None, deliver_m, by_use);
+     let near = adj.and_then(|a| a.get(bbl)).is_some_and(|ns| ns.iter().any(|a| s.holdings.get(a).is_some()));
+     let mut held = false;
+diff --git a/broadway-and-wall/engine-rs/src/month/devfeas.rs b/broadway-and-wall/engine-rs/src/month/devfeas.rs
+index c63fb39f5..17d7c295e 100644
+--- a/broadway-and-wall/engine-rs/src/month/devfeas.rs
++++ b/broadway-and-wall/engine-rs/src/month/devfeas.rs
+@@ -86,7 +86,8 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
+                     let plate = coverage_of(use_);
+                     let legal = crate::land::max_floors_for(&kr, plate, use_ix(use_));
+                     let floors = max(2.0, min(infill, legal));
+-                    if legal > 0.0 { infill_ratios.push(max(0.05, min(1.0, floors / legal))); }
++                    let floors = if crate::land::value::sw::on(crate::land::value::sw::LADDER) { max(2.0, crate::land::best_height(&kr, town.m.as_ref().unwrap(), ui)) } else { floors };
++                    if crate::land::value::sw::on(crate::land::value::sw::CAP) { infill_ratios.push(1.0); } else if legal > 0.0 { infill_ratios.push(max(0.05, min(1.0, floors / legal))); }
+                     let mut best: Option<f64> = None;
+                     let mut h = f64::NEG_INFINITY;
+                     for fl in floor_ladder(use_, floors) {
+@@ -113,6 +114,7 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
+             for (ui, use_) in BUILT_CLASSES.iter().enumerate() {
+                 let plate = coverage_of(use_);
+                 let floors = min(infill, crate::land::max_floors_for(&kr, plate, use_ix(use_)));
++                let floors = if crate::land::value::sw::on(crate::land::value::sw::LADDER) { crate::land::best_height(&kr, town.m.as_ref().unwrap(), ui) } else { floors };
+                 let mut best = 0.0;
+                 let mut best_h = f64::NEG_INFINITY;
+                 for fl in floor_ladder(use_, floors) {
+diff --git a/broadway-and-wall/engine-rs/src/month/devmonth.rs b/broadway-and-wall/engine-rs/src/month/devmonth.rs
+index d9ac33ec9..0682c9962 100644
+--- a/broadway-and-wall/engine-rs/src/month/devmonth.rs
++++ b/broadway-and-wall/engine-rs/src/month/devmonth.rs
+@@ -155,7 +155,7 @@ pub fn tick_developments(s: &mut GameState) {
+         let address = address.unwrap();
+         if d.piped != Some(true) {
+             let src = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
+-            let sf_by_use = super::supply::programme_sf(super::supply::rentable_from_spec(d.sf.0, d.floors.0), &d.mix);
++            let sf_by_use = super::supply::programme_sf(super::supply::rentable_from_spec_mix(d.sf.0, d.floors.0, &d.mix), &d.mix);
+             let (st, dl) = (d.startM.0, d.deliverM.0);
+             s.developments.get_mut(&key).unwrap().piped = Some(true);
+             super::supply::queue_supply_project(s, &bbl, SupplySource::from_js(src).unwrap(), Some(st), dl, sf_by_use);
+diff --git a/broadway-and-wall/engine-rs/src/month/groundbreak.rs b/broadway-and-wall/engine-rs/src/month/groundbreak.rs
+index b1714cfe9..0e03bb91c 100644
+--- a/broadway-and-wall/engine-rs/src/month/groundbreak.rs
++++ b/broadway-and-wall/engine-rs/src/month/groundbreak.rs
+@@ -107,7 +107,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl:
+     let ji = s.cityJobs.as_ref().unwrap().len() - 1;
+     sign_firm_contract(s, ji, plan.bid.as_ref());
+     note_record_plan(s, p, bbl, lead, sf, floors, &rname);
+-    let programme = super::supply::programme_sf(super::supply::rentable_from_spec(sf, floors), &plan.mix);
++    let programme = super::supply::programme_sf(super::supply::rentable_from_spec_mix(sf, floors, &plan.mix), &plan.mix);
+     super::supply::queue_supply_project(s, bbl, SupplySource::from_js("rival").unwrap(), None, deliver_m, programme);
+     super::claimjob::poach_for_build_to_suit(s, p, ri, rec, lead, sf, deliver_m);
+     let text = if reuse {
+@@ -135,6 +135,7 @@ fn replacement_search(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, sit
+         // cityInfillCap (value.ts heightCapFloors: what the plate can stand up) against maxFloorsFor
+         let cap = crate::land::value::physical_max_floors(site.lotArea.0 * 0.62, kr.lot_front, kr.lot_depth);
+         let env = max(1.0, crate::jsnum::min(cap, crate::land::max_floors_for(&kr, plate, ki)));
++        let env = if crate::land::value::sw::on(crate::land::value::sw::LADDER) { match super::land::market_of(&s.econ) { Some(mk) => max(1.0, crate::land::best_height(&kr, &mk, ki)), None => 4.0 } } else { env };
+         for fl in super::devfeas::floor_ladder(k, env) {
+             if site.lotArea.0 * plate * fl < old_all * 1.08 { continue; }
+             let Some(u) = super::devplan::underwrite_development(s, p, bbl, k, fl, plate, Some(oc), 0.0, None, 0.5, Some(ltc)) else { continue };
+diff --git a/broadway-and-wall/engine-rs/src/month/land.rs b/broadway-and-wall/engine-rs/src/month/land.rs
+index db1ab52bd..fc6c8c997 100644
+--- a/broadway-and-wall/engine-rs/src/month/land.rs
++++ b/broadway-and-wall/engine-rs/src/month/land.rs
+@@ -212,6 +212,12 @@ pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
+         b[2] = fin(r.farMaxRes.0)?;
+         b[3] = opt(r.lotFront.map(|x| x.0), 0.0)?;
+         b[4] = opt(r.lotDepth.map(|x| x.0), 0.0)?;
++        // no FAR (the rule of 2026-10-10, c1c42d3a6): the allowance is what the plate can stand up
++        if crate::land::value::sw::on(crate::land::value::sw::FAR) && !crate::land::value::sw::on(crate::land::value::sw::CAP) && b[1] >= 900.0 {
++            let mut far: f64 = 0.0;
++            for c in crate::land::value::COVERAGE_LADDER { far = far.max(c * crate::land::value::physical_max_floors(b[0] * c, b[3], b[4])); }
++            b[1] = far; b[2] = far;
++        }
+         b[5] = fin(r.demandScore.0)?;
+         b[6] = opt(r.retailDraw.map(|x| x.0), f64::NAN)?;
+         b[7] = fin(r.landPsf.0)?;
+diff --git a/broadway-and-wall/engine-rs/src/month/lots.rs b/broadway-and-wall/engine-rs/src/month/lots.rs
+index f0392ef4c..b39eeec56 100644
+--- a/broadway-and-wall/engine-rs/src/month/lots.rs
++++ b/broadway-and-wall/engine-rs/src/month/lots.rs
+@@ -86,10 +86,14 @@ pub fn plate_of(rec: &ParcelRecord) -> f64 {
+ /// rentableSf.
+ pub fn rentable_sf(rec: &ParcelRecord) -> f64 {
+     if !truthy(rec.bldgArea.0) { return 0.0; }
+-    rec.bldgArea.0 * rentable_ratio(plate_of(rec), Some(floors_of(rec)))
++    rec.bldgArea.0 * ratio_of(rec)
+ }
+ /// useRentableSf.
+-pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * rentable_ratio(plate_of(rec), Some(floors_of(rec))) }
++pub fn use_rentable_sf(rec: &ParcelRecord, use_: &str) -> f64 { use_sf(rec, use_) * ratio_of(rec) }
++fn ratio_of(rec: &ParcelRecord) -> f64 {
++    if crate::land::value::sw::on(crate::land::value::sw::CORE) { let m = mix_of(rec); let t: f64 = m.iter().map(|x| x.1).sum(); return crate::land::value::rentable_ratio_c(plate_of(rec), floors_of(rec), if t > 0.0 { share(&m, "multifamily") / t } else { 0.0 }); }
++    rentable_ratio(plate_of(rec), Some(floors_of(rec)))
++}
+ 
+ // ── the plates (plates.ts) ──────────────────────────────────────────────
+ 
+diff --git a/broadway-and-wall/engine-rs/src/month/rent.rs b/broadway-and-wall/engine-rs/src/month/rent.rs
+index 7d5d5dc40..0cc9f94bc 100644
+--- a/broadway-and-wall/engine-rs/src/month/rent.rs
++++ b/broadway-and-wall/engine-rs/src/month/rent.rs
+@@ -176,6 +176,14 @@ fn shop_front_mult(rec: &ParcelRecord) -> Option<f64> {
+ }
+ /// plateRentMult.
+ pub fn plate_rent_mult(rec: &ParcelRecord, use_: &str) -> f64 {
++    let k = plate_rent_mult0(rec, use_);
++    use crate::land::value::{sw, floor_rent_mult};
++    if sw::on(sw::RENTALL) && rec.product.as_ref().is_none_or(|p| p.is_empty()) {
++        let u = match use_ { "office" => 0, "multifamily" => 2, _ => return k };
++        k * floor_rent_mult(u, if rec.floors.0 > 1.0 { rec.floors.0 } else { 1.0 })
++    } else { k }
++}
++fn plate_rent_mult0(rec: &ParcelRecord, use_: &str) -> f64 {
+     let prod = rec.product.as_deref().filter(|p| !p.is_empty() && T::PRODUCT_KEYS.contains(p));
+     let pd = prod.and_then(|p| tab(T::SHOP_DEPTH_FT, p)).filter(|d| truthy(*d));
+     if use_ == "retail" { if let Some(pd) = pd { return clamp(zoned_per_sf(pd) / zoned_per_sf(T::REF_SHOP_DEPTH_FT), 0.3, 1.6); } }
+diff --git a/broadway-and-wall/engine-rs/src/month/supply.rs b/broadway-and-wall/engine-rs/src/month/supply.rs
+index 5b14d5772..3db05fb8c 100644
+--- a/broadway-and-wall/engine-rs/src/month/supply.rs
++++ b/broadway-and-wall/engine-rs/src/month/supply.rs
+@@ -83,6 +83,14 @@ pub fn settle_supply_deliveries(s: &mut GameState) -> JsMap<JsNum> {
+     delivered
+ }
+ 
++/// SCRATCH: rentable_from_spec with the programme's flats share, for the study's core.
++pub fn rentable_from_spec_mix(gsf: f64, floors: f64, mix: &JsMap<JsNum>) -> f64 {
++    if !crate::land::value::sw::on(crate::land::value::sw::CORE) || !(gsf > 0.0) { return rentable_from_spec(gsf, floors); }
++    let t: f64 = mix.0.iter().map(|x| x.1 .0).sum();
++    let f = if t > 0.0 { mix.get("multifamily").map_or(0.0, |v| v.0) / t } else { 0.0 };
++    let fl = max(1.0, floors);
++    gsf * crate::land::value::rentable_ratio_c(gsf / fl, fl, f)
++}
+ /// rentableFromSpec (value.ts): rentable feet of a planned shell.
+ pub fn rentable_from_spec(gsf: f64, floors: f64) -> f64 {
+     if !(gsf > 0.0) { return 0.0; }
+@@ -167,7 +175,7 @@ pub fn clawback_slipped_deliveries(s: &mut GameState) {
+     for bbl in &settled {
+         let Some(d) = s.developments.get(bbl) else { continue };
+         if d.deliverM.0 <= month { continue; }
+-        let sf_by_use = programme_sf(rentable_from_spec(d.sf.0, d.floors.0), &d.mix);
++        let sf_by_use = programme_sf(rentable_from_spec_mix(d.sf.0, d.floors.0, &d.mix), &d.mix);
+         let source = if d.mode.as_ref().is_some_and(|m| m.as_str() == "reuse") { "reuse" } else { "player" };
+         let (start_m, deliver_m) = (d.startM.0, d.deliverM.0);
+         for k in BUILT_CLASSES {
+diff --git a/broadway-and-wall/engine-rs/src/month/value.rs b/broadway-and-wall/engine-rs/src/month/value.rs
+index 06d75929c..617837840 100644
+--- a/broadway-and-wall/engine-rs/src/month/value.rs
++++ b/broadway-and-wall/engine-rs/src/month/value.rs
+@@ -384,7 +384,12 @@ pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
+     let (mut sum, mut w) = (0.0, 0.0);
+     for (u, s) in &mix { sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * s; w += s; }
+     let base = if w > 0.0 { sum / w } else { 0.0 };
+-    let hard = base * e.costIdx.0 * crate::land::value::height_premium(fl);
++    let hard = if crate::land::value::sw::on(crate::land::value::sw::COST) {
++        let (mut sum, mut w) = (0.0, 0.0);
++        for (u, s) in &mix { let ui = if u == "office" { 0 } else if u == "retail" { 1 } else if u == "multifamily" { 2 } else { 3 }; sum += tab(T::HARD_COST_PSF, u) * construction_type_mult(u, fl) * crate::land::value::height_mult_c(ui, fl) * s; w += s; }
++        let sl = crate::land::value::slender_cost_psf(lots::plate_of(rec), fl, rec.lotFront.map_or(0.0, |v| v.0), rec.lotDepth.map_or(0.0, |v| v.0));
++        (if w > 0.0 { sum / w } else { 0.0 } + sl) * e.costIdx.0
++    } else { base * e.costIdx.0 * crate::land::value::height_premium(fl) };
+     round(hard * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY))
+ }
+ /// dev.ts replacementCost: the whole building, to build again from a cleared site (0 on dirt).
+diff --git a/broadway-and-wall/engine-rs/src/state/mod.rs b/broadway-and-wall/engine-rs/src/state/mod.rs
+index 85fde5f13..ce6f37593 100644
+--- a/broadway-and-wall/engine-rs/src/state/mod.rs
++++ b/broadway-and-wall/engine-rs/src/state/mod.rs
+@@ -488,7 +488,8 @@ pub fn load_adjacency(text: &str) -> Result<usize, String> {
+ }
+ /// Reads the parcel table into PARCELS.
+ pub fn load_parcels(text: &str) -> Result<usize, String> {
+-    let t: JsMap<types::ParcelRecord> = serde_json::from_str(text).map_err(|e| format!("parcels: {e}"))?;
++    let mut t: JsMap<types::ParcelRecord> = serde_json::from_str(text).map_err(|e| format!("parcels: {e}"))?;
++    if crate::land::value::sw::on(crate::land::value::sw::FAR) { let ks: Vec<String> = t.keys().map(|k| k.to_string()).collect(); for k in ks { let r = t.get_mut(&k).unwrap(); r.farMaxComm = JsNum(999.0); r.farMaxRes = JsNum(999.0); } }
+     let n = t.len();
+     PARCELS.with(|p| *p.borrow_mut() = Some(t));
+     crate::month::lots::forget_table();

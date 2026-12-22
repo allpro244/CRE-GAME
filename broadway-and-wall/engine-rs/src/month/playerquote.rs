@@ -43,16 +43,20 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
     let model = qt::desk_advance(s, p, klass, 0.0, at, None);
     let own = model * max(1.0, over);
     let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn + rel));
-    let on = if qt::loss_class_of(p) == "land" { "dirt" } else { klass.unwrap_or("property") };
-    let mut why = vec![if p.mezz { format!("their own risk model: the stack to {}% on {} here", n2s(round(model * 100.0)), on) }
-        else { format!("their own risk model: {}% on {} here", n2s(round(model * 100.0)), on) }];
+    let on = if qt::loss_class_of(p) == "land" { "land" } else { klass.map_or("property", kind_word) };
+    let mut why = vec![if p.mezz { format!("lends up to {}% of value on {} here, your first loan included", n2s(round(model * 100.0)), on) }
+        else { format!("lends up to {}% of value on {} here", n2s(round(model * 100.0)), on) }];
     if over > 1.005 && own + worn + rel > p.max_ltv - 0.03 {
-        why.push(format!("that is of the appraisal, {}% over the basis they lend on, so their policy ceiling of {}% of the basis is what binds",
+        why.push(format!("the appraisal is {}% above the price they lend on, so their limit of {}% of that price applies",
             n2s(round((over - 1.0) * 100.0)), n2s(round((p.max_ltv - 0.03) * 100.0))));
     }
-    if worn != 0.0 { why.push(format!("−{} held back for the repairs on the engineer's report", n2s(round(-worn * 100.0)))); }
-    if rel >= 0.005 { why.push(format!("+{} for your file with them", n2s(round(rel * 100.0)))); }
+    if worn != 0.0 { why.push(format!("{} points less for repairs", n2s(round(-worn * 100.0)))); }
+    if rel >= 0.005 { why.push(format!("{} points more for your history with them", n2s(round(rel * 100.0)))); }
     (fixed(ltv, 4), why)
+}
+/// A kind of building in a lender's sentence.
+pub fn kind_word(k: &str) -> &str {
+    match k { "multifamily" => "apartments", "office" => "offices", "retail" => "shops", "industrial" => "industrial buildings", "land" => "land", _ => k }
 }
 /// debt.ts usdM
 pub fn usd_m(x: f64) -> String {
@@ -81,8 +85,8 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>) -
             if tot > 40_000_000.0 && class_cap < 1.0 && share > class_cap {
                 let over = (share - class_cap) / max(0.05, 1.0 - class_cap);
                 mult = max(0.35, 1.0 - 0.8 * over);
-                why = Some(format!("{} is already {}% {} in this town against a {}% concentration limit — they are full, and new {} paper gets a haircut",
-                    p.lender, crate::fmt::to_fixed(share * 100.0, 0), k, crate::fmt::to_fixed(class_cap * 100.0, 0), k));
+                why = Some(format!("{} already has {}% of its loans on {}, over its {}% limit, so it lends less on them",
+                    p.lender, crate::fmt::to_fixed(share * 100.0, 0), kind_word(k), crate::fmt::to_fixed(class_cap * 100.0, 0)));
             }
         }
     }
@@ -203,10 +207,10 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
     let sheet_why = Some(sheet_whys.join(", "));
     let advance_why = if price <= 0.0 { None } else {
         let mut parts: Vec<String> = Vec::new();
-        if st.advance_cut > 0.005 { parts.push(format!("your standing takes {}% off the advance", n2s(round(st.advance_cut * 100.0)))); }
+        if st.advance_cut > 0.005 { parts.push(format!("your record takes {}% off the loan", n2s(round(st.advance_cut * 100.0)))); }
         if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }
         if cap_room.is_finite() && cap_room < sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price {
-            parts.push(format!("{} already holds enough of your paper — {} is all the single-name room they have", p.lender, usd_m(cap_room)));
+            parts.push(format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(cap_room)));
         }
         if parts.is_empty() { None } else { Some(parts.join("; ")) }
     };
@@ -222,7 +226,7 @@ pub fn quote(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Option<
         if !(q.principal > gcap) { return q; }
         q.principal = round(gcap);
         q.guarantor_constrained = Some(true);
-        q.guarantor_why = Some(format!("{} wants a guarantor worth at least the loan — your balance sheet carries {}, so they will sign {}",
+        q.guarantor_why = Some(format!("{} wants you to be worth at least the loan. You are worth {}, so it lends {}",
             p.lender, usd_m(guarantor.unwrap_or(f64::NAN)), usd_m(gcap)));
         q
     };

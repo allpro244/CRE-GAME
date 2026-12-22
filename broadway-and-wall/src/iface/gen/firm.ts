@@ -6,4 +6,3 @@ import { via } from "../runtime";
 
 export const firmName: typeof T.firmName = via("firmName", {"ret":"read","args":["state"],"none":""});
 export const firmShort: typeof T.firmShort = via("firmShort", {"ret":"read","args":["state"],"none":""});
-export const generateFirmName: typeof T.generateFirmName = via("generateFirmName", {"ret":"read","args":["json"],"none":{"name":"","short":""}});

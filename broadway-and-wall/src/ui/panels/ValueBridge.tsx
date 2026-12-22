@@ -66,6 +66,7 @@ export function bridgeLine(key: BridgeKey, br: Bridge): { label: string; tip: st
     case "groundRent": return { label: "Ground rent you pay", tip: "A leasehold: the freehold less the value of the ground rent." };
     case "leaving": return { label: "Tenants who served notice", tip: "Valued as the building will stand once they leave, plus the rent still owed." };
     case "rollover": return { label: "Re-letting reserve, leases ending within 12 months", tip: "Fit-out, commissions and downtime a buyer reserves for leases the renewal read says are leaving." };
+    case "sales": return { label: "Recent sales", tip: "What buyers have lately paid for buildings of this type, against what appraisers said they were worth. Appraisers follow the sales, a few months behind." };
     case "appraiser": return { label: "Appraiser's read of this parcel", tip: "Each parcel's appraisal carries a fixed read around the engine's value; the band shown is centred on it." };
     case "other": return { label: "Other small adjustments", tip: "Adjustments each under half a per cent of value, together." };
   }

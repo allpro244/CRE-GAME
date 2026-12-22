@@ -2,7 +2,7 @@
 //! its remaining tenants bought out, paid from cash and the line, refused where it would take a fund past its LPA's
 //! borrowing cap (fund.ts withinAdvanceCap).
 use serde_json::Value;
-use crate::jsnum::round;
+use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::JsNum;
 use crate::month::tables as T;
@@ -37,7 +37,7 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         if h.renovatingUntilM.is_some() { return Outcome::err("Renovation already under way."); }
         if lots::is_commercial(&rec) {
             let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
-            if leased / rec.bldgArea.0 > 0.35 { return Outcome::err("Too much of the building is leased to renovate. Occupancy must fall below 35%."); }
+            if leased / max(1.0, lots::rentable_sf(&rec)) > 0.35 { return Outcome::err(format!("The building is {}% let. It must be 35% or less before a gut renovation can start.", crate::fmt::to_fixed(100.0 * leased / max(1.0, lots::rentable_sf(&rec)), 0))); }
         }
         if h.program.is_some() { return Outcome::err("Finish the component work before a gut renovation."); }
         let (build, buyout, dep) = funding(&rec, s, &h);

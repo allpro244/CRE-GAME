@@ -13,7 +13,7 @@ Pick the row for what changed. Run it; report what you saw, not what you expect.
 | engine (engine-rs) | `cargo test --release` in `engine-rs/` | all pass |
 | money (cash, ledger, loans) | `pnpm conserve` (~7 min, background it) | "reconciled", coverage line has no dead categories |
 | engine, city | `pnpm gate` | exit 0 |
-| panels, UI | `pnpm build` the playable, serve it, `node test/playable-loads.mjs` | page opens, no console errors |
+| panels, UI | `pnpm run package:onefile`, then `node test/page-loads.mjs` | page opens, no console errors |
 | a new game's start | `node tools/start-probe.mjs <url>` with `BW_CHROME=/opt/pw-browsers/chromium` | prints a start time under the limit |
 | Godot side | `prototypes/street-block/tools/bootstrap.sh`, then `tools/godot-web.mjs` | scene loads, one screenshot; never judge speed in the cloud |
 

@@ -155,6 +155,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 			printerr("CAMERA refused in the building preview: az, el, zoom, pan, width, height %s, building %s, lens %s; picture skipped" % [asked,bounds,camera.fov])
 		return false
 	size = Vector2i(clampi(int(view.width),64,960),clampi(int(view.height),64,960))
+	_say_size()
 	light.basis = sun.basis
 	light.light_color = sun.light_color
 	light.light_energy = sun.light_energy
@@ -175,6 +176,22 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	light.directional_shadow_max_distance = aim.distance+bounds.size.length()
 	highlight(view.get("tier",[]))
 	return true
+
+
+# The studio is a second whole 3D view on the same card: the log says when it opens, changes size and closes (a line a
+# second at most: a pane being dragged changes every frame).
+var said := Vector2i.ZERO
+var said_at := 0
+func _say_size() -> void:
+	var now := Time.get_ticks_msec()
+	if size==said or (said!=Vector2i.ZERO and now-said_at<1000): return
+	print("DESK VIEW %s %d x %d" % ["opened" if said==Vector2i.ZERO else "now", size.x, size.y])
+	said = size
+	said_at = now
+
+
+func _exit_tree() -> void:
+	if said!=Vector2i.ZERO: print("DESK VIEW closed")
 
 
 func _aim(az: float, tilt: float, zoom: float, pan: float, width: float, height: float) -> Dictionary:

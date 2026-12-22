@@ -89,7 +89,7 @@ pub fn holdings_month(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
             if cf < 0.0 { cf += signing::draw_lease_up_reserve_to(s, &bbl, -cf, false); }
             else if !shell {
                 s.holdings.get_mut(&key).unwrap().loan.val_mut().unwrap().leaseUpRoom = None;
-                news(s, NewsItemKind::Info, format!("Lease-up reserve closed · {}: leased and covering debt service. {} undrawn.", rec.address, super::demand::money(left)));
+                news(s, NewsItemKind::Info, format!("Lease-up reserve closed · {}: leased and covering its loan payments. {} undrawn.", rec.address, super::demand::money(left)));
             }
         }
         month_cf += split_month_cf(s, &bbl, cf);

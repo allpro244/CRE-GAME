@@ -80,9 +80,9 @@ pub fn no_op_refi_why(s: &GameState, h: &Holding, pledged: bool, pr: &Product, p
     let m = super::demand::money;
     let age = month - loan.originM.0;
     let ago = if age <= 0.0 { "this month".to_string() } else { format!("{} month{} ago", crate::fmt::number_to_string(age), if age == 1.0 { "" } else { "s" }) };
-    Some(format!("Nothing to refinance: {} wrote this note {} on the same sheet, and today's quote is the same loan — {} against {}, {}% against {}%. Closing it again would only cost {}{}. Pay down, borrow more on another desk, or wait for a better rate; the desk renews in the last {} months before the balloon.",
+    Some(format!("Nothing to refinance: {} made this loan {}, and today's offer is nearly the same loan: {} against {}, {}% against {}%. Closing it again would cost {}{}, more than it saves. Pay the loan down, borrow more from another lender, or wait for a better rate. This lender renews it in the last {} months before it is due.",
         pr.lender, ago, m(principal), m(loan.balance.0), crate::fmt::to_fixed(rate_pct, 2), crate::fmt::to_fixed(loan.ratePct.0, 2), m(fee),
-        if penalty > 0.0 { format!(" ({} of it to prepay the note you have)", m(penalty)) } else { String::new() }, crate::fmt::number_to_string(BALLOON_NOTICE_M)))
+        if penalty > 0.0 { format!(" ({} of it a prepayment penalty)", m(penalty)) } else { String::new() }, crate::fmt::number_to_string(BALLOON_NOTICE_M)))
 }
 fn collateral_for(pr: &Product, c: &Collateral) -> f64 {
     match c.cost_cap { Some(cap) if qt::loss_class_of(pr) != "junior" => min(c.value, cap), _ => c.value }

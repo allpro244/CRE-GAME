@@ -154,10 +154,10 @@ async function playText(
   const r = JSON.parse(await ok(call("month_run_held", JSON.stringify(prologue ? { prologue: true } : {})), "month_run_held")) as { at: number | null };
   if (obsolete()) return null;
   if (r.at !== null) throw new Error(`native month: the runner stops at ${table[r.at][0]}, a step Rust does not play`);
-  if (lane === 0) return ok(call("state_held", ""), "state_held");
+  if (lane === 0) return ok(call("state_held", "cuts"), "state_held");
   // Lane 1 is sent its state afresh every month (`was` above): it lets go of this one, which waits for lane 0.
   const key = `s${++keys}`;
-  const text = await call("state_pass", key);
+  const text = await call("state_pass", key, "cuts");
   if (text.startsWith("error")) return ok(call("state_release", ""), "state_release");
   aheadLeft = { text, key };
   return text;
@@ -293,7 +293,7 @@ export async function nativeSpan(
       const fresh = await heldRead(call, "stopAt", [rule]) as AttentionItem | null;
       checkLane();
       if (!fresh && i < cap) continue;
-      const text = await ok(call("state_held", ""), "state_held");
+      const text = await ok(call("state_held", "cuts"), "state_held");
       checkLane();
       const cur = await finishNativeMonth(text, s, parcels, bbls, call);
       checkLane();

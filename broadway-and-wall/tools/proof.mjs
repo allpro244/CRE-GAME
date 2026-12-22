@@ -24,14 +24,14 @@
 // scoreboard is `pnpm mechanism` (tools/mechanism-audit.mjs): what is still
 // dice, unsourced or set from the top.
 //
-// Probe rules kept (CLAUDE.md): the bundle must be fresh; the world is
-// resurrected on gameOver (no player — an un-resurrected run freezes and every
-// later month copies the month it died in); every series is read off the same
-// city each year (a constant cohort of seeds — no seed is dropped mid-run).
+// Probe rules kept (CLAUDE.md): the world is resurrected on gameOver (no
+// player: an un-resurrected run freezes and every later month copies the
+// month it died in); every series is read off the same city each year (a
+// constant cohort of seeds: no seed is dropped mid-run).
 //
 // Each seed's yearly readings are written to OUT/seed-<n>.json as soon as the
 // seed finishes, so a long run can be read before it ends and re-reported.
-import { assertFreshBundle } from "../test/fresh.mjs";
+import { measureEngine } from "../test/measure-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -66,8 +66,7 @@ function formulaLedger() {
 
 // ---------------------------------------------------------------- the run
 async function run(SEEDS, YEARS, OUT) {
-  assertFreshBundle();
-  const E = await import(pathToFileURL(join(HERE, "..", "test", ".engine.mjs")).href);
+  const E = await measureEngine();
   const { makeCity } = await import(pathToFileURL(join(HERE, "..", "src", "citygen", "index.mjs")).href);
   mkdirSync(OUT, { recursive: true });
 
@@ -135,7 +134,8 @@ async function run(SEEDS, YEARS, OUT) {
 
       // ---- the year's reading
       const y = m / 12;
-      const hs = E.householdStats(g);
+      const hs = E.mainlandStats(g);
+      if (!hs) throw new Error(`seed ${seed} month ${g.month}: no household register to read`);
       // FIRMS WITH SPACE, as BDS counts establishments (2026-11-09): a firm
       // enters the first year it holds a floor and exits the year it is
       // gone. Before, every seeker counted, so firms that formed, never found
@@ -177,7 +177,7 @@ async function run(SEEDS, YEARS, OUT) {
       const cpi = e.cpi ?? 1;
       yr.push({
         y, jobs: e.jobs, u: e.unemployment, natU: e.nat?.unemp, pop: e.population,
-        realPayRel: E.realPayRel(e), wageIdx: e.wageIdx, natWageIdx: e.natWageIdx,
+        realPayRel: E.realPayRel(g), wageIdx: e.wageIdx, natWageIdx: e.natWageIdx,
         cpi, natCpi: e.natCpi, policy: e.nat?.policy, tenY: e.indexRate,
         vac: Object.fromEntries(CLASSES.map((k) => [k, e.cityVac?.[k]])),
         rentR: Object.fromEntries(CLASSES.map((k) => [k, (e.effRentIdx?.[k] ?? e.rentIdx[k]) / cpi])),

@@ -86,10 +86,10 @@ fn rival_needs_private(s: &GameState, r: &Rival, as_is: f64) -> Option<(f64, Str
     let alden = lender_by_name(s, "Alden Savings & Trust");
     let cordage = lender_by_name(s, "Cordage Debt Partners");
     let bank_shut = alden.is_none_or(|a| a.appetite.0 < 0.2 || a.failedM.is_some());
-    let why = if bank_shut { "Banks not lending; needs funding this month." }
-        else if balloon_soon { "Balloon due within six months; banks will not refinance in time." }
-        else if cordage.is_some() && s.econ.creditIdx.0 < 0.85 { "Cordage's rate is uneconomic; asking you instead." }
-        else if stressed { "Borrower under stress; does not qualify at a bank." }
+    let why = if bank_shut { "Banks are not lending, and it needs the money this month." }
+        else if balloon_soon { "One of its loans is due within six months, and banks will not refinance it in time." }
+        else if cordage.is_some() && s.econ.creditIdx.0 < 0.85 { "Cordage's rate is too high for it, so it is asking you." }
+        else if stressed { "It is in trouble and does not qualify at a bank." }
         else { return None };
     Some((face, why.to_string()))
 }
@@ -157,7 +157,7 @@ pub fn tick_private_credit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         face: JsNum(pick.face), ratePct: JsNum(rate_pct), points: JsNum(points), termM: JsNum(term_m), ltv: JsNum(pick.face / max(1.0, pick.as_is)), asIs: JsNum(pick.as_is),
         why: pick.why.clone(), offeredM: JsNum(month), expiresM: JsNum(month + ASK_LIFE_M),
     };
-    let text = format!("Loan request · {} asks {} for {} against {} — {}%, {} points, {} months. {}",
+    let text = format!("Loan request · {} asks {} for {} against {}: {}%, {} points, {} months. {}",
         ask.rivalName, firm_short(s), money(ask.face.0), ask.address, crate::fmt::to_fixed(rate_pct, 2), crate::fmt::to_fixed(points * 100.0, 1), crate::fmt::number_to_string(term_m), ask.why);
     s.privateAsks.as_mut().unwrap().push(ask);
     news(s, NewsItemKind::Rumor, text);
@@ -234,11 +234,11 @@ fn player_needs_private_borrow(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     principal = cl(250_000.0 * cpi, 12_000_000.0 * cpi, principal);
     if payoff > 0.0 { principal = max(principal, min(round(payoff / 25_000.0) * 25_000.0, round(as_is * 0.7))); }
     if principal < 250_000.0 { return None; }
-    let why = if balloon_file { "Balloon in default; banks will not refinance.".to_string() }
-        else if shut_out { "Institutional lenders declined; private lender available.".to_string() }
-        else if cheap_gap { format!("Banks max out near {} vs {} due (hold size or DSCR limit).", money(best_cheap), money(payoff)) }
-        else if due_soon { "Maturity within six months; permanent lenders will not cover the takeout.".to_string() }
-        else { "Bank financing unavailable; bridge loan.".to_string() };
+    let why = if balloon_file { "Your loan came due unpaid, and banks will not refinance it.".to_string() }
+        else if shut_out { "The usual lenders will not lend on this building now. This private lender will.".to_string() }
+        else if cheap_gap { format!("Other lenders stop near {} against {} owed (their size or DSCR limit).", money(best_cheap), money(payoff)) }
+        else if due_soon { "The loan is due within six months, and other lenders will not lend enough to repay it.".to_string() }
+        else { "No bank loan is on offer. This is a bridge loan.".to_string() };
     if !balloon_file && cordage_px >= payoff && payoff > 0.0 { return None; }
     Some((principal, as_is, why))
 }
@@ -254,7 +254,7 @@ pub fn tick_private_borrow(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         s.privateBorrowQuotes.as_mut().unwrap().remove(i);
         let cool = s.month.0 + PRIVATE_QUOTE_COOL_M;
         s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&q.bbl, JsNum(cool));
-        news(s, NewsItemKind::Rumor, format!("{}'s private quote on {} lapsed. Remaining options: Cordage, a sale, or a cure payment.", q.lenderName, q.address));
+        news(s, NewsItemKind::Rumor, format!("{}'s private loan offer on {} has lapsed. You can still try Cordage, sell, or pay what is owed.", q.lenderName, q.address));
     }
     if s.privateBorrowQuotes.as_ref().unwrap().len() >= MAX_BORROW_QUOTES { return; }
     let mut cands: Vec<(String, f64, f64, String, usize, f64)> = Vec::new();
@@ -280,7 +280,7 @@ pub fn tick_private_borrow(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         bbl, address, principal: JsNum(principal), ratePct: JsNum(rate), points: JsNum(points), termM: JsNum(term_m),
         ltv: JsNum(principal / max(1.0, as_is)), asIs: JsNum(as_is), why, offeredM: s.month, expiresM: JsNum(s.month.0 + ASK_LIFE_M),
     };
-    let text = format!("Private loan quote · {} · {} · {} — {}%, {} points, {} months. {}", q.lenderName, q.address, money(principal),
+    let text = format!("Private loan offer · {} · {} · {} at {}%, {} points, {} months. {}", q.lenderName, q.address, money(principal),
         crate::fmt::to_fixed(rate, 2), crate::fmt::to_fixed(points * 100.0, 1), crate::fmt::number_to_string(term_m), q.why);
     s.privateBorrowQuotes.as_mut().unwrap().push(q);
     news(s, NewsItemKind::Rumor, text);
@@ -298,17 +298,17 @@ fn private_obligor_face(s: &GameState, rival_id: &str) -> f64 {
 pub fn fund_private_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, id: &str) -> Result<String, String> {
     let Some(ask) = s.privateAsks.as_ref().and_then(|v| v.iter().find(|a| a.id == id)).cloned() else { return Err("That loan request is no longer open.".into()) };
     if s.month.0 > ask.expiresM.0 { return Err("That loan request has lapsed.".into()); }
-    let Some(ri) = s.rivals.iter().position(|x| x.id == ask.rivalId).filter(|&i| s.rivals[i].failedM.is_none()) else { return Err("The borrower is no longer a going concern.".into()) };
-    if !s.rivals[ri].bbls.iter().any(|b| *b == ask.bbl) { return Err("They no longer own the collateral.".into()); }
-    if deed_already_liens(s, &ask.bbl) { return Err("There is already a lien on that deed.".into()); }
+    let Some(ri) = s.rivals.iter().position(|x| x.id == ask.rivalId).filter(|&i| s.rivals[i].failedM.is_none()) else { return Err("The borrower has gone out of business.".into()) };
+    if !s.rivals[ri].bbls.iter().any(|b| *b == ask.bbl) { return Err("They no longer own the building.".into()); }
+    if deed_already_liens(s, &ask.bbl) { return Err("That building already has a loan on it.".into()); }
     let points_cost = round(ask.face.0 * ask.points.0);
     let net_to_borrower = ask.face.0 - points_cost;
     let sleeve = private_sleeve_capacity(s, dv, p, snap);
-    if ask.face.0 > sleeve { return Err(format!("Your private sleeve will only carry another {} of face.", money(sleeve))); }
-    if s.cash.0 < ask.face.0 + PRIVATE_CASH_RESERVE { return Err(format!("Funding {} would leave you under the {} cash reserve.", money(ask.face.0), money(PRIVATE_CASH_RESERVE))); }
+    if ask.face.0 > sleeve { return Err(format!("You can put only {} more into private loans.", money(sleeve))); }
+    if s.cash.0 < ask.face.0 + PRIVATE_CASH_RESERVE { return Err(format!("Lending {} would leave you under the {} cash reserve you must keep.", money(ask.face.0), money(PRIVATE_CASH_RESERVE))); }
     let nw = max(0.0, networth::net_worth(s, dv, p, snap));
     let cap = max(0.0, nw * PRIVATE_OBLIGOR_NW - private_obligor_face(s, &ask.rivalId));
-    if ask.face.0 > cap { return Err(format!("Single-borrower limit on {}: {} left.", ask.rivalName, money(cap))); }
+    if ask.face.0 > cap { return Err(format!("You can lend {} only {} more: one borrower can owe you at most {}% of your net worth.", ask.rivalName, money(cap), crate::fmt::to_fixed(PRIVATE_OBLIGOR_NW * 100.0, 0))); }
     let Some(rec) = lots::resolve_rec(p, s, snap, &ask.bbl) else { return Err("The parcel is gone.".into()) };
     s.cash = JsNum(s.cash.0 - ask.face.0);
     super::fund::log_books(s, "bought", ask.face.0);
@@ -335,9 +335,9 @@ pub fn fund_private_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
         collected: JsNum(points_cost), mods: JsNum(0.0), privateOriginated: Some(true), arrears: None, filedM: None, saleM: None, toldM: None,
     });
     if let Some(v) = s.privateAsks.as_mut() { v.retain(|a| a.id != ask.id); } else { s.privateAsks = Some(Vec::new()); }
-    news(s, NewsItemKind::Deal, format!("Private loan funded · {me} to {rname} · {} · {} — {}%, {} points, due {}. Net to borrower {}.", ask.address, money(ask.face.0),
+    news(s, NewsItemKind::Deal, format!("Private loan made · {me} to {rname} · {} · {} at {}%, {} points, due {}. The borrower receives {}.", ask.address, money(ask.face.0),
         crate::fmt::to_fixed(ask.ratePct.0, 2), crate::fmt::to_fixed(ask.points.0 * 100.0, 1), super::econ::month_label(month + ask.termM.0), money(net_to_borrower)));
-    Ok(format!("Funded {} · {} points in.", money(ask.face.0), money(points_cost)))
+    Ok(format!("Lent {}, and earned {} in points.", money(ask.face.0), money(points_cost)))
 }
 
 /// privateCredit.ts declinePrivateAsk: the ask passed on, and the firm does not ask again for a year.
@@ -348,19 +348,19 @@ pub fn decline_private_ask(s: &mut GameState, id: &str) -> Result<String, String
     s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&ask_cool_key(&ask.rivalId), JsNum(until));
     let me = firm_short(s);
     news(s, NewsItemKind::Info, format!("{me} declined {}'s loan request on {}.", ask.rivalName, ask.address));
-    Ok("Passed.".into())
+    Ok("Declined.".into())
 }
 
 /// privateCredit.ts acceptPrivateBorrowQuote: a firm's bridge takes out the deed's whole stack; its cheque from cash,
 /// then its partners and its line.
 pub fn accept_private_borrow_quote(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, id: &str) -> Result<String, String> {
-    let Some(q) = s.privateBorrowQuotes.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Err("That quote is no longer open.".into()) };
-    if s.month.0 > q.expiresM.0 { return Err("That quote has lapsed.".into()); }
+    let Some(q) = s.privateBorrowQuotes.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Err("That offer is no longer open.".into()) };
+    if s.month.0 > q.expiresM.0 { return Err("That offer has lapsed.".into()); }
     let (Some(h), Some(_rec)) = (s.holdings.get(&q.bbl).cloned(), lots::resolve_rec(p, s, snap, &q.bbl)) else { return Err("You don't own that.".into()) };
-    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == q.bbl)) { return Err("This deed is pledged to your facility. Release it first.".into()); }
+    if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == q.bbl)) { return Err("This building is pledged to your portfolio facility. Release it first.".into()); }
     let Some(li) = s.rivals.iter().position(|r| r.id == q.lenderId).filter(|&i| s.rivals[i].failedM.is_none()) else { return Err("That lender is no longer lending.".into()) };
     let can = { let town = super::maturities::Town::new(s, p); rival_can_lend(s, &town, &s.rivals[li], q.principal.0) };
-    if !can { return Err(format!("{} lacks the capital to fund this.", s.rivals[li].name)); }
+    if !can { return Err(format!("{} can no longer make this loan.", s.rivals[li].name)); }
     let points_fee = round(q.principal.0 * q.points.0);
     let senior_bal = h.loan.val().map_or(0.0, |l| l.balance.0);
     let mezz_bal = h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
@@ -371,9 +371,9 @@ pub fn accept_private_borrow_quote(s: &mut GameState, dv: &mut DeskViews, p: &Js
     let fee = points_fee + penalty;
     let need = max(0.0, old_bal + fee - q.principal.0);
     if need > 0.0 && super::credit::fundable_now(s, dv, p, snap, true) < need {
-        return Err(if penalty > 0.0 { format!("Proceeds don't cover the payoff after {} to break the old paper.", money(penalty)) }
-            else if mezz_bal > 0.0 { "Proceeds don't cover the senior and the mezz — you're underwater on this bridge.".into() }
-            else { "Proceeds don't cover the payoff — you're underwater on this bridge.".into() });
+        return Err(if penalty > 0.0 { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The cost includes a {} prepayment penalty.", money(need), money(penalty)) }
+            else if mezz_bal > 0.0 { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it. The new loan has to repay both the first loan and the mezzanine loan.", money(need)) }
+            else { format!("Closing takes {} more than the new loan brings, and your cash and line of credit do not cover it.", money(need)) });
     }
     let net_to_you = q.principal.0 - points_fee;
     let net_draw = q.principal.0 - old_bal;
@@ -398,20 +398,20 @@ pub fn accept_private_borrow_quote(s: &mut GameState, dv: &mut DeskViews, p: &Js
     }
     if let Some(w) = s.workouts.as_mut() { w.remove(&q.bbl); }
     if let Some(v) = s.privateBorrowQuotes.as_mut() { v.retain(|x| x.id != id); } else { s.privateBorrowQuotes = Some(Vec::new()); }
-    news(s, NewsItemKind::Deal, format!("Private loan closed · {} · {} · {} — {}%, {} points, due {}. {}Net to you {} after payoff.", q.lenderName, q.address, money(q.principal.0),
+    news(s, NewsItemKind::Deal, format!("Private loan closed · {} · {} · {} at {}%, {} points, due {}. {}You receive {} after the old loan is repaid.", q.lenderName, q.address, money(q.principal.0),
         crate::fmt::to_fixed(q.ratePct.0, 2), crate::fmt::to_fixed(q.points.0 * 100.0, 1), super::econ::month_label(month + q.termM.0),
-        if penalty > 0.0 { format!("Prepayment {}. ", money(penalty)) } else { String::new() }, money(max(0.0, net_to_you - old_bal - penalty))));
+        if penalty > 0.0 { format!("Prepayment penalty {}. ", money(penalty)) } else { String::new() }, money(max(0.0, net_to_you - old_bal - penalty))));
     super::loc::sweep_loc_idle_cash(s, true);
     Ok(format!("Borrowed {} from {}.", money(q.principal.0), q.lenderName))
 }
 
 /// privateCredit.ts declinePrivateBorrowQuote: the quote passed on, and the deed is not quoted again for a year.
 pub fn decline_private_borrow_quote(s: &mut GameState, id: &str) -> Result<String, String> {
-    let Some(q) = s.privateBorrowQuotes.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Err("That quote is no longer open.".into()) };
+    let Some(q) = s.privateBorrowQuotes.as_ref().and_then(|v| v.iter().find(|x| x.id == id)).cloned() else { return Err("That offer is no longer open.".into()) };
     if let Some(v) = s.privateBorrowQuotes.as_mut() { v.retain(|x| x.id != id); }
     let until = s.month.0 + PRIVATE_QUOTE_COOL_M;
     s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&q.bbl, JsNum(until));
     let me = firm_short(s);
-    news(s, NewsItemKind::Info, format!("{me} passed on {}'s private quote against {}. Remaining options: banks, Cordage, or a cure payment.", q.lenderName, q.address));
-    Ok("Passed.".into())
+    news(s, NewsItemKind::Info, format!("{me} declined {}'s private loan offer on {}. You can still try the banks or Cordage, or pay what is owed.", q.lenderName, q.address));
+    Ok("Declined.".into())
 }

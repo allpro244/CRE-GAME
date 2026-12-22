@@ -85,6 +85,7 @@ var third_person := true
 # buildings for picking
 var B: Array = []            # {ring: PackedVector2Array (x, z), y0, y1, aabb, p: parcel dict or {}}
 var parcel_of: Dictionary = {}
+var by_bbl: Dictionary = {}      # bbl -> [indices into B] (shell.gd)
 var hover_i := -1
 var hover_t := 0.0
 var sel_i := -1
@@ -525,6 +526,7 @@ func apply_tier(t: int) -> void:
 	atmo.set_post(finish and "grade" not in disabled, strength if finish and not temporal and scale_3d>=1.0 else 0.0)
 	var atlas := int(GRAPHICS[graphics][2]) if selected else int([2048, 4096, 8192][t])
 	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
+	shadow_atlas = atlas
 	# Meter only the 3D camera. Constrain adaptation so snow stays bright
 	# and a turn into a shaded street cannot wash out the sky.
 	if forward and t == 2 and "exposure" not in disabled and not OS.get_cmdline_user_args().has("--fixed-exposure"):
@@ -670,6 +672,14 @@ func _nearby_roof(_eye: Vector3) -> float:
 
 
 # A fixed review camera and an orbit camera must share shadow and fog ranges.
+# Which small mouldings still cast into the sun's shadow map (world.gd step_thin_shadows).
+var shadow_atlas := 4096
+func _shadow_step() -> void:
+	var w = get("world")
+	if w != null and w.has_method("step_thin_shadows") and sun.shadow_enabled:
+		w.step_thin_shadows(cam, sun, float(shadow_atlas))
+
+
 func _set_map_lighting_range(distance_m: float) -> void:
 	if not walking and RenderingServer.get_current_rendering_method()=="gl_compatibility":
 		var eye := cam.global_position
@@ -752,7 +762,7 @@ func _mouse_pos() -> Vector2:
 # The buildings whose cell of the town the ray passes over, in B's order. Asking every one of a Great City's 5,700
 # volumes took 4 to 5 ms, ten times a second.
 const PICK_CELL := 80.0
-var _pick_cells := {}                # Vector2i -> PackedInt32Array of B's places
+var _pick_cells := {}                # Vector2i -> [B's places]
 var _pick_of: Array = []             # the B the cells were filed from, and how many of it so far
 var _pick_n := -1
 var _pick_top := 0.0
@@ -764,18 +774,12 @@ func _pick_near(o: Vector3, d: Vector3) -> Array:
 		_pick_cells = {}
 		_pick_top = 0.0
 	if _pick_n < B.size():
-		# (filed some at a time: B is new every month, and all of it is 9 ms)
+		# (filed some at a time: all of a big town is 9 ms)
 		var first := _pick_n
 		_pick_n = mini(B.size(), _pick_n + 900)
 		for i in range(first, _pick_n):
-			var a: AABB = B[i]["aabb"]
-			_pick_top = maxf(_pick_top, a.end.y)
-			for x in range(floori(a.position.x / PICK_CELL), floori(a.end.x / PICK_CELL) + 1):
-				for z in range(floori(a.position.z / PICK_CELL), floori(a.end.z / PICK_CELL) + 1):
-					var k := Vector2i(x, z)
-					if not _pick_cells.has(k):
-						_pick_cells[k] = PackedInt32Array()
-					_pick_cells[k].append(i)
+			_pick_top = maxf(_pick_top, B[i]["aabb"].end.y)
+			_file(_pick_cells, PICK_CELL, i, true)
 	# the stretch of the ray between the tallest roof and the ground (a wall goes on a little under it)
 	var t0 := 0.0
 	var t1 := 20000.0
@@ -812,6 +816,59 @@ func _pick_near(o: Vector3, d: Vector3) -> Array:
 	out.sort()
 	out.append_array(range(_pick_n, B.size()))   # those not filed yet: all asked
 	return out
+
+
+# puts B's place i into the cells its box reaches, or takes it out of them
+func _file(cells: Dictionary, size: float, i: int, on: bool) -> void:
+	var a: AABB = B[i]["aabb"]
+	for x in range(floori(a.position.x / size), floori(a.end.x / size) + 1):
+		for z in range(floori(a.position.z / size), floori(a.end.z / size) + 1):
+			var k := Vector2i(x, z)
+			if not on:
+				if cells.has(k): cells[k].erase(i)
+				continue
+			if not cells.has(k):
+				cells[k] = []
+			cells[k].append(i)
+
+
+# One lot's volumes in B are replaced by others (shell.gd: a job rising, a building cleared), without laying out the
+# rest again. A hole is filled by B's last volume, so B has no gaps and what is filed by place stays right.
+func _put_volumes(bbl: String, volumes: Array) -> void:
+	var at: Array = by_bbl.get(bbl, []).duplicate()
+	at.sort()
+	at.reverse()
+	for i in at:
+		_filed(i, false)
+		var last := B.size() - 1
+		if i != last:
+			_filed(last, false)
+			B[i] = B[last]
+			_filed(i, true)
+			var other: Array = by_bbl.get(str(B[i]["b"]["bbl"]), [])
+			other.erase(last)
+			other.append(i)
+		B.pop_back()
+		if is_same(_pick_of, B): _pick_n = mini(_pick_n, B.size())
+	by_bbl.erase(bbl)
+	for v in volumes:
+		var i := B.size()
+		B.append(v)
+		if is_same(_pick_of, B) and _pick_n == i: _pick_n = i + 1
+		_filed(i, true)
+		if not by_bbl.has(bbl): by_bbl[bbl] = []
+		by_bbl[bbl].append(i)
+
+
+# B's place i, in or out of every grid that files volumes by place
+func _filed(i: int, on: bool) -> void:
+	if is_same(_pick_of, B) and i < _pick_n:
+		if on: _pick_top = maxf(_pick_top, B[i]["aabb"].end.y)
+		_file(_pick_cells, PICK_CELL, i, on)
+	if not walk_grid.is_empty() and (not on or float(B[i]["y0"]) <= WALK_EYE):
+		_file(walk_grid, WALK_CELL, i, on)
+	if hero and not hero.grid.is_empty():
+		_file(hero.grid, hero.CELL, i, on)
 
 
 func _pick(at: Vector2) -> int:
@@ -1255,6 +1312,7 @@ func _process(delta: float) -> void:
 			hover_i = _pick(_mouse_pos())
 	_hold_camera()
 	camera_by = CAMERA_ELSEWHERE
+	_shadow_step()
 
 	if game_names:
 		_place_names()

@@ -341,7 +341,7 @@ fn work_rumor(kind: &str, n: &str, yrs: f64) -> String {
 fn work_funded(kind: &str, n: &str, yrs: f64) -> String {
     let y = number_to_string(yrs);
     match kind {
-        "park" => format!("The city funded the new park at {n}. Construction this year; opens in {y}. Park frontage should reprice."),
+        "park" => format!("The city funded the new park at {n}. Construction this year; opens in {y} years. Land facing it should rise in value."),
         "bridge" => format!("The bridge at {n} is funded; opens in {y} years."),
         _ => format!("The transit authority funded the new station at {n}. Service in {y} years; values within a five-minute walk should rise."),
     }
@@ -350,7 +350,7 @@ fn work_shelved(kind: &str, n: &str) -> String {
     match kind {
         "park" => format!("The park at {n} was cut from the budget."),
         "bridge" => format!("The bridge at {n} was voted down."),
-        _ => format!("The station plan at {n} died in committee this morning. Speculative land values reset."),
+        _ => format!("The station plan at {n} died in committee this morning. Land values that rose on the plan fall back."),
     }
 }
 
@@ -412,7 +412,7 @@ pub(super) fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
     if talks.is_empty() { s.talks = None; }
     let dep = if t.agreed == Some(true) { or(t.deposit.as_ref(), 0.0) } else { 0.0 };
     if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); log_books_bought(s, -dep); }
-    let tail = if dep > 0.0 { format!(" and your {} of earnest money is returned", fmt_m(dep)) } else { String::new() };
+    let tail = if dep > 0.0 { format!(" and your {} deposit is returned", fmt_m(dep)) } else { String::new() };
     news_at(s, "warn", format!("{why}{tail}."), None);
 }
 
@@ -457,7 +457,7 @@ fn take_civic_lots(s: &mut GameState, model: &DemandModel, parcels: &JsMap<Parce
         s.listings.retain(|x| x.bbl != site);
         let addr = parcels.get(&site).map(|p| p.address.clone());
         if s.talks.as_ref().is_some_and(|t| t.get(&site).is_some()) {
-            void_contract(s, &site, &format!("The city took {} — your deal on it is void", addr.clone().unwrap_or_else(|| site.clone())));
+            void_contract(s, &site, &format!("The city took {}, so your deal on it is void", addr.clone().unwrap_or_else(|| site.clone())));
         }
         if s.approaches.get(&site).is_some() { s.approaches.remove(&site); }
         let addr = addr.unwrap_or(name);

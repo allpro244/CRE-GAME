@@ -7,6 +7,8 @@
 #     --month=9 --time=16 --weather=fair [--graphics=ultra] [--warm=40] [--settle=14] [--move=0]
 # --move=N also saves N frames of a sideways camera move for "off" and "on", from the same start.
 # Then: python3 tools/compare-settings.py /abs/new/dir
+# --still turns off what carries over between frames (edge smoothing, bounced light, exposure), for an exact comparison
+# of a still view; --settle=3 and --warm=4 are then enough.
 # --looks=ultra,ultrahalf,maxfsr2 draws whole settings side by side in place of --change (LOOKS), with --move=N frames
 # of a sideways move each. --screen=2560 makes the window the middle piece of a picture that wide, at its real size.
 extends SceneTree
@@ -19,6 +21,8 @@ const VIEWS := {
 	"water": [-400, -790, 60, 10, -570, 24],
 	"facade": [-166, -34, 60, -100, -90, 55],
 	"high": [-300, 300, 618, 0, 0, 0],
+	"orbit": [140, -170, 393, 0, 0, 0],   # the benchmark's orbit: its height and distance
+	"low": [-236, 131, 16, -200, 100, 10],
 }
 # a graphics setting with its overrides, as Settings sends them, and whether the bounced light is gathered at half size
 const LOOKS := {
@@ -37,6 +41,9 @@ func change(which: String, on: bool) -> void:
 		"none": pass
 		"gihalf": RenderingServer.gi_set_use_half_resolution(on)
 		"nosdfgi": scene.env.sdfgi_enabled = not on
+		"thinshadows":   # thin mouldings out of the far shadow layers (world.gd step_thin_shadows)
+			scene.world.thin_cut = on
+			scene._shadow_step()
 		"fsr2native":
 			vp.use_taa = not on
 			vp.scaling_3d_scale = 1.0 if on else 2.0
@@ -59,7 +66,7 @@ func run() -> void:
 	var a := {}
 	for arg in OS.get_cmdline_user_args():
 		var kv := arg.split("=", true, 1)
-		if kv.size() == 2: a[kv[0]] = kv[1]
+		a[kv[0]] = kv[1] if kv.size() == 2 else ""
 	var out: String = a["--shot-compare"]
 	DirAccess.make_dir_recursive_absolute(out)
 	var warm := int(a.get("--warm", "40"))
@@ -94,6 +101,13 @@ func run() -> void:
 		root.scaling_3d_scale = 0.25
 		await frames(warm)
 		root.scaling_3d_scale = full
+		if a.has("--still"):   # nothing that carries over from frame to frame: the same view twice is the same picture
+			root.use_taa = false
+			scene.env.sdfgi_enabled = false
+			scene.env.ssil_enabled = false
+			scene.env.ssr_enabled = false
+			scene.env.volumetric_fog_enabled = false
+			scene.cam.attributes = null
 		if a.has("--looks"):
 			for l in a["--looks"].split(","):
 				look(l)
@@ -110,8 +124,12 @@ func run() -> void:
 		for step in [["off", false], ["on", true], ["off2", false]]:
 			change(what, step[1])
 			await frames(settle)
+			var got := []
+			for k in [RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW]:
+				for i in [RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME]:
+					got.append(RenderingServer.viewport_get_render_info(root.get_viewport_rid(), k, i))
+			print("COMPARE %s %s: seen %d calls %.2f M triangles, shadows %d calls %.2f M" % [v, step[0], got[0], got[1]/1e6, got[2], got[3]/1e6])
 			save(out.path_join("%s-%s.png" % [v, step[0]]))
-			print("COMPARE ", v, " ", step[0])
 		if move > 0:
 			for step in [["off", false], ["on", true]]:
 				change(what, step[1])

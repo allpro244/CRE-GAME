@@ -194,7 +194,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
             let dn = rec.districtName.as_deref().filter(|d| !d.is_empty());
             let name = s.rivals[bi].name.clone();
             let text = if ci_now < 0.92 {
-                format!("{name} bought three buildings this month with credit tight, the latest {}.", match dn { Some(d) => format!("in {d}"), None => "on the street".into() })
+                format!("{name} bought three buildings this month with credit tight{}.", dn.map_or(String::new(), |d| format!(", the latest in {d}")))
             } else if is_distress {
                 format!("{name} bought three buildings this month, the latest from a distressed seller.")
             } else {
@@ -260,7 +260,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
     let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };
-    let how = if was_distress { " — a distress sale" } else if off_market { " — never listed" } else { "" };
+    let how = if was_distress { ", a distress sale" } else if off_market { ", never listed" } else { "" };
     let id = s.rivals[bi].id.clone();
     firmops::log_firm(s, &id, FirmMove::Buy, format!("Bought {} ({what}) from {seller_name2}{how}", rec.address), Some(&bbl), Some(price));
     if let Some(si) = seller { let sid = s.rivals[si].id.clone(); firmops::log_firm(s, &sid, FirmMove::Sell, format!("Sold {} to {buyer_name}", rec.address), Some(&bbl), Some(price)); }

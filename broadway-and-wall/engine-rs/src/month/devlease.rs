@@ -248,7 +248,7 @@ pub fn tick_construction_leasing(s: &mut GameState) {
         s.lois.push(l.clone());
         if prelease_on_auto(s, &bbl) { continue; }
         let off = 1.0 - delivery_risk_discount(job.deliver_m - s.month.0, job.deliver_m - job.start_m);
-        let text = format!("Pre-lease offer · {} (under construction, delivers {}): {} wants {} sf at ${}/sf for {} yrs from delivery, {}% under the market deal for the delivery risk. Not signed: on your Deals desk until {}.",
+        let text = format!("Pre-lease offer · {} (under construction, delivers {}): {} wants {} sf at ${}/sf for {} yrs from delivery, {}% under the market deal for the delivery risk. Not signed: on your Deals page until {}.",
             base.address, super::econ::month_label(job.deliver_m), l.name, crate::fmt::to_locale_string(round(l.sf.0)), crate::fmt::to_fixed(l.rentPsf.0, 2),
             crate::fmt::number_to_string(round(l.termM.0 / 12.0)), crate::fmt::number_to_string(round(off * 100.0)), super::econ::month_label(l.expiresM.0 - 1.0));
         let q = s.month;

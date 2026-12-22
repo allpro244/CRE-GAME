@@ -98,7 +98,9 @@ func windows() -> void:
 	check(Crash._until_restart(down, 1000) == down.slice(0, 3), "the PC went down with the game: kept, whenever it was started again")
 	check(Crash._until_restart([["9000", "EventLog", "6006", ""], ["9900", "EventLog", "6008", ""]], 1000).is_empty(), "a later day's end is not this game's")
 	by.driver = [["990", "nvlddmkm", "153", "\\Device\\Video3; pid=12, name=Some Program.exe, other.exe; C:\\Program Files\\Thing\\thing.exe"]]
-	var t: String = c._windows_text(by)
+	var t: String = c._windows_text(by, 900, 1600)
+	by.driver.append(["100", "Display", "4101", "nvlddmkm"])
+	check(RegEx.create_from_string("(?m)^\\* 1970-01-01 \\S+  nvlddmkm 153").search(c._windows_text(by, 900, 1600)) != null and RegEx.create_from_string("(?m)^  1970-01-01 \\S+  Display 4101").search(c._windows_text(by, 900, 1600)) != null, "an entry of the session has a star, one of days before has none: " + c._windows_text(by, 900, 1600))
 	check(t.contains("nvlddmkm 153") and t.contains("WATCHDOG-1.dmp 512") and t.contains("Could not be read: Access is denied"), "the records are all there: " + t)
 	for n in ["Some Program", "other.exe", "Thing", "thing.exe"]: check(not t.contains(n), "another program is named: " + n)
 	check(Crash._parse_windows("").has("!"), "no answer is said")
@@ -123,12 +125,22 @@ func play(how: String) -> void:
 	for i in 12: c.heard('{"t":"eng","id":%d,"call":"iface_call","a":"act%d","b":"[null,\\"100001%04d\\",{\\"secret\\":\\"typed words\\"}]","n":0,"read":false,"parts":true}' % [i, i, i])
 	c.heard('{"t":"eng","id":99,"call":"iface_call","a":"onlyread","b":"[]","n":0,"read":true}')
 	for i in 3: c.heard('{"t":"eng","id":99,"call":"month_run_held","a":"{}","b":"","n":0,"read":false,"parts":true}')
+	push_error("an error of the game")
+	push_warning("a warning of the game")
+	for i in 30: print("every frame the same")
+	var other := Thread.new()
+	other.start(func(): print("from another thread"))
+	other.wait_to_finish()
+	await process_frame
+	OS.delay_msec(250)
 	await create_timer(1.3).timeout
+	if how == "freeze": OS.delay_msec(60000)     # (Godot's own thread stands still until it is killed)
+	if how == "wake": OS.delay_msec(6500)
 	if how == "page":
 		c.page_died("the page is gone")
 		while c.made == "": await process_frame
 	FileAccess.open(mark, FileAccess.WRITE).store_string(c.id)
-	if how == "wait" or how == "page":
+	if how in ["wait", "page", "wake"]:
 		while not FileAccess.file_exists(mark + ".close"): await create_timer(0.1).timeout
 	elif how == "next":
 		var until := Time.get_ticks_msec() + 4000
@@ -175,7 +187,7 @@ func life() -> void:
 	# a second copy while the first runs, then the first killed
 	var first := start("wait")
 	var id := await up()
-	check((await next()).is_empty() and left() == PackedStringArray([id + ".txt"]), "a second copy: no report, and the first's mark stays: %s" % left())
+	check((await next()).is_empty() and left() == PackedStringArray([id + ".log", id + ".txt"]), "a second copy: no report, and the first's mark stays: %s" % left())
 	FileAccess.open(at.path_join("dumps/aaaa-bbbb.dmp"), FileAccess.WRITE).store_buffer(PackedByteArray([1, 2, 3]))
 	OS.kill(first)
 	var sent := await next()
@@ -204,6 +216,23 @@ func life() -> void:
 	DirAccess.remove_absolute(mark + ".close")
 	wipe(desk)
 
+	# a freeze, ended from outside: when it began is in the next start's file; and one that the game comes back from
+	DirAccess.make_dir_recursive_absolute(desk)
+	var frozen := start("freeze")
+	first = start("wake")
+	await create_timer(12).timeout
+	OS.kill(frozen)
+	await until(func(): return FileAccess.file_exists(mark), "the game to come back from its freeze")
+	OS.kill(first)
+	await next()
+	var all := {}
+	for f in DirAccess.get_files_at(desk): all = read(desk.path_join(f))
+	var both: Array = [all.get("report.txt", ""), all.get("earlier 1/report.txt", "")]
+	both.sort_custom(func(a, _b): return a.contains("THE PICTURE FROZE at "))
+	check(RegEx.create_from_string("THE PICTURE FROZE at \\d\\d:\\d\\d:\\d\\d and did not move again").search(both[0]) != null and both[0].contains("no new picture since ") and both[0].contains("Last done: "), "a frozen game says when: %s" % [all])
+	check(not both[1].contains("THE PICTURE FROZE at ") and both[1].contains("the picture moves again after 6 s"), "a game that came back says so: %s" % both[1])
+	wipe(desk)
+
 	# no Desktop: the game's own folder
 	first = start("wait")
 	await up()
@@ -222,10 +251,15 @@ func read(path: String) -> Dictionary:
 
 func inside(path: String, id: String) -> void:
 	var all := read(path)
-	check(all.keys() == ["report.txt", "game.log", "windows.txt", "panels crash files.txt"], "the files in it: %s" % [all.keys()])
-	var log: String = all.get("game.log", "")
-	check(log.contains("SESSION " + id) and log.contains("ONLY IN wait " + id), "the log is that session's")
-	check(log.contains("Hello from (user) ((mail address)) at (user's folder)\\Games on (this PC)"), "the log's names are cut out")
+	check(all.keys() == ["report.txt", "game.log", "windows.txt", "panels crash files.txt", "godot.log"], "the files in it: %s" % [all.keys()])
+	for name in ["game.log", "godot.log"]:
+		var log: String = all.get(name, "")
+		check(log.contains("SESSION " + id) and log.contains("ONLY IN wait " + id), "%s is that session's" % name)
+		check(log.contains("Hello from (user) ((mail address)) at (user's folder)\\Games on (this PC)"), "%s: the names are cut out" % name)
+	var timed: String = all.get("game.log", "")
+	for line in ["SESSION", "ONLY IN wait", "ERROR: an error of the game", "WARNING: a warning of the game", "MONTH Jun 2016 at", "SLOW FRAME", "from another thread"]:
+		check(RegEx.create_from_string("(?m)^\\d\\d:\\d\\d:\\d\\d " + line).search(timed) != null, "game.log has the time before: " + line)
+	check(timed.count("every frame the same") == 1 and timed.contains("(the same again, 29 times)"), "a line said thirty times at once is one line and a count")
 	var r: String = all.get("report.txt", "")
 	for s in ["closed unexpectedly", "Town: Test Island, Village", "Map number: 12345", "Economy number: 777", "Town last built: Rookwich, map number 12345", "Game month: Jun 2016", "Graphics: ultra", "Window: ", "act11 1000010011", "  the clock runs"]:
 		check(r.contains(s), "the report says %s" % s)
@@ -256,6 +290,7 @@ func cost() -> void:
 	var big := '{"t":"eng","id":5,"call":"state_hold","a":"%s","b":"","n":0,"read":false,"parts":true}' % "x".repeat(1 << 20)
 	print("COST (this machine, a debug build; a rough guide)")
 	say.call("a frame", 100000, c._process.bind(0.01))
+	say.call("a line of the log, with its time", 5000, func(): c.timed.last = ""; c.timed.put("SIGNS 12 changed"))
 	say.call("a pointer message", 100000, c.heard.bind('{"t":"ptr","k":"move","x":0.5,"y":0.5}'))
 	say.call("a read", 20000, c.heard.bind('{"t":"eng","id":99,"call":"iface_call","a":"onlyread","b":"[]","n":0,"read":true}'))
 	say.call("an act", 2000, c.heard.bind('{"t":"eng","id":9,"call":"iface_call","a":"buy","b":"[\\"1000010001\\"]","n":0,"read":false,"parts":true}'))

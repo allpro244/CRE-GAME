@@ -102,7 +102,8 @@ async function monthText(
     const playing = playText(prev, parcels, adjacency, call, prologue, 0);
     const mine = holdRevision;   // (playText's own, taken before its first wait)
     let text: string | null;
-    try { text = await playing; } catch (e) { heldPage = null; throw e; }
+    // (a month that stopped half way may have cut lots in the lane's town: it is sent again with the state)
+    try { text = await playing; } catch (e) { heldPage = null; forgetLaneTown(0); throw e; }
     if (text === null) return null;
     if (holdRevision !== mine) {
       // something else put its state on the lane meanwhile (a load): the text may be that one's, not the month's

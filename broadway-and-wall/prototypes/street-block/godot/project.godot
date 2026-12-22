@@ -10,6 +10,10 @@ run/delta_smoothing=false
 ; release build otherwise keeps up to 4 KB back until an error, and a crash takes the last lines with it (crash_report.gd).
 run/flush_stdout_on_print=true
 
+[debug]
+; The logs of the last twenty times the game was started stay.
+file_logging/max_log_files=20
+
 [autoload]
 
 CityClock="*res://city_clock.gd"

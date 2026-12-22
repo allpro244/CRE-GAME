@@ -8,17 +8,16 @@ import { DESKS } from "@/ui/desks";
  */
 
 const TIME: readonly [string, string][] = [
-  ["Space", "Play / pause, a month a second"],
-  ["G", "Play / pause — a month a second, pausing when something needs you"],
-  ["Y", "Up to one year, stopping when a decision arrives"],
-  ["N", "Skip to the next decision, up to three years"],
+  ["Space / G", "Play or pause. A month a second, pausing when something needs you"],
+  ["Y", "Run up to a year, stopping when something needs you"],
+  ["N", "Run to the next decision, up to three years"],
 ];
 const VIEW: readonly [string, string][] = [
-  ["⌘K / Ctrl K", "Search every building, desk and firm"],
-  ["M", "Map only — hide the desks"],
-  ["P", "Photo frame"],
-  ["Esc", "Close the card, then the desk, then the selection"],
-  ["Alt ←", "Back to where you were"],
+  ["⌘K / Ctrl K", "Search for a building, a tenant, a firm or a page"],
+  ["M", "Close the page and show the map"],
+  ["P", "Photo mode: only the city, nothing on top of it"],
+  ["Esc", "Close the card, then the page, then the building"],
+  ["Alt ←", "Back to the last page"],
   ["?", "This card"],
 ];
 
@@ -52,7 +51,7 @@ export default function Shortcuts() {
     <div className="delivery-ceremony" role="dialog" aria-modal="true" aria-labelledby="kbd-title" onClick={() => setOpen(false)}>
       <div className="delivery-stamp kbd-card" onClick={(e) => e.stopPropagation()}>
         <div className="delivery-kicker">The keys</div>
-        <div className="delivery-title" id="kbd-title">Work the desk without the mouse</div>
+        <div className="delivery-title" id="kbd-title">Play from the keyboard</div>
         <div className="kbd-grid">
           <div>
             <div className="kbd-head">Time</div>
@@ -61,8 +60,8 @@ export default function Shortcuts() {
             {VIEW.map(row)}
           </div>
           <div>
-            <div className="kbd-head">Desks</div>
-            {DESKS.map((d) => row([d.key, d.tabs.length > 1 ? `${d.label} — ${d.tabs.map((t) => t.label).join(", ")}` : d.label]))}
+            <div className="kbd-head">Pages</div>
+            {DESKS.map((d) => row([d.key, d.tabs.length > 1 ? `${d.label}: ${d.tabs.map((t) => t.label).join(", ")}` : d.label]))}
           </div>
         </div>
         <div className="hint" style={{ textAlign: "center", marginTop: 10 }}>Any key closes this.</div>

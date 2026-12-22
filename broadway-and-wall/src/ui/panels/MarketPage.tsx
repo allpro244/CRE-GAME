@@ -28,13 +28,23 @@ import { districtLabel } from "@/iface/gen/mix";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
 import "@/ui/cleanup-market.css";
 import { useNativeReads } from "@/state/nativeReads";
-import { nativeReadsVersion } from "@/iface/runtime";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 
-type DbBase = { bbl: string; addr: string; cls: string; sf: number; fl: number; yr: number; owner: string; dmd: number };
-type DbFull = { occ: number; known: boolean; rent: number; noi: number; val: number; psf: number };
+/** The type a row prints, and the one its filter counts. Only a building of several uses needs the engine to name it;
+ *  until it answers, the use it is filed under stands in. */
+function typeName(rec: ParcelRecord): string {
+  if (!rec.mix) return CLASS_LABEL[rec.class];
+  const { value, placeholder } = withReadStatus(() => useLabel(rec));
+  return placeholder ? CLASS_LABEL[rec.class] : value;
+}
+/** The types a building can print, in the order the filters show them. */
+const TYPES: string[] = [CLASS_LABEL.office, CLASS_LABEL.retail, CLASS_LABEL.multifamily, CLASS_LABEL.industrial, "Mixed-Use"];
+
+type DbBase = { bbl: string; addr: string; cls: string; sf: number; fl: number; yr: number; owner: string };
+type DbFull = { dmd: number; occ: number; known: boolean; rent: number; rentKnown: boolean; noi: number; val: number; psf: number };
 type DbRow = DbBase & DbFull;
-/** The columns that need an appraisal; sorting on one of them appraises every row. */
-const DB_COSTLY = new Set(["occ", "rent", "noi", "val", "psf"]);
+/** The columns that ask the engine about the building; sorting on one of them asks for every row. */
+const DB_COSTLY = new Set(["dmd", "occ", "rent", "noi", "val", "psf"]);
 
 /** Every standing building's cheap columns, once per game state. */
 function dbBase(game: GameState, parcels: ParcelTable): DbBase[] {
@@ -52,10 +62,8 @@ function dbBase(game: GameState, parcels: ParcelTable): DbBase[] {
       // name an owner is a bug to be seen and not a word to be printed.
       const own = h ? "You" : (ownerName(game, parcels, bbl) ?? "—");
       out.push({
-        bbl, addr: rec.address, cls: rec.class, sf: rec.bldgArea, fl: rec.floors,
+        bbl, addr: rec.address, cls: typeName(rec), sf: rec.bldgArea, fl: rec.floors,
         yr: rec.yearBuilt, owner: own,
-        // resolveRec has already applied the block's drift
-        dmd: Math.round(rec.demandScore),
       });
     }
     return out;
@@ -81,21 +89,20 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
   const cond = h?.condition ?? gradeOf(game, rec);
   // the same appraiser the desk and the lender read: the disclosed roll where there is one
   const val = marketAppraisal(game, rec, bbl, cond, parcels);
-  // In-place rent where a roll exists — your own commercial leases,
-  // weighted by the square feet each one covers — and the market's
-  // estimate for the rest of town, which is the same model the engine
-  // signs leases at. A mixed-use roll reads its commercial paper only;
-  // the flats have no individual leases to read.
-  const rollSf = h ? h.tenants.reduce((a, t) => a + t.sf, 0) : 0;
-  const rent = h && rollSf > 0
-    ? h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0) / rollSf
-    : marketRentPsfYr(rec, game.econ, cond);
   // NOI from the actual roll wherever there is one — yours, or the one the
   // seller has disclosed on a building that is for sale. For the rest of
   // the town's stock, which nobody has shown you and you cannot buy, it is
   // the market model net of the tax a buyer would carry at this value.
   const ip = inPlace(rec, game, bbl, val);
-  f = { occ: ip.occ, known: ip.disclosed, rent, noi: ip.noi, val, psf: val / Math.max(1, rec.bldgArea) };
+  // The rent the tenants pay, read as For sale reads it, wherever the leases
+  // are known; the market's estimate for the rest of town.
+  const roll = rollRead(ip, game.month, rec, game.econ);
+  f = {
+    // For sale's own read: the record's score alone is several points off it
+    dmd: Math.round(demandNow(game, rec)),
+    occ: ip.occ, known: ip.disclosed, rent: roll?.rent ?? marketRentPsfYr(rec, game.econ, cond), rentKnown: !!roll,
+    noi: ip.noi, val, psf: val / Math.max(1, rec.bldgArea),
+  };
   memo.set(bbl, f);
   return f;
 }
@@ -110,6 +117,7 @@ export function BuildingDatabase() {
   const [dir, setDir] = useState<-1 | 1>(-1);
   const [cls, setCls] = useState<string>("all");
   const [q, setQ] = useState("");
+  const clear = () => { setCls("all"); setQ(""); setPg(0); };
   const [pg, setPg] = useState(0);
   const rows = dbBase(game, parcels);
   const shown = useMemo(() => {
@@ -145,49 +153,52 @@ export function BuildingDatabase() {
     <div className="btn-row pager" style={{ margin: "8px 0", alignItems: "baseline" }}>
       <button className="btn" disabled={at === 0} onClick={() => setPg(at - 1)}>← Prev</button>
       <span className="hint" style={{ margin: 0 }}>
-        {(at * PER + 1).toLocaleString()}–{Math.min(shown.length, (at + 1) * PER).toLocaleString()} of {shown.length.toLocaleString()}
+        {(at * PER + 1).toLocaleString()} to {Math.min(shown.length, (at + 1) * PER).toLocaleString()} of {shown.length.toLocaleString()}
       </span>
       <button className="btn" disabled={at >= pages - 1} onClick={() => setPg(at + 1)}>Next →</button>
     </div>
   );
+  const byType: Record<string, number> = {};
+  for (const r of rows) byType[r.cls] = (byType[r.cls] ?? 0) + 1;
   return (
     <div>
-      <div className="btn-row" style={{ marginBottom: 6 }}>
-        {["all", "office", "retail", "multifamily", "industrial"].map((c) => (
+      <div className="btn-row" style={{ marginBottom: 6, alignItems: "center" }}>
+        {["all", ...TYPES.filter((c) => byType[c] || cls === c)].map((c) => (
           <button key={c} className={"btn" + (cls === c ? " btn-on" : "")} onClick={() => { setCls(c); setPg(0); }}>
-            {c === "all" ? `All · ${rows.length}` : c}
+            {c === "all" ? `All · ${rows.length}` : `${c} · ${byType[c] ?? 0}`}
           </button>
         ))}
         <input
           value={q}
           onChange={(e) => { setQ(e.target.value); setPg(0); }}
-          placeholder="address or owner…"
+          placeholder="Address or owner"
           style={{ flex: 1, minWidth: 120, background: "transparent", border: "1px solid rgba(120,100,70,0.35)",
                    borderRadius: 4, padding: "4px 8px", font: "inherit", color: "inherit" }}
         />
+        {q.trim() !== "" && <span className="mkt-fcount"><b className="mono">{shown.length}</b> match</span>}
       </div>
-      <table className="tbl">
+      <table className="tbl mkt-all">
         <thead>
           <tr>
             <H k="addr" label="Address" />
-            <H k="cls" label="Class" />
-            <H k="sf" label="SF" num />
-            <H k="fl" label="Fl" num />
+            <H k="cls" label="Type" />
+            <H k="sf" label="Size sf" num title="Floor area of the building, square feet" />
+            <H k="fl" label="Floors" num />
             <H k="yr" label="Built" num />
-            <H k="occ" label="Occ" num title="From the rent roll where known · ~ = class average (no rent roll)" />
-            <H k="rent" label="Rent $/sf" num />
-            <H k="noi" label="NOI / yr" num />
-            <H k="dmd" label="Demand" num title="Block demand score, 0-100" />
-            <H k="val" label="Value" num />
-            <H k="psf" label="$/sf" num />
+            <H k="occ" label="Occupancy" num title="Share of the space that is rented. ~ marks an estimate, where nobody has shown you the leases." />
+            <H k="rent" label="Rent $/sf" num title="Rent the tenants pay, $ per square foot a year. ~ marks a market estimate." />
+            <H k="noi" label="NOI / yr" num title={`${TIP.noi}. An estimate where you have not seen the leases.`} />
+            <H k="dmd" label="Demand" num title={TIP.dmd} />
+            <H k="val" label="Value" num title="Appraised value" />
+            <H k="psf" label="$/sf" num title="Appraised value per square foot" />
             <H k="owner" label="Owner" />
           </tr>
         </thead>
         <tbody>
           {shown.slice(at * PER, (at + 1) * PER).map((b): DbRow => ({ ...b, ...dbFull(game, parcels, b.bbl) })).map((r) => (
             <tr key={r.bbl} onClick={() => open(r.bbl)} onKeyDown={(e) => { if (e.key === "Enter") open(r.bbl); }}
-              tabIndex={0} title={`Open the property file for ${r.addr}`} style={{ cursor: "pointer" }}>
-              <td>{r.addr} <span className="dim row-open">· Open →</span></td>
+              tabIndex={0} title={`Open building: ${r.addr}`} style={{ cursor: "pointer" }}>
+              <td>{r.addr}</td>
               <td className="dim">{r.cls}</td>
               <td className="num">{Math.round(r.sf).toLocaleString()}</td>
               <td className="num">{r.fl}</td>
@@ -197,10 +208,12 @@ export function BuildingDatabase() {
                   used to look identical in this column, which is how an
                   estimate gets mistaken for a measurement. */}
               <td className={"num" + (r.known ? "" : " dim")}
-                  title={r.known ? "From the rent roll" : "Class average · no rent roll"}>
+                  title={r.known ? "From its leases" : "Estimate: typical for this type of building"}>
                 {r.known ? "" : "~"}{(r.occ * 100).toFixed(0)}%
               </td>
-              <td className="num">${r.rent.toFixed(0)}</td>
+              <td className={"num" + (r.rentKnown ? "" : " dim")} title={r.rentKnown ? "From its leases" : "Market estimate"}>
+                {r.rentKnown ? "" : "~"}${r.rent.toFixed(2)}
+              </td>
               <td className={"num" + (r.noi < 0 ? " neg" : "")}>{usd(r.noi)}</td>
               <td className="num">{r.dmd}</td>
               <td className="num">{usd(r.val)}</td>
@@ -208,6 +221,9 @@ export function BuildingDatabase() {
               <td className={r.owner === "You" ? undefined : "dim"}>{r.owner}</td>
             </tr>
           ))}
+          {shown.length === 0 && (
+            <tr><td colSpan={12} className="dim mkt-none">None match. <button type="button" className="pf-link" onClick={clear}>Clear the search</button></td></tr>
+          )}
         </tbody>
       </table>
       {pager}
@@ -264,26 +280,30 @@ export function NewsText({ text }: { text: string }) {
  * when you first click it — the one a buyer wants first. Nobody sorts ascending
  * by cap rate to find the best yield.
  */
-export const MARKET_COLS: { key: string; label: string; num?: boolean; desc?: boolean }[] = [
-  { key: "addr", label: "Property" },
-  { key: "cls", label: "Class" },
+const TIP = {
+  noi: "Net operating income: rent collected less running costs and property tax, a year, before any loan payment",
+  dmd: "How much tenants want this area, 0 to 100",
+};
+export const MARKET_COLS: { key: string; label: string; tip: string; num?: boolean; desc?: boolean }[] = [
+  { key: "addr", label: "Property", tip: "The address, then anything unusual about the sale" },
+  { key: "cls", label: "Type", tip: "What the building is used for" },
   // Vintage is half of what a class label means — a 1912 loft and a 1994 box
   // are not the same building at the same $/sf. Sortable because age is a
   // filter a buyer actually runs; dirt sorts to the bottom with no year.
-  { key: "yr", label: "Built", num: true, desc: true },
-  { key: "area", label: "Building", num: true, desc: true },
-  { key: "ask", label: "Ask", num: true, desc: true },
-  { key: "psf", label: "$/sf", num: true },
-  { key: "noi", label: "NOI / yr", num: true, desc: true },
+  { key: "yr", label: "Built", tip: "The year it was built", num: true, desc: true },
+  { key: "area", label: "Size", tip: "Floor area of the building, or the size of the lot for vacant land", num: true, desc: true },
+  { key: "ask", label: "Ask", tip: "The price the seller wants", num: true, desc: true },
+  { key: "psf", label: "$/sf", tip: "Ask per square foot of building, or of lot for vacant land", num: true },
+  { key: "noi", label: "NOI / yr", tip: TIP.noi, num: true, desc: true },
   // the in-place NOI over the ASK, not over any offer (playtest 2026-12-07)
-  { key: "cap", label: "Cap at ask", num: true, desc: true },
-  { key: "occ", label: "Occupancy", num: true, desc: true },
+  { key: "cap", label: "Cap at ask", tip: "Cap rate: this year's income (NOI) divided by the ask, before repairs. A * marks one that repairs or ending leases will bring down: point at it for the reason", num: true, desc: true },
+  { key: "occ", label: "Occupancy", tip: "Share of the space that is rented today", num: true, desc: true },
   // What the tenants in place pay, and how long their leases have to run:
   // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
-  { key: "rent", label: "Rent $/sf", num: true, desc: true },
-  { key: "walt", label: "WALT", num: true, desc: true },
-  { key: "dmd", label: "Demand", num: true, desc: true },
-  { key: "score", label: "Score", num: true, desc: true },
+  { key: "rent", label: "Rent $/sf", tip: "Average rent the tenants pay, $ per square foot a year", num: true, desc: true },
+  { key: "walt", label: "Lease years", tip: "Years left on the leases, on average (WALT). Short means rents can change soon", num: true, desc: true },
+  { key: "dmd", label: "Demand", tip: TIP.dmd, num: true, desc: true },
+  { key: "score", label: "Score", tip: "Area and building together, 0 to 100. The letter is the building's class, A the best", num: true, desc: true },
 ];
 /** The listing's one score and its parts, on the grade the deed conveys (the listing's stamped condition, or your own building's). */
 function listingScore(game: GameState, rec: ParcelRecord, li: { bbl: string; condIdx?: number }): ScoreParts {

@@ -31,7 +31,7 @@ jobs:
           $con = Join-Path (Split-Path $exe) "Godot_v4.8-stable_win64_console.exe"
           & $con --headless --path $p --import 2>&1 | Select-Object -Last 5
           # as an ordinary Windows user: this machine's own account is an administrator, for whom WebView2 ignores the environment
-          $pw = "Pr00f-" + [guid]::NewGuid().ToString("N").Substring(0, 12); net user player $pw /add | Out-Null
+          $pw = "Pr00f-" + [guid]::NewGuid().ToString("N").Substring(0, 12); New-LocalUser player -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null; Add-LocalGroupMember Users player -ErrorAction SilentlyContinue
           $cred = New-Object Management.Automation.PSCredential("$env:COMPUTERNAME\player", (ConvertTo-SecureString $pw -AsPlainText -Force))
           New-Item -ItemType Directory C:\proof | Out-Null; Copy-Item $p C:\proof\p -Recurse; Copy-Item (Split-Path $exe) C:\proof\g -Recurse
           icacls C:\proof /grant "player:(OI)(CI)F" /T /Q | Out-Null

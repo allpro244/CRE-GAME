@@ -38,7 +38,7 @@ import { DesignPicker } from "./DesignPicker";
 import { readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
-import { deskScheme, bestStarts, coverFor, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
+import { deskScheme, bestStarts, coverFor, offLabel, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
 import "./desks.css";
 import { FundSplit } from "@/ui/panels/FundSplit";
 import { fundShareOf } from "@/iface/gen/vehicles";
@@ -505,7 +505,7 @@ export function breakGround(d: DeskScheme, bbl: string) {
 function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
   return (
     <button type="button" className="btn btn-buy bd-commit" disabled={!!d.why} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
-      {d.why ? (/^Short /.test(d.why) ? `Short ${usd(d.short)}` : d.why) : `Break ground · ${usd(d.need.dayOne)} today`}
+      {d.why ? offLabel(d, usd) : `Break ground · ${usd(d.need.dayOne)} today`}
     </button>
   );
 }

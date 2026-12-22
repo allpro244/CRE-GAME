@@ -53,7 +53,8 @@ fn every_design_fits_every_lot_it_is_offered() {
             n += 1;
         }
         println!("{}: triangles on average {} {} {}", d.key, sum[0] / n, sum[1] / n, sum[2] / n);
-        if sum[1] > sum[0] / 2 || sum[2] > sum[0] / 5 { bad.push(format!("{}: the middle and far versions are too heavy: {sum:?} for {n}", d.key)) }
+        // (what a whole city of it costs: the most the middle and far versions have on average, and that each is the lighter one)
+        if sum[1] > 16_000 * n || sum[2] > 3_500 * n || sum[1] * 3 > sum[0] * 2 || sum[2] * 4 > sum[0] { bad.push(format!("{}: the middle and far versions are too heavy: {sum:?} for {n}", d.key)) }
     }
     assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
 }
@@ -91,4 +92,27 @@ fn odd_lots_are_filled() {
         }
     }
     assert!(bad.is_empty(), "{} faults:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Every design has a gold line that goes round most of it, on its walls and not in the air: round a tower that steps back,
+/// on the tops of its larger parts.
+#[test]
+fn the_gold_line_follows_the_walls() {
+    let mut bad = Vec::new();
+    for (key, [_, _, low, tall, _]) in ranges() {
+        if mason::design(&key).is_none() { continue }
+        for floors in [low.max(2.0), tall.min(24.0)] { for (shape, ground) in [(1, 1), (2, 2), (3, 3)] {
+            let (w, d) = (23.4, 33.4);
+            let (m, _) = building(&key, Lot { w, d, floors: floors as u32, shape, ground }, "", 2).unwrap();
+            let top = m.pts.iter().fold(0.0f64, |a, p| a.max(p[2]));
+            let runs = mason::crest::crest(&m, w, d);
+            let long: f64 = runs.iter().flat_map(|r| r.windows(2)).map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1])).sum();
+            let (round, corners) = (long / (2.0 * (w + d)), runs.iter().map(|r| r.len()).sum::<usize>());
+            let at = format!("{key} shape {shape}, {floors} floors");
+            println!("{at}: {:.0}% round, {} runs, {corners} points, lowest {:.0} m of {top:.0}", round * 100.0, runs.len(), runs.iter().flatten().fold(f64::MAX, |a, p| a.min(p[2])));
+            if round < if floors > 10.0 { 0.3 } else { 0.6 } || corners > 400 { bad.push(format!("{at}: {:.0}% round, {corners} points", round * 100.0)) }
+            if runs.iter().flatten().any(|p| p[2] < 1.7 || p[2] > top + 0.01 || p[0].abs() > w / 2.0 + 0.6 || p[1].abs() > d / 2.0 + 0.6) { bad.push(format!("{at}: off its walls")) }
+        } }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

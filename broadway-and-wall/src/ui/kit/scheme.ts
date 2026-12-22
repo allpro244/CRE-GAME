@@ -226,6 +226,9 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   };
 }
 export type DeskScheme = ReturnType<typeof deskScheme>;
+/** What the Break ground button says while it is off. Why a scheme cannot be built stands in full beside the button. */
+export const offLabel = (d: DeskScheme, money: (v: number) => string) =>
+  !d.plan && d.bar ? "Can't build this yet" : /^Short /.test(d.why ?? "") ? `Short ${money(d.short)}` : d.why;
 
 /**
  * THE BEST STARTING POINTS ON THIS LOT: every legal use at a spread of sizes, closed in on the best floor

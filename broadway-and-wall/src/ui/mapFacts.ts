@@ -63,14 +63,17 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
     if (w) {
       put({
         bbl: h.bbl, glyph: "!", cls: "danger", route: "property", rank: RANK_WORKOUT,
-        label: `Loan in default (${w.cause}) · lender decides ${monthLabel(w.decideM)} · click for options`,
+        label: `Loan in default · lender decides ${monthLabel(w.decideM)} · click for your choices`,
       });
     }
     if (h.loan) {
       if (h.loan.sweep || (h.loan.breachMs ?? 0) > 0) {
         put({
           bbl: h.bbl, glyph: "⚖", cls: "danger", route: "debt", rank: RANK_COVENANT,
-          label: "Loan covenant breached · lender is taking the cash flow · click for Debt",
+          // a breach is not a sweep yet: the cash is kept only once `sweep` is on
+          label: h.loan.sweep
+            ? "Loan terms broken · the lender keeps this building's cash · click for Debt"
+            : "Loan terms broken · the lender may start keeping this building's cash · click for Debt",
         });
       }
       const mo = h.loan.maturityM - m;
@@ -81,12 +84,12 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
       if (mo <= 6) {
         put({
           bbl: h.bbl, glyph: "◷", cls: "danger", route: "debt", rank: RANK_BALLOON_NEAR,
-          count: mo, label: `Loan due in ${mo} mo (${monthLabel(h.loan.maturityM)}) · refinance or repay · click for Debt`,
+          count: mo, label: `Loan due in ${mo} month${mo === 1 ? "" : "s"} (${monthLabel(h.loan.maturityM)}) · refinance or repay · click for Debt`,
         });
       } else if (mo <= 18) {
         put({
           bbl: h.bbl, glyph: "◷", cls: "warn", route: "debt", rank: RANK_BALLOON_FAR,
-          count: mo, label: `Loan due in ${mo} mo (${monthLabel(h.loan.maturityM)}) · plan the refinance · click for Debt`,
+          count: mo, label: `Loan due in ${mo} months (${monthLabel(h.loan.maturityM)}) · plan the refinance · click for Debt`,
         });
       }
     }
@@ -102,7 +105,7 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
       if (leased > 0 && ending / leased > 0.35) {
         put({
           bbl: h.bbl, glyph: "⟳", cls: "warn", route: "leasing", rank: RANK_ROLLOVER,
-          label: `${Math.round((100 * ending) / leased)}% of leased space expires within 12 mo · click for Leasing`,
+          label: `${Math.round((100 * ending) / leased)}% of its leases, by space, end within 12 months · click for Leasing`,
         });
       }
     }
@@ -117,7 +120,7 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
   for (const [bbl, n] of letters) {
     put({
       bbl, glyph: "✉", cls: "accent", route: "deals", rank: RANK_LOI, count: n,
-      label: `${n === 1 ? "1 lease offer (LOI)" : `${n} lease offers (LOIs)`} waiting for your answer · click to review`,
+      label: `${n === 1 ? "1 letter from a tenant is" : `${n} letters from tenants are`} waiting for your answer · click to read`,
     });
   }
 
@@ -145,9 +148,9 @@ export function calloutFor(g: GameState, bbl: string | null, parcels: ParcelTabl
   const t = g.talks?.[bbl];
   if (t) {
     if (t.agreed) {
-      return { bbl, text: `under contract at ${usd(t.agreedPrice ?? t.theirPrice)} · fund by ${monthLabel((t.closeByM ?? g.month + 1) - 1)}` };
+      return { bbl, text: `under contract at ${usd(t.agreedPrice ?? t.theirPrice)} · close by ${monthLabel((t.closeByM ?? g.month + 1) - 1)}` };
     }
-    return { bbl, text: `round ${t.round} of ${t.maxRounds} · their ${usd(t.theirPrice)}` };
+    return { bbl, text: `round ${t.round} of ${t.maxRounds} · they ask ${usd(t.theirPrice)}` };
   }
   // A live approach where the owner has named a number. The reserve is the
   // one figure that must never surface here or anywhere — only the ask.
@@ -163,8 +166,8 @@ export function calloutFor(g: GameState, bbl: string | null, parcels: ParcelTabl
     return {
       bbl,
       text: onIt.length === 1
-        ? `letter — answer by ${monthLabel(first.expiresM - 1)}`
-        : `${onIt.length} letters — answer the first by ${monthLabel(first.expiresM - 1)}`,
+        ? `letter: answer by ${monthLabel(first.expiresM - 1)}`
+        : `${onIt.length} letters: answer the first by ${monthLabel(first.expiresM - 1)}`,
     };
   }
   return null;
@@ -233,7 +236,7 @@ export function popsFor(prev: GameState, next: GameState, parcels: ParcelTable, 
     for (const n of next.news ?? []) {
       if (!inside(n.q) || n.kind !== "deal" || !n.bbl || mine.has(n.bbl)) continue;
       if (!(adjacency[n.bbl] ?? []).some((b) => mine.has(b))) continue;
-      out.push({ bbl: n.bbl, text: "TRADED NEXT DOOR", cls: "info" });
+      out.push({ bbl: n.bbl, text: "SOLD NEXT DOOR", cls: "info" });
     }
   }
   const seen = new Set<string>();

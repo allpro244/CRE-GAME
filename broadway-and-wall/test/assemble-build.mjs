@@ -26,6 +26,7 @@ const city = makeCity(PROCEDURAL, seed, {});
 E.normalizeParcels(city.parcels);
 const { parcels, adjacency } = city;
 const bbls = Object.keys(parcels);
+E.loadTown(parcels, adjacency);
 
 let fails = 0;
 const fail = (...a) => { fails++; console.error("FAIL", ...a); };
@@ -36,7 +37,7 @@ function own(g, bbl) {
   const next = structuredClone(g);
   next.cash -= price;
   next.holdings[bbl] = {
-    bbl, boughtM: next.month, costBasis: price, condition: "average",
+    bbl, boughtM: next.month, costBasis: price, condition: "standard",
     tenants: [], loan: null, assessed: price, condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, cfHistory: [],
   };
@@ -71,7 +72,7 @@ for (const f of city.parcelFeatures.features) {
 }
 
 /** The first plan on the site that the zoning hosts, at the tallest it will go. */
-function bestPlan(g, bbl) {
+const bestPlan = (g, bbl) => E.reading(g, () => {
   const rec = E.resolveRec(parcels, g, bbl);
   for (const use of ["multifamily", "office", "mixed", "retail", "industrial"]) {
     const fl = E.maxFloorsFor(rec, 0.6, use);
@@ -82,20 +83,20 @@ function bestPlan(g, bbl) {
     }
   }
   return null;
-}
+});
 
 const used = new Set();
 for (const n of [3, 4, 5]) {
   const site = findSite(n, used);
-  if (!site) { console.log(`skip ${n}-lot site — none on this map`); continue; }
+  if (!site) { fail(n, "no such site on this map"); continue; }
   site.forEach((b) => used.add(b));
   const sumArea = site.reduce((a, b) => a + parcels[b].lotArea, 0);
   const biggest = site.reduce((a, b) => (parcels[b].lotArea > parcels[a].lotArea ? b : a));
 
   const envelope = {};
+  const opening = E.firstListings(E.newGame(7 + n, parcels), parcels, bbls);
   for (const mode of ["all-at-once", "one-at-a-time"]) {
-    let g = E.firstListings(E.newGame(7 + n, parcels), parcels, bbls);
-    g = { ...g, cash: g.cash + 400e6 };
+    let g = { ...opening, cash: opening.cash + 400e6 };
     for (const b of site) g = own(g, b);
 
     const singlePlan = bestPlan(g, biggest);

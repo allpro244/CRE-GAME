@@ -31,3 +31,8 @@ tr.advisor-row .advisor-line {
   padding-top: 0;
   border-top: 0;
 }
+
+/* Deals: what a sale leaves you with, beside the button that takes it. */
+.deal-net { align-self: center; font-size: 12.5px; color: var(--ink-dim); }
+/* The card you were sent to Deals for, outlined while you find it. */
+.deal-lit { outline: 2px solid var(--gold-ink, #6b4e16); outline-offset: 2px; border-radius: 6px; }
